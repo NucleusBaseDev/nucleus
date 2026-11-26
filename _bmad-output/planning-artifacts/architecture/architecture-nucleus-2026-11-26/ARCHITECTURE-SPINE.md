@@ -1,0 +1,661 @@
+---
+name: 'Nucleus v1'
+type: architecture-spine
+purpose: build-substrate
+altitude: initiative
+paradigm: 'hexagonal modular monolith with a single command pipeline'
+scope: 'Nucleus v1 whole system: install, accounts and permissions, hierarchy and settings cascade, editor and document model, KB, issues, Today, search, MCP, history and safety, themes, layout and mobile web, backup and restore, operations'
+status: final
+created: '2026-11-26'
+updated: '2026-11-26'
+binds: [FR-1..FR-84, NFR-1..NFR-16]
+sources:
+  - _bmad-output/planning-artifacts/prds/prd-nucleus-2026-11-24/prd.md
+  - _bmad-output/planning-artifacts/prds/prd-nucleus-2026-11-24/addendum.md
+  - _bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/DESIGN.md
+  - _bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/EXPERIENCE.md
+companions: []
+---
+
+# Architecture Spine — Nucleus v1
+
+`[ADOPTED]` marks a decision the owner made explicitly in the architecture session.
+
+## Design Paradigm
+
+**Hexagonal modular monolith with a single command pipeline.** One Go binary. Domain modules own their commands, queries and storage ports. Adapters (HTTP API, MCP, CLI) are thin: they parse input, build a command or call a query, and render the result. Every write runs through one `pipeline.Dispatch`. The browser mirrors this with one command queue.
+
+| Layer | Lives in | Contains |
+|---|---|---|
+| Adapters | `internal/adapter/{http,mcp,cli}` | Parsing, authentication, rendering. No domain logic, no SQL. |
+| Pipeline | `internal/pipeline` | `Dispatch`, the command registry, cross-cutting write steps, guard interfaces. |
+| Domain modules | `internal/{org,kb,issues,links,history,search,files,audit,backup}` | Commands, handlers (domain logic only), queries, ports. |
+| Policy modules | `internal/{access,settings}` | Permission and settings resolution. |
+| Document | `internal/doc` | Block tree schema, block and inline registry, the one Markdown converter, section resolution. Pure, no I/O. |
+| Runtime | `internal/{events,jobs,sideeffect}` | SSE fan-out from outboxes, the scheduler, the read side-effect sink. |
+| Storage | `internal/store/sqlite` | Port implementations, file manager, migrations, the `NotTrashed` predicate. |
+| Web client | `web/` | React app. Server state only through `web/src/data` (AD-16). |
+
+```mermaid
+flowchart TD
+  MAIN[cmd/nucleus] --> HTTP[adapter/http]
+  MAIN --> MCP[adapter/mcp]
+  MAIN --> CLI[adapter/cli]
+  MAIN -.blank-imports to register.-> DOM
+  HTTP --> P[pipeline]
+  MCP --> P
+  CLI --> P
+  HTTP --> QRY[module query interfaces]
+  MCP --> QRY
+  HTTP --> EV[events]
+  DOM[domain modules] --> P
+  DOM --> AC[access]
+  DOM --> ST[settings]
+  DOM --> D[doc]
+  DOM --> PORT[ports]
+  P --> AC
+  P --> ST
+  P --> PORT
+  AC --> SE[sideeffect]
+  JOBS[jobs] --> P
+  JOBS --> PORT
+  EV --> PORT
+  EV --> AC
+  STORE[store/sqlite] -.implements.-> PORT
+```
+
+Arrows are the only allowed import directions; an architecture test fails the build on any other edge (AD-26). Domain modules import `pipeline` to register handlers, and `pipeline` never imports a domain module. The pipeline reaches domain knowledge it needs for guards (the effective AI or Non-AI tag) through interfaces that modules implement. Domain modules use each other only through exported query or port interfaces, never another module's tables.
+
+## Invariants & Rules
+
+### AD-1 — Every write goes through `Dispatch`
+
+- **Binds:** all writes from HTTP, MCP, CLI and jobs; FR-13, FR-60, FR-63, NFR-10, NFR-13
+- **Prevents:** adapters or stories wiring permission, revision, idempotency, guard, versioning, activity, audit and event steps differently
+- **Rule:** A write is a registered command struct declaring:
+  - `File()`: `instance` or `org(id)`, the file its transaction opens on.
+  - `Target()`: the resource authorized against.
+  - `Action()`.
+  - `Affects(tx)`: every item whose stored row it changes, computed by the handler.
+  - `MutatesItem()`.
+  - `History()`: the version policy (AD-11).
+  - `Inverse()`: how to undo it (AD-34), or none.
+  - `Audit()`: the FR-71 event kind, or none.
+
+  Only `Dispatch` invokes handlers; handlers are unexported and registered in the module's `init`. Step table per file kind:
+  - **org:** idempotency lookup → `access.Can` → guards (AD-14) → revision check (AD-10) → pre-write version if needed (AD-11) → handler → for each affected item: revision bump, version per policy, outbox event → one activity row (AD-32) → derived data (AD-24) → commit.
+  - **instance:** idempotency lookup → `access.Can` → guards → handler → audit row if declared → instance outbox (AD-15) → commit.
+
+  Handlers never perform these steps themselves. The only writes outside `Dispatch` are the side-effect sink (AD-30), jobs listed in AD-25, migrations and `restore` (AD-21).
+
+### AD-2 — One command writes exactly one database file
+
+- **Binds:** `pipeline`, `store/sqlite`, every command
+- **Prevents:** partially applied writes after a crash (SQLite WAL is atomic per file, not across attached files)
+- **Rule:** `Dispatch` opens its transaction on `File()` and never writes a second file. The only cross-file commands are create org, trash org, restore org and permanent-delete org/workspace/project (its audit row lives in `instance.db`). Each is a sequence of ordered, idempotent steps: the org file (and its `files/` directory) before the registry row on create, and the registry row before the file move on trash. Startup reconciles orphans: an org file without a registry row is quarantined. A new cross-file command needs a new AD. Guards and handlers may read the other file through `access` queries, never write it.
+
+### AD-3 — Tenancy: one instance database plus one database per organization [ADOPTED]
+
+- **Binds:** all persistent data; §2.3, §6, FR-12, FR-20
+- **Prevents:** data crossing organizations through a missed filter; two homes for one entity
+- **Rule:**
+  - **`data/instance.db`** owns users, user preferences, grants, the create-organization permission, sessions, access tokens, the audit log, instance settings, the org registry, the instance trash and the instance outbox.
+  - **`data/orgs/<org_id>.db`** owns everything inside the org: workspaces, projects, KB folders and pages, issues, comments, statuses, types, labels, custom attribute definitions, links, versions, activity, trash units, org/workspace/project settings, the FTS index, attachment metadata, idempotency results and the outbox. Its attachment files live in `data/orgs/<org_id>/files/` and always move with the file.
+  - **Isolation:** org-scoped code receives a handle for one org file and cannot open another. Every org-file row carries `org_id`. No entity has rows in both kinds of file.
+
+### AD-4 — Permissions resolve only in `access`
+
+- **Binds:** every command, query and event stream; FR-7..FR-14, FR-41, FR-56, NFR-10
+- **Prevents:** ad-hoc permission joins; stale access after revocation; existence leaks; divergent KB-only visibility; modules disagreeing on what an Editor may do
+- **Rule:**
+  - **The resource graph** is org → workspace → project and workspace → KB. Folders and pages descend from the KB, issues and comments from the project.
+  - **The Actor:** each request builds it from the user's grants in `instance.db`, with no cache across requests (streams: AD-15).
+  - **Roles:** `role(r)` is the highest grant on `r` or an ancestor (Admin > Editor > Read-only; grants only add). Grants on missing or trashed resources are ignored. `[ADOPTED]`
+  - **Minimum role per action:** every registered command and query declares its minimum role (`read_only`, `editor`, `admin` or `root`) in the registry. `access.Can` compares `role(target)` with it, and no module checks roles itself.
+    - **Editor** actions: create, update, move and link folders, pages, issues and comments, plus their field commands (including folder `purpose` and page `is_template`); adding the Non-AI tag (user only); setting the AI tag (agent only, `kb.SetAITag`). `[ADOPTED]`
+    - **Admin-unless-own** actions declare `admin_or_owner` with an owner field. They are allowed at Editor when the actor's user id equals the target's owner field, and otherwise need Admin. `[ADOPTED]`
+      - `issues.TrashIssue`, `kb.TrashPage`, `kb.TrashFolder`, `issues.TrashComment` (owner field: `created_by`). A non-owner's `TrashFolder` is refused (`forbidden`, with a blocking count in details) when any descendant has another `created_by`.
+      - `history.RestoreTrashUnit` (owner field: `trashed_by`)
+    - **Owner fields:** every issue, page, folder and comment stores an immutable `created_by` user id, and every trash unit stores `trashed_by`. An agent acts as its token's user, so its creates and trashes are owned by that user.
+    - **Admin** actions: settings, locks, grants and members, status, type and label management, project and workspace creation, restoring others' trash, permanent delete, the KB switch, removing the Non-AI tag `[ASSUMPTION]`, and removing the AI tag (user only). `[ADOPTED]`
+    - Editors grant nothing.
+  - **Visibility:** `visible(container)` is true when the actor holds a role on the container or on any container inside it. A visible container exposes its name, logo, resolved settings and visible child containers. It never exposes content, activity or member lists.
+  - **Authorization:** commands are authorized only by `access.Can(actor, action, target)`. Every content, list, search, Today, activity, tree, backlink, row and event query filters with `actor.Accessible(kind)`. A disabled KB is `not_found` for content to everyone. Project members (assignee candidates) are users with `role(project)`, excluding root.
+  - **Error codes:** `not_found` if the actor cannot read the target; `forbidden` if they can read it but lack the action or the adapter disallows it. The UI's denied state never names an item or container the actor cannot see.
+
+### AD-5 — Root access is a bypass in `access`, audited daily [ADOPTED]
+
+- **Binds:** `access`, `audit`; FR-12, FR-71
+- **Prevents:** root handled ad hoc per module; unaudited root reads
+- **Rule:** While instance setting `root_access` is on, `access` treats root as Admin everywhere. When root reads or writes in an org where it holds no grant, `access` records one root-access audit per (root session or token, org, UTC day) through the side-effect sink (AD-30). The record is written before the first response is sent. Grant queries for member lists, assignee pickers and sharing UI exclude root. Root's changes carry the root label.
+
+### AD-6 — Settings resolve only in `settings`
+
+- **Binds:** themes, branding, templates, custom attributes, KB switch, solo mode, upload limit, version retention, locks, user preferences; FR-6, FR-14..FR-19, FR-27, FR-68, FR-72..FR-77
+- **Prevents:** consumers reading raw setting rows; keys set at levels the PRD doesn't allow; user preferences in ad-hoc columns
+- **Rule:**
+  - **The registry:** a settings registry declares each key's type, schema, default and settable levels. `solo_mode` is org-only. `upload_limit`, `version_retention` and `root_access` are instance-only.
+  - **Resolution:** `settings.Resolve(key, at)` walks instance → org → workspace → project. The highest lock wins; otherwise the nearest level that sets the key; otherwise the default. It returns the value with its provenance.
+  - **Refusals:** setting a key below a lock returns `locked`, and setting it at an undeclared level returns `validation`.
+  - **User preferences** are not in the cascade: time zone, appearance, safe mode and the single-key shortcut switch, read through `settings.User(user, key)` and stored in `instance.db`. Safe mode overrides the resolved theme at render. UI layout state (content-box expanded, width toggle, collapse states) is browser `localStorage` only.
+  - **Readers:** no other code reads setting rows.
+
+### AD-7 — Content is stored as a Nucleus block tree [ADOPTED]
+
+- **Binds:** pages, issue descriptions, comments, versions; FR-22..FR-30, FR-48, FR-58, FR-61
+- **Prevents:** the storage contract tied to TipTap's JSON; future blocks forced into Markdown syntax
+- **Rule:** Page content, issue descriptions and comments are stored as a Nucleus block tree. It is defined in `internal/doc`, carries a `schema_version`, has a stable UUIDv7 id on every block, and is close to ProseMirror JSON. Schema changes are versioned migrations of stored trees. Markdown is never the source of truth. Page names and issue titles are metadata, never part of the tree or of the Markdown body.
+
+### AD-8 — One converter, in Go [ADOPTED]
+
+- **Binds:** `internal/doc`, MCP reads and writes, paste, search text, links
+- **Prevents:** two parsers disagreeing on the dialect
+- **Rule:** `internal/doc` is the only code converting between the tree and canonical Markdown, in both directions. The browser exchanges ProseMirror-shaped JSON matching the tree. Pasted Markdown or HTML is converted through a server endpoint, which sanitizes HTML and drops styling. MCP writes are parsed and normalized, so reads always return canonical Markdown. When Markdown replaces existing content, block ids are preserved by an LCS diff over (block type, normalized text). Matched blocks keep their ids, a block edited in place at the same index with the same type keeps its id, and other blocks get new ids. Id-preservation cases are part of the golden corpus.
+
+### AD-9 — Every block and inline type declares its Markdown projection
+
+- **Binds:** every block and inline node type, now and later; FR-24..FR-30, FR-34
+- **Prevents:** a type agents cannot read, or one destroyed by an agent's Markdown write
+- **Rule:** Each type is registered with one projection kind:
+  - **Round-trippable** types have golden corpus cases in both directions. Mermaid is a round-trippable fenced `mermaid` code block.
+  - **Reference** types keep their data in their own entity. In Markdown they appear as a `:::type{id=…}` directive plus a read-only preview, and they are edited only through dedicated commands and MCP tools. A Markdown write that omits a reference directive does not delete the entity.
+  - **Inline references** (page link, section link, issue chip) store only the target id, plus the heading block id for section links. They render their display (title, key, status) from the target's current row, and project as `[text](nucleus://page/<id>#<block_id>)` or `[KEY](nucleus://issue/<id>)`. The converter resolves a written `PREFIX-N` or page path to an id on write.
+
+  A type without a registered projection fails the corpus test.
+
+### AD-10 — Two counters: `revision` and `content_revision`
+
+- **Binds:** pages, issues, folders, events, client; FR-60, FR-66, NFR-7
+- **Prevents:** attribute writes making content autosaves stale; stories comparing timestamps or hashes
+- **Rule:**
+  - **Two counters:** each item carries `revision`, bumped by every write that changes its row, and `content_revision`, bumped only by writes that change its tree (autosave, Save, agent content write, section edit, content restore).
+  - **Content writes** name `base_content_revision`. A mismatch returns `stale_revision`, whose details carry the latest `content_revision` and content.
+  - **Field writes** (AD-12) name `base_revision` for the record only.
+  - Events carry both counters.
+
+### AD-11 — Versions are created only by declared policy
+
+- **Binds:** `history`, every command's `History()`; FR-63, FR-66..FR-68
+- **Prevents:** unversioned agent writes; versioned autosaves; reverts that lose autosaved work; restores that bypass constraints
+- **Rule:**
+  - **What a version is:** a full, compressed snapshot of the item's tree and attributes. It records `kind` (`save`, `agent`, `pre_write`, `kept_unsaved`, `restore`), the author label (`User` or `User (Client)`), and the `revision` and `content_revision` it captures.
+  - **When versions are made:**
+    - a user Save, skipped if unchanged since the last version
+    - every write by an agent actor
+    - a restore
+    - before an agent write or a restore, if the item's current state has no version: a `pre_write` version attributed to its last writer
+  - **`KeepAsVersion`** is a `history` command that inserts a `kept_unsaved` version of the tab's tree at its base position. It never changes the item, bumps nothing, skips the stale check and emits only a history event.
+  - **Restoring a version** is decomposed by the pipeline into one strict content write plus one field command per differing attribute. Each runs through its own handler and constraints, and fields that fail are skipped and listed in the result. A page restore never changes the page's folder; a name conflict keeps the current name.
+  - **Pruning:** versions older than `version_retention` (default 3 days) are pruned, never the current state.
+  - **Not versioned:** comments and autosaves.
+
+### AD-12 — Conflict scope: content is strict, fields are last-write-wins [ADOPTED]
+
+- **Binds:** `issues`, `kb`, client; FR-41, FR-42, FR-44, FR-49, FR-60, FR-66
+- **Prevents:** an agent's attribute change forcing a reload of text being typed; inconsistent conflict rules per field
+- **Rule:**
+  - **Strict:** content (page tree, issue description) is checked against `content_revision`.
+  - **Field-level:** everything else is a field-level command, never rejected for staleness, last write per field wins:
+    - issue title, type, status, assignee, priority, labels, due date, parent, custom attribute values and `rank`
+    - page and folder name, parent folder, tags, `purpose` and `is_template`
+  - **Constraints** are still enforced: sub-issue cycles, unique names in a folder, valid status, type and label sets, assignee membership. A violation returns `conflict` or `validation`.
+  - **Manual ordering** (issues in a list or column, statuses) is a fractional-index `rank` string set by a `Reorder` field command.
+
+### AD-13 — Idempotency and identity
+
+- **Binds:** every command, links, keys; FR-15, FR-39, FR-42, NFR-13
+- **Prevents:** duplicates on retry; links broken by key changes; two id schemes
+- **Rule:**
+  - **Commands:** every command carries a UUIDv7 `command_id`. `Dispatch` stores the result and a payload hash per `command_id` in the command's file, for 7 days. A replay returns the stored result, and a replay with a different payload hash returns `validation`. A create whose client-generated UUIDv7 entity id already exists returns that entity.
+  - **Identity:** an issue's UUID is its identity; `PREFIX-N` is display only. The per-project counter never reuses a number. Project prefixes cannot change after creation. Issues do not move between projects in v1.
+  - **References:** all references store ids, never keys or names.
+
+### AD-14 — Safety guards run in the pipeline
+
+- **Binds:** `pipeline`, MCP; FR-21, FR-38, FR-62, FR-64
+- **Prevents:** a tool or endpoint forgetting a guard; bypassing Non-AI through a parent folder
+- **Rule:**
+  - **Actor kind:** `agent` exactly when authenticated by access token, `user` when authenticated by session cookie.
+  - **The Non-AI guard** applies to agent creates, updates, moves, trashes, restores and AI-tag sets. It refuses with `non_ai` if the target, its old or new parent chain, or any descendant has an effective Non-AI tag (nearest tag wins).
+  - **Actor-kind commands:** adding or removing the Non-AI tag, removing the AI tag, and permanent deletes are accepted only from `user` actors. Setting the AI tag (`kb.SetAITag`) is accepted only from `agent` actors. Agents cannot restore from trash in v1.
+  - **Locks:** writes below a setting lock return `locked`.
+  - **What MCP never offers:** Non-AI tag, AI-tag removal, setting, member, role, token or permanent-delete tools. Its only tag tool is `kb_set_ai_tag`. Linking to a Non-AI page is allowed.
+
+### AD-15 — Events are invalidations from two outboxes
+
+- **Binds:** `pipeline`, `events`, client; NFR-7, FR-10, FR-66
+- **Prevents:** announcing uncommitted writes; content or permission leaks through events; open streams keeping revoked access
+- **Rule:**
+  - **Org events:** each affected item of a committed org command appends an event to that file's outbox in the transaction. The event carries kind, id, `revision`, `content_revision`, `origin_tab`, changed fields, and the old and new container ids. It never carries content.
+  - **Instance events:** instance commands append to `instance.db`'s outbox. `access_changed` covers grants, deactivation and token or session revocation; `instance_changed` covers instance settings and the org registry.
+  - **Delivery:** after commit, `events` delivers each org event to that org's streams when the stream's actor can access the old or the new container.
+  - **Streams follow access:** a stream rebuilds its Actor on every `access_changed` for its user, and at least every 60 s. A stream whose user lost access to the org gets `resync` and is closed. A stream whose session or token was revoked is closed outright.
+  - **One stream per tab** for the current org. Reconnect resumes by `Last-Event-ID` while the event is still in the outbox; otherwise the server sends `resync`.
+
+### AD-16 — Client data layer: rows plus id lists in TanStack Query, one command queue
+
+- **Binds:** `web/`; FR-39, FR-40, FR-46, FR-47, FR-50, FR-66, NFR-7, NFR-13
+- **Prevents:** screens fetching or mutating their own way; row copies drifting; whole-cache refetches; false changed notices from a tab's own writes
+- **Rule:**
+  - **Rows** are cached once per entity: `issueRow`, `issueDetail`, `pageMeta`, `folder`, `pageContent`.
+  - **Lists hold ordered ids only**, cursor-paginated: `issueList(project, view)`, `today(org, scope)`, `tree(workspace)`, `backlinks(page)`, `activity(ws, filters)`. List responses carry ids plus rows, seeded into the entity keys.
+  - **The command queue:**
+    - All writes go through one queue: FIFO per org, one command in flight per target item, and a command that depends on an unacknowledged create waits for it.
+    - Pending content writes to one item are coalesced into the newest tree. Each one's base is taken at send time from this tab's last acknowledged `content_revision`.
+    - Commands persist in IndexedDB until acknowledged. Network and 5xx failures retry with the same `command_id`. Other rejections roll back, except a rejected create, which stays as a failed row offering Retry or Discard.
+    - A replayed command found stale at startup becomes `KeepAsVersion`.
+  - **Events:**
+    - Coalesce within ~150 ms, then refetch changed rows in one `GET /api/v1/rows`.
+    - A row that comes back `not_found` is removed everywhere.
+    - A list refetches its ids only when the changed fields intersect its filter, sort or group fields, per the one invalidation map in `web/src/data`.
+    - On `access_changed`, discard and refetch the title index, every list and every open row.
+    - Off-screen keys are marked stale only.
+  - **Browser storage:** the title index and query cache live in memory; IndexedDB holds only the command outbox. Sign-out clears both.
+  - **Single path:** components never call `fetch`.
+
+### AD-17 — The changed-item notice is decided in the client
+
+- **Binds:** editor, issue view; FR-66, UJ-2
+- **Prevents:** autosave overwriting newer content; lost local edits; notices caused by the tab's own writes
+- **Rule:** When an event for an open item carries a `content_revision` above the editor's base and an `origin_tab` other than this tab, the client shows the changed notice and pauses autosave. A `stale_revision` whose newer revision came from another tab takes the same path. Before reload, a tab with local changes sends `KeepAsVersion`. Every write carries the tab's `tab_id`.
+
+### AD-18 — Adapter contracts
+
+- **Binds:** `adapter/http`, `adapter/mcp`; FR-56..FR-65
+- **Prevents:** divergent endpoints, tool semantics, error codes or batch behavior
+- **Rule:**
+  - **HTTP:** writes are `POST /api/v1/cmd/<module>.<Command>`, reads are `GET /api/v1/...`. `/api/v1` accepts only session cookies.
+  - **MCP:** streamable HTTP at `/mcp`, stateless mode, accepting protocol revisions 2025-11-25 and 2026-07-28, and bearer tokens only.
+    - Tools are named `<module>_<verb>` and wrap the same commands and queries.
+    - The agent label is `User (Client)`: Client is read from the request's `clientInfo` on every call, falling back to the token name.
+    - Responses are paginated, with a byte budget and a cursor. A folder read returns pages up to the budget plus a cursor.
+  - **Skills** are the pages of the folder named `Skills` directly under Home. They're exposed as MCP prompts, plus a `kb_list_skills` tool for clients without prompt support.
+  - **Bulk create** is one atomic `issues.CreateIssues` command with up to 100 items in one org file. Items reference earlier ones by client id. The whole batch is accepted or rejected, with per-item details.
+  - **Errors:** every adapter returns `{code, message, details}` using only these codes:
+
+    | Code | Used when |
+    |---|---|
+    | `unauthenticated` | No valid session or token |
+    | `not_found` | Can't read the target (AD-4), or the item doesn't exist |
+    | `forbidden` | Can read the target but lacks the action, or the adapter disallows it |
+    | `stale_revision` | Content write against an old `content_revision` |
+    | `validation` | Bad input; includes valid values (FR-59) or section candidates |
+    | `conflict` | A domain constraint was violated |
+    | `locked` | Write below a setting lock |
+    | `non_ai` | Agent write under a Non-AI tag |
+    | `trashed` | The target is in the trash |
+    | `too_large` | Over the upload or batch limit |
+    | `rate_limited` | Sign-in rate limit hit |
+    | `unavailable` | Setup required, org upgrading, or restore running |
+
+### AD-19 — Users are never hard-deleted
+
+- **Binds:** `access`, every cross-file user reference
+- **Prevents:** dangling user references (no foreign keys across files)
+- **Rule:** Users are deactivated, never deleted; deactivation emits `access_changed`. User ids are permanent, and org files reference users by id only.
+
+### AD-20 — Attachments are content-addressed and served through `access`
+
+- **Binds:** `files`; FR-25..FR-27, FR-73
+- **Prevents:** files reachable without a check; script executing from uploads; files deleted while still referenced; orphaned blobs
+- **Rule:**
+  - **Storage:** blobs are stored at `data/orgs/<org_id>/files/<sha256>`. The blob is written and fsynced before its metadata row commits.
+  - **Serving** goes only through an endpoint that checks the referencing item with `access`. Responses send `X-Content-Type-Options: nosniff`. Only raster images (PNG, JPEG, WebP, GIF, AVIF) are served inline; everything else, SVG included, as `Content-Disposition: attachment`.
+  - **Uploads:** the client checks the upload limit first, the server enforces it while streaming (`too_large`), and video files are refused. Theme images are resized and compressed in the browser before upload.
+  - **Cleanup:** the job deletes a blob only when no current content, retained version or trash unit references it and it is older than 24 h.
+
+### AD-21 — Backup, restore, upgrade and version skew
+
+- **Binds:** `backup`, `adapter/cli`, `store/sqlite`, `web/` service worker; FR-83, FR-84, NFR-12
+- **Prevents:** unrestorable backups; upgrades with no way back; stale UI bundles writing an old command schema
+- **Rule:**
+  - **Backup:** a set made of a consistent backup-API snapshot of every file (taken inside `store/sqlite`), the attachment files, a Markdown rendering of each page, and a manifest of each file's schema version and the binary version. It runs daily by default, keeps 7, and its outcome is visible to root.
+  - **Restore:** restores the whole set. It refuses a set with a newer schema than its binary, migrates older ones forward, and refuses to run while `serve` holds `data/.lock`.
+  - **Upgrade:** a new binary backs up before any migration. Each file migrates when opened; an unmigrated org returns `unavailable`. There are no downgrade migrations: rollback is the previous binary plus the pre-upgrade backup.
+  - **Version skew:** every API response carries the build version. The service worker precaches the static shell only and never caches `/api`, `/events`, `/mcp` or `/files`. On a version mismatch the client reloads once its outbox drains. Command payloads are versioned, and the server accepts the previous payload version.
+
+### AD-22 — Time and Today
+
+- **Binds:** `issues`, Today, MCP; FR-41, FR-50
+- **Prevents:** server, browser and MCP disagreeing on what is due today
+- **Rule:**
+  - **Formats:** timestamps are UTC RFC 3339; a due date is a plain calendar date.
+  - **Today and overdue** are computed on the server against the user's time-zone preference (AD-6), which is seeded from the browser at first sign-in. The UI and MCP use the same rule.
+  - **Today's scope** is `today(org, scope)`, where scope is the current workspace (default) or all workspaces in the org.
+  - **Status-category changes** record `done_at` and `status_changed_at` on the issue.
+
+### AD-23 — Folder purpose is a folder attribute [ADOPTED]
+
+- **Binds:** `kb`, MCP; FR-35, FR-58
+- **Prevents:** competing index-page and attribute conventions
+- **Rule:** A folder has an optional short `purpose` text, a field-level attribute edited in folder settings and settable by agents. MCP folder listings return it. There is no index-page convention.
+
+### AD-24 — Derived data is updated in the write transaction
+
+- **Binds:** `kb`, `issues`, `links`, `search`; FR-34, FR-52, FR-53, NFR-1, NFR-4
+- **Prevents:** backlinks, search results or titles disagreeing with stored data; whole-page reindexing on every autosave
+- **Rule:**
+  - **What is derived:** on every write that changes content or an indexed field, the owning module updates, inside the same `Dispatch` transaction, the content-derived link rows (through `links`, AD-29), the FTS rows and the attachment references.
+  - **Only what changed:** derivation diffs block ids and touches only changed blocks' rows.
+  - **Search:** runs per org against that file's FTS index behind the `search` port. Key lookup (`PREFIX-N`) uses an exact-match column, not FTS.
+  - **The client title index** (titles and keys of accessible items in the current org, for Cmd-K) is built from a query, kept fresh by events and dropped on `access_changed`. Full-text search always runs on the server.
+
+### AD-25 — One background scheduler, idempotent jobs
+
+- **Binds:** backup, pruning (versions, outboxes, idempotency results), attachment cleanup
+- **Prevents:** ad-hoc goroutine timers; cleanup racing backup
+- **Rule:** Periodic work is registered with the single in-process scheduler. It runs one job at a time, so cleanup never overlaps a backup. Every job is safe to run twice or after a crash. Only these jobs write through ports directly: backup, the pruning jobs, attachment cleanup. Any other job that changes data dispatches commands.
+
+### AD-26 — Verification is generated and enforced in CI
+
+- **Binds:** tests, CI; NFR-5, NFR-10, NFR-15, NFR-16, FR-29, FR-81
+- **Prevents:** new commands, block types, imports or screens escaping checks
+- **Rule:**
+  - **Permission matrix:** generated from the command and query registry and each entry's declared minimum role (AD-4). It covers every command and query × role (Admin, Editor, Read-only, none) × resource type × adapter (HTTP, MCP), plus foreign-org, KB-only grantee, Editor-on-child-of-Read-only and disabled-KB cases.
+  - **Latency:** every user-facing operation targets under 100 ms from input to visible result. A latency suite run on the reference host (Oracle VM, 1 CPU / 1 GB, big-org fixture) writes the **latency exceptions register** (`testdata/latency/register.md`): every operation above 100 ms, with p50/p95 and conditions. The register does not block release. On GitHub-hosted runners, latency tests are coarse regression guards only, never the register's source. `[ADOPTED]`
+  - **Golden corpus:** `testdata/corpus` holds paired `.md` and tree `.json` files, checked in both directions, plus id-preservation cases and browser-produced TipTap fixtures run through the Go converter.
+  - **Pipeline tests:** a replayed and a mismatched `command_id`, a stale `content_revision`, an attribute write racing a description autosave (both accepted), a Non-AI subtree trash, revocation reaching an open stream, and a stale IndexedDB replay.
+  - **Playwright:** every story's acceptance tests run in a desktop project and a phone-touch project. A typing-latency test on a 10,000-word page and an axe accessibility check run on the key screens.
+  - **Architecture conformance:** the import graph must match the dependency diagram. `database/sql` may be imported only under `store/sqlite`. oxlint bans global `fetch` outside `web/src/data`, and stylelint bans literal colors outside the token files.
+  - **Rollback:** an upgrade-then-rollback-by-restore test runs against the previous tagged release.
+
+### AD-27 — Storage connection model
+
+- **Binds:** `store/sqlite`, `pipeline`; NFR-1, NFR-12
+- **Prevents:** lost confirmed writes on power loss; write contention; unbounded memory on 1 GB
+- **Rule:**
+  - **Pragmas:** every file uses `journal_mode=WAL`, `synchronous=FULL`, `foreign_keys=ON` and a `busy_timeout`.
+  - **Connections:** each open file has exactly one write connection; `Dispatch` serializes writes on it with `BEGIN IMMEDIATE`. A small read pool serves queries.
+  - **Memory:** org files open on first use and close after an idle timeout, with `cache_size` capped per file. `GOMEMLIMIT` is set from configuration.
+
+### AD-28 — Trash units are owned by `history`
+
+- **Binds:** `history`, `kb`, `issues`, `org`, every query; FR-20, FR-21, FR-64, FR-69
+- **Prevents:** three trash models; trashed items leaking into lists, search, Today, backlinks or access
+- **Rule:**
+  - **Trashing** creates one `trash_unit` row (root kind, root id, original parent, actor label, time) and stamps `trash_unit_id` on the root and every descendant row, in the same transaction.
+  - **What counts as trashed:** an item is trashed exactly when `trash_unit_id` is set. `store/sqlite` exposes one `NotTrashed` predicate used by every list, search, Today, tree, backlink, row, title-index and `access` ancestor query. Direct reads of a trashed item return `trashed`.
+  - **Issues with sub-issues:** `issues.TrashIssue` takes `subIssues`: `trash` or `detach`, and is required when the issue has sub-issues (`validation` otherwise). `trash` stamps every descendant into the unit. `detach` clears the parent of each direct sub-issue in the same command (listed in `Affects()`), then trashes the issue alone. For a non-Admin, `trash` requires every descendant's `created_by` to be the actor.
+  - **Nested units:** an item already in a unit when its ancestor is trashed keeps its own unit, and is refused for restore while its ancestor is trashed.
+  - **Restore** takes the unit id. Pages and folders whose original parent is gone go to Home; a project whose workspace is gone is refused.
+  - **Permanent delete** (users only) removes the unit's rows, versions, links and FTS rows, and leaves blobs to cleanup.
+  - **Where units live:** workspace and project units live in the org file. Org units live in `instance.db` (AD-2). Comments are trashed as single-item units.
+
+### AD-29 — `links` owns the link table
+
+- **Binds:** `links`, `kb`, `issues`, `doc`; FR-34, FR-43, FR-58, FR-59
+- **Prevents:** autosaves erasing explicit links; two representations of typed links
+- **Rule:**
+  - **Origins:** `links` owns the one `link` table. Each row has `origin` = `content` or `explicit`.
+  - **Content links** are keyed by source item and block id, and replaced only via `links.ReplaceDerived(tx, source, set)`, called inside the content write.
+  - **Explicit links** exist only for issue→issue (typed) and issue→page, created by link commands that list both ends in `Affects()`. A page's outgoing links are always content: the MCP page-link tool inserts an inline reference into the page.
+  - **Typed links** are stored once in canonical direction (`blocks`, `duplicates`, and `relates` ordered by lower id), with the inverse label computed on read.
+  - **Targets** are an item id plus an optional heading block id. Links to trashed items are hidden by `NotTrashed` and return on restore.
+
+### AD-30 — Read side effects go through one sink
+
+- **Binds:** `sideeffect`, `access`, adapters; FR-12, FR-56, FR-71
+- **Prevents:** reads opening write transactions; each unit inventing its own audit or last-used write
+- **Rule:**
+  - **The sink:** side effects of reads go through `sideeffect.Record`, and one background writer drains them into `instance.db`.
+  - **Root-access audit** (AD-5) is synchronous and coalesced per (session or token, org, UTC day).
+  - **Last-used timestamps** for tokens and sessions are best effort, at most once per minute each.
+  - **Sign-in, sign-out and failed sign-in** are instance commands with an anonymous actor. They pass the rate limiter first, then `Dispatch`, and write their audit rows.
+
+### AD-31 — Sections are resolved only by `doc`
+
+- **Binds:** `doc`, MCP, links; FR-34, FR-58, FR-61
+- **Prevents:** two units editing different blocks for the same section request
+- **Rule:**
+  - **Extent:** a section is a heading block plus every following block up to the next heading of the same or higher level.
+  - **Section index:** page reads return `[{id, level, text, path}]`.
+  - **Addressing:** section tools accept a heading block id, or heading text matched after removing inline marks, collapsing whitespace and ignoring case. Text may be a path (`Parent > Child`). An ambiguous or missing match returns `validation` with the candidates.
+  - **Writes** check `content_revision` strictly and preserve the ids of every block outside the section.
+
+### AD-32 — Activity is the retained record; the outbox is transport
+
+- **Binds:** `history`, `pipeline`; FR-48, FR-70
+- **Prevents:** autosave noise; activity entries joined to versions by time; inconsistent retention
+- **Rule:**
+  - **Activity rows** are written once per command. Each holds `command_id`, actor label, action, item, changed fields, `version_id` (if any) and the affected ids.
+  - **Coalescing:** autosaves by one (item, tab) within 10 minutes update one open activity row instead of appending.
+  - **Retention:** activity is not pruned in v1; an entry whose version was pruned shows it as expired. The outbox is pruned and never shown.
+  - **Comments** are append-only block trees. Adding or trashing one writes activity and bumps the issue's `revision`, but creates no issue version.
+
+### AD-33 — HTTP security envelope
+
+- **Binds:** `adapter/http`, `adapter/mcp`, `access`; FR-2, FR-3, FR-7, FR-56, FR-57, NFR-8, NFR-9
+- **Prevents:** each endpoint choosing its own headers, session rules or token handling
+- **Rule:**
+  - **Sessions:** a fresh session id is issued at sign-in. Sessions last 30 days, sliding, with a 14-day idle expiry. Every session is revoked when the password changes or the user is deactivated.
+  - **CSRF:** a synchronizer token is required on `/api/v1/cmd/*`.
+  - **Headers:** HSTS whenever TLS is served. A Content-Security-Policy limits scripts, styles, fonts and connections to self; `img-src` allows self, `data:`, `blob:` and `https:`; `frame-src` allows only the video allowlist (AD-35).
+  - **`/mcp`** validates `Origin` whenever it's present.
+  - **Credentials:** access tokens are 256-bit random values prefixed `nuc_`, and are rejected outside the Authorization header. Passwords need at least 12 characters. The setup token lives in memory until root's password is set, and every route except setup returns `unavailable` until then.
+
+### AD-34 — Undo and revert dispatch the declared inverse
+
+- **Binds:** `pipeline`, every command's `Inverse()`, the client undo toast; §1.1, FR-63, FR-67, FR-70
+- **Prevents:** each feature inventing its own undo; undo overwriting newer changes to unrelated fields
+- **Rule:**
+  - **The inverse:** a command's `Inverse()` is computed from its pre-image and stored with its `command_id` result.
+  - **Running it:** Undo (toast or ⌘Z) and "revert this write" from activity dispatch that inverse as a normal command through `Dispatch`.
+  - **Common inverses:**
+    - a field change restores only those fields
+    - a content write restores its `pre_write` version
+    - a create becomes a trash
+    - a trash becomes a restore; a `detach` trash's restore also re-parents the detached sub-issues
+  - **No inverse, no Undo:** commands without an inverse get no Undo affordance.
+  - **Authorizing an inverse:** an inverse is authorized like any command. Undoing one's own trash works for Editors because restore is `admin_or_owner` on `trashed_by` (AD-4).
+
+### AD-35 — No outbound calls; external content is constrained [ADOPTED]
+
+- **Binds:** server, CSP, editor rendering; §1.1, §6, FR-25, FR-26, FR-73
+- **Prevents:** a story quietly adding outbound calls; untrusted markup running in the app
+- **Rule:**
+  - **Outbound calls:** the server makes none except ACME.
+  - **External images:** only `https` URLs, loaded directly with `referrerpolicy=no-referrer`.
+  - **Video:** embeds only from YouTube, Vimeo and Loom, as iframes; any other link stays a plain link.
+  - **Rendering:** content is rendered only from the tree through registered node views. No raw HTML from stored content reaches the DOM.
+  - **Assets:** fonts and theme assets are self-hosted.
+
+## Consistency Conventions
+
+| Concern | Convention |
+|---|---|
+| Module and file naming | Go packages are short lowercase nouns, exactly as named in the source tree. Commands are `VerbNoun` structs (`CreatePage`, `SetStatus`). MCP tools are `<module>_<verb>` in snake_case. |
+| Glossary | Code and UI use PRD §3 terms exactly: Issue (never task), Label (never tag; tags are only AI and Non-AI), Instance (never server or host), Organization, Workspace, Project, Folder, Page. `tab_id` is a browser tab; "session" is a server-side login session. |
+| IDs | UUIDv7 as lowercase strings, from Go's standard library and the npm `uuid` package. Issue keys use the form `PREFIX-N`. |
+| JSON | camelCase fields. Dates are `YYYY-MM-DD`; timestamps are RFC 3339 UTC. |
+| SQL | snake_case tables and columns. Every org-file table has `org_id`. SQLite-only features stay inside `store/sqlite` and the `search` port implementation. |
+| Pagination | Every list query and every MCP list or read-many tool is cursor-paginated with a server maximum page size. |
+| URLs | Routes are `/o/<orgId>/…`, and the current org comes from the URL only. Deep links: `/o/<orgId>/issue/<KEY>`, `/o/<orgId>/page/<pageId>`. TanStack Router typed search params hold view state (filters, sort, grouping), from which list cache keys are derived. |
+| Client commands | Every user action is registered once in `web/src/ui/commands` (id, label, shortcut, scope, enabled predicate). Cmd-K, the `?` list and key handling read only that registry. Single-key shortcuts never fire while typing and honor the user's switch. |
+| Live regions | One announcer service in `web/src/ui` serves every `aria-live` message. |
+| Copy | The UI owns user-facing copy keyed by error `code`; the server's `message` is for logs and agents. |
+| Logging | `log/slog` JSON to stdout. Every request carries a `request_id`. `Dispatch` logs one line per command: `cmd`, `actor_id`, `org_id`, `target_id`, `outcome`, `duration_ms`. Queries over 100 ms log at warn. Adapters and the scheduler recover panics and log a stack trace. Never log tokens, passwords, session ids or content. No metrics endpoint in v1. |
+| Configuration | Startup configuration comes only from flags and environment variables: data dir, domain, root password, listen addresses, memory limit. Everything else is a setting (AD-6). |
+| Rate limiting | Sign-in attempts are limited in memory per username and per client IP (NFR-9), returning `rate_limited`. |
+| Hashing | Passwords use argon2id. Access tokens, session ids and the setup token are stored as SHA-256 hashes. |
+| Themes | The resolved theme is served as CSS custom properties named after DESIGN.md tokens. Components use only tokens, built on `radix-ui` primitives, with animation from `motion` and reduce-motion honored. |
+| Build and release | `make build` runs the Vite build into `internal/adapter/http/dist`, then `go build` with `CGO_ENABLED=0` and the version stamped from the git tag. Releases are semver tags with one artifact per target. The lockfile and `go.mod` (`go 1.27.4`) are committed. CI runs on GitHub Actions. |
+
+## Stack
+
+| Name | Version |
+|---|---|
+| Go | 1.27.4 (macOS 13+ on darwin/arm64) |
+| modernc.org/sqlite (CGO_ENABLED=0, FTS5 built in) | v1.63.0 |
+| github.com/modelcontextprotocol/go-sdk | v1.8.0 |
+| github.com/yuin/goldmark (+ GFM extensions) | v1.8.7 |
+| golang.org/x/crypto (argon2id, acme/autocert) | v0.59.0 |
+| net/http ServeMux; stdlib UUIDv7 | stdlib (Go 1.27) |
+| React | 19.3.1 |
+| Vite (create-vite React-TS template) | 8.4.0 |
+| TypeScript | 7.0.2 |
+| oxlint | template default |
+| @tiptap/core, @tiptap/react, @tiptap/pm, @tiptap/starter-kit | 3.35.0 |
+| @tanstack/react-query | 5.108.4 |
+| @tanstack/react-router (code-based routes) | 1.170.46 |
+| idb | 8.0.4 |
+| uuid | 14.0.3 |
+| radix-ui | 1.8.1 |
+| motion | 14.14.0 |
+| vite-plugin-pwa | 2.0.0 |
+| vitest | 5.1.2 |
+| @playwright/test | 1.65.1 |
+| Build targets | linux/amd64, linux/arm64, darwin/arm64 |
+
+## Structural Seed
+
+### Containers and deployment
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    BR[Browser / PWA]
+    AG[MCP clients: Claude, Claude Code, Cursor, Codex]
+  end
+  subgraph Host["Host: Linux amd64/arm64 (systemd) or macOS arm64 (foreground/launchd)"]
+    BIN[nucleus serve<br/>:443 autocert · :80 ACME + redirect<br/>localhost HTTP when no domain]
+    subgraph Data["data/"]
+      IDB[(instance.db)]
+      ODB[(orgs/&lt;org_id&gt;.db)]
+      FIL[orgs/&lt;org_id&gt;/files/]
+      BK[backups/&lt;timestamp&gt;/]
+      CRT[certs/]
+      LCK[.lock]
+    end
+  end
+  BR -->|HTTPS: /api/v1 session, SSE /events, static UI| BIN
+  AG -->|HTTPS: /mcp, Bearer nuc_ token| BIN
+  BIN --> IDB
+  BIN --> ODB
+  BIN --> FIL
+  BIN --> BK
+  BIN --> CRT
+  BIN --> LCK
+```
+
+| Environment | Shape |
+|---|---|
+| Dev | The Vite dev server, with hot reload, proxies `/api`, `/mcp` and `/events` to `nucleus serve` on localhost HTTP. |
+| Prod (Linux) | One binary as a systemd service under a dedicated user with `CAP_NET_BIND_SERVICE`. Logs go to journald; health check at `GET /healthz`. |
+| Prod (macOS arm64) | Run in the foreground or under launchd. |
+| Staging | None. |
+| Binary commands | `serve`, `backup`, `restore <backup>`, `version`. |
+
+### Core entities
+
+```mermaid
+erDiagram
+  USER ||--o{ GRANT : holds
+  USER ||--o{ ACCESS_TOKEN : owns
+  USER ||--o{ SESSION : has
+  USER ||--o{ USER_PREF : sets
+  ORG_REGISTRY ||--|| ORG_FILE : names
+  ORG_FILE ||--o{ WORKSPACE : contains
+  WORKSPACE ||--o{ PROJECT : contains
+  WORKSPACE ||--|| KB : has
+  KB ||--o{ FOLDER : "rooted at Home"
+  FOLDER ||--o{ FOLDER : nests
+  FOLDER ||--o{ PAGE : holds
+  PROJECT ||--o{ ISSUE : holds
+  PROJECT ||--o{ STATUS : defines
+  PROJECT ||--o{ ISSUE_TYPE : defines
+  PROJECT ||--o{ LABEL : defines
+  ISSUE ||--o{ ISSUE : "parent of"
+  ISSUE ||--o{ COMMENT : has
+  LINK }o--o| PAGE : "source/target"
+  LINK }o--o| ISSUE : "source/target"
+  PAGE ||--o{ VERSION : snapshots
+  ISSUE ||--o{ VERSION : snapshots
+  ACTIVITY }o--o| VERSION : "points to"
+  WORKSPACE ||--o{ ACTIVITY : records
+  TRASH_UNIT ||--o{ PAGE : stamps
+  TRASH_UNIT ||--o{ ISSUE : stamps
+  PAGE }o--o{ ATTACHMENT : references
+  ISSUE }o--o{ ATTACHMENT : references
+```
+
+`USER`, `USER_PREF`, `GRANT`, `ACCESS_TOKEN`, `SESSION`, `ORG_REGISTRY`, the audit log and the instance outbox live in `instance.db`. Everything else, including each org's outbox and idempotency results, lives in the org's file (AD-3).
+
+### Source tree
+
+```text
+cmd/nucleus/              # main: serve, backup, restore, version; blank-imports modules
+internal/
+  adapter/http/           # /api/v1, SSE /events, session auth, security headers, static UI (go:embed dist/)
+  adapter/mcp/            # /mcp tools + prompts over commands and queries
+  adapter/cli/
+  pipeline/               # Dispatch, registry, step tables, guard interfaces
+  access/  settings/      # policy (AD-4..AD-6)
+  doc/                    # tree schema, type registry, converter, sections (AD-7..AD-9, AD-31)
+  org/ kb/ issues/ links/ history/ search/ files/ audit/ backup/
+  events/ jobs/ sideeffect/
+  store/sqlite/           # ports, file manager, pragmas, migrations, NotTrashed
+web/
+  src/data/               # query client, command queue, IndexedDB outbox, invalidation map, SSE client
+  src/editor/             # TipTap extensions mirroring internal/doc
+  src/features/           # today/ issues/ kb/ search/ settings/ themes/ auth/ activity/ trash/
+  src/ui/                 # tokens, radix-based components, commands registry, announcer
+testdata/corpus/          # golden Markdown <-> tree pairs, id-preservation cases
+```
+
+## Capability → Architecture Map
+
+| Capability / Area | Lives in | Governed by |
+|---|---|---|
+| 4.1 Install, setup token, first run (FR-1..FR-6) | `cmd/nucleus`, `adapter/http`, `org`, `access` | AD-2, AD-3, AD-6, AD-27, AD-33 |
+| 4.2 Accounts, roles, permissions (FR-7..FR-13) | `access`, `audit`, `sideeffect` | AD-4, AD-5, AD-15, AD-19, AD-26, AD-30, AD-33 |
+| 4.3 Hierarchy, cascade, templates copy, container trash (FR-14..FR-21) | `org`, `settings`, `issues`, `history` | AD-2, AD-4, AD-6, AD-14, AD-28 |
+| 4.4 Editor (FR-22..FR-30) | `doc`, `web/src/editor` | AD-7, AD-8, AD-9, AD-20, AD-26, AD-35 |
+| 4.5 KB, page templates, Skills, tags (FR-31..FR-38) | `kb`, `links`, `adapter/mcp` | AD-12, AD-14, AD-18, AD-23, AD-24, AD-29 |
+| 4.6 Issues, comments, custom attributes (FR-39..FR-49) | `issues`, `links`, `web/src/features/issues` | AD-12, AD-13, AD-16, AD-29, AD-32 |
+| 4.7 Today (FR-50, FR-51) | `issues` queries, `web/src/features/today` | AD-16, AD-22 |
+| 4.8 Search and Cmd-K (FR-52..FR-55) | `search`, `web/src/data`, `web/src/ui/commands` | AD-4, AD-24, Conventions: Client commands |
+| 4.9 MCP (FR-56..FR-65) | `adapter/mcp` | AD-1, AD-8, AD-10, AD-14, AD-18, AD-31 |
+| 4.10 History, trash, activity, audit (FR-66..FR-71) | `history`, `audit`, `web/src/data` | AD-10, AD-11, AD-17, AD-28, AD-30, AD-32, AD-34 |
+| 4.11 Themes and branding (FR-72..FR-77) | `settings`, `files`, `web/src/ui` | AD-6, AD-20, AD-35, Conventions: Themes |
+| 4.12 Layout and mobile web (FR-78..FR-82) | `web/` | AD-16, AD-21, AD-26, Conventions: URLs |
+| 4.13 Backup and restore (FR-83, FR-84) | `backup`, `adapter/cli`, `jobs` | AD-21, AD-25 |
+| Live updates (NFR-7) | `events`, `web/src/data` | AD-15, AD-16, AD-17 |
+| Footprint and durability (NFR-1, NFR-12) | `store/sqlite` | AD-27 |
+
+Page templates (FR-36) are the `is_template` page field (AD-12). New pages copy a template's tree with fresh block ids.
+
+## PRD and UX Deltas
+
+These spine decisions override or sharpen the PRD and UX. Story writers follow the spine. The PRD rows are reflected in the PRD as of its 2026-11-26 update; the EXPERIENCE row is still to be applied in UX.
+
+| Source | Says | Spine decision |
+|---|---|---|
+| PRD §3 Instance | "one binary, one database" | One instance database plus one database per organization (AD-3). |
+| PRD FR-60 | Every agent write names a revision and stale writes are rejected | Only content writes are rejected when stale; field writes are last-write-wins (AD-10, AD-12). |
+| PRD FR-12 | An audit entry every time root opens a resource | One entry per root session or token, org and day (AD-5). |
+| PRD FR-35 / OQ8 | Mechanism open | Folder `purpose` attribute (AD-23). |
+| PRD FR-15 | Key prefix unique per org | Also immutable after creation, and issues don't move between projects in v1 (AD-13). |
+| PRD FR-50 | Today covers the current organization | Defaults to the current workspace with an "All workspaces" toggle, per UX delta P1 (AD-22). |
+| PRD FR-57 / FR-63 | Client name self-reported | Read per request from MCP `clientInfo`; stateless MCP (AD-18). |
+| PRD FR-59 | "many in one call" | Atomic batch of up to 100 (AD-18). |
+| EXPERIENCE: permission-denied copy | Names the item type and container | Generic "not found or no access", never naming what the user can't see (AD-4). |
+
+## Deferred
+
+| Item | Why it can wait |
+|---|---|
+| OAuth 2.1 for ChatGPT (PRD OQ7) | Not in v1. It's a new `adapter/mcp` authentication path producing the same `Actor`. |
+| Optional adapters: SMTP, OIDC | Not in v1. Each becomes a port with a no-op default. |
+| Off-host backup (OQ6) | v1 backs up to the host only. The target is an S3-compatible backup port, configured through environment variables or instance settings (choice open). |
+| Longer version retention (OQ5) | Fixed at 3 days through v1. It's an instance setting (AD-6, AD-11). |
+| Cross-workspace project sharing | Stays within one org file. Needs a grant-shape change in `access` when added. |
+| Moving issues between projects | Needs a key alias table and attribute mapping (AD-13). |
+| PostgreSQL (v2) | Ports plus `org_id` on every row keep it an implementation swap with a data merge. |
+| Real-time co-editing / CRDT | The block tree with stable ids (AD-7) is the prerequisite. |
+| Offline editing | The IndexedDB command outbox (AD-16) is the starting point. |
+| Search ranking, tokenizer, snippets | Behind the `search` port. A tokenizer change is an FTS rebuild migration. |
+| Optimizing operations in the latency exceptions register (NFR-6) | The target and the register are fixed (AD-26). Fixes are scheduled from the register. |
+| Tuning values: autosave debounce, outbox window, idle-close timeout, cache cap, read pool size, `busy_timeout` | AD-15, AD-16 and AD-27 fix the behavior, not the numbers. |
+| Metrics endpoint | Logging only in v1 (Conventions: Logging). |
+| Intel Mac, Windows, 32-bit and other platforms | Outside v1 targets. Pure Go keeps them cheap to add. |
+| Disclosure of root's hidden membership (OQ9) | A product decision before outside users join. AD-5 keeps root access a single switch. |

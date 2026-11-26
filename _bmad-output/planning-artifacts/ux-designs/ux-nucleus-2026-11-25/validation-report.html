@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<!--
+  UX Design Validation Report — skeleton template.
+
+  This file is a starter the synthesis pass fills in directly. There is no
+  substitution engine. The LLM:
+    1. Reads {doc_workspace}/review-rubric.md and every review-{slug}.md from
+       additional reviewers.
+    2. Copies this skeleton.
+    3. Replaces the placeholder content (everything between TEMPLATE markers)
+       with the consolidated review, preserving the structure and CSS.
+    4. Writes the result to {doc_workspace}/validation-report.html.
+    5. Writes a markdown twin to {doc_workspace}/validation-report.md.
+
+  Visual rules the LLM must preserve:
+    - The container width, the color tokens, the typography.
+    - One dimension = one collapsible <section class="dimension">.
+    - Verdict pill uses the verdict-* class matching its judgment.
+    - Severity badge uses the badge-sev-* class matching its level.
+    - Each extra reviewer (accessibility, adversarial, etc.) gets its own
+      collapsible section below the rubric dimensions.
+    - The footer always shows the artifact paths and timestamp.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UX Design Validation: NUCLEUS (Nucleus)</title>
+<style>
+  :root {
+    --bg: #fafaf9;
+    --surface: #ffffff;
+    --border: #e7e5e4;
+    --text: #1c1917;
+    --muted: #78716c;
+
+    --verdict-strong: #16a34a;
+    --verdict-adequate: #65a30d;
+    --verdict-thin: #d97706;
+    --verdict-broken: #dc2626;
+
+    --sev-low: #64748b;
+    --sev-medium: #ca8a04;
+    --sev-high: #ea580c;
+    --sev-critical: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    font-size: 15px;
+  }
+  .container { max-width: 960px; margin: 0 auto; padding: 32px 24px 64px; }
+
+  header.report-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 24px;
+  }
+  .title h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+  .title .subtitle { color: var(--muted); font-size: 13px; margin-top: 4px; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+
+  .synthesis {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--muted);
+    border-radius: 8px;
+    padding: 18px 22px;
+    margin-bottom: 24px;
+    font-size: 15.5px;
+  }
+  .synthesis p { margin: 0 0 10px; }
+  .synthesis p:last-child { margin-bottom: 0; }
+
+  .dimension-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+  .dim-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .dim-card .dim-name { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .dim-card .dim-verdict { font-size: 14px; font-weight: 600; }
+
+  section.dimension, section.reviewer-section { margin-bottom: 14px; }
+  section.dimension details, section.reviewer-section details {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  section summary {
+    padding: 14px 20px;
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  section summary::-webkit-details-marker { display: none; }
+  section summary::before {
+    content: "▸";
+    display: inline-block;
+    color: var(--muted);
+    transition: transform 0.15s ease;
+  }
+  section details[open] summary::before { transform: rotate(90deg); }
+  section summary h2 {
+    display: inline;
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    flex: 1;
+  }
+  .verdict-pill {
+    font-size: 11px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: white;
+  }
+  .verdict-strong { background: var(--verdict-strong); }
+  .verdict-adequate { background: var(--verdict-adequate); }
+  .verdict-thin { background: var(--verdict-thin); }
+  .verdict-broken { background: var(--verdict-broken); }
+
+  .dim-body { padding: 4px 20px 18px; }
+  .dim-judgment { color: var(--text); font-size: 14.5px; }
+  .dim-judgment p { margin: 0 0 10px; }
+
+  .findings-list { padding: 0 20px 4px; }
+  article.finding {
+    padding: 14px 0;
+    border-top: 1px solid var(--border);
+  }
+  article.finding:first-child { border-top: none; }
+  article.finding header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .badge {
+    font-size: 10.5px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    line-height: 1.4;
+  }
+  .badge-sev-low { background: rgba(100, 116, 139, 0.12); color: var(--sev-low); }
+  .badge-sev-medium { background: rgba(202, 138, 4, 0.14); color: var(--sev-medium); }
+  .badge-sev-high { background: rgba(234, 88, 12, 0.14); color: var(--sev-high); }
+  .badge-sev-critical { background: rgba(220, 38, 38, 0.14); color: var(--sev-critical); }
+  .finding-title { margin: 0; font-size: 15px; font-weight: 500; flex: 1; min-width: 200px; }
+  .finding-location { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; color: var(--muted); }
+  .finding-note, .finding-fix { margin-top: 6px; font-size: 14px; }
+  .finding-fix strong { color: var(--muted); font-weight: 500; }
+
+  .reviewer-source {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+
+  .mechanical {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin-top: 24px;
+    font-size: 14px;
+  }
+  .mechanical h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .mechanical ul { margin: 0; padding-left: 20px; }
+  .mechanical li { margin-bottom: 4px; color: var(--text); }
+
+  footer.report-footer {
+    margin-top: 40px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  footer .meta { display: flex; gap: 24px; flex-wrap: wrap; }
+  .dim-judgment code, .finding-note code, .finding-fix code, .mechanical code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; background: #f5f5f4; padding: 1px 4px; border-radius: 3px; }
+  .finding-note ul, .finding-fix ul, .dim-judgment ul { margin: 4px 0 6px; padding-left: 20px; }
+  .finding-note p, .finding-fix p { margin: 0 0 6px; }
+  table.mini { border-collapse: collapse; margin: 6px 0 8px; font-size: 13px; }
+  table.mini th, table.mini td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; vertical-align: top; }
+  table.mini th { background: #f5f5f4; font-weight: 600; }
+  .sev-counts { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 24px; }
+  .sev-counts .badge { font-size: 12px; padding: 5px 10px; }
+  .finding-where { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .merged-note { font-size: 12px; color: var(--sev-critical); font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+</style>
+</head>
+<body>
+  <div class="container">
+
+    <header class="report-header">
+      <div class="title">
+        <h1>NUCLEUS (Nucleus) — UX Design Validation Report</h1>
+        <div class="subtitle">/Users/vkarade/work/nucleus-claude/_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/DESIGN.md · /Users/vkarade/work/nucleus-claude/_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/EXPERIENCE.md</div>
+      </div>
+    </header>
+
+    <div class="synthesis">
+      <p>The pair works as a contract. Every <code>{path.to.token}</code> reference resolves (DESIGN 447 refs / 198 unique, EXPERIENCE 9 / 8), all 199 colour tokens are valid hex, the three PRD journeys have full Key Flows, and the spines follow the latest memlog overrides (single-row rail footer, one light glow family, KB tree with no fill, whole-screen sign-in fade, no-timer Undo). Nothing is critical. The main risk for downstream use is the visual references: the surface inventory and most DESIGN component subsections still point at superseded explorations (<code>round3</code> / <code>round4</code>) or say "none" or "not mocked" for screens the approved <code>key-*.html</code> mocks now render. The second risk is changelog weight: retired values, "was X%" notes and memlog citations whose numbers drift run through both spines, so a consumer can pick up a dead value.</p>
+      <p>The accessibility reviewer shifts that picture. Against the WCAG 2.2 AA floor it recomputed 505 colour pairs (80 fail) and inspected the mocks, and it raises one critical issue: the light focus ring (<code>#5FD3C1</code>, 1.81:1 on box, 1.29–1.39 on the primary button) is nearly invisible, and no component specifies the ring's width, offset or forced-colors-safe implementation. The rubric caught the same contrast failure at high; it is merged here at critical, so the report is no longer critical-free. Eight high findings follow, on control borders and toggles below 3:1 (D16), the N1–N6 presets failing AA, missing focus management, unnamed icon-only controls, a toast with no live region or keyboard route, unscoped single-key shortcuts, drag with no single-pointer alternative and phone targets well under 44px. Token completeness and State coverage read as adequate on the rubric, but for keyboard, screen-reader and low-vision users they are not yet build-ready.</p>
+    </div>
+
+    <div class="sev-counts"><span class="badge badge-sev-critical">critical 1</span><span class="badge badge-sev-high">high 11</span><span class="badge badge-sev-medium">medium 28</span><span class="badge badge-sev-low">low 23</span><span class="badge badge-sev-low">total 63 (after dedupe)</span></div>
+
+    <div class="dimension-summary">
+      <div class="dim-card">
+        <div class="dim-name">Flow coverage</div>
+        <div class="dim-verdict" style="color: var(--verdict-strong)">strong</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Token completeness</div>
+        <div class="dim-verdict" style="color: var(--verdict-adequate)">adequate</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Component coverage</div>
+        <div class="dim-verdict" style="color: var(--verdict-adequate)">adequate</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">State coverage</div>
+        <div class="dim-verdict" style="color: var(--verdict-adequate)">adequate</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Visual reference coverage</div>
+        <div class="dim-verdict" style="color: var(--verdict-thin)">thin</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Bloat &amp; overspecification</div>
+        <div class="dim-verdict" style="color: var(--verdict-thin)">thin</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Inheritance discipline</div>
+        <div class="dim-verdict" style="color: var(--verdict-adequate)">adequate</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Shape fit</div>
+        <div class="dim-verdict" style="color: var(--verdict-strong)">strong</div>
+      </div>
+    </div>
+
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>1. Flow coverage</h2>
+          <span class="verdict-pill verdict-strong">strong</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Checked: UJ-1, UJ-2 and UJ-3 from PRD §2.4. Each has a named protagonist, numbered steps, a <strong>Climax</strong> beat and a failure or edge path (EXPERIENCE 328–361). Install/first run, search and trash/audit/backup have no journey; the spine says so as closure gaps G1–G3 (line 82), following the owner's decision (memlog line 83).</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">UJ-3 step 1 still tags root's create-user surface as "[surface: E2]", but E2 is partly closed</h3>
+              <span class="finding-location">§1 · EXPERIENCE 354</span>
+            </header>
+            <div class="finding-note"><p>root uses Instance settings › Users (EXPERIENCE 354 vs 381; <code>.working/key-settings.html</code> §6).</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> cite Instance settings › Users and the mock frame.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">UJ-1 step 3 depends on E5 (which project gets a Today quick-add issue), and with All workspaces on (step 2) that is the hardest case</h3>
+              <span class="finding-location">§1 · EXPERIENCE 332, 384</span>
+            </header>
+            <div class="finding-note"><p>The assumption "lands in the Life project" has no rule a story can implement (EXPERIENCE 332, 384).</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> decide E5 before stories, or state an interim rule (for example, the last-opened project in the workspace group the cursor is in).</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>2. Token completeness</h2>
+          <span class="verdict-pill verdict-adequate">adequate</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Checked by script: every <code>{…}</code> reference in both spines against the DESIGN frontmatter (0 unresolved); every <code>colors.*</code> value against <code>#RRGGBB</code> / <code>#RRGGBBAA</code> (0 invalid); light/dark pairing (19 light-only, 20 dark-only). Also spot-checked contrast ratios against the stated values.</p>
+<p>The rubric's high finding on the light focus ring (1.81:1 on box, no contrast row) duplicates A11Y-01. It is merged into that finding at critical severity and listed once, under the Accessibility review.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Some unpaired tokens are not covered by the declared exceptions</h3>
+              <span class="finding-location">§2 · DESIGN 608</span>
+            </header>
+            <div class="finding-note"><p>The Colors note (DESIGN 608) names the intentional gaps, but these are missing from it: light-only <code>button-primary-start/mid/end/edge</code>, <code>glow-special-bloom</code> and <code>app-icon-<em></code>; dark-only <code>glow-special-{edge,field,field-ring,tick,pulse,pulse-ring}-dark</code>, <code>avatar-glow{,-ring}-dark</code>, <code>glow-mark-dark</code>, <code>login-hero-</em>-dark</code> and <code>login-right-*-dark</code>.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> extend the exception sentence, or give each its counterpart. App-icon tokens could be renamed theme-neutral, for example <code>app-icon-*</code> with a "(both themes)" note.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">The <code>button-*</code> pair names mean different things in each mode</h3>
+              <span class="finding-location">§2 · DESIGN 65</span>
+            </header>
+            <div class="finding-note"><p>Light <code>button-start/mid/end</code> is the workspace-logo tile and avatars gradient (DESIGN 65), but <code>button-start/mid/end-dark</code> is the primary CTA gradient (<code>components.button-primary.background-dark</code>, line 422). Code that mirrors <code>X</code> / <code>X-dark</code> will paint the dark workspace tile with the CTA mint, and the light CTA has no pair.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> rename to <code>button-primary-<em></code> / <code>button-primary-</em>-dark</code> for CTAs and <code>tile-<em></code> / <code>tile-</em>-dark</code> for the logo tile.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Load-bearing values appear as literals instead of tokens</h3>
+              <span class="finding-location">§2</span>
+            </header>
+            <div class="finding-note"><p>Examples: the pending-row stripe <code>#FAFBFB</code> / <code>#F4F6F6</code> (807); "jade 24%", "jade 26%", "jade 55%" and "ink 8%" in <code>glow-subtle</code> and the Elevation table (539–542, 737–739); "danger mixed 7% (dark 10%)" for overdue cards (812); "accent 11% → 2%" for the AI banner (830); <code>issue-chip.radius: 7px</code> (456); <code>login-container.radius: 30px</code> (547).</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> tokenise any value that a theme override or <code>-dark</code> twin must reach.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">A prose hex disagrees with its token</h3>
+              <span class="finding-location">§2 · DESIGN 616</span>
+            </header>
+            <div class="finding-note"><p>"dark <code>#F4FBF8</code> → <code>#C4F2E2</code>" for the title gradient (DESIGN 616), but <code>title-start-dark</code> is <code>#F6F7F8</code> (line 147, changed with the neutral ramp). Line 612 says accent-dark is 11.6:1 on the dark box, while <code>kb-tree</code> and the script give 11.96.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> quote token names only, or regenerate the prose hexes from the frontmatter.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">The toggle's on-state colour is unspecified ("accent on [ASSUMPTION: on-state colour not mocked]", DESIGN 792), yet Safe mode and the setting toggles are in approved mocks</h3>
+              <span class="finding-location">§2 · DESIGN 792</span>
+            </header>
+            <div class="finding-fix"><strong>Fix:</strong> read the value from <code>key-settings.html</code> §5 and give it a token reference.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">The board header title size (44px) has no typography token</h3>
+              <span class="finding-location">§2 · DESIGN 707</span>
+            </header>
+            <div class="finding-note"><p>It borrows <code>display-issue</code> implicitly ("board header uses 44px", DESIGN 707).</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> add <code>display-board</code> or point at <code>display-issue</code> explicitly.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>3. Component coverage</h2>
+          <span class="verdict-pill verdict-adequate">adequate</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Checked: every component named in DESIGN.Components against EXPERIENCE.Component Patterns, and every component in Component Patterns, State Patterns and Key Flows against DESIGN. Most have both a visual and a behavioural spec with real rules.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">"Toggle" means two different components</h3>
+              <span class="finding-location">§3</span>
+            </header>
+            <div class="finding-note"><p>DESIGN "Toggle" is a 30 × 18 switch (792). EXPERIENCE "Check list, callout, toggle" is the editor's collapsible <strong>toggle block</strong> (176, FR-24), which has no visual spec.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> rename them "Switch" and "Toggle block", and add a DESIGN entry for the toggle block (disclosure glyph, indent, collapsed state).</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Editor blocks required by FR-24 to FR-27 and FR-30 have no visual or behavioural spec</h3>
+              <span class="finding-location">§3</span>
+            </header>
+            <div class="finding-note"><p><strong>image</strong> (only its handle is named), <strong>file attachment</strong>, <strong>video link embed</strong> and <strong>Mermaid</strong> (Could). Headings and lists are covered only by typography.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> add Component rows for image, attachment card and video embed; mark Mermaid out of scope or specify it.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Several behavioural components have no DESIGN visual</h3>
+              <span class="finding-location">§3 · EXPERIENCE 129</span>
+            </header>
+            <div class="finding-note"><p><strong>Content box expand</strong> arrow (EXPERIENCE 129, FR-79); <strong>Filter / sort / group</strong> menu and its active-filter state (136, FR-47); <strong>Shortcut list</strong> (<code>?</code>, inventory row 80); <strong>No access yet</strong> state (generic empty pattern only).</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> add brief DESIGN entries, or explicitly bind each to an existing atom ("Filter menu = Menus + Chip").</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Some visual components have no behavioural row</h3>
+              <span class="finding-location">§3</span>
+            </header>
+            <div class="finding-note"><p><strong>Primary / Ghost button</strong>, <strong>Menus</strong> (generic), <strong>Drag</strong> (behaviour lives in Interaction Primitives), <strong>Done foot / Show all done</strong> and <strong>Instance settings › Users</strong> (behaviour lives in Settings &amp; Inheritance, not Component Patterns).</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> add one-line rows or cross-references, so a "find by component name" lookup succeeds.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>4. State coverage</h2>
+          <span class="verdict-pill verdict-adequate">adequate</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Checked: every row of the EXPERIENCE surface inventory against empty, loading, error, focus, offline/reconnect, permission-denied and read-only. Today, board, list, issue, KB page, Cmd-K, search, activity, trash, settings and login are well covered.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">Phone navigation to Activity, Trash, Settings, the org/workspace switchers and the avatar menu is undecided (E1; EXPERIENCE 52, 260, 380)</h3>
+              <span class="finding-location">§4 · EXPERIENCE 52, 260, 380</span>
+            </header>
+            <div class="finding-note"><p>FR-81 requires full phone parity, and the avatar menu holds Safe mode, which FR-77 says must stay reachable. Phone stories for these surfaces cannot be written.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> decide E1 (for example, a "More" tab or a drawer from the workspace header) before story creation.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Root setup (FR-3) and the wizard have no error states</h3>
+              <span class="finding-location">§4</span>
+            </header>
+            <div class="finding-note"><p>wrong or already-used setup token, password confirmation mismatch, empty or duplicate organization name, and "every page except root setup is unavailable" before root exists (redirect behaviour).</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> add State Pattern rows for root setup and the wizard.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Failure states for optimistic moves are missing</h3>
+              <span class="finding-location">§4</span>
+            </header>
+            <div class="finding-note"><p>A board drag or in-place status change rejected by the server (permission, conflict, network) has no rollback treatment; only optimistic create has one (E7).</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> add a "Move/attribute change failed" row: snap back, inline message or toast, no Undo.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Filtered-to-empty is missing</h3>
+              <span class="finding-location">§4</span>
+            </header>
+            <div class="finding-note"><p>A board or list whose filters match nothing (FR-47) is covered by neither "Empty column / group" nor "No results".</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> add a row with copy and a "Clear filters" action.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Breakpoints and tablet layout are undecided (E14; EXPERIENCE 261)</h3>
+              <span class="finding-location">§4 · EXPERIENCE 261</span>
+            </header>
+            <div class="finding-note"><p>The phone ↔ desktop switch point for the rail, the tab bar and the issue sidebar cannot be implemented.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> commit at least the rail → tab-bar breakpoint.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">These states are not specified</h3>
+              <span class="finding-location">§4</span>
+            </header>
+            <div class="finding-note"><p>Instance settings › Users "username already taken" on Add user, a deactivated user trying to sign in (FR-9), and an expired history version (3-day retention, FR-68).</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> add short rows or fold them into the existing sign-in error and History rows.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="dimension">
+      <details open>
+        <summary>
+          <h2>5. Visual reference coverage</h2>
+          <span class="verdict-pill verdict-thin">thin</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Files checked: <code>imports/login-sample-light.png</code>, <code>imports/login-sample-dark.png</code>; <code>.working/key-login</code>, <code>key-first-run</code>, <code>key-today</code>, <code>key-board</code>, <code>key-issue</code>, <code>key-kb-editor</code>, <code>key-settings</code> (the approved mocks, with frame captions read); plus 13 exploration files. Spines-win-on-conflict is stated (DESIGN 590, EXPERIENCE 16).</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">The EXPERIENCE surface inventory's "Visual ref" column points at superseded explorations, or says "none", for surfaces the approved mocks render (EXPERIENCE 58–80)</h3>
+              <span class="finding-location">§5 · EXPERIENCE 58–80</span>
+            </header>
+            <div class="finding-note"><ul><li>Login → <code>imports/</code> only; should be <code>key-login</code> §1–3.<ul><li>Root setup and First-run wizard → "none"; should be <code>key-first-run</code> §1–2b.</li><li>Today → round4/round3 "(toggle not mocked)"; should be <code>key-today</code> §1–5. §3 renders All workspaces.</li><li>Board → round4/round3; should be <code>key-board</code> §1–3.</li><li>Issue view → round3; should be <code>key-issue</code> §1, §4.</li><li>KB page and KB tree → round4; should be <code>key-kb-editor</code> §1–4.</li><li>Level settings → round4; should be <code>key-settings</code> §1–4b.</li><li>Avatar menu → round4; should be <code>key-settings</code> §5.</li></ul></li></ul>
+<p>A story-dev reading the inventory builds from the wrong frame.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> rewrite the column to <code>mockups/key-*.html §n</code>. Keep round3/round4 only where no key frame exists.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">DESIGN Components subsections cite explorations as their reference</h3>
+              <span class="finding-location">§5</span>
+            </header>
+            <div class="finding-note"><p>Desktop frame → round4 Part 1 / round3 (719); Phone → round3 §4, §7 (728); Issue view → round3 §3–4 (819); Editor &amp; KB → round4 §4 (827); Settings → round4 §5 (846). Board &amp; list and Today cite no mock.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> point each subsection at its key mock and frame. Move round3/round4/blend-v2/rail-variants into the "history only" list.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">The spine says some components are not mocked, but the approved mocks render them</h3>
+              <span class="finding-location">§5 · DESIGN 855</span>
+            </header>
+            <div class="finding-note"><ul><li>Feedback is "spine-only, no mock yet" (DESIGN 855), yet the Undo toast is in <code>key-issue</code> §2 and the Reconnecting banner is in <code>key-kb-editor</code> §2 (D12 at line 933 even says "Rendered since: toast, reconnecting banner…").<ul><li>Today Scope toggle and Workspace group are "[ASSUMPTION: visual not mocked]" (804, 806), yet <code>key-today</code> §3 renders both.</li></ul></li></ul>
+<p>Because the spine wins on conflict, these stale flags tell a consumer to ignore approved visuals.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> replace the flags with frame citations and lift the rendered values into the spine.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Orphan and unspecific references</h3>
+              <span class="finding-location">§5</span>
+            </header>
+            <div class="finding-note"><ul><li><code>.working/logo-n-options-2.html</code> is referenced nowhere.<ul><li><code>logo-n-options.html</code> appears only in a YAML comment (503).</li><li><code>key-board.html</code> appears only in the header list.</li><li>"accepted as rendered in <code>.working/key-issue.html</code>" names no frame (861; the frames are §2–3).</li><li><code>key-login</code> §1–3 (layout and error states) are never cited where login layout and errors are specified (873–878).</li></ul></li></ul></div>
+            <div class="finding-fix"><strong>Fix:</strong> cite frames inline, and list the logo explorations as history.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">The promotion set is unstated</h3>
+              <span class="finding-location">§5</span>
+            </header>
+            <div class="finding-note"><p>"Mocks will be promoted to <code>mockups/</code> at Finalize" (590) does not say whether explorations (<code>direction-<em></code>, <code>round3/4</code>, <code>logo-n-options</em></code>, <code>dark-bg-variants</code>) go to <code>mockups/</code>, an archive, or stay in <code>.working/</code>.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> state that only <code>key-*.html</code> (plus <code>dark-themes-v2.html</code> for the preset table) are promoted, and say where history goes.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">DESIGN 590 calls <code>round4.html</code> "(latest — …)" in the same list that ranks <code>key-*</code> above it</h3>
+              <span class="finding-location">§5 · DESIGN 590</span>
+            </header>
+            <div class="finding-fix"><strong>Fix:</strong> drop "latest" from round4.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="dimension">
+      <details open>
+        <summary>
+          <h2>6. Bloat &amp; overspecification</h2>
+          <span class="verdict-pill verdict-thin">thin</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Retired values sit beside live ones</h3>
+              <span class="finding-location">§6 · DESIGN 686–690</span>
+            </header>
+            <div class="finding-note"><ul><li>The "Contrast (measured, AA retune)" table keeps Core Glow dark rows (<code>faint-dark</code> <code>#6F8B83</code>, <code>hero-meta-dark</code> <code>#96AEA6</code>; DESIGN 686–690). Only a trailing sentence marks them as history (694).<ul><li>"Unchanged and passing" quotes old dark ratios (692).</li><li>"Superseded login v6" ratios (663) are still there.</li><li>Footer <code>@handle</code> contrast (663) remains, though the footer no longer shows a handle (memlog line 179).</li></ul></li></ul>
+<p>A consumer copying the table gets dead values.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> delete history rows (the memlog keeps them) and leave one current contrast table per mode.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Changelog narration runs through tokens and prose</h3>
+              <span class="finding-location">§6 · DESIGN 177–193, 524–528, 577–581, 742–749, 780, 787</span>
+            </header>
+            <div class="finding-note"><p>"was 80%", "memlog 144: −30%", "supersedes the 18px capped gap", "retired …" (DESIGN 177–193, 524–528, 577–581, 742–749, 780, 787; EXPERIENCE 40, 167, 185). EXPERIENCE should carry no editorial or history voice, yet the Sign-in success row (185) is a single ~150-word cell of decision history.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> state current values only, and keep the history in <code>.memlog.md</code>.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">The Elevation &amp; Depth "Dark analysis" paragraph (742) is design reasoning that no consumer acts on</h3>
+              <span class="finding-location">§6</span>
+            </header>
+            <div class="finding-note"><p>Keep the role recipes and drop the analysis, or move it to the memlog.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> </div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">EXPERIENCE "Accounts and roles" (42–48) partly restates the PRD glossary (Root, Member) and FR-12</h3>
+              <span class="finding-location">§6</span>
+            </header>
+            <div class="finding-fix"><strong>Fix:</strong> keep only the UX-specific lines (owner works as <code>@vipin</code>, which surfaces are drawn as root) and cite the PRD for the rest.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">The Login component (DESIGN 874) is one ~400-word paragraph mixing layout, pixel values, fade stops and memlog history</h3>
+              <span class="finding-location">§6 · DESIGN 874</span>
+            </header>
+            <div class="finding-fix"><strong>Fix:</strong> split it into a small table (element · token · value).</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>7. Inheritance discipline</h2>
+          <span class="verdict-pill verdict-adequate">adequate</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Checked: <code>sources</code> resolve (prd.md, addendum.md and the brainstorm-intent.md path in EXPERIENCE all exist). UJ names are verbatim from PRD §2.4. EXPERIENCE token references resolve to DESIGN by name. Glossary and component names were compared across both spines and the PRD. Every spine statement was checked against the latest memlog decision for its topic. No spine statement contradicts a latest memlog override.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Memlog citations do not resolve reliably</h3>
+              <span class="finding-location">§7 · EXPERIENCE 374</span>
+            </header>
+            <div class="finding-note"><p>EXPERIENCE 374 says refs are "entry numbers (1-based, bullet order)", and that holds up to about entry 151. Later citations drift by 1–3 because duplicate "event" entries were inserted (memlog lines 150/151, 167/168, 173/174):</p>
+<ul><li>DESIGN "memlog 176" (one light glow) is entry 179.</li><li>"memlog 168" (KB tree override) is entry 171.</li><li>"memlog 161" (light primary = dark look) is entry 164.</li><li>"memlog 154" (multi-open tree) is entry 155.</li><li>"memlog 152" (root view) is entry 153.</li></ul>
+<p>In P1, "supersedes #21, #26" should be #18, #21. bmad-correct-course and reviewers will follow these refs.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> renumber every memlog citation against the current memlog, or cite by quoted decision keyword instead of number.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Component names differ between the spines</h3>
+              <span class="finding-location">§7</span>
+            </header>
+            <div class="finding-note"><ul><li>DESIGN "Level bar" vs EXPERIENCE "Settings level picker".<ul><li>DESIGN "Sidebar" vs "Attribute sidebar".</li><li>DESIGN "Inline issue chip" / <code>issue-chip</code> vs EXPERIENCE "Inline link chip … Issue chips".</li><li>DESIGN "Chip" (links) vs "Inline issue/page link".</li><li>The "Toggle" collision from §3.</li></ul></li></ul></div>
+            <div class="finding-fix"><strong>Fix:</strong> pick one name per component and use it in both files.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">The P2 delta wording conflicts with the latest KB-tree override</h3>
+              <span class="finding-location">§7 · EXPERIENCE 370</span>
+            </header>
+            <div class="finding-note"><p>P2 says "only the folder holding the open page is <strong>highlighted</strong> (memlog 154)" (EXPERIENCE 370). The latest memlog decision (line 176, override) removes all highlight: the open-folder glyph turns accent and nothing else changes.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> reword P2 to "marked by an accent open-folder glyph only".</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">The product rename is missing from the PRD deltas</h3>
+              <span class="finding-location">§7</span>
+            </header>
+            <div class="finding-note"><p>The PRD used the earlier working name throughout and holds the name as Open Question 3 / addendum A3; the spines adopt NUCLEUS (memlog line 17). The deltas table omits this, so correct-course will not carry it back.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> add a P5 row ("OQ3 resolved: NUCLEUS; availability unchecked").</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Glossary drift</h3>
+              <span class="finding-location">§7</span>
+            </header>
+            <div class="finding-note"><p>the PRD status name is "In-progress", the spines use "In progress"; the PRD term is "KB" and "Workspace activity", the rail labels are "Knowledge" and "Activity". UI labels may differ, but EXPERIENCE Voice line 96 demands exact terms.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> note in Voice and Tone that rail labels "Knowledge" / "Activity" are the UI names for KB / Workspace activity, and align "In-progress".</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>8. Shape fit</h2>
+          <span class="verdict-pill verdict-strong">strong</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>DESIGN sections are in canonical order (Brand &amp; Style → Colors → Typography → Layout &amp; Spacing → Elevation &amp; Depth → Shapes → Components → Do's and Don'ts), with two appendices after them. EXPERIENCE has every required default (Foundation, IA, Voice and Tone, Component Patterns, State Patterns, Interaction Primitives, Accessibility Floor, Key Flows). Two sections are required here and both are present: Inspiration &amp; Anti-patterns (the PRD and memlog name reference products and rejects) and Responsive &amp; Platform (desktop plus phone PWA).</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">The invented sections (Editor, Settings &amp; Inheritance, Theming, First-run wizard, Motion) earn their place, but some content is duplicated</h3>
+              <span class="finding-location">§8</span>
+            </header>
+            <div class="finding-note"><p>The First-run wizard rules appear in three places (Component Patterns 169 → section 293–302, State Patterns 187–188), and Motion repeats the sign-in and loader timings given in State Patterns.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> keep timings in State Patterns only and have Motion reference them.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">DESIGN's Login section still says the theme toggle form is "[ASSUMPTION: form]" (877), while the wizard section (881) and memlog (line 159) fix it as the login's three-segment Light / Dark / System control</h3>
+              <span class="finding-location">§8</span>
+            </header>
+            <div class="finding-fix"><strong>Fix:</strong> drop the assumption.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="reviewer-section">
+      <details>
+        <summary>
+          <h2>Accessibility review</h2>
+          <span class="reviewer-source">review-accessibility.md · 1 critical · 8 high · 10 medium · 8 low</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p><strong>Floor:</strong> WCAG 2.2 AA (text 4.5:1, non-text UI 3:1); full keyboard operation; screen reader support on desktop and phone; 44px touch targets on phone; reduce-motion respected; overdue not shown by colour alone.</p>
+            <p><strong>Severity</strong> is the impact on users: <strong>critical</strong> means users cannot do the task, <strong>high</strong> means a floor commitment or a WCAG 2.2 AA criterion fails for a whole group of users, <strong>medium</strong> means a partial or conditional failure or a missing spec line that is likely to cause a failure in build, and <strong>low</strong> means polish or a risk worth closing.</p>
+            <p>Contrast was recomputed with a Python script using WCAG 2.x relative luminance. The script parsed every <code>colors:</code> token in the DESIGN.md frontmatter. Alpha tokens were blended over the surface they actually sit on: box, card, menu, kbd, code surface, board column, group header, overdue tint, the overdue card (danger mixed in at 7% light and 10% dark), the pending stripe, the chip and active washes, the hero card, the Mist room with its glow, the phone surface and the login surfaces. The script checked <strong>505 pairs</strong>: light, Nucleus Dark, and presets N1–N6, each preset with both its mock ramp from <code>dark-themes-v2.html</code> and the neutral Nucleus Dark ramp. <strong>80 pairs fail.</strong> Pairs that never occur in the spine or the mocks are left out of the findings below.</p>
+<p>Script: <code>/private/tmp/claude-502/-Users-vkarade-work-nucleus-claude/7552f3ca-2f91-4f3f-9ad1-6012b1fca72b/scratchpad/contrast.py</code> (run <code>python3 contrast.py all</code> for every pair). The fix values below were found by keeping each token's hue and changing only its lightness until it passes.</p>
+<p>The mocks were checked from their extracted CSS and markup:</p>
+<ul><li>No mock has a <code>:focus</code> or <code>:focus-visible</code> rule. The only focus state drawn is <code>.lin.focus</code> on the login field.</li><li>Only key-login and key-first-run have <code>prefers-reduced-motion</code> rules.</li><li><code>aria-label</code> appears only in login, first-run, kb-editor and settings.</li></ul>
+            <p><strong>What passes (no action):</strong></p>
+            <ul><li><strong>Core text ramps on their main surfaces.</strong> Ink, ink-2, muted, accent-text on white, chip-ink, active-ink, status-progress-text, danger on box and on the overdue tint (4.53), hero-meta, warn-ink and all syntax colours pass. In dark, every text token passes on every Nucleus Dark surface, and faint-dark is at least 4.85.</li><li><strong>Labels on fills.</strong> on-accent passes on every primary, accent and press-fill stop in both themes (minimum 4.98).</li><li><strong>Done chip and strike.</strong> Muted on kbd is 5.07 light and 6.34 dark, and the strike line is at least 3:1.</li><li><strong>Status icons.</strong> Light todo, backlog and progress icons are at least 3.33. Dark icons are at least 3.17.</li><li><strong>Overdue cue.</strong> The tint is backed by relative wording, heavier weight, "N overdue" in the group header and "overdue" in the accessible name. This meets 1.4.1.</li><li><strong>Flashing.</strong> Nothing exceeds the thresholds. The fastest loop is the 1.3 s loader segment, and the celebration pulse, sign-in sweep and fade each run once.</li><li><strong>No time limits.</strong> The undo toast has no timer, which removes a 2.2.1 risk.</li></ul>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-critical">critical</span>
+              <h3 class="finding-title">The focus ring is nearly invisible in light mode and on primary buttons, and no component specifies it</h3>
+              <span class="finding-location">A11Y-01</span>
+            </header>
+            <div class="merged-note">Raised by both reviewers: accessibility (critical) and rubric · Token completeness §2 (high). Kept at critical.</div>
+            <div class="finding-where"><strong>Where:</strong><ul><li>DESIGN.md frontmatter <code>focus-ring</code> / <code>focus-ring-dark</code></li><li>DESIGN.md § Colors (Jade accent)</li><li>EXPERIENCE.md § State Patterns (Focus)</li><li>All key-*.html: no focus rules</li></ul></div>
+            <div class="finding-note"><p><code>focus-ring</code> <code>#5FD3C1</code> measures:</p>
+<table class="mini"><thead><tr><th>Against</th><th>Ratio</th></tr></thead><tbody><tr><td>box</td><td><strong>1.81:1</strong></td></tr><tr><td>Mist room</td><td><strong>1.66</strong></td></tr><tr><td>board column</td><td><strong>1.69</strong></td></tr><tr><td>light primary button (start / end stop)</td><td><strong>1.29 / 1.39</strong></td></tr><tr><td>its own 24% halo</td><td><strong>1.15</strong></td></tr></tbody></table>
+<p>The dark <code>#3BE8B5</code> passes on the dark box (11.96) but measures <strong>1.12 to 1.61</strong> against the dark mint primary button it surrounds.</p>
+<p>No component gives the ring's width, offset, shape or presence. The mocks implement rings with <code>box-shadow</code>, which disappears in Windows forced-colors mode. Keyboard-first is the product's first promise (FR-55, NFR-15), and in the default light theme sighted keyboard users cannot see where they are (1.4.11, 2.4.7).</p>
+<p>Also raised by the rubric walker (Token completeness, §2, rated high): "The light focus ring has no contrast target and fails 3:1. <code>focus-ring</code> <code>#5FD3C1</code> on <code>box</code> <code>#FFFFFF</code> measures 1.81:1. It is the focus indicator for the whole product ("never removed", EXPERIENCE 213) and WCAG 1.4.11 calls for ≥ 3:1. Neither contrast table lists it (DESIGN 612, 641–692)." Merged here at the higher severity (critical).</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> <ul><li>Light: <code>focus-ring: '#0A6F62'</code> (6.06 on box, 5.56 on the room, 5.65 on the board column, 4.31 on the mint button).</li><li>Keep <code>#5FD3C1</code> only as the decorative quick-add ring, under the name <code>focus-halo</code>.</li><li>Add a component token: <code>focus-indicator: { outline: '2px solid {colors.focus-ring}', offset: '2px', offset-fill: '{colors.box}', radius: 'element radius + 2px', implementation: 'CSS outline (forced-colors safe), never box-shadow alone', applies: 'every focusable element incl. rows, cards, tree nodes, chips, segments, menu items, editor blocks with handles' }</code></li><li>Dark: keep <code>#3BE8B5</code>. The 2px offset gap in <code>{colors.box-dark}</code> separates the ring from the mint buttons.</li><li>Add focused-state frames for the rail, a Today row, a board card, a tree node, the primary button and a segmented control to one mock before build.</li></ul></div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">Input borders, toggles and unchecked checkboxes are below 3:1 (D16 still open)</h3>
+              <span class="finding-location">A11Y-02</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><ul><li>DESIGN.md § Colors (Contrast, the "Not retuned" rule)</li><li>DESIGN.md § Components (Toggle, Ghost button, Quick-add, Check list)</li><li>Appendix D16</li><li>Mocks: <code>.tgl</code>, <code>.ck .cbx</code>, <code>--ctl-ring</code></li></ul></div>
+            <div class="finding-note"><p>These boundaries identify a control or its state. Users with low vision cannot find the input or tell whether a toggle is on, which affects Safe mode and every setting (1.4.11).</p>
+<table class="mini"><thead><tr><th>Token</th><th>Use</th><th>Light</th><th>Dark</th></tr></thead><tbody><tr><td><code>control-ring</code> <code>#DFE7E5</code> / <code>#FFFFFF14</code></td><td>input and ghost borders</td><td><strong>1.26</strong></td><td><strong>1.22</strong></td></tr><tr><td><code>hairline-strong</code> <code>#D4DEDB</code> / <code>#30333A</code></td><td>toggle-off track, unchecked check-list box (<code>.ck .cbx</code>)</td><td><strong>1.38</strong></td><td><strong>1.48</strong></td></tr><tr><td>White thumb on the toggle-off track</td><td>toggle state</td><td><strong>1.38</strong></td><td>n/a</td></tr><tr><td>White thumb on the toggle-on track (accent-dark)</td><td>toggle state</td><td>n/a (3.3, passes)</td><td><strong>1.57</strong></td></tr><tr><td><code>glow-special-field-border</code> <code>#3FC4AE</code></td><td>quick-add border</td><td><strong>2.16</strong></td><td>n/a</td></tr><tr><td>N1–N6 <code>hairline-strong</code> / control ring</td><td>same</td><td><strong>1.43–1.66 / 1.20–1.27</strong></td><td></td></tr></tbody></table></div>
+            <div class="finding-fix"><strong>Fix:</strong> <p>Close D16 as "darken to 3:1". Keep hairlines that only decorate as they are. Add new tokens for boundaries that identify a control:</p>
+<ul><li><code>control-border: '#7A9B93'</code> (3.03) and <code>control-border-dark: '#FFFFFF60'</code> (3.53 over box-dark). Use them for input, select, ghost-button and comment-composer borders.</li><li><code>toggle-off: '#76968C'</code> (3.23 on box, 3.01 on the column) and <code>toggle-off-dark: '#5F6572'</code> (3.20).</li><li>Toggle-on thumb in dark: <code>{colors.on-accent-dark}</code> <code>#03231A</code> (10.64) instead of <code>#FFFFFF</code>.</li><li>Unchecked box border: <code>{colors.toggle-off}</code> / <code>{colors.toggle-off-dark}</code>.</li><li><code>glow-special-field-border: '#33A592'</code> (3.03). The glow stays.</li><li>Presets need a per-preset <code>hairline-strong</code> for control use: N1 <code>#5F6572</code>, N2 <code>#6F707B</code>, N3 <code>#54648D</code>, N4 <code>#64646F</code>, N5 <code>#677487</code>, N6 <code>#757069</code>. Each is at least 3.0 on box and card.</li></ul></div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">The shipped dark presets N1–N6 fail AA and would trip their own AA warning</h3>
+              <span class="finding-location">A11Y-03</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><ul><li>DESIGN.md § Colors (Theme presets): the "follow-up check" note</li><li>EXPERIENCE.md § Theming (Presets)</li><li>FR-75</li></ul></div>
+            <div class="finding-note"><p>In every preset, the mock ramp's <code>faint</code> on the overdue tint over a card fails, at <strong>4.07 to 4.28</strong> (N1 4.25, N2 4.07, N3 4.28, N4 4.22, N5 4.07, N6 4.09).</p>
+<p>The neutral Nucleus Dark ramp also fails on N5: <code>faint-dark</code> measures <strong>4.42</strong> on the card, <strong>4.48</strong> on the menu and <strong>4.42</strong> on the kbd. <code>status-todo-dark</code> measures <strong>2.99</strong> on the N2 card and <strong>2.89</strong> on the N5 card.</p>
+<p>The table's "Min text" column (4.61 to 4.78) was measured on box only. Because these are curated presets, a user who picks one gets the FR-75 "below AA" warning on a theme the product shipped.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> Before the presets ship, give each one its own text ramp. Faint (mock ramp): N1 <code>#749088</code>, N2 <code>#859E96</code>, N3 <code>#728F87</code>, N4 <code>#749088</code>, N5 <code>#88A099</code>, N6 <code>#859E96</code>, each at least 4.51 on the overdue card and at least 4.97 elsewhere. If the neutral ramp is adopted instead: N5 <code>faint-dark: '#969BA2'</code> (minimum 4.50). Set <code>status-todo</code> / <code>status-backlog</code> to <code>#747B82</code> on N2 and <code>#767D84</code> on N5. Replace the "Min text" column with the worst case across all surfaces, including the overdue card.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">Focus order, trap and restore are specified only for the avatar menu</h3>
+              <span class="finding-location">A11Y-04</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><ul><li>EXPERIENCE.md § Component Patterns (Avatar menu: "[ASSUMPTION]"; Command palette; Theme editor; Attribute chips; Issue view)</li><li>EXPERIENCE.md § Accessibility Floor ("focus never trapped except inside modal surfaces")</li></ul></div>
+            <div class="finding-note"><p>Missing or unspecified:</p>
+<ul><li><strong>Rail:</strong> no full tab order is given, and there is no skip link.</li><li><strong>Issue view:</strong> the order between the main column and the sidebar, and where focus lands on open, are not given.</li><li><strong>Palette:</strong> no focus rule (input focus, combobox with <code>aria-activedescendant</code>).</li><li><strong>Popovers:</strong> the theme Preview popover, attribute pickers, slash menu, Link-to-issue picker, org, workspace and project menus, and the phone bottom sheets have no trap or restore rule.</li><li><strong>Return paths:</strong> where focus goes after the issue view closes with <code>Esc</code>, after a toast's Undo, and after Trash, Restore or Delete is not given.</li><li><strong>Confirmations:</strong> the permanent-delete and Reset password / Deactivate confirmations have no rule.</li><li><strong>Modality:</strong> the list of which surfaces are modal is not given.</li></ul>
+<p>Keyboard and screen reader users get lost when focus falls to <code>&lt;body&gt;</code> (2.4.3).</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> <p>Add a § Focus management table to EXPERIENCE.md.</p>
+<table class="mini"><thead><tr><th>Surface</th><th>Focus on open</th><th>Focus on close</th></tr></thead><tbody><tr><td>Palette</td><td>Its input</td><td>The invoker</td></tr><tr><td>Menus and pickers</td><td>The current item</td><td>The invoker</td></tr><tr><td>Theme Preview popover</td><td>The Light/Dark switch</td><td>The Preview button</td></tr><tr><td>Bottom sheets</td><td>The sheet heading</td><td>The chip</td></tr><tr><td>Issue view (opened from a list)</td><td>The title (h1)</td><td>The originating row or card</td></tr><tr><td>Delete / restore</td><td></td><td>Next row, or previous row if none, or the list heading if empty</td></tr><tr><td>After sign-in</td><td>Today's h1</td><td></td></tr></tbody></table>
+<ul><li><strong>Modal (trap, <code>aria-modal</code>, <code>Esc</code> closes):</strong> palette, confirmations, bottom sheets and the Preview popover.</li><li><strong>Non-modal (no trap, <code>Esc</code> closes, Tab leaves):</strong> menus, slash menu and floating toolbar.</li><li><strong>Rail order:</strong> skip link "Skip to content", org pill, workspace card, project dropdown, Today, Search, Activity, Knowledge header, tree (one tab stop, roving), footer tools, avatar.</li><li><strong>Issue view order:</strong> top bar, main column (title, description, sub-issues, linked pages, timeline, composer), then sidebar.</li><li>Remove "[ASSUMPTION]" from the avatar menu's restore rule.</li></ul></div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">Icon-only controls have no accessible names</h3>
+              <span class="finding-location">A11Y-05</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><ul><li>EXPERIENCE.md § Component Patterns (Rail footer, Theme toggle, Phone tab bar &amp; FAB, Content box expand, Toast)</li><li>DESIGN.md § Components (Floating formatting toolbar, Issue view top bar "icon buttons", Column "plus icon")</li><li>key-login: password reveal is a <code>&lt;span title&gt;</code></li></ul></div>
+            <div class="finding-note"><p>Only the avatar has a defined name ("Vipin (@vipin), account menu"). Screen reader users on desktop and phone hear "button" with no purpose (4.1.2) on all of these:</p>
+<ul><li>Trash, Settings and the theme toggle</li><li>The FAB</li><li>The content-box expand arrow</li><li>The toast close (×)</li><li>Password reveal</li><li>The toolbar buttons Bold, Italic, Link, Code, Highlight and Issue</li><li>The board column "+"</li><li>Issue view top-bar icon buttons</li><li>Phone up/down (J/K) buttons</li><li>Today group collapse chevrons</li><li>The Knowledge header chevron</li></ul></div>
+            <div class="finding-fix"><strong>Fix:</strong> <p>Add an "Accessible name" column to the Component Patterns table:</p>
+<table class="mini"><thead><tr><th>Control</th><th>Accessible name and state</th></tr></thead><tbody><tr><td>Trash</td><td>"Trash"</td></tr><tr><td>Settings</td><td>"Settings"</td></tr><tr><td>Theme toggle</td><td>"Theme: Dark", <code>aria-pressed</code> or a menu with the current value; on login and wizard the segments are "Light" / "Dark" / "System" with <code>aria-checked</code></td></tr><tr><td>FAB</td><td>"New issue"</td></tr><tr><td>Content-box expand arrow</td><td>"Hide sidebar" / "Show sidebar" with <code>aria-expanded</code></td></tr><tr><td>Toast ×</td><td>"Dismiss"</td></tr><tr><td>Password reveal</td><td><code>&lt;button aria-pressed&gt;</code> "Show password"</td></tr><tr><td>Toolbar buttons</td><td>"Bold" etc. with <code>aria-pressed</code></td></tr><tr><td>Column "+"</td><td>"New issue in {Status}"</td></tr><tr><td>Phone up/down</td><td>"Previous issue" / "Next issue"</td></tr><tr><td>Chevrons</td><td>"{Group} — collapse", with <code>aria-expanded</code></td></tr></tbody></table>
+<p>Decorative glyphs get <code>aria-hidden</code>.</p></div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">The Undo toast has no live region and no keyboard route</h3>
+              <span class="finding-location">A11Y-06</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><ul><li>EXPERIENCE.md § State Patterns (Undo)</li><li>DESIGN.md § Feedback (Toast with Undo)</li><li>EXPERIENCE.md § Interaction Primitives</li></ul></div>
+            <div class="finding-note"><p>The toast is the main action feedback (UJ-1 step 6). There is no <code>role="status"</code>, no rule on whether it takes focus, and no shortcut for Undo. Because it sits bottom-centre, outside the tab order near the item that changed, keyboard users cannot reach Undo without tabbing through the whole page. Screen reader users are never told the action happened (4.1.3).</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> <p>Add these spec lines:</p>
+<ul><li>"Toast is a <code>role="status"</code> polite live region and never moves focus."</li><li>"<code>⌘Z</code> / <code>Ctrl-Z</code> outside text fields triggers the toast's Undo; <code>F6</code> (or the palette command 'Undo last action') moves focus to the toast; <code>Esc</code> with focus in the toast dismisses it."</li><li>"After Undo, announce '{Verb} undone' and return focus to the affected row."</li><li>Add <code>⌘Z</code> to the shortcut map.</li></ul></div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">Single-key shortcuts have no scope or opt-out rule, and Esc is overloaded</h3>
+              <span class="finding-location">A11Y-07</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><ul><li>EXPERIENCE.md § Interaction Primitives (<code>C</code>, <code>S</code>, <code>J</code>/<code>K</code>, <code>?</code>, the unset picker letters, <code>Esc</code>)</li><li>E12</li></ul></div>
+            <div class="finding-note"><ul><li><strong>Character keys:</strong> WCAG 2.1.4 (Level A) requires that single character shortcuts can be turned off or remapped, or are active only when a component has focus. The spine does not say that <code>C</code>, <code>S</code>, <code>J</code>, <code>K</code> and <code>?</code> are ignored while focus is in an input, the editor or a contenteditable, and it offers no off switch.</li><li><strong>Screen reader conflicts:</strong> speech-input users and screen reader browse-mode keys conflict with these letters (NVDA: C = combo box, S = separator, K = link).</li><li><strong>Esc:</strong> it already means close popover, leave the issue view, leave quick-add and dismiss the toolbar. Inside the issue description editor it is undefined whether Esc blurs the editor or leaves the view.</li></ul></div>
+            <div class="finding-fix"><strong>Fix:</strong> <ul><li>"Single-key shortcuts fire only when focus is not in a text input, textarea, contenteditable or open menu."</li><li>"Personal setting 'Single-key shortcuts' (on by default) under the avatar menu turns them off; every action stays reachable via the palette."</li><li>"Esc precedence: close topmost popover or menu, then collapse the editor selection, then blur the editor or field, then leave the issue view. Each press does one step."</li></ul></div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">Dragging has no single-pointer alternative for the tree, block, row and ordering moves (WCAG 2.5.7)</h3>
+              <span class="finding-location">A11Y-08</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><ul><li>EXPERIENCE.md § Interaction Primitives (Pointer &amp; touch)</li><li>§ Accessibility Floor ("status picker / move commands")</li><li>§ Component Patterns (KB tree, Block handle, Table, Board card)</li><li>FR-32</li></ul></div>
+            <div class="finding-note"><ul><li><strong>Board cards:</strong> status changes work through the issue's status picker. Order within a column (the drop line between slots) has no alternative.</li><li><strong>KB tree:</strong> moves (FR-32) have no keyboard command and no tap command.</li><li><strong>Tables, images and code blocks:</strong> they move only by their hover handle. <code>Alt+↑/↓</code> is defined for text blocks only.</li><li><strong>Table rows and columns:</strong> reordering is by hover handle only.</li><li><strong>Phone:</strong> a long-press drag collides with VoiceOver and TalkBack gestures.</li></ul>
+<p>2.5.7 (AA) requires a single-pointer alternative, and NFR-15 requires a keyboard one.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> <ul><li>"Every draggable item has a '⋯' / context menu (button, keyboard <code>Shift+F10</code>, long-press on phone) with <strong>Move to…</strong> (folder picker for tree items; status/attribute picker for cards), <strong>Move up / Move down</strong> (card order, blocks, table rows/columns)."</li><li>"<code>Alt+↑/↓</code> moves any focused block, including tables, images and code blocks."</li><li>"The block handle appears on hover <strong>and when the caret or focus is inside the block</strong>, and is itself focusable."</li><li>Announce the result, for example "Moved Squats to Fitness".</li></ul></div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">Phone controls are drawn well under 44px, and the hit-area rule has no geometry</h3>
+              <span class="finding-location">A11Y-09</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><ul><li>EXPERIENCE.md § Accessibility Floor (touch targets)</li><li>DESIGN.md § Components (Phone tab bar, Phone board, Issue view Phone, Toast, Floating formatting toolbar, KB tree)</li><li>key-board, key-issue and key-today phone frames</li></ul></div>
+            <div class="finding-note"><p>Measured from the mock CSS:</p>
+<table class="mini"><thead><tr><th>Control</th><th>Drawn size</th></tr></thead><tbody><tr><td>Column status tabs <code>.ctab</code> (13px, 5px padding, 6px gap): the only non-swipe way to change column</td><td>about <strong>27px</strong> tall</td></tr><tr><td>Board/List segment on phone</td><td>about <strong>27px</strong></td></tr><tr><td>Today "All workspaces" scope chip with its 26 × 16 toggle</td><td>about <strong>26px</strong></td></tr><tr><td>Attribute chips <code>.achip</code> (6px padding, 6px gap)</td><td>about <strong>30px</strong></td></tr><tr><td>Tab-bar items (68px bar with 8/22 padding)</td><td><strong>38px</strong> tall</td></tr><tr><td>Phone nav icon buttons</td><td><strong>34px</strong></td></tr><tr><td>Password reveal</td><td><strong>32px</strong></td></tr><tr><td>Toast × / Undo (above the tab bar)</td><td><strong>28px / about 26px</strong></td></tr><tr><td>Floating toolbar buttons (2px gaps)</td><td><strong>28px</strong></td></tr><tr><td>KB tree rows (5px padding, 13.5px text)</td><td>about <strong>29px</strong></td></tr><tr><td>Comment composer field</td><td>about <strong>42px</strong></td></tr></tbody></table>
+<p>"Keep a 44px hit area even when drawn smaller" cannot hold where the gaps are 2 to 6px unless the drawn size grows. Hit areas would overlap.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> <p>Add a phone sizing table to DESIGN.md § Layout (phone):</p>
+<ul><li>Column tabs, segments, scope chip and attribute chips: <code>min-height: 44px</code> (padding 12px 14px; the attribute row gets 8px vertical padding).</li><li>Tab-bar items: the full width of the bar, with a 48px-tall tap zone above the safe-area inset.</li><li>Icon buttons, password reveal and toast ×: 44 × 44.</li><li>Undo: 44px-tall text button.</li><li>Toolbar buttons: 44px on touch, with a 4px gap.</li><li>Tree rows: 44px on touch.</li><li>Composer: 44px.</li></ul>
+<p>Rule: "Where a drawn element is smaller than 44px, its invisible hit area extends to 44px and the gap to the neighbouring target is at least <code>44 − drawn size</code>; otherwise enlarge the drawn element."</p></div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Light faint and label text fail on real tinted surfaces</h3>
+              <span class="finding-location">A11Y-10</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><ul><li>DESIGN.md § Colors (Contrast: "All text inks pass AA")</li><li>§ Components (Row pending, Card "↳ PARENT-KEY", Project group, Done foot)</li></ul></div>
+            <div class="finding-note"><p>The contrast tables only measured box and code surface. The failures, with how they appear in the mocks:</p>
+<table class="mini"><thead><tr><th>Text</th><th>Surface</th><th>Ratio</th><th>Where it appears</th></tr></thead><tbody><tr><td><code>faint</code> <code>#6B7377</code> (pending key <code>PREFIX-…</code>)</td><td>pending stripe <code>#F4F6F6</code></td><td><strong>4.46</strong></td><td>Today and list pending rows</td></tr><tr><td><code>faint</code> (sub-issue parent hint, "no due date")</td><td>overdue tint / overdue card</td><td><strong>4.35</strong></td><td><code>.ctop .par</code> on <code>.card.late</code></td></tr><tr><td><code>faint</code></td><td>group-header gradient start / room</td><td><strong>4.43</strong></td><td></td></tr><tr><td><code>label-ink</code> <code>#6C7376</code></td><td>group header / room</td><td><strong>4.42</strong></td><td></td></tr><tr><td><code>label-ink</code></td><td>board column</td><td><strong>4.4999</strong></td><td></td></tr></tbody></table></div>
+            <div class="finding-fix"><strong>Fix:</strong> Change <code>faint: '#697074'</code> (4.53 to 5.04 on every surface above) and <code>label-ink: '#6B7174'</code> (at least 4.54). Both keep their hue and the look. Re-run the contrast table across all tinted surfaces and replace the "all pass" sentence with the measured worst case.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Selected and active states rely on colour or on boundaries below 3:1</h3>
+              <span class="finding-location">A11Y-11</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><ul><li>DESIGN.md § Components: Phone tab bar ("active in accent-text"), Segmented control, Phone board tabs, Project group (chevron in <code>faint-mark</code>), KB tree (open and closed folder glyphs in <code>faint-mark</code>; current folder shown by glyph colour only, <code>kb-tree</code>)</li></ul></div>
+            <div class="finding-note"><ul><li><strong>Phone tab bar:</strong> the active item (accent-text) against an inactive one (faint) differs at <strong>1.06:1</strong> light and 2.06 dark. Only the hue changes.</li><li><strong>Segments and phone column tabs:</strong> the selected wash is <strong>1.15</strong> light and <strong>1.21</strong> dark against the box.</li><li><strong>Chevrons and folder glyphs:</strong> they carry the collapsed and expanded state but are drawn in <code>faint-mark</code> (<strong>2.62</strong>). This breaks DESIGN's own rule that faint-mark is "never a state cue".</li></ul>
+<p>These fail 1.4.1 and 1.4.11.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> <ul><li>Tab bar active: a filled icon variant, 700-weight label and <code>aria-current="page"</code>.</li><li>Selected segment and column tab: a 1px <code>{colors.accent}</code> inset ring (3.30), 650 weight and <code>aria-checked</code> / <code>aria-selected</code>.</li><li>State-carrying chevrons and open/closed folder glyphs: <code>#878F93</code> (3.29 on box, 3.02 on the group header).</li><li>KB current folder: also <code>aria-current="location"</code> on the folder in the tree.</li><li>Active page: <code>aria-current="page"</code>.</li></ul></div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Status icons rely on colour alone where no text sits beside them</h3>
+              <span class="finding-location">A11Y-12</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><ul><li>DESIGN.md § Issue atoms ("16px ring icon coloured by status")</li><li><code>issue-chip</code> ("live status icon in its status colour")</li><li>Link-to-issue picker rows, sub-issue rows, board column headers</li><li>EXPERIENCE.md § Inline link chip (screen readers hear "done" only)</li></ul></div>
+            <div class="finding-note"><p>Todo (grey), In progress (amber) and Review (violet) are told apart only by colour wherever no status pill is shown: chips in pages, picker rows and sub-issue rows. Custom statuses (D5) make this worse.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> <ul><li>"Each status category has a distinct glyph shape: backlog dashed ring, todo empty ring, in progress half-filled ring, review ring with dot, done filled tick, cancelled ring with slash."</li><li>"Every status icon has a text equivalent ('In progress') in its accessible name."</li><li>Change the chip's screen reader string to "{key} {title}, {status}" for every status, not only done.</li></ul></div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Several live regions are missing or contradict the mocks</h3>
+              <span class="finding-location">A11Y-13</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><ul><li>EXPERIENCE.md § State Patterns (Optimistic create, Rate-limited, Sign-in error, Post sign-in, Reconnecting, Save)</li><li>key-login §3 markup</li></ul></div>
+            <div class="finding-note"><ul><li><strong>Optimistic create:</strong> success and failure are not announced, and <code>PREFIX-…</code> is read as "prefix dash dot dot dot".</li><li><strong>Lockout countdown:</strong> the mock wraps the countdown text in <code>role="status"</code>, so every minute change is announced. That contradicts "announced once".</li><li><strong>Invalid credentials:</strong> the spec says polite, but the mock uses <code>role="alert"</code>.</li><li><strong>Post sign-in:</strong> no focus target or announcement when Today arrives.</li><li><strong>Reconnecting:</strong> there is no "Reconnected" announcement.</li><li><strong><code>⌘S</code>:</strong> "Version n saved" is not announced.</li></ul></div>
+            <div class="finding-fix"><strong>Fix:</strong> <ul><li>Optimistic create: "announce 'Created {KEY} {title}' politely when the key is confirmed; failure announced assertively with the retry button focusable; pending key has accessible text 'saving'."</li><li>Lockout: "the lockout sentence is announced once; the minute value sits in an <code>aria-live="off"</code> span; at zero, replace it with 'You can sign in again.' (polite)."</li><li>Sign-in error: settle on polite <code>role="status"</code> and fix the mock.</li><li>Post sign-in: "after sign-in focus moves to Today's h1."</li><li>Reconnect: "on reconnect, announce 'Connected' once."</li><li><code>⌘S</code>: "<code>⌘S</code> announces 'Version {n} saved'; routine autosave is not announced."</li></ul></div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">The reduce-motion inventory is incomplete</h3>
+              <span class="finding-location">A11Y-14</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><ul><li>EXPERIENCE.md § Motion</li><li>§ Accessibility Floor (Reduce motion)</li><li>DESIGN.md § Components (Row pending "jade shimmer bar")</li></ul></div>
+            <div class="finding-note"><p>These are covered: caret, spring expand, card tilt, celebration, toast slide-in, sign-in sweep and fade, loader pulse and segment. These have no reduce-motion rule:</p>
+<ul><li>the looping "Saving" shimmer</li><li>the group and tree chevron rotation</li><li>the drop-line glide between slots</li><li>menu, popover, palette and bottom-sheet open and close transitions</li><li>toast exit</li><li>Today fading in after the loader</li><li>optimistic page-switch transitions</li><li>any smooth scroll on J/K or palette jumps</li></ul></div>
+            <div class="finding-fix"><strong>Fix:</strong> Replace the prose with a table (Animation · Duration · Default · Reduce-motion), one row per motion. The rows above become: shimmer static at 55%, chevrons swap without rotating, drop line jumps, menus appear with at most a 100 ms opacity change, scroll jumps instantly. Add the rule "no loop faster than 1 cycle/s; no full-screen luminance change faster than 300 ms." No current item flashes over the thresholds.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Hover-only and tooltip affordances have no focus or touch equivalent</h3>
+              <span class="finding-location">A11Y-15</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><ul><li>EXPERIENCE.md § Rail footer (avatar "tooltip"), Board card ("name on hover / long-press"), Locked setting ("tooltip names the locking level"), Block handle, Floating formatting toolbar</li><li>DESIGN.md § Issue view Sidebar (<code>attribute-hint</code> "<code>S</code> click or press to change")</li></ul></div>
+            <div class="finding-note"><ul><li><strong>Tooltips:</strong> the mock uses <code>title</code> tooltips, which never appear on keyboard focus or on touch (1.4.13).</li><li><strong>Floating toolbar:</strong> it appears only on selection, with no keyboard way in and no formatting shortcuts listed.</li><li><strong>Attribute hint:</strong> it is not tied to the Status control, and on phone it tells users to "press" a key they don't have.</li></ul></div>
+            <div class="finding-fix"><strong>Fix:</strong> <ul><li>"Tooltips show on hover and on focus, persist while hovered, and dismiss on <code>Esc</code>; never use <code>title</code>."</li><li>"Formatting shortcuts <code>⌘B</code>, <code>⌘I</code>, <code>⌘E</code> (code), <code>⌘⇧H</code> (highlight), <code>⌘⇧K</code> (link); <code>Alt+F10</code> moves focus into the floating toolbar (ARIA toolbar, arrow keys between buttons)." Add these to the shortcut map.</li><li>"<code>attribute-hint</code> is exposed as <code>aria-keyshortcuts="S"</code> on the Status control, hidden from AT as text, and hidden on touch layouts."</li></ul></div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">The rail footer (32px tools, 5px gap) contradicts "44px on phone and desktop"</h3>
+              <span class="finding-location">A11Y-16</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><ul><li>EXPERIENCE.md § Accessibility Floor ("44px on phone and desktop")</li><li>DESIGN.md <code>rail-footer</code></li><li>E1</li></ul></div>
+            <div class="finding-note"><p>With a 37px pitch, 44px hit areas would overlap by 7px. The spines contradict each other. Where Trash, Settings and theme live on phone is still open (E1), so they could carry 32px over to phone.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> Change the Floor line to: "≥ 44px on phone and touch input (<code>pointer: coarse</code>); ≥ 24px with 24px spacing (WCAG 2.5.8) on desktop pointer." The 32px / 5px desktop footer then passes. Add to E1: "rail tools on phone are 44px."</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Sticky phone chrome can hide focused items (WCAG 2.4.11), and forced colors is not considered</h3>
+              <span class="finding-location">A11Y-17</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><ul><li>DESIGN.md § Layout (phone: 68px tab bar, FAB, pinned composer)</li><li>§ Feedback (toast, banners)</li><li>All rings drawn as <code>box-shadow</code></li></ul></div>
+            <div class="finding-note"><p>Focus that moves under the tab bar, the pinned composer, the FAB or the toast is hidden (2.4.11 AA). In forced-colors or high-contrast mode, every box-shadow ring, input border, active wash and glow disappears.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> <ul><li>"Scroll containers set <code>scroll-padding-bottom</code> = tab bar + composer + toast heights; focused elements scroll into the visible area."</li><li>"Under <code>forced-colors: active</code>, boundaries and focus use <code>outline</code>/<code>border</code> with system colours; glows are dropped."</li></ul></div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Reflow, zoom and text spacing are not specified (E14 open)</h3>
+              <span class="finding-location">A11Y-18</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><ul><li>EXPERIENCE.md § Responsive &amp; Platform (Breakpoints not decided)</li><li>DESIGN.md fixed heights (AI and reconnecting banners 34px, tab bar 68px, toggles) and <code>white-space: nowrap</code> on chips and hints</li></ul></div>
+            <div class="finding-note"><p>At 400% zoom (320 CSS px wide), the 260px rail, the 316px sidebar and the 720px readable column cannot fit without two-dimensional scrolling (1.4.10). Fixed-height bars and no-wrap text clip at 200% text size or with text-spacing overrides (1.4.4, 1.4.12).</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> <ul><li>"Breakpoints are in CSS px; below 600px the phone layout applies, so desktop zoom ≥ 250% gets the phone layout."</li><li>"Bars and pills use <code>min-height</code>, not <code>height</code>; labels may wrap; no text is truncated without its full value in the accessible name or a tooltip."</li></ul></div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Text next to special glows has no clearance rule</h3>
+              <span class="finding-location">A11Y-19</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><ul><li>DESIGN.md § Elevation &amp; Depth (Rule: "pixel samples … ≥ 4.9")</li></ul></div>
+            <div class="finding-note"><p>Where the light halo (42%) is at its strongest, muted text measures 4.12, faint 3.67 and accent-text 3.45. Where the dark halo (43%) peaks, muted-dark measures 2.20 and faint-dark 1.89. The spine relies on pixel samples from today's layouts. Nothing stops a later layout from putting text inside the halo, for example a helper line under the FAB, quick-add or primary button.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> Add to the Rule: "No text within 16px of a special-glow element's edge (12px for <code>tick</code>), except the element's own label; re-sample if a layout breaks this."</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Accent text on tints</h3>
+              <span class="finding-location">A11Y-20</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><p>DESIGN.md § Colors (rules after the retune).</p></div>
+            <div class="finding-note"><p><code>accent-text</code> measures 4.01 on accent-soft and 4.23 on the board column. <code>accent-ink</code> measures 4.46 at the Mist room's glow peak. The rule already forbids accent-text on tints. The login eyebrow (accent-ink) is safe only while it stays clear of the top-right glow.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> Add a lint rule: "accent-text only on <code>{colors.box}</code>/<code>{colors.menu}</code>". Add: "login eyebrow stays in the left 60% of the hero."</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">status-done on the overdue tint</h3>
+              <span class="finding-location">A11Y-21</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><p>DESIGN.md frontmatter <code>status-done</code>.</p></div>
+            <div class="finding-note"><p><code>status-done</code> measures <strong>2.97</strong> on the overdue tint. This only matters for a done item that still shows overdue styling, as in backlinks.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> "Done items never take overdue styling" (spec line), or use <code>{colors.accent-ink}</code> for the icon on the tint.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">danger on danger-soft</h3>
+              <span class="finding-location">A11Y-22</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><p>DESIGN.md frontmatter <code>danger-soft</code>.</p></div>
+            <div class="finding-note"><p><code>danger</code> measures <strong>4.40</strong> on <code>danger-soft</code>. The token is defined but unused in the mocks.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> "danger-soft is a fill behind icons only; danger text sits on box." Or set <code>danger-soft: '#FDF1F1'</code>.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Copy that assumes a pointer, or leaves a state unexplained</h3>
+              <span class="finding-location">A11Y-23</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><p>EXPERIENCE.md § Voice and Tone (Empty board column, Login, Reconnecting), § State Patterns (Rate-limited, Optimistic create failure E7), DESIGN.md <code>attribute-hint</code>.</p></div>
+            <div class="finding-note"><ul><li>"When something is ready for a second look, <strong>drag</strong> it here" assumes a pointer.</li><li>The lockout counts only in minutes and says nothing when it ends.</li><li>The failed-create copy is undefined.</li><li>"Reconnecting…" doesn't say whether edits are safe.</li><li>The disabled lockout button (42% opacity, label 1.77–2.23, exempt) drops out of the tab order with no reason given.</li></ul></div>
+            <div class="finding-fix"><strong>Fix:</strong> <ul><li>Empty column: "When something is ready for a second look, it shows up here."</li><li>Lockout under 60 s: "Try again in {N} seconds." At zero: "You can sign in again."</li><li>Use <code>aria-disabled</code> plus <code>aria-describedby</code> pointing to the lockout message instead of <code>disabled</code>.</li><li>Failed create: "Couldn't save {title}. Retry".</li><li>Reconnecting: "Reconnecting… Your changes are kept." (if E10 confirms).</li></ul></div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Inputs labelled only by placeholder</h3>
+              <span class="finding-location">A11Y-24</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><p>DESIGN.md § Quick-add field, Comment composer, Command palette, Search.</p></div>
+            <div class="finding-note"><p>The placeholder is the only visible label, and the placeholder colour is faint or muted.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> "Every input has a programmatic label (<code>aria-label="New issue title, due today"</code>, 'Write a comment', 'Search or run a command'); placeholders are never the only label."</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Smaller shortcut conflicts</h3>
+              <span class="finding-location">A11Y-25</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><p>EXPERIENCE.md § Component Patterns (Workspace card), § Interaction Primitives.</p></div>
+            <div class="finding-note"><ul><li><code>⌘1</code> / <code>⌘2</code> for workspaces override the browser's tab switching.</li><li><code>Alt+↑/↓</code> overrides macOS Option+Up/Down (jump to paragraph) inside text.</li><li><code>⌘K</code> for the palette conflicts with the common editor link shortcut.</li></ul></div>
+            <div class="finding-fix"><strong>Fix:</strong> <ul><li>Workspaces: <code>⌘⇧1…</code> or palette only.</li><li>Block move: keep <code>Alt+↑/↓</code> but list it in <code>?</code>, and add <code>⌘⇧↑/↓</code> as an alias.</li><li>Link: confirm <code>⌘K</code> = palette everywhere and give link <code>⌘⇧K</code> (see A11Y-15).</li></ul></div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Accessible authentication (WCAG 3.3.8)</h3>
+              <span class="finding-location">A11Y-26</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><p>EXPERIENCE.md § Login form.</p></div>
+            <div class="finding-note"><p>Nothing guarantees that password managers and paste work on the login form.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> "Username <code>autocomplete="username"</code>, password <code>autocomplete="current-password"</code>, paste never blocked; reveal toggle is a real button."</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Landmarks, language and dates</h3>
+              <span class="finding-location">A11Y-27</span>
+            </header>
+            <div class="finding-where"><strong>Where:</strong><p>EXPERIENCE.md § Accessibility Floor, § Foundation (Language).</p></div>
+            <div class="finding-note"><p>The phone tab bar is not listed as a landmark, and the document language and machine-readable dates are not specified.</p></div>
+            <div class="finding-fix"><strong>Fix:</strong> <ul><li>"Phone tab bar is <code>&lt;nav aria-label="Main"&gt;</code>; the issue sidebar is <code>&lt;aside aria-label="Attributes"&gt;</code>."</li><li>"<code>&lt;html lang="en"&gt;</code>."</li><li>"Dates render in <code>&lt;time datetime&gt;</code> with the full locale date as accessible text (e.g. relative 'Yesterday' reads 'Yesterday, 24 November 2026, overdue')."</li></ul></div>
+          </article>
+        </div>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p><strong>Contrast failures (all failing pairs that occur in use)</strong></p>
+            <table class="mini"><thead><tr><th>#</th><th>Pair</th><th>Theme</th><th>Ratio</th><th>Need</th><th>Finding</th></tr></thead><tbody><tr><td>1</td><td>focus-ring <code>#5FD3C1</code> on box / room / column / primary start / primary end</td><td>light</td><td>1.81 / 1.66 / 1.69 / 1.29 / 1.39</td><td>3</td><td>01</td></tr><tr><td>2</td><td>focus halo 24% on box</td><td>light</td><td>1.15</td><td>3</td><td>01</td></tr><tr><td>3</td><td>focus-ring-dark on button start / end</td><td>dark</td><td>1.12 / 1.61</td><td>3</td><td>01</td></tr><tr><td>4</td><td>control-ring on box</td><td>light / dark</td><td>1.26 / 1.22</td><td>3</td><td>02</td></tr><tr><td>5</td><td>hairline-strong (toggle off, checkbox) on box</td><td>light / dark</td><td>1.38 / 1.48</td><td>3</td><td>02</td></tr><tr><td>6</td><td>white thumb on toggle-off track</td><td>light</td><td>1.38</td><td>3</td><td>02</td></tr><tr><td>7</td><td>white thumb on accent-dark track</td><td>dark</td><td>1.57</td><td>3</td><td>02</td></tr><tr><td>8</td><td>quick-add border <code>#3FC4AE</code> on box</td><td>light</td><td>2.16</td><td>3</td><td>02</td></tr><tr><td>9</td><td>N1–N6 hairline-strong / control-ring on box</td><td>dark presets</td><td>1.43–1.66 / 1.20–1.27</td><td>3</td><td>02</td></tr><tr><td>10</td><td>N1–N6 faint (mock ramp) on overdue card</td><td>dark presets</td><td>4.07–4.28</td><td>4.5</td><td>03</td></tr><tr><td>11</td><td>N5 faint-dark on card / menu / kbd</td><td>dark preset</td><td>4.42 / 4.48 / 4.42</td><td>4.5</td><td>03</td></tr><tr><td>12</td><td>status-todo-dark on N2 / N5 card</td><td>dark presets</td><td>2.99 / 2.89</td><td>3</td><td>03</td></tr><tr><td>13</td><td>faint on pending stripe / overdue tint / overdue card / group header / room</td><td>light</td><td>4.46 / 4.35 / 4.35 / 4.43 / 4.43</td><td>4.5</td><td>10</td></tr><tr><td>14</td><td>label-ink on group header / room / board column</td><td>light</td><td>4.42 / 4.42 / 4.4999</td><td>4.5</td><td>10</td></tr><tr><td>15</td><td>tab bar active against inactive</td><td>light / dark</td><td>1.06 / 2.06</td><td>3</td><td>11</td></tr><tr><td>16</td><td>selected segment wash on box</td><td>light / dark</td><td>1.15 / 1.21</td><td>3</td><td>11</td></tr><tr><td>17</td><td>faint-mark state chevrons and folder glyphs on box</td><td>light</td><td>2.62</td><td>3</td><td>11</td></tr><tr><td>18</td><td>text at the special-glow halo peak (muted / faint / label-ink / accent-text)</td><td>light</td><td>4.12 / 3.67 / 3.67 / 3.45</td><td>4.5</td><td>19</td></tr><tr><td>19</td><td>text at the halo peak (muted / faint / label-ink / ink-2)</td><td>dark</td><td>2.20 / 1.89 / 2.01 / 3.66</td><td>4.5</td><td>19</td></tr><tr><td>20</td><td>accent-text on accent-soft / board column; accent-ink at the room glow peak</td><td>light</td><td>4.01 / 4.23 / 4.46</td><td>4.5</td><td>20</td></tr><tr><td>21</td><td>status-done on overdue tint</td><td>light</td><td>2.97</td><td>3</td><td>21</td></tr><tr><td>22</td><td>danger on danger-soft</td><td>light</td><td>4.40</td><td>4.5</td><td>22</td></tr><tr><td>23</td><td>disabled primary label at 42% opacity (exempt, 1.4.3)</td><td>light</td><td>1.77–2.23</td><td>—</td><td>23</td></tr></tbody></table>
+<p>Not counted as failures: decorative hairlines and card rings (1.15–1.28) and <code>faint-mark</code> on icons that sit next to a text label, because they carry no information. The workspace-card <code>muted</code> (4.44) is not counted either, because <code>hero-meta</code> replaced it.</p>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <div class="mechanical">
+      <h3>Mechanical notes</h3>
+      <ul><li><strong>Token script.</strong> 0 unresolved references, 0 invalid hex. Light-only: <code>backdrop-mid</code>, <code>backdrop-glow-2</code>, <code>box-shadow-tint</code>, <code>group-header-start/end</code>, <code>hero-mid</code>, <code>active-start/end</code>, <code>button-edge</code> (declared); <code>button-primary-start/mid/end/edge</code>, <code>glow-special-bloom</code>, <code>app-icon-tile-start/mid/end</code>, <code>app-icon-edge</code>, <code>app-icon-bloom</code> (undeclared). Dark-only: <code>frame-dark</code>, <code>box-glow-dark</code>, <code>group-header-dark</code>, <code>control-surface-dark</code>, <code>phone-surface-dark</code>, <code>active-dark</code> (declared); 14 glow/avatar/login tokens (undeclared, see §2).</li><li><strong>Spot-checked contrast.</strong> These match the spine: faint/box 4.83, label-ink/box 4.83, accent-text/box 4.54, on-accent/<code>button-primary-end</code> 6.62, danger/overdue-tint 4.53, hero-meta 5.00, chip-ink/chip 5.41, press-ink/press-end 4.98, faint-dark on overdue-tinted card 4.85, hero-meta-dark 6.06. Mismatches and gaps: accent-dark/box-dark 11.96 (prose says 11.6); focus-ring light 1.81 (not listed); control-ring 1.26 (D16, known).</li><li><strong>Broken or stale cross-refs:</strong><ul><li>DESIGN 590 "Known mock drift" covers only round4. <code>key-issue.html</code> §3's caption still says "form is an assumption, D8", but D8 is closed. Fine under spine-wins, but worth a note before promotion.</li><li>The no-org rail text differs between files. DESIGN 860: "Instance settings and the root avatar only". DESIGN 780 and EXPERIENCE 40: root's footer shows the theme button plus the avatar. Both are true but say it differently; align them.</li><li>The DESIGN 700 rule mentions "the FAB glyph use the same on-accent (5.05 on accent)". The FAB now sits on <code>button-primary-*</code> (≥ 6.62).</li></ul></li><li><strong>Frontmatter.</strong> Both files are <code>status: draft</code> with <code>created</code>, <code>updated</code> and <code>sources</code>. DESIGN adds <code>title</code> and <code>description</code> (fine). DESIGN <code>sources</code> lists <code>.memlog.md</code>, but not the brainstorm-intent file that EXPERIENCE cites; harmless.</li><li><strong>Mermaid.</strong> None present.</li></ul>
+    </div>
+
+    <footer class="report-footer">
+      <div class="meta">
+        <span>Rubric: /Users/vkarade/work/nucleus-claude/_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/review-rubric.md</span>
+        <span>Accessibility: /Users/vkarade/work/nucleus-claude/_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/review-accessibility.md</span>
+        <span>DESIGN.md: /Users/vkarade/work/nucleus-claude/_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/DESIGN.md</span>
+        <span>EXPERIENCE.md: /Users/vkarade/work/nucleus-claude/_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/EXPERIENCE.md</span>
+        <span>Generated: 2026-11-26T04:06:31+05:30</span>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

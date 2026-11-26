@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Nucleus · wordmark cases</title>
+<style>
+/* Wordmark cases. Heavy tight sans: SF Pro Display 900 (system-ui), Helvetica Neue fallback.
+   Light ground #EAF6F1 -> mint wash; giant mark #0A8F6E faded to transparent; ink #0E1A16; mark gradient #2EE6B0 -> #079F78.
+   Dark ground #0B201B -> #081613; giant mark #3BE8B5 faded; ink #E8F3EF. */
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,"SF Pro Text",system-ui,"Helvetica Neue",Arial,sans-serif;background:#F2F5F4;color:#0E1A16;padding:48px 0 80px;-webkit-font-smoothing:antialiased}
+.wrap{width:1280px;margin:0 auto}
+h1{font:800 36px/1.1 -apple-system,"SF Pro Display",system-ui,sans-serif;letter-spacing:-0.03em}
+.lede{color:#4E6760;margin:10px 0 36px;font-size:15px;max-width:720px;line-height:1.6}
+.case{margin-bottom:40px}
+.cl{font-size:11px;letter-spacing:.18em;text-transform:uppercase;font-weight:700;color:#4E6760;margin-bottom:12px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.panel{border-radius:28px;padding:36px 40px 0;overflow:hidden;height:300px;position:relative;display:flex;flex-direction:column}
+.light{background:radial-gradient(600px 300px at 90% 0%,#B9EEDB 0%,transparent 60%),linear-gradient(160deg,#DDF4EB,#C9EBDF)}
+.dark{background:radial-gradient(600px 300px at 90% 0%,rgba(59,232,181,.14) 0%,transparent 60%),linear-gradient(160deg,#0D2A23,#081613)}
+.nav{display:flex;align-items:center;gap:10px}
+.mark{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,#2EE6B0,#10B98A 55%,#079F78);display:grid;place-items:center;box-shadow:0 4px 14px -2px rgba(16,185,138,.6)}
+.dark .mark{box-shadow:0 0 16px rgba(59,232,181,.5)}
+.mark i{width:9px;height:9px;border-radius:50%;background:#04261C}
+.small{font:900 17px/1 -apple-system,"SF Pro Display",system-ui,"Helvetica Neue",sans-serif}
+.light .small{color:#0E1A16}.dark .small{color:#E8F3EF}
+.size{margin-left:auto;font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:700}
+.light .size{color:#0A8F6E}.dark .size{color:#3BE8B5}
+.giant{margin-top:auto;font:900 150px/.84 -apple-system,"SF Pro Display",system-ui,"Helvetica Neue",sans-serif;letter-spacing:-0.045em;white-space:nowrap;-webkit-background-clip:text;background-clip:text;color:transparent;padding-bottom:6px}
+.light .giant{background-image:linear-gradient(180deg,rgba(10,143,110,.55) 0%,rgba(10,143,110,.08) 95%)}
+.dark .giant{background-image:linear-gradient(180deg,rgba(59,232,181,.38) 0%,rgba(59,232,181,.04) 95%)}
+.upper .small{letter-spacing:.06em}.title .small{letter-spacing:-0.02em}.lower .small{letter-spacing:-0.03em}
+.upper .giant{letter-spacing:-0.04em}
+</style></head><body><div class="wrap">
+<h1>Wordmark cases</h1>
+<p class="lede">Same heavy, tight sans (SF Pro Display 900) in three cases, each on the light mint wash and the deep green dark ground. Giant size uses the faded fill from the login sample; the small size is the nav header next to a placeholder mark (rounded mint square with a nucleus dot).</p>
+<div class="case upper"><div class="cl">Uppercase · NUCLEUS (current default)</div><div class="pair"><div class="panel light"><div class="nav"><span class="mark"><i></i></span><span class="small">NUCLEUS</span><span class="size">light · nav 17px</span></div><div class="giant">NUCLEUS</div></div><div class="panel dark"><div class="nav"><span class="mark"><i></i></span><span class="small">NUCLEUS</span><span class="size">dark · nav 17px</span></div><div class="giant">NUCLEUS</div></div></div></div><div class="case title"><div class="cl">Title case · Nucleus</div><div class="pair"><div class="panel light"><div class="nav"><span class="mark"><i></i></span><span class="small">Nucleus</span><span class="size">light · nav 17px</span></div><div class="giant">Nucleus</div></div><div class="panel dark"><div class="nav"><span class="mark"><i></i></span><span class="small">Nucleus</span><span class="size">dark · nav 17px</span></div><div class="giant">Nucleus</div></div></div></div><div class="case lower"><div class="cl">Lowercase · nucleus</div><div class="pair"><div class="panel light"><div class="nav"><span class="mark"><i></i></span><span class="small">nucleus</span><span class="size">light · nav 17px</span></div><div class="giant">nucleus</div></div><div class="panel dark"><div class="nav"><span class="mark"><i></i></span><span class="small">nucleus</span><span class="size">dark · nav 17px</span></div><div class="giant">nucleus</div></div></div></div></div></body></html>

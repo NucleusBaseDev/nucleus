@@ -1,0 +1,12 @@
+.DS_Store
+/data/
+/bin/
+node_modules/
+/web/dist/
+/internal/adapter/http/dist/*
+!/internal/adapter/http/dist/.gitkeep
+/test-results/
+/playwright-report/
+*.db
+*.db-wal
+*.db-shm

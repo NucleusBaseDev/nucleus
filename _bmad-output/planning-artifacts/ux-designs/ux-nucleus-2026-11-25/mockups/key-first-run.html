@@ -1,0 +1,442 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>NUCLEUS · Key screen · First-run wizard</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22%3E%3Cdefs%3E%3ClinearGradient id=%22cn-gl%22 gradientUnits=%22userSpaceOnUse%22 x1=%226%22 y1=%224%22 x2=%2242%22 y2=%2244%22%3E%3Cstop offset=%220%22 stop-color=%22%2322C7AE%22/%3E%3Cstop offset=%22.5%22 stop-color=%22%230E9F8C%22/%3E%3Cstop offset=%221%22 stop-color=%22%230A6F62%22/%3E%3C/linearGradient%3E%3ClinearGradient id=%22cn-gd%22 gradientUnits=%22userSpaceOnUse%22 x1=%226%22 y1=%224%22 x2=%2242%22 y2=%2244%22%3E%3Cstop offset=%220%22 stop-color=%22%239AF9DC%22/%3E%3Cstop offset=%22.5%22 stop-color=%22%233BE8B5%22/%3E%3Cstop offset=%221%22 stop-color=%22%2316B98A%22/%3E%3C/linearGradient%3E%3CradialGradient id=%22cn-halo%22 cx=%2224%22 cy=%2224%22 r=%228.4%22 gradientUnits=%22userSpaceOnUse%22%3E%3Cstop offset=%22.45%22 stop-color=%22%237FF5D2%22 stop-opacity=%221%22/%3E%3Cstop offset=%221%22 stop-color=%22%237FF5D2%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3Cmask id=%22cn-m%22 maskUnits=%22userSpaceOnUse%22 x=%220%22 y=%220%22 width=%2248%22 height=%2248%22%3E%3Crect width=%2248%22 height=%2248%22 fill=%22%23fff%22/%3E%3Ccircle cx=%2224%22 cy=%2224%22 r=%228.4%22 fill=%22%23000%22/%3E%3C/mask%3E%3Cmask id=%22cn-mb%22 maskUnits=%22userSpaceOnUse%22 x=%220%22 y=%220%22 width=%2248%22 height=%2248%22%3E%3Crect width=%2248%22 height=%2248%22 fill=%22%23fff%22/%3E%3Ccircle cx=%2224%22 cy=%2224%22 r=%229%22 fill=%22%23000%22/%3E%3C/mask%3E%3Cmask id=%22cn-mx%22 maskUnits=%22userSpaceOnUse%22 x=%220%22 y=%220%22 width=%2248%22 height=%2248%22%3E%3Crect width=%2248%22 height=%2248%22 fill=%22%23fff%22/%3E%3Ccircle cx=%2224%22 cy=%2224%22 r=%229.2%22 fill=%22%23000%22/%3E%3C/mask%3E%3ClinearGradient id=%22cn-tile%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%231B1C20%22/%3E%3Cstop offset=%22.55%22 stop-color=%22%230E0F11%22/%3E%3Cstop offset=%221%22 stop-color=%22%23050506%22/%3E%3C/linearGradient%3E%3CradialGradient id=%22cn-bloom%22 cx=%2224%22 cy=%2224%22 r=%2220%22 gradientUnits=%22userSpaceOnUse%22%3E%3Cstop offset=%220%22 stop-color=%22%233BE8B5%22 stop-opacity=%22.22%22/%3E%3Cstop offset=%221%22 stop-color=%22%233BE8B5%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath d=%22M24 0C42 0 48 6 48 24S42 48 24 48 0 42 0 24 6 0 24 0Z%22 fill=%22url%28%23cn-tile%29%22/%3E%3Cpath d=%22M24 .5C41.6 .5 47.5 6.4 47.5 24S41.6 47.5 24 47.5 .5 41.6 .5 24 6.4 .5 24 .5Z%22 fill=%22none%22 stroke=%22%233BE8B5%22 stroke-opacity=%22.16%22 stroke-width=%22.7%22/%3E%3Ccircle cx=%2224%22 cy=%2224%22 r=%2220%22 fill=%22url%28%23cn-bloom%29%22/%3E%3Cg transform=%22translate%2824 24%29 scale%28.86%29 translate%28-24 -24%29%22%3E%3Cg mask=%22url%28%23cn-mx%29%22%3E%3Cpath fill=%22none%22 stroke=%22url%28%23cn-gd%29%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 stroke-width=%2210%22 d=%22M13 37V11l22 26V11%22/%3E%3C/g%3E%3Ccircle fill=%22%237FF5D2%22 opacity=%22.32%22 cx=%2224%22 cy=%2224%22 r=%228.2%22/%3E%3Ccircle fill=%22%237FF5D2%22 cx=%2224%22 cy=%2224%22 r=%225.8%22/%3E%3C/g%3E%3C/svg%3E"><style>
+/*
+NUCLEUS · key screen · first-run
+Governing spine sections (the spines win over this mock on conflict):
+  EXPERIENCE.md → First-run wizard (sequence FR-3 → FR-5 → FR-6; full-screen, one step per screen, app frame); Open Question E16 (step content/copy not drafted)
+  DESIGN.md → Components → First-run wizard (app frame, not login split); Frame & navigation (mark + wordmark); Actions & inputs (primary, ghost, inputs); Setting row own-value ring (selected choice)
+  DESIGN.md → Colors → Room and surfaces (L1 Mist backdrop), Typography (display, label, mono eyebrow)
+  .memlog.md → First-run decision (full-screen wizard using app UI patterns)
+Tokens: DESIGN.md frontmatter colors/typography/rounded/spacing, AA-retuned values
+(faint #697074, faint-mark #9AA1A4 decorative only, label-ink #6B7174, focus-ring #0A6F62, control-border #74948C, on-accent #03231A,
+button-end #0C9684, status-todo #848E92, status-progress #C27D17 / text #95661A,
+status-backlog #868E92, danger #D42A2F, faint-dark #8A9097, syntax retunes).
+Light = L1 Mist. Dark = Nucleus Dark (default; N1 x N4 blend, memlog 119). Inline CSS, system fonts, no JS, no network.
+*/
+
+:root{--font-ui:-apple-system,"SF Pro Text",system-ui,"Segoe UI",sans-serif;--font-title:-apple-system,"SF Pro Display",system-ui,"Segoe UI",sans-serif;--font-key:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--r-box:24px;--r-ctl:11px;--r-row:12px;--label-track:.14em}
+/* ---------- LIGHT · L1 Mist (DESIGN.md colors, AA retune applied) ---------- */
+.t-light{--chrome:#EEF4F2;--chrome-url:#E1EAE7;
+--backdrop:radial-gradient(1100px 620px at 92% -14%,#0E9F8C2B 0%,transparent 58%),radial-gradient(900px 640px at -8% 108%,#5FD3C138 0%,transparent 60%),linear-gradient(165deg,#EEF7F4 0%,#F3F8F6 45%,#E7F2EE 100%);
+--box:#FFFFFF;--box-shadow:0 0 0 1px #0E9F8C1A,0 34px 70px -36px #0A6F6257,0 8px 18px -10px rgba(22,25,27,.08);
+--text:#16191B;--text-2:#2C3133;--title-ink:#0F1213;--muted:#646B6E;--faint:#6B7377;--faint-mark:#9AA1A4;--label-ink:#6C7376;
+--accent:#0E9F8C;--accent-text:#0B8575;--accent-ink:#0A6F62;--accent-soft:#E1F5F2;--on-accent:#03231A;--focus:#5FD3C1;
+--btn-grad:linear-gradient(135deg,#1CC0A8 0%,#0E9F8C 55%,#0C9684 100%);--btn-primary:linear-gradient(135deg,#5BF2C4 0%,#2ED8A4 55%,#16B98A 100%);
+
+--mark-glow:0 4px 12px -3px rgba(14,159,140,.55);
+--active-bg:linear-gradient(90deg,#DDF4EF 0%,#EEFAF7 100%);--active-shadow:inset 0 0 0 1px rgba(14,159,140,.24),0 4px 12px -10px rgba(14,159,140,.28);--active-ink:#0A5F55;
+--hair:#E8EEED;--hair-strong:#D4DEDB;--guide:#D6E2DF;--kbd-bg:#F4F8F7;
+--ctl-bg:#FFFFFF;--ctl-ring:0 0 0 1px #DFE7E5;--ctl-ring-strong:0 0 0 1px #D4DEDB,0 3px 10px -5px rgba(10,111,98,.18);
+--quick-bg:#FFFFFF;--quick-border:1px solid #3FC4AE;/* glow-special (memlog 128; memlog 167: light glow raised to near dark perceived intensity, mint halos + soft outer bloom): brighter Core-Glow-like accent glow, ONLY on primary CTA / New issue / FAB, quick-add, completion tick */--gl-core:rgba(22,185,138,.48);--gl-halo:rgba(46,216,164,.42);--gl-bloom:rgba(46,216,164,.14);/* memlog 176: ONE light glow family (core / halo / bloom alphas shared by every role) */--glow-special:0 0 0 1px #1AAF83,0 1px 0 rgba(255,255,255,.45) inset,0 10px 30px -6px var(--gl-core),0 0 26px -2px var(--gl-halo),0 0 52px 2px var(--gl-bloom);/* memlog 161: light primary = dark look (mint gradient, mint glow tuned for Mist, outer mint edge) */--glow-special-field:0 0 0 3px var(--gl-bloom),0 0 22px -4px var(--gl-halo),0 0 44px 0 var(--gl-bloom);--avatar-glow:0 0 0 1px var(--gl-halo),0 0 12px -2px var(--gl-halo),0 0 22px 0 var(--gl-bloom);/* memlog 176: avatar role, same family, smaller radii *//* memlog 162: -25 % */--glow-special-tick:drop-shadow(0 0 3px var(--gl-core)) drop-shadow(0 0 7px var(--gl-halo));--glow-special-pulse:0 0 0 4px var(--gl-bloom),0 0 24px 4px var(--gl-core),0 0 48px 8px var(--gl-bloom);
+--st-todo:#848E92;--st-prog:#C27D17;--st-prog-text:#95661A;--st-rev:#8B7CF6;--st-done:#0E9F8C;--st-back:#868E92;
+--prio-on:#2C3133;--danger:#D42A2F;--danger-soft:#FCECEC;--late:#FDF0F0;
+--pend-bg:repeating-linear-gradient(135deg,#FAFBFB 0 8px,#F4F6F6 8px 16px);
+--chip-bg:#E3F6F2;--chip-ink:#0A6F62;--chip-ring:0 0 0 1px rgba(14,159,140,.26) inset,0 2px 6px -4px rgba(14,159,140,.18);
+--gh-bg:linear-gradient(90deg,#EEF7F4 0%,#F8FBFA 100%);--wm-ink:#0E9F8C;--wm-op:.07;
+--menu-bg:#FFFFFF;--menu-shadow:0 0 0 1px rgba(14,159,140,.14),0 22px 44px -18px rgba(10,111,98,.35);
+--hero-bg:linear-gradient(135deg,#CFEFE8 0%,#E8F8F4 55%,#FFFFFF 100%);--hero-ring:0 0 0 1px rgba(14,159,140,.24),0 10px 22px -14px rgba(14,159,140,.32);
+--colbg:#F3F8F6;--card:#FFFFFF;--card-ring:0 0 0 1px #E1E9E7,0 2px 6px -3px rgba(10,111,98,.10);
+--title-fill:linear-gradient(180deg,#16191B 35%,#155E54 100%);
+--code-bg:#F5F9F8;--kw:#0A6F62;--fnc:#2F6DB0;--ty:#8857D5;--nu:#AF5B28;--cmc:#6B7377;
+--warn-bg:#FFF6E6;--warn-ink:#8A5A0B;--warn-ring:#E8A23A73;
+--c1:#0E9F8C;--c2:#E8A23A;--c3:#8B7CF6;--c4:#3A8FD6;--c5:#D4609A;--c6:#6E9F3D;--arjun:#3A8FD6;--arjun-ink:#fff;
+--ws-life:linear-gradient(135deg,#A196F8,#8B7CF6);--hero-meta:#5C6366;--phone-bg:#FFFFFF;--doc-ink:#16191B}
+/* ---------- DARK · Nucleus Dark (default; N1 Deeper refined x N4 Obsidian, memlog 119-121). Neutral surfaces, mint accent; bright glow-special only on CTA, quick-add, done tick (memlog 128) ---------- */
+.t-dark{--chrome:#060607;--chrome-url:#151618;
+--backdrop:radial-gradient(800px 500px at 82% -12%,#3BE8B514 0%,transparent 60%),linear-gradient(160deg,#0E0F11 0%,#050506 100%);
+--box:#111214;--box-shadow:0 0 0 1px #FFFFFF10,0 30px 70px -30px rgba(0,0,0,.9),0 0 80px -44px #3BE8B521;
+--text:#ECEEF0;--text-2:#C5C9CD;--title-ink:#F6F7F8;--muted:#969CA2;--faint:#8A9097;--faint-mark:#5E6369;--label-ink:#8F959C;--hero-meta:#A7ADB3;
+--accent:#3BE8B5;--accent-text:#3BE8B5;--accent-ink:#7FF5D2;--accent-soft:#3BE8B524;--on-accent:#03231A;--focus:#3BE8B5;
+--btn-grad:linear-gradient(135deg,#5BF2C4 0%,#2ED8A4 55%,#16B98A 100%);--btn-primary:linear-gradient(135deg,#5BF2C4 0%,#2ED8A4 55%,#16B98A 100%);--mark-glow:0 0 16px rgba(59,232,181,.55);
+--active-bg:#3BE8B51A;--active-shadow:inset 0 0 0 1px rgba(59,232,181,.24),0 0 14px -8px rgba(59,232,181,.20);--active-ink:#E8FFF7;
+--hair:#222428;--hair-strong:#30333A;--guide:#272A2E;--kbd-bg:#18191C;
+--ctl-bg:#FFFFFF06;--ctl-ring:0 0 0 1px #FFFFFF14;--ctl-ring-strong:0 0 0 1px #FFFFFF1C,0 0 18px -10px #3BE8B540;
+--quick-bg:rgba(59,232,181,.04);--quick-border:1px solid rgba(59,232,181,.58);/* glow-special-dark (memlog 128; memlog 144: glow alphas -30 %) */--glow-special:0 0 0 1px rgba(91,242,196,.50) inset,0 12px 40px -6px rgba(46,216,164,.53),0 0 30px -2px rgba(59,232,181,.43);--glow-special-field:0 0 0 4px rgba(59,232,181,.08),0 0 34px -4px rgba(59,232,181,.32);--avatar-glow:0 0 0 1px rgba(91,242,196,.26),0 0 12px -2px rgba(59,232,181,.30);/* memlog 174 *//* memlog 162: -25 % */--glow-special-tick:drop-shadow(0 0 5px rgba(59,232,181,.56));--glow-special-pulse:0 0 0 4px rgba(59,232,181,.15),0 0 24px 4px rgba(59,232,181,.49);
+--st-todo:#6B7178;--st-prog:#F5B53F;--st-prog-text:#F5B53F;--st-rev:#A196F8;--st-done:#3BE8B5;--st-back:#6B7178;
+--prio-on:#ECEEF0;--danger:#FF6B6E;--danger-soft:#FF6B6E24;--late:#FF6B6E17;
+--pend-bg:repeating-linear-gradient(135deg,rgba(255,255,255,.02) 0 8px,rgba(255,255,255,.04) 8px 16px);
+--chip-bg:#3BE8B51F;--chip-ink:#7FF5D2;--chip-ring:0 0 0 1px rgba(59,232,181,.26) inset,0 0 10px -6px rgba(59,232,181,.28);
+--gh-bg:#FFFFFF06;--wm-ink:#3BE8B5;--wm-op:.05;
+--menu-bg:#16171A;--menu-shadow:0 0 0 1px #FFFFFF12,0 24px 50px -20px rgba(0,0,0,.85),0 0 40px -22px #3BE8B533;
+--hero-bg:linear-gradient(135deg,#3BE8B526 0%,#3BE8B508 100%);--hero-ring:0 0 0 1px rgba(59,232,181,.22),0 0 22px -12px rgba(59,232,181,.22);
+--colbg:#FFFFFF05;--card:#18191C;--card-ring:0 0 0 1px #24262A;
+--title-fill:linear-gradient(180deg,#F6F7F8 35%,#C4F2E2 100%);
+--code-bg:#0B0C0D;--kw:#7FF5D2;--fnc:#6DB8F7;--ty:#A196F8;--nu:#F5B53F;--cmc:#8A9097;
+--warn-bg:#F5B53F1A;--warn-ink:#F5C46A;--warn-ring:#F5B53F59;
+--c1:#3BE8B5;--c2:#F5B53F;--c3:#A196F8;--c4:#6DB8F7;--c5:#F08DBE;--c6:#A5D46B;--arjun:#6DB8F7;--arjun-ink:#06261E;
+--ws-life:linear-gradient(135deg,#B7AEFA,#A196F8);--phone-bg:#08090A;--doc-ink:#16191B}
+
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#E9EEEC;color:#16191B;font-family:var(--font-ui);-webkit-font-smoothing:antialiased;padding:48px 0 96px}
+.page{width:1500px;margin:0 auto}
+code,kbd{font-family:var(--font-key)}
+svg{flex:none;display:block}
+a{text-decoration:none;color:inherit}
+/* ---------- document chrome (not product UI) ---------- */
+.dhead{width:1440px;margin:0 auto 26px}
+.dslug{font-family:var(--font-key);font-size:11.5px;color:#5B6366;margin-bottom:10px}
+.dname{font-family:var(--font-title);font-size:44px;font-weight:800;letter-spacing:-0.035em;line-height:1.02;color:#0F1213}
+.dcap{margin-top:12px;font-size:15px;line-height:1.6;color:#4C5457;max-width:980px}
+.dgov{margin-top:12px;font-family:var(--font-key);font-size:11.5px;line-height:1.7;color:#5B6366;max-width:1200px}
+.dgov b{font-family:var(--font-ui);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:#3C4447;margin-right:6px}
+.sec{width:1440px;margin:44px auto 14px;font-size:11.5px;letter-spacing:.18em;text-transform:uppercase;color:#4C5457;font-weight:700;display:flex;gap:12px;align-items:center}
+.sec:after{content:"";flex:1;height:1px;background:#CBD5D2}
+.note{width:1440px;margin:-6px auto 16px;font-size:13px;line-height:1.6;color:#4C5457}
+.note b{color:#16191B}
+.jc{width:1440px;margin:40px auto 0;border-radius:18px;background:#fff;box-shadow:0 0 0 1px #D9E2DF;padding:20px 24px;font-size:13px;line-height:1.6;color:#2C3133}
+.jc h4{font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:#4C5457;margin-bottom:8px}
+.jc li{margin:0 0 5px 18px}
+.jc code{font-size:12px}
+/* ---------- browser frame (1440) ---------- */
+.browser{width:1440px;margin:0 auto 28px;border-radius:16px;overflow:hidden;box-shadow:0 30px 80px -30px rgba(0,0,0,.35),0 0 0 1px rgba(0,0,0,.08);color:var(--text);font-family:var(--font-ui);font-size:14px;background:var(--box)}
+.chrome{height:40px;display:flex;align-items:center;gap:16px;padding:0 16px;background:var(--chrome);border-bottom:1px solid var(--hair)}
+.dots{display:flex;gap:7px}.dots i{width:11px;height:11px;border-radius:50%;background:var(--hair-strong)}
+.url{flex:0 0 460px;margin:0 auto;height:24px;border-radius:8px;background:var(--chrome-url);font-size:12px;color:var(--muted);display:flex;align-items:center;justify-content:center}
+.app{display:flex;height:900px;background:var(--backdrop);padding:14px;gap:14px;position:relative;overflow:hidden}
+.app.tall{height:1000px}
+.stage{flex:1;display:flex;min-width:0}
+/* ---------- rail (floating) ---------- */
+.mark{width:22px;height:22px;display:block;flex:none}/* Core N mark (memlog 136): the svg fills the box */
+.wm{font-family:var(--font-title);font-weight:850;font-size:13.5px;letter-spacing:.08em;color:var(--text)}
+.org-av{width:18px;height:18px;border-radius:5px;background:var(--accent-soft);color:var(--accent-ink);font-size:9.5px;font-weight:700;display:grid;place-items:center;flex:none}
+.wslogo{width:30px;height:30px;border-radius:9px;background:var(--btn-grad);box-shadow:var(--mark-glow);color:var(--on-accent);display:grid;place-items:center;font-family:var(--font-title);font-weight:850;font-size:14px;flex:none}
+.wslogo.life{background:var(--ws-life);color:#fff;box-shadow:none}
+.t-dark .wslogo.life{color:#1B1640}
+.rail{width:260px;flex:none;background:var(--box);border-radius:var(--r-box);box-shadow:var(--box-shadow);padding:14px 12px 12px;display:flex;flex-direction:column;overflow:hidden}
+.chead{display:flex;align-items:center;gap:8px;padding:2px 4px 12px}
+.chead .wm{font-size:12px;letter-spacing:.06em}
+.orgc{white-space:nowrap;display:flex;align-items:center;gap:6px;padding:4px 6px 4px 4px;border-radius:var(--r-ctl);box-shadow:var(--ctl-ring);font-size:12px;font-weight:600;color:var(--text-2);margin-left:auto}
+.orgc svg{color:var(--faint-mark)}
+.hero{border-radius:18px;background:var(--hero-bg);box-shadow:var(--hero-ring);padding:14px;display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.hero .wslogo{width:42px;height:42px;border-radius:13px;font-size:19px}
+.hero .nm{font-family:var(--font-title);font-weight:800;font-size:19px;letter-spacing:-.03em;color:var(--title-ink);line-height:1.1}
+.hero .nm small{display:block;font-family:var(--font-ui);font-weight:500;font-size:12.5px;letter-spacing:0;color:var(--hero-meta,var(--muted));margin-top:2px}
+.hero>svg{margin-left:auto;color:var(--accent-ink)}
+.plab{font-size:10.5px;letter-spacing:var(--label-track);text-transform:uppercase;font-weight:700;color:var(--label-ink);padding:0 4px 6px}
+.pg{width:18px;height:18px;border-radius:6px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--pc,var(--c1)) 16%,transparent)}
+.pg i{width:7px;height:7px;border-radius:2.5px;background:var(--pc,var(--c1))}
+.pdd{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:12px;background:var(--ctl-bg);box-shadow:var(--ctl-ring-strong);margin:0 0 10px}
+.pdd .pg{width:22px;height:22px;border-radius:7px}.pdd .pg i{width:8px;height:8px}
+.pdd .nm{font-weight:700;font-size:14px;line-height:1.15}
+.pdd .nm small{display:block;font-weight:500;font-size:11px;color:var(--muted);font-family:var(--font-key)}
+.pdd svg.cv{margin-left:auto;color:var(--faint-mark)}
+.pdd.on{background:var(--active-bg);box-shadow:var(--active-shadow)}
+.pdd.on .nm{color:var(--active-ink)}
+.qg{display:flex;flex-direction:column;gap:2px;padding:6px 0;margin-bottom:6px}
+.qg + .qg{border-top:1px solid var(--hair);padding-top:12px}
+.ni{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:var(--r-ctl);color:var(--text-2);font-weight:500;font-size:14px;white-space:nowrap}
+.ni svg{color:var(--faint-mark)}
+.ni kbd{margin-left:auto;font-style:normal;font-size:11px;color:var(--faint);border:1px solid var(--hair);border-radius:6px;padding:1px 6px;background:var(--kbd-bg)}
+.ni .count{margin-left:auto;font-style:normal;font-family:var(--font-key);font-size:11px;color:var(--faint)}
+.ni.active{background:var(--active-bg);box-shadow:var(--active-shadow);color:var(--active-ink);font-weight:650}
+.ni.active svg{color:var(--accent)}
+.ni.active .count{color:var(--accent-ink);background:var(--accent-soft);border-radius:999px;padding:1px 8px}
+.ni .k{margin-left:auto;font-family:var(--font-key);font-size:10.5px;color:var(--faint)}
+.klab{display:flex;align-items:center;gap:6px;font-size:10.5px;letter-spacing:var(--label-track);text-transform:uppercase;font-weight:700;color:var(--label-ink);padding:0 10px 6px}
+.klab .chv{color:var(--faint-mark)}
+.klab .pl{margin-left:auto;color:var(--faint-mark)}
+.tree{display:flex;flex-direction:column;gap:1px}
+.tnode{display:flex;align-items:center;gap:7px;padding:5px 10px;border-radius:9px;color:var(--text-2);font-size:13.5px;white-space:nowrap}
+.tnode svg{color:var(--faint-mark)}
+.tnode.folder span{font-weight:600;color:var(--text)}
+.tnode.folder.open .fo{color:var(--accent-ink)}
+.tnode.root{padding-left:29px}
+.tkids{margin-left:15px;padding-left:10px;border-left:1px solid var(--guide)}
+.tkids .tnode{padding-left:8px}
+/* KB tree active page (memlog 168 override): colour only, no pill/background */
+.tnode.active{background:none;box-shadow:none}
+.tnode.active span{color:var(--accent-text);font-weight:650}
+.tnode.active svg{color:var(--accent-text)}
+.tbadge{margin-left:auto;display:inline-flex;color:var(--accent-ink)}
+.cfoot{margin-top:auto;display:flex;align-items:center;gap:4px;padding:10px 4px 0;border-top:1px solid var(--hair)}
+.cfoot .ib{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:var(--faint-mark);box-shadow:var(--ctl-ring)}
+.cfoot .ib.on{color:var(--accent);background:var(--active-bg);box-shadow:var(--active-shadow)}
+.me{width:30px;height:30px;border-radius:50%;background:var(--btn-grad);color:var(--on-accent);font-size:10.5px;font-weight:700;display:grid;place-items:center;flex:none;margin-left:8px}
+.me.on{box-shadow:0 0 0 2px var(--box),0 0 0 4px var(--accent)}
+/* ---------- content box ---------- */
+.box{flex:1;position:relative;overflow:hidden;background:var(--box);border-radius:var(--r-box);box-shadow:var(--box-shadow);padding:44px 56px;min-width:0}
+.box.today:before{content:"NUCLEUS";position:absolute;right:-14px;bottom:-36px;font:900 156px/1 var(--font-title);letter-spacing:-0.045em;color:var(--wm-ink);opacity:var(--wm-op);pointer-events:none}
+.box.today>*{position:relative}
+.phead{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:26px;gap:16px}
+.phead .acts{display:flex;align-items:center;gap:12px}
+.eyebrow{font-family:var(--font-key);font-size:11.5px;color:var(--faint);margin-bottom:10px;letter-spacing:.02em}
+.eyebrow b{color:var(--accent-text);font-weight:600}
+.ptitle,.ktitle,.ititle,.stitle{font-family:var(--font-title);font-weight:800;letter-spacing:-0.035em;line-height:1.02;background:var(--title-fill);-webkit-background-clip:text;background-clip:text;color:transparent;padding-bottom:.08em;margin-bottom:-.08em}
+.ptitle{font-size:52px;line-height:1}
+.psub{margin-top:12px;color:var(--muted);font-size:15px}
+.btn-primary{display:inline-flex;align-items:center;gap:8px;border:none;font:inherit;font-weight:700;font-size:14px;color:var(--on-accent);background:var(--btn-primary,var(--btn-grad));padding:11px 18px;border-radius:12px;box-shadow:var(--glow-special);white-space:nowrap;flex:none}
+.btn-primary.sm{padding:7px 12px;font-size:12.5px;border-radius:var(--r-ctl)}
+.ghost-btn{display:inline-flex;align-items:center;gap:8px;padding:7px 11px;border-radius:var(--r-ctl);box-shadow:var(--ctl-ring);background:var(--ctl-bg);font-size:13px;font-weight:600;color:var(--text-2);white-space:nowrap}
+.ghost-btn svg{color:var(--faint-mark)}
+.ghost-btn.open{box-shadow:0 0 0 1.5px var(--accent),0 0 0 5px var(--accent-soft);color:var(--active-ink)}
+.ghost-btn.open svg{color:var(--accent)}
+kbd.k2{font-size:10.5px;border:1px solid var(--hair);border-radius:6px;padding:1px 6px;background:var(--kbd-bg);color:var(--muted);font-style:normal;font-family:var(--font-key);white-space:nowrap}
+.seg{display:inline-flex;padding:3px;border-radius:12px;box-shadow:var(--ctl-ring);background:var(--ctl-bg)}
+.seg span{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:9px;font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
+.seg span.on{background:var(--active-bg);box-shadow:var(--active-shadow);color:var(--active-ink)}
+.seg span svg{color:var(--faint-mark)}.seg span.on svg{color:var(--accent)}
+.icon-btn{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:var(--faint-mark);box-shadow:var(--ctl-ring);flex:none}
+/* scope toggle chip (All workspaces) */
+.scope{display:inline-flex;align-items:center;gap:9px;padding:7px 12px 7px 10px;border-radius:999px;box-shadow:var(--ctl-ring);background:var(--ctl-bg);font-size:13px;font-weight:600;color:var(--text-2);white-space:nowrap}
+.scope.on{background:var(--active-bg);box-shadow:var(--active-shadow);color:var(--active-ink)}
+.tgl{width:30px;height:18px;border-radius:999px;background:var(--hair-strong);position:relative;flex:none;display:inline-block}
+.tgl i{position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.tgl.on{background:var(--accent)}
+.tgl.on i{left:14px;background:#fff}
+/* quick add */
+.quick{display:flex;align-items:center;gap:12px;padding:13px 16px;border-radius:13px;border:var(--quick-border);background:var(--quick-bg);box-shadow:var(--glow-special-field);margin-bottom:26px}
+.quick>svg{color:var(--accent)}
+.qph{font-size:14.5px;color:var(--muted)}
+.qtag{font-family:var(--font-key);font-size:11px;color:var(--accent-ink);background:var(--accent-soft);border-radius:999px;padding:2px 9px}
+.qhint{margin-left:auto;display:flex;gap:8px;align-items:center}
+/* groups + rows */
+.group{margin-bottom:20px}
+.ghead{display:flex;align-items:center;gap:9px;padding:7px 12px;border-radius:var(--r-ctl);background:var(--gh-bg);margin-bottom:4px}
+.ghead .gch{color:var(--faint-mark)}
+.gname{font-weight:700;font-size:13.5px;color:var(--text)}
+.gkey{font-size:11px;color:var(--faint)}
+.gcount{font-family:var(--font-key);font-size:11px;color:var(--muted)}
+.glate{margin-left:auto;font-family:var(--font-key);font-size:11px;color:var(--muted)}
+.group.collapsed .ghead{margin-bottom:0}
+.wsgroup{margin-bottom:22px}
+.wshead{display:flex;align-items:center;gap:10px;padding:2px 2px 10px;margin-bottom:10px;border-bottom:1px solid var(--hair)}
+.wshead .wslogo{width:24px;height:24px;border-radius:7px;font-size:11.5px}
+.wshead b{font-size:14px;font-weight:700;color:var(--text)}
+.wshead code{font-size:11px;color:var(--muted)}
+.row{display:flex;align-items:center;gap:12px;padding:12px 12px;border-radius:var(--r-row);font-size:15px}
+.row + .row{box-shadow:0 -1px 0 var(--hair)}
+.st{color:var(--st-todo)}.st-prog{color:var(--st-prog)}.st-rev{color:var(--st-rev)}.st-done{color:var(--st-done)}.st-back{color:var(--st-back)}
+.key{font-family:var(--font-key);font-size:12px;color:var(--muted);min-width:58px;font-weight:500}
+.key.pend{color:var(--faint)}
+.title{color:var(--text);font-weight:550}
+.spacer{flex:1}
+.stxt{font-family:var(--font-key);font-size:11px;letter-spacing:.02em;padding:2px 8px;border:1px solid var(--hair-strong);border-radius:999px;min-width:92px;text-align:center;color:var(--muted);white-space:nowrap}
+.stxt.p{color:var(--st-prog-text);border-color:color-mix(in srgb,var(--st-prog) 45%,transparent)}
+.stxt.d{color:var(--accent-text);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}
+.prio{display:inline-flex;align-items:flex-end;gap:2px;height:12px;width:16px;flex:none}
+.prio i{width:3px;border-radius:1.5px;background:var(--hair-strong)}
+.prio i.on{background:var(--prio-on)}
+.due{display:inline-flex;align-items:center;gap:5px;font-family:var(--font-key);font-size:11.5px;color:var(--muted);min-width:86px;justify-content:flex-end;white-space:nowrap}
+.due svg{color:var(--faint-mark)}
+.row.late{background:var(--late);box-shadow:none}
+.row.late + .row{box-shadow:none}
+.due.late,.row.late .due{color:var(--danger);font-weight:600}
+.due.late svg,.row.late .due svg{color:var(--danger)}
+.row.pend{background:var(--pend-bg)}
+.row.pend .title{color:var(--muted)}
+.saving{display:inline-flex;align-items:center;gap:8px;font-family:var(--font-key);font-size:11px;color:var(--faint)}
+.saving i{width:36px;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--hair) 0%,var(--accent) 50%,var(--hair) 100%)}
+.donefoot{display:flex;align-items:center;gap:10px;padding:4px 12px;color:var(--faint);font-size:13px}
+.donefoot code{font-size:11.5px}
+/* atoms */
+.av{width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;font-size:8.5px;font-weight:750;flex:none;background:var(--btn-grad);color:var(--on-accent);letter-spacing:.02em;position:relative;font-style:normal}
+.av.ar{background:var(--arjun);color:var(--arjun-ink)}
+.av.none{background:none;border:1.5px dashed var(--hair-strong);color:var(--faint)}
+.av.lg{width:28px;height:28px;font-size:10.5px}
+.av .bot{position:absolute;right:-4px;bottom:-3px;width:14px;height:14px;border-radius:50%;background:var(--box);display:grid;place-items:center;box-shadow:0 0 0 1px var(--hair-strong);color:var(--accent)}
+.lbl{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:550;color:var(--text-2);padding:1px 8px 1px 6px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--hair-strong);line-height:1.5;white-space:nowrap}
+.lbl i{width:6px;height:6px;border-radius:50%;background:var(--lc,var(--c1))}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:5px 12px 5px 9px;border-radius:999px;background:var(--chip-bg);color:var(--chip-ink);box-shadow:var(--chip-ring);font-weight:550;line-height:1.3;white-space:nowrap}
+.chip svg{color:var(--accent)}
+.chip small{color:var(--muted);font-weight:500;font-size:11.5px;margin-left:2px}
+/* toast + banners (DESIGN Feedback) */
+.toast{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:9px 9px 9px 16px;border-radius:14px;background:var(--menu-bg);box-shadow:var(--menu-shadow);font-size:14px;font-weight:500;color:var(--text);white-space:nowrap;z-index:20}
+.toast code{font-size:12.5px;color:var(--text)}
+.toast .tst{color:var(--st-done)}
+.toast .undo{color:var(--accent-text);font-weight:700;padding:4px 6px}
+.toast .tx{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;color:var(--muted);box-shadow:var(--ctl-ring)}
+.toast .vsep{width:1px;height:18px;background:var(--hair-strong)}
+.rbar{display:flex;align-items:center;gap:9px;height:34px;padding:0 24px;font-size:12.5px;font-weight:600;color:var(--warn-ink);background:var(--warn-bg);border-bottom:1px solid var(--warn-ring)}
+.rbar .spin{width:13px;height:13px;border-radius:50%;border:1.8px solid color-mix(in srgb,var(--warn-ink) 28%,transparent);border-top-color:var(--warn-ink);flex:none}
+.rbar .r{margin-left:auto;font-family:var(--font-key);font-size:11px;font-weight:500;opacity:.85}
+/* ---------- phone ---------- */
+.phones{display:flex;gap:44px;justify-content:center;width:1440px;margin:0 auto 28px;align-items:flex-start}
+.pcap{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#4C5457;font-weight:700;margin-bottom:12px;text-align:center}
+.phone{width:390px;height:844px;border-radius:50px;overflow:hidden;position:relative;background:var(--phone-bg);color:var(--text);font-family:var(--font-ui);font-size:14px;box-shadow:0 0 0 10px #1B1F20,0 0 0 11px #3A4042,0 40px 80px -30px rgba(0,0,0,.5);margin:11px}
+.psb{height:50px;display:flex;align-items:center;justify-content:space-between;padding:6px 30px 0 34px;font-weight:650;font-size:15px;position:relative}
+.psb:after{content:"";position:absolute;left:50%;top:11px;width:120px;height:34px;margin-left:-60px;border-radius:20px;background:#000}
+.psb .sig{display:flex;gap:5px;align-items:center}
+.psb .sig i{display:inline-block;width:3px;border-radius:1px;background:currentColor}
+.psb .bat{width:24px;height:11px;border-radius:3px;box-shadow:inset 0 0 0 1px currentColor;padding:2px;display:inline-flex}
+.psb .bat b{flex:1;border-radius:1px;background:currentColor}
+.home{position:absolute;left:50%;bottom:8px;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:var(--text);opacity:.85;z-index:9}
+.ptabbar{position:absolute;left:0;right:0;bottom:0;height:68px;padding:8px 26px 22px;display:flex;justify-content:space-between;border-top:1px solid var(--hair);background:var(--box);z-index:5}
+.ptabbar span{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;font-weight:600;color:var(--faint);width:56px}
+.ptabbar span svg{color:var(--faint-mark)}
+.ptabbar span.on{color:var(--accent-text)}.ptabbar span.on svg{color:var(--accent-text)}
+.fab{position:absolute;right:18px;bottom:86px;width:52px;height:52px;border-radius:17px;background:var(--btn-primary,var(--btn-grad));box-shadow:var(--glow-special);display:grid;place-items:center;color:var(--on-accent);z-index:6}
+.pbody{padding:6px 18px 0}
+
+
+/* ---------- first-run wizard (app frame: room + single centred content box) ---------- */
+.wz{display:grid;place-items:center;height:900px;background:var(--backdrop);padding:14px}
+.wzbox{width:820px;border-radius:var(--r-box);background:var(--box);box-shadow:var(--box-shadow);padding:30px 56px 40px}
+.wztop{display:flex;align-items:center;gap:10px;margin-bottom:40px}
+.wztop .wm{font-size:12px;letter-spacing:.06em}
+.steps{margin-left:auto;display:flex;align-items:center;gap:8px}
+.stp{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--muted);white-space:nowrap}
+.stp i{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-family:var(--font-key);font-size:10.5px;box-shadow:inset 0 0 0 1.5px var(--hair-strong);color:var(--faint)}
+.stp.done i{background:var(--accent);box-shadow:none;color:var(--on-accent)}
+.stp.on{color:var(--active-ink)}
+.stp.on i{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent-ink)}
+.sline{width:28px;height:2px;border-radius:2px;background:var(--hair-strong)}
+.sline.done{background:var(--accent)}
+.wzbox .ptitle{font-size:46px}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:30px 0 34px}
+.choice{border-radius:18px;padding:22px 22px 20px;box-shadow:var(--ctl-ring-strong);background:var(--ctl-bg);position:relative}
+.choice.on{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--accent) 60%,transparent),0 0 0 5px var(--accent-soft)}
+.choice .ci{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);margin-bottom:16px}
+.choice b{display:block;font-size:17px;font-weight:700;color:var(--text);margin-bottom:6px}
+.choice p{font-size:13.5px;line-height:1.55;color:var(--muted)}
+.radio{position:absolute;top:20px;right:20px;width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--hair-strong)}
+.choice.on .radio{background:var(--accent);box-shadow:none;display:grid;place-items:center;color:var(--on-accent)}
+.wzfoot{display:flex;align-items:center;gap:12px}
+.wzfoot .hint{font-size:12.5px;color:var(--faint)}
+.wzfoot .btn-primary{margin-left:auto}
+.fld{margin-top:18px}
+.fld label{display:block;font-size:13px;font-weight:650;color:var(--text);margin-bottom:8px}
+.fld .in{display:flex;align-items:center;gap:10px;height:46px;padding:0 14px;border-radius:var(--r-ctl);box-shadow:var(--ctl-ring-strong);background:var(--ctl-bg);font-size:15px;color:var(--text)}
+.fld .in svg{color:var(--faint-mark)}
+.fld .in.mono{font-family:var(--font-key);font-size:13.5px;letter-spacing:.04em}
+.fld .in.focus{box-shadow:0 0 0 1px var(--focus),0 0 0 4px color-mix(in srgb,var(--focus) 24%,transparent)}
+.fld small{display:block;margin-top:7px;font-size:12.5px;color:var(--muted)}
+.thumbs{display:grid;grid-template-columns:1fr 1fr;gap:24px;width:1440px;margin:0 auto 28px}
+.thumb .cap{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:#4C5457;margin:0 4px 10px}
+.thumb .browser{width:auto;margin:0}
+.thumb .zoomw{zoom:.5}
+.thumb .wz{height:1000px}
+
+/* ---------- branded loader v2 (memlog 114; DESIGN.md Components → Feedback → Branded loader). Supersedes the rotating-arc loader. ---------- */
+.bl{display:inline-flex;flex-direction:column;align-items:stretch;gap:18px}
+.bl .blk{display:flex;align-items:center;gap:12px}
+.bl .bmk{width:36px;height:36px;display:block;flex:none}
+.bl .bwm{font:900 24px/1 var(--font-title);letter-spacing:.12em;margin-right:-.12em;color:var(--title-ink)}
+.bl .bline{position:relative;height:2px;border-radius:2px;background:var(--hair-strong);overflow:hidden}
+.bl .bline i{position:absolute;top:0;bottom:0;left:0;width:38%;border-radius:2px;background:linear-gradient(90deg,transparent 0%,var(--accent) 35%,var(--accent) 65%,transparent 100%);box-shadow:0 0 8px color-mix(in srgb,var(--accent) 55%,transparent);animation:bl-run 1.3s cubic-bezier(.45,0,.25,1) -.55s infinite}
+@keyframes bl-run{0%{transform:translateX(-100%)}100%{transform:translateX(265%)}}
+.bl.still .bline i{animation:none;width:100%;transform:none;opacity:.55;background:var(--accent);box-shadow:none}
+@media (prefers-reduced-motion:reduce){.bl .bline i{animation:none;width:100%;transform:none;opacity:.55;background:var(--accent);box-shadow:none}}
+
+.txt-btn{margin-left:auto;font-size:13.5px;font-weight:650;color:var(--muted);padding:8px 10px;border-radius:var(--r-ctl);white-space:nowrap}
+.txt-btn + .btn-primary{margin-left:0 !important}
+.wzload{height:330px;display:grid;place-items:center}
+.box.noorg{display:grid;place-items:center}
+.thumb .app{height:1000px}
+.es{display:flex;flex-direction:column;align-items:center;text-align:center;max-width:380px}
+.esi{width:36px;height:36px;border-radius:11px;background:var(--accent-soft);color:var(--accent-ink);display:grid;place-items:center;margin-bottom:16px}
+.es b{font-size:14px;font-weight:700;color:var(--text)}
+.es p{margin:6px 0 20px;font-size:13.5px;line-height:1.55;color:var(--muted)}
+.noorg-pill{display:flex;align-items:center;gap:9px;padding:10px 12px;border-radius:14px;box-shadow:inset 0 0 0 1px var(--hair-strong);font-size:13px;font-weight:600;color:var(--muted);margin-bottom:12px}
+.es-acts{display:flex;align-items:center;gap:10px;justify-content:center}
+.es-acts .ghost-btn{padding:10px 14px;font-size:13.5px;border-radius:12px}
+.es-route{margin-top:14px;font-size:12px;color:var(--faint)}.es .es-route b{font-size:12px;font-weight:600;color:var(--muted)}
+.org-av.dash{background:none;box-shadow:inset 0 0 0 1.5px var(--hair-strong);color:var(--faint);border-radius:6px;width:20px;height:20px}
+
+
+/* ---------- special glow (memlog 128): brighter accent glow, ONLY on special affordances (primary CTA incl. New issue + Sign in + Apply, FAB, quick-add / create-issue field, completion tick + celebration). Nav, chips, cards and general UI keep the subtle tokens. ---------- */
+svg.st-done,.ck .cbx.on,.toast .tst{filter:var(--glow-special-tick)}
+.colh svg.st-done,.ctab svg.st-done{filter:none}
+/* loader core pulse (memlog 140): only the Core N centre dot (and its halo) breathes; the N stays still; off under reduce-motion */
+.bl .cn-d{animation:cn-core 1.6s ease-in-out infinite}
+.bl .cn-h{animation:cn-halo 1.6s ease-in-out infinite}
+@keyframes cn-core{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
+@keyframes cn-halo{0%,100%{opacity:var(--cn-halo);transform:scale(1)}50%{opacity:.62;transform:scale(1.1)}}
+.bl.still .cn-d,.bl.still .cn-h{animation:none}
+@media (prefers-reduced-motion:reduce){.bl .cn-d,.bl .cn-h{animation:none}}
+/* ---------- Core N logo mark (memlog 136-140; DESIGN.md Brand & Style → Logo). Geometry from mockups/logo-n-options.html N3: rounded 7.5-unit stroke N on a 48 grid, diagonal broken by an 8.4-unit gap around a glowing core dot. Mint gradient + glowing core at every size. ---------- */
+:root,.t-light{--cn-n:url(#cn-gl);--cn-core:#0E9F8C;--cn-halo:.24;--cn-glow:rgba(14,159,140,.60);--cn-drop:drop-shadow(0 1.5px 2px rgba(14,159,140,.32))}
+.t-dark{--cn-n:url(#cn-gd);--cn-core:#7FF5D2;--cn-halo:.32;--cn-glow:rgba(59,232,181,.75);--cn-drop:drop-shadow(0 0 2.5px rgba(59,232,181,.38))}
+.cn{display:block;flex:none;width:100%;height:100%;overflow:visible}
+.cn>g,.appi>g{filter:var(--cn-drop)}
+.cn-n{fill:none;stroke:var(--cn-n);stroke-linecap:round;stroke-linejoin:round}
+.cn-h{fill:var(--cn-core);opacity:var(--cn-halo);transform-box:fill-box;transform-origin:center}
+.cn-d{fill:var(--cn-core);filter:drop-shadow(0 0 2.4px var(--cn-glow));transform-box:fill-box;transform-origin:center}
+.appi{display:block;flex:none;overflow:visible}
+
+/* ---------- KB tree v2 (memlog 154): several folders may be open at once (each shows the open-folder glyph, neutral ink); ONLY the folder that holds the open page shows its open-folder glyph in accent (no fill, no hairline; memlog 168), and the page itself is marked by accent text + icon only ---------- */
+.tnode.folder.open .fo{color:var(--faint-mark)}
+.tnode.folder.cur{background:none;box-shadow:none}/* memlog 168 override: no folder highlight; only its open-folder glyph turns accent */
+.tnode.folder.cur .fo{color:var(--accent)}
+/* ---------- rail footer v2 (memlog 155): row 1 = Trash · Settings · theme; bottom row = full-width user (avatar + name + @handle) ---------- */
+.cfoot .cft{display:flex;align-items:center;justify-content:flex-start;gap:5px;padding:0}/* memlog 163: centred, even, gap capped at 18px */
+/* memlog 164: avatar, then name + @handle on one line, left-aligned */
+
+/* wizard theme switcher (memlog 153): the login's Light / Dark / System segmented control, top-right of every first-run screen */
+.wz{position:relative}
+.lthm{position:absolute;top:24px;right:26px;display:inline-flex;padding:3px;border-radius:12px;box-shadow:var(--ctl-ring-strong);background:var(--box);z-index:2}
+.lthm span{width:34px;height:30px;border-radius:9px;display:grid;place-items:center;color:var(--faint-mark)}
+.lthm span.on{background:var(--active-bg);box-shadow:var(--active-shadow);color:var(--accent)}
+.me.rootav{background:var(--title-ink);color:var(--box);box-shadow:none}
+
+/* ---------- memlog 171-174, 176-178: single-row rail footer (tools left, tightly grouped; avatar right), avatar glow ---------- */
+.cfoot{flex-direction:row;align-items:center;justify-content:space-between;gap:12px;padding:10px 4px 0}
+.cfoot .cft{display:flex;align-items:center;justify-content:flex-start;gap:5px;padding:0}
+.cfoot>.me,.cfoot>.me.rootav{margin-left:auto;margin-right:2px;width:32px;height:32px;font-size:11px;box-shadow:var(--avatar-glow)}
+.cfoot>.me.on{box-shadow:var(--avatar-glow),0 0 0 2px var(--box),0 0 0 4px var(--accent)}
+
+/* ---------- a11y pass (validation report; DESIGN.md focus-indicator, control-border, switch, state-mark, phone sizing) ---------- */
+.t-light{--focus:#0A6F62;--focus-halo:#5FD3C1;--ctl-border:#74948C;--tgl-off:#76968C;--tgl-thumb-on:#FFFFFF;--state-mark:#878F93;--faint:#697074;--label-ink:#6B7174;--cmc:#697074;--ctl-ring:0 0 0 1px var(--ctl-border);--ctl-ring-strong:0 0 0 1px var(--ctl-border),0 3px 10px -5px rgba(10,111,98,.18);--quick-border:1px solid #33A592}
+.t-dark{--focus:#3BE8B5;--focus-halo:#3BE8B5;--ctl-border:#FFFFFF60;--tgl-off:#5F6572;--tgl-thumb-on:#03231A;--state-mark:#70767D;--ctl-ring:0 0 0 1px var(--ctl-border);--ctl-ring-strong:0 0 0 1px var(--ctl-border),0 0 18px -10px #3BE8B540}
+/* focus-indicator: 2px outline in focus-ring, 2px offset; outline (forced-colors safe), never box-shadow alone. .kfocus = drawn focus state in the mock */
+:focus-visible,.kfocus{outline:2px solid var(--focus)!important;outline-offset:2px}
+.kfocus{position:relative;z-index:3}
+.lin.focus{box-shadow:0 0 0 1px var(--ctl-border);outline:2px solid var(--focus);outline-offset:2px}
+@media (forced-colors:active){:focus-visible,.kfocus{outline-color:Highlight!important}}
+/* switch: off track toggle-off, on track accent, dark on-thumb = on-accent-dark */
+.tgl{background:var(--tgl-off)}.tgl.on{background:var(--accent)}.tgl.on i{background:var(--tgl-thumb-on)}
+.cbx{color:var(--tgl-off)}.cbx.on{color:var(--accent)}
+/* state-carrying glyphs (chevrons, open/closed folder) in state-mark, not faint-mark */
+.ghead .gch,.klab .chv,.tnode.folder>svg:first-child,.tnode.folder .fo,.lcaret{color:var(--state-mark)}
+.tnode.folder.cur .fo{color:var(--accent)}
+/* selected segment / tab: 1px accent inset ring + 650 weight (not colour alone) */
+.seg span.on,.mseg span.on,.ctab.on,.lvp>span.on{box-shadow:inset 0 0 0 1px var(--accent),0 4px 12px -10px rgba(14,159,140,.28);font-weight:650}
+.ptabbar span.on{font-weight:700}.ptabbar span.on svg{fill:color-mix(in srgb,var(--accent-text) 22%,transparent)}
+/* phone sizing: 44px targets */
+.ptabbar{height:70px;padding:0 6px 22px;align-items:stretch}
+.ptabbar span{flex:1;width:auto;height:48px;justify-content:center}
+.fab{bottom:88px}
+.ph-top .scope{min-height:44px;padding:0 12px 0 10px}
+.phone .ctab{min-height:44px;padding:0 14px}
+.phone .seg span{min-height:38px}.phone .seg{min-height:44px}
+.achip{min-height:44px;padding:0 14px 0 10px}
+.achips{padding:8px 18px}
+.pnav .icon-btn,.phead2 .icon-btn{width:44px;height:44px;box-shadow:none;background:none;position:relative}.pnav .icon-btn::before,.phead2 .icon-btn::before{content:"";position:absolute;inset:5px;border-radius:10px;box-shadow:var(--ctl-ring)}
+.phead2 .pdd{min-height:44px}.phone .seg span{min-width:40px;justify-content:center}
+.phone .toast .tx{width:44px;height:44px}.phone .toast .undo{min-height:44px;display:inline-flex;align-items:center;padding:0 10px}
+/* floating toolbar: 36px buttons, 8px gap (44px pitch) */
+.ftb{gap:8px;padding:4px 6px}.fb{height:36px;min-width:36px}
+/* phone avatar (header, top right) opens the avatar sheet */
+.phav{width:44px;height:44px;display:grid;place-items:center;flex:none;margin-right:-6px}
+.phav .me{margin:0;width:32px;height:32px;font-size:11px;box-shadow:var(--avatar-glow)}
+.phav.on .me{box-shadow:var(--avatar-glow),0 0 0 2px var(--phone-bg),0 0 0 4px var(--accent)}
+.ph-top .phav{margin-left:2px}
+/* avatar sheet (phone, modal bottom sheet) */
+.pscrim{position:absolute;inset:0;background:rgba(6,8,9,.42);z-index:7}
+.t-dark .pscrim{background:rgba(0,0,0,.62)}
+.psheet{position:absolute;left:0;right:0;bottom:0;z-index:8;background:var(--menu-bg);border-radius:26px 26px 0 0;box-shadow:var(--menu-shadow);padding:8px 14px 34px;color:var(--text)}
+.psheet .grab{display:block;width:38px;height:5px;border-radius:3px;background:var(--tgl-off);margin:2px auto 8px}
+.shh{display:flex;align-items:center;gap:12px;min-height:52px;padding:4px 8px;border-radius:12px}
+.shh .me{margin:0;width:36px;height:36px;font-size:12px;box-shadow:var(--avatar-glow)}
+.shh .nm{font-weight:650;font-size:15px;line-height:1.25}.shh .nm small{display:block;font-family:var(--font-key);font-weight:400;font-size:11.5px;color:var(--faint)}
+.shh .shx{margin-left:auto;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:var(--muted)}
+.shlab{font-size:10.5px;letter-spacing:var(--label-track);text-transform:uppercase;font-weight:700;color:var(--label-ink);padding:10px 10px 4px}
+.shi{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 10px;border-radius:12px;font-size:15px;font-weight:550;white-space:nowrap}
+.shi>svg{color:var(--faint-mark)}
+.shi .sv{margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:13.5px;font-weight:500}
+.shi .sv svg{color:var(--state-mark)}
+.shi code{margin-left:auto;font-size:11px;color:var(--accent-ink);background:var(--accent-soft);border-radius:999px;padding:1px 8px}
+.shi .tgl,.shi .mseg{margin-left:auto}
+.shi.so{color:var(--muted)}
+.shi .org-av,.shi .wslogo{width:22px;height:22px;border-radius:7px;font-size:10.5px}
+.shsep{height:1px;background:var(--hair);margin:6px 6px}
+.psheet .mseg{display:inline-flex;padding:2px;border-radius:10px;box-shadow:var(--ctl-ring);background:var(--ctl-bg)}
+.psheet .mseg span{min-height:36px;display:inline-flex;align-items:center;padding:0 10px;border-radius:8px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.psheet .mseg span.on{background:var(--active-bg);color:var(--active-ink)}
+/* single-key shortcuts switch (avatar menu) */
+.umi .tgl{margin-left:auto}
+</style></head><body><svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><linearGradient id="cn-gl" gradientUnits="userSpaceOnUse" x1="6" y1="4" x2="42" y2="44"><stop offset="0" stop-color="#22C7AE"/><stop offset=".5" stop-color="#0E9F8C"/><stop offset="1" stop-color="#0A6F62"/></linearGradient><linearGradient id="cn-gd" gradientUnits="userSpaceOnUse" x1="6" y1="4" x2="42" y2="44"><stop offset="0" stop-color="#9AF9DC"/><stop offset=".5" stop-color="#3BE8B5"/><stop offset="1" stop-color="#16B98A"/></linearGradient><mask id="cn-m" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48"><rect width="48" height="48" fill="#fff"/><circle cx="24" cy="24" r="8.4" fill="#000"/></mask><mask id="cn-mb" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48"><rect width="48" height="48" fill="#fff"/><circle cx="24" cy="24" r="9" fill="#000"/></mask><mask id="cn-mx" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48"><rect width="48" height="48" fill="#fff"/><circle cx="24" cy="24" r="9.2" fill="#000"/></mask><linearGradient id="cn-tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1B1C20"/><stop offset=".55" stop-color="#0E0F11"/><stop offset="1" stop-color="#050506"/></linearGradient><radialGradient id="cn-bloom" cx="24" cy="24" r="20" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3BE8B5" stop-opacity=".22"/><stop offset="1" stop-color="#3BE8B5" stop-opacity="0"/></radialGradient></defs></svg><div class="page">
+<div class="dhead"><div class="dslug">mockups/key-first-run.html · NUCLEUS key screen</div><div class="dname">First run · setup wizard</div>
+<p class="dcap">Full-screen, one-step-per-screen setup inside the app's own Mist frame: the final “Just me / A team” step with a three-step progress indicator, plus thumbnails of root setup (one-time token), the first-organization step with <b>Skip for now</b>, the 1 s branded loader (Core N + wordmark + loading line, pulsing core) between steps, and the post-skip “no organization yet” state with its <b>Manage users</b> entry. Every frame in light (L1 Mist) and dark (Nucleus Dark, memlog 146).</p><p class="dgov"><b>Governed by</b>EXPERIENCE First-run wizard, E16 · DESIGN Components → First-run wizard, Actions & inputs, Room</p></div>
+<div class="sec">1 · First-run wizard · step 3 · “Just me / A team” · light</div><p class="note">Full-screen wizard in the app&#39;s own frame (L1 Mist room, one centred content box), not the login split. One step per screen; the stepper at the top shows Root account ✓ › Organization ✓ › How you&#39;ll work.</p><div class="browser t-light"><div class="chrome"><span class="dots"><i></i><i></i><i></i></span><div class="url">nucleus.home / setup</div></div><div class="app wz"><div class="lthm" aria-label="Theme: Light, Dark or System" aria-label="Theme"><span class="on" aria-label="Light"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span><span class="" aria-label="Dark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></span><span class="" aria-label="System"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8 20h8M12 16v4"/></svg></span></div><div class="wzbox"><div class="wztop"><span class="mark"><svg class="cn" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><g mask="url(#cn-m)"><path class="cn-n" stroke-width="7.5" d="M13 37V11l22 26V11"/></g><circle class="cn-h" cx="24" cy="24" r="7.6"/><circle class="cn-d" cx="24" cy="24" r="4.8"/></svg></span><span class="wm">NUCLEUS</span><div class="steps" aria-label="Step 3 of 3"><span class="stp done"><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i>Root account</span><span class="sline done"></span><span class="stp done"><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i>Organization</span><span class="sline done"></span><span class="stp on"><i>3</i>How you&#39;ll work</span></div></div><div class="eyebrow">Step 3 of 3 · <b>Vipin&#39;s space</b></div><h1 class="ptitle">Just you, or a team?</h1><p class="psub">This only changes what Nucleus shows. You can switch at any time in Settings.</p><div class="choices"><div class="choice on"><span class="radio"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="ci"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><b>Just me</b><p>Members and sharing stay out of the way. Everything else works the same.</p></div><div class="choice kfocus"><span class="radio"></span><span class="ci"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg></span><b>A team</b><p>Add people to Vipin&#39;s space and give them access to an organization, workspace or project.</p></div></div><div class="wzfoot"><span class="ghost-btn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Back</span><span class="hint">Enter to continue</span><button class="btn-primary">Open Nucleus<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div></div></div></div><div class="sec">1b · First-run wizard · step 3 · “Just me / A team” · dark (Nucleus Dark)</div><p class="note">Same step on Nucleus Dark (memlog 146): neutral near-black room and box, Core N in its dark colours with the glowing core, and the dark special glow (glow-special-dark, ×0.7) on the primary “Open Nucleus” only; choice ring, stepper and Back stay on the subtle tokens.</p><div class="browser t-dark"><div class="chrome"><span class="dots"><i></i><i></i><i></i></span><div class="url">nucleus.home / setup</div></div><div class="app wz"><div class="lthm" aria-label="Theme: Light, Dark or System" aria-label="Theme"><span class="" aria-label="Light"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span><span class="on" aria-label="Dark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></span><span class="" aria-label="System"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8 20h8M12 16v4"/></svg></span></div><div class="wzbox"><div class="wztop"><span class="mark"><svg class="cn" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><g mask="url(#cn-m)"><path class="cn-n" stroke-width="7.5" d="M13 37V11l22 26V11"/></g><circle class="cn-h" cx="24" cy="24" r="7.6"/><circle class="cn-d" cx="24" cy="24" r="4.8"/></svg></span><span class="wm">NUCLEUS</span><div class="steps" aria-label="Step 3 of 3"><span class="stp done"><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i>Root account</span><span class="sline done"></span><span class="stp done"><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i>Organization</span><span class="sline done"></span><span class="stp on"><i>3</i>How you&#39;ll work</span></div></div><div class="eyebrow">Step 3 of 3 · <b>Vipin&#39;s space</b></div><h1 class="ptitle">Just you, or a team?</h1><p class="psub">This only changes what Nucleus shows. You can switch at any time in Settings.</p><div class="choices"><div class="choice on"><span class="radio"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="ci"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><b>Just me</b><p>Members and sharing stay out of the way. Everything else works the same.</p></div><div class="choice"><span class="radio"></span><span class="ci"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg></span><b>A team</b><p>Add people to Vipin&#39;s space and give them access to an organization, workspace or project.</p></div></div><div class="wzfoot"><span class="ghost-btn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Back</span><span class="hint">Enter to continue</span><button class="btn-primary kfocus">Open Nucleus<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div></div></div></div><div class="sec">2 · Earlier steps · thumbnails (50%)</div><div class="thumbs"><div class="thumb"><div class="cap">Step 1 · Root setup with one-time token</div><div class="zoomw"><div class="browser t-light"><div class="chrome"><span class="dots"><i></i><i></i><i></i></span><div class="url">nucleus.home / setup</div></div><div class="app wz"><div class="lthm" aria-label="Theme: Light, Dark or System" aria-label="Theme"><span class="on" aria-label="Light"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span><span class="" aria-label="Dark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></span><span class="" aria-label="System"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8 20h8M12 16v4"/></svg></span></div><div class="wzbox"><div class="wztop"><span class="mark"><svg class="cn" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><g mask="url(#cn-m)"><path class="cn-n" stroke-width="7.5" d="M13 37V11l22 26V11"/></g><circle class="cn-h" cx="24" cy="24" r="7.6"/><circle class="cn-d" cx="24" cy="24" r="4.8"/></svg></span><span class="wm">NUCLEUS</span><div class="steps" aria-label="Step 1 of 3"><span class="stp on"><i>1</i>Root account</span><span class="sline"></span><span class="stp "><i>2</i>Organization</span><span class="sline"></span><span class="stp "><i>3</i>How you&#39;ll work</span></div></div><div class="eyebrow">Step 1 of 3</div><h1 class="ptitle">Set up the root account</h1><p class="psub">Paste the one-time setup token printed in the server log.</p><div class="fld"><label>Setup token</label><div class="in mono focus"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg>nx-setup-7F3K-92QD-…</div><small>Works once. It stops working after this step.</small></div><div class="fld"><label>Username</label><div class="in"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>root</div></div><div class="fld"><label>Password</label><div class="in"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span style="letter-spacing:.18em">••••••••••••</span></div></div><div class="wzfoot" style="margin-top:30px"><button class="btn-primary">Create root account<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div></div></div></div></div></div><div class="thumb"><div class="cap">Step 2 · Create the first organization · with Skip</div><div class="zoomw"><div class="browser t-light"><div class="chrome"><span class="dots"><i></i><i></i><i></i></span><div class="url">nucleus.home / setup</div></div><div class="app wz"><div class="lthm" aria-label="Theme: Light, Dark or System" aria-label="Theme"><span class="on" aria-label="Light"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span><span class="" aria-label="Dark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></span><span class="" aria-label="System"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8 20h8M12 16v4"/></svg></span></div><div class="wzbox"><div class="wztop"><span class="mark"><svg class="cn" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><g mask="url(#cn-m)"><path class="cn-n" stroke-width="7.5" d="M13 37V11l22 26V11"/></g><circle class="cn-h" cx="24" cy="24" r="7.6"/><circle class="cn-d" cx="24" cy="24" r="4.8"/></svg></span><span class="wm">NUCLEUS</span><div class="steps" aria-label="Step 2 of 3"><span class="stp done"><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i>Root account</span><span class="sline done"></span><span class="stp on"><i>2</i>Organization</span><span class="sline"></span><span class="stp "><i>3</i>How you&#39;ll work</span></div></div><div class="eyebrow">Step 2 of 3</div><h1 class="ptitle">Name your first organization</h1><p class="psub">An organization holds your workspaces. You can rename it later, or skip and create one when you need it.</p><div class="fld"><label>Organization name</label><div class="in focus"><span class="org-av" style="width:22px;height:22px;font-size:11px">V</span>Vipin&#39;s space</div></div><div class="wzfoot" style="margin-top:30px"><span class="ghost-btn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Back</span><span class="txt-btn">Skip for now</span><button class="btn-primary">Continue<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div></div></div></div></div></div></div>
+<div class="sec">2b · Earlier steps · dark · thumbnails (50%)</div><div class="thumbs"><div class="thumb"><div class="cap">Dark · Step 1 · Root setup with one-time token</div><div class="zoomw"><div class="browser t-dark"><div class="chrome"><span class="dots"><i></i><i></i><i></i></span><div class="url">nucleus.home / setup</div></div><div class="app wz"><div class="lthm" aria-label="Theme: Light, Dark or System" aria-label="Theme"><span class="" aria-label="Light"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span><span class="on" aria-label="Dark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></span><span class="" aria-label="System"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8 20h8M12 16v4"/></svg></span></div><div class="wzbox"><div class="wztop"><span class="mark"><svg class="cn" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><g mask="url(#cn-m)"><path class="cn-n" stroke-width="7.5" d="M13 37V11l22 26V11"/></g><circle class="cn-h" cx="24" cy="24" r="7.6"/><circle class="cn-d" cx="24" cy="24" r="4.8"/></svg></span><span class="wm">NUCLEUS</span><div class="steps" aria-label="Step 1 of 3"><span class="stp on"><i>1</i>Root account</span><span class="sline"></span><span class="stp "><i>2</i>Organization</span><span class="sline"></span><span class="stp "><i>3</i>How you&#39;ll work</span></div></div><div class="eyebrow">Step 1 of 3</div><h1 class="ptitle">Set up the root account</h1><p class="psub">Paste the one-time setup token printed in the server log.</p><div class="fld"><label>Setup token</label><div class="in mono focus"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg>nx-setup-7F3K-92QD-…</div><small>Works once. It stops working after this step.</small></div><div class="fld"><label>Username</label><div class="in"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>root</div></div><div class="fld"><label>Password</label><div class="in"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span style="letter-spacing:.18em">••••••••••••</span></div></div><div class="wzfoot" style="margin-top:30px"><button class="btn-primary">Create root account<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div></div></div></div></div></div><div class="thumb"><div class="cap">Dark · Step 2 · Create the first organization · with Skip</div><div class="zoomw"><div class="browser t-dark"><div class="chrome"><span class="dots"><i></i><i></i><i></i></span><div class="url">nucleus.home / setup</div></div><div class="app wz"><div class="lthm" aria-label="Theme: Light, Dark or System" aria-label="Theme"><span class="" aria-label="Light"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span><span class="on" aria-label="Dark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></span><span class="" aria-label="System"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8 20h8M12 16v4"/></svg></span></div><div class="wzbox"><div class="wztop"><span class="mark"><svg class="cn" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><g mask="url(#cn-m)"><path class="cn-n" stroke-width="7.5" d="M13 37V11l22 26V11"/></g><circle class="cn-h" cx="24" cy="24" r="7.6"/><circle class="cn-d" cx="24" cy="24" r="4.8"/></svg></span><span class="wm">NUCLEUS</span><div class="steps" aria-label="Step 2 of 3"><span class="stp done"><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i>Root account</span><span class="sline done"></span><span class="stp on"><i>2</i>Organization</span><span class="sline"></span><span class="stp "><i>3</i>How you&#39;ll work</span></div></div><div class="eyebrow">Step 2 of 3</div><h1 class="ptitle">Name your first organization</h1><p class="psub">An organization holds your workspaces. You can rename it later, or skip and create one when you need it.</p><div class="fld"><label>Organization name</label><div class="in focus"><span class="org-av" style="width:22px;height:22px;font-size:11px">V</span>Vipin&#39;s space</div></div><div class="wzfoot" style="margin-top:30px"><span class="ghost-btn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Back</span><span class="txt-btn">Skip for now</span><button class="btn-primary">Continue<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div></div></div></div></div></div></div>
+<div class="sec">3 · Between steps · branded loader · light + dark · thumbnails (50%)</div><p class="note">Every step change shows the <b>branded loader</b> (Core N mark + NUCLEUS side by side, thin loading line below, the core dot pulsing gently and still under reduce-motion; memlog 114, 140) for 1 s inside the wizard box (stepper already advanced, content replaced). </p><div class="thumbs"><div class="thumb"><div class="cap">Step change · branded loader · 1 s</div><div class="zoomw"><div class="browser t-light"><div class="chrome"><span class="dots"><i></i><i></i><i></i></span><div class="url">nucleus.home / setup</div></div><div class="app wz"><div class="lthm" aria-label="Theme: Light, Dark or System" aria-label="Theme"><span class="on" aria-label="Light"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span><span class="" aria-label="Dark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></span><span class="" aria-label="System"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8 20h8M12 16v4"/></svg></span></div><div class="wzbox"><div class="wztop"><span class="mark"><svg class="cn" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><g mask="url(#cn-m)"><path class="cn-n" stroke-width="7.5" d="M13 37V11l22 26V11"/></g><circle class="cn-h" cx="24" cy="24" r="7.6"/><circle class="cn-d" cx="24" cy="24" r="4.8"/></svg></span><span class="wm">NUCLEUS</span><div class="steps" aria-label="Step 2 of 3"><span class="stp done"><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i>Root account</span><span class="sline done"></span><span class="stp on"><i>2</i>Organization</span><span class="sline"></span><span class="stp "><i>3</i>How you&#39;ll work</span></div></div><div class="wzload"><div class="bl" role="status" aria-label="Loading"><div class="blk" aria-hidden="true"><span class="bmk"><svg class="cn" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><g mask="url(#cn-m)"><path class="cn-n" stroke-width="7.5" d="M13 37V11l22 26V11"/></g><circle class="cn-h" cx="24" cy="24" r="7.6"/><circle class="cn-d" cx="24" cy="24" r="4.8"/></svg></span><span class="bwm">NUCLEUS</span></div><div class="bline" aria-hidden="true"><i></i></div></div></div></div></div></div></div></div><div class="thumb"><div class="cap">Dark · Step change · branded loader · 1 s</div><div class="zoomw"><div class="browser t-dark"><div class="chrome"><span class="dots"><i></i><i></i><i></i></span><div class="url">nucleus.home / setup</div></div><div class="app wz"><div class="lthm" aria-label="Theme: Light, Dark or System" aria-label="Theme"><span class="" aria-label="Light"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span><span class="on" aria-label="Dark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></span><span class="" aria-label="System"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8 20h8M12 16v4"/></svg></span></div><div class="wzbox"><div class="wztop"><span class="mark"><svg class="cn" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><g mask="url(#cn-m)"><path class="cn-n" stroke-width="7.5" d="M13 37V11l22 26V11"/></g><circle class="cn-h" cx="24" cy="24" r="7.6"/><circle class="cn-d" cx="24" cy="24" r="4.8"/></svg></span><span class="wm">NUCLEUS</span><div class="steps" aria-label="Step 2 of 3"><span class="stp done"><i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i>Root account</span><span class="sline done"></span><span class="stp on"><i>2</i>Organization</span><span class="sline"></span><span class="stp "><i>3</i>How you&#39;ll work</span></div></div><div class="wzload"><div class="bl" role="status" aria-label="Loading"><div class="blk" aria-hidden="true"><span class="bmk"><svg class="cn" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><g mask="url(#cn-m)"><path class="cn-n" stroke-width="7.5" d="M13 37V11l22 26V11"/></g><circle class="cn-h" cx="24" cy="24" r="7.6"/><circle class="cn-d" cx="24" cy="24" r="4.8"/></svg></span><span class="bwm">NUCLEUS</span></div><div class="bline" aria-hidden="true"><i></i></div></div></div></div></div></div></div></div></div><div class="sec">4 · After Skip · no organization yet · light [ASSUMPTION]</div><p class="note">Choosing <b>Skip for now</b> on the organization step lands root in the app with a calm “no organization yet” state [ASSUMPTION, memlog #104: FR-4 allows users before any org]; the “How you&#39;ll work” step is skipped with it (memlog 112). Root gets a visible user-management entry (memlog 150): secondary <b>Manage users</b> beside the primary <b>Create organization</b>, opening <b>Instance settings › Users</b> (rendered in <code>key-settings.html</code> §6). The rail keeps only mark + wordmark, the dashed placeholder, <b>Instance settings</b> and the root avatar.</p><div class="browser t-light"><div class="chrome"><span class="dots"><i></i><i></i><i></i></span><div class="url">nucleus.home / today</div></div><div class="app"><aside class="rail"><div class="chead"><span class="mark"><svg class="cn" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><g mask="url(#cn-m)"><path class="cn-n" stroke-width="7.5" d="M13 37V11l22 26V11"/></g><circle class="cn-h" cx="24" cy="24" r="7.6"/><circle class="cn-d" cx="24" cy="24" r="4.8"/></svg></span><span class="wm">NUCLEUS</span></div><div class="noorg-pill"><span class="org-av dash">?</span>No organization yet</div><div class="qg"><a class="ni"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Instance settings</a></div><div class="cfoot"><div class="cft"><span class="ib" role="button" aria-label="Light / dark"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></span></div><span class="me rootav" aria-label="root · @root · account menu">R</span></div></aside><main class="stage"><section class="box noorg"><div class="es"><span class="esi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-5h6v5"/></svg></span><b>No organization yet</b><p>Organizations hold your workspaces, projects and pages. Create one when you&#39;re ready. You can add users now and give them access once an organization exists.</p><div class="es-acts"><button class="btn-primary">Create organization<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button><a class="ghost-btn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18 13.8c2.1.7 3.5 2.9 3.5 6.2"/></svg>Manage users</a></div><span class="es-route">Manage users opens <b>Instance settings › Users</b></span></div></section></main></div></div><div class="sec">4b · After Skip · no organization yet · dark</div><div class="browser t-dark"><div class="chrome"><span class="dots"><i></i><i></i><i></i></span><div class="url">nucleus.home / today</div></div><div class="app"><aside class="rail"><div class="chead"><span class="mark"><svg class="cn" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><g mask="url(#cn-m)"><path class="cn-n" stroke-width="7.5" d="M13 37V11l22 26V11"/></g><circle class="cn-h" cx="24" cy="24" r="7.6"/><circle class="cn-d" cx="24" cy="24" r="4.8"/></svg></span><span class="wm">NUCLEUS</span></div><div class="noorg-pill"><span class="org-av dash">?</span>No organization yet</div><div class="qg"><a class="ni"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Instance settings</a></div><div class="cfoot"><div class="cft"><span class="ib" role="button" aria-label="Light / dark"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span></div><span class="me rootav" aria-label="root · @root · account menu">R</span></div></aside><main class="stage"><section class="box noorg"><div class="es"><span class="esi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-5h6v5"/></svg></span><b>No organization yet</b><p>Organizations hold your workspaces, projects and pages. Create one when you&#39;re ready. You can add users now and give them access once an organization exists.</p><div class="es-acts"><button class="btn-primary">Create organization<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button><a class="ghost-btn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18 13.8c2.1.7 3.5 2.9 3.5 6.2"/></svg>Manage users</a></div><span class="es-route">Manage users opens <b>Instance settings › Users</b></span></div></section></main></div></div><div class="jc"><h4>Judgment calls · where the spine was silent</h4><ul><li>Theme switcher (memlog 153): the login&#39;s Light / Dark / System segmented control sits top-right of every wizard screen (24px / 26px inset, same tokens); light frames show Light on, dark frames Dark on. Root&#39;s rail footer in the no-org state (memlog 155, 171) is one row: only the theme button at left, root avatar at right (soft mint glow; memlog 176–178) (no Trash or Settings yet: nothing to delete, Instance settings is already in the rail); root avatar is an ink disc “R” so root never reads as Vipin.</li><li>All wizard copy is drafted here and needs approval (E16): “Just you, or a team?”, choice descriptions, “Open Nucleus”, “Set up the root account”, “Paste the one-time setup token printed in the server log.”, “Name your first organization”.</li><li>Progress indicator: three-step stepper (numbered dots joined by lines, done steps filled accent with a check) in the box header, plus a mono “Step 3 of 3” eyebrow. Spine says progress indication is undecided.</li><li>Choice cards are a new composition built from existing atoms: ctl-ring card, 40px accent-soft icon tile, selected state reuses the own-value accent ring + accent-soft halo. Flagging as the closest documented pattern — no wizard choice card exists in Component Patterns.</li><li>No rail on the wizard (nothing exists yet to navigate); the mark + NUCLEUS wordmark sit in the box header. No watermark (Today only).</li><li>Root setup fields (setup token, username, password) and the token format are assumptions; FR-3 field list not in the spines.</li><li>Dark (memlog 146): every frame repeated on Nucleus Dark with no new tokens; Core N uses its dark gradient + glowing core, and glow-special-dark sits on the primary button only.</li><li>Skip is a quiet text button (muted ink, no ring) placed just left of Continue, so the primary path stays the obvious one; Back stays left. Skip also skips step 3, Just me / A team (owner decision, memlog 112).</li><li>Step loader sits inside the wizard box at the content&#39;s height so the box does not jump; the stepper advances before the loader shows. Exactly 1 s per owner (not “until loaded”: steps are local).</li><li>No-org state: rail keeps mark + wordmark, a dashed “No organization yet” placeholder instead of the org pill, only Instance settings, and the root avatar; content uses the standard empty-state pattern (36px accent-soft tile, bold 14px line, muted helper) plus primary “Create organization”. Copy [DRAFT].</li><li>Manage users (memlog 150, FR-4): a ghost button beside the primary rather than a second primary or a rail item, so creating the org stays the obvious path; a faint route line names where it goes (Instance settings › Users). The rail keeps only Instance settings — no separate Users nav item.</li></ul></div>
+</div></body></html>

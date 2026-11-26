@@ -1,0 +1,616 @@
+---
+title: NUCLEUS — EXPERIENCE
+name: NUCLEUS
+status: final
+created: 2026-11-25
+updated: 2026-11-26
+sources:
+  - ../../prds/prd-nucleus-2026-11-24/prd.md
+  - ../../prds/prd-nucleus-2026-11-24/addendum.md
+  - ../../../brainstorming/brainstorm-selfhosted-lightweight-workspace-2026-11-22/brainstorm-intent.md
+  - .memlog.md
+---
+
+# NUCLEUS — Experience Spine
+
+> How NUCLEUS behaves. Visual identity, tokens and component visuals live in `DESIGN.md`; this file references them as brace-wrapped token paths such as `{colors.accent}`. Personas, FRs and scope live in the PRD and are cited, not restated. Visual references: the approved key screens `mockups/key-login.html`, `mockups/key-first-run.html`, `mockups/key-today.html`, `mockups/key-board.html`, `mockups/key-issue.html`, `mockups/key-kb-editor.html`, `mockups/key-settings.html`, and `mockups/dark-themes-v2.html` (dark presets). Precedence between spines and mocks, and the exploration history, are stated once in the `DESIGN.md` header.
+
+## Foundation
+
+- **Form factor:** responsive web with desktop-first craft, installable as a PWA with full phone parity (FR-81). No native app. Desktop is **airy** (Notion-like); phone is **compact** (Linear-like).
+- **UI system:** fully custom component layer. Radix or shadcn/ui primitives may be used underneath for headless behavior (focus management, menus, popovers, dialogs, roving focus); all styling is token-driven so per-level themes can restyle everything (FR-72..77).
+- **Visual reference:** `DESIGN.md` — light theme Nucleus Light (L1 Mist on Jade Precise), default dark theme Nucleus Dark (neutral surfaces, mint accent), plus six dark presets.
+- **Language:** English only (`<html lang="en">`); dates and times formatted per browser locale and rendered in `<time datetime>`.
+- **Not in v1 (inherited, PRD §6):** offline use, notifications, real-time co-editing.
+- **Stakes:** personal tool plus a small team of trusted peers; may widen later.
+
+## Information Architecture
+
+### Global frame (desktop)
+
+The app frame is inset by `{spacing.frame-margin}`; **floating rail** on the left, **content box** on the right (FR-78). The content box can expand to hide the rail via an arrow at its top left or a keyboard toggle (FR-79).
+
+Rail, top to bottom (`mockups/key-today.html` §1–2):
+
+1. **Header:** mark + NUCLEUS wordmark; **org pill** (organization switcher) right-aligned.
+2. **Workspace card:** current workspace as a hero card; opens the workspace switcher.
+3. **Project dropdown:** current project; lists only this workspace's projects, ends with "New project" (shows the palette color it will get). On Today it shows the last-opened project without the active highlight.
+4. **Always visible:** Today (count) · Search (`⌘K`) · Activity.
+5. **Knowledge:** this workspace's KB tree (when the KB is enabled, FR-14), under a "Knowledge" header that collapses or expands the whole section. The tree stays in the rail, not the content box (PRD delta P2).
+6. **Footer** (one row): **Trash · Settings · theme button** at the **left**, and the **user avatar only** at the **right**. Clicking the avatar opens the avatar menu, whose header shows the full name and `@handle` (for example Vipin `@vipin`). Root's no-organization rail shows the theme button at the left and the root avatar at the right, with Instance settings in the nav.
+
+### Accounts and roles
+
+Roles are as in the PRD glossary and FR-12. UX-specific: the owner works day to day as **`@vipin`** (Admin of Vipin's space), never as root; every rail avatar and avatar-menu header in the key screens is Vipin's. Only root-only surfaces (wizard, no-organization state, Instance settings › Users) are drawn signed in as root.
+
+Hierarchy shown at any moment: one organization > one workspace > one project. Other organizations, workspaces and projects live only inside their switchers.
+
+### Phone frame
+
+Content fills the screen, no margin (FR-80). **Header** on every screen with the **avatar at the top right**. **Bottom tab bar:** Today · Projects · Knowledge · Search, plus a floating new-issue button. **Tapping the avatar opens the avatar sheet** (`mockups/key-today.html` §5, `mockups/key-issue.html` §4): organization and workspace switchers, Activity, Trash, Settings, then the personal items (Profile & password, Access tokens, Appearance, Safe mode, Sign out). Every rail-only surface is reachable on phone through the tab bar or this sheet (FR-81).
+
+### Surface inventory
+
+| Surface | Reached from | FRs | Journey | Visual ref |
+|---|---|---|---|---|
+| Login | Signed-out visit | FR-7, FR-82 | UJ-3 | `mockups/key-login.html` §1–3, §5–6 |
+| Root setup | First start, before root exists | FR-3 | — (gap G1) | `mockups/key-first-run.html` §2–2b (thumbnails) |
+| First-run wizard | After root setup | FR-5, FR-6 | — (gap G1) | `mockups/key-first-run.html` §1–3 |
+| No organization yet | Wizard "Skip for now" | FR-4 | — (gap G1) | `mockups/key-first-run.html` §4–4b |
+| No-access state | Sign-in with no roles | FR-8 | UJ-3 | DESIGN Feedback → Empty states (not rendered) |
+| Today (current workspace; "All workspaces" widens to the org) | Default landing (FR-51); rail; tab bar | FR-50, FR-51 | UJ-1 | `mockups/key-today.html` §1–5 (§3 All workspaces) |
+| Project board (default view) | Project dropdown; tab bar → Projects | FR-46, FR-47 | UJ-1, UJ-2 | `mockups/key-board.html` §1–3 |
+| Project list | Board/List toggle | FR-46, FR-47, FR-42 | UJ-2 | DESIGN Board & list → List (not rendered) |
+| Issue view (full screen) | Any issue row/card; deep link | FR-40..43, FR-48, FR-66, FR-67 | UJ-1, UJ-2 | `mockups/key-issue.html` §1–2, §4 |
+| KB page (editor + backlinks) | KB tree; links; ⌘K | FR-22..30, FR-34, FR-36, FR-38 | UJ-1, UJ-2 | `mockups/key-kb-editor.html` §1–4 |
+| KB tree | Rail → Knowledge; tab bar → Knowledge | FR-31..33, FR-35, FR-37, FR-38 | UJ-2 | `mockups/key-kb-editor.html` §1–2 (rail) |
+| Command palette | `⌘K` / `Ctrl+K` anywhere | FR-54, FR-55, FR-39 | UJ-1 | DESIGN spine-only (D12) |
+| Search | Rail → Search; tab bar → Search | FR-52, FR-53 | — (gap G2) | DESIGN spine-only (D12) |
+| Workspace activity | Rail → Activity; phone avatar sheet | FR-70 | UJ-2 | DESIGN spine-only (D12) |
+| History (versions) | Page / issue "History" | FR-66, FR-67, FR-68 | UJ-2 (edge) | DESIGN spine-only (D12) |
+| Changed-item notice | Open page/issue changed elsewhere | FR-66, NFR-7 | UJ-2 (edge) | DESIGN spine-only (D12) |
+| Trash | Rail footer; phone avatar sheet | FR-20, FR-21, FR-69 | — (gap G3) | DESIGN spine-only (D12) |
+| Level settings (General, Statuses, Issue types & labels, Theme, Members, Danger zone) | Rail footer → Settings; phone avatar sheet | FR-14..19, FR-44, FR-45, FR-72..75, FR-10 | UJ-3 (Members) | `mockups/key-settings.html` §1–4b |
+| Instance settings › Users (root) | Instance settings; no-organization state → **Manage users** | FR-4, FR-8, FR-9, FR-12 | UJ-3 | `mockups/key-settings.html` §6 |
+| Account admin for org/workspace/project admins | Not decided (E2) | FR-8, FR-9, FR-11 | UJ-3 | — |
+| Avatar menu (desktop) / avatar sheet (phone) | Rail footer avatar / phone header avatar | FR-9, FR-56, FR-76, FR-77, FR-7, FR-55 | UJ-2 (token) | `mockups/key-settings.html` §5; `mockups/key-today.html` §5, `mockups/key-issue.html` §4 |
+| Audit log | Not decided (E2) | FR-71 | — (gap G3) | — |
+| Backup status / failed-backup notice | Not decided (E3) | FR-83 | — (gap G3) | — |
+| Shortcut list | `?` or palette | FR-55 | — | DESIGN spine-only (D12) |
+
+**Closure gaps** (owner chose UJ-1..UJ-3 only): G1 (install and first run), G2 (search as a destination) and G3 (trash, audit log, backup status) have no landing journey. They are specified from FRs alone.
+
+## Voice and Tone
+
+Microcopy. Brand voice lives in `DESIGN.md` → Brand & Style. Calm, personal, short; suits one owner as well as a team (PRD §1.1). Copy marked *[DRAFT]* needs owner approval. Copy never assumes a pointer ("drag", "click", "hover") where a keyboard or touch user reads it.
+
+| Do | Don't |
+|---|---|
+| "Five things in Nucleus. Two slipped, so they sit at the top of their project." | "You have 5 tasks! 2 are OVERDUE!" |
+| "Nothing waiting on review" / "When something is ready for a second look, it shows up here." | "No issues found." |
+| "Grayed values come from a level above. Change one and it becomes Build's own; revert any time." | "Inherited (read-only)" |
+| "Members stays hidden while you work solo. It appears once someone else joins Vipin's space." | "Feature unavailable" |
+| "Safe mode ignores custom themes and images until you turn it off." | "Warning: safe mode enabled" |
+| Agent actors as "Vipin (Claude Code)" | "AI", "Bot", "System" |
+| Say "issue", "page", "folder", "workspace" exactly (PRD §3); status "In progress" is the PRD's "In-progress". Rail labels **Knowledge** and **Activity** are the UI names for the PRD's KB and Workspace activity | "task" for issues in general, "doc", "ticket", "space" (except the org's own name) |
+
+**Drafted copy**
+
+| Moment | Copy |
+|---|---|
+| Empty Today (approved) | Title (display): **"All clear."** Line: "Nothing due today, nothing overdue. Your work is where it belongs." If something was done today, add: "3 done today. The rest can wait for its day." |
+| AI-tagged page banner | **"Only AI is expected to change this page."** (final) — right note "Tagged by Vipin · last AI edit 2 min ago". |
+| Reconnecting banner | "Reconnecting… Your changes are kept." *[DRAFT; depends on E10]* · on reconnect (announced only): "Connected". |
+| Empty board column | Review: "Nothing waiting on review" / "When something is ready for a second look, it shows up here." Other statuses *[DRAFT]*: "Nothing in {Status}" with no helper line. |
+| Filtered to empty *[DRAFT]* | "No issues match these filters." Button "Clear filters". |
+| No access yet *[DRAFT]* | "You don't have access to anything yet." / "Someone who runs this space can add you to an organization, workspace or project. It will show up here when they do." Plus Sign out. |
+| Changed-item notice *[DRAFT]* | "This page changed. {Actor label} saved a newer version." Button "Reload". After reload: "Your edits were kept as version {n}." |
+| Undo toast *[DRAFT]* | "{Verb} {KEY}", for example "Moved BLD-27 to In progress" · "Undo" · Dismiss (×). After Undo (announced): "{Verb} undone". |
+| Optimistic create failed *[DRAFT]* | "Couldn't save {title}." Button "Retry". |
+| Move failed *[DRAFT]* | "Couldn't move {KEY}. {Reason}." (for example "You don't have access to Build.") |
+| Permission denied *[DRAFT]* | "You don't have access to this {page/issue/project}." / "Ask an admin of {container} to add you." |
+| Stale deep link / trashed item *[DRAFT]* | "This {item} is in the trash." with "Open trash" for admins. |
+| AA warning (theme) | "Seafoam #5FD3C1 is 1.8:1 on white. Text needs 4.5:1 (AA). Keep it for fills; use #0B8575 (4.5:1) for text." Actions "Use #0B8575 for text" · "Pick a darker accent". |
+| Theme preview footer | "Preview only" · "Discard" · "Apply to {level}" |
+| First-run wizard *[DRAFT except Skip]* | Step 2 secondary action **"Skip for now"** (owner decision); helper "An organization holds your workspaces. You can rename it later, or skip and create one when you need it." Other step copy as rendered in `mockups/key-first-run.html` (E16). |
+| Root setup errors *[DRAFT]* | "That setup token isn't valid. Check the server log for the current one." · "This setup token was already used." · "The passwords don't match." |
+| Organization name errors *[DRAFT]* | "Give your organization a name." · "An organization with that name already exists." |
+| No organization yet *[DRAFT]* [ASSUMPTION] | "No organization yet" / "Organizations hold your workspaces, projects and pages. Create one when you're ready." Button "Create organization". |
+| Add user errors *[DRAFT]* | "That username is taken." |
+| Deactivated account at sign-in *[DRAFT]* | "This account is deactivated. Ask the person who runs this instance." |
+| Version expired *[DRAFT]* | "Versions older than 3 days are removed. This one is no longer available." |
+| Video upload refused (FR-26) *[DRAFT]* | "Videos can't be uploaded. Paste a link instead." |
+| Upload too large (FR-27) *[DRAFT]* | "This file is over the {limit} upload limit." |
+| Single-key shortcuts switch | "Single-key shortcuts" · note "C, S, J, K and ? never fire while you type. Turn them off to use the palette (⌘K) for every action; ⌘ shortcuts stay on." |
+| No results *[DRAFT]* | "No matches." (the palette still lists commands below) |
+| Empty feed / trash / history *[DRAFT]* | "Nothing has changed here yet." · "Trash is empty." · "No saved versions yet. `⌘S` saves one." |
+| Empty KB *[DRAFT]* | "Home is empty", with New page / New folder |
+| Login hero | Eyebrow "YOUR WORK HAS A HOME"; headline "PLAN IT / TRACK IT / KNOW IT"; hero subcopy kept or lightly rewritten (projects, issues and knowledge stay connected), worded for a solo owner as well as a team *[DRAFT]*. |
+| Login card | Card heading: "Welcome back" [ASSUMPTION]. Subline: "Sign in to continue" (owner-approved). Button: "Sign in to Nucleus" (owner-approved). Heading and subline center-aligned; fields Username + Password. |
+| Invalid credentials *[DRAFT]* | "That username and password don't match." |
+| Rate limit *[DRAFT wording]* | "Too many attempts. Try again in {N} min." (under 60 s: "Try again in {N} seconds."); at zero: "You can sign in again." |
+
+## Component Patterns
+
+Behavioral rules. Visual specs live in `DESIGN.md` → Components under the same names. Every control's accessible name and state are in **Accessible names** below.
+
+### Rail & navigation
+
+| Component | Behavioral rules |
+|---|---|
+| Org pill | Opens the organization switcher menu. Lists only organizations the user is a member of (root is never listed as a member, FR-12). "New organization" appears only for users with the create-organization permission (FR-11) [ASSUMPTION: hidden, not disabled]. Switching organizations lands on Today. |
+| Workspace card | Opens the workspace switcher: this organization's workspaces, current one checked, "New workspace" for org admins. Switching lands on Today [ASSUMPTION]. Workspace shortcuts `⌘⇧1`, `⌘⇧2`… (never `⌘1`, which belongs to the browser) [ASSUMPTION]. |
+| Project dropdown | Opens the project list for the current workspace; current project checked; "New project" (workspace admins) previews the auto-assigned palette color and asks name + key prefix (FR-15). Choosing a project opens its default view (Board, unless the project setting says otherwise). |
+| Nav item (Today / Search / Activity / Trash / Settings) | Always visible; active state follows the current surface (`aria-current="page"`). Today shows a count of its issues. |
+| Content box expand | Arrow at top left or keyboard toggle (key not set, E4) hides the rail; state persists per user [ASSUMPTION]. Spring animation (Motion); instant under reduce-motion. |
+| Rail footer | One row: Trash · Settings · theme button at the left, avatar at the right; each with a 44px hit area (DESIGN `components.hit-area`). Focus order follows the visual order: tools, then avatar. Click / Enter / Space on the avatar opens the avatar menu; the avatar keeps its glow and shows the open ring while the menu is open. |
+| Theme button (rail footer) | Switches light/dark for the user (same setting as Appearance) [ASSUMPTION: cycles Light/Dark only; System via the avatar menu]. |
+| Activity feed | Newest first; filters for actor, client, action, item type, project/folder, time (FR-70). Each entry opens the item or jumps to its history to revert. |
+| Trash | Restore returns the item to its original location (or Home if gone); permanent delete is web-only with a confirmation that names what will be lost (FR-21, FR-69). |
+| Phone tab bar & FAB | Tab bar switches top-level surfaces; FAB opens new-issue entry (title only) in the current project [ASSUMPTION]. |
+
+### Today
+
+| Component | Behavioral rules |
+|---|---|
+| Quick-add field (Today, board, list) | `C` focuses it [ASSUMPTION from mocks]. Enter creates the issue instantly (FR-39) with a pending key; on Today the issue is due today and assigned to the current user, in the project shown on the **Quick-add project chip**. Stays focused for the next entry; Esc leaves. |
+| Quick-add project chip (Today) | Sits inside the quick-add field and shows the project the next issue lands in; defaults to the **last-opened project of the workspace** (with All workspaces on, the last-opened project of the workspace group that has focus). Click, or the keys in Focus management, opens the project picker (listbox). The picker lists the current workspace's projects (all workspaces, grouped, when All workspaces is on); the last-opened project is marked. The chosen project applies to the next `Enter` and the pending key uses its prefix; it stays chosen while the field keeps focus, then resets to the default [ASSUMPTION]. Phone: tap opens the picker as a bottom sheet [ASSUMPTION]. DESIGN `quick-add-project-chip`; `mockups/key-today.html` §6. |
+| Today scope toggle | Today opens scoped to the **current workspace**. An **"All workspaces"** toggle widens it to every workspace in the current organization the user can see, grouped **workspace > project**; turning it off returns to the current workspace. Whether the toggle state persists across visits is open (E18). |
+| Today group | Project groups are **collapsible** (click header, or `←`/`→` on a focused header [ASSUMPTION: keys]); a collapsed group keeps its header with count and "N overdue". With All workspaces on, workspace groups hold their project groups and are not collapsible. Whether collapse state persists is open (E18). |
+| Today row | Click / Enter opens the issue (full screen). Status changeable in place (FR-50). Overdue rows pinned at top of their project group. Done-category issues leave Today; a footer line records "N done today". |
+| Watermark | Today only; decorative (hidden from assistive tech); never intercepts pointer events. |
+
+### Board & list
+
+| Component | Behavioral rules |
+|---|---|
+| Board card | Click / Enter opens the issue. Drag between columns changes status (or the grouped attribute, FR-47) with a drop line; empty columns stay visible as drop targets. Non-drag route: the card's "⋯" menu (button, `Shift+F10`, long-press on phone) → **Move to…** (status / attribute picker) and **Move up / Move down** within the column. Assignee shown as avatar; the name shows in a tooltip on hover and focus, and on long-press. Sub-issues appear as their own cards with a "↳ parent" hint. Done column shows the last 7 days + "Show all done" [ASSUMPTION: 7 days]. |
+| List row | Click / Enter opens issue. Parents with sub-issues expand/collapse (caret, `→` / `←` [ASSUMPTION]); sub-issues listed under their parent, not repeated in their own status group. Empty groups collapse to one line. Reorder via "⋯" → Move up / Move down. |
+| Filter / sort / group | Ghost "Filter" button opens a menu; filters combine and results update as you type (FR-47). Active filters show a count on the button and a "Clear" action. Leaving and returning restores filters, grouping and scroll (FR-40). |
+| Done foot / Show all done | "Show all done · N" expands the done column in place; focus stays on the link, which becomes "Show last 7 days". |
+| Phone column tabs & page dots | Tabs jump to a status column (`role="tablist"`); swiping moves one column; dots show position and are decorative. |
+
+### Issue view
+
+| Component | Behavioral rules |
+|---|---|
+| Issue view | Replaces the list/board. Back button / `Esc` returns one level (sub-issue → parent → list). `J` / `K` step through the filtered list it came from; position "4 / 12 in Build" shown. Own URL (FR-40). |
+| Attribute sidebar | Order: Assignee, Status, Type, Priority, Labels, Due date, Parent. Click or single-key shortcut opens an inline picker (FR-41). Labels only from the project set; assignees only project members. Parent picker refuses cycles (FR-42). The hint "Click or press S to change" under Status shows for desktop pointers only and is hidden from assistive tech; the Status control carries `aria-keyshortcuts="S"`. |
+| Attribute chips (phone) | One sideways-scrolling row under the title; tap a chip to open its picker as a bottom sheet [ASSUMPTION: sheet]. |
+| Sub-issues & linked pages | In the main column under the description, never in the sidebar. "+ Add" creates a sub-issue inline or links a page via a picker. |
+| Timeline | Comments and activity in one stream, oldest first (FR-48). Agent entries carry the user + client label and agent tag. Phone folds middle system events into "N more updates". |
+| Comment composer | Flat comments only. `⌘↵` sends [ASSUMPTION from mock]. Pinned to the bottom on phone. |
+
+### Editor & blocks
+
+| Component | Behavioral rules |
+|---|---|
+| Editor | See Editor section. |
+| Floating formatting toolbar | Appears on text selection: Bold, Italic, Link, Code, Highlight, link to Issue. `Alt+F10` moves focus into it (ARIA toolbar; `←`/`→` between buttons; `Esc` returns to the text). Every button also has a shortcut (Interaction Primitives). Disappears when the selection collapses or on Esc. |
+| Slash menu | `/` at an empty line or after a space opens the insert menu filtered as you type; ↑/↓ choose, Enter inserts, Esc closes (FR-22 [ASSUMPTION in PRD]). **Link to issue** (`/issue …`): the menu becomes an issue picker in place (scope: the current organization, all projects [ASSUMPTION]); open issues first, done issues last and struck; Enter inserts an inline issue chip (`mockups/key-kb-editor.html` §3–4). |
+| Block handle | Only tables, images, code blocks, attachments and video embeds show a grip, on hover **and whenever the caret or focus is inside the block**; the grip is focusable, drags the block and opens a block menu (Move up / Move down / Delete). **Text blocks show no hover handle or hover block control**; they move with `Alt+↑/↓` (PRD delta P3). |
+| Save status | Quiet top-right: "Saved · 2 min ago". `⌘S` creates a version (FR-66); the status briefly reads "Version {n} saved" [ASSUMPTION]. |
+| Width toggle | Readable (`{spacing.readable-width}`) by default; Expanded is remembered per page. |
+| History panel | Lists retained versions with author label and time; select to preview; "Restore" creates a new version (FR-67). |
+| Code block | Language picker; "Copy" copies source; whitespace preserved exactly (FR-24). |
+| Table | Add, remove and reorder rows and columns (FR-24); row / column handles on hover and focus with Move up / Move down (left / right) in their menu. |
+| Check list, callout, toggle block | Check box toggles on click/Space. A **toggle block** expands/collapses its children on click, Enter or Space on its chevron (`aria-expanded`; spring per Motion, instant under reduce-motion). |
+| Image, attachment, video embed | Image: click selects, handle moves, caption editable. Attachment: Download opens the file. Video embed: link only (FR-26); plays in place. |
+| Inline link chip / Inline issue chip | Click opens the linked page/issue; links survive rename and move (FR-34). Hover previews are not in v1. **Issue chips** show the issue's live status icon; when the issue enters a done-category status the chip turns neutral and its **title is struck through** (key unstruck), updating live without editing the page; moving it out of done removes the strike. |
+
+### Knowledge
+
+| Component | Behavioral rules |
+|---|---|
+| KB tree | Lives in the floating rail (PRD delta P2). Folders first then pages, alphabetical (FR-31). **Several folders can be open at once**; every open folder shows an open-folder icon, closed folders a closed one. No row gets a background highlight: the open page is shown by accent text and icon, and the folder that contains it is marked only by its open-folder icon in the accent color; with no page open, no folder icon is accented. Keyboard: Focus management (one tab stop, roving). Drag shows a drop line (FR-32); non-drag route: "⋯" (`Shift+F10`, long-press) → **Move to…** (folder picker). Spring-animated expand (Motion). |
+| Knowledge section (rail) | The "Knowledge" header collapses or expands the whole tree in the rail (spring; instant under reduce-motion). Whether collapse state persists is open (E18). |
+| AI banner | Shown on AI-tagged pages (FR-38); informational; never blocks editing. Non-AI pages (not AI-tagged) show a lock badge in the tree; no banner [ASSUMPTION]. |
+| Backlinks panel | Lists pages and issues linking here; linked issues show key, title, status, due date; sortable by date (FR-34). "Links out" lists outbound links. Issues in a done-category status stay listed in both lists, styled as in Inline issue chip. |
+
+### Palette & search
+
+| Component | Behavioral rules |
+|---|---|
+| Command palette | One mixed list of results and commands by default; typing `>` as the first character filters to commands only. Enter runs/opens the highlighted row; Esc closes. Create page / issue, switch workspace, toggle content box, open settings, safe mode, undo last action, show shortcuts are commands (FR-54). |
+| Search | Results as you type (NFR-4); filters for workspace, project, pages/issues (FR-53); issue keys match directly (FR-52). Scope is the current organization. |
+
+### Settings & account
+
+| Component | Behavioral rules |
+|---|---|
+| Settings level picker | Opens scoped to the current context (where the user came from, for example project Build); the level picker (Instance › Org › Workspace › Project) jumps between the levels the user administers, and users see only those levels [ASSUMPTION]; sections listed on the left. |
+| Setting row | Own value: editable, no tag (no tag for values set at the current level). Inherited: grayed with source tag; editing it makes it the level's own. Locked: grayed + lock + "Locked by {level}", focusable but read-only, with the locking level in its accessible description. Overridden: shows what it overrides + one-action "Revert to inherited" (FR-19). |
+| Theme editor | Flow: choose a preset → adjust light and dark values → **Preview** → AA warning if needed → **Apply to {level}** or **Discard**. Each control holds a light and a dark value. Nothing on screen changes until Apply. "Preview" opens a popover with a mini Today + board using pending values (Light/Dark switch inside). The AA warning appears before apply with a one-click fix (FR-75). Revert to inherited or to instance default (two reset levels). |
+| Avatar menu (desktop) | Opens from the rail-footer avatar, above the footer and right-anchored to it, caret pointing at the avatar. Header: full name "Vipin" over `@vipin`. Personal items: Profile & password · Access tokens (count) · Appearance Light/Dark/System · Safe mode switch · **Single-key shortcuts** switch (on by default) · Sign out. Personal settings never appear in level Settings. |
+| Avatar sheet (phone) | Opens from the phone-header avatar as a modal bottom sheet: Switch (Organization, Workspace) · Activity · Trash · Settings · then the personal items as in the avatar menu (Single-key shortcuts only when a hardware keyboard is attached). Choosing a switcher row opens that switcher in the sheet; choosing a destination closes the sheet and navigates. |
+| Access tokens | Create named token, shown once with copy; list with last used; revoke (FR-56). |
+| Members | Hidden in solo mode with an explanatory note. In team mode: list members, grant Admin / Read-only on this level or inside it, revoke (FR-10). |
+| Instance settings › Users | Add user (username + initial password, FR-8); Reset password and Deactivate confirm before acting [ASSUMPTION]. See Settings & Inheritance. |
+| Login form | Username + password; Enter submits ("Sign in to Nucleus"); password reveal toggle. On success: State Patterns → Sign-in success, then Post sign-in. Not on the login: email field, "Keep me signed in", "Forgot password", sign-up. Theme switch top-right offers **Light / Dark / System** for the login page; follows the user's appearance (FR-82). Errors are inline under the fields. Autocomplete and paste: Accessibility Floor → Authentication. |
+| First-run wizard | See First-run section. |
+
+### Feedback
+
+| Component | Behavioral rules |
+|---|---|
+| Branded loader | App-wide: Core N + NUCLEUS side by side with a thin loading line below. The line is **indeterminate** (a segment slides on a loop); it never claims a percentage. Only the Core N center dot pulses. Fades in and out as content arrives. `role="status"`, announced once as "Loading"; lockup and line hidden from assistive tech. Three uses, each centered: in-app slow load (content box), wizard step change (wizard box), post sign-in (room). Every duration: Motion. |
+| Toast with Undo | See State Patterns → Undo. |
+| Changed-item notice | See State Patterns. Until reload, autosave keeps local edits but never writes over the newer content (FR-66). |
+| Reconnecting banner / changed-item notice | Slim, non-modal, at the top of the content box; never steal focus; announced politely. |
+
+### Generic controls & atoms
+
+| Component | Behavioral rules |
+|---|---|
+| Primary / Ghost button | Activate on click, Enter and Space. A disabled primary uses `aria-disabled`, stays focusable and points at the reason with `aria-describedby`. |
+| Menus (generic) | Open on click, Enter, Space or `↓`; arrow keys move, type-ahead jumps, Enter chooses, Esc closes (see Focus management). |
+| Tooltip | Shows on hover and on keyboard focus after a short delay, persists while hovered, dismisses on `Esc`; never a `title` attribute; never the only place information lives. |
+| Atoms (status pill, priority bars, label, avatar, due date, key cap, segmented control, switch) | Display-only unless inside a picker or setting; every atom has a text equivalent (for example priority "High", avatar "Assigned to Vipin"). |
+
+### Accessible names
+
+Decorative glyphs get `aria-hidden`. Icon-only controls carry these names:
+
+| Control | Accessible name and state |
+|---|---|
+| Rail-footer avatar / phone-header avatar | "Vipin (@vipin), account menu", `aria-haspopup` (menu / dialog), `aria-expanded` |
+| Trash · Settings | "Trash" · "Settings" |
+| Theme button (rail) | "Theme: Dark" with `aria-pressed`; login and wizard switch: radio group "Theme" with "Light" / "Dark" / "System" and `aria-checked` |
+| FAB | "New issue" |
+| Content-box expand arrow | "Hide rail" / "Show rail", `aria-expanded` |
+| Toast × | "Dismiss" |
+| Password reveal | `<button aria-pressed>` "Show password" |
+| Toolbar buttons | "Bold", "Italic", "Link", "Code", "Highlight", "Link to issue", each with `aria-pressed` where it toggles |
+| Board column "+" | "New issue in {Status}" |
+| Issue top-bar / phone up–down | "Previous issue" / "Next issue" |
+| Today group and list chevrons | "{Group} — collapse" / "— expand", `aria-expanded` |
+| Knowledge header chevron | "Knowledge — collapse", `aria-expanded` |
+| Avatar sheet close | "Close" |
+| Card / tree "⋯" | "More actions for {KEY or name}" |
+| Status icon | its status in words, for example "In progress" |
+| Inline issue chip | "{KEY} {title}, {status}" for every status |
+| Pending key `PREFIX-…` | "saving" |
+| Quick-add project chip | `<button aria-haspopup="listbox" aria-expanded>` named "Project: {name} ({KEY}), change project"; picker `role="listbox"` labelled "Project", options with `aria-selected`; the quick-add input gets `aria-describedby` pointing at the chip so its name reads "New issue title, due today, in {name}" |
+| Quick-add · composer · palette search | "New issue title, due today" · "Write a comment" · "Search or run a command"; placeholders are never the only label |
+| KB tree current folder / open page | `aria-current="location"` / `aria-current="page"` |
+| Phone tab bar active item | `aria-current="page"` |
+| Selected segment / column tab | `aria-checked` (radio group) / `aria-selected` (tab) |
+| Switch | `role="switch"`, `aria-checked` |
+| Attribute Status control | `aria-keyshortcuts="S"` |
+
+## State Patterns
+
+| State | Where | Treatment |
+|---|---|---|
+| Sign-in success | Login | Only after the server accepts the credentials (errors never start it). **Press** (button dips 1.5%) → the button keeps its color and a deeper mint fills in over it left→right (label stays dark ink; the fill never leaves the button) → the **whole screen fades into the branded loading screen** (opacity): Core N + NUCLEUS + loading line on the bare app room. The button never expands or morphs. Input is ignored from press until the loader is shown. Durations, easing and reduce-motion: Motion. Reference `mockups/key-login.html` §5–6. |
+| Post sign-in | Login → app | **Branded loader** centered on the room for the post-sign-in hold (Motion); then Today fades in and **focus moves to Today's h1**. |
+| Wizard step change | First-run | Stepper advances, then the wizard box shows the **branded loader** for the wizard step hold (Motion) while the box keeps its size, then the next step. Back uses the same beat [ASSUMPTION]. Focus moves to the new step's heading. |
+| Root setup errors | First-run, root setup | Wrong or already-used setup token, password confirmation mismatch: inline message under the field (login error slot), field keeps its value except passwords, focus moves to the field, announced politely. Before root exists every route redirects to root setup. |
+| Wizard org errors | First-run, organization | Empty or duplicate organization name: inline under the field, Continue stays focusable with `aria-disabled` until valid. |
+| No organization yet [ASSUMPTION] | After "Skip for now" in the wizard | Root lands in the app (FR-4); the "Just me / A team" step is skipped too. Content box shows the no-org empty state with primary "Create organization" (opens the org-creation flow, then "Just me / A team" [ASSUMPTION]) and a secondary **"Manage users"** that opens **Instance settings › Users**, so root can add users before any organization exists (FR-4). Rendered light + dark: `mockups/key-first-run.html` §4–4b. |
+| Cold load / slow fetch | Any surface | **Branded loader**, not skeletons. Shown only after the loader delay (Motion; E6). Page switches are optimistic when cached. |
+| Optimistic create | Today, board, list | New issue appears immediately; key shows `PREFIX-…` (accessible text "saving") in `{colors.faint}` on the pending stripe, "Saving" shimmer; key fills in when the server confirms (FR-39) and "Created {KEY} {title}" is announced politely. Retries are idempotent (NFR-13). Failure: the row stays with "Couldn't save {title}. Retry", announced assertively, Retry focusable [ASSUMPTION, E7]. |
+| Move / attribute change failed | Board, list, Today, issue | An optimistic move or in-place change the server rejects (permission, conflict, network) **snaps back** to its previous place and value; a slim inline message (or a toast on phone) gives the reason; no Undo; announced assertively; focus stays on the item. |
+| Overdue | Today, board, list, backlinks | Row/card tinted `{colors.overdue-tint}`, due date in `{colors.danger}` at heavier weight and written relatively ("Yesterday", "2 days ago"); pinned to top of its Today group; group header says "N overdue" in text. Done items never take overdue styling. |
+| Empty Today | Today | Approved copy ("All clear.", `mockups/key-today.html` §4); watermark remains; quick-add stays available. When the current workspace is empty but others have due work, whether Today hints at "All workspaces" is open (E19). |
+| Empty column / group | Board / list | Board: column stays with calm empty card. List: group collapses to one line. |
+| Filtered to empty | Board / list | Filters match nothing: one empty state across the view with "No issues match these filters." and "Clear filters"; columns keep their headers. |
+| No results | Search, ⌘K | Drafted copy → No results; the palette still lists commands below. |
+| Empty feed / trash / history | Activity, Trash, History | One calm line (Drafted copy → Empty feed / trash / history). |
+| Expired version | History | A version past the 3-day retention (FR-68) is no longer listed; a deep link to it shows the "Version expired" copy with a link to History. |
+| Empty KB / KB disabled | Knowledge | Disabled: Knowledge hidden from rail/tab bar [ASSUMPTION]; enabling lives in workspace Settings (FR-14). Empty: Drafted copy → Empty KB. |
+| No access yet | After sign-in | Full content-box empty state with drafted copy; rail shows no switchers [ASSUMPTION]; never a blank screen (FR-8). |
+| Deactivated account | Login | Sign-in shows the deactivated copy in the error slot; access tokens stop working (FR-9). |
+| Username taken | Instance settings › Users → Add user | Inline under the username field; the dialog stays open. |
+| Permission denied | Deep link to inaccessible item | Empty state with drafted copy; never reveals the item's title. Read-only role: content readable, edit affordances absent rather than disabled [ASSUMPTION, E9]. |
+| Locked setting | Settings | Grayed + lock + source; focusable but read-only; its accessible description and tooltip name the locking level. |
+| Reconnecting | Global | Slim "Reconnecting…" banner at the top of the content box while the live connection is down; disappears on reconnect, announcing "Connected" once. Timing and handling of edits typed while disconnected are open (E10). Never an error toast. |
+| Changed item | Open page / issue | Slim notice: "This page changed…" + Reload. Changed content does not appear until reload; autosave never overwrites newer content; local edits kept as a version before reload (FR-66). |
+| Stale agent write | (agent side) | No UI; agent retries (FR-60). |
+| Undo | After a user action | Toast with **Undo** and **Dismiss (×)**. **No timer:** it stays until dismissed or until the view changes. The toast is a polite `role="status"` live region and **never moves focus**. **Keyboard route:** `⌘Z` / `Ctrl+Z` outside a text field triggers Undo; `F6` (or the palette command "Undo last action") moves focus to the toast, where Tab moves between Undo and Dismiss. `Esc` dismisses the toast and returns focus to where it was before `F6`. After Undo, "{Verb} undone" is announced and focus returns to the affected row or card. Undo reverts the **single most recent action**; a new action replaces the toast [ASSUMPTION]. Which actions get a toast is not enumerated (E11). |
+| Completion | Status → done category | Calm celebration on the row/card: the status icon fills, a brief `glow-special.pulse` (DESIGN `components.glow-special`) and faint accent tint, then it settles to the glowing done tick; "Done" is announced with the status change. Duration and reduce-motion: Motion. |
+| Save | Editor | Continuous autosave; quiet "Saved · {time}" (not announced); `⌘S` creates a version and announces "Version {n} saved". Closing the tab without `⌘S` loses no content (FR-66). |
+| AI-tagged page | KB page | Banner; editing allowed. |
+| Non-AI page | KB page | Lock badge in tree; user edits normally. |
+| Upload refused | Editor | Inline message near the drop point (video, size) *[DRAFT copy]*. |
+| Solo mode | Settings, sharing UI | Members and sharing UI hidden, with the explanatory note in Settings nav. |
+| Sign-in error | Login | Quiet inline message under the fields in a polite `role="status"`; no toast, no shake [ASSUMPTION: no shake]. Does not say which field was wrong [ASSUMPTION]. Password cleared, username kept [ASSUMPTION]; focus returns to the password field. |
+| Rate-limited | Login | Inline lockout sentence in the same slot, **announced once**; the countdown value sits in an `aria-live="off"` span and counts in minutes, then in seconds under 60 s; at zero it is replaced by "You can sign in again." (polite). The button stays focusable with `aria-disabled` and `aria-describedby` pointing at the lockout message [ASSUMPTION: unavailable until zero]. |
+| Offline | — | Not supported in v1; covered only by Reconnecting. |
+| Focus | Everywhere | DESIGN `focus-indicator` on `:focus-visible` (2px `{colors.focus-ring}` / `{colors.focus-ring-dark}` outline, 2px offset); never removed. Focus follows Focus management below. |
+
+## Interaction Primitives
+
+**Keyboard-first** (FR-55). Shortcuts are listed via `?` or the palette. **Single-key shortcuts** (`C`, `S`, `J`, `K`, `?` and the picker letters) fire only when focus is **not** in a text input, textarea, contenteditable (the editor) or an open menu. The personal **Single-key shortcuts** switch (avatar menu, on by default) turns them off entirely; every action stays reachable through the palette and `⌘` shortcuts are unaffected (WCAG 2.1.4).
+
+| Key | Action | Source |
+|---|---|---|
+| `⌘K` / `Ctrl+K` | Command palette (everywhere, including the editor): mixed results + commands; first char `>` = commands only | FR-54 |
+| `?` | Shortcut list | FR-55 |
+| `Esc` | One step per press, in this order: close the topmost popover / menu / sheet / palette / toast focus → collapse the editor selection → blur the editor or field → leave the issue view one level back | FR-40 |
+| `J` / `K` | Next / previous issue in the filtered list (issue view). Phone: Previous / Next buttons | FR-40 |
+| `Enter` | Open the focused row / run palette item | — |
+| `C` | New issue (focus quick-add) | mock [ASSUMPTION] |
+| `S` | Change status of open/selected issue | mock [ASSUMPTION] |
+| single keys for assignee, labels, priority | Open that picker on the open/selected issue | FR-41; letters not set (E12) |
+| `⌘Z` / `Ctrl+Z` (outside text fields) | Undo the last action (the toast's Undo) | — |
+| `F6` | Move focus to the toast (then back) | — |
+| `⌘S` | Save a version of the page/issue | FR-66 |
+| `⌘B` · `⌘I` · `⌘E` · `⌘⇧H` · `⌘⇧K` | Bold · Italic · Code · Highlight · Link (in the editor) | — |
+| `Alt+F10` | Move focus into the floating toolbar | — |
+| `/` | Editor insert menu | FR-22 |
+| `Alt+↑` / `Alt+↓` (alias `⌘⇧↑` / `⌘⇧↓`) | Move the focused block up/down — any block, including tables, images and code blocks | — |
+| `Shift+F10` | Open the "⋯" menu of the focused card, row, tree item or block (Move to…, Move up / Move down) | — |
+| `⌘⇧1`, `⌘⇧2`… | Switch workspace | [ASSUMPTION] |
+| `⌘↵` | Send comment | mock [ASSUMPTION] |
+| Arrows, type-ahead | KB tree navigation | FR-33 |
+| (not set) | Expand/contract content box | FR-79, E4 |
+| palette command | Safe mode (always reachable from keyboard) | FR-77 |
+
+**Pointer & touch**
+- Drag: board cards between columns and within a column (drop line + target-column highlight + slot); KB tree items (drop line); tables, images, code blocks, attachments and embeds via their handle; table rows and columns via their handles. Text blocks are not draggable (Component Patterns → Block handle).
+- **Every drag has a single-pointer and keyboard alternative:** the item's "⋯" menu (button, `Shift+F10`, long-press on phone) with **Move to…** (folder picker for tree items; status / attribute picker for cards) and **Move up / Move down** (card order, blocks, table rows / columns). The result is announced, for example "Moved Squats to Fitness".
+- Phone: board shows **one column at a time, swiped sideways**, with status tabs and page dots; long-press opens the "⋯" menu (never a long-press drag, which collides with VoiceOver and TalkBack). Other swipe gestures (row swipe actions) are not decided (E13).
+- Hover-only affordances always have a focus and touch equivalent; tooltips follow the Tooltip pattern.
+
+### Focus management
+
+**Modal** (focus trapped, `aria-modal="true"`, background inert, `Esc` closes): command palette, confirmation dialogs (permanent delete, Reset password, Deactivate, Discard theme changes), bottom sheets (avatar sheet, attribute pickers on phone), the theme Preview popover. **Non-modal** (no trap; `Esc` closes; Tab leaves and closes): menus and switchers, pickers on desktop, slash menu, Link-to-issue picker, floating toolbar, tooltips, toast.
+
+| Surface | Focus on open (and keys inside) | Focus on close |
+|---|---|---|
+| Command palette | Its input (combobox; `aria-activedescendant` moves through rows; results count announced politely) | The invoker |
+| Menus, switchers, pickers, slash and Link-to-issue menus | The current item (or the first item) | The invoker (slash / link menus: the caret in the editor) |
+| Avatar menu | Its first item | The avatar |
+| Avatar sheet and other bottom sheets | The sheet heading | The avatar / chip that opened it |
+| Theme Preview popover | The Light/Dark switch | The Preview button |
+| Confirmation dialog | The least destructive action (Cancel) | The invoker, or per Delete / restore below |
+| Issue view (from a list, board or Today) | The title (h1) | The originating row or card |
+| Delete, trash, restore, move out of view | — | The next row, else the previous row, else the list heading |
+| Toast (via `F6`) | Undo | Where focus was before `F6` (after Undo: the affected row) |
+| Quick-add project chip and its picker | `Tab` from the title reaches the chip (`Shift+Tab` returns); `Enter`, `Space` or `↓` opens the picker (listbox) with focus in its filter field; typing filters, `↑`/`↓` move | `Enter` picks and returns focus to the title (typed text kept); `Esc` closes without change and returns focus to the chip |
+| KB tree | One tab stop with roving focus: arrow keys move, `→`/`←` expand/collapse, Enter opens, type-ahead jumps (FR-33) | Tab leaves the tree |
+| After sign-in | Today's h1 | — |
+| Wizard step change | The new step's heading | — |
+
+**Rail order:** skip link "Skip to content" (first tab stop on every page), org pill, workspace card, project dropdown, Today, Search, Activity, Knowledge header, tree (one tab stop, roving), footer tools, avatar. **Issue view order:** top bar, main column (title, description, sub-issues, linked pages, timeline, composer), then the attribute sidebar. **Landmarks:** rail `<nav aria-label="Workspace">`, content box `<main>`, issue sidebar `<aside aria-label="Attributes">`, phone tab bar `<nav aria-label="Main">`. **Sticky chrome** never hides focus: scroll containers reserve the tab bar, composer and toast heights (DESIGN → Layout).
+
+## Accessibility Floor
+
+Behavioral. Visual contrast lives in `DESIGN.md` → Colors → Contrast.
+
+- **WCAG 2.2 AA** for default themes and shipped presets (NFR-15); custom themes warn below AA before apply (FR-75).
+- **Screen readers on desktop and phone:** every control labelled with role and state (Accessible names); landmarks and focus order per Focus management; surface changes announced (Live regions).
+- **Fully keyboard-operable** (NFR-15, FR-55); focus is trapped only inside the modal surfaces listed in Focus management, which `Esc` closes; single-key shortcuts are scoped and can be turned off.
+- **Focus visible** on every focusable element with DESIGN `focus-indicator`; never hidden under sticky chrome.
+- **Hit areas ≥ 44 × 44px everywhere** (desktop and touch, `{spacing.touch-min}`); drawn controls may be smaller with the hit area extending into padding and gaps (DESIGN → Layout → Hit areas); the two midpoint-split exceptions are stated once in DESIGN `components.hit-area`.
+- **Non-drag alternatives** for every drag (Interaction Primitives).
+- **Non-color state cues:** overdue = relative due wording + heavier weight + "N overdue" in the group header + "overdue" in the row's accessible name; status = glyph shape + text equivalent; active tab = filled icon + 700 weight + `aria-current`; selected segment / column tab = 1px accent ring + 650 weight + `aria-checked` / `aria-selected`; collapse / open state = chevron or folder glyph in `state-mark` + `aria-expanded`; KB current folder and page = accent glyph / text + `aria-current`; switch = thumb position + `aria-checked`.
+- **Agent attribution** is textual ("Vipin (Claude Code)", "agent" tag), not only the tint and badge.
+- **Reflow and text spacing:** layouts work at 320 CSS px (the phone layout applies below 600 CSS px, so desktop zoom ≥ 250% gets it); bars and pills grow with text; nothing is truncated without its full value in the accessible name or a tooltip.
+- **Forced colors:** under `forced-colors: active`, boundaries and focus use `outline` / `border` with system colors; glows are dropped.
+- **Authentication:** password managers and paste always work on the login and wizard forms (WCAG 3.3.8); username `autocomplete="username"`, password `autocomplete="current-password"`; paste is never blocked.
+- **Safe mode** reachable from keyboard, the avatar menu and the phone avatar sheet even when a theme is unreadable (FR-77).
+
+**Live regions**
+
+| Event | Politeness | Announcement |
+|---|---|---|
+| Toast (any action with Undo) | polite (`role="status"`) | The toast message; after Undo "{Verb} undone" |
+| Optimistic create confirmed / failed | polite / assertive | "Created {KEY} {title}" / "Couldn't save {title}" |
+| Move / attribute change failed | assertive | The failure copy |
+| Drag or Move to… result | polite | "Moved {item} to {target}" |
+| Palette and search results | polite | Result count, after typing pauses |
+| Sign-in error | polite (`role="status"`) | The error line |
+| Lockout | polite, once | The lockout sentence; at zero "You can sign in again." |
+| Loader | polite (`role="status"`), once | "Loading" |
+| Reconnecting / reconnected | polite | "Reconnecting…" / "Connected" |
+| Changed-item notice | polite | The notice line |
+| `⌘S` | polite | "Version {n} saved" (routine autosave is silent) |
+| Completion | polite | the new status ("Done") |
+
+## Key Flows
+
+### UJ-1. Vipin plans the day before work starts
+
+1. Vipin opens NUCLEUS on the laptop, already signed in. Today loads as the start screen (FR-51), scoped to the current workspace; the branded loader shows only if the fetch is slow.
+2. Vipin turns on **All workspaces**. Today now lists Vipin's open issues due today and overdue across the organization, grouped workspace > project — work projects and the *Life* chores together. Overdue issues are pinned at the top of each project group with a tinted row and "Yesterday" in red. Vipin collapses a project group that can wait.
+3. Vipin presses `C`, types "Today's workout: squats" and presses Enter. The row appears at once with `LIFE-…` and "Saving"; a moment later the key fills in. The issue lands in Life, the project shown on the quick-add chip [ASSUMPTION: Life was the last-opened project].
+4. Vipin presses Enter on the new row; the issue view opens full screen. Under the description, Vipin adds a linked page, types "Squats", and picks the page [ASSUMPTION: link picker].
+5. Vipin presses `Esc` and is back on Today, scope, scroll and grouping unchanged, focus on the workout row.
+6. Vipin focuses another issue, presses `S`, chooses In progress. A toast offers Undo (`⌘Z`).
+7. **Climax:** under a minute in, Today (All workspaces) shows every issue for the day in one place, the workout already linked to *Squats* — the Squats page's backlinks now list today's workout among past ones.
+
+Failure: the server doesn't confirm the new issue → the row keeps its pending look with "Couldn't save … Retry" (E7); nothing is lost.
+
+### UJ-2. Vipin plans a new app with an AI agent
+
+1. In the avatar menu, Vipin opens Access tokens, creates "Claude Code", copies it (shown once), and configures the client outside NUCLEUS.
+2. In the *Apps* workspace settings, Vipin enables the KB if it is off (FR-14).
+3. Vipin asks Claude Code to draft the PRD and specs. The agent creates folders and pages; then creates development issues in a project, each linked to the spec section it implements.
+4. Vipin switches to *Apps* via the workspace card and opens **Activity**. Every entry reads "Vipin (Claude Code)"; Vipin filters by client to see the whole batch.
+5. Vipin opens a spec page from the feed. If the page is AI-tagged, the banner says so; Vipin edits directly, then presses `⌘S` to save a version.
+6. Vipin opens the project board: the new issues sit in Backlog/Todo, each linked to its page; the page's backlinks list them.
+7. **Climax:** development starts from issues that point at their specs, and one Activity view shows everything the agent created, updated or deleted, each revertible.
+
+Edge case: the agent rewrites the page Vipin has open → the slim notice "This page changed. Vipin (Claude Code) saved a newer version." appears; Vipin's typing keeps autosaving locally but never overwrites; Vipin clicks Reload and sees "Your edits were kept as version 15." To undo the agent's change, Vipin opens History, picks the prior version and selects Restore (FR-67).
+
+### UJ-3. Arjun gets an account
+
+1. Vipin signs in as **root** (the separate instance-admin account, not his daily `@vipin` account) and creates the account "arjun" with an initial password in **Instance settings › Users** (FR-8; `mockups/key-settings.html` §6).
+2. Arjun opens the login page, enters username and password, signs in.
+3. Arjun lands on the **no-access** state: "You don't have access to anything yet." — never a blank screen.
+4. Vipin switches the shared organization from "Just me" to "A team" if needed (FR-6), opens Settings at the level of the workspace Arjun will join → **Members**, and grants Arjun Admin.
+5. Arjun signs in again (or reloads) [ASSUMPTION: no live push of new grants].
+6. **Climax:** Arjun's rail shows one org pill, one workspace card and its projects and Knowledge — nothing from Vipin's other organizations exists in Arjun's world.
+
+Failure: Arjun lacks the create-organization permission → the org menu shows no "New organization" [ASSUMPTION]. Root never appears in Arjun's member lists or assignee pickers (FR-12).
+
+## Responsive & Platform
+
+| Context | Behavior |
+|---|---|
+| Desktop (airy) | Floating rail + content box with frame margin; issue sidebar; editor readable column + side panel; board shows all columns. |
+| Phone (compact) | No frame margin; header with avatar → avatar sheet; bottom tab bar + FAB; issue attributes as chip row; comment box pinned; board one column at a time with sideways swipe. |
+| Breakpoints | Phone layout below **600 CSS px**; desktop layout at 600 px and above. Tablet-specific layout (600–1024 px: rail collapse, attribute sidebar placement) is not decided (E14). |
+| PWA | Installable to home screen (FR-81). No offline cache of content beyond what the browser keeps [inherited non-goal]. |
+| Browsers | Per NFR-14. |
+
+## Editor
+
+- One continuous surface, no edit/view modes (FR-22); no chrome while reading or typing.
+- Formatting via the floating toolbar on selection, `⌘` shortcuts, Markdown shortcuts and `/`.
+- Block handles and moving text blocks: Component Patterns → Block handle (PRD delta P3).
+- Smooth caret (FR-23), keystrokes within one frame (NFR-5).
+- Save model, width and issues in pages: Component Patterns → Save status, Width toggle, Slash menu and Inline issue chip.
+- Issue descriptions use the same editor and rules, including the `Esc` order (Interaction Primitives).
+- Blocks: paragraphs, headings, lists, check list, callout, toggle block, code, table, image, attachment, video link embed (FR-24..27). Mermaid is out of v1 (Could, FR-30): a mermaid fence stays a code block.
+- Pasted Markdown / HTML becomes formatted content (FR-28).
+
+## Settings & Inheritance
+
+- Level picker and the four setting states (own, inherited, locked, overridden): Component Patterns → Settings level picker and Setting row.
+- Sections (project level): General · Statuses · Issue types & labels · Theme · Members · Danger zone. Other levels' section lists are not mocked (E15).
+- Personal settings (password, access tokens, appearance, safe mode, single-key shortcuts) live only under the avatar menu (phone: avatar sheet).
+- **Instance settings › Users** (root; `mockups/key-settings.html` §6): list of every account with **Add user** (username + initial password, FR-8), row actions **Reset password** and **Deactivate** (FR-9; both confirm [ASSUMPTION]). A new account shows "No access yet" until a role is granted. The list is shown **as root sees it**: root's own row is visible **only to root**, labelled **"root · You"**, with no row actions; root never appears in organization member lists, assignee pickers or sharing UI (FR-12). Reachable before any organization exists (FR-4) from Instance settings or the no-org **Manage users** button. Instance section list (General · Users · Organizations · Theme) is [ASSUMPTION] (E15).
+
+## Theming
+
+- Themes are per-level token overrides (FR-72); which tokens are themeable is listed in `DESIGN.md` → Appendix — Themes.
+- **Presets** (FR-75): the Preset picker lists every shipped preset as small swatch chips (room / box / accent); the catalogue is in `DESIGN.md` → Appendix — Themes → Presets. Each preset ships its own AA-passing text ramp and control boundary, so no shipped preset trips the AA warning. Light mode uses the chosen light preset, dark mode the chosen dark preset. Picking a preset sets every light/dark token at that level; individual controls can then be overridden. Rendered: `mockups/key-settings.html` §4b.
+- Edit flow and reset levels: Component Patterns → Theme editor.
+- Personal appearance Light / Dark / System (FR-76). Safe mode overrides every level (FR-77).
+- Branding: workspace/organization name and logo; project logo only if the parent allows (FR-74). Workspaces and projects get an auto-assigned palette color at creation, overridable.
+
+## First-run wizard
+
+- Sequence: root setup with one-time token (FR-3) → first organization (FR-5) → "Just me" or "A team" (FR-6). Errors: State Patterns → Root setup errors, Wizard org errors.
+- Full-screen, one step per screen, using the app's own frame (L1 Mist / Nucleus Dark room with a single content box), not the login split layout.
+- Three-step stepper in the box header; one primary action per step; Enter continues; Back returns one step.
+- **Theme switch:** the same **Light / Dark / System** control as the login page sits top-right of every wizard screen; choosing one applies immediately and carries into the app as the user's appearance [ASSUMPTION: stored for root, the account being set up].
+- The **create-first-organization** step offers **"Skip for now"** (secondary text button); what skipping does: State Patterns → No organization yet (FR-4 allows users before any organization).
+- Step transitions: State Patterns → Wizard step change.
+- Every step is specified in light and dark, with the Core N mark and `glow-special.button` on the primary only.
+- Remaining step copy as rendered in `mockups/key-first-run.html` is *[DRAFT]* (E16).
+
+## Motion
+
+Noticeable but calm. This table is the single source for timings and the reduce-motion inventory. **Durations approved** by the owner: expand ~220 ms spring, chevrons 150 ms, content box ~260 ms spring, drop line 120 ms, sign-in sweep 420 ms, sign-in fade 300 ms, completion celebration ~600 ms, loader line ~1.3 s per pass, loader pulse 1.6 s. Special glow is static except the completion pulse and never animates on hover. Rules: no loop faster than 1 cycle per second; no full-screen luminance change faster than 300 ms; nothing flashes.
+
+| Animation | Duration | Default | Reduce-motion |
+|---|---|---|---|
+| Caret glide (FR-23) | per keystroke | smooth glide | jumps |
+| KB tree / Knowledge section / toggle block expand | ~220 ms spring | spring height | instant |
+| Group, tree and list chevron rotation | 150 ms | rotates | glyph swaps without rotating |
+| Content box expand / contract | ~260 ms spring | spring width | instant |
+| Card lift on drag | while dragging | lift + −2.2° tilt | lift without tilt |
+| Drop line between slots | 120 ms | glides | jumps |
+| Completion celebration | ~600 ms (glow pulse peak ~300 ms) | fill, glow pulse, tint, settle | settled state only |
+| Saving shimmer (pending row) | 1.2 s loop | shimmer sweep | static bar at 55% |
+| Loader delay (in-app loads) | ~300 ms before the loader shows [ASSUMPTION; E6] | — | same |
+| Loader line segment | ~1.3 s per pass, looping | slides left to right | static accent bar at 55% |
+| Loader core pulse | 1.6 s loop, ease-in-out | breathe | still |
+| Loader fade in / out | ~150 ms | opacity | opacity (kept) |
+| Post-sign-in hold | at least 1 s and until loaded, whichever is longer, counted from the moment the loader is fully shown; never shorter, even when cached | loader holds | same |
+| Wizard step hold | exactly 1 s | loader holds | same |
+| Sign-in press dip + fill sweep | 420 ms sweep, ease-in-out | dip, sweep | none |
+| Sign-in → loader | 300 ms, ease-out | whole-screen fade | 150 ms crossfade on press |
+| Today after the loader | ~200 ms | fades in | instant |
+| Menus, popovers, palette, bottom sheets open / close | 120–200 ms | scale + fade / slide up | ≤ 100 ms opacity only |
+| Toast enter / exit | ~180 ms | slide + fade | ≤ 100 ms opacity only |
+| Optimistic page switch | ~150 ms | crossfade | instant |
+| Scroll on J/K, palette jumps, focus into view | — | smooth scroll | instant jump |
+
+## Inspiration & Anti-patterns
+
+- **Lifted from Linear:** issue view layout (title, description, sub-issues, links, timeline), keyboard-first, J/K, ⌘K, compact phone density.
+- **Lifted from Notion:** continuous editor, airy desktop density, readable width.
+- **Lifted from Obsidian:** clean tree nesting with folders first and indent guides.
+- **Lifted from Jira:** attribute sidebar.
+- **Lifted from the owner's login sample:** split hero, PLAN/TRACK/KNOW, giant faded wordmark, glow buttons, small-caps eyebrow.
+- **Rejected:** L2 Glass light theme (contrast at box edges, blur cost); rail A Unified and B Dual (cluttered, all workspaces visible); skeleton loaders; the rotating-arc loading circle; green-tinted dark surfaces; breadcrumbs in the issue view (FR-40); handles on text blocks; persistent theme preview side panel; source tags on own values; red edge + pill overdue styling; timed/batched undo; email sign-in, self-signup and "Forgot password" on login; long-press drag on phone.
+
+## PRD deltas (for bmad-correct-course)
+
+Owner UX decisions that differ from the PRD. The spines follow the decision; the PRD and addendum need aligning via bmad-correct-course. Decisions are recorded in `.memlog.md`.
+
+| ID | PRD item | UX decision |
+|---|---|---|
+| P1 | FR-50 — Today scoped to the current organization | Today defaults to the **current workspace**, with an **"All workspaces"** toggle that widens to the whole organization, grouped workspace > project; project groups collapsible. (Partial delta: default scope only; org-wide view stays reachable.) |
+| P2 | FR-78 — KB tree inside the content box | KB tree stays in the **floating rail**; several folders may be open at once, each with an open-folder icon; the folder holding the open page is marked by an accent open-folder glyph only; the whole Knowledge section is collapsible. |
+| P3 | FR-22 — block controls on hover/focus for blocks | **No hover handles on text blocks** (move with `Alt+↑/↓`); handles only on tables, images, code blocks, attachments and embeds. |
+| P4 | Addendum A4 — completion micro-animation not adopted (backlog) | **Calm completion celebration reinstated**; reduce-motion shows the settled state. |
+| P5 | Open Question 3 / addendum A3 — product name | **OQ3 resolved: NUCLEUS**; availability and trademark not yet checked. |
+
+Not deltas: the bottom tab bar and the phone avatar sheet are compatible refinements of FR-80 / FR-81.
+
+## Open Questions
+
+| ID | Question |
+|---|---|
+| E2 | Where non-root admins create/reset/deactivate users within their scope; where root views the audit log. (Root manages users in Instance settings › Users.) |
+| E3 | Where failed backups are shown to root (FR-83). |
+| E4 | Shortcut for expand/contract content box. |
+| E6 | Loader delay threshold for in-app loads (post sign-in and wizard steps are decided). |
+| E7 | Failed optimistic create: retry/discard treatment beyond Retry. |
+| E9 | Read-only role: hide vs disable edit affordances. |
+| E10 | Reconnecting banner timing; handling of edits typed while disconnected (the banner copy assumes they are kept). |
+| E11 | Which actions produce the Undo toast. |
+| E12 | Single-key letters for assignee, labels, priority (and confirm `C`, `S`). |
+| E13 | Phone swipe gestures beyond board columns. |
+| E14 | Tablet layout between 600 and 1024 CSS px (the 600 px phone/desktop switch is decided). |
+| E15 | Settings section lists at instance, org and workspace levels. |
+| E16 | First-run wizard step copy (structure, Skip, step loader decided; copy as rendered is [DRAFT]). |
+| E17 | Approve drafted copy (no access, no organization yet, changed item, undo, failures, permission denied, login hero subcopy and error wording). Empty Today, AI banner and login card subline are approved. |
+| E18 | Persistence of Today's "All workspaces" toggle, Today group collapse and the rail Knowledge collapse (per user, per session, or none). |
+| E19 | Empty Today with work due in other workspaces: hint at "All workspaces" or stay silent? |
+
+Closed (see `.memlog.md`): E1 phone placement of rail-only surfaces (avatar sheet), E5 Today quick-add project (project chip, default last-opened), E8 login error states, E20 login button label, E21 dark theme, E22 dense desktop list hit areas (drawn height kept, 44px hit areas into the inter-row space).
+
+## Assumptions index
+
+Every `[ASSUMPTION]` tag in this file, in one place. Decided timings (sign-in sweep, completion celebration, loader line) are approved and no longer listed.
+
+| Assumption | Location | Related ID |
+|---|---|---|
+| "New organization" is hidden, not disabled, without the create-organization permission | Component Patterns › Org pill; Key Flows › UJ-3 failure | FR-11 |
+| Switching organization or workspace lands on Today | Component Patterns › Org pill, Workspace card | — |
+| Workspace shortcuts `⌘⇧1`, `⌘⇧2`… | Component Patterns › Workspace card; Interaction Primitives | — |
+| Content-box expand state persists per user | Component Patterns › Content box expand | FR-79, E4 |
+| Rail theme button cycles Light/Dark only; System via the avatar menu | Component Patterns › Theme button (rail footer) | FR-76 |
+| FAB opens new-issue entry (title only) in the current project | Component Patterns › Phone tab bar & FAB | — |
+| `C` focuses quick-add (from mocks) | Component Patterns › Quick-add field; Interaction Primitives | E12 |
+| `S` changes status (from mocks) | Interaction Primitives | E12 |
+| Quick-add chip choice stays while the field keeps focus, then resets to the default | Component Patterns › Quick-add project chip | — |
+| Quick-add chip picker is a bottom sheet on phone | Component Patterns › Quick-add project chip | — |
+| Today group keys `←`/`→` on a focused header | Component Patterns › Today group | — |
+| Done column shows the last 7 days, with "Show all done" | Component Patterns › Board card | — |
+| List parents expand/collapse with `→`/`←` | Component Patterns › List row | — |
+| Phone attribute chips open their pickers as bottom sheets | Component Patterns › Attribute chips (phone) | FR-41 |
+| `⌘↵` sends a comment (from mock) | Component Patterns › Comment composer; Interaction Primitives | — |
+| Slash menu trigger and behavior (assumption carried from the PRD) | Component Patterns › Slash menu | FR-22 |
+| Link-to-issue picker scope is the current organization, all projects | Component Patterns › Slash menu | — |
+| Save status briefly reads "Version {n} saved" after `⌘S` | Component Patterns › Save status | FR-66 |
+| Non-AI pages show a lock badge in the tree and no banner | Component Patterns › AI banner | FR-38 |
+| Users see only the settings levels they administer | Component Patterns › Settings level picker | — |
+| Reset password and Deactivate confirm before acting | Component Patterns › Instance settings › Users; Settings & Inheritance | FR-9 |
+| Instance settings section list (General · Users · Organizations · Theme) | Settings & Inheritance | E15 |
+| Login card heading "Welcome back" | Voice and Tone › Drafted copy › Login card | D21 (DESIGN) |
+| "No organization yet" copy | Voice and Tone › Drafted copy | E17 |
+| Skipping organization creation lands root on a "no organization yet" state, with Manage users → Instance settings › Users | State Patterns › No organization yet | FR-4 |
+| "Create organization" from the no-org state continues to "Just me / A team" | State Patterns › No organization yet | FR-6 |
+| Wizard Back uses the same loader beat | State Patterns › Wizard step change | — |
+| Failed optimistic create stays as a row with a focusable Retry | State Patterns › Optimistic create | E7 |
+| KB disabled hides Knowledge from the rail and tab bar | State Patterns › Empty KB / KB disabled | FR-14 |
+| No-access state shows no switchers in the rail | State Patterns › No access yet | FR-8 |
+| Read-only role: edit affordances absent rather than disabled | State Patterns › Permission denied | E9 |
+| Undo reverts the single most recent action; a new action replaces the toast | State Patterns › Undo | E11 |
+| Sign-in error: no shake | State Patterns › Sign-in error | — |
+| Sign-in error does not say which field was wrong | State Patterns › Sign-in error | — |
+| Sign-in error clears the password and keeps the username | State Patterns › Sign-in error | — |
+| Sign-in button unavailable until the lockout countdown reaches zero | State Patterns › Rate-limited | — |
+| Loader delay ~300 ms before showing on in-app loads | Motion › Loader delay | E6 |
+| Wizard theme choice is stored for root, the account being set up | First-run wizard › Theme switch | FR-76 |
+| The workout lands in Life because Life was the last-opened project | Key Flows › UJ-1 step 3 | — |
+| A link picker adds the linked page | Key Flows › UJ-1 step 4 | — |
+| New grants apply on the next sign-in or reload (no live push) | Key Flows › UJ-3 step 5 | — |

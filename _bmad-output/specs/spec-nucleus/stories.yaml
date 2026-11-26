@@ -1,0 +1,96 @@
+# v0 dogfood slice — execution order is list order. See SPEC.md and delivery-plan.md §Gates.
+- id: "1"
+  title: Project scaffold
+  description: >-
+    Go binary with `serve` on localhost HTTP, embedded React-TS app (Vite), the
+    `pipeline.Dispatch` write path and registry, `store/sqlite` with instance.db
+    plus per-org files, and the architecture conformance test (AD-1..AD-3, AD-26, AD-27).
+  invoke_dev_with: >-
+    The project folder is not yet a git repository. Ask the owner before running
+    `git init`. Do not add a remote.
+- id: "2"
+  title: CI on GitHub Actions
+  description: >-
+    GitHub Actions workflow running lint, type checks, Go and front-end tests,
+    the architecture test, the build, and the Playwright desktop and phone-touch
+    projects (AD-26). Latency tests in CI are coarse regression guards only.
+  invoke_dev_with: >-
+    Before pushing anything, stop and ask the owner to add the git remote
+    `origin`; they will add it when asked. CI needs no secrets.
+- id: "3"
+  title: Document model and Markdown converter
+  description: >-
+    The Nucleus block tree in `internal/doc`, every FR-24..FR-27 block and inline
+    type with its Markdown projection, the one Go converter both directions, and
+    the golden corpus including block-id preservation (CAP-6, AD-7..AD-9).
+  spec_checkpoint: true
+- id: "4"
+  title: Editor
+  description: >-
+    One continuous TipTap editor mirroring `internal/doc`, the `/` insert menu,
+    all FR-24 blocks, smooth caret, and the 10,000-word typing-latency test (CAP-5).
+  spec_checkpoint: true
+  done_checkpoint: true
+  invoke_dev_with: >-
+    This story closes the editor proof (delivery gate 2). Production code, not a
+    throwaway spike. Text blocks have no hover handles (UX P3).
+- id: "5"
+  title: Install and sign-in
+  description: >-
+    One-time setup token or env root password, argon2id, sessions, CSRF, sign-in
+    rate limiting, the login page, and creating the first org, workspace and KB
+    (CAP-1, CAP-2).
+  invoke_dev_with: >-
+    v0 is single-user (root). No role-granting UI; access.Can still runs on every
+    command.
+- id: "6"
+  title: KB folders and pages
+  description: >-
+    The KB tree in the rail with create, rename and move, opening a page in the
+    editor, autosave, and rejection of content writes against an outdated
+    `content_revision` (CAP-7, CAP-16).
+- id: "7"
+  title: Basic issues
+  description: >-
+    Projects with an immutable key prefix, default statuses, the issue list,
+    instant optimistic create, the full-screen issue view with description, and
+    status changes (CAP-10, CAP-11).
+- id: "8"
+  title: Links and backlinks
+  description: >-
+    Page-to-issue and page-to-page links as inline references, explicit
+    issue-to-page links, and the backlinks panel listing linked issues (CAP-8).
+- id: "9"
+  title: Basic versions
+  description: >-
+    Save creates a version, every agent write creates one, history view and
+    restore, and KeepAsVersion when an autosave is rejected as stale (CAP-17).
+  invoke_dev_with: >-
+    Live updates (SSE) are not in v0. The changed notice is triggered only by a
+    `stale_revision` rejection here.
+- id: "10"
+  title: Access tokens and MCP server
+  description: >-
+    Token create, list and revoke screens, `/mcp` over streamable HTTP in
+    stateless mode, bearer-header-only auth, and `User (Client)` attribution
+    from clientInfo (CAP-14).
+  spec_checkpoint: true
+- id: "11"
+  title: MCP tools for pages and issues
+  description: >-
+    Folder listing with purpose, whole-page and section reads, page create and
+    update, issue tools including atomic bulk create, link tools, and
+    `kb_set_ai_tag` (CAP-15).
+  spec_checkpoint: true
+  invoke_dev_with: >-
+    No trash, restore or permanent-delete tools in v0. Non-AI guard applies to
+    every agent write, including AI-tag sets.
+- id: "12"
+  title: HTTPS and VM deploy
+  description: >-
+    Automatic certificates via autocert for the owner's domain, the systemd unit,
+    and running v0 on the Oracle VM (FR-2, AD-33).
+  done_checkpoint: true
+  invoke_dev_with: >-
+    This closes v0. Ask the owner for the domain name and VM access details
+    before configuring; never store them in the repo.
