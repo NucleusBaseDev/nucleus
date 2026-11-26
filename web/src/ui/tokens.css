@@ -1,42 +1,564 @@
 /*
- * Theme tokens, named after DESIGN.md. This is the only file allowed to hold
- * literal colors (stylelint). Nucleus Dark is the default theme; Nucleus
- * Light applies with [data-theme='light']. The server will serve the
- * resolved theme as these same custom properties (Conventions: Themes).
+ * Theme tokens, transcribed from DESIGN.md front matter (ux-nucleus-2026-11-25).
+ * This is the only file allowed to hold literal colors (stylelint).
+ *
+ * Naming: colors keep their DESIGN.md name (`--box`, `--accent-text`); a
+ * `-dark` token is the same property inside the dark block. Typography is
+ * `--type-<style>-<size|weight|line|tracking>` plus `--font-<title|ui|mono>`,
+ * radii `--rounded-<name>`, spacing `--spacing-<name>`. Elevation and glow
+ * recipes (Elevation & Depth, components.glow-*) are `--shadow-*` /
+ * `--filter-*` and are declared per theme so a nested [data-theme] re-resolves
+ * them.
+ *
+ * Theme selection (web/src/ui/theme.ts) sets data-theme on <html>: the stored
+ * choice, else the system (prefers-color-scheme), else dark. Before that runs,
+ * :root falls back to Nucleus Dark, the default.
  */
+
+/* ---------- Theme-neutral: type, radii, spacing, app icon ---------- */
 :root {
-  color-scheme: dark;
+  /* Families (FR-73 themeable; system stack, nothing loads from a CDN) */
+  --font-title: -apple-system, 'SF Pro Display', system-ui, 'Segoe UI', sans-serif;
+  --font-ui: -apple-system, 'SF Pro Text', system-ui, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', menlo, consolas, monospace;
 
-  --backdrop-start: #0e0f11;
-  --backdrop-end: #050506;
-  --box: #111214;
-  --box-ring: #ffffff10;
-  --hairline: #222428;
-  --ink: #eceef0;
-  --ink-title: #f6f7f8;
-  --muted: #969ca2;
-  --accent: #3be8b5;
-  --accent-text: #3be8b5;
-  --focus-ring: #3be8b5;
-  --danger: #ff6b6e;
+  /* typography.* */
+  --type-display-size: 52px;
+  --type-display-weight: 800;
+  --type-display-line: 1;
+  --type-display-tracking: -0.035em;
+  --type-display-page-size: 46px;
+  --type-display-page-weight: 800;
+  --type-display-page-line: 1.02;
+  --type-display-page-tracking: -0.035em;
+  --type-display-issue-size: 44px;
+  --type-display-issue-weight: 800;
+  --type-display-issue-line: 1.02;
+  --type-display-issue-tracking: -0.035em;
+  --type-display-settings-size: 40px;
+  --type-display-settings-weight: 800;
+  --type-display-settings-line: 1.02;
+  --type-display-settings-tracking: -0.035em;
+  --type-display-phone-size: 30px;
+  --type-display-phone-weight: 800;
+  --type-display-phone-line: 1.05;
+  --type-display-phone-tracking: -0.035em;
+  --type-display-login-size: 66px;
+  --type-display-login-weight: 900;
+  --type-display-login-line: 1.04;
+  --type-display-login-tracking: -0.045em;
+  --type-watermark-size: 156px;
+  --type-watermark-weight: 900;
+  --type-watermark-line: 1;
+  --type-watermark-tracking: -0.045em;
+  --type-login-wordmark-size: clamp(64px, 24.45cqw, 136px);
+  --type-login-wordmark-weight: 900;
+  --type-login-wordmark-line: 0.8;
+  --type-login-wordmark-tracking: -0.09em;
+  --type-wordmark-login-size: 19px;
+  --type-wordmark-login-weight: 900;
+  --type-wordmark-login-tracking: 0.1em;
+  --type-loader-wordmark-size: 24px;
+  --type-loader-wordmark-weight: 900;
+  --type-loader-wordmark-line: 1;
+  --type-loader-wordmark-tracking: 0.12em;
+  --type-workspace-name-size: 19px;
+  --type-workspace-name-weight: 800;
+  --type-workspace-name-line: 1.1;
+  --type-workspace-name-tracking: -0.03em;
+  --type-heading-size: 21px;
+  --type-heading-weight: 750;
+  --type-heading-line: 1.25;
+  --type-heading-tracking: -0.02em;
+  --type-prose-size: 15.5px;
+  --type-prose-weight: 400;
+  --type-prose-line: 1.72;
+  --type-row-title-size: 15px;
+  --type-row-title-weight: 550;
+  --type-row-title-line: 1.4;
+  --type-ui-size: 14px;
+  --type-ui-weight: 500;
+  --type-ui-line: 1.4;
+  --type-ui-strong-size: 14px;
+  --type-ui-strong-weight: 700;
+  --type-ui-strong-line: 1.3;
+  --type-card-title-size: 13.5px;
+  --type-card-title-weight: 620;
+  --type-card-title-line: 1.35;
+  --type-small-size: 12.5px;
+  --type-small-weight: 500;
+  --type-small-line: 1.5;
+  --type-label-caps-size: 10.5px;
+  --type-label-caps-weight: 700;
+  --type-label-caps-line: 1.3;
+  --type-label-caps-tracking: 0.14em;
+  --type-wordmark-size: 13.5px;
+  --type-wordmark-weight: 850;
+  --type-wordmark-tracking: 0.08em;
+  --type-key-size: 12px;
+  --type-key-weight: 500;
+  --type-key-line: 1.4;
+  --type-meta-mono-size: 11.5px;
+  --type-meta-mono-weight: 400;
+  --type-meta-mono-line: 1.4;
+  --type-meta-mono-tracking: 0.02em;
+  --type-code-size: 12.5px;
+  --type-code-weight: 400;
+  --type-code-line: 1.7;
 
-  --font-ui: 'SF Pro Display', system-ui, sans-serif;
-  --radius-box: 24px;
+  /* rounded.* */
+  --rounded-kbd: 6px;
+  --rounded-tree: 9px;
+  --rounded-chip-inline: 7px;
+  --rounded-control: 11px;
+  --rounded-row: 12px;
+  --rounded-button: 12px;
+  --rounded-board-card: 13px;
+  --rounded-menu: 14px;
+  --rounded-card: 16px;
+  --rounded-panel: 18px;
+  --rounded-box: 24px;
+  --rounded-login: 30px;
+  --rounded-full: 9999px;
+
+  /* spacing.* */
+  --spacing-1: 4px;
+  --spacing-2: 8px;
+  --spacing-3: 12px;
+  --spacing-4: 16px;
+  --spacing-5: 24px;
+  --spacing-6: 32px;
+  --spacing-7: 44px;
+  --spacing-8: 56px;
+  --spacing-frame-margin: 14px;
+  --spacing-rail-width: 260px;
+  --spacing-box-pad-y: 44px;
+  --spacing-box-pad-x: 56px;
+  --spacing-readable-width: 720px;
+  --spacing-page-side-panel: 252px;
+  --spacing-issue-sidebar: 316px;
+  --spacing-settings-nav: 236px;
+  --spacing-board-gap: 10px;
+  --spacing-row-pad: 12px;
+  --spacing-phone-margin: 18px;
+  --spacing-phone-tabbar: 70px;
+  --spacing-touch-min: 44px;
+
+  /* components.focus-indicator */
+  --focus-width: 2px;
+  --focus-offset: 2px;
+
+  /* Logo gap mask (luminance: white keeps, black cuts); not a visible color */
+  --logo-mask-keep: #FFFFFF;
+  --logo-mask-cut: #000000;
+
+  /* App icon: theme-neutral, no -dark twin */
+  --app-icon-tile-start: #1B1C20;
+  --app-icon-tile-mid: #0E0F11;
+  --app-icon-tile-end: #050506;
+  --app-icon-edge: #3BE8B529;
+  --app-icon-bloom: #3BE8B538;
 }
 
+/* ---------- Nucleus Dark · default (N1 Deeper refined x N4 Obsidian) ---------- */
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Room */
+  --frame: #060607;
+  --backdrop-start: #0E0F11;
+  --backdrop-end: #050506;
+  --backdrop-glow-1: #3BE8B514;
+
+  /* Surfaces */
+  --box: #111214;
+  --box-ring: #FFFFFF10;
+  --box-glow: #3BE8B521;
+  --menu: #16171A;
+  --menu-ring: #FFFFFF12;
+  --board-column: #FFFFFF05;
+  --card: #18191C;
+  --card-ring: #24262A;
+  --group-header: #FFFFFF06;
+  --hero-start: #3BE8B526;
+  --hero-end: #3BE8B508;
+  --hero-meta: #A7ADB3;
+  --kbd: #18191C;
+  --code-surface: #0B0C0D;
+  --control-surface: #FFFFFF06;
+  --control-ring: #FFFFFF14;
+  --control-border: #FFFFFF60;
+  --hairline: #222428;
+  --hairline-strong: #30333A;
+  --guide: #272A2E;
+  --pending-stripe-start: #FFFFFF05;
+  --pending-stripe-end: #FFFFFF0A;
+  --overdue-card: #2F2124;
+  --ai-banner-start: #3BE8B51C;
+  --ai-banner-end: #3BE8B505;
+  --phone-surface: #08090A;
+
+  /* Ink */
+  --ink: #ECEEF0;
+  --ink-2: #C5C9CD;
+  --ink-title: #F6F7F8;
+  --muted: #969CA2;
+  --faint: #8A9097;
+  --faint-mark: #5E6369;
+  --state-mark: #70767D;
+  --label-ink: #8F959C;
+
+  /* Accent (mint) */
+  --accent: #3BE8B5;
+  --accent-text: #3BE8B5;
+  --accent-ink: #7FF5D2;
+  --accent-soft: #3BE8B524;
+  --on-accent: #03231A;
+  --focus-ring: #3BE8B5;
+  --focus-halo: #3BE8B5;
+  --active: #3BE8B51A;
+  --active-ink: #E8FFF7;
+  --chip: #3BE8B51F;
+  --chip-ink: #7FF5D2;
+  --toggle-off: #5F6572;
+
+  /* Gradient stops */
+  --tile-start: #5BF2C4;
+  --tile-mid: #2ED8A4;
+  --tile-end: #16B98A;
+  --button-primary-start: #5BF2C4;
+  --button-primary-mid: #2ED8A4;
+  --button-primary-end: #16B98A;
+  --title-start: #F6F7F8;
+  --title-end: #C4F2E2;
+
+  /* Status and signal */
+  --status-todo: #6B7178;
+  --status-progress: #F5B53F;
+  --status-progress-text: #F5B53F;
+  --status-review: #A196F8;
+  --status-done: #3BE8B5;
+  --status-backlog: #6B7178;
+  --danger: #FF6B6E;
+  --danger-soft: #FF6B6E24;
+  --overdue-tint: #FF6B6E17;
+  --warn-surface: #F5B53F1A;
+  --warn-ink: #F5C46A;
+  --warn-ring: #F5B53F59;
+  --watermark: #3BE8B5;
+  --watermark-opacity: 0.055;
+  --login-room-start: #26272A;
+  --login-room-end: #1B1C1F;
+
+  /* Syntax */
+  --syntax-keyword: #7FF5D2;
+  --syntax-function: #6DB8F7;
+  --syntax-type: #A196F8;
+  --syntax-number: #F5B53F;
+  --syntax-comment: #8A9097;
+
+  /* Curated palette */
+  --palette-jade: #3BE8B5;
+  --palette-amber: #F5B53F;
+  --palette-violet: #A196F8;
+  --palette-sky: #6DB8F7;
+  --palette-rose: #F08DBE;
+  --palette-moss: #A5D46B;
+
+  /* Special glow (per-role alphas) */
+  --glow-special: #2ED8A487;
+  --glow-special-halo: #3BE8B56E;
+  --glow-special-edge: #5BF2C480;
+  --glow-special-field: #3BE8B552;
+  --glow-special-field-ring: #3BE8B514;
+  --glow-special-field-border: #3BE8B594;
+  --glow-special-tick: #3BE8B58F;
+  --glow-special-pulse: #3BE8B57D;
+  --glow-special-pulse-ring: #3BE8B526;
+  --avatar-glow-ring: #5BF2C442;
+  --avatar-glow: #3BE8B54D;
+
+  /* Sign-in press fill */
+  --press-fill-start: #2FCF9E;
+  --press-fill-mid: #1AAF83;
+  --press-fill-end: #169F78;
+  --press-ink: #03231A;
+
+  /* Subtle glow */
+  --glow-mark: #3BE8B58C;
+  --glow-ring: #3BE8B53D;
+  --glow-chip-ring: #3BE8B542;
+  --glow-active: #3BE8B533;
+  --glow-chip: #3BE8B547;
+  --glow-card-hero: #3BE8B538;
+
+  /* Logo · Core N (components.logo-mark fill-dark, mark-shadow) */
+  --logo-start: #9AF9DC;
+  --logo-mid: #3BE8B5;
+  --logo-end: #16B98A;
+  --logo-core: #7FF5D2;
+  --logo-glow: #3BE8B5BF;
+  --logo-halo-opacity: 0.32;
+  --logo-shadow: #3BE8B561; /* mint 38% */
+  --logo-shadow-filter: drop-shadow(0 0 2.5px var(--logo-shadow));
+
+  /* Login hero (dark-only) */
+  --login-hero-start: #141518;
+  --login-hero-mid: #0E0F11;
+  --login-hero-end: #0A0A0C;
+  --login-right-start: #08090A;
+  --login-right-end: #0B0C0D;
+
+  /* Recipes: Elevation & Depth */
+  --room:
+    radial-gradient(800px 500px at 82% -12%, var(--backdrop-glow-1) 0%, transparent 60%),
+    linear-gradient(160deg, var(--backdrop-start) 0%, var(--backdrop-end) 100%);
+  --shadow-box: 0 0 0 1px var(--box-ring), 0 30px 70px -30px #000000E6, 0 0 80px -44px var(--box-glow);
+  --shadow-card: 0 0 0 1px var(--card-ring);
+  --shadow-menu: 0 0 0 1px var(--menu-ring), 0 24px 50px -20px #000000D9, 0 0 40px -22px #3BE8B533;
+
+  /* Recipes: components.glow-special-dark */
+  --shadow-special-button:
+    0 0 0 1px var(--glow-special-edge) inset, 0 12px 40px -6px var(--glow-special), 0 0 30px -2px var(--glow-special-halo);
+  --border-special-field: 1px solid var(--glow-special-field-border);
+  --shadow-special-field: 0 0 0 4px var(--glow-special-field-ring), 0 0 34px -4px var(--glow-special-field);
+  --filter-special-tick: drop-shadow(0 0 5px var(--glow-special-tick));
+  --shadow-special-pulse: 0 0 0 4px var(--glow-special-pulse-ring), 0 0 24px 4px var(--glow-special-pulse);
+  --shadow-avatar: 0 0 0 1px var(--avatar-glow-ring), 0 0 12px -2px var(--avatar-glow);
+
+  /* Recipes: components.glow-subtle (dark) */
+  --shadow-subtle-mark: 0 0 16px var(--glow-mark);
+  --shadow-subtle-nav-active: inset 0 0 0 1px var(--glow-ring), 0 0 14px -8px var(--glow-active);
+  --shadow-subtle-chip: 0 0 0 1px var(--glow-chip-ring) inset, 0 0 10px -6px var(--glow-chip);
+  --shadow-subtle-workspace-card: 0 0 0 1px var(--glow-card-hero), 0 0 22px -12px var(--glow-card-hero);
+
+  /* Light-only tokens: reset so the other theme's value never inherits through :root or nesting */
+  --backdrop-mid: initial;
+  --backdrop-glow-2: initial;
+  --box-shadow-tint: initial;
+  --box-shadow-ink: initial;
+  --menu-shadow-tint: initial;
+  --card-shadow-tint: initial;
+  --group-header-start: initial;
+  --group-header-end: initial;
+  --hero-mid: initial;
+  --active-start: initial;
+  --active-end: initial;
+  --tile-edge: initial;
+  --button-primary-edge: initial;
+  --glow-special-bloom: initial;
+}
+
+/* ---------- Nucleus Light · L1 Mist on Jade Precise ----------
+ * After the dark block: :root and [data-theme] share specificity, so order decides. */
 [data-theme='light'] {
   color-scheme: light;
 
-  --backdrop-start: #eef7f4;
-  --backdrop-end: #e7f2ee;
-  --box: #fff;
-  --box-ring: #0e9f8c1a;
-  --hairline: #e8eeed;
-  --ink: #16191b;
-  --ink-title: #0f1213;
-  --muted: #646b6e;
-  --accent: #0e9f8c;
-  --accent-text: #0b8575;
-  --focus-ring: #0a6f62;
-  --danger: #d42a2f;
+  /* Room */
+  --backdrop-start: #EEF7F4;
+  --backdrop-mid: #F3F8F6;
+  --backdrop-end: #E7F2EE;
+  --backdrop-glow-1: #0E9F8C2B;
+  --backdrop-glow-2: #5FD3C138;
+
+  /* Surfaces */
+  --box: #FFFFFF;
+  --box-ring: #0E9F8C1A;
+  --box-shadow-tint: #0A6F6257;
+  --box-shadow-ink: #16191B14;
+  --menu: #FFFFFF;
+  --menu-ring: #0E9F8C24;
+  --menu-shadow-tint: #0A6F6259;
+  --card-shadow-tint: #0A6F621A;
+  --board-column: #F3F8F6;
+  --card: #FFFFFF;
+  --card-ring: #E1E9E7;
+  --group-header-start: #EEF7F4;
+  --group-header-end: #F8FBFA;
+  --hero-start: #CFEFE8;
+  --hero-mid: #E8F8F4;
+  --hero-end: #FFFFFF;
+  --hero-meta: #5C6366;
+  --kbd: #F4F8F7;
+  --code-surface: #F5F9F8;
+  --control-ring: #DFE7E5;
+  --control-border: #74948C;
+  --hairline: #E8EEED;
+  --hairline-strong: #D4DEDB;
+  --guide: #D6E2DF;
+  --pending-stripe-start: #FAFBFB;
+  --pending-stripe-end: #F4F6F6;
+  --overdue-card: #FCF0F0;
+  --ai-banner-start: #0E9F8C1C;
+  --ai-banner-end: #0E9F8C05;
+
+  /* Ink */
+  --ink: #16191B;
+  --ink-2: #2C3133;
+  --ink-title: #0F1213;
+  --muted: #646B6E;
+  --faint: #697074;
+  --faint-mark: #9AA1A4;
+  --state-mark: #878F93;
+  --label-ink: #6B7174;
+
+  /* Accent (jade) */
+  --accent: #0E9F8C;
+  --accent-text: #0B8575;
+  --accent-ink: #0A6F62;
+  --accent-soft: #E1F5F2;
+  --on-accent: #03231A;
+  --focus-ring: #0A6F62;
+  --focus-halo: #5FD3C1;
+  --active-start: #DDF4EF;
+  --active-end: #EEFAF7;
+  --active-ink: #0A5F55;
+  --chip: #E3F6F2;
+  --chip-ink: #0A6F62;
+  --toggle-off: #76968C;
+
+  /* Gradient stops */
+  --tile-start: #1CC0A8;
+  --tile-mid: #0E9F8C;
+  --tile-end: #0C9684;
+  --tile-edge: #0A8A78;
+  --button-primary-start: #5BF2C4;
+  --button-primary-mid: #2ED8A4;
+  --button-primary-end: #16B98A;
+  --button-primary-edge: #1AAF83;
+  --title-start: #16191B;
+  --title-end: #155E54;
+
+  /* Status and signal */
+  --status-todo: #848E92;
+  --status-progress: #C27D17;
+  --status-progress-text: #95661A;
+  --status-review: #8B7CF6;
+  --status-done: #0E9F8C;
+  --status-backlog: #868E92;
+  --danger: #D42A2F;
+  --danger-soft: #FCECEC;
+  --overdue-tint: #FDF0F0;
+  --warn-surface: #FFF6E6;
+  --warn-ink: #8A5A0B;
+  --warn-ring: #E8A23A73;
+  --watermark: #0E9F8C;
+  --watermark-opacity: 0.07;
+  --login-room-start: #CFDDD9;
+  --login-room-end: #C3D4CF;
+
+  /* Syntax */
+  --syntax-keyword: #0A6F62;
+  --syntax-function: #2F6DB0;
+  --syntax-type: #8857D5;
+  --syntax-number: #AF5B28;
+  --syntax-comment: #697074;
+
+  /* Curated palette */
+  --palette-jade: #0E9F8C;
+  --palette-amber: #E8A23A;
+  --palette-violet: #8B7CF6;
+  --palette-sky: #3A8FD6;
+  --palette-rose: #D4609A;
+  --palette-moss: #6E9F3D;
+
+  /* Special glow (one family, three shared alphas) */
+  --glow-special: #16B98A7A;
+  --glow-special-halo: #2ED8A46B;
+  --glow-special-bloom: #2ED8A424;
+  --glow-special-field-border: #33A592;
+
+  /* Sign-in press fill */
+  --press-fill-start: #2FCF9E;
+  --press-fill-mid: #1AAF83;
+  --press-fill-end: #169F78;
+  --press-ink: #03231A;
+
+  /* Subtle glow */
+  --glow-mark: #0E9F8C8C;
+  --glow-ring: #0E9F8C3D;
+  --glow-chip-ring: #0E9F8C42;
+  --glow-active: #0E9F8C47;
+  --glow-chip: #0E9F8C2E;
+  --glow-card-hero: #0E9F8C52;
+
+  /* Logo · Core N (components.logo-mark fill-light, mark-shadow) */
+  --logo-start: #22C7AE;
+  --logo-mid: #0E9F8C;
+  --logo-end: #0A6F62;
+  --logo-core: #0E9F8C;
+  --logo-glow: #0E9F8C99;
+  --logo-halo-opacity: 0.24;
+  --logo-shadow: #0E9F8C52; /* jade 32% */
+  --logo-shadow-filter: drop-shadow(0 1.5px 2px var(--logo-shadow));
+
+  /* Recipes: Elevation & Depth */
+  --room:
+    radial-gradient(1100px 620px at 92% -14%, var(--backdrop-glow-1) 0%, transparent 58%),
+    radial-gradient(900px 640px at -8% 108%, var(--backdrop-glow-2) 0%, transparent 60%),
+    linear-gradient(165deg, var(--backdrop-start) 0%, var(--backdrop-mid) 45%, var(--backdrop-end) 100%);
+  --shadow-box: 0 0 0 1px var(--box-ring), 0 34px 70px -36px var(--box-shadow-tint), 0 8px 18px -10px var(--box-shadow-ink);
+  --shadow-card: 0 0 0 1px var(--card-ring), 0 2px 6px -3px var(--card-shadow-tint);
+  --shadow-menu: 0 0 0 1px var(--menu-ring), 0 22px 44px -18px var(--menu-shadow-tint);
+
+  /* Recipes: components.glow-special (light) */
+  --shadow-special-button:
+    0 0 0 1px var(--button-primary-edge), 0 1px 0 #FFFFFF73 inset, 0 10px 30px -6px var(--glow-special),
+    0 0 26px -2px var(--glow-special-halo), 0 0 52px 2px var(--glow-special-bloom);
+  --border-special-field: 1px solid var(--glow-special-field-border);
+  --shadow-special-field:
+    0 0 0 3px var(--glow-special-bloom), 0 0 22px -4px var(--glow-special-halo), 0 0 44px 0 var(--glow-special-bloom);
+  --filter-special-tick: drop-shadow(0 0 3px var(--glow-special)) drop-shadow(0 0 7px var(--glow-special-halo));
+  --shadow-special-pulse:
+    0 0 0 4px var(--glow-special-bloom), 0 0 24px 4px var(--glow-special), 0 0 48px 8px var(--glow-special-bloom);
+  --shadow-avatar:
+    0 0 0 1px var(--glow-special-halo), 0 0 12px -2px var(--glow-special-halo), 0 0 22px 0 var(--glow-special-bloom);
+
+  /* Recipes: components.glow-subtle (light) */
+  --shadow-subtle-mark: 0 4px 12px -3px var(--glow-mark);
+  --shadow-subtle-nav-active: inset 0 0 0 1px var(--glow-ring), 0 4px 12px -10px var(--glow-active);
+  --shadow-subtle-chip: 0 0 0 1px var(--glow-chip-ring) inset, 0 2px 6px -4px var(--glow-chip);
+  --shadow-subtle-workspace-card: 0 0 0 1px var(--glow-ring), 0 10px 22px -14px var(--glow-card-hero);
+
+  /* Dark-only tokens: reset so the other theme's value never inherits through :root or nesting */
+  --frame: initial;
+  --box-glow: initial;
+  --group-header: initial;
+  --control-surface: initial;
+  --phone-surface: initial;
+  --active: initial;
+  --glow-special-edge: initial;
+  --glow-special-field: initial;
+  --glow-special-field-ring: initial;
+  --glow-special-tick: initial;
+  --glow-special-pulse: initial;
+  --glow-special-pulse-ring: initial;
+  --avatar-glow-ring: initial;
+  --avatar-glow: initial;
+  --login-hero-start: initial;
+  --login-hero-mid: initial;
+  --login-hero-end: initial;
+  --login-right-start: initial;
+  --login-right-end: initial;
+}
+
+/* forced-colors: glows and tinted shadows are dropped (DESIGN Elevation). */
+@media (forced-colors: active) {
+  :root,
+  [data-theme] {
+    --logo-shadow-filter: none;
+    --shadow-box: none;
+    --shadow-card: none;
+    --shadow-menu: none;
+    --shadow-special-button: none;
+    --shadow-special-field: none;
+    --filter-special-tick: none;
+    --shadow-special-pulse: none;
+    --shadow-avatar: none;
+    --shadow-subtle-mark: none;
+    --shadow-subtle-nav-active: none;
+    --shadow-subtle-chip: none;
+    --shadow-subtle-workspace-card: none;
+  }
 }

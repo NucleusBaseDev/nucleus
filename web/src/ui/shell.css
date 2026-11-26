@@ -1,3 +1,8 @@
+/* Branded shell (DESIGN Layout & Spacing, Elevation & Depth). Tokens only. */
+html {
+  background: var(--backdrop-end);
+}
+
 html,
 body,
 #root {
@@ -6,54 +11,131 @@ body,
 }
 
 body {
-  background: linear-gradient(160deg, var(--backdrop-start), var(--backdrop-end));
   color: var(--ink);
   font-family: var(--font-ui);
+  font-size: var(--type-ui-size);
+  font-weight: var(--type-ui-weight);
+  line-height: var(--type-ui-line);
 }
 
-.shell {
+/* The room: backdrop gradient and glows, inset by the frame margin. */
+.room {
+  background: var(--room);
   box-sizing: border-box;
   display: flex;
-  justify-content: center;
   min-height: 100%;
-  padding: 16px;
+  padding: var(--spacing-frame-margin);
 }
 
-.shell-box {
+/* One floating content box (components.content-box, box elevation). */
+.box {
   background: var(--box);
-  border-radius: var(--radius-box);
-  box-shadow: 0 0 0 1px var(--box-ring);
+  border-radius: var(--rounded-box);
+  box-shadow: var(--shadow-box);
   box-sizing: border-box;
-  max-width: 960px;
-  padding: 24px;
-  width: 100%;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spacing-4);
+  min-width: 0;
+  padding: var(--spacing-box-pad-y) var(--spacing-box-pad-x);
 }
 
-.shell-title {
-  color: var(--ink-title);
-  font-size: 1.5rem;
-  margin: 0 0 8px;
+.box-header {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3) var(--spacing-5);
+  justify-content: space-between;
 }
 
-.shell-muted {
+.brand {
+  font-size: inherit;
+  margin: 0;
+}
+
+/* Brand line, set like the login eyebrow (label-caps, accent-ink). */
+.brand-line {
+  color: var(--accent-ink);
+  font-family: var(--font-ui);
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  line-height: var(--type-label-caps-line);
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.server {
   color: var(--muted);
+  font-size: var(--type-small-size);
+  font-weight: var(--type-small-weight);
+  line-height: var(--type-small-line);
+  margin: 0;
 }
 
-.shell-rule {
-  background: var(--hairline);
-  height: 1px;
-  margin: 16px 0;
+.server-status {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  font-weight: var(--type-meta-mono-weight);
+  letter-spacing: var(--type-meta-mono-tracking);
+  line-height: var(--type-meta-mono-line);
 }
 
-.shell-status[data-state='ok'] {
+.server-status[data-state='ok'] {
   color: var(--accent-text);
 }
 
-.shell-status[data-state='error'] {
+.server-status[data-state='error'] {
   color: var(--danger);
 }
 
-a:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+.box-rule {
+  background: var(--hairline);
+  flex: none;
+  height: 1px;
+}
+
+.box-content {
+  color: var(--ink-2);
+  font-size: var(--type-prose-size);
+  line-height: var(--type-prose-line);
+  max-width: var(--spacing-readable-width);
+}
+
+.box-content p {
+  margin: 0;
+}
+
+/* Phone layout below 600 CSS px: no frame margin, content fills the screen. */
+@media (width < 600px) {
+  .room {
+    padding: 0;
+  }
+
+  .box {
+    background: var(--phone-surface, var(--box));
+    border-radius: 0;
+    box-shadow: none;
+    padding: var(--spacing-5) var(--spacing-phone-margin);
+  }
+}
+
+/* components.focus-indicator: 2px outline with a 2px offset (the gap shows the surface behind); never removed. */
+:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight;
+  }
+
+  /* An outline, not a border, so the edge never changes layout. */
+  .box {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
 }

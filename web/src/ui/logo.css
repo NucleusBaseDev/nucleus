@@ -1,0 +1,78 @@
+/* Core N mark (components.logo-mark). SVG filter lengths are in mark units (u). */
+.logo {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+
+.logo-stop-start {
+  stop-color: var(--logo-start);
+}
+
+.logo-stop-mid {
+  stop-color: var(--logo-mid);
+}
+
+.logo-stop-end {
+  stop-color: var(--logo-end);
+}
+
+/* Luminance mask: white keeps, black cuts the gap around the core. */
+.logo-mask-keep {
+  fill: var(--logo-mask-keep);
+}
+
+.logo-mask-gap {
+  fill: var(--logo-mask-cut);
+}
+
+.logo-body {
+  filter: var(--logo-shadow-filter);
+}
+
+.logo-n {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.logo-halo {
+  fill: var(--logo-core);
+  opacity: var(--logo-halo-opacity);
+}
+
+.logo-core {
+  fill: var(--logo-core);
+  filter: drop-shadow(0 0 2.4px var(--logo-glow));
+}
+
+.lockup {
+  align-items: center;
+  display: inline-flex;
+}
+
+.wordmark {
+  color: var(--ink-title);
+  font-family: var(--font-title);
+  font-size: var(--type-wordmark-size);
+  font-weight: var(--type-wordmark-weight);
+  letter-spacing: var(--type-wordmark-tracking);
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+/* Forced colors: single-color mark (logo-mark.mono), halo and glow off. */
+@media (forced-colors: active) {
+  .logo-n {
+    stroke: CanvasText;
+  }
+
+  .logo-core {
+    fill: CanvasText;
+    filter: none;
+  }
+
+  .logo-halo {
+    display: none;
+  }
+}
