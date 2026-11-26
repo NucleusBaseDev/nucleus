@@ -4,6 +4,8 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 GO      ?= go
 NPM     ?= npm
+# Extra flags for `playwright install`; CI and fresh Linux hosts set --with-deps.
+PLAYWRIGHT_INSTALL_FLAGS ?=
 DIST    := internal/adapter/http/dist
 BIN     := bin/nucleus
 
@@ -30,6 +32,7 @@ test: web/node_modules/.package-lock.json
 	cd web && $(NPM) test
 
 lint: web/node_modules/.package-lock.json
+	$(GO) mod tidy -diff
 	$(GO) vet ./...
 	@out=$$(gofmt -l cmd internal); if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
 	cd web && npx oxlint --deny-warnings
@@ -39,5 +42,5 @@ lint: web/node_modules/.package-lock.json
 # Playwright (desktop + phone-touch) against the binary from `make build`.
 e2e: web/node_modules/.package-lock.json
 	@test -x $(BIN) || { echo "$(BIN) missing: run make build first"; exit 1; }
-	cd web && npx playwright install chromium
+	cd web && npx playwright install $(PLAYWRIGHT_INSTALL_FLAGS) chromium
 	cd web && npx playwright test
