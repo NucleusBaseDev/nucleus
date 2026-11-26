@@ -1,0 +1,120 @@
+<p align="center">
+  <img src="web/public/app-icon.svg" width="96" height="96" alt="Nucleus logo: the Core N">
+</p>
+
+<h1 align="center">NUCLEUS</h1>
+
+<p align="center"><em>Your work has a home.</em></p>
+
+Nucleus is a self-hosted workspace where every to-do is a first-class **issue**
+(status, due date, full description) linked to a **knowledge base** of pages
+that hold what lasts. The day starts on **Today**. AI agents (Claude, Claude
+Code, Cursor, Codex) read and write pages and issues through Nucleus's **MCP
+server**, and every change they make is versioned, attributed and reversible.
+
+It is one small Go binary with the web app built in, SQLite storage, and zero
+external services. It is designed to run on a 1 CPU / 1 GB host.
+
+> **Status:** early development. The v0 dogfood slice is being built story by
+> story (see [Roadmap](#roadmap)). Nothing here is ready for production use yet.
+
+## Quick start
+
+Requirements: Go 1.27.4 (with `GOTOOLCHAIN=auto`, an older Go downloads it
+automatically) and Node 24 (`web/.nvmrc`).
+
+```sh
+make build                 # Vite build embedded into ./bin/nucleus
+./bin/nucleus serve        # http://127.0.0.1:7070
+./bin/nucleus version
+```
+
+`serve` is configured only through flags and environment variables:
+
+| Flag | Environment | Default |
+|---|---|---|
+| `--data` | `NUCLEUS_DATA_DIR` | `./data` |
+| `--listen` | `NUCLEUS_LISTEN` | `127.0.0.1:7070` |
+| `--memory-limit` | `NUCLEUS_MEMORY_LIMIT` | unset |
+
+Data lives in `data/instance.db` plus one SQLite file per organization in
+`data/orgs/`. Health check: `GET /healthz`.
+
+### Front-end development
+
+```sh
+./bin/nucleus serve        # API on :7070
+cd web && npm run dev      # Vite with hot reload, proxies /api, /mcp, /events, /healthz
+```
+
+## Checks
+
+| Command | Runs |
+|---|---|
+| `make lint` | `go mod tidy -diff`, `go vet`, gofmt, oxlint, stylelint, TypeScript |
+| `make test` | Go tests (including the architecture conformance test) and vitest |
+| `make build` | web build, then a static `CGO_ENABLED=0` binary |
+| `make e2e` | Playwright against the binary from `make build`, in `desktop` and `phone-touch` projects |
+
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four on
+every push to `main` and every pull request.
+
+## Architecture in one paragraph
+
+A hexagonal modular monolith with a single command pipeline. Adapters (HTTP,
+MCP, CLI) are thin. Every write is a registered command that runs through
+`pipeline.Dispatch` (permissions, guards, revisions, versions, events,
+activity), and each command writes exactly one database file. Content is stored
+as a Nucleus block tree, and one Go converter maps it to and from a canonical
+Markdown dialect. An architecture test fails the build on any import edge the
+design does not allow.
+
+```text
+cmd/nucleus/            serve, version (backup and restore come later)
+internal/adapter/http/  HTTP adapter and the embedded web app
+internal/pipeline/      Dispatch, command registry, step tables
+internal/access/        permissions
+internal/store/sqlite/  instance and per-org SQLite files, migrations
+internal/archtest/      architecture conformance test
+web/                    React + TypeScript app (Vite, TanStack, Radix, Motion)
+```
+
+## Design
+
+The visual language is **Jade Precise** structure with **Core Glow** warmth:
+the light theme is Nucleus Light (L1 Mist) and the dark default is Nucleus
+Dark. The logo is the **Core N**, a rounded single-stroke N whose diagonal runs
+through a glowing center dot. Every token, component and behavior is defined in
+the UX spines, which win over mocks on any conflict:
+
+- [`DESIGN.md`](_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/DESIGN.md): how it looks (tokens, logo, components)
+- [`EXPERIENCE.md`](_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/EXPERIENCE.md): how it behaves
+- Approved key-screen mockups: [`mockups/`](_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/mockups)
+
+Theme tokens live in [`web/src/ui/tokens.css`](web/src/ui/tokens.css), and
+stylelint rejects literal colors in any other stylesheet under `web/src`. The
+static icons in `web/public` carry their own copies of the app-icon colors.
+
+## Planning documents
+
+- [`SPEC.md`](_bmad-output/specs/spec-nucleus/SPEC.md): what to build, capability by capability
+- [`ARCHITECTURE-SPINE.md`](_bmad-output/planning-artifacts/architecture/architecture-nucleus-2026-11-26/ARCHITECTURE-SPINE.md): decisions AD-1..AD-35, the stack and the source tree
+- [`delivery-plan.md`](_bmad-output/specs/spec-nucleus/delivery-plan.md): gates and priorities
+- [`stories.yaml`](_bmad-output/specs/spec-nucleus/stories.yaml): the v0 story order; each built story has a spec in `stories/`
+
+## Roadmap
+
+v0 is a single-user (root) vertical slice of the knowledge base and issues:
+
+1. ✅ Project scaffold
+2. ✅ CI on GitHub Actions
+3. Document model and Markdown converter
+4. Editor
+5. Install and sign-in
+6. KB folders and pages
+7. Basic issues
+8. Links and backlinks
+9. Basic versions
+10. Access tokens and MCP server
+11. MCP tools for pages and issues
+12. HTTPS and VM deploy
