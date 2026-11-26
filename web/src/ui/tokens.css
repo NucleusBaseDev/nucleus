@@ -1,0 +1,42 @@
+/*
+ * Theme tokens, named after DESIGN.md. This is the only file allowed to hold
+ * literal colors (stylelint). Nucleus Dark is the default theme; Nucleus
+ * Light applies with [data-theme='light']. The server will serve the
+ * resolved theme as these same custom properties (Conventions: Themes).
+ */
+:root {
+  color-scheme: dark;
+
+  --backdrop-start: #0e0f11;
+  --backdrop-end: #050506;
+  --box: #111214;
+  --box-ring: #ffffff10;
+  --hairline: #222428;
+  --ink: #eceef0;
+  --ink-title: #f6f7f8;
+  --muted: #969ca2;
+  --accent: #3be8b5;
+  --accent-text: #3be8b5;
+  --focus-ring: #3be8b5;
+  --danger: #ff6b6e;
+
+  --font-ui: 'SF Pro Display', system-ui, sans-serif;
+  --radius-box: 24px;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+
+  --backdrop-start: #eef7f4;
+  --backdrop-end: #e7f2ee;
+  --box: #fff;
+  --box-ring: #0e9f8c1a;
+  --hairline: #e8eeed;
+  --ink: #16191b;
+  --ink-title: #0f1213;
+  --muted: #646b6e;
+  --accent: #0e9f8c;
+  --accent-text: #0b8575;
+  --focus-ring: #0a6f62;
+  --danger: #d42a2f;
+}

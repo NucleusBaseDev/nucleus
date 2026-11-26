@@ -1,0 +1,270 @@
+package pipeline
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"log/slog"
+	"time"
+	"uuid"
+
+	"github.com/NucleusBaseDev/nucleus/internal/access"
+)
+
+// Envelope is one command submission from an adapter or a job.
+type Envelope struct {
+	// CommandID is the client-generated UUIDv7 idempotency key (AD-13).
+	CommandID string
+	// Name is the registered command name, "<module>.<VerbNoun>".
+	Name    string
+	Payload json.RawMessage
+	Actor   access.Actor
+	// TabID is the browser tab that sent the command, if any (AD-17).
+	TabID string
+}
+
+// authorizer is the access seam. Production uses package access; tests swap it.
+type authorizer interface {
+	Can(actor access.Actor, action access.Action, target access.Target) bool
+	CanRead(actor access.Actor, target access.Target) bool
+}
+
+type accessAuthorizer struct{}
+
+func (accessAuthorizer) Can(a access.Actor, act access.Action, t access.Target) bool {
+	return access.Can(a, act, t)
+}
+func (accessAuthorizer) CanRead(a access.Actor, t access.Target) bool { return access.CanRead(a, t) }
+
+// Dispatcher runs every write (AD-1).
+type Dispatcher struct {
+	store Store
+	hooks Hooks
+	log   *slog.Logger
+	authz authorizer
+	now   func() time.Time
+}
+
+// New returns a Dispatcher writing through store. A nil logger discards logs.
+func New(store Store, hooks Hooks, log *slog.Logger) *Dispatcher {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	return &Dispatcher{
+		store: store,
+		hooks: hooks.withDefaults(),
+		log:   log,
+		authz: accessAuthorizer{},
+		now:   time.Now,
+	}
+}
+
+// Dispatch runs one command through its file kind's step table, in one
+// transaction on the command's File(), and returns the handler's result as
+// JSON. A replay of a stored command_id returns the stored result without
+// running anything else.
+func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.RawMessage, err error) {
+	start := d.now()
+	outcome := "ok"
+	var target access.Target
+	defer func() {
+		var cause slog.Attr
+		if err != nil {
+			cause = slog.String("error", err.Error())
+			err = AsError(err)
+			outcome = string(err.(*Error).Code)
+		}
+		d.log.LogAttrs(ctx, slog.LevelInfo, "dispatch",
+			slog.String("request_id", RequestID(ctx)),
+			slog.String("cmd", env.Name),
+			slog.String("actor_id", env.Actor.UserID),
+			slog.String("org_id", target.OrgID),
+			slog.String("target_id", target.ID),
+			slog.String("outcome", outcome),
+			slog.Int64("duration_ms", d.now().Sub(start).Milliseconds()),
+			cause,
+		)
+	}()
+
+	id, perr := uuid.Parse(env.CommandID)
+	if perr != nil || id[6]>>4 != 7 || id[8]&0xc0 != 0x80 {
+		return nil, Errorf(CodeValidation, "command_id must be a UUIDv7")
+	}
+	// Canonical lowercase form, so a replay in another spelling is a replay.
+	commandID := id.String()
+	e, ok := lookup(env.Name)
+	if !ok {
+		return nil, Errorf(CodeValidation, "unknown command %q", env.Name)
+	}
+	cmd, err := e.decode(env.Payload)
+	if err != nil {
+		return nil, err
+	}
+	target = cmd.Target()
+	hash, err := payloadHash(env.Name, env.Actor, cmd)
+	if err != nil {
+		return nil, err
+	}
+	file := cmd.File()
+	if file.Kind != FileInstance && file.Kind != FileOrg {
+		return nil, Errorf(CodeValidation, "command %s declares no file", env.Name)
+	}
+	if file.Kind == FileOrg && target.OrgID != file.OrgID {
+		return nil, Errorf(CodeValidation, "command %s targets org %q but writes org %q", env.Name, target.OrgID, file.OrgID)
+	}
+
+	tx, err := d.store.Begin(ctx, file)
+	if err != nil {
+		return nil, err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+
+	// Idempotency lookup (both tables).
+	stored, found, err := tx.LookupResult(ctx, commandID)
+	if err != nil {
+		return nil, err
+	}
+	if found {
+		if stored.PayloadHash != hash {
+			return nil, Errorf(CodeValidation, "command_id %s was already used with a different payload", commandID)
+		}
+		outcome = "replay"
+		return stored.Result, nil
+	}
+
+	// access.Can (both tables).
+	if !d.authz.Can(env.Actor, access.Action{Name: e.name, MinRole: e.minRole}, target) {
+		if d.authz.CanRead(env.Actor, target) {
+			return nil, Errorf(CodeForbidden, "%s not allowed on %s", e.name, target.Kind)
+		}
+		return nil, Errorf(CodeNotFound, "%s not found", target.Kind)
+	}
+
+	call := &Call{CommandID: commandID, Name: e.name, TabID: env.TabID, Actor: env.Actor, Command: cmd}
+
+	// Guards (both tables).
+	for _, g := range d.hooks.Guards {
+		if err := g.Check(ctx, tx, call); err != nil {
+			return nil, err
+		}
+	}
+
+	var res any
+	switch file.Kind {
+	case FileOrg:
+		res, err = d.runOrg(ctx, tx, e, call)
+	case FileInstance:
+		res, err = d.runInstance(ctx, tx, e, call)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	out, err := json.Marshal(res)
+	if err != nil {
+		return nil, err
+	}
+	var inv json.RawMessage
+	if i := cmd.Inverse(); i != nil {
+		if inv, err = json.Marshal(i); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.SaveResult(ctx, StoredResult{
+		CommandID:   commandID,
+		Name:        e.name,
+		PayloadHash: hash,
+		Result:      out,
+		Inverse:     inv,
+		CreatedAt:   d.now().UTC(),
+	}); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	committed = true
+	return out, nil
+}
+
+// runOrg is the org step table after guards: revision check → pre-write
+// version → handler → per affected item (revision bump, version, outbox) →
+// activity → derived data. Commit follows in Dispatch.
+func (d *Dispatcher) runOrg(ctx context.Context, tx Tx, e *entry, c *Call) (any, error) {
+	h := d.hooks
+	if err := h.Revisions.Check(ctx, tx, c); err != nil {
+		return nil, err
+	}
+	if err := h.Versions.PreWrite(ctx, tx, c); err != nil {
+		return nil, err
+	}
+	res, err := e.run(ctx, tx, c.Actor, c.Command)
+	if err != nil {
+		return nil, err
+	}
+	items, err := c.Command.Affects(tx)
+	if err != nil {
+		return nil, err
+	}
+	for _, it := range items {
+		if err := h.Revisions.Bump(ctx, tx, c, it); err != nil {
+			return nil, err
+		}
+		if err := h.Versions.Record(ctx, tx, c, it); err != nil {
+			return nil, err
+		}
+		if err := h.Outbox.Append(ctx, tx, c, it); err != nil {
+			return nil, err
+		}
+	}
+	if err := h.Activity.Record(ctx, tx, c, items); err != nil {
+		return nil, err
+	}
+	if err := h.Derived.Update(ctx, tx, c, items); err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// runInstance is the instance step table after guards: handler → audit row if
+// declared → instance outbox. Commit follows in Dispatch.
+func (d *Dispatcher) runInstance(ctx context.Context, tx Tx, e *entry, c *Call) (any, error) {
+	res, err := e.run(ctx, tx, c.Actor, c.Command)
+	if err != nil {
+		return nil, err
+	}
+	if kind := c.Command.Audit(); kind != "" {
+		if err := d.hooks.Auditor.Record(ctx, tx, c, kind); err != nil {
+			return nil, err
+		}
+	}
+	if err := d.hooks.Outbox.AppendInstance(ctx, tx, c); err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// payloadHash is the SHA-256 of the command name, the actor and the
+// command's canonical JSON. Including the actor makes another actor's replay
+// of a command_id a mismatch (`validation`), never a free stored result.
+func payloadHash(name string, actor access.Actor, cmd Command) (string, error) {
+	b, err := json.Marshal(cmd)
+	if err != nil {
+		return "", Errorf(CodeValidation, "payload not encodable: %v", err)
+	}
+	h := sha256.New()
+	h.Write([]byte(name))
+	h.Write([]byte{0})
+	h.Write([]byte(actor.UserID))
+	h.Write([]byte{0})
+	h.Write([]byte(actor.Kind))
+	h.Write([]byte{0})
+	h.Write(b)
+	return hex.EncodeToString(h.Sum(nil)), nil
+}

@@ -1,0 +1,43 @@
+# One build entry point. `make build` = Vite build into the embed dir, then a
+# static Go binary with the version stamped from the git tag.
+
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+GO      ?= go
+NPM     ?= npm
+DIST    := internal/adapter/http/dist
+BIN     := bin/nucleus
+
+export CGO_ENABLED := 0
+export GOTOOLCHAIN := auto
+
+.PHONY: all web build test lint e2e
+
+all: build
+
+web/node_modules/.package-lock.json: web/package.json web/package-lock.json
+	cd web && $(NPM) ci
+	@touch $@
+
+web: web/node_modules/.package-lock.json
+	cd web && $(NPM) run build
+	@touch $(DIST)/.gitkeep
+
+build: web
+	$(GO) build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o $(BIN) ./cmd/nucleus
+
+test: web/node_modules/.package-lock.json
+	$(GO) test ./...
+	cd web && $(NPM) test
+
+lint: web/node_modules/.package-lock.json
+	$(GO) vet ./...
+	@out=$$(gofmt -l cmd internal); if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
+	cd web && npx oxlint --deny-warnings
+	cd web && npx stylelint "src/**/*.css"
+	cd web && $(NPM) run typecheck
+
+# Playwright (desktop + phone-touch) against the binary from `make build`.
+e2e: web/node_modules/.package-lock.json
+	@test -x $(BIN) || { echo "$(BIN) missing: run make build first"; exit 1; }
+	cd web && npx playwright install chromium
+	cd web && npx playwright test

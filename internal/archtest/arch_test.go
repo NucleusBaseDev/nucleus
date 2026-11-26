@@ -1,0 +1,275 @@
+// Package archtest enforces the spine's dependency diagram (AD-26): every
+// import edge between Nucleus packages must be an arrow in the diagram, and
+// database/sql and the SQLite driver may be imported only by store/sqlite.
+package archtest
+
+import (
+	"errors"
+	"fmt"
+	"go/build"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// components maps a package directory (relative to the module root) to its
+// node in the spine diagram. Subpackages belong to their parent's node.
+var components = map[string]string{
+	"cmd/nucleus":           "main",
+	"internal/adapter/http": "http",
+	"internal/adapter/mcp":  "mcp",
+	"internal/adapter/cli":  "cli",
+	"internal/pipeline":     "pipeline",
+	"internal/access":       "access",
+	"internal/settings":     "settings",
+	"internal/doc":          "doc",
+	"internal/events":       "events",
+	"internal/jobs":         "jobs",
+	"internal/sideeffect":   "sideeffect",
+	"internal/store/sqlite": "store",
+	"internal/archtest":     "archtest",
+	// Domain modules.
+	"internal/org":     "domain",
+	"internal/kb":      "domain",
+	"internal/issues":  "domain",
+	"internal/links":   "domain",
+	"internal/history": "domain",
+	"internal/search":  "domain",
+	"internal/files":   "domain",
+	"internal/audit":   "domain",
+	"internal/backup":  "domain",
+}
+
+// allowed is the diagram's arrows. "Ports" live in pipeline (pipeline.Store,
+// pipeline.Tx) and in the domain modules that define them, so an arrow to
+// PORT (or "module query interfaces") is an import of pipeline or a domain
+// module. Edges inside one node (a package and its subpackages, or one
+// domain module using another's exported query/port interfaces) are allowed.
+var allowed = map[string][]string{
+	// MAIN -> HTTP, MCP, CLI; MAIN -.blank-imports.-> DOM. main is also the
+	// composition root that opens the store it hands to the adapters.
+	"main":     {"http", "mcp", "cli", "domain", "store"},
+	"http":     {"pipeline", "domain", "events"},
+	"mcp":      {"pipeline", "domain"},
+	"cli":      {"pipeline"},
+	"domain":   {"pipeline", "access", "settings", "doc"},
+	"pipeline": {"access", "settings"},
+	"access":   {"sideeffect"},
+	"jobs":     {"pipeline", "domain"},
+	"events":   {"pipeline", "domain", "access"},
+	// STORE -.implements.-> PORT.
+	"store":      {"pipeline", "domain"},
+	"settings":   nil,
+	"doc":        nil,
+	"sideeffect": nil,
+	"archtest":   nil,
+}
+
+// sqlOnlyInStore are import paths (and their subpackages) allowed only in store.
+var sqlOnlyInStore = []string{"database/sql", "modernc.org/sqlite"}
+
+type pkg struct {
+	dir     string   // relative to the module root, slash-separated
+	imports []string // non-test imports: the production graph
+	all     []string // non-test and test imports
+}
+
+// load returns every Go package under cmd/ and internal/ of the module at
+// root. Diagram edges are checked on the production graph (non-test
+// imports): tests may compose packages, e.g. a store test dispatching a
+// command needs access.Actor. The database/sql rule covers test files too.
+func load(root string) (module string, pkgs []pkg, err error) {
+	gomod, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	if err != nil {
+		return "", nil, err
+	}
+	for _, line := range strings.Split(string(gomod), "\n") {
+		if m, ok := strings.CutPrefix(strings.TrimSpace(line), "module "); ok {
+			module = strings.TrimSpace(m)
+		}
+	}
+	if module == "" {
+		return "", nil, errors.New("no module line in go.mod")
+	}
+	for _, top := range []string{"cmd", "internal"} {
+		start := filepath.Join(root, top)
+		if _, err := os.Stat(start); errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		err := filepath.WalkDir(start, func(p string, d fs.DirEntry, err error) error {
+			if err != nil || !d.IsDir() {
+				return err
+			}
+			name := d.Name()
+			if p != start && (name == "testdata" || name == "node_modules" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")) {
+				return filepath.SkipDir
+			}
+			bp, err := build.Default.ImportDir(p, 0)
+			var noGo *build.NoGoError
+			if errors.As(err, &noGo) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			rel, _ := filepath.Rel(root, p)
+			seen := map[string]bool{}
+			var all []string
+			for _, list := range [][]string{bp.Imports, bp.TestImports, bp.XTestImports} {
+				for _, i := range list {
+					if !seen[i] {
+						seen[i] = true
+						all = append(all, i)
+					}
+				}
+			}
+			sort.Strings(all)
+			pkgs = append(pkgs, pkg{dir: filepath.ToSlash(rel), imports: bp.Imports, all: all})
+			return nil
+		})
+		if err != nil {
+			return "", nil, err
+		}
+	}
+	return module, pkgs, nil
+}
+
+// component returns the diagram node of a module-relative package dir.
+func component(dir string) (string, bool) {
+	best, node := "", ""
+	for prefix, n := range components {
+		if (dir == prefix || strings.HasPrefix(dir, prefix+"/")) && len(prefix) > len(best) {
+			best, node = prefix, n
+		}
+	}
+	return node, best != ""
+}
+
+// check returns one message per violation.
+func check(module string, pkgs []pkg) []string {
+	var out []string
+	for _, p := range pkgs {
+		from, ok := component(p.dir)
+		if !ok {
+			out = append(out, fmt.Sprintf("package %s is not in the spine source tree", p.dir))
+			continue
+		}
+		for _, imp := range p.all {
+			for _, banned := range sqlOnlyInStore {
+				if (imp == banned || strings.HasPrefix(imp, banned+"/")) && from != "store" {
+					out = append(out, fmt.Sprintf("%s imports %s: only internal/store/sqlite may", p.dir, imp))
+				}
+			}
+		}
+		for _, imp := range p.imports {
+			rel, ok := strings.CutPrefix(imp, module+"/")
+			if !ok {
+				continue
+			}
+			to, ok := component(rel)
+			if !ok {
+				out = append(out, fmt.Sprintf("forbidden edge %s -> %s: target is not in the spine source tree", p.dir, rel))
+				continue
+			}
+			if to == from || contains(allowed[from], to) {
+				continue
+			}
+			out = append(out, fmt.Sprintf("forbidden edge %s -> %s (%s -> %s is not in the spine diagram)", p.dir, rel, from, to))
+		}
+	}
+	return out
+}
+
+func contains(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}
+
+func moduleRoot(t *testing.T) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatal("go.mod not found")
+		}
+		dir = parent
+	}
+}
+
+func TestImportGraphMatchesSpine(t *testing.T) {
+	module, pkgs, err := load(moduleRoot(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pkgs) == 0 {
+		t.Fatal("no packages loaded")
+	}
+	for _, v := range check(module, pkgs) {
+		t.Error(v)
+	}
+}
+
+// writeFixture builds a throwaway module tree for the checker.
+func writeFixture(t *testing.T, files map[string]string) string {
+	t.Helper()
+	root := t.TempDir()
+	for name, body := range files {
+		p := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+func TestForbiddenEdgeIsNamed(t *testing.T) {
+	const mod = "github.com/NucleusBaseDev/nucleus"
+	root := writeFixture(t, map[string]string{
+		"go.mod":                      "module " + mod + "\n\ngo 1.27.4\n",
+		"internal/store/sqlite/s.go":  "package sqlite\n",
+		"internal/pipeline/p.go":      "package pipeline\n",
+		"internal/kb/kb.go":           "package kb\n\nimport (\n\t_ \"" + mod + "/internal/pipeline\"\n\t_ \"" + mod + "/internal/store/sqlite\"\n)\n",
+		"internal/kb/sql_test.go":     "package kb\n\nimport _ \"database/sql\"\n",
+		"internal/pipeline/bad_kb.go": "package pipeline\n\nimport _ \"" + mod + "/internal/kb\"\n",
+		"internal/stray/x.go":         "package stray\n",
+		"internal/kb/testdata/t/t.go": "package t\n\nimport _ \"database/sql\"\n",
+	})
+	module, pkgs, err := load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(check(module, pkgs), "\n")
+	for _, want := range []string{
+		"forbidden edge internal/kb -> internal/store/sqlite",
+		"forbidden edge internal/pipeline -> internal/kb",
+		"internal/kb imports database/sql",
+		"package internal/stray is not in the spine source tree",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("violations missing %q; got:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "internal/kb -> internal/pipeline") {
+		t.Errorf("allowed edge kb -> pipeline reported:\n%s", got)
+	}
+	if strings.Contains(got, "testdata") {
+		t.Errorf("testdata was scanned:\n%s", got)
+	}
+}

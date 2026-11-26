@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "typescript", "oxc"],
+  "ignorePatterns": ["node_modules", "playwright-report", "test-results"],
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/only-export-components": ["warn", { "allowConstantExport": true }],
+    "no-restricted-globals": [
+      "error",
+      { "name": "fetch", "message": "Server state goes through web/src/data (AD-16): components never call fetch." }
+    ],
+    "no-restricted-properties": [
+      "error",
+      { "object": "window", "property": "fetch", "message": "Use web/src/data (AD-16)." },
+      { "object": "globalThis", "property": "fetch", "message": "Use web/src/data (AD-16)." },
+      { "object": "self", "property": "fetch", "message": "Use web/src/data (AD-16)." }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/data/**"],
+      "rules": { "no-restricted-globals": "off", "no-restricted-properties": "off" }
+    }
+  ]
+}

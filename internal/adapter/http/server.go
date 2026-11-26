@@ -1,0 +1,170 @@
+// Package http is the thin HTTP adapter: routing, the AD-18 error shape,
+// request ids, panic recovery and the embedded web app. It holds no domain
+// logic and no SQL.
+package http
+
+import (
+	"embed"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"log/slog"
+	nethttp "net/http"
+	"path"
+	"runtime/debug"
+	"strings"
+	"uuid"
+
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+)
+
+// dist is the Vite build output (make web). The .gitkeep keeps the embed
+// valid before the first build.
+//
+//go:embed all:dist
+var dist embed.FS
+
+// Config wires the adapter.
+type Config struct {
+	Logger *slog.Logger
+	// Static overrides the embedded web app (tests).
+	Static fs.FS
+}
+
+// New returns the root handler.
+func New(cfg Config) nethttp.Handler {
+	log := cfg.Logger
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	static := cfg.Static
+	if static == nil {
+		sub, err := fs.Sub(dist, "dist")
+		if err != nil {
+			panic(err)
+		}
+		static = sub
+	}
+
+	mux := nethttp.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w nethttp.ResponseWriter, _ *nethttp.Request) {
+		writeJSON(w, nethttp.StatusOK, map[string]string{"status": "ok"})
+	})
+	apiNotFound := func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "no route for %s %s", r.Method, r.URL.Path))
+	}
+	mux.HandleFunc("/api", apiNotFound)
+	mux.HandleFunc("/api/", apiNotFound)
+	mux.Handle("/", spa(static))
+
+	return recoverPanics(log, requestID(mux))
+}
+
+// statusFor maps AD-18 codes to HTTP statuses.
+var statusFor = map[pipeline.Code]int{
+	pipeline.CodeUnauthenticated: nethttp.StatusUnauthorized,
+	pipeline.CodeNotFound:        nethttp.StatusNotFound,
+	pipeline.CodeForbidden:       nethttp.StatusForbidden,
+	pipeline.CodeStaleRevision:   nethttp.StatusConflict,
+	pipeline.CodeValidation:      nethttp.StatusBadRequest,
+	pipeline.CodeConflict:        nethttp.StatusConflict,
+	pipeline.CodeLocked:          nethttp.StatusLocked,
+	pipeline.CodeNonAI:           nethttp.StatusForbidden,
+	pipeline.CodeTrashed:         nethttp.StatusGone,
+	pipeline.CodeTooLarge:        nethttp.StatusRequestEntityTooLarge,
+	pipeline.CodeRateLimited:     nethttp.StatusTooManyRequests,
+	pipeline.CodeUnavailable:     nethttp.StatusServiceUnavailable,
+}
+
+// WriteError renders err as AD-18 `{code, message, details}` JSON.
+func WriteError(w nethttp.ResponseWriter, err error) {
+	e := pipeline.AsError(err)
+	status, ok := statusFor[e.Code]
+	if !ok {
+		status = nethttp.StatusInternalServerError
+	}
+	writeJSON(w, status, e)
+}
+
+func writeJSON(w nethttp.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// requestID gives every request an id, echoed in X-Request-Id and carried in
+// the context for logging.
+func requestID(next nethttp.Handler) nethttp.Handler {
+	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		id := uuid.NewV7().String()
+		w.Header().Set("X-Request-Id", id)
+		next.ServeHTTP(w, r.WithContext(pipeline.WithRequestID(r.Context(), id)))
+	})
+}
+
+// recoverPanics turns a handler panic into a logged stack trace and a 500.
+func recoverPanics(log *slog.Logger, next nethttp.Handler) nethttp.Handler {
+	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		defer func() {
+			v := recover()
+			if v == nil {
+				return
+			}
+			if err, ok := v.(error); ok && errors.Is(err, nethttp.ErrAbortHandler) {
+				panic(v)
+			}
+			log.ErrorContext(r.Context(), "panic",
+				slog.String("request_id", pipeline.RequestID(r.Context())),
+				slog.String("method", r.Method),
+				slog.String("path", r.URL.Path),
+				slog.Any("panic", v),
+				slog.String("stack", string(debug.Stack())),
+			)
+			// AD-18 has no internal-error code: unavailable with a 500 status.
+			writeJSON(w, nethttp.StatusInternalServerError,
+				&pipeline.Error{Code: pipeline.CodeUnavailable, Message: "internal error"})
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// spa serves files from the web build and falls back to index.html for
+// extensionless paths outside assets/, so client routes such as
+// /o/<org>/page/<id> load the app.
+func spa(static fs.FS) nethttp.Handler {
+	files := nethttp.FileServerFS(static)
+	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		if r.Method != nethttp.MethodGet && r.Method != nethttp.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			writeJSON(w, nethttp.StatusMethodNotAllowed,
+				pipeline.Errorf(pipeline.CodeValidation, "method %s not allowed on %s", r.Method, r.URL.Path))
+			return
+		}
+		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		if name != "" && name != "index.html" {
+			if st, err := fs.Stat(static, name); err == nil && !st.IsDir() {
+				if strings.HasPrefix(name, "assets/") {
+					// Vite content-hashes everything under assets/.
+					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				}
+				files.ServeHTTP(w, r)
+				return
+			}
+			// A missing asset or file (e.g. a stale content-hashed bundle) is
+			// a 404, never index.html served as JavaScript or CSS.
+			if strings.HasPrefix(name, "assets/") || path.Ext(name) != "" {
+				WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "no file %s", r.URL.Path))
+				return
+			}
+		}
+		index, err := fs.ReadFile(static, "index.html")
+		if err != nil {
+			WriteError(w, pipeline.Errorf(pipeline.CodeUnavailable, "web app not built"))
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		_, _ = w.Write(index)
+	})
+}

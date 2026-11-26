@@ -1,0 +1,92 @@
+// Package pipeline owns Dispatch, the command registry and the write step
+// tables (AD-1). Every write in the system is a registered command run by
+// Dispatch. The pipeline never imports a domain module: domain knowledge it
+// needs arrives through the hook interfaces in steps.go.
+package pipeline
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/NucleusBaseDev/nucleus/internal/access"
+)
+
+// FileKind is the kind of database file a command's transaction opens on.
+type FileKind string
+
+const (
+	FileInstance FileKind = "instance"
+	FileOrg      FileKind = "org"
+)
+
+// FileRef names one database file: instance.db or orgs/<OrgID>.db (AD-3).
+type FileRef struct {
+	Kind  FileKind
+	OrgID string
+}
+
+// InstanceFile is the ref for data/instance.db.
+func InstanceFile() FileRef { return FileRef{Kind: FileInstance} }
+
+// OrgFile is the ref for data/orgs/<id>.db.
+func OrgFile(id string) FileRef { return FileRef{Kind: FileOrg, OrgID: id} }
+
+func (f FileRef) String() string {
+	if f.Kind == FileOrg {
+		return "org(" + f.OrgID + ")"
+	}
+	return string(f.Kind)
+}
+
+// ItemRef names one item whose stored row a command changes.
+type ItemRef struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+}
+
+// HistoryPolicy is a command's version policy (AD-11).
+type HistoryPolicy string
+
+const (
+	// HistoryNone: the command never creates a version (fields, comments, autosave).
+	HistoryNone HistoryPolicy = "none"
+	// HistorySave: a user Save; skipped when unchanged since the last version.
+	HistorySave HistoryPolicy = "save"
+	// HistoryContent: a content write; versioned when the actor is an agent.
+	HistoryContent HistoryPolicy = "content"
+	// HistoryRestore: a restore; always versioned.
+	HistoryRestore HistoryPolicy = "restore"
+)
+
+// Inverse is the command that undoes a command (AD-34).
+type Inverse struct {
+	Name    string          `json:"name"`
+	Payload json.RawMessage `json:"payload"`
+}
+
+// Command is a registered write. Every write declares these (AD-1). Command
+// values are decoded from the JSON payload; handlers receive a pointer so a
+// handler may record its pre-image for Affects and Inverse.
+type Command interface {
+	// File is the database file the transaction opens on.
+	File() FileRef
+	// Target is the resource authorized against.
+	Target() access.Target
+	// Action is the registered command name, "<module>.<VerbNoun>".
+	Action() string
+	// Affects lists every item whose stored row the command changed. It is
+	// called after the handler, inside the transaction.
+	Affects(tx Tx) ([]ItemRef, error)
+	// MutatesItem reports whether the command changes an item's row.
+	MutatesItem() bool
+	// History is the version policy (AD-11).
+	History() HistoryPolicy
+	// Inverse is how to undo the command, or nil for none (AD-34).
+	Inverse() *Inverse
+	// Audit is the FR-71 audit event kind, or "" for none.
+	Audit() string
+}
+
+// Handler runs a command's domain logic inside the open transaction. Handlers
+// are unexported in their modules and invoked only by Dispatch.
+type Handler[PT Command] func(ctx context.Context, tx Tx, actor access.Actor, cmd PT) (any, error)

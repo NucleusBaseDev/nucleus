@@ -1,0 +1,16 @@
+{
+  "rules": {
+    "color-no-hex": [true, { "message": "Use a token from src/ui/tokens.css; literal colors live only there." }],
+    "color-named": ["never", { "message": "Use a token from src/ui/tokens.css; literal colors live only there." }],
+    "function-disallowed-list": [
+      ["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color", "color-mix"],
+      { "message": "Use a token from src/ui/tokens.css; literal colors live only there." }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/ui/tokens.css"],
+      "rules": { "color-no-hex": null, "color-named": null, "function-disallowed-list": null }
+    }
+  ]
+}
