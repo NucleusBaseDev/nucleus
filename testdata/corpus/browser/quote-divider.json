@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "content": [
+    {
+      "type": "blockquote",
+      "attrs": {
+        "id": "01a21930-3147-73fb-a7b6-cd9e3ddeb1e2"
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "id": "01a21930-310a-7583-a670-250c6034afe4"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "quoted words"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "horizontalRule",
+      "attrs": {
+        "id": "01a21930-3161-754e-bb74-5b6718dfdfa3"
+      }
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "id": "01a21930-3161-754e-bb74-5c8d8e063d96"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "under the rule"
+        }
+      ]
+    }
+  ]
+}

@@ -14,10 +14,18 @@
   "dependencies": {
     "@tanstack/react-query": "5.108.4",
     "@tanstack/react-router": "1.170.46",
+    "@tiptap/core": "3.35.0",
+    "@tiptap/extension-list": "3.35.0",
+    "@tiptap/pm": "3.35.0",
+    "@tiptap/react": "3.35.0",
+    "@tiptap/starter-kit": "3.35.0",
+    "highlight.js": "11.11.1",
+    "lowlight": "3.3.0",
     "motion": "14.14.0",
     "radix-ui": "1.8.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "uuid": "14.0.3"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

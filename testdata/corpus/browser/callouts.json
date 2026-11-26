@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "content": [
+    {
+      "type": "callout",
+      "attrs": {
+        "id": "01a21930-b194-77b1-a109-7d93d4649e6a",
+        "type": "NOTE"
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "id": "01a21930-b194-77b1-a109-82d0e7fc1241"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Note text"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "callout",
+      "attrs": {
+        "id": "01a21930-b1b0-748f-8519-b72fa2e0b5d8",
+        "type": "TIP"
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "id": "01a21930-b1b0-748f-8519-b97ba4a1985c"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Tip text"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "callout",
+      "attrs": {
+        "id": "01a21930-b1ca-70e2-903f-767b2f980623",
+        "type": "IMPORTANT"
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "id": "01a21930-b1ca-70e2-903f-781e321488b0"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Important text"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "callout",
+      "attrs": {
+        "id": "01a21930-b1eb-7575-bf67-de1a24eba355",
+        "type": "WARNING"
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "id": "01a21930-b1eb-7575-bf67-e15bbc6be8b1"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Warning text"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "callout",
+      "attrs": {
+        "id": "01a21930-b206-76b0-9a9d-c1c394d51f7e",
+        "type": "CAUTION"
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "id": "01a21930-b206-76b0-9a9d-c40951c32050"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Caution text"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "id": "01a21930-b210-75de-8a1b-7e894e5accc3"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "after the callouts"
+        }
+      ]
+    }
+  ]
+}

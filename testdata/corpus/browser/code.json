@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "content": [
+    {
+      "type": "codeBlock",
+      "attrs": {
+        "id": "01a21930-ac55-7488-8496-e12f1f0d1157",
+        "language": "go"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "func main() {\n    x := `raw`  \n\n}"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "id": "01a21930-ad69-7255-ad0a-86518f32eb88"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "after the code"
+        }
+      ]
+    }
+  ]
+}

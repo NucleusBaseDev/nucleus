@@ -1,0 +1,73 @@
+{
+  "_comment": "Shared vectors for the URL, id and language rules. internal/doc (rules_test.go) and web/src/editor/schema (model.test.ts) must agree on every case.",
+  "safeURL": {
+    "accept": [
+      "https://example.com",
+      "http://example.com/a?b=c#d",
+      "HTTPS://EXAMPLE.COM",
+      "mailto:someone@example.com",
+      "nucleus://page/019a0000-0000-7000-8000-0000000000a1",
+      "nucleus://file/019a0000-0000-7000-8000-0000000000f1",
+      "/relative/path",
+      "#anchor",
+      "example.com/docs",
+      "//cdn.example.com/x"
+    ],
+    "reject": [
+      "javascript:alert(1)",
+      "JavaScript:alert(1)",
+      "data:text/html;base64,PHNjcmlwdD4=",
+      "vbscript:msgbox(1)",
+      "file:///etc/passwd",
+      "ftp://example.com",
+      "https://exa mple.com",
+      "https://example.com/<script>",
+      "https://example.com/\u0000",
+      "https://example.com/\u007f",
+      "https://example.com/\n"
+    ]
+  },
+  "videoURL": {
+    "accept": [
+      "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "https://youtube.com/watch?v=dQw4w9WgXcQ&t=42",
+      "https://m.youtube.com/watch?v=dQw4w9WgXcQ",
+      "https://www.youtube.com/embed/dQw4w9WgXcQ",
+      "https://www.youtube.com/shorts/dQw4w9WgXcQ",
+      "https://youtu.be/dQw4w9WgXcQ",
+      "http://youtu.be/dQw4w9WgXcQ",
+      "https://vimeo.com/76979871",
+      "https://www.vimeo.com/76979871",
+      "https://player.vimeo.com/video/76979871",
+      "https://www.loom.com/share/0123456789abcdef",
+      "https://loom.com/embed/0123456789abcdef"
+    ],
+    "reject": [
+      "https://www.youtube.com/watch?v=",
+      "https://www.youtube.com/watch?v=abc def",
+      "https://www.youtube.com/channel/UC123",
+      "https://youtube.com.evil.com/watch?v=abc",
+      "https://evil.com/youtu.be/abc",
+      "https://youtu.be/",
+      "https://vimeo.com/abc",
+      "https://vimeo.com/76979871/extra",
+      "https://www.loom.com/share/",
+      "https://www.loom.com/share/abc-def",
+      "ftp://youtu.be/dQw4w9WgXcQ",
+      "javascript:alert(1)//youtu.be/abc",
+      " https://youtu.be/dQw4w9WgXcQ"
+    ]
+  },
+  "uuid": {
+    "accept": ["019a0000-0000-7000-8000-000000000007", "00000000-0000-4000-8000-000000000000"],
+    "reject": ["019A0000-0000-7000-8000-000000000007", "019a0000000070008000000000000007", "019a0000-0000-7000-8000-00000000000", "not-a-uuid", ""]
+  },
+  "blockId": {
+    "accept": ["019a0000-0000-7000-8000-000000000007", "019a0000-0000-7fff-bfff-ffffffffffff"],
+    "reject": ["00000000-0000-4000-8000-000000000000", "019a0000-0000-7000-c000-000000000007", "019A0000-0000-7000-8000-000000000007", ""]
+  },
+  "language": {
+    "accept": ["", "go", "typescript", "c++", "c#", "objective-c", "x86_64", "a.b"],
+    "reject": ["go lang", "<script>", "a/b", "é", "x`y"]
+  }
+}

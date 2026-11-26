@@ -1,0 +1,1146 @@
+/* Editor (DESIGN Components → Editor & KB, mockups/key-kb-editor.html). Tokens only. */
+
+.nucleus-editor {
+  max-width: var(--spacing-readable-width);
+  min-width: 0;
+  position: relative;
+  width: 100%;
+}
+
+.nucleus-editor .nucleus-editor-content {
+  position: relative;
+}
+
+/* ---------- Prose ---------- */
+
+.nucleus-editor .nucleus-prose {
+  caret-color: var(--accent);
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  font-size: var(--type-prose-size);
+  font-weight: var(--type-prose-weight);
+  line-height: var(--type-prose-line);
+  min-height: 12em;
+  outline: none;
+  overflow-wrap: anywhere;
+  padding-bottom: var(--spacing-7);
+}
+
+/* No border or ring while reading or typing: the caret is the focus cue. */
+.nucleus-editor .nucleus-prose:focus,
+.nucleus-editor .nucleus-prose:focus-visible {
+  outline: none;
+}
+
+/* The native caret is hidden only while the custom one shows (Caret.ts). */
+.nucleus-editor .nucleus-prose.has-custom-caret {
+  caret-color: transparent;
+}
+
+.nucleus-editor .nucleus-prose ::selection {
+  background: var(--selection);
+}
+
+.nucleus-editor .nucleus-prose p {
+  margin: 0 0 var(--spacing-3);
+}
+
+.nucleus-editor .nucleus-prose > :first-child {
+  margin-top: 0;
+}
+
+.nucleus-editor .nucleus-prose h1,
+.nucleus-editor .nucleus-prose h2,
+.nucleus-editor .nucleus-prose h3,
+.nucleus-editor .nucleus-prose h4,
+.nucleus-editor .nucleus-prose h5,
+.nucleus-editor .nucleus-prose h6 {
+  color: var(--ink-title);
+  font-family: var(--font-title);
+  font-weight: var(--type-heading-weight);
+  letter-spacing: var(--type-heading-tracking);
+  line-height: var(--type-heading-line);
+  margin: var(--spacing-5) 0 10px;
+}
+
+.nucleus-editor .nucleus-prose h1 {
+  font-size: calc(var(--type-heading-size) * 1.25);
+}
+
+.nucleus-editor .nucleus-prose h2 {
+  font-size: var(--type-heading-size);
+}
+
+.nucleus-editor .nucleus-prose h3 {
+  font-size: calc(var(--type-heading-size) * 0.86);
+}
+
+.nucleus-editor .nucleus-prose h4,
+.nucleus-editor .nucleus-prose h5,
+.nucleus-editor .nucleus-prose h6 {
+  font-family: var(--font-ui);
+  font-size: var(--type-prose-size);
+  letter-spacing: 0;
+}
+
+.nucleus-editor .nucleus-prose ul,
+.nucleus-editor .nucleus-prose ol {
+  margin: 0 0 var(--spacing-3);
+  padding-left: var(--spacing-5);
+}
+
+.nucleus-editor .nucleus-prose li > p {
+  margin-bottom: var(--spacing-1);
+}
+
+.nucleus-editor .nucleus-prose li::marker {
+  color: var(--accent);
+}
+
+.nucleus-editor .nucleus-prose blockquote {
+  border-left: 2px solid var(--hairline-strong);
+  margin: 0 0 var(--spacing-3);
+  padding-left: var(--spacing-4);
+}
+
+.nucleus-editor .nucleus-prose hr {
+  background: var(--hairline);
+  border: 0;
+  height: 1px;
+  margin: var(--spacing-5) 0;
+}
+
+.nucleus-editor .nucleus-prose hr.ProseMirror-selectednode {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--spacing-1);
+}
+
+.nucleus-editor .nucleus-prose a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.nucleus-editor .nucleus-prose code {
+  background: var(--kbd);
+  border-radius: var(--rounded-kbd);
+  box-shadow: 0 0 0 1px var(--hairline);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  padding: 1px 6px;
+}
+
+.nucleus-editor .nucleus-prose mark {
+  background: var(--accent-soft);
+  border-radius: 3px;
+  color: var(--ink);
+  padding: 0 2px;
+}
+
+/* ---------- Check list ---------- */
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0;
+}
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] ul[data-type='taskList'] {
+  margin: var(--spacing-1) 0 0;
+  padding-left: var(--spacing-5);
+}
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li {
+  align-items: flex-start;
+  display: flex;
+  gap: var(--spacing-3);
+}
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li > label {
+  /* 18px box, hit area extended into the gap and line. */
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  margin: -9px -8px -9px -13px;
+  padding: 13px 8px 13px 13px;
+  user-select: none;
+}
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li input[type='checkbox'] {
+  appearance: none;
+  border: 1.5px solid var(--toggle-off);
+  border-radius: 5px;
+  cursor: pointer;
+  display: grid;
+  height: 18px;
+  margin: 0;
+  place-content: center;
+  width: 18px;
+}
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li input[type='checkbox']::after {
+  border: solid var(--on-accent);
+  border-width: 0 2px 2px 0;
+  content: '';
+  height: 9px;
+  margin-top: -2px;
+  opacity: 0;
+  transform: rotate(45deg);
+  width: 5px;
+}
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li input[type='checkbox']:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+  filter: var(--filter-special-tick);
+}
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li input[type='checkbox']:checked::after {
+  opacity: 1;
+}
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li[data-checked='true'] > div > p {
+  color: var(--faint);
+  text-decoration: line-through;
+  text-decoration-color: var(--hairline-strong);
+}
+
+/* ---------- Shared block chrome ---------- */
+
+.nucleus-editor .nb-block {
+  margin: 6px 0 var(--spacing-3);
+  position: relative;
+}
+
+.nucleus-editor [data-node-view-content-react] {
+  white-space: inherit;
+}
+
+.nb-sr {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.nb-ghost {
+  background: var(--box);
+  border: 1px solid var(--control-border);
+  border-radius: var(--rounded-control);
+  color: var(--ink-2);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 32px;
+  padding: 0 var(--spacing-3);
+}
+
+.nb-ghost[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+
+/* Block handle (UX P3): only on tables, images, code, attachments, embeds. */
+.nucleus-editor .block-handle {
+  left: -36px;
+  opacity: 0;
+  position: absolute;
+  top: 4px;
+  transition:
+    opacity 120ms,
+    visibility 120ms;
+  visibility: hidden;
+  z-index: 3;
+}
+
+.nucleus-editor .nb-block[data-handled]:hover > .block-handle,
+.nucleus-editor .nb-block[data-handled]:focus-within > .block-handle,
+.nucleus-editor .nb-block[data-handled][data-active] > .block-handle,
+.nucleus-editor .block-handle[data-open] {
+  opacity: 1;
+  visibility: visible;
+}
+
+.nucleus-editor .block-handle-grip {
+  align-items: center;
+  background: var(--menu);
+  border: 0;
+  border-radius: 8px;
+  box-shadow: var(--shadow-menu);
+  color: var(--muted);
+  cursor: grab;
+  display: inline-flex;
+  height: 30px;
+  justify-content: center;
+  padding: 0;
+  position: relative;
+  width: 24px;
+}
+
+/* 44px hit area around the 24 x 30 grip. */
+.nucleus-editor .block-handle-grip::before {
+  content: '';
+  inset: -7px -10px;
+  position: absolute;
+}
+
+.nucleus-editor .nb-code:hover,
+.nucleus-editor .nb-table:hover .nb-table-grid,
+.nucleus-editor .nb-image:hover .nb-image-figure,
+.nucleus-editor .nb-attachment:hover .nb-attachment-card,
+.nucleus-editor .nb-video:hover .nb-video-card {
+  box-shadow:
+    0 0 0 1.5px var(--block-ring),
+    0 10px 30px -16px var(--block-glow);
+}
+
+.nucleus-editor .nb-block[data-active] .nb-image-figure,
+.nucleus-editor .nb-block[data-active] .nb-attachment-card,
+.nucleus-editor .nb-block[data-active] .nb-video-card {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* Menus: block handle, table rows and columns (DESIGN menu elevation). */
+.action-menu {
+  display: inline-block;
+  position: relative;
+}
+
+.action-menu-list {
+  background: var(--menu);
+  border-radius: var(--rounded-menu);
+  box-shadow: var(--shadow-menu);
+  display: flex;
+  flex-direction: column;
+  left: 0;
+  min-width: 190px;
+  padding: 6px;
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: 30;
+}
+
+.action-menu-item {
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--type-ui-size);
+  font-weight: 550;
+  min-height: 36px;
+  padding: 0 10px;
+  text-align: left;
+}
+
+.action-menu-item:hover,
+.action-menu-item:focus-visible {
+  background: var(--wash-active);
+  color: var(--active-ink);
+}
+
+.action-menu-item[aria-disabled='true'] {
+  color: var(--faint);
+  cursor: default;
+}
+
+/* ---------- Code block ---------- */
+
+.nucleus-editor .nb-code {
+  background: var(--code-surface);
+  border-radius: var(--rounded-menu);
+  box-shadow: 0 0 0 1px var(--hairline);
+}
+
+.nb-code-head {
+  align-items: center;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  gap: 10px;
+  padding: 7px 10px 7px 14px;
+}
+
+.nb-code-lang {
+  appearance: none;
+  background: var(--accent-soft);
+  border: 0;
+  border-radius: var(--rounded-full);
+  color: var(--accent-ink);
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  min-height: 22px;
+  padding: 1px 10px;
+  text-transform: uppercase;
+}
+
+.nb-code-copy {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--rounded-kbd);
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: var(--type-small-size);
+  font-weight: 600;
+  gap: 5px;
+  margin-left: auto;
+  min-height: 32px;
+  padding: 0 var(--spacing-2);
+}
+
+.nucleus-editor .nb-code-body {
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: var(--type-code-size);
+  line-height: var(--type-code-line);
+  margin: 0;
+  overflow-x: auto;
+  padding: 14px 16px 16px;
+  tab-size: 4;
+  white-space: pre;
+}
+
+.nucleus-editor .nb-code-body code {
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font-size: inherit;
+  padding: 0;
+}
+
+.nucleus-editor .nb-code-body [data-node-view-content-react] {
+  white-space: pre;
+}
+
+/* lowlight token classes → syntax-* tokens */
+.nb-code-body .hljs-keyword,
+.nb-code-body .hljs-literal,
+.nb-code-body .hljs-selector-tag,
+.nb-code-body .hljs-meta .hljs-keyword,
+.nb-code-body .hljs-doctag {
+  color: var(--syntax-keyword);
+}
+
+.nb-code-body .hljs-title,
+.nb-code-body .hljs-function,
+.nb-code-body .hljs-attr,
+.nb-code-body .hljs-selector-class,
+.nb-code-body .hljs-selector-id {
+  color: var(--syntax-function);
+}
+
+.nb-code-body .hljs-type,
+.nb-code-body .hljs-built_in,
+.nb-code-body .hljs-title.class_,
+.nb-code-body .hljs-name,
+.nb-code-body .hljs-tag {
+  color: var(--syntax-type);
+}
+
+.nb-code-body .hljs-number,
+.nb-code-body .hljs-symbol,
+.nb-code-body .hljs-variable.constant_ {
+  color: var(--syntax-number);
+}
+
+.nb-code-body .hljs-comment,
+.nb-code-body .hljs-quote {
+  color: var(--syntax-comment);
+  font-style: italic;
+}
+
+/* ---------- Table ---------- */
+
+.nb-table-scroll {
+  overflow-x: auto;
+  padding: 2px;
+}
+
+.nucleus-editor .nb-table-grid {
+  border-collapse: separate;
+  border-radius: var(--rounded-menu);
+  border-spacing: 0;
+  box-shadow: 0 0 0 1px var(--hairline);
+  font-size: var(--type-ui-size);
+  min-width: 100%;
+}
+
+.nucleus-editor .nb-table-grid th,
+.nucleus-editor .nb-table-grid td {
+  min-width: 80px;
+  padding: 10px 14px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.nucleus-editor .nb-table-grid th {
+  background: var(--code-surface);
+  border-bottom: 1px solid var(--hairline);
+  color: var(--label-ink);
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  text-transform: uppercase;
+}
+
+.nucleus-editor .nb-table-grid th:first-child {
+  border-top-left-radius: var(--rounded-menu);
+}
+
+.nucleus-editor .nb-table-grid th:last-child {
+  border-top-right-radius: var(--rounded-menu);
+}
+
+.nucleus-editor .nb-table-grid td {
+  border-top: 1px solid var(--hairline);
+  color: var(--ink-2);
+}
+
+.nucleus-editor .nb-table-grid tr:nth-child(2) td {
+  border-top: 0;
+}
+
+.nb-table-rowctl,
+.nb-table-colctl {
+  position: absolute;
+  z-index: 4;
+}
+
+/* Row control in the right gutter, column control above the table: neither covers cell text. */
+.nb-table-rowctl {
+  right: -30px;
+  transform: translateY(-50%);
+}
+
+.nb-table-colctl {
+  top: -22px;
+  transform: translateX(-50%);
+}
+
+.nucleus-editor .nb-table {
+  margin-top: var(--spacing-5);
+}
+
+/* The row menu opens leftward, over the table, so it never leaves the screen. */
+.nb-table-rowctl .action-menu-list {
+  left: auto;
+  right: 0;
+}
+
+.nb-table-ctl {
+  align-items: center;
+  background: var(--menu);
+  border: 0;
+  border-radius: 7px;
+  box-shadow: var(--shadow-menu);
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  height: 20px;
+  justify-content: center;
+  padding: 0;
+  position: relative;
+  width: 22px;
+}
+
+.nb-table-ctl::before {
+  content: '';
+  inset: -12px -11px;
+  position: absolute;
+}
+
+/* ---------- Callout ---------- */
+
+.nucleus-editor .nb-callout {
+  background: var(--callout-fill);
+  border-radius: var(--rounded-menu);
+  box-shadow: inset 0 0 0 1px var(--callout-ring);
+  display: flex;
+  gap: var(--spacing-3);
+  padding: 14px 16px;
+}
+
+.nb-callout-icon {
+  align-items: center;
+  background: var(--accent-soft);
+  border-radius: 8px;
+  color: var(--accent);
+  display: inline-flex;
+  flex: none;
+  height: 28px;
+  justify-content: center;
+  width: 28px;
+}
+
+.nb-callout-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.nb-callout-label {
+  color: var(--accent-ink);
+  display: block;
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  line-height: 1.8;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.nucleus-editor .nb-callout-body > [data-node-view-content-react] > :last-child {
+  margin-bottom: 0;
+}
+
+/* ---------- Toggle ---------- */
+
+.nucleus-editor .nb-toggle {
+  padding-left: 28px;
+}
+
+.nb-toggle-chevron {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--rounded-kbd);
+  color: var(--state-mark);
+  cursor: pointer;
+  display: inline-flex;
+  height: 24px;
+  justify-content: center;
+  left: 0;
+  padding: 0;
+  position: absolute;
+  top: 2px;
+  width: 24px;
+}
+
+/* 44px hit area */
+.nb-toggle-chevron::before {
+  content: '';
+  inset: -10px;
+  position: absolute;
+}
+
+.nb-toggle-chevron svg {
+  transition: transform 150ms;
+}
+
+.nb-toggle[data-open] > .nb-toggle-chevron svg {
+  transform: rotate(90deg);
+}
+
+.nucleus-editor .nb-toggle-content > [data-node-view-content-react] > :first-child {
+  margin-bottom: var(--spacing-1);
+}
+
+.nucleus-editor .nb-toggle:not([data-open]) > .nb-toggle-content > [data-node-view-content-react] > :not(:first-child) {
+  display: none;
+}
+
+/* Body on a 1px guide line. */
+.nucleus-editor .nb-toggle[data-open]::before {
+  background: var(--guide);
+  bottom: 4px;
+  content: '';
+  left: 11px;
+  position: absolute;
+  top: 32px;
+  width: 1px;
+}
+
+.nucleus-editor .nb-toggle[data-open] > .nb-toggle-content > [data-node-view-content-react] > :not(:first-child) {
+  animation: nb-expand 220ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+
+@keyframes nb-expand {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* ---------- Image, attachment, video ---------- */
+
+.nucleus-editor .nb-image-figure {
+  border-radius: var(--rounded-menu);
+  margin: 0;
+}
+
+.nb-image-img {
+  border-radius: var(--rounded-menu);
+  box-shadow: 0 0 0 1px var(--hairline);
+  display: block;
+  height: auto;
+  max-width: 100%;
+}
+
+.nb-image-frame {
+  align-items: center;
+  aspect-ratio: 16 / 7;
+  background: var(--code-surface);
+  border-radius: var(--rounded-menu);
+  box-shadow: 0 0 0 1px var(--hairline);
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  font-size: var(--type-small-size);
+  gap: var(--spacing-1);
+  justify-content: center;
+}
+
+.nb-image-alt {
+  color: var(--faint);
+}
+
+.nb-image-caption {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  margin-top: 6px;
+}
+
+.nb-attachment-card {
+  align-items: center;
+  background: var(--code-surface);
+  border-radius: var(--rounded-menu);
+  box-shadow: 0 0 0 1px var(--hairline);
+  display: flex;
+  gap: var(--spacing-3);
+  padding: 10px 12px;
+}
+
+.nb-attachment-tile {
+  align-items: center;
+  background: var(--accent-soft);
+  border-radius: 8px;
+  color: var(--accent-ink);
+  display: inline-flex;
+  flex: none;
+  height: 28px;
+  justify-content: center;
+  width: 28px;
+}
+
+.nb-attachment-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  line-height: 1.35;
+  min-width: 0;
+}
+
+.nb-attachment-name {
+  color: var(--ink);
+  font-size: var(--type-ui-size);
+  font-weight: 600;
+}
+
+.nb-attachment-meta {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+}
+
+.nb-video-card {
+  border-radius: var(--rounded-menu);
+}
+
+.nb-video-frame {
+  align-items: center;
+  aspect-ratio: 16 / 9;
+  background: var(--code-surface);
+  border-radius: var(--rounded-menu);
+  box-shadow: 0 0 0 1px var(--hairline);
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.nb-video-frame iframe {
+  border: 0;
+  height: 100%;
+  width: 100%;
+}
+
+.nb-video-play {
+  align-items: center;
+  background: var(--menu);
+  border: 0;
+  border-radius: var(--rounded-full);
+  box-shadow: var(--shadow-menu);
+  color: var(--accent);
+  cursor: pointer;
+  display: inline-flex;
+  height: 56px;
+  justify-content: center;
+  width: 56px;
+}
+
+.nb-video-none {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+}
+
+.nb-video-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.4;
+  padding: 6px 2px 0;
+}
+
+.nb-video-title {
+  color: var(--ink-2);
+  font-size: var(--type-small-size);
+  overflow-wrap: anywhere;
+}
+
+.nb-video-host {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+}
+
+/* ---------- Inline reference chips ---------- */
+
+.nucleus-editor .nb-chip-inner {
+  align-items: center;
+  background: var(--chip);
+  border-radius: var(--rounded-chip-inline);
+  box-shadow: var(--shadow-subtle-chip);
+  color: var(--chip-ink);
+  display: inline-flex;
+  font-size: var(--type-ui-size);
+  font-weight: 600;
+  gap: 5px;
+  line-height: 1.55;
+  padding: 0 8px 0 6px;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+.nucleus-editor .nb-chip-inner svg {
+  color: var(--accent);
+}
+
+.nucleus-editor .nb-chip .nb-chip-key {
+  background: none;
+  box-shadow: none;
+  color: var(--accent-ink);
+  font-size: var(--type-key-size);
+  padding: 0;
+}
+
+.nucleus-editor .nb-chip[data-active] .nb-chip-inner {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+/* ---------- Smooth caret (FR-23) ---------- */
+
+.nucleus-caret {
+  background: var(--accent);
+  border-radius: 1px;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  transition:
+    transform var(--caret-glide, 0ms) cubic-bezier(0.2, 0.8, 0.2, 1),
+    height var(--caret-glide, 0ms) cubic-bezier(0.2, 0.8, 0.2, 1);
+  visibility: hidden;
+  width: 2px;
+  will-change: transform;
+  z-index: 2;
+}
+
+.nucleus-caret[data-shown='true'] {
+  visibility: visible;
+}
+
+.nucleus-caret[data-blink='a'] {
+  animation: caret-blink-a 1.06s steps(1) 0.5s infinite;
+}
+
+.nucleus-caret[data-blink='b'] {
+  animation: caret-blink-b 1.06s steps(1) 0.5s infinite;
+}
+
+@keyframes caret-blink-a {
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes caret-blink-b {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* ---------- Floating toolbar ---------- */
+
+.nucleus-toolbar {
+  align-items: center;
+  background: var(--menu);
+  border-radius: var(--rounded-button);
+  box-shadow: var(--shadow-menu);
+  display: flex;
+  gap: var(--spacing-2);
+  padding: 4px 6px;
+  position: absolute;
+  white-space: nowrap;
+  z-index: 20;
+}
+
+.nucleus-toolbar::after {
+  background: var(--menu);
+  bottom: -5px;
+  content: '';
+  height: 10px;
+  left: 50%;
+  margin-left: -5px;
+  position: absolute;
+  transform: rotate(45deg);
+  width: 10px;
+}
+
+.nucleus-toolbar[data-below]::after {
+  bottom: auto;
+  top: -5px;
+}
+
+.nucleus-toolbar-btn {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: var(--ink-2);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: var(--type-ui-size);
+  height: 36px;
+  justify-content: center;
+  min-width: 36px;
+  padding: 0 6px;
+  position: relative;
+  z-index: 1;
+}
+
+.nucleus-toolbar-btn b {
+  font-weight: 800;
+}
+
+.nucleus-toolbar-btn i {
+  font-family: Georgia, serif;
+  font-weight: 600;
+}
+
+.nucleus-toolbar-btn[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.nucleus-toolbar-text {
+  font-weight: 600;
+  padding: 0 10px;
+}
+
+.nucleus-toolbar-link {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  position: relative;
+  z-index: 1;
+}
+
+.nucleus-toolbar-input {
+  background: var(--box);
+  border: 1px solid var(--control-border);
+  border-radius: var(--rounded-control);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-ui-size);
+  height: 32px;
+  padding: 0 10px;
+  width: 220px;
+}
+
+
+.nucleus-toolbar-error {
+  color: var(--danger);
+  flex-basis: 100%;
+  font-size: var(--type-small-size);
+  padding: 0 4px 4px;
+  white-space: normal;
+}
+
+.nucleus-toolbar-error[data-empty] {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  width: 1px;
+}
+
+/* ---------- Slash menu ---------- */
+
+.nucleus-slash {
+  background: var(--menu);
+  border-radius: var(--rounded-menu);
+  box-shadow: var(--shadow-menu);
+  display: flex;
+  flex-direction: column;
+  max-height: 360px;
+  padding: 6px;
+  position: absolute;
+  width: 300px;
+  z-index: 20;
+}
+
+.nucleus-slash-list {
+  overflow-y: auto;
+}
+
+.nucleus-slash-group {
+  color: var(--label-ink);
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  padding: 8px 8px 4px;
+  text-transform: uppercase;
+}
+
+.nucleus-slash-item {
+  align-items: center;
+  border-radius: 10px;
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  font-size: 13.5px;
+  font-weight: 550;
+  gap: 10px;
+  min-height: 36px;
+  padding: 4px 8px;
+}
+
+.nucleus-slash-item[aria-selected='true'] {
+  background: var(--wash-active);
+  box-shadow: var(--shadow-subtle-nav-active);
+  color: var(--active-ink);
+}
+
+.nucleus-slash-tile {
+  align-items: center;
+  background: var(--accent-soft);
+  border-radius: 8px;
+  color: var(--accent-ink);
+  display: inline-flex;
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  height: 26px;
+  justify-content: center;
+  width: 26px;
+}
+
+.nucleus-slash-hint {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  margin-left: auto;
+}
+
+.nucleus-slash-foot {
+  border-top: 1px solid var(--hairline);
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  margin-top: 6px;
+  padding: 7px 8px 3px;
+}
+
+/* ---------- Phone (below 600 px): touch-size targets, no gutter ---------- */
+
+@media (width < 600px) {
+  .nucleus-editor .block-handle {
+    left: auto;
+    right: 8px;
+    top: -14px;
+  }
+
+  .nucleus-toolbar {
+    gap: var(--spacing-1);
+  }
+
+  .nucleus-toolbar-btn {
+    height: 44px;
+    min-width: 44px;
+  }
+
+  .nucleus-toolbar-input {
+    height: 44px;
+    width: 160px;
+  }
+
+  .nucleus-slash {
+    max-height: 50vh;
+    max-width: 100%;
+  }
+
+  .nucleus-slash-item,
+  .action-menu-item {
+    min-height: 44px;
+  }
+
+  .nb-table-rowctl {
+    right: 2px;
+  }
+}
+
+/* ---------- Reduce motion: the caret jumps, toggles open instantly ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .nucleus-caret,
+  .nucleus-caret[data-blink] {
+    animation: none;
+    transition: none;
+  }
+
+  .nb-toggle-chevron svg,
+  .nucleus-editor .block-handle {
+    transition: none;
+  }
+
+  .nucleus-editor .nb-toggle[data-open] > .nb-toggle-content > [data-node-view-content-react] > :not(:first-child) {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .nucleus-caret {
+    background: Highlight;
+  }
+
+  .nucleus-toolbar,
+  .nucleus-slash,
+  .action-menu-list {
+    outline: 1px solid CanvasText;
+  }
+}

@@ -1,0 +1,212 @@
+{
+  "schemaVersion": 1,
+  "content": [
+    {
+      "type": "bulletList",
+      "attrs": {
+        "id": "01a21930-2c91-7029-b16c-7a1ce8824abd"
+      },
+      "content": [
+        {
+          "type": "listItem",
+          "attrs": {
+            "id": "01a21930-2c91-7029-b16c-7e1549da35c4"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "id": "01a21930-2c59-7348-bbe2-a2c746c1a45e"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "bullet one"
+                }
+              ]
+            },
+            {
+              "type": "bulletList",
+              "attrs": {
+                "id": "01a21930-2c9d-7154-808c-c869f6bfb777"
+              },
+              "content": [
+                {
+                  "type": "listItem",
+                  "attrs": {
+                    "id": "01a21930-2c9b-7262-851e-6d21a966906c"
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "id": "01a21930-2c9b-7262-851e-72c64e8159b4"
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "nested bullet"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "listItem",
+          "attrs": {
+            "id": "01a21930-2ca5-70dc-b62c-36daf872f1b2"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "id": "01a21930-2ca5-70dc-b62c-3a30a193e20d"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "bullet two"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "orderedList",
+      "attrs": {
+        "id": "01a21930-2cb9-72a5-9e4f-88f0f97958dd",
+        "start": 1
+      },
+      "content": [
+        {
+          "type": "listItem",
+          "attrs": {
+            "id": "01a21930-2cb9-72a5-9e4f-8d4d4dd788fe"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "id": "01a21930-2cab-72c0-992e-1118fc5aa9e6"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "first"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "listItem",
+          "attrs": {
+            "id": "01a21930-2cc1-706e-a967-807678bfed9a"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "id": "01a21930-2cc1-706e-a967-87d54a7fb6c8"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "second"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "listItem",
+          "attrs": {
+            "id": "01a21930-2cc9-7056-87de-9062a0ecca82"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "id": "01a21930-2cc6-7214-9dc5-6ae413388169"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "starts at three"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "taskList",
+      "attrs": {
+        "id": "01a21930-2cdc-7183-a528-cf33e380d914"
+      },
+      "content": [
+        {
+          "type": "taskItem",
+          "attrs": {
+            "id": "01a21930-2cdc-7183-a528-d2e53a1a8dc5",
+            "checked": false
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "id": "01a21930-2cd0-7287-b38f-5d7a22524ecb"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "open task"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "taskItem",
+          "attrs": {
+            "id": "01a21930-2ce9-7028-bfcb-df68925d667a",
+            "checked": true
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "id": "01a21930-2ce9-7028-bfcb-e09e725fe88e"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "done task"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "id": "01a21930-2cf1-72dd-933a-d8a0b46f1f1e"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "after the lists"
+        }
+      ]
+    }
+  ]
+}

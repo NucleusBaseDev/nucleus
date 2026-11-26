@@ -1,4 +1,4 @@
-import { Outlet, createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
+import { Outlet, createRootRoute, createRoute, createRouter, lazyRouteComponent } from '@tanstack/react-router'
 import { Shell } from './ui/Shell'
 
 const rootRoute = createRootRoute({
@@ -42,7 +42,15 @@ const issueRoute = createRoute({
   },
 })
 
-const routeTree = rootRoute.addChildren([indexRoute, pageRoute, issueRoute])
+// Proof page for the editor until pages exist (story 4; replaced in story 6).
+const editorProofRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/editor',
+  // The editor bundle loads only on this route.
+  component: lazyRouteComponent(() => import('./features/editor-proof/EditorProof'), 'EditorProof'),
+})
+
+const routeTree = rootRoute.addChildren([indexRoute, pageRoute, issueRoute, editorProofRoute])
 
 export function createAppRouter(opts?: Parameters<typeof createRouter>[0]['history']) {
   return createRouter({ routeTree, history: opts })

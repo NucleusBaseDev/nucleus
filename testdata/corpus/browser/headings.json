@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "content": [
+    {
+      "type": "heading",
+      "attrs": {
+        "id": "01a21930-27bf-7743-947c-2e5443b1ab54",
+        "level": 1
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Heading level 1"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "id": "01a21930-2820-740f-a872-b0871efb8bc0",
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Heading level 2"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "id": "01a21930-2839-772d-b1e4-c7b5505554ee",
+        "level": 3
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Heading level 3"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "id": "01a21930-285b-7783-94c0-5264edd1cda5",
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Shortcut heading"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "id": "01a21930-2864-7188-866f-255d0dcbc954"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Body text"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,503 @@
+import { expect, test, type Page } from '@playwright/test'
+import { BLOCK_ID_RE, blockIds, focusEnd, openEditor, savedDoc, slash, textOf, type Doc, type Node } from './editor-helpers.ts'
+
+const para = (text: string): Node => ({ type: 'paragraph', content: [{ type: 'text', text }] })
+const code = (text: string): Node => ({ type: 'codeBlock', attrs: { language: '' }, content: [{ type: 'text', text }] })
+const doc = (...content: Node[]): Doc => ({ schemaVersion: 1, content })
+
+const isPhone = (name: string) => name === 'phone-touch'
+
+async function visibleHandles(page: Page) {
+  return page.locator('.block-handle').evaluateAll((els) => els.filter((e) => getComputedStyle(e).visibility === 'visible').length)
+}
+
+test.describe('editor', () => {
+  test('the proof page seeds a sample of every block on first open', async ({ page }) => {
+    await page.goto('/editor')
+    const editor = page.getByTestId('editor')
+    await expect(editor.locator('table')).toBeVisible()
+    await expect(editor.locator('pre')).toContainText('export function greet')
+    await expect(editor.locator('[data-callout]')).toHaveCount(2)
+    await expect(editor.locator('ul[data-type="taskList"]')).toBeVisible()
+    await expect(editor.locator('.nb-video')).toBeVisible()
+    await expect(editor.locator('.nb-attachment')).toBeVisible()
+    await expect(editor.locator('.nb-image')).toBeVisible()
+    await expect(editor.getByText('BLD-31')).toBeVisible()
+  })
+
+  test('/ then "tab" and Enter inserts a table with the caret in its first cell', async ({ page }) => {
+    await openEditor(page)
+    await focusEnd(page)
+    await slash(page, 'tab')
+    const table = page.getByTestId('editor').locator('table')
+    await expect(table).toBeVisible()
+    await page.keyboard.type('Name')
+    await expect(table.locator('th').first()).toHaveText('Name')
+    const saved = await savedDoc(page, (d) => d.content.some((n) => n.type === 'table'))
+    expect(saved.content.find((n) => n.type === 'table')!.content![0].content![0].type).toBe('tableHeader')
+  })
+
+  test('Esc closes the / menu and keeps the / as text', async ({ page }) => {
+    const editor = await openEditor(page)
+    await focusEnd(page)
+    await page.keyboard.type('/')
+    await expect(page.getByTestId('slash-menu')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('slash-menu')).toHaveCount(0)
+    await expect(editor.locator('p').first()).toHaveText('/')
+  })
+
+  test('the / menu offers only blocks that apply at the caret and closes when nothing matches', async ({ page }) => {
+    const cell = (type: string, text: string): Node => ({ type, content: [{ type: 'text', text }] })
+    const table: Node = {
+      type: 'table',
+      content: [
+        { type: 'tableRow', content: [cell('tableHeader', 'H')] },
+        { type: 'tableRow', content: [cell('tableCell', 'c')] },
+      ],
+    }
+    const editor = await openEditor(page, doc(para('chip line'), table))
+    await editor.locator('td').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' /')
+    const menu = page.getByTestId('slash-menu')
+    await expect(menu).toBeVisible()
+    // In a cell, text blocks cannot change type; new blocks go after the table.
+    await expect(menu.getByRole('option', { name: /Heading 1/ })).toHaveCount(0)
+    await expect(menu.getByRole('option', { name: /Divider/ })).toHaveCount(1)
+    await page.keyboard.type('zzz')
+    await expect(menu).toHaveCount(0)
+    await expect(editor.locator('td')).toHaveText('c /zzz')
+
+    // Code block on a line with content goes after it and keeps the line.
+    await editor.locator('p', { hasText: 'chip line' }).click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' ')
+    await slash(page, 'code')
+    await expect(editor.locator('p').first()).toHaveText('chip line')
+    await expect(editor.locator('pre')).toHaveCount(1)
+  })
+
+  test('Markdown shortcuts make headings, lists, quotes, code and dividers', async ({ page }) => {
+    const editor = await openEditor(page)
+    await focusEnd(page)
+    await page.keyboard.type('# Title')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('- bullet')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('1. one')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('[] task')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('> quote')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('---')
+    await page.keyboard.type('```')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('x := 1')
+    await expect(editor.locator('h1')).toHaveText('Title')
+    await expect(editor.locator('ul:not([data-type]) li')).toHaveText('bullet')
+    await expect(editor.locator('ol li')).toHaveText('one')
+    await expect(editor.locator('ul[data-type="taskList"] li')).toHaveText(/task/)
+    await expect(editor.locator('blockquote')).toHaveText('quote')
+    await expect(editor.locator('hr')).toHaveCount(1)
+    await expect(editor.locator('pre')).toHaveText('x := 1')
+  })
+
+  test('the toolbar shows only on a selection and formats it', async ({ page }) => {
+    const editor = await openEditor(page)
+    await focusEnd(page)
+    await page.keyboard.type('hello world')
+    await expect(page.getByTestId('toolbar')).toHaveCount(0)
+    for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowLeft')
+    const toolbar = page.getByRole('toolbar', { name: 'Formatting' })
+    await expect(toolbar).toBeVisible()
+    await expect(toolbar.getByRole('button')).toHaveText(['B', 'I', '', '', ''])
+    await expect(toolbar.getByRole('button', { name: 'Link to issue' })).toHaveCount(0)
+    await toolbar.getByRole('button', { name: 'Bold' }).click()
+    await expect(editor.locator('strong')).toHaveText('world')
+    await expect(toolbar.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'true')
+    await page.keyboard.press('ControlOrMeta+i')
+    await expect(editor.locator('em')).toHaveText('world')
+    await page.keyboard.press('ControlOrMeta+e')
+    await expect(editor.locator('p code')).toHaveText('world')
+    await page.keyboard.press('ControlOrMeta+Shift+h')
+    await expect(editor.locator('mark')).toHaveText('world')
+
+    // Alt+F10 enters the toolbar, arrows move, Esc returns to the text.
+    await page.keyboard.press('Alt+F10')
+    await expect(toolbar.getByRole('button', { name: 'Bold' })).toBeFocused()
+    await page.keyboard.press('ArrowRight')
+    await expect(toolbar.getByRole('button', { name: 'Italic' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(editor).toBeFocused()
+
+    // Typing collapses the selection: the toolbar goes away.
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.type('!')
+    await expect(page.getByTestId('toolbar')).toHaveCount(0)
+  })
+
+  test('⌘⇧K and the toolbar add a URL link', async ({ page }) => {
+    const editor = await openEditor(page)
+    await focusEnd(page)
+    await page.keyboard.type('see docs')
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowLeft')
+    await page.keyboard.press('ControlOrMeta+Shift+k')
+    const field = page.getByRole('textbox', { name: 'Link address' })
+    await expect(field).toBeFocused()
+    await field.fill('javascript:alert(1)')
+    await page.keyboard.press('Enter')
+    await expect(page.getByText('Use an http, https, mailto or nucleus link.')).toBeVisible()
+    await field.fill('https://example.com/docs')
+    await page.keyboard.press('Enter')
+    await expect(editor.locator('a')).toHaveAttribute('href', 'https://example.com/docs')
+    await expect(editor.locator('a')).toHaveText('docs')
+  })
+
+  test('no toolbar, handle or border shows while typing', async ({ page }) => {
+    const editor = await openEditor(page, doc(para('intro'), code('let a = 1'), para('end')))
+    await focusEnd(page)
+    await page.keyboard.type(' more words')
+    await expect(page.getByTestId('toolbar')).toHaveCount(0)
+    expect(await visibleHandles(page)).toBe(0)
+    const style = await editor.evaluate((el) => {
+      const s = getComputedStyle(el)
+      return { outline: s.outlineStyle, border: s.borderStyle, shadow: s.boxShadow }
+    })
+    expect(style).toEqual({ outline: 'none', border: 'none', shadow: 'none' })
+    // The custom caret is shown and the native one hidden.
+    await expect(page.getByTestId('caret')).toBeVisible()
+    await expect(editor).toHaveClass(/has-custom-caret/)
+  })
+
+  test('text blocks never show a handle; a code block does on hover and focus', async ({ page }, info) => {
+    const editor = await openEditor(page, doc(para('a text block'), code('let a = 1'), para('end')))
+    if (!isPhone(info.project.name)) {
+      await editor.locator('p').first().hover()
+      await expect.poll(() => visibleHandles(page)).toBe(0)
+      await editor.locator('.nb-code').hover()
+      await expect(editor.locator('.nb-code .block-handle')).toBeVisible()
+      await editor.locator('p').first().hover()
+      await expect.poll(() => visibleHandles(page)).toBe(0)
+    }
+    expect(await editor.locator('p .block-handle, h1 .block-handle').count()).toBe(0)
+    await editor.locator('pre').click()
+    await page.mouse.move(0, 0)
+    await expect(editor.locator('.nb-code .block-handle')).toBeVisible()
+    await expect(editor.locator('.nb-code .block-handle-grip')).toHaveAttribute('draggable', 'true')
+  })
+
+  test('the block handle menu moves and deletes the block', async ({ page }) => {
+    const editor = await openEditor(page, doc(para('first'), code('let a = 1'), para('last')))
+    await editor.locator('pre').click()
+    const grip = page.getByRole('button', { name: 'Code block actions' })
+    await grip.click()
+    const menu = page.getByRole('menu', { name: 'Code block actions' })
+    await expect(menu.getByRole('menuitem')).toHaveText(['Move up', 'Move down', 'Delete'])
+    await expect(menu.getByRole('menuitem').first()).toBeFocused()
+    await page.keyboard.press('Enter')
+    let saved = await savedDoc(page, (d) => d.content[0].type === 'codeBlock')
+    expect(saved.content.map((n) => n.type)).toEqual(['codeBlock', 'paragraph', 'paragraph'])
+
+    // Keyboard: Shift+F10 opens the menu of the block holding the caret.
+    await editor.locator('pre').click()
+    await page.keyboard.press('Shift+F10')
+    await expect(page.getByRole('menu', { name: 'Code block actions' })).toBeVisible()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    saved = await savedDoc(page, (d) => !d.content.some((n) => n.type === 'codeBlock'))
+    expect(saved.content.map(textOf)).toEqual(['first', 'last'])
+  })
+
+  test('Alt+↑/↓ move text blocks and list items', async ({ page }) => {
+    const editor = await openEditor(
+      page,
+      doc(para('one'), para('two'), {
+        type: 'bulletList',
+        content: [
+          { type: 'listItem', content: [para('a')] },
+          { type: 'listItem', content: [para('b')] },
+        ],
+      }),
+    )
+    await editor.locator('p', { hasText: 'two' }).click()
+    await page.keyboard.press('Alt+ArrowUp')
+    await expect(editor.locator('> p')).toHaveText(['two', 'one'])
+    await page.keyboard.type('!')
+    await expect(editor.locator('> p').first()).toHaveText(/two/)
+    await page.keyboard.press('Alt+ArrowDown')
+    await expect(editor.locator('> p')).toHaveText(['one', /two/])
+    await editor.locator('li', { hasText: 'b' }).click()
+    await page.keyboard.press('Alt+ArrowUp')
+    await expect(editor.locator('li')).toHaveText(['b', 'a'])
+  })
+
+  test('table rows and columns can be added, moved and removed', async ({ page }) => {
+    const cell = (type: string, text: string): Node => ({ type, content: [{ type: 'text', text }] })
+    const row = (type: string, ...t: string[]): Node => ({ type: 'tableRow', content: t.map((x) => cell(type, x)) })
+    const editor = await openEditor(
+      page,
+      doc({ type: 'table', content: [row('tableHeader', 'H1', 'H2'), row('tableCell', 'a1', 'a2'), row('tableCell', 'b1', 'b2')] }),
+    )
+    const table = editor.locator('table')
+    await table.locator('td', { hasText: 'a1' }).click()
+    const rowMenu = (n: number) => page.getByRole('button', { name: `Row ${n} actions` })
+    const colMenu = (n: number) => page.getByRole('button', { name: `Column ${n} actions` })
+
+    await rowMenu(2).click()
+    await page.getByRole('menuitem', { name: 'Insert row below' }).click()
+    await expect(table.locator('tr')).toHaveCount(4)
+    await page.keyboard.type('new')
+    await expect(table.locator('tr').nth(2).locator('td').first()).toHaveText('new')
+
+    await rowMenu(3).click()
+    await page.getByRole('menuitem', { name: 'Move row up' }).click()
+    await expect(table.locator('tr').nth(1).locator('td').first()).toHaveText('new')
+
+    await table.locator('td', { hasText: 'a1' }).click()
+    await colMenu(1).click()
+    await page.getByRole('menuitem', { name: 'Insert column right' }).click()
+    await expect(table.locator('tr').first().locator('th')).toHaveCount(3)
+    await colMenu(2).click()
+    await page.getByRole('menuitem', { name: 'Move column left' }).click()
+    await expect(table.locator('th').first()).toHaveText('')
+    await colMenu(1).click()
+    await page.getByRole('menuitem', { name: 'Delete column' }).click()
+    await expect(table.locator('tr').first().locator('th')).toHaveCount(2)
+
+    await table.locator('td', { hasText: 'b1' }).click()
+    await rowMenu(4).click()
+    await expect(page.getByRole('menuitem', { name: 'Move row down' })).toHaveAttribute('aria-disabled', 'true')
+    await page.getByRole('menuitem', { name: 'Delete row' }).click()
+    await expect(table.locator('tr')).toHaveCount(3)
+
+    // The header row cannot be deleted or moved.
+    await table.locator('th').first().click()
+    await rowMenu(1).click()
+    await expect(page.getByRole('menuitem', { name: 'Delete row' })).toHaveAttribute('aria-disabled', 'true')
+    await page.keyboard.press('Escape')
+
+    const saved = await savedDoc(page, (d) => d.content[0].content!.length === 3)
+    const t = saved.content[0]
+    expect(t.content!.map((r) => r.content!.map((c) => c.type))).toEqual([
+      ['tableHeader', 'tableHeader'],
+      ['tableCell', 'tableCell'],
+      ['tableCell', 'tableCell'],
+    ])
+  })
+
+  test('Tab moves between cells and Enter makes a line break inside a cell', async ({ page }) => {
+    const editor = await openEditor(page)
+    await focusEnd(page)
+    await slash(page, 'table')
+    await page.keyboard.type('a')
+    await page.keyboard.press('Tab')
+    await page.keyboard.type('b')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('c')
+    const th = editor.locator('th')
+    await expect(th.nth(0)).toHaveText('a')
+    await expect(th.nth(1).locator('br')).toHaveCount(1)
+    await expect(editor.locator('tr').first().locator('th')).toHaveCount(3)
+  })
+
+  test('toggle chevron opens with Enter or Space; check boxes toggle on click or Space', async ({ page }) => {
+    const editor = await openEditor(
+      page,
+      doc(
+        { type: 'toggle', content: [{ type: 'toggleSummary', content: [{ type: 'text', text: 'More' }] }, para('hidden body')] },
+        { type: 'taskList', content: [{ type: 'taskItem', attrs: { checked: false }, content: [para('task')] }] },
+      ),
+    )
+    const chevron = page.getByRole('button', { name: 'Toggle More' })
+    await expect(chevron).toHaveAttribute('aria-expanded', 'false')
+    await expect(editor.getByText('hidden body')).toBeHidden()
+    await chevron.focus()
+    await page.keyboard.press('Enter')
+    await expect(chevron).toHaveAttribute('aria-expanded', 'true')
+    await expect(editor.getByText('hidden body')).toBeVisible()
+    await chevron.focus()
+    await page.keyboard.press('Space')
+    await expect(chevron).toHaveAttribute('aria-expanded', 'false')
+
+    // Click and Space each toggle exactly once; focus stays on the box.
+    const box = editor.getByRole('checkbox')
+    await box.click()
+    await expect(box).toBeChecked()
+    await box.focus()
+    await page.keyboard.press('Space')
+    await expect(box).not.toBeChecked()
+    await expect(box).toBeFocused()
+    await page.keyboard.press('Space')
+    await expect(box).toBeChecked()
+    await expect(box).toBeFocused()
+    const saved = await savedDoc(page, (d) => d.content[1].content![0].attrs!.checked === true)
+    expect(saved.content[1].content![0].attrs!.checked).toBe(true)
+  })
+
+  test('under reduce motion the caret jumps and toggles open instantly', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const editor = await openEditor(
+      page,
+      doc({ type: 'toggle', content: [{ type: 'toggleSummary', content: [{ type: 'text', text: 'More' }] }, para('body')] }, para('text')),
+    )
+    await focusEnd(page)
+    const caret = page.getByTestId('caret')
+    await expect(caret).toBeVisible()
+    expect(await caret.evaluate((el) => getComputedStyle(el).transitionDuration)).toMatch(/^0s(, 0s)*$/)
+    await page.getByRole('button', { name: 'Toggle More' }).click()
+    const body = editor.getByText('body')
+    await expect(body).toBeVisible()
+    expect(await body.evaluate((el) => getComputedStyle(el).animationName)).toBe('none')
+  })
+
+  test('the caret glides by default', async ({ page }) => {
+    await openEditor(page, doc(para('text')))
+    await focusEnd(page)
+    await page.keyboard.type('a')
+    const caret = page.getByTestId('caret')
+    await expect(caret).toBeVisible()
+    expect(await caret.evaluate((el) => getComputedStyle(el).transitionDuration)).not.toMatch(/^0s(, 0s)*$/)
+  })
+
+  test('split and pasted blocks get fresh, unique UUIDv7 ids', async ({ page }) => {
+    const editor = await openEditor(page, doc(para('hello world')))
+    await editor.locator('p').click()
+    await page.keyboard.press('ControlOrMeta+End')
+    for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('Enter')
+    await editor.evaluate((el) => {
+      const dt = new DataTransfer()
+      dt.setData('text/html', '<p>pasted one</p><p>pasted two</p>')
+      dt.setData('text/plain', 'pasted one\n\npasted two')
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+    })
+    await expect(editor.getByText('pasted two')).toBeVisible()
+    const saved = await savedDoc(page, (d) => JSON.stringify(d).includes('pasted two'))
+    // "hello " | "pasted one" | "pasted twoworld": the split and the pasted paragraph are new blocks.
+    expect(saved.content.map(textOf)).toEqual(['hello ', 'pasted one', 'pasted twoworld'])
+    const ids = blockIds(saved)
+    expect(ids).toHaveLength(3)
+    for (const id of ids) expect(id).toMatch(BLOCK_ID_RE)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  test('a pasted YouTube link in an empty line becomes an embed', async ({ page }) => {
+    const editor = await openEditor(page)
+    await focusEnd(page)
+    await editor.evaluate((el) => {
+      const dt = new DataTransfer()
+      dt.setData('text/plain', 'https://youtu.be/dQw4w9WgXcQ')
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+    })
+    await expect(editor.locator('.nb-video')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Play YouTube video' })).toBeVisible()
+  })
+
+  test('Alt+↑/↓ with the caret in a table cell move the whole table', async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    const cell = (type: string, text: string): Node => ({ type, content: [{ type: 'text', text }] })
+    const table: Node = {
+      type: 'table',
+      content: [
+        { type: 'tableRow', content: [cell('tableHeader', 'H')] },
+        { type: 'tableRow', content: [cell('tableCell', 'c')] },
+      ],
+    }
+    const editor = await openEditor(page, doc(para('above'), table, para('below')))
+    await editor.locator('td', { hasText: 'c' }).click()
+    await page.keyboard.press('Alt+ArrowUp')
+    let saved = await savedDoc(page, (d) => d.content[0].type === 'table')
+    expect(saved.content.map((n) => n.type)).toEqual(['table', 'paragraph', 'paragraph'])
+    // Already first: nothing moves and nothing throws.
+    await page.keyboard.press('Alt+ArrowUp')
+    await page.keyboard.press('Alt+ArrowDown')
+    await page.keyboard.press('Alt+ArrowDown')
+    saved = await savedDoc(page, (d) => d.content[2]?.type === 'table')
+    expect(saved.content.map(textOf)).toEqual(['above', 'below', 'Hc'])
+    await expect(editor.locator('td')).toHaveText('c')
+    expect(errors).toEqual([])
+  })
+
+  test('dragging a block by its grip keeps its id', async ({ page }, info) => {
+    test.skip(isPhone(info.project.name), 'drag is a pointer gesture; phone uses the menu')
+    const codeId = '019a0000-0000-7000-8000-0000000000c1'
+    const editor = await openEditor(
+      page,
+      doc(para('one'), { ...code('let a = 1'), attrs: { id: codeId, language: '' } }, para('two'), para('three')),
+    )
+    await editor.locator('.nb-code').hover()
+    const grip = page.getByRole('button', { name: 'Code block actions' })
+    // Dropped at the start of "three": the code block lands between "two" and "three".
+    await grip.dragTo(editor.locator('p', { hasText: 'three' }), { targetPosition: { x: 2, y: 4 } })
+    const saved = await savedDoc(page, (d) => d.content[2]?.type === 'codeBlock')
+    expect(saved.content.map((n) => n.type)).toEqual(['paragraph', 'paragraph', 'codeBlock', 'paragraph'])
+    expect(saved.content[2].attrs!.id).toBe(codeId)
+    expect(new Set(blockIds(saved)).size).toBe(blockIds(saved).length)
+  })
+
+  test('a video link pasted into a list item or after text stays a link', async ({ page }) => {
+    const url = 'https://youtu.be/dQw4w9WgXcQ'
+    const paste = (text: string) =>
+      page.getByTestId('editor').evaluate((el, t) => {
+        const dt = new DataTransfer()
+        dt.setData('text/plain', t)
+        el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+      }, text)
+    const editor = await openEditor(page, doc(para('watch '), { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }] }))
+    await editor.locator('p').first().click()
+    await page.keyboard.press('End')
+    await paste(url)
+    await expect(editor.locator('p').first()).toHaveText(`watch ${url}`)
+    await expect(editor.locator('p').first().locator('a')).toHaveAttribute('href', url)
+
+    await editor.locator('li p').click()
+    await paste(url)
+    await expect(editor.locator('li a')).toHaveAttribute('href', url)
+    await expect(editor.locator('.nb-video')).toHaveCount(0)
+    const saved = await savedDoc(page, (d) => JSON.stringify(d.content[1]).includes('youtu.be'))
+    expect(saved.content[1].content![0].content![0].type).toBe('paragraph')
+  })
+
+  test('the editor content survives a reload (local storage)', async ({ page }) => {
+    const editor = await openEditor(page)
+    await focusEnd(page)
+    await page.keyboard.type('kept here')
+    await savedDoc(page, (d) => JSON.stringify(d).includes('kept here'))
+    await page.reload()
+    await expect(editor).toContainText('kept here')
+  })
+
+  test('phone: the slash menu and toolbar work by touch, with no horizontal scroll', async ({ page }, info) => {
+    test.skip(!isPhone(info.project.name), 'phone layout only')
+    await page.goto('/editor')
+    const editor = page.getByTestId('editor')
+    await expect(editor.locator('table')).toBeVisible()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(overflow).toBeLessThanOrEqual(0)
+
+    await editor.locator('p').last().tap()
+    await page.keyboard.type('/')
+    const item = page.getByRole('option', { name: /Quote/ })
+    await expect(item).toBeVisible()
+    expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await item.tap()
+    await expect(editor.locator('blockquote')).toHaveCount(2)
+    await page.keyboard.type('touch words')
+    for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowLeft')
+    const bold = page.getByRole('toolbar').getByRole('button', { name: 'Bold' })
+    await expect(bold).toBeVisible()
+    expect((await bold.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await bold.tap()
+    await expect(editor.locator('blockquote strong')).toHaveText('words')
+    const after = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(after).toBeLessThanOrEqual(0)
+  })
+})

@@ -1,0 +1,129 @@
+import { Extension } from '@tiptap/core'
+import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
+import { moveBlock, movableBlockPos } from './blocks'
+import { HANDLE_TYPES } from './schema/model'
+
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform)
+
+function spaceOnCheckbox(event: KeyboardEvent): HTMLInputElement | null {
+  const t = event.target
+  return t instanceof HTMLInputElement && t.type === 'checkbox' && event.key === ' ' ? t : null
+}
+
+/** Position of the block with a handle that holds (or is) the selection. */
+function handledBlockPos(state: EditorState): number | null {
+  const sel = state.selection
+  if (sel instanceof NodeSelection && HANDLE_TYPES.has(sel.node.type.name)) return sel.from
+  const { $from } = sel
+  for (let d = $from.depth; d > 0; d--) if (HANDLE_TYPES.has($from.node(d).type.name)) return $from.before(d)
+  return null
+}
+
+/**
+ * Toolbar requests, sent as cancelable events on the editor element; the
+ * toolbar calls preventDefault() when it handled one.
+ */
+export const TOOLBAR_FOCUS = 'nucleus-toolbar-focus'
+export const TOOLBAR_LINK = 'nucleus-toolbar-link'
+export const TOOLBAR_DISMISS = 'nucleus-toolbar-dismiss'
+
+function ask(dom: HTMLElement, type: string): boolean {
+  return !dom.dispatchEvent(new Event(type, { cancelable: true }))
+}
+
+/**
+ * Editor-wide keys (EXPERIENCE Interaction Primitives): Alt+↑/↓ (alias
+ * ⌘⇧↑/↓) move the block, Alt+F10 enters the floating toolbar, ⌘⇧K adds a
+ * link, and Esc steps out: toolbar, then selection, then the editor.
+ */
+export const EditorKeys = Extension.create({
+  name: 'editorKeys',
+  priority: 500,
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey('checkboxKeys'),
+        props: {
+          // ⌘-click (Ctrl-click off Mac) opens a URL link in a new tab; a plain click edits.
+          handleClick: (_view, _pos, event) => {
+            const mod = IS_MAC ? event.metaKey : event.ctrlKey
+            const a = (event.target as HTMLElement | null)?.closest?.('a[href]')
+            const href = a?.getAttribute('href') ?? ''
+            if (!mod || !/^https?:\/\//i.test(href)) return false
+            window.open(href, '_blank', 'noopener,noreferrer')
+            return true
+          },
+          handleDOMEvents: {
+            // Space on a focused check box toggles it with one transaction and
+            // keeps focus on the box. The native toggle (and TipTap's handler,
+            // which moves focus to the text a frame later) is suppressed so a
+            // key press always toggles exactly once.
+            keydown: (view, event) => {
+              const box = spaceOnCheckbox(event)
+              if (!box) return false
+              event.preventDefault()
+              const content = box.closest('li')?.querySelector(':scope > div')
+              if (!content) return true
+              const $p = view.state.doc.resolve(view.posAtDOM(content, 0))
+              for (let d = $p.depth; d > 0; d--) {
+                const node = $p.node(d)
+                if (node.type.name !== 'taskItem') continue
+                view.dispatch(view.state.tr.setNodeMarkup($p.before(d), undefined, { ...node.attrs, checked: !node.attrs.checked }))
+                break
+              }
+              return true
+            },
+            keyup: (_view, event) => {
+              if (!spaceOnCheckbox(event)) return false
+              event.preventDefault()
+              return true
+            },
+          },
+        },
+      }),
+    ]
+  },
+
+  addKeyboardShortcuts() {
+    const move = (dir: -1 | 1) => () => {
+      const { state, view } = this.editor
+      const pos = movableBlockPos(state)
+      if (pos === null) return true
+      moveBlock(state, view.dispatch, pos, dir)
+      return true
+    }
+    const dom = () => this.editor.view.dom
+    return {
+      'Alt-ArrowUp': move(-1),
+      'Alt-ArrowDown': move(1),
+      'Mod-Shift-ArrowUp': move(-1),
+      'Mod-Shift-ArrowDown': move(1),
+      'Alt-F10': () => ask(dom(), TOOLBAR_FOCUS),
+      // Shift+F10 opens the block menu of a table, image, code block, attachment or embed.
+      'Shift-F10': ({ editor }) => {
+        const pos = handledBlockPos(editor.state)
+        if (pos === null) return false
+        const dom = editor.view.nodeDOM(pos) as HTMLElement | null
+        const menu = dom?.querySelector('[data-action-menu]')
+        if (!menu) return false
+        menu.dispatchEvent(new Event('nucleus-open-menu'))
+        return true
+      },
+      'Mod-Shift-k': () => {
+        ask(dom(), TOOLBAR_LINK)
+        return true
+      },
+      Escape: ({ editor }) => {
+        if (ask(dom(), TOOLBAR_DISMISS)) return true
+        const { selection } = editor.state
+        if (!selection.empty) {
+          editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(selection.$head)))
+          return true
+        }
+        editor.commands.blur()
+        return true
+      },
+    }
+  },
+})

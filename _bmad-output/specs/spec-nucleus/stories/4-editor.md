@@ -2,7 +2,8 @@
 title: 'Editor'
 type: 'feature'
 created: '2026-11-26'
-status: 'draft'
+status: 'done'
+baseline_commit: 'b979a05e684780e6e4787786e02a1652b9a9f8c9'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -70,16 +71,16 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `web/package.json` -- add `@tiptap/*` 3.35.0 (core, react, pm, starter-kit plus needed table and task extensions), `lowlight`, `uuid` 14.0.3.
-- [ ] `web/src/editor/schema/*.ts` -- one extension per doc type, with attrs matching the registry, and a block-id plugin.
-- [ ] `web/src/editor/Editor.tsx`, `SlashMenu.tsx`, `Toolbar.tsx`, `BlockHandle.tsx`, `Caret.ts`, `editor.css` -- the editor surface.
-- [ ] `web/src/editor/nodes/*View.tsx` -- callout, toggle, code block, image, attachment, video embed and reference chips.
-- [ ] `web/src/features/editor-proof/EditorProof.tsx`, `web/src/router.tsx` -- `/editor` proof page with local-storage persistence and the sample seed.
-- [ ] `web/e2e/editor-fixtures.spec.ts` -- builds each block through the UI and writes `testdata/corpus/browser/*.json`.
-- [ ] `internal/doc/browser_test.go` -- runs those fixtures through `ParseJSON`, `ToMarkdown` and `FromMarkdown`.
-- [ ] `web/e2e/editor.spec.ts` -- insert, toolbar, handles, `Alt+↑/↓`, table ops, toggle/check keys, reduce-motion, ids; desktop and phone-touch.
-- [ ] `web/e2e/typing-latency.spec.ts` -- 10k-word page; reports p50/p95; enforces the CI guard.
-- [ ] `web/src/editor/*.test.ts` -- vitest for the id plugin and the doc ↔ editor JSON mapping.
+- [x] `web/package.json` -- add `@tiptap/*` 3.35.0 (core, react, pm, starter-kit plus needed table and task extensions), `lowlight`, `uuid` 14.0.3.
+- [x] `web/src/editor/schema/*.ts` -- one extension per doc type, with attrs matching the registry, and a block-id plugin.
+- [x] `web/src/editor/Editor.tsx`, `SlashMenu.tsx`, `Toolbar.tsx`, `BlockHandle.tsx`, `Caret.ts`, `editor.css` -- the editor surface.
+- [x] `web/src/editor/nodes/*View.tsx` -- callout, toggle, code block, image, attachment, video embed and reference chips.
+- [x] `web/src/features/editor-proof/EditorProof.tsx`, `web/src/router.tsx` -- `/editor` proof page with local-storage persistence and the sample seed.
+- [x] `web/e2e/editor-fixtures.spec.ts` -- builds each block through the UI and writes `testdata/corpus/browser/*.json`.
+- [x] `internal/doc/browser_test.go` -- runs those fixtures through `ParseJSON`, `ToMarkdown` and `FromMarkdown`.
+- [x] `web/e2e/editor.spec.ts` -- insert, toolbar, handles, `Alt+↑/↓`, table ops, toggle/check keys, reduce-motion, ids; desktop and phone-touch.
+- [x] `web/e2e/typing-latency.spec.ts` -- 10k-word page; reports p50/p95; enforces the CI guard.
+- [x] `web/src/editor/*.test.ts` -- vitest for the id plugin and the doc ↔ editor JSON mapping.
 
 **Acceptance Criteria:**
 - Given every corpus tree, when loaded and read back, then the JSON is unchanged.
@@ -97,3 +98,38 @@ context:
 ## Spec Change Log
 
 ## Review Triage Log
+| # | Layer | Finding | Verdict | Evidence | Route |
+|---|-------|---------|---------|----------|-------|
+| 1 | blind, edge | `Alt+↑/↓` in a table cell resolves the wrong ancestor (`d -= 3`) | high | `blocks.ts:21`; the table is at d-2, so a top-level table makes `$from.before(0)` throw | patch |
+| 2 | blind, edge | Dragging a block by its grip re-issues its id (and its children's) | high | `blockId.ts:100` clears ids in `transformPasted`, which PM also runs for drops; breaks AD-7 stable ids and section links | patch |
+| 3 | edge | Duplicate-id resolution can take the id from the original block | medium | resolves by document order, not by which block held it before | patch |
+| 4 | edge | A stored ragged table freezes (the shape guard rejects every edit) | low | proof-page storage only; tables from the editor or the corpus are rectangular | patch (normalize on load) |
+| 5 | edge | Stored JSON that passes the shape check but fails the schema gets overwritten by an empty doc | medium | `storage.ts` only shape-checks; the next keystroke saves the empty doc | patch |
+| 6 | edge | Slash items that can't apply at the caret (table cell, toggle summary) delete the query and do nothing | medium | `triggerAllowed` permits them; silent loss of typed text | patch |
+| 7 | edge | Code block from `/` on a paragraph with chips, links or breaks silently drops them | medium | `setBlockType` with clearIncompatible | patch |
+| 8 | edge | Video URL pasted into an empty list item's paragraph yields an invalid structure | medium | an embed is not allowed as a list item's first child | patch |
+| 9 | blind, edge | `AttachmentView` crashes on a null `fileId`; video view with a null url | medium | `fileId.slice` with no guard (`AttachmentView.tsx:8,19`) | patch |
+| 10 | edge | Play button does nothing for a non-allowlisted url | low | direct correction | patch (with row 9) |
+| 11 | edge | Toolbar stays hidden after `pointerup` is missed | low | rare; reset on pointercancel/blur is direct | patch |
+| 12 | blind, edge | Custom caret, toolbar, slash menu and table controls go stale on layout changes without a transaction | medium | only transactions, focus and window resize re-measure; the native caret is hidden, so the user sees the wrong insertion point | patch |
+| 13 | edge | Slash menu off-screen near the viewport bottom | low | direct flip check | patch |
+| 14 | edge | Toggle stays closed with the caret in its hidden body | medium | the effect doesn't re-run on selection moves inside the toggle | patch |
+| 15 | edge | Space toggles a check box when the editor is read-only | low | no read-only editor yet | reject |
+| 16 | edge | Table op with a stale row or column index can throw | low | after undo, a hover index can exceed the size; bounds check is direct | patch |
+| 17 | blind, edge | Hard-coded `nucleus-link-error` id | low | two editors on a page come in story 6; `useId` is direct | patch |
+| 18 | edge | Copy does nothing without the clipboard API | low | localhost and HTTPS both have it | reject |
+| 19 | blind, edge | CI writes a missing fixture instead of failing | medium | `writeFixture` only fails on a changed shape | patch |
+| 20 | blind | Browser fixtures and lockfile missing from the diff | false | left out of the review diff on purpose; both exist in the working tree and are committed with the story | reject |
+| 21 | blind, vg | Fixtures don't cover image, attachment, references, headings 4–6; comment overstates "every block the / menu inserts" | low | those aren't insertable in this story (spec); the corpus round-trip covers them; comment fix is direct | patch (comment only) |
+| 22 | blind | Typing-latency page lacks code blocks and tables; whole-doc walks per keystroke | medium | highlight decorations and id normalization rebuild over the whole doc on each change; unmeasured | patch (add code blocks, tables, toggles to the latency page; map decorations) |
+| 23 | blind | No Strike button in the toolbar | false | spec and DESIGN list Bold, Italic, Link, Code, Highlight; strike is `⌘⇧S` | reject |
+| 24 | blind | Scheme-less link text saved as a relative link | medium | `safeURL` accepts `example.com/docs`, which resolves against the app origin | patch (add `https://` to bare hosts in the link field) |
+| 25 | blind | Slash menu uses `aria-expanded` on a textbox; menu lingers with no matches | medium | invalid ARIA on `role=textbox`; "use /tmp for" keeps an empty menu open | patch |
+| 26 | blind | `aria-keyshortcuts` is Mac-only | low | direct per-platform string | patch |
+| 27 | blind | Link error live region inserted with its text | low | direct: keep it mounted | patch |
+| 28 | blind | No way to open a link or chip from the editor | low | chips are inert until pages and issues exist (story 8); `⌘`-click on links is direct | patch (⌘/Ctrl-click opens URL links) |
+| 29 | blind | Storage key defined twice | low | e2e repeats the app constant | patch |
+| 30 | vg | Reference chips dropping `link`/`code` marks is untested | medium | the Go validator rejects a whole tree with such marks | patch |
+| 31 | vg | Video link pasted mid-text staying a link is untested | medium | a regression would replace the user's paragraph | patch |
+| 32 | vg | TS copies of Go URL/id rules not pinned against Go | medium | drift would make the editor produce trees the server rejects | patch (shared vectors under `testdata/`) |
+| 33 | vg | Save on page hide never exercised | low | proof page, replaced in story 6 | defer |

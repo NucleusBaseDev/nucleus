@@ -333,6 +333,15 @@
   --shadow-subtle-chip: 0 0 0 1px var(--glow-chip-ring) inset, 0 0 10px -6px var(--glow-chip);
   --shadow-subtle-workspace-card: 0 0 0 1px var(--glow-card-hero), 0 0 22px -12px var(--glow-card-hero);
 
+  /* Recipes: Editor & KB (DESIGN Components: selection, callout, hovered block, active row) */
+  --selection: #3BE8B538; /* accent 22% fill */
+  --selection-ring: #3BE8B538; /* accent 22% 2px ring */
+  --callout-fill: #3BE8B512; /* accent 7% */
+  --callout-ring: #3BE8B538; /* accent 22% inset ring */
+  --block-ring: #3BE8B580; /* accent 50%: hovered block with a handle */
+  --block-glow: #3BE8B599; /* accent 60%: its glow */
+  --wash-active: var(--active);
+
   /* Light-only tokens: reset so the other theme's value never inherits through :root or nesting */
   --backdrop-mid: initial;
   --backdrop-glow-2: initial;
@@ -521,6 +530,15 @@
   --shadow-subtle-chip: 0 0 0 1px var(--glow-chip-ring) inset, 0 2px 6px -4px var(--glow-chip);
   --shadow-subtle-workspace-card: 0 0 0 1px var(--glow-ring), 0 10px 22px -14px var(--glow-card-hero);
 
+  /* Recipes: Editor & KB (DESIGN Components: selection, callout, hovered block, active row) */
+  --selection: #0E9F8C38; /* accent 22% fill */
+  --selection-ring: #0E9F8C38; /* accent 22% 2px ring */
+  --callout-fill: #0E9F8C12; /* accent 7% */
+  --callout-ring: #0E9F8C38; /* accent 22% inset ring */
+  --block-ring: #0E9F8C80; /* accent 50%: hovered block with a handle */
+  --block-glow: #0E9F8C99; /* accent 60%: its glow */
+  --wash-active: linear-gradient(90deg, var(--active-start) 0%, var(--active-end) 100%);
+
   /* Dark-only tokens: reset so the other theme's value never inherits through :root or nesting */
   --frame: initial;
   --box-glow: initial;
@@ -560,5 +578,6 @@
     --shadow-subtle-nav-active: none;
     --shadow-subtle-chip: none;
     --shadow-subtle-workspace-card: none;
+    --block-glow: transparent;
   }
 }

@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "content": [
+    {
+      "type": "toggle",
+      "attrs": {
+        "id": "01a21930-b61e-7210-bbaa-8b01d3ffee18"
+      },
+      "content": [
+        {
+          "type": "toggleSummary",
+          "attrs": {
+            "id": "01a21930-b61e-7210-bbaa-8e8ba64ed64f"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Toggle summary"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "id": "01a21930-b62d-77d1-9058-80fa3bf5db3e"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "hidden body"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "id": "01a21930-b636-70e7-b814-3c5ca1dde853"
+          }
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "id": "01a21930-b637-7485-a357-0386266ff648"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "after the toggle"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "id": "01a21930-b61e-7210-bbaa-938258faafb1"
+          }
+        }
+      ]
+    }
+  ]
+}

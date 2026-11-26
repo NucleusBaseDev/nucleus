@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "content": [
+    {
+      "type": "videoEmbed",
+      "attrs": {
+        "id": "01a21930-ba50-7188-a267-1647e6aba1cc",
+        "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+      }
+    }
+  ]
+}
