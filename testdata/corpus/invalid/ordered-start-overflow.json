@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "content": [
+    {
+      "type": "orderedList",
+      "attrs": {
+        "id": "019a0000-0000-7000-8000-0000000000e1",
+        "start": 999999999
+      },
+      "content": [
+        {
+          "type": "listItem",
+          "attrs": {
+            "id": "019a0000-0000-7000-8000-0000000000c1"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "id": "019a0000-0000-7000-8000-0000000000d1"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "listItem",
+          "attrs": {
+            "id": "019a0000-0000-7000-8000-0000000000c2"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "id": "019a0000-0000-7000-8000-0000000000d2"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

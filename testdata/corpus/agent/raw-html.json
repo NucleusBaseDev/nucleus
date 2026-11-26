@@ -1,0 +1,30 @@
+{
+  "content": [
+    {
+      "content": [
+        {
+          "text": "Some bold and  inline, a",
+          "type": "text"
+        },
+        {
+          "type": "hardBreak"
+        },
+        {
+          "text": "break.",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    },
+    {
+      "content": [
+        {
+          "text": "bad link",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    }
+  ],
+  "schemaVersion": 1
+}

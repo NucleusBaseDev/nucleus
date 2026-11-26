@@ -1,0 +1,74 @@
+{
+  "content": [
+    {
+      "content": [
+        {
+          "content": [
+            {
+              "content": [
+                {
+                  "text": "Link",
+                  "type": "text"
+                }
+              ],
+              "type": "tableHeader"
+            },
+            {
+              "content": [
+                {
+                  "text": "Auto",
+                  "type": "text"
+                }
+              ],
+              "type": "tableHeader"
+            }
+          ],
+          "type": "tableRow"
+        },
+        {
+          "content": [
+            {
+              "content": [
+                {
+                  "marks": [
+                    {
+                      "attrs": {
+                        "href": "https://x.y",
+                        "title": "p|q"
+                      },
+                      "type": "link"
+                    }
+                  ],
+                  "text": "a",
+                  "type": "text"
+                }
+              ],
+              "type": "tableCell"
+            },
+            {
+              "content": [
+                {
+                  "marks": [
+                    {
+                      "attrs": {
+                        "href": "https://x.y/a|b",
+                        "title": ""
+                      },
+                      "type": "link"
+                    }
+                  ],
+                  "text": "https://x.y/a|b",
+                  "type": "text"
+                }
+              ],
+              "type": "tableCell"
+            }
+          ],
+          "type": "tableRow"
+        }
+      ],
+      "type": "table"
+    }
+  ],
+  "schemaVersion": 1
+}

@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "content": [
+    {
+      "type": "paragraph",
+      "attrs": {
+        "id": "new"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Inserted first."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "id": "019a0000-0000-7000-8000-0000000000d4"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Same   words here."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "id": "019a0000-0000-7000-8000-0000000000d5"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Other."
+        }
+      ]
+    }
+  ]
+}

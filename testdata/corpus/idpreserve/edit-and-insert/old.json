@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "content": [
+    {
+      "type": "heading",
+      "attrs": {
+        "id": "019a0000-0000-7000-8000-0000000000c1",
+        "level": 1
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Title"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "id": "019a0000-0000-7000-8000-0000000000c2"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "First paragraph."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "id": "019a0000-0000-7000-8000-0000000000c3"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Second paragraph."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "id": "019a0000-0000-7000-8000-0000000000c4"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Last."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "content": [
+    {
+      "attrs": {
+        "fileId": "019a0000-0000-7000-8000-00000000f003"
+      },
+      "type": "attachment"
+    },
+    {
+      "content": [
+        {
+          "text": "Still here after an unclosed directive.",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    },
+    {
+      "content": [
+        {
+          "content": [
+            {
+              "content": [
+                {
+                  "text": "and a list",
+                  "type": "text"
+                }
+              ],
+              "type": "paragraph"
+            }
+          ],
+          "type": "listItem"
+        }
+      ],
+      "type": "bulletList"
+    }
+  ],
+  "schemaVersion": 1
+}

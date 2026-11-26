@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "content": [
+    {
+      "type": "paragraph",
+      "attrs": {
+        "id": "019a0000-0000-7000-8000-0000000000f4"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Intro."
+        }
+      ]
+    },
+    {
+      "type": "attachment",
+      "attrs": {
+        "id": "019a0000-0000-7000-8000-0000000000f5",
+        "fileId": "019a0000-0000-7000-8000-00000000f010"
+      }
+    }
+  ]
+}

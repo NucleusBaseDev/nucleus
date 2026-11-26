@@ -1,0 +1,21 @@
+{
+  "content": [
+    {
+      "attrs": {
+        "alt": "A diagram",
+        "src": "https://example.com/d.png",
+        "title": "The title"
+      },
+      "type": "image"
+    },
+    {
+      "attrs": {
+        "alt": "",
+        "src": "nucleus://file/019a0000-0000-7000-8000-00000000f001",
+        "title": ""
+      },
+      "type": "image"
+    }
+  ],
+  "schemaVersion": 1
+}

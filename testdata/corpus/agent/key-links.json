@@ -1,0 +1,103 @@
+{
+  "content": [
+    {
+      "content": [
+        {
+          "text": "Fixed in ",
+          "type": "text"
+        },
+        {
+          "attrs": {
+            "issueId": "019a0000-0000-7000-8000-000000000007",
+            "text": "ENG-7"
+          },
+          "type": "issueRef"
+        },
+        {
+          "text": ", see ",
+          "type": "text"
+        },
+        {
+          "marks": [
+            {
+              "attrs": {
+                "href": "nucleus://issue/ENG-99",
+                "title": ""
+              },
+              "type": "link"
+            }
+          ],
+          "text": "ENG-99",
+          "type": "text"
+        },
+        {
+          "text": " and plain ENG-7.",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    },
+    {
+      "content": [
+        {
+          "text": "Read ",
+          "type": "text"
+        },
+        {
+          "attrs": {
+            "pageId": "019a0000-0000-7000-8000-0000000000a1",
+            "text": "the guide"
+          },
+          "type": "pageLink"
+        },
+        {
+          "text": " and ",
+          "type": "text"
+        },
+        {
+          "attrs": {
+            "blockId": "019a0000-0000-7000-8000-0000000000b1",
+            "pageId": "019a0000-0000-7000-8000-0000000000a1",
+            "text": "its intro"
+          },
+          "type": "sectionLink"
+        },
+        {
+          "text": "; ",
+          "type": "text"
+        },
+        {
+          "marks": [
+            {
+              "attrs": {
+                "href": "nucleus://page/Nope",
+                "title": ""
+              },
+              "type": "link"
+            }
+          ],
+          "text": "missing",
+          "type": "text"
+        },
+        {
+          "text": " stays a link.",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    },
+    {
+      "content": [
+        {
+          "attrs": {
+            "issueId": "019a0000-0000-7000-8000-000000000007",
+            "text": "ENG-7"
+          },
+          "type": "issueRef"
+        }
+      ],
+      "type": "paragraph"
+    }
+  ],
+  "schemaVersion": 1
+}

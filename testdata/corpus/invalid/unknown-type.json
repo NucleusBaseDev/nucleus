@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "content": [
+    {
+      "type": "paragraph",
+      "attrs": {
+        "id": "019a0000-0000-7000-8000-0000000000c1"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "x"
+        }
+      ]
+    },
+    {
+      "type": "mystery",
+      "attrs": {
+        "id": "019a0000-0000-7000-8000-0000000000c2"
+      }
+    }
+  ]
+}

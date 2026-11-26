@@ -1,0 +1,41 @@
+{
+  "content": [
+    {
+      "attrs": {
+        "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+      },
+      "type": "videoEmbed"
+    },
+    {
+      "attrs": {
+        "url": "https://vimeo.com/76979871"
+      },
+      "type": "videoEmbed"
+    },
+    {
+      "attrs": {
+        "url": "https://www.loom.com/share/abc123def456"
+      },
+      "type": "videoEmbed"
+    },
+    {
+      "content": [
+        {
+          "marks": [
+            {
+              "attrs": {
+                "href": "https://example.com/not-a-video",
+                "title": ""
+              },
+              "type": "link"
+            }
+          ],
+          "text": "https://example.com/not-a-video",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    }
+  ],
+  "schemaVersion": 1
+}

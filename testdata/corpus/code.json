@@ -1,0 +1,95 @@
+{
+  "content": [
+    {
+      "attrs": {
+        "language": "go"
+      },
+      "content": [
+        {
+          "text": "func main() {\n\tfmt.Println(\"tab indented\")   \n\n\n\t// two blank lines above\n}",
+          "type": "text"
+        }
+      ],
+      "type": "codeBlock"
+    },
+    {
+      "attrs": {
+        "language": ""
+      },
+      "content": [
+        {
+          "text": "a ``` fence inside",
+          "type": "text"
+        }
+      ],
+      "type": "codeBlock"
+    },
+    {
+      "attrs": {
+        "language": "mermaid"
+      },
+      "content": [
+        {
+          "text": "graph TD\n  A --\u003e B",
+          "type": "text"
+        }
+      ],
+      "type": "codeBlock"
+    },
+    {
+      "attrs": {
+        "language": ""
+      },
+      "type": "codeBlock"
+    },
+    {
+      "content": [
+        {
+          "content": [
+            {
+              "content": [
+                {
+                  "text": "in a list:",
+                  "type": "text"
+                }
+              ],
+              "type": "paragraph"
+            },
+            {
+              "attrs": {
+                "language": "sh"
+              },
+              "content": [
+                {
+                  "text": "\ttab\n  spaces\n",
+                  "type": "text"
+                }
+              ],
+              "type": "codeBlock"
+            }
+          ],
+          "type": "listItem"
+        }
+      ],
+      "type": "bulletList"
+    },
+    {
+      "content": [
+        {
+          "attrs": {
+            "language": ""
+          },
+          "content": [
+            {
+              "text": "quoted\n\n  indented",
+              "type": "text"
+            }
+          ],
+          "type": "codeBlock"
+        }
+      ],
+      "type": "blockquote"
+    }
+  ],
+  "schemaVersion": 1
+}

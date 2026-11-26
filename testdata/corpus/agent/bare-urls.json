@@ -1,0 +1,98 @@
+{
+  "content": [
+    {
+      "attrs": {
+        "url": "https://youtu.be/dQw4w9WgXcQ"
+      },
+      "type": "videoEmbed"
+    },
+    {
+      "content": [
+        {
+          "marks": [
+            {
+              "attrs": {
+                "href": "https://example.com/page",
+                "title": ""
+              },
+              "type": "link"
+            }
+          ],
+          "text": "https://example.com/page",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    },
+    {
+      "content": [
+        {
+          "text": "Visit ",
+          "type": "text"
+        },
+        {
+          "marks": [
+            {
+              "attrs": {
+                "href": "http://www.example.com",
+                "title": ""
+              },
+              "type": "link"
+            }
+          ],
+          "text": "www.example.com",
+          "type": "text"
+        },
+        {
+          "text": " or mail ",
+          "type": "text"
+        },
+        {
+          "marks": [
+            {
+              "attrs": {
+                "href": "mailto:bob@example.com",
+                "title": ""
+              },
+              "type": "link"
+            }
+          ],
+          "text": "bob@example.com",
+          "type": "text"
+        },
+        {
+          "text": " today.",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    },
+    {
+      "content": [
+        {
+          "text": "Not an embed: ",
+          "type": "text"
+        },
+        {
+          "marks": [
+            {
+              "attrs": {
+                "href": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                "title": ""
+              },
+              "type": "link"
+            }
+          ],
+          "text": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+          "type": "text"
+        },
+        {
+          "text": " in prose.",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    }
+  ],
+  "schemaVersion": 1
+}

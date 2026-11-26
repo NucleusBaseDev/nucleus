@@ -1,0 +1,35 @@
+{
+  "content": [
+    {
+      "content": [
+        {
+          "text": "Line one line two",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    },
+    {
+      "attrs": {
+        "language": ""
+      },
+      "content": [
+        {
+          "text": "code\n\nmore",
+          "type": "text"
+        }
+      ],
+      "type": "codeBlock"
+    },
+    {
+      "content": [
+        {
+          "text": "lone CR paragraph",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    }
+  ],
+  "schemaVersion": 1
+}

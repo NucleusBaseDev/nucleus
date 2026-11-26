@@ -1,0 +1,60 @@
+{
+  "content": [
+    {
+      "content": [
+        {
+          "content": [
+            {
+              "text": "Shown",
+              "type": "text"
+            }
+          ],
+          "type": "toggleSummary"
+        },
+        {
+          "content": [
+            {
+              "text": "Body.",
+              "type": "text"
+            }
+          ],
+          "type": "paragraph"
+        }
+      ],
+      "type": "toggle"
+    },
+    {
+      "content": [
+        {
+          "content": [
+            {
+              "text": "Inline ",
+              "type": "text"
+            },
+            {
+              "marks": [
+                {
+                  "type": "italic"
+                }
+              ],
+              "text": "summary",
+              "type": "text"
+            }
+          ],
+          "type": "toggleSummary"
+        },
+        {
+          "content": [
+            {
+              "text": "More.",
+              "type": "text"
+            }
+          ],
+          "type": "paragraph"
+        }
+      ],
+      "type": "toggle"
+    }
+  ],
+  "schemaVersion": 1
+}

@@ -1,0 +1,52 @@
+{
+  "content": [
+    {
+      "content": [
+        {
+          "attrs": {
+            "pageId": "019a0000-0000-7000-8000-0000000000a1",
+            "text": "Setup Guide"
+          },
+          "type": "pageLink"
+        }
+      ],
+      "type": "paragraph"
+    },
+    {
+      "content": [
+        {
+          "attrs": {
+            "blockId": "019a0000-0000-7000-8000-0000000000b1",
+            "pageId": "019a0000-0000-7000-8000-0000000000a1",
+            "text": "Setup Guide"
+          },
+          "type": "sectionLink"
+        }
+      ],
+      "type": "paragraph"
+    },
+    {
+      "content": [
+        {
+          "marks": [
+            {
+              "attrs": {
+                "href": "nucleus://page/Docs/Setup%20Guide#intro",
+                "title": ""
+              },
+              "type": "link"
+            }
+          ],
+          "text": "intro",
+          "type": "text"
+        },
+        {
+          "text": " stays a plain link.",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    }
+  ],
+  "schemaVersion": 1
+}

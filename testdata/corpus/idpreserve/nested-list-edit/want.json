@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "content": [
+    {
+      "type": "bulletList",
+      "attrs": {
+        "id": "019a0000-0000-7000-8000-0000000000e1"
+      },
+      "content": [
+        {
+          "type": "listItem",
+          "attrs": {
+            "id": "019a0000-0000-7000-8000-0000000000e2"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "id": "019a0000-0000-7000-8000-0000000000e3"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "one"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "listItem",
+          "attrs": {
+            "id": "019a0000-0000-7000-8000-0000000000e4"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "id": "019a0000-0000-7000-8000-0000000000e5"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "two, changed"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "listItem",
+          "attrs": {
+            "id": "019a0000-0000-7000-8000-0000000000e6"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "id": "019a0000-0000-7000-8000-0000000000e7"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "three"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "listItem",
+          "attrs": {
+            "id": "new"
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "id": "new"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "four"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

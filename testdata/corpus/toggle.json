@@ -1,0 +1,126 @@
+{
+  "content": [
+    {
+      "content": [
+        {
+          "content": [
+            {
+              "text": "Click ",
+              "type": "text"
+            },
+            {
+              "marks": [
+                {
+                  "type": "bold"
+                }
+              ],
+              "text": "here",
+              "type": "text"
+            }
+          ],
+          "type": "toggleSummary"
+        },
+        {
+          "content": [
+            {
+              "text": "Hidden paragraph.",
+              "type": "text"
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "content": [
+            {
+              "content": [
+                {
+                  "text": "Nested",
+                  "type": "text"
+                }
+              ],
+              "type": "toggleSummary"
+            },
+            {
+              "content": [
+                {
+                  "content": [
+                    {
+                      "content": [
+                        {
+                          "text": "inner list",
+                          "type": "text"
+                        }
+                      ],
+                      "type": "paragraph"
+                    }
+                  ],
+                  "type": "listItem"
+                }
+              ],
+              "type": "bulletList"
+            }
+          ],
+          "type": "toggle"
+        }
+      ],
+      "type": "toggle"
+    },
+    {
+      "content": [
+        {
+          "content": [
+            {
+              "content": [
+                {
+                  "text": "a list item",
+                  "type": "text"
+                }
+              ],
+              "type": "paragraph"
+            },
+            {
+              "content": [
+                {
+                  "content": [
+                    {
+                      "text": "Toggle in a list",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "toggleSummary"
+                },
+                {
+                  "content": [
+                    {
+                      "text": "body",
+                      "type": "text"
+                    }
+                  ],
+                  "type": "paragraph"
+                }
+              ],
+              "type": "toggle"
+            }
+          ],
+          "type": "listItem"
+        }
+      ],
+      "type": "bulletList"
+    },
+    {
+      "content": [
+        {
+          "content": [
+            {
+              "text": "Empty",
+              "type": "text"
+            }
+          ],
+          "type": "toggleSummary"
+        }
+      ],
+      "type": "toggle"
+    }
+  ],
+  "schemaVersion": 1
+}

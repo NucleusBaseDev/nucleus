@@ -1,0 +1,67 @@
+{
+  "content": [
+    {
+      "attrs": {
+        "type": "TIP"
+      },
+      "content": [
+        {
+          "content": [
+            {
+              "text": "lower-case marker",
+              "type": "text"
+            }
+          ],
+          "type": "paragraph"
+        }
+      ],
+      "type": "callout"
+    },
+    {
+      "content": [
+        {
+          "content": [
+            {
+              "text": "[!UNKNOWN] stays a quote",
+              "type": "text"
+            }
+          ],
+          "type": "paragraph"
+        }
+      ],
+      "type": "blockquote"
+    },
+    {
+      "content": [
+        {
+          "text": "an unknown directive keeps its content",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    },
+    {
+      "content": [
+        {
+          "marks": [
+            {
+              "attrs": {
+                "href": "https://example.com/i.png",
+                "title": ""
+              },
+              "type": "link"
+            }
+          ],
+          "text": "inline image",
+          "type": "text"
+        },
+        {
+          "text": " in text",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    }
+  ],
+  "schemaVersion": 1
+}

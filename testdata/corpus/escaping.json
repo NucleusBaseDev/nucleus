@@ -1,0 +1,68 @@
+{
+  "content": [
+    {
+      "content": [
+        {
+          "text": "Stars * and _lone_ underscores, snake_case, [brackets], \u003ctag\u003e, a ` tick, a \\ slash, a ~ tilde.",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    },
+    {
+      "content": [
+        {
+          "text": "a = b but a == b, 50% \u0026 co, \u0026amp; stays literal, bob@example.com, https://example.com and www.example.com.",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    },
+    {
+      "content": [
+        {
+          "text": "# not a heading",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    },
+    {
+      "content": [
+        {
+          "text": "- not a list",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    },
+    {
+      "content": [
+        {
+          "text": "1. not a list",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    },
+    {
+      "content": [
+        {
+          "text": "\u003e not a quote",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    },
+    {
+      "content": [
+        {
+          "text": ":::not a directive",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    }
+  ],
+  "schemaVersion": 1
+}
