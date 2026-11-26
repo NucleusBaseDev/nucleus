@@ -48,8 +48,8 @@ export function Logo({ size = 22, label, className }: { size?: number; label?: s
  * Mark + NUCLEUS wordmark (typography.wordmark), 0.4 x mark size apart
  * (logo-mark.clear-space). The 0.25 x mark size (at least 4px) empty zone
  * around the lockup is a minimum the container keeps (the box padding does),
- * so the lockup itself sits flush with the content edge. The text stays "Nucleus" for
- * assistive tech; CSS sets it uppercase.
+ * so the lockup itself sits flush with the content edge. The text stays
+ * "Nucleus" for assistive tech; CSS sets it uppercase.
  */
 export function Lockup({ size = 22 }: { size?: number }) {
   return (
