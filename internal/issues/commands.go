@@ -46,6 +46,8 @@ type orgCmd struct {
 	OrgID string `json:"orgId"`
 
 	affected []pipeline.ItemRef
+	// The trees the handler stored, handed to the derived-data step (AD-24).
+	pipeline.ContentWrites
 }
 
 func (c *orgCmd) File() pipeline.FileRef                          { return pipeline.OrgFile(c.OrgID) }
@@ -226,6 +228,27 @@ func (r issueResult) Finalize(ctx context.Context, tx pipeline.Tx) (any, error) 
 	return liveIssue(ctx, port(tx), r.id)
 }
 
+// IssueWritten is the result of a description write (issues.CreateIssue,
+// issues.UpdateDescription): the issue's row and the items whose link reads
+// the write changed, so clients refresh only those.
+type IssueWritten struct {
+	Issue
+	LinksChanged []pipeline.ItemRef `json:"linksChanged,omitempty"`
+}
+
+type contentResult struct {
+	id string
+	w  *pipeline.ContentWrites
+}
+
+func (r contentResult) Finalize(ctx context.Context, tx pipeline.Tx) (any, error) {
+	i, err := liveIssue(ctx, port(tx), r.id)
+	if err != nil {
+		return nil, err
+	}
+	return IssueWritten{Issue: i, LinksChanged: r.w.Changed(pipeline.DerivedLinks)}, nil
+}
+
 // ProjectResult is issues.CreateProject's result: the project with its
 // statuses and types.
 type ProjectResult struct {
@@ -326,16 +349,18 @@ func createProject(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Creat
 
 // ---- issues.CreateIssue -----------------------------------------------------
 
-// CreateIssue creates an issue in a project with the next number. It is
-// idempotent by IssueID (AD-13): the same issue comes back with its key,
-// and no second number is taken.
+// CreateIssue creates an issue in a project with the next number and an
+// optional description tree (an empty one otherwise). It is idempotent by
+// IssueID (AD-13): the same issue comes back with its key, and no second
+// number is taken.
 type CreateIssue struct {
 	orgCmd
-	IssueID   string `json:"issueId"`
-	ProjectID string `json:"projectId"`
-	Title     string `json:"title"`
-	StatusID  string `json:"statusId,omitempty"`
-	TypeID    string `json:"typeId,omitempty"`
+	IssueID     string          `json:"issueId"`
+	ProjectID   string          `json:"projectId"`
+	Title       string          `json:"title"`
+	StatusID    string          `json:"statusId,omitempty"`
+	TypeID      string          `json:"typeId,omitempty"`
+	Description json.RawMessage `json:"description,omitempty"`
 }
 
 func (c *CreateIssue) Action() string        { return CmdCreateIssue }
@@ -361,6 +386,12 @@ func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateI
 		return nil, err
 	} else if exists && i.ProjectID == c.ProjectID {
 		return issueResult{i.ID}, nil
+	}
+	description := emptyDoc
+	if !absent(c.Description) {
+		if description, err = canonicalContent(c.Description); err != nil {
+			return nil, err
+		}
 	}
 	if used, err := p.IssueIDUsed(ctx, c.IssueID); err != nil {
 		return nil, err
@@ -399,13 +430,14 @@ func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateI
 	if status.Category == CategoryDone {
 		i.DoneAt = &t
 	}
-	if err := p.InsertIssue(ctx, i, emptyDoc); err != nil {
+	if err := p.InsertIssue(ctx, i, description); err != nil {
 		return nil, err
 	}
 	// The project's row changed too: its counter moved on.
 	c.changed(KindIssue, i.ID)
 	c.changed(KindProject, pr.ID)
-	return issueResult{i.ID}, nil
+	c.Wrote(pipeline.ItemRef{Kind: KindIssue, ID: i.ID}, description)
+	return contentResult{i.ID, &c.ContentWrites}, nil
 }
 
 func validStatuses(statuses []Status) []map[string]any {
@@ -582,7 +614,8 @@ func updateDescription(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *U
 		return nil, err
 	}
 	c.changed(KindIssue, i.ID)
-	return issueResult{i.ID}, nil
+	c.Wrote(pipeline.ItemRef{Kind: KindIssue, ID: i.ID}, content)
+	return contentResult{i.ID, &c.ContentWrites}, nil
 }
 
 // ---- revision steps ---------------------------------------------------------

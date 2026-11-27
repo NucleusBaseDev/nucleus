@@ -135,10 +135,13 @@ const orgIndexRoute = createRoute({
 const pageRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: 'page/$pageId',
+  // ?heading=<block id>: a section link's heading to scroll to.
+  validateSearch: (s: Record<string, unknown>): { heading?: string } => (typeof s.heading === 'string' ? { heading: s.heading } : {}),
   component: function PageRoute() {
     const { pageId } = pageRoute.useParams()
+    const { heading } = pageRoute.useSearch()
     // A new screen per page: autosave state never crosses pages.
-    return <PageScreen key={pageId} pageId={pageId} />
+    return <PageScreen key={pageId} pageId={pageId} heading={heading} />
   },
 })
 

@@ -7,6 +7,7 @@ import { queryOptions, type QueryClient } from '@tanstack/react-query'
 import type { Doc } from '../editor/schema/model'
 import { ApiError, command, getPage, getTree, newId, tabId, type FolderJSON, type PageMetaJSON } from './client'
 import { ISSUE_CONFLICT, IssuesData } from './issues'
+import { LinksData } from './links'
 import { idbOutbox, type Outbox, type OutboxEntry } from './outbox'
 import { CommandQueue, webLocks, type TabLocks, type Transport } from './queue'
 
@@ -118,6 +119,8 @@ export class KbData {
   readonly queue: CommandQueue
   /** Projects and issues share the one queue (AD-16). */
   readonly issues: IssuesData
+  /** Links, backlinks and the title index ride the same queue. */
+  readonly links: LinksData
   /** Per page: the content_revision this tab's tree is based on (last acknowledged). */
   private acked = new Map<string, number>()
   private stale = new Map<string, Stale>()
@@ -144,6 +147,7 @@ export class KbData {
     })
     this.registerHandlers()
     this.issues = new IssuesData(qc, this.queue, this.outbox)
+    this.links = new LinksData(qc, this.queue)
     this.queue.subscribe(() => this.notify())
     // Back online: waiting commands go now rather than at their next backoff.
     if (typeof window !== 'undefined') window.addEventListener('online', () => this.queue.retryNow())
@@ -212,6 +216,7 @@ export class KbData {
     this.saveErrors.clear()
     this.savedAt.clear()
     this.issues.clear()
+    this.links.clear()
     this.notify()
   }
 

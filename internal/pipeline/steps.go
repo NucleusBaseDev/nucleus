@@ -63,8 +63,8 @@ type Auditor interface {
 }
 
 // Hooks holds the step implementations. A nil field is a no-op, except
-// Revisions, whose default runs the per-kind steps registered with
-// RegisterRevisions.
+// Revisions and Derived, whose defaults run the per-kind steps registered
+// with RegisterRevisions and RegisterDerived.
 type Hooks struct {
 	Guards    []Guard
 	Revisions Revisions
@@ -83,7 +83,6 @@ func (noop) PreWrite(context.Context, Tx, *Call) error                  { return
 func (noop) Record(context.Context, Tx, *Call, ItemRef) error           { return nil }
 func (noop) Append(context.Context, Tx, *Call, ItemRef) error           { return nil }
 func (noop) AppendInstance(context.Context, Tx, *Call) error            { return nil }
-func (noop) Update(context.Context, Tx, *Call, []ItemRef) error         { return nil }
 func (noopActivity) Record(context.Context, Tx, *Call, []ItemRef) error { return nil }
 func (noopAuditor) Record(context.Context, Tx, *Call, string) error     { return nil }
 
@@ -104,7 +103,7 @@ func (h Hooks) withDefaults() Hooks {
 		h.Activity = noopActivity{}
 	}
 	if h.Derived == nil {
-		h.Derived = noop{}
+		h.Derived = kindDerived{}
 	}
 	if h.Auditor == nil {
 		h.Auditor = noopAuditor{}

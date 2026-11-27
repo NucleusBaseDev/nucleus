@@ -241,3 +241,49 @@ export const getIssues = (orgId: string, projectId: string, cursor?: string, sig
 /** GET /api/v1/o/{orgId}/issue/{KEY}: one issue by key (case-insensitive) with its description. */
 export const getIssueByKey = (orgId: string, key: string, signal?: AbortSignal) =>
   getJSON<IssueViewJSON>(`/api/v1/o/${enc(orgId)}/issue/${enc(key)}`, signal)
+
+// ---- links (story 8) --------------------------------------------------------
+
+/** A page as link lists and the title index show it; `path` is "{workspace} / {folders…}". */
+export type PageSummaryJSON = { id: string; name: string; path: string; workspaceId: string; folderId: string }
+export type StatusSummaryJSON = { id: string; name: string; category: StatusCategory }
+export type IssueSummaryJSON = { id: string; key: string; title: string; projectId: string; projectName: string; status: StatusSummaryJSON }
+export type LinkOrigin = 'content' | 'explicit'
+
+export type BacklinksJSON = {
+  pageId: string
+  issues: (IssueSummaryJSON & { linkedAt: string; origin: LinkOrigin })[]
+  pages: (PageSummaryJSON & { linkedAt: string })[]
+  linksOut: { kind: 'page' | 'issue'; page?: PageSummaryJSON; issue?: IssueSummaryJSON; targetBlockId?: string; linkedAt: string }[]
+  /** A list stopped at the server's cap (1,000). */
+  truncated?: boolean
+}
+
+export type LinkedPageJSON = PageSummaryJSON & { linkedAt: string; content: boolean; explicit: boolean; linkId?: string }
+export type IssueLinksJSON = { issueId: string; outgoing: LinkedPageJSON[]; incoming: LinkedPageJSON[]; truncated?: boolean }
+
+export type IssueTitleJSON = { id: string; key: string; title: string; statusCategory: StatusCategory; statusName: string; projectId: string }
+export type ProjectSummaryJSON = { id: string; name: string; keyPrefix: string; workspaceId: string }
+export type TitlesJSON = { pages: PageSummaryJSON[]; issues: IssueTitleJSON[]; projects: ProjectSummaryJSON[] }
+
+export type LinkJSON = {
+  id: string
+  origin: LinkOrigin
+  sourceKind: 'page' | 'issue'
+  sourceId: string
+  targetKind: 'page' | 'issue'
+  targetId: string
+  createdBy: string
+  createdAt: string
+}
+
+/** GET /api/v1/o/{orgId}/pages/{pageId}/backlinks: linked issues and pages, and the page's links out. */
+export const getBacklinks = (orgId: string, pageId: string, signal?: AbortSignal) =>
+  getJSON<BacklinksJSON>(`/api/v1/o/${enc(orgId)}/pages/${enc(pageId)}/backlinks`, signal)
+
+/** GET /api/v1/o/{orgId}/issues/{issueId}/links: pages the issue links to and pages linking to it. */
+export const getIssueLinks = (orgId: string, issueId: string, signal?: AbortSignal) =>
+  getJSON<IssueLinksJSON>(`/api/v1/o/${enc(orgId)}/issues/${enc(issueId)}/links`, signal)
+
+/** GET /api/v1/o/{orgId}/titles: the title index of every accessible page and issue (AD-24). */
+export const getTitles = (orgId: string, signal?: AbortSignal) => getJSON<TitlesJSON>(`/api/v1/o/${enc(orgId)}/titles`, signal)

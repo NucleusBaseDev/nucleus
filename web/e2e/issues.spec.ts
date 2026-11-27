@@ -64,6 +64,20 @@ test.describe('basic issues', () => {
     await expect(dialog.getByTestId('prefix-error')).toContainText('already used')
   })
 
+  test('with many projects the dropdown scrolls its list and keeps New project reachable', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    for (let n = 0; n < 25; n++) await createProject(page.request, org, `Many ${n}`)
+    await page.goto(`/o/${org.orgId}`)
+    const rail = await openRail(page)
+    await rail.getByTestId('project-dropdown').click()
+    const menu = page.locator('.project-menu')
+    const box = (await menu.boundingBox())!
+    expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+    await expect(page.getByTestId('new-project')).toBeInViewport()
+    await page.getByRole('menuitem', { name: 'New project' }).click()
+    await expect(page.getByTestId('new-project-dialog')).toBeVisible()
+  })
+
   test('quick-add shows issues at once, then their keys; status change celebrates done', async ({ page }) => {
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Quick')

@@ -100,6 +100,7 @@ export class CommandQueue {
   private list: OutboxEntry[] = []
   private handlers = new Map<string, CommandHandler>()
   private listeners = new Set<() => void>()
+  private ackListeners = new Set<(e: OutboxEntry, result: unknown) => void>()
   private userId: string | undefined
   private running = false
   private paused = false
@@ -250,6 +251,14 @@ export class CommandQueue {
     this.listeners.add(fn)
     return () => {
       this.listeners.delete(fn)
+    }
+  }
+
+  /** Called after every acknowledged command, once its own handler ran (derived reads refresh on it). */
+  onAcked(fn: (e: OutboxEntry, result: unknown) => void) {
+    this.ackListeners.add(fn)
+    return () => {
+      this.ackListeners.delete(fn)
     }
   }
 
@@ -423,6 +432,7 @@ export class CommandQueue {
         if (this.userId !== userId || !this.list.includes(e)) return
         this.remove(e)
         h?.acked?.(e, result)
+        for (const l of this.ackListeners) l(e, result)
         this.notify()
         this.pump()
       },

@@ -24,6 +24,7 @@ import (
 	httpadapter "github.com/NucleusBaseDev/nucleus/internal/adapter/http"
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
+	"github.com/NucleusBaseDev/nucleus/internal/links"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/sideeffect"
@@ -187,6 +188,7 @@ func serve(args []string, stdout, stderr io.Writer) error {
 			Logger: log, Dispatcher: d, Org: org.NewReader(orgStore), Seen: sink,
 			KB:     kb.NewReader(sqlite.NewKBStore(store)),
 			Issues: issues.NewReader(sqlite.NewIssuesStore(store)),
+			Links:  links.NewReader(sqlite.NewLinksStore(store)),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,

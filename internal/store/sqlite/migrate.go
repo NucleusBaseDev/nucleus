@@ -4,21 +4,64 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
+	"github.com/NucleusBaseDev/nucleus/internal/links"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
 // goSteps run after a migration's SQL, in its transaction, for work SQL
 // cannot do the way the domain does it.
 var goSteps = map[pipeline.FileKind]map[int]func(ctx context.Context, tx *sql.Tx) error{
-	pipeline.FileOrg: {3: refoldFolderNames},
+	pipeline.FileOrg: {3: refoldFolderNames, 5: backfillLinks},
+}
+
+// backfillLinks derives the content links of every page and issue
+// description stored before the link table existed (story 8), with the
+// links module's own rules. A file without its org row (a create in
+// progress) holds nothing to derive.
+func backfillLinks(ctx context.Context, tx *sql.Tx) error {
+	var orgID string
+	err := tx.QueryRowContext(ctx, `SELECT org_id FROM org LIMIT 1`).Scan(&orgID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var items []links.BackfillItem
+	for _, q := range []struct{ kind, sql string }{
+		{links.KindPage, `SELECT page_id, created_by, content FROM page WHERE org_id = ?`},
+		{links.KindIssue, `SELECT issue_id, created_by, description FROM issue WHERE org_id = ?`},
+	} {
+		rows, err := tx.QueryContext(ctx, q.sql, orgID)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			it := links.BackfillItem{Kind: q.kind}
+			var content string
+			if err := rows.Scan(&it.ID, &it.CreatedBy, &content); err != nil {
+				rows.Close()
+				return err
+			}
+			it.Content = json.RawMessage(content)
+			items = append(items, it)
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+	}
+	return links.Backfill(ctx, linksSQL{q: tx, orgID: orgID}, items, time.Now().UTC())
 }
 
 // refoldFolderNames sets every folder's name_fold with kb.FoldName.

@@ -1,13 +1,18 @@
+import { Extension, type Editor } from '@tiptap/core'
+import { NodeSelection, Plugin } from '@tiptap/pm/state'
 import { EditorContent, useEditor } from '@tiptap/react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { SmoothCaret } from './Caret'
 import { EditorKeys } from './keys'
+import { LinkPicker, type LinkPick } from './LinkPicker'
+import { EditorLinksContext, OPEN_LINK_PICKER, type EditorLinks, type OpenLinkPicker } from './links'
 import { docToEditor, editorToDoc } from './mapping'
 import { schemaExtensions } from './schema'
 import type { Doc } from './schema/model'
 import { SlashCommand } from './slash'
 import { SlashMenu } from './SlashMenu'
 import { Toolbar } from './Toolbar'
+import { useRelayout } from './useRelayout'
 import { withNodeViews } from './views'
 import './editor.css'
 
@@ -18,15 +23,62 @@ export interface NucleusEditorProps {
   onChange?: (read: () => Doc) => void
   /** Accessible name of the text area. */
   label: string
+  /**
+   * Resolves and inserts inline references: live chips, the `/` menu's
+   * Link to page and Link to issue, and the toolbar's Issue button. Read
+   * once, when the editor starts.
+   */
+  links?: EditorLinks
+  /** A block id to scroll into view once the editor starts (a section link's heading); ignored when absent. */
+  scrollToBlock?: string
 }
+
+const CHIPS = new Set(['pageLink', 'sectionLink', 'issueRef'])
+
+/** Each editor's links, for its key handling. */
+const editorLinks = new WeakMap<Editor, EditorLinks>()
+
+/**
+ * Enter on a selected chip opens its target (nothing for a missing one).
+ * Handled on the DOM keydown, ahead of ProseMirror: Chrome on Android drops
+ * Enter keydowns before keymaps run.
+ */
+const ChipKeys = Extension.create({
+  name: 'chipKeys',
+  addProseMirrorPlugins() {
+    const editor = this.editor
+    return [
+      new Plugin({
+        props: {
+          handleDOMEvents: {
+            keydown: (view, event) => {
+              if ((event.key !== 'Enter' && event.keyCode !== 13) || event.shiftKey) return false
+              const sel = view.state.selection
+              const links = editorLinks.get(editor)
+              if (!(sel instanceof NodeSelection) || !CHIPS.has(sel.node.type.name) || !links) return false
+              event.preventDefault()
+              const dom = view.nodeDOM(sel.from)
+              if (dom instanceof HTMLElement && dom.hasAttribute('data-missing')) return true
+              const a = sel.node.attrs
+              if (sel.node.type.name === 'issueRef') links.open({ kind: 'issue', id: a.issueId as string })
+              else links.open({ kind: 'page', id: a.pageId as string, blockId: (a.blockId as string | undefined) ?? undefined })
+              return true
+            },
+          },
+        },
+      }),
+    ]
+  },
+})
 
 /**
  * The Nucleus editor (FR-22..27): one continuous TipTap surface whose JSON
  * is the internal/doc tree, with the `/` menu, the floating toolbar, block
- * handles on tables, images, code, attachments and embeds, and the smooth
- * caret. No chrome while reading or typing.
+ * handles on tables, images, code, attachments and embeds, the smooth
+ * caret, and (with links) live reference chips and the page and issue
+ * pickers. No chrome while reading or typing.
  */
-export function NucleusEditor({ initial, onChange, label }: NucleusEditorProps) {
+export function NucleusEditor({ initial, onChange, label, links, scrollToBlock }: NucleusEditorProps) {
   const host = useRef<HTMLDivElement>(null)
   const change = useRef(onChange)
   useEffect(() => {
@@ -34,7 +86,13 @@ export function NucleusEditor({ initial, onChange, label }: NucleusEditorProps) 
   }, [onChange])
 
   const editor = useEditor({
-    extensions: [...withNodeViews(schemaExtensions()), SlashCommand, EditorKeys, SmoothCaret],
+    extensions: [
+      ...withNodeViews(schemaExtensions()),
+      SlashCommand.configure({ links: !!links }),
+      EditorKeys,
+      SmoothCaret,
+      ChipKeys,
+    ],
     content: docToEditor(initial),
     editorProps: {
       attributes: {
@@ -48,11 +106,119 @@ export function NucleusEditor({ initial, onChange, label }: NucleusEditorProps) 
     onUpdate: ({ editor: e }) => change.current?.(() => editorToDoc(e.getJSON())),
   })
 
-  return (
+  useEffect(() => {
+    if (!editor) return
+    if (links) editorLinks.set(editor, links)
+    else editorLinks.delete(editor)
+  }, [editor, links])
+
+  // A section link's heading: scrolled to each time it changes (another
+  // section link to the open page); a heading that is gone leaves the page
+  // where it is (at its top when just opened).
+  const scrolled = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (!editor || !scrollToBlock || scrolled.current === scrollToBlock) return
+    scrolled.current = scrollToBlock
+    let at = -1
+    editor.state.doc.descendants((n, pos) => {
+      if (at >= 0) return false
+      if (n.attrs.id === scrollToBlock) at = pos
+      return at < 0
+    })
+    if (at < 0) return
+    const dom = editor.view.nodeDOM(at)
+    if (dom instanceof HTMLElement) {
+      requestAnimationFrame(() => {
+        dom.scrollIntoView({ block: 'start' })
+        dom.setAttribute('data-target', '')
+        setTimeout(() => dom.removeAttribute('data-target'), 1600)
+      })
+    }
+  }, [editor, scrollToBlock])
+
+  const body = (
     <div className="nucleus-editor" ref={host}>
       <EditorContent editor={editor} className="nucleus-editor-content" />
-      {editor && <Toolbar editor={editor} host={host} />}
+      {editor && <Toolbar editor={editor} host={host} links={!!links} />}
       {editor && <SlashMenu editor={editor} host={host} />}
+      {editor && links && <EditorPicker editor={editor} host={host} links={links} />}
     </div>
+  )
+  return links ? <EditorLinksContext.Provider value={links}>{body}</EditorLinksContext.Provider> : body
+}
+
+type Open = OpenLinkPicker & { from: number; to: number }
+
+/** The page or issue picker opened from the `/` menu or the toolbar, anchored at the caret; Enter inserts a chip. */
+function EditorPicker({ editor, host, links }: { editor: Editor; host: RefObject<HTMLDivElement | null>; links: EditorLinks }) {
+  const [open, setOpen] = useState<Open | null>(null)
+  const [pos, setPos] = useState<{ left: number; top: number; above: boolean } | null>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const relayout = useRelayout(host, !!open)
+
+  useEffect(() => {
+    const dom = editor.view.dom
+    const onOpen = (e: Event) => {
+      const d = (e as CustomEvent<OpenLinkPicker>).detail
+      const { from, to } = editor.state.selection
+      setOpen({ ...d, from, to })
+    }
+    dom.addEventListener(OPEN_LINK_PICKER, onOpen)
+    return () => dom.removeEventListener(OPEN_LINK_PICKER, onOpen)
+  }, [editor])
+
+  useLayoutEffect(() => {
+    if (!open || !host.current || !box.current) {
+      setPos(null)
+      return
+    }
+    const b = host.current.getBoundingClientRect()
+    const c = editor.view.coordsAtPos(Math.min(open.from, editor.state.doc.content.size))
+    const w = box.current.offsetWidth
+    const h = box.current.offsetHeight
+    const above = c.bottom + 8 + h > window.innerHeight && c.top - 8 - h >= 0
+    const top = above ? c.top - b.top - 8 - h : c.bottom - b.top + 8
+    setPos({ left: Math.max(0, Math.min(c.left - b.left, b.width - w)), top, above })
+  }, [open, editor, host, relayout])
+
+  if (!open) return null
+
+  const close = (refocus = true) => {
+    setOpen(null)
+    if (refocus && !editor.isDestroyed) {
+      editor.view.focus()
+      editor.commands.setTextSelection(Math.min(open.to, editor.state.doc.content.size))
+    }
+  }
+  const insert = (p: LinkPick) => {
+    const node =
+      p.kind === 'issue'
+        ? { type: 'issueRef', attrs: { issueId: p.issue.id, text: p.issue.key } }
+        : p.kind === 'section'
+          ? { type: 'sectionLink', attrs: { pageId: p.page.id, blockId: p.heading.id, text: p.heading.text } }
+          : { type: 'pageLink', attrs: { pageId: p.page.id, text: p.page.name } }
+    setOpen(null)
+    const size = editor.state.doc.content.size
+    editor
+      .chain()
+      .focus()
+      .insertContentAt({ from: Math.min(open.from, size), to: Math.min(open.to, size) }, [node, { type: 'text', text: ' ' }])
+      .run()
+  }
+
+  return (
+    <LinkPicker
+      mode={open.mode}
+      links={links}
+      initialQuery={open.query ?? ''}
+      sections={open.mode === 'page'}
+      onPick={insert}
+      onClose={(how) => close(how === 'cancel')}
+      pickerRef={box}
+      className="nucleus-link-picker"
+      // Unplaced, it is transparent rather than hidden, so its field can take focus at once.
+      style={pos ? { left: pos.left, top: pos.top } : { left: 0, top: 0, opacity: 0 }}
+      data-above={pos?.above}
+    />
   )
 }

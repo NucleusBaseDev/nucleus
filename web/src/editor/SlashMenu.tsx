@@ -1,7 +1,7 @@
 import type { Editor } from '@tiptap/core'
 import { useEditorState } from '@tiptap/react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { filterSlashItems, runSlashItem, setSlashIndex, slashKey, type SlashItem } from './slash'
+import { filterSlashItems, linksOn, runSlashItem, setSlashIndex, slashKey, type SlashItem } from './slash'
 import { useRelayout } from './useRelayout'
 
 /**
@@ -15,7 +15,7 @@ export function SlashMenu({ editor, host }: { editor: Editor; host: RefObject<HT
   const menu = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number; above: boolean } | null>(null)
   const relayout = useRelayout(host, !!s?.active)
-  const items = s?.active ? filterSlashItems(s.query, editor.state) : []
+  const items = s?.active ? filterSlashItems(s.query, editor.state, linksOn(editor)) : []
   const optionId = (i: number) => `${listId}-opt-${i}`
   const current = items[s?.index ?? 0]
 

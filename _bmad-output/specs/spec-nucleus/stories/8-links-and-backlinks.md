@@ -2,7 +2,8 @@
 title: 'Links and backlinks'
 type: 'feature'
 created: '2026-11-27'
-status: 'ready-for-dev'
+status: 'done'
+baseline_commit: '3c080b5babdbfb200782a78ca4b3bc2b919074b6'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -97,11 +98,11 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `internal/links` + derived hook registry + doc reference walker + migration + routes.
-- [ ] Go tests -- every server matrix row, only-changed-blocks derivation, explicit links survive autosave, cross-org isolation, title index access filtering.
-- [ ] Web data -- title index, backlinks/links queries, link commands with rollback; vitest.
-- [ ] Editor pickers and live chips; Backlinks panel; issue Linked pages.
-- [ ] Playwright (desktop + phone-touch) -- link a page from an issue description and see it on the page's Backlinks; page→page; explicit link and remove; rename keeps chips; done chip struck; section link scrolls.
+- [x] `internal/links` + derived hook registry + doc reference walker + migration + routes.
+- [x] Go tests -- every server matrix row, only-changed-blocks derivation, explicit links survive autosave, cross-org isolation, title index access filtering.
+- [x] Web data -- title index, backlinks/links queries, link commands with rollback; vitest.
+- [x] Editor pickers and live chips; Backlinks panel; issue Linked pages.
+- [x] Playwright (desktop + phone-touch) -- link a page from an issue description and see it on the page's Backlinks; page→page; explicit link and remove; rename keeps chips; done chip struck; section link scrolls.
 
 **Acceptance Criteria:**
 - Given a *Squats* page and two workout issues whose descriptions link it, when the page opens, then its Backlinks lists both issues with key, title and status.
@@ -118,3 +119,25 @@ context:
 ## Spec Change Log
 
 ## Review Triage Log
+| # | Layer | Finding | Verdict | Evidence | Route |
+|---|-------|---------|---------|----------|-------|
+| 1 | blind | Adding a chip to a block re-dates the other links in that block | medium | `ReplaceDerived` replaces all rows of a changed block with `now()`; drives the date sort | patch: diff per row |
+| 2 | blind, vg | Existing content (stories 6–7) gets no link rows until saved again | medium | migration creates an empty table; Backlinks empty on upgraded data | patch: one-off backfill in the migration step |
+| 3 | blind | Issue→issue content rows stored but never shown | low | future typed/mention links will read them; harmless | reject |
+| 4 | blind | Section link to a deleted heading looks valid; renamed heading keeps old label; Links out lacks `targetBlockId` | medium | no existence check | patch |
+| 5 | blind, edge | Second section link to the open page doesn't scroll | medium | one-shot `scrolled` flag, screen keyed by page only | patch |
+| 6 | blind, edge, vg | New issue's chip shows Missing; clicking an un-indexed issue chip does nothing | medium | `useIndexedIssue` lacks the row fallback `useIndexedPage` has | patch |
+| 7 | blind, edge | 1,000-row link cap silent and applied before filtering; title index unbounded | low | v0 sizes are far below; signal `truncated` is direct | patch (truncated flag; filter before limit) |
+| 8 | blind | Explicit links can't be removed from the page side; origin not shown | low | spec puts removal on the issue view | reject |
+| 9 | blind, edge | Unlink and undo fail once an end is hidden | low | no trash or KB disable yet; ItemExists check is direct | patch |
+| 10 | blind | Every autosave refetches all link reads | medium | invalidates every backlinks/issueLinks query per save | patch: server reports whether links changed |
+| 11 | blind | `ContentSource` holds one tree; helper code copied into kb and issues; `isUUIDv7` copied | low | shared pipeline helper is direct | patch |
+| 12 | blind, vg | Test gaps: sleep-based clock, same-block add, missing heading, invalid description on create, Unlink over HTTP, origin both-links, in-tab invalidation for issue writes, toolbar Issue flow, Enter on chip | medium | listed paths unverified | patch |
+| 13 | blind | Small: nil-error message, `link_taken` by string match, chip `onKeyDown` dead, heading filter folding, garbled comment | low | direct | patch |
+| 14 | edge | `/titles` returns 200 for a missing or unreadable org | low | inconsistent with the other routes | patch |
+| 15 | edge | Enter on a missing chip navigates | low | click is guarded | patch |
+| 16 | edge | Toolbar Issue button on multi-block or code selection merges or drops blocks | medium | `insertContentAt` replaces the range | patch |
+| 17 | edge | Heading fetch failure reads as "No headings" | low | direct | patch |
+| 18 | edge | Link page pick silently no-ops when the page isn't cached | low | direct | patch |
+| 19 | edge | CreateIssue replay with invalid description returns validation | low | check existence first | patch |
+| 20 | builder | First `/` on a brand-new page doesn't open the menu; Enter in the `/` menu doesn't pick on Android | high | reported by the builder; e2e works around both | patch |

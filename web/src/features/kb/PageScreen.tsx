@@ -7,6 +7,8 @@ import { NucleusEditor } from '../../editor/Editor'
 import type { Doc } from '../../editor/schema/model'
 import { announce } from '../../ui/announce'
 import { BrandedLoader } from '../../ui/BrandedLoader'
+import { BacklinksPanel } from '../links/BacklinksPanel'
+import { useEditorLinksFor } from '../links/editorLinks'
 import { useKbContext } from './context'
 import { takeTitleFocus } from './treeUi'
 
@@ -15,13 +17,17 @@ export const AUTOSAVE_MS = 600
 
 /**
  * A KB page (DESIGN Editor & KB): the location path, the page name as the
- * display title (editing it renames the page), the story 4 editor and the
- * Save status. Edits autosave through the command queue; a stale save
- * pauses autosave behind a notice offering Reload or Copy my text.
+ * display title (editing it renames the page), the story 4 editor with live
+ * link chips and the page and issue pickers, the Save status, and the
+ * Backlinks panel beside it (below it when narrow). Edits autosave through
+ * the command queue; a stale save pauses autosave behind a notice offering
+ * Reload or Copy my text. `heading` (a section link's target) is scrolled
+ * into view once the editor starts.
  */
-export function PageScreen({ pageId }: { pageId: string }) {
+export function PageScreen({ pageId, heading }: { pageId: string; heading?: string }) {
   const { orgId, ws } = useKbContext()
   const kb = useKb()
+  const links = useEditorLinksFor(orgId)
   useKbVersion()
   const meta = usePageMeta(orgId, pageId)
   const content = useQuery(kb.pageQuery(orgId, pageId))
@@ -111,21 +117,33 @@ export function PageScreen({ pageId }: { pageId: string }) {
           </span>
         </div>
       )}
-      <div className="page-top">
-        <SaveStatus pageId={pageId} dirty={dirty} stale={!!stale} updatedAt={meta?.updatedAt} />
-      </div>
-      <div className="page-col">
-        <p className="kb-path" data-testid="kb-path">
-          <span>{ws.name}</span>
-          {folderPath.map((n, i) => (
-            <span key={i}>
-              <span aria-hidden="true"> / </span>
-              {n}
-            </span>
-          ))}
-        </p>
-        <PageTitle pageId={pageId} name={meta?.name ?? ''} />
-        <NucleusEditor key={`${pageId}:${editorKey}`} initial={content.data.content} onChange={onChange} label="Page content" />
+      <div className="page-grid">
+        <div className="page-main">
+          <div className="page-top">
+            <SaveStatus pageId={pageId} dirty={dirty} stale={!!stale} updatedAt={meta?.updatedAt} />
+          </div>
+          <div className="page-col">
+            <p className="kb-path" data-testid="kb-path">
+              <span>{ws.name}</span>
+              {folderPath.map((n, i) => (
+                <span key={i}>
+                  <span aria-hidden="true"> / </span>
+                  {n}
+                </span>
+              ))}
+            </p>
+            <PageTitle pageId={pageId} name={meta?.name ?? ''} />
+            <NucleusEditor
+              key={`${pageId}:${editorKey}`}
+              initial={content.data.content}
+              onChange={onChange}
+              label="Page content"
+              links={links}
+              scrollToBlock={heading}
+            />
+          </div>
+        </div>
+        {!meta?.pending && !meta?.failed && <BacklinksPanel orgId={orgId} pageId={pageId} />}
       </div>
     </article>
   )

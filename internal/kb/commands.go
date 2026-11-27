@@ -46,6 +46,8 @@ type orgCmd struct {
 	OrgID string `json:"orgId"`
 
 	affected []pipeline.ItemRef
+	// The trees the handler stored, handed to the derived-data step (AD-24).
+	pipeline.ContentWrites
 }
 
 func (c *orgCmd) File() pipeline.FileRef                          { return pipeline.OrgFile(c.OrgID) }
@@ -195,6 +197,28 @@ func (r itemResult) Finalize(ctx context.Context, tx pipeline.Tx) (any, error) {
 		return liveFolder(ctx, port(tx), r.id)
 	}
 	return livePage(ctx, port(tx), r.id)
+}
+
+// PageWritten is the result of a content write (kb.CreatePage,
+// kb.UpdatePageContent): the page's row and the items whose link reads
+// (backlinks, linked pages) the write changed, so clients refresh only
+// those.
+type PageWritten struct {
+	PageMeta
+	LinksChanged []pipeline.ItemRef `json:"linksChanged,omitempty"`
+}
+
+type contentResult struct {
+	itemResult
+	w *pipeline.ContentWrites
+}
+
+func (r contentResult) Finalize(ctx context.Context, tx pipeline.Tx) (any, error) {
+	pg, err := livePage(ctx, port(tx), r.id)
+	if err != nil {
+		return nil, err
+	}
+	return PageWritten{PageMeta: pg, LinksChanged: r.w.Changed(pipeline.DerivedLinks)}, nil
 }
 
 // ---- kb.CreateFolder --------------------------------------------------------
@@ -428,7 +452,8 @@ func createPage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreatePa
 		return nil, err
 	}
 	c.changed(KindPage, pg.ID)
-	return itemResult{KindPage, pg.ID}, nil
+	c.Wrote(pipeline.ItemRef{Kind: KindPage, ID: pg.ID}, content)
+	return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites}, nil
 }
 
 // ---- kb.RenamePage ----------------------------------------------------------
@@ -560,7 +585,8 @@ func updatePageContent(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *U
 		return nil, err
 	}
 	c.changed(KindPage, pg.ID)
-	return itemResult{KindPage, pg.ID}, nil
+	c.Wrote(pipeline.ItemRef{Kind: KindPage, ID: pg.ID}, content)
+	return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites}, nil
 }
 
 // ---- revision steps ---------------------------------------------------------

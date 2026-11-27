@@ -22,7 +22,9 @@ test.describe('editor', () => {
     await expect(editor.locator('.nb-video')).toBeVisible()
     await expect(editor.locator('.nb-attachment')).toBeVisible()
     await expect(editor.locator('.nb-image')).toBeVisible()
-    await expect(editor.getByText('BLD-31')).toBeVisible()
+    // Its references name ids that exist nowhere: the chips show the target as missing (story 8).
+    await expect(editor.getByText('Missing issue')).toBeVisible()
+    await expect(editor.getByText('Missing page').first()).toBeVisible()
   })
 
   test('/ then "tab" and Enter inserts a table with the caret in its first cell', async ({ page }) => {
@@ -116,8 +118,9 @@ test.describe('editor', () => {
     for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowLeft')
     const toolbar = page.getByRole('toolbar', { name: 'Formatting' })
     await expect(toolbar).toBeVisible()
-    await expect(toolbar.getByRole('button')).toHaveText(['B', 'I', '', '', ''])
-    await expect(toolbar.getByRole('button', { name: 'Link to issue' })).toHaveCount(0)
+    await expect(toolbar.getByRole('button')).toHaveText(['B', 'I', '', '', '', ''])
+    // Story 8: the toolbar ends with the Issue link button.
+    await expect(toolbar.getByRole('button', { name: 'Link to issue' })).toBeVisible()
     await toolbar.getByRole('button', { name: 'Bold' }).click()
     await expect(editor.locator('strong')).toHaveText('world')
     await expect(toolbar.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'true')

@@ -52,6 +52,7 @@ export function ProjectDropdown() {
             className="menu project-menu"
             align="start"
             sideOffset={4}
+            collisionPadding={8}
             onCloseAutoFocus={(e) => {
               if (openDialog.current) {
                 openDialog.current = false
@@ -61,6 +62,8 @@ export function ProjectDropdown() {
             }}
           >
             <DropdownMenu.Label className="menu-label">Projects in {ws.name}</DropdownMenu.Label>
+            {/* The list scrolls when the menu meets the viewport edge; "New project" stays pinned below it. */}
+            <div className="project-menu-list" data-testid="project-menu-list">
             {projects.map((p) => (
               <DropdownMenu.Item key={p.id} className="menu-item project-item" asChild>
                 <Link to="/o/$orgId/p/$projectKey" params={{ orgId, projectKey: p.keyPrefix }} aria-current={p.id === current?.id ? 'page' : undefined}>
@@ -75,6 +78,7 @@ export function ProjectDropdown() {
                 </Link>
               </DropdownMenu.Item>
             ))}
+            </div>
             {projects.length > 0 && <DropdownMenu.Separator className="menu-sep" />}
             <DropdownMenu.Item className="menu-item project-item" onSelect={() => (openDialog.current = true)} data-testid="new-project">
               <ProjectTile projectId={nextId} size={18} dashed />

@@ -2,8 +2,9 @@ import type { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { useEditorState } from '@tiptap/react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
-import { CodeIcon, HighlightIcon, LinkIcon } from './icons'
+import { CodeIcon, HighlightIcon, IssueIcon, LinkIcon } from './icons'
 import { TOOLBAR_DISMISS, TOOLBAR_FOCUS, TOOLBAR_LINK } from './keys'
+import { openLinkPicker } from './links'
 import { linkHref } from './schema/model'
 import { useRelayout } from './useRelayout'
 
@@ -17,9 +18,11 @@ interface Sel {
   highlight: boolean
   link: boolean
   href: string
+  /** The selection lies inside one textblock that takes inline content (the Issue chip can replace it). */
+  oneBlock: boolean
 }
 
-const HIDDEN: Sel = { show: false, from: 0, to: 0, bold: false, italic: false, code: false, highlight: false, link: false, href: '' }
+const HIDDEN: Sel = { show: false, from: 0, to: 0, bold: false, italic: false, code: false, highlight: false, link: false, href: '', oneBlock: false }
 
 /** The ⌘ key on Apple platforms, Ctrl elsewhere (as TipTap's Mod-). */
 const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? 'Meta' : 'Control'
@@ -32,13 +35,16 @@ const MARK_BUTTONS = [
   { mark: 'highlight', label: 'Highlight', keys: `${MOD}+Shift+H`, glyph: <HighlightIcon /> },
 ] as const
 
+/** The toolbar's "Issue" link button (with links): opens the issue picker; the chip replaces the selection. */
+const ISSUE_BUTTON = { mark: 'issue', label: 'Link to issue', keys: undefined, glyph: <IssueIcon /> } as const
+
 /**
  * The floating formatting toolbar: shown only on a non-empty text
  * selection (never while typing), an ARIA toolbar that Alt+F10 enters,
- * ←/→ between buttons, Esc back to the text. The Issue button arrives with
- * story 8.
+ * ←/→ between buttons, Esc back to the text. With links it ends with the
+ * Issue button, which opens the issue picker for the selection.
  */
-export function Toolbar({ editor, host }: { editor: Editor; host: RefObject<HTMLDivElement | null> }) {
+export function Toolbar({ editor, host, links = false }: { editor: Editor; host: RefObject<HTMLDivElement | null>; links?: boolean }) {
   const [focusInside, setFocusInside] = useState(false)
   const [dismissed, setDismissed] = useState<string | null>(null)
   // The link field and its error belong to one selection; a new selection closes them.
@@ -72,6 +78,7 @@ export function Toolbar({ editor, host }: { editor: Editor; host: RefObject<HTML
         highlight: e.isActive('highlight'),
         link: e.isActive('link'),
         href: (e.getAttributes('link').href as string | undefined) ?? '',
+        oneBlock: s.$from.sameParent(s.$to) && s.$from.parent.inlineContent && !s.$from.parent.type.spec.code,
       }
     },
   })
@@ -99,6 +106,7 @@ export function Toolbar({ editor, host }: { editor: Editor; host: RefObject<HTML
     }
   }, [editor])
 
+  const buttonList = links && sel.oneBlock ? [...MARK_BUTTONS, ISSUE_BUTTON] : MARK_BUTTONS
   const key = `${sel.from}:${sel.to}`
   const visible = sel.show && !pointerDown && (focused || focusInside) && dismissed !== key
   const relayout = useRelayout(host, visible)
@@ -174,6 +182,11 @@ export function Toolbar({ editor, host }: { editor: Editor; host: RefObject<HTML
   if (!visible) return null
 
   const toggle = (mark: string) => {
+    if (mark === 'issue') {
+      const { from, to } = editor.state.selection
+      openLinkPicker(editor.view.dom, { mode: 'issue', query: editor.state.doc.textBetween(from, to, ' ').slice(0, 60) })
+      return
+    }
     if (mark === 'link') {
       editor.view.dom.dispatchEvent(new Event(TOOLBAR_LINK, { cancelable: true }))
       return
@@ -207,7 +220,7 @@ export function Toolbar({ editor, host }: { editor: Editor; host: RefObject<HTML
 
   const onBarKey = (e: KeyboardEvent) => {
     if (linkMode) return
-    const n = MARK_BUTTONS.length
+    const n = buttonList.length
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault()
       const next = (current + (e.key === 'ArrowRight' ? 1 : -1) + n) % n
@@ -287,7 +300,7 @@ export function Toolbar({ editor, host }: { editor: Editor; host: RefObject<HTML
           </span>
         </form>
       ) : (
-        MARK_BUTTONS.map((b, i) => (
+        buttonList.map((b, i) => (
           <button
             key={b.mark}
             ref={(el) => {
@@ -296,7 +309,7 @@ export function Toolbar({ editor, host }: { editor: Editor; host: RefObject<HTML
             type="button"
             className="nucleus-toolbar-btn"
             aria-label={b.label}
-            aria-pressed={sel[b.mark]}
+            aria-pressed={b.mark === 'issue' ? undefined : sel[b.mark]}
             aria-keyshortcuts={b.keys}
             tabIndex={i === current ? 0 : -1}
             onMouseDown={(e) => e.preventDefault()}

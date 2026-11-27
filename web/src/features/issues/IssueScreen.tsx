@@ -15,6 +15,8 @@ import { StatusIcon } from '../../ui/StatusIcon'
 import { useIsPhone } from '../../ui/useIsPhone'
 import { useKbContext } from '../kb/context'
 import { AUTOSAVE_MS } from '../kb/PageScreen'
+import { useEditorLinksFor } from '../links/editorLinks'
+import { LinkedPages } from '../links/LinkedPages'
 import { ProjectTile } from './ProjectTile'
 import { setReturnFocus } from './route'
 import { changeStatus, useCelebrating } from './status'
@@ -159,6 +161,7 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
             />
           )}
           <IssueDescription issueId={issue.id} />
+          {issue.key && !issue.pending && !issue.failed && <LinkedPages orgId={orgId} issueId={issue.id} />}
         </div>
         {!phone && (
           <aside className="issue-side" aria-label="Attributes">
@@ -356,6 +359,7 @@ function Attributes({
 function IssueDescription({ issueId }: { issueId: string }) {
   const { orgId } = useKbContext()
   const issues = useIssues()
+  const links = useEditorLinksFor(orgId)
   useIssuesVersion()
   const detail = useIssueDetail(orgId, issueId)
   const [editorKey, setEditorKey] = useState(0)
@@ -429,7 +433,7 @@ function IssueDescription({ issueId }: { issueId: string }) {
         <i aria-hidden="true" />
         {text}
       </p>
-      <NucleusEditor key={`${issueId}:${editorKey}`} initial={detail.description} onChange={onChange} label="Issue description" />
+      <NucleusEditor key={`${issueId}:${editorKey}`} initial={detail.description} onChange={onChange} label="Issue description" links={links} />
     </section>
   )
 }

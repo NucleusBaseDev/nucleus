@@ -26,10 +26,13 @@ function withIds(nodes: DocNode[] | undefined, seen: Set<string>): DocNode[] | u
 /**
  * A doc tree as editor content. The tree is the editor's JSON with a
  * `doc` root instead of `schemaVersion`; blocks missing a valid, unique id
- * get a fresh one (corpus trees may omit ids).
+ * get a fresh one (corpus trees may omit ids). An empty tree (every new
+ * page) starts as one empty paragraph, so the caret has a line to type in
+ * and `/` works at once.
  */
 export function docToEditor(doc: Doc): JSONContent {
-  return { type: 'doc', content: withIds(doc.content, new Set()) as JSONContent[] }
+  const content = doc.content.length ? doc.content : [{ type: 'paragraph' }]
+  return { type: 'doc', content: withIds(content, new Set()) as JSONContent[] }
 }
 
 /** The editor's JSON as a doc tree: the same nodes under `schemaVersion`. */

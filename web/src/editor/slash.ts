@@ -4,6 +4,7 @@ import { setBlockType, wrapIn } from '@tiptap/pm/commands'
 import { wrapInList } from '@tiptap/pm/schema-list'
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
 import { newTable } from './blocks'
+import { openLinkPicker } from './links'
 import { newBlockId } from './schema/blockId'
 import { CALLOUT_TYPES, type CalloutType } from './schema/model'
 
@@ -14,7 +15,7 @@ import { CALLOUT_TYPES, type CalloutType } from './schema/model'
 export interface SlashItem {
   id: string
   label: string
-  group: 'Text' | 'Lists' | 'Blocks' | 'Callouts'
+  group: 'Text' | 'Lists' | 'Blocks' | 'Callouts' | 'Links'
   keywords: string[]
   /** Short glyph for the 26px tile. */
   glyph: string
@@ -22,7 +23,10 @@ export interface SlashItem {
   hint?: string
   /** Whether the item can apply at the caret in this state. */
   available: (state: EditorState) => boolean
-  run: (editor: Editor) => void
+  /** Runs the item; query is what was typed after the item's keyword (`/issue squ` → "squ"), for pickers. */
+  run: (editor: Editor, query?: string) => void
+  /** Offered only when the editor's host supplies links (story 8). */
+  needsLinks?: boolean
 }
 
 const calloutLabel: Record<CalloutType, string> = {
@@ -68,6 +72,9 @@ function insertBlock(editor: Editor, nodes: PMNode[], caret = 1) {
 const p = (state: EditorState) => state.schema.nodes.paragraph.create()
 const canInsert = (make: (s: EditorState) => PMNode[]) => (s: EditorState) => insertTarget(s, Fragment.from(make(s))) !== null
 const canSetBlock = (name: string, attrs?: Record<string, unknown>) => (s: EditorState) => setBlockType(s.schema.nodes[name], attrs)(s)
+
+/** Inline references fit where text does (not in code). */
+const canInline = (s: EditorState) => s.selection.$from.parent.inlineContent && !s.selection.$from.parent.type.spec.code
 
 const tableBlocks = (s: EditorState) => [newTable(s)]
 const dividerBlocks = (s: EditorState) => [s.schema.nodes.horizontalRule.create(), p(s)]
@@ -187,6 +194,26 @@ export const SLASH_ITEMS: SlashItem[] = [
       insertBlock(e, toggleBlocks(e.state, id))
     },
   },
+  {
+    id: 'linkPage',
+    label: 'Link to page',
+    group: 'Links',
+    keywords: ['page', 'link', 'section', 'reference'],
+    glyph: '↗',
+    available: canInline,
+    needsLinks: true,
+    run: (e, query) => openLinkPicker(e.view.dom, { mode: 'page', query }),
+  },
+  {
+    id: 'linkIssue',
+    label: 'Link to issue',
+    group: 'Links',
+    keywords: ['issue', 'link', 'reference', 'task'],
+    glyph: '◎',
+    available: canInline,
+    needsLinks: true,
+    run: (e, query) => openLinkPicker(e.view.dom, { mode: 'issue', query }),
+  },
   ...CALLOUT_TYPES.map(
     (type): SlashItem => ({
       id: `callout${type}`,
@@ -200,13 +227,24 @@ export const SLASH_ITEMS: SlashItem[] = [
   ),
 ]
 
+/** `/issue squats` or `/page setup`: a link item's keyword, then the picker's first filter text. */
+const LINK_QUERY = /^(issue|page)\s+(.*)$/i
+
+/** What a link item's picker starts filtered by, from the slash query. */
+export function pickerQuery(query: string): string | undefined {
+  return LINK_QUERY.exec(query.trimStart())?.[2]
+}
+
 /**
  * Items that match the query and can apply at the caret: label prefix
- * matches first, then label or keyword matches.
+ * matches first, then label or keyword matches. Link items appear only
+ * with links on; `/issue …` and `/page …` keep their item.
  */
-export function filterSlashItems(query: string, state: EditorState): SlashItem[] {
+export function filterSlashItems(query: string, state: EditorState, links = false): SlashItem[] {
   const q = query.trim().toLowerCase()
-  const usable = SLASH_ITEMS.filter((it) => it.available(state))
+  const usable = SLASH_ITEMS.filter((it) => (links || !it.needsLinks) && it.available(state))
+  const m = LINK_QUERY.exec(query.trimStart())
+  if (links && m) return usable.filter((it) => it.id === (m[1].toLowerCase() === 'issue' ? 'linkIssue' : 'linkPage'))
   if (!q) return usable
   const words = (it: SlashItem) => [it.label.toLowerCase(), ...it.keywords]
   const prefix = usable.filter((it) => it.label.toLowerCase().startsWith(q))
@@ -243,8 +281,14 @@ export function runSlashItem(editor: Editor, item: SlashItem) {
   if (!s?.active) return
   const tr = editor.state.tr.delete(s.from, editor.state.selection.head).setMeta(slashKey, { close: true })
   editor.view.dispatch(tr)
-  item.run(editor)
   editor.view.focus()
+  item.run(editor, pickerQuery(s.query))
+}
+
+/** Whether the editor's host supplies links (pickers and live chips). */
+export function linksOn(editor: Editor): boolean {
+  const ext = editor.extensionManager.extensions.find((x) => x.name === 'slashCommand')
+  return !!(ext?.options as { links?: boolean } | undefined)?.links
 }
 
 export function closeSlash(editor: Editor) {
@@ -255,13 +299,27 @@ export function setSlashIndex(editor: Editor, index: number) {
   editor.view.dispatch(editor.state.tr.setMeta(slashKey, { index }))
 }
 
-export const SlashCommand = Extension.create({
+export const SlashCommand = Extension.create<{ links: boolean }>({
   name: 'slashCommand',
+
+  addOptions() {
+    return { links: false }
+  },
   // Ahead of every keymap so ↑/↓/Enter/Esc reach the open menu first.
   priority: 1000,
 
   addProseMirrorPlugins() {
     const editor = this.editor
+    const links = this.options.links
+    const pickHighlighted = (state: EditorState, event: Event) => {
+      const s = slashKey.getState(state)
+      if (!s?.active || (event as KeyboardEvent).shiftKey) return false
+      const items = filterSlashItems(s.query, state, links)
+      if (!items.length) return false
+      event.preventDefault()
+      runSlashItem(editor, items[s.index])
+      return true
+    }
     return [
       new Plugin<SlashState>({
         key: slashKey,
@@ -270,7 +328,7 @@ export const SlashCommand = Extension.create({
           apply(tr, prev, _old, state) {
             const meta = tr.getMeta(slashKey) as SlashMeta | undefined
             if (meta && 'close' in meta) return closed
-            if (meta && 'open' in meta) return filterSlashItems('', state).length ? { active: true, from: meta.open, query: '', index: 0 } : closed
+            if (meta && 'open' in meta) return filterSlashItems('', state, links).length ? { active: true, from: meta.open, query: '', index: 0 } : closed
             if (!prev.active) return prev
             const from = tr.mapping.map(prev.from)
             const sel = state.selection
@@ -284,7 +342,7 @@ export const SlashCommand = Extension.create({
               return closed
             const query = state.doc.textBetween(from + 1, sel.head, '\n', '￼')
             if (query.length > 40 || /[\n￼]/.test(query)) return closed
-            const count = filterSlashItems(query, state).length
+            const count = filterSlashItems(query, state, links).length
             // Nothing matches or applies here: the menu closes and the text stays.
             if (count === 0) return closed
             let index = meta && 'index' in meta ? meta.index : query === prev.query ? prev.index : 0
@@ -301,7 +359,7 @@ export const SlashCommand = Extension.create({
           handleKeyDown(view, event) {
             const s = slashKey.getState(view.state)
             if (!s?.active) return false
-            const items = filterSlashItems(s.query, view.state)
+            const items = filterSlashItems(s.query, view.state, links)
             if (event.key === 'Escape') {
               closeSlash(editor)
               return true
@@ -318,6 +376,19 @@ export const SlashCommand = Extension.create({
             return false
           },
           handleDOMEvents: {
+            // Enter picks the highlighted item before ProseMirror sees it:
+            // Chrome on Android drops Enter keydowns (it waits for a DOM
+            // change), and soft keyboards may send only keyCode 229 or a
+            // beforeinput insertParagraph.
+            keydown: (view, event) => {
+              if (event.key !== 'Enter' && event.keyCode !== 13) return false
+              return pickHighlighted(view.state, event)
+            },
+            beforeinput: (view, event) => {
+              const type = (event as InputEvent).inputType
+              if (type !== 'insertParagraph' && type !== 'insertLineBreak') return false
+              return pickHighlighted(view.state, event)
+            },
             blur: (view) => {
               // Leaving the editor closes the menu (a click on an item keeps focus; see SlashMenu).
               if (slashKey.getState(view.state)?.active) setTimeout(() => !view.hasFocus() && !view.isDestroyed && closeSlash(editor))

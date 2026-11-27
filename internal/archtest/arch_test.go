@@ -74,9 +74,14 @@ var allowed = map[string][]string{
 // and its KB through its own ports, never org internals (story 6); issues
 // likewise (story 7).
 var forbiddenModuleEdges = map[string][]string{
-	"internal/kb": {"internal/org"},
+	"internal/kb": {"internal/org", "internal/links"},
 	// issues reaches the workspace through its own ports, never org or kb.
-	"internal/issues": {"internal/org", "internal/kb"},
+	// Neither imports links: their content writes reach it only through the
+	// pipeline's derived-data step (AD-24), story 8.
+	"internal/issues": {"internal/org", "internal/kb", "internal/links"},
+	// links reads pages and issues through its own ports, never kb or
+	// issues internals, and never org.
+	"internal/links": {"internal/org", "internal/kb", "internal/issues"},
 }
 
 // sqlOnlyInStore are import paths (and their subpackages) allowed only in store.

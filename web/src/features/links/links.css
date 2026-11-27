@@ -1,0 +1,416 @@
+/* Links (story 8): the page's Backlinks panel, the issue's Linked pages, the
+   page and issue pickers, and the live reference chips' states. Tokens only. */
+
+/* ---- page layout: the editor column plus the side panel -------------------- */
+
+/* The readable column plus the 252px side panel, 56px apart (DESIGN Layout). */
+.page:has(> .page-grid) {
+  container-type: inline-size;
+  max-width: calc(var(--spacing-readable-width) + 56px + var(--spacing-page-side-panel));
+  width: 100%;
+}
+
+.page-grid {
+  align-items: start;
+  display: grid;
+  gap: 56px;
+  grid-template-columns: minmax(0, var(--spacing-readable-width)) var(--spacing-page-side-panel);
+  justify-content: center;
+}
+
+.page-main {
+  min-width: 0;
+}
+
+/* Below the readable width plus the panel (and on phone) the panel moves below the content. */
+@container (width < 1028px) {
+  .page-grid {
+    gap: var(--spacing-6);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .page-grid .backlinks {
+    border-top: 1px solid var(--hairline);
+    padding-top: var(--spacing-5);
+  }
+}
+
+/* ---- Backlinks panel ----------------------------------------------------- */
+
+.backlinks {
+  align-self: start;
+  min-width: 0;
+}
+
+.backlinks-head {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-2);
+  justify-content: space-between;
+  padding: 0 2px 12px;
+}
+
+.backlinks-label {
+  align-items: center;
+  color: var(--label-ink);
+  display: flex;
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  gap: 8px;
+  letter-spacing: var(--type-label-caps-tracking);
+  line-height: var(--type-label-caps-line);
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.backlinks-label svg {
+  color: var(--accent);
+}
+
+.backlinks-label b {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.backlinks-out-label {
+  margin: 22px 0 12px;
+  padding: 0 2px;
+}
+
+.backlinks-sort {
+  border-radius: var(--rounded-full);
+  box-shadow: 0 0 0 1px var(--control-border);
+  display: inline-flex;
+}
+
+.backlinks-sort button {
+  background: none;
+  border: 0;
+  border-radius: var(--rounded-full);
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  min-height: 26px;
+  padding: 0 10px;
+}
+
+.backlinks-sort button[aria-pressed='true'] {
+  background: var(--wash-active);
+  color: var(--active-ink);
+}
+
+.backlinks-sort button:focus-visible,
+.backlink-card:focus-visible,
+.link-out:focus-visible,
+.page-chip-link:focus-visible,
+.page-chip-remove:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.backlinks-note {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  margin: 0 2px;
+}
+
+.backlinks-list,
+.links-out {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.backlink-card {
+  background: linear-gradient(180deg, var(--group-header-start), var(--group-header-end)), var(--group-header);
+  border-radius: var(--rounded-card);
+  box-shadow: 0 0 0 1px var(--hairline);
+  color: var(--ink);
+  display: block;
+  padding: 14px 16px;
+  text-decoration: none;
+}
+
+.backlink-card:hover {
+  box-shadow: 0 0 0 1px var(--hairline-strong);
+}
+
+.backlink-top {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.backlink-top svg {
+  color: var(--accent);
+}
+
+.backlink-top .status-icon {
+  filter: none;
+}
+
+.backlink-key {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.backlink-project,
+.backlink-path {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  margin-left: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.backlink-path {
+  display: block;
+  margin: 6px 0 0;
+}
+
+.backlink-title {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  margin: 8px 0 10px;
+  overflow-wrap: anywhere;
+}
+
+.backlink-page .backlink-title {
+  margin: 0;
+}
+
+.backlink-meta {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+/* Done issues keep their place: struck, muted title and the Done pill. */
+.backlink-card[data-done] .backlink-title,
+.link-out[data-done] .link-out-name {
+  color: var(--muted);
+  text-decoration: line-through 1.5px var(--faint);
+}
+
+.link-pill {
+  border-radius: var(--rounded-full);
+  box-shadow: 0 0 0 1px var(--hairline);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  padding: 1px 9px;
+}
+
+.link-pill[data-category='started'] {
+  color: var(--status-progress-text);
+}
+
+.link-pill[data-category='done'] {
+  background: var(--kbd);
+  color: var(--muted);
+}
+
+.link-out {
+  align-items: center;
+  background: linear-gradient(180deg, var(--group-header-start), var(--group-header-end)), var(--group-header);
+  border-radius: var(--rounded-card);
+  box-shadow: 0 0 0 1px var(--hairline);
+  color: var(--ink);
+  display: flex;
+  font-size: 14px;
+  font-weight: 650;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 14px;
+  text-decoration: none;
+}
+
+.link-out > svg {
+  color: var(--accent);
+  flex: none;
+}
+
+.link-out .status-icon {
+  filter: none;
+}
+
+.link-out-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.link-out small {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  margin-left: auto;
+  text-align: right;
+}
+
+.link-out .link-pill {
+  margin-left: auto;
+}
+
+/* ---- issue view: Linked pages -------------------------------------------- */
+
+.linked-pages {
+  margin-top: var(--spacing-6);
+  position: relative;
+}
+
+.linked-pages-head {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-3);
+  margin-bottom: 12px;
+}
+
+.issue-section-label {
+  color: var(--label-ink);
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.issue-section-label code {
+  background: none;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: 0;
+  margin-left: 4px;
+}
+
+.linked-pages-add {
+  align-items: center;
+  color: var(--accent-ink);
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.linked-pages-picker {
+  margin-bottom: 12px;
+  position: relative;
+}
+
+.linked-pages-picker .link-picker {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+
+.page-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.page-chip {
+  align-items: center;
+  background: var(--chip);
+  border-radius: var(--rounded-full);
+  box-shadow: var(--shadow-subtle-chip);
+  color: var(--chip-ink);
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 550;
+  min-height: 32px;
+}
+
+.page-chip-link {
+  align-items: center;
+  border-radius: var(--rounded-full);
+  color: inherit;
+  display: inline-flex;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 12px 4px 10px;
+  text-decoration: none;
+}
+
+.page-chip[data-explicit] .page-chip-link {
+  padding-right: 4px;
+}
+
+.page-chip-link svg {
+  color: var(--accent);
+}
+
+.page-chip-link small {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.page-chip-dir {
+  color: var(--accent-ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.page-chip[data-dir='in'] {
+  background: none;
+  box-shadow: 0 0 0 1px var(--hairline-strong);
+  color: var(--ink);
+}
+
+.page-chip-remove {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--rounded-full);
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  height: 28px;
+  justify-content: center;
+  margin-right: 2px;
+  width: 28px;
+}
+
+.page-chip-remove:hover {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+@media (width < 600px) {
+  .page-chip,
+  .page-chip-link {
+    min-height: 44px;
+  }
+
+  .page-chip-remove {
+    height: 44px;
+    width: 44px;
+  }
+}
+
+@media (forced-colors: active) {
+  .backlink-card,
+  .link-out,
+  .page-chip {
+    outline: 1px solid CanvasText;
+  }
+}

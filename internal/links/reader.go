@@ -1,0 +1,322 @@
+package links
+
+import (
+	"context"
+	"sort"
+	"time"
+
+	"github.com/NucleusBaseDev/nucleus/internal/access"
+)
+
+// Reader is the links module's query interface for adapters. Every read is
+// authorized with access (AD-4): the item asked about must be readable
+// (else not found), and every linked item listed must be readable and live
+// (others are left out, never named).
+type Reader struct {
+	store Store
+}
+
+// NewReader returns a Reader over s.
+func NewReader(s Store) *Reader { return &Reader{store: s} }
+
+func readable(a access.Actor, orgID, kind, id string) bool {
+	return access.CanRead(a, access.Target{Kind: kind, ID: id, OrgID: orgID})
+}
+
+// IssueBacklink is an issue linking to a page: from its description
+// (origin content) or by an explicit link (origin explicit, which wins when
+// both exist). LinkedAt is the earliest of its links.
+type IssueBacklink struct {
+	IssueSummary
+	LinkedAt time.Time `json:"linkedAt"`
+	Origin   string    `json:"origin"`
+}
+
+// PageBacklink is a page whose content links to the item.
+type PageBacklink struct {
+	PageSummary
+	LinkedAt time.Time `json:"linkedAt"`
+}
+
+// LinkOut is one target a page's content links to; TargetBlockID is the
+// heading of a section link.
+type LinkOut struct {
+	Kind          string        `json:"kind"`
+	Page          *PageSummary  `json:"page,omitempty"`
+	Issue         *IssueSummary `json:"issue,omitempty"`
+	TargetBlockID string        `json:"targetBlockId,omitempty"`
+	LinkedAt      time.Time     `json:"linkedAt"`
+}
+
+// Backlinks is a page's Backlinks panel: the issues and pages linking to
+// it, and its own outgoing links. Each list is newest first. Truncated says
+// a list stopped at MaxLinks.
+type Backlinks struct {
+	PageID    string          `json:"pageId"`
+	Issues    []IssueBacklink `json:"issues"`
+	Pages     []PageBacklink  `json:"pages"`
+	LinksOut  []LinkOut       `json:"linksOut"`
+	Truncated bool            `json:"truncated,omitempty"`
+}
+
+// LinkedPage is a page on an issue's Linked pages: Content and Explicit say
+// which kinds of link join them; LinkID is the explicit link's id.
+type LinkedPage struct {
+	PageSummary
+	LinkedAt time.Time `json:"linkedAt"`
+	Content  bool      `json:"content"`
+	Explicit bool      `json:"explicit"`
+	LinkID   string    `json:"linkId,omitempty"`
+}
+
+// IssueLinks is an issue's Linked pages: the pages it links to (its
+// description and its explicit links) and the pages whose content links to
+// it. Each list is newest first. Truncated says a list stopped at MaxLinks.
+type IssueLinks struct {
+	IssueID   string       `json:"issueId"`
+	Outgoing  []LinkedPage `json:"outgoing"`
+	Incoming  []LinkedPage `json:"incoming"`
+	Truncated bool         `json:"truncated,omitempty"`
+}
+
+// IssueTitle is an issue of the title index.
+type IssueTitle struct {
+	ID             string `json:"id"`
+	Key            string `json:"key"`
+	Title          string `json:"title"`
+	StatusCategory string `json:"statusCategory"`
+	StatusName     string `json:"statusName"`
+	ProjectID      string `json:"projectId"`
+}
+
+// Titles is the client title index (AD-24): every accessible page, issue
+// and project of the org, for pickers and chips.
+type Titles struct {
+	Pages    []PageSummary    `json:"pages"`
+	Issues   []IssueTitle     `json:"issues"`
+	Projects []ProjectSummary `json:"projects"`
+}
+
+// summaries reads the live, readable pages and issues among the groups.
+func (r *Reader) summaries(ctx context.Context, a access.Actor, orgID string, gs []Grouped) (map[string]PageSummary, map[string]IssueSummary, error) {
+	var pageIDs, issueIDs []string
+	for _, g := range gs {
+		if g.Kind == KindPage {
+			pageIDs = append(pageIDs, g.ID)
+		} else if g.Kind == KindIssue {
+			issueIDs = append(issueIDs, g.ID)
+		}
+	}
+	pages := map[string]PageSummary{}
+	issues := map[string]IssueSummary{}
+	if len(pageIDs) > 0 {
+		ps, err := r.store.Pages(ctx, orgID, pageIDs)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, p := range ps {
+			if readable(a, orgID, KindPage, p.ID) {
+				pages[p.ID] = p
+			}
+		}
+	}
+	if len(issueIDs) > 0 {
+		is, err := r.store.Issues(ctx, orgID, issueIDs)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, i := range is {
+			if readable(a, orgID, KindIssue, i.ID) {
+				issues[i.ID] = i
+			}
+		}
+	}
+	return pages, issues, nil
+}
+
+// groups reads one direction's groups, one past the cap to tell a cut.
+func (r *Reader) groups(ctx context.Context, orgID, kind, id string, incoming bool) ([]Grouped, bool, error) {
+	read := r.store.Outgoing
+	if incoming {
+		read = r.store.Incoming
+	}
+	gs, err := read(ctx, orgID, kind, id, MaxLinks+1)
+	if err != nil || len(gs) <= MaxLinks {
+		return gs, false, err
+	}
+	return gs[:MaxLinks], true, nil
+}
+
+// live reports whether kind/id is a live item the actor can read.
+func (r *Reader) live(ctx context.Context, a access.Actor, orgID, kind, id string) (bool, error) {
+	if !isUUIDv7(orgID) || !isUUIDv7(id) || !readable(a, orgID, kind, id) {
+		return false, nil
+	}
+	var n int
+	if kind == KindPage {
+		ps, err := r.store.Pages(ctx, orgID, []string{id})
+		if err != nil {
+			return false, err
+		}
+		n = len(ps)
+	} else {
+		is, err := r.store.Issues(ctx, orgID, []string{id})
+		if err != nil {
+			return false, err
+		}
+		n = len(is)
+	}
+	return n > 0, nil
+}
+
+// Backlinks returns a page's backlinks and links out; false when the page
+// is not readable.
+func (r *Reader) Backlinks(ctx context.Context, a access.Actor, orgID, pageID string) (Backlinks, bool, error) {
+	if ok, err := r.live(ctx, a, orgID, KindPage, pageID); err != nil || !ok {
+		return Backlinks{}, false, err
+	}
+	out := Backlinks{PageID: pageID, Issues: []IssueBacklink{}, Pages: []PageBacklink{}, LinksOut: []LinkOut{}}
+	in, cut, err := r.groups(ctx, orgID, KindPage, pageID, true)
+	if err != nil {
+		return Backlinks{}, false, err
+	}
+	out.Truncated = cut
+	pages, issues, err := r.summaries(ctx, a, orgID, in)
+	if err != nil {
+		return Backlinks{}, false, err
+	}
+	for _, g := range in {
+		if s, ok := issues[g.ID]; ok && g.Kind == KindIssue {
+			origin := OriginContent
+			if g.Explicit {
+				origin = OriginExplicit
+			}
+			out.Issues = append(out.Issues, IssueBacklink{IssueSummary: s, LinkedAt: g.LinkedAt, Origin: origin})
+		} else if s, ok := pages[g.ID]; ok && g.Kind == KindPage {
+			out.Pages = append(out.Pages, PageBacklink{PageSummary: s, LinkedAt: g.LinkedAt})
+		}
+	}
+
+	outgoing, cut, err := r.groups(ctx, orgID, KindPage, pageID, false)
+	if err != nil {
+		return Backlinks{}, false, err
+	}
+	out.Truncated = out.Truncated || cut
+	if pages, issues, err = r.summaries(ctx, a, orgID, outgoing); err != nil {
+		return Backlinks{}, false, err
+	}
+	for _, g := range outgoing {
+		o := LinkOut{Kind: g.Kind, TargetBlockID: g.BlockID, LinkedAt: g.LinkedAt}
+		if s, ok := pages[g.ID]; ok && g.Kind == KindPage {
+			o.Page = &s
+		} else if s, ok := issues[g.ID]; ok && g.Kind == KindIssue {
+			o.Issue = &s
+		} else {
+			continue
+		}
+		out.LinksOut = append(out.LinksOut, o)
+	}
+	return out, true, nil
+}
+
+// IssueLinks returns the pages an issue links to and the pages linking to
+// it; false when the issue is not readable.
+func (r *Reader) IssueLinks(ctx context.Context, a access.Actor, orgID, issueID string) (IssueLinks, bool, error) {
+	if ok, err := r.live(ctx, a, orgID, KindIssue, issueID); err != nil || !ok {
+		return IssueLinks{}, false, err
+	}
+	out := IssueLinks{IssueID: issueID}
+	collect := func(incoming bool) ([]LinkedPage, error) {
+		gs, cut, err := r.groups(ctx, orgID, KindIssue, issueID, incoming)
+		if err != nil {
+			return nil, err
+		}
+		out.Truncated = out.Truncated || cut
+		pages, _, err := r.summaries(ctx, a, orgID, gs)
+		if err != nil {
+			return nil, err
+		}
+		// Section links of one page arrive as separate groups: one chip per page.
+		by := map[string]*LinkedPage{}
+		res := []LinkedPage{}
+		var order []string
+		for _, g := range gs {
+			s, ok := pages[g.ID]
+			if g.Kind != KindPage || !ok {
+				continue
+			}
+			lp := by[g.ID]
+			if lp == nil {
+				lp = &LinkedPage{PageSummary: s, LinkedAt: g.LinkedAt}
+				by[g.ID] = lp
+				order = append(order, g.ID)
+			}
+			lp.Content = lp.Content || g.Content
+			if g.Explicit {
+				lp.Explicit, lp.LinkID = true, g.LinkID
+			}
+			if g.LinkedAt.Before(lp.LinkedAt) {
+				lp.LinkedAt = g.LinkedAt
+			}
+		}
+		for _, id := range order {
+			res = append(res, *by[id])
+		}
+		sort.SliceStable(res, func(i, j int) bool { return res[i].LinkedAt.After(res[j].LinkedAt) })
+		return res, nil
+	}
+	var err error
+	if out.Outgoing, err = collect(false); err != nil {
+		return IssueLinks{}, false, err
+	}
+	if out.Incoming, err = collect(true); err != nil {
+		return IssueLinks{}, false, err
+	}
+	return out, true, nil
+}
+
+// Titles returns the org's title index: every live page and issue the actor
+// can read, and the projects they belong to. False when the org does not
+// exist or is not readable.
+func (r *Reader) Titles(ctx context.Context, a access.Actor, orgID string) (Titles, bool, error) {
+	if !isUUIDv7(orgID) || !readable(a, orgID, "org", orgID) {
+		return Titles{}, false, nil
+	}
+	if ok, err := r.store.OrgExists(ctx, orgID); err != nil || !ok {
+		return Titles{}, false, err
+	}
+	out := Titles{Pages: []PageSummary{}, Issues: []IssueTitle{}, Projects: []ProjectSummary{}}
+	ps, err := r.store.Pages(ctx, orgID, nil)
+	if err != nil {
+		return Titles{}, false, err
+	}
+	for _, p := range ps {
+		if readable(a, orgID, KindPage, p.ID) {
+			out.Pages = append(out.Pages, p)
+		}
+	}
+	is, err := r.store.Issues(ctx, orgID, nil)
+	if err != nil {
+		return Titles{}, false, err
+	}
+	used := map[string]bool{}
+	for _, i := range is {
+		if readable(a, orgID, KindIssue, i.ID) {
+			out.Issues = append(out.Issues, IssueTitle{
+				ID: i.ID, Key: i.Key, Title: i.Title, ProjectID: i.ProjectID,
+				StatusCategory: i.Status.Category, StatusName: i.Status.Name,
+			})
+			used[i.ProjectID] = true
+		}
+	}
+	prs, err := r.store.Projects(ctx, orgID)
+	if err != nil {
+		return Titles{}, false, err
+	}
+	for _, p := range prs {
+		if used[p.ID] || readable(a, orgID, "project", p.ID) {
+			out.Projects = append(out.Projects, p)
+		}
+	}
+	return out, true, nil
+}

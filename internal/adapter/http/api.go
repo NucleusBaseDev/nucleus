@@ -21,6 +21,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
+	"github.com/NucleusBaseDev/nucleus/internal/links"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
@@ -48,6 +49,7 @@ type api struct {
 	org    *org.Reader
 	kb     *kb.Reader
 	issues *issues.Reader
+	links  *links.Reader
 	seen   SessionRecorder
 	log    *slog.Logger
 	now    func() time.Time
@@ -67,6 +69,11 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 		mux.HandleFunc("GET /api/v1/o/{orgId}/w/{wsId}/projects", a.withSession(a.getProjects))
 		mux.HandleFunc("GET /api/v1/o/{orgId}/projects/{projectId}/issues", a.withSession(a.getIssues))
 		mux.HandleFunc("GET /api/v1/o/{orgId}/issue/{key}", a.withSession(a.getIssue))
+	}
+	if a.links != nil {
+		mux.HandleFunc("GET /api/v1/o/{orgId}/pages/{pageId}/backlinks", a.withSession(a.getBacklinks))
+		mux.HandleFunc("GET /api/v1/o/{orgId}/issues/{issueId}/links", a.withSession(a.getIssueLinks))
+		mux.HandleFunc("GET /api/v1/o/{orgId}/titles", a.withSession(a.getTitles))
 	}
 }
 
@@ -321,6 +328,49 @@ func (a *api) getIssue(w nethttp.ResponseWriter, r *nethttp.Request, s requestSe
 		return
 	}
 	writeJSON(w, nethttp.StatusOK, v)
+}
+
+// getBacklinks serves a page's Backlinks panel: linked issues and pages,
+// and its links out.
+func (a *api) getBacklinks(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	b, ok, err := a.links.Backlinks(r.Context(), s.info.Actor(), r.PathValue("orgId"), r.PathValue("pageId"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "page not found"))
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, b)
+}
+
+// getIssueLinks serves an issue's Linked pages, outgoing and incoming.
+func (a *api) getIssueLinks(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	l, ok, err := a.links.IssueLinks(r.Context(), s.info.Actor(), r.PathValue("orgId"), r.PathValue("issueId"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "issue not found"))
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, l)
+}
+
+// getTitles serves the org's title index (AD-24) for pickers and chips.
+func (a *api) getTitles(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	t, ok, err := a.links.Titles(r.Context(), s.info.Actor(), r.PathValue("orgId"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "organization not found"))
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, t)
 }
 
 // ---- commands ---------------------------------------------------------------
