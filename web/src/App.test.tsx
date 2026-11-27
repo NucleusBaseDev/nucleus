@@ -186,6 +186,10 @@ describe('lockout end', () => {
     fireEvent.click(button)
     // A missing or non-numeric retryAfterSeconds means 15 minutes.
     await waitFor(() => expect(screen.getByTestId('auth-error').textContent).toBe('Too many attempts. Try again in 15 min.'))
+    // The countdown's interval is registered by a passive effect after the
+    // lockout renders; flush it before advancing, or a slow machine advances
+    // the clock before the interval exists.
+    await act(async () => {})
     await act(async () => {
       vi.advanceTimersByTime(15 * 60 * 1000 + 1000)
     })
