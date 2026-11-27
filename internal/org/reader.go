@@ -50,10 +50,12 @@ func (r *Reader) Session(ctx context.Context, hash string, now time.Time) (Sessi
 
 // Actor builds the request's actor from a valid session (AD-4: per request).
 func (s SessionInfo) Actor() access.Actor {
+	a := access.UserActor(s.UserID)
 	if s.Root {
-		return access.RootActor(s.UserID)
+		a = access.RootActor(s.UserID)
 	}
-	return access.UserActor(s.UserID)
+	a.Name = s.Username
+	return a
 }
 
 // OrgSummary is an organization as listed to an actor.

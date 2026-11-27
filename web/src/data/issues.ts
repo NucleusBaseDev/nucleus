@@ -14,11 +14,13 @@ import {
   getProjects,
   newId,
   type IssueJSON,
+  type SavedJSON,
   type IssueTypeJSON,
   type ProjectJSON,
   type StatusCategory,
   type StatusJSON,
 } from './client'
+import type { HistoryData } from './history'
 import type { Outbox } from './outbox'
 import type { CommandQueue } from './queue'
 
@@ -145,8 +147,8 @@ export type IssuesEvent =
   | { kind: 'created'; orgId: string; id: string; key: string; title: string }
   | { kind: 'rejected'; orgId: string; id: string; title: string; message: string; create: boolean; field?: 'status' | 'title' }
 
-/** A description write refused as stale: autosave is paused until Reload. */
-export type StaleDescription = { latest: Doc; latestRevision: number; local: Doc }
+/** A description write refused as stale: autosave is paused until Reload; the local tree is kept as a version (see kb Stale). */
+export type StaleDescription = { latest: Doc; latestRevision: number; local: Doc; kept?: number; latestBy?: string; keepFailed?: boolean }
 
 /** Conflicts of issue descriptions share the outbox's conflict store under this prefix. */
 export const ISSUE_CONFLICT = 'issue:'
@@ -168,15 +170,20 @@ export class IssuesData {
   private stale = new Map<string, StaleDescription>()
   private saveErrors = new Map<string, string>()
   private savedAt = new Map<string, number>()
+  private keptNotice = new Map<string, number>()
   private projectWaiters = new Map<string, { resolve: (p: ProjectRow) => void; reject: (e: ApiError) => void }>()
   private listeners = new Set<() => void>()
   private eventListeners = new Set<(e: IssuesEvent) => void>()
   private version = 0
 
-  constructor(qc: QueryClient, queue: CommandQueue, outbox: Outbox) {
+  private readonly history: HistoryData | undefined
+  private userId: string | undefined
+
+  constructor(qc: QueryClient, queue: CommandQueue, outbox: Outbox, history?: HistoryData) {
     this.qc = qc
     this.queue = queue
     this.outbox = outbox
+    this.history = history
     this.registerHandlers()
   }
 
@@ -209,11 +216,13 @@ export class IssuesData {
 
   /** Brings back the user's unresolved stale descriptions. */
   async load(userId: string) {
+    this.userId = userId
     try {
       for (const c of await this.outbox.conflicts()) {
-        if (c.userId === userId && c.pageId.startsWith(ISSUE_CONFLICT)) {
-          this.stale.set(c.pageId.slice(ISSUE_CONFLICT.length), { latest: c.latest as Doc, latestRevision: c.latestRevision, local: c.local as Doc })
-        }
+        if (c.userId !== userId || !c.pageId.startsWith(ISSUE_CONFLICT)) continue
+        const id = c.pageId.slice(ISSUE_CONFLICT.length)
+        if (c.kept) this.keptNotice.set(id, c.kept)
+        else this.stale.set(id, { latest: c.latest as Doc, latestRevision: c.latestRevision, local: c.local as Doc })
       }
     } catch {
       // No stored conflicts to show.
@@ -227,6 +236,7 @@ export class IssuesData {
     this.stale.clear()
     this.saveErrors.clear()
     this.savedAt.clear()
+    this.keptNotice.clear()
     for (const w of this.projectWaiters.values()) w.reject(new ApiError(0, 'unavailable', 'signed out'))
     this.projectWaiters.clear()
     this.notify()
@@ -393,12 +403,55 @@ export class IssuesData {
     return this.queue.find((e) => e.target === target && e.state === 'failed')
   }
 
+  keptNoticeOf(issueId: string) {
+    return this.keptNotice.get(issueId)
+  }
+  dismissKept(issueId: string) {
+    void this.outbox.deleteConflict(ISSUE_CONFLICT + issueId).catch(() => undefined)
+    if (this.keptNotice.delete(issueId)) this.notify()
+  }
+
+  /** KeepAsVersion answered for a stale description; the kept number is stored until dismissed. */
+  keptAs(orgId: string, issueId: string, saved: SavedJSON | undefined) {
+    const s = this.stale.get(issueId)
+    if (saved) {
+      const n = saved.version.number
+      void this.outbox
+        .putConflict({ pageId: ISSUE_CONFLICT + issueId, orgId, userId: this.userId ?? '', latest: null, latestRevision: s?.latestRevision ?? 0, local: null, kept: n })
+        .catch(() => undefined)
+      if (s) this.stale.set(issueId, { ...s, kept: n, latestBy: saved.latestBy, keepFailed: false })
+      else this.keptNotice.set(issueId, n)
+    } else if (s) {
+      this.stale.set(issueId, { ...s, keepFailed: true })
+    }
+    this.notify()
+  }
+
+  /** Reads the issue again from the server (after a restore): description, counters, title and status. */
+  async reloadFromServer(orgId: string, issueId: string) {
+    const key = this.issue(orgId, issueId)?.key
+    if (!key) {
+      // Not in the row cache: every issue read of the org refetches.
+      await this.qc.invalidateQueries({ queryKey: issuesKeys.all(orgId) })
+      return
+    }
+    const v = await getIssueByKey(orgId, key)
+    const { description, ...row } = v.issue
+    this.setIssue(orgId, { ...row })
+    this.acked.set(row.id, row.contentRevision)
+    this.stale.delete(row.id)
+    this.saveErrors.delete(row.id)
+    this.qc.setQueryData<IssueDetail>(issuesKeys.issueDetail(orgId, row.id), { description: description as Doc, contentRevision: row.contentRevision })
+    this.notify()
+  }
+
   /** Reload after a stale write: the latest tree replaces this tab's, and autosave resumes. */
   reloadStale(orgId: string, issueId: string) {
     const s = this.stale.get(issueId)
     if (!s) return
     this.stale.delete(issueId)
-    void this.outbox.deleteConflict(ISSUE_CONFLICT + issueId).catch(() => undefined)
+    if (s.kept) this.keptNotice.set(issueId, s.kept)
+    else void this.outbox.deleteConflict(ISSUE_CONFLICT + issueId).catch(() => undefined)
     this.saveErrors.delete(issueId)
     this.acked.set(issueId, s.latestRevision)
     this.qc.setQueryData<IssueDetail>(issuesKeys.issueDetail(orgId, issueId), { description: s.latest, contentRevision: s.latestRevision })
@@ -645,6 +698,9 @@ export class IssuesData {
           const local = this.pendingDescription(p.issueId) ?? sent.content
           q.drop((x) => x.name === 'issues.UpdateDescription' && x.target === p.issueId)
           this.stale.set(p.issueId, { latest, latestRevision, local })
+          const base = e.baseHint ?? this.acked.get(p.issueId)
+          if (base === undefined || !this.history) this.stale.set(p.issueId, { latest, latestRevision, local, keepFailed: true })
+          else this.history.keepAsVersion(p.orgId, 'issue', p.issueId, base, local)
           void this.outbox
             .putConflict({ pageId: ISSUE_CONFLICT + p.issueId, orgId: p.orgId, userId: e.userId, latest, latestRevision, local })
             .catch(() => undefined)

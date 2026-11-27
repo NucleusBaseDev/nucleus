@@ -1,0 +1,203 @@
+import { expect, test, type Page } from '@playwright/test'
+import { v7 as uuidv7 } from 'uuid'
+import { cmd, createPage, firstOrg, isPhone, readPage, uniq, withIds, type Doc, type Org } from './kb-helpers.ts'
+
+// Story 9 acceptance: ⌘S saves a version (announced), an unchanged ⌘S says
+// so, the History panel lists, previews and restores versions of a page and
+// of an issue, and a second tab's stale save keeps its edits as a version
+// it can preview and restore after Reload. Desktop and phone-touch.
+
+const para = (t: string): Doc => ({ schemaVersion: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: t }] }] })
+
+function text(doc: Doc): string {
+  const walk = (nodes: Doc['content'] | undefined): string => (nodes ?? []).map((n) => (n.text ?? '') + walk(n.content)).join(' ')
+  return walk(doc.content)
+}
+
+async function openPage(page: Page, org: Org, pageId: string) {
+  await page.goto(`/o/${org.orgId}/page/${pageId}`)
+  await expect(page.getByTestId('editor')).toBeVisible()
+}
+
+/** ⌘S on desktop; the "⌘S Save version" control on the phone (no keyboard shortcut there). */
+async function saveVersion(page: Page) {
+  if (isPhone(page)) await page.getByTestId('save-version').click()
+  else await page.keyboard.press('ControlOrMeta+s')
+}
+
+async function setContent(page: Page, org: Org, pageId: string, doc: Doc) {
+  const cur = await readPage(page.request, org, pageId)
+  await cmd(page.request, 'kb.UpdatePageContent', { orgId: org.orgId, pageId, baseContentRevision: cur.contentRevision, content: withIds(doc) })
+}
+
+test.describe('basic versions', () => {
+  test('⌘S saves a version and announces it; again without edits says nothing changed', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const pid = await createPage(page.request, org)
+    await openPage(page, org, pid)
+    await page.getByTestId('editor').click()
+    await page.keyboard.type('worth keeping')
+    await saveVersion(page)
+    await expect(page.getByTestId('save-status')).toHaveText('Version 1 saved')
+    await expect(page.getByTestId('announcer')).toHaveText('Version 1 saved')
+    // The tree saved is the one typed (⌘S waits for the autosave).
+    expect(text((await readPage(page.request, org, pid)).content)).toContain('worth keeping')
+
+    await saveVersion(page)
+    await expect(page.getByTestId('save-status')).toHaveText('No changes since version 1')
+    await expect(page.getByTestId('announcer')).toHaveText('No changes since version 1')
+    // Then the status returns to the quiet autosave line.
+    await expect(page.getByTestId('save-status')).toHaveText(/^Saved · /, { timeout: 10_000 })
+
+    await page.getByTestId('history-toggle').click()
+    await expect(page.getByTestId('history-row')).toHaveCount(1)
+    await expect(page.getByTestId('history-row').first()).toContainText('v1')
+  })
+
+  test('a page’s history: empty state, preview, restore (folder kept), and undo by restoring the previous version', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const name = uniq('Spec')
+    const pid = await createPage(page.request, org, { name, doc: para('first draft') })
+    await openPage(page, org, pid)
+    await page.getByTestId('history-toggle').click()
+    await expect(page.getByTestId('history-empty')).toHaveText('No saved versions yet. ⌘S saves one.')
+
+    await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'page', itemId: pid })
+    await setContent(page, org, pid, para('second draft'))
+    await cmd(page.request, 'kb.RenamePage', { orgId: org.orgId, pageId: pid, name: name + ' renamed' })
+
+    await openPage(page, org, pid)
+    await page.getByTestId('history-toggle').click()
+    const rows = page.getByTestId('history-row')
+    await expect(rows).toHaveCount(1)
+    await rows.first().click()
+    const preview = page.getByTestId('version-preview')
+    await expect(preview).toBeVisible()
+    await expect(preview.getByTestId('editor-readonly')).toContainText('first draft')
+    await expect(preview.getByTestId('preview-title')).toHaveText(name)
+    await expect(page.getByTestId('editor')).toHaveCount(0)
+
+    await page.getByTestId('history-restore').click()
+    await expect(page.getByTestId('restore-note')).toContainText('Restored version 1.')
+    await expect(page.getByTestId('editor')).toContainText('first draft')
+    await expect(page.getByRole('textbox', { name: 'Page name' })).toHaveValue(name)
+    const after = await readPage(page.request, org, pid)
+    expect(text(after.content)).toContain('first draft')
+    expect(after.name).toBe(name)
+    expect(after.folderId).toBe(org.homeId)
+
+    // v1 save, v2 the state before the restore, v3 the restore.
+    await expect(rows).toHaveCount(3)
+    await expect(rows.first()).toContainText('v3')
+    await rows.nth(1).click()
+    await expect(page.getByTestId('version-preview').getByTestId('editor-readonly')).toContainText('second draft')
+    await page.getByTestId('history-restore').click()
+    await expect(page.getByTestId('editor')).toContainText('second draft')
+    expect(text((await readPage(page.request, org, pid)).content)).toContain('second draft')
+  })
+
+  test('a restore that cannot put the name back keeps the current one and says so', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const name = uniq('Taken')
+    const pid = await createPage(page.request, org, { name, doc: para('v1 text') })
+    await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'page', itemId: pid })
+    await cmd(page.request, 'kb.RenamePage', { orgId: org.orgId, pageId: pid, name: name + ' 2' })
+    await setContent(page, org, pid, para('v2 text'))
+    await createPage(page.request, org, { name })
+    await openPage(page, org, pid)
+    await page.getByTestId('history-toggle').click()
+    await page.getByTestId('history-row').last().click()
+    await page.getByTestId('history-restore').click()
+    await expect(page.getByTestId('restore-note')).toContainText('the current name was kept')
+    await expect(page.getByTestId('editor')).toContainText('v1 text')
+    await expect(page.getByRole('textbox', { name: 'Page name' })).toHaveValue(name + ' 2')
+  })
+
+  test('an issue’s history: preview and restore of description, title and status', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const keyPrefix = 'H' + [...crypto.getRandomValues(new Uint8Array(5))].map((b) => 'ABCDEFGHJKLMNPRSTUVWXYZ23456789'[b % 31]).join('')
+    const p = await cmd<{ id: string; statuses: { id: string; name: string }[] }>(page.request, 'issues.CreateProject', {
+      orgId: org.orgId,
+      projectId: uuidv7(),
+      workspaceId: org.wsId,
+      name: 'Versions',
+      keyPrefix,
+    })
+    const issue = await cmd<{ id: string; key: string; statusId: string; contentRevision: number }>(page.request, 'issues.CreateIssue', {
+      orgId: org.orgId,
+      issueId: uuidv7(),
+      projectId: p.id,
+      title: 'Original title',
+      description: withIds(para('original description')),
+    })
+    await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'issue', itemId: issue.id })
+    await cmd(page.request, 'issues.SetTitle', { orgId: org.orgId, issueId: issue.id, title: 'Changed title' })
+    const other = p.statuses.find((s) => s.id !== issue.statusId)!
+    await cmd(page.request, 'issues.SetStatus', { orgId: org.orgId, issueId: issue.id, statusId: other.id })
+    await cmd(page.request, 'issues.UpdateDescription', {
+      orgId: org.orgId,
+      issueId: issue.id,
+      baseContentRevision: issue.contentRevision,
+      content: withIds(para('changed description')),
+    })
+
+    await page.goto(`/o/${org.orgId}/issue/${issue.key}`)
+    await expect(page.getByTestId('issue-view')).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'Issue title' })).toHaveValue('Changed title')
+    await page.getByTestId('history-toggle').click()
+    const rows = page.getByTestId('history-row')
+    await expect(rows).toHaveCount(1)
+    await rows.first().click()
+    await expect(page.getByTestId('version-preview').getByTestId('editor-readonly')).toContainText('original description')
+    await expect(page.getByTestId('preview-title')).toHaveText('Original title')
+    await page.getByTestId('history-restore').click()
+    await expect(page.getByTestId('restore-note')).toContainText('Restored version 1.')
+    await expect(page.getByRole('textbox', { name: 'Issue title' })).toHaveValue('Original title')
+    await expect(page.getByTestId('editor')).toContainText('original description')
+    const res = await (await page.request.get(`/api/v1/o/${org.orgId}/issue/${issue.key}`)).json()
+    expect(res.issue.statusId).toBe(issue.statusId)
+    expect(res.issue.title).toBe('Original title')
+    await expect(rows).toHaveCount(3)
+  })
+
+  test('two tabs: the second tab’s rejected edits are kept as a version it can preview and restore after Reload', async ({ page, context }) => {
+    const org = await firstOrg(page.request)
+    const pid = await createPage(page.request, org, { doc: para('shared') })
+    await openPage(page, org, pid)
+    const other = await context.newPage()
+    await openPage(other, org, pid)
+
+    await page.getByTestId('editor').click()
+    await page.keyboard.press('ControlOrMeta+End')
+    await page.keyboard.type(' from the first tab')
+    await expect.poll(async () => text((await readPage(page.request, org, pid)).content)).toContain('from the first tab')
+
+    await other.getByTestId('editor').click()
+    await other.keyboard.press('ControlOrMeta+End')
+    await other.keyboard.type(' from the second tab')
+    const notice = other.getByTestId('stale-notice')
+    await expect(notice).toBeVisible({ timeout: 10_000 })
+    await expect(notice).toContainText('This page changed. root saved a newer version.')
+    await expect(notice.getByRole('button', { name: 'Copy my text' })).toBeVisible()
+
+    await notice.getByRole('button', { name: 'Reload' }).click()
+    const kept = other.getByTestId('kept-notice')
+    await expect(kept).toHaveText(/Your edits were kept as version 1\./)
+    await expect(other.getByTestId('editor')).not.toContainText('from the second tab')
+    // The persisted conflict is gone once the kept version is acknowledged: a reload shows no notice.
+    await other.reload()
+    await expect(other.getByTestId('editor')).toBeVisible()
+    await expect(other.getByTestId('stale-notice')).toHaveCount(0)
+
+    await other.getByTestId('history-toggle').click()
+    const rows = other.getByTestId('history-row')
+    await expect(rows).toHaveCount(1)
+    await expect(rows.first()).toContainText('Kept unsaved edits')
+    await rows.first().click()
+    await expect(other.getByTestId('version-preview').getByTestId('editor-readonly')).toContainText('from the second tab')
+    await other.getByTestId('history-restore').click()
+    await expect(other.getByTestId('editor')).toContainText('from the second tab')
+    await expect.poll(async () => text((await readPage(page.request, org, pid)).content)).toContain('from the second tab')
+    await other.close()
+  })
+})

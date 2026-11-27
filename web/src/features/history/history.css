@@ -1,0 +1,202 @@
+/* History (story 9): the History panel beside the page or issue, the Save
+   status's version controls, and the read-only version preview. Tokens only. */
+
+.history {
+  align-self: start;
+  min-width: 0;
+}
+
+.history-head {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-2);
+  justify-content: space-between;
+  padding: 0 2px 12px;
+}
+
+.history-label {
+  color: var(--label-ink);
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  line-height: var(--type-label-caps-line);
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.history-note {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  margin: 0 2px;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.history-row {
+  align-items: baseline;
+  background: none;
+  border: 0;
+  border-radius: var(--rounded-row);
+  color: var(--ink);
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  gap: 2px 10px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 44px;
+  padding: 6px 10px;
+  text-align: left;
+  width: 100%;
+}
+
+.history-row:hover {
+  background: var(--wash-active);
+}
+
+.history-row[aria-pressed='true'] {
+  background: var(--wash-active);
+  box-shadow: inset 2px 0 0 var(--accent);
+  color: var(--active-ink);
+}
+
+.history-row:focus-visible,
+.version-btn:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.history-num {
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  font-weight: 600;
+  letter-spacing: var(--type-meta-mono-tracking);
+}
+
+.history-author {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-time,
+.history-kind {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.history-kind {
+  grid-column: 2 / 4;
+}
+
+.history-more {
+  margin-top: var(--spacing-2);
+}
+
+.history-actions {
+  margin-top: var(--spacing-4);
+}
+
+/* Save status: a divider, "⌘S Save version", then History. */
+.version-controls {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+  margin-left: 10px;
+}
+
+.version-divider {
+  background: var(--hairline);
+  height: 14px;
+  width: 1px;
+}
+
+.version-btn {
+  background: none;
+  border: 0;
+  border-radius: var(--rounded-control);
+  color: var(--muted);
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  letter-spacing: var(--type-meta-mono-tracking);
+  min-height: 28px;
+  padding: 0 6px;
+}
+
+.version-btn:hover,
+.version-btn[aria-pressed='true'] {
+  color: var(--active-ink);
+}
+
+.version-btn:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.version-btn kbd {
+  font: inherit;
+}
+
+.version-bar {
+  align-items: center;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2) var(--spacing-3);
+  justify-content: space-between;
+  margin-bottom: var(--spacing-5);
+  padding-bottom: var(--spacing-3);
+}
+
+.version-bar-text {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+}
+
+.version-title {
+  color: var(--ink-title);
+  font-family: var(--font-title);
+  font-size: var(--type-display-page-size);
+  font-weight: var(--type-display-page-weight);
+  letter-spacing: var(--type-display-page-tracking);
+  line-height: var(--type-display-page-line);
+  margin: 0 0 var(--spacing-4);
+  overflow-wrap: anywhere;
+}
+
+/* Below the readable width plus the panel the History panel moves below the content, like Backlinks. */
+@container (width < 1028px) {
+  .page-grid .history {
+    border-top: 1px solid var(--hairline);
+    padding-top: var(--spacing-5);
+  }
+}
+
+.version-title-issue {
+  font-size: var(--type-heading-size);
+  line-height: var(--type-heading-line);
+}
+
+.restore-note {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  margin: 0 0 var(--spacing-4);
+}
+
+.page-top,
+.issue-save {
+  align-items: center;
+  flex-wrap: wrap;
+}

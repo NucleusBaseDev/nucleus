@@ -51,8 +51,9 @@ var components = map[string]string{
 var allowed = map[string][]string{
 	// MAIN -> HTTP, MCP, CLI; MAIN -.blank-imports.-> DOM. main is also the
 	// composition root: it opens the store, builds the Dispatcher and starts
-	// the side-effect sink (AD-30) it hands to the adapters.
-	"main":     {"http", "mcp", "cli", "domain", "store", "pipeline", "sideeffect"},
+	// the side-effect sink (AD-30) it hands to the adapters, and starts the
+	// scheduler (AD-25) with the pruning jobs it wires to the store.
+	"main":     {"http", "mcp", "cli", "domain", "store", "pipeline", "sideeffect", "jobs"},
 	"http":     {"pipeline", "domain", "events"},
 	"mcp":      {"pipeline", "domain"},
 	"cli":      {"pipeline"},
@@ -82,6 +83,9 @@ var forbiddenModuleEdges = map[string][]string{
 	// links reads pages and issues through its own ports, never kb or
 	// issues internals, and never org.
 	"internal/links": {"internal/org", "internal/kb", "internal/issues"},
+	// history reads items and restores them only through the pipeline's
+	// versioned-kind registry and registered command names (story 9).
+	"internal/history": {"internal/org", "internal/kb", "internal/issues", "internal/links"},
 }
 
 // sqlOnlyInStore are import paths (and their subpackages) allowed only in store.

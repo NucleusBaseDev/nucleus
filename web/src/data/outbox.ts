@@ -49,6 +49,8 @@ export interface Conflict {
   latest: unknown
   latestRevision: number
   local: unknown
+  /** Once KeepAsVersion is acknowledged: the version the edits were kept as, shown until dismissed. */
+  kept?: number
 }
 
 export interface Outbox {

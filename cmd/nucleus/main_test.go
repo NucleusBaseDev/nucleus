@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestVersion(t *testing.T) {
@@ -105,5 +106,31 @@ func TestServeRefusesShortEnvRootPassword(t *testing.T) {
 	}
 	if os.Getenv("NUCLEUS_ROOT_PASSWORD") != "" {
 		t.Fatal("NUCLEUS_ROOT_PASSWORD left in the environment")
+	}
+}
+
+func TestVersionRetentionConfig(t *testing.T) {
+	t.Setenv("NUCLEUS_VERSION_RETENTION", "")
+	c, err := parseServe(nil, &bytes.Buffer{})
+	if err != nil || c.versionRetention != 72*time.Hour {
+		t.Fatalf("default = %v, %v", c.versionRetention, err)
+	}
+	t.Setenv("NUCLEUS_VERSION_RETENTION", "24h")
+	if c, err = parseServe(nil, &bytes.Buffer{}); err != nil || c.versionRetention != 24*time.Hour {
+		t.Fatalf("env = %v, %v", c.versionRetention, err)
+	}
+	// The flag wins, even over an invalid environment value.
+	t.Setenv("NUCLEUS_VERSION_RETENTION", "abc")
+	if c, err = parseServe([]string{"--version-retention", "2h"}, &bytes.Buffer{}); err != nil || c.versionRetention != 2*time.Hour {
+		t.Fatalf("flag over env = %v, %v", c.versionRetention, err)
+	}
+	for _, bad := range []string{"0", "-1h", "abc"} {
+		if _, err := parseServe([]string{"--version-retention", bad}, &bytes.Buffer{}); err == nil {
+			t.Errorf("flag %q accepted", bad)
+		}
+		t.Setenv("NUCLEUS_VERSION_RETENTION", bad)
+		if _, err := parseServe(nil, &bytes.Buffer{}); err == nil {
+			t.Errorf("env %q accepted", bad)
+		}
 	}
 }

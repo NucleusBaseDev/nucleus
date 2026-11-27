@@ -285,7 +285,7 @@ describe('command queue', () => {
     expect(outbox.rows.size).toBe(0)
   })
 
-  it('pauses autosave on a stale write until Reload', async () => {
+  it('pauses autosave on a stale write, keeps the edits as a version, and reports it after Reload', async () => {
     const s = setup()
     await s.kb.start('u')
     seedPage(s, 'p1', 'P', 2)
@@ -295,20 +295,91 @@ describe('command queue', () => {
     s.calls[0].reject(new ApiError(409, 'stale_revision', 'stale', { contentRevision: 3, content: doc('theirs') }))
     await tick()
     expect(s.kb.staleOf('p1')).toEqual({ latest: doc('theirs'), latestRevision: 3, local: doc('mine more') })
-    expect(s.kb.queue.entries()).toHaveLength(0)
+    // The local tree goes out as KeepAsVersion at this tab's base.
+    expect(s.calls[1].name).toBe('history.KeepAsVersion')
+    expect(s.calls[1].payload).toEqual({ orgId: ORG, itemKind: 'page', itemId: 'p1', baseContentRevision: 2, content: doc('mine more') })
+    await s.kb.queue.idle()
+    expect((await s.outbox.conflicts()).map((c) => c.pageId)).toEqual(['p1'])
     // Paused: nothing is written over the newer content.
     s.kb.updateContent(ORG, 'p1', doc('still typing'))
     await tick()
-    expect(s.calls).toHaveLength(1)
+    expect(s.calls).toHaveLength(2)
+
+    s.calls[1].resolve({ version: { id: 'v', number: 7, kind: 'kept_unsaved' }, latestBy: 'Vipin (Claude Code)' })
+    await tick()
+    expect(s.kb.staleOf('p1')).toMatchObject({ kept: 7, latestBy: 'Vipin (Claude Code)' })
+    // The kept version was acknowledged: the stored conflict keeps only its number, until dismissed.
+    await tick()
+    expect(await s.outbox.conflicts()).toMatchObject([{ pageId: 'p1', kept: 7, latest: null, local: null }])
 
     s.kb.reloadStale(ORG, 'p1')
     expect(s.kb.staleOf('p1')).toBeUndefined()
+    expect(s.kb.keptNoticeOf('p1')).toBe(7)
     expect(s.qc.getQueryData<PageContent>(kbKeys.pageContent(ORG, 'p1'))).toEqual({ content: doc('theirs'), contentRevision: 3 })
     s.kb.updateContent(ORG, 'p1', doc('after reload'))
     await tick()
-    expect(s.calls[1].payload).toMatchObject({ baseContentRevision: 3 })
+    expect(s.calls[2].payload).toMatchObject({ baseContentRevision: 3 })
+    // A browser reload before dismissing still shows the kept version, not the stale notice.
+    await s.kb.queue.idle()
+    const again = setup(s.outbox)
+    await again.kb.start('u')
+    expect(again.kb.keptNoticeOf('p1')).toBe(7)
+    expect(again.kb.staleOf('p1')).toBeUndefined()
+    s.kb.dismissKept('p1')
+    expect(s.kb.keptNoticeOf('p1')).toBeUndefined()
+    await tick()
+    expect(await s.outbox.conflicts()).toEqual([])
   })
 
+  it('still offers the notice when KeepAsVersion is refused', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    seedPage(s, 'p1', 'P', 2)
+    s.kb.updateContent(ORG, 'p1', doc('mine'))
+    await tick()
+    s.calls[0].reject(new ApiError(409, 'stale_revision', 'stale', { contentRevision: 3, content: doc('theirs') }))
+    await tick()
+    s.calls[1].reject(new ApiError(404, 'not_found', 'gone'))
+    await tick()
+    expect(s.kb.staleOf('p1')).toMatchObject({ keepFailed: true, local: doc('mine') })
+    expect((await s.outbox.conflicts()).map((c) => c.pageId)).toEqual(['p1'])
+  })
+
+  it('turns a replayed content write found stale at startup into KeepAsVersion', async () => {
+    const outbox = new MemoryOutbox()
+    const a = setup(outbox)
+    await a.kb.start('u')
+    seedPage(a, 'p1', 'P', 2)
+    a.kb.updateContent(ORG, 'p1', doc('offline edit'))
+    await tick()
+    await a.kb.queue.idle()
+    // The tab closes before the answer; a new tab replays the stored write.
+    const b = setup(outbox)
+    seedPage(b, 'p1', 'P', 2)
+    await b.kb.start('u')
+    await tick()
+    const replay = b.calls.find((c) => c.name === 'kb.UpdatePageContent')!
+    replay.reject(new ApiError(409, 'stale_revision', 'stale', { contentRevision: 5, content: doc('newer') }))
+    await tick()
+    const keep = b.calls.find((c) => c.name === 'history.KeepAsVersion')
+    expect(keep?.payload).toMatchObject({ itemKind: 'page', itemId: 'p1', baseContentRevision: 2, content: doc('offline edit') })
+  })
+
+  it('saves and restores versions through the queue, behind pending writes', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    seedPage(s, 'p1', 'P', 2)
+    s.kb.updateContent(ORG, 'p1', doc('typed'))
+    const saved = s.kb.history.saveVersion(ORG, 'page', 'p1')
+    await tick()
+    // One command in flight per item: ⌘S waits for the autosave.
+    expect(s.calls.map((c) => c.name)).toEqual(['kb.UpdatePageContent'])
+    ack(s.calls[0], meta('p1', 3, 3))
+    await tick()
+    expect(s.calls[1]).toMatchObject({ name: 'history.SaveVersion', payload: { orgId: ORG, itemKind: 'page', itemId: 'p1' } })
+    s.calls[1].resolve({ version: { id: 'v1', number: 1, kind: 'save' } })
+    await expect(saved).resolves.toMatchObject({ version: { number: 1 } })
+  })
   it('keeps commands through a lost session and clears them on sign-out', async () => {
     const s = setup()
     await s.kb.start('u')

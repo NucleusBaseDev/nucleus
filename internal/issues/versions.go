@@ -1,0 +1,63 @@
+package issues
+
+import (
+	"bytes"
+	"context"
+
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+)
+
+// Issue attributes kept in a version (AD-11).
+const (
+	AttrTitle    = "title"
+	AttrStatusID = "statusId"
+)
+
+func init() {
+	pipeline.RegisterVersioned(KindIssue, versioned{})
+}
+
+// versioned is the issue's versioned state for the history module.
+type versioned struct{}
+
+func (versioned) Snapshot(ctx context.Context, tx pipeline.Tx, id string) (pipeline.Snapshot, bool, error) {
+	if !isUUIDv7(id) {
+		return pipeline.Snapshot{}, false, nil
+	}
+	p := port(tx)
+	i, ok, err := p.Issue(ctx, id)
+	if err != nil || !ok {
+		return pipeline.Snapshot{}, false, err
+	}
+	desc, crev, ok, err := p.Description(ctx, id)
+	if err != nil || !ok {
+		return pipeline.Snapshot{}, false, err
+	}
+	return pipeline.Snapshot{
+		Tree:            desc,
+		Attributes:      map[string]any{AttrTitle: i.Title, AttrStatusID: i.StatusID},
+		Revision:        i.Revision,
+		ContentRevision: crev,
+		CreatedBy:       i.CreatedBy,
+	}, true, nil
+}
+
+func (versioned) RestoreCommands(orgID, id string, cur, target pipeline.Snapshot) []pipeline.SubCommand {
+	var out []pipeline.SubCommand
+	if len(target.Tree) > 0 && !bytes.Equal(cur.Tree, target.Tree) {
+		out = append(out, pipeline.SubCommand{Name: CmdUpdateDescription, Payload: map[string]any{
+			"orgId": orgID, "issueId": id, "baseContentRevision": cur.ContentRevision, "content": target.Tree,
+		}})
+	}
+	if t, ok := target.Attributes[AttrTitle].(string); ok && t != "" && t != cur.Attributes[AttrTitle] {
+		out = append(out, pipeline.SubCommand{Field: AttrTitle, Name: CmdSetTitle, Payload: map[string]any{
+			"orgId": orgID, "issueId": id, "title": t,
+		}})
+	}
+	if s, ok := target.Attributes[AttrStatusID].(string); ok && s != "" && s != cur.Attributes[AttrStatusID] {
+		out = append(out, pipeline.SubCommand{Field: AttrStatusID, Name: CmdSetStatus, Payload: map[string]any{
+			"orgId": orgID, "issueId": id, "statusId": s,
+		}})
+	}
+	return out
+}

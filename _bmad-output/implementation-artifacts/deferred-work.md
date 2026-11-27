@@ -22,3 +22,9 @@
 - source_spec: `_bmad-output/specs/spec-nucleus/stories/7-basic-issues.md`
   summary: Test the AD-4 role mapping for issues commands and readers (Editor refused CreateProject; Read-only refused writes) and give targets the workspace id needed for workspace-scoped grants.
   evidence: Every test runs as root, which bypasses access; grants arrive with the multi-user milestone.
+- source_spec: `_bmad-output/specs/spec-nucleus/stories/9-basic-versions.md`
+  summary: Refresh an open History panel when other tabs or agents record versions.
+  evidence: The list is invalidated only by this tab's acks; needs live updates (SSE, CAP-23).
+- source_spec: `_bmad-output/specs/spec-nucleus/stories/9-basic-versions.md`
+  summary: Version every item an agent write affects (multi-item moves, trash) with a pre_write per item, and record trash writes.
+  evidence: Unverified medium; the hook snapshots only itemOf(c) and skips items not found after the write. Settle with the MCP move/trash tools (story 11 and later).

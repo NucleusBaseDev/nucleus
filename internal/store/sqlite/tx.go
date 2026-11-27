@@ -110,3 +110,23 @@ func (t *tx) Rollback() error {
 	}
 	return err
 }
+
+var _ pipeline.Savepointer = (*tx)(nil)
+
+// Savepoint, ReleaseSavepoint and RollbackToSavepoint nest a part of the
+// write (a restore's sub-command) so it can be undone alone. Names are
+// pipeline constants, never input.
+func (t *tx) Savepoint(ctx context.Context, name string) error {
+	_, err := t.sql.ExecContext(ctx, `SAVEPOINT `+name)
+	return err
+}
+
+func (t *tx) ReleaseSavepoint(ctx context.Context, name string) error {
+	_, err := t.sql.ExecContext(ctx, `RELEASE `+name)
+	return err
+}
+
+func (t *tx) RollbackToSavepoint(ctx context.Context, name string) error {
+	_, err := t.sql.ExecContext(ctx, `ROLLBACK TO `+name)
+	return err
+}

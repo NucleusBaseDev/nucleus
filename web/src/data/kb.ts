@@ -5,7 +5,8 @@
 
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
 import type { Doc } from '../editor/schema/model'
-import { ApiError, command, getPage, getTree, newId, tabId, type FolderJSON, type PageMetaJSON } from './client'
+import { ApiError, command, getPage, getTree, newId, tabId, type FolderJSON, type PageMetaJSON, type SavedJSON } from './client'
+import { HistoryData } from './history'
 import { ISSUE_CONFLICT, IssuesData } from './issues'
 import { LinksData } from './links'
 import { idbOutbox, type Outbox, type OutboxEntry } from './outbox'
@@ -86,8 +87,13 @@ export function docText(doc: Doc): string {
 
 // ---- local state (not server rows) ------------------------------------------
 
-/** A content write refused as stale: autosave is paused for the page until Reload. */
-export type Stale = { latest: Doc; latestRevision: number; local: Doc }
+/**
+ * A content write refused as stale: autosave is paused for the page until
+ * Reload. The local tree is sent as KeepAsVersion (AD-17): `kept` is its
+ * version number once acknowledged, `latestBy` who saved the newer one,
+ * and `keepFailed` set when the server refused to keep it.
+ */
+export type Stale = { latest: Doc; latestRevision: number; local: Doc; kept?: number; latestBy?: string; keepFailed?: boolean }
 
 export type KbEvent =
   | { kind: 'rejected'; orgId: string; id: string; name: string; message: string; create: boolean }
@@ -121,11 +127,15 @@ export class KbData {
   readonly issues: IssuesData
   /** Links, backlinks and the title index ride the same queue. */
   readonly links: LinksData
+  /** Versions: ⌘S, KeepAsVersion and Restore ride the same queue (story 9). */
+  readonly history: HistoryData
   /** Per page: the content_revision this tab's tree is based on (last acknowledged). */
   private acked = new Map<string, number>()
   private stale = new Map<string, Stale>()
   private saveErrors = new Map<string, string>()
   private savedAt = new Map<string, number>()
+  /** After Reload: "Your edits were kept as version {n}." until dismissed. */
+  private keptNotice = new Map<string, number>()
   private listeners = new Set<() => void>()
   private eventListeners = new Set<(e: KbEvent) => void>()
   private version = 0
@@ -146,7 +156,11 @@ export class KbData {
       maxServerRetries: opts.maxServerRetries,
     })
     this.registerHandlers()
-    this.issues = new IssuesData(qc, this.queue, this.outbox)
+    this.history = new HistoryData(qc, this.queue, {
+      kept: (kind, orgId, id, saved) => (kind === 'page' ? this.keptAs(orgId, id, saved) : this.issues.keptAs(orgId, id, saved)),
+      restored: (kind, orgId, id) => (kind === 'page' ? this.reloadFromServer(orgId, id) : this.issues.reloadFromServer(orgId, id)),
+    })
+    this.issues = new IssuesData(qc, this.queue, this.outbox, this.history)
     this.links = new LinksData(qc, this.queue)
     this.queue.subscribe(() => this.notify())
     // Back online: waiting commands go now rather than at their next backoff.
@@ -186,7 +200,10 @@ export class KbData {
       this.userId = userId
       try {
         for (const c of await this.outbox.conflicts()) {
-          if (c.userId === userId && !c.pageId.startsWith(ISSUE_CONFLICT)) this.stale.set(c.pageId, { latest: c.latest as Doc, latestRevision: c.latestRevision, local: c.local as Doc })
+          if (c.userId !== userId || c.pageId.startsWith(ISSUE_CONFLICT)) continue
+          // Kept edits are safe in a version: after a reload only "kept as version n" remains.
+          if (c.kept) this.keptNotice.set(c.pageId, c.kept)
+          else this.stale.set(c.pageId, { latest: c.latest as Doc, latestRevision: c.latestRevision, local: c.local as Doc })
         }
       } catch {
         // No stored conflicts to show.
@@ -215,6 +232,8 @@ export class KbData {
     this.stale.clear()
     this.saveErrors.clear()
     this.savedAt.clear()
+    this.keptNotice.clear()
+    this.history.clear()
     this.issues.clear()
     this.links.clear()
     this.notify()
@@ -340,12 +359,51 @@ export class KbData {
     return this.queue.entries().some((e) => e.target === pageId && e.state !== 'failed')
   }
 
+  /** The version number this tab's kept edits got, shown after Reload until dismissed. */
+  keptNoticeOf(pageId: string) {
+    return this.keptNotice.get(pageId)
+  }
+  dismissKept(pageId: string) {
+    void this.outbox.deleteConflict(pageId).catch(() => undefined)
+    if (this.keptNotice.delete(pageId)) this.notify()
+  }
+
+  /** KeepAsVersion answered: the kept version (or a refusal) for the stale page. */
+  keptAs(orgId: string, pageId: string, saved: SavedJSON | undefined) {
+    const s = this.stale.get(pageId)
+    if (saved) {
+      // The edits are safe in a version: the stored conflict now only remembers its number, until dismissed.
+      const n = saved.version.number
+      void this.outbox
+        .putConflict({ pageId, orgId, userId: this.userId ?? '', latest: null, latestRevision: s?.latestRevision ?? 0, local: null, kept: n })
+        .catch(() => undefined)
+      if (s) this.stale.set(pageId, { ...s, kept: n, latestBy: saved.latestBy, keepFailed: false })
+      else this.keptNotice.set(pageId, n)
+    } else if (s) {
+      this.stale.set(pageId, { ...s, keepFailed: true })
+    }
+    this.notify()
+  }
+
+  /** Reads the page again from the server (after a restore): the tree, the counters and the row. */
+  async reloadFromServer(orgId: string, pageId: string) {
+    const { content, ...meta } = await getPage(orgId, pageId)
+    this.setPageMeta(orgId, { ...meta })
+    this.acked.set(pageId, meta.contentRevision)
+    this.stale.delete(pageId)
+    this.saveErrors.delete(pageId)
+    this.qc.setQueryData<PageContent>(kbKeys.pageContent(orgId, pageId), { content: content as Doc, contentRevision: meta.contentRevision })
+    this.notify()
+  }
+
   /** Reload after a stale write: the latest tree replaces this tab's, and autosave resumes. */
   reloadStale(orgId: string, pageId: string) {
     const s = this.stale.get(pageId)
     if (!s) return
     this.stale.delete(pageId)
-    void this.outbox.deleteConflict(pageId).catch(() => undefined)
+    // A kept version stays recorded until its notice is dismissed.
+    if (s.kept) this.keptNotice.set(pageId, s.kept)
+    else void this.outbox.deleteConflict(pageId).catch(() => undefined)
     this.saveErrors.delete(pageId)
     this.acked.set(pageId, s.latestRevision)
     this.qc.setQueryData<PageContent>(kbKeys.pageContent(orgId, pageId), { content: s.latest, contentRevision: s.latestRevision })
@@ -654,6 +712,12 @@ export class KbData {
           const local = this.pendingContent(p.pageId) ?? sent.content
           q.drop((x) => x.name === 'kb.UpdatePageContent' && x.target === p.pageId)
           this.stale.set(p.pageId, { latest, latestRevision, local })
+          // The edits are kept as a version before anything else (AD-17); a
+          // replayed write found stale at startup takes the same path (AD-16).
+          // The base is the revision this tab's tree builds on; never guessed.
+          const base = e.baseHint ?? this.acked.get(p.pageId)
+          if (base === undefined) this.stale.set(p.pageId, { latest, latestRevision, local, keepFailed: true })
+          else this.history.keepAsVersion(p.orgId, 'page', p.pageId, base, local)
           // Kept until resolved, so the notice comes back after a reload.
           void this.outbox
             .putConflict({ pageId: p.pageId, orgId: p.orgId, userId: e.userId, latest, latestRevision, local })

@@ -22,7 +22,9 @@ import (
 	"time"
 
 	httpadapter "github.com/NucleusBaseDev/nucleus/internal/adapter/http"
+	"github.com/NucleusBaseDev/nucleus/internal/history"
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
+	"github.com/NucleusBaseDev/nucleus/internal/jobs"
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/links"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
@@ -81,6 +83,9 @@ type config struct {
 	memoryLimit string
 	// rootPassword is NUCLEUS_ROOT_PASSWORD (environment only, never a flag).
 	rootPassword string
+	// versionRetention is version_retention (AD-11): an instance constant
+	// in v0, read from configuration.
+	versionRetention time.Duration
 }
 
 func parseServe(args []string, stderr io.Writer) (config, error) {
@@ -91,8 +96,24 @@ func parseServe(args []string, stderr io.Writer) (config, error) {
 	fs.StringVar(&c.listen, "listen", envOr("NUCLEUS_LISTEN", "127.0.0.1:7070"), "HTTP listen address (env NUCLEUS_LISTEN)")
 	fs.StringVar(&c.memoryLimit, "memory-limit", os.Getenv("NUCLEUS_MEMORY_LIMIT"),
 		"soft memory limit, e.g. 512MiB; sets GOMEMLIMIT (env NUCLEUS_MEMORY_LIMIT)")
+	var retention string
+	fs.StringVar(&retention, "version-retention", "",
+		"how long versions are kept, e.g. 72h (env NUCLEUS_VERSION_RETENTION; default 72h)")
 	if err := fs.Parse(args); err != nil {
 		return c, err
+	}
+	// The flag wins; the environment is read only when the flag is unset.
+	source := "-version-retention"
+	if retention == "" {
+		retention, source = os.Getenv("NUCLEUS_VERSION_RETENTION"), "NUCLEUS_VERSION_RETENTION"
+	}
+	c.versionRetention = history.DefaultRetention
+	if retention != "" {
+		d, err := time.ParseDuration(retention)
+		if err != nil || d <= 0 {
+			return c, fmt.Errorf("serve: %s: %q is not a positive duration", source, retention)
+		}
+		c.versionRetention = d
 	}
 	if fs.NArg() > 0 {
 		return c, fmt.Errorf("serve: unexpected arguments %q", fs.Args())
@@ -158,7 +179,7 @@ func serve(args []string, stdout, stderr io.Writer) error {
 		log.Warn("quarantined org file without a registry row", slog.String("org_id", id))
 	}
 
-	d := pipeline.New(store, pipeline.Hooks{Auditor: sqlite.AuditHook{}}, log)
+	d := pipeline.New(store, pipeline.Hooks{Auditor: sqlite.AuditHook{}, Versions: history.Versions{}}, log)
 	orgStore := sqlite.NewOrgStore(store)
 	token, err := org.PrepareRoot(ctx, d, orgStore, cfg.rootPassword, log)
 	// The root password is not kept in the environment once used.
@@ -167,11 +188,17 @@ func serve(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if n, err := store.DeleteExpiredSessions(ctx, time.Now()); err != nil {
-		return fmt.Errorf("delete expired sessions: %w", err)
-	} else if n > 0 {
-		log.Info("deleted expired sessions", slog.Int64("count", n))
-	}
+	// The one scheduler (AD-25): its jobs run once now, before serving,
+	// then on their intervals.
+	sched := jobs.New(log)
+	registerJobs(sched, store, cfg.versionRetention, log)
+	// A failing job is logged (by the scheduler) and retried on its
+	// interval; it never stops the server.
+	_ = sched.RunDue(ctx)
+	jobsCtx, stopJobs := context.WithCancel(context.Background())
+	jobsDone := make(chan struct{})
+	go func() { defer close(jobsDone); sched.Run(jobsCtx) }()
+	defer func() { stopJobs(); <-jobsDone }()
 
 	sinkCtx, stopSink := context.WithCancel(context.Background())
 	sink := sideeffect.New(store, log)
@@ -186,9 +213,10 @@ func serve(args []string, stdout, stderr io.Writer) error {
 	srv := &nethttp.Server{
 		Handler: httpadapter.New(httpadapter.Config{
 			Logger: log, Dispatcher: d, Org: org.NewReader(orgStore), Seen: sink,
-			KB:     kb.NewReader(sqlite.NewKBStore(store)),
-			Issues: issues.NewReader(sqlite.NewIssuesStore(store)),
-			Links:  links.NewReader(sqlite.NewLinksStore(store)),
+			KB:      kb.NewReader(sqlite.NewKBStore(store)),
+			Issues:  issues.NewReader(sqlite.NewIssuesStore(store)),
+			Links:   links.NewReader(sqlite.NewLinksStore(store)),
+			History: history.NewReader(sqlite.NewHistoryStore(store)),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
@@ -224,6 +252,34 @@ func serve(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	return nil
+}
+
+// Retention of idempotency results (AD-13).
+const commandResultRetention = 7 * 24 * time.Hour
+
+// registerJobs registers the pruning jobs: versions past retention, old
+// command results and expired sessions, hourly. Each is idempotent.
+func registerJobs(s *jobs.Scheduler, store *sqlite.Manager, retention time.Duration, log *slog.Logger) {
+	count := func(what string, n int64) {
+		if n > 0 {
+			log.Info("pruned", slog.String("what", what), slog.Int64("count", n))
+		}
+	}
+	s.Register(jobs.Job{Name: "prune_versions", Every: time.Hour, Run: func(ctx context.Context, now time.Time) error {
+		n, err := store.PruneVersions(ctx, now.Add(-retention))
+		count("versions", n)
+		return err
+	}})
+	s.Register(jobs.Job{Name: "prune_command_results", Every: time.Hour, Run: func(ctx context.Context, now time.Time) error {
+		n, err := store.PruneCommandResults(ctx, now.Add(-commandResultRetention))
+		count("command_results", n)
+		return err
+	}})
+	s.Register(jobs.Job{Name: "prune_sessions", Every: time.Hour, Run: func(ctx context.Context, now time.Time) error {
+		n, err := store.DeleteExpiredSessions(ctx, now)
+		count("sessions", n)
+		return err
+	}})
 }
 
 // lockDataDir takes an exclusive lock on data/.lock so only one process

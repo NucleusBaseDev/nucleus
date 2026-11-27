@@ -16,6 +16,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/NucleusBaseDev/nucleus/internal/access"
+	"github.com/NucleusBaseDev/nucleus/internal/history"
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/links"
@@ -41,6 +43,7 @@ type server struct {
 	t     *testing.T
 	dir   string
 	m     *sqlite.Manager
+	d     *pipeline.Dispatcher
 	h     nethttp.Handler
 	logs  *bytes.Buffer
 	token string
@@ -61,20 +64,21 @@ func newServer(t *testing.T, envPassword string) *server {
 	t.Cleanup(func() { _ = m.Close() })
 	logs := &bytes.Buffer{}
 	log := slog.New(slog.NewJSONHandler(logs, nil))
-	d := pipeline.New(m, pipeline.Hooks{Auditor: sqlite.AuditHook{}}, log)
+	d := pipeline.New(m, pipeline.Hooks{Auditor: sqlite.AuditHook{}, Versions: history.Versions{}}, log)
 	st := sqlite.NewOrgStore(m)
 	tok, err := org.PrepareRoot(context.Background(), d, st, envPassword, log)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(org.DiscardSetupToken)
-	s := &server{t: t, dir: dir, m: m, logs: logs, token: tok, clock: time.Now().UTC(), seen: &seenRec{}}
+	s := &server{t: t, dir: dir, m: m, d: d, logs: logs, token: tok, clock: time.Now().UTC(), seen: &seenRec{}}
 	s.h = New(Config{
 		Logger: log, Static: testStatic, Dispatcher: d, Org: org.NewReader(st), Seen: s.seen,
-		KB:     kb.NewReader(sqlite.NewKBStore(m)),
-		Issues: issues.NewReader(sqlite.NewIssuesStore(m)),
-		Links:  links.NewReader(sqlite.NewLinksStore(m)),
-		Now:    func() time.Time { return s.clock },
+		KB:      kb.NewReader(sqlite.NewKBStore(m)),
+		Issues:  issues.NewReader(sqlite.NewIssuesStore(m)),
+		Links:   links.NewReader(sqlite.NewLinksStore(m)),
+		History: history.NewReader(sqlite.NewHistoryStore(m)),
+		Now:     func() time.Time { return s.clock },
 	})
 	return s
 }
@@ -798,5 +802,72 @@ func TestLinkRoutes(t *testing.T) {
 	anon := s.client()
 	if rec := anon.do("GET", "/api/v1/o/"+orgID+"/titles", nil, nil); rec.Code != 401 {
 		t.Errorf("anonymous titles = %d", rec.Code)
+	}
+}
+
+func TestVersionRoutes(t *testing.T) {
+	s := newServer(t, rootPassword)
+	c := s.client()
+	if rec := c.signIn(rootPassword); rec.Code != 200 {
+		t.Fatalf("sign-in = %d %s", rec.Code, rec.Body)
+	}
+	orgID, _, home := c.createOrg("Acme")
+	pageID := uuid.NewV7().String()
+	if rec := c.cmd(kb.CmdCreatePage, map[string]any{"orgId": orgID, "pageId": pageID, "folderId": home, "name": "Spec"}); rec.Code != 200 {
+		t.Fatalf("create page = %d %s", rec.Code, rec.Body)
+	}
+	base := "/api/v1/o/" + orgID + "/pages/" + pageID + "/versions"
+	var list struct {
+		Versions []map[string]any `json:"versions"`
+	}
+	rec := c.do("GET", base, nil, nil)
+	if _ = json.Unmarshal(rec.Body.Bytes(), &list); rec.Code != 200 || list.Versions == nil || len(list.Versions) != 0 {
+		t.Fatalf("empty list = %d %s", rec.Code, rec.Body)
+	}
+	save := c.cmd(history.CmdSaveVersion, map[string]any{"orgId": orgID, "itemKind": "page", "itemId": pageID})
+	var out struct {
+		Result history.Saved `json:"result"`
+	}
+	if _ = json.Unmarshal(save.Body.Bytes(), &out); save.Code != 200 || out.Result.Version.Number != 1 || out.Result.Version.AuthorLabel != "root" {
+		t.Fatalf("save = %d %s", save.Code, save.Body)
+	}
+	rec = c.do("GET", base, nil, nil)
+	_ = json.Unmarshal(rec.Body.Bytes(), &list)
+	if rec.Code != 200 || len(list.Versions) != 1 || list.Versions[0]["number"] != float64(1) || list.Versions[0]["authorLabel"] != "root" {
+		t.Fatalf("list = %d %s", rec.Code, rec.Body)
+	}
+	rec = c.do("GET", base+"/"+out.Result.Version.ID, nil, nil)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"tree"`) || !strings.Contains(rec.Body.String(), `"name":"Spec"`) {
+		t.Fatalf("preview = %d %s", rec.Code, rec.Body)
+	}
+	other, _, _ := c.createOrg("Other")
+	for _, p := range []string{
+		"/api/v1/o/" + other + "/pages/" + pageID + "/versions",
+		"/api/v1/o/" + other + "/pages/" + pageID + "/versions/" + out.Result.Version.ID,
+		"/api/v1/o/" + orgID + "/issues/" + pageID + "/versions",
+		base + "/" + uuid.NewV7().String(),
+	} {
+		if rec := c.do("GET", p, nil, nil); rec.Code != 404 || errOf(t, rec).Code != "not_found" {
+			t.Errorf("GET %s = %d %s", p, rec.Code, rec.Body)
+		}
+	}
+	if rec := s.client().do("GET", base, nil, nil); rec.Code != 401 {
+		t.Errorf("anonymous list = %d", rec.Code)
+	}
+	if rec := c.do("GET", base+"?cursor=abc", nil, nil); rec.Code != 400 || errOf(t, rec).Code != "validation" {
+		t.Errorf("bad cursor = %d %s", rec.Code, rec.Body)
+	}
+
+	// An agent's write is labelled "User (Client)" (no MCP adapter yet: dispatched directly).
+	agent := access.AgentActor(org.RootUserID, "root", "Claude Code")
+	agent.Root = true
+	rename, _ := json.Marshal(map[string]any{"orgId": orgID, "pageId": pageID, "name": "Spec by agent"})
+	if _, err := s.d.Dispatch(context.Background(), pipeline.Envelope{CommandID: uuid.NewV7().String(), Name: kb.CmdRenamePage, Payload: rename, Actor: agent}); err != nil {
+		t.Fatal(err)
+	}
+	rec = c.do("GET", base, nil, nil)
+	_ = json.Unmarshal(rec.Body.Bytes(), &list)
+	if len(list.Versions) != 2 || list.Versions[0]["authorLabel"] != "root (Claude Code)" || list.Versions[0]["kind"] != "agent" {
+		t.Fatalf("agent list = %s", rec.Body)
 	}
 }

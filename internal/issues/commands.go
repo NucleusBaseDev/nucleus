@@ -40,22 +40,26 @@ func port(tx pipeline.Tx) Port { return tx.Port(PortIssues).(Port) }
 // emptyDoc is the description of an issue created without one.
 var emptyDoc = json.RawMessage(`{"content":[],"schemaVersion":1}`)
 
-// orgCmd holds what every issues command shares: the org file it writes, no
-// version, no inverse yet, no audit row, and the items its handler changed.
+// orgCmd holds what every issues command shares: the org file it writes, its
+// version policy, no audit row, and the items its handler changed.
 type orgCmd struct {
 	OrgID string `json:"orgId"`
 
 	affected []pipeline.ItemRef
 	// The trees the handler stored, handed to the derived-data step (AD-24).
 	pipeline.ContentWrites
+	// The undo the versions hook records for an agent write (AD-34).
+	pipeline.VersionInverse
 }
 
 func (c *orgCmd) File() pipeline.FileRef                          { return pipeline.OrgFile(c.OrgID) }
 func (c *orgCmd) Affects(pipeline.Tx) ([]pipeline.ItemRef, error) { return c.affected, nil }
 func (c *orgCmd) MutatesItem() bool                               { return true }
-func (c *orgCmd) History() pipeline.HistoryPolicy                 { return pipeline.HistoryNone }
-func (c *orgCmd) Inverse() *pipeline.Inverse                      { return nil }
-func (c *orgCmd) Audit() string                                   { return "" }
+
+// History: an item write is versioned when an agent makes it (AD-11); a
+// user's autosave or field change never is.
+func (c *orgCmd) History() pipeline.HistoryPolicy { return pipeline.HistoryContent }
+func (c *orgCmd) Audit() string                   { return "" }
 
 func (c *orgCmd) target(kind, id string) access.Target {
 	return access.Target{Kind: kind, ID: id, OrgID: c.OrgID}

@@ -19,6 +19,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/NucleusBaseDev/nucleus/internal/history"
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/links"
@@ -45,15 +46,16 @@ const (
 // api serves /api/v1: the setup gate, sessions, CSRF, the sign-in rate
 // limiter, reads and POST /api/v1/cmd/<module>.<Command> (AD-18, AD-33).
 type api struct {
-	d      Dispatcher
-	org    *org.Reader
-	kb     *kb.Reader
-	issues *issues.Reader
-	links  *links.Reader
-	seen   SessionRecorder
-	log    *slog.Logger
-	now    func() time.Time
-	limit  *limiter
+	d       Dispatcher
+	org     *org.Reader
+	kb      *kb.Reader
+	issues  *issues.Reader
+	links   *links.Reader
+	history *history.Reader
+	seen    SessionRecorder
+	log     *slog.Logger
+	now     func() time.Time
+	limit   *limiter
 }
 
 func (a *api) routes(mux *nethttp.ServeMux) {
@@ -74,6 +76,12 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 		mux.HandleFunc("GET /api/v1/o/{orgId}/pages/{pageId}/backlinks", a.withSession(a.getBacklinks))
 		mux.HandleFunc("GET /api/v1/o/{orgId}/issues/{issueId}/links", a.withSession(a.getIssueLinks))
 		mux.HandleFunc("GET /api/v1/o/{orgId}/titles", a.withSession(a.getTitles))
+	}
+	if a.history != nil {
+		for _, kind := range []string{history.ItemPage, history.ItemIssue} {
+			mux.HandleFunc("GET /api/v1/o/{orgId}/"+kind+"s/{id}/versions", a.withSession(a.getVersions(kind)))
+			mux.HandleFunc("GET /api/v1/o/{orgId}/"+kind+"s/{id}/versions/{versionId}", a.withSession(a.getVersion(kind)))
+		}
 	}
 }
 
@@ -371,6 +379,43 @@ func (a *api) getTitles(w nethttp.ResponseWriter, r *nethttp.Request, s requestS
 		return
 	}
 	writeJSON(w, nethttp.StatusOK, t)
+}
+
+// getVersions serves one page of an item's versions, newest first.
+func (a *api) getVersions(kind string) func(nethttp.ResponseWriter, *nethttp.Request, requestSession) {
+	return func(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+		cursor, limit, ok := pageParams(r)
+		if !ok {
+			WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "limit must be a positive integer"))
+			return
+		}
+		l, ok, err := a.history.Versions(r.Context(), s.info.Actor(), r.PathValue("orgId"), kind, r.PathValue("id"), cursor, limit)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		if !ok {
+			WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "%s not found", kind))
+			return
+		}
+		writeJSON(w, nethttp.StatusOK, l)
+	}
+}
+
+// getVersion serves one version's snapshot for the read-only preview.
+func (a *api) getVersion(kind string) func(nethttp.ResponseWriter, *nethttp.Request, requestSession) {
+	return func(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+		v, ok, err := a.history.Version(r.Context(), s.info.Actor(), r.PathValue("orgId"), kind, r.PathValue("id"), r.PathValue("versionId"))
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		if !ok {
+			WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "version not found"))
+			return
+		}
+		writeJSON(w, nethttp.StatusOK, v)
+	}
 }
 
 // ---- commands ---------------------------------------------------------------

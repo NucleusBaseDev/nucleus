@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"log/slog"
+	"slices"
 	"time"
 	"uuid"
 
@@ -221,10 +222,15 @@ func (d *Dispatcher) runOrg(ctx context.Context, tx Tx, e *entry, c *Call) (any,
 	if err := h.Revisions.Check(ctx, tx, c); err != nil {
 		return nil, err
 	}
-	if err := h.Versions.PreWrite(ctx, tx, c); err != nil {
-		return nil, err
+	// Versions follow the dispatched command's policy only: a restore's
+	// sub-commands are covered by the restore's own version (AD-11).
+	versioned := c.Parent == nil
+	if versioned {
+		if err := h.Versions.PreWrite(ctx, tx, c); err != nil {
+			return nil, err
+		}
 	}
-	res, err := e.run(ctx, tx, c.Actor, c.Command)
+	res, err := e.run(context.WithValue(ctx, subKey{}, &subRunner{d: d, parent: c}), tx, c.Actor, c.Command)
 	if err != nil {
 		return nil, err
 	}
@@ -233,13 +239,28 @@ func (d *Dispatcher) runOrg(ctx context.Context, tx Tx, e *entry, c *Call) (any,
 		return nil, err
 	}
 	for _, it := range items {
-		if err := h.Revisions.Bump(ctx, tx, c, it); err != nil {
-			return nil, err
+		content := false
+		if cc, ok := c.Command.(ContentChanger); ok {
+			content = cc.ChangesContent(it)
 		}
-		if err := h.Versions.Record(ctx, tx, c, it); err != nil {
-			return nil, err
+		if c.bump(it, content) {
+			if err := h.Revisions.Bump(ctx, tx, c, it); err != nil {
+				return nil, err
+			}
+		}
+		if versioned {
+			if err := h.Versions.Record(ctx, tx, c, it); err != nil {
+				return nil, err
+			}
 		}
 		if err := h.Outbox.Append(ctx, tx, c, it); err != nil {
+			return nil, err
+		}
+	}
+	// A Save or KeepAsVersion names an item it does not change: its version
+	// is recorded without a bump.
+	if it, ok := c.Command.(VersionTarget); ok && versioned && !slices.Contains(items, it.VersionItem()) {
+		if err := h.Versions.Record(ctx, tx, c, it.VersionItem()); err != nil {
 			return nil, err
 		}
 	}

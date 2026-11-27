@@ -7,6 +7,9 @@ import { NucleusEditor } from '../../editor/Editor'
 import type { Doc } from '../../editor/schema/model'
 import { announce } from '../../ui/announce'
 import { BrandedLoader } from '../../ui/BrandedLoader'
+import { HistoryPanel, VersionControls } from '../history/HistoryPanel'
+import { useVersioning, type Versioning } from '../history/useVersioning'
+import { VersionPreview } from '../history/VersionPreview'
 import { BacklinksPanel } from '../links/BacklinksPanel'
 import { useEditorLinksFor } from '../links/editorLinks'
 import { useKbContext } from './context'
@@ -19,10 +22,11 @@ export const AUTOSAVE_MS = 600
  * A KB page (DESIGN Editor & KB): the location path, the page name as the
  * display title (editing it renames the page), the story 4 editor with live
  * link chips and the page and issue pickers, the Save status, and the
- * Backlinks panel beside it (below it when narrow). Edits autosave through
- * the command queue; a stale save pauses autosave behind a notice offering
- * Reload or Copy my text. `heading` (a section link's target) is scrolled
- * into view once the editor starts.
+ * Backlinks panel beside it (below it when narrow), or the History panel
+ * when open. Edits autosave through the command queue; ⌘S saves a version.
+ * A stale save pauses autosave, keeps the edits as a version and shows a
+ * notice offering Reload or Copy my text. `heading` (a section link's
+ * target) is scrolled into view once the editor starts.
  */
 export function PageScreen({ pageId, heading }: { pageId: string; heading?: string }) {
   const { orgId, ws } = useKbContext()
@@ -61,6 +65,24 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
       flush()
     }
   }, [flush])
+
+  const v = useVersioning({
+    orgId,
+    kind: 'page',
+    itemId: pageId,
+    flush,
+    revision: () => kb.pageMeta(orgId, pageId)?.revision,
+    isPaused: () => !!kb.staleOf(pageId),
+    onRestored: () => {
+      pending.current = null
+      latest.current = null
+      setEditorKey((k) => k + 1)
+    },
+  })
+  const kept = kb.keptNoticeOf(pageId)
+  useEffect(() => {
+    if (kept) announce(`Your edits were kept as version ${kept}.`)
+  }, [kept])
 
   const onChange = (read: () => Doc) => {
     latest.current = read
@@ -106,7 +128,10 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
     <article className="page" data-testid="page" aria-labelledby="page-title-label">
       {stale && (
         <div className="notice" role="status" data-testid="stale-notice">
-          <span>This page changed. A newer version was saved elsewhere, so your edits since then are not saved.</span>
+          <span>
+            This page changed. {stale.latestBy ?? 'Someone'} saved a newer version.
+            {stale.keepFailed && ' Your edits could not be kept as a version: copy them before you reload.'}
+          </span>
           <span className="notice-actions">
             <button type="button" className="btn-small-primary" onClick={reload}>
               Reload
@@ -117,35 +142,76 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
           </span>
         </div>
       )}
+      {!stale && kept && (
+        <div className="notice" role="status" data-testid="kept-notice">
+          <span>Your edits were kept as version {kept}.</span>
+          <span className="notice-actions">
+            <button type="button" className="btn-ghost btn-small" onClick={() => v.setOpen(true)}>
+              Open history
+            </button>
+            <button type="button" className="btn-ghost btn-small" onClick={() => kb.dismissKept(pageId)}>
+              Dismiss
+            </button>
+          </span>
+        </div>
+      )}
       <div className="page-grid">
         <div className="page-main">
           <div className="page-top">
-            <SaveStatus pageId={pageId} dirty={dirty} stale={!!stale} updatedAt={meta?.updatedAt} />
+            <SaveStatus pageId={pageId} dirty={dirty} stale={!!stale} updatedAt={meta?.updatedAt} v={v} />
+            <VersionControls v={v} disabled={!!stale} />
           </div>
-          <div className="page-col">
-            <p className="kb-path" data-testid="kb-path">
-              <span>{ws.name}</span>
-              {folderPath.map((n, i) => (
-                <span key={i}>
-                  <span aria-hidden="true"> / </span>
-                  {n}
-                </span>
-              ))}
-            </p>
-            <PageTitle pageId={pageId} name={meta?.name ?? ''} />
-            <NucleusEditor
-              key={`${pageId}:${editorKey}`}
-              initial={content.data.content}
-              onChange={onChange}
-              label="Page content"
-              links={links}
-              scrollToBlock={heading}
-            />
-          </div>
+          {v.note && <RestoreNote v={v} />}
+          {v.previewId ? (
+            <div className="page-col">
+              <VersionPreview orgId={orgId} kind="page" itemId={pageId} v={v} />
+            </div>
+          ) : (
+            <div className="page-col">
+              <p className="kb-path" data-testid="kb-path">
+                <span>{ws.name}</span>
+                {folderPath.map((n, i) => (
+                  <span key={i}>
+                    <span aria-hidden="true"> / </span>
+                    {n}
+                  </span>
+                ))}
+              </p>
+              <PageTitle pageId={pageId} name={meta?.name ?? ''} />
+              <NucleusEditor
+                key={`${pageId}:${editorKey}`}
+                initial={content.data.content}
+                onChange={onChange}
+                label="Page content"
+                links={links}
+                scrollToBlock={heading}
+                readOnly={v.restoring}
+              />
+            </div>
+          )}
         </div>
-        {!meta?.pending && !meta?.failed && <BacklinksPanel orgId={orgId} pageId={pageId} />}
+        {!meta?.pending &&
+          !meta?.failed &&
+          (v.open ? <HistoryPanel orgId={orgId} kind="page" itemId={pageId} v={v} /> : <BacklinksPanel orgId={orgId} pageId={pageId} />)}
       </div>
     </article>
+  )
+}
+
+/** The outcome of a restore: what was restored and any field kept as it was. */
+export function RestoreNote({ v }: { v: Versioning }) {
+  return (
+    <p className="restore-note" data-testid="restore-note">
+      {v.note?.text}{' '}
+      {v.note?.retry && (
+        <button type="button" className="tree-note-btn" onClick={v.note.retry}>
+          Try again
+        </button>
+      )}
+      <button type="button" className="tree-note-btn" onClick={v.dismissNote}>
+        Dismiss
+      </button>
+    </p>
   )
 }
 
@@ -234,8 +300,8 @@ function relative(ms: number, now: number) {
   return new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
 }
 
-/** Quiet top-right status (EXPERIENCE Save status); routine saves are not announced. */
-function SaveStatus({ pageId, dirty, stale, updatedAt }: { pageId: string; dirty: boolean; stale: boolean; updatedAt?: string }) {
+/** Quiet top-right status (EXPERIENCE Save status); routine saves are not announced, a saved version is. */
+function SaveStatus({ pageId, dirty, stale, updatedAt, v }: { pageId: string; dirty: boolean; stale: boolean; updatedAt?: string; v: Versioning }) {
   const kb = useKb()
   useKbVersion()
   const [now, setNow] = useState(() => Date.now())
@@ -264,6 +330,9 @@ function SaveStatus({ pageId, dirty, stale, updatedAt }: { pageId: string; dirty
   } else if (error) {
     state = 'error'
     text = error
+  } else if (v.saved) {
+    state = 'saved'
+    text = v.saved
   } else {
     state = 'saved'
     text = `Saved · ${at ? relative(at, Math.max(now, at)) : 'now'}`
@@ -271,7 +340,7 @@ function SaveStatus({ pageId, dirty, stale, updatedAt }: { pageId: string; dirty
   return (
     <p className="save-status" data-state={state} data-testid="save-status">
       <i aria-hidden="true" />
-      {state === 'saved' && at ? <time dateTime={new Date(at).toISOString()}>{text}</time> : text}
+      {state === 'saved' && at && !v.saved ? <time dateTime={new Date(at).toISOString()}>{text}</time> : text}
       {failed && !saving && (
         <>
           <button type="button" className="tree-note-btn" onClick={() => kb.retry(failed.commandId)}>

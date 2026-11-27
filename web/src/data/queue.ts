@@ -29,6 +29,8 @@ export interface CommandHandler {
   rejected?(e: OutboxEntry, err: ApiError): void
   /** A failed create, or a command depending on it, was discarded. */
   discarded?(e: OutboxEntry): void
+  /** The server kept failing (5xx): the command stays as failed (Retry or Discard). */
+  failed?(e: OutboxEntry, err: ApiError): void
 }
 
 export interface EnqueueInput {
@@ -458,6 +460,7 @@ export class CommandQueue {
           e.error = { code: apiErr.code, message: apiErr.message, details: apiErr.details }
           this.save(e)
           if (e.create) h?.rejected?.(e, apiErr)
+          h?.failed?.(e, apiErr)
           this.notify()
           this.pump()
           return

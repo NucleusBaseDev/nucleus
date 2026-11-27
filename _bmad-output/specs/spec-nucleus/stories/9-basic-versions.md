@@ -2,7 +2,8 @@
 title: 'Basic versions'
 type: 'feature'
 created: '2026-11-27'
-status: 'ready-for-dev'
+status: 'done'
+baseline_commit: '4cd477d2f329095f3f83781881078dd6f0aa0daa'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -91,11 +92,11 @@ Pages and issues get a History panel to preview and restore versions. Versions o
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `internal/history` + migration + routes + pipeline policy wiring.
-- [ ] `internal/jobs` scheduler + pruning jobs (versions, command_results, sessions).
-- [ ] Go tests -- every server matrix row, policy per command kind, agent-actor versions, restore decomposition with skipped fields, prune idempotency, cross-org.
-- [ ] Web -- ⌘S, History panel + preview + restore, KeepAsVersion stale path and startup replay; vitest.
-- [ ] Playwright (desktop + phone-touch) -- ⌘S and announcement, unchanged ⌘S, history list/preview/restore for a page and an issue, two-tab stale → kept version after reload.
+- [x] `internal/history` + migration + routes + pipeline policy wiring.
+- [x] `internal/jobs` scheduler + pruning jobs (versions, command_results, sessions).
+- [x] Go tests -- every server matrix row, policy per command kind, agent-actor versions, restore decomposition with skipped fields, prune idempotency, cross-org.
+- [x] Web -- ⌘S, History panel + preview + restore, KeepAsVersion stale path and startup replay; vitest.
+- [x] Playwright (desktop + phone-touch) -- ⌘S and announcement, unchanged ⌘S, history list/preview/restore for a page and an issue, two-tab stale → kept version after reload.
 
 **Acceptance Criteria:**
 - Given two tabs editing one page, when the second tab's save is rejected and the user reloads, then their edits exist as a version they can preview and restore.
@@ -112,3 +113,26 @@ Pages and issues get a History panel to preview and restore versions. Versions o
 ## Spec Change Log
 
 ## Review Triage Log
+| # | Layer | Finding | Verdict | Evidence | Route |
+|---|-------|---------|---------|----------|-------|
+| 1 | blind, edge | A rolled-back sub-command still counts as bumped, so later writes skip their revision bump | high | `Call.bumped` not restored on `RollbackToSavepoint` | patch |
+| 2 | blind | Restore has no stale guard; an outbox-replayed restore overwrites everything written since | high | `RestoreCommands` uses the revision read at execution | patch: send the previewed `revision`, refuse `stale_revision` |
+| 3 | blind, edge | Undo of an agent write or restore fails `not_found` once its target version is pruned | low | FR-68 accepts pruning past retention; failure must be graceful | patch: clear "version expired" message |
+| 4 | blind, edge | Pruning keeps only `MAX(number)`, which can be `kept_unsaved`; versions of deleted items kept forever | medium | the newest real state can be pruned | patch: also keep newest non-kept version; prune orphans |
+| 5 | blind, edge, vg | One bad org file stops pruning for later orgs and blocks startup | medium | `eachOrgWrite` returns on first error; startup jobs fatal | patch: log and continue; startup pruning non-fatal |
+| 6 | blind, edge | Typing during an in-flight restore is silently lost; J/K mid-restore applies it to the next item | medium | editor stays editable; `onRestored` discards pending | patch |
+| 7 | blind, edge | Bad cursor returns 404 | low | direct | patch (400) |
+| 8 | blind, edge | Expired-version copy hard-codes "3 days" and shows for any error | low | retention configurable | patch |
+| 9 | blind, edge | KeepAsVersion accepts a base above current or 0 fallback | low | direct | patch; volume cap rejected (editors only, retention-bound) |
+| 10 | blind | Agent path unreachable in production | false | MCP is story 10; spec states it is proven in Go tests | reject |
+| 11 | blind | Kept-version notice lost on a browser reload before Reload | medium | in-memory only | patch: persist until dismissed |
+| 12 | blind | History list doesn't refresh on others' changes | low | needs live updates (SSE), not in v0 | defer |
+| 13 | blind, edge | A restore that changes nothing still bumps and records | low | direct no-op result | patch |
+| 14 | blind, vg | Untested: retention parsing, job wiring, panicking job, agent label serialization, agent issue writes, pre_write author with another user, trashed-item versions, instance-file command-result prune | medium | listed paths unverified | patch (trashed-item test needs a direct trash fixture) |
+| 15 | edge | Agent writes affecting several items or trashing get incomplete versions | medium (unverified) | no agent adapter, move/trash tools arrive with MCP | defer |
+| 16 | edge | `RowsAffected` error ignored on instance prune | low | direct | patch |
+| 17 | edge | Invalid env retention blocks a valid flag | low | direct | patch |
+| 18 | edge | Save/Restore waiter never settles after repeated 5xx | medium | queue marks failed without `rejected` | patch |
+| 19 | edge | History and ⌘S available for an unsaved issue | low | direct | patch |
+| 20 | edge | `reloadFromServer` uses an uncached key after restore | low | direct | patch |
+| 21 | edge | `relativeTime` NaN and unknown kind labels | low | direct | patch |

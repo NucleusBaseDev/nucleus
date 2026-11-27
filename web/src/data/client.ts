@@ -287,3 +287,36 @@ export const getIssueLinks = (orgId: string, issueId: string, signal?: AbortSign
 
 /** GET /api/v1/o/{orgId}/titles: the title index of every accessible page and issue (AD-24). */
 export const getTitles = (orgId: string, signal?: AbortSignal) => getJSON<TitlesJSON>(`/api/v1/o/${enc(orgId)}/titles`, signal)
+
+// ---- versions (story 9) -----------------------------------------------------
+
+export type VersionItemKind = 'page' | 'issue'
+export type VersionKind = 'save' | 'agent' | 'pre_write' | 'kept_unsaved' | 'restore'
+
+export type VersionJSON = {
+  id: string
+  itemKind: VersionItemKind
+  itemId: string
+  number: number
+  kind: VersionKind
+  authorLabel: string
+  revision: number
+  contentRevision: number
+  createdAt: string
+}
+
+export type VersionListJSON = { versions: VersionJSON[]; nextCursor?: string }
+export type VersionPreviewJSON = VersionJSON & { tree: unknown; attributes: Record<string, unknown> }
+
+/** history.SaveVersion and history.KeepAsVersion results. */
+export type SavedJSON = { version: VersionJSON; details?: { unchanged?: boolean }; latestBy?: string }
+/** history.RestoreVersion's result: the restore version and the fields it could not put back. */
+export type RestoredJSON = { version: VersionJSON; skipped: { field: string; code: ErrorCode; reason?: string }[]; details?: { unchanged?: boolean } }
+
+/** GET …/{pages|issues}/{id}/versions: one page of the item's versions, newest first. */
+export const getVersions = (orgId: string, kind: VersionItemKind, id: string, cursor?: string, signal?: AbortSignal) =>
+  getJSON<VersionListJSON>(`/api/v1/o/${enc(orgId)}/${kind}s/${enc(id)}/versions${page(cursor)}`, signal)
+
+/** GET …/{pages|issues}/{id}/versions/{versionId}: one version's snapshot, for preview. */
+export const getVersion = (orgId: string, kind: VersionItemKind, id: string, versionId: string, signal?: AbortSignal) =>
+  getJSON<VersionPreviewJSON>(`/api/v1/o/${enc(orgId)}/${kind}s/${enc(id)}/versions/${enc(versionId)}`, signal)

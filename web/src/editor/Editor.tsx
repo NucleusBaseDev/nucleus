@@ -31,6 +31,8 @@ export interface NucleusEditorProps {
   links?: EditorLinks
   /** A block id to scroll into view once the editor starts (a section link's heading); ignored when absent. */
   scrollToBlock?: string
+  /** Read-only (a version preview): no editing, no toolbar, menus or pickers. */
+  readOnly?: boolean
 }
 
 const CHIPS = new Set(['pageLink', 'sectionLink', 'issueRef'])
@@ -78,7 +80,7 @@ const ChipKeys = Extension.create({
  * caret, and (with links) live reference chips and the page and issue
  * pickers. No chrome while reading or typing.
  */
-export function NucleusEditor({ initial, onChange, label, links, scrollToBlock }: NucleusEditorProps) {
+export function NucleusEditor({ initial, onChange, label, links, scrollToBlock, readOnly = false }: NucleusEditorProps) {
   const host = useRef<HTMLDivElement>(null)
   const change = useRef(onChange)
   useEffect(() => {
@@ -94,17 +96,27 @@ export function NucleusEditor({ initial, onChange, label, links, scrollToBlock }
       ChipKeys,
     ],
     content: docToEditor(initial),
+    editable: !readOnly,
     editorProps: {
       attributes: {
         class: 'nucleus-prose',
         role: 'textbox',
         'aria-multiline': 'true',
         'aria-label': label,
-        'data-testid': 'editor',
+        'data-testid': readOnly ? 'editor-readonly' : 'editor',
+        ...(readOnly ? { 'aria-readonly': 'true' } : {}),
       },
     },
     onUpdate: ({ editor: e }) => change.current?.(() => editorToDoc(e.getJSON())),
   })
+
+  // Read-only can change while mounted (an in-flight restore): typing then would be lost.
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || editor.isEditable === !readOnly) return
+    editor.setEditable(!readOnly)
+    if (readOnly) editor.view.dom.setAttribute('aria-readonly', 'true')
+    else editor.view.dom.removeAttribute('aria-readonly')
+  }, [editor, readOnly])
 
   useEffect(() => {
     if (!editor) return
@@ -139,9 +151,9 @@ export function NucleusEditor({ initial, onChange, label, links, scrollToBlock }
   const body = (
     <div className="nucleus-editor" ref={host}>
       <EditorContent editor={editor} className="nucleus-editor-content" />
-      {editor && <Toolbar editor={editor} host={host} links={!!links} />}
-      {editor && <SlashMenu editor={editor} host={host} />}
-      {editor && links && <EditorPicker editor={editor} host={host} links={links} />}
+      {editor && !readOnly && <Toolbar editor={editor} host={host} links={!!links} />}
+      {editor && !readOnly && <SlashMenu editor={editor} host={host} />}
+      {editor && links && !readOnly && <EditorPicker editor={editor} host={host} links={links} />}
     </div>
   )
   return links ? <EditorLinksContext.Provider value={links}>{body}</EditorLinksContext.Provider> : body

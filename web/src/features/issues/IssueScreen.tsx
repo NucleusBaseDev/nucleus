@@ -13,8 +13,11 @@ import { ArrowLeftIcon, ChevronDownIcon } from '../../ui/icons'
 import { useShortcuts } from '../../ui/shortcuts'
 import { StatusIcon } from '../../ui/StatusIcon'
 import { useIsPhone } from '../../ui/useIsPhone'
+import { HistoryPanel, VersionControls } from '../history/HistoryPanel'
+import { useVersioning, type Versioning } from '../history/useVersioning'
+import { VersionPreview } from '../history/VersionPreview'
 import { useKbContext } from '../kb/context'
-import { AUTOSAVE_MS } from '../kb/PageScreen'
+import { AUTOSAVE_MS, RestoreNote } from '../kb/PageScreen'
 import { useEditorLinksFor } from '../links/editorLinks'
 import { LinkedPages } from '../links/LinkedPages'
 import { ProjectTile } from './ProjectTile'
@@ -27,7 +30,8 @@ import './issues.css'
  * The full-screen issue view (EXPERIENCE Issue view; `mockups/key-issue.html`):
  * a top bar with Back (`Esc`) and the position in the list with J/K, the
  * main column (key line, title edited in place, meta, description in the
- * editor with autosave), and the attribute sidebar (phone: a row of chips).
+ * editor with autosave; ⌘S saves a version), and the attribute sidebar
+ * (phone: a row of chips), or the History panel when open.
  */
 export function IssueScreen({ issueKey }: { issueKey: string }) {
   const { orgId } = useKbContext()
@@ -64,6 +68,20 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
   const [statusOpen, setStatusOpen] = useState(false)
   const [statusError, setStatusError] = useState<string | null>(null)
   const status = project.statuses?.find((s) => s.id === issue.statusId)
+  // The description's autosave flush, registered by IssueDescription: ⌘S and Restore run it first.
+  const flushRef = useRef<() => void>(() => {})
+  const [descKey, setDescKey] = useState(0)
+  // Versions exist only for issues the server confirmed.
+  const confirmed = !!issue.key && !issue.pending && !issue.failed
+  const v = useVersioning({
+    orgId,
+    kind: 'issue',
+    itemId: issue.id,
+    flush: () => flushRef.current(),
+    revision: () => issues.issue(orgId, issue.id)?.revision,
+    isPaused: () => !confirmed || !!issues.staleOf(issue.id),
+    onRestored: () => setDescKey((k) => k + 1),
+  })
 
   // Opening (and J/K): the view starts at the top with focus on the title.
   useLayoutEffect(() => {
@@ -160,10 +178,21 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
               statusError={statusError}
             />
           )}
-          <IssueDescription issueId={issue.id} />
+          {v.note && <RestoreNote v={v} />}
+          {v.previewId ? (
+            <VersionPreview orgId={orgId} kind="issue" itemId={issue.id} v={v} />
+          ) : (
+            <IssueDescription key={descKey} issueId={issue.id} v={v} flushRef={flushRef} confirmed={confirmed} />
+          )}
           {issue.key && !issue.pending && !issue.failed && <LinkedPages orgId={orgId} issueId={issue.id} />}
+          {phone && v.open && confirmed && <HistoryPanel orgId={orgId} kind="issue" itemId={issue.id} v={v} />}
         </div>
-        {!phone && (
+        {!phone && v.open && confirmed && (
+          <div className="issue-side">
+            <HistoryPanel orgId={orgId} kind="issue" itemId={issue.id} v={v} />
+          </div>
+        )}
+        {!phone && !(v.open && confirmed) && (
           <aside className="issue-side" aria-label="Attributes">
             <Attributes
               issue={issue}
@@ -356,7 +385,17 @@ function Attributes({
 }
 
 /** The description in the story 4 editor, autosaved with the page rules (stale notice, Reload). */
-function IssueDescription({ issueId }: { issueId: string }) {
+function IssueDescription({
+  issueId,
+  v,
+  flushRef,
+  confirmed,
+}: {
+  issueId: string
+  v: Versioning
+  flushRef: RefObject<() => void>
+  confirmed: boolean
+}) {
   const { orgId } = useKbContext()
   const issues = useIssues()
   const links = useEditorLinksFor(orgId)
@@ -378,6 +417,13 @@ function IssueDescription({ issueId }: { issueId: string }) {
     },
     [issues, orgId, issueId],
   )
+  useEffect(() => {
+    flushRef.current = () => flush()
+  }, [flush, flushRef])
+  const kept = issues.keptNoticeOf(issueId)
+  useEffect(() => {
+    if (kept) announce(`Your edits were kept as version ${kept}.`)
+  }, [kept])
   useEffect(() => {
     const onHide = () => flush(true)
     const onVisibility = () => document.visibilityState === 'hidden' && flush(true)
@@ -416,12 +462,16 @@ function IssueDescription({ issueId }: { issueId: string }) {
   else if (saving && issues.offline) [state, text] = ['offline', 'Offline — will retry']
   else if (saving) [state, text] = ['saving', 'Saving…']
   else if (error) [state, text] = ['error', error]
+  else if (v.saved) text = v.saved
 
   return (
     <section className="issue-description" aria-label="Description">
       {stale && (
         <div className="notice issue-notice" role="status" data-testid="stale-notice">
-          <span>This issue changed. A newer description was saved elsewhere, so your edits since then are not saved.</span>
+          <span>
+            This issue changed. {stale.latestBy ?? 'Someone'} saved a newer version.
+            {stale.keepFailed && ' Your edits could not be kept as a version.'}
+          </span>
           <span className="notice-actions">
             <button type="button" className="btn-small-primary" onClick={reload}>
               Reload
@@ -429,11 +479,34 @@ function IssueDescription({ issueId }: { issueId: string }) {
           </span>
         </div>
       )}
-      <p className="save-status issue-save" data-state={state} data-testid="save-status">
-        <i aria-hidden="true" />
-        {text}
-      </p>
-      <NucleusEditor key={`${issueId}:${editorKey}`} initial={detail.description} onChange={onChange} label="Issue description" links={links} />
+      {!stale && kept && (
+        <div className="notice issue-notice" role="status" data-testid="kept-notice">
+          <span>Your edits were kept as version {kept}.</span>
+          <span className="notice-actions">
+            <button type="button" className="btn-ghost btn-small" onClick={() => v.setOpen(true)}>
+              Open history
+            </button>
+            <button type="button" className="btn-ghost btn-small" onClick={() => issues.dismissKept(issueId)}>
+              Dismiss
+            </button>
+          </span>
+        </div>
+      )}
+      <div className="issue-save">
+        <p className="save-status" data-state={state} data-testid="save-status">
+          <i aria-hidden="true" />
+          {text}
+        </p>
+        {confirmed && <VersionControls v={v} disabled={!!stale} />}
+      </div>
+      <NucleusEditor
+        key={`${issueId}:${editorKey}`}
+        initial={detail.description}
+        onChange={onChange}
+        label="Issue description"
+        links={links}
+        readOnly={v.restoring}
+      />
     </section>
   )
 }

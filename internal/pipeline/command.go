@@ -52,7 +52,8 @@ const (
 	HistoryNone HistoryPolicy = "none"
 	// HistorySave: a user Save; skipped when unchanged since the last version.
 	HistorySave HistoryPolicy = "save"
-	// HistoryContent: a content write; versioned when the actor is an agent.
+	// HistoryContent: an item write (content or fields); versioned when the
+	// actor is an agent.
 	HistoryContent HistoryPolicy = "content"
 	// HistoryRestore: a restore; always versioned.
 	HistoryRestore HistoryPolicy = "restore"

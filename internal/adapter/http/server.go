@@ -17,6 +17,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/NucleusBaseDev/nucleus/internal/history"
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/links"
@@ -45,6 +46,8 @@ type Config struct {
 	Issues *issues.Reader
 	// Links serves backlinks, issue links and the title index; optional.
 	Links *links.Reader
+	// History serves version lists and previews; optional.
+	History *history.Reader
 	// Seen receives session use (the AD-30 side-effect sink); optional.
 	Seen SessionRecorder
 	// Now is the clock (tests); default time.Now.
@@ -83,7 +86,7 @@ func New(cfg Config) nethttp.Handler {
 		if now == nil {
 			now = time.Now
 		}
-		a := &api{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links, seen: cfg.Seen, log: log, now: now, limit: newLimiter()}
+		a := &api{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links, history: cfg.History, seen: cfg.Seen, log: log, now: now, limit: newLimiter()}
 		a.routes(mux)
 		h = a.gate(mux)
 	}

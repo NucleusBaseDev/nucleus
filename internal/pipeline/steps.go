@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"context"
+	"maps"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 )
@@ -13,6 +14,59 @@ type Call struct {
 	TabID     string
 	Actor     access.Actor
 	Command   Command
+	// Parent is the command that ran this one through Sub (a restore's
+	// content and field writes); nil for a dispatched command.
+	Parent *Call
+
+	// bumped records, on the root call, the items whose revision (and
+	// content_revision) this write already bumped: a decomposed write bumps
+	// each counter at most once.
+	bumped map[ItemRef]bool
+	// state is scratch space for step hooks, keyed by the hook.
+	state map[any]any
+}
+
+// Root is the dispatched command this call belongs to.
+func (c *Call) Root() *Call {
+	for c.Parent != nil {
+		c = c.Parent
+	}
+	return c
+}
+
+// State returns the step hooks' scratch value under key on the root call.
+func (c *Call) State(key any) any { return c.Root().state[key] }
+
+// SetState sets the step hooks' scratch value under key on the root call.
+func (c *Call) SetState(key, v any) {
+	r := c.Root()
+	if r.state == nil {
+		r.state = map[any]any{}
+	}
+	r.state[key] = v
+}
+
+// bumpedSnapshot copies the root's bump record, so a sub-command rolled
+// back to its savepoint can put it back (its bumps were undone too).
+func (c *Call) bumpedSnapshot() map[ItemRef]bool {
+	return maps.Clone(c.Root().bumped)
+}
+
+func (c *Call) restoreBumped(m map[ItemRef]bool) { c.Root().bumped = m }
+
+// bump reports whether item still needs the bump of this kind, and marks
+// it done. A content bump after a field bump is still needed.
+func (c *Call) bump(item ItemRef, content bool) bool {
+	r := c.Root()
+	if r.bumped == nil {
+		r.bumped = map[ItemRef]bool{}
+	}
+	had, seen := r.bumped[item]
+	if seen && (had || !content) {
+		return false
+	}
+	r.bumped[item] = content || had
+	return true
 }
 
 // The hook interfaces below are the step-table positions not yet backed by a

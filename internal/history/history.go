@@ -1,0 +1,144 @@
+// Package history owns versions (AD-11): full, compressed snapshots of a
+// page's or an issue's tree and attributes, made only by declared policy.
+//
+//   - history.SaveVersion (⌘S) snapshots the current state, unless the last
+//     version already holds it;
+//   - every write by an agent actor that changes an item records an `agent`
+//     version after it;
+//   - a restore records a `restore` version;
+//   - before an agent write or a restore, a state that has no version gets a
+//     `pre_write` version attributed to the item's last writer;
+//   - history.KeepAsVersion keeps a tab's rejected tree as `kept_unsaved`.
+//
+// The policy runs in the pipeline's versions hook (Versions below), never in
+// handlers. The item kinds' state and their restore commands come from the
+// owning modules through pipeline.RegisterVersioned, so history never
+// imports kb or issues.
+package history
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"io"
+	"time"
+
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+)
+
+// Command names (AD-18 `/api/v1/cmd/<module>.<Command>`).
+const (
+	CmdSaveVersion    = "history.SaveVersion"
+	CmdKeepAsVersion  = "history.KeepAsVersion"
+	CmdRestoreVersion = "history.RestoreVersion"
+)
+
+// Version kinds.
+const (
+	KindSave        = "save"
+	KindAgent       = "agent"
+	KindPreWrite    = "pre_write"
+	KindKeptUnsaved = "kept_unsaved"
+	KindRestore     = "restore"
+)
+
+// Item kinds that have versions.
+const (
+	ItemPage  = "page"
+	ItemIssue = "issue"
+)
+
+// DefaultRetention is version_retention's default (AD-11): versions older
+// than this are pruned, except each item's newest.
+const DefaultRetention = 72 * time.Hour
+
+// MaxContentBytes caps a kept tree, as for page and description writes.
+const MaxContentBytes = 2 << 20
+
+// Version is one version's row, without its snapshot.
+type Version struct {
+	ID              string    `json:"id"`
+	ItemKind        string    `json:"itemKind"`
+	ItemID          string    `json:"itemId"`
+	Number          int64     `json:"number"`
+	Kind            string    `json:"kind"`
+	AuthorID        string    `json:"-"`
+	AuthorLabel     string    `json:"authorLabel"`
+	Client          string    `json:"-"`
+	Revision        int64     `json:"revision"`
+	ContentRevision int64     `json:"contentRevision"`
+	CreatedAt       time.Time `json:"createdAt"`
+}
+
+// Preview is a version with its snapshot, for the read-only preview.
+type Preview struct {
+	Version
+	Tree       json.RawMessage `json:"tree"`
+	Attributes map[string]any  `json:"attributes"`
+}
+
+// PortHistory is the pipeline.Tx.Port key of Port.
+const PortHistory = "history.file"
+
+// Port is the history module's storage on one org file, bound to one write
+// transaction.
+type Port interface {
+	// LatestState returns the item's newest version that holds a state the
+	// item had (any kind but kept_unsaved).
+	LatestState(ctx context.Context, itemKind, itemID string) (Version, bool, error)
+	// Insert stores v with snapshot (compressed) and returns it with its
+	// number: the item's next, never reused.
+	Insert(ctx context.Context, v Version, snapshot []byte) (Version, error)
+	// Get reads one version of the item with its compressed snapshot.
+	Get(ctx context.Context, itemKind, itemID, versionID string) (Version, []byte, bool, error)
+	// Writer is the item's last writer, as last recorded.
+	Writer(ctx context.Context, itemKind, itemID string) (userID, label string, ok bool, err error)
+	SetWriter(ctx context.Context, itemKind, itemID, userID, label string) error
+}
+
+// Store is the read side, implemented by store/sqlite. It does no access
+// filtering: Reader does. An org file that does not exist reads as not
+// found.
+type Store interface {
+	// ItemLive reports whether the page or issue exists and is not trashed.
+	ItemLive(ctx context.Context, orgID, itemKind, itemID string) (bool, error)
+	// Versions lists the item's versions newest first with numbers below
+	// before (0 for the start), at most limit.
+	Versions(ctx context.Context, orgID, itemKind, itemID string, before int64, limit int) ([]Version, error)
+	Version(ctx context.Context, orgID, itemKind, itemID, versionID string) (Version, []byte, bool, error)
+}
+
+// ---- snapshots ----------------------------------------------------------------
+
+// encode compresses a snapshot's tree and attributes.
+func encode(s pipeline.Snapshot) ([]byte, error) {
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	w := gzip.NewWriter(&buf)
+	if _, err := w.Write(raw); err != nil {
+		return nil, err
+	}
+	if err := w.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// decode is encode's inverse.
+func decode(b []byte) (pipeline.Snapshot, error) {
+	var s pipeline.Snapshot
+	r, err := gzip.NewReader(bytes.NewReader(b))
+	if err != nil {
+		return s, err
+	}
+	raw, err := io.ReadAll(io.LimitReader(r, 64<<20))
+	if err != nil {
+		return s, err
+	}
+	err = json.Unmarshal(raw, &s)
+	return s, err
+}

@@ -56,6 +56,29 @@ type Actor struct {
 	Kind   ActorKind
 	// Root is true for the instance root user while root access is on (AD-5).
 	Root bool
+	// Name is the user's display name (the username in v0), for labels.
+	Name string
+	// Client is the agent's client name (MCP clientInfo, else the token
+	// name); empty for users.
+	Client string
+}
+
+// Label is how the actor's changes are attributed: "User" for users and
+// "User (Client)" for agents (AD-11, AD-18).
+func (a Actor) Label() string {
+	name := a.Name
+	if name == "" {
+		name = "Someone"
+	}
+	if a.Kind == KindAgent && a.Client != "" {
+		return name + " (" + a.Client + ")"
+	}
+	return name
+}
+
+// AgentActor is a user acting through an access token from client (AD-14).
+func AgentActor(userID, name, client string) Actor {
+	return Actor{UserID: userID, Kind: KindAgent, Name: name, Client: client}
 }
 
 // Anonymous is the actor of a request without a session. It may perform only
