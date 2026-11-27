@@ -18,7 +18,9 @@ type Querier interface {
 }
 
 // PortFactory builds a module's port bound to one transaction on one file.
-type PortFactory func(q Querier, file pipeline.FileRef) any
+// m is the file manager, for the AD-2 cross-file commands whose first step
+// creates another file.
+type PortFactory func(q Querier, file pipeline.FileRef, m *Manager) any
 
 var (
 	portsMu sync.RWMutex

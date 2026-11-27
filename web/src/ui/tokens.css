@@ -342,6 +342,23 @@
   --block-glow: #3BE8B599; /* accent 60%: its glow */
   --wash-active: var(--active);
 
+  /* Recipes: Login (DESIGN Components → Login; login-hero-dark, login-wordmark, login-headline) */
+  --login-room: linear-gradient(160deg, var(--login-room-start) 0%, var(--login-room-end) 100%);
+  --login-hero:
+    radial-gradient(760px 520px at 8% -6%, #3BE8B517 0%, transparent 60%),
+    linear-gradient(160deg, var(--login-hero-start) 0%, var(--login-hero-mid) 55%, var(--login-hero-end) 100%);
+  --login-right:
+    radial-gradient(640px 480px at 104% -8%, #3BE8B51F 0%, transparent 62%),
+    linear-gradient(180deg, var(--login-right-start) 0%, var(--login-right-end) 100%);
+  --login-seam: #FFFFFF0D;
+  --login-shadow: 0 0 0 1px #0000000F, 0 30px 70px -34px #0000008C;
+  --login-tile-ring: 0 0 0 1px #3BE8B542, 0 0 22px -8px #3BE8B573;
+  --login-giant-fade: linear-gradient(180deg, #3BE8B54D 0%, #3BE8B51C 55%, #3BE8B50D 100%);
+  --login-head-fade: linear-gradient(180deg, #F6F7F8D1 30%, #F6F7F8A8 100%);
+  --login-know-fade: linear-gradient(180deg, #3BE8B5C7 30%, #3BE8B59E 100%);
+  --login-line: linear-gradient(90deg, #3BE8B51A 0%, #3BE8B5A6 22%, #3BE8B5A6 78%, #3BE8B51A 100%);
+  --login-line-dot: 0 0 0 3px #3BE8B52E, 0 0 12px #3BE8B5B3;
+
   /* Light-only tokens: reset so the other theme's value never inherits through :root or nesting */
   --backdrop-mid: initial;
   --backdrop-glow-2: initial;
@@ -538,6 +555,24 @@
   --block-ring: #0E9F8C80; /* accent 50%: hovered block with a handle */
   --block-glow: #0E9F8C99; /* accent 60%: its glow */
   --wash-active: linear-gradient(90deg, var(--active-start) 0%, var(--active-end) 100%);
+
+  /* Recipes: Login (light hero = the L1 Mist room) */
+  --login-room: linear-gradient(160deg, var(--login-room-start) 0%, var(--login-room-end) 100%);
+  --login-hero:
+    radial-gradient(760px 520px at 8% -6%, var(--backdrop-glow-1) 0%, transparent 60%),
+    radial-gradient(700px 520px at 100% 108%, var(--backdrop-glow-2) 0%, transparent 62%),
+    linear-gradient(165deg, var(--backdrop-start) 0%, var(--backdrop-mid) 45%, var(--backdrop-end) 100%);
+  --login-right:
+    radial-gradient(620px 460px at 104% -8%, var(--backdrop-glow-1) 0%, transparent 62%),
+    linear-gradient(180deg, #F5FAF8 0%, #F1F7F5 100%);
+  --login-seam: #0E9F8C1F;
+  --login-shadow: 0 0 0 1px #0000000F, 0 30px 70px -34px #0000008C;
+  --login-tile-ring: 0 0 0 1px #0E9F8C38, 0 10px 22px -12px #0A6F6273;
+  --login-giant-fade: linear-gradient(180deg, #0E9F8C66 0%, #0E9F8C2B 55%, #0E9F8C12 100%);
+  --login-head-fade: linear-gradient(180deg, #0F1213CC 30%, #0F1213A3 100%);
+  --login-know-fade: linear-gradient(180deg, #0A6F62EB 30%, #0A6F62D6 100%);
+  --login-line: linear-gradient(90deg, #0E9F8C1A 0%, #0E9F8CA6 22%, #0E9F8CA6 78%, #0E9F8C1A 100%);
+  --login-line-dot: 0 0 0 3px #0E9F8C2E, 0 0 12px #0E9F8CB3;
 
   /* Dark-only tokens: reset so the other theme's value never inherits through :root or nesting */
   --frame: initial;

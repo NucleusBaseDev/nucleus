@@ -2,7 +2,8 @@
 title: 'Install and sign-in'
 type: 'feature'
 created: '2026-11-27'
-status: 'ready-for-dev'
+status: 'done'
+baseline_commit: '6b302c2a053a3e545487115f2afb41edfdd2514d'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -80,6 +81,8 @@ context:
 | Crash mid-create | org file exists, no registry row, restart | file quarantined; retry with same `commandId` succeeds | N/A |
 | Sign-out | signed in | session deleted; cookie cleared; next request `unauthenticated` | N/A |
 
+**Decision (owner, 2026-11-27):** sign-in and root setup leave the password and the setup token out of the idempotency payload hash entirely: no password- or token-derived value is stored anywhere except root's argon2id hash. This replaces the "covers the password field only as its hash" rule above.
+
 **Decision (agent, recorded for the owner):** the first workspace is created with the org, named the same as the org, with its KB enabled; it is renamable once workspace settings exist.
 
 </frozen-after-approval>
@@ -99,13 +102,13 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] Migrations and `internal/org` -- schema, commands, queries, argon2id, sessions -- CAP-1/CAP-2 core.
-- [ ] `internal/sideeffect` -- sink and writer -- AD-30.
-- [ ] HTTP adapter -- gate, session, CSRF, rate limit, command route -- AD-18/AD-33.
-- [ ] `cmd/nucleus` -- token/env startup, quarantine on start -- FR-3, AD-2.
-- [ ] Web -- login, setup, wizard, no-org, sign-out, guards -- FR-82, first-run.
-- [ ] Go tests -- every matrix row, argon2 params, constant-time paths, no secret in `command_results` or logs.
-- [ ] Playwright -- setup → wizard → home; sign-out → sign-in; wrong password; rate-limit countdown; skip org → no-org → create; desktop and phone-touch, light and dark.
+- [x] Migrations and `internal/org` -- schema, commands, queries, argon2id, sessions -- CAP-1/CAP-2 core.
+- [x] `internal/sideeffect` -- sink and writer -- AD-30.
+- [x] HTTP adapter -- gate, session, CSRF, rate limit, command route -- AD-18/AD-33.
+- [x] `cmd/nucleus` -- token/env startup, quarantine on start -- FR-3, AD-2.
+- [x] Web -- login, setup, wizard, no-org, sign-out, guards -- FR-82, first-run.
+- [x] Go tests -- every matrix row, argon2 params, constant-time paths, no secret in `command_results` or logs.
+- [x] Playwright -- setup → wizard → home; sign-out → sign-in; wrong password; rate-limit countdown; skip org → no-org → create; desktop and phone-touch, light and dark.
 
 **Acceptance Criteria:**
 - Given a fresh data dir, when the full e2e flow runs, then root ends signed in on `/o/<orgId>` with one workspace and a KB Home folder.
@@ -120,6 +123,47 @@ context:
 
 ## Implementation Notes
 
+- Sign-out is dispatched with the session's actor (CSRF-checked), not the anonymous actor: the Boundaries say both "sign-out … anonymous actor" and "no anonymous actor except on the exempt commands"; the second won so the audit row names who signed out.
+- The CSRF token is derived from the session id (SHA-256 with a fixed prefix), so it is never stored; `GET /api/v1/session` returns it.
+- `org.InitRootPassword` (root-only) is the registered command behind `NUCLEUS_ROOT_PASSWORD`, dispatched by `serve` as root.
+- "Manage users" on the no-org state is omitted: there is no Instance settings › Users yet (Never: no user-creation UI).
+- Per the owner decision, sign-in, root setup, `org.InitRootPassword` and `org.RecordSignInLimited` implement `pipeline.NoStoredResult`: no idempotency lookup, hash or stored result. Passwords never enter a payload: the adapter checks (`Reader.CheckSignIn`) or hashes (`PrepareNewPassword`) them before Dispatch, outside the write transaction, and the outcome reaches the handler through the context.
+- Rate-limited sign-ins are audited as `sign_in_rate_limited` (no details). `org.InitRootPassword` and `org.RecordSignInLimited` are internal: the HTTP adapter answers `not_found`.
+- Stored times use a fixed-width UTC format so text order is time order.
+- Playwright: the shared server starts with `NUCLEUS_ROOT_PASSWORD` and specs run signed in (`e2e/global-setup.ts`); auth specs start their own server per test (`e2e/fresh-server.ts`).
+
 ## Spec Change Log
 
 ## Review Triage Log
+| # | Layer | Finding | Verdict | Evidence | Route |
+|---|-------|---------|---------|----------|-------|
+| 0 | owner | Fast SHA-256 of the password stored as part of the idempotency payload hash | high | spec rule; offline guessing far cheaper than argon2id | patch per owner decision (secrets out of the hash entirely) |
+| 1 | blind | Retrying sign-in or setup with the same `commandId` can never succeed | medium | a fresh session hash enters the payload hash each attempt; a replay would set a cookie for a session that doesn't exist | patch: auth commands store no replayable result; the client never reuses ids |
+| 2 | blind, edge | Concurrent sign-ins bypass the 5-attempt limit | high | check before Dispatch, failure recorded after | patch: reserve atomically before Dispatch |
+| 3 | blind | argon2id runs inside the instance write transaction | high | every sign-in (including unknown users) blocks all instance writes for one derivation; anonymous spam becomes a write outage | patch: derive outside the write transaction |
+| 4 | blind | Setup token printed on the same stdout as JSON logs | low | spec says stdout; single-use and invalid once root is set | reject |
+| 5 | blind, edge | No reverse-proxy support (client IP, Secure cookie, Origin) | low | story 12 serves HTTPS directly with autocert; no proxy in the deployment | defer |
+| 6 | blind | Anyone can keep root locked out (per-username lock); rejections not audited | medium | NFR-9 asks for per-username limiting, so the lock design is the spec's; auditing rejections is direct | patch: audit rate-limited attempts; lock design deferred |
+| 7 | blind | Failed sign-in audit stores the username as typed (may be a pasted password) | medium | `SignIn.AuditDetails` | patch: store the username only when it matches a user |
+| 8 | blind | Expired sessions never deleted | low | table grows; old hashes kept | patch: sweep expired at startup and on sign-in |
+| 9 | blind, edge | `CreateOrg` on an existing id re-seeds; a retry with a different name diverges registry and file names | medium | `createOrg` seeds when the registry row exists | patch |
+| 10 | blind | `SetOrgMode` doesn't bump `revision` or check the registry | medium | declares `MutatesItem` but leaves `revision` unchanged | patch (audit kind: rejected, FR-71 lists no org-mode event) |
+| 11 | blind, edge, vg | Limiter memory unbounded; sweep untested | medium | locked keys can't be swept | patch: cap with eviction, add test |
+| 12 | blind | `Reader.Org` scans the registry | low | a handful of orgs in v0 | reject |
+| 13 | blind | Env password stays in the environment; wrong `token_used` reason; >1 MiB body is `validation`; package globals | low | first three are direct; globals are a refactor | patch first three, reject globals |
+| 14 | vg | Sink flush on stop untested | medium | the test asserts nothing after cancel | patch |
+| 15 | vg | Quarantine of WAL/SHM/`files/` unpinned | medium | test checks only the `.db` file | patch |
+| 16 | vg | End of lockout not verified in the UI | low | direct fake-timer test | patch |
+| 17 | edge | Missing or non-string username shares one limiter key | low | direct validation | patch |
+| 18 | edge | Origin with a default port refused | low | no default-port origins without a proxy | reject |
+| 19 | edge | Wizard Back then a renamed org silently keeps the old name | low | direct: show the created name read-only on Back | patch |
+| 20 | edge | `password_long` shows the token error | low | direct copy branch | patch |
+| 21 | edge, vg | RFC3339Nano text order isn't time order | medium | `TouchSessions` guard and `ORDER BY created_at` compare strings | patch: fixed-width format |
+| 22 | edge | Sink drops a batch when `TouchSessions` fails | low | direct re-queue | patch |
+| 23 | edge | First unknown-user sign-in pays two derivations | low | direct: warm the dummy hash at start | patch |
+| 24 | edge | Expired session leaves the user in the shell with "no access" | medium | no global handling of `unauthenticated` | patch: redirect to /login |
+| 25 | edge | No branded error view when session or orgs fails to load | low | direct errorComponent | patch |
+| 26 | edge | Sign-out failure navigates to /login and bounces back | low | direct | patch |
+| 27 | edge | Previous user's cached org shown after a new sign-in | low | direct cache clear | patch |
+| 28 | edge | Missing `retryAfterSeconds` makes the countdown NaN | low | direct default | patch |
+| 29 | edge | Claims: gate scope, public commands outside the CSRF AC, writes outside Dispatch | false | the spec exempts session/setup reads and sign-in/setup from CSRF; AD-30 and AD-2 sanction the sink and the ordered org-file step | reject |

@@ -1,0 +1,115 @@
+package org
+
+import (
+	"context"
+	"sync/atomic"
+	"time"
+
+	"github.com/NucleusBaseDev/nucleus/internal/access"
+)
+
+// Reader is the org module's query interface for adapters. Every list and
+// read is filtered by access (AD-4).
+type Reader struct {
+	store Store
+	// rootReady caches "root has a password": once true it never turns false.
+	rootReady atomic.Bool
+}
+
+// NewReader returns a Reader over s.
+func NewReader(s Store) *Reader { return &Reader{store: s} }
+
+// SetupRequired reports whether root still has no password (AD-33 gate).
+func (r *Reader) SetupRequired(ctx context.Context) (bool, error) {
+	if r.rootReady.Load() {
+		return false, nil
+	}
+	root, err := r.store.RootUser(ctx)
+	if err != nil {
+		return false, err
+	}
+	if root.PasswordHash == "" {
+		return true, nil
+	}
+	r.rootReady.Store(true)
+	return false, nil
+}
+
+// Session returns the session with this hash when it is valid at now.
+// Expired, idle or deactivated sessions are treated as no session.
+func (r *Reader) Session(ctx context.Context, hash string, now time.Time) (SessionInfo, bool, error) {
+	if !validSessionHash(hash) {
+		return SessionInfo{}, false, nil
+	}
+	s, ok, err := r.store.Session(ctx, hash)
+	if err != nil || !ok || !s.Valid(now) {
+		return SessionInfo{}, false, err
+	}
+	return s, true, nil
+}
+
+// Actor builds the request's actor from a valid session (AD-4: per request).
+func (s SessionInfo) Actor() access.Actor {
+	if s.Root {
+		return access.RootActor(s.UserID)
+	}
+	return access.UserActor(s.UserID)
+}
+
+// OrgSummary is an organization as listed to an actor.
+type OrgSummary struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// OrgDetail is one organization with its workspaces.
+type OrgDetail struct {
+	ID         string      `json:"id"`
+	Name       string      `json:"name"`
+	Mode       string      `json:"mode,omitempty"`
+	Workspaces []Workspace `json:"workspaces"`
+}
+
+func orgTarget(id string) access.Target { return access.Target{Kind: "org", ID: id, OrgID: id} }
+
+// Orgs lists the organizations the actor can see, oldest first.
+func (r *Reader) Orgs(ctx context.Context, a access.Actor) ([]OrgSummary, error) {
+	regs, err := r.store.Orgs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []OrgSummary{}
+	for _, o := range regs {
+		if access.CanRead(a, orgTarget(o.ID)) {
+			out = append(out, OrgSummary{ID: o.ID, Name: o.Name})
+		}
+	}
+	return out, nil
+}
+
+// Org returns one organization the actor can read; false when it does not
+// exist or the actor cannot read it (both are `not_found`, AD-4).
+func (r *Reader) Org(ctx context.Context, a access.Actor, id string) (OrgDetail, bool, error) {
+	if !isUUIDv7(id) || !access.CanRead(a, orgTarget(id)) {
+		return OrgDetail{}, false, nil
+	}
+	regs, err := r.store.Orgs(ctx)
+	if err != nil {
+		return OrgDetail{}, false, err
+	}
+	registered := false
+	for _, o := range regs {
+		registered = registered || o.ID == id
+	}
+	if !registered {
+		return OrgDetail{}, false, nil
+	}
+	o, ws, ok, err := r.store.OrgFile(ctx, id)
+	if err != nil || !ok {
+		return OrgDetail{}, false, err
+	}
+	if ws == nil {
+		ws = []Workspace{}
+	}
+	return OrgDetail{ID: o.ID, Name: o.Name, Mode: o.Mode, Workspaces: ws}, true, nil
+}

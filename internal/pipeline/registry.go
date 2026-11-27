@@ -80,6 +80,19 @@ type Registered struct {
 	MinRole access.Role
 }
 
+// Public reports whether anonymous actors may run the command (sign-in and
+// root setup only).
+func (r Registered) Public() bool { return r.MinRole == access.RolePublic }
+
+// Lookup returns the registry entry for name, if registered.
+func Lookup(name string) (Registered, bool) {
+	e, ok := lookup(name)
+	if !ok {
+		return Registered{}, false
+	}
+	return Registered{Name: e.name, MinRole: e.minRole}, true
+}
+
 // Commands lists every registered command, sorted by name.
 func Commands() []Registered {
 	regMu.RLock()

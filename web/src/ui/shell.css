@@ -91,6 +91,25 @@ body {
   color: var(--danger);
 }
 
+.box-account {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-3);
+  margin-left: auto;
+}
+
+.account-name {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  letter-spacing: var(--type-meta-mono-tracking);
+}
+
+.sign-out-error {
+  color: var(--danger);
+  font-size: var(--type-small-size);
+}
+
 .box-rule {
   background: var(--hairline);
   flex: none;

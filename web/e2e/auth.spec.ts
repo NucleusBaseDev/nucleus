@@ -1,0 +1,205 @@
+import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
+
+// Story 5 acceptance: install and sign-in. Every test runs on its own fresh
+// server (first start or env root password), in the desktop and phone-touch
+// projects.
+
+test.describe('first start', () => {
+  test('setup → wizard → home: root ends signed in on /o/<orgId> with one workspace and a KB Home', async ({ page, fresh }) => {
+    await page.emulateMedia({ colorScheme: 'light' })
+    // Every route goes to root setup until root exists.
+    await page.goto(fresh.baseURL + '/o/x/page/y')
+    await expect(page).toHaveURL(/\/setup$/)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+    // While setup is required, the API answers unavailable.
+    const gated = await page.request.get(fresh.baseURL + '/api/v1/orgs')
+    expect(gated.status()).toBe(503)
+    expect((await gated.json()).code).toBe('unavailable')
+
+    await expect(page.getByRole('heading', { name: 'Set up the root account' })).toBeVisible()
+    await page.getByLabel('Setup token').fill('0'.repeat(64))
+    await page.getByLabel('Password', { exact: true }).fill(ROOT_PASSWORD)
+    await page.getByLabel('Confirm password').fill(ROOT_PASSWORD)
+    await page.getByRole('button', { name: 'Create root account' }).click()
+    await expect(page.getByTestId('auth-error')).toHaveText("That setup token isn't valid. Check the server log for the current one.")
+    await expect(page.getByLabel('Setup token')).toBeFocused()
+    await expect(page.getByLabel('Password', { exact: true })).toHaveValue('')
+
+    // Mismatch is handled in the browser.
+    await page.getByLabel('Setup token').fill(fresh.token!)
+    await page.getByLabel('Password', { exact: true }).fill(ROOT_PASSWORD)
+    await page.getByLabel('Confirm password').fill(ROOT_PASSWORD + 'x')
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('auth-error')).toHaveText("The passwords don't match.")
+
+    await page.getByLabel('Password', { exact: true }).fill(ROOT_PASSWORD)
+    await page.getByLabel('Confirm password').fill(ROOT_PASSWORD)
+    await page.getByRole('button', { name: 'Create root account' }).click()
+
+    // Step change: the branded loader in the box, then step 2 with focus on its heading.
+    await expect(page.getByTestId('branded-loader')).toBeVisible()
+    const orgHeading = page.getByRole('heading', { name: 'Name your first organization' })
+    await expect(orgHeading).toBeFocused()
+    await expect(page.locator('[aria-current="step"]')).toContainText('Organization')
+
+    // An empty name is refused in place.
+    // Continue stays focusable with aria-disabled until the name is valid.
+    await expect(page.getByRole('button', { name: 'Continue' })).toHaveAttribute('aria-disabled', 'true')
+    await page.getByLabel('Organization name').press('Enter')
+    await expect(page.getByTestId('auth-error')).toHaveText('Give your organization a name.')
+    await page.getByLabel('Organization name').fill("Vipin's space")
+    await page.getByRole('button', { name: 'Continue' }).click()
+
+    await expect(page.getByRole('heading', { name: 'Just you, or a team?' })).toBeFocused()
+    await expect(page.getByText("Step 3 of 3 · Vipin's space")).toBeVisible()
+    await page.getByText('A team', { exact: true }).click()
+    await page.getByRole('button', { name: 'Open Nucleus' }).click()
+
+    await expect(page).toHaveURL(new RegExp(`${fresh.baseURL}/o/[0-9a-f-]{36}$`))
+    await expect(page.getByRole('heading', { name: "Vipin's space" })).toBeFocused()
+    await expect(page.getByTestId('workspace-name')).toHaveText("Vipin's space")
+    await expect(page.getByTestId('kb-home')).toHaveText('Home')
+    await expect(page.getByText('A team', { exact: true })).toBeVisible()
+
+    const orgId = new URL(page.url()).pathname.split('/')[2]
+    const org = await (await page.request.get(`${fresh.baseURL}/api/v1/orgs/${orgId}`)).json()
+    expect(org.workspaces).toHaveLength(1)
+    expect(org.workspaces[0]).toMatchObject({ name: "Vipin's space", kbEnabled: true })
+    expect(org.workspaces[0].homeFolderId).toMatch(/^[0-9a-f-]{36}$/)
+
+    // The token works once.
+    const reuse = await page.request.post(fresh.baseURL + '/api/v1/cmd/org.SetupRoot', {
+      data: { commandId: '0198c9a0-0000-7000-8000-0000000000aa', payload: { token: fresh.token, password: ROOT_PASSWORD } },
+    })
+    expect((await reuse.json()).details.reason).toBe('token_used')
+
+    // Acceptance: neither the password nor a raw session id is in instance.db.
+    const cookie = (await page.context().cookies(fresh.baseURL)).find((c) => c.name === 'nucleus_session')!
+    expect(cookie.httpOnly).toBe(true)
+    expect(cookie.sameSite).toBe('Lax')
+    const db = fresh.instanceBytes()
+    expect(db.includes(ROOT_PASSWORD)).toBe(false)
+    expect(db.includes(cookie.value)).toBe(false)
+    expect(db.includes(fresh.token!)).toBe(false)
+  })
+
+  test('skip org → no-org state → create organization (dark)', async ({ page, fresh }) => {
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.goto(fresh.baseURL + '/')
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await page.getByLabel('Setup token').fill(fresh.token!)
+    await page.getByLabel('Password', { exact: true }).fill(ROOT_PASSWORD)
+    await page.getByLabel('Confirm password').fill(ROOT_PASSWORD)
+    await page.getByRole('button', { name: 'Create root account' }).click()
+    await expect(page.getByRole('heading', { name: 'Name your first organization' })).toBeFocused()
+
+    await page.getByRole('button', { name: 'Skip for now' }).click()
+    await expect(page).toHaveURL(fresh.baseURL + '/')
+    await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeFocused()
+    await expect(page.getByTestId('account-name')).toHaveText('@root')
+
+    await page.getByRole('link', { name: 'Create organization' }).click()
+    await expect(page).toHaveURL(/\/new-org$/)
+    await expect(page.getByRole('button', { name: 'Skip for now' })).toHaveCount(0)
+    await page.getByLabel('Organization name').fill('Build')
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('heading', { name: 'Just you, or a team?' })).toBeFocused()
+    await page.keyboard.press('Enter') // "Just me" is chosen; Enter continues
+    await expect(page.getByRole('heading', { name: 'Build' })).toBeFocused()
+    await expect(page.getByText('Just me', { exact: true })).toBeVisible()
+
+    // A second org with the same name, any case, is refused.
+    await page.goto(fresh.baseURL + '/new-org')
+    await page.getByLabel('Organization name').fill('BUILD')
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await expect(page.getByTestId('auth-error')).toHaveText('An organization with that name already exists.')
+  })
+})
+
+test.describe('sign-in', () => {
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`sign-in → landing → sign-out → sign-in (${scheme})`, async ({ page, freshRoot }) => {
+      await page.emulateMedia({ colorScheme: scheme })
+      // No token is printed when NUCLEUS_ROOT_PASSWORD is set.
+      expect(freshRoot.token).toBeUndefined()
+      await page.goto(freshRoot.baseURL + '/')
+      await expect(page).toHaveURL(/\/login$/)
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
+      await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
+      await expect(page.getByText('Sign in to continue')).toBeVisible()
+      await expect(page.getByRole('radiogroup', { name: 'Theme' })).toBeVisible()
+
+      await signInForm(page)
+      // The whole screen fades into the branded loader, then the landing screen.
+      await expect(page.getByTestId('signin-overlay')).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeFocused({ timeout: 10_000 })
+
+      await page.getByRole('button', { name: 'Sign out' }).click()
+      await expect(page).toHaveURL(/\/login$/)
+      const after = await page.request.get(freshRoot.baseURL + '/api/v1/orgs')
+      expect(after.status()).toBe(401)
+
+      await signInForm(page)
+      await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeVisible({ timeout: 10_000 })
+    })
+  }
+
+  test('the theme switch applies at once', async ({ page, freshRoot }) => {
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.goto(freshRoot.baseURL + '/login')
+    await page.getByRole('radio', { name: 'Dark' }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await expect(page.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
+    await page.getByRole('radio', { name: 'Light' }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  })
+
+  test('wrong password: inline error, password cleared, username kept', async ({ page, freshRoot }) => {
+    await page.goto(freshRoot.baseURL + '/login')
+    await signInForm(page, 'wrong password!')
+    await expect(page.getByTestId('auth-error')).toHaveText("That username and password don't match.")
+    await expect(page.getByLabel('Password', { exact: true })).toHaveValue('')
+    await expect(page.getByLabel('Password', { exact: true })).toBeFocused()
+    await expect(page.getByLabel('Username')).toHaveValue('root')
+    // The reveal toggle is a pressed-state button.
+    const reveal = page.getByRole('button', { name: 'Show password' })
+    await expect(reveal).toHaveAttribute('aria-pressed', 'false')
+    await reveal.click()
+    await expect(reveal).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text')
+  })
+
+  test('rate limit: the sixth attempt locks the form with a countdown', async ({ page, freshRoot }) => {
+    await page.goto(freshRoot.baseURL + '/login')
+    for (let i = 0; i < 5; i++) {
+      const answered = page.waitForResponse((r) => r.url().endsWith('/api/v1/cmd/org.SignIn'))
+      await signInForm(page, 'wrong password!')
+      expect((await answered).status()).toBe(401)
+    }
+    await signInForm(page)
+    await expect(page.getByTestId('auth-error')).toHaveText('Too many attempts. Try again in 15 min.')
+    const button = page.getByRole('button', { name: 'Sign in to Nucleus' })
+    await expect(button).toHaveAttribute('aria-disabled', 'true')
+    await expect(button).toHaveAttribute('aria-describedby', 'login-message')
+    // Still locked: the form stays on the login.
+    await page.getByLabel('Password', { exact: true }).fill(ROOT_PASSWORD)
+    await button.click({ force: true })
+    await expect(page).toHaveURL(/\/login$/)
+  })
+
+  test('commands need the session and its CSRF token', async ({ page, freshRoot }) => {
+    const cmd = (headers?: Record<string, string>) =>
+      page.request.post(freshRoot.baseURL + '/api/v1/cmd/org.CreateOrg', {
+        headers,
+        data: { commandId: '0198c9a0-0000-7000-8000-0000000000bb', payload: { orgId: '0198c9a0-0000-7000-8000-0000000000cc', name: 'X' } },
+      })
+    expect((await cmd()).status()).toBe(401)
+    await page.goto(freshRoot.baseURL + '/login')
+    await signInForm(page)
+    await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeVisible({ timeout: 10_000 })
+    expect((await cmd()).status()).toBe(403)
+    expect((await cmd({ 'X-CSRF-Token': 'wrong' })).status()).toBe(403)
+    const orgs = await (await page.request.get(freshRoot.baseURL + '/api/v1/orgs')).json()
+    expect(orgs.orgs).toEqual([])
+  })
+})

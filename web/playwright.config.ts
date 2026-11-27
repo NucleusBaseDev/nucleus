@@ -5,6 +5,11 @@ import { defineConfig, devices } from '@playwright/test'
 const port = Number(process.env.NUCLEUS_E2E_PORT ?? 7071)
 const baseURL = `http://127.0.0.1:${port}`
 const dataDir = '../test-results/e2e-data'
+// The shared server starts with root's password from the environment; specs
+// that need a first start (setup token) or their own rate limiter start a
+// fresh server (e2e/fresh-server.ts).
+export const E2E_ROOT_PASSWORD = 'e2e-root-password'
+const authState = '../test-results/e2e-auth.json'
 
 export default defineConfig({
   testDir: './e2e',
@@ -12,7 +17,9 @@ export default defineConfig({
   reporter: [['list'], ['html', { outputFolder: '../playwright-report', open: 'never' }]],
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  use: { baseURL, trace: 'retain-on-failure' },
+  // Signed in as root on the shared server (e2e/global-setup.ts).
+  globalSetup: './e2e/global-setup.ts',
+  use: { baseURL, trace: 'retain-on-failure', storageState: authState },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     { name: 'phone-touch', use: { ...devices['Pixel 7'] } },
@@ -20,6 +27,7 @@ export default defineConfig({
   webServer: {
     command: `rm -rf ${dataDir} && ../bin/nucleus serve --data ${dataDir} --listen 127.0.0.1:${port}`,
     url: `${baseURL}/healthz`,
+    env: { NUCLEUS_ROOT_PASSWORD: E2E_ROOT_PASSWORD },
     reuseExistingServer: false,
     timeout: 30_000,
     stdout: 'ignore',

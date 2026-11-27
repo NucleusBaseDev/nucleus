@@ -1,5 +1,16 @@
-import { QueryClient, useQuery } from '@tanstack/react-query'
-import { health } from './client'
+import { QueryClient, queryOptions, useQuery } from '@tanstack/react-query'
+import {
+  command,
+  getOrg,
+  getOrgs,
+  getSession,
+  health,
+  newId,
+  setCsrfToken,
+  type OrgDetail,
+  type Session,
+  type SessionUser,
+} from './client'
 
 export function createQueryClient() {
   return new QueryClient({
@@ -9,4 +20,83 @@ export function createQueryClient() {
 
 export function useHealth() {
   return useQuery({ queryKey: ['health'], queryFn: ({ signal }) => health(signal) })
+}
+
+// ---- session ----------------------------------------------------------------
+
+export const sessionQuery = queryOptions({
+  queryKey: ['session'],
+  queryFn: ({ signal }) => getSession(signal),
+  staleTime: 30_000,
+  retry: false,
+})
+
+export const useSession = () => useQuery(sessionQuery)
+
+export const orgsQuery = queryOptions({
+  queryKey: ['orgs'],
+  queryFn: ({ signal }) => getOrgs(signal),
+  staleTime: 30_000,
+})
+
+export const useOrgs = () => useQuery(orgsQuery)
+
+export const orgQuery = (id: string) =>
+  queryOptions({ queryKey: ['org', id], queryFn: ({ signal }) => getOrg(id, signal), staleTime: 30_000 })
+
+export const useOrg = (id: string) => useQuery(orgQuery(id))
+
+function signedIn(qc: QueryClient, s: Session | undefined): SessionUser {
+  const session: Session = { setupRequired: false, user: s?.user, csrfToken: s?.csrfToken }
+  // Nothing cached for a previous user survives a sign-in.
+  qc.clear()
+  qc.setQueryData(sessionQuery.queryKey, session)
+  return s!.user!
+}
+
+/** The session is gone: forget everything cached (AD-16). */
+export function forgetSession(qc: QueryClient) {
+  setCsrfToken(undefined)
+  qc.clear()
+}
+
+// ---- commands ---------------------------------------------------------------
+
+/** org.SignIn. Rejects with ApiError `unauthenticated` or `rate_limited`. */
+export async function signIn(qc: QueryClient, username: string, password: string) {
+  const res = await command('org.SignIn', { username, password })
+  return signedIn(qc, res.session)
+}
+
+/** org.SetupRoot: claims root with the setup token and signs root in. */
+export async function setupRoot(qc: QueryClient, token: string, password: string) {
+  const res = await command('org.SetupRoot', { token, password })
+  return signedIn(qc, res.session)
+}
+
+/** org.SignOut. Clears every cached query (AD-16) once the server agreed; on failure nothing changes. */
+export async function signOut(qc: QueryClient) {
+  await command('org.SignOut', {})
+  forgetSession(qc)
+}
+
+export type CreateOrgResult = { orgId: string; name: string; mode?: 'solo' | 'team'; workspaces: OrgDetail['workspaces'] }
+
+/** org.CreateOrg with a client-generated org id; pass the same id to retry. */
+export async function createOrg(qc: QueryClient, name: string, orgId: string = newId()) {
+  const { result } = await command<CreateOrgResult>('org.CreateOrg', { orgId, name })
+  qc.setQueryData(orgQuery(result.orgId).queryKey, {
+    id: result.orgId,
+    name: result.name,
+    mode: result.mode,
+    workspaces: result.workspaces,
+  })
+  await qc.invalidateQueries({ queryKey: ['orgs'] })
+  return result
+}
+
+/** org.SetOrgMode: FR-6's "Just me" (solo) or "A team" (team). */
+export async function setOrgMode(qc: QueryClient, orgId: string, mode: 'solo' | 'team') {
+  await command('org.SetOrgMode', { orgId, mode })
+  await qc.invalidateQueries({ queryKey: ['org', orgId] })
 }

@@ -18,7 +18,31 @@ func TestRootBypassOnly(t *testing.T) {
 	if !CanRead(root, page) || CanRead(user, page) {
 		t.Error("CanRead: want root only")
 	}
-	if !Can(user, Action{Name: "auth.SignIn", MinRole: RoleNone}, Target{Kind: "instance"}) {
-		t.Error("RoleNone action denied")
+	if !Can(user, Action{Name: "org.SignOut", MinRole: RoleNone}, Target{Kind: "instance"}) {
+		t.Error("RoleNone action denied to a signed-in user")
+	}
+}
+
+func TestPublicAndAnonymous(t *testing.T) {
+	anon := Anonymous()
+	inst := Target{Kind: "instance"}
+	if !Can(anon, Action{Name: "org.SignIn", MinRole: RolePublic}, inst) {
+		t.Error("public action denied to anonymous")
+	}
+	for _, min := range []Role{RoleNone, RoleReadOnly, RoleEditor, RoleAdmin, RoleRoot} {
+		if Can(anon, Action{Name: "x.Y", MinRole: min}, inst) {
+			t.Errorf("anonymous allowed %s", min)
+		}
+	}
+	// A root flag without a user id is still anonymous.
+	if Can(Actor{Root: true}, Action{Name: "x.Y", MinRole: RoleRoot}, inst) || CanRead(anon, inst) {
+		t.Error("anonymous treated as root or reader")
+	}
+	r := RootActor("u1")
+	if !r.Root || r.Kind != KindUser || r.UserID != "u1" || !Can(r, Action{Name: "x.Y", MinRole: RoleRoot}, inst) {
+		t.Errorf("RootActor = %+v", r)
+	}
+	if RolePublic.String() != "public" || RoleNone.String() != "none" {
+		t.Error("role spelling")
 	}
 }

@@ -1,6 +1,7 @@
 // Package http is the thin HTTP adapter: routing, the AD-18 error shape,
-// request ids, panic recovery and the embedded web app. It holds no domain
-// logic and no SQL.
+// request ids, panic recovery, sessions, CSRF, the sign-in rate limiter, the
+// command route and the embedded web app. It holds no domain logic and no
+// SQL.
 package http
 
 import (
@@ -13,8 +14,10 @@ import (
 	"path"
 	"runtime/debug"
 	"strings"
+	"time"
 	"uuid"
 
+	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
@@ -29,6 +32,14 @@ type Config struct {
 	Logger *slog.Logger
 	// Static overrides the embedded web app (tests).
 	Static fs.FS
+	// Dispatcher runs commands; Org serves sessions and org reads. Without
+	// them only /healthz and the web app are served.
+	Dispatcher Dispatcher
+	Org        *org.Reader
+	// Seen receives session use (the AD-30 side-effect sink); optional.
+	Seen SessionRecorder
+	// Now is the clock (tests); default time.Now.
+	Now func() time.Time
 }
 
 // New returns the root handler.
@@ -57,7 +68,17 @@ func New(cfg Config) nethttp.Handler {
 	mux.HandleFunc("/api/", apiNotFound)
 	mux.Handle("/", spa(static))
 
-	return recoverPanics(log, requestID(mux))
+	var h nethttp.Handler = mux
+	if cfg.Dispatcher != nil && cfg.Org != nil {
+		now := cfg.Now
+		if now == nil {
+			now = time.Now
+		}
+		a := &api{d: cfg.Dispatcher, org: cfg.Org, seen: cfg.Seen, log: log, now: now, limit: newLimiter()}
+		a.routes(mux)
+		h = a.gate(mux)
+	}
+	return recoverPanics(log, requestID(h))
 }
 
 // statusFor maps AD-18 codes to HTTP statuses.

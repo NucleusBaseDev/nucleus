@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"strings"
 	"testing"
 )
@@ -92,5 +93,17 @@ func TestServeRefusesLockedDataDir(t *testing.T) {
 	code := run([]string{"serve", "--data", dir, "--listen", "127.0.0.1:0"}, &out, &out)
 	if code != 1 || !strings.Contains(out.String(), "is held by another nucleus process") {
 		t.Fatalf("serve on locked dir: code %d out %q", code, out.String())
+	}
+}
+
+func TestServeRefusesShortEnvRootPassword(t *testing.T) {
+	t.Setenv("NUCLEUS_ROOT_PASSWORD", "short")
+	var out bytes.Buffer
+	code := run([]string{"serve", "--data", t.TempDir(), "--listen", "127.0.0.1:0"}, &out, &out)
+	if code != 1 || !strings.Contains(out.String(), "NUCLEUS_ROOT_PASSWORD must be") || strings.Contains(out.String(), "NUCLEUS_SETUP_TOKEN=") {
+		t.Fatalf("short env password: code %d out %q", code, out.String())
+	}
+	if os.Getenv("NUCLEUS_ROOT_PASSWORD") != "" {
+		t.Fatal("NUCLEUS_ROOT_PASSWORD left in the environment")
 	}
 }

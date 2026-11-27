@@ -188,6 +188,12 @@ func init() {
 	Register("test.CrossOrg", access.RoleEditor, func(context.Context, Tx, access.Actor, *crossOrgCmd) (any, error) {
 		return nil, nil
 	})
+	Register("test.EphemeralCmd", access.RolePublic, func(context.Context, Tx, access.Actor, *testEphemeralCmd) (any, error) {
+		return "ok", nil
+	})
+	Register("test.PublicCmd", access.RolePublic, func(context.Context, Tx, access.Actor, *testPublicCmd) (any, error) {
+		return "ok", nil
+	})
 	Register("test.InstanceCmd", access.RoleRoot, func(context.Context, Tx, access.Actor, *testInstanceCmd) (any, error) {
 		if handlerLog != nil {
 			*handlerLog = append(*handlerLog, "handler")
@@ -472,6 +478,65 @@ func TestRootOnlyCommandDeniedToNonRoot(t *testing.T) {
 		t.Fatalf("err = %v, want forbidden", err)
 	}
 }
+
+func TestAnonymousNeedsPublicRole(t *testing.T) {
+	d, st, log := setup(t)
+	_, err := d.Dispatch(context.Background(), env("test.InstanceCmd", struct{}{}, access.Anonymous()))
+	if code(err) != CodeUnauthenticated {
+		t.Fatalf("err = %v, want unauthenticated", err)
+	}
+	for _, s := range *log {
+		if s == "handler" || s == "commit" {
+			t.Fatalf("%s ran for an anonymous actor", s)
+		}
+	}
+	if len(st.results[InstanceFile()]) != 0 {
+		t.Fatal("stored a result")
+	}
+	if _, err := d.Dispatch(context.Background(), env("test.PublicCmd", struct{}{}, access.Anonymous())); err != nil {
+		t.Fatalf("public command: %v", err)
+	}
+	if r, ok := Lookup("test.PublicCmd"); !ok || r.MinRole != access.RolePublic {
+		t.Fatalf("Lookup = %+v, %v", r, ok)
+	}
+	if _, ok := Lookup("nope.Missing"); ok {
+		t.Fatal("Lookup found an unregistered command")
+	}
+}
+
+type testPublicCmd struct{}
+
+type testEphemeralCmd struct{ testPublicCmd }
+
+func (c *testEphemeralCmd) Action() string  { return "test.EphemeralCmd" }
+func (c *testEphemeralCmd) NoStoredResult() {}
+
+func TestNoStoredResultIsNeitherLookedUpNorSaved(t *testing.T) {
+	d, st, log := setup(t)
+	e := env("test.EphemeralCmd", struct{}{}, access.Anonymous())
+	for range 2 {
+		if _, err := d.Dispatch(context.Background(), e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(st.results[InstanceFile()]) != 0 {
+		t.Fatal("stored a result")
+	}
+	for _, s := range *log {
+		if s == "idempotency" {
+			t.Fatal("looked up a result")
+		}
+	}
+}
+
+func (c *testPublicCmd) File() FileRef                 { return InstanceFile() }
+func (c *testPublicCmd) Target() access.Target         { return access.Target{Kind: "instance"} }
+func (c *testPublicCmd) Action() string                { return "test.PublicCmd" }
+func (c *testPublicCmd) Affects(Tx) ([]ItemRef, error) { return nil, nil }
+func (c *testPublicCmd) MutatesItem() bool             { return false }
+func (c *testPublicCmd) History() HistoryPolicy        { return HistoryNone }
+func (c *testPublicCmd) Inverse() *Inverse             { return nil }
+func (c *testPublicCmd) Audit() string                 { return "" }
 
 func TestHandlerErrorRollsBack(t *testing.T) {
 	d, st, log := setup(t)

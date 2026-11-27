@@ -127,7 +127,7 @@ func (m *Manager) Begin(ctx context.Context, file pipeline.FileRef) (pipeline.Tx
 		m.release(f)
 		return nil, err
 	}
-	return &tx{sql: sqlTx, file: file, release: func() { m.release(f) }}, nil
+	return &tx{sql: sqlTx, file: file, m: m, release: func() { m.release(f) }}, nil
 }
 
 // Read runs fn in a read-only transaction on a read connection of file, so

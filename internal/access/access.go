@@ -1,7 +1,7 @@
 // Package access resolves permissions (AD-4, AD-5). It is the only place that
 // decides whether an actor may perform an action on a target.
 //
-// This is the scaffold seam: the root bypass is real, grants arrive with the
+// v0 is root-only: the root bypass is real, grants arrive with a later
 // accounts story. Until then every non-root actor has no role anywhere.
 package access
 
@@ -10,7 +10,11 @@ package access
 type Role int
 
 const (
-	RoleNone Role = iota
+	// RolePublic is only ever a minimum role: actions an anonymous actor may
+	// perform (sign-in and root setup, which have no session yet).
+	RolePublic Role = iota - 1
+	// RoleNone as a minimum role: any signed-in actor, no grant needed.
+	RoleNone
 	RoleReadOnly
 	RoleEditor
 	RoleAdmin
@@ -29,6 +33,8 @@ func (r Role) String() string {
 		return "admin"
 	case RoleRoot:
 		return "root"
+	case RolePublic:
+		return "public"
 	default:
 		return "none"
 	}
@@ -52,6 +58,20 @@ type Actor struct {
 	Root bool
 }
 
+// Anonymous is the actor of a request without a session. It may perform only
+// RolePublic actions.
+func Anonymous() Actor { return Actor{Kind: KindAnonymous} }
+
+// RootActor is the instance root user signed in with a session (AD-5: root
+// access is on, so root is Admin everywhere).
+func RootActor(userID string) Actor { return Actor{UserID: userID, Kind: KindUser, Root: true} }
+
+// UserActor is a signed-in non-root user.
+func UserActor(userID string) Actor { return Actor{UserID: userID, Kind: KindUser} }
+
+// IsAnonymous reports whether the actor has no session or token.
+func (a Actor) IsAnonymous() bool { return a.Kind == KindAnonymous || a.UserID == "" }
+
 // Target is the resource an action is authorized against.
 type Target struct {
 	// Kind is the resource kind: "instance", "org", "workspace", "project",
@@ -72,6 +92,9 @@ type Action struct {
 // RoleOn returns the actor's role on the target: the highest grant on the
 // target or an ancestor. Root is Admin everywhere (AD-5).
 func RoleOn(actor Actor, _ Target) Role {
+	if actor.IsAnonymous() {
+		return RoleNone
+	}
 	if actor.Root {
 		return RoleAdmin
 	}
@@ -80,6 +103,12 @@ func RoleOn(actor Actor, _ Target) Role {
 
 // Can reports whether the actor may perform the action on the target.
 func Can(actor Actor, action Action, target Target) bool {
+	if action.MinRole == RolePublic {
+		return true
+	}
+	if actor.IsAnonymous() {
+		return false
+	}
 	if action.MinRole == RoleRoot {
 		return actor.Root
 	}
@@ -89,5 +118,8 @@ func Can(actor Actor, action Action, target Target) bool {
 // CanRead reports whether the actor can read the target. A denied action on a
 // readable target is `forbidden`; on an unreadable one it is `not_found`.
 func CanRead(actor Actor, target Target) bool {
+	if actor.IsAnonymous() {
+		return false
+	}
 	return RoleOn(actor, target) >= RoleReadOnly
 }

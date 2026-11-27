@@ -6,11 +6,13 @@ test('healthz answers ok', async ({ request }) => {
   expect(await res.json()).toEqual({ status: 'ok' })
 })
 
+// The shared server's root is signed in (global-setup.ts) and has no
+// organization yet.
 test('the embedded app loads and reaches the server', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Nucleus' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeVisible()
   await expect(page.getByTestId('server-status')).toHaveText('ok')
-  await expect(page.getByTestId('route')).toHaveText('Welcome to Nucleus.')
+  await expect(page.getByTestId('account-name')).toHaveText('@root')
 })
 
 test('deep links fall back to the app', async ({ page }) => {
@@ -56,7 +58,7 @@ test.describe('design foundation', () => {
 
   test('the shell shows the Core N lockup and brand line', async ({ page }) => {
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Nucleus' }).getByTestId('logo-mark')).toBeVisible()
+    await expect(page.locator('.brand').getByTestId('logo-mark')).toBeVisible()
     await expect(page.getByText('Your work has a home')).toBeVisible()
     const font = await page.getByTestId('server-status').evaluate((el) => el.ownerDocument.defaultView!.getComputedStyle(el).fontFamily)
     expect(font).toContain('monospace')

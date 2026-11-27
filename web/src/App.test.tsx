@@ -1,30 +1,213 @@
 import { createMemoryHistory } from '@tanstack/react-router'
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
-import { createAppRouter } from './router'
+import { createQueryClient } from './data/queries'
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
+
+type Routes = Record<string, (init?: RequestInit) => Response>
+
+const ORG = '0198c9a0-0000-7000-8000-000000000001'
+const root = { id: 'r', username: 'root', root: true }
+const signedIn = { setupRequired: false, user: root, csrfToken: 'csrf-1' }
+
+function serve(routes: Routes) {
+  const calls: { url: string; init?: RequestInit }[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, init })
+      const h = routes[url]
+      if (h) return h(init)
+      if (url === '/healthz') return Response.json({ status: 'ok' })
+      return Response.json({ code: 'not_found', message: url }, { status: 404 })
+    }),
+  )
+  return calls
+}
 
 function renderAt(path: string) {
   window.scrollTo = () => {}
-  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ status: 'ok' })))
-  const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }))
-  render(<App router={router} />)
+  render(<App history={createMemoryHistory({ initialEntries: [path] })} queryClient={createQueryClient()} />)
 }
 
-describe('App shell', () => {
-  it('renders the shell and server health', async () => {
-    renderAt('/')
-    expect(await screen.findByRole('heading', { name: 'Nucleus' })).toBeTruthy()
-    expect((await screen.findByText('ok')).dataset.testid).toBe('server-status')
+describe('guards', () => {
+  it('sends every route to root setup before root exists', async () => {
+    serve({ '/api/v1/session': () => Response.json({ setupRequired: true }) })
+    renderAt('/o/x/page/y')
+    expect(await screen.findByRole('heading', { name: 'Set up the root account' })).toBeTruthy()
+    expect(screen.getByLabelText('Setup token')).toBeTruthy()
   })
 
-  it('routes deep links', async () => {
+  it('sends signed-out visits to the login', async () => {
+    serve({ '/api/v1/session': () => Response.json({ setupRequired: false }) })
+    renderAt('/editor')
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Sign in to Nucleus' })).toBeTruthy()
+    expect(screen.getByLabelText('Username').getAttribute('autocomplete')).toBe('username')
+    expect(screen.getByLabelText('Password').getAttribute('autocomplete')).toBe('current-password')
+  })
+
+  it('lands signed-in root without organizations on the no-org state', async () => {
+    serve({ '/api/v1/session': () => Response.json(signedIn), '/api/v1/orgs': () => Response.json({ orgs: [] }) })
+    renderAt('/')
+    expect(await screen.findByRole('heading', { name: 'No organization yet' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Create organization' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()
+  })
+
+  it('lands on the first organization', async () => {
+    serve({
+      '/api/v1/session': () => Response.json(signedIn),
+      '/api/v1/orgs': () => Response.json({ orgs: [{ id: ORG, name: "Vipin's space" }] }),
+      [`/api/v1/orgs/${ORG}`]: () =>
+        Response.json({
+          id: ORG,
+          name: "Vipin's space",
+          mode: 'solo',
+          workspaces: [{ id: 'w', name: "Vipin's space", kbEnabled: true, kbId: 'k', homeFolderId: 'h' }],
+        }),
+    })
+    renderAt('/')
+    expect(await screen.findByRole('heading', { name: "Vipin's space" })).toBeTruthy()
+    expect(screen.getByTestId('kb-home').textContent).toBe('Home')
+    expect(screen.getByRole('link', { name: 'Open the editor' })).toBeTruthy()
+  })
+
+  it('routes deep links when signed in', async () => {
+    serve({ '/api/v1/session': () => Response.json(signedIn) })
     renderAt('/o/x/page/y')
     expect((await screen.findByTestId('route')).textContent).toBe('Page y in organization x')
+  })
+})
+
+describe('login', () => {
+  it('shows the invalid-credentials copy, clears the password and keeps the username', async () => {
+    const calls = serve({
+      '/api/v1/session': () => Response.json({ setupRequired: false }),
+      '/api/v1/cmd/org.SignIn': () => Response.json({ code: 'unauthenticated', message: 'no' }, { status: 401 }),
+    })
+    renderAt('/login')
+    const user = (await screen.findByLabelText('Username')) as HTMLInputElement
+    const pass = screen.getByLabelText('Password') as HTMLInputElement
+    fireEvent.change(user, { target: { value: 'root' } })
+    fireEvent.change(pass, { target: { value: 'wrong password!' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in to Nucleus' }))
+    expect((await screen.findByTestId('auth-error')).textContent).toBe("That username and password don't match.")
+    expect(pass.value).toBe('')
+    expect(user.value).toBe('root')
+    expect(document.activeElement).toBe(pass)
+    const body = JSON.parse(String(calls.find((c) => c.url === '/api/v1/cmd/org.SignIn')!.init!.body))
+    expect(body.commandId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7/)
+    expect(body.payload).toEqual({ username: 'root', password: 'wrong password!' })
+  })
+
+  it('counts a lockout down and keeps the button focusable but unavailable', async () => {
+    serve({
+      '/api/v1/session': () => Response.json({ setupRequired: false }),
+      '/api/v1/cmd/org.SignIn': () =>
+        Response.json({ code: 'rate_limited', message: 'x', details: { retryAfterSeconds: 125 } }, { status: 429 }),
+    })
+    renderAt('/login')
+    fireEvent.change(await screen.findByLabelText('Username'), { target: { value: 'root' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'whatever whatever' } })
+    const button = screen.getByRole('button', { name: 'Sign in to Nucleus' })
+    fireEvent.click(button)
+    await waitFor(() => expect(screen.getByTestId('auth-error').textContent).toBe('Too many attempts. Try again in 3 min.'))
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect(button.getAttribute('aria-describedby')).toBe('login-message')
+    expect(screen.getByTestId('lockout-countdown').getAttribute('aria-live')).toBe('off')
+  })
+})
+
+describe('lockout end', () => {
+  it('ends with "You can sign in again.", lifts aria-disabled and announces it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    serve({
+      '/api/v1/session': () => Response.json({ setupRequired: false }),
+      '/api/v1/cmd/org.SignIn': () => Response.json({ code: 'rate_limited', message: 'x', details: { retryAfterSeconds: 'soon' } }, { status: 429 }),
+    })
+    renderAt('/login')
+    fireEvent.change(await screen.findByLabelText('Username'), { target: { value: 'root' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'whatever whatever' } })
+    const button = screen.getByRole('button', { name: 'Sign in to Nucleus' })
+    fireEvent.click(button)
+    // A missing or non-numeric retryAfterSeconds means 15 minutes.
+    await waitFor(() => expect(screen.getByTestId('auth-error').textContent).toBe('Too many attempts. Try again in 15 min.'))
+    await act(async () => {
+      vi.advanceTimersByTime(15 * 60 * 1000 + 1000)
+    })
+    await waitFor(() => expect(screen.getByTestId('auth-error').textContent).toBe('You can sign in again.'))
+    expect(button.getAttribute('aria-disabled')).toBeNull()
+    await waitFor(() => expect(screen.getByTestId('announcer').textContent).toBe('You can sign in again.'))
+  })
+})
+
+describe('session loss and failures', () => {
+  it('goes to the login when a read answers unauthenticated', async () => {
+    let signedInNow = true
+    serve({
+      '/api/v1/session': () => Response.json(signedInNow ? signedIn : { setupRequired: false }),
+      '/api/v1/orgs': () => {
+        signedInNow = false
+        return Response.json({ code: 'unauthenticated', message: 'gone' }, { status: 401 })
+      },
+    })
+    renderAt('/')
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeTruthy()
+  })
+
+  it('shows a branded error with Retry when the session cannot load', async () => {
+    let fail = true
+    serve({ '/api/v1/session': () => (fail ? new Response('x', { status: 502 }) : Response.json({ setupRequired: false })) })
+    renderAt('/')
+    const retry = await screen.findByRole('button', { name: 'Retry' })
+    expect(screen.getByTestId('load-error').textContent).toContain("Nucleus can't be reached right now.")
+    fail = false
+    fireEvent.click(retry)
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeTruthy()
+  })
+
+  it('stays signed in with an error when sign-out fails', async () => {
+    serve({
+      '/api/v1/session': () => Response.json(signedIn),
+      '/api/v1/orgs': () => Response.json({ orgs: [] }),
+      '/api/v1/cmd/org.SignOut': () => new Response('x', { status: 503 }),
+    })
+    renderAt('/')
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+    expect((await screen.findByTestId('sign-out-error')).textContent).toBe("Couldn't sign out. Try again.")
+    expect(screen.getByRole('heading', { name: 'No organization yet' })).toBeTruthy()
+  })
+})
+
+describe('wizard', () => {
+  it('Back from step 3 shows the created organization read-only', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    serve({
+      '/api/v1/session': () => Response.json(signedIn),
+      '/api/v1/orgs': () => Response.json({ orgs: [] }),
+      '/api/v1/cmd/org.CreateOrg': () =>
+        Response.json({ result: { orgId: ORG, name: "Vipin's space", workspaces: [] } }),
+    })
+    renderAt('/new-org')
+    fireEvent.change(await screen.findByLabelText('Organization name'), { target: { value: "Vipin's space" } })
+    fireEvent.click(screen.getByRole('button', { name: /Continue/ }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1100)
+    })
+    expect(await screen.findByRole('heading', { name: 'Just you, or a team?' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Back/ }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1100)
+    })
+    const field = (await screen.findByLabelText('Organization name')) as HTMLInputElement
+    expect(field.value).toBe("Vipin's space")
+    expect(field.readOnly).toBe(true)
   })
 })

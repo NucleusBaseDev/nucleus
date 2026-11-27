@@ -4,6 +4,7 @@ import { App } from './App'
 import { initTheme } from './ui/theme'
 import './ui/tokens.css'
 import './ui/shell.css'
+import './ui/controls.css'
 
 initTheme()
 

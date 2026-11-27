@@ -102,9 +102,14 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 		return nil, err
 	}
 	target = cmd.Target()
-	hash, err := payloadHash(env.Name, env.Actor, cmd)
-	if err != nil {
-		return nil, err
+	// Commands that store no result (sign-in, root setup) are not hashed
+	// either: nothing derived from their payload is kept.
+	_, ephemeral := cmd.(NoStoredResult)
+	var hash string
+	if !ephemeral {
+		if hash, err = payloadHash(env.Name, env.Actor, cmd); err != nil {
+			return nil, err
+		}
 	}
 	file := cmd.File()
 	if file.Kind != FileInstance && file.Kind != FileOrg {
@@ -126,9 +131,12 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 	}()
 
 	// Idempotency lookup (both tables).
-	stored, found, err := tx.LookupResult(ctx, commandID)
-	if err != nil {
-		return nil, err
+	var stored StoredResult
+	found := false
+	if !ephemeral {
+		if stored, found, err = tx.LookupResult(ctx, commandID); err != nil {
+			return nil, err
+		}
 	}
 	if found {
 		if stored.PayloadHash != hash {
@@ -138,7 +146,11 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 		return stored.Result, nil
 	}
 
-	// access.Can (both tables).
+	// access.Can (both tables). Only RolePublic commands accept an anonymous
+	// actor; for any other command there is no session, so `unauthenticated`.
+	if env.Actor.IsAnonymous() && e.minRole != access.RolePublic {
+		return nil, Errorf(CodeUnauthenticated, "%s needs a signed-in actor", e.name)
+	}
 	if !d.authz.Can(env.Actor, access.Action{Name: e.name, MinRole: e.minRole}, target) {
 		if d.authz.CanRead(env.Actor, target) {
 			return nil, Errorf(CodeForbidden, "%s not allowed on %s", e.name, target.Kind)
@@ -176,15 +188,18 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 			return nil, err
 		}
 	}
-	if err := tx.SaveResult(ctx, StoredResult{
-		CommandID:   commandID,
-		Name:        e.name,
-		PayloadHash: hash,
-		Result:      out,
-		Inverse:     inv,
-		CreatedAt:   d.now().UTC(),
-	}); err != nil {
-		return nil, err
+	// A NoStoredResult command keeps nothing: a retry with its id runs again.
+	if !ephemeral {
+		if err := tx.SaveResult(ctx, StoredResult{
+			CommandID:   commandID,
+			Name:        e.name,
+			PayloadHash: hash,
+			Result:      out,
+			Inverse:     inv,
+			CreatedAt:   d.now().UTC(),
+		}); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err

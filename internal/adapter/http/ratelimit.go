@@ -1,0 +1,172 @@
+package http
+
+import (
+	"math"
+	"sort"
+	"sync"
+	"time"
+)
+
+// Sign-in rate limiting (NFR-9, AD-33): in memory, per username and per
+// client IP. limitFailures failures within limitWindow lock that key for
+// limitLock. Attempts are reserved before Dispatch and in-flight attempts
+// count toward the limit, so concurrent sign-ins cannot all slip through.
+const (
+	limitFailures = 5
+	limitWindow   = 15 * time.Minute
+	limitLock     = 15 * time.Minute
+	// limitMaxKeys caps memory: past it, expired keys are swept, then the
+	// least recently used idle keys are evicted. Locked keys and keys with
+	// attempts in flight are kept.
+	limitMaxKeys = 10000
+	// inFlightRetry is the wait reported when only in-flight attempts fill
+	// the limit.
+	inFlightRetry = time.Second
+)
+
+type limitEntry struct {
+	failures    []time.Time
+	lockedUntil time.Time
+	inFlight    int
+	lastUsed    time.Time
+}
+
+type limiter struct {
+	mu      sync.Mutex
+	keys    map[string]*limitEntry
+	maxKeys int
+}
+
+func newLimiter() *limiter { return &limiter{keys: map[string]*limitEntry{}, maxKeys: limitMaxKeys} }
+
+func (e *limitEntry) prune(now time.Time) {
+	kept := e.failures[:0]
+	for _, t := range e.failures {
+		if now.Sub(t) < limitWindow {
+			kept = append(kept, t)
+		}
+	}
+	e.failures = kept
+}
+
+// reserve atomically checks every key and, when none is over the limit,
+// counts one in-flight attempt on each. It returns how long to wait when
+// refused. Every successful reserve is followed by fail, succeed or release.
+func (l *limiter) reserve(now time.Time, keys ...string) (time.Duration, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var wait time.Duration
+	for _, k := range keys {
+		e := l.keys[k]
+		if e == nil {
+			continue
+		}
+		if now.Before(e.lockedUntil) {
+			wait = max(wait, e.lockedUntil.Sub(now))
+			continue
+		}
+		e.prune(now)
+		if len(e.failures)+e.inFlight >= limitFailures {
+			w := inFlightRetry
+			if len(e.failures) >= limitFailures {
+				w = limitWindow - now.Sub(e.failures[len(e.failures)-limitFailures])
+			}
+			wait = max(wait, w)
+		}
+	}
+	if wait > 0 {
+		return wait, false
+	}
+	for _, k := range keys {
+		e := l.keys[k]
+		if e == nil {
+			e = &limitEntry{}
+			l.keys[k] = e
+		}
+		e.inFlight++
+		e.lastUsed = now
+	}
+	l.evict(now)
+	return 0, true
+}
+
+// fail ends reserved attempts as failures; the limitFailures-th within the
+// window locks the key.
+func (l *limiter) fail(now time.Time, keys ...string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, k := range keys {
+		e := l.end(k, now)
+		e.prune(now)
+		e.failures = append(e.failures, now)
+		if len(e.failures) >= limitFailures {
+			e.lockedUntil = now.Add(limitLock)
+			e.failures = nil
+		}
+	}
+}
+
+// succeed ends reserved attempts; a successful sign-in clears its username
+// key.
+func (l *limiter) succeed(now time.Time, userKey, ipKey string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.end(ipKey, now)
+	if e := l.end(userKey, now); e.inFlight == 0 {
+		delete(l.keys, userKey)
+	} else {
+		e.failures, e.lockedUntil = nil, time.Time{}
+	}
+}
+
+// release ends reserved attempts that were neither a failure nor a success
+// (validation errors, store errors).
+func (l *limiter) release(now time.Time, keys ...string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, k := range keys {
+		l.end(k, now)
+	}
+}
+
+func (l *limiter) end(k string, now time.Time) *limitEntry {
+	e := l.keys[k]
+	if e == nil {
+		e = &limitEntry{}
+		l.keys[k] = e
+	}
+	if e.inFlight > 0 {
+		e.inFlight--
+	}
+	e.lastUsed = now
+	return e
+}
+
+// evict keeps the map at most maxKeys entries when it can: first expired
+// keys go, then the least recently used idle keys (not locked, nothing in
+// flight).
+func (l *limiter) evict(now time.Time) {
+	if len(l.keys) <= l.maxKeys {
+		return
+	}
+	var idle []string
+	for k, e := range l.keys {
+		if now.Before(e.lockedUntil) || e.inFlight > 0 {
+			continue
+		}
+		e.prune(now)
+		if len(e.failures) == 0 {
+			delete(l.keys, k)
+			continue
+		}
+		idle = append(idle, k)
+	}
+	if over := len(l.keys) - l.maxKeys; over > 0 {
+		sort.Slice(idle, func(i, j int) bool { return l.keys[idle[i]].lastUsed.Before(l.keys[idle[j]].lastUsed) })
+		for _, k := range idle[:min(over, len(idle))] {
+			delete(l.keys, k)
+		}
+	}
+}
+
+func retrySeconds(d time.Duration) int { return int(math.Ceil(d.Seconds())) }

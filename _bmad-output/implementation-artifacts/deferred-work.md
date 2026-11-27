@@ -7,3 +7,9 @@
 - source_spec: `_bmad-output/specs/spec-nucleus/stories/4-editor.md`
   summary: Test that edits made just before closing or reloading the tab are saved (pagehide/visibilitychange flush), on the real page save path.
   evidence: The /editor proof page flushes on pagehide, but no test reloads before the 400 ms debounce. Story 6 replaces the proof page with server-backed pages and autosave (FR-66: closing a tab loses no content), so the test belongs there.
+- source_spec: `_bmad-output/specs/spec-nucleus/stories/5-install-and-sign-in.md`
+  summary: Make sign-in rate limiting resistant to lockout abuse (per-username lock lets anyone keep root out with 5 requests per 15 minutes); consider per (user, IP) locks with backoff.
+  evidence: NFR-9 asks for per-username limiting, so the current design matches the spec; it becomes a real availability risk once v0 runs on a public host (story 12).
+- source_spec: `_bmad-output/specs/spec-nucleus/stories/5-install-and-sign-in.md`
+  summary: Reverse-proxy support (trusted forwarded headers for client IP, scheme and host) if Nucleus is ever deployed behind one.
+  evidence: v0 serves HTTPS directly via autocert (story 12); behind a proxy all clients would share one rate-limit key and cookies would lack Secure.

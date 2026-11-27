@@ -90,3 +90,19 @@ type Command interface {
 // Handler runs a command's domain logic inside the open transaction. Handlers
 // are unexported in their modules and invoked only by Dispatch.
 type Handler[PT Command] func(ctx context.Context, tx Tx, actor access.Actor, cmd PT) (any, error)
+
+// AuditDetailer is optionally implemented by a command that declares an audit
+// kind: its details are stored with the audit row. Details never hold
+// secrets (passwords, tokens, session ids).
+type AuditDetailer interface {
+	AuditDetails() map[string]any
+}
+
+// NoStoredResult marks a command whose result is not stored for replay and
+// whose payload is not hashed (AD-13 exception, owner decision in story 5):
+// sign-in and root setup, whose payloads carry secrets and whose results
+// name a session that only the first attempt creates. The client sends a
+// fresh command id per attempt.
+type NoStoredResult interface {
+	NoStoredResult()
+}

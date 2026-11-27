@@ -1,0 +1,426 @@
+package http
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net"
+	nethttp "net/http"
+	"net/url"
+	"strings"
+	"time"
+	"uuid"
+
+	"github.com/NucleusBaseDev/nucleus/internal/org"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+)
+
+// Dispatcher runs commands (pipeline.Dispatcher).
+type Dispatcher interface {
+	Dispatch(ctx context.Context, env pipeline.Envelope) (json.RawMessage, error)
+}
+
+// SessionRecorder receives session use for the AD-30 side-effect sink.
+type SessionRecorder interface {
+	SessionSeen(hash string, at time.Time)
+}
+
+const (
+	sessionCookie = "nucleus_session"
+	csrfHeader    = "X-CSRF-Token"
+	maxBody       = 1 << 20
+)
+
+// api serves /api/v1: the setup gate, sessions, CSRF, the sign-in rate
+// limiter, reads and POST /api/v1/cmd/<module>.<Command> (AD-18, AD-33).
+type api struct {
+	d     Dispatcher
+	org   *org.Reader
+	seen  SessionRecorder
+	log   *slog.Logger
+	now   func() time.Time
+	limit *limiter
+}
+
+func (a *api) routes(mux *nethttp.ServeMux) {
+	mux.HandleFunc("GET /api/v1/session", a.getSession)
+	mux.HandleFunc("GET /api/v1/orgs", a.withSession(a.listOrgs))
+	mux.HandleFunc("GET /api/v1/orgs/{orgId}", a.withSession(a.getOrg))
+	mux.HandleFunc("POST /api/v1/cmd/{name}", a.command)
+}
+
+// gate answers `unavailable` on every /api/v1 route except the session and
+// root-setup routes while root has no password (AD-33).
+func (a *api) gate(next nethttp.Handler) nethttp.Handler {
+	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/v1/") &&
+			r.URL.Path != "/api/v1/session" && r.URL.Path != "/api/v1/cmd/"+org.CmdSetupRoot {
+			required, err := a.org.SetupRequired(r.Context())
+			if err != nil {
+				WriteError(w, err)
+				return
+			}
+			if required {
+				WriteError(w, pipeline.Errorf(pipeline.CodeUnavailable, "setup required").
+					WithDetails(map[string]any{"reason": "setup_required"}))
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// ---- sessions ---------------------------------------------------------------
+
+// newSessionID returns a fresh 256-bit session id (the cookie value) and its
+// SHA-256 (the only form ever stored or put in a command payload).
+func newSessionID() (raw, hash string, err error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", "", err
+	}
+	raw = base64.RawURLEncoding.EncodeToString(b)
+	return raw, hashSessionID(b), nil
+}
+
+func hashSessionID(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// csrfToken is the session's synchronizer token. It is derived from the
+// session id, so it is never stored, and knowing the stored hash does not
+// give it.
+func csrfToken(raw string) string {
+	b, _ := base64.RawURLEncoding.DecodeString(raw)
+	sum := sha256.Sum256(append([]byte("nucleus-csrf\x00"), b...))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+type requestSession struct {
+	info org.SessionInfo
+	raw  string
+}
+
+// session returns the request's valid session, if any.
+func (a *api) session(r *nethttp.Request) (requestSession, bool, error) {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil || c.Value == "" {
+		return requestSession{}, false, nil
+	}
+	b, err := base64.RawURLEncoding.DecodeString(c.Value)
+	if err != nil || len(b) != 32 {
+		return requestSession{}, false, nil
+	}
+	now := a.now()
+	info, ok, err := a.org.Session(r.Context(), hashSessionID(b), now)
+	if err != nil || !ok {
+		return requestSession{}, false, err
+	}
+	if a.seen != nil && now.Sub(info.LastSeenAt) >= time.Minute {
+		a.seen.SessionSeen(info.Hash, now)
+	}
+	return requestSession{info: info, raw: c.Value}, true, nil
+}
+
+func setSessionCookie(w nethttp.ResponseWriter, r *nethttp.Request, raw string) {
+	nethttp.SetCookie(w, &nethttp.Cookie{
+		Name: sessionCookie, Value: raw, Path: "/",
+		MaxAge:   int(org.SessionLifetime / time.Second),
+		HttpOnly: true, SameSite: nethttp.SameSiteLaxMode, Secure: r.TLS != nil,
+	})
+}
+
+func clearSessionCookie(w nethttp.ResponseWriter, r *nethttp.Request) {
+	nethttp.SetCookie(w, &nethttp.Cookie{
+		Name: sessionCookie, Value: "", Path: "/", MaxAge: -1,
+		HttpOnly: true, SameSite: nethttp.SameSiteLaxMode, Secure: r.TLS != nil,
+	})
+}
+
+type userJSON struct {
+	ID       string `json:"id"`
+	Username string `json:"username"`
+	Root     bool   `json:"root"`
+}
+
+type sessionJSON struct {
+	SetupRequired bool      `json:"setupRequired"`
+	User          *userJSON `json:"user,omitempty"`
+	CSRFToken     string    `json:"csrfToken,omitempty"`
+}
+
+func (a *api) getSession(w nethttp.ResponseWriter, r *nethttp.Request) {
+	required, err := a.org.SetupRequired(r.Context())
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	out := sessionJSON{SetupRequired: required}
+	if s, ok, err := a.session(r); err != nil {
+		WriteError(w, err)
+		return
+	} else if ok {
+		out.User = &userJSON{ID: s.info.UserID, Username: s.info.Username, Root: s.info.Root}
+		out.CSRFToken = csrfToken(s.raw)
+	}
+	writeJSON(w, nethttp.StatusOK, out)
+}
+
+func (a *api) withSession(h func(nethttp.ResponseWriter, *nethttp.Request, requestSession)) nethttp.HandlerFunc {
+	return func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		s, ok, err := a.session(r)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		if !ok {
+			WriteError(w, pipeline.Errorf(pipeline.CodeUnauthenticated, "no valid session"))
+			return
+		}
+		h(w, r, s)
+	}
+}
+
+// ---- reads ------------------------------------------------------------------
+
+func (a *api) listOrgs(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	orgs, err := a.org.Orgs(r.Context(), s.info.Actor())
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, map[string]any{"orgs": orgs})
+}
+
+func (a *api) getOrg(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	o, ok, err := a.org.Org(r.Context(), s.info.Actor(), r.PathValue("orgId"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "organization not found"))
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, o)
+}
+
+// ---- commands ---------------------------------------------------------------
+
+type commandBody struct {
+	CommandID string          `json:"commandId"`
+	Payload   json.RawMessage `json:"payload"`
+}
+
+// sameOrigin reports whether the request's Origin, when present, names this
+// host.
+func sameOrigin(r *nethttp.Request) bool {
+	o := r.Header.Get("Origin")
+	if o == "" {
+		return true
+	}
+	u, err := url.Parse(o)
+	return err == nil && u.Host != "" && strings.EqualFold(u.Host, r.Host)
+}
+
+func clientIP(r *nethttp.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+func (a *api) command(w nethttp.ResponseWriter, r *nethttp.Request) {
+	name := r.PathValue("name")
+	reg, ok := pipeline.Lookup(name)
+	if !ok || org.Internal(name) {
+		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "no command %s", name))
+		return
+	}
+
+	// Who is asking. Only the exempt (public) commands run without a session,
+	// as the anonymous actor; every other command needs the session and its
+	// CSRF token (AD-33).
+	// The zero Envelope actor is anonymous.
+	env := pipeline.Envelope{Name: name, TabID: r.Header.Get("X-Tab-Id")}
+	var sess requestSession
+	if reg.Public() {
+		if !sameOrigin(r) {
+			WriteError(w, pipeline.Errorf(pipeline.CodeForbidden, "cross-origin request"))
+			return
+		}
+	} else {
+		s, ok, err := a.session(r)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		if !ok {
+			WriteError(w, pipeline.Errorf(pipeline.CodeUnauthenticated, "no valid session"))
+			return
+		}
+		got, want := r.Header.Get(csrfHeader), csrfToken(s.raw)
+		if subtle.ConstantTimeCompare([]byte(got), []byte(want)) != 1 {
+			WriteError(w, pipeline.Errorf(pipeline.CodeForbidden, "missing or wrong CSRF token"))
+			return
+		}
+		sess, env.Actor = s, s.info.Actor()
+	}
+
+	var body commandBody
+	dec := json.NewDecoder(nethttp.MaxBytesReader(w, r.Body, maxBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&body); err != nil {
+		var tooBig *nethttp.MaxBytesError
+		if errors.As(err, &tooBig) {
+			WriteError(w, pipeline.Errorf(pipeline.CodeTooLarge, "body over %d bytes", maxBody))
+			return
+		}
+		WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "body must be {commandId, payload}"))
+		return
+	}
+	fields := map[string]json.RawMessage{}
+	if p := bytes.TrimSpace(body.Payload); len(p) > 0 && !bytes.Equal(p, []byte("null")) {
+		if err := json.Unmarshal(p, &fields); err != nil {
+			WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "payload must be a JSON object"))
+			return
+		}
+	}
+	ctx := r.Context()
+
+	// Passwords never enter a payload: the adapter takes them out and the org
+	// module does the argon2id work before Dispatch, outside the write
+	// transaction.
+	var password string
+	if name == org.CmdSignIn || name == org.CmdSetupRoot {
+		raw, ok := fields["password"]
+		if ok && json.Unmarshal(raw, &password) != nil {
+			WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "password must be a string"))
+			return
+		}
+		delete(fields, "password")
+	}
+
+	// The adapter, not the client, names sessions in payloads: a fresh id for
+	// the commands that sign in, the current one for sign-out.
+	var newRaw string
+	switch name {
+	case org.CmdSignIn, org.CmdSetupRoot:
+		raw, hash, err := newSessionID()
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		newRaw = raw
+		fields["sessionHash"], _ = json.Marshal(hash)
+	case org.CmdSignOut:
+		fields["sessionHash"], _ = json.Marshal(sess.info.Hash)
+	}
+
+	// Sign-in: a string username, then the rate limiter (an attempt is
+	// reserved atomically), then the password check, then Dispatch.
+	var userKey, ipKey string
+	reserved := false
+	if name == org.CmdSignIn {
+		var username string
+		if raw, ok := fields["username"]; !ok || json.Unmarshal(raw, &username) != nil {
+			WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "username must be a string"))
+			return
+		}
+		userKey = "u:" + strings.ToLower(strings.TrimSpace(username))
+		ipKey = "ip:" + clientIP(r)
+		if wait, ok := a.limit.reserve(a.now(), userKey, ipKey); !ok {
+			a.auditLimited(ctx)
+			WriteError(w, pipeline.Errorf(pipeline.CodeRateLimited, "too many sign-in attempts").
+				WithDetails(map[string]any{"retryAfterSeconds": retrySeconds(wait)}))
+			return
+		}
+		reserved = true
+		defer func() {
+			if reserved {
+				a.limit.release(a.now(), userKey, ipKey)
+			}
+		}()
+		var err error
+		if ctx, err = a.org.CheckSignIn(ctx, username, password); err != nil {
+			WriteError(w, err)
+			return
+		}
+	}
+	if name == org.CmdSetupRoot {
+		var err error
+		if ctx, err = org.PrepareNewPassword(ctx, password); err != nil {
+			WriteError(w, err)
+			return
+		}
+	}
+
+	payload, err := json.Marshal(fields)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	env.CommandID, env.Payload = body.CommandID, payload
+	res, err := a.d.Dispatch(ctx, env)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+
+	out := map[string]any{"result": res}
+	switch name {
+	case org.CmdSignIn, org.CmdSetupRoot:
+		var sr org.SessionResult
+		if err := json.Unmarshal(res, &sr); err != nil {
+			WriteError(w, err)
+			return
+		}
+		if !sr.Authenticated {
+			if name == org.CmdSignIn {
+				reserved = false
+				a.limit.fail(a.now(), userKey, ipKey)
+			}
+			e := pipeline.Errorf(pipeline.CodeUnauthenticated, "username and password do not match")
+			if sr.Reason != "" {
+				e = e.WithDetails(map[string]any{"reason": sr.Reason})
+			}
+			WriteError(w, e)
+			return
+		}
+		if name == org.CmdSignIn {
+			reserved = false
+			a.limit.succeed(a.now(), userKey, ipKey)
+		} else {
+			org.DiscardSetupToken()
+		}
+		setSessionCookie(w, r, newRaw)
+		out["session"] = sessionJSON{
+			User:      &userJSON{ID: sr.UserID, Username: sr.Username, Root: sr.Root},
+			CSRFToken: csrfToken(newRaw),
+		}
+	case org.CmdSignOut:
+		clearSessionCookie(w, r)
+	}
+	writeJSON(w, nethttp.StatusOK, out)
+}
+
+// auditLimited records a rate-limited sign-in (an instance audit row with
+// nothing identifying). Best effort: the refusal stands either way.
+func (a *api) auditLimited(ctx context.Context) {
+	if _, err := a.d.Dispatch(ctx, pipeline.Envelope{
+		CommandID: uuid.NewV7().String(),
+		Name:      org.CmdRecordSignInLimited,
+		Payload:   json.RawMessage(`{}`),
+	}); err != nil {
+		a.log.WarnContext(ctx, "audit of a rate-limited sign-in failed", slog.String("error", err.Error()))
+	}
+}

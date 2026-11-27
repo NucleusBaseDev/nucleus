@@ -1,0 +1,426 @@
+package org
+
+import (
+	"context"
+	"strings"
+	"time"
+	"unicode/utf8"
+	"uuid"
+
+	"github.com/NucleusBaseDev/nucleus/internal/access"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+)
+
+func init() {
+	pipeline.Register(CmdSetupRoot, access.RolePublic, setupRoot)
+	pipeline.Register(CmdInitRootPassword, access.RoleRoot, initRootPassword)
+	pipeline.Register(CmdSignIn, access.RolePublic, signIn)
+	pipeline.Register(CmdSignOut, access.RoleNone, signOut)
+	pipeline.Register(CmdRecordSignInLimited, access.RolePublic, recordSignInLimited)
+	// v0 is root-only: creating an organization needs root until the
+	// create-organization permission exists (FR-11).
+	pipeline.Register(CmdCreateOrg, access.RoleRoot, createOrg)
+	pipeline.Register(CmdSetOrgMode, access.RoleAdmin, setOrgMode)
+}
+
+var now = func() time.Time { return time.Now().UTC() }
+
+func invalid(reason, format string, args ...any) error {
+	return pipeline.Errorf(pipeline.CodeValidation, format, args...).WithDetails(map[string]any{"reason": reason})
+}
+
+func instancePort(tx pipeline.Tx) InstancePort { return tx.Port(PortInstance).(InstancePort) }
+func orgFilePort(tx pipeline.Tx) OrgFilePort   { return tx.Port(PortOrgFile).(OrgFilePort) }
+
+// instanceCmd holds the declarations shared by instance commands that change
+// no org item.
+type instanceCmd struct{}
+
+func (instanceCmd) File() pipeline.FileRef                          { return pipeline.InstanceFile() }
+func (instanceCmd) Target() access.Target                           { return access.Target{Kind: "instance"} }
+func (instanceCmd) Affects(pipeline.Tx) ([]pipeline.ItemRef, error) { return nil, nil }
+func (instanceCmd) MutatesItem() bool                               { return false }
+func (instanceCmd) History() pipeline.HistoryPolicy                 { return pipeline.HistoryNone }
+func (instanceCmd) Inverse() *pipeline.Inverse                      { return nil }
+
+// SessionResult is the result of a command that signs a user in. It never
+// carries the session id: the adapter keeps that and sets the cookie.
+type SessionResult struct {
+	Authenticated bool   `json:"authenticated"`
+	UserID        string `json:"userId,omitempty"`
+	Username      string `json:"username,omitempty"`
+	Root          bool   `json:"root,omitempty"`
+	// Reason explains a refusal the user can act on ("deactivated").
+	Reason string `json:"reason,omitempty"`
+}
+
+// ---- org.SetupRoot ----------------------------------------------------------
+
+// SetupRoot claims root with the one-time setup token and signs root in. The
+// new password never enters the payload: the adapter hashes it first with
+// PrepareNewPassword, and SessionHash is set by the adapter, never the client.
+// Nothing about it is stored for replay (pipeline.NoStoredResult).
+type SetupRoot struct {
+	instanceCmd
+	Token       string `json:"token"`
+	SessionHash string `json:"sessionHash"`
+}
+
+func (c *SetupRoot) Action() string  { return CmdSetupRoot }
+func (c *SetupRoot) Audit() string   { return AuditRootSetup }
+func (c *SetupRoot) NoStoredResult() {}
+func (c *SetupRoot) AuditDetails() map[string]any {
+	return map[string]any{"userId": RootUserID, "source": "setup_token"}
+}
+
+func setupRoot(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetupRoot) (any, error) {
+	p := instancePort(tx)
+	root, err := rootUser(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	if root.PasswordHash != "" {
+		return nil, invalid("token_used", "root is already set up; the setup token was used")
+	}
+	if !setupTokenMatches(c.Token) {
+		return nil, invalid("token_invalid", "setup token is not valid")
+	}
+	hash, err := preparedHash(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !validSessionHash(c.SessionHash) {
+		return nil, invalid("session", "missing session")
+	}
+	if err := p.SetPasswordHash(ctx, RootUserID, hash); err != nil {
+		return nil, err
+	}
+	t := now()
+	if err := p.InsertSession(ctx, Session{Hash: c.SessionHash, UserID: RootUserID, CreatedAt: t, LastSeenAt: t}); err != nil {
+		return nil, err
+	}
+	return SessionResult{Authenticated: true, UserID: RootUserID, Username: root.Username, Root: true}, nil
+}
+
+func rootUser(ctx context.Context, p InstancePort) (User, error) {
+	root, ok, err := p.UserByID(ctx, RootUserID)
+	if err != nil {
+		return User{}, err
+	}
+	if !ok {
+		return User{}, pipeline.Errorf(pipeline.CodeUnavailable, "root user missing")
+	}
+	return root, nil
+}
+
+// ---- org.InitRootPassword ---------------------------------------------------
+
+// InitRootPassword sets root's first password from NUCLEUS_ROOT_PASSWORD. It
+// is dispatched by `serve` only, as root, with the hash from
+// PrepareNewPassword; the adapter never accepts it.
+type InitRootPassword struct {
+	instanceCmd
+}
+
+func (c *InitRootPassword) Action() string  { return CmdInitRootPassword }
+func (c *InitRootPassword) Audit() string   { return AuditRootSetup }
+func (c *InitRootPassword) NoStoredResult() {}
+func (c *InitRootPassword) AuditDetails() map[string]any {
+	return map[string]any{"userId": RootUserID, "source": "env"}
+}
+
+func initRootPassword(ctx context.Context, tx pipeline.Tx, _ access.Actor, _ *InitRootPassword) (any, error) {
+	p := instancePort(tx)
+	root, err := rootUser(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	if root.PasswordHash != "" {
+		return nil, invalid("already_set", "root already has a password")
+	}
+	hash, err := preparedHash(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.SetPasswordHash(ctx, RootUserID, hash); err != nil {
+		return nil, err
+	}
+	return map[string]string{"userId": RootUserID}, nil
+}
+
+// ---- org.SignIn -------------------------------------------------------------
+
+// SignIn signs a user in after Reader.CheckSignIn verified the password
+// outside the write transaction (the check travels in ctx; the password
+// never enters the payload). A failed sign-in still commits: its audit row is
+// the record (AD-30), and the adapter answers `unauthenticated`. Nothing is
+// stored for replay (pipeline.NoStoredResult).
+type SignIn struct {
+	instanceCmd
+	Username    string `json:"username"`
+	SessionHash string `json:"sessionHash"`
+
+	failed   bool
+	user     User
+	userSeen bool
+}
+
+func (c *SignIn) Action() string  { return CmdSignIn }
+func (c *SignIn) NoStoredResult() {}
+func (c *SignIn) Audit() string {
+	if c.failed {
+		return AuditSignInFailed
+	}
+	return AuditSignIn
+}
+
+// AuditDetails names the user only when the username is a real account: a
+// failed attempt may have a password typed into the username field.
+func (c *SignIn) AuditDetails() map[string]any {
+	if !c.userSeen {
+		return nil
+	}
+	return map[string]any{"userId": c.user.ID, "username": c.user.Username}
+}
+
+func signIn(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SignIn) (any, error) {
+	if !validSessionHash(c.SessionHash) {
+		return nil, invalid("session", "missing session")
+	}
+	check, ok := ctx.Value(signInKey).(signInCheck)
+	if !ok || check.fold != foldName(c.Username) {
+		return nil, pipeline.Errorf(pipeline.CodeUnavailable, "sign-in was not checked")
+	}
+	p := instancePort(tx)
+	u, found, err := p.UserByUsername(ctx, check.fold)
+	if err != nil {
+		return nil, err
+	}
+	c.user, c.userSeen = u, found
+	t := now()
+	if found {
+		if err := p.DeleteExpiredSessions(ctx, u.ID, t); err != nil {
+			return nil, err
+		}
+	}
+	// The verified hash must still be the user's (no change since the check).
+	if !check.match || !found || u.ID != check.userID || u.PasswordHash != check.hash {
+		c.failed = true
+		return SessionResult{Authenticated: false}, nil
+	}
+	if u.Deactivated {
+		c.failed = true
+		return SessionResult{Authenticated: false, Reason: "deactivated"}, nil
+	}
+	if err := p.InsertSession(ctx, Session{Hash: c.SessionHash, UserID: u.ID, CreatedAt: t, LastSeenAt: t}); err != nil {
+		return nil, err
+	}
+	return SessionResult{Authenticated: true, UserID: u.ID, Username: u.Username, Root: u.Root}, nil
+}
+
+// ---- org.RecordSignInLimited ------------------------------------------------
+
+// RecordSignInLimited is the audit record of a sign-in refused by the rate
+// limiter. It is dispatched by the adapter only, carries nothing identifying
+// and stores no result.
+type RecordSignInLimited struct {
+	instanceCmd
+}
+
+func (c *RecordSignInLimited) Action() string  { return CmdRecordSignInLimited }
+func (c *RecordSignInLimited) Audit() string   { return AuditSignInLimited }
+func (c *RecordSignInLimited) NoStoredResult() {}
+
+func recordSignInLimited(context.Context, pipeline.Tx, access.Actor, *RecordSignInLimited) (any, error) {
+	return nil, nil
+}
+
+func foldName(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+// ---- org.SignOut ------------------------------------------------------------
+
+// SignOut deletes the actor's current session. SessionHash is set by the
+// adapter from the request's cookie.
+type SignOut struct {
+	instanceCmd
+	SessionHash string `json:"sessionHash"`
+}
+
+func (c *SignOut) Action() string { return CmdSignOut }
+func (c *SignOut) Audit() string  { return AuditSignOut }
+
+func signOut(ctx context.Context, tx pipeline.Tx, a access.Actor, c *SignOut) (any, error) {
+	if err := instancePort(tx).DeleteSession(ctx, c.SessionHash, a.UserID); err != nil {
+		return nil, err
+	}
+	return map[string]bool{"signedOut": true}, nil
+}
+
+// ---- org.CreateOrg ----------------------------------------------------------
+
+// CreateOrg creates an organization with its first workspace (named like the
+// org, KB enabled, Home folder created). It is one of the AD-2 cross-file
+// commands: the org file is seeded first, the registry row in instance.db
+// last, and both steps are idempotent so a retry with the same command id
+// finishes the job.
+type CreateOrg struct {
+	instanceCmd
+	OrgID string `json:"orgId"`
+	Name  string `json:"name"`
+}
+
+func (c *CreateOrg) Action() string { return CmdCreateOrg }
+func (c *CreateOrg) Audit() string  { return AuditOrgCreated }
+func (c *CreateOrg) AuditDetails() map[string]any {
+	return map[string]any{"orgId": c.OrgID, "name": strings.TrimSpace(c.Name)}
+}
+
+// CreateOrgResult is the created (or already existing) organization.
+type CreateOrgResult struct {
+	OrgID      string      `json:"orgId"`
+	Name       string      `json:"name"`
+	Mode       string      `json:"mode,omitempty"`
+	Workspaces []Workspace `json:"workspaces"`
+}
+
+func createOrg(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateOrg) (any, error) {
+	if !isUUIDv7(c.OrgID) {
+		return nil, invalid("org_id", "orgId must be a lowercase UUIDv7")
+	}
+	name := strings.TrimSpace(c.Name)
+	switch n := utf8.RuneCountInString(name); {
+	case n == 0:
+		return nil, invalid("name_empty", "organization name is empty")
+	case n > maxOrgNameLen:
+		return nil, invalid("name_long", "organization name is over %d characters", maxOrgNameLen)
+	}
+	fold := strings.ToLower(name)
+	p := instancePort(tx)
+
+	reg, exists, err := p.RegistryOrg(ctx, c.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	if exists {
+		// A create whose id already exists returns that entity (AD-13),
+		// read as registered; nothing is seeded again.
+		o, ws, ok, err := p.ReadOrgFile(ctx, c.OrgID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return CreateOrgResult{OrgID: reg.ID, Name: reg.Name, Workspaces: []Workspace{}}, nil
+		}
+		if ws == nil {
+			ws = []Workspace{}
+		}
+		return CreateOrgResult{OrgID: reg.ID, Name: reg.Name, Mode: o.Mode, Workspaces: ws}, nil
+	}
+	if taken, err := p.OrgNameTaken(ctx, fold, c.OrgID); err != nil {
+		return nil, err
+	} else if taken {
+		return nil, invalid("name_taken", "an organization with that name already exists")
+	}
+
+	// Step 1: the org file, with the org row and its first workspace. A file
+	// left by an earlier attempt keeps its org row and name.
+	t := now()
+	var res CreateOrgResult
+	err = p.SeedOrgFile(ctx, c.OrgID, func(f OrgFilePort) error {
+		o, ok, err := f.Org(ctx)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			o = Org{ID: c.OrgID, Name: name, CreatedBy: a.UserID, CreatedAt: t}
+			if err := f.InsertOrg(ctx, o); err != nil {
+				return err
+			}
+		}
+		ws, err := f.Workspaces(ctx)
+		if err != nil {
+			return err
+		}
+		if len(ws) == 0 {
+			w := Workspace{
+				ID: uuid.NewV7().String(), Name: o.Name, KBEnabled: true,
+				KBID: uuid.NewV7().String(), HomeFolderID: uuid.NewV7().String(),
+				CreatedBy: a.UserID, CreatedAt: t,
+			}
+			if err := f.InsertWorkspace(ctx, w); err != nil {
+				return err
+			}
+			ws = []Workspace{w}
+		}
+		res = CreateOrgResult{OrgID: o.ID, Name: o.Name, Mode: o.Mode, Workspaces: ws}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	// Step 2: the registry row, last, under the org file's name so the two
+	// never disagree.
+	regFold := strings.ToLower(res.Name)
+	if regFold != fold {
+		if taken, err := p.OrgNameTaken(ctx, regFold, c.OrgID); err != nil {
+			return nil, err
+		} else if taken {
+			return nil, invalid("name_taken", "an organization with that name already exists")
+		}
+	}
+	if err := p.InsertRegistry(ctx, RegistryOrg{
+		ID: c.OrgID, Name: res.Name, NameFold: regFold, Status: "active", CreatedBy: a.UserID, CreatedAt: t,
+	}); err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+func isUUIDv7(s string) bool {
+	id, err := uuid.Parse(s)
+	return err == nil && id.String() == s && id[6]>>4 == 7 && id[8]&0xc0 == 0x80
+}
+
+// ---- org.SetOrgMode ---------------------------------------------------------
+
+// SetOrgMode stores FR-6's "Just me" (solo) or "A team" (team) choice as a
+// plain org attribute.
+type SetOrgMode struct {
+	OrgID string `json:"orgId"`
+	Mode  string `json:"mode"`
+}
+
+func (c *SetOrgMode) File() pipeline.FileRef { return pipeline.OrgFile(c.OrgID) }
+func (c *SetOrgMode) Target() access.Target {
+	return access.Target{Kind: "org", ID: c.OrgID, OrgID: c.OrgID}
+}
+func (c *SetOrgMode) Action() string { return CmdSetOrgMode }
+func (c *SetOrgMode) Affects(pipeline.Tx) ([]pipeline.ItemRef, error) {
+	return []pipeline.ItemRef{{Kind: "org", ID: c.OrgID}}, nil
+}
+func (c *SetOrgMode) MutatesItem() bool               { return true }
+func (c *SetOrgMode) History() pipeline.HistoryPolicy { return pipeline.HistoryNone }
+func (c *SetOrgMode) Inverse() *pipeline.Inverse      { return nil }
+func (c *SetOrgMode) Audit() string                   { return "" }
+
+func setOrgMode(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetOrgMode) (any, error) {
+	if c.Mode != ModeSolo && c.Mode != ModeTeam {
+		return nil, pipeline.Errorf(pipeline.CodeValidation, "mode must be solo or team").
+			WithDetails(map[string]any{"reason": "mode", "valid": []string{ModeSolo, ModeTeam}})
+	}
+	f := orgFilePort(tx)
+	if reg, err := f.Registered(ctx); err != nil {
+		return nil, err
+	} else if !reg {
+		return nil, pipeline.Errorf(pipeline.CodeNotFound, "organization not found")
+	}
+	ok, err := f.SetMode(ctx, c.Mode)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, pipeline.Errorf(pipeline.CodeNotFound, "organization not found")
+	}
+	return map[string]string{"orgId": c.OrgID, "mode": c.Mode}, nil
+}

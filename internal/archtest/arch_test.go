@@ -50,8 +50,9 @@ var components = map[string]string{
 // domain module using another's exported query/port interfaces) are allowed.
 var allowed = map[string][]string{
 	// MAIN -> HTTP, MCP, CLI; MAIN -.blank-imports.-> DOM. main is also the
-	// composition root that opens the store it hands to the adapters.
-	"main":     {"http", "mcp", "cli", "domain", "store"},
+	// composition root: it opens the store, builds the Dispatcher and starts
+	// the side-effect sink (AD-30) it hands to the adapters.
+	"main":     {"http", "mcp", "cli", "domain", "store", "pipeline", "sideeffect"},
 	"http":     {"pipeline", "domain", "events"},
 	"mcp":      {"pipeline", "domain"},
 	"cli":      {"pipeline"},

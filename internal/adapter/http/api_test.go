@@ -1,0 +1,520 @@
+package http
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	nethttp "net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+	"uuid"
+
+	"github.com/NucleusBaseDev/nucleus/internal/org"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite"
+)
+
+const rootPassword = "correct horse battery"
+
+type seenRec struct {
+	mu   sync.Mutex
+	seen []string
+}
+
+func (s *seenRec) SessionSeen(hash string, _ time.Time) {
+	s.mu.Lock()
+	s.seen = append(s.seen, hash)
+	s.mu.Unlock()
+}
+
+type server struct {
+	t     *testing.T
+	dir   string
+	m     *sqlite.Manager
+	h     nethttp.Handler
+	logs  *bytes.Buffer
+	token string
+	clock time.Time
+	seen  *seenRec
+}
+
+// newServer is the adapter over a real store and Dispatcher on a fresh data
+// dir. With envPassword "" root setup is pending and token holds the setup
+// token.
+func newServer(t *testing.T, envPassword string) *server {
+	t.Helper()
+	dir := t.TempDir()
+	m, err := sqlite.Open(context.Background(), dir, sqlite.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = m.Close() })
+	logs := &bytes.Buffer{}
+	log := slog.New(slog.NewJSONHandler(logs, nil))
+	d := pipeline.New(m, pipeline.Hooks{Auditor: sqlite.AuditHook{}}, log)
+	st := sqlite.NewOrgStore(m)
+	tok, err := org.PrepareRoot(context.Background(), d, st, envPassword, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(org.DiscardSetupToken)
+	s := &server{t: t, dir: dir, m: m, logs: logs, token: tok, clock: time.Now().UTC(), seen: &seenRec{}}
+	s.h = New(Config{
+		Logger: log, Static: testStatic, Dispatcher: d, Org: org.NewReader(st), Seen: s.seen,
+		Now: func() time.Time { return s.clock },
+	})
+	return s
+}
+
+// client keeps cookies like a browser.
+type client struct {
+	s       *server
+	cookies map[string]*nethttp.Cookie
+	csrf    string
+	ip      string
+}
+
+func (s *server) client() *client {
+	return &client{s: s, cookies: map[string]*nethttp.Cookie{}, ip: "192.0.2.1"}
+}
+
+func (c *client) do(method, path string, body any, hdr map[string]string) *httptest.ResponseRecorder {
+	c.s.t.Helper()
+	var rd io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rd = bytes.NewReader(b)
+	}
+	req := httptest.NewRequest(method, path, rd)
+	req.RemoteAddr = c.ip + ":5555"
+	for _, ck := range c.cookies {
+		req.AddCookie(ck)
+	}
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	c.s.h.ServeHTTP(rec, req)
+	for _, ck := range rec.Result().Cookies() {
+		if ck.MaxAge < 0 {
+			delete(c.cookies, ck.Name)
+		} else {
+			c.cookies[ck.Name] = ck
+		}
+	}
+	return rec
+}
+
+// cmd posts a command with the client's CSRF token.
+func (c *client) cmd(name string, payload any) *httptest.ResponseRecorder {
+	c.s.t.Helper()
+	return c.cmdWith(name, payload, map[string]string{csrfHeader: c.csrf})
+}
+
+func (c *client) cmdWith(name string, payload any, hdr map[string]string) *httptest.ResponseRecorder {
+	c.s.t.Helper()
+	rec := c.do("POST", "/api/v1/cmd/"+name, map[string]any{"commandId": uuid.NewV7().String(), "payload": payload}, hdr)
+	if rec.Code == 200 {
+		var out struct {
+			Session *sessionJSON `json:"session"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		if out.Session != nil {
+			c.csrf = out.Session.CSRFToken
+		}
+	}
+	return rec
+}
+
+func (c *client) session() sessionJSON {
+	c.s.t.Helper()
+	rec := c.do("GET", "/api/v1/session", nil, nil)
+	if rec.Code != 200 {
+		c.s.t.Fatalf("session = %d %s", rec.Code, rec.Body)
+	}
+	var s sessionJSON
+	_ = json.Unmarshal(rec.Body.Bytes(), &s)
+	return s
+}
+
+type errBody struct {
+	Code    string         `json:"code"`
+	Message string         `json:"message"`
+	Details map[string]any `json:"details"`
+}
+
+func errOf(t *testing.T, rec *httptest.ResponseRecorder) errBody {
+	t.Helper()
+	var e errBody
+	if err := json.Unmarshal(rec.Body.Bytes(), &e); err != nil || e.Code == "" {
+		t.Fatalf("not an AD-18 error: %d %s", rec.Code, rec.Body)
+	}
+	return e
+}
+
+func (s *server) count(q string, args ...any) int {
+	s.t.Helper()
+	var n int
+	if err := s.m.Read(context.Background(), pipeline.InstanceFile(), func(qr sqlite.Querier) error {
+		return qr.QueryRowContext(context.Background(), q, args...).Scan(&n)
+	}); err != nil {
+		s.t.Fatal(err)
+	}
+	return n
+}
+
+func (c *client) signIn(password string) *httptest.ResponseRecorder {
+	return c.cmdWith(org.CmdSignIn, map[string]string{"username": "root", "password": password}, nil)
+}
+
+// ---- tests ------------------------------------------------------------------
+
+func TestFirstStartGate(t *testing.T) {
+	s := newServer(t, "")
+	c := s.client()
+	if got := c.session(); !got.SetupRequired || got.User != nil {
+		t.Fatalf("session = %+v", got)
+	}
+	for _, p := range []string{"/api/v1/orgs", "/api/v1/nope"} {
+		if rec := c.do("GET", p, nil, nil); rec.Code != 503 || errOf(t, rec).Code != "unavailable" {
+			t.Errorf("GET %s = %d %s", p, rec.Code, rec.Body)
+		}
+	}
+	if rec := c.signIn(rootPassword); errOf(t, rec).Code != "unavailable" {
+		t.Errorf("sign-in before setup = %d %s", rec.Code, rec.Body)
+	}
+	// /healthz and static assets stay open.
+	if rec := c.do("GET", "/healthz", nil, nil); rec.Code != 200 {
+		t.Errorf("healthz = %d", rec.Code)
+	}
+	if rec := c.do("GET", "/assets/app-1.js", nil, nil); rec.Code != 200 {
+		t.Errorf("asset = %d", rec.Code)
+	}
+	if rec := c.do("GET", "/login", nil, nil); rec.Code != 200 {
+		t.Errorf("spa = %d", rec.Code)
+	}
+}
+
+func TestSetupFlow(t *testing.T) {
+	s := newServer(t, "")
+	c := s.client()
+	bad := c.cmdWith(org.CmdSetupRoot, map[string]string{"token": "nope", "password": rootPassword}, nil)
+	if e := errOf(t, bad); e.Code != "validation" || e.Details["reason"] != "token_invalid" {
+		t.Fatalf("wrong token = %+v", e)
+	}
+	rec := c.cmdWith(org.CmdSetupRoot, map[string]string{"token": s.token, "password": rootPassword}, nil)
+	if rec.Code != 200 {
+		t.Fatalf("setup = %d %s", rec.Code, rec.Body)
+	}
+	ck := c.cookies[sessionCookie]
+	if ck == nil || !ck.HttpOnly || ck.SameSite != nethttp.SameSiteLaxMode || ck.Path != "/" || ck.Secure {
+		t.Fatalf("cookie = %+v", ck)
+	}
+	got := c.session()
+	if got.SetupRequired || got.User == nil || !got.User.Root || got.CSRFToken != c.csrf || c.csrf == "" {
+		t.Fatalf("session after setup = %+v (csrf %q)", got, c.csrf)
+	}
+	// The token was used: a second setup (any client) is refused.
+	again := s.client().cmdWith(org.CmdSetupRoot, map[string]string{"token": s.token, "password": rootPassword}, nil)
+	if e := errOf(t, again); e.Code != "validation" || e.Details["reason"] != "token_used" {
+		t.Fatalf("reuse = %+v", e)
+	}
+	// The gate is open now.
+	if rec := c.do("GET", "/api/v1/orgs", nil, nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"orgs":[]`) {
+		t.Fatalf("orgs = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestEnvPasswordRefusesSetup(t *testing.T) {
+	s := newServer(t, rootPassword)
+	if s.token != "" {
+		t.Fatal("token made despite NUCLEUS_ROOT_PASSWORD")
+	}
+	c := s.client()
+	if c.session().SetupRequired {
+		t.Fatal("setup required")
+	}
+	if e := errOf(t, c.cmdWith(org.CmdSetupRoot, map[string]string{"token": "x", "password": rootPassword}, nil)); e.Code != "validation" {
+		t.Fatalf("setup = %+v", e)
+	}
+}
+
+func TestSignInOutAndCSRF(t *testing.T) {
+	s := newServer(t, rootPassword)
+	c := s.client()
+	if rec := c.signIn("wrong password!"); rec.Code != 401 || errOf(t, rec).Code != "unauthenticated" {
+		t.Fatalf("wrong password = %d %s", rec.Code, rec.Body)
+	}
+	if rec := c.cmdWith(org.CmdSignIn, map[string]string{"username": "ghost", "password": rootPassword}, nil); errOf(t, rec).Code != "unauthenticated" {
+		t.Fatalf("unknown user = %s", rec.Body)
+	}
+	if len(c.cookies) != 0 {
+		t.Fatal("cookie set on failure")
+	}
+	if n := s.count("SELECT count(*) FROM audit_log WHERE kind = 'sign_in_failed'"); n != 2 {
+		t.Fatalf("failed sign-in audits = %d", n)
+	}
+
+	if rec := c.signIn(rootPassword); rec.Code != 200 {
+		t.Fatalf("sign in = %d %s", rec.Code, rec.Body)
+	}
+	first := c.cookies[sessionCookie].Value
+	orgID := uuid.NewV7().String()
+	create := map[string]string{"orgId": orgID, "name": "Vipin's space"}
+
+	// Commands without or with a wrong CSRF token fail before any handler.
+	for name, hdr := range map[string]map[string]string{
+		"missing": nil,
+		"wrong":   {csrfHeader: "x" + c.csrf},
+	} {
+		rec := c.cmdWith(org.CmdCreateOrg, create, hdr)
+		if rec.Code != 403 || errOf(t, rec).Code != "forbidden" {
+			t.Fatalf("%s csrf = %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	// Without a session: unauthenticated, even with a token.
+	anon := s.client()
+	if rec := anon.cmdWith(org.CmdCreateOrg, create, map[string]string{csrfHeader: c.csrf}); rec.Code != 401 {
+		t.Fatalf("no session = %d %s", rec.Code, rec.Body)
+	}
+	if n := s.count("SELECT count(*) FROM org_registry"); n != 0 {
+		t.Fatal("a handler ran")
+	}
+	if n := s.count("SELECT count(*) FROM command_results WHERE name = ?", org.CmdCreateOrg); n != 0 {
+		t.Fatal("a refused command stored a result")
+	}
+
+	if rec := c.cmd(org.CmdCreateOrg, create); rec.Code != 200 {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body)
+	}
+	if rec := c.do("GET", "/api/v1/orgs/"+orgID, nil, nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), "homeFolderId") {
+		t.Fatalf("org = %d %s", rec.Code, rec.Body)
+	}
+	if rec := c.do("GET", "/api/v1/orgs/"+uuid.NewV7().String(), nil, nil); rec.Code != 404 {
+		t.Fatalf("missing org = %d", rec.Code)
+	}
+
+	// A fresh session id at every sign-in.
+	c2 := s.client()
+	c2.signIn(rootPassword)
+	if c2.cookies[sessionCookie].Value == first {
+		t.Fatal("session id reused")
+	}
+
+	// Sign-out deletes the session and clears the cookie.
+	if rec := c.cmd(org.CmdSignOut, map[string]any{}); rec.Code != 200 {
+		t.Fatalf("sign out = %d %s", rec.Code, rec.Body)
+	}
+	if _, ok := c.cookies[sessionCookie]; ok {
+		t.Fatal("cookie not cleared")
+	}
+	c.cookies[sessionCookie] = &nethttp.Cookie{Name: sessionCookie, Value: first}
+	if rec := c.do("GET", "/api/v1/orgs", nil, nil); rec.Code != 401 {
+		t.Fatalf("after sign-out = %d", rec.Code)
+	}
+	if n := s.count("SELECT count(*) FROM audit_log WHERE kind IN ('sign_in', 'sign_out')"); n != 3 {
+		t.Fatalf("sign-in/out audits = %d", n)
+	}
+	// c2 is unaffected.
+	if rec := c2.do("GET", "/api/v1/orgs", nil, nil); rec.Code != 200 {
+		t.Fatalf("other session = %d", rec.Code)
+	}
+}
+
+func TestUnknownCommandIsNotFound(t *testing.T) {
+	s := newServer(t, rootPassword)
+	c := s.client()
+	if rec := c.cmdWith("kb.Nope", map[string]any{}, nil); rec.Code != 404 {
+		t.Fatalf("unknown = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestCrossOriginSignInRefused(t *testing.T) {
+	s := newServer(t, rootPassword)
+	c := s.client()
+	rec := c.cmdWith(org.CmdSignIn, map[string]string{"username": "root", "password": rootPassword}, map[string]string{"Origin": "https://evil.example"})
+	if rec.Code != 403 {
+		t.Fatalf("cross-origin = %d %s", rec.Code, rec.Body)
+	}
+	rec = c.cmdWith(org.CmdSignIn, map[string]string{"username": "root", "password": rootPassword}, map[string]string{"Origin": "http://example.com"})
+	if rec.Code != 200 { // httptest host is example.com
+		t.Fatalf("same origin = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestRateLimit(t *testing.T) {
+	s := newServer(t, rootPassword)
+	c := s.client()
+	for i := range 5 {
+		if rec := c.signIn("wrong password!"); rec.Code != 401 {
+			t.Fatalf("failure %d = %d %s", i+1, rec.Code, rec.Body)
+		}
+	}
+	signIns := s.count("SELECT count(*) FROM audit_log WHERE kind IN ('sign_in', 'sign_in_failed')")
+	rec := c.signIn(rootPassword) // the 6th attempt, even with the right password
+	e := errOf(t, rec)
+	if rec.Code != 429 || e.Code != "rate_limited" || e.Details["retryAfterSeconds"] != float64(900) {
+		t.Fatalf("6th = %d %+v", rec.Code, e)
+	}
+	if s.count("SELECT count(*) FROM audit_log WHERE kind IN ('sign_in', 'sign_in_failed')") != signIns {
+		t.Fatal("a rate-limited attempt reached the sign-in handler")
+	}
+	if s.count("SELECT count(*) FROM audit_log WHERE kind = 'sign_in_rate_limited' AND actor_kind = 'anonymous' AND details IS NULL") != 1 {
+		t.Fatal("rate-limited attempt not audited")
+	}
+	// The IP key: another username from the same IP is locked too.
+	if rec := c.cmdWith(org.CmdSignIn, map[string]string{"username": "other", "password": "x"}, nil); rec.Code != 429 {
+		t.Fatalf("same ip = %d", rec.Code)
+	}
+	// The username key: root from another IP is locked too.
+	other := s.client()
+	other.ip = "192.0.2.2"
+	if rec := other.signIn(rootPassword); rec.Code != 429 {
+		t.Fatalf("same user = %d", rec.Code)
+	}
+	s.clock = s.clock.Add(10 * time.Minute)
+	if e := errOf(t, other.signIn(rootPassword)); e.Details["retryAfterSeconds"] != float64(300) {
+		t.Fatalf("countdown = %+v", e)
+	}
+	s.clock = s.clock.Add(5*time.Minute + time.Second)
+	if rec := other.signIn(rootPassword); rec.Code != 200 {
+		t.Fatalf("after the lock = %d %s", rec.Code, rec.Body)
+	}
+	// Success clears the username key: four new failures do not lock it.
+	for range 4 {
+		other.signIn("wrong password!")
+	}
+	if rec := other.signIn(rootPassword); rec.Code != 200 {
+		t.Fatalf("after success and 4 failures = %d", rec.Code)
+	}
+}
+
+func TestSessionExpiryAndLastSeen(t *testing.T) {
+	s := newServer(t, rootPassword)
+	c := s.client()
+	c.signIn(rootPassword)
+	start := s.clock
+	if rec := c.do("GET", "/api/v1/orgs", nil, nil); rec.Code != 200 {
+		t.Fatal(rec.Body)
+	}
+	if len(s.seen.seen) != 0 {
+		t.Fatal("last_seen recorded within the first minute")
+	}
+	s.clock = start.Add(2 * time.Minute)
+	c.do("GET", "/api/v1/orgs", nil, nil)
+	if len(s.seen.seen) != 1 {
+		t.Fatalf("seen = %v", s.seen.seen)
+	}
+	s.clock = start.Add(14*24*time.Hour + time.Minute)
+	if rec := c.do("GET", "/api/v1/orgs", nil, nil); rec.Code != 401 {
+		t.Fatalf("idle session = %d", rec.Code)
+	}
+	if got := c.session(); got.User != nil {
+		t.Fatalf("idle session = %+v", got)
+	}
+}
+
+// Acceptance: neither the password nor a raw session id is in instance.db,
+// and no secret is logged.
+func TestNoSecretInInstanceDBOrLogs(t *testing.T) {
+	s := newServer(t, "")
+	c := s.client()
+	c.cmdWith(org.CmdSetupRoot, map[string]string{"token": s.token, "password": rootPassword}, nil)
+	raws := []string{c.cookies[sessionCookie].Value}
+	c2 := s.client()
+	c2.signIn(rootPassword)
+	raws = append(raws, c2.cookies[sessionCookie].Value)
+	c2.signIn("wrong password!")
+	c2.cmd(org.CmdSignOut, map[string]any{})
+	_ = s.m.Close()
+	var all []byte
+	files, _ := filepath.Glob(filepath.Join(s.dir, "instance.db*"))
+	for _, f := range files {
+		b, _ := os.ReadFile(f)
+		all = append(all, b...)
+	}
+	logs := s.logs.Bytes()
+	for _, secret := range append(raws, rootPassword, "wrong password!", s.token, c.csrf) {
+		if bytes.Contains(all, []byte(secret)) {
+			t.Errorf("%q found in instance.db", secret)
+		}
+		if bytes.Contains(logs, []byte(secret)) {
+			t.Errorf("%q found in the logs", secret)
+		}
+	}
+	if !bytes.Contains(logs, []byte(`"cmd":"org.SignIn"`)) {
+		t.Fatal("dispatch log line missing")
+	}
+}
+
+func TestConcurrentSignInsCannotPassTheLimit(t *testing.T) {
+	s := newServer(t, rootPassword)
+	var wg sync.WaitGroup
+	codes := make(chan int, 12)
+	for range 12 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			codes <- s.client().signIn("wrong password!").Code
+		}()
+	}
+	wg.Wait()
+	close(codes)
+	reached := 0
+	for c := range codes {
+		switch c {
+		case 401:
+			reached++
+		case 429:
+		default:
+			t.Fatalf("status %d", c)
+		}
+	}
+	if reached > limitFailures {
+		t.Fatalf("%d attempts reached the password check, limit %d", reached, limitFailures)
+	}
+	if n := s.count("SELECT count(*) FROM audit_log WHERE kind = 'sign_in_failed'"); n > limitFailures {
+		t.Fatalf("failed sign-ins dispatched = %d", n)
+	}
+}
+
+func TestSignInNeedsStringUsername(t *testing.T) {
+	s := newServer(t, rootPassword)
+	c := s.client()
+	for _, p := range []map[string]any{{"password": rootPassword}, {"username": 7, "password": rootPassword}} {
+		rec := c.cmdWith(org.CmdSignIn, p, nil)
+		if rec.Code != 400 || errOf(t, rec).Code != "validation" {
+			t.Fatalf("%v = %d %s", p, rec.Code, rec.Body)
+		}
+	}
+	if n := s.count("SELECT count(*) FROM audit_log WHERE kind LIKE 'sign_in%'"); n != 0 {
+		t.Fatalf("audit rows = %d", n)
+	}
+}
+
+func TestOversizedBodyIsTooLarge(t *testing.T) {
+	s := newServer(t, rootPassword)
+	c := s.client()
+	rec := c.cmdWith(org.CmdSignIn, map[string]any{"username": strings.Repeat("x", maxBody+10), "password": "x"}, nil)
+	if rec.Code != 413 || errOf(t, rec).Code != "too_large" {
+		t.Fatalf("oversized = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestInternalCommandsAreNotRoutes(t *testing.T) {
+	s := newServer(t, rootPassword)
+	c := s.client()
+	c.signIn(rootPassword)
+	for _, name := range []string{org.CmdInitRootPassword, org.CmdRecordSignInLimited} {
+		if rec := c.cmd(name, map[string]any{}); rec.Code != 404 {
+			t.Fatalf("%s = %d", name, rec.Code)
+		}
+	}
+}

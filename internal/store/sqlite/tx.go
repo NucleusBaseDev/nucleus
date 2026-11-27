@@ -16,6 +16,7 @@ type tx struct {
 	sql     *sql.Tx
 	file    pipeline.FileRef
 	release func()
+	m       *Manager
 	once    sync.Once
 	ports   map[string]any
 }
@@ -63,7 +64,7 @@ func (t *tx) SaveResult(ctx context.Context, r pipeline.StoredResult) error {
 	if len(r.Inverse) > 0 {
 		inverse = string(r.Inverse)
 	}
-	created := r.CreatedAt.UTC().Format(time.RFC3339Nano)
+	created := fmtTime(r.CreatedAt)
 	var err error
 	if t.file.Kind == pipeline.FileOrg {
 		_, err = t.sql.ExecContext(ctx,
@@ -90,7 +91,7 @@ func (t *tx) Port(key string) any {
 	if t.ports == nil {
 		t.ports = map[string]any{}
 	}
-	p := f(t.sql, t.file)
+	p := f(t.sql, t.file, t.m)
 	t.ports[key] = p
 	return p
 }

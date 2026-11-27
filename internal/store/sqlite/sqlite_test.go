@@ -284,7 +284,7 @@ func (c *instNoteCmd) Inverse() *pipeline.Inverse                      { return 
 func (c *instNoteCmd) Audit() string                                   { return "" }
 
 func init() {
-	RegisterPort("storetest.notes", func(q Querier, f pipeline.FileRef) any { return notesSQL{q, f} })
+	RegisterPort("storetest.notes", func(q Querier, f pipeline.FileRef, _ *Manager) any { return notesSQL{q, f} })
 	pipeline.Register("storetest.AddNote", access.RoleEditor,
 		func(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *noteCmd) (any, error) {
 			handlerRuns++
@@ -457,5 +457,50 @@ func TestDispatchOnRealStore(t *testing.T) {
 	env.Payload, _ = json.Marshal(noteCmd{Org: orgA, Text: "b"})
 	if _, err := d.Dispatch(ctx, env); codeOf(err) != pipeline.CodeValidation {
 		t.Fatalf("mismatch: err = %v, want validation", err)
+	}
+}
+
+// Stored times are fixed-width, so text order is time order even within one
+// second (RFC3339Nano would put "…:00.5Z" before "…:00Z").
+func TestTimeTextOrderIsTimeOrder(t *testing.T) {
+	base := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
+	times := []time.Time{base, base.Add(time.Nanosecond), base.Add(500 * time.Millisecond), base.Add(999999999), base.Add(time.Second)}
+	for i := 1; i < len(times); i++ {
+		a, b := fmtTime(times[i-1]), fmtTime(times[i])
+		if len(a) != len(b) || a >= b {
+			t.Errorf("%q !< %q", a, b)
+		}
+		if got, err := parseTime(b); err != nil || !got.Equal(times[i]) {
+			t.Errorf("parse %q = %v, %v", b, got, err)
+		}
+	}
+	// TouchSessions moves last_seen forward within the same second.
+	m := open(t, Options{})
+	ctx := context.Background()
+	ptx, _ := m.Begin(ctx, pipeline.InstanceFile())
+	if _, err := ptx.(*tx).sql.ExecContext(ctx,
+		`INSERT INTO sessions (session_hash, user_id, created_at, last_seen_at) VALUES ('h', '00000000-0000-7000-8000-000000000001', ?, ?)`,
+		fmtTime(base), fmtTime(base)); err != nil {
+		t.Fatal(err)
+	}
+	_ = ptx.Commit()
+	later := base.Add(500 * time.Millisecond)
+	if err := m.TouchSessions(ctx, map[string]time.Time{"h": later}); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	_ = m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {
+		return q.QueryRowContext(ctx, `SELECT last_seen_at FROM sessions WHERE session_hash = 'h'`).Scan(&got)
+	})
+	if got != fmtTime(later) {
+		t.Fatalf("last_seen = %s, want %s", got, fmtTime(later))
+	}
+	// The migration's root row uses the same format.
+	var created string
+	_ = m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {
+		return q.QueryRowContext(ctx, `SELECT created_at FROM users WHERE is_root = 1`).Scan(&created)
+	})
+	if len(created) != len(fmtTime(base)) {
+		t.Fatalf("root created_at = %q", created)
 	}
 }
