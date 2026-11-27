@@ -16,6 +16,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite"
@@ -68,6 +69,7 @@ func newServer(t *testing.T, envPassword string) *server {
 	s := &server{t: t, dir: dir, m: m, logs: logs, token: tok, clock: time.Now().UTC(), seen: &seenRec{}}
 	s.h = New(Config{
 		Logger: log, Static: testStatic, Dispatcher: d, Org: org.NewReader(st), Seen: s.seen,
+		KB:  kb.NewReader(sqlite.NewKBStore(m)),
 		Now: func() time.Time { return s.clock },
 	})
 	return s
@@ -516,5 +518,100 @@ func TestInternalCommandsAreNotRoutes(t *testing.T) {
 		if rec := c.cmd(name, map[string]any{}); rec.Code != 404 {
 			t.Fatalf("%s = %d", name, rec.Code)
 		}
+	}
+}
+
+// createOrg creates an organization as the signed-in root and returns its
+// id, first workspace and Home folder.
+func (c *client) createOrg(name string) (orgID, wsID, homeID string) {
+	c.s.t.Helper()
+	orgID = uuid.NewV7().String()
+	rec := c.cmd(org.CmdCreateOrg, map[string]string{"orgId": orgID, "name": name})
+	if rec.Code != 200 {
+		c.s.t.Fatalf("create org = %d %s", rec.Code, rec.Body)
+	}
+	var out struct {
+		Result org.CreateOrgResult `json:"result"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	return orgID, out.Result.Workspaces[0].ID, out.Result.Workspaces[0].HomeFolderID
+}
+
+func TestKBRoutes(t *testing.T) {
+	s := newServer(t, rootPassword)
+	c := s.client()
+	if rec := c.signIn(rootPassword); rec.Code != 200 {
+		t.Fatalf("sign-in = %d %s", rec.Code, rec.Body)
+	}
+	orgID, wsID, home := c.createOrg("Acme")
+	folderID, pageID := uuid.NewV7().String(), uuid.NewV7().String()
+	if rec := c.cmd(kb.CmdCreateFolder, map[string]string{"orgId": orgID, "folderId": folderID, "parentId": home, "name": "Specs"}); rec.Code != 200 {
+		t.Fatalf("create folder = %d %s", rec.Code, rec.Body)
+	}
+	content := map[string]any{"schemaVersion": 1, "content": []any{map[string]any{
+		"type": "paragraph", "attrs": map[string]any{"id": uuid.NewV7().String()},
+		"content": []any{map[string]any{"type": "text", "text": "hello"}},
+	}}}
+	if rec := c.cmd(kb.CmdCreatePage, map[string]any{"orgId": orgID, "pageId": pageID, "folderId": folderID, "name": "Spec", "content": content}); rec.Code != 200 {
+		t.Fatalf("create page = %d %s", rec.Code, rec.Body)
+	}
+
+	rec := c.do("GET", "/api/v1/o/"+orgID+"/w/"+wsID+"/tree", nil, nil)
+	if rec.Code != 200 {
+		t.Fatalf("tree = %d %s", rec.Code, rec.Body)
+	}
+	var tree struct {
+		HomeFolderID string           `json:"homeFolderId"`
+		Folders      []map[string]any `json:"folders"`
+		Pages        []map[string]any `json:"pages"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &tree)
+	if tree.HomeFolderID != home || len(tree.Folders) != 2 || len(tree.Pages) != 1 {
+		t.Fatalf("tree = %s", rec.Body)
+	}
+	if _, has := tree.Pages[0]["content"]; has {
+		t.Fatal("tree carries page content")
+	}
+
+	rec = c.do("GET", "/api/v1/o/"+orgID+"/pages/"+pageID, nil, nil)
+	var page struct {
+		Name            string          `json:"name"`
+		Revision        int             `json:"revision"`
+		ContentRevision int             `json:"contentRevision"`
+		Content         json.RawMessage `json:"content"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &page)
+	if rec.Code != 200 || page.Name != "Spec" || page.Revision != 1 || page.ContentRevision != 1 || !strings.Contains(string(page.Content), "hello") {
+		t.Fatalf("page = %d %s", rec.Code, rec.Body)
+	}
+
+	// A stale content write is 409 stale_revision carrying the latest content.
+	// (It must differ from the stored tree: an identical tree is an own write
+	// that already landed, which the server accepts.)
+	edited := map[string]any{"schemaVersion": 1, "content": []any{map[string]any{
+		"type": "paragraph", "attrs": map[string]any{"id": uuid.NewV7().String()},
+		"content": []any{map[string]any{"type": "text", "text": "hello from another tab"}},
+	}}}
+	stale := c.cmd(kb.CmdUpdatePageContent, map[string]any{"orgId": orgID, "pageId": pageID, "baseContentRevision": 0, "content": edited})
+	if e := errOf(t, stale); stale.Code != 409 || e.Code != "stale_revision" || e.Details["contentRevision"] != float64(1) || e.Details["content"] == nil {
+		t.Fatalf("stale write = %d %s", stale.Code, stale.Body)
+	}
+
+	// Another org's ids, unknown ids and no session are refused.
+	other, otherWS, _ := c.createOrg("Other")
+	for _, p := range []string{
+		"/api/v1/o/" + other + "/pages/" + pageID,
+		"/api/v1/o/" + other + "/w/" + wsID + "/tree",
+		"/api/v1/o/" + orgID + "/w/" + otherWS + "/tree",
+		"/api/v1/o/" + orgID + "/pages/" + uuid.NewV7().String(),
+		"/api/v1/o/not-an-id/pages/" + pageID,
+	} {
+		if rec := c.do("GET", p, nil, nil); rec.Code != 404 || errOf(t, rec).Code != "not_found" {
+			t.Errorf("GET %s = %d %s", p, rec.Code, rec.Body)
+		}
+	}
+	anon := s.client()
+	if rec := anon.do("GET", "/api/v1/o/"+orgID+"/pages/"+pageID, nil, nil); rec.Code != 401 {
+		t.Errorf("anonymous page read = %d", rec.Code)
 	}
 }

@@ -764,84 +764,6 @@
 }
 
 /* ---------- no organization yet / org home ---------- */
-.empty-state {
-  align-items: center;
-  display: flex;
-  flex-direction: column;
-  margin: 72px auto 0;
-  max-width: 380px;
-  text-align: center;
-}
-
-.empty-state-tile {
-  align-items: center;
-  background: var(--accent-soft);
-  border-radius: 11px;
-  color: var(--accent-ink);
-  display: grid;
-  height: 36px;
-  justify-items: center;
-  margin-bottom: var(--spacing-4);
-  width: 36px;
-}
-
-.empty-state-title {
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 700;
-  margin: 0;
-}
-
-.empty-state-text {
-  color: var(--muted);
-  font-size: 13.5px;
-  line-height: 1.55;
-  margin: 6px 0 20px !important;
-}
-
-.org-home-title {
-  background: linear-gradient(180deg, var(--title-start) 35%, var(--title-end) 100%);
-  background-clip: text;
-  color: transparent;
-  font-family: var(--font-title);
-  font-size: var(--type-display-page-size);
-  font-weight: var(--type-display-page-weight);
-  letter-spacing: var(--type-display-page-tracking);
-  line-height: var(--type-display-page-line);
-  margin: 0 0 var(--spacing-5);
-  padding-bottom: 0.06em;
-}
-
-.org-home-facts {
-  display: grid;
-  gap: var(--spacing-2);
-  margin: 0 0 var(--spacing-5);
-}
-
-.org-home-facts div {
-  display: flex;
-  gap: var(--spacing-4);
-}
-
-.org-home-facts dt {
-  color: var(--label-ink);
-  font-size: var(--type-label-caps-size);
-  font-weight: var(--type-label-caps-weight);
-  letter-spacing: var(--type-label-caps-tracking);
-  min-width: 120px;
-  padding-top: 0.4em;
-  text-transform: uppercase;
-}
-
-.org-home-facts dd {
-  margin: 0;
-}
-
-.org-home-link {
-  color: var(--accent-text);
-  font-weight: 650;
-}
-
 @media (forced-colors: active) {
   .auth-input,
   .wizard-choice {
@@ -852,7 +774,6 @@
   .login-headline span,
   .login-title,
   .wizard-title,
-  .org-home-title,
   .login-giant {
     background: none;
     color: CanvasText;

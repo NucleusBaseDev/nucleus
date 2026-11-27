@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openRail } from './kb-helpers.ts'
 
 test('healthz answers ok', async ({ request }) => {
   const res = await request.get('/healthz')
@@ -6,18 +7,19 @@ test('healthz answers ok', async ({ request }) => {
   expect(await res.json()).toEqual({ status: 'ok' })
 })
 
-// The shared server's root is signed in (global-setup.ts) and has no
-// organization yet.
+// The shared server's root is signed in and owns the "E2E" organization
+// (global-setup.ts).
 test('the embedded app loads and reaches the server', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeVisible()
-  await expect(page.getByTestId('server-status')).toHaveText('ok')
-  await expect(page.getByTestId('account-name')).toHaveText('@root')
+  await expect(page).toHaveURL(/\/o\/[0-9a-f-]{36}/)
+  const rail = await openRail(page)
+  await expect(rail.getByTestId('org-pill')).toContainText('E2E')
+  await expect(rail.getByRole('button', { name: 'root (@root), account menu' })).toBeVisible()
 })
 
-test('deep links fall back to the app', async ({ page }) => {
+test('deep links into an unknown organization say not found', async ({ page }) => {
   await page.goto('/o/x/page/y')
-  await expect(page.getByTestId('route')).toHaveText('Page y in organization x')
+  await expect(page.getByTestId('route')).toHaveText('Not found or no access.')
 })
 
 test('unknown API routes return AD-18 not_found', async ({ request }) => {
@@ -32,7 +34,8 @@ test('the app makes no external requests', async ({ page, baseURL }) => {
     if (!req.url().startsWith(baseURL!) && !req.url().startsWith('data:')) external.push(req.url())
   })
   await page.goto('/')
-  await expect(page.getByTestId('server-status')).toHaveText('ok')
+  await expect(page.locator('main')).toBeVisible()
+  await openRail(page)
   expect(external).toEqual([])
 })
 
@@ -56,24 +59,26 @@ test.describe('design foundation', () => {
     expect(box).toBe('rgb(255, 255, 255)')
   })
 
-  test('the shell shows the Core N lockup and brand line', async ({ page }) => {
+  test('the frame shows the Core N lockup', async ({ page }) => {
     await page.goto('/')
-    await expect(page.locator('.brand').getByTestId('logo-mark')).toBeVisible()
-    await expect(page.getByText('Your work has a home')).toBeVisible()
-    const font = await page.getByTestId('server-status').evaluate((el) => el.ownerDocument.defaultView!.getComputedStyle(el).fontFamily)
-    expect(font).toContain('monospace')
+    await expect(page.getByTestId('logo-mark').first()).toBeVisible()
   })
 
   test('the frame margin applies on desktop and not on the phone layout', async ({ page }, info) => {
     await page.goto('/')
-    const rect = (await page.locator('main').boundingBox())!
+    await expect(page.locator('main')).toBeVisible()
     const width = page.viewportSize()!.width
     if (width < 600) {
       expect(info.project.name).toBe('phone-touch')
+      const rect = (await page.locator('main').boundingBox())!
       expect(rect.x).toBe(0)
       expect(rect.width).toBe(width)
     } else {
-      expect(rect.x).toBe(14)
+      const rail = (await page.getByRole('navigation', { name: 'Workspace' }).boundingBox())!
+      const box = (await page.locator('main').boundingBox())!
+      expect(rail.x).toBe(14)
+      expect(rail.width).toBe(260)
+      expect(box.x).toBe(14 + 260 + 14)
     }
   })
 

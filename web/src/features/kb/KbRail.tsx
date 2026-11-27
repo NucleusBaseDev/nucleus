@@ -1,0 +1,203 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
+import { DropdownMenu } from 'radix-ui'
+import { useRef, useState } from 'react'
+import { useKbTree } from '../../data/kbHooks'
+import { signOut, useOrgs, useSession } from '../../data/queries'
+import { announce } from '../../ui/announce'
+import { ChevronDownIcon, ChevronRightIcon, MoonIcon, PlusIcon, SignOutIcon, SunIcon } from '../../ui/icons'
+import { Lockup } from '../../ui/Logo'
+import { readThemeChoice, resolveTheme, setThemeChoice } from '../../ui/theme'
+import { useKbActions, useKbContext } from './context'
+import { KbTree } from './KbTree'
+import { updateTreeUi, useTreeUi } from './treeUi'
+
+/** The floating rail (DESIGN Frame & navigation): org pill, workspace card, Knowledge with the tree, footer. */
+export function KbRail() {
+  const { orgId, org, ws } = useKbContext()
+  const { model } = useKbTree(orgId, ws.kbEnabled ? ws.id : undefined)
+  const ui = useTreeUi(orgId)
+  const actions = useKbActions(model)
+  const pageId = useRouterState({ select: (s) => (s.location.pathname.match(/\/page\/([^/]+)/) ?? [])[1] })
+  const pages = model?.pages.size ?? 0
+  const after = useRef<(() => void) | null>(null)
+
+  return (
+    <>
+      <div className="rail-head">
+        <span className="brand">
+          <Lockup size={22} />
+        </span>
+        <OrgPill name={org.name} />
+      </div>
+
+      <div className="ws-card" data-testid="workspace-card">
+        <span className="ws-logo" aria-hidden="true">
+          {[...ws.name.trim()][0]?.toUpperCase() ?? 'W'}
+        </span>
+        <span className="ws-text">
+          <span className="ws-name" data-testid="workspace-name">
+            {ws.name}
+          </span>
+          <span className="ws-meta">
+            {pages} {pages === 1 ? 'page' : 'pages'}
+          </span>
+        </span>
+      </div>
+
+      <section className="kb-section" aria-label="Knowledge">
+        <div className="kb-head">
+          <button
+            type="button"
+            className="kb-head-toggle"
+            aria-expanded={!ui.collapsed}
+            aria-label={`Knowledge — ${ui.collapsed ? 'expand' : 'collapse'}`}
+            onClick={() => updateTreeUi(orgId, (s) => ({ collapsed: !s.collapsed }))}
+          >
+            {ui.collapsed ? <ChevronRightIcon size={12} /> : <ChevronDownIcon size={12} />}
+            <span>Knowledge</span>
+          </button>
+          {model && (
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger className="kb-add" aria-label="New in Knowledge">
+                <PlusIcon size={13} />
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  className="menu"
+                  align="end"
+                  sideOffset={4}
+                  // The chosen action runs once the menu has closed, so the rename field or page title keeps focus.
+                  onCloseAutoFocus={(e) => {
+                    const fn = after.current
+                    after.current = null
+                    if (fn) {
+                      e.preventDefault()
+                      fn()
+                    }
+                  }}
+                >
+                  <DropdownMenu.Item className="menu-item" onSelect={() => (after.current = () => actions.newPage(model.homeId))}>
+                    New page
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item className="menu-item" onSelect={() => (after.current = () => actions.newFolder(model.homeId))}>
+                    New folder
+                  </DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+          )}
+        </div>
+        {!ui.collapsed && (
+          <div className="kb-tree-scroll">
+            {!ws.kbEnabled ? (
+              <p className="kb-empty">Knowledge is off</p>
+            ) : model ? (
+              model.children(model.homeId).length ? (
+                <KbTree model={model} activePageId={pageId} />
+              ) : (
+                <p className="kb-empty">Home is empty</p>
+              )
+            ) : (
+              <p className="kb-empty">Loading…</p>
+            )}
+          </div>
+        )}
+      </section>
+
+      <RailFooter />
+    </>
+  )
+}
+
+function OrgPill({ name }: { name: string }) {
+  const orgs = useOrgs()
+  const session = useSession()
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger className="org-pill" aria-label={`Organization: ${name}, switch organization`} data-testid="org-pill">
+        <span className="org-av" aria-hidden="true">
+          {[...name.trim()][0]?.toUpperCase()}
+        </span>
+        <span className="org-name">{name}</span>
+        <ChevronDownIcon size={12} />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content className="menu" align="end" sideOffset={4}>
+          <DropdownMenu.Label className="menu-label">Organizations</DropdownMenu.Label>
+          {(orgs.data ?? []).map((o) => (
+            <DropdownMenu.Item key={o.id} className="menu-item" asChild>
+              <Link to="/o/$orgId" params={{ orgId: o.id }} aria-current={o.name === name ? 'true' : undefined}>
+                {o.name}
+              </Link>
+            </DropdownMenu.Item>
+          ))}
+          {session.data?.user?.root && (
+            <DropdownMenu.Item className="menu-item" asChild>
+              <Link to="/new-org">New organization</Link>
+            </DropdownMenu.Item>
+          )}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  )
+}
+
+function currentTheme() {
+  let stored: Storage | undefined
+  try {
+    stored = window.localStorage
+  } catch {
+    stored = undefined
+  }
+  return resolveTheme(readThemeChoice(stored), !!window.matchMedia?.('(prefers-color-scheme: light)').matches)
+}
+
+function RailFooter() {
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const user = useSession().data?.user
+  const [theme, setTheme] = useState(currentTheme)
+  const onSignOut = async () => {
+    try {
+      await signOut(qc)
+      void navigate({ to: '/login' })
+    } catch {
+      announce('Couldn’t sign out. Try again.', 'assertive')
+    }
+  }
+  return (
+    <div className="rail-foot">
+      <button
+        type="button"
+        className="icon-btn"
+        aria-label={`Theme: ${theme === 'dark' ? 'Dark' : 'Light'}`}
+        aria-pressed={theme === 'dark'}
+        onClick={() => {
+          const next = theme === 'dark' ? 'light' : 'dark'
+          setThemeChoice(next)
+          setTheme(next)
+        }}
+      >
+        {theme === 'dark' ? <MoonIcon size={16} /> : <SunIcon size={16} />}
+      </button>
+      {user && (
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger className="avatar" aria-label={`${user.username} (@${user.username}), account menu`} data-testid="avatar">
+            {[...user.username][0]?.toUpperCase()}
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content className="menu" align="end" side="top" sideOffset={8}>
+              <DropdownMenu.Label className="menu-label menu-account" data-testid="account-name">
+                @{user.username}
+              </DropdownMenu.Label>
+              <DropdownMenu.Item className="menu-item" onSelect={() => void onSignOut()}>
+                <SignOutIcon size={15} /> Sign out
+              </DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+      )}
+    </div>
+  )
+}

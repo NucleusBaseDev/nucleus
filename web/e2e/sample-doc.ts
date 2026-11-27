@@ -1,7 +1,7 @@
-import type { Doc, DocNode } from '../../editor/schema/model'
+import type { Doc, DocNode } from '../src/editor/schema/model.ts'
 
-// The seed for the /editor proof page: every block, inline and mark type.
-// Ids are omitted; the editor assigns them on load.
+// A sample of every block, inline and mark type (the story 4 proof page's seed).
+// Ids are omitted; openEditor assigns them before creating the page.
 
 const t = (text: string, ...marks: string[]): DocNode =>
   marks.length ? { type: 'text', text, marks: marks.map((m) => ({ type: m })) } : { type: 'text', text }

@@ -2,7 +2,8 @@
 title: 'KB folders and pages'
 type: 'feature'
 created: '2026-11-27'
-status: 'ready-for-dev'
+status: 'done'
+baseline_commit: '746142ae3f4e215baad83b10e8953af2357f5857'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -110,6 +111,42 @@ context:
 
 ## Implementation Notes
 
+- Tables keep story 5's singular naming: `folder` (extended in `0003_kb.sql` with `workspace_id`, `name_fold`, `updated_at`) and a new `page`. Both also carry `name_fold` (sibling uniqueness, case-insensitive) and `trash_unit_id` (for the later `NotTrashed` predicate).
+- Every kb command payload carries `orgId`, which picks the org file (like `org.SetOrgMode`).
+- Revision steps: `pipeline.RegisterRevisions(kind, …)` plus the `ContentWrite` / `ContentChanger` command interfaces; kb registers `folder` and `page`. Creates insert revision 0, so the bump makes the first stored revision 1. Results implement `pipeline.Finalizer`, so they report the bumped counters.
+- Home cannot be renamed either (`conflict`, reason `home`).
+- Client queue: FIFO, at most one command in flight per target, waits on unacknowledged targets named in `deps`. Commands that never reach the server (network, 5xx) retry with the same id; `unauthenticated` pauses the queue and keeps the outbox for the same user. Another user's leftover outbox entries are deleted at start. A default-named create ("Untitled", "New folder") that hits `name_taken` retries with the next number.
+- A stale rejection whose latest content equals the tree this tab sent counts as saved (a replay whose first answer was lost).
+- Editor e2e specs now open real pages; `web/e2e/sample-doc.ts` keeps the proof page's sample.
+
 ## Spec Change Log
 
 ## Review Triage Log
+| # | Layer | Finding | Verdict | Evidence | Route |
+|---|-------|---------|---------|----------|-------|
+| 1 | blind, edge | Writes ignore a disabled KB or trashed workspace that reads enforce | medium | write handlers look up only the row | patch |
+| 2 | blind | Losing a check-then-insert race returns a raw 500 | low | writes to one org file are serialized (one writer, `BEGIN IMMEDIATE`), but mapping UNIQUE failures to `name_taken` is direct | patch |
+| 3 | blind, edge | Idempotent create with the same id but a different payload returns the old row; a trashed id hits the primary key (500) | medium | `createFolder`/`createPage` | patch (`conflict` `id_taken`) |
+| 4 | blind, edge | Name folding misses Unicode normalization; migration folds with SQLite `lower()`; invisible format-only names accepted | medium | `foldName` is `ToLower`; backfill differs from Go | patch |
+| 5 | blind | Client name rules miss control characters; copy wrong for `name_control` | low | direct | patch |
+| 6 | blind, vg, edge | "Own write landed" check compares canonical server content to the client tree | medium | server canonicalizes (`Validate`), so a tab's own write can show as stale and pause autosave | patch: compare after canonicalizing, or have the server mark replays |
+| 7 | blind | Stale-conflict local edits live only in memory | medium | a reload or crash loses them; outbox promises no lost write | patch: persist the conflicted local tree in IndexedDB until resolved |
+| 8 | blind | No multi-tab coordination of the shared IndexedDB outbox | medium | every tab replays every entry and deletes others' | patch: per-tab ownership with Web Locks; orphaned entries adopted only when their tab is gone |
+| 9 | blind, edge | Entries queued before `start()` keep `userId ''` on disk and get deleted after reload | medium | `queue.ts:99` | patch |
+| 10 | blind, edge | Outbox write errors silent; 5xx retried forever, blocking the target | medium | `persist` swallows errors; no attempt cap | patch |
+| 11 | blind, vg | Untested: cross-workspace move, migration backfill on existing org files, kb row missing | medium | backfill can write NULL into `NOT NULL workspace_id` and abort the migration | patch (COALESCE + tests) |
+| 12 | blind | UI ignores role (read-only users see editable pages) | low | v0 has only root; grants come with multi-user | defer |
+| 13 | blind | KB writes have no audit, history or undo | false | versions are story 9 and activity/undo come after v0; FR-71's audit list has no page events | reject |
+| 14 | blind, edge | Cycle check fails open after its bound; one query per level | medium | `commands.go:324-334` | patch (error at bound; recursive CTE) |
+| 15 | blind | Identical content still bumps `content_revision`; no size limit | medium | needless stale conflicts in other tabs; unbounded body and stale details | patch (skip bump on identical tree; `too_large` above a limit) |
+| 16 | vg | IndexedDB outbox never exercised (reload test passes via keepalive) | medium | no test touches `idbOutbox` | patch |
+| 17 | vg, edge | Keepalive limit counts UTF-16 units, not bytes | medium | non-ASCII pages exceed 64 KiB and the closing save fails | patch |
+| 18 | edge | Tree with no Home returns an empty `homeFolderId` | low | direct guard | patch |
+| 19 | edge | Rejected field command's rollback chain broken (`prev` undefined, not persisted) | medium | `kb.ts:533-541` | patch |
+| 20 | edge | Pagehide flush when the content write is blocked behind an in-flight one | low | relies on the IndexedDB put; covered by rows 16–17 | patch with row 16 |
+| 21 | edge | Page from another workspace shown with `workspaces[0]` | low | v0 has one workspace; direct fix | patch |
+| 22 | edge | Disabled KB shows a load error instead of an off state | low | direct | patch |
+| 23 | edge | Dropping a folder onto its descendant announces a move the server refuses | low | direct client guard | patch |
+| 24 | edge | Move dialog with no other folders has nothing focused | low | direct | patch |
+| 25 | edge | Landing compares `updatedAt` as strings and includes pending rows | low | direct | patch |
+| 26 | edge | `/editor` proof content becomes unreachable | low | the owner was told the proof page goes away in story 6 | reject |

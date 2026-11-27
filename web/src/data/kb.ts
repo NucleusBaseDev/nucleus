@@ -1,0 +1,670 @@
+// The knowledge base in the AD-16 data layer: rows cached once each
+// (`folder`, `pageMeta`, `pageContent`), the tree as ids only, and every KB
+// write through the one command queue with optimistic changes, rollback,
+// failed-create rows and coalesced, base-checked content writes.
+
+import { queryOptions, type QueryClient } from '@tanstack/react-query'
+import type { Doc } from '../editor/schema/model'
+import { ApiError, command, getPage, getTree, newId, tabId, type FolderJSON, type PageMetaJSON } from './client'
+import { idbOutbox, type Outbox, type OutboxEntry } from './outbox'
+import { CommandQueue, webLocks, type TabLocks, type Transport } from './queue'
+
+// ---- rows and keys ----------------------------------------------------------
+
+/** A row's optimistic state: a create the server has not confirmed, or one it refused. */
+type RowState = { pending?: boolean; failed?: string; commandId?: string }
+
+export type FolderRow = Omit<FolderJSON, 'createdBy' | 'createdAt'> & Partial<Pick<FolderJSON, 'createdBy' | 'createdAt'>> & RowState
+export type PageMetaRow = Omit<PageMetaJSON, 'createdBy' | 'createdAt'> & Partial<Pick<PageMetaJSON, 'createdBy' | 'createdAt'>> & RowState
+/** A page's tree as this tab has it, and the last content_revision the server acknowledged for it. */
+export type PageContent = { content: Doc; contentRevision: number }
+/** tree(workspace): ids only (AD-16); the rows live under their own keys. */
+export type TreeIds = { workspaceId: string; homeFolderId: string; folderIds: string[]; pageIds: string[] }
+
+export const kbKeys = {
+  all: (orgId: string) => ['kb', orgId] as const,
+  folder: (orgId: string, id: string) => ['kb', orgId, 'folder', id] as const,
+  pageMeta: (orgId: string, id: string) => ['kb', orgId, 'pageMeta', id] as const,
+  pageContent: (orgId: string, id: string) => ['kb', orgId, 'pageContent', id] as const,
+  tree: (orgId: string, wsId: string) => ['kb', orgId, 'tree', wsId] as const,
+}
+
+export const EMPTY_DOC: Doc = { schemaVersion: 1, content: [] }
+
+/** Folder or page names: trimmed, 1–200 characters, no "/". */
+export function nameProblem(name: string): string | null {
+  const t = name.normalize('NFC').replace(/^[\s\p{Cf}]+|[\s\p{Cf}]+$/gu, '')
+  const n = [...t].length
+  if (n === 0) return 'Give it a name.'
+  if (n > 200) return 'Names can be up to 200 characters.'
+  if (t.includes('/')) return 'Names can’t contain “/”.'
+  if (/\p{Cc}/u.test(t)) return 'Names can’t contain line breaks or control characters.'
+  return null
+}
+
+/** UI copy for a refused KB command, keyed by code and reason (Conventions: Copy). */
+export function kbErrorCopy(err: { code: string; details?: Record<string, unknown> }): string {
+  const reason = err.details?.reason
+  switch (err.code) {
+    case 'conflict':
+      if (reason === 'name_taken') return 'That name is already used here.'
+      if (reason === 'cycle') return 'A folder can’t move into itself or a folder inside it.'
+      if (reason === 'home') return 'Home can’t be moved or renamed.'
+      return 'That change conflicts with the knowledge base.'
+    case 'validation':
+      if (reason === 'name_control') return 'Names can’t contain line breaks or control characters.'
+      if (typeof reason === 'string' && reason.startsWith('name_')) return 'Names need 1–200 characters and no “/”.'
+      if (reason === 'content') return 'This page has content that can’t be saved.'
+      return 'That change isn’t valid.'
+    case 'not_found':
+      return 'Not found or no access.'
+    case 'forbidden':
+      return 'You don’t have access to change this.'
+    default:
+      return 'Couldn’t save. Try again.'
+  }
+}
+
+/** Plain text of a tree, one block per line: "Copy my text" (no Markdown). */
+export function docText(doc: Doc): string {
+  const lines: string[] = []
+  const inline = (nodes: Doc['content'] | undefined): string =>
+    (nodes ?? []).map((n) => (n.type === 'text' ? (n.text ?? '') : n.type === 'hardBreak' ? '\n' : inline(n.content))).join('')
+  const walk = (nodes: Doc['content'] | undefined) => {
+    for (const n of nodes ?? []) {
+      const kids = n.content ?? []
+      if (kids.length && kids.every((k) => k.type === 'text' || k.type === 'hardBreak' || !k.attrs?.id)) lines.push(inline(kids))
+      else if (!kids.length && n.type !== 'horizontalRule') lines.push('')
+      else walk(kids)
+    }
+  }
+  walk(doc.content)
+  return lines.join('\n')
+}
+
+// ---- local state (not server rows) ------------------------------------------
+
+/** A content write refused as stale: autosave is paused for the page until Reload. */
+export type Stale = { latest: Doc; latestRevision: number; local: Doc }
+
+export type KbEvent =
+  | { kind: 'rejected'; orgId: string; id: string; name: string; message: string; create: boolean }
+  | { kind: 'created'; orgId: string; id: string; name: string }
+
+// ---- the data layer ---------------------------------------------------------
+
+export interface KbDataOptions {
+  transport?: Transport
+  outbox?: Outbox
+  retryDelays?: number[]
+  maxServerRetries?: number
+  /** This tab (default: the client's tab id) and tab liveness (default: Web Locks). */
+  tabId?: string
+  locks?: TabLocks | null
+}
+
+const defaultTransport: Transport = async (name, payload, commandId, opts) => (await command(name, payload, commandId, opts)).result
+
+type CreateFolderP = { orgId: string; folderId: string; parentId: string; name: string }
+type RenameFolderP = { orgId: string; folderId: string; name: string }
+type MoveFolderP = { orgId: string; folderId: string; parentId: string }
+type CreatePageP = { orgId: string; pageId: string; folderId: string; name: string; content: Doc }
+type RenamePageP = { orgId: string; pageId: string; name: string }
+type MovePageP = { orgId: string; pageId: string; folderId: string }
+type ContentP = { orgId: string; pageId: string; content: Doc }
+
+export class KbData {
+  readonly queue: CommandQueue
+  /** Per page: the content_revision this tab's tree is based on (last acknowledged). */
+  private acked = new Map<string, number>()
+  private stale = new Map<string, Stale>()
+  private saveErrors = new Map<string, string>()
+  private savedAt = new Map<string, number>()
+  private listeners = new Set<() => void>()
+  private eventListeners = new Set<(e: KbEvent) => void>()
+  private version = 0
+
+  private readonly qc: QueryClient
+  private readonly outbox: Outbox
+  private userId: string | undefined
+
+  constructor(qc: QueryClient, opts: KbDataOptions = {}) {
+    this.qc = qc
+    this.outbox = opts.outbox ?? idbOutbox()
+    this.queue = new CommandQueue({
+      transport: opts.transport ?? defaultTransport,
+      outbox: this.outbox,
+      tabId: opts.tabId ?? tabId,
+      locks: opts.locks === null ? undefined : (opts.locks ?? webLocks()),
+      retryDelays: opts.retryDelays,
+      maxServerRetries: opts.maxServerRetries,
+    })
+    this.registerHandlers()
+    this.queue.subscribe(() => this.notify())
+    // Back online: waiting commands go now rather than at their next backoff.
+    if (typeof window !== 'undefined') window.addEventListener('online', () => this.queue.retryNow())
+  }
+
+  // ---- subscriptions ----------------------------------------------------------
+
+  subscribe(fn: () => void) {
+    this.listeners.add(fn)
+    return () => {
+      this.listeners.delete(fn)
+    }
+  }
+  snapshot() {
+    return this.version
+  }
+  private notify() {
+    this.version++
+    for (const l of this.listeners) l()
+  }
+  onEvent(fn: (e: KbEvent) => void) {
+    this.eventListeners.add(fn)
+    return () => {
+      this.eventListeners.delete(fn)
+    }
+  }
+  private emit(e: KbEvent) {
+    for (const l of this.eventListeners) l(e)
+  }
+
+  // ---- lifecycle --------------------------------------------------------------
+
+  /** Starts the queue for userId and brings back stale pages still unresolved. */
+  async start(userId: string) {
+    if (this.userId !== userId) {
+      this.userId = userId
+      try {
+        for (const c of await this.outbox.conflicts()) {
+          if (c.userId === userId) this.stale.set(c.pageId, { latest: c.latest as Doc, latestRevision: c.latestRevision, local: c.local as Doc })
+        }
+      } catch {
+        // No stored conflicts to show.
+      }
+      this.notify()
+    }
+    return this.queue.start(userId)
+  }
+
+  /** A failed command still waiting on target (Retry or Discard), if any. */
+  failedFor(target: string) {
+    return this.queue.find((e) => e.target === target && e.state === 'failed')
+  }
+
+  /** Copy my text resolves the stored conflict; the notice stays until Reload. */
+  copiedStale(pageId: string) {
+    void this.outbox.deleteConflict(pageId).catch(() => undefined)
+  }
+
+  /** Sign-out: the outbox and every local KB state go. */
+  async clear() {
+    await this.queue.clear()
+    this.userId = undefined
+    this.acked.clear()
+    this.stale.clear()
+    this.saveErrors.clear()
+    this.savedAt.clear()
+    this.notify()
+  }
+
+  // ---- cache helpers ----------------------------------------------------------
+
+  folder(orgId: string, id: string) {
+    return this.qc.getQueryData<FolderRow>(kbKeys.folder(orgId, id))
+  }
+  pageMeta(orgId: string, id: string) {
+    return this.qc.getQueryData<PageMetaRow>(kbKeys.pageMeta(orgId, id))
+  }
+  private setFolder(orgId: string, row: FolderRow) {
+    this.qc.setQueryData(kbKeys.folder(orgId, row.id), row)
+  }
+  private setPageMeta(orgId: string, row: PageMetaRow) {
+    this.qc.setQueryData(kbKeys.pageMeta(orgId, row.id), row)
+  }
+  private patchFolder(orgId: string, id: string, patch: Partial<FolderRow>) {
+    const row = this.folder(orgId, id)
+    if (row) this.setFolder(orgId, { ...row, ...patch })
+  }
+  private patchPage(orgId: string, id: string, patch: Partial<PageMetaRow>) {
+    const row = this.pageMeta(orgId, id)
+    if (row) this.setPageMeta(orgId, { ...row, ...patch })
+  }
+  private patchTree(orgId: string, wsId: string, fn: (t: TreeIds) => TreeIds) {
+    const key = kbKeys.tree(orgId, wsId)
+    const t = this.qc.getQueryData<TreeIds>(key)
+    if (t) this.qc.setQueryData(key, fn(t))
+  }
+  private addId(orgId: string, wsId: string, list: 'folderIds' | 'pageIds', id: string) {
+    this.patchTree(orgId, wsId, (t) => (t[list].includes(id) ? t : { ...t, [list]: [...t[list], id] }))
+  }
+  private removeId(orgId: string, wsId: string, list: 'folderIds' | 'pageIds', id: string) {
+    this.patchTree(orgId, wsId, (t) => ({ ...t, [list]: t[list].filter((x) => x !== id) }))
+  }
+
+  /** Whether folder `id` is `ancestor` or inside it, in the cached tree. */
+  private within(orgId: string, id: string, ancestor: string) {
+    const seen = new Set<string>()
+    for (let cur: string | null | undefined = id; cur && !seen.has(cur); cur = this.folder(orgId, cur)?.parentId) {
+      if (cur === ancestor) return true
+      seen.add(cur)
+    }
+    return false
+  }
+
+  /** After a row changed under the server's word, put back what later queued commands changed. */
+  private reapplyFor(target: string) {
+    this.queue.reapply((e) => e.target === target)
+  }
+
+  // ---- queries ----------------------------------------------------------------
+
+  treeQuery(orgId: string, wsId: string) {
+    return queryOptions({
+      queryKey: kbKeys.tree(orgId, wsId),
+      queryFn: async ({ signal }): Promise<TreeIds> => {
+        const t = await getTree(orgId, wsId, signal)
+        for (const f of t.folders) this.setFolder(orgId, f)
+        for (const p of t.pages) this.setPageMeta(orgId, p)
+        const ids: TreeIds = {
+          workspaceId: t.workspaceId,
+          homeFolderId: t.homeFolderId,
+          folderIds: t.folders.map((f) => f.id),
+          pageIds: t.pages.map((p) => p.id),
+        }
+        // The server's ids plus what queued commands add (creates not yet confirmed).
+        this.qc.setQueryData(kbKeys.tree(orgId, wsId), ids)
+        this.queue.reapply((e) => e.orgId === orgId)
+        return this.qc.getQueryData<TreeIds>(kbKeys.tree(orgId, wsId)) ?? ids
+      },
+      staleTime: 30_000,
+    })
+  }
+
+  pageQuery(orgId: string, pageId: string) {
+    return queryOptions({
+      queryKey: kbKeys.pageContent(orgId, pageId),
+      queryFn: async ({ signal }): Promise<PageContent> => {
+        // Stored, unsent edits must be known before the editor starts from the server's tree.
+        await Promise.race([this.queue.loaded, new Promise((r) => setTimeout(r, 3000))])
+        const pending = this.pendingContent(pageId)
+        const created = this.queue.find((e) => e.target === pageId && !!e.create)
+        if (created) {
+          // Not on the server yet: the optimistic create is the page.
+          const p = created.payload as CreatePageP
+          return { content: pending ?? p.content, contentRevision: this.acked.get(pageId) ?? 0 }
+        }
+        const { content, ...meta } = await getPage(orgId, pageId, signal)
+        this.setPageMeta(orgId, { ...meta })
+        this.queue.reapply((e) => e.target === pageId && e.name !== 'kb.UpdatePageContent')
+        if (pending) return { content: pending, contentRevision: this.acked.get(pageId) ?? meta.contentRevision }
+        if (!this.stale.has(pageId)) this.acked.set(pageId, meta.contentRevision)
+        return { content: content as Doc, contentRevision: meta.contentRevision }
+      },
+      staleTime: Infinity,
+      retry: (n, err) => !(err instanceof ApiError && err.status > 0 && err.status < 500) && n < 1,
+    })
+  }
+
+  private pendingContent(pageId: string): Doc | undefined {
+    let last: Doc | undefined
+    for (const e of this.queue.entries()) if (e.name === 'kb.UpdatePageContent' && e.target === pageId) last = (e.payload as ContentP).content
+    return last
+  }
+
+  // ---- page state -------------------------------------------------------------
+
+  staleOf(pageId: string) {
+    return this.stale.get(pageId)
+  }
+  saveErrorOf(pageId: string) {
+    return this.saveErrors.get(pageId)
+  }
+  savedAtOf(pageId: string) {
+    return this.savedAt.get(pageId)
+  }
+  /** Whether a content or create write for the page is still with the queue. */
+  savingOf(pageId: string) {
+    return this.queue.entries().some((e) => e.target === pageId && e.state !== 'failed')
+  }
+
+  /** Reload after a stale write: the latest tree replaces this tab's, and autosave resumes. */
+  reloadStale(orgId: string, pageId: string) {
+    const s = this.stale.get(pageId)
+    if (!s) return
+    this.stale.delete(pageId)
+    void this.outbox.deleteConflict(pageId).catch(() => undefined)
+    this.saveErrors.delete(pageId)
+    this.acked.set(pageId, s.latestRevision)
+    this.qc.setQueryData<PageContent>(kbKeys.pageContent(orgId, pageId), { content: s.latest, contentRevision: s.latestRevision })
+    this.notify()
+  }
+
+  // ---- actions ----------------------------------------------------------------
+
+  /**
+   * autoName: the name is a default ("New folder", "Untitled"): if another
+   * tab took it first, the next free one ("New folder 2") is tried.
+   */
+  createFolder(orgId: string, parentId: string, name: string, opts: { autoName?: boolean; folderId?: string } = {}) {
+    const folderId = opts.folderId ?? newId()
+    this.queue.enqueue({
+      orgId,
+      name: 'kb.CreateFolder',
+      target: folderId,
+      deps: [parentId],
+      create: true,
+      meta: opts.autoName ? { autoName: true } : undefined,
+      payload: { orgId, folderId, parentId, name: name.trim() } satisfies CreateFolderP,
+    })
+    return folderId
+  }
+
+  createPage(orgId: string, folderId: string, name: string, opts: { content?: Doc; autoName?: boolean; pageId?: string } = {}) {
+    const pageId = opts.pageId ?? newId()
+    this.queue.enqueue({
+      orgId,
+      name: 'kb.CreatePage',
+      target: pageId,
+      deps: [folderId],
+      create: true,
+      meta: opts.autoName ? { autoName: true } : undefined,
+      payload: { orgId, pageId, folderId, name: name.trim(), content: opts.content ?? EMPTY_DOC } satisfies CreatePageP,
+    })
+    return pageId
+  }
+
+  /** A default name taken by another tab: retry the create with the next one. */
+  private renamedCreate(e: OutboxEntry, err: ApiError): boolean {
+    const n = e.meta?.renames ?? 0
+    if (!e.meta?.autoName || err.code !== 'conflict' || err.details?.reason !== 'name_taken' || n >= 20) return false
+    const p = e.payload as { name: string; orgId: string; folderId?: string; pageId?: string }
+    const m = /^(.*) (\d+)$/.exec(p.name)
+    const name = m ? `${m[1]} ${Number(m[2]) + 1}` : `${p.name} 2`
+    if (e.name === 'kb.CreateFolder') this.patchFolder(p.orgId, (e.payload as CreateFolderP).folderId, { name })
+    else this.patchPage(p.orgId, (e.payload as CreatePageP).pageId, { name })
+    this.queue.resend(e.commandId, { ...e.payload, name }, { ...e.meta, renames: n + 1 })
+    return true
+  }
+
+  renameFolder(orgId: string, folderId: string, name: string) {
+    this.queue.enqueue({ orgId, name: 'kb.RenameFolder', target: folderId, payload: { orgId, folderId, name: name.trim() } satisfies RenameFolderP })
+  }
+
+  moveFolder(orgId: string, folderId: string, parentId: string) {
+    this.queue.enqueue({ orgId, name: 'kb.MoveFolder', target: folderId, deps: [parentId], payload: { orgId, folderId, parentId } satisfies MoveFolderP })
+  }
+
+  renamePage(orgId: string, pageId: string, name: string) {
+    this.queue.enqueue({ orgId, name: 'kb.RenamePage', target: pageId, payload: { orgId, pageId, name: name.trim() } satisfies RenamePageP })
+  }
+
+  movePage(orgId: string, pageId: string, folderId: string) {
+    this.queue.enqueue({ orgId, name: 'kb.MovePage', target: pageId, deps: [folderId], payload: { orgId, pageId, folderId } satisfies MovePageP })
+  }
+
+  /** Autosave: one content write per page in the queue at a time, merged into the newest tree. */
+  updateContent(orgId: string, pageId: string, content: Doc, opts: { keepalive?: boolean } = {}) {
+    if (this.stale.has(pageId)) return
+    this.saveErrors.delete(pageId)
+    const earlier = [...this.queue.entries()].reverse().find((e) => e.name === 'kb.UpdatePageContent' && e.target === pageId)
+    this.queue.enqueue({
+      orgId,
+      name: 'kb.UpdatePageContent',
+      target: pageId,
+      coalesce: `content:${pageId}`,
+      baseHint: this.acked.get(pageId) ?? earlier?.baseHint ?? 0,
+      payload: { orgId, pageId, content } satisfies ContentP,
+      keepalive: opts.keepalive,
+    })
+  }
+
+  retry(commandId: string) {
+    this.queue.retry(commandId)
+  }
+
+  discard(commandId: string) {
+    this.queue.discard(commandId)
+  }
+
+  // ---- handlers ---------------------------------------------------------------
+
+  private rejectedEvent(e: OutboxEntry, err: ApiError, id: string, name: string) {
+    this.emit({ kind: 'rejected', orgId: e.orgId, id, name, message: kbErrorCopy(err), create: !!e.create })
+  }
+
+  /** A content write (or create) was acknowledged at rev: later queued writes to the page build on it. */
+  private contentAcked(pageId: string, rev: number) {
+    this.acked.set(pageId, rev)
+    for (const q of this.queue.entries()) {
+      if (q.name === 'kb.UpdatePageContent' && q.target === pageId && !q.sent) this.queue.update(q, { baseHint: rev })
+    }
+  }
+
+  private registerHandlers() {
+    const q = this.queue
+
+    q.register('kb.CreateFolder', {
+      apply: (e) => {
+        const p = e.payload as CreateFolderP
+        const parent = this.folder(p.orgId, p.parentId)
+        const row = this.folder(p.orgId, p.folderId)
+        const ws = parent?.workspaceId ?? row?.workspaceId
+        if (!ws) return undefined
+        this.setFolder(p.orgId, {
+          ...(row ?? { id: p.folderId, workspaceId: ws, parentId: p.parentId, name: p.name, isHome: false, revision: 0, updatedAt: new Date().toISOString() }),
+          pending: e.state !== 'failed',
+          failed: e.state === 'failed' ? kbErrorCopy(e.error ?? { code: 'unavailable' }) : undefined,
+          commandId: e.commandId,
+        })
+        this.addId(p.orgId, ws, 'folderIds', p.folderId)
+        return undefined
+      },
+      acked: (e, res) => {
+        const f = res as FolderJSON
+        this.setFolder(e.orgId, { ...f })
+        this.addId(e.orgId, f.workspaceId, 'folderIds', f.id)
+        this.reapplyFor(f.id)
+        this.emit({ kind: 'created', orgId: e.orgId, id: f.id, name: f.name })
+      },
+      rejected: (e, err) => {
+        if (this.renamedCreate(e, err)) return
+        const p = e.payload as CreateFolderP
+        this.patchFolder(p.orgId, p.folderId, { pending: false, failed: kbErrorCopy(err), commandId: e.commandId })
+        this.rejectedEvent(e, err, p.folderId, p.name)
+      },
+      discarded: (e) => {
+        const p = e.payload as CreateFolderP
+        const row = this.folder(p.orgId, p.folderId)
+        if (row) this.removeId(p.orgId, row.workspaceId, 'folderIds', p.folderId)
+        this.qc.removeQueries({ queryKey: kbKeys.folder(p.orgId, p.folderId), exact: true })
+      },
+    })
+
+    q.register('kb.CreatePage', {
+      apply: (e) => {
+        const p = e.payload as CreatePageP
+        const folder = this.folder(p.orgId, p.folderId)
+        const row = this.pageMeta(p.orgId, p.pageId)
+        const ws = folder?.workspaceId ?? row?.workspaceId
+        if (!ws) return undefined
+        const now = new Date().toISOString()
+        this.setPageMeta(p.orgId, {
+          ...(row ?? { id: p.pageId, workspaceId: ws, folderId: p.folderId, name: p.name, revision: 0, contentRevision: 0, updatedAt: now }),
+          pending: e.state !== 'failed',
+          failed: e.state === 'failed' ? kbErrorCopy(e.error ?? { code: 'unavailable' }) : undefined,
+          commandId: e.commandId,
+        })
+        const key = kbKeys.pageContent(p.orgId, p.pageId)
+        if (!this.qc.getQueryData(key)) this.qc.setQueryData<PageContent>(key, { content: p.content, contentRevision: 0 })
+        this.addId(p.orgId, ws, 'pageIds', p.pageId)
+        return undefined
+      },
+      acked: (e, res) => {
+        const m = res as PageMetaJSON
+        this.setPageMeta(e.orgId, { ...m })
+        this.addId(e.orgId, m.workspaceId, 'pageIds', m.id)
+        this.contentAcked(m.id, m.contentRevision)
+        const key = kbKeys.pageContent(e.orgId, m.id)
+        const c = this.qc.getQueryData<PageContent>(key)
+        if (c) this.qc.setQueryData<PageContent>(key, { ...c, contentRevision: m.contentRevision })
+        this.savedAt.set(m.id, Date.now())
+        this.reapplyFor(m.id)
+        this.emit({ kind: 'created', orgId: e.orgId, id: m.id, name: m.name })
+      },
+      rejected: (e, err) => {
+        if (this.renamedCreate(e, err)) return
+        const p = e.payload as CreatePageP
+        this.patchPage(p.orgId, p.pageId, { pending: false, failed: kbErrorCopy(err), commandId: e.commandId })
+        this.rejectedEvent(e, err, p.pageId, p.name)
+      },
+      discarded: (e) => {
+        const p = e.payload as CreatePageP
+        const row = this.pageMeta(p.orgId, p.pageId)
+        if (row) this.removeId(p.orgId, row.workspaceId, 'pageIds', p.pageId)
+        this.qc.removeQueries({ queryKey: kbKeys.pageMeta(p.orgId, p.pageId), exact: true })
+        this.qc.removeQueries({ queryKey: kbKeys.pageContent(p.orgId, p.pageId), exact: true })
+      },
+    })
+
+    // Field commands: the row changes at once; a refusal puts back what it replaced.
+    const field = <P extends { orgId: string }>(
+      name: string,
+      opts: {
+        id: (p: P) => string
+        kind: 'folder' | 'page'
+        read: (row: FolderRow & PageMetaRow) => Record<string, unknown>
+        write: (p: P) => Record<string, unknown>
+        allowed?: (p: P) => boolean
+        label: (p: P) => string
+      },
+    ) => {
+      const get = (orgId: string, id: string) => (opts.kind === 'folder' ? this.folder(orgId, id) : this.pageMeta(orgId, id)) as (FolderRow & PageMetaRow) | undefined
+      const patch = (orgId: string, id: string, v: Record<string, unknown>) =>
+        opts.kind === 'folder' ? this.patchFolder(orgId, id, v) : this.patchPage(orgId, id, v)
+      q.register(name, {
+        apply: (e) => {
+          const p = e.payload as P
+          const row = get(p.orgId, opts.id(p))
+          if (!row || (opts.allowed && !opts.allowed(p))) return undefined
+          const prev = opts.read(row)
+          patch(p.orgId, opts.id(p), opts.write(p))
+          return prev
+        },
+        acked: (e, res) => {
+          const row = res as FolderJSON & PageMetaJSON
+          const cur = get(e.orgId, row.id)
+          if (opts.kind === 'folder') this.setFolder(e.orgId, { ...cur, ...(row as FolderJSON), pending: false, failed: undefined })
+          else this.setPageMeta(e.orgId, { ...cur, ...(row as PageMetaJSON), pending: false, failed: undefined })
+          this.reapplyFor(row.id)
+        },
+        rejected: (e, err) => {
+          const p = e.payload as P
+          const id = opts.id(p)
+          if (e.prev && typeof e.prev === 'object') {
+            patch(p.orgId, id, e.prev as Record<string, unknown>)
+            // Later changes of the same field replaced this one's optimistic value: they now roll back to what it replaced.
+            for (const x of q.entries()) if (x.name === e.name && x.target === e.target) q.update(x, { prev: e.prev })
+          }
+          this.reapplyFor(id)
+          this.rejectedEvent(e, err, id, get(p.orgId, id)?.name ?? opts.label(p))
+        },
+        // A failed change the user discards: put back what it replaced.
+        discarded: (e) => {
+          const p = e.payload as P
+          if (e.prev && typeof e.prev === 'object') patch(p.orgId, opts.id(p), e.prev as Record<string, unknown>)
+          this.reapplyFor(opts.id(p))
+        },
+      })
+    }
+
+    field<RenameFolderP>('kb.RenameFolder', {
+      kind: 'folder',
+      id: (p) => p.folderId,
+      read: (r) => ({ name: r.name }),
+      write: (p) => ({ name: p.name }),
+      label: (p) => p.name,
+    })
+    field<MoveFolderP>('kb.MoveFolder', {
+      kind: 'folder',
+      id: (p) => p.folderId,
+      read: (r) => ({ parentId: r.parentId }),
+      write: (p) => ({ parentId: p.parentId }),
+      // A move into itself or below would make a cycle: shown unchanged until the server answers.
+      allowed: (p) => !this.within(p.orgId, p.parentId, p.folderId),
+      label: () => 'folder',
+    })
+    field<RenamePageP>('kb.RenamePage', {
+      kind: 'page',
+      id: (p) => p.pageId,
+      read: (r) => ({ name: r.name }),
+      write: (p) => ({ name: p.name }),
+      label: (p) => p.name,
+    })
+    field<MovePageP>('kb.MovePage', {
+      kind: 'page',
+      id: (p) => p.pageId,
+      read: (r) => ({ folderId: r.folderId }),
+      write: (p) => ({ folderId: p.folderId }),
+      label: () => 'page',
+    })
+
+    q.register('kb.UpdatePageContent', {
+      // The base is taken at send time: the last content_revision acknowledged for this tab's tree.
+      prepare: (e) => ({ ...e.payload, baseContentRevision: e.baseHint ?? 0 }),
+      apply: (e) => {
+        const p = e.payload as ContentP
+        const key = kbKeys.pageContent(p.orgId, p.pageId)
+        const c = this.qc.getQueryData<PageContent>(key)
+        this.qc.setQueryData<PageContent>(key, { content: p.content, contentRevision: c?.contentRevision ?? e.baseHint ?? 0 })
+        return undefined
+      },
+      acked: (e, res) => {
+        const m = res as PageMetaJSON
+        this.contentAcked(m.id, m.contentRevision)
+        const key = kbKeys.pageContent(e.orgId, m.id)
+        const c = this.qc.getQueryData<PageContent>(key)
+        if (c) this.qc.setQueryData<PageContent>(key, { ...c, contentRevision: m.contentRevision })
+        const cur = this.pageMeta(e.orgId, m.id)
+        this.setPageMeta(e.orgId, { ...cur, ...m, pending: false, failed: undefined })
+        this.reapplyFor(m.id)
+        this.savedAt.set(m.id, Date.now())
+      },
+      rejected: (e, err) => {
+        const p = e.payload as ContentP
+        const sent = (e.sent ?? e.payload) as ContentP
+        if (err.code === 'stale_revision') {
+          // The server already treats a retry of this tab's own tree as saved;
+          // a stale answer means someone else's newer tree. Autosave pauses:
+          // nothing newer is ever written over.
+          const latest = (err.details?.content as Doc | undefined) ?? EMPTY_DOC
+          const latestRevision = Number(err.details?.contentRevision ?? 0)
+          const local = this.pendingContent(p.pageId) ?? sent.content
+          q.drop((x) => x.name === 'kb.UpdatePageContent' && x.target === p.pageId)
+          this.stale.set(p.pageId, { latest, latestRevision, local })
+          // Kept until resolved, so the notice comes back after a reload.
+          void this.outbox
+            .putConflict({ pageId: p.pageId, orgId: p.orgId, userId: e.userId, latest, latestRevision, local })
+            .catch(() => undefined)
+          this.notify()
+          return
+        }
+        this.saveErrors.set(p.pageId, kbErrorCopy(err))
+        this.notify()
+      },
+    })
+  }
+}
+
+// One data layer per query client (the app has one; tests make their own).
+const layers = new WeakMap<QueryClient, KbData>()
+
+export function kbFor(qc: QueryClient, opts?: KbDataOptions): KbData {
+  let k = layers.get(qc)
+  if (!k) {
+    k = new KbData(qc, opts)
+    layers.set(qc, k)
+  }
+  return k
+}

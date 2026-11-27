@@ -62,7 +62,9 @@ type Auditor interface {
 	Record(ctx context.Context, tx Tx, c *Call, kind string) error
 }
 
-// Hooks holds the step implementations. A nil field is a no-op.
+// Hooks holds the step implementations. A nil field is a no-op, except
+// Revisions, whose default runs the per-kind steps registered with
+// RegisterRevisions.
 type Hooks struct {
 	Guards    []Guard
 	Revisions Revisions
@@ -90,7 +92,7 @@ type noopAuditor struct{}
 
 func (h Hooks) withDefaults() Hooks {
 	if h.Revisions == nil {
-		h.Revisions = noop{}
+		h.Revisions = kindRevisions{}
 	}
 	if h.Versions == nil {
 		h.Versions = noop{}

@@ -1,0 +1,143 @@
+// React bindings of the KB data layer. Components read server state only
+// through these and the queries in this folder (AD-16: never fetch).
+
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMemo, useSyncExternalStore } from 'react'
+import { kbFor, kbKeys, type FolderRow, type KbData, type PageMetaRow, type TreeIds } from './kb'
+
+export function useKb(): KbData {
+  return kbFor(useQueryClient())
+}
+
+/** Re-renders on every change of the queue or of local KB state (save status, stale pages). */
+export function useKbVersion() {
+  const kb = useKb()
+  return useSyncExternalStore(
+    (fn) => kb.subscribe(fn),
+    () => kb.snapshot(),
+  )
+}
+
+/** A cached row, kept up to date; never fetched on its own (lists and reads seed it). */
+export function useRow<T>(key: readonly unknown[]): T | undefined {
+  return useQuery<T>({ queryKey: key, queryFn: skipToken, staleTime: Infinity }).data
+}
+
+export const useFolder = (orgId: string, id: string | undefined) => useRow<FolderRow>(kbKeys.folder(orgId, id ?? ''))
+export const usePageMeta = (orgId: string, id: string | undefined) => useRow<PageMetaRow>(kbKeys.pageMeta(orgId, id ?? ''))
+
+/** Re-renders whenever any cached KB row of the org changes. */
+function useOrgCacheVersion(orgId: string) {
+  const qc = useQueryClient()
+  return useSyncExternalStore(
+    (fn) =>
+      qc.getQueryCache().subscribe((ev) => {
+        const k = ev.query.queryKey
+        if (k[0] === 'kb' && k[1] === orgId && ev.type === 'updated') fn()
+      }),
+    () => cacheVersion(qc, orgId),
+  )
+}
+
+// A cheap fingerprint of the org's KB rows: their dataUpdatedAt values.
+function cacheVersion(qc: ReturnType<typeof useQueryClient>, orgId: string) {
+  let v = 0
+  for (const q of qc.getQueryCache().findAll({ queryKey: kbKeys.all(orgId) })) v = (v * 31 + q.state.dataUpdatedAt + q.state.dataUpdateCount) % 1_000_000_007
+  return v
+}
+
+export type TreeNode = {
+  kind: 'folder' | 'page'
+  id: string
+  name: string
+  parentId: string
+  depth: number
+  row: FolderRow | PageMetaRow
+}
+
+export type TreeModel = {
+  homeId: string
+  workspaceId: string
+  folders: Map<string, FolderRow>
+  pages: Map<string, PageMetaRow>
+  /** A folder's children: folders first, then pages, each alphabetical ignoring case. */
+  children(folderId: string): TreeNode[]
+  /** Folder names from Home (excluded) down to folderId. */
+  path(folderId: string): string[]
+}
+
+const byName = (a: { name: string; id: string }, b: { name: string; id: string }) =>
+  a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id)
+
+/** Builds the tree model from the cached rows (pure; tested). */
+export function buildTree(ids: TreeIds, folder: (id: string) => FolderRow | undefined, page: (id: string) => PageMetaRow | undefined): TreeModel {
+  const folders = new Map<string, FolderRow>()
+  const pages = new Map<string, PageMetaRow>()
+  for (const id of ids.folderIds) {
+    const f = folder(id)
+    if (f) folders.set(id, f)
+  }
+  for (const id of ids.pageIds) {
+    const p = page(id)
+    if (p) pages.set(id, p)
+  }
+  const kidsF = new Map<string, FolderRow[]>()
+  const kidsP = new Map<string, PageMetaRow[]>()
+  for (const f of folders.values()) if (f.parentId) kidsF.set(f.parentId, [...(kidsF.get(f.parentId) ?? []), f])
+  for (const p of pages.values()) kidsP.set(p.folderId, [...(kidsP.get(p.folderId) ?? []), p])
+  const depthOf = (id: string): number => {
+    let d = 0
+    const seen = new Set<string>()
+    for (let cur = folders.get(id); cur?.parentId && !seen.has(cur.id); cur = folders.get(cur.parentId)) {
+      seen.add(cur.id)
+      d++
+    }
+    return d
+  }
+  return {
+    homeId: ids.homeFolderId,
+    workspaceId: ids.workspaceId,
+    folders,
+    pages,
+    children(folderId) {
+      const depth = folderId === ids.homeFolderId ? 0 : depthOf(folderId)
+      const fs = [...(kidsF.get(folderId) ?? [])].sort(byName).map(
+        (f): TreeNode => ({ kind: 'folder', id: f.id, name: f.name, parentId: folderId, depth, row: f }),
+      )
+      const ps = [...(kidsP.get(folderId) ?? [])].sort(byName).map(
+        (p): TreeNode => ({ kind: 'page', id: p.id, name: p.name, parentId: folderId, depth, row: p }),
+      )
+      return [...fs, ...ps]
+    },
+    path(folderId) {
+      const out: string[] = []
+      const seen = new Set<string>()
+      for (let cur = folders.get(folderId); cur && cur.parentId && !seen.has(cur.id); cur = folders.get(cur.parentId)) {
+        seen.add(cur.id)
+        out.unshift(cur.name)
+      }
+      return out
+    },
+  }
+}
+
+/** The workspace's KB tree, kept up to date with every cached row. */
+export function useKbTree(orgId: string, wsId: string | undefined) {
+  const kb = useKb()
+  const qc = useQueryClient()
+  const tree = useQuery({ ...kb.treeQuery(orgId, wsId ?? ''), enabled: !!wsId })
+  const v = useOrgCacheVersion(orgId)
+  const model = useMemo(
+    () =>
+      // v changes with any cached row of the org, so the model is rebuilt.
+      tree.data && v >= 0
+        ? buildTree(
+            tree.data,
+            (id) => qc.getQueryData<FolderRow>(kbKeys.folder(orgId, id)),
+            (id) => qc.getQueryData<PageMetaRow>(kbKeys.pageMeta(orgId, id)),
+          )
+        : undefined,
+    [tree.data, v, orgId, qc],
+  )
+  return { query: tree, model }
+}

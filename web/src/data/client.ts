@@ -104,16 +104,25 @@ export type CommandResponse<T> = { result: T; session?: Session }
  * POST /api/v1/cmd/<name> with a fresh UUIDv7 commandId (or the given one,
  * for a retry) and the CSRF token.
  */
-export async function command<T>(name: string, payload: object, commandId: string = uuidv7()): Promise<CommandResponse<T>> {
+export async function command<T>(
+  name: string,
+  payload: object,
+  commandId: string = uuidv7(),
+  opts: { keepalive?: boolean } = {},
+): Promise<CommandResponse<T>> {
   let res: Response
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Tab-Id': tabId }
   if (csrfToken) headers['X-CSRF-Token'] = csrfToken
+  const request = JSON.stringify({ commandId, payload })
   try {
     res = await fetch(`/api/v1/cmd/${name}`, {
       method: 'POST',
       credentials: 'same-origin',
       headers,
-      body: JSON.stringify({ commandId, payload }),
+      body: request,
+      // A request sent while the tab closes (pagehide) may outlive the page;
+      // browsers cap keepalive bodies at 64 KiB (UTF-8 bytes).
+      keepalive: !!opts.keepalive && new TextEncoder().encode(request).byteLength < 60_000,
     })
   } catch {
     throw new ApiError(0, 'unavailable', 'network error')
@@ -136,3 +145,42 @@ export type OrgDetail = { id: string; name: string; mode?: 'solo' | 'team'; work
 
 export const getOrgs = (signal?: AbortSignal) => getJSON<{ orgs: OrgSummary[] }>('/api/v1/orgs', signal).then((r) => r.orgs)
 export const getOrg = (id: string, signal?: AbortSignal) => getJSON<OrgDetail>(`/api/v1/orgs/${encodeURIComponent(id)}`, signal)
+
+// ---- knowledge base ---------------------------------------------------------
+
+export type FolderJSON = {
+  id: string
+  workspaceId: string
+  parentId: string | null
+  name: string
+  isHome: boolean
+  revision: number
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+}
+
+export type PageMetaJSON = {
+  id: string
+  workspaceId: string
+  folderId: string
+  name: string
+  revision: number
+  contentRevision: number
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+}
+
+export type TreeJSON = { workspaceId: string; homeFolderId: string; folders: FolderJSON[]; pages: PageMetaJSON[] }
+export type PageJSON = PageMetaJSON & { content: unknown }
+
+const enc = encodeURIComponent
+
+/** GET /api/v1/o/{orgId}/w/{wsId}/tree: folders and page metadata, no content. */
+export const getTree = (orgId: string, wsId: string, signal?: AbortSignal) =>
+  getJSON<TreeJSON>(`/api/v1/o/${enc(orgId)}/w/${enc(wsId)}/tree`, signal)
+
+/** GET /api/v1/o/{orgId}/pages/{pageId}: metadata, content and both counters. */
+export const getPage = (orgId: string, pageId: string, signal?: AbortSignal) =>
+  getJSON<PageJSON>(`/api/v1/o/${enc(orgId)}/pages/${enc(pageId)}`, signal)

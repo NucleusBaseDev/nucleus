@@ -56,13 +56,14 @@ test.describe('first start', () => {
     await page.getByRole('button', { name: 'Open Nucleus' }).click()
 
     await expect(page).toHaveURL(new RegExp(`${fresh.baseURL}/o/[0-9a-f-]{36}$`))
-    await expect(page.getByRole('heading', { name: "Vipin's space" })).toBeFocused()
-    await expect(page.getByTestId('workspace-name')).toHaveText("Vipin's space")
-    await expect(page.getByTestId('kb-home')).toHaveText('Home')
-    await expect(page.getByText('A team', { exact: true })).toBeVisible()
+    // The new workspace's KB: Home is empty, with New page.
+    await expect(page.getByRole('heading', { name: 'Home is empty' })).toBeFocused()
+    await expect(page.getByTestId('kb-empty')).toContainText("Vipin's space")
+    await expect(page.getByTestId('kb-empty').getByRole('button', { name: 'New page' })).toBeVisible()
 
     const orgId = new URL(page.url()).pathname.split('/')[2]
     const org = await (await page.request.get(`${fresh.baseURL}/api/v1/orgs/${orgId}`)).json()
+    expect(org.mode).toBe('team')
     expect(org.workspaces).toHaveLength(1)
     expect(org.workspaces[0]).toMatchObject({ name: "Vipin's space", kbEnabled: true })
     expect(org.workspaces[0].homeFolderId).toMatch(/^[0-9a-f-]{36}$/)
@@ -105,8 +106,8 @@ test.describe('first start', () => {
     await page.keyboard.press('Enter')
     await expect(page.getByRole('heading', { name: 'Just you, or a team?' })).toBeFocused()
     await page.keyboard.press('Enter') // "Just me" is chosen; Enter continues
-    await expect(page.getByRole('heading', { name: 'Build' })).toBeFocused()
-    await expect(page.getByText('Just me', { exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Home is empty' })).toBeFocused()
+    await expect(page.getByTestId('kb-empty')).toContainText('Build')
 
     // A second org with the same name, any case, is refused.
     await page.goto(fresh.baseURL + '/new-org')

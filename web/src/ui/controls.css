@@ -70,6 +70,42 @@
   padding: 8px 10px;
 }
 
+/* Empty states (DESIGN Feedback → Empty states): centered, accent-soft tile, bold line + muted helper. */
+.empty-state {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  margin: 72px auto 0;
+  max-width: 380px;
+  text-align: center;
+}
+
+.empty-state-tile {
+  align-items: center;
+  background: var(--accent-soft);
+  border-radius: 11px;
+  color: var(--accent-ink);
+  display: grid;
+  height: 36px;
+  justify-items: center;
+  margin-bottom: var(--spacing-4);
+  width: 36px;
+}
+
+.empty-state-title {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.empty-state-text {
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.55;
+  margin: 6px 0 20px !important;
+}
+
 /* Light / Dark / System segmented switch (components: segmented control). */
 .theme-switch {
   background: var(--box);

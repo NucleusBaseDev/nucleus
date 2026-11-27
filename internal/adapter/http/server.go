@@ -17,6 +17,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
@@ -36,6 +37,8 @@ type Config struct {
 	// them only /healthz and the web app are served.
 	Dispatcher Dispatcher
 	Org        *org.Reader
+	// KB serves the knowledge-base reads; optional.
+	KB *kb.Reader
 	// Seen receives session use (the AD-30 side-effect sink); optional.
 	Seen SessionRecorder
 	// Now is the clock (tests); default time.Now.
@@ -74,7 +77,7 @@ func New(cfg Config) nethttp.Handler {
 		if now == nil {
 			now = time.Now
 		}
-		a := &api{d: cfg.Dispatcher, org: cfg.Org, seen: cfg.Seen, log: log, now: now, limit: newLimiter()}
+		a := &api{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, seen: cfg.Seen, log: log, now: now, limit: newLimiter()}
 		a.routes(mux)
 		h = a.gate(mux)
 	}

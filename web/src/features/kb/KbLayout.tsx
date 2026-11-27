@@ -1,0 +1,91 @@
+import { Navigate, useRouterState } from '@tanstack/react-router'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useKb, useKbTree, usePageMeta } from '../../data/kbHooks'
+import { useOrg, useSession } from '../../data/queries'
+import { AppFrame } from '../../ui/AppFrame'
+import { BrandedLoader } from '../../ui/BrandedLoader'
+import { useHeadingFocus } from '../../ui/focus'
+import { FolderIcon, PageIcon } from '../../ui/icons'
+import { KbContext, useKbActions, useKbContext } from './context'
+import { KbRail } from './KbRail'
+import './kb.css'
+
+/**
+ * Every screen inside an organization: the desktop frame (rail + content
+ * box) for its first workspace. Starts the command queue for the signed-in
+ * user, which replays anything the outbox kept.
+ */
+export function KbLayout({ orgId, children }: { orgId: string; children: ReactNode }) {
+  const org = useOrg(orgId)
+  const userId = useSession().data?.user?.id
+  const kb = useKb()
+  useEffect(() => {
+    if (userId) void kb.start(userId)
+  }, [kb, userId])
+
+  // The workspace of the open page; otherwise the first one.
+  const pageId = useRouterState({ select: (s) => (s.location.pathname.match(/\/page\/([^/]+)/) ?? [])[1] })
+  const pageWs = usePageMeta(orgId, pageId)?.workspaceId
+  const ws = org.data?.workspaces.find((w) => w.id === pageWs) ?? org.data?.workspaces[0]
+  const ctx = useMemo(() => (org.data && ws ? { orgId, org: org.data, ws } : null), [orgId, org.data, ws])
+
+  if (org.isPending) return <BrandedLoader />
+  if (!ctx) {
+    return (
+      <div className="kb-state" data-testid="route">
+        Not found or no access.
+      </div>
+    )
+  }
+  return (
+    <KbContext.Provider value={ctx}>
+      <AppFrame rail={<KbRail />}>
+        {ctx.ws.kbEnabled ? (
+          children
+        ) : (
+          <div className="kb-state" data-testid="kb-off">
+            Knowledge is off for {ctx.ws.name}.
+          </div>
+        )}
+      </AppFrame>
+    </KbContext.Provider>
+  )
+}
+
+/**
+ * /o/<orgId>: the workspace's most recently updated page, or the empty
+ * state with New page.
+ */
+export function KbLanding() {
+  const { orgId, ws } = useKbContext()
+  const { model, query } = useKbTree(orgId, ws.id)
+  const actions = useKbActions(model)
+  const ref = useRef<HTMLHeadingElement>(null)
+  useHeadingFocus(ref)
+  if (!model) return query.isError ? <div className="kb-state">Knowledge could not be loaded.</div> : <BrandedLoader />
+  let latest: { id: string; at: number } | undefined
+  for (const p of model.pages.values()) {
+    const at = Date.parse(p.updatedAt)
+    if (!p.failed && !p.pending && !Number.isNaN(at) && (!latest || at > latest.at)) latest = { id: p.id, at }
+  }
+  if (latest) return <Navigate to="/o/$orgId/page/$pageId" params={{ orgId, pageId: latest.id }} replace />
+  return (
+    <section className="empty-state" data-testid="kb-empty">
+      <span className="empty-state-tile" aria-hidden="true">
+        <PageIcon size={18} />
+      </span>
+      <h1 className="empty-state-title" ref={ref} tabIndex={-1}>
+        Home is empty
+      </h1>
+      <p className="empty-state-text">Pages and folders you create in {ws.name} show up here and in the rail.</p>
+      <div className="empty-state-actions">
+        <button type="button" className="btn-primary" onClick={() => actions.newPage(model.homeId)}>
+          <PageIcon size={16} /> New page
+        </button>
+        <button type="button" className="btn-ghost" onClick={() => actions.newFolder(model.homeId)}>
+          <FolderIcon size={16} /> New folder
+        </button>
+      </div>
+    </section>
+  )
+}

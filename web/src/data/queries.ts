@@ -1,5 +1,6 @@
 import { QueryClient, queryOptions, useQuery } from '@tanstack/react-query'
 import {
+  ApiError,
   command,
   getOrg,
   getOrgs,
@@ -11,6 +12,7 @@ import {
   type Session,
   type SessionUser,
 } from './client'
+import { kbFor } from './kb'
 
 export function createQueryClient() {
   return new QueryClient({
@@ -41,8 +43,11 @@ export const orgsQuery = queryOptions({
 
 export const useOrgs = () => useQuery(orgsQuery)
 
+// Not found and no access are answers, not failures: no retry.
+const retryUnlessRefused = (n: number, err: unknown) => !(err instanceof ApiError && err.status >= 400 && err.status < 500) && n < 1
+
 export const orgQuery = (id: string) =>
-  queryOptions({ queryKey: ['org', id], queryFn: ({ signal }) => getOrg(id, signal), staleTime: 30_000 })
+  queryOptions({ queryKey: ['org', id], queryFn: ({ signal }) => getOrg(id, signal), staleTime: 30_000, retry: retryUnlessRefused })
 
 export const useOrg = (id: string) => useQuery(orgQuery(id))
 
@@ -54,9 +59,14 @@ function signedIn(qc: QueryClient, s: Session | undefined): SessionUser {
   return s!.user!
 }
 
-/** The session is gone: forget everything cached (AD-16). */
+/**
+ * The session is gone (expired or revoked): forget everything cached and
+ * stop sending. The outbox is kept, so the same user's unsaved writes go
+ * out after signing in again.
+ */
 export function forgetSession(qc: QueryClient) {
   setCsrfToken(undefined)
+  kbFor(qc).queue.pause()
   qc.clear()
 }
 
@@ -74,9 +84,10 @@ export async function setupRoot(qc: QueryClient, token: string, password: string
   return signedIn(qc, res.session)
 }
 
-/** org.SignOut. Clears every cached query (AD-16) once the server agreed; on failure nothing changes. */
+/** org.SignOut. Clears every cached query and the outbox (AD-16) once the server agreed; on failure nothing changes. */
 export async function signOut(qc: QueryClient) {
   await command('org.SignOut', {})
+  await kbFor(qc).clear()
   forgetSession(qc)
 }
 

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	kbmod "github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
@@ -243,9 +244,9 @@ func (p orgFileSQL) InsertWorkspace(ctx context.Context, w org.Workspace) error 
 		return err
 	}
 	_, err := p.q.ExecContext(ctx,
-		`INSERT INTO folder (org_id, folder_id, kb_id, parent_id, name, is_home, created_by, created_at)
-		 VALUES (?, ?, ?, NULL, 'Home', 1, ?, ?)`,
-		p.orgID, w.HomeFolderID, w.KBID, w.CreatedBy, at)
+		`INSERT INTO folder (org_id, folder_id, kb_id, workspace_id, parent_id, name, name_fold, is_home, revision, created_by, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, NULL, 'Home', ?, 1, 1, ?, ?, ?)`,
+		p.orgID, w.HomeFolderID, w.KBID, w.ID, kbmod.FoldName("Home"), w.CreatedBy, at, at)
 	return err
 }
 

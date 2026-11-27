@@ -61,28 +61,75 @@ describe('guards', () => {
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()
   })
 
-  it('lands on the first organization', async () => {
-    serve({
-      '/api/v1/session': () => Response.json(signedIn),
-      '/api/v1/orgs': () => Response.json({ orgs: [{ id: ORG, name: "Vipin's space" }] }),
-      [`/api/v1/orgs/${ORG}`]: () =>
-        Response.json({
-          id: ORG,
-          name: "Vipin's space",
-          mode: 'solo',
-          workspaces: [{ id: 'w', name: "Vipin's space", kbEnabled: true, kbId: 'k', homeFolderId: 'h' }],
-        }),
-    })
+  const orgRoutes = (tree: object): Routes => ({
+    '/api/v1/session': () => Response.json(signedIn),
+    '/api/v1/orgs': () => Response.json({ orgs: [{ id: ORG, name: "Vipin's space" }] }),
+    [`/api/v1/orgs/${ORG}`]: () =>
+      Response.json({
+        id: ORG,
+        name: "Vipin's space",
+        mode: 'solo',
+        workspaces: [{ id: 'w', name: "Vipin's space", kbEnabled: true, kbId: 'k', homeFolderId: 'h' }],
+      }),
+    [`/api/v1/o/${ORG}/w/w/tree`]: () => Response.json(tree),
+  })
+  const home = { id: 'h', workspaceId: 'w', parentId: null, name: 'Home', isHome: true, revision: 1, createdBy: 'r', createdAt: 'x', updatedAt: 'x' }
+
+  it('lands on the first organization: an empty KB offers New page', async () => {
+    serve(orgRoutes({ workspaceId: 'w', homeFolderId: 'h', folders: [home], pages: [] }))
     renderAt('/')
-    expect(await screen.findByRole('heading', { name: "Vipin's space" })).toBeTruthy()
-    expect(screen.getByTestId('kb-home').textContent).toBe('Home')
-    expect(screen.getByRole('link', { name: 'Open the editor' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Home is empty' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'New page' })).toBeTruthy()
+    expect(screen.getByRole('navigation', { name: 'Workspace' })).toBeTruthy()
+    expect(screen.getByTestId('workspace-name').textContent).toBe("Vipin's space")
   })
 
-  it('routes deep links when signed in', async () => {
+  it('opens the most recently updated page', async () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    const page = (id: string, name: string, updatedAt: string) => ({
+      id,
+      workspaceId: 'w',
+      folderId: 'h',
+      name,
+      revision: 1,
+      contentRevision: 1,
+      createdBy: 'r',
+      createdAt: updatedAt,
+      updatedAt,
+    })
+    const calls = serve({
+      ...orgRoutes({
+        workspaceId: 'w',
+        homeFolderId: 'h',
+        folders: [home],
+        pages: [page('p-old', 'Older', '2026-11-01T00:00:00.000000000Z'), page('p-new', 'Newer', '2026-11-20T00:00:00.000000000Z')],
+      }),
+      [`/api/v1/o/${ORG}/pages/p-new`]: () => Response.json({ ...page('p-new', 'Newer', '2026-11-20T00:00:00.000000000Z'), content: { schemaVersion: 1, content: [] } }),
+    })
+    renderAt(`/o/${ORG}`)
+    expect(((await screen.findByRole('textbox', { name: 'Page name' })) as HTMLInputElement).value).toBe('Newer')
+    expect(screen.getByRole('treeitem', { name: 'Newer' }).getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('treeitem', { name: 'Older' }).getAttribute('aria-current')).toBeNull()
+    expect(calls.some((c) => c.url.endsWith('/pages/p-old'))).toBe(false)
+  })
+
+  it('redirects /editor into the organization', async () => {
+    serve(orgRoutes({ workspaceId: 'w', homeFolderId: 'h', folders: [home], pages: [] }))
+    renderAt('/editor')
+    expect(await screen.findByRole('heading', { name: 'Home is empty' })).toBeTruthy()
+  })
+
+  it('says not found for an organization that cannot be read', async () => {
     serve({ '/api/v1/session': () => Response.json(signedIn) })
     renderAt('/o/x/page/y')
-    expect((await screen.findByTestId('route')).textContent).toBe('Page y in organization x')
+    expect((await screen.findByTestId('route')).textContent).toBe('Not found or no access.')
   })
 })
 

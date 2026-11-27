@@ -69,6 +69,13 @@ var allowed = map[string][]string{
 	"archtest":   nil,
 }
 
+// forbiddenModuleEdges are domain-to-domain imports the spine rules out even
+// though both packages are in the "domain" node: kb reaches the workspace
+// and its KB through its own ports, never org internals (story 6).
+var forbiddenModuleEdges = map[string][]string{
+	"internal/kb": {"internal/org"},
+}
+
 // sqlOnlyInStore are import paths (and their subpackages) allowed only in store.
 var sqlOnlyInStore = []string{"database/sql", "modernc.org/sqlite"}
 
@@ -175,6 +182,10 @@ func check(module string, pkgs []pkg) []string {
 				out = append(out, fmt.Sprintf("forbidden edge %s -> %s: target is not in the spine source tree", p.dir, rel))
 				continue
 			}
+			if banned := forbiddenModuleEdges[p.dir]; contains(banned, rel) || containsPrefix(banned, rel) {
+				out = append(out, fmt.Sprintf("forbidden edge %s -> %s (a domain module reached into another's internals)", p.dir, rel))
+				continue
+			}
 			if to == from || contains(allowed[from], to) {
 				continue
 			}
@@ -187,6 +198,15 @@ func check(module string, pkgs []pkg) []string {
 func contains(list []string, s string) bool {
 	for _, v := range list {
 		if v == s {
+			return true
+		}
+	}
+	return false
+}
+
+func containsPrefix(list []string, s string) bool {
+	for _, v := range list {
+		if strings.HasPrefix(s, v+"/") {
 			return true
 		}
 	}
@@ -250,6 +270,8 @@ func TestForbiddenEdgeIsNamed(t *testing.T) {
 		"internal/kb/sql_test.go":     "package kb\n\nimport _ \"database/sql\"\n",
 		"internal/pipeline/bad_kb.go": "package pipeline\n\nimport _ \"" + mod + "/internal/kb\"\n",
 		"internal/stray/x.go":         "package stray\n",
+		"internal/org/o.go":           "package org\n",
+		"internal/kb/org.go":          "package kb\n\nimport _ \"" + mod + "/internal/org\"\n",
 		"internal/kb/testdata/t/t.go": "package t\n\nimport _ \"database/sql\"\n",
 	})
 	module, pkgs, err := load(root)
@@ -262,6 +284,7 @@ func TestForbiddenEdgeIsNamed(t *testing.T) {
 		"forbidden edge internal/pipeline -> internal/kb",
 		"internal/kb imports database/sql",
 		"package internal/stray is not in the spine source tree",
+		"forbidden edge internal/kb -> internal/org",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("violations missing %q; got:\n%s", want, got)

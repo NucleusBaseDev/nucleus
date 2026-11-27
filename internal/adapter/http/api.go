@@ -18,6 +18,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
@@ -43,6 +44,7 @@ const (
 type api struct {
 	d     Dispatcher
 	org   *org.Reader
+	kb    *kb.Reader
 	seen  SessionRecorder
 	log   *slog.Logger
 	now   func() time.Time
@@ -54,6 +56,10 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 	mux.HandleFunc("GET /api/v1/orgs", a.withSession(a.listOrgs))
 	mux.HandleFunc("GET /api/v1/orgs/{orgId}", a.withSession(a.getOrg))
 	mux.HandleFunc("POST /api/v1/cmd/{name}", a.command)
+	if a.kb != nil {
+		mux.HandleFunc("GET /api/v1/o/{orgId}/w/{wsId}/tree", a.withSession(a.getTree))
+		mux.HandleFunc("GET /api/v1/o/{orgId}/pages/{pageId}", a.withSession(a.getPage))
+	}
 }
 
 // gate answers `unavailable` on every /api/v1 route except the session and
@@ -211,6 +217,35 @@ func (a *api) getOrg(w nethttp.ResponseWriter, r *nethttp.Request, s requestSess
 		return
 	}
 	writeJSON(w, nethttp.StatusOK, o)
+}
+
+// getTree serves a workspace's KB tree: folders and page metadata, no
+// content.
+func (a *api) getTree(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	t, ok, err := a.kb.Tree(r.Context(), s.info.Actor(), r.PathValue("orgId"), r.PathValue("wsId"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "knowledge base not found"))
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, t)
+}
+
+// getPage serves one page: metadata, content and both counters.
+func (a *api) getPage(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	p, ok, err := a.kb.Page(r.Context(), s.info.Actor(), r.PathValue("orgId"), r.PathValue("pageId"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "page not found"))
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, p)
 }
 
 // ---- commands ---------------------------------------------------------------

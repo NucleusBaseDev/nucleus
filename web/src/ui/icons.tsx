@@ -122,3 +122,57 @@ export const BuildingIcon = (p: P) => (
     <path d="M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-4h4v4" />
   </Icon>
 )
+export const ChevronRightIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M9 6l6 6-6 6" />
+  </Icon>
+)
+export const ChevronDownIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M6 9l6 6 6-6" />
+  </Icon>
+)
+export const FolderIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z" />
+  </Icon>
+)
+export const FolderOpenIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M3 17V7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h6.5A2.5 2.5 0 0 1 20 9.5V10" />
+    <path d="M3.2 18.2L5.6 11.6A1.8 1.8 0 0 1 7.3 10.4h13.1a1.2 1.2 0 0 1 1.1 1.6l-2.3 6.1A1.8 1.8 0 0 1 17.5 19.3H4.3a1.2 1.2 0 0 1-1.1-1.1z" />
+  </Icon>
+)
+export const PageIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M7 3h7l4 4v14H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+    <path d="M14 3v4h4M9 12h6M9 16h4" />
+  </Icon>
+)
+export const PlusIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M12 5v14M5 12h14" />
+  </Icon>
+)
+export const MoreIcon = (p: P) => (
+  <Icon {...p}>
+    <circle cx="5" cy="12" r="1.2" />
+    <circle cx="12" cy="12" r="1.2" />
+    <circle cx="19" cy="12" r="1.2" />
+  </Icon>
+)
+export const MenuIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M4 7h16M4 12h16M4 17h16" />
+  </Icon>
+)
+export const CloseIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </Icon>
+)
+export const SignOutIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10" />
+  </Icon>
+)

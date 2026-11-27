@@ -177,6 +177,11 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 	if err != nil {
 		return nil, err
 	}
+	if f, ok := res.(Finalizer); ok {
+		if res, err = f.Finalize(ctx, tx); err != nil {
+			return nil, err
+		}
+	}
 
 	out, err := json.Marshal(res)
 	if err != nil {

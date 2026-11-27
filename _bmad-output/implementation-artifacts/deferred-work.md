@@ -13,3 +13,6 @@
 - source_spec: `_bmad-output/specs/spec-nucleus/stories/5-install-and-sign-in.md`
   summary: Reverse-proxy support (trusted forwarded headers for client IP, scheme and host) if Nucleus is ever deployed behind one.
   evidence: v0 serves HTTPS directly via autocert (story 12); behind a proxy all clients would share one rate-limit key and cookies would lack Secure.
+- source_spec: `_bmad-output/specs/spec-nucleus/stories/6-kb-folders-and-pages.md`
+  summary: Show pages and the tree read-only for users without an editor role (no editing, rename, move or New menus).
+  evidence: The UI never checks the role; harmless while v0 is root-only, needed once grants exist (multi-user milestone).

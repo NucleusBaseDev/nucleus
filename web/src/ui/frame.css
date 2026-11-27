@@ -1,0 +1,170 @@
+/* App frame (DESIGN Frame & navigation, Layout & Spacing). Tokens only. */
+.frame {
+  background: var(--room);
+  box-sizing: border-box;
+  display: flex;
+  gap: var(--spacing-frame-margin);
+  height: 100%;
+  min-height: 100%;
+  padding: var(--spacing-frame-margin);
+}
+
+/* components.rail: the floating rail, its own elevated rounded panel. */
+.rail {
+  background: var(--box);
+  border-radius: var(--rounded-box);
+  box-shadow: var(--shadow-box);
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-height: 0;
+  padding: 14px 12px 12px;
+  width: var(--spacing-rail-width);
+}
+
+.rail-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* components.content-box */
+.content-box {
+  background: var(--box);
+  border-radius: var(--rounded-box);
+  box-shadow: var(--shadow-box);
+  box-sizing: border-box;
+  color: var(--ink-2);
+  flex: 1;
+  min-width: 0;
+  outline: none;
+  overflow: auto;
+  padding: var(--spacing-box-pad-y) var(--spacing-box-pad-x);
+  position: relative;
+}
+
+.skip-link {
+  background: var(--box);
+  border-radius: var(--rounded-control);
+  color: var(--accent-text);
+  left: var(--spacing-4);
+  padding: var(--spacing-2) var(--spacing-3);
+  position: absolute;
+  top: -100px;
+  z-index: 10;
+}
+
+.skip-link:focus {
+  top: var(--spacing-4);
+}
+
+/* Icon-only ghost button: 32px drawn, 44px hit area. */
+.icon-btn {
+  align-items: center;
+  background: var(--control-surface, var(--box));
+  border: 0;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--control-border);
+  color: var(--faint-mark);
+  cursor: pointer;
+  display: inline-grid;
+  flex: none;
+  height: 32px;
+  justify-items: center;
+  padding: 0;
+  position: relative;
+  width: 32px;
+}
+
+.icon-btn::after {
+  content: '';
+  inset: -6px;
+  position: absolute;
+}
+
+.icon-btn[aria-pressed='true'],
+.icon-btn[data-state='open'] {
+  color: var(--accent);
+}
+
+/* ---- phone (below 600 px): content fills the screen ---------------------- */
+.frame-phone {
+  background: var(--phone-surface, var(--box));
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+}
+
+.frame-phone .content-box {
+  background: var(--phone-surface, var(--box));
+  border-radius: 0;
+  box-shadow: none;
+  padding: var(--spacing-4) var(--spacing-phone-margin) var(--spacing-6);
+}
+
+.phone-header {
+  align-items: center;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  flex: none;
+  gap: var(--spacing-3);
+  min-height: 56px;
+  padding: 0 var(--spacing-phone-margin);
+}
+
+.phone-brand {
+  display: inline-flex;
+}
+
+.phone-header > :last-child:not(.phone-brand) {
+  margin-left: auto;
+}
+
+.sheet-scrim {
+  background: var(--ink);
+  inset: 0;
+  opacity: 0.42;
+  position: fixed;
+  z-index: 40;
+}
+
+/* The rail as a sheet: the menu surface sliding over the screen. */
+.sheet.rail {
+  background: var(--menu);
+  border-radius: 0 26px 26px 0;
+  bottom: 0;
+  box-shadow: var(--shadow-menu);
+  left: 0;
+  max-width: 88vw;
+  overflow: auto;
+  position: fixed;
+  top: 0;
+  width: 300px;
+  z-index: 41;
+}
+
+.sheet-head {
+  align-items: center;
+  display: flex;
+  justify-content: flex-end;
+  padding-bottom: var(--spacing-2);
+}
+
+.sheet-grab {
+  display: none;
+}
+
+@media (forced-colors: active) {
+  .rail,
+  .content-box {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  .icon-btn {
+    border: 1px solid ButtonText;
+    box-shadow: none;
+  }
+}

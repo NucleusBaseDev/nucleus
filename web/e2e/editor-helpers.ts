@@ -1,34 +1,31 @@
 import { expect, type Page } from '@playwright/test'
-import { PROOF_STORAGE_KEY as STORAGE_KEY } from '../src/features/editor-proof/key.ts'
-export const BLOCK_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+import { createPage, firstOrg, type Doc, type DocNode } from './kb-helpers.ts'
 
-export interface Node {
-  type: string
-  attrs?: Record<string, unknown>
-  content?: Node[]
-  text?: string
-  marks?: { type: string; attrs?: Record<string, unknown> }[]
-}
-export interface Doc {
-  schemaVersion: number
-  content: Node[]
-}
+export type { Doc } from './kb-helpers.ts'
+export type Node = DocNode
+
+export const BLOCK_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
 export const EMPTY: Doc = { schemaVersion: 1, content: [{ type: 'paragraph' }] }
 
-/** Open /editor with this tree stored (the proof page reads local storage). */
+// The trees each page's editor sent with kb.UpdatePageContent, newest last.
+const sent = new WeakMap<Page, Doc[]>()
+
+/**
+ * Creates a KB page holding this tree and opens it. The trees the editor
+ * autosaves are recorded from its requests, so savedDoc sees exactly what
+ * the editor produced.
+ */
 export async function openEditor(page: Page, doc: Doc = EMPTY) {
-  await page.addInitScript(
-    ([key, value]) => {
-      // Only the first load of the test gets the seed; reloads keep what the page saved.
-      if (!sessionStorage.getItem('seeded')) {
-        localStorage.setItem(key, value)
-        sessionStorage.setItem('seeded', '1')
-      }
-    },
-    [STORAGE_KEY, JSON.stringify(doc)] as const,
-  )
-  await page.goto('/editor')
+  const org = await firstOrg(page.request)
+  const pageId = await createPage(page.request, org, { doc })
+  sent.set(page, [])
+  page.on('request', (req) => {
+    if (req.method() !== 'POST' || !req.url().endsWith('/api/v1/cmd/kb.UpdatePageContent')) return
+    const body = req.postDataJSON() as { payload: { pageId: string; content: Doc } }
+    if (body.payload.pageId === pageId) sent.get(page)?.push(body.payload.content)
+  })
+  await page.goto(`/o/${org.orgId}/page/${pageId}`)
   const editor = page.getByTestId('editor')
   await expect(editor).toBeVisible()
   return editor
@@ -41,14 +38,14 @@ export async function focusEnd(page: Page) {
   await page.keyboard.press('ControlOrMeta+End')
 }
 
-/** The tree the page saved once it contains `until` (local storage is written after typing pauses). */
+/** The newest tree the editor autosaved once it satisfies `until` (autosave runs after typing pauses). */
 export async function savedDoc(page: Page, until: (d: Doc) => boolean = () => true): Promise<Doc> {
   let doc: Doc | null = null
   await expect
     .poll(
-      async () => {
-        const raw = await page.evaluate((k) => localStorage.getItem(k), STORAGE_KEY)
-        doc = raw ? (JSON.parse(raw) as Doc) : null
+      () => {
+        const all = sent.get(page) ?? []
+        doc = all.length ? all[all.length - 1] : null
         return !!doc && until(doc)
       },
       { timeout: 5000 },

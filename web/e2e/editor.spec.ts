@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { BLOCK_ID_RE, blockIds, focusEnd, openEditor, savedDoc, slash, textOf, type Doc, type Node } from './editor-helpers.ts'
+import { SAMPLE_DOC } from './sample-doc.ts'
 
 const para = (text: string): Node => ({ type: 'paragraph', content: [{ type: 'text', text }] })
 const code = (text: string): Node => ({ type: 'codeBlock', attrs: { language: '' }, content: [{ type: 'text', text }] })
@@ -12,9 +13,8 @@ async function visibleHandles(page: Page) {
 }
 
 test.describe('editor', () => {
-  test('the proof page seeds a sample of every block on first open', async ({ page }) => {
-    await page.goto('/editor')
-    const editor = page.getByTestId('editor')
+  test('a page holding a sample of every block renders them all', async ({ page }) => {
+    const editor = await openEditor(page, SAMPLE_DOC)
     await expect(editor.locator('table')).toBeVisible()
     await expect(editor.locator('pre')).toContainText('export function greet')
     await expect(editor.locator('[data-callout]')).toHaveCount(2)
@@ -451,9 +451,11 @@ test.describe('editor', () => {
         dt.setData('text/plain', t)
         el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
       }, text)
-    const editor = await openEditor(page, doc(para('watch '), { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }] }))
+    // Stored trees are canonical (no trailing space), so the space is typed.
+    const editor = await openEditor(page, doc(para('watch'), { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }] }))
     await editor.locator('p').first().click()
     await page.keyboard.press('End')
+    await page.keyboard.type(' ')
     await paste(url)
     await expect(editor.locator('p').first()).toHaveText(`watch ${url}`)
     await expect(editor.locator('p').first().locator('a')).toHaveAttribute('href', url)
@@ -466,7 +468,7 @@ test.describe('editor', () => {
     expect(saved.content[1].content![0].content![0].type).toBe('paragraph')
   })
 
-  test('the editor content survives a reload (local storage)', async ({ page }) => {
+  test('the editor content survives a reload (saved to the server)', async ({ page }) => {
     const editor = await openEditor(page)
     await focusEnd(page)
     await page.keyboard.type('kept here')
@@ -477,8 +479,7 @@ test.describe('editor', () => {
 
   test('phone: the slash menu and toolbar work by touch, with no horizontal scroll', async ({ page }, info) => {
     test.skip(!isPhone(info.project.name), 'phone layout only')
-    await page.goto('/editor')
-    const editor = page.getByTestId('editor')
+    const editor = await openEditor(page, SAMPLE_DOC)
     await expect(editor.locator('table')).toBeVisible()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow).toBeLessThanOrEqual(0)
