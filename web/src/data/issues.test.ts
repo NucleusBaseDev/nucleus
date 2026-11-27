@@ -1,0 +1,315 @@
+import { QueryClient } from '@tanstack/react-query'
+import { describe, expect, it } from 'vitest'
+import type { Doc } from '../editor/schema/model'
+import { ApiError, type IssueJSON, type StatusJSON } from './client'
+import { groupIssues, issuesErrorCopy, issuesKeys, prefixProblem, suggestPrefix, titleProblem, type IdList, type IssueDetail, type IssueRow, type ProjectRow } from './issues'
+import { KbData } from './kb'
+import { MemoryOutbox } from './outbox'
+import type { Transport } from './queue'
+
+const ORG = '0198c9a0-0000-7000-8000-0000000000aa'
+const P = 'project-1'
+const now = '2026-11-27T10:00:00.000000000Z'
+
+type Call = { name: string; payload: Record<string, unknown>; commandId: string; resolve: (v: unknown) => void; reject: (e: unknown) => void }
+
+const tick = () => new Promise((r) => setTimeout(r, 0))
+
+const statuses: StatusJSON[] = [
+  { id: 'st-backlog', projectId: P, name: 'Backlog', category: 'backlog', rank: 'a0' },
+  { id: 'st-todo', projectId: P, name: 'Todo', category: 'unstarted', rank: 'a1' },
+  { id: 'st-prog', projectId: P, name: 'In progress', category: 'started', rank: 'a2' },
+  { id: 'st-review', projectId: P, name: 'Review', category: 'started', rank: 'a3' },
+  { id: 'st-done', projectId: P, name: 'Done', category: 'done', rank: 'a4' },
+]
+
+const project: ProjectRow = {
+  id: P,
+  workspaceId: 'ws',
+  name: 'Build',
+  keyPrefix: 'BLD',
+  revision: 1,
+  createdBy: 'u',
+  createdAt: now,
+  updatedAt: now,
+  openCount: 0,
+  statuses,
+  types: [{ id: 'ty-task', projectId: P, name: 'Task', rank: 'a0' }],
+}
+
+const issueJSON = (id: string, n: number, title: string, statusId = 'st-todo'): IssueJSON => ({
+  id,
+  projectId: P,
+  number: n,
+  key: `BLD-${n}`,
+  title,
+  statusId,
+  typeId: 'ty-task',
+  priority: 'none',
+  revision: 1,
+  contentRevision: 1,
+  createdBy: 'u',
+  createdAt: now,
+  updatedAt: now,
+  statusChangedAt: null,
+  doneAt: null,
+})
+
+function setup(outbox = new MemoryOutbox()) {
+  const qc = new QueryClient()
+  const calls: Call[] = []
+  const transport: Transport = (name, payload, commandId) => new Promise((resolve, reject) => calls.push({ name, payload, commandId, resolve, reject }))
+  const kb = new KbData(qc, { transport, outbox, retryDelays: [5], tabId: 'tab', locks: null })
+  qc.setQueryData(issuesKeys.project(ORG, P), project)
+  qc.setQueryData<IdList>(issuesKeys.issueList(ORG, P), { ids: [] })
+  const events: unknown[] = []
+  kb.issues.onEvent((e) => events.push(e))
+  return { qc, kb, issues: kb.issues, calls, events, outbox }
+}
+
+const row = (s: ReturnType<typeof setup>, id: string) => s.qc.getQueryData<IssueRow>(issuesKeys.issueRow(ORG, id))
+const ids = (s: ReturnType<typeof setup>) => s.qc.getQueryData<IdList>(issuesKeys.issueList(ORG, P))?.ids
+
+describe('issues data layer', () => {
+  it('shows a quick-added issue before the server answers, then fills in its key', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    const id = s.issues.createIssue(ORG, P, '  Fix login ')
+    // Visible at once, with a pending key, in the default status.
+    expect(ids(s)).toEqual([id])
+    expect(row(s, id)).toMatchObject({ title: 'Fix login', key: null, number: 0, pending: true, statusId: 'st-todo', typeId: 'ty-task' })
+    await tick()
+    expect(s.calls).toHaveLength(1)
+    expect(s.calls[0]).toMatchObject({ name: 'issues.CreateIssue', payload: { orgId: ORG, issueId: id, projectId: P, title: 'Fix login' } })
+
+    s.calls[0].resolve(issueJSON(id, 1, 'Fix login'))
+    await tick()
+    expect(row(s, id)).toMatchObject({ key: 'BLD-1', number: 1, pending: false })
+    // The by-key read is not seeded by rows: opening the issue fetches its description.
+    expect(s.qc.getQueryData(issuesKeys.issueKey(ORG, 'bld-1'))).toBeUndefined()
+    expect(s.events).toContainEqual({ kind: 'created', orgId: ORG, id, key: 'BLD-1', title: 'Fix login' })
+    expect(s.kb.queue.entries()).toHaveLength(0)
+  })
+
+  it('keeps keys in server order for creates in flight together', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    const a = s.issues.createIssue(ORG, P, 'A')
+    const b = s.issues.createIssue(ORG, P, 'B')
+    await tick()
+    expect(ids(s)).toEqual([b, a])
+    s.calls[1].resolve(issueJSON(b, 1, 'B'))
+    s.calls[0].resolve(issueJSON(a, 2, 'A'))
+    await tick()
+    expect([row(s, a)?.key, row(s, b)?.key]).toEqual(['BLD-2', 'BLD-1'])
+    const [todo] = groupIssues(statuses, [row(s, a)!, row(s, b)!]).filter((g) => g.issues.length)
+    expect(todo.issues.map((i) => i.key)).toEqual(['BLD-2', 'BLD-1'])
+  })
+
+  it('keeps a refused create as a failed row with Retry and Discard', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    const id = s.issues.createIssue(ORG, P, 'Fix login')
+    // A status change on the unconfirmed issue waits for it.
+    s.issues.setStatus(ORG, id, 'st-prog')
+    await tick()
+    expect(s.calls).toHaveLength(1)
+    s.calls[0].reject(new ApiError(403, 'forbidden', 'no'))
+    await tick()
+    expect(row(s, id)).toMatchObject({ pending: false, failed: 'You don’t have access to change this.' })
+    expect(s.events).toContainEqual(expect.objectContaining({ kind: 'rejected', id, title: 'Fix login', create: true }))
+    const failed = s.issues.failedFor(id)!
+    expect(failed.state).toBe('failed')
+
+    // Retry resends under the same commandId.
+    s.issues.retry(failed.commandId)
+    await tick()
+    expect(s.calls).toHaveLength(2)
+    expect(s.calls[1].commandId).toBe(s.calls[0].commandId)
+    expect(row(s, id)?.pending).toBe(true)
+    s.calls[1].reject(new ApiError(403, 'forbidden', 'no'))
+    await tick()
+
+    // Discard removes the row and the status change queued behind it.
+    s.issues.discard(s.issues.failedFor(id)!.commandId)
+    await tick()
+    expect(ids(s)).toEqual([])
+    expect(row(s, id)).toBeUndefined()
+    expect(s.kb.queue.entries()).toHaveLength(0)
+    expect(s.calls).toHaveLength(2)
+  })
+
+  it('snaps a refused status change back and says why', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.qc.setQueryData(issuesKeys.issueRow(ORG, 'i1'), { ...issueJSON('i1', 1, 'Fix login') })
+    s.issues.setStatus(ORG, 'i1', 'st-done')
+    expect(row(s, 'i1')?.statusId).toBe('st-done')
+    await tick()
+    s.calls[0].reject(new ApiError(400, 'validation', 'bad', { reason: 'status', valid: [] }))
+    await tick()
+    expect(row(s, 'i1')?.statusId).toBe('st-todo')
+    expect(s.events).toContainEqual(expect.objectContaining({ kind: 'rejected', id: 'i1', field: 'status', create: false, message: 'That status isn’t one of this project’s.' }))
+  })
+
+  it('retries a create lost to the network with the same commandId', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    const id = s.issues.createIssue(ORG, P, 'Offline')
+    await tick()
+    s.calls[0].reject(new ApiError(0, 'unavailable', 'network error'))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(s.calls).toHaveLength(2)
+    expect(s.calls[1].commandId).toBe(s.calls[0].commandId)
+    expect(row(s, id)?.pending).toBe(true)
+  })
+
+  it('creates a project through the queue and refuses a taken prefix leaving nothing behind', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.qc.setQueryData<IdList>(issuesKeys.projects(ORG, 'ws'), { ids: [P] })
+    const taken = s.issues.createProject(ORG, 'ws', 'Again', 'BLD')
+    await tick()
+    s.calls[0].reject(new ApiError(409, 'conflict', 'taken', { reason: 'prefix_taken' }))
+    await expect(taken).rejects.toMatchObject({ code: 'conflict' })
+    expect(s.kb.queue.entries()).toHaveLength(0)
+
+    const made = s.issues.createProject(ORG, 'ws', 'Ops', 'OPS')
+    await tick()
+    const pid = s.calls[1].payload.projectId as string
+    s.calls[1].resolve({ ...project, id: pid, name: 'Ops', keyPrefix: 'OPS' })
+    await expect(made).resolves.toMatchObject({ id: pid, keyPrefix: 'OPS' })
+    expect(s.qc.getQueryData<IdList>(issuesKeys.projects(ORG, 'ws'))?.ids).toEqual([P, pid])
+  })
+
+  it('pauses description autosave on a stale write until Reload', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.qc.setQueryData(issuesKeys.issueRow(ORG, 'i1'), { ...issueJSON('i1', 1, 'Fix login') })
+    ;(s.issues as unknown as { acked: Map<string, number> }).acked.set('i1', 1)
+    const d = (t: string): Doc => ({ schemaVersion: 1, content: [{ type: 'paragraph', attrs: { id: '0198c9a0-0000-7000-8000-000000000001' }, content: [{ type: 'text', text: t }] }] })
+    s.issues.updateDescription(ORG, 'i1', d('mine'))
+    await tick()
+    expect(s.calls[0].payload).toMatchObject({ issueId: 'i1', baseContentRevision: 1 })
+    s.calls[0].reject(new ApiError(409, 'stale_revision', 'stale', { contentRevision: 3, content: d('theirs') }))
+    await tick()
+    expect(s.issues.staleOf('i1')).toMatchObject({ latestRevision: 3, local: d('mine') })
+    expect((await s.outbox.conflicts()).map((c) => c.pageId)).toEqual(['issue:i1'])
+    s.issues.updateDescription(ORG, 'i1', d('more'))
+    await tick()
+    expect(s.calls).toHaveLength(1)
+    s.issues.reloadStale(ORG, 'i1')
+    expect(s.qc.getQueryData<IssueDetail>(issuesKeys.issueDetail(ORG, 'i1'))).toEqual({ description: d('theirs'), contentRevision: 3 })
+    s.issues.updateDescription(ORG, 'i1', d('again'))
+    await tick()
+    expect(s.calls[1].payload).toMatchObject({ baseContentRevision: 3 })
+  })
+  it('derives the open count from cached rows: creates and moves into and out of done, never twice', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    // Before the list is loaded: the server's count.
+    s.qc.setQueryData(issuesKeys.project(ORG, P), { ...project, openCount: 7 })
+    s.qc.removeQueries({ queryKey: issuesKeys.issueList(ORG, P) })
+    expect(s.issues.openCount(ORG, P)).toBe(7)
+    s.qc.setQueryData<IdList>(issuesKeys.issueList(ORG, P), { ids: ['i1'] })
+    s.qc.setQueryData(issuesKeys.issueRow(ORG, 'i1'), { ...issueJSON('i1', 1, 'One') })
+    expect(s.issues.openCount(ORG, P)).toBe(1)
+
+    const id = s.issues.createIssue(ORG, P, 'Two')
+    expect(s.issues.openCount(ORG, P)).toBe(2)
+    await tick()
+    // A refetch landing before the ack already lists the issue: still counted once.
+    s.qc.setQueryData<IdList>(issuesKeys.issueList(ORG, P), { ids: [id, 'i1'] })
+    s.calls[0].resolve(issueJSON(id, 2, 'Two'))
+    await tick()
+    expect(s.issues.openCount(ORG, P)).toBe(2)
+
+    s.issues.setStatus(ORG, 'i1', 'st-done')
+    expect(s.issues.openCount(ORG, P)).toBe(1)
+    await tick()
+    // Refused: the issue snaps back out of done and counts again.
+    s.calls[1].reject(new ApiError(403, 'forbidden', 'no'))
+    await tick()
+    expect(s.issues.openCount(ORG, P)).toBe(2)
+  })
+
+  it('reports a project create held on network retries, and forgets a closed dialog', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    let settled = false
+    void s.issues.createProject(ORG, 'ws', 'Ops', 'OPS', 'proj-x').then(
+      () => (settled = true),
+      () => (settled = true),
+    )
+    await tick()
+    expect(s.issues.projectCreate('proj-x')).toEqual({ queued: true, offline: false })
+    s.calls[0].reject(new ApiError(0, 'unavailable', 'network error'))
+    await tick()
+    expect(s.issues.projectCreate('proj-x')).toEqual({ queued: true, offline: true })
+    s.issues.retryNow()
+    await tick()
+    expect(s.calls).toHaveLength(2)
+    expect(s.calls[1].commandId).toBe(s.calls[0].commandId)
+    s.issues.forgetProjectCreate('proj-x')
+    s.calls[1].resolve({ ...project, id: 'proj-x', name: 'Ops', keyPrefix: 'OPS' })
+    await tick()
+    expect(settled).toBe(false)
+    expect(s.issues.projectCreate('proj-x').queued).toBe(false)
+  })
+
+  it('keeps a stale description’s local tree until resolved, across a restart', async () => {
+    const outbox = new MemoryOutbox()
+    const d = (t: string): Doc => ({ schemaVersion: 1, content: [{ type: 'paragraph', attrs: { id: '0198c9a0-0000-7000-8000-000000000001' }, content: [{ type: 'text', text: t }] }] })
+    const a = setup(outbox)
+    await a.kb.start('u')
+    a.qc.setQueryData(issuesKeys.issueRow(ORG, 'i1'), { ...issueJSON('i1', 1, 'Fix login') })
+    ;(a.issues as unknown as { acked: Map<string, number> }).acked.set('i1', 2)
+    a.issues.updateDescription(ORG, 'i1', d('mine'))
+    await tick()
+    a.calls[0].reject(new ApiError(409, 'stale_revision', 'stale', { contentRevision: 3, content: d('theirs') }))
+    await tick()
+    await a.kb.queue.idle()
+    expect(outbox.conflictRows.get('issue:i1')?.local).toEqual(d('mine'))
+
+    const b = setup(outbox)
+    await b.kb.start('u')
+    expect(b.issues.staleOf('i1')).toEqual({ latest: d('theirs'), latestRevision: 3, local: d('mine') })
+    // Not mistaken for a page conflict.
+    expect(b.kb.staleOf('issue:i1')).toBeUndefined()
+    b.issues.reloadStale(ORG, 'i1')
+    await tick()
+    expect(outbox.conflictRows.size).toBe(0)
+  })
+})
+
+describe('issue rules', () => {
+  it('suggests and checks key prefixes', () => {
+    expect(suggestPrefix('Build')).toBe('BLD')
+    expect(suggestPrefix('Home Lab')).toBe('HL')
+    expect(suggestPrefix('Life')).toBe('LIF')
+    expect(suggestPrefix('Ops')).toBe('OPS')
+    expect(suggestPrefix('9 lives')).toMatch(/^[A-Z]/)
+    expect(suggestPrefix('')).toBe('')
+    for (const p of ['BLD', 'AB', 'B2', 'ABCDEFGHIJ']) expect(prefixProblem(p)).toBeNull()
+    for (const p of ['B', 'bld', '1AB', 'AB-C', 'ABCDEFGHIJK']) expect(prefixProblem(p)).not.toBeNull()
+    expect(titleProblem('  ')).not.toBeNull()
+    expect(titleProblem('x'.repeat(501))).not.toBeNull()
+    expect(titleProblem('Fix login')).toBeNull()
+    // Trimmed like the server, U+0085 included.
+    expect(titleProblem('\u0085 \u0085')).not.toBeNull()
+    expect(issuesErrorCopy({ code: 'too_large' })).toBe('This description is too large to save.')
+  })
+
+  it('groups by status in category order, newest first, pending creates on top', () => {
+    const rows: IssueRow[] = [
+      { ...issueJSON('a', 1, 'a') },
+      { ...issueJSON('b', 3, 'b') },
+      { ...issueJSON('c', 2, 'c', 'st-done') },
+      { ...issueJSON('d', 0, 'd'), key: null, number: 0, pending: true },
+    ]
+    const g = groupIssues([...statuses].reverse(), rows)
+    expect(g.map((x) => x.status.name)).toEqual(['Backlog', 'Todo', 'In progress', 'Review', 'Done'])
+    expect(g[1].issues.map((i) => i.id)).toEqual(['d', 'b', 'a'])
+    expect(g[4].issues.map((i) => i.id)).toEqual(['c'])
+  })
+})

@@ -1,0 +1,474 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	msqlite "modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
+
+	"github.com/NucleusBaseDev/nucleus/internal/issues"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+)
+
+// Ports of internal/issues: the write port on one org file and the
+// read-side Store. Every read skips trashed rows and rows under a trashed
+// project or workspace.
+
+func init() {
+	RegisterPort(issues.PortIssues, func(q Querier, f pipeline.FileRef, _ *Manager) any {
+		return issuesSQL{q: q, orgID: f.OrgID}
+	})
+}
+
+type issuesSQL struct {
+	q     Querier
+	orgID string
+}
+
+var _ issues.Port = issuesSQL{}
+
+// liveProjectJoin restricts p (project) to live rows under a live workspace.
+const liveProjectJoin = `JOIN workspace w ON w.workspace_id = p.workspace_id AND w.trash_unit_id IS NULL`
+
+const projectCols = `p.project_id, p.workspace_id, p.name, p.key_prefix, p.next_number, p.revision,
+	p.created_by, p.created_at, p.updated_at,
+	(SELECT count(*) FROM issue i JOIN status s ON s.status_id = i.status_id
+	  WHERE i.project_id = p.project_id AND i.trash_unit_id IS NULL AND s.category <> '` + issues.CategoryDone + `')`
+
+func scanProject(sc interface{ Scan(...any) error }) (issues.Project, error) {
+	var p issues.Project
+	var created, updated string
+	if err := sc.Scan(&p.ID, &p.WorkspaceID, &p.Name, &p.KeyPrefix, &p.NextNumber, &p.Revision,
+		&p.CreatedBy, &created, &updated, &p.OpenCount); err != nil {
+		return p, err
+	}
+	var err error
+	if p.CreatedAt, err = parseTime(created); err != nil {
+		return p, err
+	}
+	p.UpdatedAt, err = parseTime(updated)
+	return p, err
+}
+
+const issueCols = `i.issue_id, i.project_id, i.number, p.key_prefix, i.title, i.status_id, i.type_id, i.priority,
+	i.revision, i.content_revision, i.created_by, i.created_at, i.updated_at, i.status_changed_at, i.done_at`
+
+// issueFrom selects live issues of live projects under live workspaces.
+const issueFrom = `FROM issue i JOIN project p ON p.project_id = i.project_id AND p.trash_unit_id IS NULL ` + liveProjectJoin
+
+func scanIssue(sc interface{ Scan(...any) error }, extra ...any) (issues.Issue, error) {
+	var i issues.Issue
+	var prefix, created, updated string
+	var changed, done sql.NullString
+	dest := append([]any{&i.ID, &i.ProjectID, &i.Number, &prefix, &i.Title, &i.StatusID, &i.TypeID, &i.Priority,
+		&i.Revision, &i.ContentRevision, &i.CreatedBy, &created, &updated, &changed, &done}, extra...)
+	if err := sc.Scan(dest...); err != nil {
+		return i, err
+	}
+	i.Key = issues.IssueKey(prefix, i.Number)
+	var err error
+	if i.CreatedAt, err = parseTime(created); err != nil {
+		return i, err
+	}
+	if i.UpdatedAt, err = parseTime(updated); err != nil {
+		return i, err
+	}
+	if i.StatusChangedAt, err = parseNullTime(changed); err != nil {
+		return i, err
+	}
+	i.DoneAt, err = parseNullTime(done)
+	return i, err
+}
+
+func parseNullTime(s sql.NullString) (*time.Time, error) {
+	if !s.Valid {
+		return nil, nil
+	}
+	t, err := parseTime(s.String)
+	if err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
+func nullTime(t *time.Time) any {
+	if t == nil {
+		return nil
+	}
+	return fmtTime(*t)
+}
+
+func (p issuesSQL) WorkspaceLive(ctx context.Context, workspaceID string) (bool, error) {
+	return workspaceLive(ctx, p.q, p.orgID, workspaceID)
+}
+
+func workspaceLive(ctx context.Context, q Querier, orgID, workspaceID string) (bool, error) {
+	var n int
+	err := q.QueryRowContext(ctx,
+		`SELECT count(*) FROM workspace WHERE org_id = ? AND workspace_id = ? AND trash_unit_id IS NULL`,
+		orgID, workspaceID).Scan(&n)
+	return n > 0, err
+}
+
+func readProject(ctx context.Context, q Querier, orgID, where string, args ...any) (issues.Project, bool, error) {
+	pr, err := scanProject(q.QueryRowContext(ctx,
+		`SELECT `+projectCols+` FROM project p `+liveProjectJoin+`
+		  WHERE p.org_id = ? AND p.trash_unit_id IS NULL AND `+where, append([]any{orgID}, args...)...))
+	if errors.Is(err, sql.ErrNoRows) {
+		return issues.Project{}, false, nil
+	}
+	return pr, err == nil, err
+}
+
+func (p issuesSQL) Project(ctx context.Context, id string) (issues.Project, bool, error) {
+	return readProject(ctx, p.q, p.orgID, `p.project_id = ?`, id)
+}
+
+func (p issuesSQL) ProjectIDUsed(ctx context.Context, id string) (bool, error) {
+	var n int
+	err := p.q.QueryRowContext(ctx, `SELECT count(*) FROM project WHERE project_id = ?`, id).Scan(&n)
+	return n > 0, err
+}
+
+func (p issuesSQL) PrefixTaken(ctx context.Context, prefix string) (bool, error) {
+	var n int
+	err := p.q.QueryRowContext(ctx, `SELECT count(*) FROM project WHERE org_id = ? AND key_prefix = ?`, p.orgID, prefix).Scan(&n)
+	return n > 0, err
+}
+
+// issuesUnique maps a unique index, named by the columns SQLite reports
+// for it, to the AD-18 conflict reason the handlers would have returned.
+var issuesUnique = map[string]string{
+	"project.org_id, project.key_prefix": "prefix_taken", // project_prefix
+	"project.project_id":                 "id_taken",     // primary key
+	"issue.issue_id":                     "id_taken",
+	"status.status_id":                   "id_taken",
+	"issue_type.type_id":                 "id_taken",
+}
+
+// issuesConstraintErr maps a unique or primary-key failure (by SQLite's
+// extended result code, then the index) to its AD-18 conflict.
+func issuesConstraintErr(err error) error {
+	var se *msqlite.Error
+	if err == nil || !errors.As(err, &se) ||
+		(se.Code() != sqlite3.SQLITE_CONSTRAINT_UNIQUE && se.Code() != sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY) {
+		return err
+	}
+	msg := se.Error()
+	cols := msg[strings.LastIndex(msg, "constraint failed: ")+len("constraint failed: "):]
+	cols, _, _ = strings.Cut(cols, " (")
+	reason, ok := issuesUnique[strings.TrimSpace(cols)]
+	if !ok {
+		return err
+	}
+	text := "the id names another item"
+	if reason == "prefix_taken" {
+		text = "the key prefix is already used"
+	}
+	return pipeline.Errorf(pipeline.CodeConflict, "%s", text).WithDetails(map[string]any{"reason": reason})
+}
+
+func (p issuesSQL) InsertProject(ctx context.Context, pr issues.Project, statuses []issues.Status, types []issues.IssueType) error {
+	if _, err := p.q.ExecContext(ctx,
+		`INSERT INTO project (org_id, project_id, workspace_id, name, key_prefix, next_number, revision, created_by, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, 1, 0, ?, ?, ?)`,
+		p.orgID, pr.ID, pr.WorkspaceID, pr.Name, pr.KeyPrefix, pr.CreatedBy, fmtTime(pr.CreatedAt), fmtTime(pr.UpdatedAt)); err != nil {
+		return issuesConstraintErr(err)
+	}
+	for _, s := range statuses {
+		if _, err := p.q.ExecContext(ctx,
+			`INSERT INTO status (org_id, status_id, project_id, name, category, rank) VALUES (?, ?, ?, ?, ?, ?)`,
+			p.orgID, s.ID, pr.ID, s.Name, s.Category, s.Rank); err != nil {
+			return issuesConstraintErr(err)
+		}
+	}
+	for _, t := range types {
+		if _, err := p.q.ExecContext(ctx,
+			`INSERT INTO issue_type (org_id, type_id, project_id, name, rank) VALUES (?, ?, ?, ?, ?)`,
+			p.orgID, t.ID, pr.ID, t.Name, t.Rank); err != nil {
+			return issuesConstraintErr(err)
+		}
+	}
+	return nil
+}
+
+func readStatuses(ctx context.Context, q Querier, orgID, projectID string) ([]issues.Status, error) {
+	rows, err := q.QueryContext(ctx,
+		`SELECT status_id, project_id, name, category, rank FROM status
+		  WHERE org_id = ? AND project_id = ? ORDER BY rank, status_id`, orgID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []issues.Status{}
+	for rows.Next() {
+		var s issues.Status
+		if err := rows.Scan(&s.ID, &s.ProjectID, &s.Name, &s.Category, &s.Rank); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+func readTypes(ctx context.Context, q Querier, orgID, projectID string) ([]issues.IssueType, error) {
+	rows, err := q.QueryContext(ctx,
+		`SELECT type_id, project_id, name, rank FROM issue_type
+		  WHERE org_id = ? AND project_id = ? ORDER BY rank, type_id`, orgID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []issues.IssueType{}
+	for rows.Next() {
+		var t issues.IssueType
+		if err := rows.Scan(&t.ID, &t.ProjectID, &t.Name, &t.Rank); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (p issuesSQL) Statuses(ctx context.Context, projectID string) ([]issues.Status, error) {
+	return readStatuses(ctx, p.q, p.orgID, projectID)
+}
+
+func (p issuesSQL) Types(ctx context.Context, projectID string) ([]issues.IssueType, error) {
+	return readTypes(ctx, p.q, p.orgID, projectID)
+}
+
+func (p issuesSQL) TakeNumber(ctx context.Context, projectID string) (int64, error) {
+	var n int64
+	err := p.q.QueryRowContext(ctx,
+		`UPDATE project SET next_number = next_number + 1
+		  WHERE org_id = ? AND project_id = ? RETURNING next_number - 1`, p.orgID, projectID).Scan(&n)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("sqlite: no project %s", projectID)
+	}
+	return n, err
+}
+
+func (p issuesSQL) Issue(ctx context.Context, id string) (issues.Issue, bool, error) {
+	i, err := scanIssue(p.q.QueryRowContext(ctx,
+		`SELECT `+issueCols+` `+issueFrom+` WHERE i.org_id = ? AND i.issue_id = ? AND i.trash_unit_id IS NULL`, p.orgID, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return issues.Issue{}, false, nil
+	}
+	return i, err == nil, err
+}
+
+func (p issuesSQL) IssueIDUsed(ctx context.Context, id string) (bool, error) {
+	var n int
+	err := p.q.QueryRowContext(ctx, `SELECT count(*) FROM issue WHERE issue_id = ?`, id).Scan(&n)
+	return n > 0, err
+}
+
+func (p issuesSQL) InsertIssue(ctx context.Context, i issues.Issue, description json.RawMessage) error {
+	_, err := p.q.ExecContext(ctx,
+		`INSERT INTO issue (org_id, issue_id, project_id, number, title, description, status_id, type_id, priority,
+		                    revision, content_revision, status_changed_at, done_at, created_by, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?)`,
+		p.orgID, i.ID, i.ProjectID, i.Number, i.Title, string(description), i.StatusID, i.TypeID, i.Priority,
+		nullTime(i.StatusChangedAt), nullTime(i.DoneAt), i.CreatedBy, fmtTime(i.CreatedAt), fmtTime(i.UpdatedAt))
+	return issuesConstraintErr(err)
+}
+
+func (p issuesSQL) Description(ctx context.Context, id string) (json.RawMessage, int64, bool, error) {
+	var content string
+	var rev int64
+	err := p.q.QueryRowContext(ctx,
+		`SELECT i.description, i.content_revision `+issueFrom+` WHERE i.org_id = ? AND i.issue_id = ? AND i.trash_unit_id IS NULL`,
+		p.orgID, id).Scan(&content, &rev)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, 0, false, nil
+	}
+	if err != nil {
+		return nil, 0, false, err
+	}
+	return json.RawMessage(content), rev, true, nil
+}
+
+func (p issuesSQL) exec(ctx context.Context, query string, args ...any) error {
+	res, err := p.q.ExecContext(ctx, query, args...)
+	if err != nil {
+		return issuesConstraintErr(err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n != 1 {
+		return fmt.Errorf("sqlite: issues update changed %d rows", n)
+	}
+	return nil
+}
+
+func (p issuesSQL) SetTitle(ctx context.Context, id, title string) error {
+	return p.exec(ctx, `UPDATE issue SET title = ? WHERE org_id = ? AND issue_id = ?`, title, p.orgID, id)
+}
+
+func (p issuesSQL) SetStatus(ctx context.Context, id, statusID string, changedAt, doneAt *time.Time) error {
+	return p.exec(ctx, `UPDATE issue SET status_id = ?, status_changed_at = ?, done_at = ? WHERE org_id = ? AND issue_id = ?`,
+		statusID, nullTime(changedAt), nullTime(doneAt), p.orgID, id)
+}
+
+func (p issuesSQL) SetDescription(ctx context.Context, id string, content json.RawMessage) error {
+	return p.exec(ctx, `UPDATE issue SET description = ? WHERE org_id = ? AND issue_id = ?`, string(content), p.orgID, id)
+}
+
+func (p issuesSQL) Bump(ctx context.Context, kind, id string, content bool, at time.Time) error {
+	switch kind {
+	case issues.KindProject:
+		return p.exec(ctx, `UPDATE project SET revision = revision + 1, updated_at = ? WHERE org_id = ? AND project_id = ?`,
+			fmtTime(at), p.orgID, id)
+	case issues.KindIssue:
+		inc := 0
+		if content {
+			inc = 1
+		}
+		return p.exec(ctx,
+			`UPDATE issue SET revision = revision + 1, content_revision = content_revision + ?, updated_at = ?
+			  WHERE org_id = ? AND issue_id = ?`, inc, fmtTime(at), p.orgID, id)
+	}
+	return fmt.Errorf("sqlite: no issues item kind %q", kind)
+}
+
+// ---- read side --------------------------------------------------------------
+
+// IssuesStore is issues.Store over the file manager.
+type IssuesStore struct{ m *Manager }
+
+// NewIssuesStore returns the issues module's read-side store.
+func NewIssuesStore(m *Manager) IssuesStore { return IssuesStore{m} }
+
+var _ issues.Store = IssuesStore{}
+
+// read runs fn on a read snapshot of the org file; a missing file reads as
+// nothing found.
+func (s IssuesStore) read(ctx context.Context, orgID string, fn func(Querier) error) error {
+	err := s.m.Read(ctx, pipeline.OrgFile(orgID), fn)
+	var pe *pipeline.Error
+	if errors.As(err, &pe) && pe.Code == pipeline.CodeNotFound {
+		return nil
+	}
+	return err
+}
+
+func (s IssuesStore) WorkspaceLive(ctx context.Context, orgID, workspaceID string) (bool, error) {
+	var live bool
+	err := s.read(ctx, orgID, func(q Querier) (err error) {
+		live, err = workspaceLive(ctx, q, orgID, workspaceID)
+		return err
+	})
+	return live, err
+}
+
+func (s IssuesStore) Projects(ctx context.Context, orgID, workspaceID, after string, limit int) ([]issues.Project, error) {
+	var out []issues.Project
+	err := s.read(ctx, orgID, func(q Querier) error {
+		rows, err := q.QueryContext(ctx,
+			`SELECT `+projectCols+` FROM project p `+liveProjectJoin+`
+			  WHERE p.org_id = ? AND p.workspace_id = ? AND p.trash_unit_id IS NULL
+			    AND (? = '' OR (p.created_at, p.project_id) > (SELECT created_at, project_id FROM project WHERE project_id = ?))
+			  ORDER BY p.created_at, p.project_id LIMIT ?`, orgID, workspaceID, after, after, limit)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			pr, err := scanProject(rows)
+			if err != nil {
+				return err
+			}
+			out = append(out, pr)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
+func (s IssuesStore) Project(ctx context.Context, orgID, projectID string) (pr issues.Project, ok bool, err error) {
+	err = s.read(ctx, orgID, func(q Querier) error {
+		pr, ok, err = readProject(ctx, q, orgID, `p.project_id = ?`, projectID)
+		return err
+	})
+	return pr, ok, err
+}
+
+func (s IssuesStore) ProjectByPrefix(ctx context.Context, orgID, prefix string) (pr issues.Project, ok bool, err error) {
+	err = s.read(ctx, orgID, func(q Querier) error {
+		pr, ok, err = readProject(ctx, q, orgID, `p.key_prefix = ?`, prefix)
+		return err
+	})
+	return pr, ok, err
+}
+
+func (s IssuesStore) Statuses(ctx context.Context, orgID, projectID string) (out []issues.Status, err error) {
+	err = s.read(ctx, orgID, func(q Querier) error {
+		out, err = readStatuses(ctx, q, orgID, projectID)
+		return err
+	})
+	return out, err
+}
+
+func (s IssuesStore) Types(ctx context.Context, orgID, projectID string) (out []issues.IssueType, err error) {
+	err = s.read(ctx, orgID, func(q Querier) error {
+		out, err = readTypes(ctx, q, orgID, projectID)
+		return err
+	})
+	return out, err
+}
+
+func (s IssuesStore) Issues(ctx context.Context, orgID, projectID string, before int64, limit int) ([]issues.Issue, error) {
+	var out []issues.Issue
+	err := s.read(ctx, orgID, func(q Querier) error {
+		bound := before
+		if bound <= 0 {
+			bound = 1 << 62
+		}
+		rows, err := q.QueryContext(ctx,
+			`SELECT `+issueCols+` `+issueFrom+`
+			  WHERE i.org_id = ? AND i.project_id = ? AND i.trash_unit_id IS NULL AND i.number < ?
+			  ORDER BY i.number DESC LIMIT ?`, orgID, projectID, bound, limit)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			i, err := scanIssue(rows)
+			if err != nil {
+				return err
+			}
+			out = append(out, i)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
+func (s IssuesStore) IssueByNumber(ctx context.Context, orgID, projectID string, number int64) (issues.IssueDetail, bool, error) {
+	var d issues.IssueDetail
+	found := false
+	err := s.read(ctx, orgID, func(q Querier) error {
+		var content string
+		i, err := scanIssue(q.QueryRowContext(ctx,
+			`SELECT `+issueCols+`, i.description `+issueFrom+`
+			  WHERE i.org_id = ? AND i.project_id = ? AND i.number = ? AND i.trash_unit_id IS NULL`, orgID, projectID, number),
+			&content)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		d = issues.IssueDetail{Issue: i, Description: json.RawMessage(content)}
+		found = true
+		return nil
+	})
+	return d, found, err
+}

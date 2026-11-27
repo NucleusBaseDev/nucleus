@@ -184,3 +184,60 @@ export const getTree = (orgId: string, wsId: string, signal?: AbortSignal) =>
 /** GET /api/v1/o/{orgId}/pages/{pageId}: metadata, content and both counters. */
 export const getPage = (orgId: string, pageId: string, signal?: AbortSignal) =>
   getJSON<PageJSON>(`/api/v1/o/${enc(orgId)}/pages/${enc(pageId)}`, signal)
+
+// ---- projects and issues ----------------------------------------------------
+
+export type StatusCategory = 'backlog' | 'unstarted' | 'started' | 'done'
+
+export type StatusJSON = { id: string; projectId: string; name: string; category: StatusCategory; rank: string }
+export type IssueTypeJSON = { id: string; projectId: string; name: string; rank: string }
+
+export type ProjectJSON = {
+  id: string
+  workspaceId: string
+  name: string
+  keyPrefix: string
+  revision: number
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+  openCount: number
+}
+
+export type IssueJSON = {
+  id: string
+  projectId: string
+  number: number
+  key: string
+  title: string
+  statusId: string
+  typeId: string
+  priority: string
+  revision: number
+  contentRevision: number
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+  statusChangedAt: string | null
+  doneAt: string | null
+}
+
+export type IssueDetailJSON = IssueJSON & { description: unknown }
+
+export type ProjectListJSON = { projects: ProjectJSON[]; nextCursor?: string }
+export type IssueListJSON = { project: ProjectJSON; statuses: StatusJSON[]; types: IssueTypeJSON[]; issues: IssueJSON[]; nextCursor?: string }
+export type IssueViewJSON = { issue: IssueDetailJSON; project: ProjectJSON; statuses: StatusJSON[]; types: IssueTypeJSON[] }
+
+const page = (cursor?: string) => (cursor ? `?cursor=${enc(cursor)}` : '')
+
+/** GET /api/v1/o/{orgId}/w/{wsId}/projects: one page of the workspace's projects. */
+export const getProjects = (orgId: string, wsId: string, cursor?: string, signal?: AbortSignal) =>
+  getJSON<ProjectListJSON>(`/api/v1/o/${enc(orgId)}/w/${enc(wsId)}/projects${page(cursor)}`, signal)
+
+/** GET /api/v1/o/{orgId}/projects/{projectId}/issues: one page of issues (newest first) with statuses and types. */
+export const getIssues = (orgId: string, projectId: string, cursor?: string, signal?: AbortSignal) =>
+  getJSON<IssueListJSON>(`/api/v1/o/${enc(orgId)}/projects/${enc(projectId)}/issues${page(cursor)}`, signal)
+
+/** GET /api/v1/o/{orgId}/issue/{KEY}: one issue by key (case-insensitive) with its description. */
+export const getIssueByKey = (orgId: string, key: string, signal?: AbortSignal) =>
+  getJSON<IssueViewJSON>(`/api/v1/o/${enc(orgId)}/issue/${enc(key)}`, signal)

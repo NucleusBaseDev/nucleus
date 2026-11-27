@@ -6,6 +6,7 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
 import type { Doc } from '../editor/schema/model'
 import { ApiError, command, getPage, getTree, newId, tabId, type FolderJSON, type PageMetaJSON } from './client'
+import { ISSUE_CONFLICT, IssuesData } from './issues'
 import { idbOutbox, type Outbox, type OutboxEntry } from './outbox'
 import { CommandQueue, webLocks, type TabLocks, type Transport } from './queue'
 
@@ -115,6 +116,8 @@ type ContentP = { orgId: string; pageId: string; content: Doc }
 
 export class KbData {
   readonly queue: CommandQueue
+  /** Projects and issues share the one queue (AD-16). */
+  readonly issues: IssuesData
   /** Per page: the content_revision this tab's tree is based on (last acknowledged). */
   private acked = new Map<string, number>()
   private stale = new Map<string, Stale>()
@@ -140,6 +143,7 @@ export class KbData {
       maxServerRetries: opts.maxServerRetries,
     })
     this.registerHandlers()
+    this.issues = new IssuesData(qc, this.queue, this.outbox)
     this.queue.subscribe(() => this.notify())
     // Back online: waiting commands go now rather than at their next backoff.
     if (typeof window !== 'undefined') window.addEventListener('online', () => this.queue.retryNow())
@@ -178,11 +182,12 @@ export class KbData {
       this.userId = userId
       try {
         for (const c of await this.outbox.conflicts()) {
-          if (c.userId === userId) this.stale.set(c.pageId, { latest: c.latest as Doc, latestRevision: c.latestRevision, local: c.local as Doc })
+          if (c.userId === userId && !c.pageId.startsWith(ISSUE_CONFLICT)) this.stale.set(c.pageId, { latest: c.latest as Doc, latestRevision: c.latestRevision, local: c.local as Doc })
         }
       } catch {
         // No stored conflicts to show.
       }
+      await this.issues.load(userId)
       this.notify()
     }
     return this.queue.start(userId)
@@ -206,6 +211,7 @@ export class KbData {
     this.stale.clear()
     this.saveErrors.clear()
     this.savedAt.clear()
+    this.issues.clear()
     this.notify()
   }
 

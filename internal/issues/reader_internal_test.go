@@ -1,0 +1,53 @@
+package issues
+
+import (
+	"context"
+	"testing"
+	"uuid"
+
+	"github.com/NucleusBaseDev/nucleus/internal/access"
+)
+
+// limitStore records the limits the Reader asks the store for.
+type limitStore struct {
+	Store
+	limits []int
+}
+
+func (s *limitStore) WorkspaceLive(context.Context, string, string) (bool, error) { return true, nil }
+func (s *limitStore) Projects(_ context.Context, _, _, _ string, limit int) ([]Project, error) {
+	s.limits = append(s.limits, limit)
+	return nil, nil
+}
+func (s *limitStore) Project(context.Context, string, string) (Project, bool, error) {
+	return Project{}, true, nil
+}
+func (s *limitStore) Statuses(context.Context, string, string) ([]Status, error) { return nil, nil }
+func (s *limitStore) Types(context.Context, string, string) ([]IssueType, error) { return nil, nil }
+func (s *limitStore) Issues(_ context.Context, _, _ string, _ int64, limit int) ([]Issue, error) {
+	s.limits = append(s.limits, limit)
+	return nil, nil
+}
+
+func TestLimitIsCapped(t *testing.T) {
+	s := &limitStore{}
+	r := NewReader(s)
+	a := access.RootActor(uuid.NewV7().String())
+	id := uuid.NewV7().String()
+	if _, ok, err := r.Projects(context.Background(), a, id, id, "", MaxPageSize*10); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if _, ok, err := r.Issues(context.Background(), a, id, id, "", MaxPageSize+1); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if _, _, err := r.Issues(context.Background(), a, id, id, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	// One more than the page, to tell whether a next page exists.
+	want := []int{MaxPageSize + 1, MaxPageSize + 1, DefaultPageSize + 1}
+	for i, l := range s.limits {
+		if l != want[i] {
+			t.Fatalf("limits = %v, want %v", s.limits, want)
+		}
+	}
+}

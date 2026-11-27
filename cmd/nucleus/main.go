@@ -22,6 +22,7 @@ import (
 	"time"
 
 	httpadapter "github.com/NucleusBaseDev/nucleus/internal/adapter/http"
+	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
@@ -184,7 +185,8 @@ func serve(args []string, stdout, stderr io.Writer) error {
 	srv := &nethttp.Server{
 		Handler: httpadapter.New(httpadapter.Config{
 			Logger: log, Dispatcher: d, Org: org.NewReader(orgStore), Seen: sink,
-			KB: kb.NewReader(sqlite.NewKBStore(store)),
+			KB:     kb.NewReader(sqlite.NewKBStore(store)),
+			Issues: issues.NewReader(sqlite.NewIssuesStore(store)),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,

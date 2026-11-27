@@ -1,0 +1,854 @@
+/* Projects and issues (DESIGN Frame → project dropdown, Issue atoms, Board & list → List, Issue view, Feedback → Completion). Tokens only. */
+
+kbd {
+  background: var(--kbd);
+  border-radius: var(--rounded-kbd);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--muted);
+  display: inline-grid;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1;
+  min-width: 18px;
+  padding: 3px 5px;
+  place-items: center;
+}
+
+/* ---- project tile and rail dropdown ------------------------------------------ */
+.project-tile {
+  background: var(--pc);
+  border-radius: 7px;
+  display: inline-block;
+  flex: none;
+  position: relative;
+}
+
+.project-tile:not([data-dashed]) {
+  background: none;
+}
+
+.project-tile:not([data-dashed])::before {
+  background: var(--pc);
+  border-radius: inherit;
+  content: '';
+  inset: 0;
+  opacity: 0.16;
+  position: absolute;
+}
+
+.project-tile:not([data-dashed])::after {
+  background: var(--pc);
+  border-radius: 50%;
+  content: '';
+  height: 38%;
+  left: 31%;
+  position: absolute;
+  top: 31%;
+  width: 38%;
+}
+
+.project-tile[data-dashed] {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--pc);
+  opacity: 0.85;
+}
+
+.project-dropdown {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--rounded-control);
+  color: var(--ink-2);
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: 10px;
+  margin: 10px 0 4px;
+  min-height: var(--spacing-touch-min);
+  padding: 6px 10px;
+  text-align: left;
+  width: 100%;
+}
+
+.project-dropdown[data-current] {
+  background: var(--wash-active);
+  box-shadow: var(--shadow-subtle-nav-active);
+}
+
+.project-dropdown > svg {
+  color: var(--state-mark);
+  flex: none;
+}
+
+.project-dropdown-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.project-dropdown-name {
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-dropdown[data-current] .project-dropdown-name {
+  color: var(--active-ink);
+}
+
+.project-dropdown-meta,
+.project-item-key {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  letter-spacing: var(--type-meta-mono-tracking);
+}
+
+.project-menu {
+  min-width: 232px;
+}
+
+.project-item-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-item[aria-current='page'] {
+  background: var(--accent-soft);
+}
+
+.project-item-check {
+  color: var(--accent-text);
+  display: inline-flex;
+}
+
+.project-item-check svg {
+  color: inherit;
+}
+
+.menu-sep {
+  background: var(--hairline);
+  height: 1px;
+  margin: 4px 6px;
+}
+
+/* ---- new project dialog ------------------------------------------------------ */
+.new-project {
+  width: 400px;
+}
+
+.new-project-title {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+.new-project-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.field-label {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 650;
+  margin: var(--spacing-2) 0 6px;
+}
+
+.field-input {
+  background: var(--control-surface, var(--box));
+  border: 1px solid var(--control-border);
+  border-radius: var(--rounded-control);
+  box-sizing: border-box;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  min-height: var(--spacing-touch-min);
+  padding: 0 12px;
+  width: 100%;
+}
+
+.field-input:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.field-mono {
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+}
+
+.field-help {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  margin: 6px 0 0;
+}
+
+.field-error {
+  color: var(--danger);
+  font-size: var(--type-small-size);
+  margin: 6px 0 0;
+}
+
+.dialog-actions {
+  display: flex;
+  gap: var(--spacing-3);
+  justify-content: flex-end;
+  margin-top: var(--spacing-5);
+}
+
+/* ---- status icon, button and menu -------------------------------------------- */
+.status-icon {
+  display: block;
+  flex: none;
+}
+
+.status-icon[data-category='backlog'] {
+  color: var(--status-backlog);
+}
+
+.status-icon[data-category='unstarted'] {
+  color: var(--status-todo);
+}
+
+.status-icon[data-category='started'] {
+  color: var(--status-progress);
+}
+
+/* The filled done tick carries the special tick glow on rows and in the issue view. */
+.status-icon[data-category='done'] {
+  color: var(--status-done);
+}
+
+.status-btn .status-icon[data-category='done'],
+.status-glyph .status-icon[data-category='done'] {
+  filter: var(--filter-special-tick);
+}
+
+.group-head .status-icon,
+.status-menu .status-icon {
+  filter: none;
+}
+
+.status-btn {
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  display: inline-grid;
+  flex: none;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  position: relative;
+  width: 28px;
+}
+
+.status-btn::after {
+  content: '';
+  inset: -8px;
+  position: absolute;
+}
+
+.status-btn:hover,
+.status-btn[data-state='open'] {
+  background: var(--group-header);
+}
+
+.status-glyph {
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+}
+
+/* Completion celebration: the icon pulses with the special glow (~600 ms), then settles to the glowing tick. */
+.status-btn[data-celebrate],
+.attr-status[data-celebrate] .status-glyph {
+  animation: celebrate 600ms ease-out;
+}
+
+@keyframes celebrate {
+  0% {
+    box-shadow: none;
+    transform: scale(0.85);
+  }
+
+  50% {
+    box-shadow: var(--shadow-special-pulse);
+    transform: scale(1.12);
+  }
+
+  100% {
+    box-shadow: none;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-btn[data-celebrate],
+  .attr-status[data-celebrate] .status-glyph {
+    animation: none;
+  }
+}
+
+.status-item {
+  min-width: 180px;
+}
+
+.status-item-check {
+  color: var(--accent-text);
+  display: inline-flex;
+  margin-left: auto;
+}
+
+.status-item-check svg {
+  color: inherit;
+}
+
+/* ---- project list ------------------------------------------------------------- */
+.project {
+  margin: 0 auto;
+  max-width: 920px;
+}
+
+.project-eyebrow {
+  align-items: center;
+  color: var(--faint);
+  display: flex;
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  gap: 8px;
+  letter-spacing: var(--type-meta-mono-tracking);
+  margin: 0 0 10px;
+}
+
+.project-eyebrow code {
+  color: var(--accent-text);
+  font: inherit;
+}
+
+.project-title,
+.issue-heading {
+  background: linear-gradient(180deg, var(--title-start) 35%, var(--title-end) 100%);
+  background-clip: text;
+  color: transparent;
+  font-family: var(--font-title);
+  font-size: var(--type-display-issue-size);
+  font-weight: var(--type-display-issue-weight);
+  letter-spacing: var(--type-display-issue-tracking);
+  line-height: var(--type-display-issue-line);
+  margin: 0 0 var(--spacing-5);
+  outline: none;
+  padding-bottom: 0.08em;
+}
+
+.project-title:focus-visible,
+.issue-heading:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* components: quick-add field with the special field glow. */
+.quick-add {
+  align-items: center;
+  background: var(--box);
+  border: var(--border-special-field);
+  border-radius: var(--rounded-board-card);
+  box-shadow: var(--shadow-special-field);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: var(--spacing-6);
+  padding: 4px 12px 4px 16px;
+}
+
+.quick-add > svg {
+  color: var(--accent);
+  flex: none;
+}
+
+.quick-add-input {
+  background: none;
+  border: 0;
+  color: var(--ink);
+  flex: 1;
+  font: inherit;
+  font-size: 15px;
+  min-height: 40px;
+  min-width: 0;
+  outline: none;
+}
+
+.quick-add-input::placeholder {
+  color: var(--muted);
+}
+
+.quick-add:focus-within {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.quick-add-caps {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.quick-add-error {
+  color: var(--danger);
+  flex-basis: 100%;
+  font-size: var(--type-small-size);
+  margin: 0 0 6px 26px;
+}
+
+.issue-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+}
+
+.group-head {
+  align-items: center;
+  background: var(--group-header);
+  border-radius: var(--rounded-control);
+  color: var(--ink);
+  display: flex;
+  font-size: 13.5px;
+  font-weight: 700;
+  gap: 10px;
+  margin: 0;
+  min-height: 34px;
+  padding: 0 12px;
+}
+
+.group-count {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  font-weight: 400;
+}
+
+/* An empty group collapses to its one-line header. */
+.issue-group[data-empty] .group-head {
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+  min-height: 30px;
+}
+
+.issue-rows {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+
+.issue-row {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.issue-row:last-child {
+  border-bottom: 0;
+}
+
+.issue-row-line {
+  align-items: center;
+  border-radius: var(--rounded-row);
+  display: flex;
+  gap: 8px;
+  min-height: var(--spacing-touch-min);
+  padding: 0 8px;
+}
+
+.issue-row[data-pending] .issue-row-line,
+.issue-row[data-failed] .issue-row-line {
+  background: repeating-linear-gradient(135deg, var(--pending-stripe-start) 0 8px, var(--pending-stripe-end) 8px 16px);
+}
+
+.issue-row-main {
+  align-items: center;
+  border-radius: 9px;
+  color: inherit;
+  display: flex;
+  flex: 1;
+  gap: 12px;
+  min-height: 40px;
+  min-width: 0;
+  padding: 0 6px;
+  text-decoration: none;
+}
+
+a.issue-row-main:hover {
+  background: var(--group-header);
+}
+
+a.issue-row-main:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.issue-key {
+  color: var(--muted);
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--type-key-size);
+  min-width: 56px;
+}
+
+.issue-key-pending {
+  color: var(--faint);
+}
+
+.issue-title {
+  color: var(--ink);
+  flex: 1;
+  font-size: var(--type-row-title-size);
+  font-weight: var(--type-row-title-weight);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issue-row[data-pending] .issue-title {
+  color: var(--muted);
+}
+
+.issue-row[data-category='done'] .issue-title {
+  color: var(--muted);
+}
+
+.issue-saving {
+  align-items: center;
+  color: var(--faint);
+  display: inline-flex;
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  gap: 6px;
+}
+
+.issue-saving i {
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  background-size: 200% 100%;
+  border-radius: var(--rounded-full);
+  height: 2px;
+  opacity: 0.55;
+  width: 28px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .issue-saving i {
+    animation: shimmer 1.2s linear infinite;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.issue-type {
+  color: var(--muted);
+  flex: none;
+  font-size: var(--type-small-size);
+}
+
+.row-note {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--type-small-size);
+  gap: 4px 8px;
+  margin: 0 0 8px 44px;
+}
+
+.row-failed,
+.row-error {
+  color: var(--danger);
+}
+
+/* ---- issue view ---------------------------------------------------------------- */
+.issue-top {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  margin: calc(var(--spacing-4) * -1) 0 var(--spacing-6);
+}
+
+.issue-back kbd {
+  margin-left: 2px;
+}
+
+.issue-pos {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  letter-spacing: var(--type-meta-mono-tracking);
+}
+
+.issue-jk {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.issue-jk .icon-btn[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.flip {
+  display: inline-grid;
+  transform: rotate(180deg);
+}
+
+.issue-layout {
+  display: grid;
+  gap: var(--spacing-7);
+  grid-template-columns: minmax(0, 1fr) var(--spacing-issue-sidebar);
+}
+
+.issue-main {
+  min-width: 0;
+}
+
+.issue-keyline {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  font-family: var(--font-mono);
+  font-size: var(--type-key-size);
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.issue-heading {
+  display: grid;
+  margin-bottom: 0;
+}
+
+/* The title edits in place: a textarea over a sizer that grows with the text. */
+.issue-title-input,
+.issue-title-sizer {
+  font: inherit;
+  grid-area: 1 / 1;
+  letter-spacing: inherit;
+  line-height: inherit;
+  overflow-wrap: anywhere;
+  padding: 0 0 0.08em;
+  white-space: pre-wrap;
+}
+
+.issue-title-input {
+  background: inherit;
+  background-clip: text;
+  border: 0;
+  border-radius: var(--rounded-control);
+  caret-color: var(--accent);
+  color: transparent;
+  overflow: hidden;
+  resize: none;
+}
+
+.issue-title-input:focus {
+  background: none;
+  color: var(--ink-title);
+  outline: none;
+}
+
+.issue-title-input:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.issue-title-sizer {
+  visibility: hidden;
+}
+
+.issue-meta {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  letter-spacing: var(--type-meta-mono-tracking);
+  margin: 12px 0 22px;
+}
+
+.issue-description {
+  position: relative;
+}
+
+.issue-save {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 var(--spacing-2);
+}
+
+.issue-notice {
+  margin: 0 0 var(--spacing-4);
+}
+
+.issue-side {
+  border-left: 1px solid var(--hairline);
+  padding-left: var(--spacing-5);
+}
+
+.attrs {
+  display: flex;
+  flex-direction: column;
+}
+
+.attr {
+  align-items: center;
+  border-radius: 11px;
+  color: var(--ink);
+  display: grid;
+  font-size: 13.5px;
+  gap: 8px;
+  grid-template-columns: 82px 1fr;
+  min-height: 40px;
+  padding: 0 10px;
+}
+
+.attr-button {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  min-height: var(--spacing-touch-min);
+  text-align: left;
+  width: 100%;
+}
+
+.attr-button:hover,
+.attr-button[data-state='open'] {
+  background: var(--group-header);
+  box-shadow: 0 0 0 1px var(--hairline-strong);
+}
+
+.attr-label {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.attr-value {
+  align-items: center;
+  display: flex;
+  font-weight: 550;
+  gap: 8px;
+  min-width: 0;
+}
+
+.attr-faint {
+  color: var(--faint);
+  font-weight: 500;
+}
+
+/* attribute-hint: desktop pointers only, hidden from assistive tech. */
+.attr-hint {
+  align-items: center;
+  color: var(--faint);
+  display: none;
+  font-size: 11px;
+  gap: 8px;
+  line-height: 16px;
+  margin: 4px 10px 12px 100px;
+  min-height: 16px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .attr-hint {
+    display: flex;
+  }
+}
+
+/* Phone: attributes become a sideways row of 44 px chips. */
+.attr-chips {
+  display: flex;
+  gap: 6px;
+  margin: 14px calc(var(--spacing-phone-margin) * -1) var(--spacing-4);
+  overflow-x: auto;
+  padding: 2px var(--spacing-phone-margin);
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+
+.attr-chip {
+  align-items: center;
+  background: var(--control-surface, var(--box));
+  border: 0;
+  border-radius: var(--rounded-full);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  color: var(--ink-2);
+  display: inline-flex;
+  flex: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+  min-height: var(--spacing-touch-min);
+  padding: 0 14px 0 10px;
+}
+
+button.attr-chip {
+  cursor: pointer;
+}
+
+@media (width < 600px) {
+  .issue-top {
+    margin-top: 0;
+  }
+
+  .issue-jk kbd,
+  .issue-back kbd,
+  .quick-add-caps {
+    display: none;
+  }
+
+  .issue-layout {
+    display: block;
+  }
+
+  .project-title,
+  .issue-heading {
+    font-size: var(--type-display-phone-size);
+    font-weight: var(--type-display-phone-weight);
+    letter-spacing: var(--type-display-phone-tracking);
+    line-height: var(--type-display-phone-line);
+  }
+
+  .issue-type {
+    display: none;
+  }
+
+  .status-btn {
+    height: 36px;
+    width: 36px;
+  }
+}
+
+@media (forced-colors: active) {
+  .project-title,
+  .issue-heading,
+  .issue-title-input {
+    background: none;
+    color: CanvasText;
+  }
+
+  .quick-add {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+}

@@ -1,0 +1,435 @@
+import { useQuery } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { ApiError, type StatusJSON } from '../../data/client'
+import { titleProblem, type IssueRow, type ProjectRow } from '../../data/issues'
+import { useIssueDetail, useIssueList, useIssueRow, useIssues, useIssuesVersion, useProjectRow } from '../../data/issuesHooks'
+import { useSession } from '../../data/queries'
+import { NucleusEditor } from '../../editor/Editor'
+import type { Doc } from '../../editor/schema/model'
+import { announce } from '../../ui/announce'
+import { BrandedLoader } from '../../ui/BrandedLoader'
+import { ArrowLeftIcon, ChevronDownIcon } from '../../ui/icons'
+import { useShortcuts } from '../../ui/shortcuts'
+import { StatusIcon } from '../../ui/StatusIcon'
+import { useIsPhone } from '../../ui/useIsPhone'
+import { useKbContext } from '../kb/context'
+import { AUTOSAVE_MS } from '../kb/PageScreen'
+import { ProjectTile } from './ProjectTile'
+import { setReturnFocus } from './route'
+import { changeStatus, useCelebrating } from './status'
+import { StatusMenu } from './StatusMenu'
+import './issues.css'
+
+/**
+ * The full-screen issue view (EXPERIENCE Issue view; `mockups/key-issue.html`):
+ * a top bar with Back (`Esc`) and the position in the list with J/K, the
+ * main column (key line, title edited in place, meta, description in the
+ * editor with autosave), and the attribute sidebar (phone: a row of chips).
+ */
+export function IssueScreen({ issueKey }: { issueKey: string }) {
+  const { orgId } = useKbContext()
+  const issues = useIssues()
+  const ref = useQuery(issues.issueByKeyQuery(orgId, issueKey))
+  const row = useIssueRow(orgId, ref.data?.id)
+  const project = useProjectRow(orgId, ref.data?.projectId)
+  const detail = useIssueDetail(orgId, ref.data?.id)
+  // The key is known but the description is not cached (evicted): read it again.
+  const refetch = ref.refetch
+  const missing = !!ref.data && !detail && !ref.isFetching
+  useEffect(() => {
+    if (missing) void refetch()
+  }, [missing, refetch])
+  if (ref.isPending) return <BrandedLoader />
+  if (ref.isError || !row || !project) {
+    const gone = ref.isError && ref.error instanceof ApiError && ref.error.code === 'not_found'
+    return (
+      <div className="kb-state" data-testid="route">
+        {gone || !ref.isError ? 'Not found or no access.' : 'This issue could not be loaded.'}
+      </div>
+    )
+  }
+  return <IssueView issue={row} project={project} />
+}
+
+function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow }) {
+  const { orgId } = useKbContext()
+  const issues = useIssues()
+  const navigate = useNavigate()
+  const phone = useIsPhone()
+  const { model } = useIssueList(orgId, project.id)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const [statusOpen, setStatusOpen] = useState(false)
+  const [statusError, setStatusError] = useState<string | null>(null)
+  const status = project.statuses?.find((s) => s.id === issue.statusId)
+
+  // Opening (and J/K): the view starts at the top with focus on the title.
+  useLayoutEffect(() => {
+    const box = document.getElementById('content')
+    if (box) box.scrollTop = 0
+    heading.current?.focus({ preventScroll: true })
+  }, [issue.id])
+
+  useEffect(
+    () =>
+      issues.onEvent((e) => {
+        if (e.kind === 'rejected' && !e.create && e.id === issue.id && e.field === 'status') setStatusError(`Couldn’t change the status. ${e.message}`)
+      }),
+    [issues, issue.id],
+  )
+
+  // Only confirmed issues (with a key) are stepped through and counted.
+  const order = (model?.order ?? []).filter((id) => {
+    const r = issues.issue(orgId, id)
+    return !!r?.key && !r.pending && !r.failed
+  })
+  const at = order.indexOf(issue.id)
+  const go = (delta: number) => {
+    const id = order[at + delta]
+    if (at < 0 || !id) return
+    const next = issues.issue(orgId, id)
+    if (next?.key) void navigate({ to: '/o/$orgId/issue/$issueKey', params: { orgId, issueKey: next.key } })
+  }
+  const back = () => {
+    setReturnFocus(issue.id)
+    void navigate({ to: '/o/$orgId/p/$projectKey', params: { orgId, projectKey: project.keyPrefix } })
+  }
+  useShortcuts({
+    Escape: back,
+    j: () => go(1),
+    k: () => go(-1),
+    s: () => status && setStatusOpen(true),
+  })
+
+  const choose = (s: StatusJSON) => {
+    setStatusError(null)
+    changeStatus(issues, orgId, issue, project, s)
+  }
+
+  return (
+    <article className="issue-view" data-testid="issue-view" aria-labelledby="issue-title">
+      <div className="issue-top">
+        <button type="button" className="btn-ghost btn-small issue-back" onClick={back} data-testid="issue-back">
+          <ArrowLeftIcon size={15} /> Back <kbd aria-hidden="true">Esc</kbd>
+        </button>
+        {at >= 0 && (
+          <span className="issue-pos" data-testid="issue-position">
+            {at + 1} / {order.length} in {project.name}
+          </span>
+        )}
+        <span className="issue-jk">
+          <kbd aria-hidden="true">J</kbd>
+          <kbd aria-hidden="true">K</kbd>
+          <button type="button" className="icon-btn" aria-label="Previous issue" aria-keyshortcuts="K" aria-disabled={at <= 0 || undefined} onClick={() => go(-1)}>
+            <span className="flip">
+              <ChevronDownIcon size={15} />
+            </span>
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Next issue"
+            aria-keyshortcuts="J"
+            aria-disabled={at < 0 || at >= order.length - 1 || undefined}
+            onClick={() => go(1)}
+          >
+            <ChevronDownIcon size={15} />
+          </button>
+        </span>
+      </div>
+
+      <div className="issue-layout">
+        <div className="issue-main">
+          <p className="issue-keyline">
+            <ProjectTile projectId={project.id} size={16} />
+            <span data-testid="issue-key">{issue.key}</span>
+          </p>
+          <IssueTitle issue={issue} heading={heading} />
+          <IssueMeta issue={issue} />
+          {phone && (
+            <Attributes
+              issue={issue}
+              project={project}
+              status={status}
+              chips
+              statusOpen={statusOpen}
+              setStatusOpen={setStatusOpen}
+              onChoose={choose}
+              statusError={statusError}
+            />
+          )}
+          <IssueDescription issueId={issue.id} />
+        </div>
+        {!phone && (
+          <aside className="issue-side" aria-label="Attributes">
+            <Attributes
+              issue={issue}
+              project={project}
+              status={status}
+              statusOpen={statusOpen}
+              setStatusOpen={setStatusOpen}
+              onChoose={choose}
+              statusError={statusError}
+            />
+          </aside>
+        )}
+      </div>
+    </article>
+  )
+}
+
+function IssueTitle({ issue, heading }: { issue: IssueRow; heading: RefObject<HTMLHeadingElement | null> }) {
+  const { orgId } = useKbContext()
+  const issues = useIssues()
+  const [draft, setDraft] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const cancelled = useRef(false)
+
+  useEffect(
+    () =>
+      issues.onEvent((e) => {
+        if (e.kind === 'rejected' && !e.create && e.id === issue.id && e.field === 'title') setError(e.message)
+      }),
+    [issues, issue.id],
+  )
+
+  const commit = () => {
+    const cancel = cancelled.current
+    cancelled.current = false
+    if (draft === null) return
+    const next = draft.trim()
+    setDraft(null)
+    if (cancel || next === issue.title) return
+    const problem = titleProblem(next)
+    if (problem) {
+      setError(problem)
+      announce(problem, 'assertive')
+      return
+    }
+    setError(null)
+    issues.setTitle(orgId, issue.id, next)
+  }
+
+  return (
+    <>
+      <h1 className="issue-heading" id="issue-title" ref={heading} tabIndex={-1} data-testid="issue-title">
+        <textarea
+          className="issue-title-input"
+          aria-label="Issue title"
+          rows={1}
+          value={draft ?? issue.title}
+          maxLength={1000}
+          aria-describedby={error ? 'issue-title-error' : undefined}
+          onFocus={() => setDraft(issue.title)}
+          onChange={(e) => setDraft(e.target.value.replace(/\n/g, ' '))}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              e.currentTarget.blur()
+            } else if (e.key === 'Escape') {
+              e.preventDefault()
+              cancelled.current = true
+              e.currentTarget.blur()
+            }
+          }}
+        />
+        <span className="issue-title-sizer" aria-hidden="true">
+          {(draft ?? issue.title) || ' '}
+        </span>
+      </h1>
+      {error && (
+        <p className="page-title-error" id="issue-title-error" data-testid="title-error">
+          {error}
+        </p>
+      )}
+    </>
+  )
+}
+
+function IssueMeta({ issue }: { issue: IssueRow }) {
+  const user = useSession().data?.user
+  const author = issue.createdBy && user && issue.createdBy === user.id ? `@${user.username}` : 'someone'
+  const created = issue.createdAt ? new Date(issue.createdAt) : undefined
+  return (
+    <p className="issue-meta" data-testid="issue-meta">
+      {created && (
+        <>
+          Created <time dateTime={created.toISOString()}>{created.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</time>
+          {' · '}
+        </>
+      )}
+      {author}
+    </p>
+  )
+}
+
+function Attributes({
+  issue,
+  project,
+  status,
+  chips = false,
+  statusOpen,
+  setStatusOpen,
+  onChoose,
+  statusError,
+}: {
+  issue: IssueRow
+  project: ProjectRow
+  status: StatusJSON | undefined
+  chips?: boolean
+  statusOpen: boolean
+  setStatusOpen: (o: boolean) => void
+  onChoose: (s: StatusJSON) => void
+  statusError: string | null
+}) {
+  const celebrate = useCelebrating(issue.id)
+  const type = project.types?.find((t) => t.id === issue.typeId)
+  const statusControl = status && project.statuses && (
+    <StatusMenu statuses={project.statuses} current={issue.statusId} onChoose={onChoose} open={statusOpen} onOpenChange={setStatusOpen} align={chips ? 'start' : 'end'}>
+      <button
+        type="button"
+        className={chips ? 'attr-chip attr-status' : 'attr attr-button attr-status'}
+        data-category={status.category}
+        data-celebrate={celebrate ? '' : undefined}
+        aria-keyshortcuts="S"
+        aria-label={`Status: ${status.name}, change status`}
+        data-testid="issue-status"
+      >
+        {!chips && <span className="attr-label">Status</span>}
+        <span className="attr-value">
+          <span className="status-glyph">
+            <StatusIcon category={status.category} label={null} />
+          </span>
+          {status.name}
+        </span>
+      </button>
+    </StatusMenu>
+  )
+  if (chips) {
+    return (
+      <>
+        <div className="attr-chips" role="group" aria-label="Attributes">
+          {statusControl}
+          <span className="attr-chip">{type?.name ?? 'No type'}</span>
+          <span className="attr-chip attr-faint">Priority: None</span>
+          <span className="attr-chip attr-faint">Unassigned</span>
+        </div>
+        {statusError && (
+          <p className="row-note row-error" data-testid="status-error">
+            {statusError}
+          </p>
+        )}
+      </>
+    )
+  }
+  return (
+    <div className="attrs">
+      {statusControl}
+      <p className="attr-hint" aria-hidden="true">
+        Click or press <kbd>S</kbd> to change
+      </p>
+      {statusError && (
+        <p className="row-note row-error" data-testid="status-error">
+          {statusError}
+        </p>
+      )}
+      <div className="attr">
+        <span className="attr-label">Type</span>
+        <span className="attr-value" data-testid="issue-type">
+          {type?.name ?? '—'}
+        </span>
+      </div>
+      <div className="attr">
+        <span className="attr-label">Priority</span>
+        <span className="attr-value attr-faint">None</span>
+      </div>
+      <div className="attr">
+        <span className="attr-label">Assignee</span>
+        <span className="attr-value attr-faint">Unassigned</span>
+      </div>
+    </div>
+  )
+}
+
+/** The description in the story 4 editor, autosaved with the page rules (stale notice, Reload). */
+function IssueDescription({ issueId }: { issueId: string }) {
+  const { orgId } = useKbContext()
+  const issues = useIssues()
+  useIssuesVersion()
+  const detail = useIssueDetail(orgId, issueId)
+  const [editorKey, setEditorKey] = useState(0)
+  const [dirty, setDirty] = useState(false)
+  const pending = useRef<(() => Doc) | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const stale = issues.staleOf(issueId)
+
+  const flush = useCallback(
+    (keepalive = false) => {
+      clearTimeout(timer.current)
+      const read = pending.current
+      pending.current = null
+      setDirty(false)
+      if (read && !issues.staleOf(issueId)) issues.updateDescription(orgId, issueId, read(), { keepalive })
+    },
+    [issues, orgId, issueId],
+  )
+  useEffect(() => {
+    const onHide = () => flush(true)
+    const onVisibility = () => document.visibilityState === 'hidden' && flush(true)
+    window.addEventListener('pagehide', onHide)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('pagehide', onHide)
+      document.removeEventListener('visibilitychange', onVisibility)
+      flush()
+    }
+  }, [flush])
+
+  if (!detail) return <BrandedLoader />
+
+  const onChange = (read: () => Doc) => {
+    if (issues.staleOf(issueId)) return
+    pending.current = read
+    setDirty(true)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => flush(), AUTOSAVE_MS)
+  }
+  const reload = () => {
+    clearTimeout(timer.current)
+    pending.current = null
+    setDirty(false)
+    issues.reloadStale(orgId, issueId)
+    setEditorKey((k) => k + 1)
+  }
+
+  const saving = dirty || issues.savingOf(issueId)
+  const error = issues.saveErrorOf(issueId)
+  let state = 'saved'
+  let text = 'Saved'
+  if (stale) [state, text] = ['paused', 'Not saved']
+  else if (saving && issues.failedFor(issueId)) [state, text] = ['error', 'Couldn’t save']
+  else if (saving && issues.offline) [state, text] = ['offline', 'Offline — will retry']
+  else if (saving) [state, text] = ['saving', 'Saving…']
+  else if (error) [state, text] = ['error', error]
+
+  return (
+    <section className="issue-description" aria-label="Description">
+      {stale && (
+        <div className="notice issue-notice" role="status" data-testid="stale-notice">
+          <span>This issue changed. A newer description was saved elsewhere, so your edits since then are not saved.</span>
+          <span className="notice-actions">
+            <button type="button" className="btn-small-primary" onClick={reload}>
+              Reload
+            </button>
+          </span>
+        </div>
+      )}
+      <p className="save-status issue-save" data-state={state} data-testid="save-status">
+        <i aria-hidden="true" />
+        {text}
+      </p>
+      <NucleusEditor key={`${issueId}:${editorKey}`} initial={detail.description} onChange={onChange} label="Issue description" />
+    </section>
+  )
+}

@@ -14,10 +14,12 @@ import (
 	"net"
 	nethttp "net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"uuid"
 
+	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
@@ -42,13 +44,14 @@ const (
 // api serves /api/v1: the setup gate, sessions, CSRF, the sign-in rate
 // limiter, reads and POST /api/v1/cmd/<module>.<Command> (AD-18, AD-33).
 type api struct {
-	d     Dispatcher
-	org   *org.Reader
-	kb    *kb.Reader
-	seen  SessionRecorder
-	log   *slog.Logger
-	now   func() time.Time
-	limit *limiter
+	d      Dispatcher
+	org    *org.Reader
+	kb     *kb.Reader
+	issues *issues.Reader
+	seen   SessionRecorder
+	log    *slog.Logger
+	now    func() time.Time
+	limit  *limiter
 }
 
 func (a *api) routes(mux *nethttp.ServeMux) {
@@ -59,6 +62,11 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 	if a.kb != nil {
 		mux.HandleFunc("GET /api/v1/o/{orgId}/w/{wsId}/tree", a.withSession(a.getTree))
 		mux.HandleFunc("GET /api/v1/o/{orgId}/pages/{pageId}", a.withSession(a.getPage))
+	}
+	if a.issues != nil {
+		mux.HandleFunc("GET /api/v1/o/{orgId}/w/{wsId}/projects", a.withSession(a.getProjects))
+		mux.HandleFunc("GET /api/v1/o/{orgId}/projects/{projectId}/issues", a.withSession(a.getIssues))
+		mux.HandleFunc("GET /api/v1/o/{orgId}/issue/{key}", a.withSession(a.getIssue))
 	}
 }
 
@@ -246,6 +254,73 @@ func (a *api) getPage(w nethttp.ResponseWriter, r *nethttp.Request, s requestSes
 		return
 	}
 	writeJSON(w, nethttp.StatusOK, p)
+}
+
+// pageParams reads the cursor-pagination query parameters (Conventions:
+// Pagination); the module caps the limit.
+func pageParams(r *nethttp.Request) (cursor string, limit int, ok bool) {
+	q := r.URL.Query()
+	cursor = q.Get("cursor")
+	if l := q.Get("limit"); l != "" {
+		n, err := strconv.Atoi(l)
+		if err != nil || n <= 0 {
+			return "", 0, false
+		}
+		limit = n
+	}
+	return cursor, limit, true
+}
+
+// getProjects serves one page of a workspace's projects.
+func (a *api) getProjects(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	cursor, limit, ok := pageParams(r)
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "limit must be a positive integer"))
+		return
+	}
+	l, ok, err := a.issues.Projects(r.Context(), s.info.Actor(), r.PathValue("orgId"), r.PathValue("wsId"), cursor, limit)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "workspace not found"))
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, l)
+}
+
+// getIssues serves one page of a project's issues with its statuses and types.
+func (a *api) getIssues(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	cursor, limit, ok := pageParams(r)
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "limit must be a positive integer"))
+		return
+	}
+	l, ok, err := a.issues.Issues(r.Context(), s.info.Actor(), r.PathValue("orgId"), r.PathValue("projectId"), cursor, limit)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "project not found"))
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, l)
+}
+
+// getIssue serves one issue by its PREFIX-N key (case-insensitive).
+func (a *api) getIssue(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	v, ok, err := a.issues.IssueByKey(r.Context(), s.info.Actor(), r.PathValue("orgId"), r.PathValue("key"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "issue not found"))
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, v)
 }
 
 // ---- commands ---------------------------------------------------------------

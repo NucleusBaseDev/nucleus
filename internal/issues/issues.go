@@ -1,0 +1,177 @@
+// Package issues owns projects and their issues (CAP-10, CAP-11 basics):
+// projects with an immutable key prefix and their default statuses and
+// types, and issues with a PREFIX-N key, a status, a type and a
+// description tree.
+//
+// Every write is a command registered in init and run by pipeline.Dispatch;
+// revision bumps and the strict description check run as the pipeline's
+// revision steps for the "project" and "issue" kinds (AD-10). Storage is
+// reached only through the ports below, implemented in store/sqlite. Reads
+// go through Reader, which authorizes with access. The module never imports
+// org or kb: the workspace is read through these ports.
+package issues
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+)
+
+// Command names (AD-18 `/api/v1/cmd/<module>.<Command>`).
+const (
+	CmdCreateProject     = "issues.CreateProject"
+	CmdCreateIssue       = "issues.CreateIssue"
+	CmdSetStatus         = "issues.SetStatus"
+	CmdSetTitle          = "issues.SetTitle"
+	CmdUpdateDescription = "issues.UpdateDescription"
+)
+
+// Item kinds (pipeline.ItemRef.Kind, access.Target.Kind).
+const (
+	KindProject = "project"
+	KindIssue   = "issue"
+)
+
+// Status categories, in display order.
+const (
+	CategoryBacklog   = "backlog"
+	CategoryUnstarted = "unstarted"
+	CategoryStarted   = "started"
+	CategoryDone      = "done"
+)
+
+// Categories lists the status categories in display order.
+var Categories = []string{CategoryBacklog, CategoryUnstarted, CategoryStarted, CategoryDone}
+
+// PriorityNone is the only priority in this story.
+const PriorityNone = "none"
+
+// Limits.
+const (
+	MaxProjectNameLen = 200
+	MaxTitleLen       = 500
+	// MaxContentBytes caps an issue description's canonical tree.
+	MaxContentBytes = 2 << 20
+)
+
+// Project is a project row. KeyPrefix never changes after creation, and
+// NextNumber only ever grows (AD-13).
+type Project struct {
+	ID          string    `json:"id"`
+	WorkspaceID string    `json:"workspaceId"`
+	Name        string    `json:"name"`
+	KeyPrefix   string    `json:"keyPrefix"`
+	NextNumber  int64     `json:"-"`
+	Revision    int64     `json:"revision"`
+	CreatedBy   string    `json:"createdBy"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+	// OpenCount is the number of issues not in a done-category status (reads only).
+	OpenCount int64 `json:"openCount"`
+}
+
+// Status is one of a project's statuses.
+type Status struct {
+	ID        string `json:"id"`
+	ProjectID string `json:"projectId"`
+	Name      string `json:"name"`
+	Category  string `json:"category"`
+	Rank      string `json:"rank"`
+}
+
+// IssueType is one of a project's issue types.
+type IssueType struct {
+	ID        string `json:"id"`
+	ProjectID string `json:"projectId"`
+	Name      string `json:"name"`
+	Rank      string `json:"rank"`
+}
+
+// Issue is an issue row without its description. Key is PREFIX-N, display
+// only: the id is the identity (AD-13).
+type Issue struct {
+	ID              string     `json:"id"`
+	ProjectID       string     `json:"projectId"`
+	Number          int64      `json:"number"`
+	Key             string     `json:"key"`
+	Title           string     `json:"title"`
+	StatusID        string     `json:"statusId"`
+	TypeID          string     `json:"typeId"`
+	Priority        string     `json:"priority"`
+	Revision        int64      `json:"revision"`
+	ContentRevision int64      `json:"contentRevision"`
+	CreatedBy       string     `json:"createdBy"`
+	CreatedAt       time.Time  `json:"createdAt"`
+	UpdatedAt       time.Time  `json:"updatedAt"`
+	StatusChangedAt *time.Time `json:"statusChangedAt"`
+	DoneAt          *time.Time `json:"doneAt"`
+}
+
+// IssueDetail is an issue with its description: a canonical internal/doc
+// tree.
+type IssueDetail struct {
+	Issue
+	Description json.RawMessage `json:"description"`
+}
+
+// PortIssues is the pipeline.Tx.Port key of Port.
+const PortIssues = "issues.file"
+
+// Port is the issues module's storage on one org file, bound to one write
+// transaction. Every read skips trashed rows unless it says otherwise.
+type Port interface {
+	// WorkspaceLive reports whether the workspace exists and is not trashed.
+	WorkspaceLive(ctx context.Context, workspaceID string) (bool, error)
+	// Project reads a live project (its workspace live too).
+	Project(ctx context.Context, id string) (Project, bool, error)
+	// ProjectIDUsed reports whether any project row, trashed included, has the id.
+	ProjectIDUsed(ctx context.Context, id string) (bool, error)
+	// PrefixTaken reports whether any project of the org, trashed included,
+	// has the prefix.
+	PrefixTaken(ctx context.Context, prefix string) (bool, error)
+	// InsertProject stores the project at revision 0 with next_number 1, and
+	// its statuses and types. A prefix clash on the unique index is
+	// `conflict` prefix_taken.
+	InsertProject(ctx context.Context, p Project, statuses []Status, types []IssueType) error
+	Statuses(ctx context.Context, projectID string) ([]Status, error)
+	Types(ctx context.Context, projectID string) ([]IssueType, error)
+	// TakeNumber returns the project's next issue number and advances the
+	// counter, so the number is never handed out again.
+	TakeNumber(ctx context.Context, projectID string) (int64, error)
+	// Issue reads a live issue (its project live too).
+	Issue(ctx context.Context, id string) (Issue, bool, error)
+	// IssueIDUsed reports whether any issue row, trashed included, has the id.
+	IssueIDUsed(ctx context.Context, id string) (bool, error)
+	// InsertIssue stores revision 0 and content_revision 0: the pipeline's
+	// bump makes the first stored revision 1.
+	InsertIssue(ctx context.Context, i Issue, description json.RawMessage) error
+	Description(ctx context.Context, id string) (json.RawMessage, int64, bool, error)
+	SetTitle(ctx context.Context, id, title string) error
+	// SetStatus sets the status; statusChangedAt and doneAt are stored as
+	// given (nil clears them).
+	SetStatus(ctx context.Context, id, statusID string, statusChangedAt, doneAt *time.Time) error
+	SetDescription(ctx context.Context, id string, content json.RawMessage) error
+	// Bump increments revision (and content_revision when content is true)
+	// and sets updated_at.
+	Bump(ctx context.Context, kind, id string, content bool, at time.Time) error
+}
+
+// Store is the read side, implemented by store/sqlite. It does no access
+// filtering: Reader does. An org file that does not exist reads as not
+// found. Trashed rows, and rows under a trashed workspace, are not found.
+type Store interface {
+	// Projects lists the workspace's projects in creation order (created_at,
+	// then id), after the project `after` ("" for the start), at most limit.
+	Projects(ctx context.Context, orgID, workspaceID, after string, limit int) ([]Project, error)
+	// WorkspaceLive reports whether the workspace exists and is not trashed.
+	WorkspaceLive(ctx context.Context, orgID, workspaceID string) (bool, error)
+	Project(ctx context.Context, orgID, projectID string) (Project, bool, error)
+	ProjectByPrefix(ctx context.Context, orgID, prefix string) (Project, bool, error)
+	Statuses(ctx context.Context, orgID, projectID string) ([]Status, error)
+	Types(ctx context.Context, orgID, projectID string) ([]IssueType, error)
+	// Issues lists the project's issues newest first (number descending),
+	// with numbers below `before` (0 for the start), at most limit.
+	Issues(ctx context.Context, orgID, projectID string, before int64, limit int) ([]Issue, error)
+	// IssueByNumber reads one issue with its description.
+	IssueByNumber(ctx context.Context, orgID, projectID string, number int64) (IssueDetail, bool, error)
+}

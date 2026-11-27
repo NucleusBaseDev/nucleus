@@ -1,0 +1,266 @@
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { v7 as uuidv7 } from 'uuid'
+import { cmd, firstOrg, isPhone, openRail, type Org } from './kb-helpers.ts'
+
+// Story 7 acceptance: projects with key prefixes, optimistic quick-add with
+// PREFIX-N keys, status changes with the completion celebration, and the
+// full-screen issue view (J/K, Esc back, description autosave). Every test
+// runs on desktop and phone-touch.
+
+type Project = { id: string; keyPrefix: string; name: string; statuses: { id: string; name: string; category: string }[] }
+
+/** A key prefix no other test uses: a letter plus five random characters. */
+const prefix = () => 'Q' + [...crypto.getRandomValues(new Uint8Array(5))].map((b) => 'ABCDEFGHJKLMNPRSTUVWXYZ23456789'[b % 31]).join('')
+
+async function createProject(request: APIRequestContext, org: Org, name: string, keyPrefix = prefix()) {
+  return cmd<Project>(request, 'issues.CreateProject', { orgId: org.orgId, projectId: uuidv7(), workspaceId: org.wsId, name, keyPrefix })
+}
+
+async function createIssue(request: APIRequestContext, org: Org, project: Project, title: string) {
+  return cmd<{ id: string; key: string }>(request, 'issues.CreateIssue', { orgId: org.orgId, issueId: uuidv7(), projectId: project.id, title })
+}
+
+const rowOf = (page: Page, title: string) => page.getByTestId('issue-row').filter({ hasText: title })
+
+async function openProject(page: Page, org: Org, p: Project) {
+  await page.goto(`/o/${org.orgId}/p/${p.keyPrefix}`)
+  await expect(page.getByRole('heading', { level: 1, name: p.name })).toBeVisible()
+  await expect(page.getByTestId('issue-list')).toBeVisible()
+}
+
+test.describe('basic issues', () => {
+  test('a project created from the rail dropdown gets its prefix and the five statuses', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    await page.goto(`/o/${org.orgId}`)
+    let rail = await openRail(page)
+    await rail.getByTestId('project-dropdown').click()
+    await page.getByRole('menuitem', { name: 'New project' }).click()
+    const dialog = page.getByTestId('new-project-dialog')
+    await expect(dialog).toBeVisible()
+    const name = 'Build'
+    await dialog.getByTestId('project-name').fill(name)
+    // Suggested from the name, then edited; validated as typed.
+    await expect(dialog.getByTestId('project-prefix')).toHaveValue('BLD')
+    await dialog.getByTestId('project-prefix').fill('b')
+    await expect(dialog.getByTestId('prefix-error')).toHaveText('Use at least 2 characters.')
+    const key = prefix()
+    await dialog.getByTestId('project-prefix').fill(key.toLowerCase())
+    await expect(dialog.getByTestId('project-prefix')).toHaveValue(key)
+    await expect(dialog.getByTestId('prefix-error')).toHaveCount(0)
+    await dialog.getByTestId('create-project').click()
+
+    await expect(page).toHaveURL(new RegExp(`/o/${org.orgId}/p/${key}$`))
+    await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
+    const groups = page.getByTestId('issue-list').getByRole('heading', { level: 2 })
+    await expect(groups).toHaveText(['Backlog0', 'Todo0', 'In progress0', 'Review0', 'Done0'])
+
+    // The dropdown lists it, checked; a second project with the same prefix is refused inline.
+    rail = await openRail(page)
+    await rail.getByTestId('project-dropdown').click()
+    await expect(page.getByRole('menuitem', { name: new RegExp(`Build ${key}`) })).toHaveAttribute('aria-current', 'page')
+    await page.getByRole('menuitem', { name: 'New project' }).click()
+    await dialog.getByTestId('project-name').fill('Again')
+    await dialog.getByTestId('project-prefix').fill(key)
+    await expect(dialog.getByTestId('prefix-error')).toContainText('already used')
+  })
+
+  test('quick-add shows issues at once, then their keys; status change celebrates done', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const p = await createProject(page.request, org, 'Quick')
+    await openProject(page, org, p)
+
+    // Hold the first create so its pending row is visible before the server answers.
+    let release!: () => void
+    const held = new Promise<void>((r) => (release = r))
+    let first = true
+    await page.route('**/api/v1/cmd/issues.CreateIssue', async (route) => {
+      if (first) {
+        first = false
+        await held
+      }
+      await route.continue()
+    })
+
+    await page.locator('body').click({ position: { x: 1, y: 1 } })
+    await page.keyboard.press('c')
+    const input = page.getByTestId('quick-add')
+    await expect(input).toBeFocused()
+    await input.fill('Fix login')
+    await input.press('Enter')
+    const pending = rowOf(page, 'Fix login')
+    await expect(pending).toHaveAttribute('data-pending', '')
+    await expect(pending.getByLabel('saving')).toHaveText(`${p.keyPrefix}-…`)
+    await expect(input).toBeFocused()
+    release()
+    await expect(pending.locator('.issue-key')).toHaveText(`${p.keyPrefix}-1`)
+    await expect(pending).not.toHaveAttribute('data-pending', '')
+    await expect(page.getByTestId('announcer')).toHaveText(`Created ${p.keyPrefix}-1 Fix login`)
+
+    for (const t of ['Second thing', 'Third thing']) {
+      await input.fill(t)
+      await input.press('Enter')
+    }
+    await expect(rowOf(page, 'Third thing').locator('.issue-key')).toHaveText(`${p.keyPrefix}-3`)
+    // Newest first within Todo.
+    await expect(page.getByTestId('issue-row').locator('.issue-key')).toHaveText([`${p.keyPrefix}-3`, `${p.keyPrefix}-2`, `${p.keyPrefix}-1`])
+
+    // Status change from the row menu: moves at once, celebrates, announces.
+    await rowOf(page, 'Fix login').getByTestId('status-button').click()
+    await page.getByRole('menuitemradio', { name: 'Done' }).click()
+    const done = rowOf(page, 'Fix login')
+    await expect(done).toHaveAttribute('data-category', 'done')
+    await expect(done.getByTestId('status-button')).toHaveAttribute('data-celebrate', '')
+    await expect(page.getByTestId('announcer')).toHaveText('Done')
+    await expect(done.getByTestId('status-button')).not.toHaveAttribute('data-celebrate', '', { timeout: 3000 })
+    await expect(page.getByTestId('issue-list').getByRole('heading', { level: 2 })).toHaveText(['Backlog0', 'Todo2', 'In progress0', 'Review0', 'Done1'])
+
+    // Stored on the server.
+    const res = await page.request.get(`/api/v1/o/${org.orgId}/issue/${p.keyPrefix}-1`)
+    const v = await res.json()
+    expect(v.issue.statusId).toBe(p.statuses.find((s) => s.category === 'done')!.id)
+  })
+
+  test('under reduce motion the done tick shows settled, without the pulse', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const org = await firstOrg(page.request)
+    const p = await createProject(page.request, org, 'Calm')
+    await createIssue(page.request, org, p, 'Quiet one')
+    await openProject(page, org, p)
+    await rowOf(page, 'Quiet one').getByTestId('status-button').click()
+    await page.getByRole('menuitemradio', { name: 'Done' }).click()
+    const btn = rowOf(page, 'Quiet one').getByTestId('status-button')
+    await expect(btn.locator('svg')).toHaveAttribute('data-category', 'done')
+    expect(await btn.evaluate((el) => getComputedStyle(el).animationName)).toBe('none')
+  })
+
+  test('a refused status change snaps back with the reason', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const p = await createProject(page.request, org, 'Snap')
+    await createIssue(page.request, org, p, 'Stubborn')
+    await openProject(page, org, p)
+    await page.route('**/api/v1/cmd/issues.SetStatus', (route) =>
+      route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: 'forbidden', message: 'no' }) }),
+    )
+    await rowOf(page, 'Stubborn').getByTestId('status-button').click()
+    await page.getByRole('menuitemradio', { name: 'In progress' }).click()
+    await expect(rowOf(page, 'Stubborn').getByTestId('row-error')).toContainText('You don’t have access to change this.')
+    await expect(rowOf(page, 'Stubborn')).toHaveAttribute('data-category', 'unstarted')
+  })
+
+  test('a refused create stays as a failed row with Retry and Discard', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const p = await createProject(page.request, org, 'Fails')
+    await openProject(page, org, p)
+    let refuse = true
+    await page.route('**/api/v1/cmd/issues.CreateIssue', (route) =>
+      refuse ? route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: 'forbidden', message: 'no' }) }) : route.continue(),
+    )
+    const input = page.getByTestId('quick-add')
+    await input.fill('Will fail')
+    await input.press('Enter')
+    const failed = rowOf(page, 'Will fail').getByTestId('failed-row')
+    await expect(failed).toContainText('Couldn’t save Will fail.')
+    refuse = false
+    await failed.getByRole('button', { name: 'Retry' }).click()
+    await expect(rowOf(page, 'Will fail').locator('.issue-key')).toHaveText(`${p.keyPrefix}-1`)
+
+    refuse = true
+    await input.fill('Then discarded')
+    await input.press('Enter')
+    await rowOf(page, 'Then discarded').getByRole('button', { name: 'Discard' }).click()
+    await expect(rowOf(page, 'Then discarded')).toHaveCount(0)
+  })
+
+  test('the issue view opens with Enter and by deep link; J/K step; Esc returns with scroll restored', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const p = await createProject(page.request, org, 'Many')
+    for (let i = 1; i <= 30; i++) await createIssue(page.request, org, p, `Issue number ${i}`)
+    await openProject(page, org, p)
+
+    // Scroll down and open a row from the keyboard.
+    const link = page.getByRole('link', { name: new RegExp(`^${p.keyPrefix}-8 Issue number 8`) })
+    await link.scrollIntoViewIfNeeded()
+    const scrolled = await page.evaluate(() => document.getElementById('content')!.scrollTop)
+    expect(scrolled).toBeGreaterThan(100)
+    await link.focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(new RegExp(`/issue/${p.keyPrefix}-8$`))
+    const view = page.getByTestId('issue-view')
+    await expect(view.getByTestId('issue-key')).toHaveText(`${p.keyPrefix}-8`)
+    await expect(view.getByRole('textbox', { name: 'Issue title' })).toHaveValue('Issue number 8')
+    await expect(page.getByTestId('issue-title')).toBeFocused()
+    // Opened from the list, the description loads into the editor.
+    await expect(view.getByTestId('editor')).toBeVisible()
+    // Newest first: BLD-30 is 1, so BLD-8 is 23 of 30.
+    await expect(view.getByTestId('issue-position')).toHaveText('23 / 30 in Many')
+    if (!isPhone(page)) await expect(view.getByTestId('issue-type')).toHaveText('Task')
+    else await expect(view.getByRole('group', { name: 'Attributes' })).toContainText('Task')
+
+    await page.keyboard.press('j')
+    await expect(page).toHaveURL(new RegExp(`/issue/${p.keyPrefix}-7$`))
+    await expect(page.getByTestId('issue-position')).toHaveText('24 / 30 in Many')
+    await expect(page.getByTestId('issue-view').getByTestId('editor')).toBeVisible()
+    await page.keyboard.press('k')
+    await page.keyboard.press('k')
+    await expect(page).toHaveURL(new RegExp(`/issue/${p.keyPrefix}-9$`))
+    await expect(page.getByTestId('issue-view').getByTestId('editor')).toBeVisible()
+
+    // Esc (not typing) goes back to the list, scroll and focus restored.
+    await page.keyboard.press('Escape')
+    await expect(page).toHaveURL(new RegExp(`/p/${p.keyPrefix}$`))
+    await expect(page.getByTestId('issue-list')).toBeVisible()
+    await expect.poll(() => page.evaluate(() => document.getElementById('content')!.scrollTop)).toBeGreaterThan(scrolled - 60)
+
+    // Opening a row with a click (or tap) also loads the description.
+    await page.getByRole('link', { name: new RegExp(`^${p.keyPrefix}-12 Issue number 12`) }).click()
+    await expect(page).toHaveURL(new RegExp(`/issue/${p.keyPrefix}-12$`))
+    await expect(page.getByTestId('issue-view').getByTestId('editor')).toBeVisible()
+
+    // Deep link, lowercase; the ends of the list do nothing.
+    await page.goto(`/o/${org.orgId}/issue/${p.keyPrefix.toLowerCase()}-30`)
+    await expect(page.getByTestId('issue-position')).toHaveText('1 / 30 in Many')
+    await expect(page.getByTestId('issue-title')).toBeFocused()
+    await page.keyboard.press('k')
+    await expect(page.getByTestId('issue-position')).toHaveText('1 / 30 in Many')
+    await expect(page).toHaveURL(new RegExp(`/issue/${p.keyPrefix.toLowerCase()}-30$`))
+
+    // An unknown key: the not-found state.
+    await page.goto(`/o/${org.orgId}/issue/${p.keyPrefix}-999`)
+    await expect(page.getByTestId('route')).toHaveText('Not found or no access.')
+  })
+
+  test('S opens the status menu; title edits save; the description autosaves and survives reload', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const p = await createProject(page.request, org, 'Details')
+    const i = await createIssue(page.request, org, p, 'Write the spec')
+    await page.goto(`/o/${org.orgId}/issue/${i.key}`)
+    await expect(page.getByTestId('issue-title')).toBeFocused()
+
+    await page.keyboard.press('s')
+    await expect(page.getByTestId('status-menu')).toBeVisible()
+    await page.getByRole('menuitemradio', { name: 'In progress' }).click()
+    await expect(page.getByTestId('issue-status')).toHaveAccessibleName('Status: In progress, change status')
+
+    const title = page.getByRole('textbox', { name: 'Issue title' })
+    await title.click()
+    await title.fill('Write the real spec')
+    await title.press('Enter')
+
+    const editor = page.getByTestId('editor')
+    await editor.click()
+    await page.keyboard.type('The description lives here')
+    // Shortcuts never fire while typing.
+    await page.keyboard.type(' jk s c')
+    await expect(page).toHaveURL(new RegExp(`/issue/${i.key}$`))
+    await expect(page.getByTestId('status-menu')).toHaveCount(0)
+    await expect(page.getByTestId('save-status')).toHaveText('Saved', { timeout: 10_000 })
+    await expect
+      .poll(async () => JSON.stringify((await (await page.request.get(`/api/v1/o/${org.orgId}/issue/${i.key}`)).json()).issue.description))
+      .toContain('The description lives here jk s c')
+
+    await page.reload()
+    await expect(page.getByTestId('editor')).toContainText('The description lives here jk s c')
+    await expect(page.getByRole('textbox', { name: 'Issue title' })).toHaveValue('Write the real spec')
+    await expect(page.getByTestId('issue-status')).toHaveAccessibleName('Status: In progress, change status')
+  })
+})

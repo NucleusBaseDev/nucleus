@@ -12,6 +12,8 @@ import { orgsQuery, sessionQuery } from './data/queries'
 import { LoginPage } from './features/auth/Login'
 import { NoOrg } from './features/auth/NoOrg'
 import { Wizard } from './features/auth/Wizard'
+import { IssueScreen } from './features/issues/IssueScreen'
+import { ProjectScreen } from './features/issues/ProjectScreen'
 import { KbLanding, KbLayout } from './features/kb/KbLayout'
 import { PageScreen } from './features/kb/PageScreen'
 import { LoadError } from './ui/LoadError'
@@ -140,16 +142,23 @@ const pageRoute = createRoute({
   },
 })
 
+// A project's issue list, by key prefix (case-insensitive).
+const projectRoute = createRoute({
+  getParentRoute: () => orgRoute,
+  path: 'p/$projectKey',
+  component: function ProjectRoute() {
+    const { projectKey } = projectRoute.useParams()
+    return <ProjectScreen key={projectKey.toUpperCase()} projectKey={projectKey} />
+  },
+})
+
+// The full-screen issue view, by key (case-insensitive).
 const issueRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: 'issue/$issueKey',
   component: function IssueRoute() {
-    const { orgId, issueKey } = issueRoute.useParams()
-    return (
-      <p data-testid="route">
-        Issue {issueKey} in organization {orgId}
-      </p>
-    )
+    const { issueKey } = issueRoute.useParams()
+    return <IssueScreen key={issueKey.toUpperCase()} issueKey={issueKey} />
   },
 })
 
@@ -157,7 +166,7 @@ const routeTree = rootRoute.addChildren([
   loginRoute,
   setupRoute,
   newOrgRoute,
-  appRoute.addChildren([shellRoute.addChildren([indexRoute]), editorRoute, orgRoute.addChildren([orgIndexRoute, pageRoute, issueRoute])]),
+  appRoute.addChildren([shellRoute.addChildren([indexRoute]), editorRoute, orgRoute.addChildren([orgIndexRoute, pageRoute, projectRoute, issueRoute])]),
 ])
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

@@ -1,0 +1,167 @@
+package issues
+
+import (
+	"context"
+	"strconv"
+
+	"github.com/NucleusBaseDev/nucleus/internal/access"
+)
+
+// Page sizes of the list queries (Conventions: Pagination).
+const (
+	DefaultPageSize = 200
+	MaxPageSize     = 500
+)
+
+// Reader is the issues module's query interface for adapters. Every read is
+// authorized with access (AD-4); a target the actor cannot read and a
+// missing one both read as not found.
+type Reader struct {
+	store Store
+}
+
+// NewReader returns a Reader over s.
+func NewReader(s Store) *Reader { return &Reader{store: s} }
+
+func badCursor() error { return invalid("cursor", "cursor is not one this list returned") }
+
+func pageSize(limit int) int {
+	if limit <= 0 {
+		return DefaultPageSize
+	}
+	return min(limit, MaxPageSize)
+}
+
+// ProjectList is one page of a workspace's projects.
+type ProjectList struct {
+	Projects   []Project `json:"projects"`
+	NextCursor string    `json:"nextCursor,omitempty"`
+}
+
+// Projects lists the workspace's projects in creation order; false when the
+// workspace is not readable. cursor is a previous page's NextCursor; a
+// malformed one is `validation`.
+func (r *Reader) Projects(ctx context.Context, a access.Actor, orgID, workspaceID, cursor string, limit int) (ProjectList, bool, error) {
+	if cursor != "" && !isUUIDv7(cursor) {
+		return ProjectList{}, false, badCursor()
+	}
+	if !isUUIDv7(orgID) || !isUUIDv7(workspaceID) ||
+		!access.CanRead(a, access.Target{Kind: "workspace", ID: workspaceID, OrgID: orgID}) {
+		return ProjectList{}, false, nil
+	}
+	live, err := r.store.WorkspaceLive(ctx, orgID, workspaceID)
+	if err != nil || !live {
+		return ProjectList{}, false, err
+	}
+	n := pageSize(limit)
+	ps, err := r.store.Projects(ctx, orgID, workspaceID, cursor, n+1)
+	if err != nil {
+		return ProjectList{}, false, err
+	}
+	out := ProjectList{Projects: ps}
+	if len(ps) > n {
+		out.Projects = ps[:n]
+		out.NextCursor = ps[n-1].ID
+	}
+	if out.Projects == nil {
+		out.Projects = []Project{}
+	}
+	return out, true, nil
+}
+
+// IssueList is one page of a project's issues (newest first) with the
+// project, its statuses and its types.
+type IssueList struct {
+	Project    Project     `json:"project"`
+	Statuses   []Status    `json:"statuses"`
+	Types      []IssueType `json:"types"`
+	Issues     []Issue     `json:"issues"`
+	NextCursor string      `json:"nextCursor,omitempty"`
+}
+
+// Issues lists a project's issues; false when the project is not readable.
+func (r *Reader) Issues(ctx context.Context, a access.Actor, orgID, projectID, cursor string, limit int) (IssueList, bool, error) {
+	var before int64
+	if cursor != "" {
+		n, err := strconv.ParseInt(cursor, 10, 64)
+		if err != nil || n <= 0 {
+			return IssueList{}, false, badCursor()
+		}
+		before = n
+	}
+	if !isUUIDv7(orgID) || !isUUIDv7(projectID) ||
+		!access.CanRead(a, access.Target{Kind: KindProject, ID: projectID, OrgID: orgID}) {
+		return IssueList{}, false, nil
+	}
+	out, ok, err := r.projectParts(ctx, orgID, projectID)
+	if err != nil || !ok {
+		return IssueList{}, false, err
+	}
+	n := pageSize(limit)
+	is, err := r.store.Issues(ctx, orgID, projectID, before, n+1)
+	if err != nil {
+		return IssueList{}, false, err
+	}
+	out.Issues = is
+	if len(is) > n {
+		out.Issues = is[:n]
+		out.NextCursor = strconv.FormatInt(is[n-1].Number, 10)
+	}
+	if out.Issues == nil {
+		out.Issues = []Issue{}
+	}
+	return out, true, nil
+}
+
+func (r *Reader) projectParts(ctx context.Context, orgID, projectID string) (IssueList, bool, error) {
+	p, ok, err := r.store.Project(ctx, orgID, projectID)
+	if err != nil || !ok {
+		return IssueList{}, false, err
+	}
+	st, err := r.store.Statuses(ctx, orgID, projectID)
+	if err != nil {
+		return IssueList{}, false, err
+	}
+	ty, err := r.store.Types(ctx, orgID, projectID)
+	if err != nil {
+		return IssueList{}, false, err
+	}
+	return IssueList{Project: p, Statuses: st, Types: ty}, true, nil
+}
+
+// IssueView is one issue with its description, its project, and the
+// project's statuses and types.
+type IssueView struct {
+	Issue    IssueDetail `json:"issue"`
+	Project  Project     `json:"project"`
+	Statuses []Status    `json:"statuses"`
+	Types    []IssueType `json:"types"`
+}
+
+// IssueByKey reads one issue by its PREFIX-N key, case-insensitively;
+// false when it does not exist or is not readable.
+func (r *Reader) IssueByKey(ctx context.Context, a access.Actor, orgID, key string) (IssueView, bool, error) {
+	prefix, number, ok := ParseKey(key)
+	if !ok || !isUUIDv7(orgID) {
+		return IssueView{}, false, nil
+	}
+	p, ok, err := r.store.ProjectByPrefix(ctx, orgID, prefix)
+	if err != nil || !ok {
+		return IssueView{}, false, err
+	}
+	if !access.CanRead(a, access.Target{Kind: KindProject, ID: p.ID, OrgID: orgID}) {
+		return IssueView{}, false, nil
+	}
+	i, ok, err := r.store.IssueByNumber(ctx, orgID, p.ID, number)
+	if err != nil || !ok {
+		return IssueView{}, false, err
+	}
+	if !access.CanRead(a, access.Target{Kind: KindIssue, ID: i.ID, OrgID: orgID}) {
+		return IssueView{}, false, nil
+	}
+	parts, ok, err := r.projectParts(ctx, orgID, p.ID)
+	if err != nil || !ok {
+		return IssueView{}, false, err
+	}
+	return IssueView{Issue: i, Project: parts.Project, Statuses: parts.Statuses, Types: parts.Types}, true, nil
+}

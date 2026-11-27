@@ -1,0 +1,623 @@
+package issues
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+	"uuid"
+
+	"golang.org/x/text/unicode/norm"
+
+	"github.com/NucleusBaseDev/nucleus/internal/access"
+	"github.com/NucleusBaseDev/nucleus/internal/doc"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+)
+
+func init() {
+	// AD-4: project creation is an Admin action; creating issues and their
+	// field and content commands are Editor actions. Root passes through
+	// the access bypass.
+	pipeline.Register(CmdCreateProject, access.RoleAdmin, createProject)
+	pipeline.Register(CmdCreateIssue, access.RoleEditor, createIssue)
+	pipeline.Register(CmdSetStatus, access.RoleEditor, setStatus)
+	pipeline.Register(CmdSetTitle, access.RoleEditor, setTitle)
+	pipeline.Register(CmdUpdateDescription, access.RoleEditor, updateDescription)
+	pipeline.RegisterRevisions(KindProject, revisions{})
+	pipeline.RegisterRevisions(KindIssue, revisions{})
+}
+
+var now = func() time.Time { return time.Now().UTC() }
+
+func port(tx pipeline.Tx) Port { return tx.Port(PortIssues).(Port) }
+
+// emptyDoc is the description of an issue created without one.
+var emptyDoc = json.RawMessage(`{"content":[],"schemaVersion":1}`)
+
+// orgCmd holds what every issues command shares: the org file it writes, no
+// version, no inverse yet, no audit row, and the items its handler changed.
+type orgCmd struct {
+	OrgID string `json:"orgId"`
+
+	affected []pipeline.ItemRef
+}
+
+func (c *orgCmd) File() pipeline.FileRef                          { return pipeline.OrgFile(c.OrgID) }
+func (c *orgCmd) Affects(pipeline.Tx) ([]pipeline.ItemRef, error) { return c.affected, nil }
+func (c *orgCmd) MutatesItem() bool                               { return true }
+func (c *orgCmd) History() pipeline.HistoryPolicy                 { return pipeline.HistoryNone }
+func (c *orgCmd) Inverse() *pipeline.Inverse                      { return nil }
+func (c *orgCmd) Audit() string                                   { return "" }
+
+func (c *orgCmd) target(kind, id string) access.Target {
+	return access.Target{Kind: kind, ID: id, OrgID: c.OrgID}
+}
+
+func (c *orgCmd) changed(kind, id string) {
+	c.affected = append(c.affected, pipeline.ItemRef{Kind: kind, ID: id})
+}
+
+// ---- errors and validation --------------------------------------------------
+
+func invalid(reason, format string, args ...any) *pipeline.Error {
+	return pipeline.Errorf(pipeline.CodeValidation, format, args...).WithDetails(map[string]any{"reason": reason})
+}
+
+func conflict(reason, format string, args ...any) error {
+	return pipeline.Errorf(pipeline.CodeConflict, format, args...).WithDetails(map[string]any{"reason": reason})
+}
+
+func notFound(kind string) error { return pipeline.Errorf(pipeline.CodeNotFound, "%s not found", kind) }
+
+func idTaken() error { return conflict("id_taken", "the id names another item") }
+
+func isUUIDv7(s string) bool {
+	id, err := uuid.Parse(s)
+	return err == nil && id.String() == s && id[6]>>4 == 7 && id[8]&0xc0 == 0x80
+}
+
+func checkID(field, s string) error {
+	if !isUUIDv7(s) {
+		return invalid(field, "%s must be a lowercase UUIDv7", field)
+	}
+	return nil
+}
+
+// invisible: whitespace and format (Cf) characters, trimmed from names.
+func invisible(r rune) bool { return unicode.IsSpace(r) || unicode.Is(unicode.Cf, r) }
+
+// cleanText trims a project name or issue title and checks it: 1 to max
+// characters, not only invisible characters, no control characters.
+func cleanText(s string, max int, field string) (string, error) {
+	t := strings.TrimFunc(norm.NFC.String(s), invisible)
+	switch n := utf8.RuneCountInString(t); {
+	case n == 0 || strings.IndexFunc(t, func(r rune) bool { return !invisible(r) }) < 0:
+		return "", invalid(field+"_empty", "%s is empty", field)
+	case n > max:
+		return "", invalid(field+"_long", "%s is over %d characters", field, max)
+	case strings.ContainsFunc(t, unicode.IsControl):
+		return "", invalid(field+"_control", "%s contains a control character", field)
+	}
+	return t, nil
+}
+
+// ValidPrefix reports whether s is a key prefix: 2 to 10 characters of
+// uppercase A–Z and 0–9, starting with a letter.
+func ValidPrefix(s string) bool {
+	if len(s) < 2 || len(s) > 10 || s[0] < 'A' || s[0] > 'Z' {
+		return false
+	}
+	for i := 1; i < len(s); i++ {
+		if c := s[i]; (c < 'A' || c > 'Z') && (c < '0' || c > '9') {
+			return false
+		}
+	}
+	return true
+}
+
+// IssueKey is the display key PREFIX-N.
+func IssueKey(prefix string, number int64) string { return fmt.Sprintf("%s-%d", prefix, number) }
+
+// ParseKey splits a PREFIX-N key, case-insensitively; the prefix comes back
+// uppercase.
+func ParseKey(key string) (prefix string, number int64, ok bool) {
+	p, n, found := strings.Cut(strings.ToUpper(strings.TrimSpace(key)), "-")
+	if !found || !ValidPrefix(p) || n == "" || len(n) > 18 || n[0] == '0' {
+		return "", 0, false
+	}
+	for _, c := range n {
+		if c < '0' || c > '9' {
+			return "", 0, false
+		}
+		number = number*10 + int64(c-'0')
+	}
+	return p, number, true
+}
+
+// canonicalContent validates a tree with doc.ParseJSON and returns its
+// canonical JSON; an invalid tree is `validation` naming the node path, one
+// over MaxContentBytes `too_large` (the kb.UpdatePageContent rules).
+func canonicalContent(raw json.RawMessage) (json.RawMessage, error) {
+	d, err := doc.ParseJSON(raw)
+	if err != nil {
+		var ve *doc.ValidationError
+		if errors.As(err, &ve) {
+			return nil, pipeline.Errorf(pipeline.CodeValidation, "content: %s", ve.Message).
+				WithDetails(map[string]any{"reason": "content", "path": ve.Path})
+		}
+		return nil, err
+	}
+	b, err := doc.MarshalJSON(d)
+	if err == nil && len(b) > MaxContentBytes {
+		return nil, pipeline.Errorf(pipeline.CodeTooLarge, "content is over %d bytes", MaxContentBytes)
+	}
+	return b, err
+}
+
+func absent(raw json.RawMessage) bool {
+	t := bytes.TrimSpace(raw)
+	return len(t) == 0 || bytes.Equal(t, []byte("null"))
+}
+
+// derivedID is a UUIDv7 computed from a project id and a label: the
+// project's timestamp with hash bits for the rest, so a replayed create
+// makes the same ids.
+func derivedID(projectID, label string) string {
+	u := uuid.MustParse(projectID)
+	h := sha256.Sum256([]byte(projectID + "/" + label))
+	copy(u[6:], h[:10])
+	u[6] = 0x70 | (u[6] & 0x0f)
+	u[8] = 0x80 | (u[8] & 0x3f)
+	return u.String()
+}
+
+// DefaultStatuses and DefaultTypes are what every new project gets.
+var (
+	DefaultStatuses = []struct{ Name, Category string }{
+		{"Backlog", CategoryBacklog},
+		{"Todo", CategoryUnstarted},
+		{"In progress", CategoryStarted},
+		{"Review", CategoryStarted},
+		{"Done", CategoryDone},
+	}
+	DefaultTypes = []string{"Task", "Bug", "Feature"}
+)
+
+// rank is the i-th default fractional-index rank (AD-12).
+func rank(i int) string { return fmt.Sprintf("a%d", i) }
+
+// ---- lookups ----------------------------------------------------------------
+
+func liveProject(ctx context.Context, p Port, id string) (Project, error) {
+	pr, ok, err := p.Project(ctx, id)
+	if err != nil {
+		return Project{}, err
+	}
+	if !ok {
+		return Project{}, notFound(KindProject)
+	}
+	return pr, nil
+}
+
+func liveIssue(ctx context.Context, p Port, id string) (Issue, error) {
+	i, ok, err := p.Issue(ctx, id)
+	if err != nil {
+		return Issue{}, err
+	}
+	if !ok {
+		return Issue{}, notFound(KindIssue)
+	}
+	return i, nil
+}
+
+// ---- results ----------------------------------------------------------------
+
+// issueResult is a command's result: the issue row as stored once every
+// write step (the revision bumps included) ran.
+type issueResult struct{ id string }
+
+func (r issueResult) Finalize(ctx context.Context, tx pipeline.Tx) (any, error) {
+	return liveIssue(ctx, port(tx), r.id)
+}
+
+// ProjectResult is issues.CreateProject's result: the project with its
+// statuses and types.
+type ProjectResult struct {
+	Project
+	Statuses []Status    `json:"statuses"`
+	Types    []IssueType `json:"types"`
+}
+
+type projectResult struct{ id string }
+
+func (r projectResult) Finalize(ctx context.Context, tx pipeline.Tx) (any, error) {
+	p := port(tx)
+	pr, err := liveProject(ctx, p, r.id)
+	if err != nil {
+		return nil, err
+	}
+	st, err := p.Statuses(ctx, pr.ID)
+	if err != nil {
+		return nil, err
+	}
+	ty, err := p.Types(ctx, pr.ID)
+	if err != nil {
+		return nil, err
+	}
+	return ProjectResult{Project: pr, Statuses: st, Types: ty}, nil
+}
+
+// ---- issues.CreateProject ---------------------------------------------------
+
+// CreateProject creates a project in a workspace with an immutable key
+// prefix, unique in the org, plus the default statuses and types. It is
+// idempotent by ProjectID (AD-13).
+type CreateProject struct {
+	orgCmd
+	ProjectID   string `json:"projectId"`
+	WorkspaceID string `json:"workspaceId"`
+	Name        string `json:"name"`
+	KeyPrefix   string `json:"keyPrefix"`
+}
+
+func (c *CreateProject) Action() string        { return CmdCreateProject }
+func (c *CreateProject) Target() access.Target { return c.target("workspace", c.WorkspaceID) }
+
+func createProject(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateProject) (any, error) {
+	if err := checkID("projectId", c.ProjectID); err != nil {
+		return nil, err
+	}
+	if err := checkID("workspaceId", c.WorkspaceID); err != nil {
+		return nil, err
+	}
+	name, err := cleanText(c.Name, MaxProjectNameLen, "name")
+	if err != nil {
+		return nil, err
+	}
+	if !ValidPrefix(c.KeyPrefix) {
+		return nil, invalid("prefix_invalid", "keyPrefix must be 2–10 characters of A–Z and 0–9, starting with a letter")
+	}
+	p := port(tx)
+	if pr, exists, err := p.Project(ctx, c.ProjectID); err != nil {
+		return nil, err
+	} else if exists && pr.WorkspaceID == c.WorkspaceID && pr.KeyPrefix == c.KeyPrefix && pr.Name == name {
+		return projectResult{pr.ID}, nil
+	}
+	if used, err := p.ProjectIDUsed(ctx, c.ProjectID); err != nil {
+		return nil, err
+	} else if used {
+		return nil, idTaken()
+	}
+	if live, err := p.WorkspaceLive(ctx, c.WorkspaceID); err != nil {
+		return nil, err
+	} else if !live {
+		return nil, notFound("workspace")
+	}
+	if taken, err := p.PrefixTaken(ctx, c.KeyPrefix); err != nil {
+		return nil, err
+	} else if taken {
+		return nil, conflict("prefix_taken", "the key prefix %s is already used in this organization", c.KeyPrefix)
+	}
+	t := now()
+	pr := Project{
+		ID: c.ProjectID, WorkspaceID: c.WorkspaceID, Name: name, KeyPrefix: c.KeyPrefix,
+		CreatedBy: a.UserID, CreatedAt: t, UpdatedAt: t,
+	}
+	statuses := make([]Status, len(DefaultStatuses))
+	for i, s := range DefaultStatuses {
+		statuses[i] = Status{ID: derivedID(pr.ID, "status/"+rank(i)), ProjectID: pr.ID, Name: s.Name, Category: s.Category, Rank: rank(i)}
+	}
+	types := make([]IssueType, len(DefaultTypes))
+	for i, n := range DefaultTypes {
+		types[i] = IssueType{ID: derivedID(pr.ID, "type/"+rank(i)), ProjectID: pr.ID, Name: n, Rank: rank(i)}
+	}
+	if err := p.InsertProject(ctx, pr, statuses, types); err != nil {
+		return nil, err
+	}
+	c.changed(KindProject, pr.ID)
+	return projectResult{pr.ID}, nil
+}
+
+// ---- issues.CreateIssue -----------------------------------------------------
+
+// CreateIssue creates an issue in a project with the next number. It is
+// idempotent by IssueID (AD-13): the same issue comes back with its key,
+// and no second number is taken.
+type CreateIssue struct {
+	orgCmd
+	IssueID   string `json:"issueId"`
+	ProjectID string `json:"projectId"`
+	Title     string `json:"title"`
+	StatusID  string `json:"statusId,omitempty"`
+	TypeID    string `json:"typeId,omitempty"`
+}
+
+func (c *CreateIssue) Action() string        { return CmdCreateIssue }
+func (c *CreateIssue) Target() access.Target { return c.target(KindProject, c.ProjectID) }
+
+// ChangesContent: a created issue's description is new, so it starts at
+// content_revision 1.
+func (c *CreateIssue) ChangesContent(item pipeline.ItemRef) bool { return item.Kind == KindIssue }
+
+func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateIssue) (any, error) {
+	if err := checkID("issueId", c.IssueID); err != nil {
+		return nil, err
+	}
+	if err := checkID("projectId", c.ProjectID); err != nil {
+		return nil, err
+	}
+	title, err := cleanText(c.Title, MaxTitleLen, "title")
+	if err != nil {
+		return nil, err
+	}
+	p := port(tx)
+	if i, exists, err := p.Issue(ctx, c.IssueID); err != nil {
+		return nil, err
+	} else if exists && i.ProjectID == c.ProjectID {
+		return issueResult{i.ID}, nil
+	}
+	if used, err := p.IssueIDUsed(ctx, c.IssueID); err != nil {
+		return nil, err
+	} else if used {
+		return nil, idTaken()
+	}
+	pr, err := liveProject(ctx, p, c.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	statuses, err := p.Statuses(ctx, pr.ID)
+	if err != nil {
+		return nil, err
+	}
+	types, err := p.Types(ctx, pr.ID)
+	if err != nil {
+		return nil, err
+	}
+	status, err := pickStatus(statuses, c.StatusID)
+	if err != nil {
+		return nil, err
+	}
+	typeID, err := pickType(types, c.TypeID)
+	if err != nil {
+		return nil, err
+	}
+	number, err := p.TakeNumber(ctx, pr.ID)
+	if err != nil {
+		return nil, err
+	}
+	t := now()
+	i := Issue{
+		ID: c.IssueID, ProjectID: pr.ID, Number: number, Title: title, StatusID: status.ID, TypeID: typeID,
+		Priority: PriorityNone, CreatedBy: a.UserID, CreatedAt: t, UpdatedAt: t,
+	}
+	if status.Category == CategoryDone {
+		i.DoneAt = &t
+	}
+	if err := p.InsertIssue(ctx, i, emptyDoc); err != nil {
+		return nil, err
+	}
+	// The project's row changed too: its counter moved on.
+	c.changed(KindIssue, i.ID)
+	c.changed(KindProject, pr.ID)
+	return issueResult{i.ID}, nil
+}
+
+func validStatuses(statuses []Status) []map[string]any {
+	out := make([]map[string]any, len(statuses))
+	for i, s := range statuses {
+		out[i] = map[string]any{"id": s.ID, "name": s.Name, "category": s.Category}
+	}
+	return out
+}
+
+// pickStatus returns the named status, or the first unstarted one when id
+// is empty. An unknown status is `validation` listing the valid ones
+// (FR-59).
+func pickStatus(statuses []Status, id string) (Status, error) {
+	for _, s := range statuses {
+		if (id == "" && s.Category == CategoryUnstarted) || (id != "" && s.ID == id) {
+			return s, nil
+		}
+	}
+	if id == "" && len(statuses) > 0 {
+		return statuses[0], nil
+	}
+	e := invalid("status", "statusId %q is not a status of this project", id)
+	return Status{}, e.WithDetails(map[string]any{"reason": "status", "valid": validStatuses(statuses)})
+}
+
+func pickType(types []IssueType, id string) (string, error) {
+	for _, t := range types {
+		if id == "" || t.ID == id {
+			return t.ID, nil
+		}
+	}
+	valid := make([]map[string]any, len(types))
+	for i, t := range types {
+		valid[i] = map[string]any{"id": t.ID, "name": t.Name}
+	}
+	e := invalid("type", "typeId %q is not a type of this project", id)
+	return "", e.WithDetails(map[string]any{"reason": "type", "valid": valid})
+}
+
+// ---- issues.SetStatus -------------------------------------------------------
+
+// SetStatus is a field command: last write wins, no stale check (AD-12). A
+// change of status category records statusChangedAt and doneAt (AD-22).
+type SetStatus struct {
+	orgCmd
+	IssueID  string `json:"issueId"`
+	StatusID string `json:"statusId"`
+}
+
+func (c *SetStatus) Action() string        { return CmdSetStatus }
+func (c *SetStatus) Target() access.Target { return c.target(KindIssue, c.IssueID) }
+
+func setStatus(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetStatus) (any, error) {
+	if err := checkID("issueId", c.IssueID); err != nil {
+		return nil, err
+	}
+	p := port(tx)
+	i, err := liveIssue(ctx, p, c.IssueID)
+	if err != nil {
+		return nil, err
+	}
+	statuses, err := p.Statuses(ctx, i.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	var from, to *Status
+	for k := range statuses {
+		if statuses[k].ID == i.StatusID {
+			from = &statuses[k]
+		}
+		if statuses[k].ID == c.StatusID {
+			to = &statuses[k]
+		}
+	}
+	if to == nil {
+		e := invalid("status", "statusId %q is not a status of this project", c.StatusID)
+		return nil, e.WithDetails(map[string]any{"reason": "status", "valid": validStatuses(statuses)})
+	}
+	if to.ID == i.StatusID {
+		return issueResult{i.ID}, nil
+	}
+	changedAt, doneAt := i.StatusChangedAt, i.DoneAt
+	if from == nil || from.Category != to.Category {
+		t := now()
+		changedAt = &t
+		doneAt = nil
+		if to.Category == CategoryDone {
+			doneAt = &t
+		}
+	}
+	if err := p.SetStatus(ctx, i.ID, to.ID, changedAt, doneAt); err != nil {
+		return nil, err
+	}
+	c.changed(KindIssue, i.ID)
+	return issueResult{i.ID}, nil
+}
+
+// ---- issues.SetTitle --------------------------------------------------------
+
+// SetTitle is a field command: last write wins (AD-12).
+type SetTitle struct {
+	orgCmd
+	IssueID string `json:"issueId"`
+	Title   string `json:"title"`
+}
+
+func (c *SetTitle) Action() string        { return CmdSetTitle }
+func (c *SetTitle) Target() access.Target { return c.target(KindIssue, c.IssueID) }
+
+func setTitle(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetTitle) (any, error) {
+	if err := checkID("issueId", c.IssueID); err != nil {
+		return nil, err
+	}
+	title, err := cleanText(c.Title, MaxTitleLen, "title")
+	if err != nil {
+		return nil, err
+	}
+	p := port(tx)
+	i, err := liveIssue(ctx, p, c.IssueID)
+	if err != nil {
+		return nil, err
+	}
+	if i.Title == title {
+		return issueResult{i.ID}, nil
+	}
+	if err := p.SetTitle(ctx, i.ID, title); err != nil {
+		return nil, err
+	}
+	c.changed(KindIssue, i.ID)
+	return issueResult{i.ID}, nil
+}
+
+// ---- issues.UpdateDescription -----------------------------------------------
+
+// UpdateDescription replaces an issue's description tree. It is a strict
+// content write with the kb.UpdatePageContent rules (AD-10, AD-12): the
+// pipeline's revision check refuses an old BaseContentRevision with
+// `stale_revision` carrying the latest contentRevision and content, before
+// the handler runs; the same tree again bumps nothing.
+type UpdateDescription struct {
+	orgCmd
+	IssueID             string          `json:"issueId"`
+	BaseContentRevision int64           `json:"baseContentRevision"`
+	Content             json.RawMessage `json:"content"`
+}
+
+func (c *UpdateDescription) Action() string        { return CmdUpdateDescription }
+func (c *UpdateDescription) Target() access.Target { return c.target(KindIssue, c.IssueID) }
+func (c *UpdateDescription) ContentBase() (pipeline.ItemRef, int64) {
+	return pipeline.ItemRef{Kind: KindIssue, ID: c.IssueID}, c.BaseContentRevision
+}
+func (c *UpdateDescription) ChangesContent(item pipeline.ItemRef) bool { return item.Kind == KindIssue }
+
+func updateDescription(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *UpdateDescription) (any, error) {
+	if absent(c.Content) {
+		return nil, invalid("content", "content is required")
+	}
+	content, err := canonicalContent(c.Content)
+	if err != nil {
+		return nil, err
+	}
+	p := port(tx)
+	i, err := liveIssue(ctx, p, c.IssueID)
+	if err != nil {
+		return nil, err
+	}
+	if stored, _, _, err := p.Description(ctx, i.ID); err != nil {
+		return nil, err
+	} else if bytes.Equal(stored, content) {
+		return issueResult{i.ID}, nil
+	}
+	if err := p.SetDescription(ctx, i.ID, content); err != nil {
+		return nil, err
+	}
+	c.changed(KindIssue, i.ID)
+	return issueResult{i.ID}, nil
+}
+
+// ---- revision steps ---------------------------------------------------------
+
+// revisions are the pipeline's AD-10 steps for projects and issues.
+type revisions struct{}
+
+func (revisions) CheckContent(ctx context.Context, tx pipeline.Tx, cmd pipeline.Command, item pipeline.ItemRef, base int64) error {
+	if item.Kind != KindIssue {
+		return pipeline.Errorf(pipeline.CodeValidation, "%s has no content", item.Kind)
+	}
+	if err := checkID("issueId", item.ID); err != nil {
+		return err
+	}
+	content, rev, ok, err := port(tx).Description(ctx, item.ID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return notFound(KindIssue)
+	}
+	if rev != base {
+		// This write's tree is already the issue's (a retry whose first
+		// answer was lost): not stale, and the handler then bumps nothing.
+		if u, ok := cmd.(*UpdateDescription); ok && !absent(u.Content) {
+			if mine, err := canonicalContent(u.Content); err == nil && bytes.Equal(mine, content) {
+				return nil
+			}
+		}
+		return pipeline.Errorf(pipeline.CodeStaleRevision, "issue description is at revision %d, not %d", rev, base).
+			WithDetails(map[string]any{"contentRevision": rev, "content": content})
+	}
+	return nil
+}
+
+func (revisions) Bump(ctx context.Context, tx pipeline.Tx, item pipeline.ItemRef, content bool) error {
+	return port(tx).Bump(ctx, item.Kind, item.ID, content && item.Kind == KindIssue, now())
+}

@@ -2,7 +2,8 @@
 title: 'Basic issues'
 type: 'feature'
 created: '2026-11-27'
-status: 'ready-for-dev'
+status: 'done'
+baseline_commit: '96630e2d24cdf03054af45810d0d31e10e0d0da0'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -111,6 +112,38 @@ context:
 
 ## Implementation Notes
 
+- Tables: `project` (with `next_number`, `trash_unit_id`, `updated_at`), `status`, `issue_type`, `issue` (with `status_changed_at`, `done_at` per AD-22). `key_prefix` is unique per org including trashed projects; `(project_id, number)` is unique. Default ranks are `a0`…`a4`.
+- Status and type ids are UUIDv7s derived from the project id (its timestamp, sha256 bits), so a replayed `CreateProject` gives the same ids. Replaying a create with the same `projectId`/`issueId` returns the existing row; reusing the id elsewhere is `conflict` `id_taken`.
+- `CreateIssue` lists the project in `Affects()`, because its counter changed. Its result is the issue row with `key`. `SetStatus` to the current status, `SetTitle` to the same title and an identical description are all no-ops that bump nothing.
+- Prefixes must already be uppercase on the server (the client uppercases them). Keys are parsed case-insensitively on reads.
+- Project list reads include `openCount`. Issue lists are newest first, with the cursor being the last number. The client loads every page.
+- Client: `IssuesData` (`web/src/data/issues.ts`) registers on the KB layer's single queue (`kbFor(qc).issues`). Description conflicts share the outbox conflict store under the `issue:` prefix. `CreateProject` goes through the queue but is not shown until confirmed; a refusal discards it and appears inline in the dialog.
+- Status icons take their shape and colour from the category only, so Review shows the started glyph (DESIGN D5 still open).
+- There is no `web/src/ui/commands` registry yet. Shortcuts use `ui/shortcuts.ts`, and the single-key switch is not built (no avatar-menu setting yet).
+
 ## Spec Change Log
 
 ## Review Triage Log
+| # | Layer | Finding | Verdict | Evidence | Route |
+|---|-------|---------|---------|----------|-------|
+| 1 | blind | Issue opened from the list or J/K can show its description loading forever | high | `setIssue` seeds `issueKey` (issues.ts:246), the same key `issueByKeyQuery` uses (:323), so the fetch that seeds `issueDetail` never runs | patch + e2e via row click and J/K |
+| 2 | blind, edge, vg | `openCount` wrong after status changes into/out of Done; double count when a refetch lands before the create ack | medium | only the create ack adjusts it | patch: derive from cached rows |
+| 3 | blind, edge | New-project dialog hangs offline; a dismissed dialog navigates later on ack | medium | waiter never settles on retries and survives unmount | patch |
+| 4 | blind | Client loads every page of a project before rendering | low | fine at v0 sizes; on-demand loading belongs with the board/list story | defer |
+| 5 | blind | `useOrgIssuesVersion` is O(n²) while a list loads | medium | hashes every issues query on each cache event; one event per row | patch: version counter |
+| 6 | blind | Malformed cursor returns 404 but a bad limit 400 | low | direct | patch (400) |
+| 7 | blind | Role mapping untested; targets carry no workspace id | low | v0 has only root; grants come later | defer |
+| 8 | blind | Trash, `too_large` and page-size caps untested | low | tests only; trash arrives later, `too_large` and caps are direct | patch (`too_large`, cap) |
+| 9 | blind | Constraint mapping matches SQLite error text; status/type inserts unmapped | low | direct use of extended result codes | patch |
+| 10 | blind, edge | Project colours shift as projects are added; ordering by id, not creation | low | direct: hash of project id for colour; order by `created_at, project_id` | patch |
+| 11 | blind | Project/issue writes have no audit or undo | false | versions and activity come in later stories; FR-71 audit lists no project events | reject |
+| 12 | blind | DB doesn't enforce status/type belonging to the issue's project; `priority` unchecked | low | handlers enforce it; a composite FK is direct in a new table | patch |
+| 13 | blind, edge | J/K stops at unsaved rows; position counts them | low | direct: skip keyless rows | patch |
+| 14 | blind | `escapeAllowed` comment contradicts code | low | direct | patch |
+| 15 | blind | Other authors shown as "someone" | low | v0 is root-only | reject |
+| 16 | edge | Create-project replay with a different name returns success | low | direct `id_taken` | patch |
+| 17 | edge | Replayed issue create after its project is trashed says `id_taken`, not `not_found` | low | no trash in v0 | reject |
+| 18 | edge | `too_large` description shows "Try again" | low | direct copy | patch |
+| 19 | edge | Client title trim misses U+0085 that Go trims | low | direct | patch |
+| 20 | vg | Project-list paging never tested | medium | no test produces a second page | patch |
+| 21 | vg | Stale description surviving a restart untested | medium | the `issue:` restore branch never runs in tests | patch |

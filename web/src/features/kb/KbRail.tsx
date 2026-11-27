@@ -8,6 +8,7 @@ import { announce } from '../../ui/announce'
 import { ChevronDownIcon, ChevronRightIcon, MoonIcon, PlusIcon, SignOutIcon, SunIcon } from '../../ui/icons'
 import { Lockup } from '../../ui/Logo'
 import { readThemeChoice, resolveTheme, setThemeChoice } from '../../ui/theme'
+import { ProjectDropdown } from '../issues/ProjectDropdown'
 import { useKbActions, useKbContext } from './context'
 import { KbTree } from './KbTree'
 import { updateTreeUi, useTreeUi } from './treeUi'
@@ -44,6 +45,8 @@ export function KbRail() {
           </span>
         </span>
       </div>
+
+      <ProjectDropdown />
 
       <section className="kb-section" aria-label="Knowledge">
         <div className="kb-head">

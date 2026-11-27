@@ -71,9 +71,12 @@ var allowed = map[string][]string{
 
 // forbiddenModuleEdges are domain-to-domain imports the spine rules out even
 // though both packages are in the "domain" node: kb reaches the workspace
-// and its KB through its own ports, never org internals (story 6).
+// and its KB through its own ports, never org internals (story 6); issues
+// likewise (story 7).
 var forbiddenModuleEdges = map[string][]string{
 	"internal/kb": {"internal/org"},
+	// issues reaches the workspace through its own ports, never org or kb.
+	"internal/issues": {"internal/org", "internal/kb"},
 }
 
 // sqlOnlyInStore are import paths (and their subpackages) allowed only in store.

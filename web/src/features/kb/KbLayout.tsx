@@ -6,9 +6,14 @@ import { AppFrame } from '../../ui/AppFrame'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { useHeadingFocus } from '../../ui/focus'
 import { FolderIcon, PageIcon } from '../../ui/icons'
+import { useOrgProjects } from '../../data/issuesHooks'
+import { useIssueAnnouncements } from '../issues/announce'
+import { useCurrentPrefix } from '../issues/route'
 import { KbContext, useKbActions, useKbContext } from './context'
 import { KbRail } from './KbRail'
 import './kb.css'
+
+const NO_WORKSPACES: never[] = []
 
 /**
  * Every screen inside an organization: the desktop frame (rail + content
@@ -26,7 +31,12 @@ export function KbLayout({ orgId, children }: { orgId: string; children: ReactNo
   // The workspace of the open page; otherwise the first one.
   const pageId = useRouterState({ select: (s) => (s.location.pathname.match(/\/page\/([^/]+)/) ?? [])[1] })
   const pageWs = usePageMeta(orgId, pageId)?.workspaceId
-  const ws = org.data?.workspaces.find((w) => w.id === pageWs) ?? org.data?.workspaces[0]
+  // Or the workspace of the open project (its list or one of its issues).
+  const prefix = useCurrentPrefix()
+  const { projects } = useOrgProjects(orgId, org.data?.workspaces ?? NO_WORKSPACES)
+  const projectWs = prefix ? projects.find((p) => p.keyPrefix === prefix)?.workspaceId : undefined
+  const ws = org.data?.workspaces.find((w) => w.id === (pageWs ?? projectWs)) ?? org.data?.workspaces[0]
+  useIssueAnnouncements(orgId)
   const ctx = useMemo(() => (org.data && ws ? { orgId, org: org.data, ws } : null), [orgId, org.data, ws])
 
   if (org.isPending) return <BrandedLoader />
@@ -40,7 +50,7 @@ export function KbLayout({ orgId, children }: { orgId: string; children: ReactNo
   return (
     <KbContext.Provider value={ctx}>
       <AppFrame rail={<KbRail />}>
-        {ctx.ws.kbEnabled ? (
+        {ctx.ws.kbEnabled || prefix ? (
           children
         ) : (
           <div className="kb-state" data-testid="kb-off">

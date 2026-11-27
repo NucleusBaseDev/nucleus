@@ -16,3 +16,9 @@
 - source_spec: `_bmad-output/specs/spec-nucleus/stories/6-kb-folders-and-pages.md`
   summary: Show pages and the tree read-only for users without an editor role (no editing, rename, move or New menus).
   evidence: The UI never checks the role; harmless while v0 is root-only, needed once grants exist (multi-user milestone).
+- source_spec: `_bmad-output/specs/spec-nucleus/stories/7-basic-issues.md`
+  summary: Load project issue lists on demand (infinite query or virtualized list) instead of fetching every page before rendering.
+  evidence: issueListQuery loops all pages serially; 10k issues means 50 requests before the list shows. Fits the list/board/filter story after v0.
+- source_spec: `_bmad-output/specs/spec-nucleus/stories/7-basic-issues.md`
+  summary: Test the AD-4 role mapping for issues commands and readers (Editor refused CreateProject; Read-only refused writes) and give targets the workspace id needed for workspace-scoped grants.
+  evidence: Every test runs as root, which bypasses access; grants arrive with the multi-user milestone.
