@@ -120,7 +120,7 @@ var (
 	// Attributes on either tag (`<details open>`) are accepted and ignored.
 	detailsOpenRe    = regexp.MustCompile(`(?i)^<details(?:\s[^>]*)?>[ \t]*(?:<summary(?:\s[^>]*)?>(.*)</summary>)?[ \t]*\r?\n?$`)
 	summaryRe        = regexp.MustCompile(`(?i)^<summary(?:\s[^>]*)?>(.*)</summary>[ \t]*\r?\n?$`)
-	detailsCloseRe   = regexp.MustCompile(`^</details>[ \t]*\r?\n?$`)
+	detailsCloseRe   = regexp.MustCompile(`(?i)^</details>[ \t]*\r?\n?$`)
 	directiveOpenRe  = regexp.MustCompile(`^:::([A-Za-z][A-Za-z0-9-]*)(?:\{([^}\n]*)\})?[ \t]*\r?\n?$`)
 	directiveCloseRe = regexp.MustCompile(`^:::[ \t]*\r?\n?$`)
 )

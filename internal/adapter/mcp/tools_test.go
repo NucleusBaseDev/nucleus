@@ -147,6 +147,30 @@ func (s *space) tagByUser(command, kind, id string) {
 	s.user(command, args{"itemKind": kind, "itemId": id})
 }
 
+func TestMCPMoveDestinations(t *testing.T) {
+	s := newSpace(t)
+	source := s.folder(s.home, "Source")
+	destination := s.folder(s.home, "Destination")
+	page := s.page(source, "Page", "content")
+	folder := s.folder(source, "Folder")
+	s.ok("kb_move_page", args{"pageId": page, "folderId": destination})
+	s.ok("kb_move_folder", args{"folderId": folder, "parentId": destination})
+	for _, tc := range []struct{ query, id string }{
+		{"SELECT folder_id FROM page WHERE page_id = ?", page},
+		{"SELECT parent_id FROM folder WHERE folder_id = ?", folder},
+	} {
+		var got string
+		s.sql(tc.query, func(sc interface{ Scan(...any) error }) {
+			if err := sc.Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+		}, tc.id)
+		if got != destination {
+			t.Errorf("item %s destination = %q, want %q", tc.id, got, destination)
+		}
+	}
+}
+
 func (s *space) sql(query string, scan func(sc interface{ Scan(...any) error }), a ...any) {
 	s.t.Helper()
 	ctx := context.Background()

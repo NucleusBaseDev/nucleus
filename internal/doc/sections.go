@@ -272,6 +272,16 @@ func CheckMarkdown(md string) error {
 		if rest == "" {
 			square, round = 0, 0
 		}
+		// An unquoted blank line ends quoted containers; later quotes are
+		// siblings, not children of the preceding quote.
+		if p.quotes == 0 && strings.Trim(line, asciiSpace) == "" {
+			for depth, count := range containers {
+				if depth > 0 {
+					open -= count
+					delete(containers, depth)
+				}
+			}
+		}
 		if p.markers > 0 && p.markers+max(0, p.spaces-p.markers)/2+open > MaxNesting {
 			return tooDeep()
 		}

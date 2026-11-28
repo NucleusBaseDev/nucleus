@@ -34,3 +34,9 @@
 - source_spec: `_bmad-output/specs/spec-nucleus/stories/11-mcp-tools-for-pages-and-issues.md`
   summary: Bound the conversion time of hostile Markdown, or convert outside the organization's write transaction.
   evidence: About 1 MiB of unmatched emphasis, repeated `[a](<) ` or many emphasis repairs stays under both limits and takes over 25 s while holding the write lock.
+- source_spec: `_bmad-output/specs/spec-nucleus/stories/11-mcp-tools-for-pages-and-issues.md`
+  summary: Add cursor pagination for all linked pages returned by issue_get.
+  evidence: The MCP response has a 32 KiB link budget and the links reader caps each direction at 1000; truncated results currently have no way to retrieve the remainder.
+- source_spec: `_bmad-output/specs/spec-nucleus/stories/11-mcp-tools-for-pages-and-issues.md`
+  summary: Define and handle the total request size for bulk issue creation.
+  evidence: The 8 MiB MCP transport cap can reject a batch of up to 100 individually valid descriptions before the tool can return a structured result; supporting the full theoretical batch size has resource implications.

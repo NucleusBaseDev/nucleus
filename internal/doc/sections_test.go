@@ -258,3 +258,10 @@ func TestCheckMarkdown(t *testing.T) {
 		t.Errorf("hidden nesting = %v", err)
 	}
 }
+
+func TestCheckMarkdownSeparateQuotedToggles(t *testing.T) {
+	md := strings.Repeat("> <details>\n\n", MaxNesting+1)
+	if err := CheckMarkdown(md); err != nil {
+		t.Fatalf("separate quotes rejected: %v", err)
+	}
+}

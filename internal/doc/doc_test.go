@@ -69,6 +69,13 @@ func TestFromMarkdownAssignsFreshIDs(t *testing.T) {
 	}
 }
 
+func TestDetailsClosingTagIsCaseInsensitive(t *testing.T) {
+	d := fromMD(t, "<DETAILS>\n<summary>More</summary>\n\nInside\n\n</DeTaIlS>\n\nOutside\n")
+	if len(d.Content) != 2 || d.Content[0].Type != TypeToggle || d.Content[1].Type != TypeParagraph {
+		t.Fatalf("closing tag did not end toggle: %s", ToMarkdown(d))
+	}
+}
+
 func TestParseJSONRoundTrip(t *testing.T) {
 	d := fromMD(t, readFile(t, filepath.Join(corpusDir, "marks.md")))
 	data, err := MarshalJSON(d)
