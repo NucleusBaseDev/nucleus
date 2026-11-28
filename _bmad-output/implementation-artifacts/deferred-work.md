@@ -46,3 +46,6 @@
 - source_spec: `_bmad-output/specs/spec-nucleus/stories/12-https-and-vm-deploy.md`
   summary: Pin the CSP frame-src hosts to the hosts videoTarget emits.
   evidence: internal/adapter/http/server.go and web/src/editor/schema/model.ts list the video hosts independently and no test plays a video; unverified drift, settled by a shared fixture checked from both Go and vitest.
+- source_spec: none
+  summary: Add `nucleus backup` (and a matching restore) that takes a consistent online copy of every SQLite file and the certificate cache while the service runs.
+  evidence: Owner decision 2026-11-28: production backups start only once this command exists. Plain cp of WAL-mode SQLite needs the service stopped, and the VM must not get new packages (dnf froze it).
