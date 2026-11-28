@@ -185,16 +185,26 @@ is kept in memory only: after a restart before setup, look up the new one.
 
 ### Back up
 
-Copying SQLite files while Nucleus runs can give a torn copy. Stop it first:
+Copying SQLite files while Nucleus runs can give a torn copy. Stop it, copy
+the data folder with `cp` (no extra packages: installing with `dnf` on a ~1 GB
+VM can freeze it), and start it again; the service is down only for the copy:
 
 ```sh
 sudo systemctl stop nucleus
-(umask 077; sudo tar -C /var/lib -czf nucleus-$(date +%F).tar.gz nucleus)
+sudo cp -a /var/lib/nucleus /tmp/nucleus-snap
 sudo systemctl start nucleus
+sudo chown -R "$USER" /tmp/nucleus-snap && chmod -R go-rwx /tmp/nucleus-snap
 ```
 
-The archive holds all data and the certificate private keys: it is created
-readable by its owner only. Copy it off the VM and delete it there.
+Then, from your own machine, fetch it and remove it from the VM:
+
+```sh
+scp -rp <user>@<host>:/tmp/nucleus-snap ./nucleus-$(date +%F_%H-%M-%S)
+ssh <user>@<host> rm -rf /tmp/nucleus-snap
+```
+
+The copy holds all data and the certificate private keys: keep it readable by
+you only.
 
 To restore, stop the service, replace `/var/lib/nucleus` with the copy
 (owned by `nucleus`), and start it again.
