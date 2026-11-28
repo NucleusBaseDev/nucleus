@@ -115,6 +115,7 @@ context:
 - **Verification:** `make lint`, `make test`, `make build`, `make e2e` (176 passed, desktop and phone-touch) all clean.
 - **VM (2026-11-28):** deployed with `deploy/deploy.sh`, then run a second time to confirm it is idempotent. Service active and enabled, runs as `nucleus` with `CAP_NET_BIND_SERVICE` only, MemoryMax 800M, GOMEMLIMIT 600MiB, RSS about 58 MB. :80 and :443 are owned by nucleus, the 1 GB swap is active and in fstab, and firewalld has http and https. On the VM, `curl http://127.0.0.1/healthz` returns 308. From outside: Let's Encrypt certificate (issuer YE1) for `nucleus.blackcrow.space`, HTTP redirects with 308, the app serves the setup screen (`setupRequired: true`), another SNI is refused, and TLS 1.1 is refused. After a service restart and a full VM reboot, the service came back by itself and reused the cached certificate (file unchanged).
 - **Still for the owner:** claim root with the token from `sudo journalctl -u nucleus | grep NUCLEUS_SETUP_TOKEN | tail -1` (each restart before setup prints a new one). Then make a token and check `org_list` from Claude Code at `https://nucleus.blackcrow.space/mcp`. Until root is set up, `/mcp` answers 503 `unavailable` (setup gate), not 401. The deployed build is stamped `34522eb-dirty` (uncommitted tree), so redeploy after the commit for a clean version.
+- **Owner checks (2026-11-28):** the owner claimed root on `https://nucleus.blackcrow.space` and confirmed `/mcp` with an access token from Claude Code, closing the two manual acceptance criteria.
 
 ## Spec Change Log
 
