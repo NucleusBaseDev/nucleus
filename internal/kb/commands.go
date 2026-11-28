@@ -29,6 +29,13 @@ func init() {
 	pipeline.Register(CmdRenamePage, access.RoleEditor, renamePage)
 	pipeline.Register(CmdMovePage, access.RoleEditor, movePage)
 	pipeline.Register(CmdUpdatePageContent, access.RoleEditor, updatePageContent)
+	pipeline.Register(CmdLinkPage, access.RoleEditor, linkPage)
+	pipeline.Register(CmdSetFolderPurpose, access.RoleEditor, setFolderPurpose)
+	// AD-4: setting a tag is an Editor action, removing one an Admin action.
+	pipeline.Register(CmdSetAITag, access.RoleEditor, setAITag)
+	pipeline.Register(CmdSetUserAITag, access.RoleEditor, setUserAITag)
+	pipeline.Register(CmdSetNonAITag, access.RoleEditor, setNonAITag)
+	pipeline.Register(CmdRemoveTag, access.RoleAdmin, removeTag)
 	pipeline.RegisterRevisions(KindFolder, revisions{})
 	pipeline.RegisterRevisions(KindPage, revisions{})
 }
@@ -197,19 +204,45 @@ type itemResult struct {
 }
 
 func (r itemResult) Finalize(ctx context.Context, tx pipeline.Tx) (any, error) {
+	p := port(tx)
 	if r.kind == KindFolder {
-		return liveFolder(ctx, port(tx), r.id)
+		f, err := liveFolder(ctx, p, r.id)
+		if err != nil {
+			return nil, err
+		}
+		tag, err := p.EffectiveTag(ctx, KindFolder, r.id)
+		return FolderWritten{Folder: f, EffectiveTag: tag}, err
 	}
-	return livePage(ctx, port(tx), r.id)
+	return pageWritten(ctx, p, r.id, nil)
 }
 
-// PageWritten is the result of a content write (kb.CreatePage,
-// kb.UpdatePageContent): the page's row and the items whose link reads
-// (backlinks, linked pages) the write changed, so clients refresh only
-// those.
+// FolderWritten is the result of a folder command: the folder's row and its
+// effective tag.
+type FolderWritten struct {
+	Folder
+	EffectiveTag Tag `json:"effectiveTag,omitempty"`
+}
+
+// PageWritten is the result of a page command: the page's row, its effective
+// tag and, after a content write, the items whose link reads (backlinks,
+// linked pages) it changed, so clients refresh only those.
 type PageWritten struct {
 	PageMeta
+	EffectiveTag Tag                `json:"effectiveTag,omitempty"`
 	LinksChanged []pipeline.ItemRef `json:"linksChanged,omitempty"`
+}
+
+func pageWritten(ctx context.Context, p Port, id string, w *pipeline.ContentWrites) (PageWritten, error) {
+	pg, err := livePage(ctx, p, id)
+	if err != nil {
+		return PageWritten{}, err
+	}
+	out := PageWritten{PageMeta: pg}
+	if w != nil {
+		out.LinksChanged = w.Changed(pipeline.DerivedLinks)
+	}
+	out.EffectiveTag, err = p.EffectiveTag(ctx, KindPage, id)
+	return out, err
 }
 
 type contentResult struct {
@@ -218,11 +251,7 @@ type contentResult struct {
 }
 
 func (r contentResult) Finalize(ctx context.Context, tx pipeline.Tx) (any, error) {
-	pg, err := livePage(ctx, port(tx), r.id)
-	if err != nil {
-		return nil, err
-	}
-	return PageWritten{PageMeta: pg, LinksChanged: r.w.Changed(pipeline.DerivedLinks)}, nil
+	return pageWritten(ctx, port(tx), r.id, r.w)
 }
 
 // ---- kb.CreateFolder --------------------------------------------------------
@@ -393,14 +422,16 @@ func moveFolder(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *MoveFold
 
 // ---- kb.CreatePage ----------------------------------------------------------
 
-// CreatePage creates a page in FolderID with an optional tree (an empty
-// tree otherwise). It is idempotent by PageID (AD-13).
+// CreatePage creates a page in FolderID with an optional tree or Markdown
+// (an empty tree otherwise). It is idempotent by PageID (AD-13).
 type CreatePage struct {
 	orgCmd
 	PageID   string          `json:"pageId"`
 	FolderID string          `json:"folderId"`
 	Name     string          `json:"name"`
 	Content  json.RawMessage `json:"content,omitempty"`
+	// Markdown is the content as Markdown, instead of Content.
+	Markdown *string `json:"markdown,omitempty"`
 }
 
 func (c *CreatePage) Action() string        { return CmdCreatePage }
@@ -423,6 +454,9 @@ func createPage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreatePa
 	}
 	content := emptyDoc
 	if !absent(c.Content) {
+		if c.Markdown != nil {
+			return nil, bothContents()
+		}
 		if content, err = canonicalContent(c.Content); err != nil {
 			return nil, err
 		}
@@ -446,6 +480,11 @@ func createPage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreatePa
 		return nil, err
 	} else if taken {
 		return nil, nameTaken()
+	}
+	if c.Markdown != nil {
+		if content, err = fromMarkdown(ctx, p, a, c.OrgID, folder.WorkspaceID, nil, *c.Markdown); err != nil {
+			return nil, err
+		}
 	}
 	t := now()
 	pg := PageMeta{
@@ -548,16 +587,22 @@ func movePage(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *MovePage) 
 
 // ---- kb.UpdatePageContent ---------------------------------------------------
 
-// UpdatePageContent replaces a page's tree. It is a strict content write
-// (AD-10, AD-12): the pipeline's revision check refuses an old
+// UpdatePageContent replaces a page's tree, with a tree or with Markdown.
+// Markdown keeps the ids of unchanged blocks (AD-8). It is a strict content
+// write (AD-10, AD-12): the pipeline's revision check refuses an old
 // BaseContentRevision with `stale_revision` carrying the latest
-// contentRevision and content, before the handler runs.
+// contentRevision and content (as Markdown for a Markdown write), before the
+// handler runs.
 type UpdatePageContent struct {
 	orgCmd
 	PageID              string          `json:"pageId"`
 	BaseContentRevision int64           `json:"baseContentRevision"`
-	Content             json.RawMessage `json:"content"`
+	Content             json.RawMessage `json:"content,omitempty"`
+	// Markdown is the content as Markdown, instead of Content.
+	Markdown *string `json:"markdown,omitempty"`
 }
+
+func (c *UpdatePageContent) readsMarkdown() bool { return c.Markdown != nil }
 
 func (c *UpdatePageContent) Action() string        { return CmdUpdatePageContent }
 func (c *UpdatePageContent) Target() access.Target { return c.target(KindPage, c.PageID) }
@@ -566,23 +611,35 @@ func (c *UpdatePageContent) ContentBase() (pipeline.ItemRef, int64) {
 }
 func (c *UpdatePageContent) ChangesContent(item pipeline.ItemRef) bool { return item.Kind == KindPage }
 
-func updatePageContent(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *UpdatePageContent) (any, error) {
-	if absent(c.Content) {
+func updatePageContent(ctx context.Context, tx pipeline.Tx, a access.Actor, c *UpdatePageContent) (any, error) {
+	var content json.RawMessage
+	var err error
+	switch {
+	case c.Markdown != nil && !absent(c.Content):
+		return nil, bothContents()
+	case c.Markdown == nil && absent(c.Content):
 		return nil, invalid("content", "content is required")
-	}
-	content, err := canonicalContent(c.Content)
-	if err != nil {
-		return nil, err
+	case c.Markdown == nil:
+		if content, err = canonicalContent(c.Content); err != nil {
+			return nil, err
+		}
 	}
 	p := port(tx)
 	pg, err := livePage(ctx, p, c.PageID)
 	if err != nil {
 		return nil, err
 	}
-	// The same tree again changes nothing and bumps nothing.
-	if stored, _, _, err := p.PageContent(ctx, pg.ID); err != nil {
+	stored, _, _, err := p.PageContent(ctx, pg.ID)
+	if err != nil {
 		return nil, err
-	} else if bytes.Equal(stored, content) {
+	}
+	if c.Markdown != nil {
+		if content, err = fromMarkdown(ctx, p, a, c.OrgID, pg.WorkspaceID, stored, *c.Markdown); err != nil {
+			return nil, err
+		}
+	}
+	// The same tree again changes nothing and bumps nothing.
+	if bytes.Equal(stored, content) {
 		return itemResult{KindPage, pg.ID}, nil
 	}
 	if err := p.SetPageContent(ctx, pg.ID, content); err != nil {
@@ -616,13 +673,22 @@ func (revisions) CheckContent(ctx context.Context, tx pipeline.Tx, cmd pipeline.
 		// This write's tree is already the page's (a retry whose first answer
 		// was lost, or another tab saving the same tree): not stale, and the
 		// handler then bumps nothing.
-		if u, ok := cmd.(*UpdatePageContent); ok && !absent(u.Content) {
+		// A Markdown write is never recognized this way: its base must match.
+		if u, ok := cmd.(*UpdatePageContent); ok && u.Markdown == nil && !absent(u.Content) {
 			if mine, err := canonicalContent(u.Content); err == nil && bytes.Equal(mine, content) {
 				return nil
 			}
 		}
+		details := map[string]any{"contentRevision": rev, "content": content}
+		if w, ok := cmd.(markdownWrite); ok && w.readsMarkdown() {
+			md, err := toMarkdown(content)
+			if err != nil {
+				return err
+			}
+			details = map[string]any{"contentRevision": rev, "markdown": md}
+		}
 		return pipeline.Errorf(pipeline.CodeStaleRevision, "page content is at revision %d, not %d", rev, base).
-			WithDetails(map[string]any{"contentRevision": rev, "content": content})
+			WithDetails(details)
 	}
 	return nil
 }

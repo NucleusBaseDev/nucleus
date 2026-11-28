@@ -74,8 +74,45 @@ connectors, hosted agents) need Nucleus served over public HTTPS.
 
 The token goes only in the `Authorization` header: a request with a token in its
 URL is refused. Revoke a token on the same screen and its next request fails.
-So far the only tool is `org_list` (your organizations, workspaces and
-projects); page and issue tools come next.
+
+### Tools
+
+| Tool | Does |
+|---|---|
+| `org_list` | Your organizations, workspaces and projects |
+| `kb_list_folder` | A folder's folders (with purpose and tag) and pages |
+| `kb_read_page` | A page as Markdown, with its revisions and section index |
+| `kb_read_section` | One section of a page, by heading id, text or path (`Design > API`) |
+| `kb_read_folder` | The Markdown of a folder's pages |
+| `kb_create_folder`, `kb_create_page` | Create a folder, or a page from Markdown |
+| `kb_update_page` | Replace a page's Markdown, based on its `contentRevision` |
+| `kb_rename_folder`, `kb_rename_page` | Rename |
+| `kb_move_folder`, `kb_move_page` | Move within the knowledge base |
+| `kb_set_folder_purpose` | Say what a folder holds |
+| `kb_set_ai_tag` | Tag a folder or page AI |
+| `kb_link_page` | Append a link to a page, section or issue to a page |
+| `issue_list` | A project's issues, statuses and types |
+| `issue_get` | An issue by key, with its description and linked pages |
+| `issue_create` | Create an issue |
+| `issue_create_many` | Create up to 100 issues at once: all or none |
+| `issue_set_title`, `issue_set_status` | Change a title or status |
+| `issue_update_description` | Replace a description's Markdown, based on its `contentRevision` |
+| `issue_link_page`, `issue_unlink_page` | Link an issue to a page, or remove the link |
+
+Lists come in pages: pass `nextCursor` back as `cursor`. A content write based
+on an old `contentRevision` is refused (`stale_revision`) with the latest
+Markdown. In Markdown, `[BLD-3]` references an issue and
+`[text](nucleus://page/Folder/Page%20name)` links a page. Each page or
+description takes at most 1 MiB of Markdown. To retry `issue_create_many`
+safely, give it a `batchId` (a new UUIDv7): the same call with the same
+`batchId` creates nothing new.
+
+Every change an agent makes is attributed to you and the client, and every
+change to a page or an issue's text or fields is kept as a version (explicit
+issue-to-page links are not versioned). In the tree's item menu you can mark a
+folder or page **AI** or **Non-AI**: agents cannot change anything under a
+Non-AI tag, though they may link an issue to such a page. There are no tools to
+search, comment, delete or change settings.
 
 ## Checks
 

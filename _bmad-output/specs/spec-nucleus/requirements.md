@@ -75,7 +75,7 @@ The rules behind each capability in SPEC.md, keyed by `CAP-N` and keeping the PR
 ## CAP-9 AI and Non-AI tags — Must
 
 - **FR-38** Users tag pages and folders AI or Non-AI. A folder's tag applies beneath it, and the nearest tag wins. The tree badges tagged items, with a lock badge for Non-AI. Editing an AI-tagged page shows a banner saying it is meant to be written by AI, and the user can still edit. **Δ** Who changes tags:
-  - **AI tag:** only agents set it, through MCP; no user can, not even an Admin. Only an Admin removes it, in the web UI. Agents cannot remove it.
+  - **AI tag:** agents set it through MCP, and Editors and Admins set it in the web UI (owner decision, 2026-11-28). Only an Admin removes it, in the web UI. Agents cannot remove it.
   - **Non-AI tag:** Editors and Admins add it in the web UI. Only an Admin removes it [ASSUMPTION].
 - **FR-62** Agents can see tags. Every agent create, update, move, trash, restore **and AI-tag set** touching Non-AI content is refused (`non_ai`), counting the target, its old and new parent chains, and its descendants. Moving into or out of a Non-AI folder is refused. Linking to a Non-AI page is allowed. The only tag tool in MCP sets the AI tag.
 

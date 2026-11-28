@@ -149,6 +149,12 @@ export const PageIcon = (p: P) => (
     <path d="M14 3v4h4M9 12h6M9 16h4" />
   </Icon>
 )
+export const SparkIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
+    <path d="M19 3v4M17 5h4" />
+  </Icon>
+)
 export const PlusIcon = (p: P) => (
   <Icon {...p}>
     <path d="M12 5v14M5 12h14" />

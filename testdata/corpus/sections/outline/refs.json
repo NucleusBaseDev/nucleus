@@ -1,0 +1,12 @@
+[
+  { "ref": "Design > API v1", "want": "Design > API v1" },
+  { "ref": "  design>api   V1 ", "want": "Design > API v1" },
+  { "ref": "api v1", "want": "Design > API v1" },
+  { "ref": "API v1 > Errors", "want": "Design > API v1 > Errors" },
+  { "ref": "storage layout", "want": "Design > Storage Layout" },
+  { "ref": "Quoted note", "want": "Design > Storage Layout > Quoted note" },
+  { "ref": "Design > Errors", "missing": true },
+  { "ref": "**API** `v1`", "missing": true },
+  { "ref": "Nope", "missing": true },
+  { "ref": "", "missing": true }
+]

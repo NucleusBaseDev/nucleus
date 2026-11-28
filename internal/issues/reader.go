@@ -165,3 +165,22 @@ func (r *Reader) IssueByKey(ctx context.Context, a access.Actor, orgID, key stri
 	}
 	return IssueView{Issue: i, Project: parts.Project, Statuses: parts.Statuses, Types: parts.Types}, true, nil
 }
+
+// IssueText is one issue with its description as canonical Markdown.
+type IssueText struct {
+	IssueView
+	Markdown string
+}
+
+// IssueMarkdown is IssueByKey with the description as Markdown (AD-8).
+func (r *Reader) IssueMarkdown(ctx context.Context, a access.Actor, orgID, key string) (IssueText, bool, error) {
+	v, ok, err := r.IssueByKey(ctx, a, orgID, key)
+	if err != nil || !ok {
+		return IssueText{}, false, err
+	}
+	md, err := toMarkdown(v.Issue.Description)
+	if err != nil {
+		return IssueText{}, false, err
+	}
+	return IssueText{IssueView: v, Markdown: md}, true, nil
+}

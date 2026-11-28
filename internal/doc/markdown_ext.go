@@ -47,6 +47,47 @@ func (highlightParser) Parse(parent ast.Node, block text.Reader, pc parser.Conte
 	return node
 }
 
+// keyNode is a bare `[PREFIX-N]`: an issue reference when the key resolves,
+// else that text. Canonical Markdown escapes literal brackets, so text read
+// back never turns into one.
+type keyNode struct {
+	ast.BaseInline
+	key string
+}
+
+var kindKey = ast.NewNodeKind("NucleusKey")
+
+func (n *keyNode) Kind() ast.NodeKind         { return kindKey }
+func (n *keyNode) Dump(src []byte, level int) { ast.DumpHelper(n, src, level, nil, nil) }
+
+var bareKeyRe = regexp.MustCompile(`^\[([A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,17})\]`)
+
+// keyParser parses a bare `[PREFIX-N]` that is not part of a link: not
+// followed by a destination or label, not another link's label, and not
+// defined as a reference.
+type keyParser struct{}
+
+func (keyParser) Trigger() []byte { return []byte{'['} }
+
+func (keyParser) Parse(_ ast.Node, block text.Reader, pc parser.Context) ast.Node {
+	if block.PrecendingCharacter() == ']' {
+		return nil
+	}
+	line, _ := block.PeekLine()
+	m := bareKeyRe.FindSubmatch(line)
+	if m == nil {
+		return nil
+	}
+	if rest := line[len(m[0]):]; len(rest) > 0 && (rest[0] == '(' || rest[0] == '[') {
+		return nil
+	}
+	if _, defined := pc.Reference(util.ToLinkReference(m[1])); defined {
+		return nil
+	}
+	block.Advance(len(m[0]))
+	return &keyNode{key: string(m[1])}
+}
+
 // markerNode is one line of the dialect's block syntax: `<details>` (with
 // an optional inline summary), `<summary>…</summary>`, `</details>`,
 // `:::type{attrs}` or `:::`. Markers are leaves; the converter pairs an

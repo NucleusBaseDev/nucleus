@@ -25,6 +25,8 @@ import (
 	mcpadapter "github.com/NucleusBaseDev/nucleus/internal/adapter/mcp"
 	"github.com/NucleusBaseDev/nucleus/internal/history"
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
+	"github.com/NucleusBaseDev/nucleus/internal/kb"
+	"github.com/NucleusBaseDev/nucleus/internal/links"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/sideeffect"
@@ -125,7 +127,10 @@ func newEnvWith(t *testing.T, o options) *env {
 	t.Cleanup(func() { _ = m.Close() })
 	logs := &syncBuf{}
 	log := slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	d := pipeline.New(m, pipeline.Hooks{Auditor: sqlite.AuditHook{}, Versions: history.Versions{}}, log)
+	d := pipeline.New(m, pipeline.Hooks{
+		Guards:  []pipeline.Guard{kb.NonAIGuard{}},
+		Auditor: sqlite.AuditHook{}, Versions: history.Versions{},
+	}, log)
 	st := sqlite.NewOrgStore(m)
 	setup, err := org.PrepareRoot(context.Background(), d, st, o.password, log)
 	if err != nil {
@@ -141,7 +146,10 @@ func newEnvWith(t *testing.T, o options) *env {
 	}
 	e.h = httpadapter.New(httpadapter.Config{
 		Logger: log, Dispatcher: d, Org: e.org, Seen: e.sink,
-		MCP: mcpadapter.New(mcpadapter.Config{Logger: log, Org: e.org, Issues: iss, Used: e.sink, Version: "test", Now: e.now}),
+		MCP: mcpadapter.New(mcpadapter.Config{
+			Logger: log, Dispatcher: d, Org: e.org, KB: kb.NewReader(sqlite.NewKBStore(m)), Issues: iss,
+			Links: links.NewReader(sqlite.NewLinksStore(m)), Used: e.sink, Version: "test", Now: e.now,
+		}),
 	})
 	e.ts = httptest.NewServer(e.h)
 	t.Cleanup(e.ts.Close)
@@ -421,9 +429,7 @@ func TestConnectListToolsAndOrgList(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(tools.Tools) != 1 || tools.Tools[0].Name != "org_list" || !tools.Tools[0].Annotations.ReadOnlyHint {
-				t.Fatalf("tools = %+v", tools.Tools)
-			}
+			checkTools(t, tools.Tools)
 			res := call(t, cs, map[string]any{})
 			if res.IsError {
 				t.Fatalf("org_list = %+v", res.StructuredContent)
@@ -733,7 +739,7 @@ func TestBodyIsCapped(t *testing.T) {
 	e := newEnv(t)
 	_, raw := e.token("t")
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"org_list","arguments":{"cursor":"` +
-		strings.Repeat("a", 1<<20) + `"}}}`
+		strings.Repeat("a", 8<<20) + `"}}}`
 	if r := e.post("/mcp", mcpHeaders(v2025, "Authorization", "Bearer "+raw), body); r.status != 413 {
 		t.Fatalf("oversized = %d", r.status)
 	}

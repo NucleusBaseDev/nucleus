@@ -129,6 +129,16 @@ type subRunner struct {
 	parent *Call
 }
 
+// CommandID is the id of the command Dispatch is running, for a handler that
+// derives ids from it (a bulk create's items, so a rerun makes the same
+// ones); "" outside Dispatch.
+func CommandID(ctx context.Context) string {
+	if r, ok := ctx.Value(subKey{}).(*subRunner); ok {
+		return r.parent.CommandID
+	}
+	return ""
+}
+
 // Sub runs a registered command inside the current command's transaction,
 // as the same actor: access, guards, the revision check, the handler, the
 // per-item steps and derived data run as for any org command, but nothing
@@ -166,6 +176,9 @@ func (d *Dispatcher) sub(ctx context.Context, tx Tx, parent *Call, name string, 
 			return nil, Errorf(CodeForbidden, "%s not allowed on %s", e.name, target.Kind)
 		}
 		return nil, Errorf(CodeNotFound, "%s not found", target.Kind)
+	}
+	if err := actorKind(e.name, cmd, parent.Actor); err != nil {
+		return nil, err
 	}
 	c := &Call{CommandID: parent.CommandID, Name: e.name, TabID: parent.TabID, Actor: parent.Actor, Command: cmd, Parent: parent}
 	sp, _ := tx.(Savepointer)

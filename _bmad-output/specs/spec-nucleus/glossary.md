@@ -40,7 +40,7 @@ Code, UI, stories and tests use these terms exactly, with no synonyms. Issue nev
 - **MCP server**: Nucleus's only AI surface. Agents call in; Nucleus never calls out.
 - **Access token**: a user-created, named, revocable credential an agent uses to authenticate to MCP.
 - **Client label**: the agent's display name in attributions (`User (Client)`), taken from MCP `clientInfo` on each call, or the token name if none is given. Self-reported and unverified.
-- **AI tag**: a reserved tag on a page or folder, inherited downward. It marks content meant to be written by agents, and users can still edit that content. Only agents set the tag, and only an Admin removes it.
+- **AI tag**: a reserved tag on a page or folder, inherited downward. It marks content meant to be written by agents, and users can still edit that content. Agents set the tag through MCP and Editors and Admins set it in the web UI; only an Admin removes it.
 - **Non-AI tag**: a reserved tag on a page or folder, inherited downward. No agent may change content under it. Editors and Admins add it in the web UI, and only an Admin removes it.
 - **Skill**: a page in the `Skills` folder directly under Home, exposed to agents as an MCP prompt.
 

@@ -148,12 +148,18 @@ export const getOrg = (id: string, signal?: AbortSignal) => getJSON<OrgDetail>(`
 
 // ---- knowledge base ---------------------------------------------------------
 
+/** A folder's or page's own tag: AI, Non-AI or none. */
+export type Tag = '' | 'ai' | 'non_ai'
+
 export type FolderJSON = {
   id: string
   workspaceId: string
   parentId: string | null
   name: string
   isHome: boolean
+  /** What the folder holds; '' for none. */
+  purpose: string
+  tag: Tag
   revision: number
   createdBy: string
   createdAt: string
@@ -165,6 +171,7 @@ export type PageMetaJSON = {
   workspaceId: string
   folderId: string
   name: string
+  tag: Tag
   revision: number
   contentRevision: number
   createdBy: string

@@ -115,7 +115,7 @@ AI agents are first-class actors. An agent acts through MCP on behalf of one use
 - **Agent**: an external AI client (Claude, Claude Code, Cursor, Codex and others) that acts in Nucleus through MCP on behalf of one user, with exactly that user's permissions.
 - **MCP server**: Nucleus's only AI surface. Agents call in to it; Nucleus never calls out to AI.
 - **Access token**: a user-generated, revocable credential that an agent uses to authenticate to the MCP server.
-- **AI tag**: a reserved tag on a page or folder, inherited by everything beneath it. It marks content meant to be written by agents; users can still edit it. Only agents set it, and only an Admin removes it.
+- **AI tag**: a reserved tag on a page or folder, inherited by everything beneath it. It marks content meant to be written by agents; users can still edit it. Agents set it through MCP and Editors and Admins set it in the web UI; only an Admin removes it.
 - **Non-AI tag**: a reserved tag on a page or folder, inherited by everything beneath it. No agent may change content that carries it. Editors and Admins add it in the web UI, and only an Admin removes it.
 - **Skill**: a prompt or template stored as a page in a KB's Skills folder and exposed to agents through MCP.
 
@@ -398,7 +398,7 @@ A user can tag a page or folder AI or Non-AI. A folder's tag applies to everythi
 - The tree shows a badge on tagged items, with a lock badge for Non-AI.
 - When a user edits an AI-tagged page, a banner says the page is meant to be written by AI. The user can still edit it.
 - Every agent write to a Non-AI page is refused by the server (FR-62).
-- Only agents set the AI tag, through MCP; no user can, not even an Admin. Only an Admin removes it, in the web UI.
+- Agents set the AI tag through MCP, and Editors and Admins set it in the web UI (owner decision, 2026-11-28). Only an Admin removes it, in the web UI. Agents never remove it.
 - Editors and Admins add the Non-AI tag in the web UI. Only an Admin removes it [ASSUMPTION]. Agents never add or remove it.
 
 **Out of Scope:**

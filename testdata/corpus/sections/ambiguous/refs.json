@@ -1,0 +1,9 @@
+[
+  { "ref": "Setup", "ambiguous": ["Server > Setup", "Client > Setup"] },
+  { "ref": "Client > Setup", "want": "Client > Setup" },
+  { "ref": "server > setup", "want": "Server > Setup" },
+  { "ref": "Client", "ambiguous": ["Client", "Client"] },
+  { "ref": "A > B", "ambiguous": ["Client > Setup > A > B", "A > B"] },
+  { "ref": "Gaps > Skipped level", "want": "Gaps > Skipped level" },
+  { "ref": "Gaps > Back", "want": "Gaps > Back" }
+]

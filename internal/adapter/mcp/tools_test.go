@@ -1,0 +1,1118 @@
+package mcp_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"uuid"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/NucleusBaseDev/nucleus/internal/access"
+	"github.com/NucleusBaseDev/nucleus/internal/kb"
+	"github.com/NucleusBaseDev/nucleus/internal/org"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite"
+)
+
+// The knowledge-base, issue and link tools end to end, through the SDK
+// client: every row of story 11's I/O matrix.
+
+// checkTools checks the served tools: exactly these, each saying whether it
+// only reads, and none that AD-14 keeps from agents.
+func checkTools(t *testing.T, tools []*sdk.Tool) {
+	t.Helper()
+	read := []string{"org_list", "kb_list_folder", "kb_read_page", "kb_read_section", "kb_read_folder", "issue_list", "issue_get"}
+	write := []string{"kb_create_folder", "kb_create_page", "kb_update_page", "kb_rename_folder", "kb_rename_page",
+		"kb_move_folder", "kb_move_page", "kb_set_folder_purpose", "kb_set_ai_tag", "kb_link_page", "issue_create",
+		"issue_create_many", "issue_set_title", "issue_set_status", "issue_update_description", "issue_link_page",
+		"issue_unlink_page"}
+	var got []string
+	for _, tool := range tools {
+		got = append(got, tool.Name)
+		a := tool.Annotations
+		if a == nil || a.ReadOnlyHint != slices.Contains(read, tool.Name) || a.OpenWorldHint == nil || *a.OpenWorldHint {
+			t.Errorf("%s annotations = %+v", tool.Name, a)
+		}
+		schema, err := json.Marshal(tool.InputSchema)
+		if err != nil || tool.Description == "" || !strings.Contains(string(schema), `"additionalProperties":false`) {
+			t.Errorf("%s: description %q, schema %s", tool.Name, tool.Description, schema)
+		}
+	}
+	want := slices.Concat(read, write)
+	slices.Sort(want)
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Fatalf("tools = %v, want %v", got, want)
+	}
+}
+
+// space is one organization with a project, and an agent connected to it.
+type space struct {
+	*env
+	t                      *testing.T
+	cs                     *sdk.ClientSession
+	token                  string
+	org, ws, home, project string
+}
+
+func newSpace(t *testing.T) *space {
+	t.Helper()
+	e := newEnv(t)
+	e.exec(`UPDATE users SET username = 'Vipin', username_fold = 'vipin' WHERE user_id = ?`, org.RootUserID)
+	orgID, wsID := e.createOrg("Acme")
+	project := e.createProject(orgID, wsID, "Build", "BLD")
+	_, raw := e.token("Claude Code")
+	s := &space{env: e, t: t, org: orgID, ws: wsID, project: project, token: raw,
+		cs: e.mustConnect(raw, v2026, "claude-code")}
+	s.home = s.ok("kb_list_folder", args{"workspaceId": wsID}).obj("folder").str("folderId")
+	return s
+}
+
+type args map[string]any
+
+// result is a tool's structured content.
+type result map[string]any
+
+func (r result) str(k string) string { s, _ := r[k].(string); return s }
+func (r result) num(k string) int64  { f, _ := r[k].(float64); return int64(f) }
+func (r result) obj(k string) result { m, _ := r[k].(map[string]any); return m }
+func (r result) list(k string) (out []result) {
+	l, _ := r[k].([]any)
+	for _, v := range l {
+		m, _ := v.(map[string]any)
+		out = append(out, m)
+	}
+	return out
+}
+
+func (s *space) tool(name string, a args) *sdk.CallToolResult {
+	s.t.Helper()
+	if _, ok := a["orgId"]; !ok {
+		a["orgId"] = s.org
+	}
+	res, err := s.cs.CallTool(context.Background(), &sdk.CallToolParams{Name: name, Arguments: a})
+	if err != nil {
+		s.t.Fatalf("%s: %v", name, err)
+	}
+	return res
+}
+
+func (s *space) ok(name string, a args) result {
+	s.t.Helper()
+	res := s.tool(name, a)
+	if res.IsError {
+		s.t.Fatalf("%s = %+v", name, res.StructuredContent)
+	}
+	return structured[result](s.t, res)
+}
+
+func (s *space) refused(code pipeline.Code, name string, a args) pipeline.Error {
+	s.t.Helper()
+	res := s.tool(name, a)
+	e := structured[pipeline.Error](s.t, res)
+	if !res.IsError || e.Code != code {
+		s.t.Fatalf("%s = error %v, %+v; want %s", name, res.IsError, res.StructuredContent, code)
+	}
+	return e
+}
+
+func (s *space) folder(parent, name string) string {
+	s.t.Helper()
+	return s.ok("kb_create_folder", args{"parentId": parent, "name": name}).str("folderId")
+}
+
+func (s *space) page(folder, name, markdown string) string {
+	s.t.Helper()
+	return s.ok("kb_create_page", args{"folderId": folder, "name": name, "markdown": markdown}).str("pageId")
+}
+
+func (s *space) issue(title string) result {
+	s.t.Helper()
+	return s.ok("issue_create", args{"projectId": s.project, "title": title})
+}
+
+// user dispatches a command as the signed-in user.
+func (s *space) user(name string, payload args) {
+	s.t.Helper()
+	payload["orgId"] = s.org
+	s.dispatch(name, payload)
+}
+
+func (s *space) tagByUser(command, kind, id string) {
+	s.t.Helper()
+	s.user(command, args{"itemKind": kind, "itemId": id})
+}
+
+func (s *space) sql(query string, scan func(sc interface{ Scan(...any) error }), a ...any) {
+	s.t.Helper()
+	ctx := context.Background()
+	if err := s.m.Read(ctx, pipeline.OrgFile(s.org), func(q sqlite.Querier) error {
+		rows, err := q.QueryContext(ctx, query, a...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			scan(rows)
+		}
+		return rows.Err()
+	}); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+func (s *space) count(table string) (n int) {
+	s.t.Helper()
+	s.sql(`SELECT count(*) FROM `+table, func(sc interface{ Scan(...any) error }) { _ = sc.Scan(&n) })
+	return n
+}
+
+// versions lists "kind label" of an item's versions, oldest first.
+func (s *space) versions(itemID string) (out []string) {
+	s.t.Helper()
+	s.sql(`SELECT kind, author_label FROM version WHERE item_id = ? ORDER BY number`,
+		func(sc interface{ Scan(...any) error }) {
+			var kind, label string
+			_ = sc.Scan(&kind, &label)
+			out = append(out, kind+" "+label)
+		}, itemID)
+	return out
+}
+
+type node struct {
+	Type    string         `json:"type"`
+	Attrs   map[string]any `json:"attrs"`
+	Content []node         `json:"content"`
+	Text    string         `json:"text"`
+}
+
+// tree is a stored page tree or issue description.
+func (s *space) tree(query, id string) node {
+	s.t.Helper()
+	var raw string
+	s.sql(query, func(sc interface{ Scan(...any) error }) { _ = sc.Scan(&raw) }, id)
+	var n node
+	if err := json.Unmarshal([]byte(raw), &n); err != nil {
+		s.t.Fatalf("tree %q: %v", raw, err)
+	}
+	return n
+}
+
+func (s *space) pageTree(id string) node {
+	return s.tree(`SELECT content FROM page WHERE page_id = ?`, id)
+}
+
+// blocks maps each block's id to its type and own text.
+func blocks(n node) map[string]string {
+	out := map[string]string{}
+	var walk func(n node) string
+	walk = func(n node) string {
+		text := n.Text
+		for _, c := range n.Content {
+			text += walk(c)
+		}
+		if id, ok := n.Attrs["id"].(string); ok {
+			out[id] = n.Type + ":" + text
+		}
+		return text
+	}
+	walk(n)
+	return out
+}
+
+// inline lists the nodes of a type anywhere in the tree.
+func inline(n node, typ string) (out []node) {
+	if n.Type == typ {
+		out = append(out, n)
+	}
+	for _, c := range n.Content {
+		out = append(out, inline(c, typ)...)
+	}
+	return out
+}
+
+const designPage = `# Design
+
+Intro.
+
+## API
+
+- GET
+- POST
+
+| a | b |
+| --- | --- |
+| 1 | 2 |
+
+## Storage
+
+Rows.
+
+# Rollout
+
+Later.
+`
+
+// Matrix: read page.
+func TestReadPage(t *testing.T) {
+	s := newSpace(t)
+	id := s.page(s.home, "Spec", "# Design\n\nSome *text*.\n\n## **API**\n\n__bold__\n")
+	got := s.ok("kb_read_page", args{"pageId": id})
+	// Canonical Markdown, whatever was written.
+	if md := got.str("markdown"); md != "# Design\n\nSome *text*.\n\n## **API**\n\n**bold**\n" {
+		t.Errorf("markdown = %q", md)
+	}
+	if got.num("revision") != 1 || got.num("contentRevision") != 1 || got.str("name") != "Spec" || got.str("folderId") != s.home ||
+		got.str("workspaceId") != s.ws || got["tag"] != nil {
+		t.Errorf("page = %+v", got)
+	}
+	sections := got.list("sections")
+	if len(sections) != 2 || sections[1].str("text") != "API" || sections[1].str("path") != "Design > API" ||
+		sections[1].num("level") != 2 || sections[1].str("id") == "" {
+		t.Errorf("sections = %+v", sections)
+	}
+	s.refused(pipeline.CodeNotFound, "kb_read_page", args{"pageId": uuid.NewV7().String()})
+	s.refused(pipeline.CodeNotFound, "kb_read_page", args{"pageId": "nonsense"})
+	s.refused(pipeline.CodeNotFound, "kb_read_page", args{"pageId": id, "orgId": uuid.NewV7().String()})
+
+	// Unreadable: a user without a role sees nothing, not even that it exists.
+	other := uuid.NewV7().String()
+	s.exec(`INSERT INTO users (user_id, username, username_fold, password_hash, created_at)
+		VALUES (?, 'arjun', 'arjun', 'x', '2026-11-28T00:00:00.000000000Z')`, other)
+	raw, hash, hint, err := org.NewTokenSecret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := json.Marshal(args{"tokenId": uuid.NewV7().String(), "name": "theirs", "tokenHash": hash, "prefixHint": hint})
+	if _, err := s.d.Dispatch(context.Background(), pipeline.Envelope{CommandID: uuid.NewV7().String(),
+		Name: org.CmdCreateAccessToken, Payload: payload, Actor: access.UserActor(other)}); err != nil {
+		t.Fatal(err)
+	}
+	theirs := &space{env: s.env, t: t, org: s.org, cs: s.mustConnect(raw, v2026, "c")}
+	theirs.refused(pipeline.CodeNotFound, "kb_read_page", args{"pageId": id})
+	theirs.refused(pipeline.CodeNotFound, "kb_read_section", args{"pageId": id, "section": "API"})
+	theirs.refused(pipeline.CodeNotFound, "kb_list_folder", args{"folderId": s.home})
+	theirs.refused(pipeline.CodeNotFound, "kb_read_folder", args{"workspaceId": s.ws})
+	theirs.refused(pipeline.CodeNotFound, "kb_update_page", args{"pageId": id, "markdown": "x", "baseContentRevision": 1})
+}
+
+// Matrix: read section.
+func TestReadSection(t *testing.T) {
+	s := newSpace(t)
+	id := s.page(s.home, "Spec", designPage+"\n## API\n\nAgain.\n")
+	got := s.ok("kb_read_section", args{"pageId": id, "section": "design > api"})
+	if md := got.str("markdown"); md != "## API\n\n- GET\n- POST\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n" {
+		t.Errorf("section = %q", md)
+	}
+	if got.num("contentRevision") != 1 || got.str("pageId") != id || got.obj("section").str("path") != "Design > API" ||
+		len(got) != 4 {
+		t.Errorf("result = %+v", got)
+	}
+	byID := s.ok("kb_read_section", args{"pageId": id, "section": got.obj("section").str("id")})
+	if byID.str("markdown") != got.str("markdown") {
+		t.Errorf("by id = %q", byID.str("markdown"))
+	}
+	for ref, c := range map[string]struct {
+		reason string
+		paths  []string
+	}{
+		"API":     {"section_ambiguous", []string{"Design > API", "Rollout > API"}},
+		"Missing": {"section_missing", []string{"Design", "Design > API", "Design > Storage", "Rollout", "Rollout > API"}},
+	} {
+		e := s.refused(pipeline.CodeValidation, "kb_read_section", args{"pageId": id, "section": ref})
+		var paths []string
+		for _, x := range result(e.Details).list("candidates") {
+			if x.str("id") == "" {
+				t.Errorf("%s: candidate without id", ref)
+			}
+			paths = append(paths, x.str("path"))
+		}
+		if e.Details["reason"] != c.reason || !slices.Equal(paths, c.paths) {
+			t.Errorf("%s = %v %v", ref, e.Details["reason"], paths)
+		}
+	}
+	// A section's text is content: it stays out of the log.
+	if strings.Contains(s.logs.String(), "Rollout") {
+		t.Error("heading text reached the log")
+	}
+}
+
+// Matrix: update page. Also the acceptance criterion: an edit of one
+// paragraph keeps every other block's id.
+func TestUpdatePage(t *testing.T) {
+	s := newSpace(t)
+	id := s.page(s.home, "Spec", designPage)
+	// The user saved last: the page's state has no version of its own.
+	before := blocks(s.pageTree(id))
+	read := s.ok("kb_read_page", args{"pageId": id})
+
+	// The same Markdown again changes nothing.
+	same := s.ok("kb_update_page", args{"pageId": id, "markdown": read.str("markdown"), "baseContentRevision": 1})
+	if same.num("contentRevision") != 1 || same.num("revision") != 1 {
+		t.Fatalf("unchanged = %+v", same)
+	}
+
+	edited := strings.Replace(read.str("markdown"), "Rows.", "Rows in SQLite.", 1)
+	got := s.ok("kb_update_page", args{"pageId": id, "markdown": edited, "baseContentRevision": 1})
+	if got.num("contentRevision") != 2 || got.num("revision") != 2 {
+		t.Fatalf("update = %+v", got)
+	}
+	after := blocks(s.pageTree(id))
+	if len(after) != len(before) {
+		t.Fatalf("%d blocks, were %d", len(after), len(before))
+	}
+	var changed []string
+	for blockID, was := range before {
+		is, kept := after[blockID]
+		if !kept {
+			t.Errorf("block %q lost its id", was)
+		} else if is != was {
+			changed = append(changed, is)
+		}
+	}
+	if !slices.Equal(changed, []string{"paragraph:Rows in SQLite."}) {
+		t.Errorf("changed = %q", changed)
+	}
+	// The create and the update; the unchanged write made none.
+	if v := s.versions(id); !slices.Equal(v, []string{"agent Vipin (claude-code)", "agent Vipin (claude-code)"}) {
+		t.Errorf("versions = %q", v)
+	}
+	var latest string
+	s.sql(`SELECT author_label FROM version WHERE item_id = ? AND content_revision = 2`,
+		func(sc interface{ Scan(...any) error }) { _ = sc.Scan(&latest) }, id)
+	if latest != "Vipin (claude-code)" {
+		t.Errorf("the update's version is labelled %q", latest)
+	}
+
+	// Old base: refused with the latest content, even for the same Markdown.
+	for _, md := range []string{"Overwrite.", edited} {
+		e := s.refused(pipeline.CodeStaleRevision, "kb_update_page", args{"pageId": id, "markdown": md, "baseContentRevision": 1})
+		if e.Details["contentRevision"] != float64(2) || e.Details["markdown"] != edited || e.Details["content"] != nil {
+			t.Errorf("stale = %+v", e.Details)
+		}
+	}
+	if s.ok("kb_read_page", args{"pageId": id}).str("markdown") != edited {
+		t.Error("a stale write changed the page")
+	}
+	// Both arguments are required; an empty page is a valid write.
+	s.refused(pipeline.CodeValidation, "kb_update_page", args{"pageId": id, "markdown": "x"})
+	s.refused(pipeline.CodeValidation, "kb_update_page", args{"pageId": id, "baseContentRevision": 2})
+	s.refused(pipeline.CodeValidation, "kb_update_page", args{"pageId": id, "markdown": nil, "baseContentRevision": 2})
+	if got := s.ok("kb_update_page", args{"pageId": id, "markdown": "", "baseContentRevision": 2}); got.num("contentRevision") != 3 {
+		t.Errorf("emptied = %+v", got)
+	}
+}
+
+// A user's unsaved-as-version state gets a pre_write before the agent's
+// version (FR-63).
+func TestAgentWriteAfterAUserEdit(t *testing.T) {
+	s := newSpace(t)
+	id := uuid.NewV7().String()
+	s.user(kb.CmdCreatePage, args{"pageId": id, "folderId": s.home, "name": "Mine", "markdown": "Mine."})
+	s.ok("kb_update_page", args{"pageId": id, "markdown": "Agent's.", "baseContentRevision": 1})
+	// (The test's user dispatches carry no name, hence "Someone" or
+	// "Unknown" for the earlier writer.)
+	if v := s.versions(id); len(v) != 2 || !strings.HasPrefix(v[0], "pre_write ") || v[1] != "agent Vipin (claude-code)" {
+		t.Errorf("versions = %q", v)
+	}
+	// A 2025-11-25 client is labelled with the token's name.
+	s.cs = s.mustConnect(s.token, v2025, "claude-code")
+	s.ok("kb_rename_page", args{"pageId": id, "name": "Renamed"})
+	if v := s.versions(id); v[len(v)-1] != "agent Vipin (Claude Code)" {
+		t.Errorf("versions = %q", v)
+	}
+}
+
+// Matrix: create page with references.
+func TestCreatePageResolvesReferences(t *testing.T) {
+	s := newSpace(t)
+	for i := range 3 {
+		s.issue(fmt.Sprint("Issue ", i+1))
+	}
+	third := s.ok("issue_get", args{"key": "BLD-3"}).str("issueId")
+	specs := s.folder(s.home, "Specs")
+	target := s.page(specs, "Live updates", "# Events\n\nText.\n")
+	events := s.ok("kb_read_page", args{"pageId": target}).list("sections")[0].str("id")
+
+	id := s.page(s.home, "Plan", strings.Join([]string{
+		"See [BLD-3] and [the spec](nucleus://page/specs/live%20UPDATES).",
+		"Also [by workspace](<nucleus://page/Acme/Specs/Live updates>), [from Home](nucleus://page/Home/Specs/Live%20updates),",
+		"[a section](nucleus://page/Specs/Live%20updates#" + events + ") and [BLD-3 again](nucleus://issue/bld-3).",
+		"Unknown: [BLD-99], [NOPE-1] and [gone](nucleus://page/Specs/Gone).",
+	}, "\n\n"))
+	tree := s.pageTree(id)
+	var issueRefs, pageIDs []string
+	for _, n := range inline(tree, "issueRef") {
+		issueRefs = append(issueRefs, n.Attrs["issueId"].(string))
+	}
+	for _, n := range inline(tree, "pageLink") {
+		pageIDs = append(pageIDs, n.Attrs["pageId"].(string))
+	}
+	if !slices.Equal(issueRefs, []string{third, third}) || !slices.Equal(pageIDs, []string{target, target, target}) {
+		t.Fatalf("issue refs %v, page links %v", issueRefs, pageIDs)
+	}
+	if sl := inline(tree, "sectionLink"); len(sl) != 1 || sl[0].Attrs["blockId"] != events {
+		t.Errorf("section links = %+v", sl)
+	}
+	md := s.ok("kb_read_page", args{"pageId": id}).str("markdown")
+	for _, want := range []string{
+		"[BLD-3](nucleus://issue/" + third + ")", "[the spec](nucleus://page/" + target + ")",
+		`\[BLD-99\], \[NOPE-1\] and [gone](nucleus://page/Specs/Gone).`,
+	} {
+		if !strings.Contains(md, want) {
+			t.Errorf("markdown lacks %q:\n%s", want, md)
+		}
+	}
+	// The references are links now.
+	var n int
+	s.sql(`SELECT count(*) FROM link WHERE source_id = ?`, func(sc interface{ Scan(...any) error }) { _ = sc.Scan(&n) }, id)
+	if n < 3 {
+		t.Errorf("%d link rows", n)
+	}
+	// An issue description resolves the same way.
+	desc := s.ok("issue_create", args{"projectId": s.project, "title": "T", "description": "Per [BLD-3], [spec](nucleus://page/Specs/Live%20updates)."})
+	dt := s.tree(`SELECT description FROM issue WHERE issue_id = ?`, desc.str("issueId"))
+	if len(inline(dt, "issueRef")) != 1 || len(inline(dt, "pageLink")) != 1 {
+		t.Errorf("description = %+v", dt)
+	}
+	if v := s.versions(id); !slices.Equal(v, []string{"agent Vipin (claude-code)"}) {
+		t.Errorf("versions = %q", v)
+	}
+}
+
+// Matrix: folder listing with purpose and effective tag.
+func TestListFolder(t *testing.T) {
+	s := newSpace(t)
+	adrs := s.folder(s.home, "ADRs")
+	got := s.ok("kb_set_folder_purpose", args{"folderId": adrs, "purpose": "  ADRs  "})
+	if got.str("purpose") != "ADRs" || got.num("revision") != 2 {
+		t.Fatalf("purpose = %+v", got)
+	}
+	secret := s.folder(s.home, "Secret")
+	inner := s.folder(secret, "Inner")
+	hidden := s.page(secret, "Hidden", "x")
+	s.tagByUser(kb.CmdSetNonAITag, "folder", secret)
+	loose := s.page(s.home, "alpha", "a")
+	s.ok("kb_set_ai_tag", args{"pageId": loose})
+
+	l := s.ok("kb_list_folder", args{"folderId": s.home})
+	folders, pages := l.list("folders"), l.list("pages")
+	if len(folders) != 2 || folders[0].str("folderId") != adrs || folders[0].str("purpose") != "ADRs" || folders[0]["tag"] != nil ||
+		folders[1].str("folderId") != secret || folders[1].str("tag") != "non_ai" || folders[1]["purpose"] != nil {
+		t.Errorf("folders = %+v", folders)
+	}
+	if len(pages) != 1 || pages[0].str("pageId") != loose || pages[0].str("name") != "alpha" || pages[0].str("tag") != "ai" ||
+		pages[0].num("revision") != 2 || pages[0].num("contentRevision") != 1 || l["nextCursor"] != nil {
+		t.Errorf("pages = %+v", pages)
+	}
+	// The tag is inherited.
+	l = s.ok("kb_list_folder", args{"folderId": secret})
+	if l.obj("folder").str("tag") != "non_ai" || l.list("folders")[0].str("folderId") != inner ||
+		l.list("folders")[0].str("tag") != "non_ai" || l.list("pages")[0].str("tag") != "non_ai" {
+		t.Errorf("secret = %+v", l)
+	}
+	if got := s.ok("kb_read_page", args{"pageId": hidden}); got.str("tag") != "non_ai" {
+		t.Errorf("hidden = %+v", got)
+	}
+	// Clearing the purpose.
+	if got := s.ok("kb_set_folder_purpose", args{"folderId": adrs, "purpose": ""}); got["purpose"] != nil {
+		t.Errorf("cleared = %+v", got)
+	}
+	s.refused(pipeline.CodeValidation, "kb_set_folder_purpose", args{"folderId": adrs, "purpose": "a\nb"})
+	s.refused(pipeline.CodeValidation, "kb_set_folder_purpose", args{"folderId": adrs, "purpose": strings.Repeat("a", 501)})
+	s.refused(pipeline.CodeValidation, "kb_list_folder", args{})
+	s.refused(pipeline.CodeValidation, "kb_list_folder", args{"folderId": s.home, "workspaceId": s.ws})
+	s.refused(pipeline.CodeNotFound, "kb_list_folder", args{"workspaceId": uuid.NewV7().String()})
+}
+
+// Matrix: bulk create.
+func TestCreateMany(t *testing.T) {
+	s := newSpace(t)
+	batch := func(n int) []args {
+		out := make([]args, n)
+		for i := range out {
+			out[i] = args{"clientId": fmt.Sprint("c", i), "title": fmt.Sprint("Item ", i)}
+		}
+		return out
+	}
+	bad := batch(100)
+	bad[41]["status"] = "Doing"
+	bad[77]["type"] = "Chore"
+	e := s.refused(pipeline.CodeValidation, "issue_create_many", args{"projectId": s.project, "issues": bad})
+	items := result(e.Details).list("items")
+	if len(items) != 2 || items[0].num("index") != 41 || items[0].str("clientId") != "c41" || items[0].str("code") != "validation" ||
+		items[1].num("index") != 77 {
+		t.Fatalf("details = %+v", e.Details)
+	}
+	var valid []string
+	for _, v := range items[0].obj("details").list("valid") {
+		valid = append(valid, v.str("name"))
+	}
+	if !slices.Equal(valid, []string{"Backlog", "Todo", "In progress", "Review", "Done"}) {
+		t.Errorf("valid = %v", valid)
+	}
+	if got := items[1].obj("details").list("valid"); len(got) != 3 || got[0].str("name") != "Task" {
+		t.Errorf("valid types = %+v", got)
+	}
+	if s.count("issue") != 0 || s.count("version") != 0 || s.count("command_results WHERE name LIKE 'issues.CreateIssue%'") != 0 {
+		t.Fatal("a refused batch wrote something")
+	}
+
+	e = s.refused(pipeline.CodeTooLarge, "issue_create_many", args{"projectId": s.project, "issues": batch(101)})
+	if e.Details["limit"] != float64(100) {
+		t.Errorf("101 = %+v", e.Details)
+	}
+	s.refused(pipeline.CodeValidation, "issue_create_many", args{"projectId": s.project, "issues": []args{}})
+	s.refused(pipeline.CodeValidation, "issue_create_many", args{"projectId": s.project, "issues": []args{{"title": "a", "nope": 1}}})
+	s.refused(pipeline.CodeNotFound, "issue_create_many", args{"projectId": uuid.NewV7().String(), "issues": batch(1)})
+
+	// Three, in order, in one command, from the first number: nothing was used.
+	three := []args{
+		{"title": "One", "status": "in progress", "type": "bug", "description": "First."},
+		{"title": "Two"},
+		{"clientId": "z", "title": "Three", "status": "Done"},
+	}
+	made := s.ok("issue_create_many", args{"projectId": s.project, "issues": three}).list("issues")
+	var keys []string
+	for i, m := range made {
+		keys = append(keys, m.str("key"))
+		if m.num("index") != int64(i) || m.str("title") != three[i]["title"] {
+			t.Errorf("item %d = %+v", i, m)
+		}
+	}
+	if !slices.Equal(keys, []string{"BLD-1", "BLD-2", "BLD-3"}) || made[2].str("clientId") != "z" {
+		t.Fatalf("made = %+v", made)
+	}
+	if n := s.count("command_results"); s.count("command_results WHERE name = 'issues.CreateIssues'") != 1 ||
+		s.count("command_results WHERE name = 'issues.CreateIssue'") != 0 {
+		t.Errorf("%d command results", n)
+	}
+	for _, m := range made {
+		if v := s.versions(m.str("issueId")); !slices.Equal(v, []string{"agent Vipin (claude-code)"}) {
+			t.Errorf("%s versions = %q", m.str("key"), v)
+		}
+	}
+	one := s.ok("issue_get", args{"key": "BLD-1"})
+	if one.str("status") != "In progress" || one.str("type") != "Bug" || one.str("description") != "First.\n" ||
+		one.num("contentRevision") != 1 || one.num("revision") != 1 {
+		t.Errorf("BLD-1 = %+v", one)
+	}
+	// A full batch.
+	if got := s.ok("issue_create_many", args{"projectId": s.project, "issues": batch(100)}).list("issues"); len(got) != 100 ||
+		got[99].str("key") != "BLD-103" {
+		t.Errorf("100 = %d", len(got))
+	}
+}
+
+// A batch retried with its batchId returns the same keys and creates nothing.
+func TestCreateManyRetry(t *testing.T) {
+	s := newSpace(t)
+	batch := uuid.NewV7().String()
+	send := func(titles ...string) args {
+		items := make([]args, len(titles))
+		for i, title := range titles {
+			items[i] = args{"title": title, "description": "About " + title}
+		}
+		return args{"projectId": s.project, "batchId": batch, "issues": items}
+	}
+	keys := func(r result) (out []string) {
+		for _, i := range r.list("issues") {
+			out = append(out, i.str("key")+" "+i.str("issueId"))
+		}
+		return out
+	}
+	first := keys(s.ok("issue_create_many", send("One", "Two")))
+	again := keys(s.ok("issue_create_many", send("One", "Two")))
+	if len(first) != 2 || !slices.Equal(first, again) {
+		t.Fatalf("first %v, again %v", first, again)
+	}
+	if s.count("issue") != 2 || s.count("version") != 2 {
+		t.Fatalf("%d issues, %d versions", s.count("issue"), s.count("version"))
+	}
+	// The id names that batch only.
+	s.refused(pipeline.CodeValidation, "issue_create_many", send("Other"))
+	batch = "not-a-uuid"
+	s.refused(pipeline.CodeValidation, "issue_create_many", send("One"))
+	// Without one, each call is a new batch.
+	without := args{"projectId": s.project, "issues": []args{{"title": "One"}}}
+	s.ok("issue_create_many", without)
+	if got := s.ok("issue_create_many", without).list("issues"); got[0].str("key") != "BLD-4" {
+		t.Errorf("without a batchId = %+v", got)
+	}
+}
+
+// Matrix: the Non-AI guard, and moving across it.
+func TestNonAIGuard(t *testing.T) {
+	s := newSpace(t)
+	secret := s.folder(s.home, "Secret")
+	inside := s.page(secret, "Inside", "keep")
+	sub := s.folder(secret, "Sub")
+	open := s.folder(s.home, "Open")
+	outside := s.page(open, "Outside", "free")
+	// A folder holding a Non-AI page deeper down.
+	mixed := s.folder(s.home, "Mixed")
+	deeper := s.folder(mixed, "Deeper")
+	locked := s.page(deeper, "Locked", "keep")
+	// An AI page and an AI folder the user marked inside the Non-AI folder:
+	// they keep agents out all the same, at any depth.
+	carved := s.page(secret, "Carved", "keep")
+	carvedFolder := s.folder(secret, "Carved folder")
+	carvedDeep := s.folder(carvedFolder, "Deep")
+	carvedPage := s.page(carvedDeep, "Deep page", "keep")
+	// A folder whose only Non-AI descendant is a folder.
+	parent := s.folder(s.home, "Parent")
+	lockedFolder := s.folder(parent, "Locked folder")
+	s.tagByUser(kb.CmdSetNonAITag, "folder", secret)
+	s.tagByUser(kb.CmdSetNonAITag, "page", locked)
+	s.tagByUser(kb.CmdSetNonAITag, "folder", lockedFolder)
+	s.tagByUser(kb.CmdSetUserAITag, "page", carved)
+	s.tagByUser(kb.CmdSetUserAITag, "folder", carvedFolder)
+	if got := s.ok("kb_read_page", args{"pageId": carvedPage}); got.str("tag") != "ai" {
+		t.Fatalf("reads report the nearest tag: %+v", got)
+	}
+	issue := s.issue("An issue")
+
+	snapshot := func() (out []string) {
+		for _, q := range []string{
+			`SELECT folder_id || parent_id || name || revision || COALESCE(purpose, '') || COALESCE(tag, '') FROM folder WHERE parent_id IS NOT NULL ORDER BY folder_id`,
+			`SELECT page_id || folder_id || name || revision || content || COALESCE(tag, '') FROM page ORDER BY page_id`,
+			`SELECT version_id FROM version ORDER BY version_id`,
+		} {
+			s.sql(q, func(sc interface{ Scan(...any) error }) {
+				var v string
+				_ = sc.Scan(&v)
+				out = append(out, v)
+			})
+		}
+		return out
+	}
+	before := snapshot()
+	fresh := uuid.NewV7().String()
+	for what, c := range map[string]struct {
+		tool string
+		args args
+	}{
+		"create page inside":        {"kb_create_page", args{"folderId": secret, "name": "n", "pageId": fresh}},
+		"create page deep inside":   {"kb_create_page", args{"folderId": sub, "name": "n", "markdown": "x"}},
+		"create folder inside":      {"kb_create_folder", args{"parentId": secret, "name": "n"}},
+		"update":                    {"kb_update_page", args{"pageId": inside, "markdown": "x", "baseContentRevision": 1}},
+		"update tagged page":        {"kb_update_page", args{"pageId": locked, "markdown": "x", "baseContentRevision": 1}},
+		"update carved page":        {"kb_update_page", args{"pageId": carved, "markdown": "x", "baseContentRevision": 1}},
+		"link into":                 {"kb_link_page", args{"pageId": inside, "issueKey": "BLD-1", "baseContentRevision": 1}},
+		"rename page":               {"kb_rename_page", args{"pageId": inside, "name": "n"}},
+		"rename folder":             {"kb_rename_folder", args{"folderId": secret, "name": "n"}},
+		"rename subfolder":          {"kb_rename_folder", args{"folderId": sub, "name": "n"}},
+		"rename over non-AI":        {"kb_rename_folder", args{"folderId": mixed, "name": "n"}},
+		"purpose":                   {"kb_set_folder_purpose", args{"folderId": secret, "purpose": "p"}},
+		"purpose over non-AI":       {"kb_set_folder_purpose", args{"folderId": mixed, "purpose": "p"}},
+		"purpose of Home":           {"kb_set_folder_purpose", args{"folderId": s.home, "purpose": "p"}},
+		"tag page":                  {"kb_set_ai_tag", args{"pageId": inside}},
+		"tag tagged page":           {"kb_set_ai_tag", args{"pageId": locked}},
+		"tag folder":                {"kb_set_ai_tag", args{"folderId": secret}},
+		"tag over non-AI":           {"kb_set_ai_tag", args{"folderId": mixed}},
+		"move page out":             {"kb_move_page", args{"pageId": inside, "folderId": open}},
+		"move carved page out":      {"kb_move_page", args{"pageId": carved, "folderId": open}},
+		"move page in":              {"kb_move_page", args{"pageId": outside, "folderId": secret}},
+		"move page deep in":         {"kb_move_page", args{"pageId": outside, "folderId": sub}},
+		"move non-AI page":          {"kb_move_page", args{"pageId": locked, "folderId": open}},
+		"move folder out":           {"kb_move_folder", args{"folderId": sub, "parentId": open}},
+		"move folder in":            {"kb_move_folder", args{"folderId": open, "parentId": secret}},
+		"move non-AI folder":        {"kb_move_folder", args{"folderId": secret, "parentId": open}},
+		"move over a non-AI page":   {"kb_move_folder", args{"folderId": mixed, "parentId": open}},
+		"rename the tagged page":    {"kb_rename_page", args{"pageId": locked, "name": "n"}},
+		"rename the tag's own home": {"kb_rename_folder", args{"folderId": deeper, "name": "n"}},
+		"update deep AI page":       {"kb_update_page", args{"pageId": carvedPage, "markdown": "x", "baseContentRevision": 1}},
+		"move deep AI page out":     {"kb_move_page", args{"pageId": carvedPage, "folderId": open}},
+		"create in deep AI folder":  {"kb_create_page", args{"folderId": carvedDeep, "name": "n"}},
+		"move into deep AI folder":  {"kb_move_page", args{"pageId": outside, "folderId": carvedDeep}},
+		"move deep AI folder out":   {"kb_move_folder", args{"folderId": carvedDeep, "parentId": open}},
+		"move parent of a folder":   {"kb_move_folder", args{"folderId": parent, "parentId": open}},
+		"rename parent of a folder": {"kb_rename_folder", args{"folderId": parent, "name": "n"}},
+		"purpose of such a parent":  {"kb_set_folder_purpose", args{"folderId": parent, "purpose": "p"}},
+		"tag such a parent":         {"kb_set_ai_tag", args{"folderId": parent}},
+	} {
+		res := s.tool(c.tool, c.args)
+		if got := structured[pipeline.Error](t, res); !res.IsError || got.Code != pipeline.CodeNonAI {
+			t.Errorf("%s = %+v", what, res.StructuredContent)
+		}
+	}
+	if !slices.Equal(snapshot(), before) {
+		t.Fatal("a refused write changed something")
+	}
+
+	// Everything beside it stays writable.
+	s.ok("kb_update_page", args{"pageId": outside, "markdown": "[spec](nucleus://page/Secret/Inside)", "baseContentRevision": 1})
+	s.ok("kb_link_page", args{"pageId": outside, "targetPageId": inside, "baseContentRevision": 2})
+	s.ok("kb_create_page", args{"folderId": mixed, "name": "beside"})
+	s.ok("kb_create_folder", args{"parentId": s.home, "name": "New"})
+	s.ok("kb_move_page", args{"pageId": outside, "folderId": mixed})
+	// Reading is allowed.
+	s.ok("kb_read_page", args{"pageId": inside})
+	// Matrix: linking an issue to a Non-AI page.
+	if got := s.ok("issue_link_page", args{"key": issue.str("key"), "pageId": inside}); got["linked"] != true ||
+		got.str("linkId") == "" || got.str("tag") != "non_ai" {
+		t.Errorf("link = %+v", got)
+	}
+	if got := s.ok("issue_unlink_page", args{"key": issue.str("key"), "pageId": inside}); got["removed"] != true {
+		t.Errorf("unlink = %+v", got)
+	}
+	// The user is not held by the tag.
+	s.user(kb.CmdRenamePage, args{"pageId": inside, "name": "Renamed by me"})
+	// Without it, the agent writes again.
+	s.tagByUser(kb.CmdRemoveTag, "folder", secret)
+	s.ok("kb_rename_page", args{"pageId": inside, "name": "n"})
+}
+
+// Matrix: the AI tag is the agents' to set, and the only tag command they
+// have.
+func TestAITag(t *testing.T) {
+	s := newSpace(t)
+	f := s.folder(s.home, "F")
+	p := s.page(f, "P", "x")
+	if got := s.ok("kb_set_ai_tag", args{"pageId": p}); got.str("tag") != "ai" || got.num("revision") != 2 || got.num("contentRevision") != 1 {
+		t.Fatalf("tag = %+v", got)
+	}
+	// Again: nothing changes.
+	if got := s.ok("kb_set_ai_tag", args{"pageId": p}); got.num("revision") != 2 {
+		t.Errorf("again = %+v", got)
+	}
+	if got := s.ok("kb_set_ai_tag", args{"folderId": f}); got.str("tag") != "ai" {
+		t.Errorf("folder = %+v", got)
+	}
+	if got := s.ok("kb_read_page", args{"pageId": p}); got.str("tag") != "ai" {
+		t.Errorf("read = %+v", got)
+	}
+	s.refused(pipeline.CodeValidation, "kb_set_ai_tag", args{})
+	s.refused(pipeline.CodeValidation, "kb_set_ai_tag", args{"pageId": p, "folderId": f})
+	s.refused(pipeline.CodeNotFound, "kb_set_ai_tag", args{"pageId": uuid.NewV7().String()})
+
+	dispatch := func(a access.Actor, name string) *pipeline.Error {
+		payload, _ := json.Marshal(args{"orgId": s.org, "itemKind": "page", "itemId": p})
+		_, err := s.d.Dispatch(context.Background(), pipeline.Envelope{CommandID: uuid.NewV7().String(), Name: name, Payload: payload, Actor: a})
+		return pipeline.AsError(err)
+	}
+	if e := dispatch(rootActor(), kb.CmdSetAITag); e == nil || e.Code != pipeline.CodeForbidden {
+		t.Errorf("user sets the AI tag = %v", e)
+	}
+	agent := access.AgentActor(org.RootUserID, "Vipin", "c")
+	agent.Root = true
+	for _, name := range []string{kb.CmdSetUserAITag, kb.CmdSetNonAITag, kb.CmdRemoveTag} {
+		if e := dispatch(agent, name); e == nil || e.Code != pipeline.CodeForbidden {
+			t.Errorf("agent %s = %v", name, e)
+		}
+	}
+}
+
+// A repeated create with the same entity id makes nothing new (AD-13).
+func TestReplayedCreatesMakeNothingNew(t *testing.T) {
+	s := newSpace(t)
+	folder, page, issue := uuid.NewV7().String(), uuid.NewV7().String(), uuid.NewV7().String()
+	var first []result
+	for i := range 2 {
+		got := []result{
+			s.ok("kb_create_folder", args{"parentId": s.home, "name": "F", "folderId": folder}),
+			s.ok("kb_create_page", args{"folderId": folder, "name": "P", "markdown": "x", "pageId": page}),
+			s.ok("issue_create", args{"projectId": s.project, "title": "I", "description": "d", "issueId": issue}),
+		}
+		if i == 0 {
+			first = got
+			continue
+		}
+		for k := range got {
+			a, _ := json.Marshal(first[k])
+			b, _ := json.Marshal(got[k])
+			if string(a) != string(b) {
+				t.Errorf("replay %d = %s, first %s", k, b, a)
+			}
+		}
+	}
+	var folders, pages, issueRows int
+	s.sql(`SELECT (SELECT count(*) FROM folder WHERE parent_id IS NOT NULL), (SELECT count(*) FROM page), (SELECT count(*) FROM issue)`,
+		func(sc interface{ Scan(...any) error }) { _ = sc.Scan(&folders, &pages, &issueRows) })
+	if folders != 1 || pages != 1 || issueRows != 1 || len(s.versions(page)) != 1 || len(s.versions(issue)) != 1 {
+		t.Errorf("%d folders, %d pages, %d issues", folders, pages, issueRows)
+	}
+	if got := s.issue("next"); got.str("key") != "BLD-2" {
+		t.Errorf("next key = %s", got.str("key"))
+	}
+	// The id of another item is refused.
+	s.refused(pipeline.CodeConflict, "kb_create_page", args{"folderId": s.home, "name": "Q", "pageId": page})
+}
+
+// Matrix: oversized and too deeply nested Markdown.
+func TestMarkdownLimits(t *testing.T) {
+	s := newSpace(t)
+	p := s.page(s.home, "P", "x")
+	issue := s.issue("I")
+	huge := strings.Repeat("a", 2<<20)
+	deep := strings.Repeat("> ", 100) + "a"
+	for code, md := range map[pipeline.Code]string{pipeline.CodeTooLarge: huge, pipeline.CodeValidation: deep} {
+		s.refused(code, "kb_create_page", args{"folderId": s.home, "name": "Big", "markdown": md})
+		s.refused(code, "kb_update_page", args{"pageId": p, "markdown": md, "baseContentRevision": 1})
+		s.refused(code, "issue_create", args{"projectId": s.project, "title": "t", "description": md})
+		s.refused(code, "issue_update_description", args{"key": issue.str("key"), "description": md, "baseContentRevision": 1})
+		e := s.refused(code, "issue_create_many", args{"projectId": s.project,
+			"issues": []args{{"title": "ok"}, {"title": "t", "description": md}}})
+		if items := result(e.Details).list("items"); len(items) != 1 || items[0].num("index") != 1 {
+			t.Errorf("%s items = %+v", code, e.Details)
+		}
+	}
+	if s.count("page") != 1 || s.count("issue") != 1 {
+		t.Error("a refused write left something")
+	}
+	// Exactly 1 MiB is accepted.
+	s.ok("kb_create_page", args{"folderId": s.home, "name": "Full", "markdown": strings.Repeat("a", 1<<20)})
+}
+
+func TestIssueTools(t *testing.T) {
+	s := newSpace(t)
+	spec := s.page(s.folder(s.home, "Specs"), "Spec", "x")
+	got := s.ok("issue_create", args{"projectId": s.project, "title": " Build it ", "description": "One.\n\nTwo."})
+	if got.str("key") != "BLD-1" || got.str("title") != "Build it" || got.str("status") != "Todo" || got.str("type") != "Task" {
+		t.Fatalf("create = %+v", got)
+	}
+	id := got.str("issueId")
+	before := blocks(s.tree(`SELECT description FROM issue WHERE issue_id = ?`, id))
+
+	if got := s.ok("issue_set_title", args{"key": "bld-1", "title": "Ship it"}); got.str("title") != "Ship it" || got.num("revision") != 2 {
+		t.Errorf("title = %+v", got)
+	}
+	if got := s.ok("issue_set_status", args{"key": "BLD-1", "status": "REVIEW"}); got.str("status") != "Review" {
+		t.Errorf("status = %+v", got)
+	}
+	done := ""
+	for _, st := range s.ok("issue_list", args{"projectId": s.project}).list("statuses") {
+		if st.str("name") == "Done" {
+			done = st.str("id")
+		}
+	}
+	if got := s.ok("issue_set_status", args{"key": "BLD-1", "status": done}); got.str("status") != "Done" {
+		t.Errorf("status by id = %+v", got)
+	}
+	e := s.refused(pipeline.CodeValidation, "issue_set_status", args{"key": "BLD-1", "status": "Nope"})
+	if v := result(e.Details).list("valid"); len(v) != 5 || v[4].str("id") != done {
+		t.Errorf("valid = %+v", e.Details)
+	}
+	e = s.refused(pipeline.CodeValidation, "issue_create", args{"projectId": s.project, "title": "t", "type": "Nope"})
+	if v := result(e.Details).list("valid"); len(v) != 3 {
+		t.Errorf("valid types = %+v", e.Details)
+	}
+
+	updated := s.ok("issue_update_description", args{"key": "BLD-1", "description": "One.\n\nTwo, changed.\n", "baseContentRevision": 1})
+	if updated.num("contentRevision") != 2 {
+		t.Fatalf("description = %+v", updated)
+	}
+	after := blocks(s.tree(`SELECT description FROM issue WHERE issue_id = ?`, id))
+	for blockID := range before {
+		if _, ok := after[blockID]; !ok {
+			t.Errorf("block %q lost its id", before[blockID])
+		}
+	}
+	e = s.refused(pipeline.CodeStaleRevision, "issue_update_description", args{"key": "BLD-1", "description": "z", "baseContentRevision": 1})
+	if e.Details["contentRevision"] != float64(2) || e.Details["markdown"] != "One.\n\nTwo, changed.\n" {
+		t.Errorf("stale = %+v", e.Details)
+	}
+
+	linked := s.ok("issue_link_page", args{"key": "BLD-1", "pageId": spec})
+	if again := s.ok("issue_link_page", args{"key": "BLD-1", "pageId": spec}); again.str("linkId") != linked.str("linkId") {
+		t.Errorf("link again = %+v", again)
+	}
+	mention := s.page(s.home, "Mentions", "About [BLD-1].")
+	read := s.ok("issue_get", args{"key": "BLD-1"})
+	out, in := read.obj("linkedPages").list("outgoing"), read.obj("linkedPages").list("incoming")
+	if len(out) != 1 || out[0].str("pageId") != spec || out[0].str("name") != "Spec" || out[0].str("path") != "Acme / Specs" ||
+		out[0]["explicit"] != true || len(in) != 1 || in[0].str("pageId") != mention {
+		t.Errorf("linked pages = %+v", read.obj("linkedPages"))
+	}
+	if read.str("description") != "One.\n\nTwo, changed.\n" || read.num("contentRevision") != 2 || read.str("status") != "Done" {
+		t.Errorf("get = %+v", read)
+	}
+	s.ok("issue_unlink_page", args{"key": "BLD-1", "pageId": spec})
+	if got := s.ok("issue_unlink_page", args{"key": "BLD-1", "pageId": spec}); got["removed"] != false {
+		t.Errorf("unlink again = %+v", got)
+	}
+	// Every change to the issue's state was the agent's, and versioned.
+	for _, v := range s.versions(id) {
+		if v != "agent Vipin (claude-code)" {
+			t.Errorf("version %q", v)
+		}
+	}
+	if n := len(s.versions(id)); n != 5 {
+		t.Errorf("%d versions: create, title, two statuses, description", n)
+	}
+	for _, name := range []string{"issue_get", "issue_set_title"} {
+		s.refused(pipeline.CodeNotFound, name, args{"key": "BLD-99", "title": "t"}.only(name))
+	}
+	s.refused(pipeline.CodeNotFound, "issue_link_page", args{"key": "BLD-1", "pageId": uuid.NewV7().String()})
+	s.refused(pipeline.CodeNotFound, "issue_list", args{"projectId": uuid.NewV7().String()})
+}
+
+// only drops the title for a tool that takes none.
+func (a args) only(tool string) args {
+	out := args{}
+	for k, v := range a {
+		if k != "title" || tool == "issue_set_title" {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+func TestLinkPage(t *testing.T) {
+	s := newSpace(t)
+	s.issue("I")
+	target := s.page(s.home, "Target", "# Design\n\n## API\n\nx\n")
+	api := s.ok("kb_read_page", args{"pageId": target}).list("sections")[1].str("id")
+	p := s.page(s.home, "P", "Body.")
+	before := blocks(s.pageTree(p))
+	issueID := s.ok("issue_get", args{"key": "BLD-1"}).str("issueId")
+
+	got := s.ok("kb_link_page", args{"pageId": p, "issueKey": "bld-1", "baseContentRevision": 1})
+	if got.num("contentRevision") != 2 || got.str("blockId") == "" {
+		t.Fatalf("link = %+v", got)
+	}
+	s.ok("kb_link_page", args{"pageId": p, "targetPageId": target, "baseContentRevision": 2})
+	s.ok("kb_link_page", args{"pageId": p, "targetPageId": target, "section": "design > api", "baseContentRevision": 3})
+	s.ok("kb_link_page", args{"pageId": p, "targetPageId": target, "section": api, "text": "the [API]\nsection", "baseContentRevision": 4})
+	want := "Body.\n\n[BLD-1](nucleus://issue/" + issueID + ")\n\n[Target](nucleus://page/" + target + ")\n\n[API](nucleus://page/" +
+		target + "#" + api + ")\n\n[the \\[API\\] section](nucleus://page/" + target + "#" + api + ")\n"
+	if md := s.ok("kb_read_page", args{"pageId": p}).str("markdown"); md != want {
+		t.Errorf("markdown = %q\nwant %q", md, want)
+	}
+	for blockID := range before {
+		if _, ok := blocks(s.pageTree(p))[blockID]; !ok {
+			t.Error("a block lost its id")
+		}
+	}
+	if v := s.versions(p); v[len(v)-1] != "agent Vipin (claude-code)" {
+		t.Errorf("versions = %q", v)
+	}
+	e := s.refused(pipeline.CodeStaleRevision, "kb_link_page", args{"pageId": p, "issueKey": "BLD-1", "baseContentRevision": 1})
+	if e.Details["contentRevision"] != float64(5) || e.Details["markdown"] != want {
+		t.Errorf("stale = %+v", e.Details)
+	}
+	for what, c := range map[string]struct {
+		code pipeline.Code
+		args args
+	}{
+		"no target":        {pipeline.CodeValidation, args{}},
+		"two targets":      {pipeline.CodeValidation, args{"issueKey": "BLD-1", "targetPageId": target}},
+		"section of issue": {pipeline.CodeValidation, args{"issueKey": "BLD-1", "section": "API"}},
+		"unknown issue":    {pipeline.CodeNotFound, args{"issueKey": "BLD-9"}},
+		"unknown page":     {pipeline.CodeNotFound, args{"targetPageId": uuid.NewV7().String()}},
+		"unknown section":  {pipeline.CodeValidation, args{"targetPageId": target, "section": "Nope"}},
+		"long text":        {pipeline.CodeValidation, args{"issueKey": "BLD-1", "text": strings.Repeat("a", 501)}},
+	} {
+		c.args["pageId"], c.args["baseContentRevision"] = p, 5
+		res := s.tool("kb_link_page", c.args)
+		if got := structured[pipeline.Error](t, res); !res.IsError || got.Code != c.code {
+			t.Errorf("%s = %+v", what, res.StructuredContent)
+		}
+	}
+}
+
+func TestPagination(t *testing.T) {
+	s := newSpace(t)
+	f := s.folder(s.home, "Many")
+	long := strings.Repeat("n", 150)
+	var folders, pages []string
+	for i := range 120 {
+		folders = append(folders, s.folder(f, fmt.Sprintf("%03d %s", i, long)))
+	}
+	for i := range 130 {
+		pages = append(pages, s.page(f, fmt.Sprintf("%03d %s", i, long), fmt.Sprint("Page ", i, " ", strings.Repeat("w ", 600))))
+	}
+	walk := func(tool string, a args, budget int, collect func(result)) int {
+		t.Helper()
+		n := 0
+		for {
+			res := s.tool(tool, a)
+			if res.IsError {
+				t.Fatalf("%s = %+v", tool, res.StructuredContent)
+			}
+			// The budget bounds the entries; the page's own fields come on top.
+			if size := len(res.Content[0].(*sdk.TextContent).Text); size > budget+4096 {
+				t.Fatalf("%s page is %d bytes", tool, size)
+			}
+			got := structured[result](t, res)
+			collect(got)
+			n++
+			if got.str("nextCursor") == "" || n > 100 {
+				return n
+			}
+			a["cursor"] = got.str("nextCursor")
+		}
+	}
+	var gotFolders, gotPages []string
+	if n := walk("kb_list_folder", args{"folderId": f}, 32<<10, func(r result) {
+		for _, x := range r.list("folders") {
+			gotFolders = append(gotFolders, x.str("folderId"))
+		}
+		for _, x := range r.list("pages") {
+			gotPages = append(gotPages, x.str("pageId"))
+		}
+	}); n < 2 || !slices.Equal(gotFolders, folders) || !slices.Equal(gotPages, pages) {
+		t.Errorf("list: %d pages of results, %d folders, %d pages", n, len(gotFolders), len(gotPages))
+	}
+	gotPages = nil
+	if n := walk("kb_read_folder", args{"folderId": f}, 64<<10, func(r result) {
+		for _, x := range r.list("pages") {
+			if !strings.HasPrefix(x.str("markdown"), "Page ") || x.num("contentRevision") != 1 {
+				t.Fatalf("page = %+v", x)
+			}
+			gotPages = append(gotPages, x.str("pageId"))
+		}
+	}); n < 2 || !slices.Equal(gotPages, pages) {
+		t.Errorf("read: %d pages of results, %d pages", n, len(gotPages))
+	}
+	// One page over the budget still comes, alone.
+	big := s.folder(s.home, "Big")
+	for _, name := range []string{"a", "b"} {
+		s.page(big, name, strings.Repeat("w ", 60000))
+	}
+	var sizes []int
+	walk("kb_read_folder", args{"folderId": big}, 128<<10, func(r result) { sizes = append(sizes, len(r.list("pages"))) })
+	if !slices.Equal(sizes, []int{1, 1}) {
+		t.Errorf("big pages = %v", sizes)
+	}
+
+	for i := range 3 {
+		items := make([]args, 100)
+		for k := range items {
+			items[k] = args{"title": fmt.Sprintf("%d-%d %s", i, k, long)}
+		}
+		s.ok("issue_create_many", args{"projectId": s.project, "issues": items})
+	}
+	var numbers []string
+	if n := walk("issue_list", args{"projectId": s.project}, 32<<10, func(r result) {
+		if len(r.list("statuses")) != 5 || len(r.list("types")) != 3 || r.obj("project").str("keyPrefix") != "BLD" {
+			t.Fatalf("project = %+v", r.obj("project"))
+		}
+		for _, x := range r.list("issues") {
+			numbers = append(numbers, x.str("key"))
+		}
+	}); n < 3 || len(numbers) != 300 || numbers[0] != "BLD-300" || numbers[299] != "BLD-1" {
+		t.Errorf("issues: %d pages of results, %d issues", n, len(numbers))
+	}
+
+	// Cursors are checked.
+	cursor := s.ok("kb_list_folder", args{"folderId": f}).str("nextCursor")
+	for what, c := range map[string]struct {
+		tool string
+		args args
+	}{
+		"nonsense":     {"kb_list_folder", args{"folderId": f, "cursor": "nonsense"}},
+		"other folder": {"kb_list_folder", args{"folderId": big, "cursor": cursor}},
+		"other tool":   {"issue_list", args{"projectId": s.project, "cursor": cursor}},
+		"too long":     {"issue_list", args{"projectId": s.project, "cursor": strings.Repeat("a", 5000)}},
+	} {
+		res := s.tool(c.tool, c.args)
+		if got := structured[pipeline.Error](t, res); !res.IsError || got.Code != pipeline.CodeValidation || got.Details["reason"] != "cursor" {
+			t.Errorf("%s = %+v", what, res.StructuredContent)
+		}
+	}
+}

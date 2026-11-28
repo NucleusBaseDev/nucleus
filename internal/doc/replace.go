@@ -1,6 +1,7 @@
 package doc
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -94,8 +95,9 @@ func matchIDs(old, nw []*Node) {
 	var suffix [][2]int
 	for oh > lo && nh > lo && ok[oh-1] == nk[nh-1] {
 		oh, nh = oh-1, nh-1
-		suffix = append([][2]int{{oh, nh}}, suffix...)
+		suffix = append(suffix, [2]int{oh, nh})
 	}
+	slices.Reverse(suffix)
 	if a, b := oh-lo, nh-lo; a > 0 && b > 0 && (a+1)*(b+1) <= maxLCSCells {
 		for _, p := range lcs(ok[lo:oh], nk[lo:nh]) {
 			anchors = append(anchors, [2]int{lo + p[0], lo + p[1]})

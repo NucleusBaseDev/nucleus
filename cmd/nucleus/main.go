@@ -180,7 +180,10 @@ func serve(args []string, stdout, stderr io.Writer) error {
 		log.Warn("quarantined org file without a registry row", slog.String("org_id", id))
 	}
 
-	d := pipeline.New(store, pipeline.Hooks{Auditor: sqlite.AuditHook{}, Versions: history.Versions{}}, log)
+	d := pipeline.New(store, pipeline.Hooks{
+		Guards:  []pipeline.Guard{kb.NonAIGuard{}},
+		Auditor: sqlite.AuditHook{}, Versions: history.Versions{},
+	}, log)
 	orgStore := sqlite.NewOrgStore(store)
 	token, err := org.PrepareRoot(ctx, d, orgStore, cfg.rootPassword, log)
 	// The root password is not kept in the environment once used.
@@ -213,15 +216,18 @@ func serve(args []string, stdout, stderr io.Writer) error {
 	}
 	orgReader := org.NewReader(orgStore)
 	issuesReader := issues.NewReader(sqlite.NewIssuesStore(store))
+	kbReader := kb.NewReader(sqlite.NewKBStore(store))
+	linksReader := links.NewReader(sqlite.NewLinksStore(store))
 	srv := &nethttp.Server{
 		Handler: httpadapter.New(httpadapter.Config{
 			Logger: log, Dispatcher: d, Org: orgReader, Seen: sink,
-			KB:      kb.NewReader(sqlite.NewKBStore(store)),
+			KB:      kbReader,
 			Issues:  issuesReader,
-			Links:   links.NewReader(sqlite.NewLinksStore(store)),
+			Links:   linksReader,
 			History: history.NewReader(sqlite.NewHistoryStore(store)),
 			MCP: mcpadapter.New(mcpadapter.Config{
-				Logger: log, Org: orgReader, Issues: issuesReader, Used: sink, Version: version,
+				Logger: log, Dispatcher: d, Org: orgReader, KB: kbReader, Issues: issuesReader, Links: linksReader,
+				Used: sink, Version: version,
 			}),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,

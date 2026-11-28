@@ -281,6 +281,30 @@
   opacity: 0.55;
 }
 
+/* AI (spark) and Non-AI (lock) badges: quieter when inherited from a folder above. */
+.tree-badge {
+  color: var(--accent-ink);
+  display: inline-flex;
+  flex: none;
+}
+
+.tree-badge[data-tag='non_ai'] {
+  color: var(--state-mark);
+}
+
+.tree-badge[data-inherited] {
+  color: var(--faint-mark);
+}
+
+.purpose-dialog {
+  width: 400px;
+}
+
+.purpose-form {
+  display: flex;
+  flex-direction: column;
+}
+
 .tree-more {
   align-items: center;
   background: none;

@@ -26,6 +26,7 @@ func init() {
 	// the access bypass.
 	pipeline.Register(CmdCreateProject, access.RoleAdmin, createProject)
 	pipeline.Register(CmdCreateIssue, access.RoleEditor, createIssue)
+	pipeline.Register(CmdCreateIssues, access.RoleEditor, createIssues)
 	pipeline.Register(CmdSetStatus, access.RoleEditor, setStatus)
 	pipeline.Register(CmdSetTitle, access.RoleEditor, setTitle)
 	pipeline.Register(CmdUpdateDescription, access.RoleEditor, updateDescription)
@@ -171,12 +172,12 @@ func absent(raw json.RawMessage) bool {
 	return len(t) == 0 || bytes.Equal(t, []byte("null"))
 }
 
-// derivedID is a UUIDv7 computed from a project id and a label: the
-// project's timestamp with hash bits for the rest, so a replayed create
-// makes the same ids.
-func derivedID(projectID, label string) string {
-	u := uuid.MustParse(projectID)
-	h := sha256.Sum256([]byte(projectID + "/" + label))
+// derivedID is a UUIDv7 computed from a UUIDv7 (a project's or a command's
+// id) and a label: that id's timestamp with hash bits for the rest, so a
+// replayed create makes the same ids.
+func derivedID(from, label string) string {
+	u := uuid.MustParse(from)
+	h := sha256.Sum256([]byte(from + "/" + label))
 	copy(u[6:], h[:10])
 	u[6] = 0x70 | (u[6] & 0x0f)
 	u[8] = 0x80 | (u[8] & 0x3f)
@@ -354,17 +355,23 @@ func createProject(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Creat
 // ---- issues.CreateIssue -----------------------------------------------------
 
 // CreateIssue creates an issue in a project with the next number and an
-// optional description tree (an empty one otherwise). It is idempotent by
-// IssueID (AD-13): the same issue comes back with its key, and no second
-// number is taken.
+// optional description, as a tree or as Markdown (an empty one otherwise).
+// It is idempotent by IssueID (AD-13): the same issue comes back with its
+// key, and no second number is taken.
 type CreateIssue struct {
 	orgCmd
-	IssueID     string          `json:"issueId"`
-	ProjectID   string          `json:"projectId"`
-	Title       string          `json:"title"`
-	StatusID    string          `json:"statusId,omitempty"`
-	TypeID      string          `json:"typeId,omitempty"`
+	IssueID   string `json:"issueId"`
+	ProjectID string `json:"projectId"`
+	Title     string `json:"title"`
+	StatusID  string `json:"statusId,omitempty"`
+	TypeID    string `json:"typeId,omitempty"`
+	// Status and Type name the status and type by name or id, instead of
+	// StatusID and TypeID.
+	Status      string          `json:"status,omitempty"`
+	Type        string          `json:"type,omitempty"`
 	Description json.RawMessage `json:"description,omitempty"`
+	// Markdown is the description as Markdown, instead of Description.
+	Markdown *string `json:"markdown,omitempty"`
 }
 
 func (c *CreateIssue) Action() string        { return CmdCreateIssue }
@@ -391,8 +398,17 @@ func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateI
 	} else if exists && i.ProjectID == c.ProjectID {
 		return issueResult{i.ID}, nil
 	}
+	switch {
+	case c.StatusID != "" && c.Status != "":
+		return nil, invalid("status", "give status or statusId, not both")
+	case c.TypeID != "" && c.Type != "":
+		return nil, invalid("type", "give type or typeId, not both")
+	}
 	description := emptyDoc
 	if !absent(c.Description) {
+		if c.Markdown != nil {
+			return nil, bothDescriptions()
+		}
 		if description, err = canonicalContent(c.Description); err != nil {
 			return nil, err
 		}
@@ -414,13 +430,28 @@ func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateI
 	if err != nil {
 		return nil, err
 	}
-	status, err := pickStatus(statuses, c.StatusID)
+	var status Status
+	if c.Status != "" {
+		status, err = namedStatus(statuses, c.Status)
+	} else {
+		status, err = pickStatus(statuses, c.StatusID)
+	}
 	if err != nil {
 		return nil, err
 	}
-	typeID, err := pickType(types, c.TypeID)
+	var typeID string
+	if c.Type != "" {
+		typeID, err = namedType(types, c.Type)
+	} else {
+		typeID, err = pickType(types, c.TypeID)
+	}
 	if err != nil {
 		return nil, err
+	}
+	if c.Markdown != nil {
+		if description, err = fromMarkdown(ctx, p, a, c.OrgID, pr.WorkspaceID, nil, *c.Markdown); err != nil {
+			return nil, err
+		}
 	}
 	number, err := p.TakeNumber(ctx, pr.ID)
 	if err != nil {
@@ -452,8 +483,60 @@ func validStatuses(statuses []Status) []map[string]any {
 	return out
 }
 
-// pickStatus returns the named status, or the first unstarted one when id
-// is empty. An unknown status is `validation` listing the valid ones
+func unknownStatus(statuses []Status, field, ref string) error {
+	e := invalid("status", "%s %q is not a status of this project", field, ref)
+	return e.WithDetails(map[string]any{"reason": "status", "valid": validStatuses(statuses)})
+}
+
+func unknownType(types []IssueType, field, ref string) error {
+	valid := make([]map[string]any, len(types))
+	for i, t := range types {
+		valid[i] = map[string]any{"id": t.ID, "name": t.Name}
+	}
+	e := invalid("type", "%s %q is not a type of this project", field, ref)
+	return e.WithDetails(map[string]any{"reason": "type", "valid": valid})
+}
+
+// sameName compares status and type names as people do: ignoring case and
+// surrounding or repeated spaces.
+func sameName(a, b string) bool {
+	return strings.EqualFold(strings.Join(strings.Fields(norm.NFC.String(a)), " "),
+		strings.Join(strings.Fields(norm.NFC.String(b)), " "))
+}
+
+// namedStatus is the status with the id or name ref; `validation` listing
+// the valid ones otherwise (FR-59).
+func namedStatus(statuses []Status, ref string) (Status, error) {
+	for _, s := range statuses {
+		if s.ID == ref {
+			return s, nil
+		}
+	}
+	for _, s := range statuses {
+		if sameName(s.Name, ref) {
+			return s, nil
+		}
+	}
+	return Status{}, unknownStatus(statuses, "status", ref)
+}
+
+// namedType is namedStatus for types.
+func namedType(types []IssueType, ref string) (string, error) {
+	for _, t := range types {
+		if t.ID == ref {
+			return t.ID, nil
+		}
+	}
+	for _, t := range types {
+		if sameName(t.Name, ref) {
+			return t.ID, nil
+		}
+	}
+	return "", unknownType(types, "type", ref)
+}
+
+// pickStatus returns the status with the id, or the first unstarted one when
+// id is empty. An unknown status is `validation` listing the valid ones
 // (FR-59).
 func pickStatus(statuses []Status, id string) (Status, error) {
 	for _, s := range statuses {
@@ -464,8 +547,7 @@ func pickStatus(statuses []Status, id string) (Status, error) {
 	if id == "" && len(statuses) > 0 {
 		return statuses[0], nil
 	}
-	e := invalid("status", "statusId %q is not a status of this project", id)
-	return Status{}, e.WithDetails(map[string]any{"reason": "status", "valid": validStatuses(statuses)})
+	return Status{}, unknownStatus(statuses, "statusId", id)
 }
 
 func pickType(types []IssueType, id string) (string, error) {
@@ -474,12 +556,7 @@ func pickType(types []IssueType, id string) (string, error) {
 			return t.ID, nil
 		}
 	}
-	valid := make([]map[string]any, len(types))
-	for i, t := range types {
-		valid[i] = map[string]any{"id": t.ID, "name": t.Name}
-	}
-	e := invalid("type", "typeId %q is not a type of this project", id)
-	return "", e.WithDetails(map[string]any{"reason": "type", "valid": valid})
+	return "", unknownType(types, "typeId", id)
 }
 
 // ---- issues.SetStatus -------------------------------------------------------
@@ -489,7 +566,9 @@ func pickType(types []IssueType, id string) (string, error) {
 type SetStatus struct {
 	orgCmd
 	IssueID  string `json:"issueId"`
-	StatusID string `json:"statusId"`
+	StatusID string `json:"statusId,omitempty"`
+	// Status names the status by name or id, instead of StatusID.
+	Status string `json:"status,omitempty"`
 }
 
 func (c *SetStatus) Action() string        { return CmdSetStatus }
@@ -498,6 +577,9 @@ func (c *SetStatus) Target() access.Target { return c.target(KindIssue, c.IssueI
 func setStatus(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetStatus) (any, error) {
 	if err := checkID("issueId", c.IssueID); err != nil {
 		return nil, err
+	}
+	if c.StatusID != "" && c.Status != "" {
+		return nil, invalid("status", "give status or statusId, not both")
 	}
 	p := port(tx)
 	i, err := liveIssue(ctx, p, c.IssueID)
@@ -508,18 +590,25 @@ func setStatus(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetStatus
 	if err != nil {
 		return nil, err
 	}
+	want := c.StatusID
+	if c.Status != "" {
+		s, err := namedStatus(statuses, c.Status)
+		if err != nil {
+			return nil, err
+		}
+		want = s.ID
+	}
 	var from, to *Status
 	for k := range statuses {
 		if statuses[k].ID == i.StatusID {
 			from = &statuses[k]
 		}
-		if statuses[k].ID == c.StatusID {
+		if statuses[k].ID == want {
 			to = &statuses[k]
 		}
 	}
 	if to == nil {
-		e := invalid("status", "statusId %q is not a status of this project", c.StatusID)
-		return nil, e.WithDetails(map[string]any{"reason": "status", "valid": validStatuses(statuses)})
+		return nil, unknownStatus(statuses, "statusId", want)
 	}
 	if to.ID == i.StatusID {
 		return issueResult{i.ID}, nil
@@ -577,16 +666,20 @@ func setTitle(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetTitle) 
 
 // ---- issues.UpdateDescription -----------------------------------------------
 
-// UpdateDescription replaces an issue's description tree. It is a strict
+// UpdateDescription replaces an issue's description, with a tree or with
+// Markdown (which keeps the ids of unchanged blocks, AD-8). It is a strict
 // content write with the kb.UpdatePageContent rules (AD-10, AD-12): the
 // pipeline's revision check refuses an old BaseContentRevision with
-// `stale_revision` carrying the latest contentRevision and content, before
-// the handler runs; the same tree again bumps nothing.
+// `stale_revision` carrying the latest contentRevision and content (as
+// Markdown for a Markdown write), before the handler runs; the same tree
+// again bumps nothing.
 type UpdateDescription struct {
 	orgCmd
 	IssueID             string          `json:"issueId"`
 	BaseContentRevision int64           `json:"baseContentRevision"`
-	Content             json.RawMessage `json:"content"`
+	Content             json.RawMessage `json:"content,omitempty"`
+	// Markdown is the description as Markdown, instead of Content.
+	Markdown *string `json:"markdown,omitempty"`
 }
 
 func (c *UpdateDescription) Action() string        { return CmdUpdateDescription }
@@ -596,22 +689,38 @@ func (c *UpdateDescription) ContentBase() (pipeline.ItemRef, int64) {
 }
 func (c *UpdateDescription) ChangesContent(item pipeline.ItemRef) bool { return item.Kind == KindIssue }
 
-func updateDescription(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *UpdateDescription) (any, error) {
-	if absent(c.Content) {
+func updateDescription(ctx context.Context, tx pipeline.Tx, a access.Actor, c *UpdateDescription) (any, error) {
+	var content json.RawMessage
+	var err error
+	switch {
+	case c.Markdown != nil && !absent(c.Content):
+		return nil, bothDescriptions()
+	case c.Markdown == nil && absent(c.Content):
 		return nil, invalid("content", "content is required")
-	}
-	content, err := canonicalContent(c.Content)
-	if err != nil {
-		return nil, err
+	case c.Markdown == nil:
+		if content, err = canonicalContent(c.Content); err != nil {
+			return nil, err
+		}
 	}
 	p := port(tx)
 	i, err := liveIssue(ctx, p, c.IssueID)
 	if err != nil {
 		return nil, err
 	}
-	if stored, _, _, err := p.Description(ctx, i.ID); err != nil {
+	stored, _, _, err := p.Description(ctx, i.ID)
+	if err != nil {
 		return nil, err
-	} else if bytes.Equal(stored, content) {
+	}
+	if c.Markdown != nil {
+		pr, err := liveProject(ctx, p, i.ProjectID)
+		if err != nil {
+			return nil, err
+		}
+		if content, err = fromMarkdown(ctx, p, a, c.OrgID, pr.WorkspaceID, stored, *c.Markdown); err != nil {
+			return nil, err
+		}
+	}
+	if bytes.Equal(stored, content) {
 		return issueResult{i.ID}, nil
 	}
 	if err := p.SetDescription(ctx, i.ID, content); err != nil {
@@ -644,13 +753,23 @@ func (revisions) CheckContent(ctx context.Context, tx pipeline.Tx, cmd pipeline.
 	if rev != base {
 		// This write's tree is already the issue's (a retry whose first
 		// answer was lost): not stale, and the handler then bumps nothing.
-		if u, ok := cmd.(*UpdateDescription); ok && !absent(u.Content) {
+		// A Markdown write is never recognized this way: its base must match.
+		u, isUpdate := cmd.(*UpdateDescription)
+		if isUpdate && u.Markdown == nil && !absent(u.Content) {
 			if mine, err := canonicalContent(u.Content); err == nil && bytes.Equal(mine, content) {
 				return nil
 			}
 		}
+		details := map[string]any{"contentRevision": rev, "content": content}
+		if isUpdate && u.Markdown != nil {
+			md, err := toMarkdown(content)
+			if err != nil {
+				return err
+			}
+			details = map[string]any{"contentRevision": rev, "markdown": md}
+		}
 		return pipeline.Errorf(pipeline.CodeStaleRevision, "issue description is at revision %d, not %d", rev, base).
-			WithDetails(map[string]any{"contentRevision": rev, "content": content})
+			WithDetails(details)
 	}
 	return nil
 }

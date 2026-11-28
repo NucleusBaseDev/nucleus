@@ -3,6 +3,7 @@
 
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useSyncExternalStore } from 'react'
+import type { Tag } from './client'
 import { kbFor, kbKeys, type FolderRow, type KbData, type PageMetaRow, type TreeIds } from './kb'
 
 export function useKb(): KbData {
@@ -52,6 +53,8 @@ export type TreeNode = {
   name: string
   parentId: string
   depth: number
+  /** The tag in force: its own, else the nearest one up the folders; '' for none. */
+  tag: Tag
   row: FolderRow | PageMetaRow
 }
 
@@ -94,6 +97,15 @@ export function buildTree(ids: TreeIds, folder: (id: string) => FolderRow | unde
     }
     return d
   }
+  /** The nearest tag of the folder and the folders above it. */
+  const tagOf = (id: string): Tag => {
+    const seen = new Set<string>()
+    for (let cur = folders.get(id) ?? folder(id); cur && !seen.has(cur.id); cur = cur.parentId ? (folders.get(cur.parentId) ?? folder(cur.parentId)) : undefined) {
+      if (cur.tag) return cur.tag
+      seen.add(cur.id)
+    }
+    return ''
+  }
   return {
     homeId: ids.homeFolderId,
     workspaceId: ids.workspaceId,
@@ -101,11 +113,12 @@ export function buildTree(ids: TreeIds, folder: (id: string) => FolderRow | unde
     pages,
     children(folderId) {
       const depth = folderId === ids.homeFolderId ? 0 : depthOf(folderId)
+      const inherited = tagOf(folderId)
       const fs = [...(kidsF.get(folderId) ?? [])].sort(byName).map(
-        (f): TreeNode => ({ kind: 'folder', id: f.id, name: f.name, parentId: folderId, depth, row: f }),
+        (f): TreeNode => ({ kind: 'folder', id: f.id, name: f.name, parentId: folderId, depth, tag: f.tag || inherited, row: f }),
       )
       const ps = [...(kidsP.get(folderId) ?? [])].sort(byName).map(
-        (p): TreeNode => ({ kind: 'page', id: p.id, name: p.name, parentId: folderId, depth, row: p }),
+        (p): TreeNode => ({ kind: 'page', id: p.id, name: p.name, parentId: folderId, depth, tag: p.tag || inherited, row: p }),
       )
       return [...fs, ...ps]
     },

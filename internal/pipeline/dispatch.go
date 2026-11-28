@@ -158,8 +158,8 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 		}
 		return nil, Errorf(CodeNotFound, "%s not found", target.Kind)
 	}
-	if _, ok := cmd.(UserOnly); ok && env.Actor.Kind != access.KindUser {
-		return nil, Errorf(CodeForbidden, "%s is only for signed-in users", e.name)
+	if err := actorKind(e.name, cmd, env.Actor); err != nil {
+		return nil, err
 	}
 
 	call := &Call{CommandID: commandID, Name: e.name, TabID: env.TabID, Actor: env.Actor, Command: cmd}

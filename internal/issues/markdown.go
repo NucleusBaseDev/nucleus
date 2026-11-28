@@ -1,0 +1,95 @@
+package issues
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/NucleusBaseDev/nucleus/internal/access"
+	"github.com/NucleusBaseDev/nucleus/internal/doc"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+)
+
+// Descriptions as Markdown (AD-8). The conversion itself is internal/doc's.
+
+func bothDescriptions() error {
+	return invalid("content", "give a description tree or markdown, not both")
+}
+
+// refs resolves the issue keys and page paths of written Markdown, inside the
+// write transaction, to items the actor can read. Anything else stays
+// unresolved.
+type refs struct {
+	ctx         context.Context
+	p           Port
+	actor       access.Actor
+	orgID       string
+	workspaceID string
+	err         error // the first storage failure
+}
+
+func (r *refs) readable(kind, id string, ok bool, err error) (string, bool) {
+	if err != nil {
+		if r.err == nil {
+			r.err = err
+		}
+		return "", false
+	}
+	if !ok || !access.CanRead(r.actor, access.Target{Kind: kind, ID: id, OrgID: r.orgID}) {
+		return "", false
+	}
+	return id, true
+}
+
+// ResolveIssue implements doc.Resolver.
+func (r *refs) ResolveIssue(key string) (string, bool) {
+	id, ok, err := r.p.IssueIDByKey(r.ctx, key)
+	return r.readable(KindIssue, id, ok, err)
+}
+
+// ResolvePage implements doc.Resolver.
+func (r *refs) ResolvePage(path string) (string, bool) {
+	id, ok, err := r.p.PageIDByPath(r.ctx, r.workspaceID, path)
+	return r.readable("page", id, ok, err)
+}
+
+// fromMarkdown is the canonical tree of md as the new description in place of
+// old (nil for a new issue), keeping the ids of unchanged blocks.
+func fromMarkdown(ctx context.Context, p Port, a access.Actor, orgID, workspaceID string, old json.RawMessage, md string) (json.RawMessage, error) {
+	var prev *doc.Doc
+	if old != nil {
+		var err error
+		if prev, err = doc.ParseJSON(old); err != nil {
+			return nil, err
+		}
+	}
+	r := &refs{ctx: ctx, p: p, actor: a, orgID: orgID, workspaceID: workspaceID}
+	d, err := doc.Convert(prev, md, r)
+	if r.err != nil {
+		return nil, r.err
+	}
+	var ve *doc.ValidationError
+	switch {
+	case errors.Is(err, doc.ErrMarkdownTooLarge):
+		return nil, pipeline.Errorf(pipeline.CodeTooLarge, "markdown is over %d bytes", doc.MaxMarkdownBytes)
+	case errors.As(err, &ve):
+		return nil, pipeline.Errorf(pipeline.CodeValidation, "markdown: %s", ve.Message).
+			WithDetails(map[string]any{"reason": "markdown", "path": ve.Path})
+	case err != nil:
+		return nil, err
+	}
+	b, err := doc.MarshalJSON(d)
+	if err == nil && len(b) > MaxContentBytes {
+		return nil, pipeline.Errorf(pipeline.CodeTooLarge, "content is over %d bytes", MaxContentBytes)
+	}
+	return b, err
+}
+
+// toMarkdown is a stored tree's canonical Markdown.
+func toMarkdown(content json.RawMessage) (string, error) {
+	d, err := doc.ParseJSON(content)
+	if err != nil {
+		return "", err
+	}
+	return doc.ToMarkdown(d), nil
+}

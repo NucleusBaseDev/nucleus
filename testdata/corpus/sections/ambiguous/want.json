@@ -1,0 +1,68 @@
+[
+  {
+    "level": 1,
+    "text": "Server",
+    "path": "Server",
+    "markdown": "# Server\n\n## Setup\n\nServer setup.\n"
+  },
+  {
+    "level": 2,
+    "text": "Setup",
+    "path": "Server \u003e Setup",
+    "markdown": "## Setup\n\nServer setup.\n"
+  },
+  {
+    "level": 1,
+    "text": "Client",
+    "path": "Client",
+    "markdown": "# Client\n\n## Setup\n\nClient setup.\n\n### A \u003e B\n"
+  },
+  {
+    "level": 2,
+    "text": "Setup",
+    "path": "Client \u003e Setup",
+    "markdown": "## Setup\n\nClient setup.\n\n### A \u003e B\n"
+  },
+  {
+    "level": 3,
+    "text": "A \u003e B",
+    "path": "Client \u003e Setup \u003e A \u003e B",
+    "markdown": "### A \u003e B\n"
+  },
+  {
+    "level": 1,
+    "text": "A",
+    "path": "A",
+    "markdown": "# A\n\n## B\n"
+  },
+  {
+    "level": 2,
+    "text": "B",
+    "path": "A \u003e B",
+    "markdown": "## B\n"
+  },
+  {
+    "level": 1,
+    "text": "Gaps",
+    "path": "Gaps",
+    "markdown": "# Gaps\n\n### Skipped level\n\n## Back\n"
+  },
+  {
+    "level": 3,
+    "text": "Skipped level",
+    "path": "Gaps \u003e Skipped level",
+    "markdown": "### Skipped level\n"
+  },
+  {
+    "level": 2,
+    "text": "Back",
+    "path": "Gaps \u003e Back",
+    "markdown": "## Back\n"
+  },
+  {
+    "level": 1,
+    "text": "Client",
+    "path": "Client",
+    "markdown": "# Client\n"
+  }
+]

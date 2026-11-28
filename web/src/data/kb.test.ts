@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 import type { Doc } from '../editor/schema/model'
 import { ApiError } from './client'
-import { KbData, docText, kbKeys, type FolderRow, type PageContent, type PageMetaRow, type TreeIds } from './kb'
+import { KbData, docText, kbKeys, purposeProblem, type FolderRow, type PageContent, type PageMetaRow, type TreeIds } from './kb'
 import { buildTree } from './kbHooks'
 import { MemoryOutbox } from './outbox'
 import type { TabLocks, Transport } from './queue'
@@ -509,6 +509,104 @@ describe('tabs, storage and failures', () => {
     b.kb.reloadStale(ORG, 'p1')
     await tick()
     expect(outbox.conflictRows.size).toBe(0)
+  })
+})
+
+describe('tags and purpose', () => {
+  const folderRow = (id: string, name: string, parentId = HOME, extra: Partial<FolderRow> = {}): FolderRow => ({ ...home, id, name, parentId, isHome: false, ...extra })
+
+  it('tags with the user commands at once, and puts a refused change back', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    seedPage(s, 'p1', 'P')
+    s.qc.setQueryData(kbKeys.folder(ORG, 'f'), folderRow('f', 'F'))
+
+    s.kb.setTag(ORG, 'page', 'p1', 'ai')
+    s.kb.setTag(ORG, 'folder', 'f', 'non_ai')
+    await tick()
+    expect(s.calls.map((c) => [c.name, c.payload])).toEqual([
+      ['kb.SetUserAITag', { orgId: ORG, itemKind: 'page', itemId: 'p1' }],
+      ['kb.SetNonAITag', { orgId: ORG, itemKind: 'folder', itemId: 'f' }],
+    ])
+    expect(s.kb.pageMeta(ORG, 'p1')?.tag).toBe('ai')
+    expect(s.kb.folder(ORG, 'f')?.tag).toBe('non_ai')
+    ack(s.calls[0], { ...meta('p1', 2, 1), tag: 'ai' })
+    expect(s.qc.getQueryState(kbKeys.tree(ORG, WS))?.isInvalidated).toBe(false)
+    s.calls[1].reject(new ApiError(409, 'conflict', 'tagged', { reason: 'tagged' }))
+    await tick()
+    expect(s.kb.pageMeta(ORG, 'p1')?.tag).toBe('ai')
+    expect(s.kb.folder(ORG, 'f')?.tag).toBe('')
+    // The tag this tab did not know of is fetched with the tree.
+    expect(s.qc.getQueryState(kbKeys.tree(ORG, WS))?.isInvalidated).toBe(true)
+
+    s.kb.removeTag(ORG, 'page', 'p1')
+    await tick()
+    expect(s.calls[2]).toMatchObject({ name: 'kb.RemoveTag', payload: { itemKind: 'page', itemId: 'p1' } })
+    expect(s.kb.pageMeta(ORG, 'p1')?.tag).toBe('')
+    s.calls[2].reject(new ApiError(403, 'forbidden', 'no'))
+    await tick()
+    expect(s.kb.pageMeta(ORG, 'p1')?.tag).toBe('ai')
+  })
+
+  it('sets a folder purpose, trimmed, and rolls a refused one back', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.qc.setQueryData(kbKeys.folder(ORG, 'f'), folderRow('f', 'F', HOME, { purpose: 'Old' }))
+    const events: string[] = []
+    s.kb.onEvent((e) => e.kind === 'rejected' && events.push(e.message))
+    s.kb.setFolderPurpose(ORG, 'f', '  ADRs ')
+    await tick()
+    expect(s.calls[0]).toMatchObject({ name: 'kb.SetFolderPurpose', payload: { folderId: 'f', purpose: 'ADRs' } })
+    expect(s.kb.folder(ORG, 'f')?.purpose).toBe('ADRs')
+    s.calls[0].reject(new ApiError(400, 'validation', 'long', { reason: 'purpose_long' }))
+    await tick()
+    expect(s.kb.folder(ORG, 'f')?.purpose).toBe('Old')
+    expect(events).toEqual(['Purpose can be up to 500 characters.'])
+  })
+
+  it('checks a purpose as the server does', () => {
+    expect(purposeProblem('')).toBeNull()
+    expect(purposeProblem(`  ${'é'.repeat(500)}  `)).toBeNull()
+    expect(purposeProblem('é'.repeat(501))).toMatch(/500/)
+    // Counted as stored (NFC): 500 letters typed as letter plus accent.
+    expect(purposeProblem('e\u0301'.repeat(500))).toBeNull()
+    expect(purposeProblem('e\u0301'.repeat(501))).toMatch(/500/)
+    expect(purposeProblem('a\nb')).toMatch(/one line/)
+  })
+
+  it('gives every item the nearest tag up its folders', () => {
+    const folders = new Map<string, FolderRow>([
+      [HOME, home],
+      ['a', folderRow('a', 'A', HOME, { tag: 'non_ai' })],
+      ['b', folderRow('b', 'B', 'a', { tag: 'ai' })],
+      ['c', folderRow('c', 'C', 'b')],
+      ['d', folderRow('d', 'D')],
+    ])
+    const pages = new Map<string, PageMetaRow>([
+      ['p1', pageRow('p1', 'in A', 'a')],
+      ['p2', pageRow('p2', 'in C', 'c')],
+      ['p3', { ...pageRow('p3', 'own', 'c'), tag: 'non_ai' }],
+      ['p4', pageRow('p4', 'in D', 'd')],
+    ])
+    const t = buildTree(
+      { workspaceId: WS, homeFolderId: HOME, folderIds: [...folders.keys()], pageIds: [...pages.keys()] },
+      (id) => folders.get(id),
+      (id) => pages.get(id),
+    )
+    const tags = (id: string) => t.children(id).map((n) => [n.name, n.tag])
+    expect(tags(HOME)).toEqual([
+      ['A', 'non_ai'],
+      ['D', ''],
+    ])
+    expect(tags('a')).toEqual([
+      ['B', 'ai'],
+      ['in A', 'non_ai'],
+    ])
+    expect(tags('c')).toEqual([
+      ['in C', 'ai'],
+      ['own', 'non_ai'],
+    ])
+    expect(tags('d')).toEqual([['in D', '']])
   })
 })
 

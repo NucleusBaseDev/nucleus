@@ -4,7 +4,9 @@
 // as an agent for the token's user, labelled "User (Client)". Tools wrap the
 // modules' commands and queries; there is no domain logic and no SQL here.
 //
-// This story's one tool is org_list.
+// The tools are org_list, the kb_ tools (kb.go) and the issue_ tools
+// (issues.go). None changes a setting or a member, adds or removes a Non-AI
+// tag, removes an AI tag, trashes, restores or deletes (AD-14).
 package mcp
 
 import (
@@ -20,6 +22,8 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
+	"github.com/NucleusBaseDev/nucleus/internal/kb"
+	"github.com/NucleusBaseDev/nucleus/internal/links"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
@@ -32,10 +36,15 @@ type LastUsed interface {
 // Config wires the adapter.
 type Config struct {
 	Logger *slog.Logger
+	// Dispatcher runs the writes.
+	Dispatcher Dispatcher
 	// Org resolves access tokens and reads organizations.
 	Org *org.Reader
-	// Issues reads projects.
+	// KB, Issues and Links read the knowledge base, projects and issues, and
+	// links.
+	KB     *kb.Reader
 	Issues *issues.Reader
+	Links  *links.Reader
 	// Used receives token use; optional.
 	Used LastUsed
 	// Version is the build version the server reports to clients.
@@ -44,8 +53,10 @@ type Config struct {
 	Now func() time.Time
 }
 
-// maxBody caps a request body.
-const maxBody = 1 << 20
+// maxBody caps a request body. It is well above the 1 MiB a write's Markdown
+// may have, so oversized Markdown is answered `too_large` rather than cut off
+// at the transport, and a bulk create has room.
+const maxBody = 8 << 20
 
 // protocolVersions are the revisions served (AD-18). A client asking for an
 // older one negotiates 2025-11-25.
@@ -54,8 +65,11 @@ var protocolVersions = []string{"2026-07-28", "2025-11-25"}
 const methodCallTool = "tools/call"
 
 type adapter struct {
+	d      Dispatcher
 	org    *org.Reader
+	kb     *kb.Reader
 	issues *issues.Reader
+	links  *links.Reader
 	used   LastUsed
 	log    *slog.Logger
 	now    func() time.Time
@@ -63,7 +77,8 @@ type adapter struct {
 
 // New returns the handler of /mcp. Mount it behind the setup gate.
 func New(cfg Config) nethttp.Handler {
-	a := &adapter{org: cfg.Org, issues: cfg.Issues, used: cfg.Used, log: cfg.Logger, now: cfg.Now}
+	a := &adapter{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links,
+		used: cfg.Used, log: cfg.Logger, now: cfg.Now}
 	if a.log == nil {
 		a.log = slog.New(slog.DiscardHandler)
 	}
@@ -83,6 +98,8 @@ func New(cfg Config) nethttp.Handler {
 		Capabilities: &sdk.ServerCapabilities{Tools: &sdk.ToolCapabilities{}},
 	})
 	s.AddTool(orgListTool, a.orgList)
+	a.addKBTools(s)
+	a.addIssueTools(s)
 	s.AddReceivingMiddleware(a.observe)
 	// The SDK's localhost DNS-rebinding protection stays on.
 	h := sdk.NewStreamableHTTPHandler(func(*nethttp.Request) *sdk.Server { return s },
@@ -168,7 +185,7 @@ func toolName(req sdk.Request) string {
 	return p.Name[:min(len(p.Name), 64)]
 }
 
-// toolResult renders a query's outcome as a tool result: the value as
+// toolResult renders a tool's outcome as a tool result: the value as
 // structured content (and the same JSON as text), or an AD-18 error.
 func toolResult(v any, err error) *sdk.CallToolResult {
 	if err != nil {

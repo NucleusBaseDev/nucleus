@@ -5,7 +5,7 @@
 
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
 import type { Doc } from '../editor/schema/model'
-import { ApiError, command, getPage, getTree, newId, tabId, type FolderJSON, type PageMetaJSON, type SavedJSON } from './client'
+import { ApiError, command, getPage, getTree, newId, tabId, type FolderJSON, type PageMetaJSON, type SavedJSON, type Tag } from './client'
 import { HistoryData } from './history'
 import { ISSUE_CONFLICT, IssuesData } from './issues'
 import { LinksData } from './links'
@@ -17,8 +17,10 @@ import { CommandQueue, webLocks, type TabLocks, type Transport } from './queue'
 /** A row's optimistic state: a create the server has not confirmed, or one it refused. */
 type RowState = { pending?: boolean; failed?: string; commandId?: string }
 
-export type FolderRow = Omit<FolderJSON, 'createdBy' | 'createdAt'> & Partial<Pick<FolderJSON, 'createdBy' | 'createdAt'>> & RowState
-export type PageMetaRow = Omit<PageMetaJSON, 'createdBy' | 'createdAt'> & Partial<Pick<PageMetaJSON, 'createdBy' | 'createdAt'>> & RowState
+/** Fields a row this tab created does not have until the server answers. */
+type Unset = 'createdBy' | 'createdAt' | 'purpose' | 'tag'
+export type FolderRow = Omit<FolderJSON, Unset> & Partial<Pick<FolderJSON, Unset>> & RowState
+export type PageMetaRow = Omit<PageMetaJSON, Exclude<Unset, 'purpose'>> & Partial<Pick<PageMetaJSON, Exclude<Unset, 'purpose'>>> & RowState
 /** A page's tree as this tab has it, and the last content_revision the server acknowledged for it. */
 export type PageContent = { content: Doc; contentRevision: number }
 /** tree(workspace): ids only (AD-16); the rows live under their own keys. */
@@ -45,6 +47,17 @@ export function nameProblem(name: string): string | null {
   return null
 }
 
+/** The longest folder purpose, in characters. */
+export const MAX_PURPOSE = 500
+
+/** A folder purpose: one line of at most 500 characters; empty clears it. */
+export function purposeProblem(purpose: string): string | null {
+  const t = purpose.normalize('NFC').trim()
+  if ([...t].length > MAX_PURPOSE) return `Purpose can be up to ${MAX_PURPOSE} characters.`
+  if (/\p{Cc}/u.test(t)) return 'Purpose is one line, without control characters.'
+  return null
+}
+
 /** UI copy for a refused KB command, keyed by code and reason (Conventions: Copy). */
 export function kbErrorCopy(err: { code: string; details?: Record<string, unknown> }): string {
   const reason = err.details?.reason
@@ -53,9 +66,12 @@ export function kbErrorCopy(err: { code: string; details?: Record<string, unknow
       if (reason === 'name_taken') return 'That name is already used here.'
       if (reason === 'cycle') return 'A folder can’t move into itself or a folder inside it.'
       if (reason === 'home') return 'Home can’t be moved or renamed.'
+      if (reason === 'tagged') return 'It already has a tag. Remove that tag first.'
       return 'That change conflicts with the knowledge base.'
     case 'validation':
       if (reason === 'name_control') return 'Names can’t contain line breaks or control characters.'
+      if (reason === 'purpose_long') return `Purpose can be up to ${MAX_PURPOSE} characters.`
+      if (reason === 'purpose_control') return 'Purpose is one line, without control characters.'
       if (typeof reason === 'string' && reason.startsWith('name_')) return 'Names need 1–200 characters and no “/”.'
       if (reason === 'content') return 'This page has content that can’t be saved.'
       return 'That change isn’t valid.'
@@ -120,6 +136,8 @@ type CreatePageP = { orgId: string; pageId: string; folderId: string; name: stri
 type RenamePageP = { orgId: string; pageId: string; name: string }
 type MovePageP = { orgId: string; pageId: string; folderId: string }
 type ContentP = { orgId: string; pageId: string; content: Doc }
+type PurposeP = { orgId: string; folderId: string; purpose: string }
+type TagP = { orgId: string; itemKind: 'folder' | 'page'; itemId: string }
 
 export class KbData {
   readonly queue: CommandQueue
@@ -473,6 +491,20 @@ export class KbData {
     this.queue.enqueue({ orgId, name: 'kb.MovePage', target: pageId, deps: [folderId], payload: { orgId, pageId, folderId } satisfies MovePageP })
   }
 
+  setFolderPurpose(orgId: string, folderId: string, purpose: string) {
+    this.queue.enqueue({ orgId, name: 'kb.SetFolderPurpose', target: folderId, payload: { orgId, folderId, purpose: purpose.trim() } satisfies PurposeP })
+  }
+
+  /** Tags an untagged folder or page (a user's commands: agents have their own). */
+  setTag(orgId: string, itemKind: 'folder' | 'page', itemId: string, tag: Exclude<Tag, ''>) {
+    const name = tag === 'ai' ? 'kb.SetUserAITag' : 'kb.SetNonAITag'
+    this.queue.enqueue({ orgId, name, target: itemId, payload: { orgId, itemKind, itemId } satisfies TagP })
+  }
+
+  removeTag(orgId: string, itemKind: 'folder' | 'page', itemId: string) {
+    this.queue.enqueue({ orgId, name: 'kb.RemoveTag', target: itemId, payload: { orgId, itemKind, itemId } satisfies TagP })
+  }
+
   /** Autosave: one content write per page in the queue at a time, merged into the newest tree. */
   updateContent(orgId: string, pageId: string, content: Doc, opts: { keepalive?: boolean } = {}) {
     if (this.stale.has(pageId)) return
@@ -602,29 +634,31 @@ export class KbData {
       name: string,
       opts: {
         id: (p: P) => string
-        kind: 'folder' | 'page'
+        kind: 'folder' | 'page' | ((p: P) => 'folder' | 'page')
         read: (row: FolderRow & PageMetaRow) => Record<string, unknown>
         write: (p: P) => Record<string, unknown>
         allowed?: (p: P) => boolean
         label: (p: P) => string
       },
     ) => {
-      const get = (orgId: string, id: string) => (opts.kind === 'folder' ? this.folder(orgId, id) : this.pageMeta(orgId, id)) as (FolderRow & PageMetaRow) | undefined
-      const patch = (orgId: string, id: string, v: Record<string, unknown>) =>
-        opts.kind === 'folder' ? this.patchFolder(orgId, id, v) : this.patchPage(orgId, id, v)
+      const kindOf = (p: P) => (typeof opts.kind === 'function' ? opts.kind(p) : opts.kind)
+      const get = (p: P, id: string) => (kindOf(p) === 'folder' ? this.folder(p.orgId, id) : this.pageMeta(p.orgId, id)) as (FolderRow & PageMetaRow) | undefined
+      const patch = (p: P, id: string, v: Record<string, unknown>) =>
+        kindOf(p) === 'folder' ? this.patchFolder(p.orgId, id, v) : this.patchPage(p.orgId, id, v)
       q.register(name, {
         apply: (e) => {
           const p = e.payload as P
-          const row = get(p.orgId, opts.id(p))
+          const row = get(p, opts.id(p))
           if (!row || (opts.allowed && !opts.allowed(p))) return undefined
           const prev = opts.read(row)
-          patch(p.orgId, opts.id(p), opts.write(p))
+          patch(p, opts.id(p), opts.write(p))
           return prev
         },
         acked: (e, res) => {
           const row = res as FolderJSON & PageMetaJSON
-          const cur = get(e.orgId, row.id)
-          if (opts.kind === 'folder') this.setFolder(e.orgId, { ...cur, ...(row as FolderJSON), pending: false, failed: undefined })
+          const p = e.payload as P
+          const cur = get(p, row.id)
+          if (kindOf(p) === 'folder') this.setFolder(e.orgId, { ...cur, ...(row as FolderJSON), pending: false, failed: undefined })
           else this.setPageMeta(e.orgId, { ...cur, ...(row as PageMetaJSON), pending: false, failed: undefined })
           this.reapplyFor(row.id)
         },
@@ -632,17 +666,19 @@ export class KbData {
           const p = e.payload as P
           const id = opts.id(p)
           if (e.prev && typeof e.prev === 'object') {
-            patch(p.orgId, id, e.prev as Record<string, unknown>)
+            patch(p, id, e.prev as Record<string, unknown>)
             // Later changes of the same field replaced this one's optimistic value: they now roll back to what it replaced.
             for (const x of q.entries()) if (x.name === e.name && x.target === e.target) q.update(x, { prev: e.prev })
           }
           this.reapplyFor(id)
-          this.rejectedEvent(e, err, id, get(p.orgId, id)?.name ?? opts.label(p))
+          // Tagged elsewhere since the tree loaded: fetch it, so the tag to remove shows.
+          if (err.details?.reason === 'tagged') void this.qc.invalidateQueries({ queryKey: [...kbKeys.all(p.orgId), 'tree'] })
+          this.rejectedEvent(e, err, id, get(p, id)?.name ?? opts.label(p))
         },
         // A failed change the user discards: put back what it replaced.
         discarded: (e) => {
           const p = e.payload as P
-          if (e.prev && typeof e.prev === 'object') patch(p.orgId, opts.id(p), e.prev as Record<string, unknown>)
+          if (e.prev && typeof e.prev === 'object') patch(p, opts.id(p), e.prev as Record<string, unknown>)
           this.reapplyFor(opts.id(p))
         },
       })
@@ -678,6 +714,26 @@ export class KbData {
       write: (p) => ({ folderId: p.folderId }),
       label: () => 'page',
     })
+    field<PurposeP>('kb.SetFolderPurpose', {
+      kind: 'folder',
+      id: (p) => p.folderId,
+      read: (r) => ({ purpose: r.purpose ?? '' }),
+      write: (p) => ({ purpose: p.purpose }),
+      label: () => 'folder',
+    })
+    for (const [name, tag] of [
+      ['kb.SetUserAITag', 'ai'],
+      ['kb.SetNonAITag', 'non_ai'],
+      ['kb.RemoveTag', ''],
+    ] as const) {
+      field<TagP>(name, {
+        kind: (p) => p.itemKind,
+        id: (p) => p.itemId,
+        read: (r) => ({ tag: r.tag ?? '' }),
+        write: () => ({ tag }),
+        label: (p) => p.itemKind,
+      })
+    }
 
     q.register('kb.UpdatePageContent', {
       // The base is taken at send time: the last content_revision acknowledged for this tab's tree.

@@ -1,12 +1,15 @@
 import { useNavigate } from '@tanstack/react-router'
 import { DropdownMenu } from 'radix-ui'
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import type { Tag } from '../../data/client'
 import { nameProblem, type FolderRow, type PageMetaRow } from '../../data/kb'
 import { useKb, useKbVersion, type TreeModel, type TreeNode } from '../../data/kbHooks'
 import { announce } from '../../ui/announce'
 import { ChevronDownIcon, ChevronRightIcon, FolderIcon, FolderOpenIcon, MoreIcon, PageIcon } from '../../ui/icons'
 import { useKbActions, useKbContext } from './context'
 import { MoveDialog } from './MoveDialog'
+import { PurposeDialog } from './PurposeDialog'
+import { TagBadge } from './TagBadge'
 import { expand, toggle, updateTreeUi, useTreeUi } from './treeUi'
 
 type Row = TreeNode & { expanded: boolean; pos: number; size: number }
@@ -39,6 +42,9 @@ const INDENT = 16
  * and no row ever filled. One tab stop with roving focus: arrows, Enter,
  * Home/End, type-ahead, F2 to rename, Shift+F10 for the "⋯" menu. Drag
  * (mouse) shows a drop line; "Move to…" is the keyboard and touch route.
+ * Tagged items carry a badge (a lock for Non-AI), quieter when the tag comes
+ * from a folder above; the menu tags untagged items, removes a tag and sets
+ * a folder's purpose.
  */
 export function KbTree({ model, activePageId }: { model: TreeModel; activePageId?: string }) {
   const { orgId } = useKbContext()
@@ -51,6 +57,8 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
   const host = useRef<HTMLDivElement>(null)
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const [moving, setMoving] = useState<TreeNode | null>(null)
+  const [describing, setDescribing] = useState<TreeNode | null>(null)
+  const badgeId = useId()
   const [errors, setErrors] = useState<Record<string, string>>({})
   const afterMenu = useRef<(() => void) | null>(null)
   const typed = useRef({ text: '', at: 0 })
@@ -119,6 +127,37 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
       else kb.renamePage(orgId, r.id, name)
     }
     if (refocus) focusRow(r.id)
+  }
+
+  // The menu's tag items: an item with its own tag can only lose it; an
+  // untagged one (an inherited tag included) can be given one.
+  const tagItems = (r: TreeNode, own: Tag | undefined): Item[] => {
+    const set = (tag: 'ai' | 'non_ai') => () => {
+      clearError(r.id)
+      kb.setTag(orgId, r.kind, r.id, tag)
+      announce(`Marked ${r.name} as ${tag === 'ai' ? 'AI' : 'Non-AI'}`)
+    }
+    if (!own) {
+      return [
+        { label: 'Mark AI', run: act(r, set('ai')) },
+        { label: 'Mark Non-AI', run: act(r, set('non_ai')) },
+      ]
+    }
+    return [
+      {
+        label: 'Remove tag',
+        run: act(r, () => {
+          clearError(r.id)
+          kb.removeTag(orgId, r.kind, r.id)
+          announce(`Removed the tag from ${r.name}`)
+        }),
+      },
+    ]
+  }
+  // A menu action that stays on the row gives it focus back.
+  const act = (r: TreeNode, fn: () => void) => () => {
+    fn()
+    focusRow(r.id)
   }
 
   // ---- keyboard ---------------------------------------------------------------
@@ -264,6 +303,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
         const isActive = r.kind === 'page' && r.id === activePageId
         const isCurrent = r.kind === 'folder' && r.id === currentFolder
         const err = errors[r.id]
+        const tagId = r.tag ? `${badgeId}-${r.id}` : undefined
         const style = { '--depth': r.depth } as CSSProperties
         return (
           <div
@@ -280,6 +320,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
             aria-current={isActive ? 'page' : isCurrent ? 'location' : undefined}
             aria-selected={isActive || undefined}
             aria-label={r.name}
+            aria-describedby={tagId}
             aria-busy={row.pending || undefined}
             tabIndex={r.id === focusId ? 0 : -1}
             data-active={isActive || undefined}
@@ -319,6 +360,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
               ) : (
                 <span className="tree-name">{r.name}</span>
               )}
+              {r.tag && <TagBadge id={tagId!} tag={r.tag} inherited={!row.tag} />}
               <RowMenu
                 node={r}
                 open={menuFor === r.id}
@@ -342,10 +384,13 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
                         { label: 'New folder', run: () => actions.newFolder(r.id) },
                         { label: 'Rename', run: () => startRename(r.id) },
                         { label: 'Move to…', run: () => setMoving(r) },
+                        { label: 'Set purpose…', run: () => setDescribing(r) },
+                        ...tagItems(r, row.tag),
                       ]
                     : [
                         { label: 'Rename', run: () => startRename(r.id) },
                         { label: 'Move to…', run: () => setMoving(r) },
+                        ...tagItems(r, row.tag),
                       ]
                 }
               />
@@ -381,6 +426,22 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
         )
       })}
       {drop && <div className="tree-drop-line" data-testid="drop-line" style={{ top: drop.top, left: drop.left }} aria-hidden="true" />}
+      {describing && (
+        <PurposeDialog
+          name={describing.name}
+          purpose={model.folders.get(describing.id)?.purpose ?? ''}
+          onClose={() => {
+            const id = describing.id
+            setDescribing(null)
+            focusRow(id)
+          }}
+          onSave={(purpose) => {
+            clearError(describing.id)
+            kb.setFolderPurpose(orgId, describing.id, purpose)
+            announce(purpose ? `Saved the purpose of ${describing.name}` : `Cleared the purpose of ${describing.name}`)
+          }}
+        />
+      )}
       {moving && (
         <MoveDialog
           model={model}

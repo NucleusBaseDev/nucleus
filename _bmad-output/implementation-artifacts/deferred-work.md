@@ -28,3 +28,9 @@
 - source_spec: `_bmad-output/specs/spec-nucleus/stories/9-basic-versions.md`
   summary: Version every item an agent write affects (multi-item moves, trash) with a pre_write per item, and record trash writes.
   evidence: Unverified medium; the hook snapshots only itemOf(c) and skips items not found after the write. Settle with the MCP move/trash tools (story 11 and later).
+- source_spec: `_bmad-output/specs/spec-nucleus/stories/11-mcp-tools-for-pages-and-issues.md`
+  summary: Show Home's purpose in the web UI and let users edit it.
+  evidence: Agents can set a purpose on Home, but Home is not a tree row, so users cannot see or change it (owner accepted this for story 11).
+- source_spec: `_bmad-output/specs/spec-nucleus/stories/11-mcp-tools-for-pages-and-issues.md`
+  summary: Bound the conversion time of hostile Markdown, or convert outside the organization's write transaction.
+  evidence: About 1 MiB of unmatched emphasis, repeated `[a](<) ` or many emphasis repairs stays under both limits and takes over 25 s while holding the write lock.

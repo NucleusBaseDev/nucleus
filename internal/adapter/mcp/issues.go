@@ -1,0 +1,423 @@
+package mcp
+
+import (
+	"context"
+	"slices"
+	"strconv"
+	"time"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/NucleusBaseDev/nucleus/internal/issues"
+	"github.com/NucleusBaseDev/nucleus/internal/kb"
+	"github.com/NucleusBaseDev/nucleus/internal/links"
+)
+
+// The issue and link tools (FR-59): each wraps issues' and links' commands
+// and queries. Descriptions are converted by issues, never here.
+
+type issueEntry struct {
+	Key             string    `json:"key"`
+	IssueID         string    `json:"issueId"`
+	ProjectID       string    `json:"projectId"`
+	Title           string    `json:"title"`
+	Status          string    `json:"status,omitempty"`
+	StatusID        string    `json:"statusId"`
+	Type            string    `json:"type,omitempty"`
+	TypeID          string    `json:"typeId"`
+	Revision        int64     `json:"revision"`
+	ContentRevision int64     `json:"contentRevision"`
+	CreatedAt       time.Time `json:"createdAt"`
+	UpdatedAt       time.Time `json:"updatedAt"`
+}
+
+// newIssueEntry renders an issue, naming its status and type from the
+// project's lists.
+func newIssueEntry(i issues.Issue, statuses []issues.Status, types []issues.IssueType) issueEntry {
+	e := issueEntry{Key: i.Key, IssueID: i.ID, ProjectID: i.ProjectID, Title: i.Title, StatusID: i.StatusID, TypeID: i.TypeID,
+		Revision: i.Revision, ContentRevision: i.ContentRevision, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt}
+	if k := slices.IndexFunc(statuses, func(s issues.Status) bool { return s.ID == i.StatusID }); k >= 0 {
+		e.Status = statuses[k].Name
+	}
+	if k := slices.IndexFunc(types, func(t issues.IssueType) bool { return t.ID == i.TypeID }); k >= 0 {
+		e.Type = types[k].Name
+	}
+	return e
+}
+
+type projectEntry struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	KeyPrefix string `json:"keyPrefix"`
+}
+
+type statusEntry struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Category string `json:"category"`
+}
+
+type typeEntry struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type issueListing struct {
+	Project    projectEntry  `json:"project"`
+	Statuses   []statusEntry `json:"statuses"`
+	Types      []typeEntry   `json:"types"`
+	Issues     []issueEntry  `json:"issues"`
+	NextCursor string        `json:"nextCursor,omitempty"`
+}
+
+// issueCursor is where the next page of a project's issues starts: below the
+// issue number Before.
+type issueCursor struct {
+	Project string `json:"p"`
+	Before  int64  `json:"b"`
+}
+
+// issueBatch is how many issues one page of issue_list reads at most.
+const issueBatch = 100
+
+type issueListArgs struct {
+	OrgID     string `json:"orgId"`
+	ProjectID string `json:"projectId"`
+	Cursor    string `json:"cursor"`
+}
+
+func (a *adapter) listIssues(ctx context.Context, c call, in issueListArgs) (any, error) {
+	before := ""
+	if in.Cursor != "" {
+		var cur issueCursor
+		if err := readCursor(in.Cursor, &cur); err != nil {
+			return nil, err
+		}
+		if cur.Project != in.ProjectID || cur.Before <= 0 {
+			return nil, staleCursor()
+		}
+		before = strconv.FormatInt(cur.Before, 10)
+	}
+	l, ok, err := a.issues.Issues(ctx, c.token.Actor(c.client), in.OrgID, in.ProjectID, before, issueBatch)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, notFound(issues.KindProject)
+	}
+	out := issueListing{
+		Project:  projectEntry{ID: l.Project.ID, Name: l.Project.Name, KeyPrefix: l.Project.KeyPrefix},
+		Statuses: []statusEntry{}, Types: []typeEntry{}, Issues: []issueEntry{},
+	}
+	for _, s := range l.Statuses {
+		out.Statuses = append(out.Statuses, statusEntry{ID: s.ID, Name: s.Name, Category: s.Category})
+	}
+	for _, t := range l.Types {
+		out.Types = append(out.Types, typeEntry{ID: t.ID, Name: t.Name})
+	}
+	page := budget{limit: listBudget}
+	var last int64
+	for _, i := range l.Issues {
+		e := newIssueEntry(i, l.Statuses, l.Types)
+		if !page.take(e) {
+			out.NextCursor = encodeCursor(issueCursor{Project: in.ProjectID, Before: last})
+			return out, nil
+		}
+		out.Issues = append(out.Issues, e)
+		last = i.Number
+	}
+	if l.NextCursor != "" {
+		out.NextCursor = encodeCursor(issueCursor{Project: in.ProjectID, Before: last})
+	}
+	return out, nil
+}
+
+type linkedPage struct {
+	PageID string `json:"pageId"`
+	Name   string `json:"name"`
+	Path   string `json:"path"`
+	// Tag is the effective tag.
+	Tag kb.Tag `json:"tag,omitempty"`
+	// Content: joined by a reference in the text; Explicit: by an issue link.
+	Content  bool `json:"content"`
+	Explicit bool `json:"explicit"`
+}
+
+type linkedPages struct {
+	// Outgoing pages are those the issue links to; incoming ones link to it.
+	Outgoing  []linkedPage `json:"outgoing"`
+	Incoming  []linkedPage `json:"incoming"`
+	Truncated bool         `json:"truncated,omitempty"`
+}
+
+type issueRead struct {
+	issueEntry
+	Description string      `json:"description"`
+	LinkedPages linkedPages `json:"linkedPages"`
+}
+
+type keyArgs struct {
+	OrgID string `json:"orgId"`
+	Key   string `json:"key"`
+}
+
+func (a *adapter) getIssue(ctx context.Context, c call, in keyArgs) (any, error) {
+	actor := c.token.Actor(c.client)
+	v, ok, err := a.issues.IssueMarkdown(ctx, actor, in.OrgID, in.Key)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, notFound(issues.KindIssue)
+	}
+	l, ok, err := a.links.IssueLinks(ctx, actor, in.OrgID, v.Issue.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, notFound(issues.KindIssue)
+	}
+	var ids []string
+	for _, p := range slices.Concat(l.Outgoing, l.Incoming) {
+		ids = append(ids, p.ID)
+	}
+	tags, err := a.kb.PageTags(ctx, actor, in.OrgID, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := issueRead{
+		issueEntry:  newIssueEntry(v.Issue.Issue, v.Statuses, v.Types),
+		Description: v.Markdown,
+		LinkedPages: linkedPages{Truncated: l.Truncated},
+	}
+	page := budget{limit: listBudget}
+	take := func(from []links.LinkedPage) []linkedPage {
+		to := []linkedPage{}
+		for _, p := range from {
+			e := linkedPage{PageID: p.ID, Name: p.Name, Path: p.Path, Tag: tags[p.ID], Content: p.Content, Explicit: p.Explicit}
+			if !page.take(e) {
+				out.LinkedPages.Truncated = true
+				break
+			}
+			to = append(to, e)
+		}
+		return to
+	}
+	out.LinkedPages.Outgoing = take(l.Outgoing)
+	out.LinkedPages.Incoming = take(l.Incoming)
+	return out, nil
+}
+
+// issueByKey reads the issue a write names.
+func (a *adapter) issueByKey(ctx context.Context, c call, orgID, key string) (issues.IssueView, error) {
+	v, ok, err := a.issues.IssueByKey(ctx, c.token.Actor(c.client), orgID, key)
+	if err == nil && !ok {
+		err = notFound(issues.KindIssue)
+	}
+	return v, err
+}
+
+// issueCommand dispatches a command on the issue with the key and renders the
+// issue's new row.
+func (a *adapter) issueCommand(ctx context.Context, c call, name string, in keyArgs, payload map[string]any) (any, error) {
+	v, err := a.issueByKey(ctx, c, in.OrgID, in.Key)
+	if err != nil {
+		return nil, err
+	}
+	payload["orgId"], payload["issueId"] = in.OrgID, v.Issue.ID
+	var res issues.IssueWritten
+	if err := a.dispatch(ctx, c, name, payload, &res); err != nil {
+		return nil, err
+	}
+	return newIssueEntry(res.Issue, v.Statuses, v.Types), nil
+}
+
+type createIssueArgs struct {
+	OrgID       string  `json:"orgId"`
+	ProjectID   string  `json:"projectId"`
+	Title       string  `json:"title"`
+	Status      string  `json:"status"`
+	Type        string  `json:"type"`
+	Description *string `json:"description"`
+	IssueID     string  `json:"issueId"`
+}
+
+func (a *adapter) createIssue(ctx context.Context, c call, in createIssueArgs) (any, error) {
+	payload := map[string]any{"orgId": in.OrgID, "projectId": in.ProjectID, "issueId": entityID(in.IssueID),
+		"title": in.Title, "status": in.Status, "type": in.Type}
+	if in.Description != nil {
+		payload["markdown"] = *in.Description
+	}
+	var res issues.IssueWritten
+	if err := a.dispatch(ctx, c, issues.CmdCreateIssue, payload, &res); err != nil {
+		return nil, err
+	}
+	// The issue exists: a failure to name its status and type must not read
+	// as a failed create.
+	v, _, err := a.issues.IssueByKey(ctx, c.token.Actor(c.client), in.OrgID, res.Key)
+	if err != nil {
+		a.log.WarnContext(ctx, "mcp: reading a created issue failed", "error", err.Error())
+	}
+	return newIssueEntry(res.Issue, v.Statuses, v.Types), nil
+}
+
+type createManyArgs struct {
+	OrgID     string `json:"orgId"`
+	ProjectID string `json:"projectId"`
+	BatchID   string `json:"batchId"`
+	Issues    []struct {
+		ClientID    string  `json:"clientId"`
+		Title       string  `json:"title"`
+		Status      string  `json:"status"`
+		Type        string  `json:"type"`
+		Description *string `json:"description"`
+	} `json:"issues"`
+}
+
+type createdIssue struct {
+	Index    int    `json:"index"`
+	ClientID string `json:"clientId,omitempty"`
+	Key      string `json:"key"`
+	IssueID  string `json:"issueId"`
+	Title    string `json:"title"`
+}
+
+type createdIssues struct {
+	Issues []createdIssue `json:"issues"`
+}
+
+func (a *adapter) createIssues(ctx context.Context, c call, in createManyArgs) (any, error) {
+	items := make([]issues.NewIssue, len(in.Issues))
+	for k, i := range in.Issues {
+		items[k] = issues.NewIssue{ClientID: i.ClientID, Title: i.Title, Status: i.Status, Type: i.Type, Markdown: i.Description}
+	}
+	var res issues.IssuesCreated
+	// The batch id is the command id, so a repeated batch creates nothing.
+	if err := a.dispatchAs(ctx, c, entityID(in.BatchID), issues.CmdCreateIssues, map[string]any{
+		"orgId": in.OrgID, "projectId": in.ProjectID, "issues": items}, &res); err != nil {
+		return nil, err
+	}
+	out := createdIssues{Issues: []createdIssue{}}
+	for _, i := range res.Issues {
+		out.Issues = append(out.Issues, createdIssue{Index: i.Index, ClientID: i.ClientID, Key: i.Key, IssueID: i.ID, Title: i.Title})
+	}
+	return out, nil
+}
+
+type issuePageArgs struct {
+	OrgID  string `json:"orgId"`
+	Key    string `json:"key"`
+	PageID string `json:"pageId"`
+}
+
+type issueLink struct {
+	Key     string `json:"key"`
+	IssueID string `json:"issueId"`
+	PageID  string `json:"pageId"`
+	// Tag is the page's effective tag.
+	Tag kb.Tag `json:"tag,omitempty"`
+	// Linked says the issue now has an explicit link to the page.
+	Linked  bool   `json:"linked"`
+	LinkID  string `json:"linkId,omitempty"`
+	Removed *bool  `json:"removed,omitempty"`
+}
+
+func (a *adapter) linkIssue(ctx context.Context, c call, in issuePageArgs) (any, error) {
+	v, err := a.issueByKey(ctx, c, in.OrgID, in.Key)
+	if err != nil {
+		return nil, err
+	}
+	var res links.Link
+	if err := a.dispatch(ctx, c, links.CmdLinkIssuePage, map[string]any{
+		"orgId": in.OrgID, "issueId": v.Issue.ID, "pageId": in.PageID, "linkId": entityID("")}, &res); err != nil {
+		return nil, err
+	}
+	// The link exists: a failure to read the page's tag must not read as a
+	// failed link.
+	tags, err := a.kb.PageTags(ctx, c.token.Actor(c.client), in.OrgID, []string{in.PageID})
+	if err != nil {
+		a.log.WarnContext(ctx, "mcp: reading a linked page's tag failed", "error", err.Error())
+	}
+	return issueLink{Key: v.Issue.Key, IssueID: v.Issue.ID, PageID: in.PageID, Tag: tags[in.PageID], Linked: true, LinkID: res.ID}, nil
+}
+
+func (a *adapter) unlinkIssue(ctx context.Context, c call, in issuePageArgs) (any, error) {
+	v, err := a.issueByKey(ctx, c, in.OrgID, in.Key)
+	if err != nil {
+		return nil, err
+	}
+	var res links.UnlinkResult
+	if err := a.dispatch(ctx, c, links.CmdUnlinkIssuePage, map[string]any{
+		"orgId": in.OrgID, "issueId": v.Issue.ID, "pageId": in.PageID}, &res); err != nil {
+		return nil, err
+	}
+	return issueLink{Key: v.Issue.Key, IssueID: v.Issue.ID, PageID: in.PageID, Removed: &res.Removed}, nil
+}
+
+func (a *adapter) addIssueTools(s *sdk.Server) {
+	orgID := required(text("orgId", "organization id, from org_list"))
+	projectID := required(text("projectId", "project id, from org_list"))
+	key := required(text("key", "issue key, such as BLD-3"))
+	title := required(text("title", "issue title, at most 500 characters"))
+	status := text("status", "status name or id, from issue_list; by default the first unstarted status")
+	kind := text("type", "type name or id, from issue_list; by default the first type")
+	description := text("description", "Markdown")
+
+	add(s, "issue_list", "List issues", "List one project's issues, newest first, with the project's statuses and types. "+
+		"Paginated by nextCursor.", reads,
+		[]param{orgID, projectID, text("cursor", "nextCursor of the previous page; omit for the first page")}, a.listIssues)
+	add(s, "issue_get", "Read an issue", "Read an issue by its key: its description as Markdown, revision, contentRevision "+
+		"and linked pages.", reads, []param{orgID, key}, a.getIssue)
+	add(s, "issue_create", "Create an issue", "Create an issue; the server assigns its key. "+markdownHelp, adds,
+		[]param{orgID, projectID, title, status, kind, description,
+			text("issueId", "optional UUIDv7 for the new issue: repeating the call with it creates nothing new")},
+		a.createIssue)
+	item := []param{text("clientId", "your own name for the item, echoed in results and errors"), title, status, kind, description}
+	add(s, "issue_create_many", "Create many issues", "Create up to 100 issues in one project at once. All are created or "+
+		"none: a refusal lists each refused item by index, with the valid statuses or types. Keys are returned in item "+
+		"order. Give a batchId: if the reply is lost, repeat the same call with it and nothing new is created. "+markdownHelp, adds,
+		[]param{orgID, projectID, required(param{name: "issues", schema: map[string]any{
+			"type": "array", "minItems": 1, "maxItems": issues.MaxBatch, "items": objectSchema(item),
+		}}), text("batchId", "optional new UUIDv7 naming this batch, for safe retries")}, a.createIssues)
+	add(s, "issue_set_title", "Rename an issue", "Set an issue's title. The last write wins.", changes,
+		[]param{orgID, key, title},
+		func(ctx context.Context, c call, in struct {
+			OrgID string `json:"orgId"`
+			Key   string `json:"key"`
+			Title string `json:"title"`
+		}) (any, error) {
+			return a.issueCommand(ctx, c, issues.CmdSetTitle, keyArgs{in.OrgID, in.Key}, map[string]any{"title": in.Title})
+		})
+	add(s, "issue_set_status", "Set an issue's status", "Move an issue to a status. The last write wins; an unknown status is "+
+		"refused with the valid ones.", changes,
+		[]param{orgID, key, required(text("status", "status name or id, from issue_list"))},
+		func(ctx context.Context, c call, in struct {
+			OrgID  string `json:"orgId"`
+			Key    string `json:"key"`
+			Status string `json:"status"`
+		}) (any, error) {
+			if in.Status == "" {
+				return nil, badArguments("status must not be empty")
+			}
+			return a.issueCommand(ctx, c, issues.CmdSetStatus, keyArgs{in.OrgID, in.Key}, map[string]any{"status": in.Status})
+		})
+	add(s, "issue_update_description", "Update an issue's description", "Replace an issue's whole description with Markdown. "+
+		"Read the issue first and send its contentRevision: if it changed since, the answer is stale_revision with the "+
+		"latest contentRevision and markdown. "+markdownHelp, changes,
+		[]param{orgID, key, required(text("description", "the whole new description, as Markdown")),
+			required(number("baseContentRevision", "the contentRevision your change is based on"))},
+		func(ctx context.Context, c call, in struct {
+			OrgID               string `json:"orgId"`
+			Key                 string `json:"key"`
+			Description         string `json:"description"`
+			BaseContentRevision int64  `json:"baseContentRevision"`
+		}) (any, error) {
+			return a.issueCommand(ctx, c, issues.CmdUpdateDescription, keyArgs{in.OrgID, in.Key},
+				map[string]any{"markdown": in.Description, "baseContentRevision": in.BaseContentRevision})
+		})
+	pageID := required(text("pageId", "page id"))
+	add(s, "issue_link_page", "Link an issue to a page", "Link an issue to a page without changing either's text. Linking "+
+		"a linked pair changes nothing.", adds, []param{orgID, key, pageID}, a.linkIssue)
+	add(s, "issue_unlink_page", "Unlink an issue from a page", "Remove an issue's link to a page. References written in the "+
+		"text stay.", changes, []param{orgID, key, pageID}, a.unlinkIssue)
+}

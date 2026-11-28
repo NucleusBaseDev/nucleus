@@ -21,6 +21,7 @@ import (
 const (
 	CmdCreateProject     = "issues.CreateProject"
 	CmdCreateIssue       = "issues.CreateIssue"
+	CmdCreateIssues      = "issues.CreateIssues"
 	CmdSetStatus         = "issues.SetStatus"
 	CmdSetTitle          = "issues.SetTitle"
 	CmdUpdateDescription = "issues.UpdateDescription"
@@ -52,6 +53,10 @@ const (
 	MaxTitleLen       = 500
 	// MaxContentBytes caps an issue description's canonical tree.
 	MaxContentBytes = 2 << 20
+	// MaxBatch is the most issues one CreateIssues makes.
+	MaxBatch = 100
+	// MaxClientIDLen caps a bulk item's client id, in characters.
+	MaxClientIDLen = 200
 )
 
 // Project is a project row. KeyPrefix never changes after creation, and
@@ -151,6 +156,11 @@ type Port interface {
 	// given (nil clears them).
 	SetStatus(ctx context.Context, id, statusID string, statusChangedAt, doneAt *time.Time) error
 	SetDescription(ctx context.Context, id string, content json.RawMessage) error
+	// IssueIDByKey finds the live issue with the PREFIX-N key.
+	IssueIDByKey(ctx context.Context, key string) (string, bool, error)
+	// PageIDByPath finds the live page at a slash-separated path of names:
+	// from the workspace's Home, or starting with a workspace's name.
+	PageIDByPath(ctx context.Context, workspaceID, path string) (string, bool, error)
 	// Bump increments revision (and content_revision when content is true)
 	// and sets updated_at.
 	Bump(ctx context.Context, kind, id string, content bool, at time.Time) error

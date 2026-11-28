@@ -1,0 +1,185 @@
+{
+  "content": [
+    {
+      "content": [
+        {
+          "text": "See ",
+          "type": "text"
+        },
+        {
+          "attrs": {
+            "issueId": "019a0000-0000-7000-8000-000000000007",
+            "text": "ENG-7"
+          },
+          "type": "issueRef"
+        },
+        {
+          "text": " and [ENG-8], not ENG-7 or [ENG-7] or ",
+          "type": "text"
+        },
+        {
+          "marks": [
+            {
+              "type": "code"
+            }
+          ],
+          "text": "[ENG-7]",
+          "type": "text"
+        },
+        {
+          "text": ".",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    },
+    {
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "attrs": {
+            "issueId": "019a0000-0000-7000-8000-000000000007",
+            "text": "ENG-7"
+          },
+          "type": "issueRef"
+        },
+        {
+          "text": " design",
+          "type": "text"
+        }
+      ],
+      "type": "heading"
+    },
+    {
+      "content": [
+        {
+          "content": [
+            {
+              "content": [
+                {
+                  "text": "key",
+                  "type": "text"
+                }
+              ],
+              "type": "tableHeader"
+            }
+          ],
+          "type": "tableRow"
+        },
+        {
+          "content": [
+            {
+              "content": [
+                {
+                  "attrs": {
+                    "issueId": "019a0000-0000-7000-8000-000000000007",
+                    "text": "ENG-7"
+                  },
+                  "type": "issueRef"
+                }
+              ],
+              "type": "tableCell"
+            }
+          ],
+          "type": "tableRow"
+        }
+      ],
+      "type": "table"
+    },
+    {
+      "content": [
+        {
+          "text": "A ",
+          "type": "text"
+        },
+        {
+          "marks": [
+            {
+              "attrs": {
+                "href": "https://example.com",
+                "title": ""
+              },
+              "type": "link"
+            }
+          ],
+          "text": "link naming [ENG-7]",
+          "type": "text"
+        },
+        {
+          "text": ", ",
+          "type": "text"
+        },
+        {
+          "marks": [
+            {
+              "attrs": {
+                "href": "https://example.com/eng",
+                "title": ""
+              },
+              "type": "link"
+            }
+          ],
+          "text": "ENG-7",
+          "type": "text"
+        },
+        {
+          "text": " and ",
+          "type": "text"
+        },
+        {
+          "marks": [
+            {
+              "attrs": {
+                "href": "https://example.com/a.png",
+                "title": ""
+              },
+              "type": "link"
+            }
+          ],
+          "text": "ENG-7",
+          "type": "text"
+        },
+        {
+          "text": " inline.",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    },
+    {
+      "content": [
+        {
+          "text": "[eng-7] and [",
+          "type": "text"
+        },
+        {
+          "attrs": {
+            "issueId": "019a0000-0000-7000-8000-000000000007",
+            "text": "ENG-7"
+          },
+          "type": "issueRef"
+        },
+        {
+          "text": "].",
+          "type": "text"
+        }
+      ],
+      "type": "paragraph"
+    },
+    {
+      "attrs": {
+        "language": ""
+      },
+      "content": [
+        {
+          "text": "[ENG-7]",
+          "type": "text"
+        }
+      ],
+      "type": "codeBlock"
+    }
+  ],
+  "schemaVersion": 1
+}

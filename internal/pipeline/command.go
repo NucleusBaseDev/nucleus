@@ -106,6 +106,24 @@ type UserOnly interface {
 	UserOnly()
 }
 
+// AgentOnly marks a command only an agent may run (AD-14: setting the AI
+// tag through kb.SetAITag): Dispatch refuses a user actor with `forbidden`,
+// whatever its role.
+type AgentOnly interface {
+	AgentOnly()
+}
+
+// actorKind refuses an actor whose kind the command does not accept.
+func actorKind(name string, cmd Command, actor access.Actor) error {
+	if _, ok := cmd.(UserOnly); ok && actor.Kind != access.KindUser {
+		return Errorf(CodeForbidden, "%s is only for signed-in users", name)
+	}
+	if _, ok := cmd.(AgentOnly); ok && actor.Kind != access.KindAgent {
+		return Errorf(CodeForbidden, "%s is only for agents", name)
+	}
+	return nil
+}
+
 // NoStoredResult marks a command whose result is not stored for replay and
 // whose payload is not hashed (AD-13 exception, owner decision in story 5):
 // sign-in and root setup, whose payloads carry secrets and whose results

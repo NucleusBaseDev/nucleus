@@ -321,6 +321,14 @@ func (p issuesSQL) SetDescription(ctx context.Context, id string, content json.R
 	return p.exec(ctx, `UPDATE issue SET description = ? WHERE org_id = ? AND issue_id = ?`, string(content), p.orgID, id)
 }
 
+func (p issuesSQL) IssueIDByKey(ctx context.Context, key string) (string, bool, error) {
+	return issueIDByKey(ctx, p.q, p.orgID, key)
+}
+
+func (p issuesSQL) PageIDByPath(ctx context.Context, workspaceID, path string) (string, bool, error) {
+	return pageIDByPath(ctx, p.q, p.orgID, workspaceID, path)
+}
+
 func (p issuesSQL) Bump(ctx context.Context, kind, id string, content bool, at time.Time) error {
 	switch kind {
 	case issues.KindProject:

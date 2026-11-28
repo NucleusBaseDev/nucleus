@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
-import { cmd, openRail } from './kb-helpers.ts'
+import { cmd, firstOrg, openRail } from './kb-helpers.ts'
 
 // Story 10 acceptance: create an access token from the avatar menu, see it
 // once, copy it, connect to /mcp with it, revoke it after a confirmation,
@@ -32,6 +32,17 @@ function mcp(request: APIRequestContext, base: string, token: string, method: st
 }
 
 const orgList = (request: APIRequestContext, base: string, token: string) => mcp(request, base, token, 'tools/call', { name: 'org_list', arguments: {} })
+
+type ToolResult = { isError?: boolean; structuredContent: Record<string, unknown> }
+
+/** Calls a tool and returns its result, from a plain or an event-stream reply. */
+async function callTool(request: APIRequestContext, base: string, token: string, name: string, args: object) {
+  const res = await mcp(request, base, token, 'tools/call', { name, arguments: args })
+  expect(res.status()).toBe(200)
+  const text = await res.text()
+  const json = text.startsWith('{') ? text : text.split('\n').find((l) => l.startsWith('data: '))!.slice('data: '.length)
+  return (JSON.parse(json) as { result: ToolResult }).result
+}
 
 /** The rail-footer avatar menu (on the phone, inside the navigation sheet). */
 async function openAvatarMenu(page: Page) {
@@ -152,6 +163,37 @@ test.describe('access tokens', () => {
     await expect(page).toHaveURL(/\/login$/)
     // Neither the secret nor anything else of it is in instance.db.
     expect(freshRoot.instanceBytes().includes(token)).toBe(false)
+  })
+
+  // Story 11: the served binary wires the tools to the store, the Dispatcher
+  // and the Non-AI guard.
+  test('the served tools write and read, and respect a Non-AI folder', async ({ page, request, freshRoot }) => {
+    const base = freshRoot.baseURL
+    await signInWithOrg(page, base)
+    const { orgId, wsId, homeId } = await firstOrg(page.request, base)
+    const projectId = uuidv7()
+    await cmd(page.request, 'issues.CreateProject', { orgId, projectId, workspaceId: wsId, name: 'Build', keyPrefix: 'BLD' }, base)
+    const { token } = await cmd<{ token: string }>(page.request, 'org.CreateAccessToken', { tokenId: uuidv7(), name: 'e2e' }, base)
+    const tool = async (name: string, args: object) => {
+      const result = await callTool(request, base, token, name, { orgId, ...args })
+      expect(result.isError ?? false, `${name}: ${JSON.stringify(result.structuredContent)}`).toBe(false)
+      return result.structuredContent
+    }
+
+    const created = await tool('kb_create_page', { folderId: homeId, name: 'Spec', markdown: '# Spec' })
+    expect((await tool('kb_read_page', { pageId: created.pageId })).markdown).toBe('# Spec\n')
+    const issue = await tool('issue_create', { projectId, title: 'Build it', description: 'Soon.' })
+    expect(issue.key).toBe('BLD-1')
+    expect(await tool('issue_get', { key: 'BLD-1' })).toMatchObject({ title: 'Build it', description: 'Soon.\n' })
+
+    const folderId = uuidv7()
+    await cmd(page.request, 'kb.CreateFolder', { orgId, folderId, parentId: homeId, name: 'Locked' }, base)
+    await cmd(page.request, 'kb.SetNonAITag', { orgId, itemKind: 'folder', itemId: folderId }, base)
+    const refused = await callTool(request, base, token, 'kb_create_page', { orgId, folderId, name: 'No', markdown: 'x' })
+    expect(refused.isError).toBe(true)
+    expect(refused.structuredContent.code).toBe('non_ai')
+    const tree = await (await page.request.get(`${base}/api/v1/o/${orgId}/w/${wsId}/tree`)).json()
+    expect(tree.pages.map((p: { name: string }) => p.name)).toEqual(['Spec'])
   })
 
   test('the screen needs a session', async ({ page, freshRoot }) => {

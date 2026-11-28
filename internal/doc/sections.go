@@ -1,0 +1,497 @@
+package doc
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+
+	fold "golang.org/x/text/cases"
+	"golang.org/x/text/unicode/norm"
+)
+
+// Sections (AD-31) and the limits checked on agent Markdown before it is
+// parsed.
+
+// Section is one heading of a tree. Its section is the heading block plus
+// every following block, in the same container, up to the next heading of the
+// same or higher level. Path is the texts of the headings it sits under and
+// its own, joined by PathSeparator.
+type Section struct {
+	ID    string `json:"id"`
+	Level int    `json:"level"`
+	Text  string `json:"text"`
+	Path  string `json:"path"`
+}
+
+// PathSeparator joins the heading texts of a section path.
+const PathSeparator = " > "
+
+// MaxCandidates caps the candidates a SectionError lists.
+const MaxCandidates = 100
+
+// SectionError says a section reference named no heading, or more than one.
+// Candidates are the matches when ambiguous, else the tree's sections (at
+// most MaxCandidates).
+type SectionError struct {
+	Ambiguous  bool
+	Candidates []Section
+}
+
+// Error does not quote the reference: it is page content.
+func (e *SectionError) Error() string {
+	if e.Ambiguous {
+		return "the section matches more than one heading: name it by its id or a longer path"
+	}
+	return "no heading matches the section"
+}
+
+// section is a Section with where its blocks are.
+type section struct {
+	Section
+	// chain holds the heading texts of Path.
+	chain  []string
+	blocks []*Node
+}
+
+// walkSections returns every heading of d in document order, those inside
+// quotes, callouts, toggles and lists included.
+func walkSections(d *Doc) []section {
+	var out []section
+	type open struct {
+		level int
+		text  string
+	}
+	var walk func(nodes []*Node, above []string)
+	walk = func(nodes []*Node, above []string) {
+		var stack []open // the headings of this container still open
+		chain := func() []string {
+			c := append([]string(nil), above...)
+			for _, o := range stack {
+				c = append(c, o.text)
+			}
+			return c
+		}
+		for i, n := range nodes {
+			if n.Type != TypeHeading {
+				if isBlock(n) && len(n.Content) > 0 && isBlock(n.Content[0]) {
+					walk(n.Content, chain())
+				}
+				continue
+			}
+			level, text := attrInt(n, "level", 1), headingText(n)
+			for len(stack) > 0 && stack[len(stack)-1].level >= level {
+				stack = stack[:len(stack)-1]
+			}
+			stack = append(stack, open{level, text})
+			end := i + 1
+			for end < len(nodes) && !(nodes[end].Type == TypeHeading && attrInt(nodes[end], "level", 1) <= level) {
+				end++
+			}
+			c := chain()
+			out = append(out, section{
+				Section: Section{ID: attrString(n, "id"), Level: level, Text: text, Path: strings.Join(c, PathSeparator)},
+				chain:   c,
+				blocks:  nodes[i:end],
+			})
+		}
+	}
+	walk(d.Content, nil)
+	return out
+}
+
+// headingText is a heading's text without inline marks, its whitespace
+// collapsed.
+func headingText(n *Node) string {
+	var b strings.Builder
+	plainText(n, &b)
+	return singleLine(b.String())
+}
+
+// Sections is the section index of d.
+func Sections(d *Doc) []Section {
+	all := walkSections(d)
+	out := make([]Section, len(all))
+	for i, s := range all {
+		out[i] = s.Section
+	}
+	return out
+}
+
+// sectionKey is the form headings and references are compared in: NFC,
+// whitespace collapsed (none around ">"), case folded.
+func sectionKey(s string) string {
+	parts := strings.Split(norm.NFC.String(s), ">")
+	for i, p := range parts {
+		parts[i] = singleLine(p)
+	}
+	return norm.NFC.String(fold.Fold().String(strings.Join(parts, ">")))
+}
+
+// ResolveSection finds the section ref names: a heading block id, or a
+// heading's text, or a path ending in it (`Parent > Child`), ignoring case
+// and extra whitespace. It returns the section and its blocks (shared with
+// d). No match or more than one is a *SectionError.
+func ResolveSection(d *Doc, ref string) (Section, []*Node, error) {
+	all := walkSections(d)
+	id := strings.TrimSpace(ref)
+	if IsBlockID(strings.ToLower(id)) {
+		for _, s := range all {
+			if strings.EqualFold(s.ID, id) {
+				return s.Section, s.blocks, nil
+			}
+		}
+	}
+	want := sectionKey(ref)
+	var found []section
+	if want != "" {
+		for _, s := range all {
+			// The heading's text alone, or with any number of its parents.
+			for i := range s.chain {
+				if sectionKey(strings.Join(s.chain[i:], PathSeparator)) == want {
+					found = append(found, s)
+					break
+				}
+			}
+		}
+	}
+	if len(found) == 1 {
+		return found[0].Section, found[0].blocks, nil
+	}
+	e := &SectionError{Ambiguous: len(found) > 1}
+	if !e.Ambiguous {
+		found = all
+	}
+	e.Candidates = []Section{}
+	for _, s := range found[:min(len(found), MaxCandidates)] {
+		e.Candidates = append(e.Candidates, s.Section)
+	}
+	return Section{}, nil, e
+}
+
+// ---- limits -------------------------------------------------------------------
+
+const (
+	// MaxMarkdownBytes caps the Markdown of one write.
+	MaxMarkdownBytes = 1 << 20
+	// MaxNesting is the deepest quotes, lists, toggles and directives of
+	// Markdown may nest.
+	MaxNesting = 64
+	// maxOpenBrackets caps the `[`, and the `(`, still open within one
+	// block: links that nest or never close cost the parser quadratic time.
+	// It is higher than MaxNesting because prose and tables leave some open.
+	maxOpenBrackets = 256
+	// maxLineMarkers caps the quote and list markers opening any one line,
+	// code included.
+	maxLineMarkers = 1000
+)
+
+// ErrMarkdownTooLarge refuses Markdown over MaxMarkdownBytes.
+var ErrMarkdownTooLarge = errors.New("markdown is over the size limit")
+
+func tooDeep() *ValidationError {
+	return &ValidationError{Path: "markdown", Message: fmt.Sprintf("nested deeper than %d levels", MaxNesting)}
+}
+
+// Convert is the conversion of an agent's Markdown into the new tree of old
+// (nil for new content): the limits, checked before parsing, then Replace.
+// Too much Markdown is ErrMarkdownTooLarge; too deep, or otherwise not a
+// valid tree, a *ValidationError.
+func Convert(old *Doc, md string, r Resolver) (*Doc, error) {
+	if err := CheckMarkdown(md); err != nil {
+		return nil, err
+	}
+	return Replace(old, md, r)
+}
+
+// openFence is a fenced code block the line scan is sure the parser is in.
+type openFence struct {
+	char   byte
+	length int
+	quotes int // quote markers around it
+	gap    int // columns before the first of them
+	column int // where the fence starts
+}
+
+// asciiSpace is what the parser counts as blank.
+const asciiSpace = " \t\n\v\f\r"
+
+// CheckMarkdown checks size and nesting without parsing: the parser and the
+// converter take time and memory that grow with depth. It reads each line's
+// container markers, toggle and directive lines, and the brackets still open
+// in a block. Fenced code does not count, but only where the scan is sure of
+// it: reading an ordinary line as code would skip its limits. After a line it
+// cannot place, nothing counts as code.
+func CheckMarkdown(md string) error {
+	if len(md) > MaxMarkdownBytes {
+		return ErrMarkdownTooLarge
+	}
+	md = strings.ReplaceAll(strings.ReplaceAll(md, "\r\n", "\n"), "\r", "\n")
+	var (
+		fence  *openFence
+		unsure bool
+		// html holds what would end each raw HTML block the parser may be in
+		// ("" for a blank line): a fence inside one opens nothing.
+		html = map[string]bool{}
+		// containers counts open toggles and directives by quote depth: a
+		// closing line closes only one of its own container.
+		containers = map[int]int{}
+		open       int // the sum of containers
+		square     int // `[` still open in this block
+		round      int // `(` still open in this block
+	)
+	for line := range strings.SplitSeq(md, "\n") {
+		quotes := 0
+		if fence != nil {
+			quotes = fence.quotes
+		}
+		p := scanPrefix(line, quotes)
+		if p.markers > maxLineMarkers {
+			return tooDeep()
+		}
+		rest := line[p.end:]
+		if fence != nil {
+			switch {
+			case p.leading < fence.quotes:
+				fence = nil // its quote ended, and the fence with it
+			case fence.quotes > 0 && (p.gap != fence.gap || p.loose > 0 && p.loose <= fence.quotes),
+				fence.quotes == 0 && p.indent >= 0 && p.indent < fence.column,
+				fence.quotes == 0 && p.tab >= 0 && p.tab < fence.column:
+				// Its quote or list item may have ended.
+				fence, unsure = nil, true
+			case p.quotes != fence.quotes || p.markers != p.quotes || !closesFence(rest, fence):
+				continue
+			case p.quotes > 0 && p.last <= 4 && p.column == fence.column,
+				p.quotes == 0 && (p.column == fence.column || p.column <= 3):
+				fence = nil
+				continue
+			default:
+				// Indented too far, perhaps, to close it.
+				fence, unsure = nil, true
+			}
+		}
+		if rest == "" {
+			square, round = 0, 0
+		}
+		if p.markers > 0 && p.markers+max(0, p.spaces-p.markers)/2+open > MaxNesting {
+			return tooDeep()
+		}
+		if f, ok := opensFence(rest); ok && !unsure {
+			// Inside quotes only a fence flush with them is certain: columns
+			// there do not tell which list items hold it.
+			flush := p.markers == p.quotes && p.loose == 0 && p.last <= 1
+			if p.plain && (p.quotes == 0 || flush) && len(html) == 0 {
+				f.quotes, f.gap, f.column = p.quotes, p.gap, p.column
+				fence, square, round = &f, 0, 0
+				continue
+			}
+			unsure = true
+		}
+		if strings.Trim(line, asciiSpace) == "" {
+			delete(html, "")
+		}
+		for end := range html {
+			if end != "" && strings.Contains(strings.ToLower(line), end) {
+				delete(html, end)
+			}
+		}
+		marker := rest + "\n"
+		if strings.HasPrefix(rest, "<") && !detailsOpenRe.MatchString(marker) &&
+			!summaryRe.MatchString(marker) && !detailsCloseRe.MatchString(marker) {
+			if end := htmlEnd(rest); end == "" || !strings.Contains(strings.ToLower(rest), end) {
+				html[end] = true
+			}
+		}
+		switch {
+		case detailsOpenRe.MatchString(marker), directiveOpenRe.MatchString(marker):
+			containers[p.quotes]++
+			open++
+			if open+p.markers > MaxNesting {
+				return tooDeep()
+			}
+		case detailsCloseRe.MatchString(marker), directiveCloseRe.MatchString(marker):
+			if containers[p.quotes] > 0 {
+				containers[p.quotes]--
+				open--
+			}
+		}
+		for i := 0; i < len(rest); i++ {
+			switch rest[i] {
+			case '\\':
+				i++
+			case '[':
+				square++
+			case ']':
+				square = max(0, square-1)
+			case '(':
+				round++
+			case ')':
+				round = max(0, round-1)
+			}
+			if square > maxOpenBrackets || round > maxOpenBrackets {
+				return tooDeep()
+			}
+		}
+	}
+	return nil
+}
+
+// htmlEnd is what ends the raw HTML block a line starting with "<" may open:
+// a string, in lower case, that a line holds, or "" for a blank line.
+func htmlEnd(s string) string {
+	s = strings.ToLower(s)
+	switch {
+	case strings.HasPrefix(s, "<!--"):
+		return "-->"
+	case strings.HasPrefix(s, "<?"):
+		return "?>"
+	case strings.HasPrefix(s, "<![cdata["):
+		return "]]>"
+	case strings.HasPrefix(s, "<!"):
+		return ">"
+	}
+	for _, tag := range []string{"pre", "script", "style", "textarea"} {
+		if strings.HasPrefix(s, "<"+tag) {
+			return "</" + tag + ">"
+		}
+	}
+	return ""
+}
+
+// linePrefix is what opens a line: quote and list markers and their spacing.
+type linePrefix struct {
+	end     int // where the line's own content starts
+	column  int // the same in columns
+	markers int // quote and list markers
+	quotes  int // quote markers
+	spaces  int // columns of spaces and tabs
+	// leading counts the quote markers before any list marker, gap the
+	// columns before the first, and loose is the first of the others (from 1)
+	// with more than one column before it; 0 for none.
+	leading, gap, loose int
+	last                int // columns between the last marker and the content
+	// indent is the column of the first thing that is neither space nor one of
+	// the open fence's quote markers; -1 when there is nothing else.
+	indent int
+	// tab is the column of the first tab among the spacing, or -1: how far a
+	// tab reaches inside containers is not worked out here.
+	tab int
+	// plain says every marker opens its container wherever it is written: no
+	// tab or run of spaces can make code of what follows, no list marker is
+	// one that cannot interrupt a paragraph, and no quote sits inside a list.
+	plain bool
+}
+
+// scanPrefix reads what opens a line, inside a fence that quotes quote
+// markers surround (0 outside a fence).
+func scanPrefix(line string, quotes int) linePrefix {
+	p := linePrefix{plain: true, indent: -1, tab: -1}
+	// `- - -` is a rule, not three lists.
+	rule := isRule(line)
+	for {
+		from := p.column
+		for p.end < len(line) && (line[p.end] == ' ' || line[p.end] == '\t') {
+			if line[p.end] == '\t' {
+				if p.tab < 0 {
+					p.tab, p.plain = p.column, false
+				}
+				p.column = p.column/4*4 + 4
+			} else {
+				p.column++
+			}
+			p.end++
+		}
+		gap := p.column - from
+		p.spaces += gap
+		// Three columns may come first, and one more after a marker.
+		wide := gap > 4 || gap > 3 && p.markers == 0
+		if wide {
+			p.plain = false
+		}
+		inList := p.markers > p.quotes
+		quote := p.end < len(line) && line[p.end] == '>'
+		if p.indent < 0 && p.end < len(line) && !(quote && !inList && p.leading < quotes) {
+			p.indent = p.column
+		}
+		if quote {
+			if inList {
+				p.plain = false
+			} else {
+				p.leading++
+				if p.leading == 1 {
+					p.gap = gap
+				} else if gap > 1 && p.loose == 0 {
+					p.loose = p.leading
+				}
+			}
+			p.markers, p.quotes, p.end, p.column = p.markers+1, p.quotes+1, p.end+1, p.column+1
+			continue
+		}
+		n := listMarker(line[p.end:])
+		if rule || n == 0 {
+			p.last = gap
+			return p
+		}
+		if n > 1 && line[p.end:p.end+n-1] != "1" {
+			p.plain = false
+		}
+		p.markers, p.end, p.column = p.markers+1, p.end+n, p.column+n
+	}
+}
+
+// listMarker is the length of the list marker s starts with, or 0.
+func listMarker(s string) int {
+	n := 0
+	switch {
+	case s == "":
+		return 0
+	case s[0] == '-' || s[0] == '*' || s[0] == '+':
+		n = 1
+	default:
+		for n < len(s) && n < 9 && s[n] >= '0' && s[n] <= '9' {
+			n++
+		}
+		if n == 0 || n == len(s) || s[n] != '.' && s[n] != ')' {
+			return 0
+		}
+		n++
+	}
+	if n < len(s) && s[n] != ' ' && s[n] != '\t' {
+		return 0
+	}
+	return n
+}
+
+// isRule reports whether the line is a thematic break such as `* * *`.
+func isRule(line string) bool {
+	t := strings.Trim(line, " \t")
+	if t == "" || t[0] != '-' && t[0] != '*' {
+		return false
+	}
+	n := 0
+	for i := 0; i < len(t); i++ {
+		switch t[i] {
+		case t[0]:
+			n++
+		case ' ', '\t':
+		default:
+			return false
+		}
+	}
+	return n >= 3
+}
+
+func opensFence(s string) (openFence, bool) {
+	if s == "" || s[0] != '`' && s[0] != '~' {
+		return openFence{}, false
+	}
+	n := len(s) - len(strings.TrimLeft(s, s[:1]))
+	if n < 3 || s[0] == '`' && strings.Contains(s[n:], "`") {
+		return openFence{}, false
+	}
+	return openFence{char: s[0], length: n}, true
+}
+
+func closesFence(s string, f *openFence) bool {
+	n := len(s) - len(strings.TrimLeft(s, string(f.char)))
+	return n >= f.length && strings.Trim(s[n:], asciiSpace) == ""
+}

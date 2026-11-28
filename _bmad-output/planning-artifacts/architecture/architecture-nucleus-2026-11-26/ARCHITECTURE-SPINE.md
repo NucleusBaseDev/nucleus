@@ -112,7 +112,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
   - **The Actor:** each request builds it from the user's grants in `instance.db`, with no cache across requests (streams: AD-15).
   - **Roles:** `role(r)` is the highest grant on `r` or an ancestor (Admin > Editor > Read-only; grants only add). Grants on missing or trashed resources are ignored. `[ADOPTED]`
   - **Minimum role per action:** every registered command and query declares its minimum role (`read_only`, `editor`, `admin` or `root`) in the registry. `access.Can` compares `role(target)` with it, and no module checks roles itself.
-    - **Editor** actions: create, update, move and link folders, pages, issues and comments, plus their field commands (including folder `purpose` and page `is_template`); adding the Non-AI tag (user only); setting the AI tag (agent only, `kb.SetAITag`). `[ADOPTED]`
+    - **Editor** actions: create, update, move and link folders, pages, issues and comments, plus their field commands (including folder `purpose` and page `is_template`); adding the Non-AI tag (user only); setting the AI tag (agents with `kb.SetAITag`, users with `kb.SetUserAITag`). `[ADOPTED]`
     - **Admin-unless-own** actions declare `admin_or_owner` with an owner field. They are allowed at Editor when the actor's user id equals the target's owner field, and otherwise need Admin. `[ADOPTED]`
       - `issues.TrashIssue`, `kb.TrashPage`, `kb.TrashFolder`, `issues.TrashComment` (owner field: `created_by`). A non-owner's `TrashFolder` is refused (`forbidden`, with a blocking count in details) when any descendant has another `created_by`.
       - `history.RestoreTrashUnit` (owner field: `trashed_by`)
@@ -217,7 +217,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
 - **Rule:**
   - **Actor kind:** `agent` exactly when authenticated by access token, `user` when authenticated by session cookie.
   - **The Non-AI guard** applies to agent creates, updates, moves, trashes, restores and AI-tag sets. It refuses with `non_ai` if the target, its old or new parent chain, or any descendant has an effective Non-AI tag (nearest tag wins).
-  - **Actor-kind commands:** adding or removing the Non-AI tag, removing the AI tag, and permanent deletes are accepted only from `user` actors. Setting the AI tag (`kb.SetAITag`) is accepted only from `agent` actors. Agents cannot restore from trash in v1.
+  - **Actor-kind commands:** adding or removing the Non-AI tag, removing the AI tag, and permanent deletes are accepted only from `user` actors. `kb.SetAITag` is accepted only from `agent` actors. Users set the AI tag in the web UI with `kb.SetUserAITag`, accepted only from `user` actors (owner decision, 2026-11-28). Agents cannot restore from trash in v1.
   - **Locks:** writes below a setting lock return `locked`.
   - **What MCP never offers:** Non-AI tag, AI-tag removal, setting, member, role, token or permanent-delete tools. Its only tag tool is `kb_set_ai_tag`. Linking to a Non-AI page is allowed.
 

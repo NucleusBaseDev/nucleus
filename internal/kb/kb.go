@@ -1,5 +1,6 @@
 // Package kb owns a workspace's knowledge base: folders rooted at Home and
-// the pages they hold (CAP-7, CAP-16).
+// the pages they hold (CAP-7, CAP-16), a folder's purpose (FR-35) and the AI
+// and Non-AI tags with the Non-AI guard (CAP-9).
 //
 // Every write is a command registered in init and run by pipeline.Dispatch;
 // revision bumps and the strict content check run as the pipeline's
@@ -13,6 +14,8 @@ import (
 	"context"
 	"encoding/json"
 	"time"
+
+	"github.com/NucleusBaseDev/nucleus/internal/doc"
 )
 
 // Command names (AD-18 `/api/v1/cmd/<module>.<Command>`).
@@ -24,6 +27,14 @@ const (
 	CmdRenamePage        = "kb.RenamePage"
 	CmdMovePage          = "kb.MovePage"
 	CmdUpdatePageContent = "kb.UpdatePageContent"
+	CmdLinkPage          = "kb.LinkPage"
+	CmdSetFolderPurpose  = "kb.SetFolderPurpose"
+	// CmdSetAITag is the agents' tag command (AD-14); the other three are for
+	// signed-in users only.
+	CmdSetAITag     = "kb.SetAITag"
+	CmdSetUserAITag = "kb.SetUserAITag"
+	CmdSetNonAITag  = "kb.SetNonAITag"
+	CmdRemoveTag    = "kb.RemoveTag"
 )
 
 // Item kinds (pipeline.ItemRef.Kind, access.Target.Kind).
@@ -35,26 +46,52 @@ const (
 // MaxNameLen is the longest folder or page name, in characters.
 const MaxNameLen = 200
 
+// MaxPurposeLen is the longest folder purpose, in characters.
+const MaxPurposeLen = 500
+
+// MaxLinkTextLen is the longest link text of kb.LinkPage, in characters.
+const MaxLinkTextLen = 500
+
+// Tag is the AI or Non-AI tag of a folder or page, or none. A folder's tag
+// applies to everything beneath it, and the nearest tag up the folder chain
+// wins: that is the item's effective tag.
+type Tag string
+
+const (
+	TagNone  Tag = ""
+	TagAI    Tag = "ai"
+	TagNonAI Tag = "non_ai"
+)
+
+// Section is a page section (AD-31).
+type Section = doc.Section
+
 // Folder is a KB folder. Home is the root: no parent.
 type Folder struct {
-	ID          string    `json:"id"`
-	WorkspaceID string    `json:"workspaceId"`
-	KBID        string    `json:"-"`
-	ParentID    *string   `json:"parentId"`
-	Name        string    `json:"name"`
-	IsHome      bool      `json:"isHome"`
-	Revision    int64     `json:"revision"`
-	CreatedBy   string    `json:"createdBy"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	ID          string  `json:"id"`
+	WorkspaceID string  `json:"workspaceId"`
+	KBID        string  `json:"-"`
+	ParentID    *string `json:"parentId"`
+	Name        string  `json:"name"`
+	IsHome      bool    `json:"isHome"`
+	// Purpose says what the folder holds; "" for none.
+	Purpose string `json:"purpose"`
+	// Tag is the folder's own tag, not the effective one.
+	Tag       Tag       `json:"tag"`
+	Revision  int64     `json:"revision"`
+	CreatedBy string    `json:"createdBy"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // PageMeta is a page without its content.
 type PageMeta struct {
-	ID              string    `json:"id"`
-	WorkspaceID     string    `json:"workspaceId"`
-	FolderID        string    `json:"folderId"`
-	Name            string    `json:"name"`
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspaceId"`
+	FolderID    string `json:"folderId"`
+	Name        string `json:"name"`
+	// Tag is the page's own tag, not the effective one.
+	Tag             Tag       `json:"tag"`
 	Revision        int64     `json:"revision"`
 	ContentRevision int64     `json:"contentRevision"`
 	CreatedBy       string    `json:"createdBy"`
@@ -103,6 +140,20 @@ type Port interface {
 	SetPageName(ctx context.Context, id, name, fold string) error
 	SetPageFolder(ctx context.Context, id, folderID string) error
 	SetPageContent(ctx context.Context, id string, content json.RawMessage) error
+	SetFolderPurpose(ctx context.Context, id, purpose string) error
+	// SetTag sets the folder's or page's own tag (TagNone clears it).
+	SetTag(ctx context.Context, kind, id string, tag Tag) error
+	// EffectiveTag is the nearest tag of the folder or page and its folder
+	// chain; TagNone when there is none, or no such item.
+	EffectiveTag(ctx context.Context, kind, id string) (Tag, error)
+	// HasNonAIBelow reports whether any folder or page inside the folder,
+	// at any depth, is tagged Non-AI.
+	HasNonAIBelow(ctx context.Context, folderID string) (bool, error)
+	// IssueIDByKey finds the live issue with the PREFIX-N key.
+	IssueIDByKey(ctx context.Context, key string) (string, bool, error)
+	// PageIDByPath finds the live page at a slash-separated path of names:
+	// from the workspace's Home, or starting with a workspace's name.
+	PageIDByPath(ctx context.Context, workspaceID, path string) (string, bool, error)
 	// Bump increments revision (and content_revision when content is true)
 	// and sets updated_at.
 	Bump(ctx context.Context, kind, id string, content bool, at time.Time) error
@@ -120,4 +171,14 @@ type Store interface {
 	// Page reads one page with its content, and whether its workspace's KB
 	// is enabled.
 	Page(ctx context.Context, orgID, pageID string) (Page, bool, bool, error)
+	// Folder reads one folder, and whether its workspace's KB is enabled.
+	Folder(ctx context.Context, orgID, folderID string) (Folder, bool, bool, error)
+	// EffectiveTag is Port.EffectiveTag on a read snapshot.
+	EffectiveTag(ctx context.Context, orgID, kind, id string) (Tag, error)
+	// ChildFolders lists the folder's folders by name ignoring case, after
+	// the folder `after` ("" for the start), at most limit.
+	ChildFolders(ctx context.Context, orgID, folderID, after string, limit int) ([]Folder, error)
+	// ChildPages lists the folder's pages in the same way, with their content
+	// only when withContent is true.
+	ChildPages(ctx context.Context, orgID, folderID, after string, limit int, withContent bool) ([]Page, error)
 }

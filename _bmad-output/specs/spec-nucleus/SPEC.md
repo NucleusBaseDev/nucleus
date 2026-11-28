@@ -47,8 +47,8 @@ sources:
   - **intent:** Users and agents link pages and issues to each other, and every item shows what links to it, so a page displays its issue history.
   - **success:** A link appears at both ends. A page's backlinks list linked issues with key, title, status and due date, sortable by date. Renaming or moving a page breaks no links. Section links resolve to a heading. Typed issue links show the inverse type at the other end.
 - **CAP-9** AI and Non-AI tags
-  - **intent:** Agents mark pages and folders as written by agents (AI). Users mark them off-limits to agents (Non-AI). Both tags are inherited.
-  - **success:** The nearest tag wins. The server refuses every agent create, update, move, trash, restore or AI-tag set that touches Non-AI content. Only agents can set the AI tag, and only an Admin can remove it. Only users (Editor or Admin) can add the Non-AI tag. AI-tagged pages show a banner, and Non-AI items show a lock badge.
+  - **intent:** Agents and users mark pages and folders as written by agents (AI). Users mark them off-limits to agents (Non-AI). Both tags are inherited.
+  - **success:** The nearest tag wins. The server refuses every agent create, update, move, trash, restore or AI-tag set that touches Non-AI content. Agents and users (Editor or Admin) can set the AI tag, and only an Admin can remove it. Only users (Editor or Admin) can add the Non-AI tag. AI-tagged pages show a banner, and Non-AI items show a lock badge.
 - **CAP-10** Issues
   - **intent:** Users create issues instantly and work them in a full-screen, inline-edited view with attributes, sub-issues, comments and activity, under each project's own statuses, types and labels.
   - **success:** A new issue appears before the server responds and gets a `PREFIX-N` key once confirmed. Creating twice with the same client id yields one issue. Back returns one level at a time and restores scroll, filters and grouping. J/K step through the filtered list. A parent that would make a cycle is refused.

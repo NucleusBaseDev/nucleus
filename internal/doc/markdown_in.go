@@ -36,14 +36,20 @@ var mdParser = goldmark.New(
 		parser.WithBlockParsers(
 			util.Prioritized(markerParser{}, 850),
 		),
-		parser.WithInlineParsers(util.Prioritized(highlightParser{}, 500)),
+		parser.WithInlineParsers(
+			util.Prioritized(highlightParser{}, 500),
+			// Before the link parser (200), which takes every other `[`.
+			util.Prioritized(keyParser{}, 150),
+		),
 	),
 ).Parser()
 
 // FromMarkdown parses Markdown (canonical or not) into a tree with fresh
 // block ids. Raw HTML is dropped, apart from `<br>` (a hard break) and the
-// `<details>` toggle. Explicit nucleus:// issue and page links become
-// inline references, resolving keys and paths through r (which may be nil).
+// `<details>` toggle. Explicit nucleus:// issue and page links, and a bare
+// `[PREFIX-N]` whose key resolves, become inline references, resolving keys
+// and paths through r (which may be nil). An unresolved target stays a plain
+// link or plain text.
 func FromMarkdown(md string, r Resolver) (*Doc, error) {
 	// CommonMark reads NUL and invalid UTF-8 as U+FFFD; do it up front so
 	// the tree holds only valid text.
@@ -53,6 +59,9 @@ func FromMarkdown(md string, r Resolver) (*Doc, error) {
 	root := mdParser.Parse(text.NewReader(src))
 	c := &conv{src: src, r: r}
 	d := &Doc{SchemaVersion: SchemaVersion, Content: c.blocks(root)}
+	if c.tooDeep {
+		return nil, tooDeep()
+	}
 	if d.Content == nil {
 		d.Content = []*Node{}
 	}
@@ -66,6 +75,13 @@ func FromMarkdown(md string, r Resolver) (*Doc, error) {
 type conv struct {
 	src []byte
 	r   Resolver
+	// literalKeys keeps a bare `[KEY]` as text: inside a link, and in text
+	// that cannot hold a reference (an image's alt text).
+	literalKeys bool
+	// depth counts nested quotes, lists, toggles and directives; tooDeep
+	// records that it passed MaxNesting, where conversion stops descending.
+	depth   int
+	tooDeep bool
 }
 
 func block(typ string, attrs map[string]any, content ...*Node) *Node {
@@ -120,7 +136,7 @@ func (c *conv) blockList(nodes []ast.Node) []*Node {
 			}
 			k := j + closing(nodes[j:], markDetailsOpen, markDetailsClose)
 			head := block(TypeToggleSummary, nil, oneLine(c.inlineMarkdown(summary))...)
-			out = append(out, block(TypeToggle, nil, append([]*Node{head}, c.blockList(nodes[j:k])...)...))
+			out = append(out, block(TypeToggle, nil, append([]*Node{head}, c.nested(nodes[j:k])...)...))
 			i = k
 		case markDirectiveOpen:
 			k := i + 1 + closing(nodes[i+1:], markDirectiveOpen, markDirectiveClose)
@@ -152,12 +168,29 @@ func at(nodes []ast.Node, i int) ast.Node {
 	return nil
 }
 
+// nested converts the body of a toggle or directive, one level deeper.
+func (c *conv) nested(nodes []ast.Node) []*Node {
+	return c.deeper(func() []*Node { return c.blockList(nodes) })
+}
+
+// deeper runs convert one level of nesting down; past MaxNesting it converts
+// nothing.
+func (c *conv) deeper(convert func() []*Node) []*Node {
+	if c.depth >= MaxNesting {
+		c.tooDeep = true
+		return nil
+	}
+	c.depth++
+	defer func() { c.depth-- }()
+	return convert()
+}
+
 // directive converts `:::type{attrs}` and its body. An attachment keeps
 // only its file id (the body is the read-only preview); an unknown
 // directive keeps its body.
 func (c *conv) directive(m *markerNode, body []ast.Node) []*Node {
 	if m.text != TypeAttachment {
-		return c.blockList(body)
+		return c.nested(body)
 	}
 	a := dirAttrRe.FindStringSubmatch(m.attrs)
 	if a == nil {
@@ -209,9 +242,9 @@ func (c *conv) block(n ast.Node) []*Node {
 	case *ast.CodeBlock:
 		return []*Node{codeBlock("", c.lines(n))}
 	case *ast.Blockquote:
-		return []*Node{c.blockquote(n)}
+		return c.deeper(func() []*Node { return []*Node{c.blockquote(n)} })
 	case *ast.List:
-		return c.list(n)
+		return c.deeper(func() []*Node { return c.list(n) })
 	case *east.Table:
 		return []*Node{c.table(n)}
 	case *ast.HTMLBlock:
@@ -400,7 +433,7 @@ func (c *conv) inlineMarkdown(s string) []*Node {
 	src := []byte(s)
 	root := mdParser.Parse(text.NewReader(src))
 	if p, ok := root.FirstChild().(*ast.Paragraph); ok && p.NextSibling() == nil {
-		return (&conv{src: src, r: c.r}).inlines(p)
+		return (&conv{src: src, r: c.r, literalKeys: c.literalKeys}).inlines(p)
 	}
 	return normalizeInline(appendText(nil, singleLine(s), nil))
 }
@@ -439,6 +472,7 @@ func withMark(ms []Mark, m Mark) []Mark {
 	return out
 }
 
+// appendText appends one piece of text; normalizeInline merges the pieces.
 func appendText(out []*Node, s string, ms []Mark) []*Node {
 	if s == "" {
 		return out
@@ -446,24 +480,41 @@ func appendText(out []*Node, s string, ms []Mark) []*Node {
 	if strings.ContainsAny(s, "\r\n") {
 		s = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(s)
 	}
-	if k := len(out) - 1; k >= 0 && out[k].Type == TypeText && marksEqual(out[k].Marks, ms) {
-		out[k].Text += s
-		return out
-	}
 	return append(out, &Node{Type: TypeText, Text: s, Marks: ms})
+}
+
+// mergeText copies in, joining adjacent text with equal marks. It builds each
+// run once: concatenating piece by piece would be quadratic in a paragraph of
+// many pieces.
+func mergeText(in []*Node) []*Node {
+	var out, pieces []*Node
+	for i := 0; i < len(in); i++ {
+		n := in[i]
+		if n.Type != TypeText {
+			out = append(out, n)
+			continue
+		}
+		pieces = pieces[:0]
+		for ; i < len(in) && in[i].Type == TypeText && (in[i].Text == "" || marksEqual(in[i].Marks, n.Marks)); i++ {
+			pieces = appendText(pieces, in[i].Text, n.Marks)
+		}
+		i--
+		if len(pieces) == 0 {
+			continue
+		}
+		var b strings.Builder
+		for _, p := range pieces {
+			b.WriteString(p.Text)
+		}
+		out = append(out, &Node{Type: TypeText, Text: b.String(), Marks: n.Marks})
+	}
+	return out
 }
 
 // normalizeInline merges adjacent text with equal marks and trims the
 // whitespace a paragraph cannot start or end with.
 func normalizeInline(in []*Node) []*Node {
-	var out []*Node
-	for _, n := range in {
-		if n.Type == TypeText {
-			out = appendText(out, n.Text, n.Marks)
-		} else {
-			out = append(out, n)
-		}
-	}
+	out := mergeText(in)
 	// Trimming can empty a text node and expose another edge, so repeat
 	// until nothing changes.
 	for {
@@ -580,6 +631,15 @@ func (c *conv) walkInline(parent ast.Node, ms []Mark, out *[]*Node) {
 			} else {
 				*out = appendText(*out, label, ms)
 			}
+		case *keyNode:
+			if !c.literalKeys {
+				if ref := c.reference("nucleus://issue/"+n.key, n.key); ref != nil {
+					ref.Marks = refMarks(ms)
+					*out = append(*out, ref)
+					continue
+				}
+			}
+			*out = appendText(*out, "["+n.key+"]", ms)
 		case *ast.RawHTML:
 			raw := rawHTML(n, c.src)
 			if brRe.Match(raw) {
@@ -620,7 +680,15 @@ func (c *conv) link(href, title string, n ast.Node, ms []Mark, out *[]*Node) {
 	if safeURL(href) {
 		ms = withMark(ms, linkMark(href, title))
 	}
-	c.walkInline(n, ms, out)
+	c.literally(func() { c.walkInline(n, ms, out) })
+}
+
+// literally runs fn with bare `[KEY]`s kept as text.
+func (c *conv) literally(fn func()) {
+	prev := c.literalKeys
+	c.literalKeys = true
+	defer func() { c.literalKeys = prev }()
+	fn()
 }
 
 // reference turns a nucleus:// issue or page link into an inline
@@ -676,7 +744,7 @@ func (c *conv) resolve(target string, ask func(string) (string, bool)) string {
 // plain is the text of an inline subtree without marks, on one line.
 func (c *conv) plain(n ast.Node) string {
 	var out []*Node
-	c.walkInline(n, nil, &out)
+	c.literally(func() { c.walkInline(n, nil, &out) })
 	var b strings.Builder
 	for _, x := range out {
 		switch x.Type {
