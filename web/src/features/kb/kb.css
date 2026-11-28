@@ -486,6 +486,20 @@
   text-transform: uppercase;
 }
 
+/* The count pill on a menu item (Access tokens). */
+.menu-count {
+  background: var(--chip);
+  border-radius: var(--rounded-full);
+  color: var(--chip-ink);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  line-height: 18px;
+  margin-left: auto;
+  min-width: 18px;
+  padding: 0 6px;
+  text-align: center;
+}
+
 .menu-account {
   color: var(--faint);
   font-family: var(--font-mono);

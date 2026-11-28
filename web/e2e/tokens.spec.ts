@@ -1,0 +1,162 @@
+import type { APIRequestContext, Page } from '@playwright/test'
+import { v7 as uuidv7 } from 'uuid'
+import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
+import { cmd, openRail } from './kb-helpers.ts'
+
+// Story 10 acceptance: create an access token from the avatar menu, see it
+// once, copy it, connect to /mcp with it, revoke it after a confirmation,
+// and be refused. Desktop and phone-touch, each on its own fresh server.
+
+const ORG_NAME = 'Token space'
+
+async function signInWithOrg(page: Page, base: string) {
+  await page.goto(base + '/login')
+  await signInForm(page, ROOT_PASSWORD)
+  await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeVisible({ timeout: 10_000 })
+  const orgId = uuidv7()
+  await cmd(page.request, 'org.CreateOrg', { orgId, name: ORG_NAME }, base)
+  await page.goto(`${base}/o/${orgId}`)
+  return orgId
+}
+
+/** A raw MCP request, as a client without a session sends it. */
+function mcp(request: APIRequestContext, base: string, token: string, method: string, params: object) {
+  return request.post(base + '/mcp', {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json, text/event-stream',
+      'MCP-Protocol-Version': '2025-11-25',
+    },
+    data: { jsonrpc: '2.0', id: 1, method, params },
+  })
+}
+
+const orgList = (request: APIRequestContext, base: string, token: string) => mcp(request, base, token, 'tools/call', { name: 'org_list', arguments: {} })
+
+/** The rail-footer avatar menu (on the phone, inside the navigation sheet). */
+async function openAvatarMenu(page: Page) {
+  const rail = await openRail(page)
+  await rail.getByRole('button', { name: 'root (@root), account menu' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible()
+}
+
+/** Everything the page keeps in browser storage, IndexedDB included. */
+const storage = (page: Page) =>
+  page.evaluate(async () => {
+    const out: unknown[] = [{ ...localStorage }, { ...sessionStorage }, history.state, document.cookie]
+    for (const { name } of await indexedDB.databases()) {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const open = indexedDB.open(name!)
+        open.onsuccess = () => resolve(open.result)
+        open.onerror = () => reject(open.error)
+      })
+      for (const store of db.objectStoreNames) {
+        out.push(
+          await new Promise((resolve, reject) => {
+            const all = db.transaction(store).objectStore(store).getAll()
+            all.onsuccess = () => resolve(all.result)
+            all.onerror = () => reject(all.error)
+          }),
+        )
+      }
+      db.close()
+    }
+    return JSON.stringify(out)
+  })
+
+test.describe('access tokens', () => {
+  test('create, shown once, copy, connect over MCP, revoke with confirm', async ({ page, context, request, freshRoot }) => {
+    const base = freshRoot.baseURL
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base })
+    const orgId = await signInWithOrg(page, base)
+
+    await openAvatarMenu(page)
+    await page.getByRole('menuitem', { name: 'Access tokens (0)' }).click()
+    await expect(page).toHaveURL(`${base}/settings/tokens?org=${orgId}`)
+    await expect(page.getByRole('heading', { name: 'Access tokens' })).toBeFocused()
+    await expect(page.getByTestId('tokens-empty')).toBeVisible()
+
+    await page.getByLabel('Token name').fill('Claude Code')
+    await page.getByRole('button', { name: 'Create token' }).click()
+    await expect(page.getByTestId('new-token-panel')).toContainText("You won't see this token again.")
+    const token = (await page.getByTestId('new-token').textContent())!
+    expect(token).toMatch(/^nuc_[A-Z2-7]{52}$/)
+    await page.getByRole('button', { name: 'Copy token' }).click()
+    await expect(page.getByTestId('announcer')).toHaveText('Copied the token')
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(token)
+    const command = `claude mcp add --transport http nucleus ${base}/mcp --header "Authorization: Bearer ${token}"`
+    await expect(page.getByTestId('claude-command')).toHaveText(command)
+    await page.getByRole('button', { name: 'Copy Claude Code command' }).click()
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(command)
+    expect(JSON.parse((await page.getByTestId('mcp-config').textContent())!).mcpServers.nucleus.url).toBe(base + '/mcp')
+    // Nothing scrolls sideways, the long token included.
+    expect(await page.evaluate(() => document.getElementById('content')!.scrollWidth <= document.getElementById('content')!.clientWidth)).toBe(true)
+
+    const row = page.getByTestId('token-row')
+    await expect(row).toHaveCount(1)
+    await expect(row).toContainText('Claude Code')
+    await expect(row).toContainText(`nuc_${token.slice(4, 12)}…`)
+    await expect(row).toContainText('Never used')
+
+    // A second active token with the name is refused.
+    await page.getByTestId('token-done').click()
+    await page.getByLabel('Token name').fill('claude code')
+    await page.getByRole('button', { name: 'Create token' }).click()
+    await expect(page.getByTestId('token-error')).toHaveText('You already have an active token with that name.')
+
+    // The token works on /mcp.
+    const init = await mcp(request, base, token, 'initialize', {
+      protocolVersion: '2025-11-25',
+      capabilities: {},
+      clientInfo: { name: 'e2e', version: '1' },
+    })
+    expect(init.status()).toBe(200)
+    const tools = await mcp(request, base, token, 'tools/list', {})
+    expect(await tools.text()).toContain('"org_list"')
+    const listed = await orgList(request, base, token)
+    expect(listed.status()).toBe(200)
+    expect(await listed.text()).toContain(`"name":"${ORG_NAME}"`)
+
+    // Reloaded: the secret is gone from the screen and from browser storage; the use is recorded.
+    await expect(async () => {
+      await page.reload()
+      await expect(page.getByTestId('token-used')).toHaveText(/^Last used /, { timeout: 1000 })
+    }).toPass()
+    await expect(page.getByTestId('new-token-panel')).toHaveCount(0)
+    expect(await page.content()).not.toContain(token)
+    expect(await storage(page)).not.toContain(token)
+
+    // Revoke asks first, with focus on Cancel.
+    await page.getByRole('button', { name: 'Revoke Claude Code' }).click()
+    const dialog = page.getByRole('alertdialog')
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toHaveCount(0)
+    expect((await orgList(request, base, token)).status()).toBe(200)
+
+    await page.getByRole('button', { name: 'Revoke Claude Code' }).click()
+    await page.getByRole('button', { name: 'Revoke token' }).click()
+    await expect(page.getByTestId('announcer')).toHaveText('Revoked Claude Code')
+    await expect(row).toHaveAttribute('data-revoked', '')
+    await expect(row.getByRole('button')).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Your tokens' })).toBeFocused()
+
+    const refused = await orgList(request, base, token)
+    expect(refused.status()).toBe(401)
+    expect(await refused.text()).toBe('{"code":"unauthenticated"}')
+
+    // The menu counts active tokens only, and holds Sign out.
+    await openAvatarMenu(page)
+    await expect(page.getByRole('menuitem', { name: 'Access tokens (0)' })).toBeVisible()
+    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+    await expect(page).toHaveURL(/\/login$/)
+    // Neither the secret nor anything else of it is in instance.db.
+    expect(freshRoot.instanceBytes().includes(token)).toBe(false)
+  })
+
+  test('the screen needs a session', async ({ page, freshRoot }) => {
+    await page.goto(freshRoot.baseURL + '/settings/tokens')
+    await expect(page).toHaveURL(/\/login$/)
+    expect((await page.request.get(freshRoot.baseURL + '/api/v1/tokens')).status()).toBe(401)
+  })
+})

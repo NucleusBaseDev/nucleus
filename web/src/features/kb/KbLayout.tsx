@@ -6,6 +6,7 @@ import { AppFrame } from '../../ui/AppFrame'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { useHeadingFocus } from '../../ui/focus'
 import { FolderIcon, PageIcon } from '../../ui/icons'
+import { Shell } from '../../ui/Shell'
 import { useOrgProjects } from '../../data/issuesHooks'
 import { useIssueAnnouncements } from '../issues/announce'
 import { useCurrentPrefix } from '../issues/route'
@@ -18,9 +19,12 @@ const NO_WORKSPACES: never[] = []
 /**
  * Every screen inside an organization: the desktop frame (rail + content
  * box) for its first workspace. Starts the command queue for the signed-in
- * user, which replays anything the outbox kept.
+ * user, which replays anything the outbox kept. A `standalone` screen
+ * (personal settings) is not about the organization's content: it shows
+ * whatever the KB switch says, and in the plain shell if the organization
+ * can't be read.
  */
-export function KbLayout({ orgId, children }: { orgId: string; children: ReactNode }) {
+export function KbLayout({ orgId, standalone, children }: { orgId: string; standalone?: boolean; children: ReactNode }) {
   const org = useOrg(orgId)
   const userId = useSession().data?.user?.id
   const kb = useKb()
@@ -41,6 +45,7 @@ export function KbLayout({ orgId, children }: { orgId: string; children: ReactNo
 
   if (org.isPending) return <BrandedLoader />
   if (!ctx) {
+    if (standalone) return <Shell>{children}</Shell>
     return (
       <div className="kb-state" data-testid="route">
         Not found or no access.
@@ -50,7 +55,7 @@ export function KbLayout({ orgId, children }: { orgId: string; children: ReactNo
   return (
     <KbContext.Provider value={ctx}>
       <AppFrame rail={<KbRail />}>
-        {ctx.ws.kbEnabled || prefix ? (
+        {ctx.ws.kbEnabled || prefix || standalone ? (
           children
         ) : (
           <div className="kb-state" data-testid="kb-off">

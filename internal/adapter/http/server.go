@@ -1,7 +1,7 @@
 // Package http is the thin HTTP adapter: routing, the AD-18 error shape,
 // request ids, panic recovery, sessions, CSRF, the sign-in rate limiter, the
-// command route and the embedded web app. It holds no domain logic and no
-// SQL.
+// command route, the embedded web app and the /mcp mount. It holds no domain
+// logic and no SQL.
 package http
 
 import (
@@ -31,6 +31,9 @@ import (
 //go:embed all:dist
 var dist embed.FS
 
+// mcpPath is where the MCP adapter is served, on the same listener as the UI.
+const mcpPath = "/mcp"
+
 // Config wires the adapter.
 type Config struct {
 	Logger *slog.Logger
@@ -50,6 +53,9 @@ type Config struct {
 	History *history.Reader
 	// Seen receives session use (the AD-30 side-effect sink); optional.
 	Seen SessionRecorder
+	// MCP serves /mcp behind the setup gate (internal/adapter/mcp, which
+	// authenticates by access token); optional.
+	MCP nethttp.Handler
 	// Now is the clock (tests); default time.Now.
 	Now func() time.Time
 }
@@ -78,6 +84,15 @@ func New(cfg Config) nethttp.Handler {
 	}
 	mux.HandleFunc("/api", apiNotFound)
 	mux.HandleFunc("/api/", apiNotFound)
+	if cfg.MCP != nil {
+		mux.Handle(mcpPath, cfg.MCP)
+	} else {
+		mux.HandleFunc(mcpPath, apiNotFound)
+	}
+	// Nothing lives under these: a client probing for OAuth metadata gets a
+	// 404, not the web app.
+	mux.HandleFunc(mcpPath+"/", apiNotFound)
+	mux.HandleFunc("/.well-known/", apiNotFound)
 	mux.Handle("/", spa(static))
 
 	var h nethttp.Handler = mux

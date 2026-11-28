@@ -25,6 +25,8 @@ const (
 	CmdSetOrgMode       = "org.SetOrgMode"
 	// CmdRecordSignInLimited audits a sign-in the rate limiter refused.
 	CmdRecordSignInLimited = "org.RecordSignInLimited"
+	CmdCreateAccessToken   = "org.CreateAccessToken"
+	CmdRevokeAccessToken   = "org.RevokeAccessToken"
 )
 
 // Audit kinds (FR-71).
@@ -35,6 +37,8 @@ const (
 	AuditSignOut       = "sign_out"
 	AuditOrgCreated    = "org_created"
 	AuditSignInLimited = "sign_in_rate_limited"
+	AuditTokenCreated  = "access_token_created"
+	AuditTokenRevoked  = "access_token_revoked"
 )
 
 // Session lifetimes (AD-33): 30 days from sign-in at most, and 14 days idle.
@@ -151,6 +155,15 @@ type InstancePort interface {
 	SeedOrgFile(ctx context.Context, orgID string, seed func(OrgFilePort) error) error
 	// ReadOrgFile reads an org's row and workspaces from its file.
 	ReadOrgFile(ctx context.Context, orgID string) (Org, []Workspace, bool, error)
+
+	// TokenByID reads any user's access token, revoked ones included.
+	TokenByID(ctx context.Context, id string) (AccessToken, bool, error)
+	// TokenNameTaken reports whether the user has an active token with the
+	// folded name.
+	TokenNameTaken(ctx context.Context, userID, fold string) (bool, error)
+	InsertToken(ctx context.Context, t AccessToken) error
+	// RevokeToken stamps an active token's revocation time.
+	RevokeToken(ctx context.Context, id string, at time.Time) error
 }
 
 // OrgFilePort is the org module's storage on one org file, bound to one
@@ -180,4 +193,10 @@ type Store interface {
 	Orgs(ctx context.Context) ([]RegistryOrg, error)
 	// OrgFile reads an org's row and workspaces from its file.
 	OrgFile(ctx context.Context, id string) (Org, []Workspace, bool, error)
+	// Token reads the access token with this hash, joined with its user,
+	// revoked and deactivated ones included.
+	Token(ctx context.Context, hash string) (TokenInfo, bool, error)
+	// Tokens lists the user's tokens newest first, after the token `after`
+	// ("" for the start), at most limit, and counts the active ones.
+	Tokens(ctx context.Context, userID, after string, limit int) ([]AccessToken, int, error)
 }

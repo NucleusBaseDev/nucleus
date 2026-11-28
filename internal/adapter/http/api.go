@@ -43,8 +43,9 @@ const (
 	maxBody       = 1 << 20
 )
 
-// api serves /api/v1: the setup gate, sessions, CSRF, the sign-in rate
-// limiter, reads and POST /api/v1/cmd/<module>.<Command> (AD-18, AD-33).
+// api serves /api/v1: the setup gate (which also covers /mcp), sessions,
+// CSRF, the sign-in rate limiter, reads and
+// POST /api/v1/cmd/<module>.<Command> (AD-18, AD-33).
 type api struct {
 	d       Dispatcher
 	org     *org.Reader
@@ -62,6 +63,7 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 	mux.HandleFunc("GET /api/v1/session", a.getSession)
 	mux.HandleFunc("GET /api/v1/orgs", a.withSession(a.listOrgs))
 	mux.HandleFunc("GET /api/v1/orgs/{orgId}", a.withSession(a.getOrg))
+	mux.HandleFunc("GET /api/v1/tokens", a.withSession(a.listTokens))
 	mux.HandleFunc("POST /api/v1/cmd/{name}", a.command)
 	if a.kb != nil {
 		mux.HandleFunc("GET /api/v1/o/{orgId}/w/{wsId}/tree", a.withSession(a.getTree))
@@ -85,12 +87,13 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 	}
 }
 
-// gate answers `unavailable` on every /api/v1 route except the session and
-// root-setup routes while root has no password (AD-33).
+// gate answers `unavailable` while root has no password (AD-33) on /mcp and
+// on every /api/v1 route except the session and root-setup routes.
 func (a *api) gate(next nethttp.Handler) nethttp.Handler {
 	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
-		if strings.HasPrefix(r.URL.Path, "/api/v1/") &&
-			r.URL.Path != "/api/v1/session" && r.URL.Path != "/api/v1/cmd/"+org.CmdSetupRoot {
+		gated := r.URL.Path == mcpPath || (strings.HasPrefix(r.URL.Path, "/api/v1/") &&
+			r.URL.Path != "/api/v1/session" && r.URL.Path != "/api/v1/cmd/"+org.CmdSetupRoot)
+		if gated {
 			required, err := a.org.SetupRequired(r.Context())
 			if err != nil {
 				WriteError(w, err)
@@ -240,6 +243,22 @@ func (a *api) getOrg(w nethttp.ResponseWriter, r *nethttp.Request, s requestSess
 		return
 	}
 	writeJSON(w, nethttp.StatusOK, o)
+}
+
+// listTokens serves one page of the signed-in user's own access tokens,
+// newest first; never a secret or its hash.
+func (a *api) listTokens(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	cursor, limit, ok := pageParams(r)
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "limit must be a positive integer"))
+		return
+	}
+	l, err := a.org.Tokens(r.Context(), s.info.Actor(), cursor, limit)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, l)
 }
 
 // getTree serves a workspace's KB tree: folders and page metadata, no
@@ -436,6 +455,18 @@ func sameOrigin(r *nethttp.Request) bool {
 	return err == nil && u.Host != "" && strings.EqualFold(u.Host, r.Host)
 }
 
+// setOwned sets a payload field only the adapter may set. Every spelling the
+// client sent is dropped first: JSON field matching ignores case, so a
+// "tokenhash" beside "tokenHash" would otherwise win.
+func setOwned(fields map[string]json.RawMessage, name, value string) {
+	for k := range fields {
+		if strings.EqualFold(k, name) {
+			delete(fields, k)
+		}
+	}
+	fields[name], _ = json.Marshal(value)
+}
+
 func clientIP(r *nethttp.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
@@ -516,8 +547,10 @@ func (a *api) command(w nethttp.ResponseWriter, r *nethttp.Request) {
 	}
 
 	// The adapter, not the client, names sessions in payloads: a fresh id for
-	// the commands that sign in, the current one for sign-out.
-	var newRaw string
+	// the commands that sign in, the current one for sign-out. Likewise it
+	// makes a new access token's secret: only its hash and hint go in, and
+	// the secret is returned once, below.
+	var newRaw, newToken string
 	switch name {
 	case org.CmdSignIn, org.CmdSetupRoot:
 		raw, hash, err := newSessionID()
@@ -526,9 +559,18 @@ func (a *api) command(w nethttp.ResponseWriter, r *nethttp.Request) {
 			return
 		}
 		newRaw = raw
-		fields["sessionHash"], _ = json.Marshal(hash)
+		setOwned(fields, "sessionHash", hash)
 	case org.CmdSignOut:
-		fields["sessionHash"], _ = json.Marshal(sess.info.Hash)
+		setOwned(fields, "sessionHash", sess.info.Hash)
+	case org.CmdCreateAccessToken:
+		raw, hash, hint, err := org.NewTokenSecret()
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		newToken = raw
+		setOwned(fields, "tokenHash", hash)
+		setOwned(fields, "prefixHint", hint)
 	}
 
 	// Sign-in: a string username, then the rate limiter (an attempt is
@@ -614,6 +656,18 @@ func (a *api) command(w nethttp.ResponseWriter, r *nethttp.Request) {
 		}
 	case org.CmdSignOut:
 		clearSessionCookie(w, r)
+	case org.CmdCreateAccessToken:
+		var tr org.AccessTokenResult
+		if err := json.Unmarshal(res, &tr); err != nil {
+			WriteError(w, err)
+			return
+		}
+		// A replay created nothing: there is no secret to show.
+		created := map[string]string{"id": tr.ID, "name": tr.Name}
+		if tr.Created {
+			created["token"] = newToken
+		}
+		out["result"] = created
 	}
 	writeJSON(w, nethttp.StatusOK, out)
 }

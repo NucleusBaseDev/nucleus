@@ -47,6 +47,36 @@ Data lives in `data/instance.db` plus one SQLite file per organization in
 cd web && npm run dev      # Vite with hot reload, proxies /api, /mcp, /events, /healthz
 ```
 
+## Connect an agent
+
+Agents reach Nucleus over [MCP](https://modelcontextprotocol.io) at `/mcp`
+(streamable HTTP), on the same address as the web app. Each connection uses a
+personal **access token** and acts as you. It is labelled with your name and
+the client's, for example "root (claude-code)"; a client that does not name
+itself on each request is labelled with the token's name instead.
+
+1. Open the avatar menu (bottom of the rail), choose **Access tokens**, name a
+   token (for example "Claude Code") and create it.
+2. Copy the token. It is shown only once; Nucleus stores just its hash.
+3. Add the server to Claude Code, with your token in place of `<token>`:
+
+```sh
+claude mcp add --transport http nucleus http://127.0.0.1:7070/mcp --header "Authorization: Bearer <token>"
+```
+
+This command leaves the token in your shell history, and the client keeps it as
+plain text in its configuration.
+
+Then ask Claude Code to call `org_list`. The screen from step 2 also shows this
+command filled in with your server's address, and a JSON configuration for other
+MCP clients. Clients that are not on the same machine (Claude custom
+connectors, hosted agents) need Nucleus served over public HTTPS.
+
+The token goes only in the `Authorization` header: a request with a token in its
+URL is refused. Revoke a token on the same screen and its next request fails.
+So far the only tool is `org_list` (your organizations, workspaces and
+projects); page and issue tools come next.
+
 ## Checks
 
 | Command | Runs |
@@ -72,6 +102,7 @@ design does not allow.
 ```text
 cmd/nucleus/            serve, version (backup and restore come later)
 internal/adapter/http/  HTTP adapter and the embedded web app
+internal/adapter/mcp/   MCP server at /mcp (access tokens)
 internal/pipeline/      Dispatch, command registry, step tables
 internal/access/        permissions
 internal/store/sqlite/  instance and per-org SQLite files, migrations

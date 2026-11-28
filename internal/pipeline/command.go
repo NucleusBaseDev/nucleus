@@ -99,6 +99,13 @@ type AuditDetailer interface {
 	AuditDetails() map[string]any
 }
 
+// UserOnly marks a command only a signed-in user may run (AD-14 actor-kind
+// commands, such as managing access tokens): Dispatch refuses an agent actor
+// with `forbidden`, whatever its role.
+type UserOnly interface {
+	UserOnly()
+}
+
 // NoStoredResult marks a command whose result is not stored for replay and
 // whose payload is not hashed (AD-13 exception, owner decision in story 5):
 // sign-in and root setup, whose payloads carry secrets and whose results

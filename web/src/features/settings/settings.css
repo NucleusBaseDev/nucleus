@@ -1,0 +1,263 @@
+/* Personal settings (story 10): the Access tokens screen. Tokens only. */
+
+.settings {
+  margin: 0 auto;
+  max-width: var(--spacing-readable-width);
+}
+
+/* components.page-title in the settings display size. */
+.settings-title {
+  background: linear-gradient(180deg, var(--title-start) 35%, var(--title-end) 100%);
+  background-clip: text;
+  color: transparent;
+  font-family: var(--font-title);
+  font-size: var(--type-display-settings-size);
+  font-weight: var(--type-display-settings-weight);
+  letter-spacing: var(--type-display-settings-tracking);
+  line-height: var(--type-display-settings-line);
+  margin: 0 0 var(--spacing-3);
+  padding-bottom: 0.08em;
+}
+
+.settings-title:focus-visible,
+.token-list-title:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.settings-lead {
+  color: var(--muted);
+  margin: 0 0 var(--spacing-5);
+}
+
+.token-create {
+  display: flex;
+  flex-direction: column;
+}
+
+.token-create-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+}
+
+.token-create-row .field-input {
+  flex: 1 1 220px;
+  width: auto;
+}
+
+/* The one-time secret panel. */
+.token-new {
+  border-radius: var(--rounded-card);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  padding: var(--spacing-4);
+}
+
+.token-new-title {
+  color: var(--ink);
+  font-size: var(--type-ui-strong-size);
+  font-weight: var(--type-ui-strong-weight);
+  margin: 0 0 var(--spacing-2);
+  overflow-wrap: anywhere;
+}
+
+.token-warning {
+  background: var(--warn-surface);
+  border-radius: var(--rounded-row);
+  box-shadow: inset 0 0 0 1px var(--warn-ring);
+  color: var(--warn-ink);
+  font-size: var(--type-small-size);
+  font-weight: 650;
+  margin: 0 0 var(--spacing-3);
+  padding: var(--spacing-2) var(--spacing-3);
+}
+
+.token-sub {
+  color: var(--label-ink);
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  margin: var(--spacing-4) 0 var(--spacing-2);
+  text-transform: uppercase;
+}
+
+.copy-block {
+  align-items: flex-start;
+  background: var(--code-surface);
+  border-radius: var(--rounded-menu);
+  display: flex;
+  gap: var(--spacing-3);
+  padding: var(--spacing-2) var(--spacing-2) var(--spacing-2) var(--spacing-3);
+}
+
+.copy-text {
+  align-self: center;
+  color: var(--ink-2);
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: var(--type-code-size);
+  line-height: var(--type-code-line);
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: all;
+  white-space: pre-wrap;
+}
+
+.copy-block .btn-small {
+  flex: none;
+  min-height: var(--spacing-touch-min);
+}
+
+.token-new-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--spacing-4);
+}
+
+.token-section {
+  margin-top: var(--spacing-6);
+}
+
+.token-list-title {
+  color: var(--label-ink);
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  margin: 0 0 var(--spacing-2);
+  text-transform: uppercase;
+}
+
+.token-note {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+}
+
+.token-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.token-row {
+  align-items: center;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  gap: var(--spacing-3);
+  justify-content: space-between;
+  min-height: 56px;
+  padding: var(--spacing-3) 2px;
+}
+
+.token-text {
+  min-width: 0;
+}
+
+.token-head {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--spacing-3);
+  margin: 0;
+}
+
+.token-name {
+  color: var(--ink);
+  font-size: var(--type-row-title-size);
+  font-weight: var(--type-row-title-weight);
+  overflow-wrap: anywhere;
+}
+
+.token-hint {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-key-size);
+}
+
+.token-meta {
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  gap: 2px var(--spacing-3);
+  letter-spacing: var(--type-meta-mono-tracking);
+  margin: 4px 0 0;
+}
+
+/* Revoked: dimmed to tertiary ink (still readable), no actions. */
+.token-row[data-revoked] .token-name,
+.token-row[data-revoked] .token-hint,
+.token-row[data-revoked] .token-meta {
+  color: var(--faint);
+}
+
+.token-row[data-revoked] .token-name {
+  font-weight: 400;
+}
+
+.btn-danger {
+  background: var(--control-surface, var(--box));
+  border: 0;
+  border-radius: var(--rounded-control);
+  box-shadow: inset 0 0 0 1px var(--control-border);
+  color: var(--danger);
+  cursor: pointer;
+  flex: none;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  min-height: var(--spacing-touch-min);
+  padding: 0 14px;
+}
+
+.btn-danger:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.token-more {
+  margin-top: var(--spacing-3);
+}
+
+.dialog-text {
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.55;
+  margin: var(--spacing-2) 0 0;
+}
+
+@media (width < 600px) {
+  .settings-title {
+    font-size: var(--type-display-phone-size);
+    font-weight: var(--type-display-phone-weight);
+    letter-spacing: var(--type-display-phone-tracking);
+    line-height: var(--type-display-phone-line);
+  }
+
+  .copy-block {
+    flex-direction: column;
+    padding: var(--spacing-3);
+  }
+
+  .copy-text {
+    align-self: stretch;
+  }
+}
+
+@media (forced-colors: active) {
+  .settings-title {
+    background: none;
+    color: CanvasText;
+  }
+
+  .token-new,
+  .copy-block {
+    outline: 1px solid CanvasText;
+  }
+
+  .btn-danger {
+    border: 1px solid ButtonText;
+    box-shadow: none;
+  }
+}

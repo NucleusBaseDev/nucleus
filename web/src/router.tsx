@@ -16,6 +16,8 @@ import { IssueScreen } from './features/issues/IssueScreen'
 import { ProjectScreen } from './features/issues/ProjectScreen'
 import { KbLanding, KbLayout } from './features/kb/KbLayout'
 import { PageScreen } from './features/kb/PageScreen'
+import { SettingsFrame } from './features/settings/SettingsFrame'
+import { TokensScreen } from './features/settings/TokensScreen'
 import { LoadError } from './ui/LoadError'
 import { Shell } from './ui/Shell'
 
@@ -111,6 +113,22 @@ const editorRoute = createRoute({
   },
 })
 
+// Personal access tokens. ?org=<id> is the organization whose rail the
+// avatar menu was opened in.
+const tokensRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/settings/tokens',
+  validateSearch: (s: Record<string, unknown>): { org?: string } => (typeof s.org === 'string' ? { org: s.org } : {}),
+  component: function TokensRoute() {
+    const { org } = tokensRoute.useSearch()
+    return (
+      <SettingsFrame orgId={org}>
+        <TokensScreen />
+      </SettingsFrame>
+    )
+  },
+})
+
 // Inside an organization: the rail with the KB tree beside the content box.
 const orgRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -169,7 +187,12 @@ const routeTree = rootRoute.addChildren([
   loginRoute,
   setupRoute,
   newOrgRoute,
-  appRoute.addChildren([shellRoute.addChildren([indexRoute]), editorRoute, orgRoute.addChildren([orgIndexRoute, pageRoute, projectRoute, issueRoute])]),
+  appRoute.addChildren([
+    shellRoute.addChildren([indexRoute]),
+    editorRoute,
+    tokensRoute,
+    orgRoute.addChildren([orgIndexRoute, pageRoute, projectRoute, issueRoute]),
+  ]),
 ])
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

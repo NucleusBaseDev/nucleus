@@ -4,8 +4,10 @@ import { DropdownMenu } from 'radix-ui'
 import { useRef, useState } from 'react'
 import { useKbTree } from '../../data/kbHooks'
 import { signOut, useOrgs, useSession } from '../../data/queries'
+import { useActiveTokenCount } from '../../data/tokens'
 import { announce } from '../../ui/announce'
-import { ChevronDownIcon, ChevronRightIcon, MoonIcon, PlusIcon, SignOutIcon, SunIcon } from '../../ui/icons'
+import { requestHeadingFocus } from '../../ui/focus'
+import { ChevronDownIcon, ChevronRightIcon, KeyIcon, MoonIcon, PlusIcon, SignOutIcon, SunIcon } from '../../ui/icons'
 import { Lockup } from '../../ui/Logo'
 import { readThemeChoice, resolveTheme, setThemeChoice } from '../../ui/theme'
 import { ProjectDropdown } from '../issues/ProjectDropdown'
@@ -160,6 +162,11 @@ function RailFooter() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const user = useSession().data?.user
+  const { orgId } = useKbContext()
+  const activeTokens = useActiveTokenCount()
+  const onTokensScreen = useRouterState({ select: (s) => /^\/settings\/tokens\/?$/.test(s.location.pathname) })
+  // A destination chosen in the avatar menu takes focus (its h1), not the avatar.
+  const leaving = useRef(false)
   const [theme, setTheme] = useState(currentTheme)
   const onSignOut = async () => {
     try {
@@ -190,10 +197,40 @@ function RailFooter() {
             {[...user.username][0]?.toUpperCase()}
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
-            <DropdownMenu.Content className="menu" align="end" side="top" sideOffset={8}>
+            <DropdownMenu.Content
+              className="menu"
+              align="end"
+              side="top"
+              sideOffset={8}
+              onCloseAutoFocus={(e) => {
+                if (!leaving.current) return
+                leaving.current = false
+                e.preventDefault()
+              }}
+            >
               <DropdownMenu.Label className="menu-label menu-account" data-testid="account-name">
                 @{user.username}
               </DropdownMenu.Label>
+              <DropdownMenu.Item
+                className="menu-item"
+                asChild
+                onClick={(e) => {
+                  // Only a plain activation that changes screen hands focus on: a modified click opens elsewhere.
+                  if (onTokensScreen || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+                  leaving.current = true
+                  requestHeadingFocus()
+                }}
+              >
+                <Link to="/settings/tokens" search={{ org: orgId }} aria-label={activeTokens === undefined ? 'Access tokens' : `Access tokens (${activeTokens})`}>
+                  <KeyIcon size={15} /> Access tokens
+                  {activeTokens !== undefined && (
+                    <span className="menu-count" data-testid="token-count">
+                      {activeTokens}
+                    </span>
+                  )}
+                </Link>
+              </DropdownMenu.Item>
+              <DropdownMenu.Separator className="menu-sep" />
               <DropdownMenu.Item className="menu-item" onSelect={() => void onSignOut()}>
                 <SignOutIcon size={15} /> Sign out
               </DropdownMenu.Item>

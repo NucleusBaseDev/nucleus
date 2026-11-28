@@ -288,6 +288,24 @@ export const getIssueLinks = (orgId: string, issueId: string, signal?: AbortSign
 /** GET /api/v1/o/{orgId}/titles: the title index of every accessible page and issue (AD-24). */
 export const getTitles = (orgId: string, signal?: AbortSignal) => getJSON<TitlesJSON>(`/api/v1/o/${enc(orgId)}/titles`, signal)
 
+// ---- access tokens (story 10) -----------------------------------------------
+
+/** An access token as listed to its owner: never the secret. */
+export type TokenJSON = {
+  id: string
+  name: string
+  /** The first characters after "nuc_". */
+  prefixHint: string
+  createdAt: string
+  lastUsedAt: string | null
+  revokedAt: string | null
+}
+
+export type TokenListJSON = { tokens: TokenJSON[]; activeCount: number; nextCursor?: string }
+
+/** GET /api/v1/tokens: one page of the signed-in user's tokens, newest first. */
+export const getTokens = (cursor?: string, signal?: AbortSignal) => getJSON<TokenListJSON>(`/api/v1/tokens${page(cursor)}`, signal)
+
 // ---- versions (story 9) -----------------------------------------------------
 
 export type VersionItemKind = 'page' | 'issue'

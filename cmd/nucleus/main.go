@@ -22,6 +22,7 @@ import (
 	"time"
 
 	httpadapter "github.com/NucleusBaseDev/nucleus/internal/adapter/http"
+	mcpadapter "github.com/NucleusBaseDev/nucleus/internal/adapter/mcp"
 	"github.com/NucleusBaseDev/nucleus/internal/history"
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/jobs"
@@ -210,13 +211,18 @@ func serve(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	orgReader := org.NewReader(orgStore)
+	issuesReader := issues.NewReader(sqlite.NewIssuesStore(store))
 	srv := &nethttp.Server{
 		Handler: httpadapter.New(httpadapter.Config{
-			Logger: log, Dispatcher: d, Org: org.NewReader(orgStore), Seen: sink,
+			Logger: log, Dispatcher: d, Org: orgReader, Seen: sink,
 			KB:      kb.NewReader(sqlite.NewKBStore(store)),
-			Issues:  issues.NewReader(sqlite.NewIssuesStore(store)),
+			Issues:  issuesReader,
 			Links:   links.NewReader(sqlite.NewLinksStore(store)),
 			History: history.NewReader(sqlite.NewHistoryStore(store)),
+			MCP: mcpadapter.New(mcpadapter.Config{
+				Logger: log, Org: orgReader, Issues: issuesReader, Used: sink, Version: version,
+			}),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,

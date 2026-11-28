@@ -21,6 +21,9 @@ func init() {
 	// create-organization permission exists (FR-11).
 	pipeline.Register(CmdCreateOrg, access.RoleRoot, createOrg)
 	pipeline.Register(CmdSetOrgMode, access.RoleAdmin, setOrgMode)
+	// Any signed-in user, on their own tokens; never an agent (UserOnly).
+	pipeline.Register(CmdCreateAccessToken, access.RoleNone, createAccessToken)
+	pipeline.Register(CmdRevokeAccessToken, access.RoleNone, revokeAccessToken)
 }
 
 var now = func() time.Time { return time.Now().UTC() }
