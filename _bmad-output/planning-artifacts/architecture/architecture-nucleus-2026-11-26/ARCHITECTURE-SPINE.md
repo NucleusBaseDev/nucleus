@@ -7,7 +7,7 @@ paradigm: 'hexagonal modular monolith with a single command pipeline'
 scope: 'Nucleus v1 whole system: install, accounts and permissions, hierarchy and settings cascade, editor and document model, KB, issues, Today, search, MCP, history and safety, themes, layout and mobile web, backup and restore, operations'
 status: final
 created: '2026-11-26'
-updated: '2026-11-26'
+updated: '2026-11-29'
 binds: [FR-1..FR-84, NFR-1..NFR-16]
 sources:
   - _bmad-output/planning-artifacts/prds/prd-nucleus-2026-11-24/prd.md
@@ -42,6 +42,7 @@ flowchart TD
   MAIN --> MCP[adapter/mcp]
   MAIN --> CLI[adapter/cli]
   MAIN -.blank-imports to register.-> DOM
+  MAIN -->|backup, restore| STORE[store/sqlite]
   HTTP --> P[pipeline]
   MCP --> P
   CLI --> P
@@ -92,7 +93,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
 
 - **Binds:** `pipeline`, `store/sqlite`, every command
 - **Prevents:** partially applied writes after a crash (SQLite WAL is atomic per file, not across attached files)
-- **Rule:** `Dispatch` opens its transaction on `File()` and never writes a second file. The only cross-file commands are create org, trash org, restore org and permanent-delete org/workspace/project (its audit row lives in `instance.db`). Each is a sequence of ordered, idempotent steps: the org file (and its `files/` directory) before the registry row on create, and the registry row before the file move on trash. Startup reconciles orphans: an org file without a registry row is quarantined. A new cross-file command needs a new AD. Guards and handlers may read the other file through `access` queries, never write it.
+- **Rule:** `Dispatch` opens its transaction on `File()` and never writes a second file. The only cross-file commands are create org, trash org, restore org and permanent-delete org/workspace/project (its audit row lives in `instance.db`). Each is a sequence of ordered, idempotent steps: the org file (and its `files/` directory) before the registry row on create, and the registry row before the file move on trash. `OrgFilePath(row)` in `store/sqlite` is the only map from a registry row's state (`active`, `trashed`, `deleting`) to its file and `files/` folder; `serve`, backup, restore and startup reconciliation use only it. Permanent delete marks the row `deleting` before removing the file. Startup reconciles orphans: an org file without a registry row is quarantined. A new cross-file command needs a new AD. Guards and handlers may read the other file through `access` queries, never write it.
 
 ### AD-3 — Tenancy: one instance database plus one database per organization [ADOPTED]
 
@@ -186,7 +187,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
     - before an agent write or a restore, if the item's current state has no version: a `pre_write` version attributed to its last writer
   - **`KeepAsVersion`** is a `history` command that inserts a `kept_unsaved` version of the tab's tree at its base position. It never changes the item, bumps nothing, skips the stale check and emits only a history event.
   - **Restoring a version** is decomposed by the pipeline into one strict content write plus one field command per differing attribute. Each runs through its own handler and constraints, and fields that fail are skipped and listed in the result. A page restore never changes the page's folder; a name conflict keeps the current name.
-  - **Pruning:** versions older than `version_retention` (default 3 days) are pruned, never the current state.
+  - **Pruning:** versions older than `version_retention` (default 3 days) are pruned, never the current state. After a restore, age counts from the later of `created_at` and `restored_at`.
   - **Not versioned:** comments and autosaves.
 
 ### AD-12 — Conflict scope: content is strict, fields are last-write-wins [ADOPTED]
@@ -299,19 +300,25 @@ Arrows are the only allowed import directions; an architecture test fails the bu
 - **Binds:** `files`; FR-25..FR-27, FR-73
 - **Prevents:** files reachable without a check; script executing from uploads; files deleted while still referenced; orphaned blobs
 - **Rule:**
-  - **Storage:** blobs are stored at `data/orgs/<org_id>/files/<sha256>`. The blob is written and fsynced before its metadata row commits.
+  - **Storage:** blobs are stored at `data/orgs/<org_id>/files/<sha256>`. A blob is written to a temporary name, fsynced and renamed to `<sha256>` before its metadata row commits.
   - **Serving** goes only through an endpoint that checks the referencing item with `access`. Responses send `X-Content-Type-Options: nosniff`. Only raster images (PNG, JPEG, WebP, GIF, AVIF) are served inline; everything else, SVG included, as `Content-Disposition: attachment`.
   - **Uploads:** the client checks the upload limit first, the server enforces it while streaming (`too_large`), and video files are refused. Theme images are resized and compressed in the browser before upload.
-  - **Cleanup:** the job deletes a blob only when no current content, retained version or trash unit references it and it is older than 24 h.
+  - **Cleanup:** the job deletes a blob only after no current content, retained version or trash unit has referenced it for 24 h (tracked by `unreferenced_since`).
 
 ### AD-21 — Backup, restore, upgrade and version skew
 
-- **Binds:** `backup`, `adapter/cli`, `store/sqlite`, `web/` service worker; FR-83, FR-84, NFR-12
+- **Binds:** `store/sqlite`, `cmd/nucleus`, `deploy/backup.sh`, `deploy/backup.ps1`, `web/` service worker; FR-83, FR-84, NFR-12
 - **Prevents:** unrestorable backups; upgrades with no way back; stale UI bundles writing an old command schema
 - **Rule:**
-  - **Backup:** a set made of a consistent backup-API snapshot of every file (taken inside `store/sqlite`), the attachment files, a Markdown rendering of each page, and a manifest of each file's schema version and the binary version. It runs daily by default, keeps 7, and its outcome is visible to root.
-  - **Restore:** restores the whole set. It refuses a set with a newer schema than its binary, migrates older ones forward, and refuses to run while `serve` holds `data/.lock`.
-  - **Upgrade:** a new binary backs up before any migration. Each file migrates when opened; an unmigrated org returns `unavailable`. There are no downgrade migrations: rollback is the previous binary plus the pre-upgrade backup.
+  - **Backup:** on request only (`nucleus backup --out PARENT`). It never runs on a schedule or automatically, and keeps no retention. A set holds:
+    - a consistent online snapshot of every SQLite file, taken inside `store/sqlite` with `VACUUM INTO` on a read-only connection with `synchronous(FULL)`: `instance.db` first, then every `active` or `trashed` org in that snapshot's registry, located through `OrgFilePath` (never `deleting` orgs or `quarantine/`);
+    - only the blobs the snapshot references, each checked against its `<sha256>` name (a missing one fails the backup), and `certs/`;
+    - a Markdown rendering of each page, made by the `backup` domain module through `doc` (later v1);
+    - a manifest with `manifest_version`, each file's size, SHA-256, kind and schema version, and the binary version. Its one-field-per-line layout, which the helpers read without a JSON parser, is part of the format.
+  - **Backup rules:** it never takes `.lock` and never migrates or writes the live files. It runs as the data folder's owner, because a read-only open creates `-wal`/`-shm` side files that `serve` must be able to open. It refuses a folder holding `.restoring`, writes the set outside `data/`, and reports failure by its exit status and message. A set is consistent per file, not across files; startup and `access` accept cross-file skew. The commands live in `cmd/nucleus`, which wires `store/sqlite` directly. `deploy/backup.sh` and `deploy/backup.ps1` copy a set off the host.
+  - **Restore:** restores the whole set into an empty data folder, matching it exactly, sessions and access tokens included. `.lock` is an exclusive OS advisory lock that `serve` and restore each hold for their whole run. Restore refuses a set that does not match its manifest or has a newer schema than its binary. It writes `data/.restoring` first and removes it last; `serve` refuses to start while it exists. Older schemas migrate forward when opened.
+  - **Data epoch:** restore writes a new data epoch (UUIDv7) and `restored_at` to `instance.db`. Every API response and SSE stream carries the epoch. A client that sees a different epoch discards its cache and outbox without replaying and reloads, and `events` answers a `Last-Event-ID` from another epoch with `resync`.
+  - **Upgrade:** a new binary never backs up by itself: the owner takes a backup before upgrading. Each file migrates when opened; an unmigrated org returns `unavailable`. There are no downgrade migrations: rollback is the previous binary plus that backup.
   - **Version skew:** every API response carries the build version. The service worker precaches the static shell only and never caches `/api`, `/events`, `/mcp` or `/files`. On a version mismatch the client reloads once its outbox drains. Command payloads are versioned, and the server accepts the previous payload version.
 
 ### AD-22 — Time and Today
@@ -342,9 +349,9 @@ Arrows are the only allowed import directions; an architecture test fails the bu
 
 ### AD-25 — One background scheduler, idempotent jobs
 
-- **Binds:** backup, pruning (versions, outboxes, idempotency results), attachment cleanup
-- **Prevents:** ad-hoc goroutine timers; cleanup racing backup
-- **Rule:** Periodic work is registered with the single in-process scheduler. It runs one job at a time, so cleanup never overlaps a backup. Every job is safe to run twice or after a crash. Only these jobs write through ports directly: backup, the pruning jobs, attachment cleanup. Any other job that changes data dispatches commands.
+- **Binds:** pruning (versions, outboxes, idempotency results), attachment cleanup
+- **Prevents:** ad-hoc goroutine timers; cleanup jobs overlapping each other
+- **Rule:** Periodic work is registered with the single in-process scheduler. It runs one job at a time. Every job is safe to run twice or after a crash. Only the pruning jobs and attachment cleanup write through ports directly. Any other job that changes data dispatches commands. Backup is not a job: it runs on request in its own process from a consistent snapshot (AD-21).
 
 ### AD-26 — Verification is generated and enforced in CI
 
@@ -522,17 +529,17 @@ flowchart LR
       IDB[(instance.db)]
       ODB[(orgs/&lt;org_id&gt;.db)]
       FIL[orgs/&lt;org_id&gt;/files/]
-      BK[backups/&lt;timestamp&gt;/]
       CRT[certs/]
       LCK[.lock]
     end
+    BK[backup set: PARENT/&lt;UTC timestamp&gt;/<br/>outside data/, written by nucleus backup]
   end
   BR -->|HTTPS: /api/v1 session, SSE /events, static UI| BIN
   AG -->|HTTPS: /mcp, Bearer nuc_ token| BIN
   BIN --> IDB
   BIN --> ODB
   BIN --> FIL
-  BIN --> BK
+  BIN -.->|same binary: nucleus backup, on request| BK
   BIN --> CRT
   BIN --> LCK
 ```
@@ -543,7 +550,7 @@ flowchart LR
 | Prod (Linux) | One binary as a systemd service under a dedicated user with `CAP_NET_BIND_SERVICE`. Logs go to journald; health check at `GET /healthz`. |
 | Prod (macOS arm64) | Run in the foreground or under launchd. |
 | Staging | None. |
-| Binary commands | `serve`, `backup`, `restore <backup>`, `version`. |
+| Binary commands | `serve`, `backup [--data DIR] --out DIR`, `restore [--data DIR] SET`, `version`. |
 
 ### Core entities
 
@@ -591,7 +598,7 @@ internal/
   pipeline/               # Dispatch, registry, step tables, guard interfaces
   access/  settings/      # policy (AD-4..AD-6)
   doc/                    # tree schema, type registry, converter, sections (AD-7..AD-9, AD-31)
-  org/ kb/ issues/ links/ history/ search/ files/ audit/ backup/
+  org/ kb/ issues/ links/ history/ search/ files/ audit/ backup/   # backup: per-page Markdown for sets (later v1)
   events/ jobs/ sideeffect/
   store/sqlite/           # ports, file manager, pragmas, migrations, NotTrashed
 web/
@@ -618,7 +625,7 @@ testdata/corpus/          # golden Markdown <-> tree pairs, id-preservation case
 | 4.10 History, trash, activity, audit (FR-66..FR-71) | `history`, `audit`, `web/src/data` | AD-10, AD-11, AD-17, AD-28, AD-30, AD-32, AD-34 |
 | 4.11 Themes and branding (FR-72..FR-77) | `settings`, `files`, `web/src/ui` | AD-6, AD-20, AD-35, Conventions: Themes |
 | 4.12 Layout and mobile web (FR-78..FR-82) | `web/` | AD-16, AD-21, AD-26, Conventions: URLs |
-| 4.13 Backup and restore (FR-83, FR-84) | `backup`, `adapter/cli`, `jobs` | AD-21, AD-25 |
+| 4.13 Backup and restore (FR-83, FR-84) | `store/sqlite`, `cmd/nucleus`, `deploy/backup.sh`, `deploy/backup.ps1` | AD-21 |
 | Live updates (NFR-7) | `events`, `web/src/data` | AD-15, AD-16, AD-17 |
 | Footprint and durability (NFR-1, NFR-12) | `store/sqlite` | AD-27 |
 
@@ -646,7 +653,7 @@ These spine decisions override or sharpen the PRD and UX. Story writers follow t
 |---|---|
 | OAuth 2.1 for ChatGPT (PRD OQ7) | Not in v1. It's a new `adapter/mcp` authentication path producing the same `Actor`. |
 | Optional adapters: SMTP, OIDC | Not in v1. Each becomes a port with a no-op default. |
-| Off-host backup (OQ6) | v1 backs up to the host only. The target is an S3-compatible backup port, configured through environment variables or instance settings (choice open). |
+| Off-host backup (OQ6) | v1 writes sets on the host, and the owner copies them off on request with `deploy/backup.sh` or `deploy/backup.ps1`. An automated off-host target (an S3-compatible backup port, configured through environment variables or instance settings) stays open. |
 | Longer version retention (OQ5) | Fixed at 3 days through v1. It's an instance setting (AD-6, AD-11). |
 | Cross-workspace project sharing | Stays within one org file. Needs a grant-shape change in `access` when added. |
 | Moving issues between projects | Needs a key alias table and attribute mapping (AD-13). |

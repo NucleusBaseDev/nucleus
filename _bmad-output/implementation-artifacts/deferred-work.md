@@ -55,3 +55,12 @@
 - source_spec: `_bmad-output/specs/spec-nucleus/stories/13-backup-and-restore-commands.md`
   summary: Test restore's cleanup after a copy fails partway.
   evidence: Every restore test is refused before the first write; settling it needs a test hook such as an injectable opener.
+- source_spec: `_bmad-output/planning-artifacts/architecture/architecture-nucleus-2026-11-26/ARCHITECTURE-SPINE.md`
+  summary: Bring the backup and restore code up to the tightened AD-21: `.restoring` marker refused by serve and backup, data epoch plus `restored_at` written by restore and carried on responses and SSE, `manifest_version`, `synchronous(FULL)` on the snapshot connection.
+  evidence: Spine update 2026-11-29 (adversary and tech-currency reviews); story 13's code predates these rules. The marker also closes the deferred crash-safe restore item.
+- source_spec: `_bmad-output/planning-artifacts/architecture/architecture-nucleus-2026-11-26/ARCHITECTURE-SPINE.md`
+  summary: When attachments and org trash are built, use `OrgFilePath(row)` everywhere, temp-then-rename blobs, `unreferenced_since` cleanup, and back up only referenced blobs checked against their hash.
+  evidence: AD-2, AD-20 and AD-21 now require these; today backup copies `orgs/<id>/files/` wholesale and reads `orgs/<id>.db` directly, which is safe only while no attachments or org trash exist.
+- source_spec: `_bmad-output/planning-artifacts/architecture/architecture-nucleus-2026-11-26/ARCHITECTURE-SPINE.md`
+  summary: Count version pruning age from the later of `created_at` and `restored_at`.
+  evidence: Owner decision 2026-11-29 (AD-11); without it, restoring a set older than 3 days prunes its history on the next run.

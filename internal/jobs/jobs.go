@@ -1,8 +1,8 @@
 // Package jobs is the single in-process scheduler (AD-25). Periodic work is
-// registered with it; it runs one job at a time, so cleanup never overlaps
-// a backup, and every job must be safe to run twice or after a crash. Only
-// backup, the pruning jobs and attachment cleanup write through ports
-// directly; any other job that changes data dispatches commands.
+// registered with it; it runs one job at a time, and every job must be safe
+// to run twice or after a crash. Only the pruning jobs and attachment cleanup
+// write through ports directly; any other job that changes data dispatches
+// commands. Backup is not a job: it runs on request (AD-21).
 package jobs
 
 import (
