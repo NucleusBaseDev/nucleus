@@ -49,3 +49,9 @@
 - source_spec: none
   summary: Add `nucleus backup` (and a matching restore) that takes a consistent online copy of every SQLite file and the certificate cache while the service runs.
   evidence: Owner decision 2026-11-28: production backups start only once this command exists. Plain cp of WAL-mode SQLite needs the service stopped, and the VM must not get new packages (dnf froze it).
+- source_spec: `_bmad-output/specs/spec-nucleus/stories/13-backup-and-restore-commands.md`
+  summary: Make `nucleus restore` crash-safe: stage the set, rename it into place and fsync, or leave a marker that `serve` refuses.
+  evidence: Restore copies straight into the data folder; a crash or power loss mid-copy leaves a partial folder that the next `serve` opens without warning (unverified severity: medium).
+- source_spec: `_bmad-output/specs/spec-nucleus/stories/13-backup-and-restore-commands.md`
+  summary: Test restore's cleanup after a copy fails partway.
+  evidence: Every restore test is refused before the first write; settling it needs a test hook such as an injectable opener.

@@ -1,0 +1,595 @@
+package sqlite
+
+// Backup sets and restore (AD-21, FR-83, FR-84). A set is one folder:
+//
+//	instance.db              online snapshot (VACUUM INTO)
+//	orgs/<id>.db             online snapshot of every org in that snapshot's org_registry
+//	orgs/<id>/files/...      copied
+//	certs/...                copied
+//	manifest.json            binary version, creation time, and each file's
+//	                         path, size, SHA-256 and, for SQLite files, kind
+//	                         and user_version
+//
+// Backup reads the live files only through read-only SQLite connections: it
+// never takes data/.lock, never migrates and never writes a live file, so it
+// runs the same whether serve is running or not. Restore writes into an
+// empty data folder whose .lock the caller holds.
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+)
+
+// ManifestName is the manifest file of a backup set.
+const ManifestName = "manifest.json"
+
+// SetNameLayout names a set folder by its UTC creation time.
+const SetNameLayout = "2006-01-02_15-04-05"
+
+// Manifest describes a backup set.
+type Manifest struct {
+	// Version is the version of the binary that wrote the set.
+	Version   string         `json:"version"`
+	CreatedAt string         `json:"created_at"`
+	Files     []ManifestFile `json:"files"`
+}
+
+// ManifestFile is one file of a set. Path is slash-separated and relative
+// to the set folder.
+type ManifestFile struct {
+	Path   string `json:"path"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+	// Kind and UserVersion are set for SQLite files only.
+	Kind        pipeline.FileKind `json:"kind,omitempty"`
+	UserVersion *int              `json:"user_version,omitempty"`
+}
+
+// backupBusyTimeout bounds how long a snapshot waits on a lock held by serve.
+const backupBusyTimeout = 5 * time.Second
+
+// Backup writes a consistent backup set of dataDir into a new folder
+// outParent/<YYYY-MM-DD_HH-MM-SS> (UTC, from now) and returns its path.
+// Folders are 0700 and files 0600. On any failure the partial set is
+// removed.
+func Backup(ctx context.Context, dataDir, outParent, binaryVersion string, now time.Time) (_ string, err error) {
+	src, err := filepath.Abs(dataDir)
+	if err != nil {
+		return "", err
+	}
+	instPath := filepath.Join(src, "instance.db")
+	if st, err := os.Stat(instPath); err != nil || !st.Mode().IsRegular() {
+		return "", fmt.Errorf("backup: %s has no instance.db; is it a Nucleus data folder?", src)
+	}
+	now = now.UTC()
+	set, err := filepath.Abs(filepath.Join(outParent, now.Format(SetNameLayout)))
+	if err != nil {
+		return "", err
+	}
+	// Checked before anything is created: a refused --out leaves the data
+	// folder untouched.
+	if within(src, set) {
+		return "", fmt.Errorf("backup: the set %s would be inside the data folder %s", set, src)
+	}
+	if err := os.MkdirAll(outParent, 0o700); err != nil {
+		return "", fmt.Errorf("backup: %w", err)
+	}
+	if err := os.Mkdir(set, 0o700); err != nil {
+		return "", fmt.Errorf("backup: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = os.RemoveAll(set)
+		}
+	}()
+	if err := os.Chmod(set, 0o700); err != nil {
+		return "", err
+	}
+
+	// instance.db first; the orgs to take are the ones its snapshot lists,
+	// so an org created after it is in neither.
+	versions := map[string]int{}
+	instOut := filepath.Join(set, "instance.db")
+	if err := snapshot(ctx, instPath, instOut); err != nil {
+		return "", fmt.Errorf("backup: instance.db: %w", err)
+	}
+	ids, uv, err := readSnapshot(ctx, instOut, true)
+	if err != nil {
+		return "", fmt.Errorf("backup: instance.db: %w", err)
+	}
+	versions["instance.db"] = uv
+	if len(ids) > 0 {
+		if err := os.Mkdir(filepath.Join(set, "orgs"), 0o700); err != nil {
+			return "", err
+		}
+	}
+	for _, id := range ids {
+		rel := "orgs/" + id + ".db"
+		live := filepath.Join(src, "orgs", id+".db")
+		if _, err := os.Stat(live); err != nil {
+			return "", fmt.Errorf("backup: %s is in org_registry but its file is missing: %w", rel, err)
+		}
+		out := filepath.Join(set, "orgs", id+".db")
+		if err := snapshot(ctx, live, out); err != nil {
+			return "", fmt.Errorf("backup: %s: %w", rel, err)
+		}
+		if _, versions[rel], err = readSnapshot(ctx, out, false); err != nil {
+			return "", fmt.Errorf("backup: %s: %w", rel, err)
+		}
+		if err := copyTree(filepath.Join(src, "orgs", id, "files"), filepath.Join(set, "orgs", id, "files")); err != nil {
+			return "", fmt.Errorf("backup: orgs/%s/files: %w", id, err)
+		}
+	}
+	if err := copyTree(filepath.Join(src, "certs"), filepath.Join(set, "certs")); err != nil {
+		return "", fmt.Errorf("backup: certs: %w", err)
+	}
+
+	man := Manifest{Version: binaryVersion, CreatedAt: now.Format(time.RFC3339)}
+	err = filepath.WalkDir(set, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(set, p)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		size, sum, err := hashFile(p)
+		if err != nil {
+			return err
+		}
+		f := ManifestFile{Path: rel, Size: size, SHA256: sum}
+		if v, ok := versions[rel]; ok {
+			f.Kind, f.UserVersion = sqliteKind(rel), &v
+		}
+		man.Files = append(man.Files, f)
+		return nil
+	})
+	if err != nil {
+		return "", fmt.Errorf("backup: manifest: %w", err)
+	}
+	sort.Slice(man.Files, func(i, j int) bool { return man.Files[i].Path < man.Files[j].Path })
+	// One field per line, unescaped: the helper scripts read it without a
+	// JSON parser.
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(man); err != nil {
+		return "", err
+	}
+	if err := writeFileSync(filepath.Join(set, ManifestName), b.Bytes()); err != nil {
+		return "", fmt.Errorf("backup: manifest: %w", err)
+	}
+	return set, nil
+}
+
+// within reports whether p is dir or below it, comparing the absolute paths
+// and, where they exist, the paths with symlinks resolved.
+func within(dir, p string) bool {
+	under := func(d, q string) bool {
+		rel, err := filepath.Rel(d, q)
+		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	}
+	if under(dir, p) {
+		return true
+	}
+	rd, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return false
+	}
+	// Resolve the longest existing ancestor of p.
+	rest := ""
+	for q := p; ; q = filepath.Dir(q) {
+		if r, err := filepath.EvalSymlinks(q); err == nil {
+			return under(rd, filepath.Join(r, rest))
+		}
+		if filepath.Dir(q) == q {
+			return false
+		}
+		rest = filepath.Join(filepath.Base(q), rest)
+	}
+}
+
+// snapshot writes a consistent copy of the SQLite file src to dst with
+// VACUUM INTO on a read-only connection: it reads one snapshot, never
+// migrates and never writes src.
+func snapshot(ctx context.Context, src, dst string) error {
+	db, err := openReadOnly(src)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", dst); err != nil {
+		return err
+	}
+	return os.Chmod(dst, 0o600)
+}
+
+// openReadOnly opens an existing SQLite file read-only, with no migration.
+func openReadOnly(p string) (*sql.DB, error) {
+	q := url.Values{}
+	q.Set("mode", "ro")
+	q.Add("_pragma", fmt.Sprintf("busy_timeout(%d)", backupBusyTimeout.Milliseconds()))
+	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Path: p}).String()+"?"+q.Encode())
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	return db, nil
+}
+
+// readSnapshot checks a snapshot and returns its user_version and, for
+// instance.db, the org ids in its org_registry (active and trashed).
+func readSnapshot(ctx context.Context, p string, instance bool) (ids []string, userVersion int, err error) {
+	db, err := openReadOnly(p)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer db.Close()
+	var ok string
+	if err := db.QueryRowContext(ctx, "PRAGMA quick_check").Scan(&ok); err != nil {
+		return nil, 0, err
+	}
+	if ok != "ok" {
+		return nil, 0, fmt.Errorf("snapshot fails quick_check: %s", ok)
+	}
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&userVersion); err != nil {
+		return nil, 0, err
+	}
+	if !instance {
+		return nil, userVersion, nil
+	}
+	rows, err := db.QueryContext(ctx, `SELECT org_id FROM org_registry ORDER BY org_id`)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, 0, err
+		}
+		if !orgIDPattern.MatchString(id) {
+			return nil, 0, fmt.Errorf("org_registry holds an invalid org id %q", id)
+		}
+		ids = append(ids, id)
+	}
+	return ids, userVersion, rows.Err()
+}
+
+// copyTree copies the regular files under src (an org's files/ or certs/)
+// into dst (folders 0700, files 0600). A missing src copies nothing;
+// symlinks and other special files are skipped, and so is a file that
+// disappears during the copy (autocert renames temp files in certs/).
+// Every name is copied: SQLite side files live only at the top level and in
+// orgs/, which are never copied as folders.
+func copyTree(src, dst string) error {
+	if _, err := os.Lstat(src); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if p != src && errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+		rel, err := filepath.Rel(src, p)
+		if err != nil {
+			return err
+		}
+		out := filepath.Join(dst, rel)
+		switch {
+		case d.IsDir():
+			if err := os.MkdirAll(out, 0o700); err != nil {
+				return err
+			}
+			return os.Chmod(out, 0o700)
+		case !d.Type().IsRegular():
+			return nil
+		}
+		in, err := os.Open(p)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		_, err = copyFile(in, out, "")
+		return err
+	})
+}
+
+// copyFile writes r to a new file at dst (0600, synced) and returns its
+// SHA-256. When want is set, a different checksum is an error and dst is
+// removed.
+func copyFile(r io.Reader, dst, want string) (string, error) {
+	f, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return "", err
+	}
+	h := sha256.New()
+	_, err = io.Copy(io.MultiWriter(f, h), r)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	sum := hex.EncodeToString(h.Sum(nil))
+	if err == nil && want != "" && sum != want {
+		err = fmt.Errorf("SHA-256 changed while copying")
+	}
+	if err != nil {
+		_ = os.Remove(dst)
+		return "", err
+	}
+	return sum, os.Chmod(dst, 0o600)
+}
+
+func writeFileSync(p string, b []byte) error {
+	_, err := copyFile(bytes.NewReader(b), p, "")
+	return err
+}
+
+func hashFile(p string) (int64, string, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return 0, "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	n, err := io.Copy(h, f)
+	if err != nil {
+		return 0, "", err
+	}
+	return n, hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// sqliteKind is the file kind of a SQLite path in a set ("" if none).
+func sqliteKind(rel string) pipeline.FileKind {
+	if rel == "instance.db" {
+		return pipeline.FileInstance
+	}
+	if id, ok := strings.CutSuffix(strings.TrimPrefix(rel, "orgs/"), ".db"); ok && strings.HasPrefix(rel, "orgs/") && orgIDPattern.MatchString(id) {
+		return pipeline.FileOrg
+	}
+	return ""
+}
+
+// validSetPath reports whether rel is a path a set may hold: instance.db,
+// orgs/<id>.db, orgs/<id>/files/..., or certs/....
+func validSetPath(rel string) bool {
+	if rel == "" || path.Clean(rel) != rel || path.IsAbs(rel) || strings.HasPrefix(rel, "../") || rel == ".." ||
+		strings.Contains(rel, "\\") {
+		return false
+	}
+	if sqliteKind(rel) != "" {
+		return true
+	}
+	parts := strings.Split(rel, "/")
+	for _, p := range parts {
+		if p == "." || p == ".." || p == "" {
+			return false
+		}
+	}
+	switch {
+	case parts[0] == "certs" && len(parts) >= 2:
+		return true
+	case parts[0] == "orgs" && len(parts) >= 4 && orgIDPattern.MatchString(parts[1]) && parts[2] == "files":
+		return true
+	}
+	return false
+}
+
+// sqliteUserVersion reads user_version from a SQLite file's header (bytes
+// 60-63, big-endian), without opening it.
+func sqliteUserVersion(p string) (int, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	var hdr [100]byte
+	if _, err := io.ReadFull(f, hdr[:]); err != nil {
+		return 0, fmt.Errorf("not a SQLite file: %w", err)
+	}
+	if string(hdr[:16]) != "SQLite format 3\x00" {
+		return 0, errors.New("not a SQLite file")
+	}
+	return int(int32(binary.BigEndian.Uint32(hdr[60:64]))), nil
+}
+
+// ReadManifest reads and checks the manifest of the set at dir: every path
+// is one a set may hold, and SQLite files carry their kind and version.
+func ReadManifest(dir string) (Manifest, error) {
+	var man Manifest
+	b, err := os.ReadFile(filepath.Join(dir, ManifestName))
+	if err != nil {
+		return man, fmt.Errorf("%s is not a backup set: %w", dir, err)
+	}
+	if err := json.Unmarshal(b, &man); err != nil {
+		return man, fmt.Errorf("%s: %w", ManifestName, err)
+	}
+	seen := map[string]bool{}
+	for _, f := range man.Files {
+		if !validSetPath(f.Path) || seen[f.Path] {
+			return man, fmt.Errorf("%s: unexpected file %q", ManifestName, f.Path)
+		}
+		seen[f.Path] = true
+		if k := sqliteKind(f.Path); k != f.Kind || (k != "") != (f.UserVersion != nil) {
+			return man, fmt.Errorf("%s: %s: wrong kind or user_version", ManifestName, f.Path)
+		}
+	}
+	if !seen["instance.db"] {
+		return man, fmt.Errorf("%s: the set has no instance.db", ManifestName)
+	}
+	return man, nil
+}
+
+// Restore copies the backup set at setDir into dataDir, which must hold
+// nothing but .lock; the caller holds that lock, so serve is not running.
+// Before writing anything it checks every file against the manifest (no
+// file missing, extra or changed) and refuses a schema newer than this
+// binary. Older schemas migrate when serve next opens them. On a failure
+// while copying, everything it wrote is removed.
+func Restore(ctx context.Context, setDir, dataDir string) (err error) {
+	set, err := filepath.Abs(setDir)
+	if err != nil {
+		return err
+	}
+	dst, err := filepath.Abs(dataDir)
+	if err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(dst)
+	if err != nil {
+		return fmt.Errorf("restore: %w", err)
+	}
+	for _, e := range entries {
+		if e.Name() != ".lock" {
+			return fmt.Errorf("restore: the data folder %s is not empty (it holds %s); restore into an empty folder", dst, e.Name())
+		}
+	}
+	man, err := ReadManifest(set)
+	if err != nil {
+		return fmt.Errorf("restore: %w", err)
+	}
+
+	// Check the whole set before writing anything.
+	listed := map[string]ManifestFile{}
+	for _, f := range man.Files {
+		listed[f.Path] = f
+	}
+	err = filepath.WalkDir(set, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(set, p)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		if rel == ManifestName {
+			return nil
+		}
+		if _, ok := listed[rel]; !ok {
+			return fmt.Errorf("%s is not in the manifest", rel)
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("restore: the set does not match its manifest: %w", err)
+	}
+	for _, f := range man.Files {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		p := filepath.Join(set, filepath.FromSlash(f.Path))
+		st, err := os.Lstat(p)
+		if err != nil || !st.Mode().IsRegular() {
+			return fmt.Errorf("restore: %s is listed in the manifest but missing from the set", f.Path)
+		}
+		size, sum, err := hashFile(p)
+		if err != nil {
+			return fmt.Errorf("restore: %s: %w", f.Path, err)
+		}
+		if size != f.Size || sum != f.SHA256 {
+			return fmt.Errorf("restore: %s does not match the manifest (SHA-256 %s, manifest %s)", f.Path, sum, f.SHA256)
+		}
+		if f.Kind == "" {
+			continue
+		}
+		uv, err := sqliteUserVersion(p)
+		if err != nil {
+			return fmt.Errorf("restore: %s: %w", f.Path, err)
+		}
+		if uv != *f.UserVersion {
+			return fmt.Errorf("restore: %s has schema version %d but the manifest says %d", f.Path, uv, *f.UserVersion)
+		}
+		ms, err := migrations(f.Kind)
+		if err != nil {
+			return err
+		}
+		if uv > len(ms) {
+			return fmt.Errorf("restore: %s schema version %d is newer than this binary (%d); restore with a newer nucleus", f.Path, uv, len(ms))
+		}
+	}
+
+	defer func() {
+		if err == nil {
+			return
+		}
+		// Leave the folder as empty as it was found.
+		es, _ := os.ReadDir(dst)
+		for _, e := range es {
+			if e.Name() != ".lock" {
+				_ = os.RemoveAll(filepath.Join(dst, e.Name()))
+			}
+		}
+	}()
+	for _, f := range man.Files {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		out := filepath.Join(dst, filepath.FromSlash(f.Path))
+		if err := mkdirs(dst, path.Dir(f.Path)); err != nil {
+			return fmt.Errorf("restore: %w", err)
+		}
+		in, err := os.Open(filepath.Join(set, filepath.FromSlash(f.Path)))
+		if err != nil {
+			return fmt.Errorf("restore: %w", err)
+		}
+		_, err = copyFile(in, out, f.SHA256)
+		_ = in.Close()
+		if err != nil {
+			return fmt.Errorf("restore: %s: %w", f.Path, err)
+		}
+		// Every org keeps its files/ folder, even when the set held none.
+		if f.Kind == pipeline.FileOrg {
+			if err := mkdirs(dst, strings.TrimSuffix(f.Path, ".db")+"/files"); err != nil {
+				return fmt.Errorf("restore: %w", err)
+			}
+		}
+	}
+	return nil
+}
+
+// mkdirs creates the slash-separated folder rel under root, each new
+// level 0700.
+func mkdirs(root, rel string) error {
+	if rel == "." {
+		return nil
+	}
+	cur := root
+	for _, part := range strings.Split(rel, "/") {
+		cur = filepath.Join(cur, part)
+		if err := os.Mkdir(cur, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+			return err
+		}
+		if err := os.Chmod(cur, 0o700); err != nil {
+			return err
+		}
+	}
+	return nil
+}

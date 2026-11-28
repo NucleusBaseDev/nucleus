@@ -2,10 +2,15 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite"
 )
 
 func TestVersion(t *testing.T) {
@@ -132,5 +137,132 @@ func TestVersionRetentionConfig(t *testing.T) {
 		if _, err := parseServe(nil, &bytes.Buffer{}); err == nil {
 			t.Errorf("env %q accepted", bad)
 		}
+	}
+}
+
+// newDataDir is a data folder as serve leaves it.
+func newDataDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	m, err := sqlite.Open(context.Background(), dir, sqlite.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestBackupAndRestoreCommands(t *testing.T) {
+	data := newDataDir(t)
+	out := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"backup", "--data", data, "--out", out}, &stdout, &stderr); code != 0 {
+		t.Fatalf("backup: code %d stderr %q", code, stderr.String())
+	}
+	set := strings.TrimSpace(stdout.String())
+	if filepath.Dir(set) != out {
+		t.Fatalf("backup printed %q, want a folder in %s", set, out)
+	}
+	if _, err := os.Stat(filepath.Join(set, sqlite.ManifestName)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Restore refuses while the data folder's lock is held, naming the holder.
+	dst := filepath.Join(t.TempDir(), "restored")
+	if err := os.Mkdir(dst, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := lockDataDir(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// As serve leaves it: the lock held and the data folder in use.
+	if err := os.WriteFile(filepath.Join(dst, "instance.db"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stderr.Reset()
+	code := run([]string{"restore", "--data", dst, set}, &stdout, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), fmt.Sprintf("held by another nucleus process (pid %d)", os.Getpid())) {
+		t.Fatalf("restore while locked: code %d stderr %q", code, stderr.String())
+	}
+	unlock()
+	lockBefore, err := os.ReadFile(filepath.Join(dst, ".lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stderr.Reset()
+	code = run([]string{"restore", "--data", dst, set}, &stdout, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), "restore into an empty folder") {
+		t.Fatalf("restore into a used folder with .lock: code %d stderr %q", code, stderr.String())
+	}
+	if lockAfter, err := os.ReadFile(filepath.Join(dst, ".lock")); err != nil || !bytes.Equal(lockBefore, lockAfter) {
+		t.Fatalf(".lock changed by a refused restore: %q -> %q, %v", lockBefore, lockAfter, err)
+	}
+	if err := os.Remove(filepath.Join(dst, "instance.db")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Flags may follow the set.
+	stderr.Reset()
+	if code := run([]string{"restore", set, "--data", dst}, &stdout, &stderr); code != 0 {
+		t.Fatalf("restore: code %d stderr %q", code, stderr.String())
+	}
+	if _, err := os.Stat(filepath.Join(dst, "instance.db")); err != nil {
+		t.Fatal(err)
+	}
+
+	// A used folder is refused and left as it was (no .lock added).
+	stderr.Reset()
+	used := t.TempDir()
+	if err := os.WriteFile(filepath.Join(used, "notes.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code = run([]string{"restore", "--data", used, set}, &stdout, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), "restore into an empty folder") {
+		t.Fatalf("restore into a used folder: code %d stderr %q", code, stderr.String())
+	}
+	if _, err := os.Stat(filepath.Join(used, ".lock")); err == nil {
+		t.Fatal("refused restore created .lock")
+	}
+}
+
+func TestBackupAndRestoreUsage(t *testing.T) {
+	data := newDataDir(t)
+	for _, args := range [][]string{
+		{"backup", "--data", data},
+		{"backup", "--data", data, "--out", t.TempDir(), "extra"},
+		{"restore", "--data", t.TempDir()},
+		{"restore", "--data", t.TempDir(), "a", "b"},
+		{"restore", "--data", t.TempDir(), t.TempDir()}, // not a set
+	} {
+		var out bytes.Buffer
+		if code := run(args, &out, &out); code != 1 {
+			t.Errorf("%q: code %d out %q", args, code, out.String())
+		}
+	}
+	for _, cmd := range []string{"backup", "restore"} {
+		var out bytes.Buffer
+		if code := run([]string{cmd, "-h"}, &out, &out); code != 0 {
+			t.Errorf("%s -h: code %d", cmd, code)
+		}
+	}
+}
+
+// backup refuses a data folder owned by another user, so it never leaves
+// -wal/-shm files that serve could not open.
+func TestBackupRefusesOtherOwner(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("running as root: / is our own")
+	}
+	out := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"backup", "--data", "/", "--out", out}, &stdout, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), "run as the owner of / (uid 0)") {
+		t.Fatalf("backup of a folder owned by root: code %d stderr %q", code, stderr.String())
+	}
+	if es, _ := os.ReadDir(out); len(es) != 0 {
+		t.Fatalf("refused backup wrote %d entries", len(es))
 	}
 }

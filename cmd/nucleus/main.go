@@ -1,4 +1,5 @@
-// Command nucleus is the single Nucleus binary: `serve` and `version`.
+// Command nucleus is the single Nucleus binary: `serve`, `backup`,
+// `restore` and `version`.
 // Domain modules are imported here (blank where nothing else is used) so
 // their init registers commands.
 package main
@@ -58,6 +59,19 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		return 0
+	case "backup", "restore":
+		f := backup
+		if args[0] == "restore" {
+			f = restore
+		}
+		if err := f(args[1:], stdout, stderr); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return 0
+			}
+			fmt.Fprintln(stderr, "nucleus:", err)
+			return 1
+		}
+		return 0
 	case "help", "-h", "--help":
 		usage(stdout)
 		return 0
@@ -72,8 +86,10 @@ func usage(w io.Writer) {
 	fmt.Fprint(w, `Usage: nucleus <command> [flags]
 
 Commands:
-  serve     run the server
-  version   print the version
+  serve                          run the server
+  backup [--data DIR] --out DIR  write a backup set into a new DIR/<date-time> folder
+  restore [--data DIR] SET       restore a backup set into an empty data folder
+  version                        print the version
 `)
 }
 
@@ -342,7 +358,7 @@ func registerJobs(s *jobs.Scheduler, store *sqlite.Manager, retention time.Durat
 }
 
 // lockDataDir takes an exclusive lock on data/.lock so only one process
-// (serve, or later restore) owns the data directory (AD-21).
+// (serve or restore) owns the data directory (AD-21).
 func lockDataDir(dir string) (func(), error) {
 	path := filepath.Join(dir, ".lock")
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
@@ -351,7 +367,7 @@ func lockDataDir(dir string) (func(), error) {
 	}
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		_ = f.Close()
-		return nil, fmt.Errorf("%s is held by another nucleus process", path)
+		return nil, fmt.Errorf("%s is held by %s", path, lockHolder(path))
 	}
 	_ = f.Truncate(0)
 	_, _ = f.WriteString(strconv.Itoa(os.Getpid()) + "\n")
@@ -359,6 +375,129 @@ func lockDataDir(dir string) (func(), error) {
 		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
 		_ = f.Close()
 	}, nil
+}
+
+// backup runs `nucleus backup [--data DIR] --out PARENT`: an online,
+// consistent backup set, taken whether serve is running or not. It never
+// takes data/.lock and prints the set's path.
+func backup(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("backup", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dataDir := fs.String("data", envOr("NUCLEUS_DATA_DIR", "data"), "data directory (env NUCLEUS_DATA_DIR)")
+	out := fs.String("out", "", "folder to create the backup set in (required)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("backup: unexpected arguments %q", fs.Args())
+	}
+	if *out == "" {
+		return errors.New("backup: --out is required")
+	}
+	if err := checkOwner(*dataDir); err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	set, err := sqlite.Backup(ctx, *dataDir, *out, version, time.Now())
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(stdout, set)
+	return nil
+}
+
+// checkOwner refuses a backup run by another user than the data folder's
+// owner: reading a WAL file can create its -wal and -shm side files, and
+// ones owned by root would stop serve from opening it.
+func checkOwner(dataDir string) error {
+	st, err := os.Stat(dataDir)
+	if err != nil {
+		return fmt.Errorf("backup: %w", err)
+	}
+	if sys, ok := st.Sys().(*syscall.Stat_t); ok && int(sys.Uid) != os.Getuid() {
+		return fmt.Errorf("backup: run as the owner of %s (uid %d), for example with sudo -u nucleus", dataDir, sys.Uid)
+	}
+	return nil
+}
+
+// restore runs `nucleus restore [--data DIR] SET`: it takes data/.lock, so
+// it refuses while serve runs, and restores SET into the empty data folder.
+func restore(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("restore", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dataDir := fs.String("data", envOr("NUCLEUS_DATA_DIR", "data"), "data directory (env NUCLEUS_DATA_DIR)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	// Flags may also follow the set.
+	set := fs.Arg(0)
+	if set != "" {
+		if err := fs.Parse(fs.Args()[1:]); err != nil {
+			return err
+		}
+	}
+	if set == "" {
+		return errors.New("restore: the backup set folder is required: nucleus restore [--data DIR] SET")
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("restore: unexpected arguments %q", fs.Args())
+	}
+	// A running serve is named first; a used folder is refused next. Both
+	// checks only read, so a refused folder (and its .lock) is unchanged.
+	// Restore checks the folder again under the lock.
+	if held, holder := lockHeld(*dataDir); held {
+		return fmt.Errorf("restore: %s is held by %s; stop it first", filepath.Join(*dataDir, ".lock"), holder)
+	}
+	if entries, err := os.ReadDir(*dataDir); err == nil {
+		for _, e := range entries {
+			if e.Name() != ".lock" {
+				return fmt.Errorf("restore: the data folder %s is not empty (it holds %s); restore into an empty folder", *dataDir, e.Name())
+			}
+		}
+	}
+	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
+		return fmt.Errorf("restore: %w", err)
+	}
+	unlock, err := lockDataDir(*dataDir)
+	if err != nil {
+		return fmt.Errorf("restore: %w; stop it first", err)
+	}
+	defer unlock()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := sqlite.Restore(ctx, set, *dataDir); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "restored %s into %s\n", set, *dataDir)
+	return nil
+}
+
+// lockHolder names the process holding a .lock from the pid it wrote.
+func lockHolder(path string) string {
+	if b, err := os.ReadFile(path); err == nil {
+		if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && pid > 0 {
+			return fmt.Sprintf("another nucleus process (pid %d)", pid)
+		}
+	}
+	return "another nucleus process"
+}
+
+// lockHeld reports whether another process holds dir/.lock, without
+// creating or writing it: a shared lock is refused while serve holds the
+// exclusive one.
+func lockHeld(dir string) (bool, string) {
+	path := filepath.Join(dir, ".lock")
+	f, err := os.Open(path)
+	if err != nil {
+		return false, ""
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); err != nil {
+		return true, lockHolder(path)
+	}
+	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	return false, ""
 }
 
 // parseBytes parses sizes such as 536870912, 512MiB, 1GiB, 512MB.

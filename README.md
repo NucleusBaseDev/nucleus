@@ -185,29 +185,66 @@ is kept in memory only: after a restart before setup, look up the new one.
 
 ### Back up
 
-Copying SQLite files while Nucleus runs can give a torn copy. Stop it, copy
-the data folder with `cp` (no extra packages: installing with `dnf` on a ~1 GB
-VM can freeze it), and start it again; the service is down only for the copy:
+Backups are taken on request, while Nucleus keeps serving. From your own
+machine, run the helper with the SSH target and a local folder:
 
 ```sh
+deploy/backup.sh <user>@<host> <backup-folder>                     # macOS, Linux
+powershell -ExecutionPolicy Bypass -File deploy\backup.ps1 <user>@<host> <backup-folder>   # Windows
+```
+
+Extra SSH options (for example `-i <key>`) go in `NUCLEUS_SSH_OPTS`, as for
+`deploy.sh`. It is split on spaces, so no value may contain one; give a port
+as `-o Port=N`, not `-p`. The helper runs `nucleus backup` on the VM as the `nucleus` user
+into a fresh temporary folder, copies the set to
+`<backup-folder>/<YYYY-MM-DD_HH-MM-SS>/` (UTC), checks every file's SHA-256
+against the manifest, and always deletes the VM copy. It installs nothing on
+the VM and uses only `ssh`, `scp` and tools already there.
+
+On the host itself, `nucleus backup --data /var/lib/nucleus --out <folder>`
+(run as `sudo -u nucleus`, the data folder's owner) writes the same set and
+prints its path.
+
+A set is one folder (folders 0700, files 0600):
+
+| Path | Holds |
+|---|---|
+| `instance.db` | users, sessions, tokens, the org registry: an online SQLite snapshot (`VACUUM INTO`) |
+| `orgs/<id>.db` | each org in that snapshot's registry, active or trashed, snapshotted after it |
+| `orgs/<id>/files/` | the org's files |
+| `certs/` | the Let's Encrypt account and certificates |
+| `manifest.json` | the binary version, the creation time, and each file's path, size, SHA-256 and, for SQLite files, kind and schema version (`user_version`) |
+
+The set holds all data and the certificate private keys: keep it readable by
+you only (the macOS and Linux helper removes group and other access; on
+Windows, keep the folder in your own profile).
+
+### Restore
+
+`nucleus restore` refuses while `serve` holds the data folder's `.lock`, refuses
+a data folder that holds anything else, a set whose files do not match its
+manifest, and a schema newer than the binary. An older schema migrates when
+`serve` next opens it.
+
+From your own machine, copy the set to the VM:
+
+```sh
+scp -rp <backup-folder>/<set> <user>@<host>:/tmp/<set>
+```
+
+Then on the VM, hand it to `nucleus` and restore it:
+
+```sh
+sudo chown -R nucleus:nucleus /tmp/<set>
+sudo chmod 0700 /tmp/<set>
 sudo systemctl stop nucleus
-sudo cp -a /var/lib/nucleus /tmp/nucleus-snap
+sudo mv /var/lib/nucleus /var/lib/nucleus.old
+sudo install -d -o nucleus -g nucleus -m 0750 /var/lib/nucleus
+sudo -u nucleus /usr/local/bin/nucleus restore --data /var/lib/nucleus /tmp/<set>
 sudo systemctl start nucleus
-sudo chown -R "$USER" /tmp/nucleus-snap && chmod -R go-rwx /tmp/nucleus-snap
 ```
 
-Then, from your own machine, fetch it and remove it from the VM:
-
-```sh
-scp -rp <user>@<host>:/tmp/nucleus-snap ./nucleus-$(date +%F_%H-%M-%S)
-ssh <user>@<host> rm -rf /tmp/nucleus-snap
-```
-
-The copy holds all data and the certificate private keys: keep it readable by
-you only.
-
-To restore, stop the service, replace `/var/lib/nucleus` with the copy
-(owned by `nucleus`), and start it again.
+Once the site checks out, remove both with `sudo rm -rf /var/lib/nucleus.old /tmp/<set>`.
 
 ## Checks
 
@@ -232,7 +269,7 @@ Markdown dialect. An architecture test fails the build on any import edge the
 design does not allow.
 
 ```text
-cmd/nucleus/            serve, version (backup and restore come later)
+cmd/nucleus/            serve, backup, restore, version
 internal/adapter/http/  HTTP adapter and the embedded web app
 internal/adapter/mcp/   MCP server at /mcp (access tokens)
 internal/pipeline/      Dispatch, command registry, step tables
@@ -282,3 +319,4 @@ v0 is a single-user (root) vertical slice of the knowledge base and issues:
 10. Access tokens and MCP server
 11. MCP tools for pages and issues
 12. HTTPS and VM deploy
+13. Backup and restore commands
