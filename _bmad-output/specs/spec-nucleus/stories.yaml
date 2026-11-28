@@ -1,4 +1,4 @@
-# v0 dogfood slice — execution order is list order. See SPEC.md and delivery-plan.md §Gates.
+# v0 dogfood slice (stories 1–12), then post-v0 stories — execution order is list order. See SPEC.md and delivery-plan.md §Gates.
 - id: "1"
   title: Project scaffold
   description: >-
@@ -94,3 +94,15 @@
   invoke_dev_with: >-
     This closes v0. Ask the owner for the domain name and VM access details
     before configuring; never store them in the repo.
+- id: "13"
+  title: Backup and restore commands
+  description: >-
+    `nucleus backup` writes an online, consistent snapshot of every SQLite file,
+    the certificate cache and a manifest while the service runs, and `nucleus
+    restore <backup>` restores it; plus a macOS and Windows helper that fetches a
+    backup from the host (CAP-22 FR-83/FR-84, AD-21). On request only; per-page
+    Markdown rendering and backup-before-migrate stay later.
+  invoke_dev_with: >-
+    Post-v0 story. Never install packages on the production VM. The helper takes
+    the SSH target and local destination as arguments; never store host details
+    or the owner's backup path in the repo.

@@ -208,7 +208,7 @@ The rules behind each capability in SPEC.md, keyed by `CAP-N` and keeping the PR
 
 ## CAP-22 Backup and restore — Must
 
-- **FR-83** On a schedule (daily by default), Nucleus writes a consistent backup of the whole instance (data and files) to a host directory without stopping service. The format is documented and includes a Markdown rendering of each page. The last 7 are kept. A backup taken during writes restores consistently. A failed backup is recorded and shown to root.
+- **FR-83** **Δ** On request only (`nucleus backup`, never on a schedule, owner decision 2026-11-28), Nucleus writes a consistent backup of the whole instance (data, files and the certificate cache, with a manifest) to a host directory without stopping service. The format is documented and includes a Markdown rendering of each page. A backup taken during writes restores consistently. A failed backup exits with an error and its reason. A repo helper runs the backup on the host and copies it to a local folder passed as an argument (never stored in the repo), then removes it from the host; it runs on macOS and Windows.
 - **FR-84** Root restores the whole instance from a chosen backup with a binary command that works without the web UI. Afterward, the instance matches the backup exactly: users, permissions, pages, issues, versions and files. A new binary backs up before migrating, and rollback is the previous binary plus that backup (AD-21).
 - Backups stay on the host in v1. The future off-host target is S3-compatible storage, configured through environment variables or instance settings (choice open, OQ6). Nothing in v1 may preclude it.
 

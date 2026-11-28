@@ -86,8 +86,8 @@ sources:
   - **intent:** Users work in a main box and content box on desktop, and with full feature parity on a phone, installable as a PWA. The login page follows light or dark.
   - **success:** The content box expands and contracts by arrow or shortcut. Below 600 px, navigation becomes the phone frame. Every web-UI capability has an acceptance test on a phone-sized touch viewport. Login offers no sign-up and no email sign-in.
 - **CAP-22** Backup and restore
-  - **intent:** Nucleus backs itself up daily to the host without downtime, and root can restore the whole instance from any backup with a binary command.
-  - **success:** A backup taken during writes restores to a consistent state, matching the backup exactly (users, permissions, pages, issues, versions, files). The last 7 are kept. A failed backup is shown to root. Restore works when the web UI does not.
+  - **intent:** Root backs up the whole instance on request, without downtime, and restores it from any backup with a binary command. Backups never run on a schedule.
+  - **success:** A backup taken during writes restores to a consistent state, matching the backup exactly (users, permissions, pages, issues, versions, files). A failed backup exits with an error and its reason. Restore works when the web UI does not. A helper copies a backup from the host to the owner's machine on macOS or Windows.
 - **CAP-23** Live updates
   - **intent:** Changes made by other users and agents appear in every open tab without a reload.
   - **success:** A change appears within about 2 s. A tab's own writes never trigger the changed notice. A stream whose access was revoked is resynced or closed.
@@ -136,6 +136,7 @@ sources:
 - Grants and revocations reach open tabs live through `access_changed` events (AD-15/AD-16). This replaces the UX assumption that grants apply only on the next sign-in.
 - The 100 ms latency target is measured from user input to visible result, on the NFR-1 reference host (1 CPU / 1 GB) holding a big org.
 - The Editor-role boundary in `requirements.md` FR-10 (no managing statuses, types or labels; no creating projects; no restoring from trash) applies to the Editor *role*, not the page editor. The owner's answer is pending confirmation on this.
+- Backups run on request, so the command keeps no backups itself (no keep-7) and reports failure by its exit status and message instead of showing it to root.
 
 ## Open Questions
 - **OQ6:** When to add off-host backups? v1 keeps backups on the host only. The future target is S3-compatible storage, configured through environment variables or instance settings; which one is not yet decided. Until then, losing the host loses every backup.
