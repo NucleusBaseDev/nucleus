@@ -30,8 +30,8 @@ func TestServeConfigFromEnvAndFlags(t *testing.T) {
 	if err != nil || c.dataDir != "/env/data" || c.listen != "127.0.0.1:9000" || c.memoryLimit != "256MiB" {
 		t.Fatalf("env config = %+v, %v", c, err)
 	}
-	c, err = parseServe([]string{"--data", "/flag", "--listen", ":1"}, &bytes.Buffer{})
-	if err != nil || c.dataDir != "/flag" || c.listen != ":1" {
+	c, err = parseServe([]string{"--data", "/flag", "--listen", "127.0.0.1:1"}, &bytes.Buffer{})
+	if err != nil || c.dataDir != "/flag" || c.listen != "127.0.0.1:1" {
 		t.Fatalf("flag config = %+v, %v", c, err)
 	}
 }

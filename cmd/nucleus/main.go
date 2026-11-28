@@ -11,7 +11,6 @@ import (
 	"io"
 	"log/slog"
 	"net"
-	nethttp "net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -79,8 +78,15 @@ Commands:
 }
 
 type config struct {
-	dataDir     string
-	listen      string
+	dataDir string
+	// listen is the plain-HTTP address, used only without a domain.
+	listen string
+	// domain switches serve to HTTPS for that one name (FR-2), with
+	// certificates from Let's Encrypt; httpsListen and httpListen are its
+	// two addresses (:443 and :80 unless overridden, e.g. in tests).
+	domain      string
+	httpsListen string
+	httpListen  string
 	memoryLimit string
 	// rootPassword is NUCLEUS_ROOT_PASSWORD (environment only, never a flag).
 	rootPassword string
@@ -95,6 +101,12 @@ func parseServe(args []string, stderr io.Writer) (config, error) {
 	var c config
 	fs.StringVar(&c.dataDir, "data", envOr("NUCLEUS_DATA_DIR", "data"), "data directory (env NUCLEUS_DATA_DIR)")
 	fs.StringVar(&c.listen, "listen", envOr("NUCLEUS_LISTEN", "127.0.0.1:7070"), "HTTP listen address (env NUCLEUS_LISTEN)")
+	fs.StringVar(&c.domain, "domain", os.Getenv("NUCLEUS_DOMAIN"),
+		"serve HTTPS for this domain with Let's Encrypt certificates (env NUCLEUS_DOMAIN)")
+	fs.StringVar(&c.httpsListen, "https-listen", envOr("NUCLEUS_HTTPS_LISTEN", ":443"),
+		"HTTPS listen address with --domain (env NUCLEUS_HTTPS_LISTEN)")
+	fs.StringVar(&c.httpListen, "http-listen", envOr("NUCLEUS_HTTP_LISTEN", ":80"),
+		"ACME challenge and redirect address with --domain (env NUCLEUS_HTTP_LISTEN)")
 	fs.StringVar(&c.memoryLimit, "memory-limit", os.Getenv("NUCLEUS_MEMORY_LIMIT"),
 		"soft memory limit, e.g. 512MiB; sets GOMEMLIMIT (env NUCLEUS_MEMORY_LIMIT)")
 	var retention string
@@ -119,8 +131,54 @@ func parseServe(args []string, stderr io.Writer) (config, error) {
 	if fs.NArg() > 0 {
 		return c, fmt.Errorf("serve: unexpected arguments %q", fs.Args())
 	}
+	if c.domain != "" {
+		d, err := normalizeDomain(c.domain)
+		if err != nil {
+			return c, err
+		}
+		c.domain = d
+	} else if !isLoopback(c.listen) {
+		// Plain HTTP only on this machine: anything reachable from elsewhere
+		// is served over HTTPS (NFR-8).
+		return c, fmt.Errorf("serve: %q is not a loopback address; plain HTTP is served only on loopback, "+
+			"so set a domain (--domain or NUCLEUS_DOMAIN) to serve over HTTPS", c.listen)
+	}
 	c.rootPassword = os.Getenv("NUCLEUS_ROOT_PASSWORD")
 	return c, nil
+}
+
+// normalizeDomain accepts one DNS name such as nucleus.example.com: no
+// scheme, port, path or wildcard.
+func normalizeDomain(s string) (string, error) {
+	d := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(s)), ".")
+	ok := strings.Contains(d, ".") && len(d) <= 253
+	for _, label := range strings.Split(d, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			ok = false
+		}
+		for _, r := range label {
+			if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
+				ok = false
+			}
+		}
+	}
+	if !ok {
+		return "", fmt.Errorf("serve: domain %q is not a DNS name such as nucleus.example.com", s)
+	}
+	return d, nil
+}
+
+// isLoopback reports whether a listen address binds only to loopback.
+func isLoopback(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func envOr(key, def string) string {
@@ -210,60 +268,49 @@ func serve(args []string, stdout, stderr io.Writer) error {
 	go func() { defer close(sinkDone); sink.Run(sinkCtx) }()
 	defer func() { stopSink(); <-sinkDone }()
 
-	ln, err := net.Listen("tcp", cfg.listen)
-	if err != nil {
-		return err
-	}
 	orgReader := org.NewReader(orgStore)
 	issuesReader := issues.NewReader(sqlite.NewIssuesStore(store))
 	kbReader := kb.NewReader(sqlite.NewKBStore(store))
 	linksReader := links.NewReader(sqlite.NewLinksStore(store))
-	srv := &nethttp.Server{
-		Handler: httpadapter.New(httpadapter.Config{
-			Logger: log, Dispatcher: d, Org: orgReader, Seen: sink,
-			KB:      kbReader,
-			Issues:  issuesReader,
-			Links:   linksReader,
-			History: history.NewReader(sqlite.NewHistoryStore(store)),
-			MCP: mcpadapter.New(mcpadapter.Config{
-				Logger: log, Dispatcher: d, Org: orgReader, KB: kbReader, Issues: issuesReader, Links: linksReader,
-				Used: sink, Version: version,
-			}),
+	handler := httpadapter.New(httpadapter.Config{
+		Logger: log, Dispatcher: d, Org: orgReader, Seen: sink,
+		KB:      kbReader,
+		Issues:  issuesReader,
+		Links:   linksReader,
+		History: history.NewReader(sqlite.NewHistoryStore(store)),
+		MCP: mcpadapter.New(mcpadapter.Config{
+			Logger: log, Dispatcher: d, Org: orgReader, KB: kbReader, Issues: issuesReader, Links: linksReader,
+			Used: sink, Version: version,
 		}),
-		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       120 * time.Second,
-		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	})
+	var eps []endpoint
+	attrs := []any{slog.String("version", version)}
+	if cfg.domain != "" {
+		eps, _, err = domainEndpoints(cfg, handler, log)
+		if err != nil {
+			return err
+		}
+		attrs = append(attrs,
+			slog.String("domain", cfg.domain),
+			slog.String("addr", eps[0].ln.Addr().String()),
+			slog.String("http_addr", eps[1].ln.Addr().String()))
+	} else {
+		eps, err = plainEndpoints(cfg, handler, log)
+		if err != nil {
+			return err
+		}
+		attrs = append(attrs, slog.String("addr", eps[0].ln.Addr().String()))
 	}
-	log.Info("serving",
-		slog.String("version", version),
-		slog.String("addr", ln.Addr().String()),
+	attrs = append(attrs,
 		slog.String("data", store.Dir()),
 		slog.Int64("memory_limit", debug.SetMemoryLimit(-1)),
 	)
+	log.Info("serving", attrs...)
 	if token != "" {
 		// Printed once, outside the JSON log, and kept in memory only (AD-33).
 		fmt.Fprintf(stdout, "Root setup required. Open the app and paste this one-time setup token:\nNUCLEUS_SETUP_TOKEN=%s\n", token)
 	}
-
-	errc := make(chan error, 1)
-	go func() { errc <- srv.Serve(ln) }()
-	select {
-	case err := <-errc:
-		return err
-	case <-ctx.Done():
-	}
-	// Restore default signal handling: a second signal exits immediately.
-	stop()
-	log.Info("shutting down")
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		return err
-	}
-	if err := <-errc; err != nil && !errors.Is(err, nethttp.ErrServerClosed) {
-		return err
-	}
-	return nil
+	return serveAll(ctx, eps, stop, log)
 }
 
 // Retention of idempotency results (AD-13).

@@ -1,6 +1,6 @@
 import { Node } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
-import { UUID_RE, isVideoURL, safeURL } from './model'
+import { UUID_RE, imageSource, isVideoURL, safeURL } from './model'
 
 // Blocks that render and round-trip but are not inserted from `/` yet:
 // image (no upload), attachment (no upload), video embed (a pasted
@@ -29,7 +29,7 @@ export const Image = Node.create({
         tag: 'figure[data-image]',
         getAttrs: (el) => {
           const img = (el as HTMLElement).querySelector('img')
-          const src = img?.getAttribute('src') ?? ''
+          const src = img?.getAttribute('src') ?? img?.getAttribute('data-src') ?? ''
           if (!src || !safeURL(src)) return false
           const line = (s: string | null | undefined) => (s ?? '').replace(/[\r\n]+/g, ' ')
           return { src, alt: line(img?.getAttribute('alt')), title: line(img?.getAttribute('title')) }
@@ -40,7 +40,11 @@ export const Image = Node.create({
 
   renderHTML({ node }) {
     const { src, alt, title } = node.attrs as { src: string; alt: string; title: string }
-    return ['figure', { 'data-image': '' }, ['img', { src, alt, title: title || null }]]
+    // Only an https src is put where the browser loads it: a nucleus://file
+    // src would be fetched (and refused by the CSP) wherever this HTML is
+    // built, e.g. when ProseMirror renders without the React node view.
+    const at = imageSource(src).kind === 'https' ? { src } : { 'data-src': src }
+    return ['figure', { 'data-image': '' }, ['img', { ...at, alt, title: title || null }]]
   },
 })
 

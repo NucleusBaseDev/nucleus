@@ -1,5 +1,6 @@
 /// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 
 // The dev server proxies every server route to `nucleus serve` on localhost.
@@ -8,6 +9,12 @@ const proxied = ['/api', '/mcp', '/events', '/healthz']
 
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    // Radix's scroll lock injects <style> tags, which the CSP refuses (AD-33).
+    alias: [
+      { find: /^react-style-singleton$/, replacement: fileURLToPath(new URL('./src/ui/cspStyleSingleton.ts', import.meta.url)) },
+    ],
+  },
   build: {
     // Embedded into the binary by internal/adapter/http (go:embed dist).
     outDir: '../internal/adapter/http/dist',

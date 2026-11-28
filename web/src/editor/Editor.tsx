@@ -97,6 +97,8 @@ export function NucleusEditor({ initial, onChange, label, links, scrollToBlock, 
     ],
     content: docToEditor(initial),
     editable: !readOnly,
+    // The CSP refuses injected <style> tags; the base styles are in editor.css.
+    injectCSS: false,
     editorProps: {
       attributes: {
         class: 'nucleus-prose',

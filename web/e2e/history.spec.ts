@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
 import { cmd, createPage, firstOrg, isPhone, readPage, uniq, withIds, type Doc, type Org } from './kb-helpers.ts'
 

@@ -35,7 +35,14 @@ make build                 # Vite build embedded into ./bin/nucleus
 |---|---|---|
 | `--data` | `NUCLEUS_DATA_DIR` | `./data` |
 | `--listen` | `NUCLEUS_LISTEN` | `127.0.0.1:7070` |
+| `--domain` | `NUCLEUS_DOMAIN` | unset |
+| `--https-listen` | `NUCLEUS_HTTPS_LISTEN` | `:443` (with a domain) |
+| `--http-listen` | `NUCLEUS_HTTP_LISTEN` | `:80` (with a domain) |
 | `--memory-limit` | `NUCLEUS_MEMORY_LIMIT` | unset |
+
+Without a domain, `serve` speaks plain HTTP on `--listen`, which must be a
+loopback address. With `--domain`, it serves HTTPS itself (see
+[Run in production](#run-in-production)) and `--listen` is not used.
 
 Data lives in `data/instance.db` plus one SQLite file per organization in
 `data/orgs/`. Health check: `GET /healthz`.
@@ -64,13 +71,16 @@ itself on each request is labelled with the token's name instead.
 claude mcp add --transport http nucleus http://127.0.0.1:7070/mcp --header "Authorization: Bearer <token>"
 ```
 
+On a server run with a domain, use `https://<domain>/mcp` instead.
+
 This command leaves the token in your shell history, and the client keeps it as
 plain text in its configuration.
 
 Then ask Claude Code to call `org_list`. The screen from step 2 also shows this
 command filled in with your server's address, and a JSON configuration for other
 MCP clients. Clients that are not on the same machine (Claude custom
-connectors, hosted agents) need Nucleus served over public HTTPS.
+connectors, hosted agents) need Nucleus served over public HTTPS
+([Run in production](#run-in-production)).
 
 The token goes only in the `Authorization` header: a request with a token in its
 URL is refused. Revoke a token on the same screen and its next request fails.
@@ -114,6 +124,81 @@ folder or page **AI** or **Non-AI**: agents cannot change anything under a
 Non-AI tag, though they may link an issue to such a page. There are no tools to
 search, comment, delete or change settings.
 
+## Run in production
+
+`nucleus serve --domain nucleus.example.com` serves HTTPS on :443 with a Let's
+Encrypt certificate for that one name, obtained on the first HTTPS request and
+renewed in the background without a restart. Certificates are cached in
+`data/certs/`. Port 80 answers ACME challenges and redirects everything else
+to `https://<domain>`. TLS 1.2 is the minimum, every response carries a
+Content-Security-Policy, and HSTS is sent over HTTPS. No email address is
+registered with Let's Encrypt, and ACME is the only outbound call Nucleus
+makes. There is no reverse-proxy mode: Nucleus terminates TLS itself.
+
+A failed renewal is silent (no email is registered), so check the expiry from
+time to time:
+
+```sh
+echo | openssl s_client -connect nucleus.example.com:443 -servername nucleus.example.com 2>/dev/null | openssl x509 -noout -enddate
+```
+
+### Before the first deploy (owner)
+
+1. Point the domain's DNS record at the VM. On Cloudflare, set it to
+   **DNS only** (grey cloud), not proxied.
+2. Open TCP 80 and 443 to the VM in the cloud provider's network rules.
+
+### Deploy or update
+
+[`deploy/deploy.sh`](deploy/deploy.sh) cross-compiles a static
+`linux/amd64` binary locally, copies it over SSH, and installs or updates it.
+The target needs systemd and passwordless sudo; the script was written for
+Oracle Linux 9 with firewalld.
+
+```sh
+NUCLEUS_SSH_OPTS="-i ~/.ssh/<key>" deploy/deploy.sh <user>@<host> nucleus.example.com
+```
+
+It is safe to run again for every update. On the VM it:
+
+- adds a 1 GB swap file at `/swapfile` if the host has none;
+- creates the `nucleus` system user, installs `/usr/local/bin/nucleus` and
+  [`deploy/nucleus.service`](deploy/nucleus.service), and writes the domain to
+  `/etc/nucleus/nucleus.env`;
+- opens the `http` and `https` services in firewalld;
+- enables and restarts the service, then checks `/healthz` over HTTPS.
+
+The service runs as `nucleus` with only `CAP_NET_BIND_SERVICE`, a read-only
+system (`ProtectSystem=strict`), data in `/var/lib/nucleus`, a 600 MiB Go
+memory limit and logs in the journal. It restarts on failure and starts at boot.
+
+### Claim root
+
+The first start prints a one-time setup token to the journal:
+
+```sh
+sudo journalctl -u nucleus | grep NUCLEUS_SETUP_TOKEN | tail -1
+```
+
+Open `https://<domain>`, paste the token and choose root's password. The token
+is kept in memory only: after a restart before setup, look up the new one.
+
+### Back up
+
+Copying SQLite files while Nucleus runs can give a torn copy. Stop it first:
+
+```sh
+sudo systemctl stop nucleus
+(umask 077; sudo tar -C /var/lib -czf nucleus-$(date +%F).tar.gz nucleus)
+sudo systemctl start nucleus
+```
+
+The archive holds all data and the certificate private keys: it is created
+readable by its owner only. Copy it off the VM and delete it there.
+
+To restore, stop the service, replace `/var/lib/nucleus` with the copy
+(owned by `nucleus`), and start it again.
+
 ## Checks
 
 | Command | Runs |
@@ -145,6 +230,7 @@ internal/access/        permissions
 internal/store/sqlite/  instance and per-org SQLite files, migrations
 internal/archtest/      architecture conformance test
 web/                    React + TypeScript app (Vite, TanStack, Radix, Motion)
+deploy/                 systemd unit and VM deploy script
 ```
 
 ## Design

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './test.ts'
 import { createFolder, createPage, firstOrg, openRail, readTree, row, uniq, type Org } from './kb-helpers.ts'
 
 // Story 11 acceptance for the web: a folder's purpose and the AI and Non-AI

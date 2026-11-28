@@ -3,6 +3,7 @@ package http
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -89,6 +90,8 @@ type client struct {
 	cookies map[string]*nethttp.Cookie
 	csrf    string
 	ip      string
+	// tls marks requests as having come over TLS.
+	tls bool
 }
 
 func (s *server) client() *client {
@@ -104,6 +107,9 @@ func (c *client) do(method, path string, body any, hdr map[string]string) *httpt
 	}
 	req := httptest.NewRequest(method, path, rd)
 	req.RemoteAddr = c.ip + ":5555"
+	if c.tls {
+		req.TLS = &tls.ConnectionState{Version: tls.VersionTLS13}
+	}
 	for _, ck := range c.cookies {
 		req.AddCookie(ck)
 	}
@@ -253,6 +259,27 @@ func TestEnvPasswordRefusesSetup(t *testing.T) {
 	}
 	if e := errOf(t, c.cmdWith(org.CmdSetupRoot, map[string]string{"token": "x", "password": rootPassword}, nil)); e.Code != "validation" {
 		t.Fatalf("setup = %+v", e)
+	}
+}
+
+// Over TLS the session cookie is Secure and every response carries HSTS.
+func TestSecureCookieAndHSTSOverTLS(t *testing.T) {
+	s := newServer(t, rootPassword)
+	c := s.client()
+	c.tls = true
+	rec := c.signIn(rootPassword)
+	if rec.Code != 200 {
+		t.Fatalf("sign-in = %d %s", rec.Code, rec.Body)
+	}
+	if ck := c.cookies[sessionCookie]; ck == nil || !ck.Secure || !ck.HttpOnly {
+		t.Fatalf("cookie over TLS = %+v", ck)
+	}
+	if got := rec.Header().Get("Strict-Transport-Security"); got != "max-age=31536000" {
+		t.Fatalf("HSTS = %q", got)
+	}
+	plain := s.client()
+	if rec := plain.signIn(rootPassword); rec.Header().Get("Strict-Transport-Security") != "" || plain.cookies[sessionCookie].Secure {
+		t.Fatalf("plain HTTP: HSTS %q, cookie %+v", rec.Header().Get("Strict-Transport-Security"), plain.cookies[sessionCookie])
 	}
 }
 

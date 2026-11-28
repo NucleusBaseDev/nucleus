@@ -1,7 +1,7 @@
 // Package http is the thin HTTP adapter: routing, the AD-18 error shape,
-// request ids, panic recovery, sessions, CSRF, the sign-in rate limiter, the
-// command route, the embedded web app and the /mcp mount. It holds no domain
-// logic and no SQL.
+// request ids, panic recovery, the AD-33 security headers, sessions, CSRF,
+// the sign-in rate limiter, the command route, the embedded web app and the
+// /mcp mount. It holds no domain logic and no SQL.
 package http
 
 import (
@@ -105,7 +105,30 @@ func New(cfg Config) nethttp.Handler {
 		a.routes(mux)
 		h = a.gate(mux)
 	}
-	return recoverPanics(log, requestID(h))
+	return SecurityHeaders(recoverPanics(log, requestID(h)))
+}
+
+// contentSecurityPolicy is the AD-33 policy. frame-src lists only the video
+// players the editor embeds (AD-35, web/src/editor/schema/model.ts
+// videoTarget).
+const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; " +
+	"connect-src 'self'; img-src 'self' data: blob: https:; " +
+	"frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://www.loom.com; " +
+	"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+// SecurityHeaders sets the AD-33 headers on every response: the CSP,
+// nosniff and no-referrer always, and HSTS when the request came over TLS.
+func SecurityHeaders(next nethttp.Handler) nethttp.Handler {
+	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", contentSecurityPolicy)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		if r.TLS != nil {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // statusFor maps AD-18 codes to HTTP statuses.

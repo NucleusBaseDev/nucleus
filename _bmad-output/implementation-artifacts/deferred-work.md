@@ -40,3 +40,9 @@
 - source_spec: `_bmad-output/specs/spec-nucleus/stories/11-mcp-tools-for-pages-and-issues.md`
   summary: Define and handle the total request size for bulk issue creation.
   evidence: The 8 MiB MCP transport cap can reject a batch of up to 100 individually valid descriptions before the tool can return a structured result; supporting the full theoretical batch size has resource implications.
+- source_spec: `_bmad-output/specs/spec-nucleus/stories/12-https-and-vm-deploy.md`
+  summary: Bound slow request bodies on the public :443 server without cutting /mcp streams.
+  evidence: The :443 server sets only ReadHeaderTimeout and IdleTimeout, so a client can trickle a body up to maxBody for as long as it likes; a server-wide ReadTimeout or WriteTimeout would also end MCP streaming responses, so this needs per-handler deadlines (http.ResponseController).
+- source_spec: `_bmad-output/specs/spec-nucleus/stories/12-https-and-vm-deploy.md`
+  summary: Pin the CSP frame-src hosts to the hosts videoTarget emits.
+  evidence: internal/adapter/http/server.go and web/src/editor/schema/model.ts list the video hosts independently and no test plays a video; unverified drift, settled by a shared fixture checked from both Go and vitest.

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './test.ts'
 import { createFolder, createPage, firstOrg, isPhone, openRail, readPage, readTree, row, uniq, type Doc, type Org } from './kb-helpers.ts'
 
 // Story 6 acceptance: KB folders and pages on the server, autosaved, safe

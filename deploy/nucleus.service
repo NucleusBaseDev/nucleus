@@ -1,0 +1,48 @@
+# Nucleus as a systemd service (installed by deploy/deploy.sh).
+# The domain comes from /etc/nucleus/nucleus.env (NUCLEUS_DOMAIN=...), so this
+# file holds nothing host-specific.
+[Unit]
+Description=Nucleus
+Documentation=https://github.com/NucleusBaseDev/nucleus
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=nucleus
+Group=nucleus
+EnvironmentFile=/etc/nucleus/nucleus.env
+Environment=NUCLEUS_DATA_DIR=/var/lib/nucleus
+# GOMEMLIMIT for a ~1 GB host; MemoryMax is the hard ceiling above it.
+Environment=NUCLEUS_MEMORY_LIMIT=600MiB
+ExecStart=/usr/local/bin/nucleus serve
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+# /var/lib/nucleus, owned by the nucleus user, kept across restarts and
+# upgrades. Certificates are cached in /var/lib/nucleus/certs.
+StateDirectory=nucleus
+StateDirectoryMode=0750
+UMask=0077
+
+# Binding :80 and :443 is the only privilege.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+MemoryMax=800M
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test.ts'
 import { openEditor, type Doc, type Node } from './editor-helpers.ts'
 
 // NFR-5 / delivery gate 2: typing stays smooth on a 10,000-word page with

@@ -1,4 +1,5 @@
-import { test as base, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { test as base } from './test.ts'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, readFileSync, readdirSync, rmSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -83,7 +84,7 @@ export const test = base.extend<{ fresh: Fresh; freshRoot: Fresh }>({
 
 export const ROOT_PASSWORD = 'correct horse battery'
 
-export { expect } from '@playwright/test'
+export { expect } from './test.ts'
 
 /** Signs in through the login form. */
 export async function signInForm(page: Page, password = ROOT_PASSWORD) {

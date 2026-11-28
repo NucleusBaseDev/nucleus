@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test.ts'
 import { openRail } from './kb-helpers.ts'
 
 test('healthz answers ok', async ({ request }) => {

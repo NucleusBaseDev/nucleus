@@ -1,6 +1,7 @@
 package http
 
 import (
+	"crypto/tls"
 	"encoding/json"
 	"log/slog"
 	nethttp "net/http"
@@ -110,5 +111,47 @@ func TestEveryCodeHasStatus(t *testing.T) {
 		if _, ok := statusFor[c]; !ok {
 			t.Errorf("code %s has no HTTP status", c)
 		}
+	}
+}
+
+// AD-33: every response, static, API, error and panic alike, carries the
+// CSP, nosniff and no-referrer; HSTS only over TLS.
+func TestSecurityHeaders(t *testing.T) {
+	h := New(Config{Static: testStatic})
+	for _, p := range []string{"/", "/assets/app-1.js", "/healthz", "/api/v1/nope", "/missing.js", "/mcp"} {
+		for _, overTLS := range []bool{false, true} {
+			req := httptest.NewRequest("GET", p, nil)
+			if overTLS {
+				req.TLS = &tls.ConnectionState{Version: tls.VersionTLS13}
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			hd := rec.Header()
+			csp := hd.Get("Content-Security-Policy")
+			for _, want := range []string{
+				"default-src 'self'", "script-src 'self'", "style-src 'self'", "font-src 'self'", "connect-src 'self'",
+				"img-src 'self' data: blob: https:",
+				"frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://www.loom.com;",
+				"object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
+			} {
+				if !strings.Contains(csp, want) {
+					t.Errorf("GET %s: CSP %q lacks %q", p, csp, want)
+				}
+			}
+			if hd.Get("X-Content-Type-Options") != "nosniff" || hd.Get("Referrer-Policy") != "no-referrer" {
+				t.Errorf("GET %s: nosniff %q, referrer %q", p, hd.Get("X-Content-Type-Options"), hd.Get("Referrer-Policy"))
+			}
+			if hsts := hd.Get("Strict-Transport-Security"); (hsts == "max-age=31536000") != overTLS {
+				t.Errorf("GET %s (tls %v): HSTS %q", p, overTLS, hsts)
+			}
+		}
+	}
+	// A panicking handler's 500 still carries them.
+	rec := httptest.NewRecorder()
+	SecurityHeaders(recoverPanics(slog.New(slog.DiscardHandler), nethttp.HandlerFunc(func(nethttp.ResponseWriter, *nethttp.Request) {
+		panic("boom")
+	}))).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	if rec.Code != 500 || rec.Header().Get("Content-Security-Policy") == "" {
+		t.Fatalf("panic response = %d, CSP %q", rec.Code, rec.Header().Get("Content-Security-Policy"))
 	}
 }
