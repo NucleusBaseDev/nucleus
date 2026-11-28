@@ -158,3 +158,31 @@ body {
     outline-offset: -1px;
   }
 }
+
+/* Pointer focus is optional; keyboard focus remains visible. */
+:root[data-input-modality="pointer"][data-pointer-focus="off"][data-pointer-focused="true"] :focus-visible:not([data-state="open"]),
+:root[data-input-modality="pointer"][data-pointer-focus="off"][data-pointer-focused="true"] .auth-input:has(input:focus-visible),
+:root[data-input-modality="pointer"][data-pointer-focus="off"][data-pointer-focused="true"] .quick-add:has(:focus-visible),
+:root[data-input-modality="pointer"][data-pointer-focus="off"][data-pointer-focused="true"] .wizard-choice:has(:focus-visible) {
+  outline: none;
+}
+:root[data-pointer-focus="on"][data-pointer-focused="true"] :focus {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+@media (forced-colors: active) {
+  :root[data-pointer-focus="on"][data-pointer-focused="true"] :focus { outline-color: Highlight; }
+}
+
+:root[data-input-modality="keyboard"] .nucleus-editor .nucleus-prose:focus-visible,
+:root[data-pointer-focus="on"][data-pointer-focused="true"] .nucleus-editor .nucleus-prose:focus {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+@media (forced-colors: active) {
+  :root[data-input-modality="keyboard"] .nucleus-editor .nucleus-prose:focus-visible,
+  :root[data-pointer-focus="on"][data-pointer-focused="true"] .nucleus-editor .nucleus-prose:focus,
+  .auth-input:has(input:focus-visible),
+  .quick-add:has(:focus-visible),
+  .wizard-choice:has(:focus-visible) { outline-color: Highlight; }
+}

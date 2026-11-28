@@ -64,6 +64,7 @@ export async function getJSON<T>(path: string, signal?: AbortSignal): Promise<T>
     throw new ApiError(0, 'unavailable', 'network error')
   }
   const body: unknown = await res.json().catch(() => undefined)
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
   if (!res.ok) throw failed(res.status, body)
   return body as T
 }
@@ -82,14 +83,17 @@ export type Session = { setupRequired: boolean; user?: SessionUser; csrfToken?: 
 // The session's CSRF synchronizer token, sent on every command (AD-33). It
 // lives in memory only and is replaced by every session read and sign-in.
 let csrfToken: string | undefined
+let csrfGeneration = 0
 
 export function setCsrfToken(token: string | undefined) {
   csrfToken = token
+  csrfGeneration++
 }
 
 export async function getSession(signal?: AbortSignal): Promise<Session> {
+  const generation = csrfGeneration
   const s = await getJSON<Session>('/api/v1/session', signal)
-  setCsrfToken(s.csrfToken)
+  if (!signal?.aborted && generation === csrfGeneration) setCsrfToken(s.csrfToken)
   return s
 }
 

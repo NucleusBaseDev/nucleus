@@ -53,8 +53,10 @@ export const useOrg = (id: string) => useQuery(orgQuery(id))
 
 function signedIn(qc: QueryClient, s: Session | undefined): SessionUser {
   const session: Session = { setupRequired: false, user: s?.user, csrfToken: s?.csrfToken }
+  // Cancel older reads before replacing session state.
+  void qc.cancelQueries({ queryKey: sessionQuery.queryKey, exact: true })
   // Nothing cached for a previous user survives a sign-in.
-  qc.clear()
+  qc.removeQueries({ predicate: (query) => query.queryKey[0] !== 'session' })
   qc.setQueryData(sessionQuery.queryKey, session)
   return s!.user!
 }
@@ -65,9 +67,11 @@ function signedIn(qc: QueryClient, s: Session | undefined): SessionUser {
  * out after signing in again.
  */
 export function forgetSession(qc: QueryClient) {
+  void qc.cancelQueries({ queryKey: sessionQuery.queryKey, exact: true })
   setCsrfToken(undefined)
   kbFor(qc).queue.pause()
-  qc.clear()
+  qc.removeQueries({ predicate: (query) => query.queryKey[0] !== 'session' })
+  qc.setQueryData(sessionQuery.queryKey, { setupRequired: false })
 }
 
 // ---- commands ---------------------------------------------------------------

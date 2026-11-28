@@ -230,6 +230,13 @@ function RailFooter() {
                   )}
                 </Link>
               </DropdownMenu.Item>
+              <DropdownMenu.Item className="menu-item" asChild onClick={(e) => {
+                if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+                leaving.current = true
+                requestHeadingFocus()
+              }}>
+                <Link to="/settings/accessibility" search={{ org: orgId }}>Accessibility</Link>
+              </DropdownMenu.Item>
               <DropdownMenu.Separator className="menu-sep" />
               <DropdownMenu.Item className="menu-item" onSelect={() => void onSignOut()}>
                 <SignOutIcon size={15} /> Sign out

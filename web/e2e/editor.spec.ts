@@ -162,7 +162,7 @@ test.describe('editor', () => {
     await expect(editor.locator('a')).toHaveText('docs')
   })
 
-  test('no toolbar, handle or border shows while typing', async ({ page }) => {
+  test('typing keeps keyboard focus visible without a toolbar, handle or border', async ({ page }) => {
     const editor = await openEditor(page, doc(para('intro'), code('let a = 1'), para('end')))
     await focusEnd(page)
     await page.keyboard.type(' more words')
@@ -172,7 +172,7 @@ test.describe('editor', () => {
       const s = getComputedStyle(el)
       return { outline: s.outlineStyle, border: s.borderStyle, shadow: s.boxShadow }
     })
-    expect(style).toEqual({ outline: 'none', border: 'none', shadow: 'none' })
+    expect(style).toEqual({ outline: 'solid', border: 'none', shadow: 'none' })
     // The custom caret is shown and the native one hidden.
     await expect(page.getByTestId('caret')).toBeVisible()
     await expect(editor).toHaveClass(/has-custom-caret/)

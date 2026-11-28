@@ -3,7 +3,8 @@ import { RouterProvider, type RouterHistory } from '@tanstack/react-router'
 import { MotionConfig } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { onUnauthenticated } from './data/client'
-import { createQueryClient, forgetSession } from './data/queries'
+import { usePointerFocus } from './data/preferences'
+import { createQueryClient, forgetSession, useSession } from './data/queries'
 import { createAppRouter } from './router'
 import { Announcer } from './ui/Announcer'
 
@@ -20,10 +21,61 @@ export function App({ history, queryClient }: { history?: RouterHistory; queryCl
   }, [qc, router])
   return (
     <QueryClientProvider client={qc}>
+      <PreferenceFocus />
       <MotionConfig reducedMotion="user">
         <RouterProvider router={router} />
         <Announcer />
       </MotionConfig>
     </QueryClientProvider>
   )
+}
+
+function PreferenceFocus() {
+  const session = useSession()
+  const preference = usePointerFocus(session.data?.user?.id)
+  useEffect(() => {
+    document.documentElement.dataset.pointerFocus = !preference.isError && preference.data?.enabled ? 'on' : 'off'
+    return () => { delete document.documentElement.dataset.pointerFocus }
+  }, [preference.data?.enabled, preference.isError, session.data?.user?.id])
+  useEffect(() => {
+    let pointerTarget: EventTarget | null = null
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const clearFocus = () => { delete document.documentElement.dataset.pointerFocused }
+    const markPointerFocus = () => {
+      document.documentElement.dataset.pointerFocused = 'true'
+      document.documentElement.dataset.inputModality = 'pointer'
+    }
+    const pointer = (event: PointerEvent) => {
+      pointerTarget = event.target
+      if (pointerTarget instanceof Element && (pointerTarget === document.activeElement || document.activeElement?.contains(pointerTarget))) {
+        markPointerFocus()
+      }
+      clearTimeout(timer)
+      timer = setTimeout(() => { pointerTarget = null }, 0)
+    }
+    const focus = (event: FocusEvent) => {
+      clearFocus()
+      if (pointerTarget instanceof Element && event.target instanceof Element &&
+          (pointerTarget === event.target || pointerTarget.contains(event.target) || event.target.contains(pointerTarget))) {
+        markPointerFocus()
+      }
+    }
+    const keyboard = () => {
+      pointerTarget = null
+      clearFocus()
+      document.documentElement.dataset.inputModality = 'keyboard'
+    }
+    document.addEventListener('pointerdown', pointer, true)
+    document.addEventListener('focusin', focus, true)
+    document.addEventListener('keydown', keyboard, true)
+    return () => {
+      clearTimeout(timer)
+      clearFocus()
+      document.removeEventListener('pointerdown', pointer, true)
+      document.removeEventListener('focusin', focus, true)
+      document.removeEventListener('keydown', keyboard, true)
+      delete document.documentElement.dataset.inputModality
+    }
+  }, [])
+  return null
 }

@@ -23,6 +23,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/links"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/settings"
 )
 
 // dist is the Vite build output (make web). The .gitkeep keeps the embed
@@ -50,7 +51,8 @@ type Config struct {
 	// Links serves backlinks, issue links and the title index; optional.
 	Links *links.Reader
 	// History serves version lists and previews; optional.
-	History *history.Reader
+	History  *history.Reader
+	Settings *settings.Reader
 	// Seen receives session use (the AD-30 side-effect sink); optional.
 	Seen SessionRecorder
 	// MCP serves /mcp behind the setup gate (internal/adapter/mcp, which
@@ -101,7 +103,7 @@ func New(cfg Config) nethttp.Handler {
 		if now == nil {
 			now = time.Now
 		}
-		a := &api{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links, history: cfg.History, seen: cfg.Seen, log: log, now: now, limit: newLimiter()}
+		a := &api{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links, history: cfg.History, settings: cfg.Settings, seen: cfg.Seen, log: log, now: now, limit: newLimiter()}
 		a.routes(mux)
 		h = a.gate(mux)
 	}

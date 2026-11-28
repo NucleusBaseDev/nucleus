@@ -24,6 +24,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/links"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/settings"
 	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite"
 )
 
@@ -75,11 +76,12 @@ func newServer(t *testing.T, envPassword string) *server {
 	s := &server{t: t, dir: dir, m: m, d: d, logs: logs, token: tok, clock: time.Now().UTC(), seen: &seenRec{}}
 	s.h = New(Config{
 		Logger: log, Static: testStatic, Dispatcher: d, Org: org.NewReader(st), Seen: s.seen,
-		KB:      kb.NewReader(sqlite.NewKBStore(m)),
-		Issues:  issues.NewReader(sqlite.NewIssuesStore(m)),
-		Links:   links.NewReader(sqlite.NewLinksStore(m)),
-		History: history.NewReader(sqlite.NewHistoryStore(m)),
-		Now:     func() time.Time { return s.clock },
+		KB:       kb.NewReader(sqlite.NewKBStore(m)),
+		Issues:   issues.NewReader(sqlite.NewIssuesStore(m)),
+		Links:    links.NewReader(sqlite.NewLinksStore(m)),
+		History:  history.NewReader(sqlite.NewHistoryStore(m)),
+		Settings: settings.NewReader(sqlite.NewSettingsStore(m)),
+		Now:      func() time.Time { return s.clock },
 	})
 	return s
 }

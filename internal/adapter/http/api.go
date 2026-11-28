@@ -25,6 +25,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/links"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/settings"
 )
 
 // Dispatcher runs commands (pipeline.Dispatcher).
@@ -47,22 +48,26 @@ const (
 // CSRF, the sign-in rate limiter, reads and
 // POST /api/v1/cmd/<module>.<Command> (AD-18, AD-33).
 type api struct {
-	d       Dispatcher
-	org     *org.Reader
-	kb      *kb.Reader
-	issues  *issues.Reader
-	links   *links.Reader
-	history *history.Reader
-	seen    SessionRecorder
-	log     *slog.Logger
-	now     func() time.Time
-	limit   *limiter
+	d        Dispatcher
+	org      *org.Reader
+	kb       *kb.Reader
+	issues   *issues.Reader
+	links    *links.Reader
+	history  *history.Reader
+	settings *settings.Reader
+	seen     SessionRecorder
+	log      *slog.Logger
+	now      func() time.Time
+	limit    *limiter
 }
 
 func (a *api) routes(mux *nethttp.ServeMux) {
 	mux.HandleFunc("GET /api/v1/session", a.getSession)
 	mux.HandleFunc("GET /api/v1/orgs", a.withSession(a.listOrgs))
 	mux.HandleFunc("GET /api/v1/orgs/{orgId}", a.withSession(a.getOrg))
+	if a.settings != nil {
+		mux.HandleFunc("GET /api/v1/settings/pointer-focus", a.withSession(a.getPointerFocus))
+	}
 	mux.HandleFunc("GET /api/v1/tokens", a.withSession(a.listTokens))
 	mux.HandleFunc("POST /api/v1/cmd/{name}", a.command)
 	if a.kb != nil {
@@ -107,6 +112,15 @@ func (a *api) gate(next nethttp.Handler) nethttp.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (a *api) getPointerFocus(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	enabled, err := a.settings.User(r.Context(), s.info.Actor())
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, map[string]bool{"enabled": enabled})
 }
 
 // ---- sessions ---------------------------------------------------------------

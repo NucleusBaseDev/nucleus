@@ -53,8 +53,8 @@ var allowed = map[string][]string{
 	// composition root: it opens the store, builds the Dispatcher and starts
 	// the side-effect sink (AD-30) it hands to the adapters, and starts the
 	// scheduler (AD-25) with the pruning jobs it wires to the store.
-	"main":     {"http", "mcp", "cli", "domain", "store", "pipeline", "sideeffect", "jobs"},
-	"http":     {"pipeline", "domain", "events"},
+	"main":     {"http", "mcp", "cli", "domain", "store", "pipeline", "sideeffect", "jobs", "settings"},
+	"http":     {"pipeline", "domain", "events", "settings"},
 	"mcp":      {"pipeline", "domain"},
 	"cli":      {"pipeline"},
 	"domain":   {"pipeline", "access", "settings", "doc"},
@@ -63,8 +63,8 @@ var allowed = map[string][]string{
 	"jobs":     {"pipeline", "domain"},
 	"events":   {"pipeline", "domain", "access"},
 	// STORE -.implements.-> PORT.
-	"store":      {"pipeline", "domain"},
-	"settings":   nil,
+	"store":      {"pipeline", "domain", "settings"},
+	"settings":   {"pipeline", "access"},
 	"doc":        nil,
 	"sideeffect": nil,
 	"archtest":   nil,

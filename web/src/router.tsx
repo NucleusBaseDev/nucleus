@@ -17,6 +17,7 @@ import { ProjectScreen } from './features/issues/ProjectScreen'
 import { KbLanding, KbLayout } from './features/kb/KbLayout'
 import { PageScreen } from './features/kb/PageScreen'
 import { SettingsFrame } from './features/settings/SettingsFrame'
+import { AccessibilityScreen } from './features/settings/AccessibilityScreen'
 import { TokensScreen } from './features/settings/TokensScreen'
 import { LoadError } from './ui/LoadError'
 import { Shell } from './ui/Shell'
@@ -129,6 +130,16 @@ const tokensRoute = createRoute({
   },
 })
 
+const accessibilityRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/settings/accessibility',
+  validateSearch: (s: Record<string, unknown>): { org?: string } => (typeof s.org === 'string' ? { org: s.org } : {}),
+  component: function AccessibilityRoute() {
+    const { org } = accessibilityRoute.useSearch()
+    return <SettingsFrame orgId={org}><AccessibilityScreen /></SettingsFrame>
+  },
+})
+
 // Inside an organization: the rail with the KB tree beside the content box.
 const orgRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -191,6 +202,7 @@ const routeTree = rootRoute.addChildren([
     shellRoute.addChildren([indexRoute]),
     editorRoute,
     tokensRoute,
+    accessibilityRoute,
     orgRoute.addChildren([orgIndexRoute, pageRoute, projectRoute, issueRoute]),
   ]),
 ])

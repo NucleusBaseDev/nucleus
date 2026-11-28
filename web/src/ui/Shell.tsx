@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { announce } from './announce'
 import { useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { motion, useReducedMotion } from 'motion/react'
 import { Separator } from 'radix-ui'
 import { useHealth, useSession, signOut } from '../data/queries'
@@ -61,6 +61,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span className="account-name" data-testid="account-name">
                   @{user.username}
                 </span>
+                <Link to="/settings/accessibility" search={{}} className="btn-ghost">Accessibility</Link>
                 <button type="button" className="btn-ghost" onClick={onSignOut} aria-describedby={signOutError ? 'sign-out-error' : undefined}>
                   Sign out
                 </button>

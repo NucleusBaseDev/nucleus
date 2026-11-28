@@ -30,6 +30,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/links"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/settings"
 	"github.com/NucleusBaseDev/nucleus/internal/sideeffect"
 	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite"
 )
@@ -290,10 +291,11 @@ func serve(args []string, stdout, stderr io.Writer) error {
 	linksReader := links.NewReader(sqlite.NewLinksStore(store))
 	handler := httpadapter.New(httpadapter.Config{
 		Logger: log, Dispatcher: d, Org: orgReader, Seen: sink,
-		KB:      kbReader,
-		Issues:  issuesReader,
-		Links:   linksReader,
-		History: history.NewReader(sqlite.NewHistoryStore(store)),
+		KB:       kbReader,
+		Issues:   issuesReader,
+		Links:    linksReader,
+		History:  history.NewReader(sqlite.NewHistoryStore(store)),
+		Settings: settings.NewReader(sqlite.NewSettingsStore(store)),
 		MCP: mcpadapter.New(mcpadapter.Config{
 			Logger: log, Dispatcher: d, Org: orgReader, KB: kbReader, Issues: issuesReader, Links: linksReader,
 			Used: sink, Version: version,

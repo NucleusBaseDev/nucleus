@@ -389,7 +389,7 @@ kbd {
   color: var(--muted);
 }
 
-.quick-add:focus-within {
+.quick-add:has(:focus-visible) {
   outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
