@@ -2,7 +2,7 @@
 title: 'Backup and restore commands'
 type: 'feature'
 created: '2026-11-29'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'a5d6beea37d27868fa42c43f7da512d4a15d3218'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -76,7 +76,7 @@ context:
 - [x] Go tests -- every matrix row, including a backup taken while a goroutine keeps writing through the pipeline, followed by a restore and checks of counts and `integrity_check`.
 - [x] `deploy/backup.sh`, `deploy/backup.ps1` -- the helpers as specified.
 - [x] `README.md` -- the "Back up" section: replace the cp steps with the helpers, the set format and the restore steps.
-- [ ] VM -- deploy with `deploy/deploy.sh`, then run `deploy/backup.sh` to the owner's backup folder (given out of band). Record the result in Implementation Notes.
+- [x] VM -- deploy with `deploy/deploy.sh`, then run `deploy/backup.sh` to the owner's backup folder (given out of band). Record the result in Implementation Notes.
 
 **Acceptance Criteria:**
 - Given production is serving, when the owner runs `deploy/backup.sh <target> <dest>`, then a verified set appears under `<dest>/<date-time>/`, the VM keeps no copy, and the site keeps answering throughout.
@@ -105,6 +105,7 @@ context:
 - `manifest.json` is written one field per line without HTML escaping, so `backup.sh` reads it with `awk` (no `jq`); `backup.ps1` uses `ConvertFrom-Json` and `Get-FileHash`. A helper removes a local copy that fails verification, and keeps a verified one even if deleting the VM copy fails (it says so and exits 1).
 - Verified locally: `make lint`, `make test`, `make build`, `make e2e` (176 passed), `bash -n deploy/backup.sh`, race runs of the new tests, and `backup.sh` under bash 3.2 against shimmed `ssh`/`scp`/`sudo` with `serve` running (ok, tampered copy refused and removed, remote failure cleans the temp folder, shasum and sha256sum paths). `backup.ps1` is not run here (no PowerShell).
 - Open: the VM task (deploy, then `deploy/backup.sh` to the owner's folder) needs the owner's go and backup folder.
+- **Production run (2026-11-29):** deployed `93a1b96` with `deploy/deploy.sh`, then `deploy/backup.sh` took set `2026-11-28_20-09-33` (UTC) while serving: 60/60 health checks answered 200 during the run, 4 files verified against the manifest, no temp folder left on the VM. Restored into an empty scratch folder: `integrity_check` ok on every file, the owner's user, the org "Vipin Personal", 8 pages, 2 folders and 8 versions present, and `serve` on the restored folder answered `/healthz`. The scratch copy was deleted. `backup.ps1` is still to be run by the owner on Windows.
 
 ## Spec Change Log
 
