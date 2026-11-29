@@ -186,3 +186,12 @@ body {
   .quick-add:has(:focus-visible),
   .wizard-choice:has(:focus-visible) { outline-color: Highlight; }
 }
+
+/* An inset marker identifies keyboard and preferred pointer focus without boxing the editing area. */
+:root[data-input-modality="keyboard"] .nucleus-editor .nucleus-prose:focus-visible,
+:root[data-pointer-focus="on"][data-pointer-focused="true"] .nucleus-editor .nucleus-prose:focus { outline: none; border-left: 2px solid var(--focus-ring); padding-left: 6px; }
+:root[data-pointer-focus="on"][data-pointer-focused="true"] .page-title-input:focus,
+:root[data-pointer-focus="on"][data-pointer-focused="true"] .issue-title-input:focus { outline: none; text-decoration: underline; text-decoration-color: var(--focus-ring); }
+
+:root[data-input-modality="pointer"][data-pointer-focus="off"][data-pointer-focused="true"] .page-title-input:focus-visible,
+:root[data-input-modality="pointer"][data-pointer-focus="off"][data-pointer-focused="true"] .issue-title-input:focus-visible { text-decoration: none; }

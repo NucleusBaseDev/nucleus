@@ -1042,7 +1042,7 @@ func TestLinkPage(t *testing.T) {
 func TestPagination(t *testing.T) {
 	s := newSpace(t)
 	f := s.folder(s.home, "Many")
-	long := strings.Repeat("n", 150)
+	long := strings.Repeat("n", 42)
 	var folders, pages []string
 	for i := range 120 {
 		folders = append(folders, s.folder(f, fmt.Sprintf("%03d %s", i, long)))

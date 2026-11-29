@@ -10,7 +10,7 @@ import type { Doc } from '../../editor/schema/model'
 import { announce } from '../../ui/announce'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { ArrowLeftIcon, ChevronDownIcon } from '../../ui/icons'
-import { useShortcuts } from '../../ui/shortcuts'
+import { usePanelShortcut, useShortcuts } from '../../ui/shortcuts'
 import { StatusIcon } from '../../ui/StatusIcon'
 import { useIsPhone } from '../../ui/useIsPhone'
 import { HistoryPanel, VersionControls } from '../history/HistoryPanel'
@@ -65,8 +65,11 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
   const phone = useIsPhone()
   const { model } = useIssueList(orgId, project.id)
   const heading = useRef<HTMLHeadingElement>(null)
+  const [sideVisible, setSideVisible] = useState(true)
+  usePanelShortcut('r', () => setSideVisible((v) => !v))
   const [statusOpen, setStatusOpen] = useState(false)
   const [statusError, setStatusError] = useState<string | null>(null)
+  const detail = useIssueDetail(orgId, issue.id)
   const status = project.statuses?.find((s) => s.id === issue.statusId)
   // The description's autosave flush, registered by IssueDescription: ⌘S and Restore run it first.
   const flushRef = useRef<() => void>(() => {})
@@ -129,6 +132,7 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
   return (
     <article className="issue-view" data-testid="issue-view" aria-labelledby="issue-title">
       <div className="issue-top">
+        <button type="button" className="version-btn" aria-expanded={sideVisible} aria-keyshortcuts="Meta+Alt+Shift+R Control+Alt+Shift+R" onClick={() => setSideVisible((x) => !x)}>{sideVisible ? "Hide side panel" : "Show side panel"}</button>
         <button type="button" className="btn-ghost btn-small issue-back" onClick={back} data-testid="issue-back">
           <ArrowLeftIcon size={15} /> Back <kbd aria-hidden="true">Esc</kbd>
         </button>
@@ -158,7 +162,7 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
         </span>
       </div>
 
-      <div className="issue-layout">
+      <div className="issue-layout" data-side-hidden={!sideVisible || undefined}>
         <div className="issue-main">
           <p className="issue-keyline">
             <ProjectTile projectId={project.id} size={16} />
@@ -166,7 +170,7 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
           </p>
           <IssueTitle issue={issue} heading={heading} />
           <IssueMeta issue={issue} />
-          {phone && (
+          {phone && sideVisible && (
             <Attributes
               issue={issue}
               project={project}
@@ -179,20 +183,21 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
             />
           )}
           {v.note && <RestoreNote v={v} />}
-          {v.previewId ? (
-            <VersionPreview orgId={orgId} kind="issue" itemId={issue.id} v={v} />
-          ) : (
-            <IssueDescription key={descKey} issueId={issue.id} v={v} flushRef={flushRef} confirmed={confirmed} />
+          {v.previewId && detail && (
+            <VersionPreview orgId={orgId} kind="issue" itemId={issue.id} v={v} current={{ name: issue.title, tree: detail.description, attributes: { title: issue.title, statusId: issue.statusId } }} />
           )}
+          <div hidden={!!v.previewId}>
+            <IssueDescription key={descKey} issueId={issue.id} v={v} flushRef={flushRef} confirmed={confirmed} />
+          </div>
           {issue.key && !issue.pending && !issue.failed && <LinkedPages orgId={orgId} issueId={issue.id} />}
-          {phone && v.open && confirmed && <HistoryPanel orgId={orgId} kind="issue" itemId={issue.id} v={v} />}
+          {phone && sideVisible && v.open && confirmed && <HistoryPanel orgId={orgId} kind="issue" itemId={issue.id} v={v} />}
         </div>
-        {!phone && v.open && confirmed && (
+        {!phone && sideVisible && v.open && confirmed && (
           <div className="issue-side">
             <HistoryPanel orgId={orgId} kind="issue" itemId={issue.id} v={v} />
           </div>
         )}
-        {!phone && !(v.open && confirmed) && (
+        {!phone && sideVisible && !(v.open && confirmed) && (
           <aside className="issue-side" aria-label="Attributes">
             <Attributes
               issue={issue}

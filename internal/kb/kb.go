@@ -44,7 +44,7 @@ const (
 )
 
 // MaxNameLen is the longest folder or page name, in characters.
-const MaxNameLen = 200
+const MaxNameLen = 50
 
 // MaxPurposeLen is the longest folder purpose, in characters.
 const MaxPurposeLen = 500

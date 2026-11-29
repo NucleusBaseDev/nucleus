@@ -3,6 +3,7 @@ import { Dialog } from 'radix-ui'
 import { useState, type ReactNode } from 'react'
 import { CloseIcon, MenuIcon } from './icons'
 import { Lockup } from './Logo'
+import { usePanelShortcut } from './shortcuts'
 import { useIsPhone } from './useIsPhone'
 import './frame.css'
 
@@ -17,6 +18,8 @@ export function AppFrame({ rail, header, children }: { rail: ReactNode; header?:
   const path = useRouterState({ select: (s) => s.location.pathname })
   // The sheet is open for the screen it was opened on: navigating closes it.
   const [openOn, setOpenOn] = useState<string | null>(null)
+  const [railVisible, setRailVisible] = useState(true)
+  usePanelShortcut('l', () => phone ? setOpenOn((v) => v === path ? null : path) : setRailVisible((v) => !v))
   const open = openOn === path
   const setOpen = (o: boolean) => setOpenOn(o ? path : null)
 
@@ -70,14 +73,15 @@ export function AppFrame({ rail, header, children }: { rail: ReactNode; header?:
   }
 
   return (
-    <div className="frame">
+    <div className="frame" data-rail-hidden={!railVisible || undefined}>
       <a className="skip-link" href="#content">
         Skip to content
       </a>
-      <nav className="rail" aria-label="Workspace">
+      <nav className="rail" aria-label="Workspace" hidden={!railVisible}>
         <div className="rail-body">{rail}</div>
       </nav>
       <main className="content-box" id="content" tabIndex={-1}>
+        <button type="button" className="frame-rail-toggle" aria-label={railVisible ? "Hide navigation" : "Show navigation"} aria-expanded={railVisible} aria-keyshortcuts="Meta+Alt+Shift+L Control+Alt+Shift+L" onClick={() => setRailVisible((v) => !v)}>{railVisible ? "‹" : "›"}</button>
         {children}
       </main>
     </div>

@@ -170,9 +170,9 @@ test.describe('editor', () => {
     expect(await visibleHandles(page)).toBe(0)
     const style = await editor.evaluate((el) => {
       const s = getComputedStyle(el)
-      return { outline: s.outlineStyle, border: s.borderStyle, shadow: s.boxShadow }
+      return { outline: s.outlineStyle, marker: s.borderLeftStyle, shadow: s.boxShadow }
     })
-    expect(style).toEqual({ outline: 'solid', border: 'none', shadow: 'none' })
+    expect(style).toEqual({ outline: 'none', marker: 'solid', shadow: 'none' })
     // The custom caret is shown and the native one hidden.
     await expect(page.getByTestId('caret')).toBeVisible()
     await expect(editor).toHaveClass(/has-custom-caret/)

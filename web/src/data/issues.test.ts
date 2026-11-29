@@ -300,6 +300,8 @@ describe('issue rules', () => {
     expect(titleProblem('  ')).not.toBeNull()
     expect(titleProblem('x'.repeat(501))).not.toBeNull()
     expect(titleProblem('Fix login')).toBeNull()
+    expect(titleProblem('😀'.repeat(50))).toBeNull()
+    expect(titleProblem('😀'.repeat(51))).not.toBeNull()
     // Trimmed like the server, U+0085 included.
     expect(titleProblem('\u0085 \u0085')).not.toBeNull()
     expect(issuesErrorCopy({ code: 'too_large' })).toBe('This description is too large to save.')

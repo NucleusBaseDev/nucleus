@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"golang.org/x/text/unicode/norm"
 )
 
 // Page attributes kept in a version (AD-11). A restore puts back the name
@@ -52,10 +53,18 @@ func (versioned) RestoreCommands(orgID, id string, cur, target pipeline.Snapshot
 			"orgId": orgID, "pageId": id, "baseContentRevision": cur.ContentRevision, "content": target.Tree,
 		}})
 	}
-	if name, ok := target.Attributes[AttrName].(string); ok && name != "" && name != cur.Attributes[AttrName] {
-		out = append(out, pipeline.SubCommand{Field: AttrName, Name: CmdRenamePage, Payload: map[string]any{
-			"orgId": orgID, "pageId": id, "name": name,
-		}})
+	if name, ok := target.Attributes[AttrName].(string); ok && name != "" {
+		// Old snapshots retain their original value; current writes must obey
+		// the limit. A conflicting page rename is skipped by the restore pipeline.
+		chars := []rune(norm.NFC.String(name))
+		if len(chars) > MaxNameLen {
+			name = string(chars[:MaxNameLen])
+		}
+		if name != cur.Attributes[AttrName] {
+			out = append(out, pipeline.SubCommand{Field: AttrName, Name: CmdRenamePage, Payload: map[string]any{
+				"orgId": orgID, "pageId": id, "name": name,
+			}})
+		}
 	}
 	return out
 }

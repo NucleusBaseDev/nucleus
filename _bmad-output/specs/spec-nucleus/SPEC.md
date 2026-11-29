@@ -142,3 +142,12 @@ sources:
 - **OQ6:** When to add off-host backups? v1 keeps backups on the host only. The future target is S3-compatible storage, configured through environment variables or instance settings; which one is not yet decided. Until then, losing the host loses every backup.
 - **OQ9:** Should members of other organizations be told that root can read their content? Stays open for v1.
 - UX and visual open questions (E2–E19, D3–D23) stay in EXPERIENCE.md and DESIGN.md.
+
+## Owner updates — content names and layout
+
+- FEN-2: Page titles, folder names and issue titles are limited to 50 characters. Existing longer names are shortened to their first 50 characters. When sibling names collide, append `1`, `2`, and so on, shortening the prefix by the number of digits and skipping occupied names.
+- FEN-3: Page headings wrap within their available width. A truncated folder name reveals its full text on hover and remains accessible from the keyboard and to screen readers.
+- FEN-4: Independent buttons and shortcuts toggle the left navigation and right panel. Use Cmd+Option+Shift+L/R on macOS and Ctrl+Alt+Shift+L/R elsewhere; retain Cmd/Ctrl+B for bold.
+- FEN-5: Page and issue tables can expand beyond the normal text width to use the available main-content area, with local horizontal scrolling when necessary. Ordinary text keeps its readable width.
+- FEN-6: The page and issue history view shows differences between a selected version and the current version by default, with an option to compare against another historical version.
+- FEN-7: Do not surround the page or issue title or main editing area with a green box while typing; keep the caret and a usable keyboard-focus indication.

@@ -50,7 +50,7 @@ const PriorityNone = "none"
 // Limits.
 const (
 	MaxProjectNameLen = 200
-	MaxTitleLen       = 500
+	MaxTitleLen       = 50
 	// MaxContentBytes caps an issue description's canonical tree.
 	MaxContentBytes = 2 << 20
 	// MaxBatch is the most issues one CreateIssues makes.

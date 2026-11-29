@@ -852,3 +852,7 @@ button.attr-chip {
     box-shadow: none;
   }
 }
+
+.issue-layout[data-side-hidden] { grid-template-columns: minmax(0, 1fr); }
+.issue-main > :not(.nucleus-editor):not(:has(.nucleus-editor)):not([hidden]) { max-width: var(--spacing-readable-width); }
+.issue-title-input:focus-visible { outline: none; text-decoration: underline; text-decoration-color: var(--focus-ring); text-underline-offset: 0.15em; }

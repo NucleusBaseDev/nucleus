@@ -36,12 +36,12 @@ export const kbKeys = {
 
 export const EMPTY_DOC: Doc = { schemaVersion: 1, content: [] }
 
-/** Folder or page names: trimmed, 1–200 characters, no "/". */
+/** Folder or page names: trimmed, 1–50 characters, no "/". */
 export function nameProblem(name: string): string | null {
   const t = name.normalize('NFC').replace(/^[\s\p{Cf}]+|[\s\p{Cf}]+$/gu, '')
   const n = [...t].length
   if (n === 0) return 'Give it a name.'
-  if (n > 200) return 'Names can be up to 200 characters.'
+  if (n > 50) return 'Names can be up to 50 characters.'
   if (t.includes('/')) return 'Names can’t contain “/”.'
   if (/\p{Cc}/u.test(t)) return 'Names can’t contain line breaks or control characters.'
   return null
@@ -72,7 +72,7 @@ export function kbErrorCopy(err: { code: string; details?: Record<string, unknow
       if (reason === 'name_control') return 'Names can’t contain line breaks or control characters.'
       if (reason === 'purpose_long') return `Purpose can be up to ${MAX_PURPOSE} characters.`
       if (reason === 'purpose_control') return 'Purpose is one line, without control characters.'
-      if (typeof reason === 'string' && reason.startsWith('name_')) return 'Names need 1–200 characters and no “/”.'
+      if (typeof reason === 'string' && reason.startsWith('name_')) return 'Names need 1–50 characters and no “/”.'
       if (reason === 'content') return 'This page has content that can’t be saved.'
       return 'That change isn’t valid.'
     case 'not_found':

@@ -1,6 +1,8 @@
 package history_test
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -488,6 +490,51 @@ func TestRestorePageNameTakenIsSkipped(t *testing.T) {
 	}
 }
 
+// Legacy snapshots remain readable, and their shortened restore names still
+// go through the ordinary collision check without blocking content restore.
+func TestRestoreLegacyPageNameCollisionKeepsNameAndHistory(t *testing.T) {
+	e := newEnv(t)
+	p := e.page("Current")
+	original := strings.Repeat("界", 51)
+	e.page(strings.Repeat("界", 50))
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	raw, err := json.Marshal(map[string]any{"tree": docOf("old content"), "attributes": map[string]any{"name": original}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := zw.Write(raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	tx, err := e.m.Begin(ctx, pipeline.OrgFile(e.org))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := tx.Port(history.PortHistory).(history.Port).Insert(ctx, history.Version{ID: id(), ItemKind: "page", ItemID: p, Kind: history.KindSave, AuthorID: org.RootUserID, AuthorLabel: "Vipin", CreatedAt: time.Now().UTC()}, buf.Bytes())
+	if err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	r := restored(t, e.must(root, history.CmdRestoreVersion, map[string]any{"itemKind": "page", "itemId": p, "versionId": v.ID, "baseRevision": e.revision("page", p)}))
+	if len(r.Skipped) != 1 || r.Skipped[0].Field != "name" || r.Skipped[0].Reason != "name_taken" {
+		t.Fatalf("skipped = %+v", r.Skipped)
+	}
+	got := e.readPage(p)
+	if got.Name != "Current" || text(t, got.Content) != "old content" {
+		t.Fatalf("page = %+v", got)
+	}
+	if got := e.preview("page", p, v.ID).Attributes["name"]; got != original {
+		t.Fatalf("legacy name changed: %v", got)
+	}
+}
+
 func (e *env) project() issues.ProjectResult {
 	e.t.Helper()
 	raw := e.must(root, issues.CmdCreateProject, map[string]any{"projectId": id(), "workspaceId": e.ws, "name": "Build", "keyPrefix": "BLD"})
@@ -732,14 +779,14 @@ func TestRestoreRefusedFieldThenAcceptedFieldBumpsOnce(t *testing.T) {
 	i := e.issue(pr.ID)
 	cur := e.readIssue(i.Key)
 	other := pr.Statuses[len(pr.Statuses)-1].ID
-	// The title is refused (too long), the status is put back.
+	// The title is refused (a control character), the status is put back.
 	vid := e.insertVersion("issue", i.ID, pipeline.Snapshot{
 		Tree:       cur.Description,
-		Attributes: map[string]any{issues.AttrTitle: strings.Repeat("x", issues.MaxTitleLen+1), issues.AttrStatusID: other},
+		Attributes: map[string]any{issues.AttrTitle: "invalid\x00title", issues.AttrStatusID: other},
 	})
 	r := restored(t, e.must(root, history.CmdRestoreVersion, map[string]any{"itemKind": "issue", "itemId": i.ID, "versionId": vid, "baseRevision": cur.Revision}))
 	got := e.readIssue(i.Key)
-	if len(r.Skipped) != 1 || r.Skipped[0].Field != "title" || got.StatusID != other || got.Revision != cur.Revision+1 {
+	if len(r.Skipped) != 1 || r.Skipped[0].Field != "title" || r.Skipped[0].Reason != "title_control" || got.Title != cur.Title || got.StatusID != other || got.Revision != cur.Revision+1 {
 		t.Fatalf("restore = %+v, issue rev %d -> %d", r, cur.Revision, got.Revision)
 	}
 }

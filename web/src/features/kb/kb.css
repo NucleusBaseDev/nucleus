@@ -803,3 +803,22 @@
     outline: 1px solid CanvasText;
   }
 }
+
+.page-title { display: grid; }
+.page-title-input, .page-title-sizer { grid-area: 1 / 1; font: inherit; letter-spacing: inherit; line-height: inherit; overflow-wrap: anywhere; white-space: pre-wrap; }
+.page-title-input { overflow: hidden; resize: none; }
+.page-title-sizer { visibility: hidden; font-family: var(--font-title); font-size: var(--type-display-page-size); font-weight: var(--type-display-page-weight); letter-spacing: var(--type-display-page-tracking); line-height: var(--type-display-page-line); padding: 0 0 0.08em; }
+.page-title-input:focus-visible { outline: none; text-decoration: underline; text-decoration-color: var(--focus-ring); text-underline-offset: 0.15em; }
+
+.tree-tooltip {
+  background: var(--box);
+  border: 1px solid var(--hairline);
+  border-radius: var(--rounded-control);
+  box-shadow: var(--shadow-box);
+  max-width: min(240px, calc(100vw - 16px));
+  overflow-wrap: anywhere;
+  padding: 4px 8px;
+  pointer-events: none;
+  position: fixed;
+  z-index: 1000;
+}

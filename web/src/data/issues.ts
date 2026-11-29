@@ -105,13 +105,13 @@ export function suggestPrefix(name: string): string {
   return out.slice(0, 10)
 }
 
-/** Issue titles: trimmed, 1–500 characters, no control characters. */
+/** Issue titles: trimmed, 1–50 characters, no control characters. */
 export function titleProblem(title: string): string | null {
   // Trimmed like the server (Go unicode.IsSpace includes U+0085).
   const t = title.normalize('NFC').replace(/^[\s\u0085\p{Cf}]+|[\s\u0085\p{Cf}]+$/gu, '')
   const n = [...t].length
   if (n === 0) return 'Give it a title.'
-  if (n > 500) return 'Titles can be up to 500 characters.'
+  if (n > 50) return 'Titles can be up to 50 characters.'
   if (/\p{Cc}/u.test(t)) return 'Titles can’t contain line breaks or control characters.'
   return null
 }
@@ -126,7 +126,7 @@ export function issuesErrorCopy(err: { code: string; details?: Record<string, un
     case 'validation':
       if (reason === 'status') return 'That status isn’t one of this project’s.'
       if (reason === 'prefix_invalid') return 'Use 2–10 letters A–Z and digits, starting with a letter.'
-      if (typeof reason === 'string' && reason.startsWith('title_')) return 'Titles need 1–500 characters.'
+      if (typeof reason === 'string' && reason.startsWith('title_')) return 'Titles need 1–50 characters.'
       if (typeof reason === 'string' && reason.startsWith('name_')) return 'Names need 1–200 characters.'
       if (reason === 'content') return 'This description has content that can’t be saved.'
       return 'That change isn’t valid.'

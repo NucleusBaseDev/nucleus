@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test'
 // app. Every story's acceptance tests run in both projects (AD-26).
 const port = Number(process.env.NUCLEUS_E2E_PORT ?? 7071)
 const baseURL = `http://127.0.0.1:${port}`
-const dataDir = '../test-results/e2e-data'
+const dataDir = process.env.NUCLEUS_E2E_DATA_DIR ?? '../test-results/e2e-data'
 // The shared server starts with root's password from the environment; specs
 // that need a first start (setup token) or their own rate limiter start a
 // fresh server (e2e/fresh-server.ts).

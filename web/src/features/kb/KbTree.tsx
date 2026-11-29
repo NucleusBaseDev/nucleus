@@ -1,4 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
+import { createPortal } from 'react-dom'
 import { DropdownMenu } from 'radix-ui'
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { Tag } from '../../data/client'
@@ -55,6 +56,17 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
   const navigate = useNavigate()
   const rows = useMemo(() => visibleRows(model, ui.expanded), [model, ui.expanded])
   const host = useRef<HTMLDivElement>(null)
+  const [tooltip, setTooltip] = useState<{ name: string; left: number; top: number } | null>(null)
+  useEffect(() => {
+    const hide = () => setTooltip(null)
+    window.addEventListener('scroll', hide, true)
+    window.addEventListener('resize', hide)
+    return () => { window.removeEventListener('scroll', hide, true); window.removeEventListener('resize', hide) }
+  }, [])
+  const showTooltip = (name: string, el: HTMLElement) => {
+    const rect = el.getBoundingClientRect()
+    setTooltip({ name, left: Math.max(8, Math.min(rect.right + 8, window.innerWidth - 248)), top: Math.max(8, Math.min(rect.top, window.innerHeight - 100)) })
+  }
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const [moving, setMoving] = useState<TreeNode | null>(null)
   const [describing, setDescribing] = useState<TreeNode | null>(null)
@@ -297,6 +309,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
   // ---- render -----------------------------------------------------------------
 
   return (
+    <>
     <div className="tree" role="tree" aria-label="Knowledge" ref={host} onKeyDown={onKeyDown} data-dragging={dragging ? 'true' : undefined}>
       {rows.map((r) => {
         const row = r.row as FolderRow & PageMetaRow
@@ -320,6 +333,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
             aria-current={isActive ? 'page' : isCurrent ? 'location' : undefined}
             aria-selected={isActive || undefined}
             aria-label={r.name}
+            title={r.kind === "folder" ? r.name : undefined}
             aria-describedby={tagId}
             aria-busy={row.pending || undefined}
             tabIndex={r.id === focusId ? 0 : -1}
@@ -329,7 +343,10 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
             data-failed={row.failed ? 'true' : undefined}
             data-drag-source={dragging === r.id || undefined}
             style={style}
-            onFocus={(e) => e.target === e.currentTarget && ui.focus !== r.id && updateTreeUi(orgId, () => ({ focus: r.id }))}
+            onFocus={(e) => { if (e.target === e.currentTarget) { if (ui.focus !== r.id) updateTreeUi(orgId, () => ({ focus: r.id })); if (r.kind === 'folder') showTooltip(r.name, e.currentTarget) } }}
+            onBlur={() => setTooltip(null)}
+            onPointerEnter={(e) => { if (r.kind === 'folder' && e.pointerType === 'mouse') showTooltip(r.name, e.currentTarget) }}
+            onPointerLeave={() => setTooltip(null)}
             onPointerDown={(e) => onPointerDown(e, r)}
             // Right-click, the context-menu key and a long-press on touch open the "⋯" menu.
             onContextMenu={(e) => {
@@ -358,7 +375,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
               {ui.renaming === r.id ? (
                 <RenameInput node={r} onDone={commitRename} />
               ) : (
-                <span className="tree-name">{r.name}</span>
+                <span className="tree-name" title={r.name}>{r.name}</span>
               )}
               {r.tag && <TagBadge id={tagId!} tag={r.tag} inherited={!row.tag} />}
               <RowMenu
@@ -458,6 +475,8 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
         />
       )}
     </div>
+    {tooltip && createPortal(<div className="tree-tooltip" role="tooltip" style={{ left: tooltip.left, top: tooltip.top }}>{tooltip.name}</div>, document.body)}
+    </>
   )
 }
 

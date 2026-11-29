@@ -614,3 +614,8 @@ Every `[ASSUMPTION]` tag in this file, in one place. Decided timings (sign-in sw
 | The workout lands in Life because Life was the last-opened project | Key Flows › UJ-1 step 3 | — |
 | A link picker adds the linked page | Key Flows › UJ-1 step 4 | — |
 | New grants apply on the next sign-in or reload (no live push) | Key Flows › UJ-3 step 5 | — |
+
+
+## Owner decisions: content layout and history (2026-11-29)
+
+Page titles, folder names and issue titles are limited to 50 Unicode characters. Page titles wrap long words; truncated folder names expose the full name on hover, focus and to assistive technology. The navigation rail and the page or issue side panel can be hidden independently and restored using buttons or Cmd+Option+Shift+L/R on macOS and Ctrl+Alt+Shift+L/R elsewhere. Bold remains Cmd/Ctrl+B. Tables may use the available main content width and scroll locally; prose stays readable. History compares a selected version with current by default or with another selected version. Editing focus uses a visible cue without a box around the title or content, respecting the pointer-focus preference.

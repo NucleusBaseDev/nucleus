@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"golang.org/x/text/unicode/norm"
 )
 
 // Issue attributes kept in a version (AD-11).
@@ -49,10 +50,18 @@ func (versioned) RestoreCommands(orgID, id string, cur, target pipeline.Snapshot
 			"orgId": orgID, "issueId": id, "baseContentRevision": cur.ContentRevision, "content": target.Tree,
 		}})
 	}
-	if t, ok := target.Attributes[AttrTitle].(string); ok && t != "" && t != cur.Attributes[AttrTitle] {
-		out = append(out, pipeline.SubCommand{Field: AttrTitle, Name: CmdSetTitle, Payload: map[string]any{
-			"orgId": orgID, "issueId": id, "title": t,
-		}})
+	if t, ok := target.Attributes[AttrTitle].(string); ok && t != "" {
+		// Old snapshots retain their original value; current writes must obey
+		// the limit. A conflicting page rename is skipped by the restore pipeline.
+		chars := []rune(norm.NFC.String(t))
+		if len(chars) > MaxTitleLen {
+			t = string(chars[:MaxTitleLen])
+		}
+		if t != cur.Attributes[AttrTitle] {
+			out = append(out, pipeline.SubCommand{Field: AttrTitle, Name: CmdSetTitle, Payload: map[string]any{
+				"orgId": orgID, "issueId": id, "title": t,
+			}})
+		}
 	}
 	if s, ok := target.Attributes[AttrStatusID].(string); ok && s != "" && s != cur.Attributes[AttrStatusID] {
 		out = append(out, pipeline.SubCommand{Field: AttrStatusID, Name: CmdSetStatus, Payload: map[string]any{

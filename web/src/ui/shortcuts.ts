@@ -41,3 +41,19 @@ export function useShortcuts(map: Record<string, (e: KeyboardEvent) => void>) {
     return () => document.removeEventListener('keydown', onKey)
   }, [])
 }
+
+/** Panel shortcuts remain available while typing without taking bold or other editor keys. */
+export function usePanelShortcut(key: 'l' | 'r', toggle: () => void) {
+  const ref = useRef(toggle)
+  useEffect(() => { ref.current = toggle })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mac = /Mac|iPhone|iPad/.test(navigator.platform)
+      if (e.defaultPrevented || e.isComposing || !e.shiftKey || !e.altKey || (mac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey) || e.code !== `Key${key.toUpperCase()}`) return
+      e.preventDefault()
+      ref.current()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [key])
+}

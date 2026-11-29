@@ -6,6 +6,7 @@ import { useKb, useKbTree, useKbVersion, usePageMeta } from '../../data/kbHooks'
 import { NucleusEditor } from '../../editor/Editor'
 import type { Doc } from '../../editor/schema/model'
 import { announce } from '../../ui/announce'
+import { usePanelShortcut } from '../../ui/shortcuts'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { HistoryPanel, VersionControls } from '../history/HistoryPanel'
 import { useVersioning, type Versioning } from '../history/useVersioning'
@@ -36,6 +37,8 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
   const meta = usePageMeta(orgId, pageId)
   const content = useQuery(kb.pageQuery(orgId, pageId))
   const { model } = useKbTree(orgId, ws.id)
+  const [sideVisible, setSideVisible] = useState(true)
+  usePanelShortcut('r', () => setSideVisible((v) => !v))
   const [editorKey, setEditorKey] = useState(0)
   const [dirty, setDirty] = useState(false)
   const pending = useRef<(() => Doc) | null>(null)
@@ -155,19 +158,20 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
           </span>
         </div>
       )}
-      <div className="page-grid">
+      <div className="page-grid" data-side-hidden={!sideVisible || undefined}>
         <div className="page-main">
           <div className="page-top">
+            <button type="button" className="version-btn" aria-expanded={sideVisible} aria-keyshortcuts="Meta+Alt+Shift+R Control+Alt+Shift+R" onClick={() => setSideVisible((x) => !x)}>{sideVisible ? "Hide side panel" : "Show side panel"}</button>
             <SaveStatus pageId={pageId} dirty={dirty} stale={!!stale} updatedAt={meta?.updatedAt} v={v} />
             <VersionControls v={v} disabled={!!stale} />
           </div>
           {v.note && <RestoreNote v={v} />}
-          {v.previewId ? (
+          {v.previewId && (
             <div className="page-col">
-              <VersionPreview orgId={orgId} kind="page" itemId={pageId} v={v} />
+              <VersionPreview orgId={orgId} kind="page" itemId={pageId} v={v} current={{ name: meta?.name ?? "", tree: content.data.content, attributes: { name: meta?.name ?? "", folderId: meta?.folderId } }} />
             </div>
-          ) : (
-            <div className="page-col">
+          )}
+            <div className="page-col" hidden={!!v.previewId}>
               <p className="kb-path" data-testid="kb-path">
                 <span>{ws.name}</span>
                 {folderPath.map((n, i) => (
@@ -188,9 +192,8 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
                 readOnly={v.restoring}
               />
             </div>
-          )}
         </div>
-        {!meta?.pending &&
+        {sideVisible && !meta?.pending &&
           !meta?.failed &&
           (v.open ? <HistoryPanel orgId={orgId} kind="page" itemId={pageId} v={v} /> : <BacklinksPanel orgId={orgId} pageId={pageId} />)}
       </div>
@@ -220,7 +223,7 @@ function PageTitle({ pageId, name }: { pageId: string; name: string }) {
   const kb = useKb()
   const [draft, setDraft] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const ref = useRef<HTMLInputElement>(null)
+  const ref = useRef<HTMLTextAreaElement>(null)
   const cancelled = useRef(false)
 
   useEffect(() => {
@@ -260,12 +263,12 @@ function PageTitle({ pageId, name }: { pageId: string; name: string }) {
   return (
     <>
       <h1 className="page-title" id="page-title-label">
-        <input
+        <textarea
           ref={ref}
           className="page-title-input"
           aria-label="Page name"
           value={draft ?? name}
-          maxLength={400}
+          rows={1}
           aria-describedby={error ? 'page-title-error' : undefined}
           onFocus={() => setDraft(name)}
           onChange={(e) => setDraft(e.target.value)}
@@ -282,6 +285,7 @@ function PageTitle({ pageId, name }: { pageId: string; name: string }) {
             }
           }}
         />
+        <span className="page-title-sizer" aria-hidden="true">{(draft ?? name) || " "}</span>
       </h1>
       {error && (
         <p className="page-title-error" id="page-title-error" data-testid="title-error">

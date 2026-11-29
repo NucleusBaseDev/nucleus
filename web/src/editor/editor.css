@@ -1459,3 +1459,8 @@ img.ProseMirror-separator {
     outline: 1px solid CanvasText;
   }
 }
+
+/* Keep ordinary blocks readable while tables may use the available column. */
+.nucleus-editor { max-width: none; }
+.nucleus-editor .nucleus-prose > :not(.nb-table):not(:has(> .nb-table)) { max-width: var(--spacing-readable-width); }
+.nb-table-scroll { max-width: 100%; }

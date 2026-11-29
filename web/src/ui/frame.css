@@ -168,3 +168,7 @@
     box-shadow: none;
   }
 }
+
+.frame[data-rail-hidden] { grid-template-columns: minmax(0, 1fr); }
+.frame[data-rail-hidden] > .rail { display: none; }
+.frame-rail-toggle { position: sticky; top: 0; z-index: 3; border: 0; background: var(--surface); color: var(--muted); cursor: pointer; font-size: 20px; min-width: 32px; min-height: 32px; }

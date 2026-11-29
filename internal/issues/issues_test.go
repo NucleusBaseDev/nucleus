@@ -306,11 +306,11 @@ func TestQuickAddDefaults(t *testing.T) {
 func TestTitleRules(t *testing.T) {
 	e := newEnv(t)
 	p := e.project("Build", "BLD")
-	for title, want := range map[string]string{"": "title_empty", " \t ": "title_empty", strings.Repeat("x", 501): "title_long", "a\x00b": "title_control"} {
+	for title, want := range map[string]string{"": "title_empty", " \t ": "title_empty", strings.Repeat("x", 51): "title_long", "a\x00b": "title_control"} {
 		_, err := e.dispatch(issues.CmdCreateIssue, map[string]any{"issueId": id(), "projectId": p.ID, "title": title})
 		reason(t, err, pipeline.CodeValidation, want)
 	}
-	e.issue(p.ID, strings.Repeat("é", 500))
+	e.issue(p.ID, strings.Repeat("é", 50))
 	// Refused creates took no number.
 	if i := e.issue(p.ID, "next"); i.Key != "BLD-2" {
 		t.Fatalf("key after refusals = %s", i.Key)

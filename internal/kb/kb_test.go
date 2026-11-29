@@ -194,20 +194,20 @@ func TestCreateFolderAndPageAppearInTree(t *testing.T) {
 func TestNamesAreValidated(t *testing.T) {
 	e := newEnv(t)
 	for name, want := range map[string]string{
-		"   ":                        "name_empty",
-		strings.Repeat("é", 201):     "name_long",
-		"a/b":                        "name_slash",
-		"tab\there":                  "name_control",
-		"":                           "name_empty",
-		strings.Repeat("x", 201):     "name_long",
-		"line\nbreak":                "name_control",
-		" ok/also not ok ":           "name_slash",
-		strings.Repeat("ab", 100)[:]: "",
+		"   ":                       "name_empty",
+		strings.Repeat("é", 51):     "name_long",
+		"a/b":                       "name_slash",
+		"tab\there":                 "name_control",
+		"":                          "name_empty",
+		strings.Repeat("x", 51):     "name_long",
+		"line\nbreak":               "name_control",
+		" ok/also not ok ":          "name_slash",
+		strings.Repeat("ab", 25)[:]: "",
 	} {
 		_, err := e.dispatch(kb.CmdCreatePage, map[string]any{"pageId": id(), "folderId": e.home, "name": name})
 		if want == "" {
 			if err != nil {
-				t.Errorf("name of 200 chars refused: %v", err)
+				t.Errorf("name of 50 chars refused: %v", err)
 			}
 			continue
 		}
