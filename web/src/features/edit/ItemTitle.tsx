@@ -3,6 +3,7 @@ import { titleProblem } from '../../data/issues'
 import { nameProblem } from '../../data/kb'
 import { announce } from '../../ui/announce'
 import { useCappedField } from '../../ui/useCappedField'
+import { useSaveOnLeave } from '../../ui/useSaveOnLeave'
 import './edit.css'
 
 const KINDS = {
@@ -18,7 +19,8 @@ const oneLine = (v: string) => v.replace(/[\r\n]/g, ' ')
  * a capped field that saves when it is left, when edit mode ends, when the
  * screen or tab goes away or is hidden, and when `commitRef` is called (⌘S).
  * A value the server would refuse is not sent: leaving the field shows why and
- * puts the stored one back; ⌘S shows why and leaves it to be corrected.
+ * puts the stored one back; ⌘S shows why and leaves it to be corrected. A
+ * title the user has not really changed is never sent, so a newer name stays.
  */
 export function ItemTitle({
   kind,
@@ -56,7 +58,10 @@ export function ItemTitle({
   useLayoutEffect(() => {
     stored.current = { value, onSave }
   })
+  // What the user's draft is a change to: the title when it began, or a stored one it has since matched.
+  const began = useRef(value)
   const keep = (v: string | null) => {
+    if (typed.current === null) began.current = stored.current.value
     typed.current = v
     setDraft(v)
   }
@@ -77,7 +82,9 @@ export function ItemTitle({
     (report: boolean, keepalive = false) => {
       if (typed.current === null) return
       const next = typed.current.trim()
-      if (next === stored.current.value) return
+      // No real change: never write over a newer name. The draft is kept, so typing carries on.
+      if (next === stored.current.value) began.current = next
+      if (next === began.current) return
       const problem = k.check(next)
       if (problem) {
         if (report) {
@@ -103,17 +110,8 @@ export function ItemTitle({
   useEffect(() => {
     commitRef.current = () => commit(true)
   }, [commit, commitRef])
-  useEffect(() => {
-    const onHide = () => commit(false, true)
-    const onVisibility = () => document.visibilityState === 'hidden' && onHide()
-    window.addEventListener('pagehide', onHide)
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => {
-      window.removeEventListener('pagehide', onHide)
-      document.removeEventListener('visibilitychange', onVisibility)
-      commit(false)
-    }
-  }, [commit])
+  const saveTyped = useCallback((keepalive: boolean) => commit(false, keepalive), [commit])
+  useSaveOnLeave(saveTyped)
 
   const finish = useRef(() => {})
   useLayoutEffect(() => {

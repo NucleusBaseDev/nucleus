@@ -14,6 +14,7 @@ import { PanelToggle } from '../../ui/PanelToggle'
 import { usePanelShortcut, useShortcuts } from '../../ui/shortcuts'
 import { StatusIcon } from '../../ui/StatusIcon'
 import { useIsPhone } from '../../ui/useIsPhone'
+import { useSaveOnLeave } from '../../ui/useSaveOnLeave'
 import { EditButton } from '../edit/EditButton'
 import { ItemTitle } from '../edit/ItemTitle'
 import { useEditMode, type EditMode } from '../edit/useEditMode'
@@ -408,17 +409,7 @@ function IssueDescription({
   useEffect(() => {
     if (kept) announce(`Your edits were kept as version ${kept}.`)
   }, [kept])
-  useEffect(() => {
-    const onHide = () => flush(true)
-    const onVisibility = () => document.visibilityState === 'hidden' && flush(true)
-    window.addEventListener('pagehide', onHide)
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => {
-      window.removeEventListener('pagehide', onHide)
-      document.removeEventListener('visibilitychange', onVisibility)
-      flush()
-    }
-  }, [flush])
+  useSaveOnLeave(flush)
 
   if (!detail) return <BrandedLoader />
 

@@ -11,6 +11,7 @@ import { BrandedLoader } from '../../ui/BrandedLoader'
 import { SparkIcon } from '../../ui/icons'
 import { PanelToggle } from '../../ui/PanelToggle'
 import { useIsPhone } from '../../ui/useIsPhone'
+import { useSaveOnLeave } from '../../ui/useSaveOnLeave'
 import { EditButton } from '../edit/EditButton'
 import { ItemTitle } from '../edit/ItemTitle'
 import { useEditMode } from '../edit/useEditMode'
@@ -67,17 +68,7 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
     },
     [kb, orgId, pageId],
   )
-  useEffect(() => {
-    const onHide = () => flush(true)
-    const onVisibility = () => document.visibilityState === 'hidden' && flush(true)
-    window.addEventListener('pagehide', onHide)
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => {
-      window.removeEventListener('pagehide', onHide)
-      document.removeEventListener('visibilitychange', onVisibility)
-      flush()
-    }
-  }, [flush])
+  useSaveOnLeave(flush)
 
   const titleCommit = useRef<() => void>(() => {})
   const v = useVersioning({
