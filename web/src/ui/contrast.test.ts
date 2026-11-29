@@ -36,12 +36,14 @@ const contrast = (a: RGBA, b: RGBA) => {
 }
 
 const PAIRS: [text: string, fill: string | null][] = [
-  // Diff lines and their − / + marks on the row fills.
+  // Changed text on its fills, and the lines drawn under or through it.
   ['--ink', '--diff-added-fill'],
   ['--ink', '--diff-removed-fill'],
+  ['--ink', '--diff-format-fill'],
   ['--diff-added-mark', '--diff-added-fill'],
   ['--diff-removed-mark', '--diff-removed-fill'],
-  // Changed fields, the legend and the collapsed-run button.
+  ['--diff-format-mark', '--diff-format-fill'],
+  // Errors, accent text and quiet text on the surface.
   ['--danger', null],
   ['--accent-text', null],
   ['--muted', null],

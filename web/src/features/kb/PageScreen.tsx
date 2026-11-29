@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ApiError } from '../../data/client'
 import { docText } from '../../data/kb'
 import { useKb, useKbTree, useKbVersion, usePageMeta } from '../../data/kbHooks'
@@ -10,7 +11,8 @@ import { usePanelShortcut } from '../../ui/shortcuts'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { SparkIcon } from '../../ui/icons'
 import { PanelToggle } from '../../ui/PanelToggle'
-import { useIsPhone } from '../../ui/useIsPhone'
+import { useTopBar } from '../../ui/topBar'
+import { usePanelShown } from '../../ui/usePanelShown'
 import { useSaveOnLeave } from '../../ui/useSaveOnLeave'
 import { EditButton } from '../edit/EditButton'
 import { ItemTitle } from '../edit/ItemTitle'
@@ -47,9 +49,9 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
   const meta = usePageMeta(orgId, pageId)
   const content = useQuery(kb.pageQuery(orgId, pageId))
   const { model } = useKbTree(orgId, ws.id)
-  const phone = useIsPhone()
-  const [sideVisible, setSideVisible] = useState(true)
-  usePanelShortcut('r', () => setSideVisible((v) => !v))
+  const topBar = useTopBar()
+  const [sideVisible, setSideVisible] = usePanelShown('side')
+  usePanelShortcut('r', () => setSideVisible(!sideVisible))
   const [editorKey, setEditorKey] = useState(0)
   const [dirty, setDirty] = useState(false)
   const pending = useRef<(() => Doc) | null>(null)
@@ -151,33 +153,43 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
   }
 
   const controls = inSidePanel(v, sideVisible, () => setSideVisible(true))
-  const sideToggle = <PanelToggle side="right" shown={sideVisible} onToggle={() => setSideVisible((x) => !x)} />
+  const sideToggle = <PanelToggle side="right" shown={sideVisible} onToggle={() => setSideVisible(!sideVisible)} />
+  const location = (
+    <p className="kb-path" data-testid="kb-path">
+      <span>{ws.name}</span>
+      {folderPath.map((n, i) => (
+        <span key={i}>
+          <span aria-hidden="true"> / </span>
+          {n}
+        </span>
+      ))}
+    </p>
+  )
+  const actions = (
+    <div className="item-actions">
+      <SaveStatus pageId={pageId} dirty={dirty} stale={!!stale} updatedAt={meta?.updatedAt} v={v} />
+      <EditButton edit={edit} />
+      <VersionControls v={controls} disabled={!!stale} />
+    </div>
+  )
 
   return (
     <article className="page" data-testid="page" aria-labelledby="page-title-label">
-      {!phone && <div className="panel-corner">{sideToggle}</div>}
+      {topBar?.start && createPortal(location, topBar.start)}
+      {topBar?.end && createPortal(actions, topBar.end)}
+      {topBar?.side && createPortal(sideToggle, topBar.side)}
       <div className="page-grid" data-side-hidden={!sideVisible || undefined}>
         <div className="page-main">
-          <div className="item-bar">
-            {/* The location; on the phone the panel toggle ends its line, as it ends the issue's top bar. */}
-            <div className="item-where">
-              <p className="kb-path" data-testid="kb-path">
-                <span>{ws.name}</span>
-                {folderPath.map((n, i) => (
-                  <span key={i}>
-                    <span aria-hidden="true"> / </span>
-                    {n}
-                  </span>
-                ))}
-              </p>
-              {phone && sideToggle}
+          {!topBar && (
+            <div className="item-bar">
+              {/* The location; the panel toggle ends its line, as it ends the issue's top bar. */}
+              <div className="item-where">
+                {location}
+                {sideToggle}
+              </div>
+              {actions}
             </div>
-            <div className="item-actions">
-              <SaveStatus pageId={pageId} dirty={dirty} stale={!!stale} updatedAt={meta?.updatedAt} v={v} />
-              <EditButton edit={edit} />
-              <VersionControls v={controls} disabled={!!stale} />
-            </div>
-          </div>
+          )}
           {aiOnly && (
             <p className="ai-banner" role="note" data-testid="ai-banner">
               <SparkIcon size={14} />

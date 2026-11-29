@@ -200,13 +200,13 @@ test.describe('basic issues', () => {
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(new RegExp(`/issue/${p.keyPrefix}-8$`))
     const view = page.getByTestId('issue-view')
-    await expect(view.getByTestId('issue-key')).toHaveText(`${p.keyPrefix}-8`)
+    await expect(page.getByTestId('issue-key')).toHaveText(`${p.keyPrefix}-8`)
     await expect(view.getByTestId('issue-title')).toHaveText('Issue number 8')
     await expect(page.getByTestId('issue-title')).toBeFocused()
     // Opened from the list, the description loads into the editor.
     await expect(view.getByTestId('editor')).toBeVisible()
     // Newest first: BLD-30 is 1, so BLD-8 is 23 of 30.
-    await expect(view.getByTestId('issue-position')).toHaveText('23 / 30 in Many')
+    await expect(page.getByTestId('issue-position')).toHaveText('23 / 30 in Many')
     if (!isPhone(page)) await expect(view.getByTestId('issue-type')).toHaveText('Task')
     else await expect(view.getByRole('group', { name: 'Attributes' })).toContainText('Task')
 

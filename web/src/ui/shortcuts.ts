@@ -13,8 +13,8 @@ export function fieldOf(target: EventTarget | null): HTMLElement | null {
 }
 
 /**
- * Single-key shortcuts (EXPERIENCE Interaction Primitives): C, E, S, J, K and
- * the like fire only when focus is not in a text input, textarea,
+ * Single-key shortcuts (EXPERIENCE Interaction Primitives): C, E, S, J, K, L,
+ * R and the like fire only when focus is not in a text input, textarea,
  * contenteditable (the editor) or an open menu, and never with a modifier. A
  * check box takes no text, so they work from one.
  */
@@ -48,18 +48,23 @@ export function useShortcuts(map: Record<string, (e: KeyboardEvent) => void>) {
   }, [])
 }
 
-/** Panel shortcuts remain available while typing without taking bold or other editor keys. */
+// How many screens are in edit mode: the panel shortcuts rest while any is.
+let editing = 0
+
+/** Rests the panel shortcuts until the returned function is called (edit mode). */
+export function holdPanelShortcuts(): () => void {
+  editing++
+  return () => {
+    editing--
+  }
+}
+
+/** `L` (navigation) and `R` (side panel): single-key shortcuts that also rest in edit mode. */
 export function usePanelShortcut(key: 'l' | 'r', toggle: () => void) {
-  const ref = useRef(toggle)
-  useEffect(() => { ref.current = toggle })
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const mac = /Mac|iPhone|iPad/.test(navigator.platform)
-      if (e.defaultPrevented || e.isComposing || !e.shiftKey || !e.altKey || (mac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey) || e.code !== `Key${key.toUpperCase()}`) return
-      e.preventDefault()
-      ref.current()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [key])
+  useShortcuts({
+    [key]: (e) => {
+      // A held key toggles once.
+      if (!editing && !e.repeat) toggle()
+    },
+  })
 }

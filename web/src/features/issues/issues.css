@@ -576,25 +576,33 @@ a.issue-row-main:focus-visible {
   container-type: inline-size;
 }
 
-/* One line, level with the corner toggles: Back, the neighbours and the position (phone: the panel toggle ends it). */
+/* Back, the neighbours and the position (desktop: in the frame's top row; phone: with the panel toggle). */
 .issue-top {
   align-items: center;
   display: flex;
   gap: var(--spacing-3);
-  margin: calc(var(--spacing-3) - var(--spacing-box-pad-y)) 0 var(--spacing-3);
+  margin: 0 0 var(--spacing-3);
   min-height: 32px;
-}
-
-.issue-back {
-  flex: none;
 }
 
 .issue-top .panel-toggle {
   margin-left: auto;
 }
 
-.issue-back kbd {
-  margin-left: 2px;
+.issue-nav {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+
+/* A version shows the whole item, its own title included: the live one steps aside once it is there. */
+.issue-main:has(.version-title) > .issue-head {
+  display: none;
+}
+
+.issue-back {
+  flex: none;
 }
 
 .issue-pos {
@@ -612,10 +620,16 @@ a.issue-row-main:focus-visible {
   align-items: center;
   display: inline-flex;
   flex: none;
-  gap: 6px;
 }
 
-.issue-jk .icon-btn[aria-disabled='true'] {
+.issue-step {
+  align-items: center;
+  display: inline-flex;
+  gap: 2px;
+  justify-content: center;
+}
+
+.issue-step[aria-disabled='true'] {
   cursor: default;
   opacity: 0.45;
 }
@@ -808,16 +822,10 @@ button.attr-chip {
 }
 
 @media (width < 600px) {
-  .issue-top {
-    margin-top: 0;
-  }
-
   .issue-keyline {
     margin-bottom: var(--spacing-2);
   }
 
-  .issue-jk kbd,
-  .issue-back kbd,
   .quick-add-caps {
     display: none;
   }

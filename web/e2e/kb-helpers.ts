@@ -103,7 +103,7 @@ export const row = (page: Page, name: string) => page.getByRole('treeitem', { na
 /** Enters edit mode on the open page or issue (they open read-only); focus goes to the body. */
 export async function enterEdit(page: Page) {
   const toggle = page.getByTestId('edit-toggle')
-  await expect(toggle).toHaveText(/^Edit/)
+  await expect(toggle).toHaveAccessibleName('Edit')
   await toggle.click()
   await expect(page.getByTestId('editor')).toHaveAttribute('data-mode', 'edit')
   await expect(page.getByTestId('editor')).toBeFocused()

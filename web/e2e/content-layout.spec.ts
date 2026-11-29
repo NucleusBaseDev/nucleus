@@ -1,5 +1,6 @@
 import { expect, test } from './test.ts'
-import { createFolder, createPage, enterEdit, firstOrg, isPhone, openRail, uniq } from './kb-helpers.ts'
+import { v7 as uuidv7 } from 'uuid'
+import { cmd, createFolder, createPage, enterEdit, firstOrg, isPhone, openRail, row, uniq } from './kb-helpers.ts'
 
 test('panels can be hidden independently without losing an edit', async ({ page }) => {
   const org = await firstOrg(page.request)
@@ -17,18 +18,176 @@ test('panels can be hidden independently without losing an edit', async ({ page 
     await page.getByRole('button', { name: 'Show navigation' }).click()
   }
   await page.getByRole('button', { name: 'Show side panel' }).click()
-  if (!isPhone(page)) {
-    await editor.click()
-    await page.keyboard.press('ControlOrMeta+Alt+Shift+l')
-    await expect(page.getByRole('button', { name: 'Show navigation' })).toBeVisible()
-    await page.keyboard.press('ControlOrMeta+Alt+Shift+l')
-    await expect(page.getByRole('button', { name: 'Hide navigation' })).toBeVisible()
-    await page.keyboard.press('ControlOrMeta+Alt+Shift+r')
-    await expect(page.getByRole('button', { name: 'Show side panel' })).toBeVisible()
-    await page.keyboard.press('ControlOrMeta+Alt+Shift+r')
-  }
   await expect(editor).toContainText('unsaved panel text')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
+
+test('L and R toggle the panels while reading, never in edit mode', async ({ page }) => {
+  test.skip(isPhone(page), 'keyboard shortcuts')
+  const org = await firstOrg(page.request)
+  const name = uniq('Keys')
+  const id = await createPage(page.request, org, { name })
+  await page.goto(`/o/${org.orgId}/page/${id}`)
+  const editor = page.getByTestId('editor')
+  const shown = async (navigation: boolean, side: boolean) => {
+    await expect(page.getByRole('button', { name: `${navigation ? 'Hide' : 'Show'} navigation` })).toBeVisible()
+    await expect(page.getByRole('button', { name: `${side ? 'Hide' : 'Show'} side panel` })).toBeVisible()
+  }
+  await expect(editor).toBeVisible()
+  await shown(true, true)
+  await page.keyboard.press('l')
+  await shown(false, true)
+  await page.keyboard.press('r')
+  await shown(false, false)
+  await page.keyboard.press('l')
+  await page.keyboard.press('r')
+  await shown(true, true)
+  // The former combinations do nothing.
+  await page.keyboard.press('ControlOrMeta+Alt+Shift+l')
+  await page.keyboard.press('ControlOrMeta+Alt+Shift+r')
+  await shown(true, true)
+
+  // The tree takes its own keys, and an open menu owns them.
+  await row(page, name).focus()
+  await page.keyboard.press('l')
+  await page.keyboard.press('r')
+  await shown(true, true)
+  await page.getByRole('button', { name: 'New in Knowledge' }).click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.keyboard.press('l')
+  await page.keyboard.press('r')
+  await page.keyboard.press('Escape')
+  await shown(true, true)
+
+  await enterEdit(page)
+  await page.keyboard.type('lr')
+  await expect(editor).toContainText('lr')
+  await shown(true, true)
+  // Edit mode with the focus outside any field: still only a click toggles.
+  await page.getByTestId('edit-toggle').focus()
+  await page.keyboard.press('l')
+  await page.keyboard.press('r')
+  await shown(true, true)
+  await page.getByRole('button', { name: 'Hide side panel' }).click()
+  await shown(true, false)
+  await page.getByTestId('edit-toggle').click()
+  await page.keyboard.press('r')
+  await shown(true, true)
+})
+
+test('hidden panels stay hidden across items, J and K, and reloads', async ({ page }) => {
+  const org = await firstOrg(page.request)
+  const project = await cmd<{ id: string; keyPrefix: string }>(page.request, 'issues.CreateProject', {
+    orgId: org.orgId,
+    projectId: uuidv7(),
+    workspaceId: org.wsId,
+    name: 'Panels',
+    keyPrefix: 'P' + [...crypto.getRandomValues(new Uint8Array(5))].map((b) => 'ABCDEFGHJKLMNPRSTUVWXYZ23456789'[b % 31]).join(''),
+  })
+  const issue = (title: string) => cmd<{ key: string }>(page.request, 'issues.CreateIssue', { orgId: org.orgId, issueId: uuidv7(), projectId: project.id, title })
+  await issue('One')
+  await issue('Two')
+  const pid = await createPage(page.request, org)
+  await page.goto(`/o/${org.orgId}/p/${project.keyPrefix}`)
+  await page.getByTestId('issue-row').first().getByRole('link').click()
+  await expect(page.getByTestId('issue-status')).toBeVisible()
+  const show = page.getByRole('button', { name: 'Show side panel' })
+  await page.getByRole('button', { name: 'Hide side panel' }).click()
+  await expect(page.getByTestId('issue-status')).toHaveCount(0)
+
+  const before = await page.getByTestId('issue-title').textContent()
+  await page.getByRole('button', { name: 'Next issue' }).click()
+  await expect(page.getByTestId('issue-title')).not.toHaveText(before!)
+  await expect(show).toBeVisible()
+  if (!isPhone(page)) {
+    await page.keyboard.press('k')
+    await expect(page.getByTestId('issue-title')).toHaveText(before!)
+    await expect(show).toBeVisible()
+    await page.keyboard.press('r')
+    await expect(page.getByTestId('issue-status')).toBeVisible()
+    await page.keyboard.press('r')
+    await expect(show).toBeVisible()
+    // The status shortcut opens the pane its control lives in.
+    await page.keyboard.press('s')
+    await expect(page.getByTestId('status-menu')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('status-menu')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Hide side panel' }).click()
+    await page.getByRole('button', { name: 'Hide navigation' }).click()
+  }
+  await page.reload()
+  await expect(show).toBeVisible()
+  await expect(page.getByTestId('issue-status')).toHaveCount(0)
+  await page.goto(`/o/${org.orgId}/page/${pid}`)
+  await expect(show).toBeVisible()
+  await expect(page.getByTestId('backlinks')).toHaveCount(0)
+  if (!isPhone(page)) await expect(page.getByRole('button', { name: 'Show navigation' })).toBeVisible()
+
+  // Asking for History opens the pane, and that is remembered too.
+  await page.getByTestId('history-toggle').click()
+  await expect(page.getByRole('button', { name: 'Hide side panel' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByTestId('backlinks')).toBeVisible()
+  if (!isPhone(page)) {
+    await page.getByRole('button', { name: 'Show navigation' }).click()
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Hide navigation' })).toBeVisible()
+  }
+})
+
+test('a short page or issue does not scroll, and other screens keep only the navigation toggle in the corner', async ({ page }) => {
+  test.skip(isPhone(page), 'the desktop frame')
+  const org = await firstOrg(page.request)
+  const pid = await createPage(page.request, org)
+  const main = page.locator('main')
+  const overflow = () => main.evaluate((el) => el.scrollHeight - el.clientHeight)
+  await page.goto(`/o/${org.orgId}/page/${pid}`)
+  await expect(page.getByTestId('editor')).toBeVisible()
+  await expect.poll(overflow).toBe(0)
+
+  const project = await cmd<{ keyPrefix: string }>(page.request, 'issues.CreateProject', {
+    orgId: org.orgId,
+    projectId: uuidv7(),
+    workspaceId: org.wsId,
+    name: 'Corner only',
+    keyPrefix: 'C' + [...crypto.getRandomValues(new Uint8Array(5))].map((b) => 'ABCDEFGHJKLMNPRSTUVWXYZ23456789'[b % 31]).join(''),
+  })
+  await page.goto(`/o/${org.orgId}/p/${project.keyPrefix}`)
+  await expect(page.getByTestId('issue-list')).toBeVisible()
+  const toggle = page.locator('.frame-rail-toggle')
+  const [t, m] = [(await toggle.boundingBox())!, (await main.boundingBox())!]
+  const gutter = await main.evaluate((el) => ((el as HTMLElement).offsetWidth - el.clientWidth) / 2)
+  expect([Math.round(t.x - m.x), Math.round(t.y - m.y)]).toEqual([Math.round(12 + gutter), 12])
+  // The row takes no room here: the screen starts at the box's own padding.
+  expect((await page.locator('.top-bar').boundingBox())!.height).toBe(0)
+})
+
+test('a refused new page shows its reason, Retry and Discard whole in a narrow window', async ({ page }) => {
+  const org = await firstOrg(page.request)
+  await page.goto(`/o/${org.orgId}/page/${await createPage(page.request, org)}`)
+  await expect(page.getByTestId('editor')).toBeVisible()
+  if (!isPhone(page)) await page.setViewportSize({ width: 900, height: 700 })
+  await page.route('**/api/v1/cmd/kb.CreatePage', (r) => r.fulfill({ status: 403, json: { code: 'forbidden', message: 'refused' } }))
+  const rail = await openRail(page)
+  await rail.getByRole('button', { name: 'New in Knowledge' }).click()
+  await page.getByRole('menuitem', { name: 'New page' }).click()
+  const status = page.getByTestId('save-status')
+  await expect(status).toHaveAttribute('data-state', 'error')
+  const main = (await page.locator('main').boundingBox())!
+  for (const name of ['Retry', 'Discard']) {
+    const button = status.getByRole('button', { name })
+    await expect(button).toBeVisible()
+    // Whole: inside the box, with nothing clipping or covering either end.
+    const b = (await button.boundingBox())!
+    expect(b.x).toBeGreaterThanOrEqual(main.x)
+    expect(b.x + b.width).toBeLessThanOrEqual(main.x + main.width)
+    expect(
+      await button.evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        return [r.x + 2, r.right - 2].every((x) => el.contains(document.elementFromPoint(x, r.y + r.height / 2)))
+      }),
+    ).toBe(true)
+  }
 })
 
 test('wide tables scroll inside the editor and long titles wrap', async ({ page }) => {

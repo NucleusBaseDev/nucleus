@@ -91,7 +91,8 @@ test.describe('content column and panel toggles', () => {
     const blocks = {
       title: page.getByTestId('page-title'),
       meta: page.getByTestId('page-meta'),
-      'item bar': page.locator(isPhone(page) ? '.item-where' : '.item-bar'),
+      // The phone's own location row; on desktop the location is in the frame's top row.
+      ...(isPhone(page) ? { location: page.locator('.item-where') } : {}),
       banner: page.getByTestId('ai-banner'),
       prose: editorBody(page).locator('> p').first(),
       'narrow table': editorBody(page).locator('.nb-table').first(),
@@ -149,7 +150,7 @@ test.describe('content column and panel toggles', () => {
     const blocks = {
       title: page.getByTestId('issue-title'),
       meta: page.getByTestId('issue-meta'),
-      'item bar': page.locator(isPhone(page) ? '.issue-keyline' : '.item-bar'),
+      ...(isPhone(page) ? { key: page.locator('.issue-keyline') } : {}),
       prose: editorBody(page).locator('> p').first(),
       links: page.getByTestId('linked-pages'),
     }
@@ -174,48 +175,98 @@ test.describe('content column and panel toggles', () => {
     await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'issue', itemId: i.id })
     await page.getByTestId('history-toggle').click()
     await page.getByTestId('history-row').click()
-    const compared = { ...blocks, comparison: page.getByTestId('version-preview') }
-    delete (compared as Partial<typeof compared>).prose
+    // A comparison takes the live title's place, in the same column.
+    const compared: Record<string, Locator> = { comparison: page.getByTestId('version-preview'), title: page.getByTestId('diff-title'), links: blocks.links }
     expect((await column(compared)).width).toBe(720)
   })
 
-  test('matching icon toggles sit in the two top corners of the box', async ({ page }) => {
+  test('on the phone Edit, Done, Back and the arrows keep finger-sized targets', async ({ page }) => {
+    test.skip(!isPhone(page), 'touch targets')
+    const org = await firstOrg(page.request)
+    const p = await createProject(page.request, org, 'Touch')
+    const issue = await createIssue(page.request, org, p, 'Big enough')
+    await openIssue(page, org, issue.key)
+    const buttons = [page.getByTestId('issue-back'), page.getByRole('button', { name: 'Previous issue' }), page.getByRole('button', { name: 'Next issue' }), toggle(page)]
+    for (const b of buttons) {
+      const size = await box(b)
+      expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(44)
+    }
+    await enterEdit(page)
+    await expect(toggle(page)).toHaveAccessibleName('Done')
+    expect((await box(toggle(page))).height).toBeGreaterThanOrEqual(44)
+  })
+
+  test('matching icon toggles sit equally inset in one row with the buttons, right aligned', async ({ page }) => {
     test.skip(isPhone(page), 'the phone frame opens the rail from its header')
     const org = await firstOrg(page.request)
     const pid = await createPage(page.request, org, { doc: doc(...Array.from({ length: 60 }, (_, n) => para(`Line ${n}`))) })
     await openPage(page, org, pid)
     const rail = page.getByRole('button', { name: 'Hide navigation' })
-    const side = page.getByRole('button', { name: 'Hide side panel' })
-    const corner = async () => {
-      const [t, m] = [await box(page.locator('.frame-rail-toggle')), await box(page.locator('main'))]
-      return [Math.round(t.x - m.x), Math.round(t.y - m.y), Math.round(t.width), Math.round(t.height)]
+    const main = page.locator('main')
+    /** Both toggles: the same size, as far from their edge as each other (a scrollbar's room on both sides), 12px down. */
+    const insets = async () => {
+      const [l, r, m] = [await box(page.locator('.frame-rail-toggle')), await box(page.locator('.top-bar-side .panel-toggle')), await box(main)]
+      const gutter = await main.evaluate((el) => ((el as HTMLElement).offsetWidth - el.clientWidth) / 2)
+      expect(Math.round(l.x - m.x)).toBe(Math.round(m.x + m.width - r.x - r.width))
+      expect(Math.round(l.x - m.x)).toBe(Math.round(12 + gutter))
+      // A scrollbar that takes room takes it on both sides, so the two stay equal.
+      expect(await main.evaluate((el) => getComputedStyle(el).scrollbarGutter)).toBe('stable both-edges')
+      expect([l.y, r.y].map((y) => Math.round(y - m.y))).toEqual([12, 12])
+      expect([l.width, l.height, r.width, r.height].map(Math.round)).toEqual([32, 32, 32, 32])
     }
-    expect(await corner()).toEqual([12, 12, 32, 32])
-    const [s, main] = [await box(side), await box(page.locator('main'))]
-    expect([Math.round(main.x + main.width - s.x - s.width), Math.round(s.y - main.y), Math.round(s.width), Math.round(s.height)]).toEqual([12, 12, 32, 32])
-    // The item bar stays at the top while the page scrolls, with Edit in reach.
-    await page.locator('main').evaluate((el) => (el.scrollTop = 600))
-    await expect.poll(async () => Math.round((await box(page.locator('.item-bar'))).y - main.y)).toBe(0)
+    /** Every button of the row on one line, in order, packed against the pane toggle. */
+    const oneRow = async (...ids: Locator[]) => {
+      const boxes = await Promise.all([...ids, page.locator('.top-bar-side .panel-toggle')].map(box))
+      const middle = boxes.at(-1)!.y + boxes.at(-1)!.height / 2
+      for (const b of boxes) expect(Math.abs(b.y + b.height / 2 - middle)).toBeLessThan(2)
+      for (let n = 1; n < boxes.length; n++) expect(boxes[n].x).toBeGreaterThanOrEqual(boxes[n - 1].x + boxes[n - 1].width)
+      expect(boxes.at(-1)!.x - boxes.at(-2)!.x - boxes.at(-2)!.width).toBeLessThanOrEqual(20)
+    }
+    await page.setViewportSize({ width: 1440, height: 800 })
+    await insets()
+    await oneRow(toggle(page), page.getByTestId('save-version'), page.getByTestId('history-toggle'))
+    await expect(page.locator('.top-bar-start').getByTestId('kb-path')).toBeVisible()
+    // The row stays at the top while the page scrolls, with Edit in reach.
+    await main.evaluate((el) => (el.scrollTop = 600))
+    await expect.poll(async () => Math.round((await box(page.locator('.top-bar'))).y - (await box(main)).y)).toBe(0)
     await expect(toggle(page)).toBeInViewport()
-    await page.locator('main').evaluate((el) => (el.scrollTop = 0))
-    // Both toggles stay in their corners while the box scrolls.
-    const sideCorner = async () => {
-      const [t, m] = [await box(page.locator('.panel-corner .panel-toggle')), await box(page.locator('main'))]
-      return [Math.round(m.x + m.width - t.x - t.width), Math.round(t.y - m.y)]
-    }
-    await page.locator('main').evaluate((el) => (el.scrollTop = 600))
-    expect(await corner()).toEqual([12, 12, 32, 32])
-    expect(await sideCorner()).toEqual([12, 12])
+    await insets()
     const p = await createProject(page.request, org, 'Corner')
     const issue = await createIssue(page.request, org, p, 'Long issue', doc(...Array.from({ length: 60 }, (_, n) => para(`Line ${n}`))))
     await openIssue(page, org, issue.key)
-    expect(await sideCorner()).toEqual([12, 12])
-    await page.locator('main').evaluate((el) => (el.scrollTop = 600))
-    expect(await sideCorner()).toEqual([12, 12])
+    await insets()
+    const buttons = [page.getByTestId('issue-back'), page.getByRole('button', { name: 'Previous issue' }), page.getByRole('button', { name: 'Next issue' }), toggle(page), page.getByTestId('history-toggle')]
+    await oneRow(...buttons)
+    await expect(page.locator('.top-bar-start').getByTestId('issue-key')).toHaveText(issue.key)
+    await main.evaluate((el) => (el.scrollTop = 600))
+    await insets()
+    // Edit, Back and the arrows are text buttons like Save version: no box, the key cap first.
+    for (const b of buttons.slice(0, 4)) {
+      expect(await b.evaluate((el) => [getComputedStyle(el).borderStyle, getComputedStyle(el).backgroundColor, el.firstElementChild?.tagName])).toEqual(['none', 'rgba(0, 0, 0, 0)', 'KBD'])
+    }
+    await expect(page.getByTestId('issue-back')).toHaveAccessibleName('Back')
+    // A narrower window shortens the position and drops the key caps, still on one line.
+    await page.setViewportSize({ width: 1024, height: 700 })
+    await oneRow(...buttons)
+    await expect(page.getByTestId('issue-position')).toHaveText('1 / 1', { useInnerText: true })
+    // Narrower still, the buttons wrap between the toggles: nothing overlaps or leaves the box.
+    await page.setViewportSize({ width: 640, height: 700 })
+    await insets()
+    const all = await Promise.all([...buttons, page.getByTestId('save-version'), page.locator('.frame-rail-toggle'), page.locator('.top-bar-side .panel-toggle')].map(box))
+    const m = await box(main)
+    for (const [i, a] of all.entries()) {
+      expect(a.x).toBeGreaterThanOrEqual(m.x)
+      expect(a.x + a.width).toBeLessThanOrEqual(m.x + m.width)
+      for (const b of all.slice(i + 1)) {
+        expect(a.x + a.width <= b.x + 0.5 || b.x + b.width <= a.x + 0.5 || a.y + a.height <= b.y + 0.5 || b.y + b.height <= a.y + 0.5).toBe(true)
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 800 })
     await rail.click()
     await expect(page.getByRole('button', { name: 'Show navigation' })).toHaveAttribute('aria-expanded', 'false')
     await expect(page.getByRole('navigation', { name: 'Workspace' })).toBeHidden()
-    expect(await corner()).toEqual([12, 12, 32, 32])
+    await insets()
+    await oneRow(...buttons)
   })
 })
 
@@ -396,7 +447,7 @@ test.describe('read and edit mode', () => {
     await page.keyboard.press('e')
     await expect(editor).toBeFocused()
     await expect(editor).toHaveAttribute('contenteditable', 'true')
-    await expect(toggle(page)).toHaveText(/^Done/)
+    await expect(toggle(page)).toHaveAccessibleName('Done')
     await expect(editor).toHaveText('body')
     await page.getByRole('textbox', { name: 'Issue title' }).fill('After')
     await editor.click()
@@ -421,7 +472,7 @@ test.describe('read and edit mode', () => {
     await page.keyboard.press('Escape')
     await expect(editor).toHaveAttribute('data-mode', 'read')
     await expect(toggle(page)).toBeFocused()
-    await expect(toggle(page)).toHaveText(/^Edit/)
+    await expect(toggle(page)).toHaveAccessibleName('Edit')
     await expect(page.getByTestId('issue-title')).toHaveText('After')
     await expect.poll(async () => (await readIssue(page.request, org, issue.key)).title).toBe('After')
     await expect.poll(async () => JSON.stringify((await readIssue(page.request, org, issue.key)).description)).toContain('body edited /!')
@@ -987,7 +1038,14 @@ test.describe('version comparison', () => {
     await openVersion(page)
     const diff = differences(page)
     await expect(diff.locator('.diff-field').filter({ hasText: 'Status' })).toHaveText(/Todo.*In progress/)
-    await expect(diff.locator('.diff-field').filter({ hasText: 'Title' })).toHaveText(/First title.*Second title/)
+    await expect(diff.getByTestId('diff-title').locator('del')).toHaveText('First')
+    await expect(diff.getByTestId('diff-title').locator('ins')).toHaveText('Second')
+    // Two chips with their status marks, not controls.
+    const chips = diff.locator('.diff-chip')
+    await expect(chips).toHaveCount(2)
+    await expect(chips.locator('svg')).toHaveCount(2)
+    await expect(diff.getByRole('button')).toHaveCount(0)
+    await expect(page.getByTestId('issue-title')).toBeHidden()
     expect(await diff.innerText()).not.toMatch(UUID)
 
     await alterVersion(page, { statusId: uuidv7() })
@@ -1020,7 +1078,7 @@ test.describe('version comparison', () => {
     expect(await differences(page).innerText()).not.toMatch(UUID)
   })
 
-  test('one column with − and + lines, collapsed unchanged runs, a Diff/Preview switch and equal pairs', async ({ page }) => {
+  test('the whole page with changes marked in place, a Diff/Preview switch and equal pairs', async ({ page }) => {
     const org = await firstOrg(page.request)
     const lines = Array.from({ length: 20 }, (_, n) => `line ${n}`)
     const pid = await createPage(page.request, org, { doc: doc(...lines.map(para)) })
@@ -1028,10 +1086,14 @@ test.describe('version comparison', () => {
     await openPage(page, org, pid)
     await openVersion(page)
     const diff = differences(page)
+    const body = diff.getByTestId('editor-diff')
+    // Equal sides: no marks, the page still shown.
     await expect(diff).toContainText('No differences.')
-    await expect(diff.locator('.diff-line')).toHaveCount(0)
+    await expect(body.locator('p')).toHaveCount(20)
+    await expect(body.locator('ins, del, .diff-block-edited')).toHaveCount(0)
 
-    const changed = lines.map((l, n) => (n === 10 ? 'changed line' : l))
+    // Every block gets a new id here: only the line whose text changed is marked.
+    const changed = lines.map((l, n) => (n === 10 ? 'changed 10' : l))
     await cmd(page.request, 'kb.UpdatePageContent', {
       orgId: org.orgId,
       pageId: pid,
@@ -1040,22 +1102,18 @@ test.describe('version comparison', () => {
     })
     await page.reload()
     await openVersion(page)
-    const removed = diff.locator('.diff-line[data-kind="removed"]')
-    const added = diff.locator('.diff-line[data-kind="added"]')
-    await expect(removed).toContainText('line 10')
-    await expect(removed.locator('.diff-mark')).toHaveText('−')
-    await expect(removed.locator('.sr-only')).toHaveText('Removed: ')
-    await expect(added).toContainText('changed line')
-    await expect(added.locator('.diff-mark')).toHaveText('+')
-    // One column: the newer line under the older one.
-    const [r, a] = [await box(removed), await box(added)]
-    expect(Math.round(a.x)).toBe(Math.round(r.x))
-    expect(a.y).toBeGreaterThan(r.y)
-    await expect(diff.locator('.diff-line')).toHaveCount(8)
-    await expect(diff.getByRole('button', { name: /unchanged lines/ })).toHaveText(['Show 7 unchanged lines', 'Show 6 unchanged lines'])
-    await diff.getByRole('button', { name: 'Show 7 unchanged lines' }).press('Enter')
-    await expect(diff.locator('.diff-line')).toHaveCount(15)
-    await expect(diff.locator('.diff-line').first()).toBeFocused()
+    await expect(diff).toContainText('1 added')
+    await expect(diff).toContainText('1 removed')
+    await expect(body.locator('p')).toHaveCount(20)
+    const [removed, added] = [body.locator('del'), body.locator('ins')]
+    await expect(removed).toHaveText('line')
+    await expect(added).toHaveText('changed')
+    // Never color alone: a line through what went, a line under what came.
+    expect(await removed.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe('line-through')
+    expect(await added.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe('underline')
+    await expect(body.locator('.diff-block-edited')).toHaveCount(1)
+    // Not a box: the body reads on the surface.
+    expect(await diff.evaluate((el) => [getComputedStyle(el).borderStyle, getComputedStyle(el).backgroundColor])).toEqual(['none', 'rgba(0, 0, 0, 0)'])
 
     // The switch is a radio group moved by arrows; Preview takes the diff's place.
     await page.getByRole('radio', { name: 'Diff' }).focus()
@@ -1066,6 +1124,95 @@ test.describe('version comparison', () => {
     await expect(page.getByTestId('editor-readonly')).toContainText('line 10')
     await page.keyboard.press('ArrowLeft')
     await expect(diff).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  })
+
+  test('a version that is gone leaves the live title; chips, done tasks and code read as changed', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const other = [await createPage(page.request, org, { name: uniq('Old target') }), await createPage(page.request, org, { name: uniq('New target') })]
+    const ids = Object.fromEntries(['p', 'tl', 'ti', 'tp', 'cb', 'ol', 'a', 'ap', 'b', 'bp'].map((k) => [k, uuidv7()]))
+    const block = (id: string, node: DocNode): DocNode => ({ ...node, attrs: { ...node.attrs, id: ids[id] } })
+    const item = (id: string, pid: string, t: string) => block(id, { type: 'listItem', content: [block(pid, para(t))] })
+    const version = (after: boolean) =>
+      doc(
+        block('p', { type: 'paragraph', content: [text('See '), { type: 'pageLink', attrs: { pageId: other[after ? 1 : 0], text: 'target' } }] }),
+        block('tl', { type: 'taskList', content: [block('ti', { type: 'taskItem', attrs: { checked: true }, content: [block('tp', para(after ? 'Shipped today' : 'Shipped'))] })] }),
+        block('cb', { type: 'codeBlock', attrs: { language: 'go' }, content: [text(after ? 'save(ctx)' : 'save()')] }),
+        block('ol', { type: 'orderedList', content: after ? [item('b', 'bp', 'Kept step')] : [item('a', 'ap', 'Dropped step'), item('b', 'bp', 'Kept step')] }),
+      )
+    const p = await createProject(page.request, org, 'Marks')
+    const issue = await createIssue(page.request, org, p, 'Marks everywhere', version(false))
+    await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'issue', itemId: issue.id })
+    const base = (await readIssue(page.request, org, issue.key)).contentRevision
+    await cmd(page.request, 'issues.UpdateDescription', { orgId: org.orgId, issueId: issue.id, baseContentRevision: base, content: version(true) })
+    await openIssue(page, org, issue.key)
+
+    const gone = /\/versions\/[0-9a-f-]{36}$/
+    await page.route(gone, (r) => r.fulfill({ status: 404, json: { code: 'not_found', message: 'gone' } }))
+    await openVersion(page)
+    await expect(page.getByTestId('version-expired')).toBeVisible()
+    await expect(page.getByTestId('issue-title')).toBeVisible()
+    await page.unroute(gone)
+    await page.reload()
+    await openVersion(page)
+
+    const body = differences(page).getByTestId('editor-diff')
+    await expect(page.getByTestId('issue-title')).toBeHidden()
+    const line = (l: Locator) => l.evaluate((el) => getComputedStyle(el).textDecorationLine)
+    // Each chip is struck or underlined itself, and reads with its page's name.
+    for (const [tag, decoration, name] of [['del', 'line-through', 'Old target'], ['ins', 'underline', 'New target']]) {
+      const chip = body.locator(`${tag} .nb-chip-inner`)
+      await expect(chip).toContainText(name)
+      expect(await line(chip)).toBe(decoration)
+    }
+    // A done task is not struck: only what was removed is.
+    expect(await line(body.locator('li[data-checked="true"] p'))).toBe('none')
+    await expect(body.locator('.nb-code-copy')).toBeHidden()
+    expect(await body.locator('ol > li.diff-block-removed').evaluate((el) => getComputedStyle(el).counterIncrement)).toBe('list-item 0')
+  })
+
+  test('formatting, settings, whole blocks and hidden toggle text are all marked, in words', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const ids = Object.fromEntries(['p', 'h', 'tl', 'ti', 'tp', 'tg', 'ts', 'tb', 'ul', 'li', 'lp', 'gone', 'hr'].map((k) => [k, uuidv7()]))
+    const block = (id: string, node: DocNode): DocNode => ({ ...node, attrs: { ...node.attrs, id: ids[id] } })
+    const version = (after: boolean) =>
+      doc(
+        block('p', { type: 'paragraph', content: [text('Ship it to '), { type: 'text', text: 'everyone', ...(after ? { marks: [{ type: 'bold' }] } : {}) }] }),
+        block('h', { type: 'heading', attrs: { level: after ? 3 : 2 }, content: [text('Rollout')] }),
+        block('tl', { type: 'taskList', content: [block('ti', { type: 'taskItem', attrs: { checked: after }, content: [block('tp', para('Write the note'))] })] }),
+        block('tg', { type: 'toggle', content: [block('ts', { type: 'toggleSummary', content: [text('Details')] }), block('tb', para(after ? 'new words' : 'old words'))] }),
+        ...(after ? [] : [block('gone', para('No longer needed'))]),
+        ...(after ? [block('hr', { type: 'horizontalRule' }), block('ul', { type: 'bulletList', content: [block('li', { type: 'listItem', content: [block('lp', para('A new item'))] })] })] : []),
+      )
+    const pid = await createPage(page.request, org, { doc: version(false) })
+    await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'page', itemId: pid })
+    await cmd(page.request, 'kb.UpdatePageContent', { orgId: org.orgId, pageId: pid, baseContentRevision: (await readPage(page.request, org, pid)).contentRevision, content: version(true) })
+    await openPage(page, org, pid)
+    await openVersion(page)
+    const body = differences(page).getByTestId('editor-diff')
+
+    const bold = body.locator('.diff-formatted')
+    await expect(bold).toContainText('everyone')
+    await expect(body.locator('p').first()).toContainText('(Made bold)')
+    const tip = () => bold.evaluate((el) => getComputedStyle(el, '::after').content)
+    expect(await tip()).toBe('none')
+    await bold.focus()
+    expect(await tip()).toBe('"Made bold"')
+    // Esc puts the words away and stays on the page.
+    await page.keyboard.press('Escape')
+    await expect(bold).not.toBeFocused()
+    await expect(body).toBeVisible()
+    await expect(body.locator('h3[data-diff-note="Heading level 2 to 3"]')).toBeVisible()
+    await expect(body.locator('li[data-diff-note="Ticked"] input')).toBeChecked()
+    // The toggle opens itself, so its change shows.
+    await expect(body.locator('del').filter({ hasText: 'old' })).toBeVisible()
+    await expect(body.locator('ins').filter({ hasText: /^new$/ })).toBeVisible()
+    await expect(body.locator('del').filter({ hasText: 'No longer needed' })).toBeVisible()
+    await expect(body.locator('.diff-block-added li ins')).toHaveText('A new item')
+    const rule = body.locator('hr.diff-block-added')
+    expect(await rule.evaluate((el) => [getComputedStyle(el, '::after').content, getComputedStyle(el).overflow])).toEqual(['"Added"', 'visible'])
+    // Every changed block has its bar in the margin.
+    expect(await body.locator('h3.diff-block-edited').evaluate((el) => getComputedStyle(el, '::before').width)).toBe('3px')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
 
@@ -1215,7 +1362,7 @@ test.describe('review follow-ups', () => {
     }
   })
 
-  test('compared with a newer version, the older one is still on the minus side', async ({ page }) => {
+  test('compared with a newer version, the older one is still the removed side', async ({ page }) => {
     const org = await firstOrg(page.request)
     const pid = await createPage(page.request, org, { doc: doc(para('first text')) })
     await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'page', itemId: pid })
@@ -1232,9 +1379,9 @@ test.describe('review follow-ups', () => {
     await page.getByRole('button', { name: /Compare with/ }).click()
     await page.getByRole('menuitemradio', { name: 'Version 2' }).click()
     const diff = differences(page)
-    await expect(diff).toContainText('Older: Version 1')
-    await expect(diff.locator('del')).toHaveText('first text')
-    await expect(diff.locator('ins')).toHaveText('second text')
+    await expect(diff).toContainText('Changes from Version 1 to Version 2')
+    await expect(diff.locator('del')).toHaveText('first')
+    await expect(diff.locator('ins')).toHaveText('second')
   })
 
   test('folders of the same name are told apart by their path', async ({ page }) => {
@@ -1332,7 +1479,7 @@ test.describe('review follow-ups', () => {
     await row(page, name).focus()
     // The last letter matches no row.
     for (const key of ['z', 'q', 'e']) await page.keyboard.press(key)
-    await expect(toggle(page)).toHaveText(/^Edit/)
+    await expect(toggle(page)).toHaveAccessibleName('Edit')
 
     await row(page, name).focus()
     await page.keyboard.press('F2')
@@ -1370,7 +1517,7 @@ test.describe('review follow-ups', () => {
     }
   })
 
-  test('a section link lands its heading below the item bar', async ({ page }) => {
+  test('a section link lands its heading below the top row', async ({ page }) => {
     const org = await firstOrg(page.request)
     const id = uuidv7()
     const filler = Array.from({ length: 40 }, (_, n) => para(`Line ${n}`))
@@ -1378,7 +1525,7 @@ test.describe('review follow-ups', () => {
     await page.goto(`/o/${org.orgId}/page/${pid}?heading=${id}`)
     const heading = editorBody(page).getByRole('heading', { name: 'The target' })
     await expect(heading).toBeInViewport()
-    const bar = page.locator(isPhone(page) ? '.item-actions' : '.item-bar')
+    const bar = page.locator(isPhone(page) ? '.item-actions' : '.top-bar')
     await expect.poll(async () => (await box(heading)).y - ((await box(bar)).y + (await box(bar)).height)).toBeGreaterThanOrEqual(-1)
   })
 })

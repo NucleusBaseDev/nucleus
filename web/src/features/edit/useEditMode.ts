@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { fieldOf, popoverOpen, useShortcuts } from '../../ui/shortcuts'
+import { fieldOf, holdPanelShortcuts, popoverOpen, useShortcuts } from '../../ui/shortcuts'
 
 export type EditMode = ReturnType<typeof useEditMode>
 
@@ -44,6 +44,8 @@ export function useEditMode(opts: {
   }, [])
 
   useShortcuts({ e: enter })
+  // In edit mode the panels toggle by clicking only.
+  useEffect(() => (editing ? holdPanelShortcuts() : undefined), [editing])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return

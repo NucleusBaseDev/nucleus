@@ -344,11 +344,13 @@
   --block-glow: #3BE8B599; /* accent 60%: its glow */
   --wash-active: var(--active);
 
-  /* Recipes: version comparison (DESIGN components.version-diff): row fills and their − / + marks */
+  /* Recipes: version comparison (DESIGN components.version-diff): fills and their marks */
   --diff-added-fill: var(--accent-soft);
   --diff-added-mark: var(--accent-text);
   --diff-removed-fill: var(--danger-soft);
   --diff-removed-mark: var(--danger);
+  --diff-format-fill: #5AA9FF33; /* blue 20% */
+  --diff-format-mark: #8CC4FF;
 
   /* Recipes: Login (DESIGN Components → Login; login-hero-dark, login-wordmark, login-headline) */
   --login-room: linear-gradient(160deg, var(--login-room-start) 0%, var(--login-room-end) 100%);
@@ -570,6 +572,8 @@
   --diff-added-mark: var(--accent-ink);
   --diff-removed-fill: var(--danger-soft);
   --diff-removed-mark: #B3232A;
+  --diff-format-fill: #DCEBFF;
+  --diff-format-mark: #1D5A9E;
 
   /* Recipes: Login (light hero = the L1 Mist room) */
   --login-room: linear-gradient(160deg, var(--login-room-start) 0%, var(--login-room-end) 100%);

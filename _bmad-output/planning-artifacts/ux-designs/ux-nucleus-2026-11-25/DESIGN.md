@@ -89,7 +89,11 @@ colors:
   status-done: '#0E9F8C'
   status-backlog: '#868E92'
   danger: '#D42A2F'
-  diff-removed-mark: '#B3232A'     # danger darkened to hold 4.5:1 on the removed row tint
+  diff-removed-mark: '#B3232A'     # danger darkened to hold 4.5:1 on the removed fill
+  diff-format-fill: '#DCEBFF'       # formatting-only changes; ink on it
+  diff-format-fill-dark: '#5AA9FF33'
+  diff-format-mark: '#1D5A9E'       # their dotted line and the margin bar of an edited block
+  diff-format-mark-dark: '#8CC4FF'
   danger-soft: '#FCECEC'            # fill behind icons only; danger text sits on box
   overdue-tint: '#FDF0F0'
   warn-surface: '#FFF6E6'
@@ -666,22 +670,26 @@ components:
     grab: '38 × 5px handle in {colors.toggle-off}'
     header: '36px avatar + name 15/650 + mono @handle in {colors.faint}; Close icon button 44px'
     rows: '44px min height, 15px/550, 16px glyph in {colors.faint-mark}; groups: Switch (Organization, Workspace with current value + chevron in {colors.state-mark}) · Activity, Trash, Settings · Profile & password, Access tokens, Appearance, Safe mode, Sign out'
-  item-bar:
-    surface: '{colors.box} / {colors.box-dark}, {spacing.2} vertical padding, sticky at the top of the content box'
-    content: 'identity left in mono; actions right: save status, edit-toggle, Save version, History'
+  top-bar:
+    surface: '{colors.box} / {colors.box-dark}, {spacing.3} padding, sticky at the top of the content box'
+    content: 'navigation toggle; identity in mono; right-aligned text buttons; side panel toggle'
+  item-bar:                          # phone only
+    surface: '{colors.box} / {colors.box-dark}, actions sticky at the top of the content box'
+    content: 'identity in mono; actions: save status, edit-toggle, Save version, History'
   panel-toggle:
     size: '32px drawn icon button, 44px hit area'
     surface: 'ghost: {colors.control-border} boundary, {colors.faint-mark} panel glyph'
   edit-toggle:
-    surface: 'small ghost button: Edit with an E key cap; Done with an Esc key cap'
+    surface: 'text button as Save version: mono, no box, key cap first (E Edit, Esc Done)'
   item-meta:
     text: '{typography.meta-mono} in {colors.faint}, wraps; parts separated by a middle dot'
   version-diff:
-    frame: '{rounded.menu}, 1px {colors.hairline}, one column'
-    line: '{typography.code}; a 24px marker column; wraps long lines'
-    added: 'accent-soft row; + marker in accent-ink (light), accent-text (dark)'
-    removed: 'danger-soft row; − marker in {colors.diff-removed-mark} (light), danger (dark)'
-    collapsed: 'full-width quiet button: Show n unchanged lines'
+    frame: 'none: the page as read, on the surface'
+    added: 'accent-soft fill, 2px underline in accent-ink (light), accent-text (dark)'
+    removed: 'danger-soft fill, 2px line through in {colors.diff-removed-mark} (light), danger (dark)'
+    formatted: '{colors.diff-format-fill}, 2px dotted underline in {colors.diff-format-mark}; words in a tooltip'
+    block-mark: '3px rounded bar in the margin, in the mark color of what happened'
+    chip: '{rounded.full}, status or folder icon + name, on the removed or added fill'
   kb-tree:
     indent: 'one {spacing.4} step per level; root rows sit one step in from the Knowledge header; chevron, folder and page glyphs share a column per level'
     open-folders: 'any number open at once; each open folder shows the open-folder glyph in {colors.state-mark}; closed folders the closed glyph in {colors.state-mark}'
@@ -827,7 +835,7 @@ Base scale `{spacing.1}`–`{spacing.8}` = 4 / 8 / 12 / 16 / 24 / 32 / 44 / 56px
 **Surface grids.**
 - Today: single column, header row (eyebrow, title, subline left; scope chip + primary button right), quick-add field, project groups (`mockups/key-today.html` §1–4).
 - Board: content box padding 28 × 26px; columns in an equal grid with `{spacing.board-gap}` (`mockups/key-board.html` §1–2).
-- Issue view: top bar (Back, position, J/K) then main column + `{spacing.issue-sidebar}` attribute sidebar separated by a hairline (`mockups/key-issue.html` §1–2).
+- Issue view: the content box's top row (Back, neighbours, position) then main column + `{spacing.issue-sidebar}` attribute sidebar separated by a hairline (`mockups/key-issue.html` §1–2).
 - Issue and page content column: `{spacing.readable-width}` with the side panel shown, `{spacing.readable-width-expanded}` with it hidden, **left edge fixed** in both states; every block in the column shares its two edges, and tables may break out to the main width. The page editor sits beside the `{spacing.page-side-panel}` backlinks column, 56px gap (`mockups/key-kb-editor.html` §1–2). Below an 800px view the side panel moves under the column, separated by a hairline.
 - Settings: settings level picker on top, `{spacing.settings-nav}` section nav left, content right; each setting row is a three-column grid (label + help · value · source tag / actions) (`mockups/key-settings.html` §1–2).
 
@@ -904,7 +912,7 @@ Reference: `mockups/key-today.html` §1–3.
 - **Phone header** — screen title or Back on the left, screen actions, and the **avatar** (`phone-header-avatar`) at the top right on every phone screen.
 - **Avatar sheet** (`avatar-sheet`; `mockups/key-today.html` §5 dark, `mockups/key-issue.html` §4 light) — the phone's modal bottom sheet from the header avatar: grab handle, header with Close, then the small-caps Switch group, the destinations and the personal items, drawn as in the Avatar menu. Surface, header, rows and groups: `components.avatar-sheet`.
 - **Phone tab bar** — Today · Projects · Knowledge · Search; `{spacing.phone-tabbar}`, hairline top, 10px/600 labels in `{colors.faint}`. Active: `{colors.accent-text}`, **filled icon variant** and 700-weight label (not color alone); `<nav aria-label="Main">`. **FAB** 52px, 17px corners, primary gradient + special glow (`glow-special.button`).
-- **Panel toggles** (`panel-toggle`) — matching 32px icon buttons in the content box's two top corners, 12px in from each edge: navigation at the left, the issue or page side panel at the right. Matching panel glyphs show which side each hides; the accessible name says Hide or Show. Phone: the side panel toggle ends the first line (issue top bar, page location).
+- **Panel toggles** (`panel-toggle`) — matching 32px icon buttons at the two ends of the content box's top row, 12px in from each edge (a classic scrollbar's width is reserved on both sides, so they stay equal): navigation at the left, the issue or page side panel at the right. Matching panel glyphs show which side each hides; the accessible name says Hide or Show. Phone: the side panel toggle ends the first line (issue top bar, page location).
 - **Watermark** — the word NUCLEUS in `{typography.watermark}`, `{colors.watermark}` at 7% light / 5.5% dark, anchored bottom-right of the content box, bleeding off the edges (right −14px, bottom −36px). **Today only.** Never on other screens, never above content, no pointer events.
 
 ### Actions & inputs
@@ -958,7 +966,7 @@ Reference: `mockups/key-board.html`.
 
 Reference: `mockups/key-issue.html` §1–2, phone §4.
 
-- **Top bar** — one line level with the panel toggles: ghost "Back" button with `Esc` cap, J / K caps with Previous / Next icon buttons (32px drawn, named), then the mono position ("{n} / {total} in {project}", ellipsis when short of room).
+- **Top row** (`top-bar`) — desktop: box surface, 12px padding, sticky; navigation toggle · issue key or page path in mono · right-aligned text buttons · side panel toggle. Issue buttons: `Esc` Back, `K` ⌃ and `J` ⌄ (named Previous / Next issue), the mono position ("{n} / {total} in {project}"). Under 960px of box width the position drops "in {project}"; under 760px gaps tighten; under 700px key caps and the divider go; under 480px the buttons take their own lines. Phone: Back, neighbours, position and the side panel toggle on one line.
 - **Main** — mono key line with project tile, `{typography.display-issue}` gradient title, `item-meta` (created date and time · author · updated date and time · sub-issue and page counts), description in the editor, then small-caps sections: **Sub-issues** (rounded `{rounded.menu}` list with hairline separators, progress bar 64 × 5px), **Linked pages** (chips), **Activity** (timeline).
 - **Timeline** — 1px vertical rule; system events with a 24px ringed icon, muted text, mono time right; comments as `{rounded.menu}` bubbles with 1px hairline. **Agent comment**: accent mixed 5% into the bubble, accent 28% ring, spark badge on the avatar, mono uppercase "AGENT" tag, author "{user} ({client})".
 - **Comment composer** — `{rounded.menu}` field, 44px min height, 1px `{colors.control-border}`, `⌘↵` cap; labelled "Write a comment".
@@ -982,7 +990,7 @@ Reference: `mockups/key-kb-editor.html` §1–4.
 - **KB tree** (`kb-tree`) — lives in the floating rail under the collapsible Knowledge header. Nodes 5 × 10px, `{rounded.tree}`, 13.5px; folders first with chevron + folder glyph + 600 weight, both in `{colors.state-mark}`; pages with document glyph, regular weight; 1px `{colors.guide}` indent guides. Open-folder, current-folder and active-page states: `components.kb-tree` (no row ever gets a fill, pill or ring). AI-tag and Non-AI (lock) badges on tagged nodes [ASSUMPTION: badge visuals beyond the AI spark not rendered; D23]. Root rows indent one step under the header (`components.kb-tree.indent`).
 - **Location path** — mono faint "{workspace} / {folder}" above the page title.
 - **AI banner** (`ai-banner`) — slim bar across the top of the box: `{colors.ai-banner-start}` → `{colors.ai-banner-end}` horizontal wash, accent 18% bottom rule, 12.5px/600 `{colors.accent-ink}` text with a spark icon ("Only AI is expected to change this page."); the right-side mono faint note appears once its data is served. Shown in read and edit mode.
-- **Save status** — in the item bar, quiet: 6px accent dot with soft halo + mono "Saved · {time}", then Edit, a divider, "`⌘S` Save version" and History. A per-page width toggle is not built; width follows the side panel.
+- **Save status** — in the top row (phone: item bar), quiet: 6px accent dot with soft halo + mono "Saved · {time}", then `E` Edit, a divider, "`⌘S` Save version" and History. A per-page width toggle is not built; width follows the side panel.
 - **Floating formatting toolbar** — menu elevation, 12px corners (`{rounded.button}`), 36px buttons with an 8px gap (Bold, Italic, Link, Code, Highlight, plus "Issue" link), small pointer nub; active button on accent-soft; ARIA toolbar.
 - **Selection** — accent 22% fill with 2px accent 22% ring.
 - **Block handles** — only on tables, images, code blocks, attachments and video embeds (rule: EXPERIENCE.md → Block handle): 24 × 30px grip in a menu-styled tile at the left gutter, itself focusable; the hovered block gets a 1.5px accent 50% ring and accent glow. Text blocks never show a handle or any hover block control.
@@ -1022,9 +1030,9 @@ Not yet rendered; compose from the atoms above [ASSUMPTION: visuals until render
 - **Search results** — list rows like Today rows: type icon, title, mono location, matching text excerpt in muted with the match in accent-soft highlight.
 - **Activity feed** — timeline styling from the issue view; each entry: avatar (agent spark badge when applicable), actor label ("{user} ({client})"), verb, item chip, mono time; filter bar of ghost buttons on top.
 - **History panel** — right-side panel on the editor/issue (side-panel width), version rows with mono version number, author label, time; selected version previews in the main column; "Restore" small primary button.
-- **Version comparison** (`version-diff`) — bar with the version's facts, Restore and Back to current; then a Diff / Preview segmented control and a "Compare with" menu trigger styled as a ghost button; changed fields as label + old → new rows using names; the diff block below.
-- **Edit control** (`edit-toggle`) — in the item bar, before Save version.
-- **Item bar** (`item-bar`) — key or location on the left; save status · Edit · Save version · History right-aligned to the column edge; box surface, sticky at the top of the box. Phone: the actions alone stick, edge to edge; under 400px the save status takes its own line.
+- **Version comparison** (`version-diff`) — bar with the version's facts, Restore and Back to current; then a Diff / Preview segmented control and a "Compare with" menu trigger styled as a ghost button. The diff sits on the surface with no frame: a summary line with a pill per count in its fill; the title in the preview title style; status and folder as pill chips (icon + name), old on the removed fill (struck) → new on the added fill; then the page body as read. Added text: accent-soft fill with a 2px underline in the added mark. Removed text: danger-soft fill with a 2px line through in the removed mark. Formatting only: blue fill with a 2px dotted underline; its words in a menu-surface tooltip under the line on hover and focus. Changed blocks carry a 3px rounded bar in the margin in the mark color of what happened; added or removed table rows are filled instead; a block setting or an added or removed image or divider is named by a small pill.
+- **Edit control** (`edit-toggle`) — a text button like Save version (no box, mono, key cap first): `E` Edit, `Esc` Done. Back and the issue arrows match it. Phone: no key caps, 44px targets.
+- **Item bar** (`item-bar`, phone only) — key or location, then save status · Edit · Save version · History; the actions alone stick, edge to edge; under 400px the save status takes its own line.
 - **Trash** — list rows with item glyph, title, mono original location and deletion time, ghost "Restore" and `{colors.danger}` text "Delete permanently".
 - **Members & access tokens** — settings rows; tokens show name, mono "last used", and a `{colors.danger}` text "Revoke".
 - **Shortcut list** (`?`) — menu-elevation panel, `{rounded.panel}`, small-caps groups (Navigation, Issue, Editor), rows of action + right-aligned key caps; a note line about the Single-key shortcuts switch.

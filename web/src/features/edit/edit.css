@@ -1,31 +1,10 @@
 /* Read and edit mode (DESIGN item-bar, edit-toggle). Tokens only. */
 
 /*
- * The item bar of an issue or page: what it is on the left (key, or location),
- * its save state and actions at the column's right edge. It stays at the top of
- * the box while the item scrolls, so Done and History stay in reach.
+ * The save state, Edit and the version controls (desktop: in the frame's top
+ * row). On the phone they make the item bar: what the item is, then its actions,
+ * which stay at the top while it scrolls so Done and History stay in reach.
  */
-.item-bar {
-  align-items: center;
-  background: var(--box);
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-1) var(--spacing-3);
-  margin: 0 0 var(--spacing-2);
-  padding: var(--spacing-2) 0;
-  position: sticky;
-  top: calc(var(--spacing-box-pad-y) * -1);
-  /* Over the editor's block controls, under its menus. */
-  z-index: 6;
-}
-
-.item-where {
-  align-items: center;
-  display: flex;
-  gap: var(--spacing-3);
-  min-width: 0;
-}
-
 .item-actions {
   align-items: center;
   display: flex;
@@ -40,18 +19,8 @@
   margin: 0;
 }
 
-/* Focus and scroll targets stop below the bar, wrapped onto two lines or not. */
-.content-box:has(.item-bar) {
-  scroll-padding-top: 96px;
-}
-
-/* A small ghost button with its key cap. */
-.btn-ghost.edit-toggle {
+.edit-toggle {
   flex: none;
-}
-
-.edit-toggle kbd {
-  margin-left: 2px;
 }
 
 @media (width < 600px) {
@@ -61,8 +30,12 @@
   }
 
   .item-where {
+    align-items: center;
+    display: flex;
+    gap: var(--spacing-3);
     justify-content: space-between;
     margin-bottom: var(--spacing-1);
+    min-width: 0;
   }
 
   /* Edge to edge, so nothing scrolls past beside it. */
@@ -79,12 +52,9 @@
     margin-right: auto;
   }
 
-  .btn-ghost.edit-toggle {
-    min-height: var(--spacing-touch-min);
-  }
-
-  .edit-toggle kbd {
-    display: none;
+  /* Focus and scroll targets stop below the bar, wrapped onto two lines or not. */
+  .content-box:has(.item-actions) {
+    scroll-padding-top: 96px;
   }
 }
 

@@ -5,9 +5,11 @@ import { relativeTime, versionKindLabel } from '../../data/history'
 import { useVersion, useVersions } from '../../data/historyHooks'
 import { NucleusEditor } from '../../editor/Editor'
 import type { Doc } from '../../editor/schema/model'
+import type { EditorLinks } from '../../editor/links'
 import { CheckIcon, ChevronDownIcon } from '../../ui/icons'
+import { useEditorLinksFor } from '../links/editorLinks'
 import { EXPIRED_COPY, type Versioning } from './useVersioning'
-import { Diff, type DiffNames } from './UnifiedDiff'
+import { PageDiff, type DiffNames, type DiffSide } from './PageDiff'
 
 /** The item as it is now: what a version is compared with unless another is chosen. */
 type Current = { name: string; tree: Doc; attributes: Record<string, unknown> }
@@ -70,10 +72,11 @@ export function VersionPreview(props: Props) {
 function VersionBody({ orgId, kind, itemId, current, names, data }: Props & { data: VersionPreviewJSON }) {
   const [view, setView] = useState<View>('diff')
   const [compareId, setCompareId] = useState('')
+  // The comparison's chips read as they do on the page.
+  const links = useEditorLinksFor(orgId)
   const list = useVersions(orgId, kind, itemId)
   const others = (list.data?.pages.flatMap((p) => p.versions) ?? []).filter((x) => x.id !== data.id)
   const name = nameOf(kind, data.attributes)
-  const shared = { nameLabel: kind === 'page' ? ('Name' as const) : ('Title' as const), names }
   return (
     <>
       <div className="version-tools">
@@ -101,60 +104,44 @@ function VersionBody({ orgId, kind, itemId, current, names, data }: Props & { da
           <NucleusEditor initial={data.tree as Doc} label={`Version ${data.number}, read only`} readOnly />
         </>
       ) : compareId ? (
-        <Comparison key={compareId} orgId={orgId} kind={kind} itemId={itemId} selected={data} compareId={compareId} {...shared} />
+        <Comparison key={compareId} orgId={orgId} kind={kind} itemId={itemId} selected={data} compareId={compareId} names={names} links={links} />
       ) : (
-        <Diff
-          {...shared}
-          beforeLabel={`Version ${data.number}`}
-          beforeName={name}
-          before={data.tree as Doc}
-          beforeAttrs={data.attributes}
-          afterLabel="Current"
-          afterName={current.name}
-          after={current.tree}
-          afterAttrs={current.attributes}
-        />
+        <PageDiff kind={kind} older={side(kind, data)} newer={{ label: 'Current', ...current }} names={names} links={links} />
       )}
     </>
   )
 }
 
-/** The selected version against another one, the older of the two on the "−" side. */
+const side = (kind: VersionItemKind, v: VersionPreviewJSON): DiffSide => ({
+  label: `Version ${v.number}`,
+  name: nameOf(kind, v.attributes),
+  tree: v.tree as Doc,
+  attributes: v.attributes,
+})
+
+/** The selected version against another one, the older of the two first. */
 function Comparison({
   orgId,
   kind,
   itemId,
   selected,
   compareId,
-  nameLabel,
   names,
+  links,
 }: {
   orgId: string
   kind: VersionItemKind
   itemId: string
   selected: VersionPreviewJSON
   compareId: string
-  nameLabel: 'Name' | 'Title'
   names?: DiffNames
+  links: EditorLinks
 }) {
   const q = useVersion(orgId, kind, itemId, compareId)
   if (q.isError) return <p className="history-note">This comparison version is no longer available.</p>
   if (!q.data) return <p className="history-note">Loading comparison…</p>
   const [older, newer] = q.data.number < selected.number ? [q.data, selected] : [selected, q.data]
-  return (
-    <Diff
-      nameLabel={nameLabel}
-      names={names}
-      beforeLabel={`Version ${older.number}`}
-      beforeName={nameOf(kind, older.attributes)}
-      before={older.tree as Doc}
-      beforeAttrs={older.attributes}
-      afterLabel={`Version ${newer.number}`}
-      afterName={nameOf(kind, newer.attributes)}
-      after={newer.tree as Doc}
-      afterAttrs={newer.attributes}
-    />
-  )
+  return <PageDiff key={`${older.id}.${newer.id}`} kind={kind} older={side(kind, older)} newer={side(kind, newer)} names={names} links={links} />
 }
 
 const VIEWS = [

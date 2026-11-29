@@ -173,30 +173,162 @@
   display: none;
 }
 
-/* The navigation toggle sits at the top left of the content box, inside its padding. */
-.frame-corner {
-  height: 0;
+/*
+ * components.top-bar: the content box's first row, over its padding and kept
+ * there while it scrolls. The two panel toggles sit 12px in from the edges;
+ * where the box is too narrow for one line, the buttons wrap between them.
+ */
+.top-bar {
+  background: var(--box);
+  container-type: inline-size;
+  margin: calc(var(--spacing-box-pad-y) * -1) calc(var(--spacing-box-pad-x) * -1) var(--spacing-3);
+  padding: var(--spacing-3);
   position: sticky;
+  top: calc(var(--spacing-box-pad-y) * -1);
+  /* Over the editor's block controls, under its menus. */
+  z-index: 7;
+}
+
+.top-bar-row {
+  align-items: flex-start;
+  display: flex;
+  gap: var(--spacing-3);
+}
+
+/* A scrollbar that takes room takes it on both sides, so the toggles stay equally inset. */
+.frame:not(.frame-phone) > .content-box {
+  scrollbar-gutter: stable both-edges;
+}
+
+/* Focus and scroll targets stop below the row, wrapped onto two lines or not. */
+.content-box:has(.top-bar-start > *) {
+  scroll-padding-top: 96px;
+}
+
+/* A short page fills the box under the row without scrolling it. */
+.top-bar ~ .page {
+  min-height: calc(100% - 24px);
+}
+
+/* A screen that puts nothing in the row keeps just the navigation toggle in the corner, taking no room. */
+.top-bar:not(:has(.top-bar-start > *, .top-bar-end > *)) {
+  background: none;
+  height: 0;
+  margin: 0;
+  padding: 0;
   top: 0;
   z-index: 5;
 }
 
-.icon-btn.frame-rail-toggle {
+.top-bar:not(:has(.top-bar-start > *, .top-bar-end > *)) .frame-rail-toggle {
   left: calc(var(--spacing-3) - var(--spacing-box-pad-x));
   position: absolute;
   top: calc(var(--spacing-3) - var(--spacing-box-pad-y));
 }
 
-/* An issue's or page's side panel toggle mirrors it at the top right (first child of the screen). */
-.panel-corner {
-  height: 0;
-  position: sticky;
-  top: 0;
-  z-index: 7;
+/* What the screen is: it takes the free room, so the buttons sit at the right. */
+.top-bar-start {
+  align-items: center;
+  display: flex;
+  flex: 1 1 0;
+  min-height: 32px;
+  min-width: 64px;
 }
 
-.panel-corner > .icon-btn {
-  position: absolute;
-  right: calc(var(--spacing-3) - var(--spacing-box-pad-x));
-  top: calc(var(--spacing-3) - var(--spacing-box-pad-y));
+.top-bar-start > * {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A path shortens; an issue key never does. */
+.top-bar-start:has(> .issue-keyline) {
+  flex: 1 0 auto;
+}
+
+.top-bar-end {
+  align-items: center;
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-4);
+  justify-content: flex-end;
+  min-height: 32px;
+  min-width: 0;
+}
+
+.top-bar .issue-nav {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.top-bar .save-status {
+  margin: 0;
+  min-width: 0;
+}
+
+/* A failure may need more than a line: its words and Retry and Discard wrap, never cut off. */
+.top-bar .save-status[data-state='error'] {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.top-bar .save-status:not([data-state='error']) {
+  white-space: nowrap;
+}
+
+/* A narrower box shortens the position, then tightens, then drops the key caps. */
+@container (width < 960px) {
+  .top-bar-end {
+    column-gap: var(--spacing-2);
+  }
+
+  .top-bar .issue-pos-in {
+    display: none;
+  }
+}
+
+@container (width < 760px) {
+  .top-bar-row {
+    column-gap: var(--spacing-2);
+  }
+
+  .top-bar-end {
+    column-gap: var(--spacing-3);
+  }
+
+  .top-bar .item-actions,
+  .top-bar .version-controls,
+  .top-bar .issue-nav {
+    column-gap: var(--spacing-1);
+  }
+
+  .top-bar .version-controls {
+    margin-left: 0;
+  }
+
+  .top-bar .version-btn {
+    padding: 0 var(--spacing-1);
+  }
+}
+
+@container (width < 700px) {
+  .top-bar .version-btn kbd,
+  .top-bar .version-divider {
+    display: none;
+  }
+}
+
+/* Narrower still, the buttons take their own lines under what the screen is and the toggles. */
+@container (width < 480px) {
+  .top-bar-row {
+    flex-wrap: wrap;
+  }
+
+  .top-bar-end {
+    flex-basis: 100%;
+    order: 1;
+  }
 }

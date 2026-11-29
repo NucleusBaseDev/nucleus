@@ -86,8 +86,8 @@ test.describe('basic versions', () => {
     // It opens on the diff, which takes the place of the preview and of the page.
     await expect(page.getByTestId('editor')).toBeHidden()
     await expect(preview.getByTestId('editor-readonly')).toHaveCount(0)
-    await expect(preview.getByRole('region', { name: 'Version differences' }).locator('del').filter({ hasText: 'first draft' })).toBeVisible()
-    await expect(preview.getByRole('region', { name: 'Version differences' }).locator('ins').filter({ hasText: 'second draft' })).toBeVisible()
+    await expect(preview.getByRole('region', { name: 'Version differences' }).locator('del').filter({ hasText: 'first' })).toBeVisible()
+    await expect(preview.getByRole('region', { name: 'Version differences' }).locator('ins').filter({ hasText: 'second' })).toBeVisible()
     await showPreview(page)
     await expect(preview.getByTestId('editor-readonly')).toContainText('first draft')
     await expect(preview.getByTestId('preview-title')).toHaveText(name)
@@ -109,10 +109,10 @@ test.describe('basic versions', () => {
     await showPreview(page)
     await expect(page.getByTestId('version-preview').getByTestId('editor-readonly')).toContainText('second draft')
     await page.getByRole('radio', { name: 'Diff' }).click()
-    // Version 1 is the older of the pair, so it is on the − side.
+    // Version 1 is the older of the pair, so it is the removed side.
     await compareWith(page, 'Version 1')
-    await expect(page.getByRole('region', { name: 'Version differences' }).locator('del').filter({ hasText: 'first draft' })).toBeVisible()
-    await expect(page.getByRole('region', { name: 'Version differences' }).locator('ins').filter({ hasText: 'second draft' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Version differences' }).locator('del').filter({ hasText: 'first' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Version differences' }).locator('ins').filter({ hasText: 'second' })).toBeVisible()
     await rows.nth(2).click()
     await expect(page.getByRole('button', { name: /^Compare with/ })).toHaveAccessibleName('Compare with: Current')
     await expect(page.getByRole('region', { name: 'Version differences' })).toContainText('No differences.')
@@ -173,17 +173,20 @@ test.describe('basic versions', () => {
     if (!isPhone(page)) {
       await enterEdit(page)
       await page.getByRole('textbox', { name: 'Issue title' }).focus()
-      await page.keyboard.press('ControlOrMeta+Alt+Shift+r')
-      await expect(page.getByRole('button', { name: 'Show side panel' })).toBeVisible()
-      await page.keyboard.press('ControlOrMeta+Alt+Shift+r')
+      await page.getByRole('button', { name: 'Hide side panel' }).click()
+      await page.getByRole('button', { name: 'Show side panel' }).click()
       await page.keyboard.press('Escape')
     }
     await page.getByTestId('history-toggle').click()
     const rows = page.getByTestId('history-row')
     await expect(rows).toHaveCount(1)
     await rows.first().click()
-    await expect(page.getByRole('region', { name: 'Version differences' }).locator('del').filter({ hasText: 'original description' })).toBeVisible()
-    await expect(page.getByRole('region', { name: 'Version differences' }).locator('ins').filter({ hasText: 'changed description' })).toBeVisible()
+    await expect(page.getByTestId('editor-diff').locator('del').filter({ hasText: 'original' })).toBeVisible()
+    await expect(page.getByTestId('editor-diff').locator('ins').filter({ hasText: 'changed' })).toBeVisible()
+    // The comparison carries the title; the live one is not shown beside it.
+    await expect(page.getByTestId('issue-title')).toBeHidden()
+    await expect(page.getByTestId('diff-title').locator('del')).toHaveText('Original')
+    await expect(page.getByTestId('diff-title').locator('ins')).toHaveText('Changed')
     await showPreview(page)
     await expect(page.getByTestId('version-preview').getByTestId('editor-readonly')).toContainText('original description')
     await expect(page.getByTestId('preview-title')).toHaveText('Original title')
@@ -269,5 +272,5 @@ test('older versions can be loaded for comparison', async ({ page }) => {
   // The menu stays open while the older versions load.
   await page.getByRole('menuitem', { name: 'Load older versions' }).click()
   await page.getByRole('menuitemradio', { name: 'Version 1', exact: true }).click()
-  await expect(page.getByRole('region', { name: 'Version differences' }).locator('del').filter({ hasText: /^version 1$/ })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Version differences' }).locator('del').filter({ hasText: /^1$/ })).toBeVisible()
 })

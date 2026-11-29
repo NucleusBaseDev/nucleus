@@ -73,3 +73,9 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-fen-8-16-editing-layout-history.md`
   summary: Include task ticks, link chip labels and attachment names in the compared lines of the version diff.
   evidence: `docText` omits them: a tick-only change reads "Document structure changed." and a chip leaves a gap in its line.
+- source_spec: `_bmad-output/implementation-artifacts/spec-fen-19-24-inline-diff-top-row.md`
+  summary: The personal "Single-key shortcuts" switch that EXPERIENCE.md promises (WCAG 2.1.4) does not exist, and `L`/`R` add two more keys that cannot be turned off.
+  evidence: No such preference in `web/src` before or after this change; C, E, S, J and K already lacked it.
+- source_spec: `_bmad-output/implementation-artifacts/spec-fen-19-24-inline-diff-top-row.md`
+  summary: The item meta line ("Created … · @name") overflows the content box by a few pixels at about 600px viewport width, where the desktop content column is under 200px.
+  evidence: Measured 24px of horizontal overflow on a page and an issue at 600px; the meta line predates this change (FEN-16).

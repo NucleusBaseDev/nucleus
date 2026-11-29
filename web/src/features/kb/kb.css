@@ -866,10 +866,3 @@
   position: fixed;
   z-index: 1000;
 }
-
-/* The item bar starts below the corner toggles, as it does under an issue's top bar. */
-@media (width >= 600px) {
-  .panel-corner + .page-grid {
-    margin-top: var(--spacing-3);
-  }
-}

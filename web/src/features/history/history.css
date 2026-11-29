@@ -160,6 +160,11 @@
   .version-btn kbd {
     display: none;
   }
+
+  .version-btn {
+    min-height: var(--spacing-touch-min);
+    min-width: var(--spacing-touch-min);
+  }
 }
 
 .version-bar {
@@ -265,29 +270,55 @@
   color: inherit;
 }
 
-/* components.version-diff: one column, Git style. */
+/* components.version-diff: the whole page, with what changed marked in place. */
 .version-diff {
   margin-bottom: var(--spacing-5);
 }
 
-.diff-legend {
+.diff-summary {
+  align-items: center;
   color: var(--muted);
   display: flex;
   flex-wrap: wrap;
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
-  gap: var(--spacing-2) var(--spacing-4);
-  margin: 0 0 var(--spacing-3);
+  font-size: var(--type-small-size);
+  gap: var(--spacing-2);
+  margin: 0 0 var(--spacing-4);
+}
+
+/* Each count wears the mark it counts. */
+.diff-count,
+.diff-chip {
+  align-items: center;
+  border-radius: var(--rounded-full);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  color: var(--ink);
+  display: inline-flex;
+  gap: 6px;
+  padding: 2px 10px;
+}
+
+.diff-count[data-kind='added'],
+.diff-chip[data-kind='added'] {
+  background: var(--diff-added-fill);
+}
+
+.diff-count[data-kind='removed'],
+.diff-chip[data-kind='removed'] {
+  background: var(--diff-removed-fill);
+}
+
+.diff-count[data-kind='formatted'] {
+  background: var(--diff-format-fill);
 }
 
 .diff-field {
-  align-items: baseline;
+  align-items: center;
   color: var(--ink-2);
   display: flex;
   flex-wrap: wrap;
   font-size: var(--type-small-size);
-  gap: var(--spacing-1) var(--spacing-2);
-  margin: 0 0 var(--spacing-2);
+  gap: var(--spacing-2);
+  margin: 0 0 var(--spacing-3);
   overflow-wrap: anywhere;
 }
 
@@ -297,101 +328,196 @@
   min-width: 56px;
 }
 
-.diff-value {
-  display: inline-flex;
-  gap: var(--spacing-1);
+.diff-chip {
+  font-weight: 600;
+  min-height: 28px;
   min-width: 0;
 }
 
-.diff-value .diff-mark {
-  font-family: var(--font-mono);
-  font-weight: 700;
-}
-
-.diff-value[data-kind='removed'] .diff-mark {
-  color: var(--danger);
-}
-
-.diff-value[data-kind='added'] .diff-mark {
-  color: var(--accent-text);
-}
-
-.diff-value del,
-.diff-value ins {
-  color: var(--ink);
+.diff-chip ins {
   text-decoration: none;
 }
 
-.diff-lines {
-  border: 1px solid var(--hairline);
-  border-radius: var(--rounded-menu);
-  font-family: var(--font-mono);
-  font-size: var(--type-code-size);
-  line-height: var(--type-code-line);
-  list-style: none;
-  margin: var(--spacing-3) 0 0;
-  overflow: hidden;
-  padding: 0;
-}
-
-.diff-line {
+/* Inserted, deleted and reformatted text: a fill, and a line of its own kind (never color alone). */
+.version-diff ins,
+.version-diff del {
   color: var(--ink);
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  padding-right: var(--spacing-3);
+  text-underline-offset: 0.18em;
 }
 
-.diff-line[data-kind='added'] {
+.version-diff .nucleus-prose ins,
+.version-diff .version-title ins {
+  background: var(--diff-added-fill);
+  text-decoration: underline;
+  text-decoration-color: var(--diff-added-mark);
+  text-decoration-thickness: 2px;
+}
+
+.version-diff .nucleus-prose del,
+.version-diff .version-title del {
+  background: var(--diff-removed-fill);
+  text-decoration: line-through;
+  text-decoration-color: var(--diff-removed-mark);
+  text-decoration-thickness: 2px;
+}
+
+/* A removal and what replaced it read apart. */
+.version-diff .diff-removed + .diff-added,
+.version-diff .diff-removed + .sr-only + .diff-added {
+  margin-left: 0.25em;
+}
+
+.version-diff .diff-formatted {
+  background: var(--diff-format-fill);
+  text-decoration: underline dotted;
+  text-decoration-color: var(--diff-format-mark);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.18em;
+}
+
+/* The words under the line, from the block's own edge: never past the side of the page, and reachable by the pointer. */
+.version-diff .diff-formatted:hover::after,
+.version-diff .diff-formatted:focus::after {
+  background: var(--menu);
+  border-radius: var(--rounded-control);
+  box-shadow: var(--shadow-menu);
+  color: var(--ink);
+  content: attr(data-diff-note);
+  font: 600 var(--type-small-size) / 1.4 var(--font-ui);
+  left: 0;
+  margin-top: 1.5em;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 4px 8px;
+  position: absolute;
+  width: max-content;
+  z-index: 8;
+}
+
+/* A changed block carries a bar in the margin, in the color of what happened to it. */
+.version-diff .nucleus-prose :is(.diff-block-edited, .diff-block-added, .diff-block-removed):not(tr) {
+  --diff-bar: var(--diff-format-mark);
+  position: relative;
+}
+
+.version-diff .nucleus-prose .diff-block-added:not(tr) {
+  --diff-bar: var(--diff-added-mark);
+}
+
+.version-diff .nucleus-prose .diff-block-removed:not(tr) {
+  --diff-bar: var(--diff-removed-mark);
+}
+
+.version-diff .nucleus-prose :is(.diff-block-edited, .diff-block-added, .diff-block-removed):not(tr)::before {
+  background: var(--diff-bar);
+  border-radius: var(--rounded-full);
+  bottom: 0;
+  content: '';
+  left: -13px;
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  width: 3px;
+}
+
+/* Clear of a bullet or a number, a check box and a toggle's chevron. */
+.version-diff .nucleus-prose :is(ul:not([data-type='taskList']), ol) > li:is(.diff-block-edited, .diff-block-added, .diff-block-removed)::before,
+.version-diff .nucleus-prose :is(ul:not([data-type='taskList']), ol) > li > :is(.diff-block-edited, .diff-block-added, .diff-block-removed)::before {
+  left: -30px;
+}
+
+.version-diff .nucleus-prose ul[data-type='taskList'] > li > div > :is(.diff-block-edited, .diff-block-added, .diff-block-removed)::before,
+.version-diff .nucleus-prose [data-toggle-summary]:is(.diff-block-edited, .diff-block-added, .diff-block-removed)::before {
+  left: -43px;
+}
+
+/* A cell's bar sits inside it. */
+.version-diff .nucleus-prose :is(td, th):is(.diff-block-edited, .diff-block-added, .diff-block-removed)::before {
+  left: 0;
+}
+
+/* A divider is too thin to hang a bar or a note from. */
+.version-diff .nucleus-prose hr[data-diff-note] {
+  overflow: visible;
+}
+
+.version-diff .nucleus-prose hr:is(.diff-block-added, .diff-block-removed)::before {
+  bottom: -9px;
+  top: -9px;
+}
+
+/* A table row has no box of its own to hang a bar from: its cells are filled. */
+.version-diff .nucleus-prose tr.diff-block-added > * {
   background: var(--diff-added-fill);
 }
 
-.diff-line[data-kind='removed'] {
+.version-diff .nucleus-prose tr.diff-block-removed > * {
   background: var(--diff-removed-fill);
 }
 
-.diff-line:focus-visible {
-  outline-offset: calc(var(--focus-width) * -1);
-}
-
-.diff-line > .diff-mark {
-  font-weight: 700;
-  text-align: center;
-  user-select: none;
-}
-
-.diff-line[data-kind='added'] > .diff-mark {
-  color: var(--diff-added-mark);
-}
-
-.diff-line[data-kind='removed'] > .diff-mark {
-  color: var(--diff-removed-mark);
-}
-
-.diff-text {
-  grid-column: 2;
-  min-height: calc(var(--type-code-line) * 1em);
-  overflow-wrap: anywhere;
-  text-decoration: none;
-  white-space: pre-wrap;
-}
-
-.diff-more {
-  background: var(--code-surface);
-  border: 0;
-  color: var(--muted);
-  cursor: pointer;
-  font: inherit;
-  min-height: var(--spacing-touch-min);
-  padding: 0 var(--spacing-3);
-  width: 100%;
-}
-
-.diff-more:hover {
+/* Words for what happened to a block, where its text cannot show it. */
+.version-diff .nucleus-prose [data-diff-note]:not(.diff-formatted)::after {
+  background: var(--diff-format-fill);
+  border-radius: var(--rounded-full);
   color: var(--ink);
+  content: attr(data-diff-note);
+  display: inline-block;
+  font: 600 11px / 1.6 var(--font-ui);
+  margin-left: var(--spacing-2);
+  padding: 0 8px;
+  text-decoration: none;
 }
 
-.diff-more:focus-visible {
-  outline-offset: calc(var(--focus-width) * -1);
+.version-diff .nucleus-prose ul[data-type='taskList'] > li input[type='checkbox'][aria-disabled='true'] {
+  opacity: 1;
+}
+
+/* A done task is not struck here: in a comparison a line through means removed. */
+.version-diff .nucleus-editor .nucleus-prose ul[data-type='taskList'] > li[data-checked='true'] > div > p {
+  text-decoration: none;
+}
+
+/* A chip draws its own box, over the ins or del around it: it carries the mark itself. */
+.version-diff .nucleus-prose del .nb-chip-inner {
+  background: var(--diff-removed-fill);
+  text-decoration: line-through;
+  text-decoration-color: var(--diff-removed-mark);
+  text-decoration-thickness: 2px;
+}
+
+.version-diff .nucleus-prose ins .nb-chip-inner {
+  background: var(--diff-added-fill);
+  text-decoration: underline;
+  text-decoration-color: var(--diff-added-mark);
+  text-decoration-thickness: 2px;
+}
+
+/* An added or removed block's note wears its own color, not the formatting blue. */
+.version-diff .nucleus-prose .diff-block-added[data-diff-note]:not(.diff-formatted)::after {
+  background: var(--diff-added-fill);
+}
+
+.version-diff .nucleus-prose .diff-block-removed[data-diff-note]:not(.diff-formatted)::after {
+  background: var(--diff-removed-fill);
+}
+
+/* A removed item takes no number, so the others keep the newer version's. */
+.version-diff .nucleus-prose ol > li.diff-block-removed {
+  counter-increment: list-item 0;
+}
+
+.version-diff .nucleus-prose ol > li.diff-block-removed::marker {
+  color: transparent;
+}
+
+/* Copying a merged code block would join what was removed to what replaced it. */
+.version-diff .nb-code-copy {
+  display: none;
+}
+
+/* A task's words keep their width, so the note follows them. */
+.version-diff .nucleus-prose ul[data-type='taskList'] > li[data-diff-note] > div {
+  flex: 0 1 auto;
 }
 
 .restore-note {

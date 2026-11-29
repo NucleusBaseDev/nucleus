@@ -3,6 +3,7 @@ import { NodeSelection, Plugin } from '@tiptap/pm/state'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { SmoothCaret } from './Caret'
+import { versionDiff } from './diffMarks'
 import { EditableContext } from './editable'
 import { EDITOR_EXIT, EditorKeys } from './keys'
 import { LinkPicker, type LinkPick } from './LinkPicker'
@@ -14,6 +15,7 @@ import { setTicks } from './schema/taskItem'
 import { closeSlash, SlashCommand, slashKey } from './slash'
 import { SlashMenu } from './SlashMenu'
 import { Toolbar } from './Toolbar'
+import type { DiffMark } from '../features/history/docDiff'
 import { useRelayout } from './useRelayout'
 import { withNodeViews } from './views'
 import './editor.css'
@@ -47,6 +49,8 @@ export interface NucleusEditorProps {
   focusRequest?: number
   /** Esc with nothing left to close in the editable text. */
   onExit?: () => void
+  /** What changed in a merged tree, marked in the text (a version comparison). Read once. */
+  diff?: DiffMark[]
 }
 
 const CHIPS = new Set(['pageLink', 'sectionLink', 'issueRef'])
@@ -107,13 +111,15 @@ export function NucleusEditor({
   live = false,
   focusRequest = 0,
   onExit,
+  diff,
 }: NucleusEditorProps) {
   const host = useRef<HTMLDivElement>(null)
   const change = useRef(onChange)
   useEffect(() => {
     change.current = onChange
   }, [onChange])
-  const reading = live && readOnly
+  // Read as content, not as a text field.
+  const reading = (live && readOnly) || !!diff
 
   const editor = useEditor({
     extensions: [
@@ -122,19 +128,20 @@ export function NucleusEditor({
       EditorKeys,
       SmoothCaret,
       ChipKeys,
+      ...(diff ? [versionDiff(diff)] : []),
     ],
     content: docToEditor(initial),
     editable: !readOnly,
     // The CSP refuses injected <style> tags; the base styles are in editor.css.
     injectCSS: false,
     editorProps: {
-      // A live page or description scrolls under the item bar: the caret stays clear of it (the 96px of edit.css's scroll padding).
+      // A live page or description scrolls under the top row (phone: the item bar): the caret stays clear of it, by the same 96px as the box's scroll padding.
       ...(live ? { scrollThreshold: { top: 96, bottom: 0, left: 0, right: 0 }, scrollMargin: { top: 96, bottom: 5, left: 5, right: 5 } } : {}),
       attributes: {
         class: 'nucleus-prose',
         role: reading ? 'group' : 'textbox',
         'aria-label': label,
-        'data-testid': readOnly && !live ? 'editor-readonly' : 'editor',
+        'data-testid': diff ? 'editor-diff' : readOnly && !live ? 'editor-readonly' : 'editor',
         'data-mode': readOnly ? 'read' : 'edit',
         ...(reading ? {} : { 'aria-multiline': 'true' }),
         ...(readOnly && !reading ? { 'aria-readonly': 'true' } : {}),

@@ -9,11 +9,13 @@ import { NucleusEditor } from '../../editor/Editor'
 import type { Doc } from '../../editor/schema/model'
 import { announce } from '../../ui/announce'
 import { BrandedLoader } from '../../ui/BrandedLoader'
-import { ArrowLeftIcon, ChevronDownIcon } from '../../ui/icons'
+import { ChevronDownIcon } from '../../ui/icons'
 import { PanelToggle } from '../../ui/PanelToggle'
 import { usePanelShortcut, useShortcuts } from '../../ui/shortcuts'
 import { StatusIcon } from '../../ui/StatusIcon'
 import { useIsPhone } from '../../ui/useIsPhone'
+import { useTopBar } from '../../ui/topBar'
+import { usePanelShown } from '../../ui/usePanelShown'
 import { useSaveOnLeave } from '../../ui/useSaveOnLeave'
 import { EditButton } from '../edit/EditButton'
 import { ItemTitle } from '../edit/ItemTitle'
@@ -72,8 +74,9 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
   const phone = useIsPhone()
   const { model } = useIssueList(orgId, project.id)
   const heading = useRef<HTMLHeadingElement>(null)
-  const [sideVisible, setSideVisible] = useState(true)
-  usePanelShortcut('r', () => setSideVisible((v) => !v))
+  const [sideVisible, setSideVisible] = usePanelShown('side')
+  usePanelShortcut('r', () => setSideVisible(!sideVisible))
+  const topBar = useTopBar()
   const [statusOpen, setStatusOpen] = useState(false)
   const [statusError, setStatusError] = useState<string | null>(null)
   const detail = useIssueDetail(orgId, issue.id)
@@ -131,7 +134,12 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
   useShortcuts({
     j: () => go(1),
     k: () => go(-1),
-    s: () => status && setStatusOpen(true),
+    s: () => {
+      if (!status) return
+      // The status control lives in the side panel, which may be remembered as hidden.
+      setSideVisible(true)
+      setStatusOpen(true)
+    },
   })
   const edit = useEditMode({
     canEnter: () => !!detail,
@@ -140,7 +148,7 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
     onBack: back,
   })
   const controls = inSidePanel(v, sideVisible, () => setSideVisible(true))
-  // The item bar's right side: the description fills it with its save state and actions.
+  // Where the description puts its save state and actions: the top row (phone: the item bar).
   const [actions, setActions] = useState<HTMLDivElement | null>(null)
   // A refused title shows under it; the title has already reverted.
   const onRefused = useCallback(
@@ -156,62 +164,87 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
     changeStatus(issues, orgId, issue, project, s)
   }
 
-  const sideToggle = <PanelToggle side="right" shown={sideVisible} onToggle={() => setSideVisible((x) => !x)} />
+  const sideToggle = <PanelToggle side="right" shown={sideVisible} onToggle={() => setSideVisible(!sideVisible)} />
+  const steps = (
+    <>
+      <button type="button" className="version-btn issue-back" onClick={back} aria-keyshortcuts="Escape" data-testid="issue-back">
+        <kbd aria-hidden="true">Esc</kbd> Back
+      </button>
+      <span className="issue-jk">
+        <button type="button" className="version-btn issue-step" aria-label="Previous issue" aria-keyshortcuts="K" aria-disabled={at <= 0 || undefined} onClick={() => go(-1)}>
+          <kbd aria-hidden="true">K</kbd>
+          <span className="flip">
+            <ChevronDownIcon size={15} />
+          </span>
+        </button>
+        <button
+          type="button"
+          className="version-btn issue-step"
+          aria-label="Next issue"
+          aria-keyshortcuts="J"
+          aria-disabled={at < 0 || at >= order.length - 1 || undefined}
+          onClick={() => go(1)}
+        >
+          <kbd aria-hidden="true">J</kbd>
+          <ChevronDownIcon size={15} />
+        </button>
+      </span>
+      {at >= 0 && (
+        <span className="issue-pos" data-testid="issue-position">
+          {at + 1} / {order.length}
+          <span className="issue-pos-in"> in {project.name}</span>
+        </span>
+      )}
+    </>
+  )
+  const keyline = (
+    <p className="issue-keyline">
+      <ProjectTile projectId={project.id} size={16} />
+      <span data-testid="issue-key">{issue.key}</span>
+    </p>
+  )
+  const actionSlot = <div className="item-actions" ref={setActions} />
 
   return (
     <article className="issue-view" data-testid="issue-view" aria-labelledby="issue-title">
-      {!phone && <div className="panel-corner">{sideToggle}</div>}
-      <div className="issue-top">
-        <button type="button" className="btn-ghost btn-small issue-back" onClick={back} data-testid="issue-back">
-          <ArrowLeftIcon size={15} /> Back <kbd aria-hidden="true">Esc</kbd>
-        </button>
-        <span className="issue-jk">
-          <kbd aria-hidden="true">J</kbd>
-          <kbd aria-hidden="true">K</kbd>
-          <button type="button" className="icon-btn" aria-label="Previous issue" aria-keyshortcuts="K" aria-disabled={at <= 0 || undefined} onClick={() => go(-1)}>
-            <span className="flip">
-              <ChevronDownIcon size={15} />
-            </span>
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Next issue"
-            aria-keyshortcuts="J"
-            aria-disabled={at < 0 || at >= order.length - 1 || undefined}
-            onClick={() => go(1)}
-          >
-            <ChevronDownIcon size={15} />
-          </button>
-        </span>
-        {at >= 0 && (
-          <span className="issue-pos" data-testid="issue-position">
-            {at + 1} / {order.length} in {project.name}
-          </span>
+      {topBar?.start && createPortal(keyline, topBar.start)}
+      {topBar?.end &&
+        createPortal(
+          <>
+            <div className="issue-nav">{steps}</div>
+            {actionSlot}
+          </>,
+          topBar.end,
         )}
-        {phone && sideToggle}
-      </div>
+      {topBar?.side && createPortal(sideToggle, topBar.side)}
+      {!topBar && (
+        <div className="issue-top">
+          {steps}
+          {sideToggle}
+        </div>
+      )}
 
       <div className="issue-layout" data-side-hidden={!sideVisible || undefined}>
         <div className="issue-main">
-          <div className="item-bar">
-            <p className="issue-keyline">
-              <ProjectTile projectId={project.id} size={16} />
-              <span data-testid="issue-key">{issue.key}</span>
-            </p>
-            <div className="item-actions" ref={setActions} />
+          {!topBar && (
+            <div className="item-bar">
+              {keyline}
+              {actionSlot}
+            </div>
+          )}
+          <div className="issue-head">
+            <ItemTitle
+              kind="issue"
+              value={issue.title}
+              editing={edit.editing}
+              onSave={(title, opts) => issues.setTitle(orgId, issue.id, title, opts)}
+              onRefused={onRefused}
+              commitRef={titleCommit}
+              headingRef={heading}
+              onEnter={(field) => field.blur()}
+            />
+            <ItemMeta row={issue} testId="issue-meta" />
           </div>
-          <ItemTitle
-            kind="issue"
-            value={issue.title}
-            editing={edit.editing}
-            onSave={(title, opts) => issues.setTitle(orgId, issue.id, title, opts)}
-            onRefused={onRefused}
-            commitRef={titleCommit}
-            headingRef={heading}
-            onEnter={(field) => field.blur()}
-          />
-          <ItemMeta row={issue} testId="issue-meta" />
           {phone && sideVisible && (
             <Attributes
               issue={issue}
@@ -233,7 +266,7 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
                 itemId={issue.id}
                 v={v}
                 current={{ name: issue.title, tree: detail.description, attributes: { title: issue.title, statusId: issue.statusId } }}
-                names={{ status: (id) => project.statuses?.find((s) => s.id === id)?.name }}
+                names={{ status: (id) => project.statuses?.find((s) => s.id === id) }}
               />
             )}
           </IssueDescription>

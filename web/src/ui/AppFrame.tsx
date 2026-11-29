@@ -1,11 +1,13 @@
 import { useRouterState } from '@tanstack/react-router'
 import { Dialog } from 'radix-ui'
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { CloseIcon, MenuIcon } from './icons'
 import { Lockup } from './Logo'
 import { PanelToggle } from './PanelToggle'
 import { usePanelShortcut } from './shortcuts'
+import { TopBarContext } from './topBar'
 import { useIsPhone } from './useIsPhone'
+import { usePanelShown } from './usePanelShown'
 import './frame.css'
 
 /**
@@ -19,8 +21,13 @@ export function AppFrame({ rail, header, children }: { rail: ReactNode; header?:
   const path = useRouterState({ select: (s) => s.location.pathname })
   // The sheet is open for the screen it was opened on: navigating closes it.
   const [openOn, setOpenOn] = useState<string | null>(null)
-  const [railVisible, setRailVisible] = useState(true)
-  usePanelShortcut('l', () => phone ? setOpenOn((v) => v === path ? null : path) : setRailVisible((v) => !v))
+  const [railVisible, setRailVisible] = usePanelShown('navigation')
+  // On the phone L only opens the sheet: once open, the dialog owns the keys and Esc closes it.
+  usePanelShortcut('l', () => (phone ? setOpenOn(path) : setRailVisible(!railVisible)))
+  const [start, setStart] = useState<HTMLDivElement | null>(null)
+  const [end, setEnd] = useState<HTMLDivElement | null>(null)
+  const [side, setSide] = useState<HTMLDivElement | null>(null)
+  const topBar = useMemo(() => ({ start, end, side }), [start, end, side])
   const open = openOn === path
   const setOpen = (o: boolean) => setOpenOn(o ? path : null)
 
@@ -82,11 +89,16 @@ export function AppFrame({ rail, header, children }: { rail: ReactNode; header?:
         <div className="rail-body">{rail}</div>
       </nav>
       <main className="content-box" id="content" tabIndex={-1}>
-        {/* A zero-height anchor that keeps the toggle at the box's top left while it scrolls. */}
-        <div className="frame-corner">
-          <PanelToggle side="left" className="frame-rail-toggle" shown={railVisible} onToggle={() => setRailVisible((v) => !v)} />
+        {/* One row, kept at the top while the box scrolls: the screen fills it (ui/topBar). */}
+        <div className="top-bar">
+          <div className="top-bar-row">
+            <PanelToggle side="left" className="frame-rail-toggle" shown={railVisible} onToggle={() => setRailVisible(!railVisible)} />
+            <div className="top-bar-start" ref={setStart} />
+            <div className="top-bar-end" ref={setEnd} />
+            <div className="top-bar-side" ref={setSide} />
+          </div>
         </div>
-        {children}
+        <TopBarContext.Provider value={topBar}>{children}</TopBarContext.Provider>
       </main>
     </div>
   )
