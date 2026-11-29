@@ -137,6 +137,11 @@ describe('diffDocs', () => {
     ])
   })
 
+  it('pairs a rewritten block whose word a mark splits', () => {
+    const d = diffDocs(doc(para('internationalisation matters')), doc(para([text('inter'), text('national', 'bold'), text('isation counts')])))
+    expect(d.content).toHaveLength(1)
+  })
+
   it('reports a retargeted link and a section link moved to another block', () => {
     const p = id()
     const link = (href: string): DocNode => para([{ type: 'text', text: 'docs', marks: [{ type: 'link', attrs: { href } }] }], p)

@@ -60,7 +60,8 @@ function signature(n: DocNode): string {
   return s
 }
 
-const textOf = (n: DocNode): string => (n.text ?? '') + (n.content ?? []).map(textOf).join(' ')
+// The runs of one block's text join up, so a mark never splits a word; blocks, chips and breaks keep words apart.
+const textOf = (n: DocNode): string => n.text ?? n.content?.map(textOf).join(TEXT_BLOCKS.has(n.type) ? '' : ' ') ?? ' '
 
 const words = new WeakMap<DocNode, Set<string>>()
 function wordsOf(n: DocNode): Set<string> {
