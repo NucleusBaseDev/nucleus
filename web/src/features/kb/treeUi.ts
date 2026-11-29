@@ -65,6 +65,8 @@ let titleFocus: string | null = null
 export function requestTitleFocus(pageId: string) {
   titleFocus = pageId
 }
+/** Whether pageId was just created and has not taken its title focus yet. */
+export const peekTitleFocus = (pageId: string) => titleFocus === pageId
 export function takeTitleFocus(pageId: string) {
   if (titleFocus !== pageId) return false
   titleFocus = null

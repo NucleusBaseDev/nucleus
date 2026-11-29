@@ -1,28 +1,34 @@
 import { useEffect, useRef } from 'react'
 
+/** Whether a menu, picker or dialog owns the keyboard: the target is inside one, or one is open anywhere. */
+export function popoverOpen(target: EventTarget | null): boolean {
+  if (target instanceof Element && target.closest('[role="menu"], [role="listbox"], [role="dialog"]')) return true
+  return !!document.querySelector('[role="menu"], [role="dialog"][aria-modal="true"], [role="alertdialog"]')
+}
+
+/** The field or editable text an event's target is in, if any. */
+export function fieldOf(target: EventTarget | null): HTMLElement | null {
+  if (!(target instanceof Element)) return null
+  return target.closest<HTMLElement>('input, textarea, select, [contenteditable=""], [contenteditable="true"]')
+}
+
 /**
- * Single-key shortcuts (EXPERIENCE Interaction Primitives): C, S, J, K and
+ * Single-key shortcuts (EXPERIENCE Interaction Primitives): C, E, S, J, K and
  * the like fire only when focus is not in a text input, textarea,
- * contenteditable (the editor) or an open menu, and never with a modifier.
+ * contenteditable (the editor) or an open menu, and never with a modifier. A
+ * check box takes no text, so they work from one.
  */
 export function shortcutAllowed(e: KeyboardEvent): boolean {
   if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return false
-  const t = e.target instanceof Element ? e.target : null
-  if (t?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="menu"], [role="listbox"], [role="dialog"]')) return false
-  // An open menu or dialog anywhere owns the keyboard.
-  if (document.querySelector('[role="menu"], [role="dialog"][aria-modal="true"], [role="alertdialog"]')) return false
-  return true
-}
-
-/** Esc for "leave this view": the same guard (no modifiers, not typing, no open menu or dialog). */
-export function escapeAllowed(e: KeyboardEvent): boolean {
-  if (e.key !== 'Escape' || e.defaultPrevented) return false
-  return shortcutAllowed(e)
+  const field = fieldOf(e.target)
+  if (field && !field.matches('input[type="checkbox"]')) return false
+  return !popoverOpen(e.target)
 }
 
 /**
  * Binds single-key shortcuts on the document while mounted. Keys are
- * matched case-insensitively ("c", "s", "j", "k", "Escape").
+ * matched case-insensitively ("c", "e", "s", "j", "k"). Esc has its own
+ * order of steps (features/edit/useEditMode).
  */
 export function useShortcuts(map: Record<string, (e: KeyboardEvent) => void>) {
   const ref = useRef(map)
@@ -33,7 +39,7 @@ export function useShortcuts(map: Record<string, (e: KeyboardEvent) => void>) {
     const onKey = (e: KeyboardEvent) => {
       const fn = ref.current[e.key.length === 1 ? e.key.toLowerCase() : e.key]
       if (!fn) return
-      if (e.key === 'Escape' ? !escapeAllowed(e) : !shortcutAllowed(e) || e.shiftKey) return
+      if (!shortcutAllowed(e) || e.shiftKey) return
       e.preventDefault()
       fn(e)
     }

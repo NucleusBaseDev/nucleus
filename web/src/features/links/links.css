@@ -22,8 +22,8 @@
   min-width: 0;
 }
 
-/* Below the readable width plus the panel (and on phone) the panel moves below the content. */
-@container (width < 1028px) {
+/* Too narrow for a readable column beside the panel (and on phone), the panel moves below the content. */
+@container (width < 800px) {
   .page-grid {
     gap: var(--spacing-6);
     grid-template-columns: minmax(0, 1fr);
@@ -415,8 +415,37 @@
   }
 }
 
-.page:has(> .page-grid) { max-width: none; }
-.page-grid { grid-template-columns: minmax(0, 1fr) var(--spacing-page-side-panel); }
-.page-grid[data-side-hidden] { grid-template-columns: minmax(0, 1fr); }
-.page-col > :not(.nucleus-editor) { max-width: var(--spacing-readable-width); }
-@container (width < 1028px) { .page-grid { grid-template-columns: minmax(0, 1fr); } }
+.page:has(> .page-grid) {
+  max-width: none;
+}
+
+/*
+ * The content column: the readable width beside the side panel, wider while it
+ * is hidden, its left edge fixed. Every block in it shares those edges; the
+ * editor spans the main width so a wide table may use it (editor.css).
+ */
+.page-grid {
+  --column: var(--spacing-readable-width);
+  grid-template-columns: minmax(0, 1fr) var(--spacing-page-side-panel);
+}
+
+.page-grid[data-side-hidden] {
+  --column: var(--spacing-readable-width-expanded);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.page-main > :not(.page-col),
+.page-col > :not(.nucleus-editor) {
+  max-width: var(--column);
+}
+
+@container (width < 800px) {
+  .page-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .page-grid > aside {
+    max-width: var(--column);
+    width: 100%;
+  }
+}

@@ -99,3 +99,12 @@ export async function openRail(page: Page) {
 
 /** The tree row (treeitem) with this exact name. */
 export const row = (page: Page, name: string) => page.getByRole('treeitem', { name, exact: true })
+
+/** Enters edit mode on the open page or issue (they open read-only); focus goes to the body. */
+export async function enterEdit(page: Page) {
+  const toggle = page.getByTestId('edit-toggle')
+  await expect(toggle).toHaveText(/^Edit/)
+  await toggle.click()
+  await expect(page.getByTestId('editor')).toHaveAttribute('data-mode', 'edit')
+  await expect(page.getByTestId('editor')).toBeFocused()
+}

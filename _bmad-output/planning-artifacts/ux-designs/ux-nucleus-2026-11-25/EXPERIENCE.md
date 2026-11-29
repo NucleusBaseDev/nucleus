@@ -3,7 +3,7 @@ title: NUCLEUS — EXPERIENCE
 name: NUCLEUS
 status: final
 created: 2026-11-25
-updated: 2026-11-26
+updated: 2026-11-30
 sources:
   - ../../prds/prd-nucleus-2026-11-24/prd.md
   - ../../prds/prd-nucleus-2026-11-24/addendum.md
@@ -28,7 +28,7 @@ sources:
 
 ### Global frame (desktop)
 
-The app frame is inset by `{spacing.frame-margin}`; **floating rail** on the left, **content box** on the right (FR-78). The content box can expand to hide the rail via an arrow at its top left or a keyboard toggle (FR-79).
+The app frame is inset by `{spacing.frame-margin}`; **floating rail** on the left, **content box** on the right (FR-78). The content box can expand to hide the rail via the **navigation toggle**, an icon button at its top left, or `⌘⌥⇧L` / `Ctrl+Alt+Shift+L` (FR-79). On an issue or page the **side panel toggle**, a matching icon button at the right end of the top row, hides and restores the right panel (`⌘⌥⇧R` / `Ctrl+Alt+Shift+R`).
 
 Rail, top to bottom (`mockups/key-today.html` §1–2):
 
@@ -99,7 +99,7 @@ Microcopy. Brand voice lives in `DESIGN.md` → Brand & Style. Calm, personal, s
 | Moment | Copy |
 |---|---|
 | Empty Today (approved) | Title (display): **"All clear."** Line: "Nothing due today, nothing overdue. Your work is where it belongs." If something was done today, add: "3 done today. The rest can wait for its day." |
-| AI-tagged page banner | **"Only AI is expected to change this page."** (final) — right note "Tagged by Vipin · last AI edit 2 min ago". |
+| AI-tagged page banner | **"Only AI is expected to change this page."** (final). The right note "Tagged by Vipin · last AI edit 2 min ago" waits until the server provides that data. |
 | Reconnecting banner | "Reconnecting… Your changes are kept." *[DRAFT; depends on E10]* · on reconnect (announced only): "Connected". |
 | Empty board column | Review: "Nothing waiting on review" / "When something is ready for a second look, it shows up here." Other statuses *[DRAFT]*: "Nothing in {Status}" with no helper line. |
 | Filtered to empty *[DRAFT]* | "No issues match these filters." Button "Clear filters". |
@@ -140,9 +140,9 @@ Behavioral rules. Visual specs live in `DESIGN.md` → Components under the same
 |---|---|
 | Org pill | Opens the organization switcher menu. Lists only organizations the user is a member of (root is never listed as a member, FR-12). "New organization" appears only for users with the create-organization permission (FR-11) [ASSUMPTION: hidden, not disabled]. Switching organizations lands on Today. |
 | Workspace card | Opens the workspace switcher: this organization's workspaces, current one checked, "New workspace" for org admins. Switching lands on Today [ASSUMPTION]. Workspace shortcuts `⌘⇧1`, `⌘⇧2`… (never `⌘1`, which belongs to the browser) [ASSUMPTION]. |
-| Project dropdown | Opens the project list for the current workspace; current project checked; "New project" (workspace admins) previews the auto-assigned palette color and asks name + key prefix (FR-15). Choosing a project opens its default view (Board, unless the project setting says otherwise). |
+| Project dropdown | Opens the project list for the current workspace; current project checked; "New project" (workspace admins) previews the auto-assigned palette color and asks name + key prefix (FR-15). Choosing a project opens its default view (Board, unless the project setting says otherwise). Project rows are separated by one spacing step, so hover and current-row backgrounds never touch. |
 | Nav item (Today / Search / Activity / Trash / Settings) | Always visible; active state follows the current surface (`aria-current="page"`). Today shows a count of its issues. |
-| Content box expand | Arrow at top left or keyboard toggle (key not set, E4) hides the rail; state persists per user [ASSUMPTION]. Spring animation (Motion); instant under reduce-motion. |
+| Content box expand | The navigation toggle or `⌘⌥⇧L` / `Ctrl+Alt+Shift+L` hides the rail; state persists per user [ASSUMPTION]. Spring animation (Motion); instant under reduce-motion. |
 | Rail footer | One row: Trash · Settings · theme button at the left, avatar at the right; each with a 44px hit area (DESIGN `components.hit-area`). Focus order follows the visual order: tools, then avatar. Click / Enter / Space on the avatar opens the avatar menu; the avatar keeps its glow and shows the open ring while the menu is open. |
 | Theme button (rail footer) | Switches light/dark for the user (same setting as Appearance) [ASSUMPTION: cycles Light/Dark only; System via the avatar menu]. |
 | Activity feed | Newest first; filters for actor, client, action, item type, project/folder, time (FR-70). Each entry opens the item or jumps to its history to revert. |
@@ -153,7 +153,7 @@ Behavioral rules. Visual specs live in `DESIGN.md` → Components under the same
 
 | Component | Behavioral rules |
 |---|---|
-| Quick-add field (Today, board, list) | `C` focuses it [ASSUMPTION from mocks]. Enter creates the issue instantly (FR-39) with a pending key; on Today the issue is due today and assigned to the current user, in the project shown on the **Quick-add project chip**. Stays focused for the next entry; Esc leaves. |
+| Quick-add field (Today, board, list) | `C` focuses it [ASSUMPTION from mocks]. Enter creates the issue instantly (FR-39) with a pending key; on Today the issue is due today and assigned to the current user, in the project shown on the **Quick-add project chip**. Stays focused for the next entry; Esc leaves. The title obeys the Name fields limit. |
 | Quick-add project chip (Today) | Sits inside the quick-add field and shows the project the next issue lands in; defaults to the **last-opened project of the workspace** (with All workspaces on, the last-opened project of the workspace group that has focus). Click, or the keys in Focus management, opens the project picker (listbox). The picker lists the current workspace's projects (all workspaces, grouped, when All workspaces is on); the last-opened project is marked. The chosen project applies to the next `Enter` and the pending key uses its prefix; it stays chosen while the field keeps focus, then resets to the default [ASSUMPTION]. Phone: tap opens the picker as a bottom sheet [ASSUMPTION]. DESIGN `quick-add-project-chip`; `mockups/key-today.html` §6. |
 | Today scope toggle | Today opens scoped to the **current workspace**. An **"All workspaces"** toggle widens it to every workspace in the current organization the user can see, grouped **workspace > project**; turning it off returns to the current workspace. Whether the toggle state persists across visits is open (E18). |
 | Today group | Project groups are **collapsible** (click header, or `←`/`→` on a focused header [ASSUMPTION: keys]); a collapsed group keeps its header with count and "N overdue". With All workspaces on, workspace groups hold their project groups and are not collapsible. Whether collapse state persists is open (E18). |
@@ -174,7 +174,10 @@ Behavioral rules. Visual specs live in `DESIGN.md` → Components under the same
 
 | Component | Behavioral rules |
 |---|---|
-| Issue view | Replaces the list/board. Back button / `Esc` returns one level (sub-issue → parent → list). `J` / `K` step through the filtered list it came from; position "4 / 12 in Build" shown. Own URL (FR-40). |
+| Issue view | Replaces the list/board. Opens **read-only** (Component Patterns → Read and edit mode). Back button / `Esc` returns one level (sub-issue → parent → list). `J` / `K` step through the filtered list it came from; position "4 / 12 in Build" shown. Own URL (FR-40). |
+| Item bar | The first line of an issue or page column: what it is on the left (issue key; page location), then its save state, Edit, Save version and History at the column's right edge. The same place on both screens. It **stays at the top while the item scrolls**, so Edit, Done and History stay in reach; focused and scrolled-to content stops below it. On the phone the key or location scrolls away and only the actions stay. |
+| Side panel | The right panel of an issue (attributes or History) and of a page (Backlinks or History). Its toggle sits in the content box's top right corner, mirroring the navigation toggle (phone: at the end of the first line). When the view is too narrow for a readable column beside it, the panel moves **below** the content. Asking for History while the panel is hidden shows both. |
+| Item meta line | Under the title of an issue or page: "Created {date, time} · {author} · Updated {date, time}" in the browser's locale and local time, to the minute, each in `<time datetime>`. "Updated" is the server's last change to the item and refreshes when a save is confirmed. A value the server has not confirmed yet is left out. |
 | Attribute sidebar | Order: Assignee, Status, Type, Priority, Labels, Due date, Parent. Click or single-key shortcut opens an inline picker (FR-41). Labels only from the project set; assignees only project members. Parent picker refuses cycles (FR-42). The hint "Click or press S to change" under Status shows for desktop pointers only and is hidden from assistive tech; the Status control carries `aria-keyshortcuts="S"`. |
 | Attribute chips (phone) | One sideways-scrolling row under the title; tap a chip to open its picker as a bottom sheet [ASSUMPTION: sheet]. |
 | Sub-issues & linked pages | In the main column under the description, never in the sidebar. "+ Add" creates a sub-issue inline or links a page via a picker. |
@@ -187,11 +190,14 @@ Behavioral rules. Visual specs live in `DESIGN.md` → Components under the same
 |---|---|
 | Editor | See Editor section. |
 | Floating formatting toolbar | Appears on text selection: Bold, Italic, Link, Code, Highlight, link to Issue. `Alt+F10` moves focus into it (ARIA toolbar; `←`/`→` between buttons; `Esc` returns to the text). Every button also has a shortcut (Interaction Primitives). Disappears when the selection collapses or on Esc. |
-| Slash menu | `/` at an empty line or after a space opens the insert menu filtered as you type; ↑/↓ choose, Enter inserts, Esc closes (FR-22 [ASSUMPTION in PRD]). **Link to issue** (`/issue …`): the menu becomes an issue picker in place (scope: the current organization, all projects [ASSUMPTION]); open issues first, done issues last and struck; Enter inserts an inline issue chip (`mockups/key-kb-editor.html` §3–4). |
+| Read and edit mode | Issue and page titles and bodies open **read-only**. The **Edit** button or `E` enters edit mode and moves focus to the body; the button becomes **Done**. `Esc` (after any open menu, picker or popover has closed) or Done leaves edit mode, **saving the title and the body**, and puts focus on the Edit button. A page created just now opens in edit mode with its name selected. Opening another item, or reloading, starts read-only. In read mode: the title is not a text field; the toolbar, slash menu, pickers and block handles are absent; links, chips, toggle blocks, copy, status change, linked pages and History work; **task checkboxes stay tickable** and save like any edit. Checkboxes are locked in a version preview, during a restore and while the changed-item notice pauses saving. `⌘S` still saves a version. |
+| Name fields | Page title, issue title, quick-add and the tree's rename field (new folder included) never hold more than 50 characters, counted as the server counts them (NFC code points, surrounding space ignored). Typing past the limit is refused; a paste inserts what fits without splitting a character. The attempt shows and announces "Names can be up to 50 characters." ("Titles …" for issues); the message clears when characters are removed. Leaving a field never discards a valid name. |
+| Slash menu | `/` at an empty line or after a space opens the insert menu filtered as you type; ↑/↓ choose, Enter inserts, Esc closes (FR-22 [ASSUMPTION in PRD]). **Link to issue** (`/issue …`): the menu becomes an issue picker in place (scope: the current organization, all projects [ASSUMPTION]); open issues first, done issues last and struck; Enter inserts an inline issue chip (`mockups/key-kb-editor.html` §3–4). Edit mode only, as are the floating toolbar and block handles. |
 | Block handle | Only tables, images, code blocks, attachments and video embeds show a grip, on hover **and whenever the caret or focus is inside the block**; the grip is focusable, drags the block and opens a block menu (Move up / Move down / Delete). **Text blocks show no hover handle or hover block control**; they move with `Alt+↑/↓` (PRD delta P3). |
 | Save status | Quiet top-right: "Saved · 2 min ago". `⌘S` creates a version (FR-66); the status briefly reads "Version {n} saved" [ASSUMPTION]. |
-| Width toggle | Readable (`{spacing.readable-width}`) by default; Expanded is remembered per page. |
+| Width toggle | Not built. The column width follows the side panel (Side panel); a per-page width choice stays a later option. |
 | History panel | Lists retained versions with author label and time; select to preview; "Restore" creates a new version (FR-67). |
+| Version comparison | A selected version opens on **Diff**; a **Diff / Preview** switch shows the version read-only instead. "Compare with" is a menu styled like every other (Current by default, or another version; older versions load on request). The diff is **one column, Git style**: the older side is marked `−` and the newer `+`, with a glyph and a screen-reader word as well as color; unchanged runs collapse to "Show {n} unchanged lines" around three lines of context. Changed title or name, status and folder are listed by their **names** ("Unknown status" / "Unknown folder" when one no longer exists), never by id; formatting and structure changes are listed; an equal pair reads "No differences." |
 | Code block | Language picker; "Copy" copies source; whitespace preserved exactly (FR-24). |
 | Table | Add, remove and reorder rows and columns (FR-24); row / column handles on hover and focus with Move up / Move down (left / right) in their menu. |
 | Check list, callout, toggle block | Check box toggles on click/Space. A **toggle block** expands/collapses its children on click, Enter or Space on its chevron (`aria-expanded`; spring per Motion, instant under reduce-motion). |
@@ -202,9 +208,9 @@ Behavioral rules. Visual specs live in `DESIGN.md` → Components under the same
 
 | Component | Behavioral rules |
 |---|---|
-| KB tree | Lives in the floating rail (PRD delta P2). Folders first then pages, alphabetical (FR-31). **Several folders can be open at once**; every open folder shows an open-folder icon, closed folders a closed one. No row gets a background highlight: the open page is shown by accent text and icon, and the folder that contains it is marked only by its open-folder icon in the accent color; with no page open, no folder icon is accented. Keyboard: Focus management (one tab stop, roving). Drag shows a drop line (FR-32); non-drag route: "⋯" (`Shift+F10`, long-press) → **Move to…** (folder picker). Spring-animated expand (Motion). |
+| KB tree | Lives in the floating rail (PRD delta P2). Folders first then pages, alphabetical (FR-31). **Several folders can be open at once**; every open folder shows an open-folder icon, closed folders a closed one. No row gets a background highlight: the open page is shown by accent text and icon, and the folder that contains it is marked only by its open-folder icon in the accent color; with no page open, no folder icon is accented. Keyboard: Focus management (one tab stop, roving). Drag shows a drop line (FR-32); non-drag route: "⋯" (`Shift+F10`, long-press) → **Move to…** (folder picker). Spring-animated expand (Motion). The tree sits **one level in from the "Knowledge" header**: root rows are indented under it, each further level indents by the same step, and folder and page glyphs share one column per level. |
 | Knowledge section (rail) | The "Knowledge" header collapses or expands the whole tree in the rail (spring; instant under reduce-motion). Whether collapse state persists is open (E18). |
-| AI banner | Shown on AI-tagged pages (FR-38); informational; never blocks editing. Non-AI pages (not AI-tagged) show a lock badge in the tree; no banner [ASSUMPTION]. |
+| AI banner | Shown on every page whose effective tag is AI, inherited from a folder included, **in read mode and edit mode** (FR-38); it sits between the item bar and the title; informational; never blocks editing. Non-AI pages (not AI-tagged) show a lock badge in the tree; no banner [ASSUMPTION]. |
 | Backlinks panel | Lists pages and issues linking here; linked issues show key, title, status, due date; sortable by date (FR-34). "Links out" lists outbound links. Issues in a done-category status stay listed in both lists, styled as in Inline issue chip. |
 
 ### Palette & search
@@ -257,7 +263,7 @@ Decorative glyphs get `aria-hidden`. Icon-only controls carry these names:
 | Trash · Settings | "Trash" · "Settings" |
 | Theme button (rail) | "Theme: Dark" with `aria-pressed`; login and wizard switch: radio group "Theme" with "Light" / "Dark" / "System" and `aria-checked` |
 | FAB | "New issue" |
-| Content-box expand arrow | "Hide rail" / "Show rail", `aria-expanded` |
+| Navigation toggle · side panel toggle | "Hide navigation" / "Show navigation" · "Hide side panel" / "Show side panel", `aria-expanded` |
 | Toast × | "Dismiss" |
 | Password reveal | `<button aria-pressed>` "Show password" |
 | Toolbar buttons | "Bold", "Italic", "Link", "Code", "Highlight", "Link to issue", each with `aria-pressed` where it toggles |
@@ -310,7 +316,8 @@ Decorative glyphs get `aria-hidden`. Icon-only controls carry these names:
 | Undo | After a user action | Toast with **Undo** and **Dismiss (×)**. **No timer:** it stays until dismissed or until the view changes. The toast is a polite `role="status"` live region and **never moves focus**. **Keyboard route:** `⌘Z` / `Ctrl+Z` outside a text field triggers Undo; `F6` (or the palette command "Undo last action") moves focus to the toast, where Tab moves between Undo and Dismiss. `Esc` dismisses the toast and returns focus to where it was before `F6`. After Undo, "{Verb} undone" is announced and focus returns to the affected row or card. Undo reverts the **single most recent action**; a new action replaces the toast [ASSUMPTION]. Which actions get a toast is not enumerated (E11). |
 | Completion | Status → done category | Calm celebration on the row/card: the status icon fills, a brief `glow-special.pulse` (DESIGN `components.glow-special`) and faint accent tint, then it settles to the glowing done tick; "Done" is announced with the status change. Duration and reduce-motion: Motion. |
 | Save | Editor | Continuous autosave; quiet "Saved · {time}" (not announced); `⌘S` creates a version and announces "Version {n} saved". Closing the tab without `⌘S` loses no content (FR-66). |
-| AI-tagged page | KB page | Banner; editing allowed. |
+| AI-tagged page | KB page | Banner in read and edit mode; editing allowed. |
+| Item changed elsewhere, reopened here | Issue view | In read mode, with nothing unsaved in this tab, the newer description replaces the cached one as soon as it arrives; in edit mode it waits until Done. With unsaved edits, their save is refused and the changed-item notice appears; nothing newer is written over. |
 | Non-AI page | KB page | Lock badge in tree; user edits normally. |
 | Upload refused | Editor | Inline message near the drop point (video, size) *[DRAFT copy]*. |
 | Solo mode | Settings, sharing UI | Members and sharing UI hidden, with the explanatory note in Settings nav. |
@@ -321,13 +328,14 @@ Decorative glyphs get `aria-hidden`. Icon-only controls carry these names:
 
 ## Interaction Primitives
 
-**Keyboard-first** (FR-55). Shortcuts are listed via `?` or the palette. **Single-key shortcuts** (`C`, `S`, `J`, `K`, `?` and the picker letters) fire only when focus is **not** in a text input, textarea, contenteditable (the editor) or an open menu. The personal **Single-key shortcuts** switch (avatar menu, on by default) turns them off entirely; every action stays reachable through the palette and `⌘` shortcuts are unaffected (WCAG 2.1.4).
+**Keyboard-first** (FR-55). Shortcuts are listed via `?` or the palette. **Single-key shortcuts** (`C`, `E`, `S`, `J`, `K`, `?` and the picker letters) fire only when focus is **not** in a text input, textarea, contenteditable (the editor) or an open menu. The personal **Single-key shortcuts** switch (avatar menu, on by default) turns them off entirely; every action stays reachable through the palette and `⌘` shortcuts are unaffected (WCAG 2.1.4).
 
 | Key | Action | Source |
 |---|---|---|
 | `⌘K` / `Ctrl+K` | Command palette (everywhere, including the editor): mixed results + commands; first char `>` = commands only | FR-54 |
 | `?` | Shortcut list | FR-55 |
-| `Esc` | One step per press, in this order: close the topmost popover / menu / sheet / palette / toast focus → collapse the editor selection → blur the editor or field → leave the issue view one level back | FR-40 |
+| `Esc` | One step per press, in this order: close the topmost popover / menu / sheet / palette / toast focus → **leave edit mode** (saving) → in a field or editor outside edit mode, leave it → leave the issue view one level back | FR-40 |
+| `E` | Enter edit mode on the open issue or page (a single-key shortcut: never while typing) | FEN-10 |
 | `J` / `K` | Next / previous issue in the filtered list (issue view). Phone: Previous / Next buttons | FR-40 |
 | `Enter` | Open the focused row / run palette item | — |
 | `C` | New issue (focus quick-add) | mock [ASSUMPTION] |
@@ -365,7 +373,7 @@ Decorative glyphs get `aria-hidden`. Icon-only controls carry these names:
 | Avatar sheet and other bottom sheets | The sheet heading | The avatar / chip that opened it |
 | Theme Preview popover | The Light/Dark switch | The Preview button |
 | Confirmation dialog | The least destructive action (Cancel) | The invoker, or per Delete / restore below |
-| Issue view (from a list, board or Today) | The title (h1) | The originating row or card |
+| Issue view (from a list, board or Today) | The title (h1), with no focus box: a heading is not a control, here and on every screen heading that receives focus | The originating row or card |
 | Delete, trash, restore, move out of view | — | The next row, else the previous row, else the list heading |
 | Toast (via `F6`) | Undo | Where focus was before `F6` (after Undo: the affected row) |
 | Quick-add project chip and its picker | `Tab` from the title reaches the chip (`Shift+Tab` returns); `Enter`, `Space` or `↓` opens the picker (listbox) with focus in its filter field; typing filters, `↑`/`↓` move | `Enter` picks and returns focus to the title (typed text kept); `Esc` closes without change and returns focus to the chip |
@@ -373,7 +381,7 @@ Decorative glyphs get `aria-hidden`. Icon-only controls carry these names:
 | After sign-in | Today's h1 | — |
 | Wizard step change | The new step's heading | — |
 
-**Rail order:** skip link "Skip to content" (first tab stop on every page), org pill, workspace card, project dropdown, Today, Search, Activity, Knowledge header, tree (one tab stop, roving), footer tools, avatar. **Issue view order:** top bar, main column (title, description, sub-issues, linked pages, timeline, composer), then the attribute sidebar. **Landmarks:** rail `<nav aria-label="Workspace">`, content box `<main>`, issue sidebar `<aside aria-label="Attributes">`, phone tab bar `<nav aria-label="Main">`. **Sticky chrome** never hides focus: scroll containers reserve the tab bar, composer and toast heights (DESIGN → Layout).
+**Rail order:** skip link "Skip to content" (first tab stop on every page), org pill, workspace card, project dropdown, Today, Search, Activity, Knowledge header, tree (one tab stop, roving), footer tools, avatar. **Issue view order:** top bar, item bar actions, main column (title, description, sub-issues, linked pages, timeline, composer), then the attribute sidebar. **Page order:** side panel toggle, item bar actions, title, body, side panel. **Landmarks:** rail `<nav aria-label="Workspace">`, content box `<main>`, issue sidebar `<aside aria-label="Attributes">`, phone tab bar `<nav aria-label="Main">`. **Sticky chrome** never hides focus: scroll containers reserve the tab bar, composer and toast heights (DESIGN → Layout).
 
 ## Accessibility Floor
 
@@ -429,7 +437,7 @@ Failure: the server doesn't confirm the new issue → the row keeps its pending 
 2. In the *Apps* workspace settings, Vipin enables the KB if it is off (FR-14).
 3. Vipin asks Claude Code to draft the PRD and specs. The agent creates folders and pages; then creates development issues in a project, each linked to the spec section it implements.
 4. Vipin switches to *Apps* via the workspace card and opens **Activity**. Every entry reads "Vipin (Claude Code)"; Vipin filters by client to see the whole batch.
-5. Vipin opens a spec page from the feed. If the page is AI-tagged, the banner says so; Vipin edits directly, then presses `⌘S` to save a version.
+5. Vipin opens a spec page from the feed. If the page is AI-tagged, the banner says so; Vipin presses `E`, edits, then presses `⌘S` to save a version.
 6. Vipin opens the project board: the new issues sit in Backlog/Todo, each linked to its page; the page's backlinks list them.
 7. **Climax:** development starts from issues that point at their specs, and one Activity view shows everything the agent created, updated or deleted, each revertible.
 
@@ -463,7 +471,7 @@ Failure: Arjun lacks the create-organization permission → the org menu shows n
 - Block handles and moving text blocks: Component Patterns → Block handle (PRD delta P3).
 - Smooth caret (FR-23), keystrokes within one frame (NFR-5).
 - Save model, width and issues in pages: Component Patterns → Save status, Width toggle, Slash menu and Inline issue chip.
-- Issue descriptions use the same editor and rules, including the `Esc` order (Interaction Primitives).
+- Issue descriptions use the same editor and rules, including read and edit mode and the `Esc` order (Interaction Primitives).
 - Blocks: paragraphs, headings, lists, check list, callout, toggle block, code, table, image, attachment, video link embed (FR-24..27). Mermaid is out of v1 (Could, FR-30): a mermaid fence stays a code block.
 - Pasted Markdown / HTML becomes formatted content (FR-28).
 
@@ -619,3 +627,9 @@ Every `[ASSUMPTION]` tag in this file, in one place. Decided timings (sign-in sw
 ## Owner decisions: content layout and history (2026-11-29)
 
 Page titles, folder names and issue titles are limited to 50 Unicode characters. Page titles wrap long words; truncated folder names expose the full name on hover, focus and to assistive technology. The navigation rail and the page or issue side panel can be hidden independently and restored using buttons or Cmd+Option+Shift+L/R on macOS and Ctrl+Alt+Shift+L/R elsewhere. Bold remains Cmd/Ctrl+B. Tables may use the available main content width and scroll locally; prose stays readable. History compares a selected version with current by default or with another selected version. Editing focus uses a visible cue without a box around the title or content, respecting the pointer-focus preference.
+
+
+## Owner decisions: FEN-8 to FEN-16 (2026-11-29)
+
+The rules above carry these decisions. A design pass on 2026-11-30 added the item bar and placed both panel toggles in the box's top corners. In summary: the issue and page content column is `{spacing.readable-width}` with the side panel shown and `{spacing.readable-width-expanded}` with it hidden, its left edge fixed, and every block in it (key line or path, title, meta, save and history row, notices, comparison, body, linked pages) shares its edges; tables may still use the full main width. Editors open read-only. Screen headings draw no focus box. The Knowledge tree and project dropdown are re-spaced. Name fields stop at 50. Versions compare as one Git-style diff with names instead of ids. Issues and pages show created and updated date and time.
+

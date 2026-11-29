@@ -169,6 +169,34 @@
   }
 }
 
-.frame[data-rail-hidden] { grid-template-columns: minmax(0, 1fr); }
-.frame[data-rail-hidden] > .rail { display: none; }
-.frame-rail-toggle { position: sticky; top: 0; z-index: 3; border: 0; background: var(--surface); color: var(--muted); cursor: pointer; font-size: 20px; min-width: 32px; min-height: 32px; }
+.frame[data-rail-hidden] > .rail {
+  display: none;
+}
+
+/* The navigation toggle sits at the top left of the content box, inside its padding. */
+.frame-corner {
+  height: 0;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+.icon-btn.frame-rail-toggle {
+  left: calc(var(--spacing-3) - var(--spacing-box-pad-x));
+  position: absolute;
+  top: calc(var(--spacing-3) - var(--spacing-box-pad-y));
+}
+
+/* An issue's or page's side panel toggle mirrors it at the top right (first child of the screen). */
+.panel-corner {
+  height: 0;
+  position: sticky;
+  top: 0;
+  z-index: 7;
+}
+
+.panel-corner > .icon-btn {
+  position: absolute;
+  right: calc(var(--spacing-3) - var(--spacing-box-pad-x));
+  top: calc(var(--spacing-3) - var(--spacing-box-pad-y));
+}

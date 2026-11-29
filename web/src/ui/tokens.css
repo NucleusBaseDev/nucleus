@@ -135,6 +135,7 @@
   --spacing-box-pad-y: 44px;
   --spacing-box-pad-x: 56px;
   --spacing-readable-width: 720px;
+  --spacing-readable-width-expanded: 960px;
   --spacing-page-side-panel: 252px;
   --spacing-issue-sidebar: 316px;
   --spacing-settings-nav: 236px;
@@ -197,6 +198,7 @@
   --overdue-card: #2F2124;
   --ai-banner-start: #3BE8B51C;
   --ai-banner-end: #3BE8B505;
+  --ai-banner-rule: #3BE8B52E; /* accent 18% bottom rule */
   --phone-surface: #08090A;
 
   /* Ink */
@@ -342,6 +344,12 @@
   --block-glow: #3BE8B599; /* accent 60%: its glow */
   --wash-active: var(--active);
 
+  /* Recipes: version comparison (DESIGN components.version-diff): row fills and their − / + marks */
+  --diff-added-fill: var(--accent-soft);
+  --diff-added-mark: var(--accent-text);
+  --diff-removed-fill: var(--danger-soft);
+  --diff-removed-mark: var(--danger);
+
   /* Recipes: Login (DESIGN Components → Login; login-hero-dark, login-wordmark, login-headline) */
   --login-room: linear-gradient(160deg, var(--login-room-start) 0%, var(--login-room-end) 100%);
   --login-hero:
@@ -418,6 +426,7 @@
   --overdue-card: #FCF0F0;
   --ai-banner-start: #0E9F8C1C;
   --ai-banner-end: #0E9F8C05;
+  --ai-banner-rule: #0E9F8C2E;
 
   /* Ink */
   --ink: #16191B;
@@ -555,6 +564,12 @@
   --block-ring: #0E9F8C80; /* accent 50%: hovered block with a handle */
   --block-glow: #0E9F8C99; /* accent 60%: its glow */
   --wash-active: linear-gradient(90deg, var(--active-start) 0%, var(--active-end) 100%);
+
+  /* Recipes: version comparison. On the light tints the text-safe inks (DESIGN: accent-ink on tints; danger darkened to hold 4.5:1) */
+  --diff-added-fill: var(--accent-soft);
+  --diff-added-mark: var(--accent-ink);
+  --diff-removed-fill: var(--danger-soft);
+  --diff-removed-mark: #B3232A;
 
   /* Recipes: Login (light hero = the L1 Mist room) */
   --login-room: linear-gradient(160deg, var(--login-room-start) 0%, var(--login-room-end) 100%);

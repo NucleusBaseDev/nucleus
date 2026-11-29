@@ -1,6 +1,7 @@
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react'
-import type { MouseEvent } from 'react'
+import type { KeyboardEvent, MouseEvent } from 'react'
 import { StatusIcon } from '../../ui/StatusIcon'
+import { useEditable } from '../editable'
 import { IssueIcon, PageIcon } from '../icons'
 import { useEditorLinks, type EditorLinks, type LinkTarget } from '../links'
 
@@ -34,17 +35,29 @@ function StoredChip({ node, selected }: ReactNodeViewProps) {
   )
 }
 
-function opener(links: EditorLinks, target: LinkTarget | null) {
+// In editable text the caret reaches a chip (Enter on the selected one opens
+// it); in read-only text the chip is a tab stop of its own.
+function opener(links: EditorLinks, target: LinkTarget | null, editable: boolean) {
+  const open = (e: MouseEvent | KeyboardEvent) => {
+    if (!target) return
+    e.preventDefault()
+    links.open(target)
+  }
   return {
-    onClick: (e: MouseEvent) => {
-      if (!target) return
-      e.preventDefault()
-      links.open(target)
-    },
+    onClick: open,
+    ...(!editable && target
+      ? {
+          tabIndex: 0,
+          onKeyDown: (e: KeyboardEvent) => {
+            if (e.key === 'Enter' && !e.defaultPrevented) open(e)
+          },
+        }
+      : {}),
   }
 }
 
 function PageChip({ node, selected, links }: ReactNodeViewProps & { links: EditorLinks }) {
+  const editable = useEditable()
   const pageId = node.attrs.pageId as string
   const blockId = node.type.name === 'sectionLink' ? (node.attrs.blockId as string) : undefined
   const page = links.usePage(pageId)
@@ -71,7 +84,7 @@ function PageChip({ node, selected, links }: ReactNodeViewProps & { links: Edito
         role="link"
         aria-label={aria}
         aria-disabled={missing || undefined}
-        {...opener(links, missing ? null : { kind: 'page', id: pageId, blockId })}
+        {...opener(links, missing ? null : { kind: 'page', id: pageId, blockId }, editable)}
       >
         <PageIcon />
         <span className="nb-chip-name">{name}</span>
@@ -82,6 +95,7 @@ function PageChip({ node, selected, links }: ReactNodeViewProps & { links: Edito
 }
 
 function IssueChip({ node, selected, links }: ReactNodeViewProps & { links: EditorLinks }) {
+  const editable = useEditable()
   const issueId = node.attrs.issueId as string
   const issue = links.useIssue(issueId)
   const missing = issue === null
@@ -104,7 +118,7 @@ function IssueChip({ node, selected, links }: ReactNodeViewProps & { links: Edit
         role="link"
         aria-label={aria}
         aria-disabled={missing || undefined}
-        {...opener(links, missing ? null : { kind: 'issue', id: issueId })}
+        {...opener(links, missing ? null : { kind: 'issue', id: issueId }, editable)}
       >
         {issue ? <StatusIcon category={issue.category} label={null} size={13} /> : <IssueIcon />}
         {issue ? (

@@ -9,6 +9,7 @@ import { ApiError, command, getPage, getTree, newId, tabId, type FolderJSON, typ
 import { HistoryData } from './history'
 import { ISSUE_CONFLICT, IssuesData } from './issues'
 import { LinksData } from './links'
+import { MAX_NAME_LENGTH, LIMIT_COPY, nameLength, trimName } from './names'
 import { idbOutbox, type Outbox, type OutboxEntry } from './outbox'
 import { CommandQueue, webLocks, type TabLocks, type Transport } from './queue'
 
@@ -38,10 +39,10 @@ export const EMPTY_DOC: Doc = { schemaVersion: 1, content: [] }
 
 /** Folder or page names: trimmed, 1–50 characters, no "/". */
 export function nameProblem(name: string): string | null {
-  const t = name.normalize('NFC').replace(/^[\s\p{Cf}]+|[\s\p{Cf}]+$/gu, '')
-  const n = [...t].length
+  const t = trimName(name)
+  const n = nameLength(name)
   if (n === 0) return 'Give it a name.'
-  if (n > 50) return 'Names can be up to 50 characters.'
+  if (n > MAX_NAME_LENGTH) return LIMIT_COPY.name
   if (t.includes('/')) return 'Names can’t contain “/”.'
   if (/\p{Cc}/u.test(t)) return 'Names can’t contain line breaks or control characters.'
   return null
@@ -483,8 +484,8 @@ export class KbData {
     this.queue.enqueue({ orgId, name: 'kb.MoveFolder', target: folderId, deps: [parentId], payload: { orgId, folderId, parentId } satisfies MoveFolderP })
   }
 
-  renamePage(orgId: string, pageId: string, name: string) {
-    this.queue.enqueue({ orgId, name: 'kb.RenamePage', target: pageId, payload: { orgId, pageId, name: name.trim() } satisfies RenamePageP })
+  renamePage(orgId: string, pageId: string, name: string, opts: { keepalive?: boolean } = {}) {
+    this.queue.enqueue({ orgId, name: 'kb.RenamePage', target: pageId, payload: { orgId, pageId, name: name.trim() } satisfies RenamePageP, keepalive: opts.keepalive })
   }
 
   movePage(orgId: string, pageId: string, folderId: string) {

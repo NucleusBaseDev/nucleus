@@ -650,3 +650,17 @@ describe('tree model', () => {
     expect(docText(d)).toBe('Title\none')
   })
 })
+
+describe('the tag a folder passes on', () => {
+  it('is its own, else the nearest one above it', () => {
+    const f = (id: string, parentId: string | null, tag?: 'ai' | 'non_ai'): FolderRow => ({ id, workspaceId: WS, parentId, name: id, isHome: !parentId, tag, revision: 1, updatedAt: now })
+    const folders = new Map<string, FolderRow>([
+      [HOME, f(HOME, null)],
+      ['a', f('a', HOME, 'ai')],
+      ['b', f('b', 'a')],
+      ['c', f('c', HOME)],
+    ])
+    const t = buildTree({ workspaceId: WS, homeFolderId: HOME, folderIds: [...folders.keys()], pageIds: [] }, (id) => folders.get(id), () => undefined)
+    expect([t.tagOf('b'), t.tagOf('a'), t.tagOf('c'), t.tagOf(HOME)]).toEqual(['ai', 'ai', '', ''])
+  })
+})

@@ -9,6 +9,7 @@ import { useHeadingFocus } from '../../ui/focus'
 import { PlusIcon } from '../../ui/icons'
 import { useShortcuts } from '../../ui/shortcuts'
 import { StatusIcon } from '../../ui/StatusIcon'
+import { useCappedField } from '../../ui/useCappedField'
 import { useKbContext } from '../kb/context'
 import { useProjectByKey } from './hooks'
 import { ProjectTile } from './ProjectTile'
@@ -125,6 +126,11 @@ function QuickAdd({ ref, project }: { ref: RefObject<HTMLInputElement | null>; p
   const issues = useIssues()
   const [title, setTitle] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
+  const capped = useCappedField('title', title, (v) => {
+    setTitle(v)
+    setProblem(null)
+  })
+  const message = capped.problem ?? problem
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!title.trim()) return
@@ -137,6 +143,7 @@ function QuickAdd({ ref, project }: { ref: RefObject<HTMLInputElement | null>; p
     issues.createIssue(orgId, project.id, title)
     setTitle('')
     setProblem(null)
+    capped.clear()
     ref.current?.focus()
   }
   return (
@@ -145,10 +152,9 @@ function QuickAdd({ ref, project }: { ref: RefObject<HTMLInputElement | null>; p
       <input
         ref={ref}
         className="quick-add-input"
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
+        {...capped.props}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') {
+          if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
             e.preventDefault()
             e.currentTarget.blur()
           }
@@ -156,8 +162,7 @@ function QuickAdd({ ref, project }: { ref: RefObject<HTMLInputElement | null>; p
         placeholder="New issue"
         aria-label={`New issue title, in ${project.name}`}
         aria-keyshortcuts="C"
-        aria-describedby={problem ? 'quick-add-error' : undefined}
-        maxLength={1000}
+        aria-describedby={message ? 'quick-add-error' : undefined}
         autoComplete="off"
         enterKeyHint="done"
         data-testid="quick-add"
@@ -166,9 +171,9 @@ function QuickAdd({ ref, project }: { ref: RefObject<HTMLInputElement | null>; p
         <kbd>C</kbd>
         <kbd>↵</kbd>
       </span>
-      {problem && (
-        <p className="quick-add-error" id="quick-add-error">
-          {problem}
+      {message && (
+        <p className="quick-add-error" id="quick-add-error" data-testid="quick-add-error">
+          {message}
         </p>
       )}
     </form>

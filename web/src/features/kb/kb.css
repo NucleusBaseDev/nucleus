@@ -181,7 +181,7 @@
 .kb-empty {
   color: var(--muted);
   font-size: var(--type-small-size);
-  margin: 4px 10px;
+  margin: 4px 10px 4px calc(10px + var(--spacing-4));
 }
 
 /* ---- tree (components.kb-tree): no row ever gets a fill, pill or ring -------- */
@@ -193,8 +193,14 @@
   user-select: none;
 }
 
+/*
+ * components.kb-tree.indent: one step per level, root rows one step in from the
+ * Knowledge header (whose chevron sits --tree-base from the edge). KbTree.tsx
+ * places the drop line by the same numbers.
+ */
 .tree-row {
-  --indent: 16px;
+  --indent: var(--spacing-4);
+  --tree-base: 10px;
   border-radius: var(--rounded-tree);
   color: var(--ink-2);
   cursor: pointer;
@@ -208,16 +214,16 @@
   display: flex;
   gap: 7px;
   min-height: 28px;
-  padding: 0 4px 0 calc(6px + var(--depth) * var(--indent));
+  padding: 0 4px 0 calc(var(--tree-base) + (var(--depth) + 1) * var(--indent));
   position: relative;
 }
 
-/* Indent guides: one 1px line per level. */
+/* Indent guides: one 1px line per level, under the chevron of each folder above. */
 .tree-line::before {
-  background-image: repeating-linear-gradient(to right, transparent 0 13px, var(--guide) 13px 14px, transparent 14px var(--indent));
+  background-image: repeating-linear-gradient(to right, transparent 0 5px, var(--guide) 5px 6px, transparent 6px var(--indent));
   bottom: -1px;
   content: '';
-  left: 6px;
+  left: calc(var(--tree-base) + var(--indent));
   position: absolute;
   top: -1px;
   width: calc(var(--depth) * var(--indent));
@@ -358,7 +364,7 @@
   font-size: var(--type-small-size);
   gap: 4px 8px;
   margin: 0;
-  padding: 0 4px 4px calc(25px + var(--depth) * var(--indent));
+  padding: 0 4px 4px calc(var(--tree-base) + (var(--depth) + 1) * var(--indent) + 19px);
 }
 
 .tree-error,
@@ -468,10 +474,18 @@
   overflow: hidden;
 }
 
+/* One step between project rows, so their hover and current washes never touch. */
 .project-menu-list {
+  display: flex;
   flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--spacing-1);
   min-height: 0;
   overflow-y: auto;
+}
+
+.project-menu-list > * {
+  flex: none;
 }
 
 .project-menu > :not(.project-menu-list) {
@@ -621,11 +635,25 @@
   min-height: 100%;
 }
 
-.page-top {
+
+/* components.ai-banner: an AI-tagged page, in read and edit mode. */
+.ai-banner {
+  align-items: center;
+  background: linear-gradient(90deg, var(--ai-banner-start), var(--ai-banner-end));
+  border-bottom: 1px solid var(--ai-banner-rule);
+  box-sizing: border-box;
+  color: var(--accent-ink);
   display: flex;
-  justify-content: flex-end;
-  margin: calc(var(--spacing-5) * -1) 0 var(--spacing-3);
-  min-height: 24px;
+  font-size: 12.5px;
+  font-weight: 600;
+  gap: var(--spacing-2);
+  margin: 0 0 var(--spacing-3);
+  min-height: 34px;
+  padding: 0 var(--spacing-3);
+}
+
+.ai-banner svg {
+  flex: none;
 }
 
 .save-status {
@@ -677,29 +705,55 @@
   font-family: var(--font-mono);
   font-size: var(--type-meta-mono-size);
   letter-spacing: var(--type-meta-mono-tracking);
-  margin: 0 0 10px;
-}
-
-.page-title {
-  margin: 0 0 var(--spacing-4);
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* components.page-title: the display face with the title gradient. */
-.page-title-input {
-  background: linear-gradient(180deg, var(--title-start) 35%, var(--title-end) 100%);
-  background-clip: text;
-  border: 0;
-  border-radius: var(--rounded-control);
-  box-sizing: border-box;
-  caret-color: var(--accent);
-  color: transparent;
+.page-title {
+  display: grid;
   font-family: var(--font-title);
   font-size: var(--type-display-page-size);
   font-weight: var(--type-display-page-weight);
   letter-spacing: var(--type-display-page-tracking);
   line-height: var(--type-display-page-line);
+  margin: 0;
+}
+
+/* Read mode shows the text; edit mode a textarea over a sizer that grows with it. */
+.page-title-text,
+.page-title-input,
+.page-title-sizer {
+  font: inherit;
+  grid-area: 1 / 1;
+  letter-spacing: inherit;
+  line-height: inherit;
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 0 0 0.08em;
+  white-space: pre-wrap;
+}
+
+.page-title-text,
+.page-title-input {
+  background: linear-gradient(180deg, var(--title-start) 35%, var(--title-end) 100%);
+  background-clip: text;
+  color: transparent;
+}
+
+.page-title-input {
+  border: 0;
+  border-radius: var(--rounded-control);
+  box-sizing: border-box;
+  caret-color: var(--accent);
+  overflow: hidden;
+  resize: none;
   width: 100%;
+}
+
+.page-title-sizer {
+  visibility: hidden;
 }
 
 .page-title-input:focus {
@@ -709,14 +763,16 @@
 }
 
 .page-title-input:focus-visible {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: var(--focus-offset);
+  outline: none;
+  text-decoration: underline;
+  text-decoration-color: var(--focus-ring);
+  text-underline-offset: 0.15em;
 }
 
 .page-title-error {
   color: var(--danger);
   font-size: var(--type-small-size);
-  margin: calc(var(--spacing-3) * -1) 0 var(--spacing-3);
+  margin: var(--spacing-1) 0 0;
 }
 
 /* Changed-item notice geometry (DESIGN Feedback): slim bar at the top of the box, accent colors. */
@@ -724,6 +780,7 @@
   align-items: center;
   background: linear-gradient(90deg, var(--ai-banner-start), var(--ai-banner-end));
   border-radius: var(--rounded-row);
+  box-sizing: border-box;
   color: var(--accent-ink);
   display: flex;
   flex-wrap: wrap;
@@ -731,7 +788,7 @@
   font-weight: 600;
   gap: var(--spacing-2) var(--spacing-3);
   justify-content: space-between;
-  margin: calc(var(--spacing-6) * -1) 0 var(--spacing-5);
+  margin: 0 0 var(--spacing-4);
   min-height: 34px;
   padding: 6px 8px 6px 14px;
 }
@@ -772,15 +829,7 @@
 }
 
 @media (width < 600px) {
-  .page-top {
-    margin-top: 0;
-  }
-
-  .notice {
-    margin-top: 0;
-  }
-
-  .page-title-input {
+  .page-title {
     font-size: var(--type-display-phone-size);
     font-weight: var(--type-display-phone-weight);
     letter-spacing: var(--type-display-phone-tracking);
@@ -789,6 +838,7 @@
 }
 
 @media (forced-colors: active) {
+  .page-title-text,
   .page-title-input {
     background: none;
     color: CanvasText;
@@ -804,12 +854,6 @@
   }
 }
 
-.page-title { display: grid; }
-.page-title-input, .page-title-sizer { grid-area: 1 / 1; font: inherit; letter-spacing: inherit; line-height: inherit; overflow-wrap: anywhere; white-space: pre-wrap; }
-.page-title-input { overflow: hidden; resize: none; }
-.page-title-sizer { visibility: hidden; font-family: var(--font-title); font-size: var(--type-display-page-size); font-weight: var(--type-display-page-weight); letter-spacing: var(--type-display-page-tracking); line-height: var(--type-display-page-line); padding: 0 0 0.08em; }
-.page-title-input:focus-visible { outline: none; text-decoration: underline; text-decoration-color: var(--focus-ring); text-underline-offset: 0.15em; }
-
 .tree-tooltip {
   background: var(--box);
   border: 1px solid var(--hairline);
@@ -821,4 +865,11 @@
   pointer-events: none;
   position: fixed;
   z-index: 1000;
+}
+
+/* The item bar starts below the corner toggles, as it does under an issue's top bar. */
+@media (width >= 600px) {
+  .panel-corner + .page-grid {
+    margin-top: var(--spacing-3);
+  }
 }

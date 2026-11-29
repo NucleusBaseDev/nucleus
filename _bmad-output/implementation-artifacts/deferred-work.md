@@ -64,3 +64,12 @@
 - source_spec: `_bmad-output/planning-artifacts/architecture/architecture-nucleus-2026-11-26/ARCHITECTURE-SPINE.md`
   summary: Count version pruning age from the later of `created_at` and `restored_at`.
   evidence: Owner decision 2026-11-29 (AD-11); without it, restoring a set older than 3 days prunes its history on the next run.
+- source_spec: `_bmad-output/implementation-artifacts/spec-fen-8-16-editing-layout-history.md`
+  summary: Refresh a page reopened from cache, with the same held-base rule as issues.
+  evidence: `pageQuery` has `staleTime: Infinity`, so a page changed elsewhere shows old text until a write is refused as stale; predates FEN-10, which makes reading the default.
+- source_spec: `_bmad-output/implementation-artifacts/spec-fen-8-16-editing-layout-history.md`
+  summary: Remember whether the side panel and the rail are hidden across items and reloads.
+  evidence: Both are local `useState(true)` since FEN-4, so J/K or opening another page shows the panel again.
+- source_spec: `_bmad-output/implementation-artifacts/spec-fen-8-16-editing-layout-history.md`
+  summary: Include task ticks, link chip labels and attachment names in the compared lines of the version diff.
+  evidence: `docText` omits them: a tick-only change reads "Document structure changed." and a chip leaves a gap in its line.

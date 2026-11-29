@@ -272,6 +272,16 @@ img.ProseMirror-separator {
   opacity: 1;
 }
 
+/* Locked: a version preview, a restore in progress or a paused save. */
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li input[type='checkbox'][aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li > label:has(> input[aria-disabled='true']) {
+  cursor: default;
+}
+
 .nucleus-editor .nucleus-prose ul[data-type='taskList'] > li[data-checked='true'] > div > p {
   color: var(--faint);
   text-decoration: line-through;
@@ -360,19 +370,19 @@ img.ProseMirror-separator {
   position: absolute;
 }
 
-.nucleus-editor .nb-code:hover,
-.nucleus-editor .nb-table:hover .nb-table-grid,
-.nucleus-editor .nb-image:hover .nb-image-figure,
-.nucleus-editor .nb-attachment:hover .nb-attachment-card,
-.nucleus-editor .nb-video:hover .nb-video-card {
+.nucleus-editor:not([data-readonly]) .nb-code:hover,
+.nucleus-editor:not([data-readonly]) .nb-table:hover .nb-table-grid,
+.nucleus-editor:not([data-readonly]) .nb-image:hover .nb-image-figure,
+.nucleus-editor:not([data-readonly]) .nb-attachment:hover .nb-attachment-card,
+.nucleus-editor:not([data-readonly]) .nb-video:hover .nb-video-card {
   box-shadow:
     0 0 0 1.5px var(--block-ring),
     0 10px 30px -16px var(--block-glow);
 }
 
-.nucleus-editor .nb-block[data-active] .nb-image-figure,
-.nucleus-editor .nb-block[data-active] .nb-attachment-card,
-.nucleus-editor .nb-block[data-active] .nb-video-card {
+.nucleus-editor:not([data-readonly]) .nb-block[data-active] .nb-image-figure,
+.nucleus-editor:not([data-readonly]) .nb-block[data-active] .nb-attachment-card,
+.nucleus-editor:not([data-readonly]) .nb-block[data-active] .nb-video-card {
   outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
@@ -451,6 +461,13 @@ img.ProseMirror-separator {
   min-height: 22px;
   padding: 1px 10px;
   text-transform: uppercase;
+}
+
+/* Read-only: the language is a label, not a picker. */
+span.nb-code-lang {
+  align-items: center;
+  cursor: default;
+  display: inline-flex;
 }
 
 .nb-code-copy {
@@ -1460,7 +1477,24 @@ img.ProseMirror-separator {
   }
 }
 
-/* Keep ordinary blocks readable while tables may use the available column. */
-.nucleus-editor { max-width: none; }
-.nucleus-editor .nucleus-prose > :not(.nb-table):not(:has(> .nb-table)) { max-width: var(--spacing-readable-width); }
-.nb-table-scroll { max-width: 100%; }
+/*
+ * Blocks share the host's content column (--column, else the readable width);
+ * a table too wide for it may use the whole main width, then scrolls.
+ */
+.nucleus-editor {
+  max-width: none;
+}
+
+.nucleus-editor .nucleus-prose > :not(.nb-table):not(:has(> .nb-table)) {
+  max-width: var(--column, var(--spacing-readable-width));
+}
+
+.nucleus-editor .nucleus-prose > :has(> .nb-table) {
+  max-width: 100%;
+  min-width: min(var(--column, var(--spacing-readable-width)), 100%);
+  width: fit-content;
+}
+
+.nb-table-scroll {
+  max-width: 100%;
+}

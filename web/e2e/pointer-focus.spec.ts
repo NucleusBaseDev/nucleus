@@ -1,6 +1,6 @@
 import { v7 as uuidv7 } from 'uuid'
 import { expect, ROOT_PASSWORD, signInForm, test } from './fresh-server.ts'
-import { cmd, firstOrg, openRail } from './kb-helpers.ts'
+import { cmd, enterEdit, firstOrg, openRail } from './kb-helpers.ts'
 
 const choice = 'Show focus highlighting after pointer interaction'
 
@@ -122,6 +122,7 @@ test('editor keeps visible keyboard and enabled pointer focus while typing', asy
   await cmd(page.request, 'kb.CreatePage', { orgId, pageId, folderId: org.homeId, name: 'Focus page' }, base)
   await page.goto(`${base}/o/${orgId}/page/${pageId}`)
   const editor = page.getByTestId('editor')
+  await enterEdit(page)
   await editor.click()
   await page.keyboard.press('ControlOrMeta+End')
   await expect(editor).toBeFocused()
@@ -143,6 +144,7 @@ test('editor keeps visible keyboard and enabled pointer focus while typing', asy
   await heading.focus()
   expect(await heading.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none')
   await page.goto(`${base}/o/${orgId}/page/${pageId}`)
+  await enterEdit(page)
   await editor.click()
   await expect(editor).toBeFocused()
   expect(await editor.evaluate((el) => getComputedStyle(el).borderLeftStyle)).toBe('solid')

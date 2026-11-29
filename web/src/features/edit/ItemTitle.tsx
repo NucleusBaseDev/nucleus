@@ -1,0 +1,198 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { titleProblem } from '../../data/issues'
+import { nameProblem } from '../../data/kb'
+import { announce } from '../../ui/announce'
+import { useCappedField } from '../../ui/useCappedField'
+import './edit.css'
+
+const KINDS = {
+  page: { cap: 'name', check: nameProblem, label: 'Page name', heading: 'page-title', headingId: 'page-title-label' },
+  issue: { cap: 'title', check: titleProblem, label: 'Issue title', heading: 'issue-heading', headingId: 'issue-title' },
+} as const
+
+/** A title is one line: pasted line breaks become spaces. */
+const oneLine = (v: string) => v.replace(/[\r\n]/g, ' ')
+
+/**
+ * The title of a page or issue: plain heading text in read mode; in edit mode
+ * a capped field that saves when it is left, when edit mode ends, when the
+ * screen or tab goes away or is hidden, and when `commitRef` is called (⌘S).
+ * A value the server would refuse is not sent: leaving the field shows why and
+ * puts the stored one back; ⌘S shows why and leaves it to be corrected.
+ */
+export function ItemTitle({
+  kind,
+  value,
+  editing,
+  onSave,
+  onRefused,
+  commitRef,
+  headingRef,
+  takeSelect,
+  onEnter,
+}: {
+  kind: keyof typeof KINDS
+  value: string
+  editing: boolean
+  /** `keepalive`: the tab is closing. */
+  onSave: (value: string, opts: { keepalive: boolean }) => void
+  /** Subscribes to the server refusing a rename (the value has already reverted). Keep it stable. */
+  onRefused: (show: (message: string) => void) => () => void
+  commitRef: RefObject<() => void>
+  headingRef?: RefObject<HTMLHeadingElement | null>
+  /** Asked once on opening: whether to focus the field with its text selected (a new page). */
+  takeSelect?: () => boolean
+  onEnter: (field: HTMLTextAreaElement) => void
+}) {
+  const k = KINDS[kind]
+  // Only what the user has typed: an untouched field follows the stored value.
+  const [draft, setDraft] = useState<string | null>(null)
+  const typed = useRef<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const field = useRef<HTMLTextAreaElement>(null)
+  // A just-created page's name stays selected until the user touches the field.
+  const keepSelected = useRef(false)
+  const stored = useRef({ value, onSave })
+  useLayoutEffect(() => {
+    stored.current = { value, onSave }
+  })
+  const keep = (v: string | null) => {
+    typed.current = v
+    setDraft(v)
+  }
+  const capped = useCappedField(
+    k.cap,
+    draft ?? value,
+    (v) => {
+      keepSelected.current = false
+      // Back to the stored value, there is nothing of the user's to save.
+      keep(v === value ? null : v)
+      setError(null)
+    },
+    oneLine,
+  )
+
+  /** Saves what was typed; `report` shows why it cannot be saved. */
+  const commit = useCallback(
+    (report: boolean, keepalive = false) => {
+      if (typed.current === null) return
+      const next = typed.current.trim()
+      if (next === stored.current.value) return
+      const problem = k.check(next)
+      if (problem) {
+        if (report) {
+          setError(problem)
+          announce(problem, 'assertive')
+        }
+        return
+      }
+      setError(null)
+      // Sent: the field follows the stored value again, so this draft never overwrites a refusal or a later change.
+      typed.current = null
+      setDraft(null)
+      stored.current.value = next
+      stored.current.onSave(next, { keepalive })
+    },
+    [k],
+  )
+  const done = () => {
+    commit(true)
+    keep(null)
+  }
+
+  useEffect(() => {
+    commitRef.current = () => commit(true)
+  }, [commit, commitRef])
+  useEffect(() => {
+    const onHide = () => commit(false, true)
+    const onVisibility = () => document.visibilityState === 'hidden' && onHide()
+    window.addEventListener('pagehide', onHide)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('pagehide', onHide)
+      document.removeEventListener('visibilitychange', onVisibility)
+      commit(false)
+    }
+  }, [commit])
+
+  const finish = useRef(() => {})
+  useLayoutEffect(() => {
+    finish.current = () => {
+      done()
+      capped.clear()
+    }
+  })
+  // Edit mode ended, whether or not the field was told it lost focus.
+  useEffect(() => {
+    if (!editing) finish.current()
+  }, [editing])
+
+  useEffect(() => {
+    if (takeSelect?.()) {
+      keepSelected.current = true
+      field.current?.focus()
+      field.current?.select()
+    }
+    // Asked when the title opens only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => onRefused(setError), [onRefused])
+
+  // The server numbers a new page's name if it is taken ("Untitled 2"): that replaces the
+  // field's text, so it is selected again and typing still replaces the whole name.
+  useLayoutEffect(() => {
+    if (keepSelected.current && field.current === document.activeElement) field.current?.select()
+  }, [value])
+
+  const message = capped.problem ?? error
+  const errorId = `${kind}-title-error`
+  return (
+    <>
+      <h1
+        className={k.heading}
+        id={k.headingId}
+        ref={headingRef}
+        tabIndex={headingRef ? -1 : undefined}
+        data-testid={kind === 'issue' ? 'issue-title' : 'page-title'}
+      >
+        {editing ? (
+          <>
+            <textarea
+              ref={field}
+              className={`${kind}-title-input`}
+              aria-label={k.label}
+              rows={1}
+              aria-describedby={message ? errorId : undefined}
+              {...capped.props}
+              onBlur={() => {
+                keepSelected.current = false
+                done()
+              }}
+              onPointerDown={() => {
+                keepSelected.current = false
+              }}
+              onKeyDown={(e) => {
+                keepSelected.current = false
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  onEnter(e.currentTarget)
+                }
+              }}
+            />
+            <span className={`${kind}-title-sizer`} aria-hidden="true">
+              {(draft ?? value) || ' '}
+            </span>
+          </>
+        ) : (
+          <span className={`${kind}-title-text`}>{value}</span>
+        )}
+      </h1>
+      {message && (
+        <p className="page-title-error" id={errorId} data-testid="title-error">
+          {message}
+        </p>
+      )}
+    </>
+  )
+}

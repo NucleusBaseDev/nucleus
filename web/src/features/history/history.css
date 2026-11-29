@@ -133,6 +133,7 @@
   letter-spacing: var(--type-meta-mono-tracking);
   min-height: 28px;
   padding: 0 6px;
+  white-space: nowrap;
 }
 
 .version-btn:hover,
@@ -147,6 +148,18 @@
 
 .version-btn kbd {
   font: inherit;
+}
+
+/* Phone: no keyboard shortcut to show, and the controls keep to one line. */
+@media (width < 600px) {
+  .version-controls {
+    margin-left: 0;
+  }
+
+  .version-divider,
+  .version-btn kbd {
+    display: none;
+  }
 }
 
 .version-bar {
@@ -177,7 +190,7 @@
 }
 
 /* Below the readable width plus the panel the History panel moves below the content, like Backlinks. */
-@container (width < 1028px) {
+@container (width < 800px) {
   .page-grid .history {
     border-top: 1px solid var(--hairline);
     padding-top: var(--spacing-5);
@@ -189,14 +202,211 @@
   line-height: var(--type-heading-line);
 }
 
+/* Diff / Preview and "Compare with". */
+.version-tools {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  margin-bottom: var(--spacing-4);
+}
+
+/* components: segmented control. */
+.view-switch {
+  background: var(--box);
+  border-radius: var(--rounded-button);
+  box-shadow: inset 0 0 0 1px var(--control-border);
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+}
+
+.view-switch button {
+  background: none;
+  border: 0;
+  border-radius: 9px;
+  color: var(--ink-2);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 30px;
+  min-width: 72px;
+  padding: 0 12px;
+  position: relative;
+}
+
+/* 44px hit area around the 30px segment. */
+.view-switch button::after {
+  content: '';
+  inset: -7px 0;
+  position: absolute;
+}
+
+.view-switch button[aria-checked='true'] {
+  background: var(--wash-active);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--active-ink);
+  font-weight: 650;
+}
+
+.compare-trigger b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.compare-check {
+  color: var(--accent-text);
+  display: inline-flex;
+  margin-left: auto;
+}
+
+.compare-check svg {
+  color: inherit;
+}
+
+/* components.version-diff: one column, Git style. */
+.version-diff {
+  margin-bottom: var(--spacing-5);
+}
+
+.diff-legend {
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  gap: var(--spacing-2) var(--spacing-4);
+  margin: 0 0 var(--spacing-3);
+}
+
+.diff-field {
+  align-items: baseline;
+  color: var(--ink-2);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--type-small-size);
+  gap: var(--spacing-1) var(--spacing-2);
+  margin: 0 0 var(--spacing-2);
+  overflow-wrap: anywhere;
+}
+
+.diff-field-label {
+  color: var(--label-ink);
+  font-weight: 700;
+  min-width: 56px;
+}
+
+.diff-value {
+  display: inline-flex;
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+
+.diff-value .diff-mark {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.diff-value[data-kind='removed'] .diff-mark {
+  color: var(--danger);
+}
+
+.diff-value[data-kind='added'] .diff-mark {
+  color: var(--accent-text);
+}
+
+.diff-value del,
+.diff-value ins {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.diff-lines {
+  border: 1px solid var(--hairline);
+  border-radius: var(--rounded-menu);
+  font-family: var(--font-mono);
+  font-size: var(--type-code-size);
+  line-height: var(--type-code-line);
+  list-style: none;
+  margin: var(--spacing-3) 0 0;
+  overflow: hidden;
+  padding: 0;
+}
+
+.diff-line {
+  color: var(--ink);
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  padding-right: var(--spacing-3);
+}
+
+.diff-line[data-kind='added'] {
+  background: var(--diff-added-fill);
+}
+
+.diff-line[data-kind='removed'] {
+  background: var(--diff-removed-fill);
+}
+
+.diff-line:focus-visible {
+  outline-offset: calc(var(--focus-width) * -1);
+}
+
+.diff-line > .diff-mark {
+  font-weight: 700;
+  text-align: center;
+  user-select: none;
+}
+
+.diff-line[data-kind='added'] > .diff-mark {
+  color: var(--diff-added-mark);
+}
+
+.diff-line[data-kind='removed'] > .diff-mark {
+  color: var(--diff-removed-mark);
+}
+
+.diff-text {
+  grid-column: 2;
+  min-height: calc(var(--type-code-line) * 1em);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  white-space: pre-wrap;
+}
+
+.diff-more {
+  background: var(--code-surface);
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  min-height: var(--spacing-touch-min);
+  padding: 0 var(--spacing-3);
+  width: 100%;
+}
+
+.diff-more:hover {
+  color: var(--ink);
+}
+
+.diff-more:focus-visible {
+  outline-offset: calc(var(--focus-width) * -1);
+}
+
 .restore-note {
   color: var(--muted);
   font-size: var(--type-small-size);
   margin: 0 0 var(--spacing-4);
 }
 
-.page-top,
-.issue-save {
-  align-items: center;
-  flex-wrap: wrap;
+@media (forced-colors: active) {
+  .view-switch {
+    border: 1px solid ButtonText;
+    box-shadow: none;
+  }
+
+  .view-switch button[aria-checked='true'] {
+    outline: 2px solid Highlight;
+  }
 }

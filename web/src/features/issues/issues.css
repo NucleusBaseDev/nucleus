@@ -344,14 +344,7 @@ kbd {
   letter-spacing: var(--type-display-issue-tracking);
   line-height: var(--type-display-issue-line);
   margin: 0 0 var(--spacing-5);
-  outline: none;
   padding-bottom: 0.08em;
-}
-
-.project-title:focus-visible,
-.issue-heading:focus-visible {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: var(--focus-offset);
 }
 
 /* components: quick-add field with the special field glow. */
@@ -578,12 +571,26 @@ a.issue-row-main:focus-visible {
 }
 
 /* ---- issue view ---------------------------------------------------------------- */
+/* The view measures itself: its panel moves below the content when the box is narrow. */
+.issue-view {
+  container-type: inline-size;
+}
+
+/* One line, level with the corner toggles: Back, the neighbours and the position (phone: the panel toggle ends it). */
 .issue-top {
   align-items: center;
   display: flex;
-  flex-wrap: wrap;
   gap: var(--spacing-3);
-  margin: calc(var(--spacing-4) * -1) 0 var(--spacing-6);
+  margin: calc(var(--spacing-3) - var(--spacing-box-pad-y)) 0 var(--spacing-3);
+  min-height: 32px;
+}
+
+.issue-back {
+  flex: none;
+}
+
+.issue-top .panel-toggle {
+  margin-left: auto;
 }
 
 .issue-back kbd {
@@ -595,13 +602,17 @@ a.issue-row-main:focus-visible {
   font-family: var(--font-mono);
   font-size: var(--type-meta-mono-size);
   letter-spacing: var(--type-meta-mono-tracking);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .issue-jk {
   align-items: center;
   display: inline-flex;
+  flex: none;
   gap: 6px;
-  margin-left: auto;
 }
 
 .issue-jk .icon-btn[aria-disabled='true'] {
@@ -631,7 +642,7 @@ a.issue-row-main:focus-visible {
   font-family: var(--font-mono);
   font-size: var(--type-key-size);
   gap: 8px;
-  margin: 0 0 12px;
+  margin: 0;
 }
 
 .issue-heading {
@@ -639,13 +650,15 @@ a.issue-row-main:focus-visible {
   margin-bottom: 0;
 }
 
-/* The title edits in place: a textarea over a sizer that grows with the text. */
+/* Read mode shows the text; edit mode a textarea over a sizer that grows with it. */
+.issue-title-text,
 .issue-title-input,
 .issue-title-sizer {
   font: inherit;
   grid-area: 1 / 1;
   letter-spacing: inherit;
   line-height: inherit;
+  min-width: 0;
   overflow-wrap: anywhere;
   padding: 0 0 0.08em;
   white-space: pre-wrap;
@@ -669,30 +682,18 @@ a.issue-row-main:focus-visible {
 }
 
 .issue-title-input:focus-visible {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: var(--focus-offset);
+  outline: none;
+  text-decoration: underline;
+  text-decoration-color: var(--focus-ring);
+  text-underline-offset: 0.15em;
 }
 
 .issue-title-sizer {
   visibility: hidden;
 }
 
-.issue-meta {
-  color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
-  letter-spacing: var(--type-meta-mono-tracking);
-  margin: 12px 0 22px;
-}
-
 .issue-description {
   position: relative;
-}
-
-.issue-save {
-  display: flex;
-  justify-content: flex-end;
-  margin: 0 0 var(--spacing-2);
 }
 
 .issue-notice {
@@ -811,6 +812,10 @@ button.attr-chip {
     margin-top: 0;
   }
 
+  .issue-keyline {
+    margin-bottom: var(--spacing-2);
+  }
+
   .issue-jk kbd,
   .issue-back kbd,
   .quick-add-caps {
@@ -853,6 +858,37 @@ button.attr-chip {
   }
 }
 
-.issue-layout[data-side-hidden] { grid-template-columns: minmax(0, 1fr); }
-.issue-main > :not(.nucleus-editor):not(:has(.nucleus-editor)):not([hidden]) { max-width: var(--spacing-readable-width); }
-.issue-title-input:focus-visible { outline: none; text-decoration: underline; text-decoration-color: var(--focus-ring); text-underline-offset: 0.15em; }
+/*
+ * The content column: the readable width beside the side panel, wider while it
+ * is hidden, its left edge fixed. Every block in it shares those edges; the
+ * description's editor spans the main width so a wide table may use it
+ * (editor.css).
+ */
+.issue-layout {
+  --column: var(--spacing-readable-width);
+}
+
+.issue-layout[data-side-hidden] {
+  --column: var(--spacing-readable-width-expanded);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.issue-main > :not(.issue-description),
+.issue-description > :not(.issue-editor) {
+  max-width: var(--column);
+}
+
+/* Too narrow for a readable column beside the panel: the panel moves below the content. */
+@container (width < 800px) {
+  .issue-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .issue-side {
+    border-left: 0;
+    border-top: 1px solid var(--hairline);
+    max-width: var(--column);
+    padding-left: 0;
+    padding-top: var(--spacing-5);
+  }
+}

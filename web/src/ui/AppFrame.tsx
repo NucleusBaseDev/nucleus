@@ -3,6 +3,7 @@ import { Dialog } from 'radix-ui'
 import { useState, type ReactNode } from 'react'
 import { CloseIcon, MenuIcon } from './icons'
 import { Lockup } from './Logo'
+import { PanelToggle } from './PanelToggle'
 import { usePanelShortcut } from './shortcuts'
 import { useIsPhone } from './useIsPhone'
 import './frame.css'
@@ -81,7 +82,10 @@ export function AppFrame({ rail, header, children }: { rail: ReactNode; header?:
         <div className="rail-body">{rail}</div>
       </nav>
       <main className="content-box" id="content" tabIndex={-1}>
-        <button type="button" className="frame-rail-toggle" aria-label={railVisible ? "Hide navigation" : "Show navigation"} aria-expanded={railVisible} aria-keyshortcuts="Meta+Alt+Shift+L Control+Alt+Shift+L" onClick={() => setRailVisible((v) => !v)}>{railVisible ? "‹" : "›"}</button>
+        {/* A zero-height anchor that keeps the toggle at the box's top left while it scrolls. */}
+        <div className="frame-corner">
+          <PanelToggle side="left" className="frame-rail-toggle" shown={railVisible} onToggle={() => setRailVisible((v) => !v)} />
+        </div>
         {children}
       </main>
     </div>

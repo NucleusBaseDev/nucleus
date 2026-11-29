@@ -187,11 +187,16 @@ body {
   .wizard-choice:has(:focus-visible) { outline-color: Highlight; }
 }
 
-/* An inset marker identifies keyboard and preferred pointer focus without boxing the editing area. */
+/* An inset marker identifies keyboard and preferred pointer focus without boxing the editing area.
+   It hangs in the margin, so the text keeps the column's left edge. */
 :root[data-input-modality="keyboard"] .nucleus-editor .nucleus-prose:focus-visible,
-:root[data-pointer-focus="on"][data-pointer-focused="true"] .nucleus-editor .nucleus-prose:focus { outline: none; border-left: 2px solid var(--focus-ring); padding-left: 6px; }
+:root[data-pointer-focus="on"][data-pointer-focused="true"] .nucleus-editor .nucleus-prose:focus { outline: none; border-left: 2px solid var(--focus-ring); margin-left: -8px; padding-left: 6px; }
 :root[data-pointer-focus="on"][data-pointer-focused="true"] .page-title-input:focus,
 :root[data-pointer-focus="on"][data-pointer-focused="true"] .issue-title-input:focus { outline: none; text-decoration: underline; text-decoration-color: var(--focus-ring); }
 
 :root[data-input-modality="pointer"][data-pointer-focus="off"][data-pointer-focused="true"] .page-title-input:focus-visible,
 :root[data-input-modality="pointer"][data-pointer-focus="off"][data-pointer-focused="true"] .issue-title-input:focus-visible { text-decoration: none; }
+
+/* A heading is not a control: a screen or list heading that takes focus draws no box (the repeated
+   selectors outrank the pointer-focus preference above). */
+:root:root :is(h1, h2)[tabindex="-1"][tabindex]:focus { outline: none; }

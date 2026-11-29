@@ -3,13 +3,15 @@ import { NodeSelection, Plugin } from '@tiptap/pm/state'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { SmoothCaret } from './Caret'
-import { EditorKeys } from './keys'
+import { EditableContext } from './editable'
+import { EDITOR_EXIT, EditorKeys } from './keys'
 import { LinkPicker, type LinkPick } from './LinkPicker'
 import { EditorLinksContext, OPEN_LINK_PICKER, type EditorLinks, type OpenLinkPicker } from './links'
 import { docToEditor, editorToDoc } from './mapping'
 import { schemaExtensions } from './schema'
 import type { Doc } from './schema/model'
-import { SlashCommand } from './slash'
+import { setTicks } from './schema/taskItem'
+import { closeSlash, SlashCommand, slashKey } from './slash'
 import { SlashMenu } from './SlashMenu'
 import { Toolbar } from './Toolbar'
 import { useRelayout } from './useRelayout'
@@ -31,8 +33,20 @@ export interface NucleusEditorProps {
   links?: EditorLinks
   /** A block id to scroll into view once the editor starts (a section link's heading); ignored when absent. */
   scrollToBlock?: string
-  /** Read-only (a version preview): no editing, no toolbar, menus or pickers. */
+  /** Not editable: no typing, paste or drop, and no toolbar, menus, pickers or block handles. */
   readOnly?: boolean
+  /** Whether task check boxes can be ticked; unless set, only while editable. */
+  tickable?: boolean
+  /**
+   * A page or description being read and edited (not a version snapshot):
+   * one test id in both modes, and while read-only it reads as content
+   * rather than a text field.
+   */
+  live?: boolean
+  /** Each new value moves focus into the text, once it is editable. */
+  focusRequest?: number
+  /** Esc with nothing left to close in the editable text. */
+  onExit?: () => void
 }
 
 const CHIPS = new Set(['pageLink', 'sectionLink', 'issueRef'])
@@ -54,6 +68,8 @@ const ChipKeys = Extension.create({
         props: {
           handleDOMEvents: {
             keydown: (view, event) => {
+              // Read-only chips take focus and handle Enter themselves (ChipView).
+              if (!view.editable) return false
               if ((event.key !== 'Enter' && event.keyCode !== 13) || event.shiftKey) return false
               const sel = view.state.selection
               const links = editorLinks.get(editor)
@@ -80,12 +96,24 @@ const ChipKeys = Extension.create({
  * caret, and (with links) live reference chips and the page and issue
  * pickers. No chrome while reading or typing.
  */
-export function NucleusEditor({ initial, onChange, label, links, scrollToBlock, readOnly = false }: NucleusEditorProps) {
+export function NucleusEditor({
+  initial,
+  onChange,
+  label,
+  links,
+  scrollToBlock,
+  readOnly = false,
+  tickable,
+  live = false,
+  focusRequest = 0,
+  onExit,
+}: NucleusEditorProps) {
   const host = useRef<HTMLDivElement>(null)
   const change = useRef(onChange)
   useEffect(() => {
     change.current = onChange
   }, [onChange])
+  const reading = live && readOnly
 
   const editor = useEditor({
     extensions: [
@@ -100,25 +128,57 @@ export function NucleusEditor({ initial, onChange, label, links, scrollToBlock, 
     // The CSP refuses injected <style> tags; the base styles are in editor.css.
     injectCSS: false,
     editorProps: {
+      // A live page or description scrolls under the item bar: the caret stays clear of it (the 96px of edit.css's scroll padding).
+      ...(live ? { scrollThreshold: { top: 96, bottom: 0, left: 0, right: 0 }, scrollMargin: { top: 96, bottom: 5, left: 5, right: 5 } } : {}),
       attributes: {
         class: 'nucleus-prose',
-        role: 'textbox',
-        'aria-multiline': 'true',
+        role: reading ? 'group' : 'textbox',
         'aria-label': label,
-        'data-testid': readOnly ? 'editor-readonly' : 'editor',
-        ...(readOnly ? { 'aria-readonly': 'true' } : {}),
+        'data-testid': readOnly && !live ? 'editor-readonly' : 'editor',
+        'data-mode': readOnly ? 'read' : 'edit',
+        ...(reading ? {} : { 'aria-multiline': 'true' }),
+        ...(readOnly && !reading ? { 'aria-readonly': 'true' } : {}),
       },
     },
     onUpdate: ({ editor: e }) => change.current?.(() => editorToDoc(e.getJSON())),
   })
 
-  // Read-only can change while mounted (an in-flight restore): typing then would be lost.
-  useEffect(() => {
-    if (!editor || editor.isDestroyed || editor.isEditable === !readOnly) return
-    editor.setEditable(!readOnly)
-    if (readOnly) editor.view.dom.setAttribute('aria-readonly', 'true')
-    else editor.view.dom.removeAttribute('aria-readonly')
+  // Read-only can change while mounted (edit mode, an in-flight restore: typing
+  // then would be lost). No update event: nothing changed that needs saving.
+  useLayoutEffect(() => {
+    if (!editor || editor.isDestroyed) return
+    if (editor.isEditable !== !readOnly) editor.setEditable(!readOnly, false)
+    if (readOnly && slashKey.getState(editor.state)?.active) closeSlash(editor)
   }, [editor, readOnly])
+
+  const ticks = tickable ?? !readOnly
+  useLayoutEffect(() => {
+    if (editor && !editor.isDestroyed) setTicks(editor, ticks)
+  }, [editor, ticks])
+
+  // A request made before this editor mounted (a reload or restore) is not repeated.
+  const focused = useRef(focusRequest)
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || readOnly || focusRequest === focused.current) return
+    focused.current = focusRequest
+    editor.view.focus()
+  }, [editor, focusRequest, readOnly])
+
+  const exit = useRef(onExit)
+  useEffect(() => {
+    exit.current = onExit
+  }, [onExit])
+  useEffect(() => {
+    if (!editor) return
+    const dom = editor.view.dom
+    const onEscape = (e: Event) => {
+      if (!exit.current) return
+      e.preventDefault()
+      exit.current()
+    }
+    dom.addEventListener(EDITOR_EXIT, onEscape)
+    return () => dom.removeEventListener(EDITOR_EXIT, onEscape)
+  }, [editor])
 
   useEffect(() => {
     if (!editor) return
@@ -151,12 +211,14 @@ export function NucleusEditor({ initial, onChange, label, links, scrollToBlock, 
   }, [editor, scrollToBlock])
 
   const body = (
-    <div className="nucleus-editor" ref={host}>
-      <EditorContent editor={editor} className="nucleus-editor-content" />
-      {editor && !readOnly && <Toolbar editor={editor} host={host} links={!!links} />}
-      {editor && !readOnly && <SlashMenu editor={editor} host={host} />}
-      {editor && links && !readOnly && <EditorPicker editor={editor} host={host} links={links} />}
-    </div>
+    <EditableContext.Provider value={!readOnly}>
+      <div className="nucleus-editor" ref={host} data-readonly={readOnly || undefined}>
+        <EditorContent editor={editor} className="nucleus-editor-content" />
+        {editor && !readOnly && <Toolbar editor={editor} host={host} links={!!links} />}
+        {editor && !readOnly && <SlashMenu editor={editor} host={host} />}
+        {editor && links && !readOnly && <EditorPicker editor={editor} host={host} links={links} />}
+      </div>
+    </EditableContext.Provider>
   )
   return links ? <EditorLinksContext.Provider value={links}>{body}</EditorLinksContext.Provider> : body
 }

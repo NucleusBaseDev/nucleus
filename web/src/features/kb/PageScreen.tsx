@@ -1,33 +1,42 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../data/client'
-import { docText, nameProblem } from '../../data/kb'
+import { docText } from '../../data/kb'
 import { useKb, useKbTree, useKbVersion, usePageMeta } from '../../data/kbHooks'
 import { NucleusEditor } from '../../editor/Editor'
 import type { Doc } from '../../editor/schema/model'
 import { announce } from '../../ui/announce'
 import { usePanelShortcut } from '../../ui/shortcuts'
 import { BrandedLoader } from '../../ui/BrandedLoader'
+import { SparkIcon } from '../../ui/icons'
+import { PanelToggle } from '../../ui/PanelToggle'
+import { useIsPhone } from '../../ui/useIsPhone'
+import { EditButton } from '../edit/EditButton'
+import { ItemTitle } from '../edit/ItemTitle'
+import { useEditMode } from '../edit/useEditMode'
 import { HistoryPanel, VersionControls } from '../history/HistoryPanel'
-import { useVersioning, type Versioning } from '../history/useVersioning'
+import { inSidePanel, useVersioning, type Versioning } from '../history/useVersioning'
 import { VersionPreview } from '../history/VersionPreview'
 import { BacklinksPanel } from '../links/BacklinksPanel'
 import { useEditorLinksFor } from '../links/editorLinks'
+import { ItemMeta } from '../meta/ItemMeta'
 import { useKbContext } from './context'
-import { takeTitleFocus } from './treeUi'
+import { peekTitleFocus, takeTitleFocus } from './treeUi'
 
 /** Autosave runs this long after the last edit (and at once on pagehide). */
 export const AUTOSAVE_MS = 600
 
 /**
  * A KB page (DESIGN Editor & KB): the location path, the page name as the
- * display title (editing it renames the page), the story 4 editor with live
- * link chips and the page and issue pickers, the Save status, and the
- * Backlinks panel beside it (below it when narrow), or the History panel
- * when open. Edits autosave through the command queue; ⌘S saves a version.
- * A stale save pauses autosave, keeps the edits as a version and shows a
- * notice offering Reload or Copy my text. `heading` (a section link's
- * target) is scrolled into view once the editor starts.
+ * display title, the meta line, the story 4 editor with live link chips and
+ * the page and issue pickers, the Save status, and the Backlinks panel
+ * beside it (below it when narrow), or the History panel when open. It opens
+ * read-only (a page just created opens in edit mode); in edit mode the title
+ * renames the page. Edits, ticked check boxes included, autosave through the
+ * command queue; ⌘S saves a version. A stale save pauses autosave, keeps the
+ * edits as a version and shows a notice offering Reload or Copy my text. An
+ * AI-tagged page says so in a banner. `heading` (a section link's target) is
+ * scrolled into view once the editor starts.
  */
 export function PageScreen({ pageId, heading }: { pageId: string; heading?: string }) {
   const { orgId, ws } = useKbContext()
@@ -37,6 +46,7 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
   const meta = usePageMeta(orgId, pageId)
   const content = useQuery(kb.pageQuery(orgId, pageId))
   const { model } = useKbTree(orgId, ws.id)
+  const phone = useIsPhone()
   const [sideVisible, setSideVisible] = useState(true)
   usePanelShortcut('r', () => setSideVisible((v) => !v))
   const [editorKey, setEditorKey] = useState(0)
@@ -69,11 +79,15 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
     }
   }, [flush])
 
+  const titleCommit = useRef<() => void>(() => {})
   const v = useVersioning({
     orgId,
     kind: 'page',
     itemId: pageId,
-    flush,
+    flush: () => {
+      titleCommit.current()
+      flush()
+    },
     revision: () => kb.pageMeta(orgId, pageId)?.revision,
     isPaused: () => !!kb.staleOf(pageId),
     onRestored: () => {
@@ -82,6 +96,21 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
       setEditorKey((k) => k + 1)
     },
   })
+  const [fresh] = useState(() => peekTitleFocus(pageId))
+  const edit = useEditMode({
+    initial: fresh,
+    canEnter: () => !!content.data,
+    onEnter: () => v.preview(null),
+    onLeave: () => flush(),
+  })
+  // A refused rename shows under the title; the name has already reverted.
+  const onRefused = useCallback(
+    (show: (message: string) => void) =>
+      kb.onEvent((e) => {
+        if (e.kind === 'rejected' && e.id === pageId && !e.create) show(e.message)
+      }),
+    [kb, pageId],
+  )
   const kept = kb.keptNoticeOf(pageId)
   useEffect(() => {
     if (kept) announce(`Your edits were kept as version ${kept}.`)
@@ -107,6 +136,9 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
   }
 
   const folderPath = meta && model ? (meta.folderId === model.homeId ? ['Home'] : model.path(meta.folderId)) : []
+  const aiOnly = !!meta && (meta.tag || model?.tagOf(meta.folderId)) === 'ai'
+  // By path, so folders of the same name read apart; undefined for one that is gone.
+  const folderName = (id: string) => (!model ? '…' : id === model.homeId ? 'Home' : model.folders.has(id) ? model.path(id).join(' / ') : undefined)
 
   const reload = () => {
     clearTimeout(timer.current)
@@ -127,51 +159,17 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
     }
   }
 
+  const controls = inSidePanel(v, sideVisible, () => setSideVisible(true))
+  const sideToggle = <PanelToggle side="right" shown={sideVisible} onToggle={() => setSideVisible((x) => !x)} />
+
   return (
     <article className="page" data-testid="page" aria-labelledby="page-title-label">
-      {stale && (
-        <div className="notice" role="status" data-testid="stale-notice">
-          <span>
-            This page changed. {stale.latestBy ?? 'Someone'} saved a newer version.
-            {stale.keepFailed && ' Your edits could not be kept as a version: copy them before you reload.'}
-          </span>
-          <span className="notice-actions">
-            <button type="button" className="btn-small-primary" onClick={reload}>
-              Reload
-            </button>
-            <button type="button" className="btn-ghost btn-small" onClick={() => void copyText()}>
-              Copy my text
-            </button>
-          </span>
-        </div>
-      )}
-      {!stale && kept && (
-        <div className="notice" role="status" data-testid="kept-notice">
-          <span>Your edits were kept as version {kept}.</span>
-          <span className="notice-actions">
-            <button type="button" className="btn-ghost btn-small" onClick={() => v.setOpen(true)}>
-              Open history
-            </button>
-            <button type="button" className="btn-ghost btn-small" onClick={() => kb.dismissKept(pageId)}>
-              Dismiss
-            </button>
-          </span>
-        </div>
-      )}
+      {!phone && <div className="panel-corner">{sideToggle}</div>}
       <div className="page-grid" data-side-hidden={!sideVisible || undefined}>
         <div className="page-main">
-          <div className="page-top">
-            <button type="button" className="version-btn" aria-expanded={sideVisible} aria-keyshortcuts="Meta+Alt+Shift+R Control+Alt+Shift+R" onClick={() => setSideVisible((x) => !x)}>{sideVisible ? "Hide side panel" : "Show side panel"}</button>
-            <SaveStatus pageId={pageId} dirty={dirty} stale={!!stale} updatedAt={meta?.updatedAt} v={v} />
-            <VersionControls v={v} disabled={!!stale} />
-          </div>
-          {v.note && <RestoreNote v={v} />}
-          {v.previewId && (
-            <div className="page-col">
-              <VersionPreview orgId={orgId} kind="page" itemId={pageId} v={v} current={{ name: meta?.name ?? "", tree: content.data.content, attributes: { name: meta?.name ?? "", folderId: meta?.folderId } }} />
-            </div>
-          )}
-            <div className="page-col" hidden={!!v.previewId}>
+          <div className="item-bar">
+            {/* The location; on the phone the panel toggle ends its line, as it ends the issue's top bar. */}
+            <div className="item-where">
               <p className="kb-path" data-testid="kb-path">
                 <span>{ws.name}</span>
                 {folderPath.map((n, i) => (
@@ -181,17 +179,88 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
                   </span>
                 ))}
               </p>
-              <PageTitle pageId={pageId} name={meta?.name ?? ''} />
-              <NucleusEditor
-                key={`${pageId}:${editorKey}`}
-                initial={content.data.content}
-                onChange={onChange}
-                label="Page content"
-                links={links}
-                scrollToBlock={heading}
-                readOnly={v.restoring}
+              {phone && sideToggle}
+            </div>
+            <div className="item-actions">
+              <SaveStatus pageId={pageId} dirty={dirty} stale={!!stale} updatedAt={meta?.updatedAt} v={v} />
+              <EditButton edit={edit} />
+              <VersionControls v={controls} disabled={!!stale} />
+            </div>
+          </div>
+          {aiOnly && (
+            <p className="ai-banner" role="note" data-testid="ai-banner">
+              <SparkIcon size={14} />
+              Only AI is expected to change this page.
+            </p>
+          )}
+          {stale && (
+            <div className="notice" role="status" data-testid="stale-notice">
+              <span>
+                This page changed. {stale.latestBy ?? 'Someone'} saved a newer version.
+                {stale.keepFailed && ' Your edits could not be kept as a version: copy them before you reload.'}
+              </span>
+              <span className="notice-actions">
+                <button type="button" className="btn-small-primary" onClick={reload}>
+                  Reload
+                </button>
+                <button type="button" className="btn-ghost btn-small" onClick={() => void copyText()}>
+                  Copy my text
+                </button>
+              </span>
+            </div>
+          )}
+          {!stale && kept && (
+            <div className="notice" role="status" data-testid="kept-notice">
+              <span>Your edits were kept as version {kept}.</span>
+              <span className="notice-actions">
+                <button type="button" className="btn-ghost btn-small" onClick={() => controls.setOpen(true)}>
+                  Open history
+                </button>
+                <button type="button" className="btn-ghost btn-small" onClick={() => kb.dismissKept(pageId)}>
+                  Dismiss
+                </button>
+              </span>
+            </div>
+          )}
+          {v.note && <RestoreNote v={v} />}
+          {v.previewId && (
+            <div className="page-col">
+              <VersionPreview
+                orgId={orgId}
+                kind="page"
+                itemId={pageId}
+                v={v}
+                current={{ name: meta?.name ?? '', tree: content.data.content, attributes: { name: meta?.name ?? '', folderId: meta?.folderId } }}
+                names={{ folder: folderName }}
               />
             </div>
+          )}
+          <div className="page-col" hidden={!!v.previewId}>
+            <ItemTitle
+              kind="page"
+              value={meta?.name ?? ''}
+              editing={edit.editing}
+              onSave={(name, opts) => kb.renamePage(orgId, pageId, name, opts)}
+              onRefused={onRefused}
+              commitRef={titleCommit}
+              takeSelect={() => takeTitleFocus(pageId)}
+              onEnter={() => document.querySelector<HTMLElement>('[data-testid="editor"]')?.focus()}
+            />
+            <ItemMeta row={meta} testId="page-meta" />
+            <NucleusEditor
+              key={`${pageId}:${editorKey}`}
+              initial={content.data.content}
+              onChange={onChange}
+              label="Page content"
+              links={links}
+              scrollToBlock={heading}
+              live
+              readOnly={!edit.editing || v.restoring}
+              tickable={!stale && !v.restoring}
+              focusRequest={edit.focusRequest}
+              onExit={edit.leave}
+            />
+          </div>
         </div>
         {sideVisible && !meta?.pending &&
           !meta?.failed &&
@@ -215,84 +284,6 @@ export function RestoreNote({ v }: { v: Versioning }) {
         Dismiss
       </button>
     </p>
-  )
-}
-
-function PageTitle({ pageId, name }: { pageId: string; name: string }) {
-  const { orgId } = useKbContext()
-  const kb = useKb()
-  const [draft, setDraft] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const ref = useRef<HTMLTextAreaElement>(null)
-  const cancelled = useRef(false)
-
-  useEffect(() => {
-    if (takeTitleFocus(pageId)) {
-      ref.current?.focus()
-      ref.current?.select()
-    }
-  }, [pageId])
-
-  // A refused rename shows here; the name has already reverted.
-  useEffect(
-    () =>
-      kb.onEvent((e) => {
-        if (e.kind === 'rejected' && e.id === pageId && !e.create) setError(e.message)
-      }),
-    [kb, pageId],
-  )
-
-  const commit = () => {
-    const cancel = cancelled.current
-    cancelled.current = false
-    if (draft === null) return
-    const next = draft.trim()
-    setDraft(null)
-    if (cancel) return
-    if (next === name) return
-    const problem = nameProblem(next)
-    if (problem) {
-      setError(problem)
-      announce(problem, 'assertive')
-      return
-    }
-    setError(null)
-    kb.renamePage(orgId, pageId, next)
-  }
-
-  return (
-    <>
-      <h1 className="page-title" id="page-title-label">
-        <textarea
-          ref={ref}
-          className="page-title-input"
-          aria-label="Page name"
-          value={draft ?? name}
-          rows={1}
-          aria-describedby={error ? 'page-title-error' : undefined}
-          onFocus={() => setDraft(name)}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            // Both keys leave the field; its blur commits (once), unless Esc cancelled.
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              document.querySelector<HTMLElement>('[data-testid="editor"]')?.focus()
-            } else if (e.key === 'Escape') {
-              e.preventDefault()
-              cancelled.current = true
-              e.currentTarget.blur()
-            }
-          }}
-        />
-        <span className="page-title-sizer" aria-hidden="true">{(draft ?? name) || " "}</span>
-      </h1>
-      {error && (
-        <p className="page-title-error" id="page-title-error" data-testid="title-error">
-          {error}
-        </p>
-      )}
-    </>
   )
 }
 

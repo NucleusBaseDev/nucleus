@@ -1,25 +1,30 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { ApiError, type StatusJSON } from '../../data/client'
-import { titleProblem, type IssueRow, type ProjectRow } from '../../data/issues'
+import type { IssueRow, ProjectRow } from '../../data/issues'
 import { useIssueDetail, useIssueList, useIssueRow, useIssues, useIssuesVersion, useProjectRow } from '../../data/issuesHooks'
-import { useSession } from '../../data/queries'
 import { NucleusEditor } from '../../editor/Editor'
 import type { Doc } from '../../editor/schema/model'
 import { announce } from '../../ui/announce'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { ArrowLeftIcon, ChevronDownIcon } from '../../ui/icons'
+import { PanelToggle } from '../../ui/PanelToggle'
 import { usePanelShortcut, useShortcuts } from '../../ui/shortcuts'
 import { StatusIcon } from '../../ui/StatusIcon'
 import { useIsPhone } from '../../ui/useIsPhone'
+import { EditButton } from '../edit/EditButton'
+import { ItemTitle } from '../edit/ItemTitle'
+import { useEditMode, type EditMode } from '../edit/useEditMode'
 import { HistoryPanel, VersionControls } from '../history/HistoryPanel'
-import { useVersioning, type Versioning } from '../history/useVersioning'
+import { inSidePanel, useVersioning, type Versioning } from '../history/useVersioning'
 import { VersionPreview } from '../history/VersionPreview'
 import { useKbContext } from '../kb/context'
 import { AUTOSAVE_MS, RestoreNote } from '../kb/PageScreen'
 import { useEditorLinksFor } from '../links/editorLinks'
 import { LinkedPages } from '../links/LinkedPages'
+import { ItemMeta } from '../meta/ItemMeta'
 import { ProjectTile } from './ProjectTile'
 import { setReturnFocus } from './route'
 import { changeStatus, useCelebrating } from './status'
@@ -29,9 +34,10 @@ import './issues.css'
 /**
  * The full-screen issue view (EXPERIENCE Issue view; `mockups/key-issue.html`):
  * a top bar with Back (`Esc`) and the position in the list with J/K, the
- * main column (key line, title edited in place, meta, description in the
- * editor with autosave; ⌘S saves a version), and the attribute sidebar
- * (phone: a row of chips), or the History panel when open.
+ * main column (key line, title, meta, description in the editor with
+ * autosave; ⌘S saves a version), and the attribute sidebar (phone: a row of
+ * chips), or the History panel when open. Title and description open
+ * read-only; the Edit button or `E` edits them.
  */
 export function IssueScreen({ issueKey }: { issueKey: string }) {
   const { orgId } = useKbContext()
@@ -73,6 +79,7 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
   const status = project.statuses?.find((s) => s.id === issue.statusId)
   // The description's autosave flush, registered by IssueDescription: ⌘S and Restore run it first.
   const flushRef = useRef<() => void>(() => {})
+  const titleCommit = useRef<() => void>(() => {})
   const [descKey, setDescKey] = useState(0)
   // Versions exist only for issues the server confirmed.
   const confirmed = !!issue.key && !issue.pending && !issue.failed
@@ -80,7 +87,10 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
     orgId,
     kind: 'issue',
     itemId: issue.id,
-    flush: () => flushRef.current(),
+    flush: () => {
+      titleCommit.current()
+      flushRef.current()
+    },
     revision: () => issues.issue(orgId, issue.id)?.revision,
     isPaused: () => !confirmed || !!issues.staleOf(issue.id),
     onRestored: () => setDescKey((k) => k + 1),
@@ -118,29 +128,42 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
     void navigate({ to: '/o/$orgId/p/$projectKey', params: { orgId, projectKey: project.keyPrefix } })
   }
   useShortcuts({
-    Escape: back,
     j: () => go(1),
     k: () => go(-1),
     s: () => status && setStatusOpen(true),
   })
+  const edit = useEditMode({
+    canEnter: () => !!detail,
+    onEnter: () => v.preview(null),
+    onLeave: () => flushRef.current(),
+    onBack: back,
+  })
+  const controls = inSidePanel(v, sideVisible, () => setSideVisible(true))
+  // The item bar's right side: the description fills it with its save state and actions.
+  const [actions, setActions] = useState<HTMLDivElement | null>(null)
+  // A refused title shows under it; the title has already reverted.
+  const onRefused = useCallback(
+    (show: (message: string) => void) =>
+      issues.onEvent((e) => {
+        if (e.kind === 'rejected' && !e.create && e.id === issue.id && e.field === 'title') show(e.message)
+      }),
+    [issues, issue.id],
+  )
 
   const choose = (s: StatusJSON) => {
     setStatusError(null)
     changeStatus(issues, orgId, issue, project, s)
   }
 
+  const sideToggle = <PanelToggle side="right" shown={sideVisible} onToggle={() => setSideVisible((x) => !x)} />
+
   return (
     <article className="issue-view" data-testid="issue-view" aria-labelledby="issue-title">
+      {!phone && <div className="panel-corner">{sideToggle}</div>}
       <div className="issue-top">
-        <button type="button" className="version-btn" aria-expanded={sideVisible} aria-keyshortcuts="Meta+Alt+Shift+R Control+Alt+Shift+R" onClick={() => setSideVisible((x) => !x)}>{sideVisible ? "Hide side panel" : "Show side panel"}</button>
         <button type="button" className="btn-ghost btn-small issue-back" onClick={back} data-testid="issue-back">
           <ArrowLeftIcon size={15} /> Back <kbd aria-hidden="true">Esc</kbd>
         </button>
-        {at >= 0 && (
-          <span className="issue-pos" data-testid="issue-position">
-            {at + 1} / {order.length} in {project.name}
-          </span>
-        )}
         <span className="issue-jk">
           <kbd aria-hidden="true">J</kbd>
           <kbd aria-hidden="true">K</kbd>
@@ -160,16 +183,34 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
             <ChevronDownIcon size={15} />
           </button>
         </span>
+        {at >= 0 && (
+          <span className="issue-pos" data-testid="issue-position">
+            {at + 1} / {order.length} in {project.name}
+          </span>
+        )}
+        {phone && sideToggle}
       </div>
 
       <div className="issue-layout" data-side-hidden={!sideVisible || undefined}>
         <div className="issue-main">
-          <p className="issue-keyline">
-            <ProjectTile projectId={project.id} size={16} />
-            <span data-testid="issue-key">{issue.key}</span>
-          </p>
-          <IssueTitle issue={issue} heading={heading} />
-          <IssueMeta issue={issue} />
+          <div className="item-bar">
+            <p className="issue-keyline">
+              <ProjectTile projectId={project.id} size={16} />
+              <span data-testid="issue-key">{issue.key}</span>
+            </p>
+            <div className="item-actions" ref={setActions} />
+          </div>
+          <ItemTitle
+            kind="issue"
+            value={issue.title}
+            editing={edit.editing}
+            onSave={(title, opts) => issues.setTitle(orgId, issue.id, title, opts)}
+            onRefused={onRefused}
+            commitRef={titleCommit}
+            headingRef={heading}
+            onEnter={(field) => field.blur()}
+          />
+          <ItemMeta row={issue} testId="issue-meta" />
           {phone && sideVisible && (
             <Attributes
               issue={issue}
@@ -183,12 +224,18 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
             />
           )}
           {v.note && <RestoreNote v={v} />}
-          {v.previewId && detail && (
-            <VersionPreview orgId={orgId} kind="issue" itemId={issue.id} v={v} current={{ name: issue.title, tree: detail.description, attributes: { title: issue.title, statusId: issue.statusId } }} />
-          )}
-          <div hidden={!!v.previewId}>
-            <IssueDescription key={descKey} issueId={issue.id} v={v} flushRef={flushRef} confirmed={confirmed} />
-          </div>
+          <IssueDescription key={descKey} issueId={issue.id} v={controls} flushRef={flushRef} confirmed={confirmed} edit={edit} actions={actions}>
+            {v.previewId && detail && (
+              <VersionPreview
+                orgId={orgId}
+                kind="issue"
+                itemId={issue.id}
+                v={v}
+                current={{ name: issue.title, tree: detail.description, attributes: { title: issue.title, statusId: issue.statusId } }}
+                names={{ status: (id) => project.statuses?.find((s) => s.id === id)?.name }}
+              />
+            )}
+          </IssueDescription>
           {issue.key && !issue.pending && !issue.failed && <LinkedPages orgId={orgId} issueId={issue.id} />}
           {phone && sideVisible && v.open && confirmed && <HistoryPanel orgId={orgId} kind="issue" itemId={issue.id} v={v} />}
         </div>
@@ -212,92 +259,6 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
         )}
       </div>
     </article>
-  )
-}
-
-function IssueTitle({ issue, heading }: { issue: IssueRow; heading: RefObject<HTMLHeadingElement | null> }) {
-  const { orgId } = useKbContext()
-  const issues = useIssues()
-  const [draft, setDraft] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const cancelled = useRef(false)
-
-  useEffect(
-    () =>
-      issues.onEvent((e) => {
-        if (e.kind === 'rejected' && !e.create && e.id === issue.id && e.field === 'title') setError(e.message)
-      }),
-    [issues, issue.id],
-  )
-
-  const commit = () => {
-    const cancel = cancelled.current
-    cancelled.current = false
-    if (draft === null) return
-    const next = draft.trim()
-    setDraft(null)
-    if (cancel || next === issue.title) return
-    const problem = titleProblem(next)
-    if (problem) {
-      setError(problem)
-      announce(problem, 'assertive')
-      return
-    }
-    setError(null)
-    issues.setTitle(orgId, issue.id, next)
-  }
-
-  return (
-    <>
-      <h1 className="issue-heading" id="issue-title" ref={heading} tabIndex={-1} data-testid="issue-title">
-        <textarea
-          className="issue-title-input"
-          aria-label="Issue title"
-          rows={1}
-          value={draft ?? issue.title}
-          maxLength={1000}
-          aria-describedby={error ? 'issue-title-error' : undefined}
-          onFocus={() => setDraft(issue.title)}
-          onChange={(e) => setDraft(e.target.value.replace(/\n/g, ' '))}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              e.currentTarget.blur()
-            } else if (e.key === 'Escape') {
-              e.preventDefault()
-              cancelled.current = true
-              e.currentTarget.blur()
-            }
-          }}
-        />
-        <span className="issue-title-sizer" aria-hidden="true">
-          {(draft ?? issue.title) || ' '}
-        </span>
-      </h1>
-      {error && (
-        <p className="page-title-error" id="issue-title-error" data-testid="title-error">
-          {error}
-        </p>
-      )}
-    </>
-  )
-}
-
-function IssueMeta({ issue }: { issue: IssueRow }) {
-  const user = useSession().data?.user
-  const author = issue.createdBy && user && issue.createdBy === user.id ? `@${user.username}` : 'someone'
-  const created = issue.createdAt ? new Date(issue.createdAt) : undefined
-  return (
-    <p className="issue-meta" data-testid="issue-meta">
-      {created && (
-        <>
-          Created <time dateTime={created.toISOString()}>{created.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</time>
-          {' · '}
-        </>
-      )}
-      {author}
-    </p>
   )
 }
 
@@ -389,17 +350,28 @@ function Attributes({
   )
 }
 
-/** The description in the story 4 editor, autosaved with the page rules (stale notice, Reload). */
+/**
+ * The description in the story 4 editor, autosaved with the page rules (stale
+ * notice, Reload). Its save state, the Edit button and the version controls go
+ * into the item bar (`actions`). A version preview (`children`) takes the
+ * editor's place.
+ */
 function IssueDescription({
   issueId,
   v,
   flushRef,
   confirmed,
+  edit,
+  actions,
+  children,
 }: {
   issueId: string
   v: Versioning
   flushRef: RefObject<() => void>
   confirmed: boolean
+  edit: EditMode
+  actions: HTMLElement | null
+  children: ReactNode
 }) {
   const { orgId } = useKbContext()
   const issues = useIssues()
@@ -425,6 +397,13 @@ function IssueDescription({
   useEffect(() => {
     flushRef.current = () => flush()
   }, [flush, flushRef])
+  // Changed elsewhere since the held copy: shown at once in read mode (edit mode
+  // waits, as a rebuild would drop the caret). Edits of this tab's own meet the
+  // changed-item notice when they save.
+  const incoming = issues.incomingOf(issueId)
+  useEffect(() => {
+    if (incoming && !edit.editing && !pending.current && issues.adoptIncoming(orgId, issueId)) setEditorKey((k) => k + 1)
+  }, [incoming, edit.editing, issues, orgId, issueId])
   const kept = issues.keptNoticeOf(issueId)
   useEffect(() => {
     if (kept) announce(`Your edits were kept as version ${kept}.`)
@@ -497,21 +476,33 @@ function IssueDescription({
           </span>
         </div>
       )}
-      <div className="issue-save">
-        <p className="save-status" data-state={state} data-testid="save-status">
-          <i aria-hidden="true" />
-          {text}
-        </p>
-        {confirmed && <VersionControls v={v} disabled={!!stale} />}
+      {actions &&
+        createPortal(
+          <>
+            <p className="save-status" data-state={state} data-testid="save-status">
+              <i aria-hidden="true" />
+              {text}
+            </p>
+            <EditButton edit={edit} />
+            {confirmed && <VersionControls v={v} disabled={!!stale} />}
+          </>,
+          actions,
+        )}
+      {children}
+      <div className="issue-editor" hidden={!!v.previewId}>
+        <NucleusEditor
+          key={`${issueId}:${editorKey}`}
+          initial={detail.description}
+          onChange={onChange}
+          label="Issue description"
+          links={links}
+          live
+          readOnly={!edit.editing || v.restoring}
+          tickable={!stale && !v.restoring}
+          focusRequest={edit.focusRequest}
+          onExit={edit.leave}
+        />
       </div>
-      <NucleusEditor
-        key={`${issueId}:${editorKey}`}
-        initial={detail.description}
-        onChange={onChange}
-        label="Issue description"
-        links={links}
-        readOnly={v.restoring}
-      />
     </section>
   )
 }

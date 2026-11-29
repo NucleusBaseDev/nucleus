@@ -21,6 +21,7 @@ import {
   type StatusJSON,
 } from './client'
 import type { HistoryData } from './history'
+import { LIMIT_COPY, MAX_NAME_LENGTH, nameLength, trimName } from './names'
 import type { Outbox } from './outbox'
 import type { CommandQueue } from './queue'
 
@@ -107,11 +108,10 @@ export function suggestPrefix(name: string): string {
 
 /** Issue titles: trimmed, 1–50 characters, no control characters. */
 export function titleProblem(title: string): string | null {
-  // Trimmed like the server (Go unicode.IsSpace includes U+0085).
-  const t = title.normalize('NFC').replace(/^[\s\u0085\p{Cf}]+|[\s\u0085\p{Cf}]+$/gu, '')
-  const n = [...t].length
+  const t = trimName(title)
+  const n = nameLength(title)
   if (n === 0) return 'Give it a title.'
-  if (n > 50) return 'Titles can be up to 50 characters.'
+  if (n > MAX_NAME_LENGTH) return LIMIT_COPY.title
   if (/\p{Cc}/u.test(t)) return 'Titles can’t contain line breaks or control characters.'
   return null
 }
@@ -171,6 +171,8 @@ export class IssuesData {
   private saveErrors = new Map<string, string>()
   private savedAt = new Map<string, number>()
   private keptNotice = new Map<string, number>()
+  // A newer description a read brought while this tab already held one: offered, never slipped under an editor.
+  private incoming = new Map<string, IssueDetail>()
   private projectWaiters = new Map<string, { resolve: (p: ProjectRow) => void; reject: (e: ApiError) => void }>()
   private listeners = new Set<() => void>()
   private eventListeners = new Set<(e: IssuesEvent) => void>()
@@ -237,6 +239,7 @@ export class IssuesData {
     this.saveErrors.clear()
     this.savedAt.clear()
     this.keptNotice.clear()
+    this.incoming.clear()
     for (const w of this.projectWaiters.values()) w.reject(new ApiError(0, 'unavailable', 'signed out'))
     this.projectWaiters.clear()
     this.notify()
@@ -364,14 +367,61 @@ export class IssuesData {
         if (pending) {
           this.qc.setQueryData<IssueDetail>(detailKey, { description: pending, contentRevision: this.acked.get(row.id) ?? row.contentRevision })
         } else {
-          if (!this.stale.has(row.id)) this.acked.set(row.id, row.contentRevision)
-          this.qc.setQueryData<IssueDetail>(detailKey, { description: description as Doc, contentRevision: row.contentRevision })
+          this.readDescription(row.id, detailKey, { description: description as Doc, contentRevision: row.contentRevision })
         }
         return { id: row.id, projectId: row.projectId }
       },
       staleTime: 30_000,
       retry: (n, err) => !(err instanceof ApiError && err.status > 0 && err.status < 500) && n < 1,
     })
+  }
+
+  /**
+   * Stores a description read from the server. `acked` is the revision the held
+   * tree (and so any editor) builds on: a newer read does not move it, or the
+   * next write from the old tree would replace the newer one unnoticed. It waits
+   * in `incoming` until the view takes it.
+   */
+  private readDescription(issueId: string, detailKey: readonly unknown[], next: IssueDetail) {
+    if (this.stale.has(issueId)) {
+      this.qc.setQueryData<IssueDetail>(detailKey, next)
+      return
+    }
+    const known = this.acked.get(issueId)
+    if (known !== undefined && this.qc.getQueryData(detailKey)) {
+      // An older answer than what is held changes nothing.
+      if (next.contentRevision < known) return
+      if (next.contentRevision > known) {
+        this.incoming.set(issueId, next)
+        this.notify()
+        return
+      }
+    }
+    this.hold(issueId, detailKey, next)
+  }
+
+  /** Makes a read description the held one: the tree and the base writes build on move together. */
+  private hold(issueId: string, detailKey: readonly unknown[], next: IssueDetail) {
+    this.incoming.delete(issueId)
+    this.acked.set(issueId, next.contentRevision)
+    this.qc.setQueryData<IssueDetail>(detailKey, next)
+  }
+
+  /** A newer description than the one held, waiting to be taken. */
+  incomingOf(issueId: string) {
+    return this.incoming.get(issueId)
+  }
+
+  /**
+   * Takes the newer description: the caller rebuilds its editor from it. Not
+   * while this tab has writes of its own waiting: those meet the stale notice.
+   */
+  adoptIncoming(orgId: string, issueId: string): boolean {
+    const next = this.incoming.get(issueId)
+    if (!next || this.stale.has(issueId) || this.pendingDescription(issueId)) return false
+    this.hold(issueId, issuesKeys.issueDetail(orgId, issueId), next)
+    this.notify()
+    return true
   }
 
   private pendingDescription(issueId: string): Doc | undefined {
@@ -439,6 +489,7 @@ export class IssuesData {
     const { description, ...row } = v.issue
     this.setIssue(orgId, { ...row })
     this.acked.set(row.id, row.contentRevision)
+    this.incoming.delete(row.id)
     this.stale.delete(row.id)
     this.saveErrors.delete(row.id)
     this.qc.setQueryData<IssueDetail>(issuesKeys.issueDetail(orgId, row.id), { description: description as Doc, contentRevision: row.contentRevision })
@@ -454,6 +505,7 @@ export class IssuesData {
     else void this.outbox.deleteConflict(ISSUE_CONFLICT + issueId).catch(() => undefined)
     this.saveErrors.delete(issueId)
     this.acked.set(issueId, s.latestRevision)
+    this.incoming.delete(issueId)
     this.qc.setQueryData<IssueDetail>(issuesKeys.issueDetail(orgId, issueId), { description: s.latest, contentRevision: s.latestRevision })
     this.notify()
   }
@@ -512,8 +564,8 @@ export class IssuesData {
     this.queue.enqueue({ orgId, name: 'issues.SetStatus', target: issueId, payload: { orgId, issueId, statusId } satisfies SetStatusP })
   }
 
-  setTitle(orgId: string, issueId: string, title: string) {
-    this.queue.enqueue({ orgId, name: 'issues.SetTitle', target: issueId, payload: { orgId, issueId, title: title.trim() } satisfies SetTitleP })
+  setTitle(orgId: string, issueId: string, title: string, opts: { keepalive?: boolean } = {}) {
+    this.queue.enqueue({ orgId, name: 'issues.SetTitle', target: issueId, payload: { orgId, issueId, title: title.trim() } satisfies SetTitleP, keepalive: opts.keepalive })
   }
 
   /** Autosave of a description: one write per issue in the queue at a time, merged into the newest tree. */
@@ -716,6 +768,8 @@ export class IssuesData {
   /** A description write (or create) was acknowledged at rev: later queued writes build on it. */
   private contentAcked(issueId: string, rev: number) {
     this.acked.set(issueId, rev)
+    const waiting = this.incoming.get(issueId)
+    if (waiting && waiting.contentRevision <= rev) this.incoming.delete(issueId)
     for (const x of this.queue.entries()) {
       if (x.name === 'issues.UpdateDescription' && x.target === issueId && !x.sent) this.queue.update(x, { baseHint: rev })
     }

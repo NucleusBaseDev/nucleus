@@ -19,12 +19,6 @@
   padding-bottom: 0.08em;
 }
 
-.settings-title:focus-visible,
-.token-list-title:focus-visible {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: var(--focus-offset);
-}
-
 .settings-lead {
   color: var(--muted);
   margin: 0 0 var(--spacing-5);

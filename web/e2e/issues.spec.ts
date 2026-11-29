@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
-import { cmd, firstOrg, isPhone, openRail, type Org } from './kb-helpers.ts'
+import { cmd, enterEdit, firstOrg, isPhone, openRail, type Org } from './kb-helpers.ts'
 
 // Story 7 acceptance: projects with key prefixes, optimistic quick-add with
 // PREFIX-N keys, status changes with the completion celebration, and the
@@ -201,7 +201,7 @@ test.describe('basic issues', () => {
     await expect(page).toHaveURL(new RegExp(`/issue/${p.keyPrefix}-8$`))
     const view = page.getByTestId('issue-view')
     await expect(view.getByTestId('issue-key')).toHaveText(`${p.keyPrefix}-8`)
-    await expect(view.getByRole('textbox', { name: 'Issue title' })).toHaveValue('Issue number 8')
+    await expect(view.getByTestId('issue-title')).toHaveText('Issue number 8')
     await expect(page.getByTestId('issue-title')).toBeFocused()
     // Opened from the list, the description loads into the editor.
     await expect(view.getByTestId('editor')).toBeVisible()
@@ -255,6 +255,7 @@ test.describe('basic issues', () => {
     await page.getByRole('menuitemradio', { name: 'In progress' }).click()
     await expect(page.getByTestId('issue-status')).toHaveAccessibleName('Status: In progress, change status')
 
+    await enterEdit(page)
     const title = page.getByRole('textbox', { name: 'Issue title' })
     await title.click()
     await title.fill('Write the real spec')
@@ -274,7 +275,7 @@ test.describe('basic issues', () => {
 
     await page.reload()
     await expect(page.getByTestId('editor')).toContainText('The description lives here jk s c')
-    await expect(page.getByRole('textbox', { name: 'Issue title' })).toHaveValue('Write the real spec')
+    await expect(page.getByTestId('issue-title')).toHaveText('Write the real spec')
     await expect(page.getByTestId('issue-status')).toHaveAccessibleName('Status: In progress, change status')
   })
 })

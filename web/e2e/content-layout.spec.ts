@@ -1,12 +1,12 @@
 import { expect, test } from './test.ts'
-import { createFolder, createPage, firstOrg, isPhone, openRail, uniq } from './kb-helpers.ts'
+import { createFolder, createPage, enterEdit, firstOrg, isPhone, openRail, uniq } from './kb-helpers.ts'
 
 test('panels can be hidden independently without losing an edit', async ({ page }) => {
   const org = await firstOrg(page.request)
   const id = await createPage(page.request, org, { name: uniq('A').padEnd(50, 'A') })
   await page.goto(`/o/${org.orgId}/page/${id}`)
   const editor = page.getByTestId('editor')
-  await editor.click()
+  await enterEdit(page)
   await page.keyboard.type('unsaved panel text')
   const side = page.getByRole('button', { name: 'Hide side panel' })
   await side.click()
@@ -44,9 +44,14 @@ test('wide tables scroll inside the editor and long titles wrap', async ({ page 
   await expect(scroll).toBeVisible()
   expect(await scroll.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  const title = page.getByRole('textbox', { name: 'Page name' })
-  await expect(title).toHaveValue(/W{10}/)
-  if (isPhone(page)) expect(await title.evaluate((el) => el.getBoundingClientRect().height > parseFloat(getComputedStyle(el).lineHeight) * 1.5)).toBe(true)
+  const title = page.getByTestId('page-title')
+  await expect(title).toHaveText(/W{10}/)
+  const wraps = (el: Element) => el.getBoundingClientRect().height > parseFloat(getComputedStyle(el).lineHeight) * 1.5
+  if (isPhone(page)) {
+    expect(await title.evaluate(wraps)).toBe(true)
+    await enterEdit(page)
+    expect(await page.getByRole('textbox', { name: 'Page name' }).evaluate(wraps)).toBe(true)
+  }
 })
 
 
@@ -61,6 +66,8 @@ test('folder full name is available on focus and hover', async ({ page }) => {
   if (!isPhone(page)) {
     await rail.locator('.kb-tree-scroll').evaluate((el) => { (el as HTMLElement).style.height = '35px'; (el as HTMLElement).style.flex = 'none' })
     await folder.scrollIntoViewIfNeeded()
+    // The tooltip hides on scroll: let that scroll's event pass before focusing.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
     await folder.focus()
     await expect(folder).toBeFocused()
     await expect(page.getByRole('tooltip')).toHaveText(name)

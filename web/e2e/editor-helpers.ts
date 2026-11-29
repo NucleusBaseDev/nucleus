@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { createPage, firstOrg, type Doc, type DocNode } from './kb-helpers.ts'
+import { createPage, enterEdit, firstOrg, type Doc, type DocNode } from './kb-helpers.ts'
 
 export type { Doc } from './kb-helpers.ts'
 export type Node = DocNode
@@ -12,7 +12,7 @@ export const EMPTY: Doc = { schemaVersion: 1, content: [{ type: 'paragraph' }] }
 const sent = new WeakMap<Page, Doc[]>()
 
 /**
- * Creates a KB page holding this tree and opens it. The trees the editor
+ * Creates a KB page holding this tree and opens it in edit mode. The trees the editor
  * autosaves are recorded from its requests, so savedDoc sees exactly what
  * the editor produced.
  */
@@ -28,6 +28,7 @@ export async function openEditor(page: Page, doc: Doc = EMPTY) {
   await page.goto(`/o/${org.orgId}/page/${pageId}`)
   const editor = page.getByTestId('editor')
   await expect(editor).toBeVisible()
+  await enterEdit(page)
   return editor
 }
 

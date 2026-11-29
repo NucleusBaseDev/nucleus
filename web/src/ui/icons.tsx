@@ -182,3 +182,15 @@ export const SignOutIcon = (p: P) => (
     <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10" />
   </Icon>
 )
+export const PanelLeftIcon = (p: P) => (
+  <Icon {...p}>
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <path d="M9.5 4v16M6 8.5h.5M6 12h.5" />
+  </Icon>
+)
+export const PanelRightIcon = (p: P) => (
+  <Icon {...p}>
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <path d="M14.5 4v16M17.5 8.5h.5M17.5 12h.5" />
+  </Icon>
+)

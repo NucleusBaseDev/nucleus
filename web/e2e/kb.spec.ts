@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './test.ts'
-import { createFolder, createPage, firstOrg, isPhone, openRail, readPage, readTree, row, uniq, type Doc, type Org } from './kb-helpers.ts'
+import { createFolder, createPage, enterEdit, firstOrg, isPhone, openRail, readPage, readTree, row, uniq, type Doc, type Org } from './kb-helpers.ts'
 
 // Story 6 acceptance: KB folders and pages on the server, autosaved, safe
 // from overwriting newer content. Every test runs on desktop and
@@ -12,6 +12,11 @@ const pageIdOf = (page: Page) => new URL(page.url()).pathname.split('/').pop()!
 async function openPage(page: Page, org: Org, pageId: string) {
   await page.goto(`/o/${org.orgId}/page/${pageId}`)
   await expect(page.getByTestId('editor')).toBeVisible()
+}
+
+async function openForEditing(page: Page, org: Org, pageId: string) {
+  await openPage(page, org, pageId)
+  await enterEdit(page)
 }
 
 async function rowMenu(page: Page, name: string, item: string) {
@@ -52,7 +57,9 @@ test.describe('KB folders and pages', () => {
 
     await page.reload()
     await expect(page.getByTestId('editor')).toContainText('Hello from the knowledge base')
-    await expect(title).toHaveValue(name)
+    // A reload opens read-only.
+    await expect(page.getByTestId('page-title')).toHaveText(name)
+    await expect(title).toHaveCount(0)
     await expect(page.getByTestId('kb-path')).toHaveText(`${org.name} / ${folder}`)
     rail = await openRail(page)
     await expect(row(page, folder)).toHaveAttribute('aria-current', 'location')
@@ -68,7 +75,7 @@ test.describe('KB folders and pages', () => {
     const b = uniq('Beta')
     const pa = await createPage(page.request, org, { folderId: folder, name: a })
     await createPage(page.request, org, { folderId: folder, name: b })
-    await openPage(page, org, pa)
+    await openForEditing(page, org, pa)
 
     const title = page.getByRole('textbox', { name: 'Page name' })
     await title.fill(b.toUpperCase())
@@ -197,7 +204,7 @@ test.describe('KB folders and pages', () => {
     await expect(row(page, k1)).toHaveAttribute('aria-expanded', 'true')
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('textbox', { name: 'Page name' })).toHaveValue(leaf)
+    await expect(page.getByTestId('page-title')).toHaveText(leaf)
 
     // F2 renames inline; Esc cancels.
     await row(page, leaf).focus()
@@ -215,8 +222,7 @@ test.describe('KB folders and pages', () => {
   test('edits survive a reload right after typing', async ({ page }) => {
     const org = await firstOrg(page.request)
     const pid = await createPage(page.request, org)
-    await openPage(page, org, pid)
-    await page.getByTestId('editor').click()
+    await openForEditing(page, org, pid)
     await page.keyboard.type('typed then reloaded at once')
     // Within the 600 ms autosave delay: pagehide flushes, the outbox replays.
     await page.reload()
@@ -229,7 +235,7 @@ test.describe('KB folders and pages', () => {
   test('an unsent save waits in the outbox across a reload and goes out once the server is reachable', async ({ page }) => {
     const org = await firstOrg(page.request)
     const pid = await createPage(page.request, org)
-    await openPage(page, org, pid)
+    await openForEditing(page, org, pid)
     // Content writes fail (as if the network dropped them), keepalive included.
     await page.route('**/api/v1/cmd/kb.UpdatePageContent', (r) => r.abort())
     await page.getByTestId('editor').click()
@@ -246,7 +252,7 @@ test.describe('KB folders and pages', () => {
     test.skip(isPhone(page), 'one browser context check is enough')
     const org = await firstOrg(page.request)
     const pid = await createPage(page.request, org)
-    await openPage(page, org, pid)
+    await openForEditing(page, org, pid)
     await page.route('**/api/v1/cmd/kb.UpdatePageContent', (r) => r.abort())
     await page.getByTestId('editor').click()
     await page.keyboard.type('owned by the first tab')
@@ -279,9 +285,9 @@ test.describe('KB folders and pages', () => {
   test('a second tab’s save gets the stale notice and overwrites nothing', async ({ page, context }) => {
     const org = await firstOrg(page.request)
     const pid = await createPage(page.request, org, { doc: { schemaVersion: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'shared' }] }] } })
-    await openPage(page, org, pid)
+    await openForEditing(page, org, pid)
     const other = await context.newPage()
-    await openPage(other, org, pid)
+    await openForEditing(other, org, pid)
 
     await page.getByTestId('editor').click()
     await page.keyboard.press('ControlOrMeta+End')
@@ -317,8 +323,7 @@ test.describe('KB folders and pages', () => {
   test('offline saves say so and go through once back online', async ({ page, context }) => {
     const org = await firstOrg(page.request)
     const pid = await createPage(page.request, org)
-    await openPage(page, org, pid)
-    await page.getByTestId('editor').click()
+    await openForEditing(page, org, pid)
     await context.setOffline(true)
     await page.keyboard.type('written while offline')
     await expect(page.getByTestId('save-status')).toHaveText('Offline — will retry', { timeout: 10_000 })

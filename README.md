@@ -121,8 +121,10 @@ Every change an agent makes is attributed to you and the client, and every
 change to a page or an issue's text or fields is kept as a version (explicit
 issue-to-page links are not versioned). In the tree's item menu you can mark a
 folder or page **AI** or **Non-AI**: agents cannot change anything under a
-Non-AI tag, though they may link an issue to such a page. There are no tools to
-search, comment, delete or change settings.
+Non-AI tag, though they may link an issue to such a page. In the web app, a
+page tagged AI, itself or through a folder, says "Only AI is expected to change
+this page."; you can still edit it. There are no tools to search, comment,
+delete or change settings.
 
 ## Run in production
 

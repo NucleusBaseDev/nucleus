@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
-import { cmd, createPage, firstOrg, uniq, withIds, type Doc, type DocNode, type Org } from './kb-helpers.ts'
+import { cmd, createPage, enterEdit, firstOrg, uniq, withIds, type Doc, type DocNode, type Org } from './kb-helpers.ts'
 
 // Story 8 acceptance: links between pages and issues. Inline references are
 // inserted with the / menu's pickers and stored as link rows inside the
@@ -34,9 +34,11 @@ const issueRef = (issueId: string, label = 'issue'): DocNode => ({ type: 'issueR
 /** Resolves once the next successful write of this command comes back. */
 const saved = (page: Page, name: string) => page.waitForResponse((r) => r.url().endsWith(`/api/v1/cmd/${name}`) && r.ok())
 
-/** Caret at the end of the editor's last paragraph. */
+/** Edit mode, with the caret at the end of the editor's last paragraph. */
 async function caretAtEnd(page: Page) {
   const editor = page.getByTestId('editor')
+  await expect(editor).toBeVisible()
+  if ((await editor.getAttribute('data-mode')) === 'read') await enterEdit(page)
   await editor.locator('p').last().click()
   await page.keyboard.press('End')
   return editor
@@ -184,7 +186,7 @@ test.describe('links and backlinks', () => {
     // The chip opens the page.
     await page.getByTestId('editor').getByTestId('page-chip').getByRole('link').click()
     await expect(page).toHaveURL(new RegExp(`/page/${pageId}`))
-    await expect(page.getByRole('textbox', { name: 'Page name' })).toHaveValue(renamed)
+    await expect(page.getByTestId('page-title')).toHaveText(renamed)
   })
 
   test('a done issue: its chip turns neutral with the title struck; its backlink card keeps its place with Done', async ({ page }) => {
@@ -281,7 +283,7 @@ test.describe('links and backlinks', () => {
     const org = await firstOrg(page.request)
     const pageId = await createPage(page.request, org, { name: uniq('Blank') })
     await page.goto(`/o/${org.orgId}/page/${pageId}`)
-    await page.getByTestId('editor').focus()
+    await enterEdit(page)
     await page.keyboard.type('/')
     await expect(page.getByTestId('slash-menu')).toBeVisible()
   })

@@ -1,12 +1,14 @@
 import type { DocNode } from '../../editor/schema/model'
 
-type DiffRow = { kind: 'added' | 'removed'; text: string }
+export type DiffRow = { kind: 'same' | 'added' | 'removed'; text: string }
+type ChangedRow = DiffRow & { kind: 'added' | 'removed' }
 
-/** Bounded LCS; for very large spans, match available lines in order. */
-export function diffLines(a: string[], b: string[]): DiffRow[] {
+/** Bounded LCS; for very large spans, match available lines in order. Every line, unchanged ones included. */
+function alignLines(a: string[], b: string[]): DiffRow[] {
   const rows: DiffRow[] = []
+  const same = (text: string) => rows.push({ kind: 'same', text })
   let start = 0, end = 0
-  while (start < a.length && start < b.length && a[start] === b[start]) start++
+  while (start < a.length && start < b.length && a[start] === b[start]) same(a[start++])
   while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++
   const left = a.slice(start, a.length - end), right = b.slice(start, b.length - end)
   if (left.length * right.length <= 1_000_000) {
@@ -14,7 +16,7 @@ export function diffLines(a: string[], b: string[]): DiffRow[] {
     for (let i = left.length - 1; i >= 0; i--) for (let j = right.length - 1; j >= 0; j--) lcs[i][j] = left[i] === right[j] ? 1 + lcs[i + 1][j + 1] : Math.max(lcs[i + 1][j], lcs[i][j + 1])
     let i = 0, j = 0
     while (i < left.length || j < right.length) {
-      if (i < left.length && j < right.length && left[i] === right[j]) { i++; j++ }
+      if (i < left.length && j < right.length && left[i] === right[j]) { same(left[i]); i++; j++ }
       else if (j < right.length && (i === left.length || lcs[i][j + 1] >= lcs[i + 1][j])) rows.push({ kind: 'added', text: right[j++] })
       else rows.push({ kind: 'removed', text: left[i++] })
     }
@@ -32,11 +34,59 @@ export function diffLines(a: string[], b: string[]): DiffRow[] {
       const match = list[offset]
       while (j < match) rows.push({ kind: 'added', text: right[j++] })
       j++
+      same(line)
       offsets.set(line, offset + 1)
     }
     while (j < right.length) rows.push({ kind: 'added', text: right[j++] })
   }
+  for (let i = a.length - end; i < a.length; i++) same(a[i])
   return rows
+}
+
+/** One column, Git style, from the older lines to the newer: in each changed run the removed lines come first. */
+export function unifiedDiff(older: string[], newer: string[]): DiffRow[] {
+  const out: DiffRow[] = []
+  let removed: DiffRow[] = []
+  let added: DiffRow[] = []
+  const flush = () => {
+    for (const row of removed) out.push(row)
+    for (const row of added) out.push(row)
+    removed = []
+    added = []
+  }
+  for (const row of alignLines(older, newer)) {
+    if (row.kind === 'removed') removed.push(row)
+    else if (row.kind === 'added') added.push(row)
+    else {
+      flush()
+      out.push(row)
+    }
+  }
+  flush()
+  return out
+}
+
+/** The changed lines alone. */
+export function diffLines(a: string[], b: string[]): ChangedRow[] {
+  return unifiedDiff(a, b).filter((row): row is ChangedRow => row.kind !== 'same')
+}
+
+export type DiffRun = { collapsed: boolean; rows: DiffRow[] }
+
+/** Splits rows into shown runs (changes with `context` unchanged lines around them) and collapsed ones. */
+export function collapseUnchanged(rows: DiffRow[], context = 3): DiffRun[] {
+  const shown = new Array<boolean>(rows.length).fill(false)
+  rows.forEach((row, i) => {
+    if (row.kind === 'same') return
+    for (let j = Math.max(0, i - context); j <= Math.min(rows.length - 1, i + context); j++) shown[j] = true
+  })
+  const runs: DiffRun[] = []
+  rows.forEach((row, i) => {
+    const last = runs[runs.length - 1]
+    if (last && last.collapsed === !shown[i]) last.rows.push(row)
+    else runs.push({ collapsed: !shown[i], rows: [row] })
+  })
+  return runs
 }
 
 type FormattedChar = { char: string; format: string }

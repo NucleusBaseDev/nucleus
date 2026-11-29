@@ -67,6 +67,8 @@ export type TreeModel = {
   children(folderId: string): TreeNode[]
   /** Folder names from Home (excluded) down to folderId. */
   path(folderId: string): string[]
+  /** The tag a folder passes on: its own, else the nearest one above it; '' for none. */
+  tagOf(folderId: string): Tag
 }
 
 const byName = (a: { name: string; id: string }, b: { name: string; id: string }) =>
@@ -111,6 +113,7 @@ export function buildTree(ids: TreeIds, folder: (id: string) => FolderRow | unde
     workspaceId: ids.workspaceId,
     folders,
     pages,
+    tagOf,
     children(folderId) {
       const depth = folderId === ids.homeFolderId ? 0 : depthOf(folderId)
       const inherited = tagOf(folderId)

@@ -9,6 +9,16 @@ export const SAVED_MS = 4000
 
 export type Versioning = ReturnType<typeof useVersioning>
 
+/** History shows in the side panel: while that is hidden it counts as closed, and asking for it shows both. */
+export function inSidePanel(v: Versioning, shown: boolean, show: () => void): Versioning {
+  if (shown) return v
+  const open = () => {
+    show()
+    v.setOpen(true)
+  }
+  return { ...v, open: false, toggle: open, setOpen: (next) => (next === true ? open() : v.setOpen(next)) }
+}
+
 /** A restore's outcome, or why it failed (with Try again when it may work). */
 export type RestoreNote = { text: string; retry?: () => void }
 

@@ -2,15 +2,17 @@ import type { Editor } from '@tiptap/core'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import { ActionMenu } from './ActionMenu'
 import { deleteBlock, moveBlock } from './blocks'
+import { useEditable } from './editable'
 import { GripIcon } from './icons'
 
 /**
  * The grip on a table, image, code block, attachment or video embed (UX
  * P3; text blocks never get one). It shows on hover and while the caret or
  * focus is inside the block (editor.css), is focusable, drags the block,
- * and opens Move up / Move down / Delete.
+ * and opens Move up / Move down / Delete. Read-only text has none.
  */
 export function BlockHandle({ editor, getPos, name }: { editor: Editor; getPos: () => number | undefined; name: string }) {
+  const editable = useEditable()
   const at = () => {
     const pos = getPos()
     return typeof pos === 'number' ? pos : null
@@ -34,6 +36,7 @@ export function BlockHandle({ editor, getPos, name }: { editor: Editor; getPos: 
       editor.view.dispatch(editor.state.tr.setSelection(sel))
     }
   }
+  if (!editable) return null
   return (
     <ActionMenu
       label={`${name} actions`}

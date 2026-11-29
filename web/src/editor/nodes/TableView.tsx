@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { ActionMenu, type MenuAction } from '../ActionMenu'
 import { BlockHandle } from '../BlockHandle'
 import { canTableOp, tableOp, type TableOp } from '../blocks'
+import { useEditable } from '../editable'
 import { MoreIcon } from '../icons'
 import { cellContext } from '../schema/table'
 import { useRelayout } from '../useRelayout'
@@ -16,6 +17,7 @@ type Cell = { row: number; col: number }
  */
 export function TableView({ node, editor, getPos, selected, selectionInside }: ReactNodeViewProps) {
   const wrap = useRef<HTMLDivElement>(null)
+  const editable = useEditable()
   const [hover, setHover] = useState<Cell | null>(null)
   const tableId = node.attrs.id as string | null
   const caretAt = useEditorState({
@@ -78,7 +80,7 @@ export function TableView({ node, editor, getPos, selected, selectionInside }: R
       <div className="nb-table-scroll">
         <NodeViewContent<'table'> as="table" className="nb-table-grid" />
       </div>
-      {cell && place && (
+      {editable && cell && place && (
         <TableControls cell={cell} place={place} action={action} />
       )}
     </NodeViewWrapper>

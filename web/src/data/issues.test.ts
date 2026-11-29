@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/react-query'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Doc } from '../editor/schema/model'
+import * as client from './client'
 import { ApiError, type IssueJSON, type StatusJSON } from './client'
 import { groupIssues, issuesErrorCopy, issuesKeys, prefixProblem, suggestPrefix, titleProblem, type IdList, type IssueDetail, type IssueRow, type ProjectRow } from './issues'
 import { KbData } from './kb'
@@ -209,6 +210,61 @@ describe('issues data layer', () => {
     await tick()
     expect(s.calls[2].payload).toMatchObject({ baseContentRevision: 3 })
   })
+  it('never moves its base to a newer read: the view takes the new tree, or the old one’s save is refused', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    const id = 'issue-9'
+    const d = (t: string): Doc => ({ schemaVersion: 1, content: [{ type: 'paragraph', attrs: { id: '0198c9a0-0000-7000-8000-000000000001' }, content: [{ type: 'text', text: t }] }] })
+    const detail = () => s.qc.getQueryData<IssueDetail>(issuesKeys.issueDetail(ORG, id))
+    let contentRevision = 1
+    let description = d('first')
+    const fetched = vi.spyOn(client, 'getIssueByKey').mockImplementation(async () => ({
+      issue: { ...issueJSON(id, 9, 'Shared'), contentRevision, description },
+      project,
+      statuses,
+      types: project.types!,
+    }))
+    const read = () => s.qc.fetchQuery({ ...s.issues.issueByKeyQuery(ORG, 'BLD-9'), staleTime: 0 })
+    await read()
+    expect(detail()).toEqual({ description: d('first'), contentRevision: 1 })
+
+    // Changed elsewhere: the held tree and its base stay together.
+    contentRevision = 2
+    description = d('theirs')
+    await read()
+    expect(detail()).toEqual({ description: d('first'), contentRevision: 1 })
+    expect(s.issues.incomingOf(id)?.contentRevision).toBe(2)
+
+    // An edit made on the old tree is sent with the old base, so the server can refuse it.
+    s.issues.updateDescription(ORG, id, d('mine'))
+    await tick()
+    expect(s.calls[0]).toMatchObject({ name: 'issues.UpdateDescription', payload: { baseContentRevision: 1 } })
+    expect(s.issues.adoptIncoming(ORG, id)).toBe(false)
+    s.calls[0].reject(new ApiError(409, 'stale_revision', 'stale', { contentRevision: 2, content: d('theirs') }))
+    await tick()
+    expect(s.issues.staleOf(id)?.latestRevision).toBe(2)
+    s.issues.reloadStale(ORG, id)
+    expect(s.issues.incomingOf(id)).toBeUndefined()
+
+    // With nothing of its own waiting, the view takes the newer tree and builds on it.
+    contentRevision = 3
+    description = d('theirs again')
+    await read()
+    expect(s.issues.adoptIncoming(ORG, id)).toBe(true)
+    expect(detail()).toEqual({ description: d('theirs again'), contentRevision: 3 })
+
+    // A late answer older than what is held changes nothing.
+    contentRevision = 2
+    description = d('old')
+    await read()
+    expect(detail()).toEqual({ description: d('theirs again'), contentRevision: 3 })
+    expect(s.issues.incomingOf(id)).toBeUndefined()
+    s.issues.updateDescription(ORG, id, d('on top'))
+    await tick()
+    expect(s.calls.at(-1)).toMatchObject({ payload: { baseContentRevision: 3 } })
+    fetched.mockRestore()
+  })
+
   it('derives the open count from cached rows: creates and moves into and out of done, never twice', async () => {
     const s = setup()
     await s.kb.start('u')

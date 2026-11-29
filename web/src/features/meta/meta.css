@@ -1,0 +1,16 @@
+/* components.item-meta. Tokens only. */
+.item-meta {
+  color: var(--faint);
+  display: flex;
+  flex-wrap: wrap;
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  letter-spacing: var(--type-meta-mono-tracking);
+  line-height: var(--type-meta-mono-line);
+  margin: var(--spacing-3) 0 var(--spacing-5);
+}
+
+/* A part (a label, its date and time, the dot after it) never breaks apart. */
+.item-meta > span {
+  white-space: pre;
+}

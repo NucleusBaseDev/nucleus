@@ -114,7 +114,10 @@ describe('guards', () => {
       [`/api/v1/o/${ORG}/pages/p-new`]: () => Response.json({ ...page('p-new', 'Newer', '2026-11-20T00:00:00.000000000Z'), content: { schemaVersion: 1, content: [] } }),
     })
     renderAt(`/o/${ORG}`)
-    expect(((await screen.findByRole('textbox', { name: 'Page name' })) as HTMLInputElement).value).toBe('Newer')
+    // The page opens read-only: its name is a heading, not a field.
+    expect((await screen.findByTestId('page-title')).textContent).toBe('Newer')
+    expect(screen.queryByRole('textbox', { name: 'Page name' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
     expect(screen.getByRole('treeitem', { name: 'Newer' }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('treeitem', { name: 'Older' }).getAttribute('aria-current')).toBeNull()
     expect(calls.some((c) => c.url.endsWith('/pages/p-old'))).toBe(false)

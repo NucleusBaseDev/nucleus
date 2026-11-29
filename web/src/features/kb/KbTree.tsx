@@ -6,6 +6,7 @@ import type { Tag } from '../../data/client'
 import { nameProblem, type FolderRow, type PageMetaRow } from '../../data/kb'
 import { useKb, useKbVersion, type TreeModel, type TreeNode } from '../../data/kbHooks'
 import { announce } from '../../ui/announce'
+import { useCappedField } from '../../ui/useCappedField'
 import { ChevronDownIcon, ChevronRightIcon, FolderIcon, FolderOpenIcon, MoreIcon, PageIcon } from '../../ui/icons'
 import { useKbActions, useKbContext } from './context'
 import { MoveDialog } from './MoveDialog'
@@ -34,7 +35,12 @@ function visibleRows(model: TreeModel, expanded: ReadonlySet<string>): Row[] {
 }
 
 type Drop = { folderId: string; top: number; left: number }
+// kb.css: root rows sit one step in from the Knowledge header's chevron
+// (TREE_BASE from the tree's edge), and each level indents by the same step.
 const INDENT = 16
+const TREE_BASE = 10
+/** Where a row of this depth starts. */
+const indentOf = (depth: number) => TREE_BASE + (depth + 1) * INDENT
 
 /**
  * The KB tree (EXPERIENCE KB tree, DESIGN components.kb-tree): folders
@@ -129,6 +135,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
 
   const commitRename = (r: TreeNode, value: string, refocus: boolean) => {
     updateTreeUi(orgId, () => ({ renaming: null }))
+    clearError(r.id)
     const name = value.trim()
     if (name !== r.name) {
       const problem = nameProblem(name)
@@ -216,8 +223,10 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
         }
         return
     }
-    // Type-ahead: the next row whose name starts with what was typed.
+    // Type-ahead: the next row whose name starts with what was typed. The tree takes every
+    // such key, matched or not: none reaches the screen's single-key shortcuts.
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== ' ') {
+      e.preventDefault()
       const t = typed.current
       const now = Date.now()
       t.text = now - t.at > 700 ? e.key : t.text + e.key
@@ -227,7 +236,6 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
       for (let k = 0; k < rows.length; k++) {
         const cand = rows[(from + k) % rows.length]
         if (cand.name.toLowerCase().startsWith(q)) {
-          e.preventDefault()
           focusRow(cand.id)
           return
         }
@@ -255,7 +263,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
       const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-tree-row]')
       if (!el) {
         // Below the last row: Home.
-        return y > box.top ? { folderId: model.homeId, top: host.current!.scrollHeight, left: 10 } : null
+        return y > box.top ? { folderId: model.homeId, top: host.current!.scrollHeight, left: indentOf(0) + 4 } : null
       }
       const id = el.dataset.id!
       const row = rows.find((r) => r.id === id)
@@ -265,7 +273,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
       // A folder never drops into itself or a folder inside it: no line, no move.
       if (d.kind === 'folder' && inside(folderId, d.id)) return null
       const depth = row.kind === 'folder' ? row.depth + 1 : row.depth
-      return { folderId, top: rect.bottom - box.top + host.current!.scrollTop, left: 10 + depth * INDENT }
+      return { folderId, top: rect.bottom - box.top + host.current!.scrollTop, left: indentOf(depth) + 4 }
     }
     const inside = (folderId: string, ancestor: string) => {
       const seen = new Set<string>()
@@ -373,7 +381,12 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
                 {r.kind === 'page' ? <PageIcon size={15} /> : r.expanded ? <FolderOpenIcon size={15} /> : <FolderIcon size={15} />}
               </span>
               {ui.renaming === r.id ? (
-                <RenameInput node={r} onDone={commitRename} />
+                <RenameInput
+                  node={r}
+                  errorId={err ? `${badgeId}-error-${r.id}` : undefined}
+                  onLimit={(problem) => (problem ? setErrors((x) => ({ ...x, [r.id]: problem })) : clearError(r.id))}
+                  onDone={commitRename}
+                />
               ) : (
                 <span className="tree-name" title={r.name}>{r.name}</span>
               )}
@@ -435,7 +448,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
               </div>
             )}
             {err && !row.failed && (
-              <p className="tree-note tree-error" data-testid="tree-error">
+              <p className="tree-note tree-error" id={`${badgeId}-error-${r.id}`} data-testid="tree-error">
                 {err}
               </p>
             )}
@@ -480,27 +493,56 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
   )
 }
 
-function RenameInput({ node, onDone }: { node: TreeNode; onDone: (n: TreeNode, value: string, refocus: boolean) => void }) {
+/** The inline rename field: Enter or leaving it saves, Esc keeps the old name. It holds no more than a name may. */
+function RenameInput({
+  node,
+  errorId,
+  onLimit,
+  onDone,
+}: {
+  node: TreeNode
+  errorId: string | undefined
+  /** The length limit's message while it shows, else null. */
+  onLimit: (problem: string | null) => void
+  onDone: (n: TreeNode, value: string, refocus: boolean) => void
+}) {
   const ref = useRef<HTMLInputElement>(null)
   const done = useRef(false)
-  useEffect(() => {
-    ref.current?.focus()
-    ref.current?.select()
-  }, [])
+  const [value, setValue] = useState(node.name)
+  const capped = useCappedField('name', value, setValue)
   const finish = (value: string, refocus: boolean) => {
     if (done.current) return
     done.current = true
     onDone(node, value, refocus)
   }
+  const latest = useRef({ finish, onLimit })
+  useEffect(() => {
+    latest.current = { finish, onLimit }
+  })
+  useEffect(() => {
+    latest.current.onLimit(capped.problem)
+  }, [capped.problem])
+  useEffect(() => {
+    const input = ref.current!
+    input.focus()
+    input.select()
+    // Removed without a blur (the tree closing): what was typed is still saved.
+    return () => {
+      queueMicrotask(() => {
+        if (!input.isConnected) latest.current.finish(input.value, false)
+      })
+    }
+  }, [])
   return (
     <input
       ref={ref}
       className="tree-rename"
       aria-label={`Rename ${node.name}`}
-      defaultValue={node.name}
-      maxLength={400}
+      aria-describedby={errorId}
+      {...capped.props}
       onKeyDown={(e) => {
         e.stopPropagation()
+        if (e.nativeEvent.isComposing) return
         if (e.key === 'Enter') {
           e.preventDefault()
           finish(e.currentTarget.value, true)

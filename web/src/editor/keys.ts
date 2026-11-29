@@ -2,6 +2,7 @@ import { Extension } from '@tiptap/core'
 import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
 import { moveBlock, movableBlockPos } from './blocks'
 import { HANDLE_TYPES } from './schema/model'
+import { canTick } from './schema/taskItem'
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform)
 
@@ -26,6 +27,11 @@ function handledBlockPos(state: EditorState): number | null {
 export const TOOLBAR_FOCUS = 'nucleus-toolbar-focus'
 export const TOOLBAR_LINK = 'nucleus-toolbar-link'
 export const TOOLBAR_DISMISS = 'nucleus-toolbar-dismiss'
+/** Esc with nothing left to close: a host with an edit mode leaves it and calls preventDefault(). */
+export const EDITOR_EXIT = 'nucleus-editor-exit'
+
+/** The address of the link at an event's target, '' for none. */
+const linkAt = (target: EventTarget | null) => (target as HTMLElement | null)?.closest?.('a[href]')?.getAttribute('href') ?? ''
 
 function ask(dom: HTMLElement, type: string): boolean {
   return !dom.dispatchEvent(new Event(type, { cancelable: true }))
@@ -34,27 +40,49 @@ function ask(dom: HTMLElement, type: string): boolean {
 /**
  * Editor-wide keys (EXPERIENCE Interaction Primitives): Alt+↑/↓ (alias
  * ⌘⇧↑/↓) move the block, Alt+F10 enters the floating toolbar, ⌘⇧K adds a
- * link, and Esc steps out: toolbar, then selection, then the editor.
+ * link, and Esc steps out: the toolbar, then the host's edit mode (without
+ * one: the selection, then the editor).
  */
 export const EditorKeys = Extension.create({
   name: 'editorKeys',
   priority: 500,
 
   addProseMirrorPlugins() {
+    const editor = this.editor
     return [
       new Plugin({
         key: new PluginKey('checkboxKeys'),
         props: {
           // ⌘-click (Ctrl-click off Mac) opens a URL link in a new tab; a plain click edits.
-          handleClick: (_view, _pos, event) => {
+          handleClick: (view, _pos, event) => {
             const mod = IS_MAC ? event.metaKey : event.ctrlKey
-            const a = (event.target as HTMLElement | null)?.closest?.('a[href]')
-            const href = a?.getAttribute('href') ?? ''
-            if (!mod || !/^https?:\/\//i.test(href)) return false
+            const href = linkAt(event.target)
+            if (!view.editable || !mod || !/^https?:\/\//i.test(href)) return false
             window.open(href, '_blank', 'noopener,noreferrer')
             return true
           },
           handleDOMEvents: {
+            // Read-only text refuses drops, so a dragged file is not opened over the app either.
+            dragover: (view, event) => {
+              if (view.editable) return false
+              event.preventDefault()
+              if (event.dataTransfer) event.dataTransfer.dropEffect = 'none'
+              return true
+            },
+            drop: (view, event) => {
+              if (view.editable) return false
+              event.preventDefault()
+              return true
+            },
+            // Read-only text: no link navigates the app's own tab. Web and relative addresses
+            // open in a new tab on any click (or Enter); mail and in-page anchors are the browser's.
+            click: (view, event) => {
+              const href = linkAt(event.target)
+              if (view.editable || !href || /^(mailto:|#)/i.test(href)) return false
+              event.preventDefault()
+              if (!/^nucleus:/i.test(href)) window.open(href, '_blank', 'noopener,noreferrer')
+              return true
+            },
             // Space on a focused check box toggles it with one transaction and
             // keeps focus on the box. The native toggle (and TipTap's handler,
             // which moves focus to the text a frame later) is suppressed so a
@@ -64,7 +92,7 @@ export const EditorKeys = Extension.create({
               if (!box) return false
               event.preventDefault()
               const content = box.closest('li')?.querySelector(':scope > div')
-              if (!content) return true
+              if (!content || !canTick(editor)) return true
               const $p = view.state.doc.resolve(view.posAtDOM(content, 0))
               for (let d = $p.depth; d > 0; d--) {
                 const node = $p.node(d)
@@ -115,7 +143,7 @@ export const EditorKeys = Extension.create({
         return true
       },
       Escape: ({ editor }) => {
-        if (ask(dom(), TOOLBAR_DISMISS)) return true
+        if (ask(dom(), TOOLBAR_DISMISS) || ask(dom(), EDITOR_EXIT)) return true
         const { selection } = editor.state
         if (!selection.empty) {
           editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(selection.$head)))
