@@ -420,8 +420,12 @@
   grid-template-columns: minmax(0, 1fr) var(--spacing-page-side-panel);
 }
 
+.frame[data-rail-hidden] .page-grid,
 .page-grid[data-side-hidden] {
   --column: var(--spacing-readable-width-expanded);
+}
+
+.page-grid[data-side-hidden] {
   column-gap: 0;
   grid-template-columns: minmax(0, 1fr) 0px;
 }
@@ -441,7 +445,7 @@
   }
 
   .page-side-wrap > aside {
-    max-width: var(--column);
+    max-width: var(--spacing-readable-width);
     width: 100%;
   }
 }

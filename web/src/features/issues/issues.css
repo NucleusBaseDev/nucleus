@@ -854,8 +854,12 @@ button.attr-chip {
   --column: var(--spacing-readable-width);
 }
 
+.frame[data-rail-hidden] .issue-layout,
 .issue-layout[data-side-hidden] {
   --column: var(--spacing-readable-width-expanded);
+}
+
+.issue-layout[data-side-hidden] {
   column-gap: 0;
   grid-template-columns: minmax(0, 1fr) 0px;
 }
@@ -878,7 +882,7 @@ button.attr-chip {
   .issue-side {
     border-left: 0;
     border-top: 1px solid var(--hairline);
-    max-width: var(--column);
+    max-width: var(--spacing-readable-width);
     padding-left: 0;
     padding-top: var(--spacing-5);
   }
