@@ -109,7 +109,7 @@ test.describe('content column and panel toggles', () => {
       expect(t.y + t.height).toBeLessThan(edit.y + 1)
       expect(Math.round(t.x + t.width)).toBe(shown.x + shown.width)
       await page.getByRole('button', { name: 'Hide side panel' }).click()
-      await expect(side).toHaveCount(0)
+      await expect(page.locator('.page-side-wrap')).toHaveAttribute('inert', '')
       expect(await column(blocks)).toEqual(shown)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
       return
@@ -122,7 +122,8 @@ test.describe('content column and panel toggles', () => {
       const hide = page.getByRole('button', { name: 'Hide side panel' })
       await expect(hide).toHaveAttribute('aria-expanded', 'true')
       await hide.click()
-      await expect(side).toHaveCount(0)
+      await expect(page.locator('.page-side-wrap')).toHaveAttribute('inert', '')
+      await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(960)
       const hidden = await column(blocks)
       expect(hidden).toEqual({ x: shown.x, width: 960 })
       // The wide table takes the main width and scrolls there.
@@ -132,6 +133,7 @@ test.describe('content column and panel toggles', () => {
       await expect(show).toHaveAttribute('aria-expanded', 'false')
       await show.click()
       await expect(side).toBeVisible()
+      await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(720)
     }
     // Edit mode, with the keyboard focus marker in the body, keeps the same edges.
     await page.keyboard.press('e')
@@ -167,10 +169,12 @@ test.describe('content column and panel toggles', () => {
       const shown = await column(blocks)
       expect(shown.width).toBe(720)
       await page.getByRole('button', { name: 'Hide side panel' }).click()
-      await expect(attributes).toHaveCount(0)
+      await expect(page.locator('.issue-side-wrap')).toHaveAttribute('inert', '')
+      await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(960)
       expect(await column(blocks)).toEqual({ x: shown.x, width: 960 })
       await page.getByRole('button', { name: 'Show side panel' }).click()
       await expect(attributes).toBeVisible()
+      await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(720)
     }
     await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'issue', itemId: i.id })
     await page.getByTestId('history-toggle').click()

@@ -168,8 +168,12 @@
   }
 }
 
-.frame[data-rail-hidden] > .rail {
-  display: none;
+.frame:not(.frame-phone) { transition: gap 260ms cubic-bezier(0.22, 1, 0.36, 1); }
+.frame:not(.frame-phone) > .rail { overflow: hidden; transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1), padding 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms cubic-bezier(0.22, 1, 0.36, 1); }
+.frame[data-rail-hidden] { gap: 0; }
+.frame[data-rail-hidden] > .rail { opacity: 0; padding-left: 0; padding-right: 0; width: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .frame:not(.frame-phone), .frame:not(.frame-phone) > .rail { transition: none; }
 }
 
 /*

@@ -86,5 +86,5 @@ export function useIndexedIssue(orgId: string, index: TitleIndex | undefined, is
   }
 }
 
-export const useBacklinks = (orgId: string, pageId: string) => useQuery(useLinks().backlinksQuery(orgId, pageId))
+export const useBacklinks = (orgId: string, pageId: string, enabled = true) => useQuery({ ...useLinks().backlinksQuery(orgId, pageId), enabled })
 export const useIssueLinks = (orgId: string, issueId: string) => useQuery(useLinks().issueLinksQuery(orgId, issueId))

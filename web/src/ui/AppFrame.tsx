@@ -23,7 +23,13 @@ export function AppFrame({ rail, header, children }: { rail: ReactNode; header?:
   const [openOn, setOpenOn] = useState<string | null>(null)
   const [railVisible, setRailVisible] = usePanelShown('navigation')
   // On the phone [ only opens the sheet: once open, the dialog owns the keys and Esc closes it.
-  usePanelShortcut('[', () => (phone ? setOpenOn(path) : setRailVisible(!railVisible)))
+  const toggleRail = () => {
+    if (railVisible && document.querySelector('.frame > .rail')?.contains(document.activeElement)) {
+      document.querySelector<HTMLButtonElement>('.frame-rail-toggle')?.focus()
+    }
+    setRailVisible(!railVisible)
+  }
+  usePanelShortcut('[', () => (phone ? setOpenOn(path) : toggleRail()))
   const [start, setStart] = useState<HTMLDivElement | null>(null)
   const [end, setEnd] = useState<HTMLDivElement | null>(null)
   const [side, setSide] = useState<HTMLDivElement | null>(null)
@@ -85,14 +91,14 @@ export function AppFrame({ rail, header, children }: { rail: ReactNode; header?:
       <a className="skip-link" href="#content">
         Skip to content
       </a>
-      <nav className="rail" aria-label="Workspace" hidden={!railVisible}>
+      <nav className="rail" aria-label="Workspace" inert={!railVisible}>
         <div className="rail-body">{rail}</div>
       </nav>
       <main className="content-box" id="content" tabIndex={-1}>
         {/* One row, kept at the top while the box scrolls: the screen fills it (ui/topBar). */}
         <div className="top-bar">
           <div className="top-bar-row">
-            <PanelToggle side="left" className="frame-rail-toggle" shown={railVisible} onToggle={() => setRailVisible(!railVisible)} />
+            <PanelToggle side="left" className="frame-rail-toggle" shown={railVisible} onToggle={toggleRail} />
             <div className="top-bar-start" ref={setStart} />
             <div className="top-bar-end" ref={setEnd} />
             <div className="top-bar-side" ref={setSide} />

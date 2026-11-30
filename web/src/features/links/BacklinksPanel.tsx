@@ -17,8 +17,8 @@ type Card = { kind: 'issue'; id: string; linkedAt: string; issue: IssueSummaryJS
  * Done issues keep their place, struck and muted with the Done pill. Beside
  * the editor on wide screens; below the page content when narrower.
  */
-export function BacklinksPanel({ orgId, pageId }: { orgId: string; pageId: string }) {
-  const q = useBacklinks(orgId, pageId)
+export function BacklinksPanel({ orgId, pageId, enabled = true }: { orgId: string; pageId: string; enabled?: boolean }) {
+  const q = useBacklinks(orgId, pageId, enabled)
   const [order, setOrder] = useState<SortOrder>('newest')
   const data = q.data
   const cards: Card[] = data

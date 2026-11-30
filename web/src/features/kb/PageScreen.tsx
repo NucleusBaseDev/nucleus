@@ -51,7 +51,13 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
   const { model } = useKbTree(orgId, ws.id)
   const topBar = useTopBar()
   const [sideVisible, setSideVisible] = usePanelShown('side')
-  usePanelShortcut(']', () => setSideVisible(!sideVisible))
+  const toggleSide = () => {
+    if (sideVisible && document.activeElement?.closest('.page-side-wrap')) {
+      document.querySelector<HTMLButtonElement>('.panel-toggle[aria-keyshortcuts="]"]')?.focus()
+    }
+    setSideVisible(!sideVisible)
+  }
+  usePanelShortcut(']', toggleSide)
   const [editorKey, setEditorKey] = useState(0)
   const [dirty, setDirty] = useState(false)
   const pending = useRef<(() => Doc) | null>(null)
@@ -153,7 +159,7 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
   }
 
   const controls = inSidePanel(v, sideVisible, () => setSideVisible(true))
-  const sideToggle = <PanelToggle side="right" shown={sideVisible} onToggle={() => setSideVisible(!sideVisible)} />
+  const sideToggle = <PanelToggle side="right" shown={sideVisible} onToggle={toggleSide} />
   const location = (
     <p className="kb-path" data-testid="kb-path">
       <span>{ws.name}</span>
@@ -265,9 +271,10 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
             />
           </div>
         </div>
-        {sideVisible && !meta?.pending &&
-          !meta?.failed &&
-          (v.open ? <HistoryPanel orgId={orgId} kind="page" itemId={pageId} v={v} /> : <BacklinksPanel orgId={orgId} pageId={pageId} />)}
+        <div className="page-side-wrap" inert={!sideVisible}>
+          {!meta?.pending && !meta?.failed &&
+            (v.open ? <HistoryPanel orgId={orgId} kind="page" itemId={pageId} v={v} /> : <BacklinksPanel orgId={orgId} pageId={pageId} enabled={sideVisible} />)}
+        </div>
       </div>
     </article>
   )

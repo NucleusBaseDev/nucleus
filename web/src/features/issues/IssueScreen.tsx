@@ -75,7 +75,13 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
   const { model } = useIssueList(orgId, project.id)
   const heading = useRef<HTMLHeadingElement>(null)
   const [sideVisible, setSideVisible] = usePanelShown('side')
-  usePanelShortcut(']', () => setSideVisible(!sideVisible))
+  const toggleSide = () => {
+    if (sideVisible && document.activeElement?.closest('.issue-side-wrap, .issue-phone-side')) {
+      document.querySelector<HTMLButtonElement>('.panel-toggle[aria-keyshortcuts="]"]')?.focus()
+    }
+    setSideVisible(!sideVisible)
+  }
+  usePanelShortcut(']', toggleSide)
   const topBar = useTopBar()
   const [statusOpen, setStatusOpen] = useState(false)
   const [statusError, setStatusError] = useState<string | null>(null)
@@ -164,7 +170,7 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
     changeStatus(issues, orgId, issue, project, s)
   }
 
-  const sideToggle = <PanelToggle side="right" shown={sideVisible} onToggle={() => setSideVisible(!sideVisible)} />
+  const sideToggle = <PanelToggle side="right" shown={sideVisible} onToggle={toggleSide} />
   const steps = (
     <>
       <button type="button" className="version-btn issue-back" onClick={back} aria-keyshortcuts="Escape" data-testid="issue-back">
@@ -246,7 +252,7 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
             <ItemMeta row={issue} testId="issue-meta" />
           </div>
           {phone && sideVisible && (
-            <Attributes
+            <div className="issue-phone-side"><Attributes
               issue={issue}
               project={project}
               status={status}
@@ -255,7 +261,7 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
               setStatusOpen={setStatusOpen}
               onChoose={choose}
               statusError={statusError}
-            />
+            /></div>
           )}
           {v.note && <RestoreNote v={v} />}
           <IssueDescription key={descKey} issueId={issue.id} v={controls} flushRef={flushRef} confirmed={confirmed} edit={edit} actions={actions}>
@@ -271,14 +277,16 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
             )}
           </IssueDescription>
           {issue.key && !issue.pending && !issue.failed && <LinkedPages orgId={orgId} issueId={issue.id} />}
-          {phone && sideVisible && v.open && confirmed && <HistoryPanel orgId={orgId} kind="issue" itemId={issue.id} v={v} />}
+          {phone && sideVisible && v.open && confirmed && <div className="issue-phone-side"><HistoryPanel orgId={orgId} kind="issue" itemId={issue.id} v={v} /></div>}
         </div>
-        {!phone && sideVisible && v.open && confirmed && (
+        {!phone && (
+          <div className="issue-side-wrap" inert={!sideVisible}>
+        {v.open && confirmed && (
           <div className="issue-side">
             <HistoryPanel orgId={orgId} kind="issue" itemId={issue.id} v={v} />
           </div>
         )}
-        {!phone && sideVisible && !(v.open && confirmed) && (
+        {!(v.open && confirmed) && (
           <aside className="issue-side" aria-label="Attributes">
             <Attributes
               issue={issue}
@@ -290,6 +298,8 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
               statusError={statusError}
             />
           </aside>
+        )}
+          </div>
         )}
       </div>
     </article>
