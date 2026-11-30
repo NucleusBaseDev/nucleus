@@ -429,14 +429,14 @@
   column-gap: 0;
   grid-template-columns: minmax(0, 1fr) 0px;
 }
-.page-grid { transition: grid-template-columns 750ms cubic-bezier(0.22, 1, 0.36, 1), column-gap 750ms cubic-bezier(0.22, 1, 0.36, 1); }
-.page-side-wrap { min-width: 0; overflow: visible; opacity: 1; transition: opacity 750ms cubic-bezier(0.22, 1, 0.36, 1), overflow 0s 750ms allow-discrete; }
+.page-grid { transition: grid-template-columns 500ms cubic-bezier(0.22, 1, 0.36, 1), column-gap 500ms cubic-bezier(0.22, 1, 0.36, 1); }
+.page-side-wrap { min-width: 0; overflow: visible; opacity: 1; transition: opacity 500ms cubic-bezier(0.22, 1, 0.36, 1), overflow 0s 500ms allow-discrete; }
 .page-grid[data-side-hidden] > .page-side-wrap { opacity: 0; overflow: clip; transition-delay: 0s; }
 
 .page-main > :not(.page-col),
 .page-col > :not(.nucleus-editor) {
   max-width: var(--column);
-  transition: max-width 750ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: max-width 500ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @container (width < 800px) {
@@ -451,7 +451,7 @@
 }
 
 @container (width < 800px) {
-  .page-grid, .page-grid[data-side-hidden] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; row-gap: var(--spacing-6); transition: grid-template-rows 750ms cubic-bezier(0.22, 1, 0.36, 1), row-gap 750ms cubic-bezier(0.22, 1, 0.36, 1); }
+  .page-grid, .page-grid[data-side-hidden] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; row-gap: var(--spacing-6); transition: grid-template-rows 500ms cubic-bezier(0.22, 1, 0.36, 1), row-gap 500ms cubic-bezier(0.22, 1, 0.36, 1); }
   .page-grid[data-side-hidden] { grid-template-rows: auto 0fr; row-gap: 0; }
   .page-side-wrap { align-self: stretch; min-height: 0; }
 }

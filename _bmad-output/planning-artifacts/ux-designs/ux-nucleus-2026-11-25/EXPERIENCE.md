@@ -506,14 +506,14 @@ Failure: Arjun lacks the create-organization permission → the org menu shows n
 
 ## Motion
 
-Noticeable but calm. This table is the single source for timings and the reduce-motion inventory. **Durations approved** by the owner: expand ~220 ms spring, chevrons 150 ms, content box ~750 ms spring, drop line 120 ms, sign-in sweep 420 ms, sign-in fade 300 ms, completion celebration ~600 ms, loader line ~1.3 s per pass, loader pulse 1.6 s. Special glow is static except the completion pulse and never animates on hover. Rules: no loop faster than 1 cycle per second; no full-screen luminance change faster than 300 ms; nothing flashes.
+Noticeable but calm. This table is the single source for timings and the reduce-motion inventory. **Durations approved** by the owner: expand ~220 ms spring, chevrons 150 ms, content box ~500 ms spring, drop line 120 ms, sign-in sweep 420 ms, sign-in fade 300 ms, completion celebration ~600 ms, loader line ~1.3 s per pass, loader pulse 1.6 s. Special glow is static except the completion pulse and never animates on hover. Rules: no loop faster than 1 cycle per second; no full-screen luminance change faster than 300 ms; nothing flashes.
 
 | Animation | Duration | Default | Reduce-motion |
 |---|---|---|---|
 | Caret glide (FR-23) | per keystroke | smooth glide | jumps |
 | KB tree / Knowledge section / toggle block expand | ~220 ms spring | spring height | instant |
 | Group, tree and list chevron rotation | 150 ms | rotates | glyph swaps without rotating |
-| Content box expand / contract | ~750 ms spring | spring width | instant |
+| Content box expand / contract | ~500 ms spring | spring width | instant |
 | Card lift on drag | while dragging | lift + −2.2° tilt | lift without tilt |
 | Drop line between slots | 120 ms | glides | jumps |
 | Completion celebration | ~600 ms (glow pulse peak ~300 ms) | fill, glow pulse, tint, settle | settled state only |

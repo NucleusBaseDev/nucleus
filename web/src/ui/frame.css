@@ -168,8 +168,8 @@
   }
 }
 
-.frame:not(.frame-phone) { transition: gap 750ms cubic-bezier(0.22, 1, 0.36, 1); }
-.frame:not(.frame-phone) > .rail { overflow: hidden; transition: width 750ms cubic-bezier(0.22, 1, 0.36, 1), padding 750ms cubic-bezier(0.22, 1, 0.36, 1), opacity 750ms cubic-bezier(0.22, 1, 0.36, 1); }
+.frame:not(.frame-phone) { transition: gap 500ms cubic-bezier(0.22, 1, 0.36, 1); }
+.frame:not(.frame-phone) > .rail { overflow: hidden; transition: width 500ms cubic-bezier(0.22, 1, 0.36, 1), padding 500ms cubic-bezier(0.22, 1, 0.36, 1), opacity 500ms cubic-bezier(0.22, 1, 0.36, 1); }
 .frame[data-rail-hidden] { gap: 0; }
 .frame[data-rail-hidden] > .rail { opacity: 0; padding-left: 0; padding-right: 0; width: 0; }
 @media (prefers-reduced-motion: reduce) {
