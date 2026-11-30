@@ -863,14 +863,14 @@ button.attr-chip {
   column-gap: 0;
   grid-template-columns: minmax(0, 1fr) 0px;
 }
-.issue-layout { transition: grid-template-columns 500ms cubic-bezier(0.22, 1, 0.36, 1), column-gap 500ms cubic-bezier(0.22, 1, 0.36, 1); }
-.issue-side-wrap { min-width: 0; overflow: visible; opacity: 1; transition: opacity 500ms cubic-bezier(0.22, 1, 0.36, 1), overflow 0s 500ms allow-discrete; }
+.issue-layout { transition: grid-template-columns 750ms cubic-bezier(0.22, 1, 0.36, 1), column-gap 750ms cubic-bezier(0.22, 1, 0.36, 1); }
+.issue-side-wrap { min-width: 0; overflow: visible; opacity: 1; transition: opacity 750ms cubic-bezier(0.22, 1, 0.36, 1), overflow 0s 750ms allow-discrete; }
 .issue-layout[data-side-hidden] > .issue-side-wrap { opacity: 0; overflow: clip; transition-delay: 0s; }
 
 .issue-main > :not(.issue-description),
 .issue-description > :not(.issue-editor) {
   max-width: var(--column);
-  transition: max-width 500ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: max-width 750ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Too narrow for a readable column beside the panel: the panel moves below the content. */
@@ -889,7 +889,7 @@ button.attr-chip {
 }
 
 @container (width < 800px) {
-  .issue-layout, .issue-layout[data-side-hidden] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; row-gap: var(--spacing-6); transition: grid-template-rows 500ms cubic-bezier(0.22, 1, 0.36, 1), row-gap 500ms cubic-bezier(0.22, 1, 0.36, 1); }
+  .issue-layout, .issue-layout[data-side-hidden] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; row-gap: var(--spacing-6); transition: grid-template-rows 750ms cubic-bezier(0.22, 1, 0.36, 1), row-gap 750ms cubic-bezier(0.22, 1, 0.36, 1); }
   .issue-layout[data-side-hidden] { grid-template-rows: auto 0fr; row-gap: 0; }
   .issue-side-wrap { align-self: stretch; min-height: 0; }
 }
