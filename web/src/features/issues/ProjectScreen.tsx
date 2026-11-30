@@ -46,7 +46,26 @@ function ProjectList({ project }: { project: ProjectRow }) {
   const quickAdd = useRef<HTMLInputElement>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   useHeadingFocus(heading)
-  useShortcuts({ c: () => quickAdd.current?.focus() })
+  // ↑ ↓ and J K move between the issues; Enter opens the one marked (it is a link).
+  // False where there is nowhere to go, so the key stays the page's (an arrow still scrolls).
+  const step = (delta: number) => () => {
+    const rows = [...document.querySelectorAll('[data-testid="issue-list"] .issue-row')]
+    const links = rows.map((r) => r.querySelector<HTMLElement>('a.issue-row-main'))
+    // From the row that holds focus, whatever in it does (a status button, Retry); with none, the first.
+    const here = document.activeElement?.closest('.issue-row')
+    const at = here ? rows.indexOf(here) : -1
+    // A row not yet saved has no link: it is passed over.
+    const ahead = at < 0 ? links : delta > 0 ? links.slice(at + 1) : links.slice(0, at).reverse()
+    const next = ahead.find((link) => !!link)
+    if (!next) return false
+    next.focus()
+  }
+  // The arrows move it only from the page itself; elsewhere (the rail) they are not the list's.
+  const arrow = (delta: number) => () => {
+    const on = document.activeElement
+    return !on || on === document.body || on.closest('#content') ? step(delta)() : false
+  }
+  useShortcuts({ c: () => quickAdd.current?.focus(), j: step(1), k: step(-1), ArrowDown: arrow(1), ArrowUp: arrow(-1) })
 
   // A refused status change snaps back (the data layer) with its reason inline.
   useEffect(
@@ -65,7 +84,18 @@ function ProjectList({ project }: { project: ProjectRow }) {
     const box = document.getElementById('content')
     if (box && top !== undefined) box.scrollTop = top
     const id = takeReturnFocus()
-    if (id) document.querySelector<HTMLElement>(`[data-issue-id="${id}"] .issue-row-main`)?.focus({ preventScroll: true })
+    const row = id ? document.querySelector<HTMLElement>(`[data-issue-id="${id}"] .issue-row-main`) : null
+    if (!row) return
+    // Marked however the person came back, until focus moves on (ui/FocusDot).
+    row.setAttribute('data-focus-mark', '')
+    const moved = () => {
+      // Switching window blurs it too, with focus still here.
+      if (document.activeElement === row) return
+      row.removeAttribute('data-focus-mark')
+      row.removeEventListener('blur', moved)
+    }
+    row.addEventListener('blur', moved)
+    row.focus({ preventScroll: true })
   }, [ready, project.keyPrefix])
 
   const p = row ?? project

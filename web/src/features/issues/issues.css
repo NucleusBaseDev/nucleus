@@ -174,11 +174,6 @@ kbd {
   width: 100%;
 }
 
-.field-input:focus-visible {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: var(--focus-offset);
-}
-
 .field-mono {
   font-family: var(--font-mono);
   letter-spacing: 0.04em;
@@ -382,11 +377,6 @@ kbd {
   color: var(--muted);
 }
 
-.quick-add:has(:focus-visible) {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: var(--focus-offset);
-}
-
 .quick-add-caps {
   display: inline-flex;
   gap: 4px;
@@ -477,11 +467,6 @@ kbd {
 
 a.issue-row-main:hover {
   background: var(--group-header);
-}
-
-a.issue-row-main:focus-visible {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: var(--focus-offset);
 }
 
 .issue-key {
@@ -693,13 +678,6 @@ a.issue-row-main:focus-visible {
   background: none;
   color: var(--ink-title);
   outline: none;
-}
-
-.issue-title-input:focus-visible {
-  outline: none;
-  text-decoration: underline;
-  text-decoration-color: var(--focus-ring);
-  text-underline-offset: 0.15em;
 }
 
 .issue-title-sizer {

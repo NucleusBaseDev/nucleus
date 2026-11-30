@@ -152,6 +152,8 @@
   }
 
   .theme-switch-option[aria-checked='true'] {
-    outline: 2px solid Highlight;
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
   }
 }

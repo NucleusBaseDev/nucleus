@@ -1,0 +1,26 @@
+/* components.focus-indicator: a glowing dot, set apart from what it sits on by a ring of the surface. Tokens only. */
+.focus-dot {
+  background: var(--focus-ring);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--box), 0 0 9px 3px var(--focus-ring);
+  height: 8px;
+  left: -4px;
+  pointer-events: none;
+  position: fixed;
+  top: -4px;
+  width: 8px;
+  /* Over menus and dialogs. */
+  z-index: 2147483000;
+}
+
+.focus-dot[hidden] {
+  display: none;
+}
+
+@media (forced-colors: active) {
+  .focus-dot {
+    background: Highlight;
+    border: 1px solid CanvasText;
+    forced-color-adjust: none;
+  }
+}

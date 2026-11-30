@@ -22,8 +22,8 @@ export function AppFrame({ rail, header, children }: { rail: ReactNode; header?:
   // The sheet is open for the screen it was opened on: navigating closes it.
   const [openOn, setOpenOn] = useState<string | null>(null)
   const [railVisible, setRailVisible] = usePanelShown('navigation')
-  // On the phone L only opens the sheet: once open, the dialog owns the keys and Esc closes it.
-  usePanelShortcut('l', () => (phone ? setOpenOn(path) : setRailVisible(!railVisible)))
+  // On the phone [ only opens the sheet: once open, the dialog owns the keys and Esc closes it.
+  usePanelShortcut('[', () => (phone ? setOpenOn(path) : setRailVisible(!railVisible)))
   const [start, setStart] = useState<HTMLDivElement | null>(null)
   const [end, setEnd] = useState<HTMLDivElement | null>(null)
   const [side, setSide] = useState<HTMLDivElement | null>(null)

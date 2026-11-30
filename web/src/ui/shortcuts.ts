@@ -13,8 +13,8 @@ export function fieldOf(target: EventTarget | null): HTMLElement | null {
 }
 
 /**
- * Single-key shortcuts (EXPERIENCE Interaction Primitives): C, E, S, J, K, L,
- * R and the like fire only when focus is not in a text input, textarea,
+ * Single-key shortcuts (EXPERIENCE Interaction Primitives): C, E, S, J, K, [
+ * and ] and the like fire only when focus is not in a text input, textarea,
  * contenteditable (the editor) or an open menu, and never with a modifier. A
  * check box takes no text, so they work from one.
  */
@@ -27,10 +27,11 @@ export function shortcutAllowed(e: KeyboardEvent): boolean {
 
 /**
  * Binds single-key shortcuts on the document while mounted. Keys are
- * matched case-insensitively ("c", "e", "s", "j", "k"). Esc has its own
- * order of steps (features/edit/useEditMode).
+ * matched case-insensitively ("c", "e", "s", "j", "k"). A handler that
+ * returns false leaves the key to the page. Esc has its own order of steps
+ * (features/edit/useEditMode).
  */
-export function useShortcuts(map: Record<string, (e: KeyboardEvent) => void>) {
+export function useShortcuts(map: Record<string, (e: KeyboardEvent) => unknown>) {
   const ref = useRef(map)
   useEffect(() => {
     ref.current = map
@@ -40,8 +41,7 @@ export function useShortcuts(map: Record<string, (e: KeyboardEvent) => void>) {
       const fn = ref.current[e.key.length === 1 ? e.key.toLowerCase() : e.key]
       if (!fn) return
       if (!shortcutAllowed(e) || e.shiftKey) return
-      e.preventDefault()
-      fn(e)
+      if (fn(e) !== false) e.preventDefault()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -59,8 +59,8 @@ export function holdPanelShortcuts(): () => void {
   }
 }
 
-/** `L` (navigation) and `R` (side panel): single-key shortcuts that also rest in edit mode. */
-export function usePanelShortcut(key: 'l' | 'r', toggle: () => void) {
+/** `[` (navigation) and `]` (side panel): single-key shortcuts that also rest in edit mode. */
+export function usePanelShortcut(key: '[' | ']', toggle: () => void) {
   useShortcuts({
     [key]: (e) => {
       // A held key toggles once.

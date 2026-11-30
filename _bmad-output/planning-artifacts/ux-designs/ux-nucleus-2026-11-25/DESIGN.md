@@ -62,7 +62,7 @@ colors:
   accent-ink: '#0A6F62'             # chip / tag text and accent text on tints
   accent-soft: '#E1F5F2'
   on-accent: '#03231A'              # dark jade ink on accent and mint fills
-  focus-ring: '#0A6F62'             # focus outline; the 2px box-colored offset separates it from mint buttons
+  focus-ring: '#0A6F62'             # the focus dot; a ring of the surface sets it apart from mint buttons
   focus-halo: '#5FD3C1'             # decorative seafoam halo only (theme AA-warning example); never the focus indicator
   active-start: '#DDF4EF'           # light-only gradient stops
   active-end: '#EEFAF7'
@@ -161,7 +161,7 @@ colors:
   accent-ink-dark: '#7FF5D2'
   accent-soft-dark: '#3BE8B524'
   on-accent-dark: '#03231A'
-  focus-ring-dark: '#3BE8B5'        # the 2px box-dark offset separates it from mint buttons
+  focus-ring-dark: '#3BE8B5'        # the focus dot; a ring of the box color sets it apart from mint buttons
   focus-halo-dark: '#3BE8B5'
   active-dark: '#3BE8B51A'          # dark-only (single stop)
   active-ink-dark: '#E8FFF7'
@@ -435,13 +435,13 @@ spacing:
   phone-tabbar: 70px          # 48px tap zone + 22px safe area
   touch-min: 44px
 components:
-  focus-indicator:                  # every focusable element: rows, cards, tree nodes, chips, segments, menu items, sheet rows, editor blocks with handles
-    outline: '2px solid {colors.focus-ring}'
-    outline-dark: '2px solid {colors.focus-ring-dark}'
-    offset: 2px
-    offset-fill: '{colors.box} / {colors.box-dark} (the surface shows through the offset, so the ring never touches a mint fill)'
-    radius: 'element radius + 2px'
-    implementation: 'CSS outline on :focus-visible (forced-colors safe, maps to Highlight); never box-shadow alone; never removed'
+  focus-indicator:                  # a dot beside the focused control or row; never an outline; large areas show nothing
+    dot: '8px round, {colors.focus-ring}, 2px {colors.box} ring and a glow of the same color'
+    dot-dark: '8px round, {colors.focus-ring-dark}, 2px {colors.box-dark} ring and glow'
+    place: 'center 8px left of the control, level with its middle (first line of a tall one); on a menu item’s edge; under the control where a neighbour stands to the left; fields and list rows hang it from their box or row'
+    motion: 'none; it follows its control while the page scrolls and goes with it when covered or off screen'
+    forced-colors: 'system Highlight with a CanvasText ring'
+    implementation: 'one positioned element (web/src/ui/FocusDot.tsx); no CSS outline anywhere; selected editor objects carry the same dot'
   hit-area:
     min: '{spacing.touch-min} × {spacing.touch-min} on every pointer type (desktop and touch)'
     rule: 'a control drawn smaller keeps its drawn size; its invisible hit area extends to 44px into padding and gaps; neighboring hit areas never overlap, except in the two midpoint splits below'
@@ -615,7 +615,7 @@ components:
   avatar-glow:                      # rail-footer avatar and phone-header avatar, both themes
     light: '= glow-special.avatar'
     dark: '0 0 0 1px {colors.avatar-glow-ring-dark}, 0 0 12px -2px {colors.avatar-glow-dark}'
-    open: 'same halo kept while the avatar menu or sheet is open, plus 2px {colors.box} gap + 2px {colors.accent} open ring'
+    open: 'same halo kept while the avatar menu or sheet is open, plus the focus dot 4px left of the avatar (no ring)'
   glow-subtle:                      # everything else that glows
     mark: 'workspace logo tile only: light 0 4px 12px -3px {colors.glow-mark}; dark 0 0 16px {colors.glow-mark-dark} (the Core N logo uses its own core glow, {components.logo-mark})'
     nav-active: 'light inset 0 0 0 1px {colors.glow-ring}, 0 4px 12px -10px {colors.glow-active}; dark inset 0 0 0 1px {colors.glow-ring-dark}, 0 0 14px -8px {colors.glow-active-dark}'
@@ -660,7 +660,7 @@ components:
     tools: 'Trash · Settings · theme: 32px drawn icon buttons with a 1px {colors.control-border} / {colors.control-border-dark} boundary, 5px gap, grouped tight at the left; root rail (no organization) shows only the theme button'
     hit-area: '44 × 44px per tool, extending invisibly into the gaps and footer padding; gap split per {components.hit-area.rail-footer-tools}'
     avatar: '32px circle at the right (2px inset from the edge), owner tile gradient (root: ink disc "R"), {components.avatar-glow} in both themes, 44px hit area; opens the avatar menu'
-    open: 'avatar keeps {components.avatar-glow} and adds the open ring; menu sits above the footer, right-anchored, with a 10px caret on its right side pointing down at the avatar'
+    open: 'avatar keeps {components.avatar-glow} and adds the open dot; menu sits above the footer, right-anchored, with a 10px caret on its right side pointing down at the avatar'
   phone-header-avatar:
     position: 'top-right of every phone screen header'
     size: '32px drawn, 44px hit area, {components.avatar-glow}'
@@ -721,7 +721,7 @@ Tokens come in light / `-dark` pairs. Alpha values are written as 8-digit hex (`
 
 **Jade accent.** `{colors.accent}` marks what is live: the active nav item, primary actions, checked boxes, done status, list markers. As text it uses `{colors.accent-text}` (4.54:1) **on `{colors.box}` / `{colors.menu}` only**; on any tinted surface accent text uses `{colors.accent-ink}`. Text and glyphs on accent and mint fills use `{colors.on-accent}`. Dark mint `{colors.accent-dark}` passes as text on the dark box (11.96:1).
 
-**Focus.** `{colors.focus-ring}` (deep jade) / `{colors.focus-ring-dark}` (mint) draw the **focus indicator** (`components.focus-indicator`): a 2px outline with a 2px offset in the surface color, on every focusable element, as a CSS `outline` (forced-colors safe), never a box-shadow alone and never removed. The offset is what separates the ring from mint buttons (the ring itself measures 2.41:1 against `{colors.button-primary-end}`; the ring against the offset gap reads 6.06:1 light, 11.96:1 dark). `{colors.focus-halo}` is decorative seafoam only.
+**Focus.** `{colors.focus-ring}` (deep jade) / `{colors.focus-ring-dark}` (mint) color the **focus indicator** (`components.focus-indicator`): a small glowing dot beside the control, ringed in the surface color so it reads on mint buttons. **Nothing is ever outlined**, and large areas (the content box, panels, headings) show no focus mark. The red border of a field with an error and the glow of the New issue field are not focus marks and stay. `{colors.focus-halo}` is decorative seafoam only.
 
 **Control boundaries.** Anything that identifies a control or its state draws in a 3:1 boundary token: input, select, ghost button, segmented track, comment composer and rail tools use `{colors.control-border}` / `{colors.control-border-dark}`; switch off tracks and unchecked check-list boxes use `{colors.toggle-off}` / `{colors.toggle-off-dark}`; collapse chevrons and open / closed folder glyphs use `{colors.state-mark}` / `{colors.state-mark-dark}`. `{colors.control-ring}`, `{colors.hairline}` and `{colors.hairline-strong}` stay for purely decorative frames and dividers.
 
@@ -761,7 +761,7 @@ Tokens come in light / `-dark` pairs. Alpha values are written as 8-digit hex (`
 | `syntax-comment` / `-number` / `-type` | code surface | 4.74 / 4.55 / 4.53 | — |
 | `on-accent` on `button-primary-*` | end stop | 6.62 | 9.11 / 11.87 |
 | `press-ink` on `press-fill-*` | end stop | 4.98 | 5.96 / 8.37 |
-| `focus-ring` (non-text) | room with glow | 4.65 | room 5.56, board column 5.65, box / offset gap 6.06 |
+| `focus-ring` (non-text) | room with glow | 4.65 | room 5.56, board column 5.65, box 6.06 |
 | `control-border` (non-text) | group header | 3.03 | board column 3.08, code surface 3.11, box 3.30 |
 | `toggle-off` (non-text) | board column | 3.01 | box 3.23; white thumb on it 3.23 |
 | switch on: white thumb on `accent` | — | 3.30 | — |
@@ -789,7 +789,7 @@ Tokens come in light / `-dark` pairs. Alpha values are written as 8-digit hex (`
 | `syntax-comment-dark` | `code-surface-dark` | 6.08 | — |
 | `warn-ink-dark` | `warn-surface-dark` | 9.75 | — |
 | `on-accent-dark` / `press-ink-dark` on the mint fills | end stops | 6.62 / 4.98 | max 11.87 / 8.37 |
-| `focus-ring-dark` (non-text) | card | 11.21 | box / offset gap 11.96 |
+| `focus-ring-dark` (non-text) | card | 11.21 | box 11.96 |
 | `control-border-dark` (non-text) | box / menu | 3.52 | card 3.54 |
 | `toggle-off-dark` (non-text) | card | 3.01 | menu 3.07, box 3.20; white off-thumb on it 5.85 |
 | switch on: `on-accent-dark` thumb on `accent-dark` | — | 10.64 | — |
@@ -900,7 +900,7 @@ Project glyph tiles and workspace logos are rounded squares (7px at 22px), never
 
 ## Components
 
-Fully custom component layer. Radix or shadcn primitives may supply headless behavior (focus traps, menus, popovers, dialogs) but every visual comes from these tokens so that per-level themes can restyle everything. Behavior for each component lives in EXPERIENCE.md → Component Patterns under the same name. **Every focusable component shows `components.focus-indicator` on keyboard focus**; every key-screen mock draws focus states (for example `mockups/key-today.html` §1–2 and `mockups/key-settings.html` §1–5). Names, keys and counts quoted below are mock sample data unless marked as copy.
+Fully custom component layer. Radix or shadcn primitives may supply headless behavior (focus traps, menus, popovers, dialogs) but every visual comes from these tokens so that per-level themes can restyle everything. Behavior for each component lives in EXPERIENCE.md → Component Patterns under the same name. **Every control and row shows `components.focus-indicator` on keyboard focus** (mocks that draw a focus outline predate FEN-26); every key-screen mock draws focus states (for example `mockups/key-today.html` §1–2 and `mockups/key-settings.html` §1–5). Names, keys and counts quoted below are mock sample data unless marked as copy.
 
 ### Frame & navigation
 
@@ -1020,7 +1020,7 @@ Reference: `mockups/key-settings.html`.
 - **Theme editor** (§3–4b) — rows of label · light value · dark value; presets as chips (selected: accent ring + halo); accent swatches 20px; range slider (4px track, 14px thumb with accent ring); cover thumbnails 46 × 30px. **AA warning**: `aa-warning` block with bold ratio, mono hexes, and two inline buttons (solid warn-ink "Use #0B8575 for text", outline "Pick a darker accent").
 - **Theme preview** (§3–4) — a "Preview" button opens a **popover** (menu elevation, `{rounded.panel}`) showing a mini Today and mini board with the pending values, a Light/Dark segmented switch, and footer "Preview only · Discard · Apply to {level}". Not a persistent side panel.
 - **Instance settings › Users** (§6) — drawn **as seen by root** (level picker on Instance only, hint "Signed in as root"); section nav General · Users · Organizations · Theme [ASSUMPTION: section list; E15 in EXPERIENCE.md]; title + helper + small primary button "Add user"; list on a `{rounded.menu}` hairline frame with a small-caps header row on code surface (User · Access · Actions); rows: avatar, name 13.5/650, mono handle, access dot + text, actions right—ghost "Reset password", `{colors.danger}` text "Deactivate". Root's own row (ink avatar disc "R" in `{colors.ink-title}`, accent-soft mono "You" tag, `@root`, "Instance admin", no row actions) is shown only to root, on the group-header tint (FR-12); every other row is a normal user.
-- **Avatar menu** (§5) — menu surface opened from the rail-footer avatar; anchoring, caret and open ring: `components.rail-footer.open`. Header: 34px avatar, full name 13.5/650 over the mono @handle in `{colors.faint}`. Items as in EXPERIENCE.md → Avatar menu, drawn as: a count pill on Access tokens, a Light/Dark/System segmented control for Appearance, switches with a faint note for Safe mode and Single-key shortcuts, and Sign out in muted.
+- **Avatar menu** (§5) — menu surface opened from the rail-footer avatar; anchoring, caret and open dot: `components.rail-footer.open`. Header: 34px avatar, full name 13.5/650 over the mono @handle in `{colors.faint}`. Items as in EXPERIENCE.md → Avatar menu, drawn as: a count pill on Access tokens, a Light/Dark/System segmented control for Appearance, switches with a faint note for Safe mode and Single-key shortcuts, and Sign out in muted.
 
 ### Spine-only surfaces
 
@@ -1076,7 +1076,7 @@ Uses the app's own frame (L1 Mist / Nucleus Dark room, single centered 820px con
 | Do | Don't |
 |---|---|
 | Use jade only for what is live: active, primary, done | Use accent for decoration, borders on idle content, or large fills |
-| Draw keyboard focus with the 2px `focus-ring` outline + 2px offset on every focusable element | Remove focus, or draw it only as a box-shadow or a color change |
+| Mark keyboard focus with the dot beside every control and row | Draw an outline or a box around anything, or leave a focused control unmarked |
 | Draw control boundaries in `control-border` / `toggle-off` (≥ 3:1) | Use `control-ring` or `hairline-strong` as the only edge of an input, switch or check box |
 | Use `accent-text` for jade text on box / menu, `accent-ink` on tinted surfaces | Set text in `accent` on white, or `accent-text` on tints |
 | Use `faint` for tertiary text; `faint-mark` only for decorative glyphs; `state-mark` for chevrons and folder state | Set any text or state cue in `faint-mark` |

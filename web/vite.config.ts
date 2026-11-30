@@ -26,7 +26,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.{ts,tsx}'],
-    // The contrast test reads the tokens' text.
-    css: { include: [/tokens\.css/] },
+    // The contrast and outline tests read the style sheets' text.
+    css: { include: [/\.css/] },
   },
 })

@@ -178,9 +178,10 @@ img.ProseMirror-separator {
   margin: var(--spacing-5) 0;
 }
 
+/* A selected divider is its own marker: it turns jade. */
 .nucleus-editor .nucleus-prose hr.ProseMirror-selectednode {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: var(--spacing-1);
+  background: var(--focus-ring);
+  height: 2px;
 }
 
 .nucleus-editor .nucleus-prose a {
@@ -380,11 +381,39 @@ img.ProseMirror-separator {
     0 10px 30px -16px var(--block-glow);
 }
 
-.nucleus-editor:not([data-readonly]) .nb-block[data-active] .nb-image-figure,
-.nucleus-editor:not([data-readonly]) .nb-block[data-active] .nb-attachment-card,
-.nucleus-editor:not([data-readonly]) .nb-block[data-active] .nb-video-card {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: var(--focus-offset);
+/* A selected image, attachment or embed, and a selected chip: the focus dot at its side, never an outline. */
+.nucleus-editor:not([data-readonly]) .nb-block[data-active]:is(.nb-image, .nb-attachment, .nb-video)::after,
+.nucleus-editor .nb-chip[data-active] .nb-chip-inner::before {
+  background: var(--focus-ring);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--box), 0 0 9px 3px var(--focus-ring);
+  content: '';
+  height: 8px;
+  position: absolute;
+  top: calc(50% - 4px);
+  width: 8px;
+}
+
+.nucleus-editor:not([data-readonly]) .nb-block[data-active]:is(.nb-image, .nb-attachment, .nb-video)::after {
+  left: -12px;
+}
+
+.nucleus-editor .nb-chip[data-active] .nb-chip-inner {
+  position: relative;
+}
+
+.nucleus-editor .nb-chip[data-active] .nb-chip-inner::before {
+  left: -9px;
+}
+
+/* High contrast replaces backgrounds and drops glows: the markers keep the system's highlight. */
+@media (forced-colors: active) {
+  .nucleus-editor .nucleus-prose hr.ProseMirror-selectednode,
+  .nucleus-editor:not([data-readonly]) .nb-block[data-active]:is(.nb-image, .nb-attachment, .nb-video)::after,
+  .nucleus-editor .nb-chip[data-active] .nb-chip-inner::before {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
 }
 
 /* Menus: block handle, table rows and columns (DESIGN menu elevation). */
@@ -929,11 +958,6 @@ span.nb-code-lang {
   padding: 0;
 }
 
-.nucleus-editor .nb-chip[data-active] .nb-chip-inner {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: 1px;
-}
-
 /* ---------- Smooth caret (FR-23) ---------- */
 
 .nucleus-caret {
@@ -1283,11 +1307,6 @@ span.nb-code-lang {
   padding: 0 10px;
 }
 
-.link-picker-input:focus-visible {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: 1px;
-}
-
 .link-picker-group {
   color: var(--label-ink);
   font-size: var(--type-label-caps-size);
@@ -1473,7 +1492,7 @@ span.nb-code-lang {
   .nucleus-toolbar,
   .nucleus-slash,
   .action-menu-list {
-    outline: 1px solid CanvasText;
+    border: 1px solid CanvasText;
   }
 }
 

@@ -79,3 +79,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-fen-19-24-inline-diff-top-row.md`
   summary: The item meta line ("Created … · @name") overflows the content box by a few pixels at about 600px viewport width, where the desktop content column is under 200px.
   evidence: Measured 24px of horizontal overflow on a page and an issue at 600px; the meta line predates this change (FEN-16).
+- source_spec: `_bmad-output/implementation-artifacts/spec-fen-25-29-focus-dot-login-fields.md`
+  summary: Add forced-colors browser checks for the selected theme and view-switch segments.
+  evidence: Their selected state moved from an outline to a Highlight fill with no test under `forcedColors: 'active'`.

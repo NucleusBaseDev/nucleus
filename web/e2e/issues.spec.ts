@@ -161,6 +161,31 @@ test.describe('basic issues', () => {
     await expect(rowOf(page, 'Stubborn')).toHaveAttribute('data-category', 'unstarted')
   })
 
+  test('the list’s keys pass over a row that was never saved, from its own buttons too', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const p = await createProject(page.request, org, 'Passed over')
+    await createIssue(page.request, org, p, 'Saved one')
+    await openProject(page, org, p)
+    await page.route('**/api/v1/cmd/issues.CreateIssue', (route) => route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: 'forbidden', message: 'no' }) }))
+    const input = page.getByTestId('quick-add')
+    await input.fill('Never saved')
+    await input.press('Enter')
+    const failed = rowOf(page, 'Never saved').getByTestId('failed-row')
+    await expect(failed).toBeVisible()
+    // The newest sits first, above the saved one.
+    await expect(page.getByTestId('issue-row').first()).toContainText('Never saved')
+    const saved = rowOf(page, 'Saved one').getByRole('link')
+    await failed.getByRole('button', { name: 'Discard' }).focus()
+    await page.keyboard.press('j')
+    await expect(saved).toBeFocused()
+    await page.keyboard.press('k')
+    await expect(saved).toBeFocused()
+    await input.focus()
+    await input.evaluate((el: HTMLElement) => el.blur())
+    await page.keyboard.press('j')
+    await expect(saved).toBeFocused()
+  })
+
   test('a refused create stays as a failed row with Retry and Discard', async ({ page }) => {
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Fails')

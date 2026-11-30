@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test'
 import { expect, test, type Page } from './test.ts'
 import { BLOCK_ID_RE, blockIds, focusEnd, openEditor, savedDoc, slash, textOf, type Doc, type Node } from './editor-helpers.ts'
 import { SAMPLE_DOC } from './sample-doc.ts'
@@ -25,6 +26,40 @@ test.describe('editor', () => {
     // Its references name ids that exist nowhere: the chips show the target as missing (story 8).
     await expect(editor.getByText('Missing issue')).toBeVisible()
     await expect(editor.getByText('Missing page').first()).toBeVisible()
+  })
+
+  test('a selected image, chip and divider are marked, in high contrast too', async ({ page }) => {
+    const chip: Node = { type: 'paragraph', content: [{ type: 'text', text: 'see ' }, { type: 'pageLink', attrs: { pageId: '019a0000-0000-7000-8000-0000000000a1', text: 'Architecture' } }] }
+    const editor = await openEditor(page, doc(chip, { type: 'horizontalRule' }, { type: 'image', attrs: { src: 'nucleus://file/019a0000-0000-7000-8000-0000000000f1', alt: 'A diagram' } }, para('end')))
+    const clear = 'rgba(0, 0, 0, 0)'
+    const dotOf = (l: Locator, pseudo: '::after' | '::before') => l.evaluate((el, p) => [getComputedStyle(el, p).content, getComputedStyle(el, p).backgroundColor, getComputedStyle(el, p).outlineStyle], pseudo)
+
+    const image = editor.locator('.nb-image')
+    await image.locator('figure').click()
+    await expect(image).toHaveAttribute('data-active', 'true')
+    const [content, jade, outline] = await dotOf(image, '::after')
+    expect([content, outline]).toEqual(['""', 'none'])
+    expect(jade).not.toBe(clear)
+
+    const rule = editor.locator('hr')
+    const plain = await rule.evaluate((el) => getComputedStyle(el).backgroundColor)
+    await rule.click()
+    await expect(rule).toHaveClass(/ProseMirror-selectednode/)
+    expect(await rule.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(jade)
+    expect(jade).not.toBe(plain)
+
+    // From the text before it, one arrow selects the chip.
+    await editor.locator('p').first().click({ position: { x: 2, y: 5 } })
+    await page.keyboard.press('Home')
+    for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight')
+    const selected = editor.locator('.nb-chip[data-active] .nb-chip-inner')
+    await expect(selected).toHaveCount(1)
+    expect((await dotOf(selected, '::before')).slice(0, 2)).toEqual(['""', jade])
+
+    await page.emulateMedia({ forcedColors: 'active' })
+    const surface = await page.locator('body').evaluate((el) => getComputedStyle(el).backgroundColor)
+    const high = (await dotOf(selected, '::before'))[1]
+    expect([clear, surface]).not.toContain(high)
   })
 
   test('/ then "tab" and Enter inserts a table with the caret in its first cell', async ({ page }) => {
@@ -172,7 +207,8 @@ test.describe('editor', () => {
       const s = getComputedStyle(el)
       return { outline: s.outlineStyle, marker: s.borderLeftStyle, shadow: s.boxShadow }
     })
-    expect(style).toEqual({ outline: 'none', marker: 'solid', shadow: 'none' })
+    expect(style).toEqual({ outline: 'none', marker: 'none', shadow: 'none' })
+    await expect(page.getByTestId('focus-dot')).toBeVisible()
     // The custom caret is shown and the native one hidden.
     await expect(page.getByTestId('caret')).toBeVisible()
     await expect(editor).toHaveClass(/has-custom-caret/)

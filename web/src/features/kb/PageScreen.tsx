@@ -51,7 +51,7 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
   const { model } = useKbTree(orgId, ws.id)
   const topBar = useTopBar()
   const [sideVisible, setSideVisible] = usePanelShown('side')
-  usePanelShortcut('r', () => setSideVisible(!sideVisible))
+  usePanelShortcut(']', () => setSideVisible(!sideVisible))
   const [editorKey, setEditorKey] = useState(0)
   const [dirty, setDirty] = useState(false)
   const pending = useRef<(() => Doc) | null>(null)

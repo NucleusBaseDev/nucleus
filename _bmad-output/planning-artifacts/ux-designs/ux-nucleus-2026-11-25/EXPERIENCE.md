@@ -28,7 +28,7 @@ sources:
 
 ### Global frame (desktop)
 
-The app frame is inset by `{spacing.frame-margin}`; **floating rail** on the left, **content box** on the right (FR-78). The content box can expand to hide the rail via the **navigation toggle**, an icon button at the start of the content box's top row, or `L` (FR-79). On an issue or page the **side panel toggle**, a matching icon button at the end of that row, hides and restores the right panel (`R`).
+The app frame is inset by `{spacing.frame-margin}`; **floating rail** on the left, **content box** on the right (FR-78). The content box can expand to hide the rail via the **navigation toggle**, an icon button at the start of the content box's top row, or `[` (FR-79). On an issue or page the **side panel toggle**, a matching icon button at the end of that row, hides and restores the right panel (`]`).
 
 Rail, top to bottom (`mockups/key-today.html` §1–2):
 
@@ -142,8 +142,8 @@ Behavioral rules. Visual specs live in `DESIGN.md` → Components under the same
 | Workspace card | Opens the workspace switcher: this organization's workspaces, current one checked, "New workspace" for org admins. Switching lands on Today [ASSUMPTION]. Workspace shortcuts `⌘⇧1`, `⌘⇧2`… (never `⌘1`, which belongs to the browser) [ASSUMPTION]. |
 | Project dropdown | Opens the project list for the current workspace; current project checked; "New project" (workspace admins) previews the auto-assigned palette color and asks name + key prefix (FR-15). Choosing a project opens its default view (Board, unless the project setting says otherwise). Project rows are separated by one spacing step, so hover and current-row backgrounds never touch. |
 | Nav item (Today / Search / Activity / Trash / Settings) | Always visible; active state follows the current surface (`aria-current="page"`). Today shows a count of its issues. |
-| Content box expand | The navigation toggle or `L` hides the rail. This browser remembers it: the rail stays hidden or shown on every screen and after a reload. Spring animation (Motion); instant under reduce-motion. |
-| Rail footer | One row: Trash · Settings · theme button at the left, avatar at the right; each with a 44px hit area (DESIGN `components.hit-area`). Focus order follows the visual order: tools, then avatar. Click / Enter / Space on the avatar opens the avatar menu; the avatar keeps its glow and shows the open ring while the menu is open. |
+| Content box expand | The navigation toggle or `[` hides the rail. This browser remembers it: the rail stays hidden or shown on every screen and after a reload. Spring animation (Motion); instant under reduce-motion. |
+| Rail footer | One row: Trash · Settings · theme button at the left, avatar at the right; each with a 44px hit area (DESIGN `components.hit-area`). Focus order follows the visual order: tools, then avatar. Click / Enter / Space on the avatar opens the avatar menu; the avatar keeps its glow and shows the open dot beside it while the menu is open. |
 | Theme button (rail footer) | Switches light/dark for the user (same setting as Appearance) [ASSUMPTION: cycles Light/Dark only; System via the avatar menu]. |
 | Activity feed | Newest first; filters for actor, client, action, item type, project/folder, time (FR-70). Each entry opens the item or jumps to its history to revert. |
 | Trash | Restore returns the item to its original location (or Home if gone); permanent delete is web-only with a confirmation that names what will be lost (FR-21, FR-69). |
@@ -325,11 +325,11 @@ Decorative glyphs get `aria-hidden`. Icon-only controls carry these names:
 | Sign-in error | Login | Quiet inline message under the fields in a polite `role="status"`; no toast, no shake [ASSUMPTION: no shake]. Does not say which field was wrong [ASSUMPTION]. Password cleared, username kept [ASSUMPTION]; focus returns to the password field. |
 | Rate-limited | Login | Inline lockout sentence in the same slot, **announced once**; the countdown value sits in an `aria-live="off"` span and counts in minutes, then in seconds under 60 s; at zero it is replaced by "You can sign in again." (polite). The button stays focusable with `aria-disabled` and `aria-describedby` pointing at the lockout message [ASSUMPTION: unavailable until zero]. |
 | Offline | — | Not supported in v1; covered only by Reconnecting. |
-| Focus | Everywhere | DESIGN `focus-indicator` on `:focus-visible` (2px `{colors.focus-ring}` / `{colors.focus-ring-dark}` outline, 2px offset); never removed. Focus follows Focus management below. |
+| Focus | Everywhere | DESIGN `focus-indicator`: a glowing dot beside the focused button, link, field, check box, menu item or row, for keyboard use; after mouse clicks only while the pointer-focus preference is on; on the issue just returned from in a list. **Never an outline**; large areas show nothing. Focus follows Focus management below. |
 
 ## Interaction Primitives
 
-**Keyboard-first** (FR-55). Shortcuts are listed via `?` or the palette. **Single-key shortcuts** (`C`, `E`, `S`, `J`, `K`, `L`, `R`, `?` and the picker letters) fire only when focus is **not** in a text input, textarea, contenteditable (the editor) or an open menu. The personal **Single-key shortcuts** switch (avatar menu, on by default) turns them off entirely; every action stays reachable through the palette and `⌘` shortcuts are unaffected (WCAG 2.1.4).
+**Keyboard-first** (FR-55). Shortcuts are listed via `?` or the palette. **Single-key shortcuts** (`C`, `E`, `S`, `J`, `K`, `[`, `]`, `?` and the picker letters) fire only when focus is **not** in a text input, textarea, contenteditable (the editor) or an open menu. The personal **Single-key shortcuts** switch (avatar menu, on by default) turns them off entirely; every action stays reachable through the palette and `⌘` shortcuts are unaffected (WCAG 2.1.4).
 
 | Key | Action | Source |
 |---|---|---|
@@ -337,7 +337,8 @@ Decorative glyphs get `aria-hidden`. Icon-only controls carry these names:
 | `?` | Shortcut list | FR-55 |
 | `Esc` | One step per press, in this order: close the topmost popover / menu / sheet / palette / toast focus → **leave edit mode** (saving) → in a field or editor outside edit mode, leave it → leave the issue view one level back | FR-40 |
 | `E` | Enter edit mode on the open issue or page (a single-key shortcut: never while typing) | FEN-10 |
-| `L` / `R` | Hide or show the navigation / the side panel (phone: `L` opens the navigation sheet, `Esc` closes it). Single-key shortcuts that also rest in **edit mode**, where the panels toggle by clicking only; off in the folder tree and with a menu or dialog open | FEN-22 |
+| `[` / `]` | Hide or show the navigation / the side panel (phone: `[` opens the navigation sheet, `Esc` closes it). Single-key shortcuts that also rest in **edit mode**, where the panels toggle by clicking only; off in the folder tree and with a menu or dialog open | FEN-22, FEN-25 |
+| `↑` `↓` / `J` `K` | In a project's issue list: the next or previous issue, marked by the focus dot; `Enter` opens it | FEN-27 |
 | `J` / `K` | Next / previous issue in the filtered list (issue view). Phone: Previous / Next buttons | FR-40 |
 | `Enter` | Open the focused row / run palette item | — |
 | `C` | New issue (focus quick-add) | mock [ASSUMPTION] |
@@ -392,14 +393,14 @@ Behavioral. Visual contrast lives in `DESIGN.md` → Colors → Contrast.
 - **WCAG 2.2 AA** for default themes and shipped presets (NFR-15); custom themes warn below AA before apply (FR-75).
 - **Screen readers on desktop and phone:** every control labelled with role and state (Accessible names); landmarks and focus order per Focus management; surface changes announced (Live regions).
 - **Fully keyboard-operable** (NFR-15, FR-55); focus is trapped only inside the modal surfaces listed in Focus management, which `Esc` closes; single-key shortcuts are scoped and can be turned off.
-- **Focus visible** on every focusable element with DESIGN `focus-indicator`; never hidden under sticky chrome.
+- **Focus visible:** every button, link, field, check box, menu item and row shows DESIGN `focus-indicator` on keyboard focus. Large areas show nothing, and the dot goes with a control scrolled out of sight or covered; sticky chrome must not cover the focused control.
 - **Hit areas ≥ 44 × 44px everywhere** (desktop and touch, `{spacing.touch-min}`); drawn controls may be smaller with the hit area extending into padding and gaps (DESIGN → Layout → Hit areas); the two midpoint-split exceptions are stated once in DESIGN `components.hit-area`.
 - **Non-drag alternatives** for every drag (Interaction Primitives).
 - **Non-color state cues:** overdue = relative due wording + heavier weight + "N overdue" in the group header + "overdue" in the row's accessible name; status = glyph shape + text equivalent; active tab = filled icon + 700 weight + `aria-current`; selected segment / column tab = 1px accent ring + 650 weight + `aria-checked` / `aria-selected`; collapse / open state = chevron or folder glyph in `state-mark` + `aria-expanded`; KB current folder and page = accent glyph / text + `aria-current`; switch = thumb position + `aria-checked`.
 - **Agent attribution** is textual ("Vipin (Claude Code)", "agent" tag), not only the tint and badge.
 - **Reflow and text spacing:** layouts work at 320 CSS px (the phone layout applies below 600 CSS px, so desktop zoom ≥ 250% gets it); bars and pills grow with text; nothing is truncated without its full value in the accessible name or a tooltip.
-- **Forced colors:** under `forced-colors: active`, boundaries and focus use `outline` / `border` with system colors; glows are dropped.
-- **Authentication:** password managers and paste always work on the login and wizard forms (WCAG 3.3.8); username `autocomplete="username"`, password `autocomplete="current-password"`; paste is never blocked.
+- **Forced colors:** under `forced-colors: active`, boundaries use `border` and selection a system-color fill; the focus dot takes `Highlight`; glows are dropped.
+- **Authentication:** password managers and paste always work on the login and wizard forms (WCAG 3.3.8); username `autocomplete="username"`, password `autocomplete="current-password"`; paste is never blocked and no field asks managers to ignore it. What a manager **draws on** these fields (icons, buttons, fill colors) is hidden, whatever the manager, and stays hidden after sign-in; a list it opens below a field is left alone (FEN-28, FEN-29).
 - **Safe mode** reachable from keyboard, the avatar menu and the phone avatar sheet even when a theme is unreadable (FR-77).
 
 **Live regions**
@@ -628,7 +629,7 @@ Every `[ASSUMPTION]` tag in this file, in one place. Decided timings (sign-in sw
 
 ## Owner decisions: content layout and history (2026-11-29)
 
-Page titles, folder names and issue titles are limited to 50 Unicode characters. Page titles wrap long words; truncated folder names expose the full name on hover, focus and to assistive technology. The navigation rail and the page or issue side panel can be hidden independently and restored using buttons or keys (since FEN-22 `L` and `R` in read mode; the earlier Cmd/Ctrl+Alt+Shift combinations are gone). Tables may use the available main content width and scroll locally; prose stays readable. History compares a selected version with current by default or with another selected version. Editing focus uses a visible cue without a box around the title or content, respecting the pointer-focus preference.
+Page titles, folder names and issue titles are limited to 50 Unicode characters. Page titles wrap long words; truncated folder names expose the full name on hover, focus and to assistive technology. The navigation rail and the page or issue side panel can be hidden independently and restored using buttons or keys (`[` and `]` in read mode since FEN-25, `L` and `R` before it; the earlier Cmd/Ctrl+Alt+Shift combinations are gone). Tables may use the available main content width and scroll locally; prose stays readable. History compares a selected version with current by default or with another selected version. Editing focus uses a visible cue without a box around the title or content, respecting the pointer-focus preference.
 
 
 ## Owner decisions: FEN-8 to FEN-16 (2026-11-29)
@@ -637,4 +638,8 @@ The rules above carry these decisions, as later changed by FEN-19 to FEN-24 belo
 
 ## Owner decisions: FEN-19 to FEN-24 (2026-11-30)
 
-The rules above carry these decisions. The version diff is the whole page with changes marked in place. Edit, Done, Back and previous / next are text buttons like Save version. Hidden panels stay hidden across items and reloads. `L` and `R` toggle them in read mode; edit mode toggles by clicking only. Desktop issue and page views have one top row, toggles equally inset, every button right-aligned; this replaces the item bar aligned to the column (the phone keeps it).
+The rules above carry these decisions. The version diff is the whole page with changes marked in place. Edit, Done, Back and previous / next are text buttons like Save version. Hidden panels stay hidden across items and reloads. `L` and `R` (now `[` and `]`, FEN-25) toggle them in read mode; edit mode toggles by clicking only. Desktop issue and page views have one top row, toggles equally inset, every button right-aligned; this replaces the item bar aligned to the column (the phone keeps it).
+
+## Owner decisions: FEN-25 to FEN-29 (2026-11-30)
+
+The rules above carry these decisions. `[` and `]` replace `L` and `R`. No outline is drawn anywhere, the sign-in page included: a glowing dot marks focus. The project list moves with the arrows and `J` / `K`. Filled sign-in fields look like typed ones, and what password managers draw on them is hidden.

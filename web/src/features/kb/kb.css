@@ -205,7 +205,6 @@
   color: var(--ink-2);
   cursor: pointer;
   font-size: 13.5px;
-  outline-offset: 0;
   position: relative;
 }
 
@@ -448,9 +447,17 @@
   position: absolute;
 }
 
-.avatar[data-state='open'] {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+/* While its menu or sheet is open: the dot at its side, never a ring. */
+.avatar[data-state='open']::before {
+  background: var(--focus-ring);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--box), 0 0 9px 3px var(--focus-ring);
+  content: '';
+  height: 8px;
+  left: -12px;
+  position: absolute;
+  top: calc(50% - 4px);
+  width: 8px;
 }
 
 /* ---- menus and dialogs (DESIGN Elevation: Menu) ------------------------------ */
@@ -762,13 +769,6 @@
   outline: none;
 }
 
-.page-title-input:focus-visible {
-  outline: none;
-  text-decoration: underline;
-  text-decoration-color: var(--focus-ring);
-  text-underline-offset: 0.15em;
-}
-
 .page-title-error {
   color: var(--danger);
   font-size: var(--type-small-size);
@@ -850,7 +850,7 @@
 
   .menu,
   .dialog {
-    outline: 1px solid CanvasText;
+    border: 1px solid CanvasText;
   }
 }
 

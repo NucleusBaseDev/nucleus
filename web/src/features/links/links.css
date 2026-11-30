@@ -103,15 +103,6 @@
   color: var(--active-ink);
 }
 
-.backlinks-sort button:focus-visible,
-.backlink-card:focus-visible,
-.link-out:focus-visible,
-.page-chip-link:focus-visible,
-.page-chip-remove:focus-visible {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: var(--focus-offset);
-}
-
 .backlinks-note {
   color: var(--muted);
   font-size: var(--type-small-size);
@@ -411,7 +402,7 @@
   .backlink-card,
   .link-out,
   .page-chip {
-    outline: 1px solid CanvasText;
+    border: 1px solid CanvasText;
   }
 }
 

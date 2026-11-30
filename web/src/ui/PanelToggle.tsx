@@ -1,8 +1,8 @@
 import { PanelLeftIcon, PanelRightIcon } from './icons'
 
 const PANELS = {
-  left: { name: 'navigation', keys: 'L', Icon: PanelLeftIcon },
-  right: { name: 'side panel', keys: 'R', Icon: PanelRightIcon },
+  left: { name: 'navigation', keys: '[', Icon: PanelLeftIcon },
+  right: { name: 'side panel', keys: ']', Icon: PanelRightIcon },
 } as const
 
 /**

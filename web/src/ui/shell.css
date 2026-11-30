@@ -141,62 +141,50 @@ body {
   }
 }
 
-/* components.focus-indicator: 2px outline with a 2px offset (the gap shows the surface behind); never removed. */
+/*
+ * components.focus-indicator: never an outline. ui/FocusDot draws a glowing dot
+ * beside whatever control has keyboard (or preferred pointer) focus.
+ */
+:focus,
 :focus-visible {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: var(--focus-offset);
-}
-
-@media (forced-colors: active) {
-  :focus-visible {
-    outline-color: Highlight;
-  }
-
-  /* An outline, not a border, so the edge never changes layout. */
-  .box {
-    outline: 1px solid CanvasText;
-    outline-offset: -1px;
-  }
-}
-
-/* Pointer focus is optional; keyboard focus remains visible. */
-:root[data-input-modality="pointer"][data-pointer-focus="off"][data-pointer-focused="true"] :focus-visible:not([data-state="open"]),
-:root[data-input-modality="pointer"][data-pointer-focus="off"][data-pointer-focused="true"] .auth-input:has(input:focus-visible),
-:root[data-input-modality="pointer"][data-pointer-focus="off"][data-pointer-focused="true"] .quick-add:has(:focus-visible),
-:root[data-input-modality="pointer"][data-pointer-focus="off"][data-pointer-focused="true"] .wizard-choice:has(:focus-visible) {
   outline: none;
 }
-:root[data-pointer-focus="on"][data-pointer-focused="true"] :focus {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: var(--focus-offset);
-}
+
 @media (forced-colors: active) {
-  :root[data-pointer-focus="on"][data-pointer-focused="true"] :focus { outline-color: Highlight; }
+  /* A border, so panels keep an edge when shadows are gone. */
+  .box {
+    border: 1px solid CanvasText;
+  }
 }
 
-:root[data-input-modality="keyboard"] .nucleus-editor .nucleus-prose:focus-visible,
-:root[data-pointer-focus="on"][data-pointer-focused="true"] .nucleus-editor .nucleus-prose:focus {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: var(--focus-offset);
-}
-@media (forced-colors: active) {
-  :root[data-input-modality="keyboard"] .nucleus-editor .nucleus-prose:focus-visible,
-  :root[data-pointer-focus="on"][data-pointer-focused="true"] .nucleus-editor .nucleus-prose:focus,
-  .auth-input:has(input:focus-visible),
-  .quick-add:has(:focus-visible),
-  .wizard-choice:has(:focus-visible) { outline-color: Highlight; }
+/* The browser or a password manager filled it: it looks like a typed one (the fill color can only be out-waited). */
+input:-webkit-autofill {
+  -webkit-text-fill-color: var(--ink);
+  caret-color: var(--ink);
+  transition: background-color 0s 600000s;
 }
 
-/* An inset marker identifies keyboard and preferred pointer focus without boxing the editing area.
-   It hangs in the margin, so the text keeps the column's left edge. */
-:root[data-input-modality="keyboard"] .nucleus-editor .nucleus-prose:focus-visible,
-:root[data-pointer-focus="on"][data-pointer-focused="true"] .nucleus-editor .nucleus-prose:focus { outline: none; border-left: 2px solid var(--focus-ring); margin-left: -8px; padding-left: 6px; }
-:root[data-pointer-focus="on"][data-pointer-focused="true"] .page-title-input:focus,
-:root[data-pointer-focus="on"][data-pointer-focused="true"] .issue-title-input:focus { outline: none; text-decoration: underline; text-decoration-color: var(--focus-ring); }
+input:autofill {
+  -webkit-text-fill-color: var(--ink);
+  caret-color: var(--ink);
+  transition: background-color 0s 600000s;
+}
 
-:root[data-input-modality="pointer"][data-pointer-focus="off"][data-pointer-focused="true"] .page-title-input:focus-visible,
-:root[data-input-modality="pointer"][data-pointer-focus="off"][data-pointer-focused="true"] .issue-title-input:focus-visible { text-decoration: none; }
+/*
+ * Nothing a password manager draws on a sign-in or setup field is shown
+ * (features/auth/fieldOverlays marks what floats there, and it stays hidden
+ * after sign-in). Norton's badge is known by name.
+ */
+[data-field-overlay],
+[id^='password-manager-field-styling-divId'],
+.auth-input > :not(input, svg, .auth-reveal, .org-tile, :has(input)) {
+  display: none !important;
+}
 
-/* A heading is not a control: a screen or list heading that takes focus draws no box (the repeated
-   selectors outrank the pointer-focus preference above). */
-:root:root :is(h1, h2)[tabindex="-1"][tabindex]:focus { outline: none; }
+.auth-input input::-webkit-credentials-auto-fill-button,
+.auth-input input::-webkit-contacts-auto-fill-button,
+.auth-input input::-webkit-strong-password-auto-fill-button {
+  display: none !important;
+  pointer-events: none;
+  visibility: hidden;
+}

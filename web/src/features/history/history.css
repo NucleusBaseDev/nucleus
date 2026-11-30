@@ -67,12 +67,6 @@
   color: var(--active-ink);
 }
 
-.history-row:focus-visible,
-.version-btn:focus-visible {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: var(--focus-offset);
-}
-
 .history-num {
   color: var(--accent-text);
   font-family: var(--font-mono);
@@ -533,6 +527,8 @@
   }
 
   .view-switch button[aria-checked='true'] {
-    outline: 2px solid Highlight;
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
   }
 }

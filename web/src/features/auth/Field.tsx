@@ -1,5 +1,6 @@
-import { useState, type InputHTMLAttributes, type ReactNode, type Ref } from 'react'
+import { useEffect, useState, type InputHTMLAttributes, type ReactNode, type Ref } from 'react'
 import { EyeIcon, EyeOffIcon } from '../../ui/icons'
+import { watchFieldOverlays } from './fieldOverlays'
 
 type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> & {
   id: string
@@ -18,10 +19,12 @@ type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> & {
 
 /**
  * A labelled 48px input with a leading icon (DESIGN Login → Fields). Paste
- * and password managers always work: nothing here blocks them.
+ * and password managers always work: nothing here blocks them, though what they
+ * draw on the field is hidden (./fieldOverlays).
  */
 export function Field({ id, label, icon, help, errorId, invalid, reveal, mono, inputRef, type, ...rest }: FieldProps) {
   const [shown, setShown] = useState(false)
+  useEffect(() => watchFieldOverlays(), [])
   const helpId = help ? `${id}-help` : undefined
   const describedBy = [helpId, invalid ? errorId : undefined].filter(Boolean).join(' ') || undefined
   return (

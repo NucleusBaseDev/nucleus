@@ -205,11 +205,6 @@
   padding: 0 14px;
 }
 
-.btn-danger:focus-visible {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: var(--focus-offset);
-}
-
 .token-more {
   margin-top: var(--spacing-3);
 }
@@ -247,7 +242,7 @@
 
   .token-new,
   .copy-block {
-    outline: 1px solid CanvasText;
+    border: 1px solid CanvasText;
   }
 
   .btn-danger {

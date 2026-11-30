@@ -48,14 +48,10 @@
   padding: 0;
 }
 
-/* The field draws the focus ring, so the input never sits under a second one. */
-.auth-input input:focus-visible {
-  outline: none;
-}
-
-.auth-input:has(input:focus-visible) {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: var(--focus-offset);
+/* The field's surface is the box's own: no manager paints the input inside it. */
+.auth-field .auth-input input {
+  background: none !important;
+  box-shadow: none !important;
 }
 
 .auth-input input::placeholder {
@@ -676,11 +672,6 @@
 
 .wizard-choice[data-checked] {
   box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--accent-soft);
-}
-
-.wizard-choice:has(:focus-visible) {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: 6px;
 }
 
 .wizard-choice-icon {

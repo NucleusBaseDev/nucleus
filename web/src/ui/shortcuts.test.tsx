@@ -11,33 +11,37 @@ const press = (key: string, init: KeyboardEventInit = {}, target: Element = docu
 
 it('toggles on its single key, never with a modifier or while typing', () => {
   const toggle = vi.fn()
-  renderHook(() => usePanelShortcut('l', toggle))
-  press('l')
-  press('L')
+  renderHook(() => usePanelShortcut('[', toggle))
+  press('[')
+  press('[')
   expect(toggle).toHaveBeenCalledTimes(2)
-  for (const modifier of ['shiftKey', 'altKey', 'ctrlKey', 'metaKey']) press('l', { [modifier]: true })
+  // Each press counts once; the former letters do nothing.
+  press('l')
+  press('r')
+  for (const modifier of ['shiftKey', 'altKey', 'ctrlKey', 'metaKey']) press('[', { [modifier]: true })
+  press('[', { repeat: true })
   const field = document.body.appendChild(document.createElement('input'))
-  press('l', {}, field)
+  press('[', {}, field)
   expect(toggle).toHaveBeenCalledTimes(2)
 })
 
 it('rests while a menu is open', () => {
   const toggle = vi.fn()
-  renderHook(() => usePanelShortcut('r', toggle))
+  renderHook(() => usePanelShortcut(']', toggle))
   document.body.appendChild(document.createElement('div')).setAttribute('role', 'menu')
-  press('r')
+  press(']')
   expect(toggle).not.toHaveBeenCalled()
 })
 
 it('rests while held, until every hold is released', () => {
   const toggle = vi.fn()
-  renderHook(() => usePanelShortcut('r', toggle))
+  renderHook(() => usePanelShortcut(']', toggle))
   const [first, second] = [holdPanelShortcuts(), holdPanelShortcuts()]
-  press('r')
+  press(']')
   first()
-  press('r')
+  press(']')
   expect(toggle).not.toHaveBeenCalled()
   second()
-  press('r')
+  press(']')
   expect(toggle).toHaveBeenCalledTimes(1)
 })

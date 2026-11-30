@@ -6,6 +6,7 @@ import { onUnauthenticated } from './data/client'
 import { usePointerFocus } from './data/preferences'
 import { createQueryClient, forgetSession, useSession } from './data/queries'
 import { createAppRouter } from './router'
+import { FocusDot } from './ui/FocusDot'
 import { Announcer } from './ui/Announcer'
 
 export function App({ history, queryClient }: { history?: RouterHistory; queryClient?: QueryClient }) {
@@ -22,6 +23,7 @@ export function App({ history, queryClient }: { history?: RouterHistory; queryCl
   return (
     <QueryClientProvider client={qc}>
       <PreferenceFocus />
+      <FocusDot />
       <MotionConfig reducedMotion="user">
         <RouterProvider router={router} />
         <Announcer />

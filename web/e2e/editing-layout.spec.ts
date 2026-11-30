@@ -284,9 +284,11 @@ test('opening, refreshing and stepping to an issue focuses its heading without a
   await page.keyboard.press('Enter')
   await expect(heading).toBeFocused()
   expect(await outline()).toBe('none')
+  await expect(page.getByTestId('focus-dot')).toBeHidden()
   await page.reload()
   await expect(heading).toBeFocused()
   expect(await outline()).toBe('none')
+  await expect(page.getByTestId('focus-dot')).toBeHidden()
 })
 
 // ---- FEN-10: read and edit mode -------------------------------------------------
