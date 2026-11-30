@@ -37,10 +37,12 @@ export function hideFieldOverlays() {
   if (!document.elementsFromPoint) return
   const fields = [...document.querySelectorAll('.auth-input input')].map((input) => ({ input, r: input.getBoundingClientRect() })).filter(({ r }) => r.width)
   if (!fields.length) return
+  // A list opened under one field may lie over the next: it is asked of every field.
+  const isList = (el: Element) => fields.some(({ r }) => lists(el, r))
   // What was hidden is looked at again, in case it has opened a list since. Nothing is painted in between.
   for (const el of document.querySelectorAll(`[${MARK}]`)) {
     el.removeAttribute(MARK)
-    if (!fields.some(({ r }) => lists(el, r))) el.setAttribute(MARK, '')
+    if (!isList(el)) el.setAttribute(MARK, '')
   }
   for (const { input, r } of fields) {
     for (const inset of INSETS) {
@@ -49,7 +51,7 @@ export function hideFieldOverlays() {
           // What lies behind the input covers nothing.
           if (hit === input) break
           const drawn = addition(hit)
-          if (drawn && !lists(drawn, r)) drawn.setAttribute(MARK, '')
+          if (drawn && !isList(drawn)) drawn.setAttribute(MARK, '')
         }
       }
     }

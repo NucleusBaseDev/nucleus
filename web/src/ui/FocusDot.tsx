@@ -88,8 +88,8 @@ export function FocusDot() {
       // Written only when it moves, so a still page stays still.
       const place = at && `translate(${at.x}px, ${at.y}px)`
       if (place && node.style.transform !== place) node.style.transform = place
-      // Followed frame by frame only while there is a control to mark.
-      frame = marked ? requestAnimationFrame(draw) : 0
+      // Followed frame by frame only while there is a control to mark that is laid out at all.
+      frame = marked?.getClientRects().length ? requestAnimationFrame(draw) : 0
     }
     const wake = () => {
       frame ||= requestAnimationFrame(draw)

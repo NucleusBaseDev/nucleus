@@ -107,6 +107,19 @@ test('icons are hidden however they are drawn; filling and a pick list keep work
     }, 900)
   })
   await expect(page.locator('[data-manager="late-shadow"]')).toHaveAttribute('data-field-overlay', '', { timeout: 5_000 })
+  // A list opened under one field may lie over the end of the next: it is still a list.
+  await page.getByLabel('Username').evaluate((input) => {
+    const [from, over] = [input.getBoundingClientRect(), document.querySelectorAll('.auth-input input')[1].getBoundingClientRect()]
+    const list = document.createElement('div')
+    list.dataset.manager = 'over-next'
+    Object.assign(list.style, { position: 'fixed', top: `${from.bottom + 4}px`, left: `${over.right - 140}px`, width: '140px', height: `${over.bottom - from.bottom - 8}px`, zIndex: '2147483646', background: 'white' })
+    document.body.append(list)
+  })
+  const overNext = page.locator('[data-manager="over-next"]')
+  // Past two of the watch's rounds.
+  await page.waitForTimeout(900)
+  await expect(overNext).toBeVisible()
+  await overNext.evaluate((el) => el.remove())
   // Nothing of the app's own is ever marked: only what the stand-ins added.
   expect(await page.locator('[data-field-overlay]:not([data-manager])').count()).toBe(0)
 
