@@ -83,6 +83,21 @@ describe('block ids', () => {
     expectUniqueV7(got)
   })
 
+  it('pastes an HTML block as HTML with a fresh id and exact source', () => {
+    const source = '<script>run()</script>\n\n'
+    const e = make({ schemaVersion: 1, content: [{ type: 'htmlBlock', attrs: { id: A }, content: [{ type: 'text', text: source }] }, para(B, 'after')] })
+    const html = e.getHTML().match(/<pre[^>]*>[\s\S]*?<\/pre>/)![0]
+    e.commands.setTextSelection(e.state.doc.content.size - 1)
+    // A copied node selection carries ProseMirror's closed-slice metadata.
+    e.view.pasteHTML(html.replace('<pre ', '<pre data-pm-slice="0 0 []" '))
+    const blocks = editorToDoc(e.getJSON()).content.filter((n) => n.type === 'htmlBlock')
+    expect(blocks).toHaveLength(2)
+    expect(blocks.map((n) => n.content?.[0].text)).toEqual([source, source])
+    expect(blocks[0].attrs?.id).toBe(A)
+    expect(blocks[1].attrs?.id).not.toBe(A)
+    expectUniqueV7(ids(e))
+  })
+
   it('replaces ids that are not UUIDv7', () => {
     const e = make({ schemaVersion: 1, content: [para('not-an-id', 'x')] })
     expectUniqueV7(ids(e))

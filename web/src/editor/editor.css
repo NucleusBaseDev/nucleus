@@ -1577,3 +1577,31 @@ span.nb-code-lang {
   overflow-wrap: anywhere;
   white-space: normal;
 }
+
+/* Source and preview share the code-block surface; preview remains its own document. */
+.nucleus-editor .nb-html .nb-code-body {
+  max-height: 360px;
+  overflow: auto;
+}
+.nucleus-editor .nb-html-help {
+  margin: 0;
+  padding: 0 12px 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.nb-html .nb-html-close {
+  margin-left: 0;
+}
+
+.nb-html .nb-code-copy:hover,
+.nb-html .nb-code-copy:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.nb-html-preview {
+  display: block;
+  width: 100%;
+  height: 320px;
+  border: 0;
+}

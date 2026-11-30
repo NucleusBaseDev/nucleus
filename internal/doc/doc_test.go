@@ -256,3 +256,68 @@ func TestAdjacentMarks(t *testing.T) {
 		}
 	}
 }
+
+func TestHTMLBlockLosslessAndCodeFenceCompatibility(t *testing.T) {
+	for _, source := range []string{"", "<script>run()</script>\n```\n\n", "\x00\r\n雪", strings.Repeat("<div>broken ````\n", 10000)} {
+		n := block(TypeHTMLBlock, nil)
+		if source != "" {
+			n.Content = []*Node{{Type: TypeText, Text: source}}
+		}
+		original := &Doc{SchemaVersion: SchemaVersion, Content: []*Node{n}}
+		AssignIDs(original)
+		if err := Validate(original); err != nil {
+			t.Fatal(err)
+		}
+		md := ToMarkdown(original)
+		round, err := Replace(original, md, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		if len(round.Content[0].Content) != 0 {
+			got = round.Content[0].Content[0].Text
+		}
+		if got != source || round.Content[0].Type != TypeHTMLBlock || round.Content[0].Attrs["id"] != original.Content[0].Attrs["id"] {
+			t.Fatalf("round trip: %#v", round.Content[0])
+		}
+	}
+	d, err := FromMarkdown("```html\n<script>test()</script>\n```\n", nil)
+	if err != nil || len(d.Content) != 1 || d.Content[0].Type != TypeCodeBlock || d.Content[0].Content[0].Text != "<script>test()</script>" {
+		t.Fatalf("code fence: %#v %v", d, err)
+	}
+}
+
+func TestUnknownHTMLDirectivePreservesBody(t *testing.T) {
+	for _, input := range []string{":::html\nlegacy **body**\n:::\n", ":::html{base64=@@@}\nlegacy **body**\n:::\n", ":::html{base64=/w==}\nlegacy **body**\n:::\n"} {
+		d, err := FromMarkdown(input, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(d.Content) != 1 || d.Content[0].Type != TypeParagraph || !strings.Contains(ToMarkdown(d), "legacy **body**") {
+			t.Fatalf("discarded legacy body: %q => %#v", input, d.Content)
+		}
+	}
+}
+
+func TestLargeHTMLMarkdownLimit(t *testing.T) {
+	source := strings.Repeat("a", (2<<20)-256)
+	d := &Doc{SchemaVersion: SchemaVersion, Content: []*Node{block(TypeHTMLBlock, nil, txt(source))}}
+	AssignIDs(d)
+	if err := Validate(d); err != nil {
+		t.Fatal(err)
+	}
+	md := ToMarkdown(d)
+	if len(md) <= 1<<20 {
+		t.Fatal("expected expanded markdown")
+	}
+	got, err := Convert(d, md, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Content[0].Content[0].Text != source || got.Content[0].Attrs["id"] != d.Content[0].Attrs["id"] {
+		t.Fatal("large source or id changed")
+	}
+	if err := CheckMarkdown(strings.Repeat("a", MaxMarkdownBytes+1)); err != ErrMarkdownTooLarge {
+		t.Fatalf("limit: %v", err)
+	}
+}

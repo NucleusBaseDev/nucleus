@@ -30,6 +30,69 @@ test.describe('editor', () => {
     await expect(editor.getByText('Missing page').first()).toBeVisible()
   })
 
+  test('HTML block saves source and runs in an isolated preview', async ({ page }) => {
+    const source = `<button id="go" onclick="this.textContent='clicked'">Run</button><script>
+      try { parent.document.body.dataset.compromised = 'yes' } catch { document.body.dataset.parentBlocked = 'yes' }
+      try { top.location.href = 'https://example.test/escape' } catch { document.body.dataset.topBlocked = 'yes' }
+      fetch('/api/v1/session?html-probe=1', { credentials: 'include' }).catch(() => {});
+      fetch('https://example.test/resource').then(r => r.text()).then(t => document.body.dataset.external = t);
+      const worker = new Worker(URL.createObjectURL(new Blob(['postMessage("worker-ok")'], {type:'text/javascript'}))); worker.onmessage = (event) => document.body.dataset.worker = event.data;
+      const script = document.createElement('script'); script.src = URL.createObjectURL(new Blob(['document.body.dataset.blobScript="yes"'], {type:'text/javascript'})); document.head.appendChild(script);
+    </script>`.replace(/\n\s*/g, '')
+    let cookie = 'not observed'
+    page.on('request', (request) => {
+      if (request.url().includes('html-probe=1')) void request.allHeaders().then((headers) => { cookie = headers.cookie ?? '' })
+    })
+    await page.route('https://example.test/resource', (route) => route.fulfill({ body: 'loaded', headers: { 'Access-Control-Allow-Origin': '*' } }))
+    const editor = await openEditor(page)
+    await focusEnd(page)
+    await slash(page, 'html')
+    const block = editor.locator('.nb-html')
+    await block.locator('pre').click()
+    await page.keyboard.insertText(source)
+    const saved = await savedDoc(page, (d) => d.content.some((n) => n.type === 'htmlBlock' && textOf(n) === source))
+    expect(saved.content.find((n) => n.type === 'htmlBlock')?.attrs?.id).toMatch(BLOCK_ID_RE)
+    await block.getByRole('button', { name: 'Run preview' }).click()
+    const frame = page.frameLocator('iframe[title="HTML preview"]')
+    await expect(frame.locator('body')).toHaveAttribute('data-parent-blocked', 'yes')
+    await expect(frame.locator('body')).toHaveAttribute('data-top-blocked', 'yes')
+    await expect(frame.locator('body')).toHaveAttribute('data-external', 'loaded')
+    await expect(frame.locator('body')).toHaveAttribute('data-worker', 'worker-ok')
+    await expect(frame.locator('body')).toHaveAttribute('data-blob-script', 'yes')
+    await frame.locator('#go').click()
+    await expect(frame.locator('#go')).toHaveText('clicked')
+    await block.getByRole('button', { name: 'Refresh preview' }).click()
+    await expect(frame.locator('#go')).toHaveText('Run')
+    await block.getByRole('button', { name: 'Close preview' }).click()
+    await expect(page.locator('iframe[title="HTML preview"]')).toHaveCount(0)
+    await expect.poll(() => cookie).toBe('')
+    await expect(page.locator('body')).not.toHaveAttribute('data-compromised', 'yes')
+    await page.reload()
+    await expect(page.getByTestId('editor').locator('.nb-html pre')).toHaveText(source)
+    await page.getByTestId('editor').getByRole('button', { name: 'Run preview' }).click()
+    const readonlyButton = page.frameLocator('iframe[title="HTML preview"]').locator('#go')
+    await readonlyButton.click()
+    await expect(readonlyButton).toHaveText('clicked')
+  })
+
+  test('HTML source retains line breaks and supports undo', async ({ page }) => {
+    const editor = await openEditor(page)
+    await focusEnd(page)
+    await slash(page, 'html')
+    const source = editor.locator('.nb-html pre')
+    await source.click()
+    await page.keyboard.type('<div>')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('hello')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('</div>')
+    await page.keyboard.press('Enter')
+    await savedDoc(page, (d) => d.content.some((n) => n.type === 'htmlBlock' && textOf(n) === '<div>\nhello\n</div>\n'))
+    await page.keyboard.type('changed')
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect(source).not.toContainText('changed')
+  })
+
   test('code language picker preserves unknown values and supports keyboard selection', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 })
     const language = 'custom-language-with-a-very-long-identifier-for-display'

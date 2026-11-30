@@ -51,8 +51,24 @@ Data lives in `data/instance.db` plus one SQLite file per organization in
 
 ```sh
 ./bin/nucleus serve        # API on :7070
-cd web && npm run dev      # Vite with hot reload, proxies /api, /mcp, /events, /healthz
+cd web && npm run dev      # Vite with hot reload and API/preview proxies
 ```
+
+### HTML blocks and content limits
+
+In a page or issue description, insert an **HTML block** from the `/` menu,
+enter its source, and choose **Run preview**. Refresh reruns the latest source;
+closing the preview stops it. Previews can run JavaScript and load external
+resources. They run in an isolated sandbox without access to the Nucleus page
+or session, top-level navigation, forms, or popups. Only run HTML you trust:
+its scripts can contact external services. Saved-version views show source
+without running it.
+
+Each page or issue description can contain up to **2 MiB** of stored document
+data, including HTML block source and structured formatting. This is a byte
+limit, not a fixed character count; the available number of characters varies
+with the content and its encoding. HTML source is stored with the document,
+so its versions remain self-contained.
 
 ## Connect an agent
 
@@ -113,7 +129,10 @@ Lists come in pages: pass `nextCursor` back as `cursor`. A content write based
 on an old `contentRevision` is refused (`stale_revision`) with the latest
 Markdown. In Markdown, `[BLD-3]` references an issue and
 `[text](nucleus://page/Folder/Page%20name)` links a page. Each page or
-description takes at most 1 MiB of Markdown. To retry `issue_create_many`
+description accepts up to 4 MiB of Markdown per write, subject to the 2 MiB
+stored-document limit. HTML blocks appear as a distinct base64-encoded
+directive so their source survives a Markdown round trip; ordinary fenced
+HTML code remains a code block. To retry `issue_create_many`
 safely, give it a `batchId` (a new UUIDv7): the same call with the same
 `batchId` creates nothing new.
 

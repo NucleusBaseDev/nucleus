@@ -45,6 +45,18 @@ const summary = (older: Doc, newer: Doc) => {
 }
 
 describe('diffDocs', () => {
+  it('compares HTML as text and never runs a preview in the diff', () => {
+    const blockId = id()
+    const html = (source: string): DocNode => ({ type: 'htmlBlock', attrs: { id: blockId }, content: [text(source)] })
+    const older = doc(html('<script>old()</script>'))
+    const newer = doc(html('<script>new()</script>'))
+    expect(summary(older, newer)).toEqual([['removed', 'old'], ['added', 'new']])
+    render(<PageDiff kind="page" older={{ label: 'old', name: 'Title', attributes: {}, tree: older }} newer={{ label: 'new', name: 'Title', attributes: {}, tree: newer }} />)
+    expect(screen.getByTestId('editor-diff').textContent).toContain('<script>')
+    expect(screen.queryByRole('button', { name: 'Run preview' })).toBeNull()
+    expect(document.querySelector('iframe')).toBeNull()
+  })
+
   it('marks a replaced word in place, keeping the rest', () => {
     const p = id()
     const d = diffDocs(doc(para('the old layout stays', p)), doc(para('the new layout stays', p)))

@@ -1,6 +1,7 @@
 package doc
 
 import (
+	"encoding/base64"
 	"fmt"
 	"regexp"
 	"slices"
@@ -110,6 +111,12 @@ func renderBlock(n, prev *Node, prevAlt bool) (string, bool) {
 		return "---", false
 	case TypeCodeBlock:
 		return renderCode(n), false
+	case TypeHTMLBlock:
+		var source string
+		if len(n.Content) > 0 {
+			source = n.Content[0].Text
+		}
+		return ":::html{base64=" + base64.StdEncoding.EncodeToString([]byte(source)) + "}\n:::", false
 	case TypeTable:
 		return renderTable(n), false
 	case TypeImage:

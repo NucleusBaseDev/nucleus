@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "content": [
+    {
+      "type": "htmlBlock",
+      "attrs": {
+        "id": "01a22d85-72a0-7526-a1aa-7631411da37d"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "<button>Run</button>\n<script>run()</script>"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "id": "01a22d85-7392-766f-9bff-d92fb9731cf3"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "after HTML"
+        }
+      ]
+    }
+  ]
+}

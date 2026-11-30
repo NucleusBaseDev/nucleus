@@ -4,3 +4,7 @@ import { createContext, useContext } from 'react'
 export const EditableContext = createContext(true)
 
 export const useEditable = () => useContext(EditableContext)
+
+/** History views show source only. */
+export const HTMLPreviewContext = createContext(true)
+export const useHTMLPreviewAllowed = () => useContext(HTMLPreviewContext)

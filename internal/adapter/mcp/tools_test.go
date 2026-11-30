@@ -12,6 +12,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
+	"github.com/NucleusBaseDev/nucleus/internal/doc"
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
@@ -872,7 +873,7 @@ func TestMarkdownLimits(t *testing.T) {
 	s := newSpace(t)
 	p := s.page(s.home, "P", "x")
 	issue := s.issue("I")
-	huge := strings.Repeat("a", 2<<20)
+	huge := strings.Repeat("a", doc.MaxMarkdownBytes+1)
 	deep := strings.Repeat("> ", 100) + "a"
 	for code, md := range map[pipeline.Code]string{pipeline.CodeTooLarge: huge, pipeline.CodeValidation: deep} {
 		s.refused(code, "kb_create_page", args{"folderId": s.home, "name": "Big", "markdown": md})
@@ -1138,5 +1139,25 @@ func TestPagination(t *testing.T) {
 		if got := structured[pipeline.Error](t, res); !res.IsError || got.Code != pipeline.CodeValidation || got.Details["reason"] != "cursor" {
 			t.Errorf("%s = %+v", what, res.StructuredContent)
 		}
+	}
+}
+
+func TestHTMLBlockMCPRoundTrip(t *testing.T) {
+	s := newSpace(t)
+	page := s.page(s.home, "HTML", "original")
+	id := uuid.NewV7().String()
+	source := strings.Repeat("x", 1500000) + "\n```\n"
+	s.user(kb.CmdUpdatePageContent, args{"pageId": page, "baseContentRevision": 1, "content": args{"schemaVersion": 1, "content": []any{args{"type": "htmlBlock", "attrs": args{"id": id}, "content": []any{args{"type": "text", "text": source}}}}}})
+	before := s.pageTree(page)
+	read := s.ok("kb_read_page", args{"pageId": page})
+	if len(read.str("markdown")) <= 1<<20 {
+		t.Fatal("markdown did not exceed old limit")
+	}
+	s.ok("kb_update_page", args{"pageId": page, "markdown": read.str("markdown"), "baseContentRevision": 2})
+	after := s.pageTree(page)
+	if !slices.EqualFunc(before.Content, after.Content, func(a, b node) bool {
+		return a.Type == b.Type && a.Attrs["id"] == b.Attrs["id"] && len(a.Content) == 1 && len(b.Content) == 1 && a.Content[0].Text == b.Content[0].Text
+	}) {
+		t.Fatal("HTML block changed in MCP round trip")
 	}
 }

@@ -4,7 +4,7 @@ import { EditorContent, useEditor } from '@tiptap/react'
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { SmoothCaret } from './Caret'
 import { versionDiff } from './diffMarks'
-import { EditableContext } from './editable'
+import { EditableContext, HTMLPreviewContext } from './editable'
 import { EDITOR_EXIT, EditorKeys } from './keys'
 import { LinkPicker, type LinkPick } from './LinkPicker'
 import { EditorLinksContext, OPEN_LINK_PICKER, type EditorLinks, type OpenLinkPicker } from './links'
@@ -37,6 +37,8 @@ export interface NucleusEditorProps {
   scrollToBlock?: string
   /** Not editable: no typing, paste or drop, and no toolbar, menus, pickers or block handles. */
   readOnly?: boolean
+  /** Allow active HTML previews in the live editor. */
+  allowHTMLPreview?: boolean
   /** Whether task check boxes can be ticked; unless set, only while editable. */
   tickable?: boolean
   /**
@@ -107,6 +109,7 @@ export function NucleusEditor({
   links,
   scrollToBlock,
   readOnly = false,
+  allowHTMLPreview = true,
   tickable,
   live = false,
   focusRequest = 0,
@@ -219,12 +222,14 @@ export function NucleusEditor({
 
   const body = (
     <EditableContext.Provider value={!readOnly}>
+      <HTMLPreviewContext.Provider value={allowHTMLPreview && !diff && (!readOnly || live)}>
       <div className="nucleus-editor" ref={host} data-readonly={readOnly || undefined}>
         <EditorContent editor={editor} className="nucleus-editor-content" />
         {editor && !readOnly && <Toolbar editor={editor} host={host} links={!!links} />}
         {editor && !readOnly && <SlashMenu editor={editor} host={host} />}
         {editor && links && !readOnly && <EditorPicker editor={editor} host={host} links={links} />}
       </div>
+      </HTMLPreviewContext.Provider>
     </EditableContext.Provider>
   )
   return links ? <EditorLinksContext.Provider value={links}>{body}</EditorLinksContext.Provider> : body

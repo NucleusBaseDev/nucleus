@@ -156,6 +156,7 @@ const (
 	TypeTableHeader    = "tableHeader"
 	TypeTableCell      = "tableCell"
 	TypeCodeBlock      = "codeBlock"
+	TypeHTMLBlock      = "htmlBlock"
 	TypeCallout        = "callout"
 	TypeToggle         = "toggle"
 	TypeToggleSummary  = "toggleSummary"
@@ -275,6 +276,7 @@ func init() {
 	Register(Spec{Name: TypeTableCell, Kind: KindBlock, Projection: RoundTrip, Content: ContentInline})
 	Register(Spec{Name: TypeCodeBlock, Kind: KindBlock, Projection: RoundTrip, Content: ContentText, Flow: true,
 		Attrs: []Attr{{Name: "language", Kind: AttrString, Default: "", Check: checkLanguage}}})
+	Register(Spec{Name: TypeHTMLBlock, Kind: KindBlock, Projection: RoundTrip, Content: ContentText, Flow: true})
 	Register(Spec{Name: TypeCallout, Kind: KindBlock, Projection: RoundTrip, Content: ContentBlocks, Flow: true,
 		Attrs: []Attr{{Name: "type", Kind: AttrString, Default: "NOTE", Check: checkCalloutType}}})
 	Register(Spec{Name: TypeToggle, Kind: KindBlock, Projection: RoundTrip, Content: ContentBlocks, Flow: true})

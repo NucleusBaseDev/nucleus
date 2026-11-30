@@ -172,6 +172,15 @@ export const SLASH_ITEMS: SlashItem[] = [
     },
   },
   {
+    id: 'htmlBlock',
+    label: 'HTML block',
+    group: 'Blocks',
+    keywords: ['html', 'interactive', 'embed'],
+    glyph: '</>',
+    available: canInsert((s) => [s.schema.nodes.htmlBlock.create()]),
+    run: (e) => insertBlock(e, [e.state.schema.nodes.htmlBlock.create()]),
+  },
+  {
     id: 'divider',
     label: 'Divider',
     group: 'Blocks',

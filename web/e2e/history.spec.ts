@@ -274,3 +274,34 @@ test('older versions can be loaded for comparison', async ({ page }) => {
   await page.getByRole('menuitemradio', { name: 'Version 1', exact: true }).click()
   await expect(page.getByRole('region', { name: 'Version differences' }).locator('del').filter({ hasText: /^1$/ })).toBeVisible()
 })
+
+test('opening a saved version stops live HTML previews on pages and issues', async ({ page }) => {
+  const org = await firstOrg(page.request)
+  const source = '<button onclick="this.textContent=\'ran\'">Run</button>'
+  const html: Doc = { schemaVersion: 1, content: [{ type: 'htmlBlock', content: [{ type: 'text', text: source }] }] }
+  const pageId = await createPage(page.request, org, { doc: html })
+  await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'page', itemId: pageId })
+  const keyPrefix = 'H' + [...crypto.getRandomValues(new Uint8Array(5))].map((b) => 'ABCDEFGHJKLMNPRSTUVWXYZ23456789'[b % 31]).join('')
+  const project = await cmd<{ id: string }>(page.request, 'issues.CreateProject', { orgId: org.orgId, projectId: uuidv7(), workspaceId: org.wsId, name: 'HTML versions', keyPrefix })
+  const issue = await cmd<{ id: string; key: string }>(page.request, 'issues.CreateIssue', { orgId: org.orgId, issueId: uuidv7(), projectId: project.id, title: 'HTML version', description: withIds(html) })
+  await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'issue', itemId: issue.id })
+
+  for (const url of [`/o/${org.orgId}/page/${pageId}`, `/o/${org.orgId}/issue/${issue.key}`]) {
+    await page.goto(url)
+    const editor = page.getByTestId('editor')
+    await editor.getByRole('button', { name: 'Run preview' }).click()
+    const frame = page.frameLocator('iframe[title="HTML preview"]')
+    await frame.locator('button').click()
+    await expect(frame.locator('button')).toHaveText('ran')
+    await page.getByTestId('history-toggle').click()
+    await page.getByTestId('history-row').first().click()
+    const version = page.getByTestId('version-preview')
+    await expect(version).toBeVisible()
+    await expect(page.locator('iframe[title="HTML preview"]')).toHaveCount(0)
+    await expect(version.getByRole('button', { name: /preview/i })).toHaveCount(0)
+    await showPreview(page)
+    await expect(version.getByTestId('editor-readonly')).toContainText(source)
+    await expect(version.getByRole('button', { name: 'Run preview' })).toHaveCount(0)
+    await expect(page.locator('iframe[title="HTML preview"]')).toHaveCount(0)
+  }
+})

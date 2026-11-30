@@ -131,7 +131,7 @@ func TestSecurityHeaders(t *testing.T) {
 			for _, want := range []string{
 				"default-src 'self'", "script-src 'self'", "style-src 'self'", "font-src 'self'", "connect-src 'self'",
 				"img-src 'self' data: blob: https:",
-				"frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://www.loom.com;",
+				"frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com https://www.loom.com;",
 				"object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
 			} {
 				if !strings.Contains(csp, want) {
@@ -153,5 +153,22 @@ func TestSecurityHeaders(t *testing.T) {
 	}))).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 	if rec.Code != 500 || rec.Header().Get("Content-Security-Policy") == "" {
 		t.Fatalf("panic response = %d, CSP %q", rec.Code, rec.Header().Get("Content-Security-Policy"))
+	}
+}
+
+func TestHTMLPreviewPolicy(t *testing.T) {
+	rec := httptest.NewRecorder()
+	New(Config{Static: testStatic}).ServeHTTP(rec, httptest.NewRequest("GET", "/html-preview", nil))
+	if rec.Code != 200 {
+		t.Fatalf("status: %d", rec.Code)
+	}
+	csp := rec.Header().Get("Content-Security-Policy")
+	for _, want := range []string{"sandbox allow-scripts", "script-src http: https: blob: 'unsafe-inline'", "form-action 'none'", "frame-ancestors 'self'"} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("CSP %q lacks %q", csp, want)
+		}
+	}
+	if strings.Contains(csp, "allow-same-origin") || strings.Contains(csp, "allow-top-navigation") || strings.Contains(csp, "allow-popups") {
+		t.Fatalf("unsafe CSP: %s", csp)
 	}
 }

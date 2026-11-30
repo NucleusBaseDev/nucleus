@@ -57,7 +57,7 @@ func TestBrowserFixtures(t *testing.T) {
 	// never created, in this story.
 	for _, typ := range []string{
 		TypeParagraph, TypeHeading, TypeBulletList, TypeOrderedList, TypeTaskList, TypeBlockquote,
-		TypeHorizontalRule, TypeTable, TypeCodeBlock, TypeCallout, TypeToggle, TypeVideoEmbed,
+		TypeHorizontalRule, TypeTable, TypeCodeBlock, TypeHTMLBlock, TypeCallout, TypeToggle, TypeVideoEmbed,
 		TypeHardBreak, MarkBold, MarkItalic, MarkStrike, MarkHighlight, MarkCode, MarkLink,
 	} {
 		if !used[typ] {

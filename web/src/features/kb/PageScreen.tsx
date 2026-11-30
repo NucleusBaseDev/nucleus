@@ -264,6 +264,7 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
               links={links}
               scrollToBlock={heading}
               live
+              allowHTMLPreview={!v.previewId}
               readOnly={!edit.editing || v.restoring}
               tickable={!stale && !v.restoring}
               focusRequest={edit.focusRequest}

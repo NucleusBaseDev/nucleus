@@ -5,6 +5,7 @@ import { AttachmentView } from './nodes/AttachmentView'
 import { CalloutView } from './nodes/CalloutView'
 import { ChipView } from './nodes/ChipView'
 import { CodeBlockView } from './nodes/CodeBlockView'
+import { HTMLBlockView } from './nodes/HTMLBlockView'
 import { ImageView } from './nodes/ImageView'
 import { TableView } from './nodes/TableView'
 import { ToggleView } from './nodes/ToggleView'
@@ -38,6 +39,7 @@ const views: Record<string, [ComponentType<ReactNodeViewProps>, Options?]> = {
   attachment: [AttachmentView, handled],
   callout: [CalloutView],
   codeBlock: [CodeBlockView, handled],
+  htmlBlock: [HTMLBlockView, handled],
   image: [ImageView, handled],
   issueRef: [ChipView],
   pageLink: [ChipView],

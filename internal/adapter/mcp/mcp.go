@@ -53,7 +53,7 @@ type Config struct {
 	Now func() time.Time
 }
 
-// maxBody caps a request body. It is well above the 1 MiB a write's Markdown
+// maxBody caps a request body. It is well above the 4 MiB a write's Markdown
 // may have, so oversized Markdown is answered `too_large` rather than cut off
 // at the transport, and a bulk create has room.
 const maxBody = 8 << 20

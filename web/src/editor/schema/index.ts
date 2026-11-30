@@ -4,6 +4,7 @@ import { StarterKit } from '@tiptap/starter-kit'
 import { BlockId } from './blockId'
 import { Callout } from './callout'
 import { CodeBlock } from './codeBlock'
+import { HTMLBlock } from './htmlBlock'
 import { Code, Highlight, Link } from './marks'
 import { Attachment, Image, VideoEmbed } from './media'
 import { IssueRef, PageLink, SectionLink } from './references'
@@ -46,6 +47,7 @@ export function schemaExtensions(): AnyExtension[] {
     TableHeader,
     TableCell,
     CodeBlock,
+    HTMLBlock,
     Callout,
     Toggle,
     ToggleSummary,

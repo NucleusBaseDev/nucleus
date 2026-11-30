@@ -171,8 +171,9 @@ func ResolveSection(d *Doc, ref string) (Section, []*Node, error) {
 // ---- limits -------------------------------------------------------------------
 
 const (
-	// MaxMarkdownBytes caps the Markdown of one write.
-	MaxMarkdownBytes = 1 << 20
+	// MaxMarkdownBytes caps one Markdown write, allowing the base64 projection
+	// of a tree up to the 2 MiB storage limit while bounding parser work.
+	MaxMarkdownBytes = 4 << 20
 	// MaxNesting is the deepest quotes, lists, toggles and directives of
 	// Markdown may nest.
 	MaxNesting = 64

@@ -41,7 +41,7 @@ type SessionRecorder interface {
 const (
 	sessionCookie = "nucleus_session"
 	csrfHeader    = "X-CSRF-Token"
-	maxBody       = 1 << 20
+	maxBody       = 4 << 20
 )
 
 // api serves /api/v1: the setup gate (which also covers /mcp), sessions,

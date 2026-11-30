@@ -38,6 +38,7 @@ export const BLOCK_TYPES = [
   'tableHeader',
   'tableCell',
   'codeBlock',
+  'htmlBlock',
   'callout',
   'toggle',
   'toggleSummary',
@@ -57,7 +58,7 @@ export const CALLOUT_TYPES = ['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION'] 
 export type CalloutType = (typeof CALLOUT_TYPES)[number]
 
 /** Block types that show a block handle (UX P3). Text blocks never do. */
-export const HANDLE_TYPES = new Set(['table', 'image', 'codeBlock', 'attachment', 'videoEmbed'])
+export const HANDLE_TYPES = new Set(['table', 'image', 'codeBlock', 'htmlBlock', 'attachment', 'videoEmbed'])
 
 /** A lowercase canonical UUIDv7 with the RFC 9562 variant (doc.IsBlockID). */
 export const BLOCK_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/

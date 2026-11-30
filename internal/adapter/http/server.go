@@ -78,6 +78,20 @@ func New(cfg Config) nethttp.Handler {
 	}
 
 	mux := nethttp.NewServeMux()
+	mux.HandleFunc("GET /html-preview", func(w nethttp.ResponseWriter, _ *nethttp.Request) {
+		// The shell holds no user data. Its opaque-origin sandbox persists even
+		// when untrusted content navigates the frame to a different document.
+		w.Header().Set("Content-Security-Policy", "sandbox allow-scripts; default-src http: https: data: blob:; script-src http: https: blob: 'unsafe-inline' 'unsafe-eval'; worker-src blob:; style-src http: https: 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write([]byte(`<!doctype html><html><head><meta charset="utf-8"></head><body><script>
+addEventListener('message', function receive(event) {
+  if (event.source !== parent || !event.data || typeof event.data.source !== 'string') return;
+  removeEventListener('message', receive);
+  document.open(); document.write(event.data.source); document.close();
+});
+</script></body></html>`))
+	})
 	mux.HandleFunc("GET /healthz", func(w nethttp.ResponseWriter, _ *nethttp.Request) {
 		writeJSON(w, nethttp.StatusOK, map[string]string{"status": "ok"})
 	})
@@ -115,7 +129,7 @@ func New(cfg Config) nethttp.Handler {
 // videoTarget).
 const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; " +
 	"connect-src 'self'; img-src 'self' data: blob: https:; " +
-	"frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://www.loom.com; " +
+	"frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com https://www.loom.com; " +
 	"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 // SecurityHeaders sets the AD-33 headers on every response: the CSP,

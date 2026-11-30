@@ -22,7 +22,7 @@ export type DiffMark =
 
 export type DocDiff = { content: DocNode[]; marks: DiffMark[] }
 
-const TEXT_BLOCKS = new Set(['paragraph', 'heading', 'codeBlock', 'toggleSummary', 'tableCell', 'tableHeader'])
+const TEXT_BLOCKS = new Set(['paragraph', 'heading', 'codeBlock', 'htmlBlock', 'toggleSummary', 'tableCell', 'tableHeader'])
 // Blocks with nothing inside to compare: a change replaces them.
 const ATOMS = new Set(['image', 'attachment', 'videoEmbed', 'horizontalRule'])
 // Above this many cells, a pair of sequences is first split at what each side holds once.

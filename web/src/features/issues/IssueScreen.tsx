@@ -555,6 +555,7 @@ function IssueDescription({
           label="Issue description"
           links={links}
           live
+          allowHTMLPreview={!v.previewId}
           readOnly={!edit.editing || v.restoring}
           tickable={!stale && !v.restoring}
           focusRequest={edit.focusRequest}

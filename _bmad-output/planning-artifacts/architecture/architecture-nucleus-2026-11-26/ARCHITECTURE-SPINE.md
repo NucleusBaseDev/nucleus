@@ -145,7 +145,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
 
 - **Binds:** pages, issue descriptions, comments, versions; FR-22..FR-30, FR-48, FR-58, FR-61
 - **Prevents:** the storage contract tied to TipTap's JSON; future blocks forced into Markdown syntax
-- **Rule:** Page content, issue descriptions and comments are stored as a Nucleus block tree. It is defined in `internal/doc`, carries a `schema_version`, has a stable UUIDv7 id on every block, and is close to ProseMirror JSON. Schema changes are versioned migrations of stored trees. Markdown is never the source of truth. Page names and issue titles are metadata, never part of the tree or of the Markdown body.
+- **Rule:** Page content, issue descriptions and comments are stored as a Nucleus block tree. It is defined in `internal/doc`, carries a `schema_version`, has a stable UUIDv7 id on every block, and is close to ProseMirror JSON. Schema changes are versioned migrations of stored trees. Markdown is never the source of truth. Interactive HTML is a distinct `htmlBlock` whose unmarked source text is stored in the tree and has its own stable block id. Page names and issue titles are metadata, never part of the tree or of the Markdown body.
 
 ### AD-8 — One converter, in Go [ADOPTED]
 
@@ -161,6 +161,8 @@ Arrows are the only allowed import directions; an architecture test fails the bu
   - **Round-trippable** types have golden corpus cases in both directions. Mermaid is a round-trippable fenced `mermaid` code block.
   - **Reference** types keep their data in their own entity. In Markdown they appear as a `:::type{id=…}` directive plus a read-only preview, and they are edited only through dedicated commands and MCP tools. A Markdown write that omits a reference directive does not delete the entity.
   - **Inline references** (page link, section link, issue chip) store only the target id, plus the heading block id for section links. They render their display (title, key, status) from the target's current row, and project as `[text](nucleus://page/<id>#<block_id>)` or `[KEY](nucleus://issue/<id>)`. The converter resolves a written `PREFIX-N` or page path to an id on write.
+
+  An `htmlBlock` projects as `:::html{base64=<UTF-8 source>} … :::`, with the payload encoded losslessly. A normal fenced `html` code block remains a code block. Converters never execute the payload.
 
   A type without a registered projection fails the corpus test.
 
@@ -436,7 +438,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
 - **Rule:**
   - **Sessions:** a fresh session id is issued at sign-in. Sessions last 30 days, sliding, with a 14-day idle expiry. Every session is revoked when the password changes or the user is deactivated.
   - **CSRF:** a synchronizer token is required on `/api/v1/cmd/*`.
-  - **Headers:** HSTS whenever TLS is served. A Content-Security-Policy limits scripts, styles, fonts and connections to self; `img-src` allows self, `data:`, `blob:` and `https:`; `frame-src` allows only the video allowlist (AD-35).
+  - **Headers:** HSTS whenever TLS is served. A Content-Security-Policy limits scripts, styles, fonts and connections to self; `img-src` allows self, `data:`, `blob:` and `https:`; `frame-src` allows same-origin preview shells and the video allowlist (AD-35); the main script policy stays restricted to self.
   - **`/mcp`** validates `Origin` whenever it's present.
   - **Credentials:** access tokens are 256-bit random values prefixed `nuc_`, and are rejected outside the Authorization header. Passwords need at least 12 characters. The setup token lives in memory until root's password is set, and every route except setup returns `unavailable` until then.
 
@@ -463,7 +465,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
   - **Outbound calls:** the server makes none except ACME.
   - **External images:** only `https` URLs, loaded directly with `referrerpolicy=no-referrer`.
   - **Video:** embeds only from YouTube, Vimeo and Loom, as iframes; any other link stays a plain link.
-  - **Rendering:** content is rendered only from the tree through registered node views. No raw HTML from stored content reaches the DOM.
+  - **Rendering:** content is rendered only from the tree through registered node views. No raw HTML from stored content reaches the application DOM. HTML blocks run only on explicit preview in an opaque-origin iframe sandbox with scripts but no same-origin, top-navigation, forms, or popup permission. A separate preview-shell CSP allows scripts and external HTTP(S) resources without changing the application script policy. The shell contains no stored content; source arrives from an authorized editor. History displays source without executing it.
   - **Assets:** fonts and theme assets are self-hosted.
 
 ## Consistency Conventions

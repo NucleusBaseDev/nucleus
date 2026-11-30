@@ -183,8 +183,11 @@ func canonicalize(nodes []*Node) {
 				n.Content = nil // reads back as an empty paragraph
 			}
 		case ContentText:
-			for _, c := range n.Content {
-				c.Text = strings.ReplaceAll(strings.ReplaceAll(cleanString(c.Text), "\r\n", "\n"), "\r", "\n")
+			// HTML source is kept exactly, including carriage returns and NUL.
+			if n.Type != TypeHTMLBlock {
+				for _, c := range n.Content {
+					c.Text = strings.ReplaceAll(strings.ReplaceAll(cleanString(c.Text), "\r\n", "\n"), "\r", "\n")
+				}
 			}
 		default:
 			canonicalize(n.Content)

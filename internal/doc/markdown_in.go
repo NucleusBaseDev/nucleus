@@ -2,6 +2,7 @@ package doc
 
 import (
 	"bytes"
+	"encoding/base64"
 	"net/url"
 	"regexp"
 	"slices"
@@ -189,6 +190,20 @@ func (c *conv) deeper(convert func() []*Node) []*Node {
 // only its file id (the body is the read-only preview); an unknown
 // directive keeps its body.
 func (c *conv) directive(m *markerNode, body []ast.Node) []*Node {
+	if m.text == "html" {
+		if !strings.HasPrefix(m.attrs, "base64=") {
+			return c.nested(body)
+		}
+		source, err := base64.StdEncoding.Strict().DecodeString(strings.TrimPrefix(m.attrs, "base64="))
+		if err != nil || !utf8.Valid(source) {
+			return c.nested(body)
+		}
+		n := block(TypeHTMLBlock, nil)
+		if len(source) > 0 {
+			n.Content = []*Node{{Type: TypeText, Text: string(source)}}
+		}
+		return []*Node{n}
+	}
 	if m.text != TypeAttachment {
 		return c.nested(body)
 	}

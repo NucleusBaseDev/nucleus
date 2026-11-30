@@ -214,6 +214,18 @@ test.describe('browser-produced doc fixtures', () => {
     )
   })
 
+  test('HTML block', async ({ page }) => {
+    await build(page, 'html', async () => {
+      await slash(page, 'html')
+      await page.getByTestId('editor').locator('.nb-html pre').click()
+      await page.keyboard.type('<button>Run</button>')
+      await page.keyboard.press('Enter')
+      await page.keyboard.type('<script>run()</script>')
+      await page.keyboard.press('ControlOrMeta+Enter')
+      await page.keyboard.type('after HTML')
+    }, has('htmlBlock', 'after HTML'))
+  })
+
   test('callouts', async ({ page }) => {
     const k = page.keyboard
     await build(
