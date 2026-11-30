@@ -3,6 +3,33 @@ html {
   background: var(--backdrop-end);
 }
 
+/* Every application scroll surface shares the current theme. Keep the native
+ * width and hit area; individual panels may still reserve their own gutters. */
+* {
+  scrollbar-color: var(--control-border) var(--box);
+  scrollbar-width: auto;
+}
+
+/* Engines without the standard properties use the same theme tokens. */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar-track {
+    background: var(--box);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--control-border);
+    border: 2px solid var(--box);
+    border-radius: 6px;
+  }
+
+}
+
+@media (forced-colors: active) {
+  * {
+    scrollbar-color: auto;
+  }
+}
+
 html,
 body,
 #root {

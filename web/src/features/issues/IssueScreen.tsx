@@ -351,12 +351,12 @@ function Attributes({
   if (chips) {
     return (
       <>
-        <div className="attr-chips" role="group" aria-label="Attributes">
+        <AttributeChips>
           {statusControl}
           <span className="attr-chip">{type?.name ?? 'No type'}</span>
           <span className="attr-chip attr-faint">Priority: None</span>
           <span className="attr-chip attr-faint">Unassigned</span>
-        </div>
+        </AttributeChips>
         {statusError && (
           <p className="row-note row-error" data-testid="status-error">
             {statusError}
@@ -390,6 +390,38 @@ function Attributes({
         <span className="attr-label">Assignee</span>
         <span className="attr-value attr-faint">Unassigned</span>
       </div>
+    </div>
+  )
+}
+
+/** Show a persistent cue only while the row actually overflows, including on
+ * systems where overlay scrollbars disappear when idle. */
+function AttributeChips({ children }: { children: ReactNode }) {
+  const row = useRef<HTMLDivElement>(null)
+  const [edges, setEdges] = useState({ overflow: false, left: false, right: false })
+  useLayoutEffect(() => {
+    const el = row.current!
+    const measure = () => {
+      const overflow = el.scrollWidth > el.clientWidth
+      const next = { overflow, left: el.scrollLeft > 0.5, right: el.scrollWidth - el.clientWidth - el.scrollLeft > 0.5 }
+      setEdges((old) => old.overflow === next.overflow && old.left === next.left && old.right === next.right ? old : next)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    for (const child of el.children) observer.observe(child)
+    el.addEventListener('scroll', measure, { passive: true })
+    return () => { observer.disconnect(); el.removeEventListener('scroll', measure) }
+  }, [children])
+  const overflow = edges.overflow
+  return (
+    <div className="attr-chips-wrap">
+      <div ref={row} className="attr-chips" role="group" aria-label={overflow ? 'Attributes, scroll horizontally for more' : 'Attributes'} tabIndex={overflow ? 0 : undefined}>
+        {children}
+      </div>
+      <p className="attr-scroll-cue" aria-hidden="true" data-visible={overflow || undefined}>
+        {edges.left ? '← ' : ''}Scroll for more{edges.right ? ' →' : ''}
+      </p>
     </div>
   )
 }

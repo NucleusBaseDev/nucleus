@@ -12,6 +12,7 @@ const CONTROLS = [
   'summary',
   'iframe',
   '.nucleus-prose',
+  '.attr-chips',
   '.diff-formatted',
   ...['button', 'link', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'option', 'tab', 'radio', 'checkbox', 'switch', 'treeitem', 'textbox', 'combobox', 'slider'].map((role) => `[role="${role}"]`),
 ].join(', ')

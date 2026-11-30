@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
 import { cmd, enterEdit, firstOrg, isPhone, openRail, type Org } from './kb-helpers.ts'
+import { dot, settled } from './focus-helpers.ts'
 
 // Story 7 acceptance: projects with key prefixes, optimistic quick-add with
 // PREFIX-N keys, status changes with the completion celebration, and the
@@ -29,6 +30,79 @@ async function openProject(page: Page, org: Org, p: Project) {
 }
 
 test.describe('basic issues', () => {
+  test('scroll surfaces follow the theme and retain system colors in forced colors', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const p = await createProject(page.request, org, 'Scrollbar themes')
+    await openProject(page, org, p)
+    const content = page.locator('#content')
+    const colors: string[] = []
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => {
+        localStorage.setItem('nucleus.theme', value)
+        document.documentElement.dataset.theme = value
+      }, theme)
+      const style = await content.evaluate((el) => ({ color: getComputedStyle(el).scrollbarColor, width: getComputedStyle(el).scrollbarWidth }))
+      expect(style.color).not.toBe('auto')
+      expect(style.width).toBe('auto')
+      colors.push(style.color)
+    }
+    expect(colors[0]).not.toBe(colors[1])
+    await content.hover()
+    await expect.poll(() => content.evaluate((el) => getComputedStyle(el).scrollbarColor)).toBe(colors[1])
+    await page.mouse.down()
+    await expect.poll(() => content.evaluate((el) => getComputedStyle(el).scrollbarColor)).toBe(colors[1])
+    await page.mouse.up()
+    await page.emulateMedia({ forcedColors: 'active' })
+    await expect.poll(() => content.evaluate((el) => getComputedStyle(el).scrollbarColor)).toBe('auto')
+    await content.hover()
+    await expect.poll(() => content.evaluate((el) => getComputedStyle(el).scrollbarColor)).toBe('auto')
+    await page.mouse.down()
+    await expect.poll(() => content.evaluate((el) => getComputedStyle(el).scrollbarColor)).toBe('auto')
+    await page.mouse.up()
+  })
+
+  test('phone attribute chips remain scrollable and reachable', async ({ page }) => {
+    test.skip(!isPhone(page), 'Phone attribute row is only rendered on phones')
+    await page.setViewportSize({ width: 320, height: 700 })
+    const org = await firstOrg(page.request)
+    const p = await createProject(page.request, org, 'Attribute scrolling')
+    const issue = await createIssue(page.request, org, p, 'A narrow issue')
+    await page.goto(`/o/${org.orgId}/issue/${issue.key}`)
+    const chips = page.getByRole('group', { name: 'Attributes' })
+    await expect(chips).toBeVisible()
+    const before = await chips.evaluate((el) => ({ width: getComputedStyle(el).scrollbarWidth, client: el.clientWidth, scroll: el.scrollWidth }))
+    expect(before.width).not.toBe('none')
+    expect(before.scroll).toBeGreaterThan(before.client)
+    const cue = page.locator('.attr-scroll-cue')
+    await expect(cue).toBeVisible()
+    await expect(cue).toHaveText('Scroll for more →')
+    await page.keyboard.press('Tab')
+    await chips.focus()
+    await expect(chips).toBeFocused()
+    await settled(page)
+    await expect(dot(page)).toBeVisible()
+    await expect(dot(page)).toBeInViewport()
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(() => chips.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
+    await chips.evaluate((el) => { el.scrollLeft = el.scrollWidth })
+    expect(await chips.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
+    await expect(chips.getByText('Unassigned')).toBeInViewport()
+    await expect(cue).toHaveText('← Scroll for more')
+
+    // The cue and keyboard access survive even one pixel of overflow.
+    await page.setViewportSize({ width: 320 + before.scroll - before.client - 1, height: 700 })
+    await chips.evaluate((el) => { el.scrollLeft = 0 })
+    await expect.poll(() => chips.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(1)
+    await expect(cue).toBeVisible()
+    await expect(chips).toHaveAttribute('tabindex', '0')
+    await page.setViewportSize({ width: 550, height: 700 })
+    await expect(cue).toBeHidden()
+    await expect(chips).not.toHaveAttribute('tabindex', '0')
+    await page.setViewportSize({ width: 320, height: 700 })
+    await expect(cue).toBeVisible()
+    await expect(chips).toHaveAttribute('tabindex', '0')
+  })
+
   test('a project created from the rail dropdown gets its prefix and the five statuses', async ({ page }) => {
     const org = await firstOrg(page.request)
     await page.goto(`/o/${org.orgId}`)
