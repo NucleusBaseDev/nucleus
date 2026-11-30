@@ -158,7 +158,7 @@ export function ItemTitle({
           <>
             <textarea
               ref={field}
-              className={`${kind}-title-input`}
+              className={`${kind}-title-input resize-none`}
               aria-label={k.label}
               rows={1}
               aria-describedby={message ? errorId : undefined}

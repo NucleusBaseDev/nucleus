@@ -177,7 +177,7 @@ function QuickAdd({ ref, project }: { ref: RefObject<HTMLInputElement | null>; p
     ref.current?.focus()
   }
   return (
-    <form className="quick-add" onSubmit={submit} data-testid="quick-add-form">
+    <form noValidate className="quick-add" onSubmit={submit} data-testid="quick-add-form">
       <PlusIcon size={16} />
       <input
         ref={ref}
@@ -250,6 +250,7 @@ function IssueListRow({ issue, project, error, onStatus }: { issue: IssueRow; pr
       <div className="issue-row-line">
         {status && project.statuses && (
           <StatusMenu
+            triggerProps={{ className: 'status-btn', 'data-celebrate': celebrate ? '' : undefined, 'aria-label': `Status: ${status.name}, change status`, 'data-testid': 'status-button' }}
             statuses={project.statuses}
             current={issue.statusId}
             onChoose={(s) => {
@@ -257,9 +258,7 @@ function IssueListRow({ issue, project, error, onStatus }: { issue: IssueRow; pr
               changeStatus(issues, orgId, issue, project, s)
             }}
           >
-            <button type="button" className="status-btn" data-celebrate={celebrate ? '' : undefined} aria-label={`Status: ${status.name}, change status`} data-testid="status-button">
-              <StatusIcon category={status.category} label={null} />
-            </button>
+            <StatusIcon category={status.category} label={null} />
           </StatusMenu>
         )}
         {confirmed ? (

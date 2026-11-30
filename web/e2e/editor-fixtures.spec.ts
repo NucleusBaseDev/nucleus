@@ -196,7 +196,10 @@ test.describe('browser-produced doc fixtures', () => {
       'code',
       async () => {
         await slash(page, 'code')
-        await page.getByRole('combobox', { name: 'Code language' }).selectOption('go')
+        const language = page.getByRole('button', { name: 'Code language: Plain text' })
+        await language.click()
+        await page.getByRole('menuitemradio', { name: 'Go', exact: true }).click()
+        await expect(page.getByRole('button', { name: 'Code language: Go' })).toBeFocused()
         await page.getByTestId('editor').locator('pre').click()
         await k.type('func main() {')
         await k.press('Enter')
@@ -207,7 +210,7 @@ test.describe('browser-produced doc fixtures', () => {
         await k.press('ControlOrMeta+Enter')
         await k.type('after the code')
       },
-      has('after the code', '"language":"go"'),
+      has('func main()', 'after the code', '"language":"go"'),
     )
   })
 

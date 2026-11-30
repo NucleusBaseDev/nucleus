@@ -1,0 +1,17 @@
+{
+  "profile": "product-admin",
+  "sourceRoots": ["web/src"],
+  "canonicalMap": "UX-CONTRACT.md",
+  "requiredCapabilities": ["Select/Listbox", "Form", "Scrollbar", "CRUD"],
+  "ownership": { "Select/Listbox": "authored" },
+  "requiredCommands": ["lint", "test", "build", "e2e"],
+  "commands": {
+    "lint": "make lint",
+    "test": "make test",
+    "build": "make build",
+    "e2e": "make e2e"
+  },
+  "evidence": {
+    "failurePaths": "web/e2e/issues.spec.ts"
+  }
+}

@@ -322,7 +322,7 @@ img.ProseMirror-separator {
   padding: 0 var(--spacing-3);
 }
 
-.nb-ghost[aria-disabled='true'] {
+.nb-ghost:disabled {
   cursor: not-allowed;
   opacity: 0.42;
 }
@@ -480,8 +480,8 @@ img.ProseMirror-separator {
 .nb-code-lang {
   appearance: none;
   background: var(--accent-soft);
-  border: 0;
-  border-radius: var(--rounded-full);
+  border: 1px solid var(--control-border);
+  border-radius: var(--rounded-control);
   color: var(--accent-ink);
   cursor: pointer;
   font-family: var(--font-mono);
@@ -490,6 +490,46 @@ img.ProseMirror-separator {
   min-height: 22px;
   padding: 1px 10px;
   text-transform: uppercase;
+}
+
+button.nb-code-lang {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+  justify-content: space-between;
+  width: 150px;
+}
+
+.nb-language-menu {
+  background: var(--menu);
+  border: 1px solid var(--control-border);
+  border-radius: var(--rounded-control);
+  box-shadow: var(--shadow-menu);
+  box-sizing: border-box;
+  color: var(--ink);
+  max-height: min(300px, var(--radix-dropdown-menu-content-available-height));
+  overflow-x: hidden;
+  overflow-y: auto;
+  width: var(--radix-dropdown-menu-trigger-width);
+  z-index: 100;
+}
+
+.nb-language-option {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  font-size: var(--type-small-size);
+  gap: 4px;
+  justify-content: space-between;
+  min-height: 32px;
+  overflow: hidden;
+  padding: 4px 10px;
+}
+
+.nb-language-option[data-highlighted] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  outline: none;
 }
 
 /* Read-only: the language is a label, not a picker. */
@@ -833,6 +873,7 @@ span.nb-code-lang {
   border-radius: var(--rounded-menu);
   box-shadow: 0 0 0 1px var(--hairline);
   display: flex;
+  flex-wrap: wrap;
   gap: var(--spacing-3);
   padding: 10px 12px;
 }
@@ -1516,4 +1557,23 @@ span.nb-code-lang {
 
 .nb-table-scroll {
   max-width: 100%;
+}
+
+.nb-attachment-unavailable {
+  color: var(--muted);
+  flex-basis: 100%;
+  font-size: var(--type-small-size);
+  overflow-wrap: anywhere;
+}
+
+.nb-code-lang-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nb-language-option-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }

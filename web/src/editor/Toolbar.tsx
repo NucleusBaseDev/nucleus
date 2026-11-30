@@ -250,6 +250,7 @@ export function Toolbar({ editor, host, links = false }: { editor: Editor; host:
     >
       {linkMode ? (
         <form
+        noValidate
           className="nucleus-toolbar-link"
           onSubmit={(e) => {
             e.preventDefault()

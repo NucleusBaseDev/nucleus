@@ -30,6 +30,39 @@ async function openProject(page: Page, org: Org, p: Project) {
 }
 
 test.describe('basic issues', () => {
+  test('status menus support keyboard selection and return focus on dismissal', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const p = await createProject(page.request, org, 'Keyboard statuses')
+    const issue = await createIssue(page.request, org, p, 'Keyboard issue')
+    await openProject(page, org, p)
+    const row = rowOf(page, 'Keyboard issue')
+    const rowTrigger = row.getByTestId('status-button')
+    await rowTrigger.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('status-menu')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(rowTrigger).toBeFocused()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('End')
+    await expect(page.getByRole('menuitemradio', { name: 'Done' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(row).toHaveAttribute('data-category', 'done')
+
+    await page.goto(`/o/${org.orgId}/issue/${issue.key}`)
+    const detailTrigger = page.getByTestId('issue-status')
+    await expect(detailTrigger).toHaveAccessibleName('Status: Done, change status')
+    await detailTrigger.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('status-menu')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(detailTrigger).toBeFocused()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Home')
+    await expect(page.getByRole('menuitemradio', { name: 'Backlog' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(detailTrigger).toHaveAccessibleName('Status: Backlog, change status')
+  })
+
   test('scroll surfaces follow the theme and retain system colors in forced colors', async ({ page }) => {
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Scrollbar themes')

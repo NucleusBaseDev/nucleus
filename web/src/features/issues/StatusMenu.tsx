@@ -1,5 +1,5 @@
 import { DropdownMenu } from 'radix-ui'
-import type { ReactNode } from 'react'
+import type { ComponentPropsWithoutRef, ReactNode } from 'react'
 import type { StatusJSON } from '../../data/client'
 import { orderStatuses } from '../../data/issues'
 import { CheckIcon } from '../../ui/icons'
@@ -18,6 +18,7 @@ export function StatusMenu({
   onOpenChange,
   children,
   align = 'start',
+  triggerProps,
 }: {
   statuses: StatusJSON[]
   current: string
@@ -26,10 +27,11 @@ export function StatusMenu({
   onOpenChange?: (open: boolean) => void
   children: ReactNode
   align?: 'start' | 'end'
+  triggerProps: ComponentPropsWithoutRef<typeof DropdownMenu.Trigger> & { 'data-category'?: string; 'data-celebrate'?: string; 'data-testid'?: string }
 }) {
   return (
     <DropdownMenu.Root open={open} onOpenChange={onOpenChange}>
-      <DropdownMenu.Trigger asChild>{children}</DropdownMenu.Trigger>
+      <DropdownMenu.Trigger {...triggerProps}>{children}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="menu status-menu" align={align} sideOffset={4} data-testid="status-menu">
           <DropdownMenu.Label className="menu-label">Status</DropdownMenu.Label>

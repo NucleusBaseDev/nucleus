@@ -157,6 +157,7 @@ export function LinkPicker({ mode, links, initialQuery = '', sections = false, e
       </div>
       {/* A form, so a soft keyboard's Enter (Go) also picks: it submits even when no key event says Enter. */}
       <form
+        noValidate
         className="link-picker-form"
         onSubmit={(e) => {
           e.preventDefault()

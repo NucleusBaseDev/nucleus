@@ -18,10 +18,10 @@ export function AttachmentView({ node, editor, getPos, selected }: ReactNodeView
           <span className="nb-attachment-name">Attachment</span>
           <span className="nb-attachment-meta">{fileId ? `file ${fileId.slice(0, 8)}` : 'missing file'}</span>
         </span>
-        <button type="button" className="nb-ghost" aria-disabled="true" aria-describedby={why}>
+        <button type="button" className="nb-ghost" disabled aria-describedby={why}>
           Download
         </button>
-        <span id={why} className="nb-sr">
+        <span id={why} className="nb-attachment-unavailable">
           Downloads arrive with file uploads.
         </span>
       </div>

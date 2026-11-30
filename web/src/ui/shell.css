@@ -215,3 +215,8 @@ input:autofill {
   pointer-events: none;
   visibility: hidden;
 }
+
+/* Shared invariant for auto-growing text areas. */
+.resize-none {
+  resize: none;
+}

@@ -328,16 +328,9 @@ function Attributes({
   const celebrate = useCelebrating(issue.id)
   const type = project.types?.find((t) => t.id === issue.typeId)
   const statusControl = status && project.statuses && (
-    <StatusMenu statuses={project.statuses} current={issue.statusId} onChoose={onChoose} open={statusOpen} onOpenChange={setStatusOpen} align={chips ? 'start' : 'end'}>
-      <button
-        type="button"
-        className={chips ? 'attr-chip attr-status' : 'attr attr-button attr-status'}
-        data-category={status.category}
-        data-celebrate={celebrate ? '' : undefined}
-        aria-keyshortcuts="S"
-        aria-label={`Status: ${status.name}, change status`}
-        data-testid="issue-status"
-      >
+    <StatusMenu statuses={project.statuses} current={issue.statusId} onChoose={onChoose} open={statusOpen} onOpenChange={setStatusOpen} align={chips ? 'start' : 'end'}
+      triggerProps={{ className: chips ? 'attr-chip attr-status' : 'attr attr-button attr-status', 'data-category': status.category, 'data-celebrate': celebrate ? '' : undefined, 'aria-keyshortcuts': 'S', 'aria-label': `Status: ${status.name}, change status`, 'data-testid': 'issue-status' }}
+    >
         {!chips && <span className="attr-label">Status</span>}
         <span className="attr-value">
           <span className="status-glyph">
@@ -345,7 +338,6 @@ function Attributes({
           </span>
           {status.name}
         </span>
-      </button>
     </StatusMenu>
   )
   if (chips) {
