@@ -2,6 +2,50 @@ import { expect, test } from './test.ts'
 import { openRail } from './kb-helpers.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { createHash } from 'node:crypto'
+
+// Independent fingerprints of N, U, C, L, E, U, S from Inter Display Black
+// 4.001, verified against the source font. Do not derive these from the app.
+const NUCLEUS_GLYPHS = [
+  '596c4a8a4cc5a7bf6f950211cfe6bba202bb9219d28b0d90c2cbd2866956e8a1',
+  'd96784fd6dd7885df2e386e57d8abb8b7f3ae225addbd6d23ff98a35b9cc5452',
+  '3e73871521ab01a7ac646a0b145d7451bb65d7fee27942c147ce50e08e84440b',
+  '5cdf474be77754135aff94c16deab1f0f98f6fe7fc4e5f231001580cf0640ad6',
+  'f45c9414d79ba35a25e832c3bc5b3363b9a2e914a78224475153498b21bb4ff7',
+  'd96784fd6dd7885df2e386e57d8abb8b7f3ae225addbd6d23ff98a35b9cc5452',
+  '7da6aa3a3e09e44be3e9f8e245ac0e942ca2fc0a22a6b6fe5cb2497af3869253',
+]
+const fingerprint = (value: string) => createHash('sha256').update(value).digest('hex')
+
+function contrast(foreground: string, background: string) {
+  const luminance = (color: string) => {
+    const parts = color.match(/[\d.]+/g)
+    if (!parts || parts.length < 3) throw new Error(`Expected computed RGB color, got ${color}`)
+    const linear = parts.slice(0, 3).map((part) => {
+      const c = Number(part) / 255
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+  }
+  const a = luminance(foreground), b = luminance(background)
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+}
+
+// A gradient's computed backgroundColor is transparent. Test its opaque stops
+// and the extremes of each translucent glow, rather than treating it as black.
+function backgroundSamples(color: string, image: string): string[] {
+  if (image === 'none') return [color]
+  const colors = [...image.matchAll(/rgba?\([^)]*\)/g)].map(([value]) => {
+    const parts = value.match(/[\d.]+/g)!.map(Number)
+    return { rgb: parts.slice(0, 3), alpha: parts[3] ?? 1 }
+  })
+  let samples = colors.filter((item) => item.alpha === 1).map((item) => item.rgb)
+  if (!samples.length) throw new Error(`Gradient has no opaque color stop: ${image}`)
+  for (const overlay of colors.filter((item) => item.alpha > 0 && item.alpha < 1)) {
+    samples = samples.flatMap((base) => [base, base.map((channel, i) => channel * (1 - overlay.alpha) + overlay.rgb[i] * overlay.alpha)])
+  }
+  return samples.map((rgb) => `rgb(${rgb.join(', ')})`)
+}
 
 test('healthz answers ok', async ({ request }) => {
   const res = await request.get('/healthz')
@@ -66,14 +110,28 @@ test.describe('design foundation', () => {
     const lockup = page.getByRole('img', { name: 'Nucleus' }).first()
     await expect(lockup).toBeVisible()
     await expect(lockup.locator('path.logo-n')).toHaveCount(1)
-    await expect(lockup.locator('text.wordmark')).toHaveText('NUCLEUS')
+    const outlines = await lockup.locator('g.wordmark > path').evaluateAll((paths) => paths.map((path) => path.getAttribute('d') ?? ''))
+    expect(outlines.map(fingerprint)).toEqual(NUCLEUS_GLYPHS)
+    await expect(lockup.locator('g.wordmark')).toHaveAttribute('transform', /scale\([^ ,)]+\)$/)
+    await expect(lockup.locator('text')).toHaveCount(0)
     expect(await lockup.evaluate((svg) => {
       const outer = svg.getBoundingClientRect()
-      const text = svg.querySelector('text')!.getBoundingClientRect()
-      return text.left >= outer.left - 1 && text.right <= outer.right + 1 && text.top >= outer.top - 1 && text.bottom <= outer.bottom + 1
+      const wordmark = svg.querySelector('g.wordmark')!.getBoundingClientRect()
+      return wordmark.width > 0 && wordmark.height > 0 && wordmark.left >= outer.left - 1 && wordmark.right <= outer.right + 1 && wordmark.top >= outer.top - 1 && wordmark.bottom <= outer.bottom + 1
     })).toBe(true)
+    const themeFills: string[] = []
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => { document.documentElement.dataset.theme = value }, theme)
+      const [fill, background] = await lockup.evaluate((svg) => {
+        const surface = svg.closest('.rail, .frame-phone, .box') ?? document.querySelector('main')!
+        return [getComputedStyle(svg.querySelector('g.wordmark')!).fill, getComputedStyle(surface).backgroundColor]
+      })
+      expect(contrast(fill, background)).toBeGreaterThanOrEqual(4.5)
+      themeFills.push(fill)
+    }
+    expect(themeFills[0]).not.toBe(themeFills[1])
     await page.emulateMedia({ forcedColors: 'active' })
-    expect(await lockup.locator('text.wordmark').evaluate((el) => getComputedStyle(el).fill)).toBe(
+    expect(await lockup.locator('g.wordmark').evaluate((el) => getComputedStyle(el).fill)).toBe(
       await lockup.locator('path.logo-n').evaluate((el) => getComputedStyle(el).stroke),
     )
     expect(await lockup.locator('circle.logo-core').evaluate((el) => getComputedStyle(el).fill)).toBe(
@@ -87,17 +145,34 @@ test.describe('design foundation', () => {
     await page.setContent(readFileSync(mockup, 'utf8'))
     const lockups = page.locator('.rail > svg.svg-lockup, .login > svg.svg-lockup')
     await expect(lockups).toHaveCount(32)
+    await expect(page.locator('section.card .pan.d')).toHaveCount(8)
+    await expect(page.locator('section.card .pan.l')).toHaveCount(8)
+    await expect(page.locator('section.card .pan.d svg.svg-lockup')).toHaveCount(16)
+    await expect(page.locator('section.card .pan.l svg.svg-lockup')).toHaveCount(16)
+    const license = await page.locator('#inter-ofl-notice').evaluate((template) => (template as HTMLTemplateElement).content.textContent)
+    expect(license?.trim()).toBe(readFileSync(join(import.meta.dirname, '..', 'public', 'inter-OFL.txt'), 'utf8').trim())
     for (const lockup of await lockups.all()) {
       await expect(lockup).toHaveAttribute('aria-label', 'Nucleus')
       await expect(lockup.locator('g.mk')).toHaveCount(1)
-      await expect(lockup.locator('text.wm')).toHaveText('NUCLEUS')
+      const outlines = await lockup.locator('g.wm > path').evaluateAll((paths) => paths.map((path) => path.getAttribute('d') ?? ''))
+      expect(outlines.map(fingerprint)).toEqual(NUCLEUS_GLYPHS)
+      await expect(lockup.locator('g.wm')).toHaveAttribute('transform', /scale\([^ ,)]+\)$/)
+      await expect(lockup.locator('text')).toHaveCount(0)
       const fits = await lockup.evaluate((svg) => {
-        const text = svg.querySelector('text')!
+        const wordmark = svg.querySelector('g.wm')!
         const outer = svg.getBoundingClientRect()
-        const inner = text.getBoundingClientRect()
-        return inner.left >= outer.left - 1 && inner.right <= outer.right + 1 && inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1
+        const inner = wordmark.getBoundingClientRect()
+        return inner.width > 0 && inner.height > 0 && inner.left >= outer.left - 1 && inner.right <= outer.right + 1 && inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1
       })
       expect(fits).toBe(true)
+      const [fill, background, backgroundImage] = await lockup.evaluate((svg) => {
+        const surface = svg.closest('.rail') ?? svg.closest('.pan')!
+        const style = getComputedStyle(surface)
+        return [getComputedStyle(svg.querySelector('g.wm')!).fill, style.backgroundColor, style.backgroundImage]
+      })
+      for (const sample of backgroundSamples(background, backgroundImage)) {
+        expect(contrast(fill, sample)).toBeGreaterThanOrEqual(4.5)
+      }
       const referencesResolve = await lockup.evaluate((svg) => {
         const mark = svg.querySelector('g.mk')!
         if (!mark.querySelector('path, rect, circle, ellipse')) return false

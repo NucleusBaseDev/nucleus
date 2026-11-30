@@ -41,7 +41,13 @@ test.describe('first start', () => {
     await expect(page.getByTestId('branded-loader')).toBeVisible()
     const loaderLockup = page.getByTestId('branded-loader').locator('svg.lockup')
     await expect(loaderLockup).toHaveAttribute('aria-hidden', 'true')
-    await expect(loaderLockup.locator('text.wordmark')).toHaveText('NUCLEUS')
+    await expect(loaderLockup.locator('g.wordmark > path')).toHaveCount(7)
+    await expect(loaderLockup.locator('text')).toHaveCount(0)
+    expect(await loaderLockup.evaluate((svg) => {
+      const outer = svg.getBoundingClientRect()
+      const wordmark = svg.querySelector('g.wordmark')!.getBoundingClientRect()
+      return wordmark.width > 0 && wordmark.height > 0 && wordmark.left >= outer.left - 1 && wordmark.right <= outer.right + 1 && wordmark.top >= outer.top - 1 && wordmark.bottom <= outer.bottom + 1
+    })).toBe(true)
     await expect(loaderLockup.locator('.logo-core')).toHaveCSS('animation-name', 'branded-loader-core')
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await expect(loaderLockup.locator('.logo-core')).toHaveCSS('animation-name', 'none')
@@ -143,12 +149,13 @@ test.describe('sign-in', () => {
       await expect(loginLockup).toHaveCount(1)
       await expect(loginLockup).toHaveAttribute('aria-label', 'Nucleus')
       await expect(loginLockup.locator('path.logo-n')).toHaveCount(1)
-      await expect(loginLockup.locator('text.wordmark')).toHaveText('NUCLEUS')
+      await expect(loginLockup.locator('g.wordmark > path')).toHaveCount(7)
+      await expect(loginLockup.locator('text')).toHaveCount(0)
       if (await loginLockup.isVisible()) {
         expect(await loginLockup.evaluate((svg) => {
           const outer = svg.getBoundingClientRect()
-          const text = svg.querySelector('text')!.getBoundingClientRect()
-          return text.left >= outer.left - 1 && text.right <= outer.right + 1 && text.top >= outer.top - 1 && text.bottom <= outer.bottom + 1
+          const wordmark = svg.querySelector('g.wordmark')!.getBoundingClientRect()
+          return wordmark.width > 0 && wordmark.height > 0 && wordmark.left >= outer.left - 1 && wordmark.right <= outer.right + 1 && wordmark.top >= outer.top - 1 && wordmark.bottom <= outer.bottom + 1
         })).toBe(true)
       }
       await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()

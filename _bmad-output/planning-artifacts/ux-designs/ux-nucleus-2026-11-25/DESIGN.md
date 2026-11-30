@@ -592,7 +592,7 @@ components:
     sizes: 'rail 22px, wizard header 22px, login lockup 32px, loader 36px'
     min-size: '16px (mark alone, standard stroke); below 16px use the app-icon tile'
     clear-space: '0.25 × mark size on every side (≥ 4px); 0.4 × mark size between mark and wordmark, except the branded loader uses {spacing.3}'
-    lockup-rendering: 'mark and wordmark share one SVG; expose one Nucleus accessible name, or hide the whole lockup when decorative'
+    lockup-rendering: 'mark and wordmark share one SVG; NUCLEUS lettering is outlined vector paths rather than SVG text, with one accessible Nucleus name or the whole lockup hidden when decorative; outlines derive from Inter Display Black under SIL OFL 1.1 (web/public/inter-OFL.txt)'
     mono: 'single color (currentColor) allowed only where gradient is impossible (print, system tray); halo off'
   app-icon:                         # progressive web app (PWA) / touch icon and favicon
     tile: 'squircle M24 0 C42 0 48 6 48 24 S42 48 24 48 0 42 0 24 6 0 24 0 Z on a 48u grid'

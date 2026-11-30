@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { WORDMARK_ADVANCE, WORDMARK_EM, WORDMARK_GLYPHS, WORDMARK_HEIGHT } from './wordmark'
 import './logo.css'
 
 /** The Core N is shared by the stand-alone mark and every SVG lockup. */
@@ -50,9 +51,8 @@ export function Logo({ size = 22, label, className }: { size?: number; label?: s
 type LockupVariant = 'standard' | 'login' | 'loader'
 
 /**
- * One accessible vector containing the mark and wordmark. The wordmark width
- * matches the established title face at each size; textLength keeps the entire
- * word inside its viewBox with system-font fallbacks on different platforms.
+ * One accessible vector containing the mark and outlined wordmark. The paths
+ * are independent of installed fonts and keep their established proportions.
  */
 export function Lockup({ size = 22, variant = 'standard', className, decorative = false }: {
   size?: number
@@ -62,7 +62,11 @@ export function Lockup({ size = 22, variant = 'standard', className, decorative 
 }) {
   const gap = variant === 'login' ? 13 : variant === 'loader' ? 12 : size * 0.4
   const textWidth = variant === 'login' ? 104 : variant === 'loader' ? 135 : 72
+  const fontSize = variant === 'login' ? 19 : variant === 'loader' ? 24 : 13.5
   const width = size + gap + textWidth
+  const scale = fontSize / WORDMARK_EM
+  const tracking = (textWidth / scale - WORDMARK_ADVANCE) / (WORDMARK_GLYPHS.length - 1)
+  const wordmarkY = (size - WORDMARK_HEIGHT * scale) / 2
   return (
     <svg
       className={['logo', 'lockup', `lockup-${variant}`, className].filter(Boolean).join(' ')}
@@ -74,7 +78,11 @@ export function Lockup({ size = 22, variant = 'standard', className, decorative 
       data-testid="logo-mark"
     >
       <g transform={`scale(${size / 48})`}><LogoGlyph /></g>
-      <text className="wordmark" x={size + gap} y={size / 2} dominantBaseline="central" textLength={textWidth} lengthAdjust="spacing">NUCLEUS</text>
+      <g className="wordmark" transform={`translate(${size + gap} ${wordmarkY}) scale(${scale})`}>
+        {WORDMARK_GLYPHS.map((glyph, index) => (
+          <path key={index} d={glyph.path} transform={`translate(${glyph.origin + index * tracking} 0)`} />
+        ))}
+      </g>
     </svg>
   )
 }

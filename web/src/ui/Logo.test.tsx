@@ -55,17 +55,21 @@ describe('Logo', () => {
     expect(lockup.tagName.toLowerCase()).toBe('svg')
     expect(container.querySelectorAll('svg')).toHaveLength(1)
     expect(lockup.querySelector('.logo-n')).toBeTruthy()
-    const wordmark = lockup.querySelector('text')!
-    expect(wordmark.textContent).toBe('NUCLEUS')
-    expect(Number(wordmark.getAttribute('x'))).toBeCloseTo(32 * 1.4)
+    const wordmark = lockup.querySelector('g.wordmark')!
+    expect(wordmark.querySelectorAll('path')).toHaveLength(7)
+    expect([...wordmark.querySelectorAll('path')].every((path) => !!path.getAttribute('d'))).toBe(true)
+    expect(wordmark.getAttribute('transform')).toMatch(/^translate\(44\.8 /)
+    expect(wordmark.getAttribute('transform')).toMatch(/scale\([^ ,)]+\)$/)
+    expect(lockup.querySelector('text')).toBeNull()
   })
 
   it('keeps login and loader sizes distinct and can hide a decorative lockup', () => {
     const { container } = render(<><Lockup size={32} variant="login" /><Lockup size={36} variant="loader" decorative /></>)
     const lockups = container.querySelectorAll('svg')
     expect(lockups).toHaveLength(2)
-    expect(lockups[0].querySelector('text')!.getAttribute('x')).toBe('45')
-    expect(lockups[1].querySelector('text')!.getAttribute('x')).toBe('48')
+    expect(lockups[0].querySelector('g.wordmark')!.getAttribute('transform')).toMatch(/^translate\(45 /)
+    expect(lockups[1].querySelector('g.wordmark')!.getAttribute('transform')).toMatch(/^translate\(48 /)
+    expect([...lockups].every((svg) => !svg.querySelector('text'))).toBe(true)
     expect(lockups[1].getAttribute('aria-hidden')).toBe('true')
     expect(screen.getAllByRole('img', { name: 'Nucleus' })).toHaveLength(1)
   })
