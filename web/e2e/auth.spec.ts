@@ -39,6 +39,13 @@ test.describe('first start', () => {
 
     // Step change: the branded loader in the box, then step 2 with focus on its heading.
     await expect(page.getByTestId('branded-loader')).toBeVisible()
+    const loaderLockup = page.getByTestId('branded-loader').locator('svg.lockup')
+    await expect(loaderLockup).toHaveAttribute('aria-hidden', 'true')
+    await expect(loaderLockup.locator('text.wordmark')).toHaveText('NUCLEUS')
+    await expect(loaderLockup.locator('.logo-core')).toHaveCSS('animation-name', 'branded-loader-core')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(loaderLockup.locator('.logo-core')).toHaveCSS('animation-name', 'none')
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
     const orgHeading = page.getByRole('heading', { name: 'Name your first organization' })
     await expect(orgHeading).toBeFocused()
     await expect(page.locator('[aria-current="step"]')).toContainText('Organization')
@@ -132,6 +139,18 @@ test.describe('sign-in', () => {
       await page.goto(freshRoot.baseURL + '/')
       await expect(page).toHaveURL(/\/login$/)
       await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
+      const loginLockup = page.locator('.login-lockup > svg')
+      await expect(loginLockup).toHaveCount(1)
+      await expect(loginLockup).toHaveAttribute('aria-label', 'Nucleus')
+      await expect(loginLockup.locator('path.logo-n')).toHaveCount(1)
+      await expect(loginLockup.locator('text.wordmark')).toHaveText('NUCLEUS')
+      if (await loginLockup.isVisible()) {
+        expect(await loginLockup.evaluate((svg) => {
+          const outer = svg.getBoundingClientRect()
+          const text = svg.querySelector('text')!.getBoundingClientRect()
+          return text.left >= outer.left - 1 && text.right <= outer.right + 1 && text.top >= outer.top - 1 && text.bottom <= outer.bottom + 1
+        })).toBe(true)
+      }
       await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
       await expect(page.getByText('Sign in to continue')).toBeVisible()
       await expect(page.getByRole('radiogroup', { name: 'Theme' })).toBeVisible()

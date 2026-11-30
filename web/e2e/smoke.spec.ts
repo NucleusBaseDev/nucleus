@@ -1,5 +1,7 @@
 import { expect, test } from './test.ts'
 import { openRail } from './kb-helpers.ts'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 test('healthz answers ok', async ({ request }) => {
   const res = await request.get('/healthz')
@@ -61,7 +63,58 @@ test.describe('design foundation', () => {
 
   test('the frame shows the Core N lockup', async ({ page }) => {
     await page.goto('/')
-    await expect(page.getByTestId('logo-mark').first()).toBeVisible()
+    const lockup = page.getByRole('img', { name: 'Nucleus' }).first()
+    await expect(lockup).toBeVisible()
+    await expect(lockup.locator('path.logo-n')).toHaveCount(1)
+    await expect(lockup.locator('text.wordmark')).toHaveText('NUCLEUS')
+    expect(await lockup.evaluate((svg) => {
+      const outer = svg.getBoundingClientRect()
+      const text = svg.querySelector('text')!.getBoundingClientRect()
+      return text.left >= outer.left - 1 && text.right <= outer.right + 1 && text.top >= outer.top - 1 && text.bottom <= outer.bottom + 1
+    })).toBe(true)
+    await page.emulateMedia({ forcedColors: 'active' })
+    expect(await lockup.locator('text.wordmark').evaluate((el) => getComputedStyle(el).fill)).toBe(
+      await lockup.locator('path.logo-n').evaluate((el) => getComputedStyle(el).stroke),
+    )
+    expect(await lockup.locator('circle.logo-core').evaluate((el) => getComputedStyle(el).fill)).toBe(
+      await lockup.locator('path.logo-n').evaluate((el) => getComputedStyle(el).stroke),
+    )
+    await expect(lockup.locator('circle.logo-halo')).toHaveCSS('display', 'none')
+  })
+
+  test('all logo reference lockups contain the mark and wordmark in one SVG', async ({ page }) => {
+    const mockup = join(import.meta.dirname, '..', '..', '_bmad-output', 'planning-artifacts', 'ux-designs', 'ux-nucleus-2026-11-25', 'mockups', 'logo-n-options.html')
+    await page.setContent(readFileSync(mockup, 'utf8'))
+    const lockups = page.locator('.rail > svg.svg-lockup, .login > svg.svg-lockup')
+    await expect(lockups).toHaveCount(32)
+    for (const lockup of await lockups.all()) {
+      await expect(lockup).toHaveAttribute('aria-label', 'Nucleus')
+      await expect(lockup.locator('g.mk')).toHaveCount(1)
+      await expect(lockup.locator('text.wm')).toHaveText('NUCLEUS')
+      const fits = await lockup.evaluate((svg) => {
+        const text = svg.querySelector('text')!
+        const outer = svg.getBoundingClientRect()
+        const inner = text.getBoundingClientRect()
+        return inner.left >= outer.left - 1 && inner.right <= outer.right + 1 && inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1
+      })
+      expect(fits).toBe(true)
+      const referencesResolve = await lockup.evaluate((svg) => {
+        const mark = svg.querySelector('g.mk')!
+        if (!mark.querySelector('path, rect, circle, ellipse')) return false
+        return [...mark.querySelectorAll('*')].every((element) => {
+          const style = getComputedStyle(element)
+          const values = [element.getAttribute('mask'), element.getAttribute('clip-path'), style.fill, style.stroke]
+          return values.every((value) => {
+            const id = value?.match(/url\(["']?#([^"')]+)["']?\)/)?.[1]
+            return !id || !!document.getElementById(id)
+          })
+        })
+      })
+      expect(referencesResolve).toBe(true)
+    }
+    expect(await page.locator('.pan.l .wm').first().evaluate((el) => getComputedStyle(el).fill)).not.toBe(
+      await page.locator('.pan.d .wm').first().evaluate((el) => getComputedStyle(el).fill),
+    )
   })
 
   test('the frame margin applies on desktop and not on the phone layout', async ({ page }, info) => {

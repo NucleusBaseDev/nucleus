@@ -12,17 +12,6 @@
   gap: var(--spacing-3);
 }
 
-.branded-loader-wordmark {
-  color: var(--ink-title);
-  font-family: var(--font-title);
-  font-size: var(--type-loader-wordmark-size);
-  font-weight: var(--type-loader-wordmark-weight);
-  letter-spacing: var(--type-loader-wordmark-tracking);
-  line-height: var(--type-loader-wordmark-line);
-  margin-right: calc(-1 * var(--type-loader-wordmark-tracking));
-  text-transform: uppercase;
-}
-
 .branded-loader-line {
   background: var(--hairline-strong);
   border-radius: 2px;

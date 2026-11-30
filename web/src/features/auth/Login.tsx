@@ -8,7 +8,7 @@ import { announce } from '../../ui/announce'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { requestHeadingFocus } from '../../ui/focus'
 import { KnowIcon, LockIcon, PlanIcon, TrackIcon, UserIcon } from '../../ui/icons'
-import { Logo } from '../../ui/Logo'
+import { Lockup } from '../../ui/Logo'
 import { ThemeSwitch } from '../../ui/ThemeSwitch'
 import { copy, lockoutSentence, lockoutValue } from './copy'
 import { ErrorSlot, Field } from './Field'
@@ -138,8 +138,7 @@ export function LoginPage() {
       <div className="login" inert={transitioning || undefined}>
         <section className="login-hero" aria-label="Nucleus">
           <div className="login-lockup">
-            <Logo size={32} />
-            <span className="login-wordmark-small">Nucleus</span>
+            <Lockup size={32} variant="login" />
           </div>
           <p className="login-eyebrow">Your work has a home</p>
           <h1 className="login-headline">

@@ -591,7 +591,8 @@ components:
     mark-shadow: 'light drop-shadow 0 1.5u 2u jade 32%; dark 0 0 2.5u mint 38% (in mark units, so it scales with size)'
     sizes: 'rail 22px, wizard header 22px, login lockup 32px, loader 36px'
     min-size: '16px (mark alone, standard stroke); below 16px use the app-icon tile'
-    clear-space: '0.25 × mark size on every side (≥ 4px); 0.4 × mark size between mark and wordmark in lockups'
+    clear-space: '0.25 × mark size on every side (≥ 4px); 0.4 × mark size between mark and wordmark, except the branded loader uses {spacing.3}'
+    lockup-rendering: 'mark and wordmark share one SVG; expose one Nucleus accessible name, or hide the whole lockup when decorative'
     mono: 'single color (currentColor) allowed only where gradient is impossible (print, system tray); halo off'
   app-icon:                         # progressive web app (PWA) / touch icon and favicon
     tile: 'squircle M24 0 C42 0 48 6 48 24 S42 48 24 48 0 42 0 24 6 0 24 0 Z on a 48u grid'
@@ -707,7 +708,7 @@ NUCLEUS is a place where your work lives. The brand line is **"Your work has a h
 
 The style blends two directions. **Jade Precise** gives the structure: neutral hairlines, monospaced issue keys and dates, jade used only where something is live. **Core Glow** gives the temperament: heavy, tight display titles, an elevated rounded content box floating over a tinted room, pill chips with a soft ring, glow on primary actions, and a giant faded NUCLEUS wordmark in the corner of Today. Light mode is **L1 Mist**—Jade Precise poured into a pale mint room with two soft glows and white boxes on jade-tinted shadows. Dark mode is **Nucleus Dark**—mint on a neutral near-black room (a refined blend of the Deeper (N1) and Obsidian (N4) presets) with elevated neutral boxes. Bright **special glow** (both modes) sits only on primary calls to action (CTAs), quick-add, the completion tick and celebration; everything else glows subtly. One structure, one token set; only values differ between modes.
 
-Wordmark: uppercase **NUCLEUS**, set in `{typography.wordmark}` beside the mark. The name is not yet cleared for availability or trademark.
+Wordmark: uppercase **NUCLEUS**, set in `{typography.wordmark}` beside the mark. Each combined brand lockup uses one SVG as specified by `components.logo-mark.lockup-rendering`, including the rail, login, wizard and loader variants. The name is not yet cleared for availability or trademark.
 
 **Logo — Core N** (`logo-mark`; rendered in every `mockups/key-*.html`, app icon in `mockups/key-login.html` §7). A rounded single-stroke **N** whose diagonal runs through a **glowing center dot** held in a small gap: the core of your work.
 - **Color rule.** Always the **mint gradient + glowing core, at every size**; glows are set in mark units, so they scale with the mark. Single color only where a gradient is impossible.

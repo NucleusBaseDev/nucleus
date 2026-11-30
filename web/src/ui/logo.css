@@ -47,18 +47,27 @@
 }
 
 .lockup {
-  align-items: center;
-  display: inline-flex;
+  display: block;
 }
 
 .wordmark {
-  color: var(--ink-title);
+  fill: var(--ink-title);
   font-family: var(--font-title);
   font-size: var(--type-wordmark-size);
   font-weight: var(--type-wordmark-weight);
   letter-spacing: var(--type-wordmark-tracking);
-  line-height: 1;
-  text-transform: uppercase;
+}
+
+.lockup-login .wordmark {
+  font-size: var(--type-wordmark-login-size);
+  font-weight: var(--type-wordmark-login-weight);
+  letter-spacing: var(--type-wordmark-login-tracking);
+}
+
+.lockup-loader .wordmark {
+  font-size: var(--type-loader-wordmark-size);
+  font-weight: var(--type-loader-wordmark-weight);
+  letter-spacing: var(--type-loader-wordmark-tracking);
 }
 
 /* Forced colors: single-color mark (logo-mark.mono), halo and glow off. */
@@ -74,5 +83,9 @@
 
   .logo-halo {
     display: none;
+  }
+
+  .wordmark {
+    fill: CanvasText;
   }
 }

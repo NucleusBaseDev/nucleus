@@ -174,16 +174,6 @@
   margin-bottom: 56px;
 }
 
-.login-wordmark-small {
-  color: var(--ink-title);
-  font-family: var(--font-title);
-  font-size: var(--type-wordmark-login-size);
-  font-weight: var(--type-wordmark-login-weight);
-  letter-spacing: var(--type-wordmark-login-tracking);
-  line-height: 1;
-  text-transform: uppercase;
-}
-
 .login-eyebrow {
   color: var(--accent-ink);
   font-size: var(--type-label-caps-size);

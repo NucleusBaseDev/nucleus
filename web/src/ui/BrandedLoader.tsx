@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { announce } from './announce'
-import { Logo } from './Logo'
+import { Lockup } from './Logo'
 import './loader.css'
 
 /**
@@ -16,8 +16,7 @@ export function BrandedLoader() {
   return (
     <div className="branded-loader" data-testid="branded-loader" aria-hidden="true">
       <div className="branded-loader-lockup">
-        <Logo size={36} className="branded-loader-mark" />
-        <span className="branded-loader-wordmark">Nucleus</span>
+        <Lockup size={36} variant="loader" className="branded-loader-mark" decorative />
       </div>
       <div className="branded-loader-line">
         <i />

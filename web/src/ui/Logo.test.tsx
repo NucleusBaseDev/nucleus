@@ -30,11 +30,12 @@ describe('Logo', () => {
     const { container } = render(
       <>
         <Logo />
-        <Logo />
+        <Lockup />
+        <Lockup size={32} variant="login" />
       </>,
     )
     const ids = [...container.querySelectorAll('linearGradient, mask')].map((el) => el.id)
-    expect(new Set(ids).size).toBe(4)
+    expect(new Set(ids).size).toBe(6)
     for (const svg of container.querySelectorAll('svg')) {
       const mask = svg.querySelector('mask')!.id
       const grad = svg.querySelector('linearGradient')!.id
@@ -48,11 +49,24 @@ describe('Logo', () => {
     expect(screen.getByRole('img', { name: 'NUCLEUS' })).toBeTruthy()
   })
 
-  it('lockup keeps the clear space in mark units', () => {
+  it('combines the mark and accessible wordmark in one SVG with the established spacing', () => {
     const { container } = render(<Lockup size={32} />)
-    const lockup = container.querySelector<HTMLElement>('.lockup')!
-    expect(lockup.style.gap).toBe('12.8px')
-    expect(lockup.style.padding).toBe('')
-    expect(lockup.textContent).toBe('Nucleus')
+    const lockup = screen.getByRole('img', { name: 'Nucleus' })
+    expect(lockup.tagName.toLowerCase()).toBe('svg')
+    expect(container.querySelectorAll('svg')).toHaveLength(1)
+    expect(lockup.querySelector('.logo-n')).toBeTruthy()
+    const wordmark = lockup.querySelector('text')!
+    expect(wordmark.textContent).toBe('NUCLEUS')
+    expect(Number(wordmark.getAttribute('x'))).toBeCloseTo(32 * 1.4)
+  })
+
+  it('keeps login and loader sizes distinct and can hide a decorative lockup', () => {
+    const { container } = render(<><Lockup size={32} variant="login" /><Lockup size={36} variant="loader" decorative /></>)
+    const lockups = container.querySelectorAll('svg')
+    expect(lockups).toHaveLength(2)
+    expect(lockups[0].querySelector('text')!.getAttribute('x')).toBe('45')
+    expect(lockups[1].querySelector('text')!.getAttribute('x')).toBe('48')
+    expect(lockups[1].getAttribute('aria-hidden')).toBe('true')
+    expect(screen.getAllByRole('img', { name: 'Nucleus' })).toHaveLength(1)
   })
 })
