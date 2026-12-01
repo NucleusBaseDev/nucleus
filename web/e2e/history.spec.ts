@@ -288,8 +288,6 @@ test('opening a saved version stops live HTML previews on pages and issues', asy
 
   for (const url of [`/o/${org.orgId}/page/${pageId}`, `/o/${org.orgId}/issue/${issue.key}`]) {
     await page.goto(url)
-    const editor = page.getByTestId('editor')
-    await editor.getByRole('button', { name: 'Run preview' }).click()
     const frame = page.frameLocator('iframe[title="HTML preview"]')
     await frame.locator('button').click()
     await expect(frame.locator('button')).toHaveText('ran')
@@ -299,6 +297,7 @@ test('opening a saved version stops live HTML previews on pages and issues', asy
     await expect(version).toBeVisible()
     await expect(page.locator('iframe[title="HTML preview"]')).toHaveCount(0)
     await expect(version.getByRole('button', { name: /preview/i })).toHaveCount(0)
+    await expect(version.getByTestId('editor-diff')).toContainText(source)
     await showPreview(page)
     await expect(version.getByTestId('editor-readonly')).toContainText(source)
     await expect(version.getByRole('button', { name: 'Run preview' })).toHaveCount(0)

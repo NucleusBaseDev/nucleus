@@ -88,6 +88,7 @@ func New(cfg Config) nethttp.Handler {
 addEventListener('message', function receive(event) {
   if (event.source !== parent || !event.data || typeof event.data.source !== 'string') return;
   removeEventListener('message', receive);
+  parent.postMessage('nucleus-html-preview-ready', '*');
   document.open(); document.write(event.data.source); document.close();
 });
 </script></body></html>`))

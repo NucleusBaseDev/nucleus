@@ -66,6 +66,8 @@ The stored tree remains limited to 2 MiB. Markdown writes allow 4 MiB to accommo
 
 ## Spec Change Log
 
+- Follow-up FEN-31 read-only behavior: live page and issue views automatically render HTML in the existing sandbox; edit mode retains explicit preview controls. Saved-version previews and diffs remain inert source.
+
 ## Review Triage Log
 
 - **Fixed:** Preserve the bodies of malformed or unrecognized HTML directives; cover large HTML Markdown and MCP round trips; preserve HTML-block type and fresh IDs on clipboard paste.

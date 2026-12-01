@@ -16,4 +16,4 @@ Issue creation and status changes use the issue data hooks, show pending states,
 
 ### Interactive HTML blocks
 
-Pages and issue descriptions share an HTML block. Its source is edited and saved like other blocks; Run preview explicitly opens an isolated preview, Refresh preview runs the latest source, and Close preview stops it. The preview can run scripts and request external resources, as stated beside the source. History views show source without executing it. Block handles provide move and delete actions.
+Pages and issue descriptions share an HTML block. Its source is edited and saved like other blocks; in edit mode, Run preview explicitly opens an isolated preview, Refresh preview runs the latest source, and Close preview stops it. In live read mode the current HTML renders automatically, with source and editing controls hidden. Both previews can run scripts and request external resources, so opening a page or issue may contact external services. History previews and diffs show source without executing it. Block handles provide move and delete actions in edit mode.

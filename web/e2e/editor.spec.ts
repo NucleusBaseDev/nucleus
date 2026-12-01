@@ -2,6 +2,7 @@ import type { Locator } from '@playwright/test'
 import { expect, test, type Page } from './test.ts'
 import { BLOCK_ID_RE, blockIds, focusEnd, openEditor, savedDoc, slash, textOf, type Doc, type Node } from './editor-helpers.ts'
 import { SAMPLE_DOC } from './sample-doc.ts'
+import { enterEdit } from './kb-helpers.ts'
 
 const para = (text: string): Node => ({ type: 'paragraph', content: [{ type: 'text', text }] })
 const code = (text: string): Node => ({ type: 'codeBlock', attrs: { language: '' }, content: [{ type: 'text', text }] })
@@ -67,12 +68,99 @@ test.describe('editor', () => {
     await expect(page.locator('iframe[title="HTML preview"]')).toHaveCount(0)
     await expect.poll(() => cookie).toBe('')
     await expect(page.locator('body')).not.toHaveAttribute('data-compromised', 'yes')
+    cookie = 'not observed'
     await page.reload()
-    await expect(page.getByTestId('editor').locator('.nb-html pre')).toHaveText(source)
-    await page.getByTestId('editor').getByRole('button', { name: 'Run preview' }).click()
+    const readBlock = page.getByTestId('editor').locator('.nb-html')
+    await expect(readBlock.locator('pre')).toBeHidden()
+    await expect(readBlock.locator('pre')).toHaveAttribute('aria-hidden', 'true')
+    await expect(readBlock.getByRole('button', { name: /preview/i })).toHaveCount(0)
+    await expect(frame.locator('body')).toHaveAttribute('data-parent-blocked', 'yes')
+    await expect(frame.locator('body')).toHaveAttribute('data-top-blocked', 'yes')
+    await expect(frame.locator('body')).toHaveAttribute('data-external', 'loaded')
+    await expect.poll(() => cookie).toBe('')
     const readonlyButton = page.frameLocator('iframe[title="HTML preview"]').locator('#go')
     await readonlyButton.click()
     await expect(readonlyButton).toHaveText('clicked')
+    await enterEdit(page)
+    await expect(readBlock.locator('pre')).toHaveText(source)
+    await expect(page.locator('iframe[title="HTML preview"]')).toHaveCount(0)
+    await readBlock.locator('pre').click()
+    await readBlock.locator('pre code').evaluate((code) => {
+      const range = document.createRange()
+      range.selectNodeContents(code)
+      range.collapse(false)
+      window.getSelection()?.removeAllRanges()
+      window.getSelection()?.addRange(range)
+    })
+    await page.keyboard.insertText('<p>Latest source</p>')
+    const latest = `${source}<p>Latest source</p>`
+    const updated = await savedDoc(page, (d) => d.content.some((n) => n.type === 'htmlBlock' && textOf(n) === latest))
+    expect(updated.content.find((n) => n.type === 'htmlBlock')?.attrs?.id).toBe(saved.content.find((n) => n.type === 'htmlBlock')?.attrs?.id)
+    await page.getByTestId('edit-toggle').click()
+    await expect(frame.getByText('Latest source')).toBeVisible()
+    await enterEdit(page)
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect(readBlock.locator('pre')).toHaveText(source)
+    await page.keyboard.press('ControlOrMeta+Shift+z')
+    await expect(readBlock.locator('pre')).toHaveText(latest)
+    await page.getByTestId('edit-toggle').click()
+    await expect(frame.getByText('Latest source')).toBeVisible()
+    await page.reload()
+    await expect(frame.getByText('Latest source')).toBeVisible()
+    await enterEdit(page)
+    await expect(readBlock.locator('pre')).toHaveText(latest)
+  })
+
+  test('HTML read preview replaces an edit preview when their keys collide', async ({ page }) => {
+    const editor = await openEditor(page, doc({ type: 'htmlBlock', content: [{ type: 'text', text: 'Old preview' }] }))
+    const block = editor.locator('.nb-html')
+    await block.getByRole('button', { name: 'Run preview' }).click()
+    const frame = page.frameLocator('iframe[title="HTML preview"]')
+    await expect(frame.locator('body')).toHaveText('Old preview')
+    await block.locator('pre').click()
+    await block.locator('pre code').evaluate((code) => {
+      const range = document.createRange()
+      range.selectNodeContents(code)
+      window.getSelection()?.removeAllRanges()
+      window.getSelection()?.addRange(range)
+    })
+    await page.keyboard.insertText('1')
+    await expect(block.locator('pre')).toHaveText('1')
+    await page.getByTestId('edit-toggle').click()
+    await expect(frame.locator('body')).toHaveText('1')
+  })
+
+  test('HTML can measure its viewport during initialization', async ({ page }) => {
+    const source = `<body><script>document.body.dataset.viewport = window.innerWidth + 'x' + window.innerHeight</script></body>`
+    await openEditor(page, doc({ type: 'htmlBlock', content: [{ type: 'text', text: source }] }))
+    await page.getByTestId('edit-toggle').click()
+    const body = page.frameLocator('iframe[title="HTML preview"]').locator('body')
+    await expect(body).toHaveAttribute('data-viewport', /^[1-9]\d*x[1-9]\d*$/)
+  })
+
+  test('empty HTML is compact and a failed shell can be retried', async ({ page }) => {
+    const editor = await openEditor(page, doc({ type: 'htmlBlock' }))
+    const block = editor.locator('.nb-html')
+    await page.getByTestId('edit-toggle').click()
+    await expect(block.getByText('Empty HTML block')).toBeVisible()
+    await expect(page.locator('iframe[title="HTML preview"]')).toHaveCount(0)
+    await enterEdit(page)
+    await block.locator('pre').click()
+    await page.keyboard.insertText('<p>Recovered</p>')
+    let failed = false
+    await page.route('**/html-preview', (route) => {
+      if (!failed) {
+        failed = true
+        return route.fulfill({ status: 503, body: 'unavailable' })
+      }
+      return route.continue()
+    })
+    await page.getByTestId('edit-toggle').click()
+    await expect(block.getByRole('alert')).toContainText('HTML could not load.', { timeout: 8000 })
+    await expect(page.locator('iframe[title="HTML preview"]')).toHaveCount(0)
+    await block.getByRole('button', { name: 'Retry' }).click()
+    await expect(page.frameLocator('iframe[title="HTML preview"]').getByText('Recovered')).toBeVisible()
+    await expect(block.getByRole('alert')).toHaveCount(0)
   })
 
   test('HTML source retains line breaks and supports undo', async ({ page }) => {

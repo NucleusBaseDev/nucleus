@@ -1583,6 +1583,9 @@ span.nb-code-lang {
   max-height: 360px;
   overflow: auto;
 }
+.nucleus-editor .nb-html[data-automatic] .nb-code-body {
+  display: none;
+}
 .nucleus-editor .nb-html-help {
   margin: 0;
   padding: 0 12px 8px;
@@ -1604,4 +1607,17 @@ span.nb-code-lang {
   width: 100%;
   height: 320px;
   border: 0;
+}
+.nb-html-preview[data-loading] {
+  visibility: hidden;
+}
+.nucleus-editor .nb-html-status {
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.nb-html-retry {
+  color: inherit;
+  text-decoration: underline;
 }

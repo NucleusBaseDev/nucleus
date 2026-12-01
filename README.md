@@ -56,13 +56,14 @@ cd web && npm run dev      # Vite with hot reload and API/preview proxies
 
 ### HTML blocks and content limits
 
-In a page or issue description, insert an **HTML block** from the `/` menu,
-enter its source, and choose **Run preview**. Refresh reruns the latest source;
-closing the preview stops it. Previews can run JavaScript and load external
-resources. They run in an isolated sandbox without access to the Nucleus page
-or session, top-level navigation, forms, or popups. Only run HTML you trust:
-its scripts can contact external services. Saved-version views show source
-without running it.
+In a page or issue description, insert an **HTML block** from the `/` menu and
+enter its source. In edit mode, choose **Run preview** to execute it; Refresh
+reruns the latest source and Close stops the preview. In read mode, the saved
+HTML renders automatically. Both kinds of preview can run JavaScript and load
+external resources, so opening a page or issue can contact external services.
+They run in an isolated sandbox without access to the Nucleus page or session,
+top-level navigation, forms, or popups. Use HTML you trust. Saved-version
+previews and diffs show source without running it.
 
 Each page or issue description can contain up to **2 MiB** of stored document
 data, including HTML block source and structured formatting. This is a byte
