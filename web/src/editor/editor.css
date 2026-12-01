@@ -1605,9 +1605,9 @@ span.nb-code-lang {
 .nb-html-preview {
   display: block;
   width: 100%;
-  height: 320px;
   border: 0;
 }
+.nb-html-preview:not([height]) { height: 320px; }
 .nb-html-preview[data-loading] {
   visibility: hidden;
 }

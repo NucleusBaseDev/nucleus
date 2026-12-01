@@ -59,7 +59,11 @@ cd web && npm run dev      # Vite with hot reload and API/preview proxies
 In a page or issue description, insert an **HTML block** from the `/` menu and
 enter its source. In edit mode, choose **Run preview** to execute it; Refresh
 reruns the latest source and Close stops the preview. In read mode, the saved
-HTML renders automatically. Both kinds of preview can run JavaScript and load
+HTML renders automatically and expands with its content in the page's scroll
+flow, including when content changes or the window is resized. Wide content can
+scroll within its preview. If HTML navigates to a different site, automatic
+height updates depend on that site cooperating; the last height remains in use.
+Both kinds of preview can run JavaScript and load
 external resources, so opening a page or issue can contact external services.
 They run in an isolated sandbox without access to the Nucleus page or session,
 top-level navigation, forms, or popups. Use HTML you trust. Saved-version

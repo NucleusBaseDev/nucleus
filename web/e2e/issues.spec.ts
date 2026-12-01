@@ -388,7 +388,7 @@ test.describe('basic issues', () => {
     await page.keyboard.press('Enter')
     const block = editor.locator('.nb-html')
     await block.locator('pre').click()
-    const source = `<button onclick="this.textContent='done'">Run</button><script>try { parent.document.body.dataset.compromised = 'yes' } catch { document.body.dataset.parentBlocked = 'yes' }; fetch('https://example.test/issue-resource').then(r => r.text()).then(t => document.body.dataset.external = t)</script>`
+    const source = `<button onclick="this.textContent='done';document.querySelector('#long').style.height='20px'">Run</button><div id="long" style="height:1000px">Long content</div><script>try { parent.document.body.dataset.compromised = 'yes' } catch { document.body.dataset.parentBlocked = 'yes' }; fetch('https://example.test/issue-resource').then(r => r.text()).then(t => document.body.dataset.external = t)</script>`
     await page.route('https://example.test/issue-resource', (route) => route.fulfill({ body: 'loaded', headers: { 'Access-Control-Allow-Origin': '*' } }))
     await page.keyboard.insertText(source)
     await expect(page.getByTestId('save-status')).toHaveText('Saved', { timeout: 10000 })
@@ -403,10 +403,13 @@ test.describe('basic issues', () => {
     await expect(readBlock.locator('pre')).toHaveAttribute('aria-hidden', 'true')
     await expect(readBlock.getByRole('button', { name: /preview/i })).toHaveCount(0)
     const readonlyButton = page.frameLocator('iframe[title="HTML preview"]').locator('button')
+    const readFrame = readBlock.locator('iframe')
+    await expect.poll(() => readFrame.evaluate((el) => el.clientHeight)).toBeGreaterThan(1000)
     await expect(page.frameLocator('iframe[title="HTML preview"]').locator('body')).toHaveAttribute('data-parent-blocked', 'yes')
     await expect(page.frameLocator('iframe[title="HTML preview"]').locator('body')).toHaveAttribute('data-external', 'loaded')
     await readonlyButton.click()
     await expect(readonlyButton).toHaveText('done')
+    await expect.poll(() => readFrame.evaluate((el) => el.clientHeight)).toBeLessThan(100)
     await enterEdit(page)
     await expect(readBlock.locator('pre')).toHaveText(source)
     await expect(page.locator('iframe[title="HTML preview"]')).toHaveCount(0)

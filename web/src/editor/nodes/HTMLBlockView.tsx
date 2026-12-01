@@ -3,24 +3,46 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BlockHandle } from '../BlockHandle'
 import { useEditable, useHTMLPreviewAllowed } from '../editable'
 
-function Preview({ source }: { source: string }) {
+const MAX_PREVIEW_HEIGHT = 1_000_000
+
+function Preview({ source, automatic = false }: { source: string; automatic?: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const sent = useRef(false)
   const [attempt, setAttempt] = useState(0)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [height, setHeight] = useState<number | undefined>()
   useLayoutEffect(() => {
+    let lastResize = 0
+    let pendingHeight: number | undefined
+    let resizeTimer: ReturnType<typeof setTimeout> | undefined
     const onMessage = (event: MessageEvent) => {
-      if (event.source !== frame.current?.contentWindow || event.data !== 'nucleus-html-preview-ready') return
-      clearTimeout(timeout)
-      setStatus('ready')
+      if (event.source !== frame.current?.contentWindow || event.origin !== 'null') return
+      if (event.data === 'nucleus-html-preview-ready') {
+        clearTimeout(timeout)
+        setStatus('ready')
+        return
+      }
+      const data: unknown = event.data
+      if (!automatic || !data || typeof data !== 'object' || !('type' in data) || data.type !== 'nucleus-html-preview-height' || !('height' in data) || typeof data.height !== 'number' || !Number.isInteger(data.height) || data.height < 1 || data.height > MAX_PREVIEW_HEIGHT) return
+      pendingHeight = data.height
+      if (resizeTimer) return
+      const apply = () => {
+        resizeTimer = undefined
+        lastResize = Date.now()
+        setHeight(pendingHeight)
+      }
+      const delay = Math.max(0, 100 - (Date.now() - lastResize))
+      if (delay) resizeTimer = setTimeout(apply, delay)
+      else apply()
     }
     window.addEventListener('message', onMessage)
     const timeout = setTimeout(() => setStatus('error'), 5000)
     return () => {
       clearTimeout(timeout)
+      clearTimeout(resizeTimer)
       window.removeEventListener('message', onMessage)
     }
-  }, [attempt])
+  }, [attempt, automatic])
   return (
     <div contentEditable={false}>
       {status === 'loading' && <p className="nb-html-status" role="status">Loading HTML…</p>}
@@ -30,6 +52,7 @@ function Preview({ source }: { source: string }) {
         ref={frame}
         title="HTML preview"
         className="nb-html-preview"
+        height={automatic ? height : undefined}
         data-loading={status === 'loading' || undefined}
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
@@ -37,7 +60,7 @@ function Preview({ source }: { source: string }) {
         onLoad={(event) => {
           if (sent.current) return
           sent.current = true
-          event.currentTarget.contentWindow?.postMessage({ source }, '*')
+          event.currentTarget.contentWindow?.postMessage({ source, automatic }, '*')
         }}
       />}
     </div>
@@ -71,7 +94,7 @@ export function HTMLBlockView({ node, editor, getPos, selected, selectionInside 
         editor.commands.setTextSelection(pos + 1)
         editor.view.focus()
       }}><NodeViewContent<'code'> as="code" /></pre>
-      {automatic && (node.textContent.trim() ? <Preview key={`read:${node.textContent}`} source={node.textContent} /> : <p className="nb-html-status" contentEditable={false}>Empty HTML block</p>)}
+      {automatic && (node.textContent.trim() ? <Preview key={`read:${node.textContent}`} source={node.textContent} automatic /> : <p className="nb-html-status" contentEditable={false}>Empty HTML block</p>)}
       {editable && previewAllowed && preview && <Preview key={`edit:${preview.revision}`} source={preview.source} />}
     </NodeViewWrapper>
   )

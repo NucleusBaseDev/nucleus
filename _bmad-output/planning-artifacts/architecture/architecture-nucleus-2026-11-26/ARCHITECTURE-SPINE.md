@@ -466,6 +466,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
   - **External images:** only `https` URLs, loaded directly with `referrerpolicy=no-referrer`.
   - **Video:** embeds only from YouTube, Vimeo and Loom, as iframes; any other link stays a plain link.
   - **Rendering:** content is rendered only from the tree through registered node views. No raw HTML from stored content reaches the application DOM. HTML blocks run automatically in live read mode and on explicit preview in edit mode, in an opaque-origin iframe sandbox with scripts but no same-origin, top-navigation, forms, or popup permission. A separate preview-shell CSP allows scripts and external HTTP(S) resources without changing the application script policy; opening a live page or issue may therefore make external requests. The shell contains no stored content; source arrives from an authorized editor. History previews and diffs display source without executing it, and opening history stops the live frame.
+  - **Preview sizing:** the shell observes rendered content and reports its height across the frame boundary for live read previews. The parent accepts only bounded, well-formed reports from the matching opaque-origin frame and rate-limits updates. Navigation to a non-cooperating document retains the last height; it does not weaken the sandbox to measure that document.
   - **Assets:** fonts and theme assets are self-hosted.
 
 ## Consistency Conventions

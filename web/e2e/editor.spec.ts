@@ -138,6 +138,114 @@ test.describe('editor', () => {
     await expect(body).toHaveAttribute('data-viewport', /^[1-9]\d*x[1-9]\d*$/)
   })
 
+  test('read-only HTML previews fit content independently as it changes and reflows', async ({ page }) => {
+    const long = `<style>body{margin:17px} #content{height:900px} #overflow{position:absolute;top:1050px;height:70px} @media(max-width:400px){#content{height:1300px}}</style><button id="toggle" onclick="document.querySelector('#content').style.height='40px';document.querySelector('#overflow').remove();document.querySelector('#late').remove()">Shrink</button><div id="content"></div><div id="overflow">Bottom</div><script>setTimeout(()=>{const p=document.createElement('p');p.id='late';p.style.height='1500px';document.body.appendChild(p)},500)</script>`
+    const short = '<p style="width:2000px">Short preview</p>'
+    const editor = await openEditor(page, doc(...[long, short].map((text) => ({ type: 'htmlBlock', content: [{ type: 'text', text }] }))))
+    await page.getByTestId('edit-toggle').click()
+    const frames = editor.locator('iframe[title="HTML preview"]')
+    const first = frames.nth(0)
+    const second = frames.nth(1)
+    const firstContent = first.contentFrame()
+    await expect(firstContent.locator('#late')).toHaveCount(1)
+    await expect.poll(() => first.evaluate((el) => el.clientHeight)).toBeGreaterThan(2400)
+    await expect.poll(() => second.evaluate((el) => el.clientHeight)).toBeLessThan(100)
+    const otherHeight = await second.evaluate((el) => el.clientHeight)
+    await firstContent.locator('#overflow').scrollIntoViewIfNeeded()
+    expect(await page.locator('#content').evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+    await firstContent.locator('#toggle').click()
+    await expect.poll(() => first.evaluate((el) => el.clientHeight)).toBeLessThan(300)
+    expect(await second.evaluate((el) => el.clientHeight)).toBe(otherHeight)
+
+    // Messages from the parent, a different frame, or with invalid dimensions are ignored.
+    await page.evaluate(() => {
+      const frames = document.querySelectorAll<HTMLIFrameElement>('iframe[title="HTML preview"]')
+      for (const data of [null, { type: 'nucleus-html-preview-height', height: -1 }, { type: 'nucleus-html-preview-height', height: 1000001 }, { type: 'nucleus-html-preview-height', height: '800' }, { type: 'nucleus-html-preview-height', height: Infinity }, { type: 'nucleus-html-preview-height', height: NaN }, { type: 'nucleus-html-preview-height', height: 12.5 }]) {
+        window.dispatchEvent(new MessageEvent('message', { source: frames[1].contentWindow, origin: 'null', data }))
+      }
+      window.dispatchEvent(new MessageEvent('message', { source: window, origin: 'null', data: { type: 'nucleus-html-preview-height', height: 9999 } }))
+    })
+    await page.waitForTimeout(250)
+    expect(await second.evaluate((el) => el.clientHeight)).toBe(otherHeight)
+    expect(await first.evaluate((el) => el.clientHeight)).toBeLessThan(300)
+
+    await firstContent.locator('#content').evaluate((el) => { el.style.height = '' })
+    await page.setViewportSize({ width: 320, height: 700 })
+    await expect.poll(() => first.evaluate((el) => el.clientHeight)).toBeGreaterThan(1300)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  })
+
+  test('read-only HTML includes an explicitly sized body and tracks its changes', async ({ page }) => {
+    const source = `<style>body { height: 900px; margin: 20px }</style><button onclick="document.body.style.height='80px'">Shrink body</button>`
+    const editor = await openEditor(page, doc({ type: 'htmlBlock', content: [{ type: 'text', text: source }] }))
+    await page.getByTestId('edit-toggle').click()
+    const frame = editor.locator('iframe[title="HTML preview"]')
+    await expect.poll(() => frame.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(940)
+    await frame.contentFrame().getByRole('button', { name: 'Shrink body' }).click()
+    await expect.poll(() => frame.evaluate((el) => el.clientHeight)).toBeLessThan(150)
+  })
+
+  test('read-only HTML measures visible bounds without viewport feedback or clipped overflow', async ({ page }) => {
+    const sources = [
+      '<style>body{height:100vh;margin:20px}</style><p>Viewport body</p>',
+      '<style>body::after{content:"";display:block;height:700px}</style><p>Generated</p>',
+      '<div style="position:fixed;top:200px;height:50px">Fixed</div>',
+      '<div style="height:60px;overflow:hidden"><div><div style="height:900px">Clipped</div></div></div>',
+      '<script>Element.prototype.computedStyleMap=undefined</script><style>body{height:900px}</style>Fallback',
+      '<div style="position:fixed;top:0;height:900px">Tall fixed content</div>',
+      '<div style="position:fixed;bottom:-20px;height:40px">Bottom fixed content</div>',
+      '<div style="position:fixed;top:0;height:100vh">Viewport fixed content</div>',
+    ]
+    const editor = await openEditor(page, doc(...sources.map((text) => ({ type: 'htmlBlock', content: [{ type: 'text', text }] }))))
+    await page.getByTestId('edit-toggle').click()
+    const frames = editor.locator('iframe[title="HTML preview"]')
+    const height = (index: number) => frames.nth(index).evaluate((el) => el.clientHeight)
+    await expect.poll(() => height(1)).toBeGreaterThan(700)
+    await expect.poll(() => height(2)).toBeGreaterThanOrEqual(250)
+    await expect.poll(() => height(3)).toBeLessThan(100)
+    await expect.poll(() => height(4)).toBeGreaterThanOrEqual(900)
+    await expect.poll(() => height(5)).toBeGreaterThanOrEqual(900)
+    const initial = await height(0)
+    const fixedBottom = await height(6)
+    const fixedViewport = await height(7)
+    await page.waitForTimeout(1200)
+    expect(await height(0)).toBeLessThanOrEqual(initial + 2)
+    expect(await height(0)).toBeLessThan(500)
+    expect(await height(6)).toBeLessThanOrEqual(fixedBottom + 2)
+    expect(await height(7)).toBeLessThanOrEqual(fixedViewport + 2)
+  })
+
+  test('read-only HTML follows position animation and replacement documents', async ({ page }) => {
+    const animated = `<style>#moving{position:absolute;left:200px;top:10px;height:30px;transition:top 0.15s linear}</style><button onclick="document.querySelector('#moving').style.top='800px'">Move</button><div id="moving">Moving</div>`
+    const replacement = `<button onclick="document.open();document.write('<div id=&quot;replaced&quot; style=&quot;height:900px&quot;>Replacement</div>');document.close()">Replace</button>`
+    const editor = await openEditor(page, doc(...[animated, replacement].map((text) => ({ type: 'htmlBlock', content: [{ type: 'text', text }] }))))
+    await page.getByTestId('edit-toggle').click()
+    const frames = editor.locator('iframe[title="HTML preview"]')
+    await frames.nth(0).contentFrame().getByRole('button', { name: 'Move' }).click()
+    await expect.poll(() => frames.nth(0).evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(830)
+    await frames.nth(1).contentFrame().getByRole('button', { name: 'Replace' }).click()
+    await expect(frames.nth(1).contentFrame().getByText('Replacement')).toBeVisible()
+    await expect.poll(() => frames.nth(1).evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(900)
+    await frames.nth(1).contentFrame().locator('#replaced').evaluate((el) => { el.style.height = '40px' })
+    await expect.poll(() => frames.nth(1).evaluate((el) => el.clientHeight)).toBeLessThan(100)
+  })
+
+  test('read-only HTML grows when an image loads later', async ({ page }) => {
+    await page.route('https://example.test/tall-preview.svg', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 800))
+      await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="800"></svg>' })
+    })
+    const editor = await openEditor(page, doc({ type: 'htmlBlock', content: [{ type: 'text', text: '<img src="https://example.test/tall-preview.svg" alt="Tall image">' }] }))
+    await page.getByTestId('edit-toggle').click()
+    const frame = editor.locator('iframe[title="HTML preview"]')
+    await expect.poll(() => frame.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(800)
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => { document.documentElement.dataset.theme = value }, theme)
+      await expect(frame.contentFrame().getByAltText('Tall image')).toBeVisible()
+      expect(await frame.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(800)
+    }
+  })
+
   test('empty HTML is compact and a failed shell can be retried', async ({ page }) => {
     const editor = await openEditor(page, doc({ type: 'htmlBlock' }))
     const block = editor.locator('.nb-html')
