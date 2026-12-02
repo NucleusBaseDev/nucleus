@@ -9,7 +9,9 @@ import (
 	"go/build"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -247,11 +249,35 @@ func moduleRoot(t *testing.T) string {
 	}
 }
 
+type platform struct{ os, arch string }
+
+var supportedPlatforms = []platform{{"linux", "amd64"}, {"linux", "arm64"}, {"darwin", "arm64"}}
+
+// build.Default carries feature tags for the host CPU. Ask the Go toolchain
+// for the target's tags so cross-platform scans select the same source files.
+func contextFor(t *testing.T, target platform) build.Context {
+	t.Helper()
+	cmd := exec.Command("go", "list", "-f", `{{join context.ToolTags " "}}{{"\n"}}{{join context.BuildTags " "}}`, "./internal/archtest")
+	cmd.Dir = moduleRoot(t)
+	cmd.Env = append(os.Environ(), "GOOS="+target.os, "GOARCH="+target.arch, "CGO_ENABLED=0")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("get build tags for %s/%s: %v: %s", target.os, target.arch, err, out)
+	}
+	lines := strings.SplitN(string(out), "\n", 2)
+	if len(lines) != 2 {
+		t.Fatalf("unexpected build tags for %s/%s: %q", target.os, target.arch, out)
+	}
+	ctx := build.Default
+	ctx.GOOS, ctx.GOARCH, ctx.CgoEnabled = target.os, target.arch, false
+	ctx.ToolTags, ctx.BuildTags = strings.Fields(lines[0]), strings.Fields(lines[1])
+	return ctx
+}
+
 func TestImportGraphMatchesSpine(t *testing.T) {
-	for _, platform := range []struct{ os, arch string }{{"linux", "amd64"}, {"darwin", "arm64"}} {
+	for _, platform := range supportedPlatforms {
 		t.Run(platform.os+"/"+platform.arch, func(t *testing.T) {
-			ctx := build.Default
-			ctx.GOOS, ctx.GOARCH, ctx.CgoEnabled = platform.os, platform.arch, false
+			ctx := contextFor(t, platform)
 			module, pkgs, err := loadFor(moduleRoot(t), ctx)
 			if err != nil {
 				t.Fatal(err)
@@ -268,25 +294,69 @@ func TestImportGraphMatchesSpine(t *testing.T) {
 
 func TestPlatformSpecificForbiddenImport(t *testing.T) {
 	const mod = "github.com/NucleusBaseDev/nucleus"
+	for _, test := range []struct {
+		target platform
+		tag    string
+	}{{platform{"linux", "amd64"}, "amd64.v1"}, {platform{"linux", "arm64"}, "arm64.v8.0"}, {platform{"darwin", "arm64"}, "arm64.v8.0"}} {
+		t.Run(test.target.os+"/"+test.target.arch, func(t *testing.T) {
+			if !slices.Contains(supportedPlatforms, test.target) {
+				t.Fatalf("supported target %s/%s is missing from the architecture scan", test.target.os, test.target.arch)
+			}
+			root := writeFixture(t, map[string]string{
+				"go.mod":            "module " + mod + "\n",
+				"internal/kb/kb.go": "package kb\n",
+				"internal/kb/bad_" + test.target.os + "_" + test.target.arch + ".go": "//go:build " + test.tag + "\n\npackage kb\nimport _ \"database/sql\"\n",
+			})
+			for _, platform := range supportedPlatforms {
+				ctx := contextFor(t, platform)
+				module, pkgs, err := loadFor(root, ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				found := strings.Contains(strings.Join(check(module, pkgs), "\n"), "internal/kb imports database/sql")
+				want := platform == test.target
+				if found != want {
+					t.Errorf("%s/%s: found = %v, want %v", platform.os, platform.arch, found, want)
+				}
+			}
+		})
+	}
+}
+
+func TestOtherArchitectureFeatureTagsAreExcluded(t *testing.T) {
+	const mod = "github.com/NucleusBaseDev/nucleus"
 	root := writeFixture(t, map[string]string{
-		"go.mod":                         "module " + mod + "\n",
-		"internal/kb/kb.go":              "package kb\n",
-		"internal/kb/bad_linux_amd64.go": "package kb\nimport _ \"database/sql\"\n",
+		"go.mod":                          "module " + mod + "\n",
+		"internal/kb/kb.go":               "package kb\n",
+		"internal/kb/bad_linux_amd64.go":  "//go:build arm64.v8.0\n\npackage kb\nimport _ \"database/sql\"\n",
+		"internal/kb/bad_linux_arm64.go":  "//go:build amd64.v1\n\npackage kb\nimport _ \"database/sql\"\n",
+		"internal/kb/bad_darwin_arm64.go": "//go:build amd64.v1\n\npackage kb\nimport _ \"database/sql\"\n",
 	})
-	for _, platform := range []struct {
-		os, arch string
-		want     bool
-	}{{"linux", "amd64", true}, {"darwin", "arm64", false}} {
-		ctx := build.Default
-		ctx.GOOS, ctx.GOARCH, ctx.CgoEnabled = platform.os, platform.arch, false
-		module, pkgs, err := loadFor(root, ctx)
+	for _, platform := range supportedPlatforms {
+		module, pkgs, err := loadFor(root, contextFor(t, platform))
 		if err != nil {
 			t.Fatal(err)
 		}
-		found := strings.Contains(strings.Join(check(module, pkgs), "\n"), "internal/kb imports database/sql")
-		if found != platform.want {
-			t.Errorf("%s/%s: found = %v, want %v", platform.os, platform.arch, found, platform.want)
+		if found := strings.Join(check(module, pkgs), "\n"); strings.Contains(found, "internal/kb imports database/sql") {
+			t.Errorf("%s/%s: other architecture's feature tag selected: %s", platform.os, platform.arch, found)
 		}
+	}
+}
+
+func TestContextForUsesTargetAndConfiguredBuildTags(t *testing.T) {
+	t.Setenv("GOAMD64", "v3")
+	t.Setenv("GOFLAGS", "-tags=nucleus_arch_fixture")
+	ctx := contextFor(t, platform{"linux", "amd64"})
+	for _, tag := range []string{"amd64.v1", "amd64.v2", "amd64.v3"} {
+		if !slices.Contains(ctx.ToolTags, tag) {
+			t.Errorf("target tool tags %v do not contain %q", ctx.ToolTags, tag)
+		}
+	}
+	if slices.Contains(ctx.ToolTags, "arm64.v8.0") {
+		t.Errorf("ARM64 feature leaked into AMD64 tool tags: %v", ctx.ToolTags)
+	}
+	if !slices.Contains(ctx.BuildTags, "nucleus_arch_fixture") {
+		t.Errorf("configured build tag missing: %v", ctx.BuildTags)
 	}
 }
 
