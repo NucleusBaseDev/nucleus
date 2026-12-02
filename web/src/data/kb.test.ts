@@ -1,11 +1,11 @@
 import { QueryClient } from '@tanstack/react-query'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Doc } from '../editor/schema/model'
 import { ApiError } from './client'
 import { KbData, docText, kbKeys, purposeProblem, type FolderRow, type PageContent, type PageMetaRow, type TreeIds } from './kb'
 import { buildTree } from './kbHooks'
 import { MemoryOutbox } from './outbox'
-import type { TabLocks, Transport } from './queue'
+import { boundedStorage, CommandQueue, type TabLocks, type Transport } from './queue'
 
 const ORG = '0198c9a0-0000-7000-8000-0000000000aa'
 const WS = 'ws'
@@ -72,6 +72,652 @@ const ack = (c: Call, result: unknown) => c.resolve(result)
 const meta = (id: string, rev: number, contentRevision: number, name = 'P') => ({ ...pageRow(id, name, HOME, contentRevision), revision: rev, createdBy: 'u', createdAt: now })
 
 describe('command queue', () => {
+  it('exports divergent same-user copies and tombstones them only after confirmation', async () => {
+    const outbox = new MemoryOutbox()
+    const row = { commandId: 'divergent', seq: 1, generation: 1, userId: 'u', tabId: 'closed', orgId: ORG, name: 'edit', target: 'item', deps: [], payload: { text: 'indexed copy' }, state: 'queued' as const }
+    await outbox.put(row)
+    outbox.protect({ ...row, payload: { text: 'backup copy' } })
+    const foreign = { ...row, commandId: 'foreign', userId: 'other' }
+    await outbox.put(foreign)
+    outbox.protect({ ...foreign, payload: { text: 'private' } })
+    const s = setup(outbox)
+    await s.kb.start('u')
+    expect(s.kb.queue.storageFailed).toBe(true)
+    const pairs = await s.kb.queue.divergentCopies()
+    expect(pairs).toHaveLength(1)
+    expect(JSON.stringify(pairs)).toContain('backup copy')
+    expect(JSON.stringify(pairs)).toContain('indexed copy')
+    expect(JSON.stringify(pairs)).not.toContain('private')
+    const changed = structuredClone(pairs)
+    changed[0].backup.payload = { text: 'different after download' }
+    await expect(s.kb.queue.discardDownloadedDivergent(changed)).rejects.toThrow('copies changed')
+    expect(outbox.rows.has('divergent')).toBe(true)
+    await s.kb.queue.discardDownloadedDivergent(pairs)
+    await s.kb.queue.idle()
+    expect(outbox.rows.has('divergent')).toBe(false)
+    expect(outbox.protectedRows.has('divergent')).toBe(false)
+    expect(outbox.rows.get('foreign')?.userId).toBe('other')
+    expect(outbox.protectedRows.get('foreign')?.userId).toBe('other')
+    expect(s.calls).toHaveLength(0)
+  })
+
+  it('does not reuse an earlier user’s pending adoption for a new session', async () => {
+    const outbox = new MemoryOutbox()
+    const all = outbox.all.bind(outbox)
+    let release!: (rows: Awaited<ReturnType<typeof all>>) => void
+    const pending = new Promise<Awaited<ReturnType<typeof all>>>((resolve) => { release = resolve })
+    let reads = 0
+    outbox.all = () => ++reads === 1 ? pending : all()
+    await outbox.put({ commandId: 'next', seq: 1, userId: 'other', tabId: 'closed', orgId: ORG, name: 'edit', target: 'item', deps: [], payload: {}, state: 'queued' })
+    const transport = vi.fn(async () => ({}))
+    const queue = new CommandQueue({ outbox, transport, tabId: 'tab' })
+    const first = queue.start('u')
+    await Promise.resolve()
+    await queue.switchSession()
+    await queue.start('other')
+    expect(reads).toBeGreaterThanOrEqual(2)
+    expect(transport).toHaveBeenCalledOnce()
+    release([])
+    await first
+    await queue.clear()
+  })
+
+  it('preserves another user’s commands and conflicts on sign-out', async () => {
+    const outbox = new MemoryOutbox()
+    const foreign = { commandId: 'foreign', seq: 1, userId: 'other', tabId: 'closed', orgId: ORG, name: 'edit', target: 'item', deps: [], payload: {}, state: 'queued' as const }
+    await outbox.put(foreign)
+    outbox.protect(foreign)
+    await outbox.putConflict({ pageId: 'foreign-page', orgId: ORG, userId: 'other', latest: null, latestRevision: 1, local: 'private' })
+    const s = setup(outbox)
+    await s.kb.start('u')
+    await s.kb.clear()
+    expect(outbox.rows.has('foreign')).toBe(true)
+    expect(outbox.protectedRows.has('foreign')).toBe(true)
+    expect(outbox.conflictRows.has('foreign-page')).toBe(true)
+  })
+
+  it('serializes late conflict writes behind session changes', async () => {
+    vi.useFakeTimers()
+    try {
+      const outbox = new MemoryOutbox()
+      const queue = new CommandQueue({ outbox, transport: vi.fn(async () => ({})), tabId: 'tab' })
+      await queue.start('u')
+      let release!: () => void
+      const gate = new Promise<void>((resolve) => { release = resolve })
+      const old = queue.trackConflictWrite(async () => { await gate; await outbox.putConflict({ pageId: 'item', orgId: ORG, userId: 'u', latest: null, latestRevision: 1, local: 'old' }) }).catch(() => undefined)
+      await Promise.resolve()
+      const switching = queue.switchSession()
+      await vi.advanceTimersByTimeAsync(3000)
+      await switching
+      await queue.start('other')
+      const next = queue.trackConflictWrite(() => outbox.putConflict({ pageId: 'item', orgId: ORG, userId: 'other', latest: null, latestRevision: 2, local: 'new' }))
+      release()
+      await Promise.all([old, next])
+      expect(outbox.conflictRows.get('item')).toMatchObject({ userId: 'other', local: 'new' })
+      await queue.clear()
+    } finally { vi.useRealTimers() }
+  })
+
+  it('bounds sign-out while a conflict write stalls, and finishes clearing before the next session loads', async () => {
+    vi.useFakeTimers()
+    try {
+      const s = setup()
+      await s.kb.start('u')
+      let release!: () => void
+      const gate = new Promise<void>((resolve) => { release = resolve })
+      const write = s.kb.queue.trackConflictWrite(async () => {
+        await gate
+        await s.outbox.putConflict({ pageId: 'item', orgId: ORG, userId: 'u', latest: null, latestRevision: 1, local: 'old' })
+      }).catch(() => undefined)
+      await Promise.resolve()
+      const clearing = s.kb.clear()
+      const restarting = s.kb.start('u')
+      await vi.advanceTimersByTimeAsync(3000)
+      await Promise.all([clearing, restarting, write])
+      expect(s.kb.queue.storageFailed).toBe(true)
+      release()
+      await vi.advanceTimersByTimeAsync(0)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(s.outbox.conflictRows.size).toBe(0)
+      expect(s.kb.staleOf('item')).toBeUndefined()
+    } finally { vi.useRealTimers() }
+  })
+
+  it('bounds a stalled storage operation', async () => {
+    vi.useFakeTimers()
+    try {
+      const result = boundedStorage(new Promise<never>(() => {}))
+      const failure = expect(result).rejects.toThrow('storage read timed out')
+      await vi.advanceTimersByTimeAsync(3000)
+      await failure
+    } finally { vi.useRealTimers() }
+  })
+
+  it.each(['page', 'issue'] as const)('protects later edits to a legacy %s conflict without replaying them', async (kind) => {
+    const outbox = new MemoryOutbox()
+    await outbox.putConflict({ pageId: kind === 'page' ? 'item' : 'issue:item', orgId: ORG, userId: 'u', latest: doc('theirs'), latestRevision: 3, local: doc('older') })
+    const held = new Set<string>()
+    const a = setup(outbox, { locks: fakeLocks(held), tabId: 'editing-legacy' })
+    await a.kb.start('u')
+    if (kind === 'page') a.kb.updateStaleContent(ORG, 'item', doc('later'))
+    else a.kb.issues.updateStaleDescription(ORG, 'item', doc('later'))
+    expect([...outbox.protectedRows.values()][0]).toMatchObject({ state: 'conflict', payload: { content: doc('later') } })
+    await a.kb.queue.idle()
+    held.delete('nucleus-tab:editing-legacy')
+    const b = setup(outbox, { locks: fakeLocks(held), tabId: 'reopen-legacy' })
+    await b.kb.start('u')
+    expect((kind === 'page' ? b.kb : b.kb.issues).staleOf('item')?.local).toEqual(doc('later'))
+    expect(b.calls).toHaveLength(0)
+  })
+
+  it.each(['page', 'issue'] as const)('preserves buffered and later %s edits through conflict persistence and reopening', async (kind) => {
+    const outbox = new MemoryOutbox()
+    const held = new Set<string>()
+    const a = setup(outbox, { locks: fakeLocks(held), tabId: 'editing' })
+    await a.kb.start('u')
+    if (kind === 'page') seedPage(a, 'item', 'P', 2)
+    const data = kind === 'page' ? a.kb : a.kb.issues
+    let buffered: Doc | undefined = doc('buffered before stale')
+    data.registerEditorSnapshot('item', () => buffered)
+    if (kind === 'page') a.kb.updateContent(ORG, 'item', doc('sent'))
+    else a.kb.issues.updateDescription(ORG, 'item', doc('sent'))
+    if (kind === 'page') a.kb.updateContent(ORG, 'item', doc('older queued edit'))
+    else a.kb.issues.updateDescription(ORG, 'item', doc('older queued edit'))
+    const put = outbox.putConflict.bind(outbox)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    outbox.putConflict = async (conflict) => { await gate; await put(conflict) }
+    a.calls[0].reject(new ApiError(409, 'stale_revision', 'stale', { contentRevision: 3, content: doc('theirs') }))
+    await tick()
+    expect(data.staleOf('item')?.local).toEqual(doc('buffered before stale'))
+    buffered = undefined
+    if (kind === 'page') a.kb.updateStaleContent(ORG, 'item', doc('typed while storing'))
+    else a.kb.issues.updateStaleDescription(ORG, 'item', doc('typed while storing'))
+    release()
+    await tick()
+    expect(data.staleOf('item')?.local).toEqual(doc('typed while storing'))
+    const keep = a.calls.find((call) => call.name === 'history.KeepAsVersion')!
+    expect(keep.payload.content).toEqual(doc('typed while storing'))
+    if (kind === 'page') a.kb.updateStaleContent(ORG, 'item', doc('typed after storing'))
+    else a.kb.issues.updateStaleDescription(ORG, 'item', doc('typed after storing'))
+    keep.resolve({ version: { id: 'v', number: 7, kind: 'kept_unsaved' } })
+    await tick()
+    expect(data.staleOf('item')?.local).toEqual(doc('typed after storing'))
+    expect(data.staleOf('item')?.kept).toBeUndefined()
+    expect(data.keepStale(ORG, 'item')).toBe(true)
+    const latestKeep = a.calls.filter((call) => call.name === 'history.KeepAsVersion').at(-1)!
+    expect(latestKeep.payload.content).toEqual(doc('typed after storing'))
+    expect(latestKeep.payload.baseContentRevision).toBe(kind === 'page' ? 2 : 0)
+    latestKeep.resolve({ version: { id: 'v2', number: 8, kind: 'kept_unsaved' } })
+    await tick()
+    expect([...outbox.protectedRows.values()].some((e) => e.state === 'conflict' && (e.payload as { content?: Doc }).content?.content[0]?.content?.[0]?.text === 'typed after storing')).toBe(true)
+    await a.kb.queue.idle()
+    held.delete('nucleus-tab:editing')
+    const b = setup(outbox, { locks: fakeLocks(held), tabId: 'reopened' })
+    await b.kb.start('u')
+    expect((kind === 'page' ? b.kb : b.kb.issues).staleOf('item')?.local).toEqual(doc('typed after storing'))
+    expect(b.calls).toHaveLength(0)
+  })
+
+  it.each(['page', 'issue'] as const)('keeps later %s edits when conflict storage fails', async (kind) => {
+    const s = setup()
+    await s.kb.start('u')
+    if (kind === 'page') seedPage(s, 'item', 'P', 2)
+    const data = kind === 'page' ? s.kb : s.kb.issues
+    let buffered: Doc | undefined = doc('buffered')
+    data.registerEditorSnapshot('item', () => buffered)
+    if (kind === 'page') s.kb.updateContent(ORG, 'item', doc('sent'))
+    else s.kb.issues.updateDescription(ORG, 'item', doc('sent'))
+    const put = s.outbox.putConflict.bind(s.outbox)
+    s.outbox.putConflict = async () => { throw new Error('storage full') }
+    s.calls[0].reject(new ApiError(409, 'stale_revision', 'stale', { contentRevision: 3, content: doc('theirs') }))
+    await tick()
+    buffered = undefined
+    if (kind === 'page') s.kb.updateStaleContent(ORG, 'item', doc('later'))
+    else s.kb.issues.updateStaleDescription(ORG, 'item', doc('later'))
+    expect(data.staleOf('item')?.local).toEqual(doc('later'))
+    expect([...s.outbox.protectedRows.values()][0].payload.content).toEqual(doc('later'))
+    data.reloadStale(ORG, 'item')
+    expect(data.staleOf('item')?.local).toEqual(doc('later'))
+    s.outbox.putConflict = put
+    await s.kb.retryStorage()
+    expect(s.calls).toHaveLength(2)
+    if (kind === 'page') s.kb.updateStaleContent(ORG, 'item', doc('during retry'))
+    else s.kb.issues.updateStaleDescription(ORG, 'item', doc('during retry'))
+    s.calls[1].reject(new ApiError(409, 'stale_revision', 'stale', { contentRevision: 3, content: doc('theirs') }))
+    await tick()
+    expect(data.staleOf('item')?.local).toEqual(doc('during retry'))
+    expect([...s.outbox.protectedRows.values()][0].payload.content).toEqual(doc('during retry'))
+  })
+
+  it.each(['page', 'issue'] as const)('isolates a pending %s conflict when the user changes', async (kind) => {
+    const s = setup()
+    await s.kb.start('u')
+    if (kind === 'page') seedPage(s, 'item', 'P', 2)
+    if (kind === 'page') s.kb.updateContent(ORG, 'item', doc('mine'))
+    else s.kb.issues.updateDescription(ORG, 'item', doc('mine'))
+    const put = s.outbox.putConflict.bind(s.outbox)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    s.outbox.putConflict = async (conflict) => { await gate; await put(conflict) }
+    s.calls[0].reject(new ApiError(409, 'stale_revision', 'stale', { contentRevision: 3, content: doc('theirs') }))
+    await tick()
+    const switching = s.kb.start('other')
+    release()
+    await switching
+    await tick()
+    expect((kind === 'page' ? s.kb : s.kb.issues).staleOf('item')).toBeUndefined()
+    expect(s.calls.map((call) => call.name)).toEqual([kind === 'page' ? 'kb.UpdatePageContent' : 'issues.UpdateDescription'])
+    expect(s.kb.queue.entries()).toHaveLength(0)
+  })
+
+  it.each(['page', 'issue'] as const)('finishes clearing an old %s conflict before signing in again', async (kind) => {
+    const s = setup()
+    await s.kb.start('u')
+    if (kind === 'page') seedPage(s, 'item', 'P', 2)
+    if (kind === 'page') s.kb.updateContent(ORG, 'item', doc('mine'))
+    else s.kb.issues.updateDescription(ORG, 'item', doc('mine'))
+    const put = s.outbox.putConflict.bind(s.outbox)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    s.outbox.putConflict = async (conflict) => { await gate; await put(conflict) }
+    s.calls[0].reject(new ApiError(409, 'stale_revision', 'stale', { contentRevision: 3, content: doc('theirs') }))
+    await tick()
+    const clearing = s.kb.clear()
+    const restarting = s.kb.start('u')
+    release()
+    await Promise.all([clearing, restarting])
+    expect((kind === 'page' ? s.kb : s.kb.issues).staleOf('item')).toBeUndefined()
+    expect(s.kb.queue.entries()).toHaveLength(0)
+    expect(s.outbox.conflictRows.size).toBe(0)
+    expect(s.calls).toHaveLength(1)
+  })
+
+  it.each(['page', 'issue'] as const)('waits for a %s kept-version record before clearing a session', async (kind) => {
+    const s = setup()
+    await s.kb.start('u')
+    if (kind === 'page') seedPage(s, 'item', 'P', 2)
+    if (kind === 'page') s.kb.updateContent(ORG, 'item', doc('mine'))
+    else s.kb.issues.updateDescription(ORG, 'item', doc('mine'))
+    s.calls[0].reject(new ApiError(409, 'stale_revision', 'stale', { contentRevision: 3, content: doc('theirs') }))
+    await tick()
+    const put = s.outbox.putConflict.bind(s.outbox)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    s.outbox.putConflict = async (conflict) => { await gate; await put(conflict) }
+    s.calls[1].resolve({ version: { id: 'v', number: 7, kind: 'kept_unsaved' } })
+    await tick()
+    const clearing = s.kb.clear()
+    const restarting = s.kb.start('u')
+    release()
+    await Promise.all([clearing, restarting])
+    expect(s.outbox.conflictRows.size).toBe(0)
+    expect((kind === 'page' ? s.kb : s.kb.issues).staleOf('item')).toBeUndefined()
+  })
+  it('times out stalled adoption and retries without replaying an uncertain copy', async () => {
+    vi.useFakeTimers()
+    try {
+      const outbox = new MemoryOutbox()
+      const all = outbox.all.bind(outbox)
+      outbox.all = () => new Promise(() => {})
+      const transport = vi.fn(async () => ({}))
+      const queue = new CommandQueue({ outbox, transport, tabId: 'new' })
+      const start = queue.start('u')
+      await vi.advanceTimersByTimeAsync(3000)
+      await start
+      expect(queue.storageFailed).toBe(true)
+      expect(transport).not.toHaveBeenCalled()
+      outbox.all = all
+      await queue.retryStorage()
+      expect(queue.storageFailed).toBe(false)
+      await queue.clear()
+    } finally { vi.useRealTimers() }
+  })
+
+  it('exports only the signed-in user’s readable conflict records', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    await s.outbox.putConflict({ pageId: 'mine', orgId: ORG, userId: 'u', latest: doc('remote'), latestRevision: 2, local: doc('unsaved') })
+    await s.outbox.putConflict({ pageId: 'theirs', orgId: ORG, userId: 'other', latest: doc('remote'), latestRevision: 2, local: doc('secret') })
+    const copies = await s.kb.queue.recoveryCopies()
+    expect(copies).toEqual([{ source: 'conflict', entry: expect.objectContaining({ pageId: 'mine', local: doc('unsaved') }) }])
+  })
+
+  it('does not schedule conflict work after sign-out during persistence', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    seedPage(s, 'p1', 'P', 2)
+    s.kb.updateContent(ORG, 'p1', doc('mine'))
+    const put = s.outbox.putConflict.bind(s.outbox)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    s.outbox.putConflict = async (c) => { await gate; await put(c) }
+    s.calls[0].reject(new ApiError(409, 'stale_revision', 'stale', { contentRevision: 3, content: doc('theirs') }))
+    await tick()
+    const clearing = s.kb.clear()
+    release()
+    await clearing
+    await tick()
+    expect(s.kb.staleOf('p1')).toBeUndefined()
+    expect(s.outbox.conflictRows.size).toBe(0)
+    expect(s.calls.map((c) => c.name)).toEqual(['kb.UpdatePageContent'])
+  })
+  it('keeps a deletion marker through a delayed delete so a reopened tab cannot replay a dropped command', async () => {
+    const outbox = new MemoryOutbox()
+    const held = new Set<string>()
+    const a = setup(outbox, { locks: fakeLocks(held), tabId: 'closing' })
+    await a.kb.start('u')
+    a.kb.queue.pause()
+    const entry = a.kb.queue.enqueue({ orgId: ORG, name: 'edit', target: 'p', payload: { text: 'discarded' } })
+    a.kb.queue.protectTarget('p')
+    await a.kb.queue.idle()
+    const remove = outbox.delete.bind(outbox)
+    let release!: () => void
+    const delayed = new Promise<void>((resolve) => { release = resolve })
+    outbox.delete = async (id) => { await delayed; await remove(id) }
+    a.kb.queue.drop((e) => e.commandId === entry.commandId)
+    expect(outbox.deletionRows.has(entry.commandId)).toBe(true)
+    held.delete('nucleus-tab:closing')
+    const b = setup(outbox, { locks: fakeLocks(held), tabId: 'reopened' })
+    await b.kb.start('u')
+    expect(b.calls).toHaveLength(0)
+    expect(b.kb.queue.entries()).toHaveLength(0)
+    release()
+    await Promise.all([a.kb.queue.idle(), b.kb.queue.idle()])
+    expect(outbox.rows.has(entry.commandId)).toBe(false)
+    expect(outbox.protectedRows.has(entry.commandId)).toBe(false)
+  })
+
+  it('retries a failed acknowledged deletion without rewriting the command', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    const remove = s.outbox.delete.bind(s.outbox)
+    let fail = true
+    s.outbox.delete = async (id) => { if (fail) throw new Error('blocked'); await remove(id) }
+    const entry = s.kb.queue.enqueue({ orgId: ORG, name: 'edit', target: 'p', payload: {} })
+    s.kb.queue.protectTarget('p')
+    ack(s.calls[0], {})
+    await tick()
+    await s.kb.queue.idle()
+    expect(s.kb.queue.storageFailed).toBe(true)
+    expect(s.outbox.deletionRows.has(entry.commandId)).toBe(true)
+    fail = false
+    await s.kb.queue.retryStorage()
+    expect(s.kb.queue.storageFailed).toBe(false)
+    expect(s.outbox.rows.has(entry.commandId)).toBe(false)
+    expect(s.outbox.protectedRows.has(entry.commandId)).toBe(false)
+    expect(s.outbox.deletionRows.has(entry.commandId)).toBe(false)
+  })
+
+  it('only exposes damaged copies with same-user durable ownership and refuses changed copies', async () => {
+    const outbox = new MemoryOutbox() as MemoryOutbox & { damaged: () => { commandId: string; raw: string }[]; removeDamaged: (b: { commandId: string; raw: string }) => void }
+    const damaged = [{ commandId: 'own', raw: '{mine' }, { commandId: 'foreign', raw: '{theirs' }, { commandId: 'unknown', raw: '{?' }]
+    outbox.damaged = () => damaged.map((b) => ({ ...b }))
+    outbox.removeDamaged = (b) => { damaged.splice(damaged.findIndex((d) => d.commandId === b.commandId), 1) }
+    const s = setup(outbox)
+    await s.kb.start('u')
+    const own = s.kb.queue.enqueue({ orgId: ORG, name: 'edit', target: 'p', payload: {} })
+    await s.kb.queue.idle()
+    const row = outbox.rows.get(own.commandId)!
+    outbox.rows.set('own', { ...row, commandId: 'own' })
+    outbox.rows.set('foreign', { ...row, commandId: 'foreign', userId: 'other' })
+    const copies = await s.kb.queue.damagedBackups()
+    expect(copies).toEqual([{ commandId: 'own', raw: '{mine', entry: expect.objectContaining({ commandId: 'own', userId: 'u' }) }])
+    damaged[0].raw = '{changed'
+    await expect(s.kb.queue.removeDownloadedDamaged(copies)).rejects.toThrow('changed')
+    expect(damaged).toHaveLength(3)
+  })
+
+  it.each(['missing', 'stale'] as const)('recovers a close-time backup when the IndexedDB copy is %s', async (copy) => {
+    const outbox = new MemoryOutbox()
+    const held = new Set<string>()
+    const a = setup(outbox, { locks: fakeLocks(held), tabId: 'closing' })
+    await a.kb.start('u')
+    seedPage(a, 'p1', 'P', 4)
+    a.kb.updateContent(ORG, 'p1', doc('large pending edit'), { keepalive: true })
+    const first = a.calls[0]
+    expect(first.payload).toMatchObject({ baseContentRevision: 4, content: doc('large pending edit') })
+    expect(outbox.protectedRows.get(first.commandId)?.sent).toEqual(first.payload)
+
+    await a.kb.queue.idle()
+    if (copy === 'missing') outbox.rows.clear()
+    else outbox.rows.set(first.commandId, { ...outbox.rows.get(first.commandId)!, generation: 1, payload: { content: doc('old') } })
+    held.delete('nucleus-tab:closing')
+    const b = setup(outbox, { locks: fakeLocks(held), tabId: 'reopened' })
+    await b.kb.start('u')
+    expect(b.calls).toHaveLength(1)
+    expect(b.calls[0]).toMatchObject({ commandId: first.commandId, payload: first.payload })
+    ack(b.calls[0], meta('p1', 5, 5))
+    await tick()
+    expect(outbox.protectedRows.size).toBe(0)
+  })
+
+  it('exports live edits and protects commands from previously visited items', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.kb.queue.pause()
+    s.outbox.put = async () => { throw new Error('storage full') }
+    s.outbox.protect = () => { throw new Error('storage full') }
+    s.kb.queue.enqueue({ orgId: ORG, name: 'edit', target: 'old-page', payload: { text: 'unsaved' } })
+    await s.kb.queue.idle()
+    expect((await s.kb.queue.recoveryCopies()).some((c) => c.source === 'memory' && c.entry.target === 'old-page')).toBe(true)
+    expect(s.kb.queue.protectTarget('current-page')).toBe(false)
+  })
+
+  it('keeps a failed write warning when another command is stored', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.kb.queue.pause()
+    const put = s.outbox.put.bind(s.outbox)
+    s.outbox.put = async (e) => { if (e.target === 'bad') throw new Error('quota'); await put(e) }
+    s.kb.queue.enqueue({ orgId: ORG, name: 'edit', target: 'bad', payload: {} })
+    s.kb.queue.enqueue({ orgId: ORG, name: 'edit', target: 'good', payload: {} })
+    await s.kb.queue.idle()
+    expect(s.kb.queue.storageFailed).toBe(true)
+    s.outbox.put = put
+    await s.kb.queue.retryStorage()
+    expect(s.kb.queue.storageFailed).toBe(false)
+  })
+
+  it('reloads unreadable page and issue conflicts on storage retry', async () => {
+    const s = setup()
+    await s.outbox.putConflict({ pageId: 'p1', orgId: ORG, userId: 'u', latest: doc('theirs'), latestRevision: 2, local: doc('mine') })
+    await s.outbox.putConflict({ pageId: 'issue:i1', orgId: ORG, userId: 'u', latest: doc('theirs'), latestRevision: 2, local: doc('mine') })
+    const conflicts = s.outbox.conflicts.bind(s.outbox)
+    s.outbox.conflicts = async () => { throw new Error('unavailable') }
+    await s.kb.start('u')
+    expect(s.kb.queue.storageFailed).toBe(true)
+    s.outbox.conflicts = conflicts
+    await s.kb.retryStorage()
+    expect(s.kb.staleOf('p1')?.local).toEqual(doc('mine'))
+    expect(s.kb.issues.staleOf('i1')?.local).toEqual(doc('mine'))
+    expect(s.kb.queue.storageFailed).toBe(false)
+  })
+
+  it('retains both copies and pauses recovery when an IndexedDB read fails', async () => {
+    const outbox = new MemoryOutbox()
+    const held = new Set<string>()
+    const a = setup(outbox, { locks: fakeLocks(held), tabId: 'closing' })
+    await a.kb.start('u')
+    seedPage(a, 'p1', 'P', 4)
+    a.kb.updateContent(ORG, 'p1', doc('edit'), { keepalive: true })
+    await a.kb.queue.idle()
+    held.delete('nucleus-tab:closing')
+    const all = outbox.all.bind(outbox)
+    outbox.all = async () => { throw new Error('IDB blocked') }
+    const b = setup(outbox, { locks: fakeLocks(held), tabId: 'reopened' })
+    await b.kb.start('u')
+    expect(b.calls).toHaveLength(0)
+    expect(b.kb.queue.storageFailed).toBe(true)
+    expect(outbox.protectedRows.size).toBe(1)
+    expect(outbox.rows.size).toBe(1)
+    const copies = await b.kb.queue.recoveryCopies()
+    expect(copies).toHaveLength(1)
+    expect(copies[0]).toMatchObject({ source: 'backup', entry: { commandId: a.calls[0].commandId } })
+    b.kb.queue.enqueue({ orgId: ORG, name: 'other', target: 'other', payload: {} })
+    expect(b.calls).toHaveLength(0)
+    outbox.all = all
+    await b.kb.queue.retryStorage()
+    expect(b.calls.some((c) => c.commandId === a.calls[0].commandId)).toBe(true)
+    expect(b.kb.queue.storageFailed).toBe(false)
+  })
+
+  it('does not choose between divergent copies with the same generation', async () => {
+    const outbox = new MemoryOutbox()
+    const held = new Set<string>()
+    const a = setup(outbox, { locks: fakeLocks(held), tabId: 'closing' })
+    await a.kb.start('u')
+    seedPage(a, 'p1', 'P', 4)
+    a.kb.updateContent(ORG, 'p1', doc('edit'), { keepalive: true })
+    await a.kb.queue.idle()
+    const id = a.calls[0].commandId
+    const stored = outbox.rows.get(id)!
+    outbox.protectedRows.set(id, { ...stored, payload: { content: doc('different') } })
+    held.delete('nucleus-tab:closing')
+    const b = setup(outbox, { locks: fakeLocks(held), tabId: 'reopened' })
+    let notifiedOfAmbiguity = false
+    b.kb.queue.subscribe(() => { if (b.kb.queue.storageFailed) notifiedOfAmbiguity = true })
+    await b.kb.start('u')
+    expect(b.calls).toHaveLength(0)
+    expect(b.kb.queue.storageFailed).toBe(true)
+    expect(notifiedOfAmbiguity).toBe(true)
+    expect(outbox.rows.has(id) && outbox.protectedRows.has(id)).toBe(true)
+    const copies = await b.kb.queue.recoveryCopies()
+    expect(copies.map((c) => c.source)).toEqual(['backup', 'outbox'])
+    expect(copies[0].source === 'backup' && copies[1].source === 'outbox' && copies[0].entry.payload !== copies[1].entry.payload).toBe(true)
+    outbox.protectedRows.set('other', { ...stored, commandId: 'other', userId: 'another-user' })
+    expect((await b.kb.queue.recoveryCopies()).every((c) => c.entry.userId === 'u')).toBe(true)
+  })
+
+  it('recovers equal-generation copies that differ only in transient retry state', async () => {
+    const outbox = new MemoryOutbox()
+    const held = new Set<string>()
+    const a = setup(outbox, { locks: fakeLocks(held), tabId: 'closing' })
+    await a.kb.start('u')
+    seedPage(a, 'p1', 'P', 4)
+    a.kb.updateContent(ORG, 'p1', doc('offline edit'))
+    a.calls[0].reject(new Error('offline'))
+    await Promise.resolve()
+    await a.kb.queue.idle()
+    const id = a.calls[0].commandId
+    expect(outbox.rows.get(id)?.state).toBe('inflight')
+    expect(a.kb.queue.entries()[0].state).toBe('retrying')
+    a.kb.queue.protectTarget('p1')
+    expect(outbox.protectedRows.get(id)?.state).toBe('retrying')
+    a.kb.queue.pause()
+    held.delete('nucleus-tab:closing')
+    const b = setup(outbox, { locks: fakeLocks(held), tabId: 'reopened' })
+    await b.kb.start('u')
+    expect(b.kb.queue.storageFailed).toBe(false)
+    expect(b.calls).toHaveLength(1)
+    expect(b.calls[0]).toMatchObject({ commandId: id, payload: a.calls[0].payload })
+  })
+
+  it('chooses a newer IndexedDB command over an older close backup', async () => {
+    const outbox = new MemoryOutbox()
+    const held = new Set<string>()
+    const a = setup(outbox, { locks: fakeLocks(held), tabId: 'closing' })
+    await a.kb.start('u')
+    seedPage(a, 'p1', 'P', 4)
+    a.kb.updateContent(ORG, 'p1', doc('edit'), { keepalive: true })
+    await a.kb.queue.idle()
+    const id = a.calls[0].commandId
+    const stored = outbox.rows.get(id)!
+    outbox.protectedRows.set(id, { ...stored, generation: (stored.generation ?? 0) - 1, sent: { ...stored.sent, content: doc('old') } })
+    held.delete('nucleus-tab:closing')
+    const b = setup(outbox, { locks: fakeLocks(held), tabId: 'reopened' })
+    await b.kb.start('u')
+    expect(b.calls[0].payload.content).toEqual(doc('edit'))
+  })
+
+  it('backs up an already in-flight edit when the tab is hidden', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    seedPage(s, 'p1', 'P', 4)
+    s.kb.updateContent(ORG, 'p1', doc('in flight'))
+    expect(s.outbox.protectedRows.size).toBe(0)
+    s.kb.queue.protectTarget('p1')
+    expect(s.outbox.protectedRows.get(s.calls[0].commandId)?.sent).toEqual(s.calls[0].payload)
+  })
+
+  it('backs up the full chain of queued create dependencies', async () => {
+    const s = setup()
+    const q = s.kb.queue
+    q.enqueue({ orgId: ORG, name: 'parent', target: 'parent', create: true, payload: {} })
+    q.enqueue({ orgId: ORG, name: 'folder', target: 'folder', deps: ['parent'], create: true, payload: {} })
+    q.enqueue({ orgId: ORG, name: 'page', target: 'page', deps: ['folder'], create: true, payload: {} })
+    q.enqueue({ orgId: ORG, name: 'edit', target: 'page', deps: ['page'], payload: {} })
+    expect(q.protectTarget('page')).toBe(true)
+    expect([...s.outbox.protectedRows.values()].map((e) => e.target)).toEqual(['parent', 'folder', 'page', 'page'])
+  })
+
+  it('retains rejected edits if conflict persistence fails', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    seedPage(s, 'p1', 'P', 2)
+    s.kb.updateContent(ORG, 'p1', doc('mine'), { keepalive: true })
+    const putConflict = s.outbox.putConflict.bind(s.outbox)
+    s.outbox.putConflict = async () => { throw new Error('quota') }
+    s.calls[0].reject(new ApiError(409, 'stale_revision', 'stale', { contentRevision: 3, content: doc('theirs') }))
+    await tick()
+    expect(s.kb.queue.storageFailed).toBe(true)
+    expect(s.outbox.protectedRows.has(s.calls[0].commandId)).toBe(true)
+    expect(s.kb.queue.entries().some((e) => e.commandId === s.calls[0].commandId)).toBe(true)
+    expect(s.kb.staleOf('p1')?.persisting).toBe(true)
+    s.kb.reloadStale(ORG, 'p1')
+    expect(s.kb.staleOf('p1')).toBeDefined()
+    s.outbox.putConflict = putConflict
+    await s.kb.queue.retryStorage()
+    expect(s.calls).toHaveLength(2)
+    s.calls[1].reject(new ApiError(409, 'stale_revision', 'stale', { contentRevision: 3, content: doc('theirs') }))
+    await tick()
+    expect(s.outbox.conflictRows.get('p1')?.local).toEqual(doc('mine'))
+    expect(s.kb.staleOf('p1')?.persisting).toBeUndefined()
+  })
+
+  it('keeps warning when another concurrent conflict is persisted', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    seedPage(s, 'p1', 'P', 2)
+    seedPage(s, 'p2', 'P2', 2)
+    s.kb.updateContent(ORG, 'p1', doc('one'))
+    s.kb.updateContent(ORG, 'p2', doc('two'))
+    const put = s.outbox.putConflict.bind(s.outbox)
+    s.outbox.putConflict = async (c) => { if (c.pageId === 'p1') throw new Error('quota'); await put(c) }
+    s.calls[0].reject(new ApiError(409, 'stale_revision', 'stale', { contentRevision: 3, content: doc('theirs') }))
+    await tick()
+    s.calls[1].reject(new ApiError(409, 'stale_revision', 'stale', { contentRevision: 3, content: doc('theirs') }))
+    await tick()
+    expect(s.outbox.conflictRows.has('p2')).toBe(true)
+    expect(s.kb.queue.storageFailed).toBe(true)
+    expect(s.kb.queue.entries().some((e) => e.target === 'p1')).toBe(true)
+  })
+
+  it('reports an unsuccessful close backup even if IndexedDB succeeds', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    seedPage(s, 'p1', 'P', 4)
+    s.kb.updateContent(ORG, 'p1', doc('in flight'))
+    s.outbox.protect = () => { throw new Error('quota exceeded') }
+    expect(s.kb.queue.protectTarget('p1')).toBe(false)
+    await s.kb.queue.idle()
+    expect(s.kb.queue.protectTarget('p1')).toBe(false)
+  })
+
+  it('does not adopt a close backup while its original tab is still alive', async () => {
+    const outbox = new MemoryOutbox()
+    const held = new Set<string>()
+    const a = setup(outbox, { locks: fakeLocks(held), tabId: 'A' })
+    await a.kb.start('u')
+    seedPage(a, 'p1', 'P', 4)
+    a.kb.updateContent(ORG, 'p1', doc('unsent'), { keepalive: true })
+    await a.kb.queue.idle()
+    const b = setup(outbox, { locks: fakeLocks(held), tabId: 'B' })
+    await b.kb.start('u')
+    expect(b.calls).toHaveLength(0)
+    expect(outbox.protectedRows.get(a.calls[0].commandId)?.tabId).toBe('A')
+  })
+
   it('coalesces content writes into the newest tree, with the base taken at send time', async () => {
     const s = setup()
     await s.kb.start('u')
@@ -276,13 +922,13 @@ describe('command queue', () => {
     expect(b.calls.map((c) => c.name)).toEqual(['kb.UpdatePageContent', 'kb.RenamePage'])
     expect(b.calls[1].commandId).toBe(a.kb.queue.entries().find((e) => e.name === 'kb.RenamePage')?.commandId)
 
-    // Another user's commands never replay; they are deleted.
+    // Another user's commands never replay or disappear from storage.
     const c = setup(outbox)
     await c.kb.start('someone-else')
     await tick()
     expect(c.calls).toHaveLength(0)
     await c.kb.queue.idle()
-    expect(outbox.rows.size).toBe(0)
+    expect(outbox.rows.size).toBe(1)
   })
 
   it('pauses autosave on a stale write, keeps the edits as a version, and reports it after Reload', async () => {
@@ -294,7 +940,7 @@ describe('command queue', () => {
     s.kb.updateContent(ORG, 'p1', doc('mine more'))
     s.calls[0].reject(new ApiError(409, 'stale_revision', 'stale', { contentRevision: 3, content: doc('theirs') }))
     await tick()
-    expect(s.kb.staleOf('p1')).toEqual({ latest: doc('theirs'), latestRevision: 3, local: doc('mine more') })
+    expect(s.kb.staleOf('p1')).toEqual({ latest: doc('theirs'), latestRevision: 3, local: doc('mine more'), baseRevision: 2 })
     // The local tree goes out as KeepAsVersion at this tab's base.
     expect(s.calls[1].name).toBe('history.KeepAsVersion')
     expect(s.calls[1].payload).toEqual({ orgId: ORG, itemKind: 'page', itemId: 'p1', baseContentRevision: 2, content: doc('mine more') })
@@ -505,7 +1151,7 @@ describe('tabs, storage and failures', () => {
 
     const b = setup(outbox)
     await b.kb.start('u')
-    expect(b.kb.staleOf('p1')).toEqual({ latest: doc('theirs'), latestRevision: 3, local: doc('mine') })
+    expect(b.kb.staleOf('p1')).toEqual({ latest: doc('theirs'), latestRevision: 3, local: doc('mine'), baseRevision: 2 })
     b.kb.reloadStale(ORG, 'p1')
     await tick()
     expect(outbox.conflictRows.size).toBe(0)
@@ -648,6 +1294,19 @@ describe('tree model', () => {
       ],
     }
     expect(docText(d)).toBe('Title\none')
+  })
+
+  it('copies reference labels and image alt text', () => {
+    const d: Doc = { schemaVersion: 1, content: [
+      { type: 'paragraph', attrs: { id: 'p' }, content: [
+        { type: 'text', text: 'See ' },
+        { type: 'pageLink', attrs: { text: 'Page' } },
+        { type: 'sectionLink', attrs: { text: 'Section' } },
+        { type: 'issueRef', attrs: { text: 'ISS-1' } },
+      ] },
+      { type: 'image', attrs: { id: 'i', alt: 'Architecture diagram' } },
+    ] }
+    expect(docText(d)).toBe('See PageSectionISS-1\nArchitecture diagram')
   })
 })
 

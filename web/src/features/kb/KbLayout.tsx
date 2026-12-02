@@ -12,6 +12,7 @@ import { useIssueAnnouncements } from '../issues/announce'
 import { useCurrentPrefix } from '../issues/route'
 import { KbContext, useKbActions, useKbContext } from './context'
 import { KbRail } from './KbRail'
+import { StorageNotice } from './StorageNotice'
 import './kb.css'
 
 const NO_WORKSPACES: never[] = []
@@ -55,6 +56,7 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
   return (
     <KbContext.Provider value={ctx}>
       <AppFrame rail={<KbRail />}>
+        <StorageNotice />
         {ctx.ws.kbEnabled || prefix || standalone ? (
           children
         ) : (

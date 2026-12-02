@@ -41,3 +41,15 @@ it('saves once when the screen goes away, then listens no more', () => {
   window.dispatchEvent(new Event('pagehide'))
   expect(save).toHaveBeenCalledTimes(1)
 })
+
+it('asks the browser to warn on close only when the backup fails', () => {
+  const save = vi.fn(() => false)
+  renderHook(() => useSaveOnLeave(save))
+  const blocked = new Event('beforeunload', { cancelable: true })
+  expect(window.dispatchEvent(blocked)).toBe(false)
+  expect(blocked.defaultPrevented).toBe(true)
+  expect(save).toHaveBeenCalledWith(true)
+  save.mockReturnValue(true)
+  const safe = new Event('beforeunload', { cancelable: true })
+  expect(window.dispatchEvent(safe)).toBe(true)
+})

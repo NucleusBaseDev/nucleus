@@ -79,6 +79,43 @@ type IssueLinks struct {
 	Truncated bool         `json:"truncated,omitempty"`
 }
 
+// IssuePageBatch reads one stable keyset of a single direction. The returned
+// checkpoint is the last scanned group, including groups hidden by access.
+func (r *Reader) IssuePageBatch(ctx context.Context, a access.Actor, orgID, issueID string, incoming bool, before time.Time, beforeID string, limit int, legacy bool) (pages []LinkedPage, checkpoint *Grouped, fingerprint string, more, ok bool, err error) {
+	if ok, err = r.live(ctx, a, orgID, KindIssue, issueID); err != nil || !ok {
+		return
+	}
+	var gs []Grouped
+	read := r.store.IndexedIssuePageGroups
+	if legacy {
+		read = r.store.IssuePageGroups
+	}
+	gs, fingerprint, err = read(ctx, orgID, issueID, incoming, before, beforeID, limit+1)
+	if err != nil {
+		return
+	}
+	if len(gs) > limit {
+		more = true
+		gs = gs[:limit]
+	}
+	if len(gs) == 0 {
+		return []LinkedPage{}, nil, fingerprint, false, true, nil
+	}
+	checkpoint = &gs[len(gs)-1]
+	var ps map[string]PageSummary
+	ps, _, err = r.summaries(ctx, a, orgID, gs)
+	if err != nil {
+		return
+	}
+	pages = []LinkedPage{}
+	for _, g := range gs {
+		if p, visible := ps[g.ID]; visible {
+			pages = append(pages, LinkedPage{PageSummary: p, LinkedAt: g.LinkedAt, Content: g.Content, Explicit: g.Explicit, LinkID: g.LinkID})
+		}
+	}
+	return
+}
+
 // IssueTitle is an issue of the title index.
 type IssueTitle struct {
 	ID             string `json:"id"`

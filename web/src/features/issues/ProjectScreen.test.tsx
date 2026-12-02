@@ -1,0 +1,151 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ProjectScreen } from './ProjectScreen'
+import { setReturnFocus, takeReturnFocus } from './route'
+
+const fixtures = vi.hoisted(() => {
+  const statuses = [
+    { id: 's1', name: 'Todo', category: 'unstarted' },
+    { id: 's2', name: 'Done', category: 'done' },
+  ]
+  const project = { id: 'p1', name: 'Project', keyPrefix: 'PRJ', statuses, types: [] }
+  const issue = (id: string, statusId: string) => ({ id, key: `PRJ-${id}`, title: `Issue ${id}`, statusId })
+  const issues = {
+    onEvent: vi.fn(() => () => {}),
+    loadMore: vi.fn(async () => {}),
+    openCount: vi.fn(() => 2),
+    listIncomplete: vi.fn(() => true),
+  }
+  return {
+    statuses,
+    project,
+    issue,
+    issues,
+    result: {
+      query: { data: { loaded: true, nextCursor: 'next', loadingMore: false, loadError: '' }, isError: false, isFetching: false },
+      model: { groups: [{ status: statuses[0], issues: [issue('1', 's1')] }, { status: statuses[1], issues: [issue('2', 's2')] }] },
+      project,
+    },
+  }
+})
+
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children, className }: { children: ReactNode; className: string }) => <a href="#issue" className={className}>{children}</a>,
+}))
+vi.mock('../../data/issuesHooks', () => ({
+  useIssues: () => fixtures.issues,
+  useIssuesVersion: () => 0,
+  useIssueList: () => fixtures.result,
+}))
+vi.mock('../kb/context', () => ({ useKbContext: () => ({ orgId: 'org' }) }))
+vi.mock('./hooks', () => ({ useProjectByKey: () => ({ project: fixtures.project, pending: false }) }))
+vi.mock('./ProjectTile', () => ({ ProjectTile: () => null }))
+vi.mock('./StatusMenu', () => ({ StatusMenu: ({ children }: { children: ReactNode }) => <span>{children}</span> }))
+vi.mock('../../ui/focus', () => ({ useHeadingFocus: () => {} }))
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  takeReturnFocus()
+  fixtures.result.query.data = { loaded: true, nextCursor: 'next', loadingMore: false, loadError: '' }
+  fixtures.result.model.groups = [
+    { status: fixtures.statuses[0], issues: [fixtures.issue('1', 's1')] },
+    { status: fixtures.statuses[1], issues: [fixtures.issue('2', 's2')] },
+  ]
+})
+
+afterEach(cleanup)
+
+describe('incremental issue navigation', () => {
+  it('does not load more when moving backward from the first row', () => {
+    render(<div id="content"><ProjectScreen projectKey="PRJ" /></div>)
+    const first = screen.getByRole('link', { name: /Issue 1/ })
+    first.focus()
+    fireEvent.keyDown(first, { key: 'k' })
+    expect(fixtures.issues.loadMore).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(first)
+  })
+  it('loads more at a status boundary before moving focus', () => {
+    const view = render(<div id="content"><ProjectScreen projectKey="PRJ" /></div>)
+    const first = screen.getByRole('link', { name: /Issue 1/ })
+    first.focus()
+    fireEvent.keyDown(first, { key: 'j' })
+    expect(fixtures.issues.loadMore).toHaveBeenCalledExactlyOnceWith('org', 'p1')
+    expect(document.activeElement).toBe(first)
+    expect(view.container.querySelector('.project-eyebrow')?.textContent).toContain('2 loaded open')
+
+    fixtures.result.model.groups[0].issues.push(fixtures.issue('3', 's1'))
+    fixtures.result.model = { ...fixtures.result.model }
+    view.rerender(<div id="content"><ProjectScreen projectKey="PRJ" /></div>)
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: /Issue 3/ }))
+  })
+
+  it('resumes the requested movement after a failed page is retried', () => {
+    const view = render(<div id="content"><ProjectScreen projectKey="PRJ" /></div>)
+    const first = screen.getByRole('link', { name: /Issue 1/ })
+    first.focus()
+    fireEvent.keyDown(first, { key: 'j' })
+    fixtures.result.query.data = { ...fixtures.result.query.data, loadError: 'More issues could not be loaded.' }
+    view.rerender(<div id="content"><ProjectScreen projectKey="PRJ" /></div>)
+    const retry = screen.getByRole('button', { name: 'Retry loading more' })
+    retry.focus()
+    fireEvent.click(retry)
+    fixtures.result.model.groups[0].issues.push(fixtures.issue('3', 's1'))
+    fixtures.result.model = { ...fixtures.result.model }
+    fixtures.result.query.data = { ...fixtures.result.query.data, loadError: '' }
+    view.rerender(<div id="content"><ProjectScreen projectKey="PRJ" /></div>)
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: /Issue 3/ }))
+  })
+
+  it('resumes backward movement across groups after a failed page is retried', () => {
+    const view = render(<div id="content"><ProjectScreen projectKey="PRJ" /></div>)
+    const second = screen.getByRole('link', { name: /Issue 2/ })
+    second.focus()
+    fireEvent.keyDown(second, { key: 'k' })
+    expect(fixtures.issues.loadMore).toHaveBeenCalledExactlyOnceWith('org', 'p1')
+    fixtures.result.query.data = { ...fixtures.result.query.data, loadError: 'Failed' }
+    view.rerender(<div id="content"><ProjectScreen projectKey="PRJ" /></div>)
+    const retry = screen.getByRole('button', { name: 'Retry loading more' })
+    retry.focus()
+    fireEvent.click(retry)
+    fixtures.result.model.groups[0].issues.push(fixtures.issue('3', 's1'))
+    fixtures.result.model = { ...fixtures.result.model }
+    fixtures.result.query.data = { ...fixtures.result.query.data, loadError: '', nextCursor: '' }
+    view.rerender(<div id="content"><ProjectScreen projectKey="PRJ" /></div>)
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: /Issue 3/ }))
+  })
+
+  it('retains the loaded rows and retries a failed next page', () => {
+    fixtures.result.query.data.loadError = 'More issues could not be loaded.'
+    render(<div id="content"><ProjectScreen projectKey="PRJ" /></div>)
+    expect(screen.getByRole('link', { name: /Issue 1/ })).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Issue 2/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading more' }))
+    expect(fixtures.issues.loadMore).toHaveBeenCalledExactlyOnceWith('org', 'p1')
+  })
+
+  it('loads a missing return-focus row before restoring focus', () => {
+    fixtures.result.model.groups[1].issues = []
+    setReturnFocus('2')
+    const view = render(<div id="content"><ProjectScreen projectKey="PRJ" /></div>)
+    expect(fixtures.issues.loadMore).toHaveBeenCalledExactlyOnceWith('org', 'p1')
+
+    fixtures.result.model.groups[1].issues = [fixtures.issue('2', 's2')]
+    fixtures.result.model = { ...fixtures.result.model }
+    view.rerender(<div id="content"><ProjectScreen projectKey="PRJ" /></div>)
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: /Issue 2/ }))
+  })
+
+  it('does not restore return focus after the user moves focus while loading', () => {
+    fixtures.result.model.groups[1].issues = []
+    setReturnFocus('2')
+    const view = render(<div id="content"><ProjectScreen projectKey="PRJ" /></div>)
+    const first = screen.getByRole('link', { name: /Issue 1/ })
+    first.focus()
+    fixtures.result.model.groups[1].issues = [fixtures.issue('2', 's2')]
+    fixtures.result.model = { ...fixtures.result.model }
+    view.rerender(<div id="content"><ProjectScreen projectKey="PRJ" /></div>)
+    expect(document.activeElement).toBe(first)
+    expect(takeReturnFocus()).toBeUndefined()
+  })
+})

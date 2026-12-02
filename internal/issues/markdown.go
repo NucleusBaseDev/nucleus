@@ -55,7 +55,7 @@ func (r *refs) ResolvePage(path string) (string, bool) {
 
 // fromMarkdown is the canonical tree of md as the new description in place of
 // old (nil for a new issue), keeping the ids of unchanged blocks.
-func fromMarkdown(ctx context.Context, p Port, a access.Actor, orgID, workspaceID string, old json.RawMessage, md string) (json.RawMessage, error) {
+func fromMarkdown(ctx context.Context, p Port, a access.Actor, orgID, workspaceID string, old json.RawMessage, md string, warnings *[]string) (json.RawMessage, error) {
 	var prev *doc.Doc
 	if old != nil {
 		var err error
@@ -64,7 +64,8 @@ func fromMarkdown(ctx context.Context, p Port, a access.Actor, orgID, workspaceI
 		}
 	}
 	r := &refs{ctx: ctx, p: p, actor: a, orgID: orgID, workspaceID: workspaceID}
-	d, err := doc.Convert(prev, md, r)
+	d, dropped, err := doc.ConvertWithWarnings(prev, md, r)
+	*warnings = dropped
 	if r.err != nil {
 		return nil, r.err
 	}
@@ -72,6 +73,10 @@ func fromMarkdown(ctx context.Context, p Port, a access.Actor, orgID, workspaceI
 	switch {
 	case errors.Is(err, doc.ErrMarkdownTooLarge):
 		return nil, pipeline.Errorf(pipeline.CodeTooLarge, "markdown is over %d bytes", doc.MaxMarkdownBytes)
+	case errors.Is(err, doc.ErrMarkdownTooComplex):
+		return nil, pipeline.Errorf(pipeline.CodeTooLarge, "markdown exceeds the conversion complexity limit").WithDetails(map[string]any{"reason": "markdown_complexity"})
+	case errors.Is(err, doc.ErrIDMatchTooComplex):
+		return nil, pipeline.Errorf(pipeline.CodeTooLarge, "block ID matching exceeds the complexity limit").WithDetails(map[string]any{"reason": "block_matching_complexity"})
 	case errors.As(err, &ve):
 		return nil, pipeline.Errorf(pipeline.CodeValidation, "markdown: %s", ve.Message).
 			WithDetails(map[string]any{"reason": "markdown", "path": ve.Path})

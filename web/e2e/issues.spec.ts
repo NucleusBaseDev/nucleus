@@ -30,6 +30,60 @@ async function openProject(page: Page, org: Org, p: Project) {
 }
 
 test.describe('basic issues', () => {
+  test('incremental issues retain loaded rows on failure and support deep-link navigation', async ({ page, context }) => {
+    const org = await firstOrg(page.request)
+    const p = await createProject(page.request, org, 'Incremental issues')
+    const created: { id: string; key: string }[] = []
+    for (let i = 0; i < 201; i++) created.push(await createIssue(page.request, org, p, `Issue ${String(i).padStart(3, '0')}`))
+    let failNext = true
+    await page.route('**/api/v1/o/*/projects/*/issues?cursor=*', async (route) => {
+      if (failNext) { failNext = false; await route.abort() } else await route.continue()
+    })
+    await openProject(page, org, p)
+    await expect(page.getByTestId('issue-row')).toHaveCount(200)
+    await expect(page.getByTestId('project').getByText('200 loaded open')).toBeVisible()
+    await page.getByRole('button', { name: 'Load more issues' }).click()
+    await expect(page.getByText('More issues could not be loaded.')).toBeVisible()
+    await expect(page.getByTestId('issue-row')).toHaveCount(200)
+    await page.getByRole('button', { name: 'Retry loading more' }).click()
+    await expect(page.getByTestId('issue-row')).toHaveCount(201)
+    await expect(page.getByTestId('project').getByText('201 open')).toBeVisible()
+
+    const other = await context.newPage()
+    await other.goto(`/o/${org.orgId}/issue/${created[0].key}`)
+    await expect(other.getByTestId('issue-title')).toHaveText('Issue 000')
+    await expect(other.getByRole('button', { name: 'Previous issue' })).not.toHaveAttribute('aria-disabled', 'true', { timeout: 15_000 })
+    await other.keyboard.press('k')
+    await expect(other.getByTestId('issue-title')).toHaveText('Issue 001')
+    await other.close()
+  })
+
+  test('an in-flight description survives closing its tab', async ({ page, context }) => {
+    const org = await firstOrg(page.request)
+    const project = await createProject(page.request, org, 'Close description')
+    const issue = await createIssue(page.request, org, project, 'Description recovery')
+    const editing = await context.newPage()
+    await editing.goto(`/o/${org.orgId}/issue/${issue.key}`)
+    await enterEdit(editing)
+    await editing.getByTestId('editor').click()
+    let observed!: () => void
+    const requested = new Promise<void>((resolve) => { observed = resolve })
+    await editing.route('**/api/v1/cmd/issues.UpdateDescription', async (route) => {
+      observed()
+      await route.abort()
+    })
+    const marker = 'description before tab close'
+    await editing.keyboard.insertText(marker)
+    await requested
+    const closed = editing.waitForEvent('close')
+    await editing.close({ runBeforeUnload: true })
+    await closed
+    await page.goto(`/o/${org.orgId}/issue/${issue.key}`)
+    await expect.poll(async () => JSON.stringify((await (await page.request.get(`/api/v1/o/${org.orgId}/issue/${issue.key}`)).json()).issue.description), { timeout: 20_000 }).toContain(marker)
+    await page.reload()
+    await expect(page.getByTestId('editor')).toContainText(marker)
+  })
+
   test('status menus support keyboard selection and return focus on dismissal', async ({ page }) => {
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Keyboard statuses')

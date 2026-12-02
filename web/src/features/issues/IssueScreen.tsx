@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { createPortal } from 'react-dom'
 import { ApiError, type StatusJSON } from '../../data/client'
 import type { IssueRow, ProjectRow } from '../../data/issues'
+import { docText } from '../../data/kb'
 import { useIssueDetail, useIssueList, useIssueRow, useIssues, useIssuesVersion, useProjectRow } from '../../data/issuesHooks'
 import { NucleusEditor } from '../../editor/Editor'
 import type { Doc } from '../../editor/schema/model'
@@ -33,6 +34,14 @@ import { setReturnFocus } from './route'
 import { changeStatus, useCelebrating } from './status'
 import { StatusMenu } from './StatusMenu'
 import './issues.css'
+
+export function IssueNavigationStatus({ initialError, initialLoaded, incomplete, loadError, retryInitial, retryMore }: {
+  initialError: boolean; initialLoaded?: boolean; incomplete: boolean; loadError: boolean; retryInitial: () => void; retryMore: () => void
+}) {
+  if (initialError && !initialLoaded) return <span role="alert">Issue navigation could not be loaded. <button type="button" className="tree-note-btn" onClick={retryInitial}>Retry loading issue navigation</button></span>
+  if (!incomplete) return null
+  return <span role="status">{loadError ? <button type="button" className="tree-note-btn" onClick={retryMore}>Retry loading issue navigation</button> : 'Loading issue navigation…'}</span>
+}
 
 /**
  * The full-screen issue view (EXPERIENCE Issue view; `mockups/key-issue.html`):
@@ -72,7 +81,7 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
   const issues = useIssues()
   const navigate = useNavigate()
   const phone = useIsPhone()
-  const { model } = useIssueList(orgId, project.id)
+  const { model, query: issueList } = useIssueList(orgId, project.id)
   const heading = useRef<HTMLHeadingElement>(null)
   const [sideVisible, setSideVisible] = usePanelShown('side')
   const toggleSide = () => {
@@ -121,12 +130,18 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
     [issues, issue.id],
   )
 
+  // A deep link may point past the first page. Load the remaining pages before
+  // offering grouped next/previous navigation, whose order needs every row.
+  useEffect(() => {
+    if (issueList.data?.nextCursor && !issueList.isFetching && !issueList.data.loadingMore && !issueList.data.loadError) void issues.loadMore(orgId, project.id)
+  }, [issueList.data, issueList.isFetching, issues, orgId, project.id])
+
   // Only confirmed issues (with a key) are stepped through and counted.
   const order = (model?.order ?? []).filter((id) => {
     const r = issues.issue(orgId, id)
     return !!r?.key && !r.pending && !r.failed
   })
-  const at = order.indexOf(issue.id)
+  const at = issueList.data && issueList.data.loaded !== false && !issueList.data.nextCursor ? order.indexOf(issue.id) : -1
   const go = (delta: number) => {
     const id = order[at + delta]
     if (at < 0 || !id) return
@@ -195,6 +210,7 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
           <ChevronDownIcon size={15} />
         </button>
       </span>
+      <IssueNavigationStatus initialError={issueList.isError} initialLoaded={issueList.data?.loaded} incomplete={issueList.data?.loaded === false || !!issueList.data?.nextCursor} loadError={!!issueList.data?.loadError} retryInitial={() => void issueList.refetch()} retryMore={() => void issues.loadMore(orgId, project.id)} />
       {at >= 0 && (
         <span className="issue-pos" data-testid="issue-position">
           {at + 1} / {order.length}
@@ -451,6 +467,7 @@ function IssueDescription({
   const pending = useRef<(() => Doc) | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const stale = issues.staleOf(issueId)
+  useEffect(() => issues.registerEditorSnapshot(issueId, () => pending.current?.()), [issues, issueId])
 
   const flush = useCallback(
     (keepalive = false) => {
@@ -458,7 +475,12 @@ function IssueDescription({
       const read = pending.current
       pending.current = null
       setDirty(false)
-      if (read && !issues.staleOf(issueId)) issues.updateDescription(orgId, issueId, read(), { keepalive })
+      if (read) {
+        if (issues.staleOf(issueId)) issues.updateStaleDescription(orgId, issueId, read())
+        else issues.updateDescription(orgId, issueId, read(), { keepalive })
+      }
+      if (keepalive) return issues.protectPending(issueId)
+      return true
     },
     [issues, orgId, issueId],
   )
@@ -481,13 +503,19 @@ function IssueDescription({
   if (!detail) return <BrandedLoader />
 
   const onChange = (read: () => Doc) => {
-    if (issues.staleOf(issueId)) return
+    if (issues.staleOf(issueId)) {
+      pending.current = null
+      issues.updateStaleDescription(orgId, issueId, read())
+      return
+    }
     pending.current = read
     setDirty(true)
     clearTimeout(timer.current)
     timer.current = setTimeout(() => flush(), AUTOSAVE_MS)
   }
   const reload = () => {
+    if (issues.storageFailed || stale?.persisting) return
+    if (!stale?.kept && !window.confirm('Your latest edits have not been kept as a version. Reload and discard them?')) return
     clearTimeout(timer.current)
     pending.current = null
     setDirty(false)
@@ -512,12 +540,20 @@ function IssueDescription({
         <div className="notice issue-notice" role="status" data-testid="stale-notice">
           <span>
             This issue changed. {stale.latestBy ?? 'Someone'} saved a newer version.
+            {stale.persisting && ' Your edits are waiting for browser storage; try again above before reloading.'}
             {stale.keepFailed && ' Your edits could not be kept as a version.'}
           </span>
           <span className="notice-actions">
-            <button type="button" className="btn-small-primary" onClick={reload}>
+            <button type="button" className="btn-small-primary" onClick={reload} disabled={stale.persisting || issues.storageFailed}>
               Reload
             </button>
+            <button type="button" className="btn-ghost btn-small" onClick={() => {
+              void navigator.clipboard.writeText(docText(stale.local)).then(() => announce('Copied your text')).catch(() => announce('Couldn’t copy. Select the text and copy it instead.', 'assertive'))
+            }}>Copy my text</button>
+            <button type="button" className="btn-ghost btn-small" disabled={stale.persisting || issues.storageFailed} onClick={() => {
+              flush()
+              if (!issues.keepStale(orgId, issueId)) announce('The original revision is unavailable. Copy your text to preserve it.', 'assertive')
+            }}>Keep latest edits as a version</button>
           </span>
         </div>
       )}

@@ -1,6 +1,10 @@
 package doc
 
 import (
+	"errors"
+	"math"
+	"math/bits"
+	"reflect"
 	"slices"
 	"strings"
 	"unicode"
@@ -9,6 +13,47 @@ import (
 // maxLCSCells bounds the LCS table; past it only the common prefix and
 // suffix and same-index edits keep their ids.
 const maxLCSCells = 4 << 20
+
+// MaxIDMatchWork bounds the cumulative text scanning, dynamic-programming
+// cells and word-set comparisons across the entire replacement tree. Unlike
+// the existing LCS-size fallback, exhausting this budget rejects the write:
+// silently choosing different block IDs would violate the replacement contract.
+const MaxIDMatchWork int64 = 64 << 20
+
+// MaxIDMatchCells bounds the total dynamic-programming cells allocated by one
+// replacement, including nested matches. Cells are at most eight bytes each.
+const MaxIDMatchCells int64 = 8 << 20
+
+// ErrIDMatchTooComplex means matching would exceed MaxIDMatchWork.
+var ErrIDMatchTooComplex = errors.New("block ID matching exceeds the complexity limit")
+
+type idMatcher struct {
+	remaining      int64
+	remainingCells int64
+}
+
+func newIDMatcher() *idMatcher {
+	return &idMatcher{remaining: MaxIDMatchWork, remainingCells: MaxIDMatchCells}
+}
+
+func (m *idMatcher) charge(n int64) error {
+	if n < 0 || n > m.remaining {
+		return ErrIDMatchTooComplex
+	}
+	m.remaining -= n
+	return nil
+}
+
+func (m *idMatcher) chargeCells(cells, traceback int64) error {
+	if cells < 0 || cells > m.remainingCells {
+		return ErrIDMatchTooComplex
+	}
+	if err := m.charge(cells + traceback); err != nil {
+		return err
+	}
+	m.remainingCells -= cells
+	return nil
+}
 
 // Replace parses newMarkdown as the new content of old (nil means empty)
 // and keeps block ids per AD-8: blocks matched by an LCS over (type,
@@ -22,12 +67,18 @@ const maxLCSCells = 4 << 20
 // attachment directive whose file is not already in old is dropped, and an
 // omitted one simply leaves the tree; the file entity is never touched.
 func Replace(old *Doc, newMarkdown string, r Resolver) (*Doc, error) {
+	d, _, err := ReplaceWithWarnings(old, newMarkdown, r)
+	return d, err
+}
+
+// ReplaceWithWarnings reports discarded input while preserving block IDs.
+func ReplaceWithWarnings(old *Doc, newMarkdown string, r Resolver) (*Doc, []string, error) {
 	if old == nil {
 		old = &Doc{SchemaVersion: SchemaVersion}
 	}
-	d, err := FromMarkdown(newMarkdown, r)
+	d, warnings, err := FromMarkdownWithWarnings(newMarkdown, r)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	known := map[string]bool{}
 	walkBlocks(old.Content, func(n *Node) {
@@ -35,22 +86,76 @@ func Replace(old *Doc, newMarkdown string, r Resolver) (*Doc, error) {
 			known[attrString(n, "fileId")] = true
 		}
 	})
-	d.Content = dropUnknownRefs(d.Content, known)
-	matchIDs(old.Content, d.Content)
-	if err := Validate(d); err != nil {
-		return nil, err
+	var dropped bool
+	d.Content = dropUnknownRefs(d.Content, known, &dropped)
+	if dropped && !slices.Contains(warnings, "unknown_attachment_dropped") {
+		warnings = append(warnings, "unknown_attachment_dropped")
 	}
-	return d, nil
+	// Exact structural equality can be checked in linear work. Avoid repeatedly
+	// flattening the same large descendant text at each nested block level.
+	if equalIgnoringIDs(old.Content, d.Content) {
+		copyIDs(old.Content, d.Content)
+		if err := Validate(d); err != nil {
+			return nil, nil, err
+		}
+		return d, warnings, nil
+	}
+	matcher := newIDMatcher()
+	if err := matcher.matchIDs(old.Content, d.Content); err != nil {
+		return nil, nil, err
+	}
+	if err := Validate(d); err != nil {
+		return nil, nil, err
+	}
+	return d, warnings, nil
 }
 
-func dropUnknownRefs(nodes []*Node, known map[string]bool) []*Node {
+func equalIgnoringIDs(a, b []*Node) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i, x := range a {
+		y := b[i]
+		if x.Type != y.Type || x.Text != y.Text || !reflect.DeepEqual(x.Marks, y.Marks) {
+			return false
+		}
+		for k, v := range x.Attrs {
+			other, ok := y.Attrs[k]
+			if k != "id" && (!ok || !reflect.DeepEqual(v, other)) {
+				return false
+			}
+		}
+		for k, v := range y.Attrs {
+			other, ok := x.Attrs[k]
+			if k != "id" && (!ok || !reflect.DeepEqual(v, other)) {
+				return false
+			}
+		}
+		if !equalIgnoringIDs(x.Content, y.Content) {
+			return false
+		}
+	}
+	return true
+}
+
+func copyIDs(a, b []*Node) {
+	for i, x := range a {
+		if isBlock(x) {
+			b[i].Attrs["id"] = x.Attrs["id"]
+		}
+		copyIDs(x.Content, b[i].Content)
+	}
+}
+
+func dropUnknownRefs(nodes []*Node, known map[string]bool, dropped *bool) []*Node {
 	out := nodes[:0]
 	for _, n := range nodes {
 		if n.Type == TypeAttachment && !known[attrString(n, "fileId")] {
+			*dropped = true
 			continue
 		}
 		if isBlock(n) && len(n.Content) > 0 {
-			n.Content = dropUnknownRefs(n.Content, known)
+			n.Content = dropUnknownRefs(n.Content, known, dropped)
 		}
 		out = append(out, n)
 	}
@@ -67,39 +172,69 @@ func blockChildren(n *Node) []*Node {
 	return out
 }
 
-func keep(o, n *Node) {
+func (m *idMatcher) keep(o, n *Node) error {
 	n.Attrs["id"] = o.Attrs["id"]
-	matchIDs(blockChildren(o), blockChildren(n))
+	return m.matchIDs(blockChildren(o), blockChildren(n))
 }
 
-func matchIDs(old, nw []*Node) {
+func (m *idMatcher) matchIDs(old, nw []*Node) error {
 	if len(old) == 0 || len(nw) == 0 {
-		return
+		return nil
+	}
+	if err := m.charge(int64(len(old) + len(nw))); err != nil {
+		return err
 	}
 	ok := make([]string, len(old))
 	nk := make([]string, len(nw))
 	for i, n := range old {
-		ok[i] = blockKey(n)
+		var err error
+		if ok[i], err = m.blockKey(n); err != nil {
+			return err
+		}
 	}
 	for i, n := range nw {
-		nk[i] = blockKey(n)
+		var err error
+		if nk[i], err = m.blockKey(n); err != nil {
+			return err
+		}
+	}
+	// Intern keys once so every LCS comparison is an integer comparison, even
+	// when adversarial blocks share long text prefixes.
+	ids := map[string]int{}
+	intern := func(key string) int {
+		if id, ok := ids[key]; ok {
+			return id
+		}
+		id := len(ids) + 1
+		ids[key] = id
+		return id
+	}
+	oi, ni := make([]int, len(ok)), make([]int, len(nk))
+	for i, key := range ok {
+		oi[i] = intern(key)
+	}
+	for i, key := range nk {
+		ni[i] = intern(key)
 	}
 	// Anchors: the common prefix and suffix, then an LCS over the middle.
 	var anchors [][2]int
 	lo := 0
-	for lo < len(old) && lo < len(nw) && ok[lo] == nk[lo] {
+	for lo < len(old) && lo < len(nw) && oi[lo] == ni[lo] {
 		anchors = append(anchors, [2]int{lo, lo})
 		lo++
 	}
 	oh, nh := len(old), len(nw)
 	var suffix [][2]int
-	for oh > lo && nh > lo && ok[oh-1] == nk[nh-1] {
+	for oh > lo && nh > lo && oi[oh-1] == ni[nh-1] {
 		oh, nh = oh-1, nh-1
 		suffix = append(suffix, [2]int{oh, nh})
 	}
 	slices.Reverse(suffix)
 	if a, b := oh-lo, nh-lo; a > 0 && b > 0 && (a+1)*(b+1) <= maxLCSCells {
-		for _, p := range lcs(ok[lo:oh], nk[lo:nh]) {
+		if err := m.chargeCells(int64(a+1)*int64(b+1), int64(a+b)); err != nil {
+			return err
+		}
+		for _, p := range lcs(oi[lo:oh], ni[lo:nh]) {
 			anchors = append(anchors, [2]int{lo + p[0], lo + p[1]})
 		}
 	}
@@ -107,41 +242,104 @@ func matchIDs(old, nw []*Node) {
 	// Unmatched blocks pair only within the gap between two anchors.
 	po, pn := 0, 0
 	for _, a := range append(anchors, [2]int{len(old), len(nw)}) {
-		pairGap(old[po:a[0]], nw[pn:a[1]])
+		if err := m.pairGap(old[po:a[0]], nw[pn:a[1]], ok[po:a[0]], nk[pn:a[1]]); err != nil {
+			return err
+		}
 		if a[0] < len(old) {
-			keep(old[a[0]], nw[a[1]])
+			if err := m.keep(old[a[0]], nw[a[1]]); err != nil {
+				return err
+			}
 		}
 		po, pn = a[0]+1, a[1]+1
 	}
+	return nil
 }
 
 // pairGap pairs the unmatched blocks of one gap. Gaps of equal length are
 // in-place edits, paired by position when the types agree. Otherwise
 // blocks pair by an alignment that maximizes word overlap between blocks of
 // the same type, so an inserted block does not take an edited block's id.
-func pairGap(old, nw []*Node) {
+func (matcher *idMatcher) pairGap(old, nw []*Node, oldKeys, newKeys []string) error {
 	if len(old) == 0 || len(nw) == 0 {
-		return
+		return nil
 	}
 	if len(old) == len(nw) {
+		if err := matcher.charge(int64(len(old))); err != nil {
+			return err
+		}
 		for i := range old {
 			if old[i].Type == nw[i].Type {
-				keep(old[i], nw[i])
+				if err := matcher.keep(old[i], nw[i]); err != nil {
+					return err
+				}
 			}
 		}
-		return
+		return nil
 	}
 	n, m := len(old), len(nw)
 	if (n+1)*(m+1) > maxLCSCells {
-		return
+		return nil
 	}
-	ow := make([]map[string]bool, n)
-	for i, b := range old {
-		ow[i] = words(b)
+	if err := matcher.chargeCells(int64(n+1)*int64(m+1), int64(n+m)); err != nil {
+		return err
 	}
-	nwds := make([]map[string]bool, m)
-	for j, b := range nw {
-		nwds[j] = words(b)
+	var keyBytes int64
+	for _, key := range oldKeys {
+		keyBytes += int64(len(key))
+	}
+	for _, key := range newKeys {
+		keyBytes += int64(len(key))
+	}
+	if err := matcher.charge(3 * keyBytes); err != nil {
+		return err
+	}
+	wordIDs := map[string]int{}
+	ow := make([][]int, n)
+	for i, key := range oldKeys {
+		ow[i] = words(key, wordIDs)
+		if err := matcher.charge(int64(len(ow[i])) * int64(bits.Len(uint(len(ow[i]))))); err != nil {
+			return err
+		}
+		slices.Sort(ow[i])
+	}
+	nwds := make([][]int, m)
+	for j, key := range newKeys {
+		nwds[j] = words(key, wordIDs)
+		if err := matcher.charge(int64(len(nwds[j])) * int64(bits.Len(uint(len(nwds[j]))))); err != nil {
+			return err
+		}
+		slices.Sort(nwds[j])
+	}
+	// Precharge an upper bound for all sorted-set comparisons before allocating
+	// the alignment table, without an n*m preflight.
+	type lengths struct {
+		count, sum, max int64
+	}
+	byType := map[string]*lengths{}
+	for j, node := range nw {
+		group := byType[node.Type]
+		if group == nil {
+			group = &lengths{}
+			byType[node.Type] = group
+		}
+		size := int64(len(nwds[j]))
+		group.count++
+		group.sum += size
+		group.max = max(group.max, size)
+	}
+	var checks, maxChecks int64
+	for i, node := range old {
+		group := byType[node.Type]
+		if group == nil {
+			continue
+		}
+		size := int64(len(ow[i]))
+		checks += group.sum + group.count*size
+		maxChecks = max(maxChecks, size+group.max)
+	}
+	checks += int64(n+m) * maxChecks // At most n+m scores on the traceback.
+	if err := matcher.charge(checks); err != nil {
+		return err
 	}
 	score := func(i, j int) float64 {
 		if old[i].Type != nw[j].Type {
@@ -167,7 +365,9 @@ func pairGap(old, nw []*Node) {
 		s := score(i, j)
 		switch {
 		case s > 0 && t[i*w+j] == t[(i+1)*w+j+1]+s:
-			keep(old[i], nw[j])
+			if err := matcher.keep(old[i], nw[j]); err != nil {
+				return err
+			}
 			i, j = i+1, j+1
 		case t[(i+1)*w+j] >= t[i*w+j+1]:
 			i++
@@ -175,39 +375,55 @@ func pairGap(old, nw []*Node) {
 			j++
 		}
 	}
+	return nil
 }
 
 // minSimilarity is the word overlap below which two blocks in a gap of
 // unequal length are not the same block.
 const minSimilarity = 0.3
 
-func words(n *Node) map[string]bool {
-	var b strings.Builder
-	plainText(n, &b)
-	out := map[string]bool{}
-	for _, f := range strings.FieldsFunc(strings.ToLower(b.String()), func(r rune) bool {
+func words(key string, ids map[string]int) []int {
+	_, text, _ := strings.Cut(key, "\x00")
+	unique := map[int]bool{}
+	for _, f := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 	}) {
-		out[f] = true
+		id := ids[f]
+		if id == 0 {
+			id = len(ids) + 1
+			ids[f] = id
+		}
+		unique[id] = true
+	}
+	out := make([]int, 0, len(unique))
+	for id := range unique {
+		out = append(out, id)
 	}
 	return out
 }
 
-func jaccard(a, b map[string]bool) float64 {
+func jaccard(a, b []int) float64 {
 	if len(a) == 0 && len(b) == 0 {
 		return 1
 	}
 	inter := 0
-	for k := range a {
-		if b[k] {
+	for i, j := 0, 0; i < len(a) && j < len(b); {
+		switch {
+		case a[i] == b[j]:
 			inter++
+			i++
+			j++
+		case a[i] < b[j]:
+			i++
+		default:
+			j++
 		}
 	}
 	return float64(inter) / float64(len(a)+len(b)-inter)
 }
 
 // lcs returns the index pairs of one longest common subsequence of a and b.
-func lcs(a, b []string) [][2]int {
+func lcs(a, b []int) [][2]int {
 	n, m := len(a), len(b)
 	w := m + 1
 	t := make([]int32, (n+1)*w)
@@ -237,31 +453,56 @@ func lcs(a, b []string) [][2]int {
 
 // blockKey is (type, normalized text): the block's text with whitespace
 // collapsed, plus the targets of references and embeds.
-func blockKey(n *Node) string {
+func (m *idMatcher) blockKey(n *Node) (string, error) {
 	var b strings.Builder
-	plainText(n, &b)
-	return n.Type + "\x00" + strings.Join(strings.Fields(b.String()), " ")
+	if err := m.plainText(n, &b); err != nil {
+		return "", err
+	}
+	// Fields, Join, and map hashing each scan at most the text length.
+	if err := m.charge(3 * int64(b.Len()+len(n.Type))); err != nil {
+		return "", err
+	}
+	return n.Type + "\x00" + strings.Join(strings.Fields(b.String()), " "), nil
 }
 
-func plainText(n *Node, b *strings.Builder) {
+func (m *idMatcher) plainText(n *Node, b *strings.Builder) error {
+	if err := m.charge(1); err != nil {
+		return err
+	}
+	var text string
 	switch n.Type {
 	case TypeText:
-		b.WriteString(n.Text)
+		text = n.Text
 	case TypeHardBreak:
-		b.WriteString(" ")
+		text = " "
 	case TypePageLink, TypeSectionLink, TypeIssueRef:
-		b.WriteString(attrString(n, "text"))
+		text = attrString(n, "text")
 	case TypeImage:
-		b.WriteString(attrString(n, "src") + " " + attrString(n, "alt"))
+		text = attrString(n, "src") + " " + attrString(n, "alt")
 	case TypeAttachment:
-		b.WriteString(attrString(n, "fileId"))
+		text = attrString(n, "fileId")
 	case TypeVideoEmbed:
-		b.WriteString(attrString(n, "url"))
+		text = attrString(n, "url")
 	}
+	if err := m.charge(int64(len(text))); err != nil {
+		return err
+	}
+	b.WriteString(text)
 	for i, c := range n.Content {
 		if i > 0 && isBlock(c) {
+			if err := m.charge(1); err != nil {
+				return err
+			}
 			b.WriteString(" ")
 		}
-		plainText(c, b)
+		if err := m.plainText(c, b); err != nil {
+			return err
+		}
 	}
+	return nil
+}
+
+// plainText is also used for section labels, outside ID matching.
+func plainText(n *Node, b *strings.Builder) {
+	_ = (&idMatcher{remaining: math.MaxInt64}).plainText(n, b)
 }

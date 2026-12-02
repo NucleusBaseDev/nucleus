@@ -4,7 +4,7 @@
 // with their result; KeepAsVersion (the stale path, AD-17) reports to the
 // item's owner (KB or issues) through the callbacks.
 
-import { infiniteQueryOptions, queryOptions, type QueryClient } from '@tanstack/react-query'
+import { infiniteQueryOptions, queryOptions, type InfiniteData, type QueryClient } from '@tanstack/react-query'
 import type { Doc } from '../editor/schema/model'
 import {
   ApiError,
@@ -37,7 +37,7 @@ type RestoreP = ItemP & { versionId: string; baseRevision: number }
 /** What the owners of pages and issues learn from history commands. */
 export interface HistoryCallbacks {
   /** A KeepAsVersion was acknowledged (saved) or refused (undefined). */
-  kept(kind: VersionItemKind, orgId: string, itemId: string, saved: SavedJSON | undefined): void
+  kept(kind: VersionItemKind, orgId: string, itemId: string, saved: SavedJSON | undefined, content: Doc): void
   /** A restore landed: the item's content and fields changed on the server. */
   restored(kind: VersionItemKind, orgId: string, itemId: string): void | Promise<void>
 }
@@ -111,6 +111,40 @@ export class HistoryData {
       getNextPageParam: (last) => last.nextCursor,
       staleTime: 10_000,
     })
+  }
+
+  /** Poll only the newest page. A changed head triggers a full, gap-free refresh. */
+  versionsHeadQuery(orgId: string, kind: VersionItemKind, id: string) {
+    return queryOptions({
+      queryKey: [...historyKeys.list(orgId, kind, id), 'head'],
+      queryFn: ({ signal }) => getVersions(orgId, kind, id, undefined, signal),
+      staleTime: 10_000,
+      refetchInterval: 10_000,
+    })
+  }
+
+  /** Rebuild through the oldest loaded version before replacing the visible list. */
+  async refreshLoadedVersions(orgId: string, kind: VersionItemKind, id: string, head: VersionListJSON) {
+    const key = historyKeys.list(orgId, kind, id)
+    const current = this.qc.getQueryData<InfiniteData<VersionListJSON, string>>(key)
+    if (!current) return
+    const previous = current.pages.flatMap((page) => page.versions)
+    const oldest = previous.at(-1)?.id
+    const pages = [head]
+    const pageParams = ['']
+    const visited = new Set<string>()
+    let cursor = head.nextCursor
+    while (oldest && !pages.some((page) => page.versions.some((v) => v.id === oldest)) && cursor) {
+      if (visited.has(cursor)) throw new Error('history cursor repeated')
+      visited.add(cursor)
+      const page = await getVersions(orgId, kind, id, cursor)
+      pages.push(page)
+      pageParams.push(cursor)
+      cursor = page.nextCursor
+    }
+    // A concurrent Show older or refresh owns the newer cache; try again on
+    // the next head poll instead of overwriting its newly loaded pages.
+    if (this.qc.getQueryData(key) === current) this.qc.setQueryData(key, { pages, pageParams })
   }
 
   versionQuery(orgId: string, kind: VersionItemKind, id: string, versionId: string) {
@@ -212,16 +246,16 @@ export class HistoryData {
       acked: (e, res) => {
         const p = e.payload as KeepP
         this.invalidateList(p)
-        this.cb.kept(p.itemKind, p.orgId, p.itemId, res as SavedJSON)
+        this.cb.kept(p.itemKind, p.orgId, p.itemId, res as SavedJSON, p.content)
       },
       rejected: (e) => {
         const p = e.payload as KeepP
-        this.cb.kept(p.itemKind, p.orgId, p.itemId, undefined)
+        this.cb.kept(p.itemKind, p.orgId, p.itemId, undefined, p.content)
       },
       failed: (e, err) => {
         const p = e.payload as KeepP
         this.failedEntry(e, err)
-        this.cb.kept(p.itemKind, p.orgId, p.itemId, undefined)
+        this.cb.kept(p.itemKind, p.orgId, p.itemId, undefined, p.content)
       },
     })
     q.register(CMD_RESTORE, {

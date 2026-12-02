@@ -180,14 +180,6 @@ func (g *gen) inline(oneLine bool) []*Node {
 					n.Marks = append(n.Marks, mk)
 				}
 			}
-			if hasCode(n) {
-				// Known limit: a code span holding `]:` in a link label at
-				// paragraph start reads as a link reference definition.
-				n.Text = strings.ReplaceAll(n.Text, "]", "")
-				if n.Text == "" {
-					n.Text = "c"
-				}
-			}
 			out = append(out, n)
 		}
 	}

@@ -201,8 +201,9 @@ describe('access tokens screen', () => {
     await create('one')
     const button = await screen.findByRole('button', { name: 'Copy token' })
     fireEvent.click(button)
-    // The assertive live region.
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Couldn’t copy. The token is selected: copy it from there.'))
+    // jsdom has no IndexedDB, so the separate storage warning is expected.
+    expect(screen.getByTestId('storage-notice').textContent).toContain('could not be safely stored')
+    await waitFor(() => expect(screen.getByText('Couldn’t copy. The token is selected: copy it from there.').getAttribute('role')).toBe('alert'))
     expect(window.getSelection()!.toString()).toBe(SECRET)
     expect(button.textContent).toBe('Copy')
   })

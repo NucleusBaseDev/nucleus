@@ -259,6 +259,35 @@ func TestCheckMarkdown(t *testing.T) {
 	}
 }
 
+func TestMarkdownComplexityLimit(t *testing.T) {
+	hostile := strings.Repeat("[a](<) ", 8192)
+	if len(hostile) >= MaxMarkdownBytes {
+		t.Fatal("fixture exceeds byte limit")
+	}
+	if err := CheckMarkdown(hostile); !errors.Is(err, ErrMarkdownTooComplex) {
+		t.Fatalf("hostile input: %v", err)
+	}
+	if _, err := Convert(nil, hostile, nil); !errors.Is(err, ErrMarkdownTooComplex) {
+		t.Fatalf("conversion: %v", err)
+	}
+	code := "```\n" + strings.Repeat("[a](<) ", 8192) + "\n```\n"
+	if _, err := Convert(nil, code, nil); err != nil {
+		t.Fatalf("fenced literal rejected: %v", err)
+	}
+}
+
+func TestMarkdownWorkEmptyListContinuations(t *testing.T) {
+	for _, marker := range []string{"*", "1."} {
+		md := "text\n" + strings.Repeat("[a](<) \n"+marker+"\n", 4000)
+		if err := CheckMarkdown(md); !errors.Is(err, ErrMarkdownTooComplex) {
+			t.Fatalf("continuations with %q: %v", marker, err)
+		}
+	}
+	if err := CheckMarkdown(strings.Repeat("* ordinary item\n", 4000)); err != nil {
+		t.Fatalf("independent list items: %v", err)
+	}
+}
+
 func TestCheckMarkdownSeparateQuotedToggles(t *testing.T) {
 	md := strings.Repeat("> <details>\n\n", MaxNesting+1)
 	if err := CheckMarkdown(md); err != nil {

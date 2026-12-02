@@ -3,6 +3,7 @@ import { RouterProvider, type RouterHistory } from '@tanstack/react-router'
 import { MotionConfig } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { onUnauthenticated } from './data/client'
+import { useKb } from './data/kbHooks'
 import { usePointerFocus } from './data/preferences'
 import { createQueryClient, forgetSession, useSession } from './data/queries'
 import { createAppRouter } from './router'
@@ -23,6 +24,7 @@ export function App({ history, queryClient }: { history?: RouterHistory; queryCl
   return (
     <QueryClientProvider client={qc}>
       <PreferenceFocus />
+      <ProtectOutstandingCommands />
       <FocusDot />
       <MotionConfig reducedMotion="user">
         <RouterProvider router={router} />
@@ -30,6 +32,23 @@ export function App({ history, queryClient }: { history?: RouterHistory; queryCl
       </MotionConfig>
     </QueryClientProvider>
   )
+}
+
+function ProtectOutstandingCommands() {
+  const kb = useKb()
+  useEffect(() => {
+    const protect = () => kb.queue.protectTarget('')
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (!protect()) { event.preventDefault(); event.returnValue = true }
+    }
+    window.addEventListener('beforeunload', beforeUnload)
+    window.addEventListener('pagehide', protect)
+    return () => {
+      window.removeEventListener('beforeunload', beforeUnload)
+      window.removeEventListener('pagehide', protect)
+    }
+  }, [kb])
+  return null
 }
 
 function PreferenceFocus() {

@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/base64"
 	"slices"
 	"strconv"
 	"time"
@@ -29,6 +30,7 @@ type issueEntry struct {
 	ContentRevision int64     `json:"contentRevision"`
 	CreatedAt       time.Time `json:"createdAt"`
 	UpdatedAt       time.Time `json:"updatedAt"`
+	Warnings        []string  `json:"warnings,omitempty"`
 }
 
 // newIssueEntry renders an issue, naming its status and type from the
@@ -161,6 +163,96 @@ type keyArgs struct {
 	Key   string `json:"key"`
 }
 
+type linkedPagesArgs struct {
+	OrgID     string `json:"orgId"`
+	Key       string `json:"key"`
+	Direction string `json:"direction"`
+	Cursor    string `json:"cursor"`
+}
+type linkedPagesCursor struct {
+	Version   int       `json:"v,omitempty"`
+	Org       string    `json:"o"`
+	Issue     string    `json:"i"`
+	Direction string    `json:"d"`
+	At        time.Time `json:"t"`
+	Page      string    `json:"p"`
+	Snapshot  string    `json:"s"`
+}
+type linkedPagesResult struct {
+	Pages      []linkedPage `json:"pages"`
+	NextCursor string       `json:"nextCursor,omitempty"`
+}
+
+func readLinkedPagesCursor(s string, c *linkedPagesCursor) error {
+	b, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil || strictJSON(b, c) != nil {
+		return staleCursor()
+	}
+	return nil
+}
+
+func (a *adapter) listIssuePages(ctx context.Context, c call, in linkedPagesArgs) (any, error) {
+	if in.Direction != "incoming" && in.Direction != "outgoing" {
+		return nil, badArguments("direction must be incoming or outgoing")
+	}
+	actor := c.token.Actor(c.client)
+	v, ok, err := a.issues.IssueByKey(ctx, actor, in.OrgID, in.Key)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, notFound(issues.KindIssue)
+	}
+	cur := linkedPagesCursor{Version: 2, Org: in.OrgID, Issue: v.Issue.ID, Direction: in.Direction}
+	if in.Cursor != "" {
+		cur = linkedPagesCursor{}
+		if len(in.Cursor) > 320 {
+			return nil, staleCursor()
+		}
+		if err := readLinkedPagesCursor(in.Cursor, &cur); err != nil {
+			return nil, err
+		}
+		if (cur.Version != 0 && cur.Version != 2) || cur.Org != in.OrgID || cur.Issue != v.Issue.ID || cur.Direction != in.Direction || cur.At.IsZero() || !validID(cur.Page) || len(cur.Snapshot) != 22 {
+			return nil, staleCursor()
+		}
+	}
+	items, checkpoint, fingerprint, more, ok, err := a.links.IssuePageBatch(ctx, actor, in.OrgID, v.Issue.ID, in.Direction == "incoming", cur.At, cur.Page, 100, cur.Version == 0)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, notFound(issues.KindIssue)
+	}
+	if in.Cursor != "" && cur.Snapshot != fingerprint {
+		return nil, staleCursor()
+	}
+	cur.Snapshot = fingerprint
+	ids := make([]string, 0, len(items))
+	for _, p := range items {
+		ids = append(ids, p.ID)
+	}
+	tags, err := a.kb.PageTags(ctx, actor, in.OrgID, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := linkedPagesResult{Pages: []linkedPage{}}
+	page := budget{limit: listBudget}
+	for _, p := range items {
+		e := linkedPage{PageID: p.ID, Name: p.Name, Path: p.Path, Tag: tags[p.ID], Content: p.Content, Explicit: p.Explicit}
+		if !page.take(e) {
+			out.NextCursor = encodeCursor(cur)
+			return out, nil
+		}
+		out.Pages = append(out.Pages, e)
+		cur.At, cur.Page = p.LinkedAt, p.ID
+	}
+	if more && checkpoint != nil {
+		cur.At, cur.Page = checkpoint.LinkedAt, checkpoint.ID
+		out.NextCursor = encodeCursor(cur)
+	}
+	return out, nil
+}
+
 func (a *adapter) getIssue(ctx context.Context, c call, in keyArgs) (any, error) {
 	actor := c.token.Actor(c.client)
 	v, ok, err := a.issues.IssueMarkdown(ctx, actor, in.OrgID, in.Key)
@@ -229,7 +321,9 @@ func (a *adapter) issueCommand(ctx context.Context, c call, name string, in keyA
 	if err := a.dispatch(ctx, c, name, payload, &res); err != nil {
 		return nil, err
 	}
-	return newIssueEntry(res.Issue, v.Statuses, v.Types), nil
+	out := newIssueEntry(res.Issue, v.Statuses, v.Types)
+	out.Warnings = res.Warnings
+	return out, nil
 }
 
 type createIssueArgs struct {
@@ -258,7 +352,9 @@ func (a *adapter) createIssue(ctx context.Context, c call, in createIssueArgs) (
 	if err != nil {
 		a.log.WarnContext(ctx, "mcp: reading a created issue failed", "error", err.Error())
 	}
-	return newIssueEntry(res.Issue, v.Statuses, v.Types), nil
+	out := newIssueEntry(res.Issue, v.Statuses, v.Types)
+	out.Warnings = res.Warnings
+	return out, nil
 }
 
 type createManyArgs struct {
@@ -275,11 +371,12 @@ type createManyArgs struct {
 }
 
 type createdIssue struct {
-	Index    int    `json:"index"`
-	ClientID string `json:"clientId,omitempty"`
-	Key      string `json:"key"`
-	IssueID  string `json:"issueId"`
-	Title    string `json:"title"`
+	Index    int      `json:"index"`
+	ClientID string   `json:"clientId,omitempty"`
+	Key      string   `json:"key"`
+	IssueID  string   `json:"issueId"`
+	Title    string   `json:"title"`
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 type createdIssues struct {
@@ -299,7 +396,7 @@ func (a *adapter) createIssues(ctx context.Context, c call, in createManyArgs) (
 	}
 	out := createdIssues{Issues: []createdIssue{}}
 	for _, i := range res.Issues {
-		out.Issues = append(out.Issues, createdIssue{Index: i.Index, ClientID: i.ClientID, Key: i.Key, IssueID: i.ID, Title: i.Title})
+		out.Issues = append(out.Issues, createdIssue{Index: i.Index, ClientID: i.ClientID, Key: i.Key, IssueID: i.ID, Title: i.Title, Warnings: i.Warnings})
 	}
 	return out, nil
 }
@@ -367,7 +464,9 @@ func (a *adapter) addIssueTools(s *sdk.Server) {
 		"Paginated by nextCursor.", reads,
 		[]param{orgID, projectID, text("cursor", "nextCursor of the previous page; omit for the first page")}, a.listIssues)
 	add(s, "issue_get", "Read an issue", "Read an issue by its key: its description as Markdown, revision, contentRevision "+
-		"and linked pages.", reads, []param{orgID, key}, a.getIssue)
+		"and linked pages. If linkedPages is truncated, use issue_list_linked_pages for complete traversal.", reads, []param{orgID, key}, a.getIssue)
+	add(s, "issue_list_linked_pages", "List linked pages", "List linked pages in one direction, newest first. Follow nextCursor until absent. Link or page/workspace visibility changes may invalidate a cursor; restart without it.", reads,
+		[]param{orgID, key, required(text("direction", "incoming or outgoing")), text("cursor", "nextCursor from the previous page")}, a.listIssuePages)
 	add(s, "issue_create", "Create an issue", "Create an issue; the server assigns its key. "+markdownHelp, adds,
 		[]param{orgID, projectID, title, status, kind, description,
 			text("issueId", "optional UUIDv7 for the new issue: repeating the call with it creates nothing new")},

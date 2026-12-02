@@ -52,25 +52,36 @@ var mdParser = goldmark.New(
 // and paths through r (which may be nil). An unresolved target stays a plain
 // link or plain text.
 func FromMarkdown(md string, r Resolver) (*Doc, error) {
+	d, _, err := FromMarkdownWithWarnings(md, r)
+	return d, err
+}
+
+// FromMarkdownWithWarnings reports content or formatting discarded by conversion.
+func FromMarkdownWithWarnings(md string, r Resolver) (*Doc, []string, error) {
+	replacedInvalidText := !utf8.ValidString(md) || strings.ContainsRune(md, '\x00')
 	// CommonMark reads NUL and invalid UTF-8 as U+FFFD; do it up front so
 	// the tree holds only valid text.
 	md = strings.ReplaceAll(strings.ToValidUTF8(md, "\uFFFD"), "\x00", "\uFFFD")
 	md = strings.ReplaceAll(strings.ReplaceAll(md, "\r\n", "\n"), "\r", "\n")
 	src := []byte(md)
 	root := mdParser.Parse(text.NewReader(src))
-	c := &conv{src: src, r: r}
+	warnings := []string{}
+	c := &conv{src: src, r: r, warnings: &warnings}
+	if replacedInvalidText {
+		c.warn("invalid_text_replaced")
+	}
 	d := &Doc{SchemaVersion: SchemaVersion, Content: c.blocks(root)}
 	if c.tooDeep {
-		return nil, tooDeep()
+		return nil, nil, tooDeep()
 	}
 	if d.Content == nil {
 		d.Content = []*Node{}
 	}
 	AssignIDs(d)
 	if err := Validate(d); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return d, nil
+	return d, warnings, nil
 }
 
 type conv struct {
@@ -81,8 +92,16 @@ type conv struct {
 	literalKeys bool
 	// depth counts nested quotes, lists, toggles and directives; tooDeep
 	// records that it passed MaxNesting, where conversion stops descending.
-	depth   int
-	tooDeep bool
+	depth               int
+	tooDeep             bool
+	warnings            *[]string
+	taskCheckboxHandled bool
+}
+
+func (c *conv) warn(code string) {
+	if c.warnings != nil && !slices.Contains(*c.warnings, code) {
+		*c.warnings = append(*c.warnings, code)
+	}
 }
 
 func block(typ string, attrs map[string]any, content ...*Node) *Node {
@@ -131,12 +150,18 @@ func (c *conv) blockList(nodes []ast.Node) []*Node {
 		}
 		switch m.marker {
 		case markDetailsOpen:
+			if m.droppedAttrs {
+				c.warn("html_attributes_dropped")
+			}
 			summary, j := m.text, i+1
 			if s, ok := at(nodes, j).(*markerNode); !m.hasSummary && ok && s.marker == markSummary {
+				if s.droppedAttrs {
+					c.warn("html_attributes_dropped")
+				}
 				summary, j = s.text, j+1
 			}
 			k := j + closing(nodes[j:], markDetailsOpen, markDetailsClose)
-			head := block(TypeToggleSummary, nil, oneLine(c.inlineMarkdown(summary))...)
+			head := block(TypeToggleSummary, nil, c.oneLine(c.inlineMarkdown(summary))...)
 			out = append(out, block(TypeToggle, nil, append([]*Node{head}, c.nested(nodes[j:k])...)...))
 			i = k
 		case markDirectiveOpen:
@@ -149,6 +174,8 @@ func (c *conv) blockList(nodes []ast.Node) []*Node {
 			}
 			out = append(out, c.directive(m, nodes[i+1:k])...)
 			i = k
+		case markSummary, markDetailsClose, markDirectiveClose:
+			c.warn("stray_marker_dropped")
 		}
 	}
 	return out
@@ -192,11 +219,16 @@ func (c *conv) deeper(convert func() []*Node) []*Node {
 func (c *conv) directive(m *markerNode, body []ast.Node) []*Node {
 	if m.text == "html" {
 		if !strings.HasPrefix(m.attrs, "base64=") {
+			c.warn("malformed_html_directive_dropped")
 			return c.nested(body)
 		}
 		source, err := base64.StdEncoding.Strict().DecodeString(strings.TrimPrefix(m.attrs, "base64="))
 		if err != nil || !utf8.Valid(source) {
+			c.warn("malformed_html_directive_dropped")
 			return c.nested(body)
+		}
+		if len(body) > 0 {
+			c.warn("directive_body_dropped")
 		}
 		n := block(TypeHTMLBlock, nil)
 		if len(source) > 0 {
@@ -205,17 +237,48 @@ func (c *conv) directive(m *markerNode, body []ast.Node) []*Node {
 		return []*Node{n}
 	}
 	if m.text != TypeAttachment {
+		c.warn("unknown_directive_dropped")
 		return c.nested(body)
 	}
 	a := dirAttrRe.FindStringSubmatch(m.attrs)
 	if a == nil {
+		c.warn("unknown_attachment_dropped")
 		return nil
 	}
 	id := strings.ToLower(a[1] + a[2] + a[3])
 	if !isCanonicalUUID(id) {
+		c.warn("unknown_attachment_dropped")
 		return nil
 	}
+	match := dirAttrRe.FindStringIndex(m.attrs)
+	if strings.TrimSpace(m.attrs[:match[0]]) != "" || strings.TrimSpace(m.attrs[match[1]:]) != "" {
+		c.warn("attachment_attributes_dropped")
+	}
+	if !c.canonicalAttachmentPreview(body, id) {
+		c.warn("directive_body_dropped")
+	}
 	return []*Node{block(TypeAttachment, map[string]any{"fileId": id})}
+}
+
+// An attachment's canonical body is a generated read-only projection, not
+// user-authored attachment content. Any different body is discarded.
+func (c *conv) canonicalAttachmentPreview(body []ast.Node, id string) bool {
+	if len(body) == 0 {
+		return true
+	}
+	if len(body) != 1 {
+		return false
+	}
+	if _, ok := body[0].(*ast.Paragraph); !ok {
+		return false
+	}
+	preview := strings.TrimSpace(c.lines(body[0]))
+	value, ok := strings.CutPrefix(preview, "[attachment](nucleus://file/")
+	if !ok {
+		return false
+	}
+	value, ok = strings.CutSuffix(value, ") (read-only)")
+	return ok && strings.EqualFold(value, id)
 }
 
 func (c *conv) lines(n ast.Node) string {
@@ -242,15 +305,22 @@ func (c *conv) block(n ast.Node) []*Node {
 	case *ast.Paragraph, *ast.TextBlock:
 		return c.paragraph(n)
 	case *ast.Heading:
-		return []*Node{block(TypeHeading, map[string]any{"level": n.Level}, oneLine(c.inlines(n))...)}
+		return []*Node{block(TypeHeading, map[string]any{"level": n.Level}, c.oneLine(c.inlines(n))...)}
 	case *ast.ThematicBreak:
 		return []*Node{block(TypeHorizontalRule, nil)}
 	case *ast.FencedCodeBlock:
 		lang := ""
 		if n.Info != nil {
 			info := unescape(n.Info.Segment.Value(c.src))
-			if f := strings.Fields(info); len(f) > 0 && languageRe.MatchString(f[0]) {
-				lang = f[0]
+			if f := strings.Fields(info); len(f) > 0 {
+				if languageRe.MatchString(f[0]) {
+					lang = f[0]
+					if len(f) > 1 {
+						c.warn("code_info_dropped")
+					}
+				} else {
+					c.warn("code_info_dropped")
+				}
 			}
 		}
 		return []*Node{codeBlock(lang, c.lines(n))}
@@ -263,6 +333,7 @@ func (c *conv) block(n ast.Node) []*Node {
 	case *east.Table:
 		return []*Node{c.table(n)}
 	case *ast.HTMLBlock:
+		c.warn("raw_html_dropped")
 		return nil // raw HTML is never kept
 	}
 	return c.blocks(n)
@@ -286,6 +357,7 @@ func (c *conv) paragraph(n ast.Node) []*Node {
 	if img := loneImage(n, c.src); img != nil {
 		src := unescape(img.Destination)
 		if !safeURL(src) || src == "" {
+			c.warn("unsafe_url_dropped")
 			return nil
 		}
 		return []*Node{block(TypeImage, map[string]any{
@@ -399,7 +471,9 @@ func (c *conv) list(l *ast.List) []*Node {
 		typ, item := TypeBulletList, (*Node)(nil)
 		if box != nil {
 			typ = TypeTaskList
+			c.taskCheckboxHandled = true
 			head := c.inlines(para)
+			c.taskCheckboxHandled = false
 			if isNBSPOnly(head) {
 				head = nil
 			}
@@ -419,9 +493,18 @@ func (c *conv) list(l *ast.List) []*Node {
 }
 
 func (c *conv) table(t *east.Table) *Node {
+	for _, alignment := range t.Alignments {
+		if alignment != east.AlignNone {
+			c.warn("table_alignment_dropped")
+			break
+		}
+	}
 	var rows []*Node
 	width := 0
 	for r := t.FirstChild(); r != nil; r = r.NextSibling() {
+		if _, header := r.(*east.TableHeader); !header && extraTableCells(c.src, r.Pos(), len(t.Alignments)) {
+			c.warn("table_cells_dropped")
+		}
 		cellType := TypeTableCell
 		if _, ok := r.(*east.TableHeader); ok {
 			cellType = TypeTableHeader
@@ -441,6 +524,37 @@ func (c *conv) table(t *east.Table) *Node {
 	return block(TypeTable, nil, rows...)
 }
 
+// Goldmark truncates body rows to the header width before conversion. Count
+// the source cells using the same escaped-pipe rule so that loss is reported.
+func extraTableCells(src []byte, position, width int) bool {
+	if position < 0 || position >= len(src) {
+		return false
+	}
+	line := src[position:]
+	if end := bytes.IndexByte(line, '\n'); end >= 0 {
+		line = line[:end]
+	}
+	line = line[util.TrimLeftSpaceLength(line):]
+	line = line[:len(line)-util.TrimRightSpaceLength(line)]
+	if len(line) > 0 && line[0] == '|' {
+		line = line[1:]
+	}
+	if len(line) > 0 && line[len(line)-1] == '|' {
+		line = line[:len(line)-1]
+	}
+	count := 1
+	for pos := 0; pos < len(line); {
+		for pos < len(line) && (line[pos] != '|' || pos > 0 && line[pos-1] == '\\') {
+			pos++
+		}
+		if pos < len(line) {
+			count++
+			pos++
+		}
+	}
+	return count > width
+}
+
 // inlineMarkdown parses a fragment such as a toggle summary as inline
 // content. A fragment that reads as anything but one paragraph (`- a`,
 // `# a`) is kept as its literal text.
@@ -448,7 +562,7 @@ func (c *conv) inlineMarkdown(s string) []*Node {
 	src := []byte(s)
 	root := mdParser.Parse(text.NewReader(src))
 	if p, ok := root.FirstChild().(*ast.Paragraph); ok && p.NextSibling() == nil {
-		return (&conv{src: src, r: c.r, literalKeys: c.literalKeys}).inlines(p)
+		return (&conv{src: src, r: c.r, literalKeys: c.literalKeys, warnings: c.warnings}).inlines(p)
 	}
 	return normalizeInline(appendText(nil, singleLine(s), nil))
 }
@@ -466,6 +580,16 @@ func oneLine(in []*Node) []*Node {
 	return normalizeInline(out)
 }
 
+func (c *conv) oneLine(in []*Node) []*Node {
+	for _, n := range in {
+		if n.Type == TypeHardBreak {
+			c.warn("hard_break_dropped")
+			break
+		}
+	}
+	return oneLine(in)
+}
+
 func singleLine(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
@@ -473,6 +597,9 @@ func singleLine(s string) string {
 func (c *conv) inlines(parent ast.Node) []*Node {
 	var out []*Node
 	c.walkInline(parent, nil, &out)
+	if len(out) > 0 && (out[0].Type == TypeHardBreak || out[len(out)-1].Type == TypeHardBreak) {
+		c.warn("hard_break_dropped")
+	}
 	return normalizeInline(out)
 }
 
@@ -628,9 +755,11 @@ func (c *conv) walkInline(parent ast.Node, ms []Mark, out *[]*Node) {
 			} else if safeURL(href) {
 				*out = appendText(*out, label, withMark(ms, linkMark(href, "")))
 			} else {
+				c.warn("unsafe_url_dropped")
 				*out = appendText(*out, label, ms)
 			}
 		case *ast.Image:
+			c.warn("inline_image_converted")
 			// Images are blocks; one inside text becomes a link to its
 			// source, labelled with its alt text.
 			src := unescape(n.Destination)
@@ -644,6 +773,7 @@ func (c *conv) walkInline(parent ast.Node, ms []Mark, out *[]*Node) {
 			} else if safeURL(src) && src != "" {
 				*out = appendText(*out, label, withMark(ms, linkMark(src, "")))
 			} else {
+				c.warn("unsafe_url_dropped")
 				*out = appendText(*out, label, ms)
 			}
 		case *keyNode:
@@ -659,12 +789,18 @@ func (c *conv) walkInline(parent ast.Node, ms []Mark, out *[]*Node) {
 			raw := rawHTML(n, c.src)
 			if brRe.Match(raw) {
 				*out = append(*out, &Node{Type: TypeHardBreak})
-			} else if m := rawOpenRe.FindSubmatch(raw); m != nil {
-				skip = string(m[1]) // drop up to the closing tag
+			} else {
+				c.warn("raw_html_dropped")
+				if m := rawOpenRe.FindSubmatch(raw); m != nil {
+					skip = string(m[1])
+				}
 			}
 			// Any other raw HTML is dropped.
 		case *east.TaskCheckBox:
 			// Handled by the list.
+			if !c.taskCheckboxHandled {
+				c.warn("task_checkbox_dropped")
+			}
 		default:
 			c.walkInline(n, ms, out)
 		}
@@ -688,14 +824,34 @@ func refMarks(ms []Mark) []Mark {
 
 func (c *conv) link(href, title string, n ast.Node, ms []Mark, out *[]*Node) {
 	if ref := c.reference(href, c.plain(n)); ref != nil {
+		if title != "" {
+			c.warn("reference_title_dropped")
+		}
+		if formattedReferenceLabel(n) {
+			c.warn("reference_formatting_dropped")
+		}
 		ref.Marks = refMarks(ms)
 		*out = append(*out, ref)
 		return
 	}
 	if safeURL(href) {
 		ms = withMark(ms, linkMark(href, title))
+	} else {
+		c.warn("unsafe_url_dropped")
 	}
 	c.literally(func() { c.walkInline(n, ms, out) })
+}
+
+// Internal reference chips store a plain label, not the label's inline marks.
+func formattedReferenceLabel(n ast.Node) bool {
+	for child := n.FirstChild(); child != nil; child = child.NextSibling() {
+		switch child.(type) {
+		case *ast.Text, *ast.String, *keyNode:
+		default:
+			return true
+		}
+	}
+	return false
 }
 
 // literally runs fn with bare `[KEY]`s kept as text.

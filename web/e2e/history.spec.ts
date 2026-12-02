@@ -41,6 +41,24 @@ async function setContent(page: Page, org: Org, pageId: string, doc: Doc) {
 }
 
 test.describe('basic versions', () => {
+  test('an open history refreshes external versions without changing the selection', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const pid = await createPage(page.request, org, { doc: para('first') })
+    await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'page', itemId: pid })
+    await openPage(page, org, pid)
+    await page.getByTestId('history-toggle').click()
+    const rows = page.getByTestId('history-row')
+    await expect(rows).toHaveCount(1)
+    await rows.first().click()
+    await expect(rows.first()).toHaveAttribute('aria-pressed', 'true')
+    await setContent(page, org, pid, para('second'))
+    await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'page', itemId: pid })
+    await expect(rows).toHaveCount(2, { timeout: 20_000 })
+    await expect(rows.last()).toContainText('v1')
+    await expect(rows.last()).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByTestId('version-preview')).toBeVisible()
+  })
+
   test('⌘S saves a version and announces it; again without edits says nothing changed', async ({ page }) => {
     const org = await firstOrg(page.request)
     const pid = await createPage(page.request, org)

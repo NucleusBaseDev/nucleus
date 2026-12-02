@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"io"
 	stdlog "log"
 	"log/slog"
 	"net"
@@ -26,11 +27,40 @@ type endpoint struct {
 
 func newServer(h nethttp.Handler, log *slog.Logger) *nethttp.Server {
 	return &nethttp.Server{
-		Handler:           h,
+		Handler:           bodyReadDeadline(h, 30*time.Second),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          stdlog.New(serverErrors{log}, "", 0),
 	}
+}
+
+// bodyReadDeadline bounds the time to read a request body without setting a
+// response write deadline: MCP may continue streaming after its body is read.
+func bodyReadDeadline(next nethttp.Handler, timeout time.Duration) nethttp.Handler {
+	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		if r.Body == nil || r.Body == nethttp.NoBody {
+			next.ServeHTTP(w, r)
+			return
+		}
+		controller := nethttp.NewResponseController(w)
+		if err := controller.SetReadDeadline(time.Now().Add(timeout)); err == nil {
+			r.Body = &deadlineBody{ReadCloser: r.Body, controller: controller}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+type deadlineBody struct {
+	io.ReadCloser
+	controller *nethttp.ResponseController
+}
+
+func (b *deadlineBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err == io.EOF {
+		_ = b.controller.SetReadDeadline(time.Time{})
+	}
+	return n, err
 }
 
 // serverErrors logs net/http's server errors at warn, except refused TLS

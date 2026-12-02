@@ -10,6 +10,7 @@
 - source_spec: `_bmad-output/specs/spec-nucleus/stories/5-install-and-sign-in.md`
   summary: Make sign-in rate limiting resistant to lockout abuse (per-username lock lets anyone keep root out with 5 requests per 15 minutes); consider per (user, IP) locks with backoff.
   evidence: NFR-9 asks for per-username limiting, so the current design matches the spec; it becomes a real availability risk once v0 runs on a public host (story 12).
+  follow_up: At revision `94b826427342318fd6842b4e403f08e92254474f`, `internal/adapter/http/ratelimit.go` reserves both username and client-IP keys and locks each for 15 minutes after five failures. An attacker who knows a username can therefore block its legitimate owner. Replacing the username key with only a (username, IP) key would weaken the NFR-9 per-username limit against distributed guessing. Retain the existing control pending a design and tests for a replacement that addresses both abuse cases; do not mark the risk resolved.
 - source_spec: `_bmad-output/specs/spec-nucleus/stories/5-install-and-sign-in.md`
   summary: Reverse-proxy support (trusted forwarded headers for client IP, scheme and host) if Nucleus is ever deployed behind one.
   evidence: v0 serves HTTPS directly via autocert (story 12); behind a proxy all clients would share one rate-limit key and cookies would lack Secure.
@@ -82,3 +83,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-fen-25-29-focus-dot-login-fields.md`
   summary: Add forced-colors browser checks for the selected theme and view-switch segments.
   evidence: Their selected state moved from an outline to a Highlight fill with no test under `forcedColors: 'active'`.
+- source_spec: `_bmad-output/implementation-artifacts/spec-nucleus-open-issues.md`
+  summary: A failed outbox clear on sign-out can leave an old queued command available for a later session to adopt.
+  evidence: The baseline and current `CommandQueue.clear` both route the outbox clear through a persistence helper that catches write errors; a failed delete is therefore not propagated to the caller.

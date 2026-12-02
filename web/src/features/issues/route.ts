@@ -32,6 +32,10 @@ export function setReturnFocus(issueId: string) {
   returnTo = issueId
 }
 
+export function peekReturnFocus(): string | undefined {
+  return returnTo
+}
+
 export function takeReturnFocus(): string | undefined {
   const v = returnTo
   returnTo = undefined

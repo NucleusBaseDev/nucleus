@@ -11,7 +11,7 @@ import { ISSUE_CONFLICT, IssuesData } from './issues'
 import { LinksData } from './links'
 import { MAX_NAME_LENGTH, LIMIT_COPY, nameLength, trimName } from './names'
 import { idbOutbox, type Outbox, type OutboxEntry } from './outbox'
-import { CommandQueue, webLocks, type TabLocks, type Transport } from './queue'
+import { boundedStorage, CommandQueue, webLocks, type TabLocks, type Transport } from './queue'
 
 // ---- rows and keys ----------------------------------------------------------
 
@@ -89,11 +89,17 @@ export function kbErrorCopy(err: { code: string; details?: Record<string, unknow
 export function docText(doc: Doc): string {
   const lines: string[] = []
   const inline = (nodes: Doc['content'] | undefined): string =>
-    (nodes ?? []).map((n) => (n.type === 'text' ? (n.text ?? '') : n.type === 'hardBreak' ? '\n' : inline(n.content))).join('')
+    (nodes ?? []).map((n) => {
+      if (n.type === 'text') return n.text ?? ''
+      if (n.type === 'hardBreak') return '\n'
+      if (n.type === 'pageLink' || n.type === 'sectionLink' || n.type === 'issueRef') return String(n.attrs?.text ?? '')
+      return inline(n.content)
+    }).join('')
   const walk = (nodes: Doc['content'] | undefined) => {
     for (const n of nodes ?? []) {
       const kids = n.content ?? []
-      if (kids.length && kids.every((k) => k.type === 'text' || k.type === 'hardBreak' || !k.attrs?.id)) lines.push(inline(kids))
+      if (n.type === 'image') lines.push(String(n.attrs?.alt ?? ''))
+      else if (kids.length && kids.every((k) => k.type === 'text' || k.type === 'hardBreak' || !k.attrs?.id)) lines.push(inline(kids))
       else if (!kids.length && n.type !== 'horizontalRule') lines.push('')
       else walk(kids)
     }
@@ -110,7 +116,7 @@ export function docText(doc: Doc): string {
  * version number once acknowledged, `latestBy` who saved the newer one,
  * and `keepFailed` set when the server refused to keep it.
  */
-export type Stale = { latest: Doc; latestRevision: number; local: Doc; kept?: number; latestBy?: string; keepFailed?: boolean }
+export type Stale = { latest: Doc; latestRevision: number; local: Doc; baseRevision?: number; kept?: number; latestBy?: string; keepFailed?: boolean; persisting?: boolean }
 
 export type KbEvent =
   | { kind: 'rejected'; orgId: string; id: string; name: string; message: string; create: boolean }
@@ -151,6 +157,7 @@ export class KbData {
   /** Per page: the content_revision this tab's tree is based on (last acknowledged). */
   private acked = new Map<string, number>()
   private stale = new Map<string, Stale>()
+  private editorSnapshots = new Map<string, () => Doc | undefined>()
   private saveErrors = new Map<string, string>()
   private savedAt = new Map<string, number>()
   /** After Reload: "Your edits were kept as version {n}." until dismissed. */
@@ -162,6 +169,9 @@ export class KbData {
   private readonly qc: QueryClient
   private readonly outbox: Outbox
   private userId: string | undefined
+  private session = 0
+  private clearing: Promise<void> | undefined
+  private startRequest = 0
 
   constructor(qc: QueryClient, opts: KbDataOptions = {}) {
     this.qc = qc
@@ -176,7 +186,7 @@ export class KbData {
     })
     this.registerHandlers()
     this.history = new HistoryData(qc, this.queue, {
-      kept: (kind, orgId, id, saved) => (kind === 'page' ? this.keptAs(orgId, id, saved) : this.issues.keptAs(orgId, id, saved)),
+      kept: (kind, orgId, id, saved, content) => (kind === 'page' ? this.keptAs(orgId, id, saved, content) : this.issues.keptAs(orgId, id, saved, content)),
       restored: (kind, orgId, id) => (kind === 'page' ? this.reloadFromServer(orgId, id) : this.issues.reloadFromServer(orgId, id)),
     })
     this.issues = new IssuesData(qc, this.queue, this.outbox, this.history)
@@ -215,22 +225,74 @@ export class KbData {
 
   /** Starts the queue for userId and brings back stale pages still unresolved. */
   async start(userId: string) {
-    if (this.userId !== userId) {
-      this.userId = userId
-      try {
-        for (const c of await this.outbox.conflicts()) {
-          if (c.userId !== userId || c.pageId.startsWith(ISSUE_CONFLICT)) continue
-          // Kept edits are safe in a version: after a reload only "kept as version n" remains.
-          if (c.kept) this.keptNotice.set(c.pageId, c.kept)
-          else this.stale.set(c.pageId, { latest: c.latest as Doc, latestRevision: c.latestRevision, local: c.local as Doc })
-        }
-      } catch {
-        // No stored conflicts to show.
+    const request = ++this.startRequest
+    if (this.clearing) {
+      const clearing = this.clearing, session = this.session
+      try { await boundedStorage(clearing) } catch {
+        if (request !== this.startRequest) return
+        this.queue.setExternalStorageError('clearing', true)
+        void clearing.then(() => { if (this.session === session && this.startRequest === request) void this.start(userId) })
+        return
       }
+    }
+    if (request !== this.startRequest) return
+    this.queue.setExternalStorageError('clearing', false)
+    if (this.userId !== userId) {
+      const previous = this.userId
+      this.userId = userId
+      const session = ++this.session
+      if (previous !== undefined) {
+        const switching = this.queue.switchSession()
+        this.acked.clear()
+        this.stale.clear()
+        this.editorSnapshots.clear()
+        this.saveErrors.clear()
+        this.savedAt.clear()
+        this.keptNotice.clear()
+        this.history.clear()
+        this.issues.clear()
+        this.links.clear()
+        await switching
+      }
+      if (this.session !== session) return
+      await this.loadConflicts(userId)
+      if (this.session !== session) return
       await this.issues.load(userId)
+      if (this.session !== session) return
       this.notify()
     }
     return this.queue.start(userId)
+  }
+
+  private async loadConflicts(userId: string) {
+    const session = this.session
+    try {
+      await this.queue.waitConflictWrites()
+      const conflicts = await boundedStorage(this.outbox.conflicts())
+      if (this.session !== session || this.userId !== userId) return
+      for (const c of conflicts) {
+        if (c.userId !== userId || c.pageId.startsWith(ISSUE_CONFLICT)) continue
+        if (this.stale.has(c.pageId)) continue
+        if (c.kept) this.keptNotice.set(c.pageId, c.kept)
+        else this.stale.set(c.pageId, { latest: c.latest as Doc, latestRevision: c.latestRevision, local: c.local as Doc, ...(c.baseRevision !== undefined ? { baseRevision: c.baseRevision } : {}) })
+      }
+      this.queue.setExternalStorageError('page-conflicts', false)
+    } catch {
+      if (this.session === session && this.userId === userId) this.queue.setExternalStorageError('page-conflicts', true)
+    }
+    this.notify()
+  }
+
+  async retryStorage() {
+    const userId = this.userId
+    const session = this.session
+    if (userId) {
+      await this.loadConflicts(userId)
+      if (this.session !== session) return
+      await this.issues.load(userId)
+      if (this.session !== session) return
+    }
+    await this.queue.retryStorage()
   }
 
   /** A failed command still waiting on target (Retry or Discard), if any. */
@@ -238,15 +300,14 @@ export class KbData {
     return this.queue.find((e) => e.target === target && e.state === 'failed')
   }
 
-  /** Copy my text resolves the stored conflict; the notice stays until Reload. */
-  copiedStale(pageId: string) {
-    void this.outbox.deleteConflict(pageId).catch(() => undefined)
-  }
-
   /** Sign-out: the outbox and every local KB state go. */
   async clear() {
-    await this.queue.clear()
+    this.startRequest++
     this.userId = undefined
+    this.session++
+    this.editorSnapshots.clear()
+    const clearing = this.queue.clear()
+    this.clearing = clearing
     this.acked.clear()
     this.stale.clear()
     this.saveErrors.clear()
@@ -256,6 +317,8 @@ export class KbData {
     this.issues.clear()
     this.links.clear()
     this.notify()
+    void clearing.then(() => { if (this.clearing === clearing) this.clearing = undefined })
+    try { await boundedStorage(clearing) } catch { this.queue.setExternalStorageError('clearing', true) }
   }
 
   // ---- cache helpers ----------------------------------------------------------
@@ -362,10 +425,32 @@ export class KbData {
     return last
   }
 
+  registerEditorSnapshot(pageId: string, read: () => Doc | undefined) {
+    this.editorSnapshots.set(pageId, read)
+    return () => { if (this.editorSnapshots.get(pageId) === read) this.editorSnapshots.delete(pageId) }
+  }
+
+  updateStaleContent(orgId: string, pageId: string, content: Doc) {
+    const stale = this.stale.get(pageId)
+    if (!stale) return
+    const payload = { orgId, pageId, content }
+    if (!this.queue.updateConflict('kb.UpdatePageContent', pageId, payload) &&
+      !this.queue.restoreConflict({ orgId, name: 'kb.UpdatePageContent', target: pageId, payload, baseHint: stale.baseRevision }, stale.latest, stale.latestRevision)) return
+    this.stale.set(pageId, { ...stale, local: content, kept: undefined })
+    this.notify()
+  }
+
   // ---- page state -------------------------------------------------------------
 
   staleOf(pageId: string) {
     return this.stale.get(pageId)
+  }
+  keepStale(orgId: string, pageId: string) {
+    const stale = this.stale.get(pageId)
+    const base = stale?.baseRevision ?? this.queue.find((e) => e.name === 'kb.UpdatePageContent' && e.target === pageId && e.state === 'conflict')?.baseHint
+    if (!stale || base === undefined) return false
+    this.history.keepAsVersion(orgId, 'page', pageId, base, stale.local)
+    return true
   }
   saveErrorOf(pageId: string) {
     return this.saveErrors.get(pageId)
@@ -383,19 +468,23 @@ export class KbData {
     return this.keptNotice.get(pageId)
   }
   dismissKept(pageId: string) {
-    void this.outbox.deleteConflict(pageId).catch(() => undefined)
+    void this.queue.trackConflictWrite(() => this.outbox.deleteConflict(pageId)).catch(() => undefined)
     if (this.keptNotice.delete(pageId)) this.notify()
   }
 
   /** KeepAsVersion answered: the kept version (or a refusal) for the stale page. */
-  keptAs(orgId: string, pageId: string, saved: SavedJSON | undefined) {
+  keptAs(orgId: string, pageId: string, saved: SavedJSON | undefined, keptContent: Doc) {
     const s = this.stale.get(pageId)
+    if (s && JSON.stringify(s.local) !== JSON.stringify(keptContent)) {
+      this.stale.set(pageId, { ...s, kept: undefined, latestBy: saved?.latestBy })
+      this.notify()
+      return
+    }
     if (saved) {
       // The edits are safe in a version: the stored conflict now only remembers its number, until dismissed.
       const n = saved.version.number
-      void this.outbox
-        .putConflict({ pageId, orgId, userId: this.userId ?? '', latest: null, latestRevision: s?.latestRevision ?? 0, local: null, kept: n })
-        .catch(() => undefined)
+      const userId = this.userId ?? ''
+      void this.queue.trackConflictWrite(() => this.outbox.putConflict({ pageId, orgId, userId, latest: null, latestRevision: s?.latestRevision ?? 0, local: null, kept: n })).catch(() => undefined)
       if (s) this.stale.set(pageId, { ...s, kept: n, latestBy: saved.latestBy, keepFailed: false })
       else this.keptNotice.set(pageId, n)
     } else if (s) {
@@ -418,11 +507,12 @@ export class KbData {
   /** Reload after a stale write: the latest tree replaces this tab's, and autosave resumes. */
   reloadStale(orgId: string, pageId: string) {
     const s = this.stale.get(pageId)
-    if (!s) return
+    if (!s || s.persisting || this.queue.storageFailed) return
+    this.queue.resolveConflict('kb.UpdatePageContent', pageId)
     this.stale.delete(pageId)
     // A kept version stays recorded until its notice is dismissed.
     if (s.kept) this.keptNotice.set(pageId, s.kept)
-    else void this.outbox.deleteConflict(pageId).catch(() => undefined)
+    else void this.queue.trackConflictWrite(() => this.outbox.deleteConflict(pageId)).catch(() => undefined)
     this.saveErrors.delete(pageId)
     this.acked.set(pageId, s.latestRevision)
     this.qc.setQueryData<PageContent>(kbKeys.pageContent(orgId, pageId), { content: s.latest, contentRevision: s.latestRevision })
@@ -741,6 +831,12 @@ export class KbData {
       prepare: (e) => ({ ...e.payload, baseContentRevision: e.baseHint ?? 0 }),
       apply: (e) => {
         const p = e.payload as ContentP
+        if (e.error?.code === 'stale_revision') {
+          const latest = (e.error.details?.content as Doc | undefined) ?? EMPTY_DOC
+          const latestRevision = Number(e.error.details?.contentRevision ?? 0)
+          this.stale.set(p.pageId, { latest, latestRevision, local: p.content, ...(e.baseHint !== undefined ? { baseRevision: e.baseHint } : {}), ...(e.state !== 'conflict' ? { persisting: true } : {}) })
+          this.keptNotice.delete(p.pageId)
+        }
         const key = kbKeys.pageContent(p.orgId, p.pageId)
         const c = this.qc.getQueryData<PageContent>(key)
         this.qc.setQueryData<PageContent>(key, { content: p.content, contentRevision: c?.contentRevision ?? e.baseHint ?? 0 })
@@ -757,7 +853,7 @@ export class KbData {
         this.reapplyFor(m.id)
         this.savedAt.set(m.id, Date.now())
       },
-      rejected: (e, err) => {
+      rejected: async (e, err, isCurrent) => {
         const p = e.payload as ContentP
         const sent = (e.sent ?? e.payload) as ContentP
         if (err.code === 'stale_revision') {
@@ -766,19 +862,28 @@ export class KbData {
           // nothing newer is ever written over.
           const latest = (err.details?.content as Doc | undefined) ?? EMPTY_DOC
           const latestRevision = Number(err.details?.contentRevision ?? 0)
-          const local = this.pendingContent(p.pageId) ?? sent.content
+          const base = e.baseHint ?? this.acked.get(p.pageId)
+          let local = this.editorSnapshots.get(p.pageId)?.() ?? (e.error?.code === 'stale_revision' ? p.content : this.pendingContent(p.pageId)) ?? sent.content
+          q.retainConflict(e, err, { ...p, content: local })
+          this.stale.set(p.pageId, { latest, latestRevision, local, persisting: true })
+          this.notify()
+          while (true) {
+            await q.trackConflictWrite(() => this.outbox.putConflict({ pageId: p.pageId, orgId: p.orgId, userId: e.userId, latest, latestRevision, local, baseRevision: base }))
+            if (!isCurrent()) return
+            const newest = this.editorSnapshots.get(p.pageId)?.() ?? (e.payload as ContentP).content
+            if (JSON.stringify(newest) === JSON.stringify(local)) break
+            local = newest
+            q.updateConflict('kb.UpdatePageContent', p.pageId, { ...p, content: local })
+            this.stale.set(p.pageId, { latest, latestRevision, local, persisting: true })
+          }
+          this.stale.set(p.pageId, { latest, latestRevision, local, ...(base !== undefined ? { baseRevision: base } : {}) })
           q.drop((x) => x.name === 'kb.UpdatePageContent' && x.target === p.pageId)
-          this.stale.set(p.pageId, { latest, latestRevision, local })
           // The edits are kept as a version before anything else (AD-17); a
           // replayed write found stale at startup takes the same path (AD-16).
           // The base is the revision this tab's tree builds on; never guessed.
-          const base = e.baseHint ?? this.acked.get(p.pageId)
           if (base === undefined) this.stale.set(p.pageId, { latest, latestRevision, local, keepFailed: true })
           else this.history.keepAsVersion(p.orgId, 'page', p.pageId, base, local)
           // Kept until resolved, so the notice comes back after a reload.
-          void this.outbox
-            .putConflict({ pageId: p.pageId, orgId: p.orgId, userId: e.userId, latest, latestRevision, local })
-            .catch(() => undefined)
           this.notify()
           return
         }

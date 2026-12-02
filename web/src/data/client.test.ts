@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, getJSON, health } from './client'
+import { ApiError, command, getJSON, health } from './client'
 
 function respond(status: number, body: unknown) {
   vi.stubGlobal(
@@ -33,5 +33,23 @@ describe('data client', () => {
   it('maps network failures to unavailable', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('offline'))))
     await expect(getJSON('/x')).rejects.toMatchObject({ status: 0, code: 'unavailable' })
+  })
+
+  it('uses keepalive only below the UTF-8 request-size limit', async () => {
+    const sent: RequestInit[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      sent.push(init)
+      return new Response('{"result":{}}', { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }))
+    const commandId = 'test-command'
+    const overhead = new TextEncoder().encode(JSON.stringify({ commandId, payload: { text: '' } })).byteLength
+    await command('kb.UpdatePageContent', { text: 'a'.repeat(59_999 - overhead) }, commandId, { keepalive: true })
+    await command('kb.UpdatePageContent', { text: 'a'.repeat(60_000 - overhead) }, commandId, { keepalive: true })
+    await command('kb.UpdatePageContent', { text: '🌍'.repeat(15_000) }, commandId, { keepalive: true })
+    await command('kb.UpdatePageContent', { text: 'small' }, commandId)
+
+    expect(sent.map((s) => s.keepalive)).toEqual([true, false, false, false])
+    expect(new TextEncoder().encode(sent[0].body as string).byteLength).toBe(59_999)
+    expect(new TextEncoder().encode(sent[1].body as string).byteLength).toBe(60_000)
   })
 })

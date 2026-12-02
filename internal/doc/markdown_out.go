@@ -533,7 +533,15 @@ func renderInline(in []*Node, ctx inlineCtx) string {
 		delim(stack[j], false, under[j])
 	}
 	b.WriteString(pending)
-	return fixFlanking(b.String(), runs)
+	out := fixFlanking(b.String(), runs)
+	// A code span in a link label may contain ]:. At paragraph start the
+	// block parser mistakes it for a reference definition before parsing the
+	// code span, discarding the paragraph. An empty link has no document
+	// content and keeps the following link out of that block-parser position.
+	if ctx == ctxPara && strings.HasPrefix(out, "[") && strings.Contains(out, "]:") {
+		out = "[]()" + out
+	}
+	return out
 }
 
 // bangBefore escapes a `!` written right before a link, which would

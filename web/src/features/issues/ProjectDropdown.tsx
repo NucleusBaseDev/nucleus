@@ -42,7 +42,7 @@ export function ProjectDropdown() {
           <span className="project-dropdown-text">
             <span className="project-dropdown-name">{current?.name ?? 'Projects'}</span>
             <span className="project-dropdown-meta">
-              {current ? `${current.keyPrefix} · ${issues.openCount(orgId, current.id)} open` : projects.length ? `${projects.length} in ${ws.name}` : 'None yet'}
+              {current ? `${current.keyPrefix} · ${issues.openCount(orgId, current.id)} ${issues.listIncomplete(orgId, current.id) ? 'loaded open' : 'open'}` : projects.length ? `${projects.length} in ${ws.name}` : 'None yet'}
             </span>
           </span>
           <ChevronDownIcon size={12} />

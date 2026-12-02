@@ -72,6 +72,143 @@ const row = (s: ReturnType<typeof setup>, id: string) => s.qc.getQueryData<Issue
 const ids = (s: ReturnType<typeof setup>) => s.qc.getQueryData<IdList>(issuesKeys.issueList(ORG, P))?.ids
 
 describe('issues data layer', () => {
+  it('keeps optimistic fields when a later refresh page fails', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    const first = issueJSON('i2', 2, 'Second')
+    s.qc.setQueryData(issuesKeys.issueRow(ORG, 'i2'), first)
+    s.qc.setQueryData<IdList>(issuesKeys.issueList(ORG, P), { ids: ['i2', 'i1'], loaded: true, pagesLoaded: 2 })
+    s.issues.setStatus(ORG, 'i2', 'st-done')
+    const get = vi.spyOn(client, 'getIssues')
+      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [first], nextCursor: 'next' })
+      .mockRejectedValue(new ApiError(400, 'validation', 'failed'))
+    try {
+      await expect(s.qc.fetchQuery({ ...s.issues.issueListQuery(ORG, P), staleTime: 0 })).rejects.toThrow()
+      expect(row(s, 'i2')?.statusId).toBe('st-done')
+      expect(ids(s)).toEqual(['i2', 'i1'])
+    } finally { get.mockRestore() }
+  })
+  it('loads incrementally, retains optimistic rows on errors, and retries the same cursor', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.qc.removeQueries({ queryKey: issuesKeys.issueList(ORG, P) })
+    const get = vi.spyOn(client, 'getIssues')
+      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'next' })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i1', 1, 'First')] })
+    try {
+      await s.qc.fetchQuery(s.issues.issueListQuery(ORG, P))
+      expect(ids(s)).toEqual(['i2'])
+      expect(s.issues.listIncomplete(ORG, P)).toBe(true)
+      const pending = s.issues.createIssue(ORG, P, 'Pending')
+      await s.issues.loadMore(ORG, P)
+      expect(ids(s)).toEqual([pending, 'i2'])
+      expect(s.qc.getQueryData<IdList>(issuesKeys.issueList(ORG, P))).toMatchObject({ nextCursor: 'next', loadError: 'More issues could not be loaded.' })
+      await s.issues.loadMore(ORG, P)
+      expect(ids(s)).toEqual([pending, 'i2', 'i1'])
+      expect(s.issues.listIncomplete(ORG, P)).toBe(false)
+      expect(get.mock.calls.map((call) => call[2])).toEqual([undefined, 'next', 'next'])
+    } finally {
+      get.mockRestore()
+    }
+  })
+
+  it('keeps a create acknowledged while the first page is still in flight', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.qc.removeQueries({ queryKey: issuesKeys.issueList(ORG, P) })
+    let finish!: (value: Awaited<ReturnType<typeof client.getIssues>>) => void
+    const get = vi.spyOn(client, 'getIssues').mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    try {
+      const loading = s.qc.fetchQuery(s.issues.issueListQuery(ORG, P))
+      await tick()
+      const id = s.issues.createIssue(ORG, P, 'New while loading')
+      await tick()
+      s.calls[0].resolve(issueJSON(id, 3, 'New while loading'))
+      await tick()
+      finish({ project, statuses, types: project.types!, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'next' })
+      await loading
+      expect(ids(s)).toEqual([id, 'i2'])
+      expect(row(s, id)?.key).toBe('BLD-3')
+      expect(s.issues.listIncomplete(ORG, P)).toBe(true)
+    } finally {
+      get.mockRestore()
+    }
+  })
+
+  it('refreshes every previously loaded page and removes rows no longer returned', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.qc.removeQueries({ queryKey: issuesKeys.issueList(ORG, P) })
+    const get = vi.spyOn(client, 'getIssues')
+      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i3', 3, 'Removed'), issueJSON('i2', 2, 'Second')], nextCursor: 'next' })
+      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i1', 1, 'First')] })
+      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'next2' })
+      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [{ ...issueJSON('i1', 1, 'First', 'st-done'), revision: 2 }] })
+    try {
+      await s.qc.fetchQuery(s.issues.issueListQuery(ORG, P))
+      await s.issues.loadMore(ORG, P)
+      expect(ids(s)).toEqual(['i3', 'i2', 'i1'])
+      await s.qc.fetchQuery({ ...s.issues.issueListQuery(ORG, P), staleTime: 0 })
+      expect(ids(s)).toEqual(['i2', 'i1'])
+      expect(row(s, 'i1')?.statusId).toBe('st-done')
+      expect(s.issues.openCount(ORG, P)).toBe(1)
+      expect(s.issues.listIncomplete(ORG, P)).toBe(false)
+      expect(get.mock.calls.map((call) => call[2])).toEqual([undefined, 'next', undefined, 'next2'])
+    } finally {
+      get.mockRestore()
+    }
+  })
+
+  it('waits for an in-flight next page before refreshing the loaded list', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.qc.removeQueries({ queryKey: issuesKeys.issueList(ORG, P) })
+    let finish!: (value: Awaited<ReturnType<typeof client.getIssues>>) => void
+    const get = vi.spyOn(client, 'getIssues')
+      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'next' })
+      .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'next' })
+      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i1', 1, 'First')] })
+    try {
+      await s.qc.fetchQuery(s.issues.issueListQuery(ORG, P))
+      const more = s.issues.loadMore(ORG, P)
+      await tick()
+      const refresh = s.qc.fetchQuery({ ...s.issues.issueListQuery(ORG, P), staleTime: 0 })
+      await tick()
+      expect(get).toHaveBeenCalledTimes(2)
+      finish({ project, statuses, types: project.types!, issues: [issueJSON('i1', 1, 'First')] })
+      await Promise.all([more, refresh])
+      expect(ids(s)).toEqual(['i2', 'i1'])
+      expect(s.qc.getQueryData<IdList>(issuesKeys.issueList(ORG, P))?.loadingMore).toBeFalsy()
+      expect(s.issues.listIncomplete(ORG, P)).toBe(false)
+    } finally {
+      get.mockRestore()
+    }
+  })
+
+  it('keeps already loaded rows when new issues shift page boundaries', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.qc.removeQueries({ queryKey: issuesKeys.issueList(ORG, P) })
+    const get = vi.spyOn(client, 'getIssues')
+      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i3', 3, 'Third')], nextCursor: 'a' })
+      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'b' })
+      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i4', 4, 'Fourth')], nextCursor: 'new-a' })
+      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i3', 3, 'Third')], nextCursor: 'new-b' })
+      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'new-c' })
+    try {
+      await s.qc.fetchQuery(s.issues.issueListQuery(ORG, P))
+      await s.issues.loadMore(ORG, P)
+      await s.qc.fetchQuery({ ...s.issues.issueListQuery(ORG, P), staleTime: 0 })
+      expect(ids(s)).toEqual(['i4', 'i3', 'i2'])
+      expect(s.qc.getQueryData<IdList>(issuesKeys.issueList(ORG, P))?.nextCursor).toBe('new-c')
+      expect(s.issues.listIncomplete(ORG, P)).toBe(true)
+    } finally {
+      get.mockRestore()
+    }
+  })
+
   it('shows a quick-added issue before the server answers, then fills in its key', async () => {
     const s = setup()
     await s.kb.start('u')
@@ -334,7 +471,7 @@ describe('issues data layer', () => {
 
     const b = setup(outbox)
     await b.kb.start('u')
-    expect(b.issues.staleOf('i1')).toEqual({ latest: d('theirs'), latestRevision: 3, local: d('mine') })
+    expect(b.issues.staleOf('i1')).toEqual({ latest: d('theirs'), latestRevision: 3, local: d('mine'), baseRevision: 2 })
     // Not mistaken for a page conflict.
     expect(b.kb.staleOf('issue:i1')).toBeUndefined()
     b.issues.reloadStale(ORG, 'i1')

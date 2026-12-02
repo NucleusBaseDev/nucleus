@@ -63,8 +63,8 @@ func New(store Store, hooks Hooks, log *slog.Logger) *Dispatcher {
 
 // Dispatch runs one command through its file kind's step table, in one
 // transaction on the command's File(), and returns the handler's result as
-// JSON. A replay of a stored command_id returns the stored result without
-// running anything else.
+// JSON. A matching replay returns the stored result after current authorization,
+// without running guards or the handler again.
 func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.RawMessage, err error) {
 	start := d.now()
 	outcome := "ok"
@@ -139,14 +139,6 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 			return nil, err
 		}
 	}
-	if found {
-		if stored.PayloadHash != hash {
-			return nil, Errorf(CodeValidation, "command_id %s was already used with a different payload", commandID)
-		}
-		outcome = "replay"
-		return stored.Result, nil
-	}
-
 	// access.Can (both tables). Only RolePublic commands accept an anonymous
 	// actor; for any other command there is no session, so `unauthenticated`.
 	if env.Actor.IsAnonymous() && e.minRole != access.RolePublic {
@@ -160,6 +152,13 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 	}
 	if err := actorKind(e.name, cmd, env.Actor); err != nil {
 		return nil, err
+	}
+	if found {
+		if stored.PayloadHash != hash {
+			return nil, Errorf(CodeValidation, "command_id %s was already used with a different payload", commandID)
+		}
+		outcome = "replay"
+		return stored.Result, nil
 	}
 
 	call := &Call{CommandID: commandID, Name: e.name, TabID: env.TabID, Actor: env.Actor, Command: cmd}

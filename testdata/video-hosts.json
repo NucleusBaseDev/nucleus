@@ -1,0 +1,6 @@
+[
+  {"url":"https://www.youtube.com/watch?v=abc123", "origin":"https://www.youtube-nocookie.com"},
+  {"url":"https://youtu.be/abc123", "origin":"https://www.youtube-nocookie.com"},
+  {"url":"https://vimeo.com/123", "origin":"https://player.vimeo.com"},
+  {"url":"https://www.loom.com/share/abc123", "origin":"https://www.loom.com"}
+]

@@ -2,6 +2,7 @@ package doc
 
 import (
 	"regexp"
+	"strings"
 
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/parser"
@@ -95,10 +96,11 @@ func (keyParser) Parse(_ ast.Node, block text.Reader, pc parser.Context) ast.Nod
 // container, so nesting follows Markdown's own container structure.
 type markerNode struct {
 	ast.BaseBlock
-	marker     markerKind
-	text       string // summary, or directive name
-	attrs      string // directive attributes
-	hasSummary bool
+	marker       markerKind
+	text         string // summary, or directive name
+	attrs        string // directive attributes
+	hasSummary   bool
+	droppedAttrs bool
 }
 
 type markerKind int
@@ -140,9 +142,10 @@ func (markerParser) Open(parent ast.Node, reader text.Reader, pc parser.Context)
 	line = line[pos:]
 	var n *markerNode
 	if m := detailsOpenRe.FindSubmatch(line); m != nil {
-		n = &markerNode{marker: markDetailsOpen, text: string(m[1]), hasSummary: m[1] != nil}
+		n = &markerNode{marker: markDetailsOpen, text: string(m[1]), hasSummary: m[1] != nil,
+			droppedAttrs: tagHasAttributes(line, "details") || tagHasAttributes(line, "summary")}
 	} else if m := summaryRe.FindSubmatch(line); m != nil {
-		n = &markerNode{marker: markSummary, text: string(m[1])}
+		n = &markerNode{marker: markSummary, text: string(m[1]), droppedAttrs: tagHasAttributes(line, "summary")}
 	} else if detailsCloseRe.Match(line) {
 		n = &markerNode{marker: markDetailsClose}
 	} else if m := directiveOpenRe.FindSubmatch(line); m != nil {
@@ -154,6 +157,18 @@ func (markerParser) Open(parent ast.Node, reader text.Reader, pc parser.Context)
 	}
 	reader.AdvanceToEOL()
 	return n, parser.NoChildren
+}
+
+func tagHasAttributes(line []byte, name string) bool {
+	s := string(line)
+	lower := strings.ToLower(s)
+	start := strings.Index(lower, "<"+name)
+	if start < 0 {
+		return false
+	}
+	start += len(name) + 1
+	end := strings.IndexByte(s[start:], '>')
+	return end >= 0 && strings.TrimSpace(s[start:start+end]) != ""
 }
 
 func (markerParser) Continue(ast.Node, text.Reader, parser.Context) parser.State {

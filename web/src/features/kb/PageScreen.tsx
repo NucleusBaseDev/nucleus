@@ -64,6 +64,7 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
   const latest = useRef<(() => Doc) | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const stale = kb.staleOf(pageId)
+  useEffect(() => kb.registerEditorSnapshot(pageId, () => pending.current?.()), [kb, pageId])
 
   // Autosave: a pause in typing, leaving the page, hiding or closing the tab.
   const flush = useCallback(
@@ -72,7 +73,12 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
       const read = pending.current
       pending.current = null
       setDirty(false)
-      if (read && !kb.staleOf(pageId)) kb.updateContent(orgId, pageId, read(), { keepalive })
+      if (read) {
+        if (kb.staleOf(pageId)) kb.updateStaleContent(orgId, pageId, read())
+        else kb.updateContent(orgId, pageId, read(), { keepalive })
+      }
+      if (keepalive) return kb.queue.protectTarget(pageId)
+      return true
     },
     [kb, orgId, pageId],
   )
@@ -117,7 +123,11 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
 
   const onChange = (read: () => Doc) => {
     latest.current = read
-    if (kb.staleOf(pageId)) return
+    if (kb.staleOf(pageId)) {
+      pending.current = null
+      kb.updateStaleContent(orgId, pageId, read())
+      return
+    }
     pending.current = read
     setDirty(true)
     clearTimeout(timer.current)
@@ -140,6 +150,8 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
   const folderName = (id: string) => (!model ? '…' : id === model.homeId ? 'Home' : model.folders.has(id) ? model.path(id).join(' / ') : undefined)
 
   const reload = () => {
+    if (kb.queue.storageFailed || stale?.persisting) return
+    if (!stale?.kept && !window.confirm('Your latest edits have not been kept as a version. Reload and discard them?')) return
     clearTimeout(timer.current)
     pending.current = null
     latest.current = null
@@ -151,7 +163,6 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
     const doc = latest.current?.() ?? stale?.local ?? content.data.content
     try {
       await navigator.clipboard.writeText(docText(doc))
-      kb.copiedStale(pageId)
       announce('Copied your text')
     } catch {
       announce('Couldn’t copy. Select the text and copy it instead.', 'assertive')
@@ -206,15 +217,20 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
             <div className="notice" role="status" data-testid="stale-notice">
               <span>
                 This page changed. {stale.latestBy ?? 'Someone'} saved a newer version.
+                {stale.persisting && ' Your edits are waiting for browser storage; try again above before reloading.'}
                 {stale.keepFailed && ' Your edits could not be kept as a version: copy them before you reload.'}
               </span>
               <span className="notice-actions">
-                <button type="button" className="btn-small-primary" onClick={reload}>
+                <button type="button" className="btn-small-primary" onClick={reload} disabled={stale.persisting || kb.queue.storageFailed}>
                   Reload
                 </button>
                 <button type="button" className="btn-ghost btn-small" onClick={() => void copyText()}>
                   Copy my text
                 </button>
+                <button type="button" className="btn-ghost btn-small" disabled={stale.persisting || kb.queue.storageFailed} onClick={() => {
+                  flush()
+                  if (!kb.keepStale(orgId, pageId)) announce('The original revision is unavailable. Copy your text to preserve it.', 'assertive')
+                }}>Keep latest edits as a version</button>
               </span>
             </div>
           )}

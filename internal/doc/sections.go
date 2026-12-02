@@ -177,6 +177,9 @@ const (
 	// MaxNesting is the deepest quotes, lists, toggles and directives of
 	// Markdown may nest.
 	MaxNesting = 64
+	// MaxMarkdownWork bounds delimiter-heavy paragraphs and large numbers of
+	// non-code lines, including across a bulk write.
+	MaxMarkdownWork int64 = 1 << 30
 	// maxOpenBrackets caps the `[`, and the `(`, still open within one
 	// block: links that nest or never close cost the parser quadratic time.
 	// It is higher than MaxNesting because prose and tables leave some open.
@@ -189,6 +192,9 @@ const (
 // ErrMarkdownTooLarge refuses Markdown over MaxMarkdownBytes.
 var ErrMarkdownTooLarge = errors.New("markdown is over the size limit")
 
+// ErrMarkdownTooComplex reports the separate conversion work limit.
+var ErrMarkdownTooComplex = errors.New("markdown exceeds the complexity limit")
+
 func tooDeep() *ValidationError {
 	return &ValidationError{Path: "markdown", Message: fmt.Sprintf("nested deeper than %d levels", MaxNesting)}
 }
@@ -198,10 +204,16 @@ func tooDeep() *ValidationError {
 // Too much Markdown is ErrMarkdownTooLarge; too deep, or otherwise not a
 // valid tree, a *ValidationError.
 func Convert(old *Doc, md string, r Resolver) (*Doc, error) {
+	d, _, err := ConvertWithWarnings(old, md, r)
+	return d, err
+}
+
+// ConvertWithWarnings performs the same conversion and reports discarded input.
+func ConvertWithWarnings(old *Doc, md string, r Resolver) (*Doc, []string, error) {
 	if err := CheckMarkdown(md); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return Replace(old, md, r)
+	return ReplaceWithWarnings(old, md, r)
 }
 
 // openFence is a fenced code block the line scan is sure the parser is in.
@@ -223,6 +235,21 @@ const asciiSpace = " \t\n\v\f\r"
 // it: reading an ordinary line as code would skip its limits. After a line it
 // cannot place, nothing counts as code.
 func CheckMarkdown(md string) error {
+	_, err := MarkdownWork(md)
+	return err
+}
+
+// MarkdownWork checks the limits and returns a work estimate that can be
+// aggregated across a bulk write before any item is written.
+func MarkdownWork(md string) (int64, error) {
+	var work int64
+	if err := checkMarkdown(md, &work); err != nil {
+		return 0, err
+	}
+	return work, nil
+}
+
+func checkMarkdown(md string, work *int64) error {
 	if len(md) > MaxMarkdownBytes {
 		return ErrMarkdownTooLarge
 	}
@@ -235,10 +262,11 @@ func CheckMarkdown(md string) error {
 		html = map[string]bool{}
 		// containers counts open toggles and directives by quote depth: a
 		// closing line closes only one of its own container.
-		containers = map[int]int{}
-		open       int // the sum of containers
-		square     int // `[` still open in this block
-		round      int // `(` still open in this block
+		containers               = map[int]int{}
+		open                     int // the sum of containers
+		square                   int // `[` still open in this block
+		round                    int // `(` still open in this block
+		blockBytes, blockMarkers int64
 	)
 	for line := range strings.SplitSeq(md, "\n") {
 		quotes := 0
@@ -270,8 +298,41 @@ func CheckMarkdown(md string) error {
 				fence, unsure = nil, true
 			}
 		}
-		if rest == "" {
+		// A Markdown inline delimiter may make the parser rescan the rest of
+		// its paragraph. Charge the product of paragraph length and delimiter
+		// count, plus a fixed charge per line for block/tree processing. This
+		// scan precedes conversion and excludes confidently identified fences.
+		// An unambiguous ATX heading or list item starts its own block, even
+		// without a blank line. A plain prefix excludes indented code and
+		// list markers which cannot interrupt a paragraph.
+		hashes := len(rest) - len(strings.TrimLeft(rest, "#"))
+		heading := hashes > 0 && hashes <= 6 && (hashes == len(rest) || rest[hashes] == ' ' || rest[hashes] == '\t')
+		// An empty list marker cannot interrupt a paragraph. Goldmark treats it
+		// as continuation text, so it must not reset the paragraph estimate.
+		item := p.markers > p.quotes && strings.Trim(rest, asciiSpace) != ""
+		if p.plain && len(html) == 0 && (heading || item) {
+			blockBytes, blockMarkers = 0, 0
 			square, round = 0, 0
+		}
+		previous := blockBytes * (blockMarkers + 1)
+		charged := rest
+		if p.markers > p.quotes && !item {
+			charged = line
+		}
+		blockBytes += int64(len(charged) + 1)
+		for i := 0; i < len(charged); i++ {
+			if charged[i] == '\\' {
+				i++
+				continue
+			}
+			if strings.ContainsRune("[]()*_~=`<", rune(charged[i])) {
+				blockMarkers++
+			}
+		}
+		*work += 131072 + blockBytes*(blockMarkers+1) - previous
+		if strings.Trim(line, asciiSpace) == "" {
+			square, round = 0, 0
+			blockBytes, blockMarkers = 0, 0
 		}
 		// An unquoted blank line ends quoted containers; later quotes are
 		// siblings, not children of the preceding quote.
@@ -293,6 +354,7 @@ func CheckMarkdown(md string) error {
 			if p.plain && (p.quotes == 0 || flush) && len(html) == 0 {
 				f.quotes, f.gap, f.column = p.quotes, p.gap, p.column
 				fence, square, round = &f, 0, 0
+				blockBytes, blockMarkers = 0, 0
 				continue
 			}
 			unsure = true
@@ -342,6 +404,12 @@ func CheckMarkdown(md string) error {
 				return tooDeep()
 			}
 		}
+		if *work > MaxMarkdownWork {
+			return ErrMarkdownTooComplex
+		}
+	}
+	if *work > MaxMarkdownWork {
+		return ErrMarkdownTooComplex
 	}
 	return nil
 }

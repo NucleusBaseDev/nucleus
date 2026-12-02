@@ -1,11 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { BLOCK_ID_RE, LANGUAGE_RE, UUID_RE, isVideoURL, linkHref, safeURL } from './schema/model'
+import { BLOCK_ID_RE, LANGUAGE_RE, UUID_RE, VIDEO_EMBED_ORIGINS, isVideoURL, linkHref, safeURL, videoTarget } from './schema/model'
 
 // The same vectors as internal/doc/rules_test.go: the TS copies of the Go
 // rules must agree with Go on every case.
 type Cases = { accept: string[]; reject: string[] }
 const files = import.meta.glob<Record<string, Cases>>('../../../testdata/urlrules.json', { eager: true, import: 'default' })
 const vectors = Object.values(files)[0]
+const videoFiles = import.meta.glob<{ url: string; origin: string }[]>('../../../testdata/video-hosts.json', { eager: true, import: 'default' })
+const videoHosts = Object.values(videoFiles)[0]
+
+it('emits the video origins allowed by the server CSP fixture', () => {
+  expect(videoHosts.length).toBeGreaterThan(0)
+  for (const { url, origin } of videoHosts) expect(new URL(videoTarget(url)!.embed).origin).toBe(origin)
+  const allowed = new Set(videoHosts.map((v) => v.origin))
+  expect(new Set(Object.values(VIDEO_EMBED_ORIGINS))).toEqual(allowed)
+  for (const url of vectors.videoURL.accept) {
+    expect(allowed.has(new URL(videoTarget(url)!.embed).origin), url).toBe(true)
+  }
+})
 
 const rules: Record<string, (s: string) => boolean> = {
   safeURL,

@@ -13,7 +13,7 @@ import { useCappedField } from '../../ui/useCappedField'
 import { useKbContext } from '../kb/context'
 import { useProjectByKey } from './hooks'
 import { ProjectTile } from './ProjectTile'
-import { saveListScroll, setReturnFocus, takeListScroll, takeReturnFocus } from './route'
+import { peekReturnFocus, saveListScroll, setReturnFocus, takeListScroll, takeReturnFocus } from './route'
 import { changeStatus, useCelebrating } from './status'
 import { StatusMenu } from './StatusMenu'
 import './issues.css'
@@ -44,6 +44,8 @@ function ProjectList({ project }: { project: ProjectRow }) {
   const { query, model, project: row } = useIssueList(orgId, project.id)
   const heading = useRef<HTMLHeadingElement>(null)
   const quickAdd = useRef<HTMLInputElement>(null)
+  const pendingStep = useRef<{ origin: HTMLElement; delta: number } | null>(null)
+  const waitingForReturnFocus = useRef(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   useHeadingFocus(heading)
   // ↑ ↓ and J K move between the issues; Enter opens the one marked (it is a link).
@@ -54,12 +56,41 @@ function ProjectList({ project }: { project: ProjectRow }) {
     // From the row that holds focus, whatever in it does (a status button, Retry); with none, the first.
     const here = document.activeElement?.closest('.issue-row')
     const at = here ? rows.indexOf(here) : -1
+    if (delta < 0 && at === 0) return false
     // A row not yet saved has no link: it is passed over.
     const ahead = at < 0 ? links : delta > 0 ? links.slice(at + 1) : links.slice(0, at).reverse()
     const next = ahead.find((link) => !!link)
+    if (query.data?.nextCursor && here && (!next || next.closest('.issue-group') !== here.closest('.issue-group'))) {
+      pendingStep.current = { origin: here as HTMLElement, delta }
+      if (!query.data.loadError && !query.data.loadingMore && !query.isFetching) void issues.loadMore(orgId, project.id)
+      return
+    }
     if (!next) return false
     next.focus()
   }
+  // Continue a requested movement after enough pages have arrived to know the
+  // next row in grouped order. Leave it pending across a failed load for Retry.
+  useLayoutEffect(() => {
+    const pending = pendingStep.current
+    const origin = pending?.origin
+    if (!origin || !origin.isConnected) { pendingStep.current = null; return }
+    const active = document.activeElement
+    if (active && active !== document.body && !origin.contains(active) && !(active as HTMLElement).matches('[data-retry-issues]')) {
+      pendingStep.current = null
+      return
+    }
+    const rows = [...document.querySelectorAll('[data-testid="issue-list"] .issue-row')]
+    const at = rows.indexOf(origin)
+    const candidates = pending.delta > 0 ? rows.slice(at + 1) : rows.slice(0, at).reverse()
+    const next = candidates.map((r) => r.querySelector<HTMLElement>('a.issue-row-main')).find(Boolean)
+    if (query.data?.nextCursor && (!next || next.closest('.issue-group') !== origin.closest('.issue-group'))) {
+      if (!query.data.loadError && !query.data.loadingMore && !query.isFetching) void issues.loadMore(orgId, project.id)
+      return
+    }
+    pendingStep.current = null
+    next?.focus()
+  }, [model, query.data, query.isFetching, issues, orgId, project.id])
+
   // The arrows move it only from the page itself; elsewhere (the rail) they are not the list's.
   const arrow = (delta: number) => () => {
     const on = document.activeElement
@@ -79,7 +110,24 @@ function ProjectList({ project }: { project: ProjectRow }) {
   // Back from an issue: the list's scroll and the originating row return.
   const ready = !!model
   useLayoutEffect(() => {
+    const moved = () => {
+      if (!waitingForReturnFocus.current) return
+      waitingForReturnFocus.current = false
+      takeReturnFocus()
+    }
+    document.addEventListener('focusin', moved)
+    return () => document.removeEventListener('focusin', moved)
+  }, [])
+  useLayoutEffect(() => {
     if (!ready) return
+    const pendingId = peekReturnFocus()
+    const pendingRow = pendingId ? document.querySelector<HTMLElement>(`[data-issue-id="${pendingId}"] .issue-row-main`) : null
+    if (pendingId && !pendingRow && (query.data?.loaded === false || query.data?.nextCursor)) {
+      waitingForReturnFocus.current = true
+      if (query.data.nextCursor && !query.isFetching && !query.data.loadingMore && !query.data.loadError) void issues.loadMore(orgId, project.id)
+      return
+    }
+    waitingForReturnFocus.current = false
     const top = takeListScroll(project.keyPrefix)
     const box = document.getElementById('content')
     if (box && top !== undefined) box.scrollTop = top
@@ -96,10 +144,10 @@ function ProjectList({ project }: { project: ProjectRow }) {
     }
     row.addEventListener('blur', moved)
     row.focus({ preventScroll: true })
-  }, [ready, project.keyPrefix])
+  }, [ready, project.id, project.keyPrefix, model, query.data, query.isFetching, issues, orgId])
 
   const p = row ?? project
-  if (query.isError) {
+  if (query.isError && !query.data) {
     const gone = query.error instanceof ApiError && query.error.code === 'not_found'
     return (
       <div className="kb-state" data-testid="route">
@@ -112,7 +160,7 @@ function ProjectList({ project }: { project: ProjectRow }) {
       <header className="project-head">
         <p className="project-eyebrow">
           <ProjectTile projectId={p.id} size={18} />
-          <code>{p.keyPrefix}</code> · {issues.openCount(orgId, p.id)} open
+          <code>{p.keyPrefix}</code> · {issues.openCount(orgId, p.id)} {issues.listIncomplete(orgId, p.id) ? 'loaded open' : 'open'}
         </p>
         <h1 className="project-title" id="project-title" ref={heading} tabIndex={-1}>
           {p.name}
@@ -128,7 +176,7 @@ function ProjectList({ project }: { project: ProjectRow }) {
               <h2 className="group-head" id={`group-${g.status.id}`}>
                 <StatusIcon category={g.status.category} label={null} />
                 <span className="group-name">{g.status.name}</span>
-                <span className="group-count">{g.issues.length}</span>
+                <span className="group-count">{g.issues.length}{issues.listIncomplete(orgId, p.id) ? ' loaded' : ''}</span>
               </h2>
               {g.issues.length > 0 && (
                 <ul className="issue-rows">
@@ -139,6 +187,17 @@ function ProjectList({ project }: { project: ProjectRow }) {
               )}
             </section>
           ))}
+        </div>
+      )}
+      {query.isError && query.data && (
+        <div className="row-note" role="status">Couldn’t refresh issues. <button type="button" className="tree-note-btn" onClick={() => void query.refetch()}>Retry</button></div>
+      )}
+      {query.data?.nextCursor && (
+        <div className="row-note" role="status">
+          {query.data.loadError && <span>{query.data.loadError} </span>}
+          <button type="button" data-retry-issues className="tree-note-btn" disabled={query.data.loadingMore || query.isFetching} onClick={() => void issues.loadMore(orgId, project.id)}>
+            {query.data.loadingMore || query.isFetching ? 'Loading more…' : query.data.loadError ? 'Retry loading more' : 'Load more issues'}
+          </button>
         </div>
       )}
     </section>

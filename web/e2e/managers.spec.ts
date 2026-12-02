@@ -158,9 +158,19 @@ test('icons are hidden however they are drawn; filling and a pick list keep work
       input.dispatchEvent(new Event('input', { bubbles: true }))
     }
   }, ROOT_PASSWORD)
+  // The transition can finish before Playwright's next assertion, especially
+  // on phone emulation. Record the icons while the overlay is actually mounted.
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      if (!document.querySelector('[data-testid="signin-overlay"]')) return
+      const icons = document.querySelectorAll<HTMLElement>('[data-manager="beside"], [data-manager="floating"], [data-manager="shadow"], [data-manager="button"]')
+      ;(window as unknown as { managerOverlayCheck?: number }).managerOverlayCheck = [...icons].filter((el) => el.checkVisibility()).length
+      observer.disconnect()
+    })
+    observer.observe(document.documentElement, { childList: true, subtree: true })
+  })
   await page.getByRole('button', { name: 'Sign in to Nucleus' }).click()
-  await expect(page.getByTestId('signin-overlay')).toBeVisible({ timeout: 10_000 })
-  expect(await icons.evaluateAll((els) => els.filter((el) => (el as HTMLElement).checkVisibility()).length)).toBe(0)
+  await expect.poll(() => page.evaluate(() => (window as unknown as { managerOverlayCheck?: number }).managerOverlayCheck), { timeout: 10_000 }).toBe(0)
   await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeVisible({ timeout: 10_000 })
   // What was added outside the form is still in the document, and still hidden.
   const left = page.locator('[data-manager="floating"], [data-manager="shadow"]')

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -253,6 +254,44 @@ func TestAdjacentMarks(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+func TestLinkLabelCodeSpanDoesNotBecomeReferenceDefinition(t *testing.T) {
+	for _, value := range []string{"]:", "before ]: after", "]: [more]"} {
+		n := &Node{Type: TypeText, Text: value, Marks: []Mark{{Type: MarkLink, Attrs: map[string]any{"href": "https://x.y"}}, {Type: MarkCode}}}
+		d := &Doc{SchemaVersion: SchemaVersion, Content: []*Node{block(TypeParagraph, nil, n)}}
+		AssignIDs(d)
+		if err := Validate(d); err != nil {
+			t.Fatal(err)
+		}
+		md := ToMarkdown(d)
+		back := fromMD(t, md)
+		if got, want := stripped(t, back), stripped(t, d); got != want {
+			t.Errorf("%q => %q\ngot %s\nwant %s", value, md, got, want)
+		}
+		if again := ToMarkdown(back); again != md {
+			t.Errorf("%q is not stable: %q", md, again)
+		}
+	}
+}
+
+func TestConversionWarningsOnlyForDroppedContent(t *testing.T) {
+	for _, input := range []string{"A [safe link](https://example.com).", "A<br>break.", "```html\n<script>literal</script>\n```", "[]()[`]:`](https://x.y)"} {
+		_, warnings, err := ConvertWithWarnings(nil, input, nil)
+		if err != nil || len(warnings) != 0 {
+			t.Errorf("%q: warnings %v, error %v", input, warnings, err)
+		}
+	}
+	input := "<script>bad()</script>\n\n[bad](javascript:alert)\n\n:::attachment{id=" + NewID() + "}\n:::"
+	_, warnings, err := ConvertWithWarnings(nil, input, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"raw_html_dropped", "unsafe_url_dropped", "unknown_attachment_dropped"} {
+		if !slices.Contains(warnings, want) {
+			t.Errorf("warnings %v missing %s", warnings, want)
 		}
 	}
 }

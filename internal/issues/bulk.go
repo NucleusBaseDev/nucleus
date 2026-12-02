@@ -2,11 +2,13 @@ package issues
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strconv"
 	"unicode/utf8"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
+	"github.com/NucleusBaseDev/nucleus/internal/doc"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
@@ -41,6 +43,7 @@ type CreatedIssue struct {
 	Index    int    `json:"index"`
 	ClientID string `json:"clientId,omitempty"`
 	Issue
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // IssuesCreated is issues.CreateIssues' result, in item order.
@@ -104,6 +107,20 @@ func createIssues(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Create
 	if _, err := liveProject(ctx, port(tx), c.ProjectID); err != nil {
 		return nil, err
 	}
+	var work int64
+	for _, item := range c.Issues {
+		if item.Markdown == nil {
+			continue
+		}
+		cost, err := doc.MarkdownWork(*item.Markdown)
+		if err != nil {
+			continue
+		} // The item validation below reports individual refusals.
+		work += cost
+		if work > doc.MaxMarkdownWork {
+			return nil, pipeline.Errorf(pipeline.CodeTooLarge, "batch markdown exceeds the conversion complexity limit").WithDetails(map[string]any{"reason": "markdown_complexity"})
+		}
+	}
 	command := pipeline.CommandID(ctx)
 	var created []CreatedIssue
 	var refused []map[string]any
@@ -112,7 +129,7 @@ func createIssues(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Create
 	// then rolls the whole write back.
 	for i, it := range c.Issues {
 		id := derivedID(command, "issue/"+strconv.Itoa(i))
-		_, err := pipeline.Sub(ctx, tx, CmdCreateIssue, CreateIssue{
+		raw, err := pipeline.Sub(ctx, tx, CmdCreateIssue, CreateIssue{
 			orgCmd: orgCmd{OrgID: c.OrgID}, IssueID: id, ProjectID: c.ProjectID, Title: it.Title,
 			Status: it.Status, Type: it.Type, Markdown: it.Markdown,
 		})
@@ -134,7 +151,11 @@ func createIssues(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Create
 			refused = append(refused, item)
 			continue
 		}
-		created = append(created, CreatedIssue{Index: i, ClientID: it.ClientID, Issue: Issue{ID: id}})
+		var written IssueWritten
+		if err := json.Unmarshal(raw, &written); err != nil {
+			return nil, err
+		}
+		created = append(created, CreatedIssue{Index: i, ClientID: it.ClientID, Issue: Issue{ID: id}, Warnings: written.Warnings})
 		c.changed(KindIssue, id)
 	}
 	if first != nil {

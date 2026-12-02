@@ -6,13 +6,15 @@
 import { openDB, type IDBPDatabase } from 'idb'
 import type { ErrorCode } from './client'
 
-export type EntryState = 'queued' | 'inflight' | 'retrying' | 'failed'
+export type EntryState = 'queued' | 'inflight' | 'retrying' | 'failed' | 'conflict'
 
 /** One command waiting for the server. Plain JSON, so it can be stored. */
 export interface OutboxEntry {
   commandId: string
   /** FIFO position; increases across sessions. */
   seq: number
+  /** Monotonic version of this command copy, used to reconcile durable stores. */
+  generation?: number
   /** The signed-in user who queued it: only that user's commands replay. */
   userId: string
   /** The tab that owns it: only that tab sends or deletes it, until another adopts it. */
@@ -48,26 +50,81 @@ export interface Conflict {
   userId: string
   latest: unknown
   latestRevision: number
+  /** Original revision of the local tree, absent in older saved conflicts. */
+  baseRevision?: number
   local: unknown
   /** Once KeepAsVersion is acknowledged: the version the edits were kept as, shown until dismissed. */
   kept?: number
+}
+
+export interface DeletionMarker { commandId: string; userId: string; tabId: string }
+export interface DamagedBackup { commandId: string; raw: string; kind?: 'backup' | 'deletion'; entry?: OutboxEntry }
+
+function validEntry(value: unknown): value is OutboxEntry {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const e = value as OutboxEntry
+  const nonempty = (v: unknown) => typeof v === 'string' && v.length > 0
+  const record = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v)
+  return nonempty(e.commandId) && nonempty(e.userId) && nonempty(e.tabId) && nonempty(e.orgId) &&
+    nonempty(e.name) && nonempty(e.target) && Number.isSafeInteger(e.seq) && e.seq >= 0 &&
+    (e.generation === undefined || Number.isSafeInteger(e.generation) && e.generation >= 0) &&
+    Array.isArray(e.deps) && e.deps.every(nonempty) && record(e.payload) &&
+    (e.sent === undefined || record(e.sent)) && (e.coalesce === undefined || nonempty(e.coalesce)) &&
+    (e.baseHint === undefined || Number.isSafeInteger(e.baseHint) && e.baseHint >= 0) &&
+    (e.create === undefined || typeof e.create === 'boolean') &&
+    (e.meta === undefined || record(e.meta)) &&
+    (e.error === undefined || record(e.error) && nonempty(e.error.code) && typeof e.error.message === 'string') &&
+    ['queued', 'inflight', 'retrying', 'failed', 'conflict'].includes(e.state)
+}
+
+function validMarker(value: unknown, id: string): value is DeletionMarker {
+  if (!value || typeof value !== 'object') return false
+  const m = value as DeletionMarker
+  return m.commandId === id && typeof m.userId === 'string' && !!m.userId && typeof m.tabId === 'string' && !!m.tabId
+}
+
+function validConflict(value: unknown): value is Conflict {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const c = value as Conflict
+  return typeof c.pageId === 'string' && !!c.pageId && typeof c.orgId === 'string' && !!c.orgId &&
+    typeof c.userId === 'string' && !!c.userId && Number.isSafeInteger(c.latestRevision) && c.latestRevision >= 0 &&
+    'latest' in c && 'local' in c
 }
 
 export interface Outbox {
   all(): Promise<OutboxEntry[]>
   put(e: OutboxEntry): Promise<void>
   delete(commandId: string): Promise<void>
-  /** Clears the commands and the conflicts. */
-  clear(): Promise<void>
+  /** Clears only this user's commands and conflicts, preserving unknown ownership. */
+  clear(userId?: string): Promise<void>
   conflicts(): Promise<Conflict[]>
   putConflict(c: Conflict): Promise<void>
   deleteConflict(pageId: string): Promise<void>
+  /** Synchronous close-time backup, kept until the command is acknowledged. */
+  protect?(entry: OutboxEntry): void
+  protected?(): OutboxEntry[]
+  /** Accessible entries even when another backup is malformed. */
+  accessibleProtected?(): OutboxEntry[]
+  unprotect?(commandId: string): void
+  markDeleted?(marker: DeletionMarker): void
+  deleted?(): DeletionMarker[]
+  unmarkDeleted?(commandId: string): void
+  damaged?(): DamagedBackup[]
+  removeDamaged?(backup: DamagedBackup): void
 }
 
 /** An outbox in memory (tests, and browsers without IndexedDB). */
 export class MemoryOutbox implements Outbox {
   readonly rows = new Map<string, OutboxEntry>()
   readonly conflictRows = new Map<string, Conflict>()
+  readonly protectedRows = new Map<string, OutboxEntry>()
+  readonly deletionRows = new Map<string, DeletionMarker>()
+  markDeleted(marker: DeletionMarker) { this.deletionRows.set(marker.commandId, structuredClone(marker)) }
+  deleted() { return [...this.deletionRows.values()].map((m) => structuredClone(m)) }
+  unmarkDeleted(id: string) { this.deletionRows.delete(id) }
+  protect(e: OutboxEntry) { this.protectedRows.set(e.commandId, structuredClone(e)) }
+  protected() { return [...this.protectedRows.values()].map((e) => structuredClone(e)) }
+  unprotect(id: string) { this.protectedRows.delete(id) }
   async conflicts() {
     return [...this.conflictRows.values()].map((c) => structuredClone(c))
   }
@@ -86,28 +143,116 @@ export class MemoryOutbox implements Outbox {
   async delete(commandId: string) {
     this.rows.delete(commandId)
   }
-  async clear() {
-    this.rows.clear()
-    this.conflictRows.clear()
+  async clear(userId?: string) {
+    if (!userId) return
+    for (const [id, e] of this.rows) if (e.userId === userId) this.rows.delete(id)
+    for (const [id, c] of this.conflictRows) if (c.userId === userId) this.conflictRows.delete(id)
+    for (const [id, e] of this.protectedRows) if (e.userId === userId) this.protectedRows.delete(id)
+    for (const [id, m] of this.deletionRows) if (m.userId === userId) this.deletionRows.delete(id)
   }
 }
 
 const DB = 'nucleus'
 const STORE = 'outbox'
 const CONFLICTS = 'conflicts'
+const CLOSE_BACKUP = 'nucleus:close-backup:'
+const DELETION = 'nucleus:deleted-command:'
 
 /** The IndexedDB outbox; falls back to memory where IndexedDB is unavailable. */
 export function idbOutbox(): Outbox {
-  if (typeof indexedDB === 'undefined') return new MemoryOutbox()
+  const backup = {
+    markDeleted(marker: DeletionMarker) { localStorage.setItem(DELETION + marker.commandId, JSON.stringify(marker)) },
+    deleted() {
+      const markers: DeletionMarker[] = []
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i)
+        if (!key?.startsWith(DELETION)) continue
+        const marker = JSON.parse(localStorage.getItem(key) ?? '') as DeletionMarker
+        if (!validMarker(marker, key.slice(DELETION.length))) throw new Error('deletion marker could not be read')
+        markers.push(marker)
+      }
+      return markers
+    },
+    unmarkDeleted(id: string) { localStorage.removeItem(DELETION + id) },
+    damaged() {
+      const damaged: DamagedBackup[] = []
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i)
+        if (!key?.startsWith(CLOSE_BACKUP) && !key?.startsWith(DELETION)) continue
+        const deletion = key.startsWith(DELETION)
+        const prefix = deletion ? DELETION : CLOSE_BACKUP
+        const raw = localStorage.getItem(key) ?? ''
+        try {
+          const value: unknown = JSON.parse(raw)
+          if (deletion ? validMarker(value, key.slice(prefix.length)) : validEntry(value) && key === prefix + value.commandId) continue
+        } catch { /* Preserve the raw bytes for a verified owner. */ }
+        damaged.push({ commandId: key.slice(prefix.length), raw, kind: deletion ? 'deletion' : 'backup' })
+      }
+      return damaged
+    },
+    removeDamaged(backup: DamagedBackup) {
+      const key = (backup.kind === 'deletion' ? DELETION : CLOSE_BACKUP) + backup.commandId
+      if (localStorage.getItem(key) !== backup.raw) throw new Error('backup changed')
+      localStorage.removeItem(key)
+    },
+    protect(e: OutboxEntry) { localStorage.setItem(CLOSE_BACKUP + e.commandId, JSON.stringify(e)) },
+    accessibleProtected() {
+      const entries: OutboxEntry[] = []
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i)
+        if (!key?.startsWith(CLOSE_BACKUP)) continue
+        try {
+          const e: unknown = JSON.parse(localStorage.getItem(key) ?? '')
+          if (!validEntry(e) || key !== CLOSE_BACKUP + e.commandId) continue
+          entries.push(e)
+        } catch { /* Keep malformed entries and export the readable ones. */ }
+      }
+      return entries
+    },
+    protected() {
+      const entries = this.accessibleProtected()
+      let count = 0
+      for (let i = 0; i < localStorage.length; i++) if (localStorage.key(i)?.startsWith(CLOSE_BACKUP)) count++
+      if (count !== entries.length) throw new Error('close backup could not be read')
+      return entries
+    },
+    unprotect(id: string) { localStorage.removeItem(CLOSE_BACKUP + id) },
+  }
+  if (typeof indexedDB === 'undefined') {
+    const memory = new MemoryOutbox()
+    // The unavailable durable store might hold a newer copy: do not replay.
+    memory.all = async () => { throw new Error('IndexedDB unavailable') }
+    memory.conflicts = async () => { throw new Error('IndexedDB unavailable') }
+    return Object.assign(memory, backup)
+  }
   let db: Promise<IDBPDatabase> | undefined
-  const open = () =>
-    (db ??= openDB(DB, 2, {
-      upgrade(d, from) {
-        if (from < 1) d.createObjectStore(STORE, { keyPath: 'commandId' })
-        if (from < 2) d.createObjectStore(CONFLICTS, { keyPath: 'pageId' })
-      },
-    }))
+  const open = () => {
+    if (db) return db
+    // A blocked upgrade or broken storage provider may never settle. Report
+    // that condition and permit retry; close a late connection if it arrives.
+    const attempt = new Promise<IDBPDatabase>((resolve, reject) => {
+      let timedOut = false
+      const timer = setTimeout(() => { timedOut = true; reject(new Error('IndexedDB open timed out')) }, 3000)
+      openDB(DB, 2, {
+        upgrade(d, from) {
+          if (from < 1) d.createObjectStore(STORE, { keyPath: 'commandId' })
+          if (from < 2) d.createObjectStore(CONFLICTS, { keyPath: 'pageId' })
+        },
+      }).then((opened) => {
+        clearTimeout(timer)
+        if (timedOut) opened.close()
+        else resolve(opened)
+      }, (err: unknown) => { clearTimeout(timer); reject(err) })
+    })
+    const wrapped = attempt.catch((err: unknown) => {
+      if (db === wrapped) db = undefined
+      throw err
+    })
+    db = wrapped
+    return wrapped
+  }
   return {
+    ...backup,
     async all() {
       const rows = (await (await open()).getAll(STORE)) as OutboxEntry[]
       return rows.sort((a, b) => a.seq - b.seq)
@@ -118,10 +263,30 @@ export function idbOutbox(): Outbox {
     async delete(commandId) {
       await (await open()).delete(STORE, commandId)
     },
-    async clear() {
+    async clear(userId) {
+      if (!userId) return
       const d = await open()
-      await d.clear(STORE)
-      await d.clear(CONFLICTS)
+      const tx = d.transaction([STORE, CONFLICTS], 'readwrite')
+      for (const name of [STORE, CONFLICTS]) {
+        const store = tx.objectStore(name)
+        let cursor = await store.openCursor()
+        while (cursor) {
+          const value: unknown = cursor.value
+          if (name === STORE ? validEntry(value) && value.userId === userId : validConflict(value) && value.userId === userId) await cursor.delete()
+          cursor = await cursor.continue()
+        }
+      }
+      await tx.done
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const key = localStorage.key(i)
+        if (!key?.startsWith(CLOSE_BACKUP) && !key?.startsWith(DELETION)) continue
+        try {
+          const value: unknown = JSON.parse(localStorage.getItem(key) ?? '')
+          const deletion = key.startsWith(DELETION)
+          const id = key.slice((deletion ? DELETION : CLOSE_BACKUP).length)
+          if (deletion ? validMarker(value, id) && value.userId === userId : validEntry(value) && value.commandId === id && value.userId === userId) localStorage.removeItem(key)
+        } catch { /* Unknown ownership must be preserved. */ }
+      }
     },
     async conflicts() {
       return (await (await open()).getAll(CONFLICTS)) as Conflict[]

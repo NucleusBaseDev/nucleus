@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/ecdsa"
@@ -9,7 +10,9 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"io"
 	"log/slog"
 	"math/big"
@@ -23,10 +26,200 @@ import (
 	"testing"
 	"time"
 
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"golang.org/x/crypto/acme"
 
 	httpadapter "github.com/NucleusBaseDev/nucleus/internal/adapter/http"
 )
+
+func TestBodyDeadlineAndStreamingResponse(t *testing.T) {
+	h := bodyReadDeadline(nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		if _, err := io.ReadAll(r.Body); err != nil {
+			nethttp.Error(w, "body timeout", nethttp.StatusRequestTimeout)
+			return
+		}
+		_, _ = io.WriteString(w, "first\n")
+		w.(nethttp.Flusher).Flush()
+		time.Sleep(120 * time.Millisecond)
+		_, _ = io.WriteString(w, "last\n")
+	}), 40*time.Millisecond)
+	s := httptest.NewTLSServer(h)
+	defer s.Close()
+
+	conn, err := tls.Dial("tcp", s.Listener.Addr().String(), s.Client().Transport.(*nethttp.Transport).TLSClientConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
+	_, _ = io.WriteString(conn, "POST /mcp HTTP/1.1\r\nHost: example.test\r\nContent-Length: 10\r\n\r\nx")
+	res, err := nethttp.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != nethttp.StatusRequestTimeout {
+		t.Fatalf("slow body status = %d", res.StatusCode)
+	}
+
+	res, err = s.Client().Post(s.URL+"/mcp", "application/json", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil || string(body) != "first\nlast\n" {
+		t.Fatalf("stream = %q, %v", body, err)
+	}
+}
+
+type eofReadProbe struct {
+	reader io.Reader
+	sawEOF bool
+}
+
+func (p *eofReadProbe) Read(buf []byte) (int, error) {
+	n, err := p.reader.Read(buf)
+	if errors.Is(err, io.EOF) {
+		p.sawEOF = true
+	}
+	return n, err
+}
+
+func TestHTTP2BodyDeadlineAndJSONStreaming(t *testing.T) {
+	const deadline = 100 * time.Millisecond
+	h := bodyReadDeadline(nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		w.Header().Set("X-Test-Peer", r.RemoteAddr)
+		if r.ProtoMajor != 2 {
+			nethttp.Error(w, "expected HTTP/2", nethttp.StatusHTTPVersionNotSupported)
+			return
+		}
+		var input map[string]any
+		probe := &eofReadProbe{reader: r.Body}
+		if err := json.NewDecoder(probe).Decode(&input); err != nil {
+			nethttp.Error(w, "body timeout", nethttp.StatusRequestTimeout)
+			return
+		}
+		if probe.sawEOF {
+			w.Header().Set("X-Read-EOF", "yes")
+		} else {
+			w.Header().Set("X-Read-EOF", "no")
+		}
+		_, _ = io.WriteString(w, "first\n")
+		w.(nethttp.Flusher).Flush()
+		time.Sleep(3 * deadline)
+		_, _ = io.WriteString(w, "last\n")
+	}), deadline)
+	s := httptest.NewUnstartedServer(h)
+	s.EnableHTTP2 = true
+	s.StartTLS()
+	defer s.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	request, err := nethttp.NewRequestWithContext(ctx, nethttp.MethodPost, s.URL+"/mcp", strings.NewReader(`{"value":1}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream, err := s.Client().Do(request)
+	if err != nil {
+		t.Fatalf("stream request: %v", err)
+	}
+	defer stream.Body.Close()
+	streamReader := bufio.NewReader(stream.Body)
+	first, err := streamReader.ReadString('\n')
+	if err != nil || first != "first\n" {
+		t.Fatalf("first stream chunk %q, error %v", first, err)
+	}
+
+	reader, writer := io.Pipe()
+	defer writer.Close()
+	request, err = nethttp.NewRequestWithContext(ctx, nethttp.MethodPost, s.URL+"/mcp", reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _, _ = io.WriteString(writer, `{"value":`) }()
+	response, err := s.Client().Do(request)
+	if err != nil {
+		t.Fatalf("stalled request: %v", err)
+	}
+	_ = response.Body.Close()
+	if response.ProtoMajor != 2 || response.StatusCode != nethttp.StatusRequestTimeout || response.Header.Get("X-Test-Peer") != stream.Header.Get("X-Test-Peer") {
+		t.Fatalf("stalled request: protocol %s, status %d, peer %q; stream peer %q", response.Proto, response.StatusCode, response.Header.Get("X-Test-Peer"), stream.Header.Get("X-Test-Peer"))
+	}
+
+	body, err := io.ReadAll(streamReader)
+	if stream.ProtoMajor != 2 || stream.Header.Get("X-Read-EOF") != "no" || err != nil || string(body) != "last\n" {
+		t.Fatalf("protocol %s, EOF %s, remaining stream %q, error %v", stream.Proto, stream.Header.Get("X-Read-EOF"), body, err)
+	}
+}
+
+func TestBodyDeadlineWithMCPClientStream(t *testing.T) {
+	for _, http2 := range []bool{false, true} {
+		name := "http1"
+		if http2 {
+			name = "http2"
+		}
+		t.Run(name, func(t *testing.T) {
+			const deadline = 100 * time.Millisecond
+			server := sdk.NewServer(&sdk.Implementation{Name: "test", Version: "1"}, nil)
+			sdk.AddTool(server, &sdk.Tool{Name: "slow"}, func(ctx context.Context, req *sdk.CallToolRequest, _ any) (*sdk.CallToolResult, any, error) {
+				if err := req.Session.NotifyProgress(ctx, &sdk.ProgressNotificationParams{ProgressToken: req.Params.GetProgressToken(), Progress: 1}); err != nil {
+					return nil, nil, err
+				}
+				time.Sleep(3 * deadline)
+				if err := req.Session.NotifyProgress(ctx, &sdk.ProgressNotificationParams{ProgressToken: req.Params.GetProgressToken(), Progress: 2}); err != nil {
+					return nil, nil, err
+				}
+				return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "finished"}}}, nil, nil
+			})
+			h := sdk.NewStreamableHTTPHandler(func(*nethttp.Request) *sdk.Server { return server }, &sdk.StreamableHTTPOptions{Stateless: true})
+			var protocol atomic.Int32
+			wrapped := nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+				protocol.Store(int32(r.ProtoMajor))
+				h.ServeHTTP(w, r)
+			})
+			s := httptest.NewUnstartedServer(bodyReadDeadline(wrapped, deadline))
+			s.EnableHTTP2 = http2
+			s.StartTLS()
+			defer s.Close()
+
+			notifications := make(chan float64, 2)
+			client := sdk.NewClient(&sdk.Implementation{Name: "test-client", Version: "1"}, &sdk.ClientOptions{
+				ProgressNotificationHandler: func(_ context.Context, req *sdk.ProgressNotificationClientRequest) {
+					notifications <- req.Params.Progress
+				},
+			})
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			session, err := client.Connect(ctx, &sdk.StreamableClientTransport{Endpoint: s.URL, HTTPClient: s.Client(), DisableStandaloneSSE: true}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer session.Close()
+			result, err := session.CallTool(ctx, &sdk.CallToolParams{Name: "slow", Meta: sdk.Meta{"progressToken": "test"}})
+			wantProtocol := int32(1)
+			if http2 {
+				wantProtocol = 2
+			}
+			if err != nil || result.IsError || protocol.Load() != wantProtocol {
+				t.Fatalf("tool result = %#v, error = %v, HTTP major = %d (want %d)", result, err, protocol.Load(), wantProtocol)
+			}
+			seen := map[float64]bool{}
+			for range 2 {
+				select {
+				case progress := <-notifications:
+					seen[progress] = true
+				case <-ctx.Done():
+					t.Fatalf("missing progress notifications: got %v", seen)
+				}
+			}
+			if !seen[1] || !seen[2] {
+				t.Fatalf("progress notifications = %v, want 1 and 2", seen)
+			}
+		})
+	}
+}
 
 func TestDomainConfig(t *testing.T) {
 	t.Setenv("NUCLEUS_DOMAIN", "")

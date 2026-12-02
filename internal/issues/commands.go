@@ -239,11 +239,13 @@ func (r issueResult) Finalize(ctx context.Context, tx pipeline.Tx) (any, error) 
 type IssueWritten struct {
 	Issue
 	LinksChanged []pipeline.ItemRef `json:"linksChanged,omitempty"`
+	Warnings     []string           `json:"warnings,omitempty"`
 }
 
 type contentResult struct {
-	id string
-	w  *pipeline.ContentWrites
+	id       string
+	w        *pipeline.ContentWrites
+	warnings []string
 }
 
 func (r contentResult) Finalize(ctx context.Context, tx pipeline.Tx) (any, error) {
@@ -251,7 +253,7 @@ func (r contentResult) Finalize(ctx context.Context, tx pipeline.Tx) (any, error
 	if err != nil {
 		return nil, err
 	}
-	return IssueWritten{Issue: i, LinksChanged: r.w.Changed(pipeline.DerivedLinks)}, nil
+	return IssueWritten{Issue: i, LinksChanged: r.w.Changed(pipeline.DerivedLinks), Warnings: r.warnings}, nil
 }
 
 // ProjectResult is issues.CreateProject's result: the project with its
@@ -448,8 +450,9 @@ func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateI
 	if err != nil {
 		return nil, err
 	}
+	var warnings []string
 	if c.Markdown != nil {
-		if description, err = fromMarkdown(ctx, p, a, c.OrgID, pr.WorkspaceID, nil, *c.Markdown); err != nil {
+		if description, err = fromMarkdown(ctx, p, a, c.OrgID, pr.WorkspaceID, nil, *c.Markdown, &warnings); err != nil {
 			return nil, err
 		}
 	}
@@ -472,7 +475,7 @@ func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateI
 	c.changed(KindIssue, i.ID)
 	c.changed(KindProject, pr.ID)
 	c.Wrote(pipeline.ItemRef{Kind: KindIssue, ID: i.ID}, description)
-	return contentResult{i.ID, &c.ContentWrites}, nil
+	return contentResult{i.ID, &c.ContentWrites, warnings}, nil
 }
 
 func validStatuses(statuses []Status) []map[string]any {
@@ -711,24 +714,25 @@ func updateDescription(ctx context.Context, tx pipeline.Tx, a access.Actor, c *U
 	if err != nil {
 		return nil, err
 	}
+	var warnings []string
 	if c.Markdown != nil {
 		pr, err := liveProject(ctx, p, i.ProjectID)
 		if err != nil {
 			return nil, err
 		}
-		if content, err = fromMarkdown(ctx, p, a, c.OrgID, pr.WorkspaceID, stored, *c.Markdown); err != nil {
+		if content, err = fromMarkdown(ctx, p, a, c.OrgID, pr.WorkspaceID, stored, *c.Markdown, &warnings); err != nil {
 			return nil, err
 		}
 	}
 	if bytes.Equal(stored, content) {
-		return issueResult{i.ID}, nil
+		return contentResult{i.ID, &c.ContentWrites, warnings}, nil
 	}
 	if err := p.SetDescription(ctx, i.ID, content); err != nil {
 		return nil, err
 	}
 	c.changed(KindIssue, i.ID)
 	c.Wrote(pipeline.ItemRef{Kind: KindIssue, ID: i.ID}, content)
-	return contentResult{i.ID, &c.ContentWrites}, nil
+	return contentResult{i.ID, &c.ContentWrites, warnings}, nil
 }
 
 // ---- revision steps ---------------------------------------------------------

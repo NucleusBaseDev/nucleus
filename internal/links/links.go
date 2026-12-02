@@ -150,6 +150,11 @@ type Store interface {
 	// Outgoing groups the links whose source is the item by live target
 	// and heading, newest first, at most limit.
 	Outgoing(ctx context.Context, orgID, kind, id string, limit int) ([]Grouped, error)
+	// IssuePageGroups groups all references to the same page before paging.
+	// The key is (earliest link time, page ID), both descending.
+	IssuePageGroups(ctx context.Context, orgID, issueID string, incoming bool, before time.Time, beforeID string, limit int) ([]Grouped, string, error)
+	// IndexedIssuePageGroups uses a transactionally maintained ordered index.
+	IndexedIssuePageGroups(ctx context.Context, orgID, issueID string, incoming bool, before time.Time, beforeID string, limit int) ([]Grouped, string, error)
 	// Pages returns the live pages among ids (nil ids: every live page).
 	Pages(ctx context.Context, orgID string, ids []string) ([]PageSummary, error)
 	// Issues returns the live issues among ids (nil ids: every live issue).

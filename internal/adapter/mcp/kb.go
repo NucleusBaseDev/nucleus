@@ -34,7 +34,8 @@ type pageEntry struct {
 	Revision        int64  `json:"revision"`
 	ContentRevision int64  `json:"contentRevision"`
 	// Tag is the effective tag.
-	Tag kb.Tag `json:"tag,omitempty"`
+	Tag      kb.Tag   `json:"tag,omitempty"`
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 func newPageEntry(p kb.PageMeta, effective kb.Tag) pageEntry {
@@ -259,12 +260,14 @@ func (a *adapter) pageCommand(ctx context.Context, c call, name string, payload 
 	if err := a.dispatch(ctx, c, name, payload, &res); err != nil {
 		return nil, err
 	}
-	return newPageEntry(res.PageMeta, res.EffectiveTag), nil
+	out := newPageEntry(res.PageMeta, res.EffectiveTag)
+	out.Warnings = res.Warnings
+	return out, nil
 }
 
 // markdownHelp is told to agents on every tool that writes Markdown.
 const markdownHelp = "Markdown is GitHub flavored, with ==highlight==, > [!NOTE] callouts and <details> toggles. " +
-	"Raw HTML is dropped. Reference an issue as [BLD-3] (its key), and link a page as " +
+	"Raw HTML is dropped. Write results include warnings when content or unsafe URLs are dropped. Reference an issue as [BLD-3] (its key), and link a page as " +
 	"[text](nucleus://page/Folder/Page%20name) (its path from Home, spaces as %20). An unknown key stays plain text, " +
 	"and an unknown path an ordinary link."
 

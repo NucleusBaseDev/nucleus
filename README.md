@@ -129,15 +129,48 @@ URL is refused. Revoke a token on the same screen and its next request fails.
 | `issue_set_title`, `issue_set_status` | Change a title or status |
 | `issue_update_description` | Replace a description's Markdown, based on its `contentRevision` |
 | `issue_link_page`, `issue_unlink_page` | Link an issue to a page, or remove the link |
+| `issue_list_linked_pages` | Page through an issue's incoming or outgoing linked pages |
 
-Lists come in pages: pass `nextCursor` back as `cursor`. A content write based
+Lists come in pages: pass `nextCursor` back as `cursor`. For `issue_list_linked_pages`,
+link changes or page/workspace visibility changes anywhere in the organization
+invalidate new cursors; restart traversal if a cursor is refused. Cursors issued
+before the indexed format instead invalidate when their grouped results change.
+A content write based
 on an old `contentRevision` is refused (`stale_revision`) with the latest
 Markdown. In Markdown, `[BLD-3]` references an issue and
 `[text](nucleus://page/Folder/Page%20name)` links a page. Each page or
 description accepts up to 4 MiB of Markdown per write, subject to the 2 MiB
-stored-document limit. HTML blocks appear as a distinct base64-encoded
+stored-document limit. A separate 1 Gi-unit conversion work budget limits
+delimiter-heavy paragraphs and large numbers of lines; bulk creation shares
+one budget across its descriptions. Confidently recognized fenced code is
+excluded from the delimiter and line estimate. A write over the budget returns
+`too_large` with reason `markdown_complexity` and makes no changes. Matching
+old and new block IDs has a separate 64 Mi-unit cumulative work budget; an
+overly expensive match returns `too_large` with reason
+`block_matching_complexity` without changing the document. The matching
+budget also caps dynamic-programming allocations across nested blocks at
+8 Mi cells. HTML blocks appear as a distinct base64-encoded
 directive so their source survives a Markdown round trip; ordinary fenced
-HTML code remains a code block. To retry `issue_create_many`
+HTML code remains a code block.
+
+Markdown write results include a `warnings` array when conversion loses or
+replaces input; a write can succeed even when it has warnings. In a bulk
+issue create, warnings belong to each individual issue. Read the resulting
+Markdown back and check the warnings before relying on a lossy write. The
+codes describe what happened:
+
+| Warning codes | Meaning |
+| --- | --- |
+| `raw_html_dropped`, `html_attributes_dropped` | Unsupported raw HTML or toggle attributes were omitted. |
+| `unsafe_url_dropped`, `inline_image_converted` | An unsafe URL was omitted, or an inline image became a link. |
+| `unknown_attachment_dropped`, `attachment_attributes_dropped` | An attachment or unsupported attachment attributes were omitted. |
+| `unknown_directive_dropped`, `malformed_html_directive_dropped`, `directive_body_dropped`, `stray_marker_dropped` | An unsupported directive, its body, or an unmatched marker was omitted. |
+| `reference_formatting_dropped`, `reference_title_dropped` | An internal reference retained its plain label but lost label formatting or its title. |
+| `table_alignment_dropped`, `table_cells_dropped` | Table alignment or cells beyond the header width were omitted. |
+| `code_info_dropped`, `task_checkbox_dropped`, `hard_break_dropped` | Unsupported code-fence metadata, a task check box or a hard break was omitted. |
+| `invalid_text_replaced` | NUL or invalid UTF-8 was replaced with the Unicode replacement character. |
+
+To retry `issue_create_many`
 safely, give it a `batchId` (a new UUIDv7): the same call with the same
 `batchId` creates nothing new.
 
@@ -160,6 +193,13 @@ to `https://<domain>`. TLS 1.2 is the minimum, every response carries a
 Content-Security-Policy, and HSTS is sent over HTTPS. No email address is
 registered with Let's Encrypt, and ACME is the only outbound call Nucleus
 makes. There is no reverse-proxy mode: Nucleus terminates TLS itself.
+
+If proxy deployment is adopted later, it needs explicit trusted proxy addresses,
+network controls preventing direct access to the backend, and tests that strip
+client-supplied forwarding headers before using trusted client IP, scheme and
+host values. Cookie security, HSTS, redirects and sign-in rate limits must all
+use those validated values. Forwarded headers are not trusted today, so putting
+the current server behind a TLS-terminating proxy does not provide that mode.
 
 A failed renewal is silent (no email is registered), so check the expiry from
 time to time:

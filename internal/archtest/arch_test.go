@@ -102,6 +102,10 @@ type pkg struct {
 // imports): tests may compose packages, e.g. a store test dispatching a
 // command needs access.Actor. The database/sql rule covers test files too.
 func load(root string) (module string, pkgs []pkg, err error) {
+	return loadFor(root, build.Default)
+}
+
+func loadFor(root string, buildContext build.Context) (module string, pkgs []pkg, err error) {
 	gomod, err := os.ReadFile(filepath.Join(root, "go.mod"))
 	if err != nil {
 		return "", nil, err
@@ -127,7 +131,7 @@ func load(root string) (module string, pkgs []pkg, err error) {
 			if p != start && (name == "testdata" || name == "node_modules" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")) {
 				return filepath.SkipDir
 			}
-			bp, err := build.Default.ImportDir(p, 0)
+			bp, err := buildContext.ImportDir(p, 0)
 			var noGo *build.NoGoError
 			if errors.As(err, &noGo) {
 				return nil
@@ -244,15 +248,45 @@ func moduleRoot(t *testing.T) string {
 }
 
 func TestImportGraphMatchesSpine(t *testing.T) {
-	module, pkgs, err := load(moduleRoot(t))
-	if err != nil {
-		t.Fatal(err)
+	for _, platform := range []struct{ os, arch string }{{"linux", "amd64"}, {"darwin", "arm64"}} {
+		t.Run(platform.os+"/"+platform.arch, func(t *testing.T) {
+			ctx := build.Default
+			ctx.GOOS, ctx.GOARCH, ctx.CgoEnabled = platform.os, platform.arch, false
+			module, pkgs, err := loadFor(moduleRoot(t), ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(pkgs) == 0 {
+				t.Fatal("no packages loaded")
+			}
+			for _, v := range check(module, pkgs) {
+				t.Error(v)
+			}
+		})
 	}
-	if len(pkgs) == 0 {
-		t.Fatal("no packages loaded")
-	}
-	for _, v := range check(module, pkgs) {
-		t.Error(v)
+}
+
+func TestPlatformSpecificForbiddenImport(t *testing.T) {
+	const mod = "github.com/NucleusBaseDev/nucleus"
+	root := writeFixture(t, map[string]string{
+		"go.mod":                         "module " + mod + "\n",
+		"internal/kb/kb.go":              "package kb\n",
+		"internal/kb/bad_linux_amd64.go": "package kb\nimport _ \"database/sql\"\n",
+	})
+	for _, platform := range []struct {
+		os, arch string
+		want     bool
+	}{{"linux", "amd64", true}, {"darwin", "arm64", false}} {
+		ctx := build.Default
+		ctx.GOOS, ctx.GOARCH, ctx.CgoEnabled = platform.os, platform.arch, false
+		module, pkgs, err := loadFor(root, ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := strings.Contains(strings.Join(check(module, pkgs), "\n"), "internal/kb imports database/sql")
+		if found != platform.want {
+			t.Errorf("%s/%s: found = %v, want %v", platform.os, platform.arch, found, platform.want)
+		}
 	}
 }
 

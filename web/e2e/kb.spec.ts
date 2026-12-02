@@ -232,6 +232,119 @@ test.describe('KB folders and pages', () => {
     await expect(page.getByTestId('editor')).toContainText('typed then reloaded at once')
   })
 
+  test('app close protection keeps an outstanding edit after leaving its editor', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const first = await createPage(page.request, org, { name: uniq('Pending') })
+    const destination = uniq('Destination')
+    await createPage(page.request, org, { name: destination })
+    await openForEditing(page, org, first)
+    let observed!: () => void
+    const requested = new Promise<void>((resolve) => { observed = resolve })
+    await page.route('**/api/v1/cmd/kb.UpdatePageContent', async (route) => { observed(); await route.abort() })
+    await page.keyboard.insertText('outstanding after navigation')
+    await requested
+    await openRail(page)
+    await row(page, destination).click()
+    await expect(page.getByTestId('page-title')).toHaveText(destination)
+    const backups = await page.evaluate(() => {
+      for (const key of Object.keys(localStorage)) if (key.startsWith('nucleus:close-backup:')) localStorage.removeItem(key)
+      window.dispatchEvent(new Event('pagehide'))
+      return Object.keys(localStorage).filter((key) => key.startsWith('nucleus:close-backup:')).map((key) => localStorage.getItem(key))
+    })
+    expect(JSON.stringify(backups)).toContain('outstanding after navigation')
+  })
+
+  test('app warns on close when backup fails after leaving the editor', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const pid = await createPage(page.request, org)
+    await page.addInitScript(() => {
+      const original = Storage.prototype.setItem
+      Storage.prototype.setItem = function (key, value) {
+        if (key.startsWith('nucleus:close-backup:')) throw new DOMException('Storage full', 'QuotaExceededError')
+        return original.call(this, key, value)
+      }
+    })
+    await openForEditing(page, org, pid)
+    let observed!: () => void
+    const requested = new Promise<void>((resolve) => { observed = resolve })
+    await page.route('**/api/v1/cmd/kb.UpdatePageContent', async (route) => { observed(); await route.abort() })
+    await page.keyboard.insertText('unsaved after leaving the editor')
+    await requested
+    const rail = await openRail(page)
+    await rail.getByRole('button', { name: 'root (@root), account menu' }).click()
+    await page.getByRole('menuitem', { name: /^Access tokens/ }).click()
+    await expect(page).toHaveURL(/\/settings\/tokens/)
+    await expect(page.getByTestId('editor')).toHaveCount(0)
+    const prevented = await page.evaluate(() => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    })
+    expect(prevented).toBe(true)
+  })
+
+  test('a large pending edit survives closing and reopening its tab', async ({ page, context }) => {
+    const org = await firstOrg(page.request)
+    // The serialized update exceeds the 60,000-byte keepalive cutoff.
+    const largeText = 'large document content '.repeat(3_000)
+    expect(new TextEncoder().encode(largeText).byteLength).toBeGreaterThan(60_000)
+    const pid = await createPage(page.request, org, {
+      doc: { schemaVersion: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: largeText }] }] },
+    })
+    const editing = await context.newPage()
+    await openForEditing(editing, org, pid)
+    // Only the closing tab is offline for this command. The reopened tab
+    // must recover the edit; a successful send from the closing tab cannot
+    // make this test pass by accident.
+    await editing.route('**/api/v1/cmd/kb.UpdatePageContent', (route) => route.abort())
+    await editing.keyboard.press('ControlOrMeta+End')
+    const marker = 'pending edit before tab close'
+    await editing.keyboard.insertText(marker)
+
+    // Close immediately after the edit, without waiting for autosave. Reopening
+    // also exercises recovery if the update has to be replayed from the outbox.
+    const closed = editing.waitForEvent('close')
+    await editing.close({ runBeforeUnload: true })
+    await closed
+    await openPage(page, org, pid)
+    await expect.poll(async () => text((await readPage(page.request, org, pid)).content), { timeout: 20_000 }).toContain(marker)
+    await page.reload()
+    await expect(page.getByTestId('editor')).toContainText(marker)
+  })
+
+  test('a close warning is shown when a backup fails', async ({ page, context }) => {
+    const org = await firstOrg(page.request)
+    const pid = await createPage(page.request, org)
+    const editing = await context.newPage()
+    await editing.addInitScript(() => {
+      const original = Storage.prototype.setItem
+      Storage.prototype.setItem = function (key, value) {
+        if (key.startsWith('nucleus:close-backup:')) throw new DOMException('Storage full', 'QuotaExceededError')
+        return original.call(this, key, value)
+      }
+    })
+    await openForEditing(editing, org, pid)
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    await editing.route('**/api/v1/cmd/kb.UpdatePageContent', async (route) => {
+      await gate
+      await route.continue()
+    })
+    await editing.keyboard.insertText('edit with full storage')
+    try {
+      const warning = editing.waitForEvent('dialog')
+      const close = editing.close({ runBeforeUnload: true })
+      const dialog = await warning
+      expect(dialog.type()).toBe('beforeunload')
+      await dialog.dismiss()
+      await close
+    } finally {
+      release()
+    }
+    await expect.poll(async () => text((await readPage(page.request, org, pid)).content), { timeout: 20_000 }).toContain('edit with full storage')
+    await editing.close()
+  })
+
   test('an unsent save waits in the outbox across a reload and goes out once the server is reachable', async ({ page }) => {
     const org = await firstOrg(page.request)
     const pid = await createPage(page.request, org)
@@ -308,6 +421,8 @@ test.describe('KB folders and pages', () => {
     expect(stored).toContain('from the first tab')
     expect(stored).not.toContain('from the second tab')
 
+    await expect.poll(() => other.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('nucleus:close-backup:')).map(([, value]) => value).join(''))).toContain('and more')
+    other.once('dialog', (dialog) => void dialog.accept())
     await notice.getByRole('button', { name: 'Reload' }).click()
     await expect(notice).toHaveCount(0)
     await expect(other.getByTestId('editor')).toContainText('from the first tab')

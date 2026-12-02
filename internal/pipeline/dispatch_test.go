@@ -440,6 +440,32 @@ type fixedAuthz struct{ can, read bool }
 func (f fixedAuthz) Can(access.Actor, access.Action, access.Target) bool { return f.can }
 func (f fixedAuthz) CanRead(access.Actor, access.Target) bool            { return f.read }
 
+func TestReplayRequiresCurrentAuthorization(t *testing.T) {
+	d, _, log := setup(t)
+	d.authz = fixedAuthz{can: true, read: true}
+	e := env("test.OrgCmd", testOrgCmd{Org: orgID, Value: "private"}, root)
+	if _, err := d.Dispatch(context.Background(), e); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		authz fixedAuthz
+		want  Code
+	}{
+		{fixedAuthz{can: false, read: true}, CodeForbidden},
+		{fixedAuthz{can: false, read: false}, CodeNotFound},
+	} {
+		*log = (*log)[:0]
+		d.authz = tc.authz
+		result, err := d.Dispatch(context.Background(), e)
+		if code(err) != tc.want || len(result) != 0 {
+			t.Fatalf("result %s, err %v; want %s", result, err, tc.want)
+		}
+		if !reflect.DeepEqual(*log, []string{"idempotency", "rollback"}) {
+			t.Fatalf("replay ran write steps: %v", *log)
+		}
+	}
+}
+
 func TestDenied(t *testing.T) {
 	cases := []struct {
 		name  string

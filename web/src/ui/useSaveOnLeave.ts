@@ -6,16 +6,26 @@ import { useEffect } from 'react'
  * screen goes away. Pass a memoized `save`: when it changes, the previous one
  * is called with `false` before the new one takes over.
  */
-export function useSaveOnLeave(save: (keepalive: boolean) => void) {
+export function useSaveOnLeave(save: (keepalive: boolean) => boolean | void) {
   useEffect(() => {
     const onHide = () => save(true)
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      // A browser can stop asynchronous writes as soon as it closes the tab.
+      // Warn only when an outstanding edit could not be backed up.
+      if (save(true) === false) {
+        event.preventDefault()
+        event.returnValue = true
+      }
+    }
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') save(true)
     }
     window.addEventListener('pagehide', onHide)
+    window.addEventListener('beforeunload', onBeforeUnload)
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
       window.removeEventListener('pagehide', onHide)
+      window.removeEventListener('beforeunload', onBeforeUnload)
       document.removeEventListener('visibilitychange', onVisibility)
       save(false)
     }

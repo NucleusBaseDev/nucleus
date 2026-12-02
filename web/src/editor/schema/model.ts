@@ -120,15 +120,22 @@ export interface VideoTarget {
   embed: string
 }
 
+// These origins are checked against the server's frame-src fixture.
+export const VIDEO_EMBED_ORIGINS = {
+  youtube: 'https://www.youtube-nocookie.com',
+  vimeo: 'https://player.vimeo.com',
+  loom: 'https://www.loom.com',
+} as const
+
 /** The player for an allowlisted video URL, or null. */
 export function videoTarget(u: string): VideoTarget | null {
   if (!isVideoURL(u)) return null
   let m = /youtube\.com\/(?:watch\?v=|embed\/|shorts\/)([A-Za-z0-9_-]+)/.exec(u) ?? /youtu\.be\/([A-Za-z0-9_-]+)/.exec(u)
-  if (m) return { host: 'YouTube', embed: `https://www.youtube-nocookie.com/embed/${m[1]}` }
+  if (m) return { host: 'YouTube', embed: `${VIDEO_EMBED_ORIGINS.youtube}/embed/${m[1]}` }
   m = /vimeo\.com\/(?:video\/)?([0-9]+)/.exec(u)
-  if (m) return { host: 'Vimeo', embed: `https://player.vimeo.com/video/${m[1]}` }
+  if (m) return { host: 'Vimeo', embed: `${VIDEO_EMBED_ORIGINS.vimeo}/video/${m[1]}` }
   m = /loom\.com\/(?:share|embed)\/([A-Za-z0-9]+)/.exec(u)
-  if (m) return { host: 'Loom', embed: `https://www.loom.com/embed/${m[1]}` }
+  if (m) return { host: 'Loom', embed: `${VIDEO_EMBED_ORIGINS.loom}/embed/${m[1]}` }
   return null
 }
 

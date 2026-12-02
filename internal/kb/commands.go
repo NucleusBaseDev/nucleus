@@ -230,6 +230,7 @@ type PageWritten struct {
 	PageMeta
 	EffectiveTag Tag                `json:"effectiveTag,omitempty"`
 	LinksChanged []pipeline.ItemRef `json:"linksChanged,omitempty"`
+	Warnings     []string           `json:"warnings,omitempty"`
 }
 
 func pageWritten(ctx context.Context, p Port, id string, w *pipeline.ContentWrites) (PageWritten, error) {
@@ -247,11 +248,14 @@ func pageWritten(ctx context.Context, p Port, id string, w *pipeline.ContentWrit
 
 type contentResult struct {
 	itemResult
-	w *pipeline.ContentWrites
+	w        *pipeline.ContentWrites
+	warnings []string
 }
 
 func (r contentResult) Finalize(ctx context.Context, tx pipeline.Tx) (any, error) {
-	return pageWritten(ctx, port(tx), r.id, r.w)
+	pg, err := pageWritten(ctx, port(tx), r.id, r.w)
+	pg.Warnings = r.warnings
+	return pg, err
 }
 
 // ---- kb.CreateFolder --------------------------------------------------------
@@ -481,8 +485,9 @@ func createPage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreatePa
 	} else if taken {
 		return nil, nameTaken()
 	}
+	var warnings []string
 	if c.Markdown != nil {
-		if content, err = fromMarkdown(ctx, p, a, c.OrgID, folder.WorkspaceID, nil, *c.Markdown); err != nil {
+		if content, err = fromMarkdown(ctx, p, a, c.OrgID, folder.WorkspaceID, nil, *c.Markdown, &warnings); err != nil {
 			return nil, err
 		}
 	}
@@ -496,7 +501,7 @@ func createPage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreatePa
 	}
 	c.changed(KindPage, pg.ID)
 	c.Wrote(pipeline.ItemRef{Kind: KindPage, ID: pg.ID}, content)
-	return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites}, nil
+	return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites, warnings}, nil
 }
 
 // ---- kb.RenamePage ----------------------------------------------------------
@@ -633,21 +638,22 @@ func updatePageContent(ctx context.Context, tx pipeline.Tx, a access.Actor, c *U
 	if err != nil {
 		return nil, err
 	}
+	var warnings []string
 	if c.Markdown != nil {
-		if content, err = fromMarkdown(ctx, p, a, c.OrgID, pg.WorkspaceID, stored, *c.Markdown); err != nil {
+		if content, err = fromMarkdown(ctx, p, a, c.OrgID, pg.WorkspaceID, stored, *c.Markdown, &warnings); err != nil {
 			return nil, err
 		}
 	}
 	// The same tree again changes nothing and bumps nothing.
 	if bytes.Equal(stored, content) {
-		return itemResult{KindPage, pg.ID}, nil
+		return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites, warnings}, nil
 	}
 	if err := p.SetPageContent(ctx, pg.ID, content); err != nil {
 		return nil, err
 	}
 	c.changed(KindPage, pg.ID)
 	c.Wrote(pipeline.ItemRef{Kind: KindPage, ID: pg.ID}, content)
-	return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites}, nil
+	return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites, warnings}, nil
 }
 
 // ---- revision steps ---------------------------------------------------------

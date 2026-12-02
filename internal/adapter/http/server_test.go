@@ -6,12 +6,51 @@ import (
 	"log/slog"
 	nethttp "net/http"
 	"net/http/httptest"
+	"os"
+	"sort"
 	"strings"
 	"testing"
 	"testing/fstest"
 
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
+
+func TestVideoHostsMatchCSP(t *testing.T) {
+	data, err := os.ReadFile("../../../testdata/video-hosts.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vectors []struct {
+		Origin string `json:"origin"`
+	}
+	if err := json.Unmarshal(data, &vectors); err != nil {
+		t.Fatal(err)
+	}
+	wantSet := map[string]bool{}
+	for _, v := range vectors {
+		wantSet[v.Origin] = true
+	}
+	var want []string
+	for origin := range wantSet {
+		want = append(want, origin)
+	}
+	sort.Strings(want)
+	var got []string
+	for _, directive := range strings.Split(contentSecurityPolicy, ";") {
+		fields := strings.Fields(directive)
+		if len(fields) > 0 && fields[0] == "frame-src" {
+			for _, value := range fields[1:] {
+				if value != "'self'" {
+					got = append(got, value)
+				}
+			}
+		}
+	}
+	sort.Strings(got)
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("frame-src hosts = %v, fixture = %v", got, want)
+	}
+}
 
 var testStatic = fstest.MapFS{
 	"index.html":      {Data: []byte("<!doctype html><title>Nucleus</title>")},

@@ -23,7 +23,7 @@ import {
 import type { HistoryData } from './history'
 import { LIMIT_COPY, MAX_NAME_LENGTH, nameLength, trimName } from './names'
 import type { Outbox } from './outbox'
-import type { CommandQueue } from './queue'
+import { boundedStorage, type CommandQueue } from './queue'
 
 // ---- rows and keys ----------------------------------------------------------
 
@@ -40,7 +40,7 @@ export type ProjectRow = ProjectJSON & { statuses?: StatusJSON[]; types?: IssueT
 export type IssueDetail = { description: Doc; contentRevision: number }
 
 /** A list holds ordered ids only (AD-16). */
-export type IdList = { ids: string[] }
+export type IdList = { ids: string[]; loaded?: boolean; pagesLoaded?: number; nextCursor?: string; loadingMore?: boolean; loadError?: string }
 
 export type IssueRef = { id: string; projectId: string }
 
@@ -148,7 +148,7 @@ export type IssuesEvent =
   | { kind: 'rejected'; orgId: string; id: string; title: string; message: string; create: boolean; field?: 'status' | 'title' }
 
 /** A description write refused as stale: autosave is paused until Reload; the local tree is kept as a version (see kb Stale). */
-export type StaleDescription = { latest: Doc; latestRevision: number; local: Doc; kept?: number; latestBy?: string; keepFailed?: boolean }
+export type StaleDescription = { latest: Doc; latestRevision: number; local: Doc; baseRevision?: number; kept?: number; latestBy?: string; keepFailed?: boolean; persisting?: boolean }
 
 /** Conflicts of issue descriptions share the outbox's conflict store under this prefix. */
 export const ISSUE_CONFLICT = 'issue:'
@@ -168,18 +168,21 @@ export class IssuesData {
   private readonly outbox: Outbox
   private acked = new Map<string, number>()
   private stale = new Map<string, StaleDescription>()
+  private editorSnapshots = new Map<string, () => Doc | undefined>()
   private saveErrors = new Map<string, string>()
   private savedAt = new Map<string, number>()
   private keptNotice = new Map<string, number>()
   // A newer description a read brought while this tab already held one: offered, never slipped under an editor.
   private incoming = new Map<string, IssueDetail>()
   private projectWaiters = new Map<string, { resolve: (p: ProjectRow) => void; reject: (e: ApiError) => void }>()
+  private pageLoads = new Map<string, Promise<void>>()
   private listeners = new Set<() => void>()
   private eventListeners = new Set<(e: IssuesEvent) => void>()
   private version = 0
 
   private readonly history: HistoryData | undefined
   private userId: string | undefined
+  private session = 0
 
   constructor(qc: QueryClient, queue: CommandQueue, outbox: Outbox, history?: HistoryData) {
     this.qc = qc
@@ -187,6 +190,11 @@ export class IssuesData {
     this.outbox = outbox
     this.history = history
     this.registerHandlers()
+  }
+
+  /** Protect pending writes if the editor's tab is closing. */
+  protectPending(issueId: string): boolean {
+    return this.queue.protectTarget(issueId)
   }
 
   // ---- subscriptions ----------------------------------------------------------
@@ -218,22 +226,32 @@ export class IssuesData {
 
   /** Brings back the user's unresolved stale descriptions. */
   async load(userId: string) {
+    if (this.userId !== userId) this.session++
     this.userId = userId
+    const session = this.session
     try {
-      for (const c of await this.outbox.conflicts()) {
+      await this.queue.waitConflictWrites()
+      const conflicts = await boundedStorage(this.outbox.conflicts())
+      if (this.session !== session || this.userId !== userId) return
+      for (const c of conflicts) {
         if (c.userId !== userId || !c.pageId.startsWith(ISSUE_CONFLICT)) continue
         const id = c.pageId.slice(ISSUE_CONFLICT.length)
+        if (this.stale.has(id)) continue
         if (c.kept) this.keptNotice.set(id, c.kept)
-        else this.stale.set(id, { latest: c.latest as Doc, latestRevision: c.latestRevision, local: c.local as Doc })
+        else this.stale.set(id, { latest: c.latest as Doc, latestRevision: c.latestRevision, local: c.local as Doc, ...(c.baseRevision !== undefined ? { baseRevision: c.baseRevision } : {}) })
       }
+      this.queue.setExternalStorageError('issue-conflicts', false)
     } catch {
-      // No stored conflicts to show.
+      if (this.session === session && this.userId === userId) this.queue.setExternalStorageError('issue-conflicts', true)
     }
     this.notify()
   }
 
   /** Sign-out: every local issues state goes (the queue and outbox are cleared by the caller). */
   clear() {
+    this.userId = undefined
+    this.session++
+    this.editorSnapshots.clear()
     this.acked.clear()
     this.stale.clear()
     this.saveErrors.clear()
@@ -268,11 +286,18 @@ export class IssuesData {
       return !!r && !r.failed && !done.has(r.statusId)
     }).length
   }
+  /** A partial list's counts refer only to the rows currently loaded. */
+  listIncomplete(orgId: string, projectId: string) {
+    const list = this.qc.getQueryData<IdList>(issuesKeys.issueList(orgId, projectId))
+    return !!list && (list.loaded === false || !!list.nextCursor)
+  }
   /** The ids of a project's issue list, newest first. */
   listIds(orgId: string, projectId: string) {
     return this.qc.getQueryData<IdList>(issuesKeys.issueList(orgId, projectId))?.ids
   }
   private setIssue(orgId: string, row: IssueRow) {
+    const current = this.issue(orgId, row.id)
+    if (current && current.revision > row.revision) return
     this.qc.setQueryData(issuesKeys.issueRow(orgId, row.id), row)
     this.notify()
   }
@@ -293,7 +318,7 @@ export class IssuesData {
   private patchList(orgId: string, projectId: string, fn: (ids: string[]) => string[]) {
     const key = issuesKeys.issueList(orgId, projectId)
     const l = this.qc.getQueryData<IdList>(key)
-    if (l) this.qc.setQueryData<IdList>(key, { ids: fn(l.ids) })
+    this.qc.setQueryData<IdList>(key, l ? { ...l, ids: fn(l.ids) } : { ids: fn([]), loaded: false })
     this.notify()
   }
   private reapplyFor(target: string) {
@@ -323,32 +348,86 @@ export class IssuesData {
     })
   }
 
-  /** issueList(project, 'all'): every page of the project's issues, newest first, plus statuses and types. */
+  /** The first issue page is available without waiting for the remaining pages. */
   issueListQuery(orgId: string, projectId: string) {
     return queryOptions({
       queryKey: issuesKeys.issueList(orgId, projectId),
       queryFn: async ({ signal }): Promise<IdList> => {
         await Promise.race([this.queue.loaded, new Promise((r) => setTimeout(r, 3000))])
+        const previous = this.qc.getQueryData<IdList>(issuesKeys.issueList(orgId, projectId))
+        const loadingPage = this.pageLoads.get(`${orgId}:${projectId}`)
+        if (loadingPage) await loadingPage
+        const before = this.qc.getQueryData<IdList>(issuesKeys.issueList(orgId, projectId)) ?? previous
+        const beforeIds = new Set(before?.ids ?? [])
+        const optimistic = new Set((before?.ids ?? []).filter((id) => {
+          const row = this.issue(orgId, id)
+          return !!row && (!!row.pending || !!row.failed || !!row.commandId)
+        }))
+        // Newer issues can shift a previously loaded row onto the next page.
+        // Keep fetching until those rows are found or the list is exhausted.
+        const remaining = new Set([...beforeIds].filter((id) => !optimistic.has(id)))
         const ids: string[] = []
-        let cursor: string | undefined
+        const refreshed: IssueJSON[] = []
+        let project: ProjectRow | undefined
+        let nextCursor: string | undefined
+        let pagesLoaded = 0
+        const loadedPages = before?.loaded ? (before.pagesLoaded ?? 1) : 1
+        const wasComplete = !!before?.loaded && !before.nextCursor
         do {
-          const page = await getIssues(orgId, projectId, cursor, signal)
-          this.setProject(orgId, { ...page.project, statuses: page.statuses, types: page.types })
-          for (const i of page.issues) {
-            this.setIssue(orgId, { ...i })
-            ids.push(i.id)
-          }
-          cursor = page.nextCursor
-        } while (cursor)
-        // The server's ids plus what queued commands add (creates not yet confirmed).
-        this.qc.setQueryData<IdList>(issuesKeys.issueList(orgId, projectId), { ids })
+          const page = await getIssues(orgId, projectId, nextCursor, signal)
+          project = { ...page.project, statuses: page.statuses, types: page.types }
+          for (const i of page.issues) { refreshed.push(i); ids.push(i.id); remaining.delete(i.id) }
+          nextCursor = page.nextCursor
+          pagesLoaded++
+        } while (nextCursor && (wasComplete || pagesLoaded < loadedPages || remaining.size > 0))
+        if (project) this.setProject(orgId, project)
+        for (const i of refreshed) this.setIssue(orgId, { ...i })
+        // Preserve creates acknowledged while the request was in flight, but
+        // discard server rows no longer present in the refreshed pages.
+        const current = this.qc.getQueryData<IdList>(issuesKeys.issueList(orgId, projectId))
+        for (const id of current?.ids ?? []) if (!beforeIds.has(id) || optimistic.has(id)) ids.unshift(id)
+        this.qc.setQueryData<IdList>(issuesKeys.issueList(orgId, projectId), { ids: [...new Set(ids)], nextCursor, loaded: true, pagesLoaded })
         this.notify()
         this.queue.reapply((e) => e.orgId === orgId && e.name.startsWith('issues.'))
         return this.qc.getQueryData<IdList>(issuesKeys.issueList(orgId, projectId)) ?? { ids }
       },
-      staleTime: 30_000,
+      staleTime: (query) => query.state.data?.loaded === false ? 0 : 30_000,
       retry: (n, err) => !(err instanceof ApiError && err.status > 0 && err.status < 500) && n < 1,
     })
+  }
+
+  /** Load the next page without discarding rows or optimistic changes on failure. */
+  async loadMore(orgId: string, projectId: string) {
+    const key = issuesKeys.issueList(orgId, projectId)
+    const loadKey = `${orgId}:${projectId}`
+    if (this.pageLoads.has(loadKey) || this.qc.isFetching({ queryKey: key, exact: true })) return
+    const list = this.qc.getQueryData<IdList>(key)
+    if (!list?.nextCursor || list.loadingMore) return
+    const cursor = list.nextCursor
+    this.qc.setQueryData<IdList>(key, { ...list, loadingMore: true, loadError: undefined })
+    this.notify()
+    const run = async () => { try {
+      const page = await this.qc.fetchQuery({
+        queryKey: ['issues', orgId, 'issuePage', projectId, cursor],
+        queryFn: ({ signal }) => getIssues(orgId, projectId, cursor, signal),
+        staleTime: 0,
+        retry: false,
+      })
+      const current = this.qc.getQueryData<IdList>(key)
+      if (!current || current.nextCursor !== cursor) return
+      this.setProject(orgId, { ...page.project, statuses: page.statuses, types: page.types })
+      for (const i of page.issues) this.setIssue(orgId, { ...i })
+      this.qc.setQueryData<IdList>(key, { ...current, ids: [...new Set([...current.ids, ...page.issues.map((i) => i.id)])], nextCursor: page.nextCursor, pagesLoaded: (current.pagesLoaded ?? 1) + 1, loadingMore: false })
+      this.queue.reapply((e) => e.orgId === orgId && e.name.startsWith('issues.'))
+    } catch {
+      const current = this.qc.getQueryData<IdList>(key)
+      if (current?.nextCursor === cursor) this.qc.setQueryData<IdList>(key, { ...current, loadingMore: false, loadError: 'More issues could not be loaded.' })
+    } finally {
+      this.notify()
+    } }
+    const task = run()
+    this.pageLoads.set(loadKey, task)
+    try { await task } finally { if (this.pageLoads.get(loadKey) === task) this.pageLoads.delete(loadKey) }
   }
 
   /** One issue by key, with its description (seeds issueRow, issueDetail and the project). */
@@ -430,10 +509,35 @@ export class IssuesData {
     return last
   }
 
+  registerEditorSnapshot(issueId: string, read: () => Doc | undefined) {
+    this.editorSnapshots.set(issueId, read)
+    return () => { if (this.editorSnapshots.get(issueId) === read) this.editorSnapshots.delete(issueId) }
+  }
+
+  updateStaleDescription(orgId: string, issueId: string, content: Doc) {
+    const stale = this.stale.get(issueId)
+    if (!stale) return
+    const payload = { orgId, issueId, content }
+    if (!this.queue.updateConflict('issues.UpdateDescription', issueId, payload) &&
+      !this.queue.restoreConflict({ orgId, name: 'issues.UpdateDescription', target: issueId, payload, baseHint: stale.baseRevision }, stale.latest, stale.latestRevision)) return
+    this.stale.set(issueId, { ...stale, local: content, kept: undefined })
+    this.notify()
+  }
+
   // ---- description state ------------------------------------------------------
 
   staleOf(issueId: string) {
     return this.stale.get(issueId)
+  }
+  keepStale(orgId: string, issueId: string) {
+    const stale = this.stale.get(issueId)
+    const base = stale?.baseRevision ?? this.queue.find((e) => e.name === 'issues.UpdateDescription' && e.target === issueId && e.state === 'conflict')?.baseHint
+    if (!stale || base === undefined || !this.history) return false
+    this.history.keepAsVersion(orgId, 'issue', issueId, base, stale.local)
+    return true
+  }
+  get storageFailed() {
+    return this.queue.storageFailed
   }
   saveErrorOf(issueId: string) {
     return this.saveErrors.get(issueId)
@@ -457,18 +561,22 @@ export class IssuesData {
     return this.keptNotice.get(issueId)
   }
   dismissKept(issueId: string) {
-    void this.outbox.deleteConflict(ISSUE_CONFLICT + issueId).catch(() => undefined)
+    void this.queue.trackConflictWrite(() => this.outbox.deleteConflict(ISSUE_CONFLICT + issueId)).catch(() => undefined)
     if (this.keptNotice.delete(issueId)) this.notify()
   }
 
   /** KeepAsVersion answered for a stale description; the kept number is stored until dismissed. */
-  keptAs(orgId: string, issueId: string, saved: SavedJSON | undefined) {
+  keptAs(orgId: string, issueId: string, saved: SavedJSON | undefined, keptContent: Doc) {
     const s = this.stale.get(issueId)
+    if (s && JSON.stringify(s.local) !== JSON.stringify(keptContent)) {
+      this.stale.set(issueId, { ...s, kept: undefined, latestBy: saved?.latestBy })
+      this.notify()
+      return
+    }
     if (saved) {
       const n = saved.version.number
-      void this.outbox
-        .putConflict({ pageId: ISSUE_CONFLICT + issueId, orgId, userId: this.userId ?? '', latest: null, latestRevision: s?.latestRevision ?? 0, local: null, kept: n })
-        .catch(() => undefined)
+      const userId = this.userId ?? ''
+      void this.queue.trackConflictWrite(() => this.outbox.putConflict({ pageId: ISSUE_CONFLICT + issueId, orgId, userId, latest: null, latestRevision: s?.latestRevision ?? 0, local: null, kept: n })).catch(() => undefined)
       if (s) this.stale.set(issueId, { ...s, kept: n, latestBy: saved.latestBy, keepFailed: false })
       else this.keptNotice.set(issueId, n)
     } else if (s) {
@@ -499,10 +607,11 @@ export class IssuesData {
   /** Reload after a stale write: the latest tree replaces this tab's, and autosave resumes. */
   reloadStale(orgId: string, issueId: string) {
     const s = this.stale.get(issueId)
-    if (!s) return
+    if (!s || s.persisting || this.queue.storageFailed) return
+    this.queue.resolveConflict('issues.UpdateDescription', issueId)
     this.stale.delete(issueId)
     if (s.kept) this.keptNotice.set(issueId, s.kept)
-    else void this.outbox.deleteConflict(ISSUE_CONFLICT + issueId).catch(() => undefined)
+    else void this.queue.trackConflictWrite(() => this.outbox.deleteConflict(ISSUE_CONFLICT + issueId)).catch(() => undefined)
     this.saveErrors.delete(issueId)
     this.acked.set(issueId, s.latestRevision)
     this.incoming.delete(issueId)
@@ -724,6 +833,12 @@ export class IssuesData {
       prepare: (e) => ({ ...e.payload, baseContentRevision: e.baseHint ?? 0 }),
       apply: (e) => {
         const p = e.payload as DescriptionP
+        if (e.error?.code === 'stale_revision') {
+          const latest = (e.error.details?.content as Doc | undefined) ?? EMPTY_DOC
+          const latestRevision = Number(e.error.details?.contentRevision ?? 0)
+          this.stale.set(p.issueId, { latest, latestRevision, local: p.content, ...(e.baseHint !== undefined ? { baseRevision: e.baseHint } : {}), ...(e.state !== 'conflict' ? { persisting: true } : {}) })
+          this.keptNotice.delete(p.issueId)
+        }
         const key = issuesKeys.issueDetail(p.orgId, p.issueId)
         const c = this.qc.getQueryData<IssueDetail>(key)
         this.qc.setQueryData<IssueDetail>(key, { description: p.content, contentRevision: c?.contentRevision ?? e.baseHint ?? 0 })
@@ -741,21 +856,30 @@ export class IssuesData {
         this.savedAt.set(i.id, Date.now())
         this.notify()
       },
-      rejected: (e, err) => {
+      rejected: async (e, err, isCurrent) => {
         const p = e.payload as DescriptionP
         const sent = (e.sent ?? e.payload) as DescriptionP
         if (err.code === 'stale_revision') {
           const latest = (err.details?.content as Doc | undefined) ?? EMPTY_DOC
           const latestRevision = Number(err.details?.contentRevision ?? 0)
-          const local = this.pendingDescription(p.issueId) ?? sent.content
-          q.drop((x) => x.name === 'issues.UpdateDescription' && x.target === p.issueId)
-          this.stale.set(p.issueId, { latest, latestRevision, local })
           const base = e.baseHint ?? this.acked.get(p.issueId)
+          let local = this.editorSnapshots.get(p.issueId)?.() ?? (e.error?.code === 'stale_revision' ? p.content : this.pendingDescription(p.issueId)) ?? sent.content
+          q.retainConflict(e, err, { ...p, content: local })
+          this.stale.set(p.issueId, { latest, latestRevision, local, persisting: true })
+          this.notify()
+          while (true) {
+            await q.trackConflictWrite(() => this.outbox.putConflict({ pageId: ISSUE_CONFLICT + p.issueId, orgId: p.orgId, userId: e.userId, latest, latestRevision, local, baseRevision: base }))
+            if (!isCurrent()) return
+            const newest = this.editorSnapshots.get(p.issueId)?.() ?? (e.payload as DescriptionP).content
+            if (JSON.stringify(newest) === JSON.stringify(local)) break
+            local = newest
+            q.updateConflict('issues.UpdateDescription', p.issueId, { ...p, content: local })
+            this.stale.set(p.issueId, { latest, latestRevision, local, persisting: true })
+          }
+          this.stale.set(p.issueId, { latest, latestRevision, local, ...(base !== undefined ? { baseRevision: base } : {}) })
+          q.drop((x) => x.name === 'issues.UpdateDescription' && x.target === p.issueId)
           if (base === undefined || !this.history) this.stale.set(p.issueId, { latest, latestRevision, local, keepFailed: true })
           else this.history.keepAsVersion(p.orgId, 'issue', p.issueId, base, local)
-          void this.outbox
-            .putConflict({ pageId: ISSUE_CONFLICT + p.issueId, orgId: p.orgId, userId: e.userId, latest, latestRevision, local })
-            .catch(() => undefined)
           this.notify()
           return
         }
