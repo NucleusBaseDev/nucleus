@@ -361,6 +361,15 @@ func delimMarks(ms []Mark) []Mark {
 // trailing hard breaks go.
 func prepareInline(nodes []*Node) []*Node {
 	out := make([]*Node, 0, len(nodes))
+	var merged strings.Builder
+	merging := false
+	flush := func() {
+		if merging {
+			out[len(out)-1].Text = merged.String()
+			merged.Reset()
+			merging = false
+		}
+	}
 	for i, n := range nodes {
 		c := *n
 		if c.Type == TypeText && strings.TrimSpace(c.Text) == "" && !hasCode(&c) {
@@ -386,13 +395,17 @@ func prepareInline(nodes []*Node) []*Node {
 			c.Marks = keep
 		}
 		if k := len(out) - 1; k >= 0 && c.Type == TypeText && out[k].Type == TypeText && marksEqual(out[k].Marks, c.Marks) {
-			merged := *out[k]
-			merged.Text += c.Text
-			out[k] = &merged
+			if !merging {
+				merged.WriteString(out[k].Text)
+				merging = true
+			}
+			merged.WriteString(c.Text)
 			continue
 		}
+		flush()
 		out = append(out, &c)
 	}
+	flush()
 	for len(out) > 0 && out[0].Type == TypeHardBreak {
 		out = out[1:]
 	}
