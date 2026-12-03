@@ -21,6 +21,29 @@ type preparedResult struct {
 }
 type preparedSet map[string]preparedResult
 
+// summaryCollector records request-local syntax. Identical fragments share
+// parsing while each conversion resolves references afresh.
+type summaryCollector struct {
+	ctx    context.Context
+	values map[string]*parsedInline
+	err    error
+}
+
+func (c *summaryCollector) collect(s string) {
+	if c.err != nil {
+		return
+	}
+	if c.err = c.ctx.Err(); c.err != nil {
+		return
+	}
+	if c.values == nil {
+		c.values = make(map[string]*parsedInline)
+	}
+	if _, ok := c.values[s]; !ok {
+		c.values[s] = parseInlineMarkdown(s)
+	}
+}
+
 // PrepareMarkdown creates a request-scoped cache of checked, parsed documents.
 // Parsing itself cannot be interrupted; ctx controls waiting for capacity and
 // cancellation before parsing. Call release after applying the command.
@@ -61,6 +84,7 @@ func prepareMarkdownBatch(ctx context.Context, input []string, maxBytes int) (co
 		}
 	}
 	cache := make(preparedSet, len(input))
+	summaries := &summaryCollector{ctx: ctx}
 	for _, md := range input {
 		if err := ctx.Err(); err != nil {
 			return ctx, nil, err
@@ -71,7 +95,16 @@ func prepareMarkdownBatch(ctx context.Context, input []string, maxBytes int) (co
 		if err := CheckMarkdown(md); err != nil {
 			cache[md] = preparedResult{err: err}
 		} else {
-			cache[md] = preparedResult{parsed: preparationParser(md)}
+			parsed := preparationParser(md)
+			collectReachableSummaries(parsed.root, summaries)
+			if summaries.err != nil {
+				return ctx, nil, summaries.err
+			}
+			if err := ctx.Err(); err != nil {
+				return ctx, nil, err
+			}
+			parsed.summaries = summaries.values
+			cache[md] = preparedResult{parsed: parsed}
 		}
 	}
 	completed = true

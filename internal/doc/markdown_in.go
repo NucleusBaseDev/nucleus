@@ -66,6 +66,7 @@ type parsedMarkdown struct {
 	src                 []byte
 	root                ast.Node
 	replacedInvalidText bool
+	summaries           map[string]*parsedInline
 }
 
 // mainParseHook is nil in production; tests use it to observe all main parses.
@@ -87,7 +88,7 @@ func prepareMarkdown(md string) *parsedMarkdown {
 
 func (p *parsedMarkdown) convert(r Resolver) (*Doc, []string, error) {
 	warnings := []string{}
-	c := &conv{src: p.src, r: r, warnings: &warnings}
+	c := &conv{src: p.src, r: r, warnings: &warnings, summaries: p.summaries}
 	if p.replacedInvalidText {
 		c.warn("invalid_text_replaced")
 	}
@@ -108,6 +109,8 @@ func (p *parsedMarkdown) convert(r Resolver) (*Doc, []string, error) {
 type conv struct {
 	src []byte
 	r   Resolver
+	// Prepared syntax contains no resolved references or converted nodes.
+	summaries map[string]*parsedInline
 	// literalKeys keeps a bare `[KEY]` as text: inside a link, and in text
 	// that cannot hold a reference (an image's alt text).
 	literalKeys bool
@@ -579,11 +582,29 @@ func extraTableCells(src []byte, position, width int) bool {
 // inlineMarkdown parses a fragment such as a toggle summary as inline
 // content. A fragment that reads as anything but one paragraph (`- a`,
 // `# a`) is kept as its literal text.
-func (c *conv) inlineMarkdown(s string) []*Node {
+type parsedInline struct {
+	src  []byte
+	root ast.Node
+}
+
+// summaryParseHook is nil in production; tests use it to observe summary parsing.
+var summaryParseHook func()
+
+func parseInlineMarkdown(s string) *parsedInline {
+	if summaryParseHook != nil {
+		summaryParseHook()
+	}
 	src := []byte(s)
-	root := mdParser.Parse(text.NewReader(src))
-	if p, ok := root.FirstChild().(*ast.Paragraph); ok && p.NextSibling() == nil {
-		return (&conv{src: src, r: c.r, literalKeys: c.literalKeys, warnings: c.warnings}).inlines(p)
+	return &parsedInline{src: src, root: mdParser.Parse(text.NewReader(src))}
+}
+
+func (c *conv) inlineMarkdown(s string) []*Node {
+	parsed := c.summaries[s]
+	if parsed == nil {
+		parsed = parseInlineMarkdown(s)
+	}
+	if p, ok := parsed.root.FirstChild().(*ast.Paragraph); ok && p.NextSibling() == nil {
+		return (&conv{src: parsed.src, r: c.r, literalKeys: c.literalKeys, warnings: c.warnings}).inlines(p)
 	}
 	return normalizeInline(appendText(nil, singleLine(s), nil))
 }
