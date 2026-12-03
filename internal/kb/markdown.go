@@ -68,8 +68,11 @@ func fromMarkdown(ctx context.Context, p Port, a access.Actor, orgID, workspaceI
 			return nil, err
 		}
 	}
+	if err := pipeline.RequirePreparation(ctx); err != nil {
+		return nil, err
+	}
 	r := &refs{ctx: ctx, p: p, actor: a, orgID: orgID, workspaceID: workspaceID}
-	d, dropped, err := doc.ConvertWithWarnings(prev, md, r)
+	d, dropped, err := doc.ConvertPreparedWithWarnings(ctx, prev, md, r)
 	*warnings = dropped
 	if r.err != nil {
 		return nil, r.err

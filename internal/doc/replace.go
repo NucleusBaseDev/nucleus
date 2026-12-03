@@ -73,10 +73,14 @@ func Replace(old *Doc, newMarkdown string, r Resolver) (*Doc, error) {
 
 // ReplaceWithWarnings reports discarded input while preserving block IDs.
 func ReplaceWithWarnings(old *Doc, newMarkdown string, r Resolver) (*Doc, []string, error) {
+	return replaceParsedWithWarnings(old, prepareMarkdown(newMarkdown), r)
+}
+
+func replaceParsedWithWarnings(old *Doc, parsed *parsedMarkdown, r Resolver) (*Doc, []string, error) {
 	if old == nil {
 		old = &Doc{SchemaVersion: SchemaVersion}
 	}
-	d, warnings, err := FromMarkdownWithWarnings(newMarkdown, r)
+	d, warnings, err := parsed.convert(r)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -7,6 +7,7 @@ package pipeline
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 )
@@ -131,4 +132,24 @@ func actorKind(name string, cmd Command, actor access.Actor) error {
 // fresh command id per attempt.
 type NoStoredResult interface {
 	NoStoredResult()
+}
+
+// Preparable commands can prepare expensive, request-local input outside the
+// write transaction. The returned release must be held until Dispatch ends.
+type Preparable interface {
+	NeedsPreparation() bool
+	Prepare(context.Context) (context.Context, func(), error)
+}
+
+type preparationProbeKey struct{}
+
+var errPreparationRequired = errors.New("pipeline: preparation required")
+
+// RequirePreparation stops a probe at the normal conversion point. The
+// dispatcher rolls its transaction back before preparing the input.
+func RequirePreparation(ctx context.Context) error {
+	if probe, _ := ctx.Value(preparationProbeKey{}).(bool); probe {
+		return errPreparationRequired
+	}
+	return nil
 }

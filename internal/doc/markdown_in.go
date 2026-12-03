@@ -58,6 +58,23 @@ func FromMarkdown(md string, r Resolver) (*Doc, error) {
 
 // FromMarkdownWithWarnings reports content or formatting discarded by conversion.
 func FromMarkdownWithWarnings(md string, r Resolver) (*Doc, []string, error) {
+	return prepareMarkdown(md).convert(r)
+}
+
+// parsedMarkdown keeps the source bytes used by Goldmark together with its AST.
+type parsedMarkdown struct {
+	src                 []byte
+	root                ast.Node
+	replacedInvalidText bool
+}
+
+// mainParseHook is nil in production; tests use it to observe all main parses.
+var mainParseHook func()
+
+func prepareMarkdown(md string) *parsedMarkdown {
+	if mainParseHook != nil {
+		mainParseHook()
+	}
 	replacedInvalidText := !utf8.ValidString(md) || strings.ContainsRune(md, '\x00')
 	// CommonMark reads NUL and invalid UTF-8 as U+FFFD; do it up front so
 	// the tree holds only valid text.
@@ -65,12 +82,16 @@ func FromMarkdownWithWarnings(md string, r Resolver) (*Doc, []string, error) {
 	md = strings.ReplaceAll(strings.ReplaceAll(md, "\r\n", "\n"), "\r", "\n")
 	src := []byte(md)
 	root := mdParser.Parse(text.NewReader(src))
+	return &parsedMarkdown{src: src, root: root, replacedInvalidText: replacedInvalidText}
+}
+
+func (p *parsedMarkdown) convert(r Resolver) (*Doc, []string, error) {
 	warnings := []string{}
-	c := &conv{src: src, r: r, warnings: &warnings}
-	if replacedInvalidText {
+	c := &conv{src: p.src, r: r, warnings: &warnings}
+	if p.replacedInvalidText {
 		c.warn("invalid_text_replaced")
 	}
-	d := &Doc{SchemaVersion: SchemaVersion, Content: c.blocks(root)}
+	d := &Doc{SchemaVersion: SchemaVersion, Content: c.blocks(p.root)}
 	if c.tooDeep {
 		return nil, nil, tooDeep()
 	}

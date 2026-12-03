@@ -120,14 +120,50 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 		return nil, Errorf(CodeValidation, "command %s targets org %q but writes org %q", env.Name, target.OrgID, file.OrgID)
 	}
 
+	preparer, probe := cmd.(Preparable)
+	probe = probe && preparer.NeedsPreparation()
+	result, replay, err := d.dispatchOnce(ctx, env, e, cmd, file, target, commandID, hash, ephemeral, probe)
+	if probe && err == errPreparationRequired {
+		// The probe rolled back before entering the parser. Re-decode the command
+		// to discard any transient handler state accumulated by the probe.
+		cmd, err = e.decode(env.Payload)
+		if err != nil {
+			return nil, err
+		}
+		preparer = cmd.(Preparable)
+		var release func()
+		ctx, release, err = preparer.Prepare(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if release != nil {
+			defer release()
+		}
+		result, replay, err = d.dispatchOnce(ctx, env, e, cmd, file, target, commandID, hash, ephemeral, false)
+	}
+	if replay {
+		outcome = "replay"
+	}
+	return result, err
+}
+
+// dispatchOnce runs a whole transaction. A probe executes normal checks until
+// the domain reaches Markdown conversion, or commits normally if no parse is
+// needed. Its rollback errors are propagated and never followed by preparation.
+func (d *Dispatcher) dispatchOnce(ctx context.Context, env Envelope, e *entry, cmd Command, file FileRef, target access.Target, commandID, hash string, ephemeral, probe bool) (result json.RawMessage, replay bool, err error) {
+	if probe {
+		ctx = context.WithValue(ctx, preparationProbeKey{}, true)
+	}
 	tx, err := d.store.Begin(ctx, file)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	committed := false
 	defer func() {
 		if !committed {
-			_ = tx.Rollback()
+			if rollbackErr := tx.Rollback(); rollbackErr != nil && probe {
+				err = Errorf(CodeUnavailable, "preparation preflight rollback failed")
+			}
 		}
 	}()
 
@@ -136,29 +172,19 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 	found := false
 	if !ephemeral {
 		if stored, found, err = tx.LookupResult(ctx, commandID); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	}
 	// access.Can (both tables). Only RolePublic commands accept an anonymous
 	// actor; for any other command there is no session, so `unauthenticated`.
-	if env.Actor.IsAnonymous() && e.minRole != access.RolePublic {
-		return nil, Errorf(CodeUnauthenticated, "%s needs a signed-in actor", e.name)
-	}
-	if !d.authz.Can(env.Actor, access.Action{Name: e.name, MinRole: e.minRole}, target) {
-		if d.authz.CanRead(env.Actor, target) {
-			return nil, Errorf(CodeForbidden, "%s not allowed on %s", e.name, target.Kind)
-		}
-		return nil, Errorf(CodeNotFound, "%s not found", target.Kind)
-	}
-	if err := actorKind(e.name, cmd, env.Actor); err != nil {
-		return nil, err
+	if err := d.authorize(env.Actor, e, target, cmd); err != nil {
+		return nil, false, err
 	}
 	if found {
 		if stored.PayloadHash != hash {
-			return nil, Errorf(CodeValidation, "command_id %s was already used with a different payload", commandID)
+			return nil, false, Errorf(CodeValidation, "command_id %s was already used with a different payload", commandID)
 		}
-		outcome = "replay"
-		return stored.Result, nil
+		return stored.Result, true, nil
 	}
 
 	call := &Call{CommandID: commandID, Name: e.name, TabID: env.TabID, Actor: env.Actor, Command: cmd}
@@ -166,7 +192,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 	// Guards (both tables).
 	for _, g := range d.hooks.Guards {
 		if err := g.Check(ctx, tx, call); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	}
 
@@ -178,22 +204,22 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 		res, err = d.runInstance(ctx, tx, e, call)
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if f, ok := res.(Finalizer); ok {
 		if res, err = f.Finalize(ctx, tx); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	}
 
 	out, err := json.Marshal(res)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	var inv json.RawMessage
 	if i := cmd.Inverse(); i != nil {
 		if inv, err = json.Marshal(i); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	}
 	// A NoStoredResult command keeps nothing: a retry with its id runs again.
@@ -206,14 +232,27 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 			Inverse:     inv,
 			CreatedAt:   d.now().UTC(),
 		}); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	committed = true
-	return out, nil
+	return out, false, nil
+}
+
+func (d *Dispatcher) authorize(actor access.Actor, e *entry, target access.Target, cmd Command) error {
+	if actor.IsAnonymous() && e.minRole != access.RolePublic {
+		return Errorf(CodeUnauthenticated, "%s needs a signed-in actor", e.name)
+	}
+	if !d.authz.Can(actor, access.Action{Name: e.name, MinRole: e.minRole}, target) {
+		if d.authz.CanRead(actor, target) {
+			return Errorf(CodeForbidden, "%s not allowed on %s", e.name, target.Kind)
+		}
+		return Errorf(CodeNotFound, "%s not found", target.Kind)
+	}
+	return actorKind(e.name, cmd, actor)
 }
 
 // runOrg is the org step table after guards: revision check → pre-write
