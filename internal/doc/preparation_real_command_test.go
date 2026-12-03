@@ -305,11 +305,6 @@ func TestEarlierErrorsAndExistingItemsDoNotWaitForPreparation(t *testing.T) {
 			t.Fatalf("%s: got %v, want %s", tc.name, err, tc.want)
 		}
 	}
-	// Bulk continues to use its existing transaction path and does not wait
-	// for a single-item preparation slot.
-	if _, err := e.run(issues.CmdCreateIssues, map[string]any{"orgId": e.org, "projectId": e.project, "issues": []any{map[string]any{"title": "Bulk", "markdown": "bulk text"}}}, ""); err != nil {
-		t.Fatalf("bulk while slots full: %v", err)
-	}
 	body, _ := json.Marshal(map[string]any{"orgId": e.org, "folderId": e.home, "pageId": uuid.NewV7().String(), "name": "Denied", "markdown": "x"})
 	_, err = e.d.Dispatch(ctx, pipeline.Envelope{CommandID: uuid.NewV7().String(), Name: kb.CmdCreatePage, Payload: body})
 	if err == nil || pipeline.AsError(err).Code != pipeline.CodeUnauthenticated {

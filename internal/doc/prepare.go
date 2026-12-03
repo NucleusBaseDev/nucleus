@@ -7,6 +7,10 @@ import "context"
 // prepared trees from accumulating while waiting for an organization writer.
 var preparationSlots = make(chan struct{}, 2)
 
+// MaxBulkPreparedBytes bounds total source retained by one prepared batch.
+// Larger batches use the established transaction path.
+const MaxBulkPreparedBytes = 8 << 20
+
 // Separates the parse operation for deterministic contention tests.
 var preparationParser = prepareMarkdown
 
@@ -21,6 +25,16 @@ type preparedSet map[string]preparedResult
 // Parsing itself cannot be interrupted; ctx controls waiting for capacity and
 // cancellation before parsing. Call release after applying the command.
 func PrepareMarkdown(ctx context.Context, md string) (context.Context, func(), error) {
+	return prepareMarkdownBatch(ctx, []string{md}, 0)
+}
+
+// PrepareMarkdownBatch prepares a bounded batch while retaining one permit
+// through its final transaction. Over-limit batches keep their original path.
+func PrepareMarkdownBatch(ctx context.Context, input []string) (context.Context, func(), error) {
+	return prepareMarkdownBatch(ctx, input, MaxBulkPreparedBytes)
+}
+
+func prepareMarkdownBatch(ctx context.Context, input []string, maxBytes int) (context.Context, func(), error) {
 	select {
 	case preparationSlots <- struct{}{}:
 	case <-ctx.Done():
@@ -33,14 +47,32 @@ func PrepareMarkdown(ctx context.Context, md string) (context.Context, func(), e
 			release()
 		}
 	}()
-	if err := ctx.Err(); err != nil {
-		return ctx, nil, err
+	if maxBytes > 0 {
+		total := 0
+		for _, md := range input {
+			if err := ctx.Err(); err != nil {
+				return ctx, nil, err
+			}
+			if len(md) > maxBytes-total {
+				// No new request-size rejection: use the legacy path.
+				return ctx, nil, nil
+			}
+			total += len(md)
+		}
 	}
-	cache := make(preparedSet, 1)
-	if err := CheckMarkdown(md); err != nil {
-		cache[md] = preparedResult{err: err}
-	} else {
-		cache[md] = preparedResult{parsed: preparationParser(md)}
+	cache := make(preparedSet, len(input))
+	for _, md := range input {
+		if err := ctx.Err(); err != nil {
+			return ctx, nil, err
+		}
+		if _, exists := cache[md]; exists {
+			continue
+		}
+		if err := CheckMarkdown(md); err != nil {
+			cache[md] = preparedResult{err: err}
+		} else {
+			cache[md] = preparedResult{parsed: preparationParser(md)}
+		}
 	}
 	completed = true
 	return context.WithValue(ctx, preparedKey{}, cache), release, nil

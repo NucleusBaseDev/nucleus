@@ -130,3 +130,30 @@ func TestPreparedErrorsAreDeferredUntilConversion(t *testing.T) {
 		t.Fatalf("error: %v", err)
 	}
 }
+
+func TestBulkPreparationParserPanicReleasesSlot(t *testing.T) {
+	old := preparationParser
+	preparationParser = func(string) *parsedMarkdown { panic("parser panic") }
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("expected parser panic")
+			}
+		}()
+		_, _, _ = PrepareMarkdownBatch(context.Background(), []string{"panic"})
+	}()
+	preparationParser = old
+	defer func() { preparationParser = old }()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	_, release1, err := PrepareMarkdown(ctx, "first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release1()
+	_, release2, err := PrepareMarkdown(ctx, "second")
+	if err != nil {
+		t.Fatalf("panic leaked preparation slot: %v", err)
+	}
+	release2()
+}
