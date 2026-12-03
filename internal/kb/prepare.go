@@ -15,3 +15,11 @@ func (c *UpdatePageContent) NeedsPreparation() bool { return c.Markdown != nil }
 func (c *UpdatePageContent) Prepare(ctx context.Context) (context.Context, func(), error) {
 	return doc.PrepareMarkdown(ctx, *c.Markdown)
 }
+
+func (*UpdatePageContent) AcquirePreparation(ctx context.Context) (func(), error) {
+	return doc.AcquirePreparation(ctx)
+}
+
+func (c *UpdatePageContent) PrepareWithSnapshot(ctx context.Context, old []byte, captured bool) (context.Context, error) {
+	return doc.PrepareMarkdownWithOld(ctx, *c.Markdown, old, captured)
+}

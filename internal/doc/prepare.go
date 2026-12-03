@@ -1,15 +1,25 @@
 package doc
 
-import "context"
+import (
+	"bytes"
+	"context"
+)
 
 // Limit prepared ASTs as well as active parsing: a permit remains held until
 // the caller has finished applying its command, preventing a queue of large
 // prepared trees from accumulating while waiting for an organization writer.
 var preparationSlots = make(chan struct{}, 2)
 
+// acquirePreparationHook is nil in production and coordinates integration tests.
+var acquirePreparationHook func()
+
 // MaxBulkPreparedBytes bounds total source retained by one prepared batch.
 // Larger batches use the established transaction path.
 const MaxBulkPreparedBytes = 8 << 20
+
+// MaxPreparedOldBytes is the existing stored document size limit. Oversized
+// legacy rows retain the original validation path rather than being refused.
+const MaxPreparedOldBytes = 2 << 20
 
 // Separates the parse operation for deterministic contention tests.
 var preparationParser = prepareMarkdown
@@ -20,6 +30,16 @@ type preparedResult struct {
 	err    error
 }
 type preparedSet map[string]preparedResult
+
+type preparedOldKey struct{}
+type preparedOld struct {
+	raw  []byte
+	tree *Doc
+	err  error
+}
+
+// oldPreparationHook is nil in production and allows deterministic tests.
+var oldPreparationHook func()
 
 // summaryCollector records request-local syntax. Identical fragments share
 // parsing while each conversion resolves references afresh.
@@ -57,28 +77,83 @@ func PrepareMarkdownBatch(ctx context.Context, input []string) (context.Context,
 	return prepareMarkdownBatch(ctx, input, MaxBulkPreparedBytes)
 }
 
-func prepareMarkdownBatch(ctx context.Context, input []string, maxBytes int) (context.Context, func(), error) {
+// AcquirePreparation bounds retained source, parsed trees and old snapshots.
+func AcquirePreparation(ctx context.Context) (func(), error) {
+	if acquirePreparationHook != nil {
+		acquirePreparationHook()
+	}
 	select {
 	case preparationSlots <- struct{}{}:
 	case <-ctx.Done():
-		return ctx, nil, ctx.Err()
+		return nil, ctx.Err()
 	}
-	release := func() { <-preparationSlots }
+	return func() { <-preparationSlots }, nil
+}
+
+func prepareMarkdownBatch(ctx context.Context, input []string, maxBytes int) (context.Context, func(), error) {
+	release, err := AcquirePreparation(ctx)
+	if err != nil {
+		return ctx, nil, err
+	}
 	completed := false
 	defer func() {
 		if !completed {
 			release()
 		}
 	}()
+	prepared, err := prepareMarkdownBatchHeld(ctx, input, maxBytes)
+	if err != nil {
+		return ctx, nil, err
+	}
+	if prepared == nil {
+		return ctx, nil, nil
+	}
+	completed = true
+	return prepared, release, nil
+}
+
+// PrepareMarkdownWithOld runs while the caller holds a preparation permit.
+// Old content is copied in a completed probe, never during canonicalization.
+func PrepareMarkdownWithOld(ctx context.Context, md string, old []byte, captured bool) (context.Context, error) {
+	if captured {
+		if err := ctx.Err(); err != nil {
+			return ctx, err
+		}
+		if oldPreparationHook != nil {
+			oldPreparationHook()
+		}
+		if err := ctx.Err(); err != nil {
+			return ctx, err
+		}
+		tree, err := ParseJSON(old)
+		if canceled := ctx.Err(); canceled != nil {
+			return ctx, canceled
+		}
+		ctx = context.WithValue(ctx, preparedOldKey{}, &preparedOld{raw: old, tree: tree, err: err})
+	}
+	return prepareMarkdownBatchHeld(ctx, []string{md}, 0)
+}
+
+// ParsePreparedOld reuses a prepared tree only when its original stored bytes
+// exactly match the bytes read in the final transaction.
+func ParsePreparedOld(ctx context.Context, old []byte) (*Doc, error) {
+	prepared, _ := ctx.Value(preparedOldKey{}).(*preparedOld)
+	if prepared != nil && bytes.Equal(prepared.raw, old) {
+		return prepared.tree, prepared.err
+	}
+	return ParseJSON(old)
+}
+
+func prepareMarkdownBatchHeld(ctx context.Context, input []string, maxBytes int) (context.Context, error) {
 	if maxBytes > 0 {
 		total := 0
 		for _, md := range input {
 			if err := ctx.Err(); err != nil {
-				return ctx, nil, err
+				return nil, err
 			}
 			if len(md) > maxBytes-total {
 				// No new request-size rejection: use the legacy path.
-				return ctx, nil, nil
+				return nil, nil
 			}
 			total += len(md)
 		}
@@ -87,7 +162,7 @@ func prepareMarkdownBatch(ctx context.Context, input []string, maxBytes int) (co
 	summaries := &summaryCollector{ctx: ctx}
 	for _, md := range input {
 		if err := ctx.Err(); err != nil {
-			return ctx, nil, err
+			return nil, err
 		}
 		if _, exists := cache[md]; exists {
 			continue
@@ -98,17 +173,16 @@ func prepareMarkdownBatch(ctx context.Context, input []string, maxBytes int) (co
 			parsed := preparationParser(md)
 			collectReachableSummaries(parsed.root, summaries)
 			if summaries.err != nil {
-				return ctx, nil, summaries.err
+				return nil, summaries.err
 			}
 			if err := ctx.Err(); err != nil {
-				return ctx, nil, err
+				return nil, err
 			}
 			parsed.summaries = summaries.values
 			cache[md] = preparedResult{parsed: parsed}
 		}
 	}
-	completed = true
-	return context.WithValue(ctx, preparedKey{}, cache), release, nil
+	return context.WithValue(ctx, preparedKey{}, cache), nil
 }
 
 // ConvertPreparedWithWarnings resolves references and preserves IDs against

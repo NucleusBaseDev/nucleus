@@ -122,7 +122,15 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 
 	preparer, probe := cmd.(Preparable)
 	probe = probe && preparer.NeedsPreparation()
-	result, replay, err := d.dispatchOnce(ctx, env, e, cmd, file, target, commandID, hash, ephemeral, probe)
+	probeCtx := ctx
+	var firstSnapshot *preparationSnapshot
+	if _, ok := cmd.(SnapshotPreparable); probe && ok {
+		// Record only the size decision in the first probe: no snapshot bytes
+		// may be retained until the shared preparation permit is held.
+		firstSnapshot = &preparationSnapshot{}
+		probeCtx = context.WithValue(ctx, preparationSnapshotKey{}, firstSnapshot)
+	}
+	result, replay, err := d.dispatchOnce(probeCtx, env, e, cmd, file, target, commandID, hash, ephemeral, probe)
 	if probe && err == errPreparationRequired {
 		// The probe rolled back before entering the parser. Re-decode the command
 		// to discard any transient handler state accumulated by the probe.
@@ -131,13 +139,43 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 			return nil, err
 		}
 		preparer = cmd.(Preparable)
-		var release func()
-		ctx, release, err = preparer.Prepare(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if release != nil {
+		if snapshot, ok := cmd.(SnapshotPreparable); ok && !firstSnapshot.oversized {
+			var release func()
+			release, err = snapshot.AcquirePreparation(ctx)
+			if err != nil {
+				return nil, err
+			}
 			defer release()
+			capture := &preparationSnapshot{captureAllowed: true}
+			captureCtx := context.WithValue(ctx, preparationSnapshotKey{}, capture)
+			result, replay, err = d.dispatchOnce(captureCtx, env, e, cmd, file, target, commandID, hash, ephemeral, true)
+			if err != errPreparationRequired {
+				if replay {
+					outcome = "replay"
+				}
+				return result, err
+			}
+			// The second probe may have changed transient command state too.
+			cmd, err = e.decode(env.Payload)
+			if err != nil {
+				return nil, err
+			}
+			snapshot = cmd.(SnapshotPreparable)
+			preparedCtx, prepErr := snapshot.PrepareWithSnapshot(ctx, capture.bytes, capture.captured)
+			if prepErr != nil {
+				return nil, prepErr
+			}
+			ctx = preparedCtx
+		} else {
+			var release func()
+			preparedCtx, release, prepErr := preparer.Prepare(ctx)
+			if prepErr != nil {
+				return nil, prepErr
+			}
+			ctx = preparedCtx
+			if release != nil {
+				defer release()
+			}
 		}
 		result, replay, err = d.dispatchOnce(ctx, env, e, cmd, file, target, commandID, hash, ephemeral, false)
 	}
@@ -153,6 +191,9 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 func (d *Dispatcher) dispatchOnce(ctx context.Context, env Envelope, e *entry, cmd Command, file FileRef, target access.Target, commandID, hash string, ephemeral, probe bool) (result json.RawMessage, replay bool, err error) {
 	if probe {
 		ctx = context.WithValue(ctx, preparationProbeKey{}, true)
+		if _, ok := cmd.(SnapshotPreparable); ok {
+			ctx = context.WithValue(ctx, preparationSnapshotEligibleKey{}, true)
+		}
 	}
 	tx, err := d.store.Begin(ctx, file)
 	if err != nil {

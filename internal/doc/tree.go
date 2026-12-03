@@ -92,10 +92,34 @@ func IsBlockID(s string) bool {
 	return isCanonicalUUID(s) && s[14] == '7' && strings.IndexByte("89ab", s[19]) >= 0
 }
 
+// parseJSONHook is nil in production and lets integration tests observe
+// canonicalization of the stored tree across transaction boundaries.
+var parseJSONHook func([]byte)
+
 // ParseJSON decodes and validates a stored or client tree. Unknown fields,
 // types, attributes or marks, and missing, malformed or duplicate block ids
 // return a *ValidationError naming the node path.
 func ParseJSON(data []byte) (*Doc, error) {
+	if parseJSONHook != nil {
+		parseJSONHook(data)
+	}
+	d, err := parseJSONStructure(data)
+	if err != nil {
+		return nil, err
+	}
+	canonicalize(d.Content)
+	return d, nil
+}
+
+// CheckJSONStructure performs the same decoding and structural checks as
+// ParseJSON without canonicalizing inline content. Its scratch tree is not
+// returned: structural validation may normalize it in place.
+func CheckJSONStructure(data []byte) error {
+	_, err := parseJSONStructure(data)
+	return err
+}
+
+func parseJSONStructure(data []byte) (*Doc, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	var d Doc
@@ -105,7 +129,7 @@ func ParseJSON(data []byte) (*Doc, error) {
 	if _, err := dec.Token(); err != io.EOF {
 		return nil, &ValidationError{Path: "$", Message: "trailing data after the tree"}
 	}
-	if err := Validate(&d); err != nil {
+	if err := validateStructure(&d); err != nil {
 		return nil, err
 	}
 	return &d, nil
@@ -130,6 +154,14 @@ func MarshalJSON(d *Doc) ([]byte, error) {
 // places it, link titles and reference labels on one line). So
 // FromMarkdown(ToMarkdown(d)) equals d apart from ids.
 func Validate(d *Doc) error {
+	if err := validateStructure(d); err != nil {
+		return err
+	}
+	canonicalize(d.Content)
+	return nil
+}
+
+func validateStructure(d *Doc) error {
 	if d.SchemaVersion != SchemaVersion {
 		return &ValidationError{Path: "schemaVersion", Message: fmt.Sprintf("unsupported schema version %d (want %d)", d.SchemaVersion, SchemaVersion)}
 	}
@@ -137,7 +169,6 @@ func Validate(d *Doc) error {
 	if err := v.blocks(d.Content, "content", flowOnly); err != nil {
 		return err
 	}
-	canonicalize(d.Content)
 	return nil
 }
 

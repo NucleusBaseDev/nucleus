@@ -16,6 +16,14 @@ func (c *UpdateDescription) Prepare(ctx context.Context) (context.Context, func(
 	return doc.PrepareMarkdown(ctx, *c.Markdown)
 }
 
+func (*UpdateDescription) AcquirePreparation(ctx context.Context) (func(), error) {
+	return doc.AcquirePreparation(ctx)
+}
+
+func (c *UpdateDescription) PrepareWithSnapshot(ctx context.Context, old []byte, captured bool) (context.Context, error) {
+	return doc.PrepareMarkdownWithOld(ctx, *c.Markdown, old, captured)
+}
+
 // NeedsPreparation only inspects at most MaxBatch string lengths; it never
 // scans Markdown contents before capacity is acquired.
 func (c *CreateIssues) NeedsPreparation() bool {

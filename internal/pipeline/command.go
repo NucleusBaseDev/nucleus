@@ -141,7 +141,24 @@ type Preparable interface {
 	Prepare(context.Context) (context.Context, func(), error)
 }
 
+// SnapshotPreparable acquires the existing preparation capacity before a
+// second short probe copies old stored content. Preparation runs only after
+// that probe has rolled back.
+type SnapshotPreparable interface {
+	AcquirePreparation(context.Context) (func(), error)
+	PrepareWithSnapshot(context.Context, []byte, bool) (context.Context, error)
+}
+
 type preparationProbeKey struct{}
+type preparationSnapshotKey struct{}
+type preparationSnapshotEligibleKey struct{}
+
+type preparationSnapshot struct {
+	bytes          []byte
+	captured       bool
+	captureAllowed bool
+	oversized      bool
+}
 
 var errPreparationRequired = errors.New("pipeline: preparation required")
 
@@ -152,4 +169,24 @@ func RequirePreparation(ctx context.Context) error {
 		return errPreparationRequired
 	}
 	return nil
+}
+
+// PreparingStoredSnapshot reports whether this is an update probe that may
+// capture old content. The first probe validates but never retains a copy.
+func PreparingStoredSnapshot(ctx context.Context) bool {
+	eligible, _ := ctx.Value(preparationSnapshotEligibleKey{}).(bool)
+	return eligible
+}
+
+// RequirePreparationWithSnapshot stops the probe at conversion, retaining a
+// bounded copy only in the second probe, after capacity has been acquired.
+func RequirePreparationWithSnapshot(ctx context.Context, old []byte, max int) error {
+	if capture, ok := ctx.Value(preparationSnapshotKey{}).(*preparationSnapshot); ok {
+		capture.oversized = len(old) > max
+		if capture.captureAllowed && !capture.oversized {
+			capture.bytes = append([]byte(nil), old...)
+			capture.captured = true
+		}
+	}
+	return RequirePreparation(ctx)
 }

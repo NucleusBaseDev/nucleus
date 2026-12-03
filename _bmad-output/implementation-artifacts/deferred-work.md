@@ -92,3 +92,9 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-ben-8-local-signin-unlock.md`
   summary: Verify the CLI rejects a real substitute server running under a different UID before sending a username.
   evidence: Unverified medium if server identity checks fail; ownership checks and same-user cases are covered, but a second OS user is required for the different-UID integration.
+- source_spec: `_bmad-output/implementation-artifacts/spec-ben-7-prepare-old-tree.md`
+  summary: Assess whether structural validation needs a separate cross-organization concurrency bound.
+  evidence: Unverified medium if resource exhaustion is possible; first-pass stored-tree validation predates this change and still occurs before the preparation permit. A multi-organization concurrency benchmark and threat model would settle it.
+- source_spec: `_bmad-output/implementation-artifacts/spec-ben-7-prepare-old-tree.md`
+  summary: Verify reference visibility changes during old-tree preparation using actual revocable grants.
+  evidence: Unverified medium if final access filtering fails; v0 lacks non-root grants, so a real grant-revocation integration test must wait for that feature.

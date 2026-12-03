@@ -59,7 +59,13 @@ func fromMarkdown(ctx context.Context, p Port, a access.Actor, orgID, workspaceI
 	var prev *doc.Doc
 	if old != nil {
 		var err error
-		if prev, err = doc.ParseJSON(old); err != nil {
+		if pipeline.PreparingStoredSnapshot(ctx) {
+			if err = doc.CheckJSONStructure(old); err != nil {
+				return nil, err
+			}
+			return nil, pipeline.RequirePreparationWithSnapshot(ctx, old, doc.MaxPreparedOldBytes)
+		}
+		if prev, err = doc.ParsePreparedOld(ctx, old); err != nil {
 			return nil, err
 		}
 	}
