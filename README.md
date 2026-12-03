@@ -249,6 +249,50 @@ sudo journalctl -u nucleus | grep NUCLEUS_SETUP_TOKEN | tail -1
 Open `https://<domain>`, paste the token and choose root's password. The token
 is kept in memory only: after a restart before setup, look up the new one.
 
+### Unlock a sign-in
+
+After repeated failed sign-ins lock a username, a local administrator can
+clear that username's lock while the server is running. On the deployed host:
+
+```sh
+sudo -u nucleus /usr/local/bin/nucleus unlock-signin --data /var/lib/nucleus USERNAME
+```
+
+Use the service account, the same data directory as `serve`, and the affected
+username. For a root-run service, run the command as root. For a non-root
+service, root should use `sudo -u` as shown: the command refuses to trust a
+non-root-owned socket as root. Root-run services use a root-only socket under
+`/var/run/nucleus-control`, including when the data directory belongs to a
+non-root account. The action is audited for a verified account.
+
+Recovery requires a secure control directory and an available Unix socket.
+Unix socket paths are length-limited by the operating system (typically 104
+bytes on macOS and 108 on Linux, including the terminator); a long data path
+can make recovery unavailable. The server logs a warning if the control channel
+cannot start or its listener fails, while ordinary service continues. If the
+command reports an unknown outcome after a lost or invalid response, it prints
+a request ID. To inspect that exact request, install the `sqlite3` command if
+needed, substitute the printed UUID below, and run this read-only query as the
+service account (as root for a root-run service):
+
+```sh
+REQUEST_ID='paste-the-printed-request-id'
+sudo -u nucleus sqlite3 -readonly /var/lib/nucleus/instance.db \
+  "SELECT at, command_id, json_extract(details, '$.username') FROM audit_log WHERE kind = 'sign_in_local_unlock' AND command_id = '$REQUEST_ID';"
+
+# For a root-run service, use its data directory and run as root:
+sudo sqlite3 -readonly /var/lib/nucleus/instance.db \
+  "SELECT at, command_id, json_extract(details, '$.username') FROM audit_log WHERE kind = 'sign_in_local_unlock' AND command_id = '$REQUEST_ID';"
+```
+
+The audit entry records an authenticated local request for a verified account;
+it does not prove that the lock was cleared. No row may mean the request did
+not reach the audit, failed, or is still completing. Consider the current
+sign-in state and that uncertainty before retrying. An IP address can remain
+locked independently, so sign-in from that IP may still fail until its lock
+expires. Further failed attempts can lock the username again; this command
+does not prevent repeated lockouts.
+
 ### Back up
 
 Backups are taken on request, while Nucleus keeps serving. From your own

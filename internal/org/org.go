@@ -25,6 +25,7 @@ const (
 	CmdSetOrgMode       = "org.SetOrgMode"
 	// CmdRecordSignInLimited audits a sign-in the rate limiter refused.
 	CmdRecordSignInLimited = "org.RecordSignInLimited"
+	CmdRecordLocalUnlock   = "org.RecordLocalUnlock"
 	CmdCreateAccessToken   = "org.CreateAccessToken"
 	CmdRevokeAccessToken   = "org.RevokeAccessToken"
 )
@@ -37,6 +38,7 @@ const (
 	AuditSignOut       = "sign_out"
 	AuditOrgCreated    = "org_created"
 	AuditSignInLimited = "sign_in_rate_limited"
+	AuditLocalUnlock   = "sign_in_local_unlock"
 	AuditTokenCreated  = "access_token_created"
 	AuditTokenRevoked  = "access_token_revoked"
 )

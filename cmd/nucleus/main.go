@@ -12,6 +12,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -60,6 +61,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		return 0
+	case "unlock-signin":
+		if err := unlockSignIn(args[1:], stdout, stderr); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return 0
+			}
+			fmt.Fprintln(stderr, "nucleus:", err)
+			return 1
+		}
+		return 0
 	case "backup", "restore":
 		f := backup
 		if args[0] == "restore" {
@@ -90,6 +100,7 @@ Commands:
   serve                          run the server
   backup [--data DIR] --out DIR  write a backup set into a new DIR/<date-time> folder
   restore [--data DIR] SET       restore a backup set into an empty data folder
+  unlock-signin [--data DIR] USERNAME  clear one username lock on the running server
   version                        print the version
 `)
 }
@@ -206,6 +217,10 @@ func envOr(key, def string) string {
 }
 
 func serve(args []string, stdout, stderr io.Writer) error {
+	return serveWithHandlerHook(args, stdout, stderr, nil)
+}
+
+func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(http.Handler)) error {
 	cfg, err := parseServe(args, stderr)
 	if err != nil {
 		return err
@@ -289,8 +304,16 @@ func serve(args []string, stdout, stderr io.Writer) error {
 	issuesReader := issues.NewReader(sqlite.NewIssuesStore(store))
 	kbReader := kb.NewReader(sqlite.NewKBStore(store))
 	linksReader := links.NewReader(sqlite.NewLinksStore(store))
+	limit := httpadapter.NewSignInLimiter()
+	control, err := startControl(cfg.dataDir, d, limit, log)
+	if err != nil {
+		log.Warn("local sign-in recovery unavailable", slog.String("error", err.Error()))
+	} else {
+		defer control.Close()
+	}
 	handler := httpadapter.New(httpadapter.Config{
-		Logger: log, Dispatcher: d, Org: orgReader, Seen: sink,
+		SignInLimiter: limit,
+		Logger:        log, Dispatcher: d, Org: orgReader, Seen: sink,
 		KB:       kbReader,
 		Issues:   issuesReader,
 		Links:    linksReader,
@@ -301,6 +324,9 @@ func serve(args []string, stdout, stderr io.Writer) error {
 			Used: sink, Version: version,
 		}),
 	})
+	if hook != nil {
+		hook(handler)
+	}
 	var eps []endpoint
 	attrs := []any{slog.String("version", version)}
 	if cfg.domain != "" {

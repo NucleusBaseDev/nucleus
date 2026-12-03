@@ -597,7 +597,7 @@ func (a *api) command(w nethttp.ResponseWriter, r *nethttp.Request) {
 			WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "username must be a string"))
 			return
 		}
-		userKey = "u:" + strings.ToLower(strings.TrimSpace(username))
+		userKey = "u:" + org.NormalizeUsername(username)
 		ipKey = "ip:" + clientIP(r)
 		if wait, ok := a.limit.reserve(a.now(), userKey, ipKey); !ok {
 			a.auditLimited(ctx)

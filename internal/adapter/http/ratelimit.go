@@ -1,10 +1,13 @@
 package http
 
 import (
+	"context"
 	"math"
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/NucleusBaseDev/nucleus/internal/org"
 )
 
 // Sign-in rate limiting (NFR-9, AD-33): in memory, per username and per
@@ -31,13 +34,44 @@ type limitEntry struct {
 	lastUsed    time.Time
 }
 
-type limiter struct {
+// SignInLimiter is shared by HTTP sign-in and the local recovery control.
+type SignInLimiter struct {
 	mu      sync.Mutex
 	keys    map[string]*limitEntry
 	maxKeys int
 }
 
-func newLimiter() *limiter { return &limiter{keys: map[string]*limitEntry{}, maxKeys: limitMaxKeys} }
+type limiter = SignInLimiter
+
+func NewSignInLimiter() *SignInLimiter {
+	return &SignInLimiter{keys: map[string]*limitEntry{}, maxKeys: limitMaxKeys}
+}
+func newLimiter() *limiter { return NewSignInLimiter() }
+
+// UnlockUsername clears failures and the lock, retaining every outstanding reservation.
+func (l *SignInLimiter) UnlockUsername(username string) {
+	l.UnlockUsernameBefore(context.Background(), username)
+}
+
+// UnlockUsernameBefore checks the request deadline under the limiter lock, so
+// a request waiting for that lock cannot clear it after the deadline expires.
+func (l *SignInLimiter) UnlockUsernameBefore(ctx context.Context, username string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if deadline, ok := ctx.Deadline(); ctx.Err() != nil || (ok && !time.Now().Before(deadline)) {
+		return false
+	}
+	key := "u:" + org.NormalizeUsername(username)
+	if e := l.keys[key]; e != nil {
+		if e.inFlight == 0 {
+			delete(l.keys, key)
+		} else {
+			e.failures = nil
+			e.lockedUntil = time.Time{}
+		}
+	}
+	return true
+}
 
 func (e *limitEntry) prune(now time.Time) {
 	kept := e.failures[:0]

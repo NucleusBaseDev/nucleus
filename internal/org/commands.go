@@ -17,6 +17,7 @@ func init() {
 	pipeline.Register(CmdSignIn, access.RolePublic, signIn)
 	pipeline.Register(CmdSignOut, access.RoleNone, signOut)
 	pipeline.Register(CmdRecordSignInLimited, access.RolePublic, recordSignInLimited)
+	pipeline.Register(CmdRecordLocalUnlock, access.RolePublic, recordLocalUnlock)
 	// v0 is root-only: creating an organization needs root until the
 	// create-organization permission exists (FR-11).
 	pipeline.Register(CmdCreateOrg, access.RoleRoot, createOrg)
@@ -238,7 +239,35 @@ func recordSignInLimited(context.Context, pipeline.Tx, access.Actor, *RecordSign
 	return nil, nil
 }
 
-func foldName(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+// NormalizeUsername is the shared sign-in and recovery key normalization.
+func NormalizeUsername(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+func foldName(s string) string          { return NormalizeUsername(s) }
+
+// RecordLocalUnlock verifies the account and commits its audit record before
+// the local control clears the in-memory limiter. Public adapters reject it.
+type RecordLocalUnlock struct {
+	instanceCmd
+	Username string `json:"username"`
+	user     User
+}
+
+func (c *RecordLocalUnlock) Action() string  { return CmdRecordLocalUnlock }
+func (c *RecordLocalUnlock) Audit() string   { return AuditLocalUnlock }
+func (c *RecordLocalUnlock) NoStoredResult() {}
+func (c *RecordLocalUnlock) AuditDetails() map[string]any {
+	return map[string]any{"userId": c.user.ID, "username": c.user.Username, "source": "local"}
+}
+func recordLocalUnlock(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *RecordLocalUnlock) (any, error) {
+	u, found, err := instancePort(tx).UserByUsername(ctx, foldName(c.Username))
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, pipeline.Errorf(pipeline.CodeNotFound, "account not found")
+	}
+	c.user = u
+	return nil, nil
+}
 
 // ---- org.SignOut ------------------------------------------------------------
 

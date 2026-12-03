@@ -86,3 +86,9 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-nucleus-open-issues.md`
   summary: A failed outbox clear on sign-out can leave an old queued command available for a later session to adopt.
   evidence: The baseline and current `CommandQueue.clear` both route the outbox clear through a persistence helper that catches write errors; a failed delete is therefore not propagated to the caller.
+- source_spec: `_bmad-output/implementation-artifacts/spec-ben-8-local-signin-unlock.md`
+  summary: Verify the recovery socket rejects a real local process running under a different UID.
+  evidence: Unverified medium if isolation fails; the UID authorization rule and same-user socket integration pass, but a second OS user is needed to exercise the kernel peer-credential boundary end to end.
+- source_spec: `_bmad-output/implementation-artifacts/spec-ben-8-local-signin-unlock.md`
+  summary: Verify the CLI rejects a real substitute server running under a different UID before sending a username.
+  evidence: Unverified medium if server identity checks fail; ownership checks and same-user cases are covered, but a second OS user is required for the different-UID integration.

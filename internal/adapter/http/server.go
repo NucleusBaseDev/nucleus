@@ -58,6 +58,8 @@ type Config struct {
 	// MCP serves /mcp behind the setup gate (internal/adapter/mcp, which
 	// authenticates by access token); optional.
 	MCP nethttp.Handler
+	// SignInLimiter shares sign-in state with the local recovery control.
+	SignInLimiter *SignInLimiter
 	// Now is the clock (tests); default time.Now.
 	Now func() time.Time
 }
@@ -253,7 +255,11 @@ addEventListener('message', function receive(event) {
 		if now == nil {
 			now = time.Now
 		}
-		a := &api{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links, history: cfg.History, settings: cfg.Settings, seen: cfg.Seen, log: log, now: now, limit: newLimiter()}
+		limit := cfg.SignInLimiter
+		if limit == nil {
+			limit = newLimiter()
+		}
+		a := &api{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links, history: cfg.History, settings: cfg.Settings, seen: cfg.Seen, log: log, now: now, limit: limit}
 		a.routes(mux)
 		h = a.gate(mux)
 	}

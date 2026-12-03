@@ -72,7 +72,7 @@ func WarmUp() { dummyHash() }
 // Internal reports whether a command is dispatched by the server only and
 // must never be accepted from an adapter.
 func Internal(name string) bool {
-	return name == CmdInitRootPassword || name == CmdRecordSignInLimited
+	return name == CmdInitRootPassword || name == CmdRecordSignInLimited || name == CmdRecordLocalUnlock
 }
 
 // SessionExpiredBefore returns the cut-offs at now: sessions created before
