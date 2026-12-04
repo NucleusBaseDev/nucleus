@@ -98,3 +98,11 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-ben-7-prepare-old-tree.md`
   summary: Verify reference visibility changes during old-tree preparation using actual revocable grants.
   evidence: Unverified medium if final access filtering fails; v0 lacks non-root grants, so a real grant-revocation integration test must wait for that feature.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-ben-7-efficient-flanking.md`
+  summary: Reduce flanking correction copying further for large documents with many corrections and long plain-text tails.
+  evidence: A fixture with 400 transitions and a 2 MiB tail still allocated approximately 146 MB in the bounded initial correction phase; this is an existing cost reduced but not eliminated by the change and remains within open issue BEN-7.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-ben-7-efficient-flanking.md`
+  summary: Verify correction-work CPU scaling with a deterministic processing-work check.
+  evidence: Unverified medium if a regression occurs; allocation checks and benchmarks exist, but operation-count instrumentation would detect repeated rescanning with little allocation.

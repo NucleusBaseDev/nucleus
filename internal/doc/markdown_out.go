@@ -592,39 +592,249 @@ type delimRun struct {
 
 func isPunctRune(r rune) bool { return unicode.IsPunct(r) || unicode.IsSymbol(r) }
 
+type flankingShift struct{ pos, delta int }
+
+func shiftDelimRun(run delimRun, shifts []flankingShift) delimRun {
+	for _, shift := range shifts {
+		if run.start > shift.pos {
+			run.start += shift.delta
+			run.end += shift.delta
+		}
+	}
+	return run
+}
+
 // fixFlanking makes every delimiter run open or close as intended. A run
 // between a word character and punctuation, as in `a**(b)**c`, cannot open
 // (or close) under CommonMark's flanking rules, so the word character
 // becomes a numeric character reference, which counts as punctuation.
 func fixFlanking(s string, runs []delimRun) string {
-	for {
-		pos, r, w := flankingFix(s, runs)
+	pos, r, width := flankingFix(s, runs)
+	if pos < 0 {
+		return s
+	}
+	// A few corrections do not justify indexing every delimiter group. Bound
+	// the number of whole-string rewrites so dense inputs still scale well.
+	const sparseLimit = 8
+	var shifts [sparseLimit]flankingShift
+	for count := 0; count < sparseLimit; count++ {
+		ref := fmt.Sprintf("&#%d;", r)
+		s = s[:pos] + ref + s[pos+width:]
+		shifts[count] = flankingShift{pos: pos, delta: len(ref) - width}
+		pos, r, width = flankingFixShifted(s, runs, shifts[:count+1])
 		if pos < 0 {
 			return s
 		}
+	}
+	shifted := make([]delimRun, len(runs))
+	for i, run := range runs {
+		shifted[i] = shiftDelimRun(run, shifts[:])
+	}
+	// Continue a bounded number of corrections on private offsets before
+	// allocating the dense index. This avoids a steep allocation increase for
+	// long documents with just over eight corrections; at the handoff the
+	// cumulative rewrite cost is already comparable to indexing the runs.
+	const denseHandoff = 256
+	for count := sparseLimit; count < denseHandoff; count++ {
 		ref := fmt.Sprintf("&#%d;", r)
-		s = s[:pos] + ref + s[pos+w:]
-		for i := range runs {
-			if runs[i].start > pos {
-				runs[i].start += len(ref) - w
-				runs[i].end += len(ref) - w
+		s = s[:pos] + ref + s[pos+width:]
+		for i := range shifted {
+			if shifted[i].start > pos {
+				shifted[i].start += len(ref) - width
+				shifted[i].end += len(ref) - width
 			}
 		}
+		pos, r, width = flankingFix(s, shifted)
+		if pos < 0 {
+			return s
+		}
+		if count+1 == 64 && flankingManyPending(s, shifted, 128) {
+			return fixFlankingDense(s, shifted)
+		}
 	}
+	return fixFlankingDense(s, shifted)
+}
+
+// flankingManyPending counts currently invalid groups only up to limit. It
+// selects the dense path early when another full rewrite is unlikely to help;
+// the hard handoff above bounds work even when neighbor effects hide fixes.
+func flankingManyPending(s string, runs []delimRun, limit int) bool {
+	for i := 0; i < len(runs); {
+		j := i + 1
+		for j < len(runs) && runs[j].start == runs[j-1].end && s[runs[j].start] == s[runs[i].start] {
+			j++
+		}
+		if pos, _, _ := flankingFix(s, runs[i:j]); pos >= 0 {
+			limit--
+			if limit == 0 {
+				return true
+			}
+		}
+		i = j
+	}
+	return false
+}
+
+func fixFlankingDense(s string, runs []delimRun) string {
+	type group struct {
+		start, end              int
+		needOpen, needClose     bool
+		before, after           rune
+		beforeWidth, afterWidth int
+	}
+	groups := make([]group, 0, len(runs))
+	adjacent := make(map[int][]int)
+	for i := 0; i < len(runs); i++ {
+		g := group{start: runs[i].start, end: runs[i].end, needOpen: runs[i].open, needClose: !runs[i].open}
+		for i+1 < len(runs) && runs[i+1].start == g.end && s[runs[i+1].start] == s[g.start] {
+			i++
+			g.end = runs[i].end
+			g.needOpen = g.needOpen || runs[i].open
+			g.needClose = g.needClose || !runs[i].open
+		}
+		g.before, g.beforeWidth = utf8.DecodeLastRuneInString(s[:g.start])
+		g.after, g.afterWidth = utf8.DecodeRuneInString(s[g.end:])
+		idx := len(groups)
+		groups = append(groups, g)
+		if g.beforeWidth > 0 {
+			p := g.start - g.beforeWidth
+			adjacent[p] = append(adjacent[p], idx)
+		}
+		if g.afterWidth > 0 {
+			adjacent[g.end] = append(adjacent[g.end], idx)
+		}
+	}
+	if len(groups) == 0 {
+		return s
+	}
+	type escape struct {
+		r     rune
+		width int
+	}
+	escaped := make(map[int]escape)
+	queue := make([]int, len(groups))
+	queued := make([]bool, len(groups))
+	for i := range queue {
+		queue[i] = i
+		queued[i] = true
+	}
+	push := func(i int) {
+		if queued[i] {
+			return
+		}
+		queued[i] = true
+		queue = append(queue, i)
+		for j := len(queue) - 1; j > 0; {
+			p := (j - 1) / 2
+			if queue[p] <= queue[j] {
+				break
+			}
+			queue[p], queue[j] = queue[j], queue[p]
+			j = p
+		}
+	}
+	pop := func() int {
+		x := queue[0]
+		last := queue[len(queue)-1]
+		queue = queue[:len(queue)-1]
+		if len(queue) > 0 {
+			queue[0] = last
+			for i := 0; ; {
+				j := i*2 + 1
+				if j >= len(queue) {
+					break
+				}
+				if j+1 < len(queue) && queue[j+1] < queue[j] {
+					j++
+				}
+				if queue[i] <= queue[j] {
+					break
+				}
+				queue[i], queue[j] = queue[j], queue[i]
+				i = j
+			}
+		}
+		queued[x] = false
+		return x
+	}
+	for len(queue) > 0 {
+		i := pop()
+		g := groups[i]
+		before, after := g.before, g.after
+		if _, ok := escaped[g.start-g.beforeWidth]; ok && g.beforeWidth > 0 {
+			before = ';'
+		}
+		if _, ok := escaped[g.end]; ok && g.afterWidth > 0 {
+			after = '&'
+		}
+		bs := g.beforeWidth == 0 || unicode.IsSpace(before)
+		as := g.afterWidth == 0 || unicode.IsSpace(after)
+		bp, ap := isPunctRune(before), isPunctRune(after)
+		left := !as && (!ap || bs || bp)
+		right := !bs && (!bp || as || ap)
+		if s[g.start] == '_' {
+			left, right = left && (!right || bp), right && (!left || ap)
+		}
+		pos := -1
+		var r rune
+		var width int
+		switch {
+		case g.needClose && !right && !as && !ap:
+			pos, r, width = g.end, g.after, g.afterWidth
+		case g.needOpen && !left && !bs && !bp:
+			pos, r, width = g.start-g.beforeWidth, g.before, g.beforeWidth
+		}
+		if pos < 0 {
+			continue
+		}
+		if _, ok := escaped[pos]; ok {
+			// An escaped boundary is punctuation, so a valid delimiter group
+			// cannot request it again. Keep processing bounded if it does.
+			continue
+		}
+		escaped[pos] = escape{r, width}
+		for _, j := range adjacent[pos] {
+			push(j)
+		}
+	}
+	if len(escaped) == 0 {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		if e, ok := escaped[i]; ok {
+			fmt.Fprintf(&b, "&#%d;", e.r)
+			i += e.width
+		} else {
+			b.WriteByte(s[i])
+			i++
+		}
+	}
+	return b.String()
 }
 
 // flankingFix finds the first word character that keeps a delimiter run
 // from opening or closing, or returns pos -1.
 func flankingFix(s string, runs []delimRun) (pos int, r rune, w int) {
+	return flankingFixShifted(s, runs, nil)
+}
+
+func flankingFixShifted(s string, runs []delimRun, shifts []flankingShift) (pos int, r rune, w int) {
 	for i := 0; i < len(runs); i++ {
 		// Contiguous runs of one character form one delimiter run.
-		g := runs[i]
+		g := shiftDelimRun(runs[i], shifts)
 		needOpen, needClose := g.open, !g.open
-		for i+1 < len(runs) && runs[i+1].start == g.end && s[runs[i+1].start] == s[g.start] {
+		// Corrections occur outside delimiter runs and only expand text, so
+		// originally nonadjacent runs cannot become adjacent after shifting.
+		for i+1 < len(runs) && runs[i+1].start == runs[i].end {
+			next := shiftDelimRun(runs[i+1], shifts)
+			if next.start != g.end || s[next.start] != s[g.start] {
+				break
+			}
 			i++
-			g.end = runs[i].end
-			needOpen = needOpen || runs[i].open
-			needClose = needClose || !runs[i].open
+			g.end = next.end
+			needOpen = needOpen || next.open
+			needClose = needClose || !next.open
 		}
 		before, bw := utf8.DecodeLastRuneInString(s[:g.start])
 		after, aw := utf8.DecodeRuneInString(s[g.end:])
