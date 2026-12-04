@@ -22,8 +22,6 @@ jobs:
     timeout-minutes: 30
     env:
       CI: "true"
-      # Fresh runners need Chromium's system libraries too.
-      PLAYWRIGHT_INSTALL_FLAGS: --with-deps
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,17 +46,57 @@ jobs:
       - name: Build
         run: make build
 
+  # One job per engine: four browser projects on one runner took the whole
+  # time limit and left timing checks starved of CPU.
+  e2e:
+    name: e2e (${{ matrix.engine }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+            projects: desktop phone-touch
+          - engine: firefox
+            projects: firefox
+          - engine: webkit
+            projects: webkit
+    env:
+      CI: "true"
+      # Fresh runners need the browsers' system libraries too.
+      PLAYWRIGHT_INSTALL_FLAGS: --with-deps
+      E2E_BROWSERS: ${{ matrix.engine }}
+      E2E_PROJECTS: ${{ matrix.projects }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # git describe stamps the version
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build
+        run: make build
+
       # Latency tests, once they exist, run here as coarse regression guards
       # only; the latency exceptions register comes from the reference host
-      # (AD-26). make e2e needs the binary from the Build step.
-      - name: Playwright (desktop + phone-touch)
+      # (AD-26).
+      - name: Playwright (${{ matrix.projects }})
         run: make e2e
 
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.engine }}
           path: |
             playwright-report/
             test-results/playwright/

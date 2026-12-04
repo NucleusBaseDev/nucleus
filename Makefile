@@ -6,6 +6,10 @@ GO      ?= go
 NPM     ?= npm
 # Extra flags for `playwright install`; CI and fresh Linux hosts set --with-deps.
 PLAYWRIGHT_INSTALL_FLAGS ?=
+# Which Playwright projects `make e2e` runs (empty: all of them) and the
+# browsers they need; CI runs one engine per job.
+E2E_PROJECTS ?=
+E2E_BROWSERS ?= chromium firefox webkit
 DIST    := internal/adapter/http/dist
 BIN     := bin/nucleus
 
@@ -43,5 +47,5 @@ lint: web/node_modules/.package-lock.json
 # `make build`.
 e2e: web/node_modules/.package-lock.json
 	@test -x $(BIN) || { echo "$(BIN) missing: run make build first"; exit 1; }
-	cd web && npx playwright install $(PLAYWRIGHT_INSTALL_FLAGS) chromium firefox webkit
-	cd web && npx playwright test
+	cd web && npx playwright install $(PLAYWRIGHT_INSTALL_FLAGS) $(E2E_BROWSERS)
+	cd web && npx playwright test $(addprefix --project=,$(E2E_PROJECTS))

@@ -429,7 +429,7 @@ Once the site checks out, remove both with `sudo rm -rf /var/lib/nucleus.old /tm
 | `make lint` | `go mod tidy -diff`, `go vet`, gofmt, oxlint, stylelint, TypeScript |
 | `make test` | Go tests (including the architecture conformance test) and vitest |
 | `make build` | web build, then a static `CGO_ENABLED=0` binary |
-| `make e2e` | Playwright against the binary from `make build`, in `desktop`, `phone-touch`, `firefox` and `webkit` projects |
+| `make e2e` | Playwright against the binary from `make build`, in `desktop`, `phone-touch`, `firefox` and `webkit` projects (`E2E_PROJECTS="firefox" E2E_BROWSERS=firefox` picks some; CI runs one engine per job) |
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four on
 every push to `main` and every pull request.
