@@ -23,6 +23,7 @@ const fixture = vi.hoisted(() => {
 
 vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: { id: 'i1', projectId: 'p1' }, isPending: false, isFetching: false, isError: false, refetch: vi.fn() }) }))
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => fixture.navigate }))
+vi.mock('../../data/access', () => ({ useCanDecided: () => true }))
 vi.mock('../../data/issuesHooks', () => ({
   useIssues: () => fixture.issues,
   useIssuesVersion: () => 0,

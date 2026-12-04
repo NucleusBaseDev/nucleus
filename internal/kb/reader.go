@@ -29,13 +29,16 @@ type Tree struct {
 // home returns the workspace's Home folder id; false when its KB is not
 // readable.
 func (r *Reader) home(ctx context.Context, a access.Actor, orgID, workspaceID string) (string, bool, error) {
-	if !isUUIDv7(orgID) || !isUUIDv7(workspaceID) ||
-		!access.CanRead(a, access.Target{Kind: "workspace", ID: workspaceID, OrgID: orgID}) {
+	if !isUUIDv7(orgID) || !isUUIDv7(workspaceID) {
 		return "", false, nil
 	}
 	enabled, home, found, err := r.store.Workspace(ctx, orgID, workspaceID)
 	if err != nil || !found || !enabled || home == "" {
 		return "", false, err
+	}
+	// Authorized on Home, so a grant on the KB alone reads it (FR-10).
+	if !access.CanRead(a, access.Target{Kind: KindFolder, ID: home, OrgID: orgID}) {
+		return "", false, nil
 	}
 	return home, true, nil
 }
@@ -218,10 +221,10 @@ func (r *Reader) ListFolder(ctx context.Context, a access.Actor, orgID, folderID
 			folders, out.More = folders[:n], true
 		}
 		read = len(folders)
+		// Grants stop at the KB (no folder or page grants, FR-10), so a
+		// readable folder's children are readable too.
 		for _, c := range folders {
-			if access.CanRead(a, access.Target{Kind: KindFolder, ID: c.ID, OrgID: orgID}) {
-				out.Folders = append(out.Folders, FolderInfo{Folder: c, EffectiveTag: inherit(c.Tag, f.EffectiveTag)})
-			}
+			out.Folders = append(out.Folders, FolderInfo{Folder: c, EffectiveTag: inherit(c.Tag, f.EffectiveTag)})
 		}
 	}
 	if out.More {
@@ -240,9 +243,7 @@ func (r *Reader) ListFolder(ctx context.Context, a access.Actor, orgID, folderID
 		pages, out.More = pages[:left], true
 	}
 	for _, c := range pages {
-		if access.CanRead(a, access.Target{Kind: KindPage, ID: c.ID, OrgID: orgID}) {
-			out.Pages = append(out.Pages, PageInfo{PageMeta: c.PageMeta, EffectiveTag: inherit(c.Tag, f.EffectiveTag)})
-		}
+		out.Pages = append(out.Pages, PageInfo{PageMeta: c.PageMeta, EffectiveTag: inherit(c.Tag, f.EffectiveTag)})
 	}
 	return out, true, nil
 }
@@ -289,10 +290,8 @@ func (r *Reader) FolderPages(ctx context.Context, a access.Actor, orgID, folderI
 	if len(pages) > n {
 		pages, out.More = pages[:n], true
 	}
+	// A readable folder's pages are readable (grants stop at the KB).
 	for _, p := range pages {
-		if !access.CanRead(a, access.Target{Kind: KindPage, ID: p.ID, OrgID: orgID}) {
-			continue
-		}
 		t, err := pageText(p, inherit(p.Tag, f.EffectiveTag))
 		if err != nil {
 			return FolderText{}, false, err

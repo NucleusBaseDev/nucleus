@@ -10,6 +10,8 @@ import {
 } from '@tanstack/react-router'
 import { orgsQuery, sessionQuery } from './data/queries'
 import { LoginPage } from './features/auth/Login'
+import { MembersScreen } from './features/settings/MembersScreen'
+import { UsersScreen } from './features/settings/UsersScreen'
 import { NoOrg } from './features/auth/NoOrg'
 import { Wizard } from './features/auth/Wizard'
 import { IssueScreen } from './features/issues/IssueScreen'
@@ -130,6 +132,35 @@ const tokensRoute = createRoute({
   },
 })
 
+// Instance settings › Users (root and admins) and the organization's Members.
+const usersRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/settings/users',
+  validateSearch: (s: Record<string, unknown>): { org?: string } => (typeof s.org === 'string' ? { org: s.org } : {}),
+  component: function UsersRoute() {
+    const { org } = usersRoute.useSearch()
+    return (
+      <SettingsFrame orgId={org}>
+        <UsersScreen />
+      </SettingsFrame>
+    )
+  },
+})
+
+const membersRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/settings/members',
+  validateSearch: (s: Record<string, unknown>): { org?: string } => (typeof s.org === 'string' ? { org: s.org } : {}),
+  component: function MembersRoute() {
+    const { org } = membersRoute.useSearch()
+    return (
+      <SettingsFrame orgId={org}>
+        <MembersScreen orgId={org} />
+      </SettingsFrame>
+    )
+  },
+})
+
 const accessibilityRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/settings/accessibility',
@@ -202,6 +233,8 @@ const routeTree = rootRoute.addChildren([
     shellRoute.addChildren([indexRoute]),
     editorRoute,
     tokensRoute,
+    usersRoute,
+    membersRoute,
     accessibilityRoute,
     orgRoute.addChildren([orgIndexRoute, pageRoute, projectRoute, issueRoute]),
   ]),

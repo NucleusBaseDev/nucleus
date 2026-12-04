@@ -491,3 +491,22 @@ func TestServeAllFailsWhenAnEndpointDies(t *testing.T) {
 		t.Fatal("the other endpoint is still listening")
 	}
 }
+
+func TestParseServeTrustedProxies(t *testing.T) {
+	t.Setenv("NUCLEUS_TRUSTED_PROXIES", "")
+	c, err := parseServe(nil, &bytes.Buffer{})
+	if err != nil || c.trustedProxies != nil {
+		t.Fatalf("default = %v %v, want off", c.trustedProxies, err)
+	}
+	t.Setenv("NUCLEUS_TRUSTED_PROXIES", "127.0.0.1/32")
+	if c, err = parseServe(nil, &bytes.Buffer{}); err != nil || c.trustedProxies.String() != "127.0.0.1/32" {
+		t.Fatalf("env = %v %v", c.trustedProxies, err)
+	}
+	// The flag wins over the environment.
+	if c, err = parseServe([]string{"--trusted-proxies", "10.0.0.0/8"}, &bytes.Buffer{}); err != nil || c.trustedProxies.String() != "10.0.0.0/8" {
+		t.Fatalf("flag = %v %v", c.trustedProxies, err)
+	}
+	if _, err := parseServe([]string{"--trusted-proxies", "nope"}, &bytes.Buffer{}); err == nil {
+		t.Fatal("bad proxy list accepted")
+	}
+}

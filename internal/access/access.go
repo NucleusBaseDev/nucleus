@@ -1,9 +1,16 @@
 // Package access resolves permissions (AD-4, AD-5). It is the only place that
 // decides whether an actor may perform an action on a target.
 //
-// v0 is root-only: the root bypass is real, grants arrive with a later
-// accounts story. Until then every non-root actor has no role anywhere.
+// Roles come from grants (instance.db), loaded with the actor on every
+// request and never cached across requests. A grant on an organization,
+// workspace, project or KB covers everything inside it; the highest grant on
+// the target or an ancestor wins, and grants only add access.
 package access
+
+import (
+	"slices"
+	"sync"
+)
 
 // Role is the role an actor holds on a resource, or the minimum role an
 // action requires. Roles are ordered: None < ReadOnly < Editor < Admin < Root.
@@ -21,6 +28,20 @@ const (
 	// RoleRoot is only ever a minimum role: actions only root may perform.
 	RoleRoot
 )
+
+// ParseRole reads a grantable role's registry spelling: admin, editor or
+// read_only. Anything else is false.
+func ParseRole(s string) (Role, bool) {
+	switch s {
+	case "admin":
+		return RoleAdmin, true
+	case "editor":
+		return RoleEditor, true
+	case "read_only":
+		return RoleReadOnly, true
+	}
+	return RoleNone, false
+}
 
 // String returns the registry spelling of the role.
 func (r Role) String() string {
@@ -61,6 +82,94 @@ type Actor struct {
 	// Client is the agent's client name (MCP clientInfo, else the token
 	// name); empty for users.
 	Client string
+
+	// grants are the user's grants, read for this request. A pointer keeps
+	// Actor comparable.
+	grants *grantSet
+}
+
+// Grant is one role a user holds on a resource of an organization. Kind is
+// "org", "workspace", "project" or "kb".
+type Grant struct {
+	OrgID string
+	Kind  string
+	ID    string
+	Role  Role
+}
+
+// Ref names one resource in an organization.
+type Ref struct {
+	Kind string
+	ID   string
+}
+
+// Ancestry finds the grant-bearing containers of a resource in its org file
+// (AD-4 resource graph): the workspace, project or KB it is or lies in.
+// found is false when the resource does not exist. Grants on trashed or
+// missing containers never apply, so those are left out.
+type Ancestry interface {
+	Containers(orgID, kind, id string) (refs []Ref, found bool, err error)
+}
+
+// grantSet is the request's grants plus a per-request memo of container
+// lookups (the memo never outlives the request's actor).
+type grantSet struct {
+	grants []Grant
+	anc    Ancestry
+
+	mu   sync.Mutex
+	memo map[Target]containers
+}
+
+type containers struct {
+	refs  []Ref
+	found bool
+}
+
+// WithGrants returns the actor holding grants, resolving targets through
+// anc. Build it per request (AD-4).
+func (a Actor) WithGrants(grants []Grant, anc Ancestry) Actor {
+	a.grants = &grantSet{grants: slices.Clone(grants), anc: anc}
+	return a
+}
+
+// Grants returns the actor's grants.
+func (a Actor) Grants() []Grant {
+	if a.grants == nil {
+		return nil
+	}
+	return slices.Clone(a.grants.grants)
+}
+
+// containersOf resolves target's containers once per request. A failed
+// lookup grants nothing, is not remembered, and reports ok false.
+func (g *grantSet) containersOf(t Target) containers {
+	c, _ := g.lookup(t)
+	return c
+}
+
+func (g *grantSet) lookup(t Target) (containers, bool) {
+	g.mu.Lock()
+	c, ok := g.memo[t]
+	g.mu.Unlock()
+	if ok {
+		return c, true
+	}
+	if g.anc == nil {
+		return containers{}, true
+	}
+	refs, found, err := g.anc.Containers(t.OrgID, t.Kind, t.ID)
+	if err != nil {
+		return containers{}, false
+	}
+	c = containers{refs: refs, found: found}
+	g.mu.Lock()
+	if g.memo == nil {
+		g.memo = map[Target]containers{}
+	}
+	g.memo[t] = c
+	g.mu.Unlock()
+	return c, true
 }
 
 // Label is how the actor's changes are attributed: "User" for users and
@@ -95,10 +204,14 @@ func UserActor(userID string) Actor { return Actor{UserID: userID, Kind: KindUse
 // IsAnonymous reports whether the actor has no session or token.
 func (a Actor) IsAnonymous() bool { return a.Kind == KindAnonymous || a.UserID == "" }
 
+// KindAccounts is the target of user-account actions (create a user, list
+// users): root and the admins of any resource administer accounts (FR-8).
+const KindAccounts = "accounts"
+
 // Target is the resource an action is authorized against.
 type Target struct {
-	// Kind is the resource kind: "instance", "org", "workspace", "project",
-	// "kb", "folder", "page", "issue", "comment".
+	// Kind is the resource kind: "instance", "accounts", "org", "workspace",
+	// "project", "kb", "folder", "page", "issue", "comment".
 	Kind string
 	ID   string
 	// OrgID is the organization the target lives in; empty for instance targets.
@@ -114,14 +227,145 @@ type Action struct {
 
 // RoleOn returns the actor's role on the target: the highest grant on the
 // target or an ancestor. Root is Admin everywhere (AD-5).
-func RoleOn(actor Actor, _ Target) Role {
+func RoleOn(actor Actor, t Target) Role {
+	r, _ := roleOn(actor, t)
+	return r
+}
+
+// roleOn is RoleOn; sure is false when a container lookup failed, so the
+// answer may be lower than the actor's real role.
+func roleOn(actor Actor, t Target) (Role, bool) {
 	if actor.IsAnonymous() {
-		return RoleNone
+		return RoleNone, true
 	}
 	if actor.Root {
-		return RoleAdmin
+		return RoleAdmin, true
 	}
-	return RoleNone
+	g := actor.grants
+	if t.Kind == KindAccounts {
+		// Any admin of a live resource administers accounts; anyone else
+		// may know they exist.
+		if g != nil {
+			for _, gr := range g.grants {
+				if gr.Role == RoleAdmin && g.live(gr) {
+					return RoleAdmin, true
+				}
+			}
+		}
+		return RoleReadOnly, true
+	}
+	if g == nil || len(g.grants) == 0 || t.OrgID == "" {
+		return RoleNone, true
+	}
+	best := RoleNone
+	deeper := false
+	for _, gr := range g.grants {
+		if gr.OrgID != t.OrgID {
+			continue
+		}
+		if gr.Kind == "org" {
+			best = max(best, gr.Role)
+		} else {
+			deeper = true
+		}
+	}
+	if !deeper || best == RoleAdmin || t.Kind == "org" {
+		return best, true
+	}
+	c, ok := g.lookup(t)
+	if !c.found {
+		return best, ok
+	}
+	for _, gr := range g.grants {
+		if gr.OrgID != t.OrgID || gr.Kind == "org" || gr.Role <= best {
+			continue
+		}
+		if slices.Contains(c.refs, Ref{Kind: gr.Kind, ID: gr.ID}) {
+			best = gr.Role
+		}
+	}
+	return best, true
+}
+
+// ReadDecided is CanRead plus whether the answer is certain: sure is false
+// when a lookup failed, so a caller must not remember a refusal.
+func ReadDecided(actor Actor, t Target) (readable, sure bool) {
+	if actor.IsAnonymous() {
+		return false, true
+	}
+	r, sure := roleOn(actor, t)
+	return r >= RoleReadOnly, sure
+}
+
+// Visible reports whether the actor may know the container exists (AD-4):
+// it holds a role on it or on any container inside it. A visible container
+// exposes its name, never its content or members.
+func Visible(actor Actor, t Target) bool {
+	if CanRead(actor, t) {
+		return true
+	}
+	g := actor.grants
+	if actor.IsAnonymous() || g == nil || t.OrgID == "" {
+		return false
+	}
+	for _, gr := range g.grants {
+		// Only a grant on a live resource reveals its containers.
+		if gr.OrgID != t.OrgID || !g.live(gr) {
+			continue
+		}
+		if t.Kind == "org" {
+			return true
+		}
+		if gr.Kind == "org" {
+			continue
+		}
+		c := g.containersOf(Target{Kind: gr.Kind, ID: gr.ID, OrgID: gr.OrgID})
+		if slices.Contains(c.refs, Ref{Kind: t.Kind, ID: t.ID}) {
+			return true
+		}
+	}
+	return false
+}
+
+// live reports whether a grant's resource exists and is not trashed. An org
+// grant is read only for an active organization, so it is live; any other
+// grant is live when its resource is found and is one of its own containers
+// (a trashed project resolves without itself).
+func (g *grantSet) live(gr Grant) bool {
+	if gr.Kind == "org" {
+		return true
+	}
+	c := g.containersOf(Target{Kind: gr.Kind, ID: gr.ID, OrgID: gr.OrgID})
+	return c.found && slices.Contains(c.refs, Ref{Kind: gr.Kind, ID: gr.ID})
+}
+
+// LiveGrants returns the actor's grants whose resources are live: the ones
+// access counts (AD-4: grants on missing or trashed resources are ignored).
+func (a Actor) LiveGrants() []Grant {
+	if a.grants == nil {
+		return nil
+	}
+	var out []Grant
+	for _, gr := range a.grants.grants {
+		if a.grants.live(gr) {
+			out = append(out, gr)
+		}
+	}
+	return out
+}
+
+// CanGrant reports whether the actor may grant (or revoke) role on the
+// target: they administer it, and never above their own role (FR-10).
+// Editors and read-only users grant nothing.
+func CanGrant(actor Actor, t Target, role Role) bool {
+	own := RoleOn(actor, t)
+	return own >= RoleAdmin && role >= RoleReadOnly && role <= own
+}
+
+// ManagesAccounts reports whether the actor may create users and list
+// accounts: root, or an admin of any resource (FR-8).
+func ManagesAccounts(actor Actor) bool {
+	return RoleOn(actor, Target{Kind: KindAccounts}) >= RoleAdmin
 }
 
 // Can reports whether the actor may perform the action on the target.

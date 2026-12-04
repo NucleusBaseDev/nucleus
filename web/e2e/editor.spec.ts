@@ -1,5 +1,5 @@
 import type { Locator } from '@playwright/test'
-import { expect, test, type Page } from './test.ts'
+import { expect, test, type Page, skipIn } from './test.ts'
 import { BLOCK_ID_RE, blockIds, focusEnd, openEditor, savedDoc, slash, textOf, type Doc, type Node } from './editor-helpers.ts'
 import { SAMPLE_DOC } from './sample-doc.ts'
 import { enterEdit } from './kb-helpers.ts'
@@ -139,6 +139,7 @@ test.describe('editor', () => {
   })
 
   test('read-only HTML previews fit content independently as it changes and reflows', async ({ page }) => {
+    skipIn(page, 'firefox', 'the test builds a MessageEvent whose source is a sandboxed frame, which Firefox rejects (test-tool limit)')
     const long = `<style>body{margin:17px} #content{height:900px} #overflow{position:absolute;top:1050px;height:70px} @media(max-width:400px){#content{height:1300px}}</style><button id="toggle" onclick="document.querySelector('#content').style.height='40px';document.querySelector('#overflow').remove();document.querySelector('#late').remove()">Shrink</button><div id="content"></div><div id="overflow">Bottom</div><script>setTimeout(()=>{const p=document.createElement('p');p.id='late';p.style.height='1500px';document.body.appendChild(p)},500)</script>`
     const short = '<p style="width:2000px">Short preview</p>'
     const editor = await openEditor(page, doc(...[long, short].map((text) => ({ type: 'htmlBlock', content: [{ type: 'text', text }] }))))
@@ -746,6 +747,7 @@ test.describe('editor', () => {
   })
 
   test('split and pasted blocks get fresh, unique UUIDv7 ids', async ({ page }) => {
+    skipIn(page, 'firefox', 'synthetic paste events carry no clipboardData in Firefox (test-tool limit)')
     const editor = await openEditor(page, doc(para('hello world')))
     await editor.locator('p').click()
     await page.keyboard.press('ControlOrMeta+End')
@@ -768,6 +770,7 @@ test.describe('editor', () => {
   })
 
   test('a pasted YouTube link in an empty line becomes an embed', async ({ page }) => {
+    skipIn(page, 'firefox', 'synthetic paste events carry no clipboardData in Firefox (test-tool limit)')
     const editor = await openEditor(page)
     await focusEnd(page)
     await editor.evaluate((el) => {
@@ -823,6 +826,7 @@ test.describe('editor', () => {
   })
 
   test('a video link pasted into a list item or after text stays a link', async ({ page }) => {
+    skipIn(page, 'firefox', 'synthetic paste events carry no clipboardData in Firefox (test-tool limit)')
     const url = 'https://youtu.be/dQw4w9WgXcQ'
     const paste = (text: string) =>
       page.getByTestId('editor').evaluate((el, t) => {

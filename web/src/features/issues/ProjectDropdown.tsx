@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { DropdownMenu } from 'radix-ui'
 import { useRef, useState } from 'react'
+import { useCan } from '../../data/access'
 import { newId } from '../../data/client'
 import { useIssues, useIssuesVersion, useOrgProjects } from '../../data/issuesHooks'
 import { CheckIcon, ChevronDownIcon, PlusIcon } from '../../ui/icons'
@@ -28,6 +29,8 @@ export function ProjectDropdown() {
   // The next project's id, so "New project" previews the color it will get.
   const [nextId, setNextId] = useState(newId)
   const openDialog = useRef(false)
+  // Creating a project takes Admin on the workspace (FR-10).
+  const canCreate = useCan(orgId, { workspaceId: ws.id }, 'admin')
 
   return (
     <>
@@ -79,12 +82,14 @@ export function ProjectDropdown() {
               </DropdownMenu.Item>
             ))}
             </div>
-            {projects.length > 0 && <DropdownMenu.Separator className="menu-sep" />}
-            <DropdownMenu.Item className="menu-item project-item" onSelect={() => (openDialog.current = true)} data-testid="new-project">
-              <ProjectTile projectId={nextId} size={18} dashed />
-              <span className="project-item-name">New project</span>
-              <PlusIcon size={14} />
-            </DropdownMenu.Item>
+            {canCreate && projects.length > 0 && <DropdownMenu.Separator className="menu-sep" />}
+            {canCreate && (
+              <DropdownMenu.Item className="menu-item project-item" onSelect={() => (openDialog.current = true)} data-testid="new-project">
+                <ProjectTile projectId={nextId} size={18} dashed />
+                <span className="project-item-name">New project</span>
+                <PlusIcon size={14} />
+              </DropdownMenu.Item>
+            )}
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>

@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { useCan } from '../../data/access'
 import { ApiError } from '../../data/client'
 import { titleProblem, type IssueRow, type ProjectRow } from '../../data/issues'
 import { useIssueList, useIssues, useIssuesVersion } from '../../data/issuesHooks'
@@ -42,6 +43,8 @@ function ProjectList({ project }: { project: ProjectRow }) {
   const issues = useIssues()
   useIssuesVersion()
   const { query, model, project: row } = useIssueList(orgId, project.id)
+  // Read-only: no quick add and no status menus (FR-10).
+  const canEdit = useCan(orgId, { workspaceId: project.workspaceId, projectId: project.id })
   const heading = useRef<HTMLHeadingElement>(null)
   const quickAdd = useRef<HTMLInputElement>(null)
   const pendingStep = useRef<{ origin: HTMLElement; delta: number } | null>(null)
@@ -166,7 +169,7 @@ function ProjectList({ project }: { project: ProjectRow }) {
           {p.name}
         </h1>
       </header>
-      <QuickAdd ref={quickAdd} project={p} />
+      {canEdit && <QuickAdd ref={quickAdd} project={p} />}
       {!model ? (
         <BrandedLoader />
       ) : (
@@ -181,7 +184,7 @@ function ProjectList({ project }: { project: ProjectRow }) {
               {g.issues.length > 0 && (
                 <ul className="issue-rows">
                   {g.issues.map((i) => (
-                    <IssueListRow key={i.id} issue={i} project={p} error={errors[i.id]} onStatus={() => setErrors((m) => without(m, i.id))} />
+                    <IssueListRow key={i.id} issue={i} project={p} canEdit={canEdit} error={errors[i.id]} onStatus={() => setErrors((m) => without(m, i.id))} />
                   ))}
                 </ul>
               )}
@@ -269,7 +272,7 @@ function QuickAdd({ ref, project }: { ref: RefObject<HTMLInputElement | null>; p
   )
 }
 
-function IssueListRow({ issue, project, error, onStatus }: { issue: IssueRow; project: ProjectRow; error?: string; onStatus: () => void }) {
+function IssueListRow({ issue, project, canEdit, error, onStatus }: { issue: IssueRow; project: ProjectRow; canEdit: boolean; error?: string; onStatus: () => void }) {
   const { orgId } = useKbContext()
   const issues = useIssues()
   const celebrate = useCelebrating(issue.id)
@@ -307,7 +310,12 @@ function IssueListRow({ issue, project, error, onStatus }: { issue: IssueRow; pr
       data-testid="issue-row"
     >
       <div className="issue-row-line">
-        {status && project.statuses && (
+        {status && !canEdit && (
+          <span className="status-btn" data-testid="status-readonly" role="img" aria-label={`Status: ${status.name}`}>
+            <StatusIcon category={status.category} label={null} />
+          </span>
+        )}
+        {status && canEdit && project.statuses && (
           <StatusMenu
             triggerProps={{ className: 'status-btn', 'data-celebrate': celebrate ? '' : undefined, 'aria-label': `Status: ${status.name}, change status`, 'data-testid': 'status-button' }}
             statuses={project.statuses}

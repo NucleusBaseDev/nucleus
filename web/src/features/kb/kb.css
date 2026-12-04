@@ -821,13 +821,6 @@
   text-align: center;
 }
 
-.empty-state-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-3);
-  justify-content: center;
-}
-
 @media (width < 600px) {
   .page-title {
     font-size: var(--type-display-phone-size);

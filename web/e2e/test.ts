@@ -40,3 +40,20 @@ export const test = base.extend<{ cspGuard: void }>({
 
 export { expect } from '@playwright/test'
 export type { APIRequestContext, Page } from '@playwright/test'
+
+/**
+ * Skips the rest of a test outside Chromium (FEN-32). Use it only for
+ * Chromium-only APIs (CDP, clipboard permissions, Chromium's keepalive and
+ * beforeunload behaviour, the latency budget), with the reason.
+ */
+export function chromiumOnly(page: Page, reason: string) {
+  base.skip(page.context().browser()?.browserType().name() !== 'chromium', `Chromium only: ${reason}`)
+}
+
+/**
+ * Skips the rest of a test in one engine (FEN-32), naming why: a test-tool
+ * limit there, or a recorded engine difference still open.
+ */
+export function skipIn(page: Page, engine: 'firefox' | 'webkit', reason: string) {
+  base.skip(page.context().browser()?.browserType().name() === engine, `${engine}: ${reason}`)
+}

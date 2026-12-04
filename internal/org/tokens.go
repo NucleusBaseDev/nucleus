@@ -67,6 +67,10 @@ type TokenInfo struct {
 	Username    string
 	Root        bool
 	Deactivated bool
+	// Grants are the user's grants, read with the token (AD-4): an agent
+	// never does more than its user.
+	Grants   []Grant
+	Ancestry Ancestry
 }
 
 // Valid reports whether the token may be used: not revoked and its user
@@ -83,6 +87,9 @@ func (t TokenInfo) Actor(client string) access.Actor {
 	}
 	a := access.AgentActor(t.UserID, t.Username, c)
 	a.Root = t.Root
+	if !t.Root {
+		a = a.WithGrants(t.Grants, t.Ancestry)
+	}
 	return a
 }
 

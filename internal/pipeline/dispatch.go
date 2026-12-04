@@ -36,7 +36,10 @@ type accessAuthorizer struct{}
 func (accessAuthorizer) Can(a access.Actor, act access.Action, t access.Target) bool {
 	return access.Can(a, act, t)
 }
-func (accessAuthorizer) CanRead(a access.Actor, t access.Target) bool { return access.CanRead(a, t) }
+
+// CanRead decides forbidden versus not_found: a target the actor can read,
+// or a container they can see (a role inside it), is `forbidden`.
+func (accessAuthorizer) CanRead(a access.Actor, t access.Target) bool { return access.Visible(a, t) }
 
 // Dispatcher runs every write (AD-1).
 type Dispatcher struct {
@@ -98,7 +101,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 	if !ok {
 		return nil, Errorf(CodeValidation, "unknown command %q", env.Name)
 	}
-	cmd, err := e.decode(env.Payload)
+	cmd, err := decodePrecomputed(e, env.Payload, env.Actor)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +137,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 	if probe && err == errPreparationRequired {
 		// The probe rolled back before entering the parser. Re-decode the command
 		// to discard any transient handler state accumulated by the probe.
-		cmd, err = e.decode(env.Payload)
+		cmd, err = decodePrecomputed(e, env.Payload, env.Actor)
 		if err != nil {
 			return nil, err
 		}
@@ -156,7 +159,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 				return result, err
 			}
 			// The second probe may have changed transient command state too.
-			cmd, err = e.decode(env.Payload)
+			cmd, err = decodePrecomputed(e, env.Payload, env.Actor)
 			if err != nil {
 				return nil, err
 			}
@@ -183,6 +186,20 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 		outcome = "replay"
 	}
 	return result, err
+}
+
+// decodePrecomputed decodes the payload and runs the command's pure
+// precomputation outside any transaction. It runs only for a signed-in
+// actor: an anonymous request is refused before any costly work.
+func decodePrecomputed(e *entry, payload json.RawMessage, actor access.Actor) (Command, error) {
+	cmd, err := e.decode(payload)
+	if err != nil {
+		return nil, err
+	}
+	if p, ok := cmd.(Precomputer); ok && !actor.IsAnonymous() {
+		p.Precompute()
+	}
+	return cmd, nil
 }
 
 // dispatchOnce runs a whole transaction. A probe executes normal checks until
@@ -287,11 +304,17 @@ func (d *Dispatcher) authorize(actor access.Actor, e *entry, target access.Targe
 	if actor.IsAnonymous() && e.minRole != access.RolePublic {
 		return Errorf(CodeUnauthenticated, "%s needs a signed-in actor", e.name)
 	}
-	if !d.authz.Can(actor, access.Action{Name: e.name, MinRole: e.minRole}, target) {
-		if d.authz.CanRead(actor, target) {
-			return Errorf(CodeForbidden, "%s not allowed on %s", e.name, target.Kind)
+	targets := []access.Target{target}
+	if m, ok := cmd.(MultiTarget); ok {
+		targets = append(targets, m.MoreTargets()...)
+	}
+	for _, t := range targets {
+		if !d.authz.Can(actor, access.Action{Name: e.name, MinRole: e.minRole}, t) {
+			if d.authz.CanRead(actor, t) {
+				return Errorf(CodeForbidden, "%s not allowed on %s", e.name, t.Kind)
+			}
+			return Errorf(CodeNotFound, "%s not found", t.Kind)
 		}
-		return Errorf(CodeNotFound, "%s not found", target.Kind)
 	}
 	return actorKind(e.name, cmd, actor)
 }

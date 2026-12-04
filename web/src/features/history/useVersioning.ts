@@ -41,6 +41,8 @@ export function useVersioning(opts: {
   revision: () => number | undefined
   isPaused?: () => boolean
   onRestored?: () => void
+  /** A read-only role: no Save version (⌘S does nothing) and no Restore. */
+  readOnly?: boolean
 }) {
   const h = useHistory()
   const { orgId, kind, itemId } = opts
@@ -89,7 +91,7 @@ export function useVersioning(opts: {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 's') return
       e.preventDefault()
-      void save()
+      if (!latest.current.readOnly) void save()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -147,5 +149,6 @@ export function useVersioning(opts: {
     setPreviewId(id)
   }, [])
 
-  return { saved, save, open, setOpen, toggle, previewId, preview, restore, restoring, note, dismissNote: () => setNote(null) }
+  const readOnly = !!opts.readOnly
+  return { saved, save, open, setOpen, toggle, previewId, preview, restore, restoring, note, dismissNote: () => setNote(null), readOnly }
 }

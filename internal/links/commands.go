@@ -31,6 +31,16 @@ func (c *pairCmd) File() pipeline.FileRef { return pipeline.OrgFile(c.OrgID) }
 func (c *pairCmd) Target() access.Target {
 	return access.Target{Kind: KindIssue, ID: c.IssueID, OrgID: c.OrgID}
 }
+
+// MoreTargets: linking and unlinking change both ends, so the action needs
+// Editor on the page as well as on the issue (FR-10). A malformed page id
+// adds none, so the handler reports `validation`.
+func (c *pairCmd) MoreTargets() []access.Target {
+	if !isUUIDv7(c.PageID) {
+		return nil
+	}
+	return []access.Target{{Kind: KindPage, ID: c.PageID, OrgID: c.OrgID}}
+}
 func (c *pairCmd) Affects(pipeline.Tx) ([]pipeline.ItemRef, error) {
 	if !c.changed {
 		return nil, nil

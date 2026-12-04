@@ -12,8 +12,14 @@ export type EditMode = ReturnType<typeof useEditMode>
  * then edit mode is left; outside it a field is left; else `onBack`.
  */
 export function useEditMode(opts: {
+  /**
+   * Start in edit mode. `undefined` means not decided yet (the user's role is
+   * still loading): the first defined value decides, once.
+   */
   initial?: boolean
   canEnter?: () => boolean
+  /** False when the user's role no longer allows editing (a revoke): edit mode is left, saving as Done does. */
+  allowed?: boolean
   onEnter?: () => void
   onLeave: () => void
   onBack?: () => void
@@ -25,6 +31,13 @@ export function useEditMode(opts: {
   useLayoutEffect(() => {
     latest.current = { editing, opts }
   })
+  // An undecided start is decided by the first defined `initial`, once,
+  // during render (no extra effect pass).
+  const [decided, setDecided] = useState(opts.initial !== undefined)
+  if (!decided && opts.initial !== undefined) {
+    setDecided(true)
+    if (opts.initial) setEditing(true)
+  }
 
   const enter = useCallback(() => {
     const { editing, opts } = latest.current
@@ -42,6 +55,11 @@ export function useEditMode(opts: {
     opts.onLeave()
     setEditing(false)
   }, [])
+
+  // A role lost while editing (access read again after a revoke) leaves edit mode.
+  useEffect(() => {
+    if (opts.allowed === false && editing) leave()
+  }, [opts.allowed, editing, leave])
 
   useShortcuts({ e: enter })
   // In edit mode the panels toggle by clicking only.

@@ -74,7 +74,7 @@ func (e *env) dispatchID(id, name string, payload any, actor access.Actor) (json
 			switch name {
 			case org.CmdSignIn:
 				ctx, err = e.r.CheckSignIn(ctx, m["username"], pw)
-			case org.CmdSetupRoot, org.CmdInitRootPassword:
+			case org.CmdSetupRoot, org.CmdInitRootPassword, org.CmdCreateUser:
 				ctx, err = org.PrepareNewPassword(ctx, pw)
 			}
 			if err != nil {

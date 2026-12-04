@@ -167,6 +167,30 @@ func canonicalContent(raw json.RawMessage) (json.RawMessage, error) {
 	return b, err
 }
 
+// preparedJSON is a JSON tree's canonical form (or its error), computed
+// before the write transaction by Precompute. It is not part of the payload.
+type preparedJSON struct {
+	done bool
+	b    json.RawMessage
+	err  error
+}
+
+func (p *preparedJSON) prepare(raw json.RawMessage) {
+	if absent(raw) {
+		return
+	}
+	p.b, p.err = canonicalContent(raw)
+	p.done = true
+}
+
+// canonical is the prepared canonical form of raw, or computes it.
+func (p *preparedJSON) canonical(raw json.RawMessage) (json.RawMessage, error) {
+	if p.done {
+		return p.b, p.err
+	}
+	return canonicalContent(raw)
+}
+
 func absent(raw json.RawMessage) bool {
 	t := bytes.TrimSpace(raw)
 	return len(t) == 0 || bytes.Equal(t, []byte("null"))
@@ -374,6 +398,16 @@ type CreateIssue struct {
 	Description json.RawMessage `json:"description,omitempty"`
 	// Markdown is the description as Markdown, instead of Description.
 	Markdown *string `json:"markdown,omitempty"`
+
+	json preparedJSON
+}
+
+// Precompute validates a JSON description before the write transaction
+// (BEN-7).
+func (c *CreateIssue) Precompute() {
+	if c.Markdown == nil {
+		c.json.prepare(c.Description)
+	}
 }
 
 func (c *CreateIssue) Action() string        { return CmdCreateIssue }
@@ -411,7 +445,7 @@ func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateI
 		if c.Markdown != nil {
 			return nil, bothDescriptions()
 		}
-		if description, err = canonicalContent(c.Description); err != nil {
+		if description, err = c.json.canonical(c.Description); err != nil {
 			return nil, err
 		}
 	}
@@ -683,6 +717,16 @@ type UpdateDescription struct {
 	Content             json.RawMessage `json:"content,omitempty"`
 	// Markdown is the description as Markdown, instead of Content.
 	Markdown *string `json:"markdown,omitempty"`
+
+	json preparedJSON
+}
+
+// Precompute validates a JSON description before the write transaction
+// (BEN-7).
+func (c *UpdateDescription) Precompute() {
+	if c.Markdown == nil {
+		c.json.prepare(c.Content)
+	}
 }
 
 func (c *UpdateDescription) Action() string        { return CmdUpdateDescription }
@@ -701,7 +745,7 @@ func updateDescription(ctx context.Context, tx pipeline.Tx, a access.Actor, c *U
 	case c.Markdown == nil && absent(c.Content):
 		return nil, invalid("content", "content is required")
 	case c.Markdown == nil:
-		if content, err = canonicalContent(c.Content); err != nil {
+		if content, err = c.json.canonical(c.Content); err != nil {
 			return nil, err
 		}
 	}
@@ -760,7 +804,7 @@ func (revisions) CheckContent(ctx context.Context, tx pipeline.Tx, cmd pipeline.
 		// A Markdown write is never recognized this way: its base must match.
 		u, isUpdate := cmd.(*UpdateDescription)
 		if isUpdate && u.Markdown == nil && !absent(u.Content) {
-			if mine, err := canonicalContent(u.Content); err == nil && bytes.Equal(mine, content) {
+			if mine, err := u.json.canonical(u.Content); err == nil && bytes.Equal(mine, content) {
 				return nil
 			}
 		}

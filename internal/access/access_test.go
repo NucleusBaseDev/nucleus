@@ -46,3 +46,111 @@ func TestPublicAndAnonymous(t *testing.T) {
 		t.Error("role spelling")
 	}
 }
+
+// fakeAncestry places page p and folder f in KB k of workspace w, and
+// issue i in project j of workspace w; workspace x is elsewhere.
+type fakeAncestry struct{ calls *int }
+
+func (f fakeAncestry) Containers(orgID, kind, id string) ([]Ref, bool, error) {
+	*f.calls++
+	if orgID != "o" {
+		return nil, false, nil
+	}
+	w := Ref{Kind: "workspace", ID: "w"}
+	switch kind + ":" + id {
+	case "page:p", "folder:f", "kb:k":
+		return []Ref{w, {Kind: "kb", ID: "k"}}, true, nil
+	case "issue:i", "project:j":
+		return []Ref{w, {Kind: "project", ID: "j"}}, true, nil
+	case "workspace:w":
+		return []Ref{w}, true, nil
+	case "workspace:x":
+		return []Ref{{Kind: "workspace", ID: "x"}}, true, nil
+	}
+	return nil, false, nil
+}
+
+func TestGrantsResolveThroughAncestors(t *testing.T) {
+	calls := 0
+	anc := fakeAncestry{&calls}
+	page := Target{Kind: "page", ID: "p", OrgID: "o"}
+	issue := Target{Kind: "issue", ID: "i", OrgID: "o"}
+	ws := Target{Kind: "workspace", ID: "w", OrgID: "o"}
+	org := Target{Kind: "org", ID: "o", OrgID: "o"}
+	for _, tc := range []struct {
+		name         string
+		grants       []Grant
+		page, issue  Role
+		ws, org      Role
+		visibleWS    bool
+		visibleOther bool
+	}{
+		{"none", nil, RoleNone, RoleNone, RoleNone, RoleNone, false, false},
+		{"org read-only", []Grant{{OrgID: "o", Kind: "org", ID: "o", Role: RoleReadOnly}}, RoleReadOnly, RoleReadOnly, RoleReadOnly, RoleReadOnly, true, true},
+		{"ws editor", []Grant{{OrgID: "o", Kind: "workspace", ID: "w", Role: RoleEditor}}, RoleEditor, RoleEditor, RoleEditor, RoleNone, true, false},
+		{"kb only", []Grant{{OrgID: "o", Kind: "kb", ID: "k", Role: RoleAdmin}}, RoleAdmin, RoleNone, RoleNone, RoleNone, true, false},
+		{"project only", []Grant{{OrgID: "o", Kind: "project", ID: "j", Role: RoleEditor}}, RoleNone, RoleEditor, RoleNone, RoleNone, true, false},
+		// The highest grant wins; a lower grant inside never takes away.
+		{"highest wins", []Grant{
+			{OrgID: "o", Kind: "org", ID: "o", Role: RoleReadOnly},
+			{OrgID: "o", Kind: "workspace", ID: "w", Role: RoleAdmin},
+			{OrgID: "o", Kind: "project", ID: "j", Role: RoleReadOnly},
+		}, RoleAdmin, RoleAdmin, RoleAdmin, RoleReadOnly, true, true},
+		{"other org", []Grant{{OrgID: "z", Kind: "org", ID: "z", Role: RoleAdmin}}, RoleNone, RoleNone, RoleNone, RoleNone, false, false},
+	} {
+		a := UserActor("u").WithGrants(tc.grants, anc)
+		if got := RoleOn(a, page); got != tc.page {
+			t.Errorf("%s: page = %s, want %s", tc.name, got, tc.page)
+		}
+		if got := RoleOn(a, issue); got != tc.issue {
+			t.Errorf("%s: issue = %s, want %s", tc.name, got, tc.issue)
+		}
+		if got := RoleOn(a, ws); got != tc.ws {
+			t.Errorf("%s: workspace = %s, want %s", tc.name, got, tc.ws)
+		}
+		if got := RoleOn(a, org); got != tc.org {
+			t.Errorf("%s: org = %s, want %s", tc.name, got, tc.org)
+		}
+		if got := Visible(a, ws); got != tc.visibleWS {
+			t.Errorf("%s: visible workspace = %v", tc.name, got)
+		}
+		if got := Visible(a, Target{Kind: "workspace", ID: "x", OrgID: "o"}); got != tc.visibleOther {
+			t.Errorf("%s: visible other workspace = %v", tc.name, got)
+		}
+	}
+	// A request resolves a target once.
+	calls = 0
+	a := UserActor("u").WithGrants([]Grant{{OrgID: "o", Kind: "kb", ID: "k", Role: RoleEditor}}, anc)
+	for range 3 {
+		RoleOn(a, page)
+	}
+	if calls != 1 {
+		t.Fatalf("ancestry calls = %d, want 1", calls)
+	}
+}
+
+func TestGrantCeilingAndAccounts(t *testing.T) {
+	calls := 0
+	anc := fakeAncestry{&calls}
+	ws := Target{Kind: "workspace", ID: "w", OrgID: "o"}
+	admin := UserActor("a").WithGrants([]Grant{{OrgID: "o", Kind: "workspace", ID: "w", Role: RoleAdmin}}, anc)
+	editor := UserActor("e").WithGrants([]Grant{{OrgID: "o", Kind: "workspace", ID: "w", Role: RoleEditor}}, anc)
+	if !CanGrant(admin, ws, RoleAdmin) || !CanGrant(admin, ws, RoleReadOnly) {
+		t.Error("workspace admin cannot grant on it")
+	}
+	if CanGrant(admin, Target{Kind: "org", ID: "o", OrgID: "o"}, RoleReadOnly) {
+		t.Error("workspace admin granted on the org")
+	}
+	if CanGrant(editor, ws, RoleReadOnly) {
+		t.Error("editor granted")
+	}
+	if !ManagesAccounts(admin) || ManagesAccounts(editor) || !ManagesAccounts(RootActor("r")) || ManagesAccounts(Anonymous()) {
+		t.Error("ManagesAccounts")
+	}
+	if r, ok := ParseRole("read_only"); !ok || r != RoleReadOnly {
+		t.Error("ParseRole")
+	}
+	if _, ok := ParseRole("root"); ok {
+		t.Error("root is not grantable")
+	}
+}

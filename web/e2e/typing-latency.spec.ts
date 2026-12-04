@@ -1,4 +1,4 @@
-import { expect, test } from './test.ts'
+import { chromiumOnly, expect, test } from './test.ts'
 import { openEditor, type Doc, type Node } from './editor-helpers.ts'
 
 // NFR-5 / delivery gate 2: typing stays smooth on a 10,000-word page with
@@ -55,6 +55,7 @@ const pct = (xs: number[], p: number) => {
 }
 
 test('typing 200 characters into a 10,000-word page stays within a frame', async ({ page }, info) => {
+  chromiumOnly(page, 'the latency budget is measured in Chromium')
   test.setTimeout(90_000)
   const doc = bigDoc()
   const editor = await openEditor(page, doc)

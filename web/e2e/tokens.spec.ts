@@ -1,6 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
+import { chromiumOnly } from './test.ts'
 import { cmd, firstOrg, openRail } from './kb-helpers.ts'
 
 // Story 10 acceptance: create an access token from the avatar menu, see it
@@ -78,6 +79,7 @@ const storage = (page: Page) =>
 test.describe('access tokens', () => {
   test('create, shown once, copy, connect over MCP, revoke with confirm', async ({ page, context, request, freshRoot }) => {
     const base = freshRoot.baseURL
+    chromiumOnly(page, 'clipboard permissions')
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base })
     const orgId = await signInWithOrg(page, base)
 

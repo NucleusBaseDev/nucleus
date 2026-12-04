@@ -39,8 +39,9 @@ lint: web/node_modules/.package-lock.json
 	cd web && npx stylelint "src/**/*.css"
 	cd web && $(NPM) run typecheck
 
-# Playwright (desktop + phone-touch) against the binary from `make build`.
+# Playwright (desktop, phone-touch, firefox, webkit) against the binary from
+# `make build`.
 e2e: web/node_modules/.package-lock.json
 	@test -x $(BIN) || { echo "$(BIN) missing: run make build first"; exit 1; }
-	cd web && npx playwright install $(PLAYWRIGHT_INSTALL_FLAGS) chromium
+	cd web && npx playwright install $(PLAYWRIGHT_INSTALL_FLAGS) chromium firefox webkit
 	cd web && npx playwright test

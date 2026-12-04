@@ -508,3 +508,30 @@ func BenchmarkFlankingSparseCorrection(b *testing.B) {
 		})
 	}
 }
+
+// TestFlankingLongPlainTailBoundsCopying: corrections followed by a long
+// plain tail are written once by the builder, never by copying the whole
+// string once per correction (BEN-7). The tail is set off by a space, so the
+// expected output is the legacy result for the short head alone, and the
+// bound is on bytes, averaged over several calls.
+func TestFlankingLongPlainTailBoundsCopying(t *testing.T) {
+	head, runs := flankingFixture(200)
+	tail := " " + strings.Repeat("x", 256<<10)
+	s := head + tail
+	want := legacyFlanking(head, runs) + tail
+	if got := fixFlanking(s, runs); got != want {
+		t.Fatal("output differs from legacy")
+	}
+	const calls = 4
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	for range calls {
+		_ = fixFlanking(s, runs)
+	}
+	runtime.ReadMemStats(&after)
+	// One output string plus the correction map per call; a rewrite per
+	// correction would be ~400 copies of 256 KiB per call.
+	if used := (after.TotalAlloc - before.TotalAlloc) / calls; used > 3*uint64(len(s))+(256<<10) {
+		t.Fatalf("allocated %d bytes per call", used)
+	}
+}

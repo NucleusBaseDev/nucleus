@@ -62,6 +62,8 @@ type Config struct {
 	SignInLimiter *SignInLimiter
 	// Now is the clock (tests); default time.Now.
 	Now func() time.Time
+	// TrustedProxies turns on the trusted-proxy mode (nil: off).
+	TrustedProxies *TrustedProxies
 }
 
 // New returns the root handler.
@@ -263,7 +265,7 @@ addEventListener('message', function receive(event) {
 		a.routes(mux)
 		h = a.gate(mux)
 	}
-	return SecurityHeaders(recoverPanics(log, requestID(h)))
+	return withRequestInfo(cfg.TrustedProxies, SecurityHeaders(recoverPanics(log, requestID(h))))
 }
 
 // contentSecurityPolicy is the AD-33 policy. frame-src lists only the video
@@ -275,14 +277,15 @@ const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 
 	"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 // SecurityHeaders sets the AD-33 headers on every response: the CSP,
-// nosniff and no-referrer always, and HSTS when the request came over TLS.
+// nosniff and no-referrer always, and HSTS when the request came over TLS
+// (directly, or through a trusted proxy).
 func SecurityHeaders(next nethttp.Handler) nethttp.Handler {
 	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy", contentSecurityPolicy)
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
-		if r.TLS != nil {
+		if requestInfo(r).Secure {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
 		next.ServeHTTP(w, r)

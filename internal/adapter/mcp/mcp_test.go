@@ -113,6 +113,8 @@ func (e *env) advance(d time.Duration) {
 type options struct {
 	password string
 	noIssues bool
+	// trustedProxies turns on the HTTP adapter's trusted-proxy mode.
+	trustedProxies string
 }
 
 func newEnv(t *testing.T) *env { return newEnvWith(t, options{password: rootPassword}) }
@@ -144,12 +146,18 @@ func newEnvWith(t *testing.T, o options) *env {
 	if o.noIssues {
 		iss = nil
 	}
+	tp, err := httpadapter.ParseTrustedProxies(o.trustedProxies)
+	if err != nil {
+		t.Fatal(err)
+	}
 	e.h = httpadapter.New(httpadapter.Config{
 		Logger: log, Dispatcher: d, Org: e.org, Seen: e.sink,
 		MCP: mcpadapter.New(mcpadapter.Config{
 			Logger: log, Dispatcher: d, Org: e.org, KB: kb.NewReader(sqlite.NewKBStore(m)), Issues: iss,
 			Links: links.NewReader(sqlite.NewLinksStore(m)), Used: e.sink, Version: "test", Now: e.now,
+			Origin: httpadapter.RequestOrigin,
 		}),
+		TrustedProxies: tp,
 	})
 	e.ts = httptest.NewServer(e.h)
 	t.Cleanup(e.ts.Close)
@@ -720,6 +728,32 @@ func TestOrigin(t *testing.T) {
 		if r.status != 200 {
 			t.Errorf("host %s origin %s = %d %s", c.host, c.origin, r.status, r.body)
 		}
+	}
+}
+
+// TestOriginThroughTrustedProxy: behind a trusted proxy the Origin check
+// uses the forwarded scheme and host (RequestOrigin); the same headers from
+// an untrusted peer change nothing.
+func TestOriginThroughTrustedProxy(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		proxies string
+		want    int
+	}{
+		{"trusted", "127.0.0.0/8,::1", 200},
+		{"untrusted", "192.0.2.0/24", 403},
+		{"off", "", 403},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnvWith(t, options{password: rootPassword, trustedProxies: tc.proxies})
+			_, raw := e.token("t")
+			r := e.post("/mcp", mcpHeaders(v2025, "Authorization", "Bearer "+raw,
+				"Origin", "https://nucleus.example.com",
+				"X-Forwarded-Proto", "https", "X-Forwarded-Host", "nucleus.example.com"), legacyCall)
+			if r.status != tc.want {
+				t.Fatalf("status = %d %s, want %d", r.status, r.body, tc.want)
+			}
+		})
 	}
 }
 

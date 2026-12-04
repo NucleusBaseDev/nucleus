@@ -7,6 +7,7 @@ import {
   getSession,
   health,
   newId,
+  setCommandRefusedListener,
   setCsrfToken,
   type OrgDetail,
   type Session,
@@ -15,9 +16,12 @@ import {
 import { kbFor } from './kb'
 
 export function createQueryClient() {
-  return new QueryClient({
+  const qc = new QueryClient({
     defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
   })
+  // A refused command may mean a revoked or changed role: read access again.
+  setCommandRefusedListener((orgId) => void qc.invalidateQueries({ queryKey: ['access', orgId] }))
+  return qc
 }
 
 export function useHealth() {

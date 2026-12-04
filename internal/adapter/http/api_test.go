@@ -58,6 +58,12 @@ type server struct {
 // token.
 func newServer(t *testing.T, envPassword string) *server {
 	t.Helper()
+	return newServerWith(t, envPassword, nil)
+}
+
+// newServerWith is newServer with a hook that adjusts the Config first.
+func newServerWith(t *testing.T, envPassword string, adjust func(*Config)) *server {
+	t.Helper()
 	dir := t.TempDir()
 	m, err := sqlite.Open(context.Background(), dir, sqlite.Options{})
 	if err != nil {
@@ -74,7 +80,7 @@ func newServer(t *testing.T, envPassword string) *server {
 	}
 	t.Cleanup(org.DiscardSetupToken)
 	s := &server{t: t, dir: dir, m: m, d: d, logs: logs, token: tok, clock: time.Now().UTC(), seen: &seenRec{}}
-	s.h = New(Config{
+	cfg := Config{
 		Logger: log, Static: testStatic, Dispatcher: d, Org: org.NewReader(st), Seen: s.seen,
 		KB:       kb.NewReader(sqlite.NewKBStore(m)),
 		Issues:   issues.NewReader(sqlite.NewIssuesStore(m)),
@@ -82,7 +88,11 @@ func newServer(t *testing.T, envPassword string) *server {
 		History:  history.NewReader(sqlite.NewHistoryStore(m)),
 		Settings: settings.NewReader(sqlite.NewSettingsStore(m)),
 		Now:      func() time.Time { return s.clock },
-	})
+	}
+	if adjust != nil {
+		adjust(&cfg)
+	}
+	s.h = New(cfg)
 	return s
 }
 

@@ -106,3 +106,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-ben-7-efficient-flanking.md`
   summary: Verify correction-work CPU scaling with a deterministic processing-work check.
   evidence: Unverified medium if a regression occurs; allocation checks and benchmarks exist, but operation-count instrumentation would detect repeated rescanning with little allocation.
+- source_spec: `_bmad-output/implementation-artifacts/spec-ben-fen-open-issues-batch-2.md`
+  summary: Add a LinkedPages render test for project editors without KB editor (picker offers no pages, no remove control).
+  evidence: Review loop 2 finding 46; server-side refusal is covered by TestLinkNeedsEditorOnBothEnds, only the UI affordance is untested.

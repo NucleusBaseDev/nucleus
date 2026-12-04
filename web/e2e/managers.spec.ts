@@ -1,4 +1,5 @@
 import { expect, ROOT_PASSWORD, test } from './fresh-server.ts'
+import { chromiumOnly } from './test.ts'
 
 // FEN-28 and FEN-29: whatever a password manager draws on a sign-in field is
 // hidden, during and after sign-in, while it can still fill and offer a list.
@@ -124,6 +125,7 @@ test('icons are hidden however they are drawn; filling and a pick list keep work
   expect(await page.locator('[data-field-overlay]:not([data-manager])').count()).toBe(0)
 
   // Filled by the browser: no fill color of its own.
+  chromiumOnly(page, 'computed styles through CDP')
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('DOM.enable')
   await cdp.send('CSS.enable')

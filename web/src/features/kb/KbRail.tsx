@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { DropdownMenu } from 'radix-ui'
 import { useRef, useState } from 'react'
+import { atLeast, useAccess, useCan } from '../../data/access'
 import { useKbTree } from '../../data/kbHooks'
 import { signOut, useOrgs, useSession } from '../../data/queries'
 import { useActiveTokenCount } from '../../data/tokens'
@@ -18,7 +19,11 @@ import { updateTreeUi, useTreeUi } from './treeUi'
 /** The floating rail (DESIGN Frame & navigation): org pill, workspace card, Knowledge with the tree, footer. */
 export function KbRail() {
   const { orgId, org, ws } = useKbContext()
-  const { model } = useKbTree(orgId, ws.kbEnabled ? ws.id : undefined)
+  const scope = { workspaceId: ws.id, kbId: ws.kbId }
+  // Knowledge shows only to those who may read it (a project-only grant does not reach it).
+  const canRead = useCan(orgId, scope, 'read_only')
+  const canEdit = useCan(orgId, scope)
+  const { model } = useKbTree(orgId, ws.kbEnabled && canRead ? ws.id : undefined)
   const ui = useTreeUi(orgId)
   const actions = useKbActions(model)
   const pageId = useRouterState({ select: (s) => (s.location.pathname.match(/\/page\/([^/]+)/) ?? [])[1] })
@@ -50,7 +55,7 @@ export function KbRail() {
 
       <ProjectDropdown />
 
-      <section className="kb-section" aria-label="Knowledge">
+      {canRead && <section className="kb-section" aria-label="Knowledge">
         <div className="kb-head">
           <button
             type="button"
@@ -62,7 +67,7 @@ export function KbRail() {
             {ui.collapsed ? <ChevronRightIcon size={12} /> : <ChevronDownIcon size={12} />}
             <span>Knowledge</span>
           </button>
-          {model && (
+          {model && canEdit && (
             <DropdownMenu.Root>
               <DropdownMenu.Trigger className="kb-add" aria-label="New in Knowledge">
                 <PlusIcon size={13} />
@@ -108,7 +113,7 @@ export function KbRail() {
             )}
           </div>
         )}
-      </section>
+      </section>}
 
       <RailFooter />
     </>
@@ -164,6 +169,9 @@ function RailFooter() {
   const user = useSession().data?.user
   const { orgId } = useKbContext()
   const activeTokens = useActiveTokenCount()
+  // Members: those who administer this organization or something in it. Users: root and admins.
+  const access = useAccess(user?.root ? undefined : orgId)
+  const administers = !!user?.root || (!!access.data && (atLeast(access.data.role, 'admin') || access.data.grants.some((g) => g.role === 'admin')))
   const onTokensScreen = useRouterState({ select: (s) => /^\/settings\/tokens\/?$/.test(s.location.pathname) })
   // A destination chosen in the avatar menu takes focus (its h1), not the avatar.
   const leaving = useRef(false)
@@ -237,6 +245,24 @@ function RailFooter() {
               }}>
                 <Link to="/settings/accessibility" search={{ org: orgId }}>Accessibility</Link>
               </DropdownMenu.Item>
+              {administers && (
+                <DropdownMenu.Item className="menu-item" asChild onClick={(e) => {
+                  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+                  leaving.current = true
+                  requestHeadingFocus()
+                }}>
+                  <Link to="/settings/members" search={{ org: orgId }}>Members</Link>
+                </DropdownMenu.Item>
+              )}
+              {(user.root || user.managesUsers) && (
+                <DropdownMenu.Item className="menu-item" asChild onClick={(e) => {
+                  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+                  leaving.current = true
+                  requestHeadingFocus()
+                }}>
+                  <Link to="/settings/users" search={{ org: orgId }}>Users</Link>
+                </DropdownMenu.Item>
+              )}
               <DropdownMenu.Separator className="menu-sep" />
               <DropdownMenu.Item className="menu-item" onSelect={() => void onSignOut()}>
                 <SignOutIcon size={15} /> Sign out

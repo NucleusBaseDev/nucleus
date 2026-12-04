@@ -2,7 +2,8 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { LinkedPageJSON, TitlesJSON } from '../../data/client'
 import { linksKeys, sortByLinked } from '../../data/links'
-import { useIssueLinks, useLinks } from '../../data/linksHooks'
+import { usePageEditor } from '../../data/access'
+import { useIssueLinks, useLinks, useTitleIndex } from '../../data/linksHooks'
 import { useQueryClient } from '@tanstack/react-query'
 import { LinkPicker } from '../../editor/LinkPicker'
 import type { LinkPage } from '../../editor/links'
@@ -20,9 +21,12 @@ type Chip = LinkedPageJSON & { dir: 'out' | 'in' }
  * links) and the pages linking to it, each marked with its direction.
  * "Link page" opens the page picker and links the page explicitly; an
  * explicit link has a remove (×) control. Links from the description are
- * edited there, so they have none.
+ * edited there, so they have none. Linking and unlinking change both the
+ * issue and the page, so they need Editor on both (FR-10): without it on
+ * the issue there is no "Link page" and no remove; the picker offers only
+ * pages the user may edit, and a link to any other page has no remove.
  */
-export function LinkedPages({ orgId, issueId }: { orgId: string; issueId: string }) {
+export function LinkedPages({ orgId, issueId, canEdit }: { orgId: string; issueId: string; canEdit: boolean }) {
   const q = useIssueLinks(orgId, issueId)
   const links = useLinks()
   const qc = useQueryClient()
@@ -30,6 +34,14 @@ export function LinkedPages({ orgId, issueId }: { orgId: string; issueId: string
   const [picking, setPicking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const button = useRef<HTMLButtonElement>(null)
+  const index = useTitleIndex(orgId)
+  const editsPagesIn = usePageEditor(orgId)
+  // undefined while roles load: the picker still offers the page (the server
+  // judges), and a remove control waits.
+  const pageEditable = (pageId: string, workspaceId?: string): boolean | undefined => {
+    const ws = workspaceId || index?.pages.get(pageId)?.workspaceId
+    return ws ? editsPagesIn(ws) : undefined
+  }
 
   useEffect(
     () =>
@@ -74,7 +86,7 @@ export function LinkedPages({ orgId, issueId }: { orgId: string; issueId: string
         <h2 className="issue-section-label" id="linked-pages-label">
           Linked pages <code>{chips.length}</code>
         </h2>
-        <button
+        {canEdit && <button
           ref={button}
           type="button"
           className="btn-ghost btn-small linked-pages-add"
@@ -84,14 +96,15 @@ export function LinkedPages({ orgId, issueId }: { orgId: string; issueId: string
           data-testid="link-page"
         >
           <LinkGlyph size={13} /> Link page
-        </button>
+        </button>}
       </div>
-      {picking && (
+      {picking && canEdit && (
         <div className="linked-pages-picker">
           <LinkPicker
             mode="page"
             links={editorLinks}
             exclude={explicit}
+            allow={(id) => pageEditable(id) !== false}
             onPick={(p) => p.kind !== 'issue' && pick(p.page)}
             onClose={(how) => {
               setPicking(false)
@@ -122,7 +135,7 @@ export function LinkedPages({ orgId, issueId }: { orgId: string; issueId: string
                   <span>{c.name}</span>
                   {c.path && <small>{c.path}</small>}
                 </Link>
-                {c.dir === 'out' && c.explicit && (
+                {c.dir === 'out' && c.explicit && canEdit && pageEditable(c.id, c.workspaceId) === true && (
                   <button
                     type="button"
                     className="page-chip-remove"

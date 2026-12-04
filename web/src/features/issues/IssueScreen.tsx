@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { useCanDecided } from '../../data/access'
 import { ApiError, type StatusJSON } from '../../data/client'
 import type { IssueRow, ProjectRow } from '../../data/issues'
 import { docText } from '../../data/kb'
@@ -92,6 +93,9 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
   }
   usePanelShortcut(']', toggleSide)
   const topBar = useTopBar()
+  // Read-only: no Edit, title, status, ticking, Save version or Restore (FR-10).
+  const canEditDecided = useCanDecided(orgId, { workspaceId: project.workspaceId, projectId: project.id })
+  const canEdit = canEditDecided ?? false
   const [statusOpen, setStatusOpen] = useState(false)
   const [statusError, setStatusError] = useState<string | null>(null)
   const detail = useIssueDetail(orgId, issue.id)
@@ -112,6 +116,7 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
     },
     revision: () => issues.issue(orgId, issue.id)?.revision,
     isPaused: () => !confirmed || !!issues.staleOf(issue.id),
+    readOnly: !canEdit,
     onRestored: () => setDescKey((k) => k + 1),
   })
 
@@ -156,14 +161,15 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
     j: () => go(1),
     k: () => go(-1),
     s: () => {
-      if (!status) return
+      if (!status || !canEdit) return
       // The status control lives in the side panel, which may be remembered as hidden.
       setSideVisible(true)
       setStatusOpen(true)
     },
   })
   const edit = useEditMode({
-    canEnter: () => !!detail,
+    canEnter: () => canEdit && !!detail,
+    allowed: canEditDecided !== false,
     onEnter: () => v.preview(null),
     onLeave: () => flushRef.current(),
     onBack: back,
@@ -277,10 +283,11 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
               setStatusOpen={setStatusOpen}
               onChoose={choose}
               statusError={statusError}
+              canEdit={canEdit}
             /></div>
           )}
           {v.note && <RestoreNote v={v} />}
-          <IssueDescription key={descKey} issueId={issue.id} v={controls} flushRef={flushRef} confirmed={confirmed} edit={edit} actions={actions}>
+          <IssueDescription key={descKey} issueId={issue.id} v={controls} flushRef={flushRef} confirmed={confirmed} edit={edit} actions={actions} canEdit={canEdit}>
             {v.previewId && detail && (
               <VersionPreview
                 orgId={orgId}
@@ -292,7 +299,7 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
               />
             )}
           </IssueDescription>
-          {issue.key && !issue.pending && !issue.failed && <LinkedPages orgId={orgId} issueId={issue.id} />}
+          {issue.key && !issue.pending && !issue.failed && <LinkedPages orgId={orgId} issueId={issue.id} canEdit={canEdit} />}
           {phone && sideVisible && v.open && confirmed && <div className="issue-phone-side"><HistoryPanel orgId={orgId} kind="issue" itemId={issue.id} v={v} /></div>}
         </div>
         {!phone && (
@@ -312,6 +319,7 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
               setStatusOpen={setStatusOpen}
               onChoose={choose}
               statusError={statusError}
+              canEdit={canEdit}
             />
           </aside>
         )}
@@ -331,6 +339,7 @@ function Attributes({
   setStatusOpen,
   onChoose,
   statusError,
+  canEdit,
 }: {
   issue: IssueRow
   project: ProjectRow
@@ -340,10 +349,22 @@ function Attributes({
   setStatusOpen: (o: boolean) => void
   onChoose: (s: StatusJSON) => void
   statusError: string | null
+  canEdit: boolean
 }) {
   const celebrate = useCelebrating(issue.id)
   const type = project.types?.find((t) => t.id === issue.typeId)
-  const statusControl = status && project.statuses && (
+  const statusView = status && (
+    <span className={chips ? 'attr-chip attr-status' : 'attr attr-status'} data-category={status.category} data-testid="issue-status-readonly">
+      {!chips && <span className="attr-label">Status</span>}
+      <span className="attr-value">
+        <span className="status-glyph">
+          <StatusIcon category={status.category} label={null} />
+        </span>
+        {status.name}
+      </span>
+    </span>
+  )
+  const statusControl = !canEdit ? statusView : status && project.statuses && (
     <StatusMenu statuses={project.statuses} current={issue.statusId} onChoose={onChoose} open={statusOpen} onOpenChange={setStatusOpen} align={chips ? 'start' : 'end'}
       triggerProps={{ className: chips ? 'attr-chip attr-status' : 'attr attr-button attr-status', 'data-category': status.category, 'data-celebrate': celebrate ? '' : undefined, 'aria-keyshortcuts': 'S', 'aria-label': `Status: ${status.name}, change status`, 'data-testid': 'issue-status' }}
     >
@@ -376,9 +397,9 @@ function Attributes({
   return (
     <div className="attrs">
       {statusControl}
-      <p className="attr-hint" aria-hidden="true">
+      {canEdit && <p className="attr-hint" aria-hidden="true">
         Click or press <kbd>S</kbd> to change
-      </p>
+      </p>}
       {statusError && (
         <p className="row-note row-error" data-testid="status-error">
           {statusError}
@@ -447,8 +468,10 @@ function IssueDescription({
   confirmed,
   edit,
   actions,
+  canEdit,
   children,
 }: {
+  canEdit: boolean
   issueId: string
   v: Versioning
   flushRef: RefObject<() => void>
@@ -577,7 +600,7 @@ function IssueDescription({
               <i aria-hidden="true" />
               {text}
             </p>
-            <EditButton edit={edit} />
+            {canEdit && <EditButton edit={edit} />}
             {confirmed && <VersionControls v={v} disabled={!!stale} />}
           </>,
           actions,
@@ -593,7 +616,7 @@ function IssueDescription({
           live
           allowHTMLPreview={!v.previewId}
           readOnly={!edit.editing || v.restoring}
-          tickable={!stale && !v.restoring}
+          tickable={canEdit && !stale && !v.restoring}
           focusRequest={edit.focusRequest}
           onExit={edit.leave}
         />

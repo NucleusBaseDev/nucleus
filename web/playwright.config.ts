@@ -1,7 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
 // Runs against the built binary (make build), which serves the embedded web
-// app. Every story's acceptance tests run in both projects (AD-26).
+// app. Every story's acceptance tests run in the desktop and phone projects
+// (AD-26), and again in Firefox and WebKit.
 const port = Number(process.env.NUCLEUS_E2E_PORT ?? 7071)
 const baseURL = `http://127.0.0.1:${port}`
 const dataDir = process.env.NUCLEUS_E2E_DATA_DIR ?? '../test-results/e2e-data'
@@ -23,6 +24,12 @@ export default defineConfig({
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     { name: 'phone-touch', use: { ...devices['Pixel 7'] } },
+    // Cross-engine desktop runs (FEN-32). Tests that need a Chromium-only
+    // API skip themselves there with chromiumOnly(), naming the reason.
+    // Firefox renders slower under the full parallel run on one shared
+    // server; its assertions get 10 s instead of the default 5 s.
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, expect: { timeout: 10_000 } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   webServer: {
     command: `rm -rf ${dataDir} && ../bin/nucleus serve --data ${dataDir} --listen 127.0.0.1:${port}`,

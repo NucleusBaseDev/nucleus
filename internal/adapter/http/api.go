@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"net"
 	nethttp "net/http"
 	"net/url"
 	"strconv"
@@ -68,6 +67,9 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 	if a.settings != nil {
 		mux.HandleFunc("GET /api/v1/settings/pointer-focus", a.withSession(a.getPointerFocus))
 	}
+	mux.HandleFunc("GET /api/v1/orgs/{orgId}/access", a.withSession(a.getAccess))
+	mux.HandleFunc("GET /api/v1/orgs/{orgId}/members", a.withSession(a.getMembers))
+	mux.HandleFunc("GET /api/v1/users", a.withSession(a.listUsers))
 	mux.HandleFunc("GET /api/v1/tokens", a.withSession(a.listTokens))
 	mux.HandleFunc("POST /api/v1/cmd/{name}", a.command)
 	if a.kb != nil {
@@ -180,14 +182,14 @@ func setSessionCookie(w nethttp.ResponseWriter, r *nethttp.Request, raw string) 
 	nethttp.SetCookie(w, &nethttp.Cookie{
 		Name: sessionCookie, Value: raw, Path: "/",
 		MaxAge:   int(org.SessionLifetime / time.Second),
-		HttpOnly: true, SameSite: nethttp.SameSiteLaxMode, Secure: r.TLS != nil,
+		HttpOnly: true, SameSite: nethttp.SameSiteLaxMode, Secure: requestInfo(r).Secure,
 	})
 }
 
 func clearSessionCookie(w nethttp.ResponseWriter, r *nethttp.Request) {
 	nethttp.SetCookie(w, &nethttp.Cookie{
 		Name: sessionCookie, Value: "", Path: "/", MaxAge: -1,
-		HttpOnly: true, SameSite: nethttp.SameSiteLaxMode, Secure: r.TLS != nil,
+		HttpOnly: true, SameSite: nethttp.SameSiteLaxMode, Secure: requestInfo(r).Secure,
 	})
 }
 
@@ -195,6 +197,9 @@ type userJSON struct {
 	ID       string `json:"id"`
 	Username string `json:"username"`
 	Root     bool   `json:"root"`
+	// ManagesUsers: root, or an admin of any resource, who may add users
+	// (FR-8).
+	ManagesUsers bool `json:"managesUsers"`
 }
 
 type sessionJSON struct {
@@ -214,7 +219,7 @@ func (a *api) getSession(w nethttp.ResponseWriter, r *nethttp.Request) {
 		WriteError(w, err)
 		return
 	} else if ok {
-		out.User = &userJSON{ID: s.info.UserID, Username: s.info.Username, Root: s.info.Root}
+		out.User = sessionUser(s.info)
 		out.CSRFToken = csrfToken(s.raw)
 	}
 	writeJSON(w, nethttp.StatusOK, out)
@@ -257,6 +262,69 @@ func (a *api) getOrg(w nethttp.ResponseWriter, r *nethttp.Request, s requestSess
 		return
 	}
 	writeJSON(w, nethttp.StatusOK, o)
+}
+
+// getAccess serves the actor's roles in one organization they can see,
+// so the client hides controls the server would refuse.
+func (a *api) getAccess(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	acc, ok, err := a.org.Access(r.Context(), s.info.Actor(), r.PathValue("orgId"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "organization not found"))
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, acc)
+}
+
+// getMembers serves the grants on one resource (?kind=org|workspace|
+// project|kb&id=…) and the ones it inherits, to a reader of it.
+func (a *api) getMembers(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	q := r.URL.Query()
+	m, ok, err := a.org.Members(r.Context(), s.info.Actor(), r.PathValue("orgId"), q.Get("kind"), q.Get("id"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "not found"))
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, map[string]any{"members": m})
+}
+
+// listUsers serves every account to root and admins (FR-8, FR-12).
+func (a *api) listUsers(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	us, err := a.org.Users(r.Context(), s.info.Actor())
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, map[string]any{"users": us})
+}
+
+// sessionUser is the signed-in user as the session read and a sign-in
+// response both name it, from the session's own grants.
+func sessionUser(info org.SessionInfo) *userJSON {
+	return &userJSON{ID: info.UserID, Username: info.Username, Root: info.Root, ManagesUsers: info.ManagesUsers()}
+}
+
+// signedInUser is the new session's user for a sign-in response: the
+// session is read back exactly as the next request reads it. Should that
+// read fail, the response still names the user (the client reloads the
+// session) and the failure is logged.
+func (a *api) signedInUser(ctx context.Context, sr org.SessionResult, hash string) *userJSON {
+	info, ok, err := a.org.Session(ctx, hash, a.now())
+	if err == nil && ok {
+		return sessionUser(info)
+	}
+	if err == nil {
+		err = errors.New("new session not found")
+	}
+	a.log.WarnContext(ctx, "sign-in: reading the new session failed", slog.String("error", err.Error()))
+	return &userJSON{ID: sr.UserID, Username: sr.Username, Root: sr.Root, ManagesUsers: sr.Root}
 }
 
 // listTokens serves one page of the signed-in user's own access tokens,
@@ -466,7 +534,7 @@ func sameOrigin(r *nethttp.Request) bool {
 		return true
 	}
 	u, err := url.Parse(o)
-	return err == nil && u.Host != "" && strings.EqualFold(u.Host, r.Host)
+	return err == nil && u.Host != "" && strings.EqualFold(u.Host, requestInfo(r).Host)
 }
 
 // setOwned sets a payload field only the adapter may set. Every spelling the
@@ -481,13 +549,7 @@ func setOwned(fields map[string]json.RawMessage, name, value string) {
 	fields[name], _ = json.Marshal(value)
 }
 
-func clientIP(r *nethttp.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
-}
+func clientIP(r *nethttp.Request) string { return requestInfo(r).ClientIP }
 
 func (a *api) command(w nethttp.ResponseWriter, r *nethttp.Request) {
 	name := r.PathValue("name")
@@ -551,7 +613,7 @@ func (a *api) command(w nethttp.ResponseWriter, r *nethttp.Request) {
 	// module does the argon2id work before Dispatch, outside the write
 	// transaction.
 	var password string
-	if name == org.CmdSignIn || name == org.CmdSetupRoot {
+	if name == org.CmdSignIn || name == org.CmdSetupRoot || name == org.CmdCreateUser {
 		raw, ok := fields["password"]
 		if ok && json.Unmarshal(raw, &password) != nil {
 			WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "password must be a string"))
@@ -564,7 +626,7 @@ func (a *api) command(w nethttp.ResponseWriter, r *nethttp.Request) {
 	// the commands that sign in, the current one for sign-out. Likewise it
 	// makes a new access token's secret: only its hash and hint go in, and
 	// the secret is returned once, below.
-	var newRaw, newToken string
+	var newRaw, newHash, newToken string
 	switch name {
 	case org.CmdSignIn, org.CmdSetupRoot:
 		raw, hash, err := newSessionID()
@@ -572,7 +634,7 @@ func (a *api) command(w nethttp.ResponseWriter, r *nethttp.Request) {
 			WriteError(w, err)
 			return
 		}
-		newRaw = raw
+		newRaw, newHash = raw, hash
 		setOwned(fields, "sessionHash", hash)
 	case org.CmdSignOut:
 		setOwned(fields, "sessionHash", sess.info.Hash)
@@ -617,7 +679,7 @@ func (a *api) command(w nethttp.ResponseWriter, r *nethttp.Request) {
 			return
 		}
 	}
-	if name == org.CmdSetupRoot {
+	if name == org.CmdSetupRoot || name == org.CmdCreateUser {
 		var err error
 		if ctx, err = org.PrepareNewPassword(ctx, password); err != nil {
 			WriteError(w, err)
@@ -665,7 +727,7 @@ func (a *api) command(w nethttp.ResponseWriter, r *nethttp.Request) {
 		}
 		setSessionCookie(w, r, newRaw)
 		out["session"] = sessionJSON{
-			User:      &userJSON{ID: sr.UserID, Username: sr.Username, Root: sr.Root},
+			User:      a.signedInUser(ctx, sr, newHash),
 			CSRFToken: csrfToken(newRaw),
 		}
 	case org.CmdSignOut:

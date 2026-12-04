@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ApiError } from '../../data/client'
 import { docText } from '../../data/kb'
+import { useCanDecided } from '../../data/access'
 import { useKb, useKbTree, useKbVersion, usePageMeta } from '../../data/kbHooks'
 import { NucleusEditor } from '../../editor/Editor'
 import type { Doc } from '../../editor/schema/model'
@@ -49,6 +50,11 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
   const meta = usePageMeta(orgId, pageId)
   const content = useQuery(kb.pageQuery(orgId, pageId))
   const { model } = useKbTree(orgId, ws.id)
+  // Read-only: no Edit, rename, ticking, Save version or Restore (FR-10).
+  // Undecided while the role loads: controls wait, and so does a fresh
+  // page's choice to open in edit mode.
+  const canEditDecided = useCanDecided(orgId, { workspaceId: ws.id, kbId: ws.kbId })
+  const canEdit = canEditDecided ?? false
   const topBar = useTopBar()
   const [sideVisible, setSideVisible] = usePanelShown('side')
   const toggleSide = () => {
@@ -95,6 +101,7 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
     },
     revision: () => kb.pageMeta(orgId, pageId)?.revision,
     isPaused: () => !!kb.staleOf(pageId),
+    readOnly: !canEdit,
     onRestored: () => {
       pending.current = null
       latest.current = null
@@ -103,8 +110,9 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
   })
   const [fresh] = useState(() => peekTitleFocus(pageId))
   const edit = useEditMode({
-    initial: fresh,
-    canEnter: () => !!content.data,
+    initial: fresh ? canEditDecided : false,
+    allowed: canEditDecided !== false,
+    canEnter: () => canEdit && !!content.data,
     onEnter: () => v.preview(null),
     onLeave: () => flush(),
   })
@@ -185,7 +193,7 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
   const actions = (
     <div className="item-actions">
       <SaveStatus pageId={pageId} dirty={dirty} stale={!!stale} updatedAt={meta?.updatedAt} v={v} />
-      <EditButton edit={edit} />
+      {canEdit && <EditButton edit={edit} />}
       <VersionControls v={controls} disabled={!!stale} />
     </div>
   )
@@ -282,7 +290,7 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
               live
               allowHTMLPreview={!v.previewId}
               readOnly={!edit.editing || v.restoring}
-              tickable={!stale && !v.restoring}
+              tickable={canEdit && !stale && !v.restoring}
               focusRequest={edit.focusRequest}
               onExit={edit.leave}
             />

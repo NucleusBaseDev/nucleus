@@ -1,0 +1,114 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { IssueScreen } from './IssueScreen'
+
+// FR-10, FEN-33: a read-only user reads an issue with no Edit, no status
+// menu or S shortcut, no Save version (⌘S) and no linked-page changes.
+const fixture = vi.hoisted(() => {
+  const current = { id: 'i1', projectId: 'p1', key: 'PRJ-1', title: 'First', statusId: 's1' }
+  const project = { id: 'p1', workspaceId: 'w1', keyPrefix: 'PRJ', name: 'Project', statuses: [{ id: 's1', name: 'Todo', category: 'todo' }], types: [] }
+  const query = { data: { loaded: true, nextCursor: undefined, loadingMore: false, loadError: '' }, isError: false, isFetching: false, refetch: vi.fn() }
+  const issues = {
+    issueByKeyQuery: vi.fn(() => ({})),
+    issue: vi.fn(() => current),
+    loadMore: vi.fn(async () => {}),
+    onEvent: vi.fn(() => () => {}),
+    staleOf: vi.fn(), incomingOf: vi.fn(), keptNoticeOf: vi.fn(),
+    registerEditorSnapshot: vi.fn(() => () => {}), savingOf: vi.fn(() => false),
+    saveErrorOf: vi.fn(), failedFor: vi.fn(),
+  }
+  return {
+    current, project, query, issues,
+    canEdit: true,
+    shortcuts: {} as Record<string, () => void>,
+    editOpts: undefined as undefined | { canEnter?: () => boolean },
+    versioningOpts: undefined as undefined | { readOnly?: boolean },
+    linkedCanEdit: undefined as undefined | boolean,
+  }
+})
+
+vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: { id: 'i1', projectId: 'p1' }, isPending: false, isFetching: false, isError: false, refetch: vi.fn() }) }))
+vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
+vi.mock('../../data/access', () => ({ useCanDecided: () => fixture.canEdit }))
+vi.mock('../../data/issuesHooks', () => ({
+  useIssues: () => fixture.issues,
+  useIssuesVersion: () => 0,
+  useIssueList: () => ({ query: fixture.query, model: { order: ['i1'] } }),
+  useIssueRow: () => fixture.current,
+  useProjectRow: () => fixture.project,
+  useIssueDetail: () => ({ description: { schemaVersion: 1, content: [] } }),
+}))
+vi.mock('../kb/context', () => ({ useKbContext: () => ({ orgId: 'org' }) }))
+vi.mock('../../ui/topBar', () => ({ useTopBar: () => undefined }))
+vi.mock('../../ui/useIsPhone', () => ({ useIsPhone: () => false }))
+vi.mock('../../ui/usePanelShown', () => ({ usePanelShown: () => [true, vi.fn()] }))
+vi.mock('../../ui/shortcuts', () => ({
+  usePanelShortcut: () => {},
+  useShortcuts: (map: Record<string, () => void>) => Object.assign(fixture.shortcuts, map),
+}))
+vi.mock('../history/useVersioning', () => ({
+  useVersioning: (opts: { readOnly?: boolean }) => {
+    fixture.versioningOpts = opts
+    return { open: false, readOnly: !!opts.readOnly }
+  },
+  inSidePanel: (v: unknown) => v,
+}))
+vi.mock('../history/HistoryPanel', () => ({ HistoryPanel: () => null, VersionControls: () => null }))
+vi.mock('../edit/useEditMode', () => ({
+  useEditMode: (opts: { canEnter?: () => boolean }) => {
+    fixture.editOpts = opts
+    return { editing: false }
+  },
+}))
+vi.mock('../edit/EditButton', () => ({ EditButton: () => <button type="button">Edit</button> }))
+vi.mock('../edit/ItemTitle', () => ({ ItemTitle: () => <h1>First</h1> }))
+vi.mock('../links/editorLinks', () => ({ useEditorLinksFor: () => ({}) }))
+vi.mock('../links/LinkedPages', () => ({
+  LinkedPages: ({ canEdit }: { canEdit: boolean }) => {
+    fixture.linkedCanEdit = canEdit
+    return null
+  },
+}))
+vi.mock('../meta/ItemMeta', () => ({ ItemMeta: () => null }))
+vi.mock('../../editor/Editor', () => ({ NucleusEditor: () => null }))
+vi.mock('./status', () => ({ changeStatus: vi.fn(), useCelebrating: () => false }))
+vi.mock('./StatusMenu', () => ({ StatusMenu: ({ open }: { open: boolean }) => <button type="button" data-testid="issue-status" data-open={open || undefined}>Status</button> }))
+
+beforeEach(() => {
+  for (const k of Object.keys(fixture.shortcuts)) delete fixture.shortcuts[k]
+  fixture.editOpts = undefined
+  fixture.versioningOpts = undefined
+  fixture.linkedCanEdit = undefined
+})
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
+
+describe('issue screen roles (FR-10)', () => {
+  it('a read-only user reads the issue and sees no editing controls', () => {
+    fixture.canEdit = false
+    render(<IssueScreen issueKey="PRJ-1" />)
+    expect(screen.getByRole('heading', { name: 'First' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+    expect(screen.queryByTestId('issue-status')).toBeNull()
+    expect(screen.getAllByTestId('issue-status-readonly').length).toBeGreaterThan(0)
+    // E cannot enter edit mode, S opens no status menu, ⌘S saves nothing.
+    expect(fixture.editOpts?.canEnter?.()).toBe(false)
+    fixture.shortcuts.s?.()
+    expect(screen.queryByTestId('issue-status')).toBeNull()
+    expect(fixture.versioningOpts?.readOnly).toBe(true)
+    expect(fixture.linkedCanEdit).toBe(false)
+  })
+
+  it('an editor gets Edit, the status menu and linked-page changes', () => {
+    fixture.canEdit = true
+    render(<IssueScreen issueKey="PRJ-1" />)
+    expect(screen.getAllByRole('button', { name: 'Edit' }).length).toBeGreaterThan(0)
+    expect(screen.getAllByTestId('issue-status').length).toBeGreaterThan(0)
+    expect(fixture.editOpts?.canEnter?.()).toBe(true)
+    expect(fixture.versioningOpts?.readOnly).toBe(false)
+    expect(fixture.linkedCanEdit).toBe(true)
+  })
+})

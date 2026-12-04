@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './test.ts'
+import { chromiumOnly, expect, test, type Page } from './test.ts'
 import { createFolder, createPage, enterEdit, firstOrg, isPhone, openRail, readPage, readTree, row, uniq, type Doc, type Org } from './kb-helpers.ts'
 
 // Story 6 acceptance: KB folders and pages on the server, autosaved, safe
@@ -275,6 +275,7 @@ test.describe('KB folders and pages', () => {
     await page.getByRole('menuitem', { name: /^Access tokens/ }).click()
     await expect(page).toHaveURL(/\/settings\/tokens/)
     await expect(page.getByTestId('editor')).toHaveCount(0)
+    chromiumOnly(page, 'a synthetic beforeunload is cancelable only in Chromium')
     const prevented = await page.evaluate(() => {
       const event = new Event('beforeunload', { cancelable: true })
       window.dispatchEvent(event)
@@ -348,6 +349,7 @@ test.describe('KB folders and pages', () => {
   test('an unsent save waits in the outbox across a reload and goes out once the server is reachable', async ({ page }) => {
     const org = await firstOrg(page.request)
     const pid = await createPage(page.request, org)
+    chromiumOnly(page, 'route abort of keepalive requests')
     await openForEditing(page, org, pid)
     // Content writes fail (as if the network dropped them), keepalive included.
     await page.route('**/api/v1/cmd/kb.UpdatePageContent', (r) => r.abort())

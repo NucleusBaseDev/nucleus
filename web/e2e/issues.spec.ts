@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from './test.ts'
+import { expect, test, type APIRequestContext, type Page, skipIn } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
 import { cmd, enterEdit, firstOrg, isPhone, openRail, type Org } from './kb-helpers.ts'
 import { dot, settled } from './focus-helpers.ts'
@@ -118,6 +118,7 @@ test.describe('basic issues', () => {
   })
 
   test('scroll surfaces follow the theme and retain system colors in forced colors', async ({ page }) => {
+    skipIn(page, 'firefox', 'forced-colors scrollbar styles compute differently in Firefox (open engine difference)')
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Scrollbar themes')
     await openProject(page, org, p)

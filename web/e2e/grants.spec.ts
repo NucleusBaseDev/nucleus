@@ -1,0 +1,83 @@
+import type { Browser, Page } from '@playwright/test'
+import { v7 as uuidv7 } from 'uuid'
+import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
+import { cmd, firstOrg, openRail } from './kb-helpers.ts'
+
+// FEN-33 / BEN-3: root adds users in Settings › Users; a user with no role
+// sees the "no access yet" state; a Read-only user reads a page with no edit
+// affordances, and the server refuses their writes.
+
+const READER_PASSWORD = 'reader password 1234'
+
+async function signInAs(browser: Browser, base: string, username: string, password: string): Promise<Page> {
+  const ctx = await browser.newContext({ baseURL: base, storageState: { cookies: [], origins: [] } })
+  const page = await ctx.newPage()
+  await page.goto(base + '/login')
+  await page.getByLabel('Username').fill(username)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Sign in to Nucleus' }).click()
+  return page
+}
+
+test('root adds a user; read-only reads without edit controls; writes are refused', async ({ page, browser, freshRoot }) => {
+  const base = freshRoot.baseURL
+  await page.goto(base + '/login')
+  await signInForm(page, ROOT_PASSWORD)
+  await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeVisible({ timeout: 10_000 })
+
+  // Users, from the no-organization state.
+  await page.getByTestId('manage-users').click()
+  await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible()
+  await expect(page.getByTestId('user-row').filter({ hasText: 'root · You' })).toBeVisible()
+  for (const name of ['reader', 'reader']) {
+    await page.getByTestId('add-user').click()
+    await page.getByTestId('new-username').fill(name)
+    await page.getByTestId('new-password').fill(READER_PASSWORD)
+    await page.getByTestId('confirm-add-user').click()
+  }
+  // The second add is refused inline and the dialog stays open.
+  await expect(page.getByTestId('username-error')).toHaveText('Username taken')
+  await expect(page.getByTestId('add-user-dialog')).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByTestId('user-row').filter({ hasText: 'reader' })).toHaveCount(1)
+
+  // With no role, the reader sees the empty state.
+  const reader = await signInAs(browser, base, 'reader', READER_PASSWORD)
+  await expect(reader.getByTestId('no-access')).toBeVisible({ timeout: 10_000 })
+  await expect(reader.getByRole('heading', { name: 'You don\'t have access to anything yet.' })).toBeVisible()
+
+  // Root creates an organization and a page, and grants Read-only on the workspace.
+  const orgId = uuidv7()
+  await cmd(page.request, 'org.CreateOrg', { orgId, name: 'Grant space' }, base)
+  const org = await firstOrg(page.request, base)
+  const { users } = await (await page.request.get(base + '/api/v1/users')).json()
+  const readerId = (users as { id: string; username: string }[]).find((u) => u.username === 'reader')!.id
+  await cmd(page.request, 'org.GrantRole', { orgId, userId: readerId, resourceKind: 'workspace', resourceId: org.wsId, role: 'read_only' }, base)
+  const pid = uuidv7()
+  await cmd(page.request, 'kb.CreatePage', { orgId, pageId: pid, folderId: org.homeId, name: 'Shared notes' }, base)
+
+  // Members lists the grant; root is never listed.
+  await page.goto(`${base}/settings/members?org=${orgId}`)
+  await page.getByTestId('member-level').selectOption(`workspace:${org.wsId}`)
+  await expect(page.getByTestId('member-row').filter({ hasText: 'reader' })).toContainText('Read-only')
+  await expect(page.getByTestId('member-row').filter({ hasText: 'root' })).toHaveCount(0)
+
+  // The reader reads the page: no Edit, no tree menu, no New in Knowledge.
+  await reader.goto(`${base}/o/${orgId}/page/${pid}`)
+  await expect(reader.getByTestId('page-title')).toHaveText('Shared notes', { timeout: 10_000 })
+  await expect(reader.getByTestId('edit-toggle')).toHaveCount(0)
+  await expect(reader.getByTestId('save-version')).toHaveCount(0)
+  const rail = await openRail(reader)
+  await expect(rail.getByRole('treeitem', { name: 'Shared notes' })).toBeVisible()
+  await expect(rail.getByRole('button', { name: 'New in Knowledge' })).toHaveCount(0)
+  await expect(rail.getByRole('button', { name: 'More actions for Shared notes' })).toHaveCount(0)
+
+  // The server refuses the reader's write.
+  await expect(cmd(reader.request, 'kb.RenamePage', { orgId, pageId: pid, name: 'Mine' }, base)).rejects.toThrow(/403/)
+
+  // Revoked: the next request no longer finds the organization.
+  await cmd(page.request, 'org.RevokeRole', { orgId, userId: readerId, resourceKind: 'workspace', resourceId: org.wsId }, base)
+  const after = await reader.request.get(`${base}/api/v1/orgs/${orgId}`)
+  expect(after.status()).toBe(404)
+  await reader.context().close()
+})

@@ -24,6 +24,8 @@ export interface LinkPickerProps {
   sections?: boolean
   /** Pages not to offer (already linked). */
   exclude?: Set<string>
+  /** Page mode: only pages this accepts are offered (for example, pages the user may edit). */
+  allow?: (pageId: string) => boolean
   onPick: (pick: LinkPick) => void
   /** Esc closes with 'cancel' (focus goes back to the invoker); Tab or a click elsewhere with 'leave'. */
   onClose: (how: 'cancel' | 'leave') => void
@@ -42,7 +44,7 @@ export interface LinkPickerProps {
  * struck. In the page picker, → on a page lists its headings (← back) and
  * Enter there picks a section link.
  */
-export function LinkPicker({ mode, links, initialQuery = '', sections = false, exclude, onPick, onClose, style, className, pickerRef, ...rest }: LinkPickerProps) {
+export function LinkPicker({ mode, links, initialQuery = '', sections = false, exclude, allow, onPick, onClose, style, className, pickerRef, ...rest }: LinkPickerProps) {
   const [query, setQuery] = useState(initialQuery)
   const [index, setIndex] = useState(0)
   const [headingsOf, setHeadingsOf] = useState<{ page: LinkPage; headings: LinkHeading[] | null; failed?: boolean } | null>(null)
@@ -69,7 +71,7 @@ export function LinkPicker({ mode, links, initialQuery = '', sections = false, e
       .map((h) => ({ kind: 'heading', key: h.id, page: headingsOf.page, heading: h }))
   } else if (mode === 'page') {
     loading = !pages
-    rows = (pages ?? []).filter((p) => !exclude?.has(p.id)).map((p) => ({ kind: 'page', key: p.id, page: p }))
+    rows = (pages ?? []).filter((p) => !exclude?.has(p.id) && (!allow || allow(p.id))).map((p) => ({ kind: 'page', key: p.id, page: p }))
   } else {
     loading = !issues
     rows = (issues ?? []).map((i) => ({ kind: 'issue', key: i.id, issue: i }))

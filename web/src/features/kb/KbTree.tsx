@@ -4,6 +4,7 @@ import { DropdownMenu } from 'radix-ui'
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { Tag } from '../../data/client'
 import { nameProblem, type FolderRow, type PageMetaRow } from '../../data/kb'
+import { useCan } from '../../data/access'
 import { useKb, useKbVersion, type TreeModel, type TreeNode } from '../../data/kbHooks'
 import { announce } from '../../ui/announce'
 import { useCappedField } from '../../ui/useCappedField'
@@ -54,11 +55,13 @@ const indentOf = (depth: number) => TREE_BASE + (depth + 1) * INDENT
  * a folder's purpose.
  */
 export function KbTree({ model, activePageId }: { model: TreeModel; activePageId?: string }) {
-  const { orgId } = useKbContext()
+  const { orgId, ws } = useKbContext()
   const kb = useKb()
   useKbVersion()
   const ui = useTreeUi(orgId)
   const actions = useKbActions(model)
+  // Read-only: no menu, rename, drag or create in the tree (FR-10).
+  const canEdit = useCan(orgId, { workspaceId: ws.id, kbId: ws.kbId })
   const navigate = useNavigate()
   const rows = useMemo(() => visibleRows(model, ui.expanded), [model, ui.expanded])
   const host = useRef<HTMLDivElement>(null)
@@ -129,6 +132,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
   const clearError = (id: string) => setErrors((x) => (x[id] ? Object.fromEntries(Object.entries(x).filter(([k]) => k !== id)) : x))
 
   const startRename = (id: string) => {
+    if (!canEdit) return
     clearError(id)
     updateTreeUi(orgId, () => ({ renaming: id, focus: id }))
   }
@@ -217,7 +221,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
         e.preventDefault()
         return startRename(r.id)
       case 'F10':
-        if (e.shiftKey) {
+        if (e.shiftKey && canEdit) {
           e.preventDefault()
           setMenuFor(r.id)
         }
@@ -251,7 +255,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
   const suppressClick = useRef(false)
 
   const onPointerDown = (e: ReactPointerEvent, node: TreeNode) => {
-    if (e.pointerType !== 'mouse' || e.button !== 0 || ui.renaming) return
+    if (!canEdit || e.pointerType !== 'mouse' || e.button !== 0 || ui.renaming) return
     if ((e.target as HTMLElement).closest('button, input')) return
     drag.current = { node, x: e.clientX, y: e.clientY, active: false }
   }
@@ -358,7 +362,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
             onPointerDown={(e) => onPointerDown(e, r)}
             // Right-click, the context-menu key and a long-press on touch open the "⋯" menu.
             onContextMenu={(e) => {
-              if ((e.target as HTMLElement).closest('input')) return
+              if (!canEdit || (e.target as HTMLElement).closest('input')) return
               e.preventDefault()
               updateTreeUi(orgId, () => ({ focus: r.id }))
               setMenuFor(r.id)
@@ -391,7 +395,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
                 <span className="tree-name" title={r.name}>{r.name}</span>
               )}
               {r.tag && <TagBadge id={tagId!} tag={r.tag} inherited={!row.tag} />}
-              <RowMenu
+              {canEdit && <RowMenu
                 node={r}
                 open={menuFor === r.id}
                 onOpenChange={(o) => setMenuFor(o ? r.id : null)}
@@ -423,7 +427,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
                         ...tagItems(r, row.tag),
                       ]
                 }
-              />
+              />}
             </div>
             {row.failed && row.commandId && (
               <div className="tree-note tree-failed">

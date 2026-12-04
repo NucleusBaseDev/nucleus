@@ -67,7 +67,7 @@ export function HistoryPanel({ orgId, kind, itemId, v }: { orgId: string; kind: 
           Show older
         </button>
       )}
-      {selected && (
+      {selected && !v.readOnly && (
         <div className="history-actions">
           <button
             type="button"
@@ -89,9 +89,9 @@ export function VersionControls({ v, disabled }: { v: Versioning; disabled?: boo
   return (
     <span className="version-controls">
       <span className="version-divider" aria-hidden="true" />
-      <button type="button" className="version-btn" onClick={() => void v.save()} disabled={disabled} aria-keyshortcuts="Meta+S Control+S" data-testid="save-version">
+      {!v.readOnly && <button type="button" className="version-btn" onClick={() => void v.save()} disabled={disabled} aria-keyshortcuts="Meta+S Control+S" data-testid="save-version">
         <kbd>⌘S</kbd> Save version
-      </button>
+      </button>}
       <button type="button" className="version-btn" aria-pressed={v.open} onClick={v.toggle} data-testid="history-toggle">
         History
       </button>

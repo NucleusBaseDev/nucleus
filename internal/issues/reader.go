@@ -45,18 +45,36 @@ func (r *Reader) Projects(ctx context.Context, a access.Actor, orgID, workspaceI
 	if cursor != "" && !isUUIDv7(cursor) {
 		return ProjectList{}, false, badCursor()
 	}
-	if !isUUIDv7(orgID) || !isUUIDv7(workspaceID) ||
-		!access.CanRead(a, access.Target{Kind: "workspace", ID: workspaceID, OrgID: orgID}) {
+	ws := access.Target{Kind: "workspace", ID: workspaceID, OrgID: orgID}
+	if !isUUIDv7(orgID) || !isUUIDv7(workspaceID) || !access.Visible(a, ws) {
 		return ProjectList{}, false, nil
 	}
+	// A reader of the workspace sees every project; someone with a role on
+	// one project only sees the projects they can read (AD-4).
+	whole := access.CanRead(a, ws)
 	live, err := r.store.WorkspaceLive(ctx, orgID, workspaceID)
 	if err != nil || !live {
 		return ProjectList{}, false, err
 	}
 	n := pageSize(limit)
-	ps, err := r.store.Projects(ctx, orgID, workspaceID, cursor, n+1)
-	if err != nil {
-		return ProjectList{}, false, err
+	// Filter before paginating, so a page is full and its cursor never
+	// names a project the actor cannot read.
+	var ps []Project
+	after := cursor
+	for len(ps) <= n {
+		batch, err := r.store.Projects(ctx, orgID, workspaceID, after, n+1)
+		if err != nil {
+			return ProjectList{}, false, err
+		}
+		for _, p := range batch {
+			if whole || access.CanRead(a, access.Target{Kind: KindProject, ID: p.ID, OrgID: orgID}) {
+				ps = append(ps, p)
+			}
+		}
+		if len(batch) <= n {
+			break
+		}
+		after = batch[len(batch)-1].ID
 	}
 	out := ProjectList{Projects: ps}
 	if len(ps) > n {

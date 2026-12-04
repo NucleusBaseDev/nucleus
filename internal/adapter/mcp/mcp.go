@@ -51,6 +51,10 @@ type Config struct {
 	Version string
 	// Now is the clock (tests); default time.Now.
 	Now func() time.Time
+	// Origin is the request's scheme security and host for the Origin check
+	// (the HTTP adapter's RequestOrigin, which honours trusted proxies);
+	// nil uses the connection's own.
+	Origin func(*nethttp.Request) (secure bool, host string)
 }
 
 // maxBody caps a request body. It is well above the 4 MiB a write's Markdown
@@ -73,12 +77,13 @@ type adapter struct {
 	used   LastUsed
 	log    *slog.Logger
 	now    func() time.Time
+	origin func(*nethttp.Request) (bool, string)
 }
 
 // New returns the handler of /mcp. Mount it behind the setup gate.
 func New(cfg Config) nethttp.Handler {
 	a := &adapter{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links,
-		used: cfg.Used, log: cfg.Logger, now: cfg.Now}
+		used: cfg.Used, log: cfg.Logger, now: cfg.Now, origin: cfg.Origin}
 	if a.log == nil {
 		a.log = slog.New(slog.DiscardHandler)
 	}

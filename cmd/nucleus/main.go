@@ -121,6 +121,10 @@ type config struct {
 	// versionRetention is version_retention (AD-11): an instance constant
 	// in v0, read from configuration.
 	versionRetention time.Duration
+	// trustedProxies turns on the trusted-proxy mode (BEN-9): forwarded
+	// client IP, scheme and host are honoured only from these networks.
+	// nil (the default) is off.
+	trustedProxies *httpadapter.TrustedProxies
 }
 
 func parseServe(args []string, stderr io.Writer) (config, error) {
@@ -137,6 +141,10 @@ func parseServe(args []string, stderr io.Writer) (config, error) {
 		"ACME challenge and redirect address with --domain (env NUCLEUS_HTTP_LISTEN)")
 	fs.StringVar(&c.memoryLimit, "memory-limit", os.Getenv("NUCLEUS_MEMORY_LIMIT"),
 		"soft memory limit, e.g. 512MiB; sets GOMEMLIMIT (env NUCLEUS_MEMORY_LIMIT)")
+	var proxies string
+	fs.StringVar(&proxies, "trusted-proxies", os.Getenv("NUCLEUS_TRUSTED_PROXIES"),
+		"comma-separated CIDRs of reverse proxies whose X-Forwarded-For, -Proto and -Host are honoured; "+
+			"empty (default) honours none (env NUCLEUS_TRUSTED_PROXIES)")
 	var retention string
 	fs.StringVar(&retention, "version-retention", "",
 		"how long versions are kept, e.g. 72h (env NUCLEUS_VERSION_RETENTION; default 72h)")
@@ -159,6 +167,11 @@ func parseServe(args []string, stderr io.Writer) (config, error) {
 	if fs.NArg() > 0 {
 		return c, fmt.Errorf("serve: unexpected arguments %q", fs.Args())
 	}
+	tp, err := httpadapter.ParseTrustedProxies(proxies)
+	if err != nil {
+		return c, fmt.Errorf("serve: %w", err)
+	}
+	c.trustedProxies = tp
 	if c.domain != "" {
 		d, err := normalizeDomain(c.domain)
 		if err != nil {
@@ -321,14 +334,18 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 		Settings: settings.NewReader(sqlite.NewSettingsStore(store)),
 		MCP: mcpadapter.New(mcpadapter.Config{
 			Logger: log, Dispatcher: d, Org: orgReader, KB: kbReader, Issues: issuesReader, Links: linksReader,
-			Used: sink, Version: version,
+			Used: sink, Version: version, Origin: httpadapter.RequestOrigin,
 		}),
+		TrustedProxies: cfg.trustedProxies,
 	})
 	if hook != nil {
 		hook(handler)
 	}
 	var eps []endpoint
 	attrs := []any{slog.String("version", version)}
+	if cfg.trustedProxies != nil {
+		attrs = append(attrs, slog.String("trusted_proxies", cfg.trustedProxies.String()))
+	}
 	if cfg.domain != "" {
 		eps, _, err = domainEndpoints(cfg, handler, log)
 		if err != nil {

@@ -250,3 +250,48 @@
     box-shadow: none;
   }
 }
+
+/* Users and Members (FR-8, FR-10): the title row carries the one primary action. */
+.settings-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  justify-content: space-between;
+}
+
+.settings-head .btn-primary {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.account-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.field-select {
+  appearance: auto;
+  cursor: pointer;
+}
+
+.member-grant {
+  margin-top: var(--spacing-6);
+}
+
+.member-grant-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+}
+
+.member-grant-row .field-select {
+  flex: 1 1 180px;
+  width: auto;
+}
+
+/* Inherited rows come from a level above: no actions, and read as context. */
+.token-row[data-inherited] .token-name {
+  font-weight: 400;
+}

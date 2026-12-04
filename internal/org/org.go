@@ -86,6 +86,11 @@ type SessionInfo struct {
 	Username    string
 	Root        bool
 	Deactivated bool
+	// Grants are the user's grants in active organizations, read with the
+	// session (AD-4: per request, never cached).
+	Grants []Grant
+	// Ancestry resolves targets for those grants.
+	Ancestry Ancestry
 }
 
 // Valid reports whether the session may be used at now: younger than
@@ -201,4 +206,15 @@ type Store interface {
 	// Tokens lists the user's tokens newest first, after the token `after`
 	// ("" for the start), at most limit, and counts the active ones.
 	Tokens(ctx context.Context, userID, after string, limit int) ([]AccessToken, int, error)
+
+	UserByID(ctx context.Context, id string) (User, bool, error)
+	// Users lists every account, oldest first.
+	Users(ctx context.Context) ([]UserRow, error)
+	// Grants lists the user's grants in active organizations.
+	Grants(ctx context.Context, userID string) ([]Grant, error)
+	// OrgGrants lists every grant in an organization with its user's name,
+	// root and deactivated users left out.
+	OrgGrants(ctx context.Context, orgID string) ([]GrantRow, error)
+	// Ancestry resolves resources' containers in org files.
+	Ancestry() Ancestry
 }

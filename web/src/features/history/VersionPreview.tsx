@@ -40,7 +40,7 @@ export function VersionPreview(props: Props) {
           )}
         </span>
         <span className="notice-actions">
-          {data && (
+          {data && !v.readOnly && (
             <button type="button" className="btn-small-primary" disabled={v.restoring} onClick={() => void v.restore(data.id, data.number)} data-testid="preview-restore">
               {v.restoring ? 'Restoring…' : 'Restore'}
             </button>

@@ -114,6 +114,22 @@ type AgentOnly interface {
 	AgentOnly()
 }
 
+// Precomputer is implemented by a command with pure, payload-only work
+// (validating and canonicalizing a JSON tree): Dispatch runs Precompute
+// after decoding, before the write transaction opens, and the handler uses
+// the cached result at the point it used to compute it, so error order is
+// unchanged (BEN-7).
+type Precomputer interface {
+	Precompute()
+}
+
+// MultiTarget is implemented by a command that needs its action on more
+// than its Target, such as a move's destination folder: Dispatch authorizes
+// every one with the command's minimum role.
+type MultiTarget interface {
+	MoreTargets() []access.Target
+}
+
 // actorKind refuses an actor whose kind the command does not accept.
 func actorKind(name string, cmd Command, actor access.Actor) error {
 	if _, ok := cmd.(UserOnly); ok && actor.Kind != access.KindUser {

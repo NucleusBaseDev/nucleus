@@ -2,6 +2,7 @@ import { v7 as uuidv7 } from 'uuid'
 import { expect, ROOT_PASSWORD, signInForm, test } from './fresh-server.ts'
 import { dotBeside, noDot } from './focus-helpers.ts'
 import { cmd, enterEdit, firstOrg, openRail } from './kb-helpers.ts'
+import { skipIn } from './test.ts'
 
 const choice = 'Show focus highlighting after pointer interaction'
 
@@ -57,6 +58,7 @@ test('reports failed load and failed save', async ({ page, freshRoot }) => {
 })
 
 test('pointer and keyboard focus on controls, restored in another context', async ({ page, browser, freshRoot }) => {
+  skipIn(page, 'webkit', 'WebKit does not focus a button on click, as Safari on macOS (platform behaviour)')
   const base = freshRoot.baseURL
   await page.goto(base + '/login')
   await signInForm(page, ROOT_PASSWORD)

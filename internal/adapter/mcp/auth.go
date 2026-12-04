@@ -33,7 +33,7 @@ const lastUsedEvery = time.Minute
 
 func (a *adapter) authenticate(next nethttp.Handler) nethttp.Handler {
 	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
-		if !ownOrigin(r) {
+		if !ownOrigin(r, a.origin) {
 			writeJSON(w, nethttp.StatusForbidden, `{"code":"forbidden","message":"origin not allowed"}`)
 			return
 		}
@@ -86,21 +86,26 @@ func writeJSON(w nethttp.ResponseWriter, status int, body string) {
 
 // ownOrigin reports whether the request has no Origin header, or exactly the
 // server's own origin: https when the connection is TLS, else http, and the
-// requested host.
-func ownOrigin(r *nethttp.Request) bool {
+// requested host. origin, when set, gives the scheme and host instead (the
+// HTTP adapter's trusted-proxy view).
+func ownOrigin(r *nethttp.Request, origin func(*nethttp.Request) (bool, string)) bool {
 	values, present := r.Header["Origin"]
 	if !present {
 		return true
 	}
-	if len(values) != 1 || r.Host == "" {
+	secure, host := r.TLS != nil, r.Host
+	if origin != nil {
+		secure, host = origin(r)
+	}
+	if len(values) != 1 || host == "" {
 		return false
 	}
 	scheme, port := "http", ":80"
-	if r.TLS != nil {
+	if secure {
 		scheme, port = "https", ":443"
 	}
 	// An origin omits its scheme's default port; a Host header may not.
-	return strings.EqualFold(strings.TrimSuffix(values[0], port), scheme+"://"+strings.TrimSuffix(r.Host, port))
+	return strings.EqualFold(strings.TrimSuffix(values[0], port), scheme+"://"+strings.TrimSuffix(host, port))
 }
 
 // tokenInURL reports whether the query string carries a credential: "nuc_"

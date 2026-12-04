@@ -87,6 +87,12 @@ func (s OrgStore) Token(ctx context.Context, hash string) (org.TokenInfo, bool, 
 			return err
 		}
 		ti.AccessToken, found = t, true
+		if !ti.Root {
+			if ti.Grants, err = userGrants(ctx, q, t.UserID); err != nil {
+				return err
+			}
+			ti.Ancestry = ancestry{s.m}
+		}
 		return nil
 	})
 	if err != nil || !found {

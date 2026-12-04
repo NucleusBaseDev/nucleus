@@ -23,24 +23,30 @@ var _ pipeline.Versions = Versions{}
 
 type stateKey struct{}
 
-// pre is what PreWrite found before the handler ran.
+// pre is what PreWrite found before the handler ran, per item.
 type pre struct {
-	item pipeline.ItemRef
+	// primary is the item whose undo the command records (AD-34).
+	primary pipeline.ItemRef
+	items   map[pipeline.ItemRef]*itemPre
+	// recorded marks items already versioned by this command.
+	recorded map[pipeline.ItemRef]bool
+}
+
+// itemPre is one item's state before the write.
+type itemPre struct {
 	// existing is the version that already holds the pre-write state.
 	existing string
 	// snap is the pre-write state when no version holds it: a pre_write
 	// version is inserted once the write turns out to change the item.
 	snap     *pipeline.Snapshot
 	inserted string
-	// recorded marks items already versioned by this command.
-	recorded map[pipeline.ItemRef]bool
 }
 
 func state(c *pipeline.Call) *pre {
 	if p, ok := c.State(stateKey{}).(*pre); ok {
 		return p
 	}
-	p := &pre{recorded: map[pipeline.ItemRef]bool{}}
+	p := &pre{items: map[pipeline.ItemRef]*itemPre{}, recorded: map[pipeline.ItemRef]bool{}}
 	c.SetState(stateKey{}, p)
 	return p
 }
@@ -60,32 +66,57 @@ func itemOf(c *pipeline.Call) (pipeline.ItemRef, pipeline.VersionedKind, bool) {
 
 func agent(a access.Actor) bool { return a.Kind == access.KindAgent }
 
-// PreWrite captures the state before an agent write or a restore, so a
-// state without a version gets one (AD-11).
+// PreWrite captures, before an agent write or a restore, the state of every
+// existing versioned item the command declares (or of its one version
+// item), so a state without a version gets one (AD-11).
 func (Versions) PreWrite(ctx context.Context, tx pipeline.Tx, c *pipeline.Call) error {
 	policy := c.Command.History()
 	if !(policy == pipeline.HistoryRestore || (policy == pipeline.HistoryContent && agent(c.Actor))) {
 		return nil
 	}
-	item, vk, ok := itemOf(c)
-	if !ok {
-		return nil
-	}
-	snap, found, err := vk.Snapshot(ctx, tx, item.ID)
-	if err != nil || !found {
-		return err
-	}
 	st := state(c)
-	st.item = item
-	latest, ok, err := port(tx).LatestState(ctx, item.Kind, item.ID)
-	if err != nil {
-		return err
+	primary, _, ok := itemOf(c)
+	if ok {
+		st.primary = primary
 	}
-	if ok && latest.Revision == snap.Revision {
-		st.existing = latest.ID
-		return nil
+	items := []pipeline.ItemRef{}
+	if ok {
+		items = append(items, primary)
 	}
-	st.snap = &snap
+	if d, isDecl := c.Command.(pipeline.PreWriteDeclarer); isDecl {
+		declared, err := d.PreWriteItems(ctx, tx)
+		if err != nil {
+			return err
+		}
+		items = append(items, declared...)
+	}
+	for _, item := range items {
+		if _, seen := st.items[item]; seen {
+			continue
+		}
+		vk, ok := pipeline.Versioned(item.Kind)
+		if !ok {
+			continue
+		}
+		snap, found, err := vk.Snapshot(ctx, tx, item.ID)
+		if err != nil {
+			return err
+		}
+		if !found {
+			continue
+		}
+		ip := &itemPre{}
+		st.items[item] = ip
+		latest, ok, err := port(tx).LatestState(ctx, item.Kind, item.ID)
+		if err != nil {
+			return err
+		}
+		if ok && latest.Revision == snap.Revision {
+			ip.existing = latest.ID
+			continue
+		}
+		ip.snap = &snap
+	}
 	return nil
 }
 
@@ -189,17 +220,16 @@ func (Versions) Record(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, it
 // of kind holding the item's state after the write.
 func recordAfter(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, vk pipeline.VersionedKind, item pipeline.ItemRef, kind string) (Version, error) {
 	p := port(tx)
-	st := state(c)
-	if st.snap != nil && st.item == item && st.inserted == "" {
-		id, label, err := lastWriter(ctx, p, c.Actor, item, st.snap.CreatedBy)
+	if ip := state(c).items[item]; ip != nil && ip.snap != nil && ip.inserted == "" {
+		id, label, err := lastWriter(ctx, p, c.Actor, item, ip.snap.CreatedBy)
 		if err != nil {
 			return Version{}, err
 		}
-		v, err := insert(ctx, p, access.Actor{}, item, KindPreWrite, id, label, *st.snap)
+		v, err := insert(ctx, p, access.Actor{}, item, KindPreWrite, id, label, *ip.snap)
 		if err != nil {
 			return Version{}, err
 		}
-		st.inserted = v.ID
+		ip.inserted = v.ID
 	}
 	snap, found, err := vk.Snapshot(ctx, tx, item.ID)
 	if err != nil || !found {
@@ -234,15 +264,17 @@ func insert(ctx context.Context, p Port, a access.Actor, item pipeline.ItemRef, 
 }
 
 // setInverse records the command's undo (AD-34): restoring the version
-// that holds the state before it, against the revision the write left.
+// that holds its primary item's state before it, against the revision the
+// write left. Other items a command changed are versioned but not undone.
 func setInverse(c *pipeline.Call, item pipeline.ItemRef, st *pre, after int64) error {
 	s, ok := c.Command.(pipeline.InverseSetter)
-	if !ok || st.item != item {
+	ip := st.items[item]
+	if !ok || st.primary != item || ip == nil {
 		return nil
 	}
-	before := st.existing
-	if st.inserted != "" {
-		before = st.inserted
+	before := ip.existing
+	if ip.inserted != "" {
+		before = ip.inserted
 	}
 	if before == "" {
 		return nil

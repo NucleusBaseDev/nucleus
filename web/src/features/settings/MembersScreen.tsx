@@ -1,0 +1,238 @@
+import { useQueries, useQueryClient } from '@tanstack/react-query'
+import { useId, useRef, useState, type FormEvent } from 'react'
+import { accountErrorCopy, atLeast, grantRole, revokeRole, roleFor, useAccess, useMembers, useUsers } from '../../data/access'
+import { getProjects, type MemberJSON, type ResourceKind, type Role } from '../../data/client'
+import { useOrg, useSession } from '../../data/queries'
+import { announce } from '../../ui/announce'
+import { useHeadingFocus } from '../../ui/focus'
+import '../issues/issues.css'
+import '../kb/kb.css'
+import './settings.css'
+
+const roleName: Record<Role, string> = { none: 'No access', read_only: 'Read-only', editor: 'Editor', admin: 'Admin' }
+const grantable: Role[] = ['read_only', 'editor', 'admin']
+
+/** Every project of a workspace the user can see, following the cursor page by page. */
+async function allProjects(orgId: string, workspaceId: string, signal: AbortSignal) {
+  const out: Awaited<ReturnType<typeof getProjects>>['projects'] = []
+  let cursor: string | undefined
+  do {
+    const page = await getProjects(orgId, workspaceId, cursor, signal)
+    out.push(...page.projects)
+    cursor = page.nextCursor
+  } while (cursor)
+  return { projects: out }
+}
+
+/** A level a role can be granted on: the organization, a workspace, its knowledge base or a project. */
+type Level = { kind: ResourceKind; id: string; label: string; role: Role }
+
+/**
+ * Members (EXPERIENCE Members; FR-8, FR-10, FR-12): pick a level you
+ * administer, see who holds a role on it (and what they inherit from the
+ * levels above), grant Admin, Editor or Read-only up to your own role, and
+ * revoke. Grants inherit downward and only add access; a revoke applies on
+ * that person's next request. Root never appears here.
+ */
+export function MembersScreen({ orgId }: { orgId?: string }) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  useHeadingFocus(heading)
+  const root = !!useSession().data?.user?.root
+  const org = useOrg(orgId ?? '')
+  const access = useAccess(root || !orgId ? undefined : orgId)
+  const workspaces = org.data?.workspaces ?? []
+  const projectLists = useQueries({
+    queries: workspaces.map((w) => ({
+      queryKey: ['members-projects', orgId, w.id],
+      queryFn: ({ signal }: { signal: AbortSignal }) => allProjects(orgId!, w.id, signal),
+      enabled: !!orgId,
+      staleTime: 30_000,
+    })),
+  })
+
+  const levels = (() => {
+    const role = (scope: Parameters<typeof roleFor>[1]): Role => (root ? 'admin' : roleFor(access.data, scope))
+    const out: Level[] = []
+    if (!org.data) return out
+    out.push({ kind: 'org', id: org.data.id, label: org.data.name, role: role({}) })
+    workspaces.forEach((w, i) => {
+      out.push({ kind: 'workspace', id: w.id, label: `${w.name} (workspace)`, role: role({ workspaceId: w.id }) })
+      if (w.kbEnabled) out.push({ kind: 'kb', id: w.kbId, label: `${w.name} › Knowledge`, role: role({ workspaceId: w.id, kbId: w.kbId }) })
+      for (const p of projectLists[i]?.data?.projects ?? []) {
+        out.push({ kind: 'project', id: p.id, label: `${w.name} › ${p.name} (${p.keyPrefix})`, role: role({ workspaceId: w.id, projectId: p.id }) })
+      }
+    })
+    return out.filter((l) => atLeast(l.role, 'admin'))
+  })()
+
+  const [chosen, setChosen] = useState<string>('')
+  const level = levels.find((l) => `${l.kind}:${l.id}` === chosen) ?? levels[0]
+  const selectId = useId()
+
+  let body
+  if (!orgId) body = <p className="token-note">Open Members from an organization.</p>
+  else if (org.isPending || (!root && access.isPending)) body = <p className="token-note">Loading…</p>
+  else if (org.isError) body = <p className="token-note">Not found or no access.</p>
+  else if (!level) body = <p className="token-note">You don’t administer anything in this organization.</p>
+  else
+    body = (
+      <>
+        <label className="field-label" htmlFor={selectId}>
+          Level
+        </label>
+        <select id={selectId} className="field-input field-select" value={`${level.kind}:${level.id}`} onChange={(e) => setChosen(e.target.value)} data-testid="member-level">
+          {levels.map((l) => (
+            <option key={`${l.kind}:${l.id}`} value={`${l.kind}:${l.id}`}>
+              {l.label}
+            </option>
+          ))}
+        </select>
+        <MemberList key={`${level.kind}:${level.id}`} orgId={orgId} level={level} levels={levels} />
+      </>
+    )
+
+  return (
+    <section className="settings" aria-labelledby="members-title" data-testid="members-screen">
+      <h1 className="settings-title" id="members-title" ref={heading} tabIndex={-1}>
+        Members
+      </h1>
+      <p className="settings-lead">A role on a level covers everything inside it. Changes apply on each person’s next request.</p>
+      {body}
+    </section>
+  )
+}
+
+function MemberList({ orgId, level, levels }: { orgId: string; level: Level; levels: Level[] }) {
+  const qc = useQueryClient()
+  const members = useMembers(orgId, level.kind, level.id)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const inFlight = useRef(false)
+  const where = (m: MemberJSON) => levels.find((l) => l.kind === m.resourceKind && l.id === m.resourceId)?.label ?? 'a level above'
+
+  const revoke = async (m: MemberJSON) => {
+    // One change at a time: a second press while one is in flight does nothing.
+    if (inFlight.current) return
+    inFlight.current = true
+    setBusy(m.userId)
+    setError(null)
+    try {
+      await revokeRole(qc, orgId, m.userId, level.kind, level.id)
+      announce(`Removed ${m.username}’s role`)
+    } catch (err) {
+      setError(accountErrorCopy(err))
+      announce(accountErrorCopy(err), 'assertive')
+    } finally {
+      inFlight.current = false
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div className="token-section">
+      <h2 className="token-list-title">Who has access</h2>
+      {members.isPending ? (
+        <p className="token-note">Loading…</p>
+      ) : members.isError ? (
+        <p className="token-note">{accountErrorCopy(members.error)}</p>
+      ) : members.data.length === 0 ? (
+        <p className="token-note" data-testid="no-members">
+          No one has a role here yet.
+        </p>
+      ) : (
+        <ul className="token-list" data-testid="member-list">
+          {members.data.map((m) => (
+            <li key={`${m.userId}:${m.resourceKind}:${m.resourceId}`} className="token-row" data-testid="member-row" data-inherited={m.inherited || undefined}>
+              <div className="token-text">
+                <p className="token-head">
+                  <span className="token-name">{m.username}</span>
+                  <span className="token-hint">{roleName[m.role]}</span>
+                </p>
+                {m.inherited && <p className="token-meta">From {where(m)}</p>}
+              </div>
+              {!m.inherited && atLeast(level.role, m.role) && (
+                <button type="button" className="btn-danger" aria-disabled={busy !== null || undefined} onClick={() => void revoke(m)} aria-label={`Revoke ${m.username}’s role`} data-testid="revoke-member">
+                  {busy === m.userId ? 'Revoking…' : 'Revoke'}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && <p className="field-error">{error}</p>}
+      <GrantForm orgId={orgId} level={level} />
+    </div>
+  )
+}
+
+function GrantForm({ orgId, level }: { orgId: string; level: Level }) {
+  const qc = useQueryClient()
+  const users = useUsers()
+  const root = !!useSession().data?.user?.root
+  const id = useId()
+  const [userId, setUserId] = useState('')
+  const [role, setRole] = useState<Role>('read_only')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  // FR-12: root is never offered; nor are deactivated accounts.
+  const people = (users.data ?? []).filter((u) => !u.root && !u.deactivated)
+  const roles = grantable.filter((r) => atLeast(level.role, r))
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (busy) return
+    if (!userId) return setError('Choose a person.')
+    setBusy(true)
+    setError(null)
+    // Named before the lists refresh; a person no longer listed is still named.
+    const name = people.find((u) => u.id === userId)?.username ?? 'That person'
+    try {
+      await grantRole(qc, orgId, userId, level.kind, level.id, role)
+      announce(`${name} is now ${roleName[role]} on ${level.label}`)
+      setUserId('')
+    } catch (err) {
+      setError(accountErrorCopy(err))
+      announce(accountErrorCopy(err), 'assertive')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="member-grant" onSubmit={(e) => void submit(e)} noValidate data-testid="grant-form">
+      <h2 className="token-list-title">Give a role</h2>
+      <div className="member-grant-row">
+        <label className="sr-only" htmlFor={`${id}-user`}>
+          Person
+        </label>
+        <select id={`${id}-user`} className="field-input field-select" value={userId} onChange={(e) => setUserId(e.target.value)} data-testid="grant-user">
+          <option value="">Choose a person…</option>
+          {people.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.username}
+            </option>
+          ))}
+        </select>
+        <label className="sr-only" htmlFor={`${id}-role`}>
+          Role
+        </label>
+        <select id={`${id}-role`} className="field-input field-select" value={role} onChange={(e) => setRole(e.target.value as Role)} data-testid="grant-role">
+          {roles.map((r) => (
+            <option key={r} value={r}>
+              {roleName[r]}
+            </option>
+          ))}
+        </select>
+        <button type="submit" className="btn-primary" aria-disabled={busy || undefined} data-testid="grant">
+          {busy ? 'Saving…' : 'Give role'}
+        </button>
+      </div>
+      {!root && (
+        <p className="token-note" data-testid="grant-scope-note">
+          Lists the people with a role in what you administer, and the people you added.
+        </p>
+      )}
+      {error && <p className="field-error">{error}</p>}
+    </form>
+  )
+}

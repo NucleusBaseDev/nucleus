@@ -686,3 +686,101 @@ func TestRootServicesHaveIndependentRecovery(t *testing.T) {
 		}
 	}
 }
+
+// TestServeWiresTrustedProxies: NUCLEUS_TRUSTED_PROXIES reaches the live
+// handler. A request from the trusted loopback peer that says it came over
+// https gets HSTS; the startup log names the networks.
+func TestServeWiresTrustedProxies(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "nuc-serve-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Setenv("NUCLEUS_TRUSTED_PROXIES", "127.0.0.1/32")
+	addr, startup := startRealServe(t, dir, false)
+	if !strings.Contains(startup, `"trusted_proxies":"127.0.0.1/32"`) {
+		t.Fatalf("startup log does not name the trusted proxies: %s", startup)
+	}
+	req, err := http.NewRequest("GET", "http://"+addr+"/api/v1/session", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("X-Forwarded-Proto", "https")
+	res, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.Header.Get("Strict-Transport-Security") == "" {
+		t.Fatal("no HSTS through a trusted https proxy")
+	}
+
+	// /mcp through the proxy: the proxy sends the backend's own Host and the
+	// public host in X-Forwarded-Host, so neither the Origin check nor the
+	// SDK's localhost DNS-rebinding protection refuses it.
+	jar := map[string]*http.Cookie{}
+	post := func(path string, body any, hdr map[string]string) *http.Response {
+		t.Helper()
+		var rd *bytes.Reader
+		if s, ok := body.(string); ok {
+			rd = bytes.NewReader([]byte(s))
+		} else {
+			b, _ := json.Marshal(body)
+			rd = bytes.NewReader(b)
+		}
+		req, err := http.NewRequest("POST", "http://"+addr+path, rd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		for k, v := range hdr {
+			req.Header.Set(k, v)
+		}
+		for _, c := range jar {
+			req.AddCookie(c)
+		}
+		res, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range res.Cookies() {
+			jar[c.Name] = c
+		}
+		return res
+	}
+	res = post("/api/v1/cmd/"+org.CmdSignIn, map[string]any{"commandId": uuid.NewV7().String(),
+		"payload": map[string]string{"username": "root", "password": "test password long enough"}}, nil)
+	var signIn struct {
+		Session struct {
+			CSRFToken string `json:"csrfToken"`
+		} `json:"session"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&signIn); err != nil || res.StatusCode != 200 {
+		t.Fatalf("sign in = %d %v", res.StatusCode, err)
+	}
+	res.Body.Close()
+	res = post("/api/v1/cmd/"+org.CmdCreateAccessToken, map[string]any{"commandId": uuid.NewV7().String(),
+		"payload": map[string]string{"tokenId": uuid.NewV7().String(), "name": "proxy"}}, map[string]string{"X-CSRF-Token": signIn.Session.CSRFToken})
+	var created struct {
+		Result struct {
+			Token string `json:"token"`
+		} `json:"result"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&created); err != nil || res.StatusCode != 200 || created.Result.Token == "" {
+		t.Fatalf("create token = %d %v", res.StatusCode, err)
+	}
+	res.Body.Close()
+	jar = map[string]*http.Cookie{}
+	res = post("/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"org_list","arguments":{}}}`, map[string]string{
+		"Authorization":        "Bearer " + created.Result.Token,
+		"Accept":               "application/json, text/event-stream",
+		"Mcp-Protocol-Version": "2025-11-25",
+		"Origin":               "https://nucleus.example.com",
+		"X-Forwarded-Proto":    "https",
+		"X-Forwarded-Host":     "nucleus.example.com",
+	})
+	res.Body.Close()
+	if res.StatusCode == 403 {
+		t.Fatal("/mcp through a trusted proxy was refused")
+	}
+}

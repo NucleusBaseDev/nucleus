@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -592,79 +593,99 @@ type delimRun struct {
 
 func isPunctRune(r rune) bool { return unicode.IsPunct(r) || unicode.IsSymbol(r) }
 
-type flankingShift struct{ pos, delta int }
-
-func shiftDelimRun(run delimRun, shifts []flankingShift) delimRun {
-	for _, shift := range shifts {
-		if run.start > shift.pos {
-			run.start += shift.delta
-			run.end += shift.delta
-		}
-	}
-	return run
+// flankingEscape is one word character, at a byte offset of the original
+// string, written as a numeric character reference.
+type flankingEscape struct {
+	r     rune
+	width int
 }
 
 // fixFlanking makes every delimiter run open or close as intended. A run
 // between a word character and punctuation, as in `a**(b)**c`, cannot open
 // (or close) under CommonMark's flanking rules, so the word character
 // becomes a numeric character reference, which counts as punctuation.
+//
+// Corrections are recorded against the original string and written once,
+// by one builder pass at the end: no correction copies the string (BEN-7).
+// Each correction is the leftmost one still needed, as if the string had
+// been rewritten after every earlier one; only the groups beside a
+// correction can change, so the search resumes at the group before it.
 func fixFlanking(s string, runs []delimRun) string {
-	pos, r, width := flankingFix(s, runs)
+	pos, r, width, at := flankingFixFrom(s, runs, nil, 0)
 	if pos < 0 {
 		return s
 	}
-	// A few corrections do not justify indexing every delimiter group. Bound
-	// the number of whole-string rewrites so dense inputs still scale well.
-	const sparseLimit = 8
-	var shifts [sparseLimit]flankingShift
-	for count := 0; count < sparseLimit; count++ {
-		ref := fmt.Sprintf("&#%d;", r)
-		s = s[:pos] + ref + s[pos+width:]
-		shifts[count] = flankingShift{pos: pos, delta: len(ref) - width}
-		pos, r, width = flankingFixShifted(s, runs, shifts[:count+1])
-		if pos < 0 {
-			return s
-		}
-	}
-	shifted := make([]delimRun, len(runs))
-	for i, run := range runs {
-		shifted[i] = shiftDelimRun(run, shifts[:])
-	}
-	// Continue a bounded number of corrections on private offsets before
-	// allocating the dense index. This avoids a steep allocation increase for
-	// long documents with just over eight corrections; at the handoff the
-	// cumulative rewrite cost is already comparable to indexing the runs.
+	escaped := map[int]flankingEscape{}
+	// A few hundred corrections are cheaper found one by one than by
+	// indexing every delimiter group; past that, or when many are clearly
+	// pending, the indexed pass finishes from the same corrections.
 	const denseHandoff = 256
-	for count := sparseLimit; count < denseHandoff; count++ {
-		ref := fmt.Sprintf("&#%d;", r)
-		s = s[:pos] + ref + s[pos+width:]
-		for i := range shifted {
-			if shifted[i].start > pos {
-				shifted[i].start += len(ref) - width
-				shifted[i].end += len(ref) - width
-			}
-		}
-		pos, r, width = flankingFix(s, shifted)
+	for count := 0; count < denseHandoff; count++ {
+		escaped[pos] = flankingEscape{r, width}
+		pos, r, width, at = flankingFixFrom(s, runs, escaped, groupBefore(s, runs, at))
 		if pos < 0 {
-			return s
+			return writeEscapes(s, escaped)
 		}
-		if count+1 == 64 && flankingManyPending(s, shifted, 128) {
-			return fixFlankingDense(s, shifted)
+		if count+1 == 64 && flankingManyPendingEscaped(s, runs, escaped, 128) {
+			break
 		}
 	}
-	return fixFlankingDense(s, shifted)
+	return fixFlankingDense(s, runs, escaped)
+}
+
+// groupBefore is the index of the first run of the delimiter group before
+// the group that starts at run i (0 when there is none).
+func groupBefore(s string, runs []delimRun, i int) int {
+	if i == 0 {
+		return 0
+	}
+	j := i - 1
+	for j > 0 && runs[j].start == runs[j-1].end && s[runs[j].start] == s[runs[j-1].start] {
+		j--
+	}
+	return j
+}
+
+// writeEscapes writes s with its escaped characters as references.
+func writeEscapes(s string, escaped map[int]flankingEscape) string {
+	if len(escaped) == 0 {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s) + 8*len(escaped))
+	last := 0
+	positions := make([]int, 0, len(escaped))
+	for p := range escaped {
+		positions = append(positions, p)
+	}
+	slices.Sort(positions)
+	for _, p := range positions {
+		e := escaped[p]
+		b.WriteString(s[last:p])
+		b.WriteString("&#")
+		b.WriteString(strconv.Itoa(int(e.r)))
+		b.WriteByte(';')
+		last = p + e.width
+	}
+	b.WriteString(s[last:])
+	return b.String()
 }
 
 // flankingManyPending counts currently invalid groups only up to limit. It
-// selects the dense path early when another full rewrite is unlikely to help;
-// the hard handoff above bounds work even when neighbor effects hide fixes.
+// selects the dense path early when another correction is unlikely to be the
+// last; the hard handoff above bounds work even when neighbor effects hide
+// fixes.
 func flankingManyPending(s string, runs []delimRun, limit int) bool {
+	return flankingManyPendingEscaped(s, runs, nil, limit)
+}
+
+func flankingManyPendingEscaped(s string, runs []delimRun, escaped map[int]flankingEscape, limit int) bool {
 	for i := 0; i < len(runs); {
 		j := i + 1
 		for j < len(runs) && runs[j].start == runs[j-1].end && s[runs[j].start] == s[runs[i].start] {
 			j++
 		}
-		if pos, _, _ := flankingFix(s, runs[i:j]); pos >= 0 {
+		if pos, _, _, _ := flankingFixFrom(s, runs[i:j], escaped, 0); pos >= 0 {
 			limit--
 			if limit == 0 {
 				return true
@@ -675,7 +696,10 @@ func flankingManyPending(s string, runs []delimRun, limit int) bool {
 	return false
 }
 
-func fixFlankingDense(s string, runs []delimRun) string {
+// fixFlankingDense finds every remaining correction with an index of the
+// delimiter groups, starting from the corrections already made (escaped,
+// which it may extend), and writes the result once.
+func fixFlankingDense(s string, runs []delimRun, escaped map[int]flankingEscape) string {
 	type group struct {
 		start, end              int
 		needOpen, needClose     bool
@@ -705,13 +729,11 @@ func fixFlankingDense(s string, runs []delimRun) string {
 		}
 	}
 	if len(groups) == 0 {
-		return s
+		return writeEscapes(s, escaped)
 	}
-	type escape struct {
-		r     rune
-		width int
+	if escaped == nil {
+		escaped = make(map[int]flankingEscape)
 	}
-	escaped := make(map[int]escape)
 	queue := make([]int, len(groups))
 	queued := make([]bool, len(groups))
 	for i := range queue {
@@ -767,23 +789,7 @@ func fixFlankingDense(s string, runs []delimRun) string {
 		if _, ok := escaped[g.end]; ok && g.afterWidth > 0 {
 			after = '&'
 		}
-		bs := g.beforeWidth == 0 || unicode.IsSpace(before)
-		as := g.afterWidth == 0 || unicode.IsSpace(after)
-		bp, ap := isPunctRune(before), isPunctRune(after)
-		left := !as && (!ap || bs || bp)
-		right := !bs && (!bp || as || ap)
-		if s[g.start] == '_' {
-			left, right = left && (!right || bp), right && (!left || ap)
-		}
-		pos := -1
-		var r rune
-		var width int
-		switch {
-		case g.needClose && !right && !as && !ap:
-			pos, r, width = g.end, g.after, g.afterWidth
-		case g.needOpen && !left && !bs && !bp:
-			pos, r, width = g.start-g.beforeWidth, g.before, g.beforeWidth
-		}
+		pos, r, width := flankingGroupFix(s[g.start], g.start, g.end, g.needOpen, g.needClose, before, after, g.beforeWidth, g.afterWidth)
 		if pos < 0 {
 			continue
 		}
@@ -792,69 +798,73 @@ func fixFlankingDense(s string, runs []delimRun) string {
 			// cannot request it again. Keep processing bounded if it does.
 			continue
 		}
-		escaped[pos] = escape{r, width}
+		escaped[pos] = flankingEscape{r, width}
 		for _, j := range adjacent[pos] {
 			push(j)
 		}
 	}
-	if len(escaped) == 0 {
-		return s
+	return writeEscapes(s, escaped)
+}
+
+// flankingGroupFix is the correction one delimiter group needs, given the
+// characters around it (an escaped neighbor reads as ';' before and '&'
+// after), or pos -1.
+func flankingGroupFix(delim byte, start, end int, needOpen, needClose bool, before, after rune, bw, aw int) (pos int, r rune, w int) {
+	bSpace := bw == 0 || unicode.IsSpace(before)
+	aSpace := aw == 0 || unicode.IsSpace(after)
+	bPunct, aPunct := isPunctRune(before), isPunctRune(after)
+	left := !aSpace && (!aPunct || bSpace || bPunct)
+	right := !bSpace && (!bPunct || aSpace || aPunct)
+	if delim == '_' {
+		// `_` also needs the other side free: no intraword emphasis.
+		left, right = left && (!right || bPunct), right && (!left || aPunct)
 	}
-	var b strings.Builder
-	for i := 0; i < len(s); {
-		if e, ok := escaped[i]; ok {
-			fmt.Fprintf(&b, "&#%d;", e.r)
-			i += e.width
-		} else {
-			b.WriteByte(s[i])
-			i++
-		}
+	switch {
+	case needClose && !right && !aSpace && !aPunct:
+		return end, after, aw
+	case needOpen && !left && !bSpace && !bPunct:
+		return start - bw, before, bw
 	}
-	return b.String()
+	return -1, 0, 0
 }
 
 // flankingFix finds the first word character that keeps a delimiter run
 // from opening or closing, or returns pos -1.
 func flankingFix(s string, runs []delimRun) (pos int, r rune, w int) {
-	return flankingFixShifted(s, runs, nil)
+	pos, r, w, _ = flankingFixFrom(s, runs, nil, 0)
+	return pos, r, w
 }
 
-func flankingFixShifted(s string, runs []delimRun, shifts []flankingShift) (pos int, r rune, w int) {
-	for i := 0; i < len(runs); i++ {
+// flankingFixFrom is flankingFix over s with the escaped characters already
+// written as references, starting at run from (the first run of a group).
+// at is the index of the first run of the group that needs the correction.
+func flankingFixFrom(s string, runs []delimRun, escaped map[int]flankingEscape, from int) (pos int, r rune, w, at int) {
+	for i := from; i < len(runs); i++ {
 		// Contiguous runs of one character form one delimiter run.
-		g := shiftDelimRun(runs[i], shifts)
-		needOpen, needClose := g.open, !g.open
-		// Corrections occur outside delimiter runs and only expand text, so
-		// originally nonadjacent runs cannot become adjacent after shifting.
-		for i+1 < len(runs) && runs[i+1].start == runs[i].end {
-			next := shiftDelimRun(runs[i+1], shifts)
-			if next.start != g.end || s[next.start] != s[g.start] {
-				break
-			}
+		first := i
+		start, end := runs[i].start, runs[i].end
+		needOpen, needClose := runs[i].open, !runs[i].open
+		for i+1 < len(runs) && runs[i+1].start == end && s[runs[i+1].start] == s[start] {
 			i++
-			g.end = next.end
-			needOpen = needOpen || next.open
-			needClose = needClose || !next.open
+			end = runs[i].end
+			needOpen = needOpen || runs[i].open
+			needClose = needClose || !runs[i].open
 		}
-		before, bw := utf8.DecodeLastRuneInString(s[:g.start])
-		after, aw := utf8.DecodeRuneInString(s[g.end:])
-		bSpace := bw == 0 || unicode.IsSpace(before)
-		aSpace := aw == 0 || unicode.IsSpace(after)
-		bPunct, aPunct := isPunctRune(before), isPunctRune(after)
-		left := !aSpace && (!aPunct || bSpace || bPunct)
-		right := !bSpace && (!bPunct || aSpace || aPunct)
-		if s[g.start] == '_' {
-			// `_` also needs the other side free: no intraword emphasis.
-			left, right = left && (!right || bPunct), right && (!left || aPunct)
+		before, bw := utf8.DecodeLastRuneInString(s[:start])
+		after, aw := utf8.DecodeRuneInString(s[end:])
+		if len(escaped) > 0 {
+			if _, ok := escaped[start-bw]; ok && bw > 0 {
+				before = ';'
+			}
+			if _, ok := escaped[end]; ok && aw > 0 {
+				after = '&'
+			}
 		}
-		switch {
-		case needClose && !right && !aSpace && !aPunct:
-			return g.end, after, aw
-		case needOpen && !left && !bSpace && !bPunct:
-			return g.start - bw, before, bw
+		if pos, r, w := flankingGroupFix(s[start], start, end, needOpen, needClose, before, after, bw, aw); pos >= 0 {
+			return pos, r, w, first
 		}
 	}
-	return -1, 0, 0
+	return -1, 0, 0, 0
 }
 
 // runLen is how many nodes from i on carry m.

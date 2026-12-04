@@ -316,7 +316,7 @@ func (r *Reader) IssueLinks(ctx context.Context, a access.Actor, orgID, issueID 
 // can read, and the projects they belong to. False when the org does not
 // exist or is not readable.
 func (r *Reader) Titles(ctx context.Context, a access.Actor, orgID string) (Titles, bool, error) {
-	if !isUUIDv7(orgID) || !readable(a, orgID, "org", orgID) {
+	if !isUUIDv7(orgID) || !access.Visible(a, access.Target{Kind: "org", ID: orgID, OrgID: orgID}) {
 		return Titles{}, false, nil
 	}
 	if ok, err := r.store.OrgExists(ctx, orgID); err != nil || !ok {
@@ -327,8 +327,19 @@ func (r *Reader) Titles(ctx context.Context, a access.Actor, orgID string) (Titl
 	if err != nil {
 		return Titles{}, false, err
 	}
+	// Grants stop at the KB and the project (FR-10): every page of a
+	// workspace, and every issue of a project, shares one answer.
+	wsRead := map[string]bool{}
 	for _, p := range ps {
-		if readable(a, orgID, KindPage, p.ID) {
+		ok, seen := wsRead[p.WorkspaceID]
+		if !seen {
+			var sure bool
+			ok, sure = access.ReadDecided(a, access.Target{Kind: KindPage, ID: p.ID, OrgID: orgID})
+			if sure {
+				wsRead[p.WorkspaceID] = ok
+			}
+		}
+		if ok {
 			out.Pages = append(out.Pages, p)
 		}
 	}
@@ -337,8 +348,17 @@ func (r *Reader) Titles(ctx context.Context, a access.Actor, orgID string) (Titl
 		return Titles{}, false, err
 	}
 	used := map[string]bool{}
+	prRead := map[string]bool{}
 	for _, i := range is {
-		if readable(a, orgID, KindIssue, i.ID) {
+		ok, seen := prRead[i.ProjectID]
+		if !seen {
+			var sure bool
+			ok, sure = access.ReadDecided(a, access.Target{Kind: KindIssue, ID: i.ID, OrgID: orgID})
+			if sure {
+				prRead[i.ProjectID] = ok
+			}
+		}
+		if ok {
 			out.Issues = append(out.Issues, IssueTitle{
 				ID: i.ID, Key: i.Key, Title: i.Title, ProjectID: i.ProjectID,
 				StatusCategory: i.Status.Category, StatusName: i.Status.Name,

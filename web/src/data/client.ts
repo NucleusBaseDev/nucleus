@@ -75,7 +75,8 @@ export const health = (signal?: AbortSignal) => getJSON<Health>('/healthz', sign
 
 // ---- session ----------------------------------------------------------------
 
-export type SessionUser = { id: string; username: string; root: boolean }
+/** managesUsers: root, or an admin of any resource, who may add users (FR-8). */
+export type SessionUser = { id: string; username: string; root: boolean; managesUsers?: boolean }
 
 /** GET /api/v1/session: whether root setup is pending, and who is signed in. */
 export type Session = { setupRequired: boolean; user?: SessionUser; csrfToken?: string }
@@ -108,6 +109,16 @@ export type CommandResponse<T> = { result: T; session?: Session }
  * POST /api/v1/cmd/<name> with a fresh UUIDv7 commandId (or the given one,
  * for a retry) and the CSRF token.
  */
+let refusedListener: ((orgId: string) => void) | undefined
+
+/**
+ * Called when a command in an organization is refused (403 or 404): the
+ * user's roles may have changed, so the client reads them again.
+ */
+export function setCommandRefusedListener(fn: ((orgId: string) => void) | undefined) {
+  refusedListener = fn
+}
+
 export async function command<T>(
   name: string,
   payload: object,
@@ -132,7 +143,11 @@ export async function command<T>(
     throw new ApiError(0, 'unavailable', 'network error')
   }
   const body: unknown = await res.json().catch(() => undefined)
-  if (!res.ok) throw failed(res.status, body, name === 'org.SignIn')
+  if (!res.ok) {
+    const orgId = (payload as { orgId?: unknown }).orgId
+    if ((res.status === 403 || res.status === 404) && typeof orgId === 'string') refusedListener?.(orgId)
+    throw failed(res.status, body, name === 'org.SignIn')
+  }
   const out = body as CommandResponse<T>
   if (out.session) setCsrfToken(out.session.csrfToken)
   return out
@@ -349,3 +364,23 @@ export const getVersions = (orgId: string, kind: VersionItemKind, id: string, cu
 /** GET …/{pages|issues}/{id}/versions/{versionId}: one version's snapshot, for preview. */
 export const getVersion = (orgId: string, kind: VersionItemKind, id: string, versionId: string, signal?: AbortSignal) =>
   getJSON<VersionPreviewJSON>(`/api/v1/o/${enc(orgId)}/${kind}s/${enc(id)}/versions/${enc(versionId)}`, signal)
+
+// ---- accounts and grants ----------------------------------------------------
+
+export type Role = 'none' | 'read_only' | 'editor' | 'admin'
+export type ResourceKind = 'org' | 'workspace' | 'project' | 'kb'
+export type AccessGrantJSON = { resourceKind: ResourceKind; resourceId: string; role: Role }
+/** The signed-in user's role on an organization and their grants inside it. */
+export type AccessJSON = { role: Role; grants: AccessGrantJSON[] }
+export type MemberJSON = { userId: string; username: string; resourceKind: ResourceKind; resourceId: string; role: Role; inherited?: boolean }
+export type UserJSON = { id: string; username: string; root?: boolean; you?: boolean; deactivated?: boolean; noAccess?: boolean; createdAt: string }
+
+/** GET /api/v1/orgs/{orgId}/access: what the signed-in user may do there. */
+export const getAccess = (orgId: string, signal?: AbortSignal) => getJSON<AccessJSON>(`/api/v1/orgs/${enc(orgId)}/access`, signal)
+
+/** GET /api/v1/orgs/{orgId}/members: grants on a resource and those it inherits. */
+export const getMembers = (orgId: string, kind: ResourceKind, id: string, signal?: AbortSignal) =>
+  getJSON<{ members: MemberJSON[] }>(`/api/v1/orgs/${enc(orgId)}/members?kind=${enc(kind)}&id=${enc(id)}`, signal).then((r) => r.members)
+
+/** GET /api/v1/users: every account for root; for another admin, the people in what they administer and those they added. */
+export const getUsers = (signal?: AbortSignal) => getJSON<{ users: UserJSON[] }>('/api/v1/users', signal).then((r) => r.users)

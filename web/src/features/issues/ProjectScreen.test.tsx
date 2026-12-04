@@ -38,6 +38,8 @@ vi.mock('../../data/issuesHooks', () => ({
   useIssuesVersion: () => 0,
   useIssueList: () => fixtures.result,
 }))
+const role = vi.hoisted(() => ({ canEdit: true }))
+vi.mock('../../data/access', () => ({ useCan: () => role.canEdit }))
 vi.mock('../kb/context', () => ({ useKbContext: () => ({ orgId: 'org' }) }))
 vi.mock('./hooks', () => ({ useProjectByKey: () => ({ project: fixtures.project, pending: false }) }))
 vi.mock('./ProjectTile', () => ({ ProjectTile: () => null }))
@@ -46,6 +48,7 @@ vi.mock('../../ui/focus', () => ({ useHeadingFocus: () => {} }))
 
 beforeEach(() => {
   vi.clearAllMocks()
+  role.canEdit = true
   takeReturnFocus()
   fixtures.result.query.data = { loaded: true, nextCursor: 'next', loadingMore: false, loadError: '' }
   fixtures.result.model.groups = [
@@ -147,5 +150,16 @@ describe('incremental issue navigation', () => {
     view.rerender(<div id="content"><ProjectScreen projectKey="PRJ" /></div>)
     expect(document.activeElement).toBe(first)
     expect(takeReturnFocus()).toBeUndefined()
+  })
+})
+
+describe('read-only role (FR-10)', () => {
+  it('shows the issues without quick add or status menus', () => {
+    role.canEdit = false
+    render(<div id="content"><ProjectScreen projectKey="PRJ" /></div>)
+    expect(screen.getByRole('link', { name: /Issue 1/ })).toBeTruthy()
+    expect(screen.queryByTestId('quick-add')).toBeNull()
+    expect(screen.queryByTestId('status-button')).toBeNull()
+    expect(screen.getAllByTestId('status-readonly')).toHaveLength(2)
   })
 })

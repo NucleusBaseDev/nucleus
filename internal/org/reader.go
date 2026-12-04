@@ -53,6 +53,8 @@ func (s SessionInfo) Actor() access.Actor {
 	a := access.UserActor(s.UserID)
 	if s.Root {
 		a = access.RootActor(s.UserID)
+	} else {
+		a = a.WithGrants(s.Grants, s.Ancestry)
 	}
 	a.Name = s.Username
 	return a
@@ -82,7 +84,7 @@ func (r *Reader) Orgs(ctx context.Context, a access.Actor) ([]OrgSummary, error)
 	}
 	out := []OrgSummary{}
 	for _, o := range regs {
-		if access.CanRead(a, orgTarget(o.ID)) {
+		if access.Visible(a, orgTarget(o.ID)) {
 			out = append(out, OrgSummary{ID: o.ID, Name: o.Name})
 		}
 	}
@@ -92,7 +94,7 @@ func (r *Reader) Orgs(ctx context.Context, a access.Actor) ([]OrgSummary, error)
 // Org returns one organization the actor can read; false when it does not
 // exist or the actor cannot read it (both are `not_found`, AD-4).
 func (r *Reader) Org(ctx context.Context, a access.Actor, id string) (OrgDetail, bool, error) {
-	if !isUUIDv7(id) || !access.CanRead(a, orgTarget(id)) {
+	if !isUUIDv7(id) || !access.Visible(a, orgTarget(id)) {
 		return OrgDetail{}, false, nil
 	}
 	regs, err := r.store.Orgs(ctx)
@@ -110,8 +112,12 @@ func (r *Reader) Org(ctx context.Context, a access.Actor, id string) (OrgDetail,
 	if err != nil || !ok {
 		return OrgDetail{}, false, err
 	}
-	if ws == nil {
-		ws = []Workspace{}
+	// Only the workspaces the actor can see (AD-4 visibility).
+	visible := []Workspace{}
+	for _, w := range ws {
+		if access.Visible(a, access.Target{Kind: ResourceWorkspace, ID: w.ID, OrgID: id}) {
+			visible = append(visible, w)
+		}
 	}
-	return OrgDetail{ID: o.ID, Name: o.Name, Mode: o.Mode, Workspaces: ws}, true, nil
+	return OrgDetail{ID: o.ID, Name: o.Name, Mode: o.Mode, Workspaces: visible}, true, nil
 }

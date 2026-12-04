@@ -94,6 +94,15 @@ func VersionItemOf(cmd Command) (ItemRef, bool) {
 	return ItemRef{}, false
 }
 
+// PreWriteDeclarer is implemented by a command that changes more than one
+// existing versioned item: it names every one before the handler runs, so
+// each gets its pre_write version when its current state has none (AD-11).
+// Without it, the command's version item (VersionItemOf, else its Target)
+// is the only one.
+type PreWriteDeclarer interface {
+	PreWriteItems(ctx context.Context, tx Tx) ([]ItemRef, error)
+}
+
 // VersionInverse is embedded by commands whose undo is a restore of the
 // version the versions hook recorded before them (AD-34: a content write
 // restores its pre_write version). It is not part of the payload.

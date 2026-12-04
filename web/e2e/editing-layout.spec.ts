@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from './test.ts'
+import { chromiumOnly, expect, test, type APIRequestContext, type Page, skipIn } from './test.ts'
 import type { Locator } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { cmd, createFolder, createPage, enterEdit, firstOrg, isPhone, openRail, readPage, row, uniq, withIds, type Doc, type DocNode, type Org } from './kb-helpers.ts'
@@ -42,6 +42,7 @@ async function openIssue(page: Page, org: Org, key: string) {
 
 /** Paste through the system clipboard, as a user does. */
 async function paste(page: Page, value: string) {
+  chromiumOnly(page, 'clipboard permissions')
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.evaluate((v) => navigator.clipboard.writeText(v), value)
   await page.keyboard.press('ControlOrMeta+v')
@@ -374,6 +375,7 @@ test.describe('read and edit mode', () => {
   })
 
   test('read mode keeps links, chips, toggles, copy, status and ⌘S working', async ({ page, context }) => {
+    chromiumOnly(page, 'clipboard permissions')
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await context.route('https://example.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<p>elsewhere</p>' }))
     const org = await firstOrg(page.request)
@@ -541,6 +543,7 @@ test.describe('read and edit mode', () => {
   })
 
   test('Done saves; Enter on the button adds nothing; an invalid title shows its error and keeps the old one', async ({ page }) => {
+    skipIn(page, 'firefox', 'text typed after ControlOrMeta+End lands in a new paragraph in Firefox (open engine difference)')
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Done')
     const issue = await createIssue(page.request, org, p, 'Keep me', doc(para('body')))
@@ -953,6 +956,7 @@ async function exercise(page: Page, field: Locator, error: Locator, copy: string
 
 test.describe('name fields stop at 50', () => {
   test('page title and issue title; leaving saves the valid name', async ({ page }) => {
+    skipIn(page, 'firefox', 'the caret after a refused keystroke in a capped field lands two places later in Firefox (open engine difference)')
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Limit')
     const pid = await createPage(page.request, org)
@@ -986,6 +990,7 @@ test.describe('name fields stop at 50', () => {
     const name = page.getByRole('textbox', { name: 'Page name' })
     await name.fill('a'.repeat(48))
     await name.press('End')
+    chromiumOnly(page, 'IME composition through CDP')
     const ime = await context.newCDPSession(page)
     await ime.send('Input.imeSetComposition', { text: 'にほんご', selectionStart: 4, selectionEnd: 4 })
     await expect(name).toHaveValue(`${'a'.repeat(48)}にほんご`)
@@ -1527,6 +1532,7 @@ test.describe('review follow-ups', () => {
   })
 
   test('read-only links never take over the app’s tab', async ({ page, baseURL }) => {
+    skipIn(page, 'webkit', 'WebKit’s own viewer for the opened JSON page reports an inline-style CSP violation that is not the app’s')
     const org = await firstOrg(page.request)
     const link = (label: string, href: string): DocNode => ({ type: 'paragraph', content: [{ type: 'text', text: label, marks: [{ type: 'link', attrs: { href, title: '' } }] }] })
     const pid = await createPage(page.request, org, { doc: doc(link('relative one', 'healthz'), link('hostless one', `//${new URL(baseURL!).host}/healthz`)) })

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './test.ts'
+import { expect, test, type Page, skipIn } from './test.ts'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { focusEnd, openEditor, savedDoc, slash, type Doc } from './editor-helpers.ts'
@@ -263,6 +263,7 @@ test.describe('browser-produced doc fixtures', () => {
   })
 
   test('video embed from a pasted link', async ({ page }) => {
+    skipIn(page, 'firefox', 'synthetic paste events carry no clipboardData in Firefox (test-tool limit)')
     await build(
       page,
       'video',

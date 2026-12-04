@@ -333,6 +333,13 @@ func (s OrgStore) Session(ctx context.Context, hash string) (org.SessionInfo, bo
 		if si.LastSeenAt, err = parseTime(seen); err != nil {
 			return err
 		}
+		// The user's grants in the same snapshot (AD-4: per request).
+		if !si.Root {
+			if si.Grants, err = userGrants(ctx, q, si.UserID); err != nil {
+				return err
+			}
+			si.Ancestry = ancestry{s.m}
+		}
 		found = true
 		return nil
 	})

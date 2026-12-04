@@ -106,6 +106,25 @@ connectors, hosted agents) need Nucleus served over public HTTPS
 The token goes only in the `Authorization` header: a request with a token in its
 URL is refused. Revoke a token on the same screen and its next request fails.
 
+### Owner-run client checks
+
+Claude Code is covered by the automated MCP tests. Two clients need a person
+and a real account, so the owner runs these by hand against the production
+server after a deploy that touches `/mcp`, and records the date and result on
+the tracking issue (BEN-14):
+
+- **Claude custom connector (claude.ai).** Add a custom connector with URL
+  `https://<domain>/mcp` and the token as a Bearer header (or the connector's
+  token field). In a chat: call `org_list`; read a page with `kb_read_page`;
+  create a page in a test folder with `kb_create_page`; check in the web app
+  that the page's version reads "<you> (claude-ai)" or the token's name. Then
+  revoke the token and check that the next tool call fails.
+- **Cursor desktop.** Add the server to `~/.cursor/mcp.json` with the JSON
+  configuration from the token screen. In the agent chat: call `org_list`;
+  `issue_get` an issue; `issue_set_status` on a test issue; check the attributed
+  version in the web app. Then revoke the token and check that the next call
+  fails.
+
 ### Tools
 
 | Tool | Does |
@@ -192,14 +211,37 @@ renewed in the background without a restart. Certificates are cached in
 to `https://<domain>`. TLS 1.2 is the minimum, every response carries a
 Content-Security-Policy, and HSTS is sent over HTTPS. No email address is
 registered with Let's Encrypt, and ACME is the only outbound call Nucleus
-makes. There is no reverse-proxy mode: Nucleus terminates TLS itself.
+makes. By default Nucleus terminates TLS itself and trusts no forwarded
+headers.
 
-If proxy deployment is adopted later, it needs explicit trusted proxy addresses,
-network controls preventing direct access to the backend, and tests that strip
-client-supplied forwarding headers before using trusted client IP, scheme and
-host values. Cookie security, HSTS, redirects and sign-in rate limits must all
-use those validated values. Forwarded headers are not trusted today, so putting
-the current server behind a TLS-terminating proxy does not provide that mode.
+### Behind a reverse proxy (optional, off by default)
+
+Set `NUCLEUS_TRUSTED_PROXIES` (or `--trusted-proxies`, which wins over the
+variable) to a comma-separated list of the proxies' addresses or CIDRs, for
+example `NUCLEUS_TRUSTED_PROXIES=127.0.0.1/32`. With it unset, nothing changes:
+forwarded headers are ignored, as above.
+
+With it set, `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host` are
+read only on connections from those networks; from any other peer they are
+ignored. Each header is judged on its own, and a malformed one is ignored
+without affecting the others:
+
+- **Client IP** (sign-in rate limits): the rightmost `X-Forwarded-For` address
+  that is not a trusted proxy, or the leftmost one when every hop is trusted.
+- **Scheme** (Secure cookies, HSTS, `Origin` checks): only `https` or `http`.
+- **Host** (`Origin` checks of `/api` and `/mcp`): a host name, IPv4 address or
+  bracketed IPv6 address, with an optional port from 1 to 65535.
+
+Without `--domain`, Nucleus serves plain HTTP on loopback only, so a
+TLS-terminating proxy in front of it runs on the same host and the list is
+`127.0.0.1/32` (or `::1`). The proxy must send the backend's own `Host`
+(for example `127.0.0.1:7070`, nginx `proxy_set_header Host $proxy_host`) and
+pass the public host in `X-Forwarded-Host`: `/mcp` keeps the MCP SDK's
+DNS-rebinding protection, which refuses a public `Host` on a loopback
+listener. The proxy must overwrite, not append to, client-supplied forwarding
+headers, and nothing else on the host may reach the
+backend port. `deploy/deploy.sh` keeps any extra lines, such as this one, that
+you add to `/etc/nucleus/nucleus.env`.
 
 A failed renewal is silent (no email is registered), so check the expiry from
 time to time:
@@ -248,6 +290,30 @@ sudo journalctl -u nucleus | grep NUCLEUS_SETUP_TOKEN | tail -1
 
 Open `https://<domain>`, paste the token and choose root's password. The token
 is kept in memory only: after a restart before setup, look up the new one.
+
+### Users and roles
+
+Root, and any admin of an organization, workspace, project or knowledge base,
+adds users in **Settings › Users** (avatar menu) with a username and an initial
+password. A new user has no access and sees "You don't have access to anything
+yet." until someone grants them a role.
+
+In **Settings › Members** an admin grants or revokes **Admin**, **Editor** or
+**Read-only** on the organization, a workspace, a project or a knowledge base
+they administer, never above their own role. A role covers everything inside
+its resource, and grants only add access. Editors change content; settings,
+members and new projects need Admin. Read-only users see no editing controls,
+and the server refuses their writes. A revoked role stops working on the user's
+next request, their agents' included. Root is never listed as a member.
+
+Root sees every account. Any other admin sees only the people who hold a role
+somewhere they administer, plus the accounts they created themselves.
+
+Behind the screens, the web API serves `GET /api/v1/users`,
+`GET /api/v1/orgs/{orgId}/members?kind=org|workspace|project|kb&id=…` and
+`GET /api/v1/orgs/{orgId}/access` (the caller's own roles), and the commands
+`org.CreateUser`, `org.GrantRole` and `org.RevokeRole`. None of them is an MCP
+tool: agents cannot manage users or roles.
 
 ### Unlock a sign-in
 
@@ -363,7 +429,7 @@ Once the site checks out, remove both with `sudo rm -rf /var/lib/nucleus.old /tm
 | `make lint` | `go mod tidy -diff`, `go vet`, gofmt, oxlint, stylelint, TypeScript |
 | `make test` | Go tests (including the architecture conformance test) and vitest |
 | `make build` | web build, then a static `CGO_ENABLED=0` binary |
-| `make e2e` | Playwright against the binary from `make build`, in `desktop` and `phone-touch` projects |
+| `make e2e` | Playwright against the binary from `make build`, in `desktop`, `phone-touch`, `firefox` and `webkit` projects |
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four on
 every push to `main` and every pull request.

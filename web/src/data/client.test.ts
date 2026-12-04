@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, command, getJSON, health } from './client'
+import { ApiError, command, getJSON, health, setCommandRefusedListener } from './client'
 
 function respond(status: number, body: unknown) {
   vi.stubGlobal(
@@ -51,5 +51,24 @@ describe('data client', () => {
     expect(sent.map((s) => s.keepalive)).toEqual([true, false, false, false])
     expect(new TextEncoder().encode(sent[0].body as string).byteLength).toBe(59_999)
     expect(new TextEncoder().encode(sent[1].body as string).byteLength).toBe(60_000)
+  })
+
+  it('reports a refused command in an organization, so access is read again', async () => {
+    const refused: string[] = []
+    setCommandRefusedListener((orgId) => refused.push(orgId))
+    try {
+      respond(403, { code: 'forbidden', message: 'no' })
+      await expect(command('kb.RenamePage', { orgId: 'o1', pageId: 'p' })).rejects.toBeInstanceOf(ApiError)
+      respond(404, { code: 'not_found', message: 'no' })
+      await expect(command('kb.RenamePage', { orgId: 'o2', pageId: 'p' })).rejects.toBeInstanceOf(ApiError)
+      // Other failures, and commands outside an organization, are not refusals of a role.
+      respond(409, { code: 'conflict', message: 'taken' })
+      await expect(command('kb.RenamePage', { orgId: 'o3', pageId: 'p' })).rejects.toBeInstanceOf(ApiError)
+      respond(403, { code: 'forbidden', message: 'no' })
+      await expect(command('org.CreateUser', { userId: 'u' })).rejects.toBeInstanceOf(ApiError)
+      expect(refused).toEqual(['o1', 'o2'])
+    } finally {
+      setCommandRefusedListener(undefined)
+    }
   })
 })
