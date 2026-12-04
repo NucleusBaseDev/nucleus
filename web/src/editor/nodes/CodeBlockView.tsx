@@ -1,5 +1,5 @@
 import { NodeViewContent, NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { BlockHandle } from '../BlockHandle'
 import { useEditable } from '../editable'
@@ -11,6 +11,15 @@ export function CodeBlockView({ node, editor, getPos, updateAttributes, selected
   const language = node.attrs.language as string
   const editable = useEditable()
   const [copied, setCopied] = useState(false)
+  // Safari sends pointer events to a resting mouse when the list scrolls under
+  // it; the menu would take them as hovering and steal the keyboard's focus.
+  // Events from a pointer that has not moved leave focus alone.
+  const pointer = useRef('')
+  const stillPointer = (event: PointerEvent, record: boolean) => {
+    const at = `${event.clientX},${event.clientY}`
+    if (at === pointer.current) event.preventDefault()
+    if (record) pointer.current = at
+  }
   useEffect(() => {
     if (!copied) return
     const t = setTimeout(() => setCopied(false), 1500)
@@ -34,7 +43,13 @@ export function CodeBlockView({ node, editor, getPos, updateAttributes, selected
               <DropdownMenu.Content className="nb-language-menu" sideOffset={4} align="start">
                 <DropdownMenu.RadioGroup value={language} onValueChange={(value) => updateAttributes({ language: value })}>
                   {options.map((option) => (
-                    <DropdownMenu.RadioItem className="nb-language-option" key={option.value} value={option.value}>
+                    <DropdownMenu.RadioItem
+                      className="nb-language-option"
+                      key={option.value}
+                      value={option.value}
+                      onPointerMove={(event) => stillPointer(event, true)}
+                      onPointerLeave={(event) => stillPointer(event, false)}
+                    >
                       <span className="nb-language-option-text">{option.label}</span>
                       <DropdownMenu.ItemIndicator aria-hidden="true">✓</DropdownMenu.ItemIndicator>
                     </DropdownMenu.RadioItem>

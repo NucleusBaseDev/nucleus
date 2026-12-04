@@ -138,6 +138,13 @@ export const EditorKeys = Extension.create({
         menu.dispatchEvent(new Event('nucleus-open-menu'))
         return true
       },
+      // With the caret already at the end of a block that ends in a chip,
+      // Firefox (Windows, Linux) selects the chip on End, so the next key
+      // would replace it. There End has nothing to do.
+      End: ({ editor }) => {
+        const { $cursor } = editor.state.selection as TextSelection
+        return !!$cursor && $cursor.parentOffset === $cursor.parent.content.size
+      },
       'Mod-Shift-k': () => {
         ask(dom(), TOOLBAR_LINK)
         return true
