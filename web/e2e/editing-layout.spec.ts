@@ -1551,6 +1551,10 @@ test.describe('review follow-ups', () => {
     const filler = Array.from({ length: 40 }, (_, n) => para(`Line ${n}`))
     const pid = await createPage(page.request, org, { doc: doc(...filler, { type: 'heading', attrs: { level: 2, id }, content: [text('The target')] }, ...filler) })
     await page.goto(`/o/${org.orgId}/page/${pid}?heading=${id}`)
+    // The editor mounts once the content has loaded, and scrolls on mount. A
+    // slow first load under the full parallel run fails here, not as a wrong
+    // scroll (FEN-40).
+    await expect(page.getByTestId('editor')).toBeVisible({ timeout: 20_000 })
     const heading = editorBody(page).getByRole('heading', { name: 'The target' })
     await expect(heading).toBeInViewport()
     const bar = page.locator(isPhone(page) ? '.item-actions' : '.top-bar')
