@@ -33,6 +33,12 @@ fails when the copies drift). BMAD skills are called only through the names in
 - **Read only what needs action**: the dev tool prints counts and failures,
   never passing tests. Use `dev log`, `dev e2e` and `dev shots` instead of
   reading whole logs, rerunning whole gates or writing temporary specs.
+- **Wait, don't watch**: `dev check`, `dev ship`, `dev e2e` and `dev ci --wait`
+  take minutes and end with a summary. Start one and wait for that summary
+  without other commands (`ps`, `lsof`, log reads) in between. Claude Code:
+  run it in the background and wait for the notice. Codex: poll it with
+  `yield_time_ms` 300000, the longest wait its shell allows. Each e2e run
+  picks its own free port, so parallel checkouts don't collide.
 - **Identity**: `scripts/dev.sh whoami --agent claude|codex` prints your
   attribution line (`Claude:<machine>`) and claim text
   (`Claude Code on <machine>, <branch>`).
@@ -49,9 +55,8 @@ fails when the copies drift). BMAD skills are called only through the names in
   personal details in the repository or in skills.
 - **Tests**: run all gates (`dev check`) before shipping. Skip a gate only
   with the owner's consent, and say so in the issue's Outcome. Report results
-  exactly as they are. If the E2E port is in use, set `NUCLEUS_E2E_PORT` to
-  an available port such as 7072 or 7073 for `dev check` or `dev ship`.
-  Concurrent runs need separate worktrees to isolate test data and results.
+  exactly as they are. Concurrent runs need separate worktrees to isolate
+  test data and results.
 - **Git**: push to `main` when working alone; use a branch and a pull request
   when `dev parallel` reports other agents. Never force-push `main`.
 - **Out-of-batch findings**: file them as new issues with `nucleus-issue`

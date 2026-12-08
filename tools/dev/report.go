@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -214,6 +215,9 @@ type goEvent struct {
 	ImportPath string `json:"ImportPath"`
 	Test       string `json:"Test"`
 	Output     string `json:"Output"`
+	// FailedBuild names the package whose build failed, on a package's
+	// "fail" event; its build output is the real cause.
+	FailedBuild string `json:"FailedBuild"`
 }
 
 // parseGoTest reads `go test -json` output. Lines that aren't JSON (such as
@@ -266,9 +270,22 @@ func parseGoTest(raw []byte) (*summary, error) {
 			}
 			// A package that failed without a failing test: build errors,
 			// a panic in init, or a timeout.
+			// Build output is keyed by import path, which may carry a
+			// " [pkg.test]" suffix for a test build.
+			var keys []string
+			for k := range output {
+				for _, pkg := range []string{e.FailedBuild, e.Package} {
+					if pkg != "" && (strings.HasPrefix(k, "build:"+pkg+" ") || k == key("build:"+pkg, "")) {
+						keys = append(keys, k)
+						break
+					}
+				}
+			}
+			slices.Sort(keys)
+			keys = append(keys, key(e.Package, ""))
 			var out string
-			for k, b := range output {
-				if strings.HasPrefix(k, "build:"+e.Package+" ") || k == key(e.Package, "") {
+			for _, k := range keys {
+				if b := output[k]; b != nil {
 					out += b.String()
 				}
 			}

@@ -9,7 +9,7 @@ import (
 )
 
 func cmdShip(args []string, out io.Writer) error {
-	fs := newFlags("ship", "ship [--pr] [--skip e2e] [--title T]", out)
+	fs := newFlags("ship", "ship [--pr] [--footer LINE] [--skip e2e] [--title T]", out)
 	pr := fs.Bool("pr", false, "push the branch and open a pull request instead of pushing to main")
 	skip := fs.String("skip", "", "gates to leave out of the check (only when the owner agreed)")
 	title := fs.String("title", "", "pull request title (default: the last commit's subject)")
