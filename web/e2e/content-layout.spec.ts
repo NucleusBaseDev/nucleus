@@ -277,10 +277,23 @@ test('pane geometry animates and reverses on pages and issues', async ({ page, b
     keyPrefix: 'M' + [...crypto.getRandomValues(new Uint8Array(5))].map((b) => 'ABCDEFGHJKLMNPRSTUVWXYZ23456789'[b % 31]).join(''),
   })
   await cmd(page.request, 'issues.CreateIssue', { orgId: org.orgId, issueId: uuidv7(), projectId: project.id, title: 'Motion issue' })
+  // A busy runner can take longer than a 500ms transition between the key
+  // press and the sample, so midway() runs the transitions it starts at a
+  // tenth of their speed (each one as it starts, from its transitionrun
+  // event) and puts them back to full speed once it has looked.
+  await page.addInitScript(() => {
+    document.addEventListener('transitionrun', () => {
+      const rate = (window as unknown as { motionRate?: number }).motionRate ?? 1
+      for (const a of document.getAnimations()) if (a.playbackRate !== rate) a.playbackRate = rate
+    }, true)
+  })
+  const motion = (rate: number) => page.evaluate((r) => {
+    (window as unknown as { motionRate?: number }).motionRate = r
+    for (const a of document.getAnimations()) a.playbackRate = r
+  }, rate)
   await page.goto(`/o/${org.orgId}/page/${pageId}`)
   const rail = page.locator('.frame > .rail')
   const size = (selector: string, axis: 'width' | 'height') => page.locator(selector).evaluate((el, dimension) => el.getBoundingClientRect()[dimension], axis)
-  const pause = () => page.waitForTimeout(90)
   // Headless WebKit on Linux paints no frame part-way through a transition,
   // so there the test checks that one runs on the pane (or its grid) instead
   // of measuring it. Its clock has not moved by the second key, so reversing
@@ -291,22 +304,25 @@ test('pane geometry animates and reverses on pages and issues', async ({ page, b
       const target = (a.effect as KeyframeEffect | null)?.target
       return a.playState === 'running' && !!target && (target === el || target.contains(el))
     }))
-  const midway = async (selector: string, axis: 'width' | 'height', from: number) => {
-    await pause()
-    if (!measured) { expect(await running(selector)).toBe(true); return 0 }
-    const value = await size(selector, axis)
-    expect(value).toBeGreaterThan(0)
-    expect(value).toBeLessThan(from)
+  const midway = async (key: string, selector: string, axis: 'width' | 'height', from: number) => {
+    await motion(0.1)
+    await page.keyboard.press(key)
+    await page.waitForTimeout(90)
+    let value = 0
+    if (!measured) expect(await running(selector)).toBe(true)
+    else {
+      value = await size(selector, axis)
+      expect(value).toBeGreaterThan(0)
+      expect(value).toBeLessThan(from)
+    }
+    await motion(1)
     return value
   }
-  const reverses = async (selector: string, axis: 'width' | 'height', middle: number) => {
-    await pause()
-    if (!measured) await expect.poll(() => size(selector, axis)).toBeGreaterThan(0)
-    else expect(await size(selector, axis)).toBeGreaterThan(middle)
-  }
+  // The reversed transition grows the pane back past where midway() saw it.
+  const reverses = (selector: string, axis: 'width' | 'height', middle: number) =>
+    expect.poll(() => size(selector, axis)).toBeGreaterThan(middle)
   const openRail = await size('.frame > .rail', 'width')
-  await page.keyboard.press('[')
-  const midRail = await midway('.frame > .rail', 'width', openRail)
+  const midRail = await midway('[', '.frame > .rail', 'width', openRail)
   await page.keyboard.press('[')
   await reverses('.frame > .rail', 'width', midRail)
   await expect(rail).not.toHaveAttribute('inert', '')
@@ -327,17 +343,15 @@ test('pane geometry animates and reverses on pages and issues', async ({ page, b
     await page.waitForTimeout(300)
     const open = await size(wrap, 'width')
     await page.locator(wrap).evaluate((el) => { el.setAttribute('tabindex', '-1'); (el as HTMLElement).focus() })
-    await page.keyboard.press(']')
+    const middle = await midway(']', wrap, 'width', open)
     await expect(page.getByRole('button', { name: 'Show side panel' })).toBeFocused()
-    const middle = await midway(wrap, 'width', open)
     await page.keyboard.press(']')
     await reverses(wrap, 'width', middle)
     await expect.poll(() => page.locator(wrap).evaluate((el) => getComputedStyle(el).overflow)).toBe('visible')
     await page.setViewportSize({ width: 700, height: 800 })
     await page.waitForTimeout(300)
     const height = await size(wrap, 'height')
-    await page.keyboard.press(']')
-    await midway(wrap, 'height', height)
+    await midway(']', wrap, 'height', height)
     await page.keyboard.press(']')
     await page.waitForTimeout(300)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

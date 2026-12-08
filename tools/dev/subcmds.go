@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -22,7 +23,8 @@ func cmdE2E(args []string, out io.Writer) error {
 	repeat := fs.Int("repeat", 0, "run each test N times")
 	retries := fs.Int("retries", 0, "retries for a failing test (0: report every failure)")
 	failed := fs.Bool("failed", false, "rerun only the tests that failed last time")
-	if err := parse(fs, args); err != nil {
+	specs, err := parseMixed(fs, args)
+	if err != nil {
 		return helpOK(err)
 	}
 	root, err := repoRoot()
@@ -41,7 +43,7 @@ func cmdE2E(args []string, out io.Writer) error {
 	if *failed {
 		pw = append(pw, "--last-failed")
 	}
-	for _, spec := range fs.Args() {
+	for _, spec := range specs {
 		pw = append(pw, strings.TrimPrefix(filepath.ToSlash(spec), "web/"))
 	}
 	bin := "bin/" + exe("nucleus", runtime.GOOS)
@@ -51,6 +53,22 @@ func cmdE2E(args []string, out io.Writer) error {
 		e2eTask(pw...),
 	}}
 	return runCheck(root, tasks, checkOptions{gates: []string{"e2e"}, tail: 30, logDir: filepath.Join(root, "test-results", "dev")}, out)
+}
+
+// parseMixed parses flags that come before, between or after the
+// positional arguments, which it returns.
+func parseMixed(fs *flag.FlagSet, args []string) ([]string, error) {
+	var rest []string
+	for {
+		if err := parse(fs, args); err != nil {
+			return nil, err
+		}
+		if fs.NArg() == 0 {
+			return rest, nil
+		}
+		rest = append(rest, fs.Arg(0))
+		args = fs.Args()[1:]
+	}
 }
 
 func needBinary(bin string) func(string, io.Writer) error {

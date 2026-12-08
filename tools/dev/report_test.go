@@ -122,6 +122,16 @@ func TestParseProblems(t *testing.T) {
 	}
 }
 
+func TestParseMixed(t *testing.T) {
+	fs := newFlags("e2e", "", io.Discard)
+	project := fs.String("project", "", "")
+	repeat := fs.Int("repeat", 0, "")
+	specs, err := parseMixed(fs, []string{"a.spec.ts:4", "--project", "firefox", "b.spec.ts", "--repeat", "3"})
+	if err != nil || strings.Join(specs, ",") != "a.spec.ts:4,b.spec.ts" || *project != "firefox" || *repeat != 3 {
+		t.Errorf("specs %q project %q repeat %d err %v", specs, *project, *repeat, err)
+	}
+}
+
 func TestMergeAndClip(t *testing.T) {
 	got := merge([]failure{{Title: "a", Detail: "1"}, {Title: "b"}, {Title: "a", Detail: "2"}})
 	if len(got) != 2 || got[0].Title != "a (failed 2 times)" || got[0].Detail != "1\n2" {

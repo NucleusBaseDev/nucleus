@@ -1,5 +1,5 @@
 import { Extension } from '@tiptap/core'
-import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
+import { NodeSelection, Plugin, PluginKey, Selection, TextSelection, type EditorState } from '@tiptap/pm/state'
 import { moveBlock, movableBlockPos } from './blocks'
 import { HANDLE_TYPES } from './schema/model'
 import { canTick } from './schema/taskItem'
@@ -50,6 +50,19 @@ export const EditorKeys = Extension.create({
   addProseMirrorPlugins() {
     const editor = this.editor
     return [
+      // Firefox can leave a click just below the last block with the caret
+      // in the editor element itself, between blocks. ProseMirror takes that
+      // as a text cursor outside any text block, and typing there starts a
+      // new paragraph. Move such a cursor into the nearest text block.
+      new Plugin({
+        key: new PluginKey('cursorInText'),
+        appendTransaction: (_trs, _old, state) => {
+          const sel = state.selection
+          if (!(sel instanceof TextSelection) || !sel.empty || sel.$head.parent.inlineContent) return null
+          const near = Selection.near(sel.$head, -1)
+          return near.eq(sel) ? null : state.tr.setSelection(near)
+        },
+      }),
       new Plugin({
         key: new PluginKey('checkboxKeys'),
         props: {
