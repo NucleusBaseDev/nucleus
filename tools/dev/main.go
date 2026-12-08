@@ -25,6 +25,7 @@ commands:
   backup         take an online backup of production into the backup folder
   release-notes  list the issue keys in a commit range: release-notes <from>..<to>
   sync-skills    copy .agents/skills/nucleus-* to the agents' folders (--check)
+  whoami         print this agent's attribution line and claim text (--agent)
 
 Run "dev <command> -h" for a command's flags.`
 
@@ -56,6 +57,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		"backup":        cmdBackup,
 		"release-notes": cmdReleaseNotes,
 		"sync-skills":   cmdSyncSkills,
+		"whoami":        cmdWhoami,
 	}
 	fn, ok := commands[args[0]]
 	if !ok {

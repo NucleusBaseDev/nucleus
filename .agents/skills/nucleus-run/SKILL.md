@@ -1,0 +1,26 @@
+---
+name: nucleus-run
+description: Run the whole Nucleus flow in order - write or normalise issues, fix and ship the batch, deploy only if the owner asked, and record decisions and release notes in the KB. Use when the owner asks to take work end to end ("file and fix", "do the whole thing", "run the process") or names issues and wants them shipped.
+---
+
+# Nucleus run
+
+Runs the same way on Claude Code and Codex (Cursor later). It runs the other
+Nucleus skills in order and adds nothing of its own; each step follows that
+skill's rules, including when to stop and ask.
+
+1. **Issues**: `nucleus-issue` for anything the owner described that isn't
+   filed yet, and to normalise every issue in the batch.
+2. **Fix**: `nucleus-fix`: select (or confirm the batch), clarify, claim,
+   build, `dev check`, `dev ship`, close.
+3. **Deploy**: `nucleus-deploy`, **only** if the owner asked to deploy for
+   this run. Otherwise skip, and say the batch is not deployed.
+4. **Record**: `nucleus-kb` for lasting decisions and process changes that
+   steps 2 and 3 didn't already record.
+5. **Report**: one summary for the whole run: issues and statuses, the
+   commit or PR, the test results, the deploy (or "not deployed"), KB pages
+   written, issues filed, and anything the owner needs to do.
+
+Stops for the owner, from the skills it runs: questions on a feature or
+unclear issue, a rebase conflict, a design problem found while fixing a bug,
+any deploy, and anything destructive.

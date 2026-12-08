@@ -35,6 +35,17 @@ func TestRunExitCodes(t *testing.T) {
 	}
 }
 
+func TestIdentity(t *testing.T) {
+	a, c := identity(agents["claude"], "EG-IN-029.local", "feature/x")
+	if a != "Claude:EG-IN-029" || c != "Claude Code on EG-IN-029, feature/x" {
+		t.Errorf("identity = %q, %q", a, c)
+	}
+	var out, errOut bytes.Buffer
+	if got := run([]string{"whoami", "--agent", "gpt"}, &out, &errOut); got != 2 {
+		t.Errorf("unknown agent: exit %d", got)
+	}
+}
+
 func TestTail(t *testing.T) {
 	if got := tail([]byte("a\r\nb\nc\n"), 2); !slices.Equal(got, []string{"b", "c"}) {
 		t.Errorf("tail = %q", got)

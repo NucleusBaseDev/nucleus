@@ -1,0 +1,63 @@
+# Agent rules for Nucleus
+
+These rules apply to every coding agent working in this repository: Claude Code
+and Codex today, Cursor later. Claude Code reads them through `CLAUDE.md`.
+Codex reads this file directly. The reasons behind each rule are in the
+Nucleus knowledge base, under **AI Orchestration** (start at "00 Index").
+
+## Work through the skills
+
+| Skill | Use it to |
+| --- | --- |
+| `nucleus-run` | Run the whole flow in order: issues, fix, ship, deploy (only on request), records |
+| `nucleus-issue` | File a new issue, or rewrite a rough one to the standard |
+| `nucleus-fix` | Work a batch of issues from selection to shipped |
+| `nucleus-deploy` | Deploy to production when the owner asks, then write release notes |
+| `nucleus-kb` | Record decisions (ADRs) and keep the KB indexes and backlinks up to date |
+
+The skills live in `.agents/skills/nucleus-*`. Edit them only there; run
+`scripts/dev.sh sync-skills` to copy them to `.claude/skills/` (`make lint`
+fails when the copies drift). BMAD skills are called only through the names in
+`.agents/bmad-map.md`.
+
+## Rules
+
+- **Issues and the KB live in production Nucleus**, reached through its MCP
+  tools (`issue_*`, `kb_*`, `org_list`). Use their bare names; the namespace
+  differs per client.
+- **Scripted steps go through the dev tool**: `scripts/dev.sh <command>`
+  (Windows: `powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 <command>`).
+  Use `dev check` for the gates, `dev ship` to push, and `dev deploy` and
+  `dev backup` for production. Don't retype what a command already does. A
+  missing command is a gap: file an AIO issue.
+- **Identity**: `scripts/dev.sh whoami --agent claude|codex` prints your
+  attribution line (`Claude:<machine>`) and claim text
+  (`Claude Code on <machine>, <branch>`).
+- **Commits**: one per batch. The message starts with the issue keys
+  (`FEN-40, FEN-41: keep panels hidden across items`) and ends with your
+  attribution line. It replaces `Co-Authored-By`. Never write it with `@`.
+  Pull request descriptions end with the same line (`dev ship --pr --footer`).
+- **Autonomy scales with size**: build small, clear bugs without stopping. Ask
+  numbered questions first for features, UI, data or schema changes, security,
+  or anything unclear. Always stop before a production deploy, a destructive
+  action, or a conflict with another agent.
+- **Production**: deploy only when the owner asks, and only with `dev deploy`.
+  Never install packages on the VM. Never put hosts, users, keys, domains or
+  personal details in the repository or in skills.
+- **Tests**: run all gates (`dev check`) before shipping. Skip a gate only
+  with the owner's consent, and say so in the issue's Outcome. Report results
+  exactly as they are.
+- **Git**: push to `main` when working alone; use a branch and a pull request
+  when `dev parallel` reports other agents. Never force-push `main`.
+- **Out-of-batch findings**: file them as new issues with `nucleus-issue`
+  (Backlog). Don't fix them silently.
+
+## Project facts
+
+- Go backend (`cmd/`, `internal/`), React and TypeScript web app (`web/`), one
+  static binary with the web app embedded. The architecture test
+  (`internal/archtest`) enforces the module dependency diagram.
+- Planning documents (PRD, architecture, UX: `DESIGN.md` and `EXPERIENCE.md`)
+  are under `_bmad-output/planning-artifacts/`. Keep them in step with the code
+  in the same commit. UI work keeps the `DESIGN.md` tokens.
+- Issue projects: BEN (backend), FEN (frontend), AIO (agent process).

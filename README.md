@@ -443,6 +443,10 @@ Linux, macOS and Windows.
 
 ### Dev tool
 
+Agent rules are in [`AGENTS.md`](AGENTS.md); the shared skills are in
+`.agents/skills/nucleus-*`.
+
+
 `tools/dev` is one Go program that people and coding agents (Claude Code,
 Codex) run the same way on every platform, through `scripts/dev.sh` or
 `scripts/dev.ps1`. Its output is short: one line per step, and only the tail
@@ -457,6 +461,7 @@ of a failure, with full logs in `test-results/dev/`.
 | `dev backup [FOLDER]` | Online production backup, verified against its manifest |
 | `dev release-notes <from>..<to>` | The issue keys in a commit range |
 | `dev sync-skills [--check]` | Copy `.agents/skills/nucleus-*` to `.claude/skills/` (`make lint` checks it) |
+| `dev whoami --agent claude\|codex` | The agent's attribution line (`Claude:<machine>`) and claim text |
 
 `deploy` and `backup` read `NUCLEUS_SSH` (`user@host`), `NUCLEUS_DOMAIN`,
 `NUCLEUS_SSH_KEY`, `NUCLEUS_SSH_OPTS` and `NUCLEUS_BACKUP_DIR` from the
