@@ -78,6 +78,9 @@ func cmdCI(args []string, out io.Writer) error {
 			return nil
 		}
 		time.Sleep(15 * time.Second) // let the run leave "completed"
+		if run, err = viewRun(root, run.ID); err != nil {
+			return err
+		}
 	}
 	for *wait && run.Status != "completed" {
 		if time.Now().After(deadline) {
