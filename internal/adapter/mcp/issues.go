@@ -482,7 +482,7 @@ func (a *adapter) addIssueTools(s *sdk.Server) {
 	orgID := required(text("orgId", "organization id, from org_list"))
 	projectID := required(text("projectId", "project id, from org_list"))
 	key := required(text("key", "issue key, such as BLD-3"))
-	title := required(text("title", "issue title, at most 500 characters"))
+	title := required(text("title", "issue title, at most "+strconv.Itoa(issues.MaxTitleLen)+" characters"))
 	status := text("status", "status name or id, from issue_list; by default the first unstarted status")
 	kind := text("type", "type name or id, from issue_list; by default the first type")
 	priority := enum("priority", "none, low, medium, high or urgent; by default none", issues.Priorities)

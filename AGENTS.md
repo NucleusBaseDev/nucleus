@@ -49,7 +49,9 @@ fails when the copies drift). BMAD skills are called only through the names in
   personal details in the repository or in skills.
 - **Tests**: run all gates (`dev check`) before shipping. Skip a gate only
   with the owner's consent, and say so in the issue's Outcome. Report results
-  exactly as they are.
+  exactly as they are. If the E2E port is in use, set `NUCLEUS_E2E_PORT` to
+  an available port such as 7072 or 7073 for `dev check` or `dev ship`.
+  Concurrent runs need separate worktrees to isolate test data and results.
 - **Git**: push to `main` when working alone; use a branch and a pull request
   when `dev parallel` reports other agents. Never force-push `main`.
 - **Out-of-batch findings**: file them as new issues with `nucleus-issue`
