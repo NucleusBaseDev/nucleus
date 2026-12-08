@@ -15,6 +15,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
+	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
@@ -43,6 +44,35 @@ func checkTools(t *testing.T, tools []*sdk.Tool) {
 		schema, err := json.Marshal(tool.InputSchema)
 		if err != nil || tool.Description == "" || !strings.Contains(string(schema), `"additionalProperties":false`) {
 			t.Errorf("%s: description %q, schema %s", tool.Name, tool.Description, schema)
+		}
+		if slices.Contains([]string{"issue_create", "issue_create_many", "issue_set_title"}, tool.Name) {
+			var input struct {
+				Properties map[string]json.RawMessage `json:"properties"`
+			}
+			if err := json.Unmarshal(schema, &input); err != nil {
+				t.Fatal(err)
+			}
+			if tool.Name == "issue_create_many" {
+				var array struct {
+					Items struct {
+						Properties map[string]json.RawMessage `json:"properties"`
+					} `json:"items"`
+				}
+				if err := json.Unmarshal(input.Properties["issues"], &array); err != nil {
+					t.Fatal(err)
+				}
+				input.Properties = array.Items.Properties
+			}
+			var title struct {
+				Description string `json:"description"`
+			}
+			if err := json.Unmarshal(input.Properties["title"], &title); err != nil {
+				t.Fatal(err)
+			}
+			want := fmt.Sprintf("issue title, at most %d characters", issues.MaxTitleLen)
+			if title.Description != want {
+				t.Errorf("%s title description = %q, want %q", tool.Name, title.Description, want)
+			}
 		}
 	}
 	want := slices.Concat(read, write)
