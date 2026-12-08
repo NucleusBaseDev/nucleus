@@ -28,6 +28,7 @@ const (
 	CmdMovePage          = "kb.MovePage"
 	CmdUpdatePageContent = "kb.UpdatePageContent"
 	CmdLinkPage          = "kb.LinkPage"
+	CmdUpdatePageSection = "kb.UpdatePageSection"
 	CmdSetFolderPurpose  = "kb.SetFolderPurpose"
 	// CmdSetAITag is the agents' tag command (AD-14); the other three are for
 	// signed-in users only.
@@ -154,6 +155,9 @@ type Port interface {
 	// PageIDByPath finds the live page at a slash-separated path of names:
 	// from the workspace's Home, or starting with a workspace's name.
 	PageIDByPath(ctx context.Context, workspaceID, path string) (string, bool, error)
+	// SectionPageContent reads a live page, its workspace live with the KB
+	// enabled, for a section link by heading.
+	SectionPageContent(ctx context.Context, pageID string) (json.RawMessage, bool, error)
 	// Bump increments revision (and content_revision when content is true)
 	// and sets updated_at.
 	Bump(ctx context.Context, kind, id string, content bool, at time.Time) error

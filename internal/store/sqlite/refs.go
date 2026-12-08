@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 
@@ -27,6 +28,23 @@ func issueIDByKey(ctx context.Context, q Querier, orgID, key string) (string, bo
 		return "", false, nil
 	}
 	return id, err == nil, err
+}
+
+// sectionPageContent is the content of a live page whose workspace is live
+// with its KB enabled: the page a section link by heading reads.
+func sectionPageContent(ctx context.Context, q Querier, orgID, pageID string) (json.RawMessage, bool, error) {
+	var content string
+	err := q.QueryRowContext(ctx,
+		`SELECT p.content FROM page p JOIN workspace w ON w.org_id = p.org_id AND w.workspace_id = p.workspace_id
+		  WHERE p.org_id = ? AND p.page_id = ? AND p.trash_unit_id IS NULL
+		    AND w.trash_unit_id IS NULL AND w.kb_enabled = 1`, orgID, pageID).Scan(&content)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return json.RawMessage(content), true, nil
 }
 
 // pageIDByPath finds the page at path: folder names and the page's name,

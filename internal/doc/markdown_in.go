@@ -31,6 +31,33 @@ type Resolver interface {
 	ResolvePage(path string) (id string, ok bool)
 }
 
+// SectionResolver is implemented by a Resolver that can also resolve a
+// section link by heading, such as `nucleus://page/Ops/Runbook#Deploy`: it
+// maps a heading reference (block id, text or path, AD-31) on the page with
+// the id to the heading's block id. Without it, only a fragment that is
+// already a block id makes a section link.
+type SectionResolver interface {
+	ResolveSection(pageID, ref string) (blockID string, ok bool)
+}
+
+// SelfResolver is implemented by a Resolver converting a page's own
+// content: SelfPage is that page's id. A same-page link (`[x](#Rules)`), or a
+// section link to the page itself, then resolves against the page's new
+// tree, after conversion. Without it, such a link stays a plain link.
+type SelfResolver interface {
+	SelfPage() string
+}
+
+// WarnUnresolvedLink prefixes the warning for a page, section or issue link
+// that resolved to nothing and stays a plain link; the link's href follows.
+const WarnUnresolvedLink = "unresolved_link:"
+
+// pendingLink is a same-page section link waiting for the final tree: its
+// node holds a placeholder block id until then.
+type pendingLink struct {
+	ref, href, title string
+}
+
 var mdParser = goldmark.New(
 	goldmark.WithExtensions(extension.GFM),
 	goldmark.WithParserOptions(
@@ -58,7 +85,14 @@ func FromMarkdown(md string, r Resolver) (*Doc, error) {
 
 // FromMarkdownWithWarnings reports content or formatting discarded by conversion.
 func FromMarkdownWithWarnings(md string, r Resolver) (*Doc, []string, error) {
-	return prepareMarkdown(md).convert(r)
+	d, warnings, pending, err := prepareMarkdown(md).convert(r)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := resolvePending(d, pending, &warnings); err != nil {
+		return nil, nil, err
+	}
+	return d, warnings, nil
 }
 
 // parsedMarkdown keeps the source bytes used by Goldmark together with its AST.
@@ -86,24 +120,75 @@ func prepareMarkdown(md string) *parsedMarkdown {
 	return &parsedMarkdown{src: src, root: root, replacedInvalidText: replacedInvalidText}
 }
 
-func (p *parsedMarkdown) convert(r Resolver) (*Doc, []string, error) {
+// convert returns the tree with its same-page links still pending:
+// resolvePending finishes them against the final tree.
+func (p *parsedMarkdown) convert(r Resolver) (*Doc, []string, map[string]pendingLink, error) {
 	warnings := []string{}
 	c := &conv{src: p.src, r: r, warnings: &warnings, summaries: p.summaries}
+	if s, ok := r.(SelfResolver); ok && r != nil {
+		if c.self = strings.ToLower(s.SelfPage()); isCanonicalUUID(c.self) {
+			c.pending = map[string]pendingLink{}
+		} else {
+			c.self = ""
+		}
+	}
 	if p.replacedInvalidText {
 		c.warn("invalid_text_replaced")
 	}
 	d := &Doc{SchemaVersion: SchemaVersion, Content: c.blocks(p.root)}
 	if c.tooDeep {
-		return nil, nil, tooDeep()
+		return nil, nil, nil, tooDeep()
 	}
 	if d.Content == nil {
 		d.Content = []*Node{}
 	}
 	AssignIDs(d)
 	if err := Validate(d); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return d, warnings, nil
+	return d, warnings, c.pending, nil
+}
+
+// resolvePending points each pending same-page link of d at the heading its
+// reference names in d, or turns it back into a plain link with a warning.
+func resolvePending(d *Doc, pending map[string]pendingLink, warnings *[]string) error {
+	if len(pending) == 0 {
+		return nil
+	}
+	c := &conv{warnings: warnings}
+	var fallback bool
+	var walk func(nodes []*Node) []*Node
+	walk = func(nodes []*Node) []*Node {
+		for i, n := range nodes {
+			if n.Type != TypeSectionLink {
+				if len(n.Content) > 0 {
+					n.Content = walk(n.Content)
+				}
+				continue
+			}
+			p, ok := pending[attrString(n, "blockId")]
+			if !ok {
+				continue
+			}
+			if s, err := resolveSection(d, p.ref); err == nil {
+				n.Attrs["blockId"] = s.ID
+				continue
+			}
+			c.warn(WarnUnresolvedLink + p.href)
+			label := attrString(n, "text")
+			if label == "" {
+				label = p.href
+			}
+			nodes[i] = &Node{Type: TypeText, Text: label, Marks: withMark(n.Marks, linkMark(p.href, p.title))}
+			fallback = true
+		}
+		return nodes
+	}
+	d.Content = walk(d.Content)
+	if fallback {
+		return Validate(d)
+	}
+	return nil
 }
 
 type conv struct {
@@ -120,6 +205,10 @@ type conv struct {
 	tooDeep             bool
 	warnings            *[]string
 	taskCheckboxHandled bool
+	// self is the id of the page being converted ("" when not a page, or
+	// unknown); pending holds its same-page links by placeholder block id.
+	self    string
+	pending map[string]pendingLink
 }
 
 func (c *conv) warn(code string) {
@@ -604,7 +693,8 @@ func (c *conv) inlineMarkdown(s string) []*Node {
 		parsed = parseInlineMarkdown(s)
 	}
 	if p, ok := parsed.root.FirstChild().(*ast.Paragraph); ok && p.NextSibling() == nil {
-		return (&conv{src: parsed.src, r: c.r, literalKeys: c.literalKeys, warnings: c.warnings}).inlines(p)
+		return (&conv{src: parsed.src, r: c.r, literalKeys: c.literalKeys, warnings: c.warnings,
+			self: c.self, pending: c.pending}).inlines(p)
 	}
 	return normalizeInline(appendText(nil, singleLine(s), nil))
 }
@@ -791,10 +881,11 @@ func (c *conv) walkInline(parent ast.Node, ms []Mark, out *[]*Node) {
 					label = label[i+1:]
 				}
 			}
-			if ref := c.reference(href, label); ref != nil {
+			if ref := c.reference(href, label, ""); ref != nil {
 				ref.Marks = refMarks(ms)
 				*out = append(*out, ref)
 			} else if safeURL(href) {
+				c.unresolved(href)
 				*out = appendText(*out, label, withMark(ms, linkMark(href, "")))
 			} else {
 				c.warn("unsafe_url_dropped")
@@ -809,10 +900,11 @@ func (c *conv) walkInline(parent ast.Node, ms []Mark, out *[]*Node) {
 			if label == "" {
 				label = src
 			}
-			if ref := c.reference(src, label); ref != nil {
+			if ref := c.reference(src, label, ""); ref != nil {
 				ref.Marks = refMarks(ms)
 				*out = append(*out, ref)
 			} else if safeURL(src) && src != "" {
+				c.unresolved(src)
 				*out = appendText(*out, label, withMark(ms, linkMark(src, "")))
 			} else {
 				c.warn("unsafe_url_dropped")
@@ -820,7 +912,7 @@ func (c *conv) walkInline(parent ast.Node, ms []Mark, out *[]*Node) {
 			}
 		case *keyNode:
 			if !c.literalKeys {
-				if ref := c.reference("nucleus://issue/"+n.key, n.key); ref != nil {
+				if ref := c.reference("nucleus://issue/"+n.key, n.key, ""); ref != nil {
 					ref.Marks = refMarks(ms)
 					*out = append(*out, ref)
 					continue
@@ -865,7 +957,7 @@ func refMarks(ms []Mark) []Mark {
 }
 
 func (c *conv) link(href, title string, n ast.Node, ms []Mark, out *[]*Node) {
-	if ref := c.reference(href, c.plain(n)); ref != nil {
+	if ref := c.reference(href, c.plain(n), title); ref != nil {
 		if title != "" {
 			c.warn("reference_title_dropped")
 		}
@@ -877,6 +969,7 @@ func (c *conv) link(href, title string, n ast.Node, ms []Mark, out *[]*Node) {
 		return
 	}
 	if safeURL(href) {
+		c.unresolved(href)
 		ms = withMark(ms, linkMark(href, title))
 	} else {
 		c.warn("unsafe_url_dropped")
@@ -904,14 +997,31 @@ func (c *conv) literally(fn func()) {
 	fn()
 }
 
-// reference turns a nucleus:// issue or page link into an inline
-// reference, or returns nil to keep it a plain link.
-func (c *conv) reference(href, label string) *Node {
+// unresolved warns that a page, section or issue link resolved to nothing
+// and stays a plain link.
+func (c *conv) unresolved(href string) {
+	if frag, ok := strings.CutPrefix(href, "#"); ok && frag != "" ||
+		strings.HasPrefix(href, "nucleus://page/") || strings.HasPrefix(href, "nucleus://issue/") {
+		c.warn(WarnUnresolvedLink + href)
+	}
+}
+
+// reference turns a nucleus:// issue or page link, or a same-page `#heading`
+// link, into an inline reference, or returns nil to keep it a plain link.
+// title is the link's title, kept should a pending same-page link fall back
+// to a plain link.
+func (c *conv) reference(href, label, title string) *Node {
+	label = singleLine(label)
+	if frag, ok := strings.CutPrefix(href, "#"); ok {
+		if c.self == "" || frag == "" {
+			return nil
+		}
+		return c.selfLink(frag, href, label, title)
+	}
 	rest, ok := strings.CutPrefix(href, "nucleus://")
 	if !ok {
 		return nil
 	}
-	label = singleLine(label)
 	if key, ok := strings.CutPrefix(rest, "issue/"); ok {
 		id := c.resolve(key, func(k string) (string, bool) { return c.r.ResolveIssue(k) })
 		if id == "" {
@@ -931,11 +1041,42 @@ func (c *conv) reference(href, label string) *Node {
 		if !hasFrag {
 			return &Node{Type: TypePageLink, Attrs: map[string]any{"pageId": id, "text": label}}
 		}
-		if frag = strings.ToLower(frag); isCanonicalUUID(frag) {
-			return &Node{Type: TypeSectionLink, Attrs: map[string]any{"pageId": id, "blockId": frag, "text": label}}
+		if l := strings.ToLower(frag); isCanonicalUUID(l) {
+			return &Node{Type: TypeSectionLink, Attrs: map[string]any{"pageId": id, "blockId": l, "text": label}}
+		}
+		if frag == "" {
+			return nil
+		}
+		if id == c.self {
+			return c.selfLink(frag, href, label, title)
+		}
+		if sr, ok := c.r.(SectionResolver); ok && c.r != nil {
+			ref := frag
+			if dec, err := url.PathUnescape(frag); err == nil {
+				ref = dec
+			}
+			if blockID, ok := sr.ResolveSection(id, ref); ok {
+				if blockID = strings.ToLower(blockID); isCanonicalUUID(blockID) {
+					return &Node{Type: TypeSectionLink, Attrs: map[string]any{"pageId": id, "blockId": blockID, "text": label}}
+				}
+			}
 		}
 	}
 	return nil
+}
+
+// selfLink is a section link to the page being converted, pending until its
+// final tree is known: frag is the heading reference, still URL-encoded.
+func (c *conv) selfLink(frag, href, label, title string) *Node {
+	if dec, err := url.PathUnescape(frag); err == nil {
+		frag = dec
+	}
+	if strings.TrimSpace(frag) == "" {
+		return nil
+	}
+	placeholder := NewID()
+	c.pending[placeholder] = pendingLink{ref: frag, href: href, title: title}
+	return &Node{Type: TypeSectionLink, Attrs: map[string]any{"pageId": c.self, "blockId": placeholder, "text": label}}
 }
 
 // resolve returns target as an id when it already is one, else asks the

@@ -2,6 +2,7 @@ package kb
 
 import (
 	"context"
+	"strings"
 
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
 )
@@ -9,6 +10,11 @@ import (
 func (c *CreatePage) NeedsPreparation() bool { return c.Markdown != nil }
 func (c *CreatePage) Prepare(ctx context.Context) (context.Context, func(), error) {
 	return doc.PrepareMarkdown(ctx, *c.Markdown)
+}
+
+func (c *UpdatePageSection) NeedsPreparation() bool { return strings.TrimSpace(c.Markdown) != "" }
+func (c *UpdatePageSection) Prepare(ctx context.Context) (context.Context, func(), error) {
+	return doc.PrepareMarkdown(ctx, c.Markdown)
 }
 
 func (c *UpdatePageContent) NeedsPreparation() bool { return c.Markdown != nil }

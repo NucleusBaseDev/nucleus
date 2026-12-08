@@ -2,6 +2,7 @@ package issues
 
 import (
 	"context"
+	"strings"
 
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
 )
@@ -9,6 +10,13 @@ import (
 func (c *CreateIssue) NeedsPreparation() bool { return c.Markdown != nil }
 func (c *CreateIssue) Prepare(ctx context.Context) (context.Context, func(), error) {
 	return doc.PrepareMarkdown(ctx, *c.Markdown)
+}
+
+func (c *UpdateDescriptionSection) NeedsPreparation() bool {
+	return strings.TrimSpace(c.Markdown) != ""
+}
+func (c *UpdateDescriptionSection) Prepare(ctx context.Context) (context.Context, func(), error) {
+	return doc.PrepareMarkdown(ctx, c.Markdown)
 }
 
 func (c *UpdateDescription) NeedsPreparation() bool { return c.Markdown != nil }

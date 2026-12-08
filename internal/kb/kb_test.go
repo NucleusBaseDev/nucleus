@@ -489,7 +489,7 @@ func TestNonRootWithoutGrantsSeesNothing(t *testing.T) {
 func TestRegisteredRoles(t *testing.T) {
 	for _, name := range []string{
 		kb.CmdCreateFolder, kb.CmdRenameFolder, kb.CmdMoveFolder,
-		kb.CmdCreatePage, kb.CmdRenamePage, kb.CmdMovePage, kb.CmdUpdatePageContent,
+		kb.CmdCreatePage, kb.CmdRenamePage, kb.CmdMovePage, kb.CmdUpdatePageContent, kb.CmdUpdatePageSection,
 	} {
 		r, ok := pipeline.Lookup(name)
 		if !ok || r.MinRole != access.RoleEditor {

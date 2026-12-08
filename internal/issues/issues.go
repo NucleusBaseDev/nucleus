@@ -27,6 +27,10 @@ const (
 	CmdSetPriority       = "issues.SetPriority"
 	CmdSetTitle          = "issues.SetTitle"
 	CmdUpdateDescription = "issues.UpdateDescription"
+	// CmdUpdateDescriptionSection and CmdCheckCriteria edit one section of a
+	// description, and tick task items, without resending the rest.
+	CmdUpdateDescriptionSection = "issues.UpdateDescriptionSection"
+	CmdCheckCriteria            = "issues.CheckCriteria"
 )
 
 // Item kinds (pipeline.ItemRef.Kind, access.Target.Kind).
@@ -174,6 +178,9 @@ type Port interface {
 	// PageIDByPath finds the live page at a slash-separated path of names:
 	// from the workspace's Home, or starting with a workspace's name.
 	PageIDByPath(ctx context.Context, workspaceID, path string) (string, bool, error)
+	// SectionPageContent reads a live page, its workspace live with the KB
+	// enabled, for a section link by heading.
+	SectionPageContent(ctx context.Context, pageID string) (json.RawMessage, bool, error)
 	// Bump increments revision (and content_revision when content is true)
 	// and sets updated_at.
 	Bump(ctx context.Context, kind, id string, content bool, at time.Time) error

@@ -77,12 +77,25 @@ func ReplaceWithWarnings(old *Doc, newMarkdown string, r Resolver) (*Doc, []stri
 }
 
 func replaceParsedWithWarnings(old *Doc, parsed *parsedMarkdown, r Resolver) (*Doc, []string, error) {
+	d, warnings, pending, err := replaceParsed(old, parsed, r)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := resolvePending(d, pending, &warnings); err != nil {
+		return nil, nil, err
+	}
+	return d, warnings, nil
+}
+
+// replaceParsed is replaceParsedWithWarnings leaving same-page links
+// pending, for a caller that places the result in a larger tree.
+func replaceParsed(old *Doc, parsed *parsedMarkdown, r Resolver) (*Doc, []string, map[string]pendingLink, error) {
 	if old == nil {
 		old = &Doc{SchemaVersion: SchemaVersion}
 	}
-	d, warnings, err := parsed.convert(r)
+	d, warnings, pending, err := parsed.convert(r)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	known := map[string]bool{}
 	walkBlocks(old.Content, func(n *Node) {
@@ -100,18 +113,18 @@ func replaceParsedWithWarnings(old *Doc, parsed *parsedMarkdown, r Resolver) (*D
 	if equalIgnoringIDs(old.Content, d.Content) {
 		copyIDs(old.Content, d.Content)
 		if err := Validate(d); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
-		return d, warnings, nil
+		return d, warnings, pending, nil
 	}
 	matcher := newIDMatcher()
 	if err := matcher.matchIDs(old.Content, d.Content); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if err := Validate(d); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return d, warnings, nil
+	return d, warnings, pending, nil
 }
 
 func equalIgnoringIDs(a, b []*Node) bool {

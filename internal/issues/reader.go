@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
+	"github.com/NucleusBaseDev/nucleus/internal/doc"
 )
 
 // Page sizes of the list queries (Conventions: Pagination).
@@ -201,4 +202,37 @@ func (r *Reader) IssueMarkdown(ctx context.Context, a access.Actor, orgID, key s
 		return IssueText{}, false, err
 	}
 	return IssueText{IssueView: v, Markdown: md}, true, nil
+}
+
+// SectionText is one section of an issue's description as Markdown, with the
+// issue's contentRevision.
+type SectionText struct {
+	IssueID         string      `json:"issueId"`
+	Key             string      `json:"key"`
+	ContentRevision int64       `json:"contentRevision"`
+	Section         doc.Section `json:"section"`
+	Markdown        string      `json:"markdown"`
+}
+
+// DescriptionSection reads the section of an issue's description that ref
+// names (AD-31: a heading's block id, text or path); false when the issue is
+// not readable. No match or more than one is `validation` listing
+// candidates.
+func (r *Reader) DescriptionSection(ctx context.Context, a access.Actor, orgID, key, ref string) (SectionText, bool, error) {
+	v, ok, err := r.IssueByKey(ctx, a, orgID, key)
+	if err != nil || !ok {
+		return SectionText{}, false, err
+	}
+	d, err := doc.ParseJSON(v.Issue.Description)
+	if err != nil {
+		return SectionText{}, false, err
+	}
+	s, blocks, err := doc.ResolveSection(d, ref)
+	if err != nil {
+		return SectionText{}, false, markdownError(err)
+	}
+	return SectionText{
+		IssueID: v.Issue.ID, Key: v.Issue.Key, ContentRevision: v.Issue.ContentRevision, Section: s,
+		Markdown: doc.ToMarkdown(&doc.Doc{SchemaVersion: doc.SchemaVersion, Content: blocks}),
+	}, true, nil
 }
