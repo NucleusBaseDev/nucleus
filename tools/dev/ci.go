@@ -46,6 +46,7 @@ func cmdCI(args []string, out io.Writer) error {
 	wait := fs.Bool("wait", false, "wait until the run finishes")
 	rerun := fs.Bool("rerun-failed", false, "rerun the failed jobs (then wait, with --wait)")
 	timeout := fs.Duration("timeout", 45*time.Minute, "how long --wait waits")
+	every := fs.Duration("interval", 5*time.Second, "time between checks while waiting (one GitHub API call each)")
 	if err := parse(fs, args); err != nil {
 		return helpOK(err)
 	}
@@ -58,7 +59,7 @@ func cmdCI(args []string, out io.Writer) error {
 		return err
 	}
 	deadline := time.Now().Add(*timeout)
-	run, err := findRun(root, sha, *wait, deadline)
+	run, err := findRun(root, sha, *wait, deadline, *every)
 	if err != nil {
 		return err
 	}
@@ -77,7 +78,7 @@ func cmdCI(args []string, out io.Writer) error {
 		if !*wait {
 			return nil
 		}
-		time.Sleep(15 * time.Second) // let the run leave "completed"
+		time.Sleep(max(*every, time.Second)) // let the run leave "completed"
 		if run, err = viewRun(root, run.ID); err != nil {
 			return err
 		}
@@ -86,7 +87,7 @@ func cmdCI(args []string, out io.Writer) error {
 		if time.Now().After(deadline) {
 			return fmt.Errorf("run %d still %s after %s", run.ID, run.Status, *timeout)
 		}
-		time.Sleep(20 * time.Second)
+		time.Sleep(max(*every, time.Second))
 		if run, err = viewRun(root, run.ID); err != nil {
 			return err
 		}
@@ -94,7 +95,7 @@ func cmdCI(args []string, out io.Writer) error {
 	return reportRun(root, run, out)
 }
 
-func findRun(root, sha string, wait bool, deadline time.Time) (ciRun, error) {
+func findRun(root, sha string, wait bool, deadline time.Time, every time.Duration) (ciRun, error) {
 	for {
 		list, err := gh(root, "run", "list", "--commit", sha, "--workflow", "CI", "--limit", "1", "--json", "databaseId")
 		if err != nil {
@@ -110,7 +111,7 @@ func findRun(root, sha string, wait bool, deadline time.Time) (ciRun, error) {
 		if !wait || time.Now().After(deadline) {
 			return ciRun{}, fmt.Errorf("no CI run for %s yet (pushed?)", sha[:7])
 		}
-		time.Sleep(10 * time.Second)
+		time.Sleep(max(every, time.Second))
 	}
 }
 
