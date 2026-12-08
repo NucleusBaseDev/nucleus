@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -262,5 +263,60 @@ func TestFailureLines(t *testing.T) {
 	got := failureLines(log, 2)
 	if strings.Join(got, "|") != "1 failed|##[error]Process completed with exit code 1." {
 		t.Errorf("failureLines = %q", got)
+	}
+}
+
+func TestE2EPort(t *testing.T) {
+	env := map[string]string{}
+	getenv := func(k string) string { return env[k] }
+	free := func() (int, error) { return 7345, nil }
+	if got, err := e2ePort(getenv, free); err != nil || !slices.Equal(got, []string{"NUCLEUS_E2E_PORT=7345"}) {
+		t.Errorf("unset: %v %v", got, err)
+	}
+	env["NUCLEUS_E2E_PORT"] = "7072"
+	if got, err := e2ePort(getenv, free); err != nil || got != nil {
+		t.Errorf("set by caller: %v %v", got, err)
+	}
+	delete(env, "NUCLEUS_E2E_PORT")
+	if _, err := e2ePort(getenv, func() (int, error) { return 0, errors.New("no ports") }); err == nil {
+		t.Error("a failed lookup was not reported")
+	}
+	p, err := freePort()
+	if err != nil || p <= 0 {
+		t.Errorf("freePort = %d %v", p, err)
+	}
+}
+
+// A package whose dependency didn't build reports that dependency's build
+// error, as go test -json gives it (FailedBuild on the package's fail event).
+func TestGoSetupFailureShowsBuildError(t *testing.T) {
+	raw := `{"ImportPath":"example.com/m/internal/mcp","Action":"build-output","Output":"cmd/main.go:26:2: open /cache/ac/x-d: operation not permitted\n"}
+{"ImportPath":"example.com/m/internal/mcp","Action":"build-fail"}
+{"Action":"start","Package":"example.com/m/cmd"}
+{"Action":"output","Package":"example.com/m/cmd","Output":"FAIL\texample.com/m/cmd [setup failed]\n"}
+{"Action":"fail","Package":"example.com/m/cmd","FailedBuild":"example.com/m/internal/mcp"}
+{"ImportPath":"example.com/m/internal/kb [example.com/m/internal/kb.test]","Action":"build-output","Output":"kb_test.go:3:1: undefined: nope\n"}
+{"Action":"fail","Package":"example.com/m/internal/kb","FailedBuild":"example.com/m/internal/kb [example.com/m/internal/kb.test]"}
+`
+	s, err := parseGoTest([]byte(raw))
+	if err != nil || len(s.failures) != 2 {
+		t.Fatalf("failures = %+v, %v", s, err)
+	}
+	if f := s.failures[0]; f.Title != "example.com/m/cmd (package)" || !strings.Contains(f.Detail, "operation not permitted") || !slices.Contains(f.Brief, "cmd/main.go:26:2: open /cache/ac/x-d: operation not permitted") {
+		t.Errorf("setup failure = %+v", f)
+	}
+	if f := s.failures[1]; !strings.Contains(f.Detail, "undefined: nope") {
+		t.Errorf("test build failure = %+v", f)
+	}
+}
+
+func TestLogTakesFlagsAfterTheGate(t *testing.T) {
+	for _, args := range [][]string{{"unit", "--failure", "1"}, {"--failure", "1", "unit"}} {
+		fs := newFlags("log", "log", io.Discard)
+		n := fs.Int("failure", 0, "")
+		gates, err := parseMixed(fs, args)
+		if err != nil || !slices.Equal(gates, []string{"unit"}) || *n != 1 {
+			t.Errorf("%v: gates %v, failure %d, %v", args, gates, *n, err)
+		}
 	}
 }

@@ -459,8 +459,8 @@ of a failure, with full logs in `test-results/dev/`.
 | Command | Does |
 |---|---|
 | `dev check [--only …] [--skip …]` | The gates above in order (lint, unit, build, e2e): one PASS/FAIL line each with counts, and only the failures; a test that passes on retry is a warning |
-| `dev e2e [spec[:line]] [--project …] [--repeat N] [--failed]` | Some browser tests, with the same summary |
-| `dev log <gate> [--failure N]` | The last run's failures of a gate, or one in full |
+| `dev e2e [spec[:line]] [--project …] [--repeat N] [--failed]` | Some browser tests, with the same summary. Each run picks a free port; set `NUCLEUS_E2E_PORT` to choose one |
+| `dev log <gate> [--failure N]` | The last run's failures of a gate, or one in full (a Go package that didn't build shows the build error) |
 | `dev ci [--wait] [--rerun-failed]` | The CI run for HEAD: one line, plus the jobs that didn't pass |
 | `dev shots [--screens …] [--themes …] [--viewports …]` | Design-pass screenshots of seeded demo screens, into `test-results/dev/shots/` |
 | `dev ship [--pr]` | Rebase on `origin/main`, `dev check`, then push to `main` or open a pull request; stops on a conflict with nothing changed |

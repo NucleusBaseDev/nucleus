@@ -112,6 +112,13 @@ Always:
    job cancelled far beyond its usual time is a stuck runner:
    `scripts/dev.sh ci --rerun-failed --wait`. A real failure: fix it in a
    follow-up commit, as part of this batch.
+4. Parallel mode only: once CI is green, ask the owner to approve the
+   merge. With approval, merge with a rebase as the repo's GitHub account
+   (`gh pr merge <n> --rebase`, with `GH_TOKEN` from
+   `gh auth token --user <NUCLEUS_GH_USER>`). Merge pull requests one at a
+   time; after each, test the combined code, and rebase the next one
+   (`dev ship --pr` again) when it touches the same files. Leave the issues
+   in **Review** until their pull request is merged.
 
 ## 8. Close
 
@@ -121,7 +128,7 @@ For each issue:
 2. Remove the claim line. Write `## Outcome`: the commit or PR, the counts
    from `dev check`, the CI result, flaky tests and anything skipped and
    why, and "Not deployed".
-3. `issue_set_status` → **Done**.
+3. `issue_set_status` → **Done** (in parallel mode, after the merge).
 4. Lasting decisions: `nucleus-kb` (ADR). Process changes: update the KB
    pages.
 

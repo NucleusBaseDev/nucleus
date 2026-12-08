@@ -85,17 +85,18 @@ func needBinary(bin string) func(string, io.Writer) error {
 func cmdLog(args []string, out io.Writer) error {
 	fs := newFlags("log", "log <gate> [--failure N]", out)
 	n := fs.Int("failure", 0, "print failure N in full (default: list them)")
-	if err := parse(fs, args); err != nil {
+	gates, err := parseMixed(fs, args)
+	if err != nil {
 		return helpOK(err)
 	}
-	if fs.NArg() != 1 || !slices.Contains(gateNames, fs.Arg(0)) {
+	if len(gates) != 1 || !slices.Contains(gateNames, gates[0]) {
 		return usageError{"want one gate: " + strings.Join(gateNames, ", ")}
 	}
 	root, err := repoRoot()
 	if err != nil {
 		return err
 	}
-	return printFailures(filepath.Join(root, "test-results", "dev"), fs.Arg(0), *n, out)
+	return printFailures(filepath.Join(root, "test-results", "dev"), gates[0], *n, out)
 }
 
 func printFailures(logDir, gate string, n int, out io.Writer) error {
@@ -203,7 +204,14 @@ func cmdShots(args []string, out io.Writer) error {
 	tasks := map[string][]task{"shots": {
 		{label: "npm ci (when web/package-lock.json changed)", run: webDeps},
 		{label: bin + " exists", run: needBinary(bin)},
-		{label: s.String(), run: s.exec},
+		{label: s.String(), run: func(root string, w io.Writer) error {
+			port, err := e2ePort(os.Getenv, freePort)
+			if err != nil {
+				return err
+			}
+			s.env = append(s.env, port...)
+			return s.exec(root, w)
+		}},
 	}}
 	res := runGate(root, "shots", tasks["shots"], checkOptions{tail: 30}, out)
 	_ = os.WriteFile(filepath.Join(root, "test-results", "dev", "shots.log"), res.log, 0o644)

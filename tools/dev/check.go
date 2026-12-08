@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -50,7 +51,11 @@ func e2eTask(args ...string) task {
 	return task{
 		label: s.String(),
 		run: func(root string, w io.Writer) error {
-			s.env = []string{"PLAYWRIGHT_JSON_OUTPUT_NAME=" + filepath.Join(root, "test-results", "dev", "e2e.json")}
+			port, err := e2ePort(os.Getenv, freePort)
+			if err != nil {
+				return err
+			}
+			s.env = append(port, "PLAYWRIGHT_JSON_OUTPUT_NAME="+filepath.Join(root, "test-results", "dev", "e2e.json"))
 			_ = os.Remove(filepath.Join(root, "test-results", "dev", "e2e.json"))
 			return s.exec(root, w)
 		},
@@ -105,6 +110,30 @@ func gateTasks(goos string) map[string][]task {
 			e2eTask("--retries=1"),
 		},
 	}
+}
+
+// e2ePort gives the Playwright test server a free port, so checkouts that run
+// e2e at the same time don't collide on the config's default (7071). A
+// NUCLEUS_E2E_PORT the caller set wins.
+func e2ePort(getenv func(string) string, free func() (int, error)) ([]string, error) {
+	if getenv("NUCLEUS_E2E_PORT") != "" {
+		return nil, nil
+	}
+	port, err := free()
+	if err != nil {
+		return nil, fmt.Errorf("finding a free port for the e2e server: %w", err)
+	}
+	return []string{fmt.Sprintf("NUCLEUS_E2E_PORT=%d", port)}, nil
+}
+
+// freePort asks the OS for an unused loopback port.
+func freePort() (int, error) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	defer l.Close()
+	return l.Addr().(*net.TCPAddr).Port, nil
 }
 
 // webDeps runs npm ci when web/node_modules is older than the lock file,
