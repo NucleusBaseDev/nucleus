@@ -19,6 +19,26 @@ import (
 // Markdown: its `stale_revision` carries the latest Markdown, not the tree.
 type markdownWrite interface{ readsMarkdown() bool }
 
+// sectionWrite is implemented by a section write: its `stale_revision`
+// carries only the section it names, at its latest.
+type sectionWrite interface{ sectionRef() string }
+
+// sectionDetails are the `stale_revision` details of a section write: the
+// latest contentRevision, the section ref resolves to and its Markdown; or
+// the whole content's Markdown when ref no longer resolves.
+func sectionDetails(content json.RawMessage, rev int64, ref string) (map[string]any, error) {
+	d, err := doc.ParseJSON(content)
+	if err != nil {
+		return nil, err
+	}
+	s, blocks, err := doc.ResolveSection(d, ref)
+	if err != nil {
+		return map[string]any{"contentRevision": rev, "markdown": doc.ToMarkdown(d)}, nil
+	}
+	return map[string]any{"contentRevision": rev, "section": s,
+		"markdown": doc.ToMarkdown(&doc.Doc{SchemaVersion: doc.SchemaVersion, Content: blocks})}, nil
+}
+
 func bothContents() error { return invalid("content", "give content or markdown, not both") }
 
 // refs resolves the issue keys and page paths of written Markdown, inside the
@@ -30,7 +50,10 @@ type refs struct {
 	actor       access.Actor
 	orgID       string
 	workspaceID string
-	err         error // the first storage failure
+	// self is the page whose content is being written: its same-page links
+	// resolve against its new tree.
+	self string
+	err  error // the first storage failure
 }
 
 func (r *refs) readable(kind, id string, ok bool, err error) (string, bool) {
@@ -58,9 +81,42 @@ func (r *refs) ResolvePage(path string) (string, bool) {
 	return r.readable(KindPage, id, ok, err)
 }
 
+// SelfPage implements doc.SelfResolver.
+func (r *refs) SelfPage() string { return r.self }
+
+// ResolveSection implements doc.SectionResolver: a heading of a live page
+// the actor can read.
+func (r *refs) ResolveSection(pageID, ref string) (string, bool) {
+	return resolveSection(r.ctx, r.p, r.actor, r.orgID, pageID, ref, &r.err)
+}
+
+// resolveSection finds a heading of a live, readable page for a section
+// link; storage failures go to *failed.
+func resolveSection(ctx context.Context, p Port, a access.Actor, orgID, pageID, ref string, failed *error) (string, bool) {
+	if !isUUIDv7(pageID) || !access.CanRead(a, access.Target{Kind: KindPage, ID: pageID, OrgID: orgID}) {
+		return "", false
+	}
+	content, ok, err := p.SectionPageContent(ctx, pageID)
+	if err != nil {
+		if *failed == nil {
+			*failed = err
+		}
+		return "", false
+	}
+	if !ok {
+		return "", false
+	}
+	d, err := doc.ParseJSON(content)
+	if err != nil {
+		return "", false
+	}
+	s, _, err := doc.ResolveSection(d, ref)
+	return s.ID, err == nil
+}
+
 // fromMarkdown is the canonical tree of md as the new content of old (nil for
-// a new page), keeping the ids of unchanged blocks.
-func fromMarkdown(ctx context.Context, p Port, a access.Actor, orgID, workspaceID string, old json.RawMessage, md string, warnings *[]string) (json.RawMessage, error) {
+// a new page), keeping the ids of unchanged blocks. self is the page's id.
+func fromMarkdown(ctx context.Context, p Port, a access.Actor, orgID, workspaceID, self string, old json.RawMessage, md string, warnings *[]string) (json.RawMessage, error) {
 	var prev *doc.Doc
 	if old != nil {
 		var err error
@@ -77,27 +133,36 @@ func fromMarkdown(ctx context.Context, p Port, a access.Actor, orgID, workspaceI
 	if err := pipeline.RequirePreparation(ctx); err != nil {
 		return nil, err
 	}
-	r := &refs{ctx: ctx, p: p, actor: a, orgID: orgID, workspaceID: workspaceID}
+	r := &refs{ctx: ctx, p: p, actor: a, orgID: orgID, workspaceID: workspaceID, self: self}
 	d, dropped, err := doc.ConvertPreparedWithWarnings(ctx, prev, md, r)
 	*warnings = dropped
 	if r.err != nil {
 		return nil, r.err
 	}
+	if err != nil {
+		return nil, markdownError(err)
+	}
+	return encodeContent(d)
+}
+
+// markdownError maps a conversion error to its AD-18 code.
+func markdownError(err error) error {
 	var ve *doc.ValidationError
 	switch {
 	case errors.Is(err, doc.ErrMarkdownTooLarge):
-		return nil, pipeline.Errorf(pipeline.CodeTooLarge, "markdown is over %d bytes", doc.MaxMarkdownBytes)
+		return pipeline.Errorf(pipeline.CodeTooLarge, "markdown is over %d bytes", doc.MaxMarkdownBytes)
 	case errors.Is(err, doc.ErrMarkdownTooComplex):
-		return nil, pipeline.Errorf(pipeline.CodeTooLarge, "markdown exceeds the conversion complexity limit").WithDetails(map[string]any{"reason": "markdown_complexity"})
+		return pipeline.Errorf(pipeline.CodeTooLarge, "markdown exceeds the conversion complexity limit").WithDetails(map[string]any{"reason": "markdown_complexity"})
 	case errors.Is(err, doc.ErrIDMatchTooComplex):
-		return nil, pipeline.Errorf(pipeline.CodeTooLarge, "block ID matching exceeds the complexity limit").WithDetails(map[string]any{"reason": "block_matching_complexity"})
+		return pipeline.Errorf(pipeline.CodeTooLarge, "block ID matching exceeds the complexity limit").WithDetails(map[string]any{"reason": "block_matching_complexity"})
+	case errors.Is(err, doc.ErrNotASection):
+		return pipeline.Errorf(pipeline.CodeValidation, "markdown: %s", doc.ErrNotASection.Message).
+			WithDetails(map[string]any{"reason": "section_heading"})
 	case errors.As(err, &ve):
-		return nil, pipeline.Errorf(pipeline.CodeValidation, "markdown: %s", ve.Message).
+		return pipeline.Errorf(pipeline.CodeValidation, "markdown: %s", ve.Message).
 			WithDetails(map[string]any{"reason": "markdown", "path": ve.Path})
-	case err != nil:
-		return nil, err
 	}
-	return encodeContent(d)
+	return sectionError(err)
 }
 
 // encodeContent is a valid tree's canonical JSON, within the content limit.

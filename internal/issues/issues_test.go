@@ -542,7 +542,8 @@ func TestPriority(t *testing.T) {
 }
 
 func TestFieldCommandRoles(t *testing.T) {
-	for _, name := range []string{issues.CmdSetStatus, issues.CmdSetType, issues.CmdSetPriority, issues.CmdSetTitle} {
+	for _, name := range []string{issues.CmdSetStatus, issues.CmdSetType, issues.CmdSetPriority, issues.CmdSetTitle,
+		issues.CmdUpdateDescriptionSection, issues.CmdCheckCriteria} {
 		if r, ok := pipeline.Lookup(name); !ok || r.MinRole != access.RoleEditor {
 			t.Errorf("%s = %+v", name, r)
 		}

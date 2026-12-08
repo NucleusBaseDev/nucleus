@@ -32,6 +32,8 @@ func init() {
 	pipeline.Register(CmdSetPriority, access.RoleEditor, setPriority)
 	pipeline.Register(CmdSetTitle, access.RoleEditor, setTitle)
 	pipeline.Register(CmdUpdateDescription, access.RoleEditor, updateDescription)
+	pipeline.Register(CmdUpdateDescriptionSection, access.RoleEditor, updateDescriptionSection)
+	pipeline.Register(CmdCheckCriteria, access.RoleEditor, checkCriteria)
 	pipeline.RegisterRevisions(KindProject, revisions{})
 	pipeline.RegisterRevisions(KindIssue, revisions{})
 }
@@ -889,6 +891,202 @@ func updateDescription(ctx context.Context, tx pipeline.Tx, a access.Actor, c *U
 	return contentResult{i.ID, &c.ContentWrites, warnings}, nil
 }
 
+// ---- issues.UpdateDescriptionSection ----------------------------------------
+
+// StandardSections are the sections of an issue description in their
+// standard order. A missing one written by UpdateDescriptionSection is placed
+// before the first standard section that follows it.
+var StandardSections = []string{"Problem", "Goal", "Steps to reproduce", "Expected behaviour", "Acceptance criteria",
+	"Out of scope", "Agent notes", "Outcome"}
+
+// DefaultCriteriaSection is the section CheckCriteria ticks in by default.
+const DefaultCriteriaSection = "Acceptance criteria"
+
+// UpdateDescriptionSection replaces one section of an issue's description
+// (AD-31) with Markdown, as kb.UpdatePageSection does for a page: empty
+// Markdown deletes it, otherwise it must start with a heading, and blocks
+// outside it keep their ids and bytes. A section that is missing is added:
+// before the first standard section (StandardSections) that follows it, else
+// at the end. It is a strict content write on the whole description (AD-10,
+// AD-12): a stale base is refused with the latest contentRevision and the
+// section's Markdown.
+type UpdateDescriptionSection struct {
+	orgCmd
+	IssueID             string `json:"issueId"`
+	BaseContentRevision int64  `json:"baseContentRevision"`
+	Section             string `json:"section"`
+	Markdown            string `json:"markdown"`
+}
+
+func (c *UpdateDescriptionSection) Action() string        { return CmdUpdateDescriptionSection }
+func (c *UpdateDescriptionSection) Target() access.Target { return c.target(KindIssue, c.IssueID) }
+func (c *UpdateDescriptionSection) ContentBase() (pipeline.ItemRef, int64) {
+	return pipeline.ItemRef{Kind: KindIssue, ID: c.IssueID}, c.BaseContentRevision
+}
+func (c *UpdateDescriptionSection) ChangesContent(item pipeline.ItemRef) bool {
+	return item.Kind == KindIssue
+}
+
+func updateDescriptionSection(ctx context.Context, tx pipeline.Tx, a access.Actor, c *UpdateDescriptionSection) (any, error) {
+	if strings.TrimSpace(c.Section) == "" {
+		return nil, invalid("section", "section is required")
+	}
+	if err := checkID("issueId", c.IssueID); err != nil {
+		return nil, err
+	}
+	p := port(tx)
+	i, err := liveIssue(ctx, p, c.IssueID)
+	if err != nil {
+		return nil, err
+	}
+	pr, err := liveProject(ctx, p, i.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	stored, _, _, err := p.Description(ctx, i.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := pipeline.RequirePreparation(ctx); err != nil {
+		return nil, err
+	}
+	d, err := doc.ParseJSON(stored)
+	if err != nil {
+		return nil, err
+	}
+	r := &refs{ctx: ctx, p: p, actor: a, orgID: c.OrgID, workspaceID: pr.WorkspaceID}
+	next, warnings, err := doc.ReplaceSection(ctx, d, c.Section, c.Markdown, r)
+	var se *doc.SectionError
+	// Only a missing section named by its heading text is added: a block id
+	// or a path that names nothing is an error.
+	ref := strings.TrimSpace(c.Section)
+	byName := !doc.IsBlockID(strings.ToLower(ref)) && !strings.Contains(ref, ">")
+	if errors.As(err, &se) && !se.Ambiguous && byName && strings.TrimSpace(c.Markdown) != "" {
+		next, warnings, err = doc.InsertSection(ctx, d, standardPosition(d, c.Section), c.Markdown, r)
+	}
+	if r.err != nil {
+		return nil, r.err
+	}
+	if err != nil {
+		return nil, markdownError(err)
+	}
+	content, err := encodeDescription(next)
+	if err != nil {
+		return nil, err
+	}
+	return c.store(ctx, p, i.ID, stored, content, warnings)
+}
+
+// store writes a changed description; the same tree again bumps nothing.
+func (c *orgCmd) store(ctx context.Context, p Port, issueID string, stored, content json.RawMessage, warnings []string) (any, error) {
+	if bytes.Equal(stored, content) {
+		return contentResult{issueID, &c.ContentWrites, warnings}, nil
+	}
+	if err := p.SetDescription(ctx, issueID, content); err != nil {
+		return nil, err
+	}
+	c.changed(KindIssue, issueID)
+	c.Wrote(pipeline.ItemRef{Kind: KindIssue, ID: issueID}, content)
+	return contentResult{issueID, &c.ContentWrites, warnings}, nil
+}
+
+// standardPosition is where a missing section named ref goes: before the
+// first standard section after it that d has, else at the end.
+func standardPosition(d *doc.Doc, ref string) doc.Position {
+	name := strings.Join(strings.Fields(ref), " ")
+	k := -1
+	for j, s := range StandardSections {
+		if strings.EqualFold(s, name) || strings.EqualFold(name, "Expected behavior") && s == "Expected behaviour" {
+			k = j
+		}
+	}
+	if k < 0 {
+		return doc.Position{After: doc.End}
+	}
+	for _, next := range StandardSections[k+1:] {
+		if s, _, err := doc.ResolveSection(d, next); err == nil {
+			return doc.Position{Before: s.ID}
+		}
+	}
+	return doc.Position{After: doc.End}
+}
+
+// ---- issues.CheckCriteria ---------------------------------------------------
+
+// MaxCriteria caps the task items one CheckCriteria names.
+const MaxCriteria = 100
+
+// CheckCriteria ticks or unticks task items of an issue's description: by
+// number among the task items of Section (default DefaultCriteriaSection, or
+// the whole description when it has no such section), or by text. It names
+// no base revision and the last write wins: an explicit AD-12 exception, a
+// targeted toggle applied to the latest tree in the write transaction. Items
+// already in the wanted state change nothing, and then nothing is bumped.
+type CheckCriteria struct {
+	orgCmd
+	IssueID string        `json:"issueId"`
+	Section string        `json:"section,omitempty"`
+	Items   []doc.TaskRef `json:"items"`
+	Checked bool          `json:"checked"`
+}
+
+func (c *CheckCriteria) Action() string                            { return CmdCheckCriteria }
+func (c *CheckCriteria) Target() access.Target                     { return c.target(KindIssue, c.IssueID) }
+func (c *CheckCriteria) ChangesContent(item pipeline.ItemRef) bool { return item.Kind == KindIssue }
+
+func checkCriteria(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *CheckCriteria) (any, error) {
+	if err := checkID("issueId", c.IssueID); err != nil {
+		return nil, err
+	}
+	switch {
+	case len(c.Items) == 0:
+		return nil, invalid("items", "name at least one item")
+	case len(c.Items) > MaxCriteria:
+		return nil, invalid("items", "at most %d items", MaxCriteria)
+	}
+	for _, it := range c.Items {
+		if it.N < 0 || it.N == 0 && strings.TrimSpace(it.Text) == "" {
+			return nil, invalid("items", "name each item by its number (from 1) or its text")
+		}
+	}
+	p := port(tx)
+	i, err := liveIssue(ctx, p, c.IssueID)
+	if err != nil {
+		return nil, err
+	}
+	stored, _, _, err := p.Description(ctx, i.ID)
+	if err != nil {
+		return nil, err
+	}
+	d, err := doc.ParseJSON(stored)
+	if err != nil {
+		return nil, err
+	}
+	section := c.Section
+	if strings.TrimSpace(section) == "" {
+		section = DefaultCriteriaSection
+		var se *doc.SectionError
+		if _, _, err := doc.ResolveSection(d, section); errors.As(err, &se) && !se.Ambiguous {
+			section = ""
+		}
+	}
+	changed, err := doc.SetTaskItems(d, section, c.Items, c.Checked)
+	if err != nil {
+		return nil, markdownError(err)
+	}
+	if !changed {
+		return contentResult{i.ID, &c.ContentWrites, nil}, nil
+	}
+	if err := doc.Validate(d); err != nil {
+		return nil, err
+	}
+	content, err := encodeDescription(d)
+	if err != nil {
+		return nil, err
+	}
+	return c.store(ctx, p, i.ID, stored, content, nil)
+}
+
 // ---- revision steps ---------------------------------------------------------
 
 // revisions are the pipeline's AD-10 steps for projects and issues.
@@ -912,6 +1110,14 @@ func (revisions) CheckContent(ctx context.Context, tx pipeline.Tx, cmd pipeline.
 		// This write's tree is already the issue's (a retry whose first
 		// answer was lost): not stale, and the handler then bumps nothing.
 		// A Markdown write is never recognized this way: its base must match.
+		if w, ok := cmd.(*UpdateDescriptionSection); ok {
+			details, err := sectionDetails(content, rev, w.Section)
+			if err != nil {
+				return err
+			}
+			return pipeline.Errorf(pipeline.CodeStaleRevision, "issue description is at revision %d, not %d", rev, base).
+				WithDetails(details)
+		}
 		u, isUpdate := cmd.(*UpdateDescription)
 		if isUpdate && u.Markdown == nil && !absent(u.Content) {
 			if mine, err := u.json.canonical(u.Content); err == nil && bytes.Equal(mine, content) {

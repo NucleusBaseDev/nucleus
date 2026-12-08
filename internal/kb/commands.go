@@ -30,6 +30,7 @@ func init() {
 	pipeline.Register(CmdMovePage, access.RoleEditor, movePage)
 	pipeline.Register(CmdUpdatePageContent, access.RoleEditor, updatePageContent)
 	pipeline.Register(CmdLinkPage, access.RoleEditor, linkPage)
+	pipeline.Register(CmdUpdatePageSection, access.RoleEditor, updatePageSection)
 	pipeline.Register(CmdSetFolderPurpose, access.RoleEditor, setFolderPurpose)
 	// AD-4: setting a tag is an Editor action, removing one an Admin action.
 	pipeline.Register(CmdSetAITag, access.RoleEditor, setAITag)
@@ -520,7 +521,7 @@ func createPage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreatePa
 	}
 	var warnings []string
 	if c.Markdown != nil {
-		if content, err = fromMarkdown(ctx, p, a, c.OrgID, folder.WorkspaceID, nil, *c.Markdown, &warnings); err != nil {
+		if content, err = fromMarkdown(ctx, p, a, c.OrgID, folder.WorkspaceID, c.PageID, nil, *c.Markdown, &warnings); err != nil {
 			return nil, err
 		}
 	}
@@ -682,11 +683,93 @@ func updatePageContent(ctx context.Context, tx pipeline.Tx, a access.Actor, c *U
 	}
 	var warnings []string
 	if c.Markdown != nil {
-		if content, err = fromMarkdown(ctx, p, a, c.OrgID, pg.WorkspaceID, stored, *c.Markdown, &warnings); err != nil {
+		if content, err = fromMarkdown(ctx, p, a, c.OrgID, pg.WorkspaceID, pg.ID, stored, *c.Markdown, &warnings); err != nil {
 			return nil, err
 		}
 	}
 	// The same tree again changes nothing and bumps nothing.
+	if bytes.Equal(stored, content) {
+		return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites, warnings}, nil
+	}
+	if err := p.SetPageContent(ctx, pg.ID, content); err != nil {
+		return nil, err
+	}
+	c.changed(KindPage, pg.ID)
+	c.Wrote(pipeline.ItemRef{Kind: KindPage, ID: pg.ID}, content)
+	return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites, warnings}, nil
+}
+
+// ---- kb.UpdatePageSection ---------------------------------------------------
+
+// UpdatePageSection replaces one section of a page (AD-31) with Markdown: the
+// section's heading and everything under it. Empty Markdown deletes the
+// section; otherwise it must start with a heading. Blocks outside the section
+// keep their ids and bytes; those inside keep their ids by the AD-8 matching.
+// When Section names no heading and After is given, the Markdown is inserted
+// as a new section after the section After names, or at the end for "end";
+// After with a Section that exists is refused (section_exists).
+// It is a strict content write on the whole page (AD-10, AD-12): a stale base
+// is refused with the latest contentRevision and the section's Markdown.
+type UpdatePageSection struct {
+	orgCmd
+	PageID              string `json:"pageId"`
+	BaseContentRevision int64  `json:"baseContentRevision"`
+	Section             string `json:"section"`
+	After               string `json:"after,omitempty"`
+	Markdown            string `json:"markdown"`
+}
+
+func (c *UpdatePageSection) Action() string        { return CmdUpdatePageSection }
+func (c *UpdatePageSection) Target() access.Target { return c.target(KindPage, c.PageID) }
+func (c *UpdatePageSection) ContentBase() (pipeline.ItemRef, int64) {
+	return pipeline.ItemRef{Kind: KindPage, ID: c.PageID}, c.BaseContentRevision
+}
+func (c *UpdatePageSection) ChangesContent(item pipeline.ItemRef) bool { return item.Kind == KindPage }
+func (c *UpdatePageSection) readsMarkdown() bool                       { return true }
+func (c *UpdatePageSection) sectionRef() string                        { return c.Section }
+
+func updatePageSection(ctx context.Context, tx pipeline.Tx, a access.Actor, c *UpdatePageSection) (any, error) {
+	if strings.TrimSpace(c.Section) == "" {
+		return nil, invalid("section", "section is required")
+	}
+	p := port(tx)
+	pg, err := livePage(ctx, p, c.PageID)
+	if err != nil {
+		return nil, err
+	}
+	stored, _, _, err := p.PageContent(ctx, pg.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := pipeline.RequirePreparation(ctx); err != nil {
+		return nil, err
+	}
+	d, err := doc.ParseJSON(stored)
+	if err != nil {
+		return nil, err
+	}
+	if c.After != "" {
+		if _, _, err := doc.ResolveSection(d, c.Section); err == nil {
+			return nil, invalid("section_exists", "the section already exists: give after only for a new section")
+		}
+	}
+	r := &refs{ctx: ctx, p: p, actor: a, orgID: c.OrgID, workspaceID: pg.WorkspaceID, self: pg.ID}
+	next, warnings, err := doc.ReplaceSection(ctx, d, c.Section, c.Markdown, r)
+	var se *doc.SectionError
+	if errors.As(err, &se) && !se.Ambiguous && c.After != "" && strings.TrimSpace(c.Markdown) != "" {
+		// A missing section is added where After says.
+		next, warnings, err = doc.InsertSection(ctx, d, doc.Position{After: c.After}, c.Markdown, r)
+	}
+	if r.err != nil {
+		return nil, r.err
+	}
+	if err != nil {
+		return nil, markdownError(err)
+	}
+	content, err := encodeContent(next)
+	if err != nil {
+		return nil, err
+	}
 	if bytes.Equal(stored, content) {
 		return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites, warnings}, nil
 	}
@@ -726,6 +809,14 @@ func (revisions) CheckContent(ctx context.Context, tx pipeline.Tx, cmd pipeline.
 			if mine, err := u.json.canonical(u.Content); err == nil && bytes.Equal(mine, content) {
 				return nil
 			}
+		}
+		if w, ok := cmd.(sectionWrite); ok {
+			details, err := sectionDetails(content, rev, w.sectionRef())
+			if err != nil {
+				return err
+			}
+			return pipeline.Errorf(pipeline.CodeStaleRevision, "page content is at revision %d, not %d", rev, base).
+				WithDetails(details)
 		}
 		details := map[string]any{"contentRevision": rev, "content": content}
 		if w, ok := cmd.(markdownWrite); ok && w.readsMarkdown() {

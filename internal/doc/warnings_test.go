@@ -23,7 +23,7 @@ func TestMarkdownConversionReportsActualLoss(t *testing.T) {
 		{"lone image preserved", "![cat](https://x.y/cat.png)", "![cat](https://x.y/cat.png)\n", nil},
 		{"unsafe image dropped", "![cat](javascript:alert)", "", []string{"unsafe_url_dropped"}},
 		{"resolved reference metadata", "[**strong**](nucleus://issue/" + issueID + " \"title\")", "[strong](nucleus://issue/" + issueID + ")\n", []string{"reference_title_dropped", "reference_formatting_dropped"}},
-		{"unresolved link retained", "[**strong**](nucleus://issue/NO-1 \"title\")", "[**strong**](nucleus://issue/NO-1 \"title\")\n", nil},
+		{"unresolved link retained", "[**strong**](nucleus://issue/NO-1 \"title\")", "[**strong**](nucleus://issue/NO-1 \"title\")\n", []string{"unresolved_link:nucleus://issue/NO-1"}},
 		{"fence info", "```go title=ignored\nhi\n```", "```go\nhi\n```\n", []string{"code_info_dropped"}},
 		{"fence language preserved", "```go\nhi\n```", "```go\nhi\n```\n", nil},
 		{"extra table cell", "| a | b |\n|---|---|\n| one | two | three |\n", "| a | b |\n| --- | --- |\n| one | two |\n", []string{"table_cells_dropped"}},

@@ -197,3 +197,18 @@ func ConvertPreparedWithWarnings(ctx context.Context, old *Doc, md string, r Res
 	}
 	return ConvertWithWarnings(old, md, r)
 }
+
+// preparedOrParsed is md's parse from the request's prepared cache, or a
+// fresh one after the Markdown limits.
+func preparedOrParsed(ctx context.Context, md string) (*parsedMarkdown, error) {
+	if ctx != nil {
+		cache, _ := ctx.Value(preparedKey{}).(preparedSet)
+		if prepared, ok := cache[md]; ok {
+			return prepared.parsed, prepared.err
+		}
+	}
+	if err := CheckMarkdown(md); err != nil {
+		return nil, err
+	}
+	return prepareMarkdown(md), nil
+}

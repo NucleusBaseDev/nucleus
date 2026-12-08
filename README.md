@@ -136,6 +136,7 @@ the tracking issue (BEN-14):
 | `kb_read_folder` | The Markdown of a folder's pages |
 | `kb_create_folder`, `kb_create_page` | Create a folder, or a page from Markdown |
 | `kb_update_page` | Replace a page's Markdown, based on its `contentRevision` |
+| `kb_update_section` | Replace, rename, delete or add (`after` a section, or `end`) one section of a page, based on its `contentRevision` |
 | `kb_rename_folder`, `kb_rename_page` | Rename |
 | `kb_move_folder`, `kb_move_page` | Move within the knowledge base |
 | `kb_set_folder_purpose` | Say what a folder holds |
@@ -148,6 +149,9 @@ the tracking issue (BEN-14):
 | `issue_set_title`, `issue_set_status` | Change a title or status |
 | `issue_set_type`, `issue_set_priority` | Change a type, or set the priority (`none`, `low`, `medium`, `high`, `urgent`) |
 | `issue_update_description` | Replace a description's Markdown, based on its `contentRevision` |
+| `issue_read_section` | One section of a description, by heading id, text or path |
+| `issue_update_section` | Replace or delete one section of a description, or add it in the standard order, based on its `contentRevision` |
+| `issue_check_criterion` | Tick or untick task items (by number or text) of `Acceptance criteria`; no revision, the last write wins |
 | `issue_link_page`, `issue_unlink_page` | Link an issue to a page, or remove the link |
 | `issue_list_linked_pages` | Page through an issue's incoming or outgoing linked pages |
 

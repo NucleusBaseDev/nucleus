@@ -203,6 +203,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
     - page and folder name, parent folder, tags, `purpose` and `is_template`
   - **Constraints** are still enforced: sub-issue cycles, unique names in a folder, valid status, type and label sets, assignee membership. A violation returns `conflict` or `validation`.
   - **Manual ordering** (issues in a list or column, statuses) is a fractional-index `rank` string set by a `Reorder` field command.
+  - **Exception, ticking criteria** (BEN-23, owner decision 2026-12-09): `issues.CheckCriteria` (`issue_check_criterion`) sets the `checked` state of named task items without a base revision. It is a targeted toggle applied to the latest tree inside the write transaction, so the last write wins; it bumps `content_revision` only when an item changes, and is versioned like any agent content write.
 
 ### AD-13 — Idempotency and identity
 
@@ -420,6 +421,8 @@ Arrows are the only allowed import directions; an architecture test fails the bu
   - **Section index:** page reads return `[{id, level, text, path}]`.
   - **Addressing:** section tools accept a heading block id, or heading text matched after removing inline marks, collapsing whitespace and ignoring case. Text may be a path (`Parent > Child`). An ambiguous or missing match returns `validation` with the candidates.
   - **Writes** check `content_revision` strictly and preserve the ids of every block outside the section.
+  - **Section writes** (`kb.UpdatePageSection`, `issues.UpdateDescriptionSection`; BEN-23): the new Markdown is the heading and everything under it, spliced into the section's container by `doc`; blocks outside keep their ids and bytes, blocks inside keep ids by the AD-8 matching run on the section's blocks only. Empty Markdown deletes the section; otherwise it must start with a heading. A missing page section is refused with candidates unless `after` (a section, or `end`) is given; a missing issue section is inserted before the first standard section that follows it (Problem, Goal, Steps to reproduce, Expected behaviour, Acceptance criteria, Out of scope, Agent notes, Outcome), else at the end. A stale write's details carry `contentRevision`, the resolved `section` and its Markdown only (the whole Markdown when the section no longer resolves).
+  - **Section links by heading:** a written `nucleus://page/<path or id>#<heading text, path or id>` resolves, through the writer's resolver and with read access to the target, to a section link holding the heading's block id; `#<heading>` links to a heading of the same page, resolved against the page's new tree after conversion (never from an issue). A link that resolves to nothing stays a plain link and the write returns the warning `unresolved_link:<href>`. Nothing is resolved later.
 
 ### AD-32 — Activity is the retained record; the outbox is transport
 

@@ -40,8 +40,9 @@ func typed(kind, name, description string) param {
 	return param{name: name, schema: map[string]any{"type": kind, "description": description}}
 }
 
-func text(name, description string) param   { return typed("string", name, description) }
-func number(name, description string) param { return typed("integer", name, description) }
+func text(name, description string) param    { return typed("string", name, description) }
+func number(name, description string) param  { return typed("integer", name, description) }
+func boolean(name, description string) param { return typed("boolean", name, description) }
 
 // enum is a string argument limited to values.
 func enum(name, description string, values []string) param {

@@ -307,6 +307,10 @@ func (p kbSQL) IssueIDByKey(ctx context.Context, key string) (string, bool, erro
 	return issueIDByKey(ctx, p.q, p.orgID, key)
 }
 
+func (p kbSQL) SectionPageContent(ctx context.Context, pageID string) (json.RawMessage, bool, error) {
+	return sectionPageContent(ctx, p.q, p.orgID, pageID)
+}
+
 func (p kbSQL) PageIDByPath(ctx context.Context, workspaceID, path string) (string, bool, error) {
 	return pageIDByPath(ctx, p.q, p.orgID, workspaceID, path)
 }

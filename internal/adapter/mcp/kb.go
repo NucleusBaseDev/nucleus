@@ -268,8 +268,10 @@ func (a *adapter) pageCommand(ctx context.Context, c call, name string, payload 
 // markdownHelp is told to agents on every tool that writes Markdown.
 const markdownHelp = "Markdown is GitHub flavored, with ==highlight==, > [!NOTE] callouts and <details> toggles. " +
 	"Raw HTML is dropped. Write results include warnings when content or unsafe URLs are dropped. Reference an issue as [BLD-3] (its key), and link a page as " +
-	"[text](nucleus://page/Folder/Page%20name) (its path from Home, spaces as %20). An unknown key stays plain text, " +
-	"and an unknown path an ordinary link."
+	"[text](nucleus://page/Folder/Page%20name) (its path from Home, spaces as %20). Link a section of a page by its " +
+	"heading, as [text](nucleus://page/Folder/Page%20name#Heading%20text) (the heading's text or path, or its id), and a " +
+	"heading of the same page as [text](#Heading%20text). An unknown key stays plain text, and a link that resolves to " +
+	"nothing stays an ordinary link with the warning unresolved_link:<href>."
 
 func (a *adapter) addKBTools(s *sdk.Server) {
 	orgID := required(text("orgId", "organization id, from org_list"))
@@ -291,6 +293,29 @@ func (a *adapter) addKBTools(s *sdk.Server) {
 	add(s, "kb_read_section", "Read a section", "Read one section of a page (a heading and everything under it) as Markdown, "+
 		"with the page's contentRevision.", reads, []param{orgID, pageID,
 		required(text("section", "the heading's block id, its text, or a path such as \"Design > API\""))}, a.readSection)
+
+	add(s, "kb_update_section", "Update a section", "Replace one section of a page (a heading and everything under it) "+
+		"with Markdown, without resending the rest; every block outside the section is kept exactly. The Markdown must "+
+		"start with the section's heading (change it to rename the section); empty Markdown deletes the section. A "+
+		"section that does not exist is refused with the page's sections, unless you give after: then it is added after "+
+		"that section, or at the end of the page for \"end\". Send the page's contentRevision (from kb_read_page or "+
+		"kb_read_section): if the page changed since, the answer is stale_revision with the latest contentRevision, the "+
+		"section and its markdown. "+markdownHelp, changes,
+		[]param{orgID, pageID,
+			required(text("section", "the heading's block id, its text, or a path such as \"Design > API\"")),
+			required(text("markdown", "the section's new Markdown, starting with its heading; empty to delete it")), base,
+			text("after", "only for a new section: the section to add it after, or \"end\"")},
+		func(ctx context.Context, c call, in struct {
+			OrgID               string `json:"orgId"`
+			PageID              string `json:"pageId"`
+			Section             string `json:"section"`
+			Markdown            string `json:"markdown"`
+			BaseContentRevision int64  `json:"baseContentRevision"`
+			After               string `json:"after"`
+		}) (any, error) {
+			return a.pageCommand(ctx, c, kb.CmdUpdatePageSection, map[string]any{"orgId": in.OrgID, "pageId": in.PageID,
+				"section": in.Section, "markdown": in.Markdown, "baseContentRevision": in.BaseContentRevision, "after": in.After})
+		})
 
 	add(s, "kb_create_folder", "Create a folder", "Create a folder inside another folder.", adds,
 		[]param{orgID, required(text("parentId", "id of the folder to create it in")),

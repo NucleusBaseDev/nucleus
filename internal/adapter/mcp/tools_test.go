@@ -28,9 +28,11 @@ import (
 // only reads, and none that AD-14 keeps from agents.
 func checkTools(t *testing.T, tools []*sdk.Tool) {
 	t.Helper()
-	read := []string{"org_list", "kb_list_folder", "kb_read_page", "kb_read_section", "kb_read_folder", "issue_list", "issue_get", "issue_list_linked_pages"}
+	read := []string{"org_list", "kb_list_folder", "kb_read_page", "kb_read_section", "kb_read_folder", "issue_list", "issue_get", "issue_list_linked_pages",
+		"issue_read_section"}
 	write := []string{"kb_create_folder", "kb_create_page", "kb_update_page", "kb_rename_folder", "kb_rename_page",
-		"kb_move_folder", "kb_move_page", "kb_set_folder_purpose", "kb_set_ai_tag", "kb_link_page", "issue_create",
+		"kb_move_folder", "kb_move_page", "kb_set_folder_purpose", "kb_set_ai_tag", "kb_link_page", "kb_update_section",
+		"issue_update_section", "issue_check_criterion", "issue_create",
 		"issue_create_many", "issue_set_title", "issue_set_status", "issue_set_type", "issue_set_priority", "issue_update_description", "issue_link_page",
 		"issue_unlink_page"}
 	var got []string
@@ -1054,6 +1056,8 @@ func TestNonAIGuard(t *testing.T) {
 		"create folder inside":      {"kb_create_folder", args{"parentId": secret, "name": "n"}},
 		"update":                    {"kb_update_page", args{"pageId": inside, "markdown": "x", "baseContentRevision": 1}},
 		"update tagged page":        {"kb_update_page", args{"pageId": locked, "markdown": "x", "baseContentRevision": 1}},
+		"update a section":          {"kb_update_section", args{"pageId": inside, "section": "x", "markdown": "# x", "baseContentRevision": 1}},
+		"update a tagged section":   {"kb_update_section", args{"pageId": locked, "section": "x", "markdown": "", "baseContentRevision": 1}},
 		"update carved page":        {"kb_update_page", args{"pageId": carved, "markdown": "x", "baseContentRevision": 1}},
 		"link into":                 {"kb_link_page", args{"pageId": inside, "issueKey": "BLD-1", "baseContentRevision": 1}},
 		"rename page":               {"kb_rename_page", args{"pageId": inside, "name": "n"}},
