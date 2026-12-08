@@ -47,6 +47,8 @@ export function skippedCopy(kind: VersionItemKind, s: { field: string; code: str
   if (s.field === 'name') return s.reason === 'name_taken' ? 'The page name is now used by another page, so the current name was kept.' : 'The page name could not be restored.'
   if (s.field === 'title') return 'The title could not be restored.'
   if (s.field === 'statusId') return 'That status no longer exists, so the current status was kept.'
+  if (s.field === 'typeId') return 'That type no longer exists, so the current type was kept.'
+  if (s.field === 'priority') return 'The priority could not be restored.'
   return `The ${kind}’s ${s.field} could not be restored.`
 }
 

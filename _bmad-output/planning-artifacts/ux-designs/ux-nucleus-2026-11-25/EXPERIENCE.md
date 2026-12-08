@@ -179,7 +179,7 @@ Behavioral rules. Visual specs live in `DESIGN.md` → Components under the same
 | Item bar (phone) | The phone keeps two rows: Back, the neighbours and position (issue) or the location (page) with the side panel toggle at its end, then save state, Edit, Save version and History. The key or location scrolls away; only the actions stay at the top. |
 | Side panel | The right panel of an issue (attributes or History) and of a page (Backlinks or History). Its toggle ends the top row, mirroring the navigation toggle (phone: at the end of the first line). Whether it is hidden is **remembered by this browser** across pages, issues, `J` / `K` and reloads. When the view is too narrow for a readable column beside it, the panel moves **below** the content. Asking for History while the panel is hidden shows both, and the panel is then remembered as shown. |
 | Item meta line | Under the title of an issue or page: "Created {date, time} · {author} · Updated {date, time}" in the browser's locale and local time, to the minute, each in `<time datetime>`. "Updated" is the server's last change to the item and refreshes when a save is confirmed. A value the server has not confirmed yet is left out. |
-| Attribute sidebar | Order: Assignee, Status, Type, Priority, Labels, Due date, Parent. Click or single-key shortcut opens an inline picker (FR-41). Labels only from the project set; assignees only project members. Parent picker refuses cycles (FR-42). The hint "Click or press S to change" under Status shows for desktop pointers only and is hidden from assistive tech; the Status control carries `aria-keyshortcuts="S"`. |
+| Attribute sidebar | Order: Assignee, Status, Type, Priority, Labels, Due date, Parent. Click or single-key shortcut opens an inline picker (FR-41). Labels only from the project set; assignees only project members. Parent picker refuses cycles (FR-42). The hint "Click or press S T P to change" under Priority shows for desktop pointers only and is hidden from assistive tech; the Status, Type and Priority controls carry `aria-keyshortcuts` `S`, `T` and `P`. The priority picker lists No priority, Urgent, High, Medium, Low (FEN-36). Read-only roles see the values without pickers. |
 | Attribute chips (phone) | One sideways-scrolling row under the title; tap a chip to open its picker as a bottom sheet [ASSUMPTION: sheet]. |
 | Sub-issues & linked pages | In the main column under the description, never in the sidebar. "+ Add" creates a sub-issue inline or links a page via a picker. |
 | Timeline | Comments and activity in one stream, oldest first (FR-48). Agent entries carry the user + client label and agent tag. Phone folds middle system events into "N more updates". |
@@ -343,7 +343,9 @@ Decorative glyphs get `aria-hidden`. Icon-only controls carry these names:
 | `Enter` | Open the focused row / run palette item | — |
 | `C` | New issue (focus quick-add) | mock [ASSUMPTION] |
 | `S` | Change status of open/selected issue | mock [ASSUMPTION] |
-| single keys for assignee, labels, priority | Open that picker on the open/selected issue | FR-41; letters not set (E12) |
+| `T` | Change type of the open issue | FEN-37 (2026-12-08) |
+| `P` | Change priority of the open issue | FEN-36 (2026-12-08) |
+| single keys for assignee, labels | Open that picker on the open/selected issue | FR-41; letters not set (E12) |
 | `⌘Z` / `Ctrl+Z` (outside text fields) | Undo the last action (the toast's Undo) | — |
 | `F6` | Move focus to the toast (then back) | — |
 | `⌘S` | Save a version of the page/issue | FR-66 |
@@ -567,7 +569,7 @@ Not deltas: the bottom tab bar and the phone avatar sheet are compatible refinem
 | E9 | Read-only role: hide vs disable edit affordances. |
 | E10 | Reconnecting banner timing; handling of edits typed while disconnected (the banner copy assumes they are kept). |
 | E11 | Which actions produce the Undo toast. |
-| E12 | Single-key letters for assignee, labels, priority (and confirm `C`, `S`). |
+| E12 | Single-key letters for assignee and labels (and confirm `C`, `S`). Type is `T` and priority `P` (FEN-36/37). |
 | E13 | Phone swipe gestures beyond board columns. |
 | E14 | Tablet layout between 600 and 1024 CSS px (the 600 px phone/desktop switch is decided). |
 | E15 | Settings section lists at instance, org and workspace levels. |

@@ -317,6 +317,14 @@ func (p issuesSQL) SetStatus(ctx context.Context, id, statusID string, changedAt
 		statusID, nullTime(changedAt), nullTime(doneAt), p.orgID, id)
 }
 
+func (p issuesSQL) SetType(ctx context.Context, id, typeID string) error {
+	return p.exec(ctx, `UPDATE issue SET type_id = ? WHERE org_id = ? AND issue_id = ?`, typeID, p.orgID, id)
+}
+
+func (p issuesSQL) SetPriority(ctx context.Context, id, priority string) error {
+	return p.exec(ctx, `UPDATE issue SET priority = ? WHERE org_id = ? AND issue_id = ?`, priority, p.orgID, id)
+}
+
 func (p issuesSQL) SetDescription(ctx context.Context, id string, content json.RawMessage) error {
 	return p.exec(ctx, `UPDATE issue SET description = ? WHERE org_id = ? AND issue_id = ?`, string(content), p.orgID, id)
 }

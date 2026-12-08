@@ -292,18 +292,43 @@ kbd {
   }
 }
 
-.status-item {
+.picker-item {
   min-width: 180px;
 }
 
-.status-item-check {
+.picker-item-check {
   color: var(--accent-text);
   display: inline-flex;
   margin-left: auto;
 }
 
-.status-item-check svg {
+.picker-item-check svg {
   color: inherit;
+}
+
+/* Priority bars (DESIGN Issue atoms): filled ink-2, empty hairline-strong; urgent is a danger square. */
+.priority-icon {
+  color: var(--ink-2);
+  flex: none;
+}
+
+.priority-bar {
+  fill: var(--hairline-strong);
+}
+
+.priority-bar-on {
+  fill: currentcolor;
+}
+
+.priority-icon[data-priority='urgent'] {
+  color: var(--danger);
+}
+
+.issue-priority {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
 }
 
 /* ---- project list ------------------------------------------------------------- */
@@ -754,8 +779,9 @@ a.issue-row-main:hover {
   align-items: center;
   color: var(--faint);
   display: none;
+  flex-wrap: wrap;
   font-size: 11px;
-  gap: 8px;
+  gap: 4px 8px;
   line-height: 16px;
   margin: 4px 10px 12px 100px;
   min-height: 16px;
@@ -765,6 +791,10 @@ a.issue-row-main:hover {
   .attr-hint {
     display: flex;
   }
+}
+
+.attr-hint span {
+  white-space: nowrap;
 }
 
 /* Phone: attributes become a sideways row of 44 px chips. */
@@ -853,6 +883,15 @@ button.attr-chip {
   .quick-add {
     border: 1px solid CanvasText;
     box-shadow: none;
+  }
+
+  .priority-icon,
+  .priority-icon[data-priority='urgent'] {
+    color: CanvasText;
+  }
+
+  .priority-bar {
+    fill: GrayText;
   }
 }
 

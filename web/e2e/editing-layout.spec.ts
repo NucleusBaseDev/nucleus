@@ -338,8 +338,8 @@ test.describe('read and edit mode', () => {
       const heading = await page.getByTestId(title).innerText()
 
       await editor.locator('p').first().click()
-      // No "e": that one key asks for edit mode.
-      await page.keyboard.type(' typing')
+      // No "e", "s", "t" or "p": those keys ask for edit mode or open a picker.
+      await page.keyboard.type(' woo')
       await page.keyboard.press('Enter')
       await page.keyboard.press('Backspace')
       await paste(page, 'pasted text')

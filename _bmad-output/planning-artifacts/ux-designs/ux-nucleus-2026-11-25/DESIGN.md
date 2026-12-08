@@ -932,7 +932,7 @@ Reference: `mockups/key-today.html` §1–3.
 
 - **Issue key** — `{typography.key}`, `{colors.muted}`. Pending (before the server confirms) renders `PREFIX-…` in `{colors.faint}` on the pending stripe (`today-row-pending`); the "Saving" text beside it carries the state.
 - **Status icon + status pill** — 16px icon in its status color **and category shape** (see Colors → Status); pill is mono 11px text in a 1px `{colors.hairline-strong}` full-round outline, min-width ~92px; In progress and Done tint text and border to their status color. The filled **Done tick** carries the special tick glow (`glow-special.tick`) on rows, sub-issues, the done footer and the Undo toast—not in board column headers or tabs.
-- **Priority bars** — three 3px bars rising, filled bars `{colors.ink-2}`, empty `{colors.hairline-strong}`.
+- **Priority bars** — three 3px bars rising, filled bars `{colors.ink-2}`, empty `{colors.hairline-strong}`: Low fills one, Medium two, High three, No priority none. **Urgent** is its own shape, a 13px rounded square in `{colors.danger}` with a "!" in `{colors.on-accent}`, so it never relies on color alone (FEN-36). Issue-list rows show the icon (with its name as the accessible label) for every priority but No priority.
 - **Label** — full-round 1px outline, 6px dot in the label color, 11.5px/550.
 - **Avatar** — 20px circle (18px on cards, 28px in comments); the owner uses the tile gradient (`{colors.tile-start}` → `{colors.tile-end}`), others a palette color; unassigned is a dashed empty circle. Agent marker: 14px spark badge at bottom-right.
 - **Chip** (links to pages/issues) — `{colors.chip}`, `{colors.chip-ink}`, 1px inset `{colors.glow-chip-ring}` + faint glow, full-round, icon in accent, optional mono key.

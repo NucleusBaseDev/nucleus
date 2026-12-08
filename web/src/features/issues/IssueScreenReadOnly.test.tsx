@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IssueScreen } from './IssueScreen'
 
 // FR-10, FEN-33: a read-only user reads an issue with no Edit, no status
 // menu or S shortcut, no Save version (⌘S) and no linked-page changes.
 const fixture = vi.hoisted(() => {
-  const current = { id: 'i1', projectId: 'p1', key: 'PRJ-1', title: 'First', statusId: 's1' }
-  const project = { id: 'p1', workspaceId: 'w1', keyPrefix: 'PRJ', name: 'Project', statuses: [{ id: 's1', name: 'Todo', category: 'todo' }], types: [] }
+  const current = { id: 'i1', projectId: 'p1', key: 'PRJ-1', title: 'First', statusId: 's1', typeId: 't1', priority: 'high' }
+  const project = {
+    id: 'p1', workspaceId: 'w1', keyPrefix: 'PRJ', name: 'Project', statuses: [{ id: 's1', name: 'Todo', category: 'todo' }],
+    types: [{ id: 't1', name: 'Task', rank: 'a0' }, { id: 't2', name: 'Bug', rank: 'a1' }],
+  }
   const query = { data: { loaded: true, nextCursor: undefined, loadingMore: false, loadError: '' }, isError: false, isFetching: false, refetch: vi.fn() }
   const issues = {
     issueByKeyQuery: vi.fn(() => ({})),
@@ -17,6 +20,7 @@ const fixture = vi.hoisted(() => {
     staleOf: vi.fn(), incomingOf: vi.fn(), keptNoticeOf: vi.fn(),
     registerEditorSnapshot: vi.fn(() => () => {}), savingOf: vi.fn(() => false),
     saveErrorOf: vi.fn(), failedFor: vi.fn(),
+    setType: vi.fn(), setPriority: vi.fn(),
   }
   return {
     current, project, query, issues,
@@ -100,6 +104,33 @@ describe('issue screen roles (FR-10)', () => {
     expect(screen.queryByTestId('issue-status')).toBeNull()
     expect(fixture.versioningOpts?.readOnly).toBe(true)
     expect(fixture.linkedCanEdit).toBe(false)
+    // FEN-36/37: type and priority are shown, never offered for change.
+    expect(screen.getByTestId('issue-type-readonly').textContent).toContain('Task')
+    expect(screen.getByTestId('issue-priority-readonly').textContent).toContain('High')
+    act(() => {
+      fixture.shortcuts.t?.()
+      fixture.shortcuts.p?.()
+    })
+    expect(screen.queryByTestId('issue-type')).toBeNull()
+    expect(screen.queryByTestId('issue-priority')).toBeNull()
+    expect(screen.queryByTestId('type-menu')).toBeNull()
+    expect(screen.queryByTestId('priority-menu')).toBeNull()
+  })
+
+  it('an editor opens the type picker with T and the priority picker with P, and chooses', () => {
+    fixture.canEdit = true
+    render(<IssueScreen issueKey="PRJ-1" />)
+    expect(screen.getByTestId('issue-type').getAttribute('aria-keyshortcuts')).toBe('T')
+    expect(screen.getByTestId('issue-priority').getAttribute('aria-label')).toBe('Priority: High, change priority')
+    act(() => fixture.shortcuts.t?.())
+    expect(screen.getByTestId('type-menu')).toBeTruthy()
+    act(() => screen.getByRole('menuitemradio', { name: 'Bug' }).click())
+    expect(fixture.issues.setType).toHaveBeenCalledWith('org', 'i1', 't2')
+    act(() => fixture.shortcuts.p?.())
+    const items = screen.getAllByRole('menuitemradio').map((el) => el.textContent)
+    expect(items).toEqual(['No priority', 'Urgent', 'High', 'Medium', 'Low'])
+    act(() => screen.getByRole('menuitemradio', { name: 'Urgent' }).click())
+    expect(fixture.issues.setPriority).toHaveBeenCalledWith('org', 'i1', 'urgent')
   })
 
   it('an editor gets Edit, the status menu and linked-page changes', () => {

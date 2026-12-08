@@ -456,6 +456,99 @@ func TestSetStatus(t *testing.T) {
 	code(t, err, pipeline.CodeNotFound)
 }
 
+func TestSetType(t *testing.T) {
+	e := newEnv(t)
+	p := e.project("Build", "BLD")
+	i := e.issue(p.ID, "Fix login")
+	if i.TypeID != p.Types[0].ID {
+		t.Fatalf("default type = %s", i.TypeID)
+	}
+	got := decodeIssue(t, e.must(issues.CmdSetType, map[string]any{"issueId": i.ID, "typeId": p.Types[1].ID}))
+	if got.TypeID != p.Types[1].ID || got.Revision != 2 || got.ContentRevision != 1 {
+		t.Fatalf("by id = %+v", got)
+	}
+	// By name, ignoring case; the same type again bumps nothing.
+	got = decodeIssue(t, e.must(issues.CmdSetType, map[string]any{"issueId": i.ID, "type": " " + strings.ToUpper(p.Types[2].Name)}))
+	if got.TypeID != p.Types[2].ID || got.Revision != 3 {
+		t.Fatalf("by name = %+v", got)
+	}
+	if again := decodeIssue(t, e.must(issues.CmdSetType, map[string]any{"issueId": i.ID, "typeId": p.Types[2].ID})); again.Revision != 3 {
+		t.Fatalf("no-op bumped: %d", again.Revision)
+	}
+	// Another project's type, an unknown one, both fields or neither: validation listing the valid types.
+	q := e.project("Other", "OTH")
+	for _, bad := range []map[string]any{{"typeId": q.Types[0].ID}, {"typeId": id()}, {"type": "Nope"}} {
+		bad["issueId"] = i.ID
+		_, err := e.dispatch(issues.CmdSetType, bad)
+		pe := reason(t, err, pipeline.CodeValidation, "type")
+		if valid, _ := pe.Details["valid"].([]map[string]any); len(valid) != 3 {
+			t.Fatalf("valid = %v", pe.Details["valid"])
+		}
+	}
+	for _, bad := range []map[string]any{{"typeId": p.Types[0].ID, "type": "Bug"}, {}} {
+		bad["issueId"] = i.ID
+		_, err := e.dispatch(issues.CmdSetType, bad)
+		reason(t, err, pipeline.CodeValidation, "type")
+	}
+	_, err := e.dispatch(issues.CmdSetType, map[string]any{"issueId": id(), "typeId": p.Types[0].ID})
+	code(t, err, pipeline.CodeNotFound)
+	if v := e.byKey("BLD-1"); v.Issue.TypeID != p.Types[2].ID {
+		t.Fatalf("stored type = %s", v.Issue.TypeID)
+	}
+}
+
+func TestPriority(t *testing.T) {
+	e := newEnv(t)
+	p := e.project("Build", "BLD")
+	i := e.issue(p.ID, "Fix login")
+	if i.Priority != issues.PriorityNone {
+		t.Fatalf("default priority = %q", i.Priority)
+	}
+	got := decodeIssue(t, e.must(issues.CmdSetPriority, map[string]any{"issueId": i.ID, "priority": " High "}))
+	if got.Priority != issues.PriorityHigh || got.Revision != 2 || got.ContentRevision != 1 {
+		t.Fatalf("set = %+v", got)
+	}
+	if again := decodeIssue(t, e.must(issues.CmdSetPriority, map[string]any{"issueId": i.ID, "priority": "high"})); again.Revision != 2 {
+		t.Fatalf("no-op bumped: %d", again.Revision)
+	}
+	for _, bad := range []string{"", "p1", "highest"} {
+		_, err := e.dispatch(issues.CmdSetPriority, map[string]any{"issueId": i.ID, "priority": bad})
+		pe := reason(t, err, pipeline.CodeValidation, "priority")
+		if valid, _ := pe.Details["valid"].([]string); len(valid) != 5 || valid[4] != issues.PriorityUrgent {
+			t.Fatalf("valid = %v", pe.Details["valid"])
+		}
+	}
+	// Create and bulk create take a priority; an unknown one is refused.
+	c := decodeIssue(t, e.must(issues.CmdCreateIssue, map[string]any{"issueId": id(), "projectId": p.ID, "title": "Urgent", "priority": "urgent"}))
+	if c.Priority != issues.PriorityUrgent {
+		t.Fatalf("create = %+v", c)
+	}
+	_, err := e.dispatch(issues.CmdCreateIssue, map[string]any{"issueId": id(), "projectId": p.ID, "title": "x", "priority": "soon"})
+	reason(t, err, pipeline.CodeValidation, "priority")
+	raw := e.must(issues.CmdCreateIssues, map[string]any{"projectId": p.ID, "issues": []map[string]any{
+		{"title": "Low one", "priority": "low"}, {"title": "Plain"}}})
+	var res issues.IssuesCreated
+	if err := json.Unmarshal(raw, &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Issues[0].Priority != issues.PriorityLow || res.Issues[1].Priority != issues.PriorityNone {
+		t.Fatalf("bulk = %+v", res.Issues)
+	}
+	_, err = e.dispatch(issues.CmdCreateIssues, map[string]any{"projectId": p.ID, "issues": []map[string]any{{"title": "Bad", "priority": "soon"}}})
+	code(t, err, pipeline.CodeValidation)
+	if l := e.list(p.ID); l.Issues[len(l.Issues)-1].Priority != issues.PriorityHigh {
+		t.Fatalf("listed = %+v", l.Issues)
+	}
+}
+
+func TestFieldCommandRoles(t *testing.T) {
+	for _, name := range []string{issues.CmdSetStatus, issues.CmdSetType, issues.CmdSetPriority, issues.CmdSetTitle} {
+		if r, ok := pipeline.Lookup(name); !ok || r.MinRole != access.RoleEditor {
+			t.Errorf("%s = %+v", name, r)
+		}
+	}
+}
+
 func TestSetTitleLastWriteWins(t *testing.T) {
 	e := newEnv(t)
 	p := e.project("Build", "BLD")

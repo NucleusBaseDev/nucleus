@@ -394,7 +394,7 @@ test.describe('basic issues', () => {
     await expect(view.getByTestId('editor')).toBeVisible()
     // Newest first: BLD-30 is 1, so BLD-8 is 23 of 30.
     await expect(page.getByTestId('issue-position')).toHaveText('23 / 30 in Many')
-    if (!isPhone(page)) await expect(view.getByTestId('issue-type')).toHaveText('Task')
+    if (!isPhone(page)) await expect(view.getByTestId('issue-type')).toHaveAccessibleName('Type: Task, change type')
     else await expect(view.getByRole('group', { name: 'Attributes' })).toContainText('Task')
 
     await page.keyboard.press('j')
@@ -485,6 +485,44 @@ test.describe('basic issues', () => {
     await expect(page.frameLocator('iframe[title="HTML preview"]').getByText('Latest issue source')).toBeVisible()
     await enterEdit(page)
     await expect(readBlock.locator('pre')).toHaveText(latest)
+  })
+
+  test('T and P change type and priority; the list shows the priority; both survive reload', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const p = await createProject(page.request, org, 'Ranked work')
+    const i = await createIssue(page.request, org, p, 'Rank me')
+    await page.goto(`/o/${org.orgId}/issue/${i.key}`)
+    await expect(page.getByTestId('issue-title')).toBeFocused()
+    await expect(page.getByTestId('issue-priority')).toHaveAccessibleName('Priority: None, change priority')
+
+    await page.keyboard.press('t')
+    await expect(page.getByTestId('type-menu')).toBeVisible()
+    await page.getByRole('menuitemradio', { name: 'Bug' }).click()
+    await expect(page.getByTestId('issue-type')).toHaveAccessibleName('Type: Bug, change type')
+
+    // Keyboard: P opens the picker, End reaches Low, Up then Enter chooses Medium.
+    await page.keyboard.press('p')
+    await expect(page.getByTestId('priority-menu')).toBeVisible()
+    await expect(page.getByTestId('priority-menu').getByRole('menuitemradio')).toHaveText(['No priority', 'Urgent', 'High', 'Medium', 'Low'])
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('End')
+    await expect(page.getByRole('menuitemradio', { name: 'Low' })).toBeFocused()
+    await page.keyboard.press('ArrowUp')
+    await expect(page.getByRole('menuitemradio', { name: 'Medium' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('issue-priority')).toHaveAccessibleName('Priority: Medium, change priority')
+    await expect(page.getByTestId('issue-priority')).toBeFocused()
+
+    await expect.poll(async () => (await (await page.request.get(`/api/v1/o/${org.orgId}/issue/${i.key}`)).json()).issue.priority).toBe('medium')
+    await page.reload()
+    await expect(page.getByTestId('issue-priority')).toHaveAccessibleName('Priority: Medium, change priority')
+    await expect(page.getByTestId('issue-type')).toHaveAccessibleName('Type: Bug, change type')
+
+    await openProject(page, org, p)
+    await expect(rowOf(page, 'Rank me').getByRole('img', { name: 'Priority: Medium' })).toBeVisible()
+    await createIssue(page.request, org, p, 'Unranked')
+    await page.reload()
+    await expect(rowOf(page, 'Unranked').getByRole('img', { name: /^Priority/ })).toHaveCount(0)
   })
 
   test('S opens the status menu; title edits save; the description autosaves and survives reload', async ({ page }) => {

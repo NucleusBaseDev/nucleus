@@ -290,6 +290,27 @@ describe('issues data layer', () => {
     expect(s.events).toContainEqual(expect.objectContaining({ kind: 'rejected', id: 'i1', field: 'status', create: false, message: 'That status isn’t one of this project’s.' }))
   })
 
+  it('changes type and priority at once and snaps each back when refused', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.qc.setQueryData(issuesKeys.issueRow(ORG, 'i1'), { ...issueJSON('i1', 1, 'Fix login') })
+    const before = row(s, 'i1')!
+    s.issues.setType(ORG, 'i1', 'ty-bug')
+    s.issues.setPriority(ORG, 'i1', 'urgent')
+    expect(row(s, 'i1')).toMatchObject({ typeId: 'ty-bug', priority: 'urgent' })
+    await tick()
+    expect(s.calls[0]).toMatchObject({ name: 'issues.SetType', payload: { orgId: ORG, issueId: 'i1', typeId: 'ty-bug' } })
+    s.calls[0].reject(new ApiError(400, 'validation', 'bad', { reason: 'type', valid: [] }))
+    await tick()
+    expect(row(s, 'i1')?.typeId).toBe(before.typeId)
+    expect(s.events).toContainEqual(expect.objectContaining({ kind: 'rejected', id: 'i1', field: 'type', message: 'That type isn’t one of this project’s.' }))
+    expect(s.calls[1]).toMatchObject({ name: 'issues.SetPriority', payload: { orgId: ORG, issueId: 'i1', priority: 'urgent' } })
+    s.calls[1].reject(new ApiError(400, 'validation', 'bad', { reason: 'priority', valid: [] }))
+    await tick()
+    expect(row(s, 'i1')?.priority).toBe('none')
+    expect(s.events).toContainEqual(expect.objectContaining({ kind: 'rejected', id: 'i1', field: 'priority', message: 'That priority isn’t valid.' }))
+  })
+
   it('retries a create lost to the network with the same commandId', async () => {
     const s = setup()
     await s.kb.start('u')

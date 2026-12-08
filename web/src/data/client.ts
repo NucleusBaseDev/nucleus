@@ -230,6 +230,12 @@ export type ProjectJSON = {
   openCount: number
 }
 
+/** An issue's priority (BEN-20), lowest first. */
+export const PRIORITIES = ['none', 'low', 'medium', 'high', 'urgent'] as const
+export type Priority = (typeof PRIORITIES)[number]
+/** Priorities in words. */
+export const PRIORITY_NAME: Record<Priority, string> = { none: 'No priority', low: 'Low', medium: 'Medium', high: 'High', urgent: 'Urgent' }
+
 export type IssueJSON = {
   id: string
   projectId: string
@@ -238,7 +244,7 @@ export type IssueJSON = {
   title: string
   statusId: string
   typeId: string
-  priority: string
+  priority: Priority
   revision: number
   contentRevision: number
   createdBy: string

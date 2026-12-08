@@ -31,7 +31,7 @@ func checkTools(t *testing.T, tools []*sdk.Tool) {
 	read := []string{"org_list", "kb_list_folder", "kb_read_page", "kb_read_section", "kb_read_folder", "issue_list", "issue_get", "issue_list_linked_pages"}
 	write := []string{"kb_create_folder", "kb_create_page", "kb_update_page", "kb_rename_folder", "kb_rename_page",
 		"kb_move_folder", "kb_move_page", "kb_set_folder_purpose", "kb_set_ai_tag", "kb_link_page", "issue_create",
-		"issue_create_many", "issue_set_title", "issue_set_status", "issue_update_description", "issue_link_page",
+		"issue_create_many", "issue_set_title", "issue_set_status", "issue_set_type", "issue_set_priority", "issue_update_description", "issue_link_page",
 		"issue_unlink_page"}
 	var got []string
 	for _, tool := range tools {
@@ -1250,6 +1250,26 @@ func TestIssueTools(t *testing.T) {
 	if v := result(e.Details).list("valid"); len(v) != 5 || v[4].str("id") != done {
 		t.Errorf("valid = %+v", e.Details)
 	}
+	if got := s.ok("issue_set_type", args{"key": "BLD-1", "type": "bug"}); got.str("type") != "Bug" {
+		t.Errorf("type = %+v", got)
+	}
+	e = s.refused(pipeline.CodeValidation, "issue_set_type", args{"key": "BLD-1", "type": "Nope"})
+	if v := result(e.Details).list("valid"); len(v) != 3 {
+		t.Errorf("valid types = %+v", e.Details)
+	}
+	if got := s.ok("issue_get", args{"key": "BLD-1"}); got.str("priority") != "none" {
+		t.Errorf("default priority = %+v", got)
+	}
+	if got := s.ok("issue_set_priority", args{"key": "BLD-1", "priority": "urgent"}); got.str("priority") != "urgent" {
+		t.Errorf("priority = %+v", got)
+	}
+	if got := s.ok("issue_create", args{"projectId": s.project, "title": "Ranked", "priority": "low"}); got.str("priority") != "low" {
+		t.Errorf("create priority = %+v", got)
+	}
+	many := s.ok("issue_create_many", args{"projectId": s.project, "issues": []args{{"title": "Ranked too", "priority": "medium"}}})
+	if got := s.ok("issue_get", args{"key": many.list("issues")[0].str("key")}); got.str("priority") != "medium" {
+		t.Errorf("bulk priority = %+v", got)
+	}
 	e = s.refused(pipeline.CodeValidation, "issue_create", args{"projectId": s.project, "title": "t", "type": "Nope"})
 	if v := result(e.Details).list("valid"); len(v) != 3 {
 		t.Errorf("valid types = %+v", e.Details)
@@ -1294,8 +1314,8 @@ func TestIssueTools(t *testing.T) {
 			t.Errorf("version %q", v)
 		}
 	}
-	if n := len(s.versions(id)); n != 5 {
-		t.Errorf("%d versions: create, title, two statuses, description", n)
+	if n := len(s.versions(id)); n != 7 {
+		t.Errorf("%d versions: create, title, two statuses, type, priority, description", n)
 	}
 	for _, name := range []string{"issue_get", "issue_set_title"} {
 		s.refused(pipeline.CodeNotFound, name, args{"key": "BLD-99", "title": "t"}.only(name))

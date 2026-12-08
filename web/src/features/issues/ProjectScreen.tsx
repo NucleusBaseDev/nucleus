@@ -1,13 +1,14 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { useCan } from '../../data/access'
-import { ApiError } from '../../data/client'
+import { ApiError, PRIORITY_NAME } from '../../data/client'
 import { titleProblem, type IssueRow, type ProjectRow } from '../../data/issues'
 import { useIssueList, useIssues, useIssuesVersion } from '../../data/issuesHooks'
 import { announce } from '../../ui/announce'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { useHeadingFocus } from '../../ui/focus'
 import { PlusIcon } from '../../ui/icons'
+import { PriorityIcon } from '../../ui/PriorityIcon'
 import { useShortcuts } from '../../ui/shortcuts'
 import { StatusIcon } from '../../ui/StatusIcon'
 import { useCappedField } from '../../ui/useCappedField'
@@ -298,6 +299,10 @@ function IssueListRow({ issue, project, canEdit, error, onStatus }: { issue: Iss
         </span>
       )}
       {type && <span className="issue-type">{type.name}</span>}
+      {/* The slot stays for No priority, so the type labels line up. */}
+      <span className="issue-priority">
+        {issue.priority !== 'none' && <PriorityIcon priority={issue.priority} label={`Priority: ${PRIORITY_NAME[issue.priority]}`} />}
+      </span>
     </>
   )
   return (

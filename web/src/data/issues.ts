@@ -14,6 +14,7 @@ import {
   getProjects,
   newId,
   type IssueJSON,
+  type Priority,
   type SavedJSON,
   type IssueTypeJSON,
   type ProjectJSON,
@@ -26,6 +27,9 @@ import type { Outbox } from './outbox'
 import { boundedStorage, type CommandQueue } from './queue'
 
 // ---- rows and keys ----------------------------------------------------------
+
+/** The issue fields a field command changes. */
+export type IssueField = 'status' | 'type' | 'priority' | 'title'
 
 type RowState = { pending?: boolean; failed?: string; commandId?: string }
 
@@ -64,6 +68,11 @@ export function orderStatuses(statuses: StatusJSON[]): StatusJSON[] {
   return [...statuses].sort(
     (a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category) || a.rank.localeCompare(b.rank) || a.id.localeCompare(b.id),
   )
+}
+
+/** Issue types in list order: rank. */
+export function orderTypes(types: IssueTypeJSON[]): IssueTypeJSON[] {
+  return [...types].sort((a, b) => a.rank.localeCompare(b.rank) || a.id.localeCompare(b.id))
 }
 
 /** The status a new issue gets: the first unstarted one. */
@@ -125,6 +134,8 @@ export function issuesErrorCopy(err: { code: string; details?: Record<string, un
       return 'That change conflicts with the project.'
     case 'validation':
       if (reason === 'status') return 'That status isn’t one of this project’s.'
+      if (reason === 'type') return 'That type isn’t one of this project’s.'
+      if (reason === 'priority') return 'That priority isn’t valid.'
       if (reason === 'prefix_invalid') return 'Use 2–10 letters A–Z and digits, starting with a letter.'
       if (typeof reason === 'string' && reason.startsWith('title_')) return 'Titles need 1–50 characters.'
       if (typeof reason === 'string' && reason.startsWith('name_')) return 'Names need 1–200 characters.'
@@ -145,7 +156,7 @@ export function issuesErrorCopy(err: { code: string; details?: Record<string, un
 
 export type IssuesEvent =
   | { kind: 'created'; orgId: string; id: string; key: string; title: string }
-  | { kind: 'rejected'; orgId: string; id: string; title: string; message: string; create: boolean; field?: 'status' | 'title' }
+  | { kind: 'rejected'; orgId: string; id: string; title: string; message: string; create: boolean; field?: IssueField }
 
 /** A description write refused as stale: autosave is paused until Reload; the local tree is kept as a version (see kb Stale). */
 export type StaleDescription = { latest: Doc; latestRevision: number; local: Doc; baseRevision?: number; kept?: number; latestBy?: string; keepFailed?: boolean; persisting?: boolean }
@@ -156,6 +167,8 @@ export const ISSUE_CONFLICT = 'issue:'
 type CreateProjectP = { orgId: string; projectId: string; workspaceId: string; name: string; keyPrefix: string }
 type CreateIssueP = { orgId: string; issueId: string; projectId: string; title: string }
 type SetStatusP = { orgId: string; issueId: string; statusId: string }
+type SetTypeP = { orgId: string; issueId: string; typeId: string }
+type SetPriorityP = { orgId: string; issueId: string; priority: Priority }
 type SetTitleP = { orgId: string; issueId: string; title: string }
 type DescriptionP = { orgId: string; issueId: string; content: Doc }
 type ProjectResult = ProjectJSON & { statuses: StatusJSON[]; types: IssueTypeJSON[] }
@@ -673,6 +686,14 @@ export class IssuesData {
     this.queue.enqueue({ orgId, name: 'issues.SetStatus', target: issueId, payload: { orgId, issueId, statusId } satisfies SetStatusP })
   }
 
+  setType(orgId: string, issueId: string, typeId: string) {
+    this.queue.enqueue({ orgId, name: 'issues.SetType', target: issueId, payload: { orgId, issueId, typeId } satisfies SetTypeP })
+  }
+
+  setPriority(orgId: string, issueId: string, priority: Priority) {
+    this.queue.enqueue({ orgId, name: 'issues.SetPriority', target: issueId, payload: { orgId, issueId, priority } satisfies SetPriorityP })
+  }
+
   setTitle(orgId: string, issueId: string, title: string, opts: { keepalive?: boolean } = {}) {
     this.queue.enqueue({ orgId, name: 'issues.SetTitle', target: issueId, payload: { orgId, issueId, title: title.trim() } satisfies SetTitleP, keepalive: opts.keepalive })
   }
@@ -733,7 +754,7 @@ export class IssuesData {
         const row = this.issue(p.orgId, p.issueId)
         const project = this.project(p.orgId, p.projectId)
         const status = row?.statusId ?? defaultStatus(project?.statuses ?? [])?.id ?? ''
-        const type = row?.typeId ?? [...(project?.types ?? [])].sort((a, b) => a.rank.localeCompare(b.rank))[0]?.id ?? ''
+        const type = row?.typeId ?? orderTypes(project?.types ?? [])[0]?.id ?? ''
         const now = new Date().toISOString()
         this.setIssue(p.orgId, {
           ...(row ?? {
@@ -783,7 +804,7 @@ export class IssuesData {
     })
 
     // Field commands: the row changes at once; a refusal snaps back to what it replaced.
-    const field = <P extends { orgId: string; issueId: string }>(name: string, f: 'status' | 'title', read: (r: IssueRow) => Partial<IssueRow>, write: (p: P) => Partial<IssueRow>) => {
+    const field = <P extends { orgId: string; issueId: string }>(name: string, f: IssueField, read: (r: IssueRow) => Partial<IssueRow>, write: (p: P) => Partial<IssueRow>) => {
       q.register(name, {
         apply: (e) => {
           const p = e.payload as P
@@ -821,6 +842,18 @@ export class IssuesData {
       'status',
       (r) => ({ statusId: r.statusId }),
       (p) => ({ statusId: p.statusId }),
+    )
+    field<SetTypeP>(
+      'issues.SetType',
+      'type',
+      (r) => ({ typeId: r.typeId }),
+      (p) => ({ typeId: p.typeId }),
+    )
+    field<SetPriorityP>(
+      'issues.SetPriority',
+      'priority',
+      (r) => ({ priority: r.priority }),
+      (p) => ({ priority: p.priority }),
     )
     field<SetTitleP>(
       'issues.SetTitle',

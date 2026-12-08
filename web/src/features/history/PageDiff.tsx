@@ -1,9 +1,10 @@
 import { Fragment, useMemo } from 'react'
-import type { StatusCategory, VersionItemKind } from '../../data/client'
+import { PRIORITY_NAME, type Priority, type StatusCategory, type VersionItemKind } from '../../data/client'
 import { NucleusEditor } from '../../editor/Editor'
 import type { EditorLinks } from '../../editor/links'
 import type { Doc, DocNode } from '../../editor/schema/model'
 import { FolderIcon } from '../../ui/icons'
+import { PriorityIcon } from '../../ui/PriorityIcon'
 import { StatusIcon } from '../../ui/StatusIcon'
 import { countChanges, diffDocs, diffTokens, type ChangeKind, type Segment } from './docDiff'
 
@@ -11,6 +12,7 @@ import { countChanges, diffDocs, diffTokens, type ChangeKind, type Segment } fro
 export type DiffNames = {
   status?: (id: string) => { name: string; category: StatusCategory } | undefined
   folder?: (id: string) => string | undefined
+  type?: (id: string) => string | undefined
 }
 
 /** One side of a comparison. */
@@ -35,17 +37,27 @@ function titleRuns(older: string, newer: string) {
 
 const TAGS = { same: 'span', formatted: 'span', added: 'ins', removed: 'del' } as const
 
-/** A status or folder as it was and as it is: two chips, never ids. */
-function Field({ field, older, newer, names }: { field: 'statusId' | 'folderId'; older: unknown; newer: unknown; names: DiffNames }) {
-  const label = field === 'statusId' ? 'Status' : 'Folder'
+/** The attributes shown as chips, with their labels. */
+const FIELDS = { statusId: 'Status', folderId: 'Folder', typeId: 'Type', priority: 'Priority' } as const
+type ChipField = keyof typeof FIELDS
+const isChipField = (key: string): key is ChipField => key in FIELDS
+
+/** A status, folder, type or priority as it was and as it is: two chips, never ids. */
+function Field({ field, older, newer, names }: { field: ChipField; older: unknown; newer: unknown; names: DiffNames }) {
+  const label = FIELDS[field]
   const chip = (kind: 'removed' | 'added', value: unknown) => {
     const id = typeof value === 'string' ? value : ''
     const status = field === 'statusId' ? names.status?.(id) : undefined
-    const text = (field === 'statusId' ? status?.name : names.folder?.(id)) ?? `Unknown ${label.toLowerCase()}`
+    const priority = field === 'priority' && id in PRIORITY_NAME ? (id as Priority) : undefined
+    const text =
+      (field === 'statusId' ? status?.name : field === 'folderId' ? names.folder?.(id) : field === 'typeId' ? names.type?.(id) : priority && PRIORITY_NAME[priority]) ??
+      `Unknown ${label.toLowerCase()}`
     const Tag = TAGS[kind]
     return (
       <span className="diff-chip" data-kind={kind}>
-        {field === 'folderId' ? <FolderIcon size={14} /> : status && <StatusIcon category={status.category} label={null} size={14} />}
+        {field === 'folderId' && <FolderIcon size={14} />}
+        {status && <StatusIcon category={status.category} label={null} size={14} />}
+        {priority && <PriorityIcon priority={priority} label={null} size={14} />}
         <span className="sr-only">{kind === 'removed' ? 'Removed' : 'Added'}: </span>
         <Tag>{text}</Tag>
       </span>
@@ -63,7 +75,7 @@ function Field({ field, older, newer, names }: { field: 'statusId' | 'folderId';
 
 /**
  * What changed from the older side to the newer, shown on the whole page: the
- * count, the title, status and folder, then the body as it normally reads with
+ * count, the title, status, type, priority and folder, then the body as it normally reads with
  * removed text struck through, added text underlined and formatting changes
  * named.
  */
@@ -72,7 +84,8 @@ export function PageDiff({ kind, older, newer, names = {}, links }: { kind: Vers
   const body = useMemo(() => ({ ...diffDocs(older.tree, newer.tree), key: ++drawn }), [older.tree, newer.tree])
   const title = titleRuns(older.name, newer.name)
   const fields = [...new Set([...Object.keys(older.attributes), ...Object.keys(newer.attributes)])].filter(
-    (key) => key !== 'name' && key !== 'title' && JSON.stringify(older.attributes[key]) !== JSON.stringify(newer.attributes[key]),
+    // A version saved before an attribute was kept (an issue's type and priority) has no value to compare.
+    (key) => key !== 'name' && key !== 'title' && key in older.attributes && key in newer.attributes && JSON.stringify(older.attributes[key]) !== JSON.stringify(newer.attributes[key]),
   )
   const counts = countChanges([
     ...body.marks,
@@ -106,7 +119,7 @@ export function PageDiff({ kind, older, newer, names = {}, links }: { kind: Vers
         })}
       </Heading>
       {fields.map((key) =>
-        key === 'statusId' || key === 'folderId' ? (
+        isChipField(key) ? (
           <Field key={key} field={key} older={older.attributes[key]} newer={newer.attributes[key]} names={names} />
         ) : (
           <p className="diff-field" key={key}>

@@ -26,6 +26,7 @@ type issueEntry struct {
 	StatusID        string    `json:"statusId"`
 	Type            string    `json:"type,omitempty"`
 	TypeID          string    `json:"typeId"`
+	Priority        string    `json:"priority"`
 	Revision        int64     `json:"revision"`
 	ContentRevision int64     `json:"contentRevision"`
 	CreatedAt       time.Time `json:"createdAt"`
@@ -37,7 +38,7 @@ type issueEntry struct {
 // project's lists.
 func newIssueEntry(i issues.Issue, statuses []issues.Status, types []issues.IssueType) issueEntry {
 	e := issueEntry{Key: i.Key, IssueID: i.ID, ProjectID: i.ProjectID, Title: i.Title, StatusID: i.StatusID, TypeID: i.TypeID,
-		Revision: i.Revision, ContentRevision: i.ContentRevision, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt}
+		Priority: i.Priority, Revision: i.Revision, ContentRevision: i.ContentRevision, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt}
 	if k := slices.IndexFunc(statuses, func(s issues.Status) bool { return s.ID == i.StatusID }); k >= 0 {
 		e.Status = statuses[k].Name
 	}
@@ -332,13 +333,14 @@ type createIssueArgs struct {
 	Title       string  `json:"title"`
 	Status      string  `json:"status"`
 	Type        string  `json:"type"`
+	Priority    string  `json:"priority"`
 	Description *string `json:"description"`
 	IssueID     string  `json:"issueId"`
 }
 
 func (a *adapter) createIssue(ctx context.Context, c call, in createIssueArgs) (any, error) {
 	payload := map[string]any{"orgId": in.OrgID, "projectId": in.ProjectID, "issueId": entityID(in.IssueID),
-		"title": in.Title, "status": in.Status, "type": in.Type}
+		"title": in.Title, "status": in.Status, "type": in.Type, "priority": in.Priority}
 	if in.Description != nil {
 		payload["markdown"] = *in.Description
 	}
@@ -366,6 +368,7 @@ type createManyArgs struct {
 		Title       string  `json:"title"`
 		Status      string  `json:"status"`
 		Type        string  `json:"type"`
+		Priority    string  `json:"priority"`
 		Description *string `json:"description"`
 	} `json:"issues"`
 }
@@ -386,7 +389,7 @@ type createdIssues struct {
 func (a *adapter) createIssues(ctx context.Context, c call, in createManyArgs) (any, error) {
 	items := make([]issues.NewIssue, len(in.Issues))
 	for k, i := range in.Issues {
-		items[k] = issues.NewIssue{ClientID: i.ClientID, Title: i.Title, Status: i.Status, Type: i.Type, Markdown: i.Description}
+		items[k] = issues.NewIssue{ClientID: i.ClientID, Title: i.Title, Status: i.Status, Type: i.Type, Priority: i.Priority, Markdown: i.Description}
 	}
 	var res issues.IssuesCreated
 	// The batch id is the command id, so a repeated batch creates nothing.
@@ -458,6 +461,7 @@ func (a *adapter) addIssueTools(s *sdk.Server) {
 	title := required(text("title", "issue title, at most 500 characters"))
 	status := text("status", "status name or id, from issue_list; by default the first unstarted status")
 	kind := text("type", "type name or id, from issue_list; by default the first type")
+	priority := enum("priority", "none, low, medium, high or urgent; by default none", issues.Priorities)
 	description := text("description", "Markdown")
 
 	add(s, "issue_list", "List issues", "List one project's issues, newest first, with the project's statuses and types. "+
@@ -468,10 +472,10 @@ func (a *adapter) addIssueTools(s *sdk.Server) {
 	add(s, "issue_list_linked_pages", "List linked pages", "List linked pages in one direction, newest first. Follow nextCursor until absent. Link or page/workspace visibility changes may invalidate a cursor; restart without it.", reads,
 		[]param{orgID, key, required(text("direction", "incoming or outgoing")), text("cursor", "nextCursor from the previous page")}, a.listIssuePages)
 	add(s, "issue_create", "Create an issue", "Create an issue; the server assigns its key. "+markdownHelp, adds,
-		[]param{orgID, projectID, title, status, kind, description,
+		[]param{orgID, projectID, title, status, kind, priority, description,
 			text("issueId", "optional UUIDv7 for the new issue: repeating the call with it creates nothing new")},
 		a.createIssue)
-	item := []param{text("clientId", "your own name for the item, echoed in results and errors"), title, status, kind, description}
+	item := []param{text("clientId", "your own name for the item, echoed in results and errors"), title, status, kind, priority, description}
 	add(s, "issue_create_many", "Create many issues", "Create up to 100 issues in one project at once. All are created or "+
 		"none: a refusal lists each refused item by index, with the valid statuses or types. Keys are returned in item "+
 		"order. Give a batchId: if the reply is lost, repeat the same call with it and nothing new is created. "+markdownHelp, adds,
@@ -499,6 +503,29 @@ func (a *adapter) addIssueTools(s *sdk.Server) {
 				return nil, badArguments("status must not be empty")
 			}
 			return a.issueCommand(ctx, c, issues.CmdSetStatus, keyArgs{in.OrgID, in.Key}, map[string]any{"status": in.Status})
+		})
+	add(s, "issue_set_type", "Set an issue's type", "Change an issue's type to another type of its project. The last write "+
+		"wins; an unknown type is refused with the valid ones.", changes,
+		[]param{orgID, key, required(text("type", "type name or id, from issue_list"))},
+		func(ctx context.Context, c call, in struct {
+			OrgID string `json:"orgId"`
+			Key   string `json:"key"`
+			Type  string `json:"type"`
+		}) (any, error) {
+			if in.Type == "" {
+				return nil, badArguments("type must not be empty")
+			}
+			return a.issueCommand(ctx, c, issues.CmdSetType, keyArgs{in.OrgID, in.Key}, map[string]any{"type": in.Type})
+		})
+	add(s, "issue_set_priority", "Set an issue's priority", "Set an issue's priority: none, low, medium, high or urgent. "+
+		"The last write wins.", changes,
+		[]param{orgID, key, required(enum("priority", "none, low, medium, high or urgent", issues.Priorities))},
+		func(ctx context.Context, c call, in struct {
+			OrgID    string `json:"orgId"`
+			Key      string `json:"key"`
+			Priority string `json:"priority"`
+		}) (any, error) {
+			return a.issueCommand(ctx, c, issues.CmdSetPriority, keyArgs{in.OrgID, in.Key}, map[string]any{"priority": in.Priority})
 		})
 	add(s, "issue_update_description", "Update an issue's description", "Replace an issue's whole description with Markdown. "+
 		"Read the issue first and send its contentRevision: if it changed since, the answer is stale_revision with the "+

@@ -146,6 +146,7 @@ the tracking issue (BEN-14):
 | `issue_create` | Create an issue |
 | `issue_create_many` | Create up to 100 issues at once: all or none |
 | `issue_set_title`, `issue_set_status` | Change a title or status |
+| `issue_set_type`, `issue_set_priority` | Change a type, or set the priority (`none`, `low`, `medium`, `high`, `urgent`) |
 | `issue_update_description` | Replace a description's Markdown, based on its `contentRevision` |
 | `issue_link_page`, `issue_unlink_page` | Link an issue to a page, or remove the link |
 | `issue_list_linked_pages` | Page through an issue's incoming or outgoing linked pages |

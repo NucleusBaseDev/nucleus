@@ -12,6 +12,8 @@ import (
 const (
 	AttrTitle    = "title"
 	AttrStatusID = "statusId"
+	AttrTypeID   = "typeId"
+	AttrPriority = "priority"
 )
 
 func init() {
@@ -36,7 +38,7 @@ func (versioned) Snapshot(ctx context.Context, tx pipeline.Tx, id string) (pipel
 	}
 	return pipeline.Snapshot{
 		Tree:            desc,
-		Attributes:      map[string]any{AttrTitle: i.Title, AttrStatusID: i.StatusID},
+		Attributes:      map[string]any{AttrTitle: i.Title, AttrStatusID: i.StatusID, AttrTypeID: i.TypeID, AttrPriority: i.Priority},
 		Revision:        i.Revision,
 		ContentRevision: crev,
 		CreatedBy:       i.CreatedBy,
@@ -66,6 +68,17 @@ func (versioned) RestoreCommands(orgID, id string, cur, target pipeline.Snapshot
 	if s, ok := target.Attributes[AttrStatusID].(string); ok && s != "" && s != cur.Attributes[AttrStatusID] {
 		out = append(out, pipeline.SubCommand{Field: AttrStatusID, Name: CmdSetStatus, Payload: map[string]any{
 			"orgId": orgID, "issueId": id, "statusId": s,
+		}})
+	}
+	// Versions saved before BEN-20/21 keep no type or priority: those stay as they are.
+	if t, ok := target.Attributes[AttrTypeID].(string); ok && t != "" && t != cur.Attributes[AttrTypeID] {
+		out = append(out, pipeline.SubCommand{Field: AttrTypeID, Name: CmdSetType, Payload: map[string]any{
+			"orgId": orgID, "issueId": id, "typeId": t,
+		}})
+	}
+	if pr, ok := target.Attributes[AttrPriority].(string); ok && pr != "" && pr != cur.Attributes[AttrPriority] {
+		out = append(out, pipeline.SubCommand{Field: AttrPriority, Name: CmdSetPriority, Payload: map[string]any{
+			"orgId": orgID, "issueId": id, "priority": pr,
 		}})
 	}
 	return out

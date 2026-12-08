@@ -289,6 +289,23 @@ describe('PageDiff', () => {
     expect(region.textContent).toContain('1 changed')
   })
 
+  it('shows type and priority chips by name, and skips them against a version that kept neither', () => {
+    const tree = doc(para('body', FIXED))
+    const typeNames = { ...names, type: (t: string) => ({ ty1: 'Task', ty2: 'Bug' })[t] }
+    const { unmount } = render(
+      <PageDiff kind="issue" names={typeNames} older={side('Version 1', 'N', tree, { title: 'N', statusId: 'todo', typeId: 'ty1', priority: 'none' })} newer={side('Current', 'N', tree, { title: 'N', statusId: 'todo', typeId: 'ty2', priority: 'urgent' })} />,
+    )
+    let region = screen.getByRole('region', { name: 'Version differences' })
+    expect(region.textContent).toContain('TypeRemoved: Task→Added: Bug')
+    expect(region.textContent).toContain('PriorityRemoved: No priority→Added: Urgent')
+    expect(region.textContent).toContain('2 changed')
+    expect(region.textContent).not.toContain('ty1')
+    unmount()
+    render(<PageDiff kind="issue" names={typeNames} older={side('Version 1', 'N', tree, { title: 'N', statusId: 'todo' })} newer={side('Current', 'N', tree, { title: 'N', statusId: 'todo', typeId: 'ty2', priority: 'urgent' })} />)
+    region = screen.getByRole('region', { name: 'Version differences' })
+    expect(region.textContent).toContain('No differences.')
+  })
+
   it('redraws the page when the item as it is now moves on', () => {
     const before = side('Version 1', 'Name', doc(para('first words', FIXED)), { name: 'Name' })
     const { rerender } = render(<PageDiff kind="page" older={before} newer={side('Current', 'Name', before.tree, { name: 'Name' })} />)

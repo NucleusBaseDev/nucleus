@@ -3,8 +3,8 @@ import { useNavigate } from '@tanstack/react-router'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useCanDecided } from '../../data/access'
-import { ApiError, type StatusJSON } from '../../data/client'
-import type { IssueRow, ProjectRow } from '../../data/issues'
+import { ApiError, PRIORITIES, PRIORITY_NAME, type Priority, type StatusJSON } from '../../data/client'
+import { orderTypes, type IssueField, type IssueRow, type ProjectRow } from '../../data/issues'
 import { docText } from '../../data/kb'
 import { useIssueDetail, useIssueList, useIssueRow, useIssues, useIssuesVersion, useProjectRow } from '../../data/issuesHooks'
 import { NucleusEditor } from '../../editor/Editor'
@@ -12,6 +12,7 @@ import type { Doc } from '../../editor/schema/model'
 import { announce } from '../../ui/announce'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { ChevronDownIcon } from '../../ui/icons'
+import { PriorityIcon } from '../../ui/PriorityIcon'
 import { PanelToggle } from '../../ui/PanelToggle'
 import { usePanelShortcut, useShortcuts } from '../../ui/shortcuts'
 import { StatusIcon } from '../../ui/StatusIcon'
@@ -33,6 +34,7 @@ import { ItemMeta } from '../meta/ItemMeta'
 import { ProjectTile } from './ProjectTile'
 import { setReturnFocus } from './route'
 import { changeStatus, useCelebrating } from './status'
+import { PickerMenu } from './PickerMenu'
 import { StatusMenu } from './StatusMenu'
 import './issues.css'
 
@@ -96,8 +98,9 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
   // Read-only: no Edit, title, status, ticking, Save version or Restore (FR-10).
   const canEditDecided = useCanDecided(orgId, { workspaceId: project.workspaceId, projectId: project.id })
   const canEdit = canEditDecided ?? false
-  const [statusOpen, setStatusOpen] = useState(false)
-  const [statusError, setStatusError] = useState<string | null>(null)
+  // The open attribute picker, opened by click or its key (S, T, P).
+  const [picker, setPicker] = useState<Picker | null>(null)
+  const [fieldError, setFieldError] = useState<FieldError | null>(null)
   const detail = useIssueDetail(orgId, issue.id)
   const status = project.statuses?.find((s) => s.id === issue.statusId)
   // The description's autosave flush, registered by IssueDescription: ⌘S and Restore run it first.
@@ -130,7 +133,7 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
   useEffect(
     () =>
       issues.onEvent((e) => {
-        if (e.kind === 'rejected' && !e.create && e.id === issue.id && e.field === 'status') setStatusError(`Couldn’t change the status. ${e.message}`)
+        if (e.kind === 'rejected' && !e.create && e.id === issue.id && e.field && e.field !== 'title') setFieldError({ field: e.field, message: `Couldn’t change the ${e.field}. ${e.message}` })
       }),
     [issues, issue.id],
   )
@@ -160,12 +163,9 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
   useShortcuts({
     j: () => go(1),
     k: () => go(-1),
-    s: () => {
-      if (!status || !canEdit) return
-      // The status control lives in the side panel, which may be remembered as hidden.
-      setSideVisible(true)
-      setStatusOpen(true)
-    },
+    s: () => openPicker('status'),
+    t: () => openPicker('type'),
+    p: () => openPicker('priority'),
   })
   const edit = useEditMode({
     canEnter: () => canEdit && !!detail,
@@ -186,9 +186,27 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
     [issues, issue.id],
   )
 
-  const choose = (s: StatusJSON) => {
-    setStatusError(null)
-    changeStatus(issues, orgId, issue, project, s)
+  function openPicker(which: Picker) {
+    if (!canEdit || (which === 'status' && !status) || (which === 'type' && !project.types?.length)) return
+    // The attribute controls live in the side panel, which may be remembered as hidden.
+    setSideVisible(true)
+    setPicker(which)
+  }
+  const choose: Choose = {
+    status: (s) => {
+      setFieldError(null)
+      changeStatus(issues, orgId, issue, project, s)
+    },
+    type: (typeId) => {
+      setFieldError(null)
+      issues.setType(orgId, issue.id, typeId)
+      announce(project.types?.find((t) => t.id === typeId)?.name ?? '')
+    },
+    priority: (priority) => {
+      setFieldError(null)
+      issues.setPriority(orgId, issue.id, priority)
+      announce(PRIORITY_NAME[priority])
+    },
   }
 
   const sideToggle = <PanelToggle side="right" shown={sideVisible} onToggle={toggleSide} />
@@ -279,10 +297,10 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
               project={project}
               status={status}
               chips
-              statusOpen={statusOpen}
-              setStatusOpen={setStatusOpen}
-              onChoose={choose}
-              statusError={statusError}
+              picker={picker}
+              setPicker={setPicker}
+              choose={choose}
+              error={fieldError}
               canEdit={canEdit}
             /></div>
           )}
@@ -294,8 +312,8 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
                 kind="issue"
                 itemId={issue.id}
                 v={v}
-                current={{ name: issue.title, tree: detail.description, attributes: { title: issue.title, statusId: issue.statusId } }}
-                names={{ status: (id) => project.statuses?.find((s) => s.id === id) }}
+                current={{ name: issue.title, tree: detail.description, attributes: { title: issue.title, statusId: issue.statusId, typeId: issue.typeId, priority: issue.priority } }}
+                names={{ status: (id) => project.statuses?.find((s) => s.id === id), type: (id) => project.types?.find((t) => t.id === id)?.name }}
               />
             )}
           </IssueDescription>
@@ -315,10 +333,10 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
               issue={issue}
               project={project}
               status={status}
-              statusOpen={statusOpen}
-              setStatusOpen={setStatusOpen}
-              onChoose={choose}
-              statusError={statusError}
+              picker={picker}
+              setPicker={setPicker}
+              choose={choose}
+              error={fieldError}
               canEdit={canEdit}
             />
           </aside>
@@ -330,91 +348,163 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
   )
 }
 
+type Picker = 'status' | 'type' | 'priority'
+type FieldError = { field: IssueField; message: string }
+type Choose = { status: (s: StatusJSON) => void; type: (typeId: string) => void; priority: (p: Priority) => void }
+
+/** Priorities as the picker lists them: none first, then highest to lowest. */
+const PRIORITY_MENU: Priority[] = ['none', ...PRIORITIES.slice(1).reverse()]
+
+const capital = (s: string) => s[0].toUpperCase() + s.slice(1)
+
+/**
+ * The attribute sidebar (phone: a row of chips). Status, type and priority
+ * open a picker by click or their key (S, T, P) for editors; read-only
+ * roles see the values only.
+ */
 function Attributes({
   issue,
   project,
   status,
   chips = false,
-  statusOpen,
-  setStatusOpen,
-  onChoose,
-  statusError,
+  picker,
+  setPicker,
+  choose,
+  error,
   canEdit,
 }: {
   issue: IssueRow
   project: ProjectRow
   status: StatusJSON | undefined
   chips?: boolean
-  statusOpen: boolean
-  setStatusOpen: (o: boolean) => void
-  onChoose: (s: StatusJSON) => void
-  statusError: string | null
+  picker: Picker | null
+  setPicker: (p: Picker | null) => void
+  choose: Choose
+  error: FieldError | null
   canEdit: boolean
 }) {
   const celebrate = useCelebrating(issue.id)
   const type = project.types?.find((t) => t.id === issue.typeId)
-  const statusView = status && (
-    <span className={chips ? 'attr-chip attr-status' : 'attr attr-status'} data-category={status.category} data-testid="issue-status-readonly">
-      {!chips && <span className="attr-label">Status</span>}
-      <span className="attr-value">
+  const priority = issue.priority
+  const open = (which: Picker) => ({ open: picker === which, onOpenChange: (o: boolean) => setPicker(o ? which : null), align: chips ? ('start' as const) : ('end' as const) })
+  const trigger = (which: Picker, key: string, name: string, extra: Record<string, string | undefined> = {}) => ({
+    className: chips ? `attr-chip attr-${which}` : `attr attr-button attr-${which}`,
+    'aria-keyshortcuts': key,
+    'aria-label': `${capital(which)}: ${name}, change ${which}`,
+    'data-testid': `issue-${which}`,
+    ...extra,
+  })
+  // An attribute's label (sidebar only) and value.
+  const body = (label: string, value: ReactNode, faint = false) => (
+    <>
+      {!chips && <span className="attr-label">{label}</span>}
+      <span className={faint ? 'attr-value attr-faint' : 'attr-value'}>{value}</span>
+    </>
+  )
+  const view = (which: Picker, content: ReactNode, extra: Record<string, string | undefined> = {}) => (
+    <span className={chips ? `attr-chip attr-${which}` : `attr attr-${which}`} data-testid={`issue-${which}-readonly`} {...extra}>
+      {content}
+    </span>
+  )
+
+  const statusBody =
+    status &&
+    body(
+      'Status',
+      <>
         <span className="status-glyph">
           <StatusIcon category={status.category} label={null} />
         </span>
         {status.name}
-      </span>
-    </span>
-  )
-  const statusControl = !canEdit ? statusView : status && project.statuses && (
-    <StatusMenu statuses={project.statuses} current={issue.statusId} onChoose={onChoose} open={statusOpen} onOpenChange={setStatusOpen} align={chips ? 'start' : 'end'}
-      triggerProps={{ className: chips ? 'attr-chip attr-status' : 'attr attr-button attr-status', 'data-category': status.category, 'data-celebrate': celebrate ? '' : undefined, 'aria-keyshortcuts': 'S', 'aria-label': `Status: ${status.name}, change status`, 'data-testid': 'issue-status' }}
+      </>,
+    )
+  const statusControl = !status ? null : !canEdit || !project.statuses ? (
+    view('status', statusBody, { 'data-category': status.category })
+  ) : (
+    <StatusMenu
+      statuses={project.statuses}
+      current={issue.statusId}
+      onChoose={choose.status}
+      {...open('status')}
+      triggerProps={trigger('status', 'S', status.name, { 'data-category': status.category, 'data-celebrate': celebrate ? '' : undefined })}
     >
-        {!chips && <span className="attr-label">Status</span>}
-        <span className="attr-value">
-          <span className="status-glyph">
-            <StatusIcon category={status.category} label={null} />
-          </span>
-          {status.name}
-        </span>
+      {statusBody}
     </StatusMenu>
+  )
+
+  const typeName = type?.name ?? (chips ? 'No type' : '—')
+  const typeBody = body('Type', typeName)
+  const typeControl =
+    !canEdit || !project.types?.length ? (
+      view('type', typeBody)
+    ) : (
+      <PickerMenu
+        label="Type"
+        testId="type-menu"
+        options={orderTypes(project.types).map((t) => ({ value: t.id, name: t.name }))}
+        current={issue.typeId}
+        onChoose={choose.type}
+        {...open('type')}
+        triggerProps={trigger('type', 'T', typeName)}
+      >
+        {typeBody}
+      </PickerMenu>
+    )
+
+  const none = priority === 'none'
+  const priorityBody = body(
+    'Priority',
+    <>
+      <PriorityIcon priority={priority} label={null} />
+      {none ? (chips ? 'Priority: None' : 'None') : PRIORITY_NAME[priority]}
+    </>,
+    none,
+  )
+  const priorityControl = !canEdit ? (
+    view('priority', priorityBody)
+  ) : (
+    <PickerMenu
+      label="Priority"
+      testId="priority-menu"
+      options={PRIORITY_MENU.map((p) => ({ value: p, name: PRIORITY_NAME[p], icon: <PriorityIcon priority={p} label={null} /> }))}
+      current={priority}
+      onChoose={(p) => choose.priority(p as Priority)}
+      {...open('priority')}
+      triggerProps={trigger('priority', 'P', none ? 'None' : PRIORITY_NAME[priority])}
+    >
+      {priorityBody}
+    </PickerMenu>
+  )
+
+  const errorNote = error && (
+    <p className="row-note row-error" data-testid={`${error.field}-error`}>
+      {error.message}
+    </p>
   )
   if (chips) {
     return (
       <>
         <AttributeChips>
           {statusControl}
-          <span className="attr-chip">{type?.name ?? 'No type'}</span>
-          <span className="attr-chip attr-faint">Priority: None</span>
+          {typeControl}
+          {priorityControl}
           <span className="attr-chip attr-faint">Unassigned</span>
         </AttributeChips>
-        {statusError && (
-          <p className="row-note row-error" data-testid="status-error">
-            {statusError}
-          </p>
-        )}
+        {errorNote}
       </>
     )
   }
   return (
     <div className="attrs">
       {statusControl}
-      {canEdit && <p className="attr-hint" aria-hidden="true">
-        Click or press <kbd>S</kbd> to change
-      </p>}
-      {statusError && (
-        <p className="row-note row-error" data-testid="status-error">
-          {statusError}
+      {typeControl}
+      {priorityControl}
+      {canEdit && (
+        <p className="attr-hint" aria-hidden="true">
+          <span>Click or press</span> <kbd>S</kbd> <kbd>T</kbd> <kbd>P</kbd> <span>to change</span>
         </p>
       )}
-      <div className="attr">
-        <span className="attr-label">Type</span>
-        <span className="attr-value" data-testid="issue-type">
-          {type?.name ?? '—'}
-        </span>
-      </div>
-      <div className="attr">
-        <span className="attr-label">Priority</span>
-        <span className="attr-value attr-faint">None</span>
-      </div>
+      {errorNote}
       <div className="attr">
         <span className="attr-label">Assignee</span>
         <span className="attr-value attr-faint">Unassigned</span>

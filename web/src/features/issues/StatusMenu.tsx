@@ -1,9 +1,8 @@
-import { DropdownMenu } from 'radix-ui'
-import type { ComponentPropsWithoutRef, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { StatusJSON } from '../../data/client'
 import { orderStatuses } from '../../data/issues'
-import { CheckIcon } from '../../ui/icons'
 import { StatusIcon } from '../../ui/StatusIcon'
+import { PickerMenu, type PickerTriggerProps } from './PickerMenu'
 
 /**
  * The status picker (EXPERIENCE Menus): the project's statuses in list
@@ -27,33 +26,25 @@ export function StatusMenu({
   onOpenChange?: (open: boolean) => void
   children: ReactNode
   align?: 'start' | 'end'
-  triggerProps: ComponentPropsWithoutRef<typeof DropdownMenu.Trigger> & { 'data-category'?: string; 'data-celebrate'?: string; 'data-testid'?: string }
+  triggerProps: PickerTriggerProps
 }) {
   return (
-    <DropdownMenu.Root open={open} onOpenChange={onOpenChange}>
-      <DropdownMenu.Trigger {...triggerProps}>{children}</DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content className="menu status-menu" align={align} sideOffset={4} data-testid="status-menu">
-          <DropdownMenu.Label className="menu-label">Status</DropdownMenu.Label>
-          <DropdownMenu.RadioGroup
-            value={current}
-            onValueChange={(id) => {
-              const s = statuses.find((x) => x.id === id)
-              if (s && s.id !== current) onChoose(s)
-            }}
-          >
-            {orderStatuses(statuses).map((s) => (
-              <DropdownMenu.RadioItem key={s.id} value={s.id} className="menu-item status-item">
-                <StatusIcon category={s.category} label={null} />
-                <span>{s.name}</span>
-                <DropdownMenu.ItemIndicator className="status-item-check">
-                  <CheckIcon size={14} />
-                </DropdownMenu.ItemIndicator>
-              </DropdownMenu.RadioItem>
-            ))}
-          </DropdownMenu.RadioGroup>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <PickerMenu
+      label="Status"
+      testId="status-menu"
+      className="status-menu"
+      options={orderStatuses(statuses).map((s) => ({ value: s.id, name: s.name, icon: <StatusIcon category={s.category} label={null} /> }))}
+      current={current}
+      onChoose={(id) => {
+        const s = statuses.find((x) => x.id === id)
+        if (s) onChoose(s)
+      }}
+      open={open}
+      onOpenChange={onOpenChange}
+      align={align}
+      triggerProps={triggerProps}
+    >
+      {children}
+    </PickerMenu>
   )
 }

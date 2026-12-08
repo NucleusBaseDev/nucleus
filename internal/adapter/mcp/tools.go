@@ -43,6 +43,13 @@ func typed(kind, name, description string) param {
 func text(name, description string) param   { return typed("string", name, description) }
 func number(name, description string) param { return typed("integer", name, description) }
 
+// enum is a string argument limited to values.
+func enum(name, description string, values []string) param {
+	p := text(name, description)
+	p.schema["enum"] = values
+	return p
+}
+
 func required(p param) param {
 	p.required = true
 	return p

@@ -21,6 +21,7 @@ type NewIssue struct {
 	Title    string  `json:"title"`
 	Status   string  `json:"status,omitempty"` // a status name or id
 	Type     string  `json:"type,omitempty"`   // a type name or id
+	Priority string  `json:"priority,omitempty"`
 	Markdown *string `json:"markdown,omitempty"`
 }
 
@@ -131,7 +132,7 @@ func createIssues(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Create
 		id := derivedID(command, "issue/"+strconv.Itoa(i))
 		raw, err := pipeline.Sub(ctx, tx, CmdCreateIssue, CreateIssue{
 			orgCmd: orgCmd{OrgID: c.OrgID}, IssueID: id, ProjectID: c.ProjectID, Title: it.Title,
-			Status: it.Status, Type: it.Type, Markdown: it.Markdown,
+			Status: it.Status, Type: it.Type, Priority: it.Priority, Markdown: it.Markdown,
 		})
 		if err != nil {
 			e, ok := itemRefusal(err)

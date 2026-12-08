@@ -75,6 +75,21 @@ test('root adds a user; read-only reads without edit controls; writes are refuse
   // The server refuses the reader's write.
   await expect(cmd(reader.request, 'kb.RenamePage', { orgId, pageId: pid, name: 'Mine' }, base)).rejects.toThrow(/403/)
 
+  // FEN-36/37: the reader sees an issue's type and priority but can't change them.
+  const project = await cmd<{ id: string }>(page.request, 'issues.CreateProject', { orgId, projectId: uuidv7(), workspaceId: org.wsId, name: 'Shared work', keyPrefix: 'SHR' }, base)
+  const issue = await cmd<{ id: string; key: string }>(page.request, 'issues.CreateIssue', { orgId, issueId: uuidv7(), projectId: project.id, title: 'Ranked', type: 'Bug', priority: 'high' }, base)
+  await reader.goto(`${base}/o/${orgId}/issue/${issue.key}`)
+  await expect(reader.getByTestId('issue-priority-readonly')).toContainText('High', { timeout: 10_000 })
+  await expect(reader.getByTestId('issue-type-readonly')).toContainText('Bug')
+  await expect(reader.getByTestId('issue-priority')).toHaveCount(0)
+  await expect(reader.getByTestId('issue-type')).toHaveCount(0)
+  await reader.keyboard.press('p')
+  await reader.keyboard.press('t')
+  await expect(reader.getByTestId('priority-menu')).toHaveCount(0)
+  await expect(reader.getByTestId('type-menu')).toHaveCount(0)
+  await expect(cmd(reader.request, 'issues.SetPriority', { orgId, issueId: issue.id, priority: 'low' }, base)).rejects.toThrow(/403/)
+  await expect(cmd(reader.request, 'issues.SetType', { orgId, issueId: issue.id, type: 'Task' }, base)).rejects.toThrow(/403/)
+
   // Revoked: the next request no longer finds the organization.
   await cmd(page.request, 'org.RevokeRole', { orgId, userId: readerId, resourceKind: 'workspace', resourceId: org.wsId }, base)
   const after = await reader.request.get(`${base}/api/v1/orgs/${orgId}`)

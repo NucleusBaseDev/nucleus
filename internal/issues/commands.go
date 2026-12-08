@@ -28,6 +28,8 @@ func init() {
 	pipeline.Register(CmdCreateIssue, access.RoleEditor, createIssue)
 	pipeline.Register(CmdCreateIssues, access.RoleEditor, createIssues)
 	pipeline.Register(CmdSetStatus, access.RoleEditor, setStatus)
+	pipeline.Register(CmdSetType, access.RoleEditor, setType)
+	pipeline.Register(CmdSetPriority, access.RoleEditor, setPriority)
 	pipeline.Register(CmdSetTitle, access.RoleEditor, setTitle)
 	pipeline.Register(CmdUpdateDescription, access.RoleEditor, updateDescription)
 	pipeline.RegisterRevisions(KindProject, revisions{})
@@ -395,6 +397,7 @@ type CreateIssue struct {
 	// StatusID and TypeID.
 	Status      string          `json:"status,omitempty"`
 	Type        string          `json:"type,omitempty"`
+	Priority    string          `json:"priority,omitempty"` // "none" when empty
 	Description json.RawMessage `json:"description,omitempty"`
 	// Markdown is the description as Markdown, instead of Description.
 	Markdown *string `json:"markdown,omitempty"`
@@ -439,6 +442,12 @@ func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateI
 		return nil, invalid("status", "give status or statusId, not both")
 	case c.TypeID != "" && c.Type != "":
 		return nil, invalid("type", "give type or typeId, not both")
+	}
+	priority := PriorityNone
+	if c.Priority != "" {
+		if priority, err = namedPriority(c.Priority); err != nil {
+			return nil, err
+		}
 	}
 	description := emptyDoc
 	if !absent(c.Description) {
@@ -497,7 +506,7 @@ func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateI
 	t := now()
 	i := Issue{
 		ID: c.IssueID, ProjectID: pr.ID, Number: number, Title: title, StatusID: status.ID, TypeID: typeID,
-		Priority: PriorityNone, CreatedBy: a.UserID, CreatedAt: t, UpdatedAt: t,
+		Priority: priority, CreatedBy: a.UserID, CreatedAt: t, UpdatedAt: t,
 	}
 	if status.Category == CategoryDone {
 		i.DoneAt = &t
@@ -664,6 +673,107 @@ func setStatus(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetStatus
 	}
 	c.changed(KindIssue, i.ID)
 	return issueResult{i.ID}, nil
+}
+
+// ---- issues.SetType ---------------------------------------------------------
+
+// SetType moves an issue to another type of its project (BEN-21). It is a
+// field command: last write wins (AD-12).
+type SetType struct {
+	orgCmd
+	IssueID string `json:"issueId"`
+	TypeID  string `json:"typeId,omitempty"`
+	// Type names the type by name or id, instead of TypeID.
+	Type string `json:"type,omitempty"`
+}
+
+func (c *SetType) Action() string        { return CmdSetType }
+func (c *SetType) Target() access.Target { return c.target(KindIssue, c.IssueID) }
+
+func setType(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetType) (any, error) {
+	if err := checkID("issueId", c.IssueID); err != nil {
+		return nil, err
+	}
+	switch {
+	case c.TypeID != "" && c.Type != "":
+		return nil, invalid("type", "give type or typeId, not both")
+	case c.TypeID == "" && c.Type == "":
+		return nil, invalid("type", "give type or typeId")
+	}
+	p := port(tx)
+	i, err := liveIssue(ctx, p, c.IssueID)
+	if err != nil {
+		return nil, err
+	}
+	types, err := p.Types(ctx, i.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	var to string
+	if c.Type != "" {
+		to, err = namedType(types, c.Type)
+	} else {
+		to, err = pickType(types, c.TypeID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if to == i.TypeID {
+		return issueResult{i.ID}, nil
+	}
+	if err := p.SetType(ctx, i.ID, to); err != nil {
+		return nil, err
+	}
+	c.changed(KindIssue, i.ID)
+	return issueResult{i.ID}, nil
+}
+
+// ---- issues.SetPriority -----------------------------------------------------
+
+// SetPriority sets an issue's priority (BEN-20). It is a field command: last
+// write wins (AD-12).
+type SetPriority struct {
+	orgCmd
+	IssueID  string `json:"issueId"`
+	Priority string `json:"priority"`
+}
+
+func (c *SetPriority) Action() string        { return CmdSetPriority }
+func (c *SetPriority) Target() access.Target { return c.target(KindIssue, c.IssueID) }
+
+func setPriority(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetPriority) (any, error) {
+	if err := checkID("issueId", c.IssueID); err != nil {
+		return nil, err
+	}
+	to, err := namedPriority(c.Priority)
+	if err != nil {
+		return nil, err
+	}
+	p := port(tx)
+	i, err := liveIssue(ctx, p, c.IssueID)
+	if err != nil {
+		return nil, err
+	}
+	if to == i.Priority {
+		return issueResult{i.ID}, nil
+	}
+	if err := p.SetPriority(ctx, i.ID, to); err != nil {
+		return nil, err
+	}
+	c.changed(KindIssue, i.ID)
+	return issueResult{i.ID}, nil
+}
+
+// namedPriority is the priority named ref, compared as sameName does;
+// `validation` listing the valid ones otherwise.
+func namedPriority(ref string) (string, error) {
+	for _, v := range Priorities {
+		if sameName(ref, v) {
+			return v, nil
+		}
+	}
+	return "", invalid("priority", "priority %q is not one of %s", ref, strings.Join(Priorities, ", ")).
+		WithDetails(map[string]any{"reason": "priority", "valid": Priorities})
 }
 
 // ---- issues.SetTitle --------------------------------------------------------

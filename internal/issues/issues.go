@@ -23,6 +23,8 @@ const (
 	CmdCreateIssue       = "issues.CreateIssue"
 	CmdCreateIssues      = "issues.CreateIssues"
 	CmdSetStatus         = "issues.SetStatus"
+	CmdSetType           = "issues.SetType"
+	CmdSetPriority       = "issues.SetPriority"
 	CmdSetTitle          = "issues.SetTitle"
 	CmdUpdateDescription = "issues.UpdateDescription"
 )
@@ -44,8 +46,17 @@ const (
 // Categories lists the status categories in display order.
 var Categories = []string{CategoryBacklog, CategoryUnstarted, CategoryStarted, CategoryDone}
 
-// PriorityNone is the only priority in this story.
-const PriorityNone = "none"
+// Issue priorities (BEN-20). The schema's CHECK allows exactly these.
+const (
+	PriorityNone   = "none"
+	PriorityLow    = "low"
+	PriorityMedium = "medium"
+	PriorityHigh   = "high"
+	PriorityUrgent = "urgent"
+)
+
+// Priorities lists the priorities from lowest to highest.
+var Priorities = []string{PriorityNone, PriorityLow, PriorityMedium, PriorityHigh, PriorityUrgent}
 
 // Limits.
 const (
@@ -155,6 +166,8 @@ type Port interface {
 	// SetStatus sets the status; statusChangedAt and doneAt are stored as
 	// given (nil clears them).
 	SetStatus(ctx context.Context, id, statusID string, statusChangedAt, doneAt *time.Time) error
+	SetType(ctx context.Context, id, typeID string) error
+	SetPriority(ctx context.Context, id, priority string) error
 	SetDescription(ctx context.Context, id string, content json.RawMessage) error
 	// IssueIDByKey finds the live issue with the PREFIX-N key.
 	IssueIDByKey(ctx context.Context, key string) (string, bool, error)
