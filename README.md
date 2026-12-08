@@ -241,7 +241,7 @@ pass the public host in `X-Forwarded-Host`: `/mcp` keeps the MCP SDK's
 DNS-rebinding protection, which refuses a public `Host` on a loopback
 listener. The proxy must overwrite, not append to, client-supplied forwarding
 headers, and nothing else on the host may reach the
-backend port. `deploy/deploy.sh` keeps any extra lines, such as this one, that
+backend port. `dev deploy` keeps any extra lines, such as this one, that
 you add to `/etc/nucleus/nucleus.env`.
 
 A failed renewal is silent (no email is registered), so check the expiry from
@@ -259,13 +259,15 @@ echo | openssl s_client -connect nucleus.example.com:443 -servername nucleus.exa
 
 ### Deploy or update
 
-[`deploy/deploy.sh`](deploy/deploy.sh) cross-compiles a static
-`linux/amd64` binary locally, copies it over SSH, and installs or updates it.
-The target needs systemd and passwordless sudo; the script was written for
-Oracle Linux 9 with firewalld.
+`dev deploy` ([the dev tool](#dev-tool)) takes a backup, cross-compiles a
+static `linux/amd64` binary locally, copies it over SSH, and installs or
+updates it. The target needs systemd and passwordless sudo; the install step
+was written for Oracle Linux 9 with firewalld. The target comes from your
+local dev-tool configuration, never from the repository:
 
 ```sh
-NUCLEUS_SSH_OPTS="-i ~/.ssh/<key>" deploy/deploy.sh <user>@<host> nucleus.example.com
+scripts/dev.sh deploy                                         # macOS, Linux
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 deploy   # Windows
 ```
 
 It is safe to run again for every update. On the VM it:
@@ -275,7 +277,12 @@ It is safe to run again for every update. On the VM it:
   [`deploy/nucleus.service`](deploy/nucleus.service), and writes the domain to
   `/etc/nucleus/nucleus.env`;
 - opens the `http` and `https` services in firewalld;
-- enables and restarts the service, then checks `/healthz` over HTTPS.
+- keeps the previous binary as `/usr/local/bin/nucleus.prev`;
+- enables and restarts the service, then checks `/healthz` over HTTPS. If the
+  new binary does not come up, it puts the previous one back, restarts, and
+  reports the deploy as failed.
+
+It installs no packages on the VM.
 
 The service runs as `nucleus` with only `CAP_NET_BIND_SERVICE`, a read-only
 system (`ProtectSystem=strict`), data in `/var/lib/nucleus`, a 600 MiB Go
@@ -363,20 +370,18 @@ does not prevent repeated lockouts.
 ### Back up
 
 Backups are taken on request, while Nucleus keeps serving. From your own
-machine, run the helper with the SSH target and a local folder:
+machine, run the dev tool with a local folder (or set `NUCLEUS_BACKUP_DIR`):
 
 ```sh
-deploy/backup.sh <user>@<host> <backup-folder>                     # macOS, Linux
-powershell -ExecutionPolicy Bypass -File deploy\backup.ps1 <user>@<host> <backup-folder>   # Windows
+scripts/dev.sh backup [<backup-folder>]                                         # macOS, Linux
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 backup [<backup-folder>]   # Windows
 ```
 
-Extra SSH options (for example `-i <key>`) go in `NUCLEUS_SSH_OPTS`, as for
-`deploy.sh`. It is split on spaces, so no value may contain one; give a port
-as `-o Port=N`, not `-p`. The helper runs `nucleus backup` on the VM as the `nucleus` user
-into a fresh temporary folder, copies the set to
-`<backup-folder>/<YYYY-MM-DD_HH-MM-SS>/` (UTC), checks every file's SHA-256
-against the manifest, and always deletes the VM copy. It installs nothing on
-the VM and uses only `ssh`, `scp` and tools already there.
+It runs `nucleus backup` on the VM as the `nucleus` user into a fresh
+temporary folder, copies the set to `<backup-folder>/<YYYY-MM-DD_HH-MM-SS>/`
+(UTC), checks every file's SHA-256 against the manifest, and always deletes
+the VM copy. It installs nothing on the VM and uses only `ssh`, `scp` and
+tools already there. `dev deploy` takes one first, every time.
 
 On the host itself, `nucleus backup --data /var/lib/nucleus --out <folder>`
 (run as `sudo -u nucleus`, the data folder's owner) writes the same set and
@@ -433,7 +438,34 @@ Once the site checks out, remove both with `sudo rm -rf /var/lib/nucleus.old /tm
 | `make e2e` | Playwright against the binary from `make build`, in `desktop`, `phone-touch`, `firefox` and `webkit` projects (`E2E_PROJECTS="firefox" E2E_BROWSERS=firefox` picks some; CI runs one engine per job) |
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four on
-every push to `main` and every pull request.
+every push to `main` and every pull request, and the dev tool's tests on
+Linux, macOS and Windows.
+
+### Dev tool
+
+`tools/dev` is one Go program that people and coding agents (Claude Code,
+Codex) run the same way on every platform, through `scripts/dev.sh` or
+`scripts/dev.ps1`. Its output is short: one line per step, and only the tail
+of a failure, with full logs in `test-results/dev/`.
+
+| Command | Does |
+|---|---|
+| `dev check [--only …] [--skip …]` | The gates above in order (lint, unit, build, e2e): one PASS/FAIL line each |
+| `dev ship [--pr]` | Rebase on `origin/main`, `dev check`, then push to `main` or open a pull request; stops on a conflict with nothing changed |
+| `dev parallel --me <claimant> [--claims FILE]` | Whether another agent is working (other claims, worktrees, unmerged branches) |
+| `dev deploy` | Backup, build, upload, install, health check; rolls back on failure |
+| `dev backup [FOLDER]` | Online production backup, verified against its manifest |
+| `dev release-notes <from>..<to>` | The issue keys in a commit range |
+| `dev sync-skills [--check]` | Copy `.agents/skills/nucleus-*` to `.claude/skills/` (`make lint` checks it) |
+
+`deploy` and `backup` read `NUCLEUS_SSH` (`user@host`), `NUCLEUS_DOMAIN`,
+`NUCLEUS_SSH_KEY`, `NUCLEUS_SSH_OPTS` and `NUCLEUS_BACKUP_DIR` from the
+environment or from a local file of `KEY=value` lines: `NUCLEUS_DEV_CONFIG`,
+else `nucleus/dev.env` in the user configuration folder
+(`~/Library/Application Support` on macOS, `~/.config` on Linux,
+`%AppData%` on Windows). `NUCLEUS_SSH_OPTS` is split on spaces; give a port
+as `-o Port=N`. Exit codes: 0 done, 1 failed, 2 bad usage, 3 stopped with
+nothing changed.
 
 ## Architecture in one paragraph
 
@@ -454,7 +486,8 @@ internal/access/        permissions
 internal/store/sqlite/  instance and per-org SQLite files, migrations
 internal/archtest/      architecture conformance test
 web/                    React + TypeScript app (Vite, TanStack, Radix, Motion)
-deploy/                 systemd unit and VM deploy script
+deploy/                 systemd unit
+tools/dev/              dev tool: checks, ship, deploy, backup (scripts/dev.sh, dev.ps1)
 ```
 
 ## Design

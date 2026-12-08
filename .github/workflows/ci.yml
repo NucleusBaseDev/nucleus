@@ -46,6 +46,29 @@ jobs:
       - name: Build
         run: make build
 
+  # The dev tool (tools/dev) is what every agent runs on macOS, Linux and
+  # Windows, so its tests run on all three.
+  dev-tool:
+    name: dev tool (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Test
+        run: go test ./tools/dev/...
+
+      - name: Skills in step
+        run: go run ./tools/dev sync-skills --check
+
   # One job per engine: four browser projects on one runner took the whole
   # time limit and left timing checks starved of CPU.
   e2e:

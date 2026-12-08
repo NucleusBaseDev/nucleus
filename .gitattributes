@@ -1,0 +1,3 @@
+# The VM runs these with bash, which needs LF line endings.
+tools/dev/remote/*.sh text eol=lf
+scripts/dev.sh text eol=lf

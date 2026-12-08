@@ -1,4 +1,4 @@
-# Nucleus as a systemd service (installed by deploy/deploy.sh).
+# Nucleus as a systemd service (installed by `dev deploy`, tools/dev).
 # The domain comes from /etc/nucleus/nucleus.env (NUCLEUS_DOMAIN=...), so this
 # file holds nothing host-specific.
 [Unit]

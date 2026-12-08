@@ -1,0 +1,80 @@
+// Command dev is the Nucleus development tool (AIO-2): one cross-platform
+// program that every agent and person runs the same way, on macOS, Linux and
+// Windows, through scripts/dev.sh or scripts/dev.ps1.
+//
+// Its output is short on purpose: one line per step, and only the tail of a
+// failure, with the full log in test-results/dev/. Exit codes: 0 success,
+// 1 failure, 2 bad usage, 3 stopped before changing anything (a rebase
+// conflict, a dirty tree).
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+)
+
+const usage = `usage: dev <command> [flags]
+
+commands:
+  check          run the gates: lint, unit, build, e2e (--only, --skip, -v)
+  ship           rebase on origin/main, check, then push to main (--pr: open a PR)
+  parallel       report whether another agent holds a claim (--me, --claims)
+  deploy         backup, build, upload, restart, health check; rolls back on failure
+  backup         take an online backup of production into the backup folder
+  release-notes  list the issue keys in a commit range: release-notes <from>..<to>
+  sync-skills    copy .agents/skills/nucleus-* to the agents' folders (--check)
+
+Run "dev <command> -h" for a command's flags.`
+
+// errStopped is a refusal that changed nothing (exit 3).
+var errStopped = errors.New("stopped")
+
+// usageError is a bad command line (exit 2).
+type usageError struct{ msg string }
+
+func (e usageError) Error() string { return e.msg }
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
+		fmt.Fprintln(stdout, usage)
+		if len(args) == 0 {
+			return 2
+		}
+		return 0
+	}
+	commands := map[string]func([]string, io.Writer) error{
+		"check":         cmdCheck,
+		"ship":          cmdShip,
+		"parallel":      cmdParallel,
+		"deploy":        cmdDeploy,
+		"backup":        cmdBackup,
+		"release-notes": cmdReleaseNotes,
+		"sync-skills":   cmdSyncSkills,
+	}
+	fn, ok := commands[args[0]]
+	if !ok {
+		fmt.Fprintf(stderr, "dev: unknown command %q\n\n%s\n", args[0], usage)
+		return 2
+	}
+	err := fn(args[1:], stdout)
+	var ue usageError
+	switch {
+	case err == nil:
+		return 0
+	case errors.As(err, &ue):
+		fmt.Fprintf(stderr, "dev %s: %s\n", args[0], ue.msg)
+		return 2
+	case errors.Is(err, errStopped):
+		fmt.Fprintf(stderr, "dev %s: %v\n", args[0], err)
+		return 3
+	default:
+		fmt.Fprintf(stderr, "dev %s: %v\n", args[0], err)
+		return 1
+	}
+}

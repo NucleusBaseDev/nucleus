@@ -1,8 +1,6 @@
 package sqlite
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -13,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -594,46 +591,3 @@ func openWritable(p string) (*sql.DB, error) {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
-
-// The helper scripts read manifest.json without a JSON parser ("path" then
-// "sha256", one per line, unescaped) and expect a fixed set name.
-func TestManifestReadableByHelpers(t *testing.T) {
-	e := newBackupEnv(t)
-	e.populate()
-	set := mustBackup(t, e.dir, t.TempDir())
-	if !regexp.MustCompile(`^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$`).MatchString(filepath.Base(set)) {
-		t.Fatalf("set name %q does not match the helpers' pattern", filepath.Base(set))
-	}
-	man, err := ReadManifest(set)
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := os.ReadFile(filepath.Join(set, ManifestName))
-	if err != nil {
-		t.Fatal(err)
-	}
-	// What backup.sh's awk does: split on '"', field 4 is the value.
-	pathRe := regexp.MustCompile(`^ *"path": `)
-	shaRe := regexp.MustCompile(`^ *"sha256": `)
-	var got []ManifestFile
-	p := ""
-	sc := bufio.NewScanner(bytes.NewReader(raw))
-	for sc.Scan() {
-		line := sc.Text()
-		fields := strings.Split(line, `"`)
-		switch {
-		case pathRe.MatchString(line):
-			p = fields[3]
-		case shaRe.MatchString(line):
-			got = append(got, ManifestFile{Path: p, SHA256: fields[3]})
-		}
-	}
-	if len(got) != len(man.Files) {
-		t.Fatalf("helper parse found %d files, manifest has %d:\n%s", len(got), len(man.Files), raw)
-	}
-	for i, f := range man.Files {
-		if got[i].Path != f.Path || got[i].SHA256 != f.SHA256 {
-			t.Errorf("file %d: helper parse %+v, manifest %s %s", i, got[i], f.Path, f.SHA256)
-		}
-	}
-}
