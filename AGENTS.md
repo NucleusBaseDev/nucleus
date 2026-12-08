@@ -27,9 +27,12 @@ fails when the copies drift). BMAD skills are called only through the names in
   differs per client.
 - **Scripted steps go through the dev tool**: `scripts/dev.sh <command>`
   (Windows: `powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 <command>`).
-  Use `dev check` for the gates, `dev ship` to push, and `dev deploy` and
-  `dev backup` for production. Don't retype what a command already does. A
-  missing command is a gap: file an AIO issue.
+  Use `dev check` for the gates, `dev ship` to push, `dev ci` for CI, and
+  `dev deploy` and `dev backup` for production. Don't retype what a command
+  already does. A missing command is a gap: file an AIO issue.
+- **Read only what needs action**: the dev tool prints counts and failures,
+  never passing tests. Use `dev log`, `dev e2e` and `dev shots` instead of
+  reading whole logs, rerunning whole gates or writing temporary specs.
 - **Identity**: `scripts/dev.sh whoami --agent claude|codex` prints your
   attribution line (`Claude:<machine>`) and claim text
   (`Claude Code on <machine>, <branch>`).

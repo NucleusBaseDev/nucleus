@@ -1,0 +1,26 @@
+go: downloading go1.27.0 (darwin/arm64)
+{"ImportPath":"example.com/gofail/broken [example.com/gofail/broken.test]","Action":"build-output","Output":"# example.com/gofail/broken [example.com/gofail/broken.test]\n"}
+{"ImportPath":"example.com/gofail/broken [example.com/gofail/broken.test]","Action":"build-output","Output":"broken/b.go:3:12: undefined: undefined\n"}
+{"ImportPath":"example.com/gofail/broken [example.com/gofail/broken.test]","Action":"build-fail"}
+{"Time":"2026-12-08T21:49:21.104527+05:30","Action":"start","Package":"example.com/gofail"}
+{"Time":"2026-12-08T21:49:21.10467+05:30","Action":"start","Package":"example.com/gofail/broken"}
+{"Time":"2026-12-08T21:49:21.104691+05:30","Action":"output","Package":"example.com/gofail/broken","Output":"FAIL\texample.com/gofail/broken [build failed]\n","OutputType":"frame"}
+{"Time":"2026-12-08T21:49:21.10471+05:30","Action":"fail","Package":"example.com/gofail/broken","Elapsed":0,"FailedBuild":"example.com/gofail/broken [example.com/gofail/broken.test]"}
+{"Time":"2026-12-08T21:49:21.552741+05:30","Action":"run","Package":"example.com/gofail","Test":"TestOK"}
+{"Time":"2026-12-08T21:49:21.552829+05:30","Action":"output","Package":"example.com/gofail","Test":"TestOK","Output":"=== RUN   TestOK\n","OutputType":"frame"}
+{"Time":"2026-12-08T21:49:21.552861+05:30","Action":"output","Package":"example.com/gofail","Test":"TestOK","Output":"--- PASS: TestOK (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-08T21:49:21.552873+05:30","Action":"pass","Package":"example.com/gofail","Test":"TestOK","Elapsed":0}
+{"Time":"2026-12-08T21:49:21.552878+05:30","Action":"run","Package":"example.com/gofail","Test":"TestBad"}
+{"Time":"2026-12-08T21:49:21.552881+05:30","Action":"output","Package":"example.com/gofail","Test":"TestBad","Output":"=== RUN   TestBad\n","OutputType":"frame"}
+{"Time":"2026-12-08T21:49:21.552891+05:30","Action":"output","Package":"example.com/gofail","Test":"TestBad","Output":"    a_test.go:8: context line\n"}
+{"Time":"2026-12-08T21:49:21.552895+05:30","Action":"output","Package":"example.com/gofail","Test":"TestBad","Output":"    a_test.go:9: got 1, want 2\n","OutputType":"error"}
+{"Time":"2026-12-08T21:49:21.552899+05:30","Action":"output","Package":"example.com/gofail","Test":"TestBad","Output":"--- FAIL: TestBad (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-08T21:49:21.552902+05:30","Action":"fail","Package":"example.com/gofail","Test":"TestBad","Elapsed":0}
+{"Time":"2026-12-08T21:49:21.552905+05:30","Action":"run","Package":"example.com/gofail","Test":"TestSkip"}
+{"Time":"2026-12-08T21:49:21.552909+05:30","Action":"output","Package":"example.com/gofail","Test":"TestSkip","Output":"=== RUN   TestSkip\n","OutputType":"frame"}
+{"Time":"2026-12-08T21:49:21.552913+05:30","Action":"output","Package":"example.com/gofail","Test":"TestSkip","Output":"    a_test.go:12: not here\n"}
+{"Time":"2026-12-08T21:49:21.552917+05:30","Action":"output","Package":"example.com/gofail","Test":"TestSkip","Output":"--- SKIP: TestSkip (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-08T21:49:21.552921+05:30","Action":"skip","Package":"example.com/gofail","Test":"TestSkip","Elapsed":0}
+{"Time":"2026-12-08T21:49:21.55293+05:30","Action":"output","Package":"example.com/gofail","Output":"FAIL\n","OutputType":"frame"}
+{"Time":"2026-12-08T21:49:21.553265+05:30","Action":"output","Package":"example.com/gofail","Output":"FAIL\texample.com/gofail\t0.448s\n","OutputType":"frame"}
+{"Time":"2026-12-08T21:49:21.553279+05:30","Action":"fail","Package":"example.com/gofail","Elapsed":0.449}

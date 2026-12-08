@@ -1,0 +1,226 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func readTestdata(t *testing.T, name string) []byte {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+// testdata/playwright.json is a real report: one pass, one failure (with a
+// retry), one flaky test and one skipped test.
+func TestParsePlaywright(t *testing.T) {
+	s, err := parsePlaywright(readTestdata(t, "playwright.json"), "web/e2e/", "/repo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.counts != "e2e: 1 passed, 1 failed, 1 flaky, 1 skipped" {
+		t.Errorf("counts = %q", s.counts)
+	}
+	if len(s.failures) != 1 {
+		t.Fatalf("failures = %+v", s.failures)
+	}
+	f := s.failures[0]
+	if f.Title != "[desktop] web/e2e/sample.spec.ts:4 group › fails" {
+		t.Errorf("title = %q", f.Title)
+	}
+	brief := strings.Join(f.Brief, "\n")
+	if !strings.HasPrefix(brief, "Error: expect(received).toBe(expected)") || strings.Contains(brief, "\x1b[") ||
+		!strings.Contains(brief, "context: test-results/playwright/") || len(f.Brief) > briefLines+1 {
+		t.Errorf("brief:\n%s", brief)
+	}
+	if !strings.Contains(f.Detail, "--- attempt 2 (failed)") || strings.Contains(f.Detail, "trace.zip") {
+		t.Errorf("detail:\n%s", f.Detail)
+	}
+	if len(s.warnings) != 1 || s.warnings[0] != "flaky (passed on retry): [desktop] web/e2e/sample.spec.ts:5 group › flaky" {
+		t.Errorf("warnings = %q", s.warnings)
+	}
+	if _, err := parsePlaywright([]byte("not json"), "", ""); err == nil {
+		t.Error("bad report: want an error")
+	}
+}
+
+// testdata/gotest.json is real `go test -json` output: a passing, a failing
+// and a skipped test, and a package that doesn't build.
+func TestParseGoTest(t *testing.T) {
+	s, err := parseGoTest(readTestdata(t, "gotest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.counts != "go: 1 passed, 2 failed, 1 skipped" {
+		t.Errorf("counts = %q", s.counts)
+	}
+	if len(s.failures) != 2 {
+		t.Fatalf("failures = %+v", s.failures)
+	}
+	var titles, briefs []string
+	for _, f := range s.failures {
+		titles = append(titles, f.Title)
+		briefs = append(briefs, strings.Join(f.Brief, "|"))
+	}
+	if titles[0] != "example.com/gofail/broken (package)" || briefs[0] != "# example.com/gofail/broken [example.com/gofail/broken.test]|broken/b.go:3:12: undefined: undefined" {
+		t.Errorf("build failure: %q %q", titles[0], briefs[0])
+	}
+	if titles[1] != "example.com/gofail TestBad" || briefs[1] != "a_test.go:8: context line|a_test.go:9: got 1, want 2" {
+		t.Errorf("test failure: %q %q", titles[1], briefs[1])
+	}
+}
+
+func TestParseVitest(t *testing.T) {
+	raw := []byte(`{"numPassedTests":3,"numFailedTests":1,"numPendingTests":1,"numTodoTests":0,"testResults":[
+	 {"name":"/x/web/src/a.test.ts","status":"failed","message":"","assertionResults":[
+	  {"fullName":"a works","status":"passed","failureMessages":[]},
+	  {"fullName":"a breaks","status":"failed","failureMessages":["AssertionError: expected 1 to be 2\n    at a.test.ts:5:3"]}]},
+	 {"name":"/x/web/src/b.test.ts","status":"failed","message":"Failed to load ./missing","assertionResults":[]}]}`)
+	s, err := parseVitest(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.counts != "vitest: 3 passed, 1 failed, 1 skipped" || len(s.failures) != 2 {
+		t.Fatalf("summary = %+v", s)
+	}
+	if s.failures[0].Title != "web/src/a.test.ts › a breaks" || s.failures[0].Brief[0] != "AssertionError: expected 1 to be 2" {
+		t.Errorf("assertion failure = %+v", s.failures[0])
+	}
+	if s.failures[1].Title != "web/src/b.test.ts (file)" {
+		t.Errorf("file failure = %+v", s.failures[1])
+	}
+}
+
+func TestParseProblems(t *testing.T) {
+	var raw strings.Builder
+	raw.WriteString("src/a.ts(3,1): error TS2304: Cannot find name 'x'.\nsrc/b.css:2:1: Unexpected empty block [block-no-empty]\n\n2 problems\n")
+	for i := 0; i < 25; i++ {
+		raw.WriteString("src/c.tsx:9:1: `debugger` statement is not allowed [Error/eslint(no-debugger)]\n")
+	}
+	s := parseProblems("lint", []byte(raw.String()))
+	if s.counts != "lint: 27 problem(s) in 3 file(s)" {
+		t.Errorf("counts = %q", s.counts)
+	}
+	shown := 0
+	for _, f := range s.failures {
+		shown += len(f.Brief)
+	}
+	if shown != maxProblems || s.failures[0].Title != "src/a.ts" || len(s.warnings) != 1 || s.warnings[0] != "+7 more problem(s): see the log" {
+		t.Errorf("summary = %+v", s)
+	}
+	if parseProblems("lint", []byte("go: updates to go.mod needed\n")) != nil {
+		t.Error("no file:line lines: want nil, so the tail is shown")
+	}
+}
+
+func TestMergeAndClip(t *testing.T) {
+	got := merge([]failure{{Title: "a", Detail: "1"}, {Title: "b"}, {Title: "a", Detail: "2"}})
+	if len(got) != 2 || got[0].Title != "a (failed 2 times)" || got[0].Detail != "1\n2" {
+		t.Errorf("merge = %+v", got)
+	}
+	if c := clip(strings.Repeat("x", 300)); len([]rune(c)) != maxLine+1 {
+		t.Errorf("clip length = %d", len([]rune(c)))
+	}
+}
+
+func TestRunCheckSummaries(t *testing.T) {
+	root := t.TempDir()
+	report := func(s *summary) func(string, []byte) (*summary, error) {
+		return func(string, []byte) (*summary, error) { return s, nil }
+	}
+	tasks := map[string][]task{
+		"unit": {{label: "go test", run: func(string, io.Writer) error { return nil },
+			report: report(&summary{counts: "go: 5 passed"})}},
+		"e2e": {{label: "playwright", run: func(_ string, w io.Writer) error { io.WriteString(w, "noise\n"); return errors.New("exit status 1") },
+			report: report(&summary{counts: "e2e: 3 passed, 1 failed", warnings: []string{"flaky (passed on retry): [webkit] x"},
+				failures: []failure{{Title: "[firefox] web/e2e/a.spec.ts:4 t", Brief: []string{"Error: boom"}, Detail: "full boom"}}})}},
+	}
+	var out bytes.Buffer
+	logDir := filepath.Join(root, "logs")
+	err := runCheck(root, tasks, checkOptions{gates: []string{"unit", "e2e"}, tail: 5, logDir: logDir}, &out)
+	if err == nil {
+		t.Fatal("want a failure")
+	}
+	want := []string{
+		"PASS unit ",
+		"FAIL e2e ",
+		"  ✗ 1. [firefox] web/e2e/a.spec.ts:4 t",
+		"    | Error: boom",
+		"  full detail: dev log e2e --failure N",
+		"WARN e2e: flaky (passed on retry): [webkit] x",
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != len(want) {
+		t.Fatalf("output:\n%s", out.String())
+	}
+	for i, w := range want {
+		if !strings.HasPrefix(lines[i], w) {
+			t.Errorf("line %d = %q, want prefix %q", i, lines[i], w)
+		}
+	}
+	if !strings.Contains(lines[0], "go: 5 passed") || !strings.Contains(lines[1], "e2e: 3 passed, 1 failed  log: logs/e2e.log") || strings.Contains(out.String(), "noise") {
+		t.Errorf("output:\n%s", out.String())
+	}
+
+	var logOut bytes.Buffer
+	if err := printFailures(logDir, "e2e", 1, &logOut); err != nil || logOut.String() != "1. [firefox] web/e2e/a.spec.ts:4 t\nfull boom\n" {
+		t.Errorf("dev log --failure 1 = %q, %v", logOut.String(), err)
+	}
+	if err := printFailures(logDir, "e2e", 2, &logOut); err == nil {
+		t.Error("--failure 2 of 1: want an error")
+	}
+
+	// Flaky only: the gate passes with a warning, and the old failures go.
+	tasks["e2e"][0].run = func(string, io.Writer) error { return nil }
+	out.Reset()
+	if err := runCheck(root, tasks, checkOptions{gates: []string{"e2e"}, tail: 5, logDir: logDir}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(out.String(), "check: PASS with 1 warning(s): file or update an issue for each flaky test\n") {
+		t.Errorf("output:\n%s", out.String())
+	}
+	logOut.Reset()
+	if err := printFailures(logDir, "e2e", 0, &logOut); err != nil || !strings.HasPrefix(logOut.String(), "no failures recorded for e2e") {
+		t.Errorf("after a pass: %q, %v", logOut.String(), err)
+	}
+}
+
+func TestDescribeRun(t *testing.T) {
+	at := func(m int) time.Time { return time.Date(2026, 12, 8, 15, m, 0, 0, time.UTC) }
+	run := ciRun{ID: 7, Status: "completed", Conclusion: "failure", Jobs: []ciJob{
+		{ID: 1, Name: "check", Status: "completed", Conclusion: "success", StartedAt: at(0), CompletedAt: at(1)},
+		{ID: 2, Name: "e2e (webkit)", Status: "completed", Conclusion: "cancelled", StartedAt: at(0), CompletedAt: at(30)},
+		{ID: 3, Name: "e2e (firefox)", Status: "completed", Conclusion: "failure", StartedAt: at(0), CompletedAt: at(6)},
+	}}
+	got := describeRun(run, map[string]int{"e2e (webkit)": 7}, map[int64][]string{3: {"1 failed"}})
+	want := []string{
+		"ci: failure, run 7: 1 of 3 jobs passed",
+		"  ✗ e2e (firefox): failure after 6m",
+		"    | 1 failed",
+		"  ✗ e2e (webkit): cancelled after 30m (usually 7m: likely a stuck runner; dev ci --rerun-failed)",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestFailureLines(t *testing.T) {
+	log := "e2e (firefox)\tPlaywright\t2026-12-08T15:40:00.1Z Running 788 tests\n" +
+		"e2e (firefox)\tPlaywright\t2026-12-08T15:45:00.1Z   1) [firefox] › a.spec.ts:4 › t\n" +
+		"e2e (firefox)\tPlaywright\t2026-12-08T15:45:00.2Z     Error: expect(received).toBe(expected)\n" +
+		"e2e (firefox)\tPlaywright\t2026-12-08T15:45:01.0Z   1 failed\n" +
+		"e2e (firefox)\tPlaywright\t2026-12-08T15:45:01.1Z ##[error]Process completed with exit code 1.\n"
+	got := failureLines(log, 2)
+	if strings.Join(got, "|") != "1 failed|##[error]Process completed with exit code 1." {
+		t.Errorf("failureLines = %q", got)
+	}
+}

@@ -1,0 +1,315 @@
+{
+ "suites": [
+  {
+   "title": "sample.spec.ts",
+   "file": "sample.spec.ts",
+   "column": 0,
+   "line": 0,
+   "specs": [],
+   "suites": [
+    {
+     "title": "group",
+     "file": "sample.spec.ts",
+     "line": 2,
+     "column": 6,
+     "specs": [
+      {
+       "title": "passes",
+       "ok": true,
+       "tags": [],
+       "tests": [
+        {
+         "timeout": 30000,
+         "annotations": [],
+         "expectedStatus": "passed",
+         "projectId": "desktop",
+         "projectName": "desktop",
+         "results": [
+          {
+           "workerIndex": 0,
+           "parallelIndex": 0,
+           "status": "passed",
+           "duration": 2,
+           "errors": [],
+           "stdout": [],
+           "stderr": [],
+           "retry": 0,
+           "startTime": "2026-12-08T16:18:51.632Z",
+           "annotations": [],
+           "attachments": []
+          }
+         ],
+         "status": "expected"
+        }
+       ],
+       "id": "b92766bcf73bd5c029a8-67a164655d79706d99e3",
+       "file": "sample.spec.ts",
+       "line": 3,
+       "column": 3
+      },
+      {
+       "title": "fails",
+       "ok": false,
+       "tags": [],
+       "tests": [
+        {
+         "timeout": 30000,
+         "annotations": [],
+         "expectedStatus": "passed",
+         "projectId": "desktop",
+         "projectName": "desktop",
+         "results": [
+          {
+           "workerIndex": 0,
+           "parallelIndex": 0,
+           "status": "failed",
+           "duration": 79,
+           "error": {
+            "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 2\u001b[39m\n\n\u001b[32m- nope\u001b[39m\n\u001b[31m+ {\"status\":\"ok\"}\u001b[39m\n\u001b[31m+\u001b[39m",
+            "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 2\u001b[39m\n\n\u001b[32m- nope\u001b[39m\n\u001b[31m+ {\"status\":\"ok\"}\u001b[39m\n\u001b[31m+\u001b[39m\n    at /repo/web/.dev/sample.spec.ts:4:107",
+            "location": {
+             "file": "/repo/web/.dev/sample.spec.ts",
+             "column": 107,
+             "line": 4
+            },
+            "snippet": " \u001b[90m 2 |\u001b[39m test\u001b[33m.\u001b[39mdescribe(\u001b[32m'group'\u001b[39m\u001b[33m,\u001b[39m () \u001b[33m=>\u001b[39m {\n \u001b[90m 3 |\u001b[39m   test(\u001b[32m'passes'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m () \u001b[33m=>\u001b[39m { expect(\u001b[35m1\u001b[39m)\u001b[33m.\u001b[39mtoBe(\u001b[35m1\u001b[39m) })\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 4 |\u001b[39m   test(\u001b[32m'fails'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m ({ page }) \u001b[33m=>\u001b[39m { \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgoto(\u001b[32m'/healthz'\u001b[39m)\u001b[33m;\u001b[39m expect(\u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mtextContent(\u001b[32m'body'\u001b[39m))\u001b[33m.\u001b[39mtoBe(\u001b[32m'nope'\u001b[39m) })\n \u001b[90m   |\u001b[39m                                                                                                           \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 5 |\u001b[39m   test(\u001b[32m'flaky'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m ({}\u001b[33m,\u001b[39m info) \u001b[33m=>\u001b[39m { expect(info\u001b[33m.\u001b[39mretry)\u001b[33m.\u001b[39mtoBe(\u001b[35m1\u001b[39m) })\n \u001b[90m 6 |\u001b[39m   test\u001b[33m.\u001b[39mskip(\u001b[32m'skipped'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m () \u001b[33m=>\u001b[39m {})\n \u001b[90m 7 |\u001b[39m })"
+           },
+           "errors": [
+            {
+             "location": {
+              "file": "/repo/web/.dev/sample.spec.ts",
+              "column": 107,
+              "line": 4
+             },
+             "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 2\u001b[39m\n\n\u001b[32m- nope\u001b[39m\n\u001b[31m+ {\"status\":\"ok\"}\u001b[39m\n\u001b[31m+\u001b[39m\n\n  2 | test.describe('group', () => {\n  3 |   test('passes', async () => { expect(1).toBe(1) })\n> 4 |   test('fails', async ({ page }) => { await page.goto('/healthz'); expect(await page.textContent('body')).toBe('nope') })\n    |                                                                                                           ^\n  5 |   test('flaky', async ({}, info) => { expect(info.retry).toBe(1) })\n  6 |   test.skip('skipped', async () => {})\n  7 | })\n    at /repo/web/.dev/sample.spec.ts:4:107"
+            }
+           ],
+           "stdout": [],
+           "stderr": [],
+           "retry": 0,
+           "startTime": "2026-12-08T16:18:51.649Z",
+           "annotations": [],
+           "attachments": [
+            {
+             "name": "error-context",
+             "contentType": "text/markdown",
+             "path": "/repo/test-results/playwright/sample-group-fails-desktop/error-context.md"
+            },
+            {
+             "name": "trace",
+             "contentType": "application/zip",
+             "path": "/repo/test-results/playwright/sample-group-fails-desktop/trace.zip"
+            }
+           ],
+           "errorLocation": {
+            "file": "/repo/web/.dev/sample.spec.ts",
+            "column": 107,
+            "line": 4
+           }
+          },
+          {
+           "workerIndex": 1,
+           "parallelIndex": 0,
+           "status": "failed",
+           "duration": 83,
+           "error": {
+            "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 2\u001b[39m\n\n\u001b[32m- nope\u001b[39m\n\u001b[31m+ {\"status\":\"ok\"}\u001b[39m\n\u001b[31m+\u001b[39m",
+            "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 2\u001b[39m\n\n\u001b[32m- nope\u001b[39m\n\u001b[31m+ {\"status\":\"ok\"}\u001b[39m\n\u001b[31m+\u001b[39m\n    at /repo/web/.dev/sample.spec.ts:4:107",
+            "location": {
+             "file": "/repo/web/.dev/sample.spec.ts",
+             "column": 107,
+             "line": 4
+            },
+            "snippet": " \u001b[90m 2 |\u001b[39m test\u001b[33m.\u001b[39mdescribe(\u001b[32m'group'\u001b[39m\u001b[33m,\u001b[39m () \u001b[33m=>\u001b[39m {\n \u001b[90m 3 |\u001b[39m   test(\u001b[32m'passes'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m () \u001b[33m=>\u001b[39m { expect(\u001b[35m1\u001b[39m)\u001b[33m.\u001b[39mtoBe(\u001b[35m1\u001b[39m) })\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 4 |\u001b[39m   test(\u001b[32m'fails'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m ({ page }) \u001b[33m=>\u001b[39m { \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgoto(\u001b[32m'/healthz'\u001b[39m)\u001b[33m;\u001b[39m expect(\u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mtextContent(\u001b[32m'body'\u001b[39m))\u001b[33m.\u001b[39mtoBe(\u001b[32m'nope'\u001b[39m) })\n \u001b[90m   |\u001b[39m                                                                                                           \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 5 |\u001b[39m   test(\u001b[32m'flaky'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m ({}\u001b[33m,\u001b[39m info) \u001b[33m=>\u001b[39m { expect(info\u001b[33m.\u001b[39mretry)\u001b[33m.\u001b[39mtoBe(\u001b[35m1\u001b[39m) })\n \u001b[90m 6 |\u001b[39m   test\u001b[33m.\u001b[39mskip(\u001b[32m'skipped'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m () \u001b[33m=>\u001b[39m {})\n \u001b[90m 7 |\u001b[39m })"
+           },
+           "errors": [
+            {
+             "location": {
+              "file": "/repo/web/.dev/sample.spec.ts",
+              "column": 107,
+              "line": 4
+             },
+             "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 2\u001b[39m\n\n\u001b[32m- nope\u001b[39m\n\u001b[31m+ {\"status\":\"ok\"}\u001b[39m\n\u001b[31m+\u001b[39m\n\n  2 | test.describe('group', () => {\n  3 |   test('passes', async () => { expect(1).toBe(1) })\n> 4 |   test('fails', async ({ page }) => { await page.goto('/healthz'); expect(await page.textContent('body')).toBe('nope') })\n    |                                                                                                           ^\n  5 |   test('flaky', async ({}, info) => { expect(info.retry).toBe(1) })\n  6 |   test.skip('skipped', async () => {})\n  7 | })\n    at /repo/web/.dev/sample.spec.ts:4:107"
+            }
+           ],
+           "stdout": [],
+           "stderr": [],
+           "retry": 1,
+           "startTime": "2026-12-08T16:18:52.058Z",
+           "annotations": [],
+           "attachments": [
+            {
+             "name": "error-context",
+             "contentType": "text/markdown",
+             "path": "/repo/test-results/playwright/sample-group-fails-desktop-retry1/error-context.md"
+            },
+            {
+             "name": "trace",
+             "contentType": "application/zip",
+             "path": "/repo/test-results/playwright/sample-group-fails-desktop-retry1/trace.zip"
+            }
+           ],
+           "errorLocation": {
+            "file": "/repo/web/.dev/sample.spec.ts",
+            "column": 107,
+            "line": 4
+           }
+          }
+         ],
+         "status": "unexpected"
+        }
+       ],
+       "id": "b92766bcf73bd5c029a8-126548b2b683c66861bd",
+       "file": "sample.spec.ts",
+       "line": 4,
+       "column": 3
+      },
+      {
+       "title": "flaky",
+       "ok": true,
+       "tags": [],
+       "tests": [
+        {
+         "timeout": 30000,
+         "annotations": [],
+         "expectedStatus": "passed",
+         "projectId": "desktop",
+         "projectName": "desktop",
+         "results": [
+          {
+           "workerIndex": 2,
+           "parallelIndex": 0,
+           "status": "failed",
+           "duration": 2,
+           "error": {
+            "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m1\u001b[39m\nReceived: \u001b[31m0\u001b[39m",
+            "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m1\u001b[39m\nReceived: \u001b[31m0\u001b[39m\n    at /repo/web/.dev/sample.spec.ts:5:58",
+            "location": {
+             "file": "/repo/web/.dev/sample.spec.ts",
+             "column": 58,
+             "line": 5
+            },
+            "snippet": " \u001b[90m 3 |\u001b[39m   test(\u001b[32m'passes'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m () \u001b[33m=>\u001b[39m { expect(\u001b[35m1\u001b[39m)\u001b[33m.\u001b[39mtoBe(\u001b[35m1\u001b[39m) })\n \u001b[90m 4 |\u001b[39m   test(\u001b[32m'fails'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m ({ page }) \u001b[33m=>\u001b[39m { \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgoto(\u001b[32m'/healthz'\u001b[39m)\u001b[33m;\u001b[39m expect(\u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mtextContent(\u001b[32m'body'\u001b[39m))\u001b[33m.\u001b[39mtoBe(\u001b[32m'nope'\u001b[39m) })\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 5 |\u001b[39m   test(\u001b[32m'flaky'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m ({}\u001b[33m,\u001b[39m info) \u001b[33m=>\u001b[39m { expect(info\u001b[33m.\u001b[39mretry)\u001b[33m.\u001b[39mtoBe(\u001b[35m1\u001b[39m) })\n \u001b[90m   |\u001b[39m                                                          \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 6 |\u001b[39m   test\u001b[33m.\u001b[39mskip(\u001b[32m'skipped'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m () \u001b[33m=>\u001b[39m {})\n \u001b[90m 7 |\u001b[39m })\n \u001b[90m 8 |\u001b[39m"
+           },
+           "errors": [
+            {
+             "location": {
+              "file": "/repo/web/.dev/sample.spec.ts",
+              "column": 58,
+              "line": 5
+             },
+             "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m1\u001b[39m\nReceived: \u001b[31m0\u001b[39m\n\n  3 |   test('passes', async () => { expect(1).toBe(1) })\n  4 |   test('fails', async ({ page }) => { await page.goto('/healthz'); expect(await page.textContent('body')).toBe('nope') })\n> 5 |   test('flaky', async ({}, info) => { expect(info.retry).toBe(1) })\n    |                                                          ^\n  6 |   test.skip('skipped', async () => {})\n  7 | })\n  8 |\n    at /repo/web/.dev/sample.spec.ts:5:58"
+            }
+           ],
+           "stdout": [],
+           "stderr": [],
+           "retry": 0,
+           "startTime": "2026-12-08T16:18:52.472Z",
+           "annotations": [],
+           "attachments": [
+            {
+             "name": "error-context",
+             "contentType": "text/markdown",
+             "path": "/repo/test-results/playwright/sample-group-flaky-desktop/error-context.md"
+            },
+            {
+             "name": "trace",
+             "contentType": "application/zip",
+             "path": "/repo/test-results/playwright/sample-group-flaky-desktop/trace.zip"
+            }
+           ],
+           "errorLocation": {
+            "file": "/repo/web/.dev/sample.spec.ts",
+            "column": 58,
+            "line": 5
+           }
+          },
+          {
+           "workerIndex": 3,
+           "parallelIndex": 0,
+           "status": "passed",
+           "duration": 2,
+           "errors": [],
+           "stdout": [],
+           "stderr": [],
+           "retry": 1,
+           "startTime": "2026-12-08T16:18:52.711Z",
+           "annotations": [],
+           "attachments": []
+          }
+         ],
+         "status": "flaky"
+        }
+       ],
+       "id": "b92766bcf73bd5c029a8-141330a66c24e4f1cf24",
+       "file": "sample.spec.ts",
+       "line": 5,
+       "column": 3
+      },
+      {
+       "title": "skipped",
+       "ok": true,
+       "tags": [],
+       "tests": [
+        {
+         "timeout": 30000,
+         "annotations": [
+          {
+           "type": "skip",
+           "location": {
+            "file": "/repo/web/.dev/sample.spec.ts",
+            "line": 6,
+            "column": 8
+           }
+          }
+         ],
+         "expectedStatus": "skipped",
+         "projectId": "desktop",
+         "projectName": "desktop",
+         "results": [
+          {
+           "workerIndex": 3,
+           "parallelIndex": 0,
+           "status": "skipped",
+           "duration": 0,
+           "errors": [],
+           "stdout": [],
+           "stderr": [],
+           "retry": 0,
+           "startTime": "2026-12-08T16:18:52.728Z",
+           "annotations": [
+            {
+             "type": "skip",
+             "location": {
+              "file": "/repo/web/.dev/sample.spec.ts",
+              "line": 6,
+              "column": 8
+             }
+            }
+           ],
+           "attachments": []
+          }
+         ],
+         "status": "skipped"
+        }
+       ],
+       "id": "b92766bcf73bd5c029a8-11fb30c47be2c9297b0c",
+       "file": "sample.spec.ts",
+       "line": 6,
+       "column": 8
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "errors": [],
+ "stats": {
+  "startTime": "2026-12-08T16:18:51.239Z",
+  "duration": 1494.384,
+  "expected": 1,
+  "skipped": 1,
+  "unexpected": 1,
+  "flaky": 1
+ }
+}

@@ -19,6 +19,10 @@ const usage = `usage: dev <command> [flags]
 
 commands:
   check          run the gates: lint, unit, build, e2e (--only, --skip, -v)
+  e2e            run some browser tests: e2e [--project P] [--repeat N] [--failed] [spec[:line]]
+  log            list the last run's failures of a gate, or print one: log <gate> [--failure N]
+  ci             report the CI run for HEAD (--wait, --rerun-failed)
+  shots          take design-pass screenshots (--screens, --themes, --viewports)
   ship           rebase on origin/main, check, then push to main (--pr: open a PR)
   parallel       report whether another agent holds a claim (--me, --claims)
   deploy         backup, build, upload, restart, health check; rolls back on failure
@@ -51,6 +55,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	commands := map[string]func([]string, io.Writer) error{
 		"check":         cmdCheck,
+		"e2e":           cmdE2E,
+		"log":           cmdLog,
+		"ci":            cmdCI,
+		"shots":         cmdShots,
 		"ship":          cmdShip,
 		"parallel":      cmdParallel,
 		"deploy":        cmdDeploy,

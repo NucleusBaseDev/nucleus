@@ -66,7 +66,10 @@ Always:
   `DESIGN.md` and `EXPERIENCE.md` for UI, the architecture doc for structure,
   and KB process pages through `nucleus-kb`.
 - UI work keeps the `DESIGN.md` tokens and gets a design pass on placement
-  with screenshots (desktop and phone, light and dark) before shipping.
+  before shipping: `scripts/dev.sh check --only build`, then
+  `scripts/dev.sh shots` (options `--screens`, `--themes`, `--viewports`)
+  prints screenshot paths. View only the ones the change affects. Never
+  write a temporary spec for screenshots.
 - Make every change in the batch before running the full gates.
 - Something outside the batch: file it with `nucleus-issue` (Backlog). Don't
   fix it silently.
@@ -74,10 +77,16 @@ Always:
 ## 6. Check
 
 1. `issue_set_status` → **Review**.
-2. `scripts/dev.sh check`. On FAIL, read the tail (full log in
-   `test-results/dev/<gate>.log`), fix, and rerun until every gate passes.
-   A test that fails only intermittently and has nothing to do with the
-   batch: rerun once, and file it as a bug if it passes.
+2. `scripts/dev.sh check`. It prints one line per gate with counts, and for
+   a failing gate only its failures. Don't read the gate logs whole:
+   - `scripts/dev.sh log <gate>` lists the failures; `--failure N` prints
+     one in full.
+   - Rerun just what failed with `scripts/dev.sh e2e --failed`, or one test
+     with `scripts/dev.sh e2e web/e2e/<spec>:<line> --project <p> --repeat 5`.
+   - Fix and rerun until every gate passes.
+   - `WARN … flaky (passed on retry)` doesn't fail the check: file a bug
+     for each flaky test with `nucleus-issue`, or update its existing issue,
+     and mention it in Outcome.
 3. Review your own diff once for correctness before shipping; for a larger
    change that skipped `bmad-build`, use the **code review** skill.
 
@@ -99,14 +108,19 @@ Always:
    `scripts/dev.sh ship --pr --footer "<attribution>"` (parallel).
    - Exit 3 on a rebase conflict: nothing was changed. Ask the owner.
    - Exit 1: a gate failed after the rebase; fix and ship again.
+3. `scripts/dev.sh ci --wait` reports the CI run for the pushed commit. A
+   job cancelled far beyond its usual time is a stuck runner:
+   `scripts/dev.sh ci --rerun-failed --wait`. A real failure: fix it in a
+   follow-up commit, as part of this batch.
 
 ## 8. Close
 
 For each issue:
 
 1. Tick the acceptance criteria that are met (`issue_update_description`).
-2. Remove the claim line. Write `## Outcome`: the commit or PR, the tests run
-   with their counts, anything skipped and why, and "Not deployed".
+2. Remove the claim line. Write `## Outcome`: the commit or PR, the counts
+   from `dev check`, the CI result, flaky tests and anything skipped and
+   why, and "Not deployed".
 3. `issue_set_status` → **Done**.
 4. Lasting decisions: `nucleus-kb` (ADR). Process changes: update the KB
    pages.

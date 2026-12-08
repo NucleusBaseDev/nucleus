@@ -10,3 +10,7 @@ node_modules/
 *.db
 *.db-wal
 *.db-shm
+
+# Written by the dev tool (dev shots); never committed.
+/web/.dev/
+/web/.dev-*.config.ts

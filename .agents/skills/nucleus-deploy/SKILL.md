@@ -14,7 +14,7 @@ rollback and backup".
 
 1. The work is shipped: `git status` is clean and `HEAD` equals
    `origin/main` (`git fetch` first). If not, ship first (`nucleus-fix`).
-2. CI on that commit is green (`gh run list --limit 1`), or the owner accepts
+2. CI on that commit is green (`scripts/dev.sh ci`), or the owner accepts
    deploying without it.
 3. The previous deploy's version is in the newest page of the KB
    **Release notes** folder.

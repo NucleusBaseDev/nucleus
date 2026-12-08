@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -16,10 +17,47 @@ import (
 // gateNames is the fixed order of the gates.
 var gateNames = []string{"lint", "unit", "build", "e2e"}
 
-// task is one action of a gate; it writes its output to w.
+// task is one action of a gate; it writes its output to w. report, when
+// set, reduces what the runner reported to a summary (counts, failures,
+// warnings); without it a failure shows the tail of the output.
 type task struct {
-	label string
-	run   func(root string, w io.Writer) error
+	label  string
+	run    func(root string, w io.Writer) error
+	report func(root string, raw []byte) (*summary, error)
+}
+
+// problems summarises a linter or compiler that prints file:line lines.
+func (t task) problems(name string) task {
+	t.report = func(_ string, raw []byte) (*summary, error) { return parseProblems(name, raw), nil }
+	return t
+}
+
+// reportFile reads a runner's JSON report from test-results/dev/<name>.
+func reportFile(name string, parse func(raw []byte, root string) (*summary, error)) func(string, []byte) (*summary, error) {
+	return func(root string, _ []byte) (*summary, error) {
+		raw, err := os.ReadFile(filepath.Join(root, "test-results", "dev", name))
+		if err != nil {
+			return nil, err
+		}
+		return parse(raw, root)
+	}
+}
+
+// e2eTask runs Playwright with the JSON reporter and one retry, so a test
+// that passes on retry is reported flaky rather than failing the gate.
+func e2eTask(args ...string) task {
+	s := step{dir: "web", name: "npx", args: append([]string{"playwright", "test", "--reporter=json"}, args...)}
+	return task{
+		label: s.String(),
+		run: func(root string, w io.Writer) error {
+			s.env = []string{"PLAYWRIGHT_JSON_OUTPUT_NAME=" + filepath.Join(root, "test-results", "dev", "e2e.json")}
+			_ = os.Remove(filepath.Join(root, "test-results", "dev", "e2e.json"))
+			return s.exec(root, w)
+		},
+		report: reportFile("e2e.json", func(raw []byte, root string) (*summary, error) {
+			return parsePlaywright(raw, "web/e2e/", root)
+		}),
+	}
 }
 
 // command is a task that runs a program in dir (relative to the root).
@@ -37,17 +75,23 @@ func gateTasks(goos string) map[string][]task {
 		"lint": {
 			deps,
 			command("", "go", "mod", "tidy", "-diff"),
-			command("", "go", "vet", "./..."),
+			command("", "go", "vet", "./...").problems("go vet"),
 			{label: "gofmt -l cmd internal tools", run: gofmtClean},
 			{label: "dev sync-skills --check", run: func(root string, w io.Writer) error { return syncSkills(root, true, w) }},
-			command("web", "npx", "oxlint", "--deny-warnings"),
-			command("web", "npx", "stylelint", "src/**/*.css"),
-			command("web", "npm", "run", "typecheck"),
+			command("web", "npx", "oxlint", "--deny-warnings", "--format=unix").problems("oxlint"),
+			command("web", "npx", "stylelint", "--formatter=unix", "src/**/*.css").problems("stylelint"),
+			command("web", "npx", "tsc", "--noEmit", "--pretty", "false", "-p", "tsconfig.app.json").problems("typecheck"),
+			command("web", "npx", "tsc", "--noEmit", "--pretty", "false", "-p", "tsconfig.node.json").problems("typecheck"),
 		},
 		"unit": {
 			deps,
-			command("", "go", "test", "./..."),
-			command("web", "npm", "test"),
+			{label: "go test -json ./...", run: step{name: "go", args: []string{"test", "-json", "./..."}}.exec,
+				report: func(_ string, raw []byte) (*summary, error) { return parseGoTest(raw) }},
+			{label: "vitest run", run: func(root string, w io.Writer) error {
+				out := filepath.Join(root, "test-results", "dev", "vitest.json")
+				_ = os.Remove(out)
+				return step{dir: "web", name: "npx", args: []string{"vitest", "run", "--reporter=json", "--outputFile=" + out}}.exec(root, w)
+			}, report: reportFile("vitest.json", func(raw []byte, _ string) (*summary, error) { return parseVitest(raw) })},
 		},
 		"build": {
 			deps,
@@ -56,14 +100,9 @@ func gateTasks(goos string) map[string][]task {
 		},
 		"e2e": {
 			deps,
-			{label: bin + " exists", run: func(root string, _ io.Writer) error {
-				if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(bin))); err != nil {
-					return fmt.Errorf("%s missing: run the build gate first", bin)
-				}
-				return nil
-			}},
+			{label: bin + " exists", run: needBinary(bin)},
 			command("web", "npx", "playwright", "install", "chromium", "firefox", "webkit"),
-			command("web", "npx", "playwright", "test"),
+			e2eTask("--retries=1"),
 		},
 	}
 }
@@ -190,55 +229,143 @@ func pickGates(only, skip string) ([]string, error) {
 	return gates, nil
 }
 
-// runCheck runs the gates in order and prints one line each. A gate stops at
-// its first failing task; e2e is skipped when build failed. Every gate's full
-// output goes to <logDir>/<gate>.log.
+// maxShown is how many failures of one gate are printed; the rest are
+// listed by `dev log`.
+const maxShown = 10
+
+// runCheck runs the gates in order and prints one line each: counts, never
+// passing tests one by one. A failing gate lists its failures briefly (or
+// the tail of the output when the runner has no report). Flaky tests and
+// similar warnings don't fail a gate but are listed at the end. A gate stops
+// at its first failing task; e2e is skipped when build failed. Every gate's
+// full output goes to <logDir>/<gate>.log, its failures to
+// <logDir>/<gate>.failures.json for `dev log`.
 func runCheck(root string, tasks map[string][]task, o checkOptions, out io.Writer) error {
 	if err := os.MkdirAll(o.logDir, 0o755); err != nil {
 		return err
 	}
-	var failed []string
+	var failed, warnings []string
 	for _, gate := range o.gates {
 		if gate == "e2e" && slices.Contains(failed, "build") {
 			fmt.Fprintln(out, "SKIP e2e (build failed)")
 			failed = append(failed, "e2e")
 			continue
 		}
-		logPath := filepath.Join(o.logDir, gate+".log")
-		var buf bytes.Buffer
-		var w io.Writer = &buf
-		if o.verbose {
-			w = io.MultiWriter(&buf, out)
+		res := runGate(root, gate, tasks[gate], o, out)
+		if err := os.WriteFile(filepath.Join(o.logDir, gate+".log"), res.log, 0o644); err != nil {
+			return err
 		}
-		start := time.Now()
-		var err error
-		for _, t := range tasks[gate] {
-			fmt.Fprintf(w, "$ %s\n", t.label)
-			if err = t.run(root, w); err != nil {
-				fmt.Fprintf(w, "FAILED: %s: %v\n", t.label, err)
-				break
-			}
+		if err := saveFailures(o.logDir, gate, res.failures); err != nil {
+			return err
 		}
-		took := time.Since(start).Round(100 * time.Millisecond)
-		if werr := os.WriteFile(logPath, buf.Bytes(), 0o644); werr != nil {
-			return werr
+		for _, w := range res.warnings {
+			warnings = append(warnings, gate+": "+w)
 		}
-		rel, _ := filepath.Rel(root, logPath)
-		if err == nil {
-			fmt.Fprintf(out, "PASS %s %s\n", gate, took)
+		counts := ""
+		if len(res.counts) > 0 {
+			counts = "  " + strings.Join(res.counts, "; ")
+		}
+		if res.err == nil {
+			fmt.Fprintf(out, "PASS %s %s%s\n", gate, res.took, counts)
 			continue
 		}
 		failed = append(failed, gate)
-		fmt.Fprintf(out, "FAIL %s %s  log: %s\n", gate, took, filepath.ToSlash(rel))
-		if !o.verbose {
-			for _, line := range tail(buf.Bytes(), o.tail) {
+		fmt.Fprintf(out, "FAIL %s %s%s  log: %s\n", gate, res.took, counts, filepath.ToSlash(relPath(filepath.Join(o.logDir, gate+".log"), root)))
+		if o.verbose {
+			continue
+		}
+		if len(res.failures) == 0 {
+			for _, line := range tail(res.lastOutput, o.tail) {
 				fmt.Fprintln(out, "  | "+line)
 			}
+			continue
 		}
+		for i, f := range res.failures {
+			if i == maxShown {
+				fmt.Fprintf(out, "  … %d more: dev log %s\n", len(res.failures)-maxShown, gate)
+				break
+			}
+			fmt.Fprintf(out, "  ✗ %d. %s\n", i+1, f.Title)
+			for _, line := range f.Brief {
+				fmt.Fprintln(out, "    | "+line)
+			}
+		}
+		fmt.Fprintf(out, "  full detail: dev log %s --failure N\n", gate)
+	}
+	for _, w := range warnings {
+		fmt.Fprintln(out, "WARN "+w)
 	}
 	if len(failed) > 0 {
 		return fmt.Errorf("FAIL (%s)", strings.Join(failed, ", "))
 	}
+	if len(warnings) > 0 {
+		fmt.Fprintf(out, "check: PASS with %d warning(s): file or update an issue for each flaky test\n", len(warnings))
+		return nil
+	}
 	fmt.Fprintln(out, "check: PASS")
 	return nil
+}
+
+type gateResult struct {
+	took       time.Duration
+	err        error
+	log        []byte
+	lastOutput []byte // the output of the last task run, for a tail
+	counts     []string
+	failures   []failure
+	warnings   []string
+}
+
+func runGate(root, gate string, tasks []task, o checkOptions, out io.Writer) gateResult {
+	var res gateResult
+	var buf bytes.Buffer
+	start := time.Now()
+	for _, t := range tasks {
+		var own bytes.Buffer
+		var w io.Writer = io.MultiWriter(&buf, &own)
+		if o.verbose {
+			w = io.MultiWriter(&buf, &own, out)
+		}
+		fmt.Fprintf(&buf, "$ %s\n", t.label)
+		res.err = t.run(root, w)
+		res.lastOutput = own.Bytes()
+		if t.report != nil {
+			if s, rerr := t.report(root, own.Bytes()); rerr == nil && s != nil {
+				res.counts = append(res.counts, s.counts)
+				res.warnings = append(res.warnings, s.warnings...)
+				if res.err != nil {
+					res.failures = append(res.failures, s.failures...)
+				}
+			} else if rerr != nil {
+				fmt.Fprintf(&buf, "(no summary: %v)\n", rerr)
+			}
+		}
+		if res.err != nil {
+			fmt.Fprintf(&buf, "FAILED: %s: %v\n", t.label, res.err)
+			if len(res.failures) == 0 {
+				res.lastOutput = append(res.lastOutput, []byte(fmt.Sprintf("FAILED: %s: %v\n", t.label, res.err))...)
+			}
+			break
+		}
+	}
+	res.took = time.Since(start).Round(100 * time.Millisecond)
+	res.log = buf.Bytes()
+	return res
+}
+
+// saveFailures writes a gate's failures for `dev log`; a passing gate
+// clears the file.
+func saveFailures(logDir, gate string, failures []failure) error {
+	p := filepath.Join(logDir, gate+".failures.json")
+	if len(failures) == 0 {
+		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	raw, err := json.MarshalIndent(failures, "", " ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(p, raw, 0o644)
 }

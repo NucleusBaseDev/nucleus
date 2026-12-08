@@ -1,0 +1,207 @@
+package main
+
+import (
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// --- dev e2e: a subset of the browser tests, same summary as check ---
+
+func cmdE2E(args []string, out io.Writer) error {
+	fs := newFlags("e2e", "e2e [--project P,Q] [--repeat N] [--retries N] [--failed] [spec[:line] ...]", out)
+	projects := fs.String("project", "", "comma-separated Playwright projects (default: all)")
+	repeat := fs.Int("repeat", 0, "run each test N times")
+	retries := fs.Int("retries", 0, "retries for a failing test (0: report every failure)")
+	failed := fs.Bool("failed", false, "rerun only the tests that failed last time")
+	if err := parse(fs, args); err != nil {
+		return helpOK(err)
+	}
+	root, err := repoRoot()
+	if err != nil {
+		return err
+	}
+	pw := []string{"--retries=" + strconv.Itoa(*retries)}
+	for _, p := range strings.Split(*projects, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			pw = append(pw, "--project="+p)
+		}
+	}
+	if *repeat > 1 {
+		pw = append(pw, "--repeat-each="+strconv.Itoa(*repeat))
+	}
+	if *failed {
+		pw = append(pw, "--last-failed")
+	}
+	for _, spec := range fs.Args() {
+		pw = append(pw, strings.TrimPrefix(filepath.ToSlash(spec), "web/"))
+	}
+	bin := "bin/" + exe("nucleus", runtime.GOOS)
+	tasks := map[string][]task{"e2e": {
+		{label: "npm ci (when web/package-lock.json changed)", run: webDeps},
+		{label: bin + " exists", run: needBinary(bin)},
+		e2eTask(pw...),
+	}}
+	return runCheck(root, tasks, checkOptions{gates: []string{"e2e"}, tail: 30, logDir: filepath.Join(root, "test-results", "dev")}, out)
+}
+
+func needBinary(bin string) func(string, io.Writer) error {
+	return func(root string, _ io.Writer) error {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(bin))); err != nil {
+			return fmt.Errorf("%s missing: run dev check --only build first", bin)
+		}
+		return nil
+	}
+}
+
+// --- dev log: one failure's full detail from the last run ---
+
+func cmdLog(args []string, out io.Writer) error {
+	fs := newFlags("log", "log <gate> [--failure N]", out)
+	n := fs.Int("failure", 0, "print failure N in full (default: list them)")
+	if err := parse(fs, args); err != nil {
+		return helpOK(err)
+	}
+	if fs.NArg() != 1 || !slices.Contains(gateNames, fs.Arg(0)) {
+		return usageError{"want one gate: " + strings.Join(gateNames, ", ")}
+	}
+	root, err := repoRoot()
+	if err != nil {
+		return err
+	}
+	return printFailures(filepath.Join(root, "test-results", "dev"), fs.Arg(0), *n, out)
+}
+
+func printFailures(logDir, gate string, n int, out io.Writer) error {
+	raw, err := os.ReadFile(filepath.Join(logDir, gate+".failures.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		fmt.Fprintf(out, "no failures recorded for %s (full output: %s)\n", gate, filepath.ToSlash(filepath.Join("test-results", "dev", gate+".log")))
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var failures []failure
+	if err := json.Unmarshal(raw, &failures); err != nil {
+		return err
+	}
+	if n == 0 {
+		for i, f := range failures {
+			fmt.Fprintf(out, "%d. %s\n", i+1, f.Title)
+		}
+		return nil
+	}
+	if n < 1 || n > len(failures) {
+		return usageError{fmt.Sprintf("--failure must be 1 to %d", len(failures))}
+	}
+	f := failures[n-1]
+	fmt.Fprintf(out, "%d. %s\n%s\n", n, f.Title, strings.TrimRight(f.Detail, "\n"))
+	return nil
+}
+
+// --- dev shots: design-pass screenshots without a spec in the repo ---
+
+var (
+	//go:embed shots/shots.spec.ts
+	shotsSpec string
+	//go:embed shots/shots.config.ts
+	shotsConfig string
+)
+
+var (
+	shotScreens   = []string{"home", "list", "issue", "page"}
+	shotThemes    = []string{"light", "dark"}
+	shotViewports = []string{"desktop", "phone"}
+)
+
+func cmdShots(args []string, out io.Writer) error {
+	fs := newFlags("shots", "shots [--screens home,list,issue,page] [--themes light,dark] [--viewports desktop,phone]", out)
+	screens := fs.String("screens", strings.Join(shotScreens, ","), "screens to capture")
+	themes := fs.String("themes", strings.Join(shotThemes, ","), "colour schemes")
+	viewports := fs.String("viewports", strings.Join(shotViewports, ","), "viewport sizes")
+	if err := parse(fs, args); err != nil {
+		return helpOK(err)
+	}
+	pick := func(flag, val string, allowed []string) ([]string, error) {
+		var got []string
+		for _, v := range strings.Split(val, ",") {
+			if v = strings.TrimSpace(v); v == "" {
+				continue
+			}
+			if !slices.Contains(allowed, v) {
+				return nil, usageError{fmt.Sprintf("--%s: unknown %q (choose from %s)", flag, v, strings.Join(allowed, ", "))}
+			}
+			got = append(got, v)
+		}
+		if len(got) == 0 {
+			return nil, usageError{"--" + flag + " is empty"}
+		}
+		return got, nil
+	}
+	opts := map[string]any{}
+	var err error
+	if opts["screens"], err = pick("screens", *screens, shotScreens); err != nil {
+		return err
+	}
+	if opts["themes"], err = pick("themes", *themes, shotThemes); err != nil {
+		return err
+	}
+	if opts["viewports"], err = pick("viewports", *viewports, shotViewports); err != nil {
+		return err
+	}
+	root, err := repoRoot()
+	if err != nil {
+		return err
+	}
+	shotDir := filepath.Join(root, "test-results", "dev", "shots")
+	if err := os.RemoveAll(shotDir); err != nil {
+		return err
+	}
+	opts["out"] = filepath.ToSlash(shotDir)
+	optJSON, _ := json.Marshal(opts)
+
+	// The spec and config go where Node resolves web/node_modules and the
+	// real config's relative paths; both paths are ignored by git.
+	web := filepath.Join(root, "web")
+	if err := os.MkdirAll(filepath.Join(web, ".dev"), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(web, ".dev", "shots.spec.ts"), []byte(shotsSpec), 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(web, ".dev-shots.config.ts"), []byte(shotsConfig), 0o644); err != nil {
+		return err
+	}
+	bin := "bin/" + exe("nucleus", runtime.GOOS)
+	s := step{dir: "web", name: "npx", args: []string{"playwright", "test", "-c", ".dev-shots.config.ts"}, env: []string{"NUCLEUS_SHOTS=" + string(optJSON)}}
+	tasks := map[string][]task{"shots": {
+		{label: "npm ci (when web/package-lock.json changed)", run: webDeps},
+		{label: bin + " exists", run: needBinary(bin)},
+		{label: s.String(), run: s.exec},
+	}}
+	res := runGate(root, "shots", tasks["shots"], checkOptions{tail: 30}, out)
+	_ = os.WriteFile(filepath.Join(root, "test-results", "dev", "shots.log"), res.log, 0o644)
+	if res.err != nil {
+		for _, line := range tail(res.lastOutput, 20) {
+			fmt.Fprintln(out, "  | "+line)
+		}
+		return fmt.Errorf("screenshots failed (log: test-results/dev/shots.log): %w", res.err)
+	}
+	n := 0
+	for _, line := range strings.Split(string(res.log), "\n") {
+		if p, ok := strings.CutPrefix(strings.TrimSpace(line), "SHOT "); ok {
+			fmt.Fprintln(out, filepath.FromSlash(p))
+			n++
+		}
+	}
+	fmt.Fprintf(out, "shots: %d screenshot(s); view only the ones you need\n", n)
+	return nil
+}
