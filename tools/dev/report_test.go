@@ -122,6 +122,36 @@ func TestParseProblems(t *testing.T) {
 	}
 }
 
+func TestUseAccount(t *testing.T) {
+	env := map[string]string{}
+	getenv := func(k string) string { return env[k] }
+	setenv := func(k, v string) error { env[k] = v; return nil }
+	asked := ""
+	token := func(u string) (string, error) {
+		asked = u
+		if u == "me" {
+			return "tok", nil
+		}
+		return "", errors.New("no token")
+	}
+	if err := useAccount("", getenv, setenv, token); err != nil || asked != "" || env["GH_TOKEN"] != "" {
+		t.Errorf("unset: asked %q, env %v, err %v", asked, env, err)
+	}
+	if err := useAccount("me", getenv, setenv, token); err != nil || env["GH_TOKEN"] != "tok" {
+		t.Errorf("set: env %v, err %v", env, err)
+	}
+	asked = ""
+	if err := useAccount("me", getenv, setenv, token); err != nil || asked != "" {
+		t.Errorf("GH_TOKEN already set: asked %q, err %v", asked, err)
+	}
+	delete(env, "GH_TOKEN")
+	err := useAccount("other", getenv, setenv, token)
+	var usage usageError
+	if !errors.As(err, &usage) || !strings.Contains(err.Error(), "gh auth login") || env["GH_TOKEN"] != "" {
+		t.Errorf("not signed in: %v, env %v", err, env)
+	}
+}
+
 func TestParseMixed(t *testing.T) {
 	fs := newFlags("e2e", "", io.Discard)
 	project := fs.String("project", "", "")

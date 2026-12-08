@@ -17,6 +17,9 @@ func cmdShip(args []string, out io.Writer) error {
 	if err := parse(fs, args); err != nil {
 		return helpOK(err)
 	}
+	if err := githubAccount(); err != nil {
+		return err
+	}
 	root, err := repoRoot()
 	if err != nil {
 		return err
