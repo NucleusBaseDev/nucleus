@@ -79,18 +79,23 @@ func cmdCI(args []string, out io.Writer) error {
 			return nil
 		}
 		time.Sleep(max(*every, time.Second)) // let the run leave "completed"
-		if run, err = viewRun(root, run.ID); err != nil {
-			return err
-		}
+		run.Status = "requested"
 	}
-	for *wait && run.Status != "completed" {
+	for misses := 0; *wait && run.Status != "completed"; {
 		if time.Now().After(deadline) {
 			return fmt.Errorf("run %d still %s after %s", run.ID, run.Status, *timeout)
 		}
 		time.Sleep(max(*every, time.Second))
-		if run, err = viewRun(root, run.ID); err != nil {
-			return err
+		next, err := viewRun(root, run.ID)
+		if err != nil {
+			// GitHub's API answers 502 now and then; only a run of
+			// errors ends the wait.
+			if misses++; misses == 5 {
+				return err
+			}
+			continue
 		}
+		run, misses = next, 0
 	}
 	return reportRun(root, run, out)
 }
