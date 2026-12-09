@@ -32,7 +32,7 @@ The app frame is inset by `{spacing.frame-margin}`; **floating rail** on the lef
 
 Rail, top to bottom (`mockups/key-today.html` §1–2):
 
-1. **Header:** mark + NUCLEUS wordmark, bigger and centered on its own row; below it the **org pill** (organization switcher) across the rail width, so long organization names stay readable (FEN-43).
+1. **Header:** mark + NUCLEUS wordmark, large and left-aligned on its own row; below it the **org dropdown** (organization switcher) across the rail width, built like the project dropdown, so long organization names stay readable (FEN-43).
 2. **Workspace card:** current workspace as a hero card; opens the workspace switcher.
 3. **Project dropdown:** current project; lists only this workspace's projects, ends with "New project" (shows the palette color it will get). On Today it shows the last-opened project without the active highlight.
 4. **Always visible:** Today (count) · Search (`⌘K`) · Activity.
@@ -138,7 +138,7 @@ Behavioral rules. Visual specs live in `DESIGN.md` → Components under the same
 
 | Component | Behavioral rules |
 |---|---|
-| Org pill | Opens the organization switcher menu. Lists only organizations the user is a member of (root is never listed as a member, FR-12). "New organization" appears only for users with the create-organization permission (FR-11) [ASSUMPTION: hidden, not disabled]. Switching organizations lands on Today. |
+| Org pill | Opens the organization switcher menu, laid out like the project menu (tile, name, a check on the current organization). Lists only organizations the user is a member of (root is never listed as a member, FR-12). "New organization" appears only for users with the create-organization permission (FR-11) [ASSUMPTION: hidden, not disabled]. Switching organizations lands on Today. |
 | Workspace card | Opens the workspace switcher: this organization's workspaces, current one checked, "New workspace" for org admins. Switching lands on Today [ASSUMPTION]. Workspace shortcuts `⌘⇧1`, `⌘⇧2`… (never `⌘1`, which belongs to the browser) [ASSUMPTION]. |
 | Project dropdown | Opens the project list for the current workspace; current project checked; "New project" (workspace admins) previews the auto-assigned palette color and asks name + key prefix (FR-15). Choosing a project opens its default view (Board, unless the project setting says otherwise). Project rows are separated by one spacing step, so hover and current-row backgrounds never touch. |
 | Nav item (Today / Search / Activity / Trash / Settings) | Always visible; active state follows the current surface (`aria-current="page"`). Today shows a count of its issues. |

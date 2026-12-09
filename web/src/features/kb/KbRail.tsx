@@ -8,7 +8,7 @@ import { signOut, useOrgs, useSession } from '../../data/queries'
 import { useActiveTokenCount } from '../../data/tokens'
 import { announce } from '../../ui/announce'
 import { requestHeadingFocus } from '../../ui/focus'
-import { ChevronDownIcon, ChevronRightIcon, KeyIcon, MoonIcon, PlusIcon, SignOutIcon, SunIcon } from '../../ui/icons'
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, KeyIcon, MoonIcon, PlusIcon, SignOutIcon, SunIcon } from '../../ui/icons'
 import { Lockup } from '../../ui/Logo'
 import { readThemeChoice, resolveTheme, setThemeChoice } from '../../ui/theme'
 import { ProjectDropdown } from '../issues/ProjectDropdown'
@@ -16,7 +16,7 @@ import { useKbActions, useKbContext } from './context'
 import { KbTree } from './KbTree'
 import { updateTreeUi, useTreeUi } from './treeUi'
 
-/** The floating rail (DESIGN Frame & navigation): centered lockup, org pill below it, workspace card, Knowledge with the tree, footer. */
+/** The floating rail (DESIGN Frame & navigation): left-aligned lockup, org dropdown below it, workspace card, Knowledge with the tree, footer. */
 export function KbRail() {
   const { orgId, org, ws } = useKbContext()
   const scope = { workspaceId: ws.id, kbId: ws.kbId }
@@ -34,9 +34,9 @@ export function KbRail() {
     <>
       <div className="rail-head">
         <span className="brand">
-          <Lockup size={28} />
+          <Lockup size={36} />
         </span>
-        <OrgPill name={org.name} />
+        <OrgPill orgId={orgId} name={org.name} />
       </div>
 
       <div className="ws-card" data-testid="workspace-card">
@@ -120,36 +120,59 @@ export function KbRail() {
   )
 }
 
-function OrgPill({ name }: { name: string }) {
+/** The organization dropdown, built like the project dropdown: tile, name and chevron on a soft card; its menu lists the user's organizations, current one checked. */
+function OrgPill({ orgId, name }: { orgId: string; name: string }) {
   const orgs = useOrgs()
   const session = useSession()
+  const root = !!session.data?.user?.root
+  const orgList = orgs.data ?? []
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger className="org-pill" aria-label={`Organization: ${name}, switch organization`} data-testid="org-pill">
-        <span className="org-av" aria-hidden="true">
-          {[...name.trim()][0]?.toUpperCase()}
-        </span>
+        <OrgTile name={name} />
         <span className="org-name">{name}</span>
         <ChevronDownIcon size={12} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className="menu" align="start" sideOffset={4}>
+        <DropdownMenu.Content className="menu project-menu" align="start" sideOffset={4} collisionPadding={8}>
           <DropdownMenu.Label className="menu-label">Organizations</DropdownMenu.Label>
-          {(orgs.data ?? []).map((o) => (
-            <DropdownMenu.Item key={o.id} className="menu-item" asChild>
-              <Link to="/o/$orgId" params={{ orgId: o.id }} aria-current={o.name === name ? 'true' : undefined}>
-                {o.name}
+          <div className="project-menu-list">
+            {orgList.map((o) => (
+              <DropdownMenu.Item key={o.id} className="menu-item project-item" asChild>
+                <Link to="/o/$orgId" params={{ orgId: o.id }} aria-current={o.id === orgId ? 'true' : undefined}>
+                  <OrgTile name={o.name} size={18} />
+                  <span className="project-item-name">{o.name}</span>
+                  {o.id === orgId && (
+                    <span className="project-item-check">
+                      <CheckIcon size={14} />
+                    </span>
+                  )}
+                </Link>
+              </DropdownMenu.Item>
+            ))}
+          </div>
+          {root && orgList.length > 0 && <DropdownMenu.Separator className="menu-sep" />}
+          {root && (
+            <DropdownMenu.Item className="menu-item project-item" asChild>
+              <Link to="/new-org">
+                <OrgTile name="" size={18} dashed />
+                <span className="project-item-name">New organization</span>
+                <PlusIcon size={14} />
               </Link>
-            </DropdownMenu.Item>
-          ))}
-          {session.data?.user?.root && (
-            <DropdownMenu.Item className="menu-item" asChild>
-              <Link to="/new-org">New organization</Link>
             </DropdownMenu.Item>
           )}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+  )
+}
+
+/** An organization's tile: its initial on the accent wash, the project tile's shape; dashed for "New organization". */
+function OrgTile({ name, size = 22, dashed = false }: { name: string; size?: number; dashed?: boolean }) {
+  return (
+    <span className="org-tile" data-dashed={dashed || undefined} style={{ width: size, height: size, fontSize: Math.round(size * 0.5) }} aria-hidden="true">
+      {dashed ? null : [...name.trim()][0]?.toUpperCase()}
+    </span>
   )
 }
 
