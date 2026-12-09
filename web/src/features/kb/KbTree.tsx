@@ -8,6 +8,7 @@ import { useCan } from '../../data/access'
 import { useKb, useKbVersion, type TreeModel, type TreeNode } from '../../data/kbHooks'
 import { announce } from '../../ui/announce'
 import { useCappedField } from '../../ui/useCappedField'
+import { popoverOpen } from '../../ui/shortcuts'
 import { ChevronDownIcon, ChevronRightIcon, FolderIcon, FolderOpenIcon, MoreIcon, PageIcon } from '../../ui/icons'
 import { useKbActions, useKbContext } from './context'
 import { MoveDialog } from './MoveDialog'
@@ -76,6 +77,62 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
     const rect = el.getBoundingClientRect()
     setTooltip({ name, left: Math.max(8, Math.min(rect.right + 8, window.innerWidth - 248)), top: Math.max(8, Math.min(rect.top, window.innerHeight - 100)) })
   }
+  const [pageTip, setPageTip] = useState<{ id: string; name: string; left: number; top: number } | null>(null)
+  const pageTipTriggers = useRef<{ focus: HTMLElement | null; pointer: HTMLElement | null; preferred: 'focus' | 'pointer'; tip: boolean; dismissed: string | null }>({ focus: null, pointer: null, preferred: 'focus', tip: false, dismissed: null })
+  const pageTipTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const refreshPageTip = () => {
+    clearTimeout(pageTipTimer.current)
+    const triggers = pageTipTriggers.current
+    const focused = host.current?.contains(document.activeElement) ? document.activeElement as HTMLElement : null
+    const focusedName = focused?.dataset.kind === 'page' ? focused.querySelector<HTMLElement>('.tree-name') : null
+    const focusedClipped = focusedName && focusedName.scrollWidth > focusedName.clientWidth
+    const tipId = document.querySelector<HTMLElement>('.tree-page-tooltip')?.dataset.pageId
+    if (triggers.tip && !(triggers.preferred === 'focus' && focusedClipped && focused?.dataset.id !== tipId)) return
+    if (triggers.dismissed && triggers.pointer?.dataset.id !== triggers.dismissed && focused?.dataset.id !== triggers.dismissed) triggers.dismissed = null
+    const candidates = triggers.preferred === 'focus' ? [focused, triggers.pointer] : [triggers.pointer, focused]
+    const el = candidates.find((item) => {
+      const name = item?.querySelector<HTMLElement>('.tree-name')
+      return item?.isConnected && item.dataset.kind === 'page' && name && name.scrollWidth > name.clientWidth
+    })
+    if (!el) {
+      triggers.dismissed = null
+      pageTipTimer.current = setTimeout(() => setPageTip(null), 150)
+      return
+    }
+    const id = el.dataset.id!
+    if (triggers.dismissed === id) { setPageTip(null); return }
+    const name = el.getAttribute('aria-label')!
+    const rect = el.getBoundingClientRect()
+    pageTipTimer.current = setTimeout(() => setPageTip({ id, name, left: Math.max(8, Math.min(rect.right + 8, window.innerWidth - 248)), top: Math.max(8, Math.min(rect.top, window.innerHeight - 100)) }), 300)
+  }
+  useEffect(() => {
+    const dismiss = (e: globalThis.KeyboardEvent) => {
+      const tip = document.querySelector<HTMLElement>('.tree-page-tooltip')
+      if (e.key !== 'Escape' || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || !tip || popoverOpen(e.target) || document.querySelector('[role="listbox"]')) return
+      e.preventDefault()
+      e.stopPropagation()
+      const triggers = pageTipTriggers.current
+      triggers.dismissed = tip.dataset.pageId ?? null
+      triggers.tip = false
+      clearTimeout(pageTipTimer.current)
+      setPageTip(null)
+    }
+    const hide = () => { clearTimeout(pageTipTimer.current); pageTipTriggers.current.tip = false; setPageTip(null); refreshPageTip() }
+    window.addEventListener('keydown', dismiss, true)
+    window.addEventListener('scroll', hide, true)
+    window.addEventListener('resize', hide)
+    return () => { clearTimeout(pageTipTimer.current); window.removeEventListener('keydown', dismiss, true); window.removeEventListener('scroll', hide, true); window.removeEventListener('resize', hide) }
+  }, [])
+  useEffect(() => {
+    if (pageTipTriggers.current.pointer && !pageTipTriggers.current.pointer.isConnected) pageTipTriggers.current.pointer = null
+    const tipId = document.querySelector<HTMLElement>('.tree-page-tooltip')?.dataset.pageId
+    if (tipId && !rows.some((row) => row.id === tipId)) {
+      pageTipTriggers.current.tip = false
+      pageTipTimer.current = setTimeout(() => { setPageTip(null); refreshPageTip() }, 0)
+      return
+    }
+    refreshPageTip()
+  }, [rows])
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const [moving, setMoving] = useState<TreeNode | null>(null)
   const [describing, setDescribing] = useState<TreeNode | null>(null)
@@ -355,10 +412,10 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
             data-failed={row.failed ? 'true' : undefined}
             data-drag-source={dragging === r.id || undefined}
             style={style}
-            onFocus={(e) => { if (e.target === e.currentTarget) { if (ui.focus !== r.id) updateTreeUi(orgId, () => ({ focus: r.id })); if (r.kind === 'folder') showTooltip(r.name, e.currentTarget) } }}
-            onBlur={() => setTooltip(null)}
-            onPointerEnter={(e) => { if (r.kind === 'folder' && e.pointerType === 'mouse') showTooltip(r.name, e.currentTarget) }}
-            onPointerLeave={() => setTooltip(null)}
+            onFocus={(e) => { if (e.target === e.currentTarget) { if (ui.focus !== r.id) updateTreeUi(orgId, () => ({ focus: r.id })); if (r.kind === 'folder') showTooltip(r.name, e.currentTarget); else { pageTipTriggers.current.focus = e.currentTarget; pageTipTriggers.current.preferred = 'focus'; refreshPageTip() } } }}
+            onBlur={() => { if (r.kind === 'folder') setTooltip(null); else { pageTipTriggers.current.focus = null; refreshPageTip() } }}
+            onPointerEnter={(e) => { if (e.pointerType === 'mouse') { if (r.kind === 'folder') showTooltip(r.name, e.currentTarget); else { pageTipTriggers.current.pointer = e.currentTarget; pageTipTriggers.current.preferred = 'pointer'; refreshPageTip() } } }}
+            onPointerLeave={() => { if (r.kind === 'folder') setTooltip(null); else { pageTipTriggers.current.pointer = null; refreshPageTip() } }}
             onPointerDown={(e) => onPointerDown(e, r)}
             // Right-click, the context-menu key and a long-press on touch open the "⋯" menu.
             onContextMenu={(e) => {
@@ -392,7 +449,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
                   onDone={commitRename}
                 />
               ) : (
-                <span className="tree-name" title={r.name}>{r.name}</span>
+                <span className="tree-name" title={r.kind === 'folder' ? r.name : undefined}>{r.name}</span>
               )}
               {r.tag && <TagBadge id={tagId!} tag={r.tag} inherited={!row.tag} />}
               {canEdit && <RowMenu
@@ -493,6 +550,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
       )}
     </div>
     {tooltip && createPortal(<div className="tree-tooltip" role="tooltip" style={{ left: tooltip.left, top: tooltip.top }}>{tooltip.name}</div>, document.body)}
+    {pageTip && createPortal(<div className="tree-tooltip tree-page-tooltip" data-page-id={pageTip.id} role="tooltip" style={{ left: pageTip.left, top: pageTip.top }} onPointerEnter={() => { pageTipTriggers.current.tip = true; clearTimeout(pageTipTimer.current) }} onPointerLeave={() => { pageTipTriggers.current.tip = false; refreshPageTip() }}>{pageTip.name}</div>, document.body)}
     </>
   )
 }

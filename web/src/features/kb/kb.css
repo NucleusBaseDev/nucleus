@@ -886,3 +886,7 @@
   position: fixed;
   z-index: 1000;
 }
+
+.tree-page-tooltip {
+  pointer-events: auto;
+}
