@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -48,6 +49,13 @@ func TestParsePlaywright(t *testing.T) {
 	}
 	if len(s.warnings) != 1 || s.warnings[0] != "flaky (passed on retry): [desktop] web/e2e/sample.spec.ts:5 group › flaky" {
 		t.Errorf("warnings = %q", s.warnings)
+	}
+	if len(s.flaky) != 1 || s.flaky[0].Title != "[desktop] web/e2e/sample.spec.ts:5 group › flaky" ||
+		!strings.Contains(s.flaky[0].Detail, "--- attempt 1 (failed)") || s.flaky[0].name != "desktop-sample.spec.ts-5" ||
+		!slices.Equal(s.flaky[0].Attachments, []string{
+			"/repo/test-results/playwright/sample-group-flaky-desktop/error-context.md",
+			"/repo/test-results/playwright/sample-group-flaky-desktop/trace.zip"}) {
+		t.Errorf("flaky = %+v", s.flaky)
 	}
 	if _, err := parsePlaywright([]byte("not json"), "", ""); err == nil {
 		t.Error("bad report: want an error")
@@ -318,5 +326,73 @@ func TestLogTakesFlagsAfterTheGate(t *testing.T) {
 		if err != nil || !slices.Equal(gates, []string{"unit"}) || *n != 1 {
 			t.Errorf("%v: gates %v, failure %d, %v", args, gates, *n, err)
 		}
+	}
+}
+
+// A flaky test's evidence is copied out of test-results/ with its error,
+// the warning and dev log point at it, and old sets are pruned (AIO-14).
+func TestKeepEvidence(t *testing.T) {
+	root := t.TempDir()
+	attempt := filepath.Join(root, "test-results", "playwright", "a-flaky-webkit")
+	writeFile(t, filepath.Join(attempt, "trace.zip"), "trace")
+	writeFile(t, filepath.Join(attempt, "test-failed-1.png"), "png")
+	dir := filepath.Join(t.TempDir(), "flaky")
+	now := time.Date(2026, 12, 9, 1, 2, 3, 0, time.UTC)
+
+	// Old sets: one past the age limit, and enough young ones to pass the cap.
+	writeFile(t, filepath.Join(dir, "20261120T000000Z-old", "error.txt"), "old")
+	for i := range evidenceMaxSets {
+		writeFile(t, filepath.Join(dir, fmt.Sprintf("20261208T%06dZ-young", i), "error.txt"), "young")
+	}
+	writeFile(t, filepath.Join(dir, "notes", "keep.txt"), "not ours")
+
+	title := "[webkit] web/e2e/a.spec.ts:12 group › flaky"
+	s := &summary{warnings: []string{"flaky (passed on retry): " + title}, flaky: []flakyTest{{
+		Title: title, Detail: "--- attempt 1 (failed)\nError: boom\n", warning: 0, name: "webkit-a.spec.ts-12",
+		Attachments: []string{filepath.Join(attempt, "trace.zip"), filepath.Join(attempt, "test-failed-1.png"), filepath.Join(attempt, "gone.md")},
+	}}}
+	if err := keepEvidence(s, dir, now); err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(dir, "20261209T010203Z-webkit-a.spec.ts-12")
+	if s.flaky[0].Evidence != want || !strings.HasSuffix(s.warnings[0], "  evidence: "+want) {
+		t.Errorf("evidence = %q, warning = %q", s.flaky[0].Evidence, s.warnings[0])
+	}
+	for name, body := range map[string]string{"a-flaky-webkit-trace.zip": "trace", "a-flaky-webkit-test-failed-1.png": "png"} {
+		if raw, err := os.ReadFile(filepath.Join(want, name)); err != nil || string(raw) != body {
+			t.Errorf("%s = %q, %v", name, raw, err)
+		}
+	}
+	if raw, _ := os.ReadFile(filepath.Join(want, "error.txt")); !strings.Contains(string(raw), "Error: boom") || !strings.HasPrefix(string(raw), title) {
+		t.Errorf("error.txt = %q", raw)
+	}
+
+	entries, _ := os.ReadDir(dir)
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if len(names) != evidenceMaxSets+1 || slices.Contains(names, "20261120T000000Z-old") ||
+		slices.Contains(names, "20261208T000000Z-young") || !slices.Contains(names, "notes") || !slices.Contains(names, filepath.Base(want)) {
+		t.Errorf("after pruning: %d sets %v", len(names), names)
+	}
+
+	// The check saves the flaky tests; dev log lists them with the evidence.
+	logDir := filepath.Join(root, "logs")
+	tasks := map[string][]task{"e2e": {{label: "playwright", run: func(string, io.Writer) error { return nil },
+		report: func(string, []byte) (*summary, error) { return s, nil }}}}
+	var out bytes.Buffer
+	if err := runCheck(root, tasks, checkOptions{gates: []string{"e2e"}, logDir: logDir}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "WARN e2e: flaky (passed on retry): "+title+"  evidence: "+want) {
+		t.Errorf("check output:\n%s", out.String())
+	}
+	out.Reset()
+	if err := printFailures(logDir, "e2e", 0, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(out.String(), "flaky: "+title+"\n  evidence: "+want+"\n") {
+		t.Errorf("dev log:\n%s", out.String())
 	}
 }

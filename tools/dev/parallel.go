@@ -6,7 +6,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // claim is one In progress issue and who claimed it, as the skill read it
@@ -17,6 +19,7 @@ func cmdParallel(args []string, out io.Writer) error {
 	fs := newFlags("parallel", "parallel --me <claimant> [--claims FILE|-]", out)
 	me := fs.String("me", "", "this agent's claimant text, e.g. \"Claude Code on vk-mac, main\"")
 	claimsPath := fs.String("claims", "", "file of claims, one \"KEY claimant\" per line; - reads stdin")
+	staleDays := fs.Int("stale-days", 2, "a branch whose newest commit is older than this many days is stale, not a signal")
 	if err := parse(fs, args); err != nil {
 		return helpOK(err)
 	}
@@ -43,7 +46,7 @@ func cmdParallel(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return reportParallel(root, *me, claims, out)
+	return reportParallel(root, *me, claims, time.Duration(*staleDays)*24*time.Hour, time.Now(), out)
 }
 
 func readClaims(r io.Reader) ([]claim, error) {
@@ -61,8 +64,11 @@ func readClaims(r io.Reader) ([]claim, error) {
 }
 
 // reportParallel prints what suggests another agent is working, and the
-// verdict last: "parallel: yes" means ship with --pr.
-func reportParallel(root, me string, claims []claim, out io.Writer) error {
+// verdict last: "parallel: yes" means ship with --pr. A branch counts only
+// when it holds work that is not on main by patch (so a rebased and merged
+// branch doesn't) and its newest commit is younger than staleAfter. Merged
+// and stale branches are listed as notes for the owner to delete (AIO-15).
+func reportParallel(root, me string, claims []claim, staleAfter time.Duration, now time.Time, out io.Writer) error {
 	var signals []string
 	for _, c := range claims {
 		if c.by == "" || !strings.Contains(strings.ToLower(c.by), strings.ToLower(me)) {
@@ -90,16 +96,48 @@ func reportParallel(root, me string, claims []claim, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	var notes []string
 	for _, b := range strings.Fields(branches) {
 		if b == "main" || b == current {
 			continue
 		}
-		// Only branches with work not on main count.
-		if n, err := output(root, "git", "rev-list", "--count", "main.."+b); err == nil && n != "0" {
-			signals = append(signals, fmt.Sprintf("branch: %s (%s commit(s) not on main)", b, n))
+		n, err := output(root, "git", "rev-list", "--count", "main.."+b)
+		if err != nil || n == "0" {
+			continue
 		}
+		// git cherry marks a commit "-" when an equal patch is on main.
+		cherry, err := output(root, "git", "cherry", "main", b)
+		if err != nil {
+			return err
+		}
+		unmerged := 0
+		for _, line := range strings.Split(cherry, "\n") {
+			if strings.HasPrefix(line, "+") {
+				unmerged++
+			}
+		}
+		if unmerged == 0 {
+			notes = append(notes, fmt.Sprintf("merged branch: %s (its commits are on main; delete it)", b))
+			continue
+		}
+		ct, err := output(root, "git", "log", "-1", "--format=%ct", b)
+		if err != nil {
+			return err
+		}
+		secs, err := strconv.ParseInt(strings.TrimSpace(ct), 10, 64)
+		if err != nil {
+			return fmt.Errorf("branch %s: commit time %q: %w", b, ct, err)
+		}
+		if age := now.Sub(time.Unix(secs, 0)); age > staleAfter {
+			notes = append(notes, fmt.Sprintf("stale branch: %s (%d commit(s) not on main, newest %d day(s) old; delete it if abandoned)", b, unmerged, int(age.Hours()/24)))
+			continue
+		}
+		signals = append(signals, fmt.Sprintf("branch: %s (%d commit(s) not on main)", b, unmerged))
 	}
 
+	for _, n := range notes {
+		fmt.Fprintln(out, "note: "+n)
+	}
 	for _, s := range signals {
 		fmt.Fprintln(out, s)
 	}

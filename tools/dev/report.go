@@ -18,6 +18,19 @@ type summary struct {
 	counts   string
 	failures []failure
 	warnings []string
+	flaky    []flakyTest
+}
+
+// A flakyTest failed and then passed on retry. Its failed attempts'
+// evidence (error, trace, screenshots) is copied out of the checkout by
+// keepEvidence, because the next run clears test-results/ (AIO-14).
+type flakyTest struct {
+	Title       string   `json:"title"`
+	Detail      string   `json:"detail"`   // the failed attempts' errors
+	Attachments []string `json:"-"`        // absolute paths of the failed attempts' files
+	Evidence    string   `json:"evidence"` // the folder they were copied to
+	name        string   // project, spec file and line, for the evidence folder
+	warning     int      // index of its line in summary.warnings
 }
 
 // A failure is one failing test or problem: a one-line title, a few lines
@@ -155,6 +168,26 @@ func parsePlaywright(raw []byte, testPrefix, root string) (*summary, error) {
 				where := fmt.Sprintf("[%s] %s%s:%d %s", t.ProjectName, testPrefix, sp.File, sp.Line, name)
 				switch t.Status {
 				case "flaky":
+					ft := flakyTest{Title: where, warning: len(s.warnings),
+						name: fmt.Sprintf("%s-%s-%d", t.ProjectName, sp.File[strings.LastIndex(sp.File, "/")+1:], sp.Line)}
+					var detail strings.Builder
+					for i, res := range t.Results {
+						if res.Error == nil {
+							continue
+						}
+						msg := res.Error.Message
+						if res.Error.Stack != "" {
+							msg = res.Error.Stack
+						}
+						fmt.Fprintf(&detail, "--- attempt %d (%s)\n%s\n", i+1, res.Status, plain(msg))
+						for _, a := range res.Attachments {
+							if a.Path != "" {
+								ft.Attachments = append(ft.Attachments, a.Path)
+							}
+						}
+					}
+					ft.Detail = detail.String()
+					s.flaky = append(s.flaky, ft)
 					s.warnings = append(s.warnings, "flaky (passed on retry): "+where)
 				case "unexpected":
 					f := failure{Title: where}

@@ -458,16 +458,17 @@ of a failure, with full logs in `test-results/dev/`.
 
 | Command | Does |
 |---|---|
-| `dev check [--only …] [--skip …]` | The gates above in order (lint, unit, build, e2e): one PASS/FAIL line each with counts, and only the failures; a test that passes on retry is a warning |
+| `dev check [--only …] [--skip …]` | The gates above in order (lint, unit, build, e2e): one PASS/FAIL line each with counts, and only the failures; a test that passes on retry is a warning, and its failed attempt's error, trace and screenshots are kept for 14 days (at most 50 sets) under `nucleus/flaky/` in the user cache folder, or `NUCLEUS_FLAKY_DIR` |
 | `dev e2e [spec[:line]] [--project …] [--repeat N] [--failed]` | Some browser tests, with the same summary. Each run picks a free port; set `NUCLEUS_E2E_PORT` to choose one |
-| `dev log <gate> [--failure N]` | The last run's failures of a gate, or one in full (a Go package that didn't build shows the build error) |
+| `dev log <gate> [--failure N]` | The last run's failures of a gate, or one in full (a Go package that didn't build shows the build error), then its flaky tests with their kept evidence |
 | `dev ci [--wait] [--rerun-failed]` | The CI run for HEAD: one line, plus the jobs that didn't pass |
 | `dev shots [--screens …] [--themes …] [--viewports …]` | Design-pass screenshots of seeded demo screens, into `test-results/dev/shots/` |
 | `dev ship [--pr]` | Rebase on `origin/main`, `dev check`, then push to `main` or open a pull request; stops on a conflict with nothing changed |
-| `dev parallel --me <claimant> [--claims FILE]` | Whether another agent is working (other claims, worktrees, unmerged branches) |
+| `dev merge <n>` | Rebase-merge an approved pull request as `NUCLEUS_GH_USER`, only when its CI is green; lists the open pull requests that share files with it |
+| `dev parallel --me <claimant> [--claims FILE] [--stale-days N]` | Whether another agent is working (other claims, worktrees, branches with recent work not on main); merged branches, and branches with no commit for 2 days, are listed as notes |
 | `dev deploy` | Backup, build, upload, install, health check; rolls back on failure |
 | `dev backup [FOLDER]` | Online production backup, verified against its manifest |
-| `dev release-notes <from>..<to>` | The issue keys in a commit range |
+| `dev release-notes <from>..<to>` | The issue keys the commit subjects in a range start with, in the BEN, FEN and AIO projects |
 | `dev sync-skills [--check]` | Copy `.agents/skills/nucleus-*` to `.claude/skills/` (`make lint` checks it) |
 | `dev whoami --agent claude\|codex` | The agent's attribution line (`Claude:<machine>`) and claim text |
 

@@ -59,9 +59,22 @@ func e2eTask(args ...string) task {
 			_ = os.Remove(filepath.Join(root, "test-results", "dev", "e2e.json"))
 			return s.exec(root, w)
 		},
-		report: reportFile("e2e.json", func(raw []byte, root string) (*summary, error) {
-			return parsePlaywright(raw, "web/e2e/", root)
-		}),
+		report: func(root string, raw []byte) (*summary, error) {
+			s, err := reportFile("e2e.json", func(raw []byte, root string) (*summary, error) {
+				return parsePlaywright(raw, "web/e2e/", root)
+			})(root, raw)
+			if err != nil || s == nil || len(s.flaky) == 0 {
+				return s, err
+			}
+			dir, err := evidenceDir()
+			if err == nil {
+				err = keepEvidence(s, dir, time.Now())
+			}
+			if err != nil {
+				s.warnings = append(s.warnings, "flaky test evidence not kept: "+err.Error())
+			}
+			return s, nil
+		},
 	}
 }
 
@@ -287,6 +300,9 @@ func runCheck(root string, tasks map[string][]task, o checkOptions, out io.Write
 		if err := saveFailures(o.logDir, gate, res.failures); err != nil {
 			return err
 		}
+		if err := saveFlaky(o.logDir, gate, res.flaky); err != nil {
+			return err
+		}
 		for _, w := range res.warnings {
 			warnings = append(warnings, gate+": "+w)
 		}
@@ -343,6 +359,7 @@ type gateResult struct {
 	counts     []string
 	failures   []failure
 	warnings   []string
+	flaky      []flakyTest
 }
 
 func runGate(root, gate string, tasks []task, o checkOptions, out io.Writer) gateResult {
@@ -362,6 +379,7 @@ func runGate(root, gate string, tasks []task, o checkOptions, out io.Writer) gat
 			if s, rerr := t.report(root, own.Bytes()); rerr == nil && s != nil {
 				res.counts = append(res.counts, s.counts)
 				res.warnings = append(res.warnings, s.warnings...)
+				res.flaky = append(res.flaky, s.flaky...)
 				if res.err != nil {
 					res.failures = append(res.failures, s.failures...)
 				}
@@ -385,14 +403,23 @@ func runGate(root, gate string, tasks []task, o checkOptions, out io.Writer) gat
 // saveFailures writes a gate's failures for `dev log`; a passing gate
 // clears the file.
 func saveFailures(logDir, gate string, failures []failure) error {
-	p := filepath.Join(logDir, gate+".failures.json")
-	if len(failures) == 0 {
+	return saveJSON(filepath.Join(logDir, gate+".failures.json"), failures, len(failures) == 0)
+}
+
+// saveFlaky writes a gate's flaky tests and their evidence for `dev log`.
+func saveFlaky(logDir, gate string, flaky []flakyTest) error {
+	return saveJSON(filepath.Join(logDir, gate+".flaky.json"), flaky, len(flaky) == 0)
+}
+
+// saveJSON writes v to p, or removes p when empty.
+func saveJSON(p string, v any, empty bool) error {
+	if empty {
 		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
 			return err
 		}
 		return nil
 	}
-	raw, err := json.MarshalIndent(failures, "", " ")
+	raw, err := json.MarshalIndent(v, "", " ")
 	if err != nil {
 		return err
 	}

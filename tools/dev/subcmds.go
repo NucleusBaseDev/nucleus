@@ -99,31 +99,55 @@ func cmdLog(args []string, out io.Writer) error {
 	return printFailures(filepath.Join(root, "test-results", "dev"), gates[0], *n, out)
 }
 
+// printFailures lists a gate's failures from the last run, then its flaky
+// tests with where their evidence was kept; with n, it prints failure n in
+// full.
 func printFailures(logDir, gate string, n int, out io.Writer) error {
-	raw, err := os.ReadFile(filepath.Join(logDir, gate+".failures.json"))
-	if errors.Is(err, os.ErrNotExist) {
-		fmt.Fprintf(out, "no failures recorded for %s (full output: %s)\n", gate, filepath.ToSlash(filepath.Join("test-results", "dev", gate+".log")))
-		return nil
-	}
+	var failures []failure
+	found, err := readJSON(filepath.Join(logDir, gate+".failures.json"), &failures)
 	if err != nil {
 		return err
 	}
-	var failures []failure
-	if err := json.Unmarshal(raw, &failures); err != nil {
-		return err
-	}
-	if n == 0 {
-		for i, f := range failures {
-			fmt.Fprintf(out, "%d. %s\n", i+1, f.Title)
+	if n != 0 {
+		if n < 1 || n > len(failures) {
+			if len(failures) == 0 {
+				return usageError{"no failures recorded for " + gate}
+			}
+			return usageError{fmt.Sprintf("--failure must be 1 to %d", len(failures))}
 		}
+		f := failures[n-1]
+		fmt.Fprintf(out, "%d. %s\n%s\n", n, f.Title, strings.TrimRight(f.Detail, "\n"))
 		return nil
 	}
-	if n < 1 || n > len(failures) {
-		return usageError{fmt.Sprintf("--failure must be 1 to %d", len(failures))}
+	if !found {
+		fmt.Fprintf(out, "no failures recorded for %s (full output: %s)\n", gate, filepath.ToSlash(filepath.Join("test-results", "dev", gate+".log")))
 	}
-	f := failures[n-1]
-	fmt.Fprintf(out, "%d. %s\n%s\n", n, f.Title, strings.TrimRight(f.Detail, "\n"))
+	for i, f := range failures {
+		fmt.Fprintf(out, "%d. %s\n", i+1, f.Title)
+	}
+	var flaky []flakyTest
+	if _, err := readJSON(filepath.Join(logDir, gate+".flaky.json"), &flaky); err != nil {
+		return err
+	}
+	for _, f := range flaky {
+		fmt.Fprintf(out, "flaky: %s\n", f.Title)
+		if f.Evidence != "" {
+			fmt.Fprintf(out, "  evidence: %s\n", f.Evidence)
+		}
+	}
 	return nil
+}
+
+// readJSON reads p into v; a missing file is not an error.
+func readJSON(p string, v any) (bool, error) {
+	raw, err := os.ReadFile(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, json.Unmarshal(raw, v)
 }
 
 // --- dev shots: design-pass screenshots without a spec in the repo ---

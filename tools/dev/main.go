@@ -24,6 +24,7 @@ commands:
   ci             report the CI run for HEAD (--wait, --rerun-failed)
   shots          take design-pass screenshots (--screens, --themes, --viewports)
   ship           rebase on origin/main, check, then push to main (--pr: open a PR)
+  merge          rebase-merge an approved PR when its CI is green: merge <n>
   parallel       report whether another agent holds a claim (--me, --claims)
   deploy         backup, build, upload, restart, health check; rolls back on failure
   backup         take an online backup of production into the backup folder
@@ -60,6 +61,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		"ci":            cmdCI,
 		"shots":         cmdShots,
 		"ship":          cmdShip,
+		"merge":         cmdMerge,
 		"parallel":      cmdParallel,
 		"deploy":        cmdDeploy,
 		"backup":        cmdBackup,

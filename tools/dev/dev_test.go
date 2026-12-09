@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRunExitCodes(t *testing.T) {
@@ -26,6 +27,8 @@ func TestRunExitCodes(t *testing.T) {
 		{[]string{"check", "-h"}, 0},
 		{[]string{"release-notes", "HEAD"}, 2},
 		{[]string{"parallel"}, 2},
+		{[]string{"merge"}, 2},
+		{[]string{"merge", "abc"}, 2},
 	}
 	for _, c := range cases {
 		var out, errOut bytes.Buffer
@@ -152,9 +155,9 @@ func TestRunCheck(t *testing.T) {
 }
 
 func TestIssueKeys(t *testing.T) {
-	log := "a1 BEN-20, BEN-21: priority\nCloses FEN-36.\n\x00\nb2 fix: no key here, utf-8 and X-1 are not keys\n\x00\nc3 AIO-2: dev tool\nSee BEN-20\n\x00\n"
+	log := "BEN-20, BEN-21: priority\nfix: no key here, utf-8 and X-1 are not keys\nAIO-2: dev tool, see BEN-20\nADR-8: not a project\nFEN-36 has no colon\n"
 	keys, commits := issueKeys(log)
-	if commits != 3 || !slices.Equal(keys, []string{"BEN-20", "BEN-21", "FEN-36", "AIO-2"}) {
+	if commits != 5 || !slices.Equal(keys, []string{"BEN-20", "BEN-21", "AIO-2"}) {
 		t.Errorf("keys = %q, commits = %d", keys, commits)
 	}
 }
@@ -163,13 +166,14 @@ func TestReleaseNotesCommand(t *testing.T) {
 	repo := gitRepo(t)
 	commit(t, repo, "a.txt", "1", "BEN-1: first")
 	from := git(t, repo, "rev-parse", "HEAD")
-	commit(t, repo, "a.txt", "2", "FEN-2, BEN-1: second\n\nAlso AIO-3.")
+	commit(t, repo, "a.txt", "2", "FEN-2, BEN-1: second\n\nAlso AIO-3, per AD-12 and ADR-008.\n\nClaude:EG-IN-029")
+	commit(t, repo, "a.txt", "3", "chore: no key\n\nAIO-4 is only mentioned.")
 	t.Chdir(repo)
 	var out bytes.Buffer
 	if err := cmdReleaseNotes([]string{from + "..HEAD"}, &out); err != nil {
 		t.Fatal(err)
 	}
-	if out.String() != "commits: 1\nFEN-2\nBEN-1\nAIO-3\n" {
+	if out.String() != "commits: 2\nFEN-2\nBEN-1\n" {
 		t.Errorf("output = %q", out.String())
 	}
 }
@@ -223,8 +227,10 @@ func TestParallel(t *testing.T) {
 	if err != nil || len(claims) != 2 {
 		t.Fatalf("claims = %v, %v", claims, err)
 	}
+	const stale = 48 * time.Hour
+	now := time.Now()
 	var out bytes.Buffer
-	if err := reportParallel(repo, "claude code on vk-mac", claims[:1], &out); err != nil {
+	if err := reportParallel(repo, "claude code on vk-mac", claims[:1], stale, now, &out); err != nil {
 		t.Fatal(err)
 	}
 	if out.String() != "parallel: no (ship to main)\n" {
@@ -236,12 +242,34 @@ func TestParallel(t *testing.T) {
 	git(t, repo, "checkout", "-q", "-b", "feature/x")
 	commit(t, repo, "b.txt", "1", "work")
 	git(t, repo, "checkout", "-q", "main")
-	if err := reportParallel(repo, "Claude Code on vk-mac", claims, &out); err != nil {
+	if err := reportParallel(repo, "Claude Code on vk-mac", claims, stale, now, &out); err != nil {
 		t.Fatal(err)
 	}
 	want := "claim: BEN-9 by Codex on vk-mac, feature/ben-9\nbranch: feature/x (1 commit(s) not on main)\nparallel: yes (ship with --pr)\n"
 	if out.String() != want {
 		t.Errorf("busy:\n%s\nwant:\n%s", out.String(), want)
+	}
+
+	// The same branch three days later is stale: listed, not a signal.
+	out.Reset()
+	if err := reportParallel(repo, "Claude Code on vk-mac", claims[:1], stale, now.Add(72*time.Hour), &out); err != nil {
+		t.Fatal(err)
+	}
+	want = "note: stale branch: feature/x (1 commit(s) not on main, newest 3 day(s) old; delete it if abandoned)\nparallel: no (ship to main)\n"
+	if out.String() != want {
+		t.Errorf("stale:\n%s\nwant:\n%s", out.String(), want)
+	}
+
+	// Its patch lands on main under another hash (a rebase merge): not a signal.
+	out.Reset()
+	commit(t, repo, "c.txt", "1", "other work on main")
+	git(t, repo, "cherry-pick", "feature/x")
+	if err := reportParallel(repo, "Claude Code on vk-mac", claims[:1], stale, now, &out); err != nil {
+		t.Fatal(err)
+	}
+	want = "note: merged branch: feature/x (its commits are on main; delete it)\nparallel: no (ship to main)\n"
+	if out.String() != want {
+		t.Errorf("merged:\n%s\nwant:\n%s", out.String(), want)
 	}
 }
 
@@ -384,4 +412,64 @@ func git(t *testing.T, dir string, args ...string) string {
 		t.Fatal(err)
 	}
 	return out
+}
+
+// dev merge refuses a pull request whose CI isn't green, and after a merge
+// lists the open pull requests that share files with it (AIO-12).
+func TestMerge(t *testing.T) {
+	var calls []string
+	view := `{"number":7,"title":"FEN-1: x","state":"OPEN","headRefName":"FEN-1-x",
+		"files":[{"path":"web/a.ts"},{"path":"go.mod"}],"statusCheckRollup":%s}`
+	checks := `[{"__typename":"CheckRun","name":"e2e","status":"IN_PROGRESS","conclusion":""},
+		{"__typename":"CheckRun","name":"lint","status":"COMPLETED","conclusion":"SUCCESS"},
+		{"__typename":"StatusContext","context":"deploy","state":"FAILURE"}]`
+	stub := func(root string, args ...string) (string, error) {
+		calls = append(calls, strings.Join(args, " "))
+		switch {
+		case args[1] == "view" && args[4] == "mergeCommit":
+			return `{"mergeCommit":{"oid":"0123456789abcdef"}}`, nil
+		case args[1] == "view":
+			return fmt.Sprintf(view, checks), nil
+		case args[1] == "list":
+			return `[{"number":7,"files":[{"path":"web/a.ts"}]},
+				{"number":8,"title":"BEN-2: y","headRefName":"BEN-2-y","files":[{"path":"internal/b.go"}]},
+				{"number":9,"title":"AIO-3: z","headRefName":"AIO-3-z","files":[{"path":"web/a.ts"},{"path":"go.mod"},{"path":"c"}]}]`, nil
+		}
+		return "", nil
+	}
+	old := gh
+	gh = stub
+	t.Cleanup(func() { gh = old })
+
+	var out bytes.Buffer
+	err := mergePR("", 7, &out)
+	if !errors.Is(err, errStopped) || !strings.Contains(err.Error(), "e2e in_progress, deploy failure") {
+		t.Errorf("pending CI: err = %v", err)
+	}
+	if slices.ContainsFunc(calls, func(c string) bool { return strings.HasPrefix(c, "pr merge") }) {
+		t.Errorf("merged with CI not green: %q", calls)
+	}
+
+	checks = `[]`
+	if err := mergePR("", 7, &out); !errors.Is(err, errStopped) || !strings.Contains(err.Error(), "no checks reported") {
+		t.Errorf("no checks: err = %v", err)
+	}
+
+	calls = nil
+	checks = `[{"__typename":"CheckRun","name":"e2e","status":"COMPLETED","conclusion":"SUCCESS"},
+		{"__typename":"CheckRun","name":"docs","status":"COMPLETED","conclusion":"SKIPPED"},
+		{"__typename":"StatusContext","context":"deploy","state":"SUCCESS"}]`
+	out.Reset()
+	if err := mergePR("", 7, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(calls, "pr merge 7 --rebase") {
+		t.Errorf("calls = %q", calls)
+	}
+	want := "merged: #7 FEN-1: x as 0123456789ab\n" +
+		"rebase next: #9 AIO-3: z (AIO-3-z) shares go.mod, web/a.ts\n" +
+		"next: pull main, then test the combined code before the next merge\n"
+	if out.String() != want {
+		t.Errorf("output:\n%s\nwant:\n%s", out.String(), want)
+	}
 }

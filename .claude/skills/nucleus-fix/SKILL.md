@@ -46,6 +46,8 @@ Record the answers in each issue's Agent notes.
    `KEY claimant` per line, and run
    `scripts/dev.sh parallel --me "<claimant>" --claims <file>`.
    - `parallel: no` → solo mode: work on `main`.
+   - `note: merged branch` or `note: stale branch` lines don't count; tell
+     the owner they can delete those branches.
    - `parallel: yes` → parallel mode: create a branch (`<key>-<short-name>`,
      in its own worktree if another agent shares this checkout) and ship with
      `--pr`.
@@ -86,7 +88,10 @@ Always:
    - Fix and rerun until every gate passes.
    - `WARN … flaky (passed on retry)` doesn't fail the check: file a bug
      for each flaky test with `nucleus-issue`, or update its existing issue,
-     and mention it in Outcome.
+     and mention it in Outcome. The WARN line (and `dev log e2e`) gives the
+     `evidence:` folder kept outside the checkout: quote the error from its
+     `error.txt` in the issue and give the folder's path, so the trace and
+     screenshots can be read later. Kept 14 days.
 3. Review your own diff once for correctness before shipping; for a larger
    change that skipped `bmad-build`, use the **code review** skill.
 
@@ -113,11 +118,11 @@ Always:
    `scripts/dev.sh ci --rerun-failed --wait`. A real failure: fix it in a
    follow-up commit, as part of this batch.
 4. Parallel mode only: once CI is green, ask the owner to approve the
-   merge. With approval, merge with a rebase as the repo's GitHub account
-   (`gh pr merge <n> --rebase`, with `GH_TOKEN` from
-   `gh auth token --user <NUCLEUS_GH_USER>`). Merge pull requests one at a
-   time; after each, test the combined code, and rebase the next one
-   (`dev ship --pr` again) when it touches the same files. Leave the issues
+   merge. With approval, `scripts/dev.sh merge <n>`: it refuses unless CI is
+   green, rebase-merges as the repo's GitHub account, and lists the open
+   pull requests that touch the same files (`rebase next:`). Merge pull
+   requests one at a time; after each, pull main, test the combined code,
+   and rebase each listed one (`dev ship --pr` again). Leave the issues
    in **Review** until their pull request is merged.
 
 ## 8. Close
