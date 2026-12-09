@@ -2,14 +2,16 @@
 
 /* ---- rail ------------------------------------------------------------------ */
 .rail-head {
-  align-items: center;
+  align-items: stretch;
   display: flex;
-  gap: var(--spacing-2);
-  padding: 2px 4px 12px;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  padding: 4px 0 12px;
 }
 
 .rail-head .brand {
   display: inline-flex;
+  justify-content: center;
 }
 
 .org-pill {
@@ -24,11 +26,11 @@
   font-family: var(--font-ui);
   font-size: 12px;
   font-weight: 600;
-  gap: 6px;
-  margin-left: auto;
-  max-width: 130px;
-  min-height: 28px;
-  padding: 4px 6px 4px 4px;
+  gap: 8px;
+  min-height: 32px;
+  padding: 6px 10px 6px 7px;
+  text-align: left;
+  width: 100%;
   position: relative;
 }
 
@@ -41,6 +43,7 @@
 .org-pill svg {
   color: var(--state-mark);
   flex: none;
+  margin-left: auto;
 }
 
 .org-av {

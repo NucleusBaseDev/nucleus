@@ -32,7 +32,7 @@ The app frame is inset by `{spacing.frame-margin}`; **floating rail** on the lef
 
 Rail, top to bottom (`mockups/key-today.html` §1–2):
 
-1. **Header:** mark + NUCLEUS wordmark; **org pill** (organization switcher) right-aligned.
+1. **Header:** mark + NUCLEUS wordmark, bigger and centered on its own row; below it the **org pill** (organization switcher) across the rail width, so long organization names stay readable (FEN-43).
 2. **Workspace card:** current workspace as a hero card; opens the workspace switcher.
 3. **Project dropdown:** current project; lists only this workspace's projects, ends with "New project" (shows the palette color it will get). On Today it shows the last-opened project without the active highlight.
 4. **Always visible:** Today (count) · Search (`⌘K`) · Activity.

@@ -16,7 +16,7 @@ import { useKbActions, useKbContext } from './context'
 import { KbTree } from './KbTree'
 import { updateTreeUi, useTreeUi } from './treeUi'
 
-/** The floating rail (DESIGN Frame & navigation): org pill, workspace card, Knowledge with the tree, footer. */
+/** The floating rail (DESIGN Frame & navigation): centered lockup, org pill below it, workspace card, Knowledge with the tree, footer. */
 export function KbRail() {
   const { orgId, org, ws } = useKbContext()
   const scope = { workspaceId: ws.id, kbId: ws.kbId }
@@ -34,7 +34,7 @@ export function KbRail() {
     <>
       <div className="rail-head">
         <span className="brand">
-          <Lockup size={22} />
+          <Lockup size={28} />
         </span>
         <OrgPill name={org.name} />
       </div>
@@ -133,7 +133,7 @@ function OrgPill({ name }: { name: string }) {
         <ChevronDownIcon size={12} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className="menu" align="end" sideOffset={4}>
+        <DropdownMenu.Content className="menu" align="start" sideOffset={4}>
           <DropdownMenu.Label className="menu-label">Organizations</DropdownMenu.Label>
           {(orgs.data ?? []).map((o) => (
             <DropdownMenu.Item key={o.id} className="menu-item" asChild>
