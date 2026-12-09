@@ -63,6 +63,14 @@ describe('Logo', () => {
     expect(lockup.querySelector('text')).toBeNull()
   })
 
+  it('scales the standard wordmark with the mark', () => {
+    const { container } = render(<><Lockup size={22} /><Lockup size={44} /></>)
+    const [small, large] = [...container.querySelectorAll('svg')]
+    expect(Number(large.getAttribute('width'))).toBeCloseTo(2 * Number(small.getAttribute('width')))
+    const scaleOf = (svg: Element) => Number(svg.querySelector('g.wordmark')!.getAttribute('transform')!.match(/scale\(([^)]+)\)/)![1])
+    expect(scaleOf(large)).toBeCloseTo(2 * scaleOf(small))
+  })
+
   it('keeps login and loader sizes distinct and can hide a decorative lockup', () => {
     const { container } = render(<><Lockup size={32} variant="login" /><Lockup size={36} variant="loader" decorative /></>)
     const lockups = container.querySelectorAll('svg')

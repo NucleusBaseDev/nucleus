@@ -60,9 +60,11 @@ export function Lockup({ size = 22, variant = 'standard', className, decorative 
   className?: string
   decorative?: boolean
 }) {
+  // The standard wordmark keeps its 22px-mark proportions at any size (13.5px type, 72px wide).
+  const k = size / 22
   const gap = variant === 'login' ? 13 : variant === 'loader' ? 12 : size * 0.4
-  const textWidth = variant === 'login' ? 104 : variant === 'loader' ? 135 : 72
-  const fontSize = variant === 'login' ? 19 : variant === 'loader' ? 24 : 13.5
+  const textWidth = variant === 'login' ? 104 : variant === 'loader' ? 135 : 72 * k
+  const fontSize = variant === 'login' ? 19 : variant === 'loader' ? 24 : 13.5 * k
   const width = size + gap + textWidth
   const scale = fontSize / WORDMARK_EM
   const tracking = (textWidth / scale - WORDMARK_ADVANCE) / (WORDMARK_GLYPHS.length - 1)

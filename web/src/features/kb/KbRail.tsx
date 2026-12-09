@@ -120,7 +120,7 @@ export function KbRail() {
   )
 }
 
-/** The organization dropdown, built like the project dropdown: tile, name and chevron on a soft card; its menu lists the user's organizations, current one checked. */
+/** The organization dropdown, built like the project dropdown: tile, a soft "Organization" caption over the name, and chevron on a raised card; its menu lists the user's organizations, current one checked. */
 function OrgPill({ orgId, name }: { orgId: string; name: string }) {
   const orgs = useOrgs()
   const session = useSession()
@@ -130,7 +130,10 @@ function OrgPill({ orgId, name }: { orgId: string; name: string }) {
     <DropdownMenu.Root>
       <DropdownMenu.Trigger className="org-pill" aria-label={`Organization: ${name}, switch organization`} data-testid="org-pill">
         <OrgTile name={name} />
-        <span className="org-name">{name}</span>
+        <span className="org-text">
+          <span className="org-caption" aria-hidden="true">Organization</span>
+          <span className="org-name">{name}</span>
+        </span>
         <ChevronDownIcon size={12} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
