@@ -18,7 +18,9 @@ import './frame.css'
  */
 export function AppFrame({ rail, header, children }: { rail: ReactNode; header?: ReactNode; children: ReactNode }) {
   const phone = useIsPhone()
-  const path = useRouterState({ select: (s) => s.location.pathname })
+  // The history entry (not the path), so coming back to a screen it was
+  // opened on, through a new navigation, does not open it again.
+  const path = useRouterState({ select: (s) => s.location.state.__TSR_key ?? s.location.pathname })
   // The sheet is open for the screen it was opened on: navigating closes it.
   const [openOn, setOpenOn] = useState<string | null>(null)
   const [railVisible, setRailVisible] = usePanelShown('navigation')
