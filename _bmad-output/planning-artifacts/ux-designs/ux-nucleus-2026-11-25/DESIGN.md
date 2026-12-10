@@ -208,8 +208,8 @@ colors:
   glow-special-halo: '#2ED8A46B'          # light halo 42%: mint halo hugging the shape
   glow-special-bloom: '#2ED8A424'         # light-only bloom 14%: wide, faint mint bloom; also the field / pulse ring color
   glow-special-field-border: '#33A592'    # 1px quick-add border (a boundary, not glow)
-  glow-special-dark: '#2ED8A487'          # 53%: 0 12px 40px -6px
-  glow-special-halo-dark: '#3BE8B56E'     # 43%: 0 0 30px -2px
+  glow-special-dark: '#2ED8A459'          # 35%: 0 6px 20px -4px
+  glow-special-halo-dark: '#3BE8B54A'     # 29%: 0 0 15px -2px
   glow-special-edge-dark: '#5BF2C480'     # dark-only 50%: 1px inset edge on the primary button (light uses button-primary-edge)
   glow-special-field-dark: '#3BE8B552'    # dark-only 32%: 0 0 34px -4px (light field uses the shared halo + bloom)
   glow-special-field-ring-dark: '#3BE8B514' # dark-only 8%: 0 0 0 4px
@@ -229,8 +229,8 @@ colors:
   press-fill-end-dark: '#169F78'
   press-ink-dark: '#03231A'          # = on-accent-dark
   # Subtle glow: everything else that glows stays quiet
-  glow-mark: '#0E9F8C8C'            # 55%: 0 4px 12px -3px, workspace logo tile
-  glow-mark-dark: '#3BE8B58C'       # 55%: 0 0 16px, workspace logo tile
+  glow-mark: '#0E9F8C8C'            # 55%: 0 3px 8px -3px, workspace logo tile
+  glow-mark-dark: '#3BE8B58C'       # 55%: 0 0 8px, workspace logo tile
   glow-ring: '#0E9F8C3D'            # 24%: 1px inset ring on active nav item / segment and the workspace card
   glow-ring-dark: '#3BE8B53D'       # 24%: same, dark (workspace card dark uses glow-card-hero-dark as its ring)
   glow-chip-ring: '#0E9F8C42'       # 26%: 1px inset ring on chips
@@ -604,13 +604,13 @@ components:
     size-16: 'mark at 86%, stroke 10u / gap 9.2u / core 5.8u / halo 8.2u (favicon)'
     sizes: '180 (PWA / apple-touch), 48, 32, 16'
   glow-special:                     # light: one family, three shared alphas; only radius scales with the element. Allowed ONLY on the affordances listed in Elevation & Depth
-    button: '0 0 0 1px {colors.button-primary-edge}, 0 1px 0 white 45% inset, 0 10px 30px -6px {colors.glow-special}, 0 0 26px -2px {colors.glow-special-halo}, 0 0 52px 2px {colors.glow-special-bloom}'   # every light primary and the FAB
+    button: '0 0 0 1px {colors.button-primary-edge}, 0 1px 0 white 45% inset, 0 5px 15px -4px {colors.glow-special}, 0 0 13px -2px {colors.glow-special-halo}, 0 0 24px 0 {colors.glow-special-bloom}'   # every light primary and the FAB
     field: '1px {colors.glow-special-field-border} border, 0 0 0 3px {colors.glow-special-bloom}, 0 0 22px -4px {colors.glow-special-halo}, 0 0 44px 0 {colors.glow-special-bloom}'   # quick-add: no drop (a field does not lift)
     tick: 'filter: drop-shadow(0 0 3px {colors.glow-special}) drop-shadow(0 0 7px {colors.glow-special-halo})'   # done tick / checked box
     pulse: '0 0 0 4px {colors.glow-special-bloom}, 0 0 24px 4px {colors.glow-special}, 0 0 48px 8px {colors.glow-special-bloom}'   # celebration peak (~300 ms), settles to tick
     avatar: '0 0 0 1px {colors.glow-special-halo}, 0 0 12px -2px {colors.glow-special-halo}, 0 0 22px 0 {colors.glow-special-bloom}'   # rail and phone-header avatar
   glow-special-dark:
-    button: '0 0 0 1px {colors.glow-special-edge-dark} inset, 0 12px 40px -6px {colors.glow-special-dark}, 0 0 30px -2px {colors.glow-special-halo-dark}'
+    button: '0 0 0 1px {colors.glow-special-edge-dark} inset, 0 6px 20px -4px {colors.glow-special-dark}, 0 0 15px -2px {colors.glow-special-halo-dark}'
     field: '1px {colors.glow-special-field-border-dark} border, 0 0 0 4px {colors.glow-special-field-ring-dark}, 0 0 34px -4px {colors.glow-special-field-dark}'
     tick: 'filter: drop-shadow(0 0 5px {colors.glow-special-tick-dark})'
     pulse: '0 0 0 4px {colors.glow-special-pulse-ring-dark}, 0 0 24px 4px {colors.glow-special-pulse-dark}'
@@ -619,7 +619,7 @@ components:
     dark: '0 0 0 1px {colors.avatar-glow-ring-dark}, 0 0 12px -2px {colors.avatar-glow-dark}'
     open: 'same halo kept while the avatar menu or sheet is open, plus the focus dot 4px left of the avatar (no ring)'
   glow-subtle:                      # everything else that glows
-    mark: 'workspace logo tile only: light 0 4px 12px -3px {colors.glow-mark}; dark 0 0 16px {colors.glow-mark-dark} (the Core N logo uses its own core glow, {components.logo-mark})'
+    mark: 'workspace logo tile only: light 0 3px 8px -3px {colors.glow-mark}; dark 0 0 8px {colors.glow-mark-dark} (the Core N logo uses its own core glow, {components.logo-mark})'
     nav-active: 'light inset 0 0 0 1px {colors.glow-ring}, 0 4px 12px -10px {colors.glow-active}; dark inset 0 0 0 1px {colors.glow-ring-dark}, 0 0 14px -8px {colors.glow-active-dark}'
     chip: 'light 0 0 0 1px {colors.glow-chip-ring} inset, 0 2px 6px -4px {colors.glow-chip}; dark 0 0 0 1px {colors.glow-chip-ring-dark} inset, 0 0 10px -6px {colors.glow-chip-dark}'
     workspace-card: 'light 0 0 0 1px {colors.glow-ring}, 0 10px 22px -14px {colors.glow-card-hero}; dark 0 0 0 1px {colors.glow-card-hero-dark}, 0 0 22px -12px {colors.glow-card-hero-dark}'
@@ -873,7 +873,7 @@ Depth comes from **tonal layering plus tinted shadow**, never from gray drop sha
 | Menu | dropdowns, slash menu, floating toolbar, popovers, avatar sheet | 1px `{colors.menu-ring}` + `0 22px 44px -18px {colors.menu-shadow-tint}` | 1px `{colors.menu-ring-dark}` + deep shadow + faint mint glow |
 | Lifted | dragged card | 1.5px accent ring + long shadow, rotated −2.2° | same + mint glow |
 
-**Glow** is a brand device in two strengths. **Light uses one glow family:** three shared alphas (core `{colors.glow-special}`, halo `{colors.glow-special-halo}`, bloom `{colors.glow-special-bloom}`), and its roles (button, field, tick, pulse, avatar) differ only in radius; the recipes are in `components.glow-special`. The field has no core because a field does not lift; the tick uses drop-shadows so a 16px glyph glows as brightly as a button without blurring its outline; the avatar uses about half the button radius on a 32px disc. **Dark** keeps per-role alphas (`components.glow-special-dark`, `components.avatar-glow`). The 1px button edge, inset highlight and quick-add borders are edges, not glow. Side-by-side reference: the **Glow check** at the end of `mockups/key-today.html`.
+**Glow** is a brand device in two strengths. **Light uses one glow family:** three shared alphas (core `{colors.glow-special}`, halo `{colors.glow-special-halo}`, bloom `{colors.glow-special-bloom}`), and its roles (button, field, tick, pulse, avatar) differ only in radius; the recipes are in `components.glow-special`. The field has no core because a field does not lift; the tick uses drop-shadows so a 16px glyph glows as brightly as a button without blurring its outline; the avatar uses about the button's radius on a 32px disc. **Dark** keeps per-role alphas (`components.glow-special-dark`, `components.avatar-glow`). The 1px button edge, inset highlight and quick-add borders are edges, not glow. Side-by-side reference: the **Glow check** at the end of `mockups/key-today.html`.
 
 | Strength | Tokens (light / dark) | Allowed on—and only on |
 |---|---|---|

@@ -269,8 +269,8 @@
   --palette-moss: #A5D46B;
 
   /* Special glow (per-role alphas) */
-  --glow-special: #2ED8A487;
-  --glow-special-halo: #3BE8B56E;
+  --glow-special: #2ED8A459;
+  --glow-special-halo: #3BE8B54A;
   --glow-special-edge: #5BF2C480;
   --glow-special-field: #3BE8B552;
   --glow-special-field-ring: #3BE8B514;
@@ -322,7 +322,7 @@
 
   /* Recipes: components.glow-special-dark */
   --shadow-special-button:
-    0 0 0 1px var(--glow-special-edge) inset, 0 12px 40px -6px var(--glow-special), 0 0 30px -2px var(--glow-special-halo);
+    0 0 0 1px var(--glow-special-edge) inset, 0 6px 20px -4px var(--glow-special), 0 0 15px -2px var(--glow-special-halo);
   --border-special-field: 1px solid var(--glow-special-field-border);
   --shadow-special-field: 0 0 0 4px var(--glow-special-field-ring), 0 0 34px -4px var(--glow-special-field);
   --filter-special-tick: drop-shadow(0 0 5px var(--glow-special-tick));
@@ -330,7 +330,7 @@
   --shadow-avatar: 0 0 0 1px var(--avatar-glow-ring), 0 0 12px -2px var(--avatar-glow);
 
   /* Recipes: components.glow-subtle (dark) */
-  --shadow-subtle-mark: 0 0 16px var(--glow-mark);
+  --shadow-subtle-mark: 0 0 8px var(--glow-mark);
   --shadow-subtle-nav-active: inset 0 0 0 1px var(--glow-ring), 0 0 14px -8px var(--glow-active);
   --shadow-subtle-chip: 0 0 0 1px var(--glow-chip-ring) inset, 0 0 10px -6px var(--glow-chip);
   --shadow-subtle-workspace-card: 0 0 0 1px var(--glow-card-hero), 0 0 22px -12px var(--glow-card-hero);
@@ -541,8 +541,8 @@
 
   /* Recipes: components.glow-special (light) */
   --shadow-special-button:
-    0 0 0 1px var(--button-primary-edge), 0 1px 0 #FFFFFF73 inset, 0 10px 30px -6px var(--glow-special),
-    0 0 26px -2px var(--glow-special-halo), 0 0 52px 2px var(--glow-special-bloom);
+    0 0 0 1px var(--button-primary-edge), 0 1px 0 #FFFFFF73 inset, 0 5px 15px -4px var(--glow-special),
+    0 0 13px -2px var(--glow-special-halo), 0 0 24px 0 var(--glow-special-bloom);
   --border-special-field: 1px solid var(--glow-special-field-border);
   --shadow-special-field:
     0 0 0 3px var(--glow-special-bloom), 0 0 22px -4px var(--glow-special-halo), 0 0 44px 0 var(--glow-special-bloom);
@@ -553,7 +553,7 @@
     0 0 0 1px var(--glow-special-halo), 0 0 12px -2px var(--glow-special-halo), 0 0 22px 0 var(--glow-special-bloom);
 
   /* Recipes: components.glow-subtle (light) */
-  --shadow-subtle-mark: 0 4px 12px -3px var(--glow-mark);
+  --shadow-subtle-mark: 0 3px 8px -3px var(--glow-mark);
   --shadow-subtle-nav-active: inset 0 0 0 1px var(--glow-ring), 0 4px 12px -10px var(--glow-active);
   --shadow-subtle-chip: 0 0 0 1px var(--glow-chip-ring) inset, 0 2px 6px -4px var(--glow-chip);
   --shadow-subtle-workspace-card: 0 0 0 1px var(--glow-ring), 0 10px 22px -14px var(--glow-card-hero);
