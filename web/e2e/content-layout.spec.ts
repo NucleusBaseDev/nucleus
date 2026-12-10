@@ -263,6 +263,14 @@ test('folder full name is available on focus and hover', async ({ page }) => {
     await expect(tooltip).toHaveText(name)
     await page.keyboard.press('ArrowRight')
     await expect(folder).toHaveAttribute('aria-expanded', 'true')
+    // Escape belongs to the inline rename field even with a tooltip open.
+    await folder.hover()
+    await expect(tooltip).toHaveText(name)
+    await page.keyboard.press('F2')
+    const rename = page.getByRole('textbox', { name: `Rename ${name}` })
+    await expect(rename).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(folder).toBeFocused()
   }
 })
 

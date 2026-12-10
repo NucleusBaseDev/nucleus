@@ -98,7 +98,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
   useEffect(() => {
     const dismiss = (e: globalThis.KeyboardEvent) => {
       const tip = document.querySelector<HTMLElement>('.tree-tooltip')
-      if (e.key !== 'Escape' || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || !tip || popoverOpen(e.target) || document.querySelector('[role="listbox"]')) return
+      if (e.key !== 'Escape' || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || !tip || (e.target instanceof HTMLInputElement && e.target.closest('[data-tree-row]')) || popoverOpen(e.target) || document.querySelector('[role="listbox"]')) return
       e.preventDefault()
       e.stopPropagation()
       const triggers = pageTipTriggers.current

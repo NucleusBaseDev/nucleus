@@ -35,6 +35,8 @@ Oneshot: one established tree interaction and its focused browser coverage. Gene
 
 The existing tooltip state machine now handles both folders and clipped pages; folder rows no longer use native titles. Added focused browser coverage. The final full gate passed with a Firefox retry tracked in FEN-48; an earlier check had the same WebKit retry. Standard screenshots show the page but do not display an open folder tooltip.
 
+After CI exposed an Escape conflict between tree tooltips and inline rename, the tooltip lets rename inputs handle Escape. The focused tree and tooltip tests passed 30 repeated runs across desktop browsers; the full gate passed with 728 browser tests and 68 skipped.
+
 ## Plan Change Log
 
 ## Review Triage Log
