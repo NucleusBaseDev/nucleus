@@ -473,3 +473,23 @@ func TestMerge(t *testing.T) {
 		t.Errorf("output:\n%s\nwant:\n%s", out.String(), want)
 	}
 }
+
+// AIO-20: every screen dev shots accepts has a route in the embedded spec,
+// the settings screens among them; an unknown one is refused with the list.
+func TestShotScreens(t *testing.T) {
+	for _, s := range []string{"users", "members", "password", "tokens", "accessibility"} {
+		if !slices.Contains(shotScreens, s) {
+			t.Errorf("shotScreens lacks %q", s)
+		}
+	}
+	for _, s := range shotScreens {
+		if !strings.Contains(shotsSpec, "\n    "+s+": ") && !strings.Contains(shotsSpec, "\n    '"+s+"': ") {
+			t.Errorf("shots.spec.ts has no route for %q", s)
+		}
+	}
+	err := cmdShots([]string{"--screens", "users,nope"}, io.Discard)
+	var ue usageError
+	if !errors.As(err, &ue) || !strings.Contains(ue.msg, `"nope"`) || !strings.Contains(ue.msg, "accessibility") {
+		t.Errorf("unknown screen error = %v", err)
+	}
+}

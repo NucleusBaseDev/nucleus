@@ -466,7 +466,7 @@ of a failure, with full logs in `test-results/dev/`.
 | `dev e2e [spec[:line]] [--project …] [--repeat N] [--failed]` | Some browser tests, with the same summary. Each run picks a free port; set `NUCLEUS_E2E_PORT` to choose one |
 | `dev log <gate> [--failure N]` | The last run's failures of a gate, or one in full (a Go package that didn't build shows the build error), then its flaky tests with their kept evidence |
 | `dev ci [--wait] [--rerun-failed]` | The CI run for HEAD: one line, plus the jobs that didn't pass |
-| `dev shots [--screens …] [--themes …] [--viewports …]` | Design-pass screenshots of seeded demo screens, into `test-results/dev/shots/` |
+| `dev shots [--screens …] [--themes …] [--viewports …]` | Design-pass screenshots of seeded demo screens, into `test-results/dev/shots/`: home, list, issue, page, activity, activity-panel, and the settings screens users, members, password, tokens, accessibility (users and members also as a non-root admin, `-admin`) |
 | `dev ship [--pr]` | Rebase on `origin/main`, `dev check`, then push to `main` or open a pull request; stops on a conflict with nothing changed |
 | `dev merge <n>` | Rebase-merge an approved pull request as `NUCLEUS_GH_USER`, only when its CI is green; lists the open pull requests that share files with it |
 | `dev parallel --me <claimant> [--claims FILE] [--stale-days N]` | Whether another agent is working (other claims, worktrees, branches with recent work not on main); merged branches, and branches with no commit for 2 days, are listed as notes |

@@ -1,7 +1,9 @@
 // Written by `dev shots` (tools/dev/shots.go) into web/.dev/ and run there;
 // never committed under web/. It seeds a small demo project and page, then
-// screenshots each screen in each viewport and theme.
-import { test } from '@playwright/test'
+// screenshots each screen in each viewport and theme. Settings screens that
+// differ by role (users, members) are taken again as a non-root admin, with
+// an -admin suffix; settings shots are full-page, so no row falls below the fold.
+import { test, type Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { cmd, createPage, firstOrg } from '../e2e/kb-helpers.ts'
 import { SAMPLE_DOC } from '../e2e/sample-doc.ts'
@@ -13,7 +15,11 @@ const sizes: Record<string, { width: number; height: number }> = {
   phone: { width: 390, height: 844 },
 }
 
-test('design shots', async ({ page }) => {
+const PASSWORD = 'design pass password'
+const settings = new Set(['users', 'members', 'password', 'tokens', 'accessibility'])
+const asAdmin = new Set(['users', 'members'])
+
+test('design shots', async ({ page, browser, baseURL }) => {
   test.setTimeout(300_000)
   const org = await firstOrg(page.request)
   // A key prefix no other run uses: S plus four random letters.
@@ -32,6 +38,30 @@ test('design shots', async ({ page }) => {
     await cmd(page.request, 'issues.CreateIssue', { orgId: org.orgId, issueId: uuidv7(), projectId: project.id, title, priority, type })
   }
   const pageId = await createPage(page.request, org, { name: 'Design notes', doc: SAMPLE_DOC })
+
+  // For the settings screens: an admin of the organization; two editors the
+  // admin added, one of them allowed to create organizations (so Users shows
+  // Reset password and Can create organizations to both root and the admin);
+  // and a token so Access tokens isn't empty.
+  let admin: Page | undefined
+  if (opts.screens.some((s) => settings.has(s))) {
+    const low = key.toLowerCase()
+    const adminName = `admin-${low}`
+    const adminUser = await cmd<{ id: string }>(page.request, 'org.CreateUser', { userId: uuidv7(), username: adminName, password: PASSWORD })
+    await cmd(page.request, 'org.GrantRole', { orgId: org.orgId, userId: adminUser.id, resourceKind: 'org', resourceId: org.orgId, role: 'admin' })
+    if (opts.screens.includes('tokens')) await cmd(page.request, 'org.CreateAccessToken', { tokenId: uuidv7(), name: 'Design pass' })
+    if (opts.screens.some((s) => asAdmin.has(s))) {
+      const ctx = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } })
+      admin = await ctx.newPage()
+      const res = await admin.request.post('/api/v1/cmd/org.SignIn', { data: { commandId: uuidv7(), payload: { username: adminName, password: PASSWORD } } })
+      if (!res.ok()) throw new Error(`admin sign-in: ${res.status()} ${await res.text()}`)
+      for (const name of ['editor', 'creator']) {
+        const member = await cmd<{ id: string }>(admin.request, 'org.CreateUser', { userId: uuidv7(), username: `${name}-${low}`, password: PASSWORD })
+        await cmd(admin.request, 'org.GrantRole', { orgId: org.orgId, userId: member.id, resourceKind: 'workspace', resourceId: org.wsId, role: 'editor' })
+        if (name === 'creator') await cmd(page.request, 'org.SetOrgCreator', { userId: member.id, allowed: true })
+      }
+    }
+  }
   const routes: Record<string, string> = {
     home: `/o/${org.orgId}`,
     list: `/o/${org.orgId}/p/${key}`,
@@ -40,23 +70,32 @@ test('design shots', async ({ page }) => {
     activity: `/o/${org.orgId}/w/${org.wsId}/activity`,
     // The page with the Activity panel open over it (opened below).
     'activity-panel': `/o/${org.orgId}/page/${pageId}`,
+    users: `/settings/users?org=${org.orgId}`,
+    members: `/settings/members?org=${org.orgId}`,
+    password: `/settings/password?org=${org.orgId}`,
+    tokens: `/settings/tokens?org=${org.orgId}`,
+    accessibility: `/settings/accessibility?org=${org.orgId}`,
+  }
+  const shoot = async (p: Page, screen: string, name: string) => {
+    await p.goto(routes[screen])
+    await p.waitForLoadState('networkidle')
+    if (screen === 'activity-panel') {
+      if (p.viewportSize()!.width < 600) await p.getByRole('button', { name: 'Open navigation' }).click()
+      await p.getByTestId('activity-panel-toggle').click()
+      await p.waitForLoadState('networkidle')
+    }
+    await p.waitForTimeout(400) // let entrance motion settle
+    const path = `${opts.out}/${name}.png`
+    await p.screenshot({ path, fullPage: settings.has(screen) })
+    console.log(`SHOT ${path}`)
   }
   for (const viewport of opts.viewports) {
-    await page.setViewportSize(sizes[viewport])
+    for (const p of [page, admin]) await p?.setViewportSize(sizes[viewport])
     for (const theme of opts.themes) {
-      await page.emulateMedia({ colorScheme: theme })
+      for (const p of [page, admin]) await p?.emulateMedia({ colorScheme: theme })
       for (const screen of opts.screens) {
-        await page.goto(routes[screen])
-        await page.waitForLoadState('networkidle')
-        if (screen === 'activity-panel') {
-          if (viewport === 'phone') await page.getByRole('button', { name: 'Open navigation' }).click()
-          await page.getByTestId('activity-panel-toggle').click()
-          await page.waitForLoadState('networkidle')
-        }
-        await page.waitForTimeout(400) // let entrance motion settle
-        const path = `${opts.out}/${viewport}-${theme}-${screen}.png`
-        await page.screenshot({ path })
-        console.log(`SHOT ${path}`)
+        await shoot(page, screen, `${viewport}-${theme}-${screen}`)
+        if (admin && asAdmin.has(screen)) await shoot(admin, screen, `${viewport}-${theme}-${screen}-admin`)
       }
     }
   }

@@ -70,8 +70,11 @@ Always:
 - UI work keeps the `DESIGN.md` tokens and gets a design pass on placement
   before shipping: `scripts/dev.sh check --only build`, then
   `scripts/dev.sh shots` (options `--screens`, `--themes`, `--viewports`)
-  prints screenshot paths. View only the ones the change affects. Never
-  write a temporary spec for screenshots.
+  prints screenshot paths. Screens: `home`, `list`, `issue`, `page`,
+  `activity`, `activity-panel`, and the settings screens `users`, `members`,
+  `password`, `tokens`, `accessibility` (`users` and `members` also as a
+  non-root admin, suffixed `-admin`). View only the ones the change affects.
+  Never write a temporary spec for screenshots.
 - Make every change in the batch before running the full gates.
 - Something outside the batch: file it with `nucleus-issue` (Backlog). Don't
   fix it silently.
