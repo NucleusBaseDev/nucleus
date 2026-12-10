@@ -22,6 +22,7 @@ import { PageScreen } from './features/kb/PageScreen'
 import { SettingsFrame } from './features/settings/SettingsFrame'
 import { AccessibilityScreen } from './features/settings/AccessibilityScreen'
 import { TokensScreen } from './features/settings/TokensScreen'
+import { PasswordScreen } from './features/settings/PasswordScreen'
 import { LoadError } from './ui/LoadError'
 import { Shell } from './ui/Shell'
 
@@ -162,6 +163,21 @@ const membersRoute = createRoute({
   },
 })
 
+// Profile & password (FR-9): change your own password.
+const passwordRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/settings/password',
+  validateSearch: (s: Record<string, unknown>): { org?: string } => (typeof s.org === 'string' ? { org: s.org } : {}),
+  component: function PasswordRoute() {
+    const { org } = passwordRoute.useSearch()
+    return (
+      <SettingsFrame orgId={org}>
+        <PasswordScreen />
+      </SettingsFrame>
+    )
+  },
+})
+
 const accessibilityRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/settings/accessibility',
@@ -250,6 +266,7 @@ const routeTree = rootRoute.addChildren([
     usersRoute,
     membersRoute,
     accessibilityRoute,
+    passwordRoute,
     orgRoute.addChildren([orgIndexRoute, pageRoute, projectRoute, issueRoute, activityRoute]),
   ]),
 ])

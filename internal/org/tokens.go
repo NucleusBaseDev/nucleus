@@ -67,6 +67,7 @@ type TokenInfo struct {
 	Username    string
 	Root        bool
 	Deactivated bool
+	CreatesOrgs bool
 	// Grants are the user's grants, read with the token (AD-4): an agent
 	// never does more than its user.
 	Grants   []Grant
@@ -87,6 +88,7 @@ func (t TokenInfo) Actor(client string) access.Actor {
 	}
 	a := access.AgentActor(t.UserID, t.Username, c)
 	a.Root = t.Root
+	a.CreatesOrgs = t.Root || t.CreatesOrgs
 	if !t.Root {
 		a = a.WithGrants(t.Grants, t.Ancestry)
 	}

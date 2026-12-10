@@ -73,6 +73,7 @@ type UserRow struct {
 	Username    string
 	Root        bool
 	Deactivated bool
+	CreatesOrgs bool
 	CreatedAt   time.Time
 	// CreatedBy is the user id of the account's creator; "" when unknown.
 	CreatedBy string
@@ -412,7 +413,13 @@ type UserSummary struct {
 	Deactivated bool   `json:"deactivated,omitempty"`
 	// NoAccess marks an account with no role anywhere yet (EXPERIENCE
 	// Instance › Users: "No access yet").
-	NoAccess  bool      `json:"noAccess,omitempty"`
+	NoAccess bool `json:"noAccess,omitempty"`
+	// CreatesOrgs marks a holder of the create-organization permission
+	// (FR-11); root always holds it.
+	CreatesOrgs bool `json:"createsOrgs,omitempty"`
+	// CanReset tells the client to offer a password reset: org.ResetPassword
+	// would accept it from this actor (FR-9).
+	CanReset  bool      `json:"canReset,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 
@@ -444,9 +451,18 @@ func (r *Reader) Users(ctx context.Context, a access.Actor) ([]UserSummary, erro
 		if !a.Root && (u.Root || (!shown[u.ID] && u.CreatedBy != a.UserID && u.ID != a.UserID)) {
 			continue
 		}
+		canReset := u.ID != a.UserID && (a.Root || !(u.Root || u.CreatesOrgs))
+		if canReset && !a.Root {
+			grants, err := r.store.Grants(ctx, u.ID)
+			if err != nil {
+				return nil, err
+			}
+			canReset = grantsInScope(a, grants, u.CreatedBy)
+		}
 		out = append(out, UserSummary{
 			ID: u.ID, Username: u.Username, Root: u.Root, You: u.ID == a.UserID,
-			Deactivated: u.Deactivated, NoAccess: !u.Root && !u.HasRole, CreatedAt: u.CreatedAt,
+			Deactivated: u.Deactivated, NoAccess: !u.Root && !u.HasRole, CreatesOrgs: u.Root || u.CreatesOrgs,
+			CanReset: canReset, CreatedAt: u.CreatedAt,
 		})
 	}
 	return out, nil
@@ -607,6 +623,7 @@ func (r *Reader) ActorFor(ctx context.Context, userID string, kind access.ActorK
 		a = access.UserActor(u.ID)
 		a.Name = u.Username
 	}
+	a.CreatesOrgs = u.Root || u.CreatesOrgs
 	if u.Root {
 		a.Root = true
 		return a, nil

@@ -111,6 +111,12 @@ export async function createOrg(qc: QueryClient, name: string, orgId: string = n
     workspaces: result.workspaces,
   })
   await qc.invalidateQueries({ queryKey: ['orgs'] })
+  // A creator other than root now administers the organization: what they
+  // may manage (Users, Members) comes from the session and their access.
+  if (!qc.getQueryData(sessionQuery.queryKey)?.user?.root) {
+    void qc.invalidateQueries({ queryKey: sessionQuery.queryKey })
+    void qc.invalidateQueries({ queryKey: ['access', result.orgId] })
+  }
   return result
 }
 

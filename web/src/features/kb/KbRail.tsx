@@ -127,7 +127,8 @@ export function KbRail() {
 function OrgPill({ orgId, name }: { orgId: string; name: string }) {
   const orgs = useOrgs()
   const session = useSession()
-  const root = !!session.data?.user?.root
+  // Root and holders of the create-organization permission (FR-11).
+  const creates = !!(session.data?.user?.root || session.data?.user?.createsOrgs)
   const orgList = orgs.data ?? []
   return (
     <DropdownMenu.Root>
@@ -157,8 +158,8 @@ function OrgPill({ orgId, name }: { orgId: string; name: string }) {
               </DropdownMenu.Item>
             ))}
           </div>
-          {root && orgList.length > 0 && <DropdownMenu.Separator className="menu-sep" />}
-          {root && (
+          {creates && orgList.length > 0 && <DropdownMenu.Separator className="menu-sep" />}
+          {creates && (
             <DropdownMenu.Item className="menu-item project-item" asChild>
               <Link to="/new-org">
                 <OrgTile name="" size={18} dashed />
@@ -273,6 +274,13 @@ function RailFooter() {
                 requestHeadingFocus()
               }}>
                 <Link to="/settings/accessibility" search={{ org: orgId }}>Accessibility</Link>
+              </DropdownMenu.Item>
+              <DropdownMenu.Item className="menu-item" asChild onClick={(e) => {
+                if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+                leaving.current = true
+                requestHeadingFocus()
+              }}>
+                <Link to="/settings/password" search={{ org: orgId }} data-testid="menu-password">Password</Link>
               </DropdownMenu.Item>
               {administers && (
                 <DropdownMenu.Item className="menu-item" asChild onClick={(e) => {

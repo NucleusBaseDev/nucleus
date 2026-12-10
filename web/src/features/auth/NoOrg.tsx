@@ -10,8 +10,10 @@ import { ArrowRightIcon, BuildingIcon, SignOutIcon } from '../../ui/icons'
 /**
  * No organization (DESIGN Feedback → Empty states; EXPERIENCE State
  * Patterns). Root lands here after "Skip for now": creating one opens the
- * organization step, and "Manage users" opens Users. Anyone else has no
- * role anywhere yet: they are told who can add them, and can sign out.
+ * organization step, and "Manage users" opens Users. A holder of the
+ * create-organization permission (FR-11) sees the same, with Manage users
+ * only if they manage users. Anyone else has no role anywhere yet: they are
+ * told who can add them, and can sign out.
  */
 export function NoOrg() {
   const ref = useRef<HTMLHeadingElement>(null)
@@ -20,7 +22,7 @@ export function NoOrg() {
   const user = session.data?.user
   // Nothing until the session says who this is: never root's view by default.
   if (!user) return null
-  if (!user.root) return <NoAccess />
+  if (!user.root && !user.createsOrgs) return <NoAccess />
   return (
     <section className="empty-state" data-testid="no-org">
       <span className="empty-state-tile" aria-hidden="true">
@@ -35,9 +37,11 @@ export function NoOrg() {
           Create organization
           <ArrowRightIcon />
         </Link>
-        <Link to="/settings/users" className="btn-ghost" data-testid="manage-users">
-          Manage users
-        </Link>
+        {(user.root || user.managesUsers) && (
+          <Link to="/settings/users" className="btn-ghost" data-testid="manage-users">
+            Manage users
+          </Link>
+        )}
       </div>
     </section>
   )

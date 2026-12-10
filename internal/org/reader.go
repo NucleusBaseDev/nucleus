@@ -57,6 +57,7 @@ func (s SessionInfo) Actor() access.Actor {
 		a = a.WithGrants(s.Grants, s.Ancestry)
 	}
 	a.Name = s.Username
+	a.CreatesOrgs = s.Root || s.CreatesOrgs
 	return a
 }
 

@@ -118,6 +118,41 @@ export async function createUser(qc: QueryClient, username: string, password: st
   }
 }
 
+/** org.ResetPassword: sets another user's password and ends all their sessions (FR-9). */
+export async function resetPassword(userId: string, password: string) {
+  const { result } = await command<{ userId: string; sessionsEnded: number }>('org.ResetPassword', { userId, password })
+  return result
+}
+
+/** org.ChangePassword: your own password; your other sessions end, this one stays (FR-9). */
+export async function changePassword(currentPassword: string, password: string) {
+  const { result } = await command<{ userId: string; sessionsEnded: number }>('org.ChangePassword', { currentPassword, password })
+  return result
+}
+
+/** org.SetOrgCreator: root grants or revokes the create-organization permission (FR-11). */
+export async function setOrgCreator(qc: QueryClient, userId: string, allowed: boolean) {
+  try {
+    await command('org.SetOrgCreator', { userId, allowed })
+  } finally {
+    void qc.invalidateQueries({ queryKey: usersQuery.queryKey })
+  }
+}
+
+/** UI copy for a refused password change or reset. */
+export function passwordErrorCopy(err: unknown): string {
+  if (err instanceof ApiError) {
+    const reason = err.details?.reason
+    if (reason === 'current_password') return 'That isn’t your current password.'
+    if (err.code === 'rate_limited') {
+      const s = Number(err.details?.retryAfterSeconds)
+      const min = Number.isFinite(s) && s > 0 ? Math.ceil(s / 60) : 15
+      return `Too many tries. Try again in ${min} minute${min === 1 ? '' : 's'}.`
+    }
+  }
+  return accountErrorCopy(err)
+}
+
 /** org.GrantRole: replaces the user's role on that resource. */
 export async function grantRole(qc: QueryClient, orgId: string, userId: string, kind: ResourceKind, resourceId: string, role: Role) {
   try {

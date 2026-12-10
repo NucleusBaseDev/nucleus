@@ -77,9 +77,9 @@ func (s OrgStore) Token(ctx context.Context, hash string) (org.TokenInfo, bool, 
 	found := false
 	err := s.m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {
 		t, err := scanToken(q.QueryRowContext(ctx, `
-			SELECT `+tokenCols+`, u.username, u.is_root, u.deactivated_at IS NOT NULL
+			SELECT `+tokenCols+`, u.username, u.is_root, u.deactivated_at IS NOT NULL, u.can_create_org
 			  FROM access_token t JOIN users u ON u.user_id = t.user_id
-			 WHERE t.token_hash = ?`, hash), &ti.Username, &ti.Root, &ti.Deactivated)
+			 WHERE t.token_hash = ?`, hash), &ti.Username, &ti.Root, &ti.Deactivated, &ti.CreatesOrgs)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}

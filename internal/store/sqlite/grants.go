@@ -96,7 +96,7 @@ func (s OrgStore) Users(ctx context.Context) ([]org.UserRow, error) {
 	var out []org.UserRow
 	err := s.m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {
 		rows, err := q.QueryContext(ctx, `
-			SELECT u.user_id, u.username, u.is_root, u.deactivated_at IS NOT NULL, u.created_at, COALESCE(u.created_by, ''),
+			SELECT u.user_id, u.username, u.is_root, u.deactivated_at IS NOT NULL, u.can_create_org, u.created_at, COALESCE(u.created_by, ''),
 			       EXISTS (SELECT 1 FROM grants g JOIN org_registry r ON r.org_id = g.org_id AND r.status = 'active'
 			                WHERE g.user_id = u.user_id)
 			  FROM users u ORDER BY u.is_root DESC, u.created_at, u.user_id`)
@@ -107,7 +107,7 @@ func (s OrgStore) Users(ctx context.Context) ([]org.UserRow, error) {
 		for rows.Next() {
 			var u org.UserRow
 			var at string
-			if err := rows.Scan(&u.ID, &u.Username, &u.Root, &u.Deactivated, &at, &u.CreatedBy, &u.HasRole); err != nil {
+			if err := rows.Scan(&u.ID, &u.Username, &u.Root, &u.Deactivated, &u.CreatesOrgs, &at, &u.CreatedBy, &u.HasRole); err != nil {
 				return err
 			}
 			if u.CreatedAt, err = parseTime(at); err != nil {

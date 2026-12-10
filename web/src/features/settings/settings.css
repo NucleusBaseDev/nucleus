@@ -295,3 +295,45 @@
 .token-row[data-inherited] .token-name {
   font-weight: 400;
 }
+
+/* Profile & password: the sign-in fields at the readable width (FR-9). */
+.password-form {
+  display: flex;
+  flex-direction: column;
+  max-width: 420px;
+}
+
+.password-form .auth-field:first-of-type {
+  margin-top: 0;
+}
+
+.password-done {
+  color: var(--muted);
+  margin: var(--spacing-4) 0 0;
+}
+
+.password-actions {
+  margin-top: var(--spacing-5);
+}
+
+/* Users: row actions sit right of the name and meta, wrapping under them when narrow. */
+.user-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+}
+
+.user-creator {
+  align-items: center;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 13px;
+  gap: var(--spacing-2);
+}
+
+.users-notice {
+  color: var(--muted);
+  margin: 0 0 var(--spacing-4);
+}

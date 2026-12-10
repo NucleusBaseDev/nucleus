@@ -261,7 +261,7 @@ addEventListener('message', function receive(event) {
 		if limit == nil {
 			limit = newLimiter()
 		}
-		a := &api{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links, history: cfg.History, settings: cfg.Settings, seen: cfg.Seen, log: log, now: now, limit: limit}
+		a := &api{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links, history: cfg.History, settings: cfg.Settings, seen: cfg.Seen, log: log, now: now, limit: limit, rootTrail: org.NewRootTrail(cfg.Dispatcher)}
 		a.routes(mux)
 		h = a.gate(mux)
 	}

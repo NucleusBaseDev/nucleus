@@ -126,9 +126,9 @@ Arrows are the only allowed import directions; an architecture test fails the bu
 
 ### AD-5 — Root access is a bypass in `access`, audited daily [ADOPTED]
 
-- **Binds:** `access`, `audit`; FR-12, FR-71
+- **Binds:** `access`, `org`, adapters, `audit`; FR-12, FR-71
 - **Prevents:** root handled ad hoc per module; unaudited root reads
-- **Rule:** While instance setting `root_access` is on, `access` treats root as Admin everywhere. When root reads or writes in an org where it holds no grant, `access` records one root-access audit per (root session or token, org, UTC day) through the side-effect sink (AD-30). The record is written before the first response is sent. Grant queries for member lists, assignee pickers and sharing UI exclude root. Root's changes carry the root label.
+- **Rule:** While instance setting `root_access` is on, `access` treats root as Admin everywhere. When root reads or writes in an org where it holds no grant (root never holds one), one root-access audit is recorded per (root session or token, org, UTC day). The adapters call `org.RootTrail` for every root request that names an organization (an `{orgId}` route, a command's `orgId`, a tool's `orgId`) before they answer it; it dispatches the internal command `org.RecordRootAccess`, which stores the day in `root_access_days` and writes the audit row once. A request whose record cannot be written fails. Listing organizations is not entering one. Grant queries for member lists, assignee pickers and sharing UI exclude root. Root's changes carry the root label. The `root_access` switch itself ships with the settings cascade (BEN-30).
 
 ### AD-6 — Settings resolve only in `settings`
 
@@ -361,7 +361,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
 - **Binds:** tests, CI; NFR-5, NFR-10, NFR-15, NFR-16, FR-29, FR-81
 - **Prevents:** new commands, block types, imports or screens escaping checks
 - **Rule:**
-  - **Permission matrix:** generated from the command and query registry and each entry's declared minimum role (AD-4). It covers every command and query × role (Admin, Editor, Read-only, none) × resource type × adapter (HTTP, MCP), plus foreign-org, KB-only grantee, Editor-on-child-of-Read-only and disabled-KB cases.
+  - **Permission matrix:** generated from the command and query registry and each entry's declared minimum role (AD-4). It covers every command and query × role (Admin, Editor, Read-only, none) × resource type × adapter (HTTP, MCP), plus foreign-org, KB-only grantee, Editor-on-child-of-Read-only and disabled-KB cases. Built in `internal/adapter/mcp/matrix_test.go` (BEN-31): every registered command (`pipeline.Commands`), every web API read (`httpadapter.ReadRoutes`) and every served MCP tool needs an entry, or the test fails; root, no role and Admin, Editor and Read-only at organization, workspace, project and KB level run each through a session and a token.
   - **Latency:** every user-facing operation targets under 100 ms from input to visible result. A latency suite run on the reference host (Oracle VM, 1 CPU / 1 GB, big-org fixture) writes the **latency exceptions register** (`testdata/latency/register.md`): every operation above 100 ms, with p50/p95 and conditions. The register does not block release. On GitHub-hosted runners, latency tests are coarse regression guards only, never the register's source. `[ADOPTED]`
   - **Golden corpus:** `testdata/corpus` holds paired `.md` and tree `.json` files, checked in both directions, plus id-preservation cases and browser-produced TipTap fixtures run through the Go converter.
   - **Pipeline tests:** a replayed and a mismatched `command_id`, a stale `content_revision`, an attribute write racing a description autosave (both accepted), a Non-AI subtree trash, revocation reaching an open stream, and a stale IndexedDB replay.
@@ -409,7 +409,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
 - **Prevents:** reads opening write transactions; each unit inventing its own audit or last-used write
 - **Rule:**
   - **The sink:** side effects of reads go through `sideeffect.Record`, and one background writer drains them into `instance.db`.
-  - **Root-access audit** (AD-5) is synchronous and coalesced per (session or token, org, UTC day).
+  - **Root-access audit** (AD-5) is not a sink write: it is a synchronous instance command, coalesced per (session or token, org, UTC day).
   - **Last-used timestamps** for tokens and sessions are best effort, at most once per minute each.
   - **Sign-in, sign-out and failed sign-in** are instance commands with an anonymous actor. They pass the rate limiter first, then `Dispatch`, and write their audit rows.
 
@@ -441,7 +441,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
 - **Binds:** `adapter/http`, `adapter/mcp`, `access`; FR-2, FR-3, FR-7, FR-56, FR-57, NFR-8, NFR-9
 - **Prevents:** each endpoint choosing its own headers, session rules or token handling
 - **Rule:**
-  - **Sessions:** a fresh session id is issued at sign-in. Sessions last 30 days, sliding, with a 14-day idle expiry. Every session is revoked when the password changes or the user is deactivated.
+  - **Sessions:** a fresh session id is issued at sign-in. Sessions last 30 days, sliding, with a 14-day idle expiry. When a user changes their own password, their other sessions are revoked and the current one stays; a reset by root or an admin revokes all of the user's sessions; deactivation revokes all. Access tokens survive password changes and resets: they are revoked on their own (owner decision 2026-12-10).
   - **CSRF:** a synchronizer token is required on `/api/v1/cmd/*`.
   - **Headers:** HSTS whenever TLS is served. A Content-Security-Policy limits scripts, styles, fonts and connections to self; `img-src` allows self, `data:`, `blob:` and `https:`; `frame-src` allows same-origin preview shells and the video allowlist (AD-35); the main script policy stays restricted to self.
   - **`/mcp`** validates `Origin` whenever it's present.

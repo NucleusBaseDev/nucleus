@@ -193,6 +193,11 @@ Root, and any admin of an organization, workspace or project, can create a user 
 #### FR-9: Manage accounts
 A user can change their own password. Root and admins can reset the passwords of users who hold a role within their scope, and can deactivate them [ASSUMPTION]. A deactivated user cannot sign in, and their access tokens stop working.
 
+**Consequences (testable):**
+- Changing one's own password needs the current one; a wrong one counts toward the sign-in rate limit. The user's other sessions end; the current one and their access tokens keep working.
+- Root resets anyone's password. An admin resets a user only when every role that user holds lies where the admin is Admin (or the user has no role and the admin created the account), and never root or a holder of the create-organization permission; any other attempt is refused without revealing the user (owner decision 2026-12-10). A reset ends all the user's sessions; their access tokens keep working.
+- Neither is offered to agents. Both write an audit entry; no password appears in logs, audit details or history.
+
 #### FR-10: Grant roles
 An admin of a resource can grant another user the Admin, Editor or Read-only role on that resource, or on any workspace, project or KB inside it, and can revoke it.
 
@@ -214,7 +219,7 @@ An admin of a resource can grant another user the Admin, Editor or Read-only rol
 - Sharing across organizations, which is never allowed (§2.3).
 
 #### FR-11: Create-organization permission
-Root holds the create-organization permission by default and can grant it to or revoke it from any user. Only users holding it can create organizations.
+Root holds the create-organization permission by default and can grant it to or revoke it from any user. Only users holding it can create organizations. A holder who creates an organization becomes its Admin (owner decision 2026-12-10). Granting and revoking it are audited and apply from the user's next request.
 
 #### FR-12: Root as hidden member
 Root is a hidden member of every organization. It can access every resource on the instance, but it never appears in an organization's member list, assignee picker or sharing UI. Its access is an instance setting, on by default, so that a later version can limit root to administration without a data migration.

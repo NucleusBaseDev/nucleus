@@ -79,6 +79,7 @@ type adapter struct {
 	links   *links.Reader
 	history *history.Reader
 	used    LastUsed
+	trail   *org.RootTrail
 	log     *slog.Logger
 	now     func() time.Time
 	origin  func(*nethttp.Request) (bool, string)
@@ -87,7 +88,8 @@ type adapter struct {
 // New returns the handler of /mcp. Mount it behind the setup gate.
 func New(cfg Config) nethttp.Handler {
 	a := &adapter{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links,
-		history: cfg.History, used: cfg.Used, log: cfg.Logger, now: cfg.Now, origin: cfg.Origin}
+		history: cfg.History, used: cfg.Used, log: cfg.Logger, now: cfg.Now, origin: cfg.Origin,
+		trail: org.NewRootTrail(cfg.Dispatcher)}
 	if a.log == nil {
 		a.log = slog.New(slog.DiscardHandler)
 	}
@@ -111,6 +113,7 @@ func New(cfg Config) nethttp.Handler {
 	a.addIssueTools(s)
 	a.addActivityTools(s)
 	s.AddReceivingMiddleware(a.observe)
+	s.AddReceivingMiddleware(a.rootEntry)
 	// The SDK's localhost DNS-rebinding protection stays on.
 	h := sdk.NewStreamableHTTPHandler(func(*nethttp.Request) *sdk.Server { return s },
 		&sdk.StreamableHTTPOptions{Stateless: true, MaxRequestBodyBytes: maxBody})
@@ -182,6 +185,30 @@ func (a *adapter) observe(next sdk.MethodHandler) sdk.MethodHandler {
 			}
 			a.log.LogAttrs(ctx, slog.LevelInfo, "mcp tool", attrs...)
 		}()
+		return next(ctx, method, req)
+	}
+}
+
+// rootEntry records root's token entering the organization a tool call
+// names, before the tool runs and answers (FR-12). If the record cannot be
+// written, the call fails.
+func (a *adapter) rootEntry(next sdk.MethodHandler) sdk.MethodHandler {
+	return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
+		if method != methodCallTool {
+			return next(ctx, method, req)
+		}
+		t, ok := tokenFrom(ctx)
+		p, isCall := req.GetParams().(*sdk.CallToolParamsRaw)
+		if ok && t.Root && isCall && p != nil && len(p.Arguments) > 0 {
+			var args struct {
+				OrgID string `json:"orgId"`
+			}
+			if json.Unmarshal(p.Arguments, &args) == nil {
+				if err := a.trail.EnterToken(ctx, t, args.OrgID); err != nil {
+					return toolError(err), nil
+				}
+			}
+		}
 		return next(ctx, method, req)
 	}
 }

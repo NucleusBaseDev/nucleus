@@ -75,8 +75,11 @@ export const health = (signal?: AbortSignal) => getJSON<Health>('/healthz', sign
 
 // ---- session ----------------------------------------------------------------
 
-/** managesUsers: root, or an admin of any resource, who may add users (FR-8). */
-export type SessionUser = { id: string; username: string; root: boolean; managesUsers?: boolean }
+/**
+ * managesUsers: root, or an admin of any resource, who may add users (FR-8).
+ * createsOrgs: root, or a holder of the create-organization permission (FR-11).
+ */
+export type SessionUser = { id: string; username: string; root: boolean; managesUsers?: boolean; createsOrgs?: boolean }
 
 /** GET /api/v1/session: whether root setup is pending, and who is signed in. */
 export type Session = { setupRequired: boolean; user?: SessionUser; csrfToken?: string }
@@ -379,7 +382,18 @@ export type AccessGrantJSON = { resourceKind: ResourceKind; resourceId: string; 
 /** The signed-in user's role on an organization and their grants inside it. */
 export type AccessJSON = { role: Role; grants: AccessGrantJSON[] }
 export type MemberJSON = { userId: string; username: string; resourceKind: ResourceKind; resourceId: string; role: Role; inherited?: boolean }
-export type UserJSON = { id: string; username: string; root?: boolean; you?: boolean; deactivated?: boolean; noAccess?: boolean; createdAt: string }
+/** createsOrgs: holds the create-organization permission; canReset: the server would accept a password reset from you. */
+export type UserJSON = {
+  id: string
+  username: string
+  root?: boolean
+  you?: boolean
+  deactivated?: boolean
+  noAccess?: boolean
+  createsOrgs?: boolean
+  canReset?: boolean
+  createdAt: string
+}
 
 /** GET /api/v1/orgs/{orgId}/access: what the signed-in user may do there. */
 export const getAccess = (orgId: string, signal?: AbortSignal) => getJSON<AccessJSON>(`/api/v1/orgs/${enc(orgId)}/access`, signal)

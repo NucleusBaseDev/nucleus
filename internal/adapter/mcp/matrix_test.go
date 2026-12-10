@@ -1,0 +1,914 @@
+package mcp_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	nethttp "net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"slices"
+	"sort"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"uuid"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/NucleusBaseDev/nucleus/internal/access"
+	httpadapter "github.com/NucleusBaseDev/nucleus/internal/adapter/http"
+	mcpadapter "github.com/NucleusBaseDev/nucleus/internal/adapter/mcp"
+	"github.com/NucleusBaseDev/nucleus/internal/history"
+	"github.com/NucleusBaseDev/nucleus/internal/issues"
+	"github.com/NucleusBaseDev/nucleus/internal/kb"
+	"github.com/NucleusBaseDev/nucleus/internal/links"
+	"github.com/NucleusBaseDev/nucleus/internal/org"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/settings"
+	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite"
+)
+
+// The permission matrix (BEN-31, FR-13, NFR-10, AD-4, AD-26): every role
+// granted at every level, and root and a user with no role, run every
+// registered command, every HTTP read and every MCP tool. A command's
+// expected outcome comes from its declared minimum role (pipeline.Commands)
+// and the resource it acts on: allowed at or above the minimum; below it,
+// `forbidden` on a target the actor can read and `not_found` on one they
+// cannot, never naming what they cannot see. The web API runs as the user's
+// session and MCP as the user's access token, so an agent never does more
+// than its user. An operation with no entry in the tables below fails the
+// test, so a new command, read or tool must declare what it expects.
+
+// level is what an operation acts on, for the expectation model.
+type level int
+
+const (
+	onOrg              level = iota // the organization itself
+	onOrgVisible                    // the organization's name: visible through any role inside it
+	onWorkspace                     // the workspace (its projects are created here)
+	onWorkspaceVisible              // what any role in the workspace lists: its projects, its activity
+	onKB                            // the workspace's knowledge base: folders and pages
+	onProject                       // the project: its issues
+	onPair                          // an issue and a page at once (links)
+	onAccounts                      // user accounts: root and admins of anything
+	onOrgCreation                   // creating an organization: root and permission holders
+	onSelf                          // the actor's own settings, tokens and session
+	onInstance                      // root-only instance work
+)
+
+// actor is one matrix row: a grant (or none, or root), with its session and
+// token.
+type actor struct {
+	name     string
+	root     bool
+	grant    string // "org", "workspace", "project", "kb" or ""
+	role     access.Role
+	userID   string
+	username string
+	password string
+	http     *nethttp.Client
+	csrf     string
+	mcp      *sdk.ClientSession
+}
+
+// roleOn is the model: the actor's role on what an operation acts on.
+func (a *actor) roleOn(l level) access.Role {
+	if a.root {
+		return access.RoleAdmin
+	}
+	covers := map[level][]string{
+		onOrg:       {"org"},
+		onWorkspace: {"org", "workspace"},
+		onKB:        {"org", "workspace", "kb"},
+		onProject:   {"org", "workspace", "project"},
+	}
+	switch l {
+	case onOrgVisible, onWorkspaceVisible:
+		if a.grant != "" {
+			return access.RoleReadOnly
+		}
+		return access.RoleNone
+	case onPair:
+		return min(a.roleOn(onKB), a.roleOn(onProject))
+	case onAccounts:
+		if a.role == access.RoleAdmin {
+			return access.RoleAdmin
+		}
+		return access.RoleReadOnly
+	case onOrgCreation:
+		return access.RoleReadOnly
+	case onSelf:
+		return access.RoleAdmin
+	case onInstance:
+		return access.RoleNone
+	}
+	if slices.Contains(covers[l], a.grant) {
+		return a.role
+	}
+	return access.RoleNone
+}
+
+// visible is the model of AD-4 visibility: a container is known to whoever
+// holds a role on it or on anything inside it. A refusal there is
+// `forbidden`; elsewhere `not_found`.
+func (a *actor) visible(l level) bool {
+	if a.roleOn(l) >= access.RoleReadOnly {
+		return true
+	}
+	switch l {
+	case onOrg, onWorkspace:
+		return a.grant != ""
+	}
+	return false
+}
+
+// outcome is what the model expects.
+type outcome string
+
+const (
+	allowed   outcome = "allowed"
+	forbidden outcome = "forbidden"
+	notFound  outcome = "not_found"
+	refused   outcome = "forbidden or not_found"
+)
+
+func expect(a *actor, l level, minRole access.Role) outcome {
+	switch minRole {
+	case access.RoleNone:
+		return allowed
+	case access.RoleRoot:
+		if a.root {
+			return allowed
+		}
+	default:
+		if a.roleOn(l) >= minRole {
+			return allowed
+		}
+	}
+	if l == onPair {
+		// Refused on whichever side the actor lacks: forbidden where they
+		// read it, not_found where they do not.
+		if a.roleOn(onKB) == access.RoleNone && a.roleOn(onProject) == access.RoleNone {
+			return notFound
+		}
+		return refused
+	}
+	if a.visible(l) {
+		return forbidden
+	}
+	return notFound
+}
+
+// fixture is the organization the matrix runs in. Names are distinctive so
+// a refusal that names them is caught.
+type fixture struct {
+	t                        *testing.T
+	d                        *pipeline.Dispatcher
+	kbr                      *kb.Reader
+	isr                      *issues.Reader
+	ts                       *httptest.Server
+	org, ws, kbID, home      string
+	folder, page, page2      string
+	project, issue, issueKey string
+	victim                   string // holds read-only on the project: for grants and resets
+	n                        atomic.Int64
+	hidden                   []string
+}
+
+const matrixPassword = "a matrix long password"
+
+func (f *fixture) as(a access.Actor, name string, payload any) json.RawMessage {
+	f.t.Helper()
+	b, err := json.Marshal(payload)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	ctx := context.Background()
+	if name == org.CmdCreateUser {
+		if ctx, err = org.PrepareNewPassword(ctx, matrixPassword); err != nil {
+			f.t.Fatal(err)
+		}
+	}
+	res, err := f.d.Dispatch(ctx, pipeline.Envelope{CommandID: uuid.NewV7().String(), Name: name, Payload: b, Actor: a})
+	if err != nil {
+		f.t.Fatalf("%s: %v", name, err)
+	}
+	return res
+}
+
+func (f *fixture) root(name string, payload any) json.RawMessage {
+	return f.as(rootActor(), name, payload)
+}
+
+func (f *fixture) uniq(prefix string) string { return fmt.Sprintf("%s%d", prefix, f.n.Add(1)) }
+
+// keyPrefix is a fresh project key: letters only.
+func (f *fixture) keyPrefix() string {
+	n := f.n.Add(1)
+	s := ""
+	for n > 0 {
+		s = string(rune('A'+n%26)) + s
+		n /= 26
+	}
+	return "M" + s
+}
+
+func (f *fixture) newPage() string {
+	id := uuid.NewV7().String()
+	f.root(kb.CmdCreatePage, map[string]any{"orgId": f.org, "pageId": id, "folderId": f.home, "name": f.uniq("Scratch ")})
+	return id
+}
+
+func (f *fixture) newFolder() string {
+	id := uuid.NewV7().String()
+	f.root(kb.CmdCreateFolder, map[string]any{"orgId": f.org, "folderId": id, "parentId": f.home, "name": f.uniq("Box ")})
+	return id
+}
+
+func (f *fixture) newIssue() (id, key string) {
+	id = uuid.NewV7().String()
+	var res struct {
+		Key string `json:"key"`
+	}
+	_ = json.Unmarshal(f.root(issues.CmdCreateIssue, map[string]any{"orgId": f.org, "issueId": id, "projectId": f.project, "title": f.uniq("Scratch ")}), &res)
+	return id, res.Key
+}
+
+func (f *fixture) pageRevision(id string) int64 {
+	p, ok, err := f.kbr.Page(context.Background(), rootActor(), f.org, id)
+	if err != nil || !ok {
+		f.t.Fatalf("page %s: %v", id, err)
+	}
+	return p.ContentRevision
+}
+
+func (f *fixture) issueRevision(key string) int64 {
+	i, ok, err := f.isr.IssueByKey(context.Background(), rootActor(), f.org, key)
+	if err != nil || !ok {
+		f.t.Fatalf("issue %s: %v", key, err)
+	}
+	return i.Issue.ContentRevision
+}
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	m, err := sqlite.Open(context.Background(), t.TempDir(), sqlite.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = m.Close() })
+	log := slog.New(slog.DiscardHandler)
+	d := pipeline.New(m, pipeline.Hooks{
+		Guards:  []pipeline.Guard{kb.NonAIGuard{}},
+		Auditor: sqlite.AuditHook{}, Versions: history.Versions{}, Activity: history.Activity{},
+	}, log)
+	st := sqlite.NewOrgStore(m)
+	if _, err := org.PrepareRoot(context.Background(), d, st, rootPassword, log); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(org.DiscardSetupToken)
+	orgR := org.NewReader(st)
+	kbr, isr := kb.NewReader(sqlite.NewKBStore(m)), issues.NewReader(sqlite.NewIssuesStore(m))
+	lr, hr := links.NewReader(sqlite.NewLinksStore(m)), history.NewReader(sqlite.NewHistoryStore(m))
+	h := httpadapter.New(httpadapter.Config{
+		Logger: log, Dispatcher: d, Org: orgR, KB: kbr, Issues: isr, Links: lr, History: hr,
+		Settings: settings.NewReader(sqlite.NewSettingsStore(m)),
+		MCP: mcpadapter.New(mcpadapter.Config{
+			Logger: log, Dispatcher: d, Org: orgR, KB: kbr, Issues: isr, Links: lr, History: hr, Version: "test",
+			Origin: httpadapter.RequestOrigin,
+		}),
+	})
+	f := &fixture{t: t, d: d, kbr: kbr, isr: isr, ts: httptest.NewServer(h)}
+	t.Cleanup(f.ts.Close)
+
+	f.org = uuid.NewV7().String()
+	var o org.CreateOrgResult
+	_ = json.Unmarshal(f.root(org.CmdCreateOrg, map[string]any{"orgId": f.org, "name": "Zephyrorg"}), &o)
+	f.ws, f.kbID, f.home = o.Workspaces[0].ID, o.Workspaces[0].KBID, o.Workspaces[0].HomeFolderID
+	f.folder = uuid.NewV7().String()
+	f.root(kb.CmdCreateFolder, map[string]any{"orgId": f.org, "folderId": f.folder, "parentId": f.home, "name": "Okapifolder"})
+	f.page = uuid.NewV7().String()
+	f.root(kb.CmdCreatePage, map[string]any{"orgId": f.org, "pageId": f.page, "folderId": f.home, "name": "Quokkapage", "markdown": "## Notes\n\nText.\n"})
+	f.page2 = f.newPage()
+	skills := uuid.NewV7().String()
+	f.root(kb.CmdCreateFolder, map[string]any{"orgId": f.org, "folderId": skills, "parentId": f.home, "name": "Skills"})
+	f.root(kb.CmdCreatePage, map[string]any{"orgId": f.org, "pageId": uuid.NewV7().String(), "folderId": skills, "name": "Deploy", "markdown": "Steps.\n"})
+	f.project = uuid.NewV7().String()
+	f.root(issues.CmdCreateProject, map[string]any{"orgId": f.org, "projectId": f.project, "workspaceId": f.ws, "name": "Ibexproject", "keyPrefix": "IBX"})
+	f.issue = uuid.NewV7().String()
+	f.root(issues.CmdCreateIssue, map[string]any{"orgId": f.org, "issueId": f.issue, "projectId": f.project, "title": "Narwhalissue",
+		"markdown": "## Acceptance criteria\n\n- [ ] one\n"})
+	f.issueKey = "IBX-1"
+	f.victim = uuid.NewV7().String()
+	f.root(org.CmdCreateUser, map[string]any{"userId": f.victim, "username": "victim"})
+	f.root(org.CmdGrantRole, map[string]any{"orgId": f.org, "userId": f.victim, "resourceKind": "project", "resourceId": f.project, "role": "read_only"})
+	f.hidden = []string{"Zephyrorg", "Okapifolder", "Quokkapage", "Ibexproject", "Narwhalissue", "IBX"}
+	return f
+}
+
+// actors makes root, a user with no role, and one user per role per level.
+func (f *fixture) actors() []*actor {
+	f.t.Helper()
+	out := []*actor{{name: "root", root: true, userID: org.RootUserID, username: "root", password: rootPassword}, {name: "no role"}}
+	for _, g := range []string{"org", "workspace", "project", "kb"} {
+		for _, r := range []access.Role{access.RoleAdmin, access.RoleEditor, access.RoleReadOnly} {
+			out = append(out, &actor{name: g + " " + r.String(), grant: g, role: r})
+		}
+	}
+	for i, a := range out {
+		if !a.root {
+			a.userID, a.username, a.password = uuid.NewV7().String(), fmt.Sprintf("m%d", i), matrixPassword
+			f.root(org.CmdCreateUser, map[string]any{"userId": a.userID, "username": a.username})
+		}
+		if a.grant != "" {
+			id := map[string]string{"org": f.org, "workspace": f.ws, "project": f.project, "kb": f.kbID}[a.grant]
+			f.root(org.CmdGrantRole, map[string]any{"orgId": f.org, "userId": a.userID, "resourceKind": a.grant, "resourceId": id, "role": a.role.String()})
+		}
+		f.signIn(a)
+		raw, hash, hint, err := org.NewTokenSecret()
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		user := access.UserActor(a.userID)
+		if a.root {
+			user = rootActor()
+		}
+		f.as(user, org.CmdCreateAccessToken, map[string]string{"tokenId": uuid.NewV7().String(), "name": "matrix", "tokenHash": hash, "prefixHint": hint})
+		a.mcp = f.connect(raw)
+	}
+	return out
+}
+
+func (f *fixture) signIn(a *actor) {
+	f.t.Helper()
+	jar, _ := cookiejar.New(nil)
+	a.http = &nethttp.Client{Jar: jar}
+	status, body := f.post(a, org.CmdSignIn, map[string]string{"username": a.username, "password": a.password})
+	if status != 200 {
+		f.t.Fatalf("%s sign in = %d %s", a.name, status, body)
+	}
+	var out struct {
+		Session struct {
+			CSRF string `json:"csrfToken"`
+		} `json:"session"`
+	}
+	_ = json.Unmarshal(body, &out)
+	a.csrf = out.Session.CSRF
+}
+
+func (f *fixture) connect(token string) *sdk.ClientSession {
+	f.t.Helper()
+	c := sdk.NewClient(&sdk.Implementation{Name: "matrix", Version: "1.0"}, nil)
+	cs, err := c.Connect(context.Background(), &sdk.StreamableClientTransport{
+		Endpoint:   f.ts.URL + "/mcp",
+		HTTPClient: &nethttp.Client{Transport: withHeaders{nethttp.Header{"Authorization": {"Bearer " + token}}}},
+		MaxRetries: -1,
+	}, &sdk.ClientSessionOptions{ProtocolVersion: v2026})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	f.t.Cleanup(func() { _ = cs.Close() })
+	return cs
+}
+
+func (f *fixture) post(a *actor, name string, payload any) (int, []byte) {
+	f.t.Helper()
+	b, _ := json.Marshal(map[string]any{"commandId": uuid.NewV7().String(), "payload": payload})
+	req, _ := nethttp.NewRequest("POST", f.ts.URL+"/api/v1/cmd/"+name, bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-CSRF-Token", a.csrf)
+	return f.send(a, req)
+}
+
+func (f *fixture) get(a *actor, path string) (int, []byte) {
+	f.t.Helper()
+	req, _ := nethttp.NewRequest("GET", f.ts.URL+path, nil)
+	return f.send(a, req)
+}
+
+func (f *fixture) send(a *actor, req *nethttp.Request) (int, []byte) {
+	f.t.Helper()
+	res, err := a.http.Do(req)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	return res.StatusCode, body
+}
+
+// ---- the tables -------------------------------------------------------------
+
+// payloadFn builds an operation's payload or arguments for one actor, fresh
+// for each call where a call changes what the next would find.
+type payloadFn func(f *fixture, a *actor) map[string]any
+
+// cmdCase is a registered command through the web API.
+type cmdCase struct {
+	on level
+	p  payloadFn
+	// skip says why the web API never sends it; the reason is the test.
+	skip string
+	// expect overrides the model where the handler narrows the role (a
+	// reset's scope).
+	expect func(a *actor) outcome
+}
+
+func orgPayload(f *fixture, more map[string]any) map[string]any {
+	more["orgId"] = f.org
+	return more
+}
+
+func commandCases() map[string]cmdCase {
+	return map[string]cmdCase{
+		// Public and server-only commands: no role decides them.
+		org.CmdSignIn:              {skip: "public: every actor signs in above"},
+		org.CmdSetupRoot:           {skip: "public, once: the setup token is spent"},
+		org.CmdRecordSignInLimited: {skip: "server-only (org.Internal)"},
+		org.CmdRecordLocalUnlock:   {skip: "server-only (org.Internal)"},
+		org.CmdInitRootPassword:    {skip: "server-only (org.Internal)"},
+		org.CmdRecordRootAccess:    {skip: "server-only (org.Internal)"},
+		kb.CmdSetAITag:             {skip: "agents only: covered by kb_set_ai_tag"},
+
+		// The actor's own.
+		org.CmdSignOut: {on: onSelf, skip: "ends the session the matrix uses: covered by TestSignOut"},
+		org.CmdChangePassword: {on: onSelf, p: func(f *fixture, a *actor) map[string]any {
+			return map[string]any{"currentPassword": a.password, "password": a.password}
+		}},
+		org.CmdCreateAccessToken: {on: onSelf, p: func(f *fixture, a *actor) map[string]any {
+			return map[string]any{"tokenId": uuid.NewV7().String(), "name": f.uniq("t")}
+		}},
+		org.CmdRevokeAccessToken: {on: onSelf, p: func(f *fixture, a *actor) map[string]any {
+			id := uuid.NewV7().String()
+			_, hash, hint, _ := org.NewTokenSecret()
+			user := access.UserActor(a.userID)
+			if a.root {
+				user = rootActor()
+			}
+			f.as(user, org.CmdCreateAccessToken, map[string]string{"tokenId": id, "name": f.uniq("r"), "tokenHash": hash, "prefixHint": hint})
+			return map[string]any{"tokenId": id}
+		}},
+		settings.CmdSetPointerFocus: {on: onSelf, p: func(*fixture, *actor) map[string]any { return map[string]any{"enabled": true} }},
+
+		// Accounts and the instance.
+		org.CmdCreateUser: {on: onAccounts, p: func(f *fixture, _ *actor) map[string]any {
+			return map[string]any{"userId": uuid.NewV7().String(), "username": f.uniq("new"), "password": matrixPassword}
+		}},
+		org.CmdResetPassword: {on: onAccounts, p: func(f *fixture, _ *actor) map[string]any {
+			return map[string]any{"userId": f.victim, "password": matrixPassword}
+		}, expect: func(a *actor) outcome {
+			// The victim's one role is on the project: only those who
+			// administer it may reset, and others learn nothing.
+			switch {
+			case a.roleOn(onProject) == access.RoleAdmin:
+				return allowed
+			case a.role == access.RoleAdmin:
+				return notFound
+			}
+			return forbidden
+		}},
+		org.CmdSetOrgCreator: {on: onAccounts, p: func(f *fixture, _ *actor) map[string]any {
+			return map[string]any{"userId": f.victim, "allowed": false}
+		}, expect: func(a *actor) outcome {
+			if a.root {
+				return allowed
+			}
+			return forbidden
+		}},
+		org.CmdCreateOrg: {on: onOrgCreation, p: func(f *fixture, _ *actor) map[string]any {
+			return map[string]any{"orgId": uuid.NewV7().String(), "name": f.uniq("Org ")}
+		}},
+
+		// The organization and its grants.
+		org.CmdSetOrgMode: {on: onOrg, p: func(f *fixture, _ *actor) map[string]any { return orgPayload(f, map[string]any{"mode": "team"}) }},
+		org.CmdGrantRole: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"userId": f.victim, "resourceKind": "project", "resourceId": f.project, "role": "read_only"})
+		}},
+		org.CmdRevokeRole: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"userId": f.victim, "resourceKind": "kb", "resourceId": f.kbID})
+		}},
+		issues.CmdCreateProject: {on: onWorkspace, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": uuid.NewV7().String(), "workspaceId": f.ws, "name": f.uniq("P "), "keyPrefix": f.keyPrefix()})
+		}},
+
+		// The knowledge base.
+		kb.CmdCreateFolder: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"folderId": uuid.NewV7().String(), "parentId": f.home, "name": f.uniq("F ")})
+		}},
+		kb.CmdRenameFolder: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"folderId": f.newFolder(), "name": f.uniq("Renamed ")})
+		}},
+		kb.CmdMoveFolder: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"folderId": f.newFolder(), "parentId": f.folder})
+		}},
+		kb.CmdSetFolderPurpose: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"folderId": f.newFolder(), "purpose": "Notes"})
+		}},
+		kb.CmdCreatePage: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"pageId": uuid.NewV7().String(), "folderId": f.home, "name": f.uniq("Page ")})
+		}},
+		kb.CmdRenamePage: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"pageId": f.newPage(), "name": f.uniq("Renamed ")})
+		}},
+		kb.CmdMovePage: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"pageId": f.newPage(), "folderId": f.folder})
+		}},
+		kb.CmdUpdatePageContent: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+			p := f.newPage()
+			return orgPayload(f, map[string]any{"pageId": p, "baseContentRevision": f.pageRevision(p), "markdown": "Edited.\n"})
+		}},
+		kb.CmdUpdatePageSection: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"pageId": f.page, "baseContentRevision": f.pageRevision(f.page), "section": "Notes", "markdown": "## Notes\n\nText.\n"})
+		}},
+		kb.CmdLinkPage: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+			p := f.newPage()
+			return orgPayload(f, map[string]any{"pageId": p, "baseContentRevision": f.pageRevision(p), "targetPageId": f.page2})
+		}},
+		kb.CmdSetUserAITag: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"itemKind": "page", "itemId": f.newPage()})
+		}},
+		kb.CmdSetNonAITag: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"itemKind": "page", "itemId": f.newPage()})
+		}},
+		kb.CmdRemoveTag: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"itemKind": "page", "itemId": f.newPage()})
+		}},
+
+		// Issues.
+		issues.CmdCreateIssue: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"issueId": uuid.NewV7().String(), "projectId": f.project, "title": f.uniq("I ")})
+		}},
+		issues.CmdCreateIssues: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "issues": []map[string]any{{"title": f.uniq("Bulk ")}}})
+		}},
+		issues.CmdSetStatus: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"issueId": f.issue, "status": "Todo"})
+		}},
+		issues.CmdSetType: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"issueId": f.issue, "type": "Task"})
+		}},
+		issues.CmdSetPriority: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"issueId": f.issue, "priority": "high"})
+		}},
+		issues.CmdSetTitle: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"issueId": f.issue, "title": "Narwhalissue"})
+		}},
+		issues.CmdUpdateDescription: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			id, key := f.newIssue()
+			return orgPayload(f, map[string]any{"issueId": id, "baseContentRevision": f.issueRevision(key), "markdown": "Edited.\n"})
+		}},
+		issues.CmdUpdateDescriptionSection: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"issueId": f.issue, "baseContentRevision": f.issueRevision(f.issueKey), "section": "Acceptance criteria",
+				"markdown": "## Acceptance criteria\n\n- [ ] one\n"})
+		}},
+		issues.CmdCheckCriteria: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"issueId": f.issue, "items": []map[string]any{{"text": "one"}}, "checked": false})
+		}},
+
+		// Links: Editor on the issue and on the page.
+		links.CmdLinkIssuePage: {on: onPair, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"issueId": f.issue, "pageId": f.page2, "linkId": uuid.NewV7().String()})
+		}},
+		links.CmdUnlinkIssuePage: {on: onPair, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"issueId": f.issue, "pageId": f.page2})
+		}},
+
+		// Versions and trash.
+		history.CmdSaveVersion: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"itemKind": "page", "itemId": f.page})
+		}},
+		history.CmdKeepAsVersion: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+			p := f.newPage()
+			return orgPayload(f, map[string]any{"itemKind": "page", "itemId": p, "baseContentRevision": f.pageRevision(p),
+				"content": map[string]any{"schemaVersion": 1, "content": []any{}}})
+		}},
+		history.CmdRestoreVersion: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+			p := f.newPage()
+			var saved history.Saved
+			_ = json.Unmarshal(f.root(history.CmdSaveVersion, map[string]any{"orgId": f.org, "itemKind": "page", "itemId": p}), &saved)
+			pg, _, _ := f.kbr.Page(context.Background(), rootActor(), f.org, p)
+			return orgPayload(f, map[string]any{"itemKind": "page", "itemId": p, "versionId": saved.Version.ID, "baseRevision": pg.Revision})
+		}},
+		history.CmdTrashItem: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"itemKind": "page", "itemId": f.newPage()})
+		}},
+	}
+}
+
+// readCase is a GET route of the web API.
+type readCase struct {
+	on   level
+	path func(f *fixture) string
+	// min is the role the read needs; Read-only when unset.
+	min access.Role
+}
+
+func readCases() map[string]readCase {
+	o := func(rest string) func(f *fixture) string {
+		return func(f *fixture) string {
+			r := strings.NewReplacer("{orgId}", f.org, "{wsId}", f.ws, "{pageId}", f.page, "{projectId}", f.project,
+				"{key}", f.issueKey, "{issueId}", f.issue)
+			return r.Replace(rest)
+		}
+	}
+	return map[string]readCase{
+		"/api/v1/session":                               {on: onSelf, path: o("/api/v1/session")},
+		"/api/v1/orgs":                                  {on: onSelf, path: o("/api/v1/orgs")},
+		"/api/v1/settings/pointer-focus":                {on: onSelf, path: o("/api/v1/settings/pointer-focus")},
+		"/api/v1/tokens":                                {on: onSelf, path: o("/api/v1/tokens")},
+		"/api/v1/users":                                 {on: onAccounts, path: o("/api/v1/users"), min: access.RoleAdmin},
+		"/api/v1/orgs/{orgId}":                          {on: onOrgVisible, path: o("/api/v1/orgs/{orgId}")},
+		"/api/v1/orgs/{orgId}/access":                   {on: onOrgVisible, path: o("/api/v1/orgs/{orgId}/access")},
+		"/api/v1/orgs/{orgId}/members":                  {on: onKB, path: func(f *fixture) string { return "/api/v1/orgs/" + f.org + "/members?kind=kb&id=" + f.kbID }},
+		"/api/v1/o/{orgId}/w/{wsId}/tree":               {on: onKB, path: o("/api/v1/o/{orgId}/w/{wsId}/tree")},
+		"/api/v1/o/{orgId}/pages/{pageId}":              {on: onKB, path: o("/api/v1/o/{orgId}/pages/{pageId}")},
+		"/api/v1/o/{orgId}/w/{wsId}/projects":           {on: onWorkspaceVisible, path: o("/api/v1/o/{orgId}/w/{wsId}/projects")},
+		"/api/v1/o/{orgId}/projects/{projectId}/issues": {on: onProject, path: o("/api/v1/o/{orgId}/projects/{projectId}/issues")},
+		"/api/v1/o/{orgId}/issue/{key}":                 {on: onProject, path: o("/api/v1/o/{orgId}/issue/{key}")},
+		"/api/v1/o/{orgId}/pages/{pageId}/backlinks":    {on: onKB, path: o("/api/v1/o/{orgId}/pages/{pageId}/backlinks")},
+		"/api/v1/o/{orgId}/issues/{issueId}/links":      {on: onProject, path: o("/api/v1/o/{orgId}/issues/{issueId}/links")},
+		"/api/v1/o/{orgId}/titles":                      {on: onOrgVisible, path: o("/api/v1/o/{orgId}/titles")},
+		"/api/v1/o/{orgId}/pages/{id}/versions":         {on: onKB, path: func(f *fixture) string { return "/api/v1/o/" + f.org + "/pages/" + f.page + "/versions" }},
+		"/api/v1/o/{orgId}/issues/{id}/versions":        {on: onProject, path: func(f *fixture) string { return "/api/v1/o/" + f.org + "/issues/" + f.issue + "/versions" }},
+		"/api/v1/o/{orgId}/pages/{id}/versions/{versionId}": {on: onKB, path: func(f *fixture) string {
+			return "/api/v1/o/" + f.org + "/pages/" + f.page + "/versions/" + uuid.NewV7().String()
+		}},
+		"/api/v1/o/{orgId}/issues/{id}/versions/{versionId}": {on: onProject, path: func(f *fixture) string {
+			return "/api/v1/o/" + f.org + "/issues/" + f.issue + "/versions/" + uuid.NewV7().String()
+		}},
+		"/api/v1/o/{orgId}/w/{wsId}/activity": {on: onWorkspaceVisible, path: o("/api/v1/o/{orgId}/w/{wsId}/activity")},
+	}
+}
+
+// toolCase is an MCP tool: a read (Read-only on its level) or the command
+// it runs, whose declared minimum role it inherits.
+type toolCase struct {
+	on      level
+	command string // "" for a read
+	args    payloadFn
+}
+
+func toolCases() map[string]toolCase {
+	k := func(f *fixture, more map[string]any) map[string]any {
+		more["orgId"] = f.org
+		return more
+	}
+	key := func(f *fixture) string { _, key := f.newIssue(); return key }
+	return map[string]toolCase{
+		"org_list":      {on: onSelf, args: func(*fixture, *actor) map[string]any { return map[string]any{} }},
+		"activity_list": {on: onWorkspaceVisible, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"workspaceId": f.ws}) }},
+		"skill_list":    {on: onKB, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"workspaceId": f.ws}) }},
+		"skill_get": {on: onKB, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"workspaceId": f.ws, "name": "Deploy"})
+		}},
+		"kb_list_folder": {on: onKB, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"folderId": f.home}) }},
+		"kb_read_folder": {on: onKB, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"folderId": f.home}) }},
+		"kb_read_page":   {on: onKB, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"pageId": f.page}) }},
+		"kb_read_section": {on: onKB, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"pageId": f.page, "section": "Notes"})
+		}},
+		"issue_list": {on: onProject, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"projectId": f.project}) }},
+		"issue_get":  {on: onProject, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"key": f.issueKey}) }},
+		"issue_read_section": {on: onProject, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"key": f.issueKey, "section": "Acceptance criteria"})
+		}},
+		"issue_list_linked_pages": {on: onProject, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"key": f.issueKey, "direction": "outgoing"})
+		}},
+
+		"kb_create_folder": {on: onKB, command: kb.CmdCreateFolder, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"parentId": f.home, "name": f.uniq("F ")})
+		}},
+		"kb_create_page": {on: onKB, command: kb.CmdCreatePage, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"folderId": f.home, "name": f.uniq("Page ")})
+		}},
+		"kb_update_page": {on: onKB, command: kb.CmdUpdatePageContent, args: func(f *fixture, _ *actor) map[string]any {
+			p := f.newPage()
+			return k(f, map[string]any{"pageId": p, "markdown": "Edited.\n", "baseContentRevision": f.pageRevision(p)})
+		}},
+		"kb_update_section": {on: onKB, command: kb.CmdUpdatePageSection, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"pageId": f.page, "section": "Notes", "markdown": "## Notes\n\nText.\n", "baseContentRevision": f.pageRevision(f.page)})
+		}},
+		"kb_rename_folder": {on: onKB, command: kb.CmdRenameFolder, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"folderId": f.newFolder(), "name": f.uniq("Renamed ")})
+		}},
+		"kb_rename_page": {on: onKB, command: kb.CmdRenamePage, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"pageId": f.newPage(), "name": f.uniq("Renamed ")})
+		}},
+		"kb_move_folder": {on: onKB, command: kb.CmdMoveFolder, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"folderId": f.newFolder(), "parentId": f.folder})
+		}},
+		"kb_move_page": {on: onKB, command: kb.CmdMovePage, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"pageId": f.newPage(), "folderId": f.folder})
+		}},
+		"kb_set_folder_purpose": {on: onKB, command: kb.CmdSetFolderPurpose, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"folderId": f.newFolder(), "purpose": "Notes"})
+		}},
+		"kb_set_ai_tag": {on: onKB, command: kb.CmdSetAITag, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"pageId": f.newPage()})
+		}},
+		"kb_link_page": {on: onKB, command: kb.CmdLinkPage, args: func(f *fixture, _ *actor) map[string]any {
+			p := f.newPage()
+			return k(f, map[string]any{"pageId": p, "targetPageId": f.page2, "baseContentRevision": f.pageRevision(p)})
+		}},
+		"kb_trash_page": {on: onKB, command: history.CmdTrashItem, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"pageId": f.newPage()})
+		}},
+		"kb_trash_folder": {on: onKB, command: history.CmdTrashItem, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"folderId": f.newFolder()})
+		}},
+		"issue_create": {on: onProject, command: issues.CmdCreateIssue, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"projectId": f.project, "title": f.uniq("I ")})
+		}},
+		"issue_create_many": {on: onProject, command: issues.CmdCreateIssues, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"projectId": f.project, "issues": []map[string]any{{"title": f.uniq("Bulk ")}}})
+		}},
+		"issue_set_title": {on: onProject, command: issues.CmdSetTitle, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"key": f.issueKey, "title": "Narwhalissue"})
+		}},
+		"issue_set_status": {on: onProject, command: issues.CmdSetStatus, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"key": f.issueKey, "status": "Todo"})
+		}},
+		"issue_set_type": {on: onProject, command: issues.CmdSetType, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"key": f.issueKey, "type": "Task"})
+		}},
+		"issue_set_priority": {on: onProject, command: issues.CmdSetPriority, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"key": f.issueKey, "priority": "high"})
+		}},
+		"issue_update_description": {on: onProject, command: issues.CmdUpdateDescription, args: func(f *fixture, _ *actor) map[string]any {
+			kk := key(f)
+			return k(f, map[string]any{"key": kk, "description": "Edited.", "baseContentRevision": f.issueRevision(kk)})
+		}},
+		"issue_update_section": {on: onProject, command: issues.CmdUpdateDescriptionSection, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"key": f.issueKey, "section": "Acceptance criteria", "markdown": "## Acceptance criteria\n\n- [ ] one\n",
+				"baseContentRevision": f.issueRevision(f.issueKey)})
+		}},
+		"issue_check_criterion": {on: onProject, command: issues.CmdCheckCriteria, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"key": f.issueKey, "items": []map[string]any{{"text": "one"}}, "checked": false})
+		}},
+		"issue_link_page": {on: onPair, command: links.CmdLinkIssuePage, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"key": f.issueKey, "pageId": f.page2})
+		}},
+		"issue_unlink_page": {on: onPair, command: links.CmdUnlinkIssuePage, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"key": f.issueKey, "pageId": f.page2})
+		}},
+		"issue_trash": {on: onProject, command: history.CmdTrashItem, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"key": key(f)})
+		}},
+	}
+}
+
+// ---- the run ----------------------------------------------------------------
+
+// got reads an outcome from an HTTP status and AD-18 error body.
+func gotHTTP(status int, body []byte) (outcome, string) {
+	if status == 200 {
+		return allowed, ""
+	}
+	var e struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}
+	_ = json.Unmarshal(body, &e)
+	return outcome(e.Code), e.Message
+}
+
+func gotTool(res *sdk.CallToolResult) (outcome, string) {
+	if !res.IsError {
+		return allowed, ""
+	}
+	var e struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}
+	b, _ := json.Marshal(res.StructuredContent)
+	_ = json.Unmarshal(b, &e)
+	return outcome(e.Code), e.Message
+}
+
+func (f *fixture) check(t *testing.T, what string, a *actor, want, got outcome, msg string) {
+	t.Helper()
+	switch {
+	case want == refused && (got == forbidden || got == notFound):
+	case got != want:
+		t.Errorf("%s as %s: got %s (%s), want %s", what, a.name, got, msg, want)
+	}
+	if got == notFound || got == forbidden {
+		for _, name := range f.hidden {
+			if a.roleOn(onKB) == access.RoleNone && a.roleOn(onProject) == access.RoleNone && strings.Contains(msg, name) {
+				t.Errorf("%s as %s: the refusal names %q: %s", what, a.name, name, msg)
+			}
+		}
+	}
+}
+
+func TestPermissionMatrix(t *testing.T) {
+	f := newFixture(t)
+	actors := f.actors()
+	cmds, reads, tools := commandCases(), readCases(), toolCases()
+
+	// Every operation must have an expectation.
+	for _, r := range pipeline.Commands() {
+		if _, ok := cmds[r.Name]; !ok {
+			t.Errorf("command %s has no matrix entry: add one to commandCases", r.Name)
+		}
+	}
+	for _, p := range httpadapter.ReadRoutes() {
+		if _, ok := reads[p]; !ok {
+			t.Errorf("read GET %s has no matrix entry: add one to readCases", p)
+		}
+	}
+	listed, err := actors[0].mcp.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range listed.Tools {
+		if _, ok := tools[tool.Name]; !ok {
+			t.Errorf("tool %s has no matrix entry: add one to toolCases", tool.Name)
+		}
+	}
+
+	names := func(m map[string]cmdCase) []string {
+		out := make([]string, 0, len(m))
+		for n := range m {
+			out = append(out, n)
+		}
+		sort.Strings(out)
+		return out
+	}
+	for _, a := range actors {
+		for _, name := range names(cmds) {
+			c := cmds[name]
+			reg, ok := pipeline.Lookup(name)
+			if c.skip != "" || !ok {
+				continue
+			}
+			want := expect(a, c.on, reg.MinRole)
+			if c.expect != nil {
+				want = c.expect(a)
+			}
+			status, body := f.post(a, name, c.p(f, a))
+			got, msg := gotHTTP(status, body)
+			f.check(t, "POST "+name, a, want, got, msg)
+		}
+		for pattern, r := range reads {
+			got, msg := gotHTTP(f.get(a, r.path(f)))
+			need := r.min
+			if need == access.RoleNone {
+				need = access.RoleReadOnly
+			}
+			want := expect(a, r.on, need)
+			if strings.HasSuffix(pattern, "{versionId}") && want == allowed {
+				want = notFound // a version that does not exist, once the item is readable
+			}
+			f.check(t, "GET "+pattern, a, want, got, msg)
+		}
+		for name, c := range tools {
+			minRole := access.RoleReadOnly
+			if c.command != "" {
+				reg, _ := pipeline.Lookup(c.command)
+				minRole = reg.MinRole
+			}
+			res, err := a.mcp.CallTool(context.Background(), &sdk.CallToolParams{Name: name, Arguments: c.args(f, a)})
+			if err != nil {
+				t.Fatalf("%s as %s: %v", name, a.name, err)
+			}
+			got, msg := gotTool(res)
+			f.check(t, "tool "+name, a, expect(a, c.on, minRole), got, msg)
+		}
+	}
+}
+
+// TestRevokeAppliesOnTheNextRequest: a revoked role stops the user's session
+// and their agent on their next request (FR-10, BEN-31).
+func TestRevokeAppliesOnTheNextRequest(t *testing.T) {
+	f := newFixture(t)
+	a := &actor{name: "editor", grant: "workspace", role: access.RoleEditor, userID: uuid.NewV7().String(), username: "reeditor", password: matrixPassword}
+	f.root(org.CmdCreateUser, map[string]any{"userId": a.userID, "username": a.username})
+	f.root(org.CmdGrantRole, map[string]any{"orgId": f.org, "userId": a.userID, "resourceKind": "workspace", "resourceId": f.ws, "role": "editor"})
+	f.signIn(a)
+	raw, hash, hint, _ := org.NewTokenSecret()
+	f.as(access.UserActor(a.userID), org.CmdCreateAccessToken, map[string]string{"tokenId": uuid.NewV7().String(), "name": "x", "tokenHash": hash, "prefixHint": hint})
+	a.mcp = f.connect(raw)
+
+	rename := func() (outcome, outcome) {
+		h, _ := gotHTTP(f.post(a, kb.CmdRenamePage, map[string]any{"orgId": f.org, "pageId": f.page, "name": "Quokkapage"}))
+		res, err := a.mcp.CallTool(context.Background(), &sdk.CallToolParams{Name: "kb_rename_page", Arguments: map[string]any{"orgId": f.org, "pageId": f.page, "name": "Quokkapage"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, _ := gotTool(res)
+		return h, m
+	}
+	if h, m := rename(); h != allowed || m != allowed {
+		t.Fatalf("before the revoke: %s, %s", h, m)
+	}
+	f.root(org.CmdRevokeRole, map[string]any{"orgId": f.org, "userId": a.userID, "resourceKind": "workspace", "resourceId": f.ws})
+	if h, m := rename(); h != notFound || m != notFound {
+		t.Fatalf("after the revoke: session %s, agent %s; want not_found for both", h, m)
+	}
+}

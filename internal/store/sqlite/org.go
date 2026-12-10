@@ -47,11 +47,11 @@ type orgInstanceSQL struct {
 
 var _ org.InstancePort = orgInstanceSQL{}
 
-const userCols = `user_id, username, COALESCE(password_hash, ''), is_root, deactivated_at IS NOT NULL`
+const userCols = `user_id, username, COALESCE(password_hash, ''), is_root, deactivated_at IS NOT NULL, can_create_org, COALESCE(created_by, '')`
 
 func scanUser(row *sql.Row) (org.User, bool, error) {
 	var u org.User
-	err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Root, &u.Deactivated)
+	err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Root, &u.Deactivated, &u.CreatesOrgs, &u.CreatedBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return org.User{}, false, nil
 	}
@@ -88,6 +88,37 @@ func (p orgInstanceSQL) DeleteExpiredSessions(ctx context.Context, userID string
 
 func (p orgInstanceSQL) ReadOrgFile(ctx context.Context, orgID string) (org.Org, []org.Workspace, bool, error) {
 	return OrgStore{p.m}.OrgFile(ctx, orgID)
+}
+
+func (p orgInstanceSQL) DeleteUserSessions(ctx context.Context, userID, keepHash string) (int64, error) {
+	res, err := p.q.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND session_hash <> ?`, userID, keepHash)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+func (p orgInstanceSQL) SetCreatesOrgs(ctx context.Context, userID string, allowed bool) error {
+	_, err := p.q.ExecContext(ctx, `UPDATE users SET can_create_org = ? WHERE user_id = ?`, allowed, userID)
+	return err
+}
+
+func (p orgInstanceSQL) UserGrants(ctx context.Context, userID string) ([]org.Grant, error) {
+	return userGrants(ctx, p.q, userID)
+}
+
+func (p orgInstanceSQL) RecordRootAccessDay(ctx context.Context, credential, orgID, day string) (bool, error) {
+	if _, err := p.q.ExecContext(ctx, `DELETE FROM root_access_days WHERE day < ?`, day); err != nil {
+		return false, err
+	}
+	res, err := p.q.ExecContext(ctx,
+		`INSERT INTO root_access_days (credential, org_id, day) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`,
+		credential, orgID, day)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
 
 func (p orgInstanceSQL) DeleteSession(ctx context.Context, hash, userID string) error {
@@ -317,10 +348,10 @@ func (s OrgStore) Session(ctx context.Context, hash string) (org.SessionInfo, bo
 	err := s.m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {
 		var created, seen string
 		err := q.QueryRowContext(ctx, `
-			SELECT s.session_hash, s.user_id, s.created_at, s.last_seen_at, u.username, u.is_root, u.deactivated_at IS NOT NULL
+			SELECT s.session_hash, s.user_id, s.created_at, s.last_seen_at, u.username, u.is_root, u.deactivated_at IS NOT NULL, u.can_create_org
 			  FROM sessions s JOIN users u ON u.user_id = s.user_id
 			 WHERE s.session_hash = ?`, hash).
-			Scan(&si.Hash, &si.UserID, &created, &seen, &si.Username, &si.Root, &si.Deactivated)
+			Scan(&si.Hash, &si.UserID, &created, &seen, &si.Username, &si.Root, &si.Deactivated, &si.CreatesOrgs)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}

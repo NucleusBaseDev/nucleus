@@ -77,6 +77,9 @@ type Actor struct {
 	Kind   ActorKind
 	// Root is true for the instance root user while root access is on (AD-5).
 	Root bool
+	// CreatesOrgs is true for a user root granted the create-organization
+	// permission (FR-11). Root always may.
+	CreatesOrgs bool
 	// Name is the user's display name (the username in v0), for labels.
 	Name string
 	// Client is the agent's client name (MCP clientInfo, else the token
@@ -208,6 +211,10 @@ func (a Actor) IsAnonymous() bool { return a.Kind == KindAnonymous || a.UserID =
 // users): root and the admins of any resource administer accounts (FR-8).
 const KindAccounts = "accounts"
 
+// KindOrgCreation is the target of creating an organization: root and the
+// holders of the create-organization permission are Admin on it (FR-11).
+const KindOrgCreation = "org_creation"
+
 // Target is the resource an action is authorized against.
 type Target struct {
 	// Kind is the resource kind: "instance", "accounts", "org", "workspace",
@@ -240,6 +247,12 @@ func roleOn(actor Actor, t Target) (Role, bool) {
 	}
 	if actor.Root {
 		return RoleAdmin, true
+	}
+	if t.Kind == KindOrgCreation {
+		if actor.CreatesOrgs {
+			return RoleAdmin, true
+		}
+		return RoleReadOnly, true
 	}
 	g := actor.grants
 	if t.Kind == KindAccounts {

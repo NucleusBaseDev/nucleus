@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Dialog } from 'radix-ui'
 import { useId, useRef, useState, type FormEvent } from 'react'
-import { accountErrorCopy, createUser, useUsers } from '../../data/access'
-import { ApiError, newId } from '../../data/client'
+import { accountErrorCopy, createUser, passwordErrorCopy, resetPassword, setOrgCreator, useUsers } from '../../data/access'
+import { ApiError, newId, type UserJSON } from '../../data/client'
 import { relativeTime } from '../../data/history'
 import { useSession } from '../../data/queries'
 import { announce } from '../../ui/announce'
@@ -18,8 +18,11 @@ import './settings.css'
  * somewhere they administer and the accounts they created (owner decision
  * 2026-12-04), newest last. Root and admins add a user with a username
  * and an initial password, which they hand over themselves. Root's own row
- * shows only to root, as "root · You", with no actions. Deactivate and
- * reset password are not built yet.
+ * shows only to root, as "root · You", with no actions. Reset password
+ * shows where the server would accept it (FR-9): root on anyone else; an
+ * admin on people whose every role lies where they administer. Root grants
+ * and revokes "Can create organizations" per user (FR-11); everyone who
+ * sees the list sees who holds it. Deactivate is not built yet.
  */
 export function UsersScreen() {
   const heading = useRef<HTMLHeadingElement>(null)
@@ -27,7 +30,12 @@ export function UsersScreen() {
   useHeadingFocus(heading)
   const users = useUsers()
   const root = !!useSession().data?.user?.root
+  const qc = useQueryClient()
   const [adding, setAdding] = useState(false)
+  const [resetting, setResetting] = useState<UserJSON | null>(null)
+  const [notice, setNotice] = useState('')
+  const [toggling, setToggling] = useState<string | null>(null)
+  const resetButtons = useRef(new Map<string, HTMLButtonElement>())
   const refused = users.error instanceof ApiError && users.error.code === 'forbidden'
 
   return (
@@ -48,6 +56,11 @@ export function UsersScreen() {
           : 'People with a role in what you administer, and the people you added.'}{' '}
         A new user sees nothing until someone gives them a role in Members.
       </p>
+      {notice && (
+        <p className="users-notice" role="status" data-testid="users-notice">
+          {notice}
+        </p>
+      )}
       {users.isPending ? (
         <p className="token-note">Loading…</p>
       ) : refused ? (
@@ -76,11 +89,63 @@ export function UsersScreen() {
                   <span>Added {relativeTime(u.createdAt)}</span>
                   {u.noAccess && <span data-testid="user-no-access">No access yet</span>}
                   {u.deactivated && <span>Deactivated</span>}
+                  {!u.root && u.createsOrgs && !root && <span data-testid="user-creates-orgs">Can create organizations</span>}
                 </p>
               </div>
+              {!u.root && !u.you && (root || u.canReset) && (
+                <div className="user-actions">
+                  {root && (
+                    <label className="user-creator">
+                      <input
+                        type="checkbox"
+                        checked={!!u.createsOrgs}
+                        disabled={toggling === u.id}
+                        onChange={(e) => {
+                          const allowed = e.target.checked
+                          setToggling(u.id)
+                          setOrgCreator(qc, u.id, allowed)
+                            .then(() => announce(allowed ? `${u.username} can create organizations` : `${u.username} can no longer create organizations`))
+                            .catch((err: unknown) => announce(accountErrorCopy(err), 'assertive'))
+                            .finally(() => setToggling(null))
+                        }}
+                        data-testid="user-creator-toggle"
+                      />
+                      Can create organizations
+                    </label>
+                  )}
+                  {u.canReset && (
+                    <button
+                      type="button"
+                      className="btn-ghost btn-small"
+                      aria-label={`Reset password for ${u.username}`}
+                      ref={(el) => {
+                        if (el) resetButtons.current.set(u.id, el)
+                        else resetButtons.current.delete(u.id)
+                      }}
+                      onClick={() => {
+                        setNotice('')
+                        setResetting(u)
+                      }}
+                      data-testid="reset-password"
+                    >
+                      Reset password
+                    </button>
+                  )}
+                </div>
+              )}
             </li>
           ))}
         </ul>
+      )}
+      {resetting && (
+        <ResetPasswordDialog
+          user={resetting}
+          onClose={(done) => {
+            setResetting(null)
+            if (done) setNotice(done)
+          }}
+          returnFocus={() => resetButtons.current.get(resetting.id)?.focus()}
+        />
       )}
       {adding && (
         <AddUserDialog
@@ -216,6 +281,142 @@ function AddUserDialog({ onClose }: { onClose: () => void }) {
               </Dialog.Close>
               <button type="submit" className="btn-primary" aria-disabled={busy || undefined} data-testid="confirm-add-user">
                 {busy ? 'Adding…' : 'Add user'}
+              </button>
+            </div>
+          </form>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
+/**
+ * Reset password confirms before acting (EXPERIENCE Instance settings ›
+ * Users): the new password twice, and what happens to the user's sessions.
+ * The admin hands the new password over themselves.
+ */
+function ResetPasswordDialog({ user, onClose, returnFocus }: { user: UserJSON; onClose: (done?: string) => void; returnFocus: () => void }) {
+  const id = useId()
+  const first = useRef<HTMLInputElement>(null)
+  const confirmRef = useRef<HTMLInputElement>(null)
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [error, setError] = useState<{ field: 'password' | 'confirm' | 'form'; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (busy) return
+    if ([...password].length < 12) return setError({ field: 'password', text: 'Passwords need at least 12 characters.' })
+    if (password !== confirm) {
+      setError({ field: 'confirm', text: 'The passwords don’t match.' })
+      confirmRef.current?.focus()
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      const r = await resetPassword(user.id, password)
+      const ended = r.sessionsEnded === 0 ? 'They had no open sessions.' : r.sessionsEnded === 1 ? 'Their session was signed out.' : `Their ${r.sessionsEnded} sessions were signed out.`
+      const text = `Password reset for ${user.username}. ${ended}`
+      announce(text)
+      onClose(text)
+    } catch (err) {
+      const reason = err instanceof ApiError ? err.details?.reason : undefined
+      setError({ field: typeof reason === 'string' && reason.startsWith('password') ? 'password' : 'form', text: passwordErrorCopy(err) })
+      announce(passwordErrorCopy(err), 'assertive')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const errorFor = (field: 'password' | 'confirm' | 'form') =>
+    error?.field === field ? (
+      <p className="field-error" id={`${id}-${field}-error`} data-testid={`reset-${field}-error`}>
+        {error.text}
+      </p>
+    ) : null
+
+  return (
+    <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="sheet-scrim" />
+        <Dialog.Content
+          className="dialog"
+          aria-describedby={`${id}-help`}
+          data-testid="reset-password-dialog"
+          onOpenAutoFocus={(e) => {
+            e.preventDefault()
+            first.current?.focus()
+          }}
+          onCloseAutoFocus={(e) => {
+            // Back to the row's Reset password button.
+            e.preventDefault()
+            returnFocus()
+          }}
+        >
+          <div className="dialog-head">
+            <Dialog.Title className="dialog-title">Reset password for {user.username}?</Dialog.Title>
+            <Dialog.Close className="icon-btn" aria-label="Close">
+              <CloseIcon size={16} />
+            </Dialog.Close>
+          </div>
+          <p className="dialog-text" id={`${id}-help`}>
+            They are signed out everywhere; their access tokens keep working. Give them the new password yourself.
+          </p>
+          <form className="account-form" onSubmit={(e) => void submit(e)} noValidate>
+            <input type="text" name="username" autoComplete="username" value={user.username} readOnly hidden />
+            <label className="field-label" htmlFor={`${id}-password`}>
+              New password
+            </label>
+            <input
+              ref={first}
+              id={`${id}-password`}
+              className="field-input"
+              type="password"
+              value={password}
+              autoComplete="new-password"
+              readOnly={busy}
+              aria-invalid={error?.field === 'password' || undefined}
+              aria-describedby={error?.field === 'password' ? `${id}-password-error` : `${id}-password-help`}
+              onChange={(e) => {
+                setPassword(e.target.value)
+                setError(null)
+              }}
+              data-testid="reset-new-password"
+            />
+            {errorFor('password') ?? (
+              <p className="field-help" id={`${id}-password-help`}>
+                At least 12 characters.
+              </p>
+            )}
+            <label className="field-label" htmlFor={`${id}-confirm`}>
+              Confirm new password
+            </label>
+            <input
+              ref={confirmRef}
+              id={`${id}-confirm`}
+              className="field-input"
+              type="password"
+              value={confirm}
+              autoComplete="new-password"
+              readOnly={busy}
+              aria-invalid={error?.field === 'confirm' || undefined}
+              aria-describedby={error?.field === 'confirm' ? `${id}-confirm-error` : undefined}
+              onChange={(e) => {
+                setConfirm(e.target.value)
+                setError(null)
+              }}
+              data-testid="reset-confirm-password"
+            />
+            {errorFor('confirm')}
+            {errorFor('form')}
+            <div className="dialog-actions">
+              <Dialog.Close className="btn-ghost" type="button">
+                Cancel
+              </Dialog.Close>
+              <button type="submit" className="btn-primary" aria-disabled={busy || undefined} data-testid="confirm-reset-password">
+                {busy ? 'Resetting…' : 'Reset password'}
               </button>
             </div>
           </form>

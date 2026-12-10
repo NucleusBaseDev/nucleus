@@ -28,19 +28,29 @@ const (
 	CmdRecordLocalUnlock   = "org.RecordLocalUnlock"
 	CmdCreateAccessToken   = "org.CreateAccessToken"
 	CmdRevokeAccessToken   = "org.RevokeAccessToken"
+	CmdChangePassword      = "org.ChangePassword"
+	CmdResetPassword       = "org.ResetPassword"
+	CmdSetOrgCreator       = "org.SetOrgCreator"
+	// CmdRecordRootAccess audits root entering an organization (FR-12).
+	CmdRecordRootAccess = "org.RecordRootAccess"
 )
 
 // Audit kinds (FR-71).
 const (
-	AuditRootSetup     = "root_setup"
-	AuditSignIn        = "sign_in"
-	AuditSignInFailed  = "sign_in_failed"
-	AuditSignOut       = "sign_out"
-	AuditOrgCreated    = "org_created"
-	AuditSignInLimited = "sign_in_rate_limited"
-	AuditLocalUnlock   = "sign_in_local_unlock"
-	AuditTokenCreated  = "access_token_created"
-	AuditTokenRevoked  = "access_token_revoked"
+	AuditRootSetup         = "root_setup"
+	AuditSignIn            = "sign_in"
+	AuditSignInFailed      = "sign_in_failed"
+	AuditSignOut           = "sign_out"
+	AuditOrgCreated        = "org_created"
+	AuditSignInLimited     = "sign_in_rate_limited"
+	AuditLocalUnlock       = "sign_in_local_unlock"
+	AuditTokenCreated      = "access_token_created"
+	AuditTokenRevoked      = "access_token_revoked"
+	AuditPasswordChanged   = "password_changed"
+	AuditPasswordReset     = "password_reset"
+	AuditOrgCreatorGranted = "create_org_granted"
+	AuditOrgCreatorRevoked = "create_org_revoked"
+	AuditRootOrgAccess     = "root_org_access"
 )
 
 // Session lifetimes (AD-33): 30 days from sign-in at most, and 14 days idle.
@@ -70,6 +80,11 @@ type User struct {
 	PasswordHash string // argon2id PHC string, "" when unset
 	Root         bool
 	Deactivated  bool
+	// CreatesOrgs is the stored create-organization permission (FR-11);
+	// root holds it whatever is stored.
+	CreatesOrgs bool
+	// CreatedBy is the user id of the account's creator; "" when unknown.
+	CreatedBy string
 }
 
 // Session is a stored session: only the SHA-256 of its id (AD-33).
@@ -86,6 +101,7 @@ type SessionInfo struct {
 	Username    string
 	Root        bool
 	Deactivated bool
+	CreatesOrgs bool
 	// Grants are the user's grants in active organizations, read with the
 	// session (AD-4: per request, never cached).
 	Grants []Grant
@@ -149,6 +165,17 @@ type InstancePort interface {
 	DeleteSession(ctx context.Context, hash, userID string) error
 	// DeleteExpiredSessions deletes the user's sessions expired at now.
 	DeleteExpiredSessions(ctx context.Context, userID string, now time.Time) error
+	// DeleteUserSessions deletes every session of the user except the one
+	// with keepHash ("" keeps none) and returns how many it deleted.
+	DeleteUserSessions(ctx context.Context, userID, keepHash string) (int64, error)
+	// SetCreatesOrgs stores the user's create-organization permission.
+	SetCreatesOrgs(ctx context.Context, userID string, allowed bool) error
+	// UserGrants lists the user's grants in active organizations.
+	UserGrants(ctx context.Context, userID string) ([]Grant, error)
+	// RecordRootAccessDay stores root's entry into an organization on a UTC
+	// day for one credential, pruning earlier days; false when it was
+	// already stored.
+	RecordRootAccessDay(ctx context.Context, credential, orgID, day string) (bool, error)
 
 	RegistryOrg(ctx context.Context, id string) (RegistryOrg, bool, error)
 	// OrgNameTaken reports whether another org already uses the folded name.

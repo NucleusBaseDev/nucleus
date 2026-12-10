@@ -13,8 +13,10 @@ import (
 	"log/slog"
 	nethttp "net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"uuid"
 
@@ -58,40 +60,63 @@ type api struct {
 	log      *slog.Logger
 	now      func() time.Time
 	limit    *limiter
+	// rootTrail records root entering organizations (FR-12).
+	rootTrail *org.RootTrail
+}
+
+// readRoutes holds the GET patterns any api has served, for the permission
+// matrix (BEN-31): a read with no expectation there fails it.
+var readRoutes sync.Map
+
+// ReadRoutes lists the GET patterns served so far, sorted.
+func ReadRoutes() []string {
+	var out []string
+	readRoutes.Range(func(k, _ any) bool {
+		out = append(out, k.(string))
+		return true
+	})
+	sort.Strings(out)
+	return out
+}
+
+// get serves a GET route and records it in ReadRoutes.
+func get(mux *nethttp.ServeMux, pattern string, h nethttp.HandlerFunc) {
+	readRoutes.Store(pattern, true)
+	mux.HandleFunc("GET "+pattern, h)
 }
 
 func (a *api) routes(mux *nethttp.ServeMux) {
-	mux.HandleFunc("GET /api/v1/session", a.getSession)
-	mux.HandleFunc("GET /api/v1/orgs", a.withSession(a.listOrgs))
-	mux.HandleFunc("GET /api/v1/orgs/{orgId}", a.withSession(a.getOrg))
+	get(mux, "/api/v1/session", a.getSession)
+	get(mux, "/api/v1/orgs", a.withSession(a.listOrgs))
+	get(mux, "/api/v1/orgs/{orgId}", a.withSession(a.getOrg))
 	if a.settings != nil {
-		mux.HandleFunc("GET /api/v1/settings/pointer-focus", a.withSession(a.getPointerFocus))
+		get(mux, "/api/v1/settings/pointer-focus", a.withSession(a.getPointerFocus))
 	}
-	mux.HandleFunc("GET /api/v1/orgs/{orgId}/access", a.withSession(a.getAccess))
-	mux.HandleFunc("GET /api/v1/orgs/{orgId}/members", a.withSession(a.getMembers))
-	mux.HandleFunc("GET /api/v1/users", a.withSession(a.listUsers))
-	mux.HandleFunc("GET /api/v1/tokens", a.withSession(a.listTokens))
+	get(mux, "/api/v1/orgs/{orgId}/access", a.withSession(a.getAccess))
+	get(mux, "/api/v1/orgs/{orgId}/members", a.withSession(a.getMembers))
+	get(mux, "/api/v1/users", a.withSession(a.listUsers))
+	get(mux, "/api/v1/tokens", a.withSession(a.listTokens))
 	mux.HandleFunc("POST /api/v1/cmd/{name}", a.command)
 	if a.kb != nil {
-		mux.HandleFunc("GET /api/v1/o/{orgId}/w/{wsId}/tree", a.withSession(a.getTree))
-		mux.HandleFunc("GET /api/v1/o/{orgId}/pages/{pageId}", a.withSession(a.getPage))
+		get(mux, "/api/v1/o/{orgId}/w/{wsId}/tree", a.withSession(a.getTree))
+		get(mux, "/api/v1/o/{orgId}/pages/{pageId}", a.withSession(a.getPage))
 	}
 	if a.issues != nil {
-		mux.HandleFunc("GET /api/v1/o/{orgId}/w/{wsId}/projects", a.withSession(a.getProjects))
-		mux.HandleFunc("GET /api/v1/o/{orgId}/projects/{projectId}/issues", a.withSession(a.getIssues))
-		mux.HandleFunc("GET /api/v1/o/{orgId}/issue/{key}", a.withSession(a.getIssue))
+		get(mux, "/api/v1/o/{orgId}/w/{wsId}/projects", a.withSession(a.getProjects))
+		get(mux, "/api/v1/o/{orgId}/projects/{projectId}/issues", a.withSession(a.getIssues))
+		get(mux, "/api/v1/o/{orgId}/issue/{key}", a.withSession(a.getIssue))
 	}
 	if a.links != nil {
-		mux.HandleFunc("GET /api/v1/o/{orgId}/pages/{pageId}/backlinks", a.withSession(a.getBacklinks))
-		mux.HandleFunc("GET /api/v1/o/{orgId}/issues/{issueId}/links", a.withSession(a.getIssueLinks))
-		mux.HandleFunc("GET /api/v1/o/{orgId}/titles", a.withSession(a.getTitles))
+		get(mux, "/api/v1/o/{orgId}/pages/{pageId}/backlinks", a.withSession(a.getBacklinks))
+		get(mux, "/api/v1/o/{orgId}/issues/{issueId}/links", a.withSession(a.getIssueLinks))
+		get(mux, "/api/v1/o/{orgId}/titles", a.withSession(a.getTitles))
 	}
 	if a.history != nil {
 		for _, kind := range []string{history.ItemPage, history.ItemIssue} {
-			mux.HandleFunc("GET /api/v1/o/{orgId}/"+kind+"s/{id}/versions", a.withSession(a.getVersions(kind)))
-			mux.HandleFunc("GET /api/v1/o/{orgId}/"+kind+"s/{id}/versions/{versionId}", a.withSession(a.getVersion(kind)))
+			get(mux, "/api/v1/o/{orgId}/"+kind+"s/{id}/versions", a.withSession(a.getVersions(kind)))
+			get(mux, "/api/v1/o/{orgId}/"+kind+"s/{id}/versions/{versionId}", a.withSession(a.getVersion(kind)))
 		}
-		mux.HandleFunc("GET /api/v1/o/{orgId}/w/{wsId}/activity", a.withSession(a.getActivity))
+		get(mux, "/api/v1/o/{orgId}/w/{wsId}/activity", a.withSession(a.getActivity))
 	}
 }
 
@@ -201,6 +226,9 @@ type userJSON struct {
 	// ManagesUsers: root, or an admin of any resource, who may add users
 	// (FR-8).
 	ManagesUsers bool `json:"managesUsers"`
+	// CreatesOrgs: root, or a holder of the create-organization
+	// permission (FR-11).
+	CreatesOrgs bool `json:"createsOrgs"`
 }
 
 type sessionJSON struct {
@@ -235,6 +263,12 @@ func (a *api) withSession(h func(nethttp.ResponseWriter, *nethttp.Request, reque
 		}
 		if !ok {
 			WriteError(w, pipeline.Errorf(pipeline.CodeUnauthenticated, "no valid session"))
+			return
+		}
+		// Root entering an organization is recorded before it is answered
+		// (FR-12).
+		if err := a.rootTrail.EnterSession(r.Context(), s.info, r.PathValue("orgId")); err != nil {
+			WriteError(w, err)
 			return
 		}
 		h(w, r, s)
@@ -309,7 +343,7 @@ func (a *api) listUsers(w nethttp.ResponseWriter, r *nethttp.Request, s requestS
 // sessionUser is the signed-in user as the session read and a sign-in
 // response both name it, from the session's own grants.
 func sessionUser(info org.SessionInfo) *userJSON {
-	return &userJSON{ID: info.UserID, Username: info.Username, Root: info.Root, ManagesUsers: info.ManagesUsers()}
+	return &userJSON{ID: info.UserID, Username: info.Username, Root: info.Root, ManagesUsers: info.ManagesUsers(), CreatesOrgs: info.Root || info.CreatesOrgs}
 }
 
 // signedInUser is the new session's user for a sign-in response: the
@@ -325,7 +359,7 @@ func (a *api) signedInUser(ctx context.Context, sr org.SessionResult, hash strin
 		err = errors.New("new session not found")
 	}
 	a.log.WarnContext(ctx, "sign-in: reading the new session failed", slog.String("error", err.Error()))
-	return &userJSON{ID: sr.UserID, Username: sr.Username, Root: sr.Root, ManagesUsers: sr.Root}
+	return &userJSON{ID: sr.UserID, Username: sr.Username, Root: sr.Root, ManagesUsers: sr.Root, CreatesOrgs: sr.Root}
 }
 
 // listTokens serves one page of the signed-in user's own access tokens,
@@ -648,14 +682,35 @@ func (a *api) command(w nethttp.ResponseWriter, r *nethttp.Request) {
 	// Passwords never enter a payload: the adapter takes them out and the org
 	// module does the argon2id work before Dispatch, outside the write
 	// transaction.
-	var password string
-	if name == org.CmdSignIn || name == org.CmdSetupRoot || name == org.CmdCreateUser {
+	var password, current string
+	switch name {
+	case org.CmdSignIn, org.CmdSetupRoot, org.CmdCreateUser, org.CmdResetPassword, org.CmdChangePassword:
 		raw, ok := fields["password"]
 		if ok && json.Unmarshal(raw, &password) != nil {
 			WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "password must be a string"))
 			return
 		}
 		delete(fields, "password")
+	}
+	if name == org.CmdChangePassword {
+		raw, ok := fields["currentPassword"]
+		if ok && json.Unmarshal(raw, &current) != nil {
+			WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "currentPassword must be a string"))
+			return
+		}
+		delete(fields, "currentPassword")
+	}
+
+	// Root entering an organization is recorded before the command runs
+	// (FR-12). Commands on an organization name it as orgId.
+	if raw, ok := fields["orgId"]; ok && !reg.Public() {
+		var orgID string
+		if json.Unmarshal(raw, &orgID) == nil {
+			if err := a.rootTrail.EnterSession(ctx, sess.info, orgID); err != nil {
+				WriteError(w, err)
+				return
+			}
+		}
 	}
 
 	// The adapter, not the client, names sessions in payloads: a fresh id for
@@ -672,7 +727,7 @@ func (a *api) command(w nethttp.ResponseWriter, r *nethttp.Request) {
 		}
 		newRaw, newHash = raw, hash
 		setOwned(fields, "sessionHash", hash)
-	case org.CmdSignOut:
+	case org.CmdSignOut, org.CmdChangePassword:
 		setOwned(fields, "sessionHash", sess.info.Hash)
 	case org.CmdCreateAccessToken:
 		raw, hash, hint, err := org.NewTokenSecret()
@@ -715,7 +770,39 @@ func (a *api) command(w nethttp.ResponseWriter, r *nethttp.Request) {
 			return
 		}
 	}
-	if name == org.CmdSetupRoot || name == org.CmdCreateUser {
+	// Changing one's password: the current one counts toward the sign-in
+	// rate limit like a sign-in attempt (FR-9).
+	if name == org.CmdChangePassword {
+		userKey = "u:" + org.NormalizeUsername(sess.info.Username)
+		ipKey = "ip:" + clientIP(r)
+		if wait, ok := a.limit.reserve(a.now(), userKey, ipKey); !ok {
+			a.auditLimited(ctx)
+			WriteError(w, pipeline.Errorf(pipeline.CodeRateLimited, "too many sign-in attempts").
+				WithDetails(map[string]any{"retryAfterSeconds": retrySeconds(wait)}))
+			return
+		}
+		reserved = true
+		defer func() {
+			if reserved {
+				a.limit.release(a.now(), userKey, ipKey)
+			}
+		}()
+		var match bool
+		var err error
+		if ctx, match, err = a.org.CheckPassword(ctx, sess.info.UserID, current); err != nil {
+			WriteError(w, err)
+			return
+		}
+		if !match {
+			reserved = false
+			a.limit.fail(a.now(), userKey, ipKey)
+			WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "the current password is wrong").
+				WithDetails(map[string]any{"reason": "current_password"}))
+			return
+		}
+	}
+	switch name {
+	case org.CmdSetupRoot, org.CmdCreateUser, org.CmdResetPassword, org.CmdChangePassword:
 		var err error
 		if ctx, err = org.PrepareNewPassword(ctx, password); err != nil {
 			WriteError(w, err)
@@ -768,6 +855,9 @@ func (a *api) command(w nethttp.ResponseWriter, r *nethttp.Request) {
 		}
 	case org.CmdSignOut:
 		clearSessionCookie(w, r)
+	case org.CmdChangePassword:
+		reserved = false
+		a.limit.succeed(a.now(), userKey, ipKey)
 	case org.CmdCreateAccessToken:
 		var tr org.AccessTokenResult
 		if err := json.Unmarshal(res, &tr); err != nil {

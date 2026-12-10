@@ -18,9 +18,9 @@ func init() {
 	pipeline.Register(CmdSignOut, access.RoleNone, signOut)
 	pipeline.Register(CmdRecordSignInLimited, access.RolePublic, recordSignInLimited)
 	pipeline.Register(CmdRecordLocalUnlock, access.RolePublic, recordLocalUnlock)
-	// v0 is root-only: creating an organization needs root until the
-	// create-organization permission exists (FR-11).
-	pipeline.Register(CmdCreateOrg, access.RoleRoot, createOrg)
+	// Root and the holders of the create-organization permission (FR-11):
+	// they are Admin on the KindOrgCreation target.
+	pipeline.Register(CmdCreateOrg, access.RoleAdmin, createOrg)
 	pipeline.Register(CmdSetOrgMode, access.RoleAdmin, setOrgMode)
 	// Any signed-in user, on their own tokens; never an agent (UserOnly).
 	pipeline.Register(CmdCreateAccessToken, access.RoleNone, createAccessToken)
@@ -301,8 +301,9 @@ type CreateOrg struct {
 	Name  string `json:"name"`
 }
 
-func (c *CreateOrg) Action() string { return CmdCreateOrg }
-func (c *CreateOrg) Audit() string  { return AuditOrgCreated }
+func (c *CreateOrg) Action() string        { return CmdCreateOrg }
+func (c *CreateOrg) Target() access.Target { return access.Target{Kind: access.KindOrgCreation} }
+func (c *CreateOrg) Audit() string         { return AuditOrgCreated }
 func (c *CreateOrg) AuditDetails() map[string]any {
 	return map[string]any{"orgId": c.OrgID, "name": strings.TrimSpace(c.Name)}
 }
@@ -405,6 +406,16 @@ func createOrg(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateOrg
 		ID: c.OrgID, Name: res.Name, NameFold: regFold, Status: "active", CreatedBy: a.UserID, CreatedAt: t,
 	}); err != nil {
 		return nil, err
+	}
+	// A creator other than root administers what they created (owner
+	// decision 2026-12-10); root holds no grants (FR-12).
+	if !a.Root {
+		if err := grantPort(tx).PutGrant(ctx, GrantRow{
+			UserID: a.UserID, OrgID: c.OrgID, Kind: ResourceOrg, ID: c.OrgID,
+			Role: access.RoleAdmin.String(), GrantedBy: a.UserID, CreatedAt: t,
+		}); err != nil {
+			return nil, err
+		}
 	}
 	return res, nil
 }
