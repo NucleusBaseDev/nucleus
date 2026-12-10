@@ -223,7 +223,8 @@ test('folder full name is available on focus and hover', async ({ page }) => {
   await page.goto(`/o/${org.orgId}`)
   const rail = await openRail(page)
   const folder = rail.getByRole('treeitem', { name, exact: true })
-  await expect(folder).toHaveAttribute('title', name)
+  await expect(folder).not.toHaveAttribute('title')
+  await expect(folder.locator('.tree-name')).not.toHaveAttribute('title')
   if (!isPhone(page)) {
     await rail.locator('.kb-tree-scroll').evaluate((el) => { (el as HTMLElement).style.height = '35px'; (el as HTMLElement).style.flex = 'none' })
     await folder.scrollIntoViewIfNeeded()
@@ -231,6 +232,7 @@ test('folder full name is available on focus and hover', async ({ page }) => {
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
     await folder.focus()
     await expect(folder).toBeFocused()
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
     await expect(page.getByRole('tooltip')).toHaveText(name)
     await folder.hover()
     const tooltip = page.getByRole('tooltip')
@@ -238,6 +240,29 @@ test('folder full name is available on focus and hover', async ({ page }) => {
     expect(await tooltip.evaluate((el) => !!el.closest('.kb-tree-scroll'))).toBe(false)
     const box = await tooltip.boundingBox()
     expect(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= page.viewportSize()!.width && box.y + box.height <= page.viewportSize()!.height).toBe(true)
+    // Leaving either trigger alone must not close the tooltip.
+    await page.getByRole('button', { name: 'Hide navigation' }).hover()
+    await expect(tooltip).toHaveText(name)
+    await folder.hover()
+    await page.getByRole('button', { name: 'Hide navigation' }).focus()
+    await expect(tooltip).toHaveText(name)
+    // Moving slowly across the gap does not close the tooltip.
+    const tipBox = (await tooltip.boundingBox())!
+    await page.mouse.move(tipBox.x - 4, tipBox.y + tipBox.height / 2)
+    await page.waitForTimeout(300)
+    await expect(tooltip).toHaveText(name)
+    // The tooltip can be reached and stays dismissed until the trigger is left.
+    await tooltip.hover()
+    await expect(tooltip).toHaveText(name)
+    await page.keyboard.press('Escape')
+    await expect(tooltip).toHaveCount(0)
+    await folder.focus()
+    await expect(tooltip).toHaveCount(0)
+    await page.getByRole('button', { name: 'Hide navigation' }).focus()
+    await folder.focus()
+    await expect(tooltip).toHaveText(name)
+    await page.keyboard.press('ArrowRight')
+    await expect(folder).toHaveAttribute('aria-expanded', 'true')
   }
 })
 

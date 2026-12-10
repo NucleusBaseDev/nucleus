@@ -882,11 +882,17 @@
   max-width: min(240px, calc(100vw - 16px));
   overflow-wrap: anywhere;
   padding: 4px 8px;
-  pointer-events: none;
+  pointer-events: auto;
   position: fixed;
   z-index: 1000;
 }
 
-.tree-page-tooltip {
-  pointer-events: auto;
+/* Keep the eight-pixel space between a row and its tooltip hoverable. */
+.tree-tooltip::before {
+  content: '';
+  position: absolute;
+  right: 100%;
+  top: 0;
+  width: 8px;
+  height: 100%;
 }
