@@ -27,6 +27,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/links"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/settings"
 )
 
 // LastUsed receives access-token use for the AD-30 side-effect sink.
@@ -48,6 +49,8 @@ type Config struct {
 	Links  *links.Reader
 	// History reads workspace activity.
 	History *history.Reader
+	// Settings reads the settings cascade.
+	Settings *settings.CascadeReader
 	// Used receives token use; optional.
 	Used LastUsed
 	// Version is the build version the server reports to clients.
@@ -72,23 +75,24 @@ var protocolVersions = []string{"2026-07-28", "2025-11-25"}
 const methodCallTool = "tools/call"
 
 type adapter struct {
-	d       Dispatcher
-	org     *org.Reader
-	kb      *kb.Reader
-	issues  *issues.Reader
-	links   *links.Reader
-	history *history.Reader
-	used    LastUsed
-	trail   *org.RootTrail
-	log     *slog.Logger
-	now     func() time.Time
-	origin  func(*nethttp.Request) (bool, string)
+	d        Dispatcher
+	org      *org.Reader
+	kb       *kb.Reader
+	issues   *issues.Reader
+	links    *links.Reader
+	history  *history.Reader
+	settings *settings.CascadeReader
+	used     LastUsed
+	trail    *org.RootTrail
+	log      *slog.Logger
+	now      func() time.Time
+	origin   func(*nethttp.Request) (bool, string)
 }
 
 // New returns the handler of /mcp. Mount it behind the setup gate.
 func New(cfg Config) nethttp.Handler {
 	a := &adapter{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links,
-		history: cfg.History, used: cfg.Used, log: cfg.Logger, now: cfg.Now, origin: cfg.Origin,
+		history: cfg.History, settings: cfg.Settings, used: cfg.Used, log: cfg.Logger, now: cfg.Now, origin: cfg.Origin,
 		trail: org.NewRootTrail(cfg.Dispatcher)}
 	if a.log == nil {
 		a.log = slog.New(slog.DiscardHandler)
@@ -112,6 +116,7 @@ func New(cfg Config) nethttp.Handler {
 	a.addKBTools(s)
 	a.addIssueTools(s)
 	a.addActivityTools(s)
+	a.addSettingsTools(s)
 	s.AddReceivingMiddleware(a.observe)
 	s.AddReceivingMiddleware(a.rootEntry)
 	// The SDK's localhost DNS-rebinding protection stays on.

@@ -626,7 +626,14 @@ func (r *Reader) ActorFor(ctx context.Context, userID string, kind access.ActorK
 	a.CreatesOrgs = u.Root || u.CreatesOrgs
 	if u.Root {
 		a.Root = true
-		return a, nil
+		on, err := r.store.RootAccess(ctx)
+		if err != nil {
+			return access.Actor{}, err
+		}
+		if on {
+			return a, nil
+		}
+		a.RootLimited = true
 	}
 	grants, err := r.store.Grants(ctx, u.ID)
 	if err != nil {

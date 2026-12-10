@@ -29,6 +29,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/links"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/settings"
 	"github.com/NucleusBaseDev/nucleus/internal/sideeffect"
 	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite"
 )
@@ -155,7 +156,8 @@ func newEnvWith(t *testing.T, o options) *env {
 		MCP: mcpadapter.New(mcpadapter.Config{
 			Logger: log, Dispatcher: d, Org: e.org, KB: kb.NewReader(sqlite.NewKBStore(m)), Issues: iss,
 			Links: links.NewReader(sqlite.NewLinksStore(m)), History: history.NewReader(sqlite.NewHistoryStore(m)), Used: e.sink, Version: "test", Now: e.now,
-			Origin: httpadapter.RequestOrigin,
+			Settings: settings.NewCascadeReader(sqlite.NewSettingsStore(m)),
+			Origin:   httpadapter.RequestOrigin,
 		}),
 		TrustedProxies: tp,
 	})

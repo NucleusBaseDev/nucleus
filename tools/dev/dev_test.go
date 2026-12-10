@@ -477,7 +477,7 @@ func TestMerge(t *testing.T) {
 // AIO-20: every screen dev shots accepts has a route in the embedded spec,
 // the settings screens among them; an unknown one is refused with the list.
 func TestShotScreens(t *testing.T) {
-	for _, s := range []string{"users", "members", "password", "tokens", "accessibility"} {
+	for _, s := range []string{"users", "members", "password", "tokens", "accessibility", "settings"} {
 		if !slices.Contains(shotScreens, s) {
 			t.Errorf("shotScreens lacks %q", s)
 		}

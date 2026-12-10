@@ -64,8 +64,10 @@ type AccessToken struct {
 // TokenInfo is an access token joined with its user.
 type TokenInfo struct {
 	AccessToken
-	Username    string
-	Root        bool
+	Username string
+	Root     bool
+	// RootLimited: root while the root_access setting is off (BEN-30).
+	RootLimited bool
 	Deactivated bool
 	CreatesOrgs bool
 	// Grants are the user's grants, read with the token (AD-4): an agent
@@ -87,9 +89,9 @@ func (t TokenInfo) Actor(client string) access.Actor {
 		c = cleanClientName(t.Name)
 	}
 	a := access.AgentActor(t.UserID, t.Username, c)
-	a.Root = t.Root
+	a.Root, a.RootLimited = t.Root, t.Root && t.RootLimited
 	a.CreatesOrgs = t.Root || t.CreatesOrgs
-	if !t.Root {
+	if !t.Root || t.RootLimited {
 		a = a.WithGrants(t.Grants, t.Ancestry)
 	}
 	return a

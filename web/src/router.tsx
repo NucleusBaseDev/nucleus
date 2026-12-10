@@ -23,6 +23,8 @@ import { SettingsFrame } from './features/settings/SettingsFrame'
 import { AccessibilityScreen } from './features/settings/AccessibilityScreen'
 import { TokensScreen } from './features/settings/TokensScreen'
 import { PasswordScreen } from './features/settings/PasswordScreen'
+import { LevelSettingsScreen } from './features/settings/LevelSettingsScreen'
+import type { SettingLevel } from './data/settings'
 import { LoadError } from './ui/LoadError'
 import { Shell } from './ui/Shell'
 
@@ -178,6 +180,25 @@ const passwordRoute = createRoute({
   },
 })
 
+// Level settings (FR-17..FR-19): ?org=<id>&level=instance|org|workspace|project&id=<workspace or project id>.
+const levelSettingsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/settings/level',
+  validateSearch: (s: Record<string, unknown>): { org?: string; level?: SettingLevel; id?: string } => ({
+    ...(typeof s.org === 'string' ? { org: s.org } : {}),
+    ...(s.level === 'instance' || s.level === 'org' || s.level === 'workspace' || s.level === 'project' ? { level: s.level } : {}),
+    ...(typeof s.id === 'string' ? { id: s.id } : {}),
+  }),
+  component: function LevelSettingsRoute() {
+    const { org, level, id } = levelSettingsRoute.useSearch()
+    return (
+      <SettingsFrame orgId={org}>
+        <LevelSettingsScreen orgId={org} level={level} id={id} />
+      </SettingsFrame>
+    )
+  },
+})
+
 const accessibilityRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/settings/accessibility',
@@ -266,6 +287,7 @@ const routeTree = rootRoute.addChildren([
     usersRoute,
     membersRoute,
     accessibilityRoute,
+    levelSettingsRoute,
     passwordRoute,
     orgRoute.addChildren([orgIndexRoute, pageRoute, projectRoute, issueRoute, activityRoute]),
   ]),

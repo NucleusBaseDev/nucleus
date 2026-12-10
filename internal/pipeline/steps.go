@@ -116,6 +116,11 @@ type Auditor interface {
 	Record(ctx context.Context, tx Tx, c *Call, kind string) error
 }
 
+// Committer is told about each command after it commits.
+type Committer interface {
+	Committed(ctx context.Context, c *Call)
+}
+
 // Hooks holds the step implementations. A nil field is a no-op, except
 // Revisions and Derived, whose defaults run the per-kind steps registered
 // with RegisterRevisions and RegisterDerived.
@@ -127,6 +132,9 @@ type Hooks struct {
 	Activity  Activity
 	Derived   Derived
 	Auditor   Auditor
+	// Committed runs after a command commits, outside its transaction (a
+	// change that other files derive from, such as an instance setting).
+	Committed Committer
 }
 
 type noop struct{}

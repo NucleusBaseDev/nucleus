@@ -15,6 +15,7 @@ import (
 	kbmod "github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/settings"
 )
 
 // Ports of internal/org (instance.db side and org-file side), its read-side
@@ -269,6 +270,18 @@ func (p orgFileSQL) InsertWorkspace(ctx context.Context, w org.Workspace) error 
 		p.orgID, w.ID, w.Name, kb, w.CreatedBy, at); err != nil {
 		return err
 	}
+	// An enabled KB is the workspace's own kb_enabled setting (AD-6); a
+	// new workspace otherwise inherits the cascade (off by default).
+	if w.KBEnabled {
+		if err := putOrgSetting(ctx, p.q, p.orgID, settings.Row{
+			Level: settings.LevelWorkspace, ScopeID: w.ID, Key: settings.KeyKBEnabled,
+			Value: json.RawMessage("true"), UpdatedBy: w.CreatedBy, UpdatedAt: w.CreatedAt,
+		}); err != nil {
+			return err
+		}
+	} else if err := applyKB(ctx, p.q, p.m, p.orgID); err != nil {
+		return err
+	}
 	if _, err := p.q.ExecContext(ctx,
 		`INSERT INTO kb (org_id, kb_id, workspace_id, created_at) VALUES (?, ?, ?, ?)`,
 		p.orgID, w.KBID, w.ID, at); err != nil {
@@ -364,8 +377,15 @@ func (s OrgStore) Session(ctx context.Context, hash string) (org.SessionInfo, bo
 		if si.LastSeenAt, err = parseTime(seen); err != nil {
 			return err
 		}
+		if si.Root {
+			on, err := instanceBool(ctx, q, settings.KeyRootAccess)
+			if err != nil {
+				return err
+			}
+			si.RootLimited = !on
+		}
 		// The user's grants in the same snapshot (AD-4: per request).
-		if !si.Root {
+		if !si.Root || si.RootLimited {
 			if si.Grants, err = userGrants(ctx, q, si.UserID); err != nil {
 				return err
 			}

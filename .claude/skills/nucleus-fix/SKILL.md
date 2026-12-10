@@ -72,7 +72,7 @@ Always:
   `scripts/dev.sh shots` (options `--screens`, `--themes`, `--viewports`)
   prints screenshot paths. Screens: `home`, `list`, `issue`, `page`,
   `activity`, `activity-panel`, and the settings screens `users`, `members`,
-  `password`, `tokens`, `accessibility` (`users` and `members` also as a
+  `password`, `tokens`, `accessibility`, `settings` (`users` and `members` also as a
   non-root admin, suffixed `-admin`). View only the ones the change affects.
   Never write a temporary spec for screenshots.
 - Make every change in the batch before running the full gates.

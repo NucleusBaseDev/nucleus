@@ -56,6 +56,7 @@ type api struct {
 	links    *links.Reader
 	history  *history.Reader
 	settings *settings.Reader
+	cascade  *settings.CascadeReader
 	seen     SessionRecorder
 	log      *slog.Logger
 	now      func() time.Time
@@ -91,6 +92,9 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 	get(mux, "/api/v1/orgs/{orgId}", a.withSession(a.getOrg))
 	if a.settings != nil {
 		get(mux, "/api/v1/settings/pointer-focus", a.withSession(a.getPointerFocus))
+	}
+	if a.cascade != nil {
+		get(mux, "/api/v1/settings", a.withSession(a.getSettings))
 	}
 	get(mux, "/api/v1/orgs/{orgId}/access", a.withSession(a.getAccess))
 	get(mux, "/api/v1/orgs/{orgId}/members", a.withSession(a.getMembers))
@@ -149,6 +153,23 @@ func (a *api) getPointerFocus(w nethttp.ResponseWriter, r *nethttp.Request, s re
 		return
 	}
 	writeJSON(w, nethttp.StatusOK, map[string]bool{"enabled": enabled})
+}
+
+// getSettings serves every setting at one level (?orgId=&workspaceId=
+// &projectId=; none for the instance), resolved with provenance (FR-19).
+func (a *api) getSettings(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	q := r.URL.Query()
+	at := settings.Scope{OrgID: q.Get("orgId"), WorkspaceID: q.Get("workspaceId"), ProjectID: q.Get("projectId")}
+	if at.OrgID == "" && (at.WorkspaceID != "" || at.ProjectID != "") {
+		WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "orgId is required"))
+		return
+	}
+	l, err := a.cascade.List(r.Context(), s.info.Actor(), at)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, l)
 }
 
 // ---- sessions ---------------------------------------------------------------

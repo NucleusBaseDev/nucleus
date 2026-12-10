@@ -276,10 +276,11 @@ func newFixture(t *testing.T) *fixture {
 	lr, hr := links.NewReader(sqlite.NewLinksStore(m)), history.NewReader(sqlite.NewHistoryStore(m))
 	h := httpadapter.New(httpadapter.Config{
 		Logger: log, Dispatcher: d, Org: orgR, KB: kbr, Issues: isr, Links: lr, History: hr,
-		Settings: settings.NewReader(sqlite.NewSettingsStore(m)),
+		Settings: settings.NewReader(sqlite.NewSettingsStore(m)), Cascade: settings.NewCascadeReader(sqlite.NewSettingsStore(m)),
 		MCP: mcpadapter.New(mcpadapter.Config{
 			Logger: log, Dispatcher: d, Org: orgR, KB: kbr, Issues: isr, Links: lr, History: hr, Version: "test",
-			Origin: httpadapter.RequestOrigin,
+			Settings: settings.NewCascadeReader(sqlite.NewSettingsStore(m)),
+			Origin:   httpadapter.RequestOrigin,
 		}),
 	})
 	f := &fixture{t: t, d: d, kbr: kbr, isr: isr, ts: httptest.NewServer(h)}
@@ -453,6 +454,15 @@ func commandCases() map[string]cmdCase {
 			return map[string]any{"tokenId": id}
 		}},
 		settings.CmdSetPointerFocus: {on: onSelf, p: func(*fixture, *actor) map[string]any { return map[string]any{"enabled": true} }},
+		settings.CmdSet: {on: onWorkspace, p: func(f *fixture, _ *actor) map[string]any {
+			return map[string]any{"orgId": f.org, "level": "workspace", "scopeId": f.ws, "key": settings.KeyKBEnabled, "value": true}
+		}},
+		settings.CmdClear: {on: onWorkspace, p: func(f *fixture, _ *actor) map[string]any {
+			return map[string]any{"orgId": f.org, "level": "workspace", "scopeId": f.ws, "key": settings.KeyTypeTemplate}
+		}},
+		settings.CmdLock: {on: onWorkspace, p: func(f *fixture, _ *actor) map[string]any {
+			return map[string]any{"orgId": f.org, "level": "workspace", "scopeId": f.ws, "key": settings.KeyTypeTemplate, "locked": false}
+		}},
 
 		// Accounts and the instance.
 		org.CmdCreateUser: {on: onAccounts, p: func(f *fixture, _ *actor) map[string]any {
@@ -619,6 +629,7 @@ func readCases() map[string]readCase {
 		"/api/v1/session":                               {on: onSelf, path: o("/api/v1/session")},
 		"/api/v1/orgs":                                  {on: onSelf, path: o("/api/v1/orgs")},
 		"/api/v1/settings/pointer-focus":                {on: onSelf, path: o("/api/v1/settings/pointer-focus")},
+		"/api/v1/settings":                              {on: onWorkspace, path: o("/api/v1/settings?orgId={orgId}&workspaceId={wsId}")},
 		"/api/v1/tokens":                                {on: onSelf, path: o("/api/v1/tokens")},
 		"/api/v1/users":                                 {on: onAccounts, path: o("/api/v1/users"), min: access.RoleAdmin},
 		"/api/v1/orgs/{orgId}":                          {on: onOrgVisible, path: o("/api/v1/orgs/{orgId}")},
@@ -670,6 +681,16 @@ func toolCases() map[string]toolCase {
 		"kb_read_page":   {on: onKB, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"pageId": f.page}) }},
 		"kb_read_section": {on: onKB, args: func(f *fixture, _ *actor) map[string]any {
 			return k(f, map[string]any{"pageId": f.page, "section": "Notes"})
+		}},
+		"settings_read": {on: onWorkspace, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"workspaceId": f.ws}) }},
+		"settings_set": {on: onWorkspace, command: settings.CmdSet, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"level": "workspace", "scopeId": f.ws, "key": settings.KeyKBEnabled, "value": true})
+		}},
+		"settings_clear": {on: onWorkspace, command: settings.CmdClear, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"level": "workspace", "scopeId": f.ws, "key": settings.KeyTypeTemplate})
+		}},
+		"settings_lock": {on: onWorkspace, command: settings.CmdLock, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"level": "workspace", "scopeId": f.ws, "key": settings.KeyTypeTemplate, "locked": false})
 		}},
 		"issue_list": {on: onProject, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"projectId": f.project}) }},
 		"issue_get":  {on: onProject, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"key": f.issueKey}) }},

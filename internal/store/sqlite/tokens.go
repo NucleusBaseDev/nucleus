@@ -9,6 +9,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/settings"
 )
 
 // Access tokens in instance.db (story 10): the org module's token port and
@@ -87,7 +88,14 @@ func (s OrgStore) Token(ctx context.Context, hash string) (org.TokenInfo, bool, 
 			return err
 		}
 		ti.AccessToken, found = t, true
-		if !ti.Root {
+		if ti.Root {
+			on, err := instanceBool(ctx, q, settings.KeyRootAccess)
+			if err != nil {
+				return err
+			}
+			ti.RootLimited = !on
+		}
+		if !ti.Root || ti.RootLimited {
 			if ti.Grants, err = userGrants(ctx, q, t.UserID); err != nil {
 				return err
 			}

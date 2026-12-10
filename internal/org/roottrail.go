@@ -28,7 +28,7 @@ func NewRootTrail(d Dispatcher) *RootTrail { return &RootTrail{d: d} }
 
 // EnterSession records root's session entering orgID.
 func (t *RootTrail) EnterSession(ctx context.Context, s SessionInfo, orgID string) error {
-	if !s.Root {
+	if !s.Root || s.RootLimited {
 		return nil
 	}
 	return t.enter(ctx, "session", credentialName(s.Hash), orgID)
@@ -36,7 +36,7 @@ func (t *RootTrail) EnterSession(ctx context.Context, s SessionInfo, orgID strin
 
 // EnterToken records root's access token entering orgID.
 func (t *RootTrail) EnterToken(ctx context.Context, tok TokenInfo, orgID string) error {
-	if !tok.Root {
+	if !tok.Root || tok.RootLimited {
 		return nil
 	}
 	return t.enter(ctx, "token", tok.ID, orgID)

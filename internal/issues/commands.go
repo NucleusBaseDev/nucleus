@@ -18,6 +18,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/settings"
 )
 
 func init() {
@@ -227,6 +228,10 @@ var (
 // rank is the i-th default fractional-index rank (AD-12).
 func rank(i int) string { return fmt.Sprintf("a%d", i) }
 
+// rankKey is the stored order of the i-th status or type: fixed width, so
+// it sorts as text. (rank, the older form, still names derived ids.)
+func rankKey(i int) string { return fmt.Sprintf("r%04d", i) }
+
 // ---- lookups ----------------------------------------------------------------
 
 func liveProject(ctx context.Context, p Port, id string) (Project, error) {
@@ -367,13 +372,32 @@ func createProject(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Creat
 		ID: c.ProjectID, WorkspaceID: c.WorkspaceID, Name: name, KeyPrefix: c.KeyPrefix,
 		CreatedBy: a.UserID, CreatedAt: t, UpdatedAt: t,
 	}
-	statuses := make([]Status, len(DefaultStatuses))
-	for i, s := range DefaultStatuses {
-		statuses[i] = Status{ID: derivedID(pr.ID, "status/"+rank(i)), ProjectID: pr.ID, Name: s.Name, Category: s.Category, Rank: rank(i)}
+	// The project copies the templates in effect for its workspace and owns
+	// the copies (FR-16): a later template change leaves it alone.
+	at := settings.Scope{OrgID: tx.File().OrgID, WorkspaceID: c.WorkspaceID}
+	st, err := settings.ResolveTx(ctx, tx, settings.KeyStatusTemplate, at)
+	if err != nil {
+		return nil, err
 	}
-	types := make([]IssueType, len(DefaultTypes))
-	for i, n := range DefaultTypes {
-		types[i] = IssueType{ID: derivedID(pr.ID, "type/"+rank(i)), ProjectID: pr.ID, Name: n, Rank: rank(i)}
+	tt, err := settings.ResolveTx(ctx, tx, settings.KeyTypeTemplate, at)
+	if err != nil {
+		return nil, err
+	}
+	stTemplate, err := settings.DecodeStatusTemplate(st.Value)
+	if err != nil {
+		return nil, err
+	}
+	ttTemplate, err := settings.DecodeTypeTemplate(tt.Value)
+	if err != nil {
+		return nil, err
+	}
+	statuses := make([]Status, len(stTemplate))
+	for i, s := range stTemplate {
+		statuses[i] = Status{ID: derivedID(pr.ID, "status/"+rank(i)), ProjectID: pr.ID, Name: s.Name, Category: s.Category, Rank: rankKey(i)}
+	}
+	types := make([]IssueType, len(ttTemplate))
+	for i, n := range ttTemplate {
+		types[i] = IssueType{ID: derivedID(pr.ID, "type/"+rank(i)), ProjectID: pr.ID, Name: n.Name, Rank: rankKey(i)}
 	}
 	if err := p.InsertProject(ctx, pr, statuses, types); err != nil {
 		return nil, err

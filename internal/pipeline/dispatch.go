@@ -297,6 +297,9 @@ func (d *Dispatcher) dispatchOnce(ctx context.Context, env Envelope, e *entry, c
 		return nil, false, err
 	}
 	committed = true
+	if d.hooks.Committed != nil {
+		d.hooks.Committed.Committed(ctx, call)
+	}
 	return out, false, nil
 }
 

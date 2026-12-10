@@ -53,7 +53,9 @@ func (s SessionInfo) Actor() access.Actor {
 	a := access.UserActor(s.UserID)
 	if s.Root {
 		a = access.RootActor(s.UserID)
-	} else {
+		a.RootLimited = s.RootLimited
+	}
+	if !s.Root || s.RootLimited {
 		a = a.WithGrants(s.Grants, s.Ancestry)
 	}
 	a.Name = s.Username

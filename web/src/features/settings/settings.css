@@ -337,3 +337,216 @@
   color: var(--muted);
   margin: 0 0 var(--spacing-4);
 }
+
+/* Level settings (FR-17..FR-19; EXPERIENCE Setting row): one row per
+   setting with its state, a switch or a list editor, and the revert and
+   lock actions. */
+.settings-viewonly {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  font-size: var(--type-small-size);
+  gap: var(--spacing-2);
+  margin: var(--spacing-4) 0 0;
+}
+
+.setting-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.setting-row {
+  border-bottom: 1px solid var(--hairline);
+  padding: var(--spacing-4) 2px;
+}
+
+.setting-main {
+  align-items: flex-start;
+  display: flex;
+  gap: var(--spacing-4);
+  justify-content: space-between;
+}
+
+.setting-text {
+  min-width: 0;
+}
+
+.setting-name {
+  color: var(--ink);
+  font-size: var(--type-row-title-size);
+  font-weight: var(--type-row-title-weight);
+  margin: 0;
+}
+
+.setting-help {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  margin: 4px 0 0;
+  max-width: 60ch;
+}
+
+.setting-state {
+  align-items: center;
+  color: var(--label-ink);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--type-small-size);
+  gap: 4px;
+  margin: var(--spacing-2) 0 0;
+}
+
+/* Inherited and locked values are greyed; locked keeps its lock and source. */
+.setting-row[data-state='inherited'] .switch,
+.setting-row[data-state='inherited'] .template-text,
+.setting-row[data-locked] .switch,
+.setting-row[data-locked] .template-text {
+  opacity: 0.6;
+}
+
+.setting-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  margin-top: var(--spacing-3);
+}
+
+.setting-actions .btn-small {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+}
+
+/* A switch: a track with a knob, on in the accent colour. */
+.switch {
+  background: var(--control-surface, var(--box));
+  border: 0;
+  border-radius: var(--rounded-full);
+  box-shadow: inset 0 0 0 1px var(--control-border);
+  cursor: pointer;
+  flex: none;
+  height: 24px;
+  margin: 2px 0;
+  padding: 0;
+  position: relative;
+  width: 42px;
+}
+
+.switch-knob {
+  background: var(--muted);
+  border-radius: var(--rounded-full);
+  height: 16px;
+  left: 4px;
+  position: absolute;
+  top: 4px;
+  transition: transform 120ms ease, background-color 120ms ease;
+  width: 16px;
+}
+
+.switch[aria-checked='true'] {
+  background: var(--accent);
+  box-shadow: none;
+}
+
+.switch[aria-checked='true'] .switch-knob {
+  background: var(--on-accent);
+  transform: translateX(18px);
+}
+
+.switch[aria-disabled='true'] {
+  cursor: default;
+}
+
+/* Template lists (FEN-57). */
+.template {
+  margin-top: var(--spacing-3);
+}
+
+.template-list {
+  display: grid;
+  gap: var(--spacing-2);
+  list-style: none;
+  margin: 0 0 var(--spacing-3);
+  padding: 0;
+}
+
+.template-row {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-2);
+  min-height: 40px;
+}
+
+.template-row .field-input {
+  margin: 0;
+}
+
+.template-name {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.template-cat {
+  flex: 0 1 140px;
+  width: auto;
+}
+
+.template-text {
+  color: var(--ink-2);
+  flex: 1;
+}
+
+.template-row-actions {
+  display: inline-flex;
+  flex: none;
+}
+
+.template-row-actions .icon-btn[aria-disabled='true'] {
+  opacity: 0.4;
+}
+
+.template-save {
+  display: flex;
+  gap: var(--spacing-2);
+  justify-content: flex-end;
+  margin-top: var(--spacing-3);
+}
+
+/* Phone: the name takes its own line; category and order controls below. */
+@media (width < 600px) {
+  .template-row {
+    flex-wrap: wrap;
+    padding-bottom: var(--spacing-2);
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .template-name {
+    flex: 1 1 calc(100% - 28px);
+  }
+
+  .template-row .template-cat {
+    flex: 1 1 auto;
+    margin-left: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch-knob {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .switch {
+    border: 1px solid ButtonText;
+  }
+
+  .switch-knob {
+    background: ButtonText;
+  }
+
+  .switch[aria-checked='true'] {
+    background: Highlight;
+  }
+}

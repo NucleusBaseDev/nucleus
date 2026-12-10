@@ -57,7 +57,7 @@ var allowed = map[string][]string{
 	// scheduler (AD-25) with the pruning jobs it wires to the store.
 	"main":     {"http", "mcp", "cli", "domain", "store", "pipeline", "sideeffect", "jobs", "settings"},
 	"http":     {"pipeline", "domain", "events", "settings"},
-	"mcp":      {"pipeline", "domain"},
+	"mcp":      {"pipeline", "domain", "settings"},
 	"cli":      {"pipeline"},
 	"domain":   {"pipeline", "access", "settings", "doc"},
 	"pipeline": {"access", "settings"},

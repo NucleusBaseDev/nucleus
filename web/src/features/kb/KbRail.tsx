@@ -2,7 +2,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { DropdownMenu } from 'radix-ui'
 import { useRef, useState } from 'react'
-import { atLeast, useAccess, useCan } from '../../data/access'
+import { atLeast, roleFor, useAccess, useCan } from '../../data/access'
+import { useOrgProjects } from '../../data/issuesHooks'
+import { useCurrentPrefix } from '../issues/route'
 import { useKbTree } from '../../data/kbHooks'
 import { signOut, useOrgs, useSession } from '../../data/queries'
 import { useActiveTokenCount } from '../../data/tokens'
@@ -203,8 +205,22 @@ function RailFooter() {
   const access = useAccess(user?.root ? undefined : orgId)
   const administers = !!user?.root || (!!access.data && (atLeast(access.data.role, 'admin') || access.data.grants.some((g) => g.role === 'admin')))
   const onTokensScreen = useRouterState({ select: (s) => /^\/settings\/tokens\/?$/.test(s.location.pathname) })
+  // Level settings for the current context (FR-19): the levels the user can read.
+  const { org, ws } = useKbContext()
+  const { projects } = useOrgProjects(orgId, org.workspaces)
+  const prefix = useCurrentPrefix()
+  const project = prefix ? projects.find((p) => p.workspaceId === ws.id && p.keyPrefix === prefix) : undefined
+  const reads = (scope: Parameters<typeof roleFor>[1]) => !!user?.root || (!!access.data && atLeast(roleFor(access.data, scope), 'read_only'))
+  const readsOrg = reads({})
+  const readsWs = reads({ workspaceId: ws.id })
+  const readsProject = !!project && reads({ workspaceId: ws.id, projectId: project.id })
   // A destination chosen in the avatar menu takes focus (its h1), not the avatar.
   const leaving = useRef(false)
+  const leave = (e: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    leaving.current = true
+    requestHeadingFocus()
+  }
   const [theme, setTheme] = useState(currentTheme)
   const onSignOut = async () => {
     try {
@@ -282,6 +298,28 @@ function RailFooter() {
               }}>
                 <Link to="/settings/password" search={{ org: orgId }} data-testid="menu-password">Password</Link>
               </DropdownMenu.Item>
+              <DropdownMenu.Separator className="menu-sep" />
+              <DropdownMenu.Label className="menu-label">Settings</DropdownMenu.Label>
+              {user.root && (
+                <DropdownMenu.Item className="menu-item" asChild onClick={leave}>
+                  <Link to="/settings/level" search={{ org: orgId, level: 'instance' }} data-testid="menu-settings-instance">Instance</Link>
+                </DropdownMenu.Item>
+              )}
+              {readsOrg && (
+                <DropdownMenu.Item className="menu-item" asChild onClick={leave}>
+                  <Link to="/settings/level" search={{ org: orgId, level: 'org' }} data-testid="menu-settings-org">Organization</Link>
+                </DropdownMenu.Item>
+              )}
+              {readsWs && (
+                <DropdownMenu.Item className="menu-item" asChild onClick={leave}>
+                  <Link to="/settings/level" search={{ org: orgId, level: 'workspace', id: ws.id }} data-testid="menu-settings-workspace">Workspace</Link>
+                </DropdownMenu.Item>
+              )}
+              {project && readsProject && (
+                <DropdownMenu.Item className="menu-item" asChild onClick={leave}>
+                  <Link to="/settings/level" search={{ org: orgId, level: 'project', id: project.id }} data-testid="menu-settings-project">Project {project.keyPrefix}</Link>
+                </DropdownMenu.Item>
+              )}
               {administers && (
                 <DropdownMenu.Item className="menu-item" asChild onClick={(e) => {
                   if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return

@@ -283,9 +283,16 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 		log.Warn("quarantined org file without a registry row", slog.String("org_id", id))
 	}
 
+	settingsStore := sqlite.NewSettingsStore(store)
+	// Org files derive the effective KB switch from instance settings too
+	// (AD-6): bring them in step before serving.
+	if err := settingsStore.ApplyInstanceSettings(ctx, log); err != nil {
+		return fmt.Errorf("apply instance settings: %w", err)
+	}
 	d := pipeline.New(store, pipeline.Hooks{
 		Guards:  []pipeline.Guard{kb.NonAIGuard{}},
 		Auditor: sqlite.AuditHook{}, Versions: history.Versions{}, Activity: history.Activity{},
+		Committed: settingsStore,
 	}, log)
 	orgStore := sqlite.NewOrgStore(store)
 	token, err := org.PrepareRoot(ctx, d, orgStore, cfg.rootPassword, log)
@@ -332,10 +339,11 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 		Issues:   issuesReader,
 		Links:    linksReader,
 		History:  historyReader,
-		Settings: settings.NewReader(sqlite.NewSettingsStore(store)),
+		Settings: settings.NewReader(settingsStore),
+		Cascade:  settings.NewCascadeReader(settingsStore),
 		MCP: mcpadapter.New(mcpadapter.Config{
 			Logger: log, Dispatcher: d, Org: orgReader, KB: kbReader, Issues: issuesReader, Links: linksReader,
-			History: historyReader, Used: sink, Version: version, Origin: httpadapter.RequestOrigin,
+			History: historyReader, Settings: settings.NewCascadeReader(settingsStore), Used: sink, Version: version, Origin: httpadapter.RequestOrigin,
 		}),
 		TrustedProxies: cfg.trustedProxies,
 	})

@@ -16,7 +16,7 @@ const sizes: Record<string, { width: number; height: number }> = {
 }
 
 const PASSWORD = 'design pass password'
-const settings = new Set(['users', 'members', 'password', 'tokens', 'accessibility'])
+const settings = new Set(['users', 'members', 'password', 'tokens', 'accessibility', 'settings'])
 const asAdmin = new Set(['users', 'members'])
 
 test('design shots', async ({ page, browser, baseURL }) => {
@@ -75,6 +75,8 @@ test('design shots', async ({ page, browser, baseURL }) => {
     password: `/settings/password?org=${org.orgId}`,
     tokens: `/settings/tokens?org=${org.orgId}`,
     accessibility: `/settings/accessibility?org=${org.orgId}`,
+    // Level settings: the workspace's, its KB switch and templates.
+    settings: `/settings/level?org=${org.orgId}&level=workspace&id=${org.wsId}`,
   }
   const shoot = async (p: Page, screen: string, name: string) => {
     await p.goto(routes[screen])

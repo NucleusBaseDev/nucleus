@@ -98,8 +98,10 @@ type Session struct {
 // SessionInfo is a session joined with its user.
 type SessionInfo struct {
 	Session
-	Username    string
-	Root        bool
+	Username string
+	Root     bool
+	// RootLimited: root while the root_access setting is off (BEN-30).
+	RootLimited bool
 	Deactivated bool
 	CreatesOrgs bool
 	// Grants are the user's grants in active organizations, read with the
@@ -239,6 +241,8 @@ type Store interface {
 	Users(ctx context.Context) ([]UserRow, error)
 	// Grants lists the user's grants in active organizations.
 	Grants(ctx context.Context, userID string) ([]Grant, error)
+	// RootAccess resolves the instance's root_access setting (BEN-30).
+	RootAccess(ctx context.Context) (bool, error)
 	// OrgGrants lists every grant in an organization with its user's name,
 	// root and deactivated users left out.
 	OrgGrants(ctx context.Context, orgID string) ([]GrantRow, error)

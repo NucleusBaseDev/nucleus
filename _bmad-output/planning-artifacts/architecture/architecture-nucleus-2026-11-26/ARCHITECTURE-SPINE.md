@@ -49,6 +49,8 @@ flowchart TD
   HTTP --> QRY[module query interfaces]
   MCP --> QRY
   HTTP --> EV[events]
+  HTTP -->|settings reads| ST
+  MCP -->|settings reads| ST
   DOM[domain modules] --> P
   DOM --> AC[access]
   DOM --> ST[settings]
@@ -140,6 +142,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
   - **Refusals:** setting a key below a lock returns `locked`, and setting it at an undeclared level returns `validation`.
   - **User preferences** are not in the cascade: time zone, appearance, safe mode and the single-key shortcut switch, read through `settings.User(user, key)` and stored in `instance.db`. Safe mode overrides the resolved theme at render. UI layout state (content-box expanded, width toggle, collapse states) is browser `localStorage` only.
   - **Readers:** no other code reads setting rows.
+  - **Built (BEN-30, BEN-36, BEN-37):** the registry declares `root_access` (instance, on), `kb_enabled` (instance, org, workspace; off), `status_template` and `type_template` (instance, org, workspace; FR-16 defaults); other keys are declared with their features. Instance rows live in `instance.db` `setting`, the rest in each org file's `setting` (level, scope id, key, JSON value, locked). `settings.Resolve` is pure over the chain's rows; `CascadeReader` serves reads and `ResolveTx` reads inside a command (a new project copies its templates). Commands `settings.Set`, `settings.Clear` (revert to inherited, drops this level's lock) and `settings.Lock` (lock or unlock; locking an unset level stores its current value) need Admin on the level; instance-level changes write a `setting_changed` audit row. Refusals: `locked` below a lock (also for clear and unlock), `validation` at an undeclared level. `workspace.kb_enabled` is kept as the effective KB switch, written only by the settings store (in the same transaction for org-file changes; after commit across org files for an instance change, through the pipeline's `Committed` hook, and at startup), so the KB queries keep filtering on it. Reads: `GET /api/v1/settings?orgId&workspaceId&projectId` (none: the instance, root only), MCP `settings_read`, `settings_set`, `settings_clear`, `settings_lock`. With `root_access` off, root (`Actor.RootLimited`) keeps instance administration (users, organization creation, instance settings, seeing every organization's name) and otherwise holds only its grants; the root-access trail stops.
 
 ### AD-7 — Content is stored as a Nucleus block tree [ADOPTED]
 

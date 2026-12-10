@@ -75,8 +75,13 @@ const (
 type Actor struct {
 	UserID string
 	Kind   ActorKind
-	// Root is true for the instance root user while root access is on (AD-5).
+	// Root is true for the instance root user (AD-5).
 	Root bool
+	// RootLimited is true for root while the root_access setting is off:
+	// root keeps instance administration (accounts, organizations,
+	// instance settings) but holds no role in organizations beyond its
+	// grants.
+	RootLimited bool
 	// CreatesOrgs is true for a user root granted the create-organization
 	// permission (FR-11). Root always may.
 	CreatesOrgs bool
@@ -245,7 +250,7 @@ func roleOn(actor Actor, t Target) (Role, bool) {
 	if actor.IsAnonymous() {
 		return RoleNone, true
 	}
-	if actor.Root {
+	if actor.Root && (!actor.RootLimited || instanceAdmin(t.Kind)) {
 		return RoleAdmin, true
 	}
 	if t.Kind == KindOrgCreation {
@@ -300,6 +305,12 @@ func roleOn(actor Actor, t Target) (Role, bool) {
 	return best, true
 }
 
+// instanceAdmin reports whether a target kind is instance administration,
+// which root keeps while root access is off.
+func instanceAdmin(kind string) bool {
+	return kind == "instance" || kind == KindAccounts || kind == KindOrgCreation
+}
+
 // ReadDecided is CanRead plus whether the answer is certain: sure is false
 // when a lookup failed, so a caller must not remember a refusal.
 func ReadDecided(actor Actor, t Target) (readable, sure bool) {
@@ -315,6 +326,11 @@ func ReadDecided(actor Actor, t Target) (readable, sure bool) {
 // exposes its name, never its content or members.
 func Visible(actor Actor, t Target) bool {
 	if CanRead(actor, t) {
+		return true
+	}
+	// Root administers every organization (deleting it, FR-20) even while
+	// root access is off; it sees the organization, not what is inside.
+	if actor.Root && t.Kind == "org" && !actor.IsAnonymous() {
 		return true
 	}
 	g := actor.grants
