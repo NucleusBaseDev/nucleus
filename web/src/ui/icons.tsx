@@ -194,3 +194,22 @@ export const PanelRightIcon = (p: P) => (
     <path d="M14.5 4v16M17.5 8.5h.5M17.5 12h.5" />
   </Icon>
 )
+
+export const ActivityIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M3 12h4l3-8 4 16 3-8h4" />
+  </Icon>
+)
+
+export const FilterIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M4 5h16M7 12h10M10 19h4" />
+  </Icon>
+)
+
+export const IssueIcon = (p: P) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="8" />
+    <circle cx="12" cy="12" r="2.5" />
+  </Icon>
+)

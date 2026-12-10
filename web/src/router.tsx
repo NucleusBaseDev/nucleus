@@ -14,6 +14,7 @@ import { MembersScreen } from './features/settings/MembersScreen'
 import { UsersScreen } from './features/settings/UsersScreen'
 import { NoOrg } from './features/auth/NoOrg'
 import { Wizard } from './features/auth/Wizard'
+import { ActivityScreen } from './features/activity/ActivityScreen'
 import { IssueScreen } from './features/issues/IssueScreen'
 import { ProjectScreen } from './features/issues/ProjectScreen'
 import { KbLanding, KbLayout } from './features/kb/KbLayout'
@@ -196,12 +197,16 @@ const pageRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: 'page/$pageId',
   // ?heading=<block id>: a section link's heading to scroll to.
-  validateSearch: (s: Record<string, unknown>): { heading?: string } => (typeof s.heading === 'string' ? { heading: s.heading } : {}),
+  // ?version=<id>: open History on that version (revert from an activity entry).
+  validateSearch: (s: Record<string, unknown>): { heading?: string; version?: string } => ({
+    ...(typeof s.heading === 'string' ? { heading: s.heading } : {}),
+    ...(typeof s.version === 'string' ? { version: s.version } : {}),
+  }),
   component: function PageRoute() {
     const { pageId } = pageRoute.useParams()
-    const { heading } = pageRoute.useSearch()
+    const { heading, version } = pageRoute.useSearch()
     // A new screen per page: autosave state never crosses pages.
-    return <PageScreen key={pageId} pageId={pageId} heading={heading} />
+    return <PageScreen key={pageId} pageId={pageId} heading={heading} version={version} />
   },
 })
 
@@ -219,10 +224,19 @@ const projectRoute = createRoute({
 const issueRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: 'issue/$issueKey',
+  validateSearch: (s: Record<string, unknown>): { version?: string } => (typeof s.version === 'string' ? { version: s.version } : {}),
   component: function IssueRoute() {
     const { issueKey } = issueRoute.useParams()
-    return <IssueScreen key={issueKey.toUpperCase()} issueKey={issueKey} />
+    const { version } = issueRoute.useSearch()
+    return <IssueScreen key={issueKey.toUpperCase()} issueKey={issueKey} version={version} />
   },
+})
+
+// A workspace's activity feed (FR-70).
+const activityRoute = createRoute({
+  getParentRoute: () => orgRoute,
+  path: 'w/$wsId/activity',
+  component: ActivityScreen,
 })
 
 const routeTree = rootRoute.addChildren([
@@ -236,7 +250,7 @@ const routeTree = rootRoute.addChildren([
     usersRoute,
     membersRoute,
     accessibilityRoute,
-    orgRoute.addChildren([orgIndexRoute, pageRoute, projectRoute, issueRoute]),
+    orgRoute.addChildren([orgIndexRoute, pageRoute, projectRoute, issueRoute, activityRoute]),
   ]),
 ])
 

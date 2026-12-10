@@ -285,7 +285,7 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 
 	d := pipeline.New(store, pipeline.Hooks{
 		Guards:  []pipeline.Guard{kb.NonAIGuard{}},
-		Auditor: sqlite.AuditHook{}, Versions: history.Versions{},
+		Auditor: sqlite.AuditHook{}, Versions: history.Versions{}, Activity: history.Activity{},
 	}, log)
 	orgStore := sqlite.NewOrgStore(store)
 	token, err := org.PrepareRoot(ctx, d, orgStore, cfg.rootPassword, log)
@@ -324,17 +324,18 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 	} else {
 		defer control.Close()
 	}
+	historyReader := history.NewReader(sqlite.NewHistoryStore(store))
 	handler := httpadapter.New(httpadapter.Config{
 		SignInLimiter: limit,
 		Logger:        log, Dispatcher: d, Org: orgReader, Seen: sink,
 		KB:       kbReader,
 		Issues:   issuesReader,
 		Links:    linksReader,
-		History:  history.NewReader(sqlite.NewHistoryStore(store)),
+		History:  historyReader,
 		Settings: settings.NewReader(sqlite.NewSettingsStore(store)),
 		MCP: mcpadapter.New(mcpadapter.Config{
 			Logger: log, Dispatcher: d, Org: orgReader, KB: kbReader, Issues: issuesReader, Links: linksReader,
-			Used: sink, Version: version, Origin: httpadapter.RequestOrigin,
+			History: historyReader, Used: sink, Version: version, Origin: httpadapter.RequestOrigin,
 		}),
 		TrustedProxies: cfg.trustedProxies,
 	})

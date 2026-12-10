@@ -154,6 +154,9 @@ the tracking issue (BEN-14):
 | `issue_check_criterion` | Tick or untick task items (by number or text) of `Acceptance criteria`; no revision, the last write wins |
 | `issue_link_page`, `issue_unlink_page` | Link an issue to a page, or remove the link |
 | `issue_list_linked_pages` | Page through an issue's incoming or outgoing linked pages |
+| `kb_trash_page`, `kb_trash_folder`, `issue_trash` | Move a page, a folder (with everything in it) or an issue to the trash; Admin only, never under Non-AI |
+| `activity_list` | What people and agents created, updated and trashed in a workspace, newest first, with filters |
+| `skill_list`, `skill_get` | The pages under a workspace's Skills folder (any depth), offered as reusable prompts |
 
 Lists come in pages: pass `nextCursor` back as `cursor`. For `issue_list_linked_pages`,
 link changes or page/workspace visibility changes anywhere in the organization
@@ -204,8 +207,9 @@ issue-to-page links are not versioned). In the tree's item menu you can mark a
 folder or page **AI** or **Non-AI**: agents cannot change anything under a
 Non-AI tag, though they may link an issue to such a page. In the web app, a
 page tagged AI, itself or through a folder, says "Only AI is expected to change
-this page."; you can still edit it. There are no tools to search, comment,
-delete or change settings.
+this page."; you can still edit it. Agents of an Admin can move items to the
+trash, but no tool restores them or deletes anything permanently. There are no
+tools to search, comment or change settings.
 
 ## Run in production
 

@@ -11,6 +11,7 @@ import { useOrgProjects } from '../../data/issuesHooks'
 import { useIssueAnnouncements } from '../issues/announce'
 import { useCurrentPrefix } from '../issues/route'
 import { KbContext, useKbActions, useKbContext } from './context'
+import { ActivityPanel } from '../activity/ActivityPanel'
 import { KbRail } from './KbRail'
 import { StorageNotice } from './StorageNotice'
 import './kb.css'
@@ -40,7 +41,9 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
   const prefix = useCurrentPrefix()
   const { projects } = useOrgProjects(orgId, org.data?.workspaces ?? NO_WORKSPACES)
   const projectWs = prefix ? projects.find((p) => p.keyPrefix === prefix)?.workspaceId : undefined
-  const ws = org.data?.workspaces.find((w) => w.id === (pageWs ?? projectWs)) ?? org.data?.workspaces[0]
+  // Or the workspace an activity feed names.
+  const routeWs = useRouterState({ select: (s) => (s.location.pathname.match(/\/w\/([^/]+)\//) ?? [])[1] })
+  const ws = org.data?.workspaces.find((w) => w.id === (routeWs ?? pageWs ?? projectWs)) ?? org.data?.workspaces[0]
   useIssueAnnouncements(orgId)
   const ctx = useMemo(() => (org.data && ws ? { orgId, org: org.data, ws } : null), [orgId, org.data, ws])
 
@@ -57,7 +60,8 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
     <KbContext.Provider value={ctx}>
       <AppFrame rail={<KbRail />}>
         <StorageNotice />
-        {ctx.ws.kbEnabled || prefix || standalone ? (
+        <ActivityPanel />
+        {ctx.ws.kbEnabled || prefix || routeWs || standalone ? (
           children
         ) : (
           <div className="kb-state" data-testid="kb-off">

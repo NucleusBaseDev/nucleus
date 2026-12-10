@@ -19,7 +19,7 @@ import { EditButton } from '../edit/EditButton'
 import { ItemTitle } from '../edit/ItemTitle'
 import { useEditMode } from '../edit/useEditMode'
 import { HistoryPanel, VersionControls } from '../history/HistoryPanel'
-import { inSidePanel, useVersioning, type Versioning } from '../history/useVersioning'
+import { inSidePanel, useOpenVersion, useVersioning, type Versioning } from '../history/useVersioning'
 import { VersionPreview } from '../history/VersionPreview'
 import { BacklinksPanel } from '../links/BacklinksPanel'
 import { useEditorLinksFor } from '../links/editorLinks'
@@ -42,7 +42,7 @@ export const AUTOSAVE_MS = 600
  * AI-tagged page says so in a banner. `heading` (a section link's target) is
  * scrolled into view once the editor starts.
  */
-export function PageScreen({ pageId, heading }: { pageId: string; heading?: string }) {
+export function PageScreen({ pageId, heading, version }: { pageId: string; heading?: string; version?: string }) {
   const { orgId, ws } = useKbContext()
   const kb = useKb()
   const links = useEditorLinksFor(orgId)
@@ -108,6 +108,7 @@ export function PageScreen({ pageId, heading }: { pageId: string; heading?: stri
       setEditorKey((k) => k + 1)
     },
   })
+  useOpenVersion(v, version, !!content.data, useCallback(() => setSideVisible(true), [setSideVisible]))
   const [fresh] = useState(() => peekTitleFocus(pageId))
   const edit = useEditMode({
     initial: fresh ? canEditDecided : false,

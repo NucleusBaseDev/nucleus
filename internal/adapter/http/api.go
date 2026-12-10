@@ -91,6 +91,7 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 			mux.HandleFunc("GET /api/v1/o/{orgId}/"+kind+"s/{id}/versions", a.withSession(a.getVersions(kind)))
 			mux.HandleFunc("GET /api/v1/o/{orgId}/"+kind+"s/{id}/versions/{versionId}", a.withSession(a.getVersion(kind)))
 		}
+		mux.HandleFunc("GET /api/v1/o/{orgId}/w/{wsId}/activity", a.withSession(a.getActivity))
 	}
 }
 
@@ -501,6 +502,41 @@ func (a *api) getVersions(kind string) func(nethttp.ResponseWriter, *nethttp.Req
 		}
 		writeJSON(w, nethttp.StatusOK, l)
 	}
+}
+
+// getActivity serves one page of a workspace's activity (FR-70), filtered
+// by the query: actorId, client, action, itemKind, projectId, folderId,
+// since and until (RFC 3339).
+func (a *api) getActivity(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	cursor, limit, ok := pageParams(r)
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "limit must be a positive integer"))
+		return
+	}
+	q := r.URL.Query()
+	f := history.ActivityFilter{ActorID: q.Get("actorId"), Client: q.Get("client"), Action: q.Get("action"),
+		ItemKind: q.Get("itemKind"), ProjectID: q.Get("projectId"), FolderID: q.Get("folderId")}
+	for name, dst := range map[string]*time.Time{"since": &f.Since, "until": &f.Until} {
+		if v := q.Get(name); v != "" {
+			t, err := time.Parse(time.RFC3339, v)
+			if err != nil {
+				WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "%s must be an RFC 3339 time", name).
+					WithDetails(map[string]any{"reason": name}))
+				return
+			}
+			*dst = t.UTC()
+		}
+	}
+	l, ok, err := a.history.Activity(r.Context(), s.info.Actor(), r.PathValue("orgId"), r.PathValue("wsId"), f, cursor, limit)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "workspace not found"))
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, l)
 }
 
 // getVersion serves one version's snapshot for the read-only preview.

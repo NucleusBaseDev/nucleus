@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest'
+import { actorName, sinceOf, verb } from './activity'
+
+describe('activity words', () => {
+  it('names the actor without the agent client', () => {
+    expect(actorName({ actorLabel: 'Vipin (Claude Code)', actorKind: 'agent', client: 'Claude Code' })).toBe('Vipin')
+    expect(actorName({ actorLabel: 'Vipin', actorKind: 'user' })).toBe('Vipin')
+  })
+
+  it('says what an entry did', () => {
+    expect(verb({ action: 'create', command: 'kb.CreatePage', changedFields: ['name'] })).toBe('created')
+    expect(verb({ action: 'trash', command: 'history.TrashItem', changedFields: [] })).toBe('moved to the trash')
+    expect(verb({ action: 'update', command: 'issues.SetStatus', changedFields: ['status'] })).toBe('updated the status of')
+    expect(verb({ action: 'update', command: 'kb.MovePage', changedFields: ['folder'] })).toBe('moved')
+    expect(verb({ action: 'update', command: 'history.RestoreVersion', changedFields: ['version'] })).toBe('restored a version of')
+    expect(verb({ action: 'update', command: 'x.Y', changedFields: [] })).toBe('updated')
+  })
+
+  it('turns a range into a since at the minute', () => {
+    const now = Date.parse('2026-12-10T12:34:56.789Z')
+    expect(sinceOf('24h', now)).toBe('2026-12-09T12:34:00Z')
+    expect(sinceOf('', now)).toBeUndefined()
+  })
+})

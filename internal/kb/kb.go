@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
 // Command names (AD-18 `/api/v1/cmd/<module>.<Command>`).
@@ -161,12 +162,18 @@ type Port interface {
 	// Bump increments revision (and content_revision when content is true)
 	// and sets updated_at.
 	Bump(ctx context.Context, kind, id string, content bool, at time.Time) error
+	// StampTrash sets trash_unit_id on the live page, or on the live folder
+	// and every live folder and page inside it, and lists them (the root
+	// first).
+	StampTrash(ctx context.Context, kind, id, unitID string) ([]pipeline.ItemRef, error)
 }
 
 // Store is the read side, implemented by store/sqlite. It does no access
 // filtering: Reader does. An org file that does not exist reads as not
 // found.
 type Store interface {
+	// Trashed reports whether the page or folder exists and is in the trash.
+	Trashed(ctx context.Context, orgID, kind, id string) (bool, error)
 	// Workspace reports whether the workspace exists (not trashed) and
 	// whether its KB is enabled, with the KB's Home folder id.
 	Workspace(ctx context.Context, orgID, workspaceID string) (kbEnabled bool, homeID string, found bool, err error)

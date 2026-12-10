@@ -390,3 +390,57 @@ export const getMembers = (orgId: string, kind: ResourceKind, id: string, signal
 
 /** GET /api/v1/users: every account for root; for another admin, the people in what they administer and those they added. */
 export const getUsers = (signal?: AbortSignal) => getJSON<{ users: UserJSON[] }>('/api/v1/users', signal).then((r) => r.users)
+
+// ---- activity (FR-70) ---------------------------------------------------------
+
+export type ActivityAction = 'create' | 'update' | 'trash'
+export type ActivityItemKind = 'page' | 'folder' | 'issue'
+
+export type ActivityEntryJSON = {
+  id: string
+  commandId: string
+  command: string
+  action: ActivityAction
+  actorId: string
+  actorLabel: string
+  actorKind: 'user' | 'agent'
+  client?: string
+  itemKind: ActivityItemKind
+  itemId: string
+  itemName: string
+  itemKey?: string
+  itemLive: boolean
+  projectId?: string
+  folderId?: string
+  changedFields: string[]
+  versionId?: string
+  versionExpired?: boolean
+  canRevert: boolean
+  /** The version Revert restores (the state before this entry), when canRevert. */
+  revertVersionId?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export type ActivityListJSON = { entries: ActivityEntryJSON[]; nextCursor?: string }
+
+/** The feed's filters; an absent field does not filter. since and until are RFC 3339. */
+export type ActivityFilter = {
+  actorId?: string
+  client?: string
+  action?: ActivityAction
+  itemKind?: ActivityItemKind
+  projectId?: string
+  folderId?: string
+  since?: string
+  until?: string
+}
+
+/** GET …/w/{wsId}/activity: one page of the workspace's activity, newest first. */
+export const getActivity = (orgId: string, wsId: string, f: ActivityFilter, cursor?: string, signal?: AbortSignal) => {
+  const q = new URLSearchParams()
+  for (const [k, v] of Object.entries(f)) if (v) q.set(k, v)
+  if (cursor) q.set('cursor', cursor)
+  const s = q.toString()
+  return getJSON<ActivityListJSON>(`/api/v1/o/${enc(orgId)}/w/${enc(wsId)}/activity${s ? `?${s}` : ''}`, signal)
+}

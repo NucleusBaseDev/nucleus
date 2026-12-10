@@ -131,7 +131,7 @@ func newEnvWith(t *testing.T, o options) *env {
 	log := slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	d := pipeline.New(m, pipeline.Hooks{
 		Guards:  []pipeline.Guard{kb.NonAIGuard{}},
-		Auditor: sqlite.AuditHook{}, Versions: history.Versions{},
+		Auditor: sqlite.AuditHook{}, Versions: history.Versions{}, Activity: history.Activity{},
 	}, log)
 	st := sqlite.NewOrgStore(m)
 	setup, err := org.PrepareRoot(context.Background(), d, st, o.password, log)
@@ -154,7 +154,7 @@ func newEnvWith(t *testing.T, o options) *env {
 		Logger: log, Dispatcher: d, Org: e.org, Seen: e.sink,
 		MCP: mcpadapter.New(mcpadapter.Config{
 			Logger: log, Dispatcher: d, Org: e.org, KB: kb.NewReader(sqlite.NewKBStore(m)), Issues: iss,
-			Links: links.NewReader(sqlite.NewLinksStore(m)), Used: e.sink, Version: "test", Now: e.now,
+			Links: links.NewReader(sqlite.NewLinksStore(m)), History: history.NewReader(sqlite.NewHistoryStore(m)), Used: e.sink, Version: "test", Now: e.now,
 			Origin: httpadapter.RequestOrigin,
 		}),
 		TrustedProxies: tp,

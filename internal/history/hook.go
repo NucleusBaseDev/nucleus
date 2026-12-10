@@ -30,6 +30,9 @@ type pre struct {
 	items   map[pipeline.ItemRef]*itemPre
 	// recorded marks items already versioned by this command.
 	recorded map[pipeline.ItemRef]bool
+	// versions is the version this command recorded per item, for its
+	// activity row.
+	versions map[pipeline.ItemRef]string
 }
 
 // itemPre is one item's state before the write.
@@ -46,7 +49,7 @@ func state(c *pipeline.Call) *pre {
 	if p, ok := c.State(stateKey{}).(*pre); ok {
 		return p
 	}
-	p := &pre{items: map[pipeline.ItemRef]*itemPre{}, recorded: map[pipeline.ItemRef]bool{}}
+	p := &pre{items: map[pipeline.ItemRef]*itemPre{}, recorded: map[pipeline.ItemRef]bool{}, versions: map[pipeline.ItemRef]string{}}
 	c.SetState(stateKey{}, p)
 	return p
 }
@@ -70,6 +73,9 @@ func agent(a access.Actor) bool { return a.Kind == access.KindAgent }
 // existing versioned item the command declares (or of its one version
 // item), so a state without a version gets one (AD-11).
 func (Versions) PreWrite(ctx context.Context, tx pipeline.Tx, c *pipeline.Call) error {
+	if t, ok := c.Command.(*TrashItem); ok {
+		return t.capture(ctx, tx)
+	}
 	policy := c.Command.History()
 	if !(policy == pipeline.HistoryRestore || (policy == pipeline.HistoryContent && agent(c.Actor))) {
 		return nil
@@ -132,6 +138,13 @@ func (Versions) Record(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, it
 	}
 	st.recorded[item] = true
 	p := port(tx)
+	if t, ok := c.Command.(*TrashItem); ok {
+		v, err := t.record(ctx, p, c.Actor, item)
+		if v.ID != "" {
+			st.versions[item] = v.ID
+		}
+		return err
+	}
 	switch c.Command.History() {
 	case pipeline.HistoryContent:
 		// The pre_write version (inside recordAfter) is attributed to the
@@ -142,6 +155,7 @@ func (Versions) Record(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, it
 				return err
 			}
 			if v.ID != "" {
+				st.versions[item] = v.ID
 				if err := setInverse(c, item, st, v.Revision); err != nil {
 					return err
 				}
@@ -159,6 +173,9 @@ func (Versions) Record(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, it
 		}
 		if r, ok := c.Command.(*RestoreVersion); ok {
 			r.recorded = v
+		}
+		if v.ID != "" {
+			st.versions[item] = v.ID
 		}
 		if err := setInverse(c, item, st, v.Revision); err != nil {
 			return err

@@ -1,0 +1,226 @@
+package history
+
+import (
+	"context"
+	"strings"
+	"time"
+	"uuid"
+
+	"github.com/NucleusBaseDev/nucleus/internal/access"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+)
+
+// Activity is the pipeline's activity hook (AD-32): one row per dispatched
+// org command that changed a page, folder or issue, written in the
+// command's transaction. Pass it as pipeline.Hooks.Activity.
+type Activity struct{}
+
+var _ pipeline.Activity = Activity{}
+
+// Activity actions.
+const (
+	ActionCreate = "create"
+	ActionUpdate = "update"
+	ActionTrash  = "trash"
+)
+
+// ItemFolder is the folder item kind, which has activity but no versions.
+const ItemFolder = "folder"
+
+// CoalesceWindow: autosaves by one (item, tab) within it update one open
+// row instead of appending (AD-32).
+const CoalesceWindow = 10 * time.Minute
+
+// ItemInfo describes an item for its activity row, trashed or not.
+type ItemInfo struct {
+	Name        string
+	WorkspaceID string
+	ProjectID   string
+	FolderID    string
+}
+
+// Entry is one stored activity row.
+type Entry struct {
+	ID            string
+	CommandID     string
+	Command       string
+	WorkspaceID   string
+	ActorID       string
+	ActorLabel    string
+	ActorKind     string
+	Client        string
+	Action        string
+	ItemKind      string
+	ItemID        string
+	ItemName      string
+	ProjectID     string
+	FolderID      string
+	ChangedFields []string
+	VersionID     string
+	Affected      []pipeline.ItemRef
+	TabID         string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+// ActivityPort is the activity part of Port.
+type ActivityPort interface {
+	// Describe reads an item's name and containers, trashed items included.
+	Describe(ctx context.Context, kind, id string) (ItemInfo, bool, error)
+	// OpenEntry finds the newest row for (item, tab, actor, command)
+	// updated at or after since.
+	OpenEntry(ctx context.Context, kind, id, tabID, actorID, command string, since time.Time) (Entry, bool, error)
+	InsertEntry(ctx context.Context, e Entry) error
+	// TouchEntry moves an open row's updated_at and, when versionID is not
+	// "", its version.
+	TouchEntry(ctx context.Context, id string, at time.Time, versionID string) error
+	InsertTrashUnit(ctx context.Context, u TrashUnit) error
+}
+
+// TrashUnit is one trash_unit row (AD-28).
+type TrashUnit struct {
+	ID               string
+	RootKind         string
+	RootID           string
+	OriginalParentID string
+	TrashedBy        string
+	ActorLabel       string
+	Client           string
+	CreatedAt        time.Time
+}
+
+// autosaves are the commands a tab repeats while someone types.
+var autosaves = map[string]bool{
+	"kb.UpdatePageContent":            true,
+	"issues.UpdateDescription":        true,
+	"kb.UpdatePageSection":            true,
+	"issues.UpdateDescriptionSection": true,
+}
+
+// changedFields names what each command changes; a command not listed
+// changes no named field.
+var changedFields = map[string][]string{
+	"kb.CreateFolder":                 {"name"},
+	"kb.RenameFolder":                 {"name"},
+	"kb.MoveFolder":                   {"folder"},
+	"kb.CreatePage":                   {"name", "content"},
+	"kb.RenamePage":                   {"name"},
+	"kb.MovePage":                     {"folder"},
+	"kb.UpdatePageContent":            {"content"},
+	"kb.UpdatePageSection":            {"content"},
+	"kb.LinkPage":                     {"content"},
+	"kb.SetFolderPurpose":             {"purpose"},
+	"kb.SetAITag":                     {"tag"},
+	"kb.SetUserAITag":                 {"tag"},
+	"kb.SetNonAITag":                  {"tag"},
+	"kb.RemoveTag":                    {"tag"},
+	"issues.CreateIssue":              {"title", "description"},
+	"issues.CreateIssues":             {"title", "description"},
+	"issues.SetStatus":                {"status"},
+	"issues.SetType":                  {"type"},
+	"issues.SetPriority":              {"priority"},
+	"issues.SetTitle":                 {"title"},
+	"issues.UpdateDescription":        {"description"},
+	"issues.UpdateDescriptionSection": {"description"},
+	"issues.CheckCriteria":            {"description"},
+	"links.LinkIssuePage":             {"links"},
+	"links.UnlinkIssuePage":           {"links"},
+	CmdRestoreVersion:                 {"version"},
+}
+
+// ActionOf is a command's activity action.
+func ActionOf(command string) string {
+	switch {
+	case command == CmdTrashItem:
+		return ActionTrash
+	case strings.Contains(command, ".Create"):
+		return ActionCreate
+	}
+	return ActionUpdate
+}
+
+func hasActivity(kind string) bool {
+	return kind == ItemPage || kind == ItemFolder || kind == ItemIssue
+}
+
+// primaryItem is the item an entry is about: the command's version item,
+// else its target, else the first affected page, folder or issue.
+func primaryItem(c *pipeline.Call, items []pipeline.ItemRef) (pipeline.ItemRef, bool) {
+	if it, ok := pipeline.VersionItemOf(c.Command); ok && hasActivity(it.Kind) {
+		return it, true
+	}
+	t := c.Command.Target()
+	if hasActivity(t.Kind) && contains(items, pipeline.ItemRef{Kind: t.Kind, ID: t.ID}) {
+		return pipeline.ItemRef{Kind: t.Kind, ID: t.ID}, true
+	}
+	for _, it := range items {
+		if hasActivity(it.Kind) {
+			return it, true
+		}
+	}
+	return pipeline.ItemRef{}, false
+}
+
+func contains(items []pipeline.ItemRef, it pipeline.ItemRef) bool {
+	for _, x := range items {
+		if x == it {
+			return true
+		}
+	}
+	return false
+}
+
+func activityPort(tx pipeline.Tx) ActivityPort { return tx.Port(PortHistory).(ActivityPort) }
+
+// Record writes the command's activity row, or updates the open row of an
+// autosave burst.
+func (Activity) Record(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, items []pipeline.ItemRef) error {
+	// A restore's sub-commands are covered by the restore's own row.
+	if c.Parent != nil || tx.File().Kind != pipeline.FileOrg || c.Actor.IsAnonymous() {
+		return nil
+	}
+	var touched []pipeline.ItemRef
+	for _, it := range items {
+		if hasActivity(it.Kind) {
+			touched = append(touched, it)
+		}
+	}
+	if len(touched) == 0 {
+		return nil
+	}
+	item, ok := primaryItem(c, touched)
+	if !ok {
+		return nil
+	}
+	p := activityPort(tx)
+	versionID := state(c).versions[item]
+	at := now()
+	if c.TabID != "" && autosaves[c.Name] {
+		open, ok, err := p.OpenEntry(ctx, item.Kind, item.ID, c.TabID, c.Actor.UserID, c.Name, at.Add(-CoalesceWindow))
+		if err != nil {
+			return err
+		}
+		if ok {
+			return p.TouchEntry(ctx, open.ID, at, versionID)
+		}
+	}
+	info, ok, err := p.Describe(ctx, item.Kind, item.ID)
+	if err != nil || !ok {
+		return err
+	}
+	kind := "user"
+	if c.Actor.Kind == access.KindAgent {
+		kind = "agent"
+	}
+	fields := changedFields[c.Name]
+	if fields == nil {
+		fields = []string{}
+	}
+	return p.InsertEntry(ctx, Entry{
+		ID: uuid.NewV7().String(), CommandID: c.CommandID, Command: c.Name, WorkspaceID: info.WorkspaceID,
+		ActorID: c.Actor.UserID, ActorLabel: c.Actor.Label(), ActorKind: kind, Client: c.Actor.Client,
+		Action: ActionOf(c.Name), ItemKind: item.Kind, ItemID: item.ID, ItemName: info.Name,
+		ProjectID: info.ProjectID, FolderID: info.FolderID, ChangedFields: fields, VersionID: versionID,
+		Affected: touched, TabID: c.TabID, CreatedAt: at, UpdatedAt: at,
+	})
+}

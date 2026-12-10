@@ -5,6 +5,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
 // Reader is the kb module's query interface for adapters. Every read is
@@ -76,6 +77,9 @@ func (r *Reader) Page(ctx context.Context, a access.Actor, orgID, pageID string)
 		return Page{}, false, nil
 	}
 	p, enabled, found, err := r.store.Page(ctx, orgID, pageID)
+	if err == nil && !found {
+		err = r.trashed(ctx, orgID, KindPage, pageID)
+	}
 	if err != nil || !found || !enabled {
 		return Page{}, false, err
 	}
@@ -152,11 +156,27 @@ func (r *Reader) folder(ctx context.Context, a access.Actor, orgID, folderID str
 		return FolderInfo{}, false, nil
 	}
 	f, enabled, found, err := r.store.Folder(ctx, orgID, folderID)
+	if err == nil && !found {
+		err = r.trashed(ctx, orgID, KindFolder, folderID)
+	}
 	if err != nil || !found || !enabled {
 		return FolderInfo{}, false, err
 	}
 	tag, err := r.store.EffectiveTag(ctx, orgID, KindFolder, folderID)
 	return FolderInfo{Folder: f, EffectiveTag: tag}, err == nil, err
+}
+
+// trashed is `trashed` when the readable item is in the trash (AD-28: a
+// direct read of a trashed item says so), else nil.
+func (r *Reader) trashed(ctx context.Context, orgID, kind, id string) error {
+	t, err := r.store.Trashed(ctx, orgID, kind, id)
+	if err != nil {
+		return err
+	}
+	if t {
+		return pipeline.Errorf(pipeline.CodeTrashed, "%s is in the trash", kind)
+	}
+	return nil
 }
 
 // inherit is a child's effective tag: its own, else its folder's.

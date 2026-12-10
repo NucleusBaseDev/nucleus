@@ -72,7 +72,7 @@ func newServerWith(t *testing.T, envPassword string, adjust func(*Config)) *serv
 	t.Cleanup(func() { _ = m.Close() })
 	logs := &bytes.Buffer{}
 	log := slog.New(slog.NewJSONHandler(logs, nil))
-	d := pipeline.New(m, pipeline.Hooks{Auditor: sqlite.AuditHook{}, Versions: history.Versions{}}, log)
+	d := pipeline.New(m, pipeline.Hooks{Auditor: sqlite.AuditHook{}, Versions: history.Versions{}, Activity: history.Activity{}}, log)
 	st := sqlite.NewOrgStore(m)
 	tok, err := org.PrepareRoot(context.Background(), d, st, envPassword, log)
 	if err != nil {
@@ -908,5 +908,36 @@ func TestVersionRoutes(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &list)
 	if len(list.Versions) != 2 || list.Versions[0]["authorLabel"] != "root (Claude Code)" || list.Versions[0]["kind"] != "agent" {
 		t.Fatalf("agent list = %s", rec.Body)
+	}
+}
+
+func TestActivityRoute(t *testing.T) {
+	s := newServer(t, rootPassword)
+	c := s.client()
+	if rec := c.signIn(rootPassword); rec.Code != 200 {
+		t.Fatalf("sign-in = %d %s", rec.Code, rec.Body)
+	}
+	orgID, wsID, home := c.createOrg("Acme")
+	pageID := uuid.NewV7().String()
+	if rec := c.cmd(kb.CmdCreatePage, map[string]any{"orgId": orgID, "pageId": pageID, "folderId": home, "name": "Spec"}); rec.Code != 200 {
+		t.Fatalf("create page = %d %s", rec.Code, rec.Body)
+	}
+	base := "/api/v1/o/" + orgID + "/w/" + wsID + "/activity"
+	var list history.ActivityList
+	rec := c.do("GET", base+"?itemKind=page", nil, nil)
+	if _ = json.Unmarshal(rec.Body.Bytes(), &list); rec.Code != 200 || len(list.Entries) != 1 ||
+		list.Entries[0].ItemID != pageID || list.Entries[0].Action != "create" || list.Entries[0].ActorLabel != "root" {
+		t.Fatalf("activity = %d %s", rec.Code, rec.Body)
+	}
+	for _, q := range []string{"?since=yesterday", "?action=delete", "?limit=0", "?cursor=x"} {
+		if rec := c.do("GET", base+q, nil, nil); rec.Code != 400 || errOf(t, rec).Code != "validation" {
+			t.Errorf("GET %s = %d %s", q, rec.Code, rec.Body)
+		}
+	}
+	if rec := c.do("GET", "/api/v1/o/"+orgID+"/w/"+uuid.NewV7().String()+"/activity", nil, nil); rec.Code != 404 {
+		t.Errorf("unknown workspace = %d", rec.Code)
+	}
+	if rec := s.client().do("GET", base, nil, nil); rec.Code != 401 {
+		t.Errorf("anonymous = %d", rec.Code)
 	}
 }

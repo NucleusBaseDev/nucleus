@@ -57,6 +57,7 @@ vi.mock('../history/useVersioning', () => ({
     return { open: false, readOnly: !!opts.readOnly }
   },
   inSidePanel: (v: unknown) => v,
+  useOpenVersion: () => {},
 }))
 vi.mock('../history/HistoryPanel', () => ({ HistoryPanel: () => null, VersionControls: () => null }))
 vi.mock('../edit/useEditMode', () => ({

@@ -175,6 +175,8 @@ type Port interface {
 	SetDescription(ctx context.Context, id string, content json.RawMessage) error
 	// IssueIDByKey finds the live issue with the PREFIX-N key.
 	IssueIDByKey(ctx context.Context, key string) (string, bool, error)
+	// StampTrash sets trash_unit_id on the issue.
+	StampTrash(ctx context.Context, id, unitID string) error
 	// PageIDByPath finds the live page at a slash-separated path of names:
 	// from the workspace's Home, or starting with a workspace's name.
 	PageIDByPath(ctx context.Context, workspaceID, path string) (string, bool, error)
@@ -202,6 +204,9 @@ type Store interface {
 	// Issues lists the project's issues newest first (number descending),
 	// with numbers below `before` (0 for the start), at most limit.
 	Issues(ctx context.Context, orgID, projectID string, before int64, limit int) ([]Issue, error)
+	// IssueTrashed reports whether the project's issue with the number is
+	// in the trash.
+	IssueTrashed(ctx context.Context, orgID, projectID string, number int64) (bool, error)
 	// IssueByNumber reads one issue with its description.
 	IssueByNumber(ctx context.Context, orgID, projectID string, number int64) (IssueDetail, bool, error)
 }

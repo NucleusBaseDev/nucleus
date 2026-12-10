@@ -152,3 +152,19 @@ export function useVersioning(opts: {
   const readOnly = !!opts.readOnly
   return { saved, save, open, setOpen, toggle, previewId, preview, restore, restoring, note, dismissNote: () => setNote(null), readOnly }
 }
+
+/**
+ * Revert from an activity entry (FEN-50): once the item is ready, show the
+ * side panel and open History with that version previewed, as a diff
+ * against the current item. Runs once per version id.
+ */
+export function useOpenVersion(v: Versioning, versionId: string | undefined, ready: boolean, show: () => void) {
+  const done = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (!versionId || !ready || done.current === versionId) return
+    done.current = versionId
+    show()
+    v.setOpen(true)
+    v.preview(versionId)
+  }, [v, versionId, ready, show])
+}

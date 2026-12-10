@@ -37,6 +37,9 @@ test('design shots', async ({ page }) => {
     list: `/o/${org.orgId}/p/${key}`,
     issue: `/o/${org.orgId}/issue/${key}-1`,
     page: `/o/${org.orgId}/page/${pageId}`,
+    activity: `/o/${org.orgId}/w/${org.wsId}/activity`,
+    // The page with the Activity panel open over it (opened below).
+    'activity-panel': `/o/${org.orgId}/page/${pageId}`,
   }
   for (const viewport of opts.viewports) {
     await page.setViewportSize(sizes[viewport])
@@ -45,6 +48,11 @@ test('design shots', async ({ page }) => {
       for (const screen of opts.screens) {
         await page.goto(routes[screen])
         await page.waitForLoadState('networkidle')
+        if (screen === 'activity-panel') {
+          if (viewport === 'phone') await page.getByRole('button', { name: 'Open navigation' }).click()
+          await page.getByTestId('activity-panel-toggle').click()
+          await page.waitForLoadState('networkidle')
+        }
         await page.waitForTimeout(400) // let entrance motion settle
         const path = `${opts.out}/${viewport}-${theme}-${screen}.png`
         await page.screenshot({ path })

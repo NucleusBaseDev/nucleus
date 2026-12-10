@@ -24,7 +24,7 @@ import { EditButton } from '../edit/EditButton'
 import { ItemTitle } from '../edit/ItemTitle'
 import { useEditMode, type EditMode } from '../edit/useEditMode'
 import { HistoryPanel, VersionControls } from '../history/HistoryPanel'
-import { inSidePanel, useVersioning, type Versioning } from '../history/useVersioning'
+import { inSidePanel, useOpenVersion, useVersioning, type Versioning } from '../history/useVersioning'
 import { VersionPreview } from '../history/VersionPreview'
 import { useKbContext } from '../kb/context'
 import { AUTOSAVE_MS, RestoreNote } from '../kb/PageScreen'
@@ -54,7 +54,7 @@ export function IssueNavigationStatus({ initialError, initialLoaded, incomplete,
  * chips), or the History panel when open. Title and description open
  * read-only; the Edit button or `E` edits them.
  */
-export function IssueScreen({ issueKey }: { issueKey: string }) {
+export function IssueScreen({ issueKey, version }: { issueKey: string; version?: string }) {
   const { orgId } = useKbContext()
   const issues = useIssues()
   const ref = useQuery(issues.issueByKeyQuery(orgId, issueKey))
@@ -76,10 +76,10 @@ export function IssueScreen({ issueKey }: { issueKey: string }) {
       </div>
     )
   }
-  return <IssueView issue={row} project={project} />
+  return <IssueView issue={row} project={project} version={version} />
 }
 
-function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow }) {
+function IssueView({ issue, project, version }: { issue: IssueRow; project: ProjectRow; version?: string }) {
   const { orgId } = useKbContext()
   const issues = useIssues()
   const navigate = useNavigate()
@@ -175,6 +175,7 @@ function IssueView({ issue, project }: { issue: IssueRow; project: ProjectRow })
     onBack: back,
   })
   const controls = inSidePanel(v, sideVisible, () => setSideVisible(true))
+  useOpenVersion(v, version, confirmed, useCallback(() => setSideVisible(true), [setSideVisible]))
   // Where the description puts its save state and actions: the top row (phone: the item bar).
   const [actions, setActions] = useState<HTMLDivElement | null>(null)
   // A refused title shows under it; the title has already reverted.

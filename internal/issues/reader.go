@@ -6,6 +6,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
 // Page sizes of the list queries (Conventions: Pagination).
@@ -172,6 +173,12 @@ func (r *Reader) IssueByKey(ctx context.Context, a access.Actor, orgID, key stri
 		return IssueView{}, false, nil
 	}
 	i, ok, err := r.store.IssueByNumber(ctx, orgID, p.ID, number)
+	if err == nil && !ok {
+		var trashed bool
+		if trashed, err = r.store.IssueTrashed(ctx, orgID, p.ID, number); err == nil && trashed {
+			err = pipeline.Errorf(pipeline.CodeTrashed, "issue is in the trash")
+		}
+	}
 	if err != nil || !ok {
 		return IssueView{}, false, err
 	}

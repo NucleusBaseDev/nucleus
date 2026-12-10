@@ -390,6 +390,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
   - **Restore** takes the unit id. Pages and folders whose original parent is gone go to Home; a project whose workspace is gone is refused.
   - **Permanent delete** (users only) removes the unit's rows, versions, links and FTS rows, and leaves blobs to cleanup.
   - **Where units live:** workspace and project units live in the org file. Org units live in `instance.db` (AD-2). Comments are trashed as single-item units.
+  - **Built (BEN-26):** one command, `history.TrashItem` (`itemKind` page, folder or issue; `subIssues` trash or detach), Admin only for now (BEN-29 widens it). Kinds register their stamp through `pipeline.RegisterTrashable`, so history never imports kb or issues; history writes the `trash_unit` row and a version of a page's or issue's state before the trash, labelled with the actor. Home is never trashed; an agent's folder trash is refused `non_ai` when anything inside is Non-AI. Direct reads of a trashed page, folder or issue return `trashed`. MCP: `kb_trash_page`, `kb_trash_folder`, `issue_trash`; no MCP tool restores or deletes permanently.
 
 ### AD-29 — `links` owns the link table
 
@@ -433,6 +434,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
   - **Coalescing:** autosaves by one (item, tab) within 10 minutes update one open activity row instead of appending.
   - **Retention:** activity is not pruned in v1; an entry whose version was pruned shows it as expired. The outbox is pruned and never shown.
   - **Comments** are append-only block trees. Adding or trashing one writes activity and bumps the issue's `revision`, but creates no issue version.
+  - **Built (BEN-25):** `history.Activity` is the pipeline's activity hook. It writes one `activity` row per dispatched org command that changed a page, folder or issue (sub-commands are covered by their parent; Save and Keep write none). A row carries the action (`create`, `update`, `trash`, from the command name), the changed fields (a table keyed by command), the version the command recorded, the affected ids, and the item's name, workspace, project and folder at write time. Coalescing applies to the content and description writes of one (item, tab, actor). Reads check each entry against the viewer's current access to its item, so losing access hides that item's history; an entry carries the version its command recorded (`versionId`, the state after it) and, when the viewer may revert, `revertVersionId`: the item's version just before it, the state the command changed, which the History panel's Restore puts back (FEN-50, no AD-34 inverse). The entry reports `versionExpired` when either version was pruned, and `canRevert` when both are retained, the item is live and the viewer is an Editor. Coalescing rolls: each autosave moves the open row's `updated_at`, so an unbroken editing session from one tab stays one row. API `GET /api/v1/o/{orgId}/w/{wsId}/activity`, MCP `activity_list`, both with the FR-70 filters (folder = that folder and everything in it).
 
 ### AD-33 — HTTP security envelope
 

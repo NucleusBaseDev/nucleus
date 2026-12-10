@@ -21,6 +21,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/NucleusBaseDev/nucleus/internal/history"
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/links"
@@ -45,6 +46,8 @@ type Config struct {
 	KB     *kb.Reader
 	Issues *issues.Reader
 	Links  *links.Reader
+	// History reads workspace activity.
+	History *history.Reader
 	// Used receives token use; optional.
 	Used LastUsed
 	// Version is the build version the server reports to clients.
@@ -69,21 +72,22 @@ var protocolVersions = []string{"2026-07-28", "2025-11-25"}
 const methodCallTool = "tools/call"
 
 type adapter struct {
-	d      Dispatcher
-	org    *org.Reader
-	kb     *kb.Reader
-	issues *issues.Reader
-	links  *links.Reader
-	used   LastUsed
-	log    *slog.Logger
-	now    func() time.Time
-	origin func(*nethttp.Request) (bool, string)
+	d       Dispatcher
+	org     *org.Reader
+	kb      *kb.Reader
+	issues  *issues.Reader
+	links   *links.Reader
+	history *history.Reader
+	used    LastUsed
+	log     *slog.Logger
+	now     func() time.Time
+	origin  func(*nethttp.Request) (bool, string)
 }
 
 // New returns the handler of /mcp. Mount it behind the setup gate.
 func New(cfg Config) nethttp.Handler {
 	a := &adapter{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links,
-		used: cfg.Used, log: cfg.Logger, now: cfg.Now, origin: cfg.Origin}
+		history: cfg.History, used: cfg.Used, log: cfg.Logger, now: cfg.Now, origin: cfg.Origin}
 	if a.log == nil {
 		a.log = slog.New(slog.DiscardHandler)
 	}
@@ -105,6 +109,7 @@ func New(cfg Config) nethttp.Handler {
 	s.AddTool(orgListTool, a.orgList)
 	a.addKBTools(s)
 	a.addIssueTools(s)
+	a.addActivityTools(s)
 	s.AddReceivingMiddleware(a.observe)
 	// The SDK's localhost DNS-rebinding protection stays on.
 	h := sdk.NewStreamableHTTPHandler(func(*nethttp.Request) *sdk.Server { return s },

@@ -1,0 +1,277 @@
+import { Link } from '@tanstack/react-router'
+import { Dialog } from 'radix-ui'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { actorName, RANGES, sinceOf, useActivity, verb } from '../../data/activity'
+import type { ActivityAction, ActivityEntryJSON, ActivityFilter, ActivityItemKind } from '../../data/client'
+import { relativeTime } from '../../data/history'
+import { useOrgProjects } from '../../data/issuesHooks'
+import { useKbTree } from '../../data/kbHooks'
+import { CloseIcon, FilterIcon, FolderIcon, IssueIcon, PageIcon, SparkIcon } from '../../ui/icons'
+import { PickerMenu, type PickerOption } from '../issues/PickerMenu'
+import { useKbContext } from '../kb/context'
+import './activity.css'
+
+/** The filters as chosen: the time range is kept as its name, so the since moves with the clock. */
+type Choice = Omit<ActivityFilter, 'since' | 'until'> & { range?: string }
+
+const ACTIONS: PickerOption[] = [
+  { value: '', name: 'Any action' },
+  { value: 'create', name: 'Created' },
+  { value: 'update', name: 'Updated' },
+  { value: 'trash', name: 'Trashed' },
+]
+
+const KINDS: PickerOption[] = [
+  { value: '', name: 'Any item' },
+  { value: 'page', name: 'Pages' },
+  { value: 'folder', name: 'Folders' },
+  { value: 'issue', name: 'Issues' },
+]
+
+/**
+ * The workspace activity feed (FR-70; DESIGN Activity feed): newest first,
+ * more on scroll, with filters for actor, client, action, item type,
+ * project, folder and time. Each entry opens its item; an entry that wrote a
+ * version offers Revert, which opens the item's History on that version.
+ * `compact` is the side panel's layout: filters behind one button.
+ */
+export function ActivityFeed({ compact, onNavigate }: { compact?: boolean; onNavigate?: () => void }) {
+  const { orgId, org, ws } = useKbContext()
+  const [choice, setChoice] = useState<Choice>({})
+  // The minute the range was chosen: one query key per choice, not per render.
+  const [chosenAt, setChosenAt] = useState(() => Date.now())
+  const filter = useMemo<ActivityFilter>(() => {
+    const { range, ...rest } = choice
+    const since = range ? sinceOf(range, chosenAt) : undefined
+    return { ...rest, ...(since ? { since } : {}) }
+  }, [choice, chosenAt])
+  const q = useActivity(orgId, ws.id, filter)
+  const entries = useMemo(() => q.data?.pages.flatMap((p) => p.entries) ?? [], [q.data])
+
+  // Actors and clients in the loaded entries, plus the current choice (so it stays choosable once filtered).
+  const [chosenNames, setChosenNames] = useState<Record<string, string>>({})
+  const actors = useMemo(() => {
+    const m = new Map<string, string>(Object.entries(chosenNames))
+    for (const e of entries) m.set(e.actorId, actorName(e))
+    return [...m].map(([value, name]) => ({ value, name })).sort((a, b) => a.name.localeCompare(b.name))
+  }, [entries, chosenNames])
+  const clients = useMemo(() => {
+    const s = new Set<string>(choice.client ? [choice.client] : [])
+    for (const e of entries) if (e.client) s.add(e.client)
+    return [...s].sort().map((c) => ({ value: c, name: c }))
+  }, [entries, choice.client])
+  const { projects } = useOrgProjects(orgId, org.workspaces)
+  const { model } = useKbTree(orgId, ws.kbEnabled ? ws.id : undefined)
+  const folders = useMemo(
+    () => (model ? [...model.folders.values()].filter((f) => f.id !== model.homeId).sort((a, b) => a.name.localeCompare(b.name)) : []),
+    [model],
+  )
+
+  const set = (patch: Partial<Choice>) => {
+    if ('range' in patch) setChosenAt(Date.now())
+    setChoice((c) => {
+      const next = { ...c, ...patch }
+      for (const k of Object.keys(next) as (keyof Choice)[]) if (!next[k]) delete next[k]
+      return next
+    })
+  }
+
+  const pickers: { key: keyof Choice; label: string; any: string; options: PickerOption[] }[] = [
+    { key: 'actorId', label: 'Actor', any: 'Anyone', options: actors },
+    { key: 'client', label: 'Client', any: 'Any client', options: clients },
+    { key: 'action', label: 'Action', any: 'Any action', options: ACTIONS.slice(1) },
+    { key: 'itemKind', label: 'Item type', any: 'Any item', options: KINDS.slice(1) },
+    {
+      key: 'projectId',
+      label: 'Project',
+      any: 'Any project',
+      options: projects.filter((p) => p.workspaceId === ws.id).map((p) => ({ value: p.id, name: p.name })),
+    },
+    { key: 'folderId', label: 'Folder', any: 'Any folder', options: folders.map((f) => ({ value: f.id, name: model?.path(f.id).join(' / ') ?? f.name })) },
+    { key: 'range', label: 'Time', any: 'Any time', options: RANGES.slice(1).map((r) => ({ value: r.value, name: r.name })) },
+  ]
+  const active = Object.keys(choice).length
+
+  const bar = (
+    <div className="activity-filters" role="group" aria-label="Filters">
+      {pickers.map((p) => {
+        const current = (choice[p.key] as string | undefined) ?? ''
+        const name = p.options.find((o) => o.value === current)?.name
+        return (
+          <PickerMenu
+            key={p.key}
+            label={p.label}
+            testId={`activity-filter-${p.key}-menu`}
+            options={[{ value: '', name: p.any }, ...p.options]}
+            current={current}
+            onChoose={(value) => {
+              if (p.key === 'actorId' && value) setChosenNames({ [value]: actors.find((a) => a.value === value)?.name ?? value })
+              set({ [p.key]: value } as Partial<Choice>)
+            }}
+            triggerProps={{
+              className: `btn-ghost activity-filter${current ? ' activity-filter-on' : ''}`,
+              'aria-label': `${p.label}: ${name ?? p.any}`,
+              'data-testid': `activity-filter-${p.key}`,
+            }}
+          >
+            <span>{name ?? p.label}</span>
+          </PickerMenu>
+        )
+      })}
+      {active > 0 && (
+        <button type="button" className="tree-note-btn" onClick={() => setChoice({})} data-testid="activity-clear">
+          Clear filters
+        </button>
+      )}
+    </div>
+  )
+
+  return (
+    <div className={`activity${compact ? ' activity-compact' : ''}`}>
+      {compact ? (
+        <Dialog.Root>
+          <Dialog.Trigger className="btn-ghost activity-filter-sheet-btn" data-testid="activity-filters">
+            <FilterIcon size={14} /> Filters{active > 0 ? ` · ${active}` : ''}
+          </Dialog.Trigger>
+          <Dialog.Portal>
+            <Dialog.Overlay className="sheet-scrim" />
+            <Dialog.Content className="sheet activity-filter-sheet" aria-describedby={undefined}>
+              <div className="sheet-head">
+                <Dialog.Title className="activity-sheet-title">Filters</Dialog.Title>
+                <Dialog.Close className="icon-btn" aria-label="Close">
+                  <CloseIcon size={18} />
+                </Dialog.Close>
+              </div>
+              {bar}
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      ) : (
+        bar
+      )}
+      {q.isPending && <p className="activity-note">Loading…</p>}
+      {q.isError && <p className="activity-note">Activity could not be loaded.</p>}
+      {q.data && entries.length === 0 && (
+        <p className="activity-note" data-testid="activity-empty">
+          {active ? 'Nothing matches these filters.' : 'Nothing has changed here yet.'}
+        </p>
+      )}
+      {entries.length > 0 && (
+        <ol className="activity-list" aria-label="Activity">
+          {entries.map((e) => (
+            <ActivityRow key={e.id} e={e} orgId={orgId} onNavigate={onNavigate} />
+          ))}
+        </ol>
+      )}
+      <MoreOnScroll q={q} />
+    </div>
+  )
+}
+
+/** Loads the next page when the end of the list scrolls into view; a button does the same. */
+function MoreOnScroll({ q }: { q: ReturnType<typeof useActivity> }) {
+  const end = useRef<HTMLDivElement>(null)
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = q
+  useEffect(() => {
+    const el = end.current
+    if (!el || !hasNextPage || typeof IntersectionObserver === 'undefined') return
+    const o = new IntersectionObserver((seen) => {
+      if (seen.some((s) => s.isIntersecting) && !isFetchingNextPage) void fetchNextPage()
+    })
+    o.observe(el)
+    return () => o.disconnect()
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
+  if (!hasNextPage) return null
+  return (
+    <div ref={end} className="activity-more">
+      <button type="button" className="tree-note-btn" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+        {isFetchingNextPage ? 'Loading…' : 'Show older'}
+      </button>
+    </div>
+  )
+}
+
+const KIND_ICON: Record<ActivityItemKind, typeof PageIcon> = { page: PageIcon, folder: FolderIcon, issue: IssueIcon }
+
+function ItemChip({ e, orgId, onNavigate }: { e: ActivityEntryJSON; orgId: string; onNavigate?: () => void }) {
+  const Icon = KIND_ICON[e.itemKind]
+  const body = (
+    <>
+      <Icon size={13} />
+      {e.itemKey && <span className="activity-key">{e.itemKey}</span>}
+      <span className="activity-item-name">{e.itemName}</span>
+    </>
+  )
+  if (e.itemLive && e.itemKind === 'page') {
+    return (
+      <Link className="activity-chip" to="/o/$orgId/page/$pageId" params={{ orgId, pageId: e.itemId }} onClick={onNavigate} data-testid="activity-open">
+        {body}
+      </Link>
+    )
+  }
+  if (e.itemLive && e.itemKind === 'issue' && e.itemKey) {
+    return (
+      <Link className="activity-chip" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: e.itemKey }} onClick={onNavigate} data-testid="activity-open">
+        {body}
+      </Link>
+    )
+  }
+  return (
+    <span className="activity-chip" data-gone={!e.itemLive || undefined} title={e.itemLive ? undefined : 'In the trash'}>
+      {body}
+    </span>
+  )
+}
+
+function Revert({ e, orgId, onNavigate }: { e: ActivityEntryJSON; orgId: string; onNavigate?: () => void }) {
+  if (!e.versionId || (e.itemKind !== 'page' && e.itemKind !== 'issue')) return null
+  if (e.versionExpired) {
+    return (
+      <span className="activity-revert-off" data-testid="activity-revert-expired">
+        Revert unavailable: this version is past the retention period
+      </span>
+    )
+  }
+  if (!e.canRevert || !e.revertVersionId) return null
+  // The version before the entry's: restoring it undoes the entry.
+  const search = { version: e.revertVersionId }
+  return e.itemKind === 'page' ? (
+    <Link className="btn-ghost activity-revert" to="/o/$orgId/page/$pageId" params={{ orgId, pageId: e.itemId }} search={search} onClick={onNavigate} data-testid="activity-revert">
+      Revert…
+    </Link>
+  ) : (
+    <Link className="btn-ghost activity-revert" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: e.itemKey ?? '' }} search={search} onClick={onNavigate} data-testid="activity-revert">
+      Revert…
+    </Link>
+  )
+}
+
+function ActivityRow({ e, orgId, onNavigate }: { e: ActivityEntryJSON; orgId: string; onNavigate?: () => void }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(t)
+  }, [])
+  const name = actorName(e)
+  return (
+    <li className="activity-row" data-testid="activity-row" data-action={e.action as ActivityAction}>
+      <span className="activity-avatar" aria-hidden="true">
+        {[...name.trim()][0]?.toUpperCase() ?? '?'}
+        {e.actorKind === 'agent' && (
+          <span className="activity-spark">
+            <SparkIcon size={9} />
+          </span>
+        )}
+      </span>
+      <span className="activity-text">
+        <span className="activity-actor">{e.actorLabel}</span> {verb(e)} <ItemChip e={e} orgId={orgId} onNavigate={onNavigate} />
+      </span>
+      <time className="activity-time" dateTime={e.updatedAt} title={new Date(e.updatedAt).toLocaleString()}>
+        {relativeTime(e.updatedAt, now)}
+      </time>
+      <span className="activity-actions">
+        <Revert e={e} orgId={orgId} onNavigate={onNavigate} />
+      </span>
+    </li>
+  )
+}

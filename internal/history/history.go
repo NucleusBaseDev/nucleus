@@ -95,6 +95,7 @@ type Port interface {
 	// Writer is the item's last writer, as last recorded.
 	Writer(ctx context.Context, itemKind, itemID string) (userID, label string, ok bool, err error)
 	SetWriter(ctx context.Context, itemKind, itemID, userID, label string) error
+	ActivityPort
 }
 
 // Store is the read side, implemented by store/sqlite. It does no access
@@ -107,6 +108,11 @@ type Store interface {
 	// before (0 for the start), at most limit.
 	Versions(ctx context.Context, orgID, itemKind, itemID string, before int64, limit int) ([]Version, error)
 	Version(ctx context.Context, orgID, itemKind, itemID, versionID string) (Version, []byte, bool, error)
+	// WorkspaceLive reports whether the workspace exists and is not trashed.
+	WorkspaceLive(ctx context.Context, orgID, workspaceID string) (bool, error)
+	// Activity lists the workspace's rows matching f, newest first (by
+	// updated_at, then id), after the cursor, at most limit.
+	Activity(ctx context.Context, orgID, workspaceID string, f ActivityFilter, after *ActivityCursor, limit int) ([]StoredEntry, error)
 }
 
 // ---- snapshots ----------------------------------------------------------------

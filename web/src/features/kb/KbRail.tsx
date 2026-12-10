@@ -11,6 +11,7 @@ import { requestHeadingFocus } from '../../ui/focus'
 import { CheckIcon, ChevronDownIcon, ChevronRightIcon, KeyIcon, MoonIcon, PlusIcon, SignOutIcon, SunIcon } from '../../ui/icons'
 import { Lockup } from '../../ui/Logo'
 import { readThemeChoice, resolveTheme, setThemeChoice } from '../../ui/theme'
+import { ActivityNav } from '../activity/ActivityNav'
 import { ProjectDropdown } from '../issues/ProjectDropdown'
 import { useKbActions, useKbContext } from './context'
 import { KbTree } from './KbTree'
@@ -54,6 +55,8 @@ export function KbRail() {
       </div>
 
       <ProjectDropdown />
+
+      <ActivityNav />
 
       {canRead && <section className="kb-section" aria-label="Knowledge">
         <div className="kb-head">
