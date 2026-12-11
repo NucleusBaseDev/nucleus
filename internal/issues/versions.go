@@ -18,6 +18,8 @@ const (
 	AttrAssigneeID = "assigneeId"
 	AttrLabelIDs   = "labelIds"
 	AttrDueDate    = "dueDate"
+	// Kept since BEN-43: older versions have none.
+	AttrParentID = "parentId"
 )
 
 func init() {
@@ -43,7 +45,7 @@ func (versioned) Snapshot(ctx context.Context, tx pipeline.Tx, id string) (pipel
 	return pipeline.Snapshot{
 		Tree: desc,
 		Attributes: map[string]any{AttrTitle: i.Title, AttrStatusID: i.StatusID, AttrTypeID: i.TypeID, AttrPriority: i.Priority,
-			AttrAssigneeID: i.AssigneeID, AttrLabelIDs: i.LabelIDs, AttrDueDate: i.DueDate},
+			AttrAssigneeID: i.AssigneeID, AttrLabelIDs: i.LabelIDs, AttrDueDate: i.DueDate, AttrParentID: i.ParentID},
 		Revision:        i.Revision,
 		ContentRevision: crev,
 		CreatedBy:       i.CreatedBy,
@@ -103,6 +105,13 @@ func (versioned) RestoreCommands(orgID, id string, cur, target pipeline.Snapshot
 	if d, ok := target.Attributes[AttrDueDate].(string); ok && d != cur.Attributes[AttrDueDate] {
 		out = append(out, pipeline.SubCommand{Field: AttrDueDate, Name: CmdSetDueDate, Payload: map[string]any{
 			"orgId": orgID, "issueId": id, "dueDate": d,
+		}})
+	}
+	// A parent that is gone or would make a cycle now is refused, and the
+	// restore pipeline skips that field.
+	if pa, ok := target.Attributes[AttrParentID].(string); ok && pa != cur.Attributes[AttrParentID] {
+		out = append(out, pipeline.SubCommand{Field: AttrParentID, Name: CmdSetParent, Payload: map[string]any{
+			"orgId": orgID, "issueId": id, "parentId": pa,
 		}})
 	}
 	return out

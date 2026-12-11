@@ -46,7 +46,7 @@ export function LinkedPages({ orgId, issueId, canEdit }: { orgId: string; issueI
   useEffect(
     () =>
       links.onEvent((e) => {
-        if (e.issueId !== issueId) return
+        if (e.issueId !== issueId || e.typed) return
         const text = e.unlink ? `Couldn’t remove the link to ${e.name}. ${e.message}` : `Couldn’t link ${e.name}. ${e.message}`
         setError(text)
         announce(text, 'assertive')

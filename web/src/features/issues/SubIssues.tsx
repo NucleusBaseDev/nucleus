@@ -1,0 +1,158 @@
+import { Link } from '@tanstack/react-router'
+import { useEffect, useRef, useState } from 'react'
+import { titleProblem, type IssueRow, type ProjectRow } from '../../data/issues'
+import { useIssues } from '../../data/issuesHooks'
+import { announce } from '../../ui/announce'
+import { PlusIcon } from '../../ui/icons'
+import { StatusIcon } from '../../ui/StatusIcon'
+import type { IssueTrail, SubIssueRow } from './hierarchy'
+
+/**
+ * The issue view's Sub-issues (FR-42; DESIGN Issue view: a rounded list with
+ * hairline separators and a 64 × 5 progress bar): each sub-issue with its
+ * status icon, key and title, opening it with this issue on the way back
+ * (Back returns here). Editors add one inline: Enter creates it and keeps the
+ * field for the next, Esc closes the field.
+ */
+export function SubIssues({ orgId, issue, project, subs, trail, canEdit }: {
+  orgId: string
+  issue: IssueRow
+  project: ProjectRow
+  subs: SubIssueRow[]
+  trail: IssueTrail
+  canEdit: boolean
+}) {
+  const issues = useIssues()
+  const [adding, setAdding] = useState(false)
+  const [title, setTitle] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const created = useRef(new Set<string>())
+  const button = useRef<HTMLButtonElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+
+  useEffect(
+    () =>
+      issues.onEvent((e) => {
+        if (e.kind === 'rejected' && e.create && created.current.has(e.id)) {
+          const text = `Couldn’t add ${e.title}. ${e.message}`
+          setError(text)
+          announce(text, 'assertive')
+        }
+      }),
+    [issues],
+  )
+
+  const category = (r: SubIssueRow) => project.statuses?.find((s) => s.id === r.statusId)?.category ?? 'unstarted'
+  const done = subs.filter((r) => category(r) === 'done').length
+
+  const add = () => {
+    const problem = titleProblem(title)
+    if (problem) {
+      setError(problem)
+      return
+    }
+    setError(null)
+    created.current.add(issues.createIssue(orgId, project.id, title, issue.id))
+    announce(`Added sub-issue ${title.trim()}`)
+    setTitle('')
+  }
+  const close = () => {
+    setAdding(false)
+    setTitle('')
+    setError(null)
+    button.current?.focus()
+  }
+
+  if (!subs.length && !canEdit) return null
+  return (
+    <section className="sub-issues" aria-labelledby="sub-issues-label" data-testid="sub-issues">
+      <div className="linked-pages-head">
+        <h2 className="issue-section-label" id="sub-issues-label">
+          Sub-issues <code>{subs.length}</code>
+        </h2>
+        {subs.length > 0 && (
+          <span className="sub-issues-progress" role="img" aria-label={`${done} of ${subs.length} done`} data-testid="sub-issues-progress">
+            <i style={{ width: `${(done / subs.length) * 100}%` }} />
+          </span>
+        )}
+        {canEdit && (
+          <button
+            ref={button}
+            type="button"
+            className="btn-ghost btn-small linked-pages-add"
+            aria-expanded={adding}
+            onClick={() => {
+              setAdding(true)
+              requestAnimationFrame(() => input.current?.focus())
+            }}
+            data-testid="add-sub-issue"
+          >
+            <PlusIcon size={13} /> Add sub-issue
+          </button>
+        )}
+      </div>
+      {subs.length > 0 && (
+        <ul className="sub-issue-list" data-testid="sub-issue-list">
+          {subs.map((r) => {
+            const content = (
+              <>
+                <StatusIcon category={category(r)} label={project.statuses?.find((s) => s.id === r.statusId)?.name ?? null} size={14} />
+                <span className="sub-issue-key">{r.key ?? '…'}</span>
+                <span className="sub-issue-title">{r.title}</span>
+              </>
+            )
+            return (
+              <li key={r.id} className="sub-issue" data-testid="sub-issue" data-pending={!r.key || undefined}>
+                {r.key ? (
+                  <Link className="sub-issue-link" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: r.key }} state={{ issueTrail: [...trail, issue.key ?? ''] }}>
+                    {content}
+                  </Link>
+                ) : (
+                  <span className="sub-issue-link">{content}</span>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {adding && (
+        <div className="quick-add sub-issue-add">
+          <PlusIcon size={16} />
+          <input
+            ref={input}
+            className="quick-add-input"
+            value={title}
+            placeholder="Sub-issue title"
+            aria-label="New sub-issue title"
+            aria-invalid={!!error || undefined}
+            maxLength={200}
+            onChange={(e) => setTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                add()
+              } else if (e.key === 'Escape') {
+                e.preventDefault()
+                e.stopPropagation()
+                close()
+              }
+            }}
+            onBlur={() => {
+              if (!title.trim()) {
+                setAdding(false)
+                setError(null)
+              }
+            }}
+            data-testid="sub-issue-input"
+          />
+        </div>
+      )}
+      {error && (
+        <p className="row-note row-error sub-issue-error" role="status" data-testid="sub-issue-error">
+          {error}
+        </p>
+      )}
+      {!subs.length && !adding && <p className="backlinks-note">No sub-issues yet.</p>}
+    </section>
+  )
+}

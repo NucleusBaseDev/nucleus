@@ -61,7 +61,7 @@ func scanProject(sc interface{ Scan(...any) error }) (issues.Project, error) {
 // issueCols ends with the issue's label ids, ordered by label name.
 const issueCols = `i.issue_id, i.project_id, i.number, p.key_prefix, i.title, i.status_id, i.type_id, i.priority,
 	i.revision, i.content_revision, i.created_by, i.created_at, i.updated_at, i.status_changed_at, i.done_at,
-	COALESCE(i.assignee_id, ''), COALESCE(i.due_date, ''),
+	COALESCE(i.assignee_id, ''), COALESCE(i.due_date, ''), COALESCE(i.parent_id, ''),
 	(SELECT group_concat(il.label_id, ',' ORDER BY l.name COLLATE NOCASE, l.label_id)
 	   FROM issue_label il JOIN label l ON l.label_id = il.label_id WHERE il.issue_id = i.issue_id)`
 
@@ -74,7 +74,7 @@ func scanIssue(sc interface{ Scan(...any) error }, extra ...any) (issues.Issue, 
 	var changed, done, labels sql.NullString
 	dest := append([]any{&i.ID, &i.ProjectID, &i.Number, &prefix, &i.Title, &i.StatusID, &i.TypeID, &i.Priority,
 		&i.Revision, &i.ContentRevision, &i.CreatedBy, &created, &updated, &changed, &done,
-		&i.AssigneeID, &i.DueDate, &labels}, extra...)
+		&i.AssigneeID, &i.DueDate, &i.ParentID, &labels}, extra...)
 	if err := sc.Scan(dest...); err != nil {
 		return i, err
 	}
@@ -284,10 +284,10 @@ func (p issuesSQL) IssueIDUsed(ctx context.Context, id string) (bool, error) {
 func (p issuesSQL) InsertIssue(ctx context.Context, i issues.Issue, description json.RawMessage) error {
 	_, err := p.q.ExecContext(ctx,
 		`INSERT INTO issue (org_id, issue_id, project_id, number, title, description, status_id, type_id, priority,
-		                    revision, content_revision, status_changed_at, done_at, created_by, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?)`,
+		                    revision, content_revision, status_changed_at, done_at, created_by, created_at, updated_at, parent_id)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?)`,
 		p.orgID, i.ID, i.ProjectID, i.Number, i.Title, string(description), i.StatusID, i.TypeID, i.Priority,
-		nullTime(i.StatusChangedAt), nullTime(i.DoneAt), i.CreatedBy, fmtTime(i.CreatedAt), fmtTime(i.UpdatedAt))
+		nullTime(i.StatusChangedAt), nullTime(i.DoneAt), i.CreatedBy, fmtTime(i.CreatedAt), fmtTime(i.UpdatedAt), nullable(i.ParentID))
 	return issuesConstraintErr(err)
 }
 
@@ -367,6 +367,56 @@ func (p issuesSQL) SetLabels(ctx context.Context, id string, add, remove []strin
 		}
 	}
 	return nil
+}
+
+func (p issuesSQL) SetParent(ctx context.Context, id, parentID string) error {
+	return p.exec(ctx, `UPDATE issue SET parent_id = ? WHERE org_id = ? AND issue_id = ?`, nullable(parentID), p.orgID, id)
+}
+
+func (p issuesSQL) ParentOf(ctx context.Context, id string) (string, bool, error) {
+	var parent sql.NullString
+	err := p.q.QueryRowContext(ctx, `SELECT parent_id FROM issue WHERE org_id = ? AND issue_id = ?`, p.orgID, id).Scan(&parent)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return parent.String, err == nil, err
+}
+
+func (p issuesSQL) LiveChildren(ctx context.Context, id string) ([]issues.Issue, error) {
+	return subIssues(ctx, p.q, p.orgID, id)
+}
+
+// subIssues lists an issue's live sub-issues by number.
+func subIssues(ctx context.Context, q Querier, orgID, id string) ([]issues.Issue, error) {
+	return readIssues(ctx, q, `SELECT `+issueCols+` `+issueFrom+`
+		  WHERE i.org_id = ? AND i.parent_id = ? AND i.trash_unit_id IS NULL ORDER BY i.number`, orgID, id)
+}
+
+func (p issuesSQL) Descendants(ctx context.Context, id string) ([]issues.Issue, error) {
+	return readIssues(ctx, p.q, `WITH RECURSIVE sub(id, depth) AS (
+		  SELECT issue_id, 1 FROM issue WHERE org_id = ?1 AND parent_id = ?2 AND trash_unit_id IS NULL
+		  UNION ALL
+		  SELECT x.issue_id, sub.depth + 1 FROM issue x JOIN sub ON x.parent_id = sub.id
+		   WHERE x.org_id = ?1 AND x.trash_unit_id IS NULL AND sub.depth < `+fmt.Sprint(issues.MaxDepth)+`)
+		SELECT `+issueCols+` `+issueFrom+` JOIN sub ON sub.id = i.issue_id
+		 WHERE i.org_id = ?1 ORDER BY sub.depth, i.number`, p.orgID, id)
+}
+
+func readIssues(ctx context.Context, q Querier, query string, args ...any) ([]issues.Issue, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []issues.Issue{}
+	for rows.Next() {
+		i, err := scanIssue(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, i)
+	}
+	return out, rows.Err()
 }
 
 func (p issuesSQL) ProjectMembers(ctx context.Context, projectID string) ([]issues.Member, error) {
@@ -573,6 +623,22 @@ func (s IssuesStore) Usernames(ctx context.Context, ids []string) (map[string]st
 			out[id] = name
 		}
 		return nil
+	})
+	return out, err
+}
+
+func (s IssuesStore) IssueByID(ctx context.Context, orgID, issueID string) (i issues.Issue, ok bool, err error) {
+	err = s.read(ctx, orgID, func(q Querier) error {
+		i, ok, err = issuesSQL{q: q, orgID: orgID}.Issue(ctx, issueID)
+		return err
+	})
+	return i, ok, err
+}
+
+func (s IssuesStore) SubIssues(ctx context.Context, orgID, issueID string) (out []issues.Issue, err error) {
+	err = s.read(ctx, orgID, func(q Querier) error {
+		out, err = subIssues(ctx, q, orgID, issueID)
+		return err
 	})
 	return out, err
 }

@@ -143,9 +143,11 @@ the tracking issue (BEN-14):
 | `kb_set_ai_tag` | Tag a folder or page AI |
 | `kb_link_page` | Append a link to a page, section or issue to a page |
 | `issue_list` | A project's issues, statuses, types, labels and members (who issues may be assigned to) |
-| `issue_get` | An issue by key, with its description and linked pages |
-| `issue_create` | Create an issue |
-| `issue_create_many` | Create up to 100 issues at once: all or none |
+| `issue_get` | An issue by key, with its description, parent, sub-issues, typed links and linked pages |
+| `issue_create` | Create an issue, optionally under a parent (`parent`: key) |
+| `issue_create_many` | Create up to 100 issues at once: all or none; each may name a parent |
+| `issue_set_parent` | Make an issue a sub-issue of another in the same project, or clear its parent; cycles are refused |
+| `issue_link`, `issue_unlink` | Link two issues as `blocks`, `duplicates` or `relates`, or remove the link (by `linkId`, or by type and other issue) |
 | `issue_set_title`, `issue_set_status` | Change a title or status |
 | `issue_set_type`, `issue_set_priority` | Change a type, or set the priority (`none`, `low`, `medium`, `high`, `urgent`) |
 | `issue_set_assignee` | Assign an issue to a project member by username, or unassign it |
@@ -157,7 +159,7 @@ the tracking issue (BEN-14):
 | `issue_check_criterion` | Tick or untick task items (by number or text) of `Acceptance criteria`; no revision, the last write wins |
 | `issue_link_page`, `issue_unlink_page` | Link an issue to a page, or remove the link |
 | `issue_list_linked_pages` | Page through an issue's incoming or outgoing linked pages |
-| `kb_trash_page`, `kb_trash_folder`, `issue_trash` | Move a page, a folder (with everything in it) or an issue to the trash; Admin only, never under Non-AI |
+| `kb_trash_page`, `kb_trash_folder`, `issue_trash` | Move a page, a folder (with everything in it) or an issue to the trash (`subIssues`: `trash` or `detach` for an issue with sub-issues); Admin only, never under Non-AI |
 | `project_status_create`, `_rename`, `_reorder`, `_delete` | Manage a project's statuses (name and category); deleting one in use, or the last done status, is refused; project admins |
 | `project_type_create`, `_rename`, `_reorder`, `_delete` | Manage a project's issue types; deleting one in use is refused; project admins |
 | `project_label_create`, `_rename`, `_delete` | Manage a project's labels, each with one of eight colours; project admins |

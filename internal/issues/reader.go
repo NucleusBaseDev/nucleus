@@ -202,6 +202,10 @@ type IssueView struct {
 	Types    []IssueType `json:"types"`
 	Labels   []Label     `json:"labels"`
 	Members  []Member    `json:"members"`
+	// Parent is the issue's parent (nil for a top-level issue), and
+	// SubIssues its live sub-issues by number (FR-42).
+	Parent    *IssueSummary  `json:"parent"`
+	SubIssues []IssueSummary `json:"subIssues"`
 }
 
 // IssueByKey reads one issue by its PREFIX-N key, case-insensitively;
@@ -240,8 +244,27 @@ func (r *Reader) IssueByKey(ctx context.Context, a access.Actor, orgID, key stri
 		return IssueView{}, false, err
 	}
 	i.Issue = one[0]
-	return IssueView{Issue: i, Project: parts.Project, Statuses: parts.Statuses, Types: parts.Types, Labels: parts.Labels,
-		Members: parts.Members}, true, nil
+	view := IssueView{Issue: i, Project: parts.Project, Statuses: parts.Statuses, Types: parts.Types, Labels: parts.Labels,
+		Members: parts.Members, SubIssues: []IssueSummary{}}
+	if i.ParentID != "" {
+		// A parent is in the same project: readable when the issue is.
+		parent, ok, err := r.store.IssueByID(ctx, orgID, i.ParentID)
+		if err != nil {
+			return IssueView{}, false, err
+		}
+		if ok {
+			s := parent.Summary()
+			view.Parent = &s
+		}
+	}
+	subs, err := r.store.SubIssues(ctx, orgID, i.ID)
+	if err != nil {
+		return IssueView{}, false, err
+	}
+	for _, s := range subs {
+		view.SubIssues = append(view.SubIssues, s.Summary())
+	}
+	return view, true, nil
 }
 
 // IssueText is one issue with its description as canonical Markdown.

@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { useCanDecided } from '../../data/access'
+import { useCan, useCanDecided } from '../../data/access'
 import { ApiError, PRIORITIES, PRIORITY_NAME, type Priority, type StatusJSON } from '../../data/client'
-import { orderTypes, type IssueField, type IssueRow, type ProjectRow } from '../../data/issues'
+import { orderTypes, type IssueField, type IssueRef, type IssueRow, type ProjectRow } from '../../data/issues'
 import { docText } from '../../data/kb'
 import { useIssueDetail, useIssueList, useIssueRow, useIssues, useIssuesVersion, useProjectRow } from '../../data/issuesHooks'
+import { useSession } from '../../data/queries'
 import { NucleusEditor } from '../../editor/Editor'
 import type { Doc } from '../../editor/schema/model'
 import { announce } from '../../ui/announce'
@@ -39,8 +40,12 @@ import { DuePicker } from './DuePicker'
 import { FilterPicker } from './FilterPicker'
 import { assigneeName, assigneeOptions, issueLabels, labelOptions, overdue } from './attributes'
 import { Avatar, DueText, LabelChip } from './IssueAtoms'
+import { descendantIds, mergeSubIssues, parentChoices } from './hierarchy'
+import { IssueLinks } from './IssueLinks'
+import { IssueTrash } from './IssueTrash'
 import { PickerMenu } from './PickerMenu'
 import { StatusMenu } from './StatusMenu'
+import { SubIssues } from './SubIssues'
 import './issues.css'
 
 export function IssueNavigationStatus({ initialError, initialLoaded, incomplete, loadError, retryInitial, retryMore }: {
@@ -81,10 +86,10 @@ export function IssueScreen({ issueKey, version }: { issueKey: string; version?:
       </div>
     )
   }
-  return <IssueView issue={row} project={project} version={version} />
+  return <IssueView issue={row} project={project} version={version} server={ref.data} />
 }
 
-function IssueView({ issue, project, version }: { issue: IssueRow; project: ProjectRow; version?: string }) {
+function IssueView({ issue, project, version, server }: { issue: IssueRow; project: ProjectRow; version?: string; server?: IssueRef }) {
   const { orgId } = useKbContext()
   const issues = useIssues()
   const navigate = useNavigate()
@@ -155,6 +160,21 @@ function IssueView({ issue, project, version }: { issue: IssueRow; project: Proj
     return !!r?.key && !r.pending && !r.failed
   })
   const at = issueList.data && issueList.data.loaded !== false && !issueList.data.nextCursor ? order.indexOf(issue.id) : -1
+  // The project's rows: sub-issues, the parent picker and the trash question read them (FR-42).
+  const rows = (model?.order ?? []).map((id) => issues.issue(orgId, id)).filter((r): r is IssueRow => !!r)
+  // Sub-issues and the parent come from the issue's own read (complete in any
+  // project), with this tab's creates and moves on top.
+  const subs = mergeSubIssues(server?.subIssues ?? [], rows, issue.id, (id) => issues.issue(orgId, id))
+  const listComplete = !!issueList.data && issueList.data.loaded !== false && !issueList.data.nextCursor
+  const below = descendantIds(rows, issue.id)
+  // Every descendant is known only once the whole project list is loaded.
+  const descendants = listComplete ? rows.filter((r) => below.has(r.id) && !r.failed) : null
+  const parentRow = issue.parentId ? issues.issue(orgId, issue.parentId) : undefined
+  const serverParent = server?.parent && server.parent.id === issue.parentId ? server.parent : undefined
+  // The issues opened on the way here from their Sub-issues: Back returns one level per press.
+  const trail = useRouterState({ select: (s) => s.location.state.issueTrail }) ?? []
+  const session = useSession()
+  const canAdmin = useCan(orgId, { workspaceId: project.workspaceId, projectId: project.id }, 'admin')
   const go = (delta: number) => {
     const id = order[at + delta]
     if (at < 0 || !id) return
@@ -162,7 +182,15 @@ function IssueView({ issue, project, version }: { issue: IssueRow; project: Proj
     if (next?.key) void navigate({ to: '/o/$orgId/issue/$issueKey', params: { orgId, issueKey: next.key } })
   }
   const back = () => {
+    const up = trail[trail.length - 1]
+    if (up) {
+      void navigate({ to: '/o/$orgId/issue/$issueKey', params: { orgId, issueKey: up }, state: { issueTrail: trail.slice(0, -1) } })
+      return
+    }
     setReturnFocus(issue.id)
+    void navigate({ to: '/o/$orgId/p/$projectKey', params: { orgId, projectKey: project.keyPrefix } })
+  }
+  const toList = () => {
     void navigate({ to: '/o/$orgId/p/$projectKey', params: { orgId, projectKey: project.keyPrefix } })
   }
   useShortcuts({
@@ -235,7 +263,19 @@ function IssueView({ issue, project, version }: { issue: IssueRow; project: Proj
       issues.setDueDate(orgId, issue.id, date)
       announce(date ? `Due ${formatDate(date)}` : 'No due date')
     },
+    parent: (parentId) => {
+      if (parentId === (issue.parentId ?? '')) return
+      setFieldError(null)
+      issues.setParent(orgId, issue.id, parentId)
+      const p = rows.find((r) => r.id === parentId)
+      announce(p ? `Parent ${p.key}` : 'No parent')
+    },
   }
+  const parentOptions = [
+    { value: '', name: 'No parent' },
+    ...parentChoices(rows, issue.id).map((r) => ({ value: r.id, name: `${r.key} ${r.title}` })),
+  ]
+  const parent = parentRow?.key ? { key: parentRow.key, title: parentRow.title } : serverParent ? { key: serverParent.key, title: serverParent.title } : undefined
 
   const sideToggle = <PanelToggle side="right" shown={sideVisible} onToggle={toggleSide} />
   const steps = (
@@ -278,6 +318,10 @@ function IssueView({ issue, project, version }: { issue: IssueRow; project: Proj
     </p>
   )
   const actionSlot = <div className="item-actions" ref={setActions} />
+  const more = confirmed && canAdmin && actions && createPortal(
+    <IssueTrash orgId={orgId} issue={issue} subIssues={subs.length} descendants={descendants} admin={canAdmin} userId={session.data?.user?.id} onTrashed={toList} />,
+    actions,
+  )
 
   return (
     <article className="issue-view" data-testid="issue-view" aria-labelledby="issue-title">
@@ -291,6 +335,7 @@ function IssueView({ issue, project, version }: { issue: IssueRow; project: Proj
           topBar.end,
         )}
       {topBar?.side && createPortal(sideToggle, topBar.side)}
+      {more}
       {!topBar && (
         <div className="issue-top">
           {steps}
@@ -330,6 +375,8 @@ function IssueView({ issue, project, version }: { issue: IssueRow; project: Proj
               choose={choose}
               error={fieldError}
               canEdit={canEdit}
+              parent={parent}
+              parentOptions={parentOptions}
             /></div>
           )}
           {v.note && <RestoreNote v={v} />}
@@ -345,7 +392,7 @@ function IssueView({ issue, project, version }: { issue: IssueRow; project: Proj
                   tree: detail.description,
                   attributes: {
                     title: issue.title, statusId: issue.statusId, typeId: issue.typeId, priority: issue.priority,
-                    assigneeId: issue.assigneeId ?? '', labelIds: issue.labelIds ?? [], dueDate: issue.dueDate ?? '',
+                    assigneeId: issue.assigneeId ?? '', labelIds: issue.labelIds ?? [], dueDate: issue.dueDate ?? '', parentId: issue.parentId ?? '',
                   },
                 }}
                 names={{
@@ -353,11 +400,24 @@ function IssueView({ issue, project, version }: { issue: IssueRow; project: Proj
                   type: (id) => project.types?.find((t) => t.id === id)?.name,
                   assignee: (id) => project.members?.find((m) => m.userId === id)?.username ?? (id === issue.assigneeId ? issue.assigneeName : undefined),
                   label: (id) => project.labels?.find((l) => l.id === id)?.name,
+                  parent: (id) => {
+                    const r = issues.issue(orgId, id)
+                    if (r?.key) return `${r.key} ${r.title}`
+                    return server?.parent?.id === id ? `${server.parent.key} ${server.parent.title}` : undefined
+                  },
                 }}
               />
             )}
           </IssueDescription>
-          {issue.key && !issue.pending && !issue.failed && <LinkedPages orgId={orgId} issueId={issue.id} canEdit={canEdit} />}
+          {confirmed && <SubIssues orgId={orgId} issue={issue} project={project} subs={subs} trail={trail} canEdit={canEdit} />}
+          {confirmed && issue.key && (
+            <IssueLinks
+              orgId={orgId}
+              issue={{ id: issue.id, key: issue.key, title: issue.title, projectId: project.id, projectName: project.name, status: { id: status?.id ?? '', name: status?.name ?? '', category: status?.category ?? 'unstarted' } }}
+              canEdit={canEdit}
+            />
+          )}
+          {confirmed && <LinkedPages orgId={orgId} issueId={issue.id} canEdit={canEdit} />}
           {phone && sideVisible && v.open && confirmed && <div className="issue-phone-side"><HistoryPanel orgId={orgId} kind="issue" itemId={issue.id} v={v} /></div>}
         </div>
         {!phone && (
@@ -378,6 +438,8 @@ function IssueView({ issue, project, version }: { issue: IssueRow; project: Proj
               choose={choose}
               error={fieldError}
               canEdit={canEdit}
+              parent={parent}
+              parentOptions={parentOptions}
             />
           </aside>
         )}
@@ -388,7 +450,7 @@ function IssueView({ issue, project, version }: { issue: IssueRow; project: Proj
   )
 }
 
-type Picker = 'status' | 'type' | 'priority' | 'assignee' | 'labels' | 'due'
+type Picker = 'status' | 'type' | 'priority' | 'assignee' | 'labels' | 'due' | 'parent'
 type FieldError = { field: IssueField; message: string }
 type Choose = {
   status: (s: StatusJSON) => void
@@ -397,11 +459,12 @@ type Choose = {
   assignee: (userId: string) => void
   label: (labelId: string) => void
   due: (date: string) => void
+  parent: (parentId: string) => void
 }
 
 /** A field as a refusal names it. */
 const FIELD_WORD: Record<IssueField, string> = {
-  status: 'status', type: 'type', priority: 'priority', title: 'title', assignee: 'assignee', labels: 'labels', dueDate: 'due date',
+  status: 'status', type: 'type', priority: 'priority', title: 'title', assignee: 'assignee', labels: 'labels', dueDate: 'due date', parent: 'parent',
 }
 
 /** Priorities as the picker lists them: none first, then highest to lowest. */
@@ -425,6 +488,8 @@ function Attributes({
   choose,
   error,
   canEdit,
+  parent,
+  parentOptions,
 }: {
   issue: IssueRow
   project: ProjectRow
@@ -435,6 +500,9 @@ function Attributes({
   choose: Choose
   error: FieldError | null
   canEdit: boolean
+  /** The parent's key and title, when the issue has one (FR-42). */
+  parent?: { key: string; title: string }
+  parentOptions: { value: string; name: string }[]
 }) {
   const celebrate = useCelebrating(issue.id)
   const type = project.types?.find((t) => t.id === issue.typeId)
@@ -442,7 +510,7 @@ function Attributes({
   const open = (which: Picker) => ({ open: picker === which, onOpenChange: (o: boolean) => setPicker(o ? which : null), align: chips ? ('start' as const) : ('end' as const) })
   const trigger = (which: Picker, key: string, name: string, extra: Record<string, string | undefined> = {}) => ({
     className: chips ? `attr-chip attr-${which}` : `attr attr-button attr-${which}`,
-    'aria-keyshortcuts': key,
+    'aria-keyshortcuts': key || undefined,
     'aria-label': `${capital(PICKER_WORD[which])}: ${name}, change ${PICKER_WORD[which]}`,
     'data-testid': `issue-${which}`,
     ...extra,
@@ -598,6 +666,35 @@ function Attributes({
     </DuePicker>
   )
 
+  const parentName = parent ? `${parent.key} ${parent.title}` : 'None'
+  const parentBody = body(
+    'Parent',
+    parent ? (
+      <>
+        <span className="attr-parent-key">{parent.key}</span> <span className="attr-parent-title">{parent.title}</span>
+      </>
+    ) : chips ? 'No parent' : 'None',
+    !parent,
+  )
+  const parentControl = !canEdit ? (
+    view('parent', parentBody)
+  ) : (
+    <FilterPicker
+      label="Parent"
+      testId="parent-picker"
+      placeholder="Key or title"
+      empty="No issues match."
+      options={parentOptions}
+      selected={[issue.parentId ?? '']}
+      onChoose={choose.parent}
+      {...open('parent')}
+    >
+      <button type="button" {...trigger('parent', '', parentName)}>
+        {parentBody}
+      </button>
+    </FilterPicker>
+  )
+
   const errorNote = error && (
     <p className="row-note row-error" data-testid={`${error.field}-error`}>
       {error.message}
@@ -613,6 +710,7 @@ function Attributes({
           {priorityControl}
           {labelsControl}
           {dueControl}
+          {parentControl}
         </AttributeChips>
         {errorNote}
       </>
@@ -626,6 +724,7 @@ function Attributes({
       {priorityControl}
       {labelsControl}
       {dueControl}
+      {parentControl}
       {canEdit && (
         <p className="attr-hint" aria-hidden="true">
           <span>Click or press</span> <kbd>A</kbd> <kbd>S</kbd> <kbd>T</kbd> <kbd>P</kbd> <kbd>L</kbd> <kbd>D</kbd> <span>to change</span>
@@ -637,7 +736,7 @@ function Attributes({
 }
 
 /** A picker's attribute in words. */
-const PICKER_WORD: Record<Picker, string> = { status: 'status', type: 'type', priority: 'priority', assignee: 'assignee', labels: 'labels', due: 'due date' }
+const PICKER_WORD: Record<Picker, string> = { status: 'status', type: 'type', priority: 'priority', assignee: 'assignee', labels: 'labels', due: 'due date', parent: 'parent' }
 
 /** Show a persistent cue only while the row actually overflows, including on
  * systems where overlay scrollbars disappear when idle. */

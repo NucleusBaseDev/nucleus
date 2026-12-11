@@ -35,6 +35,7 @@ func init() {
 	pipeline.Register(CmdSetAssignee, access.RoleEditor, setAssignee)
 	pipeline.Register(CmdChangeLabels, access.RoleEditor, changeLabels)
 	pipeline.Register(CmdSetDueDate, access.RoleEditor, setDueDate)
+	pipeline.Register(CmdSetParent, access.RoleEditor, setParent)
 	pipeline.Register(CmdUpdateDescription, access.RoleEditor, updateDescription)
 	pipeline.Register(CmdUpdateDescriptionSection, access.RoleEditor, updateDescriptionSection)
 	pipeline.Register(CmdCheckCriteria, access.RoleEditor, checkCriteria)
@@ -435,6 +436,9 @@ type CreateIssue struct {
 	Description json.RawMessage `json:"description,omitempty"`
 	// Markdown is the description as Markdown, instead of Description.
 	Markdown *string `json:"markdown,omitempty"`
+	// Parent makes the new issue a sub-issue of an issue of the project,
+	// named by key or id (FR-42), checked as issues.SetParent checks it.
+	Parent string `json:"parent,omitempty"`
 
 	json preparedJSON
 }
@@ -527,6 +531,14 @@ func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateI
 	if err != nil {
 		return nil, err
 	}
+	var parentID string
+	if ref := strings.TrimSpace(c.Parent); ref != "" {
+		parent, err := parentIssue(ctx, p, a, c.OrgID, pr.ID, ref)
+		if err != nil {
+			return nil, err
+		}
+		parentID = parent.ID
+	}
 	var warnings []string
 	if c.Markdown != nil {
 		if description, err = fromMarkdown(ctx, p, a, c.OrgID, pr.WorkspaceID, nil, *c.Markdown, &warnings); err != nil {
@@ -540,7 +552,7 @@ func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateI
 	t := now()
 	i := Issue{
 		ID: c.IssueID, ProjectID: pr.ID, Number: number, Title: title, StatusID: status.ID, TypeID: typeID,
-		Priority: priority, CreatedBy: a.UserID, CreatedAt: t, UpdatedAt: t,
+		Priority: priority, ParentID: parentID, CreatedBy: a.UserID, CreatedAt: t, UpdatedAt: t,
 	}
 	if status.Category == CategoryDone {
 		i.DoneAt = &t

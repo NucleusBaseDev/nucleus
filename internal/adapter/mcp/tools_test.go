@@ -35,7 +35,7 @@ func checkTools(t *testing.T, tools []*sdk.Tool) {
 		"kb_move_folder", "kb_move_page", "kb_set_folder_purpose", "kb_set_ai_tag", "kb_link_page", "kb_update_section",
 		"issue_update_section", "issue_check_criterion", "issue_create",
 		"issue_create_many", "issue_set_title", "issue_set_status", "issue_set_type", "issue_set_priority", "issue_set_assignee", "issue_change_labels", "issue_set_due_date",
-		"issue_update_description", "issue_link_page",
+		"issue_set_parent", "issue_link", "issue_unlink", "issue_update_description", "issue_link_page",
 		"issue_unlink_page", "kb_trash_page", "kb_trash_folder", "issue_trash", "settings_set", "settings_clear", "settings_lock",
 		"project_status_create", "project_status_rename", "project_status_reorder", "project_status_delete",
 		"project_type_create", "project_type_rename", "project_type_reorder", "project_type_delete",
@@ -1605,5 +1605,62 @@ func TestMCPIssueAttributes(t *testing.T) {
 	}
 	if got := s.ok("issue_set_due_date", args{"key": key, "dueDate": ""}); got.str("dueDate") != "" {
 		t.Errorf("cleared = %+v", got)
+	}
+}
+
+// TestMCPSubIssuesAndLinks: sub-issues and typed links (BEN-43, BEN-44)
+// through the tools. Acceptance: issues an agent creates with a parent are
+// listed under it with their status.
+func TestMCPSubIssuesAndLinks(t *testing.T) {
+	s := newSpace(t)
+	parent := s.issue("Epic").str("key")
+	one := s.ok("issue_create", args{"projectId": s.project, "title": "Step one", "parent": parent, "status": "In Progress"})
+	s.ok("issue_create_many", args{"projectId": s.project, "issues": []args{{"title": "Step two", "parent": parent}, {"title": "Loose"}}})
+	got := s.ok("issue_get", args{"key": parent})
+	subs := got.list("subIssues")
+	if len(subs) != 2 || subs[0].str("key") != one.str("key") || subs[0].str("status") != "In progress" ||
+		subs[1].str("title") != "Step two" || subs[1].str("status") == "" || got["parent"] != nil {
+		t.Fatalf("parent read = %+v", got)
+	}
+	if p := s.ok("issue_get", args{"key": one.str("key")}).obj("parent"); p.str("key") != parent {
+		t.Errorf("child's parent = %+v", p)
+	}
+	if e := s.refused(pipeline.CodeValidation, "issue_set_parent", args{"key": parent, "parent": one.str("key")}); e.Details["reason"] != "cycle" {
+		t.Errorf("cycle = %+v", e.Details)
+	}
+	loose := s.issue("Other").str("key")
+	s.ok("issue_set_parent", args{"key": loose, "parent": parent})
+	s.ok("issue_set_parent", args{"key": loose, "parent": ""})
+
+	l := s.ok("issue_link", args{"key": parent, "type": "blocks", "to": loose})
+	if l.str("linkId") == "" || l.str("type") != "blocks" || l.str("to") != loose {
+		t.Fatalf("link = %+v", l)
+	}
+	if e := s.refused(pipeline.CodeConflict, "issue_link", args{"key": parent, "type": "blocks", "to": loose}); e.Details["reason"] != "link_taken" {
+		t.Errorf("twice = %+v", e.Details)
+	}
+	if e := s.refused(pipeline.CodeValidation, "issue_link", args{"key": parent, "type": "relates", "to": parent}); e.Details["reason"] != "self" {
+		t.Errorf("self = %+v", e.Details)
+	}
+	links := s.ok("issue_get", args{"key": loose}).list("links")
+	if len(links) != 1 || links[0].str("type") != "is blocked by" || links[0].obj("issue").str("key") != parent {
+		t.Fatalf("links = %+v", links)
+	}
+	if r := s.ok("issue_unlink", args{"key": loose, "linkId": links[0].str("linkId")}); r["removed"] != true || r.str("type") != "is blocked by" || r.str("to") != parent {
+		t.Errorf("unlink = %+v", r)
+	}
+	s.ok("issue_link", args{"key": loose, "type": "relates", "to": parent})
+	if r := s.ok("issue_unlink", args{"key": parent, "type": "relates", "to": loose}); r["removed"] != true {
+		t.Errorf("unlink triple = %+v", r)
+	}
+	s.refused(pipeline.CodeValidation, "issue_unlink", args{"key": parent})
+
+	// Trashing a parent needs the sub-issues choice.
+	if e := s.refused(pipeline.CodeValidation, "issue_trash", args{"key": parent}); e.Details["reason"] != "sub_issues" {
+		t.Errorf("trash = %+v", e.Details)
+	}
+	s.ok("issue_trash", args{"key": parent, "subIssues": "detach"})
+	if got := s.ok("issue_get", args{"key": one.str("key")}); got["parent"] != nil {
+		t.Errorf("detached = %+v", got)
 	}
 }

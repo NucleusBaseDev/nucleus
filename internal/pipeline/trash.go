@@ -21,11 +21,16 @@ type TrashRequest struct {
 	SubIssues string
 }
 
-// Trashed is what a stamp changed: every item stamped (the root first) and
-// the root's parent before the trash (a folder id, or "" for none).
+// Trashed is what a stamp changed: every item stamped (the root first), the
+// items it changed without trashing them (sub-issues detached from the
+// root, AD-28), and the root's parent before the trash (a folder id, or ""
+// for none). ChangedBefore holds the state of each changed item before
+// the change, in Changed's order, so history keeps a version of it.
 type Trashed struct {
-	Items    []ItemRef
-	ParentID string
+	Items         []ItemRef
+	Changed       []ItemRef
+	ChangedBefore []Snapshot
+	ParentID      string
 }
 
 // Trashable is implemented by the module owning a trashable item kind.

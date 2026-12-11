@@ -1,0 +1,159 @@
+import { Link } from '@tanstack/react-router'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { IssueSummaryJSON, LinkType, TypedLinkJSON } from '../../data/client'
+import { useIssueLinks, useLinks } from '../../data/linksHooks'
+import { LinkPicker } from '../../editor/LinkPicker'
+import { announce } from '../../ui/announce'
+import { CloseIcon } from '../../ui/icons'
+import { StatusIcon } from '../../ui/StatusIcon'
+import { LinkGlyph } from '../links/LinkGlyph'
+import { useEditorLinksFor } from '../links/editorLinks'
+import { PickerMenu } from './PickerMenu'
+
+/** A relation as the user picks it: the stored type, and whether this issue is its target. */
+type Relation = { word: string; type: LinkType; reverse: boolean }
+
+/** The relations in display order (AD-29: the inverse words are computed, never stored). */
+const RELATIONS: Relation[] = [
+  { word: 'blocks', type: 'blocks', reverse: false },
+  { word: 'is blocked by', type: 'blocks', reverse: true },
+  { word: 'duplicates', type: 'duplicates', reverse: false },
+  { word: 'is duplicated by', type: 'duplicates', reverse: true },
+  { word: 'relates to', type: 'relates', reverse: false },
+]
+
+const capital = (s: string) => s[0].toUpperCase() + s.slice(1)
+
+/**
+ * The issue view's Links (FR-43): this issue's typed links to other issues,
+ * grouped by how they read from here ("blocks", "is blocked by", …), each
+ * opening the other issue. Editors add one by choosing the relation, then
+ * the issue (by key or title), and remove one with ×. A refusal (a link
+ * already there, no access) shows its reason here.
+ */
+export function IssueLinks({ orgId, issue, canEdit }: { orgId: string; issue: IssueSummaryJSON; canEdit: boolean }) {
+  const q = useIssueLinks(orgId, issue.id)
+  const links = useLinks()
+  const editorLinks = useEditorLinksFor(orgId)
+  const [menu, setMenu] = useState(false)
+  const [relation, setRelation] = useState<Relation | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const head = useRef<HTMLDivElement>(null)
+  const chosen = useRef<Relation | null>(null)
+  // Focus returns to "Link issue" (the menu's trigger) after a pick or a cancel.
+  const focusAdd = () => head.current?.querySelector<HTMLButtonElement>('[data-testid="link-issue"]')?.focus()
+  const typed = useMemo(() => q.data?.typed ?? [], [q.data])
+
+  useEffect(
+    () =>
+      links.onEvent((e) => {
+        if (!e.typed || (e.issueId !== issue.id && e.pageId !== issue.id)) return
+        // Name the end that is not this issue.
+        const other = e.issueId === issue.id ? e.name : (e.issueName ?? 'issue')
+        const text = e.unlink ? `Couldn’t remove the link to ${other}. ${e.message}` : `Couldn’t link ${other}. ${e.message}`
+        setError(text)
+        announce(text, 'assertive')
+      }),
+    [links, issue.id],
+  )
+
+  const groups = RELATIONS.map((r) => ({ word: r.word, items: typed.filter((l) => l.type === r.word) })).filter((g) => g.items.length)
+
+  const pick = (other: IssueSummaryJSON) => {
+    const r = relation
+    setRelation(null)
+    if (!r) return
+    setError(null)
+    if (r.reverse) links.linkIssues(orgId, other, issue, r.type)
+    else links.linkIssues(orgId, issue, other, r.type)
+    announce(`${issue.key} ${r.word} ${other.key}`)
+    focusAdd()
+  }
+  const remove = (l: TypedLinkJSON) => {
+    setError(null)
+    links.unlinkIssues(orgId, issue.id, l)
+    announce(`Removed link to ${l.issue.key}`)
+    focusAdd()
+  }
+
+  return (
+    <section className="linked-pages issue-links" aria-labelledby="issue-links-label" data-testid="issue-links">
+      <div className="linked-pages-head" ref={head}>
+        <h2 className="issue-section-label" id="issue-links-label">
+          Links <code>{typed.length}</code>
+        </h2>
+        {canEdit && (
+          <PickerMenu
+            label="Relation"
+            testId="link-relation-menu"
+            options={RELATIONS.map((r) => ({ value: r.word, name: capital(r.word) }))}
+            current=""
+            onChoose={(word) => (chosen.current = RELATIONS.find((r) => r.word === word) ?? null)}
+            // The issue picker opens once the menu has closed, so focus moving back to "Link issue" doesn't close it.
+            onCloseAutoFocus={(e) => {
+              const r = chosen.current
+              chosen.current = null
+              if (r) {
+                e.preventDefault()
+                setRelation(r)
+              }
+            }}
+            open={menu}
+            onOpenChange={setMenu}
+            align="end"
+            triggerProps={{ className: 'btn-ghost btn-small linked-pages-add', 'data-testid': 'link-issue' }}
+          >
+            <LinkGlyph size={13} /> Link issue
+          </PickerMenu>
+        )}
+      </div>
+      {relation && canEdit && (
+        <div className="linked-pages-picker">
+          <LinkPicker
+            mode="issue"
+            heading={`${issue.key} ${relation.word}…`}
+            links={editorLinks}
+            exclude={new Set([issue.id])}
+            onPick={(p) => {
+              if (p.kind !== 'issue') return
+              const i = p.issue
+              pick({ id: i.id, key: i.key, title: i.title, projectId: '', projectName: i.projectName, status: { id: '', name: i.statusName, category: i.category } })
+            }}
+            onClose={(how) => {
+              setRelation(null)
+              if (how === 'cancel') focusAdd()
+            }}
+          />
+        </div>
+      )}
+      {error && (
+        <p className="row-note row-error" role="status" data-testid="issue-link-error">
+          {error}
+        </p>
+      )}
+      {q.isError && <p className="backlinks-note">Links could not be loaded.</p>}
+      {q.data && typed.length === 0 && !relation && <p className="backlinks-note">No links to other issues yet.</p>}
+      {groups.map((g) => (
+        <div key={g.word} className="issue-link-group" data-testid="issue-link-group">
+          <h3 className="issue-link-word">{capital(g.word)}</h3>
+          <ul className="sub-issue-list">
+            {g.items.map((l) => (
+              <li key={l.linkId} className="sub-issue" data-testid="issue-link">
+                <Link className="sub-issue-link" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: l.issue.key }} aria-label={`${issue.key} ${g.word} ${l.issue.key}: ${l.issue.title}`}>
+                  <StatusIcon category={l.issue.status.category} label={null} size={14} />
+                  <span className="sub-issue-key">{l.issue.key}</span>
+                  <span className="sub-issue-title">{l.issue.title}</span>
+                </Link>
+                {canEdit && (
+                  <button type="button" className="page-chip-remove" aria-label={`Remove link: ${g.word} ${l.issue.key}`} onClick={() => remove(l)} data-testid="issue-link-remove">
+                    <CloseIcon size={12} />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  )
+}

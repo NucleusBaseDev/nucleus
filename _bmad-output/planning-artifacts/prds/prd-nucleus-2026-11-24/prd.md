@@ -448,9 +448,11 @@ A user can make an issue a sub-issue of another issue in the same project, neste
 - Setting a parent that would create a cycle is refused.
 - An issue lists its sub-issues with their status.
 - Deleting an issue that has sub-issues asks whether to trash them too. Yes trashes the whole set as one unit. No makes the direct sub-issues standalone issues and trashes only the parent. For a non-Admin, Yes is offered only when they created every issue in the set [ASSUMPTION].
+- Built (BEN-43, FEN-64, FEN-65): the parent is an issue field set with `issues.SetParent` (Editor), versioned and in activity; a parent in another project is refused (`parent_project`), and so is a cycle (`cycle`). `issues.CreateIssue` and `issue_create` / `issue_create_many` take a parent (key or id). The issue view lists the live sub-issues (status, key, title) in number order, adds one inline, and picks the parent from the project's issues, leaving out the issue and everything below it. Back from a sub-issue opened from its parent returns to the parent, one level per press. Move to trash (the issue's ⋯ menu, Admin like every trash today) asks whether the sub-issues go too or stay as top-level issues. MCP: `issue_set_parent`; `issue_get` lists the parent and sub-issues; `issue_trash` takes `subIssues`.
 
 #### FR-43: Typed issue links
 A user can link one issue to another with a type: blocks / is blocked by, duplicates / is duplicated by, or relates to [ASSUMPTION: link types]. Each link shows at both ends with the matching inverse type.
+- Built (BEN-44, FEN-65): `links.LinkIssues` and `links.UnlinkIssues` need Editor on both issues and write activity on both. A self link is refused (`self`), and a second link of the same type between the same issues as `conflict` `link_taken`. Links to a trashed issue are hidden and return on restore. The issue view's Links section groups them by how they read from the issue; Link issue picks the relation, then the issue by key or title; × removes one. MCP: `issue_link`, `issue_unlink`; `issue_get` lists the links.
 
 #### FR-44: Manage statuses
 A project admin can create, rename, reorder and delete statuses, and must map each one to a status category (todo, active or done).

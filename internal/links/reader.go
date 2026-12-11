@@ -73,10 +73,27 @@ type LinkedPage struct {
 // description and its explicit links) and the pages whose content links to
 // it. Each list is newest first. Truncated says a list stopped at MaxLinks.
 type IssueLinks struct {
-	IssueID   string       `json:"issueId"`
-	Outgoing  []LinkedPage `json:"outgoing"`
-	Incoming  []LinkedPage `json:"incoming"`
-	Truncated bool         `json:"truncated,omitempty"`
+	IssueID  string       `json:"issueId"`
+	Outgoing []LinkedPage `json:"outgoing"`
+	Incoming []LinkedPage `json:"incoming"`
+	// Typed are the issue's typed links to other issues, oldest first.
+	Typed     []TypedLink `json:"typed"`
+	Truncated bool        `json:"truncated,omitempty"`
+	// TypedTruncated says Typed stopped at MaxLinks.
+	TypedTruncated bool `json:"typedTruncated,omitempty"`
+}
+
+// TypedLink is a typed issue link as one of its ends sees it (FR-43): Type
+// reads from this issue ("blocks", "is blocked by", "duplicates", "is
+// duplicated by", "relates to"); LinkType is the stored type and Outgoing
+// says this issue is the stored source.
+type TypedLink struct {
+	LinkID   string       `json:"linkId"`
+	Type     string       `json:"type"`
+	LinkType string       `json:"linkType"`
+	Outgoing bool         `json:"outgoing"`
+	Issue    IssueSummary `json:"issue"`
+	LinkedAt time.Time    `json:"linkedAt"`
 }
 
 // IssuePageBatch reads one stable keyset of a single direction. The returned
@@ -309,7 +326,44 @@ func (r *Reader) IssueLinks(ctx context.Context, a access.Actor, orgID, issueID 
 	if out.Incoming, err = collect(true); err != nil {
 		return IssueLinks{}, false, err
 	}
+	if out.Typed, err = r.typed(ctx, a, orgID, issueID, &out.TypedTruncated); err != nil {
+		return IssueLinks{}, false, err
+	}
 	return out, true, nil
+}
+
+// typed reads the issue's typed links whose other end is live and readable.
+func (r *Reader) typed(ctx context.Context, a access.Actor, orgID, issueID string, cut *bool) ([]TypedLink, error) {
+	ls, err := r.store.TypedLinks(ctx, orgID, issueID, MaxLinks+1)
+	if err != nil {
+		return nil, err
+	}
+	if len(ls) > MaxLinks {
+		ls, *cut = ls[:MaxLinks], true
+	}
+	gs := make([]Grouped, 0, len(ls))
+	for _, l := range ls {
+		other := l.TargetID
+		if other == issueID {
+			other = l.SourceID
+		}
+		gs = append(gs, Grouped{Kind: KindIssue, ID: other})
+	}
+	_, issues, err := r.summaries(ctx, a, orgID, gs)
+	if err != nil {
+		return nil, err
+	}
+	out := []TypedLink{}
+	for k, l := range ls {
+		s, ok := issues[gs[k].ID]
+		if !ok {
+			continue
+		}
+		from := l.SourceID == issueID
+		out = append(out, TypedLink{LinkID: l.ID, Type: Seen(l.LinkType, from), LinkType: l.LinkType, Outgoing: from,
+			Issue: s, LinkedAt: l.CreatedAt})
+	}
+	return out, nil
 }
 
 // Titles returns the org's title index: every live page and issue the actor

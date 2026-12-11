@@ -28,6 +28,7 @@ export function PickerMenu({
   children,
   align = 'start',
   triggerProps,
+  onCloseAutoFocus,
 }: {
   label: string
   testId: string
@@ -40,12 +41,14 @@ export function PickerMenu({
   children: ReactNode
   align?: 'start' | 'end'
   triggerProps: PickerTriggerProps
+  /** Runs as the menu closes, before focus returns to the trigger (preventDefault keeps it where it goes next). */
+  onCloseAutoFocus?: (e: Event) => void
 }) {
   return (
     <DropdownMenu.Root open={open} onOpenChange={onOpenChange}>
       <DropdownMenu.Trigger {...triggerProps}>{children}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className={`menu picker-menu ${className}`} align={align} sideOffset={4} data-testid={testId}>
+        <DropdownMenu.Content className={`menu picker-menu ${className}`} align={align} sideOffset={4} data-testid={testId} onCloseAutoFocus={onCloseAutoFocus}>
           <DropdownMenu.Label className="menu-label">{label}</DropdownMenu.Label>
           <DropdownMenu.RadioGroup
             value={current}

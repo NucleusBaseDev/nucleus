@@ -32,6 +32,9 @@ const (
 	CmdSetAssignee  = "issues.SetAssignee"
 	CmdChangeLabels = "issues.ChangeLabels"
 	CmdSetDueDate   = "issues.SetDueDate"
+	// CmdSetParent makes an issue a sub-issue of another issue of its
+	// project, or a top-level issue again (FR-42, BEN-43).
+	CmdSetParent = "issues.SetParent"
 	// CmdUpdateDescriptionSection and CmdCheckCriteria edit one section of a
 	// description, and tick task items, without resending the rest.
 	CmdUpdateDescriptionSection = "issues.UpdateDescriptionSection"
@@ -130,7 +133,10 @@ type Issue struct {
 	// LabelIDs are the project labels the issue carries, by label name.
 	LabelIDs []string `json:"labelIds"`
 	// DueDate is a calendar date, YYYY-MM-DD, "" when none.
-	DueDate         string     `json:"dueDate"`
+	DueDate string `json:"dueDate"`
+	// ParentID is the issue's parent, another issue of its project; "" for
+	// a top-level issue (FR-42).
+	ParentID        string     `json:"parentId"`
 	Revision        int64      `json:"revision"`
 	ContentRevision int64      `json:"contentRevision"`
 	CreatedBy       string     `json:"createdBy"`
@@ -146,6 +152,19 @@ type Issue struct {
 type Member struct {
 	UserID   string `json:"userId"`
 	Username string `json:"username"`
+}
+
+// IssueSummary is an issue as a parent or sub-issue list shows it.
+type IssueSummary struct {
+	ID       string `json:"id"`
+	Key      string `json:"key"`
+	Title    string `json:"title"`
+	StatusID string `json:"statusId"`
+}
+
+// Summary is the issue's IssueSummary.
+func (i Issue) Summary() IssueSummary {
+	return IssueSummary{ID: i.ID, Key: i.Key, Title: i.Title, StatusID: i.StatusID}
 }
 
 // IssueDetail is an issue with its description: a canonical internal/doc
@@ -217,6 +236,16 @@ type Port interface {
 	// ProjectMembers lists the live project's members by username (a read
 	// of instance.db).
 	ProjectMembers(ctx context.Context, projectID string) ([]Member, error)
+	// SetParent stores the issue's parent id ("" clears it).
+	SetParent(ctx context.Context, id, parentID string) error
+	// ParentOf reads an issue's parent id, trashed rows included ("" for
+	// none); false when the issue has no row.
+	ParentOf(ctx context.Context, id string) (string, bool, error)
+	// LiveChildren lists the issue's live sub-issues by number.
+	LiveChildren(ctx context.Context, id string) ([]Issue, error)
+	// Descendants lists the issue's live sub-issues at every depth, parents
+	// before their children.
+	Descendants(ctx context.Context, id string) ([]Issue, error)
 	SetDescription(ctx context.Context, id string, content json.RawMessage) error
 	// IssueIDByKey finds the live issue with the PREFIX-N key.
 	IssueIDByKey(ctx context.Context, key string) (string, bool, error)
@@ -263,4 +292,8 @@ type Store interface {
 	ProjectMembers(ctx context.Context, orgID, workspaceID, projectID string) ([]Member, error)
 	// Usernames maps user ids to usernames, deactivated accounts included.
 	Usernames(ctx context.Context, ids []string) (map[string]string, error)
+	// IssueByID reads one live issue without its description.
+	IssueByID(ctx context.Context, orgID, issueID string) (Issue, bool, error)
+	// SubIssues lists the issue's live sub-issues by number.
+	SubIssues(ctx context.Context, orgID, issueID string) ([]Issue, error)
 }

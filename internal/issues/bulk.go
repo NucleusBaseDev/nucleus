@@ -23,6 +23,8 @@ type NewIssue struct {
 	Type     string  `json:"type,omitempty"`   // a type name or id
 	Priority string  `json:"priority,omitempty"`
 	Markdown *string `json:"markdown,omitempty"`
+	// Parent is an existing issue of the project, by key or id (FR-42).
+	Parent string `json:"parent,omitempty"`
 }
 
 // CreateIssues creates up to MaxBatch issues in a project in one atomic write
@@ -132,7 +134,7 @@ func createIssues(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Create
 		id := derivedID(command, "issue/"+strconv.Itoa(i))
 		raw, err := pipeline.Sub(ctx, tx, CmdCreateIssue, CreateIssue{
 			orgCmd: orgCmd{OrgID: c.OrgID}, IssueID: id, ProjectID: c.ProjectID, Title: it.Title,
-			Status: it.Status, Type: it.Type, Priority: it.Priority, Markdown: it.Markdown,
+			Status: it.Status, Type: it.Type, Priority: it.Priority, Markdown: it.Markdown, Parent: it.Parent,
 		})
 		if err != nil {
 			e, ok := itemRefusal(err)

@@ -17,8 +17,10 @@ import {
   type IssueLinksJSON,
   type IssueTitleJSON,
   type LinkedPageJSON,
+  type LinkType,
   type PageSummaryJSON,
   type TitlesJSON,
+  type TypedLinkJSON,
 } from './client'
 import type { OutboxEntry } from './outbox'
 import type { CommandQueue } from './queue'
@@ -56,10 +58,25 @@ const TITLE_WRITES = new Set([
 /** Backlink cards and linked-page chips show issue titles and statuses and page names: changes to those refresh every link read. */
 const ISSUE_FIELDS = new Set(['issues.SetTitle', 'issues.SetStatus', 'kb.RenamePage', 'kb.MovePage'])
 
-export type LinksEvent = { kind: 'rejected'; orgId: string; issueId: string; pageId: string; name: string; message: string; unlink: boolean }
+/**
+ * A refused link command. `typed` for a link between issues: its ends are
+ * `issueId` and `pageId` (an issue id there), `name` is the key of the
+ * `pageId` end and `issueName` the key of the `issueId` end, so a view of
+ * either end names the other.
+ */
+export type LinksEvent = { kind: 'rejected'; orgId: string; issueId: string; pageId: string; name: string; message: string; unlink: boolean; typed?: boolean; issueName?: string }
 
 type LinkP = { orgId: string; linkId: string; issueId: string; pageId: string }
 type UnlinkP = { orgId: string; issueId: string; pageId: string }
+type LinkIssuesP = { orgId: string; linkId: string; fromIssueId: string; toIssueId: string; type: LinkType }
+type UnlinkIssuesP = { orgId: string; issueId: string; linkId: string }
+
+/** How a typed link reads from its source and from its target (AD-29). */
+export const LINK_WORDS: Record<LinkType, { out: string; in: string }> = {
+  blocks: { out: 'blocks', in: 'is blocked by' },
+  duplicates: { out: 'duplicates', in: 'is duplicated by' },
+  relates: { out: 'relates to', in: 'relates to' },
+}
 
 /** UI copy for a refused link command (Conventions: Copy). */
 export function linksErrorCopy(err: { code: string; details?: Record<string, unknown> }): string {
@@ -69,8 +86,10 @@ export function linksErrorCopy(err: { code: string; details?: Record<string, unk
     case 'forbidden':
       return 'You don’t have access to change this.'
     case 'conflict':
+      if (err.details?.reason === 'link_taken') return 'Those issues are already linked that way.'
       return 'That link conflicts with another one.'
     case 'validation':
+      if (err.details?.reason === 'self') return 'An issue can’t be linked to itself.'
       return 'That link isn’t valid.'
     default:
       return 'Couldn’t save. Try again.'
@@ -258,6 +277,33 @@ export class LinksData {
     this.queue.enqueue({ orgId, name: 'links.UnlinkIssuePage', target: issueId, payload: { orgId, issueId, pageId } satisfies UnlinkP })
   }
 
+  /**
+   * links.LinkIssues: "from type to" shows at once on both issues' Links
+   * (AD-29: blocks and duplicates in the direction given, relates either way).
+   */
+  linkIssues(orgId: string, from: TypedLinkJSON['issue'], to: TypedLinkJSON['issue'], type: LinkType) {
+    const linkId = newId()
+    this.issueNames.set(from.id, from)
+    this.issueNames.set(to.id, to)
+    this.queue.enqueue({
+      orgId,
+      name: 'links.LinkIssues',
+      target: from.id,
+      deps: [to.id],
+      payload: { orgId, linkId, fromIssueId: from.id, toIssueId: to.id, type } satisfies LinkIssuesP,
+    })
+    return linkId
+  }
+
+  /** links.UnlinkIssues: the link goes at once from this issue's Links. */
+  unlinkIssues(orgId: string, issueId: string, link: TypedLinkJSON) {
+    this.issueNames.set(link.issue.id, link.issue)
+    this.queue.enqueue({ orgId, name: 'links.UnlinkIssues', target: issueId, payload: { orgId, issueId, linkId: link.linkId } satisfies UnlinkIssuesP })
+  }
+
+  /** Issues linked from this tab, for the optimistic row. */
+  private issueNames = new Map<string, TypedLinkJSON['issue']>()
+
   /** Pages linked from this tab, for the optimistic row (the queue stores only ids). */
   private pageNames = new Map<string, PageSummaryJSON>()
 
@@ -308,6 +354,63 @@ export class LinksData {
       },
     })
 
+    const typedOf = (orgId: string, issueId: string) => this.qc.getQueryData<IssueLinksJSON>(linksKeys.issueLinks(orgId, issueId))?.typed ?? []
+    const setTyped = (orgId: string, issueId: string, typed: TypedLinkJSON[]) => this.patchLinks(orgId, issueId, (l) => ({ ...l, typed }))
+    const refetchTyped = (orgId: string, ...ids: string[]) => {
+      for (const id of ids) void this.qc.invalidateQueries({ queryKey: linksKeys.issueLinks(orgId, id) })
+    }
+    const rejectTyped = (orgId: string, issueId: string, otherId: string, err: { code: string; details?: Record<string, unknown> }, unlink: boolean) => {
+      const key = (id: string) => this.issueNames.get(id)?.key ?? 'issue'
+      this.emit({ kind: 'rejected', orgId, issueId, pageId: otherId, name: key(otherId), issueName: key(issueId), message: linksErrorCopy(err), unlink, typed: true })
+    }
+
+    q.register('links.LinkIssues', {
+      apply: (e) => {
+        const p = e.payload as LinkIssuesP
+        const at = new Date().toISOString()
+        // Both ends show it; relates is stored from the lower id, and reads the same at both.
+        for (const [here, there, outgoing] of [[p.fromIssueId, p.toIssueId, true], [p.toIssueId, p.fromIssueId, false]] as const) {
+          const other = this.issueNames.get(there)
+          const cur = typedOf(p.orgId, here)
+          if (!other || cur.some((l) => l.linkId === p.linkId)) continue
+          const word = outgoing ? LINK_WORDS[p.type].out : LINK_WORDS[p.type].in
+          setTyped(p.orgId, here, [...cur, { linkId: p.linkId, type: word, linkType: p.type, outgoing, issue: other, linkedAt: at }])
+        }
+        return undefined
+      },
+      acked: (e) => {
+        const p = e.payload as LinkIssuesP
+        refetchTyped(p.orgId, p.fromIssueId, p.toIssueId)
+      },
+      rejected: (e, err) => {
+        const p = e.payload as LinkIssuesP
+        for (const id of [p.fromIssueId, p.toIssueId]) setTyped(p.orgId, id, typedOf(p.orgId, id).filter((l) => l.linkId !== p.linkId))
+        refetchTyped(p.orgId, p.fromIssueId, p.toIssueId)
+        rejectTyped(p.orgId, p.fromIssueId, p.toIssueId, err, false)
+      },
+    })
+
+    q.register('links.UnlinkIssues', {
+      apply: (e) => {
+        const p = e.payload as UnlinkIssuesP
+        const prev = typedOf(p.orgId, p.issueId)
+        setTyped(p.orgId, p.issueId, prev.filter((l) => l.linkId !== p.linkId))
+        return prev.find((l) => l.linkId === p.linkId) ?? null
+      },
+      acked: (e) => {
+        const p = e.payload as UnlinkIssuesP
+        const other = (e.prev as TypedLinkJSON | null)?.issue.id
+        refetchTyped(p.orgId, p.issueId, ...(other ? [other] : []))
+      },
+      rejected: (e, err) => {
+        const p = e.payload as UnlinkIssuesP
+        const was = e.prev as TypedLinkJSON | null
+        if (was) setTyped(p.orgId, p.issueId, [...typedOf(p.orgId, p.issueId).filter((l) => l.linkId !== was.linkId), was])
+        refetchTyped(p.orgId, p.issueId, ...(was ? [was.issue.id] : []))
+        rejectTyped(p.orgId, p.issueId, was?.issue.id ?? '', err, true)
+      },
+    })
+
     q.register('links.UnlinkIssuePage', {
       apply: (e) => {
         const p = e.payload as UnlinkP
@@ -332,5 +435,6 @@ export class LinksData {
   /** Sign-out: nothing of this layer outlives the session (the query cache is cleared by the caller). */
   clear() {
     this.pageNames.clear()
+    this.issueNames.clear()
   }
 }

@@ -256,6 +256,8 @@ export type IssueJSON = {
   labelIds: string[]
   /** A calendar date YYYY-MM-DD, '' when none (BEN-42). */
   dueDate: string
+  /** The parent issue's id, '' for a top-level issue (BEN-43). */
+  parentId?: string
   revision: number
   contentRevision: number
   createdBy: string
@@ -275,7 +277,12 @@ export type LabelJSON = { id: string; projectId: string; name: string; color: La
 /** Someone an issue of the project may be assigned to (BEN-40). */
 export type ProjectMemberJSON = { userId: string; username: string }
 export type IssueListJSON = { project: ProjectJSON; statuses: StatusJSON[]; types: IssueTypeJSON[]; labels?: LabelJSON[]; members?: ProjectMemberJSON[]; issues: IssueJSON[]; nextCursor?: string }
-export type IssueViewJSON = { issue: IssueDetailJSON; project: ProjectJSON; statuses: StatusJSON[]; types: IssueTypeJSON[]; labels?: LabelJSON[]; members?: ProjectMemberJSON[] }
+/** A parent or sub-issue as the issue view lists it (BEN-43). */
+export type IssueBriefJSON = { id: string; key: string; title: string; statusId: string }
+export type IssueViewJSON = {
+  issue: IssueDetailJSON; project: ProjectJSON; statuses: StatusJSON[]; types: IssueTypeJSON[]; labels?: LabelJSON[]; members?: ProjectMemberJSON[]
+  parent?: IssueBriefJSON | null; subIssues?: IssueBriefJSON[]
+}
 
 const page = (cursor?: string) => (cursor ? `?cursor=${enc(cursor)}` : '')
 
@@ -309,7 +316,11 @@ export type BacklinksJSON = {
 }
 
 export type LinkedPageJSON = PageSummaryJSON & { linkedAt: string; content: boolean; explicit: boolean; linkId?: string }
-export type IssueLinksJSON = { issueId: string; outgoing: LinkedPageJSON[]; incoming: LinkedPageJSON[]; truncated?: boolean }
+/** A typed link's stored type (BEN-44). */
+export type LinkType = 'blocks' | 'duplicates' | 'relates'
+/** A typed link as this issue sees it: `type` reads from this issue ("is blocked by"); `outgoing` when it is the stored source. */
+export type TypedLinkJSON = { linkId: string; type: string; linkType: LinkType; outgoing: boolean; issue: IssueSummaryJSON; linkedAt: string }
+export type IssueLinksJSON = { issueId: string; outgoing: LinkedPageJSON[]; incoming: LinkedPageJSON[]; typed?: TypedLinkJSON[]; truncated?: boolean; typedTruncated?: boolean }
 
 export type IssueTitleJSON = { id: string; key: string; title: string; statusCategory: StatusCategory; statusName: string; projectId: string }
 export type ProjectSummaryJSON = { id: string; name: string; keyPrefix: string; workspaceId: string }

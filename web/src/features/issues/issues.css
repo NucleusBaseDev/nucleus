@@ -1149,3 +1149,128 @@ button.attr-chip {
   .issue-main > :not(.issue-description),
   .issue-description > :not(.issue-editor) { transition: none; }
 }
+
+/* ---- sub-issues, links and the trash question (FR-42, FR-43; DESIGN Issue view) ---- */
+.sub-issues {
+  margin-top: var(--spacing-6);
+}
+
+.sub-issues-progress {
+  background: var(--hairline);
+  border-radius: var(--rounded-full);
+  display: inline-block;
+  height: 5px;
+  overflow: hidden;
+  width: 64px;
+}
+
+.sub-issues-progress i {
+  background: var(--accent);
+  display: block;
+  height: 100%;
+}
+
+.sub-issue-list {
+  border: 1px solid var(--hairline);
+  border-radius: var(--rounded-menu);
+  list-style: none;
+  margin: 0;
+  overflow: hidden;
+  padding: 0;
+}
+
+.sub-issue {
+  align-items: center;
+  display: flex;
+}
+
+.sub-issue + .sub-issue {
+  border-top: 1px solid var(--hairline);
+}
+
+.sub-issue-link {
+  align-items: center;
+  color: var(--ink);
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  min-height: 40px;
+  min-width: 0;
+  padding: 6px 12px;
+  text-decoration: none;
+}
+
+a.sub-issue-link:hover {
+  background: var(--group-header);
+}
+
+.sub-issue[data-pending] .sub-issue-link {
+  color: var(--muted);
+}
+
+.sub-issue-key,
+.attr-parent-key {
+  color: var(--muted);
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.sub-issue-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sub-issue-add {
+  margin: 8px 0 0;
+}
+
+.sub-issue-error {
+  margin: 8px 0 0;
+}
+
+.issue-link-group + .issue-link-group {
+  margin-top: 12px;
+}
+
+.issue-link-word {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  font-weight: 600;
+  margin: 0 0 6px;
+}
+
+.issue-more {
+  align-items: center;
+  display: inline-flex;
+  justify-content: center;
+}
+
+.trash-choice {
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 var(--spacing-4);
+  padding: 0;
+}
+
+.trash-choice-option {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.trash-choice-option input {
+  accent-color: var(--accent);
+}
+
+@media (width < 600px) {
+  .sub-issue-link,
+  .trash-choice-option {
+    min-height: 44px;
+  }
+}

@@ -403,6 +403,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
     - **Permanent delete:** `history.PurgeItem` (UserOnly) deletes the container and every row it holds, trashed ones included: links, versions, activity, settings and trash units. A test checks that no org-file column keeps one of its ids. After the commit, the grants on what was deleted are removed from `instance.db`.
     - **Org trash:** organizations use `org.TrashOrg` (Admin on the org), `org.RestoreOrg` and `org.PurgeOrg` (root; Purge is UserOnly) on `org_registry` (status, plus `trashed_by`, `trashed_label` and `trashed_at`, migration instance/0008). After the commit the org file moves to `data/trash/orgs/` and back, or is deleted. A move waits up to 10 s for open use. Startup `ReconcileTrash` finishes any file step that did not run. Backup reads a trashed org's file from the trash.
     - **Audit and reads:** audit kinds are `container_trashed`, `_restored` and `_purged`, and `org_trashed`, `_restored` and `_purged`. Reads: `GET /api/v1/o/{org}/trash` (what the actor administers) and `GET /api/v1/trash/orgs` (root; others `not_found`). Restoring pages, folders and issues is not built yet. MCP offers none of these.
+  - **Built (BEN-43):** sub-issues. `issue.parent_id` (migration 0016). Without `subIssues`, an issue with live sub-issues is refused `validation` `sub_issues`. `trash` stamps every live descendant into the unit; a non-Admin needs every descendant's `created_by` to be the actor (`forbidden` `sub_issues`), which is unit-tested because `history.TrashItem` is still Admin only. `detach` clears each direct sub-issue's parent in the same command; the kind returns them in `Trashed.Changed`, so they are in `Affects()` and the result's `detached`.
 
 ### AD-29 — `links` owns the link table
 
@@ -414,6 +415,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
   - **Explicit links** exist only for issue→issue (typed) and issue→page, created by link commands that list both ends in `Affects()`. A page's outgoing links are always content: the MCP page-link tool inserts an inline reference into the page.
   - **Typed links** are stored once in canonical direction (`blocks`, `duplicates`, and `relates` ordered by lower id), with the inverse label computed on read.
   - **Targets** are an item id plus an optional heading block id. Links to trashed items are hidden by `NotTrashed` and return on restore.
+  - **Built (BEN-44):** typed links are `explicit` issue→issue rows with `link_type` (migration 0016 adds the column and puts it in the unique index). `links.LinkIssues` stores the canonical direction; `links.UnlinkIssues` takes the link id or the other issue and type. Both need Editor on both ends (the second through `MoreTargets`) and list both in `Affects()`; the activity hook writes a `links` entry on each issue. `IssueLinks.typed` gives each link with its word read from the issue (`blocks`, `is blocked by`, `duplicates`, `is duplicated by`, `relates to`).
 
 ### AD-30 — Read side effects go through one sink
 

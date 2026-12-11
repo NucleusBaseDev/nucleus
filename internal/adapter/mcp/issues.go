@@ -180,10 +180,32 @@ type linkedPages struct {
 	Truncated bool         `json:"truncated,omitempty"`
 }
 
+// issueRef is another issue as issue_get names it: its parent, a
+// sub-issue, or the other end of a typed link.
+type issueRef struct {
+	Key    string `json:"key"`
+	Title  string `json:"title"`
+	Status string `json:"status"`
+}
+
+// typedLink is a typed link as the issue read sees it: "BLD-2 blocks
+// BLD-5" reads type "blocks" on BLD-2 and "is blocked by" on BLD-5.
+type typedLink struct {
+	LinkID string   `json:"linkId"`
+	Type   string   `json:"type"`
+	Issue  issueRef `json:"issue"`
+}
+
 type issueRead struct {
 	issueEntry
-	Description string      `json:"description"`
-	LinkedPages linkedPages `json:"linkedPages"`
+	Description string `json:"description"`
+	// Parent is the parent issue, absent for a top-level issue.
+	Parent    *issueRef   `json:"parent,omitempty"`
+	SubIssues []issueRef  `json:"subIssues"`
+	Links     []typedLink `json:"links"`
+	// LinksTruncated says links stopped at the server's cap (1,000).
+	LinksTruncated bool        `json:"linksTruncated,omitempty"`
+	LinkedPages    linkedPages `json:"linkedPages"`
 }
 
 type keyArgs struct {
@@ -305,10 +327,29 @@ func (a *adapter) getIssue(ctx context.Context, c call, in keyArgs) (any, error)
 	if err != nil {
 		return nil, err
 	}
+	statusName := func(id string) string {
+		if k := slices.IndexFunc(v.Statuses, func(s issues.Status) bool { return s.ID == id }); k >= 0 {
+			return v.Statuses[k].Name
+		}
+		return ""
+	}
 	out := issueRead{
 		issueEntry:  newIssueEntry(v.Issue.Issue, v.Statuses, v.Types, v.Labels),
 		Description: v.Markdown,
+		SubIssues:   []issueRef{},
+		Links:       []typedLink{},
 		LinkedPages: linkedPages{Truncated: l.Truncated},
+	}
+	out.LinksTruncated = l.TypedTruncated
+	if p := v.Parent; p != nil {
+		out.Parent = &issueRef{Key: p.Key, Title: p.Title, Status: statusName(p.StatusID)}
+	}
+	for _, s := range v.SubIssues {
+		out.SubIssues = append(out.SubIssues, issueRef{Key: s.Key, Title: s.Title, Status: statusName(s.StatusID)})
+	}
+	for _, t := range l.Typed {
+		out.Links = append(out.Links, typedLink{LinkID: t.LinkID, Type: t.Type,
+			Issue: issueRef{Key: t.Issue.Key, Title: t.Issue.Title, Status: t.Issue.Status.Name}})
 	}
 	page := budget{limit: listBudget}
 	take := func(from []links.LinkedPage) []linkedPage {
@@ -395,11 +436,12 @@ type createIssueArgs struct {
 	Priority    string  `json:"priority"`
 	Description *string `json:"description"`
 	IssueID     string  `json:"issueId"`
+	Parent      string  `json:"parent"`
 }
 
 func (a *adapter) createIssue(ctx context.Context, c call, in createIssueArgs) (any, error) {
 	payload := map[string]any{"orgId": in.OrgID, "projectId": in.ProjectID, "issueId": entityID(in.IssueID),
-		"title": in.Title, "status": in.Status, "type": in.Type, "priority": in.Priority}
+		"title": in.Title, "status": in.Status, "type": in.Type, "priority": in.Priority, "parent": in.Parent}
 	if in.Description != nil {
 		payload["markdown"] = *in.Description
 	}
@@ -429,6 +471,7 @@ type createManyArgs struct {
 		Type        string  `json:"type"`
 		Priority    string  `json:"priority"`
 		Description *string `json:"description"`
+		Parent      string  `json:"parent"`
 	} `json:"issues"`
 }
 
@@ -448,7 +491,7 @@ type createdIssues struct {
 func (a *adapter) createIssues(ctx context.Context, c call, in createManyArgs) (any, error) {
 	items := make([]issues.NewIssue, len(in.Issues))
 	for k, i := range in.Issues {
-		items[k] = issues.NewIssue{ClientID: i.ClientID, Title: i.Title, Status: i.Status, Type: i.Type, Priority: i.Priority, Markdown: i.Description}
+		items[k] = issues.NewIssue{ClientID: i.ClientID, Title: i.Title, Status: i.Status, Type: i.Type, Priority: i.Priority, Markdown: i.Description, Parent: i.Parent}
 	}
 	var res issues.IssuesCreated
 	// The batch id is the command id, so a repeated batch creates nothing.
@@ -513,6 +556,80 @@ func (a *adapter) unlinkIssue(ctx context.Context, c call, in issuePageArgs) (an
 	return issueLink{Key: v.Issue.Key, IssueID: v.Issue.ID, PageID: in.PageID, Removed: &res.Removed}, nil
 }
 
+type issuesLinkArgs struct {
+	OrgID  string `json:"orgId"`
+	Key    string `json:"key"`
+	Type   string `json:"type"`
+	To     string `json:"to"`
+	LinkID string `json:"linkId"`
+}
+
+type issuesLink struct {
+	LinkID  string `json:"linkId"`
+	Key     string `json:"key"`
+	Type    string `json:"type"`
+	To      string `json:"to"`
+	Removed *bool  `json:"removed,omitempty"`
+}
+
+func (a *adapter) linkIssues(ctx context.Context, c call, in issuesLinkArgs) (any, error) {
+	from, err := a.issueByKey(ctx, c, in.OrgID, in.Key)
+	if err != nil {
+		return nil, err
+	}
+	to, err := a.issueByKey(ctx, c, in.OrgID, in.To)
+	if err != nil {
+		return nil, err
+	}
+	var res links.Link
+	if err := a.dispatch(ctx, c, links.CmdLinkIssues, map[string]any{"orgId": in.OrgID, "linkId": entityID(""),
+		"fromIssueId": from.Issue.ID, "toIssueId": to.Issue.ID, "type": in.Type}, &res); err != nil {
+		return nil, err
+	}
+	return issuesLink{LinkID: res.ID, Key: from.Issue.Key, Type: res.LinkType, To: to.Issue.Key}, nil
+}
+
+func (a *adapter) unlinkIssues(ctx context.Context, c call, in issuesLinkArgs) (any, error) {
+	if (in.LinkID == "") == (in.To == "" && in.Type == "") {
+		return nil, badArguments("give linkId, or type and to")
+	}
+	from, err := a.issueByKey(ctx, c, in.OrgID, in.Key)
+	if err != nil {
+		return nil, err
+	}
+	payload := map[string]any{"orgId": in.OrgID, "issueId": from.Issue.ID}
+	out := issuesLink{LinkID: in.LinkID, Key: from.Issue.Key, Type: in.Type, To: in.To}
+	if in.LinkID != "" {
+		payload["linkId"] = in.LinkID
+		// Name the link being removed: how it reads from this issue, and the other issue.
+		l, ok, err := a.links.IssueLinks(ctx, c.token.Actor(c.client), in.OrgID, from.Issue.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range l.Typed {
+			if ok && t.LinkID == in.LinkID {
+				out.Type, out.To = t.Type, t.Issue.Key
+			}
+		}
+	} else {
+		if in.To == "" || in.Type == "" {
+			return nil, badArguments("give both type and to")
+		}
+		to, err := a.issueByKey(ctx, c, in.OrgID, in.To)
+		if err != nil {
+			return nil, err
+		}
+		payload["otherIssueId"], payload["type"] = to.Issue.ID, in.Type
+		out.To = to.Issue.Key
+	}
+	var res links.UnlinkResult
+	if err := a.dispatch(ctx, c, links.CmdUnlinkIssues, payload, &res); err != nil {
+		return nil, err
+	}
+	out.Removed = &res.Removed
+	return out, nil
+}
+
 func (a *adapter) addIssueTools(s *sdk.Server) {
 	orgID := required(text("orgId", "organization id, from org_list"))
 	projectID := required(text("projectId", "project id, from org_list"))
@@ -522,20 +639,23 @@ func (a *adapter) addIssueTools(s *sdk.Server) {
 	kind := text("type", "type name or id, from issue_list; by default the first type")
 	priority := enum("priority", "none, low, medium, high or urgent; by default none", issues.Priorities)
 	description := text("description", "Markdown")
+	parent := text("parent", "key of an issue of the same project to make this a sub-issue of, such as BLD-3")
 
 	add(s, "issue_list", "List issues", "List one project's issues, newest first, with the project's statuses, types, "+
 		"labels and members (the usernames its issues may be assigned to). "+
 		"Paginated by nextCursor.", reads,
 		[]param{orgID, projectID, text("cursor", "nextCursor of the previous page; omit for the first page")}, a.listIssues)
-	add(s, "issue_get", "Read an issue", "Read an issue by its key: its description as Markdown, revision, contentRevision "+
-		"and linked pages. If linkedPages is truncated, use issue_list_linked_pages for complete traversal.", reads, []param{orgID, key}, a.getIssue)
+	add(s, "issue_get", "Read an issue", "Read an issue by its key: its description as Markdown, revision, contentRevision, "+
+		"its parent and sub-issues (with their status), its typed links to other issues and its linked pages. If "+
+		"linkedPages is truncated, use issue_list_linked_pages for complete traversal.", reads, []param{orgID, key}, a.getIssue)
 	add(s, "issue_list_linked_pages", "List linked pages", "List linked pages in one direction, newest first. Follow nextCursor until absent. Link or page/workspace visibility changes may invalidate a cursor; restart without it.", reads,
 		[]param{orgID, key, required(text("direction", "incoming or outgoing")), text("cursor", "nextCursor from the previous page")}, a.listIssuePages)
 	add(s, "issue_create", "Create an issue", "Create an issue; the server assigns its key. "+markdownHelp, adds,
-		[]param{orgID, projectID, title, status, kind, priority, description,
+		[]param{orgID, projectID, title, status, kind, priority, description, parent,
 			text("issueId", "optional UUIDv7 for the new issue: repeating the call with it creates nothing new")},
 		a.createIssue)
-	item := []param{text("clientId", "your own name for the item, echoed in results and errors"), title, status, kind, priority, description}
+	item := []param{text("clientId", "your own name for the item, echoed in results and errors"), title, status, kind, priority, description,
+		text("parent", "key of an existing issue of the project to make this a sub-issue of (not another item of the batch)")}
 	add(s, "issue_create_many", "Create many issues", "Create up to 100 issues in one project at once. All are created or "+
 		"none: a refusal lists each refused item by index, with the valid statuses or types. Keys are returned in item "+
 		"order. Give a batchId: if the reply is lost, repeat the same call with it and nothing new is created. "+markdownHelp, adds,
@@ -628,6 +748,27 @@ func (a *adapter) addIssueTools(s *sdk.Server) {
 		}) (any, error) {
 			return a.issueCommand(ctx, c, issues.CmdSetDueDate, keyArgs{in.OrgID, in.Key}, map[string]any{"dueDate": in.DueDate})
 		})
+	add(s, "issue_set_parent", "Set an issue's parent", "Make an issue a sub-issue of another issue of the same project, "+
+		"by key, or a top-level issue again with an empty parent. The last write wins. A parent in another project is refused "+
+		"(parent_project), and so is the issue itself or one of its sub-issues at any depth (cycle).", changes,
+		[]param{orgID, key, required(text("parent", "the parent issue's key; empty for none"))},
+		func(ctx context.Context, c call, in struct {
+			OrgID  string `json:"orgId"`
+			Key    string `json:"key"`
+			Parent string `json:"parent"`
+		}) (any, error) {
+			return a.issueCommand(ctx, c, issues.CmdSetParent, keyArgs{in.OrgID, in.Key}, map[string]any{"parent": in.Parent})
+		})
+	linkType := enum("type", "blocks, duplicates or relates: key blocks to, key duplicates to, key relates to to", links.LinkTypes)
+	add(s, "issue_link", "Link two issues", "Link an issue to another issue with a type: blocks, duplicates or relates. "+
+		"The other issue shows the inverse (is blocked by, is duplicated by, relates to). A self link is refused (self), "+
+		"and so is a second link of the same type between the two issues (link_taken; either direction for relates).", adds,
+		[]param{orgID, key, required(linkType), required(text("to", "the other issue's key"))}, a.linkIssues)
+	add(s, "issue_unlink", "Unlink two issues", "Remove a typed link of an issue: by its linkId (from issue_get), or by "+
+		"type and the other issue's key as key type to. Removing a link that does not exist changes nothing.", changes,
+		[]param{orgID, key, text("linkId", "the link's id, from issue_get's links"),
+			enum("type", "blocks, duplicates or relates, with to", links.LinkTypes), text("to", "the other issue's key, with type")},
+		a.unlinkIssues)
 	add(s, "issue_update_description", "Update an issue's description", "Replace an issue's whole description with Markdown. "+
 		"Read the issue first and send its contentRevision: if it changed since, the answer is stale_revision with the "+
 		"latest contentRevision and markdown. "+markdownHelp, changes,

@@ -22,8 +22,8 @@ const fixture = vi.hoisted(() => {
 })
 
 vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: { id: 'i1', projectId: 'p1' }, isPending: false, isFetching: false, isError: false, refetch: vi.fn() }) }))
-vi.mock('@tanstack/react-router', () => ({ useNavigate: () => fixture.navigate }))
-vi.mock('../../data/access', () => ({ useCanDecided: () => true }))
+vi.mock('@tanstack/react-router', () => ({ useNavigate: () => fixture.navigate, useRouterState: () => undefined }))
+vi.mock('../../data/access', () => ({ useCan: () => false, useCanDecided: () => true }))
 vi.mock('../../data/issuesHooks', () => ({
   useIssues: () => fixture.issues,
   useIssuesVersion: () => 0,
@@ -45,6 +45,8 @@ vi.mock('../edit/EditButton', () => ({ EditButton: () => null }))
 vi.mock('../edit/ItemTitle', () => ({ ItemTitle: () => <h1>First</h1> }))
 vi.mock('../links/editorLinks', () => ({ useEditorLinksFor: () => ({}) }))
 vi.mock('../links/LinkedPages', () => ({ LinkedPages: () => null }))
+vi.mock('./SubIssues', () => ({ SubIssues: () => null }))
+vi.mock('./IssueLinks', () => ({ IssueLinks: () => null }))
 vi.mock('../meta/ItemMeta', () => ({ ItemMeta: () => null }))
 vi.mock('../../editor/Editor', () => ({ NucleusEditor: () => null }))
 vi.mock('./status', () => ({ changeStatus: vi.fn(), useCelebrating: () => false }))

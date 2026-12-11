@@ -9,10 +9,12 @@ import { queryOptions, type QueryClient } from '@tanstack/react-query'
 import type { Doc } from '../editor/schema/model'
 import {
   ApiError,
+  command,
   getIssueByKey,
   getIssues,
   getProjects,
   newId,
+  type IssueBriefJSON,
   type IssueJSON,
   type Priority,
   type SavedJSON,
@@ -31,7 +33,7 @@ import { boundedStorage, type CommandQueue } from './queue'
 // ---- rows and keys ----------------------------------------------------------
 
 /** The issue fields a field command changes. */
-export type IssueField = 'status' | 'type' | 'priority' | 'title' | 'assignee' | 'labels' | 'dueDate'
+export type IssueField = 'status' | 'type' | 'priority' | 'title' | 'assignee' | 'labels' | 'dueDate' | 'parent'
 
 type RowState = { pending?: boolean; failed?: string; commandId?: string }
 
@@ -48,7 +50,8 @@ export type IssueDetail = { description: Doc; contentRevision: number }
 /** A list holds ordered ids only (AD-16). */
 export type IdList = { ids: string[]; loaded?: boolean; pagesLoaded?: number; nextCursor?: string; loadingMore?: boolean; loadError?: string }
 
-export type IssueRef = { id: string; projectId: string }
+/** What the issue view read says about an issue: its ids, and its parent and live sub-issues as the server knows them (BEN-43). */
+export type IssueRef = { id: string; projectId: string; parent?: IssueBriefJSON | null; subIssues?: IssueBriefJSON[] }
 
 export const issuesKeys = {
   all: (orgId: string) => ['issues', orgId] as const,
@@ -141,14 +144,19 @@ export function issuesErrorCopy(err: { code: string; details?: Record<string, un
       if (reason === 'assignee') return 'That person isn’t a member of this project.'
       if (reason === 'label' || reason === 'labels') return 'That label isn’t one of this project’s.'
       if (reason === 'due_date') return 'Use a real date.'
+      if (reason === 'cycle') return 'An issue can’t be the parent of itself or of an issue above it.'
+      if (reason === 'parent_project') return 'The parent must be an issue of this project.'
+      if (reason === 'sub_issues') return 'This issue has sub-issues: choose what happens to them.'
       if (reason === 'prefix_invalid') return 'Use 2–10 letters A–Z and digits, starting with a letter.'
       if (typeof reason === 'string' && reason.startsWith('title_')) return 'Titles need 1–50 characters.'
       if (typeof reason === 'string' && reason.startsWith('name_')) return 'Names need 1–200 characters.'
       if (reason === 'content') return 'This description has content that can’t be saved.'
       return 'That change isn’t valid.'
     case 'not_found':
+      if (reason === 'parent') return 'That parent issue isn’t there any more.'
       return 'Not found or no access.'
     case 'forbidden':
+      if (reason === 'sub_issues') return 'Some sub-issues were created by someone else: only an admin can trash them with it.'
       return 'You don’t have access to change this.'
     case 'too_large':
       return 'This description is too large to save.'
@@ -170,7 +178,7 @@ export type StaleDescription = { latest: Doc; latestRevision: number; local: Doc
 export const ISSUE_CONFLICT = 'issue:'
 
 type CreateProjectP = { orgId: string; projectId: string; workspaceId: string; name: string; keyPrefix: string }
-type CreateIssueP = { orgId: string; issueId: string; projectId: string; title: string }
+type CreateIssueP = { orgId: string; issueId: string; projectId: string; title: string; parent?: string }
 type SetStatusP = { orgId: string; issueId: string; statusId: string }
 type SetTypeP = { orgId: string; issueId: string; typeId: string }
 type SetPriorityP = { orgId: string; issueId: string; priority: Priority }
@@ -178,6 +186,9 @@ type SetTitleP = { orgId: string; issueId: string; title: string }
 type SetAssigneeP = { orgId: string; issueId: string; assigneeId: string }
 type ChangeLabelsP = { orgId: string; issueId: string; add: string[]; remove: string[] }
 type SetDueDateP = { orgId: string; issueId: string; dueDate: string }
+type SetParentP = { orgId: string; issueId: string; parentId: string }
+/** What history.TrashItem answers for an issue: every issue trashed, and the sub-issues a detach left without a parent. */
+export type IssueTrashed = { trashUnitId: string; items: { kind: string; id: string }[]; detached?: { kind: string; id: string }[] }
 type DescriptionP = { orgId: string; issueId: string; content: Doc }
 type ProjectResult = ProjectJSON & { statuses: StatusJSON[]; types: IssueTypeJSON[] }
 
@@ -475,7 +486,7 @@ export class IssuesData {
         } else {
           this.readDescription(row.id, detailKey, { description: description as Doc, contentRevision: row.contentRevision })
         }
-        return { id: row.id, projectId: row.projectId }
+        return { id: row.id, projectId: row.projectId, parent: v.parent ?? null, subIssues: v.subIssues ?? [] }
       },
       staleTime: 30_000,
       retry: (n, err) => !(err instanceof ApiError && err.status > 0 && err.status < 500) && n < 1,
@@ -682,18 +693,43 @@ export class IssuesData {
     this.projectWaiters.delete(projectId)
   }
 
-  /** Quick-add: the issue shows at once with a pending key; returns its id. */
-  createIssue(orgId: string, projectId: string, title: string) {
+  /** Quick-add: the issue shows at once with a pending key; returns its id. With parentId, a sub-issue of that issue (BEN-43). */
+  createIssue(orgId: string, projectId: string, title: string, parentId?: string) {
     const issueId = newId()
     this.queue.enqueue({
       orgId,
       name: 'issues.CreateIssue',
       target: issueId,
-      deps: [projectId],
+      deps: parentId ? [projectId, parentId] : [projectId],
       create: true,
-      payload: { orgId, issueId, projectId, title: title.trim() } satisfies CreateIssueP,
+      payload: { orgId, issueId, projectId, title: title.trim(), ...(parentId ? { parent: parentId } : {}) } satisfies CreateIssueP,
     })
     return issueId
+  }
+
+  /** Makes the issue a sub-issue of parentId ('' makes it top-level again). */
+  setParent(orgId: string, issueId: string, parentId: string) {
+    this.queue.enqueue({ orgId, name: 'issues.SetParent', target: issueId, payload: { orgId, issueId, parentId } satisfies SetParentP })
+  }
+
+  /**
+   * history.TrashItem on an issue (AD-28): with sub-issues, `subIssues`
+   * says whether they go too or stay without a parent. Not queued: the
+   * answer (or refusal) is shown in place. The rows leave the list at once.
+   */
+  async trashIssue(orgId: string, issueId: string, subIssues?: 'trash' | 'detach'): Promise<IssueTrashed> {
+    const projectId = this.issue(orgId, issueId)?.projectId
+    const res = await command<IssueTrashed>('history.TrashItem', { orgId, itemKind: 'issue', itemId: issueId, ...(subIssues ? { subIssues } : {}) })
+    const gone = new Set(res.result.items.map((i) => i.id))
+    for (const d of res.result.detached ?? []) this.patchIssue(orgId, d.id, { parentId: '' })
+    if (projectId) this.patchList(orgId, projectId, (ids) => ids.filter((id) => !gone.has(id)))
+    for (const id of gone) {
+      const key = this.issue(orgId, id)?.key
+      if (key) this.qc.removeQueries({ queryKey: issuesKeys.issueKey(orgId, key), exact: true })
+    }
+    void this.qc.invalidateQueries({ queryKey: ['links', orgId] })
+    this.notify()
+    return res.result
   }
 
   setStatus(orgId: string, issueId: string, statusId: string) {
@@ -796,6 +832,7 @@ export class IssuesData {
             statusId: status,
             typeId: type,
             priority: 'none',
+            parentId: p.parent ?? '',
             revision: 0,
             contentRevision: 0,
             updatedAt: now,
@@ -902,6 +939,12 @@ export class IssuesData {
       'dueDate',
       (r) => ({ dueDate: r.dueDate ?? '' }),
       (p) => ({ dueDate: p.dueDate }),
+    )
+    field<SetParentP>(
+      'issues.SetParent',
+      'parent',
+      (r) => ({ parentId: r.parentId ?? '' }),
+      (p) => ({ parentId: p.parentId }),
     )
     field<SetTitleP>(
       'issues.SetTitle',

@@ -711,6 +711,18 @@ func commandCases() map[string]cmdCase {
 		}},
 
 		// Links: Editor on the issue and on the page.
+		issues.CmdSetParent: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			id, _ := f.newIssue()
+			return orgPayload(f, map[string]any{"issueId": id, "parentId": f.issue})
+		}},
+		links.CmdLinkIssues: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			id, _ := f.newIssue()
+			return orgPayload(f, map[string]any{"fromIssueId": f.issue, "toIssueId": id, "type": "blocks", "linkId": uuid.NewV7().String()})
+		}},
+		links.CmdUnlinkIssues: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			id, _ := f.newIssue()
+			return orgPayload(f, map[string]any{"issueId": f.issue, "otherIssueId": id, "type": "relates"})
+		}},
 		links.CmdLinkIssuePage: {on: onPair, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"issueId": f.issue, "pageId": f.page2, "linkId": uuid.NewV7().String()})
 		}},
@@ -971,6 +983,15 @@ func toolCases() map[string]toolCase {
 		}},
 		"issue_unlink_page": {on: onPair, command: links.CmdUnlinkIssuePage, args: func(f *fixture, _ *actor) map[string]any {
 			return k(f, map[string]any{"key": f.issueKey, "pageId": f.page2})
+		}},
+		"issue_set_parent": {on: onProject, command: issues.CmdSetParent, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"key": key(f), "parent": f.issueKey})
+		}},
+		"issue_link": {on: onProject, command: links.CmdLinkIssues, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"key": f.issueKey, "type": "relates", "to": key(f)})
+		}},
+		"issue_unlink": {on: onProject, command: links.CmdUnlinkIssues, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"key": f.issueKey, "type": "blocks", "to": key(f)})
 		}},
 		"issue_trash": {on: onProject, command: history.CmdTrashItem, args: func(f *fixture, _ *actor) map[string]any {
 			return k(f, map[string]any{"key": key(f)})

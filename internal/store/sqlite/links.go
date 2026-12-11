@@ -38,13 +38,18 @@ type linksSQL struct {
 var _ links.Port = linksSQL{}
 
 const linkCols = `link_id, origin, source_kind, source_id, COALESCE(source_block_id, ''), target_kind, target_id,
-	COALESCE(target_block_id, ''), created_by, created_at`
+	COALESCE(target_block_id, ''), COALESCE(link_type, ''), created_by, created_at`
+
+// contentLinkCols is linkCols for content links, which never have a type:
+// it also reads a file older than link_type (the backfill of migration 5).
+const contentLinkCols = `link_id, origin, source_kind, source_id, COALESCE(source_block_id, ''), target_kind, target_id,
+	COALESCE(target_block_id, ''), '', created_by, created_at`
 
 func scanLink(sc interface{ Scan(...any) error }) (links.Link, error) {
 	var l links.Link
 	var created string
 	if err := sc.Scan(&l.ID, &l.Origin, &l.SourceKind, &l.SourceID, &l.SourceBlockID, &l.TargetKind, &l.TargetID,
-		&l.TargetBlockID, &l.CreatedBy, &created); err != nil {
+		&l.TargetBlockID, &l.LinkType, &l.CreatedBy, &created); err != nil {
 		return l, err
 	}
 	var err error
@@ -85,7 +90,7 @@ func nullable(s string) any {
 }
 
 func (p linksSQL) ContentLinks(ctx context.Context, sourceKind, sourceID string) ([]links.Link, error) {
-	return readLinks(ctx, p.q, `SELECT `+linkCols+` FROM link
+	return readLinks(ctx, p.q, `SELECT `+contentLinkCols+` FROM link
 		WHERE org_id = ? AND origin = 'content' AND source_kind = ? AND source_id = ?`, p.orgID, sourceKind, sourceID)
 }
 
@@ -108,12 +113,19 @@ func (p linksSQL) PageContent(ctx context.Context, pageID string) (json.RawMessa
 }
 
 func (p linksSQL) InsertLink(ctx context.Context, l links.Link) error {
+	// Only a typed link names link_type, so the migration-5 backfill still
+	// inserts into a file older than the column.
+	cols, marks := `created_by, created_at`, `?, ?`
+	args := []any{p.orgID, l.ID, l.Origin, l.SourceKind, l.SourceID, nullable(l.SourceBlockID), l.TargetKind, l.TargetID,
+		nullable(l.TargetBlockID), l.CreatedBy, fmtTime(l.CreatedAt)}
+	if l.LinkType != "" {
+		cols, marks = cols+`, link_type`, marks+`, ?`
+		args = append(args, l.LinkType)
+	}
 	_, err := p.q.ExecContext(ctx,
 		`INSERT INTO link (org_id, link_id, origin, source_kind, source_id, source_block_id, target_kind, target_id,
-		                   target_block_id, created_by, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		p.orgID, l.ID, l.Origin, l.SourceKind, l.SourceID, nullable(l.SourceBlockID), l.TargetKind, l.TargetID,
-		nullable(l.TargetBlockID), l.CreatedBy, fmtTime(l.CreatedAt))
+		                   target_block_id, `+cols+`)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, `+marks+`)`, args...)
 	var se *msqlite.Error
 	if err == nil || !errors.As(err, &se) ||
 		(se.Code() != sqlite3.SQLITE_CONSTRAINT_UNIQUE && se.Code() != sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY) {
@@ -171,6 +183,11 @@ func (p linksSQL) ItemLive(ctx context.Context, kind, id string) (bool, error) {
 func (p linksSQL) Explicit(ctx context.Context, issueID, pageID string) (links.Link, bool, error) {
 	return readLink(ctx, p.q, `org_id = ? AND origin = 'explicit' AND source_kind = 'issue' AND source_id = ?
 		AND target_kind = 'page' AND target_id = ?`, p.orgID, issueID, pageID)
+}
+
+func (p linksSQL) TypedLink(ctx context.Context, sourceID, targetID, linkType string) (links.Link, bool, error) {
+	return readLink(ctx, p.q, `org_id = ? AND origin = 'explicit' AND source_kind = 'issue' AND source_id = ?
+		AND target_kind = 'issue' AND target_id = ? AND link_type = ?`, p.orgID, sourceID, targetID, linkType)
 }
 
 func (p linksSQL) LinkByID(ctx context.Context, id string) (links.Link, bool, error) {
@@ -258,6 +275,7 @@ func (s LinksStore) Incoming(ctx context.Context, orgID, kind, id string, limit 
 	err = s.read(ctx, orgID, func(q Querier) error {
 		out, err = readGroups(ctx, q, `SELECT l.source_kind, l.source_id, '', `+groupCols+` FROM link l
 			WHERE l.org_id = ? AND l.target_kind = ? AND l.target_id = ? AND l.source_id <> ?
+			  AND l.link_type IS NULL -- typed issue links are read on their own (TypedLinks)
 			  AND `+liveEnd("l.source_kind", "l.source_id")+`
 			GROUP BY l.source_kind, l.source_id
 			ORDER BY MIN(l.created_at) DESC, l.source_id DESC LIMIT ?`,
@@ -271,6 +289,7 @@ func (s LinksStore) Outgoing(ctx context.Context, orgID, kind, id string, limit 
 	err = s.read(ctx, orgID, func(q Querier) error {
 		out, err = readGroups(ctx, q, `SELECT l.target_kind, l.target_id, COALESCE(l.target_block_id, ''), `+groupCols+` FROM link l
 			WHERE l.org_id = ? AND l.source_kind = ? AND l.source_id = ? AND l.target_id <> ?
+			  AND l.link_type IS NULL -- typed issue links are read on their own (TypedLinks)
 			  AND `+liveEnd("l.target_kind", "l.target_id")+`
 			GROUP BY l.target_kind, l.target_id, COALESCE(l.target_block_id, '')
 			ORDER BY MIN(l.created_at) DESC, l.target_id DESC LIMIT ?`,
@@ -513,6 +532,18 @@ func (s LinksStore) Issues(ctx context.Context, orgID string, ids []string) ([]l
 			out = append(out, is)
 		}
 		return rows.Err()
+	})
+	return out, err
+}
+
+func (s LinksStore) TypedLinks(ctx context.Context, orgID, issueID string, limit int) (out []links.Link, err error) {
+	err = s.read(ctx, orgID, func(q Querier) error {
+		out, err = readLinks(ctx, q, `SELECT `+linkCols+` FROM link l
+			WHERE l.org_id = ? AND l.link_type IS NOT NULL AND l.source_kind = 'issue' AND l.target_kind = 'issue'
+			  AND ((l.source_id = ? AND EXISTS (SELECT 1 `+liveIssueFrom+` AND i.issue_id = l.target_id))
+			    OR (l.target_id = ? AND EXISTS (SELECT 1 `+liveIssueFrom+` AND i.issue_id = l.source_id)))
+			ORDER BY l.created_at, l.link_id LIMIT ?`, orgID, issueID, orgID, issueID, orgID, limit)
+		return err
 	})
 	return out, err
 }

@@ -3,14 +3,14 @@ title: 'Sub-issues and typed issue links (tasks 24–25)'
 type: feature
 ticket: 'BEN-43'
 created: '2026-12-11'
-status: ready-for-dev
-baseline_revision: ''
+status: built
+baseline_revision: 'a28a7f41299b9b35bc56b30b53f04c5f187b3c3c'
 route: full
 route_source: auto
 risk: medium
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context:
   - _bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/EXPERIENCE.md
@@ -75,19 +75,19 @@ context:
 - `internal/adapter/mcp/issues.go` (+ links tools file) -- `issue_set_parent` (parent key or empty), `issue_link` (from key, type, to key), `issue_unlink` (link id or same triple); `issue_get` returns `parent`, `subIssues`, `links`; `issue_create(_many)` `parent`; `issue_trash` passes `subIssues`.
 - Matrix/tool tests in `internal/adapter/mcp`.
 - `web/src/data/client.ts`, `issues.ts` -- types; `setParent`; sub-issue create with parent; link/unlink via commands; query for typed links (`/issues/{id}/links` already exists — extend).
-- `web/src/features/issues/IssueScreen.tsx` -- sidebar Parent (after Due date) using FilterPicker of the project's issues (excluding self and descendants known), cycle refusal shown in place; Sub-issues section under the description (status icon, key, title, add-sub-issue inline input); Links section (grouped by type, add: type select + issue search by key or title, remove ×). Back from a sub-issue goes to its parent, one level per press (route state `from`).
+- `web/src/features/issues/IssueScreen.tsx` -- sidebar Parent (after Due date) using FilterPicker of the project's issues (excluding self and descendants known), cycle refusal shown in place; Sub-issues section under the description (status icon, key, title, add-sub-issue inline input); Links section (grouped by type, add: type select + issue search by key or title, remove ×). Back from a sub-issue goes to its parent, one level per press (route state `issueTrail`: the keys walked through Sub-issues).
 - Trash dialog on the issue (if an issue trash action exists in UI; otherwise via the MCP path only) — check `web/src` for an issue trash control; if none exists, add "Move to trash" in the issue's ⋯ with the sub-issues question (Yes offered to non-Admin only when they created the whole set).
 - `web/e2e/subissues-links.spec.ts`; docs: EXPERIENCE Issue view, PRD FR-42/43 Built notes, ARCHITECTURE-SPINE AD-28/29 Built notes, README tools.
 
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] migration + store
-- [ ] issues: parent command, create with parent, trash stamping, versions, reader; unit tests per matrix row
-- [ ] links: typed commands, reader, tests
-- [ ] activity + MCP tools + tests
-- [ ] web data + IssueScreen sections + parent picker + trash choice + back-to-parent
-- [ ] e2e + docs
+- [x] migration + store
+- [x] issues: parent command, create with parent, trash stamping, versions, reader; unit tests per matrix row
+- [x] links: typed commands, reader, tests
+- [x] activity + MCP tools + tests
+- [x] web data + IssueScreen sections + parent picker + trash choice + back-to-parent
+- [x] e2e + docs
 
 **Acceptance Criteria:**
 - WHEN an agent creates issues with `parent`, reading the parent shall list them with their status.
@@ -104,3 +104,17 @@ context:
 - `go test ./internal/...` -- pass
 - `cd web && npx vitest run` -- pass
 - `scripts/dev.sh e2e web/e2e/subissues-links.spec.ts` -- pass
+
+## Review Triage Log
+
+Pass 1 (quick): high 1, medium 3, low 3, false 0. All routed to patch (localized fixes inside the change).
+
+| Finding | Verdict | Route | Evidence |
+|---|---|---|---|
+| Web hierarchy and trash descendants from the paginated list cache | high | patch | `IssueViewJSON.parent/subIssues` unused; trash dialog hides the choice when the cache lacks children, server refuses `sub_issues` |
+| Detach leaves no version or activity on sub-issues | medium | patch | Activity records only the primary item for TrashItem; record versions only the root |
+| Typed links share `Truncated` and the page groups' MaxLinks | medium | patch | `typed` sets IssueLinks.Truncated read as linkedPages.truncated |
+| DESIGN.md lacks Links section and trash dialog | medium | patch | DESIGN Issue view → Main lists Sub-issues, Linked pages, Activity only |
+| Reverse-link refusal names the viewed issue | low | patch | rejectTyped names toIssueId, the viewed issue for reverse relations |
+| Trash-all rule skips the root's creator | low | patch | PRD FR-42: "created every issue in the set" |
+| issue_unlink by linkId returns empty type/to | low | patch | out.To/out.Type copied from empty input |

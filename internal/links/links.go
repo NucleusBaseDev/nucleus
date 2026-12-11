@@ -1,6 +1,7 @@
 // Package links owns the one link table (AD-29, CAP-8): content links
 // derived from the inline references in page content and issue
-// descriptions, and explicit issue→page links made by link commands.
+// descriptions, explicit issue→page links made by link commands, and typed
+// issue→issue links (blocks, duplicates, relates; FR-43).
 //
 // Content links are replaced only by ReplaceDerived, which runs inside the
 // content write as the pipeline's derived-data step for "page" and "issue"
@@ -23,7 +24,39 @@ import (
 const (
 	CmdLinkIssuePage   = "links.LinkIssuePage"
 	CmdUnlinkIssuePage = "links.UnlinkIssuePage"
+	// CmdLinkIssues and CmdUnlinkIssues make and remove typed issue→issue
+	// links (FR-43, BEN-44).
+	CmdLinkIssues   = "links.LinkIssues"
+	CmdUnlinkIssues = "links.UnlinkIssues"
 )
+
+// Typed link types, as stored (AD-29): blocks and duplicates in the
+// direction given, relates from the lower issue id to the higher.
+const (
+	TypeBlocks     = "blocks"
+	TypeDuplicates = "duplicates"
+	TypeRelates    = "relates"
+)
+
+// LinkTypes lists the typed link types.
+var LinkTypes = []string{TypeBlocks, TypeDuplicates, TypeRelates}
+
+// Seen is how a typed link reads from one of its ends: the source of a
+// blocks link "blocks", its target "is blocked by"; relates reads
+// "relates to" at both ends.
+func Seen(linkType string, fromSource bool) string {
+	switch {
+	case linkType == TypeRelates:
+		return "relates to"
+	case fromSource:
+		return linkType
+	case linkType == TypeBlocks:
+		return "is blocked by"
+	case linkType == TypeDuplicates:
+		return "is duplicated by"
+	}
+	return linkType
+}
 
 // Item kinds a link joins (pipeline.ItemRef.Kind, access.Target.Kind).
 const (
@@ -44,16 +77,18 @@ const MaxLinks = 1000
 // source tree holding the reference; a section link names the target's
 // heading block.
 type Link struct {
-	ID            string    `json:"id"`
-	Origin        string    `json:"origin"`
-	SourceKind    string    `json:"sourceKind"`
-	SourceID      string    `json:"sourceId"`
-	SourceBlockID string    `json:"sourceBlockId,omitempty"`
-	TargetKind    string    `json:"targetKind"`
-	TargetID      string    `json:"targetId"`
-	TargetBlockID string    `json:"targetBlockId,omitempty"`
-	CreatedBy     string    `json:"createdBy"`
-	CreatedAt     time.Time `json:"createdAt"`
+	ID            string `json:"id"`
+	Origin        string `json:"origin"`
+	SourceKind    string `json:"sourceKind"`
+	SourceID      string `json:"sourceId"`
+	SourceBlockID string `json:"sourceBlockId,omitempty"`
+	TargetKind    string `json:"targetKind"`
+	TargetID      string `json:"targetId"`
+	TargetBlockID string `json:"targetBlockId,omitempty"`
+	// LinkType is a typed issue link's type; "" for every other link.
+	LinkType  string    `json:"linkType,omitempty"`
+	CreatedBy string    `json:"createdBy"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // PortLinks is the pipeline.Tx.Port key of Port.
@@ -85,6 +120,8 @@ type Port interface {
 	// DeleteExplicit removes the explicit link of an issue to a page and
 	// returns it.
 	DeleteExplicit(ctx context.Context, issueID, pageID string) (Link, bool, error)
+	// TypedLink reads the typed link of the type from source to target.
+	TypedLink(ctx context.Context, sourceID, targetID, linkType string) (Link, bool, error)
 }
 
 // PageSummary is a page as link lists and the title index show it. Path is
@@ -161,4 +198,7 @@ type Store interface {
 	Issues(ctx context.Context, orgID string, ids []string) ([]IssueSummary, error)
 	// Projects lists the live projects.
 	Projects(ctx context.Context, orgID string) ([]ProjectSummary, error)
+	// TypedLinks lists the typed links with the issue at either end whose
+	// other end is live, oldest first, at most limit.
+	TypedLinks(ctx context.Context, orgID, issueID string, limit int) ([]Link, error)
 }

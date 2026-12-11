@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
-import { ApiError, type IssueLinksJSON, type IssueTitleJSON, type PageSummaryJSON, type TitlesJSON } from './client'
+import { ApiError, type IssueLinksJSON, type IssueSummaryJSON, type IssueTitleJSON, type PageSummaryJSON, type TitlesJSON, type TypedLinkJSON } from './client'
 import { KbData } from './kb'
 import { filterIssues, filterPages, linksKeys, sortByLinked, treeHeadings, withExplicit, withoutExplicit } from './links'
 import { MemoryOutbox } from './outbox'
@@ -190,5 +190,62 @@ describe('links data layer', () => {
     s.calls[2].resolve({ id: ISSUE, statusId: 'st-done', revision: 4 })
     await tick()
     expect(s.qc.getQueryState(page9)?.isInvalidated).toBe(true)
+  })
+})
+
+describe('typed links between issues (FR-43)', () => {
+  const OTHER = '0198c9a0-0000-7000-8000-0000000000b2'
+  const brief = (id: string, key: string): IssueSummaryJSON => ({ id, key, title: key, projectId: 'p', projectName: 'P', status: { id: 's', name: 'Todo', category: 'unstarted' } })
+  const empty = (id: string): IssueLinksJSON => ({ issueId: id, outgoing: [], incoming: [], typed: [] })
+
+  it('shows a link at once on both issues, with the inverse words on the other, and refreshes both when acknowledged', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    const here = linksKeys.issueLinks(ORG, ISSUE)
+    const there = linksKeys.issueLinks(ORG, OTHER)
+    s.qc.setQueryData(here, empty(ISSUE))
+    s.qc.setQueryData(there, empty(OTHER))
+    s.links.linkIssues(ORG, brief(ISSUE, 'A-1'), brief(OTHER, 'A-2'), 'blocks')
+    expect(s.qc.getQueryData<IssueLinksJSON>(here)?.typed?.map((l) => [l.type, l.issue.key])).toEqual([['blocks', 'A-2']])
+    expect(s.qc.getQueryData<IssueLinksJSON>(there)?.typed?.map((l) => [l.type, l.issue.key])).toEqual([['is blocked by', 'A-1']])
+    await tick()
+    expect(s.calls[0].name).toBe('links.LinkIssues')
+    expect(s.calls[0].payload).toMatchObject({ orgId: ORG, fromIssueId: ISSUE, toIssueId: OTHER, type: 'blocks' })
+    s.calls[0].resolve({ id: s.calls[0].payload.linkId })
+    await tick()
+    expect(s.qc.getQueryState(here)?.isInvalidated).toBe(true)
+    expect(s.qc.getQueryState(there)?.isInvalidated).toBe(true)
+  })
+
+  it('rolls a refused link back on both issues and says why', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.qc.setQueryData(linksKeys.issueLinks(ORG, ISSUE), empty(ISSUE))
+    s.qc.setQueryData(linksKeys.issueLinks(ORG, OTHER), empty(OTHER))
+    s.links.linkIssues(ORG, brief(ISSUE, 'A-1'), brief(OTHER, 'A-2'), 'relates')
+    await tick()
+    s.calls[0].reject(new ApiError(409, 'conflict', 'taken', { reason: 'link_taken' }))
+    await tick()
+    expect(s.qc.getQueryData<IssueLinksJSON>(linksKeys.issueLinks(ORG, ISSUE))?.typed).toEqual([])
+    expect(s.qc.getQueryData<IssueLinksJSON>(linksKeys.issueLinks(ORG, OTHER))?.typed).toEqual([])
+    expect(s.events).toEqual([
+      { kind: 'rejected', orgId: ORG, issueId: ISSUE, pageId: OTHER, name: 'A-2', issueName: 'A-1', message: 'Those issues are already linked that way.', unlink: false, typed: true },
+    ])
+  })
+
+  it('removes a link at once and puts it back when refused', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    const here = linksKeys.issueLinks(ORG, ISSUE)
+    const link: TypedLinkJSON = { linkId: 'l1', type: 'duplicates', linkType: 'duplicates', outgoing: true, issue: brief(OTHER, 'A-2'), linkedAt: '2026-11-01T00:00:00Z' }
+    s.qc.setQueryData<IssueLinksJSON>(here, { ...empty(ISSUE), typed: [link] })
+    s.links.unlinkIssues(ORG, ISSUE, link)
+    expect(s.qc.getQueryData<IssueLinksJSON>(here)?.typed).toEqual([])
+    await tick()
+    expect(s.calls[0].payload).toMatchObject({ orgId: ORG, issueId: ISSUE, linkId: 'l1' })
+    s.calls[0].reject(new ApiError(403, 'forbidden', 'no'))
+    await tick()
+    expect(s.qc.getQueryData<IssueLinksJSON>(here)?.typed).toEqual([link])
+    expect(s.events).toHaveLength(1)
   })
 })

@@ -22,11 +22,13 @@ export interface LinkPickerProps {
   initialQuery?: string
   /** Page mode: → on a page lists its headings and picks a section link. */
   sections?: boolean
-  /** Pages not to offer (already linked). */
+  /** Pages or issues not to offer (already linked, or the issue itself). */
   exclude?: Set<string>
   /** Page mode: only pages this accepts are offered (for example, pages the user may edit). */
   allow?: (pageId: string) => boolean
   onPick: (pick: LinkPick) => void
+  /** The picker's title, instead of "Link to issue" or "Link to page". */
+  heading?: string
   /** Esc closes with 'cancel' (focus goes back to the invoker); Tab or a click elsewhere with 'leave'. */
   onClose: (how: 'cancel' | 'leave') => void
   style?: CSSProperties
@@ -44,7 +46,7 @@ export interface LinkPickerProps {
  * struck. In the page picker, → on a page lists its headings (← back) and
  * Enter there picks a section link.
  */
-export function LinkPicker({ mode, links, initialQuery = '', sections = false, exclude, allow, onPick, onClose, style, className, pickerRef, ...rest }: LinkPickerProps) {
+export function LinkPicker({ mode, links, initialQuery = '', sections = false, exclude, allow, onPick, heading, onClose, style, className, pickerRef, ...rest }: LinkPickerProps) {
   const [query, setQuery] = useState(initialQuery)
   const [index, setIndex] = useState(0)
   const [headingsOf, setHeadingsOf] = useState<{ page: LinkPage; headings: LinkHeading[] | null; failed?: boolean } | null>(null)
@@ -74,7 +76,7 @@ export function LinkPicker({ mode, links, initialQuery = '', sections = false, e
     rows = (pages ?? []).filter((p) => !exclude?.has(p.id) && (!allow || allow(p.id))).map((p) => ({ kind: 'page', key: p.id, page: p }))
   } else {
     loading = !issues
-    rows = (issues ?? []).map((i) => ({ kind: 'issue', key: i.id, issue: i }))
+    rows = (issues ?? []).filter((i) => !exclude?.has(i.id)).map((i) => ({ kind: 'issue', key: i.id, issue: i }))
   }
   const at = rows.length ? Math.min(index, rows.length - 1) : -1
   const current = at >= 0 ? rows[at] : undefined
@@ -128,7 +130,7 @@ export function LinkPicker({ mode, links, initialQuery = '', sections = false, e
     }
   }
 
-  const title = headingsOf ? `Sections of ${headingsOf.page.name}` : mode === 'issue' ? 'Link to issue' : 'Link to page'
+  const title = headingsOf ? `Sections of ${headingsOf.page.name}` : heading ?? (mode === 'issue' ? 'Link to issue' : 'Link to page')
   const group = headingsOf ? 'Headings' : mode === 'issue' ? 'Issues' : 'Pages'
   const empty = loading
     ? 'Loading…'

@@ -232,6 +232,29 @@ describe('issues data layer', () => {
     expect(s.kb.queue.entries()).toHaveLength(0)
   })
 
+  it('adds a sub-issue under its parent at once and sends the parent (FR-42)', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.qc.setQueryData(issuesKeys.issueRow(ORG, 'i1'), issueJSON('i1', 1, 'Parent'))
+    const id = s.issues.createIssue(ORG, P, 'Child', 'i1')
+    expect(row(s, id)).toMatchObject({ title: 'Child', parentId: 'i1', pending: true })
+    await tick()
+    expect(s.calls[0]).toMatchObject({ name: 'issues.CreateIssue', payload: { issueId: id, parent: 'i1' } })
+  })
+
+  it('sets a parent at once and puts the old one back when refused as a cycle', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.qc.setQueryData(issuesKeys.issueRow(ORG, 'i1'), { ...issueJSON('i1', 1, 'A'), parentId: 'i0' })
+    s.issues.setParent(ORG, 'i1', 'i2')
+    expect(row(s, 'i1')?.parentId).toBe('i2')
+    await tick()
+    expect(s.calls[0]).toMatchObject({ name: 'issues.SetParent', payload: { orgId: ORG, issueId: 'i1', parentId: 'i2' } })
+    s.calls[0].reject(new ApiError(422, 'validation', 'cycle', { reason: 'cycle' }))
+    await tick()
+    expect(row(s, 'i1')?.parentId).toBe('i0')
+  })
+
   it('keeps keys in server order for creates in flight together', async () => {
     const s = setup()
     await s.kb.start('u')

@@ -2,6 +2,7 @@ package history
 
 import (
 	"context"
+	"slices"
 	"uuid"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
@@ -33,6 +34,8 @@ type TrashItem struct {
 	unitID   string
 	affected []pipeline.ItemRef
 	before   *pipeline.Snapshot
+	// detached are the sub-issues a "detach" trash cleared, with their state before.
+	detached map[pipeline.ItemRef]pipeline.Snapshot
 }
 
 func (c *TrashItem) Action() string         { return CmdTrashItem }
@@ -53,6 +56,8 @@ func (c *TrashItem) AuditDetails() map[string]any {
 type Trashed struct {
 	TrashUnitID string             `json:"trashUnitId"`
 	Items       []pipeline.ItemRef `json:"items"`
+	// Detached are the sub-issues a "detach" trash left without a parent.
+	Detached []pipeline.ItemRef `json:"detached,omitempty"`
 }
 
 func (c *TrashItem) root() pipeline.ItemRef { return pipeline.ItemRef{Kind: c.ItemKind, ID: c.ItemID} }
@@ -75,12 +80,16 @@ func (c *TrashItem) capture(ctx context.Context, tx pipeline.Tx) error {
 // record stores the root's pre-trash state as a version by the actor: an
 // agent's trash is an agent version, a user's a saved one.
 func (c *TrashItem) record(ctx context.Context, p Port, a access.Actor, item pipeline.ItemRef) (Version, error) {
-	if item != c.root() || c.before == nil {
-		return Version{}, nil
-	}
 	kind := KindSave
 	if agent(a) {
 		kind = KindAgent
+	}
+	// A detached sub-issue keeps its state from before its parent was cleared.
+	if snap, ok := c.detached[item]; ok {
+		return insert(ctx, p, a, item, kind, a.UserID, a.Label(), snap)
+	}
+	if item != c.root() || c.before == nil {
+		return Version{}, nil
 	}
 	return insert(ctx, p, a, item, kind, a.UserID, a.Label(), *c.before)
 }
@@ -115,6 +124,15 @@ func trashItem(ctx context.Context, tx pipeline.Tx, a access.Actor, c *TrashItem
 	}); err != nil {
 		return nil, err
 	}
-	c.affected = res.Items
-	return Trashed{TrashUnitID: c.unitID, Items: res.Items}, nil
+	// Detached sub-issues changed too: they are affected, not trashed.
+	c.affected = append(slices.Clone(res.Items), res.Changed...)
+	for i, it := range res.Changed {
+		if i < len(res.ChangedBefore) {
+			if c.detached == nil {
+				c.detached = map[pipeline.ItemRef]pipeline.Snapshot{}
+			}
+			c.detached[it] = res.ChangedBefore[i]
+		}
+	}
+	return Trashed{TrashUnitID: c.unitID, Items: res.Items, Detached: res.Changed}, nil
 }

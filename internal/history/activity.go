@@ -127,12 +127,15 @@ var changedFields = map[string][]string{
 	"issues.SetAssignee":              {"assignee"},
 	"issues.ChangeLabels":             {"labels"},
 	"issues.SetDueDate":               {"dueDate"},
+	"issues.SetParent":                {"parent"},
 	"issues.SetTitle":                 {"title"},
 	"issues.UpdateDescription":        {"description"},
 	"issues.UpdateDescriptionSection": {"description"},
 	"issues.CheckCriteria":            {"description"},
 	"links.LinkIssuePage":             {"links"},
 	"links.UnlinkIssuePage":           {"links"},
+	"links.LinkIssues":                {"links"},
+	"links.UnlinkIssues":              {"links"},
 	CmdRestoreVersion:                 {"version"},
 	"issues.CreateProject":            {"name"},
 	"issues.CreateStatus":             {"statuses"},
@@ -147,6 +150,10 @@ var changedFields = map[string][]string{
 	"issues.RenameLabel":              {"labels"},
 	"issues.DeleteLabel":              {"labels"},
 }
+
+// eachIssue are the commands that write one row per issue they change: a
+// typed link changes both issues, and each issue's history shows it.
+var eachIssue = map[string]bool{"links.LinkIssues": true, "links.UnlinkIssues": true}
 
 // ActionOf is a command's activity action.
 func ActionOf(command string) string {
@@ -222,6 +229,26 @@ func (Activity) Record(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, it
 	if own := slices.DeleteFunc(slices.Clone(touched), func(it pipeline.ItemRef) bool { return it.Kind == ItemProject }); len(own) > 0 {
 		touched = own
 	}
+	if eachIssue[c.Name] {
+		for _, it := range touched {
+			if err := insertEntry(ctx, tx, c, it, touched); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	// A "detach" trash clears the parent of each direct sub-issue: each gets
+	// its own parent entry, under the same command (AD-28).
+	if t, isTrash := c.Command.(*TrashItem); isTrash && len(t.detached) > 0 {
+		for _, it := range touched {
+			if _, ok := t.detached[it]; ok {
+				if err := insertEntryAs(ctx, tx, c, it, touched, ActionUpdate, []string{"parent"}); err != nil {
+					return err
+				}
+			}
+		}
+		touched = slices.DeleteFunc(touched, func(it pipeline.ItemRef) bool { _, ok := t.detached[it]; return ok })
+	}
 	item, ok := primaryItem(c, touched)
 	if !ok {
 		return nil
@@ -238,6 +265,23 @@ func (Activity) Record(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, it
 			return p.TouchEntry(ctx, open.ID, at, versionID)
 		}
 	}
+	return insertEntry(ctx, tx, c, item, touched)
+}
+
+// insertEntry appends the command's row about item.
+func insertEntry(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, item pipeline.ItemRef, touched []pipeline.ItemRef) error {
+	fields := changedFields[c.Name]
+	if fields == nil {
+		fields = []string{}
+	}
+	return insertEntryAs(ctx, tx, c, item, touched, actionOn(c.Name, item.Kind), fields)
+}
+
+// insertEntryAs appends a row about item with the given action and changed fields.
+func insertEntryAs(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, item pipeline.ItemRef, touched []pipeline.ItemRef, action string, fields []string) error {
+	p := activityPort(tx)
+	versionID := state(c).versions[item]
+	at := now()
 	info, ok, err := p.Describe(ctx, item.Kind, item.ID)
 	if err != nil || !ok {
 		return err
@@ -246,14 +290,10 @@ func (Activity) Record(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, it
 	if c.Actor.Kind == access.KindAgent {
 		kind = "agent"
 	}
-	fields := changedFields[c.Name]
-	if fields == nil {
-		fields = []string{}
-	}
 	return p.InsertEntry(ctx, Entry{
 		ID: uuid.NewV7().String(), CommandID: c.CommandID, Command: c.Name, WorkspaceID: info.WorkspaceID,
 		ActorID: c.Actor.UserID, ActorLabel: c.Actor.Label(), ActorKind: kind, Client: c.Actor.Client,
-		Action: actionOn(c.Name, item.Kind), ItemKind: item.Kind, ItemID: item.ID, ItemName: info.Name,
+		Action: action, ItemKind: item.Kind, ItemID: item.ID, ItemName: info.Name,
 		ProjectID: info.ProjectID, FolderID: info.FolderID, ChangedFields: fields, VersionID: versionID,
 		Affected: touched, TabID: c.TabID, CreatedAt: at, UpdatedAt: at,
 	})
