@@ -123,7 +123,15 @@ func Backup(ctx context.Context, dataDir, outParent, binaryVersion string, now t
 	}
 	for _, id := range ids {
 		rel := "orgs/" + id + ".db"
-		live := filepath.Join(src, "orgs", id+".db")
+		// A trashed organization's file is in trash/orgs/ (AD-28). The set
+		// keeps it under orgs/: after a restore of the set, startup
+		// reconciliation moves it back to the trash.
+		dir := filepath.Join(src, "orgs")
+		live := filepath.Join(dir, id+".db")
+		if _, err := os.Stat(live); errors.Is(err, os.ErrNotExist) {
+			dir = filepath.Join(src, "trash", "orgs")
+			live = filepath.Join(dir, id+".db")
+		}
 		if _, err := os.Stat(live); err != nil {
 			return "", fmt.Errorf("backup: %s is in org_registry but its file is missing: %w", rel, err)
 		}
@@ -134,7 +142,7 @@ func Backup(ctx context.Context, dataDir, outParent, binaryVersion string, now t
 		if _, versions[rel], err = readSnapshot(ctx, out, false); err != nil {
 			return "", fmt.Errorf("backup: %s: %w", rel, err)
 		}
-		if err := copyTree(filepath.Join(src, "orgs", id, "files"), filepath.Join(set, "orgs", id, "files")); err != nil {
+		if err := copyTree(filepath.Join(dir, id, "files"), filepath.Join(set, "orgs", id, "files")); err != nil {
 			return "", fmt.Errorf("backup: orgs/%s/files: %w", id, err)
 		}
 	}

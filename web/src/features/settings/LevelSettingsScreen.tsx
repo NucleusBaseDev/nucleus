@@ -23,6 +23,7 @@ import { useHeadingFocus } from '../../ui/focus'
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon, LockIcon, PlusIcon } from '../../ui/icons'
 import { StatusIcon } from '../../ui/StatusIcon'
 import { ProjectCatalog } from './ProjectCatalog'
+import { ContainerTrash, DeleteContainer, OrgTrash } from './TrashSettings'
 import '../issues/issues.css'
 import '../kb/kb.css'
 import './settings.css'
@@ -40,7 +41,7 @@ async function allProjects(orgId: string, workspaceId: string, signal: AbortSign
 }
 
 /** One choice of the level picker. */
-type LevelChoice = { level: SettingLevel; id: string; label: string; at: SettingsAt }
+type LevelChoice = { level: SettingLevel; id: string; label: string; name: string; at: SettingsAt }
 
 const levelOrder: SettingLevel[] = ['instance', 'org', 'workspace', 'project']
 
@@ -95,14 +96,14 @@ export function LevelSettingsScreen({ orgId, level, id }: { orgId?: string; leve
 
   const choices: LevelChoice[] = []
   const reads = (scope: Parameters<typeof roleFor>[1]) => root || atLeast(roleFor(access.data, scope), 'read_only')
-  if (root) choices.push({ level: 'instance', id: '', label: 'Instance', at: {} })
+  if (root) choices.push({ level: 'instance', id: '', label: 'Instance', name: 'Instance', at: {} })
   if (org.data && orgId) {
-    if (reads({})) choices.push({ level: 'org', id: orgId, label: `${org.data.name} (organization)`, at: { orgId } })
+    if (reads({})) choices.push({ level: 'org', id: orgId, label: `${org.data.name} (organization)`, name: org.data.name, at: { orgId } })
     workspaces.forEach((w, i) => {
-      if (reads({ workspaceId: w.id })) choices.push({ level: 'workspace', id: w.id, label: `${w.name} (workspace)`, at: { orgId, workspaceId: w.id } })
+      if (reads({ workspaceId: w.id })) choices.push({ level: 'workspace', id: w.id, label: `${w.name} (workspace)`, name: w.name, at: { orgId, workspaceId: w.id } })
       for (const p of projectLists[i]?.data?.projects ?? []) {
         if (reads({ workspaceId: w.id, projectId: p.id }))
-          choices.push({ level: 'project', id: p.id, label: `${w.name} › ${p.name} (${p.keyPrefix})`, at: { orgId, workspaceId: w.id, projectId: p.id } })
+          choices.push({ level: 'project', id: p.id, label: `${w.name} › ${p.name} (${p.keyPrefix})`, name: p.name, at: { orgId, workspaceId: w.id, projectId: p.id } })
       }
     })
   }
@@ -188,6 +189,14 @@ function LevelBody({ choice }: { choice: LevelChoice }) {
             <SettingRow key={s.key} s={s} choice={choice} canEdit={canEdit} />
           ))}
         </SettingsSection>
+      )}
+      {/* The trash of this level (what was deleted below it), then deleting the level itself: admins only. */}
+      {canEdit && choice.level === 'instance' && <OrgTrash />}
+      {canEdit && (choice.level === 'org' || choice.level === 'workspace') && choice.at.orgId && (
+        <ContainerTrash orgId={choice.at.orgId} level={choice.level} scopeId={choice.id} />
+      )}
+      {canEdit && choice.level !== 'instance' && choice.at.orgId && (
+        <DeleteContainer level={choice.level} orgId={choice.at.orgId} id={choice.id} name={choice.name} workspaceId={choice.at.workspaceId} />
       )}
     </div>
   )

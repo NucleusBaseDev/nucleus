@@ -164,6 +164,30 @@ func (p orgInstanceSQL) InsertRegistry(ctx context.Context, r org.RegistryOrg) e
 	return err
 }
 
+func (p orgInstanceSQL) SetOrgStatus(ctx context.Context, id, status, by, label string, at time.Time) error {
+	var byV, labelV, atV any
+	if status == org.StatusTrashed {
+		byV, labelV, atV = by, label, fmtTime(at)
+	}
+	_, err := p.q.ExecContext(ctx,
+		`UPDATE org_registry SET status = ?, trashed_by = ?, trashed_label = ?, trashed_at = ? WHERE org_id = ?`,
+		status, byV, labelV, atV, id)
+	return err
+}
+
+func (p orgInstanceSQL) DeleteRegistry(ctx context.Context, id string) error {
+	for _, q := range []string{
+		`DELETE FROM grants WHERE org_id = ?`,
+		`DELETE FROM root_access_days WHERE org_id = ?`,
+		`DELETE FROM org_registry WHERE org_id = ?`,
+	} {
+		if _, err := p.q.ExecContext(ctx, q, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // SeedOrgFile creates and migrates the org file, then runs seed in one
 // committed transaction on it (AD-2 step one of create org).
 func (p orgInstanceSQL) SeedOrgFile(ctx context.Context, orgID string, seed func(org.OrgFilePort) error) error {
@@ -397,6 +421,34 @@ func (s OrgStore) Session(ctx context.Context, hash string) (org.SessionInfo, bo
 	return si, found, err
 }
 
+func (s OrgStore) TrashedOrgs(ctx context.Context) ([]org.TrashedOrg, error) {
+	var out []org.TrashedOrg
+	err := s.m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {
+		rows, err := q.QueryContext(ctx,
+			`SELECT org_id, name, COALESCE(trashed_by, ''), COALESCE(trashed_label, ''), COALESCE(trashed_at, '')
+			   FROM org_registry WHERE status = 'trashed' ORDER BY trashed_at DESC, org_id`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var t org.TrashedOrg
+			var at string
+			if err := rows.Scan(&t.ID, &t.Name, &t.TrashedBy, &t.TrashedLabel, &at); err != nil {
+				return err
+			}
+			if at != "" {
+				if t.TrashedAt, err = parseTime(at); err != nil {
+					return err
+				}
+			}
+			out = append(out, t)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
 func (s OrgStore) Orgs(ctx context.Context) ([]org.RegistryOrg, error) {
 	var out []org.RegistryOrg
 	err := s.m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {
@@ -546,33 +598,153 @@ func (m *Manager) QuarantineOrphans(ctx context.Context) ([]string, error) {
 }
 
 func (m *Manager) quarantine(id string) error {
-	m.mu.Lock()
-	if f, open := m.orgs[id]; open {
-		if f.refs > 0 {
-			m.mu.Unlock()
+	dest := filepath.Join(m.dir, "quarantine", id+"-"+strconv.FormatInt(time.Now().UnixNano(), 10))
+	return m.moveOrg(context.Background(), id, filepath.Join(m.dir, "orgs"), dest, true, false)
+}
+
+// orgParts are the paths of an org beside its .db: its WAL files and its
+// files/ directory (the empty suffix).
+var orgParts = []string{".db", ".db-wal", ".db-shm", ""}
+
+// moveOrg closes the org's open file and renames its parts from src to dest.
+// quarantine keeps the old layout there (files/ as files-dir). With wait,
+// requests still using the file get up to 10 seconds to finish. The
+// rename itself holds m.mu, so a request arriving then finds no file
+// (`not_found`); a file never idle in time stays put for ReconcileTrash.
+func (m *Manager) moveOrg(ctx context.Context, id, src, dest string, quarantine, wait bool) error {
+	if !orgIDPattern.MatchString(id) {
+		return fmt.Errorf("sqlite: invalid org id %q", id)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		m.mu.Lock()
+		f, open := m.orgs[id]
+		if !open || f.refs == 0 {
+			break
+		}
+		m.mu.Unlock()
+		if !wait || time.Now().After(deadline) {
 			return fmt.Errorf("sqlite: org file %s is in use", id)
 		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	// m.mu is held: no request opens the file while it moves.
+	defer m.mu.Unlock()
+	if f, open := m.orgs[id]; open {
 		delete(m.orgs, id)
 		_ = f.close()
 	}
-	m.mu.Unlock()
-	dest := filepath.Join(m.dir, "quarantine", id+"-"+strconv.FormatInt(time.Now().UnixNano(), 10))
 	if err := os.MkdirAll(dest, 0o750); err != nil {
 		return err
 	}
-	base := filepath.Join(m.dir, "orgs", id)
-	for _, suffix := range []string{".db", ".db-wal", ".db-shm", ""} {
-		src := base + suffix
-		if _, err := os.Lstat(src); errors.Is(err, os.ErrNotExist) {
+	for _, suffix := range orgParts {
+		from := filepath.Join(src, id+suffix)
+		if _, err := os.Lstat(from); errors.Is(err, os.ErrNotExist) {
 			continue
 		}
-		name := filepath.Base(src)
-		if suffix == "" {
-			name = "files-dir"
+		name := id + suffix
+		if quarantine {
+			name = filepath.Base(from)
+			if suffix == "" {
+				name = "files-dir"
+			}
 		}
-		if err := os.Rename(src, filepath.Join(dest, name)); err != nil {
+		if err := os.Rename(from, filepath.Join(dest, name)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// trashDir holds trashed organizations' files (AD-28).
+func (m *Manager) trashDir() string { return filepath.Join(m.dir, "trash", "orgs") }
+
+// TrashOrgFile moves a trashed organization's file to data/trash/orgs/.
+func (m *Manager) TrashOrgFile(ctx context.Context, id string) error {
+	return m.moveOrg(ctx, id, filepath.Join(m.dir, "orgs"), m.trashDir(), false, true)
+}
+
+// RestoreOrgFile moves a restored organization's file back to data/orgs/.
+func (m *Manager) RestoreOrgFile(ctx context.Context, id string) error {
+	return m.moveOrg(ctx, id, m.trashDir(), filepath.Join(m.dir, "orgs"), false, true)
+}
+
+// PurgeOrgFile deletes a permanently deleted organization's trashed file.
+func (m *Manager) PurgeOrgFile(id string) error {
+	if !orgIDPattern.MatchString(id) {
+		return fmt.Errorf("sqlite: invalid org id %q", id)
+	}
+	for _, suffix := range orgParts {
+		if err := os.RemoveAll(filepath.Join(m.trashDir(), id+suffix)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ReconcileTrash puts each organization's file where its registry status
+// says (AD-2, AD-28): a trash, restore or permanent delete whose file step
+// did not run (a crash, or a file still in use) is finished at startup.
+// It returns the ids it moved or deleted.
+func (m *Manager) ReconcileTrash(ctx context.Context) ([]string, error) {
+	status := map[string]string{}
+	err := m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {
+		rows, err := q.QueryContext(ctx, `SELECT org_id, status FROM org_registry`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, st string
+			if err := rows.Scan(&id, &st); err != nil {
+				return err
+			}
+			status[id] = st
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	exists := func(dir, id string) bool {
+		_, err := os.Stat(filepath.Join(dir, id+".db"))
+		return err == nil
+	}
+	orgs := filepath.Join(m.dir, "orgs")
+	var done []string
+	for id, st := range status {
+		switch {
+		case st == org.StatusTrashed && exists(orgs, id):
+			err = m.moveOrg(ctx, id, orgs, m.trashDir(), false, false)
+		case st == org.StatusActive && !exists(orgs, id) && exists(m.trashDir(), id):
+			err = m.moveOrg(ctx, id, m.trashDir(), orgs, false, false)
+		default:
+			continue
+		}
+		if err != nil {
+			return done, err
+		}
+		done = append(done, id)
+	}
+	entries, err := os.ReadDir(m.trashDir())
+	if errors.Is(err, os.ErrNotExist) {
+		return done, nil
+	} else if err != nil {
+		return done, err
+	}
+	for _, e := range entries {
+		id, ok := strings.CutSuffix(e.Name(), ".db")
+		if !ok || !orgIDPattern.MatchString(id) || status[id] != "" {
+			continue
+		}
+		if err := m.PurgeOrgFile(id); err != nil {
+			return done, err
+		}
+		done = append(done, id)
+	}
+	return done, nil
 }

@@ -286,6 +286,7 @@ An admin of a project, workspace or organization can delete it. It moves to the 
 
 **Consequences (testable):**
 - A deleted project goes to its workspace's trash, a deleted workspace to its organization's trash, and a deleted organization to the instance trash, which only root sees.
+- Built (BEN-39, FEN-59): delete is in each container's settings, with a confirmation naming what moves. The trash lists sit on the level above: the workspace's settings list its deleted projects, the organization's its workspaces, and the instance's (root) the organizations. Restore brings a container back intact. A project whose workspace is in the trash is refused, and so is a workspace whose name was taken meanwhile. An organization keeps at least one workspace. Organization admins delete their own organization; only root restores it.
 
 #### FR-21: Permanently delete containers
 An admin of a project, workspace or organization can permanently delete it from the trash, from the web UI only, after a confirmation that names what will be lost [ASSUMPTION].
@@ -293,6 +294,7 @@ An admin of a project, workspace or organization can permanently delete it from 
 **Consequences (testable):**
 - MCP offers no permanent delete for any item.
 - Nothing in the trash is deleted automatically [ASSUMPTION].
+- Built (BEN-39, FEN-59): permanent delete of a project, workspace or organization needs a signed-in browser session (API tokens and MCP are refused) and the typed name, after a confirmation naming what is lost. Every delete, restore and permanent delete writes an audit entry.
 
 ### 4.4 Editor
 

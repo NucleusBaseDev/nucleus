@@ -40,6 +40,10 @@ func invalid(reason, format string, args ...any) error {
 	return pipeline.Errorf(pipeline.CodeValidation, format, args...).WithDetails(map[string]any{"reason": reason})
 }
 
+func conflict(reason, format string, args ...any) error {
+	return pipeline.Errorf(pipeline.CodeConflict, format, args...).WithDetails(map[string]any{"reason": reason})
+}
+
 func isUUIDv7(s string) bool {
 	id, err := uuid.Parse(s)
 	return err == nil && id.String() == s && id[6]>>4 == 7 && id[8]&0xc0 == 0x80

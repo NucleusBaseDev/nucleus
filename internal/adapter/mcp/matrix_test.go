@@ -454,6 +454,56 @@ func (f *fixture) catalogOrder(kind string) []string {
 	return ids
 }
 
+// container makes a fresh project (in the fixture's workspace) or
+// workspace as root, trashed when asked, for the container trash cases:
+// the fixture's own must stay.
+func (f *fixture) container(kind string, trashed bool) string {
+	id := uuid.NewV7().String()
+	if kind == "project" {
+		f.root(issues.CmdCreateProject, map[string]any{"orgId": f.org, "projectId": id, "workspaceId": f.ws, "name": f.uniq("TP "), "keyPrefix": f.keyPrefix()})
+	} else {
+		f.root(org.CmdCreateWorkspace, map[string]any{"orgId": f.org, "workspaceId": id, "name": f.uniq("TW ")})
+	}
+	if trashed {
+		f.root(history.CmdTrashItem, map[string]any{"orgId": f.org, "itemKind": kind, "itemId": id})
+	}
+	return id
+}
+
+// trashedOrg makes a fresh organization as root and moves it to the
+// instance trash when asked.
+func (f *fixture) trashedOrg(trashed bool) string {
+	id := uuid.NewV7().String()
+	f.root(org.CmdCreateOrg, map[string]any{"orgId": id, "name": f.uniq("TO ")})
+	if trashed {
+		f.root(org.CmdTrashOrg, map[string]any{"orgId": id})
+	}
+	return id
+}
+
+// rootOnly is the outcome where only root may act (another org, the
+// instance trash).
+func rootOnly(a *actor) outcome {
+	if a.root {
+		return allowed
+	}
+	return refused
+}
+
+// trashedAt is the outcome on a trashed container answering to level: a
+// role there decides; without one the container is not visible.
+func trashedAt(l level) func(a *actor) outcome {
+	return func(a *actor) outcome {
+		switch r := a.roleOn(l); {
+		case r == access.RoleAdmin:
+			return allowed
+		case r >= access.RoleReadOnly:
+			return forbidden
+		}
+		return notFound
+	}
+}
+
 func orgPayload(f *fixture, more map[string]any) map[string]any {
 	more["orgId"] = f.org
 	return more
@@ -678,6 +728,25 @@ func commandCases() map[string]cmdCase {
 		history.CmdTrashItem: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"itemKind": "page", "itemId": f.newPage()})
 		}},
+
+		// Container trash (BEN-39): a trashed project answers to its
+		// workspace, a trashed workspace to its organization.
+		history.CmdRestoreItem: {on: onWorkspace, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"itemKind": "project", "itemId": f.container("project", true)})
+		}, expect: trashedAt(onWorkspace)},
+		history.CmdPurgeItem: {on: onOrg, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"itemKind": "workspace", "itemId": f.container("workspace", true)})
+		}, expect: trashedAt(onOrg)},
+		// A fresh organization: only root holds a role on it.
+		org.CmdTrashOrg: {on: onOrg, p: func(f *fixture, _ *actor) map[string]any {
+			return map[string]any{"orgId": f.trashedOrg(false)}
+		}, expect: rootOnly},
+		org.CmdRestoreOrg: {on: onInstance, p: func(f *fixture, _ *actor) map[string]any {
+			return map[string]any{"orgId": f.trashedOrg(true)}
+		}},
+		org.CmdPurgeOrg: {on: onInstance, p: func(f *fixture, _ *actor) map[string]any {
+			return map[string]any{"orgId": f.trashedOrg(true)}
+		}},
 	}
 }
 
@@ -724,6 +793,9 @@ func readCases() map[string]readCase {
 			return "/api/v1/o/" + f.org + "/issues/" + f.issue + "/versions/" + uuid.NewV7().String()
 		}},
 		"/api/v1/o/{orgId}/w/{wsId}/activity": {on: onWorkspaceVisible, path: o("/api/v1/o/{orgId}/w/{wsId}/activity")},
+		// Each lists only what the actor administers.
+		"/api/v1/o/{orgId}/trash": {on: onOrgVisible, path: o("/api/v1/o/{orgId}/trash")},
+		"/api/v1/trash/orgs":      {on: onInstance, path: o("/api/v1/trash/orgs")},
 	}
 }
 

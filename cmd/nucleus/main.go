@@ -282,6 +282,15 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 	for _, id := range moved {
 		log.Warn("quarantined org file without a registry row", slog.String("org_id", id))
 	}
+	// AD-28: an organization trashed, restored or deleted whose file step
+	// did not finish gets its file put where the registry says.
+	fixed, err := store.ReconcileTrash(ctx)
+	if err != nil {
+		return fmt.Errorf("reconcile trashed org files: %w", err)
+	}
+	for _, id := range fixed {
+		log.Warn("moved or deleted an org file to match the trash", slog.String("org_id", id))
+	}
 
 	settingsStore := sqlite.NewSettingsStore(store)
 	// Org files derive the effective KB switch from instance settings too
@@ -292,7 +301,7 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 	d := pipeline.New(store, pipeline.Hooks{
 		Guards:  []pipeline.Guard{kb.NonAIGuard{}},
 		Auditor: sqlite.AuditHook{}, Versions: history.Versions{}, Activity: history.Activity{},
-		Committed: settingsStore,
+		Committed: pipeline.Committers{settingsStore, sqlite.NewTrashFiles(store, log)},
 	}, log)
 	orgStore := sqlite.NewOrgStore(store)
 	token, err := org.PrepareRoot(ctx, d, orgStore, cfg.rootPassword, log)

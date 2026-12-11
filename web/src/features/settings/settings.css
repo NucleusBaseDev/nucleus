@@ -643,3 +643,31 @@
     box-shadow: none;
   }
 }
+
+/* A trash's rows (FEN-59): name over what it holds and who deleted it. */
+.trash-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.trash-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.trash-row .template-row-actions {
+  gap: var(--spacing-2);
+}
+
+@media (width < 600px) {
+  .trash-row {
+    flex-wrap: wrap;
+  }
+
+  .trash-text {
+    flex-basis: 100%;
+  }
+}

@@ -8,8 +8,8 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
-// CmdTrashItem moves a page, folder or issue and its descendants to the
-// trash (AD-28).
+// CmdTrashItem moves a page, folder, issue, project or workspace and its
+// descendants to the trash (AD-28).
 const CmdTrashItem = "history.TrashItem"
 
 func init() {
@@ -44,7 +44,10 @@ func (c *TrashItem) Affects(pipeline.Tx) ([]pipeline.ItemRef, error) { return c.
 func (c *TrashItem) MutatesItem() bool                               { return true }
 func (c *TrashItem) History() pipeline.HistoryPolicy                 { return pipeline.HistoryNone }
 func (c *TrashItem) Inverse() *pipeline.Inverse                      { return nil }
-func (c *TrashItem) Audit() string                                   { return "" }
+func (c *TrashItem) Audit() string                                   { return trashAudit(c.ItemKind) }
+func (c *TrashItem) AuditDetails() map[string]any {
+	return map[string]any{"itemKind": c.ItemKind, "itemId": c.ItemID, "trashUnitId": c.unitID}
+}
 
 // Trashed is history.TrashItem's result.
 type Trashed struct {
@@ -83,8 +86,8 @@ func (c *TrashItem) record(ctx context.Context, p Port, a access.Actor, item pip
 }
 
 func trashItem(ctx context.Context, tx pipeline.Tx, a access.Actor, c *TrashItem) (any, error) {
-	if c.ItemKind != ItemPage && c.ItemKind != ItemFolder && c.ItemKind != ItemIssue {
-		return nil, invalid("itemKind", "itemKind must be page, folder or issue")
+	if c.ItemKind != ItemPage && c.ItemKind != ItemFolder && c.ItemKind != ItemIssue && !container(c.ItemKind) {
+		return nil, invalid("itemKind", "itemKind must be page, folder, issue, project or workspace")
 	}
 	if !isUUIDv7(c.ItemID) {
 		return nil, invalid("itemId", "itemId must be a lowercase UUIDv7")

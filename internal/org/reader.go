@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
 // Reader is the org module's query interface for adapters. Every list and
@@ -92,6 +93,19 @@ func (r *Reader) Orgs(ctx context.Context, a access.Actor) ([]OrgSummary, error)
 		}
 	}
 	return out, nil
+}
+
+// TrashedOrgs lists the instance trash: root only (owner decision,
+// BEN-39); to anyone else it does not exist (`not_found`, AD-4).
+func (r *Reader) TrashedOrgs(ctx context.Context, a access.Actor) ([]TrashedOrg, error) {
+	if !a.Root || a.Kind != access.KindUser {
+		return nil, pipeline.Errorf(pipeline.CodeNotFound, "not found")
+	}
+	out, err := r.store.TrashedOrgs(ctx)
+	if out == nil {
+		out = []TrashedOrg{}
+	}
+	return out, err
 }
 
 // Org returns one organization the actor can read; false when it does not

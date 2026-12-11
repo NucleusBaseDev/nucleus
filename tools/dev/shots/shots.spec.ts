@@ -16,7 +16,7 @@ const sizes: Record<string, { width: number; height: number }> = {
 }
 
 const PASSWORD = 'design pass password'
-const settings = new Set(['users', 'members', 'password', 'tokens', 'accessibility', 'settings', 'project-settings'])
+const settings = new Set(['users', 'members', 'password', 'tokens', 'accessibility', 'settings', 'project-settings', 'trash'])
 const asAdmin = new Set(['users', 'members'])
 
 test('design shots', async ({ page, browser, baseURL }) => {
@@ -41,6 +41,13 @@ test('design shots', async ({ page, browser, baseURL }) => {
     await cmd(page.request, 'issues.CreateLabel', { orgId: org.orgId, projectId: project.id, labelId: uuidv7(), name, color })
   }
   const pageId = await createPage(page.request, org, { name: 'Design notes', doc: SAMPLE_DOC })
+  // For the trash: a deleted project in the workspace's trash.
+  if (opts.screens.includes('trash')) {
+    const old = await cmd<{ id: string }>(page.request, 'issues.CreateProject', {
+      orgId: org.orgId, projectId: uuidv7(), workspaceId: org.wsId, name: 'Old plans', keyPrefix: key + 'X',
+    })
+    await cmd(page.request, 'history.TrashItem', { orgId: org.orgId, itemKind: 'project', itemId: old.id })
+  }
 
   // For the settings screens: an admin of the organization; two editors the
   // admin added, one of them allowed to create organizations (so Users shows
@@ -82,6 +89,8 @@ test('design shots', async ({ page, browser, baseURL }) => {
     settings: `/settings/level?org=${org.orgId}&level=workspace&id=${org.wsId}`,
     // The project's statuses, issue types and labels.
     'project-settings': `/settings/level?org=${org.orgId}&level=project&id=${project.id}`,
+    // The workspace's trash and Delete workspace, scrolled to.
+    trash: `/settings/level?org=${org.orgId}&level=workspace&id=${org.wsId}`,
   }
   const shoot = async (p: Page, screen: string, name: string) => {
     await p.goto(routes[screen])
@@ -91,6 +100,7 @@ test('design shots', async ({ page, browser, baseURL }) => {
       await p.getByTestId('activity-panel-toggle').click()
       await p.waitForLoadState('networkidle')
     }
+    if (screen === 'trash') await p.getByTestId('trash').scrollIntoViewIfNeeded()
     await p.waitForTimeout(400) // let entrance motion settle
     const path = `${opts.out}/${name}.png`
     await p.screenshot({ path, fullPage: settings.has(screen) })

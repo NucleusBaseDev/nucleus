@@ -113,6 +113,9 @@ type Store interface {
 	// Activity lists the workspace's rows matching f, newest first (by
 	// updated_at, then id), after the cursor, at most limit.
 	Activity(ctx context.Context, orgID, workspaceID string, f ActivityFilter, after *ActivityCursor, limit int) ([]StoredEntry, error)
+	// TrashedContainers lists the org's trashed projects and workspaces,
+	// newest trash first; projects inside a trashed workspace are left out.
+	TrashedContainers(ctx context.Context, orgID string) ([]TrashedContainer, error)
 }
 
 // ---- snapshots ----------------------------------------------------------------

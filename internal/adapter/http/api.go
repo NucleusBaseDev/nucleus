@@ -121,7 +121,30 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 			get(mux, "/api/v1/o/{orgId}/"+kind+"s/{id}/versions/{versionId}", a.withSession(a.getVersion(kind)))
 		}
 		get(mux, "/api/v1/o/{orgId}/w/{wsId}/activity", a.withSession(a.getActivity))
+		get(mux, "/api/v1/o/{orgId}/trash", a.withSession(a.getTrash))
 	}
+	get(mux, "/api/v1/trash/orgs", a.withSession(a.getTrashedOrgs))
+}
+
+// getTrash serves the organization's trashed projects and workspaces that
+// the actor administers (FR-20, BEN-39).
+func (a *api) getTrash(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	items, err := a.history.TrashedContainers(r.Context(), s.info.Actor(), r.PathValue("orgId"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, map[string]any{"items": items})
+}
+
+// getTrashedOrgs serves the instance trash: root only (BEN-39).
+func (a *api) getTrashedOrgs(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	orgs, err := a.org.TrashedOrgs(r.Context(), s.info.Actor())
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, map[string]any{"orgs": orgs})
 }
 
 // gate answers `unavailable` while root has no password (AD-33) on /mcp and

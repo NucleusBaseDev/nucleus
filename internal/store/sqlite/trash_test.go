@@ -1,0 +1,312 @@
+package sqlite
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"uuid"
+
+	"github.com/NucleusBaseDev/nucleus/internal/access"
+	"github.com/NucleusBaseDev/nucleus/internal/history"
+	"github.com/NucleusBaseDev/nucleus/internal/issues"
+	"github.com/NucleusBaseDev/nucleus/internal/kb"
+	"github.com/NucleusBaseDev/nucleus/internal/links"
+	"github.com/NucleusBaseDev/nucleus/internal/org"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+)
+
+type trashEnv struct {
+	t    *testing.T
+	ctx  context.Context
+	m    *Manager
+	d    *pipeline.Dispatcher
+	root access.Actor
+}
+
+func newTrashEnv(t *testing.T) *trashEnv {
+	ctx := context.Background()
+	m, err := Open(ctx, t.TempDir(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { m.Close() })
+	d := pipeline.New(m, pipeline.Hooks{
+		Auditor: AuditHook{}, Versions: history.Versions{}, Activity: history.Activity{},
+		Committed: pipeline.Committers{NewTrashFiles(m, nil)},
+	}, nil)
+	return &trashEnv{t: t, ctx: ctx, m: m, d: d, root: access.RootActor(org.RootUserID)}
+}
+
+func newID() string { return uuid.NewV7().String() }
+
+func (e *trashEnv) as(a access.Actor, name string, payload map[string]any) (json.RawMessage, error) {
+	b, _ := json.Marshal(payload)
+	return e.d.Dispatch(e.ctx, pipeline.Envelope{CommandID: newID(), Name: name, Payload: b, Actor: a})
+}
+
+func (e *trashEnv) run(name string, payload map[string]any) json.RawMessage {
+	e.t.Helper()
+	raw, err := e.as(e.root, name, payload)
+	if err != nil {
+		e.t.Fatalf("%s: %v", name, err)
+	}
+	return raw
+}
+
+// refused checks a refusal's code and reason.
+func refusedWith(t *testing.T, err error, code pipeline.Code, reason string) {
+	t.Helper()
+	var pe *pipeline.Error
+	if !errors.As(err, &pe) || pe.Code != code || (reason != "" && pe.Details["reason"] != reason) {
+		t.Fatalf("err = %v, want %s %s", err, code, reason)
+	}
+}
+
+// leftovers counts, in every table of the org file, the rows whose text
+// columns equal one of ids: a permanent delete must leave none.
+func (e *trashEnv) leftovers(orgID string, ids ...string) map[string]int {
+	e.t.Helper()
+	out := map[string]int{}
+	err := e.m.Read(e.ctx, pipeline.OrgFile(orgID), func(q Querier) error {
+		rows, err := q.QueryContext(e.ctx, `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`)
+		if err != nil {
+			return err
+		}
+		var tables []string
+		for rows.Next() {
+			var n string
+			_ = rows.Scan(&n)
+			tables = append(tables, n)
+		}
+		rows.Close()
+		for _, table := range tables {
+			cols, err := q.QueryContext(e.ctx, `SELECT name FROM pragma_table_info(?)`, table)
+			if err != nil {
+				return err
+			}
+			var names []string
+			for cols.Next() {
+				var n string
+				_ = cols.Scan(&n)
+				names = append(names, n)
+			}
+			cols.Close()
+			for _, col := range names {
+				for _, id := range ids {
+					var n int
+					if err := q.QueryRowContext(e.ctx, `SELECT count(*) FROM "`+table+`" WHERE "`+col+`" = ?`, id).Scan(&n); err != nil {
+						return err
+					}
+					if n > 0 {
+						out[table+"."+col] += n
+					}
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return out
+}
+
+func (e *trashEnv) auditKinds() map[string]int {
+	e.t.Helper()
+	out := map[string]int{}
+	err := e.m.Read(e.ctx, pipeline.InstanceFile(), func(q Querier) error {
+		rows, err := q.QueryContext(e.ctx, `SELECT kind, count(*) FROM audit_log GROUP BY kind`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var k string
+			var n int
+			if err := rows.Scan(&k, &n); err != nil {
+				return err
+			}
+			out[k] = n
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return out
+}
+
+// FR-20, FR-21 (BEN-39): a project and a workspace go to the trash as one
+// unit, are hidden, come back intact, and a permanent delete leaves nothing.
+func TestContainerTrash(t *testing.T) {
+	e := newTrashEnv(t)
+	orgID := newID()
+	var created org.CreateOrgResult
+	_ = json.Unmarshal(e.run(org.CmdCreateOrg, map[string]any{"orgId": orgID, "name": "Acme"}), &created)
+	ws1, home1 := created.Workspaces[0].ID, created.Workspaces[0].HomeFolderID
+	ws2 := newID()
+	var w2 org.Workspace
+	_ = json.Unmarshal(e.run(org.CmdCreateWorkspace, map[string]any{"orgId": orgID, "workspaceId": ws2, "name": "Labs"}), &w2)
+
+	project := newID()
+	e.run(issues.CmdCreateProject, map[string]any{"orgId": orgID, "projectId": project, "workspaceId": ws1, "name": "Flow", "keyPrefix": "FLW"})
+	issue := newID()
+	e.run(issues.CmdCreateIssue, map[string]any{"orgId": orgID, "issueId": issue, "projectId": project, "title": "Ship"})
+	page := newID()
+	e.run(kb.CmdCreatePage, map[string]any{"orgId": orgID, "pageId": page, "folderId": home1, "name": "Spec"})
+	e.run(links.CmdLinkIssuePage, map[string]any{"orgId": orgID, "linkId": newID(), "issueId": issue, "pageId": page})
+	e.run(history.CmdSaveVersion, map[string]any{"orgId": orgID, "itemKind": "issue", "itemId": issue})
+
+	ir := issues.NewReader(NewIssuesStore(e.m))
+	hr := history.NewReader(NewHistoryStore(e.m))
+	trash := func(kind, id string) error {
+		_, err := e.as(e.root, history.CmdTrashItem, map[string]any{"orgId": orgID, "itemKind": kind, "itemId": id})
+		return err
+	}
+
+	// A trashed project is hidden with its issues and listed in the trash.
+	if err := trash("project", project); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := ir.Issues(e.ctx, e.root, orgID, project, "", 1); err != nil || ok {
+		t.Fatalf("trashed project readable: ok=%v err=%v", ok, err)
+	}
+	if _, ok, err := ir.IssueByKey(e.ctx, e.root, orgID, "FLW-1"); err != nil || ok {
+		t.Fatalf("issue of a trashed project readable: ok=%v err=%v", ok, err)
+	}
+	list, err := hr.TrashedContainers(e.ctx, e.root, orgID)
+	if err != nil || len(list) != 1 || list[0].ItemID != project || list[0].Issues != 1 || list[0].KeyPrefix != "FLW" {
+		t.Fatalf("trash = %+v, %v", list, err)
+	}
+
+	// Its workspace goes too; the project waits for it.
+	if err := trash("workspace", ws1); err != nil {
+		t.Fatal(err)
+	}
+	refusedWith(t, trash("workspace", ws2), pipeline.CodeConflict, "last")
+	_, err = e.as(e.root, history.CmdRestoreItem, map[string]any{"orgId": orgID, "itemKind": "project", "itemId": project})
+	refusedWith(t, err, pipeline.CodeConflict, "parent_trashed")
+	if list, _ = hr.TrashedContainers(e.ctx, e.root, orgID); len(list) != 1 || list[0].ItemKind != "workspace" || list[0].Projects != 1 || list[0].Pages != 1 {
+		t.Fatalf("trash with the workspace = %+v", list)
+	}
+	e.run(history.CmdRestoreItem, map[string]any{"orgId": orgID, "itemKind": "workspace", "itemId": ws1})
+	e.run(history.CmdRestoreItem, map[string]any{"orgId": orgID, "itemKind": "project", "itemId": project})
+	if _, ok, err := ir.IssueByKey(e.ctx, e.root, orgID, "FLW-1"); err != nil || !ok {
+		t.Fatalf("restored issue: ok=%v err=%v", ok, err)
+	}
+	_, err = e.as(e.root, history.CmdRestoreItem, map[string]any{"orgId": orgID, "itemKind": "project", "itemId": project})
+	refusedWith(t, err, pipeline.CodeConflict, "not_trashed")
+
+	// A workspace whose name was taken while it was trashed is refused.
+	if err := trash("workspace", ws2); err != nil {
+		t.Fatal(err)
+	}
+	e.run(org.CmdCreateWorkspace, map[string]any{"orgId": orgID, "workspaceId": newID(), "name": "labs"})
+	_, err = e.as(e.root, history.CmdRestoreItem, map[string]any{"orgId": orgID, "itemKind": "workspace", "itemId": ws2})
+	refusedWith(t, err, pipeline.CodeConflict, "name_taken")
+
+	// Permanent delete: refused to agents and for a live container; then
+	// nothing of the project is left.
+	agent := access.AgentActor(org.RootUserID, "Root", "Claude Code")
+	agent.Root = true
+	if err := trash("project", project); err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.as(agent, history.CmdPurgeItem, map[string]any{"orgId": orgID, "itemKind": "project", "itemId": project})
+	refusedWith(t, err, pipeline.CodeForbidden, "")
+	_, err = e.as(e.root, history.CmdPurgeItem, map[string]any{"orgId": orgID, "itemKind": "workspace", "itemId": ws1})
+	refusedWith(t, err, pipeline.CodeConflict, "not_trashed")
+	e.run(history.CmdPurgeItem, map[string]any{"orgId": orgID, "itemKind": "project", "itemId": project})
+	if left := e.leftovers(orgID, project, issue); len(left) != 0 {
+		t.Fatalf("after deleting the project: %v", left)
+	}
+
+	// The trashed workspace goes with its KB and pages.
+	e.run(history.CmdPurgeItem, map[string]any{"orgId": orgID, "itemKind": "workspace", "itemId": ws2})
+	if left := e.leftovers(orgID, ws2, w2.KBID, w2.HomeFolderID); len(left) != 0 {
+		t.Fatalf("after deleting the workspace: %v", left)
+	}
+	audit := e.auditKinds()
+	if audit[history.AuditContainerTrashed] != 4 || audit[history.AuditContainerRestored] != 2 || audit[history.AuditContainerPurged] != 2 {
+		t.Fatalf("audit = %v", audit)
+	}
+}
+
+// FR-20 (BEN-39, AD-28): an organization goes to the instance trash, its
+// file to data/trash/orgs/; root restores or deletes it for good, and
+// startup reconciliation finishes a file step that did not run.
+func TestOrgTrash(t *testing.T) {
+	e := newTrashEnv(t)
+	orgID := newID()
+	e.run(org.CmdCreateOrg, map[string]any{"orgId": orgID, "name": "Acme"})
+	live := filepath.Join(e.m.Dir(), "orgs", orgID+".db")
+	trashed := filepath.Join(e.m.Dir(), "trash", "orgs", orgID+".db")
+	exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
+	store := NewOrgStore(e.m)
+
+	e.run(org.CmdTrashOrg, map[string]any{"orgId": orgID})
+	if exists(live) || !exists(trashed) {
+		t.Fatalf("after trash: live=%v trashed=%v", exists(live), exists(trashed))
+	}
+	if orgs, _ := store.Orgs(e.ctx); len(orgs) != 0 {
+		t.Fatalf("orgs = %v", orgs)
+	}
+	if list, err := store.TrashedOrgs(e.ctx); err != nil || len(list) != 1 || list[0].Name != "Acme" || list[0].TrashedAt.IsZero() {
+		t.Fatalf("trashed orgs = %+v, %v", list, err)
+	}
+	if _, _, ok, err := store.OrgFile(e.ctx, orgID); ok || err != nil && !strings.Contains(err.Error(), "not found") {
+		t.Fatalf("trashed org file read: ok=%v err=%v", ok, err)
+	}
+	// Only root reads the instance trash.
+	if _, err := org.NewReader(store).TrashedOrgs(e.ctx, access.UserActor(newID())); err == nil {
+		t.Fatal("a user read the instance trash")
+	}
+
+	e.run(org.CmdRestoreOrg, map[string]any{"orgId": orgID})
+	if !exists(live) || exists(trashed) {
+		t.Fatalf("after restore: live=%v trashed=%v", exists(live), exists(trashed))
+	}
+	if _, _, ok, err := store.OrgFile(e.ctx, orgID); !ok || err != nil {
+		t.Fatalf("restored org file: ok=%v err=%v", ok, err)
+	}
+
+	// A trash whose file step did not run is finished at startup.
+	if err := e.m.Read(e.ctx, pipeline.OrgFile(orgID), func(Querier) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	f, _ := e.m.acquire(e.ctx, pipeline.InstanceFile(), false)
+	if _, err := f.writer.ExecContext(e.ctx, `UPDATE org_registry SET status = 'trashed' WHERE org_id = ?`, orgID); err != nil {
+		t.Fatal(err)
+	}
+	e.m.release(f)
+	if fixed, err := e.m.ReconcileTrash(e.ctx); err != nil || len(fixed) != 1 || exists(live) || !exists(trashed) {
+		t.Fatalf("reconcile: fixed=%v err=%v live=%v trashed=%v", fixed, err, exists(live), exists(trashed))
+	}
+
+	agent := access.AgentActor(org.RootUserID, "Root", "Claude Code")
+	agent.Root = true
+	_, err := e.as(agent, org.CmdPurgeOrg, map[string]any{"orgId": orgID})
+	refusedWith(t, err, pipeline.CodeForbidden, "")
+	e.run(org.CmdPurgeOrg, map[string]any{"orgId": orgID})
+	if exists(trashed) || exists(live) {
+		t.Fatal("the purged org's file is still there")
+	}
+	if _, ok, _ := orgInstanceSQLFor(e).RegistryOrg(e.ctx, orgID); ok {
+		t.Fatal("the purged org is still registered")
+	}
+	audit := e.auditKinds()
+	if audit[org.AuditOrgTrashed] != 1 || audit[org.AuditOrgRestored] != 1 || audit[org.AuditOrgPurged] != 1 {
+		t.Fatalf("audit = %v", audit)
+	}
+}
+
+// orgInstanceSQLFor reads instance.db through the org port.
+func orgInstanceSQLFor(e *trashEnv) orgInstanceSQL {
+	f, _ := e.m.acquire(e.ctx, pipeline.InstanceFile(), false)
+	e.t.Cleanup(func() { e.m.release(f) })
+	return orgInstanceSQL{q: f.reader, m: e.m}
+}

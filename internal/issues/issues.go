@@ -192,6 +192,9 @@ type Port interface {
 	IssueIDByKey(ctx context.Context, key string) (string, bool, error)
 	// StampTrash sets trash_unit_id on the issue.
 	StampTrash(ctx context.Context, id, unitID string) error
+	// StampProjectTrash sets trash_unit_id on the live project; its issues
+	// are hidden through the project (BEN-39).
+	StampProjectTrash(ctx context.Context, id, unitID string) error
 	// PageIDByPath finds the live page at a slash-separated path of names:
 	// from the workspace's Home, or starting with a workspace's name.
 	PageIDByPath(ctx context.Context, workspaceID, path string) (string, bool, error)

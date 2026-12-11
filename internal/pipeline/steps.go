@@ -123,6 +123,15 @@ type Committer interface {
 	Committed(ctx context.Context, c *Call)
 }
 
+// Committers tells each of its committers in turn.
+type Committers []Committer
+
+func (cs Committers) Committed(ctx context.Context, c *Call) {
+	for _, x := range cs {
+		x.Committed(ctx, c)
+	}
+}
+
 // Hooks holds the step implementations. A nil field is a no-op, except
 // Revisions and Derived, whose defaults run the per-kind steps registered
 // with RegisterRevisions and RegisterDerived.

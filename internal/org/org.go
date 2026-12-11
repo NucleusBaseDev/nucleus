@@ -185,6 +185,12 @@ type InstancePort interface {
 	// OrgNameTaken reports whether another org already uses the folded name.
 	OrgNameTaken(ctx context.Context, fold, exceptID string) (bool, error)
 	InsertRegistry(ctx context.Context, r RegistryOrg) error
+	// SetOrgStatus sets the registry status, with who trashed it and when
+	// ("" and the zero time on a restore).
+	SetOrgStatus(ctx context.Context, id, status, by, label string, at time.Time) error
+	// DeleteRegistry deletes the org's registry row, its grants and root's
+	// entries into it.
+	DeleteRegistry(ctx context.Context, id string) error
 
 	// SeedOrgFile is the first step of creating an organization (AD-2): it
 	// creates data/orgs/<orgID>.db (and its files/ directory) if needed and
@@ -219,6 +225,9 @@ type OrgFilePort interface {
 	// Registered reports whether this org has a registry row (a read of
 	// instance.db).
 	Registered(ctx context.Context) (bool, error)
+	// StampWorkspaceTrash sets trash_unit_id on the live workspace; what it
+	// holds is hidden through it (BEN-39).
+	StampWorkspaceTrash(ctx context.Context, id, unitID string) error
 }
 
 // Store is the read side, implemented by store/sqlite. It does no access
@@ -229,6 +238,9 @@ type Store interface {
 	Session(ctx context.Context, hash string) (SessionInfo, bool, error)
 	// Orgs lists active registry rows, oldest first.
 	Orgs(ctx context.Context) ([]RegistryOrg, error)
+	// TrashedOrgs lists the organizations in the instance trash, newest
+	// trash first.
+	TrashedOrgs(ctx context.Context) ([]TrashedOrg, error)
 	// OrgFile reads an org's row and workspaces from its file.
 	OrgFile(ctx context.Context, id string) (Org, []Workspace, bool, error)
 	// Token reads the access token with this hash, joined with its user,

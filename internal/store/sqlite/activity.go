@@ -279,6 +279,30 @@ func (p issuesSQL) StampTrash(ctx context.Context, id, unitID string) error {
 	return nil
 }
 
+func (p issuesSQL) StampProjectTrash(ctx context.Context, id, unitID string) error {
+	res, err := p.q.ExecContext(ctx, `UPDATE project SET trash_unit_id = ? WHERE org_id = ? AND project_id = ? AND trash_unit_id IS NULL`,
+		unitID, p.orgID, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return pipeline.Errorf(pipeline.CodeNotFound, "project not found")
+	}
+	return nil
+}
+
+func (p orgFileSQL) StampWorkspaceTrash(ctx context.Context, id, unitID string) error {
+	res, err := p.q.ExecContext(ctx, `UPDATE workspace SET trash_unit_id = ? WHERE org_id = ? AND workspace_id = ? AND trash_unit_id IS NULL`,
+		unitID, p.orgID, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return pipeline.Errorf(pipeline.CodeNotFound, "workspace not found")
+	}
+	return nil
+}
+
 // ---- trashed direct reads ------------------------------------------------------
 
 func (s KBStore) Trashed(ctx context.Context, orgID, kind, id string) (bool, error) {

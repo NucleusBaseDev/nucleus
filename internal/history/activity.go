@@ -159,7 +159,7 @@ func ActionOf(command string) string {
 // actionOn is the action of a command on its entry's item: a project's
 // catalog commands (CreateStatus and the like) update the project.
 func actionOn(command, kind string) string {
-	if kind == ItemProject && command != "issues.CreateProject" {
+	if kind == ItemProject && command != "issues.CreateProject" && command != CmdTrashItem {
 		return ActionUpdate
 	}
 	return ActionOf(command)

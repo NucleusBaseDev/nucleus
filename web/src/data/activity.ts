@@ -54,6 +54,7 @@ export function verb(e: Pick<ActivityEntryJSON, 'action' | 'command' | 'changedF
   if (e.action === 'create') return 'created'
   if (e.action === 'trash') return 'moved to the trash'
   if (e.command === 'history.RestoreVersion') return 'restored a version of'
+  if (e.command === 'history.RestoreItem') return 'restored from the trash'
   if (e.command === 'kb.MovePage' || e.command === 'kb.MoveFolder') return 'moved'
   if (e.command === 'kb.RenamePage' || e.command === 'kb.RenameFolder') return 'renamed'
   const words = e.changedFields.map((f) => FIELD_WORDS[f] ?? f)
