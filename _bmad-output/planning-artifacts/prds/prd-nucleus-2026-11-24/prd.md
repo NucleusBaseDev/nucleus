@@ -430,6 +430,7 @@ A user can open an issue, which replaces the list or board with that issue's ful
 - Opening a sub-issue from an issue and then pressing Back returns to the parent issue, one level per press.
 - The issue view has its own URL, which can be opened directly and shared.
 - Returning from an issue restores the list or board exactly as it was: scroll position, filters and grouping.
+- Built (BEN-45, FEN-68): the list or board's filters, sort and grouping live in the address and are remembered per project, so Back returns to the same view, scrolled to and focused on the issue; J/K step through that view's order. An issue opened from its own URL goes Back to the project's remembered view.
 - J and K step to the next and previous issue in the current filtered list without returning to it.
 
 #### FR-41: Issue attributes
@@ -473,11 +474,14 @@ A project admin can create, rename and delete the project's issue types and labe
 #### FR-46: List and board views
 A user can view a project's issues as a list or as a board. The board has one column per status by default, and dragging a card between columns changes its status.
 
+- Built (BEN-45, FEN-66): a List/Board switch, remembered per project (List until one is chosen). The board has a column per value of the grouped field, in list order with counts; empty columns stay as drop targets. Dragging a card (mouse, or on touch after holding it until it lifts) or its "⋯" menu (button, Shift+F10, or a held card let go without moving) → Move to… writes the attribute; grouped by label, the source label is replaced by the target and the others kept. A refusal snaps the card back with its reason. Done shows the last 7 days and "Show all done". Phone: status tabs and one column at a time with page dots. Manual ordering within a column is not built ([FEN-107]).
+
 #### FR-47: Filter, sort and group
 A user can filter issues by status, type, assignee, priority, label and due date, and by text in the title. They can sort by any attribute, and group the list or board by status, type, assignee, priority or label.
 
 **Consequences (testable):**
 - Filters combine, and the results update as the user types.
+- Built (BEN-45, FEN-67): the HTTP list and MCP `issue_list` take repeatable status, type, assignee (`none` for unassigned), priority, label (`none` for no label) and due (overdue, today, week, none, any) filters, OR within one and AND across; text matches the title case-insensitively. Sort by number, title, status, type, priority, assignee, due, created or updated, either way, ties newest first; group by status, type, assignee, priority, label or none, with counts over the whole filtered set. Unknown values are refused with the valid ones. 1000 issues filter and sort in about 2 ms (NFR-6 benchmark).
 - Moving a board card between groups updates the attribute the board is grouped by.
 
 #### FR-48: Comments and activity

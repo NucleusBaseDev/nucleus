@@ -75,6 +75,8 @@ test('design shots', async ({ page, browser, baseURL }) => {
   const routes: Record<string, string> = {
     home: `/o/${org.orgId}`,
     list: `/o/${org.orgId}/p/${key}`,
+    // The same project as a board (the switch is remembered, so set it below).
+    board: `/o/${org.orgId}/p/${key}`,
     issue: `/o/${org.orgId}/issue/${key}-1`,
     page: `/o/${org.orgId}/page/${pageId}`,
     activity: `/o/${org.orgId}/w/${org.wsId}/activity`,
@@ -101,6 +103,10 @@ test('design shots', async ({ page, browser, baseURL }) => {
       await p.waitForLoadState('networkidle')
     }
     if (screen === 'trash') await p.getByTestId('trash').scrollIntoViewIfNeeded()
+    if (screen === 'board' || screen === 'list') {
+      await p.getByTestId('view-switch').getByRole('radio', { name: screen === 'board' ? 'Board' : 'List' }).click()
+      if (screen === 'board') await p.getByTestId('board').waitFor()
+    }
     await p.waitForTimeout(400) // let entrance motion settle
     const path = `${opts.out}/${name}.png`
     await p.screenshot({ path, fullPage: settings.has(screen) })

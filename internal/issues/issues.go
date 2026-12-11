@@ -279,9 +279,16 @@ type Store interface {
 	Statuses(ctx context.Context, orgID, projectID string) ([]Status, error)
 	Types(ctx context.Context, orgID, projectID string) ([]IssueType, error)
 	Labels(ctx context.Context, orgID, projectID string) ([]Label, error)
-	// Issues lists the project's issues newest first (number descending),
-	// with numbers below `before` (0 for the start), at most limit.
-	Issues(ctx context.Context, orgID, projectID string, before int64, limit int) ([]Issue, error)
+	// Issues lists the project's issues that pass the filter, in its sort
+	// order (ties by number descending), after the filter's After issue, at
+	// most limit.
+	// Issues also returns each issue's sort key (an int64 or a string), for
+	// the cursor that continues after it.
+	Issues(ctx context.Context, orgID, projectID string, f IssueFilter, limit int) ([]Issue, []any, error)
+	// IssueGroups counts the issues that pass the filter (After ignored) per
+	// value of the group field (GroupStatus .. GroupLabel): "" for no
+	// assignee or no label; an issue counts once for each of its labels.
+	IssueGroups(ctx context.Context, orgID, projectID string, f IssueFilter, group string) (map[string]int, error)
 	// IssueTrashed reports whether the project's issue with the number is
 	// in the trash.
 	IssueTrashed(ctx context.Context, orgID, projectID string, number int64) (bool, error)

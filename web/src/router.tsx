@@ -17,6 +17,7 @@ import { Wizard } from './features/auth/Wizard'
 import { ActivityScreen } from './features/activity/ActivityScreen'
 import { IssueScreen } from './features/issues/IssueScreen'
 import { ProjectScreen } from './features/issues/ProjectScreen'
+import { validateViewSearch } from './data/issueView'
 import { KbLanding, KbLayout } from './features/kb/KbLayout'
 import { PageScreen } from './features/kb/PageScreen'
 import { SettingsFrame } from './features/settings/SettingsFrame'
@@ -252,9 +253,12 @@ const pageRoute = createRoute({
 const projectRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: 'p/$projectKey',
+  // The list or board's filters, sort and grouping (FR-47); unknown values are dropped.
+  validateSearch: validateViewSearch,
   component: function ProjectRoute() {
     const { projectKey } = projectRoute.useParams()
-    return <ProjectScreen key={projectKey.toUpperCase()} projectKey={projectKey} />
+    const search = projectRoute.useSearch()
+    return <ProjectScreen key={projectKey.toUpperCase()} projectKey={projectKey} search={search} />
   },
 })
 

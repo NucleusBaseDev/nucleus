@@ -22,13 +22,16 @@ import {
   type LabelJSON,
   type ProjectMemberJSON,
   type ProjectJSON,
-  type StatusCategory,
+  type GroupCountJSON,
   type StatusJSON,
 } from './client'
 import type { HistoryData } from './history'
 import { LIMIT_COPY, MAX_NAME_LENGTH, nameLength, trimName } from './names'
 import type { Outbox } from './outbox'
 import { boundedStorage, type CommandQueue } from './queue'
+import { DEFAULT_VIEW, localDate, orderStatuses, orderTypes, viewKey, viewParams, type ListView } from './issueView'
+
+export { CATEGORY_ORDER, orderStatuses, orderTypes } from './issueView'
 
 // ---- rows and keys ----------------------------------------------------------
 
@@ -47,8 +50,8 @@ export type ProjectRow = ProjectJSON & { statuses?: StatusJSON[]; types?: IssueT
 /** An issue's description as this tab has it, and the last content_revision acknowledged for it. */
 export type IssueDetail = { description: Doc; contentRevision: number }
 
-/** A list holds ordered ids only (AD-16). */
-export type IdList = { ids: string[]; loaded?: boolean; pagesLoaded?: number; nextCursor?: string; loadingMore?: boolean; loadError?: string }
+/** A list holds ordered ids only (AD-16), with the server's counts per group of its whole filtered list (FR-47). */
+export type IdList = { ids: string[]; loaded?: boolean; pagesLoaded?: number; nextCursor?: string; loadingMore?: boolean; loadError?: string; groups?: GroupCountJSON[] }
 
 /** What the issue view read says about an issue: its ids, and its parent and live sub-issues as the server knows them (BEN-43). */
 export type IssueRef = { id: string; projectId: string; parent?: IssueBriefJSON | null; subIssues?: IssueBriefJSON[] }
@@ -64,21 +67,6 @@ export const issuesKeys = {
 }
 
 export const EMPTY_DOC: Doc = { schemaVersion: 1, content: [] }
-
-/** The status categories in display order. */
-export const CATEGORY_ORDER: StatusCategory[] = ['backlog', 'unstarted', 'started', 'done']
-
-/** Statuses in list order: category order, then rank. */
-export function orderStatuses(statuses: StatusJSON[]): StatusJSON[] {
-  return [...statuses].sort(
-    (a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category) || a.rank.localeCompare(b.rank) || a.id.localeCompare(b.id),
-  )
-}
-
-/** Issue types in list order: rank. */
-export function orderTypes(types: IssueTypeJSON[]): IssueTypeJSON[] {
-  return [...types].sort((a, b) => a.rank.localeCompare(b.rank) || a.id.localeCompare(b.id))
-}
 
 /** The status a new issue gets: the first unstarted one. */
 export function defaultStatus(statuses: StatusJSON[]): StatusJSON | undefined {
@@ -386,14 +374,22 @@ export class IssuesData {
     })
   }
 
-  /** The first issue page is available without waiting for the remaining pages. */
-  issueListQuery(orgId: string, projectId: string) {
+  /**
+   * The first issue page is available without waiting for the remaining pages.
+   * The project's plain list ('all': no filters, newest first) holds every
+   * create and drives the counts; another view's list is the server's
+   * filtered and sorted pages (FR-47), shown merged with this tab's rows.
+   */
+  issueListQuery(orgId: string, projectId: string, view: ListView = DEFAULT_VIEW) {
+    const k = viewKey(view)
+    if (k !== 'all') return this.viewListQuery(orgId, projectId, view, k)
+    const params = viewParams(DEFAULT_VIEW, localDate())
     return queryOptions({
       queryKey: issuesKeys.issueList(orgId, projectId),
       queryFn: async ({ signal }): Promise<IdList> => {
         await Promise.race([this.queue.loaded, new Promise((r) => setTimeout(r, 3000))])
         const previous = this.qc.getQueryData<IdList>(issuesKeys.issueList(orgId, projectId))
-        const loadingPage = this.pageLoads.get(`${orgId}:${projectId}`)
+        const loadingPage = this.pageLoads.get(`${orgId}:${projectId}:all`)
         if (loadingPage) await loadingPage
         const before = this.qc.getQueryData<IdList>(issuesKeys.issueList(orgId, projectId)) ?? previous
         const beforeIds = new Set(before?.ids ?? [])
@@ -408,14 +404,16 @@ export class IssuesData {
         const refreshed: IssueJSON[] = []
         let project: ProjectRow | undefined
         let nextCursor: string | undefined
+        let groups: GroupCountJSON[] | undefined
         let pagesLoaded = 0
         const loadedPages = before?.loaded ? (before.pagesLoaded ?? 1) : 1
         const wasComplete = !!before?.loaded && !before.nextCursor
         do {
-          const page = await getIssues(orgId, projectId, nextCursor, signal)
+          const page = await getIssues(orgId, projectId, nextCursor, signal, params)
           project = { ...page.project, statuses: page.statuses, types: page.types, labels: page.labels, members: page.members }
           for (const i of page.issues) { refreshed.push(i); ids.push(i.id); remaining.delete(i.id) }
           nextCursor = page.nextCursor
+          groups = page.groups ?? groups
           pagesLoaded++
         } while (nextCursor && (wasComplete || pagesLoaded < loadedPages || remaining.size > 0))
         if (project) this.setProject(orgId, project)
@@ -424,7 +422,7 @@ export class IssuesData {
         // discard server rows no longer present in the refreshed pages.
         const current = this.qc.getQueryData<IdList>(issuesKeys.issueList(orgId, projectId))
         for (const id of current?.ids ?? []) if (!beforeIds.has(id) || optimistic.has(id)) ids.unshift(id)
-        this.qc.setQueryData<IdList>(issuesKeys.issueList(orgId, projectId), { ids: [...new Set(ids)], nextCursor, loaded: true, pagesLoaded })
+        this.qc.setQueryData<IdList>(issuesKeys.issueList(orgId, projectId), { ids: [...new Set(ids)], nextCursor, loaded: true, pagesLoaded, groups })
         this.notify()
         this.queue.reapply((e) => e.orgId === orgId && e.name.startsWith('issues.'))
         return this.qc.getQueryData<IdList>(issuesKeys.issueList(orgId, projectId)) ?? { ids }
@@ -434,20 +432,57 @@ export class IssuesData {
     })
   }
 
-  /** Load the next page without discarding rows or optimistic changes on failure. */
-  async loadMore(orgId: string, projectId: string) {
-    const key = issuesKeys.issueList(orgId, projectId)
-    const loadKey = `${orgId}:${projectId}`
+  /** A filtered or sorted view's server list: as many pages as were loaded before, then more on request. */
+  private viewListQuery(orgId: string, projectId: string, view: ListView, k: string) {
+    const key = issuesKeys.issueList(orgId, projectId, k)
+    return queryOptions({
+      queryKey: key,
+      queryFn: async ({ signal }): Promise<IdList> => {
+        await Promise.race([this.queue.loaded, new Promise((r) => setTimeout(r, 3000))])
+        const loadingPage = this.pageLoads.get(`${orgId}:${projectId}:${k}`)
+        if (loadingPage) await loadingPage
+        const before = this.qc.getQueryData<IdList>(key)
+        const loadedPages = before?.loaded ? (before.pagesLoaded ?? 1) : 1
+        const params = viewParams(view, localDate())
+        const ids: string[] = []
+        let nextCursor: string | undefined
+        let groups: GroupCountJSON[] | undefined
+        let pagesLoaded = 0
+        do {
+          const page = await getIssues(orgId, projectId, nextCursor, signal, params)
+          this.setProject(orgId, { ...page.project, statuses: page.statuses, types: page.types, labels: page.labels, members: page.members })
+          for (const i of page.issues) { this.setIssue(orgId, { ...i }); ids.push(i.id) }
+          nextCursor = page.nextCursor
+          groups = page.groups ?? groups
+          pagesLoaded++
+        } while (nextCursor && pagesLoaded < loadedPages)
+        const out: IdList = { ids: [...new Set(ids)], nextCursor, loaded: true, pagesLoaded, groups }
+        this.qc.setQueryData<IdList>(key, out)
+        this.notify()
+        this.queue.reapply((e) => e.orgId === orgId && e.name.startsWith('issues.'))
+        return out
+      },
+      staleTime: 30_000,
+      retry: (n, err) => !(err instanceof ApiError && err.status > 0 && err.status < 500) && n < 1,
+    })
+  }
+
+  /** Load the view's next page without discarding rows or optimistic changes on failure. */
+  async loadMore(orgId: string, projectId: string, view: ListView = DEFAULT_VIEW) {
+    const k = viewKey(view)
+    const key = issuesKeys.issueList(orgId, projectId, k)
+    const loadKey = `${orgId}:${projectId}:${k}`
     if (this.pageLoads.has(loadKey) || this.qc.isFetching({ queryKey: key, exact: true })) return
     const list = this.qc.getQueryData<IdList>(key)
     if (!list?.nextCursor || list.loadingMore) return
     const cursor = list.nextCursor
+    const params = viewParams(view, localDate())
     this.qc.setQueryData<IdList>(key, { ...list, loadingMore: true, loadError: undefined })
     this.notify()
     const run = async () => { try {
       const page = await this.qc.fetchQuery({
-        queryKey: ['issues', orgId, 'issuePage', projectId, cursor],
-        queryFn: ({ signal }) => getIssues(orgId, projectId, cursor, signal),
+        queryKey: ['issues', orgId, 'issuePage', projectId, k, cursor],
+        queryFn: ({ signal }) => getIssues(orgId, projectId, cursor, signal, params),
         staleTime: 0,
         retry: false,
       })
@@ -455,7 +490,7 @@ export class IssuesData {
       if (!current || current.nextCursor !== cursor) return
       this.setProject(orgId, { ...page.project, statuses: page.statuses, types: page.types, labels: page.labels, members: page.members })
       for (const i of page.issues) this.setIssue(orgId, { ...i })
-      this.qc.setQueryData<IdList>(key, { ...current, ids: [...new Set([...current.ids, ...page.issues.map((i) => i.id)])], nextCursor: page.nextCursor, pagesLoaded: (current.pagesLoaded ?? 1) + 1, loadingMore: false })
+      this.qc.setQueryData<IdList>(key, { ...current, ids: [...new Set([...current.ids, ...page.issues.map((i) => i.id)])], nextCursor: page.nextCursor, pagesLoaded: (current.pagesLoaded ?? 1) + 1, loadingMore: false, groups: page.groups ?? current.groups })
       this.queue.reapply((e) => e.orgId === orgId && e.name.startsWith('issues.'))
     } catch {
       const current = this.qc.getQueryData<IdList>(key)
@@ -1022,15 +1057,4 @@ export class IssuesData {
       if (x.name === 'issues.UpdateDescription' && x.target === issueId && !x.sent) this.queue.update(x, { baseHint: rev })
     }
   }
-}
-
-/** The issues of a list in display order: grouped by status (category order, then rank), newest first within a group. */
-export function groupIssues(statuses: StatusJSON[], rows: IssueRow[]): { status: StatusJSON; issues: IssueRow[] }[] {
-  const groups = orderStatuses(statuses).map((status) => ({ status, issues: [] as IssueRow[] }))
-  const byId = new Map(groups.map((g) => [g.status.id, g]))
-  for (const r of rows) (byId.get(r.statusId) ?? groups[0])?.issues.push(r)
-  // Unconfirmed creates (number 0) are the newest.
-  const order = (r: IssueRow) => (r.number === 0 ? Number.MAX_SAFE_INTEGER : r.number)
-  for (const g of groups) g.issues.sort((a, b) => order(b) - order(a))
-  return groups
 }

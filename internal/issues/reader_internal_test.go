@@ -28,9 +28,9 @@ func (s *limitStore) Labels(context.Context, string, string) ([]Label, error)   
 func (s *limitStore) ProjectMembers(context.Context, string, string, string) ([]Member, error) {
 	return nil, nil
 }
-func (s *limitStore) Issues(_ context.Context, _, _ string, _ int64, limit int) ([]Issue, error) {
+func (s *limitStore) Issues(_ context.Context, _, _ string, _ IssueFilter, limit int) ([]Issue, []any, error) {
 	s.limits = append(s.limits, limit)
-	return nil, nil
+	return nil, nil, nil
 }
 
 func TestLimitIsCapped(t *testing.T) {
@@ -41,10 +41,10 @@ func TestLimitIsCapped(t *testing.T) {
 	if _, ok, err := r.Projects(context.Background(), a, id, id, "", MaxPageSize*10); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	if _, ok, err := r.Issues(context.Background(), a, id, id, "", MaxPageSize+1); !ok || err != nil {
+	if _, ok, err := r.Issues(context.Background(), a, id, id, ListQuery{}, "", MaxPageSize+1); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	if _, _, err := r.Issues(context.Background(), a, id, id, "", 0); err != nil {
+	if _, _, err := r.Issues(context.Background(), a, id, id, ListQuery{}, "", 0); err != nil {
 		t.Fatal(err)
 	}
 	// One more than the page, to tell whether a next page exists.

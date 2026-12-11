@@ -485,14 +485,22 @@ func (a *api) getProjects(w nethttp.ResponseWriter, r *nethttp.Request, s reques
 	writeJSON(w, nethttp.StatusOK, l)
 }
 
-// getIssues serves one page of a project's issues with its statuses and types.
+// getIssues serves one page of a project's issues with its statuses and
+// types, filtered and sorted by the query (FR-47): status, type, assignee,
+// priority, label and due may repeat; q is title text; sort, dir, group and
+// today (the viewer's date, YYYY-MM-DD) once each.
 func (a *api) getIssues(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
 	cursor, limit, ok := pageParams(r)
 	if !ok {
 		WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "limit must be a positive integer"))
 		return
 	}
-	l, ok, err := a.issues.Issues(r.Context(), s.info.Actor(), r.PathValue("orgId"), r.PathValue("projectId"), cursor, limit)
+	v := r.URL.Query()
+	q := issues.ListQuery{
+		Statuses: v["status"], Types: v["type"], Assignees: v["assignee"], Priorities: v["priority"], Labels: v["label"],
+		Due: v["due"], Text: v.Get("q"), Sort: v.Get("sort"), Dir: v.Get("dir"), Group: v.Get("group"), Today: v.Get("today"),
+	}
+	l, ok, err := a.issues.Issues(r.Context(), s.info.Actor(), r.PathValue("orgId"), r.PathValue("projectId"), q, cursor, limit)
 	if err != nil {
 		WriteError(w, err)
 		return

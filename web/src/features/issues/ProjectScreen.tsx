@@ -1,9 +1,10 @@
-import { Link } from '@tanstack/react-router'
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { useCan } from '../../data/access'
 import { ApiError, PRIORITIES, PRIORITY_NAME, type Priority } from '../../data/client'
 import { titleProblem, type IssueRow, type ProjectRow } from '../../data/issues'
 import { useIssueList, useIssues, useIssuesVersion } from '../../data/issuesHooks'
+import { clearFilters, hasFilters, searchOfView, viewFromSearch, type ListGroup, type ListView, type ViewSearch } from '../../data/issueView'
 import { announce } from '../../ui/announce'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { useHeadingFocus } from '../../ui/focus'
@@ -18,18 +19,23 @@ import { useProjectByKey } from './hooks'
 import { assigneeName, assigneeOptions, issueLabels, labelOptions, overdue } from './attributes'
 import { Avatar, DueText, LabelChip } from './IssueAtoms'
 import { ProjectTile } from './ProjectTile'
-import { peekReturnFocus, saveListScroll, setReturnFocus, takeListScroll, takeReturnFocus } from './route'
+import { BoardView } from './BoardView'
+import { FilterBar } from './FilterBar'
+import { GroupMark } from './GroupMark'
+import { listMode, peekReturnFocus, rememberedView, rememberListMode, rememberView, saveListScroll, setReturnFocus, takeListScroll, takeReturnFocus, type ListMode } from './route'
 import { changeStatus, useCelebrating } from './status'
 import { StatusMenu } from './StatusMenu'
 import './issues.css'
 
 /**
- * A project's issue list (`mockups/key-board.html` list; DESIGN Board &
- * list → List): grouped by status in category order, then rank, newest
- * first within a group; empty groups collapse to one line. Quick-add at the
- * top (`C` focuses it; Enter creates and keeps focus for the next).
+ * A project's issues as a list or a board (`mockups/key-board.html`; DESIGN
+ * Board & list): filtered, sorted and grouped as the route's search params
+ * say (FR-47), remembered per project with the list/board choice. The list
+ * groups rows by the chosen field (empty groups collapse to one line); the
+ * board shows one column per value. Quick-add at the top (`C` focuses it;
+ * Enter creates and keeps focus for the next).
  */
-export function ProjectScreen({ projectKey }: { projectKey: string }) {
+export function ProjectScreen({ projectKey, search = {} }: { projectKey: string; search?: ViewSearch }) {
   const { project, pending } = useProjectByKey(projectKey)
   if (!project) {
     if (pending) return <BrandedLoader />
@@ -39,15 +45,49 @@ export function ProjectScreen({ projectKey }: { projectKey: string }) {
       </div>
     )
   }
-  return <ProjectList project={project} />
+  return <ProjectList project={project} search={search} />
 }
 
-function ProjectList({ project }: { project: ProjectRow }) {
+// The cards and rows J/K and the arrows step through, and their groups.
+const ITEMS = '[data-view-items] .issue-row, [data-view-items] .board-card'
+const OPENER = 'a.issue-row-main, a.board-card-main'
+const GROUP = '.issue-group, .board-column'
+
+function ProjectList({ project, search }: { project: ProjectRow; search: ViewSearch }) {
   const { orgId } = useKbContext()
   const issues = useIssues()
+  const navigate = useNavigate()
   useIssuesVersion()
-  const { query, model, project: row } = useIssueList(orgId, project.id)
-  // Read-only: no quick add and no status menus (FR-10).
+  const searchKey = JSON.stringify(search)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const asked = useMemo(() => viewFromSearch(search), [searchKey])
+  const { query, model, project: row, view, counts } = useIssueList(orgId, project.id, asked)
+  const [mode, setModeState] = useState<ListMode>(() => listMode(orgId, project.id))
+  const setMode = (m: ListMode) => {
+    setModeState(m)
+    rememberListMode(orgId, project.id, m)
+  }
+  const setView = (next: ListView) => {
+    const s = searchOfView(next)
+    rememberView(orgId, project.id, s)
+    void navigate({ to: '/o/$orgId/p/$projectKey', params: { orgId, projectKey: project.keyPrefix }, search: s, replace: true })
+  }
+  // Opened with no view in the address: the one last used on this project.
+  useLayoutEffect(() => {
+    if (Object.keys(search).length) return
+    const r = rememberedView(orgId, project.id)
+    if (Object.keys(r).length) void navigate({ to: '/o/$orgId/p/$projectKey', params: { orgId, projectKey: project.keyPrefix }, search: r, replace: true })
+    // Only on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.id])
+  const listView = useMemo(() => searchOfView(view), [view])
+  // A view naming statuses, labels or people the project no longer has: the cleaned one replaces it, in the address and in memory.
+  useEffect(() => {
+    if (view !== asked && JSON.stringify(listView) !== searchKey) setView(view)
+    // setView is remade each render; the view decides.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, asked, listView, searchKey])
+  // Read-only: no quick add, no status menus, no drag (FR-10).
   const canEdit = useCan(orgId, { workspaceId: project.workspaceId, projectId: project.id })
   const heading = useRef<HTMLHeadingElement>(null)
   const quickAdd = useRef<HTMLInputElement>(null)
@@ -57,21 +97,24 @@ function ProjectList({ project }: { project: ProjectRow }) {
   // The picker A, L or P opened on the focused row.
   const [rowPicker, setRowPicker] = useState<{ id: string; which: RowPicker } | null>(null)
   useHeadingFocus(heading)
+  const more = () => {
+    if (query.data?.nextCursor && !query.data.loadError && !query.data.loadingMore && !query.isFetching) void issues.loadMore(orgId, project.id, view)
+  }
   // ↑ ↓ and J K move between the issues; Enter opens the one marked (it is a link).
   // False where there is nowhere to go, so the key stays the page's (an arrow still scrolls).
   const step = (delta: number) => () => {
-    const rows = [...document.querySelectorAll('[data-testid="issue-list"] .issue-row')]
-    const links = rows.map((r) => r.querySelector<HTMLElement>('a.issue-row-main'))
+    const rows = [...document.querySelectorAll(ITEMS)]
+    const links = rows.map((r) => r.querySelector<HTMLElement>(OPENER))
     // From the row that holds focus, whatever in it does (a status button, Retry); with none, the first.
-    const here = document.activeElement?.closest('.issue-row')
+    const here = document.activeElement?.closest('.issue-row, .board-card')
     const at = here ? rows.indexOf(here) : -1
     if (delta < 0 && at === 0) return false
     // A row not yet saved has no link: it is passed over.
     const ahead = at < 0 ? links : delta > 0 ? links.slice(at + 1) : links.slice(0, at).reverse()
     const next = ahead.find((link) => !!link)
-    if (query.data?.nextCursor && here && (!next || next.closest('.issue-group') !== here.closest('.issue-group'))) {
+    if (query.data?.nextCursor && here && (!next || next.closest(GROUP) !== here.closest(GROUP))) {
       pendingStep.current = { origin: here as HTMLElement, delta }
-      if (!query.data.loadError && !query.data.loadingMore && !query.isFetching) void issues.loadMore(orgId, project.id)
+      more()
       return
     }
     if (!next) return false
@@ -88,17 +131,17 @@ function ProjectList({ project }: { project: ProjectRow }) {
       pendingStep.current = null
       return
     }
-    const rows = [...document.querySelectorAll('[data-testid="issue-list"] .issue-row')]
+    const rows = [...document.querySelectorAll(ITEMS)]
     const at = rows.indexOf(origin)
     const candidates = pending.delta > 0 ? rows.slice(at + 1) : rows.slice(0, at).reverse()
-    const next = candidates.map((r) => r.querySelector<HTMLElement>('a.issue-row-main')).find(Boolean)
-    if (query.data?.nextCursor && (!next || next.closest('.issue-group') !== origin.closest('.issue-group'))) {
-      if (!query.data.loadError && !query.data.loadingMore && !query.isFetching) void issues.loadMore(orgId, project.id)
+    const next = candidates.map((r) => r.querySelector<HTMLElement>(OPENER)).find(Boolean)
+    if (query.data?.nextCursor && (!next || next.closest(GROUP) !== origin.closest(GROUP))) {
+      if (query.data?.nextCursor && !query.data.loadError && !query.data.loadingMore && !query.isFetching) void issues.loadMore(orgId, project.id, view)
       return
     }
     pendingStep.current = null
     next?.focus()
-  }, [model, query.data, query.isFetching, issues, orgId, project.id])
+  }, [model, query.data, query.isFetching, issues, orgId, project.id, view])
 
   // The arrows move it only from the page itself; elsewhere (the rail) they are not the list's.
   const arrow = (delta: number) => () => {
@@ -123,7 +166,7 @@ function ProjectList({ project }: { project: ProjectRow }) {
     p: pickOnRow('priority'),
   })
 
-  // A refused status change snaps back (the data layer) with its reason inline.
+  // A refused change snaps back (the data layer) with its reason inline.
   useEffect(
     () =>
       issues.onEvent((e) => {
@@ -132,7 +175,7 @@ function ProjectList({ project }: { project: ProjectRow }) {
     [issues, orgId],
   )
 
-  // Back from an issue: the list's scroll and the originating row return.
+  // Back from an issue: the view's scroll and the originating row or card return.
   const ready = !!model
   useLayoutEffect(() => {
     const moved = () => {
@@ -145,19 +188,22 @@ function ProjectList({ project }: { project: ProjectRow }) {
   }, [])
   useLayoutEffect(() => {
     if (!ready) return
+    const opener = (id: string) => document.querySelector<HTMLElement>(`[data-issue-id="${id}"] .issue-row-main, [data-issue-id="${id}"] .board-card-main`)
     const pendingId = peekReturnFocus()
-    const pendingRow = pendingId ? document.querySelector<HTMLElement>(`[data-issue-id="${pendingId}"] .issue-row-main`) : null
+    const pendingRow = pendingId ? opener(pendingId) : null
     if (pendingId && !pendingRow && (query.data?.loaded === false || query.data?.nextCursor)) {
       waitingForReturnFocus.current = true
-      if (query.data.nextCursor && !query.isFetching && !query.data.loadingMore && !query.data.loadError) void issues.loadMore(orgId, project.id)
+      if (query.data?.nextCursor && !query.data.loadError && !query.data.loadingMore && !query.isFetching) void issues.loadMore(orgId, project.id, view)
       return
     }
     waitingForReturnFocus.current = false
-    const top = takeListScroll(project.keyPrefix)
+    const scroll = takeListScroll(project.keyPrefix)
     const box = document.getElementById('content')
-    if (box && top !== undefined) box.scrollTop = top
+    if (box && scroll) box.scrollTop = scroll.top
+    const board = document.querySelector<HTMLElement>('[data-testid="board"] .board-columns')
+    if (board && scroll) board.scrollLeft = scroll.left
     const id = takeReturnFocus()
-    const row = id ? document.querySelector<HTMLElement>(`[data-issue-id="${id}"] .issue-row-main`) : null
+    const row = id ? opener(id) : null
     if (!row) return
     // Marked however the person came back, until focus moves on (ui/FocusDot).
     row.setAttribute('data-focus-mark', '')
@@ -169,7 +215,7 @@ function ProjectList({ project }: { project: ProjectRow }) {
     }
     row.addEventListener('blur', moved)
     row.focus({ preventScroll: true })
-  }, [ready, project.id, project.keyPrefix, model, query.data, query.isFetching, issues, orgId])
+  }, [ready, project.id, project.keyPrefix, model, query.data, query.isFetching, issues, orgId, view])
 
   const p = row ?? project
   if (query.isError && !query.data) {
@@ -180,8 +226,12 @@ function ProjectList({ project }: { project: ProjectRow }) {
       </div>
     )
   }
+  const incomplete = !!query.data && (query.data.loaded === false || !!query.data.nextCursor)
+  // A group's count: over the whole filtered list while pages are missing, else the rows shown.
+  const countOf = (g: ListGroup) => (incomplete ? (counts?.has(g.value) ? String(counts.get(g.value)) : `${g.issues.length} loaded`) : String(g.issues.length))
+  const empty = !!model && model.groups.every((g) => g.issues.length === 0) && hasFilters(view) && !incomplete
   return (
-    <section className="project" data-testid="project" aria-labelledby="project-title">
+    <section className="project" data-testid="project" data-mode={mode} aria-labelledby="project-title">
       <header className="project-head">
         <p className="project-eyebrow">
           <ProjectTile projectId={p.id} size={18} />
@@ -191,36 +241,64 @@ function ProjectList({ project }: { project: ProjectRow }) {
           {p.name}
         </h1>
       </header>
+      <FilterBar view={view} project={p} mode={mode} onView={setView} onMode={setMode} />
       {canEdit && <QuickAdd ref={quickAdd} project={p} />}
+      {empty && (
+        <div className="filtered-empty" role="status" data-testid="filtered-empty">
+          <p className="empty-state-title">No issues match these filters.</p>
+          <button type="button" className="btn-ghost btn-small" onClick={() => setView(clearFilters(view))}>
+            Clear filters
+          </button>
+        </div>
+      )}
       {!model ? (
         <BrandedLoader />
-      ) : (
-        <div className="issue-groups" data-testid="issue-list">
-          {model.groups.map((g) => (
-            <section key={g.status.id} className="issue-group" data-empty={g.issues.length ? undefined : ''} aria-labelledby={`group-${g.status.id}`}>
-              <h2 className="group-head" id={`group-${g.status.id}`}>
-                <StatusIcon category={g.status.category} label={null} />
-                <span className="group-name">{g.status.name}</span>
-                <span className="group-count">{g.issues.length}{issues.listIncomplete(orgId, p.id) ? ' loaded' : ''}</span>
-              </h2>
-              {g.issues.length > 0 && (
-                <ul className="issue-rows">
-                  {g.issues.map((i) => (
-                    <IssueListRow
-                      key={i.id}
-                      issue={i}
-                      project={p}
-                      canEdit={canEdit}
-                      error={errors[i.id]}
-                      onStatus={() => setErrors((m) => without(m, i.id))}
-                      picker={rowPicker?.id === i.id ? rowPicker.which : null}
-                      closePicker={() => setRowPicker(null)}
-                    />
-                  ))}
-                </ul>
-              )}
-            </section>
-          ))}
+      ) : mode === 'board' ? (
+        <div data-view-items>
+          <BoardView
+            project={p}
+            groups={model.groups}
+            field={view.group}
+            canEdit={canEdit}
+            countOf={countOf}
+            errors={errors}
+            onMoved={(id) => setErrors((m) => without(m, id))}
+            listView={listView}
+          />
+        </div>
+      ) : empty ? null : (
+        <div className="issue-groups" data-testid="issue-list" data-view-items>
+          {model.groups.map((g) => {
+            const id = `group-${g.value || 'none'}`
+            const rows = (
+              <ul className="issue-rows">
+                {g.issues.map((i) => (
+                  <IssueListRow
+                    key={i.id}
+                    issue={i}
+                    project={p}
+                    canEdit={canEdit}
+                    error={errors[i.id]}
+                    onStatus={() => setErrors((m) => without(m, i.id))}
+                    picker={rowPicker?.id === i.id ? rowPicker.which : null}
+                    closePicker={() => setRowPicker(null)}
+                    listView={listView}
+                  />
+                ))}
+              </ul>
+            )
+            if (view.group === 'none') return <section key="all" className="issue-group" aria-label="Issues">{g.issues.length > 0 && rows}</section>
+            return (
+              <section key={id} className="issue-group" data-empty={g.issues.length ? undefined : ''} aria-labelledby={id}>
+                <h2 className="group-head" id={id}>
+                  <GroupMark group={g} field={view.group} />
+                  <span className="group-name">{g.name}</span>
+                  <span className="group-count">{countOf(g)}</span>
+                </h2>
+                {g.issues.length > 0 && rows}
+              </section>
+            )
+          })}
         </div>
       )}
       {query.isError && query.data && (
@@ -229,7 +307,7 @@ function ProjectList({ project }: { project: ProjectRow }) {
       {query.data?.nextCursor && (
         <div className="row-note" role="status">
           {query.data.loadError && <span>{query.data.loadError} </span>}
-          <button type="button" data-retry-issues className="tree-note-btn" disabled={query.data.loadingMore || query.isFetching} onClick={() => void issues.loadMore(orgId, project.id)}>
+          <button type="button" data-retry-issues className="tree-note-btn" disabled={query.data.loadingMore || query.isFetching} onClick={() => void issues.loadMore(orgId, project.id, view)}>
             {query.data.loadingMore || query.isFetching ? 'Loading more…' : query.data.loadError ? 'Retry loading more' : 'Load more issues'}
           </button>
         </div>
@@ -308,7 +386,7 @@ type RowPicker = 'assignee' | 'labels' | 'priority'
 /** Priorities as the picker lists them: none first, then highest to lowest. */
 const PRIORITY_MENU: Priority[] = ['none', ...PRIORITIES.slice(1).reverse()]
 
-function IssueListRow({ issue, project, canEdit, error, onStatus, picker, closePicker }: {
+function IssueListRow({ issue, project, canEdit, error, onStatus, picker, closePicker, listView }: {
   issue: IssueRow
   project: ProjectRow
   canEdit: boolean
@@ -316,6 +394,7 @@ function IssueListRow({ issue, project, canEdit, error, onStatus, picker, closeP
   onStatus: () => void
   picker: RowPicker | null
   closePicker: () => void
+  listView: ViewSearch
 }) {
   const { orgId } = useKbContext()
   const issues = useIssues()
@@ -418,6 +497,7 @@ function IssueListRow({ issue, project, canEdit, error, onStatus, picker, closeP
         <Link
           to="/o/$orgId/issue/$issueKey"
           params={{ orgId, issueKey: issue.key! }}
+          state={{ listView }}
           className="issue-row-main"
           onClick={() => {
             saveListScroll(project.keyPrefix)

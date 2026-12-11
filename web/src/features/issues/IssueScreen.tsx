@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useCan, useCanDecided } from '../../data/access'
 import { ApiError, PRIORITIES, PRIORITY_NAME, type Priority, type StatusJSON } from '../../data/client'
 import { orderTypes, type IssueField, type IssueRef, type IssueRow, type ProjectRow } from '../../data/issues'
 import { docText } from '../../data/kb'
+import { viewFromSearch } from '../../data/issueView'
 import { useIssueDetail, useIssueList, useIssueRow, useIssues, useIssuesVersion, useProjectRow } from '../../data/issuesHooks'
 import { useSession } from '../../data/queries'
 import { NucleusEditor } from '../../editor/Editor'
@@ -34,7 +35,7 @@ import { useEditorLinksFor } from '../links/editorLinks'
 import { LinkedPages } from '../links/LinkedPages'
 import { ItemMeta } from '../meta/ItemMeta'
 import { ProjectTile } from './ProjectTile'
-import { setReturnFocus } from './route'
+import { rememberedView, setReturnFocus } from './route'
 import { changeStatus, useCelebrating } from './status'
 import { DuePicker } from './DuePicker'
 import { FilterPicker } from './FilterPicker'
@@ -95,6 +96,13 @@ function IssueView({ issue, project, version, server }: { issue: IssueRow; proje
   const navigate = useNavigate()
   const phone = useIsPhone()
   const { model, query: issueList } = useIssueList(orgId, project.id)
+  // The view the issue was opened from (route state), else the project's remembered one: Back returns to it and J/K follow its order (FEN-68).
+  const fromView = useRouterState({ select: (s) => s.location.state.listView })
+  const backSearch = useMemo(() => fromView ?? rememberedView(orgId, project.id), [fromView, orgId, project.id])
+  const viewKeyOf = JSON.stringify(backSearch)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const stepView = useMemo(() => viewFromSearch(backSearch), [viewKeyOf])
+  const { model: viewModel, query: viewList } = useIssueList(orgId, project.id, stepView)
   const heading = useRef<HTMLHeadingElement>(null)
   const [sideVisible, setSideVisible] = usePanelShown('side')
   const toggleSide = () => {
@@ -153,13 +161,16 @@ function IssueView({ issue, project, version, server }: { issue: IssueRow; proje
   useEffect(() => {
     if (issueList.data?.nextCursor && !issueList.isFetching && !issueList.data.loadingMore && !issueList.data.loadError) void issues.loadMore(orgId, project.id)
   }, [issueList.data, issueList.isFetching, issues, orgId, project.id])
+  useEffect(() => {
+    if (viewList.data?.nextCursor && !viewList.isFetching && !viewList.data.loadingMore && !viewList.data.loadError) void issues.loadMore(orgId, project.id, stepView)
+  }, [viewList.data, viewList.isFetching, issues, orgId, project.id, stepView])
 
-  // Only confirmed issues (with a key) are stepped through and counted.
-  const order = (model?.order ?? []).filter((id) => {
+  // Only confirmed issues (with a key) are stepped through and counted, in the view's order.
+  const order = (viewModel?.order ?? []).filter((id) => {
     const r = issues.issue(orgId, id)
     return !!r?.key && !r.pending && !r.failed
   })
-  const at = issueList.data && issueList.data.loaded !== false && !issueList.data.nextCursor ? order.indexOf(issue.id) : -1
+  const at = viewList.data && viewList.data.loaded !== false && !viewList.data.nextCursor ? order.indexOf(issue.id) : -1
   // The project's rows: sub-issues, the parent picker and the trash question read them (FR-42).
   const rows = (model?.order ?? []).map((id) => issues.issue(orgId, id)).filter((r): r is IssueRow => !!r)
   // Sub-issues and the parent come from the issue's own read (complete in any
@@ -179,19 +190,19 @@ function IssueView({ issue, project, version, server }: { issue: IssueRow; proje
     const id = order[at + delta]
     if (at < 0 || !id) return
     const next = issues.issue(orgId, id)
-    if (next?.key) void navigate({ to: '/o/$orgId/issue/$issueKey', params: { orgId, issueKey: next.key } })
+    if (next?.key) void navigate({ to: '/o/$orgId/issue/$issueKey', params: { orgId, issueKey: next.key }, ...(fromView ? { state: { listView: fromView } } : {}) })
   }
   const back = () => {
     const up = trail[trail.length - 1]
     if (up) {
-      void navigate({ to: '/o/$orgId/issue/$issueKey', params: { orgId, issueKey: up }, state: { issueTrail: trail.slice(0, -1) } })
+      void navigate({ to: '/o/$orgId/issue/$issueKey', params: { orgId, issueKey: up }, state: { issueTrail: trail.slice(0, -1), listView: fromView } })
       return
     }
     setReturnFocus(issue.id)
-    void navigate({ to: '/o/$orgId/p/$projectKey', params: { orgId, projectKey: project.keyPrefix } })
+    void navigate({ to: '/o/$orgId/p/$projectKey', params: { orgId, projectKey: project.keyPrefix }, search: backSearch })
   }
   const toList = () => {
-    void navigate({ to: '/o/$orgId/p/$projectKey', params: { orgId, projectKey: project.keyPrefix } })
+    void navigate({ to: '/o/$orgId/p/$projectKey', params: { orgId, projectKey: project.keyPrefix }, search: backSearch })
   }
   useShortcuts({
     j: () => go(1),

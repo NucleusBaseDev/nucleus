@@ -292,7 +292,7 @@ func TestNewProjectsCopyTheTemplates(t *testing.T) {
 	if _, err := e.send(root, settings.CmdClear, e.at(settings.LevelOrg, "", settings.KeyStatusTemplate, nil)); err != nil {
 		t.Fatal(err)
 	}
-	l, ok, err := issues.NewReader(sqlite.NewIssuesStore(e.m)).Issues(context.Background(), root, e.org, p.ID, "", 10)
+	l, ok, err := issues.NewReader(sqlite.NewIssuesStore(e.m)).Issues(context.Background(), root, e.org, p.ID, issues.ListQuery{}, "", 10)
 	if err != nil || !ok || len(l.Statuses) != 2 {
 		t.Fatalf("after template change = %+v %v %v", l.Statuses, ok, err)
 	}

@@ -1,0 +1,290 @@
+import type { Browser, Locator, Page } from '@playwright/test'
+import { v7 as uuidv7 } from 'uuid'
+import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
+import { cmd, firstOrg, isPhone } from './kb-helpers.ts'
+
+// FEN-66, FEN-67 (FR-46, FR-47): the board. One column per value of the
+// grouped field with counts, empty columns kept; dragging a card (or its "⋯"
+// → Move to…) writes the grouped attribute and the card stays after reload;
+// grouped by label, the source label is replaced; a refusal snaps back with
+// the reason on the card; Back returns to the same board; read-only users get
+// no drag and no menu.
+
+const PASSWORD = 'member password 1234'
+
+type Project = { id: string; keyPrefix: string; statuses: { id: string; name: string }[] }
+
+async function setUp(page: Page, base: string) {
+  await page.goto(base + '/login')
+  await signInForm(page, ROOT_PASSWORD)
+  await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeVisible({ timeout: 10_000 })
+  const orgId = uuidv7()
+  await cmd(page.request, 'org.CreateOrg', { orgId, name: 'Board space' }, base)
+  const org = await firstOrg(page.request, base)
+  const project = await cmd<Project>(page.request, 'issues.CreateProject', { orgId, projectId: uuidv7(), workspaceId: org.wsId, name: 'Board', keyPrefix: 'BRD' }, base)
+  const labels: Record<string, string> = {}
+  for (const [name, color] of [['Bug', 'red'], ['Docs', 'sky'], ['UI', 'jade']]) {
+    labels[name] = uuidv7()
+    await cmd(page.request, 'issues.CreateLabel', { orgId, projectId: project.id, labelId: labels[name], name, color }, base)
+  }
+  const create = (title: string) => cmd<{ id: string; key: string }>(page.request, 'issues.CreateIssue', { orgId, issueId: uuidv7(), projectId: project.id, title }, base)
+  return { orgId, project, labels, create }
+}
+
+const card = (page: Page, title: string) => page.getByTestId('board').getByTestId('board-card').filter({ hasText: title }).first()
+const column = (page: Page, name: string) => page.getByTestId('board-column').filter({ has: page.getByRole('heading', { name }) })
+
+/** Drags a card with the pointer onto a column (desktop) or its tab (phone: one column at a time). */
+async function drag(page: Page, from: Locator, to: string) {
+  const target = isPhone(page) ? page.getByTestId('board-tab').filter({ hasText: to }) : column(page, to)
+  await target.scrollIntoViewIfNeeded()
+  await from.scrollIntoViewIfNeeded()
+  const a = (await from.boundingBox())!
+  await page.mouse.move(a.x + a.width / 2, a.y + 12)
+  await page.mouse.down()
+  await page.mouse.move(a.x + a.width / 2 + 24, a.y + 14, { steps: 4 })
+  // A column past the board's edge: hold the card at the edge until the board scrolls it in.
+  const width = page.viewportSize()!.width
+  const board = (await page.locator('.board-columns').boundingBox())!
+  const right = Math.min(board.x + board.width, width)
+  let b = (await target.boundingBox())!
+  for (let i = 0; !isPhone(page) && i < 60 && b.x + b.width > right + 1; i++) {
+    await page.mouse.move(right - 10 - (i % 2) * 4, a.y + 14)
+    b = (await target.boundingBox())!
+  }
+  await page.mouse.move(b.x + b.width / 2, b.y + Math.min(b.height / 2, 40), { steps: 12 })
+  b = (await target.boundingBox())!
+  await page.mouse.move(b.x + b.width / 2, b.y + Math.min(b.height / 2, 40))
+  await expect(page.locator('.board-card-ghost')).toHaveCount(1)
+  await page.mouse.up()
+  await expect(page.locator('.board-card-ghost')).toHaveCount(0)
+}
+
+/** On a phone, the column shown is chosen by its tab. */
+async function show(page: Page, name: string) {
+  if (!isPhone(page)) return
+  await page.getByTestId('board-tab').filter({ hasText: name }).click()
+  await expect(column(page, name)).toBeInViewport({ ratio: 0.9 })
+}
+
+test('drag and move cards between columns; they stay after reload', async ({ page, freshRoot }) => {
+  test.slow()
+  const base = freshRoot.baseURL
+  const { orgId, project, create } = await setUp(page, base)
+  const paint = await create('Paint the shed')
+  await create('Mow the lawn')
+  const api = async (key: string) => (await (await page.request.get(`${base}/api/v1/o/${orgId}/issue/${key}`)).json()).issue
+
+  await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
+  await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  await expect(page.getByTestId('board')).toBeVisible()
+  // Every status is a column, in list order, with counts; an empty one stays.
+  await expect(page.getByTestId('board-column').locator('.board-column-name')).toHaveText(['Backlog', 'Todo', 'In progress', 'Review', 'Done'])
+  await expect(column(page, 'Todo').locator('.board-column-count')).toHaveText('2')
+  await expect(column(page, 'Review').getByTestId('board-empty')).toContainText('Nothing waiting on review')
+  await expect(page.getByTestId('board-card')).toHaveCount(2)
+
+  // Drag Todo → Done.
+  await drag(page, card(page, 'Paint the shed'), 'Done')
+  await expect.poll(async () => (await api(paint.key)).statusId).toBe(project.statuses.find((s) => s.name === 'Done')!.id)
+  await show(page, 'Done')
+  await expect(column(page, 'Done').getByTestId('board-card')).toHaveText(/Paint the shed/)
+  await expect(column(page, 'Todo').locator('.board-column-count')).toHaveText('1')
+
+  // The "⋯" menu (Shift+F10 on the focused card) → Move to… In progress.
+  await page.reload()
+  await expect(page.getByTestId('board')).toBeVisible()
+  await show(page, 'Done')
+  await expect(column(page, 'Done').getByTestId('board-card')).toHaveText(/Paint the shed/)
+  await card(page, 'Paint the shed').locator('.board-card-main').focus()
+  await page.keyboard.press('Shift+F10')
+  const menu = page.getByTestId('card-menu')
+  await expect(menu).toBeVisible()
+  await menu.getByRole('menuitemradio', { name: 'In progress' }).click()
+  await expect.poll(async () => (await api(paint.key)).statusId).toBe(project.statuses.find((s) => s.name === 'In progress')!.id)
+  await page.reload()
+  await show(page, 'In progress')
+  await expect(column(page, 'In progress').getByTestId('board-card')).toHaveText(/Paint the shed/)
+})
+
+test('grouped by label: a move replaces the label; a refusal snaps back with its reason', async ({ page, freshRoot }) => {
+  test.slow()
+  const base = freshRoot.baseURL
+  const { orgId, project, labels, create } = await setUp(page, base)
+  const both = await create('Fix the gate')
+  await cmd(page.request, 'issues.ChangeLabels', { orgId, issueId: both.id, add: [labels.Bug, labels.UI], remove: [] }, base)
+  const api = async () => (await (await page.request.get(`${base}/api/v1/o/${orgId}/issue/${both.key}`)).json()).issue
+
+  await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}?group=label`)
+  await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  await expect(page.getByTestId('board-column').locator('.board-column-name')).toHaveText(['Bug', 'Docs', 'UI', 'No label'])
+  // An issue with two labels is in both columns.
+  await expect(column(page, 'Bug').getByTestId('board-card')).toHaveCount(1)
+  await show(page, 'UI')
+  await expect(column(page, 'UI').getByTestId('board-card')).toHaveCount(1)
+
+  // Bug → Docs: labels UI + Docs.
+  await show(page, 'Bug')
+  await drag(page, column(page, 'Bug').getByTestId('board-card'), 'Docs')
+  await expect.poll(async () => [...(await api()).labelIds].sort()).toEqual([labels.Docs, labels.UI].sort())
+  await expect(column(page, 'Bug').getByTestId('board-card')).toHaveCount(0)
+
+  // The Bug label is deleted elsewhere; moving the card back to Bug is refused and snaps back.
+  await cmd(page.request, 'issues.DeleteLabel', { orgId, projectId: project.id, labelId: labels.Bug }, base)
+  await show(page, 'Docs')
+  const docsCard = column(page, 'Docs').getByTestId('board-card')
+  await docsCard.locator('.board-card-main').focus()
+  await page.keyboard.press('Shift+F10')
+  await page.getByTestId('card-menu').getByRole('menuitemradio', { name: 'Bug' }).click()
+  await expect(page.getByTestId('card-error').first()).toContainText('Couldn’t change Fix the gate.')
+  await show(page, 'Docs')
+  await expect(column(page, 'Docs').getByTestId('board-card')).toHaveCount(1)
+  expect([...(await api()).labelIds].sort()).toEqual([labels.Docs, labels.UI].sort())
+})
+
+test('Back from a card returns to the same filtered board, focus on the card', async ({ page, freshRoot }) => {
+  test.slow()
+  const base = freshRoot.baseURL
+  const { orgId, project, create } = await setUp(page, base)
+  for (const t of ['Paint the shed', 'Paint the fence', 'Mow the lawn']) await create(t)
+  await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
+  await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  await page.getByTestId('filter-text').fill('paint')
+  await expect(page.getByTestId('board-card')).toHaveCount(2)
+  await expect(page).toHaveURL(/q=paint/)
+  await card(page, 'Paint the fence').locator('.board-card-main').click()
+  await expect(page.getByTestId('issue-title')).toBeFocused()
+  // J/K step through the filtered order: two issues.
+  await expect(page.getByTestId('issue-position')).toContainText('/ 2')
+  await page.getByTestId('issue-back').click()
+  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page).toHaveURL(/q=paint/)
+  await expect(page.getByTestId('filter-text')).toHaveValue('paint')
+  await expect(page.getByTestId('board-card')).toHaveCount(2)
+  await expect(card(page, 'Paint the fence').locator('.board-card-main')).toBeFocused()
+})
+
+/** Real touches on the phone (Chromium's touch emulation): start, moves, end. */
+async function touch(page: Page) {
+  const cdp = await page.context().newCDPSession(page)
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+  return {
+    start: (x: number, y: number) => send('touchStart', x, y),
+    async move(from: { x: number; y: number }, to: { x: number; y: number }, steps: number) {
+      for (let k = 1; k <= steps; k++) await send('touchMove', from.x + ((to.x - from.x) * k) / steps, from.y + ((to.y - from.y) * k) / steps)
+    },
+    end: () => send('touchEnd'),
+  }
+}
+
+const centre = async (l: Locator) => {
+  const b = (await l.boundingBox())!
+  return { x: b.x + b.width / 2, y: b.y + Math.min(b.height / 2, 24) }
+}
+
+test('phone: a held card lifts, opens its menu when let go, and drags to a tab', async ({ page, freshRoot }) => {
+  test.skip(!isPhone(page), 'touch on the phone board')
+  test.slow()
+  const base = freshRoot.baseURL
+  const { orgId, project, create } = await setUp(page, base)
+  const paint = await create('Paint the shed')
+  const api = async () => (await (await page.request.get(`${base}/api/v1/o/${orgId}/issue/${paint.key}`)).json()).issue
+  await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
+  await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  await show(page, 'Todo')
+  const t = await touch(page)
+  const shed = card(page, 'Paint the shed')
+
+  // Held still, then let go: the card lifts, and its menu opens.
+  let at = await centre(shed)
+  await t.start(at.x, at.y)
+  await expect(shed).toHaveAttribute('data-lifted', '')
+  await t.end()
+  await expect(page.getByTestId('card-menu')).toBeVisible()
+  await expect(page.getByTestId('issue-title')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('card-menu')).toBeHidden()
+
+  // Held, then moved onto the Done tab: it drags there.
+  const doneTab = page.getByTestId('board-tab').filter({ hasText: 'Done' })
+  await doneTab.evaluate((el) => el.scrollIntoView({ inline: 'nearest', block: 'nearest' }))
+  await expect(doneTab).toBeInViewport()
+  at = await centre(shed)
+  await t.start(at.x, at.y)
+  await expect(shed).toHaveAttribute('data-lifted', '')
+  const tab = await centre(doneTab)
+  await t.move(at, tab, 10)
+  await expect(page.locator('.board-card-ghost')).toHaveCount(1)
+  await t.end()
+  await expect(page.locator('.board-card-ghost')).toHaveCount(0)
+  await expect.poll(async () => (await api()).statusId).toBe(project.statuses.find((s) => s.name === 'Done')!.id)
+  await page.reload()
+  await show(page, 'Done')
+  await expect(column(page, 'Done').getByTestId('board-card')).toHaveText(/Paint the shed/)
+})
+
+test('phone: a quick sideways swipe on a card moves one column and leaves the card', async ({ page, freshRoot }) => {
+  test.skip(!isPhone(page), 'touch on the phone board')
+  const base = freshRoot.baseURL
+  const { orgId, project, create } = await setUp(page, base)
+  const paint = await create('Paint the shed')
+  await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
+  await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  await show(page, 'Todo')
+  const t = await touch(page)
+  const at = await centre(card(page, 'Paint the shed'))
+  await t.start(at.x, at.y)
+  await t.move(at, { x: Math.max(8, at.x - 300), y: at.y }, 6)
+  await t.end()
+  await expect(page.getByTestId('board-tab').filter({ hasText: 'In progress' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('.board-card-ghost')).toHaveCount(0)
+  await expect(page.locator('.board-card[data-lifted]')).toHaveCount(0)
+  const issue = (await (await page.request.get(`${base}/api/v1/o/${orgId}/issue/${paint.key}`)).json()).issue
+  expect(issue.statusId).toBe(project.statuses.find((s) => s.name === 'Todo')!.id)
+})
+
+test('phone: the column tabs are one tab stop with arrow keys', async ({ page, freshRoot }) => {
+  test.skip(!isPhone(page), 'the phone board')
+  const base = freshRoot.baseURL
+  const { orgId, project } = await setUp(page, base)
+  await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
+  await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  const tabs = page.getByRole('tablist', { name: 'Columns' }).getByRole('tab')
+  await expect(tabs.and(page.locator('[tabindex="0"]'))).toHaveCount(1)
+  await tabs.first().focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(tabs.nth(1)).toBeFocused()
+  await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tabpanel', { name: /Todo/ })).toBeInViewport({ ratio: 0.9 })
+  await page.keyboard.press('End')
+  await expect(tabs.last()).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true')
+})
+
+async function signInAs(browser: Browser, base: string, username: string): Promise<Page> {
+  const ctx = await browser.newContext({ baseURL: base, storageState: { cookies: [], origins: [] } })
+  const page = await ctx.newPage()
+  await page.goto(base + '/login')
+  await page.getByLabel('Username').fill(username)
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
+  await page.getByRole('button', { name: 'Sign in to Nucleus' }).click()
+  await expect(page).not.toHaveURL(/\/login/, { timeout: 10_000 })
+  return page
+}
+
+test('read-only users see the board with no drag and no move menu', async ({ page, browser, freshRoot }) => {
+  test.slow()
+  const base = freshRoot.baseURL
+  const { orgId, project, create } = await setUp(page, base)
+  await create('Paint the shed')
+  const reader = (await cmd<{ id: string }>(page.request, 'org.CreateUser', { userId: uuidv7(), username: 'reader', password: PASSWORD }, base)).id
+  await cmd(page.request, 'org.GrantRole', { orgId, userId: reader, resourceKind: 'project', resourceId: project.id, role: 'read_only' }, base)
+  const other = await signInAs(browser, base, 'reader')
+  await other.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
+  await other.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  await expect(card(other, 'Paint the shed')).toBeVisible()
+  await expect(other.getByTestId('card-menu-button')).toHaveCount(0)
+  await expect(card(other, 'Paint the shed')).not.toHaveAttribute('data-movable', '')
+})

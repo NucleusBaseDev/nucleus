@@ -142,7 +142,7 @@ the tracking issue (BEN-14):
 | `kb_set_folder_purpose` | Say what a folder holds |
 | `kb_set_ai_tag` | Tag a folder or page AI |
 | `kb_link_page` | Append a link to a page, section or issue to a page |
-| `issue_list` | A project's issues, statuses, types, labels and members (who issues may be assigned to) |
+| `issue_list` | A project's issues, statuses, types, labels and members (who issues may be assigned to). Filters (each a list, any value matches; all filters apply): `status`, `type`, `assignee` (`none`: unassigned), `priority`, `label` (`none`: no label), `due` (`overdue`, `today`, `week`, `none`, `any`), and `text` in the title. `sort` (`number`, `title`, `status`, `type`, `priority`, `assignee`, `due`, `created`, `updated`) with `dir` (`asc`, `desc`); `group` returns counts per value over the filtered set |
 | `issue_get` | An issue by key, with its description, parent, sub-issues, typed links and linked pages |
 | `issue_create` | Create an issue, optionally under a parent (`parent`: key) |
 | `issue_create_many` | Create up to 100 issues at once: all or none; each may name a parent |

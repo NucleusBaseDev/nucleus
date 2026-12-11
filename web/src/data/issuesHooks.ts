@@ -4,7 +4,8 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useSyncExternalStore } from 'react'
 import type { Workspace } from './client'
-import { groupIssues, issuesKeys, type IssueDetail, type IssueRow, type IssuesData, type ProjectRow } from './issues'
+import { issuesKeys, type IdList, type IssueDetail, type IssueRow, type IssuesData, type ProjectRow } from './issues'
+import { arrange, compareIssues, DEFAULT_VIEW, groupValues, localDate, matchesView, sanitizeView, viewKey, viewOrder, type ListView } from './issueView'
 import { kbFor } from './kb'
 import { useRow } from './kbHooks'
 
@@ -59,18 +60,76 @@ export function useOrgProjects(orgId: string, workspaces: Workspace[]) {
   return { projects, pending }
 }
 
-/** A project's issue list as cached rows, grouped for display, with the flat display order (J/K). */
-export function useIssueList(orgId: string, projectId: string | undefined) {
+/**
+ * A project's issue list in a view (FR-46, FR-47) as cached rows, filtered,
+ * sorted and grouped for display, with the flat display order (J/K). The
+ * view's server list gives the pages; this tab's creates and changes (rows of
+ * the project's plain list) are merged in with the same rules, so they land
+ * in place at once. While the server has more pages, rows past the last one
+ * it sent wait for the next page.
+ */
+export function useIssueList(orgId: string, projectId: string | undefined, view: ListView = DEFAULT_VIEW) {
   const issues = useIssues()
   const qc = useQueryClient()
-  const list = useQuery({ ...issues.issueListQuery(orgId, projectId ?? ''), enabled: !!projectId })
-  const v = useOrgIssuesVersion(orgId)
   const project = useProjectRow(orgId, projectId)
+  // Filter values the project no longer has are dropped before asking the server. Kept by value, so an
+  // unchanged view (or catalog) keeps one object across renders.
+  const catalog = project ? JSON.stringify([project.statuses?.map((x) => x.id), project.types?.map((x) => x.id), project.labels?.map((x) => x.id), project.members?.map((x) => x.userId)]) : ''
+  const viewJSON = JSON.stringify(view)
+  const hasProject = !!project
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => (project ? sanitizeView(view, project) : view), [viewJSON, catalog, hasProject])
+  const k = viewKey(shown)
+  const all = useQuery({ ...issues.issueListQuery(orgId, projectId ?? ''), enabled: !!projectId })
+  const filtered = useQuery({ ...issues.issueListQuery(orgId, projectId ?? '', shown), enabled: !!projectId && k !== 'all' && !!project?.statuses })
+  const list = k === 'all' ? all : filtered
+  const v = useOrgIssuesVersion(orgId)
   const model = useMemo(() => {
     if (!list.data || !project?.statuses || v < 0) return undefined
-    const rows = list.data.ids.map((id) => qc.getQueryData<IssueRow>(issuesKeys.issueRow(orgId, id))).filter((r): r is IssueRow => !!r)
-    const groups = groupIssues(project.statuses, rows)
-    return { groups, order: groups.flatMap((g) => g.issues.map((i) => i.id)) }
-  }, [list.data, project, v, orgId, qc])
-  return { query: list, project, model }
+    const read = (ids: string[]) => ids.map((id) => qc.getQueryData<IssueRow>(issuesKeys.issueRow(orgId, id))).filter((r): r is IssueRow => !!r)
+    const server = read(list.data.ids)
+    const today = localDate()
+    let rows = server
+    if (k !== 'all') {
+      const known = new Set(list.data.ids)
+      const local = read((all.data?.ids ?? []).filter((id) => !known.has(id)))
+      rows = [...server, ...local]
+      if (list.data.nextCursor) {
+        // Past the server's last row, only the next page can say what comes.
+        const cmp = compareIssues(shown, project)
+        const last = server.filter((r) => matchesView(r, shown, project, today)).sort(cmp).at(-1)
+        rows = rows.filter((r) => known.has(r.id) || (!!last && cmp(r, last) <= 0))
+      }
+    }
+    const groups = arrange(project, rows, shown, today)
+    return { groups, order: viewOrder(groups) }
+  }, [list.data, all.data, project, v, orgId, qc, k, shown])
+  // Counts from the server, moved along with the loaded issues that changed since (a move, its snap-back, a live update).
+  const counts = useMemo(() => {
+    const base = countsOf(list.data)
+    if (!base || !list.data?.groups || !project?.statuses || v < 0) return base
+    // One record per fetch of the counts (a refetch brings new counts and a new record).
+    let seen = countedAs.get(list.data.groups)
+    if (!seen) countedAs.set(list.data.groups, (seen = { values: new Map() }))
+    const today = localDate()
+    const values = (r: IssueRow | undefined) => (r && matchesView(r, shown, project, today) ? groupValues(r, shown.group) : [])
+    const out = new Map(base)
+    for (const id of list.data.ids) {
+      const now = values(qc.getQueryData<IssueRow>(issuesKeys.issueRow(orgId, id)))
+      // The values the server counted: as the issue was when its page first came.
+      if (!seen.values.has(id)) seen.values.set(id, now)
+      for (const x of seen.values.get(id)!) out.set(x, Math.max(0, (out.get(x) ?? 0) - 1))
+      for (const x of now) out.set(x, (out.get(x) ?? 0) + 1)
+    }
+    return out
+  }, [list.data, project, v, orgId, qc, shown])
+  return { query: list as typeof all, project, model, view: shown, counts }
+}
+
+/** The server's count per group of the whole filtered list, when the list asked for them. */
+/** The grouped-field values each loaded issue had when its counts were fetched, per fetch. */
+const countedAs = new WeakMap<object, { values: Map<string, string[]> }>()
+
+function countsOf(l: IdList | undefined): Map<string, number> | undefined {
+  return l?.groups ? new Map(l.groups.map((g) => [g.value, g.count])) : undefined
 }

@@ -2,7 +2,6 @@ package issues
 
 import (
 	"context"
-	"strconv"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
@@ -89,27 +88,43 @@ func (r *Reader) Projects(ctx context.Context, a access.Actor, orgID, workspaceI
 	return out, true, nil
 }
 
-// IssueList is one page of a project's issues (newest first) with the
-// project, its statuses, types, labels and members.
+// IssueList is one page of a project's issues, filtered and sorted as
+// asked, with the project, its statuses, types, labels and members, and
+// (when grouped) the count per group over the whole filtered list.
 type IssueList struct {
-	Project    Project     `json:"project"`
-	Statuses   []Status    `json:"statuses"`
-	Types      []IssueType `json:"types"`
-	Labels     []Label     `json:"labels"`
-	Members    []Member    `json:"members"`
-	Issues     []Issue     `json:"issues"`
-	NextCursor string      `json:"nextCursor,omitempty"`
+	Project    Project      `json:"project"`
+	Statuses   []Status     `json:"statuses"`
+	Types      []IssueType  `json:"types"`
+	Labels     []Label      `json:"labels"`
+	Members    []Member     `json:"members"`
+	Issues     []Issue      `json:"issues"`
+	Groups     []GroupCount `json:"groups,omitempty"`
+	NextCursor string       `json:"nextCursor,omitempty"`
+	// cursors[k] continues the list after Issues[k].
+	cursors []string
 }
 
-// Issues lists a project's issues; false when the project is not readable.
-func (r *Reader) Issues(ctx context.Context, a access.Actor, orgID, projectID, cursor string, limit int) (IssueList, bool, error) {
-	var before int64
-	if cursor != "" {
-		n, err := strconv.ParseInt(cursor, 10, 64)
-		if err != nil || n <= 0 {
-			return IssueList{}, false, badCursor()
-		}
-		before = n
+// CursorAfter is the cursor that continues the list after Issues[k], for
+// callers that stop a page early.
+func (l IssueList) CursorAfter(k int) string {
+	if k < 0 || k >= len(l.cursors) {
+		return ""
+	}
+	return l.cursors[k]
+}
+
+// Issues lists a project's issues that match q, in q's order; false when the
+// project is not readable. An unknown filter, sort or group value is
+// `validation` with its reason and the valid values; a cursor from another
+// order is `validation` reason cursor.
+func (r *Reader) Issues(ctx context.Context, a access.Actor, orgID, projectID string, q ListQuery, cursor string, limit int) (IssueList, bool, error) {
+	// The order and the cursor are checked before anything is read.
+	sort, desc, err := q.sortSpec()
+	if err != nil {
+		return IssueList{}, false, err
+	}
+	if _, _, err := readCursor(cursor, sort, desc); err != nil {
+		return IssueList{}, false, err
 	}
 	if !isUUIDv7(orgID) || !isUUIDv7(projectID) ||
 		!access.CanRead(a, access.Target{Kind: KindProject, ID: projectID, OrgID: orgID}) {
@@ -119,18 +134,35 @@ func (r *Reader) Issues(ctx context.Context, a access.Actor, orgID, projectID, c
 	if err != nil || !ok {
 		return IssueList{}, false, err
 	}
+	f, group, err := q.resolve(out, cursor, now())
+	if err != nil {
+		return IssueList{}, false, err
+	}
 	n := pageSize(limit)
-	is, err := r.store.Issues(ctx, orgID, projectID, before, n+1)
+	is, keys, err := r.store.Issues(ctx, orgID, projectID, f, n+1)
 	if err != nil {
 		return IssueList{}, false, err
 	}
 	out.Issues = is
 	if len(is) > n {
 		out.Issues = is[:n]
-		out.NextCursor = strconv.FormatInt(is[n-1].Number, 10)
+	}
+	out.cursors = make([]string, len(out.Issues))
+	for k, i := range out.Issues {
+		out.cursors[k] = cursorOf(f.Sort, f.Desc, keys[k], i.Number)
+	}
+	if len(is) > n {
+		out.NextCursor = out.cursors[n-1]
 	}
 	if out.Issues == nil {
 		out.Issues = []Issue{}
+	}
+	if group != "" {
+		counts, err := r.store.IssueGroups(ctx, orgID, projectID, f, group)
+		if err != nil {
+			return IssueList{}, false, err
+		}
+		out.Groups = orderGroups(group, out, counts)
 	}
 	if err := r.nameAssignees(ctx, out.Members, out.Issues); err != nil {
 		return IssueList{}, false, err

@@ -10,6 +10,7 @@ const fixtures = vi.hoisted(() => {
     { id: 's2', name: 'Done', category: 'done' },
   ]
   const project = { id: 'p1', name: 'Project', keyPrefix: 'PRJ', statuses, types: [] }
+  const view = { status: [], type: [], assignee: [], priority: [], label: [], due: [], q: '', sort: 'number', dir: 'desc', group: 'status' }
   const issue = (id: string, statusId: string) => ({ id, key: `PRJ-${id}`, title: `Issue ${id}`, statusId })
   const issues = {
     onEvent: vi.fn(() => () => {}),
@@ -24,13 +25,16 @@ const fixtures = vi.hoisted(() => {
     issues,
     result: {
       query: { data: { loaded: true, nextCursor: 'next', loadingMore: false, loadError: '' }, isError: false, isFetching: false },
-      model: { groups: [{ status: statuses[0], issues: [issue('1', 's1')] }, { status: statuses[1], issues: [issue('2', 's2')] }] },
+      model: { groups: [{ value: 's1', name: 'Todo', status: statuses[0], issues: [issue('1', 's1')] }, { value: 's2', name: 'Done', status: statuses[1], issues: [issue('2', 's2')] }] },
       project,
+      view,
+      counts: undefined,
     },
   }
 })
 
 vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => () => {},
   Link: ({ children, className }: { children: ReactNode; className: string }) => <a href="#issue" className={className}>{children}</a>,
 }))
 vi.mock('../../data/issuesHooks', () => ({
@@ -52,8 +56,8 @@ beforeEach(() => {
   takeReturnFocus()
   fixtures.result.query.data = { loaded: true, nextCursor: 'next', loadingMore: false, loadError: '' }
   fixtures.result.model.groups = [
-    { status: fixtures.statuses[0], issues: [fixtures.issue('1', 's1')] },
-    { status: fixtures.statuses[1], issues: [fixtures.issue('2', 's2')] },
+    { value: 's1', name: 'Todo', status: fixtures.statuses[0], issues: [fixtures.issue('1', 's1')] },
+    { value: 's2', name: 'Done', status: fixtures.statuses[1], issues: [fixtures.issue('2', 's2')] },
   ]
 })
 
@@ -73,7 +77,7 @@ describe('incremental issue navigation', () => {
     const first = screen.getByRole('link', { name: /Issue 1/ })
     first.focus()
     fireEvent.keyDown(first, { key: 'j' })
-    expect(fixtures.issues.loadMore).toHaveBeenCalledExactlyOnceWith('org', 'p1')
+    expect(fixtures.issues.loadMore).toHaveBeenCalledExactlyOnceWith('org', 'p1', fixtures.result.view)
     expect(document.activeElement).toBe(first)
     expect(view.container.querySelector('.project-eyebrow')?.textContent).toContain('2 loaded open')
 
@@ -105,7 +109,7 @@ describe('incremental issue navigation', () => {
     const second = screen.getByRole('link', { name: /Issue 2/ })
     second.focus()
     fireEvent.keyDown(second, { key: 'k' })
-    expect(fixtures.issues.loadMore).toHaveBeenCalledExactlyOnceWith('org', 'p1')
+    expect(fixtures.issues.loadMore).toHaveBeenCalledExactlyOnceWith('org', 'p1', fixtures.result.view)
     fixtures.result.query.data = { ...fixtures.result.query.data, loadError: 'Failed' }
     view.rerender(<div id="content"><ProjectScreen projectKey="PRJ" /></div>)
     const retry = screen.getByRole('button', { name: 'Retry loading more' })
@@ -124,14 +128,14 @@ describe('incremental issue navigation', () => {
     expect(screen.getByRole('link', { name: /Issue 1/ })).toBeTruthy()
     expect(screen.getByRole('link', { name: /Issue 2/ })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Retry loading more' }))
-    expect(fixtures.issues.loadMore).toHaveBeenCalledExactlyOnceWith('org', 'p1')
+    expect(fixtures.issues.loadMore).toHaveBeenCalledExactlyOnceWith('org', 'p1', fixtures.result.view)
   })
 
   it('loads a missing return-focus row before restoring focus', () => {
     fixtures.result.model.groups[1].issues = []
     setReturnFocus('2')
     const view = render(<div id="content"><ProjectScreen projectKey="PRJ" /></div>)
-    expect(fixtures.issues.loadMore).toHaveBeenCalledExactlyOnceWith('org', 'p1')
+    expect(fixtures.issues.loadMore).toHaveBeenCalledExactlyOnceWith('org', 'p1', fixtures.result.view)
 
     fixtures.result.model.groups[1].issues = [fixtures.issue('2', 's2')]
     fixtures.result.model = { ...fixtures.result.model }

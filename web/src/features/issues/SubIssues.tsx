@@ -104,7 +104,7 @@ export function SubIssues({ orgId, issue, project, subs, trail, canEdit }: {
             return (
               <li key={r.id} className="sub-issue" data-testid="sub-issue" data-pending={!r.key || undefined}>
                 {r.key ? (
-                  <Link className="sub-issue-link" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: r.key }} state={{ issueTrail: [...trail, issue.key ?? ''] }}>
+                  <Link className="sub-issue-link" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: r.key }} state={(s) => ({ ...s, issueTrail: [...trail, issue.key ?? ''] })}>
                     {content}
                   </Link>
                 ) : (

@@ -276,7 +276,9 @@ export const LABEL_COLORS: LabelColor[] = ['jade', 'amber', 'violet', 'sky', 'ro
 export type LabelJSON = { id: string; projectId: string; name: string; color: LabelColor }
 /** Someone an issue of the project may be assigned to (BEN-40). */
 export type ProjectMemberJSON = { userId: string; username: string }
-export type IssueListJSON = { project: ProjectJSON; statuses: StatusJSON[]; types: IssueTypeJSON[]; labels?: LabelJSON[]; members?: ProjectMemberJSON[]; issues: IssueJSON[]; nextCursor?: string }
+/** The issues of a filtered list with one value of the grouped field ('' for no assignee or no label), over the whole list (FR-47). */
+export type GroupCountJSON = { value: string; count: number }
+export type IssueListJSON = { project: ProjectJSON; statuses: StatusJSON[]; types: IssueTypeJSON[]; labels?: LabelJSON[]; members?: ProjectMemberJSON[]; issues: IssueJSON[]; groups?: GroupCountJSON[]; nextCursor?: string }
 /** A parent or sub-issue as the issue view lists it (BEN-43). */
 export type IssueBriefJSON = { id: string; key: string; title: string; statusId: string }
 export type IssueViewJSON = {
@@ -290,9 +292,20 @@ const page = (cursor?: string) => (cursor ? `?cursor=${enc(cursor)}` : '')
 export const getProjects = (orgId: string, wsId: string, cursor?: string, signal?: AbortSignal) =>
   getJSON<ProjectListJSON>(`/api/v1/o/${enc(orgId)}/w/${enc(wsId)}/projects${page(cursor)}`, signal)
 
-/** GET /api/v1/o/{orgId}/projects/{projectId}/issues: one page of issues (newest first) with statuses and types. */
-export const getIssues = (orgId: string, projectId: string, cursor?: string, signal?: AbortSignal) =>
-  getJSON<IssueListJSON>(`/api/v1/o/${enc(orgId)}/projects/${enc(projectId)}/issues${page(cursor)}`, signal)
+/** Filters, sort and group of a project's issue list (FR-47): repeated keys for lists, ids or names. */
+export type IssueListParams = Record<string, string | string[] | undefined>
+
+/**
+ * GET /api/v1/o/{orgId}/projects/{projectId}/issues: one page of issues (newest
+ * first unless sorted) with statuses and types, filtered by params.
+ */
+export const getIssues = (orgId: string, projectId: string, cursor?: string, signal?: AbortSignal, params: IssueListParams = {}) => {
+  const q = new URLSearchParams()
+  if (cursor) q.set('cursor', cursor)
+  for (const [k, v] of Object.entries(params)) for (const x of Array.isArray(v) ? v : v ? [v] : []) q.append(k, x)
+  const s = q.toString()
+  return getJSON<IssueListJSON>(`/api/v1/o/${enc(orgId)}/projects/${enc(projectId)}/issues${s ? `?${s}` : ''}`, signal)
+}
 
 /** GET /api/v1/o/{orgId}/issue/{KEY}: one issue by key (case-insensitive) with its description. */
 export const getIssueByKey = (orgId: string, key: string, signal?: AbortSignal) =>

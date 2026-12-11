@@ -437,7 +437,7 @@ func (f *fixture) catalogEntry(kind string) string {
 
 // catalogOrder is the project's current status or type ids, in order.
 func (f *fixture) catalogOrder(kind string) []string {
-	l, ok, err := f.isr.Issues(context.Background(), rootActor(), f.org, f.project, "", 1)
+	l, ok, err := f.isr.Issues(context.Background(), rootActor(), f.org, f.project, issues.ListQuery{}, "", 1)
 	if err != nil || !ok {
 		f.t.Fatalf("issues: %v %v", ok, err)
 	}

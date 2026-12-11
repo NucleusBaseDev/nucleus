@@ -707,6 +707,17 @@ func TestIssueRoutes(t *testing.T) {
 		t.Fatalf("second page = %d %s", rec.Code, rec.Body)
 	}
 
+	// Filters, sort and group as query parameters (FR-47).
+	rec = c.do("GET", "/api/v1/o/"+orgID+"/projects/"+projectID+"/issues?status=Todo&status=Done&q=LOGIN&sort=title&dir=asc&group=status&due=none", nil, nil)
+	list = issues.IssueList{}
+	_ = json.Unmarshal(rec.Body.Bytes(), &list)
+	if rec.Code != 200 || len(list.Issues) != 1 || list.Issues[0].Key != "BLD-1" || len(list.Groups) != 5 || list.Groups[1].Count != 1 {
+		t.Fatalf("filtered = %d %s", rec.Code, rec.Body)
+	}
+	if rec := c.do("GET", "/api/v1/o/"+orgID+"/projects/"+projectID+"/issues?status=Nope", nil, nil); rec.Code != 400 || errOf(t, rec).Details["reason"] != "status" {
+		t.Fatalf("unknown status filter = %d %s", rec.Code, rec.Body)
+	}
+
 	rec = c.do("GET", "/api/v1/o/"+orgID+"/issue/bld-1", nil, nil)
 	var view issues.IssueView
 	_ = json.Unmarshal(rec.Body.Bytes(), &view)

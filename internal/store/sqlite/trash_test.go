@@ -172,7 +172,7 @@ func TestContainerTrash(t *testing.T) {
 	if err := trash("project", project); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, err := ir.Issues(e.ctx, e.root, orgID, project, "", 1); err != nil || ok {
+	if _, ok, err := ir.Issues(e.ctx, e.root, orgID, project, issues.ListQuery{}, "", 1); err != nil || ok {
 		t.Fatalf("trashed project readable: ok=%v err=%v", ok, err)
 	}
 	if _, ok, err := ir.IssueByKey(e.ctx, e.root, orgID, "FLW-1"); err != nil || ok {

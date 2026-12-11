@@ -1664,3 +1664,64 @@ func TestMCPSubIssuesAndLinks(t *testing.T) {
 		t.Errorf("detached = %+v", got)
 	}
 }
+
+// TestMCPIssueListFilters: issue_list takes the list filters, sort and
+// group (FR-47) by name, and its cursor keeps the order.
+func TestMCPIssueListFilters(t *testing.T) {
+	s := newSpace(t)
+	s.dispatch(issues.CmdCreateLabel, args{"orgId": s.org, "projectId": s.project, "labelId": uuid.NewV7().String(), "name": "Bug", "color": "sky"})
+	items := make([]args, 100)
+	for k := range items {
+		status := "Todo"
+		if k%2 == 1 {
+			status = "In progress"
+		}
+		items[k] = args{"title": fmt.Sprintf("login %03d", 99-k), "status": status}
+	}
+	s.ok("issue_create_many", args{"projectId": s.project, "issues": items})
+	s.ok("issue_create_many", args{"projectId": s.project, "issues": []args{{"title": "Paint", "status": "Done"}, {"title": "login extra", "status": "Done"}}})
+	s.ok("issue_change_labels", args{"key": "BLD-2", "add": []string{"bug"}})
+
+	// Every login issue not done, by title ascending, across pages; counts by status.
+	a := args{"projectId": s.project, "status": []string{"todo", "In progress"}, "text": "LOGIN", "sort": "title", "dir": "asc", "group": "status"}
+	var titles []string
+	pages := 0
+	for {
+		r := s.ok("issue_list", a)
+		if pages == 0 {
+			groups := r.list("groups")
+			if len(groups) != 5 || groups[1].str("value") != "Todo" || groups[1].num("count") != 50 || groups[2].num("count") != 50 || groups[4].num("count") != 0 {
+				t.Fatalf("groups = %v", groups)
+			}
+		}
+		for _, x := range r.list("issues") {
+			titles = append(titles, x.str("title"))
+		}
+		pages++
+		if r.str("nextCursor") == "" || pages > 10 {
+			break
+		}
+		a["cursor"] = r.str("nextCursor")
+	}
+	if len(titles) != 100 || pages < 2 || titles[0] != "login 000" || titles[99] != "login 099" || !slices.IsSorted(titles) {
+		t.Fatalf("%d titles in %d pages: %v ... %v", len(titles), pages, titles[:2], titles[len(titles)-2:])
+	}
+	// The cursor belongs to its order.
+	s.refused(pipeline.CodeValidation, "issue_list", args{"projectId": s.project, "cursor": a["cursor"]})
+
+	if got := s.ok("issue_list", args{"projectId": s.project, "label": []string{"Bug"}}).list("issues"); len(got) != 1 || got[0].str("key") != "BLD-2" {
+		t.Errorf("label Bug = %v", got)
+	}
+	e := s.refused(pipeline.CodeValidation, "issue_list", args{"projectId": s.project, "status": []string{"Nope"}})
+	if v, _ := e.Details["valid"].([]any); e.Details["reason"] != "status" || len(v) != 5 {
+		t.Errorf("unknown status = %+v", e.Details)
+	}
+	// Due filters count from the caller's own date.
+	s.ok("issue_set_due_date", args{"key": "BLD-2", "dueDate": "2030-01-10"})
+	for today, n := range map[string]int{"2030-01-10": 1, "2030-01-11": 0, "2030-01-04": 1, "2030-01-03": 0} {
+		if got := s.ok("issue_list", args{"projectId": s.project, "due": []string{"today", "week"}, "today": today}).list("issues"); len(got) != n {
+			t.Errorf("today %s: %d issues, want %d", today, len(got), n)
+		}
+	}
+	s.refused(pipeline.CodeValidation, "issue_list", args{"projectId": s.project, "today": "10/01/2030"})
+}

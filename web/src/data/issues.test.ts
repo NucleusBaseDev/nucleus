@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Doc } from '../editor/schema/model'
 import * as client from './client'
 import { ApiError, type IssueJSON, type StatusJSON } from './client'
-import { groupIssues, issuesErrorCopy, issuesKeys, prefixProblem, suggestPrefix, titleProblem, type IdList, type IssueDetail, type IssueRow, type ProjectRow } from './issues'
+import { issuesErrorCopy, issuesKeys, prefixProblem, suggestPrefix, titleProblem, type IdList, type IssueDetail, type IssueRow, type ProjectRow } from './issues'
+import { arrange, DEFAULT_VIEW } from './issueView'
 import { KbData } from './kb'
 import { MemoryOutbox } from './outbox'
 import type { Transport } from './queue'
@@ -266,7 +267,7 @@ describe('issues data layer', () => {
     s.calls[0].resolve(issueJSON(a, 2, 'A'))
     await tick()
     expect([row(s, a)?.key, row(s, b)?.key]).toEqual(['BLD-2', 'BLD-1'])
-    const [todo] = groupIssues(statuses, [row(s, a)!, row(s, b)!]).filter((g) => g.issues.length)
+    const [todo] = arrange({ statuses } as ProjectRow, [row(s, a)!, row(s, b)!], DEFAULT_VIEW, '2026-12-11').filter((g) => g.issues.length)
     expect(todo.issues.map((i) => i.key)).toEqual(['BLD-2', 'BLD-1'])
   })
 
@@ -579,8 +580,8 @@ describe('issue rules', () => {
       { ...issueJSON('c', 2, 'c', 'st-done') },
       { ...issueJSON('d', 0, 'd'), key: null, number: 0, pending: true },
     ]
-    const g = groupIssues([...statuses].reverse(), rows)
-    expect(g.map((x) => x.status.name)).toEqual(['Backlog', 'Todo', 'In progress', 'Review', 'Done'])
+    const g = arrange({ statuses: [...statuses].reverse() } as ProjectRow, rows, DEFAULT_VIEW, '2026-12-11')
+    expect(g.map((x) => x.status?.name)).toEqual(['Backlog', 'Todo', 'In progress', 'Review', 'Done'])
     expect(g[1].issues.map((i) => i.id)).toEqual(['d', 'b', 'a'])
     expect(g[4].issues.map((i) => i.id)).toEqual(['c'])
   })

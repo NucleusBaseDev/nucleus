@@ -21,7 +21,7 @@ import (
 var root = access.RootActor(org.RootUserID)
 
 type env struct {
-	t   *testing.T
+	t   testing.TB
 	m   *sqlite.Manager
 	d   *pipeline.Dispatcher
 	r   *issues.Reader
@@ -29,7 +29,7 @@ type env struct {
 	ws  string
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t testing.TB) *env {
 	t.Helper()
 	m, err := sqlite.Open(context.Background(), t.TempDir(), sqlite.Options{})
 	if err != nil {
@@ -92,7 +92,7 @@ func (e *env) project(name, prefix string) issues.ProjectResult {
 	return p
 }
 
-func decodeIssue(t *testing.T, raw json.RawMessage) issues.Issue {
+func decodeIssue(t testing.TB, raw json.RawMessage) issues.Issue {
 	t.Helper()
 	var i issues.Issue
 	if err := json.Unmarshal(raw, &i); err != nil {
@@ -117,7 +117,7 @@ func (e *env) byKey(key string) issues.IssueView {
 
 func (e *env) list(projectID string) issues.IssueList {
 	e.t.Helper()
-	l, ok, err := e.r.Issues(context.Background(), root, e.org, projectID, "", 0)
+	l, ok, err := e.r.Issues(context.Background(), root, e.org, projectID, issues.ListQuery{}, "", 0)
 	if err != nil || !ok {
 		e.t.Fatalf("issues: ok=%v err=%v", ok, err)
 	}
@@ -632,7 +632,7 @@ func TestReadsByKeyAndList(t *testing.T) {
 	var keys []string
 	cursor := ""
 	for {
-		l, ok, err := e.r.Issues(context.Background(), root, e.org, p.ID, cursor, 2)
+		l, ok, err := e.r.Issues(context.Background(), root, e.org, p.ID, issues.ListQuery{}, cursor, 2)
 		if err != nil || !ok {
 			t.Fatal(ok, err)
 		}
@@ -676,7 +676,7 @@ func TestCrossOrgIsolation(t *testing.T) {
 	if _, ok, _ := e.r.IssueByKey(ctx, root, other, "BLD-1"); ok {
 		t.Fatal("key read across orgs")
 	}
-	if _, ok, _ := e.r.Issues(ctx, root, other, p.ID, "", 0); ok {
+	if _, ok, _ := e.r.Issues(ctx, root, other, p.ID, issues.ListQuery{}, "", 0); ok {
 		t.Fatal("issue list across orgs")
 	}
 	if _, ok, _ := e.r.Projects(ctx, root, e.org, otherWS, "", 0); ok {
@@ -718,6 +718,6 @@ func TestProjectListPaging(t *testing.T) {
 	// A malformed cursor is `validation`.
 	_, _, err := e.r.Projects(context.Background(), root, e.org, e.ws, "nope", 2)
 	code(t, err, pipeline.CodeValidation)
-	_, _, err = e.r.Issues(context.Background(), root, e.org, want[0], "x", 2)
+	_, _, err = e.r.Issues(context.Background(), root, e.org, want[0], issues.ListQuery{}, "x", 2)
 	code(t, err, pipeline.CodeValidation)
 }
