@@ -648,3 +648,42 @@
     flex-basis: 100%;
   }
 }
+
+/* ---- custom issue attributes of an organization or workspace (FR-49) ---- */
+.attr-count {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  font-weight: 400;
+  letter-spacing: 0;
+  margin-left: var(--spacing-2);
+  text-transform: none;
+}
+
+.attr-def {
+  flex-wrap: wrap;
+}
+
+.attr-def-type {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  min-width: 64px;
+}
+
+.attr-def-options {
+  color: var(--muted);
+  flex-basis: 100%;
+  font-size: var(--type-small-size);
+}
+
+.attr-def .attr-options {
+  flex-basis: 100%;
+}
+
+.attr-add {
+  flex-wrap: wrap;
+}
+
+.attr-add .attr-options {
+  flex: 1 1 220px;
+}

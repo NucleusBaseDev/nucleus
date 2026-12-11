@@ -18,6 +18,9 @@ export type DiffNames = {
   label?: (id: string) => string | undefined
   /** An issue's parent, by key and title. */
   parent?: (id: string) => string | undefined
+  /** A custom attribute's name, and a value of it in words (BEN-46). */
+  attribute?: (id: string) => string | undefined
+  attributeValue?: (id: string, value: unknown) => string
 }
 
 /** One side of a comparison. */
@@ -93,6 +96,32 @@ function Field({ field, older, newer, names }: { field: ChipField; older: unknow
   )
 }
 
+/** The custom attributes that differ, by attribute: a value as it was and as it is. */
+function CustomFields({ older, newer, names }: { older: unknown; newer: unknown; names: DiffNames }) {
+  const a = (older ?? {}) as Record<string, unknown>
+  const b = (newer ?? {}) as Record<string, unknown>
+  const ids = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((id) => JSON.stringify(a[id]) !== JSON.stringify(b[id]))
+  const text = (id: string, v: unknown) => (v === undefined || v === null || v === '' ? 'None' : (names.attributeValue?.(id, v) ?? String(v)))
+  return (
+    <>
+      {ids.map((id) => (
+        <p className="diff-field" key={id}>
+          <span className="diff-field-label">{names.attribute?.(id) ?? 'Deleted attribute'}</span>
+          <span className="diff-chip" data-kind="removed">
+            <span className="sr-only">Removed: </span>
+            <del>{text(id, a[id])}</del>
+          </span>
+          <span aria-hidden="true">→</span>
+          <span className="diff-chip" data-kind="added">
+            <span className="sr-only">Added: </span>
+            <ins>{text(id, b[id])}</ins>
+          </span>
+        </p>
+      ))}
+    </>
+  )
+}
+
 /**
  * What changed from the older side to the newer, shown on the whole page: the
  * count, the title, status, type, priority and folder, then the body as it normally reads with
@@ -141,6 +170,8 @@ export function PageDiff({ kind, older, newer, names = {}, links }: { kind: Vers
       {fields.map((key) =>
         isChipField(key) ? (
           <Field key={key} field={key} older={older.attributes[key]} newer={newer.attributes[key]} names={names} />
+        ) : key === 'custom' ? (
+          <CustomFields key={key} older={older.attributes.custom} newer={newer.attributes.custom} names={names} />
         ) : (
           <p className="diff-field" key={key}>
             Another detail changed.

@@ -1274,3 +1274,260 @@ a.sub-issue-link:hover {
     min-height: 44px;
   }
 }
+
+/* ---- Activity: comments and events in one stream (FR-48; DESIGN Issue view → Timeline, Agent comment, Comment composer) ---- */
+.timeline {
+  margin-top: var(--spacing-6);
+}
+
+.timeline .issue-section-label {
+  margin-bottom: 12px;
+}
+
+.timeline-older {
+  margin-bottom: var(--spacing-2);
+}
+
+.tl {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 2px;
+  position: relative;
+}
+
+/* The 1px vertical rule behind the events' icons and the comments' avatars. */
+.tl::before {
+  background: var(--hairline-strong);
+  bottom: 10px;
+  content: '';
+  left: 13px;
+  position: absolute;
+  top: 10px;
+  width: 1px;
+}
+
+.ev {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  font-size: 13px;
+  gap: 12px;
+  padding: 6px 0;
+  position: relative;
+}
+
+.ev .evi {
+  background: var(--box);
+  border-radius: var(--rounded-full);
+  box-shadow: 0 0 0 1px var(--hairline-strong);
+  color: var(--faint-mark);
+  display: grid;
+  flex: none;
+  height: 24px;
+  margin-left: 1px;
+  place-items: center;
+  width: 24px;
+}
+
+.ev b {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.ev-text {
+  min-width: 0;
+}
+
+.ev time,
+.cm time {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.cm {
+  display: flex;
+  gap: 12px;
+  padding: 7px 0;
+  position: relative;
+}
+
+.cm[data-pending] .cmb {
+  opacity: 0.7;
+}
+
+.cm-avatar {
+  flex: none;
+  position: relative;
+}
+
+.cm-avatar .avatar-initial {
+  box-shadow: 0 0 0 4px var(--box);
+  font-size: 12px;
+  height: 28px;
+  margin-top: 2px;
+  width: 28px;
+}
+
+/* The spark badge on an agent's avatar. */
+.cm-spark {
+  background: var(--box);
+  border-radius: var(--rounded-full);
+  bottom: -2px;
+  box-shadow: 0 0 0 1px var(--accent-soft);
+  color: var(--accent-ink);
+  display: grid;
+  height: 14px;
+  place-items: center;
+  position: absolute;
+  right: -3px;
+  width: 14px;
+}
+
+.cmb {
+  background: var(--box);
+  border-radius: var(--rounded-menu);
+  box-shadow: 0 0 0 1px var(--hairline);
+  flex: 1;
+  min-width: 0;
+  padding: 11px 16px 12px;
+}
+
+.cm[data-agent] .cmb {
+  background: var(--agent-bubble);
+  box-shadow: 0 0 0 1px var(--agent-ring);
+}
+
+.cmh {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.cmh b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.cm-state {
+  color: var(--faint);
+}
+
+.cm-trash {
+  margin-left: 4px;
+}
+
+.cm-body .nucleus-prose {
+  color: var(--ink-2);
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+
+.agtag {
+  align-items: center;
+  background: var(--accent-soft);
+  border-radius: var(--rounded-full);
+  color: var(--accent-ink);
+  display: inline-flex;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  gap: 4px;
+  letter-spacing: 0.06em;
+  padding: 1px 7px;
+  text-transform: uppercase;
+}
+
+.composer {
+  display: flex;
+  gap: 12px;
+  padding: 10px 0 0;
+}
+
+.composer-box {
+  flex: 1;
+  min-width: 0;
+}
+
+.composer-field {
+  background: var(--control-surface, var(--box));
+  border: 1px solid var(--control-border);
+  border-radius: var(--rounded-menu);
+  min-height: var(--spacing-touch-min);
+  padding: 8px 16px;
+}
+
+.composer-field:focus-within {
+  border-color: var(--focus-ring);
+}
+
+.composer-field .nucleus-prose {
+  font-size: 14px;
+  min-height: 24px;
+}
+
+.composer-actions {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-2);
+  justify-content: flex-end;
+  margin-top: var(--spacing-2);
+}
+
+.composer-actions kbd {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-key-size);
+}
+
+/* Phone: the composer stays at the bottom of the screen while writing. */
+@media (width < 600px) {
+  .composer {
+    background: var(--box);
+    bottom: 0;
+    padding-bottom: var(--spacing-2);
+    position: sticky;
+    z-index: 2;
+  }
+}
+
+/* ---- custom attributes in the sidebar, after Parent (FR-49) ---- */
+.custom-attrs {
+  display: flex;
+  flex-direction: column;
+}
+
+.attr-custom {
+  min-height: var(--spacing-touch-min);
+}
+
+.attr-input {
+  background: var(--control-surface, var(--box));
+  border: 1px solid var(--control-border);
+  border-radius: var(--rounded-control);
+  box-sizing: border-box;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  min-height: 34px;
+  min-width: 0;
+  padding: 0 10px;
+  width: 100%;
+}
+
+.attr-input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.attr-custom-error {
+  grid-column: 1 / -1;
+  margin: 0 0 6px;
+}
+
+.issue-phone-side .custom-attrs {
+  margin-top: var(--spacing-2);
+}

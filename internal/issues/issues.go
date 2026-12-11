@@ -136,14 +136,19 @@ type Issue struct {
 	DueDate string `json:"dueDate"`
 	// ParentID is the issue's parent, another issue of its project; "" for
 	// a top-level issue (FR-42).
-	ParentID        string     `json:"parentId"`
-	Revision        int64      `json:"revision"`
-	ContentRevision int64      `json:"contentRevision"`
-	CreatedBy       string     `json:"createdBy"`
-	CreatedAt       time.Time  `json:"createdAt"`
-	UpdatedAt       time.Time  `json:"updatedAt"`
-	StatusChangedAt *time.Time `json:"statusChangedAt"`
-	DoneAt          *time.Time `json:"doneAt"`
+	ParentID string `json:"parentId"`
+	// Custom holds the issue's custom attribute values by attribute name
+	// (FR-49): a string, or a number for a number attribute; a user
+	// attribute holds the user id. CustomByID is the same by attribute id.
+	Custom          map[string]any             `json:"custom"`
+	CustomByID      map[string]json.RawMessage `json:"-"`
+	Revision        int64                      `json:"revision"`
+	ContentRevision int64                      `json:"contentRevision"`
+	CreatedBy       string                     `json:"createdBy"`
+	CreatedAt       time.Time                  `json:"createdAt"`
+	UpdatedAt       time.Time                  `json:"updatedAt"`
+	StatusChangedAt *time.Time                 `json:"statusChangedAt"`
+	DoneAt          *time.Time                 `json:"doneAt"`
 }
 
 // Member is a user who may be assigned a project's issues: someone holding a
@@ -260,6 +265,35 @@ type Port interface {
 	// SectionPageContent reads a live page, its workspace live with the KB
 	// enabled, for a section link by heading.
 	SectionPageContent(ctx context.Context, pageID string) (json.RawMessage, bool, error)
+	// Comment reads a live comment (not trashed).
+	Comment(ctx context.Context, id string) (Comment, bool, error)
+	// CommentIDUsed reports whether any comment row, trashed included, has the id.
+	CommentIDUsed(ctx context.Context, id string) (bool, error)
+	InsertComment(ctx context.Context, c Comment) error
+	// TrashComment inserts the trash unit (root kind comment, original
+	// parent the issue) and stamps the comment with it.
+	TrashComment(ctx context.Context, id, issueID string, u CommentTrash) error
+	// AnyComment is a comment, live or in the trash (TrashUnitID set).
+	AnyComment(ctx context.Context, id string) (Comment, bool, error)
+	// RestoreComment takes the comment out of its trash unit and deletes the unit.
+	RestoreComment(ctx context.Context, id, unitID string) error
+	// PurgeComment deletes the trashed comment and its trash unit.
+	PurgeComment(ctx context.Context, id, unitID string) error
+	// AttributeDefs lists every custom attribute definition of the org, in
+	// creation order.
+	AttributeDefs(ctx context.Context) ([]AttributeDef, error)
+	// AttributeIDUsed reports whether any definition ever had the id.
+	AttributeIDUsed(ctx context.Context, id string) (bool, error)
+	InsertAttributeDef(ctx context.Context, d AttributeDef) error
+	RenameAttributeDef(ctx context.Context, id, name string) error
+	// SetAttributeDefOptions stores a select attribute's options and
+	// deletes the values no longer among them.
+	SetAttributeDefOptions(ctx context.Context, id string, options []string) error
+	// DeleteAttributeDef deletes the definition and every value of it.
+	DeleteAttributeDef(ctx context.Context, id string) error
+	// SetIssueAttribute stores an issue's value of an attribute (nil
+	// deletes it).
+	SetIssueAttribute(ctx context.Context, issueID, attrID string, value json.RawMessage) error
 	// Bump increments revision (and content_revision when content is true)
 	// and sets updated_at.
 	Bump(ctx context.Context, kind, id string, content bool, at time.Time) error
@@ -303,4 +337,12 @@ type Store interface {
 	IssueByID(ctx context.Context, orgID, issueID string) (Issue, bool, error)
 	// SubIssues lists the issue's live sub-issues by number.
 	SubIssues(ctx context.Context, orgID, issueID string) ([]Issue, error)
+	// AttributeDefs lists every custom attribute definition of the org, in
+	// creation order.
+	AttributeDefs(ctx context.Context, orgID string) ([]AttributeDef, error)
+	// Timeline lists the issue's live comments and its activity rows (the
+	// comment commands' own excepted) ordered by (at, id), descending when
+	// Comments lists the issue's live comments by (created_at, id) after the
+	// position, ascending (descending when newest), at most limit.
+	Comments(ctx context.Context, orgID, issueID string, after *TimelineCursor, newest bool, limit int) ([]Comment, error)
 }

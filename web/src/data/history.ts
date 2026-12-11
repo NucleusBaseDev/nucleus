@@ -49,6 +49,7 @@ export function skippedCopy(kind: VersionItemKind, s: { field: string; code: str
   if (s.field === 'statusId') return 'That status no longer exists, so the current status was kept.'
   if (s.field === 'typeId') return 'That type no longer exists, so the current type was kept.'
   if (s.field === 'priority') return 'The priority could not be restored.'
+  if (s.field.startsWith('custom:')) return 'A custom attribute was deleted or its value no longer fits, so its current value was kept.'
   return `The ${kind}’s ${s.field} could not be restored.`
 }
 

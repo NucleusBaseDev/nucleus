@@ -487,11 +487,17 @@ A user can filter issues by status, type, assignee, priority, label and due date
 #### FR-48: Comments and activity
 A user can add flat comments to an issue. The issue view shows comments and activity (system events such as status, assignee and attribute changes) in one timeline, oldest first. Entries made by agents are marked with their user and client label.
 
+**Consequences (testable):**
+- Built (BEN-46, FEN-69): comments are rich text (the editor's blocks, or Markdown through MCP `issue_comment_add`), up to 256 KiB, posted by an editor with Post or ⌘↵ (Ctrl+Enter). A comment bumps the issue's revision but makes no version. Its author (still an editor) or an issue admin moves it to the trash; nobody edits it. Right after trashing, its place in the issue view offers Undo; MCP `issue_comment_restore` and `issues.RestoreComment` bring it back, and `issues.PurgeComment` (signed-in users only) deletes it for good, both under the same rule. Trashed comments are not listed on the Trash screens, which list projects and workspaces. The timeline (HTTP `GET …/issues/{id}/timeline`, MCP `issue_timeline`) merges comments and the issue's activity events in pages of 50 (MCP `limit` up to 200), oldest first; the issue view reads it newest first (`?order=newest`), shows it oldest first and loads older entries with "Show older activity". Agent entries read "User (Client)" with an AGENT tag. Read-only users see the timeline without the composer.
+
 **Out of Scope:**
 - Comment threads, reactions and @mentions.
 
 #### FR-49: Custom attributes *(Could)*
 An organization or workspace admin can define custom attributes for issues. They apply to issues in every project beneath that level and appear in the sidebar. Projects cannot define their own.
+
+**Consequences (testable):**
+- Built (BEN-46, FEN-70): types text (up to 500 characters), number, select (1–50 options of up to 30 characters), date and user (a project member). An organization admin defines org attributes and a workspace admin workspace attributes in Settings, at most 20 applying to any project ("N of 20"); a name may not repeat among the attributes that apply (case-insensitive). Admins rename an attribute, change a select's options (values no longer offered are cleared) and delete it (its values go with it). Editors set values in the issue sidebar after Parent or with MCP `issue_set_attribute` (values as strings; a number as a plain decimal); a refused value keeps the old one and says why in place. Values are kept in issue versions and restored with them; a change shows in the timeline as "changed the {name}". MCP: `attribute_list`, `attribute_define`, `attribute_rename`, `attribute_set_options`, `attribute_delete`.
 
 **Out of Scope:**
 - Due times, reminders and notifications.

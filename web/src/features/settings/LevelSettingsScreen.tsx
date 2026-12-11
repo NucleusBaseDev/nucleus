@@ -22,6 +22,7 @@ import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon, LockIcon, PlusIcon } from '../../ui/icons'
 import { StatusIcon } from '../../ui/StatusIcon'
+import { IssueAttributes } from './IssueAttributes'
 import { ProjectCatalog } from './ProjectCatalog'
 import { ContainerTrash, DeleteContainer, OrgTrash } from './TrashSettings'
 import '../issues/issues.css'
@@ -182,6 +183,9 @@ function LevelBody({ choice }: { choice: LevelChoice }) {
             <SettingRow key={s.key} s={s} choice={choice} canEdit={canEdit} />
           ))}
         </SettingsSection>
+      )}
+      {(choice.level === 'org' || choice.level === 'workspace') && choice.at.orgId && (
+        <IssueAttributes orgId={choice.at.orgId} workspaceId={choice.at.workspaceId} canEdit={canEdit} />
       )}
       {templates.length > 0 && (
         <SettingsSection title="New projects">

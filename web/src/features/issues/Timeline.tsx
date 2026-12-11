@@ -1,0 +1,247 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { actorName } from '../../data/activity'
+import { ApiError } from '../../data/client'
+import { addComment, commentErrorCopy, commentsKeys, emptyComment, eventText, restoreComment, trashComment, useTimeline, type TimelineEntry } from '../../data/comments'
+import { EMPTY_DOC } from '../../data/issues'
+import { relativeTime } from '../../data/history'
+import { useIssues } from '../../data/issuesHooks'
+import { useSession } from '../../data/queries'
+import { NucleusEditor } from '../../editor/Editor'
+import type { Doc } from '../../editor/schema/model'
+import { announce } from '../../ui/announce'
+import { ActivityIcon, SparkIcon } from '../../ui/icons'
+import { useEditorLinksFor } from '../links/editorLinks'
+import { Avatar } from './IssueAtoms'
+
+/**
+ * The issue's Activity section (FR-48; DESIGN Issue view → Timeline,
+ * Agent comment, Comment composer): comments and the issue's activity in one
+ * stream, oldest first, opening at the newest entries with older ones a
+ * click away. An agent's comment reads "User (Client)" with an AGENT tag.
+ * Editors write below it (⌘↵ or Post); a comment's author or an admin may
+ * trash it. Read-only viewers see the stream without the composer.
+ */
+export function Timeline({ orgId, issueId, revision, canEdit }: { orgId: string; issueId: string; revision: number; canEdit: boolean }) {
+  const qc = useQueryClient()
+  const { query, entries, hasOlder, loadOlder } = useTimeline(orgId, issueId)
+  // A field change elsewhere (this tab, another, an agent) moves the revision: its event joins the stream.
+  const seen = useRef(revision)
+  useEffect(() => {
+    if (revision === seen.current) return
+    seen.current = revision
+    const t = setTimeout(() => void qc.invalidateQueries({ queryKey: commentsKeys.timeline(orgId, issueId) }), 400)
+    return () => clearTimeout(t)
+  }, [revision, qc, orgId, issueId])
+
+  return (
+    <section className="timeline" aria-labelledby={`timeline-${issueId}`} data-testid="timeline">
+      <h2 className="issue-section-label" id={`timeline-${issueId}`}>Activity</h2>
+      {hasOlder && (
+        <button type="button" className="tree-note-btn timeline-older" onClick={loadOlder} disabled={query.isFetchingNextPage} data-testid="timeline-older">
+          {query.isFetchingNextPage ? 'Loading older activity…' : 'Show older activity'}
+        </button>
+      )}
+      {query.isError && !query.data && (
+        <p role="alert" className="row-note row-error">
+          Activity could not be loaded. <button type="button" className="tree-note-btn" onClick={() => void query.refetch()}>Retry</button>
+        </p>
+      )}
+      <ol className="tl" aria-label="Comments and activity">
+        {entries.map((e) => (e.kind === 'comment' ? <Comment key={e.id} orgId={orgId} issueId={issueId} entry={e} /> : <Event key={e.id} entry={e} />))}
+      </ol>
+      {canEdit && <Composer orgId={orgId} issueId={issueId} />}
+    </section>
+  )
+}
+
+function When({ at }: { at: string }) {
+  return (
+    <time dateTime={at} title={new Date(at).toLocaleString()}>
+      {relativeTime(at)}
+    </time>
+  )
+}
+
+function AgentTag() {
+  return (
+    <span className="agtag">
+      <SparkIcon size={10} /> Agent
+    </span>
+  )
+}
+
+function Event({ entry }: { entry: TimelineEntry }) {
+  return (
+    <li className="ev" data-testid="timeline-event">
+      <span className="evi" aria-hidden="true">
+        <ActivityIcon size={12} />
+      </span>
+      <span className="ev-text">
+        <b>{entry.actorKind === 'agent' ? entry.actorLabel : actorName(entry)}</b> {eventText(entry)}
+      </span>
+      {entry.actorKind === 'agent' && <AgentTag />}
+      <When at={entry.at} />
+    </li>
+  )
+}
+
+function Comment({ orgId, issueId, entry }: { orgId: string; issueId: string; entry: TimelineEntry }) {
+  const qc = useQueryClient()
+  const issues = useIssues()
+  const links = useEditorLinksFor(orgId)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const agent = entry.actorKind === 'agent'
+  const name = agent ? actorName(entry) : entry.actorLabel
+  const trash = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await trashComment(qc, issues, orgId, issueId, entry.id)
+      announce('Comment moved to the trash')
+    } catch (err) {
+      setError(commentErrorCopy(err instanceof ApiError ? err : { code: 'unavailable' }))
+    }
+    setBusy(false)
+  }
+  const undo = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await restoreComment(qc, issues, orgId, issueId, entry.id)
+      announce('Comment restored')
+    } catch (err) {
+      setError(commentErrorCopy(err instanceof ApiError ? err : { code: 'unavailable' }))
+    }
+    setBusy(false)
+  }
+  if (entry.trashed) {
+    // Right after trashing, its place offers Undo (until the timeline is next read).
+    return (
+      <li className="ev cm-trashed" data-testid="comment-trashed">
+        <span className="evi" aria-hidden="true">
+          <ActivityIcon size={12} />
+        </span>
+        <span className="ev-text">Comment by {entry.actorLabel} moved to the trash.</span>
+        <button type="button" className="btn-ghost btn-small" onClick={() => void undo()} disabled={busy} data-testid="comment-undo">
+          Undo
+        </button>
+        {error && (
+          <span className="row-note row-error" role="alert">
+            {error}
+          </span>
+        )}
+      </li>
+    )
+  }
+  return (
+    <li className="cm" data-agent={agent || undefined} data-pending={entry.pending || undefined} data-testid="comment">
+      <span className="cm-avatar">
+        <Avatar name={name} userId={entry.actorId} />
+        {agent && (
+          <span className="cm-spark" aria-hidden="true">
+            <SparkIcon size={9} />
+          </span>
+        )}
+      </span>
+      <div className="cmb">
+        <div className="cmh">
+          <b data-testid="comment-author">{entry.actorLabel}</b>
+          {agent && <AgentTag />}
+          {entry.pending && <span className="cm-state">Posting…</span>}
+          <When at={entry.at} />
+          {entry.canTrash && !entry.pending && (
+            <button type="button" className="btn-ghost btn-small cm-trash" onClick={() => void trash()} disabled={busy} aria-label={`Trash comment by ${entry.actorLabel}`}>
+              Trash comment
+            </button>
+          )}
+        </div>
+        <div className="cm-body">
+          <NucleusEditor initial={(entry.body as Doc | undefined) ?? EMPTY_DOC} label={`Comment by ${entry.actorLabel}`} links={links} readOnly live testId="comment-body" />
+        </div>
+        {error && (
+          <p className="row-note row-error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+    </li>
+  )
+}
+
+/** The comment box: the editor's formatting, ⌘↵ (Ctrl+Enter) or Post sends. */
+function Composer({ orgId, issueId }: { orgId: string; issueId: string }) {
+  const qc = useQueryClient()
+  const issues = useIssues()
+  const links = useEditorLinksFor(orgId)
+  const user = useSession().data?.user
+  const read = useRef<(() => Doc) | null>(null)
+  const [initial, setInitial] = useState<Doc>(EMPTY_DOC)
+  const [key, setKey] = useState(0)
+  const [empty, setEmpty] = useState(true)
+  const [error, setError] = useState('')
+  const [focus, setFocus] = useState(0)
+
+  const post = async () => {
+    const body = read.current?.() ?? initial
+    if (emptyComment(body)) return
+    setError('')
+    // The box clears at once; a refusal puts the text back.
+    read.current = null
+    setInitial(EMPTY_DOC)
+    setEmpty(true)
+    setKey((k) => k + 1)
+    setFocus((f) => f + 1)
+    try {
+      await addComment(qc, issues, orgId, issueId, body, { id: user?.id ?? '', name: user?.username ?? '' })
+      announce('Comment posted')
+    } catch (err) {
+      setInitial(body)
+      setEmpty(false)
+      setKey((k) => k + 1)
+      setError(commentErrorCopy(err instanceof ApiError ? err : { code: 'unavailable' }))
+    }
+  }
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
+      e.preventDefault()
+      e.stopPropagation()
+      void post()
+    }
+  }
+  return (
+    <div className="composer" data-testid="comment-composer">
+      <span className="cm-avatar">
+        <Avatar name={user?.username ?? ''} userId={user?.id ?? ''} />
+      </span>
+      <div className="composer-box" onKeyDownCapture={onKey}>
+        <div className="composer-field">
+          <NucleusEditor
+            key={key}
+            initial={initial}
+            label="Write a comment"
+            links={links}
+            focusRequest={focus}
+            testId="comment-editor"
+            onChange={(r) => {
+              read.current = r
+              setEmpty(emptyComment(r()))
+            }}
+          />
+        </div>
+        <div className="composer-actions">
+          <kbd aria-hidden="true">⌘↵</kbd>
+          <button type="button" className="btn-small-primary" onClick={() => void post()} disabled={empty} aria-keyshortcuts="Meta+Enter Control+Enter" data-testid="comment-post">
+            Post
+          </button>
+        </div>
+        {error && (
+          <p className="row-note row-error" role="alert" data-testid="comment-error">
+            {error}
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}

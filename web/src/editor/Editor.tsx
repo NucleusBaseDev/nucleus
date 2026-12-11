@@ -53,6 +53,8 @@ export interface NucleusEditorProps {
   onExit?: () => void
   /** What changed in a merged tree, marked in the text (a version comparison). Read once. */
   diff?: DiffMark[]
+  /** The test id, when not the default one (a comment's or the comment box's editor beside a description). */
+  testId?: string
 }
 
 const CHIPS = new Set(['pageLink', 'sectionLink', 'issueRef'])
@@ -115,6 +117,7 @@ export function NucleusEditor({
   focusRequest = 0,
   onExit,
   diff,
+  testId,
 }: NucleusEditorProps) {
   const host = useRef<HTMLDivElement>(null)
   const change = useRef(onChange)
@@ -144,7 +147,7 @@ export function NucleusEditor({
         class: 'nucleus-prose',
         role: reading ? 'group' : 'textbox',
         'aria-label': label,
-        'data-testid': diff ? 'editor-diff' : readOnly && !live ? 'editor-readonly' : 'editor',
+        'data-testid': testId ?? (diff ? 'editor-diff' : readOnly && !live ? 'editor-readonly' : 'editor'),
         'data-mode': readOnly ? 'read' : 'edit',
         ...(reading ? {} : { 'aria-multiline': 'true' }),
         ...(readOnly && !reading ? { 'aria-readonly': 'true' } : {}),

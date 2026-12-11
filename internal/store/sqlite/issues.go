@@ -58,12 +58,15 @@ func scanProject(sc interface{ Scan(...any) error }) (issues.Project, error) {
 	return p, err
 }
 
-// issueCols ends with the issue's label ids, ordered by label name.
+// issueCols ends with the issue's label ids, ordered by label name, and its
+// custom attribute values (attribute id, name and value) as a JSON array.
 const issueCols = `i.issue_id, i.project_id, i.number, p.key_prefix, i.title, i.status_id, i.type_id, i.priority,
 	i.revision, i.content_revision, i.created_by, i.created_at, i.updated_at, i.status_changed_at, i.done_at,
 	COALESCE(i.assignee_id, ''), COALESCE(i.due_date, ''), COALESCE(i.parent_id, ''),
 	(SELECT group_concat(il.label_id, ',' ORDER BY l.name COLLATE NOCASE, l.label_id)
-	   FROM issue_label il JOIN label l ON l.label_id = il.label_id WHERE il.issue_id = i.issue_id)`
+	   FROM issue_label il JOIN label l ON l.label_id = il.label_id WHERE il.issue_id = i.issue_id),
+	(SELECT json_group_array(json_object('i', ia.attr_id, 'n', d.name, 'v', json(ia.value)))
+	   FROM issue_attr ia JOIN attribute_def d ON d.attr_id = ia.attr_id WHERE ia.issue_id = i.issue_id)`
 
 // issueFrom selects live issues of live projects under live workspaces.
 const issueFrom = `FROM issue i JOIN project p ON p.project_id = i.project_id AND p.trash_unit_id IS NULL ` + liveProjectJoin
@@ -71,11 +74,14 @@ const issueFrom = `FROM issue i JOIN project p ON p.project_id = i.project_id AN
 func scanIssue(sc interface{ Scan(...any) error }, extra ...any) (issues.Issue, error) {
 	var i issues.Issue
 	var prefix, created, updated string
-	var changed, done, labels sql.NullString
+	var changed, done, labels, custom sql.NullString
 	dest := append([]any{&i.ID, &i.ProjectID, &i.Number, &prefix, &i.Title, &i.StatusID, &i.TypeID, &i.Priority,
 		&i.Revision, &i.ContentRevision, &i.CreatedBy, &created, &updated, &changed, &done,
-		&i.AssigneeID, &i.DueDate, &i.ParentID, &labels}, extra...)
+		&i.AssigneeID, &i.DueDate, &i.ParentID, &labels, &custom}, extra...)
 	if err := sc.Scan(dest...); err != nil {
+		return i, err
+	}
+	if err := scanCustom(&i, custom.String); err != nil {
 		return i, err
 	}
 	i.Key = issues.IssueKey(prefix, i.Number)

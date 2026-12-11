@@ -47,6 +47,8 @@ import { IssueTrash } from './IssueTrash'
 import { PickerMenu } from './PickerMenu'
 import { StatusMenu } from './StatusMenu'
 import { SubIssues } from './SubIssues'
+import { CustomAttributes } from './CustomAttributes'
+import { Timeline } from './Timeline'
 import './issues.css'
 
 export function IssueNavigationStatus({ initialError, initialLoaded, incomplete, loadError, retryInitial, retryMore }: {
@@ -151,7 +153,8 @@ function IssueView({ issue, project, version, server }: { issue: IssueRow; proje
   useEffect(
     () =>
       issues.onEvent((e) => {
-        if (e.kind === 'rejected' && !e.create && e.id === issue.id && e.field && e.field !== 'title') setFieldError({ field: e.field, message: `Couldn’t change the ${FIELD_WORD[e.field]}. ${e.message}` })
+        // A custom attribute shows its refusal under its own field (CustomAttributes).
+        if (e.kind === 'rejected' && !e.create && e.id === issue.id && e.field && e.field !== 'title' && e.field !== 'custom') setFieldError({ field: e.field, message: `Couldn’t change the ${FIELD_WORD[e.field]}. ${e.message}` })
       }),
     [issues, issue.id],
   )
@@ -404,6 +407,8 @@ function IssueView({ issue, project, version, server }: { issue: IssueRow; proje
                   attributes: {
                     title: issue.title, statusId: issue.statusId, typeId: issue.typeId, priority: issue.priority,
                     assigneeId: issue.assigneeId ?? '', labelIds: issue.labelIds ?? [], dueDate: issue.dueDate ?? '', parentId: issue.parentId ?? '',
+                    // Custom values by attribute id, as versions keep them.
+                    custom: Object.fromEntries((project.attributes ?? []).filter((d) => issue.custom?.[d.name] !== undefined).map((d) => [d.id, issue.custom?.[d.name]])),
                   },
                 }}
                 names={{
@@ -411,6 +416,13 @@ function IssueView({ issue, project, version, server }: { issue: IssueRow; proje
                   type: (id) => project.types?.find((t) => t.id === id)?.name,
                   assignee: (id) => project.members?.find((m) => m.userId === id)?.username ?? (id === issue.assigneeId ? issue.assigneeName : undefined),
                   label: (id) => project.labels?.find((l) => l.id === id)?.name,
+                  attribute: (id) => project.attributes?.find((d) => d.id === id)?.name,
+                  attributeValue: (id, value) => {
+                    const d = project.attributes?.find((x) => x.id === id)
+                    if (d?.type === 'user') return project.members?.find((m) => m.userId === value)?.username ?? 'Former member'
+                    if (d?.type === 'date' && typeof value === 'string') return formatDate(value)
+                    return String(value)
+                  },
                   parent: (id) => {
                     const r = issues.issue(orgId, id)
                     if (r?.key) return `${r.key} ${r.title}`
@@ -429,6 +441,7 @@ function IssueView({ issue, project, version, server }: { issue: IssueRow; proje
             />
           )}
           {confirmed && <LinkedPages orgId={orgId} issueId={issue.id} canEdit={canEdit} />}
+          {confirmed && <Timeline orgId={orgId} issueId={issue.id} revision={issue.revision} canEdit={canEdit} />}
           {phone && sideVisible && v.open && confirmed && <div className="issue-phone-side"><HistoryPanel orgId={orgId} kind="issue" itemId={issue.id} v={v} /></div>}
         </div>
         {!phone && (
@@ -476,6 +489,7 @@ type Choose = {
 /** A field as a refusal names it. */
 const FIELD_WORD: Record<IssueField, string> = {
   status: 'status', type: 'type', priority: 'priority', title: 'title', assignee: 'assignee', labels: 'labels', dueDate: 'due date', parent: 'parent',
+  custom: 'attribute',
 }
 
 /** Priorities as the picker lists them: none first, then highest to lowest. */
@@ -515,6 +529,7 @@ function Attributes({
   parent?: { key: string; title: string }
   parentOptions: { value: string; name: string }[]
 }) {
+  const { orgId } = useKbContext()
   const celebrate = useCelebrating(issue.id)
   const type = project.types?.find((t) => t.id === issue.typeId)
   const priority = issue.priority
@@ -723,6 +738,7 @@ function Attributes({
           {dueControl}
           {parentControl}
         </AttributeChips>
+        <CustomAttributes orgId={orgId} issue={issue} project={project} canEdit={canEdit} />
         {errorNote}
       </>
     )
@@ -736,6 +752,7 @@ function Attributes({
       {labelsControl}
       {dueControl}
       {parentControl}
+      <CustomAttributes orgId={orgId} issue={issue} project={project} canEdit={canEdit} />
       {canEdit && (
         <p className="attr-hint" aria-hidden="true">
           <span>Click or press</span> <kbd>A</kbd> <kbd>S</kbd> <kbd>T</kbd> <kbd>P</kbd> <kbd>L</kbd> <kbd>D</kbd> <span>to change</span>

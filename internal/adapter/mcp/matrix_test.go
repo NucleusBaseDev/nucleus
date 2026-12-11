@@ -481,6 +481,54 @@ func (f *fixture) trashedOrg(trashed bool) string {
 	return id
 }
 
+// comment adds a fresh comment by root on the fixture's issue.
+func (f *fixture) comment() string {
+	id := uuid.NewV7().String()
+	f.root(issues.CmdAddComment, map[string]any{"orgId": f.org, "issueId": f.issue, "commentId": id, "markdown": "Root's note"})
+	return id
+}
+
+// trashedComment adds a comment by root on the fixture's issue and trashes it.
+func (f *fixture) trashedComment() string {
+	id := f.comment()
+	f.root(issues.CmdTrashComment, map[string]any{"orgId": f.org, "issueId": f.issue, "commentId": id})
+	return id
+}
+
+// attribute deletes every custom attribute of the fixture's organization
+// and workspace (the cap is 20), then defines a fresh text attribute on the
+// workspace as root.
+func (f *fixture) attribute() (id, name string) {
+	for _, ws := range []string{"", f.ws} {
+		l, _, err := f.isr.Attributes(context.Background(), rootActor(), f.org, ws)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		for _, d := range l.Attributes {
+			p := map[string]any{"orgId": f.org, "attributeId": d.ID}
+			if d.Level == issues.LevelWorkspace {
+				p["workspaceId"] = d.ScopeID
+			}
+			f.root(issues.CmdDeleteAttribute, p)
+		}
+	}
+	id, name = uuid.NewV7().String(), f.uniq("Attr ")
+	f.root(issues.CmdDefineAttribute, map[string]any{"orgId": f.org, "workspaceId": f.ws, "attributeId": id, "name": name, "type": "text"})
+	return id, name
+}
+
+// authorOrAdmin is the outcome of trashing root's comment: an Admin may, an
+// Editor who is not its author may not.
+func authorOrAdmin(a *actor) outcome {
+	if a.roleOn(onProject) >= access.RoleAdmin {
+		return allowed
+	}
+	if o := expect(a, onProject, access.RoleEditor); o != allowed {
+		return o
+	}
+	return forbidden
+}
+
 // rootOnly is the outcome where only root may act (another org, the
 // instance trash).
 func rootOnly(a *actor) outcome {
@@ -710,6 +758,43 @@ func commandCases() map[string]cmdCase {
 			return orgPayload(f, map[string]any{"issueId": f.issue, "items": []map[string]any{{"text": "one"}}, "checked": false})
 		}},
 
+		// Comments and custom attributes (BEN-46).
+		issues.CmdAddComment: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"issueId": f.issue, "commentId": uuid.NewV7().String(), "markdown": "A note"})
+		}},
+		issues.CmdTrashComment: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"issueId": f.issue, "commentId": f.comment()})
+		}, expect: authorOrAdmin},
+		issues.CmdRestoreComment: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"issueId": f.issue, "commentId": f.trashedComment()})
+		}, expect: authorOrAdmin},
+		issues.CmdPurgeComment: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"issueId": f.issue, "commentId": f.trashedComment()})
+		}, expect: authorOrAdmin},
+		issues.CmdSetAttribute: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			_, name := f.attribute()
+			return orgPayload(f, map[string]any{"issueId": f.issue, "attribute": name, "value": "x"})
+		}},
+		issues.CmdDefineAttribute: {on: onWorkspace, p: func(f *fixture, _ *actor) map[string]any {
+			f.attribute()
+			return orgPayload(f, map[string]any{"workspaceId": f.ws, "attributeId": uuid.NewV7().String(), "name": f.uniq("New "), "type": "number"})
+		}},
+		issues.CmdRenameAttribute: {on: onWorkspace, p: func(f *fixture, _ *actor) map[string]any {
+			id, _ := f.attribute()
+			return orgPayload(f, map[string]any{"workspaceId": f.ws, "attributeId": id, "name": f.uniq("Renamed ")})
+		}},
+		issues.CmdSetAttributeOptions: {on: onWorkspace, p: func(f *fixture, _ *actor) map[string]any {
+			f.attribute()
+			id := uuid.NewV7().String()
+			f.root(issues.CmdDefineAttribute, map[string]any{"orgId": f.org, "workspaceId": f.ws, "attributeId": id, "name": f.uniq("Pick "),
+				"type": "select", "options": []string{"A"}})
+			return orgPayload(f, map[string]any{"workspaceId": f.ws, "attributeId": id, "options": []string{"A", "B"}})
+		}},
+		issues.CmdDeleteAttribute: {on: onWorkspace, p: func(f *fixture, _ *actor) map[string]any {
+			id, _ := f.attribute()
+			return orgPayload(f, map[string]any{"workspaceId": f.ws, "attributeId": id})
+		}},
+
 		// Links: Editor on the issue and on the page.
 		issues.CmdSetParent: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
 			id, _ := f.newIssue()
@@ -804,6 +889,8 @@ func readCases() map[string]readCase {
 		"/api/v1/o/{orgId}/issue/{key}":                 {on: onProject, path: o("/api/v1/o/{orgId}/issue/{key}")},
 		"/api/v1/o/{orgId}/pages/{pageId}/backlinks":    {on: onKB, path: o("/api/v1/o/{orgId}/pages/{pageId}/backlinks")},
 		"/api/v1/o/{orgId}/issues/{issueId}/links":      {on: onProject, path: o("/api/v1/o/{orgId}/issues/{issueId}/links")},
+		"/api/v1/o/{orgId}/issues/{issueId}/timeline":   {on: onProject, path: o("/api/v1/o/{orgId}/issues/{issueId}/timeline")},
+		"/api/v1/o/{orgId}/attributes":                  {on: onWorkspaceVisible, path: o("/api/v1/o/{orgId}/attributes?workspaceId={wsId}")},
 		"/api/v1/o/{orgId}/titles":                      {on: onOrgVisible, path: o("/api/v1/o/{orgId}/titles")},
 		"/api/v1/o/{orgId}/pages/{id}/versions":         {on: onKB, path: func(f *fixture) string { return "/api/v1/o/" + f.org + "/pages/" + f.page + "/versions" }},
 		"/api/v1/o/{orgId}/issues/{id}/versions":        {on: onProject, path: func(f *fixture) string { return "/api/v1/o/" + f.org + "/issues/" + f.issue + "/versions" }},
@@ -826,6 +913,8 @@ type toolCase struct {
 	on      level
 	command string // "" for a read
 	args    payloadFn
+	// expect overrides the model where the handler narrows the role.
+	expect func(a *actor) outcome
 }
 
 func toolCases() map[string]toolCase {
@@ -993,6 +1082,40 @@ func toolCases() map[string]toolCase {
 		"issue_unlink": {on: onProject, command: links.CmdUnlinkIssues, args: func(f *fixture, _ *actor) map[string]any {
 			return k(f, map[string]any{"key": f.issueKey, "type": "blocks", "to": key(f)})
 		}},
+		"issue_timeline": {on: onProject, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"key": f.issueKey}) }},
+		"issue_comment_add": {on: onProject, command: issues.CmdAddComment, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"key": f.issueKey, "markdown": "A note"})
+		}},
+		"issue_comment_trash": {on: onProject, command: issues.CmdTrashComment, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"key": f.issueKey, "commentId": f.comment()})
+		}, expect: authorOrAdmin},
+		"issue_comment_restore": {on: onProject, command: issues.CmdRestoreComment, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"key": f.issueKey, "commentId": f.trashedComment()})
+		}, expect: authorOrAdmin},
+		"issue_set_attribute": {on: onProject, command: issues.CmdSetAttribute, args: func(f *fixture, _ *actor) map[string]any {
+			_, name := f.attribute()
+			return k(f, map[string]any{"key": f.issueKey, "attribute": name, "value": "x"})
+		}},
+		"attribute_list": {on: onWorkspaceVisible, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"workspaceId": f.ws}) }},
+		"attribute_define": {on: onWorkspace, command: issues.CmdDefineAttribute, args: func(f *fixture, _ *actor) map[string]any {
+			f.attribute()
+			return k(f, map[string]any{"workspaceId": f.ws, "name": f.uniq("New "), "type": "date"})
+		}},
+		"attribute_rename": {on: onWorkspace, command: issues.CmdRenameAttribute, args: func(f *fixture, _ *actor) map[string]any {
+			id, _ := f.attribute()
+			return k(f, map[string]any{"workspaceId": f.ws, "attributeId": id, "name": f.uniq("Renamed ")})
+		}},
+		"attribute_set_options": {on: onWorkspace, command: issues.CmdSetAttributeOptions, args: func(f *fixture, _ *actor) map[string]any {
+			f.attribute()
+			id := uuid.NewV7().String()
+			f.root(issues.CmdDefineAttribute, map[string]any{"orgId": f.org, "workspaceId": f.ws, "attributeId": id, "name": f.uniq("Pick "),
+				"type": "select", "options": []string{"A"}})
+			return k(f, map[string]any{"workspaceId": f.ws, "attributeId": id, "options": []string{"A", "B"}})
+		}},
+		"attribute_delete": {on: onWorkspace, command: issues.CmdDeleteAttribute, args: func(f *fixture, _ *actor) map[string]any {
+			id, _ := f.attribute()
+			return k(f, map[string]any{"workspaceId": f.ws, "attributeId": id})
+		}},
 		"issue_trash": {on: onProject, command: history.CmdTrashItem, args: func(f *fixture, _ *actor) map[string]any {
 			return k(f, map[string]any{"key": key(f)})
 		}},
@@ -1115,7 +1238,11 @@ func TestPermissionMatrix(t *testing.T) {
 				t.Fatalf("%s as %s: %v", name, a.name, err)
 			}
 			got, msg := gotTool(res)
-			f.check(t, "tool "+name, a, expect(a, c.on, minRole), got, msg)
+			want := expect(a, c.on, minRole)
+			if c.expect != nil {
+				want = c.expect(a)
+			}
+			f.check(t, "tool "+name, a, want, got, msg)
 		}
 	}
 }

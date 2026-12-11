@@ -28,6 +28,7 @@ func (s *limitStore) Labels(context.Context, string, string) ([]Label, error)   
 func (s *limitStore) ProjectMembers(context.Context, string, string, string) ([]Member, error) {
 	return nil, nil
 }
+func (s *limitStore) AttributeDefs(context.Context, string) ([]AttributeDef, error) { return nil, nil }
 func (s *limitStore) Issues(_ context.Context, _, _ string, _ IssueFilter, limit int) ([]Issue, []any, error) {
 	s.limits = append(s.limits, limit)
 	return nil, nil, nil
@@ -53,5 +54,20 @@ func TestLimitIsCapped(t *testing.T) {
 		if l != want[i] {
 			t.Fatalf("limits = %v, want %v", s.limits, want)
 		}
+	}
+}
+
+// TestApplyingSkipsTrashedWorkspaces: a trashed workspace's attributes apply
+// to no live project, so they don't count toward the cap (BEN-46).
+func TestApplyingSkipsTrashedWorkspaces(t *testing.T) {
+	defs := []AttributeDef{{Level: LevelOrg}, {Level: LevelWorkspace, ScopeID: "a"}}
+	for range 5 {
+		defs = append(defs, AttributeDef{Level: LevelWorkspace, ScopeID: "gone", ScopeTrashed: true})
+	}
+	if n := applying(defs, LevelOrg, ""); n != 2 {
+		t.Fatalf("org level counts %d, want 2", n)
+	}
+	if n := applying(defs, LevelWorkspace, "a"); n != 2 {
+		t.Fatalf("workspace level counts %d, want 2", n)
 	}
 }

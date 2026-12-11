@@ -109,6 +109,8 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 		get(mux, "/api/v1/o/{orgId}/w/{wsId}/projects", a.withSession(a.getProjects))
 		get(mux, "/api/v1/o/{orgId}/projects/{projectId}/issues", a.withSession(a.getIssues))
 		get(mux, "/api/v1/o/{orgId}/issue/{key}", a.withSession(a.getIssue))
+		get(mux, "/api/v1/o/{orgId}/issues/{issueId}/timeline", a.withSession(a.getTimeline))
+		get(mux, "/api/v1/o/{orgId}/attributes", a.withSession(a.getAttributes))
 	}
 	if a.links != nil {
 		get(mux, "/api/v1/o/{orgId}/pages/{pageId}/backlinks", a.withSession(a.getBacklinks))
@@ -526,6 +528,44 @@ func (a *api) getIssue(w nethttp.ResponseWriter, r *nethttp.Request, s requestSe
 	writeJSON(w, nethttp.StatusOK, v)
 }
 
+// getTimeline serves one page of an issue's timeline: its comments and its
+// activity, oldest first (FR-48).
+func (a *api) getTimeline(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	cursor, limit, ok := pageParams(r)
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "limit must be a positive integer"))
+		return
+	}
+	// ?order=newest pages from the end: the issue view opens there.
+	newest := r.URL.Query().Get("order") == "newest"
+	actor, orgID, issueID := s.info.Actor(), r.PathValue("orgId"), r.PathValue("issueId")
+	l, ok, err := a.issues.Timeline(r.Context(), actor, orgID, issueID, cursor, limit, newest, issueEvents(a.history.ItemEvents(actor, orgID, history.ItemIssue, issueID, issues.TimelineHiddenCommands)))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "issue not found"))
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, l)
+}
+
+// getAttributes serves the custom issue attributes of the organization, or
+// of the workspace named by ?workspaceId with the org's it inherits (FR-49).
+func (a *api) getAttributes(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	l, ok, err := a.issues.Attributes(r.Context(), s.info.Actor(), r.PathValue("orgId"), r.URL.Query().Get("workspaceId"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "not found"))
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, l)
+}
+
 // getBacklinks serves a page's Backlinks panel: linked issues and pages,
 // and its links out.
 func (a *api) getBacklinks(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
@@ -935,5 +975,22 @@ func (a *api) auditLimited(ctx context.Context) {
 		Payload:   json.RawMessage(`{}`),
 	}); err != nil {
 		a.log.WarnContext(ctx, "audit of a rate-limited sign-in failed", slog.String("error", err.Error()))
+	}
+}
+
+// issueEvents reads an issue's activity for its timeline through history's
+// item activity reader, which applies the activity access rule.
+func issueEvents(page history.ItemEventPage) issues.EventSource {
+	return func(ctx context.Context, after *issues.TimelineCursor, newest bool, limit int) ([]issues.TimelineEvent, bool, error) {
+		var pos *history.ItemPosition
+		if after != nil {
+			pos = &history.ItemPosition{At: after.At, ID: after.ID}
+		}
+		evs, ok, err := page(ctx, pos, newest, limit)
+		out := make([]issues.TimelineEvent, len(evs))
+		for k, e := range evs {
+			out[k] = issues.TimelineEvent(e)
+		}
+		return out, ok, err
 	}
 }

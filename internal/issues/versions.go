@@ -3,6 +3,8 @@ package issues
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"slices"
 
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"golang.org/x/text/unicode/norm"
@@ -45,7 +47,8 @@ func (versioned) Snapshot(ctx context.Context, tx pipeline.Tx, id string) (pipel
 	return pipeline.Snapshot{
 		Tree: desc,
 		Attributes: map[string]any{AttrTitle: i.Title, AttrStatusID: i.StatusID, AttrTypeID: i.TypeID, AttrPriority: i.Priority,
-			AttrAssigneeID: i.AssigneeID, AttrLabelIDs: i.LabelIDs, AttrDueDate: i.DueDate, AttrParentID: i.ParentID},
+			AttrAssigneeID: i.AssigneeID, AttrLabelIDs: i.LabelIDs, AttrDueDate: i.DueDate, AttrParentID: i.ParentID,
+			AttrCustom: customValues(i.CustomByID)},
 		Revision:        i.Revision,
 		ContentRevision: crev,
 		CreatedBy:       i.CreatedBy,
@@ -114,7 +117,63 @@ func (versioned) RestoreCommands(orgID, id string, cur, target pipeline.Snapshot
 			"orgId": orgID, "issueId": id, "parentId": pa,
 		}})
 	}
+	// Kept since BEN-46: an older version has no custom map, and leaves the
+	// values alone. An attribute deleted since is refused and skipped.
+	if want, ok := customMap(target.Attributes[AttrCustom]); ok {
+		have, _ := customMap(cur.Attributes[AttrCustom])
+		attrs := make([]string, 0, len(want)+len(have))
+		for a := range want {
+			attrs = append(attrs, a)
+		}
+		for a := range have {
+			if _, in := want[a]; !in {
+				attrs = append(attrs, a)
+			}
+		}
+		slices.Sort(attrs)
+		for _, a := range attrs {
+			w, h := want[a], have[a]
+			if string(w) == string(h) {
+				continue
+			}
+			var v any
+			if w != nil {
+				v = w
+			}
+			out = append(out, pipeline.SubCommand{Field: AttrCustom + ":" + a, Name: CmdSetAttribute, Payload: map[string]any{
+				"orgId": orgID, "issueId": id, "attribute": a, "value": v,
+			}})
+		}
+	}
 	return out
+}
+
+// customValues is a snapshot's custom map: each value decoded, by attribute id.
+func customValues(byID map[string]json.RawMessage) map[string]any {
+	out := make(map[string]any, len(byID))
+	for id, raw := range byID {
+		var v any
+		if json.Unmarshal(raw, &v) == nil {
+			out[id] = v
+		}
+	}
+	return out
+}
+
+// customMap reads a snapshot's custom map back as canonical JSON per
+// attribute id; false when the key is absent (a version from before BEN-46).
+func customMap(v any) (map[string]json.RawMessage, bool) {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	out := make(map[string]json.RawMessage, len(m))
+	for id, x := range m {
+		if b, err := json.Marshal(x); err == nil {
+			out[id] = b
+		}
+	}
+	return out, true
 }
 
 // stringList reads a list of strings kept in a snapshot: []string as taken,

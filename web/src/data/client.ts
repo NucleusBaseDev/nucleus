@@ -258,6 +258,8 @@ export type IssueJSON = {
   dueDate: string
   /** The parent issue's id, '' for a top-level issue (BEN-43). */
   parentId?: string
+  /** Custom attribute values by attribute name (BEN-46): text, a number, an option, a date or a user id. */
+  custom?: Record<string, unknown>
   revision: number
   contentRevision: number
   createdBy: string
@@ -278,12 +280,22 @@ export type LabelJSON = { id: string; projectId: string; name: string; color: La
 export type ProjectMemberJSON = { userId: string; username: string }
 /** The issues of a filtered list with one value of the grouped field ('' for no assignee or no label), over the whole list (FR-47). */
 export type GroupCountJSON = { value: string; count: number }
-export type IssueListJSON = { project: ProjectJSON; statuses: StatusJSON[]; types: IssueTypeJSON[]; labels?: LabelJSON[]; members?: ProjectMemberJSON[]; issues: IssueJSON[]; groups?: GroupCountJSON[]; nextCursor?: string }
+/** A custom attribute's type (BEN-46). */
+export type AttributeType = 'text' | 'number' | 'select' | 'date' | 'user'
+export const ATTRIBUTE_TYPES: AttributeType[] = ['text', 'number', 'select', 'date', 'user']
+/** A custom issue attribute, defined for every project of the organization or of one workspace (FR-49). */
+export type AttributeDefJSON = { id: string; level: 'org' | 'workspace'; scopeId: string; name: string; type: AttributeType; options: string[]; createdBy: string; createdAt: string }
+/** A level's custom attributes: `used` of the `limit` that may apply to one project. */
+export type AttributeListJSON = { attributes: AttributeDefJSON[]; used: number; limit: number }
+export type IssueListJSON = {
+  project: ProjectJSON; statuses: StatusJSON[]; types: IssueTypeJSON[]; labels?: LabelJSON[]; members?: ProjectMemberJSON[]; attributes?: AttributeDefJSON[]
+  issues: IssueJSON[]; groups?: GroupCountJSON[]; nextCursor?: string
+}
 /** A parent or sub-issue as the issue view lists it (BEN-43). */
 export type IssueBriefJSON = { id: string; key: string; title: string; statusId: string }
 export type IssueViewJSON = {
   issue: IssueDetailJSON; project: ProjectJSON; statuses: StatusJSON[]; types: IssueTypeJSON[]; labels?: LabelJSON[]; members?: ProjectMemberJSON[]
-  parent?: IssueBriefJSON | null; subIssues?: IssueBriefJSON[]
+  attributes?: AttributeDefJSON[]; parent?: IssueBriefJSON | null; subIssues?: IssueBriefJSON[]
 }
 
 const page = (cursor?: string) => (cursor ? `?cursor=${enc(cursor)}` : '')
@@ -310,6 +322,39 @@ export const getIssues = (orgId: string, projectId: string, cursor?: string, sig
 /** GET /api/v1/o/{orgId}/issue/{KEY}: one issue by key (case-insensitive) with its description. */
 export const getIssueByKey = (orgId: string, key: string, signal?: AbortSignal) =>
   getJSON<IssueViewJSON>(`/api/v1/o/${enc(orgId)}/issue/${enc(key)}`, signal)
+
+// ---- comments and custom attributes (BEN-46) ----------------------------------
+
+/** One entry of an issue's timeline: a comment, or an activity event about the issue (FR-48). */
+export type TimelineEntryJSON = {
+  kind: 'comment' | 'event'
+  id: string
+  at: string
+  actorId: string
+  /** "User (Client)" for an agent. */
+  actorLabel: string
+  actorKind: 'user' | 'agent'
+  client?: string
+  /** A comment's document tree, and whether the reader may trash it. */
+  body?: unknown
+  canTrash?: boolean
+  /** An event's command, action and changed fields. */
+  command?: string
+  action?: 'create' | 'update' | 'trash'
+  changedFields?: string[]
+}
+export type TimelineJSON = { issueId: string; entries: TimelineEntryJSON[]; nextCursor?: string }
+/** issues.AddComment's result: the comment, and the issue's revision after it. */
+export type CommentAddedJSON = TimelineEntryJSON & { issueRevision: number }
+export type CommentTrashedJSON = { commentId: string; issueId: string; trashUnitId: string; issueRevision: number }
+
+/** GET …/issues/{issueId}/timeline?order=newest: one page of the issue's comments and activity from the end, newest first. */
+export const getTimeline = (orgId: string, issueId: string, cursor?: string, signal?: AbortSignal) =>
+  getJSON<TimelineJSON>(`/api/v1/o/${enc(orgId)}/issues/${enc(issueId)}/timeline?order=newest${cursor ? `&cursor=${enc(cursor)}` : ''}`, signal)
+
+/** GET …/attributes: the organization's custom attributes, or a workspace's with the org's it inherits. */
+export const getAttributes = (orgId: string, workspaceId?: string, signal?: AbortSignal) =>
+  getJSON<AttributeListJSON>(`/api/v1/o/${enc(orgId)}/attributes${workspaceId ? `?workspaceId=${enc(workspaceId)}` : ''}`, signal)
 
 // ---- links (story 8) --------------------------------------------------------
 

@@ -24,6 +24,7 @@ import {
   type ProjectJSON,
   type GroupCountJSON,
   type StatusJSON,
+  type AttributeDefJSON,
 } from './client'
 import type { HistoryData } from './history'
 import { LIMIT_COPY, MAX_NAME_LENGTH, nameLength, trimName } from './names'
@@ -36,7 +37,7 @@ export { CATEGORY_ORDER, orderStatuses, orderTypes } from './issueView'
 // ---- rows and keys ----------------------------------------------------------
 
 /** The issue fields a field command changes. */
-export type IssueField = 'status' | 'type' | 'priority' | 'title' | 'assignee' | 'labels' | 'dueDate' | 'parent'
+export type IssueField = 'status' | 'type' | 'priority' | 'title' | 'assignee' | 'labels' | 'dueDate' | 'parent' | 'custom'
 
 type RowState = { pending?: boolean; failed?: string; commandId?: string }
 
@@ -44,8 +45,8 @@ type RowState = { pending?: boolean; failed?: string; commandId?: string }
 export type IssueRow = Omit<IssueJSON, 'key' | 'createdBy' | 'createdAt' | 'statusChangedAt' | 'doneAt' | 'assigneeId' | 'labelIds' | 'dueDate'> &
   Partial<Pick<IssueJSON, 'createdBy' | 'createdAt' | 'statusChangedAt' | 'doneAt' | 'assigneeId' | 'labelIds' | 'dueDate'>> & { key: string | null } & RowState
 
-/** A project row; statuses, types, labels and members arrive with the project's issue list and issue view. */
-export type ProjectRow = ProjectJSON & { statuses?: StatusJSON[]; types?: IssueTypeJSON[]; labels?: LabelJSON[]; members?: ProjectMemberJSON[] }
+/** A project row; statuses, types, labels, members and the custom attributes that apply arrive with the project's issue list and issue view. */
+export type ProjectRow = ProjectJSON & { statuses?: StatusJSON[]; types?: IssueTypeJSON[]; labels?: LabelJSON[]; members?: ProjectMemberJSON[]; attributes?: AttributeDefJSON[] }
 
 /** An issue's description as this tab has it, and the last content_revision acknowledged for it. */
 export type IssueDetail = { description: Doc; contentRevision: number }
@@ -135,6 +136,8 @@ export function issuesErrorCopy(err: { code: string; details?: Record<string, un
       if (reason === 'cycle') return 'An issue can’t be the parent of itself or of an issue above it.'
       if (reason === 'parent_project') return 'The parent must be an issue of this project.'
       if (reason === 'sub_issues') return 'This issue has sub-issues: choose what happens to them.'
+      if (reason === 'attribute_value') return attributeValueCopy(err.details?.type)
+      if (reason === 'attribute') return 'That attribute no longer applies here.'
       if (reason === 'prefix_invalid') return 'Use 2–10 letters A–Z and digits, starting with a letter.'
       if (typeof reason === 'string' && reason.startsWith('title_')) return 'Titles need 1–50 characters.'
       if (typeof reason === 'string' && reason.startsWith('name_')) return 'Names need 1–200 characters.'
@@ -153,11 +156,27 @@ export function issuesErrorCopy(err: { code: string; details?: Record<string, un
   }
 }
 
+/** UI copy for a custom attribute value of the type that the server refused. */
+function attributeValueCopy(type: unknown): string {
+  switch (type) {
+    case 'number':
+      return 'Use a number.'
+    case 'select':
+      return 'Choose one of its options.'
+    case 'date':
+      return 'Use a real date.'
+    case 'user':
+      return 'That person isn’t a member of this project.'
+    default:
+      return 'Use up to 500 characters.'
+  }
+}
+
 // ---- events and local state -------------------------------------------------
 
 export type IssuesEvent =
   | { kind: 'created'; orgId: string; id: string; key: string; title: string }
-  | { kind: 'rejected'; orgId: string; id: string; title: string; message: string; create: boolean; field?: IssueField }
+  | { kind: 'rejected'; orgId: string; id: string; title: string; message: string; create: boolean; field?: IssueField; attribute?: string }
 
 /** A description write refused as stale: autosave is paused until Reload; the local tree is kept as a version (see kb Stale). */
 export type StaleDescription = { latest: Doc; latestRevision: number; local: Doc; baseRevision?: number; kept?: number; latestBy?: string; keepFailed?: boolean; persisting?: boolean }
@@ -175,6 +194,7 @@ type SetAssigneeP = { orgId: string; issueId: string; assigneeId: string }
 type ChangeLabelsP = { orgId: string; issueId: string; add: string[]; remove: string[] }
 type SetDueDateP = { orgId: string; issueId: string; dueDate: string }
 type SetParentP = { orgId: string; issueId: string; parentId: string }
+type SetAttributeP = { orgId: string; issueId: string; attribute: string; value: string | number | null }
 /** What history.TrashItem answers for an issue: every issue trashed, and the sub-issues a detach left without a parent. */
 export type IssueTrashed = { trashUnitId: string; items: { kind: string; id: string }[]; detached?: { kind: string; id: string }[] }
 type DescriptionP = { orgId: string; issueId: string; content: Doc }
@@ -338,6 +358,7 @@ export class IssuesData {
       types: row.types ?? cur?.types,
       labels: row.labels ?? cur?.labels,
       members: row.members ?? cur?.members,
+      attributes: row.attributes ?? cur?.attributes,
     })
     this.notify()
   }
@@ -410,7 +431,7 @@ export class IssuesData {
         const wasComplete = !!before?.loaded && !before.nextCursor
         do {
           const page = await getIssues(orgId, projectId, nextCursor, signal, params)
-          project = { ...page.project, statuses: page.statuses, types: page.types, labels: page.labels, members: page.members }
+          project = { ...page.project, statuses: page.statuses, types: page.types, labels: page.labels, members: page.members, attributes: page.attributes }
           for (const i of page.issues) { refreshed.push(i); ids.push(i.id); remaining.delete(i.id) }
           nextCursor = page.nextCursor
           groups = page.groups ?? groups
@@ -450,7 +471,7 @@ export class IssuesData {
         let pagesLoaded = 0
         do {
           const page = await getIssues(orgId, projectId, nextCursor, signal, params)
-          this.setProject(orgId, { ...page.project, statuses: page.statuses, types: page.types, labels: page.labels, members: page.members })
+          this.setProject(orgId, { ...page.project, statuses: page.statuses, types: page.types, labels: page.labels, members: page.members, attributes: page.attributes })
           for (const i of page.issues) { this.setIssue(orgId, { ...i }); ids.push(i.id) }
           nextCursor = page.nextCursor
           groups = page.groups ?? groups
@@ -488,7 +509,7 @@ export class IssuesData {
       })
       const current = this.qc.getQueryData<IdList>(key)
       if (!current || current.nextCursor !== cursor) return
-      this.setProject(orgId, { ...page.project, statuses: page.statuses, types: page.types, labels: page.labels, members: page.members })
+      this.setProject(orgId, { ...page.project, statuses: page.statuses, types: page.types, labels: page.labels, members: page.members, attributes: page.attributes })
       for (const i of page.issues) this.setIssue(orgId, { ...i })
       this.qc.setQueryData<IdList>(key, { ...current, ids: [...new Set([...current.ids, ...page.issues.map((i) => i.id)])], nextCursor: page.nextCursor, pagesLoaded: (current.pagesLoaded ?? 1) + 1, loadingMore: false, groups: page.groups ?? current.groups })
       this.queue.reapply((e) => e.orgId === orgId && e.name.startsWith('issues.'))
@@ -511,7 +532,7 @@ export class IssuesData {
         await Promise.race([this.queue.loaded, new Promise((r) => setTimeout(r, 3000))])
         const v = await getIssueByKey(orgId, key, signal)
         const { description, ...row } = v.issue
-        this.setProject(orgId, { ...v.project, statuses: v.statuses, types: v.types, labels: v.labels, members: v.members })
+        this.setProject(orgId, { ...v.project, statuses: v.statuses, types: v.types, labels: v.labels, members: v.members, attributes: v.attributes })
         this.setIssue(orgId, { ...row })
         this.queue.reapply((e) => e.target === row.id && e.name !== 'issues.UpdateDescription')
         const pending = this.pendingDescription(row.id)
@@ -795,6 +816,17 @@ export class IssuesData {
     this.queue.enqueue({ orgId, name: 'issues.SetDueDate', target: issueId, payload: { orgId, issueId, dueDate } satisfies SetDueDateP })
   }
 
+  /** Sets a custom attribute's value (by attribute id); null or '' clears it. */
+  setAttribute(orgId: string, issueId: string, attribute: string, value: string | number | null) {
+    this.queue.enqueue({ orgId, name: 'issues.SetAttribute', target: issueId, payload: { orgId, issueId, attribute, value } satisfies SetAttributeP })
+  }
+
+  /** A comment moved the issue's revision on (it is not a field change: nothing else of the row changed). */
+  noteRevision(orgId: string, issueId: string, revision: number) {
+    const row = this.issue(orgId, issueId)
+    if (row && revision > row.revision) this.patchIssue(orgId, issueId, { revision })
+  }
+
   setTitle(orgId: string, issueId: string, title: string, opts: { keepalive?: boolean } = {}) {
     this.queue.enqueue({ orgId, name: 'issues.SetTitle', target: issueId, payload: { orgId, issueId, title: title.trim() } satisfies SetTitleP, keepalive: opts.keepalive })
   }
@@ -930,7 +962,12 @@ export class IssuesData {
           }
           this.reapplyFor(p.issueId)
           const row = this.issue(p.orgId, p.issueId)
-          this.emit({ kind: 'rejected', orgId: p.orgId, id: p.issueId, title: row?.title ?? '', message: issuesErrorCopy(err), create: false, field: f })
+          // A custom attribute's refusal names the attribute, so it shows under that field.
+          const attribute = (p as { attribute?: unknown }).attribute
+          this.emit({
+            kind: 'rejected', orgId: p.orgId, id: p.issueId, title: row?.title ?? '', message: issuesErrorCopy(err), create: false, field: f,
+            ...(typeof attribute === 'string' ? { attribute } : {}),
+          })
         },
         discarded: (e) => {
           const p = e.payload as P
@@ -980,6 +1017,19 @@ export class IssuesData {
       'parent',
       (r) => ({ parentId: r.parentId ?? '' }),
       (p) => ({ parentId: p.parentId }),
+    )
+    field<SetAttributeP>(
+      'issues.SetAttribute',
+      'custom',
+      (r) => ({ custom: r.custom ?? {} }),
+      (p, r) => {
+        const name = this.project(p.orgId, r.projectId)?.attributes?.find((a) => a.id === p.attribute)?.name
+        if (!name) return {}
+        const custom = { ...(r.custom ?? {}) }
+        if (p.value === null || p.value === '') delete custom[name]
+        else custom[name] = p.value
+        return { custom }
+      },
     )
     field<SetTitleP>(
       'issues.SetTitle',

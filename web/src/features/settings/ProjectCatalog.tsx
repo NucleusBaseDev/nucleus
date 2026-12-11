@@ -118,7 +118,7 @@ function Section({ title, kind, error, help, children }: { title: string; kind: 
 }
 
 /** A name edited in place: Enter or leaving saves a change, Escape puts it back. */
-function NameField({ value, label, disabled, onSave }: { value: string; label: string; disabled: boolean; onSave: (name: string) => Promise<boolean> }) {
+export function NameField({ value, label, disabled, onSave }: { value: string; label: string; disabled: boolean; onSave: (name: string) => Promise<boolean> }) {
   const [draft, setDraft] = useState(value)
   const [last, setLast] = useState(value)
   if (value !== last) {

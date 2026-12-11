@@ -77,7 +77,7 @@ func (p historySQL) LiveWorkspaceNamed(ctx context.Context, name, exceptID strin
 }
 
 func (p historySQL) ClearTrashUnit(ctx context.Context, unitID string) error {
-	for _, table := range []string{"page", "folder", "issue", "project", "workspace"} {
+	for _, table := range []string{"page", "folder", "issue", "project", "workspace", "comment"} {
 		if _, err := p.q.ExecContext(ctx, `UPDATE `+table+` SET trash_unit_id = NULL WHERE org_id = ? AND trash_unit_id = ?`,
 			p.orgID, unitID); err != nil {
 			return err
@@ -95,11 +95,14 @@ var projectPurge = []string{
 	`DELETE FROM linked_page_group WHERE org_id = ?1 AND issue_id IN (SELECT issue_id FROM issue WHERE project_id = ?2)`,
 	`DELETE FROM version WHERE org_id = ?1 AND item_id IN (SELECT issue_id FROM issue WHERE project_id = ?2)`,
 	`DELETE FROM version_item WHERE org_id = ?1 AND item_id IN (SELECT issue_id FROM issue WHERE project_id = ?2)`,
-	`DELETE FROM trash_unit WHERE org_id = ?1 AND (root_id = ?2 OR root_id IN (SELECT issue_id FROM issue WHERE project_id = ?2))`,
+	`DELETE FROM trash_unit WHERE org_id = ?1 AND (root_id = ?2 OR root_id IN (SELECT issue_id FROM issue WHERE project_id = ?2)
+	   OR root_id IN (SELECT comment_id FROM comment WHERE issue_id IN (SELECT issue_id FROM issue WHERE project_id = ?2)))`,
 	`DELETE FROM activity WHERE org_id = ?1 AND (project_id = ?2 OR item_id = ?2
 	   OR item_id IN (SELECT issue_id FROM issue WHERE project_id = ?2))`,
 	`DELETE FROM setting WHERE org_id = ?1 AND level = 'project' AND scope_id = ?2`,
 	`DELETE FROM issue_label WHERE org_id = ?1 AND issue_id IN (SELECT issue_id FROM issue WHERE project_id = ?2)`,
+	`DELETE FROM comment WHERE org_id = ?1 AND issue_id IN (SELECT issue_id FROM issue WHERE project_id = ?2)`,
+	`DELETE FROM issue_attr WHERE org_id = ?1 AND issue_id IN (SELECT issue_id FROM issue WHERE project_id = ?2)`,
 	`DELETE FROM issue WHERE org_id = ?1 AND project_id = ?2`,
 	`DELETE FROM label WHERE org_id = ?1 AND project_id = ?2`,
 	`DELETE FROM status WHERE org_id = ?1 AND project_id = ?2`,
@@ -121,6 +124,9 @@ var workspacePurge = []string{
 	   OR root_id IN (SELECT f.folder_id FROM folder f JOIN kb k ON k.kb_id = f.kb_id WHERE k.workspace_id = ?2))`,
 	`DELETE FROM activity WHERE org_id = ?1 AND (workspace_id = ?2 OR item_id = ?2)`,
 	`DELETE FROM setting WHERE org_id = ?1 AND level = 'workspace' AND scope_id = ?2`,
+	`DELETE FROM issue_attr WHERE org_id = ?1 AND attr_id IN
+	   (SELECT attr_id FROM attribute_def WHERE level = 'workspace' AND scope_id = ?2)`,
+	`DELETE FROM attribute_def WHERE org_id = ?1 AND level = 'workspace' AND scope_id = ?2`,
 	`DELETE FROM page WHERE org_id = ?1 AND workspace_id = ?2`,
 	`DELETE FROM folder WHERE org_id = ?1 AND kb_id IN (SELECT kb_id FROM kb WHERE workspace_id = ?2)`,
 	`DELETE FROM kb WHERE org_id = ?1 AND workspace_id = ?2`,

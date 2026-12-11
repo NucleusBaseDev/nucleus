@@ -77,6 +77,7 @@ vi.mock('../links/LinkedPages', () => ({
   },
 }))
 vi.mock('./SubIssues', () => ({ SubIssues: () => null }))
+vi.mock('./Timeline', () => ({ Timeline: () => null }))
 vi.mock('./IssueLinks', () => ({ IssueLinks: () => null }))
 vi.mock('../meta/ItemMeta', () => ({ ItemMeta: () => null }))
 vi.mock('../../editor/Editor', () => ({ NucleusEditor: () => null }))

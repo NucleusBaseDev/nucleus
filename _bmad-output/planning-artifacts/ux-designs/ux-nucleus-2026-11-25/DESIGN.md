@@ -61,6 +61,8 @@ colors:
   accent-text: '#0B8575'            # accent as text on box / menu only
   accent-ink: '#0A6F62'             # chip / tag text and accent text on tints
   accent-soft: '#E1F5F2'
+  agent-bubble: '#F3FAF9'            # accent 5% into box: an agent's comment bubble
+  agent-ring: '#0E9F8C47'            # accent 28%: an agent's comment ring
   on-accent: '#03231A'              # dark jade ink on accent and mint fills
   focus-ring: '#0A6F62'             # the focus dot; a ring of the surface sets it apart from mint buttons
   focus-halo: '#5FD3C1'             # decorative seafoam halo only (theme AA-warning example); never the focus indicator
@@ -160,6 +162,8 @@ colors:
   accent-text-dark: '#3BE8B5'
   accent-ink-dark: '#7FF5D2'
   accent-soft-dark: '#3BE8B524'
+  agent-bubble-dark: '#131D1C'
+  agent-ring-dark: '#3BE8B547'
   on-accent-dark: '#03231A'
   focus-ring-dark: '#3BE8B5'        # the focus dot; a ring of the box color sets it apart from mint buttons
   focus-halo-dark: '#3BE8B5'
@@ -972,7 +976,7 @@ Reference: `mockups/key-issue.html` §1–2, phone §4.
 - **Top row** (`top-bar`) — desktop: box surface, 12px padding, sticky; navigation toggle · issue key or page path in mono · right-aligned text buttons · side panel toggle. Issue buttons: `Esc` Back, `K` ⌃ and `J` ⌄ (named Previous / Next issue), the mono position ("{n} / {total} in {project}"). Under 960px of box width the position drops "in {project}"; under 760px gaps tighten; under 700px key caps and the divider go; under 480px the buttons take their own lines. Phone: Back, neighbours, position and the side panel toggle on one line.
 - **Main** — mono key line with project tile, `{typography.display-issue}` gradient title, `item-meta` (created date and time · author · updated date and time · sub-issue and page counts), description in the editor, then small-caps sections in this order: **Sub-issues** (rounded `{rounded.menu}` list with hairline separators: 14px status icon, mono muted key, title on one line; progress bar 64 × 5px in `{colors.accent}` on `{colors.hairline}`; "+ Add sub-issue" ghost text button opens the quick-add field below the list), **Links** (the same `{rounded.menu}` list per relation, each under a muted 12.5px semibold relation line such as "Blocks" or "Is blocked by"; a 28px × remove button ends each row, 44px on phone; "Link issue" ghost text button opens a menu of the relations, then the link-to-issue picker), **Linked pages** (chips), **Activity** (timeline).
 - **More actions** — a "⋯" text button in the top row's actions, after History, for Admins: a menu with "Move to trash…". It opens the standard dialog surface (`dialog`: title, × close, text, Cancel ghost and the danger "Move to trash" button). With sub-issues the dialog holds a borderless radio group, 8px gaps, 32px rows (44px on phone), radios in `{colors.accent}`: "Move them to the trash too" and "Keep them as top-level issues", with a muted help line when only the second is offered; a refusal shows in `{colors.danger}` above the buttons.
-- **Timeline** — 1px vertical rule; system events with a 24px ringed icon, muted text, mono time right; comments as `{rounded.menu}` bubbles with 1px hairline. **Agent comment**: accent mixed 5% into the bubble, accent 28% ring, spark badge on the avatar, mono uppercase "AGENT" tag, author "{user} ({client})".
+- **Timeline** — 1px vertical rule; system events with a 24px ringed icon, muted text, mono time right; comments as `{rounded.menu}` bubbles with 1px hairline. **Agent comment**: accent mixed 5% into the bubble (`{colors.agent-bubble}`), accent 28% ring (`{colors.agent-ring}`), spark badge on the avatar, mono uppercase "AGENT" tag, author "{user} ({client})".
 - **Comment composer** — `{rounded.menu}` field, 44px min height, 1px `{colors.control-border}`, `⌘↵` cap; labelled "Write a comment".
 - **Attribute sidebar** — attribute rows (82px label column, value, edit glyph): Assignee, Status, Type, Priority, Labels, Due date, Parent. Hover shows group-header fill and a strong hairline ring, value in active ink. **Attribute hint** (`attribute-hint`): the faint 11px line "Click or press S to change" (S drawn as a key cap) under Status sits in the value column (100px indent), `{spacing.1}` below the Status row and `{spacing.3}` above the next attribute, on a 16px line box with 8px gaps around the key cap, so it never touches the row's hover ring. Desktop pointer only.
 - **Phone** (§4) — `{typography.display-phone}` title; header Back · position · Previous / Next issue · avatar; attributes become a sideways-scrolling row of 44px chips (full-round, strong hairline ring) with an edge fade and a tiny scroll indicator; comment box pinned at the bottom as a full-round 44px field.

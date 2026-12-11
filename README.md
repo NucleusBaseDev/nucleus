@@ -159,6 +159,13 @@ the tracking issue (BEN-14):
 | `issue_check_criterion` | Tick or untick task items (by number or text) of `Acceptance criteria`; no revision, the last write wins |
 | `issue_link_page`, `issue_unlink_page` | Link an issue to a page, or remove the link |
 | `issue_list_linked_pages` | Page through an issue's incoming or outgoing linked pages |
+| `issue_timeline` | An issue's comments (as Markdown) and activity in one stream, oldest first, `limit` per page (default 50, at most 200); agent entries carry their client |
+| `issue_comment_add` | Comment on an issue in Markdown; it bumps the issue's revision but makes no version |
+| `issue_comment_trash`, `issue_comment_restore` | Move a comment to the trash, or bring it back; its author or an issue admin |
+| `issue_set_attribute` | Set or clear a custom attribute's value (by attribute name or id); the value is checked against its type. Values are sent as strings, numbers too, as a plain decimal (`"8"`, `"-2.5"`, `"1e3"`) |
+| `attribute_list` | The custom issue attributes of an organization, or those that apply in a workspace, with how many of the 20 are used |
+| `attribute_define` | Add a custom issue attribute (`text`, `number`, `select` with options, `date`, `user`) to an organization or workspace; Admin on that level |
+| `attribute_rename`, `attribute_set_options`, `attribute_delete` | Rename an attribute, change a select's options (values no longer offered are cleared), or delete it with its values; Admin on its level |
 | `kb_trash_page`, `kb_trash_folder`, `issue_trash` | Move a page, a folder (with everything in it) or an issue to the trash (`subIssues`: `trash` or `detach` for an issue with sub-issues); Admin only, never under Non-AI |
 | `project_status_create`, `_rename`, `_reorder`, `_delete` | Manage a project's statuses (name and category); deleting one in use, or the last done status, is refused; project admins |
 | `project_type_create`, `_rename`, `_reorder`, `_delete` | Manage a project's issue types; deleting one in use is refused; project admins |

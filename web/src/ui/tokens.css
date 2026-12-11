@@ -216,6 +216,8 @@
   --accent-text: #3BE8B5;
   --accent-ink: #7FF5D2;
   --accent-soft: #3BE8B524;
+  --agent-bubble: #131D1C; /* accent 5% into box: an agent's comment */
+  --agent-ring: #3BE8B547; /* accent 28% */
   --on-accent: #03231A;
   --focus-ring: #3BE8B5;
   --focus-halo: #3BE8B5;
@@ -445,6 +447,8 @@
   --accent-text: #0B8575;
   --accent-ink: #0A6F62;
   --accent-soft: #E1F5F2;
+  --agent-bubble: #F3FAF9; /* accent 5% into box: an agent's comment */
+  --agent-ring: #0E9F8C47; /* accent 28% */
   --on-accent: #03231A;
   --focus-ring: #0A6F62;
   --focus-halo: #5FD3C1;

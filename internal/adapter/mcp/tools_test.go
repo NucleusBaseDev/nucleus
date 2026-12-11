@@ -30,7 +30,7 @@ import (
 func checkTools(t *testing.T, tools []*sdk.Tool) {
 	t.Helper()
 	read := []string{"org_list", "kb_list_folder", "kb_read_page", "kb_read_section", "kb_read_folder", "issue_list", "issue_get", "issue_list_linked_pages",
-		"issue_read_section", "activity_list", "skill_list", "skill_get", "settings_read"}
+		"issue_read_section", "activity_list", "skill_list", "skill_get", "settings_read", "issue_timeline", "attribute_list"}
 	write := []string{"kb_create_folder", "kb_create_page", "kb_update_page", "kb_rename_folder", "kb_rename_page",
 		"kb_move_folder", "kb_move_page", "kb_set_folder_purpose", "kb_set_ai_tag", "kb_link_page", "kb_update_section",
 		"issue_update_section", "issue_check_criterion", "issue_create",
@@ -39,7 +39,9 @@ func checkTools(t *testing.T, tools []*sdk.Tool) {
 		"issue_unlink_page", "kb_trash_page", "kb_trash_folder", "issue_trash", "settings_set", "settings_clear", "settings_lock",
 		"project_status_create", "project_status_rename", "project_status_reorder", "project_status_delete",
 		"project_type_create", "project_type_rename", "project_type_reorder", "project_type_delete",
-		"project_label_create", "project_label_rename", "project_label_delete"}
+		"project_label_create", "project_label_rename", "project_label_delete",
+		"issue_comment_add", "issue_comment_trash", "issue_comment_restore", "issue_set_attribute", "attribute_define", "attribute_rename",
+		"attribute_set_options", "attribute_delete"}
 	var got []string
 	for _, tool := range tools {
 		got = append(got, tool.Name)
@@ -1724,4 +1726,75 @@ func TestMCPIssueListFilters(t *testing.T) {
 		}
 	}
 	s.refused(pipeline.CodeValidation, "issue_list", args{"projectId": s.project, "today": "10/01/2030"})
+}
+
+// TestMCPCommentsAndCustomAttributes: an agent's comment shows as "User
+// (Client)" in the timeline and bumps the issue once; custom attributes are
+// defined, set and read back by name through the tools (BEN-46).
+func TestMCPCommentsAndCustomAttributes(t *testing.T) {
+	s := newSpace(t)
+	issue := s.issue("Paint")
+	key := issue.str("key")
+	c := s.ok("issue_comment_add", args{"key": key, "markdown": "Looks **good**."})
+	if !strings.HasPrefix(c.str("author"), "Vipin (") || c.str("actorKind") != "agent" || c.str("markdown") != "Looks **good**.\n" {
+		t.Fatalf("comment = %+v", c)
+	}
+	if got := s.ok("issue_get", args{"key": key}); got.num("revision") != issue.num("revision")+1 {
+		t.Fatalf("revision %d after a comment, was %d", got.num("revision"), issue.num("revision"))
+	}
+	tl := s.ok("issue_timeline", args{"key": key})
+	entries := tl.list("entries")
+	if len(entries) != 2 || entries[0].str("kind") != "event" || entries[1].str("id") != c.str("id") {
+		t.Fatalf("timeline = %+v", entries)
+	}
+	if got := s.ok("issue_comment_trash", args{"key": key, "commentId": c.str("id")}); got["trashed"] != true {
+		t.Fatalf("trash = %+v", got)
+	}
+	if n := len(s.ok("issue_timeline", args{"key": key}).list("entries")); n != 1 {
+		t.Fatalf("timeline after trash has %d entries", n)
+	}
+	if got := s.ok("issue_comment_restore", args{"key": key, "commentId": c.str("id")}); got.str("id") != c.str("id") {
+		t.Fatalf("restore = %+v", got)
+	}
+	if tl := s.ok("issue_timeline", args{"key": key, "limit": 1}); len(tl.list("entries")) != 1 || tl.str("nextCursor") == "" {
+		t.Fatalf("timeline page of 1 = %+v", tl)
+	}
+	if n := len(s.ok("issue_timeline", args{"key": key}).list("entries")); n != 2 {
+		t.Fatalf("timeline after restore has %d entries", n)
+	}
+
+	size := s.ok("attribute_define", args{"name": "Size", "type": "select", "options": []string{"S", "M"}})
+	s.ok("attribute_define", args{"workspaceId": s.ws, "name": "Points", "type": "number"})
+	e := s.refused(pipeline.CodeValidation, "attribute_define", args{"workspaceId": s.ws, "name": "size", "type": "text"})
+	if e.Details["reason"] != "name_taken" {
+		t.Fatalf("refusal = %+v", e.Details)
+	}
+	if l := s.ok("attribute_list", args{"workspaceId": s.ws}); len(l.list("attributes")) != 2 || l.num("used") != 2 || l.num("limit") != 20 {
+		t.Fatalf("list = %+v", l)
+	}
+	s.ok("issue_set_attribute", args{"key": key, "attribute": "size", "value": "m"})
+	got := s.ok("issue_set_attribute", args{"key": key, "attribute": "Points", "value": "5"})
+	if fmt.Sprint(got.obj("custom")) != "map[Points:5 Size:M]" {
+		t.Fatalf("custom = %+v", got.obj("custom"))
+	}
+	e = s.refused(pipeline.CodeValidation, "issue_set_attribute", args{"key": key, "attribute": "Points", "value": "abc"})
+	if e.Details["reason"] != "attribute_value" || e.Details["type"] != "number" {
+		t.Fatalf("refusal = %+v", e.Details)
+	}
+	read := s.ok("issue_get", args{"key": key})
+	if len(read.list("attributes")) != 2 || fmt.Sprint(read.obj("custom")) != "map[Points:5 Size:M]" {
+		t.Fatalf("issue_get = %+v %+v", read.list("attributes"), read.obj("custom"))
+	}
+	if l := s.ok("issue_list", args{"projectId": s.project}); fmt.Sprint(l.list("issues")[0].obj("custom")) != "map[Points:5 Size:M]" {
+		t.Fatalf("issue_list = %+v", l.list("issues")[0])
+	}
+	other := s.issue("Sand").str("key")
+	s.ok("issue_set_attribute", args{"key": other, "attribute": "Size", "value": "S"})
+	s.ok("attribute_delete", args{"attributeId": size.str("id")})
+	if got := s.ok("issue_get", args{"key": key}); fmt.Sprint(got.obj("custom")) != "map[Points:5]" {
+		t.Fatalf("after delete = %+v", got.obj("custom"))
+	}
+	if got := s.ok("issue_get", args{"key": other}); fmt.Sprint(got.obj("custom")) != "map[]" {
+		t.Fatalf("other after delete = %+v", got.obj("custom"))
+	}
 }

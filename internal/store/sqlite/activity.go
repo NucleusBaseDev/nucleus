@@ -345,3 +345,50 @@ func (s HistoryStore) WorkspaceLive(ctx context.Context, orgID, workspaceID stri
 	})
 	return live, err
 }
+
+func (s HistoryStore) ItemActivity(ctx context.Context, orgID, kind, itemID string, exclude []string, after *history.ItemPosition, newest bool, limit int) ([]history.ItemEvent, error) {
+	cmp, dir := ">", "ASC"
+	if newest {
+		cmp, dir = "<", "DESC"
+	}
+	where := []string{`org_id = ?`, `item_kind = ?`, `item_id = ?`}
+	args := []any{orgID, kind, itemID}
+	if len(exclude) > 0 {
+		where = append(where, `command NOT IN (`+strings.TrimSuffix(strings.Repeat(`?,`, len(exclude)), `,`)+`)`)
+		for _, c := range exclude {
+			args = append(args, c)
+		}
+	}
+	if after != nil {
+		where = append(where, `(created_at `+cmp+` ? OR (created_at = ? AND activity_id `+cmp+` ?))`)
+		args = append(args, fmtTime(after.At), fmtTime(after.At), after.ID)
+	}
+	args = append(args, limit)
+	out := []history.ItemEvent{}
+	err := s.readOrg(ctx, orgID, func(q Querier) error {
+		rows, err := q.QueryContext(ctx, `
+			SELECT activity_id, created_at, actor_id, actor_label, actor_kind, client, command, action, changed_fields
+			  FROM activity WHERE `+strings.Join(where, ` AND `)+`
+			 ORDER BY created_at `+dir+`, activity_id `+dir+` LIMIT ?`, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var e history.ItemEvent
+			var at, fields string
+			if err := rows.Scan(&e.ID, &at, &e.ActorID, &e.ActorLabel, &e.ActorKind, &e.Client, &e.Command, &e.Action, &fields); err != nil {
+				return err
+			}
+			if e.At, err = parseTime(at); err != nil {
+				return err
+			}
+			if err := json.Unmarshal([]byte(fields), &e.ChangedFields); err != nil {
+				return err
+			}
+			out = append(out, e)
+		}
+		return rows.Err()
+	})
+	return out, err
+}

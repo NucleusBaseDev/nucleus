@@ -50,6 +50,8 @@ const FIELD_WORDS: Record<string, string> = {
   statuses: 'statuses',
   types: 'issue types',
   labels: 'labels',
+  comments: 'comments',
+  custom: 'custom attributes',
 }
 
 /** The entry's verb phrase: "created", "trashed", "updated the status", "restored a version". */
@@ -60,7 +62,10 @@ export function verb(e: Pick<ActivityEntryJSON, 'action' | 'command' | 'changedF
   if (e.command === 'history.RestoreItem') return 'restored from the trash'
   if (e.command === 'kb.MovePage' || e.command === 'kb.MoveFolder') return 'moved'
   if (e.command === 'kb.RenamePage' || e.command === 'kb.RenameFolder') return 'renamed'
-  const words = e.changedFields.map((f) => FIELD_WORDS[f] ?? f)
+  if (e.command === 'issues.AddComment') return 'commented on'
+  if (e.command === 'issues.TrashComment') return 'trashed a comment on'
+  // A custom attribute is named as written: "custom:Team" reads "Team".
+  const words = e.changedFields.map((f) => (f.startsWith('custom:') ? f.slice(7) : (FIELD_WORDS[f] ?? f)))
   if (words.length === 0) return 'updated'
   return `updated the ${words.join(' and ')} of`
 }

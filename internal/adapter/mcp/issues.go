@@ -32,20 +32,26 @@ type issueEntry struct {
 	// Labels are the names of the issue's labels.
 	Labels []string `json:"labels"`
 	// DueDate is a calendar date, YYYY-MM-DD, "" when none.
-	DueDate         string    `json:"dueDate"`
-	Revision        int64     `json:"revision"`
-	ContentRevision int64     `json:"contentRevision"`
-	CreatedAt       time.Time `json:"createdAt"`
-	UpdatedAt       time.Time `json:"updatedAt"`
-	Warnings        []string  `json:"warnings,omitempty"`
+	DueDate string `json:"dueDate"`
+	// Custom holds the custom attribute values by name; a user attribute's
+	// value is the username.
+	Custom          map[string]any `json:"custom"`
+	Revision        int64          `json:"revision"`
+	ContentRevision int64          `json:"contentRevision"`
+	CreatedAt       time.Time      `json:"createdAt"`
+	UpdatedAt       time.Time      `json:"updatedAt"`
+	Warnings        []string       `json:"warnings,omitempty"`
 }
 
 // newIssueEntry renders an issue, naming its status, type and labels from
 // the project's lists.
 func newIssueEntry(i issues.Issue, statuses []issues.Status, types []issues.IssueType, labels []issues.Label) issueEntry {
 	e := issueEntry{Key: i.Key, IssueID: i.ID, ProjectID: i.ProjectID, Title: i.Title, StatusID: i.StatusID, TypeID: i.TypeID,
-		Priority: i.Priority, Assignee: i.AssigneeName, Labels: []string{}, DueDate: i.DueDate,
+		Priority: i.Priority, Assignee: i.AssigneeName, Labels: []string{}, DueDate: i.DueDate, Custom: i.Custom,
 		Revision: i.Revision, ContentRevision: i.ContentRevision, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt}
+	if e.Custom == nil {
+		e.Custom = map[string]any{}
+	}
 	for _, id := range i.LabelIDs {
 		if k := slices.IndexFunc(labels, func(l issues.Label) bool { return l.ID == id }); k >= 0 {
 			e.Labels = append(e.Labels, labels[k].Name)
@@ -89,8 +95,10 @@ type issueListing struct {
 	Types    []typeEntry   `json:"types"`
 	Labels   []labelEntry  `json:"labels"`
 	// Members are the usernames an issue of the project may be assigned to.
-	Members []string     `json:"members"`
-	Issues  []issueEntry `json:"issues"`
+	Members []string `json:"members"`
+	// Attributes are the custom attributes that apply to the project.
+	Attributes []attributeEntry `json:"attributes"`
+	Issues     []issueEntry     `json:"issues"`
 	// Groups count the whole filtered list per value of the group asked.
 	Groups     []groupEntry `json:"groups,omitempty"`
 	NextCursor string       `json:"nextCursor,omitempty"`
@@ -164,6 +172,7 @@ func (a *adapter) listIssues(ctx context.Context, c call, in issueListArgs) (any
 	out := issueListing{
 		Project:  projectEntry{ID: l.Project.ID, Name: l.Project.Name, KeyPrefix: l.Project.KeyPrefix},
 		Statuses: []statusEntry{}, Types: []typeEntry{}, Labels: []labelEntry{}, Members: []string{}, Issues: []issueEntry{},
+		Attributes: attributeEntries(l.Attributes),
 	}
 	names := map[string]string{}
 	for _, lb := range l.Labels {
@@ -194,6 +203,7 @@ func (a *adapter) listIssues(ctx context.Context, c call, in issueListArgs) (any
 	after := ""
 	for k, i := range l.Issues {
 		e := newIssueEntry(i, l.Statuses, l.Types, l.Labels)
+		nameCustom(&e, i, l.Attributes, l.Members)
 		if !page.take(e) {
 			out.NextCursor = encodeCursor(issueCursor{Project: in.ProjectID, Before: last, Sort: order, After: after})
 			return out, nil
@@ -244,6 +254,8 @@ type typedLink struct {
 type issueRead struct {
 	issueEntry
 	Description string `json:"description"`
+	// Attributes are the custom attributes that apply to the issue.
+	Attributes []attributeEntry `json:"attributes"`
 	// Parent is the parent issue, absent for a top-level issue.
 	Parent    *issueRef   `json:"parent,omitempty"`
 	SubIssues []issueRef  `json:"subIssues"`
@@ -381,10 +393,12 @@ func (a *adapter) getIssue(ctx context.Context, c call, in keyArgs) (any, error)
 	out := issueRead{
 		issueEntry:  newIssueEntry(v.Issue.Issue, v.Statuses, v.Types, v.Labels),
 		Description: v.Markdown,
+		Attributes:  attributeEntries(v.Attributes),
 		SubIssues:   []issueRef{},
 		Links:       []typedLink{},
 		LinkedPages: linkedPages{Truncated: l.Truncated},
 	}
+	nameCustom(&out.issueEntry, v.Issue.Issue, v.Attributes, v.Members)
 	out.LinksTruncated = l.TypedTruncated
 	if p := v.Parent; p != nil {
 		out.Parent = &issueRef{Key: p.Key, Title: p.Title, Status: statusName(p.StatusID)}
@@ -468,6 +482,7 @@ func (a *adapter) issueCommand(ctx context.Context, c call, name string, in keyA
 		res.AssigneeName = v.Issue.AssigneeName
 	}
 	out := newIssueEntry(res.Issue, v.Statuses, v.Types, v.Labels)
+	nameCustom(&out, res.Issue, v.Attributes, v.Members)
 	out.Warnings = res.Warnings
 	return out, nil
 }

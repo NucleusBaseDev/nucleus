@@ -116,6 +116,10 @@ type Store interface {
 	// TrashedContainers lists the org's trashed projects and workspaces,
 	// newest trash first; projects inside a trashed workspace are left out.
 	TrashedContainers(ctx context.Context, orgID string) ([]TrashedContainer, error)
+	// ItemActivity lists one item's rows by (created_at, id) after the
+	// position, ascending (descending when newest), without the commands in
+	// exclude, at most limit.
+	ItemActivity(ctx context.Context, orgID, kind, itemID string, exclude []string, after *ItemPosition, newest bool, limit int) ([]ItemEvent, error)
 }
 
 // ---- snapshots ----------------------------------------------------------------

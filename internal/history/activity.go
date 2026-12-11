@@ -128,6 +128,10 @@ var changedFields = map[string][]string{
 	"issues.ChangeLabels":             {"labels"},
 	"issues.SetDueDate":               {"dueDate"},
 	"issues.SetParent":                {"parent"},
+	"issues.SetAttribute":             {"custom"},
+	"issues.AddComment":               {"comments"},
+	"issues.TrashComment":             {"comments"},
+	"issues.RestoreComment":           {"comments"},
 	"issues.SetTitle":                 {"title"},
 	"issues.UpdateDescription":        {"description"},
 	"issues.UpdateDescriptionSection": {"description"},
@@ -271,6 +275,11 @@ func (Activity) Record(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, it
 // insertEntry appends the command's row about item.
 func insertEntry(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, item pipeline.ItemRef, touched []pipeline.ItemRef) error {
 	fields := changedFields[c.Name]
+	// A command may name its fields itself: issues.SetAttribute names the
+	// attribute ("custom:<name>").
+	if f, ok := c.Command.(interface{ ActivityFields() []string }); ok {
+		fields = f.ActivityFields()
+	}
 	if fields == nil {
 		fields = []string{}
 	}

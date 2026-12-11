@@ -92,14 +92,16 @@ func (r *Reader) Projects(ctx context.Context, a access.Actor, orgID, workspaceI
 // asked, with the project, its statuses, types, labels and members, and
 // (when grouped) the count per group over the whole filtered list.
 type IssueList struct {
-	Project    Project      `json:"project"`
-	Statuses   []Status     `json:"statuses"`
-	Types      []IssueType  `json:"types"`
-	Labels     []Label      `json:"labels"`
-	Members    []Member     `json:"members"`
-	Issues     []Issue      `json:"issues"`
-	Groups     []GroupCount `json:"groups,omitempty"`
-	NextCursor string       `json:"nextCursor,omitempty"`
+	Project  Project     `json:"project"`
+	Statuses []Status    `json:"statuses"`
+	Types    []IssueType `json:"types"`
+	Labels   []Label     `json:"labels"`
+	Members  []Member    `json:"members"`
+	// Attributes are the custom attributes that apply to the project.
+	Attributes []AttributeDef `json:"attributes"`
+	Issues     []Issue        `json:"issues"`
+	Groups     []GroupCount   `json:"groups,omitempty"`
+	NextCursor string         `json:"nextCursor,omitempty"`
 	// cursors[k] continues the list after Issues[k].
 	cursors []string
 }
@@ -222,7 +224,11 @@ func (r *Reader) projectParts(ctx context.Context, orgID, projectID string) (Iss
 	if mb == nil {
 		mb = []Member{}
 	}
-	return IssueList{Project: p, Statuses: st, Types: ty, Labels: lb, Members: mb}, true, nil
+	defs, err := r.store.AttributeDefs(ctx, orgID)
+	if err != nil {
+		return IssueList{}, false, err
+	}
+	return IssueList{Project: p, Statuses: st, Types: ty, Labels: lb, Members: mb, Attributes: Applicable(defs, p.WorkspaceID)}, true, nil
 }
 
 // IssueView is one issue with its description, its project, and the
@@ -234,6 +240,8 @@ type IssueView struct {
 	Types    []IssueType `json:"types"`
 	Labels   []Label     `json:"labels"`
 	Members  []Member    `json:"members"`
+	// Attributes are the custom attributes that apply to the project.
+	Attributes []AttributeDef `json:"attributes"`
 	// Parent is the issue's parent (nil for a top-level issue), and
 	// SubIssues its live sub-issues by number (FR-42).
 	Parent    *IssueSummary  `json:"parent"`
@@ -277,7 +285,7 @@ func (r *Reader) IssueByKey(ctx context.Context, a access.Actor, orgID, key stri
 	}
 	i.Issue = one[0]
 	view := IssueView{Issue: i, Project: parts.Project, Statuses: parts.Statuses, Types: parts.Types, Labels: parts.Labels,
-		Members: parts.Members, SubIssues: []IssueSummary{}}
+		Members: parts.Members, Attributes: parts.Attributes, SubIssues: []IssueSummary{}}
 	if i.ParentID != "" {
 		// A parent is in the same project: readable when the issue is.
 		parent, ok, err := r.store.IssueByID(ctx, orgID, i.ParentID)
@@ -349,4 +357,53 @@ func (r *Reader) DescriptionSection(ctx context.Context, a access.Actor, orgID, 
 		IssueID: v.Issue.ID, Key: v.Issue.Key, ContentRevision: v.Issue.ContentRevision, Section: s,
 		Markdown: doc.ToMarkdown(&doc.Doc{SchemaVersion: doc.SchemaVersion, Content: blocks}),
 	}, true, nil
+}
+
+// AttributeList is the custom attributes of a level: an org's own, or a
+// workspace's with the org's it inherits; Used is how many apply, at most,
+// to one project under the level, against Limit.
+type AttributeList struct {
+	Attributes []AttributeDef `json:"attributes"`
+	Used       int            `json:"used"`
+	Limit      int            `json:"limit"`
+}
+
+// Attributes lists the custom attributes of the org (workspaceID "") or of a
+// workspace; false when the level is not visible to the actor.
+func (r *Reader) Attributes(ctx context.Context, a access.Actor, orgID, workspaceID string) (AttributeList, bool, error) {
+	if !isUUIDv7(orgID) {
+		return AttributeList{}, false, nil
+	}
+	level, scope := LevelOrg, orgID
+	t := access.Target{Kind: "org", ID: orgID, OrgID: orgID}
+	if workspaceID != "" {
+		if !isUUIDv7(workspaceID) {
+			return AttributeList{}, false, nil
+		}
+		level, scope = LevelWorkspace, workspaceID
+		t = access.Target{Kind: "workspace", ID: workspaceID, OrgID: orgID}
+	}
+	if !access.Visible(a, t) {
+		return AttributeList{}, false, nil
+	}
+	if workspaceID != "" {
+		if live, err := r.store.WorkspaceLive(ctx, orgID, workspaceID); err != nil || !live {
+			return AttributeList{}, false, err
+		}
+	}
+	defs, err := r.store.AttributeDefs(ctx, orgID)
+	if err != nil {
+		return AttributeList{}, false, err
+	}
+	out := AttributeList{Attributes: []AttributeDef{}, Used: applying(defs, level, scope), Limit: MaxAttributes}
+	if level == LevelWorkspace {
+		out.Attributes = Applicable(defs, workspaceID)
+	} else {
+		for _, d := range defs {
+			if d.Level == LevelOrg {
+				out.Attributes = append(out.Attributes, d)
+			}
+		}
+	}
+	return out, true, nil
 }

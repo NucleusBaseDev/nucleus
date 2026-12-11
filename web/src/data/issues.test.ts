@@ -363,6 +363,23 @@ describe('issues data layer', () => {
     expect(s.events).toContainEqual(expect.objectContaining({ kind: 'rejected', field: 'dueDate', message: 'Use a real date.' }))
   })
 
+  it('sets a custom attribute by id, shows it by name at once and snaps it back when refused (FR-49)', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.qc.setQueryData(issuesKeys.project(ORG, P), { ...project, attributes: [{ id: 'a-team', level: 'org', scopeId: ORG, name: 'Team', type: 'select', options: ['Core', 'Web'], createdBy: 'u', createdAt: now }] })
+    s.qc.setQueryData(issuesKeys.issueRow(ORG, 'i1'), { ...issueJSON('i1', 1, 'Fix login'), custom: { Team: 'Core' } })
+    s.issues.setAttribute(ORG, 'i1', 'a-team', 'Web')
+    expect(row(s, 'i1')?.custom).toEqual({ Team: 'Web' })
+    await tick()
+    expect(s.calls[0]).toMatchObject({ name: 'issues.SetAttribute', payload: { issueId: 'i1', attribute: 'a-team', value: 'Web' } })
+    s.calls[0].reject(new ApiError(400, 'validation', 'bad', { reason: 'attribute_value', type: 'select', valid: ['Core'] }))
+    await tick()
+    expect(row(s, 'i1')?.custom).toEqual({ Team: 'Core' })
+    expect(s.events).toContainEqual(expect.objectContaining({ kind: 'rejected', field: 'custom', attribute: 'a-team', message: 'Choose one of its options.' }))
+    s.issues.setAttribute(ORG, 'i1', 'a-team', null)
+    expect(row(s, 'i1')?.custom).toEqual({})
+  })
+
   it('retries a create lost to the network with the same commandId', async () => {
     const s = setup()
     await s.kb.start('u')
