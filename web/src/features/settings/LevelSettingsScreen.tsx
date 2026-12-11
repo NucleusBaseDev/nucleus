@@ -22,6 +22,7 @@ import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon, LockIcon, PlusIcon } from '../../ui/icons'
 import { StatusIcon } from '../../ui/StatusIcon'
+import { ProjectCatalog } from './ProjectCatalog'
 import '../issues/issues.css'
 import '../kb/kb.css'
 import './settings.css'
@@ -166,10 +167,13 @@ function LevelBody({ choice }: { choice: LevelChoice }) {
           <LockIcon size={14} /> View only: only an admin of this level changes its settings.
         </p>
       )}
-      {settings.data.settings.length === 0 && (
+      {settings.data.settings.length === 0 && choice.level !== 'project' && (
         <p className="token-note" data-testid="settings-empty">
           No settings can be set at this level yet.
         </p>
+      )}
+      {choice.level === 'project' && choice.at.orgId && choice.at.workspaceId && choice.at.projectId && (
+        <ProjectCatalog orgId={choice.at.orgId} workspaceId={choice.at.workspaceId} projectId={choice.at.projectId} />
       )}
       {general.length > 0 && (
         <SettingsSection title="General">

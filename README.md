@@ -155,6 +155,9 @@ the tracking issue (BEN-14):
 | `issue_link_page`, `issue_unlink_page` | Link an issue to a page, or remove the link |
 | `issue_list_linked_pages` | Page through an issue's incoming or outgoing linked pages |
 | `kb_trash_page`, `kb_trash_folder`, `issue_trash` | Move a page, a folder (with everything in it) or an issue to the trash; Admin only, never under Non-AI |
+| `project_status_create`, `_rename`, `_reorder`, `_delete` | Manage a project's statuses (name and category); deleting one in use, or the last done status, is refused; project admins |
+| `project_type_create`, `_rename`, `_reorder`, `_delete` | Manage a project's issue types; deleting one in use is refused; project admins |
+| `project_label_create`, `_rename`, `_delete` | Manage a project's labels, each with one of eight colours; project admins |
 | `settings_read` | The effective settings at the instance, an organization, a workspace or a project: each value, its state (inherited, overridden, locked) and source level |
 | `settings_set`, `settings_clear`, `settings_lock` | Set a setting at a level, revert it to inherited, or lock or unlock it for the levels below; Admin on that level |
 | `activity_list` | What people and agents created, updated and trashed in a workspace, newest first, with filters |

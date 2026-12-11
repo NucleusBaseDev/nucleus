@@ -17,6 +17,7 @@ import {
   type Priority,
   type SavedJSON,
   type IssueTypeJSON,
+  type LabelJSON,
   type ProjectJSON,
   type StatusCategory,
   type StatusJSON,
@@ -38,7 +39,7 @@ export type IssueRow = Omit<IssueJSON, 'key' | 'createdBy' | 'createdAt' | 'stat
   Partial<Pick<IssueJSON, 'createdBy' | 'createdAt' | 'statusChangedAt' | 'doneAt'>> & { key: string | null } & RowState
 
 /** A project row; statuses and types arrive with the project's issue list. */
-export type ProjectRow = ProjectJSON & { statuses?: StatusJSON[]; types?: IssueTypeJSON[] }
+export type ProjectRow = ProjectJSON & { statuses?: StatusJSON[]; types?: IssueTypeJSON[]; labels?: LabelJSON[] }
 
 /** An issue's description as this tab has it, and the last content_revision acknowledged for it. */
 export type IssueDetail = { description: Doc; contentRevision: number }
@@ -318,6 +319,10 @@ export class IssuesData {
     const row = this.issue(orgId, id)
     if (row) this.setIssue(orgId, { ...row, ...patch })
   }
+  /** A project's catalog changed (statuses, types, labels): the command's result replaces the cached row. */
+  applyProject(orgId: string, row: ProjectRow) {
+    this.setProject(orgId, row)
+  }
   private setProject(orgId: string, row: ProjectRow) {
     const cur = this.project(orgId, row.id)
     this.qc.setQueryData<ProjectRow>(issuesKeys.project(orgId, row.id), {
@@ -325,6 +330,7 @@ export class IssuesData {
       ...row,
       statuses: row.statuses ?? cur?.statuses,
       types: row.types ?? cur?.types,
+      labels: row.labels ?? cur?.labels,
     })
     this.notify()
   }
@@ -388,7 +394,7 @@ export class IssuesData {
         const wasComplete = !!before?.loaded && !before.nextCursor
         do {
           const page = await getIssues(orgId, projectId, nextCursor, signal)
-          project = { ...page.project, statuses: page.statuses, types: page.types }
+          project = { ...page.project, statuses: page.statuses, types: page.types, labels: page.labels }
           for (const i of page.issues) { refreshed.push(i); ids.push(i.id); remaining.delete(i.id) }
           nextCursor = page.nextCursor
           pagesLoaded++

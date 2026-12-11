@@ -44,6 +44,9 @@ const FIELD_WORDS: Record<string, string> = {
   priority: 'priority',
   links: 'links',
   version: 'version',
+  statuses: 'statuses',
+  types: 'issue types',
+  labels: 'labels',
 }
 
 /** The entry's verb phrase: "created", "trashed", "updated the status", "restored a version". */

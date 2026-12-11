@@ -455,6 +455,7 @@ A project admin can create, rename, reorder and delete statuses, and must map ea
 **Consequences (testable):**
 - A status that still has issues cannot be deleted until its issues are moved to another status.
 - The last status in the done category cannot be deleted.
+- Built (BEN-24, FEN-42): the categories are backlog, unstarted, started and done; a project may have several done statuses, any of which closes an issue. Issues that still use a status, trashed ones included, block its deletion, and the refusal gives their count. Reordering applies within a category. Available in project settings, the API and MCP (`project_status_*`).
 
 #### FR-45: Manage issue types and labels
 A project admin can create, rename and delete the project's issue types and labels [ASSUMPTION: labels defined per project].
@@ -462,6 +463,7 @@ A project admin can create, rename and delete the project's issue types and labe
 **Consequences (testable):**
 - An issue type that still has issues cannot be deleted until its issues are moved to another type.
 - Deleting a label removes it from every issue that carries it.
+- Built (BEN-38, FEN-58): issue types can also be reordered. A label has a name, unique in the project with case ignored, and one of eight colours (Jade, Amber, Violet, Sky, Rose, Moss, Slate, Red) chosen at creation. Labels on issues come with BEN-41. Available in project settings, the API and MCP (`project_type_*`, `project_label_*`). Each change writes an activity entry about the project.
 
 #### FR-46: List and board views
 A user can view a project's issues as a list or as a board. The board has one column per status by default, and dragging a card between columns changes its status.

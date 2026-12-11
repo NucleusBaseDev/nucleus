@@ -16,7 +16,7 @@ const sizes: Record<string, { width: number; height: number }> = {
 }
 
 const PASSWORD = 'design pass password'
-const settings = new Set(['users', 'members', 'password', 'tokens', 'accessibility', 'settings'])
+const settings = new Set(['users', 'members', 'password', 'tokens', 'accessibility', 'settings', 'project-settings'])
 const asAdmin = new Set(['users', 'members'])
 
 test('design shots', async ({ page, browser, baseURL }) => {
@@ -36,6 +36,9 @@ test('design shots', async ({ page, browser, baseURL }) => {
   ]
   for (const [title, priority, type] of seeds) {
     await cmd(page.request, 'issues.CreateIssue', { orgId: org.orgId, issueId: uuidv7(), projectId: project.id, title, priority, type })
+  }
+  for (const [name, color] of [['Design', 'violet'], ['Backend', 'sky'], ['Blocked', 'red']]) {
+    await cmd(page.request, 'issues.CreateLabel', { orgId: org.orgId, projectId: project.id, labelId: uuidv7(), name, color })
   }
   const pageId = await createPage(page.request, org, { name: 'Design notes', doc: SAMPLE_DOC })
 
@@ -77,6 +80,8 @@ test('design shots', async ({ page, browser, baseURL }) => {
     accessibility: `/settings/accessibility?org=${org.orgId}`,
     // Level settings: the workspace's, its KB switch and templates.
     settings: `/settings/level?org=${org.orgId}&level=workspace&id=${org.wsId}`,
+    // The project's statuses, issue types and labels.
+    'project-settings': `/settings/level?org=${org.orgId}&level=project&id=${project.id}`,
   }
   const shoot = async (p: Page, screen: string, name: string) => {
     await p.goto(routes[screen])

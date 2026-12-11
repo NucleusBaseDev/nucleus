@@ -119,7 +119,7 @@ func (f ActivityFilter) check() error {
 		return invalid("action", "action must be create, update or trash")
 	}
 	if f.ItemKind != "" && !hasActivity(f.ItemKind) {
-		return invalid("itemKind", "itemKind must be page, folder or issue")
+		return invalid("itemKind", "itemKind must be page, folder, issue or project")
 	}
 	for name, id := range map[string]string{"actorId": f.ActorID, "projectId": f.ProjectID, "folderId": f.FolderID} {
 		if id != "" && !isUUIDv7(id) {

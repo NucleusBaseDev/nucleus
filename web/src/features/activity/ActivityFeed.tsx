@@ -6,7 +6,7 @@ import type { ActivityAction, ActivityEntryJSON, ActivityFilter, ActivityItemKin
 import { relativeTime } from '../../data/history'
 import { useOrgProjects } from '../../data/issuesHooks'
 import { useKbTree } from '../../data/kbHooks'
-import { CloseIcon, FilterIcon, FolderIcon, IssueIcon, PageIcon, SparkIcon } from '../../ui/icons'
+import { CloseIcon, FilterIcon, FolderIcon, IssueIcon, PageIcon, SparkIcon, TrackIcon } from '../../ui/icons'
 import { PickerMenu, type PickerOption } from '../issues/PickerMenu'
 import { useKbContext } from '../kb/context'
 import './activity.css'
@@ -25,6 +25,7 @@ const KINDS: PickerOption[] = [
   { value: '', name: 'Any item' },
   { value: 'page', name: 'Pages' },
   { value: 'folder', name: 'Folders' },
+  { value: 'project', name: 'Projects' },
   { value: 'issue', name: 'Issues' },
 ]
 
@@ -191,7 +192,7 @@ function MoreOnScroll({ q }: { q: ReturnType<typeof useActivity> }) {
   )
 }
 
-const KIND_ICON: Record<ActivityItemKind, typeof PageIcon> = { page: PageIcon, folder: FolderIcon, issue: IssueIcon }
+const KIND_ICON: Record<ActivityItemKind, typeof PageIcon> = { page: PageIcon, folder: FolderIcon, issue: IssueIcon, project: TrackIcon }
 
 function ItemChip({ e, orgId, onNavigate }: { e: ActivityEntryJSON; orgId: string; onNavigate?: () => void }) {
   const Icon = KIND_ICON[e.itemKind]
@@ -205,6 +206,13 @@ function ItemChip({ e, orgId, onNavigate }: { e: ActivityEntryJSON; orgId: strin
   if (e.itemLive && e.itemKind === 'page') {
     return (
       <Link className="activity-chip" to="/o/$orgId/page/$pageId" params={{ orgId, pageId: e.itemId }} onClick={onNavigate} data-testid="activity-open">
+        {body}
+      </Link>
+    )
+  }
+  if (e.itemLive && e.itemKind === 'project' && e.itemKey) {
+    return (
+      <Link className="activity-chip" to="/o/$orgId/p/$projectKey" params={{ orgId, projectKey: e.itemKey }} onClick={onNavigate} data-testid="activity-open">
         {body}
       </Link>
     )

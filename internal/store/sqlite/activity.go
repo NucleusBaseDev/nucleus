@@ -31,6 +31,8 @@ func (p historySQL) Describe(ctx context.Context, kind, id string) (history.Item
 	case history.ItemIssue:
 		q = `SELECT i.title, p.workspace_id, i.project_id, NULL FROM issue i JOIN project p ON p.project_id = i.project_id
 		      WHERE i.org_id = ? AND i.issue_id = ?`
+	case history.ItemProject:
+		q = `SELECT name, workspace_id, project_id, NULL FROM project WHERE org_id = ? AND project_id = ?`
 	default:
 		return info, false, nil
 	}
@@ -145,8 +147,10 @@ func (s HistoryStore) Activity(ctx context.Context, orgID, workspaceID string, f
 		       a.action, a.item_kind, a.item_id, a.item_name, COALESCE(a.project_id, ''), COALESCE(a.folder_id, ''),
 		       a.changed_fields, COALESCE(a.version_id, ''), a.affected, a.tab_id, a.created_at, a.updated_at,
 		       COALESCE((SELECT r.key_prefix || '-' || i.number FROM issue i JOIN project r ON r.project_id = i.project_id
-		                  WHERE a.item_kind = 'issue' AND i.issue_id = a.item_id), ''),
+		                  WHERE a.item_kind = 'issue' AND i.issue_id = a.item_id),
+		                (SELECT r.key_prefix FROM project r WHERE a.item_kind = 'project' AND r.project_id = a.item_id), ''),
 		       CASE a.item_kind
+		         WHEN 'project' THEN EXISTS (SELECT 1 FROM project x WHERE x.project_id = a.item_id AND x.trash_unit_id IS NULL)
 		         WHEN 'page' THEN EXISTS (SELECT 1 FROM page x WHERE x.page_id = a.item_id AND x.trash_unit_id IS NULL)
 		         WHEN 'folder' THEN EXISTS (SELECT 1 FROM folder x WHERE x.folder_id = a.item_id AND x.trash_unit_id IS NULL)
 		         ELSE EXISTS (SELECT 1 FROM issue x JOIN project r ON r.project_id = x.project_id

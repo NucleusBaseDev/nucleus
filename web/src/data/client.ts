@@ -260,7 +260,11 @@ export type IssueJSON = {
 export type IssueDetailJSON = IssueJSON & { description: unknown }
 
 export type ProjectListJSON = { projects: ProjectJSON[]; nextCursor?: string }
-export type IssueListJSON = { project: ProjectJSON; statuses: StatusJSON[]; types: IssueTypeJSON[]; issues: IssueJSON[]; nextCursor?: string }
+/** One of a project's labels (FR-45): a name and one of eight DESIGN.md colours. */
+export type LabelColor = 'jade' | 'amber' | 'violet' | 'sky' | 'rose' | 'moss' | 'slate' | 'red'
+export const LABEL_COLORS: LabelColor[] = ['jade', 'amber', 'violet', 'sky', 'rose', 'moss', 'slate', 'red']
+export type LabelJSON = { id: string; projectId: string; name: string; color: LabelColor }
+export type IssueListJSON = { project: ProjectJSON; statuses: StatusJSON[]; types: IssueTypeJSON[]; labels?: LabelJSON[]; issues: IssueJSON[]; nextCursor?: string }
 export type IssueViewJSON = { issue: IssueDetailJSON; project: ProjectJSON; statuses: StatusJSON[]; types: IssueTypeJSON[] }
 
 const page = (cursor?: string) => (cursor ? `?cursor=${enc(cursor)}` : '')
@@ -408,7 +412,7 @@ export const getUsers = (signal?: AbortSignal) => getJSON<{ users: UserJSON[] }>
 // ---- activity (FR-70) ---------------------------------------------------------
 
 export type ActivityAction = 'create' | 'update' | 'trash'
-export type ActivityItemKind = 'page' | 'folder' | 'issue'
+export type ActivityItemKind = 'page' | 'folder' | 'issue' | 'project'
 
 export type ActivityEntryJSON = {
   id: string

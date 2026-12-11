@@ -95,6 +95,7 @@ type IssueList struct {
 	Project    Project     `json:"project"`
 	Statuses   []Status    `json:"statuses"`
 	Types      []IssueType `json:"types"`
+	Labels     []Label     `json:"labels"`
 	Issues     []Issue     `json:"issues"`
 	NextCursor string      `json:"nextCursor,omitempty"`
 }
@@ -146,7 +147,11 @@ func (r *Reader) projectParts(ctx context.Context, orgID, projectID string) (Iss
 	if err != nil {
 		return IssueList{}, false, err
 	}
-	return IssueList{Project: p, Statuses: st, Types: ty}, true, nil
+	lb, err := r.store.Labels(ctx, orgID, projectID)
+	if err != nil {
+		return IssueList{}, false, err
+	}
+	return IssueList{Project: p, Statuses: st, Types: ty, Labels: lb}, true, nil
 }
 
 // IssueView is one issue with its description, its project, and the

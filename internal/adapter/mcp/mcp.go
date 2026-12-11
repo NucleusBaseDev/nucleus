@@ -117,6 +117,7 @@ func New(cfg Config) nethttp.Handler {
 	a.addIssueTools(s)
 	a.addActivityTools(s)
 	a.addSettingsTools(s)
+	a.addCatalogTools(s)
 	s.AddReceivingMiddleware(a.observe)
 	s.AddReceivingMiddleware(a.rootEntry)
 	// The SDK's localhost DNS-rebinding protection stays on.

@@ -419,6 +419,41 @@ type cmdCase struct {
 	expect func(a *actor) outcome
 }
 
+// catalogEntry makes a fresh, unused status, type or label (as root) for a
+// case that renames or deletes one.
+func (f *fixture) catalogEntry(kind string) string {
+	id := uuid.NewV7().String()
+	p := map[string]any{"orgId": f.org, "projectId": f.project, kind + "Id": id, "name": f.uniq("E")}
+	cmd := map[string]string{"status": issues.CmdCreateStatus, "type": issues.CmdCreateType, "label": issues.CmdCreateLabel}[kind]
+	switch kind {
+	case "status":
+		p["category"] = "started"
+	case "label":
+		p["color"] = "jade"
+	}
+	f.as(rootActor(), cmd, p)
+	return id
+}
+
+// catalogOrder is the project's current status or type ids, in order.
+func (f *fixture) catalogOrder(kind string) []string {
+	l, ok, err := f.isr.Issues(context.Background(), rootActor(), f.org, f.project, "", 1)
+	if err != nil || !ok {
+		f.t.Fatalf("issues: %v %v", ok, err)
+	}
+	var ids []string
+	if kind == "status" {
+		for _, s := range l.Statuses {
+			ids = append(ids, s.ID)
+		}
+	} else {
+		for _, t := range l.Types {
+			ids = append(ids, t.ID)
+		}
+	}
+	return ids
+}
+
 func orgPayload(f *fixture, more map[string]any) map[string]any {
 	more["orgId"] = f.org
 	return more
@@ -557,6 +592,40 @@ func commandCases() map[string]cmdCase {
 		}},
 		issues.CmdCreateIssues: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"projectId": f.project, "issues": []map[string]any{{"title": f.uniq("Bulk ")}}})
+		}},
+		// The project's catalog (BEN-24, BEN-38): Admin on the project.
+		issues.CmdCreateStatus: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "statusId": uuid.NewV7().String(), "name": f.uniq("S"), "category": "started"})
+		}},
+		issues.CmdRenameStatus: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "statusId": f.catalogEntry("status"), "name": f.uniq("S")})
+		}},
+		issues.CmdReorderStatuses: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "statusIds": f.catalogOrder("status")})
+		}},
+		issues.CmdDeleteStatus: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "statusId": f.catalogEntry("status")})
+		}},
+		issues.CmdCreateType: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "typeId": uuid.NewV7().String(), "name": f.uniq("T")})
+		}},
+		issues.CmdRenameType: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "typeId": f.catalogEntry("type"), "name": f.uniq("T")})
+		}},
+		issues.CmdReorderTypes: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "typeIds": f.catalogOrder("type")})
+		}},
+		issues.CmdDeleteType: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "typeId": f.catalogEntry("type")})
+		}},
+		issues.CmdCreateLabel: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "labelId": uuid.NewV7().String(), "name": f.uniq("L"), "color": "sky"})
+		}},
+		issues.CmdRenameLabel: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "labelId": f.catalogEntry("label"), "name": f.uniq("L")})
+		}},
+		issues.CmdDeleteLabel: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "labelId": f.catalogEntry("label")})
 		}},
 		issues.CmdSetStatus: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"issueId": f.issue, "status": "Todo"})
@@ -753,6 +822,39 @@ func toolCases() map[string]toolCase {
 		}},
 		"issue_set_title": {on: onProject, command: issues.CmdSetTitle, args: func(f *fixture, _ *actor) map[string]any {
 			return k(f, map[string]any{"key": f.issueKey, "title": "Narwhalissue"})
+		}},
+		"project_status_create": {on: onProject, command: issues.CmdCreateStatus, args: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "name": f.uniq("S"), "category": "started"})
+		}},
+		"project_status_rename": {on: onProject, command: issues.CmdRenameStatus, args: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "statusId": f.catalogEntry("status"), "name": f.uniq("S")})
+		}},
+		"project_status_reorder": {on: onProject, command: issues.CmdReorderStatuses, args: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "statusIds": f.catalogOrder("status")})
+		}},
+		"project_status_delete": {on: onProject, command: issues.CmdDeleteStatus, args: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "statusId": f.catalogEntry("status")})
+		}},
+		"project_type_create": {on: onProject, command: issues.CmdCreateType, args: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "name": f.uniq("T")})
+		}},
+		"project_type_rename": {on: onProject, command: issues.CmdRenameType, args: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "typeId": f.catalogEntry("type"), "name": f.uniq("T")})
+		}},
+		"project_type_reorder": {on: onProject, command: issues.CmdReorderTypes, args: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "typeIds": f.catalogOrder("type")})
+		}},
+		"project_type_delete": {on: onProject, command: issues.CmdDeleteType, args: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "typeId": f.catalogEntry("type")})
+		}},
+		"project_label_create": {on: onProject, command: issues.CmdCreateLabel, args: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "name": f.uniq("L"), "color": "sky"})
+		}},
+		"project_label_rename": {on: onProject, command: issues.CmdRenameLabel, args: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "labelId": f.catalogEntry("label"), "name": f.uniq("L")})
+		}},
+		"project_label_delete": {on: onProject, command: issues.CmdDeleteLabel, args: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "labelId": f.catalogEntry("label")})
 		}},
 		"issue_set_status": {on: onProject, command: issues.CmdSetStatus, args: func(f *fixture, _ *actor) map[string]any {
 			return k(f, map[string]any{"key": f.issueKey, "status": "Todo"})

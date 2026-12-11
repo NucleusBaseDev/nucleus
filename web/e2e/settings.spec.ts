@@ -79,8 +79,8 @@ test('level settings: KB switch, lock from above, templates', async ({ page, fre
   const list = await (await page.request.get(`${base}/api/v1/o/${org.orgId}/projects/${project.id}/issues`)).json()
   expect((list.statuses as { name: string }[]).map((s) => s.name)).toEqual(['Backlog', 'Ready', 'In progress', 'Review', 'Done'])
 
-  // A project level has no settings of its own yet.
+  // A project level shows its own statuses, types and labels.
   await page.goto(`${base}/settings/level?org=${org.orgId}&level=project&id=${project.id}`)
   await expect(page.getByTestId('settings-level')).toHaveValue(`project:${project.id}`)
-  await expect(page.getByTestId('settings-empty')).toBeVisible()
+  await expect(page.getByTestId('project-catalog')).toBeVisible()
 })

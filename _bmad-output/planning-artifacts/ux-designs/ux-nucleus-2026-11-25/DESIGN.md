@@ -731,7 +731,7 @@ Tokens come in light / `-dark` pairs. Alpha values are written as 8-digit hex (`
 
 **Title gradient.** Page, issue, board, settings and preview titles fill with a 180° gradient, top stop held to 35% so the top of every letter is plain ink: light `{colors.title-start}` → `{colors.title-end}` (end stop 7.61:1 on box); dark `{colors.title-start-dark}` → `{colors.title-end-dark}` (end stop 14.9:1). Headings inside pages, body text and UI labels stay solid.
 
-**Status.** Todo `{colors.status-todo}`, In progress `{colors.status-progress}` (text variant `{colors.status-progress-text}`), Review `{colors.status-review}`, Done `{colors.status-done}`, Backlog `{colors.status-backlog}`. Every status category also has its **own glyph shape**, so status never relies on color: backlog dashed ring, todo empty ring, in progress half-filled ring, review ring with a center dot, done filled tick, cancelled ring with a slash. Custom statuses take color and shape from their category [ASSUMPTION: mapping for custom statuses not decided; D5].
+**Status.** Todo `{colors.status-todo}`, In progress `{colors.status-progress}` (text variant `{colors.status-progress-text}`), Review `{colors.status-review}`, Done `{colors.status-done}`, Backlog `{colors.status-backlog}`. Every status category also has its **own glyph shape**, so status never relies on color: backlog dashed ring, todo empty ring, in progress half-filled ring, review ring with a center dot, done filled tick, cancelled ring with a slash. Custom statuses take color and shape from their category (D5, decided 2026-12-10: by category, never picked per status).
 
 **Overdue.** A quiet signal: the row gets `{colors.overdue-tint}` (cards `{colors.overdue-card}`) and the due date turns `{colors.danger}` in a heavier weight. Key, title and priority stay normal. No red edge, no pill, no red title. Dark: `{colors.overdue-tint-dark}` / `{colors.overdue-card-dark}` + `{colors.danger-dark}`. **Done items never take overdue styling.** `{colors.danger-soft}` is a fill behind icons only; danger text sits on box.
 
@@ -934,7 +934,7 @@ Reference: `mockups/key-today.html` §1–3.
 - **Issue key** — `{typography.key}`, `{colors.muted}`. Pending (before the server confirms) renders `PREFIX-…` in `{colors.faint}` on the pending stripe (`today-row-pending`); the "Saving" text beside it carries the state.
 - **Status icon + status pill** — 16px icon in its status color **and category shape** (see Colors → Status); pill is mono 11px text in a 1px `{colors.hairline-strong}` full-round outline, min-width ~92px; In progress and Done tint text and border to their status color. The filled **Done tick** carries the special tick glow (`glow-special.tick`) on rows, sub-issues, the done footer and the Undo toast—not in board column headers or tabs.
 - **Priority bars** — three 3px bars rising, filled bars `{colors.ink-2}`, empty `{colors.hairline-strong}`: Low fills one, Medium two, High three, No priority none. **Urgent** is its own shape, a 13px rounded square in `{colors.danger}` with a "!" in `{colors.on-accent}`, so it never relies on color alone (FEN-36). Issue-list rows show the icon (with its name as the accessible label) for every priority but No priority.
-- **Label** — full-round 1px outline, 6px dot in the label color, 11.5px/550.
+- **Label** — full-round 1px outline, 6px dot in the label color, 11.5px/550. A label's color is one of eight, picked when it is created: the six palette colors (Jade, Amber, Violet, Sky, Rose, Moss), Slate (`{colors.status-backlog}`) and Red (`{colors.danger}`), each with its dark twin. In project settings the picker is a row of eight 14px dots, the chosen one ringed in `{colors.ink-2}`, each named for screen readers.
 - **Avatar** — 20px circle (18px on cards, 28px in comments); the owner uses the tile gradient (`{colors.tile-start}` → `{colors.tile-end}`), others a palette color; unassigned is a dashed empty circle. Agent marker: 14px spark badge at bottom-right.
 - **Chip** (links to pages/issues) — `{colors.chip}`, `{colors.chip-ink}`, 1px inset `{colors.glow-chip-ring}` + faint glow, full-round, icon in accent, optional mono key.
 - **Due date** — mono 11.5px muted with a calendar glyph; overdue = `{colors.danger}`, 600 (4.53:1 on `{colors.overdue-tint}`); in a `<time datetime>`.
@@ -1136,7 +1136,6 @@ Preset status icons: Graphite (N2) sets `status-todo` / `status-backlog` to `#74
 |---|---|---|
 | D3 | Curated self-hosted font set offered in the theme Font control (FR-73). | Themes |
 | D4 | Compact density values on desktop (only phone compact is mocked). | Density setting |
-| D5 | Color and glyph for custom statuses (by status category, or picked per status). | Board, list |
 | D6 | How the themeable Radius setting propagates to the smaller radii. | Themes |
 | D7 | Overdue backlink card: tint + red date only, or also a 3px danger edge? | KB page |
 | D10 | How a custom accent derives its text, ink, soft, focus, glow and title-end variants. | Themes |

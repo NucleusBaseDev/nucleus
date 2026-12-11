@@ -35,7 +35,10 @@ func checkTools(t *testing.T, tools []*sdk.Tool) {
 		"kb_move_folder", "kb_move_page", "kb_set_folder_purpose", "kb_set_ai_tag", "kb_link_page", "kb_update_section",
 		"issue_update_section", "issue_check_criterion", "issue_create",
 		"issue_create_many", "issue_set_title", "issue_set_status", "issue_set_type", "issue_set_priority", "issue_update_description", "issue_link_page",
-		"issue_unlink_page", "kb_trash_page", "kb_trash_folder", "issue_trash", "settings_set", "settings_clear", "settings_lock"}
+		"issue_unlink_page", "kb_trash_page", "kb_trash_folder", "issue_trash", "settings_set", "settings_clear", "settings_lock",
+		"project_status_create", "project_status_rename", "project_status_reorder", "project_status_delete",
+		"project_type_create", "project_type_rename", "project_type_reorder", "project_type_delete",
+		"project_label_create", "project_label_rename", "project_label_delete"}
 	var got []string
 	for _, tool := range tools {
 		got = append(got, tool.Name)

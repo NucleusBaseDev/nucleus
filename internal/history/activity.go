@@ -2,6 +2,7 @@ package history
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 	"uuid"
@@ -26,6 +27,10 @@ const (
 
 // ItemFolder is the folder item kind, which has activity but no versions.
 const ItemFolder = "folder"
+
+// ItemProject is the item of a project's own changes: its statuses, types
+// and labels (activity only; projects have no versions).
+const ItemProject = "project"
 
 // CoalesceWindow: autosaves by one (item, tab) within it update one open
 // row instead of appending (AD-32).
@@ -126,6 +131,18 @@ var changedFields = map[string][]string{
 	"links.LinkIssuePage":             {"links"},
 	"links.UnlinkIssuePage":           {"links"},
 	CmdRestoreVersion:                 {"version"},
+	"issues.CreateProject":            {"name"},
+	"issues.CreateStatus":             {"statuses"},
+	"issues.RenameStatus":             {"statuses"},
+	"issues.ReorderStatuses":          {"statuses"},
+	"issues.DeleteStatus":             {"statuses"},
+	"issues.CreateType":               {"types"},
+	"issues.RenameType":               {"types"},
+	"issues.ReorderTypes":             {"types"},
+	"issues.DeleteType":               {"types"},
+	"issues.CreateLabel":              {"labels"},
+	"issues.RenameLabel":              {"labels"},
+	"issues.DeleteLabel":              {"labels"},
 }
 
 // ActionOf is a command's activity action.
@@ -139,8 +156,17 @@ func ActionOf(command string) string {
 	return ActionUpdate
 }
 
+// actionOn is the action of a command on its entry's item: a project's
+// catalog commands (CreateStatus and the like) update the project.
+func actionOn(command, kind string) string {
+	if kind == ItemProject && command != "issues.CreateProject" {
+		return ActionUpdate
+	}
+	return ActionOf(command)
+}
+
 func hasActivity(kind string) bool {
-	return kind == ItemPage || kind == ItemFolder || kind == ItemIssue
+	return kind == ItemPage || kind == ItemFolder || kind == ItemIssue || kind == ItemProject
 }
 
 // primaryItem is the item an entry is about: the command's version item,
@@ -188,6 +214,11 @@ func (Activity) Record(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, it
 	if len(touched) == 0 {
 		return nil
 	}
+	// A project is the entry's item only for its own changes (its catalog):
+	// an issue's create bumps its project too, and is about the issue.
+	if own := slices.DeleteFunc(slices.Clone(touched), func(it pipeline.ItemRef) bool { return it.Kind == ItemProject }); len(own) > 0 {
+		touched = own
+	}
 	item, ok := primaryItem(c, touched)
 	if !ok {
 		return nil
@@ -219,7 +250,7 @@ func (Activity) Record(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, it
 	return p.InsertEntry(ctx, Entry{
 		ID: uuid.NewV7().String(), CommandID: c.CommandID, Command: c.Name, WorkspaceID: info.WorkspaceID,
 		ActorID: c.Actor.UserID, ActorLabel: c.Actor.Label(), ActorKind: kind, Client: c.Actor.Client,
-		Action: ActionOf(c.Name), ItemKind: item.Kind, ItemID: item.ID, ItemName: info.Name,
+		Action: actionOn(c.Name, item.Kind), ItemKind: item.Kind, ItemID: item.ID, ItemName: info.Name,
 		ProjectID: info.ProjectID, FolderID: info.FolderID, ChangedFields: fields, VersionID: versionID,
 		Affected: touched, TabID: c.TabID, CreatedAt: at, UpdatedAt: at,
 	})

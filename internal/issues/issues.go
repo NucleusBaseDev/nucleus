@@ -155,6 +155,21 @@ type Port interface {
 	InsertProject(ctx context.Context, p Project, statuses []Status, types []IssueType) error
 	Statuses(ctx context.Context, projectID string) ([]Status, error)
 	Types(ctx context.Context, projectID string) ([]IssueType, error)
+	// Labels lists the project's labels by name.
+	Labels(ctx context.Context, projectID string) ([]Label, error)
+	InsertStatus(ctx context.Context, s Status) error
+	InsertType(ctx context.Context, t IssueType) error
+	InsertLabel(ctx context.Context, l Label, by string, at time.Time) error
+	// CatalogIDUsed reports whether any status, type or label row (by kind)
+	// has the id, in any project.
+	CatalogIDUsed(ctx context.Context, kind, id string) (bool, error)
+	RenameCatalog(ctx context.Context, kind, id, name string) error
+	// SetCatalogOrder stores the order of the given status or type ids.
+	SetCatalogOrder(ctx context.Context, kind string, ids []string) error
+	// CatalogUseCount counts the issues, trashed ones included, using the
+	// status or type.
+	CatalogUseCount(ctx context.Context, kind, id string) (int, error)
+	DeleteCatalog(ctx context.Context, kind, id string) error
 	// TakeNumber returns the project's next issue number and advances the
 	// counter, so the number is never handed out again.
 	TakeNumber(ctx context.Context, projectID string) (int64, error)
@@ -201,6 +216,7 @@ type Store interface {
 	ProjectByPrefix(ctx context.Context, orgID, prefix string) (Project, bool, error)
 	Statuses(ctx context.Context, orgID, projectID string) ([]Status, error)
 	Types(ctx context.Context, orgID, projectID string) ([]IssueType, error)
+	Labels(ctx context.Context, orgID, projectID string) ([]Label, error)
 	// Issues lists the project's issues newest first (number descending),
 	// with numbers below `before` (0 for the start), at most limit.
 	Issues(ctx context.Context, orgID, projectID string, before int64, limit int) ([]Issue, error)

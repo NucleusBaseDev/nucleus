@@ -295,6 +295,7 @@ type ProjectResult struct {
 	Project
 	Statuses []Status    `json:"statuses"`
 	Types    []IssueType `json:"types"`
+	Labels   []Label     `json:"labels"`
 }
 
 type projectResult struct{ id string }
@@ -313,7 +314,11 @@ func (r projectResult) Finalize(ctx context.Context, tx pipeline.Tx) (any, error
 	if err != nil {
 		return nil, err
 	}
-	return ProjectResult{Project: pr, Statuses: st, Types: ty}, nil
+	lb, err := p.Labels(ctx, pr.ID)
+	if err != nil {
+		return nil, err
+	}
+	return ProjectResult{Project: pr, Statuses: st, Types: ty, Labels: lb}, nil
 }
 
 // ---- issues.CreateProject ---------------------------------------------------

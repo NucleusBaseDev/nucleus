@@ -14,6 +14,7 @@ describe('activity words', () => {
     expect(verb({ action: 'update', command: 'kb.MovePage', changedFields: ['folder'] })).toBe('moved')
     expect(verb({ action: 'update', command: 'history.RestoreVersion', changedFields: ['version'] })).toBe('restored a version of')
     expect(verb({ action: 'update', command: 'x.Y', changedFields: [] })).toBe('updated')
+    expect(verb({ action: 'update', command: 'issues.CreateStatus', changedFields: ['statuses'] })).toBe('updated the statuses of')
   })
 
   it('turns a range into a since at the minute', () => {

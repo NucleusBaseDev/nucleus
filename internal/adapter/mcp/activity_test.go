@@ -59,12 +59,14 @@ func TestActivityList(t *testing.T) {
 	s.ok("issue_set_status", args{"key": iss.str("key"), "status": "In progress"})
 
 	all := s.activity(args{})
-	if len(all) != 5 {
-		t.Fatalf("entries = %d, want 5: %+v", len(all), all)
+	// The space's project create is the oldest entry (about the project).
+	if len(all) != 6 {
+		t.Fatalf("entries = %d, want 6: %+v", len(all), all)
 	}
 	// Newest first.
-	if all[0].str("command") != "issues.SetStatus" || all[4].str("command") != "kb.CreateFolder" {
-		t.Errorf("order: %s … %s", all[0].str("command"), all[4].str("command"))
+	if all[0].str("command") != "issues.SetStatus" || all[4].str("command") != "kb.CreateFolder" ||
+		all[5].str("command") != "issues.CreateProject" || all[5].str("itemKind") != "project" {
+		t.Errorf("order: %s … %s, %s", all[0].str("command"), all[4].str("command"), all[5].str("command"))
 	}
 	up := all[2]
 	if up.str("actorLabel") != "Vipin (claude-code)" {
@@ -86,13 +88,13 @@ func TestActivityList(t *testing.T) {
 		filter args
 		want   int
 	}{
-		{args{"action": "create"}, 3},
+		{args{"action": "create"}, 4},
 		{args{"itemKind": "page"}, 2},
-		{args{"projectId": s.project}, 2},
+		{args{"projectId": s.project}, 3},
 		{args{"folderId": f}, 3},
 		{args{"client": "nobody"}, 0},
 		{args{"since": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}, 0},
-		{args{"until": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}, 5},
+		{args{"until": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}, 6},
 	} {
 		if n := len(s.activity(tc.filter)); n != tc.want {
 			t.Errorf("filter %v = %d entries, want %d", tc.filter, n, tc.want)
@@ -109,15 +111,15 @@ func TestActivityList(t *testing.T) {
 	s.refused(pipeline.CodeValidation, "activity_list", args{"workspaceId": s.ws, "cursor": "nonsense"})
 	s.refused(pipeline.CodeValidation, "activity_list", args{"workspaceId": s.ws, "since": "yesterday"})
 
-	// Per-entry access: a user granted only the project sees its issue
-	// entries and none of the pages or folders.
+	// Per-entry access: a user granted only the project sees its issue and
+	// project entries and none of the pages or folders.
 	only := s.agentOn("kiran", "project", s.project, "read_only")
 	seen := only.activity(args{})
-	if len(seen) != 2 {
-		t.Errorf("project-only viewer sees %d entries, want 2: %+v", len(seen), seen)
+	if len(seen) != 3 {
+		t.Errorf("project-only viewer sees %d entries, want 3: %+v", len(seen), seen)
 	}
 	for _, e := range seen {
-		if e.str("itemKind") != "issue" {
+		if k := e.str("itemKind"); k != "issue" && k != "project" {
 			t.Errorf("project-only viewer sees %+v", e)
 		}
 	}
