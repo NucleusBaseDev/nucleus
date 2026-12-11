@@ -22,6 +22,13 @@ async function setup(page: Page, base: string) {
   return { org, project, labs }
 }
 
+/** Clicks a trash row's button with the row mid-screen: at the very bottom
+ * edge the phone layout still settles under the click (CI, phone-touch). */
+async function clickInRow(row: ReturnType<Page['getByTestId']>, testId: string) {
+  await row.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await row.getByTestId(testId).click()
+}
+
 const level = (base: string, orgId: string, l: string, id?: string) =>
   `${base}/settings/level?org=${orgId}&level=${l}${id ? `&id=${id}` : ''}`
 
@@ -42,7 +49,7 @@ test('delete, restore and permanently delete a project', async ({ page, freshRoo
   await page.goto(level(base, org.orgId, 'workspace', org.wsId))
   const row = page.getByTestId('trash-row').filter({ hasText: 'Flow (FLW)' })
   await expect(row).toContainText('1 issue · deleted by')
-  await row.getByTestId('trash-restore').click()
+  await clickInRow(row, 'trash-restore')
   await expect(page.getByTestId('trash-empty')).toHaveText('No deleted projects.')
   await page.goto(`${base}/o/${org.orgId}/p/FLW`)
   await expect(page.getByTestId('issue-row').filter({ hasText: 'Ship it' })).toBeVisible()
@@ -50,7 +57,7 @@ test('delete, restore and permanently delete a project', async ({ page, freshRoo
   // Delete permanently only after typing the name.
   await cmd(page.request, 'history.TrashItem', { orgId: org.orgId, itemKind: 'project', itemId: project.id }, base)
   await page.goto(level(base, org.orgId, 'workspace', org.wsId))
-  await page.getByTestId('trash-row').getByTestId('trash-purge').click()
+  await clickInRow(page.getByTestId('trash-row'), 'trash-purge')
   const dialog = page.getByTestId('purge-dialog')
   await expect(dialog).toContainText('its 1 issue, statuses, issue types and labels are deleted for good')
   await expect(dialog.getByTestId('purge-dialog-confirm')).toHaveAttribute('aria-disabled', 'true')
@@ -79,7 +86,7 @@ test('delete and restore a workspace and an organization', async ({ page, freshR
   await page.getByTestId('delete-dialog-confirm').click()
   await expect(page.getByTestId('delete-error')).toContainText('at least one workspace')
   await page.goto(level(base, org.orgId, 'org'))
-  await row.getByTestId('trash-restore').click()
+  await clickInRow(row, 'trash-restore')
   await expect(page.getByTestId('trash-empty')).toHaveText('No deleted workspaces.')
 
   // The organization goes to the instance trash, which only root sees.
@@ -89,7 +96,7 @@ test('delete and restore a workspace and an organization', async ({ page, freshR
   await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeVisible()
   await page.goto(`${base}/settings/level?level=instance`)
   const orgRow = page.getByTestId('trash-row').filter({ hasText: 'Trash space' })
-  await orgRow.getByTestId('trash-restore').click()
+  await clickInRow(orgRow, 'trash-restore')
   await expect(page.getByTestId('trash-empty')).toHaveText('No deleted organizations.')
   const { orgs } = await (await page.request.get(`${base}/api/v1/orgs`)).json()
   expect(orgs.map((o: { name: string }) => o.name)).toEqual(['Trash space'])
