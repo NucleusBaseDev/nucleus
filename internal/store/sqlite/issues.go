@@ -21,14 +21,16 @@ import (
 // project or workspace.
 
 func init() {
-	RegisterPort(issues.PortIssues, func(q Querier, f pipeline.FileRef, _ *Manager) any {
-		return issuesSQL{q: q, orgID: f.OrgID}
+	RegisterPort(issues.PortIssues, func(q Querier, f pipeline.FileRef, m *Manager) any {
+		return issuesSQL{q: q, orgID: f.OrgID, m: m}
 	})
 }
 
 type issuesSQL struct {
 	q     Querier
 	orgID string
+	// m reads instance.db: project members come from its grants.
+	m *Manager
 }
 
 var _ issues.Port = issuesSQL{}
@@ -56,8 +58,12 @@ func scanProject(sc interface{ Scan(...any) error }) (issues.Project, error) {
 	return p, err
 }
 
+// issueCols ends with the issue's label ids, ordered by label name.
 const issueCols = `i.issue_id, i.project_id, i.number, p.key_prefix, i.title, i.status_id, i.type_id, i.priority,
-	i.revision, i.content_revision, i.created_by, i.created_at, i.updated_at, i.status_changed_at, i.done_at`
+	i.revision, i.content_revision, i.created_by, i.created_at, i.updated_at, i.status_changed_at, i.done_at,
+	COALESCE(i.assignee_id, ''), COALESCE(i.due_date, ''),
+	(SELECT group_concat(il.label_id, ',' ORDER BY l.name COLLATE NOCASE, l.label_id)
+	   FROM issue_label il JOIN label l ON l.label_id = il.label_id WHERE il.issue_id = i.issue_id)`
 
 // issueFrom selects live issues of live projects under live workspaces.
 const issueFrom = `FROM issue i JOIN project p ON p.project_id = i.project_id AND p.trash_unit_id IS NULL ` + liveProjectJoin
@@ -65,13 +71,18 @@ const issueFrom = `FROM issue i JOIN project p ON p.project_id = i.project_id AN
 func scanIssue(sc interface{ Scan(...any) error }, extra ...any) (issues.Issue, error) {
 	var i issues.Issue
 	var prefix, created, updated string
-	var changed, done sql.NullString
+	var changed, done, labels sql.NullString
 	dest := append([]any{&i.ID, &i.ProjectID, &i.Number, &prefix, &i.Title, &i.StatusID, &i.TypeID, &i.Priority,
-		&i.Revision, &i.ContentRevision, &i.CreatedBy, &created, &updated, &changed, &done}, extra...)
+		&i.Revision, &i.ContentRevision, &i.CreatedBy, &created, &updated, &changed, &done,
+		&i.AssigneeID, &i.DueDate, &labels}, extra...)
 	if err := sc.Scan(dest...); err != nil {
 		return i, err
 	}
 	i.Key = issues.IssueKey(prefix, i.Number)
+	i.LabelIDs = []string{}
+	if labels.String != "" {
+		i.LabelIDs = strings.Split(labels.String, ",")
+	}
 	var err error
 	if i.CreatedAt, err = parseTime(created); err != nil {
 		return i, err
@@ -325,6 +336,75 @@ func (p issuesSQL) SetPriority(ctx context.Context, id, priority string) error {
 	return p.exec(ctx, `UPDATE issue SET priority = ? WHERE org_id = ? AND issue_id = ?`, priority, p.orgID, id)
 }
 
+func (p issuesSQL) SetAssignee(ctx context.Context, id, userID string) error {
+	var v any
+	if userID != "" {
+		v = userID
+	}
+	return p.exec(ctx, `UPDATE issue SET assignee_id = ? WHERE org_id = ? AND issue_id = ?`, v, p.orgID, id)
+}
+
+func (p issuesSQL) SetDueDate(ctx context.Context, id, date string) error {
+	var v any
+	if date != "" {
+		v = date
+	}
+	return p.exec(ctx, `UPDATE issue SET due_date = ? WHERE org_id = ? AND issue_id = ?`, v, p.orgID, id)
+}
+
+func (p issuesSQL) SetLabels(ctx context.Context, id string, add, remove []string) error {
+	for _, l := range remove {
+		if _, err := p.q.ExecContext(ctx, `DELETE FROM issue_label WHERE org_id = ? AND issue_id = ? AND label_id = ?`,
+			p.orgID, id, l); err != nil {
+			return err
+		}
+	}
+	for _, l := range add {
+		if _, err := p.q.ExecContext(ctx,
+			`INSERT INTO issue_label (org_id, issue_id, label_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`,
+			p.orgID, id, l); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p issuesSQL) ProjectMembers(ctx context.Context, projectID string) ([]issues.Member, error) {
+	pr, ok, err := p.Project(ctx, projectID)
+	if err != nil || !ok {
+		return nil, err
+	}
+	return projectMembers(ctx, p.m, p.orgID, pr.WorkspaceID, projectID)
+}
+
+// projectMembers reads, from instance.db, the users holding a role on the
+// org, the workspace or the project: never root, never deactivated.
+func projectMembers(ctx context.Context, m *Manager, orgID, workspaceID, projectID string) ([]issues.Member, error) {
+	out := []issues.Member{}
+	err := m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {
+		rows, err := q.QueryContext(ctx, `
+			SELECT DISTINCT u.user_id, u.username FROM grants g JOIN users u ON u.user_id = g.user_id
+			 WHERE g.org_id = ?1 AND u.is_root = 0 AND u.deactivated_at IS NULL
+			   AND ((g.resource_kind = 'org' AND g.resource_id = ?1)
+			     OR (g.resource_kind = 'workspace' AND g.resource_id = ?2)
+			     OR (g.resource_kind = 'project' AND g.resource_id = ?3))
+			 ORDER BY u.username_fold, u.user_id`, orgID, workspaceID, projectID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var mb issues.Member
+			if err := rows.Scan(&mb.UserID, &mb.Username); err != nil {
+				return err
+			}
+			out = append(out, mb)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
 func (p issuesSQL) SetDescription(ctx context.Context, id string, content json.RawMessage) error {
 	return p.exec(ctx, `UPDATE issue SET description = ? WHERE org_id = ? AND issue_id = ?`, string(content), p.orgID, id)
 }
@@ -467,6 +547,32 @@ func (s IssuesStore) Issues(ctx context.Context, orgID, projectID string, before
 			out = append(out, i)
 		}
 		return rows.Err()
+	})
+	return out, err
+}
+
+func (s IssuesStore) ProjectMembers(ctx context.Context, orgID, workspaceID, projectID string) ([]issues.Member, error) {
+	return projectMembers(ctx, s.m, orgID, workspaceID, projectID)
+}
+
+func (s IssuesStore) Usernames(ctx context.Context, ids []string) (map[string]string, error) {
+	out := make(map[string]string, len(ids))
+	err := s.m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {
+		for _, id := range ids {
+			if _, done := out[id]; done {
+				continue
+			}
+			var name string
+			err := q.QueryRowContext(ctx, `SELECT username FROM users WHERE user_id = ?`, id).Scan(&name)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			out[id] = name
+		}
+		return nil
 	})
 	return out, err
 }

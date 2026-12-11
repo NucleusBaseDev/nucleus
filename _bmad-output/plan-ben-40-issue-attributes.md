@@ -3,14 +3,14 @@ title: 'Issue assignee, labels and due date (tasks 20–23)'
 type: feature
 ticket: 'BEN-40'
 created: '2026-12-11'
-status: in-progress
+status: built
 baseline_revision: '5c0de262cedec86a2a01953b8db70d4639262bb9'
 route: full
 route_source: auto
 risk: medium
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context:
   - _bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/EXPERIENCE.md
@@ -84,13 +84,13 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] migration 0015 + store columns, setters, members, usernames, label delete cleanup
-- [ ] issues module: types, port, commands, versions, reader; unit tests for the matrix rows
-- [ ] activity field names; MCP tools and JSON; matrix/tool tests
-- [ ] web data layer: types, commands, optimistic fields, error copy, activity words
-- [ ] FilterPicker, DuePicker, date utils (+ unit tests)
-- [ ] IssueScreen sidebar and chips, shortcuts A/L/D; ProjectScreen row display and row pickers A/L/P
-- [ ] e2e spec for assign / labels / due date / keys / overdue / refusal; docs
+- [x] migration 0015 + store columns, setters, members, usernames, label delete cleanup
+- [x] issues module: types, port, commands, versions, reader; unit tests for the matrix rows
+- [x] activity field names; MCP tools and JSON; matrix/tool tests
+- [x] web data layer: types, commands, optimistic fields, error copy, activity words
+- [x] FilterPicker, DuePicker, date utils (+ unit tests)
+- [x] IssueScreen sidebar and chips, shortcuts A/L/D; ProjectScreen row display and row pickers A/L/P
+- [x] e2e spec for assign / labels / due date / keys / overdue / refusal; docs
 
 **Acceptance Criteria:**
 - WHEN an editor picks an assignee, labels or a due date in the sidebar, the list and the issue view shall show it at once and keep it after reload.
@@ -110,3 +110,16 @@ context:
 - `cd web && npx vitest run src/data src/features/issues src/ui` -- pass
 - `scripts/dev.sh e2e web/e2e/attributes.spec.ts` -- pass
 - `scripts/dev.sh check` -- every gate passes
+
+## Review Triage Log
+
+Pass 1 (quick): medium 2, low 4 (1 patched, 2 rejected), false 1.
+
+| Finding | Verdict | Route | Evidence |
+|---|---|---|---|
+| Version compare omits assignee/labels/due | medium | patch | `current.attributes` in IssueScreen lacks the keys; PageDiff shows shared keys only |
+| Issue atoms differ from DESIGN.md | medium | patch | DESIGN §Issue atoms: 6px dot, dashed unassigned, mono due in `<time>`, no `title` tooltips |
+| No-op picker choice queues a write | low | patch | FilterPicker `pick` calls setAssignee/setPriority unconditionally; one-line guard |
+| One deleted label fails whole label restore | low | reject | needs a label deleted after the version; fix adds branching to restore |
+| Same assignee by username of a former member refused | low | reject | rare; id form works; fix needs a username lookup |
+| Phone chip test hides chips | false | reject | "fits" assertion needs a fitting row; six chips cannot fit at phone width |

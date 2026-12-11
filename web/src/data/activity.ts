@@ -42,6 +42,8 @@ const FIELD_WORDS: Record<string, string> = {
   status: 'status',
   type: 'type',
   priority: 'priority',
+  assignee: 'assignee',
+  dueDate: 'due date',
   links: 'links',
   version: 'version',
   statuses: 'statuses',

@@ -32,6 +32,7 @@ vi.mock('../../data/issuesHooks', () => ({
   useProjectRow: () => fixture.project,
   useIssueDetail: () => ({ description: { schemaVersion: 1, content: [] } }),
 }))
+vi.mock('../../data/queries', () => ({ useSession: () => ({ data: undefined }) }))
 vi.mock('../kb/context', () => ({ useKbContext: () => ({ orgId: 'org' }) }))
 vi.mock('../../ui/topBar', () => ({ useTopBar: () => undefined }))
 vi.mock('../../ui/useIsPhone', () => ({ useIsPhone: () => false }))

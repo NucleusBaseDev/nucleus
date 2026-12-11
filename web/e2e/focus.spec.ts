@@ -25,7 +25,7 @@ test('keys after a click on empty space draw nothing, on any screen', async ({ p
     await expect(page.getByTestId('branded-loader')).toHaveCount(0)
     const main = (await page.locator('main').boundingBox())!
     await page.mouse.click(main.x + 6, main.y + main.height - 30)
-    for (const key of ['Shift', 'a', 'x']) await page.keyboard.press(key)
+    for (const key of ['Shift', 'q', 'x']) await page.keyboard.press(key)
     await noDot(page)
     expect(await outlines(page)).toEqual([])
   }

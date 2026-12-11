@@ -34,7 +34,8 @@ func checkTools(t *testing.T, tools []*sdk.Tool) {
 	write := []string{"kb_create_folder", "kb_create_page", "kb_update_page", "kb_rename_folder", "kb_rename_page",
 		"kb_move_folder", "kb_move_page", "kb_set_folder_purpose", "kb_set_ai_tag", "kb_link_page", "kb_update_section",
 		"issue_update_section", "issue_check_criterion", "issue_create",
-		"issue_create_many", "issue_set_title", "issue_set_status", "issue_set_type", "issue_set_priority", "issue_update_description", "issue_link_page",
+		"issue_create_many", "issue_set_title", "issue_set_status", "issue_set_type", "issue_set_priority", "issue_set_assignee", "issue_change_labels", "issue_set_due_date",
+		"issue_update_description", "issue_link_page",
 		"issue_unlink_page", "kb_trash_page", "kb_trash_folder", "issue_trash", "settings_set", "settings_clear", "settings_lock",
 		"project_status_create", "project_status_rename", "project_status_reorder", "project_status_delete",
 		"project_type_create", "project_type_rename", "project_type_reorder", "project_type_delete",
@@ -1544,5 +1545,65 @@ func TestHTMLBlockMCPRoundTrip(t *testing.T) {
 		return a.Type == b.Type && a.Attrs["id"] == b.Attrs["id"] && len(a.Content) == 1 && len(b.Content) == 1 && a.Content[0].Text == b.Content[0].Text
 	}) {
 		t.Fatal("HTML block changed in MCP round trip")
+	}
+}
+
+// TestMCPIssueAttributes: assignee, labels and due date (BEN-40..42) through
+// the tools, with the members and labels issue_list offers.
+func TestMCPIssueAttributes(t *testing.T) {
+	s := newSpace(t)
+	member := uuid.NewV7().String()
+	s.exec(`INSERT INTO users (user_id, username, username_fold, password_hash, created_at)
+		VALUES (?, 'arjun', 'arjun', 'x', '2026-11-28T00:00:00.000000000Z')`, member)
+	s.dispatch(org.CmdGrantRole, args{"orgId": s.org, "userId": member, "resourceKind": "project", "resourceId": s.project, "role": "editor"})
+	for _, name := range []string{"UI", "Bug"} {
+		s.dispatch(issues.CmdCreateLabel, args{"orgId": s.org, "projectId": s.project, "labelId": uuid.NewV7().String(), "name": name, "color": "sky"})
+	}
+	key := s.issue("Paint").str("key")
+	l := s.ok("issue_list", args{"projectId": s.project})
+	if m, _ := l["members"].([]any); len(m) != 1 || m[0] != "arjun" {
+		t.Errorf("members = %v", l["members"])
+	}
+	if lb := l.list("labels"); len(lb) != 2 || lb[0].str("name") != "Bug" {
+		t.Errorf("labels = %v", lb)
+	}
+
+	if got := s.ok("issue_set_assignee", args{"key": key, "assignee": "Arjun"}); got.str("assignee") != "arjun" {
+		t.Errorf("assignee = %+v", got)
+	}
+	// Root is never a member.
+	e := s.refused(pipeline.CodeValidation, "issue_set_assignee", args{"key": key, "assignee": "Vipin"})
+	if v, _ := e.Details["valid"].([]any); e.Details["reason"] != "assignee" || len(v) != 1 || v[0] != "arjun" {
+		t.Errorf("refusal = %+v", e.Details)
+	}
+
+	if got := s.ok("issue_change_labels", args{"key": key, "add": []string{"ui", "Bug"}}); fmt.Sprint(got["labels"]) != "[Bug UI]" {
+		t.Errorf("labels = %+v", got)
+	}
+	e = s.refused(pipeline.CodeValidation, "issue_change_labels", args{"key": key, "add": []string{"Docs"}})
+	if v, _ := e.Details["valid"].([]any); e.Details["reason"] != "label" || len(v) != 2 {
+		t.Errorf("label refusal = %+v", e.Details)
+	}
+	if got := s.ok("issue_change_labels", args{"key": key, "remove": []string{"UI", "Gone"}}); fmt.Sprint(got["labels"]) != "[Bug]" {
+		t.Errorf("labels after remove = %+v", got)
+	}
+
+	if got := s.ok("issue_set_due_date", args{"key": key, "dueDate": "2026-12-31"}); got.str("dueDate") != "2026-12-31" {
+		t.Errorf("due = %+v", got)
+	}
+	for _, bad := range []string{"2026-02-30", "31/12/2026", "2026-12-31T10:00:00Z"} {
+		if e := s.refused(pipeline.CodeValidation, "issue_set_due_date", args{"key": key, "dueDate": bad}); e.Details["reason"] != "due_date" {
+			t.Errorf("%s: %+v", bad, e.Details)
+		}
+	}
+	got := s.ok("issue_get", args{"key": key})
+	if got.str("assignee") != "arjun" || fmt.Sprint(got["labels"]) != "[Bug]" || got.str("dueDate") != "2026-12-31" {
+		t.Errorf("issue_get = %+v", got)
+	}
+	if got := s.ok("issue_set_assignee", args{"key": key, "assignee": ""}); got.str("assignee") != "" {
+		t.Errorf("unassigned = %+v", got)
+	}
+	if got := s.ok("issue_set_due_date", args{"key": key, "dueDate": ""}); got.str("dueDate") != "" {
+		t.Errorf("cleared = %+v", got)
 	}
 }

@@ -1,0 +1,168 @@
+import type { Browser, Page } from '@playwright/test'
+import { v7 as uuidv7 } from 'uuid'
+import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
+import { cmd, enterEdit, firstOrg, isPhone } from './kb-helpers.ts'
+
+// FEN-60..63 (BEN-40..42): an issue's assignee, labels and due date. Pickers
+// open by click or A, L, D on the issue and A, L, P on a focused list row,
+// never while typing; values show at once and survive a reload; a refusal
+// snaps back with its reason; overdue rows are marked; read-only users see
+// the values without pickers.
+
+const PASSWORD = 'member password 1234'
+
+async function signInAs(browser: Browser, base: string, username: string): Promise<Page> {
+  const ctx = await browser.newContext({ baseURL: base, storageState: { cookies: [], origins: [] } })
+  const page = await ctx.newPage()
+  await page.goto(base + '/login')
+  await page.getByLabel('Username').fill(username)
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
+  await page.getByRole('button', { name: 'Sign in to Nucleus' }).click()
+  await expect(page).not.toHaveURL(/\/login/, { timeout: 10_000 })
+  return page
+}
+
+/** A date `days` from today, YYYY-MM-DD (UTC; far enough from today to be safe in any zone). */
+const dayFromNow = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+
+const rowOf = (page: Page, title: string) => page.getByTestId('issue-row').filter({ hasText: title })
+
+test('assign, label and date issues from the sidebar and the list', async ({ page, browser, freshRoot }) => {
+  test.slow()
+  const base = freshRoot.baseURL
+  await page.goto(base + '/login')
+  await signInForm(page, ROOT_PASSWORD)
+  await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeVisible({ timeout: 10_000 })
+  const orgId = uuidv7()
+  await cmd(page.request, 'org.CreateOrg', { orgId, name: 'Attribute space' }, base)
+  const org = await firstOrg(page.request, base)
+  const project = await cmd<{ id: string; keyPrefix: string; statuses: { id: string; name: string }[] }>(
+    page.request, 'issues.CreateProject', { orgId, projectId: uuidv7(), workspaceId: org.wsId, name: 'Flow', keyPrefix: 'FLW' }, base)
+  for (const [name, color] of [['Bug', 'red'], ['UI', 'sky']]) {
+    await cmd(page.request, 'issues.CreateLabel', { orgId, projectId: project.id, labelId: uuidv7(), name, color }, base)
+  }
+  const ids: Record<string, string> = {}
+  for (const [name, role] of [['ana', 'editor'], ['reader', 'read_only']]) {
+    ids[name] = (await cmd<{ id: string }>(page.request, 'org.CreateUser', { userId: uuidv7(), username: name, password: PASSWORD }, base)).id
+    await cmd(page.request, 'org.GrantRole', { orgId, userId: ids[name], resourceKind: 'project', resourceId: project.id, role }, base)
+  }
+  const create = (title: string) => cmd<{ id: string; key: string }>(page.request, 'issues.CreateIssue', { orgId, issueId: uuidv7(), projectId: project.id, title }, base)
+  const shed = await create('Paint the shed')
+  const late = await create('Overdue fence')
+  await cmd(page.request, 'issues.SetDueDate', { orgId, issueId: late.id, dueDate: dayFromNow(-3) }, base)
+  const api = async () => (await (await page.request.get(`${base}/api/v1/o/${orgId}/issue/${shed.key}`)).json()).issue
+
+  // ---- the issue view ---------------------------------------------------------
+  await page.goto(`${base}/o/${orgId}/issue/${shed.key}`)
+  await expect(page.getByTestId('issue-title')).toBeFocused()
+  if (!isPhone(page)) {
+    await expect(page.getByRole('complementary', { name: 'Attributes' }).locator('.attr-label')).toHaveText(['Assignee', 'Status', 'Type', 'Priority', 'Labels', 'Due date'])
+  }
+  const assignee = page.getByTestId('issue-assignee')
+  await expect(assignee).toHaveAccessibleName('Assignee: Unassigned, change assignee')
+  await expect(assignee).toHaveAttribute('aria-keyshortcuts', 'A')
+
+  // A: the people picker, filtered by typing; root is never offered.
+  await page.keyboard.press('a')
+  const people = page.getByTestId('assignee-picker')
+  await expect(people.locator('.filter-picker-name')).toHaveText(['Unassigned', 'ana', 'reader'])
+  await people.getByRole('combobox').fill('AN')
+  await expect(people.locator('.filter-picker-name')).toHaveText(['ana'])
+  await page.keyboard.press('Enter')
+  await expect(people).toBeHidden()
+  await expect(assignee).toHaveAccessibleName('Assignee: ana, change assignee')
+  await expect(assignee).toBeFocused()
+
+  // L: labels toggle and the picker stays open; Esc closes it.
+  await page.keyboard.press('l')
+  const labels = page.getByTestId('labels-picker')
+  await labels.getByRole('option', { name: 'UI' }).click()
+  await labels.getByRole('combobox').fill('bu')
+  await page.keyboard.press('Enter')
+  await expect(labels.getByRole('option', { name: 'Bug' })).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Escape')
+  await expect(labels).toBeHidden()
+  await expect(page.getByTestId('issue-labels')).toHaveAccessibleName('Labels: Bug, UI, change labels')
+  await expect(page.getByTestId('issue-labels')).toBeFocused()
+
+  // D: a date typed into the field, Enter sets it.
+  const due = dayFromNow(40)
+  await page.keyboard.press('d')
+  await page.getByTestId('due-input').fill(due)
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('due-picker')).toBeHidden()
+  await expect(page.getByTestId('issue-due')).toHaveAccessibleName(/^Due date: .+, change due date$/)
+  await expect(page.getByTestId('issue-due')).not.toHaveAccessibleName(/overdue/)
+
+  // The letters never fire while typing.
+  if (!isPhone(page)) {
+    await enterEdit(page)
+    await page.keyboard.type('ald')
+    await expect(page.locator('.filter-picker, .due-picker')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+  }
+
+  // Kept after a reload.
+  await expect.poll(async () => { const i = await api(); return [i.assigneeId, i.labelIds.length, i.dueDate] }).toEqual([ids.ana, 2, due])
+  await page.reload()
+  await expect(page.getByTestId('issue-assignee')).toHaveAccessibleName('Assignee: ana, change assignee')
+  await expect(page.getByTestId('issue-labels')).toHaveAccessibleName('Labels: Bug, UI, change labels')
+
+  // A refusal snaps back and says why: ana left the project after this page read its members.
+  await page.getByTestId('issue-assignee').click()
+  await page.getByTestId('assignee-picker').getByRole('option', { name: 'Unassigned' }).click()
+  await expect(page.getByTestId('issue-assignee')).toHaveAccessibleName('Assignee: Unassigned, change assignee')
+  await cmd(page.request, 'org.RevokeRole', { orgId, userId: ids.ana, resourceKind: 'project', resourceId: project.id }, base)
+  await page.getByTestId('issue-assignee').click()
+  await page.getByTestId('assignee-picker').getByRole('option', { name: 'ana' }).click()
+  await expect(page.getByTestId('assignee-error')).toHaveText('Couldn’t change the assignee. That person isn’t a member of this project.')
+  await expect(page.getByTestId('issue-assignee')).toHaveAccessibleName('Assignee: Unassigned, change assignee')
+
+  // ---- the list ---------------------------------------------------------------
+  await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
+  const shedRow = rowOf(page, 'Paint the shed')
+  if (!isPhone(page)) await expect(shedRow.locator('.label-chip')).toHaveText(['Bug', 'UI'])
+  const lateRow = rowOf(page, 'Overdue fence')
+  await expect(lateRow).toHaveAttribute('data-overdue', '')
+  await expect(lateRow.locator('.due-text')).toHaveText(/^3 days ago/)
+  await expect(lateRow.getByRole('link')).toHaveAccessibleName(/overdue/)
+  await expect(shedRow).not.toHaveAttribute('data-overdue', '')
+
+  // P, A and L on a focused row open that row's pickers; focus comes back to the row.
+  const link = shedRow.locator('a.issue-row-main')
+  await link.focus()
+  await page.keyboard.press('p')
+  await page.getByTestId('priority-picker').getByRole('combobox').fill('high')
+  await page.keyboard.press('Enter')
+  await expect(shedRow.getByRole('img', { name: 'Priority: High' })).toBeVisible()
+  await expect(link).toBeFocused()
+  await page.keyboard.press('a')
+  await page.getByTestId('assignee-picker').getByRole('option', { name: 'reader' }).click()
+  await expect(link).toHaveAccessibleName(/Assigned to reader/)
+  await expect(link).toBeFocused()
+  await page.keyboard.press('l')
+  await page.getByTestId('labels-picker').getByRole('option', { name: 'UI' }).click()
+  await page.keyboard.press('Escape')
+  await expect(link).toBeFocused()
+  if (!isPhone(page)) await expect(shedRow.locator('.label-chip')).toHaveText(['Bug'])
+  // Not while typing in the quick-add field.
+  await page.getByTestId('quick-add').focus()
+  await page.keyboard.type('alp')
+  await expect(page.locator('.filter-picker')).toHaveCount(0)
+
+  // Done issues are never overdue.
+  const done = project.statuses.find((s) => s.name === 'Done')!
+  await cmd(page.request, 'issues.SetStatus', { orgId, issueId: late.id, statusId: done.id }, base)
+  await page.reload()
+  await expect(rowOf(page, 'Overdue fence')).not.toHaveAttribute('data-overdue', '')
+
+  // ---- read-only --------------------------------------------------------------
+  const reader = await signInAs(browser, base, 'reader')
+  await reader.goto(`${base}/o/${orgId}/issue/${shed.key}`)
+  await expect(reader.getByTestId('issue-assignee-readonly')).toContainText('reader')
+  await expect(reader.getByTestId('issue-labels-readonly')).toContainText('Bug')
+  await expect(reader.getByTestId('issue-due-readonly')).toBeVisible()
+  await expect(reader.getByTestId('issue-assignee')).toHaveCount(0)
+  await reader.keyboard.press('a')
+  await expect(reader.locator('.filter-picker')).toHaveCount(0)
+})

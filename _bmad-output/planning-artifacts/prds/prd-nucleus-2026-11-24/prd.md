@@ -439,6 +439,7 @@ An issue has a type, a status, at most one assignee, a priority (Urgent, High, M
 - Only members of the project can be assignees.
 - Labels are chosen from the project's label set; users cannot type new labels on an issue.
 - On an open or selected issue, single-key shortcuts set the assignee, labels and priority.
+- Built (BEN-40..42, FEN-60..63): assignee, labels and due date are field commands (last write wins), versioned and in activity like priority. Project members are the users holding a role on the organization, the project's workspace or the project; root and deactivated accounts never are. A due date is a calendar date (YYYY-MM-DD) shown in UTC so it never shifts with the time zone; it is overdue before the viewer's today unless the issue is done. Labels are added and removed in one write. Keys: A, L and D on the open issue; A, L and P on a focused list row. Available in the API and MCP (`issue_set_assignee`, `issue_change_labels`, `issue_set_due_date`; `issue_list` lists the members and labels). The parent comes with sub-issues (FR-42).
 
 #### FR-42: Sub-issues
 A user can make an issue a sub-issue of another issue in the same project, nested to any depth.
@@ -465,7 +466,7 @@ A project admin can create, rename and delete the project's issue types and labe
 **Consequences (testable):**
 - An issue type that still has issues cannot be deleted until its issues are moved to another type.
 - Deleting a label removes it from every issue that carries it.
-- Built (BEN-38, FEN-58): issue types can also be reordered. A label has a name, unique in the project with case ignored, and one of eight colours (Jade, Amber, Violet, Sky, Rose, Moss, Slate, Red) chosen at creation. Labels on issues come with BEN-41. Available in project settings, the API and MCP (`project_type_*`, `project_label_*`). Each change writes an activity entry about the project.
+- Built (BEN-38, FEN-58): issue types can also be reordered. A label has a name, unique in the project with case ignored, and one of eight colours (Jade, Amber, Violet, Sky, Rose, Moss, Slate, Red) chosen at creation. Labels on issues came with BEN-41: deleting a label takes it off every issue. Available in project settings, the API and MCP (`project_type_*`, `project_label_*`). Each change writes an activity entry about the project.
 
 #### FR-46: List and board views
 A user can view a project's issues as a list or as a board. The board has one column per status by default, and dragging a card between columns changes its status.

@@ -686,6 +686,15 @@ func commandCases() map[string]cmdCase {
 		issues.CmdSetPriority: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"issueId": f.issue, "priority": "high"})
 		}},
+		issues.CmdSetAssignee: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"issueId": f.issue, "assigneeId": f.victim})
+		}},
+		issues.CmdChangeLabels: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"issueId": f.issue, "add": []string{f.catalogEntry("label")}})
+		}},
+		issues.CmdSetDueDate: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"issueId": f.issue, "dueDate": "2026-12-31"})
+		}},
 		issues.CmdSetTitle: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"issueId": f.issue, "title": "Narwhalissue"})
 		}},
@@ -936,6 +945,15 @@ func toolCases() map[string]toolCase {
 		}},
 		"issue_set_priority": {on: onProject, command: issues.CmdSetPriority, args: func(f *fixture, _ *actor) map[string]any {
 			return k(f, map[string]any{"key": f.issueKey, "priority": "high"})
+		}},
+		"issue_set_assignee": {on: onProject, command: issues.CmdSetAssignee, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"key": f.issueKey, "assignee": "victim"})
+		}},
+		"issue_change_labels": {on: onProject, command: issues.CmdChangeLabels, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"key": f.issueKey, "add": []string{f.catalogEntry("label")}})
+		}},
+		"issue_set_due_date": {on: onProject, command: issues.CmdSetDueDate, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"key": f.issueKey, "dueDate": "2026-12-31"})
 		}},
 		"issue_update_description": {on: onProject, command: issues.CmdUpdateDescription, args: func(f *fixture, _ *actor) map[string]any {
 			kk := key(f)

@@ -27,6 +27,11 @@ const (
 	CmdSetPriority       = "issues.SetPriority"
 	CmdSetTitle          = "issues.SetTitle"
 	CmdUpdateDescription = "issues.UpdateDescription"
+	// CmdSetAssignee, CmdChangeLabels and CmdSetDueDate are the field
+	// commands of FR-41 (BEN-40, BEN-41, BEN-42).
+	CmdSetAssignee  = "issues.SetAssignee"
+	CmdChangeLabels = "issues.ChangeLabels"
+	CmdSetDueDate   = "issues.SetDueDate"
 	// CmdUpdateDescriptionSection and CmdCheckCriteria edit one section of a
 	// description, and tick task items, without resending the rest.
 	CmdUpdateDescriptionSection = "issues.UpdateDescriptionSection"
@@ -110,14 +115,22 @@ type IssueType struct {
 // Issue is an issue row without its description. Key is PREFIX-N, display
 // only: the id is the identity (AD-13).
 type Issue struct {
-	ID              string     `json:"id"`
-	ProjectID       string     `json:"projectId"`
-	Number          int64      `json:"number"`
-	Key             string     `json:"key"`
-	Title           string     `json:"title"`
-	StatusID        string     `json:"statusId"`
-	TypeID          string     `json:"typeId"`
-	Priority        string     `json:"priority"`
+	ID        string `json:"id"`
+	ProjectID string `json:"projectId"`
+	Number    int64  `json:"number"`
+	Key       string `json:"key"`
+	Title     string `json:"title"`
+	StatusID  string `json:"statusId"`
+	TypeID    string `json:"typeId"`
+	Priority  string `json:"priority"`
+	// AssigneeID is a user id, "" when unassigned. AssigneeName is filled by
+	// reads only: the assignee's username, even after they left the project.
+	AssigneeID   string `json:"assigneeId"`
+	AssigneeName string `json:"assigneeName,omitempty"`
+	// LabelIDs are the project labels the issue carries, by label name.
+	LabelIDs []string `json:"labelIds"`
+	// DueDate is a calendar date, YYYY-MM-DD, "" when none.
+	DueDate         string     `json:"dueDate"`
 	Revision        int64      `json:"revision"`
 	ContentRevision int64      `json:"contentRevision"`
 	CreatedBy       string     `json:"createdBy"`
@@ -125,6 +138,14 @@ type Issue struct {
 	UpdatedAt       time.Time  `json:"updatedAt"`
 	StatusChangedAt *time.Time `json:"statusChangedAt"`
 	DoneAt          *time.Time `json:"doneAt"`
+}
+
+// Member is a user who may be assigned a project's issues: someone holding a
+// role on its organization, its workspace or the project itself; never root
+// and never a deactivated account.
+type Member struct {
+	UserID   string `json:"userId"`
+	Username string `json:"username"`
 }
 
 // IssueDetail is an issue with its description: a canonical internal/doc
@@ -187,6 +208,15 @@ type Port interface {
 	SetStatus(ctx context.Context, id, statusID string, statusChangedAt, doneAt *time.Time) error
 	SetType(ctx context.Context, id, typeID string) error
 	SetPriority(ctx context.Context, id, priority string) error
+	// SetAssignee stores the assignee's user id ("" clears it).
+	SetAssignee(ctx context.Context, id, userID string) error
+	// SetLabels adds and removes label ids on the issue.
+	SetLabels(ctx context.Context, id string, add, remove []string) error
+	// SetDueDate stores a YYYY-MM-DD date ("" clears it).
+	SetDueDate(ctx context.Context, id, date string) error
+	// ProjectMembers lists the live project's members by username (a read
+	// of instance.db).
+	ProjectMembers(ctx context.Context, projectID string) ([]Member, error)
 	SetDescription(ctx context.Context, id string, content json.RawMessage) error
 	// IssueIDByKey finds the live issue with the PREFIX-N key.
 	IssueIDByKey(ctx context.Context, key string) (string, bool, error)
@@ -228,4 +258,9 @@ type Store interface {
 	IssueTrashed(ctx context.Context, orgID, projectID string, number int64) (bool, error)
 	// IssueByNumber reads one issue with its description.
 	IssueByNumber(ctx context.Context, orgID, projectID string, number int64) (IssueDetail, bool, error)
+	// ProjectMembers lists the members of the project (in the workspace) by
+	// username: see Member.
+	ProjectMembers(ctx context.Context, orgID, workspaceID, projectID string) ([]Member, error)
+	// Usernames maps user ids to usernames, deactivated accounts included.
+	Usernames(ctx context.Context, ids []string) (map[string]string, error)
 }

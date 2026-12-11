@@ -32,6 +32,9 @@ func init() {
 	pipeline.Register(CmdSetType, access.RoleEditor, setType)
 	pipeline.Register(CmdSetPriority, access.RoleEditor, setPriority)
 	pipeline.Register(CmdSetTitle, access.RoleEditor, setTitle)
+	pipeline.Register(CmdSetAssignee, access.RoleEditor, setAssignee)
+	pipeline.Register(CmdChangeLabels, access.RoleEditor, changeLabels)
+	pipeline.Register(CmdSetDueDate, access.RoleEditor, setDueDate)
 	pipeline.Register(CmdUpdateDescription, access.RoleEditor, updateDescription)
 	pipeline.Register(CmdUpdateDescriptionSection, access.RoleEditor, updateDescriptionSection)
 	pipeline.Register(CmdCheckCriteria, access.RoleEditor, checkCriteria)
@@ -805,6 +808,239 @@ func namedPriority(ref string) (string, error) {
 	}
 	return "", invalid("priority", "priority %q is not one of %s", ref, strings.Join(Priorities, ", ")).
 		WithDetails(map[string]any{"reason": "priority", "valid": Priorities})
+}
+
+// ---- issues.SetAssignee -----------------------------------------------------
+
+// SetAssignee assigns an issue to one of its project's members, or clears
+// the assignee when both fields are empty (BEN-40). It is a field command:
+// last write wins (AD-12).
+type SetAssignee struct {
+	orgCmd
+	IssueID    string `json:"issueId"`
+	AssigneeID string `json:"assigneeId,omitempty"`
+	// Assignee names the member by username or user id, instead of AssigneeID.
+	Assignee string `json:"assignee,omitempty"`
+}
+
+func (c *SetAssignee) Action() string        { return CmdSetAssignee }
+func (c *SetAssignee) Target() access.Target { return c.target(KindIssue, c.IssueID) }
+
+func setAssignee(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetAssignee) (any, error) {
+	if err := checkID("issueId", c.IssueID); err != nil {
+		return nil, err
+	}
+	if c.AssigneeID != "" && c.Assignee != "" {
+		return nil, invalid("assignee", "give assignee or assigneeId, not both")
+	}
+	p := port(tx)
+	i, err := liveIssue(ctx, p, c.IssueID)
+	if err != nil {
+		return nil, err
+	}
+	ref := c.AssigneeID + c.Assignee
+	to := ""
+	if ref != "" && ref != i.AssigneeID {
+		members, err := p.ProjectMembers(ctx, i.ProjectID)
+		if err != nil {
+			return nil, err
+		}
+		m, ok := namedMember(members, ref, c.Assignee != "")
+		if !ok {
+			return nil, unknownMember(members, ref)
+		}
+		to = m.UserID
+	} else if ref != "" {
+		to = ref
+	}
+	if to == i.AssigneeID {
+		return issueResult{i.ID}, nil
+	}
+	if err := p.SetAssignee(ctx, i.ID, to); err != nil {
+		return nil, err
+	}
+	c.changed(KindIssue, i.ID)
+	return issueResult{i.ID}, nil
+}
+
+// namedMember is the member with the user id ref, or (byName) the username
+// ref, case ignored.
+func namedMember(members []Member, ref string, byName bool) (Member, bool) {
+	for _, m := range members {
+		if m.UserID == ref {
+			return m, true
+		}
+	}
+	if byName {
+		for _, m := range members {
+			if strings.EqualFold(m.Username, strings.TrimSpace(ref)) {
+				return m, true
+			}
+		}
+	}
+	return Member{}, false
+}
+
+func unknownMember(members []Member, ref string) error {
+	valid := make([]string, len(members))
+	for k, m := range members {
+		valid[k] = m.Username
+	}
+	return invalid("assignee", "%q is not a member of this project", ref).
+		WithDetails(map[string]any{"reason": "assignee", "valid": valid})
+}
+
+// ---- issues.ChangeLabels ----------------------------------------------------
+
+// MaxLabelChange caps the labels one ChangeLabels adds or removes.
+const MaxLabelChange = 100
+
+// ChangeLabels adds and removes labels of the issue's project, by name or
+// id, in one write (BEN-41): a board move that replaces one label with
+// another is one command, and two clients adding labels at once never
+// erase each other's. It is a field command: last write wins (AD-12). A
+// label to add must be one of the project's; one to remove that is not on
+// the issue changes nothing.
+type ChangeLabels struct {
+	orgCmd
+	IssueID string   `json:"issueId"`
+	Add     []string `json:"add,omitempty"`
+	Remove  []string `json:"remove,omitempty"`
+}
+
+func (c *ChangeLabels) Action() string        { return CmdChangeLabels }
+func (c *ChangeLabels) Target() access.Target { return c.target(KindIssue, c.IssueID) }
+
+func changeLabels(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *ChangeLabels) (any, error) {
+	if err := checkID("issueId", c.IssueID); err != nil {
+		return nil, err
+	}
+	switch {
+	case len(c.Add) == 0 && len(c.Remove) == 0:
+		return nil, invalid("labels", "give labels to add or remove")
+	case len(c.Add) > MaxLabelChange || len(c.Remove) > MaxLabelChange:
+		return nil, invalid("labels", "add or remove at most %d labels at once", MaxLabelChange)
+	}
+	p := port(tx)
+	i, err := liveIssue(ctx, p, c.IssueID)
+	if err != nil {
+		return nil, err
+	}
+	labels, err := p.Labels(ctx, i.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	has := map[string]bool{}
+	for _, id := range i.LabelIDs {
+		has[id] = true
+	}
+	var remove []string
+	removing := map[string]bool{}
+	for _, ref := range c.Remove {
+		id := ref
+		if l, ok := namedLabel(labels, ref); ok {
+			id = l.ID
+		}
+		// A label not on the issue (deleted meanwhile, or never there) is
+		// already gone.
+		if has[id] && !removing[id] {
+			remove = append(remove, id)
+			removing[id] = true
+		}
+	}
+	var add []string
+	adding := map[string]bool{}
+	for _, ref := range c.Add {
+		l, ok := namedLabel(labels, ref)
+		if !ok {
+			return nil, unknownLabel(labels, ref)
+		}
+		if removing[l.ID] {
+			return nil, invalid("labels", "label %q is both added and removed", l.Name)
+		}
+		if !has[l.ID] && !adding[l.ID] {
+			add = append(add, l.ID)
+			adding[l.ID] = true
+		}
+	}
+	if len(add) == 0 && len(remove) == 0 {
+		return issueResult{i.ID}, nil
+	}
+	if err := p.SetLabels(ctx, i.ID, add, remove); err != nil {
+		return nil, err
+	}
+	c.changed(KindIssue, i.ID)
+	return issueResult{i.ID}, nil
+}
+
+// namedLabel is the project label with the id or name ref (sameName).
+func namedLabel(labels []Label, ref string) (Label, bool) {
+	for _, l := range labels {
+		if l.ID == ref {
+			return l, true
+		}
+	}
+	for _, l := range labels {
+		if sameName(l.Name, ref) {
+			return l, true
+		}
+	}
+	return Label{}, false
+}
+
+func unknownLabel(labels []Label, ref string) error {
+	valid := make([]string, len(labels))
+	for k, l := range labels {
+		valid[k] = l.Name
+	}
+	return invalid("label", "label %q is not one of this project's", ref).
+		WithDetails(map[string]any{"reason": "label", "valid": valid})
+}
+
+// ---- issues.SetDueDate ------------------------------------------------------
+
+// SetDueDate sets an issue's due date, a calendar date YYYY-MM-DD with no
+// time or zone, or clears it with "" (BEN-42). It is a field command: last
+// write wins (AD-12).
+type SetDueDate struct {
+	orgCmd
+	IssueID string `json:"issueId"`
+	DueDate string `json:"dueDate"`
+}
+
+func (c *SetDueDate) Action() string        { return CmdSetDueDate }
+func (c *SetDueDate) Target() access.Target { return c.target(KindIssue, c.IssueID) }
+
+func setDueDate(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetDueDate) (any, error) {
+	if err := checkID("issueId", c.IssueID); err != nil {
+		return nil, err
+	}
+	date := strings.TrimSpace(c.DueDate)
+	if date != "" && !ValidDate(date) {
+		return nil, invalid("due_date", "dueDate %q is not a calendar date YYYY-MM-DD", c.DueDate)
+	}
+	p := port(tx)
+	i, err := liveIssue(ctx, p, c.IssueID)
+	if err != nil {
+		return nil, err
+	}
+	if date == i.DueDate {
+		return issueResult{i.ID}, nil
+	}
+	if err := p.SetDueDate(ctx, i.ID, date); err != nil {
+		return nil, err
+	}
+	c.changed(KindIssue, i.ID)
+	return issueResult{i.ID}, nil
+}
+
+// ValidDate reports whether s is a real calendar date written YYYY-MM-DD.
+func ValidDate(s string) bool {
+	if len(s) != 10 {
+		return false
+	}
+	t, err := time.Parse(time.DateOnly, s)
+	return err == nil && t.Format(time.DateOnly) == s
 }
 
 // ---- issues.SetTitle --------------------------------------------------------

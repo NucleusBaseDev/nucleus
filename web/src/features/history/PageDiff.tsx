@@ -3,6 +3,7 @@ import { PRIORITY_NAME, type Priority, type StatusCategory, type VersionItemKind
 import { NucleusEditor } from '../../editor/Editor'
 import type { EditorLinks } from '../../editor/links'
 import type { Doc, DocNode } from '../../editor/schema/model'
+import { formatDate } from '../../ui/dates'
 import { FolderIcon } from '../../ui/icons'
 import { PriorityIcon } from '../../ui/PriorityIcon'
 import { StatusIcon } from '../../ui/StatusIcon'
@@ -13,6 +14,8 @@ export type DiffNames = {
   status?: (id: string) => { name: string; category: StatusCategory } | undefined
   folder?: (id: string) => string | undefined
   type?: (id: string) => string | undefined
+  assignee?: (id: string) => string | undefined
+  label?: (id: string) => string | undefined
 }
 
 /** One side of a comparison. */
@@ -38,11 +41,24 @@ function titleRuns(older: string, newer: string) {
 const TAGS = { same: 'span', formatted: 'span', added: 'ins', removed: 'del' } as const
 
 /** The attributes shown as chips, with their labels. */
-const FIELDS = { statusId: 'Status', folderId: 'Folder', typeId: 'Type', priority: 'Priority' } as const
+const FIELDS = {
+  statusId: 'Status', folderId: 'Folder', typeId: 'Type', priority: 'Priority', assigneeId: 'Assignee', labelIds: 'Labels', dueDate: 'Due date',
+} as const
 type ChipField = keyof typeof FIELDS
 const isChipField = (key: string): key is ChipField => key in FIELDS
 
-/** A status, folder, type or priority as it was and as it is: two chips, never ids. */
+/** An assignee, labels or due date in words: never ids; empty values and deleted ones named as such. */
+function words(field: 'assigneeId' | 'labelIds' | 'dueDate', value: unknown, names: DiffNames): string {
+  if (field === 'labelIds') {
+    const ids = Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string') : []
+    return ids.length ? ids.map((id) => names.label?.(id) ?? 'Deleted label').join(', ') : 'No labels'
+  }
+  const v = typeof value === 'string' ? value : ''
+  if (field === 'assigneeId') return v ? (names.assignee?.(v) ?? 'Former member') : 'Unassigned'
+  return v ? formatDate(v) : 'No due date'
+}
+
+/** An attribute as it was and as it is: two chips, never ids. */
 function Field({ field, older, newer, names }: { field: ChipField; older: unknown; newer: unknown; names: DiffNames }) {
   const label = FIELDS[field]
   const chip = (kind: 'removed' | 'added', value: unknown) => {
@@ -50,6 +66,7 @@ function Field({ field, older, newer, names }: { field: ChipField; older: unknow
     const status = field === 'statusId' ? names.status?.(id) : undefined
     const priority = field === 'priority' && id in PRIORITY_NAME ? (id as Priority) : undefined
     const text =
+      (field === 'assigneeId' || field === 'labelIds' || field === 'dueDate' ? words(field, value, names) : undefined) ??
       (field === 'statusId' ? status?.name : field === 'folderId' ? names.folder?.(id) : field === 'typeId' ? names.type?.(id) : priority && PRIORITY_NAME[priority]) ??
       `Unknown ${label.toLowerCase()}`
     const Tag = TAGS[kind]

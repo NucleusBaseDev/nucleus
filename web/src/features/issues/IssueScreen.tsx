@@ -11,6 +11,7 @@ import { NucleusEditor } from '../../editor/Editor'
 import type { Doc } from '../../editor/schema/model'
 import { announce } from '../../ui/announce'
 import { BrandedLoader } from '../../ui/BrandedLoader'
+import { formatDate } from '../../ui/dates'
 import { ChevronDownIcon } from '../../ui/icons'
 import { PriorityIcon } from '../../ui/PriorityIcon'
 import { PanelToggle } from '../../ui/PanelToggle'
@@ -34,6 +35,10 @@ import { ItemMeta } from '../meta/ItemMeta'
 import { ProjectTile } from './ProjectTile'
 import { setReturnFocus } from './route'
 import { changeStatus, useCelebrating } from './status'
+import { DuePicker } from './DuePicker'
+import { FilterPicker } from './FilterPicker'
+import { assigneeName, assigneeOptions, issueLabels, labelOptions, overdue } from './attributes'
+import { Avatar, DueText, LabelChip } from './IssueAtoms'
 import { PickerMenu } from './PickerMenu'
 import { StatusMenu } from './StatusMenu'
 import './issues.css'
@@ -133,7 +138,7 @@ function IssueView({ issue, project, version }: { issue: IssueRow; project: Proj
   useEffect(
     () =>
       issues.onEvent((e) => {
-        if (e.kind === 'rejected' && !e.create && e.id === issue.id && e.field && e.field !== 'title') setFieldError({ field: e.field, message: `Couldn’t change the ${e.field}. ${e.message}` })
+        if (e.kind === 'rejected' && !e.create && e.id === issue.id && e.field && e.field !== 'title') setFieldError({ field: e.field, message: `Couldn’t change the ${FIELD_WORD[e.field]}. ${e.message}` })
       }),
     [issues, issue.id],
   )
@@ -166,6 +171,9 @@ function IssueView({ issue, project, version }: { issue: IssueRow; project: Proj
     s: () => openPicker('status'),
     t: () => openPicker('type'),
     p: () => openPicker('priority'),
+    a: () => openPicker('assignee'),
+    l: () => openPicker('labels'),
+    d: () => openPicker('due'),
   })
   const edit = useEditMode({
     canEnter: () => canEdit && !!detail,
@@ -204,9 +212,28 @@ function IssueView({ issue, project, version }: { issue: IssueRow; project: Proj
       announce(project.types?.find((t) => t.id === typeId)?.name ?? '')
     },
     priority: (priority) => {
+      if (priority === issue.priority) return
       setFieldError(null)
       issues.setPriority(orgId, issue.id, priority)
       announce(PRIORITY_NAME[priority])
+    },
+    assignee: (userId) => {
+      if (userId === (issue.assigneeId ?? '')) return
+      setFieldError(null)
+      issues.setAssignee(orgId, issue.id, userId)
+      announce(userId ? `Assigned to ${project.members?.find((m) => m.userId === userId)?.username ?? ''}` : 'Unassigned')
+    },
+    label: (labelId) => {
+      setFieldError(null)
+      const on = (issue.labelIds ?? []).includes(labelId)
+      issues.changeLabels(orgId, issue.id, on ? [] : [labelId], on ? [labelId] : [])
+      const name = project.labels?.find((l) => l.id === labelId)?.name ?? ''
+      announce(on ? `Removed ${name}` : `Added ${name}`)
+    },
+    due: (date) => {
+      setFieldError(null)
+      issues.setDueDate(orgId, issue.id, date)
+      announce(date ? `Due ${formatDate(date)}` : 'No due date')
     },
   }
 
@@ -313,8 +340,20 @@ function IssueView({ issue, project, version }: { issue: IssueRow; project: Proj
                 kind="issue"
                 itemId={issue.id}
                 v={v}
-                current={{ name: issue.title, tree: detail.description, attributes: { title: issue.title, statusId: issue.statusId, typeId: issue.typeId, priority: issue.priority } }}
-                names={{ status: (id) => project.statuses?.find((s) => s.id === id), type: (id) => project.types?.find((t) => t.id === id)?.name }}
+                current={{
+                  name: issue.title,
+                  tree: detail.description,
+                  attributes: {
+                    title: issue.title, statusId: issue.statusId, typeId: issue.typeId, priority: issue.priority,
+                    assigneeId: issue.assigneeId ?? '', labelIds: issue.labelIds ?? [], dueDate: issue.dueDate ?? '',
+                  },
+                }}
+                names={{
+                  status: (id) => project.statuses?.find((s) => s.id === id),
+                  type: (id) => project.types?.find((t) => t.id === id)?.name,
+                  assignee: (id) => project.members?.find((m) => m.userId === id)?.username ?? (id === issue.assigneeId ? issue.assigneeName : undefined),
+                  label: (id) => project.labels?.find((l) => l.id === id)?.name,
+                }}
               />
             )}
           </IssueDescription>
@@ -349,9 +388,21 @@ function IssueView({ issue, project, version }: { issue: IssueRow; project: Proj
   )
 }
 
-type Picker = 'status' | 'type' | 'priority'
+type Picker = 'status' | 'type' | 'priority' | 'assignee' | 'labels' | 'due'
 type FieldError = { field: IssueField; message: string }
-type Choose = { status: (s: StatusJSON) => void; type: (typeId: string) => void; priority: (p: Priority) => void }
+type Choose = {
+  status: (s: StatusJSON) => void
+  type: (typeId: string) => void
+  priority: (p: Priority) => void
+  assignee: (userId: string) => void
+  label: (labelId: string) => void
+  due: (date: string) => void
+}
+
+/** A field as a refusal names it. */
+const FIELD_WORD: Record<IssueField, string> = {
+  status: 'status', type: 'type', priority: 'priority', title: 'title', assignee: 'assignee', labels: 'labels', dueDate: 'due date',
+}
 
 /** Priorities as the picker lists them: none first, then highest to lowest. */
 const PRIORITY_MENU: Priority[] = ['none', ...PRIORITIES.slice(1).reverse()]
@@ -359,9 +410,10 @@ const PRIORITY_MENU: Priority[] = ['none', ...PRIORITIES.slice(1).reverse()]
 const capital = (s: string) => s[0].toUpperCase() + s.slice(1)
 
 /**
- * The attribute sidebar (phone: a row of chips). Status, type and priority
- * open a picker by click or their key (S, T, P) for editors; read-only
- * roles see the values only.
+ * The attribute sidebar (phone: a row of chips), in the order Assignee,
+ * Status, Type, Priority, Labels, Due date (EXPERIENCE Attribute sidebar).
+ * Each opens a picker by click or its key (A, S, T, P, L, D) for editors;
+ * read-only roles see the values only.
  */
 function Attributes({
   issue,
@@ -391,7 +443,7 @@ function Attributes({
   const trigger = (which: Picker, key: string, name: string, extra: Record<string, string | undefined> = {}) => ({
     className: chips ? `attr-chip attr-${which}` : `attr attr-button attr-${which}`,
     'aria-keyshortcuts': key,
-    'aria-label': `${capital(which)}: ${name}, change ${which}`,
+    'aria-label': `${capital(PICKER_WORD[which])}: ${name}, change ${PICKER_WORD[which]}`,
     'data-testid': `issue-${which}`,
     ...extra,
   })
@@ -406,6 +458,34 @@ function Attributes({
     <span className={chips ? `attr-chip attr-${which}` : `attr attr-${which}`} data-testid={`issue-${which}-readonly`} {...extra}>
       {content}
     </span>
+  )
+
+  const assignee = assigneeName(issue, project)
+  const assigneeBody = body(
+    'Assignee',
+    <>
+      <Avatar name={assignee} userId={issue.assigneeId ?? ''} />
+      {assignee || 'Unassigned'}
+    </>,
+    !assignee,
+  )
+  const assigneeControl = !canEdit ? (
+    view('assignee', assigneeBody)
+  ) : (
+    <FilterPicker
+      label="Assignee"
+      testId="assignee-picker"
+      placeholder="Filter people"
+      empty="No one matches."
+      options={assigneeOptions(project)}
+      selected={[issue.assigneeId ?? '']}
+      onChoose={choose.assignee}
+      {...open('assignee')}
+    >
+      <button type="button" {...trigger('assignee', 'A', assignee || 'Unassigned')}>
+        {assigneeBody}
+      </button>
+    </FilterPicker>
   )
 
   const statusBody =
@@ -477,6 +557,47 @@ function Attributes({
     </PickerMenu>
   )
 
+  const labels = issueLabels(issue, project)
+  const labelsBody = body(
+    'Labels',
+    labels.length ? <span className="label-chips">{labels.map((l) => <LabelChip key={l.id} label={l} />)}</span> : chips ? 'No labels' : 'None',
+    !labels.length,
+  )
+  const labelsName = labels.length ? labels.map((l) => l.name).join(', ') : 'None'
+  const labelsControl = !canEdit ? (
+    view('labels', labelsBody)
+  ) : (
+    <FilterPicker
+      label="Labels"
+      testId="labels-picker"
+      placeholder="Filter labels"
+      empty={project.labels?.length ? 'No labels match.' : 'This project has no labels yet.'}
+      options={labelOptions(project)}
+      selected={labels.map((l) => l.id)}
+      multiple
+      onChoose={choose.label}
+      {...open('labels')}
+    >
+      <button type="button" {...trigger('labels', 'L', labelsName)}>
+        {labelsBody}
+      </button>
+    </FilterPicker>
+  )
+
+  const due = issue.dueDate ?? ''
+  const late = overdue(issue, project)
+  const dueBody = body('Due date', due ? <DueText date={due} late={late} /> : chips ? 'No due date' : 'None', !due)
+  const dueName = due ? `${formatDate(due)}${late ? ', overdue' : ''}` : 'None'
+  const dueControl = !canEdit ? (
+    view('due', dueBody, { 'data-overdue': late ? '' : undefined })
+  ) : (
+    <DuePicker value={due} onChoose={choose.due} {...open('due')}>
+      <button type="button" {...trigger('due', 'D', dueName, { 'data-overdue': late ? '' : undefined })}>
+        {dueBody}
+      </button>
+    </DuePicker>
+  )
+
   const errorNote = error && (
     <p className="row-note row-error" data-testid={`${error.field}-error`}>
       {error.message}
@@ -486,10 +607,12 @@ function Attributes({
     return (
       <>
         <AttributeChips>
+          {assigneeControl}
           {statusControl}
           {typeControl}
           {priorityControl}
-          <span className="attr-chip attr-faint">Unassigned</span>
+          {labelsControl}
+          {dueControl}
         </AttributeChips>
         {errorNote}
       </>
@@ -497,22 +620,24 @@ function Attributes({
   }
   return (
     <div className="attrs">
+      {assigneeControl}
       {statusControl}
       {typeControl}
       {priorityControl}
+      {labelsControl}
+      {dueControl}
       {canEdit && (
         <p className="attr-hint" aria-hidden="true">
-          <span>Click or press</span> <kbd>S</kbd> <kbd>T</kbd> <kbd>P</kbd> <span>to change</span>
+          <span>Click or press</span> <kbd>A</kbd> <kbd>S</kbd> <kbd>T</kbd> <kbd>P</kbd> <kbd>L</kbd> <kbd>D</kbd> <span>to change</span>
         </p>
       )}
       {errorNote}
-      <div className="attr">
-        <span className="attr-label">Assignee</span>
-        <span className="attr-value attr-faint">Unassigned</span>
-      </div>
     </div>
   )
 }
+
+/** A picker's attribute in words. */
+const PICKER_WORD: Record<Picker, string> = { status: 'status', type: 'type', priority: 'priority', assignee: 'assignee', labels: 'labels', due: 'due date' }
 
 /** Show a persistent cue only while the row actually overflows, including on
  * systems where overlay scrollbars disappear when idle. */

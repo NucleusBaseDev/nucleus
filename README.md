@@ -142,12 +142,15 @@ the tracking issue (BEN-14):
 | `kb_set_folder_purpose` | Say what a folder holds |
 | `kb_set_ai_tag` | Tag a folder or page AI |
 | `kb_link_page` | Append a link to a page, section or issue to a page |
-| `issue_list` | A project's issues, statuses and types |
+| `issue_list` | A project's issues, statuses, types, labels and members (who issues may be assigned to) |
 | `issue_get` | An issue by key, with its description and linked pages |
 | `issue_create` | Create an issue |
 | `issue_create_many` | Create up to 100 issues at once: all or none |
 | `issue_set_title`, `issue_set_status` | Change a title or status |
 | `issue_set_type`, `issue_set_priority` | Change a type, or set the priority (`none`, `low`, `medium`, `high`, `urgent`) |
+| `issue_set_assignee` | Assign an issue to a project member by username, or unassign it |
+| `issue_change_labels` | Add and remove an issue's labels (by name or id) in one change |
+| `issue_set_due_date` | Set a due date (`YYYY-MM-DD`, no time) or clear it |
 | `issue_update_description` | Replace a description's Markdown, based on its `contentRevision` |
 | `issue_read_section` | One section of a description, by heading id, text or path |
 | `issue_update_section` | Replace or delete one section of a description, or add it in the standard order, based on its `contentRevision` |

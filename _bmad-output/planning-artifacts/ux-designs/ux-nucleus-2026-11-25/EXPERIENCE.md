@@ -166,7 +166,7 @@ Behavioral rules. Visual specs live in `DESIGN.md` → Components under the same
 | Component | Behavioral rules |
 |---|---|
 | Board card | Click / Enter opens the issue. Drag between columns changes status (or the grouped attribute, FR-47) with a drop line; empty columns stay visible as drop targets. Non-drag route: the card's "⋯" menu (button, `Shift+F10`, long-press on phone) → **Move to…** (status / attribute picker) and **Move up / Move down** within the column. Assignee shown as avatar; the name shows in a tooltip on hover and focus, and on long-press. Sub-issues appear as their own cards with a "↳ parent" hint. Done column shows the last 7 days + "Show all done" [ASSUMPTION: 7 days]. |
-| List row | Click / Enter opens issue. Parents with sub-issues expand/collapse (caret, `→` / `←` [ASSUMPTION]); sub-issues listed under their parent, not repeated in their own status group. Empty groups collapse to one line. Reorder via "⋯" → Move up / Move down. |
+| List row | Click / Enter opens issue. Shows the labels as chips (desktop), the type, the due date, the priority and the assignee's initial ("Assigned to {name}" for screen readers); overdue rows take the Overdue treatment. On a focused row, `A`, `L` and `P` open that row's assignee, labels and priority picker beside the row; Esc returns focus to the row (FEN-63). Parents with sub-issues expand/collapse (caret, `→` / `←` [ASSUMPTION]); sub-issues listed under their parent, not repeated in their own status group. Empty groups collapse to one line. Reorder via "⋯" → Move up / Move down. |
 | Filter / sort / group | Ghost "Filter" button opens a menu; filters combine and results update as you type (FR-47). Active filters show a count on the button and a "Clear" action. Leaving and returning restores filters, grouping and scroll (FR-40). |
 | Done foot / Show all done | "Show all done · N" expands the done column in place; focus stays on the link, which becomes "Show last 7 days". |
 | Phone column tabs & page dots | Tabs jump to a status column (`role="tablist"`); swiping moves one column; dots show position and are decorative. |
@@ -180,7 +180,7 @@ Behavioral rules. Visual specs live in `DESIGN.md` → Components under the same
 | Item bar (phone) | The phone keeps two rows: Back, the neighbours and position (issue) or the location (page) with the side panel toggle at its end, then save state, Edit, Save version and History. The key or location scrolls away; only the actions stay at the top. |
 | Side panel | The right panel of an issue (attributes or History) and of a page (Backlinks or History). Its toggle ends the top row, mirroring the navigation toggle (phone: at the end of the first line). Whether it is hidden is **remembered by this browser** across pages, issues, `J` / `K` and reloads. When the view is too narrow for a readable column beside it, the panel moves **below** the content. Asking for History while the panel is hidden shows both, and the panel is then remembered as shown. |
 | Item meta line | Under the title of an issue or page: "Created {date, time} · {author} · Updated {date, time}" in the browser's locale and local time, to the minute, each in `<time datetime>`. "Updated" is the server's last change to the item and refreshes when a save is confirmed. A value the server has not confirmed yet is left out. |
-| Attribute sidebar | Order: Assignee, Status, Type, Priority, Labels, Due date, Parent. Click or single-key shortcut opens an inline picker (FR-41). Labels only from the project set; assignees only project members. Parent picker refuses cycles (FR-42). The hint "Click or press S T P to change" under Priority shows for desktop pointers only and is hidden from assistive tech; the Status, Type and Priority controls carry `aria-keyshortcuts` `S`, `T` and `P`. The priority picker lists No priority, Urgent, High, Medium, Low (FEN-36). Read-only roles see the values without pickers. |
+| Attribute sidebar | Order: Assignee, Status, Type, Priority, Labels, Due date, Parent. Click or single-key shortcut opens an inline picker (FR-41). Labels only from the project set; assignees only project members (a role on the organization, the workspace or the project; never root or a deactivated account). Parent picker refuses cycles (FR-42). The hint "Click or press A S T P L D to change" under the attributes shows for desktop pointers only and is hidden from assistive tech; the Assignee, Status, Type, Priority, Labels and Due date controls carry `aria-keyshortcuts` `A`, `S`, `T`, `P`, `L` and `D`. The priority picker lists No priority, Urgent, High, Medium, Low (FEN-36). The assignee and labels pickers are popovers with a filter field (combobox and listbox): typing filters, ↑/↓ move, Enter chooses, Esc closes and focus returns to the control. The assignee picker lists Unassigned, then the members by name; the labels picker toggles each label and stays open. The due date picker holds a date field (Enter or Set saves), Today, Tomorrow and Clear (FEN-60..62). A refusal snaps the value back and shows its reason under the attributes ("That person isn’t a member of this project."). A due date shows written relatively near today ("Today", "Tomorrow", "Yesterday", "3 days ago"), else as the date; overdue takes the Overdue treatment. Phone: the same controls as the chip row, Assignee first. Read-only roles see the values without pickers. |
 | Attribute chips (phone) | One sideways-scrolling row under the title; tap a chip to open its picker as a bottom sheet [ASSUMPTION: sheet]. |
 | Sub-issues & linked pages | In the main column under the description, never in the sidebar. "+ Add" creates a sub-issue inline or links a page via a picker. |
 | Timeline | Comments and activity in one stream, oldest first (FR-48). Agent entries carry the user + client label and agent tag. Phone folds middle system events into "N more updates". |
@@ -346,7 +346,10 @@ Decorative glyphs get `aria-hidden`. Icon-only controls carry these names:
 | `S` | Change status of open/selected issue | mock [ASSUMPTION] |
 | `T` | Change type of the open issue | FEN-37 (2026-12-08) |
 | `P` | Change priority of the open issue | FEN-36 (2026-12-08) |
-| single keys for assignee, labels | Open that picker on the open/selected issue | FR-41; letters not set (E12) |
+| `A` | Assignee picker of the open issue or the focused list row | FR-41, FEN-63 |
+| `L` | Labels picker of the open issue or the focused list row | FR-41, FEN-63 |
+| `D` | Due date picker of the open issue | FR-41, FEN-63 |
+| `P` on a list row | Priority picker of the focused row | FEN-63 |
 | `⌘Z` / `Ctrl+Z` (outside text fields) | Undo the last action (the toast's Undo) | — |
 | `F6` | Move focus to the toast (then back) | — |
 | `⌘S` | Save a version of the page/issue | FR-66 |
@@ -570,7 +573,6 @@ Not deltas: the bottom tab bar and the phone avatar sheet are compatible refinem
 | E9 | Read-only role: hide vs disable edit affordances. |
 | E10 | Reconnecting banner timing; handling of edits typed while disconnected (the banner copy assumes they are kept). |
 | E11 | Which actions produce the Undo toast. |
-| E12 | Single-key letters for assignee and labels (and confirm `C`, `S`). Type is `T` and priority `P` (FEN-36/37). |
 | E13 | Phone swipe gestures beyond board columns. |
 | E14 | Tablet layout between 600 and 1024 CSS px (the 600 px phone/desktop switch is decided). |
 | E15 | Settings section lists at instance, org and workspace levels. |
@@ -579,7 +581,7 @@ Not deltas: the bottom tab bar and the phone avatar sheet are compatible refinem
 | E18 | Persistence of Today's "All workspaces" toggle, Today group collapse and the rail Knowledge collapse (per user, per session, or none). |
 | E19 | Empty Today with work due in other workspaces: hint at "All workspaces" or stay silent? |
 
-Closed (see `.memlog.md`): E1 phone placement of rail-only surfaces (avatar sheet), E5 Today quick-add project (project chip, default last-opened), E8 login error states, E20 login button label, E21 dark theme, E22 dense desktop list hit areas (drawn height kept, 44px hit areas into the inter-row space).
+Closed (see `.memlog.md`): E1 phone placement of rail-only surfaces (avatar sheet), E5 Today quick-add project (project chip, default last-opened), E8 login error states, E20 login button label, E21 dark theme, E22 dense desktop list hit areas (drawn height kept, 44px hit areas into the inter-row space), E12 single-key letters for the attribute pickers (`A` assignee, `L` labels, `D` due date, with `S`, `T`, `P`; FEN-63).
 
 ## Assumptions index
 
@@ -593,8 +595,8 @@ Every `[ASSUMPTION]` tag in this file, in one place. Decided timings (sign-in sw
 | Content-box expand state persists per user | Component Patterns › Content box expand | FR-79, E4 |
 | Rail theme button cycles Light/Dark only; System via the avatar menu | Component Patterns › Theme button (rail footer) | FR-76 |
 | FAB opens new-issue entry (title only) in the current project | Component Patterns › Phone tab bar & FAB | — |
-| `C` focuses quick-add (from mocks) | Component Patterns › Quick-add field; Interaction Primitives | E12 |
-| `S` changes status (from mocks) | Interaction Primitives | E12 |
+| `C` focuses quick-add (from mocks) | Component Patterns › Quick-add field; Interaction Primitives | — |
+| `S` changes status (from mocks) | Interaction Primitives | — |
 | Quick-add chip choice stays while the field keeps focus, then resets to the default | Component Patterns › Quick-add project chip | — |
 | Quick-add chip picker is a bottom sheet on phone | Component Patterns › Quick-add project chip | — |
 | Today group keys `←`/`→` on a focused header | Component Patterns › Today group | — |

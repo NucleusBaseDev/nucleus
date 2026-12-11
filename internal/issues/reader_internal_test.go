@@ -25,6 +25,9 @@ func (s *limitStore) Project(context.Context, string, string) (Project, bool, er
 func (s *limitStore) Statuses(context.Context, string, string) ([]Status, error) { return nil, nil }
 func (s *limitStore) Types(context.Context, string, string) ([]IssueType, error) { return nil, nil }
 func (s *limitStore) Labels(context.Context, string, string) ([]Label, error)    { return nil, nil }
+func (s *limitStore) ProjectMembers(context.Context, string, string, string) ([]Member, error) {
+	return nil, nil
+}
 func (s *limitStore) Issues(_ context.Context, _, _ string, _ int64, limit int) ([]Issue, error) {
 	s.limits = append(s.limits, limit)
 	return nil, nil

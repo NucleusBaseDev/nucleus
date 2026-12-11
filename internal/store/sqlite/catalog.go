@@ -114,6 +114,12 @@ func (p issuesSQL) CatalogUseCount(ctx context.Context, kind, id string) (int, e
 
 func (p issuesSQL) DeleteCatalog(ctx context.Context, kind, id string) error {
 	table, col := catalogTable(kind)
+	if kind == issues.CatalogLabel {
+		// Every issue carrying the label loses it (FR-45).
+		if _, err := p.q.ExecContext(ctx, `DELETE FROM issue_label WHERE org_id = ? AND label_id = ?`, p.orgID, id); err != nil {
+			return err
+		}
+	}
 	_, err := p.q.ExecContext(ctx, `DELETE FROM `+table+` WHERE org_id = ? AND `+col+` = ?`, p.orgID, id)
 	return err
 }

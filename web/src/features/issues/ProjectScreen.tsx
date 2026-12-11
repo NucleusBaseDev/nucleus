@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { useCan } from '../../data/access'
-import { ApiError, PRIORITY_NAME } from '../../data/client'
+import { ApiError, PRIORITIES, PRIORITY_NAME, type Priority } from '../../data/client'
 import { titleProblem, type IssueRow, type ProjectRow } from '../../data/issues'
 import { useIssueList, useIssues, useIssuesVersion } from '../../data/issuesHooks'
 import { announce } from '../../ui/announce'
@@ -13,7 +13,10 @@ import { useShortcuts } from '../../ui/shortcuts'
 import { StatusIcon } from '../../ui/StatusIcon'
 import { useCappedField } from '../../ui/useCappedField'
 import { useKbContext } from '../kb/context'
+import { FilterPicker, type FilterOption } from './FilterPicker'
 import { useProjectByKey } from './hooks'
+import { assigneeName, assigneeOptions, issueLabels, labelOptions, overdue } from './attributes'
+import { Avatar, DueText, LabelChip } from './IssueAtoms'
 import { ProjectTile } from './ProjectTile'
 import { peekReturnFocus, saveListScroll, setReturnFocus, takeListScroll, takeReturnFocus } from './route'
 import { changeStatus, useCelebrating } from './status'
@@ -51,6 +54,8 @@ function ProjectList({ project }: { project: ProjectRow }) {
   const pendingStep = useRef<{ origin: HTMLElement; delta: number } | null>(null)
   const waitingForReturnFocus = useRef(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // The picker A, L or P opened on the focused row.
+  const [rowPicker, setRowPicker] = useState<{ id: string; which: RowPicker } | null>(null)
   useHeadingFocus(heading)
   // ↑ ↓ and J K move between the issues; Enter opens the one marked (it is a link).
   // False where there is nowhere to go, so the key stays the page's (an arrow still scrolls).
@@ -100,7 +105,23 @@ function ProjectList({ project }: { project: ProjectRow }) {
     const on = document.activeElement
     return !on || on === document.body || on.closest('#content') ? step(delta)() : false
   }
-  useShortcuts({ c: () => quickAdd.current?.focus(), j: step(1), k: step(-1), ArrowDown: arrow(1), ArrowUp: arrow(-1) })
+  // A, L and P on a focused row open its assignee, labels or priority picker.
+  const pickOnRow = (which: RowPicker) => () => {
+    const here = canEdit ? document.activeElement?.closest<HTMLElement>('[data-testid="issue-list"] .issue-row') : null
+    const r = here?.dataset.issueId ? issues.issue(orgId, here.dataset.issueId) : undefined
+    if (!r?.key || r.pending || r.failed) return false
+    setRowPicker({ id: r.id, which })
+  }
+  useShortcuts({
+    c: () => quickAdd.current?.focus(),
+    j: step(1),
+    k: step(-1),
+    ArrowDown: arrow(1),
+    ArrowUp: arrow(-1),
+    a: pickOnRow('assignee'),
+    l: pickOnRow('labels'),
+    p: pickOnRow('priority'),
+  })
 
   // A refused status change snaps back (the data layer) with its reason inline.
   useEffect(
@@ -185,7 +206,16 @@ function ProjectList({ project }: { project: ProjectRow }) {
               {g.issues.length > 0 && (
                 <ul className="issue-rows">
                   {g.issues.map((i) => (
-                    <IssueListRow key={i.id} issue={i} project={p} canEdit={canEdit} error={errors[i.id]} onStatus={() => setErrors((m) => without(m, i.id))} />
+                    <IssueListRow
+                      key={i.id}
+                      issue={i}
+                      project={p}
+                      canEdit={canEdit}
+                      error={errors[i.id]}
+                      onStatus={() => setErrors((m) => without(m, i.id))}
+                      picker={rowPicker?.id === i.id ? rowPicker.which : null}
+                      closePicker={() => setRowPicker(null)}
+                    />
                   ))}
                 </ul>
               )}
@@ -273,10 +303,26 @@ function QuickAdd({ ref, project }: { ref: RefObject<HTMLInputElement | null>; p
   )
 }
 
-function IssueListRow({ issue, project, canEdit, error, onStatus }: { issue: IssueRow; project: ProjectRow; canEdit: boolean; error?: string; onStatus: () => void }) {
+type RowPicker = 'assignee' | 'labels' | 'priority'
+
+/** Priorities as the picker lists them: none first, then highest to lowest. */
+const PRIORITY_MENU: Priority[] = ['none', ...PRIORITIES.slice(1).reverse()]
+
+function IssueListRow({ issue, project, canEdit, error, onStatus, picker, closePicker }: {
+  issue: IssueRow
+  project: ProjectRow
+  canEdit: boolean
+  error?: string
+  onStatus: () => void
+  picker: RowPicker | null
+  closePicker: () => void
+}) {
   const { orgId } = useKbContext()
   const issues = useIssues()
   const celebrate = useCelebrating(issue.id)
+  const assignee = assigneeName(issue, project)
+  const labels = issueLabels(issue, project)
+  const late = overdue(issue, project)
   const status = project.statuses?.find((s) => s.id === issue.statusId)
   const type = project.types?.find((t) => t.id === issue.typeId)
   const failed = issue.failed ? issues.failedFor(issue.id) : undefined
@@ -298,12 +344,92 @@ function IssueListRow({ issue, project, canEdit, error, onStatus }: { issue: Iss
           Saving<i />
         </span>
       )}
+      {labels.length > 0 && (
+        <span className="issue-labels">
+          {labels.map((l) => (
+            <LabelChip key={l.id} label={l} />
+          ))}
+        </span>
+      )}
       {type && <span className="issue-type">{type.name}</span>}
-      {/* The slot stays for No priority, so the type labels line up. */}
+      {issue.dueDate && (
+        <span className="issue-due">
+          <span className="sr-only">Due </span>
+          <DueText date={issue.dueDate} late={late} />
+        </span>
+      )}
+      {/* The slots stay for No priority and no assignee, so the columns line up. */}
       <span className="issue-priority">
         {issue.priority !== 'none' && <PriorityIcon priority={issue.priority} label={`Priority: ${PRIORITY_NAME[issue.priority]}`} />}
       </span>
+      <span className="issue-assignee">
+        {assignee && (
+          <>
+            <Avatar name={assignee} userId={issue.assigneeId ?? ''} />
+            <span className="sr-only">Assigned to {assignee}</span>
+          </>
+        )}
+      </span>
     </>
+  )
+  const pick = (value: string) => {
+    if ((picker === 'assignee' && value === (issue.assigneeId ?? '')) || (picker === 'priority' && value === issue.priority)) return
+    if (picker === 'assignee') {
+      issues.setAssignee(orgId, issue.id, value)
+      announce(value ? `Assigned to ${project.members?.find((m) => m.userId === value)?.username ?? ''}` : 'Unassigned')
+    } else if (picker === 'labels') {
+      const on = (issue.labelIds ?? []).includes(value)
+      issues.changeLabels(orgId, issue.id, on ? [] : [value], on ? [value] : [])
+      const name = project.labels?.find((l) => l.id === value)?.name ?? ''
+      announce(on ? `Removed ${name}` : `Added ${name}`)
+    } else if (picker === 'priority') {
+      issues.setPriority(orgId, issue.id, value as Priority)
+      announce(PRIORITY_NAME[value as Priority])
+    }
+  }
+  const priorityOptions: FilterOption[] = PRIORITY_MENU.map((v) => ({ value: v, name: PRIORITY_NAME[v], icon: <PriorityIcon priority={v} label={null} /> }))
+  const pickerSpec =
+    picker === 'assignee'
+      ? { label: 'Assignee', testId: 'assignee-picker', placeholder: 'Filter people', options: assigneeOptions(project), selected: [issue.assigneeId ?? ''], multiple: false }
+      : picker === 'labels'
+        ? { label: 'Labels', testId: 'labels-picker', placeholder: 'Filter labels', options: labelOptions(project), selected: labels.map((l) => l.id), multiple: true }
+        : { label: 'Priority', testId: 'priority-picker', placeholder: 'Filter priorities', options: priorityOptions, selected: [issue.priority], multiple: false }
+  const line = (
+    <div className="issue-row-line">
+      {status && !canEdit && (
+        <span className="status-btn" data-testid="status-readonly" role="img" aria-label={`Status: ${status.name}`}>
+          <StatusIcon category={status.category} label={null} />
+        </span>
+      )}
+      {status && canEdit && project.statuses && (
+        <StatusMenu
+          triggerProps={{ className: 'status-btn', 'data-celebrate': celebrate ? '' : undefined, 'aria-label': `Status: ${status.name}, change status`, 'data-testid': 'status-button' }}
+          statuses={project.statuses}
+          current={issue.statusId}
+          onChoose={(s) => {
+            onStatus()
+            changeStatus(issues, orgId, issue, project, s)
+          }}
+        >
+          <StatusIcon category={status.category} label={null} />
+        </StatusMenu>
+      )}
+      {confirmed ? (
+        <Link
+          to="/o/$orgId/issue/$issueKey"
+          params={{ orgId, issueKey: issue.key! }}
+          className="issue-row-main"
+          onClick={() => {
+            saveListScroll(project.keyPrefix)
+            setReturnFocus(issue.id)
+          }}
+        >
+          {body}
+        </Link>
+      ) : (
+        <span className="issue-row-main">{body}</span>
+      )}
+    </div>
   )
   return (
     <li
@@ -312,43 +438,20 @@ function IssueListRow({ issue, project, canEdit, error, onStatus }: { issue: Iss
       data-pending={issue.pending ? '' : undefined}
       data-failed={issue.failed ? '' : undefined}
       data-category={status?.category}
+      data-overdue={late ? '' : undefined}
       data-testid="issue-row"
     >
-      <div className="issue-row-line">
-        {status && !canEdit && (
-          <span className="status-btn" data-testid="status-readonly" role="img" aria-label={`Status: ${status.name}`}>
-            <StatusIcon category={status.category} label={null} />
-          </span>
-        )}
-        {status && canEdit && project.statuses && (
-          <StatusMenu
-            triggerProps={{ className: 'status-btn', 'data-celebrate': celebrate ? '' : undefined, 'aria-label': `Status: ${status.name}, change status`, 'data-testid': 'status-button' }}
-            statuses={project.statuses}
-            current={issue.statusId}
-            onChoose={(s) => {
-              onStatus()
-              changeStatus(issues, orgId, issue, project, s)
-            }}
-          >
-            <StatusIcon category={status.category} label={null} />
-          </StatusMenu>
-        )}
-        {confirmed ? (
-          <Link
-            to="/o/$orgId/issue/$issueKey"
-            params={{ orgId, issueKey: issue.key! }}
-            className="issue-row-main"
-            onClick={() => {
-              saveListScroll(project.keyPrefix)
-              setReturnFocus(issue.id)
-            }}
-          >
-            {body}
-          </Link>
-        ) : (
-          <span className="issue-row-main">{body}</span>
-        )}
-      </div>
+      <FilterPicker
+        {...pickerSpec}
+        open={!!picker}
+        onOpenChange={(o) => {
+          if (!o) closePicker()
+        }}
+        onChoose={pick}
+        align="end"
+        returnFocus={() => document.querySelector<HTMLElement>(`[data-issue-id="${issue.id}"] a.issue-row-main`)}
+        anchor={line}
+      />
       {failed && (
         <p className="row-note row-failed" data-testid="failed-row">
           <span>Couldn’t save {issue.title}.</span>

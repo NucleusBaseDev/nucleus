@@ -174,11 +174,16 @@ test.describe('basic issues', () => {
     await expect.poll(() => chips.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
     await chips.evaluate((el) => { el.scrollLeft = el.scrollWidth })
     expect(await chips.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
-    await expect(chips.getByText('Unassigned')).toBeInViewport()
+    await expect(chips.getByText('No due date')).toBeInViewport()
     await expect(cue).toHaveText('← Scroll for more')
 
+    // Six chips never fit a phone: the rest of the checks use the first four,
+    // so the row can be made to fit without leaving the phone layout.
+    await chips.evaluate((el) => { for (const c of [...el.children].slice(4)) (c as HTMLElement).style.display = 'none' })
+    await chips.evaluate((el) => { el.scrollLeft = 0 })
+    const four = await chips.evaluate((el) => ({ client: el.clientWidth, scroll: el.scrollWidth }))
     // The cue and keyboard access survive even one pixel of overflow.
-    await page.setViewportSize({ width: 320 + before.scroll - before.client - 1, height: 700 })
+    await page.setViewportSize({ width: 320 + four.scroll - four.client - 1, height: 700 })
     await chips.evaluate((el) => { el.scrollLeft = 0 })
     await expect.poll(() => chips.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(1)
     await expect(cue).toBeVisible()

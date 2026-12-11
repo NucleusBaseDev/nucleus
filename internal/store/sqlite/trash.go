@@ -99,6 +99,7 @@ var projectPurge = []string{
 	`DELETE FROM activity WHERE org_id = ?1 AND (project_id = ?2 OR item_id = ?2
 	   OR item_id IN (SELECT issue_id FROM issue WHERE project_id = ?2))`,
 	`DELETE FROM setting WHERE org_id = ?1 AND level = 'project' AND scope_id = ?2`,
+	`DELETE FROM issue_label WHERE org_id = ?1 AND issue_id IN (SELECT issue_id FROM issue WHERE project_id = ?2)`,
 	`DELETE FROM issue WHERE org_id = ?1 AND project_id = ?2`,
 	`DELETE FROM label WHERE org_id = ?1 AND project_id = ?2`,
 	`DELETE FROM status WHERE org_id = ?1 AND project_id = ?2`,

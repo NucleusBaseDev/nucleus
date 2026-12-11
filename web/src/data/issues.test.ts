@@ -47,6 +47,9 @@ const issueJSON = (id: string, n: number, title: string, statusId = 'st-todo'): 
   statusId,
   typeId: 'ty-task',
   priority: 'none',
+  assigneeId: '',
+  labelIds: [],
+  dueDate: '',
   revision: 1,
   contentRevision: 1,
   createdBy: 'u',
@@ -309,6 +312,31 @@ describe('issues data layer', () => {
     await tick()
     expect(row(s, 'i1')?.priority).toBe('none')
     expect(s.events).toContainEqual(expect.objectContaining({ kind: 'rejected', id: 'i1', field: 'priority', message: 'That priority isn’t valid.' }))
+  })
+
+  it('assigns, changes labels and sets a due date at once, snapping each back when refused', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.qc.setQueryData(issuesKeys.issueRow(ORG, 'i1'), { ...issueJSON('i1', 1, 'Fix login'), labelIds: ['l-ui'] })
+    s.issues.setAssignee(ORG, 'i1', 'u-ana')
+    s.issues.changeLabels(ORG, 'i1', ['l-bug'], ['l-ui'])
+    s.issues.setDueDate(ORG, 'i1', '2026-12-31')
+    expect(row(s, 'i1')).toMatchObject({ assigneeId: 'u-ana', labelIds: ['l-bug'], dueDate: '2026-12-31' })
+    await tick()
+    expect(s.calls[0]).toMatchObject({ name: 'issues.SetAssignee', payload: { issueId: 'i1', assigneeId: 'u-ana' } })
+    s.calls[0].reject(new ApiError(400, 'validation', 'bad', { reason: 'assignee', valid: [] }))
+    await tick()
+    expect(row(s, 'i1')?.assigneeId).toBe('')
+    expect(s.events).toContainEqual(expect.objectContaining({ kind: 'rejected', field: 'assignee', message: 'That person isn’t a member of this project.' }))
+    expect(s.calls[1]).toMatchObject({ name: 'issues.ChangeLabels', payload: { issueId: 'i1', add: ['l-bug'], remove: ['l-ui'] } })
+    s.calls[1].reject(new ApiError(400, 'validation', 'bad', { reason: 'label', valid: [] }))
+    await tick()
+    expect(row(s, 'i1')?.labelIds).toEqual(['l-ui'])
+    expect(s.calls[2]).toMatchObject({ name: 'issues.SetDueDate', payload: { issueId: 'i1', dueDate: '2026-12-31' } })
+    s.calls[2].reject(new ApiError(400, 'validation', 'bad', { reason: 'due_date' }))
+    await tick()
+    expect(row(s, 'i1')?.dueDate).toBe('')
+    expect(s.events).toContainEqual(expect.objectContaining({ kind: 'rejected', field: 'dueDate', message: 'Use a real date.' }))
   })
 
   it('retries a create lost to the network with the same commandId', async () => {

@@ -18,15 +18,21 @@ import (
 // and queries. Descriptions are converted by issues, never here.
 
 type issueEntry struct {
-	Key             string    `json:"key"`
-	IssueID         string    `json:"issueId"`
-	ProjectID       string    `json:"projectId"`
-	Title           string    `json:"title"`
-	Status          string    `json:"status,omitempty"`
-	StatusID        string    `json:"statusId"`
-	Type            string    `json:"type,omitempty"`
-	TypeID          string    `json:"typeId"`
-	Priority        string    `json:"priority"`
+	Key       string `json:"key"`
+	IssueID   string `json:"issueId"`
+	ProjectID string `json:"projectId"`
+	Title     string `json:"title"`
+	Status    string `json:"status,omitempty"`
+	StatusID  string `json:"statusId"`
+	Type      string `json:"type,omitempty"`
+	TypeID    string `json:"typeId"`
+	Priority  string `json:"priority"`
+	// Assignee is the assignee's username, "" when unassigned.
+	Assignee string `json:"assignee"`
+	// Labels are the names of the issue's labels.
+	Labels []string `json:"labels"`
+	// DueDate is a calendar date, YYYY-MM-DD, "" when none.
+	DueDate         string    `json:"dueDate"`
 	Revision        int64     `json:"revision"`
 	ContentRevision int64     `json:"contentRevision"`
 	CreatedAt       time.Time `json:"createdAt"`
@@ -34,11 +40,17 @@ type issueEntry struct {
 	Warnings        []string  `json:"warnings,omitempty"`
 }
 
-// newIssueEntry renders an issue, naming its status and type from the
-// project's lists.
-func newIssueEntry(i issues.Issue, statuses []issues.Status, types []issues.IssueType) issueEntry {
+// newIssueEntry renders an issue, naming its status, type and labels from
+// the project's lists.
+func newIssueEntry(i issues.Issue, statuses []issues.Status, types []issues.IssueType, labels []issues.Label) issueEntry {
 	e := issueEntry{Key: i.Key, IssueID: i.ID, ProjectID: i.ProjectID, Title: i.Title, StatusID: i.StatusID, TypeID: i.TypeID,
-		Priority: i.Priority, Revision: i.Revision, ContentRevision: i.ContentRevision, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt}
+		Priority: i.Priority, Assignee: i.AssigneeName, Labels: []string{}, DueDate: i.DueDate,
+		Revision: i.Revision, ContentRevision: i.ContentRevision, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt}
+	for _, id := range i.LabelIDs {
+		if k := slices.IndexFunc(labels, func(l issues.Label) bool { return l.ID == id }); k >= 0 {
+			e.Labels = append(e.Labels, labels[k].Name)
+		}
+	}
 	if k := slices.IndexFunc(statuses, func(s issues.Status) bool { return s.ID == i.StatusID }); k >= 0 {
 		e.Status = statuses[k].Name
 	}
@@ -65,12 +77,21 @@ type typeEntry struct {
 	Name string `json:"name"`
 }
 
+type labelEntry struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Color string `json:"color"`
+}
+
 type issueListing struct {
-	Project    projectEntry  `json:"project"`
-	Statuses   []statusEntry `json:"statuses"`
-	Types      []typeEntry   `json:"types"`
-	Issues     []issueEntry  `json:"issues"`
-	NextCursor string        `json:"nextCursor,omitempty"`
+	Project  projectEntry  `json:"project"`
+	Statuses []statusEntry `json:"statuses"`
+	Types    []typeEntry   `json:"types"`
+	Labels   []labelEntry  `json:"labels"`
+	// Members are the usernames an issue of the project may be assigned to.
+	Members    []string     `json:"members"`
+	Issues     []issueEntry `json:"issues"`
+	NextCursor string       `json:"nextCursor,omitempty"`
 }
 
 // issueCursor is where the next page of a project's issues starts: below the
@@ -110,7 +131,13 @@ func (a *adapter) listIssues(ctx context.Context, c call, in issueListArgs) (any
 	}
 	out := issueListing{
 		Project:  projectEntry{ID: l.Project.ID, Name: l.Project.Name, KeyPrefix: l.Project.KeyPrefix},
-		Statuses: []statusEntry{}, Types: []typeEntry{}, Issues: []issueEntry{},
+		Statuses: []statusEntry{}, Types: []typeEntry{}, Labels: []labelEntry{}, Members: []string{}, Issues: []issueEntry{},
+	}
+	for _, lb := range l.Labels {
+		out.Labels = append(out.Labels, labelEntry{ID: lb.ID, Name: lb.Name, Color: lb.Color})
+	}
+	for _, m := range l.Members {
+		out.Members = append(out.Members, m.Username)
 	}
 	for _, s := range l.Statuses {
 		out.Statuses = append(out.Statuses, statusEntry{ID: s.ID, Name: s.Name, Category: s.Category})
@@ -121,7 +148,7 @@ func (a *adapter) listIssues(ctx context.Context, c call, in issueListArgs) (any
 	page := budget{limit: listBudget}
 	var last int64
 	for _, i := range l.Issues {
-		e := newIssueEntry(i, l.Statuses, l.Types)
+		e := newIssueEntry(i, l.Statuses, l.Types, l.Labels)
 		if !page.take(e) {
 			out.NextCursor = encodeCursor(issueCursor{Project: in.ProjectID, Before: last})
 			return out, nil
@@ -279,7 +306,7 @@ func (a *adapter) getIssue(ctx context.Context, c call, in keyArgs) (any, error)
 		return nil, err
 	}
 	out := issueRead{
-		issueEntry:  newIssueEntry(v.Issue.Issue, v.Statuses, v.Types),
+		issueEntry:  newIssueEntry(v.Issue.Issue, v.Statuses, v.Types, v.Labels),
 		Description: v.Markdown,
 		LinkedPages: linkedPages{Truncated: l.Truncated},
 	}
@@ -346,7 +373,15 @@ func (a *adapter) issueCommand(ctx context.Context, c call, name string, in keyA
 	if err := a.dispatch(ctx, c, name, payload, &res); err != nil {
 		return nil, err
 	}
-	out := newIssueEntry(res.Issue, v.Statuses, v.Types)
+	// A write's result names no assignee: the issue's members (or, for one
+	// who left, the earlier read) do.
+	switch k := slices.IndexFunc(v.Members, func(m issues.Member) bool { return m.UserID == res.AssigneeID }); {
+	case k >= 0:
+		res.AssigneeName = v.Members[k].Username
+	case res.AssigneeID == v.Issue.AssigneeID:
+		res.AssigneeName = v.Issue.AssigneeName
+	}
+	out := newIssueEntry(res.Issue, v.Statuses, v.Types, v.Labels)
 	out.Warnings = res.Warnings
 	return out, nil
 }
@@ -378,7 +413,7 @@ func (a *adapter) createIssue(ctx context.Context, c call, in createIssueArgs) (
 	if err != nil {
 		a.log.WarnContext(ctx, "mcp: reading a created issue failed", "error", err.Error())
 	}
-	out := newIssueEntry(res.Issue, v.Statuses, v.Types)
+	out := newIssueEntry(res.Issue, v.Statuses, v.Types, v.Labels)
 	out.Warnings = res.Warnings
 	return out, nil
 }
@@ -488,7 +523,8 @@ func (a *adapter) addIssueTools(s *sdk.Server) {
 	priority := enum("priority", "none, low, medium, high or urgent; by default none", issues.Priorities)
 	description := text("description", "Markdown")
 
-	add(s, "issue_list", "List issues", "List one project's issues, newest first, with the project's statuses and types. "+
+	add(s, "issue_list", "List issues", "List one project's issues, newest first, with the project's statuses, types, "+
+		"labels and members (the usernames its issues may be assigned to). "+
 		"Paginated by nextCursor.", reads,
 		[]param{orgID, projectID, text("cursor", "nextCursor of the previous page; omit for the first page")}, a.listIssues)
 	add(s, "issue_get", "Read an issue", "Read an issue by its key: its description as Markdown, revision, contentRevision "+
@@ -550,6 +586,47 @@ func (a *adapter) addIssueTools(s *sdk.Server) {
 			Priority string `json:"priority"`
 		}) (any, error) {
 			return a.issueCommand(ctx, c, issues.CmdSetPriority, keyArgs{in.OrgID, in.Key}, map[string]any{"priority": in.Priority})
+		})
+	add(s, "issue_set_assignee", "Assign an issue", "Assign an issue to a member of its project, by username (issue_list "+
+		"lists the members), or unassign it with an empty assignee. The last write wins; someone who is not a member is "+
+		"refused with the valid usernames.", changes,
+		[]param{orgID, key, required(text("assignee", "the member's username; empty to unassign"))},
+		func(ctx context.Context, c call, in struct {
+			OrgID    string `json:"orgId"`
+			Key      string `json:"key"`
+			Assignee string `json:"assignee"`
+		}) (any, error) {
+			return a.issueCommand(ctx, c, issues.CmdSetAssignee, keyArgs{in.OrgID, in.Key}, map[string]any{"assignee": in.Assignee})
+		})
+	labelList := func(name, what string) param {
+		return param{name: name, schema: map[string]any{"type": "array", "maxItems": issues.MaxLabelChange,
+			"items": map[string]any{"type": "string"}, "description": what}}
+	}
+	add(s, "issue_change_labels", "Change an issue's labels", "Add and remove labels of an issue in one change, by "+
+		"name or id (issue_list lists the project's labels). Labels not named stay as they are; removing one the issue "+
+		"does not carry changes nothing. A label to add that is not one of the project's is refused with the valid ones.",
+		changes, []param{orgID, key, labelList("add", "labels to add"), labelList("remove", "labels to remove")},
+		func(ctx context.Context, c call, in struct {
+			OrgID  string   `json:"orgId"`
+			Key    string   `json:"key"`
+			Add    []string `json:"add"`
+			Remove []string `json:"remove"`
+		}) (any, error) {
+			if len(in.Add) == 0 && len(in.Remove) == 0 {
+				return nil, badArguments("give labels to add or remove")
+			}
+			return a.issueCommand(ctx, c, issues.CmdChangeLabels, keyArgs{in.OrgID, in.Key},
+				map[string]any{"add": in.Add, "remove": in.Remove})
+		})
+	add(s, "issue_set_due_date", "Set an issue's due date", "Set an issue's due date, a calendar date written "+
+		"YYYY-MM-DD with no time, or clear it with an empty dueDate. The last write wins.", changes,
+		[]param{orgID, key, required(text("dueDate", "YYYY-MM-DD; empty to clear"))},
+		func(ctx context.Context, c call, in struct {
+			OrgID   string `json:"orgId"`
+			Key     string `json:"key"`
+			DueDate string `json:"dueDate"`
+		}) (any, error) {
+			return a.issueCommand(ctx, c, issues.CmdSetDueDate, keyArgs{in.OrgID, in.Key}, map[string]any{"dueDate": in.DueDate})
 		})
 	add(s, "issue_update_description", "Update an issue's description", "Replace an issue's whole description with Markdown. "+
 		"Read the issue first and send its contentRevision: if it changed since, the answer is stale_revision with the "+

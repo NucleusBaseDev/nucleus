@@ -18,6 +18,7 @@ import {
   type SavedJSON,
   type IssueTypeJSON,
   type LabelJSON,
+  type ProjectMemberJSON,
   type ProjectJSON,
   type StatusCategory,
   type StatusJSON,
@@ -30,16 +31,16 @@ import { boundedStorage, type CommandQueue } from './queue'
 // ---- rows and keys ----------------------------------------------------------
 
 /** The issue fields a field command changes. */
-export type IssueField = 'status' | 'type' | 'priority' | 'title'
+export type IssueField = 'status' | 'type' | 'priority' | 'title' | 'assignee' | 'labels' | 'dueDate'
 
 type RowState = { pending?: boolean; failed?: string; commandId?: string }
 
 /** An issue row. A create the server has not confirmed has no key yet (number 0). */
-export type IssueRow = Omit<IssueJSON, 'key' | 'createdBy' | 'createdAt' | 'statusChangedAt' | 'doneAt'> &
-  Partial<Pick<IssueJSON, 'createdBy' | 'createdAt' | 'statusChangedAt' | 'doneAt'>> & { key: string | null } & RowState
+export type IssueRow = Omit<IssueJSON, 'key' | 'createdBy' | 'createdAt' | 'statusChangedAt' | 'doneAt' | 'assigneeId' | 'labelIds' | 'dueDate'> &
+  Partial<Pick<IssueJSON, 'createdBy' | 'createdAt' | 'statusChangedAt' | 'doneAt' | 'assigneeId' | 'labelIds' | 'dueDate'>> & { key: string | null } & RowState
 
-/** A project row; statuses and types arrive with the project's issue list. */
-export type ProjectRow = ProjectJSON & { statuses?: StatusJSON[]; types?: IssueTypeJSON[]; labels?: LabelJSON[] }
+/** A project row; statuses, types, labels and members arrive with the project's issue list and issue view. */
+export type ProjectRow = ProjectJSON & { statuses?: StatusJSON[]; types?: IssueTypeJSON[]; labels?: LabelJSON[]; members?: ProjectMemberJSON[] }
 
 /** An issue's description as this tab has it, and the last content_revision acknowledged for it. */
 export type IssueDetail = { description: Doc; contentRevision: number }
@@ -137,6 +138,9 @@ export function issuesErrorCopy(err: { code: string; details?: Record<string, un
       if (reason === 'status') return 'That status isn’t one of this project’s.'
       if (reason === 'type') return 'That type isn’t one of this project’s.'
       if (reason === 'priority') return 'That priority isn’t valid.'
+      if (reason === 'assignee') return 'That person isn’t a member of this project.'
+      if (reason === 'label' || reason === 'labels') return 'That label isn’t one of this project’s.'
+      if (reason === 'due_date') return 'Use a real date.'
       if (reason === 'prefix_invalid') return 'Use 2–10 letters A–Z and digits, starting with a letter.'
       if (typeof reason === 'string' && reason.startsWith('title_')) return 'Titles need 1–50 characters.'
       if (typeof reason === 'string' && reason.startsWith('name_')) return 'Names need 1–200 characters.'
@@ -171,6 +175,9 @@ type SetStatusP = { orgId: string; issueId: string; statusId: string }
 type SetTypeP = { orgId: string; issueId: string; typeId: string }
 type SetPriorityP = { orgId: string; issueId: string; priority: Priority }
 type SetTitleP = { orgId: string; issueId: string; title: string }
+type SetAssigneeP = { orgId: string; issueId: string; assigneeId: string }
+type ChangeLabelsP = { orgId: string; issueId: string; add: string[]; remove: string[] }
+type SetDueDateP = { orgId: string; issueId: string; dueDate: string }
 type DescriptionP = { orgId: string; issueId: string; content: Doc }
 type ProjectResult = ProjectJSON & { statuses: StatusJSON[]; types: IssueTypeJSON[] }
 
@@ -331,6 +338,7 @@ export class IssuesData {
       statuses: row.statuses ?? cur?.statuses,
       types: row.types ?? cur?.types,
       labels: row.labels ?? cur?.labels,
+      members: row.members ?? cur?.members,
     })
     this.notify()
   }
@@ -394,7 +402,7 @@ export class IssuesData {
         const wasComplete = !!before?.loaded && !before.nextCursor
         do {
           const page = await getIssues(orgId, projectId, nextCursor, signal)
-          project = { ...page.project, statuses: page.statuses, types: page.types, labels: page.labels }
+          project = { ...page.project, statuses: page.statuses, types: page.types, labels: page.labels, members: page.members }
           for (const i of page.issues) { refreshed.push(i); ids.push(i.id); remaining.delete(i.id) }
           nextCursor = page.nextCursor
           pagesLoaded++
@@ -434,7 +442,7 @@ export class IssuesData {
       })
       const current = this.qc.getQueryData<IdList>(key)
       if (!current || current.nextCursor !== cursor) return
-      this.setProject(orgId, { ...page.project, statuses: page.statuses, types: page.types })
+      this.setProject(orgId, { ...page.project, statuses: page.statuses, types: page.types, labels: page.labels, members: page.members })
       for (const i of page.issues) this.setIssue(orgId, { ...i })
       this.qc.setQueryData<IdList>(key, { ...current, ids: [...new Set([...current.ids, ...page.issues.map((i) => i.id)])], nextCursor: page.nextCursor, pagesLoaded: (current.pagesLoaded ?? 1) + 1, loadingMore: false })
       this.queue.reapply((e) => e.orgId === orgId && e.name.startsWith('issues.'))
@@ -457,7 +465,7 @@ export class IssuesData {
         await Promise.race([this.queue.loaded, new Promise((r) => setTimeout(r, 3000))])
         const v = await getIssueByKey(orgId, key, signal)
         const { description, ...row } = v.issue
-        this.setProject(orgId, { ...v.project, statuses: v.statuses, types: v.types })
+        this.setProject(orgId, { ...v.project, statuses: v.statuses, types: v.types, labels: v.labels, members: v.members })
         this.setIssue(orgId, { ...row })
         this.queue.reapply((e) => e.target === row.id && e.name !== 'issues.UpdateDescription')
         const pending = this.pendingDescription(row.id)
@@ -700,6 +708,22 @@ export class IssuesData {
     this.queue.enqueue({ orgId, name: 'issues.SetPriority', target: issueId, payload: { orgId, issueId, priority } satisfies SetPriorityP })
   }
 
+  /** Assigns the issue to a project member ('' unassigns). */
+  setAssignee(orgId: string, issueId: string, assigneeId: string) {
+    this.queue.enqueue({ orgId, name: 'issues.SetAssignee', target: issueId, payload: { orgId, issueId, assigneeId } satisfies SetAssigneeP })
+  }
+
+  /** Adds and removes labels (by id) in one write. */
+  changeLabels(orgId: string, issueId: string, add: string[], remove: string[]) {
+    if (!add.length && !remove.length) return
+    this.queue.enqueue({ orgId, name: 'issues.ChangeLabels', target: issueId, payload: { orgId, issueId, add, remove } satisfies ChangeLabelsP })
+  }
+
+  /** Sets the due date, YYYY-MM-DD ('' clears it). */
+  setDueDate(orgId: string, issueId: string, dueDate: string) {
+    this.queue.enqueue({ orgId, name: 'issues.SetDueDate', target: issueId, payload: { orgId, issueId, dueDate } satisfies SetDueDateP })
+  }
+
   setTitle(orgId: string, issueId: string, title: string, opts: { keepalive?: boolean } = {}) {
     this.queue.enqueue({ orgId, name: 'issues.SetTitle', target: issueId, payload: { orgId, issueId, title: title.trim() } satisfies SetTitleP, keepalive: opts.keepalive })
   }
@@ -810,14 +834,14 @@ export class IssuesData {
     })
 
     // Field commands: the row changes at once; a refusal snaps back to what it replaced.
-    const field = <P extends { orgId: string; issueId: string }>(name: string, f: IssueField, read: (r: IssueRow) => Partial<IssueRow>, write: (p: P) => Partial<IssueRow>) => {
+    const field = <P extends { orgId: string; issueId: string }>(name: string, f: IssueField, read: (r: IssueRow) => Partial<IssueRow>, write: (p: P, r: IssueRow) => Partial<IssueRow>) => {
       q.register(name, {
         apply: (e) => {
           const p = e.payload as P
           const row = this.issue(p.orgId, p.issueId)
           if (!row) return undefined
           const prev = read(row)
-          this.patchIssue(p.orgId, p.issueId, write(p))
+          this.patchIssue(p.orgId, p.issueId, write(p, row))
           return prev
         },
         acked: (e, res) => {
@@ -860,6 +884,24 @@ export class IssuesData {
       'priority',
       (r) => ({ priority: r.priority }),
       (p) => ({ priority: p.priority }),
+    )
+    field<SetAssigneeP>(
+      'issues.SetAssignee',
+      'assignee',
+      (r) => ({ assigneeId: r.assigneeId ?? '', assigneeName: r.assigneeName }),
+      (p) => ({ assigneeId: p.assigneeId, assigneeName: undefined }),
+    )
+    field<ChangeLabelsP>(
+      'issues.ChangeLabels',
+      'labels',
+      (r) => ({ labelIds: r.labelIds ?? [] }),
+      (p, r) => ({ labelIds: [...(r.labelIds ?? []).filter((id) => !p.remove.includes(id)), ...p.add.filter((id) => !(r.labelIds ?? []).includes(id))] }),
+    )
+    field<SetDueDateP>(
+      'issues.SetDueDate',
+      'dueDate',
+      (r) => ({ dueDate: r.dueDate ?? '' }),
+      (p) => ({ dueDate: p.dueDate }),
     )
     field<SetTitleP>(
       'issues.SetTitle',

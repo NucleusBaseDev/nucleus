@@ -69,6 +69,13 @@ export const MonitorIcon = (p: P) => (
     <path d="M8 20h8M12 16v4" />
   </Icon>
 )
+export const CalendarIcon = (p: P) => (
+  <Icon {...p}>
+    <rect x="4" y="5" width="16" height="15" rx="2" />
+    <path d="M8 3v4M16 3v4M4 10h16" />
+  </Icon>
+)
+
 export const CheckIcon = (p: P) => (
   <Icon {...p}>
     <path d="M5 12.5l4.5 4.5L19 7.5" />

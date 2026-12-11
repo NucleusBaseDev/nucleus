@@ -248,6 +248,14 @@ export type IssueJSON = {
   statusId: string
   typeId: string
   priority: Priority
+  /** The assignee's user id, '' when unassigned (BEN-40). */
+  assigneeId: string
+  /** The assignee's username, on reads only. */
+  assigneeName?: string
+  /** The project labels the issue carries, by label name (BEN-41). */
+  labelIds: string[]
+  /** A calendar date YYYY-MM-DD, '' when none (BEN-42). */
+  dueDate: string
   revision: number
   contentRevision: number
   createdBy: string
@@ -264,8 +272,10 @@ export type ProjectListJSON = { projects: ProjectJSON[]; nextCursor?: string }
 export type LabelColor = 'jade' | 'amber' | 'violet' | 'sky' | 'rose' | 'moss' | 'slate' | 'red'
 export const LABEL_COLORS: LabelColor[] = ['jade', 'amber', 'violet', 'sky', 'rose', 'moss', 'slate', 'red']
 export type LabelJSON = { id: string; projectId: string; name: string; color: LabelColor }
-export type IssueListJSON = { project: ProjectJSON; statuses: StatusJSON[]; types: IssueTypeJSON[]; labels?: LabelJSON[]; issues: IssueJSON[]; nextCursor?: string }
-export type IssueViewJSON = { issue: IssueDetailJSON; project: ProjectJSON; statuses: StatusJSON[]; types: IssueTypeJSON[] }
+/** Someone an issue of the project may be assigned to (BEN-40). */
+export type ProjectMemberJSON = { userId: string; username: string }
+export type IssueListJSON = { project: ProjectJSON; statuses: StatusJSON[]; types: IssueTypeJSON[]; labels?: LabelJSON[]; members?: ProjectMemberJSON[]; issues: IssueJSON[]; nextCursor?: string }
+export type IssueViewJSON = { issue: IssueDetailJSON; project: ProjectJSON; statuses: StatusJSON[]; types: IssueTypeJSON[]; labels?: LabelJSON[]; members?: ProjectMemberJSON[] }
 
 const page = (cursor?: string) => (cursor ? `?cursor=${enc(cursor)}` : '')
 

@@ -90,12 +90,13 @@ func (r *Reader) Projects(ctx context.Context, a access.Actor, orgID, workspaceI
 }
 
 // IssueList is one page of a project's issues (newest first) with the
-// project, its statuses and its types.
+// project, its statuses, types, labels and members.
 type IssueList struct {
 	Project    Project     `json:"project"`
 	Statuses   []Status    `json:"statuses"`
 	Types      []IssueType `json:"types"`
 	Labels     []Label     `json:"labels"`
+	Members    []Member    `json:"members"`
 	Issues     []Issue     `json:"issues"`
 	NextCursor string      `json:"nextCursor,omitempty"`
 }
@@ -131,7 +132,38 @@ func (r *Reader) Issues(ctx context.Context, a access.Actor, orgID, projectID, c
 	if out.Issues == nil {
 		out.Issues = []Issue{}
 	}
+	if err := r.nameAssignees(ctx, out.Members, out.Issues); err != nil {
+		return IssueList{}, false, err
+	}
 	return out, true, nil
+}
+
+// nameAssignees fills AssigneeName from the members, and for assignees who
+// are no longer members, from their accounts.
+func (r *Reader) nameAssignees(ctx context.Context, members []Member, is []Issue) error {
+	names := make(map[string]string, len(members))
+	for _, m := range members {
+		names[m.UserID] = m.Username
+	}
+	var missing []string
+	for _, i := range is {
+		if _, ok := names[i.AssigneeID]; i.AssigneeID != "" && !ok {
+			missing = append(missing, i.AssigneeID)
+		}
+	}
+	if len(missing) > 0 {
+		more, err := r.store.Usernames(ctx, missing)
+		if err != nil {
+			return err
+		}
+		for id, n := range more {
+			names[id] = n
+		}
+	}
+	for k := range is {
+		is[k].AssigneeName = names[is[k].AssigneeID]
+	}
+	return nil
 }
 
 func (r *Reader) projectParts(ctx context.Context, orgID, projectID string) (IssueList, bool, error) {
@@ -151,16 +183,25 @@ func (r *Reader) projectParts(ctx context.Context, orgID, projectID string) (Iss
 	if err != nil {
 		return IssueList{}, false, err
 	}
-	return IssueList{Project: p, Statuses: st, Types: ty, Labels: lb}, true, nil
+	mb, err := r.store.ProjectMembers(ctx, orgID, p.WorkspaceID, projectID)
+	if err != nil {
+		return IssueList{}, false, err
+	}
+	if mb == nil {
+		mb = []Member{}
+	}
+	return IssueList{Project: p, Statuses: st, Types: ty, Labels: lb, Members: mb}, true, nil
 }
 
 // IssueView is one issue with its description, its project, and the
-// project's statuses and types.
+// project's statuses, types, labels and members.
 type IssueView struct {
 	Issue    IssueDetail `json:"issue"`
 	Project  Project     `json:"project"`
 	Statuses []Status    `json:"statuses"`
 	Types    []IssueType `json:"types"`
+	Labels   []Label     `json:"labels"`
+	Members  []Member    `json:"members"`
 }
 
 // IssueByKey reads one issue by its PREFIX-N key, case-insensitively;
@@ -194,7 +235,13 @@ func (r *Reader) IssueByKey(ctx context.Context, a access.Actor, orgID, key stri
 	if err != nil || !ok {
 		return IssueView{}, false, err
 	}
-	return IssueView{Issue: i, Project: parts.Project, Statuses: parts.Statuses, Types: parts.Types}, true, nil
+	one := []Issue{i.Issue}
+	if err := r.nameAssignees(ctx, parts.Members, one); err != nil {
+		return IssueView{}, false, err
+	}
+	i.Issue = one[0]
+	return IssueView{Issue: i, Project: parts.Project, Statuses: parts.Statuses, Types: parts.Types, Labels: parts.Labels,
+		Members: parts.Members}, true, nil
 }
 
 // IssueText is one issue with its description as canonical Markdown.

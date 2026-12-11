@@ -14,6 +14,10 @@ const (
 	AttrStatusID = "statusId"
 	AttrTypeID   = "typeId"
 	AttrPriority = "priority"
+	// Kept since BEN-40..42: older versions have none of the three.
+	AttrAssigneeID = "assigneeId"
+	AttrLabelIDs   = "labelIds"
+	AttrDueDate    = "dueDate"
 )
 
 func init() {
@@ -37,8 +41,9 @@ func (versioned) Snapshot(ctx context.Context, tx pipeline.Tx, id string) (pipel
 		return pipeline.Snapshot{}, false, err
 	}
 	return pipeline.Snapshot{
-		Tree:            desc,
-		Attributes:      map[string]any{AttrTitle: i.Title, AttrStatusID: i.StatusID, AttrTypeID: i.TypeID, AttrPriority: i.Priority},
+		Tree: desc,
+		Attributes: map[string]any{AttrTitle: i.Title, AttrStatusID: i.StatusID, AttrTypeID: i.TypeID, AttrPriority: i.Priority,
+			AttrAssigneeID: i.AssigneeID, AttrLabelIDs: i.LabelIDs, AttrDueDate: i.DueDate},
 		Revision:        i.Revision,
 		ContentRevision: crev,
 		CreatedBy:       i.CreatedBy,
@@ -81,5 +86,68 @@ func (versioned) RestoreCommands(orgID, id string, cur, target pipeline.Snapshot
 			"orgId": orgID, "issueId": id, "priority": pr,
 		}})
 	}
+	if a, ok := target.Attributes[AttrAssigneeID].(string); ok && a != cur.Attributes[AttrAssigneeID] {
+		out = append(out, pipeline.SubCommand{Field: AttrAssigneeID, Name: CmdSetAssignee, Payload: map[string]any{
+			"orgId": orgID, "issueId": id, "assigneeId": a,
+		}})
+	}
+	if want, ok := stringList(target.Attributes[AttrLabelIDs]); ok {
+		have, _ := stringList(cur.Attributes[AttrLabelIDs])
+		add, remove := diffIDs(have, want)
+		if len(add) > 0 || len(remove) > 0 {
+			out = append(out, pipeline.SubCommand{Field: AttrLabelIDs, Name: CmdChangeLabels, Payload: map[string]any{
+				"orgId": orgID, "issueId": id, "add": add, "remove": remove,
+			}})
+		}
+	}
+	if d, ok := target.Attributes[AttrDueDate].(string); ok && d != cur.Attributes[AttrDueDate] {
+		out = append(out, pipeline.SubCommand{Field: AttrDueDate, Name: CmdSetDueDate, Payload: map[string]any{
+			"orgId": orgID, "issueId": id, "dueDate": d,
+		}})
+	}
 	return out
+}
+
+// stringList reads a list of strings kept in a snapshot: []string as taken,
+// []any once stored and read back; false when the key is absent.
+func stringList(v any) ([]string, bool) {
+	switch l := v.(type) {
+	case []string:
+		return l, true
+	case []any:
+		out := make([]string, 0, len(l))
+		for _, x := range l {
+			if s, ok := x.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out, true
+	case nil:
+		return nil, false
+	}
+	return nil, false
+}
+
+// diffIDs is what to add to have to make want, and what to remove.
+func diffIDs(have, want []string) (add, remove []string) {
+	in := func(list []string, s string) bool {
+		for _, x := range list {
+			if x == s {
+				return true
+			}
+		}
+		return false
+	}
+	add, remove = []string{}, []string{}
+	for _, s := range want {
+		if !in(have, s) {
+			add = append(add, s)
+		}
+	}
+	for _, s := range have {
+		if !in(want, s) {
+			remove = append(remove, s)
+		}
+	}
+	return add, remove
 }
