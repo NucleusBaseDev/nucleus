@@ -88,7 +88,9 @@ function CustomField({ def, value, project, canEdit, onSet, error }: {
     }
     control = (
       <input
-        key={text}
+        // Remount on a new value or a new refusal: a refused write can revert
+        // in the same render as its optimistic value, leaving text unchanged.
+        key={`${text}\u0000${error}`}
         id={id}
         type="text"
         inputMode={def.type === 'number' ? 'decimal' : undefined}
