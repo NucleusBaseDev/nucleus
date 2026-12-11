@@ -772,3 +772,49 @@ func TestSetOrgModeBumpsRevisionAndNeedsRegistry(t *testing.T) {
 }
 
 func base64Raw(s string) ([]byte, error) { return base64.RawStdEncoding.DecodeString(s) }
+
+// FR-14 (BEN-35): an organization admin adds workspaces; names are unique in
+// the organization, the KB inherits off, a repeat with the same id returns
+// it, and the create is audited.
+func TestCreateWorkspace(t *testing.T) {
+	e := newEnv(t)
+	e.setUp()
+	id := uuid.NewV7().String()
+	if _, err := e.dispatch(org.CmdCreateOrg, map[string]string{"orgId": id, "name": "Spaces"}, root); err != nil {
+		t.Fatal(err)
+	}
+	wsID := uuid.NewV7().String()
+	out, err := e.dispatch(org.CmdCreateWorkspace, map[string]string{"orgId": id, "workspaceId": wsID, "name": " Design "}, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var w org.Workspace
+	if err := json.Unmarshal(out, &w); err != nil || w.ID != wsID || w.Name != "Design" || w.KBEnabled || w.HomeFolderID == "" {
+		t.Fatalf("created %+v, %v", w, err)
+	}
+	if again, err := e.dispatch(org.CmdCreateWorkspace, map[string]string{"orgId": id, "workspaceId": wsID, "name": "Design"}, root); err != nil || !strings.Contains(string(again), wsID) {
+		t.Fatalf("repeat = %s, %v", again, err)
+	}
+	for name, reason := range map[string]string{"design": "name_taken", "Spaces": "name_taken", "  ": "name_empty", strings.Repeat("x", 81): "name_long"} {
+		_, err := e.dispatch(org.CmdCreateWorkspace, map[string]string{"orgId": id, "workspaceId": uuid.NewV7().String(), "name": name}, root)
+		var pe *pipeline.Error
+		if !errors.As(err, &pe) || pe.Code != pipeline.CodeValidation || pe.Details["reason"] != reason {
+			t.Fatalf("%q: %v", name, err)
+		}
+	}
+	d, ok, _ := e.r.Org(context.Background(), root, id)
+	if !ok || len(d.Workspaces) != 2 || d.Workspaces[1].ID != wsID || !d.Workspaces[0].KBEnabled {
+		t.Fatalf("org = %+v", d)
+	}
+	// One row per dispatched create, the repeat included (as org.CreateOrg).
+	if n := e.audits(org.AuditWorkspaceCreated); n != 2 {
+		t.Fatalf("audit rows = %d", n)
+	}
+	// Someone without a role on the organization is refused as not found.
+	u := e.addUser("outsider")
+	_, err = e.dispatch(org.CmdCreateWorkspace, map[string]string{"orgId": id, "workspaceId": uuid.NewV7().String(), "name": "Mine"}, u)
+	var pe *pipeline.Error
+	if !errors.As(err, &pe) || pe.Code != pipeline.CodeNotFound {
+		t.Fatalf("outsider: %v", err)
+	}
+}

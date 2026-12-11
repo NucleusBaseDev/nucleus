@@ -1023,8 +1023,9 @@ test.describe('name fields stop at 50', () => {
     await exercise(page, rename, page.getByTestId('tree-error'), NAME_COPY)
     const folder = uniq('Capped').padEnd(50, 'f')
     await rename.fill(folder)
-    // Blur keeps a valid name.
+    // Blur keeps a valid name. (The card opens the workspace switcher: close it.)
     await rail.getByTestId('workspace-card').click()
+    await page.keyboard.press('Escape')
     await expect(row(page, folder)).toBeVisible()
     await expect(page.getByTestId('tree-error')).toHaveCount(0)
     await expect

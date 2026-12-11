@@ -42,7 +42,7 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
   const { projects } = useOrgProjects(orgId, org.data?.workspaces ?? NO_WORKSPACES)
   const projectWs = prefix ? projects.find((p) => p.keyPrefix === prefix)?.workspaceId : undefined
   // Or the workspace an activity feed names.
-  const routeWs = useRouterState({ select: (s) => (s.location.pathname.match(/\/w\/([^/]+)\//) ?? [])[1] })
+  const routeWs = useRouterState({ select: (s) => (s.location.pathname.match(/\/w\/([^/]+)(?:\/|$)/) ?? [])[1] })
   const ws = org.data?.workspaces.find((w) => w.id === (routeWs ?? pageWs ?? projectWs)) ?? org.data?.workspaces[0]
   useIssueAnnouncements(orgId)
   const ctx = useMemo(() => (org.data && ws ? { orgId, org: org.data, ws } : null), [orgId, org.data, ws])

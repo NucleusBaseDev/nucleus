@@ -23,6 +23,7 @@ import { SettingsFrame } from './features/settings/SettingsFrame'
 import { AccessibilityScreen } from './features/settings/AccessibilityScreen'
 import { TokensScreen } from './features/settings/TokensScreen'
 import { PasswordScreen } from './features/settings/PasswordScreen'
+import { WorkspaceHome } from './features/kb/WorkspaceMenu'
 import { LevelSettingsScreen } from './features/settings/LevelSettingsScreen'
 import type { SettingLevel } from './data/settings'
 import { LoadError } from './ui/LoadError'
@@ -270,6 +271,15 @@ const issueRoute = createRoute({
 })
 
 // A workspace's activity feed (FR-70).
+// /o/<orgId>/w/<wsId>: a workspace's home, where the workspace switcher lands (FEN-44).
+const workspaceRoute = createRoute({
+  getParentRoute: () => orgRoute,
+  path: 'w/$wsId',
+  component: function WorkspaceRoute() {
+    return <WorkspaceHome landing={<KbLanding />} />
+  },
+})
+
 const activityRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: 'w/$wsId/activity',
@@ -289,7 +299,7 @@ const routeTree = rootRoute.addChildren([
     accessibilityRoute,
     levelSettingsRoute,
     passwordRoute,
-    orgRoute.addChildren([orgIndexRoute, pageRoute, projectRoute, issueRoute, activityRoute]),
+    orgRoute.addChildren([orgIndexRoute, workspaceRoute, pageRoute, projectRoute, issueRoute, activityRoute]),
   ]),
 ])
 

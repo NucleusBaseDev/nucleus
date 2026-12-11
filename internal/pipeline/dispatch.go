@@ -297,10 +297,38 @@ func (d *Dispatcher) dispatchOnce(ctx context.Context, env Envelope, e *entry, c
 		return nil, false, err
 	}
 	committed = true
+	if file.Kind == FileOrg {
+		d.auditOrgCommand(ctx, call)
+	}
 	if d.hooks.Committed != nil {
 		d.hooks.Committed.Committed(ctx, call)
 	}
 	return out, false, nil
+}
+
+// auditOrgCommand writes the audit row of an org-file command that declares
+// one (creating or deleting a container). audit_log lives in instance.db, so
+// it is written in its own transaction after the org file commits; a failure
+// is logged, since the command has already happened.
+func (d *Dispatcher) auditOrgCommand(ctx context.Context, c *Call) {
+	kind := c.Command.Audit()
+	if kind == "" {
+		return
+	}
+	err := func() error {
+		tx, err := d.store.Begin(ctx, InstanceFile())
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		if err := d.hooks.Auditor.Record(ctx, tx, c, kind); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}()
+	if err != nil {
+		d.log.Error("audit row of an org command not written", "command", c.Name, "commandId", c.CommandID, "kind", kind, "err", err)
+	}
 }
 
 func (d *Dispatcher) authorize(actor access.Actor, e *entry, target access.Target, cmd Command) error {

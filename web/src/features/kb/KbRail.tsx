@@ -17,6 +17,7 @@ import { ActivityNav } from '../activity/ActivityNav'
 import { ProjectDropdown } from '../issues/ProjectDropdown'
 import { useKbActions, useKbContext } from './context'
 import { KbTree } from './KbTree'
+import { WorkspaceMenu } from './WorkspaceMenu'
 import { updateTreeUi, useTreeUi } from './treeUi'
 
 /** The floating rail (DESIGN Frame & navigation): left-aligned lockup, org dropdown below it, workspace card, Knowledge with the tree, footer. */
@@ -42,19 +43,7 @@ export function KbRail() {
         <OrgPill orgId={orgId} name={org.name} />
       </div>
 
-      <div className="ws-card" data-testid="workspace-card">
-        <span className="ws-logo" aria-hidden="true">
-          {[...ws.name.trim()][0]?.toUpperCase() ?? 'W'}
-        </span>
-        <span className="ws-text">
-          <span className="ws-name" data-testid="workspace-name">
-            {ws.name}
-          </span>
-          <span className="ws-meta">
-            {pages} {pages === 1 ? 'page' : 'pages'}
-          </span>
-        </span>
-      </div>
+      <WorkspaceMenu pages={pages} />
 
       <ProjectDropdown />
 

@@ -22,6 +22,8 @@ func init() {
 	// they are Admin on the KindOrgCreation target.
 	pipeline.Register(CmdCreateOrg, access.RoleAdmin, createOrg)
 	pipeline.Register(CmdSetOrgMode, access.RoleAdmin, setOrgMode)
+	// Organization admins add workspaces (FR-14); API only, no MCP tool.
+	pipeline.Register(CmdCreateWorkspace, access.RoleAdmin, createWorkspace)
 	// Any signed-in user, on their own tokens; never an agent (UserOnly).
 	pipeline.Register(CmdCreateAccessToken, access.RoleNone, createAccessToken)
 	pipeline.Register(CmdRevokeAccessToken, access.RoleNone, revokeAccessToken)
@@ -466,4 +468,81 @@ func setOrgMode(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetOrgMo
 		return nil, pipeline.Errorf(pipeline.CodeNotFound, "organization not found")
 	}
 	return map[string]string{"orgId": c.OrgID, "mode": c.Mode}, nil
+}
+
+// ---- org.CreateWorkspace ----------------------------------------------------
+
+// CreateWorkspace adds a workspace to an organization (FR-14), with its KB
+// and Home folder. The KB inherits kb_enabled from the cascade (off unless
+// the organization or instance sets it on). Names follow the organization
+// name rules and are unique in the organization, case ignored.
+type CreateWorkspace struct {
+	OrgID       string `json:"orgId"`
+	WorkspaceID string `json:"workspaceId"`
+	Name        string `json:"name"`
+}
+
+func (c *CreateWorkspace) File() pipeline.FileRef { return pipeline.OrgFile(c.OrgID) }
+func (c *CreateWorkspace) Target() access.Target {
+	return access.Target{Kind: "org", ID: c.OrgID, OrgID: c.OrgID}
+}
+func (c *CreateWorkspace) Action() string { return CmdCreateWorkspace }
+func (c *CreateWorkspace) Affects(pipeline.Tx) ([]pipeline.ItemRef, error) {
+	return []pipeline.ItemRef{{Kind: "org", ID: c.OrgID}}, nil
+}
+func (c *CreateWorkspace) MutatesItem() bool               { return true }
+func (c *CreateWorkspace) History() pipeline.HistoryPolicy { return pipeline.HistoryNone }
+func (c *CreateWorkspace) Inverse() *pipeline.Inverse      { return nil }
+func (c *CreateWorkspace) Audit() string                   { return AuditWorkspaceCreated }
+func (c *CreateWorkspace) AuditDetails() map[string]any {
+	return map[string]any{"orgId": c.OrgID, "workspaceId": c.WorkspaceID, "name": strings.TrimSpace(c.Name)}
+}
+
+func createWorkspace(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateWorkspace) (any, error) {
+	if !isUUIDv7(c.WorkspaceID) {
+		return nil, invalid("workspace_id", "workspaceId must be a lowercase UUIDv7")
+	}
+	name := strings.TrimSpace(c.Name)
+	switch n := utf8.RuneCountInString(name); {
+	case n == 0:
+		return nil, invalid("name_empty", "workspace name is empty")
+	case n > maxOrgNameLen:
+		return nil, invalid("name_long", "workspace name is over %d characters", maxOrgNameLen)
+	}
+	f := orgFilePort(tx)
+	if reg, err := f.Registered(ctx); err != nil {
+		return nil, err
+	} else if !reg {
+		return nil, pipeline.Errorf(pipeline.CodeNotFound, "organization not found")
+	}
+	ws, err := f.Workspaces(ctx)
+	if err != nil {
+		return nil, err
+	}
+	fold := strings.ToLower(name)
+	for _, w := range ws {
+		if w.ID == c.WorkspaceID {
+			return w, nil // AD-13: a create whose id exists returns it
+		}
+		if strings.ToLower(w.Name) == fold {
+			return nil, invalid("name_taken", "a workspace with that name already exists")
+		}
+	}
+	w := Workspace{
+		ID: c.WorkspaceID, Name: name, KBID: uuid.NewV7().String(), HomeFolderID: uuid.NewV7().String(),
+		CreatedBy: a.UserID, CreatedAt: now(),
+	}
+	if err := f.InsertWorkspace(ctx, w); err != nil {
+		return nil, err
+	}
+	// The result carries the KB switch as the cascade resolved it.
+	if ws, err = f.Workspaces(ctx); err != nil {
+		return nil, err
+	}
+	for _, x := range ws {
+		if x.ID == w.ID {
+			return x, nil
+		}
+	}
+	return w, nil
 }

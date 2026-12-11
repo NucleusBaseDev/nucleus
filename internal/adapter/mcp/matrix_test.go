@@ -495,6 +495,9 @@ func commandCases() map[string]cmdCase {
 
 		// The organization and its grants.
 		org.CmdSetOrgMode: {on: onOrg, p: func(f *fixture, _ *actor) map[string]any { return orgPayload(f, map[string]any{"mode": "team"}) }},
+		org.CmdCreateWorkspace: {on: onOrg, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"workspaceId": uuid.NewV7().String(), "name": f.uniq("Space ")})
+		}},
 		org.CmdGrantRole: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"userId": f.victim, "resourceKind": "project", "resourceId": f.project, "role": "read_only"})
 		}},

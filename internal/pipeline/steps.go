@@ -111,7 +111,9 @@ type Derived interface {
 	Update(ctx context.Context, tx Tx, c *Call, items []ItemRef) error
 }
 
-// Auditor writes the audit row of an instance command that declares one.
+// Auditor writes the audit row of a command that declares one: an instance
+// command's in its own transaction, an org command's in an instance.db
+// transaction after the org file commits.
 type Auditor interface {
 	Record(ctx context.Context, tx Tx, c *Call, kind string) error
 }

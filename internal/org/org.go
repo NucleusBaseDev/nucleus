@@ -23,6 +23,7 @@ const (
 	CmdSignOut          = "org.SignOut"
 	CmdCreateOrg        = "org.CreateOrg"
 	CmdSetOrgMode       = "org.SetOrgMode"
+	CmdCreateWorkspace  = "org.CreateWorkspace"
 	// CmdRecordSignInLimited audits a sign-in the rate limiter refused.
 	CmdRecordSignInLimited = "org.RecordSignInLimited"
 	CmdRecordLocalUnlock   = "org.RecordLocalUnlock"
@@ -51,6 +52,7 @@ const (
 	AuditOrgCreatorGranted = "create_org_granted"
 	AuditOrgCreatorRevoked = "create_org_revoked"
 	AuditRootOrgAccess     = "root_org_access"
+	AuditWorkspaceCreated  = "workspace_created"
 )
 
 // Session lifetimes (AD-33): 30 days from sign-in at most, and 14 days idle.
