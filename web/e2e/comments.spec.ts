@@ -102,6 +102,9 @@ test('comments and activity on an issue', async ({ page, browser, freshRoot }) =
   const trashMine = () => timeline.getByTestId('comment').filter({ hasText: 'Thanks, that helps.' }).getByRole('button', { name: /Trash comment/ }).click()
   await trashMine()
   await expect(timeline.getByTestId('comment')).toHaveCount(1)
+  // Undo stays past the timeline's re-read delay (400 ms) after the write's
+  // own revision (FEN-121).
+  await page.waitForTimeout(1500)
   await timeline.getByTestId('comment-undo').click()
   await expect(page.getByTestId('announcer')).toHaveText('Comment restored')
   await expect(timeline.getByTestId('comment')).toHaveCount(2)

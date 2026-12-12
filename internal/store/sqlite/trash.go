@@ -103,6 +103,7 @@ var projectPurge = []string{
 	`DELETE FROM issue_label WHERE org_id = ?1 AND issue_id IN (SELECT issue_id FROM issue WHERE project_id = ?2)`,
 	`DELETE FROM comment WHERE org_id = ?1 AND issue_id IN (SELECT issue_id FROM issue WHERE project_id = ?2)`,
 	`DELETE FROM issue_attr WHERE org_id = ?1 AND issue_id IN (SELECT issue_id FROM issue WHERE project_id = ?2)`,
+	`DELETE FROM search_block WHERE org_id = ?1 AND item_kind = 'issue' AND item_id IN (SELECT issue_id FROM issue WHERE project_id = ?2)`,
 	`DELETE FROM issue WHERE org_id = ?1 AND project_id = ?2`,
 	`DELETE FROM label WHERE org_id = ?1 AND project_id = ?2`,
 	`DELETE FROM status WHERE org_id = ?1 AND project_id = ?2`,
@@ -127,6 +128,7 @@ var workspacePurge = []string{
 	`DELETE FROM issue_attr WHERE org_id = ?1 AND attr_id IN
 	   (SELECT attr_id FROM attribute_def WHERE level = 'workspace' AND scope_id = ?2)`,
 	`DELETE FROM attribute_def WHERE org_id = ?1 AND level = 'workspace' AND scope_id = ?2`,
+	`DELETE FROM search_block WHERE org_id = ?1 AND item_kind = 'page' AND item_id IN (SELECT page_id FROM page WHERE workspace_id = ?2)`,
 	`DELETE FROM page WHERE org_id = ?1 AND workspace_id = ?2`,
 	`DELETE FROM folder WHERE org_id = ?1 AND kb_id IN (SELECT kb_id FROM kb WHERE workspace_id = ?2)`,
 	`DELETE FROM kb WHERE org_id = ?1 AND workspace_id = ?2`,

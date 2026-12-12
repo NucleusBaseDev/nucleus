@@ -223,7 +223,7 @@ Behavioral rules. Visual specs live in `DESIGN.md` → Components under the same
 | Component | Behavioral rules |
 |---|---|
 | Command palette | One mixed list of results and commands by default; typing `>` as the first character filters to commands only. Enter runs/opens the highlighted row; Esc closes. Create page / issue, switch workspace, toggle content box, open settings, safe mode, undo last action, show shortcuts are commands (FR-54). |
-| Search | Results as you type (NFR-4); filters for workspace, project, pages/issues (FR-53); issue keys match directly (FR-52). Scope is the current organization. |
+| Search | Results as you type (NFR-4); filters for workspace, project, pages/issues (FR-53); issue keys match directly (FR-52). Scope is the current organization. Built (FEN-78): `/o/{org}/search`, from Search in the rail (before Activity; on phone, in the navigation sheet, since the tab bar is not built). The field has focus on arrival; results follow typing after a 120 ms pause and the URL keeps the query and filters. Filters: Workspaces and Projects (filter pickers, several at once) and a Type menu (Pages and issues · Pages · Issues), with Clear filters. Rows: type icon, the key and title, "Issue · {workspace} · {project}" or "Page · {workspace} · {folder}", then the matching text with the words marked. ↓ from the field moves into the results, ↑/↓ between them (↑ from the first returns to the field), Enter opens. The count ("3 results", "No matches.") is announced politely once results settle. Empty field: "Type to search titles and text."; a failure: "Search failed." with Retry. |
 
 ### Settings & account
 

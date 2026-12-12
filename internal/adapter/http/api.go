@@ -26,6 +26,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/links"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/search"
 	"github.com/NucleusBaseDev/nucleus/internal/settings"
 )
 
@@ -54,6 +55,7 @@ type api struct {
 	kb       *kb.Reader
 	issues   *issues.Reader
 	links    *links.Reader
+	search   *search.Reader
 	history  *history.Reader
 	settings *settings.Reader
 	cascade  *settings.CascadeReader
@@ -116,6 +118,7 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 		get(mux, "/api/v1/o/{orgId}/pages/{pageId}/backlinks", a.withSession(a.getBacklinks))
 		get(mux, "/api/v1/o/{orgId}/issues/{issueId}/links", a.withSession(a.getIssueLinks))
 		get(mux, "/api/v1/o/{orgId}/titles", a.withSession(a.getTitles))
+		get(mux, "/api/v1/o/{orgId}/search", a.withSession(a.getSearch))
 	}
 	if a.history != nil {
 		for _, kind := range []string{history.ItemPage, history.ItemIssue} {
@@ -607,6 +610,19 @@ func (a *api) getTitles(w nethttp.ResponseWriter, r *nethttp.Request, s requestS
 		return
 	}
 	writeJSON(w, nethttp.StatusOK, t)
+}
+
+// getSearch serves a search of the organization (FR-52, FR-53): q, and the
+// repeatable filters workspace and project, and kind (page or issue).
+func (a *api) getSearch(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	q := r.URL.Query()
+	res, err := a.search.Search(r.Context(), s.info.Actor(), r.PathValue("orgId"), search.Input{
+		Q: q.Get("q"), WorkspaceIDs: q["workspace"], ProjectIDs: q["project"], Kind: q.Get("kind")})
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, res)
 }
 
 // getVersions serves one page of an item's versions, newest first.

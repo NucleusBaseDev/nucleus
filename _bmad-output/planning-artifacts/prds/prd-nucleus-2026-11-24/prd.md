@@ -537,6 +537,8 @@ A user can search the pages and issues of the current organization, matching tit
 #### FR-53: Search filters
 A user can restrict a search to chosen workspaces or projects, and to pages or issues only.
 
+- Built (BEN-51, FEN-78): one full-text index per organization file holds each page's and issue's title and the text of each block (page text, issue descriptions; not comments). Every word must match and the last one matches as the start of a word, so results follow typing. Title matches rank above text matches, and an issue key (`PREFIX-N`, any case) finds its issue first. Trashed items and pages of a workspace whose KB is off are left out. Each result has its kind, title, key, workspace, project or folder and the matching text with the words marked; at most 20 come back, only what the reader can open. HTTP `GET /api/v1/o/{orgId}/search?q=` with repeatable `workspace` and `project` and `kind=page|issue`; MCP `search` with the same filters. The Search screen (`/o/{org}/search`, Search in the rail) shows them as you type. In a big organization (10,000 pages, 50,000 issues) a search takes 57 ms at the median and 97 ms at p95 on a developer machine; a query matching more than 20,000 index rows ranks the best 300 title matches and the newest 2,000 text matches, unless a filter needs them all.
+
 #### FR-54: Cmd-K palette *(Should)*
 A user can open the palette with Cmd-K (Ctrl-K on other platforms) and, from the keyboard alone, jump to any item, search, create a page or an issue, and run commands such as switching workspace, toggling the content box, and opening settings.
 

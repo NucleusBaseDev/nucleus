@@ -31,6 +31,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/links"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/search"
 	"github.com/NucleusBaseDev/nucleus/internal/settings"
 	"github.com/NucleusBaseDev/nucleus/internal/sideeffect"
 	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite"
@@ -333,6 +334,7 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 	issuesReader := issues.NewReader(sqlite.NewIssuesStore(store))
 	kbReader := kb.NewReader(sqlite.NewKBStore(store))
 	linksReader := links.NewReader(sqlite.NewLinksStore(store))
+	searchReader := search.NewReader(sqlite.NewSearchStore(store))
 	limit := httpadapter.NewSignInLimiter()
 	control, err := startControl(cfg.dataDir, d, limit, log)
 	if err != nil {
@@ -347,11 +349,12 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 		KB:       kbReader,
 		Issues:   issuesReader,
 		Links:    linksReader,
+		Search:   searchReader,
 		History:  historyReader,
 		Settings: settings.NewReader(settingsStore),
 		Cascade:  settings.NewCascadeReader(settingsStore),
 		MCP: mcpadapter.New(mcpadapter.Config{
-			Logger: log, Dispatcher: d, Org: orgReader, KB: kbReader, Issues: issuesReader, Links: linksReader,
+			Logger: log, Dispatcher: d, Org: orgReader, KB: kbReader, Issues: issuesReader, Links: linksReader, Search: searchReader,
 			History: historyReader, Settings: settings.NewCascadeReader(settingsStore), Used: sink, Version: version, Origin: httpadapter.RequestOrigin,
 		}),
 		TrustedProxies: cfg.trustedProxies,

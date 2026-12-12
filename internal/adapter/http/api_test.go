@@ -24,6 +24,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/links"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/search"
 	"github.com/NucleusBaseDev/nucleus/internal/settings"
 	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite"
 )
@@ -85,6 +86,7 @@ func newServerWith(t *testing.T, envPassword string, adjust func(*Config)) *serv
 		KB:       kb.NewReader(sqlite.NewKBStore(m)),
 		Issues:   issues.NewReader(sqlite.NewIssuesStore(m)),
 		Links:    links.NewReader(sqlite.NewLinksStore(m)),
+		Search:   search.NewReader(sqlite.NewSearchStore(m)),
 		History:  history.NewReader(sqlite.NewHistoryStore(m)),
 		Settings: settings.NewReader(sqlite.NewSettingsStore(m)),
 		Now:      func() time.Time { return s.clock },

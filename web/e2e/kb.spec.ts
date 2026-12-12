@@ -124,13 +124,16 @@ test.describe('KB folders and pages', () => {
     test.skip(isPhone(page), 'drag is mouse-only; the phone uses Move to…')
     const org = await firstOrg(page.request)
     const outer = uniq('DragOuter')
-    const target = uniq('DragTarget')
+    // One tag for the source and the target, so they sort side by side
+    // however many folders earlier runs left (FEN-73).
+    const tag = uniq('Drag')
+    const target = `${tag} 2 target`
     const child = uniq('DragChild')
     const outerId = await createFolder(page.request, org, outer)
     const targetId = await createFolder(page.request, org, target)
     await createFolder(page.request, org, child, outerId)
-    // The page starts in a folder sorted next to the target, so both are on screen.
-    const src = await createFolder(page.request, org, uniq('DragSource'))
+    // The page starts in the folder sorted just before the target, so both are on screen.
+    const src = await createFolder(page.request, org, `${tag} 1 source`)
     const moved = uniq('Dragged')
     const pid = await createPage(page.request, org, { name: moved, folderId: src })
     await openPage(page, org, pid)
@@ -155,6 +158,8 @@ test.describe('KB folders and pages', () => {
     // Into its own child: refused in place (no drop line, nothing sent), tree unchanged.
     await row(page, outer).click()
     await expect(row(page, child)).toBeVisible()
+    // Away from the tree's edges, where a drag scrolls it under the pointer.
+    await row(page, outer).evaluate((el) => el.scrollIntoView({ block: 'center' }))
     const moves: string[] = []
     page.on('request', (r) => r.url().endsWith('/kb.MoveFolder') && moves.push(r.url()))
     await drag(outer, child, false)

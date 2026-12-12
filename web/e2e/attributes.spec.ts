@@ -23,7 +23,12 @@ async function signInAs(browser: Browser, base: string, username: string): Promi
 }
 
 /** A date `days` from today, YYYY-MM-DD (UTC; far enough from today to be safe in any zone). */
-const dayFromNow = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+// The local date, as the browser shows it (it shares the runner's time zone); not UTC (FEN-122).
+const dayFromNow = (days: number) => {
+  const d = new Date()
+  d.setDate(d.getDate() + days)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 const rowOf = (page: Page, title: string) => page.getByTestId('issue-row').filter({ hasText: title })
 
