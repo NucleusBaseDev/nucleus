@@ -15,6 +15,16 @@ const listeners = new Set<() => void>()
 let seq = 0
 let snapshot: BoundCommand[] = []
 let installed = false
+// The user's Single-key shortcuts switch (FEN-80): off, character keys do nothing; arrows and ⌘ shortcuts stay.
+let singleKeys = true
+
+/** Follows the user's switch; the palette still runs every command. */
+export function setSingleKeyShortcuts(on: boolean) {
+  singleKeys = on
+}
+
+/** A character key (a letter, `[`, `?`): what the switch turns off (WCAG 2.1.4). */
+export const isCharacterKey = (key: string) => [...key].length === 1
 
 function changed() {
   // Newest first: the screen bound last (the one on top) wins a shared key.
@@ -26,7 +36,9 @@ function onKey(e: KeyboardEvent) {
   if (e.defaultPrevented) return
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
   const candidates = snapshot.filter((c) => c.def.keys?.includes(key))
-  if (!candidates.length || !shortcutAllowed(e) || e.shiftKey) return
+  // `?` is typed with Shift on most layouts; any other key with Shift is not a shortcut.
+  if (!candidates.length || !shortcutAllowed(e) || (e.shiftKey && key !== '?')) return
+  if (!singleKeys && isCharacterKey(key)) return
   for (const c of candidates) {
     // The panel keys rest in edit mode, and a held key toggles once.
     if (c.def.restsInEdit && (panelShortcutsHeld() || e.repeat)) {

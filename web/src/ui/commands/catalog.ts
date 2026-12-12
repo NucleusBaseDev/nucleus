@@ -24,7 +24,7 @@ export type CommandDef = {
 
 export const CATALOG = {
   'palette.open': { title: 'Open the command palette', group: 'Anywhere', chord: 'mod+k' },
-  'shortcuts.show': { title: 'Show shortcuts', group: 'Anywhere', palette: true },
+  'shortcuts.show': { title: 'Show shortcuts', group: 'Anywhere', keys: ['?'], palette: true },
   'page.new': { title: 'New page', group: 'Anywhere', palette: true },
   'issue.new': { title: 'New issue', group: 'Anywhere', palette: true },
   'settings.open': { title: 'Open settings', group: 'Anywhere', palette: true },

@@ -94,6 +94,7 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 	get(mux, "/api/v1/orgs/{orgId}", a.withSession(a.getOrg))
 	if a.settings != nil {
 		get(mux, "/api/v1/settings/pointer-focus", a.withSession(a.getPointerFocus))
+		get(mux, "/api/v1/settings/single-key-shortcuts", a.withSession(a.getSingleKeyShortcuts))
 	}
 	if a.cascade != nil {
 		get(mux, "/api/v1/settings", a.withSession(a.getSettings))

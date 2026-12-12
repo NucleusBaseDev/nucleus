@@ -1,9 +1,10 @@
 import { act, cleanup, fireEvent, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { holdPanelShortcuts } from '../shortcuts'
-import { boundCommands, useBoundCommands, useCommands, useDynamicCommands } from './registry'
+import { boundCommands, setSingleKeyShortcuts, useBoundCommands, useCommands, useDynamicCommands } from './registry'
 
 afterEach(() => {
+  setSingleKeyShortcuts(true)
   cleanup()
   document.body.innerHTML = ''
 })
@@ -99,4 +100,40 @@ it('adds run-time commands and re-reads them when their titles change', () => {
   expect(seen.result.current.map((c) => c.title)).toEqual(['Switch to Design'])
   seen.result.current[0].run()
   expect(go).toHaveBeenCalledTimes(1)
+})
+
+it('opens the shortcut list with ?, typed with Shift, but not while typing', () => {
+  const show = vi.fn()
+  renderHook(() => useCommands({ 'shortcuts.show': show }))
+  press('?', { shiftKey: true })
+  expect(show).toHaveBeenCalledTimes(1)
+  const field = document.body.appendChild(document.createElement('textarea'))
+  press('?', { shiftKey: true }, field)
+  expect(show).toHaveBeenCalledTimes(1)
+})
+
+it('turns character keys off with the switch, keeping arrows and the palette', () => {
+  const next = vi.fn()
+  const show = vi.fn()
+  const nav = vi.fn()
+  renderHook(() => useCommands({ 'list.next': next, 'shortcuts.show': show, 'nav.toggle': nav }))
+  setSingleKeyShortcuts(false)
+  const j = new KeyboardEvent('keydown', { key: 'j', bubbles: true, cancelable: true })
+  document.body.dispatchEvent(j)
+  press('?', { shiftKey: true })
+  press('[')
+  expect(next).not.toHaveBeenCalled()
+  expect(show).not.toHaveBeenCalled()
+  expect(nav).not.toHaveBeenCalled()
+  expect(j.defaultPrevented).toBe(false)
+  // Arrows are not character keys; the palette still runs every command.
+  press('ArrowDown')
+  expect(next).toHaveBeenCalledTimes(1)
+  boundCommands()
+    .find((c) => c.id === 'nav.toggle')!
+    .run()
+  expect(nav).toHaveBeenCalledTimes(1)
+  setSingleKeyShortcuts(true)
+  press('j')
+  expect(next).toHaveBeenCalledTimes(2)
 })
