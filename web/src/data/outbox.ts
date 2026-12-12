@@ -37,7 +37,7 @@ export interface OutboxEntry {
   create?: boolean
   state: EntryState
   /** Client-only notes about the command (never sent). */
-  meta?: { autoName?: boolean; renames?: number }
+  meta?: { autoName?: boolean; renames?: number; todayDate?: string; todayWorkspaceId?: string }
   /** The rows it replaced optimistically, for rollback. */
   prev?: unknown
   error?: { code: ErrorCode; message: string; details?: Record<string, unknown> }

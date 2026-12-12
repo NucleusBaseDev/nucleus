@@ -144,7 +144,7 @@ func newEnvWith(t *testing.T, o options) *env {
 	w := &countingWriter{Manager: m}
 	e := &env{t: t, dir: dir, m: m, d: d, org: org.NewReader(st), logs: logs, w: w,
 		sink: sideeffect.New(w, log), clock: time.Now().UTC(), setup: setup}
-	iss := issues.NewReader(sqlite.NewIssuesStore(m))
+	iss := issues.NewReader(sqlite.NewIssuesStore(m), settings.NewReader(sqlite.NewSettingsStore(m)))
 	if o.noIssues {
 		iss = nil
 	}

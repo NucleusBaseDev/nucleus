@@ -84,7 +84,7 @@ func newServerWith(t *testing.T, envPassword string, adjust func(*Config)) *serv
 	cfg := Config{
 		Logger: log, Static: testStatic, Dispatcher: d, Org: org.NewReader(st), Seen: s.seen,
 		KB:       kb.NewReader(sqlite.NewKBStore(m)),
-		Issues:   issues.NewReader(sqlite.NewIssuesStore(m)),
+		Issues:   issues.NewReader(sqlite.NewIssuesStore(m), settings.NewReader(sqlite.NewSettingsStore(m))),
 		Links:    links.NewReader(sqlite.NewLinksStore(m)),
 		Search:   search.NewReader(sqlite.NewSearchStore(m)),
 		History:  history.NewReader(sqlite.NewHistoryStore(m)),

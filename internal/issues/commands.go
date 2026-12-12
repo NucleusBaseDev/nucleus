@@ -439,6 +439,8 @@ type CreateIssue struct {
 	// Parent makes the new issue a sub-issue of an issue of the project,
 	// named by key or id (FR-42), checked as issues.SetParent checks it.
 	Parent string `json:"parent,omitempty"`
+	// Today creates an issue assigned to the actor and due on their current calendar date.
+	Today bool `json:"today,omitempty"`
 
 	json preparedJSON
 }
@@ -553,6 +555,35 @@ func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateI
 	i := Issue{
 		ID: c.IssueID, ProjectID: pr.ID, Number: number, Title: title, StatusID: status.ID, TypeID: typeID,
 		Priority: priority, ParentID: parentID, CreatedBy: a.UserID, CreatedAt: t, UpdatedAt: t,
+	}
+	// The creator is eligible only if they are a current project member.
+	// This includes an agent's token owner, and excludes root.
+	if solo, err := p.SoloMode(ctx); err != nil {
+		return nil, err
+	} else if (solo || c.Today) && !a.Root {
+		members, err := p.ProjectMembers(ctx, pr.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, member := range members {
+			if member.UserID == a.UserID {
+				i.AssigneeID = a.UserID
+				break
+			}
+		}
+	}
+	if c.Today {
+		if i.AssigneeID == "" {
+			return nil, invalid("assignee", "creator is not a project member")
+		}
+		zone, err := p.UserTimeZone(ctx, a.UserID)
+		if err != nil {
+			return nil, err
+		}
+		i.DueDate, err = calendarDate(t, zone)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if status.Category == CategoryDone {
 		i.DoneAt = &t

@@ -72,16 +72,37 @@ describe('guards', () => {
         workspaces: [{ id: 'w', name: "Vipin's space", kbEnabled: true, kbId: 'k', homeFolderId: 'h' }],
       }),
     [`/api/v1/o/${ORG}/w/w/tree`]: () => Response.json(tree),
+    [`/api/v1/o/${ORG}/today?workspaceId=w`]: () => Response.json({ today: '2026-12-12', timeZone: 'UTC', utcFallback: true, items: [] }),
   })
   const home = { id: 'h', workspaceId: 'w', parentId: null, name: 'Home', isHome: true, revision: 1, createdBy: 'r', createdAt: 'x', updatedAt: 'x' }
 
-  it('lands on the first organization: an empty KB offers New page', async () => {
+  it('lands on Today in the first organization', async () => {
     serve(orgRoutes({ workspaceId: 'w', homeFolderId: 'h', folders: [home], pages: [] }))
     renderAt('/')
-    expect(await screen.findByRole('heading', { name: 'Home is empty' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'New page' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Today' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'All clear.' })).toBeTruthy()
     expect(screen.getByRole('navigation', { name: 'Workspace' })).toBeTruthy()
     expect(screen.getByTestId('workspace-name').textContent).toBe("Vipin's space")
+  })
+
+  it('shows overdue counts and lets a project group collapse and reopen', async () => {
+    const project = { id: 'p', workspaceId: 'w', name: 'Build', keyPrefix: 'BLD', revision: 1, createdBy: 'r', createdAt: 'x', updatedAt: 'x', openCount: 1 }
+    const status = { id: 'todo', projectId: 'p', name: 'Todo', category: 'unstarted', rank: 'a' }
+    const issue = { id: 'i', projectId: 'p', number: 1, key: 'BLD-1', title: 'Late issue', statusId: 'todo', typeId: 'task', priority: 'none', assigneeId: 'r', dueDate: '2026-12-11', labelIds: [], revision: 1, contentRevision: 1, createdBy: 'r', createdAt: 'x', updatedAt: 'x', statusChangedAt: null, doneAt: null }
+    serve({ ...orgRoutes({ workspaceId: 'w', homeFolderId: 'h', folders: [home], pages: [] }),
+      [`/api/v1/o/${ORG}/today?workspaceId=w`]: () => Response.json({ today: '2026-12-12', timeZone: 'UTC', utcFallback: true, items: [{ workspace: { id: 'w', name: "Vipin's space" }, project, statuses: [status], issue }] }),
+      [`/api/v1/o/${ORG}/w/w/projects`]: () => Response.json({ projects: [project] }),
+    })
+    renderAt(`/o/${ORG}`)
+    expect(await screen.findByText('Late issue')).toBeTruthy()
+    expect(screen.getByText(/2026-12-12 \(UTC\)/)).toBeTruthy()
+    const group = screen.getByRole('button', { name: /Build/ })
+    expect(group.textContent).toContain('1 overdue')
+    expect(screen.getByText('Overdue · 2026-12-11')).toBeTruthy()
+    fireEvent.click(group)
+    expect(screen.queryByText('Late issue')).toBeNull()
+    fireEvent.keyDown(group, { key: 'ArrowRight' })
+    expect(screen.getByText('Late issue')).toBeTruthy()
   })
 
   it('opens the most recently updated page', async () => {
@@ -113,7 +134,7 @@ describe('guards', () => {
       }),
       [`/api/v1/o/${ORG}/pages/p-new`]: () => Response.json({ ...page('p-new', 'Newer', '2026-11-20T00:00:00.000000000Z'), content: { schemaVersion: 1, content: [] } }),
     })
-    renderAt(`/o/${ORG}`)
+    renderAt(`/o/${ORG}/w/w`)
     // The page opens read-only: its name is a heading, not a field.
     expect((await screen.findByTestId('page-title')).textContent).toBe('Newer')
     expect(screen.queryByRole('textbox', { name: 'Page name' })).toBeNull()
@@ -126,7 +147,7 @@ describe('guards', () => {
   it('redirects /editor into the organization', async () => {
     serve(orgRoutes({ workspaceId: 'w', homeFolderId: 'h', folders: [home], pages: [] }))
     renderAt('/editor')
-    expect(await screen.findByRole('heading', { name: 'Home is empty' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Today' })).toBeTruthy()
   })
 
   it('says not found for an organization that cannot be read', async () => {

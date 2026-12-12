@@ -30,7 +30,7 @@ import (
 func checkTools(t *testing.T, tools []*sdk.Tool) {
 	t.Helper()
 	read := []string{"org_list", "kb_list_folder", "kb_read_page", "kb_read_section", "kb_read_folder", "issue_list", "issue_get", "issue_list_linked_pages",
-		"issue_read_section", "activity_list", "skill_list", "skill_get", "settings_read", "issue_timeline", "attribute_list", "search"}
+		"issue_read_section", "activity_list", "skill_list", "skill_get", "settings_read", "issue_timeline", "issue_today", "attribute_list", "search"}
 	write := []string{"kb_create_folder", "kb_create_page", "kb_update_page", "kb_rename_folder", "kb_rename_page",
 		"kb_move_folder", "kb_move_page", "kb_set_folder_purpose", "kb_set_ai_tag", "kb_link_page", "kb_update_section",
 		"issue_update_section", "issue_check_criterion", "issue_create",

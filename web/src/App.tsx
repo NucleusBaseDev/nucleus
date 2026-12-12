@@ -7,6 +7,7 @@ import { useKb } from './data/kbHooks'
 import { usePointerFocus } from './data/preferences'
 import { createQueryClient, forgetSession, useSession } from './data/queries'
 import { createAppRouter } from './router'
+import { safeDestination } from './features/auth/destination'
 import { FocusDot } from './ui/FocusDot'
 import { Announcer } from './ui/Announcer'
 
@@ -17,7 +18,7 @@ export function App({ history, queryClient }: { history?: RouterHistory; queryCl
   useEffect(() => {
     onUnauthenticated(() => {
       forgetSession(qc)
-      if (router.state.location.pathname !== '/login') void router.navigate({ to: '/login' })
+      if (router.state.location.pathname !== '/login') void router.navigate({ to: '/login', search: { redirect: safeDestination(router.state.location.href) } })
     })
     return () => onUnauthenticated(undefined)
   }, [qc, router])

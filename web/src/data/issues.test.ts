@@ -233,6 +233,32 @@ describe('issues data layer', () => {
     expect(s.kb.queue.entries()).toHaveLength(0)
   })
 
+  it('keeps a Today create and a pending status change through a Today refresh', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    const id = s.issues.createIssue(ORG, P, 'Today issue', undefined, '2026-12-12', 'ws')
+    expect(row(s, id)).toMatchObject({ pending: true, assigneeId: 'u', dueDate: '2026-12-12' })
+    await tick()
+    expect(s.calls[0].payload).toMatchObject({ today: true })
+    expect(s.kb.queue.entries()[0].meta).toMatchObject({ todayDate: '2026-12-12', todayWorkspaceId: 'ws' })
+    s.calls[0].reject(new ApiError(400, 'validation', 'refused'))
+    await tick()
+    const failed = s.issues.failedFor(id)!
+    expect(row(s, id)).toMatchObject({ failed: expect.any(String), dueDate: '2026-12-12' })
+    s.issues.retry(failed.commandId)
+    await tick()
+    expect(s.calls[1].commandId).toBe(s.calls[0].commandId)
+    s.calls[1].resolve({ ...issueJSON(id, 1, 'Today issue'), assigneeId: 'u', dueDate: '2026-12-12' })
+    await tick()
+    s.issues.setStatus(ORG, id, 'st-done')
+    s.issues.applyToday(ORG, [{ workspace: { id: 'ws', name: 'Space' }, project, statuses, issue: { ...issueJSON(id, 1, 'Today issue'), assigneeId: 'u', dueDate: '2026-12-12' } }])
+    expect(row(s, id)?.statusId).toBe('st-done')
+    await tick()
+    s.calls[2].reject(new ApiError(400, 'validation', 'refused', { reason: 'status' }))
+    await tick()
+    expect(row(s, id)?.statusId).toBe('st-todo')
+  })
+
   it('adds a sub-issue under its parent at once and sends the parent (FR-42)', async () => {
     const s = setup()
     await s.kb.start('u')

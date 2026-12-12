@@ -53,17 +53,22 @@ test('switch and create workspaces from the workspace card', async ({ page, brow
   await expect(dialog.getByTestId('workspace-name-error')).toHaveCount(0)
   await dialog.getByTestId('create-workspace').click()
 
-  // The new workspace opens, KB off, and the card shows it.
-  await expect(page.getByTestId('workspace-home')).toContainText('Knowledge is off for Design')
-  await expect(page).toHaveURL(/\/w\/[0-9a-f-]+$/)
+  // The new workspace opens Today, even though its KB is off.
+  await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/\/w\/[0-9a-f-]+\/today$/)
+  const designWorkspace = new URL(page.url()).pathname.split('/')[4]
   const rail = await openRail(page)
   await expect(rail.getByTestId('workspace-name')).toHaveText('Design')
 
-  // The switcher lists both; switching back opens the first workspace's home.
+  // The workspace home remains reachable and reports its disabled KB.
+  await page.goto(`${base}/o/${orgId}/w/${designWorkspace}`)
+  await expect(page.getByTestId('workspace-home')).toContainText('Knowledge is off for Design')
+
+  // The switcher lists both; switching back opens the first workspace's Today.
   menu = await openSwitcher(page)
   await expect(menu.getByRole('menuitem', { name: 'Design' })).toHaveAttribute('aria-current', /^(true|page)$/)
   await menu.getByRole('menuitem', { name: 'Studio' }).click()
-  await expect(page).toHaveURL(new RegExp(`/w/${org.wsId}$|/page/`))
+  await expect(page).toHaveURL(new RegExp(`/w/${org.wsId}/today$`))
   await expect((await openRail(page)).getByTestId('workspace-name')).toHaveText('Studio')
 
   // An editor of the first workspace sees the switcher without "New workspace".

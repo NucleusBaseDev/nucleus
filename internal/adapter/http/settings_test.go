@@ -27,3 +27,18 @@ func TestPointerFocusRoutes(t *testing.T) {
 		t.Fatalf("own: %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestSeedTimeZone(t *testing.T) {
+	s := newServer(t, rootPassword)
+	c := s.client()
+	c.signIn(rootPassword)
+	if rec := c.cmd(settings.CmdSeedTimeZone, map[string]any{"timeZone": "Not/AZone"}); rec.Code != 400 {
+		t.Fatalf("invalid: %d %s", rec.Code, rec.Body)
+	}
+	if rec := c.cmd(settings.CmdSeedTimeZone, map[string]any{"timeZone": "Asia/Kolkata"}); rec.Code != 200 || !strings.Contains(rec.Body.String(), "Asia/Kolkata") {
+		t.Fatalf("first seed: %d %s", rec.Code, rec.Body)
+	}
+	if rec := c.cmd(settings.CmdSeedTimeZone, map[string]any{"timeZone": "America/New_York"}); rec.Code != 200 || !strings.Contains(rec.Body.String(), "Asia/Kolkata") {
+		t.Fatalf("second seed: %d %s", rec.Code, rec.Body)
+	}
+}

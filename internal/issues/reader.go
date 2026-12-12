@@ -6,6 +6,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/settings"
 )
 
 // Page sizes of the list queries (Conventions: Pagination).
@@ -18,11 +19,18 @@ const (
 // authorized with access (AD-4); a target the actor cannot read and a
 // missing one both read as not found.
 type Reader struct {
-	store Store
+	store       Store
+	preferences *settings.Reader
 }
 
 // NewReader returns a Reader over s.
-func NewReader(s Store) *Reader { return &Reader{store: s} }
+func NewReader(s Store, preferences ...*settings.Reader) *Reader {
+	r := &Reader{store: s}
+	if len(preferences) > 0 {
+		r.preferences = preferences[0]
+	}
+	return r
+}
 
 func badCursor() error { return invalid("cursor", "cursor is not one this list returned") }
 

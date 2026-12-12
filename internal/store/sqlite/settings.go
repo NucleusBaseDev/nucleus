@@ -29,9 +29,29 @@ func (p settingsWriter) SetUserBool(ctx context.Context, user, key string, value
 	return err
 }
 
+func (p settingsWriter) SeedUserTimeZone(ctx context.Context, user, zone string) (string, error) {
+	if _, err := p.q.ExecContext(ctx, `INSERT INTO user_time_zone (user_id, time_zone) VALUES (?, ?) ON CONFLICT (user_id) DO NOTHING`, user, zone); err != nil {
+		return "", err
+	}
+	var stored string
+	err := p.q.QueryRowContext(ctx, `SELECT time_zone FROM user_time_zone WHERE user_id = ?`, user).Scan(&stored)
+	return stored, err
+}
+
 type SettingsStore struct{ m *Manager }
 
 func NewSettingsStore(m *Manager) SettingsStore { return SettingsStore{m} }
+func (s SettingsStore) UserTimeZone(ctx context.Context, user string) (string, error) {
+	var zone string
+	err := s.m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {
+		err := q.QueryRowContext(ctx, `SELECT time_zone FROM user_time_zone WHERE user_id = ?`, user).Scan(&zone)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return err
+	})
+	return zone, err
+}
 func (s SettingsStore) UserBool(ctx context.Context, user, key string) (bool, error) {
 	var value bool
 	err := s.m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {

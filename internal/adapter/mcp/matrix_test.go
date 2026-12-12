@@ -273,7 +273,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	t.Cleanup(org.DiscardSetupToken)
 	orgR := org.NewReader(st)
-	kbr, isr := kb.NewReader(sqlite.NewKBStore(m)), issues.NewReader(sqlite.NewIssuesStore(m))
+	kbr, isr := kb.NewReader(sqlite.NewKBStore(m)), issues.NewReader(sqlite.NewIssuesStore(m), settings.NewReader(sqlite.NewSettingsStore(m)))
 	lr, hr := links.NewReader(sqlite.NewLinksStore(m)), history.NewReader(sqlite.NewHistoryStore(m))
 	sr := search.NewReader(sqlite.NewSearchStore(m))
 	h := httpadapter.New(httpadapter.Config{
@@ -589,6 +589,7 @@ func commandCases() map[string]cmdCase {
 			return map[string]any{"tokenId": id}
 		}},
 		settings.CmdSetPointerFocus: {on: onSelf, p: func(*fixture, *actor) map[string]any { return map[string]any{"enabled": true} }},
+		settings.CmdSeedTimeZone:    {on: onSelf, p: func(*fixture, *actor) map[string]any { return map[string]any{"timeZone": "UTC"} }},
 		settings.CmdSet: {on: onWorkspace, p: func(f *fixture, _ *actor) map[string]any {
 			return map[string]any{"orgId": f.org, "level": "workspace", "scopeId": f.ws, "key": settings.KeyKBEnabled, "value": true}
 		}},
@@ -891,6 +892,7 @@ func readCases() map[string]readCase {
 		"/api/v1/o/{orgId}/w/{wsId}/tree":               {on: onKB, path: o("/api/v1/o/{orgId}/w/{wsId}/tree")},
 		"/api/v1/o/{orgId}/pages/{pageId}":              {on: onKB, path: o("/api/v1/o/{orgId}/pages/{pageId}")},
 		"/api/v1/o/{orgId}/w/{wsId}/projects":           {on: onWorkspaceVisible, path: o("/api/v1/o/{orgId}/w/{wsId}/projects")},
+		"/api/v1/o/{orgId}/today":                       {on: onOrgVisible, path: o("/api/v1/o/{orgId}/today")},
 		"/api/v1/o/{orgId}/projects/{projectId}/issues": {on: onProject, path: o("/api/v1/o/{orgId}/projects/{projectId}/issues")},
 		"/api/v1/o/{orgId}/issue/{key}":                 {on: onProject, path: o("/api/v1/o/{orgId}/issue/{key}")},
 		"/api/v1/o/{orgId}/pages/{pageId}/backlinks":    {on: onKB, path: o("/api/v1/o/{orgId}/pages/{pageId}/backlinks")},
@@ -955,8 +957,9 @@ func toolCases() map[string]toolCase {
 		"settings_lock": {on: onWorkspace, command: settings.CmdLock, args: func(f *fixture, _ *actor) map[string]any {
 			return k(f, map[string]any{"level": "workspace", "scopeId": f.ws, "key": settings.KeyTypeTemplate, "locked": false})
 		}},
-		"issue_list": {on: onProject, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"projectId": f.project}) }},
-		"issue_get":  {on: onProject, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"key": f.issueKey}) }},
+		"issue_today": {on: onOrgVisible, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{}) }},
+		"issue_list":  {on: onProject, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"projectId": f.project}) }},
+		"issue_get":   {on: onProject, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"key": f.issueKey}) }},
 		"issue_read_section": {on: onProject, args: func(f *fixture, _ *actor) map[string]any {
 			return k(f, map[string]any{"key": f.issueKey, "section": "Acceptance criteria"})
 		}},
@@ -1253,6 +1256,59 @@ func TestPermissionMatrix(t *testing.T) {
 			}
 			f.check(t, "tool "+name, a, want, got, msg)
 		}
+	}
+}
+
+func TestTodayHTTPAndMCPUseTokenOwnersZoneAndScope(t *testing.T) {
+	f := newFixture(t)
+	var editor, stranger *actor
+	for _, a := range f.actors() {
+		if a.name == "project editor" {
+			editor = a
+		}
+		if a.name == "no role" {
+			stranger = a
+		}
+	}
+	if editor == nil || stranger == nil {
+		t.Fatal("missing test actors")
+	}
+	if status, body := f.post(editor, settings.CmdSeedTimeZone, map[string]any{"timeZone": "Pacific/Kiritimati"}); status != 200 {
+		t.Fatalf("seed: %d %s", status, body)
+	}
+	issueID := uuid.NewV7().String()
+	if status, body := f.post(editor, issues.CmdCreateIssue, map[string]any{"orgId": f.org, "projectId": f.project, "issueId": issueID, "title": "Due", "today": true}); status != 200 {
+		t.Fatalf("create: %d %s", status, body)
+	}
+	path := "/api/v1/o/" + f.org + "/today?workspaceId=" + f.ws
+	status, body := f.get(editor, path)
+	if status != 200 {
+		t.Fatalf("HTTP: %d %s", status, body)
+	}
+	var httpList issues.TodayList
+	if err := json.Unmarshal(body, &httpList); err != nil {
+		t.Fatal(err)
+	}
+	res, err := editor.mcp.CallTool(context.Background(), &sdk.CallToolParams{Name: "issue_today", Arguments: map[string]any{"orgId": f.org, "workspaceId": f.ws}})
+	if err != nil || res.IsError {
+		t.Fatalf("MCP: %+v %v", res, err)
+	}
+	mcpList := structured[issues.TodayList](t, res)
+	if httpList.UTCFallback || httpList.TimeZone != "Pacific/Kiritimati" || httpList.Today != mcpList.Today || mcpList.TimeZone != httpList.TimeZone || len(httpList.Items) != 1 || len(mcpList.Items) != 1 || httpList.Items[0].Issue.ID != issueID || mcpList.Items[0].Issue.ID != issueID {
+		t.Fatalf("HTTP=%+v MCP=%+v", httpList, mcpList)
+	}
+	if status, _ := f.get(stranger, path); status != 404 {
+		t.Fatalf("inaccessible org: %d", status)
+	}
+	if status, _ := f.get(editor, "/api/v1/o/"+f.org+"/today?workspaceId="+uuid.NewV7().String()); status != 404 {
+		t.Fatalf("inaccessible workspace: %d", status)
+	}
+	if status, _ := f.post(editor, settings.CmdSeedTimeZone, map[string]any{"timeZone": "America/New_York"}); status != 200 {
+		t.Fatalf("repeat seed: %d", status)
+	}
+	_, body = f.get(editor, path)
+	if err := json.Unmarshal(body, &httpList); err != nil || httpList.TimeZone != "Pacific/Kiritimati" {
+		t.Fatalf("preference overwritten: %s %v", body, err)
 	}
 }
 

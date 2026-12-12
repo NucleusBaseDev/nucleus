@@ -1,0 +1,159 @@
+import { v7 as uuidv7 } from 'uuid'
+import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
+import { cmd, firstOrg } from './kb-helpers.ts'
+
+const password = 'member password 1234'
+
+test('Today keeps scope, queued writes and sign-in destinations consistent', async ({ page, browser, freshRoot }) => {
+  test.slow()
+  const base = freshRoot.baseURL
+  await page.goto(base + '/login')
+  await signInForm(page, ROOT_PASSWORD)
+  await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeVisible({ timeout: 10_000 })
+  const orgId = uuidv7()
+  await cmd(page.request, 'org.CreateOrg', { orgId, name: 'Today space' }, base)
+  const org = await firstOrg(page.request, base)
+  const otherWS = await cmd<{ id: string }>(page.request, 'org.CreateWorkspace', { orgId, workspaceId: uuidv7(), name: 'Other workspace' }, base)
+  const p = await cmd<{ id: string; keyPrefix: string }>(page.request, 'issues.CreateProject', { orgId, projectId: uuidv7(), workspaceId: org.wsId, name: 'First project', keyPrefix: 'ONE' }, base)
+  const p2 = await cmd<{ id: string; keyPrefix: string }>(page.request, 'issues.CreateProject', { orgId, projectId: uuidv7(), workspaceId: org.wsId, name: 'Recent project', keyPrefix: 'TWO' }, base)
+  const p3 = await cmd<{ id: string }>(page.request, 'issues.CreateProject', { orgId, projectId: uuidv7(), workspaceId: otherWS.id, name: 'Other project', keyPrefix: 'THR' }, base)
+  const userId = uuidv7()
+  await cmd(page.request, 'org.CreateUser', { userId, username: 'member', password }, base)
+  await cmd(page.request, 'org.GrantRole', { orgId, userId, resourceKind: 'org', resourceId: orgId, role: 'editor' }, base)
+  const ctx = await browser.newContext({ baseURL: base, storageState: { cookies: [], origins: [] }, viewport: page.viewportSize() ?? undefined })
+  const member = await ctx.newPage()
+  // Exercise the minute poll without waiting a real minute.
+  await member.addInitScript(() => {
+    const original = window.setInterval.bind(window)
+    window.setInterval = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+      if (timeout === 60_000 && typeof handler === 'function') (window as unknown as { runTodayPoll?: () => void }).runTodayPoll = () => handler(...args)
+      return original(handler, timeout, ...args)
+    }) as typeof window.setInterval
+  })
+  const destination = `/o/${orgId}/w/${org.wsId}/today`
+  await member.goto(base + destination)
+  await member.getByLabel('Username').fill('member')
+  await member.getByLabel('Password', { exact: true }).fill(password)
+  await member.getByRole('button', { name: 'Sign in to Nucleus' }).click()
+  await expect(member).toHaveURL(new RegExp(destination + '$'), { timeout: 15_000 })
+  const response = await member.request.get(`${base}/api/v1/o/${orgId}/today?workspaceId=${org.wsId}`)
+  const date = ((await response.json()) as { today: string }).today
+  const yesterday = new Date(`${date}T00:00:00Z`); yesterday.setUTCDate(yesterday.getUTCDate() - 1)
+  const late = await cmd<{ id: string }>(page.request, 'issues.CreateIssue', { orgId, projectId: p.id, issueId: uuidv7(), title: 'Late issue' }, base)
+  await cmd(page.request, 'issues.SetAssignee', { orgId, issueId: late.id, assigneeId: userId }, base)
+  await cmd(page.request, 'issues.SetDueDate', { orgId, issueId: late.id, dueDate: yesterday.toISOString().slice(0, 10) }, base)
+  const other = await cmd<{ id: string }>(page.request, 'issues.CreateIssue', { orgId, projectId: p3.id, issueId: uuidv7(), title: 'Other workspace issue' }, base)
+  await cmd(page.request, 'issues.SetAssignee', { orgId, issueId: other.id, assigneeId: userId }, base)
+  await cmd(page.request, 'issues.SetDueDate', { orgId, issueId: other.id, dueDate: date }, base)
+  await member.reload()
+  const lateRow = member.getByTestId('today-row').filter({ hasText: 'Late issue' })
+  await expect(lateRow).toContainText('Overdue')
+  const firstGroup = member.locator('.today-group-heading').filter({ hasText: 'First project' })
+  await expect(firstGroup).toContainText('1 overdue')
+  await expect(member.getByText('Other workspace issue')).toHaveCount(0)
+  await member.getByLabel('All workspaces').check()
+  await expect(member.getByText('Other workspace issue')).toBeVisible()
+  await member.getByRole('button', { name: 'Project: First project (ONE), change project' }).click()
+  await expect(member.getByRole('listbox', { name: 'Project' }).getByRole('group', { name: 'Other workspace' })).toBeVisible()
+  await member.keyboard.press('Escape')
+  await firstGroup.click()
+  await expect(lateRow).toHaveCount(0)
+  await member.goto(`${base}/o/${orgId}/p/${p2.keyPrefix}`)
+  await expect(member.getByRole('heading', { name: 'Recent project' })).toBeVisible()
+  await member.goto(base + destination)
+  await expect(member.getByLabel('All workspaces')).not.toBeChecked()
+  await expect(member.getByTestId('today-row').filter({ hasText: 'Late issue' })).toBeVisible()
+  const chip = member.getByRole('button', { name: 'Project: Recent project (TWO), change project' })
+  const title = member.getByLabel('New issue title, due today')
+  await expect(chip).toBeVisible()
+  await expect(title).toHaveAccessibleDescription('in Recent project')
+  await title.fill('Queue recovery')
+  await chip.focus()
+  await chip.press('ArrowDown')
+  const picker = member.getByRole('listbox', { name: 'Project' })
+  if ((page.viewportSize()?.width ?? 1000) < 600) {
+    await expect(member.getByRole('dialog', { name: 'Choose project' })).toBeVisible()
+    await expect(member.getByRole('combobox', { name: 'Filter projects' })).toBeFocused()
+  } else {
+    await expect(member.getByRole('combobox', { name: 'Filter projects' })).toBeFocused()
+  }
+  await expect(picker.getByRole('option', { name: /Recent project/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(picker.getByText('Last opened')).toBeVisible()
+  await member.keyboard.press('Escape')
+  await expect(chip).toBeFocused()
+  await expect(title).toHaveValue('Queue recovery')
+  await chip.click()
+  const filter = member.getByRole('combobox', { name: 'Filter projects' })
+  await filter.fill('First project')
+  await filter.press('Enter')
+  await expect(title).toBeFocused()
+  await expect(title).toHaveAccessibleDescription('in First project')
+  // Leaving the composer restores the workspace's last-opened default.
+  if ((page.viewportSize()?.width ?? 1000) >= 600) await member.getByRole('button', { name: 'Project: First project (ONE), change project' }).click()
+  await firstGroup.focus()
+  await expect(member.getByRole('button', { name: 'Project: Recent project (TWO), change project' })).toBeVisible()
+  await expect(firstGroup).toBeFocused()
+  await expect(title).toHaveValue('Queue recovery')
+  await member.getByRole('button', { name: 'Project: Recent project (TWO), change project' }).click()
+  await member.getByRole('combobox', { name: 'Filter projects' }).fill('First')
+  await member.getByRole('combobox', { name: 'Filter projects' }).press('Enter')
+  await expect(title).toBeFocused()
+  await expect(title).toHaveAccessibleDescription('in First project')
+  let rejectCreate = true
+  await member.route('**/api/v1/cmd/issues.CreateIssue', async (route) => {
+    if (rejectCreate) { rejectCreate = false; await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'validation', message: 'refused' }) }) }
+    else await route.continue()
+  })
+  await member.getByRole('button', { name: 'Add issue' }).click()
+  const pending = member.getByTestId('today-row').filter({ hasText: 'Queue recovery' })
+  await expect(pending.getByRole('button', { name: 'Retry' })).toBeVisible()
+  // A failed Today read must not hide a persisted failed create after reload.
+  const todayURL = `**/api/v1/o/${orgId}/today?*`
+  const projectsURL = `**/api/v1/o/${orgId}/w/*/projects*`
+  const failToday = (route: import('@playwright/test').Route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'unavailable' }) })
+  await member.route(todayURL, failToday)
+  await member.route(projectsURL, failToday)
+  await member.reload()
+  await expect(member.getByText('Could not load today’s issues.')).toBeVisible()
+  await expect(pending.getByRole('button', { name: 'Retry' })).toBeVisible()
+  await expect(pending.getByRole('button', { name: 'Discard' })).toBeVisible()
+  await member.unroute(todayURL, failToday)
+  await member.unroute(projectsURL, failToday)
+  await member.reload()
+  await expect(member.locator('.today-eyebrow')).toContainText(date)
+  const nextDate = (day: string) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10) }
+  let serverDate = nextDate(date)
+  await member.route(`**/api/v1/o/${orgId}/today?*`, async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...await response.json(), today: serverDate } })
+  })
+  // Returning to the window asks the server for its date, not the browser's.
+  await member.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(member.locator('.today-eyebrow')).toContainText(serverDate)
+  await expect(pending).toContainText(`Overdue · ${date}`)
+  await expect(pending.getByRole('button', { name: 'Retry' })).toBeVisible()
+  // The bounded poll also refreshes while the screen remains open.
+  serverDate = nextDate(serverDate)
+  await member.evaluate(() => (window as unknown as { runTodayPoll: () => void }).runTodayPoll())
+  await expect(member.locator('.today-eyebrow')).toContainText(serverDate)
+  await expect(pending.getByRole('button', { name: 'Discard' })).toBeVisible()
+  await pending.getByRole('button', { name: 'Retry' }).click()
+  await expect(pending.getByRole('link', { name: 'Queue recovery' })).toBeVisible({ timeout: 15_000 })
+  const key = await pending.locator('.today-key').textContent()
+  expect(key).toMatch(/^ONE-\d+$/)
+  const saved = await (await member.request.get(`${base}/api/v1/o/${orgId}/issue/${key}`)).json()
+  expect(saved.issue.assigneeId).toBe(userId)
+  expect(saved.issue.dueDate).toBe(date)
+  let rejectStatus = true
+  await member.route('**/api/v1/cmd/issues.SetStatus', async (route) => {
+    if (rejectStatus) { rejectStatus = false; await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'validation', message: 'refused' }) }) }
+    else await route.continue()
+  })
+  await pending.getByRole('button', { name: /Status:/ }).click()
+  await member.getByRole('menuitemradio', { name: 'Done' }).click()
+  await expect(pending).toContainText('Couldn’t change')
+  await pending.getByRole('button', { name: /Status:/ }).click()
+  await member.getByRole('menuitemradio', { name: 'Done' }).click()
+  await expect(pending).toHaveCount(0)
+  await ctx.close()
+})

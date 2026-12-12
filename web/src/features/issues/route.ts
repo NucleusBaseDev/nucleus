@@ -97,6 +97,10 @@ function write(key: string, value: string | null) {
   }
 }
 
+const lastProjectKey = (orgId: string, workspaceId: string) => `nucleus.issues.last-project.${orgId}.${workspaceId}`
+export const lastProject = (orgId: string, workspaceId: string) => read(lastProjectKey(orgId, workspaceId))
+export const rememberProject = (orgId: string, workspaceId: string, projectId: string) => write(lastProjectKey(orgId, workspaceId), projectId)
+
 export function listMode(orgId: string, projectId: string): ListMode {
   return read(modeKey(orgId, projectId)) === 'board' ? 'board' : 'list'
 }

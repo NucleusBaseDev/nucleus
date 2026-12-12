@@ -338,7 +338,10 @@ Arrows are the only allowed import directions; an architecture test fails the bu
 - **Rule:**
   - **Formats:** timestamps are UTC RFC 3339; a due date is a plain calendar date.
   - **Today and overdue** are computed on the server against the user's time-zone preference (AD-6), which is seeded from the browser at first sign-in. The UI and MCP use the same rule.
+  - **First seed:** the validated IANA zone is stored once per user in instance.db; later sign-ins do not replace it. Before a preference exists, the server uses UTC and the UI labels that fallback. MCP reads the token owner's preference.
+  - **Rollover:** Today responses include `rolloverInMs`, the server-calculated remaining time until the next local midnight. The screen refreshes by that boundary and when the window regains focus; failed queued creates remain recoverable if the read is unavailable.
   - **Today's scope** is `today(org, scope)`, where scope is the current workspace (default) or all workspaces in the org.
+  - **Today creation:** `issues.CreateIssue` with `today: true` assigns an eligible creator and stores their server calendar date in the initial issue. In solo mode all creation paths assign an eligible creator; team-mode creation otherwise keeps its existing assignment behavior.
   - **Status-category changes** record `done_at` and `status_changed_at` on the issue.
 
 ### AD-23 — Folder purpose is a folder attribute [ADOPTED]

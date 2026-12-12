@@ -331,7 +331,7 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 	defer func() { stopSink(); <-sinkDone }()
 
 	orgReader := org.NewReader(orgStore)
-	issuesReader := issues.NewReader(sqlite.NewIssuesStore(store))
+	issuesReader := issues.NewReader(sqlite.NewIssuesStore(store), settings.NewReader(settingsStore))
 	kbReader := kb.NewReader(sqlite.NewKBStore(store))
 	linksReader := links.NewReader(sqlite.NewLinksStore(store))
 	searchReader := search.NewReader(sqlite.NewSearchStore(store))

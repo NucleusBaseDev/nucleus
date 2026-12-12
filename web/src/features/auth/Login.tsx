@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useReducedMotion } from 'motion/react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ApiError } from '../../data/client'
+import { ApiError, command } from '../../data/client'
 import { orgsQuery, signIn } from '../../data/queries'
 import { announce } from '../../ui/announce'
 import { BrandedLoader } from '../../ui/BrandedLoader'
@@ -12,6 +12,7 @@ import { Lockup } from '../../ui/Logo'
 import { ThemeSwitch } from '../../ui/ThemeSwitch'
 import { copy, lockoutSentence, lockoutValue } from './copy'
 import { ErrorSlot, Field } from './Field'
+import { safeDestination } from './destination'
 import './auth.css'
 
 /** Sign-in success timings (EXPERIENCE Motion). */
@@ -31,6 +32,7 @@ type Phase = 'idle' | 'busy' | 'sweep' | 'fade' | 'loader'
 export function LoginPage() {
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const destination = safeDestination(useSearch({ from: '/login' }).redirect)
   const reduceMotion = useReducedMotion() ?? false
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -73,13 +75,14 @@ export function LoginPage() {
         if (wait > 0) await new Promise((r) => setTimeout(r, wait))
         if (!live) return
         requestHeadingFocus()
-        if (orgs.length > 0) void navigate({ to: '/o/$orgId', params: { orgId: orgs[0].id } })
+        if (destination) void navigate({ href: destination })
+        else if (orgs.length > 0) void navigate({ to: '/o/$orgId', params: { orgId: orgs[0].id } })
         else void navigate({ to: '/' })
       })
     return () => {
       live = false
     }
-  }, [phase, qc, navigate])
+  }, [phase, qc, navigate, destination])
 
   const succeed = () => {
     if (reduceMotion) {
@@ -101,6 +104,12 @@ export function LoginPage() {
     setPhase('busy')
     try {
       await signIn(qc, username, password)
+      // Seeding is best-effort: an unavailable or unknown browser zone leaves
+      // the server's UTC fallback in effect. The server preserves an existing preference.
+      try {
+        const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+        if (timeZone) await command('settings.SeedTimeZone', { timeZone })
+      } catch { /* Sign-in succeeds even if the preference cannot be seeded. */ }
       setError(null)
       setLockOver(false)
       succeed()

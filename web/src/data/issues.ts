@@ -185,7 +185,7 @@ export type StaleDescription = { latest: Doc; latestRevision: number; local: Doc
 export const ISSUE_CONFLICT = 'issue:'
 
 type CreateProjectP = { orgId: string; projectId: string; workspaceId: string; name: string; keyPrefix: string }
-type CreateIssueP = { orgId: string; issueId: string; projectId: string; title: string; parent?: string }
+type CreateIssueP = { orgId: string; issueId: string; projectId: string; title: string; parent?: string; today?: boolean }
 type SetStatusP = { orgId: string; issueId: string; statusId: string }
 type SetTypeP = { orgId: string; issueId: string; typeId: string }
 type SetPriorityP = { orgId: string; issueId: string; priority: Priority }
@@ -348,6 +348,14 @@ export class IssuesData {
   /** A project's catalog changed (statuses, types, labels): the command's result replaces the cached row. */
   applyProject(orgId: string, row: ProjectRow) {
     this.setProject(orgId, row)
+  }
+  /** Seed the shared rows from Today, then restore pending local changes. */
+  applyToday(orgId: string, items: import('./today').TodayItem[]) {
+    for (const { project, statuses, issue } of items) {
+      this.setProject(orgId, { ...project, statuses })
+      this.setIssue(orgId, issue)
+    }
+    this.queue.reapply((e) => e.orgId === orgId && e.name.startsWith('issues.'))
   }
   private setProject(orgId: string, row: ProjectRow) {
     const cur = this.project(orgId, row.id)
@@ -651,6 +659,11 @@ export class IssuesData {
     return this.queue.find((e) => e.target === target && e.state === 'failed')
   }
 
+  /** Today creates remain recoverable even if their project list cannot load. */
+  pendingToday(orgId: string) {
+    return this.queue.entries().filter((e) => e.orgId === orgId && e.userId === this.userId && e.name === 'issues.CreateIssue' && (e.payload as CreateIssueP).today)
+  }
+
   keptNoticeOf(issueId: string) {
     return this.keptNotice.get(issueId)
   }
@@ -750,7 +763,7 @@ export class IssuesData {
   }
 
   /** Quick-add: the issue shows at once with a pending key; returns its id. With parentId, a sub-issue of that issue (BEN-43). */
-  createIssue(orgId: string, projectId: string, title: string, parentId?: string) {
+  createIssue(orgId: string, projectId: string, title: string, parentId?: string, todayDate?: string, todayWorkspaceId?: string) {
     const issueId = newId()
     this.queue.enqueue({
       orgId,
@@ -758,7 +771,8 @@ export class IssuesData {
       target: issueId,
       deps: parentId ? [projectId, parentId] : [projectId],
       create: true,
-      payload: { orgId, issueId, projectId, title: title.trim(), ...(parentId ? { parent: parentId } : {}) } satisfies CreateIssueP,
+      payload: { orgId, issueId, projectId, title: title.trim(), ...(parentId ? { parent: parentId } : {}), ...(todayDate ? { today: true } : {}) } satisfies CreateIssueP,
+      ...(todayDate ? { meta: { todayDate, ...(todayWorkspaceId ? { todayWorkspaceId } : {}) } } : {}),
     })
     return issueId
   }
@@ -900,6 +914,7 @@ export class IssuesData {
             typeId: type,
             priority: 'none',
             parentId: p.parent ?? '',
+            ...(p.today ? { assigneeId: e.userId, dueDate: e.meta?.todayDate } : {}),
             revision: 0,
             contentRevision: 0,
             updatedAt: now,
@@ -922,6 +937,7 @@ export class IssuesData {
         this.contentAcked(i.id, i.contentRevision)
         this.reapplyFor(i.id)
         this.emit({ kind: 'created', orgId: e.orgId, id: i.id, key: i.key, title: i.title })
+        if ((e.payload as CreateIssueP).today) void this.qc.invalidateQueries({ queryKey: ['today', e.orgId] })
       },
       rejected: (e, err) => {
         const p = e.payload as CreateIssueP
@@ -953,6 +969,7 @@ export class IssuesData {
           const cur = this.issue(e.orgId, i.id)
           this.setIssue(e.orgId, { ...cur, ...i, pending: false, failed: undefined })
           this.reapplyFor(i.id)
+          void this.qc.invalidateQueries({ queryKey: ['today', e.orgId] })
         },
         rejected: (e, err) => {
           const p = e.payload as P

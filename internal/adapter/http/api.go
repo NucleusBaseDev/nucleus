@@ -109,6 +109,7 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 		get(mux, "/api/v1/o/{orgId}/pages/{pageId}", a.withSession(a.getPage))
 	}
 	if a.issues != nil {
+		get(mux, "/api/v1/o/{orgId}/today", a.withSession(a.getToday))
 		get(mux, "/api/v1/o/{orgId}/w/{wsId}/projects", a.withSession(a.getProjects))
 		get(mux, "/api/v1/o/{orgId}/projects/{projectId}/issues", a.withSession(a.getIssues))
 		get(mux, "/api/v1/o/{orgId}/issue/{key}", a.withSession(a.getIssue))
@@ -130,6 +131,34 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 		get(mux, "/api/v1/o/{orgId}/trash", a.withSession(a.getTrash))
 	}
 	get(mux, "/api/v1/trash/orgs", a.withSession(a.getTrashedOrgs))
+}
+
+func (a *api) getToday(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	actor := s.info.Actor()
+	_, ok, err := a.org.Org(r.Context(), actor, r.PathValue("orgId"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "organization not found"))
+		return
+	}
+	cursor, limit, ok := pageParams(r)
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "limit must be a positive integer"))
+		return
+	}
+	l, ok, err := a.issues.Today(r.Context(), actor, r.PathValue("orgId"), r.URL.Query().Get("workspaceId"), cursor, limit)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "scope not found"))
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, l)
 }
 
 // getTrash serves the organization's trashed projects and workspaces that

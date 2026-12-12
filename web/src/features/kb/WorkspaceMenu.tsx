@@ -61,7 +61,7 @@ export function WorkspaceMenu({ pages }: { pages: number }) {
             <div className="project-menu-list">
               {org.workspaces.map((w) => (
                 <DropdownMenu.Item key={w.id} className="menu-item project-item" asChild>
-                  <Link to="/o/$orgId/w/$wsId" params={{ orgId, wsId: w.id }} aria-current={w.id === ws.id ? 'true' : undefined}>
+                  <Link to="/o/$orgId/w/$wsId/today" params={{ orgId, wsId: w.id }} aria-current={w.id === ws.id ? 'true' : undefined}>
                     <WorkspaceTile name={w.name} />
                     <span className="project-item-name">{w.name}</span>
                     {w.id === ws.id && (
@@ -146,7 +146,7 @@ function NewWorkspaceDialog({ onClose }: { onClose: () => void }) {
       await qc.invalidateQueries({ queryKey: ['org', orgId] })
       announce(`Created workspace ${res.result.name}`)
       onClose()
-      void navigate({ to: '/o/$orgId/w/$wsId', params: { orgId, wsId: res.result.id } })
+      void navigate({ to: '/o/$orgId/w/$wsId/today', params: { orgId, wsId: res.result.id } })
     } catch (err) {
       const reason = err instanceof ApiError && typeof err.details?.reason === 'string' ? err.details.reason : ''
       const text = errorCopy[reason] ?? (err instanceof ApiError && err.status === 0 ? 'You’re offline. Try again when the connection is back.' : 'Couldn’t create the workspace. Try again.')

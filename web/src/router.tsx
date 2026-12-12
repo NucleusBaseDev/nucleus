@@ -10,6 +10,8 @@ import {
 } from '@tanstack/react-router'
 import { orgsQuery, sessionQuery } from './data/queries'
 import { LoginPage } from './features/auth/Login'
+import { safeDestination } from './features/auth/destination'
+import { TodayEntry } from './features/today/TodayScreen'
 import { MembersScreen } from './features/settings/MembersScreen'
 import { UsersScreen } from './features/settings/UsersScreen'
 import { NoOrg } from './features/auth/NoOrg'
@@ -52,6 +54,7 @@ const rootRoute = createRootRouteWithContext<Ctx>()({
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
+  validateSearch: (s: Record<string, unknown>): { redirect?: string } => ({ redirect: safeDestination(s.redirect) }),
   beforeLoad: async ({ context }) => {
     const s = await session(context)
     if (s.setupRequired) throw redirect({ to: '/setup' })
@@ -70,10 +73,10 @@ const setupRoute = createRoute({
   component: () => <Wizard firstRun />,
 })
 
-const requireUser = async ({ context }: { context: Ctx }) => {
+const requireUser = async ({ context, location }: { context: Ctx; location: { href: string } }) => {
   const s = await session(context)
   if (s.setupRequired) throw redirect({ to: '/setup' })
-  if (!s.user) throw redirect({ to: '/login' })
+  if (!s.user) throw redirect({ to: '/login', search: { redirect: location.href === '/' ? undefined : safeDestination(location.href) } })
 }
 
 const newOrgRoute = createRoute({
@@ -227,11 +230,11 @@ const orgRoute = createRoute({
   },
 })
 
-// /o/<orgId>: the most recently updated page, or the empty state.
+// /o/<orgId>: Today in the first visible workspace.
 const orgIndexRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: '/',
-  component: KbLanding,
+  component: TodayEntry,
 })
 
 const pageRoute = createRoute({
@@ -302,6 +305,12 @@ const activityRoute = createRoute({
   component: ActivityScreen,
 })
 
+const todayRoute = createRoute({
+  getParentRoute: () => orgRoute,
+  path: 'w/$wsId/today',
+  component: TodayEntry,
+})
+
 const routeTree = rootRoute.addChildren([
   loginRoute,
   setupRoute,
@@ -315,7 +324,7 @@ const routeTree = rootRoute.addChildren([
     accessibilityRoute,
     levelSettingsRoute,
     passwordRoute,
-    orgRoute.addChildren([orgIndexRoute, workspaceRoute, pageRoute, projectRoute, issueRoute, activityRoute, searchRoute]),
+    orgRoute.addChildren([orgIndexRoute, workspaceRoute, pageRoute, projectRoute, issueRoute, activityRoute, searchRoute, todayRoute]),
   ]),
 ])
 

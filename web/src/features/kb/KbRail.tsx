@@ -32,6 +32,7 @@ export function KbRail() {
   const ui = useTreeUi(orgId)
   const actions = useKbActions(model)
   const pageId = useRouterState({ select: (s) => (s.location.pathname.match(/\/page\/([^/]+)/) ?? [])[1] })
+  const onToday = useRouterState({ select: (s) => s.location.pathname.endsWith('/today') || s.location.pathname.replace(/\/$/, '') === `/o/${orgId}` })
   const pages = model?.pages.size ?? 0
   const after = useRef<(() => void) | null>(null)
 
@@ -47,6 +48,8 @@ export function KbRail() {
       <WorkspaceMenu pages={pages} />
 
       <ProjectDropdown />
+
+      <div className="nav-row"><Link className="nav-item" to="/o/$orgId/w/$wsId/today" params={{ orgId, wsId: ws.id }} aria-current={onToday ? 'page' : undefined} onClick={requestHeadingFocus}>Today</Link></div>
 
       <SearchNav />
 

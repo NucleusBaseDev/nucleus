@@ -287,13 +287,23 @@ func (p issuesSQL) IssueIDUsed(ctx context.Context, id string) (bool, error) {
 	return n > 0, err
 }
 
+func (p issuesSQL) SoloMode(ctx context.Context) (bool, error) {
+	var solo bool
+	err := p.q.QueryRowContext(ctx, `SELECT COALESCE(mode = 'solo', 0) FROM org WHERE org_id = ?`, p.orgID).Scan(&solo)
+	return solo, err
+}
+
+func (p issuesSQL) UserTimeZone(ctx context.Context, userID string) (string, error) {
+	return NewSettingsStore(p.m).UserTimeZone(ctx, userID)
+}
+
 func (p issuesSQL) InsertIssue(ctx context.Context, i issues.Issue, description json.RawMessage) error {
 	_, err := p.q.ExecContext(ctx,
 		`INSERT INTO issue (org_id, issue_id, project_id, number, title, description, status_id, type_id, priority,
-		                    revision, content_revision, status_changed_at, done_at, created_by, created_at, updated_at, parent_id)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?)`,
+		                    revision, content_revision, status_changed_at, done_at, created_by, created_at, updated_at, parent_id, assignee_id, due_date)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.orgID, i.ID, i.ProjectID, i.Number, i.Title, string(description), i.StatusID, i.TypeID, i.Priority,
-		nullTime(i.StatusChangedAt), nullTime(i.DoneAt), i.CreatedBy, fmtTime(i.CreatedAt), fmtTime(i.UpdatedAt), nullable(i.ParentID))
+		nullTime(i.StatusChangedAt), nullTime(i.DoneAt), i.CreatedBy, fmtTime(i.CreatedAt), fmtTime(i.UpdatedAt), nullable(i.ParentID), nullable(i.AssigneeID), nullable(i.DueDate))
 	return issuesConstraintErr(err)
 }
 
@@ -498,6 +508,35 @@ func (p issuesSQL) Bump(ctx context.Context, kind, id string, content bool, at t
 
 // IssuesStore is issues.Store over the file manager.
 type IssuesStore struct{ m *Manager }
+
+func (s IssuesStore) DoneToday(ctx context.Context, orgID, projectID, userID string, start, end time.Time) (count int, err error) {
+	err = s.read(ctx, orgID, func(q Querier) error {
+		return q.QueryRowContext(ctx, `SELECT count(*) `+issueFrom+` JOIN status s ON s.status_id = i.status_id
+			WHERE i.org_id = ? AND i.project_id = ? AND i.assignee_id = ? AND i.trash_unit_id IS NULL
+			AND s.category = ? AND i.done_at >= ? AND i.done_at < ?`, orgID, projectID, userID, issues.CategoryDone, fmtTime(start), fmtTime(end)).Scan(&count)
+	})
+	return count, err
+}
+
+func (s IssuesStore) Workspaces(ctx context.Context, orgID string) ([]issues.TodayWorkspace, error) {
+	out := []issues.TodayWorkspace{}
+	err := s.m.Read(ctx, pipeline.OrgFile(orgID), func(q Querier) error {
+		rows, err := q.QueryContext(ctx, `SELECT workspace_id, name FROM workspace WHERE org_id = ? AND trash_unit_id IS NULL ORDER BY created_at, workspace_id`, orgID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var w issues.TodayWorkspace
+			if err := rows.Scan(&w.ID, &w.Name); err != nil {
+				return err
+			}
+			out = append(out, w)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
 
 // NewIssuesStore returns the issues module's read-side store.
 func NewIssuesStore(m *Manager) IssuesStore { return IssuesStore{m} }

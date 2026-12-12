@@ -200,7 +200,10 @@ test.describe('access tokens', () => {
 
   test('the screen needs a session', async ({ page, freshRoot }) => {
     await page.goto(freshRoot.baseURL + '/settings/tokens')
-    await expect(page).toHaveURL(/\/login$/)
+    await expect(page).toHaveURL(/\/login\?redirect=%2Fsettings%2Ftokens$/)
     expect((await page.request.get(freshRoot.baseURL + '/api/v1/tokens')).status()).toBe(401)
+    await signInForm(page, ROOT_PASSWORD)
+    await expect(page).toHaveURL(`${freshRoot.baseURL}/settings/tokens`, { timeout: 10_000 })
+    await expect(page.getByRole('heading', { name: 'Access tokens' })).toBeFocused()
   })
 })

@@ -185,6 +185,9 @@ const PortIssues = "issues.file"
 // Port is the issues module's storage on one org file, bound to one write
 // transaction. Every read skips trashed rows unless it says otherwise.
 type Port interface {
+	// SoloMode reports the organization mode within the issue transaction.
+	SoloMode(ctx context.Context) (bool, error)
+	UserTimeZone(ctx context.Context, userID string) (string, error)
 	// WorkspaceLive reports whether the workspace exists and is not trashed.
 	WorkspaceLive(ctx context.Context, workspaceID string) (bool, error)
 	// Project reads a live project (its workspace live too).
@@ -303,6 +306,10 @@ type Port interface {
 // filtering: Reader does. An org file that does not exist reads as not
 // found. Trashed rows, and rows under a trashed workspace, are not found.
 type Store interface {
+	// Workspaces lists live workspaces of the organization.
+	Workspaces(ctx context.Context, orgID string) ([]TodayWorkspace, error)
+	// DoneToday counts the actor's live issues completed within the local day.
+	DoneToday(ctx context.Context, orgID, projectID, userID string, start, end time.Time) (int, error)
 	// Projects lists the workspace's projects in creation order (created_at,
 	// then id), after the project `after` ("" for the start), at most limit.
 	Projects(ctx context.Context, orgID, workspaceID, after string, limit int) ([]Project, error)

@@ -705,6 +705,38 @@ func (a *adapter) addIssueTools(s *sdk.Server) {
 		return param{name: name, schema: map[string]any{"type": "array", "items": map[string]any{"type": "string"},
 			"description": what + "; an issue matches any of them"}}
 	}
+	add(s, "issue_today", "List today's issues", "List your open assigned issues due today or overdue in accessible projects. Omit workspaceId for all workspaces. Follow nextCursor with the same scope.", reads,
+		[]param{orgID, text("workspaceId", "optional workspace id"), text("cursor", "nextCursor from the previous page")},
+		func(ctx context.Context, c call, in struct {
+			OrgID       string `json:"orgId"`
+			WorkspaceID string `json:"workspaceId"`
+			Cursor      string `json:"cursor"`
+		}) (any, error) {
+			actor := c.token.Actor(c.client)
+			_, ok, err := a.org.Org(ctx, actor, in.OrgID)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				return nil, notFound("organization")
+			}
+			l, ok, err := a.issues.Today(ctx, actor, in.OrgID, in.WorkspaceID, in.Cursor, issueBatch)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				return nil, notFound("scope")
+			}
+			page := budget{limit: listBudget}
+			for k, item := range l.Items {
+				if !page.take(item) {
+					l.NextCursor = l.CursorAfter(k - 1)
+					l.Items = l.Items[:k]
+					break
+				}
+			}
+			return l, nil
+		})
 	add(s, "issue_list", "List issues", "List one project's issues, newest first unless sorted, with the project's statuses, "+
 		"types, labels and members (the usernames its issues may be assigned to). Filters combine: an issue must pass "+
 		"every filter given. With group, groups counts the whole filtered list per value. An unknown value is refused "+

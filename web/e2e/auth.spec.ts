@@ -70,10 +70,9 @@ test.describe('first start', () => {
     await page.getByRole('button', { name: 'Open Nucleus' }).click()
 
     await expect(page).toHaveURL(new RegExp(`${fresh.baseURL}/o/[0-9a-f-]{36}$`))
-    // The new workspace's KB: Home is empty, with New page.
-    await expect(page.getByRole('heading', { name: 'Home is empty' })).toBeFocused()
-    await expect(page.getByTestId('kb-empty')).toContainText("Vipin's space")
-    await expect(page.getByTestId('kb-empty').getByRole('button', { name: 'New page' })).toBeVisible()
+    // The new workspace opens Today; its KB and Home still exist.
+    await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeFocused()
+    await expect(page.getByRole('heading', { name: 'All clear.' })).toBeVisible()
 
     const orgId = new URL(page.url()).pathname.split('/')[2]
     const org = await (await page.request.get(`${fresh.baseURL}/api/v1/orgs/${orgId}`)).json()
@@ -81,6 +80,9 @@ test.describe('first start', () => {
     expect(org.workspaces).toHaveLength(1)
     expect(org.workspaces[0]).toMatchObject({ name: "Vipin's space", kbEnabled: true })
     expect(org.workspaces[0].homeFolderId).toMatch(/^[0-9a-f-]{36}$/)
+    await page.goto(`${fresh.baseURL}/o/${orgId}/w/${org.workspaces[0].id}`)
+    await expect(page.getByRole('heading', { name: 'Home is empty' })).toBeVisible()
+    await expect(page.getByTestId('kb-empty').getByRole('button', { name: 'New page' })).toBeVisible()
 
     // The token works once.
     const reuse = await page.request.post(fresh.baseURL + '/api/v1/cmd/org.SetupRoot', {
@@ -125,8 +127,8 @@ test.describe('first start', () => {
     await expect(choice).toHaveCount(1)
     await dotBeside(page, choice)
     await page.keyboard.press('Enter') // "Just me" is chosen; Enter continues
-    await expect(page.getByRole('heading', { name: 'Home is empty' })).toBeFocused()
-    await expect(page.getByTestId('kb-empty')).toContainText('Build')
+    await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeFocused()
+    await expect(page.getByRole('heading', { name: 'All clear.' })).toBeVisible()
 
     // A second org with the same name, any case, is refused.
     await page.goto(fresh.baseURL + '/new-org')
