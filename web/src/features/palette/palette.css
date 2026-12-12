@@ -254,3 +254,30 @@
     animation: none;
   }
 }
+
+/* The switch note, and shortcuts the Single-key shortcuts switch turned off (FEN-80). */
+.shortcut-note {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  margin: calc(-1 * var(--spacing-2)) 0 var(--spacing-3);
+}
+
+.shortcut-note a {
+  color: var(--accent-text);
+}
+
+.shortcut-row[data-off] dt,
+.shortcut-row[data-off] kbd {
+  color: var(--faint);
+}
+
+.shortcut-row[data-off] kbd {
+  text-decoration: line-through;
+}
+
+.shortcut-off {
+  color: var(--faint);
+  font-size: var(--type-small-size);
+  padding-right: 4px;
+}

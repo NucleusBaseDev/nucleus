@@ -3,9 +3,10 @@ import { useEffect } from 'react'
 import { atLeast, roleFor, useAccess, useCan } from '../../data/access'
 import { useOrgProjects } from '../../data/issuesHooks'
 import { useKbTree } from '../../data/kbHooks'
+import { useSingleKeysOn } from '../../data/preferences'
 import { useSession } from '../../data/queries'
 import { IS_MAC } from '../../ui/commands/catalog'
-import { useCommands, useDynamicCommands } from '../../ui/commands/registry'
+import { setSingleKeyShortcuts, useCommands, useDynamicCommands } from '../../ui/commands/registry'
 import { requestHeadingFocus } from '../../ui/focus'
 import { requestQuickAdd, useCurrentPrefix } from '../issues/route'
 import { useKbActions, useKbContext } from '../kb/context'
@@ -36,6 +37,10 @@ export function AppCommands() {
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [surface])
+
+  // The user's Single-key shortcuts switch (FEN-80); on until read, and when it can't be read.
+  const singleKeys = useSingleKeysOn()
+  useEffect(() => setSingleKeyShortcuts(singleKeys), [singleKeys])
 
   // New page: in this workspace's Home, for its editors.
   const kbScope = { workspaceId: ws.id, kbId: ws.kbId }

@@ -598,6 +598,9 @@ func commandCases() map[string]cmdCase {
 		settings.CmdLock: {on: onWorkspace, p: func(f *fixture, _ *actor) map[string]any {
 			return map[string]any{"orgId": f.org, "level": "workspace", "scopeId": f.ws, "key": settings.KeyTypeTemplate, "locked": false}
 		}},
+		settings.CmdSetSingleKeyShortcuts: {on: onSelf, p: func(*fixture, *actor) map[string]any {
+			return map[string]any{"enabled": true}
+		}},
 
 		// Accounts and the instance.
 		org.CmdCreateUser: {on: onAccounts, p: func(f *fixture, _ *actor) map[string]any {
@@ -878,6 +881,7 @@ func readCases() map[string]readCase {
 		"/api/v1/session":                               {on: onSelf, path: o("/api/v1/session")},
 		"/api/v1/orgs":                                  {on: onSelf, path: o("/api/v1/orgs")},
 		"/api/v1/settings/pointer-focus":                {on: onSelf, path: o("/api/v1/settings/pointer-focus")},
+		"/api/v1/settings/single-key-shortcuts":         {on: onSelf, path: o("/api/v1/settings/single-key-shortcuts")},
 		"/api/v1/settings":                              {on: onWorkspace, path: o("/api/v1/settings?orgId={orgId}&workspaceId={wsId}")},
 		"/api/v1/tokens":                                {on: onSelf, path: o("/api/v1/tokens")},
 		"/api/v1/users":                                 {on: onAccounts, path: o("/api/v1/users"), min: access.RoleAdmin},
