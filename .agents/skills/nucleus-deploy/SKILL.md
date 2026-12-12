@@ -36,7 +36,9 @@ it. Never install anything on the VM.
 
 1. `scripts/dev.sh release-notes <previous version>..<new version>` lists the
    shipped issue keys.
-2. With `nucleus-kb`, create `YYYY-MM-DD <version>` in **Release notes**: the
+2. With `nucleus-kb` (brief `nucleus-recorder` with the version, date,
+   backup set, health check and keys, then read the page it wrote), create
+   `YYYY-MM-DD <version>` in **Release notes**: the
    version, date and backup set name (no hosts); the issues grouped as
    Features, Fixes and Tasks (`[KEY] title`); the health-check result and
    any rollback. Add its row to the Release notes index, update "Latest" on

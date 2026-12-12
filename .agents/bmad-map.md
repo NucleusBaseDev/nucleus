@@ -7,12 +7,13 @@ Agent notes.
 
 | Role | Skill (BMAD 7.2.1) | Used by `nucleus-fix` for |
 | --- | --- | --- |
-| build | `bmad-build` | Features and larger changes: UI, schema or data, several modules |
+| build | `bmad-build` | Features and larger changes built in the main session, when the owner asks to stay in the loop instead of `nucleus-builder` |
+| build auto | `bmad-build-auto` | Features and larger changes, run by the `nucleus-builder` subagent after the owner's answers |
 | spec | `bmad-agent-po` (Sofia) | Breaking a large feature into smaller specs ("break this into stories") |
 | ux | `bmad-agent-ux-designer` (Sally) | New screens or interaction changes (updates DESIGN.md and EXPERIENCE.md) |
 | architecture | `bmad-agent-architect` (Winston) | Changes to the module diagram or a cross-cutting decision |
 | review | `bmad-review` | An extra review of documents, when the owner asks |
-| code review | `bmad-code-review` | Review of a larger change that didn't go through `bmad-build` |
+| code review | `bmad-code-review` | A deeper, multi-reviewer review, when the owner asks (`nucleus-reviewer` reviews every batch) |
 | correct course | `bmad-agent-po` (Sofia) | A bug or change that shows the planning documents are wrong ("this changed, what now") |
 
 ## Nucleus settings for BMAD v7

@@ -7,7 +7,12 @@ description: Run the whole Nucleus flow in order - write or normalise issues, fi
 
 Runs the same way on Claude Code and Codex (Cursor later). It runs the other
 Nucleus skills in order and adds nothing of its own; each step follows that
-skill's rules, including when to stop and ask.
+skill's rules, including when to stop and ask, and hands its heavy steps to
+the subagent roles those skills name (`nucleus-scout`, `-builder`,
+`-triage`, `-reviewer`, `-recorder`).
+
+Run it in a session on the everyday model at medium (KB "09 Model and
+effort guide"): the roles bring in the large model where it pays off.
 
 1. **Issues**: `nucleus-issue` for anything the owner described that isn't
    filed yet, and to normalise every issue in the batch.
@@ -18,7 +23,8 @@ skill's rules, including when to stop and ask.
 4. **Record**: `nucleus-kb` for lasting decisions and process changes that
    steps 2 and 3 didn't already record.
 5. **Report**: one summary for the whole run: issues and statuses, the
-   commit or PR, the test results, the deploy (or "not deployed"), KB pages
+   commit or PR, each issue's Usage line, the test results, the deploy (or
+   "not deployed"), KB pages
    written, issues filed, and anything the owner needs to do.
 
 Stops for the owner, from the skills it runs: questions on a feature or

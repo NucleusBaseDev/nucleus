@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -33,9 +34,15 @@ func cmdSyncSkills(args []string, out io.Writer) error {
 	return syncSkills(root, *check, out)
 }
 
-// syncSkills makes every target's nucleus-* folders equal to the source's:
-// same files, same bytes, nothing extra. Other skills are left alone.
+// syncSkills keeps the agents' copies in step with .agents: the skills,
+// then the subagent roles (agents.go).
 func syncSkills(root string, check bool, out io.Writer) error {
+	return errors.Join(syncSkillCopies(root, check, out), syncAgents(root, check, out))
+}
+
+// syncSkillCopies makes every target's nucleus-* folders equal to the
+// source's: same files, same bytes, nothing extra. Other skills are left alone.
+func syncSkillCopies(root string, check bool, out io.Writer) error {
 	src := filepath.Join(root, filepath.FromSlash(skillSource))
 	want, err := skillFiles(src)
 	if err != nil {

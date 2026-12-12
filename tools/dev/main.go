@@ -29,7 +29,7 @@ commands:
   deploy         backup, build, upload, restart, health check; rolls back on failure
   backup         take an online backup of production into the backup folder
   release-notes  list the issue keys in a commit range: release-notes <from>..<to>
-  sync-skills    copy .agents/skills/nucleus-* to the agents' folders (--check)
+  sync-skills    copy .agents/skills/nucleus-* and write .agents/agents roles to the agents' folders (--check)
   whoami         print this agent's attribution line and claim text (--agent)
 
 Run "dev <command> -h" for a command's flags.`

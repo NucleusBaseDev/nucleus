@@ -215,7 +215,7 @@ func TestSyncSkills(t *testing.T) {
 	// CRLF in a copy (a Windows checkout) is still in step.
 	writeFile(t, filepath.Join(root, ".claude/skills/nucleus-fix/SKILL.md"), "fix\r\n")
 	out.Reset()
-	if err := syncSkills(root, true, &out); err != nil || out.String() != "skills: in step (2 files)\n" {
+	if err := syncSkills(root, true, &out); err != nil || out.String() != "skills: in step (2 files)\nagents: in step (0 roles, 0 files)\n" {
 		t.Errorf("after sync: %q, %v", out.String(), err)
 	}
 }

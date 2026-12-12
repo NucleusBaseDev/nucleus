@@ -471,7 +471,11 @@ Linux, macOS and Windows.
 ### Dev tool
 
 Agent rules are in [`AGENTS.md`](AGENTS.md); the shared skills are in
-`.agents/skills/nucleus-*`.
+`.agents/skills/nucleus-*`, and the subagent roles they hand heavy steps to
+(scout, builder, triage, reviewer, recorder), each with a model and
+reasoning level for Claude Code and for Codex, are in
+`.agents/agents/nucleus-*.md`. Codex reads the synced `.codex/agents/` only
+when the project is trusted.
 
 
 `tools/dev` is one Go program that people and coding agents (Claude Code,
@@ -492,7 +496,7 @@ of a failure, with full logs in `test-results/dev/`.
 | `dev deploy` | Backup, build, upload, install, health check; rolls back on failure |
 | `dev backup [FOLDER]` | Online production backup, verified against its manifest |
 | `dev release-notes <from>..<to>` | The issue keys the commit subjects in a range start with, in the BEN, FEN and AIO projects |
-| `dev sync-skills [--check]` | Copy `.agents/skills/nucleus-*` to `.claude/skills/` (`make lint` checks it) |
+| `dev sync-skills [--check]` | Copy `.agents/skills/nucleus-*` to `.claude/skills/`, and write each role in `.agents/agents/nucleus-*.md` as `.claude/agents/*.md` and `.codex/agents/*.toml` (`make lint` checks both) |
 | `dev whoami --agent claude\|codex` | The agent's attribution line (`Claude:<machine>`) and claim text |
 
 `deploy` and `backup` read `NUCLEUS_SSH` (`user@host`), `NUCLEUS_DOMAIN`,

@@ -1,6 +1,6 @@
 ---
 name: nucleus-fix
-description: Work a batch of Nucleus issues (BEN, FEN, AIO) from selection to shipped - select, normalise, claim, clarify by size, build (bmad-build for features and larger changes), run dev check, dev ship, and update statuses and Outcome. Use when the owner names issue keys or a filter to fix, or asks what to work on next.
+description: Work a batch of Nucleus issues (BEN, FEN, AIO) from selection to shipped - select, normalise, claim, clarify by size, build (the nucleus-builder subagent for features and larger changes), run dev check, review, and record through right-sized subagent roles, dev ship, and update statuses and Outcome. Use when the owner names issue keys or a filter to fix, or asks what to work on next.
 ---
 
 # Nucleus fix
@@ -9,6 +9,30 @@ Runs the same way on Claude Code and Codex (Cursor later). Nucleus MCP tools
 by bare name; scripted steps through `scripts/dev.sh` (Windows:
 `scripts\dev.ps1`). Process: KB pages "03 Fix workflow", "04 Agent
 interaction", "05 Test gates" and "06 Ship and deploy".
+
+## Roles
+
+Heavy steps go to subagent roles, each on a model sized for it (KB "09
+Model and effort guide", ADR-011); the rest stays in this session. Roles are
+defined in `.agents/agents/` and synced by `dev sync-skills`. Claude Code:
+the Agent tool with that role as the agent type. Codex: ask it to spawn the
+role by name.
+
+| Step | Role |
+| --- | --- |
+| Wide code or KB search (step 3 or 5) | `nucleus-scout` |
+| Build a feature or larger change (step 5) | `nucleus-builder` |
+| A gate or CI failure (steps 6 and 7) | `nucleus-triage` |
+| Review before shipping (step 6) | `nucleus-reviewer` |
+| Outcome and other records (step 8) | `nucleus-recorder` |
+
+- A subagent starts without this conversation: its brief must hold
+  everything it needs (issue keys, acceptance criteria, the owner's answers,
+  file paths, the failure summary). It returns a short summary; act on that,
+  don't reread what it read.
+- Small steps stay here: delegating a two-file read costs more than it
+  saves. Gates (`dev check`, `dev ship`, `dev ci`) always run here.
+- Check what a role returns before acting on it.
 
 ## 0. Who am I
 
@@ -59,8 +83,8 @@ Route by size (names from `.agents/bmad-map.md`):
 | Change | Build with |
 | --- | --- |
 | Small bug, chore or doc fix | Directly. Every bug fix gets a regression test that fails without it. |
-| Feature or larger change (UI, schema or data, several modules) | The **build** skill (`bmad-build`), with the Nucleus issue as the intent: its acceptance criteria seed the spec, and the questions already answered in step 3 are passed in so the owner isn't asked twice. Add **ux** for new screens or interactions. |
-| A bug showing the documented design is wrong | **Stop and ask the owner.** With agreement, treat it as a larger change (`bmad-build`), or run **correct course** first if planning documents need reworking. |
+| Feature or larger change (UI, schema or data, several modules) | `nucleus-builder`, after step 3's answers: it runs **build auto** (`bmad-build-auto`) with the Nucleus issue as the intent, its acceptance criteria and the owner's answers in the brief, so the owner isn't asked twice. Run **ux** here first for new screens or interactions. If it stops on something only the owner can decide, ask the owner, then brief it again. |
+| A bug showing the documented design is wrong | **Stop and ask the owner.** With agreement, route it as a larger change (`nucleus-builder`), or run **correct course** first if planning documents need reworking. |
 
 Always:
 
@@ -88,6 +112,9 @@ Always:
      one in full.
    - Rerun just what failed with `scripts/dev.sh e2e --failed`, or one test
      with `scripts/dev.sh e2e web/e2e/<spec>:<line> --project <p> --repeat 5`.
+   - A failure whose cause isn't obvious from that output: brief
+     `nucleus-triage` with the failure summary, the issues and what
+     changed; apply its fix plan here.
    - Fix and rerun until every gate passes.
    - `WARN … flaky (passed on retry)` doesn't fail the check: file a bug
      for each flaky test with `nucleus-issue`, or update its existing issue,
@@ -95,8 +122,9 @@ Always:
      `evidence:` folder kept outside the checkout: quote the error from its
      `error.txt` in the issue and give the folder's path, so the trace and
      screenshots can be read later. Kept 14 days.
-3. Review your own diff once for correctness before shipping; for a larger
-   change that skipped `bmad-build`, use the **code review** skill.
+3. Brief `nucleus-reviewer` with the issue keys and acceptance criteria.
+   Fix what it finds (rerun the affected gates), or note in Agent notes why
+   a finding doesn't apply.
 
 ## 7. Ship
 
@@ -119,7 +147,8 @@ Always:
 3. `scripts/dev.sh ci --wait` reports the CI run for the pushed commit. A
    job cancelled far beyond its usual time is a stuck runner:
    `scripts/dev.sh ci --rerun-failed --wait`. A real failure: fix it in a
-   follow-up commit, as part of this batch.
+   follow-up commit, as part of this batch (`nucleus-triage` if the cause
+   isn't clear).
 4. Parallel mode only: once CI is green, ask the owner to approve the
    merge. With approval, `scripts/dev.sh merge <n>`: it refuses unless CI is
    green, rebase-merges as the repo's GitHub account, and lists the open
@@ -135,13 +164,18 @@ For each issue:
 1. Tick the acceptance criteria that are met (`issue_update_description`).
 2. Remove the claim line. Write `## Outcome`: the commit or PR, the counts
    from `dev check`, the CI result, flaky tests and anything skipped and
-   why, and "Not deployed".
+   why, "Not deployed", and a **Usage** line: the session's model and
+   level, the roles used, and the token use (Claude `/cost`, Codex
+   `/status`; if not shown, ask the owner). Steps 1 and 2 can go to
+   `nucleus-recorder` with these facts in the brief; read the issue after
+   and correct it.
 3. `issue_set_status` → **Done** (in parallel mode, after the merge).
 4. Lasting decisions: `nucleus-kb` (ADR). Process changes: update the KB
    pages.
 
 ## 9. Report
 
-A short summary: each issue and its status, the commit or PR, the exact test
+A short summary: each issue and its status, the commit or PR, the Usage
+line, the exact test
 results, anything filed, and anything the owner needs to do. Don't deploy:
 that's `nucleus-deploy`, on request only.
