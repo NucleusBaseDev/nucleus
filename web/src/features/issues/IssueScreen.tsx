@@ -17,7 +17,7 @@ import { formatDate } from '../../ui/dates'
 import { ChevronDownIcon } from '../../ui/icons'
 import { PriorityIcon } from '../../ui/PriorityIcon'
 import { PanelToggle } from '../../ui/PanelToggle'
-import { usePanelShortcut, useShortcuts } from '../../ui/shortcuts'
+import { useCommands } from '../../ui/commands/registry'
 import { StatusIcon } from '../../ui/StatusIcon'
 import { useIsPhone } from '../../ui/useIsPhone'
 import { useTopBar } from '../../ui/topBar'
@@ -113,7 +113,7 @@ function IssueView({ issue, project, version, server }: { issue: IssueRow; proje
     }
     setSideVisible(!sideVisible)
   }
-  usePanelShortcut(']', toggleSide)
+  useCommands({ 'side.toggle': toggleSide })
   const topBar = useTopBar()
   // Read-only: no Edit, title, status, ticking, Save version or Restore (FR-10).
   const canEditDecided = useCanDecided(orgId, { workspaceId: project.workspaceId, projectId: project.id })
@@ -207,15 +207,15 @@ function IssueView({ issue, project, version, server }: { issue: IssueRow; proje
   const toList = () => {
     void navigate({ to: '/o/$orgId/p/$projectKey', params: { orgId, projectKey: project.keyPrefix }, search: backSearch })
   }
-  useShortcuts({
-    j: () => go(1),
-    k: () => go(-1),
-    s: () => openPicker('status'),
-    t: () => openPicker('type'),
-    p: () => openPicker('priority'),
-    a: () => openPicker('assignee'),
-    l: () => openPicker('labels'),
-    d: () => openPicker('due'),
+  useCommands({
+    'issue.next': () => go(1),
+    'issue.prev': () => go(-1),
+    'issue.status': canEdit && (() => openPicker('status')),
+    'issue.type': canEdit && (() => openPicker('type')),
+    'issue.priority': canEdit && (() => openPicker('priority')),
+    'issue.assignee': canEdit && (() => openPicker('assignee')),
+    'issue.labels': canEdit && (() => openPicker('labels')),
+    'issue.due': canEdit && (() => openPicker('due')),
   })
   const edit = useEditMode({
     canEnter: () => canEdit && !!detail,

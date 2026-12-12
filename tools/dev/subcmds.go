@@ -160,7 +160,7 @@ var (
 )
 
 var (
-	shotScreens   = []string{"home", "list", "board", "issue", "page", "activity", "activity-panel", "users", "members", "password", "tokens", "accessibility", "settings", "project-settings", "trash", "search"}
+	shotScreens   = []string{"home", "list", "board", "issue", "page", "activity", "activity-panel", "users", "members", "password", "tokens", "accessibility", "settings", "project-settings", "trash", "search", "palette", "shortcuts"}
 	shotThemes    = []string{"light", "dark"}
 	shotViewports = []string{"desktop", "phone"}
 )

@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { CloseIcon, MenuIcon } from './icons'
 import { Lockup } from './Logo'
 import { PanelToggle } from './PanelToggle'
-import { usePanelShortcut } from './shortcuts'
+import { useCommands } from './commands/registry'
 import { TopBarContext } from './topBar'
 import { useIsPhone } from './useIsPhone'
 import { usePanelShown } from './usePanelShown'
@@ -31,7 +31,7 @@ export function AppFrame({ rail, header, children }: { rail: ReactNode; header?:
     }
     setRailVisible(!railVisible)
   }
-  usePanelShortcut('[', () => (phone ? setOpenOn(path) : toggleRail()))
+  useCommands({ 'nav.toggle': () => (phone ? setOpenOn(path) : toggleRail()) })
   const [start, setStart] = useState<HTMLDivElement | null>(null)
   const [end, setEnd] = useState<HTMLDivElement | null>(null)
   const [side, setSide] = useState<HTMLDivElement | null>(null)

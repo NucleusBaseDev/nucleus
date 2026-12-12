@@ -1,0 +1,256 @@
+/* Command palette and shortcut list (FR-54, FR-55; DESIGN Command palette, Shortcut list). */
+
+.palette {
+  background: var(--menu);
+  border-radius: var(--rounded-panel);
+  box-shadow: var(--shadow-menu);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  left: 50%;
+  max-height: min(520px, 76vh);
+  max-width: calc(100vw - 32px);
+  padding: var(--spacing-3);
+  position: fixed;
+  top: 12vh;
+  transform: translateX(-50%);
+  width: 600px;
+  z-index: 51;
+}
+
+.palette-field {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  flex: none;
+  position: relative;
+}
+
+.palette-cancel {
+  display: none;
+}
+
+.palette-field svg {
+  left: 12px;
+  pointer-events: none;
+  position: absolute;
+}
+
+.palette-input.field-input {
+  min-height: 42px;
+  padding-left: 36px;
+  width: 100%;
+}
+
+.palette-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: var(--spacing-2);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.palette-group {
+  color: var(--label-ink);
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  padding: 8px 10px 4px;
+  text-transform: uppercase;
+}
+
+.palette-row {
+  align-items: center;
+  border-radius: 9px;
+  color: var(--ink-2);
+  cursor: pointer;
+  display: flex;
+  font-size: 13.5px;
+  gap: var(--spacing-2);
+  min-height: 36px;
+  min-width: 0;
+  padding: 0 10px;
+}
+
+.palette-row[aria-selected='true'] {
+  background: var(--wash-active);
+  box-shadow: var(--shadow-subtle-nav-active);
+  color: var(--active-ink);
+}
+
+.palette-icon {
+  color: var(--faint-mark);
+  display: flex;
+  flex: none;
+}
+
+.palette-key {
+  color: var(--muted);
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--type-key-size);
+}
+
+.palette-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-q {
+  font-weight: 650;
+}
+
+.palette-where {
+  color: var(--faint);
+  flex: 0 1 auto;
+  font-family: var(--font-mono);
+  font-size: var(--type-key-size);
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  padding-left: var(--spacing-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-keys {
+  display: flex;
+  flex: none;
+  gap: 3px;
+  margin-left: auto;
+}
+
+.palette-keys kbd,
+.shortcut-rows kbd {
+  background: var(--kbd);
+  border-radius: var(--rounded-kbd);
+  box-shadow: 0 0 0 1px var(--hairline);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  min-width: 10px;
+  padding: 3px 5px;
+  text-align: center;
+}
+
+.palette-empty {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  margin: 0;
+  padding: 8px 10px;
+}
+
+.palette-foot {
+  border-top: 1px solid var(--hairline);
+  color: var(--faint);
+  flex: none;
+  font-size: var(--type-small-size);
+  margin: var(--spacing-2) 0 0;
+  padding: var(--spacing-2) 10px 0;
+}
+
+/* The shortcut list: a dialog of groups, each a list of action and key caps. */
+.shortcut-list.dialog {
+  width: 440px;
+}
+
+.shortcut-group + .shortcut-group {
+  margin-top: var(--spacing-3);
+}
+
+.shortcut-group-title {
+  color: var(--label-ink);
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  margin: 0 0 var(--spacing-1);
+  text-transform: uppercase;
+}
+
+.shortcut-rows {
+  margin: 0;
+}
+
+.shortcut-row {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-3);
+  justify-content: space-between;
+  min-height: 30px;
+}
+
+.shortcut-row dt {
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+
+.shortcut-row dd {
+  align-items: center;
+  display: flex;
+  flex: none;
+  gap: 3px;
+  margin: 0;
+}
+
+.shortcut-or {
+  color: var(--faint);
+  font-size: var(--type-small-size);
+  padding: 0 3px;
+}
+
+/* Phone: a full-screen sheet; there is no keyboard to show keys for. */
+@media (width < 600px) {
+  .palette {
+    border-radius: 0;
+    height: 100dvh;
+    left: 0;
+    max-height: none;
+    max-width: none;
+    padding: var(--spacing-3) var(--spacing-3) var(--spacing-3) var(--spacing-5);
+    top: 0;
+    transform: none;
+    width: 100vw;
+  }
+
+  .palette-field {
+    gap: var(--spacing-2);
+  }
+
+  .palette-cancel {
+    display: inline-flex;
+    flex: none;
+    min-height: var(--spacing-touch-min);
+  }
+
+  .palette-keys,
+  .palette-foot {
+    display: none;
+  }
+
+  .palette-row {
+    min-height: var(--spacing-touch-min);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .palette {
+    animation: palette-in 160ms ease-out;
+  }
+}
+
+@keyframes palette-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.98);
+  }
+}
+
+@media (width < 600px) and (prefers-reduced-motion: no-preference) {
+  .palette {
+    animation: none;
+  }
+}

@@ -1,4 +1,5 @@
 import { useRouterState } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 import { validateViewSearch, type ViewSearch } from '../../data/issueView'
 
 /** The key prefix of the project the current route shows (its list or one of its issues), uppercase. */
@@ -42,6 +43,33 @@ export function takeReturnFocus(): string | undefined {
   const v = returnTo
   returnTo = undefined
   return v
+}
+
+// "New issue" from the palette: the project list's quick-add takes focus once it shows.
+let quickAddWanted: string | undefined
+const quickAddListeners = new Set<() => void>()
+
+/** Asks the project's list to focus its quick add, now if it shows, else once it does. */
+export function requestQuickAdd(projectId: string) {
+  quickAddWanted = projectId
+  for (const l of quickAddListeners) l()
+}
+
+/** Focuses the project's quick-add field (`focus` answers whether it could) when New issue asks for it. */
+export function useQuickAddRequest(projectId: string, focus: () => boolean, ready: boolean) {
+  const [asked, setAsked] = useState(0)
+  useEffect(() => {
+    const l = () => setAsked((n) => n + 1)
+    quickAddListeners.add(l)
+    return () => {
+      quickAddListeners.delete(l)
+    }
+  }, [])
+  useEffect(() => {
+    if (quickAddWanted === projectId && ready && focus()) quickAddWanted = undefined
+    // focus is remade each render; a request or readiness decides.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked, ready, projectId])
 }
 
 // ---- the list view, per project (FR-40, FR-46, FR-47) -------------------------

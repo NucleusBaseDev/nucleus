@@ -8,7 +8,7 @@ import { useKb, useKbTree, useKbVersion, usePageMeta } from '../../data/kbHooks'
 import { NucleusEditor } from '../../editor/Editor'
 import type { Doc } from '../../editor/schema/model'
 import { announce } from '../../ui/announce'
-import { usePanelShortcut } from '../../ui/shortcuts'
+import { useCommands } from '../../ui/commands/registry'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { SparkIcon } from '../../ui/icons'
 import { PanelToggle } from '../../ui/PanelToggle'
@@ -63,7 +63,7 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
     }
     setSideVisible(!sideVisible)
   }
-  usePanelShortcut(']', toggleSide)
+  useCommands({ 'side.toggle': toggleSide })
   const [editorKey, setEditorKey] = useState(0)
   const [dirty, setDirty] = useState(false)
   const pending = useRef<(() => Doc) | null>(null)
