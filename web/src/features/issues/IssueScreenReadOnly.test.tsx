@@ -48,10 +48,13 @@ vi.mock('../kb/context', () => ({ useKbContext: () => ({ orgId: 'org' }) }))
 vi.mock('../../ui/topBar', () => ({ useTopBar: () => undefined }))
 vi.mock('../../ui/useIsPhone', () => ({ useIsPhone: () => false }))
 vi.mock('../../ui/usePanelShown', () => ({ usePanelShown: () => [true, vi.fn()] }))
-vi.mock('../../ui/shortcuts', () => ({
-  usePanelShortcut: () => {},
-  useShortcuts: (map: Record<string, () => void>) => Object.assign(fixture.shortcuts, map),
+vi.mock('../../ui/commands/registry', () => ({
+  // The bound handlers, by key letter as the user presses them (an unbound command is absent).
+  useCommands: (map: Record<string, (() => void) | false | undefined>) => {
+    for (const [id, fn] of Object.entries(map)) if (fn && id.startsWith('issue.')) fixture.shortcuts[LETTERS[id] ?? id] = fn
+  },
 }))
+const LETTERS: Record<string, string> = { 'issue.status': 's', 'issue.type': 't', 'issue.priority': 'p', 'issue.assignee': 'a', 'issue.labels': 'l', 'issue.due': 'd' }
 vi.mock('../history/useVersioning', () => ({
   useVersioning: (opts: { readOnly?: boolean }) => {
     fixture.versioningOpts = opts

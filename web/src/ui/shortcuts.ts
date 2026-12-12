@@ -1,5 +1,3 @@
-import { useEffect, useRef } from 'react'
-
 /** Whether a menu, picker or dialog owns the keyboard: the target is inside one, or one is open anywhere. */
 export function popoverOpen(target: EventTarget | null): boolean {
   if (target instanceof Element && target.closest('[role="menu"], [role="listbox"], [role="dialog"]')) return true
@@ -25,29 +23,6 @@ export function shortcutAllowed(e: KeyboardEvent): boolean {
   return !popoverOpen(e.target)
 }
 
-/**
- * Binds single-key shortcuts on the document while mounted. Keys are
- * matched case-insensitively ("c", "e", "s", "j", "k"). A handler that
- * returns false leaves the key to the page. Esc has its own order of steps
- * (features/edit/useEditMode).
- */
-export function useShortcuts(map: Record<string, (e: KeyboardEvent) => unknown>) {
-  const ref = useRef(map)
-  useEffect(() => {
-    ref.current = map
-  })
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const fn = ref.current[e.key.length === 1 ? e.key.toLowerCase() : e.key]
-      if (!fn) return
-      if (!shortcutAllowed(e) || e.shiftKey) return
-      if (fn(e) !== false) e.preventDefault()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [])
-}
-
 // How many screens are in edit mode: the panel shortcuts rest while any is.
 let editing = 0
 
@@ -59,12 +34,5 @@ export function holdPanelShortcuts(): () => void {
   }
 }
 
-/** `[` (navigation) and `]` (side panel): single-key shortcuts that also rest in edit mode. */
-export function usePanelShortcut(key: '[' | ']', toggle: () => void) {
-  useShortcuts({
-    [key]: (e) => {
-      // A held key toggles once.
-      if (!editing && !e.repeat) toggle()
-    },
-  })
-}
+/** Whether a screen is in edit mode, where `[` and `]` rest (commands/registry). */
+export const panelShortcutsHeld = () => editing > 0

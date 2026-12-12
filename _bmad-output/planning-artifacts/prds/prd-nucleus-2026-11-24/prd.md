@@ -542,11 +542,15 @@ A user can restrict a search to chosen workspaces or projects, and to pages or i
 #### FR-54: Cmd-K palette *(Should)*
 A user can open the palette with Cmd-K (Ctrl-K on other platforms) and, from the keyboard alone, jump to any item, search, create a page or an issue, and run commands such as switching workspace, toggling the content box, and opening settings.
 
+- Built (FEN-79): ⌘K / Ctrl-K opens a modal combobox on every organization screen, the editor and fields included; the same keys close it. Titles and issue keys match at once from the client title index (an exact key first, then title starts, word starts, every word, anywhere), then full-text results from the search API follow, then a "Search for …" row that opens the Search screen, then the matching commands. A leading `>` lists commands only. Commands: New page (this workspace's Home), New issue (the open project's quick add, else the first project here the user can edit), Switch to each other workspace, Show or hide navigation, Show or hide side panel, Open settings (the most specific level the user can read, else Accessibility), Show shortcuts, and the bound actions of the open screen (Edit, Change status and the other attribute pickers, Next and Previous issue, Add an issue). Safe mode and Undo last action wait for those features. The title index is read when the palette opens (again once stale), refreshed by this tab's writes, and dropped when access is read again and has changed.
+
 **Out of Scope:**
 - Plugins or user-defined commands in the palette.
 
 #### FR-55: Keyboard-first
 Every frequent action has a keyboard shortcut, and a user can list all shortcuts from the palette or with `?`.
+
+- Built (FEN-79): one command registry (`web/src/ui/commands`) lists every action with a shortcut or a palette entry; screens bind handlers to it while mounted, and key handling, the palette and the shortcut list all read it. The shortcut list is a dialog grouped by screen (Anywhere, Navigation, Issue list, Issue, Page and issue), opened from the palette's Show shortcuts.
 
 **Feature-specific NFRs:**
 - Search results appear within 100 ms of a keystroke for a typical organization, and within 500 ms for a big one (NFR-1 defines a big organization).

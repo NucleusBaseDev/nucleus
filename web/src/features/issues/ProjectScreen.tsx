@@ -10,7 +10,7 @@ import { BrandedLoader } from '../../ui/BrandedLoader'
 import { useHeadingFocus } from '../../ui/focus'
 import { PlusIcon } from '../../ui/icons'
 import { PriorityIcon } from '../../ui/PriorityIcon'
-import { useShortcuts } from '../../ui/shortcuts'
+import { useCommands } from '../../ui/commands/registry'
 import { StatusIcon } from '../../ui/StatusIcon'
 import { useCappedField } from '../../ui/useCappedField'
 import { useKbContext } from '../kb/context'
@@ -22,7 +22,7 @@ import { ProjectTile } from './ProjectTile'
 import { BoardView } from './BoardView'
 import { FilterBar } from './FilterBar'
 import { GroupMark } from './GroupMark'
-import { listMode, peekReturnFocus, rememberedView, rememberListMode, rememberView, saveListScroll, setReturnFocus, takeListScroll, takeReturnFocus, type ListMode } from './route'
+import { listMode, peekReturnFocus, useQuickAddRequest, rememberedView, rememberListMode, rememberView, saveListScroll, setReturnFocus, takeListScroll, takeReturnFocus, type ListMode } from './route'
 import { changeStatus, useCelebrating } from './status'
 import { StatusMenu } from './StatusMenu'
 import './issues.css'
@@ -97,6 +97,10 @@ function ProjectList({ project, search }: { project: ProjectRow; search: ViewSea
   // The picker A, L or P opened on the focused row.
   const [rowPicker, setRowPicker] = useState<{ id: string; which: RowPicker } | null>(null)
   useHeadingFocus(heading)
+  useQuickAddRequest(project.id, () => {
+    quickAdd.current?.focus()
+    return !!quickAdd.current
+  }, canEdit)
   const more = () => {
     if (query.data?.nextCursor && !query.data.loadError && !query.data.loadingMore && !query.isFetching) void issues.loadMore(orgId, project.id, view)
   }
@@ -155,15 +159,15 @@ function ProjectList({ project, search }: { project: ProjectRow; search: ViewSea
     if (!r?.key || r.pending || r.failed) return false
     setRowPicker({ id: r.id, which })
   }
-  useShortcuts({
-    c: () => quickAdd.current?.focus(),
-    j: step(1),
-    k: step(-1),
-    ArrowDown: arrow(1),
-    ArrowUp: arrow(-1),
-    a: pickOnRow('assignee'),
-    l: pickOnRow('labels'),
-    p: pickOnRow('priority'),
+  // J and K move from anywhere; the arrows only from the page itself.
+  const move = (delta: number) => (e?: KeyboardEvent) => (e?.key.startsWith('Arrow') ? arrow(delta)() : step(delta)())
+  useCommands({
+    'list.add': canEdit && (() => quickAdd.current?.focus()),
+    'list.next': move(1),
+    'list.prev': move(-1),
+    'list.assignee': pickOnRow('assignee'),
+    'list.labels': pickOnRow('labels'),
+    'list.priority': pickOnRow('priority'),
   })
 
   // A refused change snaps back (the data layer) with its reason inline.

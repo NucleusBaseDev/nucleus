@@ -1,0 +1,242 @@
+import { useNavigate } from '@tanstack/react-router'
+import { Dialog } from 'radix-ui'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { usePaletteTitles } from '../../data/linksHooks'
+import { useSearch } from '../../data/search'
+import { announce } from '../../ui/announce'
+import { keyCaps } from '../../ui/commands/catalog'
+import { useBoundCommands, type BoundCommand } from '../../ui/commands/registry'
+import { requestHeadingFocus } from '../../ui/focus'
+import { IssueIcon, PageIcon, SearchIcon, SparkIcon } from '../../ui/icons'
+import { useKbContext } from '../kb/context'
+import { commandKey, matchCommands, matchTitles, TITLE_LIMIT, type ItemRow } from './match'
+import { setSurface, useSurface } from './state'
+import './palette.css'
+
+/** How long typing must pause before full-text search is asked (as the Search screen). */
+const SETTLE_MS = 120
+/** How many full-text results follow the title matches. */
+const TEXT_LIMIT = 8
+
+type Row =
+  | { type: 'item'; item: ItemRow }
+  | { type: 'search'; q: string }
+  | { type: 'command'; command: BoundCommand }
+
+/**
+ * The command palette (FR-54; EXPERIENCE Palette & search): a modal
+ * combobox opened by ⌘K / Ctrl-K or from the shortcut list. Typing matches
+ * titles and keys from the title index at once, then full-text results
+ * follow; commands come after. A leading `>` lists commands only. ↑ ↓ move
+ * the active row, Enter opens or runs it, Esc closes and focus returns.
+ */
+export function Palette() {
+  const open = useSurface() === 'palette'
+  return (
+    <Dialog.Root open={open} onOpenChange={(o) => setSurface(o ? 'palette' : null)}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="sheet-scrim palette-scrim" />
+        {open && <PaletteBody />}
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
+function PaletteBody() {
+  const { orgId } = useKbContext()
+  const navigate = useNavigate()
+  const [text, setText] = useState('')
+  const [settled, setSettled] = useState('')
+  const [active, setActive] = useState(0)
+  const listId = useId()
+  const list = useRef<HTMLDivElement>(null)
+  // What runs once the palette has closed and focus is back where it was.
+  const after = useRef<(() => void) | null>(null)
+  const invoker = useRef<HTMLElement | null>(document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null)
+
+  const commandsOnly = text.trimStart().startsWith('>')
+  const query = commandsOnly ? text.trimStart().slice(1).trim() : text.trim()
+  const titles = usePaletteTitles(orgId, true)
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(query), SETTLE_MS)
+    return () => clearTimeout(t)
+  }, [query])
+  const fullText = useSearch(orgId, commandsOnly ? '' : settled, {})
+  const bound = useBoundCommands()
+
+  const items = useMemo(() => {
+    if (commandsOnly || !query) return []
+    const fromTitles = matchTitles(titles, query, TITLE_LIMIT)
+    const shown = new Set(fromTitles.map((r) => r.id))
+    const fromText: ItemRow[] =
+      settled === query && fullText.data
+        ? fullText.data
+            .filter((r) => !shown.has(r.id))
+            .slice(0, TEXT_LIMIT)
+            .map((r) => ({ kind: r.kind, id: r.id, title: r.title, key: r.key, where: r.kind === 'issue' ? (r.projectName ?? '') : [r.workspaceName, r.folderName].filter(Boolean).join(' / ') }))
+        : []
+    return [...fromTitles, ...fromText]
+  }, [commandsOnly, query, titles, settled, fullText.data])
+  const commands = useMemo(() => matchCommands(bound, query), [bound, query])
+  const rows: Row[] = useMemo(
+    () => [
+      ...items.map((item): Row => ({ type: 'item', item })),
+      ...(!commandsOnly && query ? [{ type: 'search', q: query } as Row] : []),
+      ...commands.map((command): Row => ({ type: 'command', command })),
+    ],
+    [items, commandsOnly, query, commands],
+  )
+  const at = Math.min(active, Math.max(rows.length - 1, 0))
+  useEffect(() => {
+    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [at, rows.length])
+
+  // The count is announced as typing pauses (EXPERIENCE Live regions).
+  const textDone = commandsOnly || !query || (settled === query && !fullText.isFetching)
+  const count = items.length + commands.length
+  useEffect(() => {
+    if (!query || !textDone) return
+    const t = setTimeout(() => announce(count === 0 ? 'No matches.' : count === 1 ? '1 result' : `${count} results`), 300)
+    return () => clearTimeout(t)
+  }, [query, textDone, count])
+
+  const choose = (row: Row | undefined) => {
+    if (!row) return
+    if (row.type === 'command') {
+      const run = row.command.run
+      after.current = () => {
+        invoker.current?.focus()
+        run()
+      }
+    } else {
+      after.current = () => {
+        requestHeadingFocus()
+        if (row.type === 'search') void navigate({ to: '/o/$orgId/search', params: { orgId }, search: { q: row.q } })
+        else if (row.item.kind === 'issue' && row.item.key) void navigate({ to: '/o/$orgId/issue/$issueKey', params: { orgId, issueKey: row.item.key } })
+        else void navigate({ to: '/o/$orgId/page/$pageId', params: { orgId, pageId: row.item.id } })
+      }
+    }
+    setSurface(null)
+  }
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      if (rows.length) setActive((at + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length)
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      choose(rows[at])
+    }
+  }
+
+  const optionId = (i: number) => `${listId}-${i}`
+  const firstCommand = items.length + (!commandsOnly && query ? 1 : 0)
+  const noItems = !commandsOnly && !!query && textDone && items.length === 0
+  return (
+    <Dialog.Content
+      className="palette"
+      aria-describedby={undefined}
+      data-testid="palette"
+      // There is no trigger to return to: focus goes back where the palette was opened, then a chosen row runs.
+      onCloseAutoFocus={(e) => {
+        e.preventDefault()
+        const run = after.current
+        after.current = null
+        if (run) run()
+        else invoker.current?.focus()
+      }}
+    >
+      <Dialog.Title className="sr-only">Command palette</Dialog.Title>
+      <div className="palette-field">
+        <SearchIcon size={16} />
+        <input
+          className="field-input palette-input"
+          role="combobox"
+          aria-label="Search or run a command"
+          aria-expanded="true"
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={rows.length ? optionId(at) : undefined}
+          placeholder="Search or run a command"
+          value={text}
+          maxLength={200}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(e) => {
+            setText(e.target.value)
+            setActive(0)
+          }}
+          onKeyDown={onKeyDown}
+          data-testid="palette-input"
+        />
+        {/* Touch has no Esc: the full-screen sheet closes here. */}
+        <Dialog.Close className="btn-ghost palette-cancel">Cancel</Dialog.Close>
+      </div>
+      <div className="palette-list" id={listId} role="listbox" aria-label="Results and commands" ref={list}>
+        {noItems && (
+          <p className="palette-empty" data-testid="palette-empty">
+            No matches.
+          </p>
+        )}
+        {rows.map((row, i) => (
+          <PaletteRow key={rowKey(row)} row={row} id={optionId(i)} selected={i === at} header={i === firstCommand && commands.length > 0} onHover={() => setActive(i)} onChoose={() => choose(row)} />
+        ))}
+      </div>
+      <p className="palette-foot" aria-hidden="true">
+        ↑↓ choose · ↵ open · esc close · &gt; commands
+      </p>
+    </Dialog.Content>
+  )
+}
+
+const rowKey = (row: Row) => (row.type === 'item' ? `i:${row.item.id}` : row.type === 'search' ? 'search' : `c:${row.command.id}`)
+
+function PaletteRow({ row, id, selected, header, onHover, onChoose }: { row: Row; id: string; selected: boolean; header: boolean; onHover: () => void; onChoose: () => void }) {
+  const key = row.type === 'command' ? commandKey(row.command) : undefined
+  return (
+    <>
+      {header && (
+        <div className="palette-group" aria-hidden="true">
+          Commands
+        </div>
+      )}
+      <div
+        id={id}
+        role="option"
+        aria-selected={selected}
+        className="palette-row"
+        onMouseMove={selected ? undefined : onHover}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onChoose}
+        data-testid={row.type === 'item' ? `palette-item-${row.item.kind}` : row.type === 'search' ? 'palette-search' : 'palette-command'}
+      >
+        <span className="palette-icon" aria-hidden="true">
+          {row.type === 'item' ? row.item.kind === 'issue' ? <IssueIcon size={16} /> : <PageIcon size={16} /> : row.type === 'search' ? <SearchIcon size={16} /> : <SparkIcon size={16} />}
+        </span>
+        {row.type === 'item' ? (
+          <>
+            {row.item.key && <span className="palette-key">{row.item.key}</span>}
+            <span className="palette-title">{row.item.title}</span>
+            {row.item.where && <span className="palette-where">{row.item.where}</span>}
+          </>
+        ) : row.type === 'search' ? (
+          <span className="palette-title">
+            Search for “<span className="palette-q">{row.q}</span>”
+          </span>
+        ) : (
+          <>
+            <span className="palette-title">{row.command.title}</span>
+            {key && (
+              <span className="palette-keys" aria-hidden="true">
+                {keyCaps(key).map((k) => (
+                  <kbd key={k}>{k}</kbd>
+                ))}
+              </span>
+            )}
+          </>
+        )}
+      </div>
+    </>
+  )
+}

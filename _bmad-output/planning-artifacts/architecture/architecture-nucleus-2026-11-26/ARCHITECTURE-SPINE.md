@@ -506,7 +506,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
 | SQL | snake_case tables and columns. Every org-file table has `org_id`. SQLite-only features stay inside `store/sqlite` and the `search` port implementation. |
 | Pagination | Every list query and every MCP list or read-many tool is cursor-paginated with a server maximum page size. |
 | URLs | Routes are `/o/<orgId>/…`, and the current org comes from the URL only. Deep links: `/o/<orgId>/issue/<KEY>`, `/o/<orgId>/page/<pageId>`. TanStack Router typed search params hold view state (filters, sort, grouping), from which list cache keys are derived. |
-| Client commands | Every user action is registered once in `web/src/ui/commands` (id, label, shortcut, scope, enabled predicate). Cmd-K, the `?` list and key handling read only that registry. Single-key shortcuts never fire while typing and honor the user's switch. |
+| Client commands | Every user action is registered once in `web/src/ui/commands` (id, label, shortcut, scope, enabled predicate). Cmd-K, the `?` list and key handling read only that registry. Single-key shortcuts never fire while typing and honor the user's switch. Built (FEN-79): `catalog.ts` holds each command's id, title, screen group, keys or chord and whether the palette offers it; a screen binds handlers by id while mounted (`useCommands`; no handler means not allowed here, the enabled predicate), and run-time commands such as Switch to a workspace are added with `useDynamicCommands`. One document listener dispatches single keys to the newest binding. The switch comes with FEN-80. |
 | Live regions | One announcer service in `web/src/ui` serves every `aria-live` message. |
 | Copy | The UI owns user-facing copy keyed by error `code`; the server's `message` is for logs and agents. |
 | Logging | `log/slog` JSON to stdout. Every request carries a `request_id`. `Dispatch` logs one line per command: `cmd`, `actor_id`, `org_id`, `target_id`, `outcome`, `duration_ms`. Queries over 100 ms log at warn. Adapters and the scheduler recover panics and log a stack trace. Never log tokens, passwords, session ids or content. No metrics endpoint in v1. |
@@ -633,7 +633,7 @@ internal/
 web/
   src/data/               # query client, command queue, IndexedDB outbox, invalidation map, SSE client
   src/editor/             # TipTap extensions mirroring internal/doc
-  src/features/           # today/ issues/ kb/ search/ settings/ themes/ auth/ activity/ trash/
+  src/features/           # today/ issues/ kb/ search/ palette/ settings/ themes/ auth/ activity/ trash/
   src/ui/                 # tokens, radix-based components, commands registry, announcer
 testdata/corpus/          # golden Markdown <-> tree pairs, id-preservation cases
 ```

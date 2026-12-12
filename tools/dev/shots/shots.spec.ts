@@ -95,6 +95,9 @@ test('design shots', async ({ page, browser, baseURL }) => {
     trash: `/settings/level?org=${org.orgId}&level=workspace&id=${org.wsId}`,
     // Search results for a common word: issues and the sample page, matches marked.
     search: `/o/${org.orgId}/search?q=the`,
+    // The command palette over the project list, typed into; the shortcut list over it.
+    palette: `/o/${org.orgId}/p/${key}`,
+    shortcuts: `/o/${org.orgId}/p/${key}`,
   }
   const shoot = async (p: Page, screen: string, name: string) => {
     await p.goto(routes[screen])
@@ -105,6 +108,12 @@ test('design shots', async ({ page, browser, baseURL }) => {
       await p.waitForLoadState('networkidle')
     }
     if (screen === 'trash') await p.getByTestId('trash').scrollIntoViewIfNeeded()
+    if (screen === 'palette' || screen === 'shortcuts') {
+      await p.keyboard.press('ControlOrMeta+k')
+      await p.getByTestId('palette-input').fill(screen === 'palette' ? 'the' : '>shortcuts')
+      await p.waitForLoadState('networkidle')
+      if (screen === 'shortcuts') await p.keyboard.press('Enter')
+    }
     if (screen === 'board' || screen === 'list') {
       await p.getByTestId('view-switch').getByRole('radio', { name: screen === 'board' ? 'Board' : 'List' }).click()
       if (screen === 'board') await p.getByTestId('board').waitFor()

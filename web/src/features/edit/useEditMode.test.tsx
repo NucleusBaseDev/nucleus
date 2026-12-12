@@ -3,7 +3,8 @@ import { cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useEditMode } from './useEditMode'
 
-vi.mock('../../ui/shortcuts', () => ({ useShortcuts: () => {}, holdPanelShortcuts: () => () => {}, popoverOpen: () => false, fieldOf: () => null }))
+vi.mock('../../ui/shortcuts', () => ({ holdPanelShortcuts: () => () => {}, popoverOpen: () => false, fieldOf: () => null }))
+vi.mock('../../ui/commands/registry', () => ({ useCommands: () => {} }))
 
 afterEach(cleanup)
 

@@ -12,6 +12,9 @@ import { useIssueAnnouncements } from '../issues/announce'
 import { useCurrentPrefix } from '../issues/route'
 import { KbContext, useKbActions, useKbContext } from './context'
 import { ActivityPanel } from '../activity/ActivityPanel'
+import { AppCommands } from '../palette/AppCommands'
+import { Palette } from '../palette/Palette'
+import { ShortcutList } from '../palette/ShortcutList'
 import { KbRail } from './KbRail'
 import { StorageNotice } from './StorageNotice'
 import './kb.css'
@@ -59,6 +62,9 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
   return (
     <KbContext.Provider value={ctx}>
       <AppFrame rail={<KbRail />}>
+        <AppCommands />
+        <Palette />
+        <ShortcutList />
         <StorageNotice />
         <ActivityPanel />
         {ctx.ws.kbEnabled || prefix || routeWs || standalone ? (

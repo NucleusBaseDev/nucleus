@@ -3,7 +3,7 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo } from 'react'
-import type { IssueTitleJSON, PageSummaryJSON, ProjectSummaryJSON } from './client'
+import type { IssueTitleJSON, PageSummaryJSON, ProjectSummaryJSON, TitlesJSON } from './client'
 import { issuesKeys, type IssueRow, type ProjectRow } from './issues'
 import { kbFor, kbKeys, type PageMetaRow } from './kb'
 import { useRow } from './kbHooks'
@@ -19,6 +19,31 @@ export type TitleIndex = {
   projects: Map<string, ProjectSummaryJSON>
   pageList: PageSummaryJSON[]
   issueList: IssueTitleJSON[]
+}
+
+/**
+ * The title index for the command palette (FR-54): read only while `open`,
+ * and again on opening once it is stale. When access is read again and has
+ * changed (a role granted or revoked), the index is dropped and read anew,
+ * so the palette never offers what the user can no longer open.
+ */
+export function usePaletteTitles(orgId: string, open: boolean): TitlesJSON | undefined {
+  const links = useLinks()
+  const qc = useQueryClient()
+  useEffect(() => {
+    let seen = qc.getQueryData(['access', orgId])
+    return qc.getQueryCache().subscribe((ev) => {
+      if (ev.type !== 'updated' || ev.action.type !== 'success') return
+      const [kind, id] = ev.query.queryKey
+      if (kind !== 'access' || id !== orgId) return
+      const data = ev.query.state.data
+      const before = seen
+      seen = data
+      // Unchanged access keeps its object (structural sharing): nothing to drop.
+      if (before !== undefined && before !== data) void qc.resetQueries({ queryKey: linksKeys.titles(orgId), exact: true })
+    })
+  }, [qc, orgId])
+  return useQuery({ ...links.titlesQuery(orgId), enabled: open && !!orgId }).data
 }
 
 /** The org's title index as maps by id; undefined while it first loads. */
