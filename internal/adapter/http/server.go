@@ -23,6 +23,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/links"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/search"
 	"github.com/NucleusBaseDev/nucleus/internal/settings"
 )
 
@@ -50,6 +51,8 @@ type Config struct {
 	Issues *issues.Reader
 	// Links serves backlinks, issue links and the title index; optional.
 	Links *links.Reader
+	// Search searches an organization (FR-52).
+	Search *search.Reader
 	// History serves version lists and previews; optional.
 	History  *history.Reader
 	Settings *settings.Reader
@@ -263,7 +266,7 @@ addEventListener('message', function receive(event) {
 		if limit == nil {
 			limit = newLimiter()
 		}
-		a := &api{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links, history: cfg.History, settings: cfg.Settings, cascade: cfg.Cascade, seen: cfg.Seen, log: log, now: now, limit: limit, rootTrail: org.NewRootTrail(cfg.Dispatcher)}
+		a := &api{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links, search: cfg.Search, history: cfg.History, settings: cfg.Settings, cascade: cfg.Cascade, seen: cfg.Seen, log: log, now: now, limit: limit, rootTrail: org.NewRootTrail(cfg.Dispatcher)}
 		a.routes(mux)
 		h = a.gate(mux)
 	}

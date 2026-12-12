@@ -14,6 +14,7 @@ import { CheckIcon, ChevronDownIcon, ChevronRightIcon, KeyIcon, MoonIcon, PlusIc
 import { Lockup } from '../../ui/Logo'
 import { readThemeChoice, resolveTheme, setThemeChoice } from '../../ui/theme'
 import { ActivityNav } from '../activity/ActivityNav'
+import { SearchNav } from '../search/SearchNav'
 import { ProjectDropdown } from '../issues/ProjectDropdown'
 import { useKbActions, useKbContext } from './context'
 import { KbTree } from './KbTree'
@@ -46,6 +47,8 @@ export function KbRail() {
       <WorkspaceMenu pages={pages} />
 
       <ProjectDropdown />
+
+      <SearchNav />
 
       <ActivityNav />
 

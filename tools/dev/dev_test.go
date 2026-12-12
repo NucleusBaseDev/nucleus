@@ -250,9 +250,12 @@ func TestParallel(t *testing.T) {
 		t.Errorf("busy:\n%s\nwant:\n%s", out.String(), want)
 	}
 
-	// The same branch three days later is stale: listed, not a signal.
+	// The same branch three days later is stale: listed, not a signal. The
+	// clock is read after the branch's commit, whose time git keeps in whole
+	// seconds: from the earlier now, a commit a second later would be under
+	// three days old (AIO-21).
 	out.Reset()
-	if err := reportParallel(repo, "Claude Code on vk-mac", claims[:1], stale, now.Add(72*time.Hour), &out); err != nil {
+	if err := reportParallel(repo, "Claude Code on vk-mac", claims[:1], stale, time.Now().Add(72*time.Hour), &out); err != nil {
 		t.Fatal(err)
 	}
 	want = "note: stale branch: feature/x (1 commit(s) not on main, newest 3 day(s) old; delete it if abandoned)\nparallel: no (ship to main)\n"

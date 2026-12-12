@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { actorName } from '../../data/activity'
 import { ApiError } from '../../data/client'
-import { addComment, commentErrorCopy, commentsKeys, emptyComment, eventText, restoreComment, trashComment, useTimeline, type TimelineEntry } from '../../data/comments'
+import { addComment, commentErrorCopy, commentsKeys, emptyComment, eventText, ownCommentStep, restoreComment, trashComment, useTimeline, type TimelineEntry } from '../../data/comments'
 import { EMPTY_DOC } from '../../data/issues'
 import { relativeTime } from '../../data/history'
 import { useIssues } from '../../data/issuesHooks'
@@ -29,7 +29,9 @@ export function Timeline({ orgId, issueId, revision, canEdit }: { orgId: string;
   const seen = useRef(revision)
   useEffect(() => {
     if (revision === seen.current) return
+    const own = ownCommentStep(issueId, seen.current, revision)
     seen.current = revision
+    if (own) return
     const t = setTimeout(() => void qc.invalidateQueries({ queryKey: commentsKeys.timeline(orgId, issueId) }), 400)
     return () => clearTimeout(t)
   }, [revision, qc, orgId, issueId])

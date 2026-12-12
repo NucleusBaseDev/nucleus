@@ -25,6 +25,8 @@ import { AccessibilityScreen } from './features/settings/AccessibilityScreen'
 import { TokensScreen } from './features/settings/TokensScreen'
 import { PasswordScreen } from './features/settings/PasswordScreen'
 import { WorkspaceHome } from './features/kb/WorkspaceMenu'
+import { SearchScreen } from './features/search/SearchScreen'
+import { validateSearchParams } from './features/search/searchParams'
 import { LevelSettingsScreen } from './features/settings/LevelSettingsScreen'
 import type { SettingLevel } from './data/settings'
 import { LoadError } from './ui/LoadError'
@@ -284,6 +286,16 @@ const workspaceRoute = createRoute({
   },
 })
 
+// Search the organization (FR-52, FR-53).
+const searchRoute = createRoute({
+  getParentRoute: () => orgRoute,
+  path: 'search',
+  validateSearch: validateSearchParams,
+  component: function SearchRoute() {
+    return <SearchScreen params={searchRoute.useSearch()} />
+  },
+})
+
 const activityRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: 'w/$wsId/activity',
@@ -303,7 +315,7 @@ const routeTree = rootRoute.addChildren([
     accessibilityRoute,
     levelSettingsRoute,
     passwordRoute,
-    orgRoute.addChildren([orgIndexRoute, workspaceRoute, pageRoute, projectRoute, issueRoute, activityRoute]),
+    orgRoute.addChildren([orgIndexRoute, workspaceRoute, pageRoute, projectRoute, issueRoute, activityRoute, searchRoute]),
   ]),
 ])
 

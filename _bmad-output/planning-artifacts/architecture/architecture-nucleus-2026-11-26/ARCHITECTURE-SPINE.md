@@ -355,6 +355,11 @@ Arrows are the only allowed import directions; an architecture test fails the bu
   - **Only what changed:** derivation diffs block ids and touches only changed blocks' rows.
   - **Search:** runs per org against that file's FTS index behind the `search` port. Key lookup (`PREFIX-N`) uses an exact-match column, not FTS.
   - **The client title index** (titles and keys of accessible items in the current org, for Cmd-K) is built from a query, kept fresh by events and dropped on `access_changed`. Full-text search always runs on the server.
+  - **Built (BEN-51):** search.
+    - **Index:** `search_block` (migration 0018) holds a row per item title (`block_id` `''`) and per text block (`doc.BlockTexts`: a block's own inline text, nested blocks apart); `search_fts` is an FTS5 external-content table over it (`unicode61`, diacritics removed, prefix indexes 2 and 3), kept in step by triggers. Migration 18's Go step indexes what is already stored.
+    - **Derived step:** `search` registers for `page` and `issue` like `links`. Every write affecting an item re-reads its title (rewritten only when it changed); a write of its tree (`ContentSource`) compares block texts by id and writes only the changed rows. Container purges delete their rows; trash leaves them and queries skip trashed items.
+    - **Query:** `search.Reader` checks the org is visible, reads up to 200 candidate rows (`Store.Search`) and keeps the first 20 items whose KB or project the actor can read (access is granted on containers only, so one check per container). The store counts matches first: up to 20,000 it ranks them all with `bm25` (title weight 8, text 1), past that only the best 300 title matches and the newest 2,000 (a query still being typed), unless a filter leaves fewer than 20. Snippets are built only for the rows returned (`Store.Snippets`). Key lookup is an exact match on `project.key_prefix` and `issue.number`.
+    - **Latency (NFR-4):** `TestSearchLatencyGuard` (1,000 pages, 5,000 issues; guard p95 300 ms) runs with the unit gate; `BenchmarkSearchBigOrg` (10,000 pages, 50,000 issues) measured p50 57 ms, p95 97 ms on an Apple M4. Not yet measured on the reference host.
 
 ### AD-25 — One background scheduler, idempotent jobs
 

@@ -24,7 +24,7 @@ import (
 // goSteps run after a migration's SQL, in its transaction, for work SQL
 // cannot do the way the domain does it.
 var goSteps = map[pipeline.FileKind]map[int]func(ctx context.Context, tx *sql.Tx) error{
-	pipeline.FileOrg: {3: refoldFolderNames, 5: backfillLinks, 8: limitNames},
+	pipeline.FileOrg: {3: refoldFolderNames, 5: backfillLinks, 8: limitNames, 18: backfillSearch},
 }
 
 // canonicalLimitedName mirrors the write paths' NFC and invisible-edge trimming.

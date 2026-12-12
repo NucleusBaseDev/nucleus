@@ -27,6 +27,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/links"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/search"
 	"github.com/NucleusBaseDev/nucleus/internal/settings"
 )
 
@@ -47,6 +48,8 @@ type Config struct {
 	KB     *kb.Reader
 	Issues *issues.Reader
 	Links  *links.Reader
+	// Search searches an organization.
+	Search *search.Reader
 	// History reads workspace activity.
 	History *history.Reader
 	// Settings reads the settings cascade.
@@ -80,6 +83,7 @@ type adapter struct {
 	kb       *kb.Reader
 	issues   *issues.Reader
 	links    *links.Reader
+	search   *search.Reader
 	history  *history.Reader
 	settings *settings.CascadeReader
 	used     LastUsed
@@ -91,7 +95,7 @@ type adapter struct {
 
 // New returns the handler of /mcp. Mount it behind the setup gate.
 func New(cfg Config) nethttp.Handler {
-	a := &adapter{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links,
+	a := &adapter{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links, search: cfg.Search,
 		history: cfg.History, settings: cfg.Settings, used: cfg.Used, log: cfg.Logger, now: cfg.Now, origin: cfg.Origin,
 		trail: org.NewRootTrail(cfg.Dispatcher)}
 	if a.log == nil {
@@ -119,6 +123,7 @@ func New(cfg Config) nethttp.Handler {
 	a.addActivityTools(s)
 	a.addSettingsTools(s)
 	a.addCatalogTools(s)
+	a.addSearchTools(s)
 	s.AddReceivingMiddleware(a.observe)
 	s.AddReceivingMiddleware(a.rootEntry)
 	// The SDK's localhost DNS-rebinding protection stays on.

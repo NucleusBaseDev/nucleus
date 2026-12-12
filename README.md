@@ -173,6 +173,7 @@ the tracking issue (BEN-14):
 | `settings_read` | The effective settings at the instance, an organization, a workspace or a project: each value, its state (inherited, overridden, locked) and source level |
 | `settings_set`, `settings_clear`, `settings_lock` | Set a setting at a level, revert it to inherited, or lock or unlock it for the levels below; Admin on that level |
 | `activity_list` | What people and agents created, updated and trashed in a workspace, newest first, with filters |
+| `search` | Search an organization's pages and issues you can read: titles and full text, an issue key first, filters for workspaces, projects and kind; up to 20 results with their location and matching text |
 | `skill_list`, `skill_get` | The pages under a workspace's Skills folder (any depth), offered as reusable prompts |
 
 Lists come in pages: pass `nextCursor` back as `cursor`. For `issue_list_linked_pages`,

@@ -97,7 +97,7 @@ export async function addComment(qc: QueryClient, issues: IssuesData, orgId: str
     const res = await command<CommentAddedJSON>('issues.AddComment', { orgId, issueId, commentId, content: body })
     const { issueRevision, ...entry } = res.result
     patch((e) => e.map((x) => (x.id === commentId ? entry : x)))
-    issues.noteRevision(orgId, issueId, issueRevision)
+    noteOwn(issues, orgId, issueId, issueRevision)
     return entry
   } catch (err) {
     patch((e) => e.filter((x) => x.id !== commentId))
@@ -112,7 +112,7 @@ export async function addComment(qc: QueryClient, issues: IssuesData, orgId: str
 export async function trashComment(qc: QueryClient, issues: IssuesData, orgId: string, issueId: string, commentId: string) {
   const res = await command<CommentTrashedJSON>('issues.TrashComment', { orgId, issueId, commentId })
   patchEntry(qc, orgId, issueId, commentId, (x) => ({ ...x, trashed: true }))
-  issues.noteRevision(orgId, issueId, res.result.issueRevision)
+  noteOwn(issues, orgId, issueId, res.result.issueRevision)
 }
 
 /** issues.RestoreComment (Undo): the comment comes back in its place. */
@@ -120,7 +120,22 @@ export async function restoreComment(qc: QueryClient, issues: IssuesData, orgId:
   const res = await command<CommentAddedJSON>('issues.RestoreComment', { orgId, issueId, commentId })
   const { issueRevision, ...entry } = res.result
   patchEntry(qc, orgId, issueId, commentId, () => entry)
-  issues.noteRevision(orgId, issueId, issueRevision)
+  noteOwn(issues, orgId, issueId, issueRevision)
+}
+
+// The issue revision each of this tab's comment writes made: the timeline
+// already shows it, so re-reading for it would only drop a trashed
+// comment's Undo (FEN-121).
+const ownRevisions = new Map<string, number>()
+
+function noteOwn(issues: IssuesData, orgId: string, issueId: string, revision: number) {
+  ownRevisions.set(issueId, revision)
+  issues.noteRevision(orgId, issueId, revision)
+}
+
+/** Whether the issue's move from `from` to `to` was this tab's own comment write alone. */
+export function ownCommentStep(issueId: string, from: number, to: number) {
+  return to === from + 1 && ownRevisions.get(issueId) === to
 }
 
 function patchEntry(qc: QueryClient, orgId: string, issueId: string, id: string, fn: (x: TimelineEntry) => TimelineEntry) {

@@ -28,6 +28,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/links"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/search"
 	"github.com/NucleusBaseDev/nucleus/internal/settings"
 	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite"
 )
@@ -274,11 +275,12 @@ func newFixture(t *testing.T) *fixture {
 	orgR := org.NewReader(st)
 	kbr, isr := kb.NewReader(sqlite.NewKBStore(m)), issues.NewReader(sqlite.NewIssuesStore(m))
 	lr, hr := links.NewReader(sqlite.NewLinksStore(m)), history.NewReader(sqlite.NewHistoryStore(m))
+	sr := search.NewReader(sqlite.NewSearchStore(m))
 	h := httpadapter.New(httpadapter.Config{
-		Logger: log, Dispatcher: d, Org: orgR, KB: kbr, Issues: isr, Links: lr, History: hr,
+		Logger: log, Dispatcher: d, Org: orgR, KB: kbr, Issues: isr, Links: lr, Search: sr, History: hr,
 		Settings: settings.NewReader(sqlite.NewSettingsStore(m)), Cascade: settings.NewCascadeReader(sqlite.NewSettingsStore(m)),
 		MCP: mcpadapter.New(mcpadapter.Config{
-			Logger: log, Dispatcher: d, Org: orgR, KB: kbr, Issues: isr, Links: lr, History: hr, Version: "test",
+			Logger: log, Dispatcher: d, Org: orgR, KB: kbr, Issues: isr, Links: lr, Search: sr, History: hr, Version: "test",
 			Settings: settings.NewCascadeReader(sqlite.NewSettingsStore(m)),
 			Origin:   httpadapter.RequestOrigin,
 		}),
@@ -892,8 +894,10 @@ func readCases() map[string]readCase {
 		"/api/v1/o/{orgId}/issues/{issueId}/timeline":   {on: onProject, path: o("/api/v1/o/{orgId}/issues/{issueId}/timeline")},
 		"/api/v1/o/{orgId}/attributes":                  {on: onWorkspaceVisible, path: o("/api/v1/o/{orgId}/attributes?workspaceId={wsId}")},
 		"/api/v1/o/{orgId}/titles":                      {on: onOrgVisible, path: o("/api/v1/o/{orgId}/titles")},
-		"/api/v1/o/{orgId}/pages/{id}/versions":         {on: onKB, path: func(f *fixture) string { return "/api/v1/o/" + f.org + "/pages/" + f.page + "/versions" }},
-		"/api/v1/o/{orgId}/issues/{id}/versions":        {on: onProject, path: func(f *fixture) string { return "/api/v1/o/" + f.org + "/issues/" + f.issue + "/versions" }},
+		// Lists only what the actor can read.
+		"/api/v1/o/{orgId}/search":               {on: onOrgVisible, path: o("/api/v1/o/{orgId}/search?q=quokkapage")},
+		"/api/v1/o/{orgId}/pages/{id}/versions":  {on: onKB, path: func(f *fixture) string { return "/api/v1/o/" + f.org + "/pages/" + f.page + "/versions" }},
+		"/api/v1/o/{orgId}/issues/{id}/versions": {on: onProject, path: func(f *fixture) string { return "/api/v1/o/" + f.org + "/issues/" + f.issue + "/versions" }},
 		"/api/v1/o/{orgId}/pages/{id}/versions/{versionId}": {on: onKB, path: func(f *fixture) string {
 			return "/api/v1/o/" + f.org + "/pages/" + f.page + "/versions/" + uuid.NewV7().String()
 		}},
@@ -925,6 +929,7 @@ func toolCases() map[string]toolCase {
 	key := func(f *fixture) string { _, key := f.newIssue(); return key }
 	return map[string]toolCase{
 		"org_list":      {on: onSelf, args: func(*fixture, *actor) map[string]any { return map[string]any{} }},
+		"search":        {on: onOrgVisible, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"query": "quokkapage"}) }},
 		"activity_list": {on: onWorkspaceVisible, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"workspaceId": f.ws}) }},
 		"skill_list":    {on: onKB, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"workspaceId": f.ws}) }},
 		"skill_get": {on: onKB, args: func(f *fixture, _ *actor) map[string]any {

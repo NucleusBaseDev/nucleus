@@ -93,6 +93,8 @@ test('design shots', async ({ page, browser, baseURL }) => {
     'project-settings': `/settings/level?org=${org.orgId}&level=project&id=${project.id}`,
     // The workspace's trash and Delete workspace, scrolled to.
     trash: `/settings/level?org=${org.orgId}&level=workspace&id=${org.wsId}`,
+    // Search results for a common word: issues and the sample page, matches marked.
+    search: `/o/${org.orgId}/search?q=the`,
   }
   const shoot = async (p: Page, screen: string, name: string) => {
     await p.goto(routes[screen])
