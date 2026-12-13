@@ -22,7 +22,35 @@ const (
 	// (FR-16).
 	KeyStatusTemplate = "status_template"
 	KeyTypeTemplate   = "type_template"
+	// KeyUploadLimit is the largest file an upload may be, in megabytes
+	// (FR-27, AD-20). Instance only, 25 by default.
+	KeyUploadLimit = "upload_limit"
 )
+
+// Upload limit bounds, in megabytes.
+const (
+	DefaultUploadLimitMB = 25
+	MaxUploadLimitMB     = 1024
+)
+
+// UploadLimitBytes is an effective upload_limit in bytes (MB × 1,048,576);
+// a value that does not read as megabytes gives the default.
+func UploadLimitBytes(e Effective) int64 {
+	var mb int64
+	if err := json.Unmarshal(e.Value, &mb); err != nil || mb < 1 || mb > MaxUploadLimitMB {
+		mb = DefaultUploadLimitMB
+	}
+	return mb << 20
+}
+
+func normalizeUploadLimit(v json.RawMessage) (json.RawMessage, error) {
+	var f float64
+	if err := json.Unmarshal(v, &f); err != nil || bytes.Equal(bytes.TrimSpace(v), []byte("null")) ||
+		f != float64(int64(f)) || f < 1 || f > MaxUploadLimitMB {
+		return nil, invalid("upload_limit is a whole number of megabytes from 1 to %d", MaxUploadLimitMB)
+	}
+	return mustJSON(int64(f)), nil
+}
 
 // Status categories (FR-44).
 var Categories = []string{"backlog", "unstarted", "started", "done"}
@@ -160,6 +188,7 @@ func (e Effective) Bool() bool {
 func init() {
 	containers := []Level{LevelInstance, LevelOrg, LevelWorkspace}
 	Register(Def{Key: KeyRootAccess, Type: "bool", Levels: []Level{LevelInstance}, Default: mustJSON(true), Normalize: normalizeBool})
+	Register(Def{Key: KeyUploadLimit, Type: "megabytes", Levels: []Level{LevelInstance}, Default: mustJSON(DefaultUploadLimitMB), Normalize: normalizeUploadLimit})
 	Register(Def{Key: KeyKBEnabled, Type: "bool", Levels: containers, Default: mustJSON(false), Normalize: normalizeBool})
 	Register(Def{
 		Key: KeyStatusTemplate, Type: "status_template", Levels: containers, Default: mustJSON(DefaultStatusTemplate),

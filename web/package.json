@@ -22,6 +22,7 @@
     "highlight.js": "11.11.1",
     "idb": "8.0.4",
     "lowlight": "3.3.0",
+    "mermaid": "12.4.1",
     "motion": "14.14.0",
     "radix-ui": "1.8.1",
     "react": "19.3.1",

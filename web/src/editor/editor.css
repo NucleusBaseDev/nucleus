@@ -910,6 +910,32 @@ span.nb-code-lang {
   font-size: var(--type-meta-mono-size);
 }
 
+.nb-attachment-download {
+  align-items: center;
+  display: inline-flex;
+  text-decoration: none;
+}
+
+/* An upload on its way: a quiet inline note where the file will go. */
+.nb-upload-pending {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  white-space: nowrap;
+}
+
+/* A refused upload (video, over the limit): by the drop point, in danger ink. */
+.nucleus-upload-refusal {
+  background: var(--menu);
+  border-radius: var(--rounded-menu);
+  box-shadow: var(--shadow-menu);
+  color: var(--danger);
+  font-size: var(--type-small-size);
+  max-width: 280px;
+  padding: 6px 10px;
+  position: absolute;
+  z-index: 20;
+}
+
 .nb-video-card {
   border-radius: var(--rounded-menu);
 }
@@ -1620,4 +1646,73 @@ span.nb-code-lang {
 .nb-html-retry {
   color: inherit;
   text-decoration: underline;
+}
+
+/* ---------- Mermaid diagram (a code block whose language is mermaid) ---------- */
+
+/* Source / Diagram: a pair of text buttons after the language; the shown one on accent-soft. */
+.nb-mermaid-views {
+  display: inline-flex;
+  gap: 2px;
+}
+.nb-mermaid-view {
+  background: none;
+  border: 0;
+  border-radius: var(--rounded-kbd);
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--type-small-size);
+  font-weight: 600;
+  min-height: 32px;
+  padding: 0 var(--spacing-2);
+}
+.nb-mermaid-view:hover,
+.nb-mermaid-view:focus-visible {
+  color: var(--ink-2);
+}
+.nb-mermaid-view[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+/* Diagram: the source stays in the document for the editor, out of sight. */
+.nucleus-editor .nb-mermaid[data-view='diagram'] .nb-code-body {
+  display: none;
+}
+.nb-mermaid-frame:not([height]) {
+  height: 48px;
+}
+
+.nucleus-editor .nb-mermaid-error {
+  padding: 10px 12px 12px;
+}
+.nucleus-editor .nb-mermaid-error-title {
+  color: var(--danger);
+  font-size: var(--type-small-size);
+  font-weight: 600;
+  margin: 0;
+}
+.nucleus-editor .nb-mermaid-error-message {
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: var(--type-small-size);
+  margin: 6px 0 0;
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.nb-mermaid .nb-mermaid-edit {
+  margin: 6px 0 0;
+}
+.nb-mermaid .nb-mermaid-edit:hover,
+.nb-mermaid .nb-mermaid-edit:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+@media (forced-colors: active) {
+  .nb-mermaid-view[aria-pressed='true'] {
+    border: 1px solid Highlight;
+  }
 }

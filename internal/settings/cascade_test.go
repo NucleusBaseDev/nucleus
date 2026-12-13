@@ -252,7 +252,7 @@ func TestSettingsNeedAdmin(t *testing.T) {
 	if _, err := e.r.List(context.Background(), admin, settings.Scope{}); code(err) != pipeline.CodeNotFound {
 		t.Fatalf("org admin read instance settings: %v", err)
 	}
-	if l, err := e.r.List(context.Background(), root, settings.Scope{}); err != nil || !l.CanEdit || len(l.Settings) != 4 {
+	if l, err := e.r.List(context.Background(), root, settings.Scope{}); err != nil || !l.CanEdit || len(l.Settings) != 5 {
 		t.Fatalf("root instance list = %+v %v", l, err)
 	}
 }

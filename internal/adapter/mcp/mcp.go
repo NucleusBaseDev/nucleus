@@ -4,8 +4,9 @@
 // as an agent for the token's user, labelled "User (Client)". Tools wrap the
 // modules' commands and queries; there is no domain logic and no SQL here.
 //
-// The tools are org_list, the kb_ tools (kb.go) and the issue_ tools
-// (issues.go). None changes a setting or a member, adds or removes a Non-AI
+// The tools are org_list, the kb_ tools (kb.go; page templates are
+// kb_list_templates, kb_set_template and kb_create_page's templateId), the issue_ tools
+// (issues.go) and file_upload (files.go). None changes a setting or a member, adds or removes a Non-AI
 // tag, removes an AI tag, trashes, restores or deletes (AD-14).
 package mcp
 
@@ -21,6 +22,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/history"
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
@@ -54,6 +56,8 @@ type Config struct {
 	History *history.Reader
 	// Settings reads the settings cascade.
 	Settings *settings.CascadeReader
+	// Uploader takes file uploads (file_upload); optional.
+	Uploader *files.Uploader
 	// Used receives token use; optional.
 	Used LastUsed
 	// Version is the build version the server reports to clients.
@@ -68,8 +72,10 @@ type Config struct {
 
 // maxBody caps a request body. It is well above the 4 MiB a write's Markdown
 // may have, so oversized Markdown is answered `too_large` rather than cut off
-// at the transport, and a bulk create has room.
-const maxBody = 8 << 20
+// at the transport, and a bulk create has room; and a file_upload of a 25 MB
+// file (about 34 MB as base64) fits. Larger upload limits apply to the web
+// API only.
+const maxBody = 48 << 20
 
 // protocolVersions are the revisions served (AD-18). A client asking for an
 // older one negotiates 2025-11-25.
@@ -86,6 +92,7 @@ type adapter struct {
 	search   *search.Reader
 	history  *history.Reader
 	settings *settings.CascadeReader
+	uploader *files.Uploader
 	used     LastUsed
 	trail    *org.RootTrail
 	log      *slog.Logger
@@ -96,7 +103,7 @@ type adapter struct {
 // New returns the handler of /mcp. Mount it behind the setup gate.
 func New(cfg Config) nethttp.Handler {
 	a := &adapter{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links, search: cfg.Search,
-		history: cfg.History, settings: cfg.Settings, used: cfg.Used, log: cfg.Logger, now: cfg.Now, origin: cfg.Origin,
+		history: cfg.History, settings: cfg.Settings, uploader: cfg.Uploader, used: cfg.Used, log: cfg.Logger, now: cfg.Now, origin: cfg.Origin,
 		trail: org.NewRootTrail(cfg.Dispatcher)}
 	if a.log == nil {
 		a.log = slog.New(slog.DiscardHandler)
@@ -124,6 +131,7 @@ func New(cfg Config) nethttp.Handler {
 	a.addSettingsTools(s)
 	a.addCatalogTools(s)
 	a.addSearchTools(s)
+	a.addFileTools(s)
 	s.AddReceivingMiddleware(a.observe)
 	s.AddReceivingMiddleware(a.rootEntry)
 	// The SDK's localhost DNS-rebinding protection stays on.

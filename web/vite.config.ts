@@ -5,7 +5,7 @@ import { defineConfig } from 'vite'
 
 // The dev server proxies every server route to `nucleus serve` on localhost.
 const server = process.env.NUCLEUS_DEV_SERVER ?? 'http://127.0.0.1:7070'
-const proxied = ['/api', '/mcp', '/events', '/healthz', '/html-preview']
+const proxied = ['/api', '/mcp', '/events', '/healthz', '/html-preview', '/files']
 
 export default defineConfig({
   plugins: [react()],

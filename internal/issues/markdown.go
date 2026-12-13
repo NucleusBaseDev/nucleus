@@ -7,6 +7,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
+	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
@@ -25,7 +26,9 @@ type refs struct {
 	actor       access.Actor
 	orgID       string
 	workspaceID string
-	err         error // the first storage failure
+	// issue is the issue whose description or comment is being written.
+	issue string
+	err   error // the first storage failure
 }
 
 func (r *refs) readable(kind, id string, ok bool, err error) (string, bool) {
@@ -39,6 +42,20 @@ func (r *refs) readable(kind, id string, ok bool, err error) (string, bool) {
 		return "", false
 	}
 	return id, true
+}
+
+// KnownFile implements doc.FileResolver: an attachment may name a file of
+// this organization the writer may use in this issue (files.MayUse,
+// AD-20). Any other id is dropped as unknown.
+func (r *refs) KnownFile(id string) bool {
+	exists, ok, err := files.MayUse(r.ctx, r.p, r.actor, r.orgID, files.Item{Kind: files.KindIssue, ID: r.issue}, id)
+	if err != nil {
+		if r.err == nil {
+			r.err = err
+		}
+		return false
+	}
+	return exists && ok
 }
 
 // ResolveIssue implements doc.Resolver.
@@ -77,9 +94,10 @@ func (r *refs) ResolveSection(pageID, ref string) (string, bool) {
 	return s.ID, err == nil
 }
 
-// fromMarkdown is the canonical tree of md as the new description in place of
-// old (nil for a new issue), keeping the ids of unchanged blocks.
-func fromMarkdown(ctx context.Context, p Port, a access.Actor, orgID, workspaceID string, old json.RawMessage, md string, warnings *[]string) (json.RawMessage, error) {
+// fromMarkdown is the canonical tree of md as the new description (or a new
+// comment) of issueID in place of old (nil for a new issue or comment),
+// keeping the ids of unchanged blocks.
+func fromMarkdown(ctx context.Context, p Port, a access.Actor, orgID, workspaceID, issueID string, old json.RawMessage, md string, warnings *[]string) (json.RawMessage, error) {
 	var prev *doc.Doc
 	if old != nil {
 		var err error
@@ -96,7 +114,7 @@ func fromMarkdown(ctx context.Context, p Port, a access.Actor, orgID, workspaceI
 	if err := pipeline.RequirePreparation(ctx); err != nil {
 		return nil, err
 	}
-	r := &refs{ctx: ctx, p: p, actor: a, orgID: orgID, workspaceID: workspaceID}
+	r := &refs{ctx: ctx, p: p, actor: a, orgID: orgID, workspaceID: workspaceID, issue: issueID}
 	d, dropped, err := doc.ConvertPreparedWithWarnings(ctx, prev, md, r)
 	*warnings = dropped
 	if r.err != nil {

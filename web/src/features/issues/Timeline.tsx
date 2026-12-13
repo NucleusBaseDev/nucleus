@@ -6,11 +6,13 @@ import { addComment, commentErrorCopy, commentsKeys, emptyComment, eventText, ow
 import { EMPTY_DOC } from '../../data/issues'
 import { relativeTime } from '../../data/history'
 import { useIssues } from '../../data/issuesHooks'
+import { markdownToDoc } from '../../data/paste'
 import { useSession } from '../../data/queries'
 import { NucleusEditor } from '../../editor/Editor'
 import type { Doc } from '../../editor/schema/model'
 import { announce } from '../../ui/announce'
 import { ActivityIcon, SparkIcon } from '../../ui/icons'
+import { useEditorFilesFor } from '../files/editorFiles'
 import { useEditorLinksFor } from '../links/editorLinks'
 import { Avatar } from './IssueAtoms'
 
@@ -92,6 +94,7 @@ function Comment({ orgId, issueId, entry }: { orgId: string; issueId: string; en
   const qc = useQueryClient()
   const issues = useIssues()
   const links = useEditorLinksFor(orgId)
+  const files = useEditorFilesFor(orgId, { kind: 'issue', id: issueId })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const agent = entry.actorKind === 'agent'
@@ -160,7 +163,7 @@ function Comment({ orgId, issueId, entry }: { orgId: string; issueId: string; en
           )}
         </div>
         <div className="cm-body">
-          <NucleusEditor initial={(entry.body as Doc | undefined) ?? EMPTY_DOC} label={`Comment by ${entry.actorLabel}`} links={links} readOnly live testId="comment-body" />
+          <NucleusEditor initial={(entry.body as Doc | undefined) ?? EMPTY_DOC} label={`Comment by ${entry.actorLabel}`} links={links} files={files} readOnly live testId="comment-body" />
         </div>
         {error && (
           <p className="row-note row-error" role="alert">
@@ -177,15 +180,22 @@ function Composer({ orgId, issueId }: { orgId: string; issueId: string }) {
   const qc = useQueryClient()
   const issues = useIssues()
   const links = useEditorLinksFor(orgId)
+  const files = useEditorFilesFor(orgId, { kind: 'issue', id: issueId })
   const user = useSession().data?.user
   const read = useRef<(() => Doc) | null>(null)
   const [initial, setInitial] = useState<Doc>(EMPTY_DOC)
   const [key, setKey] = useState(0)
   const [empty, setEmpty] = useState(true)
+  // An upload or Markdown paste still in flight would be left out of the comment.
+  const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [focus, setFocus] = useState(0)
 
   const post = async () => {
+    if (pending) {
+      announce('Wait until the upload or paste finishes, then post.')
+      return
+    }
     const body = read.current?.() ?? initial
     if (emptyComment(body)) return
     setError('')
@@ -224,17 +234,20 @@ function Composer({ orgId, issueId }: { orgId: string; issueId: string }) {
             initial={initial}
             label="Write a comment"
             links={links}
+            files={files}
+            pasteMarkdown={markdownToDoc}
             focusRequest={focus}
             testId="comment-editor"
             onChange={(r) => {
               read.current = r
               setEmpty(emptyComment(r()))
             }}
+            onPendingChange={setPending}
           />
         </div>
         <div className="composer-actions">
           <kbd aria-hidden="true">⌘↵</kbd>
-          <button type="button" className="btn-small-primary" onClick={() => void post()} disabled={empty} aria-keyshortcuts="Meta+Enter Control+Enter" data-testid="comment-post">
+          <button type="button" className="btn-small-primary" onClick={() => void post()} disabled={empty || pending} aria-keyshortcuts="Meta+Enter Control+Enter" data-testid="comment-post">
             Post
           </button>
         </div>

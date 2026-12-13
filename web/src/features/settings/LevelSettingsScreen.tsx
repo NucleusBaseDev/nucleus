@@ -53,6 +53,10 @@ const copy: Record<string, { label: string; help: string }> = {
     label: 'Root access',
     help: 'On: root is Admin in every organization. Off: root keeps instance administration (users, organizations, instance settings) and sees nothing inside organizations.',
   },
+  upload_limit: {
+    label: 'Upload limit',
+    help: 'The largest file anyone can upload, in megabytes (1 to 1024). Applies to new uploads; files already stored stay.',
+  },
   kb_enabled: {
     label: 'Knowledge base',
     help: 'Show the workspace’s knowledge base. Turning it off hides its pages from everyone and keeps them; turning it on brings them back unchanged.',
@@ -275,6 +279,8 @@ function SettingRow({ s, choice, canEdit }: { s: EffectiveSetting; choice: Level
         <span className="switch-knob" aria-hidden="true" />
       </button>
     )
+  } else if (s.type === 'megabytes') {
+    control = <MegabytesEditor key={String(s.value)} value={Number(s.value)} editable={editable} busy={busy} labelledBy={`${id}-name`} testId={`setting-${s.key}`} onSave={set} />
   } else if (s.type === 'status_template') {
     control = <StatusTemplateEditor key={JSON.stringify(s.value)} value={s.value as TemplateStatus[]} editable={editable} busy={busy} labelledBy={`${id}-name`} onSave={set} />
   } else {
@@ -411,6 +417,50 @@ function SaveBar({ dirty, busy, onSave, onReset }: { dirty: boolean; busy: boole
       <button type="button" className="btn-primary btn-small" aria-disabled={busy || undefined} onClick={onSave} data-testid="template-save">
         {busy ? 'Saving…' : 'Save'}
       </button>
+    </div>
+  )
+}
+
+/** A whole number of megabytes (the upload limit), saved with Save. */
+function MegabytesEditor({
+  value,
+  editable,
+  busy,
+  labelledBy,
+  testId,
+  onSave,
+}: {
+  value: number
+  editable: boolean
+  busy: boolean
+  labelledBy: string
+  testId: string
+  onSave: (v: number) => Promise<void>
+}) {
+  const [draft, setDraft] = useState(String(value))
+  const n = Number(draft)
+  const valid = /^\d+$/.test(draft.trim()) && n >= 1 && n <= 1024
+  if (!editable) return <p className="template-text megabytes-value">{value} MB</p>
+  return (
+    <div className="template megabytes" role="group" aria-labelledby={labelledBy}>
+      <label className="megabytes-row">
+        <input
+          className="field-input megabytes-input"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={1024}
+          step={1}
+          value={draft}
+          aria-labelledby={labelledBy}
+          aria-invalid={!valid || undefined}
+          data-testid={testId}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+        <span className="megabytes-unit">MB</span>
+      </label>
+      {!valid && <p className="field-error">Enter a whole number from 1 to 1024.</p>}
+      <SaveBar dirty={draft.trim() !== String(value)} busy={busy} onReset={() => setDraft(String(value))} onSave={() => valid && void onSave(n)} />
     </div>
   )
 }

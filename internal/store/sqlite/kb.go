@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
@@ -51,12 +52,12 @@ func scanFolder(sc interface{ Scan(...any) error }) (kb.Folder, error) {
 	return f, err
 }
 
-const pageCols = `page_id, workspace_id, folder_id, name, COALESCE(tag, ''), revision, content_revision, created_by, created_at, updated_at`
+const pageCols = `page_id, workspace_id, folder_id, name, COALESCE(tag, ''), is_template, revision, content_revision, created_by, created_at, updated_at`
 
 func scanPageMeta(sc interface{ Scan(...any) error }, extra ...any) (kb.PageMeta, error) {
 	var p kb.PageMeta
 	var created, updated string
-	dest := append([]any{&p.ID, &p.WorkspaceID, &p.FolderID, &p.Name, &p.Tag, &p.Revision, &p.ContentRevision, &p.CreatedBy, &created, &updated}, extra...)
+	dest := append([]any{&p.ID, &p.WorkspaceID, &p.FolderID, &p.Name, &p.Tag, &p.IsTemplate, &p.Revision, &p.ContentRevision, &p.CreatedBy, &created, &updated}, extra...)
 	if err := sc.Scan(dest...); err != nil {
 		return p, err
 	}
@@ -240,6 +241,10 @@ func (p kbSQL) SetFolderPurpose(ctx context.Context, id, purpose string) error {
 	return p.exec(ctx, `UPDATE folder SET purpose = ? WHERE org_id = ? AND folder_id = ?`, nullable(purpose), p.orgID, id)
 }
 
+func (p kbSQL) SetPageTemplate(ctx context.Context, id string, on bool) error {
+	return p.exec(ctx, `UPDATE page SET is_template = ? WHERE org_id = ? AND page_id = ?`, on, p.orgID, id)
+}
+
 func (p kbSQL) SetTag(ctx context.Context, kind, id string, tag kb.Tag) error {
 	switch kind {
 	case kb.KindFolder:
@@ -309,6 +314,18 @@ func (p kbSQL) IssueIDByKey(ctx context.Context, key string) (string, bool, erro
 
 func (p kbSQL) SectionPageContent(ctx context.Context, pageID string) (json.RawMessage, bool, error) {
 	return sectionPageContent(ctx, p.q, p.orgID, pageID)
+}
+
+func (p kbSQL) FileOwner(ctx context.Context, fileID string) (string, string, bool, error) {
+	return fileOwner(ctx, p.q, p.orgID, fileID)
+}
+
+func (p kbSQL) ItemReferences(ctx context.Context, kind, itemID, fileID string) (bool, error) {
+	return itemReferences(ctx, p.q, p.orgID, kind, itemID, fileID)
+}
+
+func (p kbSQL) FileReferrers(ctx context.Context, fileID string, versions bool) ([]files.Item, error) {
+	return fileReferrers(ctx, p.q, p.orgID, fileID, versions)
 }
 
 func (p kbSQL) PageIDByPath(ctx context.Context, workspaceID, path string) (string, bool, error) {
@@ -424,7 +441,7 @@ func (s KBStore) Page(ctx context.Context, orgID, pageID string) (kb.Page, bool,
 	_, err := s.readOrg(ctx, orgID, func(q Querier) error {
 		var content string
 		m, err := scanPageMeta(q.QueryRowContext(ctx, `
-			SELECT p.page_id, p.workspace_id, p.folder_id, p.name, COALESCE(p.tag, ''), p.revision, p.content_revision,
+			SELECT p.page_id, p.workspace_id, p.folder_id, p.name, COALESCE(p.tag, ''), p.is_template, p.revision, p.content_revision,
 			       p.created_by, p.created_at, p.updated_at, p.content, w.kb_enabled
 			  FROM page p JOIN workspace w ON w.workspace_id = p.workspace_id
 			 WHERE p.org_id = ? AND p.page_id = ? AND p.trash_unit_id IS NULL AND w.trash_unit_id IS NULL`, orgID, pageID),

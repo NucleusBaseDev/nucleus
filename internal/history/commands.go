@@ -8,6 +8,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
+	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
@@ -147,7 +148,7 @@ func (r keptResult) Finalize(context.Context, pipeline.Tx) (any, error) {
 	return Saved{Version: r.c.recorded, LatestBy: r.c.latestBy}, nil
 }
 
-func keepAsVersion(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *KeepAsVersion) (any, error) {
+func keepAsVersion(ctx context.Context, tx pipeline.Tx, a access.Actor, c *KeepAsVersion) (any, error) {
 	if c.BaseContentRevision < 0 {
 		return nil, invalid("baseContentRevision", "baseContentRevision must not be negative")
 	}
@@ -162,6 +163,11 @@ func keepAsVersion(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *KeepA
 	// A base the item never reached is not a tab's base.
 	if c.BaseContentRevision > cur.ContentRevision {
 		return nil, invalid("baseContentRevision", "baseContentRevision %d is above the item's %d", c.BaseContentRevision, cur.ContentRevision)
+	}
+	// A kept version is a reference too (Reader serves through retained
+	// versions): the same check as a content write (AD-20).
+	if err := files.CheckRefs(ctx, files.TxRefs(tx), a, c.OrgID, files.Item{Kind: c.ItemKind, ID: c.ItemID}, cur.Tree, tree); err != nil {
+		return nil, err
 	}
 	c.tree = tree
 	return keptResult{c}, nil

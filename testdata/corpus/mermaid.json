@@ -1,0 +1,41 @@
+{
+  "content": [
+    {
+      "attrs": {
+        "level": 1
+      },
+      "content": [
+        {
+          "text": "Diagrams",
+          "type": "text"
+        }
+      ],
+      "type": "heading"
+    },
+    {
+      "attrs": {
+        "language": "mermaid"
+      },
+      "content": [
+        {
+          "text": "%% a comment, kept as written\nflowchart TD\n  A[\"Start: say \\\"hi\\\"\"] --\u003e B{Choice}   \n\n\n  B --\u003e|yes| C[Done]\n  B -.-\u003e D[(Store)]",
+          "type": "text"
+        }
+      ],
+      "type": "codeBlock"
+    },
+    {
+      "attrs": {
+        "language": "mermaid"
+      },
+      "content": [
+        {
+          "text": "sequenceDiagram\n  Alice-\u003e\u003eBob: send ```code```\n  Bob--\u003e\u003eAlice: ok",
+          "type": "text"
+        }
+      ],
+      "type": "codeBlock"
+    }
+  ],
+  "schemaVersion": 1
+}

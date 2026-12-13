@@ -88,6 +88,9 @@ var forbiddenModuleEdges = map[string][]string{
 	// history reads items and restores them only through the pipeline's
 	// versioned-kind registry and registered command names (story 9).
 	"internal/history": {"internal/org", "internal/kb", "internal/issues", "internal/links"},
+	// files reads the items it serves and owns through its own ports and
+	// access, never another module (BEN-53).
+	"internal/files": {"internal/org", "internal/kb", "internal/issues", "internal/links", "internal/history"},
 }
 
 // sqlOnlyInStore are import paths (and their subpackages) allowed only in store.

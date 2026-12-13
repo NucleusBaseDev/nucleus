@@ -2,7 +2,7 @@
 title: "PRD: Nucleus — self-hosted lightweight workspace"
 status: final
 created: 2026-11-24
-updated: 2026-11-26
+updated: 2026-12-13
 ---
 
 # PRD: Nucleus
@@ -341,6 +341,11 @@ A user can attach a file to a page or an issue, shown as a card that downloads t
 #### FR-28: Paste as formatted content
 Pasted Markdown, and HTML copied from web pages [ASSUMPTION], become formatted blocks. Source styling such as fonts and colors is dropped.
 
+**Consequences (testable):**
+- Markdown text pasted into a page, an issue description or a comment becomes the blocks the Markdown converter makes of it (FR-29), with fresh block ids. If the conversion fails, the text pastes as plain text.
+- HTML pasted from a web page keeps headings, lists, tables, code, quotes, links, images and bold, italic and strike-through; styles, classes, fonts, unsafe links and scripts are dropped and nothing in it runs.
+- Text pasted into a code block stays literal.
+
 #### FR-29: Markdown round trip
 Every page and issue description can be read and written as Markdown in one canonical dialect. Writing that Markdown back yields the same content.
 
@@ -348,8 +353,12 @@ Every page and issue description can be read and written as Markdown in one cano
 - For every block type in FR-24 to FR-27, converting from the editor to Markdown and back changes nothing. This is checked by a corpus of golden round-trip tests.
 - Markdown written by an agent displays in the editor as the agent intended.
 
-#### FR-30: Mermaid diagrams *(Could)*
+#### FR-30: Mermaid diagrams *(Could; in v1 by owner decision 2026-12-13)*
 A user can add a Mermaid block that renders as a diagram and edits as source.
+
+**Consequences (testable):**
+- A Mermaid block is a fenced `mermaid` code block in Markdown; its source is stored and returned exactly as written, through the editor, agents and versions.
+- The diagram is drawn in the same isolated sandbox as HTML previews, by a self-hosted copy of Mermaid loaded only when a diagram is shown. Invalid source shows an inline error, with a way back to the source.
 
 **Feature-specific NFRs:**
 - On a 10,000-word page, each keystroke appears on screen within one frame (about 16 ms) on a mid-range laptop and stays imperceptible on a mid-range phone [ASSUMPTION: targets to confirm].
@@ -812,7 +821,7 @@ Points are rough relative sizes from the intent document, not estimates. Its 127
 | Should | Comments and activity (4.6) | 4 | |
 | Should | Solo mode (4.1) | 2 | |
 | Could | Custom attributes (4.6) | 6 | Changed: defined at organization and workspace level only |
-| Could | Mermaid block (4.4) | 3 | |
+| Could | Mermaid block (4.4) | 3 | In v1 by owner decision 2026-12-13 (FEN-85, BEN-55) |
 
 This PRD adds more scope than it removes, most notably workspace activity, media uploads, full mobile parity and the Editor role. That is accepted.
 

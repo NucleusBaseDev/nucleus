@@ -1,6 +1,7 @@
 import { Fragment, useMemo } from 'react'
 import { PRIORITY_NAME, type Priority, type StatusCategory, type VersionItemKind } from '../../data/client'
 import { NucleusEditor } from '../../editor/Editor'
+import type { EditorFiles } from '../../editor/files'
 import type { EditorLinks } from '../../editor/links'
 import type { Doc, DocNode } from '../../editor/schema/model'
 import { formatDate } from '../../ui/dates'
@@ -128,7 +129,21 @@ function CustomFields({ older, newer, names }: { older: unknown; newer: unknown;
  * removed text struck through, added text underlined and formatting changes
  * named.
  */
-export function PageDiff({ kind, older, newer, names = {}, links }: { kind: VersionItemKind; older: DiffSide; newer: DiffSide; names?: DiffNames; links?: EditorLinks }) {
+export function PageDiff({
+  kind,
+  older,
+  newer,
+  names = {},
+  links,
+  files,
+}: {
+  kind: VersionItemKind
+  older: DiffSide
+  newer: DiffSide
+  names?: DiffNames
+  links?: EditorLinks
+  files?: EditorFiles
+}) {
   // The editor reads its tree once: a new comparison (the item as it is now may still move) gets a new one.
   const body = useMemo(() => ({ ...diffDocs(older.tree, newer.tree), key: ++drawn }), [older.tree, newer.tree])
   const title = titleRuns(older.name, newer.name)
@@ -179,7 +194,7 @@ export function PageDiff({ kind, older, newer, names = {}, links }: { kind: Vers
         ),
       )}
       {body.content.length > 0 && (
-        <NucleusEditor key={body.key} initial={{ schemaVersion: older.tree.schemaVersion, content: body.content }} label={`Changes from ${older.label} to ${newer.label}`} diff={body.marks} links={links} readOnly />
+        <NucleusEditor key={body.key} initial={{ schemaVersion: older.tree.schemaVersion, content: body.content }} label={`Changes from ${older.label} to ${newer.label}`} diff={body.marks} links={links} files={files} readOnly />
       )}
     </section>
   )

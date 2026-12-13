@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "content": [
+    {
+      "type": "heading",
+      "attrs": {
+        "id": "019a0000-0000-7000-8000-0000000000e1",
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Flow"
+        }
+      ]
+    },
+    {
+      "type": "codeBlock",
+      "attrs": {
+        "id": "019a0000-0000-7000-8000-0000000000e2",
+        "language": "mermaid"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "flowchart TD\n  A --> B\n  B --> C[Edited]"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "id": "019a0000-0000-7000-8000-0000000000e3"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "After."
+        }
+      ]
+    }
+  ]
+}

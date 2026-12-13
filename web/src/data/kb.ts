@@ -20,8 +20,9 @@ type RowState = { pending?: boolean; failed?: string; commandId?: string }
 
 /** Fields a row this tab created does not have until the server answers. */
 type Unset = 'createdBy' | 'createdAt' | 'purpose' | 'tag'
+type PageUnset = Exclude<Unset, 'purpose'> | 'isTemplate'
 export type FolderRow = Omit<FolderJSON, Unset> & Partial<Pick<FolderJSON, Unset>> & RowState
-export type PageMetaRow = Omit<PageMetaJSON, Exclude<Unset, 'purpose'>> & Partial<Pick<PageMetaJSON, Exclude<Unset, 'purpose'>>> & RowState
+export type PageMetaRow = Omit<PageMetaJSON, PageUnset> & Partial<Pick<PageMetaJSON, PageUnset>> & RowState
 /** A page's tree as this tab has it, and the last content_revision the server acknowledged for it. */
 export type PageContent = { content: Doc; contentRevision: number }
 /** tree(workspace): ids only (AD-16); the rows live under their own keys. */
@@ -75,6 +76,8 @@ export function kbErrorCopy(err: { code: string; details?: Record<string, unknow
       if (reason === 'purpose_control') return 'Purpose is one line, without control characters.'
       if (typeof reason === 'string' && reason.startsWith('name_')) return 'Names need 1–50 characters and no “/”.'
       if (reason === 'content') return 'This page has content that can’t be saved.'
+      if (reason === 'not_template') return 'That page is no longer a template.'
+      if (reason === 'template_workspace') return 'Templates can only be used in their own workspace.'
       return 'That change isn’t valid.'
     case 'not_found':
       return 'Not found or no access.'
@@ -139,11 +142,13 @@ const defaultTransport: Transport = async (name, payload, commandId, opts) => (a
 type CreateFolderP = { orgId: string; folderId: string; parentId: string; name: string }
 type RenameFolderP = { orgId: string; folderId: string; name: string }
 type MoveFolderP = { orgId: string; folderId: string; parentId: string }
-type CreatePageP = { orgId: string; pageId: string; folderId: string; name: string; content: Doc }
+/** A page from a template carries templateId and no content: the server copies the template's tree. */
+type CreatePageP = { orgId: string; pageId: string; folderId: string; name: string; content?: Doc; templateId?: string }
 type RenamePageP = { orgId: string; pageId: string; name: string }
 type MovePageP = { orgId: string; pageId: string; folderId: string }
 type ContentP = { orgId: string; pageId: string; content: Doc }
 type PurposeP = { orgId: string; folderId: string; purpose: string }
+type TemplateP = { orgId: string; pageId: string; isTemplate: boolean }
 type TagP = { orgId: string; itemKind: 'folder' | 'page'; itemId: string }
 
 export class KbData {
@@ -403,9 +408,11 @@ export class KbData {
         const pending = this.pendingContent(pageId)
         const created = this.queue.find((e) => e.target === pageId && !!e.create)
         if (created) {
-          // Not on the server yet: the optimistic create is the page.
           const p = created.payload as CreatePageP
-          return { content: pending ?? p.content, contentRevision: this.acked.get(pageId) ?? 0 }
+          // Not on the server yet: the optimistic create is the page. A copy of
+          // a template has no content here: wait for the server's copy.
+          if (!p.templateId) return { content: pending ?? p.content ?? EMPTY_DOC, contentRevision: this.acked.get(pageId) ?? 0 }
+          await this.createSettled(created.commandId)
         }
         const { content, ...meta } = await getPage(orgId, pageId, signal)
         this.setPageMeta(orgId, { ...meta })
@@ -416,6 +423,27 @@ export class KbData {
       },
       staleTime: Infinity,
       retry: (n, err) => !(err instanceof ApiError && err.status > 0 && err.status < 500) && n < 1,
+    })
+  }
+
+  /** Resolves once the queued create is acknowledged; a refused (failed) create throws its error. */
+  private createSettled(commandId: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const check = () => {
+        const e = this.queue.find((x) => x.commandId === commandId)
+        if (!e) return true
+        if (e.state !== 'failed') return false
+        const err = e.error ?? { code: 'unavailable', message: 'failed' }
+        reject(new ApiError(400, err.code, err.message, err.details))
+        return true
+      }
+      if (check()) return resolve()
+      const stop = this.queue.subscribe(() => {
+        if (check()) {
+          stop()
+          resolve()
+        }
+      })
     })
   }
 
@@ -539,16 +567,22 @@ export class KbData {
     return folderId
   }
 
-  createPage(orgId: string, folderId: string, name: string, opts: { content?: Doc; autoName?: boolean; pageId?: string } = {}) {
+  /** templateId: the page is a copy of that template (FR-36); the server fills its content. */
+  createPage(orgId: string, folderId: string, name: string, opts: { content?: Doc; autoName?: boolean; pageId?: string; templateId?: string } = {}) {
     const pageId = opts.pageId ?? newId()
+    const payload: CreatePageP = opts.templateId
+      ? { orgId, pageId, folderId, name: name.trim(), templateId: opts.templateId }
+      : { orgId, pageId, folderId, name: name.trim(), content: opts.content ?? EMPTY_DOC }
     this.queue.enqueue({
       orgId,
       name: 'kb.CreatePage',
       target: pageId,
-      deps: [folderId],
+      // Waits on the template only while the template's own create is queued: a failed
+      // command on an existing template must neither block nor discard the copy.
+      deps: opts.templateId && this.queue.find((e) => e.target === opts.templateId && !!e.create) ? [folderId, opts.templateId] : [folderId],
       create: true,
       meta: opts.autoName ? { autoName: true } : undefined,
-      payload: { orgId, pageId, folderId, name: name.trim(), content: opts.content ?? EMPTY_DOC } satisfies CreatePageP,
+      payload,
     })
     return pageId
   }
@@ -584,6 +618,11 @@ export class KbData {
 
   setFolderPurpose(orgId: string, folderId: string, purpose: string) {
     this.queue.enqueue({ orgId, name: 'kb.SetFolderPurpose', target: folderId, payload: { orgId, folderId, purpose: purpose.trim() } satisfies PurposeP })
+  }
+
+  /** Marks a page as a template, or no longer one (a field: last write wins). */
+  setPageTemplate(orgId: string, pageId: string, isTemplate: boolean) {
+    this.queue.enqueue({ orgId, name: 'kb.SetPageTemplate', target: pageId, payload: { orgId, pageId, isTemplate } satisfies TemplateP })
   }
 
   /** Tags an untagged folder or page (a user's commands: agents have their own). */
@@ -689,7 +728,8 @@ export class KbData {
           commandId: e.commandId,
         })
         const key = kbKeys.pageContent(p.orgId, p.pageId)
-        if (!this.qc.getQueryData(key)) this.qc.setQueryData<PageContent>(key, { content: p.content, contentRevision: 0 })
+        // A template's copy has no content until the server makes it.
+        if (!p.templateId && !this.qc.getQueryData(key)) this.qc.setQueryData<PageContent>(key, { content: p.content ?? EMPTY_DOC, contentRevision: 0 })
         this.addId(p.orgId, ws, 'pageIds', p.pageId)
         return undefined
       },
@@ -700,7 +740,10 @@ export class KbData {
         this.contentAcked(m.id, m.contentRevision)
         const key = kbKeys.pageContent(e.orgId, m.id)
         const c = this.qc.getQueryData<PageContent>(key)
-        if (c) this.qc.setQueryData<PageContent>(key, { ...c, contentRevision: m.contentRevision })
+        if ((e.payload as CreatePageP).templateId) {
+          // The copy's tree is the server's: read it (a read already waiting for this ack goes on by itself).
+          void this.qc.invalidateQueries({ queryKey: key, exact: true }, { cancelRefetch: false })
+        } else if (c) this.qc.setQueryData<PageContent>(key, { ...c, contentRevision: m.contentRevision })
         this.savedAt.set(m.id, Date.now())
         this.reapplyFor(m.id)
         this.emit({ kind: 'created', orgId: e.orgId, id: m.id, name: m.name })
@@ -811,6 +854,13 @@ export class KbData {
       read: (r) => ({ purpose: r.purpose ?? '' }),
       write: (p) => ({ purpose: p.purpose }),
       label: () => 'folder',
+    })
+    field<TemplateP>('kb.SetPageTemplate', {
+      kind: 'page',
+      id: (p) => p.pageId,
+      read: (r) => ({ isTemplate: r.isTemplate ?? false }),
+      write: (p) => ({ isTemplate: p.isTemplate }),
+      label: () => 'page',
     })
     for (const [name, tag] of [
       ['kb.SetUserAITag', 'ai'],

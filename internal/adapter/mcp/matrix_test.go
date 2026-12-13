@@ -22,6 +22,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	httpadapter "github.com/NucleusBaseDev/nucleus/internal/adapter/http"
 	mcpadapter "github.com/NucleusBaseDev/nucleus/internal/adapter/mcp"
+	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/history"
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
@@ -175,6 +176,7 @@ type fixture struct {
 	org, ws, kbID, home      string
 	folder, page, page2      string
 	project, issue, issueKey string
+	file                     string // uploaded into page
 	victim                   string // holds read-only on the project: for grants and resets
 	n                        atomic.Int64
 	hidden                   []string
@@ -276,13 +278,16 @@ func newFixture(t *testing.T) *fixture {
 	kbr, isr := kb.NewReader(sqlite.NewKBStore(m)), issues.NewReader(sqlite.NewIssuesStore(m), settings.NewReader(sqlite.NewSettingsStore(m)))
 	lr, hr := links.NewReader(sqlite.NewLinksStore(m)), history.NewReader(sqlite.NewHistoryStore(m))
 	sr := search.NewReader(sqlite.NewSearchStore(m))
+	fs := sqlite.NewFilesStore(m)
+	up := files.NewUploader(fs, fs, settings.NewCascadeReader(sqlite.NewSettingsStore(m)))
 	h := httpadapter.New(httpadapter.Config{
 		Logger: log, Dispatcher: d, Org: orgR, KB: kbr, Issues: isr, Links: lr, Search: sr, History: hr,
 		Settings: settings.NewReader(sqlite.NewSettingsStore(m)), Cascade: settings.NewCascadeReader(sqlite.NewSettingsStore(m)),
+		Files: files.NewReader(fs), Uploader: up,
 		MCP: mcpadapter.New(mcpadapter.Config{
 			Logger: log, Dispatcher: d, Org: orgR, KB: kbr, Issues: isr, Links: lr, Search: sr, History: hr, Version: "test",
-			Settings: settings.NewCascadeReader(sqlite.NewSettingsStore(m)),
-			Origin:   httpadapter.RequestOrigin,
+			Settings: settings.NewCascadeReader(sqlite.NewSettingsStore(m)), Uploader: up,
+			Origin: httpadapter.RequestOrigin,
 		}),
 	})
 	f := &fixture{t: t, d: d, kbr: kbr, isr: isr, ts: httptest.NewServer(h)}
@@ -297,6 +302,12 @@ func newFixture(t *testing.T) *fixture {
 	f.page = uuid.NewV7().String()
 	f.root(kb.CmdCreatePage, map[string]any{"orgId": f.org, "pageId": f.page, "folderId": f.home, "name": "Quokkapage", "markdown": "## Notes\n\nText.\n"})
 	f.page2 = f.newPage()
+	info, err := up.Upload(context.Background(), d, rootActor(), f.org, files.Item{Kind: files.KindPage, ID: f.page}, "Pangolinfile.png", "image/png",
+		-1, strings.NewReader("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.file = info.ID
 	skills := uuid.NewV7().String()
 	f.root(kb.CmdCreateFolder, map[string]any{"orgId": f.org, "folderId": skills, "parentId": f.home, "name": "Skills"})
 	f.root(kb.CmdCreatePage, map[string]any{"orgId": f.org, "pageId": uuid.NewV7().String(), "folderId": skills, "name": "Deploy", "markdown": "Steps.\n"})
@@ -309,7 +320,7 @@ func newFixture(t *testing.T) *fixture {
 	f.victim = uuid.NewV7().String()
 	f.root(org.CmdCreateUser, map[string]any{"userId": f.victim, "username": "victim"})
 	f.root(org.CmdGrantRole, map[string]any{"orgId": f.org, "userId": f.victim, "resourceKind": "project", "resourceId": f.project, "role": "read_only"})
-	f.hidden = []string{"Zephyrorg", "Okapifolder", "Quokkapage", "Ibexproject", "Narwhalissue", "IBX"}
+	f.hidden = []string{"Zephyrorg", "Okapifolder", "Quokkapage", "Ibexproject", "Narwhalissue", "IBX", "Pangolinfile"}
 	return f
 }
 
@@ -660,8 +671,21 @@ func commandCases() map[string]cmdCase {
 		kb.CmdSetFolderPurpose: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"folderId": f.newFolder(), "purpose": "Notes"})
 		}},
+		// Made only by an upload: through the command route, an actor
+		// allowed to add a file is refused for the missing upload.
+		files.CmdCreateFile: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"fileId": uuid.NewV7().String(), "itemKind": "page", "itemId": f.page, "name": "x.png"})
+		}, expect: func(a *actor) outcome {
+			if w := expect(a, onKB, access.RoleEditor); w != allowed {
+				return w
+			}
+			return "validation"
+		}},
 		kb.CmdCreatePage: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"pageId": uuid.NewV7().String(), "folderId": f.home, "name": f.uniq("Page ")})
+		}},
+		kb.CmdSetPageTemplate: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"pageId": f.newPage(), "isTemplate": true})
 		}},
 		kb.CmdRenamePage: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"pageId": f.newPage(), "name": f.uniq("Renamed ")})
@@ -890,6 +914,7 @@ func readCases() map[string]readCase {
 		"/api/v1/orgs/{orgId}/access":                   {on: onOrgVisible, path: o("/api/v1/orgs/{orgId}/access")},
 		"/api/v1/orgs/{orgId}/members":                  {on: onKB, path: func(f *fixture) string { return "/api/v1/orgs/" + f.org + "/members?kind=kb&id=" + f.kbID }},
 		"/api/v1/o/{orgId}/w/{wsId}/tree":               {on: onKB, path: o("/api/v1/o/{orgId}/w/{wsId}/tree")},
+		"/api/v1/o/{orgId}/w/{wsId}/templates":          {on: onKB, path: o("/api/v1/o/{orgId}/w/{wsId}/templates")},
 		"/api/v1/o/{orgId}/pages/{pageId}":              {on: onKB, path: o("/api/v1/o/{orgId}/pages/{pageId}")},
 		"/api/v1/o/{orgId}/w/{wsId}/projects":           {on: onWorkspaceVisible, path: o("/api/v1/o/{orgId}/w/{wsId}/projects")},
 		"/api/v1/o/{orgId}/today":                       {on: onOrgVisible, path: o("/api/v1/o/{orgId}/today")},
@@ -914,6 +939,12 @@ func readCases() map[string]readCase {
 		// Each lists only what the actor administers.
 		"/api/v1/o/{orgId}/trash": {on: onOrgVisible, path: o("/api/v1/o/{orgId}/trash")},
 		"/api/v1/trash/orgs":      {on: onInstance, path: o("/api/v1/trash/orgs")},
+		// Uploaded files, read through the page they belong to.
+		"/api/v1/upload-limit": {on: onSelf, path: o("/api/v1/upload-limit")},
+		"/api/v1/o/{orgId}/files/{fileId}": {on: onKB, path: func(f *fixture) string {
+			return "/api/v1/o/" + f.org + "/files/" + f.file + "?page=" + f.page
+		}},
+		"/files/{orgId}/{fileId}": {on: onKB, path: func(f *fixture) string { return "/files/" + f.org + "/" + f.file + "?page=" + f.page }},
 	}
 }
 
@@ -941,9 +972,10 @@ func toolCases() map[string]toolCase {
 		"skill_get": {on: onKB, args: func(f *fixture, _ *actor) map[string]any {
 			return k(f, map[string]any{"workspaceId": f.ws, "name": "Deploy"})
 		}},
-		"kb_list_folder": {on: onKB, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"folderId": f.home}) }},
-		"kb_read_folder": {on: onKB, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"folderId": f.home}) }},
-		"kb_read_page":   {on: onKB, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"pageId": f.page}) }},
+		"kb_list_folder":    {on: onKB, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"folderId": f.home}) }},
+		"kb_read_folder":    {on: onKB, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"folderId": f.home}) }},
+		"kb_read_page":      {on: onKB, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"pageId": f.page}) }},
+		"kb_list_templates": {on: onKB, args: func(f *fixture, _ *actor) map[string]any { return k(f, map[string]any{"workspaceId": f.ws}) }},
 		"kb_read_section": {on: onKB, args: func(f *fixture, _ *actor) map[string]any {
 			return k(f, map[string]any{"pageId": f.page, "section": "Notes"})
 		}},
@@ -970,6 +1002,9 @@ func toolCases() map[string]toolCase {
 		"kb_create_folder": {on: onKB, command: kb.CmdCreateFolder, args: func(f *fixture, _ *actor) map[string]any {
 			return k(f, map[string]any{"parentId": f.home, "name": f.uniq("F ")})
 		}},
+		"file_upload": {on: onKB, command: files.CmdCreateFile, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"pageId": f.page, "name": "m.png", "contentBase64": "iVBORw0KGgoAAAANSUhEUg=="})
+		}},
 		"kb_create_page": {on: onKB, command: kb.CmdCreatePage, args: func(f *fixture, _ *actor) map[string]any {
 			return k(f, map[string]any{"folderId": f.home, "name": f.uniq("Page ")})
 		}},
@@ -994,6 +1029,9 @@ func toolCases() map[string]toolCase {
 		}},
 		"kb_set_folder_purpose": {on: onKB, command: kb.CmdSetFolderPurpose, args: func(f *fixture, _ *actor) map[string]any {
 			return k(f, map[string]any{"folderId": f.newFolder(), "purpose": "Notes"})
+		}},
+		"kb_set_template": {on: onKB, command: kb.CmdSetPageTemplate, args: func(f *fixture, _ *actor) map[string]any {
+			return k(f, map[string]any{"pageId": f.newPage(), "isTemplate": true})
 		}},
 		"kb_set_ai_tag": {on: onKB, command: kb.CmdSetAITag, args: func(f *fixture, _ *actor) map[string]any {
 			return k(f, map[string]any{"pageId": f.newPage()})

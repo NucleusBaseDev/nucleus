@@ -24,7 +24,7 @@ test.describe('editor', () => {
     await expect(editor.locator('.nb-video')).toBeVisible()
     await expect(editor.locator('.nb-attachment')).toBeVisible()
     await expect(editor.getByRole('button', { name: 'Download' })).toBeDisabled()
-    await expect(editor.getByText('Downloads arrive with file uploads.')).toBeVisible()
+    await expect(editor.getByText('This file is gone or you don’t have access to it.')).toBeVisible()
     await expect(editor.locator('.nb-image')).toBeVisible()
     // Its references name ids that exist nowhere: the chips show the target as missing (story 8).
     await expect(editor.getByText('Missing issue')).toBeVisible()
@@ -338,7 +338,7 @@ test.describe('editor', () => {
     await page.setViewportSize({ width: 320, height: 700 })
     const editor = await openEditor(page, SAMPLE_DOC)
     const card = editor.locator('.nb-attachment-card')
-    const reason = card.getByText('Downloads arrive with file uploads.')
+    const reason = card.getByText('This file is gone or you don’t have access to it.')
     await expect(reason).toBeVisible()
     await expect(card.getByRole('button', { name: 'Download' })).toBeDisabled()
     const fits = await card.evaluate((el) => el.scrollWidth <= el.clientWidth)

@@ -156,6 +156,25 @@ export async function command<T>(
   return out
 }
 
+/**
+ * POST a raw body (a file upload) with the CSRF token, and read the JSON
+ * answer. Refusals are ApiErrors like a command's.
+ */
+export async function postRaw<T>(path: string, body: Blob, contentType: string, signal?: AbortSignal): Promise<T> {
+  let res: Response
+  const headers: Record<string, string> = { 'Content-Type': contentType || 'application/octet-stream', Accept: 'application/json', 'X-Tab-Id': tabId }
+  if (csrfToken) headers['X-CSRF-Token'] = csrfToken
+  try {
+    res = await fetch(path, { method: 'POST', credentials: 'same-origin', headers, body, signal })
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err
+    throw new ApiError(0, 'unavailable', 'network error')
+  }
+  const out: unknown = await res.json().catch(() => undefined)
+  if (!res.ok) throw failed(res.status, out)
+  return out as T
+}
+
 /** A new client-generated entity id (UUIDv7, AD-13). */
 export const newId = () => uuidv7()
 
@@ -194,6 +213,8 @@ export type PageMetaJSON = {
   folderId: string
   name: string
   tag: Tag
+  /** Offered as a template when a page is created in the workspace (FR-36). */
+  isTemplate: boolean
   revision: number
   contentRevision: number
   createdBy: string

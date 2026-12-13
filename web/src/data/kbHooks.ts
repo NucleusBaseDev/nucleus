@@ -69,7 +69,12 @@ export type TreeModel = {
   path(folderId: string): string[]
   /** The tag a folder passes on: its own, else the nearest one above it; '' for none. */
   tagOf(folderId: string): Tag
+  /** The workspace's templates (FR-36), by folder path then name: confirmed pages only. */
+  templates(): TemplateEntry[]
 }
+
+/** A template page and the names of its folder from Home (excluded) down. */
+export type TemplateEntry = { id: string; name: string; folderId: string; path: string[] }
 
 const byName = (a: { name: string; id: string }, b: { name: string; id: string }) =>
   a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id)
@@ -108,6 +113,15 @@ export function buildTree(ids: TreeIds, folder: (id: string) => FolderRow | unde
     }
     return ''
   }
+  const pathOf = (folderId: string): string[] => {
+    const out: string[] = []
+    const seen = new Set<string>()
+    for (let cur = folders.get(folderId); cur && cur.parentId && !seen.has(cur.id); cur = folders.get(cur.parentId)) {
+      seen.add(cur.id)
+      out.unshift(cur.name)
+    }
+    return out
+  }
   return {
     homeId: ids.homeFolderId,
     workspaceId: ids.workspaceId,
@@ -125,15 +139,16 @@ export function buildTree(ids: TreeIds, folder: (id: string) => FolderRow | unde
       )
       return [...fs, ...ps]
     },
-    path(folderId) {
-      const out: string[] = []
-      const seen = new Set<string>()
-      for (let cur = folders.get(folderId); cur && cur.parentId && !seen.has(cur.id); cur = folders.get(cur.parentId)) {
-        seen.add(cur.id)
-        out.unshift(cur.name)
+    templates() {
+      const out: TemplateEntry[] = []
+      for (const p of pages.values()) {
+        if (!p.isTemplate || p.pending || p.failed) continue
+        out.push({ id: p.id, name: p.name, folderId: p.folderId, path: pathOf(p.folderId) })
       }
-      return out
+      const key = (t: TemplateEntry) => t.path.join('/')
+      return out.sort((a, b) => key(a).localeCompare(key(b), undefined, { sensitivity: 'base' }) || byName(a, b))
     },
+    path: pathOf,
   }
 }
 

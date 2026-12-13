@@ -9,6 +9,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
+	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
@@ -67,6 +68,20 @@ func (r *refs) readable(kind, id string, ok bool, err error) (string, bool) {
 		return "", false
 	}
 	return id, true
+}
+
+// KnownFile implements doc.FileResolver: an attachment may name a file of
+// this organization the writer may use in this page (files.MayUse, AD-20).
+// Any other id is dropped as unknown.
+func (r *refs) KnownFile(id string) bool {
+	exists, ok, err := files.MayUse(r.ctx, r.p, r.actor, r.orgID, files.Item{Kind: files.KindPage, ID: r.self}, id)
+	if err != nil {
+		if r.err == nil {
+			r.err = err
+		}
+		return false
+	}
+	return exists && ok
 }
 
 // ResolveIssue implements doc.Resolver.
@@ -280,6 +295,9 @@ func linkPage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *LinkPage) 
 	}
 	content, err := encodeContent(d)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkFileRefs(ctx, p, a, c.OrgID, pg.ID, stored, content); err != nil {
 		return nil, err
 	}
 	if err := p.SetPageContent(ctx, pg.ID, content); err != nil {

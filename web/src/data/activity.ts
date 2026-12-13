@@ -36,6 +36,7 @@ const FIELD_WORDS: Record<string, string> = {
   folder: 'location',
   content: 'content',
   purpose: 'purpose',
+  template: 'template setting',
   tag: 'tag',
   title: 'title',
   description: 'description',

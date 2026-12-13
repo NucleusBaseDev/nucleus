@@ -16,6 +16,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
+	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
@@ -452,7 +453,8 @@ func moveFolder(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *MoveFold
 // ---- kb.CreatePage ----------------------------------------------------------
 
 // CreatePage creates a page in FolderID with an optional tree or Markdown
-// (an empty tree otherwise). It is idempotent by PageID (AD-13).
+// (an empty tree otherwise), or as a copy of the template TemplateID
+// (templates.go). It is idempotent by PageID (AD-13).
 type CreatePage struct {
 	orgCmd
 	PageID   string          `json:"pageId"`
@@ -461,6 +463,9 @@ type CreatePage struct {
 	Content  json.RawMessage `json:"content,omitempty"`
 	// Markdown is the content as Markdown, instead of Content.
 	Markdown *string `json:"markdown,omitempty"`
+	// TemplateID is a template page to copy, instead of Content or Markdown;
+	// Name may then be empty for the template's name.
+	TemplateID string `json:"templateId,omitempty"`
 
 	json preparedJSON
 }
@@ -485,6 +490,9 @@ func createPage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreatePa
 	}
 	if err := checkID("folderId", c.FolderID); err != nil {
 		return nil, err
+	}
+	if c.TemplateID != "" {
+		return createFromTemplate(ctx, tx, a, c)
 	}
 	name, fold, err := cleanName(c.Name)
 	if err != nil {
@@ -530,12 +538,21 @@ func createPage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreatePa
 		ID: c.PageID, WorkspaceID: folder.WorkspaceID, FolderID: folder.ID, Name: name,
 		CreatedBy: a.UserID, CreatedAt: t, UpdatedAt: t,
 	}
+	if err := checkFileRefs(ctx, p, a, c.OrgID, c.PageID, nil, content); err != nil {
+		return nil, err
+	}
 	if err := p.InsertPage(ctx, pg, fold, content); err != nil {
 		return nil, err
 	}
 	c.changed(KindPage, pg.ID)
 	c.Wrote(pipeline.ItemRef{Kind: KindPage, ID: pg.ID}, content)
 	return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites, warnings}, nil
+}
+
+// checkFileRefs refuses a page tree that refers to a file the actor may not
+// use (files.CheckRefs, AD-20); prev is the page's tree before the write.
+func checkFileRefs(ctx context.Context, p Port, a access.Actor, orgID, pageID string, prev, next json.RawMessage) error {
+	return files.CheckRefs(ctx, p, a, orgID, files.Item{Kind: files.KindPage, ID: pageID}, prev, next)
 }
 
 // ---- kb.RenamePage ----------------------------------------------------------
@@ -691,6 +708,9 @@ func updatePageContent(ctx context.Context, tx pipeline.Tx, a access.Actor, c *U
 	if bytes.Equal(stored, content) {
 		return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites, warnings}, nil
 	}
+	if err := checkFileRefs(ctx, p, a, c.OrgID, pg.ID, stored, content); err != nil {
+		return nil, err
+	}
 	if err := p.SetPageContent(ctx, pg.ID, content); err != nil {
 		return nil, err
 	}
@@ -772,6 +792,9 @@ func updatePageSection(ctx context.Context, tx pipeline.Tx, a access.Actor, c *U
 	}
 	if bytes.Equal(stored, content) {
 		return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites, warnings}, nil
+	}
+	if err := checkFileRefs(ctx, p, a, c.OrgID, pg.ID, stored, content); err != nil {
+		return nil, err
 	}
 	if err := p.SetPageContent(ctx, pg.ID, content); err != nil {
 		return nil, err

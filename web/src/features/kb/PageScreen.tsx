@@ -5,6 +5,7 @@ import { ApiError } from '../../data/client'
 import { docText } from '../../data/kb'
 import { useCanDecided } from '../../data/access'
 import { useKb, useKbTree, useKbVersion, usePageMeta } from '../../data/kbHooks'
+import { markdownToDoc } from '../../data/paste'
 import { NucleusEditor } from '../../editor/Editor'
 import type { Doc } from '../../editor/schema/model'
 import { announce } from '../../ui/announce'
@@ -22,6 +23,7 @@ import { HistoryPanel, VersionControls } from '../history/HistoryPanel'
 import { inSidePanel, useOpenVersion, useVersioning, type Versioning } from '../history/useVersioning'
 import { VersionPreview } from '../history/VersionPreview'
 import { BacklinksPanel } from '../links/BacklinksPanel'
+import { useEditorFilesFor } from '../files/editorFiles'
 import { useEditorLinksFor } from '../links/editorLinks'
 import { ItemMeta } from '../meta/ItemMeta'
 import { useKbContext } from './context'
@@ -46,6 +48,7 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
   const { orgId, ws } = useKbContext()
   const kb = useKb()
   const links = useEditorLinksFor(orgId)
+  const files = useEditorFilesFor(orgId, { kind: 'page', id: pageId })
   useKbVersion()
   const meta = usePageMeta(orgId, pageId)
   const content = useQuery(kb.pageQuery(orgId, pageId))
@@ -287,6 +290,8 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
               onChange={onChange}
               label="Page content"
               links={links}
+              files={files}
+              pasteMarkdown={markdownToDoc}
               scrollToBlock={heading}
               live
               allowHTMLPreview={!v.previewId}

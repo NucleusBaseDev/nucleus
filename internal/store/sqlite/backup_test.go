@@ -21,11 +21,13 @@ import (
 	"uuid"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
+	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/history"
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/settings"
 )
 
 // backupEnv is a data folder served by a real Manager and pipeline.
@@ -35,6 +37,8 @@ type backupEnv struct {
 	m    *Manager
 	d    *pipeline.Dispatcher
 	root access.Actor
+	// blob is the sha256 of the file populate uploads.
+	blob string
 }
 
 func newBackupEnv(t *testing.T) *backupEnv {
@@ -65,6 +69,20 @@ func (e *backupEnv) must(name string, payload map[string]any) json.RawMessage {
 
 type fixtureOrg struct{ id, ws, home string }
 
+// upload stores body as a file of the page through the one upload path,
+// and returns it with its blob's sha256.
+func (e *backupEnv) upload(orgID, pageID, name, body string) (files.Info, string) {
+	e.t.Helper()
+	fs := NewFilesStore(e.m)
+	u := files.NewUploader(fs, fs, settings.NewCascadeReader(NewSettingsStore(e.m)))
+	info, err := u.Upload(context.Background(), e.d, e.root, orgID, files.Item{Kind: files.KindPage, ID: pageID}, name, "", int64(len(body)), strings.NewReader(body))
+	if err != nil {
+		e.t.Fatalf("upload %s: %v", name, err)
+	}
+	sum := sha256.Sum256([]byte(body))
+	return info, hex.EncodeToString(sum[:])
+}
+
 func (e *backupEnv) createOrg(name string) fixtureOrg {
 	e.t.Helper()
 	id := uuid.NewV7().String()
@@ -74,13 +92,17 @@ func (e *backupEnv) createOrg(name string) fixtureOrg {
 }
 
 // populate writes users' tokens, orgs (one trashed), pages, issues,
-// versions, org files, certificates and the files a backup leaves out.
+// versions, an uploaded file, certificates and the files a backup leaves
+// out (among them blobs no file row names).
 func (e *backupEnv) populate() (active, trashed fixtureOrg) {
 	e.t.Helper()
 	active, trashed = e.createOrg("Acme"), e.createOrg("Old")
 	for _, o := range []fixtureOrg{active, trashed} {
 		page := uuid.NewV7().String()
 		e.must(kb.CmdCreatePage, map[string]any{"orgId": o.id, "pageId": page, "folderId": o.home, "name": "Spec"})
+		if o == active {
+			_, e.blob = e.upload(o.id, page, "attachment.bin", "attachment bytes")
+		}
 		e.must(history.CmdSaveVersion, map[string]any{"orgId": o.id, "itemKind": "page", "itemId": page})
 		var pr issues.ProjectResult
 		_ = json.Unmarshal(e.must(issues.CmdCreateProject, map[string]any{"orgId": o.id, "projectId": uuid.NewV7().String(),
@@ -111,12 +133,11 @@ func (e *backupEnv) populate() (active, trashed fixtureOrg) {
 			e.t.Fatal(err)
 		}
 	}
-	write("orgs/"+active.id+"/files/ab/attachment.bin", "attachment bytes")
+	write("orgs/"+active.id+"/files/ab/stray.bin", "not named by a file row")
 	write("certs/acme_account+key", "account key")
 	write("certs/nucleus.example.com", "cert and key")
 	write("quarantine/x/orphan.db", "not taken")
-	// Under files/ every name is content, even one that looks like a SQLite side file.
-	write("orgs/"+active.id+"/files/notes-wal", "taken")
+	write("orgs/"+active.id+"/files/notes-wal", "not named by a file row either")
 	write(".lock", "1\n")
 	return active, trashed
 }
@@ -259,7 +280,7 @@ func TestBackupAndRestoreRoundTrip(t *testing.T) {
 	}
 	want := []string{
 		"certs/acme_account+key", "certs/nucleus.example.com", "instance.db",
-		"orgs/" + active.id + "/files/ab/attachment.bin", "orgs/" + active.id + "/files/notes-wal", "orgs/" + active.id + ".db", "orgs/" + trashed.id + ".db",
+		"orgs/" + active.id + "/files/" + e.blob, "orgs/" + active.id + ".db", "orgs/" + trashed.id + ".db",
 	}
 	sort.Strings(want)
 	if !reflect.DeepEqual(paths, want) {
@@ -290,7 +311,7 @@ func TestBackupAndRestoreRoundTrip(t *testing.T) {
 	if a, b := tableHashes(t, e.dir), tableHashes(t, dst); !reflect.DeepEqual(a, b) {
 		t.Fatalf("restored content differs:\nlive     %v\nrestored %v", a, b)
 	}
-	b, err := os.ReadFile(filepath.Join(dst, "orgs", active.id, "files", "ab", "attachment.bin"))
+	b, err := os.ReadFile(filepath.Join(dst, "orgs", active.id, "files", e.blob))
 	if err != nil || string(b) != "attachment bytes" {
 		t.Fatalf("attachment = %q, %v", b, err)
 	}
@@ -495,12 +516,9 @@ func rewriteManifest(t *testing.T, set string, edit func(*Manifest)) {
 func TestRestoreRefusals(t *testing.T) {
 	e := newBackupEnv(t)
 	o := e.createOrg("Acme")
-	if err := os.MkdirAll(filepath.Join(e.dir, "orgs", o.id, "files"), 0o750); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(e.dir, "orgs", o.id, "files", "a.txt"), []byte("hello"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	page := uuid.NewV7().String()
+	e.must(kb.CmdCreatePage, map[string]any{"orgId": o.id, "pageId": page, "folderId": o.home, "name": "Spec"})
+	_, blob := e.upload(o.id, page, "a.txt", "hello")
 	fresh := func() string { return mustBackup(t, e.dir, t.TempDir()) }
 	restore := func(set string) (string, error) {
 		dst := t.TempDir()
@@ -522,12 +540,12 @@ func TestRestoreRefusals(t *testing.T) {
 	})
 	t.Run("tampered file", func(t *testing.T) {
 		set := fresh()
-		p := filepath.Join(set, "orgs", o.id, "files", "a.txt")
+		p := filepath.Join(set, "orgs", o.id, "files", blob)
 		if err := os.WriteFile(p, []byte("HELLO"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		_, err := restore(set)
-		if err == nil || !strings.Contains(err.Error(), "orgs/"+o.id+"/files/a.txt does not match the manifest") {
+		if err == nil || !strings.Contains(err.Error(), "orgs/"+o.id+"/files/"+blob+" does not match the manifest") {
 			t.Fatalf("tampered set: %v", err)
 		}
 	})
@@ -591,3 +609,83 @@ func openWritable(p string) (*sql.DB, error) {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// The hourly cleanup may delete an expired file and its blob between an
+// org's snapshot and the copy of its blobs (AD-20): the backup leaves that
+// file out (its row too, so the set restores consistent) instead of
+// failing. A blob a live row still names that is missing still fails.
+func TestBackupSkipsBlobsTheCleanupDeleted(t *testing.T) {
+	e := newBackupEnv(t)
+	o := e.createOrg("Acme")
+	page := uuid.NewV7().String()
+	e.must(kb.CmdCreatePage, map[string]any{"orgId": o.id, "pageId": page, "folderId": o.home, "name": "Spec"})
+	expired, expiredSHA := e.upload(o.id, page, "old.bin", "expired bytes")
+	kept, keptSHA := e.upload(o.id, page, "kept.bin", "kept bytes")
+	e.must(kb.CmdUpdatePageContent, map[string]any{"orgId": o.id, "pageId": page, "baseContentRevision": 1,
+		"markdown": "![kept](nucleus://file/" + kept.ID + ")\n"})
+	start := time.Now()
+	if _, err := e.m.CleanupFiles(context.Background(), start, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { afterOrgSnapshot = nil })
+	afterOrgSnapshot = func(string) {
+		if n, err := e.m.CleanupFiles(context.Background(), start.Add(2*time.Hour), time.Hour); err != nil || n != 2 {
+			t.Errorf("cleanup deleted %d (want the row and its blob): %v", n, err)
+		}
+	}
+	set := mustBackup(t, e.dir, t.TempDir())
+	afterOrgSnapshot = nil
+
+	man, err := ReadManifest(set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	for _, f := range man.Files {
+		paths = append(paths, f.Path)
+	}
+	if !slicesContains(paths, "orgs/"+o.id+"/files/"+keptSHA) || slicesContains(paths, "orgs/"+o.id+"/files/"+expiredSHA) {
+		t.Fatalf("set files = %q", paths)
+	}
+	for _, side := range []string{"-journal", "-wal", "-shm"} {
+		if _, err := os.Lstat(filepath.Join(set, "orgs", o.id+".db"+side)); err == nil {
+			t.Fatalf("the snapshot left a %s file", side)
+		}
+	}
+	dst := filepath.Join(t.TempDir(), "data")
+	if err := os.Mkdir(dst, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := Restore(context.Background(), set, dst); err != nil {
+		t.Fatal(err)
+	}
+	m2, err := Open(context.Background(), dst, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m2.Close()
+	if n := count(t, m2, pipeline.OrgFile(o.id), `SELECT count(*) FROM file WHERE file_id = '`+expired.ID+`'`); n != 0 {
+		t.Fatal("the restored org names the left-out file")
+	}
+	if n := count(t, m2, pipeline.OrgFile(o.id), `SELECT count(*) FROM file WHERE file_id = '`+kept.ID+`'`); n != 1 {
+		t.Fatal("the restored org lost the kept file")
+	}
+
+	// A missing blob a live row still names fails the backup.
+	if err := os.Remove(filepath.Join(e.dir, "orgs", o.id, "files", keptSHA)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Backup(context.Background(), e.dir, t.TempDir(), "v", time.Now()); err == nil ||
+		!strings.Contains(err.Error(), "its blob "+keptSHA+" is missing") {
+		t.Fatalf("backup with a named blob missing: %v", err)
+	}
+}
+
+func slicesContains(s []string, v string) bool {
+	for _, x := range s {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}

@@ -12,6 +12,7 @@ import (
 	msqlite "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 
+	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
@@ -485,6 +486,18 @@ func (p issuesSQL) PageIDByPath(ctx context.Context, workspaceID, path string) (
 
 func (p issuesSQL) SectionPageContent(ctx context.Context, pageID string) (json.RawMessage, bool, error) {
 	return sectionPageContent(ctx, p.q, p.orgID, pageID)
+}
+
+func (p issuesSQL) FileOwner(ctx context.Context, fileID string) (string, string, bool, error) {
+	return fileOwner(ctx, p.q, p.orgID, fileID)
+}
+
+func (p issuesSQL) ItemReferences(ctx context.Context, kind, itemID, fileID string) (bool, error) {
+	return itemReferences(ctx, p.q, p.orgID, kind, itemID, fileID)
+}
+
+func (p issuesSQL) FileReferrers(ctx context.Context, fileID string, versions bool) ([]files.Item, error) {
+	return fileReferrers(ctx, p.q, p.orgID, fileID, versions)
 }
 
 func (p issuesSQL) Bump(ctx context.Context, kind, id string, content bool, at time.Time) error {

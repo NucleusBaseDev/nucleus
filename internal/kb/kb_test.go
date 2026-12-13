@@ -490,6 +490,7 @@ func TestRegisteredRoles(t *testing.T) {
 	for _, name := range []string{
 		kb.CmdCreateFolder, kb.CmdRenameFolder, kb.CmdMoveFolder,
 		kb.CmdCreatePage, kb.CmdRenamePage, kb.CmdMovePage, kb.CmdUpdatePageContent, kb.CmdUpdatePageSection,
+		kb.CmdSetFolderPurpose, kb.CmdSetPageTemplate,
 	} {
 		r, ok := pipeline.Lookup(name)
 		if !ok || r.MinRole != access.RoleEditor {

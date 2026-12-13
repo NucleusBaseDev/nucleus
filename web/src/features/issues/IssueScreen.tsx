@@ -8,6 +8,7 @@ import { orderTypes, type IssueField, type IssueRef, type IssueRow, type Project
 import { docText } from '../../data/kb'
 import { viewFromSearch } from '../../data/issueView'
 import { useIssueDetail, useIssueList, useIssueRow, useIssues, useIssuesVersion, useProjectRow } from '../../data/issuesHooks'
+import { markdownToDoc } from '../../data/paste'
 import { useSession } from '../../data/queries'
 import { NucleusEditor } from '../../editor/Editor'
 import type { Doc } from '../../editor/schema/model'
@@ -31,6 +32,7 @@ import { inSidePanel, useOpenVersion, useVersioning, type Versioning } from '../
 import { VersionPreview } from '../history/VersionPreview'
 import { useKbContext } from '../kb/context'
 import { AUTOSAVE_MS, RestoreNote } from '../kb/PageScreen'
+import { useEditorFilesFor } from '../files/editorFiles'
 import { useEditorLinksFor } from '../links/editorLinks'
 import { LinkedPages } from '../links/LinkedPages'
 import { ItemMeta } from '../meta/ItemMeta'
@@ -826,6 +828,7 @@ function IssueDescription({
   const { orgId } = useKbContext()
   const issues = useIssues()
   const links = useEditorLinksFor(orgId)
+  const files = useEditorFilesFor(orgId, { kind: 'issue', id: issueId })
   useIssuesVersion()
   const detail = useIssueDetail(orgId, issueId)
   const [editorKey, setEditorKey] = useState(0)
@@ -956,6 +959,8 @@ function IssueDescription({
           onChange={onChange}
           label="Issue description"
           links={links}
+          files={files}
+          pasteMarkdown={markdownToDoc}
           live
           allowHTMLPreview={!v.previewId}
           readOnly={!edit.editing || v.restoring}

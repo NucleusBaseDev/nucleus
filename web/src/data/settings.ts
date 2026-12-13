@@ -13,7 +13,7 @@ export type TemplateType = { name: string }
 
 export type EffectiveSetting = {
   key: string
-  type: 'bool' | 'status_template' | 'type_template'
+  type: 'bool' | 'megabytes' | 'status_template' | 'type_template'
   value: unknown
   state: SettingState
   /** The level the value comes from, or 'default'. */

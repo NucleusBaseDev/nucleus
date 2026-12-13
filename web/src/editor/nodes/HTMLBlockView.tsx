@@ -1,70 +1,11 @@
 import { NodeViewContent, NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { BlockHandle } from '../BlockHandle'
 import { useEditable, useHTMLPreviewAllowed } from '../editable'
-
-const MAX_PREVIEW_HEIGHT = 1_000_000
+import { PreviewFrame } from './PreviewFrame'
 
 function Preview({ source, automatic = false }: { source: string; automatic?: boolean }) {
-  const frame = useRef<HTMLIFrameElement>(null)
-  const sent = useRef(false)
-  const [attempt, setAttempt] = useState(0)
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
-  const [height, setHeight] = useState<number | undefined>()
-  useLayoutEffect(() => {
-    let lastResize = 0
-    let pendingHeight: number | undefined
-    let resizeTimer: ReturnType<typeof setTimeout> | undefined
-    const onMessage = (event: MessageEvent) => {
-      if (event.source !== frame.current?.contentWindow || event.origin !== 'null') return
-      if (event.data === 'nucleus-html-preview-ready') {
-        clearTimeout(timeout)
-        setStatus('ready')
-        return
-      }
-      const data: unknown = event.data
-      if (!automatic || !data || typeof data !== 'object' || !('type' in data) || data.type !== 'nucleus-html-preview-height' || !('height' in data) || typeof data.height !== 'number' || !Number.isInteger(data.height) || data.height < 1 || data.height > MAX_PREVIEW_HEIGHT) return
-      pendingHeight = data.height
-      if (resizeTimer) return
-      const apply = () => {
-        resizeTimer = undefined
-        lastResize = Date.now()
-        setHeight(pendingHeight)
-      }
-      const delay = Math.max(0, 100 - (Date.now() - lastResize))
-      if (delay) resizeTimer = setTimeout(apply, delay)
-      else apply()
-    }
-    window.addEventListener('message', onMessage)
-    const timeout = setTimeout(() => setStatus('error'), 5000)
-    return () => {
-      clearTimeout(timeout)
-      clearTimeout(resizeTimer)
-      window.removeEventListener('message', onMessage)
-    }
-  }, [attempt, automatic])
-  return (
-    <div contentEditable={false}>
-      {status === 'loading' && <p className="nb-html-status" role="status">Loading HTML…</p>}
-      {status === 'error' && <p className="nb-html-status" role="alert">HTML could not load. <button type="button" className="nb-html-retry" onClick={() => { sent.current = false; setStatus('loading'); setAttempt((n) => n + 1) }}>Retry</button></p>}
-      {status !== 'error' && <iframe
-        key={attempt}
-        ref={frame}
-        title="HTML preview"
-        className="nb-html-preview"
-        height={automatic ? height : undefined}
-        data-loading={status === 'loading' || undefined}
-        sandbox="allow-scripts"
-        referrerPolicy="no-referrer"
-        src="/html-preview"
-        onLoad={(event) => {
-          if (sent.current) return
-          sent.current = true
-          event.currentTarget.contentWindow?.postMessage({ source, automatic }, '*')
-        }}
-      />}
-    </div>
-  )
+  return <PreviewFrame source={source} automatic={automatic} title="HTML preview" loadingText="Loading HTML…" failedText="HTML could not load." />
 }
 
 export function HTMLBlockView({ node, editor, getPos, selected, selectionInside }: ReactNodeViewProps) {

@@ -2,10 +2,24 @@ import { Node } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { UUID_RE, imageSource, isVideoURL, safeURL } from './model'
 
-// Blocks that render and round-trip but are not inserted from `/` yet:
-// image (no upload), attachment (no upload), video embed (a pasted
-// YouTube, Vimeo or Loom link becomes one). They parse only from the
-// editor's own clipboard HTML, so pasting from elsewhere never creates them.
+// Media blocks: image (an uploaded file or an https URL), attachment (an
+// uploaded file's card) and video embed (a pasted YouTube, Vimeo or Loom
+// link becomes one). Uploads come from `/`, paste and drop (editor/files.ts);
+// a pasted https image URL alone on an empty line becomes an image. HTML
+// pasted from elsewhere makes an image only of an https `<img>` (loaded with
+// no referrer); attachments and embeds parse only from the editor's own
+// clipboard HTML.
+
+/** An https URL whose path names a raster image: pasted alone, it becomes an image block. */
+export function isImageURL(text: string): boolean {
+  if (!/^https:\/\/\S+$/i.test(text)) return false
+  try {
+    const u = new URL(text)
+    return u.protocol === 'https:' && /\.(png|jpe?g|gif|webp|avif)$/i.test(u.pathname)
+  } catch {
+    return false
+  }
+}
 
 /** image{src,alt,title}. */
 export const Image = Node.create({
@@ -35,6 +49,45 @@ export const Image = Node.create({
           return { src, alt: line(img?.getAttribute('alt')), title: line(img?.getAttribute('title')) }
         },
       },
+      {
+        // A web page's image (FR-28): https only, never a data:, http or file reference.
+        tag: 'img[src]',
+        getAttrs: (el) => {
+          const img = el as HTMLElement
+          const src = img.getAttribute('src') ?? ''
+          if (imageSource(src).kind !== 'https' || !safeURL(src)) return false
+          // Tracking pixels and spacers (email HTML) are not images anyone pasted on purpose.
+          const tiny = (v: string | null) => v !== null && /^\s*\d+(?:\.\d+)?(?:px)?\s*$/i.test(v) && parseFloat(v) <= 2
+          if (tiny(img.getAttribute('width')) || tiny(img.getAttribute('height'))) return false
+          const line = (s: string | null | undefined) => (s ?? '').replace(/[\r\n]+/g, ' ')
+          return { src, alt: line(img.getAttribute('alt')), title: line(img.getAttribute('title')) }
+        },
+      },
+    ]
+  },
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey('imageURLPaste'),
+        props: {
+          // A lone https image URL pasted on an empty line becomes an image
+          // (loaded with no referrer); anywhere else it pastes as usual.
+          handlePaste: (view, event) => {
+            const text = event.clipboardData?.getData('text/plain').trim() ?? ''
+            if (!isImageURL(text)) return false
+            const { state } = view
+            const { $from, empty } = state.selection
+            const d = $from.depth
+            if (!empty || $from.parent.type.name !== 'paragraph' || $from.parent.content.size !== 0 || d < 1) return false
+            const image = state.schema.nodes.image.create({ src: text, alt: '', title: '' })
+            if (!$from.node(d - 1).canReplaceWith($from.index(d - 1), $from.index(d - 1) + 1, image.type)) return false
+            const pos = $from.before()
+            view.dispatch(state.tr.replaceWith(pos, pos + $from.parent.nodeSize, image).scrollIntoView())
+            return true
+          },
+        },
+      }),
     ]
   },
 

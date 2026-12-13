@@ -75,6 +75,26 @@ limit, not a fixed character count; the available number of characters varies
 with the content and its encoding. HTML source is stored with the document,
 so its versions remain self-contained.
 
+### Mermaid diagrams and paste
+
+A code block whose language is **Mermaid** (`/` **Mermaid diagram**, or a
+```` ```mermaid ```` fence typed, pasted or written by an agent) draws as a
+diagram. Read mode shows the diagram; in edit mode the **Source / Diagram**
+buttons switch between the text and the drawing. Mermaid (pinned in
+`web/package.json`) is served by Nucleus itself and loaded only when a diagram
+is shown. It runs inside the same isolated sandbox as HTML previews, with
+Mermaid's strict security level, so a diagram can't reach the Nucleus page or
+session. A source error is shown as text under the block. The source is stored
+exactly as written, so agents read and edit it as Markdown. Saved-version
+previews and diffs show the source only.
+
+Pasting copied web pages or Google Docs keeps headings, lists, tables,
+links and code, and drops scripts, styles and frames. Plain text that looks like
+Markdown is converted by the server's Markdown reader
+(`POST /api/v1/paste/markdown`, which converts only and stores nothing) and
+inserted where the caret was. If the conversion fails or takes more than five
+seconds, the text is pasted as plain text.
+
 ## Connect an agent
 
 Agents reach Nucleus over [MCP](https://modelcontextprotocol.io) at `/mcp`
@@ -134,7 +154,9 @@ the tracking issue (BEN-14):
 | `kb_read_page` | A page as Markdown, with its revisions and section index |
 | `kb_read_section` | One section of a page, by heading id, text or path (`Design > API`) |
 | `kb_read_folder` | The Markdown of a folder's pages |
-| `kb_create_folder`, `kb_create_page` | Create a folder, or a page from Markdown |
+| `kb_create_folder`, `kb_create_page` | Create a folder, or a page from Markdown or as a copy of a template (`templateId`; the name defaults to the template's) |
+| `kb_list_templates` | A workspace's page templates, with their folder path |
+| `kb_set_template` | Mark a page as a template, or no longer one |
 | `kb_update_page` | Replace a page's Markdown, based on its `contentRevision` |
 | `kb_update_section` | Replace, rename, delete or add (`after` a section, or `end`) one section of a page, based on its `contentRevision` |
 | `kb_rename_folder`, `kb_rename_page` | Rename |
@@ -142,6 +164,7 @@ the tracking issue (BEN-14):
 | `kb_set_folder_purpose` | Say what a folder holds |
 | `kb_set_ai_tag` | Tag a folder or page AI |
 | `kb_link_page` | Append a link to a page, section or issue to a page |
+| `file_upload` | Upload a file (base64) into a page (`pageId`) or an issue (`key`); returns its `id` and `ref` to reference as `![alt](nucleus://file/<id>)` or `:::attachment{id=<id>}`. Videos are refused; the instance upload limit applies (`too_large` with `details.limit` in bytes) |
 | `issue_list` | A project's issues, statuses, types, labels and members (who issues may be assigned to). Filters (each a list, any value matches; all filters apply): `status`, `type`, `assignee` (`none`: unassigned), `priority`, `label` (`none`: no label), `due` (`overdue`, `today`, `week`, `none`, `any`), and `text` in the title. `sort` (`number`, `title`, `status`, `type`, `priority`, `assignee`, `due`, `created`, `updated`) with `dir` (`asc`, `desc`); `group` returns counts per value over the filtered set |
 | `issue_today` | The token owner's open assigned issues due today or overdue, in accessible projects. Optionally name `workspaceId`; otherwise it covers accessible workspaces in the organization. Follow `nextCursor` with the same scope |
 | `issue_get` | An issue by key, with its description, parent, sub-issues, typed links and linked pages |
@@ -197,7 +220,26 @@ overly expensive match returns `too_large` with reason
 budget also caps dynamic-programming allocations across nested blocks at
 8 Mi cells. HTML blocks appear as a distinct base64-encoded
 directive so their source survives a Markdown round trip; ordinary fenced
-HTML code remains a code block.
+HTML code remains a code block. Uploaded files read back as
+`![alt](nucleus://file/<id>)` (images) and `:::attachment{id=<id>}` then
+`:::` (attachments); keep those lines when writing content back.
+
+### Files
+
+Images and attachments are uploaded into a page or an issue (the editor's
+`/` menu, paste or drop; `file_upload` for agents). The upload limit is an
+instance setting, 25 MB by default (Settings, instance level, 1 to 1024 MB);
+`file_upload` requests are also capped at 48 MiB, so through MCP the limit
+is at most about 35 MB. Videos can't be uploaded: link them instead. A file
+is served at `/files/<org>/<file>?page=<id>` (or `?issue=<id>`) only to a
+signed-in user who can read that item, while the item still references it.
+A write that adds a reference to a file you can't otherwise reach (you can
+read neither the item it was uploaded into nor another item that refers to
+it) is refused (`validation`, reason `file_ref`); in Markdown such an
+attachment is dropped as unknown.
+Only PNG, JPEG, GIF, WebP and AVIF show inline; everything else, SVG
+included, downloads. Files no content, comment or retained version
+references are deleted after 24 hours.
 
 Markdown write results include a `warnings` array when conversion loses or
 replaces input; a write can succeed even when it has warnings. In a bulk
@@ -420,7 +462,7 @@ A set is one folder (folders 0700, files 0600):
 |---|---|
 | `instance.db` | users, sessions, tokens, the org registry: an online SQLite snapshot (`VACUUM INTO`) |
 | `orgs/<id>.db` | each org in that snapshot's registry, active or trashed, snapshotted after it |
-| `orgs/<id>/files/` | the org's files |
+| `orgs/<id>/files/` | the org's uploaded files that its snapshot names (by SHA-256); a named file that is missing fails the backup, unless the cleanup job deleted it meanwhile (then it is left out of the set, its row too) |
 | `certs/` | the Let's Encrypt account and certificates |
 | `manifest.json` | the binary version, the creation time, and each file's path, size, SHA-256 and, for SQLite files, kind and schema version (`user_version`) |
 

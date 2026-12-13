@@ -17,6 +17,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/history"
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
@@ -58,6 +59,10 @@ type Config struct {
 	Settings *settings.Reader
 	// Cascade reads the settings cascade (AD-6).
 	Cascade *settings.CascadeReader
+	// Files serves uploaded files and Uploader takes uploads (AD-20);
+	// optional.
+	Files    *files.Reader
+	Uploader *files.Uploader
 	// Seen receives session use (the AD-30 side-effect sink); optional.
 	Seen SessionRecorder
 	// MCP serves /mcp behind the setup gate (internal/adapter/mcp, which
@@ -266,7 +271,7 @@ addEventListener('message', function receive(event) {
 		if limit == nil {
 			limit = newLimiter()
 		}
-		a := &api{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links, search: cfg.Search, history: cfg.History, settings: cfg.Settings, cascade: cfg.Cascade, seen: cfg.Seen, log: log, now: now, limit: limit, rootTrail: org.NewRootTrail(cfg.Dispatcher)}
+		a := &api{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links, search: cfg.Search, history: cfg.History, settings: cfg.Settings, cascade: cfg.Cascade, files: cfg.Files, uploader: cfg.Uploader, seen: cfg.Seen, log: log, now: now, limit: limit, rootTrail: org.NewRootTrail(cfg.Dispatcher)}
 		a.routes(mux)
 		h = a.gate(mux)
 	}

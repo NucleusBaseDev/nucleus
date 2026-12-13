@@ -1,0 +1,17 @@
+{
+  "content": [
+    {
+      "attrs": {
+        "language": "mermaid"
+      },
+      "content": [
+        {
+          "text": "graph LR\n  A --\u003e B",
+          "type": "text"
+        }
+      ],
+      "type": "codeBlock"
+    }
+  ],
+  "schemaVersion": 1
+}

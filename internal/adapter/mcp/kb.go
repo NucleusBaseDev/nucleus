@@ -34,13 +34,15 @@ type pageEntry struct {
 	Revision        int64  `json:"revision"`
 	ContentRevision int64  `json:"contentRevision"`
 	// Tag is the effective tag.
-	Tag      kb.Tag   `json:"tag,omitempty"`
-	Warnings []string `json:"warnings,omitempty"`
+	Tag kb.Tag `json:"tag,omitempty"`
+	// IsTemplate: the page is a template for new pages (FR-36).
+	IsTemplate bool     `json:"isTemplate,omitempty"`
+	Warnings   []string `json:"warnings,omitempty"`
 }
 
 func newPageEntry(p kb.PageMeta, effective kb.Tag) pageEntry {
 	return pageEntry{PageID: p.ID, FolderID: p.FolderID, Name: p.Name, Revision: p.Revision,
-		ContentRevision: p.ContentRevision, Tag: effective}
+		ContentRevision: p.ContentRevision, Tag: effective, IsTemplate: p.IsTemplate}
 }
 
 type folderListing struct {
@@ -271,7 +273,10 @@ const markdownHelp = "Markdown is GitHub flavored, with ==highlight==, > [!NOTE]
 	"[text](nucleus://page/Folder/Page%20name) (its path from Home, spaces as %20). Link a section of a page by its " +
 	"heading, as [text](nucleus://page/Folder/Page%20name#Heading%20text) (the heading's text or path, or its id), and a " +
 	"heading of the same page as [text](#Heading%20text). An unknown key stays plain text, and a link that resolves to " +
-	"nothing stays an ordinary link with the warning unresolved_link:<href>."
+	"nothing stays an ordinary link with the warning unresolved_link:<href>. Show an image as ![alt](https://...) or, " +
+	"after file_upload, ![alt](nucleus://file/<id>); an uploaded file as an attachment card on its own lines: " +
+	":::attachment{id=<id>} then :::. Keep the image and attachment lines you read when you write content back. " +
+	"A ```mermaid fenced code block is a Mermaid diagram, kept exactly as written."
 
 func (a *adapter) addKBTools(s *sdk.Server) {
 	orgID := required(text("orgId", "organization id, from org_list"))
@@ -331,24 +336,59 @@ func (a *adapter) addKBTools(s *sdk.Server) {
 				"orgId": in.OrgID, "folderId": entityID(in.FolderID), "parentId": in.ParentID, "name": in.Name})
 		})
 
-	add(s, "kb_create_page", "Create a page", "Create a page in a folder from Markdown. The name is the title: do not repeat it "+
-		"as a heading. "+markdownHelp, adds,
+	add(s, "kb_create_page", "Create a page", "Create a page in a folder from Markdown, or as a copy of a template "+
+		"(templateId, from kb_list_templates; a template is an ordinary page marked with kb_set_template). The copy takes the "+
+		"template's content and, unless you give name, its name; it is an ordinary page, and the template is not changed. "+
+		"The name is the title: do not repeat it as a heading. "+markdownHelp, adds,
 		[]param{orgID, required(text("folderId", "id of the folder to create it in")),
-			required(text("name", "page name, unique in the folder, without \"/\"")),
+			text("name", "page name, unique in the folder, without \"/\"; required unless templateId is given"),
 			text("markdown", "page content; omit for an empty page"),
+			text("templateId", "id of a template page of the same workspace to copy, instead of markdown"),
 			text("pageId", "optional UUIDv7 for the new page: repeating the call with it creates nothing new")},
 		func(ctx context.Context, c call, in struct {
-			OrgID    string  `json:"orgId"`
-			FolderID string  `json:"folderId"`
-			Name     string  `json:"name"`
-			Markdown *string `json:"markdown"`
-			PageID   string  `json:"pageId"`
+			OrgID      string  `json:"orgId"`
+			FolderID   string  `json:"folderId"`
+			Name       string  `json:"name"`
+			Markdown   *string `json:"markdown"`
+			TemplateID string  `json:"templateId"`
+			PageID     string  `json:"pageId"`
 		}) (any, error) {
 			payload := map[string]any{"orgId": in.OrgID, "pageId": entityID(in.PageID), "folderId": in.FolderID, "name": in.Name}
 			if in.Markdown != nil {
 				payload["markdown"] = *in.Markdown
 			}
+			if in.TemplateID != "" {
+				payload["templateId"] = in.TemplateID
+			}
 			return a.pageCommand(ctx, c, kb.CmdCreatePage, payload)
+		})
+	add(s, "kb_list_templates", "List page templates", "List a workspace's page templates: ordinary pages marked as "+
+		"templates, each with its page id, name, folder id and folder path. Create a page from one with kb_create_page "+
+		"and templateId. Templates under the non_ai tag are not offered to agents.", reads,
+		[]param{orgID, required(text("workspaceId", "workspace id, from org_list"))},
+		func(ctx context.Context, c call, in struct {
+			OrgID       string `json:"orgId"`
+			WorkspaceID string `json:"workspaceId"`
+		}) (any, error) {
+			list, ok, err := a.kb.Templates(ctx, c.token.Actor(c.client), in.OrgID, in.WorkspaceID)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				return nil, notFound("knowledge base")
+			}
+			return map[string]any{"templates": list}, nil
+		})
+	add(s, "kb_set_template", "Mark a page as a template", "Mark a page as a template (isTemplate true) or no longer one "+
+		"(false). A template is an ordinary page that is offered when people create a page in its workspace; a page made "+
+		"from it copies its content. The last write wins.", changes,
+		[]param{orgID, pageID, required(boolean("isTemplate", "true to mark the page as a template, false to unmark it"))},
+		func(ctx context.Context, c call, in struct {
+			OrgID      string `json:"orgId"`
+			PageID     string `json:"pageId"`
+			IsTemplate bool   `json:"isTemplate"`
+		}) (any, error) {
+			return a.pageCommand(ctx, c, kb.CmdSetPageTemplate, map[string]any{"orgId": in.OrgID, "pageId": in.PageID, "isTemplate": in.IsTemplate})
 		})
 
 	add(s, "kb_update_page", "Update a page", "Replace a page's whole content with Markdown; blocks you leave unchanged keep their "+

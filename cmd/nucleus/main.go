@@ -24,6 +24,7 @@ import (
 
 	httpadapter "github.com/NucleusBaseDev/nucleus/internal/adapter/http"
 	mcpadapter "github.com/NucleusBaseDev/nucleus/internal/adapter/mcp"
+	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/history"
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/jobs"
@@ -343,6 +344,9 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 		defer control.Close()
 	}
 	historyReader := history.NewReader(sqlite.NewHistoryStore(store))
+	filesStore := sqlite.NewFilesStore(store)
+	filesReader := files.NewReader(filesStore)
+	uploader := files.NewUploader(filesStore, filesStore, settings.NewCascadeReader(settingsStore))
 	handler := httpadapter.New(httpadapter.Config{
 		SignInLimiter: limit,
 		Logger:        log, Dispatcher: d, Org: orgReader, Seen: sink,
@@ -353,9 +357,12 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 		History:  historyReader,
 		Settings: settings.NewReader(settingsStore),
 		Cascade:  settings.NewCascadeReader(settingsStore),
+		Files:    filesReader,
+		Uploader: uploader,
 		MCP: mcpadapter.New(mcpadapter.Config{
 			Logger: log, Dispatcher: d, Org: orgReader, KB: kbReader, Issues: issuesReader, Links: linksReader, Search: searchReader,
-			History: historyReader, Settings: settings.NewCascadeReader(settingsStore), Used: sink, Version: version, Origin: httpadapter.RequestOrigin,
+			History: historyReader, Settings: settings.NewCascadeReader(settingsStore), Uploader: uploader, Used: sink, Version: version,
+			Origin: httpadapter.RequestOrigin,
 		}),
 		TrustedProxies: cfg.trustedProxies,
 	})
@@ -398,8 +405,13 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 // Retention of idempotency results (AD-13).
 const commandResultRetention = 7 * 24 * time.Hour
 
+// fileCleanupGrace is how long a file stays after nothing refers to it
+// any more (AD-20).
+const fileCleanupGrace = 24 * time.Hour
+
 // registerJobs registers the pruning jobs: versions past retention, old
-// command results and expired sessions, hourly. Each is idempotent.
+// command results and expired sessions, and the attachment cleanup, hourly.
+// Each is idempotent.
 func registerJobs(s *jobs.Scheduler, store *sqlite.Manager, retention time.Duration, log *slog.Logger) {
 	count := func(what string, n int64) {
 		if n > 0 {
@@ -414,6 +426,11 @@ func registerJobs(s *jobs.Scheduler, store *sqlite.Manager, retention time.Durat
 	s.Register(jobs.Job{Name: "prune_command_results", Every: time.Hour, Run: func(ctx context.Context, now time.Time) error {
 		n, err := store.PruneCommandResults(ctx, now.Add(-commandResultRetention))
 		count("command_results", n)
+		return err
+	}})
+	s.Register(jobs.Job{Name: "cleanup_files", Every: time.Hour, Run: func(ctx context.Context, now time.Time) error {
+		n, err := store.CleanupFiles(ctx, now, fileCleanupGrace)
+		count("files", n)
 		return err
 	}})
 	s.Register(jobs.Job{Name: "prune_sessions", Every: time.Hour, Run: func(ctx context.Context, now time.Time) error {

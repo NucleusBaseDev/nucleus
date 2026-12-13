@@ -20,6 +20,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/history"
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
@@ -59,6 +60,8 @@ type api struct {
 	history  *history.Reader
 	settings *settings.Reader
 	cascade  *settings.CascadeReader
+	files    *files.Reader
+	uploader *files.Uploader
 	seen     SessionRecorder
 	log      *slog.Logger
 	now      func() time.Time
@@ -104,8 +107,10 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 	get(mux, "/api/v1/users", a.withSession(a.listUsers))
 	get(mux, "/api/v1/tokens", a.withSession(a.listTokens))
 	mux.HandleFunc("POST /api/v1/cmd/{name}", a.command)
+	mux.HandleFunc("POST /api/v1/paste/markdown", a.pasteMarkdown)
 	if a.kb != nil {
 		get(mux, "/api/v1/o/{orgId}/w/{wsId}/tree", a.withSession(a.getTree))
+		get(mux, "/api/v1/o/{orgId}/w/{wsId}/templates", a.withSession(a.getTemplates))
 		get(mux, "/api/v1/o/{orgId}/pages/{pageId}", a.withSession(a.getPage))
 	}
 	if a.issues != nil {
@@ -131,6 +136,7 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 		get(mux, "/api/v1/o/{orgId}/trash", a.withSession(a.getTrash))
 	}
 	get(mux, "/api/v1/trash/orgs", a.withSession(a.getTrashedOrgs))
+	a.fileRoutes(mux)
 }
 
 func (a *api) getToday(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
@@ -470,6 +476,21 @@ func (a *api) getTree(w nethttp.ResponseWriter, r *nethttp.Request, s requestSes
 		return
 	}
 	writeJSON(w, nethttp.StatusOK, t)
+}
+
+// getTemplates serves the workspace's template pages the actor can read
+// (FR-36), by folder path then name.
+func (a *api) getTemplates(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	list, ok, err := a.kb.Templates(r.Context(), s.info.Actor(), r.PathValue("orgId"), r.PathValue("wsId"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "knowledge base not found"))
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, map[string]any{"templates": list})
 }
 
 // getPage serves one page: metadata, content and both counters.

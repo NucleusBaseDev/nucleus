@@ -36,7 +36,7 @@ func (l Level) Valid() bool { return l.depth() >= 0 }
 // Def declares one cascading key (AD-6 registry).
 type Def struct {
 	Key string
-	// Type names the value's shape for clients: "bool", "status_template"
+	// Type names the value's shape for clients: "bool", "megabytes", "status_template"
 	// or "type_template".
 	Type string
 	// Levels are where the key may be set.

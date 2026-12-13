@@ -9,11 +9,12 @@ import { useKb, useKbVersion, type TreeModel, type TreeNode } from '../../data/k
 import { announce } from '../../ui/announce'
 import { useCappedField } from '../../ui/useCappedField'
 import { popoverOpen } from '../../ui/shortcuts'
-import { ChevronDownIcon, ChevronRightIcon, FolderIcon, FolderOpenIcon, MoreIcon, PageIcon } from '../../ui/icons'
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, FolderIcon, FolderOpenIcon, MoreIcon, PageIcon } from '../../ui/icons'
 import { useKbActions, useKbContext } from './context'
 import { MoveDialog } from './MoveDialog'
 import { PurposeDialog } from './PurposeDialog'
 import { TagBadge } from './TagBadge'
+import { TemplatePicker } from './TemplatePicker'
 import { expand, toggle, updateTreeUi, useTreeUi } from './treeUi'
 
 type Row = TreeNode & { expanded: boolean; pos: number; size: number }
@@ -53,7 +54,9 @@ const indentOf = (depth: number) => TREE_BASE + (depth + 1) * INDENT
  * (mouse) shows a drop line; "Move to…" is the keyboard and touch route.
  * Tagged items carry a badge (a lock for Non-AI), quieter when the tag comes
  * from a folder above; the menu tags untagged items, removes a tag and sets
- * a folder's purpose.
+ * a folder's purpose. A template page carries a "Template" badge and its
+ * menu toggles "Use as template"; a folder's "New page" offers the
+ * workspace's templates when there are any (FR-36).
  */
 export function KbTree({ model, activePageId }: { model: TreeModel; activePageId?: string }) {
   const { orgId, ws } = useKbContext()
@@ -126,6 +129,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const [moving, setMoving] = useState<TreeNode | null>(null)
   const [describing, setDescribing] = useState<TreeNode | null>(null)
+  const [picking, setPicking] = useState<TreeNode | null>(null)
   const badgeId = useId()
   const [errors, setErrors] = useState<Record<string, string>>({})
   const afterMenu = useRef<(() => void) | null>(null)
@@ -155,12 +159,13 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
   useEffect(
     () =>
       kb.onEvent((e) => {
-        if (e.kind !== 'rejected' || e.orgId !== orgId) return
+        // Home is no row: the rail shows its refusals, under its purpose.
+        if (e.kind !== 'rejected' || e.orgId !== orgId || e.id === model.homeId) return
         const msg = e.create ? `Couldn’t save ${e.name}. ${e.message}` : e.message
         setErrors((x) => ({ ...x, [e.id]: msg }))
         announce(msg, 'assertive')
       }),
-    [kb, orgId],
+    [kb, orgId, model.homeId],
   )
 
   const focusId = ui.focus && rows.some((r) => r.id === ui.focus) ? ui.focus : (rows.find((r) => r.id === activePageId)?.id ?? rows[0]?.id)
@@ -223,6 +228,20 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
         }),
       },
     ]
+  }
+  const templateItem = (r: TreeNode, on: boolean): Item => ({
+    label: 'Use as template',
+    checked: on,
+    run: act(r, () => {
+      clearError(r.id)
+      kb.setPageTemplate(orgId, r.id, !on)
+      announce(on ? `${r.name} is no longer a template` : `${r.name} is now a template`)
+    }),
+  })
+  // "New page" in a folder: the picker when the workspace has templates.
+  const newPageIn = (r: TreeNode) => () => {
+    if (actions.templates().length) setPicking(r)
+    else actions.newPage(r.id)
   }
   // A menu action that stays on the row gives it focus back.
   const act = (r: TreeNode, fn: () => void) => () => {
@@ -376,6 +395,8 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
         const isCurrent = r.kind === 'folder' && r.id === currentFolder
         const err = errors[r.id]
         const tagId = r.tag ? `${badgeId}-${r.id}` : undefined
+        const templateId = r.kind === 'page' && row.isTemplate ? `${badgeId}-tpl-${r.id}` : undefined
+        const describedBy = [tagId, templateId].filter(Boolean).join(' ') || undefined
         const style = { '--depth': r.depth } as CSSProperties
         return (
           <div
@@ -392,7 +413,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
             aria-current={isActive ? 'page' : isCurrent ? 'location' : undefined}
             aria-selected={isActive || undefined}
             aria-label={r.name}
-            aria-describedby={tagId}
+            aria-describedby={describedBy}
             aria-busy={row.pending || undefined}
             tabIndex={r.id === focusId ? 0 : -1}
             data-active={isActive || undefined}
@@ -440,6 +461,11 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
               ) : (
                 <span className="tree-name">{r.name}</span>
               )}
+              {templateId && (
+                <span className="tree-template" id={templateId} data-testid="template-badge">
+                  Template
+                </span>
+              )}
               {r.tag && <TagBadge id={tagId!} tag={r.tag} inherited={!row.tag} />}
               {canEdit && <RowMenu
                 node={r}
@@ -460,7 +486,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
                 items={
                   r.kind === 'folder'
                     ? [
-                        { label: 'New page', run: () => actions.newPage(r.id) },
+                        { label: 'New page', run: newPageIn(r) },
                         { label: 'New folder', run: () => actions.newFolder(r.id) },
                         { label: 'Rename', run: () => startRename(r.id) },
                         { label: 'Move to…', run: () => setMoving(r) },
@@ -470,6 +496,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
                     : [
                         { label: 'Rename', run: () => startRename(r.id) },
                         { label: 'Move to…', run: () => setMoving(r) },
+                        templateItem(r, !!row.isTemplate),
                         ...tagItems(r, row.tag),
                       ]
                 }
@@ -519,6 +546,25 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
             clearError(describing.id)
             kb.setFolderPurpose(orgId, describing.id, purpose)
             announce(purpose ? `Saved the purpose of ${describing.name}` : `Cleared the purpose of ${describing.name}`)
+          }}
+        />
+      )}
+      {picking && (
+        <TemplatePicker
+          folder={picking.name}
+          templates={actions.templates()}
+          onPick={(t) => {
+            const r = picking
+            // The new page takes focus; Escape and Cancel give it back to the folder.
+            setPicking(null)
+            if (t) actions.newPageFrom(r.id, t)
+            else actions.newPage(r.id)
+          }}
+          onClose={() => {
+            if (!picking) return
+            const id = picking.id
+            setPicking(null)
+            focusRow(id)
           }}
         />
       )}
@@ -607,7 +653,8 @@ function RenameInput({
   )
 }
 
-type Item = { label: string; run: () => void }
+/** A menu item; with `checked`, a menuitemcheckbox. */
+type Item = { label: string; run: () => void; checked?: boolean }
 
 function RowMenu({
   node,
@@ -639,11 +686,20 @@ function RowMenu({
             onClosed()
           }}
         >
-          {items.map((it) => (
-            <DropdownMenu.Item key={it.label} className="menu-item" onSelect={() => onAction(it.run)}>
-              {it.label}
-            </DropdownMenu.Item>
-          ))}
+          {items.map((it) =>
+            it.checked === undefined ? (
+              <DropdownMenu.Item key={it.label} className="menu-item" onSelect={() => onAction(it.run)}>
+                {it.label}
+              </DropdownMenu.Item>
+            ) : (
+              <DropdownMenu.CheckboxItem key={it.label} className="menu-item menu-check" checked={it.checked} onSelect={() => onAction(it.run)}>
+                {it.label}
+                <DropdownMenu.ItemIndicator className="menu-check-mark">
+                  <CheckIcon size={14} />
+                </DropdownMenu.ItemIndicator>
+              </DropdownMenu.CheckboxItem>
+            ),
+          )}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

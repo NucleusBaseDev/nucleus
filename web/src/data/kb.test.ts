@@ -1210,6 +1210,123 @@ describe('tags and purpose', () => {
     expect(events).toEqual(['Purpose can be up to 500 characters.'])
   })
 
+  it('marks a page as a template at once, and puts a refused change back', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    seedPage(s, 'p1', 'Weekly')
+    s.kb.setPageTemplate(ORG, 'p1', true)
+    await tick()
+    expect(s.calls[0]).toMatchObject({ name: 'kb.SetPageTemplate', payload: { orgId: ORG, pageId: 'p1', isTemplate: true } })
+    expect(s.kb.pageMeta(ORG, 'p1')?.isTemplate).toBe(true)
+    ack(s.calls[0], { ...meta('p1', 2, 1, 'Weekly'), isTemplate: true })
+    await tick()
+    expect(s.kb.pageMeta(ORG, 'p1')?.isTemplate).toBe(true)
+
+    s.kb.setPageTemplate(ORG, 'p1', false)
+    await tick()
+    expect(s.kb.pageMeta(ORG, 'p1')?.isTemplate).toBe(false)
+    s.calls[1].reject(new ApiError(403, 'forbidden', 'no'))
+    await tick()
+    expect(s.kb.pageMeta(ORG, 'p1')?.isTemplate).toBe(true)
+  })
+
+  it('creates a page from a template with no content of its own, and reads the server’s copy', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    seedPage(s, 'tpl', 'Retro')
+    const copy = doc('copied')
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ ...meta('new', 1, 1, 'Retro'), isTemplate: false, content: copy }), { status: 200 }))
+    vi.stubGlobal('fetch', fetch)
+    try {
+      const id = s.kb.createPage(ORG, HOME, 'Retro', { templateId: 'tpl', autoName: true })
+      await tick()
+      expect(s.calls[0]).toMatchObject({ name: 'kb.CreatePage', payload: { orgId: ORG, pageId: id, folderId: HOME, name: 'Retro', templateId: 'tpl' } })
+      expect(s.calls[0].payload).not.toHaveProperty('content')
+      expect(s.kb.pageMeta(ORG, id)).toMatchObject({ name: 'Retro', pending: true })
+      // No optimistic content: the page waits for the server's copy.
+      expect(s.qc.getQueryData(kbKeys.pageContent(ORG, id))).toBeUndefined()
+      let read: PageContent | undefined
+      const reading = s.qc.fetchQuery(s.kb.pageQuery(ORG, id)).then((r) => (read = r))
+      await tick()
+      await tick()
+      expect(read).toBeUndefined()
+      expect(fetch).not.toHaveBeenCalled()
+      ack(s.calls[0], meta(id, 1, 1, 'Retro'))
+      await reading
+      expect(fetch).toHaveBeenCalledOnce()
+      expect(read).toEqual({ content: copy, contentRevision: 1 })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('does not hold a copy behind a failed command on its template', async () => {
+    const s = setup(undefined, { maxServerRetries: 0 })
+    await s.kb.start('u')
+    seedPage(s, 'tpl', 'Retro')
+    s.kb.renamePage(ORG, 'tpl', 'Retro 2')
+    await tick()
+    s.calls[0].reject(new ApiError(500, 'unavailable', 'boom'))
+    await tick()
+    expect(s.kb.failedFor('tpl')).toBeTruthy()
+    const id = s.kb.createPage(ORG, HOME, 'Retro', { templateId: 'tpl' })
+    await tick()
+    expect(s.calls.at(-1)).toMatchObject({ name: 'kb.CreatePage', payload: { pageId: id, templateId: 'tpl' } })
+    s.kb.discard(s.kb.failedFor('tpl')!.commandId)
+    await tick()
+    expect(s.kb.pageMeta(ORG, id)).toBeTruthy()
+
+    // A template still being created: the copy waits for it.
+    const tpl = s.kb.createPage(ORG, HOME, 'New template')
+    const copy = s.kb.createPage(ORG, HOME, 'Copy', { templateId: tpl })
+    await tick()
+    expect(s.calls.some((c) => c.payload.pageId === copy)).toBe(false)
+  })
+
+  it('fails the page read when a create from a template is refused', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    try {
+      const events: string[] = []
+      s.kb.onEvent((e) => e.kind === 'rejected' && events.push(e.message))
+      const id = s.kb.createPage(ORG, HOME, 'Retro', { templateId: 'tpl' })
+      await tick()
+      const reading = s.qc.fetchQuery({ ...s.kb.pageQuery(ORG, id), retry: false })
+      s.calls[0].reject(new ApiError(400, 'validation', 'no', { reason: 'not_template' }))
+      await expect(reading).rejects.toMatchObject({ code: 'validation' })
+      expect(fetch).not.toHaveBeenCalled()
+      expect(events).toEqual(['That page is no longer a template.'])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('lists confirmed templates by folder path, then name', () => {
+    const f = (id: string, name: string, parentId: string): FolderRow => ({ ...home, id, name, parentId, isHome: false })
+    const folders = new Map([home, f('a', 'Specs', HOME), f('b', 'inner', 'a')].map((r) => [r.id, r]))
+    const pages = new Map(
+      [
+        { ...pageRow('p1', 'Zed', 'b'), isTemplate: true },
+        { ...pageRow('p2', 'weekly'), isTemplate: true },
+        { ...pageRow('p3', 'Alpha', 'a'), isTemplate: true },
+        { ...pageRow('p4', 'Pending'), isTemplate: true, pending: true },
+        pageRow('p5', 'Plain'),
+      ].map((r) => [r.id, r]),
+    )
+    const t = buildTree(
+      { workspaceId: WS, homeFolderId: HOME, folderIds: [...folders.keys()], pageIds: [...pages.keys()] },
+      (id) => folders.get(id),
+      (id) => pages.get(id),
+    )
+    expect(t.templates().map((x) => [x.name, x.path.join('/')])).toEqual([
+      ['weekly', ''],
+      ['Alpha', 'Specs'],
+      ['Zed', 'Specs/inner'],
+    ])
+  })
+
   it('checks a purpose as the server does', () => {
     expect(purposeProblem('')).toBeNull()
     expect(purposeProblem(`  ${'é'.repeat(500)}  `)).toBeNull()

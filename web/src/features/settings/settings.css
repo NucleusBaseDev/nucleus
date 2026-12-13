@@ -506,6 +506,24 @@
   opacity: 0.4;
 }
 
+.megabytes-row {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-2);
+}
+
+.megabytes-input {
+  margin: 0;
+  width: 120px;
+}
+
+.megabytes-unit,
+.megabytes-value {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+}
+
 .template-save {
   display: flex;
   gap: var(--spacing-2);

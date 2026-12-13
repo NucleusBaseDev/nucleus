@@ -634,6 +634,22 @@ func TestKBRoutes(t *testing.T) {
 		t.Fatalf("page = %d %s", rec.Code, rec.Body)
 	}
 
+	// Templates (FR-36): marked pages are listed, with their folder path.
+	if rec := c.cmd(kb.CmdSetPageTemplate, map[string]any{"orgId": orgID, "pageId": pageID, "isTemplate": true}); rec.Code != 200 {
+		t.Fatalf("set template = %d %s", rec.Code, rec.Body)
+	}
+	rec = c.do("GET", "/api/v1/o/"+orgID+"/w/"+wsID+"/templates", nil, nil)
+	var templates struct {
+		Templates []kb.Template `json:"templates"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &templates)
+	if rec.Code != 200 || len(templates.Templates) != 1 || templates.Templates[0] != (kb.Template{PageID: pageID, Name: "Spec", FolderID: folderID, FolderPath: "Specs"}) {
+		t.Fatalf("templates = %d %s", rec.Code, rec.Body)
+	}
+	if rec := c.do("GET", "/api/v1/o/"+orgID+"/w/"+uuid.NewV7().String()+"/templates", nil, nil); rec.Code != 404 {
+		t.Fatalf("templates of an unknown workspace = %d %s", rec.Code, rec.Body)
+	}
+
 	// A stale content write is 409 stale_revision carrying the latest content.
 	// (It must differ from the stored tree: an identical tree is an own write
 	// that already landed, which the server accepts.)

@@ -226,6 +226,24 @@ test.describe('browser-produced doc fixtures', () => {
     }, has('htmlBlock', 'after HTML'))
   })
 
+  test('mermaid diagram', async ({ page }) => {
+    const k = page.keyboard
+    await build(
+      page,
+      'mermaid',
+      async () => {
+        await slash(page, 'mermaid')
+        await expect(page.getByRole('button', { name: 'Code language: Mermaid' })).toBeVisible()
+        await k.type('flowchart TD')
+        await k.press('Enter')
+        await k.type('  A-->B')
+        await k.press('ControlOrMeta+Enter')
+        await k.type('after the diagram')
+      },
+      has('"language":"mermaid"', 'A-->B', 'after the diagram'),
+    )
+  })
+
   test('callouts', async ({ page }) => {
     const k = page.keyboard
     await build(

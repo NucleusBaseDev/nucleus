@@ -4,6 +4,7 @@ import { setBlockType, wrapIn } from '@tiptap/pm/commands'
 import { wrapInList } from '@tiptap/pm/schema-list'
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
 import { newTable } from './blocks'
+import { openFilePicker } from './files'
 import { openLinkPicker } from './links'
 import { newBlockId } from './schema/blockId'
 import { CALLOUT_TYPES, type CalloutType } from './schema/model'
@@ -27,6 +28,8 @@ export interface SlashItem {
   run: (editor: Editor, query?: string) => void
   /** Offered only when the editor's host supplies links (story 8). */
   needsLinks?: boolean
+  /** Offered only when the editor's host supplies files (uploads). */
+  needsFiles?: boolean
 }
 
 const calloutLabel: Record<CalloutType, string> = {
@@ -80,7 +83,15 @@ const tableBlocks = (s: EditorState) => [newTable(s)]
 const dividerBlocks = (s: EditorState) => [s.schema.nodes.horizontalRule.create(), p(s)]
 const toggleBlocks = (s: EditorState, id: string | null = null) => [s.schema.nodes.toggle.create({ id }, [s.schema.nodes.toggleSummary.create(), p(s)])]
 const calloutBlocks = (type: string) => (s: EditorState) => [s.schema.nodes.callout.create({ type }, [p(s)])]
-const codeBlocks = (s: EditorState) => [s.schema.nodes.codeBlock.create({ language: '' })]
+const codeBlocks = (s: EditorState, language = '') => [s.schema.nodes.codeBlock.create({ language })]
+
+/** An empty line becomes the code block; a line with content keeps it (code holds plain text only, so chips, links and breaks would be lost) and the code block goes after it. */
+function insertCode(e: Editor, language: string) {
+  const { $from } = e.state.selection
+  if ($from.parent.content.size === 0 && e.can().setNode('codeBlock', { language })) {
+    e.chain().focus().setNode('codeBlock', { language }).run()
+  } else insertBlock(e, codeBlocks(e.state, language))
+}
 
 export const SLASH_ITEMS: SlashItem[] = [
   {
@@ -161,15 +172,16 @@ export const SLASH_ITEMS: SlashItem[] = [
     glyph: '{}',
     hint: '```',
     available: (s) => canSetBlock('codeBlock', { language: '' })(s) || canInsert(codeBlocks)(s),
-    // An empty line becomes the code block; a line with content keeps it
-    // (code holds plain text only, so chips, links and breaks would be lost)
-    // and the code block goes after it.
-    run: (e) => {
-      const { $from } = e.state.selection
-      if ($from.parent.content.size === 0 && e.can().setNode('codeBlock', { language: '' })) {
-        e.chain().focus().setNode('codeBlock', { language: '' }).run()
-      } else insertBlock(e, codeBlocks(e.state))
-    },
+    run: (e) => insertCode(e, ''),
+  },
+  {
+    id: 'mermaid',
+    label: 'Mermaid diagram',
+    group: 'Blocks',
+    keywords: ['diagram', 'chart', 'flowchart', 'sequence', 'graph'],
+    glyph: '◇',
+    available: (s) => canSetBlock('codeBlock', { language: 'mermaid' })(s) || canInsert((st) => codeBlocks(st, 'mermaid'))(s),
+    run: (e) => insertCode(e, 'mermaid'),
   },
   {
     id: 'htmlBlock',
@@ -202,6 +214,26 @@ export const SLASH_ITEMS: SlashItem[] = [
       e.storage.toggle.open.add(id)
       insertBlock(e, toggleBlocks(e.state, id))
     },
+  },
+  {
+    id: 'image',
+    label: 'Image',
+    group: 'Blocks',
+    keywords: ['picture', 'photo', 'upload', 'screenshot'],
+    glyph: '▣',
+    available: canInsert((s) => [s.schema.nodes.image.create({ src: '' })]),
+    needsFiles: true,
+    run: (e) => openFilePicker(e.view.dom, { kind: 'image' }),
+  },
+  {
+    id: 'file',
+    label: 'File',
+    group: 'Blocks',
+    keywords: ['attachment', 'upload', 'document', 'pdf'],
+    glyph: '⎘',
+    available: canInsert((s) => [s.schema.nodes.attachment.create({ fileId: '' })]),
+    needsFiles: true,
+    run: (e) => openFilePicker(e.view.dom, { kind: 'file' }),
   },
   {
     id: 'linkPage',
@@ -247,11 +279,12 @@ export function pickerQuery(query: string): string | undefined {
 /**
  * Items that match the query and can apply at the caret: label prefix
  * matches first, then label or keyword matches. Link items appear only
- * with links on; `/issue …` and `/page …` keep their item.
+ * with links on, Image and File only with files on; `/issue …` and
+ * `/page …` keep their item.
  */
-export function filterSlashItems(query: string, state: EditorState, links = false): SlashItem[] {
+export function filterSlashItems(query: string, state: EditorState, links = false, files = false): SlashItem[] {
   const q = query.trim().toLowerCase()
-  const usable = SLASH_ITEMS.filter((it) => (links || !it.needsLinks) && it.available(state))
+  const usable = SLASH_ITEMS.filter((it) => (links || !it.needsLinks) && (files || !it.needsFiles) && it.available(state))
   const m = LINK_QUERY.exec(query.trimStart())
   if (links && m) return usable.filter((it) => it.id === (m[1].toLowerCase() === 'issue' ? 'linkIssue' : 'linkPage'))
   if (!q) return usable
@@ -300,6 +333,12 @@ export function linksOn(editor: Editor): boolean {
   return !!(ext?.options as { links?: boolean } | undefined)?.links
 }
 
+/** Whether the `/` menu offers uploads (the host supplies files). */
+export function slashFilesOn(editor: Editor): boolean {
+  const ext = editor.extensionManager.extensions.find((x) => x.name === 'slashCommand')
+  return !!(ext?.options as { files?: boolean } | undefined)?.files
+}
+
 export function closeSlash(editor: Editor) {
   editor.view.dispatch(editor.state.tr.setMeta(slashKey, { close: true }))
 }
@@ -308,11 +347,11 @@ export function setSlashIndex(editor: Editor, index: number) {
   editor.view.dispatch(editor.state.tr.setMeta(slashKey, { index }))
 }
 
-export const SlashCommand = Extension.create<{ links: boolean }>({
+export const SlashCommand = Extension.create<{ links: boolean; files: boolean }>({
   name: 'slashCommand',
 
   addOptions() {
-    return { links: false }
+    return { links: false, files: false }
   },
   // Ahead of every keymap so ↑/↓/Enter/Esc reach the open menu first.
   priority: 1000,
@@ -320,10 +359,11 @@ export const SlashCommand = Extension.create<{ links: boolean }>({
   addProseMirrorPlugins() {
     const editor = this.editor
     const links = this.options.links
+    const files = this.options.files
     const pickHighlighted = (state: EditorState, event: Event) => {
       const s = slashKey.getState(state)
       if (!s?.active || (event as KeyboardEvent).shiftKey) return false
-      const items = filterSlashItems(s.query, state, links)
+      const items = filterSlashItems(s.query, state, links, files)
       if (!items.length) return false
       event.preventDefault()
       runSlashItem(editor, items[s.index])
@@ -337,7 +377,7 @@ export const SlashCommand = Extension.create<{ links: boolean }>({
           apply(tr, prev, _old, state) {
             const meta = tr.getMeta(slashKey) as SlashMeta | undefined
             if (meta && 'close' in meta) return closed
-            if (meta && 'open' in meta) return filterSlashItems('', state, links).length ? { active: true, from: meta.open, query: '', index: 0 } : closed
+            if (meta && 'open' in meta) return filterSlashItems('', state, links, files).length ? { active: true, from: meta.open, query: '', index: 0 } : closed
             if (!prev.active) return prev
             const from = tr.mapping.map(prev.from)
             const sel = state.selection
@@ -351,7 +391,7 @@ export const SlashCommand = Extension.create<{ links: boolean }>({
               return closed
             const query = state.doc.textBetween(from + 1, sel.head, '\n', '￼')
             if (query.length > 40 || /[\n￼]/.test(query)) return closed
-            const count = filterSlashItems(query, state, links).length
+            const count = filterSlashItems(query, state, links, files).length
             // Nothing matches or applies here: the menu closes and the text stays.
             if (count === 0) return closed
             let index = meta && 'index' in meta ? meta.index : query === prev.query ? prev.index : 0
@@ -368,7 +408,7 @@ export const SlashCommand = Extension.create<{ links: boolean }>({
           handleKeyDown(view, event) {
             const s = slashKey.getState(view.state)
             if (!s?.active) return false
-            const items = filterSlashItems(s.query, view.state, links)
+            const items = filterSlashItems(s.query, view.state, links, files)
             if (event.key === 'Escape') {
               closeSlash(editor)
               return true

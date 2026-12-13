@@ -115,6 +115,7 @@ var changedFields = map[string][]string{
 	"kb.UpdatePageSection":            {"content"},
 	"kb.LinkPage":                     {"content"},
 	"kb.SetFolderPurpose":             {"purpose"},
+	"kb.SetPageTemplate":              {"template"},
 	"kb.SetAITag":                     {"tag"},
 	"kb.SetUserAITag":                 {"tag"},
 	"kb.SetNonAITag":                  {"tag"},

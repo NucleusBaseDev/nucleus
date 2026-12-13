@@ -15,6 +15,8 @@ import (
 	"context"
 	"encoding/json"
 	"time"
+
+	"github.com/NucleusBaseDev/nucleus/internal/files"
 )
 
 // Command names (AD-18 `/api/v1/cmd/<module>.<Command>`).
@@ -268,6 +270,9 @@ type Port interface {
 	// SectionPageContent reads a live page, its workspace live with the KB
 	// enabled, for a section link by heading.
 	SectionPageContent(ctx context.Context, pageID string) (json.RawMessage, bool, error)
+	// RefPort reads uploaded files and what refers to them, for the
+	// write-time file reference check and Markdown attachments (AD-20).
+	files.RefPort
 	// Comment reads a live comment (not trashed).
 	Comment(ctx context.Context, id string) (Comment, bool, error)
 	// CommentIDUsed reports whether any comment row, trashed included, has the id.

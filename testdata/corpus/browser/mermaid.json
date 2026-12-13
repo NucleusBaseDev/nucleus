@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "content": [
+    {
+      "type": "codeBlock",
+      "attrs": {
+        "id": "01a26e94-dc97-7765-9195-5832c6eb0985",
+        "language": "mermaid"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "flowchart TD\n  A-->B"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "id": "01a26e94-ddee-75d1-9279-cf993553534d"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "after the diagram"
+        }
+      ]
+    }
+  ]
+}

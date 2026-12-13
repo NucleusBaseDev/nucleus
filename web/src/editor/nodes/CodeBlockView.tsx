@@ -1,15 +1,108 @@
+import type { Editor } from '@tiptap/core'
 import { NodeViewContent, NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react'
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { BlockHandle } from '../BlockHandle'
-import { useEditable } from '../editable'
+import { useEditable, useHTMLPreviewAllowed } from '../editable'
 import { CopyIcon } from '../icons'
+import { isMermaid, mermaidDocument, mermaidReport, mermaidScriptURL, mermaidTheme, type MermaidReport } from '../mermaid'
 import { LANGUAGES } from '../schema/codeBlock'
+import { PreviewFrame } from './PreviewFrame'
+
+type MermaidView = 'source' | 'diagram'
+
+/** The app's theme name (data-theme on <html>), so a diagram redraws when it changes. */
+function subscribeTheme(change: () => void) {
+  const observer = new MutationObserver(change)
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style', 'class'] })
+  return () => observer.disconnect()
+}
+const themeSnapshot = () => `${document.documentElement.dataset.theme ?? ''}|${document.documentElement.getAttribute('style') ?? ''}|${document.documentElement.className}`
+const useThemeKey = () => useSyncExternalStore(subscribeTheme, themeSnapshot, () => '')
+
+/** A Mermaid block's Diagram view: the diagram drawn in the sandboxed frame, or what kept it from drawing. */
+function MermaidDiagram({ source, themeKey, onEditSource }: { source: string; themeKey: string; onEditSource?: () => void }) {
+  const [report, setReport] = useState<MermaidReport | null>(null)
+  const [slow, setSlow] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const theme = useMemo(() => {
+    void themeKey // the tokens are read again when the theme changes
+    return mermaidTheme(document.documentElement)
+  }, [themeKey])
+  const doc = useMemo(() => mermaidDocument(source, { scriptURL: mermaidScriptURL(), theme }), [source, theme])
+  // The shell answers within 5 s (PreviewFrame); mermaid itself has a while longer to load and draw.
+  useEffect(() => {
+    if (report) return
+    const t = setTimeout(() => setSlow(true), 20000)
+    return () => clearTimeout(t)
+  }, [report, attempt])
+  if (report && 'error' in report) {
+    return (
+      <div className="nb-mermaid-error" role="alert" contentEditable={false}>
+        <p className="nb-mermaid-error-title">This diagram has an error.</p>
+        <pre className="nb-mermaid-error-message">{report.error}</pre>
+        {onEditSource && (
+          <button type="button" className="nb-code-copy nb-mermaid-edit" onClick={onEditSource}>
+            Edit source
+          </button>
+        )}
+      </div>
+    )
+  }
+  return (
+    <PreviewFrame
+      key={attempt}
+      source={doc}
+      automatic
+      title="Mermaid diagram"
+      loadingText="Rendering diagram…"
+      failedText="Diagram could not load."
+      className="nb-html-preview nb-mermaid-frame"
+      onMessage={(data) => {
+        const r = mermaidReport(data)
+        if (r) setReport(r)
+      }}
+      pending={!report}
+      failed={slow || (report !== null && 'unavailable' in report)}
+      onRetry={() => {
+        setReport(null)
+        setSlow(false)
+        setAttempt((n) => n + 1)
+      }}
+    />
+  )
+}
+
+/** Puts the caret at the start of the source, once it shows. */
+function focusSource(editor: Editor, getPos: () => number | undefined) {
+  requestAnimationFrame(() => {
+    const pos = getPos()
+    if (editor.isDestroyed || typeof pos !== 'number') return
+    editor.chain().focus().setTextSelection(pos + 1).scrollIntoView().run()
+  })
+}
 
 /** Code block (DESIGN Editor & KB): language pill, Copy, exact whitespace, `syntax-*` highlighting. */
 export function CodeBlockView({ node, editor, getPos, updateAttributes, selected, selectionInside }: ReactNodeViewProps) {
   const language = node.attrs.language as string
   const editable = useEditable()
+  const previewAllowed = useHTMLPreviewAllowed()
+  // A Mermaid block shows Source or Diagram; history previews and diffs show source only.
+  const mermaid = isMermaid(language) && previewAllowed
+  const source = node.textContent
+  const themeKey = useThemeKey()
+  const inside = !!selectionInside
+  // Edit mode starts on Source when the block is empty or the caret is in it.
+  const [view, setView] = useState<MermaidView>(() => (!editable || (source.trim() && !inside) ? 'diagram' : 'source'))
+  // Leaving edit mode shows the diagram; entering it on an empty block, the
+  // caret entering the block, or its text changing shows the source.
+  const [seen, setSeen] = useState({ editable, inside, source })
+  if (seen.editable !== editable || seen.inside !== inside || seen.source !== source) {
+    setSeen({ editable, inside, source })
+    if (!editable) setView('diagram')
+    else if ((inside && !seen.inside) || (seen.editable && seen.source !== source) || (!seen.editable && !source.trim())) setView('source')
+  }
+  const showDiagram = mermaid && view === 'diagram'
   const [copied, setCopied] = useState(false)
   // Safari sends pointer events to a resting mouse when the list scrolls under
   // it; the menu would take them as hovering and steal the keyboard's focus.
@@ -30,7 +123,12 @@ export function CodeBlockView({ node, editor, getPos, updateAttributes, selected
   const languageLabel = options.find((option) => option.value === language)?.label ?? language
 
   return (
-    <NodeViewWrapper className="nb-block nb-code" data-handled="" data-active={selected || selectionInside || undefined}>
+    <NodeViewWrapper
+      className={mermaid ? 'nb-block nb-code nb-mermaid' : 'nb-block nb-code'}
+      data-handled=""
+      data-active={selected || selectionInside || undefined}
+      data-view={mermaid ? view : undefined}
+    >
       <BlockHandle editor={editor} getPos={getPos} name="Code block" />
       <div className="nb-code-head" contentEditable={false}>
         {editable ? (
@@ -60,6 +158,15 @@ export function CodeBlockView({ node, editor, getPos, updateAttributes, selected
           </DropdownMenu.Root>
         ) : (
           <span className="nb-code-lang">{languageLabel}</span>
+        )}
+        {mermaid && (
+          <div className="nb-mermaid-views" role="group" aria-label="Mermaid view">
+            {(['source', 'diagram'] as const).map((v) => (
+              <button key={v} type="button" className="nb-mermaid-view" aria-pressed={view === v} onClick={() => setView(v)}>
+                {v === 'source' ? 'Source' : 'Diagram'}
+              </button>
+            ))}
+          </div>
         )}
         <button
           type="button"
@@ -92,6 +199,27 @@ export function CodeBlockView({ node, editor, getPos, updateAttributes, selected
       >
         <NodeViewContent<'code'> as="code" />
       </pre>
+      {showDiagram &&
+        (source.trim() ? (
+          <MermaidDiagram
+            // The frame takes its document once: a theme change draws it again.
+            key={`${themeKey}\n${source}`}
+            source={source}
+            themeKey={themeKey}
+            onEditSource={
+              editable
+                ? () => {
+                    setView('source')
+                    focusSource(editor, getPos)
+                  }
+                : undefined
+            }
+          />
+        ) : (
+          <p className="nb-html-status" contentEditable={false}>
+            Empty diagram
+          </p>
+        ))}
     </NodeViewWrapper>
   )
 }

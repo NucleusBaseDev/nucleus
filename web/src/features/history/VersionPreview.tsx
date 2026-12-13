@@ -4,9 +4,11 @@ import { ApiError, type VersionItemKind, type VersionJSON, type VersionPreviewJS
 import { relativeTime, versionKindLabel } from '../../data/history'
 import { useVersion, useVersions } from '../../data/historyHooks'
 import { NucleusEditor } from '../../editor/Editor'
+import type { EditorFiles } from '../../editor/files'
 import type { Doc } from '../../editor/schema/model'
 import type { EditorLinks } from '../../editor/links'
 import { CheckIcon, ChevronDownIcon } from '../../ui/icons'
+import { useEditorFilesFor } from '../files/editorFiles'
 import { useEditorLinksFor } from '../links/editorLinks'
 import { EXPIRED_COPY, type Versioning } from './useVersioning'
 import { PageDiff, type DiffNames, type DiffSide } from './PageDiff'
@@ -74,6 +76,8 @@ function VersionBody({ orgId, kind, itemId, current, names, data }: Props & { da
   const [compareId, setCompareId] = useState('')
   // The comparison's chips read as they do on the page.
   const links = useEditorLinksFor(orgId)
+  // Its images and attachments load through the item (a retained version references them).
+  const files = useEditorFilesFor(orgId, { kind, id: itemId }, false)
   const list = useVersions(orgId, kind, itemId)
   const others = (list.data?.pages.flatMap((p) => p.versions) ?? []).filter((x) => x.id !== data.id)
   const name = nameOf(kind, data.attributes)
@@ -101,12 +105,12 @@ function VersionBody({ orgId, kind, itemId, current, names, data }: Props & { da
               {name}
             </h2>
           )}
-          <NucleusEditor initial={data.tree as Doc} label={`Version ${data.number}, read only`} readOnly />
+          <NucleusEditor initial={data.tree as Doc} label={`Version ${data.number}, read only`} files={files} readOnly />
         </>
       ) : compareId ? (
-        <Comparison key={compareId} orgId={orgId} kind={kind} itemId={itemId} selected={data} compareId={compareId} names={names} links={links} />
+        <Comparison key={compareId} orgId={orgId} kind={kind} itemId={itemId} selected={data} compareId={compareId} names={names} links={links} files={files} />
       ) : (
-        <PageDiff kind={kind} older={side(kind, data)} newer={{ label: 'Current', ...current }} names={names} links={links} />
+        <PageDiff kind={kind} older={side(kind, data)} newer={{ label: 'Current', ...current }} names={names} links={links} files={files} />
       )}
     </>
   )
@@ -128,6 +132,7 @@ function Comparison({
   compareId,
   names,
   links,
+  files,
 }: {
   orgId: string
   kind: VersionItemKind
@@ -136,12 +141,13 @@ function Comparison({
   compareId: string
   names?: DiffNames
   links: EditorLinks
+  files?: EditorFiles
 }) {
   const q = useVersion(orgId, kind, itemId, compareId)
   if (q.isError) return <p className="history-note">This comparison version is no longer available.</p>
   if (!q.data) return <p className="history-note">Loading comparison…</p>
   const [older, newer] = q.data.number < selected.number ? [q.data, selected] : [selected, q.data]
-  return <PageDiff key={`${older.id}.${newer.id}`} kind={kind} older={side(kind, older)} newer={side(kind, newer)} names={names} links={links} />
+  return <PageDiff key={`${older.id}.${newer.id}`} kind={kind} older={side(kind, older)} newer={side(kind, newer)} names={names} links={links} files={files} />
 }
 
 const VIEWS = [

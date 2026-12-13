@@ -169,7 +169,7 @@ func addComment(ctx context.Context, tx pipeline.Tx, a access.Actor, c *AddComme
 			return nil, err
 		}
 		var warnings []string
-		if body, err = fromMarkdown(ctx, p, a, c.OrgID, pr.WorkspaceID, nil, *c.Markdown, &warnings); err != nil {
+		if body, err = fromMarkdown(ctx, p, a, c.OrgID, pr.WorkspaceID, i.ID, nil, *c.Markdown, &warnings); err != nil {
 			return nil, err
 		}
 		if body, err = capComment(body); err != nil {
@@ -193,6 +193,9 @@ func addComment(ctx context.Context, tx pipeline.Tx, a access.Actor, c *AddComme
 	cm := Comment{
 		ID: c.CommentID, IssueID: i.ID, Body: body, CreatedBy: a.UserID, ActorLabel: a.Label(),
 		ActorKind: kind, Client: a.Client, CreatedAt: now(),
+	}
+	if err := checkFileRefs(ctx, p, a, c.OrgID, i.ID, nil, body); err != nil {
+		return nil, err
 	}
 	if err := p.InsertComment(ctx, cm); err != nil {
 		return nil, err

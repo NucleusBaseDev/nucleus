@@ -1,16 +1,16 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { DropdownMenu } from 'radix-ui'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { atLeast, roleFor, useAccess, useCan } from '../../data/access'
 import { useOrgProjects } from '../../data/issuesHooks'
 import { useCurrentPrefix } from '../issues/route'
-import { useKbTree } from '../../data/kbHooks'
+import { useKb, useKbTree, useKbVersion } from '../../data/kbHooks'
 import { signOut, useOrgs, useSession } from '../../data/queries'
 import { useActiveTokenCount } from '../../data/tokens'
 import { announce } from '../../ui/announce'
 import { requestHeadingFocus } from '../../ui/focus'
-import { CheckIcon, ChevronDownIcon, ChevronRightIcon, KeyIcon, MoonIcon, PlusIcon, SignOutIcon, SunIcon } from '../../ui/icons'
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, KeyIcon, MoonIcon, MoreIcon, PlusIcon, SignOutIcon, SunIcon } from '../../ui/icons'
 import { Lockup } from '../../ui/Logo'
 import { readThemeChoice, resolveTheme, setThemeChoice } from '../../ui/theme'
 import { ActivityNav } from '../activity/ActivityNav'
@@ -18,6 +18,8 @@ import { SearchNav } from '../search/SearchNav'
 import { ProjectDropdown } from '../issues/ProjectDropdown'
 import { useKbActions, useKbContext } from './context'
 import { KbTree } from './KbTree'
+import { PurposeDialog } from './PurposeDialog'
+import { TemplatePicker } from './TemplatePicker'
 import { WorkspaceMenu } from './WorkspaceMenu'
 import { updateTreeUi, useTreeUi } from './treeUi'
 
@@ -35,6 +37,33 @@ export function KbRail() {
   const onToday = useRouterState({ select: (s) => s.location.pathname.endsWith('/today') || s.location.pathname.replace(/\/$/, '') === `/o/${orgId}` })
   const pages = model?.pages.size ?? 0
   const after = useRef<(() => void) | null>(null)
+  const kb = useKb()
+  useKbVersion()
+  const homeId = model?.homeId
+  // Home's purpose (FR-35): shown to every reader, edited from Home's "⋯" menu.
+  const purpose = homeId ? (model?.folders.get(homeId)?.purpose ?? '') : ''
+  const [editingPurpose, setEditingPurpose] = useState(false)
+  const [picking, setPicking] = useState(false)
+  // Kept with the Home it is about: another workspace's Home shows none.
+  const [homeRefusal, setHomeError] = useState<{ homeId: string; message: string } | null>(null)
+  const homeError = homeRefusal && homeRefusal.homeId === homeId ? homeRefusal.message : null
+  const homeMore = useRef<HTMLButtonElement>(null)
+  const addBtn = useRef<HTMLButtonElement>(null)
+  const homeFailed = homeId ? kb.failedFor(homeId) : undefined
+  // The tree leaves Home's refusals to the rail.
+  useEffect(() => {
+    return kb.onEvent((e) => {
+        if (e.kind !== 'rejected' || e.orgId !== orgId || e.id !== homeId) return
+        setHomeError({ homeId: e.id, message: e.message })
+        announce(`Couldn’t save the purpose of Home. ${e.message}`, 'assertive')
+      })
+  }, [kb, orgId, homeId])
+  // "New page" in Home: the picker when the workspace has templates (FR-36).
+  const newHomePage = () => {
+    if (!model) return
+    if (actions.templates().length) setPicking(true)
+    else actions.newPage(model.homeId)
+  }
 
   return (
     <>
@@ -68,8 +97,33 @@ export function KbRail() {
             <span>Knowledge</span>
           </button>
           {model && canEdit && (
+            <span className="kb-head-actions">
             <DropdownMenu.Root>
-              <DropdownMenu.Trigger className="kb-add" aria-label="New in Knowledge">
+              <DropdownMenu.Trigger className="tree-more" aria-label="More actions for Home" ref={homeMore}>
+                <MoreIcon size={14} />
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  className="menu"
+                  align="end"
+                  sideOffset={4}
+                  onCloseAutoFocus={(e) => {
+                    const fn = after.current
+                    after.current = null
+                    if (fn) {
+                      e.preventDefault()
+                      fn()
+                    }
+                  }}
+                >
+                  <DropdownMenu.Item className="menu-item" onSelect={() => (after.current = () => setEditingPurpose(true))}>
+                    Edit purpose…
+                  </DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger className="kb-add" aria-label="New in Knowledge" ref={addBtn}>
                 <PlusIcon size={13} />
               </DropdownMenu.Trigger>
               <DropdownMenu.Portal>
@@ -87,7 +141,7 @@ export function KbRail() {
                     }
                   }}
                 >
-                  <DropdownMenu.Item className="menu-item" onSelect={() => (after.current = () => actions.newPage(model.homeId))}>
+                  <DropdownMenu.Item className="menu-item" onSelect={() => (after.current = newHomePage)}>
                     New page
                   </DropdownMenu.Item>
                   <DropdownMenu.Item className="menu-item" onSelect={() => (after.current = () => actions.newFolder(model.homeId))}>
@@ -96,8 +150,64 @@ export function KbRail() {
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
+            </span>
           )}
         </div>
+        {purpose && !ui.collapsed && (
+          <p className="kb-purpose" data-testid="home-purpose">
+            {purpose}
+          </p>
+        )}
+        {(homeError || homeFailed) && (
+          <div className="tree-note tree-failed kb-purpose-failed" data-testid="home-purpose-error">
+            <span>Couldn’t save the purpose of Home.{homeError ? ` ${homeError}` : ''}</span>
+            {homeFailed && (
+              <>
+                <button type="button" className="tree-note-btn" onClick={() => (setHomeError(null), kb.retry(homeFailed.commandId))}>
+                  Retry
+                </button>
+                <button type="button" className="tree-note-btn" onClick={() => (setHomeError(null), kb.discard(homeFailed.commandId))}>
+                  Discard
+                </button>
+              </>
+            )}
+            {!homeFailed && (
+              <button type="button" className="tree-note-btn" onClick={() => setHomeError(null)}>
+                Dismiss
+              </button>
+            )}
+          </div>
+        )}
+        {editingPurpose && model && (
+          <PurposeDialog
+            name="Home"
+            purpose={purpose}
+            onClose={() => {
+              setEditingPurpose(false)
+              requestAnimationFrame(() => homeMore.current?.focus())
+            }}
+            onSave={(next) => {
+              setHomeError(null)
+              kb.setFolderPurpose(orgId, model.homeId, next)
+              announce(next ? 'Saved the purpose of Home' : 'Cleared the purpose of Home')
+            }}
+          />
+        )}
+        {picking && model && (
+          <TemplatePicker
+            folder="Home"
+            templates={actions.templates()}
+            onPick={(t) => {
+              setPicking(false)
+              if (t) actions.newPageFrom(model.homeId, t)
+              else actions.newPage(model.homeId)
+            }}
+            onClose={() => {
+              setPicking(false)
+              requestAnimationFrame(() => addBtn.current?.focus())
+            }}
+          />
+        )}
         {!ui.collapsed && (
           <div className="kb-tree-scroll">
             {!ws.kbEnabled ? (

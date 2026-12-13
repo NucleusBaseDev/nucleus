@@ -40,6 +40,15 @@ type SectionResolver interface {
 	ResolveSection(pageID, ref string) (blockID string, ok bool)
 }
 
+// FileResolver is implemented by a Resolver that knows uploaded files
+// (AD-20): an attachment directive whose file is not already in the old
+// tree is kept when KnownFile reports the file exists in the organization
+// and the writer can read the item it belongs to. Without it, such a
+// directive is dropped.
+type FileResolver interface {
+	KnownFile(id string) bool
+}
+
 // SelfResolver is implemented by a Resolver converting a page's own
 // content: SelfPage is that page's id. A same-page link (`[x](#Rules)`), or a
 // section link to the page itself, then resolves against the page's new

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
+	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
@@ -31,6 +32,7 @@ const (
 	CmdLinkPage          = "kb.LinkPage"
 	CmdUpdatePageSection = "kb.UpdatePageSection"
 	CmdSetFolderPurpose  = "kb.SetFolderPurpose"
+	CmdSetPageTemplate   = "kb.SetPageTemplate"
 	// CmdSetAITag is the agents' tag command (AD-14); the other three are for
 	// signed-in users only.
 	CmdSetAITag     = "kb.SetAITag"
@@ -93,7 +95,9 @@ type PageMeta struct {
 	FolderID    string `json:"folderId"`
 	Name        string `json:"name"`
 	// Tag is the page's own tag, not the effective one.
-	Tag             Tag       `json:"tag"`
+	Tag Tag `json:"tag"`
+	// IsTemplate: the page is offered as a template for new pages (FR-36).
+	IsTemplate      bool      `json:"isTemplate"`
 	Revision        int64     `json:"revision"`
 	ContentRevision int64     `json:"contentRevision"`
 	CreatedBy       string    `json:"createdBy"`
@@ -143,6 +147,8 @@ type Port interface {
 	SetPageFolder(ctx context.Context, id, folderID string) error
 	SetPageContent(ctx context.Context, id string, content json.RawMessage) error
 	SetFolderPurpose(ctx context.Context, id, purpose string) error
+	// SetPageTemplate marks the page as a template or not.
+	SetPageTemplate(ctx context.Context, id string, on bool) error
 	// SetTag sets the folder's or page's own tag (TagNone clears it).
 	SetTag(ctx context.Context, kind, id string, tag Tag) error
 	// EffectiveTag is the nearest tag of the folder or page and its folder
@@ -159,6 +165,9 @@ type Port interface {
 	// SectionPageContent reads a live page, its workspace live with the KB
 	// enabled, for a section link by heading.
 	SectionPageContent(ctx context.Context, pageID string) (json.RawMessage, bool, error)
+	// RefPort reads uploaded files and what refers to them, for the
+	// write-time file reference check and Markdown attachments (AD-20).
+	files.RefPort
 	// Bump increments revision (and content_revision when content is true)
 	// and sets updated_at.
 	Bump(ctx context.Context, kind, id string, content bool, at time.Time) error

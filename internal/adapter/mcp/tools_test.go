@@ -30,9 +30,9 @@ import (
 func checkTools(t *testing.T, tools []*sdk.Tool) {
 	t.Helper()
 	read := []string{"org_list", "kb_list_folder", "kb_read_page", "kb_read_section", "kb_read_folder", "issue_list", "issue_get", "issue_list_linked_pages",
-		"issue_read_section", "activity_list", "skill_list", "skill_get", "settings_read", "issue_timeline", "issue_today", "attribute_list", "search"}
+		"issue_read_section", "activity_list", "skill_list", "skill_get", "settings_read", "issue_timeline", "issue_today", "attribute_list", "search", "kb_list_templates"}
 	write := []string{"kb_create_folder", "kb_create_page", "kb_update_page", "kb_rename_folder", "kb_rename_page",
-		"kb_move_folder", "kb_move_page", "kb_set_folder_purpose", "kb_set_ai_tag", "kb_link_page", "kb_update_section",
+		"kb_move_folder", "kb_move_page", "kb_set_folder_purpose", "kb_set_template", "kb_set_ai_tag", "kb_link_page", "kb_update_section",
 		"issue_update_section", "issue_check_criterion", "issue_create",
 		"issue_create_many", "issue_set_title", "issue_set_status", "issue_set_type", "issue_set_priority", "issue_set_assignee", "issue_change_labels", "issue_set_due_date",
 		"issue_set_parent", "issue_link", "issue_unlink", "issue_update_description", "issue_link_page",
@@ -41,7 +41,7 @@ func checkTools(t *testing.T, tools []*sdk.Tool) {
 		"project_type_create", "project_type_rename", "project_type_reorder", "project_type_delete",
 		"project_label_create", "project_label_rename", "project_label_delete",
 		"issue_comment_add", "issue_comment_trash", "issue_comment_restore", "issue_set_attribute", "attribute_define", "attribute_rename",
-		"attribute_set_options", "attribute_delete"}
+		"attribute_set_options", "attribute_delete", "file_upload"}
 	var got []string
 	for _, tool := range tools {
 		got = append(got, tool.Name)

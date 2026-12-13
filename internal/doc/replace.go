@@ -64,8 +64,9 @@ func (m *idMatcher) chargeCells(cells, traceback int64) error {
 // the children of kept blocks.
 //
 // Reference blocks are edited only through their own commands (AD-9): an
-// attachment directive whose file is not already in old is dropped, and an
-// omitted one simply leaves the tree; the file entity is never touched.
+// attachment directive whose file is not already in old is dropped (unless
+// r is a FileResolver that knows the file), and an omitted one simply
+// leaves the tree; the file entity is never touched.
 func Replace(old *Doc, newMarkdown string, r Resolver) (*Doc, error) {
 	d, _, err := ReplaceWithWarnings(old, newMarkdown, r)
 	return d, err
@@ -103,8 +104,9 @@ func replaceParsed(old *Doc, parsed *parsedMarkdown, r Resolver) (*Doc, []string
 			known[attrString(n, "fileId")] = true
 		}
 	})
+	files, _ := r.(FileResolver)
 	var dropped bool
-	d.Content = dropUnknownRefs(d.Content, known, &dropped)
+	d.Content = dropUnknownRefs(d.Content, known, files, &dropped)
 	if dropped && !slices.Contains(warnings, "unknown_attachment_dropped") {
 		warnings = append(warnings, "unknown_attachment_dropped")
 	}
@@ -164,15 +166,21 @@ func copyIDs(a, b []*Node) {
 	}
 }
 
-func dropUnknownRefs(nodes []*Node, known map[string]bool, dropped *bool) []*Node {
+func dropUnknownRefs(nodes []*Node, known map[string]bool, files FileResolver, dropped *bool) []*Node {
 	out := nodes[:0]
 	for _, n := range nodes {
-		if n.Type == TypeAttachment && !known[attrString(n, "fileId")] {
-			*dropped = true
-			continue
+		if n.Type == TypeAttachment {
+			id := attrString(n, "fileId")
+			if !known[id] {
+				if files == nil || !files.KnownFile(id) {
+					*dropped = true
+					continue
+				}
+				known[id] = true
+			}
 		}
 		if isBlock(n) && len(n.Content) > 0 {
-			n.Content = dropUnknownRefs(n.Content, known, dropped)
+			n.Content = dropUnknownRefs(n.Content, known, files, dropped)
 		}
 		out = append(out, n)
 	}

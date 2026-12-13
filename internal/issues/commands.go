@@ -17,6 +17,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
+	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/settings"
 )
@@ -543,7 +544,7 @@ func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateI
 	}
 	var warnings []string
 	if c.Markdown != nil {
-		if description, err = fromMarkdown(ctx, p, a, c.OrgID, pr.WorkspaceID, nil, *c.Markdown, &warnings); err != nil {
+		if description, err = fromMarkdown(ctx, p, a, c.OrgID, pr.WorkspaceID, c.IssueID, nil, *c.Markdown, &warnings); err != nil {
 			return nil, err
 		}
 	}
@@ -587,6 +588,9 @@ func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateI
 	}
 	if status.Category == CategoryDone {
 		i.DoneAt = &t
+	}
+	if err := checkFileRefs(ctx, p, a, c.OrgID, i.ID, nil, description); err != nil {
+		return nil, err
 	}
 	if err := p.InsertIssue(ctx, i, description); err != nil {
 		return nil, err
@@ -1184,12 +1188,15 @@ func updateDescription(ctx context.Context, tx pipeline.Tx, a access.Actor, c *U
 		if err != nil {
 			return nil, err
 		}
-		if content, err = fromMarkdown(ctx, p, a, c.OrgID, pr.WorkspaceID, stored, *c.Markdown, &warnings); err != nil {
+		if content, err = fromMarkdown(ctx, p, a, c.OrgID, pr.WorkspaceID, i.ID, stored, *c.Markdown, &warnings); err != nil {
 			return nil, err
 		}
 	}
 	if bytes.Equal(stored, content) {
 		return contentResult{i.ID, &c.ContentWrites, warnings}, nil
+	}
+	if err := checkFileRefs(ctx, p, a, c.OrgID, i.ID, stored, content); err != nil {
+		return nil, err
 	}
 	if err := p.SetDescription(ctx, i.ID, content); err != nil {
 		return nil, err
@@ -1197,6 +1204,13 @@ func updateDescription(ctx context.Context, tx pipeline.Tx, a access.Actor, c *U
 	c.changed(KindIssue, i.ID)
 	c.Wrote(pipeline.ItemRef{Kind: KindIssue, ID: i.ID}, content)
 	return contentResult{i.ID, &c.ContentWrites, warnings}, nil
+}
+
+// checkFileRefs refuses a description or comment tree that refers to a file
+// the actor may not use (files.CheckRefs, AD-20); prev is the description
+// before the write, nil for a new issue or comment.
+func checkFileRefs(ctx context.Context, p Port, a access.Actor, orgID, issueID string, prev, next json.RawMessage) error {
+	return files.CheckRefs(ctx, p, a, orgID, files.Item{Kind: files.KindIssue, ID: issueID}, prev, next)
 }
 
 // ---- issues.UpdateDescriptionSection ----------------------------------------
@@ -1262,7 +1276,7 @@ func updateDescriptionSection(ctx context.Context, tx pipeline.Tx, a access.Acto
 	if err != nil {
 		return nil, err
 	}
-	r := &refs{ctx: ctx, p: p, actor: a, orgID: c.OrgID, workspaceID: pr.WorkspaceID}
+	r := &refs{ctx: ctx, p: p, actor: a, orgID: c.OrgID, workspaceID: pr.WorkspaceID, issue: i.ID}
 	next, warnings, err := doc.ReplaceSection(ctx, d, c.Section, c.Markdown, r)
 	var se *doc.SectionError
 	// Only a missing section named by its heading text is added: a block id
@@ -1282,13 +1296,16 @@ func updateDescriptionSection(ctx context.Context, tx pipeline.Tx, a access.Acto
 	if err != nil {
 		return nil, err
 	}
-	return c.store(ctx, p, i.ID, stored, content, warnings)
+	return c.store(ctx, p, a, i.ID, stored, content, warnings)
 }
 
 // store writes a changed description; the same tree again bumps nothing.
-func (c *orgCmd) store(ctx context.Context, p Port, issueID string, stored, content json.RawMessage, warnings []string) (any, error) {
+func (c *orgCmd) store(ctx context.Context, p Port, a access.Actor, issueID string, stored, content json.RawMessage, warnings []string) (any, error) {
 	if bytes.Equal(stored, content) {
 		return contentResult{issueID, &c.ContentWrites, warnings}, nil
+	}
+	if err := checkFileRefs(ctx, p, a, c.OrgID, issueID, stored, content); err != nil {
+		return nil, err
 	}
 	if err := p.SetDescription(ctx, issueID, content); err != nil {
 		return nil, err
@@ -1342,7 +1359,7 @@ func (c *CheckCriteria) Action() string                            { return CmdC
 func (c *CheckCriteria) Target() access.Target                     { return c.target(KindIssue, c.IssueID) }
 func (c *CheckCriteria) ChangesContent(item pipeline.ItemRef) bool { return item.Kind == KindIssue }
 
-func checkCriteria(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *CheckCriteria) (any, error) {
+func checkCriteria(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CheckCriteria) (any, error) {
 	if err := checkID("issueId", c.IssueID); err != nil {
 		return nil, err
 	}
@@ -1392,7 +1409,7 @@ func checkCriteria(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Check
 	if err != nil {
 		return nil, err
 	}
-	return c.store(ctx, p, i.ID, stored, content, nil)
+	return c.store(ctx, p, a, i.ID, stored, content, nil)
 }
 
 // ---- revision steps ---------------------------------------------------------

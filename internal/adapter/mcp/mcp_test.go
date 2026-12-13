@@ -23,6 +23,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	httpadapter "github.com/NucleusBaseDev/nucleus/internal/adapter/http"
 	mcpadapter "github.com/NucleusBaseDev/nucleus/internal/adapter/mcp"
+	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/history"
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
@@ -158,6 +159,7 @@ func newEnvWith(t *testing.T, o options) *env {
 			Logger: log, Dispatcher: d, Org: e.org, KB: kb.NewReader(sqlite.NewKBStore(m)), Issues: iss,
 			Links: links.NewReader(sqlite.NewLinksStore(m)), Search: search.NewReader(sqlite.NewSearchStore(m)), History: history.NewReader(sqlite.NewHistoryStore(m)), Used: e.sink, Version: "test", Now: e.now,
 			Settings: settings.NewCascadeReader(sqlite.NewSettingsStore(m)),
+			Uploader: files.NewUploader(sqlite.NewFilesStore(m), sqlite.NewFilesStore(m), settings.NewCascadeReader(sqlite.NewSettingsStore(m))),
 			Origin:   httpadapter.RequestOrigin,
 		}),
 		TrustedProxies: tp,
@@ -776,7 +778,7 @@ func TestBodyIsCapped(t *testing.T) {
 	e := newEnv(t)
 	_, raw := e.token("t")
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"org_list","arguments":{"cursor":"` +
-		strings.Repeat("a", 8<<20) + `"}}}`
+		strings.Repeat("a", 48<<20) + `"}}}`
 	if r := e.post("/mcp", mcpHeaders(v2025, "Authorization", "Bearer "+raw), body); r.status != 413 {
 		t.Fatalf("oversized = %d", r.status)
 	}

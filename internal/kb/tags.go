@@ -211,7 +211,7 @@ func (c *MovePage) placement() (pipeline.ItemRef, string) {
 //
 // It judges by the command's target, so a new command on folders or pages is
 // guarded without being listed here; one that places an item implements
-// placed.
+// placed, and one that copies another page (a template) implements sourced.
 type NonAIGuard struct{}
 
 var _ pipeline.Guard = NonAIGuard{}
@@ -229,7 +229,11 @@ func (NonAIGuard) Check(ctx context.Context, tx pipeline.Tx, c *pipeline.Call) e
 		t := c.Command.Target()
 		item = pipeline.ItemRef{Kind: t.Kind, ID: t.ID}
 	}
-	if item.Kind != KindFolder && item.Kind != KindPage && into == "" {
+	var from pipeline.ItemRef
+	if sc, ok := c.Command.(sourced); ok {
+		from = sc.source()
+	}
+	if item.Kind != KindFolder && item.Kind != KindPage && into == "" && from.ID == "" {
 		return nil
 	}
 	p := port(tx)
@@ -252,16 +256,27 @@ func (NonAIGuard) Check(ctx context.Context, tx pipeline.Tx, c *pipeline.Call) e
 		}
 		return nil
 	}
-	switch item.Kind {
-	case KindPage:
-		pg, _, err := p.PageMeta(ctx, item.ID)
-		if err != nil {
+	// page refuses a page tagged Non-AI or under such a folder.
+	page := func(id string) error {
+		pg, ok, err := p.PageMeta(ctx, id)
+		if err != nil || !ok {
 			return err
 		}
 		if pg.Tag == TagNonAI {
 			return nonAI()
 		}
-		if err := chain(pg.FolderID); err != nil {
+		return chain(pg.FolderID)
+	}
+	// A page made from a template: the template is read for the agent. One
+	// it cannot read is left to the handler's not_found, naming nothing.
+	if from.Kind == KindPage && access.CanRead(c.Actor, access.Target{Kind: KindPage, ID: from.ID, OrgID: c.Command.Target().OrgID}) {
+		if err := page(from.ID); err != nil {
+			return err
+		}
+	}
+	switch item.Kind {
+	case KindPage:
+		if err := page(item.ID); err != nil {
 			return err
 		}
 	case KindFolder:

@@ -33,6 +33,7 @@ export const LANGUAGES: { value: string; label: string }[] = [
   { value: 'javascript', label: 'JavaScript' },
   { value: 'json', label: 'JSON' },
   { value: 'markdown', label: 'Markdown' },
+  { value: 'mermaid', label: 'Mermaid' },
   { value: 'python', label: 'Python' },
   { value: 'rust', label: 'Rust' },
   { value: 'sql', label: 'SQL' },
