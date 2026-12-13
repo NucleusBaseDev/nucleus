@@ -16,6 +16,8 @@ import { MembersScreen } from './features/settings/MembersScreen'
 import { UsersScreen } from './features/settings/UsersScreen'
 import { NoOrg } from './features/auth/NoOrg'
 import { Wizard } from './features/auth/Wizard'
+import { AuditScreen } from './features/audit/AuditScreen'
+import { WorkspaceTrashScreen } from './features/trash/WorkspaceTrashScreen'
 import { ActivityScreen } from './features/activity/ActivityScreen'
 import { IssueScreen } from './features/issues/IssueScreen'
 import { ProjectScreen } from './features/issues/ProjectScreen'
@@ -216,6 +218,16 @@ const accessibilityRoute = createRoute({
   },
 })
 
+const auditRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/audit',
+  validateSearch: (s: Record<string, unknown>): { org?: string } => (typeof s.org === 'string' ? { org: s.org } : {}),
+  component: function AuditRoute() {
+    const { org } = auditRoute.useSearch()
+    return <SettingsFrame orgId={org}><AuditScreen /></SettingsFrame>
+  },
+})
+
 // Inside an organization: the rail with the KB tree beside the content box.
 const orgRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -305,6 +317,12 @@ const activityRoute = createRoute({
   component: ActivityScreen,
 })
 
+const workspaceTrashRoute = createRoute({
+  getParentRoute: () => orgRoute,
+  path: 'w/$wsId/trash',
+  component: WorkspaceTrashScreen,
+})
+
 const todayRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: 'w/$wsId/today',
@@ -324,7 +342,8 @@ const routeTree = rootRoute.addChildren([
     accessibilityRoute,
     levelSettingsRoute,
     passwordRoute,
-    orgRoute.addChildren([orgIndexRoute, workspaceRoute, pageRoute, projectRoute, issueRoute, activityRoute, searchRoute, todayRoute]),
+    auditRoute,
+    orgRoute.addChildren([orgIndexRoute, workspaceRoute, pageRoute, projectRoute, issueRoute, activityRoute, searchRoute, todayRoute, workspaceTrashRoute]),
   ]),
 ])
 

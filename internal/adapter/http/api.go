@@ -58,6 +58,8 @@ type api struct {
 	links    *links.Reader
 	search   *search.Reader
 	history  *history.Reader
+	events   pipeline.EventStore
+	shutdown <-chan struct{}
 	settings *settings.Reader
 	cascade  *settings.CascadeReader
 	files    *files.Reader
@@ -105,6 +107,7 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 	get(mux, "/api/v1/orgs/{orgId}/access", a.withSession(a.getAccess))
 	get(mux, "/api/v1/orgs/{orgId}/members", a.withSession(a.getMembers))
 	get(mux, "/api/v1/users", a.withSession(a.listUsers))
+	get(mux, "/api/v1/audit", a.withSession(a.getAudit))
 	get(mux, "/api/v1/tokens", a.withSession(a.listTokens))
 	mux.HandleFunc("POST /api/v1/cmd/{name}", a.command)
 	mux.HandleFunc("POST /api/v1/paste/markdown", a.pasteMarkdown)
@@ -134,8 +137,12 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 		}
 		get(mux, "/api/v1/o/{orgId}/w/{wsId}/activity", a.withSession(a.getActivity))
 		get(mux, "/api/v1/o/{orgId}/trash", a.withSession(a.getTrash))
+		get(mux, "/api/v1/o/{orgId}/w/{wsId}/trash", a.withSession(a.getWorkspaceTrash))
 	}
 	get(mux, "/api/v1/trash/orgs", a.withSession(a.getTrashedOrgs))
+	if a.events != nil {
+		get(mux, "/api/v1/o/{orgId}/events", a.withSession(a.getEvents))
+	}
 	a.fileRoutes(mux)
 }
 

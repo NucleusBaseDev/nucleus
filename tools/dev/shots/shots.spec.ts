@@ -16,7 +16,7 @@ const sizes: Record<string, { width: number; height: number }> = {
 }
 
 const PASSWORD = 'design pass password'
-const settings = new Set(['users', 'members', 'password', 'tokens', 'accessibility', 'settings', 'project-settings', 'trash'])
+const settings = new Set(['users', 'members', 'password', 'tokens', 'accessibility', 'settings', 'project-settings', 'trash', 'retention', 'workspace-trash', 'audit'])
 const asAdmin = new Set(['users', 'members'])
 
 test('design shots', async ({ page, browser, baseURL }) => {
@@ -47,6 +47,11 @@ test('design shots', async ({ page, browser, baseURL }) => {
       orgId: org.orgId, projectId: uuidv7(), workspaceId: org.wsId, name: 'Old plans', keyPrefix: key + 'X',
     })
     await cmd(page.request, 'history.TrashItem', { orgId: org.orgId, itemKind: 'project', itemId: old.id })
+  }
+
+  if (opts.screens.includes('workspace-trash')) {
+    const oldPage = await createPage(page.request, org, { name: 'Previous design notes', doc: SAMPLE_DOC })
+    await cmd(page.request, 'history.TrashItem', { orgId: org.orgId, itemKind: 'page', itemId: oldPage })
   }
 
   // For the settings screens: an admin of the organization; two editors the
@@ -93,6 +98,9 @@ test('design shots', async ({ page, browser, baseURL }) => {
     'project-settings': `/settings/level?org=${org.orgId}&level=project&id=${project.id}`,
     // The workspace's trash and Delete workspace, scrolled to.
     trash: `/settings/level?org=${org.orgId}&level=workspace&id=${org.wsId}`,
+    'workspace-trash': `/o/${org.orgId}/w/${org.wsId}/trash`,
+    audit: `/audit?org=${org.orgId}`,
+    retention: `/settings/level?org=${org.orgId}&level=instance`,
     // Search results for a common word: issues and the sample page, matches marked.
     search: `/o/${org.orgId}/search?q=the`,
     // The command palette over the project list, typed into; the shortcut list over it.
@@ -100,18 +108,21 @@ test('design shots', async ({ page, browser, baseURL }) => {
     shortcuts: `/o/${org.orgId}/p/${key}`,
   }
   const shoot = async (p: Page, screen: string, name: string) => {
-    await p.goto(routes[screen])
-    await p.waitForLoadState('networkidle')
+    // The live-events connection stays open while the organization is loaded.
+    await p.goto(routes[screen], { waitUntil: 'load' })
+    if (screen === 'audit') await p.getByRole('list', { name: 'Audit events' }).waitFor()
+    if (screen === 'retention') await p.getByTestId('setting-version_retention').waitFor()
+    if (screen === 'workspace-trash') await p.getByText('Previous design notes', { exact: true }).waitFor()
     if (screen === 'activity-panel') {
       if (p.viewportSize()!.width < 600) await p.getByRole('button', { name: 'Open navigation' }).click()
       await p.getByTestId('activity-panel-toggle').click()
-      await p.waitForLoadState('networkidle')
+
     }
     if (screen === 'trash') await p.getByTestId('trash').scrollIntoViewIfNeeded()
     if (screen === 'palette' || screen === 'shortcuts') {
       await p.keyboard.press('ControlOrMeta+k')
       await p.getByTestId('palette-input').fill(screen === 'palette' ? 'the' : '>shortcuts')
-      await p.waitForLoadState('networkidle')
+
       if (screen === 'shortcuts') await p.keyboard.press('Enter')
     }
     if (screen === 'board' || screen === 'list') {

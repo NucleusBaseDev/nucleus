@@ -117,8 +117,12 @@ test('assign, label and date issues from the sidebar and the list', async ({ pag
   await page.getByTestId('issue-assignee').click()
   await page.getByTestId('assignee-picker').getByRole('option', { name: 'Unassigned' }).click()
   await expect(page.getByTestId('issue-assignee')).toHaveAccessibleName('Assignee: Unassigned, change assignee')
-  await cmd(page.request, 'org.RevokeRole', { orgId, userId: ids.ana, resourceKind: 'project', resourceId: project.id }, base)
   await page.getByTestId('issue-assignee').click()
+  // Revoke after the option has been chosen, before the write reaches the server.
+  await page.route('**/api/v1/cmd/issues.SetAssignee', async (route) => {
+    await cmd(page.request, 'org.RevokeRole', { orgId, userId: ids.ana, resourceKind: 'project', resourceId: project.id }, base)
+    await route.continue()
+  }, { times: 1 })
   await page.getByTestId('assignee-picker').getByRole('option', { name: 'ana' }).click()
   await expect(page.getByTestId('assignee-error')).toHaveText('Couldn’t change the assignee. That person isn’t a member of this project.')
   await expect(page.getByTestId('issue-assignee')).toHaveAccessibleName('Assignee: Unassigned, change assignee')

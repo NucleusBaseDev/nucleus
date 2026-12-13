@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
-// The declared keys (AD-6). solo_mode, upload_limit and version_retention
-// are declared with their features (owner decision, 2026-12-10).
+// The declared keys (AD-6).
 const (
 	// KeyRootAccess: off limits root to instance administration and stops
 	// root's Admin bypass in organizations (AD-5). Instance only, on by
@@ -25,7 +25,21 @@ const (
 	// KeyUploadLimit is the largest file an upload may be, in megabytes
 	// (FR-27, AD-20). Instance only, 25 by default.
 	KeyUploadLimit = "upload_limit"
+	// KeyVersionRetention is the fixed v1 history policy (FR-68).
+	KeyVersionRetention = "version_retention"
 )
+
+// VersionRetentionDays is the instance's fixed v1 policy.
+const VersionRetentionDays = 3
+
+// VersionRetention returns the duration of the resolved retention policy.
+func VersionRetention(e Effective) (time.Duration, error) {
+	var days int
+	if err := json.Unmarshal(e.Value, &days); err != nil || days != VersionRetentionDays {
+		return 0, invalid("version_retention must be %d days", VersionRetentionDays)
+	}
+	return time.Duration(days) * 24 * time.Hour, nil
+}
 
 // Upload limit bounds, in megabytes.
 const (
@@ -189,6 +203,7 @@ func init() {
 	containers := []Level{LevelInstance, LevelOrg, LevelWorkspace}
 	Register(Def{Key: KeyRootAccess, Type: "bool", Levels: []Level{LevelInstance}, Default: mustJSON(true), Normalize: normalizeBool})
 	Register(Def{Key: KeyUploadLimit, Type: "megabytes", Levels: []Level{LevelInstance}, Default: mustJSON(DefaultUploadLimitMB), Normalize: normalizeUploadLimit})
+	Register(Def{Key: KeyVersionRetention, Type: "days", Levels: []Level{LevelInstance}, Default: mustJSON(VersionRetentionDays), ReadOnly: true})
 	Register(Def{Key: KeyKBEnabled, Type: "bool", Levels: containers, Default: mustJSON(false), Normalize: normalizeBool})
 	Register(Def{
 		Key: KeyStatusTemplate, Type: "status_template", Levels: containers, Default: mustJSON(DefaultStatusTemplate),

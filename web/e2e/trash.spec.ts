@@ -96,3 +96,32 @@ test('delete and restore a workspace and an organization', async ({ page, freshR
   const { orgs } = await (await page.request.get(`${base}/api/v1/orgs`)).json()
   expect(orgs.map((o: { name: string }) => o.name)).toEqual(['Trash space'])
 })
+
+test('workspace trash restores a page to Home after its deleted folder is purged', async ({ page, freshRoot }) => {
+  const base = freshRoot.baseURL
+  const { org } = await setup(page, base)
+  const { orgId, wsId, homeId } = org
+  const folderId = uuidv7()
+  const pageId = uuidv7()
+  await cmd(page.request, 'kb.CreateFolder', { orgId, folderId, parentId: homeId, name: 'Drafts' }, base)
+  await cmd(page.request, 'kb.CreatePage', { orgId, pageId, folderId, name: 'Brief' }, base)
+  await cmd(page.request, 'history.TrashItem', { orgId, itemKind: 'page', itemId: pageId }, base)
+  await cmd(page.request, 'history.TrashItem', { orgId, itemKind: 'folder', itemId: folderId }, base)
+
+  await page.goto(`${base}/o/${orgId}/w/${wsId}/trash`)
+  const trash = page.getByTestId('workspace-trash')
+  const restore = trash.getByRole('button', { name: 'Restore Brief' })
+  await expect(restore).toBeDisabled()
+  await trash.getByRole('button', { name: 'Delete Drafts permanently' }).click()
+  const dialog = page.getByTestId('purge-dialog')
+  await expect(dialog).toContainText('all contents trashed with it')
+  await expect(dialog.getByTestId('purge-dialog-confirm')).toHaveAttribute('aria-disabled', 'true')
+  await dialog.getByTestId('confirm-name').fill('Drafts')
+  await dialog.getByTestId('purge-dialog-confirm').click()
+  await expect(restore).toBeEnabled()
+  await restore.click()
+  await expect(trash).toContainText('Restored Brief to Home.')
+  await expect(trash.getByTestId('trash-empty')).toBeVisible()
+  const read = await page.request.get(`${base}/api/v1/o/${orgId}/pages/${pageId}`)
+  expect((await read.json()).folderId).toBe(homeId)
+})

@@ -36,12 +36,14 @@ func (l Level) Valid() bool { return l.depth() >= 0 }
 // Def declares one cascading key (AD-6 registry).
 type Def struct {
 	Key string
-	// Type names the value's shape for clients: "bool", "megabytes", "status_template"
+	// Type names the value's shape for clients: "bool", "megabytes", "days", "status_template"
 	// or "type_template".
 	Type string
 	// Levels are where the key may be set.
 	Levels  []Level
 	Default json.RawMessage
+	// ReadOnly exposes the registry value as an instance policy.
+	ReadOnly bool
 	// Normalize validates a value and returns its canonical JSON.
 	Normalize func(json.RawMessage) (json.RawMessage, error)
 }
@@ -168,12 +170,12 @@ type Effective struct {
 func Resolve(def Def, rows []Row, at Level) Effective {
 	byLevel := map[Level]Row{}
 	for _, r := range rows {
-		if r.Key == def.Key && slices.Contains(def.Levels, r.Level) && r.Level.depth() <= at.depth() {
+		if !def.ReadOnly && r.Key == def.Key && slices.Contains(def.Levels, r.Level) && r.Level.depth() <= at.depth() {
 			byLevel[r.Level] = r
 		}
 	}
 	e := Effective{
-		Key: def.Key, Type: def.Type, Settable: slices.Contains(def.Levels, at), Levels: def.Levels,
+		Key: def.Key, Type: def.Type, Settable: !def.ReadOnly && slices.Contains(def.Levels, at), Levels: def.Levels,
 		Value: def.Default, State: StateInherited, Source: SourceDefault,
 		Inherited: def.Default, InheritedSource: SourceDefault,
 	}
@@ -377,6 +379,9 @@ func (a *At) check() (Def, error) {
 	def, ok := Lookup(a.Key)
 	if !ok {
 		return Def{}, pipeline.Errorf(pipeline.CodeValidation, "unknown setting %q", a.Key)
+	}
+	if def.ReadOnly {
+		return Def{}, pipeline.Errorf(pipeline.CodeValidation, "%s is read-only", a.Key)
 	}
 	if !a.Level.Valid() {
 		return Def{}, pipeline.Errorf(pipeline.CodeValidation, "level must be instance, org, workspace or project")

@@ -30,6 +30,7 @@ import { useEditMode, type EditMode } from '../edit/useEditMode'
 import { HistoryPanel, VersionControls } from '../history/HistoryPanel'
 import { inSidePanel, useOpenVersion, useVersioning, type Versioning } from '../history/useVersioning'
 import { VersionPreview } from '../history/VersionPreview'
+import { useSafeReload } from '../history/useSafeReload'
 import { useKbContext } from '../kb/context'
 import { AUTOSAVE_MS, RestoreNote } from '../kb/PageScreen'
 import { useEditorFilesFor } from '../files/editorFiles'
@@ -869,11 +870,20 @@ function IssueDescription({
   }, [kept])
   useSaveOnLeave(flush)
 
+  const reload = useSafeReload(stale, issues.storageFailed, () => issues.keepStale(orgId, issueId), () => {
+    clearTimeout(timer.current)
+    pending.current = null
+    setDirty(false)
+    issues.reloadStale(orgId, issueId)
+    setEditorKey((k) => k + 1)
+  })
+
   if (!detail) return <BrandedLoader />
 
   const onChange = (read: () => Doc) => {
     if (issues.staleOf(issueId)) {
       pending.current = null
+      clearTimeout(timer.current)
       issues.updateStaleDescription(orgId, issueId, read())
       return
     }
@@ -882,21 +892,13 @@ function IssueDescription({
     clearTimeout(timer.current)
     timer.current = setTimeout(() => flush(), AUTOSAVE_MS)
   }
-  const reload = () => {
-    if (issues.storageFailed || stale?.persisting) return
-    if (!stale?.kept && !window.confirm('Your latest edits have not been kept as a version. Reload and discard them?')) return
-    clearTimeout(timer.current)
-    pending.current = null
-    setDirty(false)
-    issues.reloadStale(orgId, issueId)
-    setEditorKey((k) => k + 1)
-  }
+
 
   const saving = dirty || issues.savingOf(issueId)
   const error = issues.saveErrorOf(issueId)
   let state = 'saved'
   let text = 'Saved'
-  if (stale) [state, text] = ['paused', 'Not saved']
+  if (stale && !stale.clean) [state, text] = ['paused', 'Not saved']
   else if (saving && issues.failedFor(issueId)) [state, text] = ['error', 'Couldn’t save']
   else if (saving && issues.offline) [state, text] = ['offline', 'Offline — will retry']
   else if (saving) [state, text] = ['saving', 'Saving…']
@@ -910,16 +912,16 @@ function IssueDescription({
           <span>
             This issue changed. {stale.latestBy ?? 'Someone'} saved a newer version.
             {stale.persisting && ' Your edits are waiting for browser storage; try again above before reloading.'}
-            {stale.keepFailed && ' Your edits could not be kept as a version.'}
+            {stale.keepFailed && ' Your edits could not be kept as a version. Your draft is still here.'}
           </span>
           <span className="notice-actions">
-            <button type="button" className="btn-small-primary" onClick={reload} disabled={stale.persisting || issues.storageFailed}>
-              Reload
+            <button type="button" className="btn-small-primary" onClick={reload.request} disabled={reload.waiting || stale.persisting || issues.storageFailed}>
+              {reload.waiting ? 'Saving…' : stale.keepFailed ? 'Retry' : 'Reload'}
             </button>
             <button type="button" className="btn-ghost btn-small" onClick={() => {
               void navigator.clipboard.writeText(docText(stale.local)).then(() => announce('Copied your text')).catch(() => announce('Couldn’t copy. Select the text and copy it instead.', 'assertive'))
             }}>Copy my text</button>
-            <button type="button" className="btn-ghost btn-small" disabled={stale.persisting || issues.storageFailed} onClick={() => {
+            <button type="button" className="btn-ghost btn-small" disabled={stale.clean || reload.waiting || stale.persisting || issues.storageFailed} onClick={() => {
               flush()
               if (!issues.keepStale(orgId, issueId)) announce('The original revision is unavailable. Copy your text to preserve it.', 'assertive')
             }}>Keep latest edits as a version</button>

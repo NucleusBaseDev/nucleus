@@ -213,6 +213,12 @@ export const ActivityIcon = (p: P) => (
   </Icon>
 )
 
+export const TrashIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" />
+  </Icon>
+)
+
 export const FilterIcon = (p: P) => (
   <Icon {...p}>
     <path d="M4 5h16M7 12h10M10 19h4" />

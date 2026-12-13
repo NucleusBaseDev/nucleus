@@ -48,7 +48,7 @@ func (a *adapter) addSettingsTools(s *sdk.Server) {
 	}
 	add(s, "settings_read", "Read settings", settingsHelp+"Read every setting at one level: its effective value, "+
 		"state (inherited, overridden or locked), the level it comes from, whether this level locks it, and "+
-		"canEdit. Give orgId for an organization, plus workspaceId or projectId for one of its containers; "+
+		"whether the caller can edit the level and the key may be set here. Instance version retention is read-only. Give orgId for an organization, plus workspaceId or projectId for one of its containers; "+
 		"give nothing for the instance (root only).", reads,
 		[]param{text("orgId", "organization id, from org_list"), text("workspaceId", "workspace id"), text("projectId", "project id")},
 		func(ctx context.Context, c call, in struct {

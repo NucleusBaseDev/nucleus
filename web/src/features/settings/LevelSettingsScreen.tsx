@@ -57,6 +57,10 @@ const copy: Record<string, { label: string; help: string }> = {
     label: 'Upload limit',
     help: 'The largest file anyone can upload, in megabytes (1 to 1024). Applies to new uploads; files already stored stay.',
   },
+  version_retention: {
+    label: 'Version retention',
+    help: 'Older versions are pruned automatically. The retention period is fixed through v1.',
+  },
   kb_enabled: {
     label: 'Knowledge base',
     help: 'Show the workspace’s knowledge base. Turning it off hides its pages from everyone and keeps them; turning it on brings them back unchanged.',
@@ -164,8 +168,9 @@ function LevelBody({ choice }: { choice: LevelChoice }) {
   if (settings.isPending) return <p className="token-note">Loading…</p>
   if (settings.isError) return <p className="token-note">{settingsErrorCopy(settings.error)}</p>
   const { canEdit } = settings.data
-  const general = settings.data.settings.filter((s) => s.type === 'bool')
-  const templates = settings.data.settings.filter((s) => s.type !== 'bool')
+  const isGeneral = (s: EffectiveSetting) => s.type === 'bool' || s.type === 'days'
+  const general = settings.data.settings.filter(isGeneral)
+  const templates = settings.data.settings.filter((s) => !isGeneral(s))
   return (
     <div data-testid="settings-body" data-level={choice.level}>
       {!canEdit && (
@@ -279,6 +284,8 @@ function SettingRow({ s, choice, canEdit }: { s: EffectiveSetting; choice: Level
         <span className="switch-knob" aria-hidden="true" />
       </button>
     )
+  } else if (s.type === 'days') {
+    control = <p className="setting-state" data-testid={`setting-${s.key}`}>{typeof s.value === 'number' ? `${s.value} days` : 'Unavailable'}</p>
   } else if (s.type === 'megabytes') {
     control = <MegabytesEditor key={String(s.value)} value={Number(s.value)} editable={editable} busy={busy} labelledBy={`${id}-name`} testId={`setting-${s.key}`} onSave={set} />
   } else if (s.type === 'status_template') {
@@ -299,9 +306,9 @@ function SettingRow({ s, choice, canEdit }: { s: EffectiveSetting; choice: Level
           </p>
           <p className="setting-state" id={`${id}-state`} data-testid="setting-state">
             {lockedAbove && <LockIcon size={13} />}
-            {tag ?? (s.inheritedSource === 'default' ? 'Set here' : `Set here, overriding ${levelName[s.inheritedSource].toLowerCase()}`)}
+            {s.type === 'days' ? 'Instance policy' : tag ?? (s.inheritedSource === 'default' ? 'Set here' : `Set here, overriding ${levelName[s.inheritedSource].toLowerCase()}`)}
             {s.locked && <span className="setting-locktag"> · Locked for levels below</span>}
-            {!s.settable && !lockedAbove && <span> · Set at {s.levels.map((l) => levelName[l].toLowerCase()).join(', ')}</span>}
+            {s.type !== 'days' && !s.settable && !lockedAbove && <span> · Set at {s.levels.map((l) => levelName[l].toLowerCase()).join(', ')}</span>}
           </p>
         </div>
         {s.type === 'bool' && control}

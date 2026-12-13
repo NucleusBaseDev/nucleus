@@ -156,6 +156,10 @@ var changedFields = map[string][]string{
 	"issues.DeleteLabel":              {"labels"},
 }
 
+// ChangedFields returns the static field names shared by activity and live
+// invalidations. The stream excludes user-provided custom attribute names.
+func ChangedFields(command string) []string { return changedFields[command] }
+
 // eachIssue are the commands that write one row per issue they change: a
 // typed link changes both issues, and each issue's history shows it.
 var eachIssue = map[string]bool{"links.LinkIssues": true, "links.UnlinkIssues": true}

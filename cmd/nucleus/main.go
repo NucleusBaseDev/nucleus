@@ -120,9 +120,6 @@ type config struct {
 	memoryLimit string
 	// rootPassword is NUCLEUS_ROOT_PASSWORD (environment only, never a flag).
 	rootPassword string
-	// versionRetention is version_retention (AD-11): an instance constant
-	// in v0, read from configuration.
-	versionRetention time.Duration
 	// trustedProxies turns on the trusted-proxy mode (BEN-9): forwarded
 	// client IP, scheme and host are honoured only from these networks.
 	// nil (the default) is off.
@@ -149,7 +146,7 @@ func parseServe(args []string, stderr io.Writer) (config, error) {
 			"empty (default) honours none (env NUCLEUS_TRUSTED_PROXIES)")
 	var retention string
 	fs.StringVar(&retention, "version-retention", "",
-		"how long versions are kept, e.g. 72h (env NUCLEUS_VERSION_RETENTION; default 72h)")
+		"legacy retention option (v1 accepts 72h only; env NUCLEUS_VERSION_RETENTION)")
 	if err := fs.Parse(args); err != nil {
 		return c, err
 	}
@@ -158,13 +155,11 @@ func parseServe(args []string, stderr io.Writer) (config, error) {
 	if retention == "" {
 		retention, source = os.Getenv("NUCLEUS_VERSION_RETENTION"), "NUCLEUS_VERSION_RETENTION"
 	}
-	c.versionRetention = history.DefaultRetention
 	if retention != "" {
 		d, err := time.ParseDuration(retention)
-		if err != nil || d <= 0 {
-			return c, fmt.Errorf("serve: %s: %q is not a positive duration", source, retention)
+		if err != nil || d != settings.VersionRetentionDays*24*time.Hour {
+			return c, fmt.Errorf("serve: %s: version retention is fixed at %d days in v1", source, settings.VersionRetentionDays)
 		}
-		c.versionRetention = d
 	}
 	if fs.NArg() > 0 {
 		return c, fmt.Errorf("serve: unexpected arguments %q", fs.Args())
@@ -295,12 +290,15 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 	}
 
 	settingsStore := sqlite.NewSettingsStore(store)
+	cascade := settings.NewCascadeReader(settingsStore)
 	// Org files derive the effective KB switch from instance settings too
 	// (AD-6): bring them in step before serving.
 	if err := settingsStore.ApplyInstanceSettings(ctx, log); err != nil {
 		return fmt.Errorf("apply instance settings: %w", err)
 	}
+	live := sqlite.NewEventStore(store)
 	d := pipeline.New(store, pipeline.Hooks{
+		Outbox:  live,
 		Guards:  []pipeline.Guard{kb.NonAIGuard{}},
 		Auditor: sqlite.AuditHook{}, Versions: history.Versions{}, Activity: history.Activity{},
 		Committed: pipeline.Committers{settingsStore, sqlite.NewTrashFiles(store, log)},
@@ -316,7 +314,7 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 	// The one scheduler (AD-25): its jobs run once now, before serving,
 	// then on their intervals.
 	sched := jobs.New(log)
-	registerJobs(sched, store, cfg.versionRetention, log)
+	registerJobs(sched, store, cascade, log)
 	// A failing job is logged (by the scheduler) and retried on its
 	// interval; it never stops the server.
 	_ = sched.RunDue(ctx)
@@ -346,7 +344,7 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 	historyReader := history.NewReader(sqlite.NewHistoryStore(store))
 	filesStore := sqlite.NewFilesStore(store)
 	filesReader := files.NewReader(filesStore)
-	uploader := files.NewUploader(filesStore, filesStore, settings.NewCascadeReader(settingsStore))
+	uploader := files.NewUploader(filesStore, filesStore, cascade)
 	handler := httpadapter.New(httpadapter.Config{
 		SignInLimiter: limit,
 		Logger:        log, Dispatcher: d, Org: orgReader, Seen: sink,
@@ -355,13 +353,15 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 		Links:    linksReader,
 		Search:   searchReader,
 		History:  historyReader,
+		Events:   live,
+		Shutdown: ctx.Done(),
 		Settings: settings.NewReader(settingsStore),
-		Cascade:  settings.NewCascadeReader(settingsStore),
+		Cascade:  cascade,
 		Files:    filesReader,
 		Uploader: uploader,
 		MCP: mcpadapter.New(mcpadapter.Config{
 			Logger: log, Dispatcher: d, Org: orgReader, KB: kbReader, Issues: issuesReader, Links: linksReader, Search: searchReader,
-			History: historyReader, Settings: settings.NewCascadeReader(settingsStore), Uploader: uploader, Used: sink, Version: version,
+			History: historyReader, Settings: cascade, Uploader: uploader, Used: sink, Version: version,
 			Origin: httpadapter.RequestOrigin,
 		}),
 		TrustedProxies: cfg.trustedProxies,
@@ -412,13 +412,21 @@ const fileCleanupGrace = 24 * time.Hour
 // registerJobs registers the pruning jobs: versions past retention, old
 // command results and expired sessions, and the attachment cleanup, hourly.
 // Each is idempotent.
-func registerJobs(s *jobs.Scheduler, store *sqlite.Manager, retention time.Duration, log *slog.Logger) {
+func registerJobs(s *jobs.Scheduler, store *sqlite.Manager, cascade *settings.CascadeReader, log *slog.Logger) {
 	count := func(what string, n int64) {
 		if n > 0 {
 			log.Info("pruned", slog.String("what", what), slog.Int64("count", n))
 		}
 	}
 	s.Register(jobs.Job{Name: "prune_versions", Every: time.Hour, Run: func(ctx context.Context, now time.Time) error {
+		policy, err := cascade.Resolve(ctx, settings.KeyVersionRetention, settings.Scope{})
+		if err != nil {
+			return err
+		}
+		retention, err := settings.VersionRetention(policy)
+		if err != nil {
+			return err
+		}
 		n, err := store.PruneVersions(ctx, now.Add(-retention))
 		count("versions", n)
 		return err

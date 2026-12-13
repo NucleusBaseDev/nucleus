@@ -137,7 +137,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
 - **Binds:** themes, branding, templates, custom attributes, KB switch, solo mode, upload limit, version retention, locks, user preferences; FR-6, FR-14..FR-19, FR-27, FR-68, FR-72..FR-77
 - **Prevents:** consumers reading raw setting rows; keys set at levels the PRD doesn't allow; user preferences in ad-hoc columns
 - **Rule:**
-  - **The registry:** a settings registry declares each key's type, schema, default and settable levels. `solo_mode` is org-only. `upload_limit`, `version_retention` and `root_access` are instance-only.
+  - **The registry:** a settings registry declares each key's type, schema, default and applicable levels. Instance policies can be declared read-only. `solo_mode` is org-only. `upload_limit`, `version_retention` and `root_access` are instance-only.
   - **Resolution:** `settings.Resolve(key, at)` walks instance → org → workspace → project. The highest lock wins; otherwise the nearest level that sets the key; otherwise the default. It returns the value with its provenance.
   - **Refusals:** setting a key below a lock returns `locked`, and setting it at an undeclared level returns `validation`.
   - **User preferences** are not in the cascade: time zone, appearance, safe mode and the single-key shortcut switch, read through `settings.User(user, key)` and stored in `instance.db`. Safe mode overrides the resolved theme at render. UI layout state (content-box expanded, width toggle, collapse states) is browser `localStorage` only.
@@ -199,7 +199,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
     - before an agent write or a restore, if the item's current state has no version: a `pre_write` version attributed to its last writer
   - **`KeepAsVersion`** is a `history` command that inserts a `kept_unsaved` version of the tab's tree at its base position. It never changes the item, bumps nothing, skips the stale check and emits only a history event.
   - **Restoring a version** is decomposed by the pipeline into one strict content write plus one field command per differing attribute. Each runs through its own handler and constraints, and fields that fail are skipped and listed in the result. A page restore never changes the page's folder; a name conflict keeps the current name.
-  - **Pruning:** versions older than `version_retention` (default 3 days) are pruned, never the current state. After a restore, age counts from the later of `created_at` and `restored_at`.
+  - **Pruning:** the hourly pruning job resolves the read-only instance `version_retention` policy (three days through v1) and prunes older versions while preserving the current state. After a restore, age counts from the later of `created_at` and `restored_at`.
   - **Not versioned:** comments and autosaves.
 
 ### AD-12 — Conflict scope: content is strict, fields are last-write-wins [ADOPTED]
@@ -245,6 +245,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
   - **Delivery:** after commit, `events` delivers each org event to that org's streams when the stream's actor can access the old or the new container.
   - **Streams follow access:** a stream rebuilds its Actor on every `access_changed` for its user, and at least every 60 s. A stream whose user lost access to the org gets `resync` and is closed. A stream whose session or token was revoked is closed outright.
   - **One stream per tab** for the current org. Reconnect resumes by `Last-Event-ID` while the event is still in the outbox; otherwise the server sends `resync`.
+  - **Built (BEN-58):** both databases keep up to 2,048 committed invalidations. `GET /api/v1/o/{org}/events` uses a browser session, polls every 600 ms and rechecks the session and access before delivery and at least every 20 seconds. The cursor records a sequence in each database. Either replay window expiring requests a resync. Per-user instance changes are filtered before delivery. A trashed scope can request a resync without exposing its identifier. Shutdown closes the streams before the server drains.
 
 ### AD-16 — Client data layer: rows plus id lists in TanStack Query, one command queue
 
@@ -266,12 +267,14 @@ Arrows are the only allowed import directions; an architecture test fails the bu
     - Off-screen keys are marked stale only.
   - **Browser storage:** the title index and query cache live in memory; IndexedDB holds only the command outbox. Sign-out clears both.
   - **Single path:** components never call `fetch`.
+  - **Built (FEN-89):** the client coalesces live events for about 150 ms and invalidates the affected TanStack Query rows and list families. The existing authorized query functions fetch and seed those rows. Resync and access changes refresh organization-scoped queries.
 
 ### AD-17 — The changed-item notice is decided in the client
 
 - **Binds:** editor, issue view; FR-66, UJ-2
 - **Prevents:** autosave overwriting newer content; lost local edits; notices caused by the tab's own writes
 - **Rule:** When an event for an open item carries a `content_revision` above the editor's base and an `origin_tab` other than this tab, the client shows the changed notice and pauses autosave. A `stale_revision` whose newer revision came from another tab takes the same path. Before reload, a tab with local changes sends `KeepAsVersion`. Every write carries the tab's `tab_id`.
+  - **Draft recovery (FEN-89):** if `KeepAsVersion` fails during Reload, the editor keeps the current draft and offers Retry. Once the keep succeeds, Reload shows the latest authorized content.
 
 ### AD-18 — Adapter contracts
 
@@ -418,8 +421,9 @@ Arrows are the only allowed import directions; an architecture test fails the bu
     - **Restore:** `history.RestoreItem` (`itemKind`, `itemId`, not the unit id). A trashed project answers to its workspace's admins, a trashed workspace to its organization's (AD-4: it resolves to nothing below the org). A project whose workspace is in the trash is refused (`parent_trashed`), and so is a workspace whose name a live one took (`name_taken`).
     - **Permanent delete:** `history.PurgeItem` (UserOnly) deletes the container and every row it holds, trashed ones included: links, versions, activity, settings and trash units. A test checks that no org-file column keeps one of its ids. After the commit, the grants on what was deleted are removed from `instance.db`.
     - **Org trash:** organizations use `org.TrashOrg` (Admin on the org), `org.RestoreOrg` and `org.PurgeOrg` (root; Purge is UserOnly) on `org_registry` (status, plus `trashed_by`, `trashed_label` and `trashed_at`, migration instance/0008). After the commit the org file moves to `data/trash/orgs/` and back, or is deleted. A move waits up to 10 s for open use. Startup `ReconcileTrash` finishes any file step that did not run. Backup reads a trashed org's file from the trash.
-    - **Audit and reads:** audit kinds are `container_trashed`, `_restored` and `_purged`, and `org_trashed`, `_restored` and `_purged`. Reads: `GET /api/v1/o/{org}/trash` (what the actor administers) and `GET /api/v1/trash/orgs` (root; others `not_found`). Restoring pages, folders and issues is not built yet. MCP offers none of these.
+    - **Audit and reads:** audit kinds are `container_trashed`, `_restored` and `_purged`, and `org_trashed`, `_restored` and `_purged`. Reads: `GET /api/v1/o/{org}/trash` (what the actor administers) and `GET /api/v1/trash/orgs` (root; others `not_found`). MCP offers none of these.
   - **Built (BEN-43):** sub-issues. `issue.parent_id` (migration 0016). Without `subIssues`, an issue with live sub-issues is refused `validation` `sub_issues`. `trash` stamps every live descendant into the unit; a non-Admin needs every descendant's `created_by` to be the actor (`forbidden` `sub_issues`), which is unit-tested because `history.TrashItem` is still Admin only. `detach` clears each direct sub-issue's parent in the same command; the kind returns them in `Trashed.Changed`, so they are in `Affects()` and the result's `detached`.
+  - **Built (BEN-56, FEN-87):** `GET /api/v1/o/{org}/w/{workspace}/trash`, `history.RestoreWorkspaceItem` and `history.PurgeWorkspaceItem` operate on page, folder and issue trash units. Workspace admins manage all units. Editors can see and restore units they trashed where they still have edit access. Both commands require a browser session. Purge records `item_purged` and preserves separately trashed descendants, reparenting pages and folders to Home and detaching issues when their parent is deleted.
 
 ### AD-29 — `links` owns the link table
 
@@ -442,6 +446,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
   - **Root-access audit** (AD-5) is not a sink write: it is a synchronous instance command, coalesced per (session or token, org, UTC day).
   - **Last-used timestamps** for tokens and sessions are best effort, at most once per minute each.
   - **Sign-in, sign-out and failed sign-in** are instance commands with an anonymous actor. They pass the rate limiter first, then `Dispatch`, and write their audit rows.
+  - **Built (BEN-57, FEN-88):** browser sessions for root can read `GET /api/v1/audit` (cursor pagination by descending insertion ID). The query projects display fields from the instance audit log and exposes no raw audit details.
 
 ### AD-31 — Sections are resolved only by `doc`
 

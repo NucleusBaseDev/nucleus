@@ -49,10 +49,6 @@ const (
 	ItemIssue = "issue"
 )
 
-// DefaultRetention is version_retention's default (AD-11): versions older
-// than this are pruned, except each item's newest.
-const DefaultRetention = 72 * time.Hour
-
 // MaxContentBytes caps a kept tree, as for page and description writes.
 const MaxContentBytes = 2 << 20
 
@@ -116,6 +112,7 @@ type Store interface {
 	// TrashedContainers lists the org's trashed projects and workspaces,
 	// newest trash first; projects inside a trashed workspace are left out.
 	TrashedContainers(ctx context.Context, orgID string) ([]TrashedContainer, error)
+	WorkspaceTrash(ctx context.Context, orgID, workspaceID string) ([]TrashedItem, error)
 	// ItemActivity lists one item's rows by (created_at, id) after the
 	// position, ascending (descending when newest), without the commands in
 	// exclude, at most limit.

@@ -79,6 +79,15 @@ test('level settings: KB switch, lock from above, templates', async ({ page, fre
   const list = await (await page.request.get(`${base}/api/v1/o/${org.orgId}/projects/${project.id}/issues`)).json()
   expect((list.statuses as { name: string }[]).map((s) => s.name)).toEqual(['Backlog', 'Ready', 'In progress', 'Review', 'Done'])
 
+  // The instance retention policy shows its effective value with no edit actions.
+  await page.getByTestId('settings-level').selectOption('instance:')
+  const retention = settingRow(page, 'version_retention')
+  await expect(retention.getByTestId('setting-version_retention')).toHaveText('3 days')
+  await expect(retention.getByRole('button')).toHaveCount(0)
+  await expect(
+    cmd(page.request, 'settings.Set', { level: 'instance', key: 'version_retention', value: 7 }, base),
+  ).rejects.toThrow(/read-only/)
+
   // A project level shows its own statuses, types and labels.
   await page.goto(`${base}/settings/level?org=${org.orgId}&level=project&id=${project.id}`)
   await expect(page.getByTestId('settings-level')).toHaveValue(`project:${project.id}`)

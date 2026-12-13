@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
@@ -252,8 +253,32 @@ func TestSettingsNeedAdmin(t *testing.T) {
 	if _, err := e.r.List(context.Background(), admin, settings.Scope{}); code(err) != pipeline.CodeNotFound {
 		t.Fatalf("org admin read instance settings: %v", err)
 	}
-	if l, err := e.r.List(context.Background(), root, settings.Scope{}); err != nil || !l.CanEdit || len(l.Settings) != 5 {
+	if l, err := e.r.List(context.Background(), root, settings.Scope{}); err != nil || !l.CanEdit || len(l.Settings) != 6 {
 		t.Fatalf("root instance list = %+v %v", l, err)
+	}
+}
+
+func TestVersionRetentionIsFixedAtInstance(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	policy, err := e.r.Resolve(ctx, settings.KeyVersionRetention, settings.Scope{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if retention, err := settings.VersionRetention(policy); err != nil || retention != 72*time.Hour || policy.Settable {
+		t.Fatalf("retention = %v, policy = %+v, error = %v", retention, policy, err)
+	}
+	if _, err := e.set(root, settings.LevelInstance, "", settings.KeyVersionRetention, 7); code(err) != pipeline.CodeValidation {
+		t.Fatalf("changing the fixed policy: %v", err)
+	}
+	l, err := e.r.List(ctx, root, settings.Scope{OrgID: e.org})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range l.Settings {
+		if s.Key == settings.KeyVersionRetention {
+			t.Fatal("instance policy appears in organization settings")
+		}
 	}
 }
 

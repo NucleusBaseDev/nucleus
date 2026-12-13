@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite"
 )
@@ -116,20 +115,18 @@ func TestServeRefusesShortEnvRootPassword(t *testing.T) {
 
 func TestVersionRetentionConfig(t *testing.T) {
 	t.Setenv("NUCLEUS_VERSION_RETENTION", "")
-	c, err := parseServe(nil, &bytes.Buffer{})
-	if err != nil || c.versionRetention != 72*time.Hour {
-		t.Fatalf("default = %v, %v", c.versionRetention, err)
+	if _, err := parseServe(nil, &bytes.Buffer{}); err != nil {
+		t.Fatalf("default: %v", err)
 	}
-	t.Setenv("NUCLEUS_VERSION_RETENTION", "24h")
-	if c, err = parseServe(nil, &bytes.Buffer{}); err != nil || c.versionRetention != 24*time.Hour {
-		t.Fatalf("env = %v, %v", c.versionRetention, err)
+	t.Setenv("NUCLEUS_VERSION_RETENTION", "72h")
+	if _, err := parseServe(nil, &bytes.Buffer{}); err != nil {
+		t.Fatalf("legacy environment: %v", err)
 	}
-	// The flag wins, even over an invalid environment value.
 	t.Setenv("NUCLEUS_VERSION_RETENTION", "abc")
-	if c, err = parseServe([]string{"--version-retention", "2h"}, &bytes.Buffer{}); err != nil || c.versionRetention != 2*time.Hour {
-		t.Fatalf("flag over env = %v, %v", c.versionRetention, err)
+	if _, err := parseServe([]string{"--version-retention", "72h"}, &bytes.Buffer{}); err != nil {
+		t.Fatalf("legacy flag over environment: %v", err)
 	}
-	for _, bad := range []string{"0", "-1h", "abc"} {
+	for _, bad := range []string{"0", "-1h", "24h", "168h", "abc"} {
 		if _, err := parseServe([]string{"--version-retention", bad}, &bytes.Buffer{}); err == nil {
 			t.Errorf("flag %q accepted", bad)
 		}

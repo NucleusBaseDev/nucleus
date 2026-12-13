@@ -119,7 +119,7 @@ export function docText(doc: Doc): string {
  * version number once acknowledged, `latestBy` who saved the newer one,
  * and `keepFailed` set when the server refused to keep it.
  */
-export type Stale = { latest: Doc; latestRevision: number; local: Doc; baseRevision?: number; kept?: number; latestBy?: string; keepFailed?: boolean; persisting?: boolean }
+export type Stale = { latest: Doc; latestRevision: number; local: Doc; clean?: boolean; baseRevision?: number; kept?: number; latestBy?: string; keepFailed?: boolean; persisting?: boolean }
 
 export type KbEvent =
   | { kind: 'rejected'; orgId: string; id: string; name: string; message: string; create: boolean }
@@ -162,6 +162,7 @@ export class KbData {
   /** Per page: the content_revision this tab's tree is based on (last acknowledged). */
   private acked = new Map<string, number>()
   private stale = new Map<string, Stale>()
+  private liveReads = new Set<string>()
   private editorSnapshots = new Map<string, () => Doc | undefined>()
   private saveErrors = new Map<string, string>()
   private savedAt = new Map<string, number>()
@@ -250,6 +251,7 @@ export class KbData {
         const switching = this.queue.switchSession()
         this.acked.clear()
         this.stale.clear()
+        this.liveReads.clear()
         this.editorSnapshots.clear()
         this.saveErrors.clear()
         this.savedAt.clear()
@@ -310,6 +312,7 @@ export class KbData {
     this.startRequest++
     this.userId = undefined
     this.session++
+    this.liveReads.clear()
     this.editorSnapshots.clear()
     const clearing = this.queue.clear()
     this.clearing = clearing
@@ -415,9 +418,30 @@ export class KbData {
           await this.createSettled(created.commandId)
         }
         const { content, ...meta } = await getPage(orgId, pageId, signal)
+        const live = this.liveReads.delete(pageId)
         this.setPageMeta(orgId, { ...meta })
         this.queue.reapply((e) => e.target === pageId && e.name !== 'kb.UpdatePageContent')
-        if (pending) return { content: pending, contentRevision: this.acked.get(pageId) ?? meta.contentRevision }
+        const held = this.qc.getQueryData<PageContent>(kbKeys.pageContent(orgId, pageId))
+        const base = this.acked.get(pageId)
+        const stale = this.stale.get(pageId)
+        if (stale) {
+          if (meta.contentRevision > stale.latestRevision) {
+            this.stale.set(pageId, { ...stale, latest: content as Doc, latestRevision: meta.contentRevision })
+            this.notify()
+          }
+          return held ?? { content: stale.local, contentRevision: stale.baseRevision ?? 0 }
+        }
+        // A write could have been queued or acknowledged during the read.
+        const local = this.pendingContent(pageId)
+        if (local) return { content: local, contentRevision: base ?? meta.contentRevision }
+        if (held && base !== undefined && meta.contentRevision < base) return held
+        if (held && base !== undefined && meta.contentRevision > base && live && this.editorSnapshots.has(pageId)) {
+          this.stale.set(pageId, { latest: content as Doc, latestRevision: meta.contentRevision, baseRevision: base, local: held.content, clean: true })
+          const draft = this.editorSnapshots.get(pageId)?.()
+          if (draft) this.updateStaleContent(orgId, pageId, draft)
+          this.notify()
+          return held
+        }
         if (!this.stale.has(pageId)) this.acked.set(pageId, meta.contentRevision)
         return { content: content as Doc, contentRevision: meta.contentRevision }
       },
@@ -453,18 +477,27 @@ export class KbData {
     return last
   }
 
+  /** Keep a live read from replacing a tree that is already open. */
+  markLiveRead(id: string) {
+    if (this.editorSnapshots.has(id)) this.liveReads.add(id)
+  }
+
   registerEditorSnapshot(pageId: string, read: () => Doc | undefined) {
     this.editorSnapshots.set(pageId, read)
-    return () => { if (this.editorSnapshots.get(pageId) === read) this.editorSnapshots.delete(pageId) }
+    return () => {
+      if (this.editorSnapshots.get(pageId) !== read) return
+      this.editorSnapshots.delete(pageId)
+      this.liveReads.delete(pageId)
+    }
   }
 
   updateStaleContent(orgId: string, pageId: string, content: Doc) {
     const stale = this.stale.get(pageId)
-    if (!stale) return
+    if (!stale || !stale.clean && JSON.stringify(stale.local) === JSON.stringify(content)) return
     const payload = { orgId, pageId, content }
     if (!this.queue.updateConflict('kb.UpdatePageContent', pageId, payload) &&
       !this.queue.restoreConflict({ orgId, name: 'kb.UpdatePageContent', target: pageId, payload, baseHint: stale.baseRevision }, stale.latest, stale.latestRevision)) return
-    this.stale.set(pageId, { ...stale, local: content, kept: undefined })
+    this.stale.set(pageId, { ...stale, local: content, clean: false, kept: undefined })
     this.notify()
   }
 
@@ -477,6 +510,8 @@ export class KbData {
     const stale = this.stale.get(pageId)
     const base = stale?.baseRevision ?? this.queue.find((e) => e.name === 'kb.UpdatePageContent' && e.target === pageId && e.state === 'conflict')?.baseHint
     if (!stale || base === undefined) return false
+    if (this.queue.find((e) => e.target === `keep:${pageId}` && e.state !== 'failed' && JSON.stringify(e.payload.content) === JSON.stringify(stale.local))) return true
+    this.stale.set(pageId, { ...stale, keepFailed: false })
     this.history.keepAsVersion(orgId, 'page', pageId, base, stale.local)
     return true
   }

@@ -22,6 +22,7 @@ import { useEditMode } from '../edit/useEditMode'
 import { HistoryPanel, VersionControls } from '../history/HistoryPanel'
 import { inSidePanel, useOpenVersion, useVersioning, type Versioning } from '../history/useVersioning'
 import { VersionPreview } from '../history/VersionPreview'
+import { useSafeReload } from '../history/useSafeReload'
 import { BacklinksPanel } from '../links/BacklinksPanel'
 import { useEditorFilesFor } from '../files/editorFiles'
 import { useEditorLinksFor } from '../links/editorLinks'
@@ -137,6 +138,7 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
     latest.current = read
     if (kb.staleOf(pageId)) {
       pending.current = null
+      clearTimeout(timer.current)
       kb.updateStaleContent(orgId, pageId, read())
       return
     }
@@ -145,6 +147,15 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
     clearTimeout(timer.current)
     timer.current = setTimeout(() => flush(), AUTOSAVE_MS)
   }
+
+  const reload = useSafeReload(stale, kb.queue.storageFailed, () => kb.keepStale(orgId, pageId), () => {
+    clearTimeout(timer.current)
+    pending.current = null
+    latest.current = null
+    setDirty(false)
+    kb.reloadStale(orgId, pageId)
+    setEditorKey((k) => k + 1)
+  })
 
   if (content.isPending) return <BrandedLoader />
   if (content.isError) {
@@ -161,16 +172,7 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
   // By path, so folders of the same name read apart; undefined for one that is gone.
   const folderName = (id: string) => (!model ? '…' : id === model.homeId ? 'Home' : model.folders.has(id) ? model.path(id).join(' / ') : undefined)
 
-  const reload = () => {
-    if (kb.queue.storageFailed || stale?.persisting) return
-    if (!stale?.kept && !window.confirm('Your latest edits have not been kept as a version. Reload and discard them?')) return
-    clearTimeout(timer.current)
-    pending.current = null
-    latest.current = null
-    setDirty(false)
-    kb.reloadStale(orgId, pageId)
-    setEditorKey((k) => k + 1)
-  }
+
   const copyText = async () => {
     const doc = latest.current?.() ?? stale?.local ?? content.data.content
     try {
@@ -196,7 +198,7 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
   )
   const actions = (
     <div className="item-actions">
-      <SaveStatus pageId={pageId} dirty={dirty} stale={!!stale} updatedAt={meta?.updatedAt} v={v} />
+      <SaveStatus pageId={pageId} dirty={dirty} stale={!!stale && !stale.clean} updatedAt={meta?.updatedAt} v={v} />
       {canEdit && <EditButton edit={edit} />}
       <VersionControls v={controls} disabled={!!stale} />
     </div>
@@ -230,16 +232,16 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
               <span>
                 This page changed. {stale.latestBy ?? 'Someone'} saved a newer version.
                 {stale.persisting && ' Your edits are waiting for browser storage; try again above before reloading.'}
-                {stale.keepFailed && ' Your edits could not be kept as a version: copy them before you reload.'}
+                {stale.keepFailed && ' Your edits could not be kept as a version. Your draft is still here.'}
               </span>
               <span className="notice-actions">
-                <button type="button" className="btn-small-primary" onClick={reload} disabled={stale.persisting || kb.queue.storageFailed}>
-                  Reload
+                <button type="button" className="btn-small-primary" onClick={reload.request} disabled={reload.waiting || stale.persisting || kb.queue.storageFailed}>
+                  {reload.waiting ? 'Saving…' : stale.keepFailed ? 'Retry' : 'Reload'}
                 </button>
                 <button type="button" className="btn-ghost btn-small" onClick={() => void copyText()}>
                   Copy my text
                 </button>
-                <button type="button" className="btn-ghost btn-small" disabled={stale.persisting || kb.queue.storageFailed} onClick={() => {
+                <button type="button" className="btn-ghost btn-small" disabled={stale.clean || reload.waiting || stale.persisting || kb.queue.storageFailed} onClick={() => {
                   flush()
                   if (!kb.keepStale(orgId, pageId)) announce('The original revision is unavailable. Copy your text to preserve it.', 'assertive')
                 }}>Keep latest edits as a version</button>

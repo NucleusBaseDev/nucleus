@@ -10,7 +10,7 @@ import { signOut, useOrgs, useSession } from '../../data/queries'
 import { useActiveTokenCount } from '../../data/tokens'
 import { announce } from '../../ui/announce'
 import { requestHeadingFocus } from '../../ui/focus'
-import { CheckIcon, ChevronDownIcon, ChevronRightIcon, KeyIcon, MoonIcon, MoreIcon, PlusIcon, SignOutIcon, SunIcon } from '../../ui/icons'
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, KeyIcon, MoonIcon, MoreIcon, PlusIcon, SignOutIcon, SunIcon, TrashIcon } from '../../ui/icons'
 import { Lockup } from '../../ui/Logo'
 import { readThemeChoice, resolveTheme, setThemeChoice } from '../../ui/theme'
 import { ActivityNav } from '../activity/ActivityNav'
@@ -26,6 +26,7 @@ import { updateTreeUi, useTreeUi } from './treeUi'
 /** The floating rail (DESIGN Frame & navigation): left-aligned lockup, org dropdown below it, workspace card, Knowledge with the tree, footer. */
 export function KbRail() {
   const { orgId, org, ws } = useKbContext()
+  const root = useSession().data?.user?.root
   const scope = { workspaceId: ws.id, kbId: ws.kbId }
   // Knowledge shows only to those who may read it (a project-only grant does not reach it).
   const canRead = useCan(orgId, scope, 'read_only')
@@ -83,6 +84,12 @@ export function KbRail() {
       <SearchNav />
 
       <ActivityNav />
+
+      {root && (
+        <div className="nav-row">
+          <Link className="nav-item" to="/audit" search={{ org: orgId }} onClick={requestHeadingFocus}>Audit log</Link>
+        </div>
+      )}
 
       {canRead && <section className="kb-section" aria-label="Knowledge">
         <div className="kb-head">
@@ -316,6 +323,8 @@ function RailFooter() {
   const prefix = useCurrentPrefix()
   const project = prefix ? projects.find((p) => p.workspaceId === ws.id && p.keyPrefix === prefix) : undefined
   const reads = (scope: Parameters<typeof roleFor>[1]) => !!user?.root || (!!access.data && atLeast(roleFor(access.data, scope), 'read_only'))
+  const canOpenTrash = !!user?.root || atLeast(roleFor(access.data, { workspaceId: ws.id, kbId: ws.kbId }), 'editor') ||
+    projects.some((p) => p.workspaceId === ws.id && atLeast(roleFor(access.data, { projectId: p.id }), 'editor'))
   const readsOrg = reads({})
   const readsWs = reads({ workspaceId: ws.id })
   const readsProject = !!project && reads({ workspaceId: ws.id, projectId: project.id })
@@ -337,6 +346,12 @@ function RailFooter() {
   }
   return (
     <div className="rail-foot">
+      {canOpenTrash && (
+        <Link className="icon-btn" to="/o/$orgId/w/$wsId/trash" params={{ orgId, wsId: ws.id }}
+          aria-label="Workspace trash" title="Workspace trash" onClick={requestHeadingFocus}>
+          <TrashIcon size={16} />
+        </Link>
+      )}
       <button
         type="button"
         className="icon-btn"

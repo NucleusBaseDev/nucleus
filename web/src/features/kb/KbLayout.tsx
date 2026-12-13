@@ -1,6 +1,7 @@
 import { Navigate, useRouterState } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useKb, useKbTree, usePageMeta } from '../../data/kbHooks'
+import { useLiveUpdates } from '../../data/live'
 import { useOrg, useSession } from '../../data/queries'
 import { AppFrame } from '../../ui/AppFrame'
 import { BrandedLoader } from '../../ui/BrandedLoader'
@@ -33,6 +34,7 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
   const org = useOrg(orgId)
   const userId = useSession().data?.user?.id
   const kb = useKb()
+  useLiveUpdates(kb, userId && org.isSuccess ? orgId : undefined)
   useEffect(() => {
     if (userId) void kb.start(userId)
   }, [kb, userId])
@@ -56,7 +58,7 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
   const ctx = useMemo(() => (org.data && ws ? { orgId, org: org.data, ws } : null), [orgId, org.data, ws])
 
   if (org.isPending) return <BrandedLoader />
-  if (pathname.endsWith('/today') && routeWs && !org.data?.workspaces.some((w) => w.id === routeWs)) {
+  if ((pathname.endsWith('/today') || pathname.endsWith('/trash')) && routeWs && !org.data?.workspaces.some((w) => w.id === routeWs)) {
     return <div className="kb-state" data-testid="route">Not found or no access.</div>
   }
   if (!ctx) {

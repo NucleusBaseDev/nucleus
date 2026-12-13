@@ -224,6 +224,30 @@ HTML code remains a code block. Uploaded files read back as
 `![alt](nucleus://file/<id>)` (images) and `:::attachment{id=<id>}` then
 `:::` (attachments); keep those lines when writing content back.
 
+### History, trash and live updates
+
+Page and issue history keeps versions for three days through v1. Root can see
+the policy in **Settings › Instance › General**. An hourly job prunes expired
+versions while preserving current content. If a startup configuration still
+includes `--version-retention` or `NUCLEUS_VERSION_RETENTION`, use `72h`
+or remove the override before upgrading.
+
+Open **Workspace trash** from the navigation footer to recover pages,
+folders and issues. Workspace admins can permanently delete items after
+confirming the name. Editors can restore their own deletions where they
+still have edit access. A restored page or folder returns to Home if its
+original folder has been deleted. Items in trash stay there until restored
+or permanently deleted.
+
+Other tabs and agents' edits refresh open views. An open editor shows a
+Reload action when its content changes elsewhere. Reload saves any local
+draft as a version before opening the newer content. If the version save
+fails, the editor keeps the draft open with a Retry action.
+
+Root can open **Audit log** from main navigation to review instance-wide
+security and administration events. The log includes sign-ins, token and
+role changes, root organization access, and permanent deletions.
+
 ### Files
 
 Images and attachments are uploaded into a page or an issue (the editor's

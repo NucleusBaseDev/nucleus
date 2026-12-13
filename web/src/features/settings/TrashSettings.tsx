@@ -49,7 +49,7 @@ function errorCopy(err: unknown): string {
   return 'Couldn’t do that. Try again.'
 }
 
-function Confirm({
+export function Confirm({
   title,
   testId,
   action,

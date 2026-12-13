@@ -241,6 +241,8 @@ type Store interface {
 	// TrashedOrgs lists the organizations in the instance trash, newest
 	// trash first.
 	TrashedOrgs(ctx context.Context) ([]TrashedOrg, error)
+	// AuditEvents returns recorded events newest first, before the given ID (zero starts the log).
+	AuditEvents(ctx context.Context, before int64, limit int) ([]AuditEvent, error)
 	// OrgFile reads an org's row and workspaces from its file.
 	OrgFile(ctx context.Context, id string) (Org, []Workspace, bool, error)
 	// Token reads the access token with this hash, joined with its user,

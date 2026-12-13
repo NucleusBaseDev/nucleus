@@ -61,6 +61,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span className="account-name" data-testid="account-name">
                   @{user.username}
                 </span>
+                {user.root && <Link to="/audit" search={{}} className="btn-ghost">Audit log</Link>}
                 <Link to="/settings/accessibility" search={{}} className="btn-ghost">Accessibility</Link>
                 <Link to="/settings/password" search={{}} className="btn-ghost">Password</Link>
                 <button type="button" className="btn-ghost" onClick={onSignOut} aria-describedby={signOutError ? 'sign-out-error' : undefined}>

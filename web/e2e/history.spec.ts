@@ -41,6 +41,30 @@ async function setContent(page: Page, org: Org, pageId: string, doc: Doc) {
 }
 
 test.describe('basic versions', () => {
+  test('a live change holds the open page and Retry keeps the draft before Reload', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const pid = await createPage(page.request, org, { doc: para('held copy') })
+    await openPage(page, org, pid)
+    await enterEdit(page)
+    await setContent(page, org, pid, para('newer copy'))
+    const notice = page.getByTestId('stale-notice')
+    await expect(notice).toContainText('This page changed.')
+    await expect(page.getByTestId('editor')).toContainText('held copy')
+    await page.route('**/api/v1/cmd/history.KeepAsVersion', (route) =>
+      route.fulfill({ status: 400, json: { code: 'validation', message: 'Try again' } }))
+    await page.getByTestId('editor').click()
+    await page.keyboard.press('ControlOrMeta+End')
+    await page.keyboard.type(' my draft')
+    await notice.getByRole('button', { name: 'Reload' }).click()
+    await expect(notice.getByRole('button', { name: 'Retry' })).toBeVisible()
+    await expect(page.getByTestId('editor')).toContainText('my draft')
+    await page.unroute('**/api/v1/cmd/history.KeepAsVersion')
+    await notice.getByRole('button', { name: 'Retry' }).click()
+    await expect(page.getByTestId('kept-notice')).toContainText('Your edits were kept as version')
+    await expect(page.getByTestId('editor')).toContainText('newer copy')
+    expect(text((await readPage(page.request, org, pid)).content)).toBe('newer copy')
+  })
+
   test('an open history refreshes external versions without changing the selection', async ({ page }) => {
     const org = await firstOrg(page.request)
     const pid = await createPage(page.request, org, { doc: para('first') })
@@ -223,6 +247,8 @@ test.describe('basic versions', () => {
     const pid = await createPage(page.request, org, { doc: para('shared') })
     await openPage(page, org, pid)
     const other = await context.newPage()
+    // Exercise a stale server write without a notice arriving first.
+    await other.addInitScript(() => Object.defineProperty(globalThis, 'EventSource', { value: undefined }))
     await openPage(other, org, pid)
     await enterEdit(page)
     await enterEdit(other)

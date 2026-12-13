@@ -69,12 +69,12 @@ Content fills the screen, no margin (FR-80). **Header** on every screen with the
 | Workspace activity | Rail → Activity; phone avatar sheet | FR-70 | UJ-2 | DESIGN spine-only (D12) |
 | History (versions) | Page / issue "History" | FR-66, FR-67, FR-68 | UJ-2 (edge) | DESIGN spine-only (D12) |
 | Changed-item notice | Open page/issue changed elsewhere | FR-66, NFR-7 | UJ-2 (edge) | DESIGN spine-only (D12) |
-| Trash | Rail footer; phone avatar sheet | FR-20, FR-21, FR-69 | — (gap G3) | DESIGN spine-only (D12) |
+| Trash | Rail footer; footer of the phone navigation sheet | FR-20, FR-21, FR-69 | — (gap G3) | DESIGN spine-only (D12) |
 | Level settings (General, Statuses, Issue types & labels, Theme, Members, Danger zone) | Rail footer → Settings; phone avatar sheet | FR-14..19, FR-44, FR-45, FR-72..75, FR-10 | UJ-3 (Members) | `mockups/key-settings.html` §1–4b |
 | Instance settings › Users (root) | Instance settings; no-organization state → **Manage users** | FR-4, FR-8, FR-9, FR-12 | UJ-3 | `mockups/key-settings.html` §6 |
 | Account admin for org/workspace/project admins | Not decided (E2) | FR-8, FR-9, FR-11 | UJ-3 | — |
 | Avatar menu (desktop) / avatar sheet (phone) | Rail footer avatar / phone header avatar | FR-9, FR-56, FR-76, FR-77, FR-7, FR-55 | UJ-2 (token) | `mockups/key-settings.html` §5; `mockups/key-today.html` §5, `mockups/key-issue.html` §4 |
-| Audit log | Not decided (E2) | FR-71 | — (gap G3) | — |
+| Audit log | Root-only entry in main navigation, including the phone navigation sheet. The signed-in shell carries the link when there is no accessible organization. | FR-71 | — (gap G3) | DESIGN Audit log |
 | Backup status / failed-backup notice | Not decided (E3) | FR-83 | — (gap G3) | — |
 | Shortcut list | `?` or palette | FR-55 | — | DESIGN spine-only (D12) |
 
@@ -319,7 +319,7 @@ Decorative glyphs get `aria-hidden`. Icon-only controls carry these names:
 | Permission denied | Deep link to inaccessible item | Empty state with drafted copy; never reveals the item's title. Read-only role: content readable, edit affordances absent rather than disabled [ASSUMPTION, E9]. |
 | Locked setting | Settings | Grayed + lock + source; focusable but read-only; its accessible description and tooltip name the locking level. |
 | Reconnecting | Global | Slim "Reconnecting…" banner at the top of the content box while the live connection is down; disappears on reconnect, announcing "Connected" once. Timing and handling of edits typed while disconnected are open (E10). Never an error toast. |
-| Changed item | Open page / issue | Slim notice: "This page changed…" + Reload. Changed content does not appear until reload; autosave never overwrites newer content; local edits kept as a version before reload (FR-66). |
+| Changed item | Open page / issue | Slim notice: "This page changed…" + Reload. Changed content does not appear until reload; autosave never overwrites newer content; local edits kept as a version before reload (FR-66). If saving the version fails, keep the editor and draft open, announce the error and offer Retry. |
 | Stale agent write | (agent side) | No UI; agent retries (FR-60). |
 | Undo | After a user action | Toast with **Undo** and **Dismiss (×)**. **No timer:** it stays until dismissed or until the view changes. The toast is a polite `role="status"` live region and **never moves focus**. **Keyboard route:** `⌘Z` / `Ctrl+Z` outside a text field triggers Undo; `F6` (or the palette command "Undo last action") moves focus to the toast, where Tab moves between Undo and Dismiss. `Esc` dismisses the toast and returns focus to where it was before `F6`. After Undo, "{Verb} undone" is announced and focus returns to the affected row or card. Undo reverts the **single most recent action**; a new action replaces the toast [ASSUMPTION]. Which actions get a toast is not enumerated (E11). |
 | Completion | Status → done category | Calm celebration on the row/card: the status icon fills, a brief `glow-special.pulse` (DESIGN `components.glow-special`) and faint accent tint, then it settles to the glowing done tick; "Done" is announced with the status change. Duration and reduce-motion: Motion. |
@@ -495,6 +495,8 @@ Failure: Arjun lacks the create-organization permission → the org menu shows n
 - Level picker and the four setting states (own, inherited, locked, overridden): Component Patterns → Settings level picker and Setting row.
 - Sections (project level): General · Statuses · Issue types & labels · Theme · Members · Danger zone. Other levels' section lists are not mocked (E15).
 - Personal settings (password, access tokens, appearance, safe mode, single-key shortcuts) live only under the avatar menu (phone: avatar sheet).
+- **Instance settings › General** shows Version retention as a read-only policy. The value comes from the instance settings response and is fixed at three days through v1 (FR-68). Older versions are pruned automatically.
+- **Audit log** is available to root from main navigation and is instance-wide. Show newest events first with time, actor, event and available target context. Offer a way to load older events and present empty, loading, error and access-denied states.
 - **Instance settings › Users** (root; `mockups/key-settings.html` §6): list of every account with **Add user** (username + initial password, FR-8), row actions **Reset password** and **Deactivate** (FR-9; both confirm [ASSUMPTION]). A new account shows "No access yet" until a role is granted. The list is shown **as root sees it**: root's own row is visible **only to root**, labelled **"root · You"**, with no row actions; root never appears in organization member lists, assignee pickers or sharing UI (FR-12). Reachable before any organization exists (FR-4) from Instance settings or the no-org **Manage users** button. Instance section list (General · Users · Organizations · Theme) is [ASSUMPTION] (E15).
 
 ## Theming
@@ -571,7 +573,7 @@ Not deltas: the bottom tab bar and the phone avatar sheet are compatible refinem
 
 | ID | Question |
 |---|---|
-| E2 | Where non-root admins create/reset/deactivate users within their scope; where root views the audit log. (Root manages users in Instance settings › Users.) |
+| E2 | Where non-root admins create/reset/deactivate users within their scope. Root manages users in Instance settings › Users and opens the audit log from main navigation. |
 | E3 | Where failed backups are shown to root (FR-83). |
 | E4 | Shortcut for expand/contract content box. |
 | E6 | Loader delay threshold for in-app loads (post sign-in and wizard steps are decided). |

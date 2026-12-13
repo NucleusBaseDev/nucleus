@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 	"uuid"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -282,6 +283,7 @@ func newFixture(t *testing.T) *fixture {
 	up := files.NewUploader(fs, fs, settings.NewCascadeReader(sqlite.NewSettingsStore(m)))
 	h := httpadapter.New(httpadapter.Config{
 		Logger: log, Dispatcher: d, Org: orgR, KB: kbr, Issues: isr, Links: lr, Search: sr, History: hr,
+		Events:   sqlite.NewEventStore(m),
 		Settings: settings.NewReader(sqlite.NewSettingsStore(m)), Cascade: settings.NewCascadeReader(sqlite.NewSettingsStore(m)),
 		Files: files.NewReader(fs), Uploader: up,
 		MCP: mcpadapter.New(mcpadapter.Config{
@@ -402,6 +404,28 @@ func (f *fixture) get(a *actor, path string) (int, []byte) {
 	f.t.Helper()
 	req, _ := nethttp.NewRequest("GET", f.ts.URL+path, nil)
 	return f.send(a, req)
+}
+
+// getStream checks the permission at connection time. The stream's
+// delivery and revocation rules are covered by the HTTP live-event tests.
+func (f *fixture) getStream(a *actor, path string) (int, []byte) {
+	f.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, err := nethttp.NewRequestWithContext(ctx, "GET", f.ts.URL+path, nil)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	res, err := a.http.Do(req)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode == nethttp.StatusOK {
+		return res.StatusCode, nil
+	}
+	body, _ := io.ReadAll(res.Body)
+	return res.StatusCode, body
 }
 
 func (f *fixture) send(a *actor, req *nethttp.Request) (int, []byte) {
@@ -571,7 +595,26 @@ func orgPayload(f *fixture, more map[string]any) map[string]any {
 }
 
 func commandCases() map[string]cmdCase {
+	// Root trashed this page. Only a workspace admin can act on another
+	// user's deletion, even when the caller administers the KB.
+	workspaceTrash := cmdCase{on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+		p := orgPayload(f, map[string]any{"itemKind": "page", "itemId": f.newPage()})
+		var t history.Trashed
+		_ = json.Unmarshal(f.root(history.CmdTrashItem, p), &t)
+		p["workspaceId"], p["trashUnitId"] = f.ws, t.TrashUnitID
+		return p
+	}, expect: func(a *actor) outcome {
+		if a.roleOn(onWorkspace) >= access.RoleAdmin {
+			return allowed
+		}
+		if a.visible(onKB) {
+			return forbidden
+		}
+		return notFound
+	}}
 	return map[string]cmdCase{
+		history.CmdRestoreWorkspaceItem: workspaceTrash,
+		history.CmdPurgeWorkspaceItem:   workspaceTrash,
 		// Public and server-only commands: no role decides them.
 		org.CmdSignIn:              {skip: "public: every actor signs in above"},
 		org.CmdSetupRoot:           {skip: "public, once: the setup token is spent"},
@@ -891,7 +934,8 @@ type readCase struct {
 	on   level
 	path func(f *fixture) string
 	// min is the role the read needs; Read-only when unset.
-	min access.Role
+	min    access.Role
+	stream bool
 }
 
 func readCases() map[string]readCase {
@@ -910,6 +954,7 @@ func readCases() map[string]readCase {
 		"/api/v1/settings":                              {on: onWorkspace, path: o("/api/v1/settings?orgId={orgId}&workspaceId={wsId}")},
 		"/api/v1/tokens":                                {on: onSelf, path: o("/api/v1/tokens")},
 		"/api/v1/users":                                 {on: onAccounts, path: o("/api/v1/users"), min: access.RoleAdmin},
+		"/api/v1/audit":                                 {on: onInstance, path: o("/api/v1/audit")},
 		"/api/v1/orgs/{orgId}":                          {on: onOrgVisible, path: o("/api/v1/orgs/{orgId}")},
 		"/api/v1/orgs/{orgId}/access":                   {on: onOrgVisible, path: o("/api/v1/orgs/{orgId}/access")},
 		"/api/v1/orgs/{orgId}/members":                  {on: onKB, path: func(f *fixture) string { return "/api/v1/orgs/" + f.org + "/members?kind=kb&id=" + f.kbID }},
@@ -924,6 +969,7 @@ func readCases() map[string]readCase {
 		"/api/v1/o/{orgId}/issues/{issueId}/links":      {on: onProject, path: o("/api/v1/o/{orgId}/issues/{issueId}/links")},
 		"/api/v1/o/{orgId}/issues/{issueId}/timeline":   {on: onProject, path: o("/api/v1/o/{orgId}/issues/{issueId}/timeline")},
 		"/api/v1/o/{orgId}/attributes":                  {on: onWorkspaceVisible, path: o("/api/v1/o/{orgId}/attributes?workspaceId={wsId}")},
+		"/api/v1/o/{orgId}/events":                      {on: onOrgVisible, path: o("/api/v1/o/{orgId}/events"), stream: true},
 		"/api/v1/o/{orgId}/titles":                      {on: onOrgVisible, path: o("/api/v1/o/{orgId}/titles")},
 		// Lists only what the actor can read.
 		"/api/v1/o/{orgId}/search":               {on: onOrgVisible, path: o("/api/v1/o/{orgId}/search?q=quokkapage")},
@@ -936,6 +982,7 @@ func readCases() map[string]readCase {
 			return "/api/v1/o/" + f.org + "/issues/" + f.issue + "/versions/" + uuid.NewV7().String()
 		}},
 		"/api/v1/o/{orgId}/w/{wsId}/activity": {on: onWorkspaceVisible, path: o("/api/v1/o/{orgId}/w/{wsId}/activity")},
+		"/api/v1/o/{orgId}/w/{wsId}/trash":    {on: onWorkspaceVisible, path: o("/api/v1/o/{orgId}/w/{wsId}/trash")},
 		// Each lists only what the actor administers.
 		"/api/v1/o/{orgId}/trash": {on: onOrgVisible, path: o("/api/v1/o/{orgId}/trash")},
 		"/api/v1/trash/orgs":      {on: onInstance, path: o("/api/v1/trash/orgs")},
@@ -1266,7 +1313,15 @@ func TestPermissionMatrix(t *testing.T) {
 			f.check(t, "POST "+name, a, want, got, msg)
 		}
 		for pattern, r := range reads {
-			got, msg := gotHTTP(f.get(a, r.path(f)))
+			path := r.path(f)
+			var status int
+			var body []byte
+			if r.stream {
+				status, body = f.getStream(a, path)
+			} else {
+				status, body = f.get(a, path)
+			}
+			got, msg := gotHTTP(status, body)
 			need := r.min
 			if need == access.RoleNone {
 				need = access.RoleReadOnly

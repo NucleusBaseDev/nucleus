@@ -89,3 +89,35 @@ export async function purgeOrg(qc: QueryClient, orgId: string) {
   await command('org.PurgeOrg', { orgId })
   await refresh(qc, orgId)
 }
+
+export type TrashedItem = {
+  trashUnitId: string
+  itemKind: 'folder' | 'page' | 'issue'
+  itemId: string
+  name: string
+  location: string
+  parentTrashed: boolean
+  actorLabel: string
+  trashedAt: string
+  canPurge: boolean
+}
+
+export function useWorkspaceTrash(orgId: string, workspaceId: string) {
+  const path = `/api/v1/o/${encodeURIComponent(orgId)}/w/${encodeURIComponent(workspaceId)}/trash`
+  return useQuery({
+    queryKey: [...trashKeys.org(orgId), workspaceId],
+    queryFn: ({ signal }) => getJSON<{ items: TrashedItem[] }>(path, signal).then((r) => r.items),
+    staleTime: 0,
+  })
+}
+
+/** Bind the action to the exact deletion displayed, including after a refetch. */
+export async function changeTrashedItem(
+  qc: QueryClient, orgId: string, workspaceId: string, item: TrashedItem, action: 'restore' | 'purge',
+) {
+  const { itemId, itemKind, trashUnitId } = item
+  const name = action === 'restore' ? 'history.RestoreWorkspaceItem' : 'history.PurgeWorkspaceItem'
+  const { result } = await command<{ location?: string }>(name, { orgId, workspaceId, itemId, itemKind, trashUnitId })
+  await refresh(qc, orgId)
+  return result.location
+}

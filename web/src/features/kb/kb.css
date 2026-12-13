@@ -534,7 +534,6 @@
   border-top: 1px solid var(--hairline);
   display: flex;
   gap: 5px;
-  justify-content: space-between;
   margin-top: auto;
   padding: 10px 2px 0;
 }
@@ -550,6 +549,7 @@
   font-size: 12px;
   font-weight: 700;
   height: 32px;
+  margin-inline-start: auto;
   place-items: center;
   position: relative;
   width: 32px;

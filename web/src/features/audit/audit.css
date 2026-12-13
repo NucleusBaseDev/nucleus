@@ -1,0 +1,43 @@
+.audit-row {
+  align-items: baseline;
+  border-top: 1px solid var(--hairline);
+  color: var(--ink-2);
+  display: grid;
+  font-size: var(--type-ui-size);
+  gap: var(--spacing-1) var(--spacing-4);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 20%) auto;
+  line-height: var(--type-ui-line);
+  overflow-wrap: anywhere;
+  padding: var(--spacing-3) 0;
+}
+
+.audit-row strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.audit-row time,
+.audit-context,
+.audit-pages {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+.audit-context {
+  margin-top: var(--spacing-1);
+}
+
+.audit-pages {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-3);
+  justify-content: center;
+  margin-top: var(--spacing-4);
+}
+
+@media (width < 600px) {
+  .audit-row {
+    grid-template-columns: 1fr;
+  }
+}

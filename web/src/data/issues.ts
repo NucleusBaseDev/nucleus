@@ -179,7 +179,7 @@ export type IssuesEvent =
   | { kind: 'rejected'; orgId: string; id: string; title: string; message: string; create: boolean; field?: IssueField; attribute?: string }
 
 /** A description write refused as stale: autosave is paused until Reload; the local tree is kept as a version (see kb Stale). */
-export type StaleDescription = { latest: Doc; latestRevision: number; local: Doc; baseRevision?: number; kept?: number; latestBy?: string; keepFailed?: boolean; persisting?: boolean }
+export type StaleDescription = { latest: Doc; latestRevision: number; local: Doc; clean?: boolean; baseRevision?: number; kept?: number; latestBy?: string; keepFailed?: boolean; persisting?: boolean }
 
 /** Conflicts of issue descriptions share the outbox's conflict store under this prefix. */
 export const ISSUE_CONFLICT = 'issue:'
@@ -208,6 +208,7 @@ export class IssuesData {
   private readonly outbox: Outbox
   private acked = new Map<string, number>()
   private stale = new Map<string, StaleDescription>()
+  private liveReads = new Set<string>()
   private editorSnapshots = new Map<string, () => Doc | undefined>()
   private saveErrors = new Map<string, string>()
   private savedAt = new Map<string, number>()
@@ -291,6 +292,7 @@ export class IssuesData {
   clear() {
     this.userId = undefined
     this.session++
+    this.liveReads.clear()
     this.editorSnapshots.clear()
     this.acked.clear()
     this.stale.clear()
@@ -540,15 +542,33 @@ export class IssuesData {
         await Promise.race([this.queue.loaded, new Promise((r) => setTimeout(r, 3000))])
         const v = await getIssueByKey(orgId, key, signal)
         const { description, ...row } = v.issue
+        const live = this.liveReads.delete(row.id)
         this.setProject(orgId, { ...v.project, statuses: v.statuses, types: v.types, labels: v.labels, members: v.members, attributes: v.attributes })
         this.setIssue(orgId, { ...row })
         this.queue.reapply((e) => e.target === row.id && e.name !== 'issues.UpdateDescription')
         const pending = this.pendingDescription(row.id)
         const detailKey = issuesKeys.issueDetail(orgId, row.id)
-        if (pending) {
+        const held = this.qc.getQueryData<IssueDetail>(detailKey)
+        const base = this.acked.get(row.id)
+        const stale = this.stale.get(row.id)
+        if (stale) {
+          if (row.contentRevision > stale.latestRevision) {
+            this.stale.set(row.id, { ...stale, latest: description as Doc, latestRevision: row.contentRevision })
+            this.notify()
+          }
+          if (!held) this.qc.setQueryData<IssueDetail>(detailKey, { description: stale.local, contentRevision: stale.baseRevision ?? 0 })
+        } else if (pending) {
           this.qc.setQueryData<IssueDetail>(detailKey, { description: pending, contentRevision: this.acked.get(row.id) ?? row.contentRevision })
         } else {
-          this.readDescription(row.id, detailKey, { description: description as Doc, contentRevision: row.contentRevision })
+          if (held && base !== undefined && row.contentRevision > base && live && this.editorSnapshots.has(row.id)) {
+            this.incoming.delete(row.id)
+            this.stale.set(row.id, { latest: description as Doc, latestRevision: row.contentRevision, baseRevision: base, local: held.description, clean: true })
+            const draft = this.editorSnapshots.get(row.id)?.()
+            if (draft) this.updateStaleDescription(orgId, row.id, draft)
+            this.notify()
+          } else {
+            this.readDescription(row.id, detailKey, { description: description as Doc, contentRevision: row.contentRevision })
+          }
         }
         return { id: row.id, projectId: row.projectId, parent: v.parent ?? null, subIssues: v.subIssues ?? [] }
       },
@@ -611,18 +631,27 @@ export class IssuesData {
     return last
   }
 
+  /** Keep a live read from replacing a tree that is already open. */
+  markLiveRead(id: string) {
+    if (this.editorSnapshots.has(id)) this.liveReads.add(id)
+  }
+
   registerEditorSnapshot(issueId: string, read: () => Doc | undefined) {
     this.editorSnapshots.set(issueId, read)
-    return () => { if (this.editorSnapshots.get(issueId) === read) this.editorSnapshots.delete(issueId) }
+    return () => {
+      if (this.editorSnapshots.get(issueId) !== read) return
+      this.editorSnapshots.delete(issueId)
+      this.liveReads.delete(issueId)
+    }
   }
 
   updateStaleDescription(orgId: string, issueId: string, content: Doc) {
     const stale = this.stale.get(issueId)
-    if (!stale) return
+    if (!stale || !stale.clean && JSON.stringify(stale.local) === JSON.stringify(content)) return
     const payload = { orgId, issueId, content }
     if (!this.queue.updateConflict('issues.UpdateDescription', issueId, payload) &&
       !this.queue.restoreConflict({ orgId, name: 'issues.UpdateDescription', target: issueId, payload, baseHint: stale.baseRevision }, stale.latest, stale.latestRevision)) return
-    this.stale.set(issueId, { ...stale, local: content, kept: undefined })
+    this.stale.set(issueId, { ...stale, local: content, clean: false, kept: undefined })
     this.notify()
   }
 
@@ -635,6 +664,8 @@ export class IssuesData {
     const stale = this.stale.get(issueId)
     const base = stale?.baseRevision ?? this.queue.find((e) => e.name === 'issues.UpdateDescription' && e.target === issueId && e.state === 'conflict')?.baseHint
     if (!stale || base === undefined || !this.history) return false
+    if (this.queue.find((e) => e.target === `keep:${issueId}` && e.state !== 'failed' && JSON.stringify(e.payload.content) === JSON.stringify(stale.local))) return true
+    this.stale.set(issueId, { ...stale, keepFailed: false })
     this.history.keepAsVersion(orgId, 'issue', issueId, base, stale.local)
     return true
   }

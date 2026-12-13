@@ -1318,6 +1318,9 @@ test.describe('item meta line', () => {
 
 /** An issue open once, left for its list, then changed elsewhere past the read's freshness. */
 async function changedElsewhere(page: Page) {
+  // This fixture holds the ordinary read to exercise the order of read and
+  // write responses. Connected editor behavior is covered by the live tests.
+  await page.addInitScript(() => Object.defineProperty(globalThis, 'EventSource', { value: undefined }))
   const org = await firstOrg(page.request)
   const p = await createProject(page.request, org, 'Elsewhere')
   const issue = await createIssue(page.request, org, p, 'Changed elsewhere', doc(task('mine')))
