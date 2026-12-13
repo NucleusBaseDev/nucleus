@@ -62,9 +62,12 @@ BMAD skills are called only through the names in `.agents/bmad-map.md`.
 - **Production**: deploy only when the owner asks, and only with `dev deploy`.
   Never install packages on the VM. Never put hosts, users, keys, domains or
   personal details in the repository or in skills.
-- **Tests**: run all gates (`dev check`) before shipping. Skip a gate only
-  with the owner's consent, and say so in the issue's Outcome. Report results
-  exactly as they are. Concurrent runs need separate worktrees to isolate
+- **Tests**: run `dev check` before shipping. It runs the gates the change
+  can affect (only the sync check for docs, Go lint and tests for the dev
+  tool, every gate otherwise, and every gate when CI on `origin/main` didn't
+  succeed) and says why; `--all` runs every gate. Skip a gate beyond that
+  only with the owner's consent, and say so in the issue's Outcome. Report
+  results exactly as they are. Concurrent runs need separate worktrees to isolate
   test data and results.
 - **Git**: push to `main` when working alone; use a branch and a pull request
   when `dev parallel` reports other agents. Never force-push `main`.

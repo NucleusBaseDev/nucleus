@@ -20,11 +20,19 @@ var gateNames = []string{"lint", "unit", "build", "e2e"}
 
 // task is one action of a gate; it writes its output to w. report, when
 // set, reduces what the runner reported to a summary (counts, failures,
-// warnings); without it a failure shows the tail of the output.
+// warnings); without it a failure shows the tail of the output. area
+// (go, web, docs) lets a narrow change run only its tasks (changes.go).
 type task struct {
 	label  string
 	run    func(root string, w io.Writer) error
 	report func(root string, raw []byte) (*summary, error)
+	area   string
+}
+
+// in sets the task's area.
+func (t task) in(area string) task {
+	t.area = area
+	return t
 }
 
 // problems summarises a linter or compiler that prints file:line lines.
@@ -87,29 +95,29 @@ func command(dir, name string, args ...string) task {
 // gateTasks lists each gate's tasks. They mirror the Makefile targets, so
 // `make` and `dev check` stay the same gates; Windows needs no make.
 func gateTasks(goos string) map[string][]task {
-	deps := task{label: "npm ci (when web/package-lock.json changed)", run: webDeps}
+	deps := task{label: "npm ci (when web/package-lock.json changed)", run: webDeps, area: "web"}
 	bin := "bin/" + exe("nucleus", goos)
 	return map[string][]task{
 		"lint": {
 			deps,
-			command("", "go", "mod", "tidy", "-diff"),
-			command("", "go", "vet", "./...").problems("go vet"),
-			{label: "gofmt -l cmd internal tools", run: gofmtClean},
-			{label: "dev sync-skills --check", run: func(root string, w io.Writer) error { return syncSkills(root, true, w) }},
-			command("web", "npx", "oxlint", "--deny-warnings", "--format=unix").problems("oxlint"),
-			command("web", "npx", "stylelint", "--formatter=unix", "src/**/*.css").problems("stylelint"),
-			command("web", "npx", "tsc", "--noEmit", "--pretty", "false", "-p", "tsconfig.app.json").problems("typecheck"),
-			command("web", "npx", "tsc", "--noEmit", "--pretty", "false", "-p", "tsconfig.node.json").problems("typecheck"),
+			command("", "go", "mod", "tidy", "-diff").in("go"),
+			command("", "go", "vet", "./...").problems("go vet").in("go"),
+			{label: "gofmt -l cmd internal tools", run: gofmtClean, area: "go"},
+			{label: "dev sync-skills --check", run: func(root string, w io.Writer) error { return syncSkills(root, true, w) }, area: "docs"},
+			command("web", "npx", "oxlint", "--deny-warnings", "--format=unix").problems("oxlint").in("web"),
+			command("web", "npx", "stylelint", "--formatter=unix", "src/**/*.css").problems("stylelint").in("web"),
+			command("web", "npx", "tsc", "--noEmit", "--pretty", "false", "-p", "tsconfig.app.json").problems("typecheck").in("web"),
+			command("web", "npx", "tsc", "--noEmit", "--pretty", "false", "-p", "tsconfig.node.json").problems("typecheck").in("web"),
 		},
 		"unit": {
 			deps,
 			{label: "go test -json ./...", run: step{name: "go", args: []string{"test", "-json", "./..."}}.exec,
-				report: func(_ string, raw []byte) (*summary, error) { return parseGoTest(raw) }},
+				report: func(_ string, raw []byte) (*summary, error) { return parseGoTest(raw) }, area: "go"},
 			{label: "vitest run", run: func(root string, w io.Writer) error {
 				out := filepath.Join(root, "test-results", "dev", "vitest.json")
 				_ = os.Remove(out)
 				return step{dir: "web", name: "npx", args: []string{"vitest", "run", "--reporter=json", "--outputFile=" + out}}.exec(root, w)
-			}, report: reportFile("vitest.json", func(raw []byte, _ string) (*summary, error) { return parseVitest(raw) })},
+			}, report: reportFile("vitest.json", func(raw []byte, _ string) (*summary, error) { return parseVitest(raw) }), area: "web"},
 		},
 		"build": {
 			deps,
@@ -207,26 +215,53 @@ type checkOptions struct {
 }
 
 func cmdCheck(args []string, out io.Writer) error {
-	fs := newFlags("check", "check [--only lint,unit] [--skip e2e] [--tail N] [-v]", out)
-	only := fs.String("only", "", "comma-separated gates to run (default: all)")
+	fs := newFlags("check", "check [--all] [--only lint,unit] [--skip e2e] [--tail N] [-v]", out)
+	all := fs.Bool("all", false, "run every gate, whatever changed")
+	only := fs.String("only", "", "comma-separated gates to run (default: the gates the change needs)")
 	skip := fs.String("skip", "", "comma-separated gates to leave out")
 	tailN := fs.Int("tail", 30, "lines of a failing gate's output to print")
 	verbose := fs.Bool("v", false, "stream every gate's full output")
 	if err := parse(fs, args); err != nil {
 		return helpOK(err)
 	}
-	gates, err := pickGates(*only, *skip)
-	if err != nil {
-		return err
-	}
 	root, err := repoRoot()
 	if err != nil {
 		return err
 	}
-	return runCheck(root, gateTasks(runtime.GOOS), checkOptions{
+	gates, tasks, err := planCheck(root, *all || *only != "", *only, *skip, out)
+	if err != nil {
+		return err
+	}
+	return runCheck(root, tasks, checkOptions{
 		gates: gates, tail: *tailN, verbose: *verbose,
 		logDir: filepath.Join(root, "test-results", "dev"),
 	}, out)
+}
+
+// planCheck gives the gates and tasks to run. Unless fixed (--all or
+// --only), it narrows them to what the change needs and prints why; --skip
+// applies on top.
+func planCheck(root string, fixed bool, only, skip string, out io.Writer) ([]string, map[string][]task, error) {
+	gates, err := pickGates(only, skip)
+	if err != nil {
+		return nil, nil, err
+	}
+	tasks := gateTasks(runtime.GOOS)
+	if fixed {
+		return gates, tasks, nil
+	}
+	sel := selectGates(root)
+	fmt.Fprintln(out, sel)
+	var narrowed []string
+	for _, g := range gates {
+		if slices.Contains(sel.gates, g) {
+			narrowed = append(narrowed, g)
+		}
+	}
+	if len(narrowed) == 0 {
+		return nil, nil, usageError{fmt.Sprintf("no gates left to run: the change needs only %s, and --skip %s", strings.Join(sel.gates, ", "), skip)}
+	}
+	return narrowed, narrowTasks(tasks, sel.areas), nil
 }
 
 // helpOK turns a -h request into success.

@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
-	"runtime"
 	"strings"
 )
 
 func cmdShip(args []string, out io.Writer) error {
-	fs := newFlags("ship", "ship [--pr] [--footer LINE] [--skip e2e] [--title T]", out)
+	fs := newFlags("ship", "ship [--pr] [--all] [--footer LINE] [--skip e2e] [--title T]", out)
 	pr := fs.Bool("pr", false, "push the branch and open a pull request instead of pushing to main")
+	all := fs.Bool("all", false, "run every gate, whatever changed")
 	skip := fs.String("skip", "", "gates to leave out of the check (only when the owner agreed)")
 	title := fs.String("title", "", "pull request title (default: the last commit's subject)")
 	footer := fs.String("footer", "", "line to end the pull request description with (each agent's attribution)")
@@ -24,12 +24,16 @@ func cmdShip(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	gates, err := pickGates("", *skip)
-	if err != nil {
+	if _, err := pickGates("", *skip); err != nil {
 		return err
 	}
+	// The gates are planned after the rebase, against the new origin/main.
 	check := func() error {
-		return runCheck(root, gateTasks(runtime.GOOS), checkOptions{
+		gates, tasks, err := planCheck(root, *all, "", *skip, out)
+		if err != nil {
+			return err
+		}
+		return runCheck(root, tasks, checkOptions{
 			gates: gates, tail: 30, logDir: filepath.Join(root, "test-results", "dev"),
 		}, out)
 	}

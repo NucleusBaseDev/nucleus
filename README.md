@@ -485,17 +485,18 @@ of a failure, with full logs in `test-results/dev/`.
 
 | Command | Does |
 |---|---|
-| `dev check [--only …] [--skip …]` | The gates above in order (lint, unit, build, e2e): one PASS/FAIL line each with counts, and only the failures; a test that passes on retry is a warning, and its failed attempt's error, trace and screenshots are kept for 14 days (at most 50 sets) under `nucleus/flaky/` in the user cache folder, or `NUCLEUS_FLAKY_DIR` |
+| `dev check [--all] [--only …] [--skip …]` | The gates the change against `origin/main` needs, in order (lint, unit, build, e2e): only the skills and roles sync check for docs (`*.md` outside the code, `.agents/`, `.claude/`, `.codex/`), Go lint and `go test` for the dev tool (not its gate-running files), and every gate for anything else or when CI on `origin/main` didn't succeed; the first line says which and why, and `--all` runs every gate. One PASS/FAIL line each with counts, and only the failures; a test that passes on retry is a warning, and its failed attempt's error, trace and screenshots are kept for 14 days (at most 50 sets) under `nucleus/flaky/` in the user cache folder, or `NUCLEUS_FLAKY_DIR` |
 | `dev e2e [spec[:line]] [--project …] [--repeat N] [--failed]` | Some browser tests, with the same summary. Each run picks a free port; set `NUCLEUS_E2E_PORT` to choose one |
 | `dev log <gate> [--failure N]` | The last run's failures of a gate, or one in full (a Go package that didn't build shows the build error), then its flaky tests with their kept evidence |
 | `dev ci [--wait] [--rerun-failed]` | The CI run for HEAD: one line, plus the jobs that didn't pass |
 | `dev shots [--screens …] [--themes …] [--viewports …]` | Design-pass screenshots of seeded demo screens, into `test-results/dev/shots/`: home, list, issue, page, activity, activity-panel, and the settings screens users, members, password, tokens, accessibility (users and members also as a non-root admin, `-admin`) |
-| `dev ship [--pr]` | Rebase on `origin/main`, `dev check`, then push to `main` or open a pull request; stops on a conflict with nothing changed |
+| `dev ship [--pr] [--all]` | Rebase on `origin/main`, `dev check` (the gates the change needs, or `--all`), then push to `main` or open a pull request; stops on a conflict with nothing changed |
 | `dev merge <n>` | Rebase-merge an approved pull request as `NUCLEUS_GH_USER`, only when its CI is green; lists the open pull requests that share files with it |
 | `dev parallel --me <claimant> [--claims FILE] [--stale-days N]` | Whether another agent is working (other claims, worktrees, branches with recent work not on main); merged branches, and branches with no commit for 2 days, are listed as notes |
 | `dev deploy` | Backup, build, upload, install, health check; rolls back on failure |
 | `dev backup [FOLDER]` | Online production backup, verified against its manifest |
 | `dev release-notes <from>..<to>` | The issue keys the commit subjects in a range start with, in the BEN, FEN and AIO projects |
+| `dev changes --base <ref>` | Which gates the commits since `<ref>` need (`docs`, `devtool` or `all`); CI runs e2e only for `all` |
 | `dev sync-skills [--check]` | Copy `.agents/skills/nucleus-*` to `.claude/skills/`, and write each role in `.agents/agents/nucleus-*.md` as `.claude/agents/*.md` and `.codex/agents/*.toml` (`make lint` checks both) |
 | `dev whoami --agent claude\|codex` | The agent's attribution line (`Claude:<machine>`) and claim text |
 

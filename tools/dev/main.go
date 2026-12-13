@@ -29,6 +29,7 @@ commands:
   deploy         backup, build, upload, restart, health check; rolls back on failure
   backup         take an online backup of production into the backup folder
   release-notes  list the issue keys in a commit range: release-notes <from>..<to>
+  changes        say which gates the commits since --base need (docs, devtool or all); for CI
   sync-skills    copy .agents/skills/nucleus-* and write .agents/agents roles to the agents' folders (--check)
   whoami         print this agent's attribution line and claim text (--agent)
 
@@ -67,6 +68,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		"backup":        cmdBackup,
 		"release-notes": cmdReleaseNotes,
 		"sync-skills":   cmdSyncSkills,
+		"changes":       cmdChanges,
 		"whoami":        cmdWhoami,
 	}
 	fn, ok := commands[args[0]]

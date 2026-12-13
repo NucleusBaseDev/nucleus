@@ -106,8 +106,12 @@ Always:
 ## 6. Check
 
 1. `issue_set_status` → **Review**.
-2. `scripts/dev.sh check`. It prints one line per gate with counts, and for
-   a failing gate only its failures. Don't read the gate logs whole:
+2. `scripts/dev.sh check`. Its first line says which gates the change
+   needs and why (docs only: the sync check; the dev tool only: Go lint and
+   tests; anything else, or `origin/main` without green CI: every gate). Don't
+   add `--all` or `--only` unless the owner asks. Then it prints one line per
+   gate with counts, and for a failing gate only its failures. Don't read the
+   gate logs whole:
    - `scripts/dev.sh log <gate>` lists the failures; `--failure N` prints
      one in full.
    - Rerun just what failed with `scripts/dev.sh e2e --failed`, or one test
@@ -163,8 +167,8 @@ For each issue:
 
 1. Tick the acceptance criteria that are met (`issue_update_description`).
 2. Remove the claim line. Write `## Outcome`: the commit or PR, the counts
-   from `dev check`, the CI result, flaky tests and anything skipped and
-   why, "Not deployed", and a **Usage** line: the session's model and
+   from `dev check` with its `gates:` line, the CI result, flaky tests and
+   anything skipped and why, "Not deployed", and a **Usage** line: the session's model and
    level, the roles used, and the token use (Claude `/cost`, Codex
    `/status`; if not shown, ask the owner). Steps 1 and 2 can go to
    `nucleus-recorder` with these facts in the brief; read the issue after

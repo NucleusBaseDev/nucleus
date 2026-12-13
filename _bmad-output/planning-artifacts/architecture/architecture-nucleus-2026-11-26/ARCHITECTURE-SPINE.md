@@ -383,6 +383,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
   - **Playwright:** every story's acceptance tests run in a desktop project and a phone-touch project. A typing-latency test on a 10,000-word page and an axe accessibility check run on the key screens.
   - **Architecture conformance:** the import graph must match the dependency diagram. `database/sql` may be imported only under `store/sqlite`. oxlint bans global `fetch` outside `web/src/data`, and stylelint bans literal colors outside the token files.
   - **Rollback:** an upgrade-then-rollback-by-restore test runs against the previous tagged release.
+  - **Scoped gates:** a change that only touches docs or the dev tool doesn't run the e2e jobs: `dev changes` decides in CI, and `dev check` locally when CI on `origin/main` succeeded. Any other change runs every check above (AIO-33; ADR-013 in the AI Orchestration KB).
 
 ### AD-27 — Storage connection model
 

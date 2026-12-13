@@ -69,10 +69,34 @@ jobs:
       - name: Skills in step
         run: go run ./tools/dev sync-skills --check
 
+  # Which gates the commits need (ADR-013): docs-only and dev-tool-only
+  # changes skip e2e. No base (a manual run, a new branch) means every gate.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      scope: ${{ steps.scope.outputs.scope }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the base commit is needed for the diff
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Scope
+        id: scope
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'push' && github.event.before || '' }}
+        run: go run ./tools/dev changes --base "$BASE"
+
   # One job per engine: four browser projects on one runner took the whole
   # time limit and left timing checks starved of CPU.
   e2e:
     name: e2e (${{ matrix.engine }})
+    needs: changes
+    if: needs.changes.outputs.scope == 'all'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
