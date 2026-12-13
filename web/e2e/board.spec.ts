@@ -129,14 +129,19 @@ test('grouped by label: a move replaces the label; a refusal snaps back with its
   await expect.poll(async () => [...(await api()).labelIds].sort()).toEqual([labels.Docs, labels.UI].sort())
   await expect(column(page, 'Bug').getByTestId('board-card')).toHaveCount(0)
 
-  // The Bug label is deleted elsewhere; moving the card back to Bug is refused and snaps back.
-  await cmd(page.request, 'issues.DeleteLabel', { orgId, projectId: project.id, labelId: labels.Bug }, base)
+  // Delete Bug after selecting the move, before the write reaches the server.
+  // The live board can update while the server refuses the now-invalid move.
   await show(page, 'Docs')
   const docsCard = column(page, 'Docs').getByTestId('board-card')
   await docsCard.locator('.board-card-main').focus()
   await page.keyboard.press('Shift+F10')
+  await page.route('**/api/v1/cmd/issues.ChangeLabels', async (route) => {
+    await cmd(page.request, 'issues.DeleteLabel', { orgId, projectId: project.id, labelId: labels.Bug }, base)
+    await route.continue()
+  }, { times: 1 })
   await page.getByTestId('card-menu').getByRole('menuitemradio', { name: 'Bug' }).click()
   await expect(page.getByTestId('card-error').first()).toContainText('Couldn’t change Fix the gate.')
+  await expect(column(page, 'Bug')).toHaveCount(0)
   await show(page, 'Docs')
   await expect(column(page, 'Docs').getByTestId('board-card')).toHaveCount(1)
   expect([...(await api()).labelIds].sort()).toEqual([labels.Docs, labels.UI].sort())

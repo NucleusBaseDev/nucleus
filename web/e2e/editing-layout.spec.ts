@@ -786,7 +786,6 @@ test.describe('read and edit mode', () => {
       await open()
       const box = editorBody(page).getByRole('checkbox')
       await change()
-      await box.click()
       await expect(page.getByTestId('stale-notice')).toBeVisible({ timeout: 10_000 })
       await expect(box).toBeDisabled()
       const checked = await box.isChecked()
