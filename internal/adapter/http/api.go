@@ -52,6 +52,7 @@ const (
 // POST /api/v1/cmd/<module>.<Command> (AD-18, AD-33).
 type api struct {
 	d           Dispatcher
+	backup      BackupService
 	org         *org.Reader
 	kb          *kb.Reader
 	issues      *issues.Reader
@@ -151,6 +152,7 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 		get(mux, "/api/v1/o/{orgId}/events", a.withSession(a.getEvents))
 	}
 	a.fileRoutes(mux)
+	a.backupRoutes(mux)
 }
 
 func (a *api) getToday(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
@@ -206,7 +208,8 @@ func (a *api) getTrashedOrgs(w nethttp.ResponseWriter, r *nethttp.Request, s req
 // on every /api/v1 route except the session and root-setup routes.
 func (a *api) gate(next nethttp.Handler) nethttp.Handler {
 	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
-		gated := r.URL.Path == mcpPath || (strings.HasPrefix(r.URL.Path, "/api/v1/") &&
+		gated := r.URL.Path == mcpPath || r.URL.Path == "/api/backup" ||
+			strings.HasPrefix(r.URL.Path, "/api/backup/") || (strings.HasPrefix(r.URL.Path, "/api/v1/") &&
 			r.URL.Path != "/api/v1/session" && r.URL.Path != "/api/v1/cmd/"+org.CmdSetupRoot)
 		if gated {
 			required, err := a.org.SetupRequired(r.Context())

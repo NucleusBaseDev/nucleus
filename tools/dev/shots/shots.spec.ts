@@ -16,7 +16,7 @@ const sizes: Record<string, { width: number; height: number }> = {
 }
 
 const PASSWORD = 'design pass password'
-const settings = new Set(['users', 'members', 'password', 'tokens', 'accessibility', 'settings', 'project-settings', 'trash', 'retention', 'workspace-trash', 'audit'])
+const settings = new Set(['users', 'members', 'password', 'tokens', 'accessibility', 'settings', 'project-settings', 'trash', 'retention', 'backup', 'workspace-trash', 'audit'])
 const asAdmin = new Set(['users', 'members'])
 
 test('design shots', async ({ page, browser, baseURL }) => {
@@ -100,6 +100,7 @@ test('design shots', async ({ page, browser, baseURL }) => {
     trash: `/settings/level?org=${org.orgId}&level=workspace&id=${org.wsId}`,
     'workspace-trash': `/o/${org.orgId}/w/${org.wsId}/trash`,
     audit: `/audit?org=${org.orgId}`,
+    backup: `/settings/level?org=${org.orgId}&level=instance`,
     retention: `/settings/level?org=${org.orgId}&level=instance`,
     // Search results for a common word: issues and the sample page, matches marked.
     search: `/o/${org.orgId}/search?q=the`,
@@ -111,6 +112,10 @@ test('design shots', async ({ page, browser, baseURL }) => {
     // The live-events connection stays open while the organization is loaded.
     await p.goto(routes[screen], { waitUntil: 'load' })
     if (screen === 'audit') await p.getByRole('list', { name: 'Audit events' }).waitFor()
+    if (screen === 'backup') {
+      await p.getByRole('tab', { name: 'Backup' }).click()
+      await p.getByRole('button', { name: 'Start backup' }).waitFor()
+    }
     if (screen === 'retention') await p.getByTestId('setting-version_retention').waitFor()
     if (screen === 'workspace-trash') await p.getByText('Previous design notes', { exact: true }).waitFor()
     if (screen === 'activity-panel') {

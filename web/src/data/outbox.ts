@@ -5,6 +5,7 @@
 
 import { openDB, type IDBPDatabase } from 'idb'
 import type { ErrorCode } from './client'
+import { allowLegacyEdits, canWrite, dataEpoch } from './epoch'
 
 export type EntryState = 'queued' | 'inflight' | 'retrying' | 'failed' | 'conflict'
 
@@ -92,6 +93,7 @@ function validConflict(value: unknown): value is Conflict {
 }
 
 export interface Outbox {
+  discardEpoch?(epoch: string): Promise<void>
   all(): Promise<OutboxEntry[]>
   put(e: OutboxEntry): Promise<void>
   delete(commandId: string): Promise<void>
@@ -158,10 +160,36 @@ const CONFLICTS = 'conflicts'
 const CLOSE_BACKUP = 'nucleus:close-backup:'
 const DELETION = 'nucleus:deleted-command:'
 
+// A delayed cleanup for A must never delete rows from a later restore C.
+// Untagged legacy rows predate the first epoch-aware client.
+function expired(value: unknown, outgoing: string) {
+  const stamp = (value as { dataEpoch?: string } | null)?.dataEpoch
+  return stamp === undefined || stamp === outgoing
+}
+
+function belongsTo(value: unknown) {
+  const epoch = dataEpoch()
+  const stamp = (value as { dataEpoch?: string } | null)?.dataEpoch
+  return !epoch || stamp === epoch || (stamp === undefined && allowLegacyEdits())
+}
+
+function stamp<T>(value: T) {
+  return { ...value, dataEpoch: dataEpoch() }
+}
+
+function discardBackups(epoch: string) {
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const key = localStorage.key(i)
+    if (!key?.startsWith(CLOSE_BACKUP) && !key?.startsWith(DELETION)) continue
+    try { if (!expired(JSON.parse(localStorage.getItem(key) ?? ''), epoch)) continue } catch { /* Old malformed backup. */ }
+    localStorage.removeItem(key)
+  }
+}
+
 /** The IndexedDB outbox; falls back to memory where IndexedDB is unavailable. */
 export function idbOutbox(): Outbox {
   const backup = {
-    markDeleted(marker: DeletionMarker) { localStorage.setItem(DELETION + marker.commandId, JSON.stringify(marker)) },
+    markDeleted(marker: DeletionMarker) { if (canWrite()) localStorage.setItem(DELETION + marker.commandId, JSON.stringify(stamp(marker))) },
     deleted() {
       const markers: DeletionMarker[] = []
       for (let i = 0; i < localStorage.length; i++) {
@@ -169,7 +197,7 @@ export function idbOutbox(): Outbox {
         if (!key?.startsWith(DELETION)) continue
         const marker = JSON.parse(localStorage.getItem(key) ?? '') as DeletionMarker
         if (!validMarker(marker, key.slice(DELETION.length))) throw new Error('deletion marker could not be read')
-        markers.push(marker)
+        if (belongsTo(marker)) markers.push(marker)
       }
       return markers
     },
@@ -195,7 +223,7 @@ export function idbOutbox(): Outbox {
       if (localStorage.getItem(key) !== backup.raw) throw new Error('backup changed')
       localStorage.removeItem(key)
     },
-    protect(e: OutboxEntry) { localStorage.setItem(CLOSE_BACKUP + e.commandId, JSON.stringify(e)) },
+    protect(e: OutboxEntry) { if (canWrite()) localStorage.setItem(CLOSE_BACKUP + e.commandId, JSON.stringify(stamp(e))) },
     accessibleProtected() {
       const entries: OutboxEntry[] = []
       for (let i = 0; i < localStorage.length; i++) {
@@ -204,7 +232,7 @@ export function idbOutbox(): Outbox {
         try {
           const e: unknown = JSON.parse(localStorage.getItem(key) ?? '')
           if (!validEntry(e) || key !== CLOSE_BACKUP + e.commandId) continue
-          entries.push(e)
+          if (belongsTo(e)) entries.push(e)
         } catch { /* Keep malformed entries and export the readable ones. */ }
       }
       return entries
@@ -212,7 +240,14 @@ export function idbOutbox(): Outbox {
     protected() {
       const entries = this.accessibleProtected()
       let count = 0
-      for (let i = 0; i < localStorage.length; i++) if (localStorage.key(i)?.startsWith(CLOSE_BACKUP)) count++
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i)
+        if (!key?.startsWith(CLOSE_BACKUP)) continue
+        try {
+          if (!belongsTo(JSON.parse(localStorage.getItem(key) ?? ''))) continue
+        } catch { /* Count damaged entries to block uncertain replay. */ }
+        count++
+      }
       if (count !== entries.length) throw new Error('close backup could not be read')
       return entries
     },
@@ -223,7 +258,7 @@ export function idbOutbox(): Outbox {
     // The unavailable durable store might hold a newer copy: do not replay.
     memory.all = async () => { throw new Error('IndexedDB unavailable') }
     memory.conflicts = async () => { throw new Error('IndexedDB unavailable') }
-    return Object.assign(memory, backup)
+    return Object.assign(memory, backup, { async discardEpoch(epoch: string) { discardBackups(epoch) } })
   }
   let db: Promise<IDBPDatabase> | undefined
   const open = () => {
@@ -253,19 +288,35 @@ export function idbOutbox(): Outbox {
   }
   return {
     ...backup,
+    async discardEpoch(epoch) {
+      try { discardBackups(epoch) } finally {
+        const tx = (await open()).transaction([STORE, CONFLICTS], 'readwrite')
+        for (const name of [STORE, CONFLICTS]) {
+          let cursor = await tx.objectStore(name).openCursor()
+          while (cursor) {
+            if (expired(cursor.value, epoch)) await cursor.delete()
+            cursor = await cursor.continue()
+          }
+        }
+        await tx.done
+      }
+    },
     async all() {
       const rows = (await (await open()).getAll(STORE)) as OutboxEntry[]
-      return rows.sort((a, b) => a.seq - b.seq)
+      return rows.filter((row) => belongsTo(row)).sort((a, b) => a.seq - b.seq)
     },
     async put(e) {
-      await (await open()).put(STORE, e)
+      const d = await open()
+      if (canWrite()) await d.put(STORE, stamp(e))
     },
     async delete(commandId) {
-      await (await open()).delete(STORE, commandId)
+      const d = await open()
+      if (canWrite()) await d.delete(STORE, commandId)
     },
     async clear(userId) {
       if (!userId) return
       const d = await open()
+      if (!canWrite()) return
       const tx = d.transaction([STORE, CONFLICTS], 'readwrite')
       for (const name of [STORE, CONFLICTS]) {
         const store = tx.objectStore(name)
@@ -289,13 +340,16 @@ export function idbOutbox(): Outbox {
       }
     },
     async conflicts() {
-      return (await (await open()).getAll(CONFLICTS)) as Conflict[]
+      const rows = (await (await open()).getAll(CONFLICTS)) as Conflict[]
+      return rows.filter((row) => belongsTo(row))
     },
     async putConflict(c) {
-      await (await open()).put(CONFLICTS, c)
+      const d = await open()
+      if (canWrite()) await d.put(CONFLICTS, stamp(c))
     },
     async deleteConflict(pageId) {
-      await (await open()).delete(CONFLICTS, pageId)
+      const d = await open()
+      if (canWrite()) await d.delete(CONFLICTS, pageId)
     },
   }
 }

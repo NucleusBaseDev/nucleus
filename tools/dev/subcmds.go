@@ -160,13 +160,13 @@ var (
 )
 
 var (
-	shotScreens   = []string{"home", "list", "board", "issue", "page", "activity", "activity-panel", "users", "members", "password", "tokens", "accessibility", "settings", "project-settings", "trash", "workspace-trash", "audit", "retention", "search", "palette", "shortcuts"}
+	shotScreens   = []string{"home", "list", "board", "issue", "page", "activity", "activity-panel", "users", "members", "password", "tokens", "accessibility", "settings", "project-settings", "trash", "workspace-trash", "audit", "retention", "backup", "search", "palette", "shortcuts"}
 	shotThemes    = []string{"light", "dark"}
 	shotViewports = []string{"desktop", "phone"}
 )
 
 func cmdShots(args []string, out io.Writer) error {
-	fs := newFlags("shots", "shots [--screens home,list,board,issue,page,activity,activity-panel,users,members,password,tokens,accessibility,settings,project-settings,trash,workspace-trash,audit,retention] [--themes light,dark] [--viewports desktop,phone]", out)
+	fs := newFlags("shots", "shots [--screens home,list,board,issue,page,activity,activity-panel,users,members,password,tokens,accessibility,settings,project-settings,trash,workspace-trash,audit,retention,backup] [--themes light,dark] [--viewports desktop,phone]", out)
 	screens := fs.String("screens", strings.Join(shotScreens, ","), "screens to capture")
 	themes := fs.String("themes", strings.Join(shotThemes, ","), "colour schemes")
 	viewports := fs.String("viewports", strings.Join(shotViewports, ","), "viewport sizes")

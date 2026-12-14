@@ -263,3 +263,16 @@ func TestBackupRefusesOtherOwner(t *testing.T) {
 		t.Fatalf("refused backup wrote %d entries", len(es))
 	}
 }
+
+func TestIncompleteRestore(t *testing.T) {
+	dir := newDataDir(t)
+	if err := os.WriteFile(filepath.Join(dir, ".restoring"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"serve", "--data", dir, "--listen", "127.0.0.1:0"}, {"backup", "--data", dir, "--out", t.TempDir()}} {
+		var out bytes.Buffer
+		if code := run(args, &out, &out); code != 1 || !strings.Contains(out.String(), ".restoring") {
+			t.Fatalf("%v: %d %s", args, code, out.String())
+		}
+	}
+}

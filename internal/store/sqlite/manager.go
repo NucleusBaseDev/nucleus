@@ -74,6 +74,9 @@ func Open(ctx context.Context, dataDir string, opts Options) (*Manager, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := checkRestore(dir); err != nil {
+		return nil, err
+	}
 	if err := os.MkdirAll(filepath.Join(dir, "orgs"), 0o750); err != nil {
 		return nil, err
 	}
@@ -96,7 +99,7 @@ func Open(ctx context.Context, dataDir string, opts Options) (*Manager, error) {
 // Dir is the absolute data directory.
 func (m *Manager) Dir() string { return m.dir }
 
-func (m *Manager) orgPath(id string) string { return filepath.Join(m.dir, "orgs", id+".db") }
+func (m *Manager) orgPath(id string) string { return OrgFilePath(m.dir, id, "active") }
 
 // CreateOrgFile creates and migrates data/orgs/<id>.db and its files/
 // directory. It is the first, idempotent step of creating an organization
@@ -261,4 +264,19 @@ func (m *Manager) Close() error {
 		errs = append(errs, f.close())
 	}
 	return errors.Join(errs...)
+}
+
+// DataEpoch returns the persistent data identity and the last restore time
+// (zero until the first restore).
+func (m *Manager) DataEpoch(ctx context.Context) (string, time.Time, error) {
+	var epoch string
+	var stamp sql.NullString
+	err := m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {
+		return q.QueryRowContext(ctx, "SELECT epoch, restored_at FROM data_epoch WHERE singleton = 1").Scan(&epoch, &stamp)
+	})
+	var restored time.Time
+	if err == nil && stamp.Valid {
+		restored, err = time.Parse(time.RFC3339Nano, stamp.String)
+	}
+	return epoch, restored, err
 }

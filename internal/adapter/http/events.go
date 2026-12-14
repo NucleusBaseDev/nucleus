@@ -14,10 +14,14 @@ import (
 
 type eventCursor struct{ instance, organization int64 }
 
-func parseEventCursor(id string) (eventCursor, bool) {
+func parseEventCursor(id, epoch string) (eventCursor, bool) {
 	start := eventCursor{-1, -1}
 	if id == "" {
 		return start, true
+	}
+	id, matches := strings.CutPrefix(id, epoch+".")
+	if !matches {
+		return start, false
 	}
 	left, right, ok := strings.Cut(id, ".")
 	a, errA := strconv.ParseInt(left, 10, 64)
@@ -44,7 +48,8 @@ func (a *api) getEvents(w nethttp.ResponseWriter, r *nethttp.Request, s requestS
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no")
 	controller := nethttp.NewResponseController(w)
-	cursor, valid := parseEventCursor(r.Header.Get("Last-Event-ID"))
+	epoch := w.Header().Get(epochHeader)
+	cursor, valid := parseEventCursor(r.Header.Get("Last-Event-ID"), epoch)
 	send := func(changes []pipeline.Event) error {
 		data, err := json.Marshal(changes)
 		if err != nil {
@@ -52,7 +57,7 @@ func (a *api) getEvents(w nethttp.ResponseWriter, r *nethttp.Request, s requestS
 		}
 		_ = controller.SetWriteDeadline(time.Now().Add(10 * time.Second))
 		defer func() { _ = controller.SetWriteDeadline(time.Time{}) }()
-		if _, err := fmt.Fprintf(w, "id: %d.%d\ndata: %s\n\n", cursor.instance, cursor.organization, data); err != nil {
+		if _, err := fmt.Fprintf(w, "id: %s.%d.%d\ndata: %s\n\n", epoch, cursor.instance, cursor.organization, data); err != nil {
 			return err
 		}
 		return controller.Flush()

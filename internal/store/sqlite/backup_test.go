@@ -286,7 +286,7 @@ func TestBackupAndRestoreRoundTrip(t *testing.T) {
 	if !reflect.DeepEqual(paths, want) {
 		t.Fatalf("set files = %q\nwant %q", paths, want)
 	}
-	if man.Version != "v-test" || man.CreatedAt == "" {
+	if man.ManifestVersion != 1 || man.Version != "v-test" || man.CreatedAt == "" {
 		t.Fatalf("manifest = %+v", man)
 	}
 
@@ -308,7 +308,10 @@ func TestBackupAndRestoreRoundTrip(t *testing.T) {
 	if after := tableCounts(t, dst); !reflect.DeepEqual(before, after) {
 		t.Fatalf("restored counts differ:\nbefore %v\nafter  %v", before, after)
 	}
-	if a, b := tableHashes(t, e.dir), tableHashes(t, dst); !reflect.DeepEqual(a, b) {
+	a, bHashes := tableHashes(t, e.dir), tableHashes(t, dst)
+	delete(a["instance.db"], "data_epoch")
+	delete(bHashes["instance.db"], "data_epoch")
+	if b := bHashes; !reflect.DeepEqual(a, b) {
 		t.Fatalf("restored content differs:\nlive     %v\nrestored %v", a, b)
 	}
 	b, err := os.ReadFile(filepath.Join(dst, "orgs", active.id, "files", e.blob))
@@ -325,6 +328,14 @@ func TestBackupAndRestoreRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer m2.Close()
+	initial, stamp, err := e.m.DataEpoch(t.Context())
+	if err != nil || !stamp.IsZero() || initial == "" {
+		t.Fatalf("initial epoch %s %v %v", initial, stamp, err)
+	}
+	epoch, stamp, err := m2.DataEpoch(t.Context())
+	if err != nil || stamp.IsZero() || epoch == initial || len(epoch) != 36 || epoch[14] != '7' {
+		t.Fatalf("restored epoch %s %v %v", epoch, stamp, err)
+	}
 	if n := count(t, m2, pipeline.OrgFile(active.id), `SELECT count(*) FROM page`); n != 1 {
 		t.Fatalf("restored pages = %d", n)
 	}
@@ -531,6 +542,51 @@ func TestRestoreRefusals(t *testing.T) {
 		return dst, err
 	}
 
+	t.Run("legacy manifest", func(t *testing.T) {
+		set := fresh()
+		rewriteManifest(t, set, func(m *Manifest) { m.ManifestVersion = 0 })
+		if _, err := restore(set); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("future manifest", func(t *testing.T) {
+		set := fresh()
+		rewriteManifest(t, set, func(m *Manifest) { m.ManifestVersion = 2 })
+		if _, err := restore(set); err == nil {
+			t.Fatal("accepted future manifest")
+		}
+	})
+	for name, edit := range map[string]func(*Manifest){
+		"missing binary version": func(m *Manifest) { m.Version = "" },
+		"invalid creation time":  func(m *Manifest) { m.CreatedAt = "yesterday" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			set := fresh()
+			rewriteManifest(t, set, edit)
+			if _, err := restore(set); err == nil {
+				t.Fatal("accepted invalid manifest metadata")
+			}
+		})
+	}
+	for _, rel := range []string{"orgs/" + o.id + ".db", "orgs/" + o.id + "/files/" + blob} {
+		t.Run("omitted "+rel, func(t *testing.T) {
+			set := fresh()
+			rewriteManifest(t, set, func(m *Manifest) {
+				for i, f := range m.Files {
+					if f.Path == rel {
+						m.Files = append(m.Files[:i], m.Files[i+1:]...)
+						break
+					}
+				}
+			})
+			if err := os.Remove(filepath.Join(set, rel)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := restore(set); err == nil {
+				t.Fatal("accepted incomplete set")
+			}
+		})
+	}
 	t.Run("used folder", func(t *testing.T) {
 		set := fresh()
 		err := Restore(context.Background(), set, e.dir)
@@ -688,4 +744,60 @@ func slicesContains(s []string, v string) bool {
 		}
 	}
 	return false
+}
+
+// Interrupt once the first file has been copied, before the next one starts.
+type interruptCopy struct {
+	context.Context
+	first string
+}
+
+func (c interruptCopy) Err() error {
+	if _, err := os.Stat(c.first); err == nil {
+		return context.Canceled
+	}
+	return c.Context.Err()
+}
+
+func TestRestoreInterrupted(t *testing.T) {
+	e := newBackupEnv(t)
+	e.createOrg("Acme")
+	set := mustBackup(t, e.dir, t.TempDir())
+	dst := t.TempDir()
+	ctx := interruptCopy{t.Context(), filepath.Join(dst, "instance.db")}
+	if err := Restore(ctx, set, dst); err != context.Canceled {
+		t.Fatalf("restore: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dst, restoring)); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := Open(t.Context(), dst, Options{}); err == nil {
+		_ = m.Close()
+		t.Fatal("opened partial data")
+	}
+	if _, err := Backup(t.Context(), dst, t.TempDir(), "test", time.Now()); err == nil {
+		t.Fatal("backed up partial data")
+	}
+}
+
+// A backup can enter an empty destination before the restoring process has
+// created its marker. Seeing the new instance file must not authorize a read.
+func TestBackupOverlapsRestore(t *testing.T) {
+	e := newBackupEnv(t)
+	e.createOrg("Acme")
+	set := mustBackup(t, e.dir, t.TempDir())
+	dst, out := t.TempDir(), t.TempDir()
+	t.Cleanup(func() { beforeBackupInstanceStat = nil })
+	beforeBackupInstanceStat = func() {
+		ctx := interruptCopy{t.Context(), filepath.Join(dst, "instance.db")}
+		if err := Restore(ctx, set, dst); err != context.Canceled {
+			t.Fatalf("restore: %v", err)
+		}
+	}
+	if _, err := Backup(t.Context(), dst, out, "test", time.Now()); err == nil || !strings.Contains(err.Error(), restoring) {
+		t.Fatalf("overlapping backup did not reject the marker: %v", err)
+	}
+	if got := entriesOf(t, out); len(got) != 0 {
+		t.Fatalf("backup left %q", got)
+	}
 }

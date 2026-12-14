@@ -22,7 +22,7 @@ TimeoutStopSec=30
 
 # /var/lib/nucleus, owned by the nucleus user, kept across restarts and
 # upgrades. Certificates are cached in /var/lib/nucleus/certs.
-StateDirectory=nucleus
+StateDirectory=nucleus nucleus-backups
 StateDirectoryMode=0750
 UMask=0077
 

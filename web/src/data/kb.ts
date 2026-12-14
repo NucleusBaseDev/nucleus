@@ -229,6 +229,14 @@ export class KbData {
 
   // ---- lifecycle --------------------------------------------------------------
 
+  async discardForRestore(outgoing?: string) {
+    this.session++
+    this.startRequest++
+    this.queue.discardForRestore()
+    this.qc.clear()
+    if (outgoing && this.outbox.discardEpoch) await boundedStorage(this.outbox.discardEpoch(outgoing))
+  }
+
   /** Starts the queue for userId and brings back stale pages still unresolved. */
   async start(userId: string) {
     const request = ++this.startRequest

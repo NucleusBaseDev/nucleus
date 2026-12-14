@@ -1,6 +1,7 @@
 import { useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { tabId } from './client'
+import { observeEpoch } from './epoch'
 import type { IssueRef } from './issues'
 import type { KbData } from './kb'
 
@@ -99,13 +100,21 @@ export function useLiveUpdates(kb: KbData, orgId: string | undefined) {
         void refreshLive(qc, orgId, changes, kb)
       }, 150)
     }
-    stream.onopen = () => {
-      kb.queue.retryNow()
-      // Close the gap between the initial data read and the replay head.
-      schedule([{ kind: connected ? 'resync' : 'initial_sync' }])
-      connected = true
-    }
+    let first = true
+    stream.onopen = () => { first = true }
     stream.onmessage = (message) => {
+      if (!observeEpoch(message.lastEventId?.split('.')[0])) {
+        stream.close()
+        clearTimeout(timer)
+        return
+      }
+      if (first) {
+        first = false
+        kb.queue.retryNow()
+        // Close the gap between the initial data read and the replay head.
+        schedule([{ kind: connected ? 'resync' : 'initial_sync' }])
+        connected = true
+      }
       try {
         schedule(JSON.parse(message.data) as LiveChange[])
       } catch {

@@ -2,6 +2,7 @@
 // fetch; they use the queries and commands exported from web/src/data.
 
 import { v7 as uuidv7 } from 'uuid'
+import { canWrite, dataEpoch, epochHeader, epochObserver } from './epoch'
 
 /** AD-18 error codes. */
 export type ErrorCode =
@@ -54,8 +55,21 @@ function failed(status: number, body: unknown, signingIn = false): ApiError {
   return new ApiError(status, 'unavailable', `HTTP ${status}`)
 }
 
+function checkEpoch(response: Response, observeEpoch: ReturnType<typeof epochObserver>) {
+  const neverRestored = response.headers?.get('X-Nucleus-Data-Restored') === 'false'
+  if (!observeEpoch(response.headers?.get(epochHeader), neverRestored)) throw new ApiError(409, 'conflict', 'Data restored. Reloading.')
+}
+
+function prepareWrite(headers: Record<string, string>) {
+  if (!canWrite()) throw new ApiError(409, 'conflict', 'Data restored. Reloading.')
+  const epoch = dataEpoch()
+  if (epoch) headers[epochHeader] = epoch
+  if (csrfToken) headers['X-CSRF-Token'] = csrfToken
+}
+
 /** GET a JSON resource from the server. */
 export async function getJSON<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const observe = epochObserver()
   let res: Response
   try {
     res = await fetch(path, { credentials: 'same-origin', headers: { Accept: 'application/json' }, signal })
@@ -63,6 +77,7 @@ export async function getJSON<T>(path: string, signal?: AbortSignal): Promise<T>
     if (err instanceof DOMException && err.name === 'AbortError') throw err
     throw new ApiError(0, 'unavailable', 'network error')
   }
+  checkEpoch(res, observe)
   const body: unknown = await res.json().catch(() => undefined)
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
   if (!res.ok) throw failed(res.status, body)
@@ -128,9 +143,10 @@ export async function command<T>(
   commandId: string = uuidv7(),
   opts: { keepalive?: boolean } = {},
 ): Promise<CommandResponse<T>> {
+  const observe = epochObserver()
   let res: Response
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Tab-Id': tabId }
-  if (csrfToken) headers['X-CSRF-Token'] = csrfToken
+  prepareWrite(headers)
   const request = JSON.stringify({ commandId, payload })
   try {
     res = await fetch(`/api/v1/cmd/${name}`, {
@@ -145,6 +161,7 @@ export async function command<T>(
   } catch {
     throw new ApiError(0, 'unavailable', 'network error')
   }
+  checkEpoch(res, observe)
   const body: unknown = await res.json().catch(() => undefined)
   if (!res.ok) {
     const orgId = (payload as { orgId?: unknown }).orgId
@@ -157,23 +174,39 @@ export async function command<T>(
 }
 
 /**
- * POST a raw body (a file upload) with the CSRF token, and read the JSON
+ * Write a raw body (a file upload or JSON) with the CSRF token, and read the JSON
  * answer. Refusals are ApiErrors like a command's.
  */
-export async function postRaw<T>(path: string, body: Blob, contentType: string, signal?: AbortSignal): Promise<T> {
+export async function postRaw<T>(path: string, body: Blob | string, contentType: string, signal?: AbortSignal, method: 'POST' | 'PUT' = 'POST'): Promise<T> {
+  const observe = epochObserver()
   let res: Response
   const headers: Record<string, string> = { 'Content-Type': contentType || 'application/octet-stream', Accept: 'application/json', 'X-Tab-Id': tabId }
-  if (csrfToken) headers['X-CSRF-Token'] = csrfToken
+  prepareWrite(headers)
   try {
-    res = await fetch(path, { method: 'POST', credentials: 'same-origin', headers, body, signal })
+    res = await fetch(path, { method, credentials: 'same-origin', headers, body, signal })
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') throw err
     throw new ApiError(0, 'unavailable', 'network error')
   }
+  checkEpoch(res, observe)
   const out: unknown = await res.json().catch(() => undefined)
   if (!res.ok) throw failed(res.status, out)
   return out as T
 }
+
+type S3Target = { endpoint: string; region: string; bucket: string; prefix?: string }
+export type BackupDestination = 'local' | 's3'
+export type BackupState = {
+  s3?: S3Target & { hasCredentials: boolean }
+  s3Error?: string
+  run?: { destination: BackupDestination; status: 'running' | 'completed' | 'failed'; setName?: string; error?: string }
+}
+
+export const getBackup = (signal?: AbortSignal) => getJSON<BackupState>('/api/backup', signal)
+export const saveBackupS3 = (target: S3Target & { accessKey?: string; secretKey?: string }) =>
+  postRaw<BackupState>('/api/backup/s3', JSON.stringify(target), 'application/json', undefined, 'PUT')
+export const startBackup = (destination: BackupDestination) =>
+  postRaw<BackupState>('/api/backup/runs', JSON.stringify({ destination }), 'application/json')
 
 /** A new client-generated entity id (UUIDv7, AD-13). */
 export const newId = () => uuidv7()

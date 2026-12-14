@@ -24,6 +24,7 @@ import { ChevronDownIcon, ChevronUpIcon, CloseIcon, LockIcon, PlusIcon } from '.
 import { StatusIcon } from '../../ui/StatusIcon'
 import { ThemeBinding } from '../../ui/ThemeBinding'
 import { ThemeEditor } from './ThemeEditor'
+import { Backup } from './Backup'
 import { Branding } from './Branding'
 import { IssueAttributes } from './IssueAttributes'
 import { ProjectCatalog } from './ProjectCatalog'
@@ -195,6 +196,7 @@ function LevelBody({ choice }: { choice: LevelChoice }) {
         <Tabs.List aria-label="Settings sections" className="theme-tabs">
           <Tabs.Trigger value="general">General</Tabs.Trigger>
           {theme && <Tabs.Trigger value="theme">Theme</Tabs.Trigger>}
+          {choice.level === 'instance' && <Tabs.Trigger value="backup">Backup</Tabs.Trigger>}
         </Tabs.List>
         <Tabs.Content value="general" className="theme-panel" forceMount>
           {settings.data.settings.length === 0 && choice.level !== 'project' && (
@@ -239,6 +241,11 @@ function LevelBody({ choice }: { choice: LevelChoice }) {
         {theme && (
           <Tabs.Content value="theme" forceMount className="theme-panel">
             <ThemeEditor at={choice.at} level={choice.level} setting={theme} canEdit={canEdit} />
+          </Tabs.Content>
+        )}
+        {choice.level === 'instance' && (
+          <Tabs.Content value="backup" className="theme-panel">
+            <Backup />
           </Tabs.Content>
         )}
       </Tabs.Root>

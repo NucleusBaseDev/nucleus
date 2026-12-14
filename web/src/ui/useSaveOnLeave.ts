@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { tabRestoring } from '../data/epoch'
 
 /**
  * Autosave's last chances: `save` runs when the tab is hidden or closing
@@ -8,17 +9,17 @@ import { useEffect } from 'react'
  */
 export function useSaveOnLeave(save: (keepalive: boolean) => boolean | void) {
   useEffect(() => {
-    const onHide = () => save(true)
+    const onHide = () => { if (!tabRestoring()) save(true) }
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       // A browser can stop asynchronous writes as soon as it closes the tab.
       // Warn only when an outstanding edit could not be backed up.
-      if (save(true) === false) {
+      if (!tabRestoring() && save(true) === false) {
         event.preventDefault()
         event.returnValue = true
       }
     }
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') save(true)
+      if (document.visibilityState === 'hidden') onHide()
     }
     window.addEventListener('pagehide', onHide)
     window.addEventListener('beforeunload', onBeforeUnload)
@@ -27,7 +28,7 @@ export function useSaveOnLeave(save: (keepalive: boolean) => boolean | void) {
       window.removeEventListener('pagehide', onHide)
       window.removeEventListener('beforeunload', onBeforeUnload)
       document.removeEventListener('visibilitychange', onVisibility)
-      save(false)
+      if (!tabRestoring()) save(false)
     }
   }, [save])
 }

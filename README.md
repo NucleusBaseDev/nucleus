@@ -462,8 +462,30 @@ does not prevent repeated lockouts.
 
 ### Back up
 
-Backups are taken on request, while Nucleus keeps serving. From your own
-machine, run the dev tool with a local folder (or set `NUCLEUS_BACKUP_DIR`):
+Backups are taken on request while Nucleus keeps serving. Sign in as root
+and open **Instance settings → Backup**. Select **Local** to write a set to
+the host. The directory defaults to the data directory's sibling with
+`-backups` appended. A self-managed server can set
+`NUCLEUS_LOCAL_BACKUP_DIR` to a writable directory outside the data
+directory.
+
+To send a set off-host, enter the S3-compatible HTTPS endpoint, region,
+bucket, optional prefix, access key, and secret key in **S3 settings**.
+Save the destination, choose **S3**, and start the backup. The endpoint
+must resolve to a public address. Credentials are stored in a private
+file on the host, outside backup sets, and are never returned to the
+browser. Use a private bucket with permission to upload objects and
+manage multipart uploads under the chosen prefix.
+
+A completed S3 backup displays the object prefix of its set. Download
+every object beneath that prefix into a local folder, preserving relative
+paths. Use that folder with `nucleus restore` as described below. The
+manifest is uploaded last. If a run fails before publishing the manifest,
+any objects already uploaded can be removed from that run's prefix. You
+manage retention for both destinations.
+
+From your own machine, run the dev tool with a local folder (or set
+`NUCLEUS_BACKUP_DIR`):
 
 ```sh
 scripts/dev.sh backup [<backup-folder>]                                         # macOS, Linux
@@ -488,7 +510,7 @@ A set is one folder (folders 0700, files 0600):
 | `orgs/<id>.db` | each org in that snapshot's registry, active or trashed, snapshotted after it |
 | `orgs/<id>/files/` | the org's uploaded files that its snapshot names (by SHA-256); a named file that is missing fails the backup, unless the cleanup job deleted it meanwhile (then it is left out of the set, its row too) |
 | `certs/` | the Let's Encrypt account and certificates |
-| `manifest.json` | the binary version, the creation time, and each file's path, size, SHA-256 and, for SQLite files, kind and schema version (`user_version`) |
+| `manifest.json` | format version 1 (`manifest_version`), the binary version, the creation time, and each file's path, size, SHA-256 and, for SQLite files, kind and schema version (`user_version`) |
 
 The set holds all data and the certificate private keys: keep it readable by
 you only (the macOS and Linux helper removes group and other access; on
@@ -498,8 +520,18 @@ Windows, keep the folder in your own profile).
 
 `nucleus restore` refuses while `serve` holds the data folder's `.lock`, refuses
 a data folder that holds anything else, a set whose files do not match its
-manifest, and a schema newer than the binary. An older schema migrates when
-`serve` next opens it.
+manifest, and a schema newer than the binary. It accepts older unversioned
+sets after checking their files, registry and blob references. Restore migrates
+the instance database to record the new data epoch and UTC restore time.
+Organization databases migrate when opened.
+
+If copying stops partway through, `.restoring` keeps the folder offline.
+Both `serve` and `backup` refuse it. Leave the marker in place, move the
+incomplete folder aside and repeat the restore into an empty folder.
+
+Restoring preserves the sessions and access tokens in the set. Open browser
+tabs discard cached data and pending edits from before the restore and reload
+when they reconnect. Save any drafts you need separately before restoring.
 
 From your own machine, copy the set to the VM:
 

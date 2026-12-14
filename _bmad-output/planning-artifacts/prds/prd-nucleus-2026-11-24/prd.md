@@ -732,28 +732,25 @@ The login page asks for a username and password. It has light and dark appearanc
 
 ### 4.13 Backup and Restore
 
-**Description:** Nucleus backs itself up automatically to a directory on the host and can restore everything from any of those backups. In v1, backups stay on the host. Sending them to S3-compatible storage is a later addition. Restore is all-or-nothing: the whole instance returns to the state of the chosen backup.
+**Description:** Root can request a consistent backup of the whole instance while Nucleus is serving. The default destination is a directory on the host. Root can explicitly select an S3-compatible destination for a backup. Restore returns the whole instance to the state of the chosen backup.
 
-#### FR-83: Automatic local backups
-On a schedule (daily by default), Nucleus writes a consistent backup of the entire instance (data and uploaded files) to a directory on the host, without stopping service. Backups use a documented format the owner can keep, and Nucleus keeps the last 7.
+#### FR-83: On-request backups
+Nucleus writes a consistent backup of the entire instance (data and uploaded files) in a documented format. Backups run on request. The operator manages retention.
 
 **Consequences (testable):**
 - A backup taken while users and agents are writing restores to a consistent state.
-- A failed backup is recorded and shown to root.
+- The command or root's Backup settings show completion or failure.
+- Root can save an S3-compatible endpoint and credentials in Instance settings, then select S3 for a backup. Local remains the default.
 
 #### FR-84: Full restore
 Root can restore the whole instance from a chosen backup with a command of the binary, which works even when the web UI does not.
 
 **Consequences (testable):**
-- After a restore, the instance matches the backup exactly, including users, permissions, pages, issues, versions and files.
+- After a restore, the instance matches the backup's users, permissions, pages, issues, versions and uploaded files.
+- A set stored in S3 can be downloaded and restored using the same procedure as a local set.
 
-**Out of Scope:**
-- Off-host backup targets (S3-compatible storage) in v1.
-- Restoring a single item or organization from a backup.
-
-**Notes:**
-- `[NOTE FOR PM]` This changes an earlier decision: the intent doc made automated off-host backup a v1 requirement. With backups only on the host, losing the host (a disk failure, or reclamation of a free-tier VM) loses the data and every backup with it. Until off-host targets exist, copy backups off the host by other means.
-- The future off-host target is S3-compatible storage, configured through environment variables or instance settings. Which of the two is still open (Open Question 6).
+**Out of scope:**
+- Scheduled backups, automatic retention and restoring individual items or organizations.
 
 ## 5. Cross-Cutting Non-Functional Requirements
 
@@ -813,7 +810,7 @@ Points are rough relative sizes from the intent document, not estimates. Its 127
 | Must | MCP and access tokens (4.9) | 6 | Added: section reads, folder reads, bulk create, uploads, client attribution. Removed: inbox |
 | Must | Versions, trash, AI and Non-AI tags (4.5, 4.9, 4.10) | 5 | Added: workspace activity feed, audit log view, changed-item notice, container trash levels |
 | Must | Search (4.8) | 8 | Added: workspace and project filters |
-| Must | Backup (4.13) | 3 | Changed: local to the host instead of off-host |
+| Must | Backup (4.13) | 3 | Local by default with optional S3-compatible storage |
 | Must | Today (4.7) | 3 | |
 | Must | Mobile web for every feature (4.12) | — | New: full parity was not priced in the intent |
 | Should | Cmd-K (4.8) | 6 | The brainstorm called it essential; consider promoting it to Must when re-pricing |
@@ -828,7 +825,6 @@ This PRD adds more scope than it removes, most notably workspace activity, media
 ### 7.2 Out of Scope for v1
 
 - **ChatGPT and OAuth for agents.** ChatGPT requires OAuth 2.1 (addendum A1). Not in v1 (resolves Open Question 7).
-- **Off-host backups** (S3-compatible). Planned for a later version.
 - **Sharing projects across workspaces** within one organization. Planned for a later version.
 - **Custom roles beyond Admin, Editor and Read-only, and folder- or page-level grants.**
 - **Moving issues between projects.**
@@ -884,7 +880,7 @@ v1 is a personal tool first, so success is about adoption by its owner and by th
 - **Typing feel**, including the smooth caret, is the hardest part to get right, and the code is written by agents (FR-22, FR-23).
 - **Permission bugs** could leak data to other users or to agents on a public host. Mitigated by the permission test matrix (NFR-10).
 - **Prompt injection:** an agent holds its user's full permissions, and hostile page content could steer it into edits or deletions. Mitigated by versions, trash-only deletes, the Non-AI tag, and Non-AI and AI-tag removal being UI-only. This mitigation is weakened by the 3-day history (FR-68).
-- **Host loss** destroys the data along with every backup while backups stay on the host (FR-83).
+- **Host loss** destroys the data along with every backup when every copy is on the host (FR-83).
 - **Review bandwidth:** agent-written code, and UI taste that agents may not reach, both depend on the owner having time to review.
 - **Scope growth**, now that the budget is not binding (§7.1). The delivery gates (§7.3) still decide what ships first.
 - **Clutter** from customizable statuses, types and labels. Revisit if it shows up in real use.
@@ -899,7 +895,7 @@ v1 is a personal tool first, so success is about adoption by its owner and by th
 3. ~~The product name~~ Resolved: Nucleus (addendum A3). The domain, GitHub and trademark check is deferred.
 4. ~~Editor role~~ Resolved: added (FR-10).
 5. ~~Version retention~~ Resolved: 3 days through v1 (FR-68).
-6. **Open:** when to add off-host backups. The target is S3-compatible storage, configured through environment variables or instance settings, which is still to be decided (FR-84 note).
+6. **Resolved:** V1 supports optional on-request S3-compatible backups configured by root in Instance settings. Local remains the default (FR-83).
 7. ~~OAuth 2.1 for ChatGPT~~ Resolved: not in v1 (§7.2).
 8. ~~Folder purpose mechanism~~ Resolved: a folder attribute (FR-35).
 9. **Open:** whether and how to tell members of other organizations that root can read their content, before outside users join (FR-12 note).

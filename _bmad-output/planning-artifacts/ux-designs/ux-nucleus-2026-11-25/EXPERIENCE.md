@@ -75,7 +75,7 @@ Content fills the screen, no margin (FR-80). **Header** on every screen with the
 | Account admin for org/workspace/project admins | Not decided (E2) | FR-8, FR-9, FR-11 | UJ-3 | — |
 | Avatar menu (desktop) / avatar sheet (phone) | Rail footer avatar / phone header avatar | FR-9, FR-56, FR-76, FR-77, FR-7, FR-55 | UJ-2 (token) | `mockups/key-settings.html` §5; `mockups/key-today.html` §5, `mockups/key-issue.html` §4 |
 | Audit log | Root-only entry in main navigation, including the phone navigation sheet. The signed-in shell carries the link when there is no accessible organization. | FR-71 | — (gap G3) | DESIGN Audit log |
-| Backup status / failed-backup notice | Not decided (E3) | FR-83 | — (gap G3) | — |
+| Instance settings › Backup (root) | Instance settings → Backup | FR-83 | On-request backup | — |
 | Shortcut list | `?` or palette | FR-55 | — | DESIGN spine-only (D12) |
 
 **Closure gaps** (owner chose UJ-1..UJ-3 only): G1 (install and first run), G2 (search as a destination) and G3 (trash, audit log, backup status) have no landing journey. They are specified from FRs alone.
@@ -294,6 +294,8 @@ Decorative glyphs get `aria-hidden`. Icon-only controls carry these names:
 
 ## State Patterns
 
+**Whole-instance restore (FEN-91).** When the server reports a new data epoch, each open tab stops sending edits, discards the previous cache and queued changes, and reloads the current URL. This also applies to a tab returning after an outage. The restored session determines which screen opens. Ordinary reconnects to the same data continue retrying pending edits.
+
 | State | Where | Treatment |
 |---|---|---|
 | Sign-in success | Login | Only after the server accepts the credentials (errors never start it). **Press** (button dips 1.5%) → the button keeps its color and a deeper mint fills in over it left→right (label stays dark ink; the fill never leaves the button) → the **whole screen fades into the branded loading screen** (opacity): Core N + NUCLEUS + loading line on the bare app room. The button never expands or morphs. Input is ignored from press until the loader is shown. Durations, easing and reduce-motion: Motion. Reference `mockups/key-login.html` §5–6. |
@@ -495,6 +497,7 @@ Failure: Arjun lacks the create-organization permission → the org menu shows n
 - Level picker and the four setting states (own, inherited, locked, overridden): Component Patterns → Settings level picker and Setting row.
 - Sections (project level): General · Statuses · Issue types & labels · Theme · Members · Danger zone. Other levels' section lists are not mocked (E15).
 - Personal settings (password, access tokens, appearance, safe mode, single-key shortcuts) live only under the avatar menu (phone: avatar sheet).
+- **Instance settings › Backup** is available to root before organization setup. Root can start a local backup immediately or save an S3-compatible destination and select it for a run. Saved secrets are write-only. An in-progress run disables Start backup. The screen shows the completed set name or an error and allows root to retry after a failure.
 - **Instance settings › General** shows Version retention as a read-only policy. The value comes from the instance settings response and is fixed at three days through v1 (FR-68). Older versions are pruned automatically.
 - **Audit log** is available to root from main navigation and is instance-wide. Show newest events first with time, actor, event and available target context. Offer a way to load older events and present empty, loading, error and access-denied states.
 - **Instance settings › Users** (root; `mockups/key-settings.html` §6): list of every account with **Add user** (username + initial password, FR-8), row actions **Reset password** and **Deactivate** (FR-9; both confirm [ASSUMPTION]). A new account shows "No access yet" until a role is granted. The list is shown **as root sees it**: root's own row is visible **only to root**, labelled **"root · You"**, with no row actions; root never appears in organization member lists, assignee pickers or sharing UI (FR-12). Reachable before any organization exists (FR-4) from Instance settings or the no-org **Manage users** button. Instance section list (General · Users · Organizations · Theme) is [ASSUMPTION] (E15).
@@ -579,7 +582,7 @@ Not deltas: the bottom tab bar and the phone avatar sheet are compatible refinem
 | ID | Question |
 |---|---|
 | E2 | Where non-root admins create/reset/deactivate users within their scope. Root manages users in Instance settings › Users and opens the audit log from main navigation. |
-| E3 | Where failed backups are shown to root (FR-83). |
+| E3 | Root sees completion or failure in Instance settings › Backup (FR-83). |
 | E4 | Shortcut for expand/contract content box. |
 | E6 | Loader delay threshold for in-app loads (post sign-in and wizard steps are decided). |
 | E7 | Failed optimistic create: retry/discard treatment beyond Retry. |

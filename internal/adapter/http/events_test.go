@@ -23,7 +23,8 @@ func TestLiveEvents(t *testing.T) {
 	live := sqlite.NewEventStore(s.m)
 	s.d = pipeline.New(s.m, pipeline.Hooks{Outbox: live}, nil)
 	shutdown := make(chan struct{})
-	s.h = New(Config{Org: org.NewReader(sqlite.NewOrgStore(s.m)), Dispatcher: s.d, Events: live, Shutdown: shutdown})
+	epoch := uuid.NewV7().String()
+	s.h = New(Config{DataEpoch: epoch, Org: org.NewReader(sqlite.NewOrgStore(s.m)), Dispatcher: s.d, Events: live, Shutdown: shutdown})
 	root := s.client()
 	if rec := root.signIn(rootPassword); rec.Code != 200 {
 		t.Fatal(rec.Body)
@@ -82,6 +83,14 @@ func TestLiveEvents(t *testing.T) {
 	body, stream := open(viewer, "")
 	defer body.Close()
 	id, _ := read(stream)
+	if !strings.HasPrefix(id, epoch+".") {
+		t.Fatal(id)
+	}
+	stale, previous := open(viewer, uuid.NewV7().String()+strings.TrimPrefix(id, epoch))
+	if _, line := read(previous); !strings.Contains(line, "resync") {
+		t.Fatal(line)
+	}
+	_ = stale.Close()
 	tabID := uuid.NewV7().String()
 	create := func(folder, origin string) string {
 		t.Helper()
@@ -169,4 +178,28 @@ func TestLiveEvents(t *testing.T) {
 		t.Fatalf("idle stream during shutdown = %v", err)
 	}
 
+}
+
+func TestDataEpoch(t *testing.T) {
+	epoch := uuid.NewV7().String()
+	h := New(Config{DataEpoch: epoch, Restored: true})
+	for _, tc := range []struct {
+		method, path, epoch string
+		status              int
+	}{
+		{"GET", "/healthz", "", 200},
+		{"GET", "/api/v1/unknown", "", 404},
+		{"POST", "/api/v1/unknown", epoch, 404},
+		{"POST", "/api/v1/unknown", uuid.NewV7().String(), 409},
+		{"POST", "/api/v1/unknown", "", 409},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, nil)
+		req.Header.Set(epochHeader, tc.epoch)
+		req.Header.Set("X-Tab-Id", uuid.NewV7().String())
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Header().Get(epochHeader) != epoch || w.Code != tc.status {
+			t.Fatalf("%+v: %d %v", tc, w.Code, w.Header())
+		}
+	}
 }

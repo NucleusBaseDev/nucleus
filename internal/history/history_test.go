@@ -730,6 +730,40 @@ func TestPruneKeepsNewestRealStateAndDropsVersionsOfGoneItems(t *testing.T) {
 	}
 }
 
+func TestPruneMeasuresRestoredVersionAgeFromRestoreTime(t *testing.T) {
+	e := newEnv(t)
+	p := e.page("Restored history")
+	e.save("page", p)
+	if err := e.write(root, p, "later"); err != nil {
+		t.Fatal(err)
+	}
+	e.save("page", p)
+	ctx := context.Background()
+	set, err := sqlite.Backup(ctx, e.m.Dir(), t.TempDir(), "test", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := sqlite.Restore(ctx, set, dir); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := sqlite.Open(ctx, dir, sqlite.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	_, restoredAt, err := restored.DataEpoch(ctx)
+	if err != nil || restoredAt.IsZero() {
+		t.Fatalf("restore time = %v, err %v", restoredAt, err)
+	}
+	if n, err := restored.PruneVersions(ctx, restoredAt); err != nil || n != 0 {
+		t.Fatalf("at restore time pruned %d, err %v; want 0", n, err)
+	}
+	if n, err := restored.PruneVersions(ctx, restoredAt.Add(time.Second)); err != nil || n != 1 {
+		t.Fatalf("after restore time pruned %d, err %v; want 1", n, err)
+	}
+}
+
 func TestRestoreGuards(t *testing.T) {
 	e := newEnv(t)
 	p := e.page("Spec")

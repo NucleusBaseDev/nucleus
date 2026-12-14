@@ -179,6 +179,7 @@ export class CommandQueue {
    * outbox: the user's commands replay, anyone else's are deleted.
    */
   async start(userId: string) {
+    if (this.restored) return
     const request = ++this.startRequest
     if (this.clearing) {
       const barrier = this.clearing, session = this.session
@@ -367,6 +368,14 @@ export class CommandQueue {
     this.clearing = clearing
     void clearing.then(() => { if (this.clearing === clearing) this.clearing = undefined })
     return clearing
+  }
+
+  /** Permanently stop this tab and invalidate outstanding async callbacks. */
+  private restored = false
+  discardForRestore() {
+    this.restored = true
+    this.reset()
+    this.notify()
   }
 
   private reset() {
@@ -625,6 +634,7 @@ export class CommandQueue {
       meta: input.meta,
       state: 'queued',
     }
+    if (this.restored) return e
     this.list.push(e)
     if (input.keepalive) this.protectedIds.add(e.commandId)
     this.applyOf(e)
@@ -789,7 +799,7 @@ export class CommandQueue {
   }
 
   private pump(keepalive = false) {
-    if (!this.running || this.paused || this.readError) return
+    if (this.restored || !this.running || this.paused || this.readError) return
     for (let i = 0; i < this.list.length; i++) {
       if (this.list[i].state === 'queued' && !this.blocked(i)) this.send(this.list[i], keepalive)
     }

@@ -35,6 +35,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
@@ -42,6 +43,10 @@ import (
 // afterOrgSnapshot, when set (tests only), runs between an org's snapshot
 // and the copy of its blobs.
 var afterOrgSnapshot func(orgID string)
+
+// beforeBackupInstanceStat lets tests interleave a restore with the first
+// observation of instance.db.
+var beforeBackupInstanceStat func()
 
 // ManifestName is the manifest file of a backup set.
 const ManifestName = "manifest.json"
@@ -51,6 +56,7 @@ const SetNameLayout = "2006-01-02_15-04-05"
 
 // Manifest describes a backup set.
 type Manifest struct {
+	ManifestVersion int `json:"manifest_version,omitempty"`
 	// Version is the version of the binary that wrote the set.
 	Version   string         `json:"version"`
 	CreatedAt string         `json:"created_at"`
@@ -81,7 +87,17 @@ func Backup(ctx context.Context, dataDir, outParent, binaryVersion string, now t
 		return "", err
 	}
 	instPath := filepath.Join(src, "instance.db")
-	if st, err := os.Stat(instPath); err != nil || !st.Mode().IsRegular() {
+	// Observe instance.db *before* checking the marker. Restore requires an
+	// empty directory, so once the file exists a restore can only be one
+	// already in progress. That restore keeps its marker until publication.
+	if beforeBackupInstanceStat != nil {
+		beforeBackupInstanceStat()
+	}
+	st, statErr := os.Stat(instPath)
+	if err := checkRestore(src); err != nil {
+		return "", err
+	}
+	if statErr != nil || !st.Mode().IsRegular() {
 		return "", fmt.Errorf("backup: %s has no instance.db; is it a Nucleus data folder?", src)
 	}
 	now = now.UTC()
@@ -116,27 +132,32 @@ func Backup(ctx context.Context, dataDir, outParent, binaryVersion string, now t
 	if err := snapshot(ctx, instPath, instOut); err != nil {
 		return "", fmt.Errorf("backup: instance.db: %w", err)
 	}
-	ids, uv, err := readSnapshot(ctx, instOut, true)
+	registry, uv, err := readSnapshot(ctx, instOut, true)
 	if err != nil {
 		return "", fmt.Errorf("backup: instance.db: %w", err)
 	}
 	versions["instance.db"] = uv
-	if len(ids) > 0 {
+	if len(registry) > 0 {
 		if err := os.Mkdir(filepath.Join(set, "orgs"), 0o700); err != nil {
 			return "", err
 		}
 	}
-	for _, id := range ids {
+	for _, row := range registry {
+		id := row.id
 		rel := "orgs/" + id + ".db"
 		// A trashed organization's file is in trash/orgs/ (AD-28). The set
 		// keeps it under orgs/: after a restore of the set, startup
 		// reconciliation moves it back to the trash.
-		dir := filepath.Join(src, "orgs")
-		live := filepath.Join(dir, id+".db")
+		live := OrgFilePath(src, row.id, row.status)
+		// A registry commit and its file move can straddle the snapshot.
 		if _, err := os.Stat(live); errors.Is(err, os.ErrNotExist) {
-			dir = filepath.Join(src, "trash", "orgs")
-			live = filepath.Join(dir, id+".db")
+			other := "trashed"
+			if row.status == "trashed" {
+				other = "active"
+			}
+			live = OrgFilePath(src, row.id, other)
 		}
+		dir := filepath.Dir(live)
 		if _, err := os.Stat(live); err != nil {
 			return "", fmt.Errorf("backup: %s is in org_registry but its file is missing: %w", rel, err)
 		}
@@ -158,7 +179,7 @@ func Backup(ctx context.Context, dataDir, outParent, binaryVersion string, now t
 		return "", fmt.Errorf("backup: certs: %w", err)
 	}
 
-	man := Manifest{Version: binaryVersion, CreatedAt: now.Format(time.RFC3339)}
+	man := Manifest{ManifestVersion: 1, Version: binaryVersion, CreatedAt: now.Format(time.RFC3339)}
 	err = filepath.WalkDir(set, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -244,6 +265,7 @@ func snapshot(ctx context.Context, src, dst string) error {
 func openReadOnly(p string) (*sql.DB, error) {
 	q := url.Values{}
 	q.Set("mode", "ro")
+	q.Add("_pragma", "synchronous(FULL)")
 	q.Add("_pragma", fmt.Sprintf("busy_timeout(%d)", backupBusyTimeout.Milliseconds()))
 	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Path: p}).String()+"?"+q.Encode())
 	if err != nil {
@@ -253,9 +275,19 @@ func openReadOnly(p string) (*sql.DB, error) {
 	return db, nil
 }
 
+// OrgFilePath maps an active or trashed registry row to its database.
+func OrgFilePath(root, id, status string) string {
+	if status == "trashed" {
+		return filepath.Join(root, "trash", "orgs", id+".db")
+	}
+	return filepath.Join(root, "orgs", id+".db")
+}
+
+type snapshotOrg struct{ id, status string }
+
 // readSnapshot checks a snapshot and returns its user_version and, for
 // instance.db, the org ids in its org_registry (active and trashed).
-func readSnapshot(ctx context.Context, p string, instance bool) (ids []string, userVersion int, err error) {
+func readSnapshot(ctx context.Context, p string, instance bool) (registry []snapshotOrg, userVersion int, err error) {
 	db, err := openReadOnly(p)
 	if err != nil {
 		return nil, 0, err
@@ -272,24 +304,35 @@ func readSnapshot(ctx context.Context, p string, instance bool) (ids []string, u
 		return nil, 0, err
 	}
 	if !instance {
+		// Version 1 predates the organization row. Later snapshots must
+		// represent the exact organization named by the registry.
+		if userVersion >= 2 {
+			var id string
+			if err := db.QueryRowContext(ctx, "SELECT org_id FROM org").Scan(&id); err != nil {
+				return nil, 0, err
+			}
+			if id+".db" != filepath.Base(p) {
+				return nil, 0, fmt.Errorf("organization identity does not match file name")
+			}
+		}
 		return nil, userVersion, nil
 	}
-	rows, err := db.QueryContext(ctx, `SELECT org_id FROM org_registry ORDER BY org_id`)
+	rows, err := db.QueryContext(ctx, `SELECT org_id, status FROM org_registry WHERE status IN ('active', 'trashed') ORDER BY org_id`)
 	if err != nil {
 		return nil, 0, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var id, status string
+		if err := rows.Scan(&id, &status); err != nil {
 			return nil, 0, err
 		}
 		if !orgIDPattern.MatchString(id) {
 			return nil, 0, fmt.Errorf("org_registry holds an invalid org id %q", id)
 		}
-		ids = append(ids, id)
+		registry = append(registry, snapshotOrg{id, status})
 	}
-	return ids, userVersion, rows.Err()
+	return registry, userVersion, rows.Err()
 }
 
 // copyBlobs copies the blobs the org snapshot's `file` rows name (none
@@ -587,6 +630,20 @@ func ReadManifest(dir string) (Manifest, error) {
 	if err := json.Unmarshal(b, &man); err != nil {
 		return man, fmt.Errorf("%s: %w", ManifestName, err)
 	}
+	// Only an omitted version identifies a legacy set.
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(b, &fields); err != nil {
+		return man, err
+	}
+	if _, present := fields["manifest_version"]; present && man.ManifestVersion != 1 {
+		return man, fmt.Errorf("unsupported manifest_version %d", man.ManifestVersion)
+	}
+	if strings.TrimSpace(man.Version) == "" {
+		return man, fmt.Errorf("%s: missing binary version", ManifestName)
+	}
+	if _, err := time.Parse(time.RFC3339, man.CreatedAt); err != nil {
+		return man, fmt.Errorf("%s: invalid created_at: %w", ManifestName, err)
+	}
 	seen := map[string]bool{}
 	for _, f := range man.Files {
 		if !validSetPath(f.Path) || seen[f.Path] {
@@ -607,9 +664,9 @@ func ReadManifest(dir string) (Manifest, error) {
 // nothing but .lock; the caller holds that lock, so serve is not running.
 // Before writing anything it checks every file against the manifest (no
 // file missing, extra or changed) and refuses a schema newer than this
-// binary. Older schemas migrate when serve next opens them. On a failure
-// while copying, everything it wrote is removed.
-func Restore(ctx context.Context, setDir, dataDir string) (err error) {
+// binary. Once copying starts, a failure leaves .restoring in place so
+// neither serve nor backup can use an incomplete folder.
+func Restore(ctx context.Context, setDir, dataDir string) error {
 	set, err := filepath.Abs(setDir)
 	if err != nil {
 		return err
@@ -626,6 +683,9 @@ func Restore(ctx context.Context, setDir, dataDir string) (err error) {
 		if e.Name() != ".lock" {
 			return fmt.Errorf("restore: the data folder %s is not empty (it holds %s); restore into an empty folder", dst, e.Name())
 		}
+	}
+	if st, err := os.Lstat(filepath.Join(set, ManifestName)); err != nil || !st.Mode().IsRegular() {
+		return fmt.Errorf("restore: %s is not a backup set: missing regular manifest", set)
 	}
 	man, err := ReadManifest(set)
 	if err != nil {
@@ -687,23 +747,24 @@ func Restore(ctx context.Context, setDir, dataDir string) (err error) {
 		if err != nil {
 			return err
 		}
+		if uv <= 0 {
+			return fmt.Errorf("restore: %s has invalid schema version %d", f.Path, uv)
+		}
 		if uv > len(ms) {
 			return fmt.Errorf("restore: %s schema version %d is newer than this binary (%d); restore with a newer nucleus", f.Path, uv, len(ms))
 		}
 	}
 
-	defer func() {
-		if err == nil {
-			return
-		}
-		// Leave the folder as empty as it was found.
-		es, _ := os.ReadDir(dst)
-		for _, e := range es {
-			if e.Name() != ".lock" {
-				_ = os.RemoveAll(filepath.Join(dst, e.Name()))
-			}
-		}
-	}()
+	if err := validateSnapshots(ctx, set, listed); err != nil {
+		return fmt.Errorf("restore: %w", err)
+	}
+	marker := filepath.Join(dst, restoring)
+	if err := writeFileSync(marker, []byte("Restore incomplete. Retry in an empty data folder.\n")); err != nil {
+		return err
+	}
+	if err := syncDir(dst); err != nil {
+		return err
+	}
 	for _, f := range man.Files {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -721,11 +782,83 @@ func Restore(ctx context.Context, setDir, dataDir string) (err error) {
 		if err != nil {
 			return fmt.Errorf("restore: %s: %w", f.Path, err)
 		}
+		if err := syncDir(filepath.Dir(out)); err != nil {
+			return err
+		}
 		// Every org keeps its files/ folder, even when the set held none.
 		if f.Kind == pipeline.FileOrg {
 			if err := mkdirs(dst, strings.TrimSuffix(f.Path, ".db")+"/files"); err != nil {
 				return fmt.Errorf("restore: %w", err)
 			}
+		}
+	}
+	if err := stampRestore(ctx, dst); err != nil {
+		return fmt.Errorf("restore: recording data epoch: %w", err)
+	}
+	if err := syncDir(dst); err != nil {
+		return err
+	}
+	if err := os.Remove(marker); err != nil {
+		return err
+	}
+	return syncDir(dst)
+}
+
+const restoring = ".restoring"
+
+func checkRestore(dir string) error {
+	if _, err := os.Lstat(filepath.Join(dir, restoring)); !errors.Is(err, fs.ErrNotExist) {
+		if err != nil {
+			return err
+		}
+		return fmt.Errorf("%s contains .restoring: restore incomplete, retry in an empty data folder", dir)
+	}
+	return nil
+}
+
+func stampRestore(ctx context.Context, dst string) error {
+	inst, err := openFile(ctx, pipeline.InstanceFile(), filepath.Join(dst, "instance.db"), Options{}.withDefaults())
+	if err != nil {
+		return err
+	}
+	_, err = inst.writer.ExecContext(ctx, `INSERT OR REPLACE INTO data_epoch (singleton, epoch, restored_at) VALUES (1, ?, ?)`, uuid.NewV7().String(), time.Now().UTC().Format(time.RFC3339Nano))
+	return errors.Join(err, inst.close())
+}
+
+// A matching manifest alone cannot prove that it lists every registered
+// database and every referenced blob. Check the snapshots before copying.
+func validateSnapshots(ctx context.Context, set string, listed map[string]ManifestFile) error {
+	registry, _, err := readSnapshot(ctx, filepath.Join(set, "instance.db"), true)
+	if err != nil {
+		return fmt.Errorf("instance.db: %w", err)
+	}
+	expected := map[string]bool{}
+	for _, row := range registry {
+		id := row.id
+		rel := "orgs/" + id + ".db"
+		if _, ok := listed[rel]; !ok {
+			return fmt.Errorf("%s missing from manifest", rel)
+		}
+		expected[rel] = true
+		file := filepath.Join(set, filepath.FromSlash(rel))
+		if _, _, err := readSnapshot(ctx, file, false); err != nil {
+			return fmt.Errorf("%s: %w", rel, err)
+		}
+		blobs, err := snapshotBlobs(ctx, file)
+		if err != nil {
+			return err
+		}
+		for _, blob := range blobs {
+			key := "orgs/" + id + "/files/" + blob.sha
+			if !shaPattern.MatchString(blob.sha) || listed[key].SHA256 != blob.sha {
+				return fmt.Errorf("%s missing or wrong blob hash", key)
+			}
+			expected[key] = true
+		}
+	}
+	for rel := range listed {
+		if strings.HasPrefix(rel, "orgs/") && !expected[rel] {
+			return fmt.Errorf("unexpected file %s", rel)
 		}
 	}
 	return nil
@@ -741,6 +874,9 @@ func mkdirs(root, rel string) error {
 	for _, part := range strings.Split(rel, "/") {
 		cur = filepath.Join(cur, part)
 		if err := os.Mkdir(cur, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+			return err
+		}
+		if err := syncDir(filepath.Dir(cur)); err != nil {
 			return err
 		}
 		if err := os.Chmod(cur, 0o700); err != nil {

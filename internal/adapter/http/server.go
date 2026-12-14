@@ -39,12 +39,15 @@ const mcpPath = "/mcp"
 
 // Config wires the adapter.
 type Config struct {
-	Logger *slog.Logger
+	DataEpoch string
+	Restored  bool
+	Logger    *slog.Logger
 	// Static overrides the embedded web app (tests).
 	Static fs.FS
 	// Dispatcher runs commands; Org serves sessions and org reads. Without
 	// them only /healthz and the web app are served.
 	Dispatcher Dispatcher
+	Backup     BackupService
 	Org        *org.Reader
 	// KB serves the knowledge-base reads; optional.
 	KB *kb.Reader
@@ -276,11 +279,36 @@ addEventListener('message', function receive(event) {
 		if limit == nil {
 			limit = newLimiter()
 		}
-		a := &api{d: cfg.Dispatcher, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links, search: cfg.Search, history: cfg.History, events: cfg.Events, shutdown: cfg.Shutdown, settings: cfg.Settings, cascade: cfg.Cascade, themeAssets: cfg.ThemeAssets, files: cfg.Files, uploader: cfg.Uploader, seen: cfg.Seen, log: log, now: now, limit: limit, rootTrail: org.NewRootTrail(cfg.Dispatcher)}
+		a := &api{d: cfg.Dispatcher, backup: cfg.Backup, org: cfg.Org, kb: cfg.KB, issues: cfg.Issues, links: cfg.Links, search: cfg.Search, history: cfg.History, events: cfg.Events, shutdown: cfg.Shutdown, settings: cfg.Settings, cascade: cfg.Cascade, themeAssets: cfg.ThemeAssets, files: cfg.Files, uploader: cfg.Uploader, seen: cfg.Seen, log: log, now: now, limit: limit, rootTrail: org.NewRootTrail(cfg.Dispatcher)}
 		a.routes(mux)
 		h = a.gate(mux)
 	}
-	return withRequestInfo(cfg.TrustedProxies, SecurityHeaders(recoverPanics(log, requestID(h))))
+	return withRequestInfo(cfg.TrustedProxies, SecurityHeaders(recoverPanics(log, requestID(withDataEpoch(cfg, h)))))
+}
+
+const epochHeader = "X-Nucleus-Data-Epoch"
+
+// An old tab can reconnect by posting a pending command before receiving
+// an SSE frame. Reject that request before opening the command pipeline.
+func withDataEpoch(cfg Config, next nethttp.Handler) nethttp.Handler {
+	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		if cfg.DataEpoch != "" {
+			w.Header().Set(epochHeader, cfg.DataEpoch)
+			// Only a never-restored instance may adopt edits from older
+			// browser versions that did not stamp durable commands.
+			if !cfg.Restored {
+				w.Header().Set("X-Nucleus-Data-Restored", "false")
+			}
+			epoch := r.Header.Get(epochHeader)
+			write := r.Method != nethttp.MethodGet && r.Method != nethttp.MethodHead && r.Method != nethttp.MethodOptions
+			browser := r.Header.Get("X-Tab-Id") != ""
+			if write && strings.HasPrefix(r.URL.Path, "/api/") && epoch != cfg.DataEpoch && (epoch != "" || cfg.Restored && browser) {
+				WriteError(w, pipeline.Errorf(pipeline.CodeConflict, "data restored, reload before writing"))
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // contentSecurityPolicy is the AD-33 policy. frame-src lists only the video

@@ -269,6 +269,10 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 		return err
 	}
 	defer store.Close()
+	epoch, restoredAt, err := store.DataEpoch(ctx)
+	if err != nil {
+		return fmt.Errorf("read data epoch: %w", err)
+	}
 
 	// AD-2: an org file without a registry row is a create that crashed
 	// between its two steps; move it aside before anything else runs.
@@ -345,7 +349,11 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 	filesStore := sqlite.NewFilesStore(store)
 	filesReader := files.NewReader(filesStore)
 	uploader := files.NewUploader(filesStore, filesStore, cascade)
+	backups := &backupService{ctx: ctx, log: log, data: store.Dir(), parent: backupParent(store.Dir()), upload: uploadS3Backup}
+	defer func() { stop(); backups.wait() }()
 	handler := httpadapter.New(httpadapter.Config{
+		Backup:    backups,
+		DataEpoch: epoch, Restored: !restoredAt.IsZero(),
 		SignInLimiter: limit,
 		Logger:        log, Dispatcher: d, Org: orgReader, Seen: sink,
 		KB:          kbReader,

@@ -253,16 +253,22 @@ func (m *Manager) orgWrite(ctx context.Context, id string, fn func(q Querier, or
 	return n, t.Commit()
 }
 
-// PruneVersions deletes, in every org file, versions created before cutoff
+// PruneVersions deletes, in every org file, versions older than cutoff using
+// the later of their creation time and the instance's last restore time,
 // except each item's newest version and its newest real state (newest
 // non-kept_unsaved): the current state is never pruned. Versions of items
 // whose row no longer exists go whatever their age. It is idempotent.
 func (m *Manager) PruneVersions(ctx context.Context, cutoff time.Time) (int64, error) {
+	_, restoredAt, err := m.DataEpoch(ctx)
+	if err != nil {
+		return 0, err
+	}
+	mayExpire := restoredAt.IsZero() || restoredAt.Before(cutoff)
 	return m.eachOrgWrite(ctx, func(q Querier, orgID string) (int64, error) {
 		res, err := q.ExecContext(ctx, `
 			DELETE FROM version
 			 WHERE org_id = ? AND (
-			       (created_at < ?
+			       (? AND created_at < ?
 			        AND number < (SELECT MAX(n.number) FROM version n
 			                       WHERE n.item_kind = version.item_kind AND n.item_id = version.item_id)
 			        AND number <> COALESCE((SELECT MAX(n.number) FROM version n
@@ -270,7 +276,7 @@ func (m *Manager) PruneVersions(ctx context.Context, cutoff time.Time) (int64, e
 			                                   AND n.kind <> 'kept_unsaved'), 0))
 			    OR (item_kind = 'page' AND NOT EXISTS (SELECT 1 FROM page p WHERE p.page_id = version.item_id))
 			    OR (item_kind = 'issue' AND NOT EXISTS (SELECT 1 FROM issue i WHERE i.issue_id = version.item_id)))`,
-			orgID, fmtTime(cutoff))
+			orgID, mayExpire, fmtTime(cutoff))
 		if err != nil {
 			return 0, err
 		}

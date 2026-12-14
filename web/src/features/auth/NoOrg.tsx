@@ -42,6 +42,11 @@ export function NoOrg() {
             Manage users
           </Link>
         )}
+        {user.root && (
+          <Link to="/settings/level" search={{ level: 'instance' }} className="btn-ghost">
+            Instance settings
+          </Link>
+        )}
       </div>
     </section>
   )

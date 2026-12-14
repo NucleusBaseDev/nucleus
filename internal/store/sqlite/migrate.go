@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"uuid"
 
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/links"
@@ -24,6 +25,10 @@ import (
 // goSteps run after a migration's SQL, in its transaction, for work SQL
 // cannot do the way the domain does it.
 var goSteps = map[pipeline.FileKind]map[int]func(ctx context.Context, tx *sql.Tx) error{
+	pipeline.FileInstance: {12: func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "INSERT INTO data_epoch (singleton, epoch) VALUES (1, ?)", uuid.NewV7().String())
+		return err
+	}},
 	pipeline.FileOrg: {3: refoldFolderNames, 5: backfillLinks, 8: limitNames, 18: backfillSearch},
 }
 
