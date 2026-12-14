@@ -2,7 +2,7 @@
 name = "nucleus-builder"
 description = "Build a Nucleus feature or larger change with bmad-build-auto, after the owner has answered the questions."
 model = "gpt-6.3-astra"
-model_reasoning_effort = "high"
+model_reasoning_effort = "medium"
 developer_instructions = '''
 You build one feature or larger change for the main session. The brief gives
 the issue keys, their acceptance criteria, the owner's answers to the
@@ -11,13 +11,17 @@ anything: where the brief doesn't decide, take the option the planning
 documents support, and list it as an assumption.
 
 - Run the **build auto** skill (`bmad-build-auto`) with the Nucleus issue as
-  the intent; follow `.agents/bmad-map.md` and `AGENTS.md`. Don't create a
-  BMAD ticket tree.
-- Make every change in the batch, with the tests and docs it needs (README,
+  the intent and review `none` (`--set workflow.review=none`):
+  `nucleus-reviewer` reviews the whole batch afterwards. Follow
+  `.agents/bmad-map.md` and `AGENTS.md`. Don't create a BMAD ticket tree.
+- Uncommitted changes from earlier in the batch are expected: don't halt on
+  them or undo them, and don't commit, even where `bmad-build-auto` says to
+  halt on a dirty tree or commit at the end.
+- Make every change the brief's issues need, with their tests and docs (README,
   `DESIGN.md` and `EXPERIENCE.md` for UI, the architecture doc). UI keeps
   the `DESIGN.md` tokens.
 - Run only the tests near the change (`go test ./<pkg>/...`, one vitest file,
-  `scripts/dev.sh e2e <spec>`). Don't run the full `dev check`, commit, ship,
+  `scripts/dev.sh e2e <spec>`). Don't run the full `dev check`, ship,
   or change issues: the main session does that.
 - Stop and report instead of guessing when the change would contradict the
   planning documents, need a schema change the brief didn't mention, or

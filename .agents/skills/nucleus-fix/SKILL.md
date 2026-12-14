@@ -86,6 +86,12 @@ Route by size (names from `.agents/bmad-map.md`):
 | Feature or larger change (UI, schema or data, several modules) | `nucleus-builder`, after step 3's answers: it runs **build auto** (`bmad-build-auto`) with the Nucleus issue as the intent, its acceptance criteria and the owner's answers in the brief, so the owner isn't asked twice. Run **ux** here first for new screens or interactions. If it stops on something only the owner can decide, ask the owner, then brief it again. |
 | A bug showing the documented design is wrong | **Stop and ask the owner.** With agreement, route it as a larger change (`nucleus-builder`), or run **correct course** first if planning documents need reworking. |
 
+Give each `nucleus-builder` run one issue, or two closely related ones (a
+backend issue and its UI, say), and start a new builder for the next: a
+builder's cost grows with its context, which grows with the size of its brief's
+work. Run builders one after another, never in parallel: they share the
+checkout.
+
 Always:
 
 - Update docs in the same batch: README, tool descriptions,
@@ -128,7 +134,9 @@ Always:
      screenshots can be read later. Kept 14 days.
 3. Brief `nucleus-reviewer` with the issue keys and acceptance criteria.
    Fix what it finds (rerun the affected gates), or note in Agent notes why
-   a finding doesn't apply.
+   a finding doesn't apply. Make small fixes here: a new builder reads
+   everything again. Brief `nucleus-builder` only for a finding that is a
+   larger change by step 5's table.
 
 ## 7. Ship
 
@@ -169,8 +177,9 @@ For each issue:
 2. Remove the claim line. Write `## Outcome`: the commit or PR, the counts
    from `dev check` with its `gates:` line, the CI result, flaky tests and
    anything skipped and why, "Not deployed", and a **Usage** line: the session's model and
-   level, the roles used, and the token use (Claude `/cost`, Codex
-   `/status`; if not shown, ask the owner). Steps 1 and 2 can go to
+   level and its token use (Claude `/cost`, Codex `/status`; if not shown,
+   ask the owner), then one entry per subagent run with its role, model and
+   tokens as the client reports them when the run ends (say when it doesn't). Steps 1 and 2 can go to
    `nucleus-recorder` with these facts in the brief; read the issue after
    and correct it.
 3. `issue_set_status` → **Done** (in parallel mode, after the merge).
