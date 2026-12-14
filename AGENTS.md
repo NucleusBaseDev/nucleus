@@ -45,8 +45,13 @@ BMAD skills are called only through the names in `.agents/bmad-map.md`.
 - **Wait, don't watch**: `dev check`, `dev ship`, `dev e2e` and `dev ci --wait`
   take minutes and end with a summary. Start one and wait for that summary
   without other commands (`ps`, `lsof`, log reads) in between. Claude Code:
-  run it in the background and wait for the notice. Codex: poll it with
-  `yield_time_ms` 300000, the longest wait its shell allows. Each e2e run
+  run it in the background and wait for the notice. Codex: the owner asks
+  you to wait through completion, so don't wake every 60 seconds; each wake
+  rereads the whole session. Poll with `write_stdin` and `yield_time_ms`
+  300000, in an `exec` cell whose first line is
+  `// @exec: {"yield_time_ms": 300000}`; if the cell yields anyway, call
+  `wait` with `yield_time_ms` 300000. Wait for subagents with `wait_agent`
+  and `timeout_ms` 600000; it returns as soon as there is news. Each e2e run
   picks its own free port, so parallel checkouts don't collide.
 - **Identity**: `scripts/dev.sh whoami --agent claude|codex` prints your
   attribution line (`Claude:<machine>`) and claim text

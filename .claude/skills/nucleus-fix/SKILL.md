@@ -32,7 +32,13 @@ role by name.
   don't reread what it read.
 - Small steps stay here: delegating a two-file read costs more than it
   saves. Gates (`dev check`, `dev ship`, `dev ci`) always run here.
-- Check what a role returns before acting on it.
+- While a role runs, only wait for it (`AGENTS.md`, "Wait, don't watch"):
+  don't read code, docs or diffs alongside it. Whatever this session reads,
+  every later step rereads.
+- Act on what a role returns. The gates and `nucleus-reviewer` check the
+  code, so don't read a builder's code or diff again; read only what a gate
+  failure or a review finding names. Records and screenshots are still
+  checked where a step says so.
 
 ## 0. Who am I
 
