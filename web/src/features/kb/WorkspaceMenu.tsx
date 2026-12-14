@@ -21,7 +21,7 @@ const initial = (name: string) => [...name.trim()][0]?.toUpperCase() ?? 'W'
  * current one checked, then "New workspace" for organization admins
  * (FEN-55). Choosing a workspace opens its home.
  */
-export function WorkspaceMenu({ pages }: { pages: number }) {
+export function WorkspaceMenu({ pages }: { pages?: number }) {
   const { orgId, org, ws } = useKbContext()
   const admin = useCan(orgId, {}, 'admin')
   const theme = useThemeValue({ orgId, workspaceId: ws.id }) as ContextTheme | undefined
@@ -46,7 +46,7 @@ export function WorkspaceMenu({ pages }: { pages: number }) {
               {ws.name}
             </span>
             <span className="ws-meta">
-              {pages} {pages === 1 ? 'page' : 'pages'}
+              {pages === undefined ? 'Switch workspace' : `${pages} ${pages === 1 ? 'page' : 'pages'}`}
             </span>
           </span>
           <ChevronDownIcon size={12} />

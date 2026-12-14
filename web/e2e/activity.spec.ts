@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './test.ts'
+import { activate, expect, test, type Page } from './test.ts'
 import { cmd, createPage, firstOrg, isPhone, openRail, readPage, uniq, withIds, type Doc, type Org } from './kb-helpers.ts'
 
 // FEN-49 and FEN-50: the workspace Activity feed lists changes newest first,
@@ -25,7 +25,7 @@ test('the feed lists, filters, opens and reverts', async ({ page }) => {
 
   await page.goto(`/o/${org.orgId}`)
   const nav = await openRail(page)
-  await nav.getByTestId('nav-activity').click()
+  await activate(nav.getByTestId('nav-activity'))
   await expect(page.getByTestId('activity-screen')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Activity', level: 1 })).toBeFocused()
 
@@ -37,33 +37,33 @@ test('the feed lists, filters, opens and reverts', async ({ page }) => {
   await expect(mine.nth(2)).toContainText('created')
 
   // Filter by action (on the phone the filters are in a sheet).
-  if (isPhone(page)) await page.getByTestId('activity-filters').click()
-  await page.getByTestId('activity-filter-action').click()
-  await page.getByRole('menuitemradio', { name: 'Created' }).click()
+  if (isPhone(page)) await activate(page.getByTestId('activity-filters'))
+  await activate(page.getByTestId('activity-filter-action'))
+  await activate(page.getByRole('menuitemradio', { name: 'Created' }))
   if (isPhone(page)) await page.keyboard.press('Escape')
   await expect(mine).toHaveCount(1)
   await expect(page.locator('[data-testid="activity-row"]:not([data-action="create"])')).toHaveCount(0)
-  if (isPhone(page)) await page.getByTestId('activity-filters').click()
-  await page.getByTestId('activity-clear').click()
+  if (isPhone(page)) await activate(page.getByTestId('activity-filters'))
+  await activate(page.getByTestId('activity-clear'))
   if (isPhone(page)) await page.keyboard.press('Escape')
   await expect(mine).toHaveCount(3)
 
   // Only the restore wrote a version, so only it offers Revert.
   await expect(mine.nth(1).getByTestId('activity-revert')).toHaveCount(0)
-  await mine.nth(0).getByTestId('activity-revert').click()
+  await activate(mine.nth(0).getByTestId('activity-revert'))
   await expect(page).toHaveURL(new RegExp(`/page/${pid}\\?version=`))
   await expect(page.getByTestId('history-panel')).toBeVisible()
   await expect(page.getByTestId('version-preview')).toBeVisible()
   await expect(page.locator('[data-testid="history-row"][aria-pressed="true"]')).toHaveCount(1)
   // It selects the version before the restore, so Restore undoes it.
-  await page.getByTestId('history-restore').click()
+  await activate(page.getByTestId('history-restore'))
   await expect(page.getByTestId('editor')).toContainText('second')
   await expect.poll(async () => JSON.stringify((await readPage(page.request, org, pid)).content)).toContain('second')
 
   // Opening an entry opens its item.
   await page.goto(`/o/${org.orgId}/w/${org.wsId}/activity`)
   await expect(mine).toHaveCount(4)
-  await mine.last().getByTestId('activity-open').click()
+  await activate(mine.last().getByTestId('activity-open'))
   await expect(page).toHaveURL(new RegExp(`/page/${pid}$`))
 })
 
@@ -73,7 +73,7 @@ test('the feed opens as a panel over the current page', async ({ page }) => {
   await page.goto(`/o/${org.orgId}/page/${pid}`)
   await expect(page.getByTestId('editor')).toBeVisible()
   const nav = await openRail(page)
-  await nav.getByTestId('activity-panel-toggle').click()
+  await activate(nav.getByTestId('activity-panel-toggle'))
   const panel = page.getByTestId('activity-panel')
   await expect(panel).toBeVisible()
   await expect(panel.getByTestId('activity-row').filter({ hasText: name })).toHaveCount(3)

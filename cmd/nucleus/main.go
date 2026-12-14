@@ -352,8 +352,8 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 	backups := &backupService{ctx: ctx, log: log, data: store.Dir(), parent: backupParent(store.Dir()), upload: uploadS3Backup}
 	defer func() { stop(); backups.wait() }()
 	handler := httpadapter.New(httpadapter.Config{
-		Backup:    backups,
-		DataEpoch: epoch, Restored: !restoredAt.IsZero(),
+		Backup:  backups,
+		Version: version, DataEpoch: epoch, Restored: !restoredAt.IsZero(),
 		SignInLimiter: limit,
 		Logger:        log, Dispatcher: d, Org: orgReader, Seen: sink,
 		KB:          kbReader,

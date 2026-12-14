@@ -1,6 +1,8 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { offerUpgrade, watchStartup } from './data/build'
+import { onBuildChange } from './data/client'
 import { onDataRestore } from './data/epoch'
 import { kbFor } from './data/kb'
 import { createQueryClient } from './data/queries'
@@ -14,6 +16,20 @@ onDataRestore((outgoing) => {
   const reload = () => window.location.reload()
   void kbFor(qc).discardForRestore(outgoing).then(reload, reload)
 })
+
+if (import.meta.env.PROD) {
+  const build = document.querySelector<HTMLMetaElement>('meta[name="nucleus-build"]')?.content
+  if (build) {
+    watchStartup()
+    onBuildChange(build, offerUpgrade)
+  }
+  // Browser policy or a failed install must leave ordinary web use intact.
+  void registerShell().catch(() => undefined)
+}
+
+async function registerShell() {
+  await navigator.serviceWorker?.register('/sw.js')
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

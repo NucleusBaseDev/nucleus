@@ -5,7 +5,10 @@
 package http
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -39,6 +42,7 @@ const mcpPath = "/mcp"
 
 // Config wires the adapter.
 type Config struct {
+	Version   string
 	DataEpoch string
 	Restored  bool
 	Logger    *slog.Logger
@@ -267,7 +271,12 @@ addEventListener('message', function receive(event) {
 	// 404, not the web app.
 	mux.HandleFunc(mcpPath+"/", apiNotFound)
 	mux.HandleFunc("/.well-known/", apiNotFound)
-	mux.Handle("/", spa(static))
+	// Include the hashed entry URLs even when the binary version is "dev".
+	index, indexErr := fs.ReadFile(static, "index.html")
+	digest := sha256.Sum256(append([]byte(cfg.Version+"\x00"), index...))
+	build := hex.EncodeToString(digest[:])
+	index = bytes.Replace(index, []byte("__NUCLEUS_BUILD__"), []byte(build), 1)
+	mux.Handle("/", spa(static, index, indexErr))
 
 	var h nethttp.Handler = mux
 	if cfg.Dispatcher != nil && cfg.Org != nil {
@@ -283,7 +292,11 @@ addEventListener('message', function receive(event) {
 		a.routes(mux)
 		h = a.gate(mux)
 	}
-	return withRequestInfo(cfg.TrustedProxies, SecurityHeaders(recoverPanics(log, requestID(withDataEpoch(cfg, h)))))
+	next := recoverPanics(log, requestID(withDataEpoch(cfg, h)))
+	return withRequestInfo(cfg.TrustedProxies, SecurityHeaders(nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		w.Header().Set("X-Nucleus-Build", build)
+		next.ServeHTTP(w, r)
+	})))
 }
 
 const epochHeader = "X-Nucleus-Data-Epoch"
@@ -407,7 +420,7 @@ func recoverPanics(log *slog.Logger, next nethttp.Handler) nethttp.Handler {
 // spa serves files from the web build and falls back to index.html for
 // extensionless paths outside assets/, so client routes such as
 // /o/<org>/page/<id> load the app.
-func spa(static fs.FS) nethttp.Handler {
+func spa(static fs.FS, index []byte, indexErr error) nethttp.Handler {
 	files := nethttp.FileServerFS(static)
 	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
 		if r.Method != nethttp.MethodGet && r.Method != nethttp.MethodHead {
@@ -423,6 +436,12 @@ func spa(static fs.FS) nethttp.Handler {
 					// Vite content-hashes everything under assets/.
 					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 				}
+				if name == "sw.js" || name == "manifest.webmanifest" {
+					w.Header().Set("Cache-Control", "no-cache")
+				}
+				if name == "manifest.webmanifest" {
+					w.Header().Set("Content-Type", "application/manifest+json")
+				}
 				files.ServeHTTP(w, r)
 				return
 			}
@@ -433,8 +452,7 @@ func spa(static fs.FS) nethttp.Handler {
 				return
 			}
 		}
-		index, err := fs.ReadFile(static, "index.html")
-		if err != nil {
+		if indexErr != nil {
 			WriteError(w, pipeline.Errorf(pipeline.CodeUnavailable, "web app not built"))
 			return
 		}

@@ -1,3 +1,4 @@
+import { activate } from './test.ts'
 import type { Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
@@ -15,7 +16,7 @@ async function signInAs(browser: Browser, base: string, username: string, passwo
   await page.goto(base + '/login')
   await page.getByLabel('Username').fill(username)
   await page.getByLabel('Password', { exact: true }).fill(password)
-  await page.getByRole('button', { name: 'Sign in to Nucleus' }).click()
+  await activate(page.getByRole('button', { name: 'Sign in to Nucleus' }))
   return page
 }
 
@@ -26,20 +27,31 @@ test('root adds a user; read-only reads without edit controls; writes are refuse
   await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeVisible({ timeout: 10_000 })
 
   // Users, from the no-organization state.
-  await page.getByTestId('manage-users').click()
+  await activate(page.getByTestId('manage-users'))
   await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible()
   await expect(page.getByTestId('user-row').filter({ hasText: 'root · You' })).toBeVisible()
   for (const name of ['reader', 'reader']) {
-    await page.getByTestId('add-user').click()
+    await activate(page.getByTestId('add-user'))
     await page.getByTestId('new-username').fill(name)
-    await page.getByTestId('new-password').fill(READER_PASSWORD)
-    await page.getByTestId('confirm-add-user').click()
+    await page.getByTestId('new-password').fill('initial test password')
+    await activate(page.getByTestId('confirm-add-user'))
   }
   // The second add is refused inline and the dialog stays open.
   await expect(page.getByTestId('username-error')).toHaveText('Username taken')
   await expect(page.getByTestId('add-user-dialog')).toBeVisible()
-  await page.getByRole('button', { name: 'Cancel' }).click()
+  await activate(page.getByRole('button', { name: 'Cancel' }))
   await expect(page.getByTestId('user-row').filter({ hasText: 'reader' })).toHaveCount(1)
+
+  await activate(page.getByTestId('reset-password'))
+  await page.getByTestId('reset-new-password').fill(READER_PASSWORD)
+  await page.getByTestId('reset-confirm-password').fill(READER_PASSWORD)
+  await activate(page.getByTestId('confirm-reset-password'))
+  await expect(page.getByTestId('users-notice')).toContainText('Password reset for reader')
+  const creator = page.getByTestId('user-creator-toggle')
+  await activate(creator)
+  await expect(creator).toBeChecked()
+  await activate(creator)
+  await expect(creator).not.toBeChecked()
 
   // With no role, the reader sees the empty state.
   const reader = await signInAs(browser, base, 'reader', READER_PASSWORD)
@@ -52,13 +64,15 @@ test('root adds a user; read-only reads without edit controls; writes are refuse
   const org = await firstOrg(page.request, base)
   const { users } = await (await page.request.get(base + '/api/v1/users')).json()
   const readerId = (users as { id: string; username: string }[]).find((u) => u.username === 'reader')!.id
-  await cmd(page.request, 'org.GrantRole', { orgId, userId: readerId, resourceKind: 'workspace', resourceId: org.wsId, role: 'read_only' }, base)
   const pid = uuidv7()
   await cmd(page.request, 'kb.CreatePage', { orgId, pageId: pid, folderId: org.homeId, name: 'Shared notes' }, base)
 
+  // Give the role from Members. The default is Read-only.
   // Members lists the grant; root is never listed.
   await page.goto(`${base}/settings/members?org=${orgId}`)
   await page.getByTestId('member-level').selectOption(`workspace:${org.wsId}`)
+  await page.getByTestId('grant-user').selectOption(readerId)
+  await activate(page.getByTestId('grant'))
   await expect(page.getByTestId('member-row').filter({ hasText: 'reader' })).toContainText('Read-only')
   await expect(page.getByTestId('member-row').filter({ hasText: 'root' })).toHaveCount(0)
 
@@ -91,7 +105,8 @@ test('root adds a user; read-only reads without edit controls; writes are refuse
   await expect(cmd(reader.request, 'issues.SetType', { orgId, issueId: issue.id, type: 'Task' }, base)).rejects.toThrow(/403/)
 
   // Revoked: the next request no longer finds the organization.
-  await cmd(page.request, 'org.RevokeRole', { orgId, userId: readerId, resourceKind: 'workspace', resourceId: org.wsId }, base)
+  await activate(page.getByTestId('revoke-member'))
+  await expect(page.getByTestId('member-row')).toHaveCount(0)
   const after = await reader.request.get(`${base}/api/v1/orgs/${orgId}`)
   expect(after.status()).toBe(404)
   await reader.context().close()

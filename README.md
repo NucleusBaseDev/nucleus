@@ -95,6 +95,20 @@ Markdown is converted by the server's Markdown reader
 inserted where the caret was. If the conversion fails or takes more than five
 seconds, the text is pasted as plain text.
 
+## Install on a phone
+
+Open your Nucleus site over HTTPS. Use the browser’s own installation menu.
+
+- In [Chrome on Android](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en), tap **More → Install and create shortcut → Install**. Some versions call this **Add to Home screen**.
+- In [Safari on iPhone](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27), tap **Share → Add to Home Screen**, enable **Open as Web App** and tap **Add**.
+
+The icon opens Nucleus in its own window at the usual landing page. Sign in
+if prompted. You still need a connection to read or edit content. The app
+caches only its versioned scripts and styles. If installation is unavailable,
+keep using your browser. An update can reload the app automatically at
+startup. Once you start working, save your drafts and choose **Reload** in
+the update notice. The button waits for pending writes and queued saves.
+
 ## Connect an agent
 
 Agents reach Nucleus over [MCP](https://modelcontextprotocol.io) at `/mcp`
@@ -566,6 +580,8 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four on
 every push to `main` and every pull request, and the dev tool's tests on
 Linux, macOS and Windows.
 
+Keep the [phone acceptance inventory](_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/PHONE-PARITY.md) current with each new web feature. Use real taps in the existing `phone-touch` project and check the result. Run a focused check with `scripts/dev.sh e2e web/e2e/phone-frame.spec.ts --project phone-touch --repeat 1`.
+
 ### Dev tool
 
 Agent rules are in [`AGENTS.md`](AGENTS.md); the shared skills are in
@@ -646,6 +662,17 @@ Theme tokens live in [`web/src/ui/tokens.css`](web/src/ui/tokens.css), and
 stylelint rejects literal colors in any other stylesheet under `web/src`. The
 static icons in `web/public` carry their own copies of the app-icon colors.
 
+### Phone navigation
+
+Below 600 CSS pixels, use the bottom bar to open Today, Projects, Knowledge
+or Search. Projects returns to the last project you opened in this workspace.
+The **+** button focuses that project's New issue field when you can edit it.
+Open the header menu to choose another project or browse the Knowledge tree.
+Tap your avatar to switch organizations or workspaces, open Activity, Trash
+and available settings, manage your account or sign out. Choose **Command
+palette** from the avatar sheet to find a page or issue or run a command.
+Type `>` to see commands only, including **Show shortcuts**.
+
 ### Personal appearance
 
 Open your avatar menu or tap your phone’s header avatar. Under **Appearance**,
@@ -672,9 +699,10 @@ off hides existing project logos until enabled again.
 
 The shared header shows the current workspace or project logo with its theme
 accent, or its initial when no image is available. Choose a PNG, JPEG, WebP,
-GIF or AVIF. The browser converts it to a still WebP, resizes without enlarging
-and limits the longest side to 512 pixels for logos, 1920 for covers and 2560
-for backgrounds. Uploads respect the instance limit and a 2 MiB cap.
+GIF or AVIF. The browser converts it to a still WebP or falls back to PNG
+when WebP encoding is unavailable. It resizes without enlarging and limits the
+longest side to 512 pixels for logos, 1920 for covers and 2560 for backgrounds.
+Uploads respect the instance limit and a 2 MiB cap.
 
 ### Contextual themes
 

@@ -1,3 +1,4 @@
+import { activate } from './test.ts'
 import type { Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
@@ -33,16 +34,16 @@ test('delete, restore and permanently delete a project', async ({ page, freshRoo
   // Delete from the project's settings: the dialog names what moves, and
   // the app leaves for the workspace.
   await page.goto(level(base, org.orgId, 'project', project.id))
-  await page.getByTestId('delete-project').click()
+  await activate(page.getByTestId('delete-project'))
   await expect(page.getByTestId('delete-dialog')).toContainText('its issues, statuses, issue types and labels go with it')
-  await page.getByTestId('delete-dialog-confirm').click()
+  await activate(page.getByTestId('delete-dialog-confirm'))
   await expect(page).toHaveURL(new RegExp(`/o/${org.orgId}/w/${org.wsId}$`))
 
   // The workspace's trash lists it; Restore brings it back with its issue.
   await page.goto(level(base, org.orgId, 'workspace', org.wsId))
   const row = page.getByTestId('trash-row').filter({ hasText: 'Flow (FLW)' })
   await expect(row).toContainText('1 issue · deleted by')
-  await row.getByTestId('trash-restore').click()
+  await activate(row.getByTestId('trash-restore'))
   await expect(page.getByTestId('trash-empty')).toHaveText('No deleted projects.')
   await page.goto(`${base}/o/${org.orgId}/p/FLW`)
   await expect(page.getByTestId('issue-row').filter({ hasText: 'Ship it' })).toBeVisible()
@@ -50,12 +51,12 @@ test('delete, restore and permanently delete a project', async ({ page, freshRoo
   // Delete permanently only after typing the name.
   await cmd(page.request, 'history.TrashItem', { orgId: org.orgId, itemKind: 'project', itemId: project.id }, base)
   await page.goto(level(base, org.orgId, 'workspace', org.wsId))
-  await page.getByTestId('trash-row').getByTestId('trash-purge').click()
+  await activate(page.getByTestId('trash-row').getByTestId('trash-purge'))
   const dialog = page.getByTestId('purge-dialog')
   await expect(dialog).toContainText('its 1 issue, statuses, issue types and labels are deleted for good')
   await expect(dialog.getByTestId('purge-dialog-confirm')).toHaveAttribute('aria-disabled', 'true')
   await dialog.getByTestId('confirm-name').fill('Flow (FLW)')
-  await dialog.getByTestId('purge-dialog-confirm').click()
+  await activate(dialog.getByTestId('purge-dialog-confirm'))
   await expect(page.getByTestId('trash-empty')).toBeVisible()
 })
 
@@ -66,32 +67,32 @@ test('delete and restore a workspace and an organization', async ({ page, freshR
 
   // A workspace goes to its organization's trash; the app leaves it.
   await page.goto(level(base, org.orgId, 'workspace', labs))
-  await page.getByTestId('delete-workspace').click()
+  await activate(page.getByTestId('delete-workspace'))
   await expect(page.getByTestId('delete-dialog')).toContainText('knowledge base, pages and projects')
-  await page.getByTestId('delete-dialog-confirm').click()
+  await activate(page.getByTestId('delete-dialog-confirm'))
   await expect(page).toHaveURL(new RegExp(`/o/${org.orgId}$`))
   await page.goto(level(base, org.orgId, 'org'))
   const row = page.getByTestId('trash-row').filter({ hasText: 'Labs' })
   await expect(row).toContainText('0 projects')
   // The last workspace can't go.
   await page.goto(level(base, org.orgId, 'workspace', org.wsId))
-  await page.getByTestId('delete-workspace').click()
-  await page.getByTestId('delete-dialog-confirm').click()
+  await activate(page.getByTestId('delete-workspace'))
+  await activate(page.getByTestId('delete-dialog-confirm'))
   await expect(page.getByTestId('delete-error')).toContainText('at least one workspace')
   await page.goto(level(base, org.orgId, 'org'))
-  await row.getByTestId('trash-restore').click()
+  await activate(row.getByTestId('trash-restore'))
   await expect(page.getByTestId('trash-empty')).toHaveText('No deleted workspaces.')
 
   // The organization goes to the instance trash, which only root sees.
-  await page.getByTestId('delete-org').click()
+  await activate(page.getByTestId('delete-org'))
   await expect(page.getByTestId('delete-dialog')).toContainText('Only the instance’s root user can restore it')
-  await page.getByTestId('delete-dialog-confirm').click()
+  await activate(page.getByTestId('delete-dialog-confirm'))
   await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeVisible()
   await page.goto(`${base}/settings/level?level=instance`)
   const orgRow = page.getByTestId('trash-row').filter({ hasText: 'Trash space' })
   // The account bar wraps on a phone: nothing is wider than the screen.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-  await orgRow.getByTestId('trash-restore').click()
+  await activate(orgRow.getByTestId('trash-restore'))
   await expect(page.getByTestId('trash-empty')).toHaveText('No deleted organizations.')
   const { orgs } = await (await page.request.get(`${base}/api/v1/orgs`)).json()
   expect(orgs.map((o: { name: string }) => o.name)).toEqual(['Trash space'])
@@ -112,14 +113,14 @@ test('workspace trash restores a page to Home after its deleted folder is purged
   const trash = page.getByTestId('workspace-trash')
   const restore = trash.getByRole('button', { name: 'Restore Brief' })
   await expect(restore).toBeDisabled()
-  await trash.getByRole('button', { name: 'Delete Drafts permanently' }).click()
+  await activate(trash.getByRole('button', { name: 'Delete Drafts permanently' }))
   const dialog = page.getByTestId('purge-dialog')
   await expect(dialog).toContainText('all contents trashed with it')
   await expect(dialog.getByTestId('purge-dialog-confirm')).toHaveAttribute('aria-disabled', 'true')
   await dialog.getByTestId('confirm-name').fill('Drafts')
-  await dialog.getByTestId('purge-dialog-confirm').click()
+  await activate(dialog.getByTestId('purge-dialog-confirm'))
   await expect(restore).toBeEnabled()
-  await restore.click()
+  await activate(restore)
   await expect(trash).toContainText('Restored Brief to Home.')
   await expect(trash.getByTestId('trash-empty')).toBeVisible()
   const read = await page.request.get(`${base}/api/v1/o/${orgId}/pages/${pageId}`)

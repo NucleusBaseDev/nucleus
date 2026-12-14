@@ -1,5 +1,6 @@
 import { Navigate, useRouterState } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useCan } from '../../data/access'
 import { useKb, useKbTree, usePageMeta } from '../../data/kbHooks'
 import { useLiveUpdates } from '../../data/live'
 import { useOrg, useSession } from '../../data/queries'
@@ -18,7 +19,8 @@ import { ActivityPanel } from '../activity/ActivityPanel'
 import { AppCommands } from '../palette/AppCommands'
 import { Palette } from '../palette/Palette'
 import { ShortcutList } from '../palette/ShortcutList'
-import { KbRail } from './KbRail'
+import { PhoneNavigation } from './PhoneNavigation'
+import { KbRail, WorkspaceAccount } from './KbRail'
 import { StorageNotice } from './StorageNotice'
 import './kb.css'
 
@@ -26,8 +28,7 @@ const NO_WORKSPACES: never[] = []
 
 /**
  * Every screen inside an organization: the desktop frame (rail + content
- * box) for its first workspace. Starts the command queue for the signed-in
- * user, which replays anything the outbox kept. A `standalone` screen
+ * box) for its first workspace. A `standalone` screen
  * (personal settings) is not about the organization's content: it shows
  * whatever the KB switch says, and in the plain shell if the organization
  * can't be read.
@@ -37,9 +38,6 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
   const userId = useSession().data?.user?.id
   const kb = useKb()
   useLiveUpdates(kb, userId && org.isSuccess ? orgId : undefined)
-  useEffect(() => {
-    if (userId) void kb.start(userId)
-  }, [kb, userId])
 
   // The workspace of the open page; otherwise the first one.
   const pageId = useRouterState({ select: (s) => (s.location.pathname.match(/\/page\/([^/]+)/) ?? [])[1] })
@@ -54,7 +52,8 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
   // Or the workspace an activity feed names.
   const routeWs = useRouterState({ select: (s) => (s.location.pathname.match(/\/w\/([^/]+)(?:\/|$)/) ?? [])[1] })
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const workspaceId = routeWs ?? pageWs ?? openedProject?.workspaceId
+  const searchWs = useRouterState({ select: (s) => s.location.pathname.endsWith('/search') ? s.location.state.searchWorkspaceId : undefined })
+  const workspaceId = routeWs ?? pageWs ?? openedProject?.workspaceId ?? searchWs
   const ws = org.data?.workspaces.find((w) => w.id === workspaceId) ?? org.data?.workspaces[0]
   useIssueAnnouncements(orgId)
   const ctx = useMemo(() => (org.data && ws ? { orgId, org: org.data, ws } : null), [orgId, org.data, ws])
@@ -77,13 +76,18 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
   return (
     <KbContext.Provider value={ctx}>
       {showBranding && <ThemeBinding at={at} />}
-      <AppFrame rail={<KbRail />} header={showBranding && <HeaderLogo at={at} name={openedProject?.name ?? ctx.ws.name} />}>
+      <AppFrame
+        rail={<KbRail />}
+        account={<WorkspaceAccount sheet />}
+        navigation={PhoneNavigation}
+        header={showBranding && <HeaderLogo at={at} name={openedProject?.name ?? ctx.ws.name} />}
+      >
         <AppCommands />
-        <Palette orgId={orgId} />
+        <Palette orgId={orgId} workspaceId={ctx.ws.id} />
         <ShortcutList />
         <StorageNotice />
         <ActivityPanel />
-        {ctx.ws.kbEnabled || prefix || routeWs || standalone || pathname.replace(/\/$/, '') === `/o/${orgId}` ? (
+        {ctx.ws.kbEnabled || !pageId ? (
           children
         ) : (
           <div className="kb-state" data-testid="kb-off">
@@ -103,6 +107,7 @@ export function KbLanding() {
   const { orgId, ws } = useKbContext()
   const { model, query } = useKbTree(orgId, ws.id)
   const actions = useKbActions(model)
+  const canEdit = useCan(orgId, { workspaceId: ws.id, kbId: ws.kbId })
   const ref = useRef<HTMLHeadingElement>(null)
   useHeadingFocus(ref)
   if (!model) return query.isError ? <div className="kb-state">Knowledge could not be loaded.</div> : <BrandedLoader />
@@ -121,14 +126,14 @@ export function KbLanding() {
         Home is empty
       </h1>
       <p className="empty-state-text">Pages and folders you create in {ws.name} show up here and in the rail.</p>
-      <div className="empty-state-actions">
+      {canEdit && <div className="empty-state-actions">
         <button type="button" className="btn-primary" onClick={() => actions.newPage(model.homeId)}>
           <PageIcon size={16} /> New page
         </button>
         <button type="button" className="btn-ghost" onClick={() => actions.newFolder(model.homeId)}>
           <FolderIcon size={16} /> New folder
         </button>
-      </div>
+      </div>}
     </section>
   )
 }

@@ -29,7 +29,7 @@ type Row =
  * follow; commands come after. A leading `>` lists commands only. ↑ ↓ move
  * the active row, Enter opens or runs it, Esc closes and focus returns.
  */
-export function Palette({ orgId = '' }: { orgId?: string }) {
+export function Palette({ orgId = '', workspaceId }: { orgId?: string; workspaceId?: string }) {
   const open = useSurface() === 'palette'
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -47,13 +47,13 @@ export function Palette({ orgId = '' }: { orgId?: string }) {
     <Dialog.Root open={open} onOpenChange={(o) => setSurface(o ? 'palette' : null)}>
       <Dialog.Portal>
         <Dialog.Overlay className="sheet-scrim palette-scrim" />
-        {open && <PaletteBody orgId={orgId} />}
+        {open && <PaletteBody orgId={orgId} workspaceId={workspaceId} />}
       </Dialog.Portal>
     </Dialog.Root>
   )
 }
 
-function PaletteBody({ orgId }: { orgId: string }) {
+function PaletteBody({ orgId, workspaceId }: { orgId: string; workspaceId?: string }) {
   const navigate = useNavigate()
   const [text, setText] = useState('')
   const [settled, setSettled] = useState('')
@@ -123,7 +123,9 @@ function PaletteBody({ orgId }: { orgId: string }) {
     } else {
       after.current = () => {
         requestHeadingFocus()
-        if (row.type === 'search') void navigate({ to: '/o/$orgId/search', params: { orgId }, search: { q: row.q } })
+        if (row.type === 'search') void navigate({
+          to: '/o/$orgId/search', params: { orgId }, search: { q: row.q }, state: { searchWorkspaceId: workspaceId },
+        })
         else if (row.item.kind === 'issue' && row.item.key) void navigate({ to: '/o/$orgId/issue/$issueKey', params: { orgId, issueKey: row.item.key } })
         else void navigate({ to: '/o/$orgId/page/$pageId', params: { orgId, pageId: row.item.id } })
       }

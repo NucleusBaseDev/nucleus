@@ -1,3 +1,4 @@
+import { activate } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
 import { cmd, firstOrg } from './kb-helpers.ts'
@@ -34,7 +35,7 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
   await member.goto(base + destination)
   await member.getByLabel('Username').fill('member')
   await member.getByLabel('Password', { exact: true }).fill(password)
-  await member.getByRole('button', { name: 'Sign in to Nucleus' }).click()
+  await activate(member.getByRole('button', { name: 'Sign in to Nucleus' }))
   await expect(member).toHaveURL(new RegExp(destination + '$'), { timeout: 15_000 })
   const response = await member.request.get(`${base}/api/v1/o/${orgId}/today?workspaceId=${org.wsId}`)
   const date = ((await response.json()) as { today: string }).today
@@ -53,10 +54,10 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
   await expect(member.getByText('Other workspace issue')).toHaveCount(0)
   await member.getByLabel('All workspaces').check()
   await expect(member.getByText('Other workspace issue')).toBeVisible()
-  await member.getByRole('button', { name: 'Project: First project (ONE), change project' }).click()
+  await activate(member.getByRole('button', { name: 'Project: First project (ONE), change project' }))
   await expect(member.getByRole('listbox', { name: 'Project' }).getByRole('group', { name: 'Other workspace' })).toBeVisible()
   await member.keyboard.press('Escape')
-  await firstGroup.click()
+  await activate(firstGroup)
   await expect(lateRow).toHaveCount(0)
   await member.goto(`${base}/o/${orgId}/p/${p2.keyPrefix}`)
   await expect(member.getByRole('heading', { name: 'Recent project' })).toBeVisible()
@@ -82,19 +83,19 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
   await member.keyboard.press('Escape')
   await expect(chip).toBeFocused()
   await expect(title).toHaveValue('Queue recovery')
-  await chip.click()
+  await activate(chip)
   const filter = member.getByRole('combobox', { name: 'Filter projects' })
   await filter.fill('First project')
   await filter.press('Enter')
   await expect(title).toBeFocused()
   await expect(title).toHaveAccessibleDescription('in First project')
   // Leaving the composer restores the workspace's last-opened default.
-  if ((page.viewportSize()?.width ?? 1000) >= 600) await member.getByRole('button', { name: 'Project: First project (ONE), change project' }).click()
+  if ((page.viewportSize()?.width ?? 1000) >= 600) await activate(member.getByRole('button', { name: 'Project: First project (ONE), change project' }))
   await firstGroup.focus()
   await expect(member.getByRole('button', { name: 'Project: Recent project (TWO), change project' })).toBeVisible()
   await expect(firstGroup).toBeFocused()
   await expect(title).toHaveValue('Queue recovery')
-  await member.getByRole('button', { name: 'Project: Recent project (TWO), change project' }).click()
+  await activate(member.getByRole('button', { name: 'Project: Recent project (TWO), change project' }))
   await member.getByRole('combobox', { name: 'Filter projects' }).fill('First')
   await member.getByRole('combobox', { name: 'Filter projects' }).press('Enter')
   await expect(title).toBeFocused()
@@ -104,7 +105,7 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
     if (rejectCreate) { rejectCreate = false; await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'validation', message: 'refused' }) }) }
     else await route.continue()
   })
-  await member.getByRole('button', { name: 'Add issue' }).click()
+  await activate(member.getByRole('button', { name: 'Add issue' }))
   const pending = member.getByTestId('today-row').filter({ hasText: 'Queue recovery' })
   await expect(pending.getByRole('button', { name: 'Retry' })).toBeVisible()
   // A failed Today read must not hide a persisted failed create after reload.
@@ -137,7 +138,7 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
   await member.evaluate(() => (window as unknown as { runTodayPoll: () => void }).runTodayPoll())
   await expect(member.locator('.today-eyebrow')).toContainText(serverDate)
   await expect(pending.getByRole('button', { name: 'Discard' })).toBeVisible()
-  await pending.getByRole('button', { name: 'Retry' }).click()
+  await activate(pending.getByRole('button', { name: 'Retry' }))
   await expect(pending.getByRole('link', { name: 'Queue recovery' })).toBeVisible({ timeout: 15_000 })
   const key = await pending.locator('.today-key').textContent()
   expect(key).toMatch(/^ONE-\d+$/)
@@ -149,11 +150,11 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
     if (rejectStatus) { rejectStatus = false; await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'validation', message: 'refused' }) }) }
     else await route.continue()
   })
-  await pending.getByRole('button', { name: /Status:/ }).click()
-  await member.getByRole('menuitemradio', { name: 'Done' }).click()
+  await activate(pending.getByRole('button', { name: /Status:/ }))
+  await activate(member.getByRole('menuitemradio', { name: 'Done' }))
   await expect(pending).toContainText('Couldn’t change')
-  await pending.getByRole('button', { name: /Status:/ }).click()
-  await member.getByRole('menuitemradio', { name: 'Done' }).click()
+  await activate(pending.getByRole('button', { name: /Status:/ }))
+  await activate(member.getByRole('menuitemradio', { name: 'Done' }))
   await expect(pending).toHaveCount(0)
   await ctx.close()
 })

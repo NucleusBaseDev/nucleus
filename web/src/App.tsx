@@ -1,7 +1,9 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { RouterProvider, type RouterHistory } from '@tanstack/react-router'
 import { MotionConfig } from 'motion/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { automaticUpgrade, subscribeUpgrade, upgradeState } from './data/build'
+import { canWrite } from './data/epoch'
 import { onUnauthenticated } from './data/client'
 import { useKb } from './data/kbHooks'
 import { usePointerFocus } from './data/preferences'
@@ -26,6 +28,7 @@ export function App({ history, queryClient }: { history?: RouterHistory; queryCl
     <QueryClientProvider client={qc}>
       <PreferenceFocus />
       <ProtectOutstandingCommands />
+      <UpgradeNotice />
       <FocusDot />
       <MotionConfig reducedMotion="user">
         <RouterProvider router={router} />
@@ -37,6 +40,12 @@ export function App({ history, queryClient }: { history?: RouterHistory; queryCl
 
 function ProtectOutstandingCommands() {
   const kb = useKb()
+  // Even accounts without an organization must adopt persisted work before
+  // an upgrade can decide that this tab has nothing left to save.
+  const userId = useSession().data?.user?.id
+  useEffect(() => {
+    if (userId) void kb.start(userId)
+  }, [kb, userId])
   useEffect(() => {
     const protect = () => kb.queue.protectTarget('')
     const beforeUnload = (event: BeforeUnloadEvent) => {
@@ -100,4 +109,41 @@ function PreferenceFocus() {
     }
   }, [])
   return null
+}
+
+function UpgradeNotice() {
+  const state = useSyncExternalStore(subscribeUpgrade, upgradeState)
+  const userId = useSession().data?.user?.id
+  return userId && state !== 'current' ? <PendingUpgrade key={userId} writing={state === 'writing'} /> : null
+}
+
+function PendingUpgrade({ writing }: { writing: boolean }) {
+  const { queue } = useKb()
+  const version = useSyncExternalStore((fn) => queue.subscribe(fn), () => queue.snapshot())
+  const [ready, setReady] = useState<{ version: number; stillDrained: () => boolean }>()
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (writing) return
+    return queue.whenDrained((stillDrained) => {
+      if (!canWrite() || upgradeState() !== 'ready') return
+      if (automaticUpgrade()) window.location.reload()
+      else setReady({ version: queue.snapshot(), stillDrained })
+    })
+  }, [queue, version, writing, attempt])
+
+  // Never schedule a delayed reload on behalf of a click. If new work
+  // arrives, the user must choose Reload again once it has settled.
+  const reload = () => {
+    if (ready?.stillDrained() && upgradeState() === 'ready' && canWrite()) window.location.reload()
+    else {
+      setReady(undefined)
+      setAttempt((n) => n + 1)
+    }
+  }
+  return (
+    <div className="notice build-notice" role="status">
+      <span>Nucleus has an update. Save your drafts before reloading.</span>
+      <button className="btn-small-primary" type="button" disabled={writing || ready?.version !== version} onClick={reload}>Reload</button>
+    </div>
+  )
 }

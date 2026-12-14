@@ -49,6 +49,8 @@ Hierarchy shown at any moment: one organization > one workspace > one project. O
 
 Content fills the screen, no margin (FR-80). **Header** on every screen with the **avatar at the top right**. **Bottom tab bar:** Today · Projects · Knowledge · Search, plus a floating new-issue button. **Tapping the avatar opens the avatar sheet** (`mockups/key-today.html` §5, `mockups/key-issue.html` §4): organization and workspace switchers, Activity, Trash, Settings, then the personal items (Profile & password, Access tokens, Appearance, Safe mode, Sign out). Every rail-only surface is reachable on phone through the tab bar or this sheet (FR-81).
 
+The header's navigation button also opens the workspace drawer from every phone destination. It provides access to the project switcher and knowledge tree. Close returns focus to the button. Navigation moves focus into the destination. The current tab follows the active destination, including issue and knowledge-page detail routes. Opening Search keeps the current workspace in the frame and searches the organization by default. The new-issue action uses the current project and its create permissions.
+
 ### Surface inventory
 
 | Surface | Reached from | FRs | Journey | Visual ref |
@@ -69,7 +71,7 @@ Content fills the screen, no margin (FR-80). **Header** on every screen with the
 | Workspace activity | Rail → Activity; phone avatar sheet | FR-70 | UJ-2 | DESIGN spine-only (D12) |
 | History (versions) | Page / issue "History" | FR-66, FR-67, FR-68 | UJ-2 (edge) | DESIGN spine-only (D12) |
 | Changed-item notice | Open page/issue changed elsewhere | FR-66, NFR-7 | UJ-2 (edge) | DESIGN spine-only (D12) |
-| Trash | Rail footer; footer of the phone navigation sheet | FR-20, FR-21, FR-69 | — (gap G3) | DESIGN spine-only (D12) |
+| Trash | Rail footer and phone avatar sheet | FR-20, FR-21, FR-69 | — (gap G3) | DESIGN spine-only (D12) |
 | Level settings (General, Statuses, Issue types & labels, Theme, Members, Danger zone) | Rail footer → Settings; phone avatar sheet | FR-14..19, FR-44, FR-45, FR-72..75, FR-10 | UJ-3 (Members) | `mockups/key-settings.html` §1–4b |
 | Instance settings › Users (root) | Instance settings; no-organization state → **Manage users** | FR-4, FR-8, FR-9, FR-12 | UJ-3 | `mockups/key-settings.html` §6 |
 | Account admin for org/workspace/project admins | Not decided (E2) | FR-8, FR-9, FR-11 | UJ-3 | — |
@@ -150,7 +152,7 @@ Behavioral rules. Visual specs live in `DESIGN.md` → Components under the same
 | Activity feed | Newest first, more on scroll (and a Show older button); filters for actor, client, action, item type, project, folder and time (FR-70), as ghost buttons with menus, the active ones in the active wash, and Clear filters. On phones and in the panel the filters sit behind one Filters button that opens a bottom sheet. Each entry: avatar (spark badge for agents), actor label ("Vipin (Claude Code)"), verb, item chip (opens the item; struck through when trashed), mono relative time. An entry that wrote a version offers **Revert…**: it opens the item with History showing that version as a diff, and the panel's Restore does the revert. An expired version says "Revert unavailable: this version is past the retention period"; without edit rights there is no Revert (FEN-49, FEN-50). |
 | Activity panel | The rail's Activity row has a second button, "Open activity beside this screen": the same feed as a non-modal panel over the right of the content box, so the screen stays as it is; Esc or Close closes it, "Open full page" goes to the Activity screen. On phones it is a full-height sheet above the rail sheet, closed when an entry navigates. |
 | Trash | Restore returns the item to its original location (or Home if gone); permanent delete is web-only with a confirmation that names what will be lost (FR-21, FR-69). Deleted containers are listed and restored in the Settings of the level above (FEN-59). |
-| Phone tab bar & FAB | Tab bar switches top-level surfaces; FAB opens new-issue entry (title only) in the current project [ASSUMPTION]. |
+| Phone tab bar & FAB | Below 600 CSS px, Projects stays current on issues and Knowledge on pages. Projects opens the current project, the last one opened in this workspace or the first visible project, in that order. With none, it opens the drawer. The floating New issue button focuses that project’s quick add and appears only for editors. The header drawer keeps the project picker and readable Knowledge tree on every workspace screen (FEN-92). |
 
 ### Today
 
@@ -226,7 +228,7 @@ Behavioral rules. Visual specs live in `DESIGN.md` → Components under the same
 | Component | Behavioral rules |
 |---|---|
 | Command palette | One mixed list of results and commands by default; typing `>` as the first character filters to commands only. Enter runs/opens the highlighted row; Esc closes. Create page / issue, switch workspace, toggle content box, open settings, safe mode, undo last action, show shortcuts are commands (FR-54). Built (FEN-79): opens on every organization screen, the editor and fields included (⌘K again closes it; it waits while a confirmation or sheet is open). Title and key matches from the title index come first, full-text results follow, then "Search for “…”" (opens Search with the query), then the commands; the screen's own actions (Edit, Change status and the other pickers, Next/Previous issue, Add an issue) are commands while that screen is open. Only Undo last action remains unbuilt. A command runs once focus is back where the palette was opened; an item opens with focus on its heading. |
-| Search | Results as you type (NFR-4); filters for workspace, project, pages/issues (FR-53); issue keys match directly (FR-52). Scope is the current organization. Built (FEN-78): `/o/{org}/search`, from Search in the rail (before Activity; on phone, in the navigation sheet, since the tab bar is not built). The field has focus on arrival; results follow typing after a 120 ms pause and the URL keeps the query and filters. Filters: Workspaces and Projects (filter pickers, several at once) and a Type menu (Pages and issues · Pages · Issues), with Clear filters. Rows: type icon, the key and title, "Issue · {workspace} · {project}" or "Page · {workspace} · {folder}", then the matching text with the words marked. ↓ from the field moves into the results, ↑/↓ between them (↑ from the first returns to the field), Enter opens. The count ("3 results", "No matches.") is announced politely once results settle. Empty field: "Type to search titles and text."; a failure: "Search failed." with Retry. |
+| Search | Results as you type (NFR-4); filters for workspace, project, pages/issues (FR-53); issue keys match directly (FR-52). Scope is the current organization. Built (FEN-78): `/o/{org}/search`, from Search in the rail (before Activity; on phone, in the bottom bar and navigation sheet). The field has focus on arrival; results follow typing after a 120 ms pause and the URL keeps the query and filters. Filters: Workspaces and Projects (filter pickers, several at once) and a Type menu (Pages and issues · Pages · Issues), with Clear filters. Rows: type icon, the key and title, "Issue · {workspace} · {project}" or "Page · {workspace} · {folder}", then the matching text with the words marked. ↓ from the field moves into the results, ↑/↓ between them (↑ from the first returns to the field), Enter opens. The count ("3 results", "No matches.") is announced politely once results settle. Empty field: "Type to search titles and text."; a failure: "Search failed." with Retry. |
 
 ### Settings & account
 
@@ -478,7 +480,7 @@ Failure: Arjun lacks the create-organization permission → the org menu shows n
 | Desktop (airy) | Floating rail + content box with frame margin; issue sidebar; editor readable column + side panel; board shows all columns. |
 | Phone (compact) | No frame margin; header with avatar → avatar sheet; bottom tab bar + FAB; issue attributes as chip row; comment box pinned; board one column at a time with sideways swipe. |
 | Breakpoints | Phone layout below **600 CSS px**; desktop layout at 600 px and above. Tablet-specific layout (600–1024 px: rail collapse, attribute sidebar placement) is not decided (E14). |
-| PWA | Installable to home screen (FR-81). No offline cache of content beyond what the browser keeps [inherited non-goal]. |
+| PWA | Use the browser’s install or Add to Home Screen action (FR-81). The icon opens / in a standalone window with normal sign-in and navigation. Content requires a connection. The browser remains usable without installation. Updates wait for pending saves. An untouched tab can reload at startup. Otherwise a notice asks the user to save drafts and choose Reload. |
 | Browsers | Per NFR-14. |
 
 ## Editor
@@ -669,3 +671,7 @@ The rules above carry these decisions, with v0 scope. Grants exist: root and adm
 - **Trash:** an organization's level lists its deleted workspaces, a workspace's its deleted projects, and the instance level (root only) the deleted organizations. Each row shows the name (with the project key), what it holds ("1 issue", or "2 projects, 5 issues, 12 pages") and "deleted by {name} {when}", with **Restore** and **Delete permanently…**. A permanent delete asks first, naming what is lost ("Flow and its 3 issues, statuses, issue types and labels are deleted for good"), and the delete button only works once the name is typed. Restore refusals show under the list: the workspace is in the trash, or the name was taken. "No deleted projects." when empty.
 - **Delete {level}:** the button opens "Move {name} to the trash?", which says what goes with it and who can restore it. After the delete the app leaves: a project for its workspace's home, a workspace for the organization, an organization for the start screen. The last workspace can't be deleted ("An organization keeps at least one workspace").
 Not built yet: Deactivate, the rail's Trash destination for pages, folders and issues, and the solo/team switch for Members.
+
+### Phone command access (FEN-93)
+
+Tap the workspace avatar, then **Command palette**. The sheet closes and the search field takes focus. Tap a result to open it, or type `>` and tap a command. Cancel returns focus to the avatar. **Show shortcuts** opens the grouped list and Close returns to the avatar. Add the touch action and observable result to [Phone acceptance](PHONE-PARITY.md) as each capability ships.

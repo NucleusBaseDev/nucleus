@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from './test.ts'
+import { activate, expect, test, type APIRequestContext, type Page } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
 import { cmd, createPage, enterEdit, firstOrg, uniq, withIds, type Doc, type DocNode, type Org } from './kb-helpers.ts'
 
@@ -89,7 +89,7 @@ test.describe('links and backlinks', () => {
     await expect(backlinks(page).getByTestId('backlinks-count')).toHaveText('1')
 
     // The card opens the issue.
-    await card.click()
+    await activate(card)
     await expect(page).toHaveURL(new RegExp(`/issue/${i.key}$`))
   })
 
@@ -129,7 +129,7 @@ test.describe('links and backlinks', () => {
     const i = await createIssue(page.request, org, p, 'Wire the API')
 
     await page.goto(`/o/${org.orgId}/issue/${i.key}`)
-    await page.getByTestId('link-page').click()
+    await activate(page.getByTestId('link-page'))
     const picker = page.getByTestId('page-picker')
     await expect(picker.getByRole('combobox')).toBeFocused()
     await page.keyboard.type(name)
@@ -146,7 +146,7 @@ test.describe('links and backlinks', () => {
 
     await page.goto(`/o/${org.orgId}/issue/${i.key}`)
     const unlink = saved(page, 'links.UnlinkIssuePage')
-    await page.getByTestId('linked-page').filter({ hasText: name }).getByRole('button', { name: `Remove link to ${name}` }).click()
+    await activate(page.getByTestId('linked-page').filter({ hasText: name }).getByRole('button', { name: `Remove link to ${name}` }))
     await expect(page.getByTestId('linked-page')).toHaveCount(0)
     await unlink
     await page.goto(`/o/${org.orgId}/page/${pageId}`)
@@ -163,7 +163,7 @@ test.describe('links and backlinks', () => {
       route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'not_found', message: 'page not found' }) }),
     )
     await page.goto(`/o/${org.orgId}/issue/${i.key}`)
-    await page.getByTestId('link-page').click()
+    await activate(page.getByTestId('link-page'))
     await expect(page.getByTestId('page-picker').getByRole('combobox')).toBeFocused()
     await page.keyboard.type(name)
     await expect(page.getByTestId('page-picker').getByRole('option').first()).toContainText(name)
@@ -266,7 +266,7 @@ test.describe('links and backlinks', () => {
     await expect(chip).toContainText('Deep section')
     await write
 
-    await chip.getByRole('link').click()
+    await activate(chip.getByRole('link'))
     await expect(page).toHaveURL(new RegExp(`/page/${targetId}\\?heading=`))
     await expect(page.getByTestId('editor').getByRole('heading', { name: 'Deep section' })).toBeInViewport()
   })
@@ -297,7 +297,7 @@ test.describe('links and backlinks', () => {
     await page.goto(`/o/${org.orgId}/page/${pageId}`)
     await caretAtEnd(page)
     for (let n = 0; n < word.length; n++) await page.keyboard.press('Shift+ArrowLeft')
-    await page.getByRole('toolbar', { name: 'Formatting' }).getByRole('button', { name: 'Link to issue' }).click()
+    await activate(page.getByRole('toolbar', { name: 'Formatting' }).getByRole('button', { name: 'Link to issue' }))
     const picker = page.getByTestId('issue-picker')
     await expect(picker.getByRole('combobox')).toHaveValue(word)
     await expect(picker.getByRole('combobox')).toBeFocused()

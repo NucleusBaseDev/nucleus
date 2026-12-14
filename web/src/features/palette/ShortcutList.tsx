@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import { useRef } from 'react'
 import { Dialog } from 'radix-ui'
 import { useSingleKeysOn } from '../../data/preferences'
 import { CATALOG, GROUPS, keyCaps, type CommandDef } from '../../ui/commands/catalog'
@@ -19,11 +20,24 @@ export function ShortcutList() {
   const open = useSurface() === 'shortcuts'
   const { orgId } = useKbContext()
   const on = useSingleKeysOn()
+  const invoker = useRef<HTMLElement | null>(null)
   return (
     <Dialog.Root open={open} onOpenChange={(o) => setSurface(o ? 'shortcuts' : null)}>
       <Dialog.Portal>
         <Dialog.Overlay className="sheet-scrim" />
-        <Dialog.Content className="dialog shortcut-list" aria-describedby="shortcut-note" data-testid="shortcut-list">
+        <Dialog.Content
+          className="dialog shortcut-list"
+          aria-describedby="shortcut-note"
+          data-testid="shortcut-list"
+          onOpenAutoFocus={() => {
+            invoker.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+          }}
+          onCloseAutoFocus={(event) => {
+            // The shortcut list has no Radix trigger. The palette refocuses its own invoker before running Show shortcuts.
+            event.preventDefault()
+            invoker.current?.focus()
+          }}
+        >
           <div className="dialog-head">
             <Dialog.Title className="dialog-title">Keyboard shortcuts</Dialog.Title>
             <Dialog.Close className="icon-btn" aria-label="Close">

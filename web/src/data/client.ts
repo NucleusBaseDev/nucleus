@@ -1,6 +1,7 @@
 // The only module that talks to the server (AD-16). Components never call
 // fetch; they use the queries and commands exported from web/src/data.
 
+import { trackWrite } from './build'
 import { v7 as uuidv7 } from 'uuid'
 import { canWrite, dataEpoch, epochHeader, epochObserver } from './epoch'
 
@@ -55,6 +56,20 @@ function failed(status: number, body: unknown, signingIn = false): ApiError {
   return new ApiError(status, 'unavailable', `HTTP ${status}`)
 }
 
+let checkBuild: ((version: string | null, session: boolean) => void) | undefined
+
+/** The first mismatch offers one upgrade. A restore always takes precedence. */
+export function onBuildChange(build: string, changed: (initialSession: boolean) => void) {
+  let first = true
+  checkBuild = (version, session) => {
+    if (build && version && version !== build) {
+      checkBuild = undefined
+      changed(first && session)
+    }
+    first = false
+  }
+}
+
 function checkEpoch(response: Response, observeEpoch: ReturnType<typeof epochObserver>) {
   const neverRestored = response.headers?.get('X-Nucleus-Data-Restored') === 'false'
   if (!observeEpoch(response.headers?.get(epochHeader), neverRestored)) throw new ApiError(409, 'conflict', 'Data restored. Reloading.')
@@ -79,6 +94,7 @@ export async function getJSON<T>(path: string, signal?: AbortSignal): Promise<T>
   }
   checkEpoch(res, observe)
   const body: unknown = await res.json().catch(() => undefined)
+  checkBuild?.(res.headers?.get('X-Nucleus-Build'), path === '/api/v1/session' && res.ok && !signal?.aborted)
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
   if (!res.ok) throw failed(res.status, body)
   return body as T
@@ -137,7 +153,16 @@ export function setCommandRefusedListener(fn: ((orgId: string) => void) | undefi
   refusedListener = fn
 }
 
-export async function command<T>(
+export function command<T>(
+  name: string,
+  payload: object,
+  commandId: string = uuidv7(),
+  opts: { keepalive?: boolean } = {},
+): Promise<CommandResponse<T>> {
+  return trackWrite(() => sendCommand<T>(name, payload, commandId, opts))
+}
+
+async function sendCommand<T>(
   name: string,
   payload: object,
   commandId: string = uuidv7(),
@@ -163,6 +188,7 @@ export async function command<T>(
   }
   checkEpoch(res, observe)
   const body: unknown = await res.json().catch(() => undefined)
+  checkBuild?.(res.headers?.get('X-Nucleus-Build'), false)
   if (!res.ok) {
     const orgId = (payload as { orgId?: unknown }).orgId
     if ((res.status === 403 || res.status === 404) && typeof orgId === 'string') refusedListener?.(orgId)
@@ -177,7 +203,11 @@ export async function command<T>(
  * Write a raw body (a file upload or JSON) with the CSRF token, and read the JSON
  * answer. Refusals are ApiErrors like a command's.
  */
-export async function postRaw<T>(path: string, body: Blob | string, contentType: string, signal?: AbortSignal, method: 'POST' | 'PUT' = 'POST'): Promise<T> {
+export function postRaw<T>(path: string, body: Blob | string, contentType: string, signal?: AbortSignal, method: 'POST' | 'PUT' = 'POST'): Promise<T> {
+  return trackWrite(() => sendRaw<T>(path, body, contentType, signal, method))
+}
+
+async function sendRaw<T>(path: string, body: Blob | string, contentType: string, signal?: AbortSignal, method: 'POST' | 'PUT' = 'POST'): Promise<T> {
   const observe = epochObserver()
   let res: Response
   const headers: Record<string, string> = { 'Content-Type': contentType || 'application/octet-stream', Accept: 'application/json', 'X-Tab-Id': tabId }
@@ -190,6 +220,7 @@ export async function postRaw<T>(path: string, body: Blob | string, contentType:
   }
   checkEpoch(res, observe)
   const out: unknown = await res.json().catch(() => undefined)
+  checkBuild?.(res.headers?.get('X-Nucleus-Build'), false)
   if (!res.ok) throw failed(res.status, out)
   return out as T
 }

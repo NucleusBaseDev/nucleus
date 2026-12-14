@@ -1,3 +1,4 @@
+import { activate } from './test.ts'
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { BLOCK_TYPES } from '../src/editor/schema/model.ts'
@@ -92,7 +93,7 @@ export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1000) < 60
 export async function openRail(page: Page) {
   if (!isPhone(page)) return page.getByRole('navigation', { name: 'Workspace' })
   const nav = page.getByRole('navigation', { name: 'Workspace' })
-  if (!(await nav.isVisible())) await page.getByRole('button', { name: 'Open navigation' }).click()
+  if (!(await nav.isVisible())) await activate(page.getByRole('button', { name: 'Open navigation' }))
   await expect(nav).toBeVisible()
   return nav
 }
@@ -104,7 +105,7 @@ export const row = (page: Page, name: string) => page.getByRole('treeitem', { na
 export async function enterEdit(page: Page) {
   const toggle = page.getByTestId('edit-toggle')
   await expect(toggle).toHaveAccessibleName('Edit')
-  await toggle.click()
+  await activate(toggle)
   await expect(page.getByTestId('editor')).toHaveAttribute('data-mode', 'edit')
   await expect(page.getByTestId('editor')).toBeFocused()
 }

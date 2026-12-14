@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
-import { DropdownMenu } from 'radix-ui'
+import { DropdownMenu, Slot } from 'radix-ui'
 import { useEffect, useRef, useState } from 'react'
 import { atLeast, roleFor, useAccess, useCan } from '../../data/access'
 import { useOrgProjects } from '../../data/issuesHooks'
@@ -10,10 +10,11 @@ import { signOut, useOrgs, useSession } from '../../data/queries'
 import { useActiveTokenCount } from '../../data/tokens'
 import { announce } from '../../ui/announce'
 import { requestHeadingFocus } from '../../ui/focus'
-import { CheckIcon, ChevronDownIcon, ChevronRightIcon, KeyIcon, MoreIcon, PlusIcon, SignOutIcon, TrashIcon } from '../../ui/icons'
+import { ActivityIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, KeyIcon, MoreIcon, PlusIcon, SignOutIcon, TrashIcon } from '../../ui/icons'
 import { Lockup } from '../../ui/Logo'
-import { AppearanceMenu, RailThemeButton } from '../../ui/AccountAppearance'
+import { AccountSheet, AppearanceMenu, RailThemeButton } from '../../ui/AccountAppearance'
 import { ActivityNav } from '../activity/ActivityNav'
+import { openPalette } from '../palette/state'
 import { SearchNav } from '../search/SearchNav'
 import { ProjectDropdown } from '../issues/ProjectDropdown'
 import { useKbActions, useKbContext } from './context'
@@ -232,7 +233,7 @@ export function KbRail() {
         )}
       </section>}
 
-      <RailFooter />
+      <WorkspaceAccount />
     </>
   )
 }
@@ -297,7 +298,7 @@ function OrgTile({ name, size = 22, dashed = false }: { name: string; size?: num
   )
 }
 
-function RailFooter() {
+export function WorkspaceAccount({ sheet = false }: { sheet?: boolean }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const user = useSession().data?.user
@@ -306,6 +307,7 @@ function RailFooter() {
   // Members: those who administer this organization or something in it. Users: root and admins.
   const access = useAccess(user?.root ? undefined : orgId)
   const administers = !!user?.root || (!!access.data && (atLeast(access.data.role, 'admin') || access.data.grants.some((g) => g.role === 'admin')))
+  const entry = useRouterState({ select: (s) => s.location.state.__TSR_key ?? s.location.pathname })
   const onTokensScreen = useRouterState({ select: (s) => /^\/settings\/tokens\/?$/.test(s.location.pathname) })
   // Level settings for the current context (FR-19): the levels the user can read.
   const { org, ws } = useKbContext()
@@ -318,6 +320,7 @@ function RailFooter() {
   const readsOrg = reads({})
   const readsWs = reads({ workspaceId: ws.id })
   const readsProject = !!project && reads({ workspaceId: ws.id, projectId: project.id })
+  const Item = sheet ? Slot.Root : DropdownMenu.Item
   // A destination chosen in the avatar menu takes focus (its h1), not the avatar.
   const leaving = useRef(false)
   const leave = (e: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }) => {
@@ -332,6 +335,96 @@ function RailFooter() {
     } catch {
       announce('Couldn’t sign out. Try again.', 'assertive')
     }
+  }
+  if (!user) return null
+  const itemProps = sheet ? {} : { asChild: true }
+  const personal = (
+    <>
+      <Item
+        className="menu-item"
+        {...itemProps}
+        onClick={onTokensScreen ? undefined : leave}
+      >
+        <Link to="/settings/tokens" search={{ org: orgId }} aria-label={activeTokens === undefined ? 'Access tokens' : `Access tokens (${activeTokens})`}>
+          <KeyIcon size={15} /> Access tokens
+          {activeTokens !== undefined && (
+            <span className="menu-count" data-testid="token-count">
+              {activeTokens}
+            </span>
+          )}
+        </Link>
+      </Item>
+      <Item className="menu-item" {...itemProps} onClick={leave}>
+        <Link to="/settings/accessibility" search={{ org: orgId }}>Accessibility</Link>
+      </Item>
+      <Item className="menu-item" {...itemProps} onClick={leave}>
+        <Link to="/settings/password" search={{ org: orgId }} data-testid="menu-password">Password</Link>
+      </Item>
+    </>
+  )
+  const settings = (
+    <>
+      {user.root && (
+        <Item className="menu-item" {...itemProps} onClick={leave}>
+          <Link to="/settings/level" search={{ org: orgId, level: 'instance' }} data-testid="menu-settings-instance">Instance</Link>
+        </Item>
+      )}
+      {readsOrg && (
+        <Item className="menu-item" {...itemProps} onClick={leave}>
+          <Link to="/settings/level" search={{ org: orgId, level: 'org' }} data-testid="menu-settings-org">Organization</Link>
+        </Item>
+      )}
+      {readsWs && (
+        <Item className="menu-item" {...itemProps} onClick={leave}>
+          <Link to="/settings/level" search={{ org: orgId, level: 'workspace', id: ws.id }} data-testid="menu-settings-workspace">Workspace</Link>
+        </Item>
+      )}
+      {project && readsProject && (
+        <Item className="menu-item" {...itemProps} onClick={leave}>
+          <Link to="/settings/level" search={{ org: orgId, level: 'project', id: project.id }} data-testid="menu-settings-project">Project {project.keyPrefix}</Link>
+        </Item>
+      )}
+      {administers && (
+        <Item className="menu-item" {...itemProps} onClick={leave}>
+          <Link to="/settings/members" search={{ org: orgId }}>Members</Link>
+        </Item>
+      )}
+      {(user.root || user.managesUsers) && (
+        <Item className="menu-item" {...itemProps} onClick={leave}>
+          <Link to="/settings/users" search={{ org: orgId }}>Users</Link>
+        </Item>
+      )}
+    </>
+  )
+  if (sheet) {
+    return (
+      <AccountSheet entry={entry} openPalette={openPalette} footer={
+        <button type="button" className="menu-item safe-mode" onClick={() => void onSignOut()}>
+          <SignOutIcon size={15} /> Sign out
+        </button>
+      }>
+        <div className="menu-label">Switch</div>
+        <OrgPill orgId={orgId} name={org.name} />
+        <WorkspaceMenu />
+        <Link className="menu-item" to="/o/$orgId/w/$wsId/activity" params={{ orgId, wsId: ws.id }} onClick={leave}>
+          <ActivityIcon size={16} /> Activity
+        </Link>
+        {canOpenTrash && (
+          <Link className="menu-item" to="/o/$orgId/w/$wsId/trash" params={{ orgId, wsId: ws.id }} onClick={leave}>
+            <TrashIcon size={16} /> Trash
+          </Link>
+        )}
+        {user.root && <Link className="menu-item" to="/audit" search={{ org: orgId }} onClick={leave}>Audit log</Link>}
+        {(readsOrg || readsWs || readsProject || administers || user.managesUsers) && (
+          <>
+            <div className="menu-label">Settings</div>
+            {settings}
+          </>
+        )}
+        <div className="menu-label">Personal</div>
+        {personal}
+      </AccountSheet>
+    )
   }
   return (
     <div className="rail-foot">
@@ -362,79 +455,10 @@ function RailFooter() {
               <DropdownMenu.Label className="menu-label menu-account" data-testid="account-name">
                 @{user.username}
               </DropdownMenu.Label>
-              <DropdownMenu.Item
-                className="menu-item"
-                asChild
-                onClick={(e) => {
-                  // Only a plain activation that changes screen hands focus on: a modified click opens elsewhere.
-                  if (onTokensScreen || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-                  leaving.current = true
-                  requestHeadingFocus()
-                }}
-              >
-                <Link to="/settings/tokens" search={{ org: orgId }} aria-label={activeTokens === undefined ? 'Access tokens' : `Access tokens (${activeTokens})`}>
-                  <KeyIcon size={15} /> Access tokens
-                  {activeTokens !== undefined && (
-                    <span className="menu-count" data-testid="token-count">
-                      {activeTokens}
-                    </span>
-                  )}
-                </Link>
-              </DropdownMenu.Item>
-              <DropdownMenu.Item className="menu-item" asChild onClick={(e) => {
-                if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-                leaving.current = true
-                requestHeadingFocus()
-              }}>
-                <Link to="/settings/accessibility" search={{ org: orgId }}>Accessibility</Link>
-              </DropdownMenu.Item>
-              <DropdownMenu.Item className="menu-item" asChild onClick={(e) => {
-                if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-                leaving.current = true
-                requestHeadingFocus()
-              }}>
-                <Link to="/settings/password" search={{ org: orgId }} data-testid="menu-password">Password</Link>
-              </DropdownMenu.Item>
+              {personal}
               <DropdownMenu.Separator className="menu-sep" />
               <DropdownMenu.Label className="menu-label">Settings</DropdownMenu.Label>
-              {user.root && (
-                <DropdownMenu.Item className="menu-item" asChild onClick={leave}>
-                  <Link to="/settings/level" search={{ org: orgId, level: 'instance' }} data-testid="menu-settings-instance">Instance</Link>
-                </DropdownMenu.Item>
-              )}
-              {readsOrg && (
-                <DropdownMenu.Item className="menu-item" asChild onClick={leave}>
-                  <Link to="/settings/level" search={{ org: orgId, level: 'org' }} data-testid="menu-settings-org">Organization</Link>
-                </DropdownMenu.Item>
-              )}
-              {readsWs && (
-                <DropdownMenu.Item className="menu-item" asChild onClick={leave}>
-                  <Link to="/settings/level" search={{ org: orgId, level: 'workspace', id: ws.id }} data-testid="menu-settings-workspace">Workspace</Link>
-                </DropdownMenu.Item>
-              )}
-              {project && readsProject && (
-                <DropdownMenu.Item className="menu-item" asChild onClick={leave}>
-                  <Link to="/settings/level" search={{ org: orgId, level: 'project', id: project.id }} data-testid="menu-settings-project">Project {project.keyPrefix}</Link>
-                </DropdownMenu.Item>
-              )}
-              {administers && (
-                <DropdownMenu.Item className="menu-item" asChild onClick={(e) => {
-                  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-                  leaving.current = true
-                  requestHeadingFocus()
-                }}>
-                  <Link to="/settings/members" search={{ org: orgId }}>Members</Link>
-                </DropdownMenu.Item>
-              )}
-              {(user.root || user.managesUsers) && (
-                <DropdownMenu.Item className="menu-item" asChild onClick={(e) => {
-                  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-                  leaving.current = true
-                  requestHeadingFocus()
-                }}>
-                  <Link to="/settings/users" search={{ org: orgId }}>Users</Link>
-                </DropdownMenu.Item>
-              )}
+              {settings}
               <DropdownMenu.Separator className="menu-sep" />
               <AppearanceMenu />
               <DropdownMenu.Item className="menu-item" onSelect={() => void onSignOut()}>

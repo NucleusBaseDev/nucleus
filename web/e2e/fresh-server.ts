@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { test as base } from './test.ts'
+import { activate, test as base } from './test.ts'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, readFileSync, readdirSync, rmSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -90,5 +90,5 @@ export { expect } from './test.ts'
 export async function signInForm(page: Page, password = ROOT_PASSWORD) {
   await page.getByLabel('Username').fill('root')
   await page.getByLabel('Password', { exact: true }).fill(password)
-  await page.getByRole('button', { name: 'Sign in to Nucleus' }).click()
+  await activate(page.getByRole('button', { name: 'Sign in to Nucleus' }))
 }

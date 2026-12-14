@@ -29,7 +29,9 @@ export default defineConfig({
     // Firefox renders slower under the full parallel run on one shared
     // server; its assertions get 10 s instead of the default 5 s.
     { name: 'firefox', use: { ...devices['Desktop Firefox'] }, expect: { timeout: 10_000 } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    // WebKit page routing cannot intercept requests from a controlled page.
+    // The PWA spec explicitly allows the worker for its lifecycle checks.
+    { name: 'webkit', use: { ...devices['Desktop Safari'], serviceWorkers: 'block' } },
   ],
   webServer: {
     command: `rm -rf ${dataDir} && ../bin/nucleus serve --data ${dataDir} --listen 127.0.0.1:${port}`,

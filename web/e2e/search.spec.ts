@@ -1,5 +1,5 @@
 import { v7 as uuidv7 } from 'uuid'
-import { expect, test } from './test.ts'
+import { activate, expect, test } from './test.ts'
 import { cmd, firstOrg, isPhone, openRail, uniq } from './kb-helpers.ts'
 
 // FEN-78 (BEN-51; FR-52, FR-53, NFR-4): search the organization from the
@@ -21,7 +21,7 @@ test('search finds pages and issues as you type, filters them and opens one', as
 
   await page.goto(`/o/${org.orgId}`)
   const nav = await openRail(page)
-  await nav.getByTestId('nav-search').click()
+  await activate(nav.getByTestId('nav-search'))
   const input = page.getByTestId('search-input')
   await expect(input).toBeFocused()
   await expect(page.getByTestId('search-empty')).toBeVisible()
@@ -41,21 +41,21 @@ test('search finds pages and issues as you type, filters them and opens one', as
   await expect(page).toHaveURL(/\/search\?q=/)
 
   // Pages only, then back to both.
-  await page.getByTestId('search-filter-kind').click()
-  await page.getByRole('menuitemradio', { name: 'Pages', exact: true }).click()
+  await activate(page.getByTestId('search-filter-kind'))
+  await activate(page.getByRole('menuitemradio', { name: 'Pages', exact: true }))
   await expect(results).toHaveCount(1)
   await expect(results.first()).toContainText(`${word} handbook`)
-  await page.getByTestId('search-clear').click()
+  await activate(page.getByTestId('search-clear'))
   await expect(results).toHaveCount(3)
 
   // The project filter keeps its two issues.
-  await page.getByTestId('search-filter-project').click()
+  await activate(page.getByTestId('search-filter-project'))
   const projectMenu = page.getByTestId('search-filter-project-menu')
   await projectMenu.getByRole('combobox').fill(`Find ${prefix}`)
-  await projectMenu.getByRole('option', { name: `Find ${prefix}` }).click()
+  await activate(projectMenu.getByRole('option', { name: `Find ${prefix}` }))
   await page.keyboard.press('Escape')
   await expect(results).toHaveCount(2)
-  await page.getByTestId('search-clear').click()
+  await activate(page.getByTestId('search-clear'))
 
   // An issue key finds its issue.
   await input.fill(`${prefix.toLowerCase()}-2`)
@@ -76,7 +76,7 @@ test('search finds pages and issues as you type, filters them and opens one', as
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await expect(results.nth(1)).toBeFocused()
-  if (isPhone(page)) await results.nth(1).click()
+  if (isPhone(page)) await activate(results.nth(1))
   else await page.keyboard.press('Enter')
   await expect(page).toHaveURL(new RegExp(`/o/${org.orgId}/issue/${prefix}-1$`, 'i'))
 })

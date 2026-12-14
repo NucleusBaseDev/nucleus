@@ -1,6 +1,6 @@
 import type { Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
-import { expect, test } from './test.ts'
+import { activate, expect, test } from './test.ts'
 import { cmd, createFolder, createPage, firstOrg, openRail, readPage, readTree, row, uniq, type Org } from './kb-helpers.ts'
 
 // BEN-54, FEN-84, FEN-86 (FR-35, FR-36): a page is marked as a template from
@@ -42,7 +42,7 @@ async function templatePage(page: Page, org: Org, name: string) {
 }
 
 async function openMenu(page: Page, name: string) {
-  await row(page, name).getByRole('button', { name: `More actions for ${name}` }).click()
+  await activate(row(page, name).getByRole('button', { name: `More actions for ${name}` }))
   await expect(page.getByRole('menu')).toBeVisible()
 }
 
@@ -59,7 +59,7 @@ async function signInAs(browser: Browser, page: Page, username: string): Promise
   await p.goto('/login')
   await p.getByLabel('Username').fill(username)
   await p.getByLabel('Password', { exact: true }).fill(PASSWORD)
-  await p.getByRole('button', { name: 'Sign in to Nucleus' }).click()
+  await activate(p.getByRole('button', { name: 'Sign in to Nucleus' }))
   await expect(p).not.toHaveURL(/\/login/)
   return p
 }
@@ -81,7 +81,7 @@ test.describe('page templates and Home purpose', () => {
     await openMenu(page, name)
     const toggle = page.getByRole('menuitemcheckbox', { name: 'Use as template' })
     await expect(toggle).toHaveAttribute('aria-checked', 'false')
-    await toggle.click()
+    await activate(toggle)
     await expect(row(page, name).getByTestId('template-badge')).toHaveText('Template')
     await expect(row(page, name)).toHaveAccessibleDescription('Template')
     await expect(page.getByTestId('announcer')).toHaveText(`${name} is now a template`)
@@ -90,18 +90,18 @@ test.describe('page templates and Home purpose', () => {
     // Unmark, and mark again.
     await openMenu(page, name)
     await expect(toggle).toHaveAttribute('aria-checked', 'true')
-    await toggle.click()
+    await activate(toggle)
     await expect(row(page, name).getByTestId('template-badge')).toHaveCount(0)
     await expect(page.getByTestId('announcer')).toHaveText(`${name} is no longer a template`)
     await expect.poll(async () => (await stored(page, org, tplId))?.isTemplate).toBe(false)
     await openMenu(page, name)
-    await toggle.click()
+    await activate(toggle)
     await expect.poll(async () => (await stored(page, org, tplId))?.isTemplate).toBe(true)
     const before = await readPage(page.request, org, tplId)
 
     // The folder's New page offers a blank page first; Escape gives focus back.
     await openMenu(page, folder)
-    await page.getByRole('menuitem', { name: 'New page' }).click()
+    await activate(page.getByRole('menuitem', { name: 'New page' }))
     const picker = page.getByRole('dialog', { name: `New page in ${folder}` })
     await expect(picker).toBeVisible()
     await expect(picker.getByRole('button', { name: 'Blank page' })).toBeFocused()
@@ -112,8 +112,8 @@ test.describe('page templates and Home purpose', () => {
 
     // Choosing the template opens a copy, named after it, with its content and image.
     await openMenu(page, folder)
-    await page.getByRole('menuitem', { name: 'New page' }).click()
-    await picker.getByRole('button', { name: new RegExp(`^${name}`) }).click()
+    await activate(page.getByRole('menuitem', { name: 'New page' }))
+    await activate(picker.getByRole('button', { name: new RegExp(`^${name}`) }))
     await expect(picker).toHaveCount(0)
     await expect(page).not.toHaveURL(new RegExp(tplId))
     const editor = page.getByTestId('editor')
@@ -142,8 +142,8 @@ test.describe('page templates and Home purpose', () => {
     const rail = await openRail(page)
     await expect(page.getByTestId('home-purpose')).toHaveCount(0)
 
-    await rail.getByRole('button', { name: 'More actions for Home' }).click()
-    await page.getByRole('menuitem', { name: 'Edit purpose…' }).click()
+    await activate(rail.getByRole('button', { name: 'More actions for Home' }))
+    await activate(page.getByRole('menuitem', { name: 'Edit purpose…' }))
     const dialog = page.getByRole('dialog', { name: 'Purpose of “Home”' })
     const input = dialog.getByRole('textbox', { name: 'Purpose' })
     await expect(input).toBeFocused()
@@ -178,11 +178,11 @@ test.describe('page templates and Home purpose', () => {
 
     // Cleared, it is gone.
     await openRail(page)
-    await page.getByRole('button', { name: 'More actions for Home' }).click()
-    await page.getByRole('menuitem', { name: 'Edit purpose…' }).click()
+    await activate(page.getByRole('button', { name: 'More actions for Home' }))
+    await activate(page.getByRole('menuitem', { name: 'Edit purpose…' }))
     await expect(input).toHaveValue('Team handbook')
     await input.fill('')
-    await dialog.getByRole('button', { name: 'Save' }).click()
+    await activate(dialog.getByRole('button', { name: 'Save' }))
     await expect(page.getByTestId('home-purpose')).toHaveCount(0)
     await expect.poll(async () => (await stored(page, org, org.homeId))?.purpose ?? '').toBe('')
   })

@@ -1,17 +1,17 @@
-import { expect, test, type Page } from './test.ts'
+import { activate, expect, test, type Page } from './test.ts'
 import { createFolder, createPage, firstOrg, openRail, readTree, row, uniq, type Org } from './kb-helpers.ts'
 
 // Story 11 acceptance for the web: a folder's purpose and the AI and Non-AI
 // tags, set from the tree's item menu. Runs on desktop and phone-touch.
 
 async function openMenu(page: Page, name: string) {
-  await row(page, name).getByRole('button', { name: `More actions for ${name}` }).click()
+  await activate(row(page, name).getByRole('button', { name: `More actions for ${name}` }))
   await expect(page.getByRole('menu')).toBeVisible()
 }
 
 async function choose(page: Page, name: string, item: string) {
   await openMenu(page, name)
-  await page.getByRole('menuitem', { name: item }).click()
+  await activate(page.getByRole('menuitem', { name: item }))
   await expect(page.getByRole('menu')).toHaveCount(0)
 }
 
@@ -75,7 +75,7 @@ test.describe('tags and folder purpose', () => {
     await openMenu(page, child)
     await expect(page.getByRole('menuitem', { name: 'Set purpose…' })).toHaveCount(0)
     await expect(page.getByRole('menuitem', { name: 'Remove tag' })).toHaveCount(0)
-    await page.getByRole('menuitem', { name: 'Mark AI', exact: true }).click()
+    await activate(page.getByRole('menuitem', { name: 'Mark AI', exact: true }))
 
     await expect(badge(page, child)).toHaveAttribute('data-tag', 'ai')
     await expect(row(page, child)).toHaveAccessibleDescription('AI-tagged')
@@ -96,7 +96,7 @@ test.describe('tags and folder purpose', () => {
     await expect(input).toBeFocused()
     await expect(input).toHaveValue('')
     await input.fill('x'.repeat(501))
-    await dialog.getByRole('button', { name: 'Save' }).click()
+    await activate(dialog.getByRole('button', { name: 'Save' }))
     await expect(dialog.getByText('Purpose can be up to 500 characters.')).toBeVisible()
     await input.fill('  ADRs  ')
     await input.press('Enter')
@@ -110,12 +110,12 @@ test.describe('tags and folder purpose', () => {
     await expect(input).toHaveValue('ADRs')
     // Cancel keeps it.
     await input.fill('Other')
-    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await activate(dialog.getByRole('button', { name: 'Cancel' }))
     await expect(dialog).toHaveCount(0)
     await choose(page, folder, 'Set purpose…')
     await expect(input).toHaveValue('ADRs')
     await input.fill('')
-    await dialog.getByRole('button', { name: 'Save' }).click()
+    await activate(dialog.getByRole('button', { name: 'Save' }))
     await expect.poll(async () => (await stored(page, org, folderId))?.purpose).toBe('')
   })
 })

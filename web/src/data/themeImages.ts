@@ -24,12 +24,16 @@ export async function uploadThemeImage(at: SettingsAt, file: File, kind: keyof t
     const context = canvas.getContext('2d')
     if (!context) throw new ImageError('Couldn’t prepare this image. Try a smaller file.')
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
+    const path = settingsPath(at).replace('/settings', '/theme-assets')
     for (const quality of [0.86, 0.7, 0.5]) {
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', quality))
-      if (blob?.type !== 'image/webp') throw new ImageError('Couldn’t create a WebP image. Try another browser.')
-      if (blob.size > maxBytes) continue
-      const path = settingsPath(at).replace('/settings', '/theme-assets')
-      return (await postRaw<{ id: string }>(path, blob, blob.type)).id
+      if (blob?.type !== 'image/webp' && blob?.type !== 'image/png') {
+        throw new ImageError('Couldn’t prepare this image. Try a smaller file.')
+      }
+      if (blob.size <= maxBytes) return (await postRaw<{ id: string }>(path, blob, blob.type)).id
+      // Browsers that cannot encode WebP return lossless PNG. Quality
+      // retries would return the same bytes for that format.
+      if (blob.type === 'image/png') break
     }
     throw new ImageError('The compressed image exceeds 2 MiB. Choose a smaller file.')
   } finally {

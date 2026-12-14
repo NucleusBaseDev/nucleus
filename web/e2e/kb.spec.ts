@@ -1,4 +1,4 @@
-import { chromiumOnly, expect, test, type Page } from './test.ts'
+import { activate, chromiumOnly, expect, test, type Page } from './test.ts'
 import { createFolder, createPage, enterEdit, firstOrg, isPhone, openRail, readPage, readTree, row, uniq, type Doc, type Org } from './kb-helpers.ts'
 
 // Story 6 acceptance: KB folders and pages on the server, autosaved, safe
@@ -20,8 +20,8 @@ async function openForEditing(page: Page, org: Org, pageId: string) {
 }
 
 async function rowMenu(page: Page, name: string, item: string) {
-  await row(page, name).getByRole('button', { name: `More actions for ${name}` }).click()
-  await page.getByRole('menuitem', { name: item }).click()
+  await activate(row(page, name).getByRole('button', { name: `More actions for ${name}` }))
+  await activate(page.getByRole('menuitem', { name: item }))
 }
 
 test.describe('KB folders and pages', () => {
@@ -30,8 +30,8 @@ test.describe('KB folders and pages', () => {
     await page.goto(`/o/${org.orgId}`)
     let rail = await openRail(page)
 
-    await rail.getByRole('button', { name: 'New in Knowledge' }).click()
-    await page.getByRole('menuitem', { name: 'New folder' }).click()
+    await activate(rail.getByRole('button', { name: 'New in Knowledge' }))
+    await activate(page.getByRole('menuitem', { name: 'New folder' }))
     const rename = page.getByRole('textbox', { name: /^Rename New folder/ })
     await expect(rename).toBeFocused()
     const folder = uniq('Folder')
@@ -111,7 +111,7 @@ test.describe('KB folders and pages', () => {
     await expect(dialog).toBeVisible()
     // A folder is never offered itself.
     await expect(dialog.getByRole('button', { name: from, exact: true })).toHaveCount(0)
-    await dialog.getByRole('button', { name: to, exact: true }).click()
+    await activate(dialog.getByRole('button', { name: to, exact: true }))
     await expect(dialog).toHaveCount(0)
 
     await expect(row(page, from)).toHaveAttribute('aria-level', '2')
@@ -156,7 +156,7 @@ test.describe('KB folders and pages', () => {
     await expect(page.getByTestId('kb-path')).toHaveText(`${org.name} / ${target}`)
 
     // Into its own child: refused in place (no drop line, nothing sent), tree unchanged.
-    await row(page, outer).click()
+    await activate(row(page, outer))
     await expect(row(page, child)).toBeVisible()
     // Away from the tree's edges, where a drag scrolls it under the pointer.
     await row(page, outer).evaluate((el) => el.scrollIntoView({ block: 'center' }))
@@ -249,7 +249,7 @@ test.describe('KB folders and pages', () => {
     await page.keyboard.insertText('outstanding after navigation')
     await requested
     await openRail(page)
-    await row(page, destination).click()
+    await activate(row(page, destination))
     await expect(page.getByTestId('page-title')).toHaveText(destination)
     const backups = await page.evaluate(() => {
       for (const key of Object.keys(localStorage)) if (key.startsWith('nucleus:close-backup:')) localStorage.removeItem(key)
@@ -276,8 +276,8 @@ test.describe('KB folders and pages', () => {
     await page.keyboard.insertText('unsaved after leaving the editor')
     await requested
     const rail = await openRail(page)
-    await rail.getByRole('button', { name: 'root (@root), account menu' }).click()
-    await page.getByRole('menuitem', { name: /^Access tokens/ }).click()
+    await activate(rail.getByRole('button', { name: 'root (@root), account menu' }))
+    await activate(page.getByRole('menuitem', { name: /^Access tokens/ }))
     await expect(page).toHaveURL(/\/settings\/tokens/)
     await expect(page.getByTestId('editor')).toHaveCount(0)
     chromiumOnly(page, 'a synthetic beforeunload is cancelable only in Chromium')
@@ -433,7 +433,7 @@ test.describe('KB folders and pages', () => {
 
     await expect.poll(() => other.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('nucleus:close-backup:')).map(([, value]) => value).join(''))).toContain('and more')
     other.once('dialog', (dialog) => void dialog.accept())
-    await notice.getByRole('button', { name: 'Reload' }).click()
+    await activate(notice.getByRole('button', { name: 'Reload' }))
     await expect(notice).toHaveCount(0)
     await expect(other.getByTestId('editor')).toContainText('from the first tab')
     await expect(other.getByTestId('editor')).not.toContainText('from the second tab')

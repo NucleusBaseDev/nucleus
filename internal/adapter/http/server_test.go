@@ -211,3 +211,35 @@ func TestHTMLPreviewPolicy(t *testing.T) {
 		t.Fatalf("unsafe CSP: %s", csp)
 	}
 }
+
+func TestShellBuild(t *testing.T) {
+	version := func(binary, entry string) string {
+		t.Helper()
+		h := New(Config{Version: binary, Static: fstest.MapFS{
+			"index.html":           {Data: []byte("<meta name=\"nucleus-build\" content=\"__NUCLEUS_BUILD__\">" + entry)},
+			"sw.js":                {Data: []byte("// worker")},
+			"manifest.webmanifest": {Data: []byte("{}")},
+		}})
+		var build string
+		for _, path := range []string{"/o/x", "/api/missing", "/sw.js", "/manifest.webmanifest"} {
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+			got := rec.Header().Get("X-Nucleus-Build")
+			if got == "" || build != "" && got != build {
+				t.Fatalf("%s build = %q, previous %q", path, got, build)
+			}
+			build = got
+			if path == "/o/x" && !strings.Contains(rec.Body.String(), `content="`+build+`"`) {
+				t.Fatal(rec.Body.String())
+			}
+			if path != "/api/missing" && rec.Header().Get("Cache-Control") != "no-cache" {
+				t.Errorf("%s must revalidate", path)
+			}
+		}
+		return build
+	}
+	build := version("one", "a")
+	if build == version("two", "a") || build == version("one", "b") {
+		t.Fatal("stale build identity")
+	}
+}

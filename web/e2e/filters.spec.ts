@@ -1,3 +1,4 @@
+import { activate } from './test.ts'
 import type { Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
@@ -44,9 +45,9 @@ test('filter, sort and group the list; the view is kept and remembered', async (
   await expect(page.getByTestId('filter-button')).toHaveAccessibleName('Filter, 1 on')
 
   // The Filter menu: Status Todo, combined with the text.
-  await page.getByTestId('filter-button').click()
-  await page.getByTestId('filter-status').click()
-  await page.getByTestId('filter-status-menu').getByRole('menuitemcheckbox', { name: 'Todo' }).click()
+  await activate(page.getByTestId('filter-button'))
+  await activate(page.getByTestId('filter-status'))
+  await activate(page.getByTestId('filter-status-menu').getByRole('menuitemcheckbox', { name: 'Todo' }))
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   await expect(titles(page)).toHaveText(['Fix login'])
@@ -55,30 +56,30 @@ test('filter, sort and group the list; the view is kept and remembered', async (
   // Filtered to empty, then Clear filters.
   await page.getByTestId('filter-text').fill('zzz')
   await expect(page.getByTestId('filtered-empty')).toContainText('No issues match these filters.')
-  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await activate(page.getByRole('button', { name: 'Clear filters' }))
   await expect(titles(page)).toHaveCount(4)
   await expect(page.getByTestId('filter-text')).toHaveValue('')
   await expect(page.getByTestId('filter-clear')).toHaveCount(0)
 
   // Sort by title, no grouping: one ordered list.
-  await page.getByTestId('sort-button').click()
-  await page.getByTestId('sort-menu').getByRole('menuitemradio', { name: 'Title' }).click()
-  await page.getByTestId('group-button').click()
-  await page.getByTestId('group-menu').getByRole('menuitemradio', { name: 'No grouping' }).click()
+  await activate(page.getByTestId('sort-button'))
+  await activate(page.getByTestId('sort-menu').getByRole('menuitemradio', { name: 'Title' }))
+  await activate(page.getByTestId('group-button'))
+  await activate(page.getByTestId('group-menu').getByRole('menuitemradio', { name: 'No grouping' }))
   await expect(titles(page)).toHaveText(['Archive logs', 'Fix login', 'Login page copy', 'Paint the shed'])
   await expect(page).toHaveURL(/sort=title/)
 
   // Grouped by label: Bug, then No label.
-  await page.getByTestId('group-button').click()
-  await page.getByTestId('group-menu').getByRole('menuitemradio', { name: 'Label' }).click()
+  await activate(page.getByTestId('group-button'))
+  await activate(page.getByTestId('group-menu').getByRole('menuitemradio', { name: 'Label' }))
   await expect(page.getByTestId('issue-list').locator('.group-name')).toHaveText(['Bug', 'No label'])
 
   // J/K follow the view; Back returns to it.
-  await page.getByTestId('issue-list').getByRole('link', { name: /Login page copy/ }).click()
+  await activate(page.getByTestId('issue-list').getByRole('link', { name: /Login page copy/ }))
   await expect(page.getByTestId('issue-position')).toContainText('3 / 4')
   await page.keyboard.press('j')
   await expect(page.getByTestId('issue-key')).toHaveText(made['Paint the shed'])
-  await page.getByTestId('issue-back').click()
+  await activate(page.getByTestId('issue-back'))
   await expect(page).toHaveURL(/group=label/)
   await expect(page.getByTestId('issue-list').locator('.group-name')).toHaveText(['Bug', 'No label'])
 

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './test.ts'
+import { activate, expect, test, type Page } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
 import { cmd, createPage, enterEdit, firstOrg, isPhone, readPage, uniq, withIds, type Doc, type Org } from './kb-helpers.ts'
 
@@ -21,17 +21,17 @@ async function openPage(page: Page, org: Org, pageId: string) {
 
 /** ⌘S on desktop; the "⌘S Save version" control on the phone (no keyboard shortcut there). */
 async function saveVersion(page: Page) {
-  if (isPhone(page)) await page.getByTestId('save-version').click()
+  if (isPhone(page)) await activate(page.getByTestId('save-version'))
   else await page.keyboard.press('ControlOrMeta+s')
 }
 
 /** Shows the previewed version itself (it opens on the diff). */
 async function showPreview(page: Page) {
-  await page.getByRole('radio', { name: 'Preview' }).click()
+  await activate(page.getByRole('radio', { name: 'Preview' }))
 }
 
 async function compareWith(page: Page, version: string) {
-  await page.getByRole('button', { name: /^Compare with/ }).click()
+  await activate(page.getByRole('button', { name: /^Compare with/ }))
   await page.getByRole('menuitemradio', { name: version, exact: true }).click()
 }
 
@@ -55,11 +55,11 @@ test.describe('basic versions', () => {
     await page.getByTestId('editor').click()
     await page.keyboard.press('ControlOrMeta+End')
     await page.keyboard.type(' my draft')
-    await notice.getByRole('button', { name: 'Reload' }).click()
+    await activate(notice.getByRole('button', { name: 'Reload' }))
     await expect(notice.getByRole('button', { name: 'Retry' })).toBeVisible()
     await expect(page.getByTestId('editor')).toContainText('my draft')
     await page.unroute('**/api/v1/cmd/history.KeepAsVersion')
-    await notice.getByRole('button', { name: 'Retry' }).click()
+    await activate(notice.getByRole('button', { name: 'Retry' }))
     await expect(page.getByTestId('kept-notice')).toContainText('Your edits were kept as version')
     await expect(page.getByTestId('editor')).toContainText('newer copy')
     expect(text((await readPage(page.request, org, pid)).content)).toBe('newer copy')
@@ -70,10 +70,10 @@ test.describe('basic versions', () => {
     const pid = await createPage(page.request, org, { doc: para('first') })
     await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'page', itemId: pid })
     await openPage(page, org, pid)
-    await page.getByTestId('history-toggle').click()
+    await activate(page.getByTestId('history-toggle'))
     const rows = page.getByTestId('history-row')
     await expect(rows).toHaveCount(1)
-    await rows.first().click()
+    await activate(rows.first())
     await expect(rows.first()).toHaveAttribute('aria-pressed', 'true')
     await setContent(page, org, pid, para('second'))
     await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'page', itemId: pid })
@@ -101,7 +101,7 @@ test.describe('basic versions', () => {
     // Then the status returns to the quiet autosave line.
     await expect(page.getByTestId('save-status')).toHaveText(/^Saved · /, { timeout: 10_000 })
 
-    await page.getByTestId('history-toggle').click()
+    await activate(page.getByTestId('history-toggle'))
     await expect(page.getByTestId('history-row')).toHaveCount(1)
     await expect(page.getByTestId('history-row').first()).toContainText('v1')
   })
@@ -111,7 +111,7 @@ test.describe('basic versions', () => {
     const name = uniq('Spec')
     const pid = await createPage(page.request, org, { name, doc: para('first draft') })
     await openPage(page, org, pid)
-    await page.getByTestId('history-toggle').click()
+    await activate(page.getByTestId('history-toggle'))
     await expect(page.getByTestId('history-empty')).toHaveText('No saved versions yet. ⌘S saves one.')
 
     await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'page', itemId: pid })
@@ -119,10 +119,10 @@ test.describe('basic versions', () => {
     await cmd(page.request, 'kb.RenamePage', { orgId: org.orgId, pageId: pid, name: name + ' renamed' })
 
     await openPage(page, org, pid)
-    await page.getByTestId('history-toggle').click()
+    await activate(page.getByTestId('history-toggle'))
     const rows = page.getByTestId('history-row')
     await expect(rows).toHaveCount(1)
-    await rows.first().click()
+    await activate(rows.first())
     const preview = page.getByTestId('version-preview')
     await expect(preview).toBeVisible()
     // It opens on the diff, which takes the place of the preview and of the page.
@@ -135,7 +135,7 @@ test.describe('basic versions', () => {
     await expect(preview.getByTestId('preview-title')).toHaveText(name)
     await expect(preview.getByRole('region', { name: 'Version differences' })).toHaveCount(0)
 
-    await page.getByTestId('history-restore').click()
+    await activate(page.getByTestId('history-restore'))
     await expect(page.getByTestId('restore-note')).toContainText('Restored version 1.')
     await expect(page.getByTestId('editor')).toContainText('first draft')
     await expect(page.getByTestId('page-title')).toHaveText(name)
@@ -150,7 +150,7 @@ test.describe('basic versions', () => {
     await rows.nth(1).click()
     await showPreview(page)
     await expect(page.getByTestId('version-preview').getByTestId('editor-readonly')).toContainText('second draft')
-    await page.getByRole('radio', { name: 'Diff' }).click()
+    await activate(page.getByRole('radio', { name: 'Diff' }))
     // Version 1 is the older of the pair, so it is the removed side.
     await compareWith(page, 'Version 1')
     await expect(page.getByRole('region', { name: 'Version differences' }).locator('del').filter({ hasText: 'first' })).toBeVisible()
@@ -159,7 +159,7 @@ test.describe('basic versions', () => {
     await expect(page.getByRole('button', { name: /^Compare with/ })).toHaveAccessibleName('Compare with: Current')
     await expect(page.getByRole('region', { name: 'Version differences' })).toContainText('No differences.')
     await rows.nth(1).click()
-    await page.getByTestId('history-restore').click()
+    await activate(page.getByTestId('history-restore'))
     await expect(page.getByTestId('editor')).toContainText('second draft')
     expect(text((await readPage(page.request, org, pid)).content)).toContain('second draft')
   })
@@ -173,9 +173,9 @@ test.describe('basic versions', () => {
     await setContent(page, org, pid, para('v2 text'))
     await createPage(page.request, org, { name })
     await openPage(page, org, pid)
-    await page.getByTestId('history-toggle').click()
-    await page.getByTestId('history-row').last().click()
-    await page.getByTestId('history-restore').click()
+    await activate(page.getByTestId('history-toggle'))
+    await activate(page.getByTestId('history-row').last())
+    await activate(page.getByTestId('history-restore'))
     await expect(page.getByTestId('restore-note')).toContainText('the current name was kept')
     await expect(page.getByTestId('editor')).toContainText('v1 text')
     await expect(page.getByTestId('page-title')).toHaveText(name + ' 2')
@@ -219,10 +219,10 @@ test.describe('basic versions', () => {
       await page.getByRole('button', { name: 'Show side panel' }).click()
       await page.keyboard.press('Escape')
     }
-    await page.getByTestId('history-toggle').click()
+    await activate(page.getByTestId('history-toggle'))
     const rows = page.getByTestId('history-row')
     await expect(rows).toHaveCount(1)
-    await rows.first().click()
+    await activate(rows.first())
     await expect(page.getByTestId('editor-diff').locator('del').filter({ hasText: 'original' })).toBeVisible()
     await expect(page.getByTestId('editor-diff').locator('ins').filter({ hasText: 'changed' })).toBeVisible()
     // The comparison carries the title; the live one is not shown beside it.
@@ -232,7 +232,7 @@ test.describe('basic versions', () => {
     await showPreview(page)
     await expect(page.getByTestId('version-preview').getByTestId('editor-readonly')).toContainText('original description')
     await expect(page.getByTestId('preview-title')).toHaveText('Original title')
-    await page.getByTestId('history-restore').click()
+    await activate(page.getByTestId('history-restore'))
     await expect(page.getByTestId('restore-note')).toContainText('Restored version 1.')
     await expect(page.getByTestId('issue-title')).toHaveText('Original title')
     await expect(page.getByTestId('editor')).toContainText('original description')
@@ -266,7 +266,7 @@ test.describe('basic versions', () => {
     await expect(notice).toContainText('This page changed. root saved a newer version.')
     await expect(notice.getByRole('button', { name: 'Copy my text' })).toBeVisible()
 
-    await notice.getByRole('button', { name: 'Reload' }).click()
+    await activate(notice.getByRole('button', { name: 'Reload' }))
     const kept = other.getByTestId('kept-notice')
     await expect(kept).toHaveText(/Your edits were kept as version 1\./)
     await expect(other.getByTestId('editor')).not.toContainText('from the second tab')
@@ -275,14 +275,14 @@ test.describe('basic versions', () => {
     await expect(other.getByTestId('editor')).toBeVisible()
     await expect(other.getByTestId('stale-notice')).toHaveCount(0)
 
-    await other.getByTestId('history-toggle').click()
+    await activate(other.getByTestId('history-toggle'))
     const rows = other.getByTestId('history-row')
     await expect(rows).toHaveCount(1)
     await expect(rows.first()).toContainText('Kept unsaved edits')
-    await rows.first().click()
+    await activate(rows.first())
     await showPreview(other)
     await expect(other.getByTestId('version-preview').getByTestId('editor-readonly')).toContainText('from the second tab')
-    await other.getByTestId('history-restore').click()
+    await activate(other.getByTestId('history-restore'))
     await expect(other.getByTestId('editor')).toContainText('from the second tab')
     await expect.poll(async () => text((await readPage(page.request, org, pid)).content)).toContain('from the second tab')
     await other.close()
@@ -295,8 +295,8 @@ test('history describes formatting changes', async ({ page }) => {
   await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'page', itemId: pid })
   await setContent(page, org, pid, { schemaVersion: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'format me', marks: [{ type: 'bold' }] }] }] })
   await openPage(page, org, pid)
-  await page.getByTestId('history-toggle').click()
-  await page.getByTestId('history-row').first().click()
+  await activate(page.getByTestId('history-toggle'))
+  await activate(page.getByTestId('history-row').first())
   await expect(page.getByRole('region', { name: 'Version differences' })).toContainText('bold')
 })
 
@@ -309,9 +309,9 @@ test('older versions can be loaded for comparison', async ({ page }) => {
     await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'page', itemId: pid })
   }
   await openPage(page, org, pid)
-  await page.getByTestId('history-toggle').click()
-  await page.getByTestId('history-row').first().click()
-  await page.getByRole('button', { name: /^Compare with/ }).click()
+  await activate(page.getByTestId('history-toggle'))
+  await activate(page.getByTestId('history-row').first())
+  await activate(page.getByRole('button', { name: /^Compare with/ }))
   await expect(page.getByRole('menuitemradio', { name: 'Version 1', exact: true })).toHaveCount(0)
   // The menu stays open while the older versions load.
   await page.getByRole('menuitem', { name: 'Load older versions' }).click()
@@ -335,8 +335,8 @@ test('opening a saved version stops live HTML previews on pages and issues', asy
     const frame = page.frameLocator('iframe[title="HTML preview"]')
     await frame.locator('button').click()
     await expect(frame.locator('button')).toHaveText('ran')
-    await page.getByTestId('history-toggle').click()
-    await page.getByTestId('history-row').first().click()
+    await activate(page.getByTestId('history-toggle'))
+    await activate(page.getByTestId('history-row').first())
     const version = page.getByTestId('version-preview')
     await expect(version).toBeVisible()
     await expect(page.locator('iframe[title="HTML preview"]')).toHaveCount(0)

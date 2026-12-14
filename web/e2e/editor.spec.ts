@@ -1,5 +1,5 @@
 import type { Locator } from '@playwright/test'
-import { expect, test, type Page, skipIn } from './test.ts'
+import { activate, expect, test, type Page, skipIn } from './test.ts'
 import { BLOCK_ID_RE, blockIds, focusEnd, openEditor, savedDoc, slash, textOf, type Doc, type Node } from './editor-helpers.ts'
 import { SAMPLE_DOC } from './sample-doc.ts'
 import { enterEdit } from './kb-helpers.ts'
@@ -779,7 +779,9 @@ test.describe('editor', () => {
       el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
     })
     await expect(editor.locator('.nb-video')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Play YouTube video' })).toBeVisible()
+    await page.route('https://www.youtube-nocookie.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '' }))
+    await activate(page.getByRole('button', { name: 'Play YouTube video' }))
+    await expect(editor.locator('.nb-video iframe')).toHaveAttribute('src', /embed\/dQw4w9WgXcQ\?autoplay=1$/)
   })
 
   test('Alt+↑/↓ with the caret in a table cell move the whole table', async ({ page }) => {

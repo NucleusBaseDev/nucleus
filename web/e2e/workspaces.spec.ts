@@ -1,3 +1,4 @@
+import { activate } from './test.ts'
 import type { Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
@@ -16,14 +17,14 @@ async function signInAs(browser: Browser, base: string, username: string, passwo
   await page.goto(base + '/login')
   await page.getByLabel('Username').fill(username)
   await page.getByLabel('Password', { exact: true }).fill(password)
-  await page.getByRole('button', { name: 'Sign in to Nucleus' }).click()
+  await activate(page.getByRole('button', { name: 'Sign in to Nucleus' }))
   await expect(page).not.toHaveURL(/\/login/, { timeout: 10_000 })
   return page
 }
 
 async function openSwitcher(page: Page) {
   const rail = await openRail(page)
-  await rail.getByTestId('workspace-card').click()
+  await activate(rail.getByTestId('workspace-card'))
   const menu = page.getByTestId('workspace-menu')
   await expect(menu).toBeVisible()
   return menu
@@ -43,7 +44,7 @@ test('switch and create workspaces from the workspace card', async ({ page, brow
   // One workspace, checked; root may add one.
   let menu = await openSwitcher(page)
   await expect(menu.getByRole('menuitem', { name: 'Studio' })).toHaveAttribute('aria-current', /^(true|page)$/)
-  await menu.getByTestId('new-workspace').click()
+  await activate(menu.getByTestId('new-workspace'))
 
   // A duplicate name (case ignored) is refused in place.
   const dialog = page.getByTestId('new-workspace-dialog')
@@ -51,7 +52,7 @@ test('switch and create workspaces from the workspace card', async ({ page, brow
   await expect(dialog.getByTestId('workspace-name-error')).toContainText('already a workspace')
   await dialog.getByTestId('workspace-name-input').fill('Design')
   await expect(dialog.getByTestId('workspace-name-error')).toHaveCount(0)
-  await dialog.getByTestId('create-workspace').click()
+  await activate(dialog.getByTestId('create-workspace'))
 
   // The new workspace opens Today, even though its KB is off.
   await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible()
@@ -67,7 +68,7 @@ test('switch and create workspaces from the workspace card', async ({ page, brow
   // The switcher lists both; switching back opens the first workspace's Today.
   menu = await openSwitcher(page)
   await expect(menu.getByRole('menuitem', { name: 'Design' })).toHaveAttribute('aria-current', /^(true|page)$/)
-  await menu.getByRole('menuitem', { name: 'Studio' }).click()
+  await activate(menu.getByRole('menuitem', { name: 'Studio' }))
   await expect(page).toHaveURL(new RegExp(`/w/${org.wsId}/today$`))
   await expect((await openRail(page)).getByTestId('workspace-name')).toHaveText('Studio')
 

@@ -1,3 +1,4 @@
+import { activate } from './test.ts'
 import { dotBeside } from './focus-helpers.ts'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
 
@@ -21,7 +22,7 @@ test.describe('first start', () => {
     await page.getByLabel('Setup token').fill('0'.repeat(64))
     await page.getByLabel('Password', { exact: true }).fill(ROOT_PASSWORD)
     await page.getByLabel('Confirm password').fill(ROOT_PASSWORD)
-    await page.getByRole('button', { name: 'Create root account' }).click()
+    await activate(page.getByRole('button', { name: 'Create root account' }))
     await expect(page.getByTestId('auth-error')).toHaveText("That setup token isn't valid. Check the server log for the current one.")
     await expect(page.getByLabel('Setup token')).toBeFocused()
     await expect(page.getByLabel('Password', { exact: true })).toHaveValue('')
@@ -35,7 +36,7 @@ test.describe('first start', () => {
 
     await page.getByLabel('Password', { exact: true }).fill(ROOT_PASSWORD)
     await page.getByLabel('Confirm password').fill(ROOT_PASSWORD)
-    await page.getByRole('button', { name: 'Create root account' }).click()
+    await activate(page.getByRole('button', { name: 'Create root account' }))
 
     // Step change: the branded loader in the box, then step 2 with focus on its heading.
     await expect(page.getByTestId('branded-loader')).toBeVisible()
@@ -62,12 +63,12 @@ test.describe('first start', () => {
     await page.getByLabel('Organization name').press('Enter')
     await expect(page.getByTestId('auth-error')).toHaveText('Give your organization a name.')
     await page.getByLabel('Organization name').fill("Vipin's space")
-    await page.getByRole('button', { name: 'Continue' }).click()
+    await activate(page.getByRole('button', { name: 'Continue' }))
 
     await expect(page.getByRole('heading', { name: 'Just you, or a team?' })).toBeFocused()
     await expect(page.getByText("Step 3 of 3 · Vipin's space")).toBeVisible()
-    await page.getByText('A team', { exact: true }).click()
-    await page.getByRole('button', { name: 'Open Nucleus' }).click()
+    await activate(page.getByText('A team', { exact: true }))
+    await activate(page.getByRole('button', { name: 'Open Nucleus' }))
 
     await expect(page).toHaveURL(new RegExp(`${fresh.baseURL}/o/[0-9a-f-]{36}$`))
     // The new workspace opens Today; its KB and Home still exist.
@@ -107,15 +108,15 @@ test.describe('first start', () => {
     await page.getByLabel('Setup token').fill(fresh.token!)
     await page.getByLabel('Password', { exact: true }).fill(ROOT_PASSWORD)
     await page.getByLabel('Confirm password').fill(ROOT_PASSWORD)
-    await page.getByRole('button', { name: 'Create root account' }).click()
+    await activate(page.getByRole('button', { name: 'Create root account' }))
     await expect(page.getByRole('heading', { name: 'Name your first organization' })).toBeFocused()
 
-    await page.getByRole('button', { name: 'Skip for now' }).click()
+    await activate(page.getByRole('button', { name: 'Skip for now' }))
     await expect(page).toHaveURL(fresh.baseURL + '/')
     await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeFocused()
     await expect(page.getByTestId('account-name')).toHaveText('@root')
 
-    await page.getByRole('link', { name: 'Create organization' }).click()
+    await activate(page.getByRole('link', { name: 'Create organization' }))
     await expect(page).toHaveURL(/\/new-org$/)
     await expect(page.getByRole('button', { name: 'Skip for now' })).toHaveCount(0)
     await page.getByLabel('Organization name').fill('Build')
@@ -133,7 +134,7 @@ test.describe('first start', () => {
     // A second org with the same name, any case, is refused.
     await page.goto(fresh.baseURL + '/new-org')
     await page.getByLabel('Organization name').fill('BUILD')
-    await page.getByRole('button', { name: 'Continue' }).click()
+    await activate(page.getByRole('button', { name: 'Continue' }))
     await expect(page.getByTestId('auth-error')).toHaveText('An organization with that name already exists.')
   })
 })
@@ -169,7 +170,7 @@ test.describe('sign-in', () => {
       await expect(page.getByTestId('signin-overlay')).toBeVisible()
       await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeFocused({ timeout: 10_000 })
 
-      await page.getByRole('button', { name: 'Sign out' }).click()
+      await activate(page.getByRole('button', { name: 'Sign out' }))
       await expect(page).toHaveURL(/\/login$/)
       const after = await page.request.get(freshRoot.baseURL + '/api/v1/orgs')
       expect(after.status()).toBe(401)
@@ -182,10 +183,10 @@ test.describe('sign-in', () => {
   test('the theme switch applies at once', async ({ page, freshRoot }) => {
     await page.emulateMedia({ colorScheme: 'light' })
     await page.goto(freshRoot.baseURL + '/login')
-    await page.getByRole('radio', { name: 'Dark' }).click()
+    await activate(page.getByRole('radio', { name: 'Dark' }))
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
     await expect(page.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
-    await page.getByRole('radio', { name: 'Light' }).click()
+    await activate(page.getByRole('radio', { name: 'Light' }))
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   })
 
@@ -199,7 +200,7 @@ test.describe('sign-in', () => {
     // The reveal toggle is a pressed-state button.
     const reveal = page.getByRole('button', { name: 'Show password' })
     await expect(reveal).toHaveAttribute('aria-pressed', 'false')
-    await reveal.click()
+    await activate(reveal)
     await expect(reveal).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text')
   })

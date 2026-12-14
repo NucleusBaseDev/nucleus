@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page, skipIn } from './test.ts'
+import { activate, expect, test, type APIRequestContext, type Page, skipIn } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
 import { cmd, enterEdit, firstOrg, isPhone, openRail, type Org } from './kb-helpers.ts'
 import { dot, settled } from './focus-helpers.ts'
@@ -199,8 +199,8 @@ test.describe('basic issues', () => {
     const org = await firstOrg(page.request)
     await page.goto(`/o/${org.orgId}`)
     let rail = await openRail(page)
-    await rail.getByTestId('project-dropdown').click()
-    await page.getByRole('menuitem', { name: 'New project' }).click()
+    await activate(rail.getByTestId('project-dropdown'))
+    await activate(page.getByRole('menuitem', { name: 'New project' }))
     const dialog = page.getByTestId('new-project-dialog')
     await expect(dialog).toBeVisible()
     const name = 'Build'
@@ -213,7 +213,7 @@ test.describe('basic issues', () => {
     await dialog.getByTestId('project-prefix').fill(key.toLowerCase())
     await expect(dialog.getByTestId('project-prefix')).toHaveValue(key)
     await expect(dialog.getByTestId('prefix-error')).toHaveCount(0)
-    await dialog.getByTestId('create-project').click()
+    await activate(dialog.getByTestId('create-project'))
 
     await expect(page).toHaveURL(new RegExp(`/o/${org.orgId}/p/${key}$`))
     await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
@@ -222,9 +222,9 @@ test.describe('basic issues', () => {
 
     // The dropdown lists it, checked; a second project with the same prefix is refused inline.
     rail = await openRail(page)
-    await rail.getByTestId('project-dropdown').click()
+    await activate(rail.getByTestId('project-dropdown'))
     await expect(page.getByRole('menuitem', { name: new RegExp(`Build ${key}`) })).toHaveAttribute('aria-current', 'page')
-    await page.getByRole('menuitem', { name: 'New project' }).click()
+    await activate(page.getByRole('menuitem', { name: 'New project' }))
     await dialog.getByTestId('project-name').fill('Again')
     await dialog.getByTestId('project-prefix').fill(key)
     await expect(dialog.getByTestId('prefix-error')).toContainText('already used')
@@ -235,12 +235,12 @@ test.describe('basic issues', () => {
     for (let n = 0; n < 25; n++) await createProject(page.request, org, `Many ${n}`)
     await page.goto(`/o/${org.orgId}`)
     const rail = await openRail(page)
-    await rail.getByTestId('project-dropdown').click()
+    await activate(rail.getByTestId('project-dropdown'))
     const menu = page.locator('.project-menu')
     const box = (await menu.boundingBox())!
     expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height)
     await expect(page.getByTestId('new-project')).toBeInViewport()
-    await page.getByRole('menuitem', { name: 'New project' }).click()
+    await activate(page.getByRole('menuitem', { name: 'New project' }))
     await expect(page.getByTestId('new-project-dialog')).toBeVisible()
   })
 
@@ -285,8 +285,8 @@ test.describe('basic issues', () => {
     await expect(page.getByTestId('issue-row').locator('.issue-key')).toHaveText([`${p.keyPrefix}-3`, `${p.keyPrefix}-2`, `${p.keyPrefix}-1`])
 
     // Status change from the row menu: moves at once, celebrates, announces.
-    await rowOf(page, 'Fix login').getByTestId('status-button').click()
-    await page.getByRole('menuitemradio', { name: 'Done' }).click()
+    await activate(rowOf(page, 'Fix login').getByTestId('status-button'))
+    await activate(page.getByRole('menuitemradio', { name: 'Done' }))
     const done = rowOf(page, 'Fix login')
     await expect(done).toHaveAttribute('data-category', 'done')
     await expect(done.getByTestId('status-button')).toHaveAttribute('data-celebrate', '')
@@ -306,8 +306,8 @@ test.describe('basic issues', () => {
     const p = await createProject(page.request, org, 'Calm')
     await createIssue(page.request, org, p, 'Quiet one')
     await openProject(page, org, p)
-    await rowOf(page, 'Quiet one').getByTestId('status-button').click()
-    await page.getByRole('menuitemradio', { name: 'Done' }).click()
+    await activate(rowOf(page, 'Quiet one').getByTestId('status-button'))
+    await activate(page.getByRole('menuitemradio', { name: 'Done' }))
     const btn = rowOf(page, 'Quiet one').getByTestId('status-button')
     await expect(btn.locator('svg')).toHaveAttribute('data-category', 'done')
     expect(await btn.evaluate((el) => getComputedStyle(el).animationName)).toBe('none')
@@ -321,8 +321,8 @@ test.describe('basic issues', () => {
     await page.route('**/api/v1/cmd/issues.SetStatus', (route) =>
       route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: 'forbidden', message: 'no' }) }),
     )
-    await rowOf(page, 'Stubborn').getByTestId('status-button').click()
-    await page.getByRole('menuitemradio', { name: 'In progress' }).click()
+    await activate(rowOf(page, 'Stubborn').getByTestId('status-button'))
+    await activate(page.getByRole('menuitemradio', { name: 'In progress' }))
     await expect(rowOf(page, 'Stubborn').getByTestId('row-error')).toContainText('You don’t have access to change this.')
     await expect(rowOf(page, 'Stubborn')).toHaveAttribute('data-category', 'unstarted')
   })
@@ -483,7 +483,7 @@ test.describe('basic issues', () => {
     await page.keyboard.insertText('<p>Latest issue source</p>')
     const latest = `${source}<p>Latest issue source</p>`
     await expect.poll(async () => (await (await page.request.get(`/api/v1/o/${org.orgId}/issue/${issue.key}`)).json()).issue.description.content[0]?.content?.[0]?.text).toBe(latest)
-    await page.getByTestId('edit-toggle').click()
+    await activate(page.getByTestId('edit-toggle'))
     await expect(page.frameLocator('iframe[title="HTML preview"]').getByText('Latest issue source')).toBeVisible()
     await page.reload()
     await expect(page.frameLocator('iframe[title="HTML preview"]').getByText('Latest issue source')).toBeVisible()
@@ -501,7 +501,7 @@ test.describe('basic issues', () => {
 
     await page.keyboard.press('t')
     await expect(page.getByTestId('type-menu')).toBeVisible()
-    await page.getByRole('menuitemradio', { name: 'Bug' }).click()
+    await activate(page.getByRole('menuitemradio', { name: 'Bug' }))
     await expect(page.getByTestId('issue-type')).toHaveAccessibleName('Type: Bug, change type')
 
     // Keyboard: P opens the picker, End reaches Low, Up then Enter chooses Medium.
@@ -538,12 +538,12 @@ test.describe('basic issues', () => {
 
     await page.keyboard.press('s')
     await expect(page.getByTestId('status-menu')).toBeVisible()
-    await page.getByRole('menuitemradio', { name: 'In progress' }).click()
+    await activate(page.getByRole('menuitemradio', { name: 'In progress' }))
     await expect(page.getByTestId('issue-status')).toHaveAccessibleName('Status: In progress, change status')
 
     await enterEdit(page)
     const title = page.getByRole('textbox', { name: 'Issue title' })
-    await title.click()
+    await activate(title)
     await title.fill('Write the real spec')
     await title.press('Enter')
 

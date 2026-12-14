@@ -1,3 +1,4 @@
+import { activate } from './test.ts'
 import type { Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
@@ -17,7 +18,7 @@ async function signInAs(browser: Browser, base: string, username: string): Promi
   await page.goto(base + '/login')
   await page.getByLabel('Username').fill(username)
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
-  await page.getByRole('button', { name: 'Sign in to Nucleus' }).click()
+  await activate(page.getByRole('button', { name: 'Sign in to Nucleus' }))
   await expect(page).not.toHaveURL(/\/login/, { timeout: 10_000 })
   return page
 }
@@ -43,7 +44,7 @@ test('define custom attributes and set them on an issue', async ({ page, browser
   await orgAttrs.getByTestId('new-attribute-name').fill('Team')
   await orgAttrs.getByTestId('new-attribute-type').selectOption('select')
   await orgAttrs.getByTestId('new-attribute-options').fill('Core, Web')
-  await orgAttrs.getByTestId('add-attribute').click()
+  await activate(orgAttrs.getByTestId('add-attribute'))
   await expect(page.getByTestId('announcer')).toHaveText('Added attribute Team')
   await expect(orgAttrs.getByTestId('attribute-row')).toHaveCount(1)
   await expect(orgAttrs.getByTestId('attribute-options')).toHaveValue('Core, Web')
@@ -58,7 +59,7 @@ test('define custom attributes and set them on an issue', async ({ page, browser
   await expect(wsAttrs.getByTestId('attribute-count')).toHaveText('2 of 20')
   // A name that already applies is refused with its reason.
   await wsAttrs.getByTestId('new-attribute-name').fill('team')
-  await wsAttrs.getByTestId('add-attribute').click()
+  await activate(wsAttrs.getByTestId('add-attribute'))
   await expect(wsAttrs.getByTestId('attribute-error')).toHaveText('An attribute with that name already applies here.')
 
   // ---- the issue view -------------------------------------------------------
@@ -91,8 +92,8 @@ test('define custom attributes and set them on an issue', async ({ page, browser
 
   // ---- deleting an attribute takes it off every issue --------------------------
   await page.goto(`${base}/settings/level?org=${orgId}&level=workspace&id=${org.wsId}`)
-  await page.getByRole('button', { name: 'Delete attribute Points' }).click()
-  await page.getByTestId('confirm-delete-attribute').click()
+  await activate(page.getByRole('button', { name: 'Delete attribute Points' }))
+  await activate(page.getByTestId('confirm-delete-attribute'))
   await expect(page.getByTestId('announcer')).toHaveText('Deleted attribute Points')
   await expect.poll(async () => (await (await page.request.get(`${base}/api/v1/o/${orgId}/issue/${issue.key}`)).json()).issue.custom).toEqual({ Team: 'Web' })
 })

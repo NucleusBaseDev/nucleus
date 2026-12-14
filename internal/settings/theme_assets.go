@@ -1,7 +1,9 @@
 package settings
 
 import (
+	"bytes"
 	"context"
+	"image/png"
 	"io"
 	"mime"
 	"net/http"
@@ -32,8 +34,8 @@ func NewThemeAssets(store ThemeAssetStore, cascade *CascadeReader) *ThemeAssets 
 	return &ThemeAssets{store: store, cascade: cascade}
 }
 
-// Upload accepts only raster WebP prepared by the browser. The instance
-// upload policy also applies, with a smaller bound for theme images.
+// Upload accepts WebP and the browser's PNG fallback for theme images.
+// Both formats use the same instance upload policy and theme image byte cap.
 func (s *ThemeAssets) Upload(ctx context.Context, actor access.Actor, id string, scope Scope, contentType string, body io.Reader) error {
 	if _, err := s.cascade.List(ctx, actor, scope); err != nil {
 		return err
@@ -55,8 +57,15 @@ func (s *ThemeAssets) Upload(ctx context.Context, actor access.Actor, id string,
 			WithDetails(map[string]any{"limit": maxSize})
 	}
 	mediaType, _, err := mime.ParseMediaType(contentType)
-	if err != nil || mediaType != "image/webp" || http.DetectContentType(data) != "image/webp" {
-		return invalid("theme and branding images must be WebP")
+	if err != nil || (mediaType != "image/webp" && mediaType != "image/png") || http.DetectContentType(data) != mediaType {
+		return invalid("theme and branding images must be WebP or PNG")
+	}
+	if mediaType == "image/png" {
+		const maxThemeImageEdge = 2560
+		config, err := png.DecodeConfig(bytes.NewReader(data))
+		if err != nil || max(config.Width, config.Height) > maxThemeImageEdge {
+			return invalid("PNG theme images must have a valid header and fit within 2560 pixels per side")
+		}
 	}
 	return s.store.SaveThemeAsset(ctx, ThemeAsset{ID: id, Scope: scope, ContentType: mediaType, Bytes: data})
 }

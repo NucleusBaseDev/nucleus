@@ -1,7 +1,6 @@
 import { useRouterState } from '@tanstack/react-router'
 import { Dialog } from 'radix-ui'
-import { useMemo, useState, type ReactNode } from 'react'
-import { AccountSheet } from './AccountAppearance'
+import { useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { CloseIcon, MenuIcon } from './icons'
 import { Lockup } from './Logo'
 import { PanelToggle } from './PanelToggle'
@@ -17,8 +16,15 @@ import './frame.css'
  * fills the screen and the rail opens as a sheet from the header's menu
  * button; the sheet closes when a choice in it navigates.
  */
-export function AppFrame({ rail, header, children }: { rail: ReactNode; header?: ReactNode; children: ReactNode }) {
+export function AppFrame({ rail, header, account, navigation: Navigation, children }: {
+  rail: ReactNode
+  header?: ReactNode
+  account: ReactNode
+  navigation: ComponentType<{ openDrawer: (from: HTMLButtonElement) => void }>
+  children: ReactNode
+}) {
   const phone = useIsPhone()
+  const alternateOpener = useRef<HTMLButtonElement | null>(null)
   // The history entry (not the path), so coming back to a screen it was
   // opened on, through a new navigation, does not open it again.
   const path = useRouterState({ select: (s) => s.location.state.__TSR_key ?? s.location.pathname })
@@ -58,7 +64,16 @@ export function AppFrame({ rail, header, children }: { rail: ReactNode; header?:
                 aria-describedby={undefined}
                 // Closed by navigating: focus stays where the new screen put it (a new page's title), else the content.
                 onCloseAutoFocus={(e) => {
-                  if (openOn === null || openOn === path) return
+                  const opener = alternateOpener.current
+                  alternateOpener.current = null
+                  if (openOn === null || openOn === path) {
+                    if (opener?.isConnected) {
+                      e.preventDefault()
+                      opener.focus()
+                    }
+                    return
+                  }
+                  setOpenOn(null)
                   e.preventDefault()
                   const active = document.activeElement
                   if (!active || active === document.body) document.getElementById('content')?.focus()
@@ -81,11 +96,15 @@ export function AppFrame({ rail, header, children }: { rail: ReactNode; header?:
             <Lockup size={20} />
           </span>
           {header}
-          <AccountSheet />
+          {account}
         </header>
         <main className="content-box" id="content" tabIndex={-1}>
           {children}
         </main>
+        <Navigation openDrawer={(from) => {
+          alternateOpener.current = from
+          setOpen(true)
+        }} />
       </div>
     )
   }

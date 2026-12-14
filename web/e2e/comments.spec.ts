@@ -1,3 +1,4 @@
+import { activate } from './test.ts'
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
@@ -17,7 +18,7 @@ async function signInAs(browser: Browser, base: string, username: string): Promi
   await page.goto(base + '/login')
   await page.getByLabel('Username').fill(username)
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
-  await page.getByRole('button', { name: 'Sign in to Nucleus' }).click()
+  await activate(page.getByRole('button', { name: 'Sign in to Nucleus' }))
   await expect(page).not.toHaveURL(/\/login/, { timeout: 10_000 })
   return page
 }
@@ -83,9 +84,10 @@ test('comments and activity on an issue', async ({ page, browser, freshRoot }) =
 
   // ⌘↵ posts; the box clears and the comment shows at the end.
   const box = page.getByRole('textbox', { name: 'Write a comment' })
-  await box.click()
+  await activate(box)
   await page.keyboard.type('Thanks, that helps.')
-  await page.keyboard.press('ControlOrMeta+Enter')
+  if (test.info().project.use.hasTouch) await page.getByTestId('comment-post').tap()
+  else await page.keyboard.press('ControlOrMeta+Enter')
   const mine = timeline.getByTestId('comment').filter({ hasText: 'Thanks, that helps.' })
   await expect(mine).toBeVisible()
   await expect(mine).not.toHaveAttribute('data-pending', 'true')
@@ -99,13 +101,13 @@ test('comments and activity on an issue', async ({ page, browser, freshRoot }) =
   await expect(timeline.getByTestId('comment')).toHaveCount(2)
 
   // The author trashes their own comment; Undo brings it back, in its place.
-  const trashMine = () => timeline.getByTestId('comment').filter({ hasText: 'Thanks, that helps.' }).getByRole('button', { name: /Trash comment/ }).click()
+  const trashMine = () => activate(timeline.getByTestId('comment').filter({ hasText: 'Thanks, that helps.' }).getByRole('button', { name: /Trash comment/ }))
   await trashMine()
   await expect(timeline.getByTestId('comment')).toHaveCount(1)
   // Undo stays past the timeline's re-read delay (400 ms) after the write's
   // own revision (FEN-121).
   await page.waitForTimeout(1500)
-  await timeline.getByTestId('comment-undo').click()
+  await activate(timeline.getByTestId('comment-undo'))
   await expect(page.getByTestId('announcer')).toHaveText('Comment restored')
   await expect(timeline.getByTestId('comment')).toHaveCount(2)
   await trashMine()

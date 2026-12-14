@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
-import { chromiumOnly } from './test.ts'
+import { activate, chromiumOnly } from './test.ts'
 import { cmd, firstOrg, openRail } from './kb-helpers.ts'
 
 // Story 10 acceptance: create an access token from the avatar menu, see it
@@ -48,7 +48,7 @@ async function callTool(request: APIRequestContext, base: string, token: string,
 /** The rail-footer avatar menu (on the phone, inside the navigation sheet). */
 async function openAvatarMenu(page: Page) {
   const rail = await openRail(page)
-  await rail.getByRole('button', { name: 'root (@root), account menu' }).click()
+  await activate(rail.getByRole('button', { name: 'root (@root), account menu' }))
   await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible()
 }
 
@@ -84,22 +84,22 @@ test.describe('access tokens', () => {
     const orgId = await signInWithOrg(page, base)
 
     await openAvatarMenu(page)
-    await page.getByRole('menuitem', { name: 'Access tokens (0)' }).click()
+    await activate(page.getByRole('menuitem', { name: 'Access tokens (0)' }))
     await expect(page).toHaveURL(`${base}/settings/tokens?org=${orgId}`)
     await expect(page.getByRole('heading', { name: 'Access tokens' })).toBeFocused()
     await expect(page.getByTestId('tokens-empty')).toBeVisible()
 
     await page.getByLabel('Token name').fill('Claude Code')
-    await page.getByRole('button', { name: 'Create token' }).click()
+    await activate(page.getByRole('button', { name: 'Create token' }))
     await expect(page.getByTestId('new-token-panel')).toContainText("You won't see this token again.")
     const token = (await page.getByTestId('new-token').textContent())!
     expect(token).toMatch(/^nuc_[A-Z2-7]{52}$/)
-    await page.getByRole('button', { name: 'Copy token' }).click()
+    await activate(page.getByRole('button', { name: 'Copy token' }))
     await expect(page.getByTestId('announcer')).toHaveText('Copied the token')
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(token)
     const command = `claude mcp add --transport http nucleus ${base}/mcp --header "Authorization: Bearer ${token}"`
     await expect(page.getByTestId('claude-command')).toHaveText(command)
-    await page.getByRole('button', { name: 'Copy Claude Code command' }).click()
+    await activate(page.getByRole('button', { name: 'Copy Claude Code command' }))
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(command)
     expect(JSON.parse((await page.getByTestId('mcp-config').textContent())!).mcpServers.nucleus.url).toBe(base + '/mcp')
     // Nothing scrolls sideways, the long token included.
@@ -112,9 +112,9 @@ test.describe('access tokens', () => {
     await expect(row).toContainText('Never used')
 
     // A second active token with the name is refused.
-    await page.getByTestId('token-done').click()
+    await activate(page.getByTestId('token-done'))
     await page.getByLabel('Token name').fill('claude code')
-    await page.getByRole('button', { name: 'Create token' }).click()
+    await activate(page.getByRole('button', { name: 'Create token' }))
     await expect(page.getByTestId('token-error')).toHaveText('You already have an active token with that name.')
 
     // The token works on /mcp.
@@ -140,15 +140,15 @@ test.describe('access tokens', () => {
     expect(await storage(page)).not.toContain(token)
 
     // Revoke asks first, with focus on Cancel.
-    await page.getByRole('button', { name: 'Revoke Claude Code' }).click()
+    await activate(page.getByRole('button', { name: 'Revoke Claude Code' }))
     const dialog = page.getByRole('alertdialog')
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
-    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await activate(dialog.getByRole('button', { name: 'Cancel' }))
     await expect(dialog).toHaveCount(0)
     expect((await orgList(request, base, token)).status()).toBe(200)
 
-    await page.getByRole('button', { name: 'Revoke Claude Code' }).click()
-    await page.getByRole('button', { name: 'Revoke token' }).click()
+    await activate(page.getByRole('button', { name: 'Revoke Claude Code' }))
+    await activate(page.getByRole('button', { name: 'Revoke token' }))
     await expect(page.getByTestId('announcer')).toHaveText('Revoked Claude Code')
     await expect(row).toHaveAttribute('data-revoked', '')
     await expect(row.getByRole('button')).toHaveCount(0)
@@ -161,7 +161,7 @@ test.describe('access tokens', () => {
     // The menu counts active tokens only, and holds Sign out.
     await openAvatarMenu(page)
     await expect(page.getByRole('menuitem', { name: 'Access tokens (0)' })).toBeVisible()
-    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+    await activate(page.getByRole('menuitem', { name: 'Sign out' }))
     await expect(page).toHaveURL(/\/login$/)
     // Neither the secret nor anything else of it is in instance.db.
     expect(freshRoot.instanceBytes().includes(token)).toBe(false)
@@ -182,8 +182,12 @@ test.describe('access tokens', () => {
       return result.structuredContent
     }
 
-    const created = await tool('kb_create_page', { folderId: homeId, name: 'Spec', markdown: '# Spec' })
+    const skills = uuidv7()
+    await cmd(page.request, 'kb.CreateFolder', { orgId, folderId: skills, parentId: homeId, name: 'Skills' }, base)
+    const created = await tool('kb_create_page', { folderId: skills, name: 'Spec', markdown: '# Spec' })
     expect((await tool('kb_read_page', { pageId: created.pageId })).markdown).toBe('# Spec\n')
+    await tool('kb_update_section', { pageId: created.pageId, section: 'Spec', markdown: '# Spec\n\nEdited by tool.', baseContentRevision: 1 })
+    expect(await tool('skill_get', { workspaceId: wsId, name: 'Spec' })).toMatchObject({ pageId: created.pageId })
     const issue = await tool('issue_create', { projectId, title: 'Build it', description: 'Soon.' })
     expect(issue.key).toBe('BLD-1')
     expect(await tool('issue_get', { key: 'BLD-1' })).toMatchObject({ title: 'Build it', description: 'Soon.\n' })
@@ -196,6 +200,20 @@ test.describe('access tokens', () => {
     expect(refused.structuredContent.code).toBe('non_ai')
     const tree = await (await page.request.get(`${base}/api/v1/o/${orgId}/w/${wsId}/tree`)).json()
     expect(tree.pages.map((p: { name: string }) => p.name)).toEqual(['Spec'])
+
+    // Follow the resulting issue, skill and trash entry through the same UI a person sees.
+    await page.goto(`${base}/o/${orgId}/p/BLD`)
+    await activate(page.getByTestId('issue-row').getByRole('link'))
+    await expect(page.getByTestId('issue-title')).toHaveText('Build it')
+    await expect(page.getByTestId('editor')).toContainText('Soon.')
+    const nav = await openRail(page)
+    await activate(nav.getByRole('treeitem', { name: 'Skills', exact: true }))
+    await activate(nav.getByRole('treeitem', { name: 'Spec', exact: true }))
+    await expect(page.getByTestId('editor')).toContainText('Edited by tool.')
+    await tool('kb_trash_page', { pageId: created.pageId })
+    await page.goto(`${base}/o/${orgId}/w/${wsId}/trash`)
+    await activate(page.getByRole('button', { name: 'Restore Spec' }))
+    await expect(page.getByTestId('workspace-trash').getByTestId('trash-empty')).toBeVisible()
   })
 
   test('the screen needs a session', async ({ page, freshRoot }) => {

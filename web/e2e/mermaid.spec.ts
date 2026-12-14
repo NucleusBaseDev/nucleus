@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './test.ts'
+import { activate, expect, test, type Page } from './test.ts'
 import { focusEnd, openEditor, savedDoc, slash, textOf, type Doc } from './editor-helpers.ts'
 import { cmd, createPage, enterEdit, firstOrg } from './kb-helpers.ts'
 
@@ -51,7 +51,7 @@ test.describe('Mermaid diagrams', () => {
     expect(mermaidOf(saved)?.attrs?.language).toBe('mermaid')
     expect(loads.count).toBe(0)
 
-    await views.getByRole('button', { name: 'Diagram' }).click()
+    await activate(views.getByRole('button', { name: 'Diagram' }))
     await expect(views.getByRole('button', { name: 'Diagram' })).toHaveAttribute('aria-pressed', 'true')
     await expect(block.locator('pre')).toBeHidden()
     const frame = block.locator(frameSel)
@@ -66,10 +66,10 @@ test.describe('Mermaid diagrams', () => {
     const read = page.getByTestId('editor').locator('.nb-mermaid')
     await expect(page.frameLocator(frameSel).locator('svg').first()).toBeVisible({ timeout: 20000 })
     await expect(read.locator('pre')).toBeHidden()
-    await read.getByRole('button', { name: 'Source' }).click()
+    await activate(read.getByRole('button', { name: 'Source' }))
     await expect(read.locator('pre')).toHaveText('flowchart TD\n  A-->B')
     await expect(page.locator(frameSel)).toHaveCount(0)
-    await read.getByRole('button', { name: 'Diagram' }).click()
+    await activate(read.getByRole('button', { name: 'Diagram' }))
     await expect(page.frameLocator(frameSel).locator('svg').first()).toBeVisible({ timeout: 20000 })
   })
 
@@ -80,7 +80,7 @@ test.describe('Mermaid diagrams', () => {
     await expect(alert).toContainText('This diagram has an error.', { timeout: 20000 })
     await expect(alert.locator('.nb-mermaid-error-message')).not.toBeEmpty()
     await expect(page.locator(frameSel)).toHaveCount(0)
-    await alert.getByRole('button', { name: 'Edit source' }).click()
+    await activate(alert.getByRole('button', { name: 'Edit source' }))
     await expect(block.getByRole('button', { name: 'Source' })).toHaveAttribute('aria-pressed', 'true')
     await expect(block.locator('pre')).toBeVisible()
     await expect(page.getByTestId('editor')).toBeFocused()
@@ -89,7 +89,7 @@ test.describe('Mermaid diagrams', () => {
     await page.keyboard.press('Enter')
     await page.keyboard.insertText('  A-->B')
     await savedDoc(page, (d) => textOf(mermaidOf(d) ?? { type: 'x' }) === 'flowchart TD\n  A-->B')
-    await block.getByRole('button', { name: 'Diagram' }).click()
+    await activate(block.getByRole('button', { name: 'Diagram' }))
     await expect(page.frameLocator(frameSel).locator('svg').first()).toBeVisible({ timeout: 20000 })
     await expect(block.getByRole('alert')).toHaveCount(0)
   })
@@ -97,7 +97,7 @@ test.describe('Mermaid diagrams', () => {
   test('the source cannot leave the generated document (M7)', async ({ page }) => {
     const source = 'flowchart TD\n  A["</script><script>parent.document.body.dataset.pwned=1;document.body.dataset.ran=1</script>"] --> B'
     await openEditor(page, doc(source))
-    await page.getByTestId('edit-toggle').click()
+    await activate(page.getByTestId('edit-toggle'))
     const frame = page.frameLocator(frameSel)
     await expect(frame.locator('svg').first()).toBeVisible({ timeout: 20000 })
     // The frame holds its one inline script and the mermaid script it loaded, nothing the source wrote.
@@ -119,8 +119,8 @@ test.describe('Mermaid diagrams', () => {
     await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'page', itemId: versioned })
     await page.goto(`/o/${org.orgId}/page/${versioned}`)
     await expect(page.frameLocator(frameSel).locator('svg').first()).toBeVisible({ timeout: 20000 })
-    await page.getByTestId('history-toggle').click()
-    await page.getByTestId('history-row').first().click()
+    await activate(page.getByTestId('history-toggle'))
+    await activate(page.getByTestId('history-row').first())
     const version = page.getByTestId('version-preview')
     await expect(version).toBeVisible()
     await expect(page.locator(frameSel)).toHaveCount(0)

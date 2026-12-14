@@ -1,3 +1,4 @@
+import { test } from './test.ts'
 import { expect, type Page } from '@playwright/test'
 import { createPage, enterEdit, firstOrg, type Doc, type DocNode } from './kb-helpers.ts'
 
@@ -74,11 +75,12 @@ export function textOf(n: Node): string {
   return n.text ?? (n.content ?? []).map(textOf).join('')
 }
 
-/** Run the `/` menu: type the query and press Enter. */
+/** Run the `/` menu: type the query, then tap the first match or press Enter. */
 export async function slash(page: Page, query: string) {
   await page.keyboard.type('/')
   await expect(page.getByTestId('slash-menu')).toBeVisible()
   await page.keyboard.type(query)
-  await page.keyboard.press('Enter')
+  if (test.info().project.use.hasTouch) await page.getByTestId('slash-menu').getByRole('option').first().tap()
+  else await page.keyboard.press('Enter')
   await expect(page.getByTestId('slash-menu')).toHaveCount(0)
 }

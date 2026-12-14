@@ -3,6 +3,8 @@ package http
 import (
 	"bytes"
 	"encoding/json"
+	"image"
+	"image/png"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -60,9 +62,9 @@ func TestThemeImagesAndBranding(t *testing.T) {
 	check(root.raw("POST", wsPath, "image/webp", webp, nil), 403)
 	check(user.raw("POST", wsPath, "image/webp", webp, map[string]string{csrfHeader: user.csrf}), 403)
 	check(root.raw("POST", wsPath, "image/webp", []byte("<svg/>"), map[string]string{csrfHeader: root.csrf}), 400)
-	upload := func(path string) string {
+	upload := func(path, mediaType string, data []byte) string {
 		t.Helper()
-		rec := root.raw("POST", path, "image/webp", webp, map[string]string{csrfHeader: root.csrf})
+		rec := root.raw("POST", path, mediaType, data, map[string]string{csrfHeader: root.csrf})
 		check(rec, 201)
 		var result struct{ ID string }
 		if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil || result.ID == "" {
@@ -70,13 +72,33 @@ func TestThemeImagesAndBranding(t *testing.T) {
 		}
 		return result.ID
 	}
-	wsAsset := upload(wsPath)
+	wsAsset := upload(wsPath, "image/webp", webp)
 	check(s.client().do("GET", assets+"/"+wsAsset, nil, nil), 401)
 	served := user.do("GET", assets+"/"+wsAsset, nil, nil)
 	check(served, 200)
 	if !bytes.Equal(served.Body.Bytes(), webp) || served.Header().Get("Content-Type") != "image/webp" ||
 		served.Header().Get("Cache-Control") != "private, no-store" || served.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("wrong asset response: %v %v", served.Header(), served.Body.Bytes())
+	}
+	encodePNG := func(width int) []byte {
+		t.Helper()
+		var dst bytes.Buffer
+		if err := png.Encode(&dst, image.NewRGBA(image.Rect(0, 0, width, 1))); err != nil {
+			t.Fatal(err)
+		}
+		return dst.Bytes()
+	}
+	pngData := encodePNG(2)
+	rootCSRF := map[string]string{csrfHeader: root.csrf}
+	check(root.raw("POST", wsPath, "image/webp", pngData, rootCSRF), 400)
+	check(root.raw("POST", wsPath, "image/png", pngData[:8], rootCSRF), 400)
+	check(root.raw("POST", wsPath, "image/png", encodePNG(2561), rootCSRF), 400)
+	check(user.raw("POST", wsPath, "image/png", pngData, map[string]string{csrfHeader: user.csrf}), 403)
+	pngAsset := upload(wsPath, "image/png", pngData)
+	servedPNG := user.do("GET", assets+"/"+pngAsset, nil, nil)
+	check(servedPNG, 200)
+	if !bytes.Equal(servedPNG.Body.Bytes(), pngData) || servedPNG.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("wrong PNG asset response: %v", servedPNG.Header())
 	}
 
 	set := func(c *client, level, id, key string, value any) *httptest.ResponseRecorder {
@@ -85,7 +107,7 @@ func TestThemeImagesAndBranding(t *testing.T) {
 	check(set(root, "workspace", wsID, settings.KeyLogo, wsAsset), 200)
 	check(set(user, "workspace", wsID, settings.KeyLogo, wsAsset), 403)
 	check(set(root, "org", orgID, settings.KeyLogo, wsAsset), 400)
-	projectAsset := upload(projectPath)
+	projectAsset := upload(projectPath, "image/webp", webp)
 	check(set(root, "project", projectID, settings.KeyLogo, projectAsset), 403)
 	check(set(root, "workspace", wsID, settings.KeyProjectLogos, true), 200)
 	check(set(root, "project", projectID, settings.KeyLogo, wsAsset), 400)

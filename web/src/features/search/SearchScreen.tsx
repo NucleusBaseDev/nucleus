@@ -48,7 +48,7 @@ export function SearchScreen({ params }: { params: SearchParams }) {
     if (text === q) return
     const t = setTimeout(() => {
       setQ(text)
-      void navigate({ to: '/o/$orgId/search', params: { orgId }, search: (s: SearchParams) => ({ ...s, q: text || undefined }), replace: true })
+      void navigate({ to: '/o/$orgId/search', params: { orgId }, search: (s: SearchParams) => ({ ...s, q: text || undefined }), state: true, replace: true })
     }, SETTLE_MS)
     return () => clearTimeout(t)
   }, [text, q, orgId, navigate])
@@ -66,6 +66,7 @@ export function SearchScreen({ params }: { params: SearchParams }) {
       to: '/o/$orgId/search',
       params: { orgId },
       search: (s: SearchParams) => validateSearchParams({ ...s, ...patch }),
+      state: true,
       replace: true,
     })
   const toggle = (key: 'ws' | 'project', value: string) => {

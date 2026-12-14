@@ -1,3 +1,4 @@
+import { activate } from './test.ts'
 import type { Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
@@ -17,7 +18,7 @@ async function signInAs(browser: Browser, base: string, username: string): Promi
   await page.goto(base + '/login')
   await page.getByLabel('Username').fill(username)
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
-  await page.getByRole('button', { name: 'Sign in to Nucleus' }).click()
+  await activate(page.getByRole('button', { name: 'Sign in to Nucleus' }))
   await expect(page).not.toHaveURL(/\/login/, { timeout: 10_000 })
   return page
 }
@@ -81,7 +82,7 @@ test('assign, label and date issues from the sidebar and the list', async ({ pag
   // L: labels toggle and the picker stays open; Esc closes it.
   await page.keyboard.press('l')
   const labels = page.getByTestId('labels-picker')
-  await labels.getByRole('option', { name: 'UI' }).click()
+  await activate(labels.getByRole('option', { name: 'UI' }))
   await labels.getByRole('combobox').fill('bu')
   await page.keyboard.press('Enter')
   await expect(labels.getByRole('option', { name: 'Bug' })).toHaveAttribute('aria-selected', 'true')
@@ -114,16 +115,16 @@ test('assign, label and date issues from the sidebar and the list', async ({ pag
   await expect(page.getByTestId('issue-labels')).toHaveAccessibleName('Labels: Bug, UI, change labels')
 
   // A refusal snaps back and says why: ana left the project after this page read its members.
-  await page.getByTestId('issue-assignee').click()
-  await page.getByTestId('assignee-picker').getByRole('option', { name: 'Unassigned' }).click()
+  await activate(page.getByTestId('issue-assignee'))
+  await activate(page.getByTestId('assignee-picker').getByRole('option', { name: 'Unassigned' }))
   await expect(page.getByTestId('issue-assignee')).toHaveAccessibleName('Assignee: Unassigned, change assignee')
-  await page.getByTestId('issue-assignee').click()
+  await activate(page.getByTestId('issue-assignee'))
   // Revoke after the option has been chosen, before the write reaches the server.
   await page.route('**/api/v1/cmd/issues.SetAssignee', async (route) => {
     await cmd(page.request, 'org.RevokeRole', { orgId, userId: ids.ana, resourceKind: 'project', resourceId: project.id }, base)
     await route.continue()
   }, { times: 1 })
-  await page.getByTestId('assignee-picker').getByRole('option', { name: 'ana' }).click()
+  await activate(page.getByTestId('assignee-picker').getByRole('option', { name: 'ana' }))
   await expect(page.getByTestId('assignee-error')).toHaveText('Couldn’t change the assignee. That person isn’t a member of this project.')
   await expect(page.getByTestId('issue-assignee')).toHaveAccessibleName('Assignee: Unassigned, change assignee')
 
@@ -146,11 +147,11 @@ test('assign, label and date issues from the sidebar and the list', async ({ pag
   await expect(shedRow.getByRole('img', { name: 'Priority: High' })).toBeVisible()
   await expect(link).toBeFocused()
   await page.keyboard.press('a')
-  await page.getByTestId('assignee-picker').getByRole('option', { name: 'reader' }).click()
+  await activate(page.getByTestId('assignee-picker').getByRole('option', { name: 'reader' }))
   await expect(link).toHaveAccessibleName(/Assigned to reader/)
   await expect(link).toBeFocused()
   await page.keyboard.press('l')
-  await page.getByTestId('labels-picker').getByRole('option', { name: 'UI' }).click()
+  await activate(page.getByTestId('labels-picker').getByRole('option', { name: 'UI' }))
   await page.keyboard.press('Escape')
   await expect(link).toBeFocused()
   if (!isPhone(page)) await expect(shedRow.locator('.label-chip')).toHaveText(['Bug'])

@@ -406,6 +406,40 @@ export class CommandQueue {
     return this.writes.then(() => undefined)
   }
 
+  /** Recheck at the moment of an explicit reload. Sign-out resets the
+   * queue synchronously, before its durable clear can notify subscribers. */
+  private get reloadable() {
+    return this.running && !this.clearing && !this.list.length && !this.storageFailed && !this.pendingDeletions.size
+  }
+
+  /** Run once after adoption, acknowledgements and their durable deletions.
+   * A command can arrive and finish while an earlier deletion is still pending. */
+  whenDrained(done: (stillDrained: () => boolean) => void) {
+    let checking = false, cancelled = false
+    const check = async () => {
+      if (checking || !this.running || this.list.length || this.storageFailed) return
+      checking = true
+      while (this.running && !this.list.length && !this.storageFailed) {
+        const writes = this.writes, conflicts = this.conflictWrites
+        await Promise.allSettled([writes, conflicts, this.adoption, ...this.rejectionHandlers])
+        if (cancelled) return
+        if (writes !== this.writes || conflicts !== this.conflictWrites || this.adoption || this.rejectionHandlers.size) continue
+        if (this.reloadable) {
+          stop()
+          const version = this.version
+          done(() => this.reloadable && version === this.version && writes === this.writes &&
+            conflicts === this.conflictWrites && !this.adoption && !this.rejectionHandlers.size)
+          return
+        }
+        break
+      }
+      checking = false
+    }
+    const stop = this.subscribe(() => void check())
+    void check()
+    return () => { cancelled = true; stop() }
+  }
+
   // ---- reading ----------------------------------------------------------------
 
   entries(): readonly OutboxEntry[] {

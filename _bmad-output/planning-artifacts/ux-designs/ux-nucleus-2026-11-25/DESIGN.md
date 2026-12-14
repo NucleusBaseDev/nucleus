@@ -606,7 +606,7 @@ components:
     size-180-48: 'mark at 64% of the tile, standard stroke 7.5u / gap 8.4u / core 4.8u'
     size-32: 'mark at 78%, stroke 9u / gap 9u / core 5.6u / halo 8u'
     size-16: 'mark at 86%, stroke 10u / gap 9.2u / core 5.8u / halo 8.2u (favicon)'
-    sizes: '180 (PWA / apple-touch), 48, 32, 16'
+    sizes: '512 and 192 (PWA), 180 (apple-touch), 48, 32, 16'
   glow-special:                     # light: one family, three shared alphas; only radius scales with the element. Allowed ONLY on the affordances listed in Elevation & Depth
     button: '0 0 0 1px {colors.button-primary-edge}, 0 1px 0 white 45% inset, 0 5px 15px -4px {colors.glow-special}, 0 0 13px -2px {colors.glow-special-halo}, 0 0 24px 0 {colors.glow-special-bloom}'   # every light primary and the FAB
     field: '1px {colors.glow-special-field-border} border, 0 0 0 3px {colors.glow-special-bloom}, 0 0 22px -4px {colors.glow-special-halo}, 0 0 44px 0 {colors.glow-special-bloom}'   # quick-add: no drop (a field does not lift)
@@ -919,7 +919,8 @@ Reference: `mockups/key-today.html` §1–3.
 - **Menus** (org, workspace, project dropdowns) — `{colors.menu}`, `{rounded.menu}`, menu elevation; items 8px padding with tile/logo, name and small subline; current item on `{colors.accent-soft}` with an accent check; small-caps header; last item "New project" with a dashed tile showing the palette color it will receive. Generic menus, filter / sort / group menus and pickers reuse this surface. Project rows keep a `{spacing.1}` gap between them.
 - **Phone header** — screen title or Back on the left, screen actions, and the **avatar** (`phone-header-avatar`) at the top right on every phone screen.
 - **Avatar sheet** (`avatar-sheet`; `mockups/key-today.html` §5 dark, `mockups/key-issue.html` §4 light) — the phone's modal bottom sheet from the header avatar: grab handle, header with Close, then the small-caps Switch group, the destinations and the personal items, drawn as in the Avatar menu. Surface, header, rows and groups: `components.avatar-sheet`.
-- **Phone tab bar** — Today · Projects · Knowledge · Search; `{spacing.phone-tabbar}`, hairline top, 10px/600 labels in `{colors.faint}`. Active: `{colors.accent-text}`, **filled icon variant** and 700-weight label (not color alone); `<nav aria-label="Main">`. **FAB** 52px, 17px corners, primary gradient + special glow (`glow-special.button`).
+- **App update** uses the existing notice surface and small primary Reload button above the frame. It reserves its own row so editors and phone controls remain visible.
+- **Phone tab bar** — Today · Projects · Knowledge · Search; `{spacing.phone-tabbar}`, hairline top, 10px/600 labels in `{colors.faint}`. Active: `{colors.accent-text}`, **filled icon variant** and 700-weight label (not color alone); `<nav aria-label="Main">`. **FAB** 52px, 17px corners, primary gradient + special glow (`glow-special.button`). The phone frame (FEN-92) reserves the bar below the scrolling content and grows the safe area beyond 22px when needed. The button sits 16px above the bar, higher when the sticky comment composer is present.
 - **Panel toggles** (`panel-toggle`) — matching 32px icon buttons at the two ends of the content box's top row, 12px in from each edge (a classic scrollbar's width is reserved on both sides, so they stay equal): navigation at the left, the issue or page side panel at the right. Matching panel glyphs show which side each hides; the accessible name says Hide or Show. Phone: the side panel toggle ends the first line (issue top bar, page location).
 - **Scrollbars** — every application scroll surface uses the active theme's `{colors.control-border}` thumb on `{colors.box}` track. `web/src/ui/shell.css` maps these existing runtime tokens globally, retaining native scrollbar width and panel-specific gutters. Forced-colors mode uses system scrollbar colors. The phone attribute row retains its horizontal scrollbar and, when overflowing, a persistent directional scroll cue in `{colors.muted}` even where the system auto-hides overlay scrollbars.
 - **Watermark** — the word NUCLEUS in `{typography.watermark}`, `{colors.watermark}` at 7% light / 5.5% dark, anchored bottom-right of the content box, bleeding off the edges (right −14px, bottom −36px). **Today only.** Never on other screens, never above content, no pointer events.
@@ -1154,3 +1155,7 @@ Preset status icons: Graphite (N2) sets `status-todo` / `status-backlog` to `#74
 | D23 | Visuals for the AI-tag and Non-AI (lock) badges in the KB tree beyond the AI spark. | KB tree |
 
 Closed questions and their decisions are in `.memlog.md`.
+
+### Phone command access (FEN-93)
+
+The workspace avatar sheet puts **Command palette** before Switch, using the sheet’s menu row and touch target. The palette fills the viewport below 600 CSS px. Keep Cancel beside the field, use the touch minimum for results and omit keyboard hints. [Phone acceptance](PHONE-PARITY.md) covers the sheet, palette and shortcut list.

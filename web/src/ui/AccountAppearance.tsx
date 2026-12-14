@@ -1,5 +1,5 @@
 import { Dialog, DropdownMenu } from 'radix-ui'
-import { useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { announce } from './announce'
 import { IS_MAC } from './commands/catalog'
 import { useCommands } from './commands/registry'
@@ -91,24 +91,55 @@ export function AppearanceMenu() {
   )
 }
 
-export function AccountSheet() {
+export function AccountSheet({ children, footer, openPalette, entry = 'standalone' }: { openPalette?: () => void; children?: ReactNode; footer?: ReactNode; entry?: string }) {
+  const launchPalette = useRef(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [openOn, setOpenOn] = useState<string | null>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
   const user = useSession().data?.user
   const choice = usePersonalAppearance()
   const update = useUpdateAppearance(user?.id)
   if (!user) return null
   return (
-    <Dialog.Root>
-      <Dialog.Trigger className="avatar" aria-label={`@${user.username}, account settings`}>
+    <Dialog.Root open={openOn === entry} onOpenChange={(open) => setOpenOn(open ? entry : null)}>
+      <Dialog.Trigger ref={trigger} className="avatar" aria-label={`@${user.username}, account settings`}>
         {[...user.username][0]?.toUpperCase()}
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="sheet-scrim" />
-        <Dialog.Content className="account-sheet" aria-describedby={undefined}>
+        <Dialog.Content className="account-sheet" aria-describedby={undefined}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            heading.current?.focus()
+          }}
+          onCloseAutoFocus={(event) => {
+            // Close the sheet first so the palette can restore focus to the avatar.
+            if (launchPalette.current && openPalette) {
+              launchPalette.current = false
+              event.preventDefault()
+              trigger.current?.focus()
+              openPalette()
+              return
+            }
+            if (!openOn || openOn === entry) return
+            setOpenOn(null)
+            event.preventDefault()
+            if (document.activeElement === document.body) document.getElementById('content')?.focus()
+          }}>
           <span className="account-grab" aria-hidden="true" />
           <div className="sheet-head">
-            <Dialog.Title>@{user.username}</Dialog.Title>
+            <Dialog.Title ref={heading} tabIndex={-1}>
+              <span className="avatar" aria-hidden="true">{[...user.username][0]?.toUpperCase()}</span>
+              <span>{user.username}<small>@{user.username}</small></span>
+            </Dialog.Title>
             <Dialog.Close className="icon-btn" aria-label="Close"><CloseIcon size={18} /></Dialog.Close>
           </div>
+          {openPalette && (
+            <Dialog.Close className="menu-item" onClick={() => { launchPalette.current = true }}>
+              Command palette
+            </Dialog.Close>
+          )}
+          {children}
           <fieldset>
             <legend className="menu-label">Appearance</legend>
             {OPTIONS.map(({ value, label, Icon }) => (
@@ -119,6 +150,7 @@ export function AccountSheet() {
             ))}
           </fieldset>
           <SafeModeSwitch />
+          {footer}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

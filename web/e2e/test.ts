@@ -1,4 +1,4 @@
-import { test as base, type Page } from '@playwright/test'
+import { test as base, type Locator, type Page } from '@playwright/test'
 
 /**
  * The `test` every spec uses: it fails a test whose pages hit a
@@ -56,4 +56,9 @@ export function chromiumOnly(page: Page, reason: string) {
  */
 export function skipIn(page: Page, engine: 'firefox' | 'webkit', reason: string) {
   base.skip(page.context().browser()?.browserType().name() === engine, `${engine}: ${reason}`)
+}
+
+/** Use the project's actual input device, even when a test resizes its viewport. */
+export function activate(target: Locator) {
+  return test.info().project.use.hasTouch ? target.tap() : target.click()
 }

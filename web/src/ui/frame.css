@@ -398,8 +398,26 @@
 }
 
 .account-sheet h2 {
-  font-size: 16px;
+  align-items: center;
+  display: flex;
+  font-size: 15px;
+  font-weight: 650;
+  gap: var(--spacing-3);
   overflow-wrap: anywhere;
+}
+
+.account-sheet h2 .avatar {
+  cursor: default;
+  flex: none;
+  height: 36px;
+  width: 36px;
+}
+
+.account-sheet h2 small {
+  color: var(--faint);
+  display: block;
+  font-family: var(--font-mono);
+  font-weight: 400;
 }
 
 .account-sheet fieldset {
@@ -473,4 +491,91 @@
 [aria-checked='true'] > .safe-track::before {
   background: var(--on-accent);
   transform: translateX(12px);
+}
+
+/* A separate flex row keeps the safe area and the tabs outside the scroll box. */
+.phone-tabs {
+  align-items: start;
+  background: var(--phone-surface, var(--box));
+  border-top: 1px solid var(--hairline);
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  height: max(var(--spacing-phone-tabbar), calc(48px + env(safe-area-inset-bottom)));
+  position: relative;
+}
+
+.phone-tabs > :not(.phone-new) {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: var(--faint);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  font: 600 10px var(--font-ui);
+  gap: 3px;
+  justify-content: center;
+  min-height: 48px;
+  text-decoration: none;
+}
+
+.phone-tabs > [aria-current='page']:not(.phone-new) {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.phone-tabs [aria-current='page'] svg {
+  fill: currentColor;
+}
+
+.phone-tabs [aria-current='page'] rect + path {
+  stroke: var(--phone-surface, var(--box));
+}
+
+.phone-tabs .phone-new {
+  border-radius: 17px;
+  bottom: calc(100% + var(--spacing-4));
+  height: 52px;
+  padding: 0;
+  position: absolute;
+  right: var(--spacing-phone-margin);
+  width: 52px;
+  z-index: 3;
+}
+
+.frame-phone .content-box:has(+ .phone-tabs .phone-new) {
+  padding-bottom: 84px;
+  scroll-padding-bottom: 84px;
+}
+
+.frame-phone .content-box:has(.composer) + .phone-tabs .phone-new {
+  bottom: calc(100% + 80px);
+}
+
+.frame-phone .content-box:has(+ .phone-tabs .phone-new) .composer {
+  padding-inline-end: calc(52px + var(--spacing-2));
+}
+
+.account-sheet .ws-card {
+  margin-block: var(--spacing-2);
+  width: 100%;
+}
+
+.account-sheet .nav-item,
+.account-sheet .menu-item,
+.account-sheet .sheet-head .icon-btn {
+  min-height: var(--spacing-touch-min);
+}
+
+.account-sheet .sheet-head .icon-btn {
+  min-width: var(--spacing-touch-min);
+}
+
+.account-sheet .menu-item:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--focus-ring);
+}
+
+.account-sheet .menu-label {
+  margin-top: var(--spacing-2);
 }

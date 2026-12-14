@@ -1,3 +1,5 @@
+import { activate } from './test.ts'
+import { fileURLToPath } from 'node:url'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
@@ -29,8 +31,8 @@ test('level settings: KB switch, lock from above, templates', async ({ page, fre
   // The avatar menu opens the current workspace's settings.
   await page.goto(`${base}/o/${org.orgId}`)
   const rail = await openRail(page)
-  await rail.getByTestId('avatar').click()
-  await page.getByTestId('menu-settings-workspace').click()
+  await activate(rail.getByTestId('avatar'))
+  await activate(page.getByTestId('menu-settings-workspace'))
   await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible()
   await expect(page.getByTestId('settings-level')).toHaveValue(`workspace:${org.wsId}`)
 
@@ -40,22 +42,22 @@ test('level settings: KB switch, lock from above, templates', async ({ page, fre
   await expect(kb.getByTestId('setting-kb_enabled')).toHaveAttribute('aria-checked', 'true')
 
   // Turning it off confirms first and keeps the content.
-  await kb.getByTestId('setting-kb_enabled').click()
+  await activate(kb.getByTestId('setting-kb_enabled'))
   await expect(page.getByTestId('kb-off-dialog')).toContainText('are kept')
-  await page.getByTestId('confirm-kb-off').click()
+  await activate(page.getByTestId('confirm-kb-off'))
   await expect(kb.getByTestId('setting-kb_enabled')).toHaveAttribute('aria-checked', 'false')
   await expect.poll(() => kbOn(page.request, base, org.orgId)).toBe(false)
 
   // Revert to inherited: the default (off) applies.
-  await kb.getByTestId('setting-revert').click()
+  await activate(kb.getByTestId('setting-revert'))
   await expect(kb.getByTestId('setting-state')).toHaveText('Default')
 
   // The organization turns it on and locks it: the workspace shows it locked, read-only.
   await page.getByTestId('settings-level').selectOption(`org:${org.orgId}`)
   const orgKb = settingRow(page, 'kb_enabled')
-  await orgKb.getByTestId('setting-kb_enabled').click()
+  await activate(orgKb.getByTestId('setting-kb_enabled'))
   await expect(orgKb.getByTestId('setting-kb_enabled')).toHaveAttribute('aria-checked', 'true')
-  await orgKb.getByTestId('setting-lock').click()
+  await activate(orgKb.getByTestId('setting-lock'))
   await expect(orgKb.getByTestId('setting-lock')).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(() => kbOn(page.request, base, org.orgId)).toBe(true)
 
@@ -73,7 +75,7 @@ test('level settings: KB switch, lock from above, templates', async ({ page, fre
   await page.getByTestId('settings-level').selectOption(`org:${org.orgId}`)
   const statuses = settingRow(page, 'status_template')
   await statuses.getByLabel('Status 2 name').fill('Ready')
-  await statuses.getByTestId('template-save').click()
+  await activate(statuses.getByTestId('template-save'))
   await expect(statuses.getByTestId('setting-state')).toHaveText('Set here')
   const project = await cmd<{ id: string }>(page.request, 'issues.CreateProject', { orgId: org.orgId, projectId: uuidv7(), workspaceId: org.wsId, name: 'Templated', keyPrefix: 'TPL' }, base)
   const list = await (await page.request.get(`${base}/api/v1/o/${org.orgId}/projects/${project.id}/issues`)).json()
@@ -92,4 +94,69 @@ test('level settings: KB switch, lock from above, templates', async ({ page, fre
   await page.goto(`${base}/settings/level?org=${org.orgId}&level=project&id=${project.id}`)
   await expect(page.getByTestId('settings-level')).toHaveValue(`project:${project.id}`)
   await expect(page.getByTestId('project-catalog')).toBeVisible()
+})
+
+test('branding, theme preview, inherited defaults and a local backup', async ({ page, freshRoot }) => {
+  const base = freshRoot.baseURL
+  const { orgId, wsId } = await signInWithOrg(page, base)
+  await page.goto(`${base}/settings/level?org=${orgId}&level=workspace&id=${wsId}`)
+  const name = page.getByLabel('Workspace name', { exact: true })
+  await name.fill('Design studio')
+  await activate(page.getByRole('button', { name: 'Save name' }))
+  await expect(page.getByTestId('settings-level').locator('option:checked')).toContainText('Design studio')
+  await activate(page.getByRole('tab', { name: 'Theme' }))
+  const editor = page.getByRole('region', { name: 'Theme editor' })
+  await activate(editor.getByRole('button', { name: 'Graphite' }))
+  await activate(editor.getByRole('button', { name: 'Preview' }))
+  const preview = page.getByRole('dialog', { name: 'Theme preview' })
+  await expect(preview).toBeInViewport({ ratio: 1 })
+  await activate(preview.getByRole('button', { name: 'Dark' }))
+  await expect(preview.getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true')
+  await activate(preview.getByRole('button', { name: 'Apply to workspace' }))
+  await expect(editor.getByText('Set here')).toBeVisible()
+  await page.reload()
+  await expect(name).toHaveValue('Design studio')
+  await activate(page.getByRole('tab', { name: 'Theme' }))
+  await expect(editor.getByRole('button', { name: 'Graphite' })).toHaveAttribute('aria-pressed', 'true')
+  await activate(editor.getByRole('button', { name: 'Revert to inherited' }))
+  await expect(editor.getByRole('button', { name: 'Nucleus Dark' })).toHaveAttribute('aria-pressed', 'true')
+
+  await page.getByTestId('settings-level').selectOption('instance:')
+  await activate(page.getByRole('tab', { name: 'Backup' }))
+  await expect(page.getByRole('combobox', { name: 'Destination' })).toHaveValue('local')
+  await activate(page.getByRole('button', { name: 'Start backup' }))
+  await expect(page.getByText(/Local backup completed/)).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('form', { name: 'S3-compatible storage' })).toBeVisible()
+})
+
+test('a workspace logo can be uploaded, seen in the phone header, and removed', async ({ page, freshRoot }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const base = freshRoot.baseURL
+  const { orgId, wsId } = await signInWithOrg(page, base)
+  const home = `${base}/o/${orgId}/w/${wsId}/today`
+  const avatar = page.getByRole('button', { name: /account settings/ })
+  const logo = page.locator('.phone-header .context-logo img')
+  const openSettings = async () => {
+    await activate(avatar)
+    await activate(page.getByTestId('menu-settings-workspace'))
+    await expect(page.getByTestId('settings-level')).toHaveValue(`workspace:${wsId}`)
+  }
+  await page.goto(home)
+  await openSettings()
+  const projectLogos = settingRow(page, 'allow_project_logos').getByRole('switch')
+  const before = await projectLogos.getAttribute('aria-checked')
+  await activate(projectLogos)
+  await expect(projectLogos).toHaveAttribute('aria-checked', before === 'true' ? 'false' : 'true')
+  await page.getByLabel('Logo', { exact: true }).setInputFiles(fileURLToPath(new URL('../public/app-icon-192.png', import.meta.url)))
+  const remove = page.getByRole('button', { name: 'Remove logo' })
+  await expect(remove).toBeEnabled()
+  await page.goto(home)
+  await expect(logo).toBeVisible()
+  await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(192)
+  await openSettings()
+  await activate(remove)
+  await expect(remove).toHaveCount(0)
+  await page.goto(home)
+  await expect(page.locator('.phone-header .context-logo')).toBeVisible()
+  await expect(logo).toHaveCount(0)
 })

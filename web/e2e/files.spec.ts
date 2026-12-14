@@ -3,7 +3,7 @@ import { v7 as uuidv7 } from 'uuid'
 import { focusEnd, openEditor, savedDoc, slash, walk, type Doc } from './editor-helpers.ts'
 import { ROOT_PASSWORD, expect, signInForm, test as freshTest } from './fresh-server.ts'
 import { cmd, enterEdit, firstOrg, readPage } from './kb-helpers.ts'
-import { test } from './test.ts'
+import { activate, test } from './test.ts'
 
 // BEN-53, FEN-81, FEN-82 (FR-25..FR-27, AD-20): images and attachments
 // upload from the `/` menu, show and download from /files through the page,
@@ -64,7 +64,7 @@ test.describe('files', () => {
     await expect(card.locator('.nb-attachment-meta')).toHaveText('14 B · TXT')
     await savedDoc(page, (d) => d.content.some((n) => n.type === 'attachment'))
     const download = page.waitForEvent('download')
-    await card.getByTestId('attachment-download').click()
+    await activate(card.getByTestId('attachment-download'))
     expect((await download).suggestedFilename()).toBe('notes.txt')
   })
 
@@ -82,7 +82,7 @@ test.describe('files', () => {
     })
     await page.goto(`/o/${org.orgId}/issue/${issue.key}`)
     const composer = page.getByTestId('comment-composer')
-    await page.getByRole('textbox', { name: 'Write a comment' }).click()
+    await activate(page.getByRole('textbox', { name: 'Write a comment' }))
     await page.keyboard.type('See the notes ')
     await choose(page, 'file', { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('release notes\n') })
     await expect(composer.getByTestId('upload-pending')).toBeVisible()
@@ -119,7 +119,7 @@ async function signInAs(browser: Browser, base: string, username: string): Promi
   await page.goto(base + '/login')
   await page.getByLabel('Username').fill(username)
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
-  await page.getByRole('button', { name: 'Sign in to Nucleus' }).click()
+  await activate(page.getByRole('button', { name: 'Sign in to Nucleus' }))
   await expect(page).not.toHaveURL(/\/login/, { timeout: 10_000 })
   return page
 }
@@ -172,7 +172,7 @@ freshTest('upload limit from Settings, access to files, and an agent’s upload'
   const row = page.locator('[data-testid="setting-row"][data-key="upload_limit"]')
   await expect(row.getByTestId('setting-upload_limit')).toHaveValue('25')
   await row.getByTestId('setting-upload_limit').fill('1')
-  await row.getByTestId('template-save').click()
+  await activate(row.getByTestId('template-save'))
   await expect(row.getByTestId('setting-state')).toHaveText('Set here')
   await expect.poll(async () => (await (await page.request.get(`${base}/api/v1/upload-limit`)).json()).limit).toBe(1 << 20)
 
