@@ -23,6 +23,8 @@ const (
 	CmdSignOut          = "org.SignOut"
 	CmdCreateOrg        = "org.CreateOrg"
 	CmdSetOrgMode       = "org.SetOrgMode"
+	CmdRenameOrg        = "org.RenameOrg"
+	CmdRenameWorkspace  = "org.RenameWorkspace"
 	CmdCreateWorkspace  = "org.CreateWorkspace"
 	// CmdRecordSignInLimited audits a sign-in the rate limiter refused.
 	CmdRecordSignInLimited = "org.RecordSignInLimited"
@@ -184,6 +186,7 @@ type InstancePort interface {
 	RegistryOrg(ctx context.Context, id string) (RegistryOrg, bool, error)
 	// OrgNameTaken reports whether another org already uses the folded name.
 	OrgNameTaken(ctx context.Context, fold, exceptID string) (bool, error)
+	RenameRegistryOrg(ctx context.Context, id, name, fold string) error
 	InsertRegistry(ctx context.Context, r RegistryOrg) error
 	// SetOrgStatus sets the registry status, with who trashed it and when
 	// ("" and the zero time on a restore).
@@ -222,6 +225,7 @@ type OrgFilePort interface {
 	// SetMode sets the org mode and bumps the org's revision; false when
 	// there is no org row.
 	SetMode(ctx context.Context, mode string) (bool, error)
+	RenameWorkspace(ctx context.Context, id, name string) error
 	// Registered reports whether this org has a registry row (a read of
 	// instance.db).
 	Registered(ctx context.Context) (bool, error)

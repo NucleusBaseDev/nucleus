@@ -237,13 +237,15 @@ function ProjectList({ project, search }: { project: ProjectRow; search: ViewSea
   return (
     <section className="project" data-testid="project" data-mode={mode} aria-labelledby="project-title">
       <header className="project-head">
-        <p className="project-eyebrow">
-          <ProjectTile projectId={p.id} size={18} />
-          <code>{p.keyPrefix}</code> · {issues.openCount(orgId, p.id)} {issues.listIncomplete(orgId, p.id) ? 'loaded open' : 'open'}
-        </p>
-        <h1 className="project-title" id="project-title" ref={heading} tabIndex={-1}>
-          {p.name}
-        </h1>
+        <div className="project-heading-label">
+          <p className="project-eyebrow">
+            <ProjectTile projectId={p.id} size={18} />
+            <code>{p.keyPrefix}</code> · {issues.openCount(orgId, p.id)} {issues.listIncomplete(orgId, p.id) ? 'loaded open' : 'open'}
+          </p>
+          <h1 className="project-title" id="project-title" ref={heading} tabIndex={-1}>
+            {p.name}
+          </h1>
+        </div>
       </header>
       <FilterBar view={view} project={p} mode={mode} onView={setView} onMode={setMode} />
       {canEdit && <QuickAdd ref={quickAdd} project={p} />}

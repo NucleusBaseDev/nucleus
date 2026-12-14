@@ -64,6 +64,34 @@ func (s SettingsStore) UserBool(ctx context.Context, user, key string) (bool, er
 	return value, err
 }
 
+func (p settingsWriter) UserFlags(ctx context.Context, user string, keys [3]string) (map[string]bool, error) {
+	rows, err := p.q.QueryContext(ctx, `SELECT key,value FROM user_settings WHERE user_id=? AND key IN (?,?,?)`, user, keys[0], keys[1], keys[2])
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	flags := make(map[string]bool)
+	for rows.Next() {
+		var key string
+		var value bool
+		if err := rows.Scan(&key, &value); err != nil {
+			return nil, err
+		}
+		flags[key] = value
+	}
+	return flags, rows.Err()
+}
+
+func (s SettingsStore) UserFlags(ctx context.Context, user string, keys [3]string) (map[string]bool, error) {
+	var flags map[string]bool
+	err := s.m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {
+		var err error
+		flags, err = settingsWriter{q}.UserFlags(ctx, user, keys)
+		return err
+	})
+	return flags, err
+}
+
 // ---- cascade rows -----------------------------------------------------------
 
 func scanSettingRows(rows *sql.Rows, level settings.Level) ([]settings.Row, error) {
@@ -231,6 +259,22 @@ func (p cascadeSQL) Chain(ctx context.Context, at settings.Scope) ([]settings.Ro
 }
 
 func (p cascadeSQL) Put(ctx context.Context, r settings.Row) error {
+	if r.Key == settings.KeyLogo {
+		var id string
+		if err := json.Unmarshal(r.Value, &id); err != nil {
+			return err
+		}
+		if err := p.validateThemeImages(ctx, r, []string{id}); err != nil {
+			return err
+		}
+	}
+	if r.Key == settings.KeyTheme {
+		if ids := settings.ThemeImages(r.Value); len(ids) != 0 {
+			if err := p.validateThemeImages(ctx, r, ids); err != nil {
+				return err
+			}
+		}
+	}
 	if p.file.Kind == pipeline.FileInstance {
 		_, err := p.q.ExecContext(ctx, `
 			INSERT INTO setting (key, value, locked, updated_by, updated_at) VALUES (?, ?, ?, ?, ?)

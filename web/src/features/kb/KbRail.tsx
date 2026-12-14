@@ -10,9 +10,9 @@ import { signOut, useOrgs, useSession } from '../../data/queries'
 import { useActiveTokenCount } from '../../data/tokens'
 import { announce } from '../../ui/announce'
 import { requestHeadingFocus } from '../../ui/focus'
-import { CheckIcon, ChevronDownIcon, ChevronRightIcon, KeyIcon, MoonIcon, MoreIcon, PlusIcon, SignOutIcon, SunIcon, TrashIcon } from '../../ui/icons'
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, KeyIcon, MoreIcon, PlusIcon, SignOutIcon, TrashIcon } from '../../ui/icons'
 import { Lockup } from '../../ui/Logo'
-import { readThemeChoice, resolveTheme, setThemeChoice } from '../../ui/theme'
+import { AppearanceMenu, RailThemeButton } from '../../ui/AccountAppearance'
 import { ActivityNav } from '../activity/ActivityNav'
 import { SearchNav } from '../search/SearchNav'
 import { ProjectDropdown } from '../issues/ProjectDropdown'
@@ -297,16 +297,6 @@ function OrgTile({ name, size = 22, dashed = false }: { name: string; size?: num
   )
 }
 
-function currentTheme() {
-  let stored: Storage | undefined
-  try {
-    stored = window.localStorage
-  } catch {
-    stored = undefined
-  }
-  return resolveTheme(readThemeChoice(stored), !!window.matchMedia?.('(prefers-color-scheme: light)').matches)
-}
-
 function RailFooter() {
   const qc = useQueryClient()
   const navigate = useNavigate()
@@ -335,7 +325,6 @@ function RailFooter() {
     leaving.current = true
     requestHeadingFocus()
   }
-  const [theme, setTheme] = useState(currentTheme)
   const onSignOut = async () => {
     try {
       await signOut(qc)
@@ -352,19 +341,7 @@ function RailFooter() {
           <TrashIcon size={16} />
         </Link>
       )}
-      <button
-        type="button"
-        className="icon-btn"
-        aria-label={`Theme: ${theme === 'dark' ? 'Dark' : 'Light'}`}
-        aria-pressed={theme === 'dark'}
-        onClick={() => {
-          const next = theme === 'dark' ? 'light' : 'dark'
-          setThemeChoice(next)
-          setTheme(next)
-        }}
-      >
-        {theme === 'dark' ? <MoonIcon size={16} /> : <SunIcon size={16} />}
-      </button>
+      <RailThemeButton />
       {user && (
         <DropdownMenu.Root>
           <DropdownMenu.Trigger className="avatar" aria-label={`${user.username} (@${user.username}), account menu`} data-testid="avatar">
@@ -459,6 +436,7 @@ function RailFooter() {
                 </DropdownMenu.Item>
               )}
               <DropdownMenu.Separator className="menu-sep" />
+              <AppearanceMenu />
               <DropdownMenu.Item className="menu-item" onSelect={() => void onSignOut()}>
                 <SignOutIcon size={15} /> Sign out
               </DropdownMenu.Item>

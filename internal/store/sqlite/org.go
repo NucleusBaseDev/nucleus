@@ -179,6 +179,7 @@ func (p orgInstanceSQL) DeleteRegistry(ctx context.Context, id string) error {
 	for _, q := range []string{
 		`DELETE FROM grants WHERE org_id = ?`,
 		`DELETE FROM root_access_days WHERE org_id = ?`,
+		`DELETE FROM theme_asset WHERE org_id = ?`,
 		`DELETE FROM org_registry WHERE org_id = ?`,
 	} {
 		if _, err := p.q.ExecContext(ctx, q, id); err != nil {
@@ -747,4 +748,14 @@ func (m *Manager) ReconcileTrash(ctx context.Context) ([]string, error) {
 		done = append(done, id)
 	}
 	return done, nil
+}
+
+func (p orgInstanceSQL) RenameRegistryOrg(ctx context.Context, id, name, fold string) error {
+	_, err := p.q.ExecContext(ctx, `UPDATE org_registry SET name = ?, name_fold = ? WHERE org_id = ? AND status = 'active'`, name, fold, id)
+	return err
+}
+
+func (p orgFileSQL) RenameWorkspace(ctx context.Context, id, name string) error {
+	_, err := p.q.ExecContext(ctx, `UPDATE workspace SET name = ?, revision = revision + 1 WHERE org_id = ? AND workspace_id = ? AND trash_unit_id IS NULL`, name, p.orgID, id)
+	return err
 }

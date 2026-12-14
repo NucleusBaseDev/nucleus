@@ -179,6 +179,17 @@ func Resolve(def Def, rows []Row, at Level) Effective {
 		Value: def.Default, State: StateInherited, Source: SourceDefault,
 		Inherited: def.Default, InheritedSource: SourceDefault,
 	}
+	// A logo identifies only its owner. No ancestor logo or lock crosses levels.
+	if def.Key == KeyLogo {
+		if at == LevelProject && !projectLogosAllowed(rows) {
+			e.Settable = false
+			return e
+		}
+		if r, ok := byLevel[at]; ok {
+			e.Value, e.Source, e.State = r.Value, string(at), StateOverridden
+		}
+		return e
+	}
 	for _, l := range Levels[:at.depth()] {
 		if r, ok := byLevel[l]; ok {
 			e.Inherited, e.InheritedSource = r.Value, string(l)
@@ -280,6 +291,9 @@ func (r *CascadeReader) List(ctx context.Context, a access.Actor, at Scope) (Set
 	lvl := full.Level()
 	out := Settings{Level: lvl, ScopeID: full.ID(lvl), CanEdit: CanEdit(a, full), Settings: []Effective{}}
 	for _, d := range registry {
+		if d.Key == KeyLogo && (lvl == LevelInstance || (lvl == LevelProject && !projectLogosAllowed(rows))) {
+			continue
+		}
 		if slices.ContainsFunc(d.Levels, func(l Level) bool { return l.depth() >= lvl.depth() }) {
 			out.Settings = append(out.Settings, Resolve(d, rows, lvl))
 		}
@@ -425,6 +439,9 @@ func (a *At) prepare(ctx context.Context, tx pipeline.Tx) (Def, CascadeTx, []Row
 	if !found {
 		return def, nil, nil, pipeline.Errorf(pipeline.CodeNotFound, "%s not found", a.Level)
 	}
+	if a.Key == KeyLogo && a.Level == LevelProject && !projectLogosAllowed(rows) {
+		return def, nil, nil, pipeline.Errorf(pipeline.CodeForbidden, "project logos are disabled by the workspace")
+	}
 	if l, locked := lockedAbove(def, rows, a.Level); locked {
 		return def, nil, nil, pipeline.Errorf(pipeline.CodeLocked, "%s is locked at the %s level", a.Key, l).
 			WithDetails(map[string]any{"lockedAt": l})
@@ -557,6 +574,9 @@ func clearSetting(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Clear)
 }
 
 func lock(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Lock) (any, error) {
+	if c.Key == KeyLogo {
+		return nil, pipeline.Errorf(pipeline.CodeValidation, "logos are local to one level and cannot be locked")
+	}
 	def, p, rows, err := c.prepare(ctx, tx)
 	if err != nil {
 		return nil, err

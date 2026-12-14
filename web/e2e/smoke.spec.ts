@@ -96,9 +96,9 @@ test.describe('design foundation', () => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   })
 
-  test('a stored choice wins over the system', async ({ page }) => {
-    await page.emulateMedia({ colorScheme: 'dark' })
-    await page.addInitScript(() => localStorage.setItem('nucleus.theme', 'light'))
+  test('a legacy browser choice cannot override account appearance', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.addInitScript(() => localStorage.setItem('nucleus.theme', 'dark'))
     await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
     const box = await page.locator('main').evaluate((el) => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor)

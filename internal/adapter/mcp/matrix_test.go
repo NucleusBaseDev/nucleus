@@ -178,6 +178,7 @@ type fixture struct {
 	folder, page, page2      string
 	project, issue, issueKey string
 	file                     string // uploaded into page
+	themeAsset               string // uploaded at the workspace
 	victim                   string // holds read-only on the project: for grants and resets
 	n                        atomic.Int64
 	hidden                   []string
@@ -280,11 +281,13 @@ func newFixture(t *testing.T) *fixture {
 	lr, hr := links.NewReader(sqlite.NewLinksStore(m)), history.NewReader(sqlite.NewHistoryStore(m))
 	sr := search.NewReader(sqlite.NewSearchStore(m))
 	fs := sqlite.NewFilesStore(m)
-	up := files.NewUploader(fs, fs, settings.NewCascadeReader(sqlite.NewSettingsStore(m)))
+	settingsStore := sqlite.NewSettingsStore(m)
+	cascade := settings.NewCascadeReader(settingsStore)
+	up := files.NewUploader(fs, fs, cascade)
 	h := httpadapter.New(httpadapter.Config{
 		Logger: log, Dispatcher: d, Org: orgR, KB: kbr, Issues: isr, Links: lr, Search: sr, History: hr,
 		Events:   sqlite.NewEventStore(m),
-		Settings: settings.NewReader(sqlite.NewSettingsStore(m)), Cascade: settings.NewCascadeReader(sqlite.NewSettingsStore(m)),
+		Settings: settings.NewReader(settingsStore), Cascade: cascade, ThemeAssets: settings.NewThemeAssets(settingsStore, cascade),
 		Files: files.NewReader(fs), Uploader: up,
 		MCP: mcpadapter.New(mcpadapter.Config{
 			Logger: log, Dispatcher: d, Org: orgR, KB: kbr, Issues: isr, Links: lr, Search: sr, History: hr, Version: "test",
@@ -299,6 +302,12 @@ func newFixture(t *testing.T) *fixture {
 	var o org.CreateOrgResult
 	_ = json.Unmarshal(f.root(org.CmdCreateOrg, map[string]any{"orgId": f.org, "name": "Zephyrorg"}), &o)
 	f.ws, f.kbID, f.home = o.Workspaces[0].ID, o.Workspaces[0].KBID, o.Workspaces[0].HomeFolderID
+	f.themeAsset = uuid.NewV7().String()
+	if err := settingsStore.SaveThemeAsset(t.Context(), settings.ThemeAsset{
+		ID: f.themeAsset, Scope: settings.Scope{OrgID: f.org, WorkspaceID: f.ws}, ContentType: "image/webp", Bytes: []byte("image"),
+	}); err != nil {
+		t.Fatal(err)
+	}
 	f.folder = uuid.NewV7().String()
 	f.root(kb.CmdCreateFolder, map[string]any{"orgId": f.org, "folderId": f.folder, "parentId": f.home, "name": "Okapifolder"})
 	f.page = uuid.NewV7().String()
@@ -642,6 +651,7 @@ func commandCases() map[string]cmdCase {
 			f.as(user, org.CmdCreateAccessToken, map[string]string{"tokenId": id, "name": f.uniq("r"), "tokenHash": hash, "prefixHint": hint})
 			return map[string]any{"tokenId": id}
 		}},
+		settings.CmdSetAppearance:   {on: onSelf, p: func(*fixture, *actor) map[string]any { return map[string]any{"appearance": "dark"} }},
 		settings.CmdSetPointerFocus: {on: onSelf, p: func(*fixture, *actor) map[string]any { return map[string]any{"enabled": true} }},
 		settings.CmdSeedTimeZone:    {on: onSelf, p: func(*fixture, *actor) map[string]any { return map[string]any{"timeZone": "UTC"} }},
 		settings.CmdSet: {on: onWorkspace, p: func(f *fixture, _ *actor) map[string]any {
@@ -688,6 +698,12 @@ func commandCases() map[string]cmdCase {
 
 		// The organization and its grants.
 		org.CmdSetOrgMode: {on: onOrg, p: func(f *fixture, _ *actor) map[string]any { return orgPayload(f, map[string]any{"mode": "team"}) }},
+		org.CmdRenameOrg: {on: onOrg, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"name": f.uniq("Organization ")})
+		}},
+		org.CmdRenameWorkspace: {on: onWorkspace, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"workspaceId": f.ws, "name": f.uniq("Workspace ")})
+		}},
 		org.CmdCreateWorkspace: {on: onOrg, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"workspaceId": uuid.NewV7().String(), "name": f.uniq("Space ")})
 		}},
@@ -949,6 +965,9 @@ func readCases() map[string]readCase {
 	return map[string]readCase{
 		"/api/v1/session":                               {on: onSelf, path: o("/api/v1/session")},
 		"/api/v1/orgs":                                  {on: onSelf, path: o("/api/v1/orgs")},
+		"/api/v1/settings/appearance":                   {on: onSelf, path: o("/api/v1/settings/appearance")},
+		"/api/v1/theme":                                 {on: onSelf, path: o("/api/v1/theme")},
+		"/api/v1/theme-assets/{id}":                     {on: onWorkspaceVisible, path: func(f *fixture) string { return "/api/v1/theme-assets/" + f.themeAsset }},
 		"/api/v1/settings/pointer-focus":                {on: onSelf, path: o("/api/v1/settings/pointer-focus")},
 		"/api/v1/settings/single-key-shortcuts":         {on: onSelf, path: o("/api/v1/settings/single-key-shortcuts")},
 		"/api/v1/settings":                              {on: onWorkspace, path: o("/api/v1/settings?orgId={orgId}&workspaceId={wsId}")},

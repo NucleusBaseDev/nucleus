@@ -30,10 +30,14 @@ import { TokensScreen } from './features/settings/TokensScreen'
 import { PasswordScreen } from './features/settings/PasswordScreen'
 import { WorkspaceHome } from './features/kb/WorkspaceMenu'
 import { SearchScreen } from './features/search/SearchScreen'
+import { Palette } from './features/palette/Palette'
 import { validateSearchParams } from './features/search/searchParams'
 import { LevelSettingsScreen } from './features/settings/LevelSettingsScreen'
 import type { SettingLevel } from './data/settings'
 import { LoadError } from './ui/LoadError'
+import { SafeModeProvider } from './ui/AccountAppearance'
+import { AppearanceBinding } from './ui/ThemeSwitch'
+import { ThemeBinding } from './ui/ThemeBinding'
 import { Shell } from './ui/Shell'
 
 type Ctx = { queryClient: QueryClient }
@@ -85,7 +89,7 @@ const newOrgRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/new-org',
   beforeLoad: requireUser,
-  component: () => <Wizard firstRun={false} />,
+  component: () => <SafeModeProvider><ThemeBinding /><Palette /><Wizard firstRun={false} /></SafeModeProvider>,
 })
 
 // Signed-in screens.
@@ -93,7 +97,7 @@ const appRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: 'app',
   beforeLoad: requireUser,
-  component: Outlet,
+  component: () => <SafeModeProvider><AppearanceBinding /><Outlet /></SafeModeProvider>,
 })
 
 // Screens outside an organization keep the branded shell.
@@ -102,6 +106,7 @@ const shellRoute = createRoute({
   id: 'shell',
   component: () => (
     <Shell>
+      <ThemeBinding />
       <Outlet />
     </Shell>
   ),
@@ -201,7 +206,7 @@ const levelSettingsRoute = createRoute({
   component: function LevelSettingsRoute() {
     const { org, level, id } = levelSettingsRoute.useSearch()
     return (
-      <SettingsFrame orgId={org}>
+      <SettingsFrame orgId={org} levelSettings>
         <LevelSettingsScreen orgId={org} level={level} id={id} />
       </SettingsFrame>
     )

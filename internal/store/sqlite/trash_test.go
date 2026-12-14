@@ -17,6 +17,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/links"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/settings"
 )
 
 type trashEnv struct {
@@ -220,13 +221,28 @@ func TestContainerTrash(t *testing.T) {
 	refusedWith(t, err, pipeline.CodeForbidden, "")
 	_, err = e.as(e.root, history.CmdPurgeItem, map[string]any{"orgId": orgID, "itemKind": "workspace", "itemId": ws1})
 	refusedWith(t, err, pipeline.CodeConflict, "not_trashed")
+	themeStore := NewSettingsStore(e.m)
+	projectImage, workspaceImage := newID(), newID()
+	for id, scope := range map[string]settings.Scope{
+		projectImage: {OrgID: orgID, ProjectID: project}, workspaceImage: {OrgID: orgID, WorkspaceID: ws2},
+	} {
+		if err := themeStore.SaveThemeAsset(e.ctx, settings.ThemeAsset{ID: id, Scope: scope, ContentType: "image/webp", Bytes: []byte("image")}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	e.run(history.CmdPurgeItem, map[string]any{"orgId": orgID, "itemKind": "project", "itemId": project})
+	if _, found, err := themeStore.ThemeAsset(e.ctx, projectImage); err != nil || found {
+		t.Fatalf("project image after purge: found=%v err=%v", found, err)
+	}
 	if left := e.leftovers(orgID, project, issue); len(left) != 0 {
 		t.Fatalf("after deleting the project: %v", left)
 	}
 
 	// The trashed workspace goes with its KB and pages.
 	e.run(history.CmdPurgeItem, map[string]any{"orgId": orgID, "itemKind": "workspace", "itemId": ws2})
+	if _, found, err := themeStore.ThemeAsset(e.ctx, workspaceImage); err != nil || found {
+		t.Fatalf("workspace image after purge: found=%v err=%v", found, err)
+	}
 	if left := e.leftovers(orgID, ws2, w2.KBID, w2.HomeFolderID); len(left) != 0 {
 		t.Fatalf("after deleting the workspace: %v", left)
 	}
@@ -291,7 +307,15 @@ func TestOrgTrash(t *testing.T) {
 	agent.Root = true
 	_, err := e.as(agent, org.CmdPurgeOrg, map[string]any{"orgId": orgID})
 	refusedWith(t, err, pipeline.CodeForbidden, "")
+	themeStore := NewSettingsStore(e.m)
+	image := settings.ThemeAsset{ID: newID(), Scope: settings.Scope{OrgID: orgID}, ContentType: "image/webp", Bytes: []byte("image")}
+	if err := themeStore.SaveThemeAsset(e.ctx, image); err != nil {
+		t.Fatal(err)
+	}
 	e.run(org.CmdPurgeOrg, map[string]any{"orgId": orgID})
+	if _, found, err := themeStore.ThemeAsset(e.ctx, image.ID); err != nil || found {
+		t.Fatalf("organization image after purge: found=%v err=%v", found, err)
+	}
 	if exists(trashed) || exists(live) {
 		t.Fatal("the purged org's file is still there")
 	}

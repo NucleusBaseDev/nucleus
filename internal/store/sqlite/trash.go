@@ -239,7 +239,7 @@ func (s HistoryStore) TrashedContainers(ctx context.Context, orgID string) ([]hi
 
 // TrashFiles is the step after a trash command commits (AD-28): an
 // organization's file moves to or from data/trash/orgs/, or is deleted;
-// a permanently deleted container's grants go from instance.db. A failure
+// a permanently deleted container's grants and theme assets go from instance.db. A failure
 // is logged: the command has happened, and ReconcileTrash finishes a file
 // step at the next start.
 type TrashFiles struct {
@@ -260,7 +260,7 @@ func (t TrashFiles) Committed(ctx context.Context, c *pipeline.Call) {
 	case interface{ PurgedOrgID() string }:
 		err = t.m.PurgeOrgFile(cmd.PurgedOrgID())
 	case interface{ PurgedContainers() []pipeline.ItemRef }:
-		err = t.deleteGrants(ctx, c.Command.Target().OrgID, cmd.PurgedContainers())
+		err = t.deleteContainerData(ctx, c.Command.Target().OrgID, cmd.PurgedContainers())
 	default:
 		return
 	}
@@ -269,7 +269,7 @@ func (t TrashFiles) Committed(ctx context.Context, c *pipeline.Call) {
 	}
 }
 
-func (t TrashFiles) deleteGrants(ctx context.Context, orgID string, refs []pipeline.ItemRef) error {
+func (t TrashFiles) deleteContainerData(ctx context.Context, orgID string, refs []pipeline.ItemRef) error {
 	if len(refs) == 0 {
 		return nil
 	}
@@ -277,11 +277,20 @@ func (t TrashFiles) deleteGrants(ctx context.Context, orgID string, refs []pipel
 	if err != nil {
 		return err
 	}
+	defer t2.Rollback()
 	q := t2.(*tx).sql
 	for _, r := range refs {
 		if _, err := q.ExecContext(ctx, `DELETE FROM grants WHERE org_id = ? AND resource_kind = ? AND resource_id = ?`,
 			orgID, r.Kind, r.ID); err != nil {
-			_ = t2.Rollback()
+			return err
+		}
+		switch r.Kind {
+		case history.ItemProject:
+			_, err = q.ExecContext(ctx, `DELETE FROM theme_asset WHERE org_id = ? AND project_id = ?`, orgID, r.ID)
+		case history.ItemWorkspace:
+			_, err = q.ExecContext(ctx, `DELETE FROM theme_asset WHERE org_id = ? AND workspace_id = ?`, orgID, r.ID)
+		}
+		if err != nil {
 			return err
 		}
 	}

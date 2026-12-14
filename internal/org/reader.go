@@ -118,11 +118,14 @@ func (r *Reader) Org(ctx context.Context, a access.Actor, id string) (OrgDetail,
 	if err != nil {
 		return OrgDetail{}, false, err
 	}
-	registered := false
+	var name string
 	for _, o := range regs {
-		registered = registered || o.ID == id
+		if o.ID == id {
+			name = o.Name
+			break
+		}
 	}
-	if !registered {
+	if name == "" {
 		return OrgDetail{}, false, nil
 	}
 	o, ws, ok, err := r.store.OrgFile(ctx, id)
@@ -136,5 +139,5 @@ func (r *Reader) Org(ctx context.Context, a access.Actor, id string) (OrgDetail,
 			visible = append(visible, w)
 		}
 	}
-	return OrgDetail{ID: o.ID, Name: o.Name, Mode: o.Mode, Workspaces: visible}, true, nil
+	return OrgDetail{ID: o.ID, Name: name, Mode: o.Mode, Workspaces: visible}, true, nil
 }

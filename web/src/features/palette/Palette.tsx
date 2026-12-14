@@ -1,14 +1,13 @@
 import { useNavigate } from '@tanstack/react-router'
 import { Dialog } from 'radix-ui'
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { usePaletteTitles } from '../../data/linksHooks'
 import { useSearch } from '../../data/search'
 import { announce } from '../../ui/announce'
-import { keyCaps } from '../../ui/commands/catalog'
+import { IS_MAC, keyCaps } from '../../ui/commands/catalog'
 import { useBoundCommands, type BoundCommand } from '../../ui/commands/registry'
 import { requestHeadingFocus } from '../../ui/focus'
 import { IssueIcon, PageIcon, SearchIcon, SparkIcon } from '../../ui/icons'
-import { useKbContext } from '../kb/context'
 import { commandKey, matchCommands, matchTitles, TITLE_LIMIT, type ItemRow } from './match'
 import { setSurface, useSurface } from './state'
 import './palette.css'
@@ -30,20 +29,31 @@ type Row =
  * follow; commands come after. A leading `>` lists commands only. ↑ ↓ move
  * the active row, Enter opens or runs it, Esc closes and focus returns.
  */
-export function Palette() {
+export function Palette({ orgId = '' }: { orgId?: string }) {
   const open = useSurface() === 'palette'
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k' || !(IS_MAC ? e.metaKey : e.ctrlKey)) return
+      if (!open && document.querySelector('[role="dialog"][aria-modal="true"]:not([data-testid="palette"]), [role="alertdialog"]')) return
+      e.preventDefault()
+      e.stopPropagation()
+      setSurface(open ? null : 'palette')
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [open])
+
   return (
     <Dialog.Root open={open} onOpenChange={(o) => setSurface(o ? 'palette' : null)}>
       <Dialog.Portal>
         <Dialog.Overlay className="sheet-scrim palette-scrim" />
-        {open && <PaletteBody />}
+        {open && <PaletteBody orgId={orgId} />}
       </Dialog.Portal>
     </Dialog.Root>
   )
 }
 
-function PaletteBody() {
-  const { orgId } = useKbContext()
+function PaletteBody({ orgId }: { orgId: string }) {
   const navigate = useNavigate()
   const [text, setText] = useState('')
   const [settled, setSettled] = useState('')
@@ -54,8 +64,10 @@ function PaletteBody() {
   const after = useRef<(() => void) | null>(null)
   const invoker = useRef<HTMLElement | null>(document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null)
 
-  const commandsOnly = text.trimStart().startsWith('>')
-  const query = commandsOnly ? text.trimStart().slice(1).trim() : text.trim()
+  const hasCommandPrefix = text.trimStart().startsWith('>')
+  const commandsOnly = !orgId || hasCommandPrefix
+  const query = hasCommandPrefix ? text.trimStart().slice(1).trim() : text.trim()
+  const label = orgId ? 'Search or run a command' : 'Run a command'
   const titles = usePaletteTitles(orgId, true)
   useEffect(() => {
     const t = setTimeout(() => setSettled(query), SETTLE_MS)
@@ -88,7 +100,7 @@ function PaletteBody() {
   )
   const at = Math.min(active, Math.max(rows.length - 1, 0))
   useEffect(() => {
-    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
+    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' })
   }, [at, rows.length])
 
   // The count is announced as typing pauses (EXPERIENCE Live regions).
@@ -119,7 +131,7 @@ function PaletteBody() {
     setSurface(null)
   }
 
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
@@ -153,12 +165,12 @@ function PaletteBody() {
         <input
           className="field-input palette-input"
           role="combobox"
-          aria-label="Search or run a command"
+          aria-label={label}
           aria-expanded="true"
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={rows.length ? optionId(at) : undefined}
-          placeholder="Search or run a command"
+          placeholder={label}
           value={text}
           maxLength={200}
           autoComplete="off"

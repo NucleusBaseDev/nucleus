@@ -5,6 +5,8 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { motion, useReducedMotion } from 'motion/react'
 import { Separator } from 'radix-ui'
 import { useHealth, useSession, signOut } from '../data/queries'
+import { AccountSheet } from './AccountAppearance'
+import { Palette } from '../features/palette/Palette'
 import { Lockup } from './Logo'
 
 /**
@@ -38,6 +40,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className="room">
+      {user && <Palette />}
       <motion.main
         className="box"
         initial={reduceMotion ? false : { opacity: 0, y: 4 }}
@@ -61,6 +64,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span className="account-name" data-testid="account-name">
                   @{user.username}
                 </span>
+                <AccountSheet />
                 {user.root && <Link to="/audit" search={{}} className="btn-ghost">Audit log</Link>}
                 <Link to="/settings/accessibility" search={{}} className="btn-ghost">Accessibility</Link>
                 <Link to="/settings/password" search={{}} className="btn-ghost">Password</Link>

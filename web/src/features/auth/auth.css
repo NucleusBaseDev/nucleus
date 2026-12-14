@@ -498,7 +498,7 @@
 /* ---------- wizard ---------- */
 .wizard-room {
   align-items: center;
-  background: var(--room);
+  background: var(--theme-background, none) center / cover, var(--room);
   box-sizing: border-box;
   display: grid;
   justify-items: center;

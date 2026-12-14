@@ -51,23 +51,24 @@ const (
 // CSRF, the sign-in rate limiter, reads and
 // POST /api/v1/cmd/<module>.<Command> (AD-18, AD-33).
 type api struct {
-	d        Dispatcher
-	org      *org.Reader
-	kb       *kb.Reader
-	issues   *issues.Reader
-	links    *links.Reader
-	search   *search.Reader
-	history  *history.Reader
-	events   pipeline.EventStore
-	shutdown <-chan struct{}
-	settings *settings.Reader
-	cascade  *settings.CascadeReader
-	files    *files.Reader
-	uploader *files.Uploader
-	seen     SessionRecorder
-	log      *slog.Logger
-	now      func() time.Time
-	limit    *limiter
+	d           Dispatcher
+	org         *org.Reader
+	kb          *kb.Reader
+	issues      *issues.Reader
+	links       *links.Reader
+	search      *search.Reader
+	history     *history.Reader
+	events      pipeline.EventStore
+	shutdown    <-chan struct{}
+	settings    *settings.Reader
+	cascade     *settings.CascadeReader
+	themeAssets *settings.ThemeAssets
+	files       *files.Reader
+	uploader    *files.Uploader
+	seen        SessionRecorder
+	log         *slog.Logger
+	now         func() time.Time
+	limit       *limiter
 	// rootTrail records root entering organizations (FR-12).
 	rootTrail *org.RootTrail
 }
@@ -99,10 +100,16 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 	get(mux, "/api/v1/orgs/{orgId}", a.withSession(a.getOrg))
 	if a.settings != nil {
 		get(mux, "/api/v1/settings/pointer-focus", a.withSession(a.getPointerFocus))
+		get(mux, "/api/v1/settings/appearance", a.withSession(a.getAppearance))
 		get(mux, "/api/v1/settings/single-key-shortcuts", a.withSession(a.getSingleKeyShortcuts))
 	}
 	if a.cascade != nil {
 		get(mux, "/api/v1/settings", a.withSession(a.getSettings))
+		get(mux, "/api/v1/theme", a.withSession(a.getInstanceTheme))
+	}
+	if a.themeAssets != nil {
+		get(mux, "/api/v1/theme-assets/{id}", a.withSession(a.getThemeAsset))
+		mux.HandleFunc("POST /api/v1/theme-assets", a.withSession(a.uploadThemeAsset))
 	}
 	get(mux, "/api/v1/orgs/{orgId}/access", a.withSession(a.getAccess))
 	get(mux, "/api/v1/orgs/{orgId}/members", a.withSession(a.getMembers))

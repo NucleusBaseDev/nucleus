@@ -2,6 +2,8 @@
 // resolved by the server with their provenance, and the three commands that
 // change one level's value.
 
+import { useContext } from 'react'
+import { SafeModeContext } from './preferences'
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
 import { ApiError, command, getJSON, type StatusCategory } from './client'
 
@@ -13,7 +15,7 @@ export type TemplateType = { name: string }
 
 export type EffectiveSetting = {
   key: string
-  type: 'bool' | 'megabytes' | 'days' | 'status_template' | 'type_template'
+  type: 'bool' | 'megabytes' | 'days' | 'status_template' | 'type_template' | 'theme' | 'logo'
   value: unknown
   state: SettingState
   /** The level the value comes from, or 'default'. */
@@ -54,6 +56,25 @@ export const settingsQuery = (at: SettingsAt) =>
   })
 
 export const useLevelSettings = (at: SettingsAt, enabled = true) => useQuery({ ...settingsQuery(at), enabled })
+
+/** Standalone signed-in screens need only the theme, without access to all instance settings. */
+export function useThemeValue(at?: SettingsAt) {
+  // Org settings writes have no item in the live outbox. Also refresh
+  // visible screens after another administrator or MCP changes the theme.
+  const refetchInterval = 60_000
+  const level = useQuery({ ...settingsQuery(at ?? {}), enabled: !!at, refetchInterval })
+  const instance = useQuery({
+    queryKey: ['settings', 'instance-theme'],
+    queryFn: ({ signal }) => getJSON<EffectiveSetting>('/api/v1/theme', signal),
+    enabled: !at,
+    refetchInterval,
+    retry: false,
+  })
+  if (useContext(SafeModeContext).suppress) return undefined
+  return at
+    ? level.isSuccess && level.data.settings.find((s) => s.key === 'theme')?.value
+    : instance.isSuccess && instance.data.value
+}
 
 /** The level and container a settings command changes. */
 export function settingTarget(at: SettingsAt, key: string) {

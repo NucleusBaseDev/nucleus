@@ -1,9 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { DropdownMenu, Dialog } from 'radix-ui'
-import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { useCan } from '../../data/access'
 import { ApiError, command, newId, type Workspace } from '../../data/client'
+import { useThemeValue } from '../../data/settings'
+import { themeTokens, type ContextTheme } from '../../ui/contextTheme'
 import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
 import { CheckIcon, ChevronDownIcon, CloseIcon, PlusIcon } from '../../ui/icons'
@@ -22,12 +24,20 @@ const initial = (name: string) => [...name.trim()][0]?.toUpperCase() ?? 'W'
 export function WorkspaceMenu({ pages }: { pages: number }) {
   const { orgId, org, ws } = useKbContext()
   const admin = useCan(orgId, {}, 'admin')
+  const theme = useThemeValue({ orgId, workspaceId: ws.id }) as ContextTheme | undefined
+  const light = theme && themeTokens(theme, 'light')['--theme-cover']
+  const dark = theme && themeTokens(theme, 'dark')['--theme-cover']
   const [creating, setCreating] = useState(false)
   const after = useRef<(() => void) | null>(null)
   return (
     <>
       <DropdownMenu.Root>
-        <DropdownMenu.Trigger className="ws-card" aria-label={`Workspace: ${ws.name}, switch workspace`} data-testid="workspace-card">
+        <DropdownMenu.Trigger
+          className="ws-card"
+          data-light-cover={!!light || undefined}
+          data-dark-cover={!!dark || undefined}
+          style={{ '--ws-light': light, '--ws-dark': dark } as CSSProperties}
+          aria-label={`Workspace: ${ws.name}, switch workspace`} data-testid="workspace-card">
           <span className="ws-logo" aria-hidden="true">
             {initial(ws.name)}
           </span>

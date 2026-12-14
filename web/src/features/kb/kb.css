@@ -983,3 +983,11 @@
   width: 8px;
   height: 100%;
 }
+
+:root[data-theme='light'] .ws-card[data-light-cover] {
+  background: linear-gradient(var(--cover-veil), var(--cover-veil)), var(--ws-light) center / cover, var(--box);
+}
+
+:root[data-theme='dark'] .ws-card[data-dark-cover] {
+  background: linear-gradient(var(--cover-veil), var(--cover-veil)), var(--ws-dark) center / cover, var(--box);
+}

@@ -2,13 +2,15 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { ApiError, newId } from '../../data/client'
-import { createOrg, setOrgMode, setupRoot } from '../../data/queries'
+import { useUpdateAppearance } from '../../data/preferences'
+import { createOrg, setOrgMode, setupRoot, useSession } from '../../data/queries'
 import { announce } from '../../ui/announce'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { requestHeadingFocus } from '../../ui/focus'
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, KeyIcon, LockIcon, PersonIcon, TeamIcon, UserIcon } from '../../ui/icons'
 import { Lockup } from '../../ui/Logo'
-import { ThemeSwitch } from '../../ui/ThemeSwitch'
+import type { ThemeChoice } from '../../ui/theme'
+import { AccountSwitch, AppearanceBinding, ThemeOptions } from '../../ui/ThemeSwitch'
 import { copy } from './copy'
 import { ErrorSlot, Field } from './Field'
 import './auth.css'
@@ -28,6 +30,17 @@ const STEP_NAMES = ['Root account', 'Organization', "How you'll work"]
 export function Wizard({ firstRun }: { firstRun: boolean }) {
   const navigate = useNavigate()
   const [step, setStep] = useState<Step>(firstRun ? 1 : 2)
+  const [preview, setPreview] = useState<ThemeChoice>()
+  const userId = useSession().data?.user?.id
+  const { mutate } = useUpdateAppearance(userId)
+  // Root setup signs the user in. Carry only an explicit wizard selection.
+  const transferred = useRef(false)
+  useEffect(() => {
+    if (userId && preview && !transferred.current) {
+      transferred.current = true
+      mutate({ appearance: preview })
+    }
+  }, [userId, preview, mutate])
   const [loading, setLoading] = useState(false)
   const [org, setOrg] = useState<{ id: string; name: string } | null>(null)
   // One org id for every try, so a retried or repeated create is idempotent
@@ -56,7 +69,10 @@ export function Wizard({ firstRun }: { firstRun: boolean }) {
 
   return (
     <div className="wizard-room" data-testid="wizard">
-      <ThemeSwitch className="corner-theme" />
+      <AppearanceBinding preview={userId ? undefined : preview} />
+      {userId ? <AccountSwitch className="corner-theme" /> : (
+        <ThemeOptions className="corner-theme" choice={preview ?? 'system'} pick={setPreview} />
+      )}
       <main className="wizard-box">
         <header className="wizard-top">
           <Lockup size={22} />

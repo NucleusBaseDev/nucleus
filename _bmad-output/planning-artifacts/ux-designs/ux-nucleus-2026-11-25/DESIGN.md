@@ -821,7 +821,7 @@ Login headline (large text ≥ 3:1) at its faded bottom: light ink 5.46, light K
 
 Size/weight notation: "15/550" means 15px at weight 550.
 
-Three families, all themeable (FR-73): **title** (`SF Pro Display`, falling back to the system stack), **UI** (`SF Pro Text`, falling back to the system stack), **mono** (`ui-monospace`, `SF Mono`). The default is the system font; the curated self-hosted set is not yet chosen (D3). Nothing loads from a CDN.
+Three families, all themeable (FR-73): **title** (`SF Pro Display`, falling back to the system stack), **UI** (`SF Pro Text`, falling back to the system stack), **mono** (`ui-monospace`, `SF Mono`). The default is the system font; the curated self-hosted set is Inter and Source Sans 3 for title and UI, and IBM Plex Mono for code. Nothing loads from a CDN.
 
 - **Display titles** are heavy and tight: weight 800, tracking −0.035em, gradient fill. Ramp: Today `{typography.display}` 52px, page `{typography.display-page}` 46px, issue and board header `{typography.display-issue}` 44px, settings `{typography.display-settings}` 40px, phone `{typography.display-phone}` 30px.
 - **In-page headings** `{typography.heading}` 21/750, solid ink.
@@ -834,7 +834,7 @@ Three families, all themeable (FR-73): **title** (`SF Pro Display`, falling back
 
 ## Layout & Spacing
 
-Base scale `{spacing.1}`–`{spacing.8}` = 4 / 8 / 12 / 16 / 24 / 32 / 44 / 56px. Desktop is **airy** (Notion-like); phone is **compact** (Linear-like). Density is a theme setting (Airy / Compact); compact values beyond the phone mocks are not yet specified (D4).
+Base scale `{spacing.1}`–`{spacing.8}` = 4 / 8 / 12 / 16 / 24 / 32 / 44 / 56px. Desktop is **airy** (Notion-like); phone is **compact** (Linear-like). At 600px and wider Compact uses 6 / 8 / 12 / 16px for spacing 2–5, 32 × 40px box padding, 8px board gaps and 8px row padding. Touch targets and panel toggle gaps keep their original sizes.
 
 **Desktop frame** (`mockups/key-today.html` §1–2). The app frame fills the window, inset by `{spacing.frame-margin}` (14px). Inside it: the **floating rail** (`{spacing.rail-width}`, its own elevated rounded panel) then, after a 14px gap, the **content box**, padded `{spacing.box-pad-y}` × `{spacing.box-pad-x}`. Both share `{rounded.box}` and the box shadow, so they read as two objects on one table. The backdrop shows through the margin and the gap.
 
@@ -891,7 +891,7 @@ Depth comes from **tonal layering plus tinted shadow**, never from gray drop sha
 
 Large, soft corners, tuned per content size:
 
-- `{rounded.box}` 24px — content box and rail (themeable "Radius" setting; how the other radii follow it is D6).
+- `{rounded.box}` 24px — content box and rail (themeable from 0 to 32px. Smaller radii scale in proportion to the 24px default and round to whole pixels. Pills stay fully rounded).
 - `{rounded.login}` 30px — the login container.
 - `{rounded.panel}` 18px — workspace card, board columns.
 - `{rounded.card}` 16px — backlink cards, outbound link cards.
@@ -1027,11 +1027,12 @@ Reference: `mockups/key-settings.html`.
 - **Settings level picker** (§1) — small-caps "Settings for", then a segmented breadcrumb-style picker Instance › Org › Workspace › Project; current level in the active wash + 1px accent ring with its key in an accent-soft mono pill.
 - **Section nav** — nav items; "Members" shown faint with an explanatory note while solo; "Danger zone" in `{colors.danger}`.
 - **Setting row** (§1–2) — label (14/650) + help (12.5 muted); value field (`{rounded.control}`, 1px `{colors.control-border}`); right column: source tag / actions. **Own value**: accent 55% ring + 4px accent-soft halo, no tag. **Inherited**: value grayed (faint text, hairline ring, no fill) with a mono full-round **source tag** "From {level}". **Locked**: grayed plus lock glyph, tag "Locked by {level}". **Overridden**: own styling plus a muted "Overrides {level} · {value}" note and accent-text "Revert to inherited". Legend above rows: Set here · Inherited · Locked above. No tag for values defined at the current level.
-- **Theme editor** (§3–4b) — rows of label · light value · dark value; presets as chips (selected: accent ring + halo); accent swatches 20px; range slider (4px track, 14px thumb with accent ring); cover thumbnails 46 × 30px. **AA warning**: `aa-warning` block with bold ratio, mono hexes, and two inline buttons (solid warn-ink "Use #0B8575 for text", outline "Pick a darker accent").
+- **Theme editor** (§3–4b) — paired Light and Dark columns, stacked on phones; presets as chips (selected: accent ring + halo); accent swatches 20px; range slider (4px track, 14px thumb with accent ring); cover thumbnails 46 × 30px. **AA warning**: `aa-warning` block with bold ratio, mono hexes, a solid warn-ink button for the corrected accent and a checkbox to keep the selected colors.
 - **Theme preview** (§3–4) — a "Preview" button opens a **popover** (menu elevation, `{rounded.panel}`) showing a mini Today and mini board with the pending values, a Light/Dark segmented switch, and footer "Preview only · Discard · Apply to {level}". Not a persistent side panel.
 - **Instance settings › Version retention** — a General setting row with the resolved period as text and its description underneath. Keep the same label and spacing as other settings rows.
 - **Audit log** — use the existing content box with a screen heading and a newest-first list. Use the document text tokens for event and actor names and the metadata tokens for timestamps and target details. Wrap event details on phones and keep the pagination action below the list.
 - **Instance settings › Users** (§6) — drawn **as seen by root** (level picker on Instance only, hint "Signed in as root"); section nav General · Users · Organizations · Theme [ASSUMPTION: section list; E15 in EXPERIENCE.md]; title + helper + small primary button "Add user"; list on a `{rounded.menu}` hairline frame with a small-caps header row on code surface (User · Access · Actions); rows: avatar, name 13.5/650, mono handle, access dot + text, actions right—ghost "Reset password", `{colors.danger}` text "Deactivate". Root's own row (ink avatar disc "R" in `{colors.ink-title}`, accent-soft mono "You" tag, `@root`, "Instance admin", no row actions) is shown only to root, on the group-header tint (FR-12); every other row is a normal user.
+- **Personal appearance (FEN-98).** The desktop menu uses the Light, Dark and System segments with the selected segment in the active wash. The phone avatar sheet uses three labelled radio rows with 44px targets and the same sun, moon and monitor icons. The rail icon shows the resolved light or dark appearance, including while following System.
 - **Avatar menu** (§5) — menu surface opened from the rail-footer avatar; anchoring, caret and open dot: `components.rail-footer.open`. Header: 34px avatar, full name 13.5/650 over the mono @handle in `{colors.faint}`. Items as in EXPERIENCE.md → Avatar menu, drawn as: a count pill on Access tokens, a Light/Dark/System segmented control for Appearance, switches with a faint note for Safe mode and Single-key shortcuts, and Sign out in muted.
 
 ### Spine-only surfaces
@@ -1114,26 +1115,26 @@ Themes are token overrides applied through the settings cascade instance > organ
 | Theme control | Tokens it overrides |
 |---|---|
 | Preset | whole theme set (shipped: **Nucleus Light** = L1 Mist, **Nucleus Dark** = default dark, plus dark presets Deeper, Graphite, Ink, Obsidian, Slate, Warm charcoal; listed under Presets below) |
-| Accent | `accent`, `accent-text`, `accent-ink`, `accent-soft`, `focus-ring`, `active-*`, `chip*`, `button-primary-*`, `tile-*`, `title-end`, `watermark`, `backdrop-glow-*` (derived from accent) [ASSUMPTION: derivation rule; `focus-ring` must stay ≥ 3:1 on box; D10] |
-| Font | `typography.*.fontFamily` (curated self-hosted set or system) |
-| Density | `spacing.*` (Airy / Compact); `touch-min` never shrinks |
-| Radius | `rounded.box` (and derived radii, D6) |
-| Cover image | workspace-card / header cover [ASSUMPTION: placement not decided; D11] |
+| Accent | `accent`, `accent-text`, `accent-ink`, `accent-soft`, `focus-ring`, `active-*`, `chip*`, `button-primary-*`, `tile-*`, `title-end`, `watermark`, `backdrop-glow-*` (derived from accent with contrast checks; `focus-ring` must stay ≥ 3:1 on box) |
+| Font | `typography.*.fontFamily` (system by default, with bundled Inter, Source Sans 3 and IBM Plex Mono) |
+| Density | `spacing.*` (Airy / Compact); Compact tightens desktop spacing and preserves `touch-min` |
+| Radius | `rounded.box` (smaller radii scale with the box radius) |
+| Cover image | workspace cards and project overview headers, with an opaque surface behind project text |
 | Background image | the room (`backdrop-*`) |
-| Branding (FR-74) | workspace logo, project logo (if allowed), project/workspace palette color |
+| Branding (FR-74) | Organization and workspace logos, project logo when allowed. The desktop and phone header use a 32px tile with {rounded.control} corners and a 2px {colors.accent} edge. Contain the image without cropping. Use an initial in {colors.on-accent} on {colors.accent} when unavailable. |
 
-Not user-overridable: `danger*`, `overdue-*`, `warn-*`, status colors, syntax colors, `control-border`, `toggle-off`, `state-mark` [ASSUMPTION: keeps signals and boundaries stable; each shipped preset still defines its own boundary values; D22]. **Safe mode** (FR-77) forces the built-in Nucleus Light / Nucleus Dark tokens regardless of any level.
+Not user-overridable: `danger*`, `overdue-*`, `warn-*`, status colors, syntax colors, `control-border`, `toggle-off`, `state-mark`. Each shipped preset defines its own boundary values. **Safe mode** (FR-77) forces the built-in Nucleus Light / Nucleus Dark tokens regardless of any level. The avatar menu and sheet show a 30 × 18px switch with the checked state exposed to assistive technology. Header logos fall back to initials and both cover and background images disappear.
 
-**Presets** (FR-75). Every preset is a full light + dark token set. Each dark preset pairs with Nucleus Light (L1 Mist) unless it ships its own light set [ASSUMPTION: none does in v1; D20]. Mint accent and status / signal tokens are shared; surfaces, the text ramp and the control boundary are per preset. Source: `mockups/dark-themes-v2.html`; picker in `mockups/key-settings.html` §4b. **Control** is the preset's control-boundary color (its `control-border-dark` / `toggle-off-dark`, ≥ 3.0:1 on box and card); **Faint** is its tertiary ink; **Min text** is the worst text ratio across box, card, menu and the overdue tint on a card.
+**Presets** (FR-75). Every preset is a full light + dark token set. Each dark preset pairs with Nucleus Light (L1 Mist). Mint accent and status / signal tokens are shared; surfaces, the text ramp and the control boundary are per preset. Source: `mockups/dark-themes-v2.html`; picker in `mockups/key-settings.html` §4b. **Control** is the preset's control-boundary color (its `control-border-dark` / `toggle-off-dark`, ≥ 3.0:1 on box and card); **Faint** is its tertiary ink; **Min text** is the worst text ratio across box, card, menu and the overdue tint on a card.
 
 | Preset | Mode | Room (start → end) | Box | Card | Menu | Hairline | Control | Faint | Min text |
 |---|---|---|---|---|---|---|---|---|---|
 | **Nucleus Light** (L1 Mist) | default light | `#EEF7F4` → `#E7F2EE` | `#FFFFFF` | `#FFFFFF` | `#FFFFFF` | `#E8EEED` | `#74948C` | `#697074` | 4.52 |
 | **Nucleus Dark** | default dark | `#0E0F11` → `#050506` | `#111214` | `#18191C` | `#16171A` | `#222428` | `#FFFFFF60` | `#8A9097` | 4.85 |
-| Deeper (N1) | dark | `#15171A` → `#090A0B` | `#111214` | `#17191B` | `#15171A` | `#222428` | `#5F6572` | `#749088` | 4.55 |
+| Deeper (N1) | dark | `#15171A` → `#090A0B` | `#111214` | `#17191B` | `#15171A` | `#222428` | `#5F6572` | `#76938B` | 4.63 |
 | Graphite (N2) | dark | `#1A1B1E` → `#121315` | `#1F2023` | `#27282C` | `#26272B` | `#2E2F34` | `#6F707B` | `#859E96` | 4.53 |
-| Ink (N3) | dark | `#141B2B` → `#080B13` | `#0D1119` | `#131826` | `#111622` | `#1C2333` | `#54648D` | `#728F87` | 4.53 |
-| Obsidian (N4) | dark | `#060606` → `#000000` | `#0E0E10` | `#19191C` | `#18181B` | `#1F1F23` | `#64646F` | `#749088` | 4.52 |
+| Ink (N3) | dark | `#141B2B` → `#080B13` | `#0D1119` | `#131826` | `#111622` | `#1C2333` | `#54648D` | `#76938B` | 4.63 |
+| Obsidian (N4) | dark | `#060606` → `#000000` | `#0E0E10` | `#19191C` | `#18181B` | `#1F1F23` | `#64646F` | `#76938B` | 4.63 |
 | Slate (N5) | dark | `#1A1F27` → `#12161B` | `#1D232B` | `#252B34` | `#242A33` | `#2E353F` | `#677487` | `#88A099` | 4.51 |
 | Warm charcoal (N6) | dark | `#1D1B1A` → `#141312` | `#221F1E` | `#2A2726` | `#292625` | `#33302E` | `#757069` | `#859E96` | 4.55 |
 
@@ -1143,17 +1144,10 @@ Preset status icons: Graphite (N2) sets `status-todo` / `status-backlog` to `#74
 
 | ID | Question | Blocks |
 |---|---|---|
-| D3 | Curated self-hosted font set offered in the theme Font control (FR-73). | Themes |
-| D4 | Compact density values on desktop (only phone compact is mocked). | Density setting |
-| D6 | How the themeable Radius setting propagates to the smaller radii. | Themes |
 | D7 | Overdue backlink card: tint + red date only, or also a 3px danger edge? | KB page |
-| D10 | How a custom accent derives its text, ink, soft, focus, glow and title-end variants. | Themes |
-| D11 | Where the theme cover image appears. | Themes |
 | D12 | Visuals for spine-only components (changed-item notice, ⌘K palette, activity feed, trash, history, search results, members, shortcut list, confirmation dialog)—render key ones before build. | Build |
 | D15 | `faint` is close to `muted`: keep both, or merge faint into muted? Confirm the `faint-mark` split for decorative glyphs [ASSUMPTION]. | Tokens |
-| D20 | Does any dark preset ship its own light set, or do all pair with Nucleus Light (L1 Mist)? | Themes |
 | D21 | Login card heading: confirm "Welcome back" (the subline and button label are approved). | Login |
-| D22 | Confirm the tokens users cannot override (signals, syntax and control boundaries). | Themes |
 | D23 | Visuals for the AI-tag and Non-AI (lock) badges in the KB tree beyond the AI spark. | KB tree |
 
 Closed questions and their decisions are in `.memlog.md`.

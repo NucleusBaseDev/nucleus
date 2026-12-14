@@ -614,6 +614,70 @@ Theme tokens live in [`web/src/ui/tokens.css`](web/src/ui/tokens.css), and
 stylelint rejects literal colors in any other stylesheet under `web/src`. The
 static icons in `web/public` carry their own copies of the app-icon colors.
 
+### Personal appearance
+
+Open your avatar menu or tap your phone’s header avatar. Under **Appearance**,
+choose **Light**, **Dark**, or **System**. System follows your device and is
+the default. The rail button switches directly between light and dark.
+Your choice follows your account across browsers and devices. A first-run
+wizard choice is saved for root. The login switch only affects this browser’s
+login screen.
+
+If a theme is hard to read, press **Ctrl+Shift+L** (**⌘⇧L** on Mac) or open
+the palette, type `>safe mode` and press Enter. The same **Safe mode** switch
+is in the avatar menu and phone sheet. It follows your account and keeps your
+light, dark or system choice. Turn it off to restore the current theme, covers,
+backgrounds and header logos.
+
+### Branding
+
+In Settings, choose an organization or workspace to edit its name and logo as
+an administrator. Names are trimmed and limited to 80 characters. Organization
+names are unique across the instance and workspace names within an organization,
+ignoring case. Turn on **Allow project logos** at the organization or workspace
+to let project administrators upload a logo. The switch starts off. Turning it
+off hides existing project logos until enabled again.
+
+The shared header shows the current workspace or project logo with its theme
+accent, or its initial when no image is available. Choose a PNG, JPEG, WebP,
+GIF or AVIF. The browser converts it to a still WebP, resizes without enlarging
+and limits the longest side to 512 pixels for logos, 1920 for covers and 2560
+for backgrounds. Uploads respect the instance limit and a 2 MiB cap.
+
+### Contextual themes
+
+Open Settings, choose a level, then select **Theme**. Administrators can
+choose a preset and adjust each appearance separately. Choosing a preset
+resets both appearances. **Preview** shows Today and a board in light or
+dark. If an accent falls below 4.5:1, use the suggested color or confirm
+that you want to keep yours. **Apply** uploads selected images and saves
+both appearances at the chosen level. **Discard** restores the saved theme.
+
+Images belong to the level that uploaded them. When overriding an inherited
+theme, choose new images for that level. **Revert to inherited** removes
+the override and its lock. At the instance level this restores the built-in
+default. A lock prevents lower levels from changing the theme.
+
+An administrator can use `settings_set` with key `theme` at the instance,
+organization, workspace or project level. For example, this value pairs
+Nucleus Light with Slate and customizes the dark appearance.
+
+```json
+{"preset":"slate","dark":{"accent":"#7FF5D2","font":"inter","density":"compact","radius":16}}
+```
+
+The nearest setting replaces the whole theme. A higher lock wins.
+`settings_read` reports the source and lock state. Use `settings_clear` to
+inherit again or `{}` to explicitly use the built-ins. All fields are optional.
+
+- `preset` accepts `nucleus`, `deeper`, `graphite`, `ink`, `obsidian`, `slate` or `warm-charcoal`.
+- Each of `light` and `dark` accepts `accent` (`#RRGGBB`), `density` (`airy` or
+  `compact`), `radius` (0–32 whole pixels) and `font` (`system`, `inter`,
+  `source-sans-3` or `ibm-plex-mono` for code). Fonts ship with the app.
+- `cover` and `background` in either appearance accept uploaded theme asset
+  IDs. Covers appear on workspace cards and project headers. Backgrounds
+  appear in the room around the panels. External URLs are rejected.
+
 ## Planning documents
 
 - [`SPEC.md`](_bmad-output/specs/spec-nucleus/SPEC.md): what to build, capability by capability

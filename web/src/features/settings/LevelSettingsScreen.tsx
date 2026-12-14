@@ -1,6 +1,6 @@
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Dialog } from 'radix-ui'
+import { Dialog, Tabs } from 'radix-ui'
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { atLeast, roleFor, useAccess } from '../../data/access'
 import { getProjects, type StatusCategory } from '../../data/client'
@@ -22,6 +22,9 @@ import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon, LockIcon, PlusIcon } from '../../ui/icons'
 import { StatusIcon } from '../../ui/StatusIcon'
+import { ThemeBinding } from '../../ui/ThemeBinding'
+import { ThemeEditor } from './ThemeEditor'
+import { Branding } from './Branding'
 import { IssueAttributes } from './IssueAttributes'
 import { ProjectCatalog } from './ProjectCatalog'
 import { ContainerTrash, DeleteContainer, OrgTrash } from './TrashSettings'
@@ -49,6 +52,10 @@ const levelOrder: SettingLevel[] = ['instance', 'org', 'workspace', 'project']
 const choiceKey = (c: { level: SettingLevel; id: string }) => `${c.level}:${c.id}`
 
 const copy: Record<string, { label: string; help: string }> = {
+  allow_project_logos: {
+    label: 'Allow project logos',
+    help: 'Project admins can set a logo. Turning this off hides existing project logos until you allow them again.',
+  },
   root_access: {
     label: 'Root access',
     help: 'On: root is Admin in every organization. Off: root keeps instance administration (users, organizations, instance settings) and sees nothing inside organizations.',
@@ -118,13 +125,16 @@ export function LevelSettingsScreen({ orgId, level, id }: { orgId?: string; leve
   }
   // Opens scoped to where the user came from, else the nearest level they can see.
   const wanted = level ? choiceKey({ level, id: id ?? (level === 'org' ? orgId ?? '' : '') }) : undefined
-  const chosen = choices.find((c) => choiceKey(c) === wanted) ?? choices.find((c) => c.level === 'workspace') ?? choices[0]
+  const chosen = wanted
+    ? choices.find((c) => choiceKey(c) === wanted)
+    : choices.find((c) => c.level === 'workspace') ?? choices[0]
   const selectId = useId()
-  const loading = !!orgId && (org.isPending || (!root && access.isPending))
+  const loading = !!orgId && (org.isPending || (!root && access.isPending) ||
+    (level === 'project' && !chosen && projectLists.some((q) => q.isPending)))
 
   let body
   if (loading) body = <p className="token-note">Loading…</p>
-  else if (orgId && org.isError) body = <p className="token-note">Not found or no access.</p>
+  else if ((orgId && org.isError) || (wanted && !chosen)) body = <p className="token-note">Not found or no access.</p>
   else if (!chosen) body = <p className="token-note">Open Settings from an organization.</p>
   else
     body = (
@@ -148,6 +158,7 @@ export function LevelSettingsScreen({ orgId, level, id }: { orgId?: string; leve
             </option>
           ))}
         </select>
+        <ThemeBinding at={chosen.at} />
         <LevelBody key={choiceKey(chosen)} choice={chosen} />
       </>
     )
@@ -170,7 +181,9 @@ function LevelBody({ choice }: { choice: LevelChoice }) {
   const { canEdit } = settings.data
   const isGeneral = (s: EffectiveSetting) => s.type === 'bool' || s.type === 'days'
   const general = settings.data.settings.filter(isGeneral)
-  const templates = settings.data.settings.filter((s) => !isGeneral(s))
+  const theme = settings.data.settings.find((s) => s.type === 'theme')
+  const logo = settings.data.settings.find((s) => s.key === 'logo')
+  const templates = settings.data.settings.filter((s) => !isGeneral(s) && s.type !== 'theme' && s.type !== 'logo')
   return (
     <div data-testid="settings-body" data-level={choice.level}>
       {!canEdit && (
@@ -178,39 +191,57 @@ function LevelBody({ choice }: { choice: LevelChoice }) {
           <LockIcon size={14} /> View only: only an admin of this level changes its settings.
         </p>
       )}
-      {settings.data.settings.length === 0 && choice.level !== 'project' && (
-        <p className="token-note" data-testid="settings-empty">
-          No settings can be set at this level yet.
-        </p>
-      )}
-      {choice.level === 'project' && choice.at.orgId && choice.at.workspaceId && choice.at.projectId && (
-        <ProjectCatalog orgId={choice.at.orgId} workspaceId={choice.at.workspaceId} projectId={choice.at.projectId} />
-      )}
-      {general.length > 0 && (
-        <SettingsSection title="General">
-          {general.map((s) => (
-            <SettingRow key={s.key} s={s} choice={choice} canEdit={canEdit} />
-          ))}
-        </SettingsSection>
-      )}
-      {(choice.level === 'org' || choice.level === 'workspace') && choice.at.orgId && (
-        <IssueAttributes orgId={choice.at.orgId} workspaceId={choice.at.workspaceId} canEdit={canEdit} />
-      )}
-      {templates.length > 0 && (
-        <SettingsSection title="New projects">
-          {templates.map((s) => (
-            <SettingRow key={s.key} s={s} choice={choice} canEdit={canEdit} />
-          ))}
-        </SettingsSection>
-      )}
-      {/* The trash of this level (what was deleted below it), then deleting the level itself: admins only. */}
-      {canEdit && choice.level === 'instance' && <OrgTrash />}
-      {canEdit && (choice.level === 'org' || choice.level === 'workspace') && choice.at.orgId && (
-        <ContainerTrash orgId={choice.at.orgId} level={choice.level} scopeId={choice.id} />
-      )}
-      {canEdit && choice.level !== 'instance' && choice.at.orgId && (
-        <DeleteContainer level={choice.level} orgId={choice.at.orgId} id={choice.id} name={choice.name} workspaceId={choice.at.workspaceId} />
-      )}
+      <Tabs.Root defaultValue="general">
+        <Tabs.List aria-label="Settings sections" className="theme-tabs">
+          <Tabs.Trigger value="general">General</Tabs.Trigger>
+          {theme && <Tabs.Trigger value="theme">Theme</Tabs.Trigger>}
+        </Tabs.List>
+        <Tabs.Content value="general" className="theme-panel" forceMount>
+          {settings.data.settings.length === 0 && choice.level !== 'project' && (
+            <p className="token-note" data-testid="settings-empty">
+              No settings can be set at this level yet.
+            </p>
+          )}
+          {choice.level === 'project' && choice.at.orgId && choice.at.workspaceId && choice.at.projectId && (
+            <ProjectCatalog orgId={choice.at.orgId} workspaceId={choice.at.workspaceId} projectId={choice.at.projectId} />
+          )}
+          {logo && (
+            <SettingsSection title="Branding">
+              <Branding key={choice.name} at={choice.at} name={choice.name} logo={logo.value} canEdit={canEdit && logo.settable} />
+            </SettingsSection>
+          )}
+          {general.length > 0 && (
+            <SettingsSection title="General">
+              {general.map((s) => (
+                <SettingRow key={s.key} s={s} choice={choice} canEdit={canEdit} />
+              ))}
+            </SettingsSection>
+          )}
+          {(choice.level === 'org' || choice.level === 'workspace') && choice.at.orgId && (
+            <IssueAttributes orgId={choice.at.orgId} workspaceId={choice.at.workspaceId} canEdit={canEdit} />
+          )}
+          {templates.length > 0 && (
+            <SettingsSection title="New projects">
+              {templates.map((s) => (
+                <SettingRow key={s.key} s={s} choice={choice} canEdit={canEdit} />
+              ))}
+            </SettingsSection>
+          )}
+          {/* The trash of this level (what was deleted below it), then deleting the level itself: admins only. */}
+          {canEdit && choice.level === 'instance' && <OrgTrash />}
+          {canEdit && (choice.level === 'org' || choice.level === 'workspace') && choice.at.orgId && (
+            <ContainerTrash orgId={choice.at.orgId} level={choice.level} scopeId={choice.id} />
+          )}
+          {canEdit && choice.level !== 'instance' && choice.at.orgId && (
+            <DeleteContainer level={choice.level} orgId={choice.at.orgId} id={choice.id} name={choice.name} workspaceId={choice.at.workspaceId} />
+          )}
+        </Tabs.Content>
+        {theme && (
+          <Tabs.Content value="theme" forceMount className="theme-panel">
+            <ThemeEditor at={choice.at} level={choice.level} setting={theme} canEdit={canEdit} />
+          </Tabs.Content>
+        )}
+      </Tabs.Root>
     </div>
   )
 }

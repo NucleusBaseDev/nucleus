@@ -5,38 +5,16 @@ import { useOrgProjects } from '../../data/issuesHooks'
 import { useKbTree } from '../../data/kbHooks'
 import { useSingleKeysOn } from '../../data/preferences'
 import { useSession } from '../../data/queries'
-import { IS_MAC } from '../../ui/commands/catalog'
 import { setSingleKeyShortcuts, useCommands, useDynamicCommands } from '../../ui/commands/registry'
 import { requestHeadingFocus } from '../../ui/focus'
 import { requestQuickAdd, useCurrentPrefix } from '../issues/route'
 import { useKbActions, useKbContext } from '../kb/context'
-import { setSurface, useSurface } from './state'
+import { setSurface } from './state'
 
-/** Whether a modal surface other than the palette is open (a confirmation, a sheet): ⌘K waits for it. */
-const otherModalOpen = () => !!document.querySelector('[role="dialog"][aria-modal="true"]:not([data-testid="palette"]), [role="alertdialog"]')
-
-/**
- * The organization-wide commands (FR-54): New page, New issue, Switch to a
- * workspace, Open settings, Show shortcuts; and ⌘K / Ctrl-K, which opens the
- * palette from anywhere, the editor and fields included, and closes it again.
- */
+/** The organization-wide commands (FR-54). */
 export function AppCommands() {
   const { orgId, org, ws } = useKbContext()
   const navigate = useNavigate()
-  const surface = useSurface()
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.isComposing || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k' || !(IS_MAC ? e.metaKey : e.ctrlKey)) return
-      if (surface !== 'palette' && otherModalOpen()) return
-      e.preventDefault()
-      e.stopPropagation()
-      setSurface(surface === 'palette' ? null : 'palette')
-    }
-    // Capture: before the editor or a field acts on the key, and Firefox's own Ctrl-K.
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [surface])
 
   // The user's Single-key shortcuts switch (FEN-80); on until read, and when it can't be read.
   const singleKeys = useSingleKeysOn()

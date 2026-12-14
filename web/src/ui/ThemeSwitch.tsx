@@ -1,12 +1,8 @@
-import { useState, type KeyboardEvent } from 'react'
-import { MonitorIcon, MoonIcon, SunIcon } from './icons'
-import { readThemeChoice, setThemeChoice, type ThemeChoice } from './theme'
-
-const OPTIONS: { value: ThemeChoice; label: string; Icon: typeof SunIcon }[] = [
-  { value: 'light', label: 'Light', Icon: SunIcon },
-  { value: 'dark', label: 'Dark', Icon: MoonIcon },
-  { value: 'system', label: 'System', Icon: MonitorIcon },
-]
+import { useLayoutEffect, useState, type KeyboardEvent } from 'react'
+import { OPTIONS } from './themeOptions'
+import { usePersonalAppearance, useUpdateAppearance } from '../data/preferences'
+import { useSession } from '../data/queries'
+import { initTheme, useResolvedTheme, readThemeChoice, setThemeChoice, type ThemeChoice } from './theme'
 
 function storedChoice(): ThemeChoice {
   try {
@@ -27,6 +23,26 @@ export function ThemeSwitch({ className }: { className?: string }) {
     setChoice(v)
     setThemeChoice(v)
   }
+  useLayoutEffect(() => initTheme(), [])
+  return <ThemeOptions className={className} choice={choice} pick={pick} />
+}
+
+export function AppearanceBinding({ preview }: { preview?: ThemeChoice }) {
+  const choice = usePersonalAppearance()
+  const theme = useResolvedTheme(preview ?? choice)
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme
+  }, [theme])
+  return null
+}
+
+export function AccountSwitch({ className }: { className?: string }) {
+  const choice = usePersonalAppearance()
+  const update = useUpdateAppearance(useSession().data?.user?.id)
+  return <ThemeOptions className={className} choice={choice} pick={(appearance) => update.mutate({ appearance })} />
+}
+
+export function ThemeOptions({ choice, pick, className }: { choice: ThemeChoice; pick: (value: ThemeChoice) => void; className?: string }) {
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const i = OPTIONS.findIndex((o) => o.value === choice)
     const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0

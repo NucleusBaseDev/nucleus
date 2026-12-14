@@ -1,13 +1,9 @@
-/**
- * Theme selection: sets data-theme on <html> so tokens.css picks Nucleus
- * Light or Nucleus Dark. Order: the stored choice, else the system
- * (prefers-color-scheme), else dark (DESIGN: dark is the default).
- * The per-user Appearance setting (FR-76) will replace localStorage later.
- */
+import { useSyncExternalStore } from 'react'
+
 export type ThemeChoice = 'light' | 'dark' | 'system'
 export type Theme = 'light' | 'dark'
 
-export const THEME_STORAGE_KEY = 'nucleus.theme'
+export const THEME_STORAGE_KEY = 'nucleus.login-theme'
 const LIGHT_QUERY = '(prefers-color-scheme: light)'
 
 export function readThemeChoice(storage: Pick<Storage, 'getItem'> | undefined): ThemeChoice {
@@ -58,4 +54,16 @@ export function setThemeChoice(choice: ThemeChoice, win: Window = window) {
   }
   const systemLight = typeof win.matchMedia === 'function' && win.matchMedia(LIGHT_QUERY).matches
   win.document.documentElement.dataset.theme = resolveTheme(choice, systemLight)
+}
+
+export function useResolvedTheme(choice: ThemeChoice) {
+  const light = useSyncExternalStore(
+    (notify) => {
+      const media = window.matchMedia?.(LIGHT_QUERY)
+      media?.addEventListener('change', notify)
+      return () => media?.removeEventListener('change', notify)
+    },
+    () => !!window.matchMedia?.(LIGHT_QUERY).matches,
+  )
+  return resolveTheme(choice, light)
 }

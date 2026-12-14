@@ -16,7 +16,8 @@
  */
 
 /* ---------- Theme-neutral: type, radii, spacing, app icon ---------- */
-:root {
+:root,
+.theme-sample {
   /* Families (FR-73 themeable; system stack, nothing loads from a CDN) */
   --font-title: -apple-system, 'SF Pro Display', system-ui, 'Segoe UI', sans-serif;
   --font-ui: -apple-system, 'SF Pro Text', system-ui, 'Segoe UI', sans-serif;
@@ -638,4 +639,23 @@
     --shadow-subtle-workspace-card: none;
     --block-glow: transparent;
   }
+}
+
+/* Compact desktop keeps the phone scale and all touch target minima intact. */
+@media (width >= 600px) {
+  :root[data-density='compact'],
+  .theme-sample[data-density='compact'] {
+    --spacing-2: 6px;
+    --spacing-3: 8px;
+    --spacing-4: 12px;
+    --spacing-5: 16px;
+    --spacing-box-pad-y: 32px;
+    --spacing-box-pad-x: 40px;
+    --spacing-board-gap: 8px;
+    --spacing-row-pad: 8px;
+  }
+}
+
+:root {
+  --cover-veil: color-mix(in srgb, var(--box) 88%, transparent);
 }

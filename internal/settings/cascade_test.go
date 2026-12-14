@@ -247,13 +247,13 @@ func TestSettingsNeedAdmin(t *testing.T) {
 	}
 	// Editors read settings view-only; the instance level is root's.
 	l, err := e.r.List(context.Background(), editor, settings.Scope{OrgID: e.org, WorkspaceID: e.ws})
-	if err != nil || l.CanEdit || len(l.Settings) != 3 {
+	if err != nil || l.CanEdit || len(l.Settings) != 6 {
 		t.Fatalf("editor list = %+v %v", l, err)
 	}
 	if _, err := e.r.List(context.Background(), admin, settings.Scope{}); code(err) != pipeline.CodeNotFound {
 		t.Fatalf("org admin read instance settings: %v", err)
 	}
-	if l, err := e.r.List(context.Background(), root, settings.Scope{}); err != nil || !l.CanEdit || len(l.Settings) != 6 {
+	if l, err := e.r.List(context.Background(), root, settings.Scope{}); err != nil || !l.CanEdit || len(l.Settings) != 8 {
 		t.Fatalf("root instance list = %+v %v", l, err)
 	}
 }

@@ -1,6 +1,6 @@
 /* App frame (DESIGN Frame & navigation, Layout & Spacing). Tokens only. */
 .frame {
-  background: var(--room);
+  background: var(--theme-background, none) center / cover, var(--room);
   box-sizing: border-box;
   display: flex;
   gap: var(--spacing-frame-margin);
@@ -214,7 +214,7 @@
 }
 
 /* A screen that puts nothing in the row keeps just the navigation toggle in the corner, taking no room. */
-.top-bar:not(:has(.top-bar-start > *, .top-bar-end > *)) {
+.top-bar:not(:has(.top-bar-start > *, .top-bar-end > *, .context-logo)) {
   background: none;
   height: 0;
   margin: 0;
@@ -223,7 +223,7 @@
   z-index: 5;
 }
 
-.top-bar:not(:has(.top-bar-start > *, .top-bar-end > *)) .frame-rail-toggle {
+.top-bar:not(:has(.top-bar-start > *, .top-bar-end > *, .context-logo)) .frame-rail-toggle {
   left: calc(var(--spacing-3) - var(--spacing-box-pad-x));
   position: absolute;
   top: calc(var(--spacing-3) - var(--spacing-box-pad-y));
@@ -334,4 +334,143 @@
     flex-basis: 100%;
     order: 1;
   }
+}
+
+/* A cover sits behind a veil of the current box color so the title stays legible. */
+:root[data-cover] .project-head {
+  background: linear-gradient(var(--cover-veil), var(--cover-veil)), var(--theme-cover) center / cover, var(--box);
+  border-radius: var(--rounded-panel);
+  padding: var(--spacing-4);
+}
+
+:root[data-cover] .project-heading-label {
+  background: var(--box);
+  border-radius: var(--rounded-control);
+  padding: var(--spacing-2) var(--spacing-3);
+  width: fit-content;
+}
+
+.context-logo {
+  align-items: center;
+  background: var(--accent);
+  border: 2px solid var(--accent);
+  border-radius: var(--rounded-control);
+  box-sizing: border-box;
+  color: var(--on-accent);
+  display: inline-flex;
+  flex: none;
+  font-size: var(--type-row-title-size);
+  font-weight: var(--type-row-title-weight);
+  height: 32px;
+  justify-content: center;
+  overflow: hidden;
+  width: 32px;
+}
+
+.context-logo img {
+  height: 100%;
+  object-fit: contain;
+  width: 100%;
+}
+
+.phone-header > .avatar {
+  flex: none;
+}
+
+.account-sheet {
+  background: var(--menu);
+  border-radius: 26px 26px 0 0;
+  bottom: 0;
+  box-shadow: var(--shadow-menu);
+  left: 50%;
+  max-height: 90dvh;
+  max-width: 420px;
+  overflow: auto;
+  padding: var(--spacing-4);
+  position: fixed;
+  transform: translateX(-50%);
+  width: 100%;
+  z-index: 41;
+}
+
+.account-sheet .sheet-head {
+  justify-content: space-between;
+}
+
+.account-sheet h2 {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.account-sheet fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.account-sheet .menu-item {
+  font-size: 15px;
+  font-weight: 550;
+  min-height: 44px;
+}
+
+.account-sheet input {
+  accent-color: var(--accent);
+  margin-left: auto;
+}
+
+.account-grab {
+  background: var(--toggle-off);
+  border-radius: var(--rounded-full);
+  display: block;
+  height: 5px;
+  margin: 0 auto var(--spacing-2);
+  width: 38px;
+}
+
+.appearance-row {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  padding: var(--spacing-2) 10px var(--spacing-2) 0;
+}
+
+.appearance-row [data-highlighted] {
+  box-shadow: inset 0 0 0 2px var(--focus-ring);
+}
+
+.safe-mode {
+  background: transparent;
+  border: 0;
+  width: 100%;
+}
+
+.safe-mode:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--focus-ring);
+}
+
+.safe-track {
+  background: var(--toggle-off);
+  border-radius: var(--rounded-full);
+  margin-left: auto;
+  padding: 2px;
+  width: 30px;
+}
+
+.safe-track::before {
+  background: var(--box);
+  border-radius: var(--rounded-full);
+  content: '';
+  display: block;
+  height: 14px;
+  width: 14px;
+}
+
+[aria-checked='true'] > .safe-track {
+  background: var(--accent);
+}
+
+[aria-checked='true'] > .safe-track::before {
+  background: var(--on-accent);
+  transform: translateX(12px);
 }

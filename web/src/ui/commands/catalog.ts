@@ -27,6 +27,7 @@ export const CATALOG = {
   'shortcuts.show': { title: 'Show shortcuts', group: 'Anywhere', keys: ['?'], palette: true },
   'page.new': { title: 'New page', group: 'Anywhere', palette: true },
   'issue.new': { title: 'New issue', group: 'Anywhere', palette: true },
+  'theme.safe': { title: 'Toggle safe mode', group: 'Anywhere', chord: 'mod+shift+l', palette: true },
   'settings.open': { title: 'Open settings', group: 'Anywhere', palette: true },
   'nav.toggle': { title: 'Show or hide navigation', group: 'Navigation', keys: ['['], palette: true, restsInEdit: true },
   'side.toggle': { title: 'Show or hide side panel', group: 'Navigation', keys: [']'], palette: true, restsInEdit: true },

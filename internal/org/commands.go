@@ -21,6 +21,8 @@ func init() {
 	// Root and the holders of the create-organization permission (FR-11):
 	// they are Admin on the KindOrgCreation target.
 	pipeline.Register(CmdCreateOrg, access.RoleAdmin, createOrg)
+	pipeline.Register(CmdRenameOrg, access.RoleAdmin, renameOrg)
+	pipeline.Register(CmdRenameWorkspace, access.RoleAdmin, renameWorkspace)
 	pipeline.Register(CmdSetOrgMode, access.RoleAdmin, setOrgMode)
 	// Organization admins add workspaces (FR-14); API only, no MCP tool.
 	pipeline.Register(CmdCreateWorkspace, access.RoleAdmin, createWorkspace)
@@ -322,12 +324,9 @@ func createOrg(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateOrg
 	if !isUUIDv7(c.OrgID) {
 		return nil, invalid("org_id", "orgId must be a lowercase UUIDv7")
 	}
-	name := strings.TrimSpace(c.Name)
-	switch n := utf8.RuneCountInString(name); {
-	case n == 0:
-		return nil, invalid("name_empty", "organization name is empty")
-	case n > maxOrgNameLen:
-		return nil, invalid("name_long", "organization name is over %d characters", maxOrgNameLen)
+	name, err := containerName(c.Name, "organization")
+	if err != nil {
+		return nil, err
 	}
 	fold := strings.ToLower(name)
 	p := instancePort(tx)
@@ -502,12 +501,9 @@ func createWorkspace(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Cre
 	if !isUUIDv7(c.WorkspaceID) {
 		return nil, invalid("workspace_id", "workspaceId must be a lowercase UUIDv7")
 	}
-	name := strings.TrimSpace(c.Name)
-	switch n := utf8.RuneCountInString(name); {
-	case n == 0:
-		return nil, invalid("name_empty", "workspace name is empty")
-	case n > maxOrgNameLen:
-		return nil, invalid("name_long", "workspace name is over %d characters", maxOrgNameLen)
+	name, err := containerName(c.Name, "workspace")
+	if err != nil {
+		return nil, err
 	}
 	f := orgFilePort(tx)
 	if reg, err := f.Registered(ctx); err != nil {
@@ -545,4 +541,107 @@ func createWorkspace(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Cre
 		}
 	}
 	return w, nil
+}
+
+func containerName(raw, kind string) (string, error) {
+	name := strings.TrimSpace(raw)
+	switch n := utf8.RuneCountInString(name); {
+	case n == 0:
+		return "", invalid("name_empty", "%s name is empty", kind)
+	case n > maxOrgNameLen:
+		return "", invalid("name_long", "%s name is over %d characters", kind, maxOrgNameLen)
+	}
+	return name, nil
+}
+
+// RenameOrg updates the canonical registry name. The org file retains its creation seed.
+type RenameOrg struct {
+	instanceCmd
+	OrgID string `json:"orgId"`
+	Name  string `json:"name"`
+}
+
+func (c *RenameOrg) Target() access.Target { return orgTarget(c.OrgID) }
+func (*RenameOrg) Action() string          { return CmdRenameOrg }
+func (*RenameOrg) Audit() string           { return "org_renamed" }
+func (c *RenameOrg) AuditDetails() map[string]any {
+	return map[string]any{"orgId": c.OrgID, "name": strings.TrimSpace(c.Name)}
+}
+
+func renameOrg(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *RenameOrg) (any, error) {
+	p := instancePort(tx)
+	reg, ok, err := p.RegistryOrg(ctx, c.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok || reg.Status != StatusActive {
+		return nil, pipeline.Errorf(pipeline.CodeNotFound, "organization not found")
+	}
+	name, err := containerName(c.Name, "organization")
+	if err != nil {
+		return nil, err
+	}
+	fold := strings.ToLower(name)
+	if taken, err := p.OrgNameTaken(ctx, fold, c.OrgID); err != nil {
+		return nil, err
+	} else if taken {
+		return nil, invalid("name_taken", "an organization with that name already exists")
+	}
+	if err := p.RenameRegistryOrg(ctx, c.OrgID, name, fold); err != nil {
+		return nil, err
+	}
+	return OrgSummary{ID: c.OrgID, Name: name}, nil
+}
+
+type RenameWorkspace struct {
+	OrgID       string `json:"orgId"`
+	WorkspaceID string `json:"workspaceId"`
+	Name        string `json:"name"`
+}
+
+func (c *RenameWorkspace) File() pipeline.FileRef { return pipeline.OrgFile(c.OrgID) }
+func (c *RenameWorkspace) Target() access.Target {
+	return access.Target{Kind: ResourceWorkspace, OrgID: c.OrgID, ID: c.WorkspaceID}
+}
+func (*RenameWorkspace) Action() string { return CmdRenameWorkspace }
+func (c *RenameWorkspace) Affects(pipeline.Tx) ([]pipeline.ItemRef, error) {
+	return []pipeline.ItemRef{{Kind: ResourceWorkspace, ID: c.WorkspaceID}}, nil
+}
+func (*RenameWorkspace) MutatesItem() bool               { return true }
+func (*RenameWorkspace) History() pipeline.HistoryPolicy { return pipeline.HistoryNone }
+func (*RenameWorkspace) Inverse() *pipeline.Inverse      { return nil }
+func (*RenameWorkspace) Audit() string                   { return "" }
+
+func renameWorkspace(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *RenameWorkspace) (any, error) {
+	f := orgFilePort(tx)
+	if ok, err := f.Registered(ctx); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, pipeline.Errorf(pipeline.CodeNotFound, "organization not found")
+	}
+	name, err := containerName(c.Name, "workspace")
+	if err != nil {
+		return nil, err
+	}
+	ws, err := f.Workspaces(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var current Workspace
+	fold := strings.ToLower(name)
+	for _, w := range ws {
+		if w.ID == c.WorkspaceID {
+			current = w
+		} else if strings.ToLower(w.Name) == fold {
+			return nil, invalid("name_taken", "a workspace with that name already exists")
+		}
+	}
+	if current.ID == "" {
+		return nil, pipeline.Errorf(pipeline.CodeNotFound, "workspace not found")
+	}
+	if err := f.RenameWorkspace(ctx, current.ID, name); err != nil {
+		return nil, err
+	}
+	current.Name = name
+	return current, nil
 }

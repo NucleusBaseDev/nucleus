@@ -137,7 +137,7 @@ test('hidden panels stay hidden across items, J and K, and reloads', async ({ pa
   }
 })
 
-test('a short page or issue does not scroll, and other screens keep only the navigation toggle in the corner', async ({ page }) => {
+test('short content does not scroll and project branding preserves the navigation toggle', async ({ page }) => {
   test.skip(isPhone(page), 'the desktop frame')
   const org = await firstOrg(page.request)
   const pid = await createPage(page.request, org)
@@ -160,8 +160,12 @@ test('a short page or issue does not scroll, and other screens keep only the nav
   const [t, m] = [(await toggle.boundingBox())!, (await main.boundingBox())!]
   const gutter = await main.evaluate((el) => ((el as HTMLElement).offsetWidth - el.clientWidth) / 2)
   expect([Math.round(t.x - m.x), Math.round(t.y - m.y)]).toEqual([Math.round(12 + gutter), 12])
-  // The row takes no room here: the screen starts at the box's own padding.
-  expect((await page.locator('.top-bar').boundingBox())!.height).toBe(0)
+  const header = page.locator('.top-bar')
+  const logo = header.getByRole('img', { name: 'Corner only', exact: true })
+  await expect(logo).toBeVisible()
+  const logoBox = (await logo.boundingBox())!
+  expect([logoBox.width, logoBox.height]).toEqual([32, 32])
+  expect((await header.boundingBox())!.height).toBe(56)
 })
 
 test('a refused new page shows its reason, Retry and Discard whole in a narrow window', async ({ page }) => {
@@ -276,8 +280,15 @@ test('folder full name is available on focus and hover', async ({ page }) => {
 
 test('clipped page names are revealed on hover and focus', async ({ page }) => {
   test.skip(isPhone(page), 'mouse and keyboard navigation')
-  const org = await firstOrg(page.request)
-  const shortName = uniq('Page')
+  // Live updates from other workers inserting into the shared tree can move
+  // rows under the pointer while this test is checking hover and focus.
+  const orgId = uuidv7()
+  const name = uniq('Tooltip')
+  const { workspaces: [workspace] } = await cmd<{ workspaces: { id: string; homeFolderId: string }[] }>(
+    page.request, 'org.CreateOrg', { orgId, name },
+  )
+  const org = { orgId, name, wsId: workspace.id, homeId: workspace.homeFolderId }
+  const shortName = 'Page'
   const longName = shortName.padEnd(50, 'W')
   const otherLongName = shortName.padEnd(50, 'X')
   const id = await createPage(page.request, org, { name: longName })

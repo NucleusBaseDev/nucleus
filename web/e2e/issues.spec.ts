@@ -126,7 +126,6 @@ test.describe('basic issues', () => {
     const colors: string[] = []
     for (const theme of ['light', 'dark']) {
       await page.evaluate((value) => {
-        localStorage.setItem('nucleus.theme', value)
         document.documentElement.dataset.theme = value
       }, theme)
       const style = await content.evaluate((el) => ({ color: getComputedStyle(el).scrollbarColor, width: getComputedStyle(el).scrollbarWidth }))

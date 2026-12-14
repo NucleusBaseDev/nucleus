@@ -47,7 +47,7 @@ body {
 
 /* The room: backdrop gradient and glows, inset by the frame margin. */
 .room {
-  background: var(--room);
+  background: var(--theme-background, none) center / cover, var(--room);
   box-sizing: border-box;
   display: flex;
   min-height: 100%;

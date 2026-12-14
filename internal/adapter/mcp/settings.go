@@ -15,7 +15,7 @@ import (
 // is not declared for.
 
 const settingsHelp = "Settings resolve instance > org > workspace > project: the highest lock wins, otherwise the " +
-	"nearest level that sets the key, otherwise the default. "
+	"nearest level that sets the key, otherwise the default. A logo is local to one level, takes its own uploaded asset ID and cannot be locked. Project logos require allow_project_logos at the parent. "
 
 type settingsAt struct {
 	OrgID   string         `json:"orgId"`
@@ -65,7 +65,10 @@ func (a *adapter) addSettingsTools(s *sdk.Server) {
 	add(s, "settings_set", "Set a setting", settingsHelp+"Set a key at one level you administer. Refused `locked` "+
 		"when a level above locks it, `validation` at a level the key cannot be set at.", changes,
 		append(append([]param{}, where...), required(param{name: "value", schema: map[string]any{
-			"description": "the new value, in the key's type (settings_read shows the current one)"}})),
+			"description": "the new value, in the key's type (settings_read shows the current one). For theme, replace the whole object: " +
+				"optional preset (nucleus, deeper, graphite, ink, obsidian, slate, warm-charcoal), optional light and dark objects " +
+				"with accent (#RRGGBB), font (system, inter, source-sans-3, ibm-plex-mono), density (airy, compact), " +
+				"radius (integer 0–32), cover and background (uploaded theme asset IDs)."}})),
 		func(ctx context.Context, c call, in struct {
 			settingsAt
 			Value json.RawMessage `json:"value"`

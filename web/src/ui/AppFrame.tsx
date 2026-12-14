@@ -1,6 +1,7 @@
 import { useRouterState } from '@tanstack/react-router'
 import { Dialog } from 'radix-ui'
 import { useMemo, useState, type ReactNode } from 'react'
+import { AccountSheet } from './AccountAppearance'
 import { CloseIcon, MenuIcon } from './icons'
 import { Lockup } from './Logo'
 import { PanelToggle } from './PanelToggle'
@@ -80,6 +81,7 @@ export function AppFrame({ rail, header, children }: { rail: ReactNode; header?:
             <Lockup size={20} />
           </span>
           {header}
+          <AccountSheet />
         </header>
         <main className="content-box" id="content" tabIndex={-1}>
           {children}
@@ -101,6 +103,7 @@ export function AppFrame({ rail, header, children }: { rail: ReactNode; header?:
         <div className="top-bar">
           <div className="top-bar-row">
             <PanelToggle side="left" className="frame-rail-toggle" shown={railVisible} onToggle={toggleRail} />
+            {header}
             <div className="top-bar-start" ref={setStart} />
             <div className="top-bar-end" ref={setEnd} />
             <div className="top-bar-side" ref={setSide} />
