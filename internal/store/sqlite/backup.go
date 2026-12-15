@@ -267,7 +267,7 @@ func openReadOnly(p string) (*sql.DB, error) {
 	q.Set("mode", "ro")
 	q.Add("_pragma", "synchronous(FULL)")
 	q.Add("_pragma", fmt.Sprintf("busy_timeout(%d)", backupBusyTimeout.Milliseconds()))
-	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Path: p}).String()+"?"+q.Encode())
+	db, err := sql.Open("sqlite", fileURI(p)+"?"+q.Encode())
 	if err != nil {
 		return nil, err
 	}
@@ -443,7 +443,7 @@ func dropSnapshotFiles(ctx context.Context, snapshotPath string, shas []string) 
 	q := url.Values{}
 	q.Set("mode", "rw")
 	q.Add("_pragma", "journal_mode(DELETE)")
-	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Path: snapshotPath}).String()+"?"+q.Encode())
+	db, err := sql.Open("sqlite", fileURI(snapshotPath)+"?"+q.Encode())
 	if err != nil {
 		return err
 	}

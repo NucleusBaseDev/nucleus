@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test'
+import { fileURLToPath } from 'node:url'
 
 // Runs against the built binary (make build), which serves the embedded web
 // app. Every story's acceptance tests run in the desktop and phone projects
@@ -11,6 +12,13 @@ const dataDir = process.env.NUCLEUS_E2E_DATA_DIR ?? '../test-results/e2e-data'
 // fresh server (e2e/fresh-server.ts).
 export const E2E_ROOT_PASSWORD = 'e2e-root-password'
 const authState = '../test-results/e2e-auth.json'
+// The binary from the build gate (bin/nucleus.exe on Windows), as an
+// absolute native path so cmd.exe and sh both run it.
+export const nucleusBin = fileURLToPath(
+  new URL(`../bin/nucleus${process.platform === 'win32' ? '.exe' : ''}`, import.meta.url),
+)
+// Empties the data dir with Node rather than `rm -rf`, which cmd.exe lacks.
+const clearData = `node -e "require('node:fs').rmSync(process.argv[1], { recursive: true, force: true })" "${dataDir}"`
 
 export default defineConfig({
   testDir: './e2e',
@@ -34,7 +42,7 @@ export default defineConfig({
     { name: 'webkit', use: { ...devices['Desktop Safari'], serviceWorkers: 'block' } },
   ],
   webServer: {
-    command: `rm -rf ${dataDir} && ../bin/nucleus serve --data ${dataDir} --listen 127.0.0.1:${port}`,
+    command: `${clearData} && "${nucleusBin}" serve --data "${dataDir}" --listen 127.0.0.1:${port}`,
     url: `${baseURL}/healthz`,
     env: { NUCLEUS_ROOT_PASSWORD: E2E_ROOT_PASSWORD },
     reuseExistingServer: false,

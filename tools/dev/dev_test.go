@@ -496,3 +496,50 @@ func TestShotScreens(t *testing.T) {
 		t.Errorf("unknown screen error = %v", err)
 	}
 }
+
+// TestWindowsE2EProjects: on Windows the e2e gate names its Playwright
+// projects (no WebKit) and says so; elsewhere it runs them all, silently.
+func TestWindowsE2EProjects(t *testing.T) {
+	label := func(goos string) string {
+		tasks := gateTasks(goos)["e2e"]
+		return tasks[len(tasks)-1].label
+	}
+	if l := label("linux"); strings.Contains(l, "--project") {
+		t.Errorf("linux e2e = %q, want every project", l)
+	}
+	if l := label("windows"); !strings.Contains(l, "--project=desktop --project=phone-touch --project=firefox") || strings.Contains(l, "webkit") {
+		t.Errorf("windows e2e = %q", l)
+	}
+	if n := projectsNote("windows", []string{"lint", "e2e"}); !strings.Contains(n, "desktop, phone-touch, firefox") {
+		t.Errorf("windows note = %q", n)
+	}
+	if n := projectsNote("windows", []string{"lint"}); n != "" {
+		t.Errorf("note without e2e = %q", n)
+	}
+	if n := projectsNote("darwin", gateNames); n != "" {
+		t.Errorf("darwin note = %q", n)
+	}
+	if got := workerArgs("windows"); !slices.Equal(got, []string{"--workers=6"}) {
+		t.Errorf("windows workers = %q", got)
+	}
+	if got := workerArgs("linux"); got != nil {
+		t.Errorf("linux workers = %q, want Playwright's default", got)
+	}
+	if got := projectArgs([]string{" webkit", "", "firefox"}); !slices.Equal(got, []string{"--project=webkit", "--project=firefox"}) {
+		t.Errorf("projectArgs = %q", got)
+	}
+}
+
+// TestGoBuildNamesWindowsBinary: the build gate writes bin/nucleus.exe on
+// Windows, which the e2e gate then checks for.
+func TestGoBuildNamesWindowsBinary(t *testing.T) {
+	for goos, want := range map[string]string{"windows": "bin/nucleus.exe", "linux": "bin/nucleus", "darwin": "bin/nucleus"} {
+		tasks := gateTasks(goos)
+		if got := tasks["build"][len(tasks["build"])-1].label; got != "go build "+want {
+			t.Errorf("%s build = %q", goos, got)
+		}
+		if got := tasks["e2e"][1].label; got != want+" exists" {
+			t.Errorf("%s e2e check = %q", goos, got)
+		}
+	}
+}

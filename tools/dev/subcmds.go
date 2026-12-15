@@ -31,12 +31,12 @@ func cmdE2E(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	pw := []string{"--retries=" + strconv.Itoa(*retries)}
-	for _, p := range strings.Split(*projects, ",") {
-		if p = strings.TrimSpace(p); p != "" {
-			pw = append(pw, "--project="+p)
-		}
+	pw := append([]string{"--retries=" + strconv.Itoa(*retries)}, workerArgs(runtime.GOOS)...)
+	named := projectArgs(strings.Split(*projects, ","))
+	if len(named) == 0 {
+		named = projectArgs(defaultProjects(runtime.GOOS))
 	}
+	pw = append(pw, named...)
 	if *repeat > 1 {
 		pw = append(pw, "--repeat-each="+strconv.Itoa(*repeat))
 	}

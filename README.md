@@ -29,6 +29,14 @@ make build                 # Vite build embedded into ./bin/nucleus
 ./bin/nucleus version
 ```
 
+On Windows, without `make` (development and testing only, see
+[Dev tool](#dev-tool)):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 check --only build   # builds bin\nucleus.exe
+bin\nucleus.exe serve
+```
+
 `serve` is configured only through flags and environment variables:
 
 | Flag | Environment | Default |
@@ -446,7 +454,9 @@ non-root-owned socket as root. Root-run services use a root-only socket under
 `/var/run/nucleus-control`, including when the data directory belongs to a
 non-root account. The action is audited for a verified account.
 
-Recovery requires a secure control directory and an available Unix socket.
+Recovery requires a secure control directory and an available Unix socket,
+so it is not available on Windows, where the server runs for development
+only: `unlock-signin` says so, and `serve` logs that recovery is unavailable.
 Unix socket paths are length-limited by the operating system (typically 104
 bytes on macOS and 108 on Linux, including the terminator); a long data path
 can make recovery unavailable. The server logs a warning if the control channel
@@ -580,7 +590,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four on
 every push to `main` and every pull request, and the dev tool's tests on
 Linux, macOS and Windows.
 
-Keep the [phone acceptance inventory](_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/PHONE-PARITY.md) current with each new web feature. Use real taps in the existing `phone-touch` project and check the result. Run a focused check with `scripts/dev.sh e2e web/e2e/phone-frame.spec.ts --project phone-touch --repeat 1`.
+Keep the [phone acceptance inventory](_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/PHONE-PARITY.md) current with each new web feature. Use real taps in the existing `phone-touch` project and check the result. Run a focused check with `scripts/dev.sh e2e web/e2e/phone-frame.spec.ts --project phone-touch --repeat 1` (Windows: `powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 e2e web/e2e/phone-frame.spec.ts --project phone-touch --repeat 1`).
 
 ### Dev tool
 
@@ -596,6 +606,25 @@ when the project is trusted.
 Codex) run the same way on every platform, through `scripts/dev.sh` or
 `scripts/dev.ps1`. Its output is short: one line per step, and only the tail
 of a failure, with full logs in `test-results/dev/`.
+
+```sh
+scripts/dev.sh check                                          # macOS, Linux
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 check   # Windows
+```
+
+The commands below are written `dev <command>`: run them through either
+launcher. On Windows, `make` isn't needed: the build gate writes
+`bin/nucleus.exe` and the e2e gate runs Playwright against it, in the
+`desktop`, `phone-touch` and `firefox` projects (Playwright's Windows WebKit
+is its own port, not Safari; CI runs WebKit, and `dev e2e --project webkit`
+runs it on Windows too). There Playwright also runs at most six workers, as
+more of them make Firefox miss its timeouts. The server builds and runs on Windows for
+development and testing only (production stays Linux): it holds the data-folder lock as on other platforms, but
+`unlock-signin` and the local control socket report that they aren't
+supported there. `.gitattributes` checks every text file out with LF line
+endings, so a checkout with `core.autocrlf=true` passes the format and
+module checks. A Windows checkout made before that rule still has CRLF
+files: clone again to get LF.
 
 | Command | Does |
 |---|---|

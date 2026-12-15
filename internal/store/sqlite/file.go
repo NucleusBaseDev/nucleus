@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"fmt"
 	"net/url"
+	"path/filepath"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
@@ -39,9 +41,19 @@ func dsn(path string, o Options, readOnly bool) string {
 		// Every write transaction is BEGIN IMMEDIATE.
 		q.Set("_txlock", "immediate")
 	}
-	// A file: URI with the path percent-escaped, so a data dir containing
-	// '?', '#' or '%' cannot be read as query parameters.
-	return (&url.URL{Scheme: "file", Path: path}).String() + "?" + q.Encode()
+	return fileURI(path) + "?" + q.Encode()
+}
+
+// fileURI is path as a SQLite file: URI, percent-escaped so a data dir
+// containing '?', '#' or '%' cannot be read as query parameters. A Windows
+// path (C:\data\org.db) becomes file:///C:/data/org.db, the form SQLite
+// documents for drive letters; other paths are unchanged.
+func fileURI(path string) string {
+	p := filepath.ToSlash(path)
+	if filepath.VolumeName(path) != "" && !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return (&url.URL{Scheme: "file", Path: p}).String()
 }
 
 // openFile opens path, migrates it to the newest schema for ref.Kind and

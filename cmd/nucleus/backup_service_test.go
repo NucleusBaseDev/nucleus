@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -39,7 +40,7 @@ func TestBackupServicePersistsS3OutsideRestorableSet(t *testing.T) {
 	}
 	settingsPath := filepath.Join(parent, s3SettingsFilename)
 	info, err := os.Stat(settingsPath)
-	if err != nil || info.Mode().Perm() != 0o600 {
+	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Fatalf("credential file = %v, %v", info, err)
 	}
 	reopened := &backupService{ctx: ctx, parent: parent, data: dir}
@@ -95,6 +96,9 @@ func TestBackupSettingsRejectSymlinkIntoLiveData(t *testing.T) {
 	}
 	link := filepath.Join(t.TempDir(), "linked")
 	if err := os.Symlink(certs, link); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skip("creating a symlink on Windows needs Developer Mode or admin rights: " + err.Error())
+		}
 		t.Fatal(err)
 	}
 	service := &backupService{data: data, parent: filepath.Join(link, "uncreated")}

@@ -3,6 +3,7 @@ package sqlite
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/history"
@@ -33,6 +34,11 @@ func TestWorkspaceTrash(t *testing.T) {
 		p := map[string]any{"orgId": orgID, "itemKind": kind, "itemId": id}
 		var unit history.Trashed
 		_ = json.Unmarshal(e.run(history.CmdTrashItem, p), &unit)
+		// The list is newest first: let the wall clock move on so two units
+		// never share a timestamp (Windows' clock ticks coarsely).
+		for at := time.Now().Round(0); !time.Now().Round(0).After(at); {
+			time.Sleep(time.Millisecond)
+		}
 		p["trashUnitId"], p["workspaceId"] = unit.TrashUnitID, ws.ID
 		return p
 	}

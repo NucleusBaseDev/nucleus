@@ -465,14 +465,14 @@ func lockDataDir(dir string) (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := tryLock(f, true); err != nil {
 		_ = f.Close()
 		return nil, fmt.Errorf("%s is held by %s", path, lockHolder(path))
 	}
 	_ = f.Truncate(0)
 	_, _ = f.WriteString(strconv.Itoa(os.Getpid()) + "\n")
 	return func() {
-		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		unlockFile(f)
 		_ = f.Close()
 	}, nil
 }
@@ -515,8 +515,8 @@ func checkOwner(dataDir string) error {
 	if err != nil {
 		return fmt.Errorf("backup: %w", err)
 	}
-	if sys, ok := st.Sys().(*syscall.Stat_t); ok && int(sys.Uid) != os.Getuid() {
-		return fmt.Errorf("backup: run as the owner of %s (uid %d), for example with sudo -u nucleus", dataDir, sys.Uid)
+	if uid, ok := fileOwner(st); ok && int(uid) != os.Getuid() {
+		return fmt.Errorf("backup: run as the owner of %s (uid %d), for example with sudo -u nucleus", dataDir, uid)
 	}
 	return nil
 }
@@ -593,10 +593,10 @@ func lockHeld(dir string) (bool, string) {
 		return false, ""
 	}
 	defer f.Close()
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); err != nil {
+	if err := tryLock(f, false); err != nil {
 		return true, lockHolder(path)
 	}
-	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	unlockFile(f)
 	return false, ""
 }
 

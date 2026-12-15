@@ -4,8 +4,8 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, readFileSync, readdirSync, rmSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { nucleusBin as bin } from '../playwright.config.ts'
 
-const bin = fileURLToPath(new URL('../../bin/nucleus', import.meta.url))
 const root = fileURLToPath(new URL('../../test-results/fresh/', import.meta.url))
 
 export type Fresh = {
@@ -60,6 +60,17 @@ async function start(env: Record<string, string>): Promise<{ fresh: Fresh; proc:
 }
 
 /**
+ * Stops the server and waits for it to exit, so its data dir can be removed:
+ * Windows refuses to delete files a running process still holds open.
+ */
+async function stop(proc: ChildProcess) {
+  if (proc.exitCode !== null || proc.signalCode !== null) return
+  const exited = new Promise((resolve) => proc.once('exit', resolve))
+  proc.kill()
+  await exited
+}
+
+/**
  * `fresh`: a first start (setup token printed); `freshRoot`: root's password
  * set from the environment. Each test gets its own server, data dir and
  * in-memory rate limiter, and starts signed out.
@@ -70,14 +81,14 @@ export const test = base.extend<{ fresh: Fresh; freshRoot: Fresh }>({
   fresh: async ({}, provide) => {
     const { fresh, proc } = await start({})
     await provide(fresh)
-    proc.kill()
+    await stop(proc)
     rmSync(fresh.dataDir, { recursive: true, force: true })
   },
   // oxlint-disable-next-line no-empty-pattern -- as above.
   freshRoot: async ({}, provide) => {
     const { fresh, proc } = await start({ NUCLEUS_ROOT_PASSWORD: ROOT_PASSWORD })
     await provide(fresh)
-    proc.kill()
+    await stop(proc)
     rmSync(fresh.dataDir, { recursive: true, force: true })
   },
 })

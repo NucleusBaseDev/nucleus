@@ -1,3 +1,8 @@
+//go:build !windows
+
+// The local control socket (unlock-signin) trusts Unix file ownership and
+// peer credentials; control_windows.go reports it unsupported on Windows.
+
 package main
 
 import (

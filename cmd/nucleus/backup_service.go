@@ -160,12 +160,7 @@ func (b *backupService) writeS3(cfg httpadapter.BackupS3Input) error {
 	if err := os.Rename(f.Name(), filepath.Join(dir, s3SettingsFilename)); err != nil {
 		return err
 	}
-	parent, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	defer parent.Close()
-	return parent.Sync()
+	return syncDir(dir)
 }
 
 func (b *backupService) Start(destination string) (httpadapter.BackupStatus, error) {

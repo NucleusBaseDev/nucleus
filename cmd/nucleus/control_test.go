@@ -1,3 +1,8 @@
+//go:build !windows
+
+// These tests exercise the Unix control socket (control.go) and start a real
+// serve with SIGTERM under /tmp; control_windows_test.go covers Windows.
+
 package main
 
 import (

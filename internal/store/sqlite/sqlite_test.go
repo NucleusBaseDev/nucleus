@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -340,7 +341,11 @@ func TestDispatchOnInstanceFile(t *testing.T) {
 }
 
 func TestDataDirWithURIChars(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "a?b#c %d")
+	name := "a?b#c %d"
+	if runtime.GOOS == "windows" {
+		name = "a#c %d" // Windows file names cannot contain '?'
+	}
+	dir := filepath.Join(t.TempDir(), name)
 	m, err := Open(context.Background(), dir, Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -356,6 +361,24 @@ func TestDataDirWithURIChars(t *testing.T) {
 		return nil
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestFileURI(t *testing.T) {
+	cases := map[string]string{
+		"/var/lib/nucleus/org.db": "file:///var/lib/nucleus/org.db",
+		"/d/a?b#c %d/org.db":      "file:///d/a%3Fb%23c%20%25d/org.db",
+	}
+	if runtime.GOOS == "windows" {
+		cases = map[string]string{
+			`C:\Users\dev\data\org.db`: "file:///C:/Users/dev/data/org.db",
+			`C:\d\a#c %d\org.db`:       "file:///C:/d/a%23c%20%25d/org.db",
+		}
+	}
+	for in, want := range cases {
+		if got := fileURI(in); got != want {
+			t.Errorf("fileURI(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

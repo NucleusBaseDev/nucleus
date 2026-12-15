@@ -428,18 +428,6 @@ func (c ctxReader) Read(p []byte) (int, error) {
 	return c.r.Read(p)
 }
 
-func syncDir(dir string) error {
-	d, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	err = d.Sync()
-	if cerr := d.Close(); err == nil {
-		err = cerr
-	}
-	return err
-}
-
 // ---- cleanup job (AD-20, AD-25) ---------------------------------------------------
 
 func collectRefs(into map[string]bool, b []byte) {

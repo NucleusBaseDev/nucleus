@@ -7,10 +7,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -235,6 +235,9 @@ func mustBackup(t *testing.T, dataDir, out string) string {
 
 func checkModes(t *testing.T, root string) {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		return // Windows has no Unix permission bits to check
+	}
 	_ = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
 			t.Fatal(err)
@@ -263,7 +266,7 @@ func TestBackupAndRestoreRoundTrip(t *testing.T) {
 	if _, err := time.Parse(SetNameLayout, filepath.Base(set)); err != nil {
 		t.Fatalf("set name %q: %v", filepath.Base(set), err)
 	}
-	if st, _ := os.Stat(set); st.Mode().Perm() != 0o700 {
+	if st, _ := os.Stat(set); runtime.GOOS != "windows" && st.Mode().Perm() != 0o700 {
 		t.Fatalf("set mode %v", st.Mode().Perm())
 	}
 	checkModes(t, set)
@@ -440,6 +443,9 @@ func entriesOf(t *testing.T, dir string) []string {
 }
 
 func TestBackupFailureLeavesNoPartialSet(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no read-only folder permission bits: chmod 0500 leaves it writable")
+	}
 	e := newBackupEnv(t)
 	o := e.createOrg("Acme")
 
@@ -661,7 +667,7 @@ func TestRestoreRefusals(t *testing.T) {
 }
 
 func openWritable(p string) (*sql.DB, error) {
-	return sql.Open("sqlite", (&url.URL{Scheme: "file", Path: p}).String())
+	return sql.Open("sqlite", fileURI(p))
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }

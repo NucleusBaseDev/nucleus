@@ -1,3 +1,14 @@
-# The VM runs these with bash, which needs LF line endings.
-tools/dev/remote/*.sh text eol=lf
-scripts/dev.sh text eol=lf
+# Every text file is checked out with LF line endings on every platform,
+# whatever core.autocrlf says: gofmt, go mod tidy -diff and the VM's bash
+# all need LF, and a Windows checkout must pass the same gates.
+* text=auto eol=lf
+
+# Binary files are never converted.
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+
+# Test inputs whose bytes matter (CRLF on purpose) are left as they are.
+testdata/corpus/agent/crlf.md -text

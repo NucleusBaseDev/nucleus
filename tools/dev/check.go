@@ -128,9 +128,55 @@ func gateTasks(goos string) map[string][]task {
 			deps,
 			{label: bin + " exists", run: needBinary(bin)},
 			command("web", "npx", "playwright", "install", "chromium", "firefox", "webkit"),
-			e2eTask("--retries=1"),
+			e2eTask(slices.Concat([]string{"--retries=1"}, workerArgs(goos), projectArgs(defaultProjects(goos)))...),
 		},
 	}
+}
+
+// defaultProjects is which Playwright projects run when none is named: all
+// of them (nil), except on Windows. Playwright's WebKit there is its own
+// Windows port, not Safari: it reports SameSite cookies as None, has no
+// scrollbar-color, and times out under the full parallel run (BEN-77).
+// CI runs WebKit on Linux; `dev e2e --project webkit` still runs it here.
+func defaultProjects(goos string) []string {
+	if goos == "windows" {
+		return []string{"desktop", "phone-touch", "firefox"}
+	}
+	return nil
+}
+
+// projectsNote says which Playwright projects e2e leaves out on this
+// platform, when it runs; empty when it runs them all.
+func projectsNote(goos string, gates []string) string {
+	p := defaultProjects(goos)
+	if p == nil || !slices.Contains(gates, "e2e") {
+		return ""
+	}
+	return "e2e on " + goos + ": " + strings.Join(p, ", ") + " (WebKit runs in CI; dev e2e --project webkit runs it here)"
+}
+
+// windowsWorkers caps Playwright on Windows. Its default (half the logical
+// cores) runs a dozen browsers against one server on a large machine, and
+// Firefox then misses its timeouts (BEN-77). Every test still runs.
+const windowsWorkers = 6
+
+// workerArgs is the Playwright --workers flag for the platform, if any.
+func workerArgs(goos string) []string {
+	if goos == "windows" {
+		return []string{fmt.Sprintf("--workers=%d", windowsWorkers)}
+	}
+	return nil
+}
+
+// projectArgs turns project names into Playwright --project flags.
+func projectArgs(projects []string) []string {
+	var args []string
+	for _, p := range projects {
+		if p = strings.TrimSpace(p); p != "" {
+			args = append(args, "--project="+p)
+		}
+	}
+	return args
 }
 
 // e2ePort gives the Playwright test server a free port, so checkouts that run
@@ -247,7 +293,14 @@ func planCheck(root string, fixed bool, only, skip string, out io.Writer) ([]str
 		return nil, nil, err
 	}
 	tasks := gateTasks(runtime.GOOS)
+	// Said here so that `dev ship` says it too, not only `dev check`.
+	note := func(gates []string) {
+		if n := projectsNote(runtime.GOOS, gates); n != "" {
+			fmt.Fprintln(out, n)
+		}
+	}
 	if fixed {
+		note(gates)
 		return gates, tasks, nil
 	}
 	sel := selectGates(root)
@@ -261,6 +314,7 @@ func planCheck(root string, fixed bool, only, skip string, out io.Writer) ([]str
 	if len(narrowed) == 0 {
 		return nil, nil, usageError{fmt.Sprintf("no gates left to run: the change needs only %s, and --skip %s", strings.Join(sel.gates, ", "), skip)}
 	}
+	note(narrowed)
 	return narrowed, narrowTasks(tasks, sel.areas), nil
 }
 

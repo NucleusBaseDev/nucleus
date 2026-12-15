@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -250,6 +251,9 @@ func TestBackupAndRestoreUsage(t *testing.T) {
 // backup refuses a data folder owned by another user, so it never leaves
 // -wal/-shm files that serve could not open.
 func TestBackupRefusesOtherOwner(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows files have no uid owner to compare")
+	}
 	if os.Getuid() == 0 {
 		t.Skip("running as root: / is our own")
 	}

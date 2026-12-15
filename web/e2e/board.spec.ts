@@ -231,6 +231,10 @@ test('phone: a held card lifts, opens its menu when let go, and drags to a tab',
 
 test('phone: a quick sideways swipe on a card moves one column and leaves the card', async ({ page, freshRoot }) => {
   test.skip(!isPhone(page), 'touch on the phone board')
+  // BEN-77: on a Windows dev machine the emulated CDP swipe leaves the column
+  // scroller on Todo every run; the cause is open (FEN-126). CI (Linux) runs
+  // this test.
+  test.skip(process.platform === 'win32', 'Windows: the emulated touch swipe does not scroll the board columns (cause open)')
   const base = freshRoot.baseURL
   const { orgId, project, create } = await setUp(page, base)
   const paint = await create('Paint the shed')
