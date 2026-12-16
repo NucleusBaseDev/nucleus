@@ -403,7 +403,9 @@ export class KbData {
         }
         // The server's ids plus what queued commands add (creates not yet confirmed).
         this.qc.setQueryData(kbKeys.tree(orgId, wsId), ids)
-        this.queue.reapply((e) => e.orgId === orgId)
+        // Not a page in conflict: re-running it would rebuild its stale notice
+        // and lose a failed or finished "keep as version" (FEN-133).
+        this.queue.reapply((e) => e.orgId === orgId && e.name !== 'kb.UpdatePageContent')
         return this.qc.getQueryData<TreeIds>(kbKeys.tree(orgId, wsId)) ?? ids
       },
       staleTime: 30_000,

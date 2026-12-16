@@ -991,6 +991,38 @@ describe('command queue', () => {
     expect((await s.outbox.conflicts()).map((c) => c.pageId)).toEqual(['p1'])
   })
 
+  // FEN-133: a read of the tree or a list re-ran the conflicted write, which
+  // rebuilt its stale notice and lost the failed or finished keep-as-version,
+  // so Retry stuck on a disabled "Saving…".
+  it.each(['page', 'issue'] as const)('keeps the failed keep-as-version of a %s when a tree or list read replays the queue', async (kind) => {
+    const s = setup()
+    await s.kb.start('u')
+    if (kind === 'page') seedPage(s, 'item', 'P', 2)
+    if (kind === 'page') s.kb.updateContent(ORG, 'item', doc('mine'))
+    else s.kb.issues.updateDescription(ORG, 'item', doc('mine'))
+    await tick()
+    s.calls[0].reject(new ApiError(409, 'stale_revision', 'stale', { contentRevision: 3, content: doc('theirs') }))
+    await tick()
+    expect(s.calls[1].name).toBe('history.KeepAsVersion')
+    s.calls[1].reject(new ApiError(404, 'not_found', 'gone'))
+    await tick()
+    const data = kind === 'page' ? s.kb : s.kb.issues
+    expect(data.staleOf('item')).toMatchObject({ keepFailed: true, local: doc('mine') })
+
+    if (kind === 'page') {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ workspaceId: WS, homeFolderId: HOME, folders: [home], pages: [] }), { status: 200 })))
+      try {
+        await s.qc.fetchQuery({ ...s.kb.treeQuery(ORG, WS), staleTime: 0 })
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    } else {
+      s.kb.issues.applyToday(ORG, [])
+    }
+    await tick()
+    expect(data.staleOf('item')).toMatchObject({ keepFailed: true, local: doc('mine') })
+  })
+
   it('turns a replayed content write found stale at startup into KeepAsVersion', async () => {
     const outbox = new MemoryOutbox()
     const a = setup(outbox)

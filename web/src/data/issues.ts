@@ -357,7 +357,7 @@ export class IssuesData {
       this.setProject(orgId, { ...project, statuses })
       this.setIssue(orgId, issue)
     }
-    this.queue.reapply((e) => e.orgId === orgId && e.name.startsWith('issues.'))
+    this.reapplyOrg(orgId)
   }
   private setProject(orgId: string, row: ProjectRow) {
     const cur = this.project(orgId, row.id)
@@ -380,6 +380,14 @@ export class IssuesData {
   }
   private reapplyFor(target: string) {
     this.queue.reapply((e) => e.target === target)
+  }
+  /**
+   * After a list or project read, put back what queued commands changed. A
+   * description in conflict is left alone: re-running it would rebuild its
+   * stale notice and lose a failed or finished "keep as version" (FEN-133).
+   */
+  private reapplyOrg(orgId: string) {
+    this.queue.reapply((e) => e.orgId === orgId && e.name.startsWith('issues.') && e.name !== 'issues.UpdateDescription')
   }
 
   // ---- queries ----------------------------------------------------------------
@@ -455,7 +463,7 @@ export class IssuesData {
         for (const id of current?.ids ?? []) if (!beforeIds.has(id) || optimistic.has(id)) ids.unshift(id)
         this.qc.setQueryData<IdList>(issuesKeys.issueList(orgId, projectId), { ids: [...new Set(ids)], nextCursor, loaded: true, pagesLoaded, groups })
         this.notify()
-        this.queue.reapply((e) => e.orgId === orgId && e.name.startsWith('issues.'))
+        this.reapplyOrg(orgId)
         return this.qc.getQueryData<IdList>(issuesKeys.issueList(orgId, projectId)) ?? { ids }
       },
       staleTime: (query) => query.state.data?.loaded === false ? 0 : 30_000,
@@ -490,7 +498,7 @@ export class IssuesData {
         const out: IdList = { ids: [...new Set(ids)], nextCursor, loaded: true, pagesLoaded, groups }
         this.qc.setQueryData<IdList>(key, out)
         this.notify()
-        this.queue.reapply((e) => e.orgId === orgId && e.name.startsWith('issues.'))
+        this.reapplyOrg(orgId)
         return out
       },
       staleTime: 30_000,
@@ -522,7 +530,7 @@ export class IssuesData {
       this.setProject(orgId, { ...page.project, statuses: page.statuses, types: page.types, labels: page.labels, members: page.members, attributes: page.attributes })
       for (const i of page.issues) this.setIssue(orgId, { ...i })
       this.qc.setQueryData<IdList>(key, { ...current, ids: [...new Set([...current.ids, ...page.issues.map((i) => i.id)])], nextCursor: page.nextCursor, pagesLoaded: (current.pagesLoaded ?? 1) + 1, loadingMore: false, groups: page.groups ?? current.groups })
-      this.queue.reapply((e) => e.orgId === orgId && e.name.startsWith('issues.'))
+      this.reapplyOrg(orgId)
     } catch {
       const current = this.qc.getQueryData<IdList>(key)
       if (current?.nextCursor === cursor) this.qc.setQueryData<IdList>(key, { ...current, loadingMore: false, loadError: 'More issues could not be loaded.' })
