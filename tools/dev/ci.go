@@ -32,6 +32,7 @@ func (j ciJob) minutes() int {
 
 type ciRun struct {
 	ID         int64   `json:"databaseId"`
+	Attempt    int     `json:"attempt"`
 	Status     string  `json:"status"`
 	Conclusion string  `json:"conclusion"`
 	Jobs       []ciJob `json:"jobs"`
@@ -81,26 +82,109 @@ func cmdCI(args []string, out io.Writer) error {
 		if !*wait {
 			return nil
 		}
-		time.Sleep(max(*every, time.Second)) // let the run leave "completed"
+		sleep(max(*every, time.Second)) // let the run leave "completed"
 		run.Status = "requested"
 	}
-	for misses := 0; *wait && run.Status != "completed"; {
-		if time.Now().After(deadline) {
-			return fmt.Errorf("run %d still %s after %s", run.ID, run.Status, *timeout)
+	if *wait {
+		if run, err = awaitRun(root, run, 0, deadline, *every, *timeout); err != nil {
+			return err
 		}
-		time.Sleep(max(*every, time.Second))
+	}
+	return reportRun(root, run, out)
+}
+
+// sleep is time.Sleep; tests replace it.
+var sleep = time.Sleep
+
+// awaitRun polls run until it completes. GitHub's API answers 502 now and
+// then; only a run of errors ends the wait.
+// A rerun is waited for until its attempt is at least minAttempt, since GitHub
+// may still show the old attempt as completed for a moment.
+func awaitRun(root string, run ciRun, minAttempt int, deadline time.Time, every, timeout time.Duration) (ciRun, error) {
+	for misses := 0; run.Status != "completed" || run.Attempt < minAttempt; {
+		if time.Now().After(deadline) {
+			return run, fmt.Errorf("run %d still %s after %s", run.ID, run.Status, timeout)
+		}
+		sleep(max(every, time.Second))
 		next, err := viewRun(root, run.ID)
 		if err != nil {
-			// GitHub's API answers 502 now and then; only a run of
-			// errors ends the wait.
 			if misses++; misses == 5 {
-				return err
+				return run, err
 			}
 			continue
 		}
 		run, misses = next, 0
 	}
-	return reportRun(root, run, out)
+	return run, nil
+}
+
+// errCIFailed is a CI run that failed (exit 4); errCIStuck is a job still
+// stuck after its one rerun (exit 5).
+var (
+	errCIFailed = errors.New("CI failed")
+	errCIStuck  = errors.New("CI job stuck")
+)
+
+// isStuck is the rule for a stuck runner: a job that was cancelled or timed
+// out, in a workflow whose last green run on main finished it (so it has a
+// usual time). dev ci says "likely a stuck runner" for exactly these.
+func isStuck(j ciJob, usual map[string]int) bool {
+	if j.Conclusion != "cancelled" && j.Conclusion != "timed_out" {
+		return false
+	}
+	_, seen := usual[j.Name]
+	return seen
+}
+
+// waitForCI waits for the CI run of sha and returns it when it is green. A
+// run whose only failures are stuck jobs is rerun once (failed jobs only);
+// any other failure, or a job stuck again, ends it with errCIFailed or
+// errCIStuck after printing what failed. The run found is printed only on a
+// failure: the caller says what a success looks like.
+func waitForCI(root, sha string, every, timeout time.Duration, out io.Writer) (ciRun, error) {
+	deadline := time.Now().Add(timeout)
+	run, err := findRun(root, sha, true, deadline, every)
+	if err != nil {
+		return run, err
+	}
+	minAttempt := 0
+	for rerun := false; ; rerun = true {
+		if run, err = awaitRun(root, run, minAttempt, deadline, every, timeout); err != nil {
+			return run, err
+		}
+		if run.Conclusion == "success" {
+			return run, nil
+		}
+		usual := map[string]int{}
+		if needsUsual(run) {
+			usual = usualMinutes(root)
+		}
+		stuck, real := 0, 0
+		for _, j := range run.Jobs {
+			switch {
+			case j.Conclusion == "success" || j.Conclusion == "skipped" || j.Status != "completed":
+			case isStuck(j, usual):
+				stuck++
+			default:
+				real++
+			}
+		}
+		if real > 0 || stuck == 0 {
+			_ = reportRun(root, run, out)
+			return run, fmt.Errorf("%w: run %d", errCIFailed, run.ID)
+		}
+		if rerun {
+			_ = reportRun(root, run, out)
+			return run, fmt.Errorf("%w after a rerun: run %d", errCIStuck, run.ID)
+		}
+		fmt.Fprintf(out, "==> run %d has a stuck job; rerunning the failed jobs once\n", run.ID)
+		if _, err := gh(root, "run", "rerun", strconv.FormatInt(run.ID, 10), "--failed"); err != nil {
+			return run, err
+		}
+		minAttempt = run.Attempt + 1
+		sleep(max(every, time.Second)) // let the run leave "completed"
+		run.Status = "requested"
+	}
 }
 
 // errNoRun is findRun's answer when GitHub has no CI run for the commit,
@@ -123,12 +207,12 @@ func findRun(root, sha string, wait bool, deadline time.Time, every time.Duratio
 		if !wait || time.Now().After(deadline) {
 			return ciRun{}, fmt.Errorf("%w for %s yet (pushed?)", errNoRun, sha[:7])
 		}
-		time.Sleep(max(every, time.Second))
+		sleep(max(every, time.Second))
 	}
 }
 
 func viewRun(root string, id int64) (ciRun, error) {
-	raw, err := gh(root, "run", "view", strconv.FormatInt(id, 10), "--json", "databaseId,status,conclusion,jobs")
+	raw, err := gh(root, "run", "view", strconv.FormatInt(id, 10), "--json", "databaseId,attempt,status,conclusion,jobs")
 	if err != nil {
 		return ciRun{}, err
 	}
@@ -209,8 +293,8 @@ func describeRun(run ciRun, usual map[string]int, logs map[int64][]string) []str
 			lines = append(lines, fmt.Sprintf("  … %s: %s", j.Name, j.Status))
 		default:
 			line := fmt.Sprintf("  ✗ %s: %s after %dm", j.Name, j.Conclusion, j.minutes())
-			if u, seen := usual[j.Name]; seen && (j.Conclusion == "cancelled" || j.Conclusion == "timed_out") {
-				line += fmt.Sprintf(" (usually %dm: likely a stuck runner; dev ci --rerun-failed)", u)
+			if isStuck(j, usual) {
+				line += fmt.Sprintf(" (usually %dm: likely a stuck runner; dev ci --rerun-failed)", usual[j.Name])
 			}
 			lines = append(lines, line)
 			for _, l := range logs[j.ID] {

@@ -158,11 +158,12 @@ Always:
 3. `scripts/dev.sh check`, once. Its first line says which gates the change
    needs and why (docs only: the sync check; the dev tool only: Go lint and
    tests; anything else, or `origin/main` without green CI: every gate). Don't
-   add `--all` or `--only` unless the owner asks. Then it prints one line per
-   gate with counts, and for a failing gate only its failures. Don't read the
+   add `--all` or `--only` unless the owner asks. A pass prints one line
+   (`check: ok (gates: …)`). A failing gate prints its list of failures and the
+   first failure in full, so most fixes need no further call. Don't read the
    gate logs whole:
-   - `scripts/dev.sh log <gate>` lists the failures; `--failure N` prints
-     one in full.
+   - `scripts/dev.sh log <gate>` is needed only beyond the first failure: it
+     lists them, and `--failure N` prints one in full.
    - Rerun just what failed with `scripts/dev.sh e2e --failed`, or one test
      with `scripts/dev.sh e2e web/e2e/<spec>:<line> --project <p> --repeat 5`.
    - A failure whose cause isn't obvious from that output: brief
@@ -186,7 +187,9 @@ Always:
 
 ## 7. Ship
 
-1. One commit for the batch:
+1. One call does the rest: `scripts/dev.sh ship -m "<message>"` (solo) or
+   `scripts/dev.sh ship -m "<message>" --pr --footer "<attribution>"`
+   (parallel). The message is one commit for the batch:
 
    ```
    KEY-1, KEY-2: short summary
@@ -197,16 +200,26 @@ Always:
    ```
 
    The attribution line (`Claude:<machine>`) replaces `Co-Authored-By`.
-   Never write it with `@`.
-2. `scripts/dev.sh ship` (solo) or
-   `scripts/dev.sh ship --pr --footer "<attribution>"` (parallel).
-   - Exit 3 on a rebase conflict: nothing was changed. Ask the owner.
-   - Exit 1: a gate failed after the rebase; fix and ship again.
-3. `scripts/dev.sh ci --wait` reports the CI run for the pushed commit. A
-   job cancelled far beyond its usual time is a stuck runner:
-   `scripts/dev.sh ci --rerun-failed --wait`. A real failure: fix it in a
-   follow-up commit, as part of this batch (`nucleus-triage` if the cause
-   isn't clear).
+   Never write it with `@`. Without both the keys and the attribution line,
+   ship stops with nothing changed.
+2. Ship commits everything, rebases on `origin/main`, runs the gates (it
+   skips them, and says so, when this exact code passed `dev check` and the
+   rebase brought in nothing), pushes (or opens the pull request), waits for
+   CI, and reruns a stuck job once. It prints one line when it is done
+   (`shipped <sha> on main, CI green (run <n>)`, or the PR URL) and only what
+   needs fixing when it isn't. Act on the exit code:
+
+   | Exit | Meaning | Do |
+   | --- | --- | --- |
+   | 0 | Shipped, CI green | Close (step 8) |
+   | 1 | A gate failed after the rebase; the commit is kept, nothing pushed | Fix, `git add -A && git commit --amend --no-edit` (one commit per batch), then `dev ship --wait` |
+   | 3 | Stopped, nothing changed: rebase conflict, dirty tree or bad message | Ask the owner for a conflict; fix the message |
+   | 4 | CI failed on the pushed commit | Fix in a follow-up commit, as part of this batch (`nucleus-triage` if the cause isn't clear), and `dev ship -m` again |
+   | 5 | A CI job still stuck after the rerun | Tell the owner |
+   | 1, "pushed, but CI could not be waited for" | Already pushed (a timeout, no run found, API errors) | `scripts/dev.sh ci --wait`; never ship again |
+
+3. Without `-m`, `dev ship` pushes a commit you made yourself and doesn't
+   wait; `--wait` waits for CI, and `scripts/dev.sh ci --wait` reports the run.
 4. Parallel mode only: once CI is green, ask the owner to approve the
    merge. With approval, `scripts/dev.sh merge <n>`: it refuses unless CI is
    green, rebase-merges as the repo's GitHub account, and lists the open

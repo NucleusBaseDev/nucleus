@@ -402,10 +402,11 @@ It then builds that commit in a temporary clean `git worktree` under
 `nucleus/deploy/` in the user cache folder, so uncommitted work and other
 branches never reach production and the version has no `-dirty`; the
 worktree is removed afterwards, also on failure or Ctrl-C. The web app is
-built once per commit: `dev check`'s build gate on a clean tree, and the
-deploy's own web build, keep the result under `nucleus/web-build/` in the user
-cache folder (or `NUCLEUS_WEB_CACHE_DIR`; the 3 newest commits), and a deploy
-of that exact commit prints `reusing web build from <commit>` and skips
+built once per commit: `dev check`'s build gate (kept for the tree hash of the
+code, and also for HEAD when the tree is clean), `dev ship` (which promotes the
+tree's build to the commit when it skips its gates) and the deploy's own web
+build keep the result under `nucleus/web-build/` in the user cache folder (or
+`NUCLEUS_WEB_CACHE_DIR`; the 6 newest), and a deploy of that exact commit prints `reusing web build from <commit>` and skips
 `npm ci` and the web build. The last lines give the deployed version, the
 previous one, the backup set and the CI run.
 
@@ -652,12 +653,12 @@ files: clone again to get LF.
 
 | Command | Does |
 |---|---|
-| `dev check [--all] [--only …] [--skip …]` | The gates the change against `origin/main` needs, in order (lint, unit, build, e2e): only the skills and roles sync check for docs (`*.md` outside the code, `.agents/`, `.claude/`, `.codex/`), Go lint and `go test` for the dev tool (not its gate-running files), and every gate for anything else or when CI on `origin/main` didn't succeed; the first line says which and why, and `--all` runs every gate. One PASS/FAIL line each with counts, and only the failures; a test that passes on retry is a warning, and its failed attempt's error, trace and screenshots are kept for 14 days (at most 50 sets) under `nucleus/flaky/` in the user cache folder, or `NUCLEUS_FLAKY_DIR` |
+| `dev check [--all] [--only …] [--skip …]` | The gates the change against `origin/main` needs, in order (lint, unit, build, e2e): only the skills and roles sync check for docs (`*.md` outside the code, `.agents/`, `.claude/`, `.codex/`), Go lint and `go test` for the dev tool (not its gate-running files), and every gate for anything else or when CI on `origin/main` didn't succeed; the first line says which and why, and `--all` runs every gate. A pass is one line, `check: ok (gates: …)` (counts with `-v`); a failing gate lists its failures and prints the first in full (capped; `dev log` has the rest); a test that passes on retry is a warning, and its failed attempt's error, trace and screenshots are kept for 14 days (at most 50 sets) under `nucleus/flaky/` in the user cache folder, or `NUCLEUS_FLAKY_DIR`. When every gate passes, it records the tree hash of the code it tested (tracked and untracked files) and the gates, in the same cache folder as the web build, for `dev ship` |
 | `dev e2e [spec[:line]] [--project …] [--repeat N] [--failed]` | Some browser tests, with the same summary. Each run picks a free port; set `NUCLEUS_E2E_PORT` to choose one |
 | `dev log <gate> [--failure N]` | The last run's failures of a gate, or one in full (a Go package that didn't build shows the build error), then its flaky tests with their kept evidence |
 | `dev ci [--wait] [--rerun-failed]` | The CI run for HEAD: one line, plus the jobs that didn't pass |
 | `dev shots [--screens …] [--themes …] [--viewports …]` | Design-pass screenshots of seeded demo screens, into `test-results/dev/shots/`: home, list, issue, page, activity, activity-panel, and the settings screens users, members, password, tokens, accessibility (users and members also as a non-root admin, `-admin`) |
-| `dev ship [--pr] [--all]` | Rebase on `origin/main`, `dev check` (the gates the change needs, or `--all`), then push to `main` or open a pull request; stops on a conflict with nothing changed |
+| `dev ship [-m MESSAGE] [--pr] [--wait] [--all]` | Rebase on `origin/main`, run the gates the change needs (or `--all`), then push to `main` or open a pull request; stops on a conflict with nothing changed. It skips the gates (`skipping gates: <tree> passed dev check at <time>`) when the commit's tree is the one `dev check` passed, the rebase brought in nothing, and the gates that passed include every gate the change needs; otherwise it says `==> checking` and why. With `-m` (issue keys first, an attribution line last, else it stops with nothing changed) it first commits all changes, and after the push waits for CI on the pushed commit; a job cancelled or timed out far beyond its usual time (a stuck runner, as `dev ci` reports) is rerun once. `--wait` waits for CI without `-m`; `--pr` stops after CI (merging needs the owner). Success is one line: `shipped <sha> on main, CI green (run <n>)`. Exit codes: 1 a gate failed (the commit is kept, nothing pushed), or CI could not be waited for after the push (the message says so; `dev ci --wait` reports it), 3 stopped with nothing changed (a rebase conflict, a dirty tree, a bad message), 4 CI failed, 5 a job still stuck after the rerun |
 | `dev merge <n>` | Rebase-merge an approved pull request as `NUCLEUS_GH_USER`, only when its CI is green; lists the open pull requests that share files with it |
 | `dev parallel --me <claimant> [--claims FILE] [--stale-days N]` | Whether another agent is working (other claims, worktrees, branches with recent work not on main); merged branches, and branches with no commit for 2 days, are listed as notes |
 | `dev deploy [--ref …] [--no-ci] [--force] [--plan]` | Deploy a commit on `origin/main` (default its tip) whose CI succeeded: print the plan (running version, commits, issue keys, CI run), build it in a clean temporary worktree (reusing a kept web build for that commit), then backup, upload, install, health check; rolls back on failure |
@@ -674,7 +675,7 @@ else `nucleus/dev.env` in the user configuration folder
 (`~/Library/Application Support` on macOS, `~/.config` on Linux,
 `%AppData%` on Windows). `NUCLEUS_SSH_OPTS` is split on spaces; give a port
 as `-o Port=N`. Exit codes: 0 done, 1 failed, 2 bad usage, 3 stopped with
-nothing changed.
+nothing changed, 4 CI failed, 5 a CI job still stuck after its rerun (`dev ship`).
 
 ## Architecture in one paragraph
 
