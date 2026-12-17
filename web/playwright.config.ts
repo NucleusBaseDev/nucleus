@@ -6,12 +6,15 @@ import { fileURLToPath } from 'node:url'
 // (AD-26), and again in Firefox and WebKit.
 const port = Number(process.env.NUCLEUS_E2E_PORT ?? 7071)
 const baseURL = `http://127.0.0.1:${port}`
-const dataDir = process.env.NUCLEUS_E2E_DATA_DIR ?? '../test-results/e2e-data'
+// The dev tool gives each run its own folder (AIO-22), so two runs from one
+// checkout never clear or rewrite each other's traces, data or session.
+const out = process.env.NUCLEUS_E2E_OUT ?? '../test-results'
+const dataDir = process.env.NUCLEUS_E2E_DATA_DIR ?? `${out}/e2e-data`
 // The shared server starts with root's password from the environment; specs
 // that need a first start (setup token) or their own rate limiter start a
 // fresh server (e2e/fresh-server.ts).
 export const E2E_ROOT_PASSWORD = 'e2e-root-password'
-const authState = '../test-results/e2e-auth.json'
+const authState = `${out}/e2e-auth.json`
 // The binary from the build gate (bin/nucleus.exe on Windows), as an
 // absolute native path so cmd.exe and sh both run it.
 export const nucleusBin = fileURLToPath(
@@ -22,8 +25,14 @@ const clearData = `node -e "require('node:fs').rmSync(process.argv[1], { recursi
 
 export default defineConfig({
   testDir: './e2e',
-  outputDir: '../test-results/playwright',
-  reporter: [['list'], ['html', { outputFolder: '../playwright-report', open: 'never' }]],
+  outputDir: `${out}/playwright`,
+  // The JSON report is what dev ci reads a failed CI run from (AIO-18); the
+  // dev tool's own runs pass --reporter=json instead.
+  reporter: [
+    ['list'],
+    ['html', { outputFolder: '../playwright-report', open: 'never' }],
+    ['json', { outputFile: `${out}/e2e.json` }],
+  ],
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   // Signed in as root on the shared server (e2e/global-setup.ts).

@@ -1,0 +1,68 @@
+{
+  "config": {
+    "rootDir": "/home/runner/work/nucleus/nucleus/web/e2e",
+    "version": "1.65.1"
+  },
+  "suites": [
+    {
+      "title": "trash.spec.ts",
+      "file": "trash.spec.ts",
+      "line": 0,
+      "specs": [
+        {
+          "title": "opens the trash",
+          "file": "trash.spec.ts",
+          "line": 12,
+          "tests": [
+            {
+              "projectName": "desktop",
+              "status": "expected",
+              "results": [{ "status": "passed", "startTime": "2026-12-12T10:10:01.000Z", "duration": 900, "attachments": [] }]
+            }
+          ]
+        },
+        {
+          "title": "restores an item",
+          "file": "trash.spec.ts",
+          "line": 62,
+          "tests": [
+            {
+              "projectName": "desktop",
+              "status": "unexpected",
+              "results": [
+                {
+                  "status": "failed",
+                  "startTime": "2026-12-12T10:11:00.000Z",
+                  "duration": 15400,
+                  "error": {
+                    "message": "Error: locator.click: Timeout 15000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Restore' })\n    - locator resolved to <button class=\"restore\">Restore</button>\n  - attempting click action\n    - element is not stable\n    - element was detached from the DOM, retrying\n",
+                    "stack": "Error: locator.click: Timeout 15000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Restore' })\n    - locator resolved to <button class=\"restore\">Restore</button>\n  - attempting click action\n    - element is not stable\n    - element was detached from the DOM, retrying\n\n    at /home/runner/work/nucleus/nucleus/web/e2e/trash.spec.ts:70:52"
+                  },
+                  "stdout": [],
+                  "attachments": [
+                    { "name": "error-context", "contentType": "text/markdown", "path": "/home/runner/work/nucleus/nucleus/test-results/playwright/trash-restores-an-item-desktop/error-context.md" }
+                  ]
+                },
+                {
+                  "status": "failed",
+                  "startTime": "2026-12-12T10:11:20.000Z",
+                  "duration": 15300,
+                  "error": {
+                    "message": "Error: locator.click: Timeout 15000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Restore' })\n  - attempting click action\n    - element is not stable\n    - element was detached from the DOM, retrying\n"
+                  },
+                  "stdout": [],
+                  "attachments": [
+                    { "name": "trace", "contentType": "application/zip", "path": "/home/runner/work/nucleus/nucleus/test-results/playwright/trash-restores-an-item-desktop-retry1/trace.zip" },
+                    { "name": "error-context", "contentType": "text/markdown", "path": "/home/runner/work/nucleus/nucleus/test-results/playwright/trash-restores-an-item-desktop-retry1/error-context.md" }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": { "expected": 1, "unexpected": 1, "flaky": 0, "skipped": 0 }
+}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -12,7 +13,7 @@ import (
 )
 
 func cmdShip(args []string, out io.Writer) error {
-	fs := newFlags("ship", "ship [-m MESSAGE] [--pr] [--wait] [--all] [--footer LINE] [--skip e2e] [--title T]", out)
+	fs := newFlags("ship", "ship [-m MESSAGE] [--pr] [--wait] [--all] [--footer LINE] [--skip e2e] [--title T] [--no-wait]", out)
 	message := fs.String("m", "", "commit all changes with this message first (issue keys, then the attribution line), then ship and wait for CI")
 	pr := fs.Bool("pr", false, "push the branch and open a pull request instead of pushing to main")
 	wait := fs.Bool("wait", false, "wait for CI on the pushed commit (-m always does)")
@@ -20,6 +21,7 @@ func cmdShip(args []string, out io.Writer) error {
 	skip := fs.String("skip", "", "gates to leave out of the check (only when the owner agreed)")
 	title := fs.String("title", "", "pull request title (default: the last commit's subject)")
 	footer := fs.String("footer", "", "line to end the pull request description with (each agent's attribution)")
+	noWait := fs.Bool("no-wait", false, "exit 3 instead of waiting when another full e2e run holds the machine-wide lock")
 	if err := parse(fs, args); err != nil {
 		return helpOK(err)
 	}
@@ -44,9 +46,9 @@ func cmdShip(args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		return runCheck(root, tasks, checkOptions{
+		return runCheck(root, tasks, runOptions(checkOptions{
 			gates: gates, tail: 30, logDir: filepath.Join(root, "test-results", "dev"),
-		}, out)
+		}, "dev ship", *noWait), out)
 	}
 	o := shipOptions{
 		pr: *pr, title: *title, footer: *footer, message: *message, all: *all,
@@ -222,15 +224,8 @@ func ship(root string, o shipOptions, check func() error, out io.Writer) error {
 		return err
 	}
 	fmt.Fprintln(out, "==> rebasing on origin/main")
-	if _, err := git("rebase", "--quiet", "origin/main"); err != nil {
-		conflicts, _ := git("diff", "--name-only", "--diff-filter=U")
-		if _, aerr := git("rebase", "--abort"); aerr != nil {
-			return fmt.Errorf("rebase failed and could not be aborted; run git rebase --abort: %v", aerr)
-		}
-		if conflicts == "" {
-			return fmt.Errorf("%w: rebase on origin/main failed and was aborted: %v", errStopped, err)
-		}
-		return fmt.Errorf("%w: rebase on origin/main conflicts in:\n%s\nnothing was changed", errStopped, conflicts)
+	if err := rebaseOnMain(root, git); err != nil {
+		return err
 	}
 	ahead, err := git("rev-list", "--count", "origin/main..HEAD")
 	if err != nil {
@@ -303,6 +298,47 @@ func ship(root string, o shipOptions, check func() error, out io.Writer) error {
 		fmt.Fprintf(out, "shipped %s %s, CI green (run %d)\n", short, where, run)
 	}
 	return nil
+}
+
+// rebaseOnMain rebases the current branch on the fetched origin/main. On a
+// conflict it aborts the rebase, so the checkout is as it was, and stops
+// (errStopped) naming the conflicting files.
+func rebaseOnMain(root string, git func(...string) (string, error)) error {
+	if _, err := git("rebase", "--quiet", "origin/main"); err != nil {
+		conflicts, _ := git("diff", "--name-only", "--diff-filter=U")
+		if !rebaseInProgress(root, git) {
+			// It refused to start (untracked files in the way, say): nothing changed.
+			return fmt.Errorf("%w: rebase on origin/main did not start, nothing was changed: %v", errStopped, err)
+		}
+		if _, aerr := git("rebase", "--abort"); aerr != nil {
+			return fmt.Errorf("rebase failed and could not be aborted; run git rebase --abort: %v", aerr)
+		}
+		if conflicts == "" {
+			return fmt.Errorf("%w: rebase on origin/main failed and was aborted: %v", errStopped, err)
+		}
+		return fmt.Errorf("%w: %s\n%s\nnothing was changed", errStopped, rebaseConflict, conflicts)
+	}
+	return nil
+}
+
+// rebaseConflict starts the message of a rebase that stopped on conflicts.
+const rebaseConflict = "rebase on origin/main conflicts in:"
+
+// rebaseInProgress says whether git has a rebase under way in the checkout.
+func rebaseInProgress(root string, git func(...string) (string, error)) bool {
+	for _, d := range []string{"rebase-merge", "rebase-apply"} {
+		p, err := git("rev-parse", "--git-path", d)
+		if err != nil {
+			return true // unknown: let the abort decide
+		}
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(root, p)
+		}
+		if _, err := os.Stat(p); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // pullRequest gives the URL of the branch's pull request, opening one when

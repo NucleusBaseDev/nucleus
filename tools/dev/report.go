@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 )
 
 // A summary is what a task's runner reported, reduced to what needs action:
@@ -31,14 +32,18 @@ type flakyTest struct {
 	Evidence    string   `json:"evidence"` // the folder they were copied to
 	name        string   // project, spec file and line, for the evidence folder
 	warning     int      // index of its line in summary.warnings
+	timeouts    []span   // when its attempts that timed out ran (load.go)
 }
 
 // A failure is one failing test or problem: a one-line title, a few lines
 // of detail for the check output, and the full text for `dev log`.
 type failure struct {
-	Title  string   `json:"title"`
-	Brief  []string `json:"-"`
-	Detail string   `json:"detail"`
+	Title    string   `json:"title"`
+	Brief    []string `json:"-"`
+	Detail   string   `json:"detail"`
+	timeouts []span   // when its attempts that timed out ran (load.go)
+	attempts int      // a Playwright test's attempts (0: not a Playwright test)
+	files    []string // its failed attempts' error contexts and traces (dev ci trace)
 }
 
 const briefLines = 5
@@ -81,6 +86,7 @@ func merge(fs []failure) []failure {
 		count[f.Title]++
 		if i, ok := index[f.Title]; ok {
 			out[i].Detail += "\n" + f.Detail
+			out[i].timeouts = append(out[i].timeouts, f.timeouts...)
 			continue
 		}
 		index[f.Title] = len(out)
@@ -133,8 +139,10 @@ type pwSpec struct {
 		ProjectName string `json:"projectName"`
 		Status      string `json:"status"` // expected, unexpected, flaky, skipped
 		Results     []struct {
-			Status string `json:"status"`
-			Error  *struct {
+			Status    string    `json:"status"`
+			StartTime time.Time `json:"startTime"`
+			Duration  float64   `json:"duration"` // milliseconds
+			Error     *struct {
 				Message string `json:"message"`
 				Stack   string `json:"stack"`
 			} `json:"error"`
@@ -180,6 +188,9 @@ func parsePlaywright(raw []byte, testPrefix, root string) (*summary, error) {
 							msg = res.Error.Stack
 						}
 						fmt.Fprintf(&detail, "--- attempt %d (%s)\n%s\n", i+1, res.Status, plain(msg))
+						if timeoutError.MatchString(res.Error.Message) {
+							ft.timeouts = append(ft.timeouts, attemptSpan(res.StartTime, res.Duration))
+						}
 						for _, a := range res.Attachments {
 							if a.Path != "" {
 								ft.Attachments = append(ft.Attachments, a.Path)
@@ -190,7 +201,7 @@ func parsePlaywright(raw []byte, testPrefix, root string) (*summary, error) {
 					s.flaky = append(s.flaky, ft)
 					s.warnings = append(s.warnings, "flaky (passed on retry): "+where)
 				case "unexpected":
-					f := failure{Title: where}
+					f := failure{Title: where, attempts: len(t.Results)}
 					var full strings.Builder
 					for i, res := range t.Results {
 						if res.Error == nil {
@@ -201,10 +212,16 @@ func parsePlaywright(raw []byte, testPrefix, root string) (*summary, error) {
 							msg = res.Error.Stack
 						}
 						fmt.Fprintf(&full, "--- attempt %d (%s)\n%s\n", i+1, res.Status, plain(msg))
+						if timeoutError.MatchString(res.Error.Message) {
+							f.timeouts = append(f.timeouts, attemptSpan(res.StartTime, res.Duration))
+						}
 						for _, o := range res.Stdout {
 							full.WriteString(plain(o.Text))
 						}
 						for _, a := range res.Attachments {
+							if (a.Name == "error-context" || a.Name == "trace") && a.Path != "" {
+								f.files = append(f.files, relPath(a.Path, root))
+							}
 							if a.Name == "error-context" && a.Path != "" {
 								ctx := relPath(a.Path, root)
 								fmt.Fprintf(&full, "error context: %s\n", ctx)
@@ -231,6 +248,11 @@ func parsePlaywright(raw []byte, testPrefix, root string) (*summary, error) {
 	}
 	s.failures = merge(s.failures)
 	return s, nil
+}
+
+// attemptSpan is when an attempt ran, from Playwright's start and duration.
+func attemptSpan(start time.Time, ms float64) span {
+	return span{start, start.Add(time.Duration(ms * float64(time.Millisecond)))}
 }
 
 func relPath(p, root string) string {

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -43,7 +42,10 @@ type ciRun struct {
 var gh = func(root string, args ...string) (string, error) { return output(root, "gh", args...) }
 
 func cmdCI(args []string, out io.Writer) error {
-	fs := newFlags("ci", "ci [--wait] [--rerun-failed] [--timeout 45m]", out)
+	if len(args) > 0 && (args[0] == "log" || args[0] == "trace") {
+		return cmdCIFailure(args[0], args[1:], out)
+	}
+	fs := newFlags("ci", "ci [--wait] [--rerun-failed] [--timeout 45m] | ci log [--run ID] [--failure N] | ci trace --failure N [--run ID]", out)
 	wait := fs.Bool("wait", false, "wait until the run finishes")
 	rerun := fs.Bool("rerun-failed", false, "rerun the failed jobs (then wait, with --wait)")
 	timeout := fs.Duration("timeout", 45*time.Minute, "how long --wait waits")
@@ -221,23 +223,19 @@ func viewRun(root string, id int64) (ciRun, error) {
 }
 
 // reportRun prints one line for the run and one per job that didn't
-// succeed, with the failure lines of failed jobs and, for cancelled ones,
-// how long they usually take.
+// succeed, with the failing tests of failed jobs (or, when none could be
+// read, the log lines that say what failed) and, for cancelled ones, how
+// long they usually take.
 func reportRun(root string, run ciRun, out io.Writer) error {
 	usual := map[string]int{}
 	if needsUsual(run) {
 		usual = usualMinutes(root)
 	}
-	logs := map[int64][]string{}
-	for _, j := range run.Jobs {
-		if j.Conclusion == "failure" {
-			text, err := gh(root, "run", "view", "--job", strconv.FormatInt(j.ID, 10), "--log-failed")
-			if err == nil {
-				logs[j.ID] = failureLines(text, 15)
-			}
-		}
+	reports := map[int64]jobReport{}
+	for _, r := range runFailures(root, run) {
+		reports[r.job.ID] = r
 	}
-	for _, line := range describeRun(run, usual, logs) {
+	for _, line := range describeRun(run, usual, reports) {
 		fmt.Fprintln(out, line)
 	}
 	if run.Status == "completed" && run.Conclusion != "success" {
@@ -276,16 +274,13 @@ func usualMinutes(root string) map[string]int {
 	return usual
 }
 
-func describeRun(run ciRun, usual map[string]int, logs map[int64][]string) []string {
-	state := run.Conclusion
-	if run.Status != "completed" {
-		state = run.Status
-	}
-	ok := 0
+// describeRun numbers the failing tests across the run in job name order,
+// as dev ci log and dev ci trace do.
+func describeRun(run ciRun, usual map[string]int, reports map[int64]jobReport) []string {
+	state := runState(run)
+	ok, n := 0, 0
 	var lines []string
-	jobs := append([]ciJob(nil), run.Jobs...)
-	sort.Slice(jobs, func(a, b int) bool { return jobs[a].Name < jobs[b].Name })
-	for _, j := range jobs {
+	for _, j := range sortedJobs(run.Jobs) {
 		switch {
 		case j.Conclusion == "success" || j.Conclusion == "skipped":
 			ok++
@@ -297,12 +292,23 @@ func describeRun(run ciRun, usual map[string]int, logs map[int64][]string) []str
 				line += fmt.Sprintf(" (usually %dm: likely a stuck runner; dev ci --rerun-failed)", usual[j.Name])
 			}
 			lines = append(lines, line)
-			for _, l := range logs[j.ID] {
+			r := reports[j.ID]
+			for _, f := range r.failures {
+				n++
+				lines = append(lines, fmt.Sprintf("    %d. %s", n, failureHead(f)))
+				if e := firstError(f); e != "" {
+					lines = append(lines, "       "+e)
+				}
+			}
+			for _, l := range r.lines {
 				lines = append(lines, "    | "+l)
 			}
 		}
 	}
 	head := fmt.Sprintf("ci: %s, run %d: %d of %d jobs passed", state, run.ID, ok, len(run.Jobs))
+	if n > 0 {
+		lines = append(lines, fmt.Sprintf("  in full: dev ci log --run %d --failure N; e2e traces: dev ci trace --run %d --failure N", run.ID, run.ID))
+	}
 	return append([]string{head}, lines...)
 }
 

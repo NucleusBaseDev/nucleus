@@ -149,3 +149,15 @@ jobs:
             test-results/playwright/
           if-no-files-found: ignore
           retention-days: 7
+
+      # The JSON report on its own, small (AIO-18): dev ci lists the failing
+      # tests from it without downloading the traces; dev ci trace fetches
+      # the report above.
+      - name: Upload Playwright JSON report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-json-${{ matrix.engine }}
+          path: test-results/e2e.json
+          if-no-files-found: ignore
+          retention-days: 7

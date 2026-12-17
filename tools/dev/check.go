@@ -27,6 +27,7 @@ type task struct {
 	run    func(root string, w io.Writer) error
 	report func(root string, raw []byte) (*summary, error)
 	area   string
+	lock   bool // holds the machine-wide e2e lock while it runs (gaterun.go)
 }
 
 // in sets the task's area.
@@ -52,27 +53,65 @@ func reportFile(name string, parse func(raw []byte, root string) (*summary, erro
 	}
 }
 
-// e2eTask runs Playwright with the JSON reporter and one retry, so a test
-// that passes on retry is reported flaky rather than failing the gate.
-func e2eTask(args ...string) task {
+// e2eTask runs Playwright with the JSON reporter (callers add the retry, so
+// a test that passes on retry is reported flaky rather than failing the
+// gate). A full run holds the machine-wide e2e lock while it runs (AIO-16);
+// a small one doesn't wait for it, but uses fewer workers while another run
+// holds it. Each run writes to its own folder (newRunDir, AIO-22), and the
+// load is sampled while it runs.
+func e2eTask(full bool, args ...string) task {
 	s := step{dir: "web", name: "npx", args: append([]string{"playwright", "test", "--reporter=json"}, args...)}
+	var (
+		runDir  string
+		samples []loadSample
+	)
 	return task{
 		label: s.String(),
+		lock:  full,
 		run: func(root string, w io.Writer) error {
 			port, err := e2ePort(os.Getenv, freePort)
 			if err != nil {
 				return err
 			}
-			s.env = append(port, "PLAYWRIGHT_JSON_OUTPUT_NAME="+filepath.Join(root, "test-results", "dev", "e2e.json"))
-			_ = os.Remove(filepath.Join(root, "test-results", "dev", "e2e.json"))
-			return s.exec(root, w)
+			if runDir, err = newRunDir(root, os.Getpid(), time.Now()); err != nil {
+				return err
+			}
+			crowded := false
+			if dir, err := gatesDir(); err == nil && !full {
+				if held, ok := e2eLockHolder(dir, time.Now()); ok && held.PID != os.Getpid() {
+					crowded = true
+					fmt.Fprintf(w, "e2e: a full run holds the e2e lock (%s); using fewer workers\n", held)
+				}
+			}
+			load, haveLoad := readLoad()
+			c := s
+			c.args = append(slices.Clone(s.args), fmt.Sprintf("--workers=%d", e2eWorkers(runtime.GOOS, runtime.NumCPU(), load, haveLoad, crowded)))
+			c.env = append(port,
+				"NUCLEUS_E2E_OUT="+runDir,
+				"PLAYWRIGHT_JSON_OUTPUT_NAME="+filepath.Join(runDir, "e2e.json"),
+				// --failed reruns what failed in the last run of this checkout.
+				"PLAYWRIGHT_LAST_RUN_OUTPUT_FILE="+filepath.Join(root, "test-results", "dev", "e2e-last-run.json"))
+			fmt.Fprintf(w, "e2e: %s, output in %s\n", c.args[len(c.args)-1], filepath.ToSlash(relPath(runDir, root)))
+			sampler := sampleLoad(readLoad, loadEvery)
+			err = c.exec(root, w)
+			samples = sampler.stop()
+			return err
 		},
-		report: func(root string, raw []byte) (*summary, error) {
-			s, err := reportFile("e2e.json", func(raw []byte, root string) (*summary, error) {
-				return parsePlaywright(raw, "web/e2e/", root)
-			})(root, raw)
-			if err != nil || s == nil || len(s.flaky) == 0 {
+		report: func(root string, _ []byte) (*summary, error) {
+			if runDir == "" { // the run stopped before it made its folder
+				return nil, nil
+			}
+			raw, err := os.ReadFile(filepath.Join(runDir, "e2e.json"))
+			if err != nil {
+				return nil, err
+			}
+			s, err := parsePlaywright(raw, "web/e2e/", root)
+			if err != nil || s == nil {
 				return s, err
+			}
+			markLoad(s, samples, runtime.NumCPU(), loadEvery)
+			if len(s.flaky) == 0 {
+				return s, nil
 			}
 			dir, err := evidenceDir()
 			if err == nil {
@@ -129,7 +168,7 @@ func gateTasks(goos string, out io.Writer) map[string][]task {
 			deps,
 			{label: bin + " exists", run: needBinary(bin)},
 			command("web", "npx", "playwright", "install", "chromium", "firefox", "webkit"),
-			e2eTask(slices.Concat([]string{"--retries=1"}, workerArgs(goos), projectArgs(defaultProjects(goos)))...),
+			e2eTask(true, slices.Concat([]string{"--retries=1"}, projectArgs(defaultProjects(goos)))...),
 		},
 	}
 }
@@ -156,18 +195,11 @@ func projectsNote(goos string, gates []string) string {
 	return "e2e on " + goos + ": " + strings.Join(p, ", ") + " (WebKit runs in CI; dev e2e --project webkit runs it here)"
 }
 
-// windowsWorkers caps Playwright on Windows. Its default (half the logical
-// cores) runs a dozen browsers against one server on a large machine, and
-// Firefox then misses its timeouts (BEN-77). Every test still runs.
+// windowsWorkers caps Playwright on Windows (e2eWorkers). Its default (half
+// the logical cores) runs a dozen browsers against one server on a large
+// machine, and Firefox then misses its timeouts (BEN-77). Every test still
+// runs.
 const windowsWorkers = 6
-
-// workerArgs is the Playwright --workers flag for the platform, if any.
-func workerArgs(goos string) []string {
-	if goos == "windows" {
-		return []string{fmt.Sprintf("--workers=%d", windowsWorkers)}
-	}
-	return nil
-}
 
 // projectArgs turns project names into Playwright --project flags.
 func projectArgs(projects []string) []string {
@@ -269,10 +301,17 @@ type checkOptions struct {
 	tail    int
 	verbose bool
 	logDir  string
+	// lockDir holds the gate-run files and the e2e lock (gaterun.go); empty:
+	// neither. command names this run there; noWait stops instead of
+	// waiting for the lock.
+	lockDir string
+	command string
+	noWait  bool
 }
 
 func cmdCheck(args []string, out io.Writer) error {
-	fs := newFlags("check", "check [--all] [--only lint,unit] [--skip e2e] [--tail N] [-v]", out)
+	fs := newFlags("check", "check [--all] [--only lint,unit] [--skip e2e] [--no-wait] [--tail N] [-v]", out)
+	noWait := fs.Bool("no-wait", false, "exit 3 instead of waiting when another full e2e run holds the machine-wide lock")
 	all := fs.Bool("all", false, "run every gate, whatever changed")
 	only := fs.String("only", "", "comma-separated gates to run (default: the gates the change needs)")
 	skip := fs.String("skip", "", "comma-separated gates to leave out")
@@ -289,10 +328,10 @@ func cmdCheck(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return runRecordedCheck(root, tasks, checkOptions{
+	return runRecordedCheck(root, tasks, runOptions(checkOptions{
 		gates: gates, tail: *tailN, verbose: *verbose,
 		logDir: filepath.Join(root, "test-results", "dev"),
-	}, out)
+	}, "dev check", *noWait), out)
 }
 
 // runRecordedCheck runs the gates and, when every one passed on code that
@@ -410,7 +449,16 @@ func runCheck(root string, tasks map[string][]task, o checkOptions, out io.Write
 	if err := os.MkdirAll(o.logDir, 0o755); err != nil {
 		return err
 	}
+	if o.lockDir != "" {
+		done, err := registerRun(o.lockDir, gateRun{Path: root, Command: o.command, PID: os.Getpid(), Since: time.Now()})
+		if err != nil {
+			fmt.Fprintf(out, "note: this run is not listed for dev parallel: %v\n", err)
+		} else {
+			defer done()
+		}
+	}
 	var failed, warnings []string
+	var stopped error
 	for _, gate := range o.gates {
 		if gate == "e2e" && slices.Contains(failed, "build") {
 			fmt.Fprintln(out, "SKIP e2e (build failed)")
@@ -440,6 +488,10 @@ func runCheck(root string, tasks map[string][]task, o checkOptions, out io.Write
 			}
 			continue
 		}
+		if errors.Is(res.err, errStopped) { // --no-wait met the e2e lock
+			stopped = res.err
+			continue
+		}
 		failed = append(failed, gate)
 		fmt.Fprintf(out, "FAIL %s %s%s  log: %s\n", gate, res.took, counts, filepath.ToSlash(relPath(filepath.Join(o.logDir, gate+".log"), root)))
 		if o.verbose {
@@ -458,6 +510,9 @@ func runCheck(root string, tasks map[string][]task, o checkOptions, out io.Write
 	}
 	if len(failed) > 0 {
 		return fmt.Errorf("FAIL (%s)", strings.Join(failed, ", "))
+	}
+	if stopped != nil {
+		return stopped
 	}
 	if len(warnings) > 0 {
 		fmt.Fprintf(out, "check: ok (gates: %s) with %d warning(s): file or update an issue for each flaky test\n", strings.Join(o.gates, ", "), len(warnings))
@@ -519,7 +574,19 @@ func runGate(root, gate string, tasks []task, o checkOptions, out io.Writer) gat
 			w = io.MultiWriter(&buf, &own, out)
 		}
 		fmt.Fprintf(&buf, "$ %s\n", t.label)
-		res.err = t.run(root, w)
+		release := func() {}
+		if t.lock && o.lockDir != "" {
+			me := gateRun{Path: root, Command: o.command, PID: os.Getpid(), Since: time.Now()}
+			if release, res.err = takeE2ELock(o.lockDir, me, o.noWait, lockPoll, out); res.err != nil {
+				fmt.Fprintf(&buf, "FAILED: %s: %v\n", t.label, res.err)
+				res.lastOutput = []byte(res.err.Error() + "\n")
+				break
+			}
+		}
+		res.err = func() error {
+			defer release() // a panicking task doesn't keep the machine-wide lock
+			return t.run(root, w)
+		}()
 		res.lastOutput = own.Bytes()
 		if t.report != nil {
 			if s, rerr := t.report(root, own.Bytes()); rerr == nil && s != nil {

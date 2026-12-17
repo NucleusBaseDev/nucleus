@@ -16,7 +16,9 @@ issues in the batch and what changed.
 - Read only what needs action: `scripts/dev.sh log <gate>` lists the
   failures, `--failure N` prints one; `scripts/dev.sh e2e --failed` or one
   test with `--repeat 5` reproduces e2e failures. Don't rerun the whole
-  `dev check` and don't read whole logs.
+  `dev check` and don't read whole logs. CI failures: `scripts/dev.sh ci
+  log [--run ID] --failure N` and `ci trace --failure N` (the failing
+  step's log), never raw `gh`.
 - Tell a real failure from a flaky one (passes on repeat, or fails on `main`
   too), from a timeout, and from a stuck CI runner. Say which; the main
   session escalates only a real failure.

@@ -46,7 +46,38 @@ func cmdParallel(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if err := reportGateRuns(root, time.Now(), out); err != nil {
+		return err
+	}
 	return reportParallel(root, *me, claims, time.Duration(*staleDays)*24*time.Hour, time.Now(), out)
+}
+
+// reportGateRuns lists the gate runs in progress on this machine (AIO-16),
+// so nobody needs ps or lsof to see whether e2e is running.
+func reportGateRuns(root string, now time.Time, out io.Writer) error {
+	dir, err := gatesDir()
+	if err != nil {
+		return nil
+	}
+	return listGateRuns(dir, root, now, out)
+}
+
+// listGateRuns prints one line per gate run in progress in dir; the one
+// holding the e2e lock is marked.
+func listGateRuns(dir, root string, now time.Time, out io.Writer) error {
+	holder, locked := e2eLockHolder(dir, now)
+	for _, r := range gateRuns(dir, now) {
+		where := "gate run"
+		if samePath(r.Path, root) {
+			where = "gate run (this checkout)"
+		}
+		e2e := ""
+		if locked && holder.PID == r.PID {
+			e2e = ", running e2e"
+		}
+		fmt.Fprintf(out, "%s: %s%s\n", where, r, e2e)
+	}
+	return nil
 }
 
 func readClaims(r io.Reader) ([]claim, error) {

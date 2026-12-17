@@ -13,16 +13,18 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // --- dev e2e: a subset of the browser tests, same summary as check ---
 
 func cmdE2E(args []string, out io.Writer) error {
-	fs := newFlags("e2e", "e2e [--project P,Q] [--repeat N] [--retries N] [--failed] [spec[:line] ...]", out)
+	fs := newFlags("e2e", "e2e [--project P,Q] [--repeat N] [--retries N] [--failed] [--no-wait] [spec[:line] ...]", out)
 	projects := fs.String("project", "", "comma-separated Playwright projects (default: all)")
 	repeat := fs.Int("repeat", 0, "run each test N times")
 	retries := fs.Int("retries", 0, "retries for a failing test (0: report every failure)")
 	failed := fs.Bool("failed", false, "rerun only the tests that failed last time")
+	noWait := fs.Bool("no-wait", false, "exit 3 instead of waiting when another full e2e run holds the machine-wide lock")
 	specs, err := parseMixed(fs, args)
 	if err != nil {
 		return helpOK(err)
@@ -31,7 +33,7 @@ func cmdE2E(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	pw := append([]string{"--retries=" + strconv.Itoa(*retries)}, workerArgs(runtime.GOOS)...)
+	pw := []string{"--retries=" + strconv.Itoa(*retries)}
 	named := projectArgs(strings.Split(*projects, ","))
 	if len(named) == 0 {
 		named = projectArgs(defaultProjects(runtime.GOOS))
@@ -50,9 +52,11 @@ func cmdE2E(args []string, out io.Writer) error {
 	tasks := map[string][]task{"e2e": {
 		{label: "npm ci (when web/package-lock.json changed)", run: webDeps},
 		{label: bin + " exists", run: needBinary(bin)},
-		e2eTask(pw...),
+		// A run of named specs or of the last failures is small: it doesn't
+		// wait for the lock (AIO-16).
+		e2eTask(len(specs) == 0 && !*failed, pw...),
 	}}
-	return runCheck(root, tasks, checkOptions{gates: []string{"e2e"}, tail: 30, logDir: filepath.Join(root, "test-results", "dev")}, out)
+	return runCheck(root, tasks, runOptions(checkOptions{gates: []string{"e2e"}, tail: 30, logDir: filepath.Join(root, "test-results", "dev")}, "dev e2e", *noWait), out)
 }
 
 // parseMixed parses flags that come before, between or after the
@@ -261,7 +265,13 @@ func takeShots(root string, opts map[string]any, out io.Writer) error {
 			if err != nil {
 				return err
 			}
-			s.env = append(s.env, port...)
+			// Its own Playwright folder, so a shots run never clears the
+			// traces or the server data of an e2e run (AIO-22).
+			dir, err := newRunDir(root, os.Getpid(), time.Now())
+			if err != nil {
+				return err
+			}
+			s.env = append(append(s.env, port...), "NUCLEUS_E2E_OUT="+dir)
 			return s.exec(root, w)
 		}},
 	}}

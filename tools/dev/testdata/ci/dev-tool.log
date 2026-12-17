@@ -1,0 +1,14 @@
+dev tool (ubuntu-latest)	Test	2026-12-12T10:05:58.1203311Z ##[group]Run go test ./tools/dev/...
+dev tool (ubuntu-latest)	Test	2026-12-12T10:05:58.1204012Z go test ./tools/dev/...
+dev tool (ubuntu-latest)	Test	2026-12-12T10:05:58.1250000Z ##[endgroup]
+dev tool (ubuntu-latest)	Test	2026-12-12T10:06:10.4419201Z --- FAIL: TestParallel (0.04s)
+dev tool (ubuntu-latest)	Test	2026-12-12T10:06:10.4420533Z     dev_test.go:260: parallel output:
+dev tool (ubuntu-latest)	Test	2026-12-12T10:06:10.4420990Z         claims: none
+dev tool (ubuntu-latest)	Test	2026-12-12T10:06:10.4421400Z         want "gate runs: none"
+dev tool (ubuntu-latest)	Test	2026-12-12T10:06:10.4422011Z --- FAIL: TestUseAccount (0.00s)
+dev tool (ubuntu-latest)	Test	2026-12-12T10:06:10.4422500Z     --- FAIL: TestUseAccount/explicit_token (0.00s)
+dev tool (ubuntu-latest)	Test	2026-12-12T10:06:10.4423000Z         config_test.go:41: GH_TOKEN = "x", want unchanged
+dev tool (ubuntu-latest)	Test	2026-12-12T10:06:10.4430012Z FAIL
+dev tool (ubuntu-latest)	Test	2026-12-12T10:06:10.4451203Z FAIL	github.com/NucleusBaseDev/nucleus/tools/dev	12.318s
+dev tool (ubuntu-latest)	Test	2026-12-12T10:06:10.4460000Z FAIL
+dev tool (ubuntu-latest)	Test	2026-12-12T10:06:10.4520311Z ##[error]Process completed with exit code 1.

@@ -32,6 +32,7 @@ type pullRequest struct {
 	Title       string    `json:"title"`
 	State       string    `json:"state"`
 	HeadRefName string    `json:"headRefName"`
+	HeadRefOid  string    `json:"headRefOid"`
 	Files       []prFile  `json:"files"`
 	Checks      []prCheck `json:"statusCheckRollup"`
 	MergeCommit *struct {
@@ -62,7 +63,7 @@ func cmdMerge(args []string, out io.Writer) error {
 }
 
 func mergePR(root string, n int, out io.Writer) error {
-	pr, err := viewPR(root, n, "number,title,state,headRefName,files,statusCheckRollup")
+	pr, err := viewPR(root, n, "number,title,state,headRefName,headRefOid,files,statusCheckRollup")
 	if err != nil {
 		return err
 	}
@@ -72,7 +73,12 @@ func mergePR(root string, n int, out io.Writer) error {
 	if why := ciNotGreen(pr.Checks); why != "" {
 		return fmt.Errorf("%w: pull request #%d: CI is not green: %s (see dev ci)", errStopped, n, why)
 	}
-	if _, err := gh(root, "pr", "merge", strconv.Itoa(n), "--rebase"); err != nil {
+	if err := containsMain(root, pr); err != nil {
+		return err
+	}
+	// --match-head-commit: GitHub refuses the merge if the branch moved since
+	// the check above.
+	if _, err := gh(root, "pr", "merge", strconv.Itoa(n), "--rebase", "--match-head-commit", pr.HeadRefOid); err != nil {
 		return err
 	}
 	merged, err := viewPR(root, n, "mergeCommit")
@@ -116,6 +122,45 @@ func mergePR(root string, n int, out io.Writer) error {
 	}
 	return nil
 }
+
+// containsMain stops (AIO-25) when the pull request's head does not contain
+// the current origin/main: its CI tested the change without what landed on
+// main since, and a rebase-merge would put the two together untested.
+//
+// It fetches only origin/main, and the head commit through the pull
+// request's own ref when it isn't here already. A small race remains: a
+// change that lands on main between this check and GitHub's merge is not
+// seen (--match-head-commit guards only the branch's head, not main's).
+func containsMain(root string, pr pullRequest) error {
+	git := func(args ...string) (string, error) { return output(root, "git", args...) }
+	if pr.HeadRefOid == "" {
+		return fmt.Errorf("pull request #%d: GitHub gave no head commit", pr.Number)
+	}
+	if _, err := git("fetch", "--quiet", "origin", "refs/heads/main:refs/remotes/origin/main"); err != nil {
+		return fmt.Errorf("fetching origin/main: %w", err)
+	}
+	have := func() bool { _, err := git("cat-file", "-e", pr.HeadRefOid+"^{commit}"); return err == nil }
+	if !have() {
+		_, ferr := git("fetch", "--quiet", "origin", fmt.Sprintf("refs/pull/%d/head", pr.Number))
+		if ferr != nil || !have() {
+			why := "it is not the pull request's head on GitHub any more"
+			if ferr != nil {
+				why = "fetching it failed: " + ferr.Error()
+			}
+			return fmt.Errorf("%w: pull request #%d: could not get its head commit %s to check it contains origin/main (%s); wait for its CI, then dev merge %d again", errStopped, pr.Number, shortSHA(pr.HeadRefOid), why, pr.Number)
+		}
+	}
+	main, err := git("rev-parse", "--verify", "refs/remotes/origin/main")
+	if err != nil {
+		return err
+	}
+	if _, err := git("merge-base", "--is-ancestor", main, pr.HeadRefOid); err != nil {
+		return fmt.Errorf("%w: pull request #%d is behind origin/main (%s): its CI did not test the change with what landed since; check out %s, run dev ship --pr (rebase, check, new CI), then dev merge %d", errStopped, pr.Number, shortSHA(main), pr.HeadRefName, pr.Number)
+	}
+	return nil
+}
+
+func shortSHA(sha string) string { return sha[:min(12, len(sha))] }
 
 func updateLocalMain(root string) error {
 	git := func(args ...string) (string, error) { return output(root, "git", args...) }

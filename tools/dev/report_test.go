@@ -249,7 +249,7 @@ func TestDescribeRun(t *testing.T) {
 		{ID: 2, Name: "e2e (webkit)", Status: "completed", Conclusion: "cancelled", StartedAt: at(0), CompletedAt: at(30)},
 		{ID: 3, Name: "e2e (firefox)", Status: "completed", Conclusion: "failure", StartedAt: at(0), CompletedAt: at(6)},
 	}}
-	got := describeRun(run, map[string]int{"e2e (webkit)": 7}, map[int64][]string{3: {"1 failed"}})
+	got := describeRun(run, map[string]int{"e2e (webkit)": 7}, map[int64]jobReport{3: {lines: []string{"1 failed"}}})
 	want := []string{
 		"ci: failure, run 7: 1 of 3 jobs passed",
 		"  ✗ e2e (firefox): failure after 6m",

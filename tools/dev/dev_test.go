@@ -419,10 +419,12 @@ func git(t *testing.T, dir string, args ...string) string {
 }
 
 // dev merge refuses a pull request whose CI isn't green, and after a merge
-// lists the open pull requests that share files with it (AIO-12).
+// lists the open pull requests that share files with it (AIO-12). It refuses
+// one whose head does not contain origin/main (AIO-25).
 func TestMerge(t *testing.T) {
 	var calls []string
-	view := `{"number":7,"title":"FEN-1: x","state":"OPEN","headRefName":"FEN-1-x",
+	head := ""
+	view := `{"number":7,"title":"FEN-1: x","state":"OPEN","headRefName":"FEN-1-x","headRefOid":%q,
 		"files":[{"path":"web/a.ts"},{"path":"go.mod"}],"statusCheckRollup":%s}`
 	checks := `[{"__typename":"CheckRun","name":"e2e","status":"IN_PROGRESS","conclusion":""},
 		{"__typename":"CheckRun","name":"lint","status":"COMPLETED","conclusion":"SUCCESS"},
@@ -433,7 +435,7 @@ func TestMerge(t *testing.T) {
 		case args[1] == "view" && args[4] == "mergeCommit":
 			return `{"mergeCommit":{"oid":"0123456789abcdef"}}`, nil
 		case args[1] == "view":
-			return fmt.Sprintf(view, checks), nil
+			return fmt.Sprintf(view, head, checks), nil
 		case args[1] == "list":
 			return `[{"number":7,"files":[{"path":"web/a.ts"}]},
 				{"number":8,"title":"BEN-2: y","headRefName":"BEN-2-y","files":[{"path":"internal/b.go"}]},
@@ -464,12 +466,54 @@ func TestMerge(t *testing.T) {
 		{"__typename":"CheckRun","name":"docs","status":"COMPLETED","conclusion":"SKIPPED"},
 		{"__typename":"StatusContext","context":"deploy","state":"SUCCESS"}]`
 	out.Reset()
+	origin := filepath.Join(t.TempDir(), "origin.git")
+	git(t, "", "init", "-q", "--bare", "-b", "main", origin)
 	repo := gitRepo(t)
+	git(t, repo, "remote", "add", "origin", origin)
+	commit(t, repo, "a.txt", "base\n", "init")
+	git(t, repo, "push", "-q", "origin", "main")
+	git(t, repo, "switch", "-q", "-c", "FEN-1-x")
+	commit(t, repo, "b.txt", "pr\n", "FEN-1: x")
+	git(t, repo, "push", "-q", "origin", "FEN-1-x")
+	head = git(t, repo, "rev-parse", "HEAD")
+
+	// Another change lands on main after the pull request's CI: refused.
+	other := filepath.Join(t.TempDir(), "other")
+	git(t, "", "clone", "-q", origin, other)
+	commit(t, other, "c.txt", "theirs\n", "BEN-9: theirs")
+	git(t, other, "push", "-q", "origin", "main")
+	err = mergePR(repo, 7, &out)
+	if !errors.Is(err, errStopped) || !strings.Contains(err.Error(), "behind origin/main") ||
+		!strings.Contains(err.Error(), "dev ship --pr") {
+		t.Errorf("behind main: err = %v", err)
+	}
+	if slices.ContainsFunc(calls, func(c string) bool { return strings.HasPrefix(c, "pr merge") }) {
+		t.Errorf("merged a pull request behind main: %q", calls)
+	}
+	if !strings.Contains(err.Error(), "check out FEN-1-x, run dev ship --pr") {
+		t.Errorf("behind main: no checkout hint: %v", err)
+	}
+
+	// A head commit that can't be fetched (not here, no pull/7/head): exit 3.
+	pushed := head
+	head = "0123456789abcdef0123456789abcdef01234567"
+	err = mergePR(repo, 7, &out)
+	if !errors.Is(err, errStopped) || !strings.Contains(err.Error(), "could not get its head commit 0123456789ab") {
+		t.Errorf("unknown head: err = %v", err)
+	}
+	head = pushed
+
+	// Rebased on the current main (and green CI): merges that exact head.
+	git(t, repo, "fetch", "-q", "origin")
+	git(t, repo, "rebase", "-q", "origin/main")
+	git(t, repo, "push", "-q", "-f", "origin", "FEN-1-x")
+	head = git(t, repo, "rev-parse", "HEAD")
+	git(t, repo, "switch", "-q", "main")
 	writeFile(t, filepath.Join(repo, "dirty"), "local work")
 	if err := mergePR(repo, 7, &out); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(calls, "pr merge 7 --rebase") {
+	if !slices.Contains(calls, "pr merge 7 --rebase --match-head-commit "+head) {
 		t.Errorf("calls = %q", calls)
 	}
 	want := "merged: #7 FEN-1: x as 0123456789ab\n" +
@@ -523,11 +567,11 @@ func TestWindowsE2EProjects(t *testing.T) {
 	if n := projectsNote("darwin", gateNames); n != "" {
 		t.Errorf("darwin note = %q", n)
 	}
-	if got := workerArgs("windows"); !slices.Equal(got, []string{"--workers=6"}) {
-		t.Errorf("windows workers = %q", got)
+	if got := e2eWorkers("windows", 32, 0, false, false); got != 6 {
+		t.Errorf("windows workers = %d, want 6", got)
 	}
-	if got := workerArgs("linux"); got != nil {
-		t.Errorf("linux workers = %q, want Playwright's default", got)
+	if got := e2eWorkers("linux", 16, 0, false, false); got != 8 {
+		t.Errorf("linux workers = %d, want Playwright's default (8)", got)
 	}
 	if got := projectArgs([]string{" webkit", "", "firefox"}); !slices.Equal(got, []string{"--project=webkit", "--project=firefox"}) {
 		t.Errorf("projectArgs = %q", got)

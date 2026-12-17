@@ -33,6 +33,11 @@ role by name.
   don't reread what it read.
 - Small steps stay here: delegating a two-file read costs more than it
   saves. Gates (`dev check`, `dev ship`, `dev ci`) always run here.
+- Start no background agent (a review, a fork, a builder) while `dev check`
+  or `dev ship` runs: the e2e timeouts assume an idle machine, and the load
+  turns into failures that aren't real (AIO-16). Start roles before the
+  gates or after them. `dev parallel` lists the gate runs in progress on
+  this machine; never probe with `ps` or `lsof`.
 - While a role runs, only wait for it (`AGENTS.md`, "Wait, don't watch"):
   don't read code, docs or diffs alongside it. Whatever this session reads,
   every later step rereads.
@@ -156,8 +161,14 @@ Always:
      for a finding that is a larger change by step 5's table. Where a finding
      doesn't apply, say why in Agent notes. Don't review again after the
      fixes, unless one was a larger change.
-3. `scripts/dev.sh check`, once. Its first line says which gates the change
-   needs and why (docs only: the sync check; the dev tool only: Go lint and
+3. On a branch that predates fixes on `main` (a gate fails on something
+   `main` already fixed, or `origin/main` has moved since the branch began),
+   first `scripts/dev.sh update`: it fetches and rebases on `origin/main`
+   without pushing. It needs a clean tree: `git stash -u` the uncommitted
+   batch first and `git stash pop` after (a pop conflict: ask the owner).
+   Exit 3 lists conflicting files with the rebase aborted: ask the owner.
+   Then `scripts/dev.sh check`, once. Its first line says which gates the
+   change needs and why (docs only: the sync check; the dev tool only: Go lint and
    tests; anything else, or `origin/main` without green CI: every gate). Don't
    add `--all` or `--only` unless the owner asks. A pass prints one line
    (`check: ok (gates: …)`). A failing gate prints its list of failures and the
@@ -177,6 +188,9 @@ Always:
      never escalate: file or update them as flaky (below).
    - Fix and rerun until every gate passes. A fix after a gate failure isn't
      reviewed again, unless it is a larger change by step 5's table.
+   - `WARN e2e: the machine was loaded …` means failures marked
+     `(timeout under load)` may be timing, not the code: rerun them with
+     `dev e2e --failed` on a quiet machine before fixing anything.
    - `WARN … flaky (passed on retry)` doesn't fail the check: for each
      flaky test, find its open issue (label `flaky`, BEN or FEN) or file one
      with `nucleus-issue` (label `flaky`), add a line to its Agent notes
@@ -215,7 +229,7 @@ Always:
    | 0 | Shipped, CI green | Close (step 8) |
    | 1 | A gate failed after the rebase; the commit is kept, nothing pushed | Fix, `git add -A && git commit --amend --no-edit` (one commit per batch), then `dev ship --wait` |
    | 3 | Stopped, nothing changed: rebase conflict, dirty tree or bad message | Ask the owner for a conflict; fix the message |
-   | 4 | CI failed on the pushed commit | Fix in a follow-up commit, as part of this batch (`nucleus-triage` if the cause isn't clear), and `dev ship -m` again |
+   | 4 | CI failed on the pushed commit | Read the failures it lists with `scripts/dev.sh ci log --failure N` and, for an e2e test, `ci trace --failure N` (the failing step's log); never raw `gh`. Fix in a follow-up commit, as part of this batch (`nucleus-triage` if the cause isn't clear), and `dev ship -m` again |
    | 5 | A CI job still stuck after the rerun | Tell the owner |
    | 1, "pushed, but CI could not be waited for" | Already pushed (a timeout, no run found, API errors) | `scripts/dev.sh ci --wait`; never ship again |
 
@@ -223,9 +237,12 @@ Always:
    wait; `--wait` waits for CI, and `scripts/dev.sh ci --wait` reports the run.
 4. Parallel mode only: once CI is green, ask the owner to approve the
    merge. With approval, `scripts/dev.sh merge <n>`: it refuses unless CI is
-   green, rebase-merges as the repo's GitHub account, and lists the open
-   pull requests that touch the same files (`rebase next:`). Merge pull
-   requests one at a time. `dev merge` switches to local `main` and
+   green and the pull request contains the current `origin/main`. When it
+   refuses because the pull request is behind `main` (exit 3), reship on its
+   branch (`dev ship --pr`: rebase, check, new CI) and merge after that CI
+   is green; never merge it another way. It rebase-merges as the repo's
+   GitHub account, and lists the open pull requests that touch the same
+   files (`rebase next:`). Merge pull requests one at a time. `dev merge` switches to local `main` and
    fast-forwards it to `origin/main` when the checkout is clean and `main`
    can fast-forward. Test the combined code before the next merge. Each agent
    rebases its own listed branch (`dev ship --pr` again). Leave the issues

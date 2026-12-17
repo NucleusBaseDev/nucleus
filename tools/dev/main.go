@@ -20,14 +20,15 @@ import (
 const usage = `usage: dev <command> [flags]
 
 commands:
-  check          run the gates: lint, unit, build, e2e (--only, --skip, -v)
+  check          run the gates: lint, unit, build, e2e (--only, --skip, --no-wait, -v)
   e2e            run some browser tests: e2e [--project P] [--repeat N] [--failed] [spec[:line]]
   log            list the last run's failures of a gate, or print one: log <gate> [--failure N]
-  ci             report the CI run for HEAD (--wait, --rerun-failed)
+  ci             report the CI run for HEAD and its failing tests (--wait, --rerun-failed); ci log [--run ID] [--failure N]; ci trace --failure N [--run ID]
   shots          take design-pass screenshots (--screens, --themes, --viewports)
   ship           [-m MSG] rebase on origin/main, check (skipped when dev check passed this exact code), push to main (--pr: open a PR), wait for CI with -m or --wait; exit 1 gate failed, 3 stopped, 4 CI failed, 5 CI job stuck
-  merge          rebase-merge an approved PR when its CI is green: merge <n>
-  parallel       report whether another agent holds a claim (--me, --claims)
+  update         fetch and rebase the current branch on origin/main, nothing pushed; a conflict is aborted and listed (exit 3)
+  merge          rebase-merge an approved PR when its CI is green and it contains origin/main (else exit 3: dev ship --pr again): merge <n>
+  parallel       report whether another agent holds a claim (--me, --claims), and the gate runs in progress on this machine
   deploy         deploy a green origin/main commit: plan, clean build, backup, upload, health check, rollback, release notes (--ref, --no-ci, --force, --plan, --issues)
   backup         take an online backup of production into the backup folder
   release-notes  list the issue keys in a commit range: release-notes <from>..<to>
@@ -64,6 +65,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		"ci":            cmdCI,
 		"shots":         cmdShots,
 		"ship":          cmdShip,
+		"update":        cmdUpdate,
 		"merge":         cmdMerge,
 		"parallel":      cmdParallel,
 		"deploy":        cmdDeploy,

@@ -9,6 +9,7 @@
 *.ico binary
 *.woff binary
 *.woff2 binary
+*.zip binary
 
 # Test inputs whose bytes matter (CRLF on purpose) are left as they are.
 testdata/corpus/agent/crlf.md -text

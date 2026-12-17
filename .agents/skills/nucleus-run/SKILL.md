@@ -30,6 +30,9 @@ effort guide"): the roles bring in the large model where it pays off.
    "not deployed"), KB pages
    written, issues filed (including process issues), and anything the owner needs to do.
 
+Run no background agent (a review, a fork, a builder) while `dev check` or
+`dev ship` runs: the load makes e2e time out (AIO-16).
+
 Stops for the owner, from the skills it runs: questions on a feature or
 unclear issue, a rebase conflict, a design problem found while fixing a bug,
 any deploy, and anything destructive.
