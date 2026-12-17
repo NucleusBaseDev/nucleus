@@ -42,7 +42,7 @@ Standard: KB page "AI Orchestration / 02 Issue standard".
   2. `## Expected behaviour`
   3. `## Acceptance criteria`: unchecked `- [ ]` items, each testable.
   4. `## Out of scope`: link follow-ups by key, as `[KEY]`.
-  5. `## Agent notes`: assumptions, `Depends on [KEY]`, claim lines, BMAD
+  5. `## Agent notes`: assumptions, `Depends on [KEY]`, BMAD
      skills used.
   6. `## Outcome`: only when the issue reaches Done.
 - **Flaky tests**: a bug for a flaky test gets the `flaky` label

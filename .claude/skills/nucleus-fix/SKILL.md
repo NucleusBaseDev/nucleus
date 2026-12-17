@@ -56,7 +56,8 @@ role by name.
   and recommend up to three for the batch, ranked by how many `Seen` lines
   their Agent notes hold (read them with `issue_read_section`), then by the latest date. Give each with its reason
   (`seen 4 times, last 2026-12-10`). Don't add one without the owner's yes.
-- Skip issues another agent has claimed (a `Claimed by` line in Agent notes).
+- Skip issues whose `custom["Claimed by"]` field holds another agent's claim.
+  Read it from `issue_list`, or from `issue_get` when opening a named issue.
 
 ## 2. Normalise
 
@@ -77,11 +78,12 @@ Record the answers in each issue's Agent notes with `issue_update_section`
 ## 4. Claim
 
 1. `issue_set_status` → **In progress** for each issue.
-2. Add to Agent notes with `issue_update_section`: `Claimed by <claimant>,
-   <UTC time>`. Keep the section's other lines. Each write returns the new
-   `contentRevision`; chain writes without rereading.
-3. List the other In progress issues' claim lines into a file, one
-   `KEY claimant` per line, and run
+2. Set the workspace text attribute **Claimed by** with
+   `issue_set_attribute` to `<claimant>, <UTC time>`.
+3. Use `issue_list` in BEN, FEN and AIO with status **In progress**. Follow
+   `nextCursor` when present. For each other issue with a nonempty
+   `custom["Claimed by"]`, strip the final `, <UTC time>` and write
+   `KEY claimant` into the claims file. Run
    `scripts/dev.sh parallel --me "<claimant>" --claims <file>`.
    - `parallel: no` → solo mode: work on `main`.
    - `note: merged branch` or `note: stale branch` lines don't count; tell
@@ -235,7 +237,8 @@ For each issue:
 
 1. Tick the met acceptance criteria with `issue_check_criterion` (no
    revision needed). Don't rewrite the description.
-2. Remove the claim line with `issue_update_section` on `Agent notes`. Write
+2. Clear **Claimed by** with `issue_set_attribute` and an empty value. Also
+   clear the attribute if you give up the claim. Write
    `## Outcome` with `issue_update_section` (it adds the section when it is
    missing), in this session, not through `nucleus-recorder`. Don't read the
    issue back unless a write returns a warning.
