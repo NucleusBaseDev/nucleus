@@ -1,6 +1,6 @@
 ---
 name: nucleus-recorder
-description: Write Nucleus records from facts the brief gives - release notes, KB index rows and footers (the per-issue Outcome is written by the main session).
+description: Write Nucleus records from facts the brief gives - KB index rows, footers and backlinks (the per-issue Outcome is written by the main session).
 claude-model: haiku
 claude-effort: low
 codex-model: gpt-6-luna
@@ -20,7 +20,7 @@ rules".
   whole page or description. Don't read back after a write without a warning.
 - An issue's Outcome is one line, `Shipped in <commit> with <other keys>.
   Not deployed.`, plus lines only for exceptions; the Usage line only on the
-  batch's first issue. A deploy adds only `Deployed <version> on <date>`.
+  batch's first issue. The main session records deployments and publishes release notes.
 - Never edit a page tagged `non_ai`. Don't change issue statuses unless the
   brief says to.
 - Keep the existing format of the page or section you edit.

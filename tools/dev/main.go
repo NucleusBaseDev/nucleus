@@ -28,7 +28,7 @@ commands:
   ship           [-m MSG] rebase on origin/main, check (skipped when dev check passed this exact code), push to main (--pr: open a PR), wait for CI with -m or --wait; exit 1 gate failed, 3 stopped, 4 CI failed, 5 CI job stuck
   merge          rebase-merge an approved PR when its CI is green: merge <n>
   parallel       report whether another agent holds a claim (--me, --claims)
-  deploy         deploy a green origin/main commit: plan, clean build, backup, upload, health check, rollback (--ref, --no-ci, --force, --plan)
+  deploy         deploy a green origin/main commit: plan, clean build, backup, upload, health check, rollback, release notes (--ref, --no-ci, --force, --plan, --issues)
   backup         take an online backup of production into the backup folder
   release-notes  list the issue keys in a commit range: release-notes <from>..<to>
   changes        say which gates the commits since --base need (docs, devtool or all); for CI

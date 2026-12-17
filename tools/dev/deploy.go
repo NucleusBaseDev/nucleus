@@ -28,16 +28,18 @@ var (
 type deployOptions struct {
 	ref      string // what to deploy; must be on origin/main
 	noCI     bool   // skip the CI gate (a warning says so)
-	force    bool   // deploy even when the VM already runs the commit
+	force    bool   // allow repeats, downgrades and ranges without app changes
+	issues   string // JSON issue metadata file, or - for stdin
 	planOnly bool   // print the plan and stop
 }
 
 func cmdDeploy(args []string, out io.Writer) error {
-	fs := newFlags("deploy", "deploy [--ref origin/main] [--no-ci] [--force] [--plan]", out)
+	fs := newFlags("deploy", "deploy [--ref origin/main] [--no-ci] [--force] [--plan] [--issues FILE]", out)
 	var o deployOptions
 	fs.StringVar(&o.ref, "ref", "origin/main", "the commit to deploy; it must be on origin/main")
 	fs.BoolVar(&o.noCI, "no-ci", false, "deploy without a successful CI run for the commit (prints a warning)")
-	fs.BoolVar(&o.force, "force", false, "deploy even when production already runs the commit")
+	fs.BoolVar(&o.force, "force", false, "allow a repeat, downgrade or deployment with no app changes")
+	fs.StringVar(&o.issues, "issues", "", "JSON array of issues (key, title, type) for release notes, or - for stdin after the plan")
 	fs.BoolVar(&o.planOnly, "plan", false, "print the plan (commits, issues, CI run) and stop")
 	if err := parse(fs, args); err != nil {
 		return helpOK(err)
@@ -73,6 +75,8 @@ type deployPlan struct {
 	sha      string // the commit to deploy
 	previous string // the version production runs, or "" for none
 	ciRun    string // the CI run id, or "skipped"
+	issues   []releaseIssue
+	skip     bool // no app changes
 }
 
 // runningVersionCmd prints the installed binary's version, or nothing.
@@ -85,8 +89,13 @@ const runningVersionCmd = "if [ -x /usr/local/bin/nucleus ]; then /usr/local/bin
 // previous one and says so. It installs no packages on the VM.
 func deploy(root string, cfg config, o deployOptions, out io.Writer) error {
 	plan, err := planDeploy(root, o, func() (string, error) { return cfg.remote(runningVersionCmd) }, out)
-	if err != nil || o.planOnly {
+	if err != nil || o.planOnly || plan.skip {
 		return err
+	}
+	if len(plan.issues) > 0 && o.issues != "" {
+		if err := readIssueDetails(o.issues, plan.issues, os.Stdin, out); err != nil {
+			return fmt.Errorf("release notes: %w", err)
+		}
 	}
 	return withWorktree(root, plan.sha, func(wt string) error {
 		version, err := buildIn(root, wt, plan.sha, out)
@@ -105,12 +114,13 @@ func deploy(root string, cfg config, o deployOptions, out io.Writer) error {
 			previous = "none"
 		}
 		fmt.Fprintf(out, "deployed: %s\nprevious: %s\nbackup: %s\nci run: %s\n", version, previous, filepath.Base(set), plan.ciRun)
+		writeReleasePage(out, plan, version, filepath.Base(set), time.Now().UTC())
 		return nil
 	})
 }
 
-// planDeploy fetches origin/main, resolves the commit, checks its CI run,
-// reads the running version through running, and prints the plan. Every
+// planDeploy fetches origin/main, resolves the commit, reads the running version,
+// checks whether a deploy is needed, verifies CI and prints the plan. Every
 // refusal comes before anything changes.
 func planDeploy(root string, o deployOptions, running func() (string, error), out io.Writer) (deployPlan, error) {
 	var p deployPlan
@@ -124,19 +134,6 @@ func planDeploy(root string, o deployOptions, running func() (string, error), ou
 	}
 	p.sha = sha
 	short := sha[:7]
-
-	ciLine := ""
-	if o.noCI {
-		fmt.Fprintf(out, "warning: CI skipped for %s (--no-ci)\n", short)
-		p.ciRun = "skipped"
-	} else {
-		run, err := ciGate(root, sha)
-		if err != nil {
-			return p, err
-		}
-		p.ciRun = strconv.FormatInt(run.ID, 10)
-		ciLine = fmt.Sprintf("  CI: run %d %s", run.ID, run.Conclusion)
-	}
 
 	v, err := running()
 	if err != nil {
@@ -158,17 +155,48 @@ func planDeploy(root string, o deployOptions, running func() (string, error), ou
 		}
 	}
 
+	if known && !o.force && !dirty {
+		changed, err := appChanged(root, from+".."+sha)
+		if err != nil {
+			return p, err
+		}
+		if !changed {
+			p.skip = true
+			fmt.Fprintln(out, "nothing to deploy: no app changes")
+			return p, nil
+		}
+	}
+
+	ciLine := ""
+	if o.noCI {
+		fmt.Fprintf(out, "warning: CI skipped for %s (--no-ci)\n", short)
+		p.ciRun = "skipped"
+	} else {
+		run, err := ciGate(root, sha)
+		if err != nil {
+			return p, err
+		}
+		p.ciRun = strconv.FormatInt(run.ID, 10)
+		ciLine = fmt.Sprintf("  CI: run %d %s", run.ID, run.Conclusion)
+	}
+
 	switch {
 	case p.previous == "":
 		fmt.Fprintf(out, "==> plan: deploying none..%s\n", short)
 	case !known:
 		fmt.Fprintf(out, "==> plan: deploying %s..%s: commit count unknown\n", p.previous, short)
 	default:
-		log, err := output(root, "git", "log", "--reverse", "--format=%s", from+".."+sha)
+		span := from + ".." + sha
+		log, err := output(root, "git", "log", "--reverse", "--format=%cs%x09%s", span)
 		if err != nil {
 			return p, err
 		}
-		keys, n := issueKeys(log)
+		notes, n := parseIssues(log, true)
+		p.issues = notes
+		var keys []string
+		for _, issue := range notes {
+			keys = append(keys, issue.key)
+		}
 		fmt.Fprintf(out, "==> plan: deploying %s..%s: %d commit(s)\n", p.previous, short, n)
 		issues := "none"
 		if len(keys) > 0 {
@@ -180,6 +208,21 @@ func planDeploy(root string, o deployOptions, running func() (string, error), ou
 		fmt.Fprintln(out, ciLine)
 	}
 	return p, nil
+}
+
+// Inspect each commit, including both sides of renames and changes later
+// reverted. Gate runners require all tests but still ship only in the dev tool.
+func appChanged(root, span string) (bool, error) {
+	paths, err := output(root, "git", "log", "--format=", "--name-only", "--no-renames", "--diff-merges=first-parent", "-z", span)
+	if err != nil {
+		return false, err
+	}
+	for _, path := range strings.Split(paths, "\x00") {
+		if path != "" && !strings.HasPrefix(path, "tools/dev/") && pathScope(path) == scopeAll {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // resolveRef is the full commit id of ref, which must be on origin/main.

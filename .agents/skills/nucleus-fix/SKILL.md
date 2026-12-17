@@ -25,7 +25,7 @@ role by name.
 | A gate or CI failure (steps 6 and 7) | `nucleus-triage` (Sonnet) |
 | A real failure that persists after triage's fix (step 6) | `nucleus-triage-deep` (Opus) |
 | Review before the full gates (step 6) | `nucleus-reviewer`, one per area for a large batch |
-| Release notes, and KB index rows and footers when there are several (`nucleus-deploy`, `nucleus-kb`) | `nucleus-recorder` |
+| KB index rows and footers when there are several (`nucleus-kb`) | `nucleus-recorder` |
 
 - A subagent starts without this conversation: its brief must hold
   everything it needs (issue keys, acceptance criteria, the owner's answers,
