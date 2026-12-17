@@ -21,6 +21,7 @@ func TestSyncSkillSettings(t *testing.T) {
 	writeSkill(t, skills, "bmad-brainstorming") // new, unlisted
 	writeSkill(t, user, "my-private-skill")
 	writeSkill(t, user, "graphify")
+	writeFile(t, filepath.Join(user, "fedramp-review", "SKILL.md"), "---\nname: compliance-fedramp-review\n---\n") // folder differs from name
 	writeFile(t, filepath.Join(root, skillsOnFile), "# comment\nnucleus-fix\nbmad-build # inline\ngraphify\n")
 	writeFile(t, filepath.Join(root, settingsFile), `{"model":"opus","skillOverrides":{"bmad-build":"off","gone-skill":"off","kept":"on"}}`)
 
@@ -42,6 +43,9 @@ func TestSyncSkillSettings(t *testing.T) {
 	local, _ := os.ReadFile(filepath.Join(root, settingsLocalFile))
 	if !strings.Contains(string(local), `"my-private-skill": "off"`) || strings.Contains(string(local), "graphify") {
 		t.Errorf("settings.local.json:\n%s", local)
+	}
+	if !strings.Contains(string(local), `"compliance-fedramp-review": "off"`) {
+		t.Errorf("skill not keyed by its frontmatter name:\n%s", local)
 	}
 	if strings.Contains(string(got), "my-private-skill") {
 		t.Error("a personal skill reached the committed file")

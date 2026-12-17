@@ -53,8 +53,8 @@ func readSkillsOn(root string) (map[string]bool, error) {
 	return on, nil
 }
 
-// installedSkills lists the folders in dir that hold a SKILL.md (a link to
-// such a folder counts).
+// installedSkills lists the skills in dir: each folder that holds a SKILL.md
+// (a link to such a folder counts), by the skill's name.
 func installedSkills(dir string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
@@ -65,12 +65,34 @@ func installedSkills(dir string) ([]string, error) {
 	}
 	var names []string
 	for _, e := range entries {
-		if _, err := os.Stat(filepath.Join(dir, e.Name(), "SKILL.md")); err == nil {
-			names = append(names, e.Name())
+		b, err := os.ReadFile(filepath.Join(dir, e.Name(), "SKILL.md"))
+		if err != nil {
+			continue
 		}
+		names = append(names, skillName(b, e.Name()))
 	}
 	slices.Sort(names)
 	return names, nil
+}
+
+// skillName is the frontmatter "name:" of a SKILL.md, which is what
+// skillOverrides matches; the folder name when there is none.
+func skillName(skillMD []byte, folder string) string {
+	lines := strings.Split(string(skillMD), "\n")
+	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
+		return folder
+	}
+	for _, l := range lines[1:] {
+		if strings.TrimSpace(l) == "---" {
+			break
+		}
+		if v, ok := strings.CutPrefix(l, "name:"); ok {
+			if name := strings.Trim(strings.TrimSpace(v), `"'`); name != "" {
+				return name
+			}
+		}
+	}
+	return folder
 }
 
 // syncSkillSettings writes the "off" entries. With check it only compares
