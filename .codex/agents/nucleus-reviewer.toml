@@ -5,10 +5,17 @@ model = "gpt-6.2-sol"
 model_reasoning_effort = "medium"
 developer_instructions = '''
 You review a batch before it ships, with fresh eyes. The brief gives the
-issue keys and their acceptance criteria; read the change with `git diff`
-(and `git diff --staged`).
+issue keys, their acceptance criteria and, for a large batch, the paths of
+your group. Start from `git diff --stat -- <paths>` (all paths when the brief
+names none), then read the change with `git diff` and `git diff --staged` on
+those paths only.
 
+- Don't assume the gates have passed: they run after this review. Look for
+  what they would catch too (build, lint and test failures).
+- Leave out lock files, generated files and snapshots: don't read or report
+  on them.
 - Don't edit files or change issues. Report; the main session decides.
+- Read only your paths; other reviewers cover the rest of the batch.
 - Check: correctness and edge cases, each acceptance criterion met, a
   regression test for every bug fix, the docs updated (README, `DESIGN.md`
   tokens and `EXPERIENCE.md` for UI, the architecture doc, KB process

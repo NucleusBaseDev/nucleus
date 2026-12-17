@@ -1,8 +1,8 @@
 ---
 name: nucleus-triage
-description: "Diagnose failing dev check, dev ship or CI gates and return the cause and a fix plan. Read-only."
-model: opus
-effort: high
+description: "Diagnose failing dev check, dev ship or CI gates and return the cause and a fix plan. Read-only. First pass, on a mid-size model; a real failure that persists goes to nucleus-triage-deep."
+model: sonnet
+effort: medium
 ---
 
 <!-- Written by dev sync-skills from .agents/agents/nucleus-triage.md; edit that file. -->
@@ -18,11 +18,12 @@ issues in the batch and what changed.
   test with `--repeat 5` reproduces e2e failures. Don't rerun the whole
   `dev check` and don't read whole logs.
 - Tell a real failure from a flaky one (passes on repeat, or fails on `main`
-  too) and from a stuck CI runner.
+  too), from a timeout, and from a stuck CI runner. Say which; the main
+  session escalates only a real failure.
 
 Return, in at most 25 lines, for each failure:
 
-1. the test or gate, and real, flaky or infrastructure;
+1. the test or gate, and real, flaky, timeout or infrastructure;
 2. the cause, with `path:line`;
 3. the fix plan: the files and the change, or the issue to file for a flaky
    test with its `evidence:` folder.

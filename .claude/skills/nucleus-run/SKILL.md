@@ -9,15 +9,17 @@ Runs the same way on Claude Code and Codex (Cursor later). It runs the other
 Nucleus skills in order and adds nothing of its own; each step follows that
 skill's rules, including when to stop and ask, and hands its heavy steps to
 the subagent roles those skills name (`nucleus-scout`, `-builder`,
-`-triage`, `-reviewer`, `-recorder`).
+`-triage`, `-triage-deep`, `-reviewer`, `-recorder`).
 
 Run it in a session on the everyday model at medium (KB "09 Model and
 effort guide"): the roles bring in the large model where it pays off.
 
 1. **Issues**: `nucleus-issue` for anything the owner described that isn't
    filed yet. Only files: `nucleus-fix` step 2 normalises the batch, once.
-2. **Fix**: `nucleus-fix`: select (or confirm the batch), normalise, clarify, claim,
-   build, `dev check`, `dev ship`, close. Skip fix's step 9 report: its
+2. **Fix**: `nucleus-fix`: select (or confirm the batch; at selection show
+   its recommendation of up to three recurring `flaky` issues, which the owner
+   adds or not), normalise, clarify, claim, build, review, `dev check`,
+   `dev ship`, close. Skip fix's step 9 report: its
    facts go into the run report (step 5).
 3. **Deploy**: `nucleus-deploy`, **only** if the owner asked to deploy for
    this run. Otherwise skip, and say the batch is not deployed.

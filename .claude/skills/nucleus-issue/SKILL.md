@@ -45,6 +45,11 @@ Standard: KB page "AI Orchestration / 02 Issue standard".
   5. `## Agent notes`: assumptions, `Depends on [KEY]`, claim lines, BMAD
      skills used.
   6. `## Outcome`: only when the issue reaches Done.
+- **Flaky tests**: a bug for a flaky test gets the `flaky` label
+  (`issue_change_labels`; BEN or FEN). When the test fails again, add a line
+  to the existing issue's Agent notes instead of filing another:
+  `Seen <YYYY-MM-DD> in <keys or commit>, <gate>`. `nucleus-fix` ranks open
+  flaky issues by these lines.
 - Link pages as `[text](nucleus://page/<page id>)`; keep the owner's links.
 
 ## 3. Create or rewrite

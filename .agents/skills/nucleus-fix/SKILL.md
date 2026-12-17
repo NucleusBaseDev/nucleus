@@ -22,8 +22,9 @@ role by name.
 | --- | --- |
 | Wide code or KB search (step 3 or 5) | `nucleus-scout` |
 | Build a feature or larger change (step 5) | `nucleus-builder` |
-| A gate or CI failure (steps 6 and 7) | `nucleus-triage` |
-| Review before shipping (step 6) | `nucleus-reviewer` |
+| A gate or CI failure (steps 6 and 7) | `nucleus-triage` (Sonnet) |
+| A real failure that persists after triage's fix (step 6) | `nucleus-triage-deep` (Opus) |
+| Review before the full gates (step 6) | `nucleus-reviewer`, one per area for a large batch |
 | Release notes, and KB index rows and footers when there are several (`nucleus-deploy`, `nucleus-kb`) | `nucleus-recorder` |
 
 - A subagent starts without this conversation: its brief must hold
@@ -51,6 +52,10 @@ role by name.
 - Otherwise `issue_list` the Todo issues and propose a batch: highest
   priority first, then oldest; group issues in the same area. Wait for the
   owner to confirm.
+- Either way, `issue_list` the open issues labelled `flaky` in BEN and FEN
+  and recommend up to three for the batch, ranked by how many `Seen` lines
+  their Agent notes hold (read them with `issue_read_section`), then by the latest date. Give each with its reason
+  (`seen 4 times, last 2026-12-10`). Don't add one without the owner's yes.
 - Skip issues another agent has claimed (a `Claimed by` line in Agent notes).
 
 ## 2. Normalise
@@ -121,17 +126,36 @@ Always:
   `password`, `tokens`, `accessibility`, `settings`, `project-settings`, `trash`, `search`, `palette`, `shortcuts` (`users` and `members` also as a
   non-root admin, suffixed `-admin`). View only the ones the change affects.
   Never write a temporary spec for screenshots.
-- Make every change in the batch before running the full gates.
+- Make every change in the batch before the review and the full gates.
 - Something outside the batch: file it with `nucleus-issue` (Backlog). Don't
   fix it silently.
 - The owner corrects how you work, or you find a repeated, redundant or
   missing step in the process: file an AIO Backlog issue with `nucleus-issue`
   (no confirmation) and say so. Memory is not a substitute.
 
-## 6. Check
+## 6. Review and check
 
 1. `issue_set_status` → **Review**.
-2. `scripts/dev.sh check`. Its first line says which gates the change
+2. **Review first**, before the full gates, so the gates run once and cover
+   the review's fixes. Run `git add -N .` first so new files show in the
+   diff, then count the batch diff's changed lines
+   (`git diff HEAD --numstat`), leaving out lock files, generated files and
+   snapshots; those stay out of every reviewer's diff too.
+   - **800 lines or fewer**: brief one `nucleus-reviewer` with the issue keys
+     and acceptance criteria.
+   - **Over 800 lines**: group the issues by area (issues that change the
+     same files in one group; a file changed by more than one group goes to
+     the group that changes it most; a tie goes to the first group) and start one `nucleus-reviewer` per
+     group, in parallel. Each brief holds that group's issue keys,
+     acceptance criteria and file paths; the reviewer reads only those paths
+     (`git diff -- <paths>`). No one reviewer sees how two groups interact:
+     accepted.
+   - Merge the findings into one list, then fix them. Make small fixes
+     here: a new builder reads everything again. Brief `nucleus-builder` only
+     for a finding that is a larger change by step 5's table. Where a finding
+     doesn't apply, say why in Agent notes. Don't review again after the
+     fixes, unless one was a larger change.
+3. `scripts/dev.sh check`, once. Its first line says which gates the change
    needs and why (docs only: the sync check; the dev tool only: Go lint and
    tests; anything else, or `origin/main` without green CI: every gate). Don't
    add `--all` or `--only` unless the owner asks. Then it prints one line per
@@ -142,20 +166,23 @@ Always:
    - Rerun just what failed with `scripts/dev.sh e2e --failed`, or one test
      with `scripts/dev.sh e2e web/e2e/<spec>:<line> --project <p> --repeat 5`.
    - A failure whose cause isn't obvious from that output: brief
-     `nucleus-triage` with the failure summary, the issues and what
+     `nucleus-triage` (Sonnet) with the failure summary, the issues and what
      changed; apply its fix plan here.
-   - Fix and rerun until every gate passes.
-   - `WARN … flaky (passed on retry)` doesn't fail the check: file a bug
-     for each flaky test with `nucleus-issue`, or update its existing issue,
-     and mention it in Outcome. The WARN line (and `dev log e2e`) gives the
-     `evidence:` folder kept outside the checkout: quote the error from its
-     `error.txt` in the issue and give the folder's path, so the trace and
-     screenshots can be read later. Kept 14 days.
-3. Brief `nucleus-reviewer` with the issue keys and acceptance criteria.
-   Fix what it finds (rerun the affected gates), or note in Agent notes why
-   a finding doesn't apply. Make small fixes here: a new builder reads
-   everything again. Brief `nucleus-builder` only for a finding that is a
-   larger change by step 5's table.
+   - **Escalate** to `nucleus-triage-deep` (Opus) only when the failure is
+     real (not a timeout, a flaky test, or a CI or infrastructure problem)
+     and the gate still fails after the fix plan from `nucleus-triage` was
+     applied. Put triage's findings in the brief. Timeouts and flaky tests
+     never escalate: file or update them as flaky (below).
+   - Fix and rerun until every gate passes. A fix after a gate failure isn't
+     reviewed again, unless it is a larger change by step 5's table.
+   - `WARN … flaky (passed on retry)` doesn't fail the check: for each
+     flaky test, find its open issue (label `flaky`, BEN or FEN) or file one
+     with `nucleus-issue` (label `flaky`), add a line to its Agent notes
+     (`Seen <YYYY-MM-DD> in <keys or commit>, <gate>`), and mention it in
+     Outcome. The WARN line (and `dev log e2e`) gives the `evidence:` folder
+     kept outside the checkout: quote the error from its `error.txt` in the
+     issue and give the folder's path, so the trace and screenshots can be
+     read later. Kept 14 days.
 
 ## 7. Ship
 

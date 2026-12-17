@@ -21,7 +21,7 @@ fails when the copies drift).
 
 The skills hand heavy steps to subagent roles, each with its own model and
 reasoning level: `nucleus-scout` (search), `nucleus-builder` (features),
-`nucleus-triage` (gate failures), `nucleus-reviewer` (review before ship)
+`nucleus-triage` (gate failures), `nucleus-triage-deep` (real failures that persist), `nucleus-reviewer` (review before ship)
 and `nucleus-recorder` (Outcome, release notes, KB records). Edit them only
 in `.agents/agents/`; `sync-skills` writes `.claude/agents/` and
 `.codex/agents/`. The KB page "09 Model and effort guide" says which model
