@@ -10,10 +10,10 @@ MCP tools by their bare names (`kb_list_folder`, `kb_read_page`,
 `kb_create_page`, `kb_update_page`, `kb_create_folder`,
 `kb_set_folder_purpose`, `issue_link_page`).
 
-Rules: KB page "AI Orchestration / 08 Knowledge base rules". Release
-notes, and index rows, footers and backlinks when there are several, can go
-to the `nucleus-recorder` subagent with the facts in its brief; write ADRs,
-process pages and issue Outcomes (`nucleus-fix` step 8) in this session.
+Rules: KB page "AI Orchestration / 08 Knowledge base rules". Index
+rows, footers and backlinks when there are several can go to the
+`nucleus-recorder` subagent with the facts in its brief. Write ADRs,
+process pages, release notes and issue Outcomes in this session.
 After a write that returned no warning, don't read the page back. The process
 pages live in the **AI Orchestration** folder; Decisions and Release notes
 are its subfolders; the dev tool has its own folder, **Dev tool**.
@@ -47,8 +47,9 @@ Runbooks (deploy, backup, restore) stay in the repo README.
    (`nucleus://page/<id>`). A path link to a page that doesn't exist yet
    stays unresolved: create pages first, then update links that point to
    pages created later.
-7. **Issues**: `issue_link_page` every issue the page is about, and mention
-   the page in the issue's References.
+7. **Issues**: For ADRs and process pages, use `issue_link_page` for related issues
+   and mention the page in their References. Release notes link issues
+   through their `[KEY]` mentions.
 8. Don't put hosts, users, keys or personal details in pages.
 9. **Step-by-step pages**: when a batch changes a `nucleus-*` skill or a role
    in `.agents/agents/`, update that skill's step-by-step page under Dev tool

@@ -1,11 +1,14 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // projects are the Nucleus issue projects. The dev tool never calls Nucleus,
@@ -45,15 +48,35 @@ func cmdReleaseNotes(args []string, out io.Writer) error {
 // number of commits. Keys in a body (an attribution line, a decision id) and
 // keys outside the projects are not issues.
 func issueKeys(log string) ([]string, int) {
-	seen := map[string]bool{}
+	notes, count := parseIssues(log, false)
 	var keys []string
+	for _, issue := range notes {
+		keys = append(keys, issue.key)
+	}
+	return keys, count
+}
+
+type releaseIssue struct {
+	key, title, kind, shipped string
+}
+
+// The first commit for a key is when the change shipped. Deploy supplies
+// oldest-first subjects prefixed by the committer date and a tab.
+func parseIssues(log string, dated bool) ([]releaseIssue, int) {
+	seen := map[string]bool{}
+	var notes []releaseIssue
 	commits := 0
 	for _, subject := range strings.Split(log, "\n") {
 		if strings.TrimSpace(subject) == "" {
 			continue
 		}
 		commits++
-		m := subjectKeys.FindStringSubmatch(strings.TrimSpace(subject))
+		date := ""
+		if dated {
+			date, subject, _ = strings.Cut(subject, "\t")
+		}
+		subject = strings.TrimSpace(subject)
+		m := subjectKeys.FindStringSubmatch(subject)
 		if m == nil {
 			continue
 		}
@@ -62,9 +85,95 @@ func issueKeys(log string) ([]string, int) {
 			project, _, _ := strings.Cut(k, "-")
 			if slices.Contains(projects, project) && !seen[k] {
 				seen[k] = true
-				keys = append(keys, k)
+				title := strings.TrimSpace(subject[len(m[0]):])
+				notes = append(notes, releaseIssue{key: k, title: title, shipped: date})
 			}
 		}
 	}
-	return keys, commits
+	return notes, commits
+}
+
+// readIssueDetails accepts one JSON value so an interactive caller can
+// answer the plan without closing stdin. A file can include other issues.
+func readIssueDetails(path string, issues []releaseIssue, input io.Reader, out io.Writer) error {
+	if path == "-" {
+		fmt.Fprintln(out, "==> enter issues as a JSON array (key, title, type)")
+	} else {
+		f, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		input = f
+	}
+	var rows []struct{ Key, Title, Type string }
+	if err := json.NewDecoder(input).Decode(&rows); err != nil {
+		return fmt.Errorf("expected an array of issues with key, title and type: %w", err)
+	}
+	byKey := make(map[string]releaseIssue)
+	for _, row := range rows {
+		byKey[row.Key] = releaseIssue{title: strings.TrimSpace(row.Title), kind: row.Type}
+	}
+	for i, issue := range issues {
+		row := byKey[issue.key]
+		if row.title == "" || !slices.Contains([]string{"Feature", "Bug", "Task"}, row.kind) {
+			fmt.Fprintf(out, "warning: no usable issue metadata for %s; using commit summary\n", issue.key)
+			continue
+		}
+		issues[i].title, issues[i].kind = row.title, row.kind
+	}
+	return nil
+}
+
+func (issue releaseIssue) group() string {
+	if strings.HasPrefix(issue.key, "AIO-") {
+		return "Process (AIO)"
+	}
+	switch issue.kind {
+	case "Feature":
+		return "Features"
+	case "Bug":
+		return "Fixes"
+	case "":
+		// Standalone deploys have only the shared commit summary.
+		verb, _, _ := strings.Cut(strings.ToLower(issue.title), " ")
+		switch verb {
+		case "fix", "repair", "correct":
+			return "Fixes"
+		case "add", "introduce", "support":
+			return "Features"
+		}
+	}
+	return "Tasks"
+}
+
+// Keep titles literal, including titles with Markdown syntax or a second key.
+var escapeTitle = strings.NewReplacer("\\", "\\\\", "[", "\\[", "]", "\\]", "*", "\\*", "_", "\\_", "`", "\\`", "<", "&lt;", ">", "&gt;", "\n", " ", "\r", " ")
+
+func writeReleasePage(out io.Writer, plan deployPlan, version, backup string, now time.Time) {
+	previous := plan.previous
+	if previous == "" {
+		previous = "none"
+	} else if !versionName.MatchString(previous) {
+		previous = "unknown"
+	}
+	fmt.Fprintln(out, "==> release notes (Markdown)")
+	fmt.Fprintf(out, "- Version: `%s`\n- Previous version: `%s`\n- Date: %s\n- Backup set: `%s`\n- CI run: %s\n- Health check: HTTPS `/healthz` passed with a valid certificate.\n", version, previous, now.Format(time.DateOnly), backup, plan.ciRun)
+	for _, group := range []string{"Features", "Fixes", "Tasks", "Process (AIO)"} {
+		first := true
+		for _, issue := range plan.issues {
+			if issue.group() != group {
+				continue
+			}
+			if first {
+				fmt.Fprintf(out, "\n## %s\n\n", group)
+				first = false
+			}
+			fmt.Fprintf(out, "- [%s] %s", issue.key, escapeTitle.Replace(issue.title))
+			if group == "Process (AIO)" {
+				fmt.Fprintf(out, " (shipped %s)", issue.shipped)
+			}
+			fmt.Fprintln(out)
+		}
+	}
 }

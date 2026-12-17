@@ -83,7 +83,7 @@ func TestPlanDeployCI(t *testing.T) {
 		t.Errorf("C1: %+v, %v\n%s", p, err, out.String())
 	}
 
-	// C2: stops before the VM is read.
+	// C2: failed or missing CI stops a planned deploy.
 	for _, tc := range []struct{ status, conclusion, why string }{
 		{"", "", "GitHub has no CI run"},
 		{"in_progress", "", "is in_progress"},
@@ -93,7 +93,7 @@ func TestPlanDeployCI(t *testing.T) {
 		read := false
 		running := func() (string, error) { read = true; return "", nil }
 		_, err := planDeploy(repo, deployOptions{ref: "origin/main"}, running, io.Discard)
-		if !errors.Is(err, errStopped) || !strings.Contains(err.Error(), tc.why) || read {
+		if !errors.Is(err, errStopped) || !strings.Contains(err.Error(), tc.why) || !read {
 			t.Errorf("C2 %s: %v (VM read: %v)", tc.why, err, read)
 		}
 	}
@@ -379,5 +379,92 @@ func TestKeptWebBuild(t *testing.T) {
 	}
 	if _, ok := cachedWebBuild(cache, head); ok {
 		t.Error("failed build: kept")
+	}
+}
+
+func TestDeployAppChanges(t *testing.T) {
+	repo, _ := deployRepo(t)
+	start := short(t, repo, "HEAD")
+	commit(t, repo, "tools/dev/check.go", "gate", "AIO-1: check")
+	commit(t, repo, ".agents/skills/example/SKILL.md", "skill", "AIO-2: skill")
+	commit(t, repo, "README.md", "docs", "BEN-1: docs")
+	docs := short(t, repo, "HEAD")
+	commit(t, repo, "web/src/app.ts", "app", "AIO-3: app")
+	app := short(t, repo, "HEAD")
+	git(t, repo, "revert", "--no-edit", "HEAD")
+	git(t, repo, "push", "-q", "origin", "main")
+
+	for _, tc := range []struct {
+		name, from, to string
+		force, skip    bool
+	}{
+		{"process", start, docs, false, true},
+		{"force", start, docs, true, false},
+		{"mixed", start, app, false, false},
+		{"app", docs, app, false, false},
+		{"reverted app", docs, "origin/main", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, dry := range []bool{true, false} {
+				var out bytes.Buffer
+				plan, err := planDeploy(repo, deployOptions{ref: tc.to, force: tc.force, noCI: !tc.skip, planOnly: dry}, func() (string, error) { return tc.from, nil }, &out)
+				if err != nil || plan.skip != tc.skip || strings.Contains(out.String(), "nothing to deploy: no app changes\n") != tc.skip {
+					t.Fatalf("dry=%t, skip=%t, err=%v, output=%s", dry, plan.skip, err, out.String())
+				}
+			}
+		})
+	}
+}
+
+func TestDeployReleasePage(t *testing.T) {
+	repo, _ := deployRepo(t)
+	from := short(t, repo, "HEAD")
+	commit(t, repo, "a.txt", "first", "AIO-1, BEN-2, FEN-3: add a capability")
+	date := git(t, repo, "log", "-1", "--format=%cs")
+	commit(t, repo, "a.txt", "second", "FEN-4, AIO-1: fix a regression")
+	git(t, repo, "push", "-q", "origin", "main")
+	plan, err := planDeploy(repo, deployOptions{ref: "origin/main", noCI: true}, func() (string, error) { return from, nil }, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.issues) != 4 || plan.issues[0].shipped != date || plan.issues[1].group() != "Features" || plan.issues[3].group() != "Fixes" {
+		t.Fatalf("git issues: %+v", plan.issues)
+	}
+	const rows = `[{"key":"FEN-4","title":"Check a migration","type":"Task"},
+        {"key":"FEN-3","title":"Fix the view","type":"Bug"},
+        {"key":"BEN-2","title":"Add a view","type":"Feature"},
+        {"key":"AIO-1","title":"Automate the checks","type":"Task"}]`
+	file := filepath.Join(t.TempDir(), "issues.json")
+	writeFile(t, file, rows)
+	// A piped or interactive caller can leave stdin open after the array.
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	defer writer.Close()
+	if _, err := io.WriteString(writer, rows+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"-", file} {
+		var out bytes.Buffer
+		if err := readIssueDetails(path, plan.issues, reader, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		writeReleasePage(&out, plan, "abc1234", "2026-12-17_09-00-00", time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC))
+		want := "==> release notes (Markdown)\n- Version: `abc1234`\n- Previous version: `" + from + "`\n- Date: 2026-12-17\n- Backup set: `2026-12-17_09-00-00`\n- CI run: skipped\n- Health check: HTTPS `/healthz` passed with a valid certificate.\n" +
+			"\n## Features\n\n- [BEN-2] Add a view\n\n## Fixes\n\n- [FEN-3] Fix the view\n\n## Tasks\n\n- [FEN-4] Check a migration\n\n## Process (AIO)\n\n- [AIO-1] Automate the checks (shipped " + date + ")\n"
+		if out.String() != want {
+			t.Fatalf("release page:\n%s", out.String())
+		}
+	}
+	issues := []releaseIssue{{key: "BEN-2", title: "add a capability"}}
+	var warning bytes.Buffer
+	if err := readIssueDetails("-", issues, strings.NewReader("[]"), &warning); err != nil ||
+		issues[0].title != "add a capability" || !strings.Contains(warning.String(), "no usable issue metadata for BEN-2") {
+		t.Fatalf("missing metadata: %+v, %v, %s", issues, err, warning.String())
+	}
+	if err := readIssueDetails("-", issues, strings.NewReader("invalid"), io.Discard); err == nil {
+		t.Error("accepted invalid JSON")
 	}
 }

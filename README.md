@@ -661,12 +661,21 @@ files: clone again to get LF.
 | `dev ship [-m MESSAGE] [--pr] [--wait] [--all]` | Rebase on `origin/main`, run the gates the change needs (or `--all`), then push to `main` or open a pull request; stops on a conflict with nothing changed. It skips the gates (`skipping gates: <tree> passed dev check at <time>`) when the commit's tree is the one `dev check` passed, the rebase brought in nothing, and the gates that passed include every gate the change needs; otherwise it says `==> checking` and why. With `-m` (issue keys first, an attribution line last, else it stops with nothing changed) it first commits all changes, and after the push waits for CI on the pushed commit; a job cancelled or timed out far beyond its usual time (a stuck runner, as `dev ci` reports) is rerun once. `--wait` waits for CI without `-m`; `--pr` stops after CI (merging needs the owner). Success is one line: `shipped <sha> on main, CI green (run <n>)`. Exit codes: 1 a gate failed (the commit is kept, nothing pushed), or CI could not be waited for after the push (the message says so; `dev ci --wait` reports it), 3 stopped with nothing changed (a rebase conflict, a dirty tree, a bad message), 4 CI failed, 5 a job still stuck after the rerun |
 | `dev merge <n>` | Rebase-merge an approved pull request as `NUCLEUS_GH_USER`, only when its CI is green; lists the open pull requests that share files with it |
 | `dev parallel --me <claimant> [--claims FILE] [--stale-days N]` | Whether another agent is working (other claims, worktrees, branches with recent work not on main); merged branches, and branches with no commit for 2 days, are listed as notes |
-| `dev deploy [--ref …] [--no-ci] [--force] [--plan]` | Deploy a commit on `origin/main` (default its tip) whose CI succeeded: print the plan (running version, commits, issue keys, CI run), build it in a clean temporary worktree (reusing a kept web build for that commit), then backup, upload, install, health check; rolls back on failure |
+| `dev deploy [--ref …] [--no-ci] [--force] [--plan] [--issues FILE]` | Deploy a commit on `origin/main` (default its tip) whose CI succeeded. Print the plan, build in a clean temporary worktree, back up, install and check health. Roll back on failure. Print release notes as Markdown after success. |
 | `dev backup [FOLDER]` | Online production backup, verified against its manifest |
 | `dev release-notes <from>..<to>` | The issue keys the commit subjects in a range start with, in the BEN, FEN and AIO projects |
 | `dev changes --base <ref>` | Which gates the commits since `<ref>` need (`docs`, `devtool` or `all`); CI runs e2e only for `all` |
 | `dev sync-skills [--check]` | Copy `.agents/skills/nucleus-*` to `.claude/skills/`, write each role in `.agents/agents/nucleus-*.md` as `.claude/agents/*.md` and `.codex/agents/*.toml`, and set every installed skill not in `.agents/skills-on.txt` to `"off"` in `.claude/settings.json` (skills in `~/.claude/skills`: in the untracked `.claude/settings.local.json`); `make lint` checks the first two and the committed settings |
 | `dev whoami --agent claude\|codex` | The agent's attribution line (`Claude:<machine>`) and claim text |
+
+Both deploy modes print `nothing to deploy: no app changes` and stop
+successfully when the commits touch only non-app files. Use `--force` to
+deploy anyway. Use `--plan` for a preview before backup. The release notes
+group issues as Features, Fixes, Tasks and Process (AIO), with ship dates
+for AIO. Supply exact issue titles and types with `--issues FILE` (a JSON
+array with `key`, `title` and `type`), or use `--issues -` to send that
+array on stdin when prompted. Without metadata, the tool uses commit
+summaries and infers the groups.
 
 `deploy` and `backup` read `NUCLEUS_SSH` (`user@host`), `NUCLEUS_DOMAIN`,
 `NUCLEUS_SSH_KEY`, `NUCLEUS_SSH_OPTS` and `NUCLEUS_BACKUP_DIR` from the
