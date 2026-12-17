@@ -13,6 +13,8 @@ so its context stays small. You run on a small model: be quick and exact.
 - Read only. Never edit files, issues or pages, and never run gates.
 - Search with `grep`/`rg` and targeted reads (a line range, one section with
   `kb_read_section` or `issue_read_section`); don't read whole large files.
+- The step-by-step pages under Dev tool are documentation: read only their
+  Links section (`kb_read_section`), never the whole page.
 - Answer only what the brief asks. If it can't be found, say what you
   searched.
 

@@ -51,7 +51,10 @@ Standard: KB page "AI Orchestration / 02 Issue standard".
 - **New issue**: show the owner the title, type, priority, status and body,
   and the project. Create it only after they confirm, unless the owner asked
   you (or `nucleus-fix`) to file out-of-batch findings: those go straight to
-  Backlog. Pass a fresh UUIDv7 `issueId` so a retry creates nothing new.
+  Backlog. So do process corrections: when the owner corrects how an agent
+  works, or an agent finds a repeated, redundant or missing step, file an AIO
+  issue without asking, quote the correction in the body and name the skill
+  or role it affects. Pass a fresh UUIDv7 `issueId` so a retry creates nothing new.
   Default status: Backlog for findings, Todo when the owner wants it worked.
 - **Rough existing issue**: rewrite it in place. Don't keep the original
   wording; Nucleus history has it. Use `issue_set_title`, `issue_set_type`,

@@ -114,6 +114,9 @@ Always:
 - Make every change in the batch before running the full gates.
 - Something outside the batch: file it with `nucleus-issue` (Backlog). Don't
   fix it silently.
+- The owner corrects how you work, or you find a repeated, redundant or
+  missing step in the process: file an AIO Backlog issue with `nucleus-issue`
+  (no confirmation) and say so. Memory is not a substitute.
 
 ## 6. Check
 
@@ -191,10 +194,16 @@ For each issue:
 3. `issue_set_status` → **Done** (in parallel mode, after the merge).
 4. Lasting decisions: `nucleus-kb` (ADR). Process changes: update the KB
    pages.
+5. A batch that changed a `nucleus-*` skill or a role in `.agents/agents/`
+   doesn't reach Done until the matching step-by-step page under Dev tool
+   is updated (every page that names the role, for a role change).
 
 ## 9. Report
 
+Inside `nucleus-run`, skip this report: `nucleus-run` reports once for the
+whole run, with these facts.
+
 A short summary: each issue and its status, the commit or PR, the Usage
 line, the exact test
-results, anything filed, and anything the owner needs to do. Don't deploy:
+results, anything filed (including process issues), and anything the owner needs to do. Don't deploy:
 that's `nucleus-deploy`, on request only.

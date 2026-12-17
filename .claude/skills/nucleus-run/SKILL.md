@@ -17,7 +17,8 @@ effort guide"): the roles bring in the large model where it pays off.
 1. **Issues**: `nucleus-issue` for anything the owner described that isn't
    filed yet. Only files: `nucleus-fix` step 2 normalises the batch, once.
 2. **Fix**: `nucleus-fix`: select (or confirm the batch), normalise, clarify, claim,
-   build, `dev check`, `dev ship`, close.
+   build, `dev check`, `dev ship`, close. Skip fix's step 9 report: its
+   facts go into the run report (step 5).
 3. **Deploy**: `nucleus-deploy`, **only** if the owner asked to deploy for
    this run. Otherwise skip, and say the batch is not deployed.
 4. **Record**: `nucleus-kb` for lasting decisions and process changes that
@@ -25,7 +26,7 @@ effort guide"): the roles bring in the large model where it pays off.
 5. **Report**: one summary for the whole run: issues and statuses, the
    commit or PR, each issue's Usage line, the test results, the deploy (or
    "not deployed"), KB pages
-   written, issues filed, and anything the owner needs to do.
+   written, issues filed (including process issues), and anything the owner needs to do.
 
 Stops for the owner, from the skills it runs: questions on a feature or
 unclear issue, a rebase conflict, a design problem found while fixing a bug,

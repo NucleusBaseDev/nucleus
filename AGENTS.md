@@ -78,6 +78,11 @@ BMAD skills are called only through the names in `.agents/bmad-map.md`.
   when `dev parallel` reports other agents. Never force-push `main`.
 - **Out-of-batch findings**: file them as new issues with `nucleus-issue`
   (Backlog). Don't fix them silently.
+- **Process corrections**: when the owner corrects how you work, or you find a
+  repeated, redundant or missing step in the process, file an AIO Backlog
+  issue with `nucleus-issue` (no confirmation needed; quote the correction and
+  name the skill or role it affects) and say so in your reply. Agent memory
+  is not a substitute: other agents and clients never see it.
 
 ## Project facts
 
