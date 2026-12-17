@@ -374,16 +374,40 @@ echo | openssl s_client -connect nucleus.example.com:443 -servername nucleus.exa
 
 ### Deploy or update
 
-`dev deploy` ([the dev tool](#dev-tool)) takes a backup, cross-compiles a
-static `linux/amd64` binary locally, copies it over SSH, and installs or
-updates it. The target needs systemd and passwordless sudo; the install step
-was written for Oracle Linux 9 with firewalld. The target comes from your
-local dev-tool configuration, never from the repository:
+`dev deploy` ([the dev tool](#dev-tool)) deploys one commit on `origin/main`,
+never the checkout: it cross-compiles a static `linux/amd64` binary locally,
+takes a backup, copies the binary over SSH, and installs or updates it. The
+target needs systemd and passwordless sudo; the install step was written for
+Oracle Linux 9 with firewalld. The target comes from your local dev-tool
+configuration, never from the repository:
 
 ```sh
 scripts/dev.sh deploy                                         # macOS, Linux
 powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 deploy   # Windows
 ```
+
+Before it changes anything, it:
+
+- fetches `origin/main` and takes its commit (`--ref` names another commit,
+  which must be on `origin/main`; a commit only on a branch is refused);
+- requires a completed, successful CI run for that commit (`--no-ci` skips
+  this with a warning line);
+- reads the version production runs and prints the plan: the running and new
+  versions, the number of commits, their issue keys and the CI run. It stops
+  when production already runs that commit, or a newer one the commit isn't
+  built on (a `plan: DOWNGRADE` line); `--force` deploys it anyway, and
+  `--plan` stops after the plan.
+
+It then builds that commit in a temporary clean `git worktree` under
+`nucleus/deploy/` in the user cache folder, so uncommitted work and other
+branches never reach production and the version has no `-dirty`; the
+worktree is removed afterwards, also on failure or Ctrl-C. The web app is
+built once per commit: `dev check`'s build gate on a clean tree, and the
+deploy's own web build, keep the result under `nucleus/web-build/` in the user
+cache folder (or `NUCLEUS_WEB_CACHE_DIR`; the 3 newest commits), and a deploy
+of that exact commit prints `reusing web build from <commit>` and skips
+`npm ci` and the web build. The last lines give the deployed version, the
+previous one, the backup set and the CI run.
 
 It is safe to run again for every update. On the VM it:
 
@@ -636,7 +660,7 @@ files: clone again to get LF.
 | `dev ship [--pr] [--all]` | Rebase on `origin/main`, `dev check` (the gates the change needs, or `--all`), then push to `main` or open a pull request; stops on a conflict with nothing changed |
 | `dev merge <n>` | Rebase-merge an approved pull request as `NUCLEUS_GH_USER`, only when its CI is green; lists the open pull requests that share files with it |
 | `dev parallel --me <claimant> [--claims FILE] [--stale-days N]` | Whether another agent is working (other claims, worktrees, branches with recent work not on main); merged branches, and branches with no commit for 2 days, are listed as notes |
-| `dev deploy` | Backup, build, upload, install, health check; rolls back on failure |
+| `dev deploy [--ref …] [--no-ci] [--force] [--plan]` | Deploy a commit on `origin/main` (default its tip) whose CI succeeded: print the plan (running version, commits, issue keys, CI run), build it in a clean temporary worktree (reusing a kept web build for that commit), then backup, upload, install, health check; rolls back on failure |
 | `dev backup [FOLDER]` | Online production backup, verified against its manifest |
 | `dev release-notes <from>..<to>` | The issue keys the commit subjects in a range start with, in the BEN, FEN and AIO projects |
 | `dev changes --base <ref>` | Which gates the commits since `<ref>` need (`docs`, `devtool` or `all`); CI runs e2e only for `all` |

@@ -1,6 +1,6 @@
 ---
 name: nucleus-run
-description: Run the whole Nucleus flow in order - write or normalise issues, fix and ship the batch, deploy only if the owner asked, and record decisions and release notes in the KB. Use when the owner asks to take work end to end ("file and fix", "do the whole thing", "run the process") or names issues and wants them shipped.
+description: Run the whole Nucleus flow in order - file new issues, fix and ship the batch, deploy only if the owner asked, and record decisions and release notes in the KB. Use when the owner asks to take work end to end ("file and fix", "do the whole thing", "run the process") or names issues and wants them shipped.
 ---
 
 # Nucleus run
@@ -15,8 +15,8 @@ Run it in a session on the everyday model at medium (KB "09 Model and
 effort guide"): the roles bring in the large model where it pays off.
 
 1. **Issues**: `nucleus-issue` for anything the owner described that isn't
-   filed yet, and to normalise every issue in the batch.
-2. **Fix**: `nucleus-fix`: select (or confirm the batch), clarify, claim,
+   filed yet. Only files: `nucleus-fix` step 2 normalises the batch, once.
+2. **Fix**: `nucleus-fix`: select (or confirm the batch), normalise, clarify, claim,
    build, `dev check`, `dev ship`, close.
 3. **Deploy**: `nucleus-deploy`, **only** if the owner asked to deploy for
    this run. Otherwise skip, and say the batch is not deployed.

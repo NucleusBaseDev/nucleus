@@ -121,7 +121,7 @@ func gateTasks(goos string) map[string][]task {
 		},
 		"build": {
 			deps,
-			{label: "npm run build", run: webBuild},
+			{label: "npm run build", run: keptWebBuild(webBuild)},
 			{label: "go build " + bin, run: func(root string, w io.Writer) error { return goBuild(root, bin, nil, w) }},
 		},
 		"e2e": {

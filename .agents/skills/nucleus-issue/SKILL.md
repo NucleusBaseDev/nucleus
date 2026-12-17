@@ -1,6 +1,6 @@
 ---
 name: nucleus-issue
-description: File a new Nucleus issue, or rewrite an existing rough one, to the Nucleus issue standard (title, type, priority, sections, status). Use when the owner asks to create, file, normalise or clean up an issue in BEN, FEN or AIO, or when nucleus-fix or nucleus-run needs an issue normalised.
+description: File a new Nucleus issue, or rewrite an existing rough one, to the Nucleus issue standard (title, type, priority, sections, status). Use when the owner asks to create, file, normalise or clean up an issue in BEN, FEN or AIO, or when nucleus-fix needs a batch normalised (nucleus-run only files new issues).
 ---
 
 # Nucleus issue

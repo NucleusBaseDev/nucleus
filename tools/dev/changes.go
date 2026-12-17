@@ -25,7 +25,7 @@ var scopeNames = map[scope]string{scopeDocs: "docs", scopeDevTool: "devtool", sc
 
 // gateRunnerFiles are the dev tool files that run, read or choose the gates
 // themselves: a change to them is only proven by every gate.
-var gateRunnerFiles = []string{"check.go", "run.go", "report.go", "evidence.go", "changes.go"}
+var gateRunnerFiles = []string{"check.go", "run.go", "report.go", "evidence.go", "changes.go", "webcache.go"}
 
 // pathScope says what one changed path (slash-separated, from the repo
 // root) needs.

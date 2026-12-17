@@ -86,7 +86,7 @@ func reportParallel(root, me string, claims []claim, staleAfter time.Duration, n
 	}
 	for _, line := range strings.Split(wt, "\n") {
 		path, ok := strings.CutPrefix(line, "worktree ")
-		if ok && !samePath(path, root) {
+		if ok && !samePath(path, root) && !isDeployBuild(path) {
 			signals = append(signals, "worktree: "+path)
 		}
 	}
@@ -147,6 +147,16 @@ func reportParallel(root, me string, claims []claim, staleAfter time.Duration, n
 		fmt.Fprintln(out, "parallel: no (ship to main)")
 	}
 	return nil
+}
+
+// isDeployBuild says whether path is one of dev deploy's temporary build
+// worktrees, which are no other agent's work.
+func isDeployBuild(path string) bool {
+	parent, err := deployBuildDir()
+	if err != nil {
+		return false
+	}
+	return samePath(filepath.Dir(filepath.FromSlash(path)), parent) && strings.HasPrefix(filepath.Base(path), "build-")
 }
 
 // samePath compares two paths after resolving links; case is ignored, as on

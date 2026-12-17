@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -23,8 +24,21 @@ var (
 	domainName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
 )
 
+// deployOptions are dev deploy's flags.
+type deployOptions struct {
+	ref      string // what to deploy; must be on origin/main
+	noCI     bool   // skip the CI gate (a warning says so)
+	force    bool   // deploy even when the VM already runs the commit
+	planOnly bool   // print the plan and stop
+}
+
 func cmdDeploy(args []string, out io.Writer) error {
-	fs := newFlags("deploy", "deploy", out)
+	fs := newFlags("deploy", "deploy [--ref origin/main] [--no-ci] [--force] [--plan]", out)
+	var o deployOptions
+	fs.StringVar(&o.ref, "ref", "origin/main", "the commit to deploy; it must be on origin/main")
+	fs.BoolVar(&o.noCI, "no-ci", false, "deploy without a successful CI run for the commit (prints a warning)")
+	fs.BoolVar(&o.force, "force", false, "deploy even when production already runs the commit")
+	fs.BoolVar(&o.planOnly, "plan", false, "print the plan (commits, issues, CI run) and stop")
 	if err := parse(fs, args); err != nil {
 		return helpOK(err)
 	}
@@ -41,45 +55,299 @@ func cmdDeploy(args []string, out io.Writer) error {
 	if !domainName.MatchString(cfg.Domain) {
 		return usageError{"NUCLEUS_DOMAIN must be a lowercase DNS name such as nucleus.example.com: " + cfg.Domain}
 	}
+	if !o.noCI {
+		if err := githubAccount(); err != nil {
+			return err
+		}
+	}
 	root, err := repoRoot()
 	if err != nil {
 		return err
 	}
 	defer catchInterrupt()()
-	return deploy(root, cfg, out)
+	return deploy(root, cfg, o, out)
 }
 
-// deploy backs up production, builds linux/amd64, uploads, installs and
-// restarts, then checks /healthz over HTTPS. When the new binary does not
-// come up, it restores the previous one and says so. It installs no
-// packages on the VM.
-func deploy(root string, cfg config, out io.Writer) error {
-	if _, err := backup(cfg, out); err != nil {
-		return fmt.Errorf("backup failed, nothing deployed: %w", err)
-	}
+// deployPlan is what a deploy will do, decided before anything changes.
+type deployPlan struct {
+	sha      string // the commit to deploy
+	previous string // the version production runs, or "" for none
+	ciRun    string // the CI run id, or "skipped"
+}
 
-	const bin = "bin/nucleus-linux-amd64"
-	fmt.Fprintln(out, "==> building linux/amd64")
-	logPath := filepath.Join(root, "test-results", "dev", "deploy-build.log")
-	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
+// runningVersionCmd prints the installed binary's version, or nothing.
+const runningVersionCmd = "if [ -x /usr/local/bin/nucleus ]; then /usr/local/bin/nucleus version; fi"
+
+// deploy plans the deploy (commit on origin/main, its CI run, what
+// production runs), builds that commit linux/amd64 in a clean temporary
+// worktree, backs up production, uploads, installs and restarts, then checks
+// /healthz over HTTPS. When the new binary does not come up, it restores the
+// previous one and says so. It installs no packages on the VM.
+func deploy(root string, cfg config, o deployOptions, out io.Writer) error {
+	plan, err := planDeploy(root, o, func() (string, error) { return cfg.remote(runningVersionCmd) }, out)
+	if err != nil || o.planOnly {
 		return err
 	}
+	return withWorktree(root, plan.sha, func(wt string) error {
+		version, err := buildIn(root, wt, plan.sha, out)
+		if err != nil {
+			return err
+		}
+		set, err := backup(cfg, out)
+		if err != nil {
+			return fmt.Errorf("backup failed, nothing deployed: %w", err)
+		}
+		if err := release(wt, cfg, out); err != nil {
+			return err
+		}
+		previous := plan.previous
+		if previous == "" {
+			previous = "none"
+		}
+		fmt.Fprintf(out, "deployed: %s\nprevious: %s\nbackup: %s\nci run: %s\n", version, previous, filepath.Base(set), plan.ciRun)
+		return nil
+	})
+}
+
+// planDeploy fetches origin/main, resolves the commit, checks its CI run,
+// reads the running version through running, and prints the plan. Every
+// refusal comes before anything changes.
+func planDeploy(root string, o deployOptions, running func() (string, error), out io.Writer) (deployPlan, error) {
+	var p deployPlan
+	fmt.Fprintln(out, "==> fetching origin main")
+	if _, err := output(root, "git", "fetch", "--quiet", "origin", "main"); err != nil {
+		return p, err
+	}
+	sha, err := resolveRef(root, o.ref)
+	if err != nil {
+		return p, err
+	}
+	p.sha = sha
+	short := sha[:7]
+
+	ciLine := ""
+	if o.noCI {
+		fmt.Fprintf(out, "warning: CI skipped for %s (--no-ci)\n", short)
+		p.ciRun = "skipped"
+	} else {
+		run, err := ciGate(root, sha)
+		if err != nil {
+			return p, err
+		}
+		p.ciRun = strconv.FormatInt(run.ID, 10)
+		ciLine = fmt.Sprintf("  CI: run %d %s", run.ID, run.Conclusion)
+	}
+
+	v, err := running()
+	if err != nil {
+		return p, fmt.Errorf("%w: could not read the running version over SSH, nothing changed; check NUCLEUS_SSH, NUCLEUS_SSH_KEY and NUCLEUS_SSH_OPTS (%s) and that the VM answers: %v", errStopped, configPath(), err)
+	}
+	p.previous = strings.TrimSpace(v)
+	from, dirty, known := runningCommit(root, p.previous)
+	if known && !dirty && from == sha && !o.force {
+		return p, fmt.Errorf("%w: production already runs %s (%s); use --force to deploy it again", errStopped, short, p.previous)
+	}
+
+	if known && from != sha {
+		if _, err := output(root, "git", "merge-base", "--is-ancestor", from, sha); err != nil {
+			back, _ := output(root, "git", "rev-list", "--count", sha+".."+from)
+			fmt.Fprintf(out, "==> plan: DOWNGRADE: production runs %s, which %s is not built on; deploying drops %s commit(s) it has\n", p.previous, short, back)
+			if !o.force {
+				return p, fmt.Errorf("%w: %s would downgrade production from %s; use --force to deploy it anyway", errStopped, short, p.previous)
+			}
+		}
+	}
+
+	switch {
+	case p.previous == "":
+		fmt.Fprintf(out, "==> plan: deploying none..%s\n", short)
+	case !known:
+		fmt.Fprintf(out, "==> plan: deploying %s..%s: commit count unknown\n", p.previous, short)
+	default:
+		log, err := output(root, "git", "log", "--reverse", "--format=%s", from+".."+sha)
+		if err != nil {
+			return p, err
+		}
+		keys, n := issueKeys(log)
+		fmt.Fprintf(out, "==> plan: deploying %s..%s: %d commit(s)\n", p.previous, short, n)
+		issues := "none"
+		if len(keys) > 0 {
+			issues = strings.Join(keys, ", ")
+		}
+		fmt.Fprintln(out, "  issues: "+issues)
+	}
+	if ciLine != "" {
+		fmt.Fprintln(out, ciLine)
+	}
+	return p, nil
+}
+
+// resolveRef is the full commit id of ref, which must be on origin/main.
+func resolveRef(root, ref string) (string, error) {
+	if ref == "" || strings.HasPrefix(ref, "-") {
+		return "", usageError{fmt.Sprintf("--ref %q is not a commit", ref)}
+	}
+	sha, err := output(root, "git", "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+	if err != nil || !fullSHA.MatchString(sha) {
+		return "", usageError{fmt.Sprintf("--ref %s is not a commit", ref)}
+	}
+	if _, err := output(root, "git", "merge-base", "--is-ancestor", sha, "origin/main"); err != nil {
+		return "", fmt.Errorf("%w: %s (%s) is not on origin/main; deploy only what is pushed to main", errStopped, ref, sha[:7])
+	}
+	return sha, nil
+}
+
+// ciGate is the commit's CI run; anything but a completed, successful run
+// stops the deploy.
+func ciGate(root, sha string) (ciRun, error) {
+	run, err := findRun(root, sha, false, time.Now(), 0)
+	switch {
+	case errors.Is(err, errNoRun):
+		return run, fmt.Errorf("%w: GitHub has no CI run for %s yet (pushed? dev ci --wait; --no-ci skips this check)", errStopped, sha[:7])
+	case err != nil:
+		return run, fmt.Errorf("%w: could not ask GitHub for the CI run of %s: gh failed (check gh auth status, NUCLEUS_GH_USER and the network): %v", errStopped, sha[:7], err)
+	}
+	if run.Status != "completed" {
+		return run, fmt.Errorf("%w: CI run %d for %s is %s; wait for it (dev ci --wait)", errStopped, run.ID, sha[:7], run.Status)
+	}
+	if run.Conclusion != "success" {
+		return run, fmt.Errorf("%w: CI run %d for %s ended in %s", errStopped, run.ID, sha[:7], run.Conclusion)
+	}
+	return run, nil
+}
+
+var (
+	describeHex = regexp.MustCompile(`-g([0-9a-f]{4,64})$`)
+	versionName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+)
+
+// runningCommit resolves a version that `git describe --tags --always
+// --dirty` printed to a commit in root. dirty says the binary was built from
+// a changed tree, so it is never the same commit; known is false when the
+// version names no commit here (empty, "dev", unknown).
+func runningCommit(root, v string) (sha string, dirty, known bool) {
+	v, dirty = strings.CutSuffix(v, "-dirty")
+	if m := describeHex.FindStringSubmatch(v); m != nil {
+		v = m[1]
+	}
+	if !versionName.MatchString(v) {
+		return "", dirty, false
+	}
+	sha, err := output(root, "git", "rev-parse", "--verify", "--quiet", v+"^{commit}")
+	if err != nil || !fullSHA.MatchString(sha) {
+		return "", dirty, false
+	}
+	return sha, dirty, true
+}
+
+// deployBuildDir is where the temporary build worktrees go.
+var deployBuildDir = func() (string, error) {
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(cache, "nucleus", "deploy"), nil
+}
+
+// withWorktree checks sha out into a temporary worktree, runs fn in it, and
+// removes the worktree whatever fn returns. The tool catches Ctrl-C
+// (catchInterrupt), so the removal runs then too.
+func withWorktree(root, sha string, fn func(wt string) error) (err error) {
+	parent, err := deployBuildDir()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return err
+	}
+	removeStaleBuilds(root, parent)
+	dir, err := os.MkdirTemp(parent, "build-")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_, _ = output(root, "git", "worktree", "remove", "--force", dir)
+		if aerr := os.RemoveAll(dir); aerr != nil {
+			err = errors.Join(err, fmt.Errorf("could not remove the build worktree %s: %w", dir, aerr))
+		}
+		_, _ = output(root, "git", "worktree", "prune")
+	}()
+	if _, err := output(root, "git", "worktree", "add", "--quiet", "--detach", dir, sha); err != nil {
+		return err
+	}
+	return fn(dir)
+}
+
+// removeStaleBuilds removes the build worktrees a killed run left in parent
+// (a deploy never runs twice at once), so dev parallel doesn't report them.
+func removeStaleBuilds(root, parent string) {
+	entries, _ := os.ReadDir(parent)
+	for _, e := range entries {
+		if !e.IsDir() || !strings.HasPrefix(e.Name(), "build-") {
+			continue
+		}
+		dir := filepath.Join(parent, e.Name())
+		_, _ = output(root, "git", "worktree", "remove", "--force", dir)
+		_ = os.RemoveAll(dir)
+	}
+	_, _ = output(root, "git", "worktree", "prune")
+}
+
+const deployBin = "bin/nucleus-linux-amd64"
+
+// webBuildSteps installs the web dependencies and builds the web app.
+func webBuildSteps(root string, w io.Writer) error {
+	if err := webDeps(root, w); err != nil {
+		return err
+	}
+	return webBuild(root, w)
+}
+
+// buildIn builds the linux/amd64 binary in the worktree wt and returns its
+// version. The web build is reused when one is kept for sha. The log goes
+// to test-results/dev/deploy-build.log in the checkout root.
+func buildIn(root, wt, sha string, out io.Writer) (string, error) {
+	logPath := filepath.Join(root, "test-results", "dev", "deploy-build.log")
+	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
+		return "", err
+	}
 	var buildLog bytes.Buffer
-	berr := webDeps(root, &buildLog)
-	if berr == nil {
-		berr = webBuild(root, &buildLog)
-	}
-	if berr == nil {
-		berr = goBuild(root, bin, []string{"GOOS=linux", "GOARCH=amd64"}, &buildLog)
-	}
-	_ = os.WriteFile(logPath, buildLog.Bytes(), 0o644)
-	if berr != nil {
+	defer func() { _ = os.WriteFile(logPath, buildLog.Bytes(), 0o644) }()
+	fail := func(err error) (string, error) {
 		for _, line := range tail(buildLog.Bytes(), 20) {
 			fmt.Fprintln(out, "  | "+line)
 		}
-		return fmt.Errorf("build failed, nothing deployed (log: test-results/dev/deploy-build.log): %w", berr)
+		return "", fmt.Errorf("build failed, nothing deployed (log: test-results/dev/deploy-build.log): %w", err)
 	}
+	cache, err := webCacheDir()
+	if err != nil {
+		return "", err
+	}
+	if err := webBuildFor(wt, sha, cache, webBuildSteps, &buildLog, out); err != nil {
+		return fail(err)
+	}
+	status, err := output(wt, "git", "status", "--porcelain")
+	if err != nil {
+		return "", err
+	}
+	if status != "" {
+		return "", fmt.Errorf("%w: the build worktree is not clean after the web build, nothing deployed:\n%s", errStopped, status)
+	}
+	version, err := output(wt, "git", "describe", "--tags", "--always", "--dirty")
+	if err != nil {
+		return "", err
+	}
+	fmt.Fprintf(out, "==> building linux/amd64 %s\n", version)
+	if err := goBuild(wt, deployBin, []string{"GOOS=linux", "GOARCH=amd64"}, &buildLog); err != nil {
+		return fail(err)
+	}
+	return version, nil
+}
 
+// release uploads the binary and unit from the worktree wt, installs and
+// restarts, checks health, and rolls back when the new binary does not come
+// up.
+func release(wt string, cfg config, out io.Writer) error {
 	fmt.Fprintf(out, "==> copying to %s\n", cfg.SSH)
 	stage, err := cfg.remote("mktemp -d")
 	if err != nil {
@@ -90,7 +358,7 @@ func deploy(root string, cfg config, out io.Writer) error {
 	}
 	defer func() { _, _ = cfg.remote("rm -rf " + stage) }()
 	scpArgs := append(append([]string{"-q"}, cfg.sshArgs()...),
-		filepath.Join(root, filepath.FromSlash(bin)), filepath.Join(root, "deploy", "nucleus.service"), cfg.SSH+":"+stage+"/")
+		filepath.Join(wt, filepath.FromSlash(deployBin)), filepath.Join(wt, "deploy", "nucleus.service"), cfg.SSH+":"+stage+"/")
 	if _, err := output("", "scp", scpArgs...); err != nil {
 		return err
 	}

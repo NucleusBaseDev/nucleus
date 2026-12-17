@@ -103,6 +103,10 @@ func cmdCI(args []string, out io.Writer) error {
 	return reportRun(root, run, out)
 }
 
+// errNoRun is findRun's answer when GitHub has no CI run for the commit,
+// as opposed to gh itself failing.
+var errNoRun = errors.New("no CI run")
+
 func findRun(root, sha string, wait bool, deadline time.Time, every time.Duration) (ciRun, error) {
 	for {
 		list, err := gh(root, "run", "list", "--commit", sha, "--workflow", "CI", "--limit", "1", "--json", "databaseId")
@@ -117,7 +121,7 @@ func findRun(root, sha string, wait bool, deadline time.Time, every time.Duratio
 			return viewRun(root, runs[0].ID)
 		}
 		if !wait || time.Now().After(deadline) {
-			return ciRun{}, fmt.Errorf("no CI run for %s yet (pushed?)", sha[:7])
+			return ciRun{}, fmt.Errorf("%w for %s yet (pushed?)", errNoRun, sha[:7])
 		}
 		time.Sleep(max(every, time.Second))
 	}
