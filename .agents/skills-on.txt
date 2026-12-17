@@ -26,6 +26,3 @@ bmad-advanced-elicitation
 bmod-core-tools
 bmod-method
 bmod-toolsmith
-
-# General skills named in the owner's global instructions.
-graphify
