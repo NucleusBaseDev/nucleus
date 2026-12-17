@@ -10,10 +10,11 @@ MCP tools by their bare names (`kb_list_folder`, `kb_read_page`,
 `kb_create_page`, `kb_update_page`, `kb_create_folder`,
 `kb_set_folder_purpose`, `issue_link_page`).
 
-Rules: KB page "AI Orchestration / 08 Knowledge base rules". Routine
-records (Outcome, release notes, index rows, footers, backlinks) can go to
-the `nucleus-recorder` subagent with the facts in its brief; write ADRs and
-process pages in this session. The process
+Rules: KB page "AI Orchestration / 08 Knowledge base rules". Release
+notes, and index rows, footers and backlinks when there are several, can go
+to the `nucleus-recorder` subagent with the facts in its brief; write ADRs,
+process pages and issue Outcomes (`nucleus-fix` step 8) in this session.
+After a write that returned no warning, don't read the page back. The process
 pages live in the **AI Orchestration** folder; Decisions and Release notes
 are its subfolders; the dev tool has its own folder, **Dev tool**.
 

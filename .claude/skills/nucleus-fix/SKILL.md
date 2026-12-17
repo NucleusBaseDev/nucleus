@@ -24,7 +24,7 @@ role by name.
 | Build a feature or larger change (step 5) | `nucleus-builder` |
 | A gate or CI failure (steps 6 and 7) | `nucleus-triage` |
 | Review before shipping (step 6) | `nucleus-reviewer` |
-| Outcome and other records (step 8) | `nucleus-recorder` |
+| Release notes, and KB index rows and footers when there are several (`nucleus-deploy`, `nucleus-kb`) | `nucleus-recorder` |
 
 - A subagent starts without this conversation: its brief must hold
   everything it needs (issue keys, acceptance criteria, the owner's answers,
@@ -66,12 +66,15 @@ place, no confirmation needed for a rewrite). Set a priority if none is set.
 | Feature, UI, data or schema change, security, several modules, or unclear | Numbered questions first, all at once, each with options and a **recommended** answer and why; wait |
 | The owner answered this before | Use the recorded answer; don't ask again |
 
-Record the answers in each issue's Agent notes.
+Record the answers in each issue's Agent notes with `issue_update_section`
+(section `Agent notes`; it adds the section when it is missing).
 
 ## 4. Claim
 
 1. `issue_set_status` → **In progress** for each issue.
-2. Add to Agent notes: `Claimed by <claimant>, <UTC time>`.
+2. Add to Agent notes with `issue_update_section`: `Claimed by <claimant>,
+   <UTC time>`. Keep the section's other lines. Each write returns the new
+   `contentRevision`; chain writes without rereading.
 3. List the other In progress issues' claim lines into a file, one
    `KEY claimant` per line, and run
    `scripts/dev.sh parallel --me "<claimant>" --claims <file>`.
@@ -189,15 +192,27 @@ Always:
 
 For each issue:
 
-1. Tick the acceptance criteria that are met (`issue_update_description`).
-2. Remove the claim line. Write `## Outcome`: the commit or PR, the counts
-   from `dev check` with its `gates:` line, the CI result, flaky tests and
-   anything skipped and why, "Not deployed", and a **Usage** line: the session's model and
-   level and its token use (Claude `/cost`, Codex `/status`; if not shown,
-   ask the owner), then one entry per subagent run with its role, model and
-   tokens as the client reports them when the run ends (say when it doesn't). Steps 1 and 2 can go to
-   `nucleus-recorder` with these facts in the brief; read the issue after
-   and correct it.
+1. Tick the met acceptance criteria with `issue_check_criterion` (no
+   revision needed). Don't rewrite the description.
+2. Remove the claim line with `issue_update_section` on `Agent notes`. Write
+   `## Outcome` with `issue_update_section` (it adds the section when it is
+   missing), in this session, not through `nucleus-recorder`. Don't read the
+   issue back unless a write returns a warning.
+   - **All passed**: one line, `Shipped in <commit> with <other keys>. Not
+     deployed.` (the PR instead of the commit in parallel mode). No test
+     counts, gate list or CI run numbers.
+   - **Extra lines only for exceptions**: a gate or CI failed and was fixed,
+     a flaky test seen (with its issue), a gate skipped with the owner's
+     approval, an acceptance criterion changed or not met, a follow-up issue
+     filed, anything unusual.
+   - **Usage**: one line, written once per batch on the first issue only;
+     the others don't repeat it. The session's model and level and its token
+     use (Claude `/cost`, Codex `/status`; if not shown, ask the owner),
+     then one entry per subagent run with its role, model and tokens as the
+     client reports them (say when it doesn't).
+   - Only if `issue_update_section` can't add a missing section: say so in
+     Agent notes, file a BEN issue, and fall back to
+     `issue_update_description` for that issue.
 3. `issue_set_status` → **Done** (in parallel mode, after the merge).
 4. Lasting decisions: `nucleus-kb` (ADR). Process changes: update the KB
    pages.

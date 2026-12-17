@@ -7,7 +7,8 @@ description: File a new Nucleus issue, or rewrite an existing rough one, to the 
 
 Runs the same way on Claude Code and Codex (Cursor later). Use the Nucleus
 MCP tools by their bare names (`org_list`, `issue_list`, `issue_get`,
-`issue_create`, `issue_update_description`, `issue_set_title`,
+`issue_create`, `issue_update_description`, `issue_update_section`,
+`issue_check_criterion`, `issue_set_title`,
 `issue_set_type`, `issue_set_priority`, `issue_set_status`); the namespace
 differs per client. If they aren't available, say what's missing and stop.
 Never ask for a token in chat.
@@ -59,7 +60,9 @@ Standard: KB page "AI Orchestration / 02 Issue standard".
 - **Rough existing issue**: rewrite it in place. Don't keep the original
   wording; Nucleus history has it. Use `issue_set_title`, `issue_set_type`,
   `issue_set_priority` and `issue_update_description` (send the
-  `contentRevision` you read). Don't change its status unless asked.
+  `contentRevision` you read). Use the last only for this full rewrite: a
+  partial change (a section, a ticked criterion) is `issue_update_section`
+  or `issue_check_criterion`. Don't change its status unless asked.
 
 ## 4. Report
 

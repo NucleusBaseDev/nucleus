@@ -49,13 +49,16 @@ anything on the VM.
    `ci run:`), and the issue keys from its plan (or
    `scripts/dev.sh release-notes <previous>..<new>`).
 2. With `nucleus-kb` (brief `nucleus-recorder` with the version, date,
-   previous version, backup set, CI run, health check and keys, then read the page it wrote), create
+   previous version, backup set, CI run, health check and keys; don't read
+   the page back after writes that returned no warning), create
    `YYYY-MM-DD <version>` in **Release notes**: the
    version, previous version, date, backup set name and CI run (no hosts); the issues grouped as
    Features, Fixes and Tasks (`[KEY] title`); the health-check result and
    any rollback. Add its row to the Release notes index, update "Latest" on
    the AI Orchestration 00 Index, and link each issue to the page.
-3. For each issue: add `Deployed <version> on YYYY-MM-DD` to Outcome. Move
+3. For each issue: add only the line `Deployed <version> on YYYY-MM-DD` to
+   Outcome (`issue_read_section`, then `issue_update_section`; no other
+   change, no read-back after a write without a warning). Move
    it to **Deployed** once that status exists (AIO-6).
 
 ## 4. Report
