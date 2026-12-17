@@ -166,12 +166,38 @@ var (
 )
 
 func cmdShots(args []string, out io.Writer) error {
-	fs := newFlags("shots", "shots [--screens home,list,board,issue,page,activity,activity-panel,users,members,password,tokens,accessibility,settings,project-settings,trash,workspace-trash,audit,retention,backup] [--themes light,dark] [--viewports desktop,phone]", out)
-	screens := fs.String("screens", strings.Join(shotScreens, ","), "screens to capture")
-	themes := fs.String("themes", strings.Join(shotThemes, ","), "colour schemes")
-	viewports := fs.String("viewports", strings.Join(shotViewports, ","), "viewport sizes")
-	if err := parse(fs, args); err != nil {
+	opts, err := shotOptions(args, out)
+	if err != nil {
 		return helpOK(err)
+	}
+	root, err := repoRoot()
+	if err != nil {
+		return err
+	}
+	return takeShots(root, opts, out)
+}
+
+func shotOptions(args []string, out io.Writer) (map[string]any, error) {
+	fs := newFlags("shots", "shots --screens <names|all> [--themes light,dark] [--viewports desktop,phone]", out)
+	screens := fs.String("screens", "", "screens to capture, or all for the full matrix")
+	themes := fs.String("themes", "light", "colour schemes")
+	viewports := fs.String("viewports", "desktop", "viewport sizes")
+	if err := parse(fs, args); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(*screens) == "" {
+		return nil, usageError{"--screens is required (choose from " + strings.Join(shotScreens, ", ") + ", or all)"}
+	}
+	if *screens == "all" {
+		*screens = strings.Join(shotScreens, ",")
+		set := map[string]bool{}
+		fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+		if !set["themes"] {
+			*themes = strings.Join(shotThemes, ",")
+		}
+		if !set["viewports"] {
+			*viewports = strings.Join(shotViewports, ",")
+		}
 	}
 	pick := func(flag, val string, allowed []string) ([]string, error) {
 		var got []string
@@ -192,18 +218,18 @@ func cmdShots(args []string, out io.Writer) error {
 	opts := map[string]any{}
 	var err error
 	if opts["screens"], err = pick("screens", *screens, shotScreens); err != nil {
-		return err
+		return nil, err
 	}
 	if opts["themes"], err = pick("themes", *themes, shotThemes); err != nil {
-		return err
+		return nil, err
 	}
 	if opts["viewports"], err = pick("viewports", *viewports, shotViewports); err != nil {
-		return err
+		return nil, err
 	}
-	root, err := repoRoot()
-	if err != nil {
-		return err
-	}
+	return opts, nil
+}
+
+func takeShots(root string, opts map[string]any, out io.Writer) error {
 	shotDir := filepath.Join(root, "test-results", "dev", "shots")
 	if err := os.RemoveAll(shotDir); err != nil {
 		return err
@@ -227,7 +253,9 @@ func cmdShots(args []string, out io.Writer) error {
 	s := step{dir: "web", name: "npx", args: []string{"playwright", "test", "-c", ".dev-shots.config.ts"}, env: []string{"NUCLEUS_SHOTS=" + string(optJSON)}}
 	tasks := map[string][]task{"shots": {
 		{label: "npm ci (when web/package-lock.json changed)", run: webDeps},
-		{label: bin + " exists", run: needBinary(bin)},
+		{label: "build app", run: func(root string, w io.Writer) error {
+			return buildApp(root, bin, compileApp(bin), w, out, true)
+		}},
 		{label: s.String(), run: func(root string, w io.Writer) error {
 			port, err := e2ePort(os.Getenv, freePort)
 			if err != nil {

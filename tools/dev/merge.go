@@ -87,6 +87,12 @@ func mergePR(root string, n int, out io.Writer) error {
 		}
 	}
 	fmt.Fprintf(out, "merged: #%d %s as %s\n", n, pr.Title, sha)
+	updated := updateLocalMain(root)
+	if updated != nil {
+		fmt.Fprintf(out, "local main was not updated: %v\n", updated)
+	} else {
+		fmt.Fprintln(out, "local main is up to date with origin/main")
+	}
 
 	raw, err := gh(root, "pr", "list", "--state", "open", "--json", "number,title,headRefName,files")
 	if err != nil {
@@ -103,7 +109,58 @@ func mergePR(root string, n int, out io.Writer) error {
 	if len(overlap) == 0 {
 		fmt.Fprintln(out, "no open pull request touches the same files")
 	}
-	fmt.Fprintln(out, "next: pull main, then test the combined code before the next merge")
+	if updated != nil {
+		fmt.Fprintln(out, "next: update local main, then test the combined code before the next merge")
+	} else {
+		fmt.Fprintln(out, "next: test the combined code before the next merge")
+	}
+	return nil
+}
+
+func updateLocalMain(root string) error {
+	git := func(args ...string) (string, error) { return output(root, "git", args...) }
+	status, err := git("status", "--porcelain", "--untracked-files=normal")
+	if err != nil {
+		return err
+	}
+	if status != "" {
+		return fmt.Errorf("checkout has uncommitted changes")
+	}
+	if _, err := git("fetch", "origin", "refs/heads/main:refs/remotes/origin/main"); err != nil {
+		return err
+	}
+	upstream, err := git("rev-parse", "--verify", "refs/remotes/origin/main")
+	if err != nil {
+		return err
+	}
+	base, err := git("merge-base", "refs/heads/main", upstream)
+	if err != nil {
+		return fmt.Errorf("checking whether main can fast-forward: %w", err)
+	}
+	main, err := git("rev-parse", "--verify", "refs/heads/main")
+	if err != nil {
+		return err
+	}
+	if base != main {
+		return fmt.Errorf("main cannot fast-forward to origin/main")
+	}
+	branch, err := git("rev-parse", "--abbrev-ref", "HEAD")
+	if err != nil {
+		return err
+	}
+	if branch != "main" {
+		if _, err := git("switch", "--no-overwrite-ignore", "main"); err != nil {
+			return err
+		}
+	}
+	if _, err := git("merge", "--ff-only", "--no-autostash", "--no-overwrite-ignore", upstream); err != nil {
+		if branch != "main" {
+			if _, restoreErr := git("switch", "--no-overwrite-ignore", "-"); restoreErr != nil {
+				return fmt.Errorf("%w; restoring the previous checkout: %v", err, restoreErr)
+			}
+		}
+		return err
+	}
 	return nil
 }
 

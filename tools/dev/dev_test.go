@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -463,15 +464,18 @@ func TestMerge(t *testing.T) {
 		{"__typename":"CheckRun","name":"docs","status":"COMPLETED","conclusion":"SKIPPED"},
 		{"__typename":"StatusContext","context":"deploy","state":"SUCCESS"}]`
 	out.Reset()
-	if err := mergePR("", 7, &out); err != nil {
+	repo := gitRepo(t)
+	writeFile(t, filepath.Join(repo, "dirty"), "local work")
+	if err := mergePR(repo, 7, &out); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Contains(calls, "pr merge 7 --rebase") {
 		t.Errorf("calls = %q", calls)
 	}
 	want := "merged: #7 FEN-1: x as 0123456789ab\n" +
+		"local main was not updated: checkout has uncommitted changes\n" +
 		"rebase next: #9 AIO-3: z (AIO-3-z) shares go.mod, web/a.ts\n" +
-		"next: pull main, then test the combined code before the next merge\n"
+		"next: update local main, then test the combined code before the next merge\n"
 	if out.String() != want {
 		t.Errorf("output:\n%s\nwant:\n%s", out.String(), want)
 	}
@@ -501,7 +505,7 @@ func TestShotScreens(t *testing.T) {
 // projects (no WebKit) and says so; elsewhere it runs them all, silently.
 func TestWindowsE2EProjects(t *testing.T) {
 	label := func(goos string) string {
-		tasks := gateTasks(goos)["e2e"]
+		tasks := gateTasks(goos, io.Discard)["e2e"]
 		return tasks[len(tasks)-1].label
 	}
 	if l := label("linux"); strings.Contains(l, "--project") {
@@ -534,12 +538,133 @@ func TestWindowsE2EProjects(t *testing.T) {
 // Windows, which the e2e gate then checks for.
 func TestGoBuildNamesWindowsBinary(t *testing.T) {
 	for goos, want := range map[string]string{"windows": "bin/nucleus.exe", "linux": "bin/nucleus", "darwin": "bin/nucleus"} {
-		tasks := gateTasks(goos)
-		if got := tasks["build"][len(tasks["build"])-1].label; got != "go build "+want {
+		tasks := gateTasks(goos, io.Discard)
+		if got := tasks["build"][len(tasks["build"])-1].label; got != "build "+want {
 			t.Errorf("%s build = %q", goos, got)
 		}
 		if got := tasks["e2e"][1].label; got != want+" exists" {
 			t.Errorf("%s e2e check = %q", goos, got)
 		}
+	}
+}
+
+func TestShotOptions(t *testing.T) {
+	_, err := shotOptions(nil, io.Discard)
+	var usage usageError
+	if !errors.As(err, &usage) || !strings.Contains(err.Error(), strings.Join(shotScreens, ", ")) {
+		t.Fatalf("missing screens: %v", err)
+	}
+	for _, tt := range []struct {
+		args                       []string
+		screens, themes, viewports []string
+	}{
+		{[]string{"--screens", "home,issue"}, []string{"home", "issue"}, []string{"light"}, []string{"desktop"}},
+		{[]string{"--screens", "all"}, shotScreens, shotThemes, shotViewports},
+		{[]string{"--screens", "all", "--themes", "dark", "--viewports", "phone"}, shotScreens, []string{"dark"}, []string{"phone"}},
+	} {
+		opts, err := shotOptions(tt.args, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(opts["screens"].([]string), tt.screens) ||
+			!slices.Equal(opts["themes"].([]string), tt.themes) ||
+			!slices.Equal(opts["viewports"].([]string), tt.viewports) {
+			t.Errorf("%v: got %v", tt.args, opts)
+		}
+	}
+}
+
+func TestBuildAppReuse(t *testing.T) {
+	root := gitRepo(t)
+	cache := t.TempDir()
+	t.Setenv("NUCLEUS_WEB_CACHE_DIR", cache)
+	commit(t, root, ".gitignore", "/app\n/internal/\n", "Ignore build artifacts")
+	commit(t, root, "source", "original", "Add source")
+	const bin = "app"
+	builds := 0
+	build := keptWebBuild(func(root string, _ io.Writer) error {
+		builds++
+		writeFile(t, filepath.Join(webDist(root), "index.html"), "web")
+		writeFile(t, filepath.Join(root, bin), fmt.Sprint(builds))
+		if err := os.Chmod(filepath.Join(root, bin), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return nil
+	})
+	run := func(shots bool, wantBuilds int, wantLine string) {
+		t.Helper()
+		var out bytes.Buffer
+		if err := buildApp(root, bin, build, io.Discard, &out, shots); err != nil {
+			t.Fatal(err)
+		}
+		if builds != wantBuilds || !strings.HasPrefix(out.String(), wantLine) {
+			t.Fatalf("shots=%v: %d builds, output %q; want %d builds, prefix %q", shots, builds, out.String(), wantBuilds, wantLine)
+		}
+	}
+	run(true, 1, "building app for screenshots")
+	run(false, 1, "reusing build from ")
+	writeFile(t, filepath.Join(root, "source"), "edited")
+	run(false, 2, "")
+	writeFile(t, filepath.Join(root, "new-source"), "untracked")
+	run(true, 3, "building app for screenshots")
+	run(false, 3, "reusing build from ")
+	tree, err := treeHash(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stamp := filepath.Join(cache, tree, "stamp.json")
+	if err := os.Remove(stamp); err != nil {
+		t.Fatal(err)
+	}
+	run(false, 4, "")
+	writeFile(t, stamp, "invalid JSON")
+	run(false, 5, "")
+	writeFile(t, filepath.Join(root, bin), "another build")
+	run(true, 6, "building app for screenshots")
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(filepath.Join(root, bin), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		run(false, 7, "")
+	}
+}
+
+func TestUpdateLocalMain(t *testing.T) {
+	for _, name := range []string{"clean", "dirty", "diverged"} {
+		t.Run(name, func(t *testing.T) {
+			remote := gitRepo(t)
+			commit(t, remote, "base", "base", "Base")
+			local := filepath.Join(t.TempDir(), "local")
+			git(t, "", "clone", "-q", remote, local)
+			git(t, local, "config", "remote.origin.fetch", "+refs/heads/topic:refs/remotes/origin/topic")
+			commit(t, remote, "merged", "remote work", "Merged PR")
+			if name == "diverged" {
+				commit(t, local, "local", "local work", "Local commit on main")
+			}
+			localMain := git(t, local, "rev-parse", "main")
+			git(t, local, "switch", "-c", "topic")
+			if name == "dirty" {
+				writeFile(t, filepath.Join(local, "untracked"), "local work")
+			}
+			err := updateLocalMain(local)
+			switch name {
+			case "clean":
+				if err != nil || git(t, local, "branch", "--show-current") != "main" ||
+					git(t, local, "rev-parse", "HEAD") != git(t, remote, "rev-parse", "HEAD") {
+					t.Fatalf("main did not advance: %v", err)
+				}
+			case "dirty", "diverged":
+				want := "uncommitted changes"
+				if name == "diverged" {
+					want = "cannot fast-forward"
+				}
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Fatalf("expected %q, got %v", want, err)
+				}
+				if git(t, local, "branch", "--show-current") != "topic" || git(t, local, "rev-parse", "main") != localMain {
+					t.Fatal("checkout or local main changed")
+				}
+			}
+		})
 	}
 }

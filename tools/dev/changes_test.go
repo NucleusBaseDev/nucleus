@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -57,7 +58,7 @@ func TestChangeScope(t *testing.T) {
 }
 
 func TestNarrowTasks(t *testing.T) {
-	tasks := gateTasks("linux")
+	tasks := gateTasks("linux", io.Discard)
 	labels := func(m map[string][]task) map[string][]string {
 		got := map[string][]string{}
 		for g, list := range m {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -33,9 +35,10 @@ var fullSHA = regexp.MustCompile(`^[0-9a-f]{40,64}$`)
 // webStamp says which commit a kept web build is from, and whether the tree
 // it was built from was clean (only a clean one is reused).
 type webStamp struct {
-	Commit  string    `json:"commit"` // the commit or tree hash the folder is named by
-	Clean   bool      `json:"clean"`
-	BuiltAt time.Time `json:"builtAt"`
+	Commit    string    `json:"commit"` // the commit or tree hash the folder is named by
+	Clean     bool      `json:"clean"`
+	BuiltAt   time.Time `json:"builtAt"`
+	BinarySHA string    `json:"binarySHA,omitempty"`
 	// Gates passed `dev check` on the tree this folder is named by; empty for
 	// a commit's stamp (AIO-48).
 	Gates     []string  `json:"gates,omitempty"`
@@ -146,7 +149,11 @@ func pruneWebCache(cache string, keep int) error {
 			continue
 		}
 		s, _ := readStamp(filepath.Join(cache, e.Name()))
-		builds = append(builds, build{e.Name(), s.BuiltAt})
+		at := s.BuiltAt
+		if s.CheckedAt.After(at) {
+			at = s.CheckedAt
+		}
+		builds = append(builds, build{e.Name(), at})
 	}
 	sort.Slice(builds, func(a, b int) bool { return builds[a].at.After(builds[b].at) })
 	for _, b := range builds[min(keep, len(builds)):] {
@@ -279,19 +286,98 @@ func markChecked(cache, tree string, gates []string, now time.Time) error {
 	if err != nil || s.Commit != tree {
 		s = webStamp{Commit: tree, BuiltAt: now.UTC()}
 	}
-	s.Gates, s.CheckedAt, s.BuiltAt = gates, now.UTC(), now.UTC() // newest, so pruning keeps it
+	s.Gates, s.CheckedAt = gates, now.UTC()
+	return writeStamp(dir, s, true)
+}
+
+func writeStamp(dir string, s webStamp, prune bool) error {
 	raw, err := json.Marshal(s)
 	if err != nil {
 		return err
 	}
-	tmp := filepath.Join(dir, "stamp.json.tmp")
-	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
+	tmp, err := os.CreateTemp(dir, "stamp-*.tmp")
+	if err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, filepath.Join(dir, "stamp.json")); err != nil {
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(raw)
+	closeErr := tmp.Close()
+	if err != nil {
 		return err
 	}
-	return pruneWebCache(cache, webCacheKeep)
+	if closeErr != nil {
+		return closeErr
+	}
+	if err := os.Rename(tmp.Name(), filepath.Join(dir, "stamp.json")); err != nil {
+		return err
+	}
+	if prune {
+		return pruneWebCache(filepath.Dir(dir), webCacheKeep)
+	}
+	return nil
+}
+
+// buildApp shares the tree stamp with ship. A binary in this checkout must
+// match the recorded build before it can serve screenshots or e2e.
+func buildApp(root, bin string, build func(string, io.Writer) error, log, out io.Writer, shots bool) error {
+	tree, treeErr := treeHash(root)
+	cache, cacheErr := webCacheDir()
+	dir := filepath.Join(cache, tree)
+	if treeErr == nil && cacheErr == nil {
+		stamp, err := readStamp(dir)
+		if kept, ok := cachedWebBuild(cache, tree); err == nil && ok && stamp.BinarySHA != "" && !stamp.BuiltAt.IsZero() {
+			if sum, err := binarySHA(filepath.Join(root, bin)); err == nil && sum == stamp.BinarySHA {
+				if err := copyTree(kept, webDist(root)); err == nil {
+					fmt.Fprintf(out, "reusing build from %s\n", stamp.BuiltAt.Format(time.RFC3339))
+					return nil
+				}
+			}
+		}
+	}
+	if shots {
+		fmt.Fprintln(out, "building app for screenshots")
+	}
+	if err := build(root, log); err != nil {
+		return err
+	}
+	if after, err := treeHash(root); treeErr != nil || cacheErr != nil || err != nil || after != tree {
+		return nil
+	}
+	if _, ok := cachedWebBuild(cache, tree); !ok {
+		return nil
+	}
+	stamp, err := readStamp(dir)
+	if err != nil {
+		return nil
+	}
+	stamp.BinarySHA, err = binarySHA(filepath.Join(root, bin))
+	if err == nil {
+		err = writeStamp(dir, stamp, false)
+	}
+	if err != nil {
+		fmt.Fprintf(log, "note: could not record the binary build: %v\n", err)
+	}
+	return nil
+}
+
+func binarySHA(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode().Perm()&0o111 == 0) {
+		return "", fmt.Errorf("%s is not an executable file", path)
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%x", h.Sum(nil)), nil
 }
 
 // checkedGates is the gates that passed dev check on tree, and when.
@@ -320,10 +406,19 @@ func treeHash(root string) (string, error) {
 	}
 	defer os.RemoveAll(tmp)
 	idx := filepath.Join(tmp, "index")
-	if raw, err := os.ReadFile(idxPath); err == nil { // a warm stat cache
+	if raw, err := os.ReadFile(idxPath); err == nil {
 		if err := os.WriteFile(idx, raw, 0o600); err != nil {
 			return "", err
 		}
+		// Copying the index gives it a fresh timestamp. Backdate the copy so
+		// Git checks the contents even when an edit keeps the same size and
+		// falls within the filesystem's timestamp resolution.
+		old := time.Date(1980, time.January, 1, 0, 0, 0, 0, time.UTC)
+		if err := os.Chtimes(idx, old, old); err != nil {
+			return "", err
+		}
+	} else if !os.IsNotExist(err) {
+		return "", err
 	}
 	run := func(args ...string) (string, error) {
 		cmd := exec.Command("git", args...)

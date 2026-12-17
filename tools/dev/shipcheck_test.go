@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -104,14 +105,24 @@ func TestCheckPassAndSeveralFailures(t *testing.T) {
 
 func TestTreeHash(t *testing.T) {
 	repo := gitRepo(t)
-	commit(t, repo, "a.txt", "1\n", "init")
+	tracked := filepath.Join(repo, "a.txt")
+	writeFile(t, tracked, "1\n")
+	stamp := time.Date(2020, time.January, 1, 0, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(tracked, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "add", "a.txt")
+	git(t, repo, "commit", "-qm", "init")
 	clean, err := treeHash(repo)
 	if err != nil || clean != git(t, repo, "rev-parse", "HEAD^{tree}") {
 		t.Fatalf("clean tree: %q, %v", clean, err)
 	}
 	writeFile(t, filepath.Join(repo, "new.txt"), "untracked\n")
 	withNew, _ := treeHash(repo)
-	writeFile(t, filepath.Join(repo, "a.txt"), "2\n")
+	writeFile(t, tracked, "2\n")
+	if err := os.Chtimes(tracked, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
 	edited, _ := treeHash(repo)
 	if withNew == clean || edited == withNew {
 		t.Error("an untracked file and an edit must each change the tree")
@@ -121,6 +132,10 @@ func TestTreeHash(t *testing.T) {
 		t.Errorf("index changed: %q", st)
 	}
 	// A commit of everything has exactly that tree.
+	now := time.Now()
+	if err := os.Chtimes(tracked, now, now); err != nil {
+		t.Fatal(err)
+	}
 	git(t, repo, "add", "-A")
 	git(t, repo, "commit", "-q", "-m", "all")
 	if got := git(t, repo, "rev-parse", "HEAD^{tree}"); got != edited {

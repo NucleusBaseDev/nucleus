@@ -119,12 +119,11 @@ Always:
   `DESIGN.md` and `EXPERIENCE.md` for UI, the architecture doc for structure,
   and KB process pages through `nucleus-kb`.
 - UI work keeps the `DESIGN.md` tokens and gets a design pass on placement
-  before shipping: `scripts/dev.sh check --only build`, then
-  `scripts/dev.sh shots` (options `--screens`, `--themes`, `--viewports`)
-  prints screenshot paths. Screens: `home`, `list`, `issue`, `page`,
-  `activity`, `activity-panel`, and the settings screens `users`, `members`,
-  `password`, `tokens`, `accessibility`, `settings`, `project-settings`, `trash`, `search`, `palette`, `shortcuts` (`users` and `members` also as a
-  non-root admin, suffixed `-admin`). View only the ones the change affects.
+  before shipping. Run `scripts/dev.sh shots --screens <names>` for the
+  screens the batch changes. It builds the app when needed and prints the
+  screenshot paths. Review desktop light by default. Add `--themes light,dark`
+  for colour or theme changes and `--viewports desktop,phone` for layout or
+  phone behaviour changes. Run `dev shots` to see the available screen names.
   Never write a temporary spec for screenshots.
 - Make every change in the batch before the review and the full gates.
 - Something outside the batch: file it with `nucleus-issue` (Backlog). Don't
@@ -224,8 +223,10 @@ Always:
    merge. With approval, `scripts/dev.sh merge <n>`: it refuses unless CI is
    green, rebase-merges as the repo's GitHub account, and lists the open
    pull requests that touch the same files (`rebase next:`). Merge pull
-   requests one at a time; after each, pull main, test the combined code,
-   and rebase each listed one (`dev ship --pr` again). Leave the issues
+   requests one at a time. `dev merge` switches to local `main` and
+   fast-forwards it to `origin/main` when the checkout is clean and `main`
+   can fast-forward. Test the combined code before the next merge. Each agent
+   rebases its own listed branch (`dev ship --pr` again). Leave the issues
    in **Review** until their pull request is merged.
 
 ## 8. Close

@@ -94,7 +94,7 @@ func command(dir, name string, args ...string) task {
 
 // gateTasks lists each gate's tasks. They mirror the Makefile targets, so
 // `make` and `dev check` stay the same gates; Windows needs no make.
-func gateTasks(goos string) map[string][]task {
+func gateTasks(goos string, out io.Writer) map[string][]task {
 	deps := task{label: "npm ci (when web/package-lock.json changed)", run: webDeps, area: "web"}
 	bin := "bin/" + exe("nucleus", goos)
 	return map[string][]task{
@@ -121,8 +121,9 @@ func gateTasks(goos string) map[string][]task {
 		},
 		"build": {
 			deps,
-			{label: "npm run build", run: keptWebBuild(webBuild)},
-			{label: "go build " + bin, run: func(root string, w io.Writer) error { return goBuild(root, bin, nil, w) }},
+			{label: "build " + bin, run: func(root string, w io.Writer) error {
+				return buildApp(root, bin, compileApp(bin), w, out, false)
+			}},
 		},
 		"e2e": {
 			deps,
@@ -253,6 +254,16 @@ func goBuild(root, bin string, env []string, w io.Writer) error {
 	return s.exec(root, w)
 }
 
+func compileApp(bin string) func(string, io.Writer) error {
+	web := keptWebBuild(webBuild)
+	return func(root string, w io.Writer) error {
+		if err := web(root, w); err != nil {
+			return err
+		}
+		return goBuild(root, bin, nil, w)
+	}
+}
+
 type checkOptions struct {
 	gates   []string
 	tail    int
@@ -316,7 +327,7 @@ func planCheck(root string, fixed bool, only, skip string, out io.Writer) ([]str
 	if err != nil {
 		return nil, nil, err
 	}
-	tasks := gateTasks(runtime.GOOS)
+	tasks := gateTasks(runtime.GOOS, out)
 	// Said here so that `dev ship` says it too, not only `dev check`.
 	note := func(gates []string) {
 		if n := projectsNote(runtime.GOOS, gates); n != "" {
