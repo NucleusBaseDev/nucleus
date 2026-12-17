@@ -79,7 +79,7 @@ func installedSkills(dir string) ([]string, error) {
 // skillOverrides matches; the folder name when there is none.
 func skillName(skillMD []byte, folder string) string {
 	lines := strings.Split(string(skillMD), "\n")
-	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
+	if strings.TrimSpace(lines[0]) != "---" {
 		return folder
 	}
 	for _, l := range lines[1:] {
