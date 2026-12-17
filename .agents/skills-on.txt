@@ -1,0 +1,31 @@
+# Skills Nucleus loads. One name per line; # starts a comment.
+# `scripts/dev.sh sync-skills` sets every other installed skill to "off" in
+# .claude/settings.json (skills in .agents/skills) and in the untracked
+# .claude/settings.local.json (skills in ~/.claude/skills). Turned-off skills
+# stay installed. To load one, add its name here and run sync-skills.
+
+# Nucleus process skills (all nucleus-*).
+nucleus-deploy
+nucleus-fix
+nucleus-issue
+nucleus-kb
+nucleus-run
+
+# BMAD skills named in .agents/bmad-map.md.
+bmad-build
+bmad-build-auto
+bmad-agent-po
+bmad-agent-ux-designer
+bmad-agent-architect
+bmad-review
+bmad-code-review
+
+# What those skills call: facilitation, elicitation, and the module metadata.
+bmad-facilitate
+bmad-advanced-elicitation
+bmod-core-tools
+bmod-method
+bmod-toolsmith
+
+# General skills named in the owner's global instructions.
+graphify

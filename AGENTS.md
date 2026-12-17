@@ -29,6 +29,12 @@ and level to start a session on for each kind of task.
 
 BMAD skills are called only through the names in `.agents/bmad-map.md`.
 
+Skills load only from `.agents/skills-on.txt`: `dev sync-skills` sets every
+other installed skill to `"off"` in `.claude/settings.json` (and your own
+`~/.claude/skills` ones in the untracked `.claude/settings.local.json`).
+They stay installed. To load one, add its name to the list and run
+`dev sync-skills`; `make lint` fails when the committed settings disagree.
+
 ## Rules
 
 - **Issues and the KB live in production Nucleus**, reached through its MCP

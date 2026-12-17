@@ -89,8 +89,15 @@ Route by size (names from `.agents/bmad-map.md`):
 | Change | Build with |
 | --- | --- |
 | Small bug, chore or doc fix | Directly. Every bug fix gets a regression test that fails without it. |
-| Feature or larger change (UI, schema or data, several modules) | `nucleus-builder`, after step 3's answers: it runs **build auto** (`bmad-build-auto`) with the Nucleus issue as the intent, its acceptance criteria and the owner's answers in the brief, so the owner isn't asked twice. Run **ux** here first for new screens or interactions. If it stops on something only the owner can decide, ask the owner, then brief it again. |
-| A bug showing the documented design is wrong | **Stop and ask the owner.** With agreement, route it as a larger change (`nucleus-builder`), or run **correct course** first if planning documents need reworking. |
+| Feature or change in **one area**: one module in the architecture diagram, no schema or data change | `nucleus-builder` directly from the issue: its goal, acceptance criteria and the owner's answers in the brief. No BMAD skill, no plan file, no second agent. Say "direct" in the brief. |
+| **Large or multi-module** feature: more than one module in the architecture diagram, or a schema or data change | `nucleus-builder` with **build auto** (`bmad-build-auto`), after step 3's answers. Say "large" in the brief. |
+| New screens or interactions | Run **ux** here first, then build as above |
+| A change to the module diagram, or planning documents out of date | **architecture** or **correct course** first, then build as above |
+| A bug showing the documented design is wrong | **Stop and ask the owner.** With agreement, route it as a larger change, or run **correct course** first if planning documents need reworking. |
+
+If a direct build turns out to touch a second module or need a schema
+change, the builder stops and reports; brief it again as "large". If it stops
+on something only the owner can decide, ask the owner, then brief it again.
 
 Give each `nucleus-builder` run one issue, or two closely related ones (a
 backend issue and its UI, say), and start a new builder for the next: a

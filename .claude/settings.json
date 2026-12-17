@@ -1,0 +1,21 @@
+{
+  "skillOverrides": {
+    "bmad": "off",
+    "bmad-agent-analyst": "off",
+    "bmad-agent-dev": "off",
+    "bmad-agent-pm": "off",
+    "bmad-brainstorming": "off",
+    "bmad-customize": "off",
+    "bmad-deep-recon": "off",
+    "bmad-eval": "off",
+    "bmad-forge-idea": "off",
+    "bmad-ingest": "off",
+    "bmad-party-mode": "off",
+    "bmad-project-context": "off",
+    "bmad-qa-generate-e2e-tests": "off",
+    "bmad-retrospective": "off",
+    "bmad-shard-pro": "off",
+    "bmad-toolsmith": "off",
+    "bmad-walkthrough": "off"
+  }
+}

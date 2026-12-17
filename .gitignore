@@ -14,3 +14,6 @@ node_modules/
 # Written by the dev tool (dev shots); never committed.
 /web/.dev/
 /web/.dev-*.config.ts
+
+# Per-machine Claude Code settings (written by dev sync-skills).
+/.claude/settings.local.json

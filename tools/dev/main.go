@@ -30,7 +30,7 @@ commands:
   backup         take an online backup of production into the backup folder
   release-notes  list the issue keys in a commit range: release-notes <from>..<to>
   changes        say which gates the commits since --base need (docs, devtool or all); for CI
-  sync-skills    copy .agents/skills/nucleus-* and write .agents/agents roles to the agents' folders (--check)
+  sync-skills    copy .agents/skills/nucleus-* and write .agents/agents roles to the agents' folders, turn off skills not in .agents/skills-on.txt (--check)
   whoami         print this agent's attribution line and claim text (--agent)
 
 Run "dev <command> -h" for a command's flags.`

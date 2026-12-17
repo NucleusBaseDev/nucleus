@@ -664,7 +664,7 @@ files: clone again to get LF.
 | `dev backup [FOLDER]` | Online production backup, verified against its manifest |
 | `dev release-notes <from>..<to>` | The issue keys the commit subjects in a range start with, in the BEN, FEN and AIO projects |
 | `dev changes --base <ref>` | Which gates the commits since `<ref>` need (`docs`, `devtool` or `all`); CI runs e2e only for `all` |
-| `dev sync-skills [--check]` | Copy `.agents/skills/nucleus-*` to `.claude/skills/`, and write each role in `.agents/agents/nucleus-*.md` as `.claude/agents/*.md` and `.codex/agents/*.toml` (`make lint` checks both) |
+| `dev sync-skills [--check]` | Copy `.agents/skills/nucleus-*` to `.claude/skills/`, write each role in `.agents/agents/nucleus-*.md` as `.claude/agents/*.md` and `.codex/agents/*.toml`, and set every installed skill not in `.agents/skills-on.txt` to `"off"` in `.claude/settings.json` (skills in `~/.claude/skills`: in the untracked `.claude/settings.local.json`); `make lint` checks the first two and the committed settings |
 | `dev whoami --agent claude\|codex` | The agent's attribution line (`Claude:<machine>`) and claim text |
 
 `deploy` and `backup` read `NUCLEUS_SSH` (`user@host`), `NUCLEUS_DOMAIN`,

@@ -8,13 +8,22 @@ Agent notes.
 | Role | Skill (BMAD 7.2.1) | Used by `nucleus-fix` for |
 | --- | --- | --- |
 | build | `bmad-build` | Features and larger changes built in the main session, when the owner asks to stay in the loop instead of `nucleus-builder` |
-| build auto | `bmad-build-auto` | Features and larger changes, run by the `nucleus-builder` subagent after the owner's answers |
+| build auto | `bmad-build-auto` | Large or multi-module features (more than one module in the architecture diagram, or a schema or data change), run by the `nucleus-builder` subagent after the owner's answers. Not used for a change in one area: the builder works directly from the issue |
 | spec | `bmad-agent-po` (Sofia) | Breaking a large feature into smaller specs ("break this into stories") |
 | ux | `bmad-agent-ux-designer` (Sally) | New screens or interaction changes (updates DESIGN.md and EXPERIENCE.md) |
 | architecture | `bmad-agent-architect` (Winston) | Changes to the module diagram or a cross-cutting decision |
 | review | `bmad-review` | An extra review of documents, when the owner asks |
 | code review | `bmad-code-review` | A deeper, multi-reviewer review, when the owner asks (`nucleus-reviewer` reviews every batch) |
 | correct course | `bmad-agent-po` (Sofia) | A bug or change that shows the planning documents are wrong ("this changed, what now") |
+
+## Which skills load
+
+Only the skills in `.agents/skills-on.txt` load: the roles above, what they
+call (`bmad-facilitate`, `bmad-advanced-elicitation`, the `bmod-*` metadata
+skills) and the `nucleus-*` skills. `dev sync-skills` turns every other
+installed skill off in `.claude/settings.json`; they stay installed. To use
+one, add its name to the list and run `dev sync-skills`. After a BMAD upgrade
+that adds skills, run it again (`make lint` fails until you do).
 
 ## Nucleus settings for BMAD v7
 

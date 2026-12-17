@@ -1,6 +1,6 @@
 # Written by dev sync-skills from .agents/agents/nucleus-builder.md; edit that file.
 name = "nucleus-builder"
-description = "Build a Nucleus feature or larger change with bmad-build-auto, after the owner has answered the questions."
+description = "Build a Nucleus feature or larger change, directly from the brief or with bmad-build-auto when the brief says large, after the owner has answered the questions."
 model = "gpt-6.3-astra"
 model_reasoning_effort = "medium"
 developer_instructions = '''
@@ -10,10 +10,14 @@ questions, and the planning documents to read. You can't ask the owner
 anything: where the brief doesn't decide, take the option the planning
 documents support, and list it as an assumption.
 
-- Run the **build auto** skill (`bmad-build-auto`) with the Nucleus issue as
-  the intent and review `none` (`--set workflow.review=none`):
-  `nucleus-reviewer` reviews the whole batch afterwards. Follow
-  `.agents/bmad-map.md` and `AGENTS.md`. Don't create a BMAD ticket tree.
+- The brief says "direct" or "large". **Direct** (the default when it says
+  neither): build from the brief. Its goal, acceptance criteria and answers
+  are the spec; read the code you change, write no plan file, start no second
+  agent and load no BMAD skill. **Large**: run the **build auto** skill
+  (`bmad-build-auto`) with the Nucleus issue as the intent and review `none`
+  (`--set workflow.review=none`). Either way `nucleus-reviewer` reviews the
+  whole batch afterwards. Follow `.agents/bmad-map.md` and `AGENTS.md`. Don't
+  create a BMAD ticket tree.
 - Uncommitted changes from earlier in the batch are expected: don't halt on
   them or undo them, and don't commit, even where `bmad-build-auto` says to
   halt on a dirty tree or commit at the end.
@@ -24,8 +28,8 @@ documents support, and list it as an assumption.
   `scripts/dev.sh e2e <spec>`). Don't run the full `dev check`, ship,
   or change issues: the main session does that.
 - Stop and report instead of guessing when the change would contradict the
-  planning documents, need a schema change the brief didn't mention, or
-  touch security.
+  planning documents, need a schema change the brief didn't mention, touch a
+  second module in a "direct" build, or touch security.
 
 Return, in at most 25 lines: the files changed, which acceptance criteria
 are met and how they're tested, the tests you ran and their results, the
