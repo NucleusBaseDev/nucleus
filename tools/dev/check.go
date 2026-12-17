@@ -278,10 +278,34 @@ func cmdCheck(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return runCheck(root, tasks, checkOptions{
+	return runRecordedCheck(root, tasks, checkOptions{
 		gates: gates, tail: *tailN, verbose: *verbose,
 		logDir: filepath.Join(root, "test-results", "dev"),
 	}, out)
+}
+
+// runRecordedCheck runs the gates and, when every one passed on code that
+// stayed the same while they ran, records the code's tree hash and the gates,
+// so `dev ship` can skip them when it ships exactly that code (AIO-48). A
+// failure to record is a note, never a failure.
+func runRecordedCheck(root string, tasks map[string][]task, o checkOptions, out io.Writer) error {
+	before, terr := treeHash(root)
+	if err := runCheck(root, tasks, o, out); err != nil {
+		return err
+	}
+	after, aerr := treeHash(root)
+	if terr != nil || aerr != nil || before != after {
+		fmt.Fprintln(out, "note: the code changed while the gates ran; not recorded for ship")
+		return nil
+	}
+	cache, err := webCacheDir()
+	if err == nil {
+		err = markChecked(cache, after, o.gates, time.Now())
+	}
+	if err != nil {
+		fmt.Fprintf(out, "note: could not record the check for ship: %v\n", err)
+	}
+	return nil
 }
 
 // planCheck gives the gates and tasks to run. Unless fixed (--all or
@@ -400,7 +424,9 @@ func runCheck(root string, tasks map[string][]task, o checkOptions, out io.Write
 			counts = "  " + strings.Join(res.counts, "; ")
 		}
 		if res.err == nil {
-			fmt.Fprintf(out, "PASS %s %s%s\n", gate, res.took, counts)
+			if o.verbose {
+				fmt.Fprintf(out, "PASS %s %s%s\n", gate, res.took, counts)
+			}
 			continue
 		}
 		failed = append(failed, gate)
@@ -414,17 +440,7 @@ func runCheck(root string, tasks map[string][]task, o checkOptions, out io.Write
 			}
 			continue
 		}
-		for i, f := range res.failures {
-			if i == maxShown {
-				fmt.Fprintf(out, "  … %d more: dev log %s\n", len(res.failures)-maxShown, gate)
-				break
-			}
-			fmt.Fprintf(out, "  ✗ %d. %s\n", i+1, f.Title)
-			for _, line := range f.Brief {
-				fmt.Fprintln(out, "    | "+line)
-			}
-		}
-		fmt.Fprintf(out, "  full detail: dev log %s --failure N\n", gate)
+		writeFailures(out, gate, res.failures)
 	}
 	for _, w := range warnings {
 		fmt.Fprintln(out, "WARN "+w)
@@ -433,11 +449,41 @@ func runCheck(root string, tasks map[string][]task, o checkOptions, out io.Write
 		return fmt.Errorf("FAIL (%s)", strings.Join(failed, ", "))
 	}
 	if len(warnings) > 0 {
-		fmt.Fprintf(out, "check: PASS with %d warning(s): file or update an issue for each flaky test\n", len(warnings))
+		fmt.Fprintf(out, "check: ok (gates: %s) with %d warning(s): file or update an issue for each flaky test\n", strings.Join(o.gates, ", "), len(warnings))
 		return nil
 	}
-	fmt.Fprintln(out, "check: PASS")
+	fmt.Fprintf(out, "check: ok (gates: %s)\n", strings.Join(o.gates, ", "))
 	return nil
+}
+
+// maxDetailLines caps the first failure printed in full; `dev log <gate>
+// --failure N` prints a failure whole.
+const maxDetailLines = 60
+
+// writeFailures prints a failing gate's failures: the list (as `dev log
+// <gate>` prints it, capped at maxShown) and the first one in full (as
+// `--failure 1` prints it, capped at maxDetailLines), so most fixes need no
+// further call.
+func writeFailures(out io.Writer, gate string, failures []failure) {
+	for i, f := range failures {
+		if i == maxShown {
+			fmt.Fprintf(out, "  … %d more: dev log %s\n", len(failures)-maxShown, gate)
+			break
+		}
+		fmt.Fprintf(out, "  %d. %s\n", i+1, f.Title)
+	}
+	detail := failures[0].Detail
+	if detail == "" {
+		detail = strings.Join(failures[0].Brief, "\n")
+	}
+	lines := strings.Split(strings.TrimRight(detail, "\n"), "\n")
+	if len(lines) > maxDetailLines {
+		lines = append(lines[:maxDetailLines], fmt.Sprintf("… %d more lines: dev log %s --failure 1", len(lines)-maxDetailLines, gate))
+	}
+	fmt.Fprintf(out, "--- 1. %s\n%s\n", failures[0].Title, strings.Join(lines, "\n"))
+	if len(failures) > 1 {
+		fmt.Fprintf(out, "others: dev log %s --failure N\n", gate)
+	}
 }
 
 type gateResult struct {

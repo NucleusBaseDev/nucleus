@@ -19,7 +19,7 @@ effort guide"): the roles bring in the large model where it pays off.
 2. **Fix**: `nucleus-fix`: select (or confirm the batch; at selection show
    its recommendation of up to three recurring `flaky` issues, which the owner
    adds or not), normalise, clarify, claim, build, review, `dev check`,
-   `dev ship`, close. Skip fix's step 9 report: its
+   `dev ship -m` (commit, push, CI), close. Skip fix's step 9 report: its
    facts go into the run report (step 5).
 3. **Deploy**: `nucleus-deploy`, **only** if the owner asked to deploy for
    this run. Otherwise skip, and say the batch is not deployed.

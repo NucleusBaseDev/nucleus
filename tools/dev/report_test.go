@@ -200,11 +200,10 @@ func TestRunCheckSummaries(t *testing.T) {
 		t.Fatal("want a failure")
 	}
 	want := []string{
-		"PASS unit ",
 		"FAIL e2e ",
-		"  ✗ 1. [firefox] web/e2e/a.spec.ts:4 t",
-		"    | Error: boom",
-		"  full detail: dev log e2e --failure N",
+		"  1. [firefox] web/e2e/a.spec.ts:4 t",
+		"--- 1. [firefox] web/e2e/a.spec.ts:4 t",
+		"full boom",
 		"WARN e2e: flaky (passed on retry): [webkit] x",
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
@@ -216,7 +215,7 @@ func TestRunCheckSummaries(t *testing.T) {
 			t.Errorf("line %d = %q, want prefix %q", i, lines[i], w)
 		}
 	}
-	if !strings.Contains(lines[0], "go: 5 passed") || !strings.Contains(lines[1], "e2e: 3 passed, 1 failed  log: logs/e2e.log") || strings.Contains(out.String(), "noise") {
+	if !strings.Contains(lines[0], "e2e: 3 passed, 1 failed  log: logs/e2e.log") || strings.Contains(out.String(), "noise") || strings.Contains(out.String(), "PASS unit") {
 		t.Errorf("output:\n%s", out.String())
 	}
 
@@ -234,7 +233,7 @@ func TestRunCheckSummaries(t *testing.T) {
 	if err := runCheck(root, tasks, checkOptions{gates: []string{"e2e"}, tail: 5, logDir: logDir}, &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(out.String(), "check: PASS with 1 warning(s): file or update an issue for each flaky test\n") {
+	if !strings.HasSuffix(out.String(), "check: ok (gates: e2e) with 1 warning(s): file or update an issue for each flaky test\n") {
 		t.Errorf("output:\n%s", out.String())
 	}
 	logOut.Reset()

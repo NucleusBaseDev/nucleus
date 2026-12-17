@@ -130,11 +130,11 @@ func TestRunCheck(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-	if !strings.HasPrefix(lines[0], "PASS lint ") || !strings.HasPrefix(lines[1], "FAIL unit ") || !strings.HasSuffix(lines[1], "log: logs/unit.log") {
+	if !strings.HasPrefix(lines[0], "FAIL unit ") || !strings.HasSuffix(lines[0], "log: logs/unit.log") || strings.Contains(out.String(), "PASS lint") {
 		t.Errorf("output:\n%s", out.String())
 	}
 	// Three tail lines: the last output line, then the FAILED note.
-	if lines[2] != "  | line 49" || lines[3] != "  | line 50" || !strings.HasPrefix(lines[4], "  | FAILED: boom") {
+	if lines[1] != "  | line 49" || lines[2] != "  | line 50" || !strings.HasPrefix(lines[3], "  | FAILED: boom") {
 		t.Errorf("tail:\n%s", out.String())
 	}
 	if lines[len(lines)-1] != "SKIP e2e (build failed)" {
@@ -149,7 +149,7 @@ func TestRunCheck(t *testing.T) {
 	if err := runCheck(root, map[string][]task{"lint": {ok}}, checkOptions{gates: []string{"lint"}, tail: 3, logDir: filepath.Join(root, "logs")}, &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(out.String(), "check: PASS\n") {
+	if !strings.HasSuffix(out.String(), "check: ok (gates: lint)\n") {
 		t.Errorf("output = %q", out.String())
 	}
 }

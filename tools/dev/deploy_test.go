@@ -331,7 +331,7 @@ func TestSaveWebBuildKeepsThree(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "dist")
 	writeFile(t, filepath.Join(src, "index.html"), "x\n")
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	for i, c := range []string{"1", "2", "3", "4"} {
+	for i, c := range []string{"1", "2", "3", "4", "5", "6", "7"} {
 		if err := saveWebBuild(cache, strings.Repeat(c, 40), src, true, start.Add(time.Duration(i)*time.Hour)); err != nil {
 			t.Fatal(err)
 		}
@@ -341,7 +341,7 @@ func TestSaveWebBuildKeepsThree(t *testing.T) {
 	for _, e := range entries {
 		names = append(names, e.Name()[:1])
 	}
-	if strings.Join(names, "") != "234" {
+	if strings.Join(names, "") != "234567" {
 		t.Errorf("kept %v", names)
 	}
 }

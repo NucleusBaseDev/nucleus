@@ -4,8 +4,10 @@
 //
 // Its output is short on purpose: one line per step, and only the tail of a
 // failure, with the full log in test-results/dev/. Exit codes: 0 success,
-// 1 failure, 2 bad usage, 3 stopped before changing anything (a rebase
-// conflict, a dirty tree).
+// 1 failure (for dev ship: a gate failed, the commit is kept, nothing pushed),
+// 2 bad usage, 3 stopped before changing anything (a rebase conflict, a dirty
+// tree, a bad commit message), 4 CI failed on the pushed commit, 5 a CI job
+// still stuck after its one rerun.
 package main
 
 import (
@@ -23,7 +25,7 @@ commands:
   log            list the last run's failures of a gate, or print one: log <gate> [--failure N]
   ci             report the CI run for HEAD (--wait, --rerun-failed)
   shots          take design-pass screenshots (--screens, --themes, --viewports)
-  ship           rebase on origin/main, check, then push to main (--pr: open a PR)
+  ship           [-m MSG] rebase on origin/main, check (skipped when dev check passed this exact code), push to main (--pr: open a PR), wait for CI with -m or --wait; exit 1 gate failed, 3 stopped, 4 CI failed, 5 CI job stuck
   merge          rebase-merge an approved PR when its CI is green: merge <n>
   parallel       report whether another agent holds a claim (--me, --claims)
   deploy         deploy a green origin/main commit: plan, clean build, backup, upload, health check, rollback (--ref, --no-ci, --force, --plan)
@@ -76,19 +78,26 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "dev: unknown command %q\n\n%s\n", args[0], usage)
 		return 2
 	}
-	err := fn(args[1:], stdout)
+	return exitCode(args[0], fn(args[1:], stdout), stderr)
+}
+
+// exitCode prints err and gives the exit code for it (see the package comment).
+func exitCode(cmd string, err error, stderr io.Writer) int {
 	var ue usageError
+	code := 1
 	switch {
 	case err == nil:
 		return 0
 	case errors.As(err, &ue):
-		fmt.Fprintf(stderr, "dev %s: %s\n", args[0], ue.msg)
+		fmt.Fprintf(stderr, "dev %s: %s\n", cmd, ue.msg)
 		return 2
 	case errors.Is(err, errStopped):
-		fmt.Fprintf(stderr, "dev %s: %v\n", args[0], err)
-		return 3
-	default:
-		fmt.Fprintf(stderr, "dev %s: %v\n", args[0], err)
-		return 1
+		code = 3
+	case errors.Is(err, errCIFailed):
+		code = 4
+	case errors.Is(err, errCIStuck):
+		code = 5
 	}
+	fmt.Fprintf(stderr, "dev %s: %v\n", cmd, err)
+	return code
 }
