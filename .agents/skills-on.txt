@@ -2,7 +2,9 @@
 # `scripts/dev.sh sync-skills` sets every other installed skill to "off" in
 # .claude/settings.json (skills in .agents/skills) and in the untracked
 # .claude/settings.local.json (skills in ~/.claude/skills). Turned-off skills
-# stay installed. To load one, add its name here and run sync-skills.
+# stay installed. Codex uses .codex/skills.generated.toml plus personal
+# paths merged into the ignored .codex/config.toml in trusted checkouts.
+# To load a skill, add its name here, run sync-skills and restart Codex.
 
 # Nucleus process skills (all nucleus-*).
 nucleus-deploy

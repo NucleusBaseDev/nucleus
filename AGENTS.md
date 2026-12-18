@@ -32,8 +32,11 @@ BMAD skills are called only through the names in `.agents/bmad-map.md`.
 Skills load only from `.agents/skills-on.txt`: `dev sync-skills` sets every
 other installed skill to `"off"` in `.claude/settings.json` (and your own
 `~/.claude/skills` ones in the untracked `.claude/settings.local.json`).
-They stay installed. To load one, add its name to the list and run
-`dev sync-skills`; `make lint` fails when the committed settings disagree.
+For Codex, the command generates `.codex/skills.generated.toml` and merges
+the rules and personal skill paths into the ignored `.codex/config.toml`.
+Run `dev sync-skills` in each trusted checkout and restart Codex. To load
+a skill, add its name to the list and sync again. `make lint` checks the
+committed settings and template.
 
 ## Rules
 
