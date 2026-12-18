@@ -468,3 +468,27 @@ func TestDeployReleasePage(t *testing.T) {
 		t.Error("accepted invalid JSON")
 	}
 }
+
+func TestRollbackFailure(t *testing.T) {
+	ierr, rerr := errors.New("health"), errors.New("exit 1")
+	t.Run("schema newer names the backup", func(t *testing.T) {
+		err := rollbackFailure(ierr, rerr, "the previous binary did not come up either\nschema-newer: x\n", "nucleus-backup-20261218", "vm")
+		for _, want := range []string{"nucleus-backup-20261218", "was not touched", "nucleus.migrated", "restore", "cannot open it"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("missing %q in %v", want, err)
+			}
+		}
+	})
+	t.Run("other failure stays a plain rollback failure", func(t *testing.T) {
+		err := rollbackFailure(ierr, rerr, "the previous binary did not come up either\n", "set", "vm")
+		if strings.Contains(err.Error(), "restore") || !strings.Contains(err.Error(), "rollback failed too") {
+			t.Errorf("unexpected: %v", err)
+		}
+	})
+}
+
+func TestRollbackScriptFlagsNewerSchema(t *testing.T) {
+	if !strings.Contains(rollbackScript, "is newer than this binary") || !strings.Contains(rollbackScript, "schema-newer:") {
+		t.Error("rollback.sh must print the schema-newer marker that rollbackFailure reads")
+	}
+}

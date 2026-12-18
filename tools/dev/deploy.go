@@ -106,7 +106,7 @@ func deploy(root string, cfg config, o deployOptions, out io.Writer) error {
 		if err != nil {
 			return fmt.Errorf("backup failed, nothing deployed: %w", err)
 		}
-		if err := release(wt, cfg, out); err != nil {
+		if err := release(wt, cfg, set, out); err != nil {
 			return err
 		}
 		previous := plan.previous
@@ -390,7 +390,7 @@ func buildIn(root, wt, sha string, out io.Writer) (string, error) {
 // release uploads the binary and unit from the worktree wt, installs and
 // restarts, checks health, and rolls back when the new binary does not come
 // up.
-func release(wt string, cfg config, out io.Writer) error {
+func release(wt string, cfg config, set string, out io.Writer) error {
 	fmt.Fprintf(out, "==> copying to %s\n", cfg.SSH)
 	stage, err := cfg.remote("mktemp -d")
 	if err != nil {
@@ -427,9 +427,25 @@ func release(wt string, cfg config, out io.Writer) error {
 		rerr = healthy(cfg, 6, 5*time.Second)
 	}
 	if rerr != nil {
-		return fmt.Errorf("deploy failed (%v) and the rollback failed too: %w; check: ssh %s sudo journalctl -u nucleus -n 50", ierr, rerr, cfg.SSH)
+		return rollbackFailure(ierr, rerr, rbOut, set, cfg.SSH)
 	}
 	return fmt.Errorf("deploy failed and was rolled back; production runs the previous binary: %w", ierr)
+}
+
+// rollbackFailure explains a rollback that did not bring the service back.
+// When the previous binary refused data the new binary had already migrated,
+// the binary alone cannot recover, so it names the verified backup set and
+// the restore steps. It never restores anything: production data stays as it
+// is until the owner decides.
+func rollbackFailure(ierr, rerr error, rbOut, set, ssh string) error {
+	if !strings.HasPrefix(rbOut, "schema-newer:") && !strings.Contains(rbOut, "\nschema-newer:") {
+		return fmt.Errorf("deploy failed (%v) and the rollback failed too: %w; check: ssh %s sudo journalctl -u nucleus -n 50", ierr, rerr, ssh)
+	}
+	return fmt.Errorf("deploy failed (%v) and the rollback FAILED: the new binary already migrated the data, so the previous binary cannot open it. "+
+		"Production data was not touched. Verified pre-upgrade backup set (checksums checked before the deploy): %s. "+
+		"To recover, once you decide to: stop the service (ssh %s sudo systemctl stop nucleus), copy the set to the VM, "+
+		"move the migrated data aside (sudo mv /var/lib/nucleus /var/lib/nucleus.migrated; restore needs an empty folder), run `sudo -u nucleus /usr/local/bin/nucleus restore --data /var/lib/nucleus <set>` with the previous binary, then start the service. "+
+		"Restoring discards data written since the backup. Or redeploy a fixed newer binary", ierr, set, ssh)
 }
 
 // script runs a bash script on the VM as root with the given arguments and

@@ -17,7 +17,12 @@ for _ in $(seq 1 30); do
 done
 if [[ $code != 308 ]]; then
   echo "the previous binary did not come up either (http :80 answered $code)" >&2
-  journalctl -u nucleus -n 30 --no-pager >&2
+  log=$(journalctl -u nucleus -n 200 --no-pager 2>&1 || true)
+  printf "%s\n" "$log" | tail -n 30 >&2
+  # dev deploy looks for this line: the new binary already migrated the data.
+  if grep -q 'is newer than this binary' <<<"$log"; then
+    echo "schema-newer: the data on this VM is newer than the previous binary supports" >&2
+  fi
   exit 1
 fi
 echo "nucleus $(/usr/local/bin/nucleus version) is running"
