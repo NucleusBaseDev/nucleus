@@ -86,11 +86,7 @@ func e2eTask(full bool, args ...string) task {
 			load, haveLoad := readLoad()
 			c := s
 			c.args = append(slices.Clone(s.args), fmt.Sprintf("--workers=%d", e2eWorkers(runtime.GOOS, runtime.NumCPU(), load, haveLoad, crowded)))
-			c.env = append(port,
-				"NUCLEUS_E2E_OUT="+runDir,
-				"PLAYWRIGHT_JSON_OUTPUT_NAME="+filepath.Join(runDir, "e2e.json"),
-				// --failed reruns what failed in the last run of this checkout.
-				"PLAYWRIGHT_LAST_RUN_OUTPUT_FILE="+filepath.Join(root, "test-results", "dev", "e2e-last-run.json"))
+			c.env = append(port, e2eRunEnv(root, runDir)...)
 			fmt.Fprintf(w, "e2e: %s, output in %s\n", c.args[len(c.args)-1], filepath.ToSlash(relPath(runDir, root)))
 			sampler := sampleLoad(readLoad, loadEvery)
 			err = c.exec(root, w)
@@ -122,6 +118,17 @@ func e2eTask(full bool, args ...string) task {
 			}
 			return s, nil
 		},
+	}
+}
+
+// e2eRunEnv keeps reports, traces and server data in each run's directory.
+// Playwright's selection state must survive that directory's cleanup so
+// --last-failed can find the previous run's failed tests in this checkout.
+func e2eRunEnv(root, runDir string) []string {
+	return []string{
+		"NUCLEUS_E2E_OUT=" + runDir,
+		"PLAYWRIGHT_JSON_OUTPUT_NAME=" + filepath.Join(runDir, "e2e.json"),
+		"PLAYWRIGHT_LAST_RUN_OUTPUT_FILE=" + filepath.Join(root, "test-results", "dev", "e2e-last-run.json"),
 	}
 }
 
