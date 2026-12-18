@@ -6,6 +6,15 @@
   gap: 18px;
 }
 
+/* In-app loads center in the content box (or the room before the frame mounts).
+ * Login and wizard keep their own placement. */
+.branded-loader-centered {
+  left: 50%;
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
 .branded-loader-lockup {
   align-items: center;
   display: flex;

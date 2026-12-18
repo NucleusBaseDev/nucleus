@@ -242,14 +242,14 @@ Behavioral rules. Visual specs live in `DESIGN.md` → Components under the same
 | Access tokens | Create named token, shown once with copy; list with last used; revoke (FR-56). |
 | Members | Hidden in solo mode with an explanatory note. In team mode: list members, grant Admin / Read-only on this level or inside it, revoke (FR-10). |
 | Instance settings › Users | Add user (username + initial password, FR-8); Reset password and Deactivate confirm before acting [ASSUMPTION]. See Settings & Inheritance. |
-| Login form | Username + password; Enter submits ("Sign in to Nucleus"); password reveal toggle. On success: State Patterns → Sign-in success, then Post sign-in. Not on the login: email field, "Keep me signed in", "Forgot password", sign-up. Theme switch top-right offers **Light / Dark / System** for the login page. The browser remembers this choice separately from account appearance (FR-82). Errors are inline under the fields. Autocomplete and paste: Accessibility Floor → Authentication. |
+| Login form | Username + password; Enter submits ("Sign in to Nucleus"); password reveal toggle. On submit: the button immediately shows “Signing in…” and ignores repeat submissions. On success: State Patterns → Sign-in success, then Post sign-in. Not on the login: email field, "Keep me signed in", "Forgot password", sign-up. Theme switch top-right offers **Light / Dark / System** for the login page. The browser remembers this choice separately from account appearance (FR-82). Errors are inline under the fields. Autocomplete and paste: Accessibility Floor → Authentication. |
 | First-run wizard | See First-run section. |
 
 ### Feedback
 
 | Component | Behavioral rules |
 |---|---|
-| Branded loader | App-wide: Core N + NUCLEUS side by side with a thin loading line below. The line is **indeterminate** (a segment slides on a loop); it never claims a percentage. Only the Core N center dot pulses. Fades in and out as content arrives. `role="status"`, announced once as "Loading"; lockup and line hidden from assistive tech. Three uses, each centered: in-app slow load (content box), wizard step change (wizard box), post sign-in (room). Every duration: Motion. |
+| Branded loader | App-wide: Core N + NUCLEUS side by side with a thin loading line below. The line is **indeterminate** (a segment slides on a loop); it never claims a percentage. Only the Core N center dot pulses. Fades in and out as content arrives. `role="status"`, announced once as "Loading"; lockup and line hidden from assistive tech. Three uses, each centered: in-app slow load (content box, or the room before the frame mounts), wizard step change (wizard box), post sign-in (room). Every duration: Motion. |
 | Toast with Undo | See State Patterns → Undo. |
 | Changed-item notice | See State Patterns. Until reload, autosave keeps local edits but never writes over the newer content (FR-66). |
 | Reconnecting banner / changed-item notice | Slim, non-modal, at the top of the content box; never steal focus; announced politely. |
@@ -300,7 +300,7 @@ Decorative glyphs get `aria-hidden`. Icon-only controls carry these names:
 
 | State | Where | Treatment |
 |---|---|---|
-| Sign-in success | Login | Only after the server accepts the credentials (errors never start it). **Press** (button dips 1.5%) → the button keeps its color and a deeper mint fills in over it left→right (label stays dark ink; the fill never leaves the button) → the **whole screen fades into the branded loading screen** (opacity): Core N + NUCLEUS + loading line on the bare app room. The button never expands or morphs. Input is ignored from press until the loader is shown. Durations, easing and reduce-motion: Motion. Reference `mockups/key-login.html` §5–6. |
+| Sign-in success | Login | While credentials are being checked, the button displays “Signing in…” and is unavailable for repeat submission. After the server accepts the credentials, **Press** (button dips 1.5%) → the button keeps its color and a deeper mint fills in over it left→right (label stays dark ink; the fill never leaves the button) → the **whole screen fades into the branded loading screen** (opacity): Core N + NUCLEUS + loading line on the bare app room. The button never expands or morphs. Input is ignored from press until the loader is shown. Durations, easing and reduce-motion: Motion. Reference `mockups/key-login.html` §5–6. |
 | Post sign-in | Login → app | **Branded loader** centered on the room for the post-sign-in hold (Motion); then Today fades in and **focus moves to Today's h1**. |
 | Wizard step change | First-run | Stepper advances, then the wizard box shows the **branded loader** for the wizard step hold (Motion) while the box keeps its size, then the next step. Back uses the same beat [ASSUMPTION]. Focus moves to the new step's heading. |
 | Root setup errors | First-run, root setup | Wrong or already-used setup token, password confirmation mismatch: inline message under the field (login error slot), field keeps its value except passwords, focus moves to the field, announced politely. Before root exists every route redirects to root setup. |

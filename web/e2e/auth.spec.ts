@@ -163,9 +163,32 @@ test.describe('sign-in', () => {
       }
       await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
       await expect(page.getByText('Sign in to continue')).toBeVisible()
+      const viewport = page.viewportSize()
+      if (viewport && viewport.width >= 1000) {
+        for (const width of [1000, 1440, 1920]) {
+          await page.setViewportSize({ width, height: 900 })
+          const plan = await page.locator('.login-step b').first().boundingBox()
+          const know = await page.locator('.login-step b').last().boundingBox()
+          const wordmark = await page.locator('.login-giant svg g').boundingBox()
+          expect(Math.abs(wordmark!.x - plan!.x)).toBeLessThan(2)
+          expect(Math.abs(wordmark!.x + wordmark!.width - know!.x - know!.width)).toBeLessThan(2)
+        }
+        await page.setViewportSize(viewport)
+      }
       await expect(page.getByRole('radiogroup', { name: 'Theme' })).toBeVisible()
 
-      await signInForm(page)
+      let release!: () => void
+      const held = new Promise<void>((resolve) => { release = resolve })
+      await page.route('**/api/v1/cmd/org.SignIn', async (route) => {
+        await held
+        await route.continue()
+      }, { times: 1 })
+      try {
+        await signInForm(page)
+        await expect(page.getByRole('button', { name: 'Signing in…' })).toHaveAttribute('aria-busy', 'true')
+      } finally {
+        release()
+      }
       // The whole screen fades into the branded loader, then the landing screen.
       await expect(page.getByTestId('signin-overlay')).toBeVisible()
       await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeFocused({ timeout: 10_000 })
@@ -192,11 +215,37 @@ test.describe('sign-in', () => {
 
   test('wrong password: inline error, password cleared, username kept', async ({ page, freshRoot }) => {
     await page.goto(freshRoot.baseURL + '/login')
-    await signInForm(page, 'wrong password!')
+    let release!: () => void
+    const held = new Promise<void>((resolve) => { release = resolve })
+    let requests = 0
+    await page.route('**/api/v1/cmd/org.SignIn', async (route) => {
+      requests++
+      await held
+      await route.continue()
+    })
+    await page.getByLabel('Username').fill('root')
+    const password = page.getByLabel('Password', { exact: true })
+    await password.fill('wrong password!')
+    try {
+      await password.press('Enter')
+      const busy = page.getByRole('button', { name: 'Signing in…' })
+      await expect(busy).toBeVisible()
+      await expect(busy).toHaveAttribute('aria-busy', 'true')
+      await expect(busy).toHaveAttribute('aria-disabled', 'true')
+      await password.press('Enter')
+      await busy.click({ force: true })
+      await expect(page.getByTestId('branded-loader')).toHaveCount(0)
+      await expect.poll(() => requests).toBe(1)
+    } finally {
+      release()
+    }
     await expect(page.getByTestId('auth-error')).toHaveText("That username and password don't match.")
     await expect(page.getByLabel('Password', { exact: true })).toHaveValue('')
     await expect(page.getByLabel('Password', { exact: true })).toBeFocused()
     await expect(page.getByLabel('Username')).toHaveValue('root')
+    await expect(page.getByTestId('branded-loader')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Sign in to Nucleus' })).toBeEnabled()
+    expect(requests).toBe(1)
     // The reveal toggle is a pressed-state button.
     const reveal = page.getByRole('button', { name: 'Show password' })
     await expect(reveal).toHaveAttribute('aria-pressed', 'false')

@@ -93,7 +93,7 @@ export function Wizard({ firstRun }: { firstRun: boolean }) {
         </header>
         {loading ? (
           <div className="wizard-loading">
-            <BrandedLoader />
+            <BrandedLoader inline />
           </div>
         ) : step === 1 ? (
           <RootStep headingRef={headingRef} onDone={() => go(2)} />

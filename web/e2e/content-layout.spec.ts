@@ -2,6 +2,31 @@ import { expect, test } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
 import { cmd, createFolder, createPage, enterEdit, firstOrg, isPhone, openRail, row, uniq } from './kb-helpers.ts'
 
+test('cold page load centers the branded loader in the content box', async ({ page }) => {
+  const org = await firstOrg(page.request)
+  const id = await createPage(page.request, org)
+  let release!: () => void
+  const held = new Promise<void>((resolve) => { release = resolve })
+  await page.route(`**/api/v1/o/${org.orgId}/pages/${id}`, async (route) => {
+    await held
+    await route.continue()
+  })
+  try {
+    await page.goto(`/o/${org.orgId}/page/${id}`)
+    const loader = page.getByTestId('branded-loader')
+    const box = page.locator('.content-box')
+    await expect(box).toBeVisible()
+    await expect(loader).toBeVisible()
+    const center = await box.boundingBox()
+    const mark = await loader.boundingBox()
+    expect(Math.abs(mark!.x + mark!.width / 2 - center!.x - center!.width / 2)).toBeLessThan(2)
+    expect(Math.abs(mark!.y + mark!.height / 2 - center!.y - center!.height / 2)).toBeLessThan(2)
+  } finally {
+    release()
+  }
+  await expect(page.getByTestId('editor')).toBeVisible()
+})
+
 test('panels can be hidden independently without losing an edit', async ({ page }) => {
   const org = await firstOrg(page.request)
   const id = await createPage(page.request, org, { name: uniq('A').padEnd(50, 'A') })

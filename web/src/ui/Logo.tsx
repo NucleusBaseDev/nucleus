@@ -88,3 +88,29 @@ export function Lockup({ size = 22, variant = 'standard', className, decorative 
     </svg>
   )
 }
+
+/** The decorative login wordmark scales to the Plan–Know row's width. */
+export function LoginWordmark() {
+  const gradient = useId().replace(/[^a-zA-Z0-9_-]/g, '')
+  // Tight ink bounds of the first and last outlines, with the login tracking.
+  const tracking = -0.045 * WORDMARK_EM
+  const left = 80
+  const right = 64
+  const width = WORDMARK_ADVANCE - left - right + tracking * (WORDMARK_GLYPHS.length - 1)
+  return (
+    <svg viewBox={`${left} 0 ${width} ${WORDMARK_HEIGHT}`} aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id={gradient} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="var(--login-giant-start)" />
+          <stop offset="55%" stopColor="var(--login-giant-mid)" />
+          <stop offset="100%" stopColor="var(--login-giant-end)" />
+        </linearGradient>
+      </defs>
+      <g fill={`url(#${gradient})`}>
+        {WORDMARK_GLYPHS.map((glyph, index) => (
+          <path key={index} d={glyph.path} transform={`translate(${glyph.origin + index * tracking} 0)`} />
+        ))}
+      </g>
+    </svg>
+  )
+}

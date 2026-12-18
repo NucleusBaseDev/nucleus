@@ -316,11 +316,10 @@ typography:
     lineHeight: '1'
     letterSpacing: -0.045em
   login-wordmark:
-    fontFamily: 'SF Pro Display, system-ui'
-    fontSize: 'clamp(64px, 24.45cqw, 136px)'  # of the hero content width (≈126px at 1440, ~510px overall); never overflows
+    fontFamily: 'Inter Display Black outlines'
+    width: '100% of the hero content width'
     fontWeight: '900'
-    lineHeight: '0.8'
-    letterSpacing: -0.09em
+    letterSpacing: -0.045em
   wordmark-login:
     fontFamily: 'SF Pro Display, system-ui'
     fontSize: 19px
@@ -643,7 +642,7 @@ components:
     typography: '{typography.login-wordmark}'
     fade-light: '{colors.accent} 40% → 17% → 7%'     # tail kept above 0 so the letters visibly meet the edge
     fade-dark: '{colors.accent-dark} 30% → 11% → 5%'
-    inset: '96px left, 88px right; flush to the hero bottom edge (bottom -0.05em)'
+    inset: '96px left, 88px right; flush to the hero bottom edge, with the visible outlines aligned to Plan and Know'
   login-headline:
     typography: '{typography.display-login}'
     color: '{colors.ink-title}'
@@ -991,7 +990,7 @@ Reference: `mockups/key-issue.html` §1–2, phone §4.
 - **Reconnecting banner** (`mockups/key-kb-editor.html` §2) — slim bar matching the AI banner geometry (min-height 34px) at the top of the content box, warn colors, small spinner + "Reconnecting… Your changes are kept." with a right-aligned mono note.
 - **Changed-item notice** — same slim-bar geometry in accent colors with a "Reload" small primary button. On draft-save failure, keep the notice near the editor and show the error with a "Retry" action in the same position.
 - **Move failed** — the item snaps back; the same slim-bar geometry in `{colors.danger}` text on box with the reason, no Undo.
-- **Branded loader** (`branded-loader`; `mockups/key-login.html` §4–6, `mockups/key-first-run.html` §3) — app-wide lockup of the 36px Core N mark and the NUCLEUS wordmark side by side, with a thin full-round loading line below whose indeterminate accent segment, with soft transparent ends and a faint accent glow, slides left to right on a loop; while loading, only the mark's center dot pulses and the N stays still. Geometry and colors: `components.branded-loader`; placements, timings and reduce-motion: EXPERIENCE.md → Branded loader and Motion.
+- **Branded loader** (`branded-loader`; `mockups/key-login.html` §4–6, `mockups/key-first-run.html` §3) — app-wide lockup of the 36px Core N mark and the NUCLEUS wordmark side by side, with a thin full-round loading line below whose indeterminate accent segment, with soft transparent ends and a faint accent glow, slides left to right on a loop; while loading, only the mark's center dot pulses and the N stays still. The in-app loader is centered in the content box, or on the room while the frame loads. Geometry and colors: `components.branded-loader`; placements, timings and reduce-motion: EXPERIENCE.md → Branded loader and Motion.
 - **Empty states** — centered in the content box: 36px accent-soft icon tile, display-size title only on Today, otherwise bold 14px line + muted helper; on Today the watermark stays visible. **No access yet** uses this pattern with a ghost "Sign out". **No organization yet** (after Skip in the wizard; `mockups/key-first-run.html` §4–4b): same pattern with a primary "Create organization" and a ghost **"Manage users"** beside it with a faint route line "Manage users opens Instance settings › Users"; the rail keeps mark + wordmark, shows a dashed "No organization yet" placeholder in place of the org pill, Instance settings in the nav, and the footer with the theme button and the root avatar.
 - **Completion celebration** (`mockups/key-issue.html` §2–3) — the status icon fills, a brief **special** glow pulse (`glow-special.pulse` / `glow-special-dark.pulse`) plus a faint accent tint on the row/card, then it settles to the done tick's `glow-special.tick`; reduce-motion shows the settled state only.
 
@@ -1075,14 +1074,14 @@ Reference: `mockups/key-login.html`; follows the user's light/dark appearance (F
 | Headline | `login-headline`: PLAN IT / TRACK IT / KNOW IT in `{typography.display-login}`, per-line fade, KNOW IT in accent; 56px under the lockup; sized so the sign-in card stays the focal point |
 | Supporting paragraph | projects, issues and knowledge stay connected; worded for a solo owner and a team [DRAFT] |
 | Icon row | PLAN · TRACK · KNOW: three rounded icon tiles with small-caps captions joined by a thin accent connector line |
-| Giant wordmark | `login-wordmark`: `{typography.login-wordmark}`, flush to the hero bottom edge between the 96px left and 88px right insets, soft accent fade |
+| Giant wordmark | `login-wordmark`: `{typography.login-wordmark}`, scaled to the full width from the left edge of Plan to the right edge of Know, flush to the hero bottom edge, soft accent fade |
 | Right half | calmer surface with a top-right atmospheric glow (dark `login-hero-dark.right`) |
 | Theme switch | three-segment Light / Dark / System icon control, top-right of the right half, `{colors.control-border}` track |
 | Card | `{colors.box}`, radius ≥ `{rounded.box}`, box elevation; "Welcome back" [ASSUMPTION: card heading; D21] + "Sign in to continue", center-aligned |
 | Fields | Username, Password: 48px, `{rounded.control}`, 1px `{colors.control-border}`, leading icon, visible labels; password reveal is a 32px icon button with a 44px hit area |
 | Button | full-width `login-card` button "Sign in to Nucleus" with `glow-special.button` / `glow-special-dark.button` |
 
-- **After sign-in** (`sign-in-transition`; §5–6) — a deeper mint fill sweeps across the button only, then the whole screen fades into the branded loader on the bare app room; the button never expands or morphs. Fill colors, label ink and bounds: `components.sign-in-transition`; sequence and timings: EXPERIENCE.md → State Patterns → Sign-in success and Motion.
+- **After sign-in** (`sign-in-transition`; §5–6) — the button immediately shows “Signing in…” while the request is pending. On success, a deeper mint fill sweeps across the button only, then the whole screen fades into the branded loader on the bare app room; the button never expands or morphs. Fill colors, label ink and bounds: `components.sign-in-transition`; sequence and timings: EXPERIENCE.md → State Patterns → Sign-in success and Motion.
 - **Errors** (§3) — invalid credentials and the rate-limit lockout share one quiet inline slot under the fields (`{typography.small}`, `{colors.danger}`); behavior in EXPERIENCE.md → State Patterns.
 
 ### First-run wizard

@@ -52,10 +52,6 @@
   --type-watermark-weight: 900;
   --type-watermark-line: 1;
   --type-watermark-tracking: -0.045em;
-  --type-login-wordmark-size: clamp(64px, 24.45cqw, 136px);
-  --type-login-wordmark-weight: 900;
-  --type-login-wordmark-line: 0.8;
-  --type-login-wordmark-tracking: -0.09em;
   --type-wordmark-login-size: 19px;
   --type-wordmark-login-weight: 900;
   --type-wordmark-login-tracking: 0.1em;
@@ -366,7 +362,9 @@
   --login-seam: #FFFFFF0D;
   --login-shadow: 0 0 0 1px #0000000F, 0 30px 70px -34px #0000008C;
   --login-tile-ring: 0 0 0 1px #3BE8B542, 0 0 22px -8px #3BE8B573;
-  --login-giant-fade: linear-gradient(180deg, #3BE8B54D 0%, #3BE8B51C 55%, #3BE8B50D 100%);
+  --login-giant-start: #3BE8B54D;
+  --login-giant-mid: #3BE8B51C;
+  --login-giant-end: #3BE8B50D;
   --login-head-fade: linear-gradient(180deg, #F6F7F8D1 30%, #F6F7F8A8 100%);
   --login-know-fade: linear-gradient(180deg, #3BE8B5C7 30%, #3BE8B59E 100%);
   --login-line: linear-gradient(90deg, #3BE8B51A 0%, #3BE8B5A6 22%, #3BE8B5A6 78%, #3BE8B51A 100%);
@@ -592,7 +590,9 @@
   --login-seam: #0E9F8C1F;
   --login-shadow: 0 0 0 1px #0000000F, 0 30px 70px -34px #0000008C;
   --login-tile-ring: 0 0 0 1px #0E9F8C38, 0 10px 22px -12px #0A6F6273;
-  --login-giant-fade: linear-gradient(180deg, #0E9F8C66 0%, #0E9F8C2B 55%, #0E9F8C12 100%);
+  --login-giant-start: #0E9F8C66;
+  --login-giant-mid: #0E9F8C2B;
+  --login-giant-end: #0E9F8C12;
   --login-head-fade: linear-gradient(180deg, #0F1213CC 30%, #0F1213A3 100%);
   --login-know-fade: linear-gradient(180deg, #0A6F62EB 30%, #0A6F62D6 100%);
   --login-line: linear-gradient(90deg, #0E9F8C1A 0%, #0E9F8CA6 22%, #0E9F8CA6 78%, #0E9F8C1A 100%);
