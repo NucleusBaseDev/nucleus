@@ -689,8 +689,18 @@ of runs that ended are removed when the next run starts.
 | `dev backup [FOLDER]` | Online production backup, verified against its manifest |
 | `dev release-notes <from>..<to>` | The issue keys the commit subjects in a range start with, in the BEN, FEN and AIO projects |
 | `dev changes --base <ref>` | Which gates the commits since `<ref>` need (`docs`, `devtool` or `all`); CI runs e2e only for `all` |
-| `dev sync-skills [--check]` | Copy `.agents/skills/nucleus-*` to `.claude/skills/`, write each role in `.agents/agents/nucleus-*.md` as `.claude/agents/*.md` and `.codex/agents/*.toml`, and set every installed skill not in `.agents/skills-on.txt` to `"off"` in `.claude/settings.json` (skills in `~/.claude/skills`: in the untracked `.claude/settings.local.json`); `make lint` checks the first two and the committed settings |
+| `dev sync-skills [--check]` | Copy Nucleus skills and roles to client folders and apply `.agents/skills-on.txt`. Claude Code uses `.claude/settings.json` and local `.claude/settings.local.json`. Codex uses the generated template and project settings described below. `make lint` checks the committed copies, roles and settings. |
+| `dev skill-page nucleus-<skill>` | Print a complete Markdown HTML block for a step-by-step KB page from the skill and role files. Replace the existing block with stdout, then update the Links table. The run page also embeds the fix workflow. |
 | `dev whoami --agent claude\|codex` | The agent's attribution line (`Claude:<machine>`) and claim text |
+
+Run `dev sync-skills` in each trusted checkout and restart Codex. The command
+generates `.codex/skills.generated.toml` from repository skill names and
+merges its rules and personal skill paths from `$CODEX_HOME/skills` (default
+`~/.codex/skills`) into an ignored `.codex/config.toml`. Existing manual skill rules must use the array-of-tables form (`[[skills.config]]`). If the merged TOML is invalid, sync reports the conflict and preserves the original config. Only the marked
+block is managed. Existing MCP settings and other manual settings stay in
+place. Add the skill's name to the allowlist and sync again to remove its
+generated disable rule. Plugin skills are managed separately. See the
+[Codex skills guide](https://developers.openai.com/codex/skills).
 
 Both deploy modes print `nothing to deploy: no app changes` and stop
 successfully when the commits touch only non-app files. Use `--force` to

@@ -34,6 +34,7 @@ commands:
   release-notes  list the issue keys in a commit range: release-notes <from>..<to>
   changes        say which gates the commits since --base need (docs, devtool or all); for CI
   sync-skills    copy .agents/skills/nucleus-* and write .agents/agents roles to the agents' folders, turn off skills not in .agents/skills-on.txt (--check)
+  skill-page     render a nucleus-* skill and its role models as a KB HTML block
   whoami         print this agent's attribution line and claim text (--agent)
 
 Run "dev <command> -h" for a command's flags.`
@@ -72,6 +73,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		"backup":        cmdBackup,
 		"release-notes": cmdReleaseNotes,
 		"sync-skills":   cmdSyncSkills,
+		"skill-page":    cmdSkillPage,
 		"changes":       cmdChanges,
 		"whoami":        cmdWhoami,
 	}

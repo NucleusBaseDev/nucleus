@@ -37,7 +37,12 @@ func cmdSyncSkills(args []string, out io.Writer) error {
 // syncSkills keeps the agents' copies in step with .agents: the skills,
 // then the subagent roles (agents.go), then which skills load.
 func syncSkills(root string, check bool, out io.Writer) error {
-	return errors.Join(syncSkillCopies(root, check, out), syncAgents(root, check, out), syncSkillSettings(root, userSkillsDir(), check, out))
+	return errors.Join(
+		syncSkillCopies(root, check, out),
+		syncAgents(root, check, out),
+		syncSkillSettings(root, userSkillsDir(), check, out),
+		syncCodexSkills(root, codexSkillsDir(), check, out),
+	)
 }
 
 // syncSkillCopies makes every target's nucleus-* folders equal to the

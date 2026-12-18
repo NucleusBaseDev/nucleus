@@ -53,9 +53,11 @@ Runbooks (deploy, backup, restore) stay in the repo README.
 8. Don't put hosts, users, keys or personal details in pages.
 9. **Step-by-step pages**: when a batch changes a `nucleus-*` skill or a role
    in `.agents/agents/`, update that skill's step-by-step page under Dev tool
-   in the same batch: regenerate the HTML block (stored as
-   `:::html{base64=…}`) and the Links table. A role change updates every page
-   that names the role.
+   in the same batch. Run `dev skill-page nucleus-<skill>` and pass its full
+   stdout directly into the page Markdown as the replacement HTML block.
+   Update the Links table and remove interim "Changes from" sections once
+   incorporated. A role change updates every page that names the role.
+   Regenerate nucleus-run whenever nucleus-fix changes, as it embeds that flow.
 10. The step-by-step pages are documentation for people. Don't read them while
     working; when you need one, read only its Links section
     (`kb_read_section`). Read the whole page only to update it.

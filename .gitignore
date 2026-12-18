@@ -17,3 +17,7 @@ node_modules/
 
 # Per-machine Claude Code settings (written by dev sync-skills).
 /.claude/settings.local.json
+
+# Local Codex settings include personal skill paths and MCP configuration.
+/.codex/config.toml
+/.codex/.nucleus-config-*
