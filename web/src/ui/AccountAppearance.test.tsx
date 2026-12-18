@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { DropdownMenu } from 'radix-ui'
 import { afterEach, expect, it, vi } from 'vitest'
-import { appearanceKey, type Appearance } from '../data/preferences'
+import { appearanceKey, singleKeyShortcutsKey, type Appearance } from '../data/preferences'
 import { sessionQuery } from '../data/queries'
 import { Wizard } from '../features/auth/Wizard'
 import { settingsKey } from '../data/settings'
@@ -151,7 +151,28 @@ it('recovers from a custom theme by keyboard, palette, sheet and menu while pres
   fireEvent.change(command, { target: { value: 'safe mode' } })
   fireEvent.keyDown(command, { key: 'Enter' })
   await check(true)
-  expect(save).toHaveBeenCalledTimes(4)
+  // The menu's Single-key shortcuts switch reads its own preference; four appearance saves.
+  expect(save.mock.calls.filter(([url]) => String(url).endsWith('settings.SetAppearance'))).toHaveLength(4)
+})
+
+it('the avatar menu offers Safe mode and Single-key shortcuts as switches with their notes (FEN-178)', async () => {
+  const { qc, save } = setup('light')
+  qc.setQueryData(singleKeyShortcutsKey('first'), { enabled: true })
+  save.mockImplementation(async (_url, init) => Response.json({ result: JSON.parse(init.body).payload }))
+  render(<QueryClientProvider client={qc}><SafeModeProvider>
+    <DropdownMenu.Root open><DropdownMenu.Content><AppearanceMenu /></DropdownMenu.Content></DropdownMenu.Root>
+  </SafeModeProvider></QueryClientProvider>)
+  const note = (el: HTMLElement) => document.getElementById(el.getAttribute('aria-describedby') ?? '')?.textContent
+  expect(note(screen.getByRole('menuitemcheckbox', { name: 'Safe mode' }))).toBe('Ignores custom themes and images')
+  const keys = screen.getByRole('menuitemcheckbox', { name: 'Single-key shortcuts', checked: true })
+  expect(note(keys)).toBe('C, S, J, K without a modifier')
+  for (const name of ['Light', 'Dark', 'System']) expect(screen.getByRole('menuitemradio', { name })).toBeTruthy()
+  fireEvent.click(keys)
+  await waitFor(() => expect(screen.getByRole('menuitemcheckbox', { name: 'Single-key shortcuts', checked: false })).toBeTruthy())
+  const call = save.mock.calls.find(([url]) => String(url).endsWith('settings.SetSingleKeyShortcuts'))
+  expect(JSON.parse(call![1].body).payload).toEqual({ enabled: false })
+  // The menu stays open for the next switch.
+  expect(screen.getByRole('menuitemcheckbox', { name: 'Safe mode' })).toBeTruthy()
 })
 
 

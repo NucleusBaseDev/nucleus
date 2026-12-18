@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 /**
  * Tree UI state per organization, outside React so it survives the phone
  * sheet closing and page switches: open folders, the row being renamed,
- * the roving focus, and the Knowledge section's collapse. In memory only
+ * the roving focus, and the Knowledge and Projects sections' collapse. In memory only
  * (EXPERIENCE E18 leaves persistence open).
  */
 export type TreeUi = {
@@ -11,6 +11,8 @@ export type TreeUi = {
   renaming: string | null
   focus: string | null
   collapsed: boolean
+  /** The rail's Projects section (FEN-176), remembered like Knowledge's. */
+  projectsCollapsed: boolean
 }
 
 type Store = { state: TreeUi; listeners: Set<() => void> }
@@ -19,7 +21,7 @@ const stores = new Map<string, Store>()
 function store(orgId: string): Store {
   let s = stores.get(orgId)
   if (!s) {
-    s = { state: { expanded: new Set(), renaming: null, focus: null, collapsed: false }, listeners: new Set() }
+    s = { state: { expanded: new Set(), renaming: null, focus: null, collapsed: false, projectsCollapsed: false }, listeners: new Set() }
     stores.set(orgId, s)
   }
   return s

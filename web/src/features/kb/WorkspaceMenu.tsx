@@ -1,14 +1,14 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { DropdownMenu, Dialog } from 'radix-ui'
-import { useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
+import { useId, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { useCan } from '../../data/access'
 import { ApiError, command, newId, type Workspace } from '../../data/client'
-import { useThemeValue } from '../../data/settings'
-import { themeTokens, type ContextTheme } from '../../ui/contextTheme'
+import { orgQuery, useOrgs, useSession } from '../../data/queries'
 import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
-import { CheckIcon, ChevronDownIcon, CloseIcon, PlusIcon } from '../../ui/icons'
+import { CheckIcon, CloseIcon, PlusIcon, SearchIcon, UpDownIcon } from '../../ui/icons'
+import { paletteOf } from '../issues/palette'
 import { useKbContext } from './context'
 
 const MAX_NAME = 80
@@ -16,48 +16,65 @@ const MAX_NAME = 80
 const initial = (name: string) => [...name.trim()][0]?.toUpperCase() ?? 'W'
 
 /**
- * The workspace card (EXPERIENCE Workspace card, FEN-44): the current
- * workspace, opening the switcher: this organization's workspaces with the
- * current one checked, then "New workspace" for organization admins
- * (FEN-55). Choosing a workspace opens its home.
+ * The rail's context row and switcher (FEN-176, EXPERIENCE Context switcher):
+ * the workspace tile, the organization in small caps over the workspace name,
+ * and an up-and-down chevron. Its menu finds a workspace by name and lists
+ * the workspaces of every organization the user belongs to, grouped under
+ * their organization, the current one checked; then "New workspace"
+ * (organization admins, FEN-55) and "New organization" (create-organization
+ * permission, FR-11). Choosing a workspace opens its Today.
  */
-export function WorkspaceMenu({ pages }: { pages?: number }) {
+export function ContextSwitcher() {
   const { orgId, org, ws } = useKbContext()
   const admin = useCan(orgId, {}, 'admin')
-  const theme = useThemeValue({ orgId, workspaceId: ws.id }) as ContextTheme | undefined
-  const light = theme && themeTokens(theme, 'light')['--theme-cover']
-  const dark = theme && themeTokens(theme, 'dark')['--theme-cover']
+  const session = useSession()
+  // Root and holders of the create-organization permission (FR-11).
+  const createsOrgs = !!(session.data?.user?.root || session.data?.user?.createsOrgs)
+  const orgList = useOrgs().data
+  // Every organization the user belongs to, the current one from its loaded detail.
+  const others = useMemo(() => (orgList ?? []).filter((o) => o.id !== orgId), [orgList, orgId])
+  const [open, setOpen] = useState(false)
+  // Other organizations' workspaces load once the menu opens.
+  const details = useQueries({ queries: others.map((o) => ({ ...orgQuery(o.id), enabled: open })) })
+  const [filter, setFilter] = useState('')
   const [creating, setCreating] = useState(false)
   const after = useRef<(() => void) | null>(null)
+  const find = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const needle = filter.trim().toLowerCase()
+  const order = orgList?.length ? orgList : [{ id: orgId, name: org.name }]
+  const groups = order.map((o) => {
+    const q = o.id === orgId ? undefined : details[others.findIndex((x) => x.id === o.id)]
+    const detail = o.id === orgId ? org : q?.data
+    const workspaces = (detail?.workspaces ?? []).filter((w) => !needle || w.name.toLowerCase().includes(needle))
+    return { id: o.id, name: detail?.name ?? o.name, workspaces, loading: !detail && !q?.isError, failed: !detail && !!q?.isError }
+  }).filter((g) => g.workspaces.length || (!needle && (g.loading || g.failed)))
+  const items = () => [...(list.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
   return (
     <>
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger
-          className="ws-card"
-          data-light-cover={!!light || undefined}
-          data-dark-cover={!!dark || undefined}
-          style={{ '--ws-light': light, '--ws-dark': dark } as CSSProperties}
-          aria-label={`Workspace: ${ws.name}, switch workspace`} data-testid="workspace-card">
-          <span className="ws-logo" aria-hidden="true">
-            {initial(ws.name)}
+      <DropdownMenu.Root open={open} onOpenChange={(o) => {
+        setOpen(o)
+        if (!o) setFilter('')
+      }}>
+        <DropdownMenu.Trigger className="ctx-row" aria-label={`Workspace: ${ws.name} in ${org.name}, switch workspace`} data-testid="context-row">
+          <WorkspaceTile id={ws.id} name={ws.name} size={28} />
+          <span className="ctx-text">
+            <span className="ctx-org" data-testid="context-org">{org.name}</span>
+            <span className="ctx-ws" data-testid="workspace-name">{ws.name}</span>
           </span>
-          <span className="ws-text">
-            <span className="ws-name" data-testid="workspace-name">
-              {ws.name}
-            </span>
-            <span className="ws-meta">
-              {pages === undefined ? 'Switch workspace' : `${pages} ${pages === 1 ? 'page' : 'pages'}`}
-            </span>
-          </span>
-          <ChevronDownIcon size={12} />
+          <UpDownIcon size={15} />
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content
-            className="menu project-menu"
+            className="menu ctx-menu"
             align="start"
             sideOffset={4}
             collisionPadding={8}
             data-testid="workspace-menu"
+            // Typing goes to the field, so the menu's own type-ahead stays out of it.
+            onFocus={(e) => {
+              if (e.target === e.currentTarget) find.current?.focus()
+            }}
             onCloseAutoFocus={(e) => {
               const fn = after.current
               after.current = null
@@ -67,31 +84,76 @@ export function WorkspaceMenu({ pages }: { pages?: number }) {
               }
             }}
           >
-            <DropdownMenu.Label className="menu-label">Workspaces</DropdownMenu.Label>
-            <div className="project-menu-list">
-              {org.workspaces.map((w) => (
-                <DropdownMenu.Item key={w.id} className="menu-item project-item" asChild>
-                  <Link to="/o/$orgId/w/$wsId/today" params={{ orgId, wsId: w.id }} aria-current={w.id === ws.id ? 'true' : undefined}>
-                    <WorkspaceTile name={w.name} />
-                    <span className="project-item-name">{w.name}</span>
-                    {w.id === ws.id && (
-                      <span className="project-item-check">
-                        <CheckIcon size={14} />
-                      </span>
-                    )}
-                  </Link>
-                </DropdownMenu.Item>
+            <label className="ctx-find">
+              <SearchIcon size={14} />
+              <span className="sr-only">Find a workspace</span>
+              <input
+                ref={find}
+                value={filter}
+                placeholder="Find a workspace"
+                autoComplete="off"
+                data-testid="workspace-find"
+                onChange={(e) => setFilter(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown' || (e.key === 'Enter' && filter)) {
+                    e.preventDefault()
+                    const first = items()[0]
+                    if (e.key === 'Enter') first?.click()
+                    else first?.focus()
+                  }
+                  // Esc closes the menu (Radix); Tab stays in the menu; everything else is typing.
+                  if (e.key !== 'Escape' && e.key !== 'Tab' && e.key !== 'ArrowDown') e.stopPropagation()
+                }}
+              />
+            </label>
+            <div
+              className="ctx-list"
+              ref={list}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowUp' && items()[0] === document.activeElement) {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  find.current?.focus()
+                }
+              }}
+            >
+              {groups.map((g) => (
+                <DropdownMenu.Group key={g.id} aria-label={g.name}>
+                  <DropdownMenu.Label className="menu-label ctx-group" aria-hidden="true">{g.name}</DropdownMenu.Label>
+                  {g.loading && <p className="ctx-note">Loading…</p>}
+                  {g.failed && <p className="ctx-note" role="status">Couldn't load workspaces</p>}
+                  {g.workspaces.map((w) => (
+                    <DropdownMenu.Item key={w.id} className="menu-item ctx-item" asChild>
+                      <Link to="/o/$orgId/w/$wsId/today" params={{ orgId: g.id, wsId: w.id }} aria-current={w.id === ws.id ? 'true' : undefined}
+                        aria-label={g.id === orgId ? w.name : `${w.name} in ${g.name}`}>
+                        <WorkspaceTile id={w.id} name={w.name} />
+                        <span className="project-item-name">{w.name}</span>
+                        {w.id === ws.id && (
+                          <span className="project-item-check">
+                            <CheckIcon size={15} />
+                          </span>
+                        )}
+                      </Link>
+                    </DropdownMenu.Item>
+                  ))}
+                </DropdownMenu.Group>
               ))}
+              {needle && !groups.length && <p className="ctx-note" role="status">No workspace matches “{filter.trim()}”</p>}
             </div>
+            {(admin || createsOrgs) && <DropdownMenu.Separator className="menu-sep" />}
             {admin && (
-              <>
-                <DropdownMenu.Separator className="menu-sep" />
-                <DropdownMenu.Item className="menu-item project-item" data-testid="new-workspace" onSelect={() => (after.current = () => setCreating(true))}>
-                  <WorkspaceTile name="" dashed />
-                  <span className="project-item-name">New workspace</span>
-                  <PlusIcon size={14} />
-                </DropdownMenu.Item>
-              </>
+              <DropdownMenu.Item className="menu-item ctx-item ctx-new" data-testid="new-workspace" onSelect={() => (after.current = () => setCreating(true))}>
+                <WorkspaceTile id="" name="" dashed />
+                <span className="project-item-name">New workspace</span>
+              </DropdownMenu.Item>
+            )}
+            {createsOrgs && (
+              <DropdownMenu.Item className="menu-item ctx-item ctx-new" asChild>
+                <Link to="/new-org" data-testid="new-org">
+                  <WorkspaceTile id="" name="" dashed />
+                  <span className="project-item-name">New organization</span>
+                </Link>
+              </DropdownMenu.Item>
             )}
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
@@ -101,10 +163,12 @@ export function WorkspaceMenu({ pages }: { pages?: number }) {
   )
 }
 
-function WorkspaceTile({ name, dashed = false }: { name: string; dashed?: boolean }) {
+/** A workspace's tile: its initial in white on its palette color; dashed (with a plus) for the "New" rows. */
+function WorkspaceTile({ id, name, size = 22, dashed = false }: { id: string; name: string; size?: number; dashed?: boolean }) {
+  const style = { width: size, height: size, fontSize: Math.round(size * 0.46), '--wc': dashed ? undefined : `var(--palette-${paletteOf(id)})` } as CSSProperties
   return (
-    <span className="org-tile" data-dashed={dashed || undefined} style={{ width: 18, height: 18, fontSize: 9 }} aria-hidden="true">
-      {dashed ? null : initial(name)}
+    <span className="ws-tile" data-dashed={dashed || undefined} style={style} aria-hidden="true">
+      {dashed ? <PlusIcon size={12} /> : initial(name)}
     </span>
   )
 }

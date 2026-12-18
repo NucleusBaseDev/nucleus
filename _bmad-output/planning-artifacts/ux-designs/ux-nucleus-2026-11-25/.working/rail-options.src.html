@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rail redesign: options for FEN-176, FEN-177, FEN-178</title>
+<style>
+/*TOKENS*/
+</style>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: var(--font-ui); background: #DDE5E3; min-width: 1560px; }
+.zoom { display: flex; align-items: center; gap: 8px; padding: 12px 32px; background: var(--box); border-bottom: 1px solid var(--hairline); font-size: 13px; color: var(--muted); }
+.zoom span { margin-right: auto; font-weight: 650; color: var(--ink-2); }
+.zoom button { font: 600 12.5px/1 var(--font-ui); padding: 7px 12px; border-radius: 9px; border: 0; background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--hairline-strong); cursor: pointer; }
+.zoom button.on { background: linear-gradient(90deg, var(--active-start), var(--active-end)); box-shadow: inset 0 0 0 1px var(--accent); color: var(--active-ink); }
+.sheet { padding: 28px 32px 36px; background: var(--room); color: var(--ink); }
+.sheet-head { display: flex; align-items: baseline; gap: 14px; margin: 0 0 18px; }
+.sheet-head h1 { font: 800 26px/1.1 var(--font-title); letter-spacing: -0.03em; margin: 0; color: var(--ink-title); }
+.sheet-head p { margin: 0; color: var(--muted); font-size: 14px; max-width: 900px; }
+.states { display: flex; gap: 26px; }
+.state { width: 470px; }
+.state-cap { font: 500 11.5px/1.4 var(--font-mono); color: var(--faint); margin: 0 0 8px 2px; letter-spacing: .02em; }
+.state-cap b { color: var(--accent-text); font-weight: 600; }
+.frame { position: relative; height: 720px; display: flex; gap: 14px; }
+.content-stub { flex: 1; border-radius: var(--rounded-box); background: var(--box); box-shadow: var(--shadow-box); opacity: .55; }
+
+/* ---------- Rail shell ---------- */
+.rail { position: relative; width: 260px; flex: none; height: 720px; border-radius: var(--rounded-box); background: var(--box); box-shadow: var(--shadow-box); padding: 14px 12px 10px; display: flex; flex-direction: column; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 4px 6px; border-radius: 10px; height: 40px; }
+.brand .word { font: 850 17px/1 var(--font-title); letter-spacing: .1em; color: var(--ink-title); }
+.brand.hover { background: var(--group-header-start); }
+.tip { position: absolute; z-index: 5; background: var(--menu); box-shadow: var(--shadow-menu); border-radius: 8px; padding: 6px 9px; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+.tile { flex: none; display: grid; place-items: center; font-weight: 800; color: #fff; }
+.t-jade { background: linear-gradient(135deg, var(--tile-start), var(--tile-end)); }
+.t-amber { background: var(--palette-amber); }
+.t-violet { background: var(--palette-violet); }
+.t-sky { background: var(--palette-sky); }
+.t-rose { background: var(--palette-rose); }
+.t-soft { background: var(--accent-soft); color: var(--accent-ink); }
+.chev { color: var(--state-mark); flex: none; }
+.cap { font: 700 9.5px/1.2 var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--label-ink); }
+.mono { font-family: var(--font-mono); font-size: 11px; color: var(--faint); }
+.grow { flex: 1; min-width: 0; }
+.ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* nav rows (shared) */
+.nav { display: flex; flex-direction: column; gap: 2px; }
+.nav-row { height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: var(--rounded-control); font-size: 14px; font-weight: 500; color: var(--ink-2); position: relative; }
+.nav-row svg.ic { color: var(--faint-mark); }
+.nav-row.active { background: linear-gradient(90deg, var(--active-start), var(--active-end)); box-shadow: inset 0 0 0 1px var(--glow-ring), var(--shadow-subtle-nav-active); color: var(--active-ink); font-weight: 650; }
+.nav-row.active svg.ic { color: var(--accent); }
+.nav-row.hover { background: var(--group-header-start); }
+.pill { margin-left: auto; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 99px; font: 600 11px/18px var(--font-mono); text-align: center; background: var(--hairline); color: var(--muted); }
+.nav-row.active .pill { background: var(--accent); color: var(--on-accent); }
+kbd { margin-left: auto; font: 500 10.5px/1 var(--font-mono); padding: 3px 5px; border-radius: var(--rounded-kbd); background: var(--kbd); border: 1px solid var(--hairline-strong); color: var(--muted); }
+.mini { margin-left: auto; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); }
+.mini.show { background: var(--box); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+
+/* section headers + tree */
+.sec-head { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; margin-top: 10px; }
+.sec-head .cap { font-size: 10.5px; }
+.sec-head .acts { margin-left: auto; display: flex; gap: 8px; color: var(--faint-mark); }
+.tree-row { height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: var(--rounded-tree); font-size: 13.5px; color: var(--ink-2); }
+.tree-row.l1 { padding-left: 28px; }
+.tree-row svg { color: var(--faint-mark); flex: none; }
+.tree-row.cur { background: var(--accent-soft); color: var(--active-ink); font-weight: 600; }
+.tree-row.cur svg { color: var(--accent); }
+
+/* footer */
+.foot { margin-top: auto; border-top: 1px solid var(--hairline); padding-top: 10px; display: flex; align-items: center; gap: 6px; }
+.gbtn { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; color: var(--muted); box-shadow: inset 0 0 0 1px var(--hairline-strong); background: var(--box); }
+.avatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 700 12.5px/1 var(--font-ui); color: var(--on-accent); background: linear-gradient(135deg, var(--button-primary-start), var(--button-primary-end)); box-shadow: var(--shadow-avatar); flex: none; }
+
+/* menus */
+.menu { position: absolute; z-index: 4; background: var(--menu); border-radius: var(--rounded-menu); box-shadow: var(--shadow-menu); padding: 6px; }
+.menu .cap { display: block; padding: 8px 8px 6px; }
+.mi { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 10px; font-size: 13.5px; color: var(--ink-2); }
+.mi + .mi { margin-top: 2px; }
+.mi .sub { display: block; font-size: 11.5px; color: var(--faint); font-weight: 500; }
+.mi.cur { background: var(--accent-soft); color: var(--active-ink); font-weight: 650; }
+.mi.hover { background: var(--group-header-start); }
+.mi .check { margin-left: auto; color: var(--accent); }
+.mi.muted { color: var(--muted); }
+.dash { border: 1.5px dashed var(--hairline-strong); background: transparent !important; color: var(--faint-mark) !important; }
+.sep { height: 1px; background: var(--hairline); margin: 6px 4px; }
+.seg { display: inline-flex; padding: 3px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--control-border); gap: 2px; margin-left: auto; }
+.seg span { font-size: 12px; padding: 3px 8px; border-radius: 7px; color: var(--muted); display: grid; place-items: center; }
+.seg span.on { background: linear-gradient(90deg, var(--active-start), var(--active-end)); box-shadow: inset 0 0 0 1px var(--accent); color: var(--active-ink); font-weight: 650; }
+.sw { margin-left: auto; width: 30px; height: 18px; border-radius: 99px; background: var(--toggle-off); position: relative; flex: none; }
+.sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+.sw.on { background: var(--accent); }
+.sw.on::after { left: 14px; }
+.note { display: block; font-size: 11px; color: var(--faint); font-weight: 500; }
+
+/* ---------- Option A: tidy stack ---------- */
+.a-org { margin-top: 10px; height: 34px; display: flex; align-items: center; gap: 9px; padding: 0 10px; border-radius: var(--rounded-control); font-size: 13px; color: var(--ink-2); }
+.a-org .tile { width: 20px; height: 20px; border-radius: 6px; font-size: 11px; }
+.a-org b { font-weight: 650; }
+.a-ws { margin-top: 4px; display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: var(--rounded-card); background: linear-gradient(135deg, var(--hero-start), var(--hero-mid) 55%, var(--hero-end)); box-shadow: var(--shadow-subtle-workspace-card); }
+.a-ws .tile { width: 34px; height: 34px; border-radius: 10px; font-size: 15px; }
+.a-ws .nm { font: 800 16px/1.15 var(--font-title); letter-spacing: -0.02em; color: var(--ink-title); }
+.a-ws .mt { font-size: 11.5px; color: var(--hero-meta); }
+.a-proj { margin-top: 6px; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--rounded-control); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.a-proj .tile { width: 22px; height: 22px; border-radius: 7px; font-size: 11px; }
+.a-proj .nm { font-size: 13.5px; font-weight: 650; color: var(--ink-2); }
+.a-nav { margin-top: 14px; }
+
+/* ---------- Option B: one context switcher ---------- */
+.b-ctx { margin-top: 10px; display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: var(--rounded-card); background: linear-gradient(var(--card), var(--box)); box-shadow: var(--shadow-card), inset 0 0 0 1px var(--card-ring); }
+.b-ctx.open { box-shadow: var(--shadow-card), inset 0 0 0 1px var(--accent), var(--shadow-subtle-nav-active); }
+.b-ctx .tile { width: 32px; height: 32px; border-radius: 10px; font-size: 14px; }
+.b-ctx .nm { font: 750 14.5px/1.2 var(--font-ui); color: var(--ink-title); }
+.b-ctx .org { font-size: 11.5px; color: var(--faint); }
+.b-proj { margin-top: 6px; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--rounded-control); }
+.b-proj .tile { width: 20px; height: 20px; border-radius: 6px; font-size: 10px; }
+.b-proj .nm { font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
+.b-search { margin-top: 12px; height: 36px; display: flex; align-items: center; gap: 9px; padding: 0 10px; border-radius: var(--rounded-control); box-shadow: inset 0 0 0 1px var(--control-border); color: var(--muted); font-size: 13.5px; background: var(--box); }
+.b-nav { margin-top: 8px; }
+.b-foot { margin-top: auto; border-top: 1px solid var(--hairline); padding-top: 10px; display: flex; align-items: center; gap: 4px; }
+.b-me { display: flex; align-items: center; gap: 9px; padding: 4px 8px 4px 4px; border-radius: 12px; flex: 1; min-width: 0; }
+.b-me.open { background: var(--group-header-start); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.b-me .avatar { width: 28px; height: 28px; font-size: 12px; }
+.b-me .nm { font-size: 13.5px; font-weight: 650; color: var(--ink-2); }
+.ibtn { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; color: var(--muted); }
+.panes { display: flex; width: 470px; padding: 0; overflow: hidden; }
+.panes .pane { flex: 1; padding: 6px; }
+.panes .pane + .pane { border-left: 1px solid var(--hairline); background: linear-gradient(var(--box), var(--group-header-end)); }
+.mi .tile { width: 22px; height: 22px; border-radius: 7px; font-size: 11px; }
+
+/* ---------- Option C: projects in the rail ---------- */
+.c-ctx { margin-top: 10px; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--rounded-control); }
+.c-ctx.open { background: var(--group-header-start); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.c-ctx .tile { width: 28px; height: 28px; border-radius: 9px; font-size: 13px; }
+.c-ctx .nm { font: 750 15px/1.2 var(--font-title); color: var(--ink-title); letter-spacing: -0.01em; }
+.c-strip { margin-top: 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--hairline-strong); background: var(--group-header-end); }
+.c-strip span { position: relative; height: 38px; border-radius: 10px; display: grid; place-items: center; color: var(--muted); }
+.c-strip span.active { background: linear-gradient(90deg, var(--active-start), var(--active-end)); box-shadow: inset 0 0 0 1px var(--glow-ring), var(--shadow-subtle-nav-active); color: var(--accent); }
+.c-strip span.hover { background: var(--box); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.c-strip .badge { position: absolute; top: 3px; right: 9px; min-width: 16px; height: 16px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font: 700 10px/16px var(--font-mono); text-align: center; padding: 0 4px; }
+.proj-row { height: 32px; display: flex; align-items: center; gap: 9px; padding: 0 10px; border-radius: var(--rounded-control); font-size: 13.5px; color: var(--ink-2); }
+.proj-row .tile { width: 18px; height: 18px; border-radius: 6px; font-size: 9.5px; }
+.proj-row .mono { margin-left: auto; }
+.proj-row.active { background: linear-gradient(90deg, var(--active-start), var(--active-end)); box-shadow: inset 0 0 0 1px var(--glow-ring); color: var(--active-ink); font-weight: 650; }
+.c-me-head { display: flex; align-items: center; gap: 11px; padding: 12px; border-radius: 11px; background: linear-gradient(135deg, var(--hero-start), var(--hero-mid) 60%, var(--hero-end)); }
+.c-me-head .avatar { width: 40px; height: 40px; font-size: 15px; }
+.c-me-head .sub { display: block; }
+.chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 8px 2px 4px; }
+.chip-t { border-radius: 11px; padding: 8px 6px 7px; display: grid; justify-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: var(--muted); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.chip-t.on { background: linear-gradient(90deg, var(--active-start), var(--active-end)); box-shadow: inset 0 0 0 1px var(--accent); color: var(--active-ink); }
+.find { display: flex; align-items: center; gap: 8px; margin: 2px 2px 6px; height: 32px; padding: 0 9px; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--control-border); font-size: 13px; color: var(--muted); }
+
+.dark-row { display: flex; gap: 26px; }
+.dark-row .state { width: 260px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="6" y1="4" x2="42" y2="44"><stop offset="0" style="stop-color:var(--logo-start)"/><stop offset=".5" style="stop-color:var(--logo-mid)"/><stop offset="1" style="stop-color:var(--logo-end)"/></linearGradient>
+    <mask id="lm" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48"><rect width="48" height="48" fill="#fff"/><circle cx="24" cy="24" r="8.4" fill="#000"/></mask>
+  </defs>
+  <symbol id="logo" viewBox="0 0 48 48"><g mask="url(#lm)"><path stroke="url(#lg)" stroke-width="7.5" fill="none" d="M13 37V11l22 26V11"/></g><circle cx="24" cy="24" r="7.6" style="fill:var(--logo-core);opacity:.25"/><circle cx="24" cy="24" r="4.8" style="fill:var(--logo-core)"/></symbol>
+  <symbol id="i-today" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></g></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+  <symbol id="i-audit" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></g></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></g></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-updown" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 9l4-4 4 4M8 15l4 4 4-4"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M5 12l5 5 9-10"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></g></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-page" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></g></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></g></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></g></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></g></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 11h.01M11 11h.01M15 11h.01M8 14h8"/></g></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></g></symbol>
+  <symbol id="i-token" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/></g></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></g></symbol>
+</svg>
+
+<div class="zoom" data-theme="light"><span>Rail options · FEN-176, FEN-177, FEN-178 · chosen design first, then options A, B, C</span><button type="button" data-fit="1">Fit to width</button><button type="button" data-fit="0">Actual size</button></div>
+<div id="root"></div>
+
+<script>
+const ic = (id, s = 16, cls = '') => `<svg class="${cls}" width="${s}" height="${s}" aria-hidden="true"><use href="#${id}"/></svg>`
+const logo = (s) => `<svg width="${s}" height="${s}"><use href="#logo"/></svg>`
+const brand = (hover) => `<div class="brand${hover ? ' hover' : ''}">${logo(28)}<span class="word">NUCLEUS</span></div>`
+
+const knowledge = () => `
+  <div class="sec-head">${ic('i-chev', 12, 'chev')}<span class="cap">Knowledge</span><span class="acts">${ic('i-dots', 14)}${ic('i-plus', 14)}</span></div>
+  <div class="tree-row">${ic('i-chev', 12, 'chev')}${ic('i-folder', 15)}<span class="ell">AI Orchestration</span></div>
+  <div class="tree-row">${ic('i-chev', 12, 'chev')}${ic('i-folder', 15)}<span class="ell">Decisions</span></div>
+  <div class="tree-row">${ic('i-chev', 12, 'chev')}${ic('i-folder', 15)}<span class="ell">UI Correction</span></div>
+  <div class="tree-row l1 cur">${ic('i-page', 15)}<span class="ell">UI Changes</span></div>
+  <div class="tree-row">${ic('i-page', 15)}<span class="ell">Release notes</span></div>`
+
+const footStd = (open, theme) => `
+  <div class="foot">
+    <span class="gbtn">${ic('i-trash', 15)}</span><span class="gbtn">${ic('i-gear', 15)}</span><span class="gbtn">${ic(theme === 'dark' ? 'i-moon' : 'i-sun', 15)}</span>
+    <span style="margin-left:auto;position:relative"><span class="avatar">V</span></span>
+  </div>`
+
+/* ----- Option A: tidy stack ----- */
+function railA({ wsMenu = false, meMenu = false, hoverActivity = false, hoverBrand = false, theme = 'light' } = {}) {
+  return `<div class="rail">
+    ${brand(hoverBrand)}
+    ${hoverBrand ? '<div class="tip" style="left:20px;top:58px">Open Today</div>' : ''}
+    <div class="a-org"><span class="tile t-soft">N</span><span class="grow ell"><b>Nucleus Base</b></span>${ic('i-chev', 14, 'chev')}</div>
+    <div class="a-ws"><span class="tile t-jade">N</span><span class="grow"><div class="nm ell">Nucleus Dev</div><div class="mt">3 projects · 42 pages</div></span>${ic('i-chev', 14, 'chev')}</div>
+    <div class="a-proj"><span class="tile t-violet">F</span><span class="grow"><div class="nm ell">Frontend Nucleus</div><div class="mono">FEN · 18 open</div></span>${ic('i-chev', 14, 'chev')}</div>
+    <div class="nav a-nav">
+      <div class="nav-row active">${ic('i-today', 17, 'ic')}Today<span class="pill">5</span></div>
+      <div class="nav-row">${ic('i-search', 17, 'ic')}Search<kbd>Ctrl K</kbd></div>
+      <div class="nav-row${hoverActivity ? ' hover' : ''}">${ic('i-activity', 17, 'ic')}Activity${hoverActivity ? `<span class="mini show">${ic('i-panel', 14)}</span>` : ''}</div>
+      <div class="nav-row">${ic('i-audit', 17, 'ic')}Audit log</div>
+    </div>
+    ${hoverActivity ? '<div class="tip" style="left:236px;top:330px">Open activity beside this screen</div>' : ''}
+    ${knowledge()}
+    ${footStd(meMenu, theme)}
+    ${wsMenu ? `<div class="menu" style="left:12px;top:150px;width:300px">
+      <span class="cap">Workspaces in Nucleus Base</span>
+      <div class="mi cur"><span class="tile t-jade">N</span><span class="grow">Nucleus Dev<span class="sub">3 projects · 42 pages</span></span><span class="check">${ic('i-check', 15)}</span></div>
+      <div class="mi hover"><span class="tile t-amber">R</span><span class="grow">Research<span class="sub">1 project · 8 pages</span></span></div>
+      <div class="mi"><span class="tile t-sky">P</span><span class="grow">Personal<span class="sub">2 projects · Knowledge off</span></span></div>
+      <div class="sep"></div>
+      <div class="mi muted"><span class="tile dash">${ic('i-plus', 12)}</span>New workspace</div>
+    </div>` : ''}
+    ${meMenu ? `<div class="menu" style="left:8px;bottom:56px;width:262px">
+      <div class="mi" style="padding:10px 8px"><span class="avatar" style="width:34px;height:34px">V</span><span class="grow"><b style="font-weight:650">Vipin</b><span class="sub mono">@vipin</span></span></div>
+      <div class="sep"></div>
+      <span class="cap">Account</span>
+      <div class="mi">${ic('i-user', 16)}Profile &amp; password</div>
+      <div class="mi">${ic('i-token', 16)}Access tokens<span class="pill">3</span></div>
+      <span class="cap">Preferences</span>
+      <div class="mi">Appearance<span class="seg"><span class="${theme === 'dark' ? '' : 'on'}">${ic('i-sun', 13)}</span><span class="${theme === 'dark' ? 'on' : ''}">${ic('i-moon', 13)}</span><span>${ic('i-monitor', 13)}</span></span></div>
+      <div class="mi"><span class="grow">Safe mode<span class="note">Ignores custom themes and images</span></span><span class="sw"></span></div>
+      <div class="mi"><span class="grow">Single-key shortcuts<span class="note">C, S, J, K without a modifier</span></span><span class="sw on"></span></div>
+      <div class="sep"></div>
+      <div class="mi muted">${ic('i-out', 16)}Sign out</div>
+    </div>` : ''}
+  </div>`
+}
+
+/* ----- Option B: one context switcher ----- */
+function railB({ ctxMenu = false, meMenu = false, theme = 'light' } = {}) {
+  return `<div class="rail">
+    ${brand()}
+    <div class="b-ctx${ctxMenu ? ' open' : ''}"><span class="tile t-jade">N</span><span class="grow"><div class="nm ell">Nucleus Dev</div><div class="org ell">Nucleus Base</div></span>${ic('i-updown', 15, 'chev')}</div>
+    <div class="b-proj"><span class="tile t-violet">F</span><span class="grow nm ell">Frontend Nucleus</span><span class="mono">FEN</span>${ic('i-chev', 14, 'chev')}</div>
+    <div class="b-search">${ic('i-search', 16)}<span>Search…</span><kbd>Ctrl K</kbd></div>
+    <div class="nav b-nav">
+      <div class="nav-row active">${ic('i-today', 17, 'ic')}Today<span class="pill">5</span></div>
+      <div class="nav-row">${ic('i-activity', 17, 'ic')}Activity</div>
+      <div class="nav-row">${ic('i-audit', 17, 'ic')}Audit log</div>
+    </div>
+    ${knowledge()}
+    <div class="b-foot">
+      <span class="b-me${meMenu ? ' open' : ''}"><span class="avatar">V</span><span class="nm grow ell">Vipin</span>${ic('i-updown', 13, 'chev')}</span>
+      <span class="ibtn">${ic('i-trash', 15)}</span><span class="ibtn">${ic('i-gear', 15)}</span><span class="ibtn">${ic(theme === 'dark' ? 'i-moon' : 'i-sun', 15)}</span>
+    </div>
+    ${ctxMenu ? `<div class="menu panes" style="left:12px;top:112px">
+      <div class="pane">
+        <span class="cap">Organizations</span>
+        <div class="mi cur"><span class="tile t-soft">N</span><span class="grow">Nucleus Base</span>${ic('i-right', 13, 'chev')}</div>
+        <div class="mi"><span class="tile t-soft">C</span><span class="grow">Client Work</span>${ic('i-right', 13, 'chev')}</div>
+        <div class="sep"></div>
+        <div class="mi muted"><span class="tile dash">${ic('i-plus', 12)}</span>New organization</div>
+      </div>
+      <div class="pane">
+        <span class="cap">Workspaces</span>
+        <div class="mi cur"><span class="tile t-jade">N</span><span class="grow">Nucleus Dev<span class="sub">3 projects</span></span><span class="check">${ic('i-check', 15)}</span></div>
+        <div class="mi hover"><span class="tile t-amber">R</span><span class="grow">Research<span class="sub">1 project</span></span></div>
+        <div class="mi"><span class="tile t-sky">P</span><span class="grow">Personal<span class="sub">2 projects</span></span></div>
+        <div class="sep"></div>
+        <div class="mi muted"><span class="tile dash">${ic('i-plus', 12)}</span>New workspace</div>
+      </div>
+    </div>` : ''}
+    ${meMenu ? `<div class="menu" style="left:8px;bottom:54px;width:262px">
+      <div class="mi" style="padding:10px 8px"><span class="avatar" style="width:34px;height:34px">V</span><span class="grow"><b style="font-weight:650">Vipin</b><span class="sub mono">@vipin</span></span></div>
+      <div class="mi" style="padding-top:2px"><span class="seg" style="margin:0;width:100%;display:grid;grid-template-columns:repeat(3,1fr)"><span class="${theme === 'dark' ? '' : 'on'}">${ic('i-sun', 13)}&nbsp;Light</span><span class="${theme === 'dark' ? 'on' : ''}">${ic('i-moon', 13)}&nbsp;Dark</span><span>${ic('i-monitor', 13)}&nbsp;System</span></span></div>
+      <div class="sep"></div>
+      <div class="mi"><span class="grow">Safe mode</span><span class="sw"></span></div>
+      <div class="mi"><span class="grow">Single-key shortcuts</span><span class="sw on"></span></div>
+      <div class="sep"></div>
+      <div class="mi">${ic('i-user', 16)}Profile &amp; password</div>
+      <div class="mi">${ic('i-token', 16)}Access tokens<span class="pill">3</span></div>
+      <div class="mi muted">${ic('i-out', 16)}Sign out</div>
+    </div>` : ''}
+  </div>`
+}
+
+/* ----- Option C: projects in the rail ----- */
+function railC({ ctxMenu = false, meMenu = false, tip = false, theme = 'light' } = {}) {
+  return `<div class="rail">
+    ${brand()}
+    <div class="c-ctx${ctxMenu ? ' open' : ''}"><span class="tile t-jade">N</span><span class="grow"><div class="cap" style="font-size:9px">Nucleus Base</div><div class="nm ell">Nucleus Dev</div></span>${ic('i-updown', 15, 'chev')}</div>
+    <div class="c-strip">
+      <span class="active">${ic('i-today', 18)}<i class="badge">5</i></span>
+      <span class="${tip ? 'hover' : ''}">${ic('i-search', 18)}</span>
+      <span>${ic('i-activity', 18)}</span>
+      <span>${ic('i-audit', 18)}</span>
+    </div>
+    ${tip ? '<div class="tip" style="left:66px;top:158px">Search <kbd style="margin-left:6px">Ctrl K</kbd></div>' : ''}
+    <div class="sec-head">${ic('i-chev', 12, 'chev')}<span class="cap">Projects</span><span class="acts">${ic('i-plus', 14)}</span></div>
+    <div class="proj-row"><span class="tile t-amber">B</span><span class="ell">Backend Nucleus</span><span class="mono">12</span></div>
+    <div class="proj-row active"><span class="tile t-violet">F</span><span class="ell">Frontend Nucleus</span><span class="mono">18</span></div>
+    <div class="proj-row"><span class="tile t-sky">A</span><span class="ell">AI Orchestration</span><span class="mono">7</span></div>
+    ${knowledge()}
+    ${footStd(meMenu, theme)}
+    ${ctxMenu ? `<div class="menu" style="left:12px;top:112px;width:300px">
+      <div class="find">${ic('i-search', 14)}Find a workspace</div>
+      <span class="cap">Nucleus Base</span>
+      <div class="mi cur"><span class="tile t-jade">N</span><span class="grow">Nucleus Dev</span><span class="check">${ic('i-check', 15)}</span></div>
+      <div class="mi hover"><span class="tile t-amber">R</span><span class="grow">Research</span></div>
+      <span class="cap">Client Work</span>
+      <div class="mi"><span class="tile t-rose">W</span><span class="grow">Website</span></div>
+      <div class="sep"></div>
+      <div class="mi muted"><span class="tile dash">${ic('i-plus', 12)}</span>New workspace</div>
+      <div class="mi muted"><span class="tile dash">${ic('i-plus', 12)}</span>New organization</div>
+    </div>` : ''}
+    ${meMenu ? `<div class="menu" style="left:8px;bottom:56px;width:262px">
+      <div class="c-me-head"><span class="avatar">V</span><span class="grow"><b style="font-weight:700;font-size:14.5px;color:var(--ink-title)">Vipin</b><span class="sub mono" style="font-size:11px;color:var(--hero-meta)">@vipin</span></span></div>
+      <div class="chips">
+        <span class="chip-t on">${ic(theme === 'dark' ? 'i-moon' : 'i-sun', 16)}${theme === 'dark' ? 'Dark' : 'Light'}</span>
+        <span class="chip-t">${ic('i-shield', 16)}Safe mode</span>
+        <span class="chip-t on">${ic('i-key', 16)}Single keys</span>
+      </div>
+      <div class="sep"></div>
+      <div class="mi">${ic('i-user', 16)}Profile &amp; password</div>
+      <div class="mi">${ic('i-token', 16)}Access tokens<span class="pill">3</span></div>
+      <div class="mi">${ic('i-monitor', 16)}Match system theme<span class="sw"></span></div>
+      <div class="sep"></div>
+      <div class="mi muted">${ic('i-out', 16)}Sign out</div>
+    </div>` : ''}
+  </div>`
+}
+
+/* ----- Chosen: C's switcher and project list, A's navigation, A's avatar menu at rail width ----- */
+function railFinal({ ctxMenu = false, meMenu = false, hoverActivity = false, theme = 'light' } = {}) {
+  return `<div class="rail">
+    ${brand()}
+    <div class="c-ctx${ctxMenu ? ' open' : ''}"><span class="tile t-jade">N</span><span class="grow"><div class="cap" style="font-size:9px">Nucleus Base</div><div class="nm ell">Nucleus Dev</div></span>${ic('i-updown', 15, 'chev')}</div>
+    <div class="nav a-nav" style="margin-top:10px">
+      <div class="nav-row active">${ic('i-today', 17, 'ic')}Today<span class="pill">5</span></div>
+      <div class="nav-row">${ic('i-search', 17, 'ic')}Search<kbd>Ctrl K</kbd></div>
+      <div class="nav-row${hoverActivity ? ' hover' : ''}">${ic('i-activity', 17, 'ic')}Activity${hoverActivity ? `<span class="mini show">${ic('i-panel', 14)}</span>` : ''}</div>
+      <div class="nav-row">${ic('i-audit', 17, 'ic')}Audit log</div>
+    </div>
+    ${hoverActivity ? '<div class="tip" style="left:236px;top:218px">Open activity beside this screen</div>' : ''}
+    <div class="sec-head">${ic('i-chev', 12, 'chev')}<span class="cap">Projects</span><span class="acts">${ic('i-plus', 14)}</span></div>
+    <div class="proj-row"><span class="tile t-amber">B</span><span class="ell">Backend Nucleus</span><span class="mono">12</span></div>
+    <div class="proj-row active"><span class="tile t-violet">F</span><span class="ell">Frontend Nucleus</span><span class="mono">18</span></div>
+    <div class="proj-row"><span class="tile t-sky">A</span><span class="ell">AI Orchestration</span><span class="mono">7</span></div>
+    ${knowledge()}
+    ${footStd(meMenu, theme)}
+    ${ctxMenu ? `<div class="menu" style="left:12px;top:112px;width:300px">
+      <div class="find">${ic('i-search', 14)}Find a workspace</div>
+      <span class="cap">Nucleus Base</span>
+      <div class="mi cur"><span class="tile t-jade">N</span><span class="grow">Nucleus Dev</span><span class="check">${ic('i-check', 15)}</span></div>
+      <div class="mi hover"><span class="tile t-amber">R</span><span class="grow">Research</span></div>
+      <span class="cap">Client Work</span>
+      <div class="mi"><span class="tile t-rose">W</span><span class="grow">Website</span></div>
+      <div class="sep"></div>
+      <div class="mi muted"><span class="tile dash">${ic('i-plus', 12)}</span>New workspace</div>
+      <div class="mi muted"><span class="tile dash">${ic('i-plus', 12)}</span>New organization</div>
+    </div>` : ''}
+    ${meMenu ? `<div class="menu" style="left:0;right:0;bottom:58px">
+      <div class="mi" style="padding:10px 8px"><span class="avatar" style="width:34px;height:34px">V</span><span class="grow"><b style="font-weight:650">Vipin</b><span class="sub mono">@vipin</span></span></div>
+      <div class="sep"></div>
+      <span class="cap">Account</span>
+      <div class="mi">${ic('i-user', 16)}Profile &amp; password</div>
+      <div class="mi">${ic('i-token', 16)}Access tokens<span class="pill">3</span></div>
+      <span class="cap">Preferences</span>
+      <div class="mi">Appearance<span class="seg"><span class="${theme === 'dark' ? '' : 'on'}">${ic('i-sun', 13)}</span><span class="${theme === 'dark' ? 'on' : ''}">${ic('i-moon', 13)}</span><span>${ic('i-monitor', 13)}</span></span></div>
+      <div class="mi"><span class="grow">Safe mode<span class="note">Ignores custom themes and images</span></span><span class="sw"></span></div>
+      <div class="mi"><span class="grow">Single-key shortcuts<span class="note">C, S, J, K without a modifier</span></span><span class="sw on"></span></div>
+      <div class="sep"></div>
+      <div class="mi muted">${ic('i-out', 16)}Sign out</div>
+    </div>` : ''}
+  </div>`
+}
+
+const cell = (cap, rail) => `<div class="state"><div class="state-cap">${cap}</div><div class="frame">${rail}<div class="content-stub"></div></div></div>`
+
+const sheets = {
+  final: `<div class="sheet" data-theme="light" id="sheet-final">
+    <div class="sheet-head"><h1>Chosen design</h1><p>Decided 2026-12-18: C's organization and workspace row with its grouped menu, projects listed in the rail (C), A's navigation rows, and A's avatar menu, exactly as drawn in A but as wide as the rail, its edges flush with the rail's.</p></div>
+    <div class="states">
+      ${cell('<b>1</b> · at rest · Activity hovered', railFinal({ hoverActivity: true }))}
+      ${cell('<b>2</b> · organization + workspace menu', railFinal({ ctxMenu: true }))}
+      ${cell('<b>3</b> · avatar menu, rail width', railFinal({ meMenu: true }))}
+    </div></div>`,
+  finalDark: `<div class="sheet" data-theme="dark" id="sheet-final-dark">
+    <div class="sheet-head"><h1>Chosen design · dark</h1><p>Same design, Nucleus Dark.</p></div>
+    <div class="states">
+      ${cell('<b>1</b> · at rest', railFinal({ theme: 'dark' }))}
+      ${cell('<b>2</b> · organization + workspace menu', railFinal({ ctxMenu: true, theme: 'dark' }))}
+      ${cell('<b>3</b> · avatar menu, rail width', railFinal({ meMenu: true, theme: 'dark' }))}
+    </div></div>`,
+  a:`<div class="sheet" data-theme="light" id="sheet-a">
+    <div class="sheet-head"><h1>A · Tidy stack</h1><p>Closest to today. Three levels stay, but slimmer: organization becomes a quiet row, the workspace card loses height, the project row is outlined. Navigation rows are 34px, every row has an icon, Activity's panel button only appears on hover.</p></div>
+    <div class="states">
+      ${cell('<b>1</b> · at rest · logo and Activity hovered', railA({ hoverBrand: true, hoverActivity: true }))}
+      ${cell('<b>2</b> · workspace menu (organization menu is the same, one level up)', railA({ wsMenu: true }))}
+      ${cell('<b>3</b> · avatar menu', railA({ meMenu: true }))}
+    </div></div>`,
+  b: `<div class="sheet" data-theme="light" id="sheet-b">
+    <div class="sheet-head"><h1>B · One context switcher</h1><p>Organization and workspace merge into one card (workspace name over organization name); its menu has two panes. Search becomes a field-shaped button. The avatar moves into the footer with your name, and the menu leads with Appearance.</p></div>
+    <div class="states">
+      ${cell('<b>1</b> · at rest', railB())}
+      ${cell('<b>2</b> · organization + workspace menu', railB({ ctxMenu: true }))}
+      ${cell('<b>3</b> · avatar menu', railB({ meMenu: true }))}
+    </div></div>`,
+  c: `<div class="sheet" data-theme="light" id="sheet-c">
+    <div class="sheet-head"><h1>C · Projects in the rail</h1><p>The project dropdown goes: projects are listed in the rail like Knowledge. Organization and workspace share one compact row with a grouped, searchable menu. Today, Search, Activity and Audit log become one icon strip with tooltips. The avatar menu gets quick toggle tiles.</p></div>
+    <div class="states">
+      ${cell('<b>1</b> · at rest · Search hovered', railC({ tip: true }))}
+      ${cell('<b>2</b> · organization + workspace menu', railC({ ctxMenu: true }))}
+      ${cell('<b>3</b> · avatar menu', railC({ meMenu: true }))}
+    </div></div>`,
+  dark: `<div class="sheet" data-theme="dark" id="sheet-dark">
+    <div class="sheet-head"><h1>Dark · all three at rest</h1><p>Same tokens, Nucleus Dark.</p></div>
+    <div class="dark-row">
+      <div class="state"><div class="state-cap"><b>A</b> · tidy stack</div>${railA({ theme: 'dark' })}</div>
+      <div class="state"><div class="state-cap"><b>B</b> · one context switcher</div>${railB({ theme: 'dark' })}</div>
+      <div class="state"><div class="state-cap"><b>C</b> · projects in the rail</div>${railC({ theme: 'dark' })}</div>
+      <div class="state" style="width:300px"><div class="state-cap"><b>C</b> · avatar menu, dark</div>${railC({ theme: 'dark', meMenu: true })}</div>
+    </div></div>`,
+}
+document.getElementById('root').innerHTML = Object.values(sheets).join('')
+
+// Fit the 1560px sheets to the frame, or show them at actual size with sideways scrolling.
+const W = 1560
+let fitMode = true
+const fit = () => {
+  document.body.style.zoom = fitMode ? String(Math.min(1, innerWidth / W)) : '1'
+  document.querySelectorAll('.zoom button').forEach((b) => b.classList.toggle('on', (b.dataset.fit === '1') === fitMode))
+}
+document.querySelectorAll('.zoom button').forEach((b) => b.addEventListener('click', () => { fitMode = b.dataset.fit === '1'; fit() }))
+addEventListener('resize', fit)
+fit()
+</script>
+</body>
+</html>

@@ -62,7 +62,9 @@ test('the drawer and avatar sheet return focus on dismissal and hand it to a des
   const pageId = await createPage(page.request, org)
   await page.goto(`/o/${org.orgId}/page/${pageId}`)
   const drawer = await openRail(page)
-  await expect(drawer.getByTestId('project-dropdown')).toBeVisible()
+  // The drawer shows the same context row and Projects list as the rail (FEN-176).
+  await expect(drawer.getByTestId('context-row')).toBeVisible()
+  await expect(drawer.getByTestId('rail-projects')).toBeVisible()
   await expect(drawer.getByRole('tree')).toBeVisible()
   await activate(page.getByRole('button', { name: 'Close', exact: true }))
   await expect(page.getByTestId('open-rail')).toBeFocused()
@@ -70,15 +72,15 @@ test('the drawer and avatar sheet return focus on dismissal and hand it to a des
   await activate(avatar)
   const sheet = page.getByRole('dialog')
   await expect(sheet.getByRole('heading')).toBeFocused()
-  for (const name of [/switch organization/, /switch workspace/]) {
-    await activate(sheet.getByRole('button', { name }))
-    await expect(page.getByRole('menu')).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(sheet).toBeVisible()
-  }
-  for (const name of [/Activity/, /Trash/, /Access tokens/, /Accessibility/, /Password/]) {
+  await activate(sheet.getByRole('button', { name: /switch workspace/ }))
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeVisible()
+  for (const name of [/Activity/, /Trash/, /Access tokens/, /Accessibility/, /Profile & password/]) {
     await expect(sheet.getByRole('link', { name })).toBeVisible()
   }
+  // The avatar menu's groups, in order, under Switch and Settings (FEN-178).
+  await expect(sheet.locator('.menu-label')).toHaveText(['Switch', 'Settings', 'Account', 'Preferences'])
   await expect(sheet.getByTestId('menu-settings-workspace')).toBeVisible()
   await expect(sheet.getByRole('radio')).toHaveCount(3)
   await expect(sheet.getByRole('switch', { name: 'Safe mode' })).toBeVisible()
@@ -143,7 +145,7 @@ freshTest('empty workspace and project-only reader have no New issue action', as
   const tabs = page.getByRole('navigation', { name: 'Main' })
   const projects = tabs.getByRole('button', { name: 'Projects' })
   await activate(projects)
-  await expect(page.getByTestId('project-dropdown')).toBeVisible()
+  await expect(page.getByTestId('rail-projects')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(projects).toBeFocused()
   await expect(tabs.getByRole('button', { name: 'New issue' })).toHaveCount(0)

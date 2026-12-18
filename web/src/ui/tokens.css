@@ -146,6 +146,9 @@
   --focus-width: 2px;
   --focus-offset: 2px;
 
+  /* A workspace tile's initial on its palette color (FEN-176), both themes */
+  --tile-initial: #FFFFFF;
+
   /* Logo gap mask (luminance: white keeps, black cuts); not a visible color */
   --logo-mask-keep: #FFFFFF;
   --logo-mask-cut: #000000;

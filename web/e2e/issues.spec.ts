@@ -1,6 +1,6 @@
 import { activate, expect, test, type APIRequestContext, type Page, skipIn } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
-import { cmd, enterEdit, firstOrg, isPhone, openRail, type Org } from './kb-helpers.ts'
+import { cmd, enterEdit, firstOrg, isPhone, openRail, uniq, type Org } from './kb-helpers.ts'
 import { dot, settled } from './focus-helpers.ts'
 
 // Story 7 acceptance: projects with key prefixes, optimistic quick-add with
@@ -195,12 +195,11 @@ test.describe('basic issues', () => {
     await expect(chips).toHaveAttribute('tabindex', '0')
   })
 
-  test('a project created from the rail dropdown gets its prefix and the five statuses', async ({ page }) => {
+  test('a project created from the rail Projects section gets its prefix and the five statuses', async ({ page }) => {
     const org = await firstOrg(page.request)
     await page.goto(`/o/${org.orgId}`)
     let rail = await openRail(page)
-    await activate(rail.getByTestId('project-dropdown'))
-    await activate(page.getByRole('menuitem', { name: 'New project' }))
+    await activate(rail.getByRole('button', { name: 'New project' }))
     const dialog = page.getByTestId('new-project-dialog')
     await expect(dialog).toBeVisible()
     const name = 'Build'
@@ -220,28 +219,32 @@ test.describe('basic issues', () => {
     const groups = page.getByTestId('issue-list').getByRole('heading', { level: 2 })
     await expect(groups).toHaveText(['Backlog0', 'Todo0', 'In progress0', 'Review0', 'Done0'])
 
-    // The dropdown lists it, checked; a second project with the same prefix is refused inline.
+    // The Projects list shows it as the current project (FEN-176); a second project with the same prefix is refused inline.
     rail = await openRail(page)
-    await activate(rail.getByTestId('project-dropdown'))
-    await expect(page.getByRole('menuitem', { name: new RegExp(`Build ${key}`) })).toHaveAttribute('aria-current', 'page')
-    await activate(page.getByRole('menuitem', { name: 'New project' }))
+    await expect(rail.getByTestId('project-list').locator('[aria-current="page"]')).toHaveAttribute('href', new RegExp(`/p/${key}$`))
+    await activate(rail.getByRole('button', { name: 'New project' }))
     await dialog.getByTestId('project-name').fill('Again')
     await dialog.getByTestId('project-prefix').fill(key)
     await expect(dialog.getByTestId('prefix-error')).toContainText('already used')
   })
 
-  test('with many projects the dropdown scrolls its list and keeps New project reachable', async ({ page }) => {
+  test('with many projects the rail lists them all, scrolling with Knowledge, and opens one (FEN-176)', async ({ page }) => {
     const org = await firstOrg(page.request)
-    for (let n = 0; n < 25; n++) await createProject(page.request, org, `Many ${n}`)
+    const many = uniq('Many')
+    for (let n = 0; n < 25; n++) await createProject(page.request, org, `${many} ${n}`)
     await page.goto(`/o/${org.orgId}`)
     const rail = await openRail(page)
-    await activate(rail.getByTestId('project-dropdown'))
-    const menu = page.locator('.project-menu')
-    const box = (await menu.boundingBox())!
-    expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height)
-    await expect(page.getByTestId('new-project')).toBeInViewport()
-    await activate(page.getByRole('menuitem', { name: 'New project' }))
-    await expect(page.getByTestId('new-project-dialog')).toBeVisible()
+    const list = rail.getByTestId('project-list')
+    for (const n of [0, 24]) await expect(list.getByRole('link', { name: new RegExp(`^${many} ${n}, \\d+ open$`) })).toHaveCount(1)
+    // The footer stays in view; the list scrolls inside the rail.
+    await expect(rail.getByTestId('avatar')).toBeInViewport()
+    const last = list.getByRole('link', { name: new RegExp(`^${many} 24, `) })
+    await last.scrollIntoViewIfNeeded()
+    await activate(last)
+    await expect(page.getByRole('heading', { level: 1, name: `${many} 24`, exact: true })).toBeVisible()
+    await openRail(page)
+    await expect(last).toHaveAttribute('aria-current', 'page')
+    await expect(rail.getByRole('button', { name: 'New project' })).toBeVisible()
   })
 
   test('quick-add shows issues at once, then their keys; status change celebrates done', async ({ page }) => {

@@ -1,11 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { atLeast, roleFor, useAccess, useCan } from '../../data/access'
 import { titleProblem, type IssueRow, type ProjectRow } from '../../data/issues'
 import { useIssues, useIssuesVersion, useOrgProjects } from '../../data/issuesHooks'
 import { useSession } from '../../data/queries'
-import { getToday, type TodayPage } from '../../data/today'
 import type { StatusJSON } from '../../data/client'
 import { PRIORITY_NAME } from '../../data/client'
 import { useInitialHeadingFocus } from '../../ui/focus'
@@ -15,6 +13,7 @@ import { StatusMenu } from '../issues/StatusMenu'
 import { lastProject } from '../issues/route'
 import { useKbContext } from '../kb/context'
 import { ProjectPicker } from './ProjectPicker'
+import { onToday, useTodayQuery } from './todayData'
 import './today.css'
 
 type Row = { workspace: { id: string; name: string }; project: ProjectRow; statuses: StatusJSON[]; issue: IssueRow }
@@ -43,17 +42,7 @@ export function TodayScreen() {
   useEffect(() => issues.onEvent((e) => {
     if (e.orgId === orgId && e.kind === 'rejected' && !e.create) setErrors((prev) => ({ ...prev, [e.id]: `Couldn’t change ${e.title || 'the issue'}. ${e.message}` }))
   }), [issues, orgId])
-  const query = useQuery<TodayPage>({
-    queryKey: ['today', orgId, all ? '' : ws.id],
-    // Ask the server for its calendar date; the browser's zone may differ.
-    refetchInterval: (q) => Math.max(1, Math.min(60_000, q.state.data?.rolloverInMs ?? 60_000)),
-    refetchOnWindowFocus: 'always',
-    queryFn: async ({ signal }) => {
-      const result = await getToday(orgId, all ? '' : ws.id, signal)
-      issues.applyToday(orgId, result.items)
-      return result
-    },
-  })
+  const query = useTodayQuery(orgId, all ? '' : ws.id, issues)
   const refresh = query.refetch
   useEffect(() => {
     const onFocus = () => { void refresh() }
@@ -98,8 +87,7 @@ export function TodayScreen() {
   const groups = new Map<string, Map<string, Row[]>>()
   for (const row of rows.values()) {
     const { issue, statuses, project, workspace } = row
-    const current = statuses.find((s) => s.id === issue.statusId)
-    if (current?.category === 'done' || issue.assigneeId !== user?.id || !issue.dueDate || (query.data?.today && issue.dueDate > query.data.today)) continue
+    if (!onToday(issue, statuses, user?.id, query.data?.today)) continue
     let byProject = groups.get(workspace.id)
     if (!byProject) { byProject = new Map(); groups.set(workspace.id, byProject) }
     const group = byProject.get(project.id) ?? []

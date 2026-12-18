@@ -1,0 +1,1115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rail redesign: options for FEN-176, FEN-177, FEN-178</title>
+<style>
+/*
+ * Theme tokens, transcribed from DESIGN.md front matter (ux-nucleus-2026-11-25).
+ * This is the only file allowed to hold literal colors (stylelint).
+ *
+ * Naming: colors keep their DESIGN.md name (`--box`, `--accent-text`); a
+ * `-dark` token is the same property inside the dark block. Typography is
+ * `--type-<style>-<size|weight|line|tracking>` plus `--font-<title|ui|mono>`,
+ * radii `--rounded-<name>`, spacing `--spacing-<name>`. Elevation and glow
+ * recipes (Elevation & Depth, components.glow-*) are `--shadow-*` /
+ * `--filter-*` and are declared per theme so a nested [data-theme] re-resolves
+ * them.
+ *
+ * Theme selection (web/src/ui/theme.ts) sets data-theme on <html>: the stored
+ * choice, else the system (prefers-color-scheme), else dark. Before that runs,
+ * :root falls back to Nucleus Dark, the default.
+ */
+
+/* ---------- Theme-neutral: type, radii, spacing, app icon ---------- */
+:root,
+.theme-sample {
+  /* Families (FR-73 themeable; system stack, nothing loads from a CDN) */
+  --font-title: -apple-system, 'SF Pro Display', system-ui, 'Segoe UI', sans-serif;
+  --font-ui: -apple-system, 'SF Pro Text', system-ui, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', menlo, consolas, monospace;
+
+  /* typography.* */
+  --type-display-size: 52px;
+  --type-display-weight: 800;
+  --type-display-line: 1;
+  --type-display-tracking: -0.035em;
+  --type-display-page-size: 46px;
+  --type-display-page-weight: 800;
+  --type-display-page-line: 1.02;
+  --type-display-page-tracking: -0.035em;
+  --type-display-issue-size: 44px;
+  --type-display-issue-weight: 800;
+  --type-display-issue-line: 1.02;
+  --type-display-issue-tracking: -0.035em;
+  --type-display-settings-size: 40px;
+  --type-display-settings-weight: 800;
+  --type-display-settings-line: 1.02;
+  --type-display-settings-tracking: -0.035em;
+  --type-display-phone-size: 30px;
+  --type-display-phone-weight: 800;
+  --type-display-phone-line: 1.05;
+  --type-display-phone-tracking: -0.035em;
+  --type-display-login-size: 66px;
+  --type-display-login-weight: 900;
+  --type-display-login-line: 1.04;
+  --type-display-login-tracking: -0.045em;
+  --type-watermark-size: 156px;
+  --type-watermark-weight: 900;
+  --type-watermark-line: 1;
+  --type-watermark-tracking: -0.045em;
+  --type-wordmark-login-size: 19px;
+  --type-wordmark-login-weight: 900;
+  --type-wordmark-login-tracking: 0.1em;
+  --type-loader-wordmark-size: 24px;
+  --type-loader-wordmark-weight: 900;
+  --type-loader-wordmark-line: 1;
+  --type-loader-wordmark-tracking: 0.12em;
+  --type-workspace-name-size: 19px;
+  --type-workspace-name-weight: 800;
+  --type-workspace-name-line: 1.1;
+  --type-workspace-name-tracking: -0.03em;
+  --type-heading-size: 21px;
+  --type-heading-weight: 750;
+  --type-heading-line: 1.25;
+  --type-heading-tracking: -0.02em;
+  --type-prose-size: 15.5px;
+  --type-prose-weight: 400;
+  --type-prose-line: 1.72;
+  --type-row-title-size: 15px;
+  --type-row-title-weight: 550;
+  --type-row-title-line: 1.4;
+  --type-ui-size: 14px;
+  --type-ui-weight: 500;
+  --type-ui-line: 1.4;
+  --type-ui-strong-size: 14px;
+  --type-ui-strong-weight: 700;
+  --type-ui-strong-line: 1.3;
+  --type-card-title-size: 13.5px;
+  --type-card-title-weight: 620;
+  --type-card-title-line: 1.35;
+  --type-small-size: 12.5px;
+  --type-small-weight: 500;
+  --type-small-line: 1.5;
+  --type-label-caps-size: 10.5px;
+  --type-label-caps-weight: 700;
+  --type-label-caps-line: 1.3;
+  --type-label-caps-tracking: 0.14em;
+  --type-wordmark-size: 13.5px;
+  --type-wordmark-weight: 850;
+  --type-wordmark-tracking: 0.08em;
+  --type-key-size: 12px;
+  --type-key-weight: 500;
+  --type-key-line: 1.4;
+  --type-meta-mono-size: 11.5px;
+  --type-meta-mono-weight: 400;
+  --type-meta-mono-line: 1.4;
+  --type-meta-mono-tracking: 0.02em;
+  --type-code-size: 12.5px;
+  --type-code-weight: 400;
+  --type-code-line: 1.7;
+
+  /* rounded.* */
+  --rounded-kbd: 6px;
+  --rounded-tree: 9px;
+  --rounded-chip-inline: 7px;
+  --rounded-control: 11px;
+  --rounded-row: 12px;
+  --rounded-button: 12px;
+  --rounded-board-card: 13px;
+  --rounded-menu: 14px;
+  --rounded-card: 16px;
+  --rounded-panel: 18px;
+  --rounded-box: 24px;
+  --rounded-login: 30px;
+  --rounded-full: 9999px;
+
+  /* spacing.* */
+  --spacing-1: 4px;
+  --spacing-2: 8px;
+  --spacing-3: 12px;
+  --spacing-4: 16px;
+  --spacing-5: 24px;
+  --spacing-6: 32px;
+  --spacing-7: 44px;
+  --spacing-8: 56px;
+  --spacing-frame-margin: 14px;
+  --spacing-rail-width: 260px;
+  --spacing-box-pad-y: 44px;
+  --spacing-box-pad-x: 56px;
+  --spacing-readable-width: 720px;
+  --spacing-readable-width-expanded: 960px;
+  --spacing-page-side-panel: 252px;
+  --spacing-issue-sidebar: 316px;
+  --spacing-settings-nav: 236px;
+  --spacing-board-gap: 10px;
+  --spacing-row-pad: 12px;
+  --spacing-phone-margin: 18px;
+  --spacing-phone-tabbar: 70px;
+  --spacing-touch-min: 44px;
+
+  /* components.focus-indicator */
+  --focus-width: 2px;
+  --focus-offset: 2px;
+
+  /* A workspace tile's initial on its palette color (FEN-176), both themes */
+  --tile-initial: #FFFFFF;
+
+  /* Logo gap mask (luminance: white keeps, black cuts); not a visible color */
+  --logo-mask-keep: #FFFFFF;
+  --logo-mask-cut: #000000;
+
+  /* App icon: theme-neutral, no -dark twin */
+  --app-icon-tile-start: #1B1C20;
+  --app-icon-tile-mid: #0E0F11;
+  --app-icon-tile-end: #050506;
+  --app-icon-edge: #3BE8B529;
+  --app-icon-bloom: #3BE8B538;
+}
+
+/* ---------- Nucleus Dark · default (N1 Deeper refined x N4 Obsidian) ---------- */
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Room */
+  --frame: #060607;
+  --backdrop-start: #0E0F11;
+  --backdrop-end: #050506;
+  --backdrop-glow-1: #3BE8B514;
+
+  /* Surfaces */
+  --box: #111214;
+  --box-ring: #FFFFFF10;
+  --box-glow: #3BE8B521;
+  --menu: #16171A;
+  --menu-ring: #FFFFFF12;
+  --board-column: #FFFFFF05;
+  --card: #18191C;
+  --card-ring: #24262A;
+  --group-header: #FFFFFF06;
+  --hero-start: #3BE8B526;
+  --hero-end: #3BE8B508;
+  --hero-meta: #A7ADB3;
+  --kbd: #18191C;
+  --code-surface: #0B0C0D;
+  --control-surface: #FFFFFF06;
+  --control-ring: #FFFFFF14;
+  --control-border: #FFFFFF60;
+  --hairline: #222428;
+  --hairline-strong: #30333A;
+  --guide: #272A2E;
+  --pending-stripe-start: #FFFFFF05;
+  --pending-stripe-end: #FFFFFF0A;
+  --overdue-card: #2F2124;
+  --ai-banner-start: #3BE8B51C;
+  --ai-banner-end: #3BE8B505;
+  --ai-banner-rule: #3BE8B52E; /* accent 18% bottom rule */
+  --phone-surface: #08090A;
+
+  /* Ink */
+  --ink: #ECEEF0;
+  --ink-2: #C5C9CD;
+  --ink-title: #F6F7F8;
+  --muted: #969CA2;
+  --faint: #8A9097;
+  --faint-mark: #5E6369;
+  --state-mark: #70767D;
+  --label-ink: #8F959C;
+
+  /* Accent (mint) */
+  --accent: #3BE8B5;
+  --accent-text: #3BE8B5;
+  --accent-ink: #7FF5D2;
+  --accent-soft: #3BE8B524;
+  --agent-bubble: #131D1C; /* accent 5% into box: an agent's comment */
+  --agent-ring: #3BE8B547; /* accent 28% */
+  --on-accent: #03231A;
+  --focus-ring: #3BE8B5;
+  --focus-halo: #3BE8B5;
+  --active: #3BE8B51A;
+  --active-ink: #E8FFF7;
+  --chip: #3BE8B51F;
+  --chip-ink: #7FF5D2;
+  --toggle-off: #5F6572;
+
+  /* Gradient stops */
+  --tile-start: #5BF2C4;
+  --tile-mid: #2ED8A4;
+  --tile-end: #16B98A;
+  --button-primary-start: #5BF2C4;
+  --button-primary-mid: #2ED8A4;
+  --button-primary-end: #16B98A;
+  --title-start: #F6F7F8;
+  --title-end: #C4F2E2;
+
+  /* Status and signal */
+  --status-todo: #6B7178;
+  --status-progress: #F5B53F;
+  --status-progress-text: #F5B53F;
+  --status-review: #A196F8;
+  --status-done: #3BE8B5;
+  --status-backlog: #6B7178;
+  --danger: #FF6B6E;
+  --danger-soft: #FF6B6E24;
+  --overdue-tint: #FF6B6E17;
+  --warn-surface: #F5B53F1A;
+  --warn-ink: #F5C46A;
+  --warn-ring: #F5B53F59;
+  --watermark: #3BE8B5;
+  --watermark-opacity: 0.055;
+  --login-room-start: #26272A;
+  --login-room-end: #1B1C1F;
+
+  /* Syntax */
+  --syntax-keyword: #7FF5D2;
+  --syntax-function: #6DB8F7;
+  --syntax-type: #A196F8;
+  --syntax-number: #F5B53F;
+  --syntax-comment: #8A9097;
+
+  /* Curated palette */
+  --palette-jade: #3BE8B5;
+  --palette-amber: #F5B53F;
+  --palette-violet: #A196F8;
+  --palette-sky: #6DB8F7;
+  --palette-rose: #F08DBE;
+  --palette-moss: #A5D46B;
+
+  /* Special glow (per-role alphas) */
+  --glow-special: #2ED8A459;
+  --glow-special-halo: #3BE8B54A;
+  --glow-special-edge: #5BF2C480;
+  --glow-special-field: #3BE8B552;
+  --glow-special-field-ring: #3BE8B514;
+  --glow-special-field-border: #3BE8B594;
+  --glow-special-tick: #3BE8B58F;
+  --glow-special-pulse: #3BE8B57D;
+  --glow-special-pulse-ring: #3BE8B526;
+  --avatar-glow-ring: #5BF2C442;
+  --avatar-glow: #3BE8B54D;
+
+  /* Sign-in press fill */
+  --press-fill-start: #2FCF9E;
+  --press-fill-mid: #1AAF83;
+  --press-fill-end: #169F78;
+  --press-ink: #03231A;
+
+  /* Subtle glow */
+  --glow-mark: #3BE8B58C;
+  --glow-ring: #3BE8B53D;
+  --glow-chip-ring: #3BE8B542;
+  --glow-active: #3BE8B533;
+  --glow-chip: #3BE8B547;
+  --glow-card-hero: #3BE8B538;
+
+  /* Logo · Core N (components.logo-mark fill-dark, mark-shadow) */
+  --logo-start: #9AF9DC;
+  --logo-mid: #3BE8B5;
+  --logo-end: #16B98A;
+  --logo-core: #7FF5D2;
+  --logo-glow: #3BE8B5BF;
+  --logo-halo-opacity: 0.32;
+  --logo-shadow: #3BE8B561; /* mint 38% */
+  --logo-shadow-filter: drop-shadow(0 0 2.5px var(--logo-shadow));
+
+  /* Login hero (dark-only) */
+  --login-hero-start: #141518;
+  --login-hero-mid: #0E0F11;
+  --login-hero-end: #0A0A0C;
+  --login-right-start: #08090A;
+  --login-right-end: #0B0C0D;
+
+  /* Recipes: Elevation & Depth */
+  --room:
+    radial-gradient(800px 500px at 82% -12%, var(--backdrop-glow-1) 0%, transparent 60%),
+    linear-gradient(160deg, var(--backdrop-start) 0%, var(--backdrop-end) 100%);
+  --shadow-box: 0 0 0 1px var(--box-ring), 0 30px 70px -30px #000000E6, 0 0 80px -44px var(--box-glow);
+  --shadow-card: 0 0 0 1px var(--card-ring);
+  --shadow-menu: 0 0 0 1px var(--menu-ring), 0 24px 50px -20px #000000D9, 0 0 40px -22px #3BE8B533;
+
+  /* Recipes: components.glow-special-dark */
+  --shadow-special-button:
+    0 0 0 1px var(--glow-special-edge) inset, 0 6px 20px -4px var(--glow-special), 0 0 15px -2px var(--glow-special-halo);
+  --border-special-field: 1px solid var(--glow-special-field-border);
+  --shadow-special-field: 0 0 0 4px var(--glow-special-field-ring), 0 0 34px -4px var(--glow-special-field);
+  --filter-special-tick: drop-shadow(0 0 5px var(--glow-special-tick));
+  --shadow-special-pulse: 0 0 0 4px var(--glow-special-pulse-ring), 0 0 24px 4px var(--glow-special-pulse);
+  --shadow-avatar: 0 0 0 1px var(--avatar-glow-ring), 0 0 12px -2px var(--avatar-glow);
+
+  /* Recipes: components.glow-subtle (dark) */
+  --shadow-subtle-mark: 0 0 8px var(--glow-mark);
+  --shadow-subtle-nav-active: inset 0 0 0 1px var(--glow-ring), 0 0 14px -8px var(--glow-active);
+  --shadow-subtle-chip: 0 0 0 1px var(--glow-chip-ring) inset, 0 0 10px -6px var(--glow-chip);
+  --shadow-subtle-workspace-card: 0 0 0 1px var(--glow-card-hero), 0 0 22px -12px var(--glow-card-hero);
+
+  /* Recipes: Editor & KB (DESIGN Components: selection, callout, hovered block, active row) */
+  --selection: #3BE8B538; /* accent 22% fill */
+  --selection-ring: #3BE8B538; /* accent 22% 2px ring */
+  --callout-fill: #3BE8B512; /* accent 7% */
+  --callout-ring: #3BE8B538; /* accent 22% inset ring */
+  --block-ring: #3BE8B580; /* accent 50%: hovered block with a handle */
+  --block-glow: #3BE8B599; /* accent 60%: its glow */
+  --wash-active: var(--active);
+
+  /* Recipes: version comparison (DESIGN components.version-diff): fills and their marks */
+  --diff-added-fill: var(--accent-soft);
+  --diff-added-mark: var(--accent-text);
+  --diff-removed-fill: var(--danger-soft);
+  --diff-removed-mark: var(--danger);
+  --diff-format-fill: #5AA9FF33; /* blue 20% */
+  --diff-format-mark: #8CC4FF;
+
+  /* Recipes: Login (DESIGN Components → Login; login-hero-dark, login-wordmark, login-headline) */
+  --login-room: linear-gradient(160deg, var(--login-room-start) 0%, var(--login-room-end) 100%);
+  --login-hero:
+    radial-gradient(760px 520px at 8% -6%, #3BE8B517 0%, transparent 60%),
+    linear-gradient(160deg, var(--login-hero-start) 0%, var(--login-hero-mid) 55%, var(--login-hero-end) 100%);
+  --login-right:
+    radial-gradient(640px 480px at 104% -8%, #3BE8B51F 0%, transparent 62%),
+    linear-gradient(180deg, var(--login-right-start) 0%, var(--login-right-end) 100%);
+  --login-seam: #FFFFFF0D;
+  --login-shadow: 0 0 0 1px #0000000F, 0 30px 70px -34px #0000008C;
+  --login-tile-ring: 0 0 0 1px #3BE8B542, 0 0 22px -8px #3BE8B573;
+  --login-giant-start: #3BE8B54D;
+  --login-giant-mid: #3BE8B51C;
+  --login-giant-end: #3BE8B50D;
+  --login-head-fade: linear-gradient(180deg, #F6F7F8D1 30%, #F6F7F8A8 100%);
+  --login-know-fade: linear-gradient(180deg, #3BE8B5C7 30%, #3BE8B59E 100%);
+  --login-line: linear-gradient(90deg, #3BE8B51A 0%, #3BE8B5A6 22%, #3BE8B5A6 78%, #3BE8B51A 100%);
+  --login-line-dot: 0 0 0 3px #3BE8B52E, 0 0 12px #3BE8B5B3;
+
+  /* Light-only tokens: reset so the other theme's value never inherits through :root or nesting */
+  --backdrop-mid: initial;
+  --backdrop-glow-2: initial;
+  --box-shadow-tint: initial;
+  --box-shadow-ink: initial;
+  --menu-shadow-tint: initial;
+  --card-shadow-tint: initial;
+  --group-header-start: initial;
+  --group-header-end: initial;
+  --hero-mid: initial;
+  --active-start: initial;
+  --active-end: initial;
+  --tile-edge: initial;
+  --button-primary-edge: initial;
+  --glow-special-bloom: initial;
+}
+
+/* ---------- Nucleus Light · L1 Mist on Jade Precise ----------
+ * After the dark block: :root and [data-theme] share specificity, so order decides. */
+[data-theme='light'] {
+  color-scheme: light;
+
+  /* Room */
+  --backdrop-start: #EEF7F4;
+  --backdrop-mid: #F3F8F6;
+  --backdrop-end: #E7F2EE;
+  --backdrop-glow-1: #0E9F8C2B;
+  --backdrop-glow-2: #5FD3C138;
+
+  /* Surfaces */
+  --box: #FFFFFF;
+  --box-ring: #0E9F8C1A;
+  --box-shadow-tint: #0A6F6257;
+  --box-shadow-ink: #16191B14;
+  --menu: #FFFFFF;
+  --menu-ring: #0E9F8C24;
+  --menu-shadow-tint: #0A6F6259;
+  --card-shadow-tint: #0A6F621A;
+  --board-column: #F3F8F6;
+  --card: #FFFFFF;
+  --card-ring: #E1E9E7;
+  --group-header-start: #EEF7F4;
+  --group-header-end: #F8FBFA;
+  --hero-start: #CFEFE8;
+  --hero-mid: #E8F8F4;
+  --hero-end: #FFFFFF;
+  --hero-meta: #5C6366;
+  --kbd: #F4F8F7;
+  --code-surface: #F5F9F8;
+  --control-ring: #DFE7E5;
+  --control-border: #74948C;
+  --hairline: #E8EEED;
+  --hairline-strong: #D4DEDB;
+  --guide: #D6E2DF;
+  --pending-stripe-start: #FAFBFB;
+  --pending-stripe-end: #F4F6F6;
+  --overdue-card: #FCF0F0;
+  --ai-banner-start: #0E9F8C1C;
+  --ai-banner-end: #0E9F8C05;
+  --ai-banner-rule: #0E9F8C2E;
+
+  /* Ink */
+  --ink: #16191B;
+  --ink-2: #2C3133;
+  --ink-title: #0F1213;
+  --muted: #646B6E;
+  --faint: #697074;
+  --faint-mark: #9AA1A4;
+  --state-mark: #878F93;
+  --label-ink: #6B7174;
+
+  /* Accent (jade) */
+  --accent: #0E9F8C;
+  --accent-text: #0B8575;
+  --accent-ink: #0A6F62;
+  --accent-soft: #E1F5F2;
+  --agent-bubble: #F3FAF9; /* accent 5% into box: an agent's comment */
+  --agent-ring: #0E9F8C47; /* accent 28% */
+  --on-accent: #03231A;
+  --focus-ring: #0A6F62;
+  --focus-halo: #5FD3C1;
+  --active-start: #DDF4EF;
+  --active-end: #EEFAF7;
+  --active-ink: #0A5F55;
+  --chip: #E3F6F2;
+  --chip-ink: #0A6F62;
+  --toggle-off: #76968C;
+
+  /* Gradient stops */
+  --tile-start: #1CC0A8;
+  --tile-mid: #0E9F8C;
+  --tile-end: #0C9684;
+  --tile-edge: #0A8A78;
+  --button-primary-start: #5BF2C4;
+  --button-primary-mid: #2ED8A4;
+  --button-primary-end: #16B98A;
+  --button-primary-edge: #1AAF83;
+  --title-start: #16191B;
+  --title-end: #155E54;
+
+  /* Status and signal */
+  --status-todo: #848E92;
+  --status-progress: #C27D17;
+  --status-progress-text: #95661A;
+  --status-review: #8B7CF6;
+  --status-done: #0E9F8C;
+  --status-backlog: #868E92;
+  --danger: #D42A2F;
+  --danger-soft: #FCECEC;
+  --overdue-tint: #FDF0F0;
+  --warn-surface: #FFF6E6;
+  --warn-ink: #8A5A0B;
+  --warn-ring: #E8A23A73;
+  --watermark: #0E9F8C;
+  --watermark-opacity: 0.07;
+  --login-room-start: #CFDDD9;
+  --login-room-end: #C3D4CF;
+
+  /* Syntax */
+  --syntax-keyword: #0A6F62;
+  --syntax-function: #2F6DB0;
+  --syntax-type: #8857D5;
+  --syntax-number: #AF5B28;
+  --syntax-comment: #697074;
+
+  /* Curated palette */
+  --palette-jade: #0E9F8C;
+  --palette-amber: #E8A23A;
+  --palette-violet: #8B7CF6;
+  --palette-sky: #3A8FD6;
+  --palette-rose: #D4609A;
+  --palette-moss: #6E9F3D;
+
+  /* Special glow (one family, three shared alphas) */
+  --glow-special: #16B98A7A;
+  --glow-special-halo: #2ED8A46B;
+  --glow-special-bloom: #2ED8A424;
+  --glow-special-field-border: #33A592;
+
+  /* Sign-in press fill */
+  --press-fill-start: #2FCF9E;
+  --press-fill-mid: #1AAF83;
+  --press-fill-end: #169F78;
+  --press-ink: #03231A;
+
+  /* Subtle glow */
+  --glow-mark: #0E9F8C8C;
+  --glow-ring: #0E9F8C3D;
+  --glow-chip-ring: #0E9F8C42;
+  --glow-active: #0E9F8C47;
+  --glow-chip: #0E9F8C2E;
+  --glow-card-hero: #0E9F8C52;
+
+  /* Logo · Core N (components.logo-mark fill-light, mark-shadow) */
+  --logo-start: #22C7AE;
+  --logo-mid: #0E9F8C;
+  --logo-end: #0A6F62;
+  --logo-core: #0E9F8C;
+  --logo-glow: #0E9F8C99;
+  --logo-halo-opacity: 0.24;
+  --logo-shadow: #0E9F8C52; /* jade 32% */
+  --logo-shadow-filter: drop-shadow(0 1.5px 2px var(--logo-shadow));
+
+  /* Recipes: Elevation & Depth */
+  --room:
+    radial-gradient(1100px 620px at 92% -14%, var(--backdrop-glow-1) 0%, transparent 58%),
+    radial-gradient(900px 640px at -8% 108%, var(--backdrop-glow-2) 0%, transparent 60%),
+    linear-gradient(165deg, var(--backdrop-start) 0%, var(--backdrop-mid) 45%, var(--backdrop-end) 100%);
+  --shadow-box: 0 0 0 1px var(--box-ring), 0 34px 70px -36px var(--box-shadow-tint), 0 8px 18px -10px var(--box-shadow-ink);
+  --shadow-card: 0 0 0 1px var(--card-ring), 0 2px 6px -3px var(--card-shadow-tint);
+  --shadow-menu: 0 0 0 1px var(--menu-ring), 0 22px 44px -18px var(--menu-shadow-tint);
+
+  /* Recipes: components.glow-special (light) */
+  --shadow-special-button:
+    0 0 0 1px var(--button-primary-edge), 0 1px 0 #FFFFFF73 inset, 0 5px 15px -4px var(--glow-special),
+    0 0 13px -2px var(--glow-special-halo), 0 0 24px 0 var(--glow-special-bloom);
+  --border-special-field: 1px solid var(--glow-special-field-border);
+  --shadow-special-field:
+    0 0 0 3px var(--glow-special-bloom), 0 0 22px -4px var(--glow-special-halo), 0 0 44px 0 var(--glow-special-bloom);
+  --filter-special-tick: drop-shadow(0 0 3px var(--glow-special)) drop-shadow(0 0 7px var(--glow-special-halo));
+  --shadow-special-pulse:
+    0 0 0 4px var(--glow-special-bloom), 0 0 24px 4px var(--glow-special), 0 0 48px 8px var(--glow-special-bloom);
+  --shadow-avatar:
+    0 0 0 1px var(--glow-special-halo), 0 0 12px -2px var(--glow-special-halo), 0 0 22px 0 var(--glow-special-bloom);
+
+  /* Recipes: components.glow-subtle (light) */
+  --shadow-subtle-mark: 0 3px 8px -3px var(--glow-mark);
+  --shadow-subtle-nav-active: inset 0 0 0 1px var(--glow-ring), 0 4px 12px -10px var(--glow-active);
+  --shadow-subtle-chip: 0 0 0 1px var(--glow-chip-ring) inset, 0 2px 6px -4px var(--glow-chip);
+  --shadow-subtle-workspace-card: 0 0 0 1px var(--glow-ring), 0 10px 22px -14px var(--glow-card-hero);
+
+  /* Recipes: Editor & KB (DESIGN Components: selection, callout, hovered block, active row) */
+  --selection: #0E9F8C38; /* accent 22% fill */
+  --selection-ring: #0E9F8C38; /* accent 22% 2px ring */
+  --callout-fill: #0E9F8C12; /* accent 7% */
+  --callout-ring: #0E9F8C38; /* accent 22% inset ring */
+  --block-ring: #0E9F8C80; /* accent 50%: hovered block with a handle */
+  --block-glow: #0E9F8C99; /* accent 60%: its glow */
+  --wash-active: linear-gradient(90deg, var(--active-start) 0%, var(--active-end) 100%);
+
+  /* Recipes: version comparison. On the light tints the text-safe inks (DESIGN: accent-ink on tints; danger darkened to hold 4.5:1) */
+  --diff-added-fill: var(--accent-soft);
+  --diff-added-mark: var(--accent-ink);
+  --diff-removed-fill: var(--danger-soft);
+  --diff-removed-mark: #B3232A;
+  --diff-format-fill: #DCEBFF;
+  --diff-format-mark: #1D5A9E;
+
+  /* Recipes: Login (light hero = the L1 Mist room) */
+  --login-room: linear-gradient(160deg, var(--login-room-start) 0%, var(--login-room-end) 100%);
+  --login-hero:
+    radial-gradient(760px 520px at 8% -6%, var(--backdrop-glow-1) 0%, transparent 60%),
+    radial-gradient(700px 520px at 100% 108%, var(--backdrop-glow-2) 0%, transparent 62%),
+    linear-gradient(165deg, var(--backdrop-start) 0%, var(--backdrop-mid) 45%, var(--backdrop-end) 100%);
+  --login-right:
+    radial-gradient(620px 460px at 104% -8%, var(--backdrop-glow-1) 0%, transparent 62%),
+    linear-gradient(180deg, #F5FAF8 0%, #F1F7F5 100%);
+  --login-seam: #0E9F8C1F;
+  --login-shadow: 0 0 0 1px #0000000F, 0 30px 70px -34px #0000008C;
+  --login-tile-ring: 0 0 0 1px #0E9F8C38, 0 10px 22px -12px #0A6F6273;
+  --login-giant-start: #0E9F8C66;
+  --login-giant-mid: #0E9F8C2B;
+  --login-giant-end: #0E9F8C12;
+  --login-head-fade: linear-gradient(180deg, #0F1213CC 30%, #0F1213A3 100%);
+  --login-know-fade: linear-gradient(180deg, #0A6F62EB 30%, #0A6F62D6 100%);
+  --login-line: linear-gradient(90deg, #0E9F8C1A 0%, #0E9F8CA6 22%, #0E9F8CA6 78%, #0E9F8C1A 100%);
+  --login-line-dot: 0 0 0 3px #0E9F8C2E, 0 0 12px #0E9F8CB3;
+
+  /* Dark-only tokens: reset so the other theme's value never inherits through :root or nesting */
+  --frame: initial;
+  --box-glow: initial;
+  --group-header: initial;
+  --control-surface: initial;
+  --phone-surface: initial;
+  --active: initial;
+  --glow-special-edge: initial;
+  --glow-special-field: initial;
+  --glow-special-field-ring: initial;
+  --glow-special-tick: initial;
+  --glow-special-pulse: initial;
+  --glow-special-pulse-ring: initial;
+  --avatar-glow-ring: initial;
+  --avatar-glow: initial;
+  --login-hero-start: initial;
+  --login-hero-mid: initial;
+  --login-hero-end: initial;
+  --login-right-start: initial;
+  --login-right-end: initial;
+}
+
+/* forced-colors: glows and tinted shadows are dropped (DESIGN Elevation). */
+@media (forced-colors: active) {
+  :root,
+  [data-theme] {
+    --logo-shadow-filter: none;
+    --shadow-box: none;
+    --shadow-card: none;
+    --shadow-menu: none;
+    --shadow-special-button: none;
+    --shadow-special-field: none;
+    --filter-special-tick: none;
+    --shadow-special-pulse: none;
+    --shadow-avatar: none;
+    --shadow-subtle-mark: none;
+    --shadow-subtle-nav-active: none;
+    --shadow-subtle-chip: none;
+    --shadow-subtle-workspace-card: none;
+    --block-glow: transparent;
+  }
+}
+
+/* Compact desktop keeps the phone scale and all touch target minima intact. */
+@media (width >= 600px) {
+  :root[data-density='compact'],
+  .theme-sample[data-density='compact'] {
+    --spacing-2: 6px;
+    --spacing-3: 8px;
+    --spacing-4: 12px;
+    --spacing-5: 16px;
+    --spacing-box-pad-y: 32px;
+    --spacing-box-pad-x: 40px;
+    --spacing-board-gap: 8px;
+    --spacing-row-pad: 8px;
+  }
+}
+
+:root {
+  --cover-veil: color-mix(in srgb, var(--box) 88%, transparent);
+}
+
+</style>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: var(--font-ui); background: #DDE5E3; min-width: 1560px; }
+.zoom { display: flex; align-items: center; gap: 8px; padding: 12px 32px; background: var(--box); border-bottom: 1px solid var(--hairline); font-size: 13px; color: var(--muted); }
+.zoom span { margin-right: auto; font-weight: 650; color: var(--ink-2); }
+.zoom button { font: 600 12.5px/1 var(--font-ui); padding: 7px 12px; border-radius: 9px; border: 0; background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--hairline-strong); cursor: pointer; }
+.zoom button.on { background: linear-gradient(90deg, var(--active-start), var(--active-end)); box-shadow: inset 0 0 0 1px var(--accent); color: var(--active-ink); }
+.sheet { padding: 28px 32px 36px; background: var(--room); color: var(--ink); }
+.sheet-head { display: flex; align-items: baseline; gap: 14px; margin: 0 0 18px; }
+.sheet-head h1 { font: 800 26px/1.1 var(--font-title); letter-spacing: -0.03em; margin: 0; color: var(--ink-title); }
+.sheet-head p { margin: 0; color: var(--muted); font-size: 14px; max-width: 900px; }
+.states { display: flex; gap: 26px; }
+.state { width: 470px; }
+.state-cap { font: 500 11.5px/1.4 var(--font-mono); color: var(--faint); margin: 0 0 8px 2px; letter-spacing: .02em; }
+.state-cap b { color: var(--accent-text); font-weight: 600; }
+.frame { position: relative; height: 720px; display: flex; gap: 14px; }
+.content-stub { flex: 1; border-radius: var(--rounded-box); background: var(--box); box-shadow: var(--shadow-box); opacity: .55; }
+
+/* ---------- Rail shell ---------- */
+.rail { position: relative; width: 260px; flex: none; height: 720px; border-radius: var(--rounded-box); background: var(--box); box-shadow: var(--shadow-box); padding: 14px 12px 10px; display: flex; flex-direction: column; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 4px 6px; border-radius: 10px; height: 40px; }
+.brand .word { font: 850 17px/1 var(--font-title); letter-spacing: .1em; color: var(--ink-title); }
+.brand.hover { background: var(--group-header-start); }
+.tip { position: absolute; z-index: 5; background: var(--menu); box-shadow: var(--shadow-menu); border-radius: 8px; padding: 6px 9px; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+.tile { flex: none; display: grid; place-items: center; font-weight: 800; color: #fff; }
+.t-jade { background: linear-gradient(135deg, var(--tile-start), var(--tile-end)); }
+.t-amber { background: var(--palette-amber); }
+.t-violet { background: var(--palette-violet); }
+.t-sky { background: var(--palette-sky); }
+.t-rose { background: var(--palette-rose); }
+.t-soft { background: var(--accent-soft); color: var(--accent-ink); }
+.chev { color: var(--state-mark); flex: none; }
+.cap { font: 700 9.5px/1.2 var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--label-ink); }
+.mono { font-family: var(--font-mono); font-size: 11px; color: var(--faint); }
+.grow { flex: 1; min-width: 0; }
+.ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* nav rows (shared) */
+.nav { display: flex; flex-direction: column; gap: 2px; }
+.nav-row { height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: var(--rounded-control); font-size: 14px; font-weight: 500; color: var(--ink-2); position: relative; }
+.nav-row svg.ic { color: var(--faint-mark); }
+.nav-row.active { background: linear-gradient(90deg, var(--active-start), var(--active-end)); box-shadow: inset 0 0 0 1px var(--glow-ring), var(--shadow-subtle-nav-active); color: var(--active-ink); font-weight: 650; }
+.nav-row.active svg.ic { color: var(--accent); }
+.nav-row.hover { background: var(--group-header-start); }
+.pill { margin-left: auto; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 99px; font: 600 11px/18px var(--font-mono); text-align: center; background: var(--hairline); color: var(--muted); }
+.nav-row.active .pill { background: var(--accent); color: var(--on-accent); }
+kbd { margin-left: auto; font: 500 10.5px/1 var(--font-mono); padding: 3px 5px; border-radius: var(--rounded-kbd); background: var(--kbd); border: 1px solid var(--hairline-strong); color: var(--muted); }
+.mini { margin-left: auto; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); }
+.mini.show { background: var(--box); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+
+/* section headers + tree */
+.sec-head { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; margin-top: 10px; }
+.sec-head .cap { font-size: 10.5px; }
+.sec-head .acts { margin-left: auto; display: flex; gap: 8px; color: var(--faint-mark); }
+.tree-row { height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: var(--rounded-tree); font-size: 13.5px; color: var(--ink-2); }
+.tree-row.l1 { padding-left: 28px; }
+.tree-row svg { color: var(--faint-mark); flex: none; }
+.tree-row.cur { background: var(--accent-soft); color: var(--active-ink); font-weight: 600; }
+.tree-row.cur svg { color: var(--accent); }
+
+/* footer */
+.foot { margin-top: auto; border-top: 1px solid var(--hairline); padding-top: 10px; display: flex; align-items: center; gap: 6px; }
+.gbtn { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; color: var(--muted); box-shadow: inset 0 0 0 1px var(--hairline-strong); background: var(--box); }
+.avatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 700 12.5px/1 var(--font-ui); color: var(--on-accent); background: linear-gradient(135deg, var(--button-primary-start), var(--button-primary-end)); box-shadow: var(--shadow-avatar); flex: none; }
+
+/* menus */
+.menu { position: absolute; z-index: 4; background: var(--menu); border-radius: var(--rounded-menu); box-shadow: var(--shadow-menu); padding: 6px; }
+.menu .cap { display: block; padding: 8px 8px 6px; }
+.mi { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 10px; font-size: 13.5px; color: var(--ink-2); }
+.mi + .mi { margin-top: 2px; }
+.mi .sub { display: block; font-size: 11.5px; color: var(--faint); font-weight: 500; }
+.mi.cur { background: var(--accent-soft); color: var(--active-ink); font-weight: 650; }
+.mi.hover { background: var(--group-header-start); }
+.mi .check { margin-left: auto; color: var(--accent); }
+.mi.muted { color: var(--muted); }
+.dash { border: 1.5px dashed var(--hairline-strong); background: transparent !important; color: var(--faint-mark) !important; }
+.sep { height: 1px; background: var(--hairline); margin: 6px 4px; }
+.seg { display: inline-flex; padding: 3px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--control-border); gap: 2px; margin-left: auto; }
+.seg span { font-size: 12px; padding: 3px 8px; border-radius: 7px; color: var(--muted); display: grid; place-items: center; }
+.seg span.on { background: linear-gradient(90deg, var(--active-start), var(--active-end)); box-shadow: inset 0 0 0 1px var(--accent); color: var(--active-ink); font-weight: 650; }
+.sw { margin-left: auto; width: 30px; height: 18px; border-radius: 99px; background: var(--toggle-off); position: relative; flex: none; }
+.sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+.sw.on { background: var(--accent); }
+.sw.on::after { left: 14px; }
+.note { display: block; font-size: 11px; color: var(--faint); font-weight: 500; }
+
+/* ---------- Option A: tidy stack ---------- */
+.a-org { margin-top: 10px; height: 34px; display: flex; align-items: center; gap: 9px; padding: 0 10px; border-radius: var(--rounded-control); font-size: 13px; color: var(--ink-2); }
+.a-org .tile { width: 20px; height: 20px; border-radius: 6px; font-size: 11px; }
+.a-org b { font-weight: 650; }
+.a-ws { margin-top: 4px; display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: var(--rounded-card); background: linear-gradient(135deg, var(--hero-start), var(--hero-mid) 55%, var(--hero-end)); box-shadow: var(--shadow-subtle-workspace-card); }
+.a-ws .tile { width: 34px; height: 34px; border-radius: 10px; font-size: 15px; }
+.a-ws .nm { font: 800 16px/1.15 var(--font-title); letter-spacing: -0.02em; color: var(--ink-title); }
+.a-ws .mt { font-size: 11.5px; color: var(--hero-meta); }
+.a-proj { margin-top: 6px; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--rounded-control); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.a-proj .tile { width: 22px; height: 22px; border-radius: 7px; font-size: 11px; }
+.a-proj .nm { font-size: 13.5px; font-weight: 650; color: var(--ink-2); }
+.a-nav { margin-top: 14px; }
+
+/* ---------- Option B: one context switcher ---------- */
+.b-ctx { margin-top: 10px; display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: var(--rounded-card); background: linear-gradient(var(--card), var(--box)); box-shadow: var(--shadow-card), inset 0 0 0 1px var(--card-ring); }
+.b-ctx.open { box-shadow: var(--shadow-card), inset 0 0 0 1px var(--accent), var(--shadow-subtle-nav-active); }
+.b-ctx .tile { width: 32px; height: 32px; border-radius: 10px; font-size: 14px; }
+.b-ctx .nm { font: 750 14.5px/1.2 var(--font-ui); color: var(--ink-title); }
+.b-ctx .org { font-size: 11.5px; color: var(--faint); }
+.b-proj { margin-top: 6px; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--rounded-control); }
+.b-proj .tile { width: 20px; height: 20px; border-radius: 6px; font-size: 10px; }
+.b-proj .nm { font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
+.b-search { margin-top: 12px; height: 36px; display: flex; align-items: center; gap: 9px; padding: 0 10px; border-radius: var(--rounded-control); box-shadow: inset 0 0 0 1px var(--control-border); color: var(--muted); font-size: 13.5px; background: var(--box); }
+.b-nav { margin-top: 8px; }
+.b-foot { margin-top: auto; border-top: 1px solid var(--hairline); padding-top: 10px; display: flex; align-items: center; gap: 4px; }
+.b-me { display: flex; align-items: center; gap: 9px; padding: 4px 8px 4px 4px; border-radius: 12px; flex: 1; min-width: 0; }
+.b-me.open { background: var(--group-header-start); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.b-me .avatar { width: 28px; height: 28px; font-size: 12px; }
+.b-me .nm { font-size: 13.5px; font-weight: 650; color: var(--ink-2); }
+.ibtn { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; color: var(--muted); }
+.panes { display: flex; width: 470px; padding: 0; overflow: hidden; }
+.panes .pane { flex: 1; padding: 6px; }
+.panes .pane + .pane { border-left: 1px solid var(--hairline); background: linear-gradient(var(--box), var(--group-header-end)); }
+.mi .tile { width: 22px; height: 22px; border-radius: 7px; font-size: 11px; }
+
+/* ---------- Option C: projects in the rail ---------- */
+.c-ctx { margin-top: 10px; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--rounded-control); }
+.c-ctx.open { background: var(--group-header-start); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.c-ctx .tile { width: 28px; height: 28px; border-radius: 9px; font-size: 13px; }
+.c-ctx .nm { font: 750 15px/1.2 var(--font-title); color: var(--ink-title); letter-spacing: -0.01em; }
+.c-strip { margin-top: 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--hairline-strong); background: var(--group-header-end); }
+.c-strip span { position: relative; height: 38px; border-radius: 10px; display: grid; place-items: center; color: var(--muted); }
+.c-strip span.active { background: linear-gradient(90deg, var(--active-start), var(--active-end)); box-shadow: inset 0 0 0 1px var(--glow-ring), var(--shadow-subtle-nav-active); color: var(--accent); }
+.c-strip span.hover { background: var(--box); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.c-strip .badge { position: absolute; top: 3px; right: 9px; min-width: 16px; height: 16px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font: 700 10px/16px var(--font-mono); text-align: center; padding: 0 4px; }
+.proj-row { height: 32px; display: flex; align-items: center; gap: 9px; padding: 0 10px; border-radius: var(--rounded-control); font-size: 13.5px; color: var(--ink-2); }
+.proj-row .tile { width: 18px; height: 18px; border-radius: 6px; font-size: 9.5px; }
+.proj-row .mono { margin-left: auto; }
+.proj-row.active { background: linear-gradient(90deg, var(--active-start), var(--active-end)); box-shadow: inset 0 0 0 1px var(--glow-ring); color: var(--active-ink); font-weight: 650; }
+.c-me-head { display: flex; align-items: center; gap: 11px; padding: 12px; border-radius: 11px; background: linear-gradient(135deg, var(--hero-start), var(--hero-mid) 60%, var(--hero-end)); }
+.c-me-head .avatar { width: 40px; height: 40px; font-size: 15px; }
+.c-me-head .sub { display: block; }
+.chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 8px 2px 4px; }
+.chip-t { border-radius: 11px; padding: 8px 6px 7px; display: grid; justify-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: var(--muted); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.chip-t.on { background: linear-gradient(90deg, var(--active-start), var(--active-end)); box-shadow: inset 0 0 0 1px var(--accent); color: var(--active-ink); }
+.find { display: flex; align-items: center; gap: 8px; margin: 2px 2px 6px; height: 32px; padding: 0 9px; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--control-border); font-size: 13px; color: var(--muted); }
+
+.dark-row { display: flex; gap: 26px; }
+.dark-row .state { width: 260px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="6" y1="4" x2="42" y2="44"><stop offset="0" style="stop-color:var(--logo-start)"/><stop offset=".5" style="stop-color:var(--logo-mid)"/><stop offset="1" style="stop-color:var(--logo-end)"/></linearGradient>
+    <mask id="lm" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48"><rect width="48" height="48" fill="#fff"/><circle cx="24" cy="24" r="8.4" fill="#000"/></mask>
+  </defs>
+  <symbol id="logo" viewBox="0 0 48 48"><g mask="url(#lm)"><path stroke="url(#lg)" stroke-width="7.5" fill="none" d="M13 37V11l22 26V11"/></g><circle cx="24" cy="24" r="7.6" style="fill:var(--logo-core);opacity:.25"/><circle cx="24" cy="24" r="4.8" style="fill:var(--logo-core)"/></symbol>
+  <symbol id="i-today" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></g></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+  <symbol id="i-audit" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></g></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></g></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-updown" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 9l4-4 4 4M8 15l4 4 4-4"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M5 12l5 5 9-10"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></g></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-page" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></g></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></g></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></g></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></g></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 11h.01M11 11h.01M15 11h.01M8 14h8"/></g></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></g></symbol>
+  <symbol id="i-token" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/></g></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></g></symbol>
+</svg>
+
+<div class="zoom" data-theme="light"><span>Rail options · FEN-176, FEN-177, FEN-178 · chosen design first, then options A, B, C</span><button type="button" data-fit="1">Fit to width</button><button type="button" data-fit="0">Actual size</button></div>
+<div id="root"></div>
+
+<script>
+const ic = (id, s = 16, cls = '') => `<svg class="${cls}" width="${s}" height="${s}" aria-hidden="true"><use href="#${id}"/></svg>`
+const logo = (s) => `<svg width="${s}" height="${s}"><use href="#logo"/></svg>`
+const brand = (hover) => `<div class="brand${hover ? ' hover' : ''}">${logo(28)}<span class="word">NUCLEUS</span></div>`
+
+const knowledge = () => `
+  <div class="sec-head">${ic('i-chev', 12, 'chev')}<span class="cap">Knowledge</span><span class="acts">${ic('i-dots', 14)}${ic('i-plus', 14)}</span></div>
+  <div class="tree-row">${ic('i-chev', 12, 'chev')}${ic('i-folder', 15)}<span class="ell">AI Orchestration</span></div>
+  <div class="tree-row">${ic('i-chev', 12, 'chev')}${ic('i-folder', 15)}<span class="ell">Decisions</span></div>
+  <div class="tree-row">${ic('i-chev', 12, 'chev')}${ic('i-folder', 15)}<span class="ell">UI Correction</span></div>
+  <div class="tree-row l1 cur">${ic('i-page', 15)}<span class="ell">UI Changes</span></div>
+  <div class="tree-row">${ic('i-page', 15)}<span class="ell">Release notes</span></div>`
+
+const footStd = (open, theme) => `
+  <div class="foot">
+    <span class="gbtn">${ic('i-trash', 15)}</span><span class="gbtn">${ic('i-gear', 15)}</span><span class="gbtn">${ic(theme === 'dark' ? 'i-moon' : 'i-sun', 15)}</span>
+    <span style="margin-left:auto;position:relative"><span class="avatar">V</span></span>
+  </div>`
+
+/* ----- Option A: tidy stack ----- */
+function railA({ wsMenu = false, meMenu = false, hoverActivity = false, hoverBrand = false, theme = 'light' } = {}) {
+  return `<div class="rail">
+    ${brand(hoverBrand)}
+    ${hoverBrand ? '<div class="tip" style="left:20px;top:58px">Open Today</div>' : ''}
+    <div class="a-org"><span class="tile t-soft">N</span><span class="grow ell"><b>Nucleus Base</b></span>${ic('i-chev', 14, 'chev')}</div>
+    <div class="a-ws"><span class="tile t-jade">N</span><span class="grow"><div class="nm ell">Nucleus Dev</div><div class="mt">3 projects · 42 pages</div></span>${ic('i-chev', 14, 'chev')}</div>
+    <div class="a-proj"><span class="tile t-violet">F</span><span class="grow"><div class="nm ell">Frontend Nucleus</div><div class="mono">FEN · 18 open</div></span>${ic('i-chev', 14, 'chev')}</div>
+    <div class="nav a-nav">
+      <div class="nav-row active">${ic('i-today', 17, 'ic')}Today<span class="pill">5</span></div>
+      <div class="nav-row">${ic('i-search', 17, 'ic')}Search<kbd>Ctrl K</kbd></div>
+      <div class="nav-row${hoverActivity ? ' hover' : ''}">${ic('i-activity', 17, 'ic')}Activity${hoverActivity ? `<span class="mini show">${ic('i-panel', 14)}</span>` : ''}</div>
+      <div class="nav-row">${ic('i-audit', 17, 'ic')}Audit log</div>
+    </div>
+    ${hoverActivity ? '<div class="tip" style="left:236px;top:330px">Open activity beside this screen</div>' : ''}
+    ${knowledge()}
+    ${footStd(meMenu, theme)}
+    ${wsMenu ? `<div class="menu" style="left:12px;top:150px;width:300px">
+      <span class="cap">Workspaces in Nucleus Base</span>
+      <div class="mi cur"><span class="tile t-jade">N</span><span class="grow">Nucleus Dev<span class="sub">3 projects · 42 pages</span></span><span class="check">${ic('i-check', 15)}</span></div>
+      <div class="mi hover"><span class="tile t-amber">R</span><span class="grow">Research<span class="sub">1 project · 8 pages</span></span></div>
+      <div class="mi"><span class="tile t-sky">P</span><span class="grow">Personal<span class="sub">2 projects · Knowledge off</span></span></div>
+      <div class="sep"></div>
+      <div class="mi muted"><span class="tile dash">${ic('i-plus', 12)}</span>New workspace</div>
+    </div>` : ''}
+    ${meMenu ? `<div class="menu" style="left:8px;bottom:56px;width:262px">
+      <div class="mi" style="padding:10px 8px"><span class="avatar" style="width:34px;height:34px">V</span><span class="grow"><b style="font-weight:650">Vipin</b><span class="sub mono">@vipin</span></span></div>
+      <div class="sep"></div>
+      <span class="cap">Account</span>
+      <div class="mi">${ic('i-user', 16)}Profile &amp; password</div>
+      <div class="mi">${ic('i-token', 16)}Access tokens<span class="pill">3</span></div>
+      <span class="cap">Preferences</span>
+      <div class="mi">Appearance<span class="seg"><span class="${theme === 'dark' ? '' : 'on'}">${ic('i-sun', 13)}</span><span class="${theme === 'dark' ? 'on' : ''}">${ic('i-moon', 13)}</span><span>${ic('i-monitor', 13)}</span></span></div>
+      <div class="mi"><span class="grow">Safe mode<span class="note">Ignores custom themes and images</span></span><span class="sw"></span></div>
+      <div class="mi"><span class="grow">Single-key shortcuts<span class="note">C, S, J, K without a modifier</span></span><span class="sw on"></span></div>
+      <div class="sep"></div>
+      <div class="mi muted">${ic('i-out', 16)}Sign out</div>
+    </div>` : ''}
+  </div>`
+}
+
+/* ----- Option B: one context switcher ----- */
+function railB({ ctxMenu = false, meMenu = false, theme = 'light' } = {}) {
+  return `<div class="rail">
+    ${brand()}
+    <div class="b-ctx${ctxMenu ? ' open' : ''}"><span class="tile t-jade">N</span><span class="grow"><div class="nm ell">Nucleus Dev</div><div class="org ell">Nucleus Base</div></span>${ic('i-updown', 15, 'chev')}</div>
+    <div class="b-proj"><span class="tile t-violet">F</span><span class="grow nm ell">Frontend Nucleus</span><span class="mono">FEN</span>${ic('i-chev', 14, 'chev')}</div>
+    <div class="b-search">${ic('i-search', 16)}<span>Search…</span><kbd>Ctrl K</kbd></div>
+    <div class="nav b-nav">
+      <div class="nav-row active">${ic('i-today', 17, 'ic')}Today<span class="pill">5</span></div>
+      <div class="nav-row">${ic('i-activity', 17, 'ic')}Activity</div>
+      <div class="nav-row">${ic('i-audit', 17, 'ic')}Audit log</div>
+    </div>
+    ${knowledge()}
+    <div class="b-foot">
+      <span class="b-me${meMenu ? ' open' : ''}"><span class="avatar">V</span><span class="nm grow ell">Vipin</span>${ic('i-updown', 13, 'chev')}</span>
+      <span class="ibtn">${ic('i-trash', 15)}</span><span class="ibtn">${ic('i-gear', 15)}</span><span class="ibtn">${ic(theme === 'dark' ? 'i-moon' : 'i-sun', 15)}</span>
+    </div>
+    ${ctxMenu ? `<div class="menu panes" style="left:12px;top:112px">
+      <div class="pane">
+        <span class="cap">Organizations</span>
+        <div class="mi cur"><span class="tile t-soft">N</span><span class="grow">Nucleus Base</span>${ic('i-right', 13, 'chev')}</div>
+        <div class="mi"><span class="tile t-soft">C</span><span class="grow">Client Work</span>${ic('i-right', 13, 'chev')}</div>
+        <div class="sep"></div>
+        <div class="mi muted"><span class="tile dash">${ic('i-plus', 12)}</span>New organization</div>
+      </div>
+      <div class="pane">
+        <span class="cap">Workspaces</span>
+        <div class="mi cur"><span class="tile t-jade">N</span><span class="grow">Nucleus Dev<span class="sub">3 projects</span></span><span class="check">${ic('i-check', 15)}</span></div>
+        <div class="mi hover"><span class="tile t-amber">R</span><span class="grow">Research<span class="sub">1 project</span></span></div>
+        <div class="mi"><span class="tile t-sky">P</span><span class="grow">Personal<span class="sub">2 projects</span></span></div>
+        <div class="sep"></div>
+        <div class="mi muted"><span class="tile dash">${ic('i-plus', 12)}</span>New workspace</div>
+      </div>
+    </div>` : ''}
+    ${meMenu ? `<div class="menu" style="left:8px;bottom:54px;width:262px">
+      <div class="mi" style="padding:10px 8px"><span class="avatar" style="width:34px;height:34px">V</span><span class="grow"><b style="font-weight:650">Vipin</b><span class="sub mono">@vipin</span></span></div>
+      <div class="mi" style="padding-top:2px"><span class="seg" style="margin:0;width:100%;display:grid;grid-template-columns:repeat(3,1fr)"><span class="${theme === 'dark' ? '' : 'on'}">${ic('i-sun', 13)}&nbsp;Light</span><span class="${theme === 'dark' ? 'on' : ''}">${ic('i-moon', 13)}&nbsp;Dark</span><span>${ic('i-monitor', 13)}&nbsp;System</span></span></div>
+      <div class="sep"></div>
+      <div class="mi"><span class="grow">Safe mode</span><span class="sw"></span></div>
+      <div class="mi"><span class="grow">Single-key shortcuts</span><span class="sw on"></span></div>
+      <div class="sep"></div>
+      <div class="mi">${ic('i-user', 16)}Profile &amp; password</div>
+      <div class="mi">${ic('i-token', 16)}Access tokens<span class="pill">3</span></div>
+      <div class="mi muted">${ic('i-out', 16)}Sign out</div>
+    </div>` : ''}
+  </div>`
+}
+
+/* ----- Option C: projects in the rail ----- */
+function railC({ ctxMenu = false, meMenu = false, tip = false, theme = 'light' } = {}) {
+  return `<div class="rail">
+    ${brand()}
+    <div class="c-ctx${ctxMenu ? ' open' : ''}"><span class="tile t-jade">N</span><span class="grow"><div class="cap" style="font-size:9px">Nucleus Base</div><div class="nm ell">Nucleus Dev</div></span>${ic('i-updown', 15, 'chev')}</div>
+    <div class="c-strip">
+      <span class="active">${ic('i-today', 18)}<i class="badge">5</i></span>
+      <span class="${tip ? 'hover' : ''}">${ic('i-search', 18)}</span>
+      <span>${ic('i-activity', 18)}</span>
+      <span>${ic('i-audit', 18)}</span>
+    </div>
+    ${tip ? '<div class="tip" style="left:66px;top:158px">Search <kbd style="margin-left:6px">Ctrl K</kbd></div>' : ''}
+    <div class="sec-head">${ic('i-chev', 12, 'chev')}<span class="cap">Projects</span><span class="acts">${ic('i-plus', 14)}</span></div>
+    <div class="proj-row"><span class="tile t-amber">B</span><span class="ell">Backend Nucleus</span><span class="mono">12</span></div>
+    <div class="proj-row active"><span class="tile t-violet">F</span><span class="ell">Frontend Nucleus</span><span class="mono">18</span></div>
+    <div class="proj-row"><span class="tile t-sky">A</span><span class="ell">AI Orchestration</span><span class="mono">7</span></div>
+    ${knowledge()}
+    ${footStd(meMenu, theme)}
+    ${ctxMenu ? `<div class="menu" style="left:12px;top:112px;width:300px">
+      <div class="find">${ic('i-search', 14)}Find a workspace</div>
+      <span class="cap">Nucleus Base</span>
+      <div class="mi cur"><span class="tile t-jade">N</span><span class="grow">Nucleus Dev</span><span class="check">${ic('i-check', 15)}</span></div>
+      <div class="mi hover"><span class="tile t-amber">R</span><span class="grow">Research</span></div>
+      <span class="cap">Client Work</span>
+      <div class="mi"><span class="tile t-rose">W</span><span class="grow">Website</span></div>
+      <div class="sep"></div>
+      <div class="mi muted"><span class="tile dash">${ic('i-plus', 12)}</span>New workspace</div>
+      <div class="mi muted"><span class="tile dash">${ic('i-plus', 12)}</span>New organization</div>
+    </div>` : ''}
+    ${meMenu ? `<div class="menu" style="left:8px;bottom:56px;width:262px">
+      <div class="c-me-head"><span class="avatar">V</span><span class="grow"><b style="font-weight:700;font-size:14.5px;color:var(--ink-title)">Vipin</b><span class="sub mono" style="font-size:11px;color:var(--hero-meta)">@vipin</span></span></div>
+      <div class="chips">
+        <span class="chip-t on">${ic(theme === 'dark' ? 'i-moon' : 'i-sun', 16)}${theme === 'dark' ? 'Dark' : 'Light'}</span>
+        <span class="chip-t">${ic('i-shield', 16)}Safe mode</span>
+        <span class="chip-t on">${ic('i-key', 16)}Single keys</span>
+      </div>
+      <div class="sep"></div>
+      <div class="mi">${ic('i-user', 16)}Profile &amp; password</div>
+      <div class="mi">${ic('i-token', 16)}Access tokens<span class="pill">3</span></div>
+      <div class="mi">${ic('i-monitor', 16)}Match system theme<span class="sw"></span></div>
+      <div class="sep"></div>
+      <div class="mi muted">${ic('i-out', 16)}Sign out</div>
+    </div>` : ''}
+  </div>`
+}
+
+/* ----- Chosen: C's switcher and project list, A's navigation, A's avatar menu at rail width ----- */
+function railFinal({ ctxMenu = false, meMenu = false, hoverActivity = false, theme = 'light' } = {}) {
+  return `<div class="rail">
+    ${brand()}
+    <div class="c-ctx${ctxMenu ? ' open' : ''}"><span class="tile t-jade">N</span><span class="grow"><div class="cap" style="font-size:9px">Nucleus Base</div><div class="nm ell">Nucleus Dev</div></span>${ic('i-updown', 15, 'chev')}</div>
+    <div class="nav a-nav" style="margin-top:10px">
+      <div class="nav-row active">${ic('i-today', 17, 'ic')}Today<span class="pill">5</span></div>
+      <div class="nav-row">${ic('i-search', 17, 'ic')}Search<kbd>Ctrl K</kbd></div>
+      <div class="nav-row${hoverActivity ? ' hover' : ''}">${ic('i-activity', 17, 'ic')}Activity${hoverActivity ? `<span class="mini show">${ic('i-panel', 14)}</span>` : ''}</div>
+      <div class="nav-row">${ic('i-audit', 17, 'ic')}Audit log</div>
+    </div>
+    ${hoverActivity ? '<div class="tip" style="left:236px;top:218px">Open activity beside this screen</div>' : ''}
+    <div class="sec-head">${ic('i-chev', 12, 'chev')}<span class="cap">Projects</span><span class="acts">${ic('i-plus', 14)}</span></div>
+    <div class="proj-row"><span class="tile t-amber">B</span><span class="ell">Backend Nucleus</span><span class="mono">12</span></div>
+    <div class="proj-row active"><span class="tile t-violet">F</span><span class="ell">Frontend Nucleus</span><span class="mono">18</span></div>
+    <div class="proj-row"><span class="tile t-sky">A</span><span class="ell">AI Orchestration</span><span class="mono">7</span></div>
+    ${knowledge()}
+    ${footStd(meMenu, theme)}
+    ${ctxMenu ? `<div class="menu" style="left:12px;top:112px;width:300px">
+      <div class="find">${ic('i-search', 14)}Find a workspace</div>
+      <span class="cap">Nucleus Base</span>
+      <div class="mi cur"><span class="tile t-jade">N</span><span class="grow">Nucleus Dev</span><span class="check">${ic('i-check', 15)}</span></div>
+      <div class="mi hover"><span class="tile t-amber">R</span><span class="grow">Research</span></div>
+      <span class="cap">Client Work</span>
+      <div class="mi"><span class="tile t-rose">W</span><span class="grow">Website</span></div>
+      <div class="sep"></div>
+      <div class="mi muted"><span class="tile dash">${ic('i-plus', 12)}</span>New workspace</div>
+      <div class="mi muted"><span class="tile dash">${ic('i-plus', 12)}</span>New organization</div>
+    </div>` : ''}
+    ${meMenu ? `<div class="menu" style="left:0;right:0;bottom:58px">
+      <div class="mi" style="padding:10px 8px"><span class="avatar" style="width:34px;height:34px">V</span><span class="grow"><b style="font-weight:650">Vipin</b><span class="sub mono">@vipin</span></span></div>
+      <div class="sep"></div>
+      <span class="cap">Account</span>
+      <div class="mi">${ic('i-user', 16)}Profile &amp; password</div>
+      <div class="mi">${ic('i-token', 16)}Access tokens<span class="pill">3</span></div>
+      <span class="cap">Preferences</span>
+      <div class="mi">Appearance<span class="seg"><span class="${theme === 'dark' ? '' : 'on'}">${ic('i-sun', 13)}</span><span class="${theme === 'dark' ? 'on' : ''}">${ic('i-moon', 13)}</span><span>${ic('i-monitor', 13)}</span></span></div>
+      <div class="mi"><span class="grow">Safe mode<span class="note">Ignores custom themes and images</span></span><span class="sw"></span></div>
+      <div class="mi"><span class="grow">Single-key shortcuts<span class="note">C, S, J, K without a modifier</span></span><span class="sw on"></span></div>
+      <div class="sep"></div>
+      <div class="mi muted">${ic('i-out', 16)}Sign out</div>
+    </div>` : ''}
+  </div>`
+}
+
+const cell = (cap, rail) => `<div class="state"><div class="state-cap">${cap}</div><div class="frame">${rail}<div class="content-stub"></div></div></div>`
+
+const sheets = {
+  final: `<div class="sheet" data-theme="light" id="sheet-final">
+    <div class="sheet-head"><h1>Chosen design</h1><p>Decided 2026-12-18: C's organization and workspace row with its grouped menu, projects listed in the rail (C), A's navigation rows, and A's avatar menu, exactly as drawn in A but as wide as the rail, its edges flush with the rail's.</p></div>
+    <div class="states">
+      ${cell('<b>1</b> · at rest · Activity hovered', railFinal({ hoverActivity: true }))}
+      ${cell('<b>2</b> · organization + workspace menu', railFinal({ ctxMenu: true }))}
+      ${cell('<b>3</b> · avatar menu, rail width', railFinal({ meMenu: true }))}
+    </div></div>`,
+  finalDark: `<div class="sheet" data-theme="dark" id="sheet-final-dark">
+    <div class="sheet-head"><h1>Chosen design · dark</h1><p>Same design, Nucleus Dark.</p></div>
+    <div class="states">
+      ${cell('<b>1</b> · at rest', railFinal({ theme: 'dark' }))}
+      ${cell('<b>2</b> · organization + workspace menu', railFinal({ ctxMenu: true, theme: 'dark' }))}
+      ${cell('<b>3</b> · avatar menu, rail width', railFinal({ meMenu: true, theme: 'dark' }))}
+    </div></div>`,
+  a:`<div class="sheet" data-theme="light" id="sheet-a">
+    <div class="sheet-head"><h1>A · Tidy stack</h1><p>Closest to today. Three levels stay, but slimmer: organization becomes a quiet row, the workspace card loses height, the project row is outlined. Navigation rows are 34px, every row has an icon, Activity's panel button only appears on hover.</p></div>
+    <div class="states">
+      ${cell('<b>1</b> · at rest · logo and Activity hovered', railA({ hoverBrand: true, hoverActivity: true }))}
+      ${cell('<b>2</b> · workspace menu (organization menu is the same, one level up)', railA({ wsMenu: true }))}
+      ${cell('<b>3</b> · avatar menu', railA({ meMenu: true }))}
+    </div></div>`,
+  b: `<div class="sheet" data-theme="light" id="sheet-b">
+    <div class="sheet-head"><h1>B · One context switcher</h1><p>Organization and workspace merge into one card (workspace name over organization name); its menu has two panes. Search becomes a field-shaped button. The avatar moves into the footer with your name, and the menu leads with Appearance.</p></div>
+    <div class="states">
+      ${cell('<b>1</b> · at rest', railB())}
+      ${cell('<b>2</b> · organization + workspace menu', railB({ ctxMenu: true }))}
+      ${cell('<b>3</b> · avatar menu', railB({ meMenu: true }))}
+    </div></div>`,
+  c: `<div class="sheet" data-theme="light" id="sheet-c">
+    <div class="sheet-head"><h1>C · Projects in the rail</h1><p>The project dropdown goes: projects are listed in the rail like Knowledge. Organization and workspace share one compact row with a grouped, searchable menu. Today, Search, Activity and Audit log become one icon strip with tooltips. The avatar menu gets quick toggle tiles.</p></div>
+    <div class="states">
+      ${cell('<b>1</b> · at rest · Search hovered', railC({ tip: true }))}
+      ${cell('<b>2</b> · organization + workspace menu', railC({ ctxMenu: true }))}
+      ${cell('<b>3</b> · avatar menu', railC({ meMenu: true }))}
+    </div></div>`,
+  dark: `<div class="sheet" data-theme="dark" id="sheet-dark">
+    <div class="sheet-head"><h1>Dark · all three at rest</h1><p>Same tokens, Nucleus Dark.</p></div>
+    <div class="dark-row">
+      <div class="state"><div class="state-cap"><b>A</b> · tidy stack</div>${railA({ theme: 'dark' })}</div>
+      <div class="state"><div class="state-cap"><b>B</b> · one context switcher</div>${railB({ theme: 'dark' })}</div>
+      <div class="state"><div class="state-cap"><b>C</b> · projects in the rail</div>${railC({ theme: 'dark' })}</div>
+      <div class="state" style="width:300px"><div class="state-cap"><b>C</b> · avatar menu, dark</div>${railC({ theme: 'dark', meMenu: true })}</div>
+    </div></div>`,
+}
+document.getElementById('root').innerHTML = Object.values(sheets).join('')
+
+// Fit the 1560px sheets to the frame, or show them at actual size with sideways scrolling.
+const W = 1560
+let fitMode = true
+const fit = () => {
+  document.body.style.zoom = fitMode ? String(Math.min(1, innerWidth / W)) : '1'
+  document.querySelectorAll('.zoom button').forEach((b) => b.classList.toggle('on', (b.dataset.fit === '1') === fitMode))
+}
+document.querySelectorAll('.zoom button').forEach((b) => b.addEventListener('click', () => { fitMode = b.dataset.fit === '1'; fit() }))
+addEventListener('resize', fit)
+fit()
+</script>
+</body>
+</html>

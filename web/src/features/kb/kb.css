@@ -4,8 +4,8 @@
 .rail-head {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 4px 0 12px;
+  gap: 10px;
+  padding: 4px 0 0;
 }
 
 /* The lockup, a link to Today (FEN-167). The mark lines up with the tiles in the org and project rows (their 10px inset, less the mark's own side bearing). */
@@ -18,40 +18,70 @@
   text-decoration: none;
 }
 
-/* Built like .project-dropdown, on a raised card: it marks a choice, not the current place. */
-.org-pill {
+/* ---- context row and switcher (FEN-176) -------------------------------------- */
+/* The workspace tile, the organization in small caps over the workspace name, an up-and-down chevron. */
+.ctx-row {
   align-items: center;
-  background: linear-gradient(180deg, var(--card), var(--box));
+  background: none;
   border: 0;
   border-radius: var(--rounded-control);
-  box-shadow: var(--shadow-card), 0 8px 16px -12px var(--glow-active);
-  color: var(--ink-2);
+  color: inherit;
   cursor: pointer;
   display: flex;
   font: inherit;
   gap: 10px;
-  min-height: var(--spacing-touch-min);
   padding: 7px 10px;
-  position: relative;
   text-align: left;
-  transition: box-shadow 0.15s ease;
   width: 100%;
 }
 
-.org-pill:hover,
-.org-pill[data-state='open'] {
-  box-shadow: var(--shadow-subtle-nav-active), 0 10px 18px -12px var(--glow-active);
+.ctx-row:hover,
+.ctx-row[data-state='open'] {
+  background: var(--group-header-start, var(--group-header));
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
 }
 
-.org-pill > svg {
+.ctx-row > svg {
   color: var(--state-mark);
   flex: none;
 }
 
-.org-tile {
-  background: var(--accent-soft);
+.ctx-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ctx-org {
+  color: var(--label-ink);
+  font-size: 9px;
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ctx-ws {
+  color: var(--ink-title);
+  font-family: var(--font-title);
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A workspace's tile: its initial in white on its palette color (9px corners at 28px, 7px in the menu). */
+.ws-tile {
+  background: var(--wc, var(--accent));
   border-radius: 7px;
-  color: var(--accent-ink);
+  color: var(--tile-initial);
   display: inline-grid;
   flex: none;
   font-family: var(--font-title);
@@ -60,106 +90,177 @@
   place-items: center;
 }
 
-.org-tile[data-dashed] {
-  background: none;
-  box-shadow: inset 0 0 0 1.5px var(--accent-ink);
-  opacity: 0.85;
+.ctx-row > .ws-tile {
+  border-radius: 9px;
 }
 
-.org-text {
+.ws-tile[data-dashed] {
+  background: none;
+  border: 1.5px dashed var(--hairline-strong);
+  box-sizing: border-box;
+  color: var(--faint-mark);
+}
+
+.menu.ctx-menu {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  width: 300px;
+}
+
+.ctx-find {
+  align-items: center;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px var(--control-border);
+  color: var(--muted);
+  display: flex;
+  flex: none;
+  gap: var(--spacing-2);
+  height: 32px;
+  margin: 2px 2px 6px;
+  padding: 0 9px;
+}
+
+.ctx-find:focus-within {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.ctx-find input {
+  background: none;
+  border: 0;
+  color: var(--ink);
+  flex: 1;
+  font: inherit;
+  font-size: 13px;
+  min-width: 0;
+  outline: none;
+}
+
+.ctx-find input::placeholder {
+  color: var(--muted);
+}
+
+.ctx-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.ctx-group {
+  padding: 8px 8px 6px;
+}
+
+.ctx-item {
+  gap: 10px;
+  padding: 0 8px;
+}
+
+.ctx-item[aria-current='true'] {
+  background: var(--accent-soft);
+  color: var(--active-ink);
+  font-weight: 650;
+}
+
+.ctx-new {
+  color: var(--muted);
+}
+
+.ctx-note {
+  color: var(--faint);
+  font-size: var(--type-small-size);
+  margin: 0;
+  padding: 6px 8px;
+}
+
+/* ---- nav rows (FEN-177) ------------------------------------------------------ */
+.rail-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 10px;
+}
+
+/* ---- Projects section (FEN-176) ---------------------------------------------- */
+/* Projects and Knowledge scroll as one, however many projects there are. */
+.rail-scroll {
   display: flex;
   flex: 1;
   flex-direction: column;
-  min-width: 0;
+  margin: 0 -4px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 4px;
 }
 
-.org-caption {
-  color: var(--label-ink);
-  font-size: 9.5px;
-  font-weight: var(--type-label-caps-weight);
-  letter-spacing: var(--type-label-caps-tracking);
-  line-height: var(--type-label-caps-line);
-  text-transform: uppercase;
+.rail-scroll > .kb-section {
+  flex: 1 0 auto;
 }
 
-.org-name {
-  color: var(--ink);
+.rail-scroll .kb-tree-scroll {
+  flex: none;
+  overflow: visible;
+}
+
+.projects-section {
+  border-top: 1px solid var(--hairline);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
+.project-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+}
+
+.project-row {
+  align-items: center;
+  border-radius: var(--rounded-control);
+  color: var(--ink-2);
+  display: flex;
   font-size: 13.5px;
+  gap: 9px;
+  height: 32px;
+  padding: 0 10px;
+  text-decoration: none;
+}
+
+.project-row:hover {
+  background: var(--group-header-start, var(--group-header));
+}
+
+.project-row[aria-current='page'] {
+  background: var(--wash-active);
+  box-shadow: inset 0 0 0 1px var(--glow-ring);
+  color: var(--active-ink);
   font-weight: 650;
+}
+
+.project-row-name {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* components.workspace-card */
-.ws-card {
-  align-items: center;
-  background: linear-gradient(135deg, var(--hero-start), var(--hero-mid, var(--hero-start)), var(--hero-end));
-  border: 0;
-  border-radius: var(--rounded-panel);
-  box-shadow: var(--shadow-subtle-workspace-card);
-  color: inherit;
-  cursor: pointer;
-  display: flex;
-  font: inherit;
-  gap: var(--spacing-3);
-  margin-bottom: 14px;
-  padding: 14px;
-  text-align: left;
-  width: 100%;
-}
-
-/* The card opens the workspace switcher (FEN-44). */
-.ws-card > svg {
-  color: var(--muted);
-  flex: none;
-  margin-left: auto;
+.project-row-count {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 11px;
 }
 
 @media (forced-colors: active) {
-  .ws-card {
-    border: 1px solid ButtonText;
+  .ctx-row[data-state='open'],
+  .project-row[aria-current='page'] {
+    border: 1px solid Highlight;
   }
-}
-
-.ws-logo {
-  background: linear-gradient(135deg, var(--tile-start), var(--tile-mid), var(--tile-end));
-  border-radius: 13px;
-  box-shadow: var(--shadow-subtle-mark);
-  color: var(--on-accent);
-  display: grid;
-  flex: none;
-  font-family: var(--font-title);
-  font-size: 19px;
-  font-weight: 850;
-  height: 42px;
-  place-items: center;
-  width: 42px;
-}
-
-.ws-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.ws-name {
-  color: var(--ink-title);
-  font-family: var(--font-title);
-  font-size: var(--type-workspace-name-size);
-  font-weight: var(--type-workspace-name-weight);
-  letter-spacing: var(--type-workspace-name-tracking);
-  line-height: var(--type-workspace-name-line);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ws-meta {
-  color: var(--hero-meta);
-  font-size: var(--type-small-size);
-  margin-top: 2px;
 }
 
 /* ---- Knowledge section ------------------------------------------------------ */
@@ -585,18 +686,86 @@
   position: absolute;
 }
 
-/* While its menu or sheet is open: the dot at its side, never a ring. */
-.avatar[data-state='open']::before {
-  background: var(--focus-ring);
-  border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--box), 0 0 9px 3px var(--focus-ring);
-  content: '';
-  height: 8px;
-  left: -12px;
-  position: absolute;
-  top: calc(50% - 4px);
-  width: 8px;
+/* The avatar menu (FEN-178): as wide as the rail, flush with its edges, above the footer's hairline. No open dot: the avatar keeps its glow. */
+.menu.avatar-menu {
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  min-width: 0;
+  overflow-y: auto;
 }
+
+.avatar-menu-head {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  padding: 10px 8px;
+}
+
+.avatar.avatar-static {
+  cursor: default;
+  height: 34px;
+  margin: 0;
+  width: 34px;
+}
+
+.avatar.avatar-static::after {
+  content: none;
+}
+
+.avatar-menu-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.avatar-menu-name {
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.avatar-menu-handle {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.avatar-menu .menu-label {
+  padding: 8px 8px 6px;
+}
+
+.avatar-menu .menu-item {
+  gap: 10px;
+  padding: 0 8px;
+}
+
+/* A switch row: the name over a faint note, the track at the right. */
+.menu-switch {
+  padding-block: 6px;
+}
+
+.menu-switch-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.menu-note {
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.menu-signout {
+  color: var(--muted);
+}
+
 
 /* ---- menus and dialogs (DESIGN Elevation: Menu) ------------------------------ */
 .menu {
@@ -610,31 +779,6 @@
   overflow-y: auto;
   padding: 6px;
   z-index: 50;
-}
-
-/* The project menu scrolls its list and keeps "New project" pinned at the bottom. */
-.menu.project-menu {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-/* One step between project rows, so their hover and current washes never touch. */
-.project-menu-list {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--spacing-1);
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.project-menu-list > * {
-  flex: none;
-}
-
-.project-menu > :not(.project-menu-list) {
-  flex: none;
 }
 
 .menu-item {
@@ -1043,10 +1187,8 @@
   height: 100%;
 }
 
-:root[data-theme='light'] .ws-card[data-light-cover] {
-  background: linear-gradient(var(--cover-veil), var(--cover-veil)), var(--ws-light) center / cover, var(--box);
-}
-
-:root[data-theme='dark'] .ws-card[data-dark-cover] {
-  background: linear-gradient(var(--cover-veil), var(--cover-veil)), var(--ws-dark) center / cover, var(--box);
+/* The avatar menu's Appearance segments, drawn smaller than the settings page's (FEN-178). */
+.avatar-menu .theme-switch-option {
+  height: 24px;
+  width: 30px;
 }

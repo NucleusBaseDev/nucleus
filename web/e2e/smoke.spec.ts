@@ -59,7 +59,7 @@ test('the embedded app loads and reaches the server', async ({ page }) => {
   await page.goto('/')
   await expect(page).toHaveURL(/\/o\/[0-9a-f-]{36}/)
   const rail = await openRail(page)
-  await expect(rail.getByTestId('org-pill')).toContainText('E2E')
+  await expect(rail.getByTestId('context-org')).toHaveText('E2E')
   await expect(rail.getByRole('button', { name: 'root (@root), account menu' })).toBeVisible()
 })
 

@@ -28,10 +28,10 @@ test('level settings: KB switch, lock from above, templates', async ({ page, fre
   const base = freshRoot.baseURL
   const org = await signInWithOrg(page, base)
 
-  // The avatar menu opens the current workspace's settings.
+  // The footer's Settings menu opens the current workspace's settings.
   await page.goto(`${base}/o/${org.orgId}`)
   const rail = await openRail(page)
-  await activate(rail.getByTestId('avatar'))
+  await activate(rail.getByTestId('settings-menu'))
   await activate(page.getByTestId('menu-settings-workspace'))
   await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible()
   await expect(page.getByTestId('settings-level')).toHaveValue(`workspace:${org.wsId}`)

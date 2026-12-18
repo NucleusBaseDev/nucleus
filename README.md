@@ -442,7 +442,8 @@ is kept in memory only: after a restart before setup, look up the new one.
 ### Users and roles
 
 Root, and any admin of an organization, workspace, project or knowledge base,
-adds users in **Settings › Users** (avatar menu) with a username and an initial
+adds users in **Settings › Users** (the Settings button in the rail footer;
+on a phone, the avatar sheet) with a username and an initial
 password. A new user has no access and sees "You don't have access to anything
 yet." until someone grants them a role.
 
@@ -777,8 +778,8 @@ Type `>` to see commands only, including **Show shortcuts**.
 
 ### Personal appearance
 
-Open your avatar menu or tap your phone’s header avatar. Under **Appearance**,
-choose **Light**, **Dark**, or **System**. System follows your device and is
+Open your avatar menu or tap your phone’s header avatar. Under
+**Preferences › Appearance**, choose **Light**, **Dark**, or **System**. System follows your device and is
 the default. The rail button switches directly between light and dark.
 Your choice follows your account across browsers and devices. A first-run
 wizard choice is saved for root. The login switch only affects this browser’s
@@ -788,7 +789,8 @@ If a theme is hard to read, press **Ctrl+Shift+L** (**⌘⇧L** on Mac) or open
 the palette, type `>safe mode` and press Enter. The same **Safe mode** switch
 is in the avatar menu and phone sheet. It follows your account and keeps your
 light, dark or system choice. Turn it off to restore the current theme, covers,
-backgrounds and header logos.
+backgrounds and header logos. The **Single-key shortcuts** switch below it
+turns off C, S, J, K and the other shortcuts that use no modifier.
 
 ### Branding
 

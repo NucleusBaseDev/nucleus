@@ -255,7 +255,8 @@ test('folder full name is available on focus and hover', async ({ page }) => {
   await expect(folder).not.toHaveAttribute('title')
   await expect(folder.locator('.tree-name')).not.toHaveAttribute('title')
   if (!isPhone(page)) {
-    await rail.locator('.kb-tree-scroll').evaluate((el) => { (el as HTMLElement).style.height = '35px'; (el as HTMLElement).style.flex = 'none' })
+    // Projects and Knowledge scroll together (FEN-176): shrink their scroller so the folder is scrolled to.
+    await rail.locator('.rail-scroll').evaluate((el) => { (el as HTMLElement).style.height = '35px'; (el as HTMLElement).style.flex = 'none' })
     await folder.scrollIntoViewIfNeeded()
     // The tooltip hides on scroll: let that scroll's event pass before focusing.
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
@@ -266,7 +267,7 @@ test('folder full name is available on focus and hover', async ({ page }) => {
     await folder.hover()
     const tooltip = page.getByRole('tooltip')
     await expect(tooltip).toHaveText(name)
-    expect(await tooltip.evaluate((el) => !!el.closest('.kb-tree-scroll'))).toBe(false)
+    expect(await tooltip.evaluate((el) => !!el.closest('.rail-scroll'))).toBe(false)
     const box = await tooltip.boundingBox()
     expect(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= page.viewportSize()!.width && box.y + box.height <= page.viewportSize()!.height).toBe(true)
     // Leaving either trigger alone must not close the tooltip.

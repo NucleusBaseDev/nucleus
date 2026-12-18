@@ -6,27 +6,28 @@ import { atLeast, roleFor, useAccess, useCan } from '../../data/access'
 import { useOrgProjects } from '../../data/issuesHooks'
 import { useCurrentPrefix } from '../issues/route'
 import { useKb, useKbTree, useKbVersion } from '../../data/kbHooks'
-import { signOut, useOrgs, useSession } from '../../data/queries'
+import { signOut, useSession } from '../../data/queries'
 import { useActiveTokenCount } from '../../data/tokens'
 import { announce } from '../../ui/announce'
 import { requestHeadingFocus } from '../../ui/focus'
-import { ActivityIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, KeyIcon, MoreIcon, PlusIcon, SignOutIcon, TrashIcon } from '../../ui/icons'
+import { ActivityIcon, AuditIcon, ChevronDownIcon, ChevronRightIcon, GearIcon, KeyIcon, MoreIcon, PlusIcon, SignOutIcon, SunIcon, TrashIcon, UserIcon } from '../../ui/icons'
 import { Lockup } from '../../ui/Logo'
 import { AccountSheet, AppearanceMenu, RailThemeButton } from '../../ui/AccountAppearance'
 import { ActivityNav } from '../activity/ActivityNav'
 import { openPalette } from '../palette/state'
 import { SearchNav } from '../search/SearchNav'
-import { ProjectDropdown } from '../issues/ProjectDropdown'
+import { ProjectList } from '../issues/ProjectList'
+import { useTodayCount } from '../today/todayData'
 import { useKbActions, useKbContext } from './context'
 import { KbTree } from './KbTree'
 import { PurposeDialog } from './PurposeDialog'
 import { TemplatePicker } from './TemplatePicker'
-import { WorkspaceMenu } from './WorkspaceMenu'
+import { ContextSwitcher } from './WorkspaceMenu'
 import { updateTreeUi, useTreeUi } from './treeUi'
 
-/** The floating rail (DESIGN Frame & navigation): left-aligned lockup (a link to Today), org dropdown below it, workspace card, Knowledge with the tree, footer. */
+/** The floating rail (DESIGN Frame & navigation): left-aligned lockup (a link to Today), the context row, the nav rows, Projects, Knowledge with the tree, footer. */
 export function KbRail() {
-  const { orgId, org, ws } = useKbContext()
+  const { orgId, ws } = useKbContext()
   const root = useSession().data?.user?.root
   const scope = { workspaceId: ws.id, kbId: ws.kbId }
   // Knowledge shows only to those who may read it (a project-only grant does not reach it).
@@ -37,7 +38,7 @@ export function KbRail() {
   const actions = useKbActions(model)
   const pageId = useRouterState({ select: (s) => (s.location.pathname.match(/\/page\/([^/]+)/) ?? [])[1] })
   const onToday = useRouterState({ select: (s) => s.location.pathname.endsWith('/today') || s.location.pathname.replace(/\/$/, '') === `/o/${orgId}` })
-  const pages = model?.pages.size ?? 0
+  const todayCount = useTodayCount()
   const after = useRef<(() => void) | null>(null)
   const kb = useKb()
   useKbVersion()
@@ -74,24 +75,36 @@ export function KbRail() {
         <Link className="brand" to="/o/$orgId/w/$wsId/today" params={{ orgId, wsId: ws.id }} aria-label="Today" data-testid="rail-logo" onClick={requestHeadingFocus}>
           <Lockup size={36} />
         </Link>
-        <OrgPill orgId={orgId} name={org.name} />
+        <ContextSwitcher />
       </div>
 
-      <WorkspaceMenu pages={pages} />
-
-      <ProjectDropdown />
-
-      <div className="nav-row"><Link className="nav-item" to="/o/$orgId/w/$wsId/today" params={{ orgId, wsId: ws.id }} aria-current={onToday ? 'page' : undefined} onClick={requestHeadingFocus}>Today</Link></div>
-
-      <SearchNav />
-
-      <ActivityNav />
-
-      {root && (
+      <div className="rail-nav">
         <div className="nav-row">
-          <Link className="nav-item" to="/audit" search={{ org: orgId }} onClick={requestHeadingFocus}>Audit log</Link>
+          <Link className="nav-item" to="/o/$orgId/w/$wsId/today" params={{ orgId, wsId: ws.id }} aria-current={onToday ? 'page' : undefined}
+            aria-label={todayCount === undefined ? 'Today' : `Today, ${todayCount} ${todayCount === 1 ? 'issue' : 'issues'}`} onClick={requestHeadingFocus} data-testid="nav-today">
+            <SunIcon size={17} />
+            <span>Today</span>
+            {todayCount !== undefined && <span className="nav-count" aria-hidden="true" data-testid="today-count">{todayCount}</span>}
+          </Link>
         </div>
-      )}
+
+        <SearchNav />
+
+        <ActivityNav />
+
+        {root && (
+          <div className="nav-row">
+            <Link className="nav-item" to="/audit" search={{ org: orgId }} onClick={requestHeadingFocus} data-testid="nav-audit">
+              <AuditIcon size={17} />
+              <span>Audit log</span>
+            </Link>
+          </div>
+        )}
+      </div>
+
+      {/* Projects and Knowledge scroll together, the rest of the rail stays put (FEN-176). */}
+      <div className="rail-scroll">
+      <ProjectList />
 
       {canRead && <section className="kb-section" aria-label="Knowledge">
         <div className="kb-head">
@@ -241,69 +254,10 @@ export function KbRail() {
           </div>
         )}
       </section>}
+      </div>
 
       <WorkspaceAccount />
     </>
-  )
-}
-
-/** The organization dropdown, built like the project dropdown: tile, a soft "Organization" caption over the name, and chevron on a raised card; its menu lists the user's organizations, current one checked. */
-function OrgPill({ orgId, name }: { orgId: string; name: string }) {
-  const orgs = useOrgs()
-  const session = useSession()
-  // Root and holders of the create-organization permission (FR-11).
-  const creates = !!(session.data?.user?.root || session.data?.user?.createsOrgs)
-  const orgList = orgs.data ?? []
-  return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger className="org-pill" aria-label={`Organization: ${name}, switch organization`} data-testid="org-pill">
-        <OrgTile name={name} />
-        <span className="org-text">
-          <span className="org-caption" aria-hidden="true">Organization</span>
-          <span className="org-name">{name}</span>
-        </span>
-        <ChevronDownIcon size={12} />
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content className="menu project-menu" align="start" sideOffset={4} collisionPadding={8}>
-          <DropdownMenu.Label className="menu-label">Organizations</DropdownMenu.Label>
-          <div className="project-menu-list">
-            {orgList.map((o) => (
-              <DropdownMenu.Item key={o.id} className="menu-item project-item" asChild>
-                <Link to="/o/$orgId" params={{ orgId: o.id }} aria-current={o.id === orgId ? 'true' : undefined}>
-                  <OrgTile name={o.name} size={18} />
-                  <span className="project-item-name">{o.name}</span>
-                  {o.id === orgId && (
-                    <span className="project-item-check">
-                      <CheckIcon size={14} />
-                    </span>
-                  )}
-                </Link>
-              </DropdownMenu.Item>
-            ))}
-          </div>
-          {creates && orgList.length > 0 && <DropdownMenu.Separator className="menu-sep" />}
-          {creates && (
-            <DropdownMenu.Item className="menu-item project-item" asChild>
-              <Link to="/new-org">
-                <OrgTile name="" size={18} dashed />
-                <span className="project-item-name">New organization</span>
-                <PlusIcon size={14} />
-              </Link>
-            </DropdownMenu.Item>
-          )}
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
-  )
-}
-
-/** An organization's tile: its initial on the accent wash, the project tile's shape; dashed for "New organization". */
-function OrgTile({ name, size = 22, dashed = false }: { name: string; size?: number; dashed?: boolean }) {
-  return (
-    <span className="org-tile" data-dashed={dashed || undefined} style={{ width: size, height: size, fontSize: Math.round(size * 0.5) }} aria-hidden="true">
-      {dashed ? null : [...name.trim()][0]?.toUpperCase()}
-    </span>
   )
 }
 
@@ -332,6 +286,8 @@ export function WorkspaceAccount({ sheet = false }: { sheet?: boolean }) {
   const Item = sheet ? Slot.Root : DropdownMenu.Item
   // A destination chosen in the avatar menu takes focus (its h1), not the avatar.
   const leaving = useRef(false)
+  const avatarRef = useRef<HTMLButtonElement>(null)
+  const [place, setPlace] = useState<{ width: number; alignOffset: number; sideOffset: number } | null>(null)
   const leave = (e: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
     leaving.current = true
@@ -347,15 +303,21 @@ export function WorkspaceAccount({ sheet = false }: { sheet?: boolean }) {
   }
   if (!user) return null
   const itemProps = sheet ? {} : { asChild: true }
-  const personal = (
+  // Account (FEN-178): Profile & password, then Access tokens with its count.
+  const account = (
     <>
+      <Item className="menu-item" {...itemProps} onClick={leave}>
+        <Link to="/settings/password" search={{ org: orgId }} data-testid="menu-password">
+          <UserIcon size={16} /> Profile &amp; password
+        </Link>
+      </Item>
       <Item
         className="menu-item"
         {...itemProps}
         onClick={onTokensScreen ? undefined : leave}
       >
         <Link to="/settings/tokens" search={{ org: orgId }} aria-label={activeTokens === undefined ? 'Access tokens' : `Access tokens (${activeTokens})`}>
-          <KeyIcon size={15} /> Access tokens
+          <KeyIcon size={16} /> Access tokens
           {activeTokens !== undefined && (
             <span className="menu-count" data-testid="token-count">
               {activeTokens}
@@ -363,14 +325,9 @@ export function WorkspaceAccount({ sheet = false }: { sheet?: boolean }) {
           )}
         </Link>
       </Item>
-      <Item className="menu-item" {...itemProps} onClick={leave}>
-        <Link to="/settings/accessibility" search={{ org: orgId }}>Accessibility</Link>
-      </Item>
-      <Item className="menu-item" {...itemProps} onClick={leave}>
-        <Link to="/settings/password" search={{ org: orgId }} data-testid="menu-password">Password</Link>
-      </Item>
     </>
   )
+  // The level settings the user can read (FR-19), Members, Users, and the Accessibility page.
   const settings = (
     <>
       {user.root && (
@@ -403,18 +360,20 @@ export function WorkspaceAccount({ sheet = false }: { sheet?: boolean }) {
           <Link to="/settings/users" search={{ org: orgId }}>Users</Link>
         </Item>
       )}
+      <Item className="menu-item" {...itemProps} onClick={leave}>
+        <Link to="/settings/accessibility" search={{ org: orgId }} data-testid="menu-accessibility">Accessibility</Link>
+      </Item>
     </>
   )
   if (sheet) {
     return (
-      <AccountSheet entry={entry} openPalette={openPalette} footer={
-        <button type="button" className="menu-item safe-mode" onClick={() => void onSignOut()}>
-          <SignOutIcon size={15} /> Sign out
+      <AccountSheet entry={entry} openPalette={openPalette} account={account} footer={
+        <button type="button" className="menu-item safe-mode menu-signout" onClick={() => void onSignOut()}>
+          <SignOutIcon size={16} /> Sign out
         </button>
       }>
         <div className="menu-label">Switch</div>
-        <OrgPill orgId={orgId} name={org.name} />
-        <WorkspaceMenu />
+        <ContextSwitcher />
         <Link className="menu-item" to="/o/$orgId/w/$wsId/activity" params={{ orgId, wsId: ws.id }} onClick={leave}>
           <ActivityIcon size={16} /> Activity
         </Link>
@@ -423,17 +382,23 @@ export function WorkspaceAccount({ sheet = false }: { sheet?: boolean }) {
             <TrashIcon size={16} /> Trash
           </Link>
         )}
-        {user.root && <Link className="menu-item" to="/audit" search={{ org: orgId }} onClick={leave}>Audit log</Link>}
-        {(readsOrg || readsWs || readsProject || administers || user.managesUsers) && (
-          <>
-            <div className="menu-label">Settings</div>
-            {settings}
-          </>
-        )}
-        <div className="menu-label">Personal</div>
-        {personal}
+        {user.root && <Link className="menu-item" to="/audit" search={{ org: orgId }} onClick={leave}><AuditIcon size={16} /> Audit log</Link>}
+        <div className="menu-label">Settings</div>
+        {settings}
       </AccountSheet>
     )
+  }
+  const measureAvatarMenu = () => {
+    // Measured before the menu opens, so it mounts in place. As wide as the rail, its edges flush with the rail's, just above the footer's hairline (FEN-178).
+    const avatar = avatarRef.current
+    const rail = avatar?.closest('.rail')
+    const foot = avatar?.closest('.rail-foot')
+    if (!avatar || !rail || !foot) return
+    const a = avatar.getBoundingClientRect()
+    const r = rail.getBoundingClientRect()
+    const f = foot.getBoundingClientRect()
+    const next = { width: r.width, alignOffset: a.right - r.right, sideOffset: a.top - f.top + 6 }
+    setPlace((p) => (p && p.width === next.width && p.alignOffset === next.alignOffset && p.sideOffset === next.sideOffset ? p : next))
   }
   return (
     <div className="rail-foot">
@@ -443,40 +408,67 @@ export function WorkspaceAccount({ sheet = false }: { sheet?: boolean }) {
           <TrashIcon size={16} />
         </Link>
       )}
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger className="icon-btn" aria-label="Settings" title="Settings" data-testid="settings-menu">
+          <GearIcon size={16} />
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            className="menu"
+            align="start"
+            side="top"
+            sideOffset={8}
+            onCloseAutoFocus={(e) => {
+              if (!leaving.current) return
+              leaving.current = false
+              e.preventDefault()
+            }}
+          >
+            <DropdownMenu.Label className="menu-label">Settings</DropdownMenu.Label>
+            {settings}
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
       <RailThemeButton />
-      {user && (
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger className="avatar" aria-label={`${user.username} (@${user.username}), account menu`} data-testid="avatar">
-            {[...user.username][0]?.toUpperCase()}
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Portal>
-            <DropdownMenu.Content
-              className="menu"
-              align="end"
-              side="top"
-              sideOffset={8}
-              onCloseAutoFocus={(e) => {
-                if (!leaving.current) return
-                leaving.current = false
-                e.preventDefault()
-              }}
-            >
-              <DropdownMenu.Label className="menu-label menu-account" data-testid="account-name">
-                @{user.username}
-              </DropdownMenu.Label>
-              {personal}
-              <DropdownMenu.Separator className="menu-sep" />
-              <DropdownMenu.Label className="menu-label">Settings</DropdownMenu.Label>
-              {settings}
-              <DropdownMenu.Separator className="menu-sep" />
-              <AppearanceMenu />
-              <DropdownMenu.Item className="menu-item" onSelect={() => void onSignOut()}>
-                <SignOutIcon size={15} /> Sign out
-              </DropdownMenu.Item>
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>
-      )}
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger ref={avatarRef} onPointerDownCapture={measureAvatarMenu} onKeyDownCapture={measureAvatarMenu} className="avatar" aria-label={`${user.username} (@${user.username}), account menu`} data-testid="avatar">
+          {[...user.username][0]?.toUpperCase()}
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            className="menu avatar-menu"
+            align="end"
+            side="top"
+            sideOffset={place?.sideOffset ?? 8}
+            alignOffset={place?.alignOffset ?? 0}
+            avoidCollisions={false}
+            style={place ? { width: place.width } : undefined}
+            data-testid="avatar-menu"
+            onCloseAutoFocus={(e) => {
+              if (!leaving.current) return
+              leaving.current = false
+              e.preventDefault()
+            }}
+          >
+            <DropdownMenu.Label className="avatar-menu-head" data-testid="account-name">
+              <span className="avatar avatar-static" aria-hidden="true">{[...user.username][0]?.toUpperCase()}</span>
+              <span className="avatar-menu-who">
+                <span className="avatar-menu-name">{user.username}</span>
+                <span className="avatar-menu-handle">@{user.username}</span>
+              </span>
+            </DropdownMenu.Label>
+            <DropdownMenu.Separator className="menu-sep" />
+            <DropdownMenu.Label className="menu-label">Account</DropdownMenu.Label>
+            {account}
+            <DropdownMenu.Label className="menu-label">Preferences</DropdownMenu.Label>
+            <AppearanceMenu />
+            <DropdownMenu.Separator className="menu-sep" />
+            <DropdownMenu.Item className="menu-item menu-signout" onSelect={() => void onSignOut()}>
+              <SignOutIcon size={16} /> Sign out
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
     </div>
   )
 }

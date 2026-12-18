@@ -6,9 +6,10 @@ import { useActivityPanel } from './panelState'
 import './activity.css'
 
 /**
- * The rail's Activity nav item (EXPERIENCE rail order: after the project
- * dropdown): the workspace's feed as a screen, with a button that opens it
- * as a panel over the current screen instead.
+ * The rail's Activity nav item (EXPERIENCE rail order: after Search): the
+ * workspace's feed as a screen, with a button that opens it as a panel beside
+ * the current screen instead. The button shows while the row is hovered or
+ * focus is inside it, or while the panel is open (FEN-177); Tab still reaches it.
  */
 export function ActivityNav() {
   const { orgId, ws } = useKbContext()
@@ -16,7 +17,7 @@ export function ActivityNav() {
   const here = path.endsWith(`/w/${ws.id}/activity`)
   const [open, setOpen] = useActivityPanel()
   return (
-    <div className="nav-row">
+    <div className="nav-row nav-row-activity" data-current={here || undefined}>
       <Link
         className="nav-item"
         to="/o/$orgId/w/$wsId/activity"
@@ -28,20 +29,20 @@ export function ActivityNav() {
         }}
         data-testid="nav-activity"
       >
-        <ActivityIcon size={16} />
+        <ActivityIcon size={17} />
         <span>Activity</span>
       </Link>
       {!here && (
         <button
           type="button"
-          className="icon-btn nav-row-btn"
+          className="nav-row-btn"
           aria-label="Open activity beside this screen"
           aria-pressed={open}
           title="Open activity beside this screen"
           onClick={() => setOpen(!open)}
           data-testid="activity-panel-toggle"
         >
-          <PanelRightIcon size={15} />
+          <PanelRightIcon size={14} />
         </button>
       )}
     </div>

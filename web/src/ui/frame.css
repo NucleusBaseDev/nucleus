@@ -473,7 +473,12 @@
   align-items: center;
   display: flex;
   justify-content: space-between;
-  padding: var(--spacing-2) 10px var(--spacing-2) 0;
+  padding: 4px 4px 4px 8px;
+}
+
+.appearance-name {
+  color: var(--ink-2);
+  font-size: 13.5px;
 }
 
 .appearance-row [data-highlighted] {
@@ -580,9 +585,16 @@
   padding-inline-end: calc(52px + var(--spacing-2));
 }
 
-.account-sheet .ws-card {
+.account-sheet .ctx-row {
   margin-block: var(--spacing-2);
-  width: 100%;
+  min-height: var(--spacing-touch-min);
+}
+
+/* Appearance's own caption inside the sheet's Preferences group. */
+.menu-sublabel {
+  color: var(--ink-2);
+  font-size: 13.5px;
+  padding: var(--spacing-2) 10px 0;
 }
 
 .account-sheet .nav-item,

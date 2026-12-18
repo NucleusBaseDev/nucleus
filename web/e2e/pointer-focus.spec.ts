@@ -135,15 +135,13 @@ test('editor keeps visible keyboard and enabled pointer focus while typing', asy
   // A pointer press on non-focusable content must not hide existing keyboard focus.
   await page.locator('body').dispatchEvent('pointerdown')
   await dotBeside(page, editor)
-  // The open avatar is marked by a dot beside it, never a ring.
+  // The open avatar keeps its glow: no dot beside it and no ring (FEN-178).
   await openRail(page)
   // Located directly: an open menu hides the rest of the page from role queries.
   const avatar = page.locator('[data-testid="avatar"]')
-  const mark = () => avatar.evaluate((el) => [getComputedStyle(el, '::before').width, getComputedStyle(el, '::before').borderRadius, getComputedStyle(el).outlineStyle])
-  expect((await mark())[0]).not.toBe('8px')
   await avatar.click()
   await expect(avatar).toHaveAttribute('data-state', 'open')
-  expect(await mark()).toEqual(['8px', '50%', 'none'])
+  expect(await avatar.evaluate((el) => [getComputedStyle(el, '::before').content, getComputedStyle(el).outlineStyle])).toEqual(['none', 'none'])
   await page.goto(base + '/settings/accessibility')
   const heading = page.getByRole('heading', { name: 'Accessibility' })
   await page.getByRole('checkbox', { name: choice }).click()

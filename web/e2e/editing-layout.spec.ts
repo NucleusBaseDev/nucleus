@@ -910,7 +910,7 @@ test('three levels of the Knowledge tree each align on their own column, root gl
   const rail = await openRail(page)
   await expect(row(page, names.f3)).toBeVisible()
   const at = async (name: string, part: string) => Math.round((await box(row(page, name).locator(part).first())).x)
-  const header = Math.round((await box(page.locator('.kb-head-toggle svg'))).x)
+  const header = Math.round((await box(page.locator('.kb-section .kb-head-toggle svg'))).x)
   // FEN-163: the section's left edge lines up with the nav items' icons above it.
   expect(header, 'Knowledge chevron on the nav icon column').toBe(Math.round((await box(rail.locator('.nav-item > svg').first())).x))
   const levels = [
@@ -946,24 +946,17 @@ test('the rail logo is a link named Today that opens Today of the workspace', as
   await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible()
 })
 
-test('project dropdown rows are a step apart', async ({ page }) => {
+test('rail Projects rows are 32px, 2px apart (FEN-176)', async ({ page }) => {
   const org = await firstOrg(page.request)
   await createProject(page.request, org, 'Gap one')
   await createProject(page.request, org, 'Gap two')
   await page.goto(`/o/${org.orgId}`)
   const rail = await openRail(page)
-  await rail.getByTestId('project-dropdown').click()
-  const rows = page.getByTestId('project-menu-list').getByRole('menuitem')
+  const rows = rail.getByTestId('project-list').getByRole('link')
   await expect(rows.nth(1)).toBeVisible()
-  // The menu scales in: measured once it has settled.
-  await expect
-    .poll(() =>
-      page.getByTestId('project-menu-list').evaluate((list) => {
-        const boxes = [...list.children].map((c) => c.getBoundingClientRect())
-        return [...new Set(boxes.slice(1).map((b, i) => Math.round(b.top - boxes[i].bottom)))]
-      }),
-    )
-    .toEqual([4])
+  const boxes = await rows.evaluateAll((links) => links.map((l) => l.getBoundingClientRect()).map((b) => ({ top: b.top, bottom: b.bottom, height: b.height })))
+  expect([...new Set(boxes.map((b) => Math.round(b.height)))]).toEqual([32])
+  expect([...new Set(boxes.slice(1).map((b, i) => Math.round(b.top - boxes[i].bottom)))]).toEqual([2])
 })
 
 // ---- FEN-14: capped name fields ---------------------------------------------
@@ -1080,8 +1073,8 @@ test.describe('name fields stop at 50', () => {
     await exercise(page, rename, page.getByTestId('tree-error'), NAME_COPY)
     const folder = uniq('Capped').padEnd(50, 'f')
     await rename.fill(folder)
-    // Blur keeps a valid name. (The card opens the workspace switcher: close it.)
-    await rail.getByTestId('workspace-card').click()
+    // Blur keeps a valid name. (The context row opens the workspace switcher: close it.)
+    await rail.getByTestId('context-row').click()
     await page.keyboard.press('Escape')
     await expect(row(page, folder)).toBeVisible()
     await expect(page.getByTestId('tree-error')).toHaveCount(0)

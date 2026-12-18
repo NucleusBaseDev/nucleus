@@ -1,9 +1,10 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { Dialog, DropdownMenu } from 'radix-ui'
-import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { announce } from './announce'
 import { IS_MAC } from './commands/catalog'
 import { useCommands } from './commands/registry'
-import { SafeModeContext, useAppearance, usePersonalAppearance, useUpdateAppearance } from '../data/preferences'
+import { SafeModeContext, saveSingleKeyShortcuts, singleKeyShortcutsKey, useAppearance, usePersonalAppearance, useSingleKeysOn, useUpdateAppearance } from '../data/preferences'
 import { useSession } from '../data/queries'
 import { CloseIcon, MoonIcon, SunIcon } from './icons'
 import { OPTIONS } from './themeOptions'
@@ -44,15 +45,69 @@ export function SafeModeProvider({ children }: { children: ReactNode }) {
   return <SafeModeContext.Provider value={{ enabled, suppress: enabled || !saved.data, toggle }}>{children}</SafeModeContext.Provider>
 }
 
+/** Notes under the avatar menu's switches (EXPERIENCE Voice and Tone; FEN-178). */
+export const SAFE_MODE_NOTE = 'Ignores custom themes and images'
+export const SINGLE_KEYS_NOTE = 'C, S, J, K without a modifier'
+
+/** A switch row: the name over a faint note (described by it, so the name stays short), then the track. */
+function SwitchLabel({ name, note, noteId }: { name: string; note: string; noteId: string }) {
+  return (
+    <>
+      <span className="menu-switch-text">
+        {name}
+        <span className="menu-note" id={noteId} aria-hidden="true">{note}</span>
+      </span>
+      <span className="safe-track" aria-hidden="true" />
+    </>
+  )
+}
+
 function SafeModeSwitch({ menu = false }: { menu?: boolean }) {
   const { enabled, toggle } = useContext(SafeModeContext)
-  const label = <>Safe mode<span className="safe-track" aria-hidden="true" /></>
+  const noteId = useId()
+  const label = <SwitchLabel name="Safe mode" note={SAFE_MODE_NOTE} noteId={noteId} />
   return menu ? (
-    <DropdownMenu.CheckboxItem className="menu-item" checked={enabled} onSelect={(e) => e.preventDefault()} onCheckedChange={toggle}>
+    <DropdownMenu.CheckboxItem className="menu-item menu-switch" checked={enabled} aria-describedby={noteId} onSelect={(e) => e.preventDefault()} onCheckedChange={toggle}>
       {label}
     </DropdownMenu.CheckboxItem>
   ) : (
-    <button type="button" className="menu-item safe-mode" role="switch" aria-checked={enabled} onClick={toggle}>{label}</button>
+    <button type="button" className="menu-item safe-mode menu-switch" role="switch" aria-checked={enabled} aria-describedby={noteId} onClick={toggle}>{label}</button>
+  )
+}
+
+/**
+ * The personal Single-key shortcuts switch (FR-55, WCAG 2.1.4) in the avatar
+ * menu and sheet: on unless turned off; saved at once, the saved value shown.
+ */
+function SingleKeysSwitch({ menu = false }: { menu?: boolean }) {
+  const qc = useQueryClient()
+  const userId = useSession().data?.user?.id
+  const on = useSingleKeysOn()
+  const [busy, setBusy] = useState(false)
+  const noteId = useId()
+  const change = async () => {
+    if (!userId || busy) return
+    setBusy(true)
+    try {
+      await qc.cancelQueries({ queryKey: singleKeyShortcutsKey(userId), exact: true })
+      qc.setQueryData(singleKeyShortcutsKey(userId), await saveSingleKeyShortcuts(!on))
+    } catch {
+      announce('Couldn’t save your preference. Please try again.', 'assertive')
+      // The server may have saved the change even if its response was lost.
+      await qc.invalidateQueries({ queryKey: singleKeyShortcutsKey(userId), exact: true })
+    } finally {
+      setBusy(false)
+    }
+  }
+  const label = <SwitchLabel name="Single-key shortcuts" note={SINGLE_KEYS_NOTE} noteId={noteId} />
+  return menu ? (
+    <DropdownMenu.CheckboxItem className="menu-item menu-switch" checked={on} aria-describedby={noteId} data-testid="single-keys-switch"
+      onSelect={(e) => e.preventDefault()} onCheckedChange={() => void change()}>
+      {label}
+    </DropdownMenu.CheckboxItem>
+  ) : (
+    <button type="button" className="menu-item safe-mode menu-switch" role="switch" aria-checked={on} aria-describedby={noteId}
+      data-testid="single-keys-switch" onClick={() => void change()}>{label}</button>
   )
 }
 
@@ -67,13 +122,14 @@ export function RailThemeButton() {
   )
 }
 
+/** The avatar menu's Preferences group (FEN-178): Appearance as a 3-way icon switch, then the Safe mode and Single-key shortcuts switches. */
 export function AppearanceMenu() {
   const choice = usePersonalAppearance()
   const update = useUpdateAppearance(useSession().data?.user?.id)
   return (
     <>
       <div className="appearance-row">
-        <DropdownMenu.Label className="menu-label">Appearance</DropdownMenu.Label>
+        <span className="appearance-name" aria-hidden="true">Appearance</span>
         <DropdownMenu.RadioGroup className="theme-switch" aria-label="Appearance" value={choice}>
           {OPTIONS.map(({ value, label, Icon }) => (
             <DropdownMenu.RadioItem key={value} className="theme-switch-option" value={value} aria-label={label}
@@ -81,17 +137,24 @@ export function AppearanceMenu() {
                 event.preventDefault()
                 update.mutate({ appearance: value })
               }}>
-              <Icon size={16} />
+              <Icon size={14} />
             </DropdownMenu.RadioItem>
           ))}
         </DropdownMenu.RadioGroup>
       </div>
       <SafeModeSwitch menu />
+      <SingleKeysSwitch menu />
     </>
   )
 }
 
-export function AccountSheet({ children, footer, openPalette, entry = 'standalone' }: { openPalette?: () => void; children?: ReactNode; footer?: ReactNode; entry?: string }) {
+/**
+ * The phone's avatar sheet: header, then the caller's switch, destinations and
+ * settings, then the avatar menu's groups (FEN-178): Account (the caller's
+ * items), Preferences (Appearance, Safe mode, Single-key shortcuts with a
+ * hardware keyboard), then the footer (Sign out).
+ */
+export function AccountSheet({ children, account, footer, openPalette, entry = 'standalone' }: { openPalette?: () => void; children?: ReactNode; account?: ReactNode; footer?: ReactNode; entry?: string }) {
   const launchPalette = useRef(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const [openOn, setOpenOn] = useState<string | null>(null)
@@ -99,6 +162,8 @@ export function AccountSheet({ children, footer, openPalette, entry = 'standalon
   const user = useSession().data?.user
   const choice = usePersonalAppearance()
   const update = useUpdateAppearance(user?.id)
+  // Single-key shortcuts need a hardware keyboard: offered where a fine pointer is too (EXPERIENCE Avatar sheet).
+  const keyboard = typeof matchMedia === 'function' && matchMedia('(any-pointer: fine)').matches
   if (!user) return null
   return (
     <Dialog.Root open={openOn === entry} onOpenChange={(open) => setOpenOn(open ? entry : null)}>
@@ -140,8 +205,15 @@ export function AccountSheet({ children, footer, openPalette, entry = 'standalon
             </Dialog.Close>
           )}
           {children}
+          {account && (
+            <>
+              <div className="menu-label">Account</div>
+              {account}
+            </>
+          )}
+          <div className="menu-label">Preferences</div>
           <fieldset>
-            <legend className="menu-label">Appearance</legend>
+            <legend className="menu-sublabel">Appearance</legend>
             {OPTIONS.map(({ value, label, Icon }) => (
               <label className="menu-item" key={value}>
                 <Icon size={16} /> {label}
@@ -150,7 +222,13 @@ export function AccountSheet({ children, footer, openPalette, entry = 'standalon
             ))}
           </fieldset>
           <SafeModeSwitch />
-          {footer}
+          {keyboard && <SingleKeysSwitch />}
+          {footer && (
+            <>
+              <div className="menu-sep" role="separator" />
+              {footer}
+            </>
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

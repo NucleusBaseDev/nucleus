@@ -2,11 +2,11 @@
 
 /* ---- rail nav item ---------------------------------------------------------- */
 
+/* 34px rows, 2px apart (the .rail-nav gap), every row with a 17px icon (FEN-177). */
 .nav-row {
   align-items: center;
   display: flex;
-  gap: var(--spacing-1);
-  margin-top: var(--spacing-2);
+  position: relative;
 }
 
 .nav-item {
@@ -18,11 +18,19 @@
   font-size: var(--type-ui-size);
   font-weight: var(--type-ui-weight);
   gap: 10px;
+  height: 34px;
   line-height: var(--type-ui-line);
-  min-height: var(--spacing-touch-min);
   min-width: 0;
-  padding: 7px 10px;
+  padding: 0 10px;
+  position: relative;
   text-decoration: none;
+}
+
+/* 36px hit area around the 34px row; the 2px gaps between rows stay unshared. */
+.nav-item::after {
+  content: '';
+  inset: -1px 0;
+  position: absolute;
 }
 
 .nav-item > svg {
@@ -31,7 +39,7 @@
 }
 
 .nav-item:hover {
-  background: var(--hover, var(--chip));
+  background: var(--group-header-start, var(--group-header));
 }
 
 .nav-item[aria-current='page'] {
@@ -45,13 +53,90 @@
   color: var(--accent);
 }
 
+/* Today's count: a mono pill, accent on the active row. */
+.nav-count {
+  background: var(--hairline);
+  border-radius: var(--rounded-full);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  height: 18px;
+  line-height: 18px;
+  margin-left: auto;
+  min-width: 20px;
+  padding: 0 6px;
+  text-align: center;
+}
+
+.nav-item[aria-current='page'] .nav-count {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* Search's key cap. */
+.nav-kbd {
+  background: var(--kbd);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--rounded-kbd);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+  margin-left: auto;
+  padding: 3px 5px;
+}
+
+/* Activity's panel button: inside the row at its right, shown on hover, focus within, or while the panel is open. */
 .nav-row-btn {
-  height: 28px;
-  width: 28px;
+  align-items: center;
+  background: var(--box);
+  border: 0;
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  color: var(--muted);
+  cursor: pointer;
+  display: grid;
+  height: 24px;
+  justify-items: center;
+  opacity: 0;
+  position: absolute;
+  right: 5px;
+  width: 24px;
+}
+
+@media (hover: none) {
+  .nav-row-btn {
+    opacity: 1;
+  }
+}
+
+.nav-row-activity:hover .nav-row-btn,
+.nav-row-activity:focus-within .nav-row-btn,
+.nav-row-btn[aria-pressed='true'] {
+  opacity: 1;
+}
+
+.nav-row-activity:hover > .nav-item:not([aria-current='page']),
+.nav-row-activity:focus-within > .nav-item:not([aria-current='page']) {
+  background: var(--group-header-start, var(--group-header));
 }
 
 .nav-row-btn[aria-pressed='true'] {
   color: var(--accent);
+}
+
+.nav-row-btn::after {
+  content: '';
+  inset: -5px -5px;
+  position: absolute;
+}
+
+@media (forced-colors: active) {
+  .nav-row-btn {
+    border: 1px solid ButtonText;
+  }
 }
 
 /* ---- the screen --------------------------------------------------------------- */
