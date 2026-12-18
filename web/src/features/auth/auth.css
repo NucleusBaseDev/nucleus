@@ -221,7 +221,7 @@
   display: flex;
   justify-content: space-between;
   margin: auto 0 0;
-  padding-bottom: clamp(120px, 26cqw, 190px);
+  padding-bottom: max(120px, 26cqw);
   padding-top: 48px;
   position: relative;
 }
@@ -244,7 +244,7 @@
   position: relative;
 }
 
-.login-step:first-of-type {
+.login-step:nth-child(2) {
   align-items: flex-start;
 }
 
@@ -273,22 +273,16 @@
 }
 
 .login-giant {
-  background: var(--login-giant-fade);
-  background-clip: text;
-  bottom: -0.05em;
-  color: transparent;
-  font-family: var(--font-title);
-  font-size: var(--type-login-wordmark-size);
-  font-weight: var(--type-login-wordmark-weight);
+  bottom: 0;
   left: 96px;
-  letter-spacing: var(--type-login-wordmark-tracking);
-  line-height: var(--type-login-wordmark-line);
-  overflow: visible;
-  padding-top: 0.1em;
   pointer-events: none;
   position: absolute;
   right: 88px;
-  white-space: nowrap;
+}
+
+.login-giant svg {
+  display: block;
+  width: 100%;
 }
 
 .login-right {
@@ -344,6 +338,12 @@
 .login-submit:active:not([aria-disabled='true']),
 .login-submit[data-phase='sweep'] {
   transform: scale(0.985);
+}
+
+.login-submit[data-phase]:not([data-phase='idle']) {
+  box-shadow: var(--shadow-special-button);
+  cursor: wait;
+  opacity: 1;
 }
 
 .login-submit-label {
@@ -754,9 +754,12 @@
 
   .login-headline span,
   .login-title,
-  .wizard-title,
-  .login-giant {
+  .wizard-title {
     background: none;
     color: CanvasText;
+  }
+
+  .login-giant svg g {
+    fill: CanvasText;
   }
 }

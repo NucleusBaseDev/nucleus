@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { announce } from './announce'
 import { Lockup } from './Logo'
 import './loader.css'
@@ -9,12 +10,20 @@ import './loader.css'
  * core dot pulses. Announced once as "Loading"; the lockup itself is hidden
  * from assistive tech.
  */
-export function BrandedLoader() {
+export function BrandedLoader({ inline = false }: { inline?: boolean } = {}) {
+  const anchor = useRef<HTMLSpanElement>(null)
+  const [box, setBox] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    // Nested loaders (such as an evicted issue description) use the frame's
+    // content box even when an inner container establishes its own positioning.
+    // oxlint-disable-next-line react/set-state-in-effect
+    setBox(anchor.current?.closest<HTMLElement>('.content-box') ?? null)
+  }, [inline])
   useEffect(() => {
     announce('Loading')
   }, [])
-  return (
-    <div className="branded-loader" data-testid="branded-loader" aria-hidden="true">
+  const loader = (
+    <div className={inline ? 'branded-loader' : 'branded-loader branded-loader-centered'} data-testid="branded-loader" aria-hidden="true">
       <div className="branded-loader-lockup">
         <Lockup size={36} variant="loader" className="branded-loader-mark" decorative />
       </div>
@@ -23,4 +32,6 @@ export function BrandedLoader() {
       </div>
     </div>
   )
+  if (inline) return loader
+  return <><span ref={anchor} hidden />{box ? createPortal(loader, box) : loader}</>
 }

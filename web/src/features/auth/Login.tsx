@@ -8,7 +8,7 @@ import { announce } from '../../ui/announce'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { requestHeadingFocus } from '../../ui/focus'
 import { KnowIcon, LockIcon, PlanIcon, TrackIcon, UserIcon } from '../../ui/icons'
-import { Lockup } from '../../ui/Logo'
+import { LoginWordmark, Lockup } from '../../ui/Logo'
 import { ThemeSwitch } from '../../ui/ThemeSwitch'
 import { copy, lockoutSentence, lockoutValue } from './copy'
 import { ErrorSlot, Field } from './Field'
@@ -43,6 +43,7 @@ export function LoginPage() {
   const [phase, setPhase] = useState<Phase>('idle')
   const userRef = useRef<HTMLInputElement>(null)
   const passRef = useRef<HTMLInputElement>(null)
+  const submitting = useRef(false)
 
   const remaining = lockUntil ? Math.max(0, Math.ceil((lockUntil - now) / 1000)) : 0
   const locked = lockUntil !== null && remaining > 0
@@ -98,9 +99,10 @@ export function LoginPage() {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (phase !== 'idle' || locked) return
+    if (submitting.current || phase !== 'idle' || locked) return
     if (!username.trim()) return userRef.current?.focus()
     if (!password) return passRef.current?.focus()
+    submitting.current = true
     setPhase('busy')
     try {
       await signIn(qc, username, password)
@@ -114,6 +116,7 @@ export function LoginPage() {
       setLockOver(false)
       succeed()
     } catch (err) {
+      submitting.current = false
       setPhase('idle')
       setPassword('')
       setLockOver(false)
@@ -180,7 +183,7 @@ export function LoginPage() {
             </div>
           </div>
           <div className="login-giant" aria-hidden="true">
-            NUCLEUS
+            <LoginWordmark />
           </div>
         </section>
         <section className="login-right">
@@ -234,11 +237,12 @@ export function LoginPage() {
                 type="submit"
                 className="btn-primary login-submit"
                 data-phase={phase}
-                aria-disabled={locked || undefined}
+                aria-disabled={locked || phase !== 'idle' || undefined}
+                aria-busy={phase === 'busy' || undefined}
                 aria-describedby={locked && hasMessage ? msgId : undefined}
               >
                 <span className="login-submit-fill" aria-hidden="true" />
-                <span className="login-submit-label">Sign in to Nucleus</span>
+                <span className="login-submit-label">{phase === 'busy' ? 'Signing in…' : 'Sign in to Nucleus'}</span>
               </button>
             </form>
           </main>
@@ -246,7 +250,7 @@ export function LoginPage() {
       </div>
       {(phase === 'fade' || phase === 'loader') && (
         <div className={reduceMotion ? 'signin-overlay signin-overlay-reduced' : 'signin-overlay'} data-testid="signin-overlay">
-          <BrandedLoader />
+          <BrandedLoader inline />
         </div>
       )}
     </div>
