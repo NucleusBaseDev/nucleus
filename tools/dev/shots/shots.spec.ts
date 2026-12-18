@@ -65,6 +65,12 @@ test('design shots', async ({ page, browser, baseURL }) => {
     await cmd(page.request, 'issues.CreateLabel', { orgId: org.orgId, projectId: project.id, labelId: uuidv7(), name, color })
   }
   const pageId = await createPage(page.request, org, { name: 'Design notes', doc: SAMPLE_DOC })
+  // For the AI banner: a page tagged for AI.
+  let aiPageId = ''
+  if (opts.screens.includes('ai-page')) {
+    aiPageId = await createPage(page.request, org, { name: 'Agent notes', doc: SAMPLE_DOC })
+    await cmd(page.request, 'kb.SetUserAITag', { orgId: org.orgId, itemKind: 'page', itemId: aiPageId })
+  }
   // For the trash: a deleted project in the workspace's trash.
   if (opts.screens.includes('trash')) {
     const old = await cmd<{ id: string }>(page.request, 'issues.CreateProject', {
@@ -109,6 +115,8 @@ test('design shots', async ({ page, browser, baseURL }) => {
     board: `/o/${org.orgId}/p/${key}`,
     issue: `/o/${org.orgId}/issue/${key}-1`,
     page: `/o/${org.orgId}/page/${pageId}`,
+    // A page tagged for AI, with its banner.
+    'ai-page': `/o/${org.orgId}/page/${aiPageId}`,
     activity: `/o/${org.orgId}/w/${org.wsId}/activity`,
     // The page with the Activity panel open over it (opened below).
     'activity-panel': `/o/${org.orgId}/page/${pageId}`,
@@ -137,6 +145,7 @@ test('design shots', async ({ page, browser, baseURL }) => {
     // The live-events connection stays open while the organization is loaded.
     await p.goto(routes[screen], { waitUntil: 'load' })
     if (screen === 'today') await p.getByTestId('today-row').filter({ hasText: seeds[0][0] }).waitFor()
+    if (screen === 'ai-page') await p.getByTestId('ai-banner').waitFor()
     if (screen === 'audit') await p.getByRole('list', { name: 'Audit events' }).waitFor()
     if (screen === 'backup') {
       await p.getByRole('tab', { name: 'Backup' }).click()

@@ -73,6 +73,16 @@ export function takeTitleFocus(pageId: string) {
   return true
 }
 
+/**
+ * Whether a tree row's name is cut off: the one rule for showing the full
+ * name of a folder or a page on hover and focus (FEN-45, FEN-164). A row
+ * being renamed has no name to cut off.
+ */
+export function nameCutOff(row: HTMLElement | null): boolean {
+  const name = row?.isConnected ? row.querySelector<HTMLElement>('.tree-name') : null
+  return !!name && name.scrollWidth > name.clientWidth
+}
+
 /** "base", or "base 2", "base 3"… the first not used by a sibling (names are unique ignoring case). */
 export function uniqueName(base: string, taken: string[]) {
   const used = new Set(taken.map((n) => n.toLowerCase()))

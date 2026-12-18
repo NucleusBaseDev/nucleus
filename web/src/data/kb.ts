@@ -345,10 +345,26 @@ export class KbData {
   pageMeta(orgId: string, id: string) {
     return this.qc.getQueryData<PageMetaRow>(kbKeys.pageMeta(orgId, id))
   }
+  /**
+   * Folder and page rows are kept until removed on purpose (trash, sign-out).
+   * Nothing observes most of them (the tree model reads them from the
+   * cache), so the default five-minute garbage collection dropped them while
+   * the tree's ids stayed: the rail then showed "Home is empty" on the next
+   * render, such as opening a project (FEN-162).
+   */
+  private keepRows(orgId: string) {
+    if (this.keptRows.has(orgId)) return
+    this.keptRows.add(orgId)
+    this.qc.setQueryDefaults([...kbKeys.all(orgId), 'folder'], { gcTime: Infinity })
+    this.qc.setQueryDefaults([...kbKeys.all(orgId), 'pageMeta'], { gcTime: Infinity })
+  }
+  private keptRows = new Set<string>()
   private setFolder(orgId: string, row: FolderRow) {
+    this.keepRows(orgId)
     this.qc.setQueryData(kbKeys.folder(orgId, row.id), row)
   }
   private setPageMeta(orgId: string, row: PageMetaRow) {
+    this.keepRows(orgId)
     this.qc.setQueryData(kbKeys.pageMeta(orgId, row.id), row)
   }
   private patchFolder(orgId: string, id: string, patch: Partial<FolderRow>) {

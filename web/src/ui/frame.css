@@ -192,6 +192,26 @@
   z-index: 7;
 }
 
+/*
+ * A screen's slim bar across the top of the box, edge to edge above the row
+ * (components.ai-banner). It scrolls away; the row stays.
+ */
+.top-banner {
+  margin: calc(var(--spacing-box-pad-y) * -1) calc(var(--spacing-box-pad-x) * -1) 0;
+}
+
+.top-banner:empty {
+  display: none;
+}
+
+.top-banner:not(:empty) + .top-bar {
+  margin-top: 0;
+}
+
+.top-banner:not(:empty) ~ .page {
+  min-height: calc(100% - 24px - 34px);
+}
+
 .top-bar-row {
   align-items: flex-start;
   display: flex;

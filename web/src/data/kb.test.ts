@@ -1430,6 +1430,26 @@ describe('tree model', () => {
     expect(t.path(HOME)).toEqual([])
   })
 
+  // FEN-162: nothing observes most rows, so the default garbage collection
+  // dropped them five minutes after the tree read while the tree's ids
+  // stayed; the next render (opening a project) built an empty Home.
+  it('keeps the rows a tree read seeds past the cache garbage collection', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const qc = new QueryClient()
+    const kb = new KbData(qc, { transport: fake().transport, outbox: new MemoryOutbox(), tabId: `tab-${++tabs}`, locks: null })
+    const docs: FolderRow = { id: 'docs', workspaceId: WS, parentId: HOME, name: 'Docs', isHome: false, revision: 1, updatedAt: now }
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ workspaceId: WS, homeFolderId: HOME, folders: [home, docs], pages: [pageRow('p1', 'Intro')] }), { status: 200 })))
+    try {
+      const ids = await qc.fetchQuery(kb.treeQuery(ORG, WS))
+      await vi.advanceTimersByTimeAsync(6 * 60_000)
+      const t = buildTree(ids, (id) => qc.getQueryData<FolderRow>(kbKeys.folder(ORG, id)), (id) => qc.getQueryData<PageMetaRow>(kbKeys.pageMeta(ORG, id)))
+      expect(t.children(HOME).map((n) => n.name)).toEqual(['Docs', 'Intro'])
+    } finally {
+      vi.unstubAllGlobals()
+      vi.useRealTimers()
+    }
+  })
+
   it('copies the text of a tree without Markdown', () => {
     const d: Doc = {
       schemaVersion: 1,

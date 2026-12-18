@@ -42,7 +42,8 @@ export function AppFrame({ rail, header, account, navigation: Navigation, childr
   const [start, setStart] = useState<HTMLDivElement | null>(null)
   const [end, setEnd] = useState<HTMLDivElement | null>(null)
   const [side, setSide] = useState<HTMLDivElement | null>(null)
-  const topBar = useMemo(() => ({ start, end, side }), [start, end, side])
+  const [banner, setBanner] = useState<HTMLDivElement | null>(null)
+  const topBar = useMemo(() => ({ start, end, side, banner }), [start, end, side, banner])
   const open = openOn === path
   const setOpen = (o: boolean) => setOpenOn(o ? path : null)
 
@@ -118,6 +119,8 @@ export function AppFrame({ rail, header, account, navigation: Navigation, childr
         <div className="rail-body">{rail}</div>
       </nav>
       <main className="content-box" id="content" tabIndex={-1}>
+        {/* A slim bar across the top of the box, above the row (an AI page's banner); empty otherwise. */}
+        <div className="top-banner" ref={setBanner} />
         {/* One row, kept at the top while the box scrolls: the screen fills it (ui/topBar). */}
         <div className="top-bar">
           <div className="top-bar-row">

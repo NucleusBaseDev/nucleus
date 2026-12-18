@@ -94,13 +94,20 @@ test.describe('content column and panel toggles', () => {
       meta: page.getByTestId('page-meta'),
       // The phone's own location row; on desktop the location is in the frame's top row.
       ...(isPhone(page) ? { location: page.locator('.item-where') } : {}),
-      banner: page.getByTestId('ai-banner'),
       prose: editorBody(page).locator('> p').first(),
       'narrow table': editorBody(page).locator('.nb-table').first(),
     }
     const side = page.getByTestId('backlinks')
     await expect(side).toBeVisible()
     await expect(editorBody(page).locator('.nb-table')).toHaveCount(2)
+    // FEN-165: the AI banner is not in the column: it spans the content box, flush with its top.
+    const [banner, contentBox] = [await box(page.getByTestId('ai-banner')), await box(page.locator('#content'))]
+    expect(Math.round(banner.y)).toBe(Math.round(contentBox.y))
+    // Edge to edge, or to the box's scrollbar gutters, which it keeps on both sides (classic scrollbars).
+    const [left, right] = [banner.x - contentBox.x, contentBox.x + contentBox.width - banner.x - banner.width]
+    expect(left).toBeLessThan(18)
+    expect(Math.abs(left - right)).toBeLessThan(2)
+    expect(Math.round(banner.height)).toBe(34)
 
     if (isPhone(page)) {
       const shown = await column(blocks)
@@ -862,9 +869,9 @@ test.describe('read and edit mode', () => {
   })
 })
 
-// ---- FEN-12, FEN-13: the Knowledge tree and the project dropdown ---------------
+// ---- FEN-12, FEN-13, FEN-163: the Knowledge tree and the project dropdown ------
 
-test('three levels of the Knowledge tree each align on their own column, one step in from the header', async ({ page }) => {
+test('three levels of the Knowledge tree each align on their own column, root glyphs one step in from the header', async ({ page }) => {
   const org = await firstOrg(page.request)
   const names = { f1: uniq('L1'), f2: uniq('L2'), f3: uniq('L3'), p1: uniq('P1'), p2: uniq('P2'), p3: uniq('P3') }
   const f1 = await createFolder(page.request, org, names.f1)
@@ -876,21 +883,43 @@ test('three levels of the Knowledge tree each align on their own column, one ste
   const deepest = await createPage(page.request, org, { folderId: f2, name: names.p3 })
   await createPage(page.request, org, { folderId: f3, name: uniq('P4') })
   await openPage(page, org, deepest)
-  await openRail(page)
+  const rail = await openRail(page)
   await expect(row(page, names.f3)).toBeVisible()
   const at = async (name: string, part: string) => Math.round((await box(row(page, name).locator(part).first())).x)
   const header = Math.round((await box(page.locator('.kb-head-toggle svg'))).x)
+  // FEN-163: the section's left edge lines up with the nav items' icons above it.
+  expect(header, 'Knowledge chevron on the nav icon column').toBe(Math.round((await box(rail.locator('.nav-item > svg').first())).x))
   const levels = [
     [names.f1, names.p1],
     [names.f2, names.p2],
     [names.f3, names.p3],
   ]
   for (const [depth, [folder, leaf]] of levels.entries()) {
-    const step = header + 16 * (depth + 1)
+    // As in the mockups: a root folder's chevron sits on the header's chevron.
+    const step = header + 16 * depth
     expect(await at(folder, '.tree-chevron'), `chevron column, level ${depth + 1}`).toBe(step)
     expect(await at(leaf, '.tree-chevron'), `page chevron column, level ${depth + 1}`).toBe(step)
     expect(await at(leaf, '.tree-icon'), `glyph column, level ${depth + 1}`).toBe(await at(folder, '.tree-icon'))
   }
+})
+
+// ---- FEN-167: the rail logo opens Today ----------------------------------------
+
+test('the rail logo is a link named Today that opens Today of the workspace', async ({ page }) => {
+  const org = await firstOrg(page.request)
+  const pageId = await createPage(page.request, org, { name: uniq('Logo') })
+  await openPage(page, org, pageId)
+  const rail = await openRail(page)
+  const logo = rail.getByTestId('rail-logo')
+  await expect(logo).toHaveRole('link')
+  await expect(logo).toHaveAccessibleName('Today')
+  await expect(logo).toHaveAttribute('href', `/o/${org.orgId}/w/${org.wsId}/today`)
+  // The lockup inside it is unchanged: one vector named Nucleus.
+  await expect(logo.getByRole('img', { name: 'Nucleus' })).toHaveCount(1)
+  await logo.focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(new RegExp(`/o/${org.orgId}/w/${org.wsId}/today$`))
+  await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible()
 })
 
 test('project dropdown rows are a step apart', async ({ page }) => {

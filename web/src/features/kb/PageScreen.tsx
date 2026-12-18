@@ -204,8 +204,18 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
     </div>
   )
 
+  // Across the top of the box, above the top row (DESIGN components.ai-banner).
+  const banner = aiOnly && (
+    <p className="ai-banner" role="note" data-testid="ai-banner">
+      <SparkIcon size={14} />
+      Only AI is expected to change this page.
+    </p>
+  )
+
   return (
     <article className="page" data-testid="page" aria-labelledby="page-title-label">
+      {topBar?.banner && banner && createPortal(banner, topBar.banner)}
+      {!topBar && banner}
       {topBar?.start && createPortal(location, topBar.start)}
       {topBar?.end && createPortal(actions, topBar.end)}
       {topBar?.side && createPortal(sideToggle, topBar.side)}
@@ -220,12 +230,6 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
               </div>
               {actions}
             </div>
-          )}
-          {aiOnly && (
-            <p className="ai-banner" role="note" data-testid="ai-banner">
-              <SparkIcon size={14} />
-              Only AI is expected to change this page.
-            </p>
           )}
           {stale && (
             <div className="notice" role="status" data-testid="stale-notice">

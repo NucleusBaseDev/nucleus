@@ -319,6 +319,9 @@ test('clipped page names are revealed on hover and focus', async ({ page }) => {
   const id = await createPage(page.request, org, { name: longName })
   await createPage(page.request, org, { name: otherLongName })
   await createPage(page.request, org, { name: shortName })
+  // The rail's tree area is about two rows tall at 720px (FEN-163): focusing
+  // the first row would scroll the tree under the pointer.
+  await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto(`/o/${org.orgId}/page/${id}`)
   await enterEdit(page)
   const rail = await openRail(page)

@@ -15,7 +15,7 @@ import { MoveDialog } from './MoveDialog'
 import { PurposeDialog } from './PurposeDialog'
 import { TagBadge } from './TagBadge'
 import { TemplatePicker } from './TemplatePicker'
-import { expand, toggle, updateTreeUi, useTreeUi } from './treeUi'
+import { expand, nameCutOff, toggle, updateTreeUi, useTreeUi } from './treeUi'
 
 type Row = TreeNode & { expanded: boolean; pos: number; size: number }
 
@@ -38,12 +38,12 @@ function visibleRows(model: TreeModel, expanded: ReadonlySet<string>): Row[] {
 }
 
 type Drop = { folderId: string; top: number; left: number }
-// kb.css: root rows sit one step in from the Knowledge header's chevron
-// (TREE_BASE from the tree's edge), and each level indents by the same step.
+// kb.css: a root row's chevron sits on the Knowledge header's chevron
+// (TREE_BASE from the tree's edge), and each level indents one step (FEN-163).
 const INDENT = 16
 const TREE_BASE = 10
 /** Where a row of this depth starts. */
-const indentOf = (depth: number) => TREE_BASE + (depth + 1) * INDENT
+const indentOf = (depth: number) => TREE_BASE + depth * INDENT
 
 /**
  * The KB tree (EXPERIENCE KB tree, DESIGN components.kb-tree): folders
@@ -76,12 +76,8 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
     clearTimeout(pageTipTimer.current)
     const triggers = pageTipTriggers.current
     const focused = host.current?.contains(document.activeElement) ? document.activeElement as HTMLElement : null
-    const eligible = (item: HTMLElement | null) => {
-      if (!item?.isConnected) return false
-      if (item.dataset.kind === 'folder') return true
-      const name = item.dataset.kind === 'page' ? item.querySelector<HTMLElement>('.tree-name') : null
-      return !!name && name.scrollWidth > name.clientWidth
-    }
+    // Folders and pages alike: only a name that is cut off (FEN-164).
+    const eligible = nameCutOff
     const tipId = document.querySelector<HTMLElement>('.tree-tooltip')?.dataset.pageId
     if (triggers.tip && !(triggers.preferred === 'focus' && eligible(focused) && focused?.dataset.id !== tipId)) return
     if (triggers.dismissed && triggers.pointer?.dataset.id !== triggers.dismissed && focused?.dataset.id !== triggers.dismissed) triggers.dismissed = null

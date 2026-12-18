@@ -8,11 +8,14 @@
   padding: 4px 0 12px;
 }
 
-/* The mark lines up with the tiles in the org and project rows (their 10px inset, less the mark's own side bearing). */
+/* The lockup, a link to Today (FEN-167). The mark lines up with the tiles in the org and project rows (their 10px inset, less the mark's own side bearing). */
 .rail-head .brand {
   align-self: flex-start;
+  border-radius: var(--rounded-control);
+  color: inherit;
   display: inline-flex;
   padding: 2px 5px 0;
+  text-decoration: none;
 }
 
 /* Built like .project-dropdown, on a raised card: it marks a choice, not the current place. */
@@ -160,17 +163,22 @@
 }
 
 /* ---- Knowledge section ------------------------------------------------------ */
+/* Its own group under the nav rows, as in the mockups: a hairline, 12px either side (FEN-163). */
 .kb-section {
+  border-top: 1px solid var(--hairline);
   display: flex;
   flex: 1;
   flex-direction: column;
+  margin-top: 12px;
   min-height: 0;
+  padding-top: 12px;
 }
 
+/* The chevron sits 10px in, on the nav items' icon column (FEN-163). */
 .kb-head {
   align-items: center;
   display: flex;
-  padding: 0 4px 6px;
+  padding: 0 4px;
 }
 
 .kb-head-toggle {
@@ -221,14 +229,14 @@
   margin: 0 -4px;
   min-height: 0;
   overflow: auto;
-  padding: 2px 4px 8px;
+  padding: 0 4px 8px;
 }
 
-/* Home's purpose (FR-35), under the Knowledge heading: muted, like the empty text. */
+/* Home's purpose (FR-35), under the Knowledge heading: muted, like the empty text, both on the "Knowledge" label's column (28px in). */
 .kb-purpose {
   color: var(--muted);
   font-size: var(--type-small-size);
-  margin: -2px 10px 6px calc(10px + var(--spacing-4));
+  margin: 0 10px 6px 28px;
   overflow-wrap: anywhere;
 }
 
@@ -251,13 +259,27 @@
 }
 
 .kb-purpose-failed {
-  margin: 0 10px 6px calc(10px + var(--spacing-4));
+  margin: 0 10px 6px 28px;
 }
 
 .kb-empty {
   color: var(--muted);
   font-size: var(--type-small-size);
-  margin: 4px 10px 4px calc(10px + var(--spacing-4));
+  margin: 4px 10px 4px 28px;
+}
+/* The rail's empty Home (FEN-162): what it is, what to do next, New page for editors. */
+.kb-empty-title,
+.kb-empty-text {
+  margin: 0;
+}
+.kb-empty-title {
+  color: var(--ink);
+}
+.kb-empty-action {
+  align-items: center;
+  display: inline-flex;
+  gap: 4px;
+  margin-left: -4px;
 }
 
 /* ---- tree (components.kb-tree): no row ever gets a fill, pill or ring -------- */
@@ -270,9 +292,11 @@
 }
 
 /*
- * components.kb-tree.indent: one step per level, root rows one step in from the
- * Knowledge header (whose chevron sits --tree-base from the edge). KbTree.tsx
- * places the drop line by the same numbers.
+ * components.kb-tree.indent, as in the mockups (FEN-163): a root folder's
+ * chevron sits on the Knowledge header's chevron (--tree-base from the edge),
+ * so root glyphs sit one step in from the header; each level indents one step.
+ * Rows are 26px, 5px above and below the name. KbTree.tsx places the drop line
+ * by the same numbers.
  */
 .tree-row {
   --indent: var(--spacing-4);
@@ -288,8 +312,8 @@
   align-items: center;
   display: flex;
   gap: 7px;
-  min-height: 28px;
-  padding: 0 4px 0 calc(var(--tree-base) + (var(--depth) + 1) * var(--indent));
+  min-height: 26px;
+  padding: 0 6px 0 calc(var(--tree-base) + var(--depth) * var(--indent));
   position: relative;
 }
 
@@ -298,7 +322,7 @@
   background-image: repeating-linear-gradient(to right, transparent 0 5px, var(--guide) 5px 6px, transparent 6px var(--indent));
   bottom: -1px;
   content: '';
-  left: calc(var(--tree-base) + var(--indent));
+  left: var(--tree-base);
   position: absolute;
   top: -1px;
   width: calc(var(--depth) * var(--indent));
@@ -477,7 +501,7 @@
   font-size: var(--type-small-size);
   gap: 4px 8px;
   margin: 0;
-  padding: 0 4px 4px calc(var(--tree-base) + (var(--depth) + 1) * var(--indent) + 19px);
+  padding: 0 4px 4px calc(var(--tree-base) + var(--depth) * var(--indent) + 19px);
 }
 
 .tree-error,
@@ -757,7 +781,11 @@
 }
 
 
-/* components.ai-banner: an AI-tagged page, in read and edit mode. */
+/*
+ * components.ai-banner (mockups/key-kb-editor.html §1-2): an AI-tagged page, in
+ * read and edit mode. A slim bar edge to edge across the top of the content
+ * box, above the top row; its spark in the accent, its words in accent ink.
+ */
 .ai-banner {
   align-items: center;
   background: linear-gradient(90deg, var(--ai-banner-start), var(--ai-banner-end));
@@ -767,14 +795,21 @@
   display: flex;
   font-size: 12.5px;
   font-weight: 600;
-  gap: var(--spacing-2);
-  margin: 0 0 var(--spacing-3);
+  gap: 9px;
+  margin: 0;
   min-height: 34px;
-  padding: 0 var(--spacing-3);
+  padding: 0 var(--spacing-5);
 }
 
 .ai-banner svg {
+  color: var(--accent);
   flex: none;
+}
+
+/* The phone has no top row: the bar takes the top of the box, over its padding. */
+.frame-phone .ai-banner {
+  margin: calc(var(--spacing-4) * -1) calc(var(--spacing-phone-margin) * -1) var(--spacing-3);
+  padding: 0 var(--spacing-phone-margin);
 }
 
 .save-status {

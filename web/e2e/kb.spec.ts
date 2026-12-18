@@ -122,6 +122,9 @@ test.describe('KB folders and pages', () => {
 
   test('dragging shows a drop line and moves the page; a folder dragged into its own child stays put', async ({ page }) => {
     test.skip(isPhone(page), 'drag is mouse-only; the phone uses Move to…')
+    // Room in the rail for the source, the page and the target at once: the
+    // Knowledge section sits below the nav items under its own rule (FEN-163).
+    await page.setViewportSize({ width: page.viewportSize()!.width, height: 900 })
     const org = await firstOrg(page.request)
     const outer = uniq('DragOuter')
     // One tag for the source and the target, so they sort side by side

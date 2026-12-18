@@ -24,7 +24,7 @@ import { TemplatePicker } from './TemplatePicker'
 import { WorkspaceMenu } from './WorkspaceMenu'
 import { updateTreeUi, useTreeUi } from './treeUi'
 
-/** The floating rail (DESIGN Frame & navigation): left-aligned lockup, org dropdown below it, workspace card, Knowledge with the tree, footer. */
+/** The floating rail (DESIGN Frame & navigation): left-aligned lockup (a link to Today), org dropdown below it, workspace card, Knowledge with the tree, footer. */
 export function KbRail() {
   const { orgId, org, ws } = useKbContext()
   const root = useSession().data?.user?.root
@@ -70,9 +70,10 @@ export function KbRail() {
   return (
     <>
       <div className="rail-head">
-        <span className="brand">
+        {/* The lockup opens Today of this workspace (FEN-167); it looks the same as before. */}
+        <Link className="brand" to="/o/$orgId/w/$wsId/today" params={{ orgId, wsId: ws.id }} aria-label="Today" data-testid="rail-logo" onClick={requestHeadingFocus}>
           <Lockup size={36} />
-        </span>
+        </Link>
         <OrgPill orgId={orgId} name={org.name} />
       </div>
 
@@ -224,7 +225,15 @@ export function KbRail() {
               model.children(model.homeId).length ? (
                 <KbTree model={model} activePageId={pageId} />
               ) : (
-                <p className="kb-empty">Home is empty</p>
+                <div className="kb-empty" data-testid="rail-home-empty">
+                  <p className="kb-empty-title">Home is empty</p>
+                  <p className="kb-empty-text">{canEdit ? 'Add a page or folder with + above.' : 'Pages and folders added to Home show up here.'}</p>
+                  {canEdit && (
+                    <button type="button" className="tree-note-btn kb-empty-action" onClick={newHomePage}>
+                      <PlusIcon size={13} /> New page
+                    </button>
+                  )}
+                </div>
               )
             ) : (
               <p className="kb-empty">Loading…</p>
