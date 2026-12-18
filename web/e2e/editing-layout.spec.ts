@@ -59,6 +59,18 @@ function writes(page: Page) {
 }
 
 const box = async (l: Locator) => (await l.boundingBox())!
+
+/** The colours a screenshot shows at these page points on one row, as [r, g, b]. */
+async function pixels(page: Page, y: number, xs: number[]) {
+  const shot = (await page.screenshot({ clip: { x: 0, y: Math.floor(y), width: page.viewportSize()!.width, height: 1 } })).toString('base64')
+  return page.evaluate(async ({ shot, xs, width }) => {
+    const img = await createImageBitmap(new Blob([Uint8Array.from(atob(shot), (c) => c.charCodeAt(0))], { type: 'image/png' }))
+    const g = new OffscreenCanvas(img.width, img.height).getContext('2d')!
+    g.drawImage(img, 0, 0)
+    return xs.map((x) => [...g.getImageData(Math.floor((x * img.width) / width), 0, 1, 1).data.slice(0, 3)])
+  }, { shot, xs, width: page.viewportSize()!.width })
+}
+const near = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]) <= 3)
 const editorBody = (page: Page) => page.getByTestId('editor')
 const toggle = (page: Page) => page.getByTestId('edit-toggle')
 
@@ -103,11 +115,23 @@ test.describe('content column and panel toggles', () => {
     // FEN-165: the AI banner is not in the column: it spans the content box, flush with its top.
     const [banner, contentBox] = [await box(page.getByTestId('ai-banner')), await box(page.locator('#content'))]
     expect(Math.round(banner.y)).toBe(Math.round(contentBox.y))
-    // Edge to edge, or to the box's scrollbar gutters, which it keeps on both sides (classic scrollbars).
+    // Edge to edge. Where the desktop box keeps a scrollbar gutter on each side (classic scrollbars),
+    // the bar ends at them and the box paints its colours under them, so no gap shows either side.
+    const content = page.locator('#content')
+    const gutter = isPhone(page) ? 0 : await content.evaluate((el: HTMLElement) => (el.offsetWidth - el.clientWidth) / 2)
     const [left, right] = [banner.x - contentBox.x, contentBox.x + contentBox.width - banner.x - banner.width]
-    expect(left).toBeLessThan(18)
-    expect(Math.abs(left - right)).toBeLessThan(2)
+    expect(Math.abs(left - gutter)).toBeLessThan(1)
+    expect(Math.abs(right - gutter)).toBeLessThan(1)
     expect(Math.round(banner.height)).toBe(34)
+    if (gutter >= 1) {
+      const y = banner.y + 24
+      const xs = [contentBox.x + gutter / 2, banner.x + 2]
+      // A real scrollbar may paint over the right gutter; it shows only when the box overflows.
+      if (await content.evaluate((el) => el.scrollHeight <= el.clientHeight)) xs.push(contentBox.x + contentBox.width - gutter / 2, banner.x + banner.width - 2)
+      const [gutterLeft, barLeft, gutterRight, barRight] = await pixels(page, y, xs)
+      expect(near(gutterLeft, barLeft), `left gutter ${gutterLeft} vs bar ${barLeft}`).toBe(true)
+      if (gutterRight) expect(near(gutterRight, barRight), `right gutter ${gutterRight} vs bar ${barRight}`).toBe(true)
+    }
 
     if (isPhone(page)) {
       const shown = await column(blocks)

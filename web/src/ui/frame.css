@@ -194,9 +194,12 @@
 
 /*
  * A screen's slim bar across the top of the box, edge to edge above the row
- * (components.ai-banner). It scrolls away; the row stays.
+ * (components.ai-banner). It scrolls away; the row stays. Its slot is opaque:
+ * where scrollbar gutters keep the bar off the box's edges, the box paints the
+ * bar's colours under them (features/kb/kb.css), and they must not show twice.
  */
 .top-banner {
+  background: var(--box);
   margin: calc(var(--spacing-box-pad-y) * -1) calc(var(--spacing-box-pad-x) * -1) 0;
 }
 

@@ -806,6 +806,30 @@
   flex: none;
 }
 
+/*
+ * The desktop box keeps a scrollbar gutter on each side (ui/frame.css) and the
+ * bar cannot paint into them, so the box paints the bar's wash and rule there
+ * itself, moving up with the page as the bar scrolls away: the bar reads edge
+ * to edge. A real (non-overlay) scrollbar paints over the right gutter.
+ */
+@supports (animation-timeline: scroll()) {
+  .content-box:has(> .top-banner > .ai-banner) {
+    animation: ai-banner-gutters linear both;
+    animation-range: normal 34px;
+    animation-timeline: scroll(self);
+    background:
+      linear-gradient(var(--ai-banner-rule), var(--ai-banner-rule)) 0 33px / 100% 1px no-repeat border-box,
+      linear-gradient(90deg, var(--ai-banner-start), var(--ai-banner-end)) 0 0 / 100% 34px no-repeat border-box,
+      var(--box);
+  }
+}
+
+@keyframes ai-banner-gutters {
+  to {
+    background-position: 0 -1px, 0 -34px;
+  }
+}
+
 /* The phone has no top row: the bar takes the top of the box, over its padding. */
 .frame-phone .ai-banner {
   margin: calc(var(--spacing-4) * -1) calc(var(--spacing-phone-margin) * -1) var(--spacing-3);
