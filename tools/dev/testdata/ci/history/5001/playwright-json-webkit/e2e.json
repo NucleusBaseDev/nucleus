@@ -1,0 +1,60 @@
+{
+  "config": { "rootDir": "/home/runner/work/nucleus/nucleus/web/e2e", "version": "1.65.1" },
+  "suites": [
+    {
+      "title": "comments.spec.ts",
+      "file": "comments.spec.ts",
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "comments",
+          "file": "comments.spec.ts",
+          "line": 4,
+          "specs": [
+            {
+              "title": "adds a comment",
+              "file": "comments.spec.ts",
+              "line": 55,
+              "tests": [
+                {
+                  "projectName": "webkit",
+                  "status": "unexpected",
+                  "results": [
+                    { "status": "failed", "startTime": "2026-12-12T10:15:01.000Z", "duration": 5200, "error": { "message": "Error: expect(locator).toBeVisible() failed" }, "attachments": [] },
+                    { "status": "failed", "startTime": "2026-12-12T10:15:08.000Z", "duration": 5100, "error": { "message": "Error: expect(locator).toBeVisible() failed" }, "attachments": [] }
+                  ]
+                }
+              ]
+            },
+            {
+              "title": "deletes a comment",
+              "file": "comments.spec.ts",
+              "line": 80,
+              "tests": [
+                { "projectName": "webkit", "status": "expected", "results": [{ "status": "passed", "startTime": "2026-12-12T10:15:20.000Z", "duration": 1900, "attachments": [] }] }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "kb.spec.ts",
+      "file": "kb.spec.ts",
+      "line": 0,
+      "specs": [
+        {
+          "title": "drags a page into a folder",
+          "file": "kb.spec.ts",
+          "line": 123,
+          "tests": [
+            { "projectName": "webkit", "status": "expected", "results": [{ "status": "passed", "startTime": "2026-12-12T10:16:00.000Z", "duration": 2400, "attachments": [] }] }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": { "expected": 2, "unexpected": 1, "flaky": 0, "skipped": 0 }
+}

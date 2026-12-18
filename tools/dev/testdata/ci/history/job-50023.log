@@ -1,0 +1,9 @@
+e2e (webkit)	Playwright (webkit)	2026-12-11T17:00:58.1234567Z   1) [webkit] › e2e/comments.spec.ts:55:3 › comments › adds a comment ─────────────────────
+e2e (webkit)	Playwright (webkit)	2026-12-11T17:00:58.1234567Z     Error: expect(locator).toBeVisible() failed
+e2e (webkit)	Playwright (webkit)	2026-12-11T17:00:58.1234567Z     Locator: getByText('First comment')
+e2e (webkit)	Playwright (webkit)	2026-12-11T17:01:30.1234567Z   1 failed
+e2e (webkit)	Playwright (webkit)	2026-12-11T17:01:30.1234567Z     [webkit] › e2e/comments.spec.ts:55:3 › comments › adds a comment ─────────────────────
+e2e (webkit)	Playwright (webkit)	2026-12-11T17:01:30.1234567Z   1 flaky
+e2e (webkit)	Playwright (webkit)	2026-12-11T17:01:30.1234567Z     [webkit] › e2e/kb.spec.ts:123:3 › kb › drags a page into a folder ────────────────────
+e2e (webkit)	Playwright (webkit)	2026-12-11T17:01:30.1234567Z   212 passed (9.4m)
+e2e (webkit)	Playwright (webkit)	2026-12-11T17:01:31.1234567Z ##[error]Process completed with exit code 1.

@@ -117,7 +117,7 @@ func reportParallel(root, me string, claims []claim, staleAfter time.Duration, n
 	}
 	for _, line := range strings.Split(wt, "\n") {
 		path, ok := strings.CutPrefix(line, "worktree ")
-		if ok && !samePath(path, root) && !isDeployBuild(path) {
+		if ok && !samePath(path, root) && !isDeployBuild(path) && !isE2EAtTree(path) {
 			signals = append(signals, "worktree: "+path)
 		}
 	}

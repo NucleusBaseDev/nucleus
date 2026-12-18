@@ -19,15 +19,24 @@ import (
 // --- dev e2e: a subset of the browser tests, same summary as check ---
 
 func cmdE2E(args []string, out io.Writer) error {
-	fs := newFlags("e2e", "e2e [--project P,Q] [--repeat N] [--retries N] [--failed] [--no-wait] [spec[:line] ...]", out)
+	fs := newFlags("e2e", "e2e [--project P,Q] [--repeat N] [--retries N] [--failed] [--no-wait] [--at REF] [spec[:line] ...]", out)
 	projects := fs.String("project", "", "comma-separated Playwright projects (default: all)")
 	repeat := fs.Int("repeat", 0, "run each test N times")
 	retries := fs.Int("retries", 0, "retries for a failing test (0: report every failure)")
 	failed := fs.Bool("failed", false, "rerun only the tests that failed last time")
 	noWait := fs.Bool("no-wait", false, "exit 3 instead of waiting when another full e2e run holds the machine-wide lock")
+	at := fs.String("at", "", "run the specs on another commit (main, origin/main, a sha, HEAD~1) in a temporary worktree")
 	specs, err := parseMixed(fs, args)
 	if err != nil {
 		return helpOK(err)
+	}
+	if *at != "" {
+		switch {
+		case len(specs) == 0:
+			return usageError{"--at needs spec[:line] arguments: whole-suite runs belong to dev check"}
+		case *failed:
+			return usageError{"--at and --failed don't go together: name the specs"}
+		}
 	}
 	root, err := repoRoot()
 	if err != nil {
@@ -49,6 +58,9 @@ func cmdE2E(args []string, out io.Writer) error {
 		pw = append(pw, strings.TrimPrefix(filepath.ToSlash(spec), "web/"))
 	}
 	bin := "bin/" + exe("nucleus", runtime.GOOS)
+	if *at != "" {
+		return e2eAt(root, *at, pw, bin, out)
+	}
 	tasks := map[string][]task{"e2e": {
 		{label: "npm ci (when web/package-lock.json changed)", run: webDeps},
 		{label: bin + " exists", run: needBinary(bin)},
@@ -87,14 +99,22 @@ func needBinary(bin string) func(string, io.Writer) error {
 // --- dev log: one failure's full detail from the last run ---
 
 func cmdLog(args []string, out io.Writer) error {
-	fs := newFlags("log", "log <gate> [--failure N]", out)
+	fs := newFlags("log", "log <gate> [--failure N] [--at]", out)
 	n := fs.Int("failure", 0, "print failure N in full (default: list them)")
+	at := fs.Bool("at", false, "read the last dev e2e --at run's log instead of this checkout's")
 	gates, err := parseMixed(fs, args)
 	if err != nil {
 		return helpOK(err)
 	}
 	if len(gates) != 1 || !slices.Contains(gateNames, gates[0]) {
 		return usageError{"want one gate: " + strings.Join(gateNames, ", ")}
+	}
+	if *at {
+		dir, err := lastAtLogDir()
+		if err != nil {
+			return err
+		}
+		return printFailures(dir, gates[0], *n, out)
 	}
 	root, err := repoRoot()
 	if err != nil {

@@ -1,0 +1,37 @@
+{
+  "config": { "rootDir": "/home/runner/work/nucleus/nucleus/web/e2e", "version": "1.65.1" },
+  "suites": [
+    {
+      "title": "comments.spec.ts",
+      "file": "comments.spec.ts",
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "comments",
+          "file": "comments.spec.ts",
+          "line": 4,
+          "specs": [
+            {
+              "title": "adds a comment",
+              "file": "comments.spec.ts",
+              "line": 55,
+              "tests": [
+                {
+                  "projectName": "webkit",
+                  "status": "flaky",
+                  "results": [
+                    { "status": "failed", "startTime": "2026-12-11T09:20:01.000Z", "duration": 5200, "error": { "message": "Error: expect(locator).toBeVisible() failed" }, "attachments": [] },
+                    { "status": "passed", "startTime": "2026-12-11T09:20:08.000Z", "duration": 1700, "attachments": [] }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": { "expected": 0, "unexpected": 0, "flaky": 1, "skipped": 0 }
+}

@@ -182,7 +182,7 @@ func ship(root string, o shipOptions, check func() error, out io.Writer) error {
 		return fmt.Errorf("%w: detached HEAD; check out a branch", errStopped)
 	}
 	if !o.pr && branch != "main" {
-		return fmt.Errorf("%w: on branch %s; ship to main from main, or use --pr", errStopped, branch)
+		return fmt.Errorf("%w: on branch %s; for parallel work ship with --pr (then dev merge and dev worktree done), or, working alone, ship from the main checkout on main; never push to main with raw git", errStopped, branch)
 	}
 	if o.pr && branch == "main" {
 		return fmt.Errorf("%w: --pr needs a feature branch, not main", errStopped)

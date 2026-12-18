@@ -45,7 +45,10 @@ func cmdCI(args []string, out io.Writer) error {
 	if len(args) > 0 && (args[0] == "log" || args[0] == "trace") {
 		return cmdCIFailure(args[0], args[1:], out)
 	}
-	fs := newFlags("ci", "ci [--wait] [--rerun-failed] [--timeout 45m] | ci log [--run ID] [--failure N] | ci trace --failure N [--run ID]", out)
+	if len(args) > 0 && args[0] == "history" {
+		return cmdCIHistory(args[1:], out)
+	}
+	fs := newFlags("ci", "ci [--wait] [--rerun-failed] [--timeout 45m] | ci log [--run ID] [--failure N] | ci trace --failure N [--run ID] | ci history <spec[:line] | title> [--branch main] [--runs 10]", out)
 	wait := fs.Bool("wait", false, "wait until the run finishes")
 	rerun := fs.Bool("rerun-failed", false, "rerun the failed jobs (then wait, with --wait)")
 	timeout := fs.Duration("timeout", 45*time.Minute, "how long --wait waits")

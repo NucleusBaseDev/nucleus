@@ -301,6 +301,9 @@ type checkOptions struct {
 	tail    int
 	verbose bool
 	logDir  string
+	// logFlag is what `dev log <gate>` needs to read logDir (" --at" for
+	// dev e2e --at); the failure hints include it.
+	logFlag string
 	// lockDir holds the gate-run files and the e2e lock (gaterun.go); empty:
 	// neither. command names this run there; noWait stops instead of
 	// waiting for the lock.
@@ -503,7 +506,7 @@ func runCheck(root string, tasks map[string][]task, o checkOptions, out io.Write
 			}
 			continue
 		}
-		writeFailures(out, gate, res.failures)
+		writeFailures(out, gate+o.logFlag, res.failures)
 	}
 	for _, w := range warnings {
 		fmt.Fprintln(out, "WARN "+w)

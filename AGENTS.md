@@ -83,8 +83,11 @@ committed settings and template.
   only with the owner's consent, and say so in the issue's Outcome. Report
   results exactly as they are. Concurrent runs need separate worktrees to isolate
   test data and results.
-- **Git**: push to `main` when working alone; use a branch and a pull request
-  when `dev parallel` reports other agents. Never force-push `main`.
+- **Git**: ship to `main` with `dev ship` from the main checkout when working
+  alone. When `dev parallel` reports other agents, start with
+  `dev worktree new <branch>`, ship with `dev ship --pr`, merge with
+  `dev merge`, and end with `dev worktree done`. Never push to `main` with
+  raw git, and never force-push `main`.
 - **Out-of-batch findings**: file them as new issues with `nucleus-issue`
   (Backlog). Don't fix them silently.
 - **Process corrections**: when the owner corrects how you work, or you find a

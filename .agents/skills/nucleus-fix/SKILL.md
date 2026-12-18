@@ -93,9 +93,13 @@ Record the answers in each issue's Agent notes with `issue_update_section`
    - `parallel: no` → solo mode: work on `main`.
    - `note: merged branch` or `note: stale branch` lines don't count; tell
      the owner they can delete those branches.
-   - `parallel: yes` → parallel mode: create a branch (`<key>-<short-name>`,
-     in its own worktree if another agent shares this checkout) and ship with
-     `--pr`.
+   - `parallel: yes` → parallel mode:
+     `scripts/dev.sh worktree new <key>-<short-name> --agent <claude|codex>`
+     makes `../nucleus-<key>-<short-name>` on a new branch from
+     `origin/main` and prints its claimant; work, check and ship there with
+     `--pr` (update **Claimed by** to that claimant). Never make worktrees
+     or branches with raw git, and never push to `main` with raw git.
+     `dev worktree list` shows each worktree's state and pull request.
 
 ## 5. Build
 
@@ -186,6 +190,17 @@ Always:
      and the gate still fails after the fix plan from `nucleus-triage` was
      applied. Put triage's findings in the brief. Timeouts and flaky tests
      never escalate: file or update them as flaky (below).
+   - **Is a failing or flaky e2e test the batch's?** Before fixing or filing
+     it, ask main. `scripts/dev.sh ci history web/e2e/<spec>:<line>` shows
+     the test in main's last 10 CI runs per project (`passed`, `flaky`,
+     `failed`, `not run`) with `summary: failed F of N runs, flaky K`, and
+     `scripts/dev.sh e2e --at origin/main web/e2e/<spec>:<line> --project <p>
+     --repeat 5` runs it on `origin/main` in a temporary worktree beside your
+     checkout (it leaves your build and `test-results/` alone). It fails on
+     main too, or main's history shows it failing or flaky: not the batch's,
+     so file or update it (below) and don't fix it in the batch. It passes
+     there and fails only with the batch: the batch's, so fix it. Never
+     compare with `git stash`, raw `gh` or a hand-made worktree.
    - Fix and rerun until every gate passes. A fix after a gate failure isn't
      reviewed again, unless it is a larger change by step 5's table.
    - `WARN e2e: the machine was loaded …` means failures marked
@@ -195,7 +210,9 @@ Always:
      flaky test, find its open issue (label `flaky`, BEN or FEN) or file one
      with `nucleus-issue` (label `flaky`), add a line to its Agent notes
      (`Seen <YYYY-MM-DD> in <keys or commit>, <gate>`), and mention it in
-     Outcome. The WARN line (and `dev log e2e`) gives the `evidence:` folder
+     Outcome. A new flaky test may be the batch's: check it with
+     `ci history` and `e2e --at` (above) first, and quote the history's
+     summary line in the issue. The WARN line (and `dev log e2e`) gives the `evidence:` folder
      kept outside the checkout: quote the error from its `error.txt` in the
      issue and give the folder's path, so the trace and screenshots can be
      read later. Kept 14 days.
@@ -229,7 +246,7 @@ Always:
    | 0 | Shipped, CI green | Close (step 8) |
    | 1 | A gate failed after the rebase; the commit is kept, nothing pushed | Fix, `git add -A && git commit --amend --no-edit` (one commit per batch), then `dev ship --wait` |
    | 3 | Stopped, nothing changed: rebase conflict, dirty tree or bad message | Ask the owner for a conflict; fix the message |
-   | 4 | CI failed on the pushed commit | Read the failures it lists with `scripts/dev.sh ci log --failure N` and, for an e2e test, `ci trace --failure N` (the failing step's log); never raw `gh`. Fix in a follow-up commit, as part of this batch (`nucleus-triage` if the cause isn't clear), and `dev ship -m` again |
+   | 4 | CI failed on the pushed commit | Read the failures it lists with `scripts/dev.sh ci log --failure N` and, for an e2e test, `ci trace --failure N` (the failing step's log), and `ci history <spec:line>` to see whether `main` fails it too; never raw `gh`. Fix in a follow-up commit, as part of this batch (`nucleus-triage` if the cause isn't clear), and `dev ship -m` again |
    | 5 | A CI job still stuck after the rerun | Tell the owner |
    | 1, "pushed, but CI could not be waited for" | Already pushed (a timeout, no run found, API errors) | `scripts/dev.sh ci --wait`; never ship again |
 
@@ -246,7 +263,12 @@ Always:
    fast-forwards it to `origin/main` when the checkout is clean and `main`
    can fast-forward. Test the combined code before the next merge. Each agent
    rebases its own listed branch (`dev ship --pr` again). Leave the issues
-   in **Review** until their pull request is merged.
+   in **Review** until their pull request is merged. After the merge, run
+   `scripts/dev.sh worktree done <branch> --me "<claimant>" --claims <file>`
+   from the main checkout: it removes the worktree and the branch here and on
+   `origin`. Exit 3 means it is dirty, not merged, the main checkout, or in
+   another agent's claim: fix the reason or ask the owner; never delete it
+   with raw git.
 
 ## 8. Close
 

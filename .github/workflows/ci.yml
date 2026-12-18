@@ -153,12 +153,13 @@ jobs:
 
       # The JSON report on its own, small (AIO-18): dev ci lists the failing
       # tests from it without downloading the traces; dev ci trace fetches
-      # the report above.
+      # the report above. It is kept for green runs too, so dev ci history
+      # sees tests that passed only on retry (AIO-27).
       - name: Upload Playwright JSON report
-        if: failure()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: playwright-json-${{ matrix.engine }}
           path: test-results/e2e.json
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 14

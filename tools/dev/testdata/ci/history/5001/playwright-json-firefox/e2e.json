@@ -1,0 +1,30 @@
+{
+  "config": { "rootDir": "/home/runner/work/nucleus/nucleus/web/e2e", "version": "1.65.1" },
+  "suites": [
+    {
+      "title": "comments.spec.ts",
+      "file": "comments.spec.ts",
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "comments",
+          "file": "comments.spec.ts",
+          "line": 4,
+          "specs": [
+            {
+              "title": "adds a comment",
+              "file": "comments.spec.ts",
+              "line": 55,
+              "tests": [
+                { "projectName": "firefox", "status": "expected", "results": [{ "status": "passed", "startTime": "2026-12-12T10:11:01.000Z", "duration": 2100, "attachments": [] }] }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": { "expected": 1, "unexpected": 0, "flaky": 0, "skipped": 0 }
+}
