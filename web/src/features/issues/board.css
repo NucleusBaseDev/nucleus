@@ -1,9 +1,5 @@
 /* Board, filter / sort / group bar (DESIGN Board & list; mockups/key-board.html §1–3). Tokens only. */
 
-.project[data-mode='board'] {
-  max-width: none;
-}
-
 /* ---- filter / sort / group ----------------------------------------------------- */
 .filter-bar {
   align-items: center;
@@ -349,37 +345,10 @@
 }
 
 .board-empty {
-  align-items: center;
-  border: 1.5px dashed var(--hairline-strong);
-  border-radius: var(--rounded-board-card);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 4px 2px;
-  padding: 26px 14px 24px;
+  color: var(--faint);
+  font-size: 13px;
+  margin: 28px 2px;
   text-align: center;
-}
-
-.board-empty b {
-  color: var(--ink);
-  font-size: 13.5px;
-}
-
-.board-empty span:not(.board-empty-tile) {
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.5;
-}
-
-.board-empty-tile {
-  background: var(--accent-soft);
-  border-radius: 12px;
-  color: var(--accent);
-  display: grid;
-  height: 36px;
-  margin-bottom: 6px;
-  place-items: center;
-  width: 36px;
 }
 
 .board-done-foot {

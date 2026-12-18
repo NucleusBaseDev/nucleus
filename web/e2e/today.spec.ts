@@ -1,7 +1,7 @@
 import { activate } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
-import { cmd, firstOrg } from './kb-helpers.ts'
+import { cmd, firstOrg, isPhone } from './kb-helpers.ts'
 
 const password = 'member password 1234'
 
@@ -37,6 +37,17 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
   await member.getByLabel('Password', { exact: true }).fill(password)
   await activate(member.getByRole('button', { name: 'Sign in to Nucleus' }))
   await expect(member).toHaveURL(new RegExp(destination + '$'), { timeout: 15_000 })
+  // FEN-173: the whole watermark sits inside the content box, behind content, without pointer events.
+  if (!isPhone(member)) {
+    const mark = member.locator('.today-watermark')
+    await expect(mark).toBeVisible()
+    const m = (await mark.boundingBox())!
+    const box = (await member.locator('.content-box').boundingBox())!
+    expect(m.x).toBeGreaterThanOrEqual(box.x)
+    expect(m.x + m.width).toBeLessThanOrEqual(box.x + box.width)
+    expect(m.y + m.height).toBeLessThanOrEqual(box.y + box.height)
+    await expect(mark).toHaveCSS('pointer-events', 'none')
+  }
   const response = await member.request.get(`${base}/api/v1/o/${orgId}/today?workspaceId=${org.wsId}`)
   const date = ((await response.json()) as { today: string }).today
   const yesterday = new Date(`${date}T00:00:00Z`); yesterday.setUTCDate(yesterday.getUTCDate() - 1)

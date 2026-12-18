@@ -5,7 +5,7 @@ import { PRIORITY_NAME } from '../../data/client'
 import type { IssueRow, ProjectRow } from '../../data/issues'
 import { useIssues } from '../../data/issuesHooks'
 import type { GroupField, ListGroup, ViewSearch } from '../../data/issueView'
-import { CheckIcon, MoreIcon, TrackIcon } from '../../ui/icons'
+import { CheckIcon, MoreIcon } from '../../ui/icons'
 import { PriorityIcon } from '../../ui/PriorityIcon'
 import { useIsPhone } from '../../ui/useIsPhone'
 import { useKbContext } from '../kb/context'
@@ -343,13 +343,9 @@ export function BoardView({ project, groups, field, canEdit, countOf, errors, on
 function EmptyColumn({ group }: { group: ListGroup }) {
   const review = group.status?.name.toLowerCase() === 'review'
   return (
-    <div className="board-empty" data-testid="board-empty">
-      <span className="board-empty-tile" aria-hidden="true">
-        <TrackIcon size={16} />
-      </span>
-      <b>{review ? 'Nothing waiting on review' : `Nothing in ${group.name}`}</b>
-      {review && <span>When something is ready for a second look, it shows up here.</span>}
-    </div>
+    <p className="board-empty" data-testid="board-empty">
+      {review ? 'Nothing waiting on review' : `Nothing in ${group.name}`}
+    </p>
   )
 }
 
