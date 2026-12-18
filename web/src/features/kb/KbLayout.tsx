@@ -44,7 +44,7 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
   const pageWs = usePageMeta(orgId, pageId)?.workspaceId
   // Or the workspace of the open project (its list or one of its issues).
   const prefix = useCurrentPrefix()
-  const { projects } = useOrgProjects(orgId, org.data?.workspaces ?? NO_WORKSPACES)
+  const { projects, pending: projectsPending } = useOrgProjects(orgId, org.data?.workspaces ?? NO_WORKSPACES)
   const openedProject = prefix ? projects.find((p) => p.keyPrefix === prefix) : undefined
   useEffect(() => {
     if (openedProject) rememberProject(orgId, openedProject.workspaceId, openedProject.id)
@@ -58,7 +58,9 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
   useIssueAnnouncements(orgId)
   const ctx = useMemo(() => (org.data && ws ? { orgId, org: org.data, ws } : null), [orgId, org.data, ws])
 
-  if (org.isPending) return <BrandedLoader />
+  // A project route cannot use the first workspace while its project lookup
+  // is pending: navigation would otherwise remember the wrong workspace.
+  if (org.isPending || (prefix && !openedProject && projectsPending)) return <BrandedLoader />
   if ((pathname.endsWith('/today') || pathname.endsWith('/trash')) && routeWs && !org.data?.workspaces.some((w) => w.id === routeWs)) {
     return <div className="kb-state" data-testid="route">Not found or no access.</div>
   }

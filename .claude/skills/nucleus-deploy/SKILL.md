@@ -55,8 +55,9 @@ anything on the VM.
    if the write returns a warning. The `[KEY]` mentions link the issues.
 2. For each issue in Features, Fixes or Tasks, append
    `Deployed <version> on YYYY-MM-DD` to Outcome with `issue_read_section`
-   and `issue_update_section`. Move it to **Deployed** once that status
-   exists (AIO-6). Process (AIO) issues retain their ship dates.
+   and `issue_update_section`. Set BEN and FEN issues to **Deployed**
+   with `issue_set_status` after the healthy deploy. AIO process issues
+   stay **Done** and retain their ship dates.
 
 ## 4. Report
 

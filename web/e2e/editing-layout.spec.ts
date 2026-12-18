@@ -803,6 +803,9 @@ test.describe('read and edit mode', () => {
   })
 
   test('an issue reopened after a change elsewhere shows it, and a tick keeps it', async ({ page }) => {
+    // Exercise the stale by-key read independently of live event delivery.
+    // The live-update tests cover changes arriving while an editor is open.
+    await page.addInitScript(() => Object.defineProperty(globalThis, 'EventSource', { value: undefined }))
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Reopen')
     const issue = await createIssue(page.request, org, p, 'Reopened later', doc(task('mine')))
@@ -819,7 +822,9 @@ test.describe('read and edit mode', () => {
       content: withIds(doc(para('added elsewhere'), task('mine'))),
     })
     await page.clock.fastForward(31_000)
+    const refreshed = page.waitForResponse((r) => r.url().endsWith(`/api/v1/o/${org.orgId}/issue/${issue.key}`) && r.ok())
     await link.click()
+    await refreshed
     await expect(editorBody(page)).toContainText('added elsewhere')
     await editorBody(page).getByRole('checkbox').click()
     await expect.poll(async () => JSON.stringify((await readIssue(page.request, org, issue.key)).description)).toContain('"checked":true')

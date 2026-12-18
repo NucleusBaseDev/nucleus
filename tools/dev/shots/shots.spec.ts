@@ -34,8 +34,32 @@ test('design shots', async ({ page, browser, baseURL }) => {
     ['Polish the icon', 'low', 'Task'],
     ['Unranked idea', 'none', 'Task'],
   ]
-  for (const [title, priority, type] of seeds) {
-    await cmd(page.request, 'issues.CreateIssue', { orgId: org.orgId, issueId: uuidv7(), projectId: project.id, title, priority, type })
+  // Today shows assigned issues due today or overdue, using the server's date.
+  let todayPage: Page | undefined
+  let todayUserId: string | undefined
+  let date: string | undefined
+  if (opts.screens.includes('today')) {
+    const username = `today-${key.toLowerCase()}`
+    const member = await cmd<{ id: string }>(page.request, 'org.CreateUser', { userId: uuidv7(), username, password: PASSWORD })
+    todayUserId = member.id
+    await cmd(page.request, 'org.GrantRole', { orgId: org.orgId, userId: member.id, resourceKind: 'workspace', resourceId: org.wsId, role: 'editor' })
+    const context = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } })
+    todayPage = await context.newPage()
+    const signIn = await todayPage.request.post('/api/v1/cmd/org.SignIn', { data: { commandId: uuidv7(), payload: { username, password: PASSWORD } } })
+    if (!signIn.ok()) throw new Error(`Today sign-in: ${signIn.status()}`)
+    const response = await todayPage.request.get(`/api/v1/o/${org.orgId}/today?workspaceId=${org.wsId}`)
+    if (!response.ok()) throw new Error(`Today date: ${response.status()}`)
+    date = ((await response.json()) as { today: string }).today
+  }
+  for (const [index, [title, priority, type]] of seeds.entries()) {
+    const issueId = uuidv7()
+    await cmd(page.request, 'issues.CreateIssue', { orgId: org.orgId, issueId, projectId: project.id, title, priority, type })
+    if (date && todayUserId && index < 3) {
+      const due = new Date(`${date}T00:00:00Z`)
+      if (index === 0) due.setUTCDate(due.getUTCDate() - 1)
+      await cmd(page.request, 'issues.SetAssignee', { orgId: org.orgId, issueId, assigneeId: todayUserId })
+      await cmd(page.request, 'issues.SetDueDate', { orgId: org.orgId, issueId, dueDate: due.toISOString().slice(0, 10) })
+    }
   }
   for (const [name, color] of [['Design', 'violet'], ['Backend', 'sky'], ['Blocked', 'red']]) {
     await cmd(page.request, 'issues.CreateLabel', { orgId: org.orgId, projectId: project.id, labelId: uuidv7(), name, color })
@@ -79,6 +103,7 @@ test('design shots', async ({ page, browser, baseURL }) => {
   }
   const routes: Record<string, string> = {
     home: `/o/${org.orgId}`,
+    today: `/o/${org.orgId}/w/${org.wsId}/today`,
     list: `/o/${org.orgId}/p/${key}`,
     // The same project as a board (the switch is remembered, so set it below).
     board: `/o/${org.orgId}/p/${key}`,
@@ -111,6 +136,7 @@ test('design shots', async ({ page, browser, baseURL }) => {
   const shoot = async (p: Page, screen: string, name: string) => {
     // The live-events connection stays open while the organization is loaded.
     await p.goto(routes[screen], { waitUntil: 'load' })
+    if (screen === 'today') await p.getByTestId('today-row').filter({ hasText: seeds[0][0] }).waitFor()
     if (screen === 'audit') await p.getByRole('list', { name: 'Audit events' }).waitFor()
     if (screen === 'backup') {
       await p.getByRole('tab', { name: 'Backup' }).click()
@@ -140,11 +166,11 @@ test('design shots', async ({ page, browser, baseURL }) => {
     console.log(`SHOT ${path}`)
   }
   for (const viewport of opts.viewports) {
-    for (const p of [page, admin]) await p?.setViewportSize(sizes[viewport])
+    for (const p of [page, admin, todayPage]) await p?.setViewportSize(sizes[viewport])
     for (const theme of opts.themes) {
-      for (const p of [page, admin]) await p?.emulateMedia({ colorScheme: theme })
+      for (const p of [page, admin, todayPage]) await p?.emulateMedia({ colorScheme: theme })
       for (const screen of opts.screens) {
-        await shoot(page, screen, `${viewport}-${theme}-${screen}`)
+        await shoot(screen === 'today' && todayPage ? todayPage : page, screen, `${viewport}-${theme}-${screen}`)
         if (admin && asAdmin.has(screen)) await shoot(admin, screen, `${viewport}-${theme}-${screen}-admin`)
       }
     }
