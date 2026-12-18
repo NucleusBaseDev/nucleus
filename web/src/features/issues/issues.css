@@ -1465,9 +1465,26 @@ a.sub-issue-link:hover {
   border-color: var(--focus-ring);
 }
 
-.composer-field .nucleus-prose {
+.composer-field .nucleus-editor-content {
   font-size: 14px;
+  line-height: 24px;
+  /* Include the editor's left block-handle gutter inside the scroller. */
+  margin-inline-start: -36px;
+  max-height: min(240px, 40dvh);
+  overflow-y: auto;
+  padding-inline-start: 36px;
+}
+
+.composer-field .nucleus-editor .nucleus-prose {
+  font-size: inherit;
+  line-height: inherit;
   min-height: 24px;
+  padding-bottom: 0;
+}
+
+.composer-field .nucleus-editor .nucleus-prose > p,
+.composer-field .nucleus-editor .nucleus-prose > :last-child {
+  margin-bottom: 0;
 }
 
 .composer-actions {

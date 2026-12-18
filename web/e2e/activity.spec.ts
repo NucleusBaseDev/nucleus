@@ -50,7 +50,20 @@ test('the feed lists, filters, opens and reverts', async ({ page }) => {
 
   // Only the restore wrote a version, so only it offers Revert.
   await expect(mine.nth(1).getByTestId('activity-revert')).toHaveCount(0)
-  await activate(mine.nth(0).getByTestId('activity-revert'))
+  const revert = mine.nth(0).getByRole('link', { name: 'Revert…' })
+  await expect(revert).toBeVisible()
+  await expect(revert).toHaveCSS('width', '32px')
+  if (!test.info().project.use.hasTouch) {
+    await revert.focus()
+    await expect(page.getByTestId('activity-revert-tooltip')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('activity-revert-tooltip')).toBeHidden()
+    await expect(revert).toBeFocused()
+    await mine.nth(0).getByTestId('activity-open').focus()
+    await revert.hover()
+    await expect(page.getByTestId('activity-revert-tooltip')).toBeVisible()
+  }
+  await activate(revert)
   await expect(page).toHaveURL(new RegExp(`/page/${pid}\\?version=`))
   await expect(page.getByTestId('history-panel')).toBeVisible()
   await expect(page.getByTestId('version-preview')).toBeVisible()
