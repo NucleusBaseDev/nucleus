@@ -99,8 +99,27 @@ test('organization-wide Search keeps the phone tabs in the originating workspace
   const projectId = uuidv7()
   const keyPrefix = 'M' + projectId.slice(-5).toUpperCase()
   await cmd(page.request, 'issues.CreateProject', { orgId, workspaceId, projectId, name: uniq('Mobile search'), keyPrefix })
+  // Hold the project lookup, proving the navigation cannot capture the
+  // fallback workspace before the originating project is known.
+  let release!: () => void
+  const held = new Promise<void>((resolve) => { release = resolve })
+  let arrived!: () => void
+  const requested = new Promise<void>((resolve) => { arrived = resolve })
+  await page.route(`**/api/v1/o/${orgId}/w/${workspaceId}/projects*`, async (route) => {
+    arrived()
+    await held
+    await route.continue()
+  })
   await page.goto(`/o/${orgId}/p/${keyPrefix}`)
+  await requested
   const tabs = page.getByRole('navigation', { name: 'Main' })
+  try {
+    await expect(page.getByTestId('branded-loader')).toBeVisible()
+    await expect(tabs).toHaveCount(0)
+  } finally {
+    release()
+  }
+  await expect(tabs.getByRole('link', { name: 'Today' })).toHaveAttribute('href', `/o/${orgId}/w/${workspaceId}/today`)
   await activate(tabs.getByRole('link', { name: 'Search' }))
   await expect(page.getByTestId('search-filter-ws')).toContainText('Any workspace')
   await page.getByRole('searchbox').fill('Phone')

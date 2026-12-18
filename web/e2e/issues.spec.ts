@@ -286,12 +286,19 @@ test.describe('basic issues', () => {
 
     // Status change from the row menu: moves at once, celebrates, announces.
     await activate(rowOf(page, 'Fix login').getByTestId('status-button'))
+    // Pause the browser clock so a busy runner cannot miss the 700 ms pulse.
+    await page.clock.install()
+    await page.clock.pauseAt(new Date(Date.now() + 60_000))
     await activate(page.getByRole('menuitemradio', { name: 'Done' }))
     const done = rowOf(page, 'Fix login')
     await expect(done).toHaveAttribute('data-category', 'done')
     await expect(done.getByTestId('status-button')).toHaveAttribute('data-celebrate', '')
+    // The live region publishes the announcement on the next animation frame.
+    await page.clock.runFor(32)
     await expect(page.getByTestId('announcer')).toHaveText('Done')
-    await expect(done.getByTestId('status-button')).not.toHaveAttribute('data-celebrate', '', { timeout: 3000 })
+    await page.clock.runFor(700)
+    await expect(done.getByTestId('status-button')).not.toHaveAttribute('data-celebrate', '')
+    await page.clock.resume()
     await expect(page.getByTestId('issue-list').getByRole('heading', { level: 2 })).toHaveText(['Backlog0', 'Todo2', 'In progress0', 'Review0', 'Done1'])
 
     // Stored on the server.
