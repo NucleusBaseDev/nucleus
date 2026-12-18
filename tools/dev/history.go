@@ -83,7 +83,7 @@ func parseTarget(s string) testTarget {
 
 // normSpec is a spec path relative to the test folder (web/e2e).
 func normSpec(p string) string {
-	p = strings.TrimPrefix(filepath.ToSlash(p), "./")
+	p = strings.TrimPrefix(strings.ReplaceAll(filepath.ToSlash(p), `\`, "/"), "./")
 	p = strings.TrimPrefix(p, "web/")
 	return strings.TrimPrefix(p, "e2e/")
 }
