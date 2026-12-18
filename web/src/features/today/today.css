@@ -1,5 +1,5 @@
 .today { position: relative; isolation: isolate; max-width: 960px; margin: 0 auto; padding: 44px 0; }
-.today-watermark { position: fixed; z-index: -1; right: -14px; bottom: -36px; font-size: 156px; font-weight: 900; letter-spacing: -.045em; color: var(--watermark); opacity: .07; pointer-events: none; }
+.today-watermark { position: fixed; z-index: -1; right: calc(var(--spacing-frame-margin) + 24px); bottom: calc(var(--spacing-frame-margin) + 12px); font-size: min(156px, calc((100vw - 360px) / 4.7)); line-height: 1; font-weight: 900; letter-spacing: -.045em; color: var(--watermark); opacity: .07; pointer-events: none; }
 .today-head { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 28px; }
 .today-head-actions { display: flex; align-items: center; gap: 12px; }
 .today h1 { margin: 0; font-size: 52px; letter-spacing: -.035em; }

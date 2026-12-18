@@ -76,8 +76,26 @@ test('drag and move cards between columns; they stay after reload', async ({ pag
   const api = async (key: string) => (await (await page.request.get(`${base}/api/v1/o/${orgId}/issue/${key}`)).json()).issue
 
   await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
+  const toolbar = page.locator('.filter-bar').first()
+  await expect(toolbar).toBeVisible()
+  const listBox = await toolbar.boundingBox()
   await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
   await expect(page.getByTestId('board')).toBeVisible()
+  // FEN-174: the toolbar keeps its width and place between List and Board.
+  const boardBox = await toolbar.boundingBox()
+  expect(boardBox!.width).toBe(listBox!.width)
+  expect(boardBox!.x).toBe(listBox!.x)
+  expect(boardBox!.height).toBe(listBox!.height)
+  const contentBox = await page.locator('.content-box').boundingBox()
+  await page.getByTestId('view-switch').getByRole('radio', { name: 'List' }).click()
+  await expect(page.getByTestId('issue-list')).toBeVisible()
+  const listContent = await page.locator('.content-box').boundingBox()
+  expect(listContent!.width).toBe(contentBox!.width)
+  expect(listContent!.height).toBe(contentBox!.height)
+  await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  await expect(page.getByTestId('board')).toBeVisible()
+  // FEN-169: an empty column is one faint line, no tile or dashed box.
+  await expect(column(page, 'Review').locator('.board-empty-tile')).toHaveCount(0)
   // Every status is a column, in list order, with counts; an empty one stays.
   await expect(page.getByTestId('board-column').locator('.board-column-name')).toHaveText(['Backlog', 'Todo', 'In progress', 'Review', 'Done'])
   await expect(column(page, 'Todo').locator('.board-column-count')).toHaveText('2')
