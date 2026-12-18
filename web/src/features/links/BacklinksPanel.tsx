@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { IssueSummaryJSON, PageSummaryJSON } from '../../data/client'
 import { sortByLinked, type SortOrder } from '../../data/links'
 import { useBacklinks } from '../../data/linksHooks'
@@ -9,6 +9,33 @@ import { LinkGlyph } from './LinkGlyph'
 import './links.css'
 
 type Card = { kind: 'issue'; id: string; linkedAt: string; issue: IssueSummaryJSON } | { kind: 'page'; id: string; linkedAt: string; page: PageSummaryJSON }
+
+type Kind = 'all' | Card['kind']
+
+function KindFilter({ label, items, value, onChange }: {
+  label: string
+  items: { kind: Card['kind'] }[]
+  value: Kind
+  onChange: (kind: Kind) => void
+}) {
+  const name = useId()
+  const issues = items.filter((item) => item.kind === 'issue').length
+  const choices = [
+    { kind: 'all', label: 'All', count: items.length },
+    { kind: 'issue', label: 'Issues', count: issues },
+    { kind: 'page', label: 'Pages', count: items.length - issues },
+  ] as const
+  return (
+    <div className="links-kind" role="radiogroup" aria-label={label}>
+      {choices.map((choice) => (
+        <label key={choice.kind}>
+          <input type="radio" name={name} value={choice.kind} checked={value === choice.kind} onChange={() => onChange(choice.kind)} />
+          <span>{choice.label} {choice.count}</span>
+        </label>
+      ))}
+    </div>
+  )
+}
 
 /**
  * The page's Backlinks panel (DESIGN Backlinks panel; EXPERIENCE Backlinks
@@ -20,6 +47,17 @@ type Card = { kind: 'issue'; id: string; linkedAt: string; issue: IssueSummaryJS
 export function BacklinksPanel({ orgId, pageId, enabled = true }: { orgId: string; pageId: string; enabled?: boolean }) {
   const q = useBacklinks(orgId, pageId, enabled)
   const [order, setOrder] = useState<SortOrder>('newest')
+  return <LinkLists key={pageId} orgId={orgId} q={q} order={order} setOrder={setOrder} />
+}
+
+function LinkLists({ orgId, q, order, setOrder }: {
+  orgId: string
+  q: ReturnType<typeof useBacklinks>
+  order: SortOrder
+  setOrder: (order: SortOrder) => void
+}) {
+  const [incoming, setIncoming] = useState<Kind>('all')
+  const [outgoing, setOutgoing] = useState<Kind>('all')
   const data = q.data
   const cards: Card[] = data
     ? sortByLinked<Card>(
@@ -31,13 +69,15 @@ export function BacklinksPanel({ orgId, pageId, enabled = true }: { orgId: strin
       )
     : []
   const out = data?.linksOut ?? []
+  const visibleCards = cards.filter((card) => incoming === 'all' || card.kind === incoming)
+  const visibleOut = out.filter((link) => outgoing === 'all' || link.kind === outgoing)
 
   return (
     <aside className="backlinks" aria-labelledby="backlinks-label" data-testid="backlinks">
       <div className="backlinks-head">
         <h2 className="backlinks-label" id="backlinks-label">
           <LinkGlyph />
-          Backlinks <b data-testid="backlinks-count">{data ? cards.length : ''}</b>
+          Backlinks <b data-testid="backlinks-count">{data ? visibleCards.length : ''}</b>
         </h2>
         {cards.length > 1 && (
           <div className="backlinks-sort" role="group" aria-label="Sort backlinks by link date">
@@ -56,10 +96,12 @@ export function BacklinksPanel({ orgId, pageId, enabled = true }: { orgId: strin
           Showing first 1,000
         </p>
       )}
+      {data && <KindFilter label="Filter backlinks" items={cards} value={incoming} onChange={setIncoming} />}
       {data && cards.length === 0 && <p className="backlinks-note">No backlinks yet. Issues and pages that link here show up here.</p>}
-      {cards.length > 0 && (
+      {cards.length > 0 && visibleCards.length === 0 && <p className="backlinks-note">No matching backlinks.</p>}
+      {visibleCards.length > 0 && (
         <ul className="backlinks-list" data-testid="backlinks-list">
-          {cards.map((c) => (
+          {visibleCards.map((c) => (
             <li key={`${c.kind}:${c.id}`}>{c.kind === 'issue' ? <IssueCard orgId={orgId} issue={c.issue} /> : <PageCard orgId={orgId} page={c.page} />}</li>
           ))}
         </ul>
@@ -69,10 +111,12 @@ export function BacklinksPanel({ orgId, pageId, enabled = true }: { orgId: strin
         <>
           <h2 className="backlinks-label backlinks-out-label" id="links-out-label">
             <PageIcon size={14} />
-            Links out <b>{out.length}</b>
+            Links out <b>{visibleOut.length}</b>
           </h2>
+          <KindFilter label="Filter links out" items={out} value={outgoing} onChange={setOutgoing} />
+          {visibleOut.length === 0 && <p className="backlinks-note">No matching links out.</p>}
           <ul className="links-out" aria-labelledby="links-out-label" data-testid="links-out">
-            {out.map((o) =>
+            {visibleOut.map((o) =>
               o.issue ? (
                 <li key={`i:${o.issue.id}`}>
                   <OutIssue orgId={orgId} issue={o.issue} />

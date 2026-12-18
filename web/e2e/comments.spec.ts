@@ -82,8 +82,26 @@ test('comments and activity on an issue', async ({ page, browser, freshRoot }) =
   await expect(agent).toContainText('Agent')
   await expect(agent.locator('strong')).toHaveText('logs')
 
-  // ⌘↵ posts; the box clears and the comment shows at the end.
   const box = page.getByRole('textbox', { name: 'Write a comment' })
+  const field = timeline.locator('.composer-field')
+  const scrollArea = field.locator('.nucleus-editor-content')
+  await expect(field).toHaveCSS('height', '44px')
+  await activate(box)
+  await page.keyboard.type('First line')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Second line')
+  await expect.poll(() => field.evaluate((el) => el.clientHeight)).toBeGreaterThan(44)
+  for (let line = 0; line < 12; line++) {
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('Another line')
+  }
+  await expect.poll(() => scrollArea.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('Backspace')
+  await page.getByTestId('issue-title').focus()
+  await expect(field).toHaveCSS('height', '44px')
+
+  // ⌘↵ posts; the box clears and the comment shows at the end.
   await activate(box)
   await page.keyboard.type('Thanks, that helps.')
   if (test.info().project.use.hasTouch) await page.getByTestId('comment-post').tap()

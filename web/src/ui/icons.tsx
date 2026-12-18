@@ -86,6 +86,11 @@ export const ArrowRightIcon = (p: P) => (
     <path d="M5 12h14M13 6l6 6-6 6" />
   </Icon>
 )
+export const RevertIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M9 5L3 11l6 6M3 11h11a6 6 0 0 1 6 6v2" />
+  </Icon>
+)
 export const ArrowLeftIcon = (p: P) => (
   <Icon {...p}>
     <path d="M19 12H5M11 6l-6 6 6 6" />

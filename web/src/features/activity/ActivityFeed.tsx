@@ -1,12 +1,12 @@
 import { Link } from '@tanstack/react-router'
-import { Dialog } from 'radix-ui'
+import { Dialog, Tooltip } from 'radix-ui'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { actorName, RANGES, sinceOf, useActivity, verb } from '../../data/activity'
 import type { ActivityAction, ActivityEntryJSON, ActivityFilter, ActivityItemKind } from '../../data/client'
 import { relativeTime } from '../../data/history'
 import { useOrgProjects } from '../../data/issuesHooks'
 import { useKbTree } from '../../data/kbHooks'
-import { CloseIcon, FilterIcon, FolderIcon, IssueIcon, PageIcon, SparkIcon, TrackIcon } from '../../ui/icons'
+import { CloseIcon, FilterIcon, FolderIcon, IssueIcon, PageIcon, RevertIcon, SparkIcon, TrackIcon } from '../../ui/icons'
 import { PickerMenu, type PickerOption } from '../issues/PickerMenu'
 import { useKbContext } from '../kb/context'
 import './activity.css'
@@ -158,11 +158,13 @@ export function ActivityFeed({ compact, onNavigate }: { compact?: boolean; onNav
         </p>
       )}
       {entries.length > 0 && (
-        <ol className="activity-list" aria-label="Activity">
-          {entries.map((e) => (
-            <ActivityRow key={e.id} e={e} orgId={orgId} onNavigate={onNavigate} />
-          ))}
-        </ol>
+        <Tooltip.Provider delayDuration={300}>
+          <ol className="activity-list" aria-label="Activity">
+            {entries.map((e) => (
+              <ActivityRow key={e.id} e={e} orgId={orgId} onNavigate={onNavigate} />
+            ))}
+          </ol>
+        </Tooltip.Provider>
       )}
       <MoreOnScroll q={q} />
     </div>
@@ -243,14 +245,25 @@ function Revert({ e, orgId, onNavigate }: { e: ActivityEntryJSON; orgId: string;
   if (!e.canRevert || !e.revertVersionId) return null
   // The version before the entry's: restoring it undoes the entry.
   const search = { version: e.revertVersionId }
-  return e.itemKind === 'page' ? (
-    <Link className="btn-ghost activity-revert" to="/o/$orgId/page/$pageId" params={{ orgId, pageId: e.itemId }} search={search} onClick={onNavigate} data-testid="activity-revert">
-      Revert…
-    </Link>
-  ) : (
-    <Link className="btn-ghost activity-revert" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: e.itemKey ?? '' }} search={search} onClick={onNavigate} data-testid="activity-revert">
-      Revert…
-    </Link>
+  return (
+    <Tooltip.Root>
+      <Tooltip.Trigger asChild>
+        {e.itemKind === 'page' ? (
+          <Link className="icon-btn activity-revert" aria-label="Revert…" to="/o/$orgId/page/$pageId" params={{ orgId, pageId: e.itemId }} search={search} onClick={onNavigate} data-testid="activity-revert">
+            <RevertIcon />
+          </Link>
+        ) : (
+          <Link className="icon-btn activity-revert" aria-label="Revert…" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: e.itemKey ?? '' }} search={search} onClick={onNavigate} data-testid="activity-revert">
+            <RevertIcon />
+          </Link>
+        )}
+      </Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content className="activity-revert-tip" side="bottom" align="end" sideOffset={6} data-testid="activity-revert-tooltip">
+          Revert…
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
   )
 }
 

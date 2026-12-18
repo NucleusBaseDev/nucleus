@@ -53,6 +53,49 @@ async function chooseSlash(page: Page, item: RegExp) {
 }
 
 test.describe('links and backlinks', () => {
+  test('filter incoming and outgoing links independently and reset on navigation', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const project = await createProject(page.request, org, 'Filters')
+    const target = await createPage(page.request, org, { name: uniq('Target') })
+    const issue = await createIssue(page.request, org, project, 'Review', doc(para(pageLink(target))))
+    const source = await createPage(page.request, org, { name: uniq('Source'), doc: doc(para(pageLink(target))) })
+    await cmd(page.request, 'kb.UpdatePageContent', {
+      orgId: org.orgId,
+      pageId: target,
+      baseContentRevision: 1,
+      content: withIds(doc(para(issueRef(issue.id), text(' and '), pageLink(source)))),
+    })
+
+    await page.goto(`/o/${org.orgId}/page/${target}`)
+    const panel = backlinks(page)
+    const incoming = panel.getByRole('radiogroup', { name: 'Filter backlinks' })
+    const outgoing = panel.getByRole('radiogroup', { name: 'Filter links out' })
+    for (const group of [incoming, outgoing]) {
+      await expect(group.getByRole('radio', { name: 'All 2' })).toBeChecked()
+      await expect(group.getByRole('radio', { name: 'Issues 1' })).toBeVisible()
+      await expect(group.getByRole('radio', { name: 'Pages 1' })).toBeVisible()
+    }
+    await activate(incoming.getByRole('radio', { name: 'Issues 1' }))
+    await expect(panel.getByTestId('backlinks-count')).toHaveText('1')
+    await expect(panel.getByTestId('backlink-issue')).toContainText(issue.key)
+    await expect(panel.getByTestId('backlink-page')).toHaveCount(0)
+    const out = panel.getByTestId('links-out')
+    await expect(out.getByRole('link')).toHaveCount(2)
+    await activate(outgoing.getByRole('radio', { name: 'Pages 1' }))
+    await expect(out.getByRole('link')).toHaveCount(1)
+    await expect(panel.getByTestId('backlink-issue')).toHaveCount(1)
+    await activate(out.getByRole('link'))
+    await expect(page).toHaveURL(new RegExp(`/page/${source}$`))
+    for (const group of [incoming, outgoing]) {
+      await expect(group.getByRole('radio', { name: 'All 1' })).toBeChecked()
+    }
+    await activate(outgoing.getByRole('radio', { name: 'Issues 0' }))
+    await expect(out.getByRole('link')).toHaveCount(0)
+    await expect(panel.getByText('No matching links out.')).toBeVisible()
+    await activate(outgoing.getByRole('radio', { name: 'All 1' }))
+    await expect(out.getByRole('link')).toHaveCount(1)
+  })
+
   test('a page linked from an issue description shows the issue on its Backlinks', async ({ page }) => {
     const org = await firstOrg(page.request)
     const name = uniq('Squats')

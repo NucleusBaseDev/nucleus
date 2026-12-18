@@ -178,6 +178,11 @@
   padding: 10px 2px;
 }
 
+.activity-row:has(.activity-revert) {
+  grid-template-areas: 'avatar text time actions';
+  grid-template-columns: auto minmax(0, 1fr) auto 32px;
+}
+
 .activity-row:first-child {
   border-top: 0;
 }
@@ -287,9 +292,20 @@ a.activity-chip:hover {
   display: none;
 }
 
-.activity-revert {
-  min-height: 28px;
-  padding: 0 10px;
+.activity-actions:has(.activity-revert) {
+  align-self: start;
+  margin-top: -4px;
+}
+
+.activity-revert-tip {
+  background: var(--menu);
+  border-radius: var(--rounded-control);
+  box-shadow: var(--shadow-menu);
+  color: var(--ink);
+  font-size: var(--type-small-size);
+  padding: 6px 10px;
+  white-space: nowrap;
+  z-index: 60;
 }
 
 .activity-revert-off {
@@ -347,6 +363,11 @@ a.activity-chip:hover {
   grid-template-columns: auto minmax(0, 1fr);
 }
 
+.activity-compact .activity-row:has(.activity-revert) {
+  grid-template-areas: 'avatar text actions' 'avatar time actions';
+  grid-template-columns: auto minmax(0, 1fr) 32px;
+}
+
 .activity-compact .activity-time {
   padding-top: 0;
 }
@@ -359,6 +380,11 @@ a.activity-chip:hover {
   .activity-row {
     grid-template-areas: 'avatar text' 'avatar time' 'avatar actions';
     grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .activity-row:has(.activity-revert) {
+    grid-template-areas: 'avatar text actions' 'avatar time actions';
+    grid-template-columns: auto minmax(0, 1fr) 32px;
   }
 
   .activity-time {
