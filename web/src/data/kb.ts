@@ -176,7 +176,9 @@ export class KbData {
   private readonly outbox: Outbox
   private userId: string | undefined
   private session = 0
-  private clearing: Promise<void> | undefined
+  private clearing: Promise<unknown> | undefined
+  /** Newer trees than the held ones, waiting for an open page to take them. */
+  private incoming = new Map<string, PageContent>()
   private startRequest = 0
 
   constructor(qc: QueryClient, opts: KbDataOptions = {}) {
@@ -260,6 +262,7 @@ export class KbData {
         this.acked.clear()
         this.stale.clear()
         this.liveReads.clear()
+        this.incoming.clear()
         this.editorSnapshots.clear()
         this.saveErrors.clear()
         this.savedAt.clear()
@@ -316,14 +319,16 @@ export class KbData {
   }
 
   /** Sign-out: the outbox and every local KB state go. */
-  async clear() {
+  async clear(signingOut = this.userId) {
     this.startRequest++
     this.userId = undefined
     this.session++
     this.liveReads.clear()
     this.editorSnapshots.clear()
-    const clearing = this.queue.clear()
+    const clearing = this.queue.clear(signingOut)
     this.clearing = clearing
+    const marked = this.queue.signOutMarked
+    this.incoming.clear()
     this.acked.clear()
     this.stale.clear()
     this.saveErrors.clear()
@@ -334,7 +339,10 @@ export class KbData {
     this.links.clear()
     this.notify()
     void clearing.then(() => { if (this.clearing === clearing) this.clearing = undefined })
-    try { await boundedStorage(clearing) } catch { this.queue.setExternalStorageError('clearing', true) }
+    try { return await boundedStorage(clearing) } catch {
+      this.queue.setExternalStorageError('clearing', true)
+      return marked
+    }
   }
 
   // ---- cache helpers ----------------------------------------------------------
@@ -451,6 +459,7 @@ export class KbData {
         const base = this.acked.get(pageId)
         const stale = this.stale.get(pageId)
         if (stale) {
+          this.incoming.delete(pageId)
           if (meta.contentRevision > stale.latestRevision) {
             this.stale.set(pageId, { ...stale, latest: content as Doc, latestRevision: meta.contentRevision })
             this.notify()
@@ -462,18 +471,48 @@ export class KbData {
         if (local) return { content: local, contentRevision: base ?? meta.contentRevision }
         if (held && base !== undefined && meta.contentRevision < base) return held
         if (held && base !== undefined && meta.contentRevision > base && live && this.editorSnapshots.has(pageId)) {
+          this.incoming.delete(pageId)
           this.stale.set(pageId, { latest: content as Doc, latestRevision: meta.contentRevision, baseRevision: base, local: held.content, clean: true })
           const draft = this.editorSnapshots.get(pageId)?.()
           if (draft) this.updateStaleContent(orgId, pageId, draft)
           this.notify()
           return held
         }
+        const next = { content: content as Doc, contentRevision: meta.contentRevision }
+        // An open editor still builds on the held tree: moving `acked` under it
+        // would let its next save replace the newer one unnoticed.
+        if (held && base !== undefined && meta.contentRevision > base && this.editorSnapshots.has(pageId)) {
+          this.incoming.set(pageId, next)
+          this.notify()
+          return held
+        }
+        this.incoming.delete(pageId)
         if (!this.stale.has(pageId)) this.acked.set(pageId, meta.contentRevision)
-        return { content: content as Doc, contentRevision: meta.contentRevision }
+        return next
       },
       staleTime: Infinity,
       retry: (n, err) => !(err instanceof ApiError && err.status > 0 && err.status < 500) && n < 1,
     })
+  }
+
+  /** A newer tree than the one held, waiting to be taken. */
+  incomingOf(pageId: string) {
+    return this.incoming.get(pageId)
+  }
+
+  /**
+   * Takes the newer tree: the caller rebuilds its editor from it. Not while
+   * this tab has writes of its own waiting: those meet the stale notice.
+   */
+  adoptIncoming(orgId: string, pageId: string): boolean {
+    const next = this.incoming.get(pageId)
+    if (!next || this.stale.has(pageId) || this.pendingContent(pageId)) return false
+    if (next.contentRevision <= (this.acked.get(pageId) ?? 0)) return false
+    this.incoming.delete(pageId)
+    this.acked.set(pageId, next.contentRevision)
+    this.qc.setQueryData<PageContent>(kbKeys.pageContent(orgId, pageId), next)
+    this.notify()
+    return true
   }
 
   /** Resolves once the queued create is acknowledged; a refused (failed) create throws its error. */
@@ -587,6 +626,7 @@ export class KbData {
     const { content, ...meta } = await getPage(orgId, pageId)
     this.setPageMeta(orgId, { ...meta })
     this.acked.set(pageId, meta.contentRevision)
+    this.incoming.delete(pageId)
     this.stale.delete(pageId)
     this.saveErrors.delete(pageId)
     this.qc.setQueryData<PageContent>(kbKeys.pageContent(orgId, pageId), { content: content as Doc, contentRevision: meta.contentRevision })
@@ -604,6 +644,7 @@ export class KbData {
     else void this.queue.trackConflictWrite(() => this.outbox.deleteConflict(pageId)).catch(() => undefined)
     this.saveErrors.delete(pageId)
     this.acked.set(pageId, s.latestRevision)
+    this.incoming.delete(pageId)
     this.qc.setQueryData<PageContent>(kbKeys.pageContent(orgId, pageId), { content: s.latest, contentRevision: s.latestRevision })
     this.notify()
   }
@@ -729,6 +770,8 @@ export class KbData {
   /** A content write (or create) was acknowledged at rev: later queued writes to the page build on it. */
   private contentAcked(pageId: string, rev: number) {
     this.acked.set(pageId, rev)
+    const waiting = this.incoming.get(pageId)
+    if (waiting && waiting.contentRevision <= rev) this.incoming.delete(pageId)
     for (const q of this.queue.entries()) {
       if (q.name === 'kb.UpdatePageContent' && q.target === pageId && !q.sent) this.queue.update(q, { baseHint: rev })
     }

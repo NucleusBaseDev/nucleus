@@ -1,9 +1,9 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useReducedMotion } from 'motion/react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, command } from '../../data/client'
-import { orgsQuery, signIn } from '../../data/queries'
+import { LOCAL_DATA_LEFT, orgsQuery, signIn } from '../../data/queries'
 import { announce } from '../../ui/announce'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { requestHeadingFocus } from '../../ui/focus'
@@ -31,6 +31,7 @@ type Phase = 'idle' | 'busy' | 'sweep' | 'fade' | 'loader'
  */
 export function LoginPage() {
   const qc = useQueryClient()
+  const dataLeft = useQuery<boolean>({ queryKey: LOCAL_DATA_LEFT, queryFn: skipToken }).data
   const navigate = useNavigate()
   const destination = safeDestination(useSearch({ from: '/login' }).redirect)
   const reduceMotion = useReducedMotion() ?? false
@@ -191,6 +192,11 @@ export function LoginPage() {
           <main className="login-card">
             <h2 className="login-title">Welcome back</h2>
             <p className="login-subline">Sign in to continue</p>
+            {dataLeft && (
+              <p className="notice" role="alert" data-testid="local-data-notice">
+                {copy.localDataLeft}
+              </p>
+            )}
             <form onSubmit={onSubmit} noValidate>
               <Field
                 id="login-username"

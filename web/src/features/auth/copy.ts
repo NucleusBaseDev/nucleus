@@ -4,6 +4,7 @@ export const copy = {
   deactivated: 'This account is deactivated. Ask the person who runs this instance.',
   unreachable: "Nucleus can't be reached right now. Try again in a moment.",
   lockoutLead: 'Too many attempts. Try again in ',
+  localDataLeft: 'Signed out, but this browser’s unsent edits could not be cleared. Clear this site’s data before anyone else uses this browser.',
   lockoutOver: 'You can sign in again.',
   tokenInvalid: "That setup token isn't valid. Check the server log for the current one.",
   tokenUsed: 'This setup token was already used.',

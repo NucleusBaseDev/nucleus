@@ -872,6 +872,45 @@ test.describe('read and edit mode', () => {
     await expect(page.getByTestId('stale-notice')).toHaveCount(0)
   })
 
+  test('a page reopened from cache shows a change made elsewhere, and in edit mode keeps unsent text', async ({ page }) => {
+    // Without live events: only the reopen can bring the change.
+    await page.addInitScript(() => Object.defineProperty(globalThis, 'EventSource', { value: undefined }))
+    const org = await firstOrg(page.request)
+    const pid = await createPage(page.request, org, { doc: doc(para('mine')) })
+    const away = await createPage(page.request, org)
+    const change = async (text: string) => cmd(page.request, 'kb.UpdatePageContent', { orgId: org.orgId, pageId: pid, baseContentRevision: (await readPage(page.request, org, pid)).contentRevision, content: withIds(doc(para(text))) })
+    // Client-side navigation keeps the cache; page.goto would drop it.
+    const visit = (id: string) => page.evaluate((path) => { history.pushState({}, '', path); dispatchEvent(new PopStateEvent('popstate')) }, `/o/${org.orgId}/page/${id}`)
+
+    await openPage(page, org, pid)
+    await visit(away)
+    await expect(editorBody(page)).not.toContainText('mine')
+    await change('added elsewhere')
+    await visit(pid)
+    await expect(editorBody(page)).toContainText('added elsewhere')
+    await expect(page.getByTestId('stale-notice')).toHaveCount(0)
+
+    // Typing before the reopened page's read answers: refused, nothing lost.
+    await visit(away)
+    await expect(editorBody(page)).not.toContainText('added elsewhere')
+    await change('theirs')
+    let release!: () => void
+    const held = new Promise<void>((r) => (release = r))
+    await page.route(`**/pages/${pid}`, async (route) => {
+      await held
+      await route.continue()
+    })
+    await visit(pid)
+    await enterEdit(page)
+    await page.keyboard.type('typed here ')
+    release()
+    await expect(page.getByTestId('stale-notice')).toBeVisible({ timeout: 10_000 })
+    await expect(editorBody(page)).toContainText('typed here')
+    const stored = JSON.stringify((await readPage(page.request, org, pid)).content)
+    expect(stored).toContain('theirs')
+    expect(stored).not.toContain('typed here')
+  })
+
   test('the AI banner shows on an AI page, inherited included, in both modes, and nowhere else', async ({ page }) => {
     const org = await firstOrg(page.request)
     const ai = await createFolder(page.request, org, uniq('Agents'))

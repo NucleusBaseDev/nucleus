@@ -270,7 +270,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
     - A list refetches its ids only when the changed fields intersect its filter, sort or group fields, per the one invalidation map in `web/src/data`.
     - On `access_changed`, discard and refetch the title index, every list and every open row.
     - Off-screen keys are marked stale only.
-  - **Browser storage:** the title index and query cache live in memory; IndexedDB holds only the command outbox. Sign-out clears both.
+  - **Browser storage:** the title index and query cache live in memory; IndexedDB holds only the command outbox. Sign-out clears both, and first records a sign-out marker in localStorage (user id and the time in outbox `seq` units): whatever that user queued up to then is never read or sent again, and a deletion that failed is retried at the next start (FEN-103).
   - **Single path:** components never call `fetch`.
   - **Built (FEN-89):** the client coalesces live events for about 150 ms and invalidates the affected TanStack Query rows and list families. The existing authorized query functions fetch and seed those rows. Resync and access changes refresh organization-scoped queries.
   - **Phone navigation (FEN-92)** uses the same TanStack Router destinations, workspace context and access checks as the rail. The Projects tab uses the existing per-workspace project preference. New issue sends a focus request to the project’s quick add, which owns creation through the existing queue.
