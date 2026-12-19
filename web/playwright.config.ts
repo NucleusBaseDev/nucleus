@@ -34,6 +34,11 @@ export default defineConfig({
     ['json', { outputFile: `${out}/e2e.json` }],
   ],
   forbidOnly: !!process.env.CI,
+  // A loaded machine slows every engine, desktop Chromium included (FEN-144,
+  // FEN-148): the page can still be on "Loading" past the 30 s and 5 s
+  // defaults. Firefox and WebKit below get 15 s for assertions.
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
   retries: process.env.CI ? 1 : 0,
   // Signed in as root on the shared server (e2e/global-setup.ts).
   globalSetup: './e2e/global-setup.ts',
@@ -46,13 +51,12 @@ export default defineConfig({
     // Firefox and WebKit render slower than Chromium under the full parallel
     // run on one shared server, whose KB tree grows to hundreds of rows as
     // the run goes, and a loaded machine slows them further. Their
-    // assertions get 15 s instead of the default 5 s and their tests 60 s
+    // assertions get 15 s instead of the global 10 s and every project's tests 60 s
     // instead of 30 s, so a page still on "Loading" (FEN-145, 153, 157, 180,
     // 184, 185) doesn't fail a test that passes on retry.
     {
       name: 'firefox',
       use: { ...devices['Desktop Firefox'] },
-      timeout: 60_000,
       expect: { timeout: 15_000 },
     },
     // WebKit page routing cannot intercept requests from a controlled page.
@@ -60,7 +64,6 @@ export default defineConfig({
     {
       name: 'webkit',
       use: { ...devices['Desktop Safari'], serviceWorkers: 'block' },
-      timeout: 60_000,
       expect: { timeout: 15_000 },
     },
   ],
