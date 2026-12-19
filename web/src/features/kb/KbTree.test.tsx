@@ -74,7 +74,9 @@ it.each([
 ])('shows the full name of a %s whose name is cut off, on focus and on hover', async (_kind, name) => {
   renderTree()
   act(() => row(name).focus())
-  await settle()
+  await act(() => vi.advanceTimersByTime(299))
+  expect(tip()).toBeNull()
+  await act(() => vi.advanceTimersByTime(1))
   expect(tip()).toBe(name)
   act(() => row(name).blur())
   await settle()

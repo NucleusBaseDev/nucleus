@@ -1,9 +1,11 @@
 import { Navigate, useRouterState } from '@tanstack/react-router'
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useCan } from '../../data/access'
 import { useKb, useKbTree, usePageMeta } from '../../data/kbHooks'
 import { useLiveUpdates } from '../../data/live'
 import { useOrg, useSession } from '../../data/queries'
+import { useSingleKeyShortcuts } from '../../data/preferences'
+import { setSingleKeyShortcuts } from '../../ui/commands/registry'
 import { AppFrame } from '../../ui/AppFrame'
 import { HeaderLogo } from '../../ui/ContextLogo'
 import { BrandedLoader } from '../../ui/BrandedLoader'
@@ -36,6 +38,10 @@ const NO_WORKSPACES: never[] = []
 export function KbLayout({ orgId, standalone, children }: { orgId: string; standalone?: boolean; children: ReactNode }) {
   const org = useOrg(orgId)
   const userId = useSession().data?.user?.id
+  const shortcuts = useSingleKeyShortcuts(userId)
+  // Bind the saved preference before mounting any screen's key handlers.
+  const singleKeys = shortcuts.isError || (shortcuts.data?.enabled ?? false)
+  useLayoutEffect(() => setSingleKeyShortcuts(singleKeys), [singleKeys])
   const kb = useKb()
   useLiveUpdates(kb, userId && org.isSuccess ? orgId : undefined)
 
@@ -60,7 +66,7 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
 
   // A project route cannot use the first workspace while its project lookup
   // is pending: navigation would otherwise remember the wrong workspace.
-  if (org.isPending || (prefix && !openedProject && projectsPending)) return <BrandedLoader />
+  if (org.isPending || (!!userId && shortcuts.isPending) || (prefix && !openedProject && projectsPending)) return <BrandedLoader />
   if ((pathname.endsWith('/today') || pathname.endsWith('/trash')) && routeWs && !org.data?.workspaces.some((w) => w.id === routeWs)) {
     return <div className="kb-state" data-testid="route">Not found or no access.</div>
   }

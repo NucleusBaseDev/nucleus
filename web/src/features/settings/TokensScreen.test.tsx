@@ -36,6 +36,7 @@ function server({ tokens = [] as TokenJSON[], orgs = [ORG], kbEnabled = true } =
     vi.fn(async (url: string, init?: RequestInit) => {
       state.read.push(url)
       if (url === '/api/v1/session') return Response.json({ setupRequired: false, user: { id: 'r', username: 'root', root: true }, csrfToken: 'c' })
+      if (url === '/api/v1/settings/single-key-shortcuts') return Response.json({ enabled: true })
       if (url === '/healthz') return Response.json({ status: 'ok' })
       if (url === '/api/v1/orgs') return Response.json({ orgs: orgs.map((id, i) => ({ id, name: `Org ${i + 1}` })) })
       const org = orgs.findIndex((id) => url === `/api/v1/orgs/${id}`)

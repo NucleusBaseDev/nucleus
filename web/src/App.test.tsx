@@ -24,6 +24,7 @@ function serve(routes: Routes) {
       calls.push({ url, init })
       const h = routes[url]
       if (h) return h(init)
+      if (url === '/api/v1/settings/single-key-shortcuts') return Response.json({ enabled: true })
       if (url === '/healthz') return Response.json({ status: 'ok' })
       return Response.json({ code: 'not_found', message: url }, { status: 404 })
     }),

@@ -52,8 +52,30 @@ test('? lists the shortcuts; the switch turns single keys off and on', async ({ 
   await expect(choice).not.toBeChecked()
 
   // Off: C, ? and [ do nothing; ⌘K still opens the palette, which runs the same actions.
-  await page.goto(`${base}/o/${orgId}/p/KEY`)
+  // Hold the cold read of the saved preference. The issue list must wait
+  // before its character-key bindings can be used (FEN-159).
+  let release!: () => void
+  let requested!: () => void
+  const held = new Promise<void>((resolve) => { release = resolve })
+  const reading = new Promise<void>((resolve) => { requested = resolve })
+  await page.route('**/api/v1/settings/single-key-shortcuts', async (route) => {
+    requested()
+    await held
+    await route.continue()
+  })
+  try {
+    await page.goto(`${base}/o/${orgId}/p/KEY`)
+    await reading
+    await expect(page.getByTestId('branded-loader')).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Workspace' })).toHaveCount(0)
+    await expect(page.getByTestId('project')).toHaveCount(0)
+    await page.keyboard.press('c')
+  } finally {
+    release()
+  }
   await expect(page.getByTestId('project')).toBeVisible()
+  await page.unroute('**/api/v1/settings/single-key-shortcuts')
+  await expect(quickAdd).not.toBeFocused()
   await page.keyboard.press('c')
   await expect(quickAdd).not.toBeFocused()
   await page.keyboard.press('?')

@@ -27,6 +27,16 @@ export async function firstOrg(request: APIRequestContext, base = ''): Promise<O
   return { orgId: org.id, name: org.name, wsId: org.workspaces[0].id, homeId: org.workspaces[0].homeFolderId }
 }
 
+/** An isolated workspace for tests whose row order or pointer position matters. */
+export async function isolatedOrg(request: APIRequestContext, label: string): Promise<Org> {
+  const orgId = uuidv7()
+  const name = uniq(label)
+  const { workspaces: [workspace] } = await cmd<{ workspaces: { id: string; homeFolderId: string }[] }>(
+    request, 'org.CreateOrg', { orgId, name },
+  )
+  return { orgId, name, wsId: workspace.id, homeId: workspace.homeFolderId }
+}
+
 /** Runs a command as the signed-in user and returns its result. */
 export async function cmd<T = unknown>(request: APIRequestContext, name: string, payload: object, base = ''): Promise<T> {
   const s = await (await request.get(`${base}/api/v1/session`)).json()

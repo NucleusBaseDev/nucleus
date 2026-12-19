@@ -1,11 +1,9 @@
 import { useNavigate } from '@tanstack/react-router'
-import { useEffect } from 'react'
 import { atLeast, roleFor, useAccess, useCan } from '../../data/access'
 import { useOrgProjects } from '../../data/issuesHooks'
 import { useKbTree } from '../../data/kbHooks'
-import { useSingleKeysOn } from '../../data/preferences'
 import { useSession } from '../../data/queries'
-import { setSingleKeyShortcuts, useCommands, useDynamicCommands } from '../../ui/commands/registry'
+import { useCommands, useDynamicCommands } from '../../ui/commands/registry'
 import { requestHeadingFocus } from '../../ui/focus'
 import { requestQuickAdd, useCurrentPrefix } from '../issues/route'
 import { useKbActions, useKbContext } from '../kb/context'
@@ -15,10 +13,6 @@ import { setSurface } from './state'
 export function AppCommands() {
   const { orgId, org, ws } = useKbContext()
   const navigate = useNavigate()
-
-  // The user's Single-key shortcuts switch (FEN-80); on until read, and when it can't be read.
-  const singleKeys = useSingleKeysOn()
-  useEffect(() => setSingleKeyShortcuts(singleKeys), [singleKeys])
 
   // New page: in this workspace's Home, for its editors.
   const kbScope = { workspaceId: ws.id, kbId: ws.kbId }

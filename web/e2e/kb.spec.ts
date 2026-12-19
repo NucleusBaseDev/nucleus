@@ -1,5 +1,5 @@
 import { activate, chromiumOnly, expect, test, type Page } from './test.ts'
-import { createFolder, createPage, enterEdit, firstOrg, isPhone, openRail, readPage, readTree, row, uniq, type Doc, type Org } from './kb-helpers.ts'
+import { createFolder, createPage, enterEdit, firstOrg, isPhone, isolatedOrg, openRail, readPage, readTree, row, uniq, type Doc, type Org } from './kb-helpers.ts'
 
 // Story 6 acceptance: KB folders and pages on the server, autosaved, safe
 // from overwriting newer content. Every test runs on desktop and
@@ -173,7 +173,7 @@ test.describe('KB folders and pages', () => {
 
   test('the tree is one tab stop with arrow keys, Enter, Home/End and type-ahead', async ({ page }) => {
     test.skip(isPhone(page), 'keyboard model checked on desktop')
-    const org = await firstOrg(page.request)
+    const org = await isolatedOrg(page.request, 'Tree keys')
     const tag = Math.random().toString(36).slice(2, 7)
     const k1 = `kq${tag} folder`
     const k2 = `kz${tag} other`
@@ -202,15 +202,17 @@ test.describe('KB folders and pages', () => {
     await page.keyboard.press('Home')
     await expect(page.locator('[role="treeitem"]').first()).toBeFocused()
 
+    // Keep the 700ms type-ahead window independent of browser protocol latency.
+    await page.clock.setFixedTime(new Date())
     await page.keyboard.type(`kz${tag}`)
     await expect(row(page, k2)).toBeFocused()
     await page.keyboard.press('ArrowUp')
     await expect(row(page, k2)).not.toBeFocused()
-    // Other tests' folders may sit between the two in the shared tree.
     await row(page, k1).focus()
     await page.keyboard.press('Enter')
     await expect(row(page, k1)).toHaveAttribute('aria-expanded', 'true')
     await page.keyboard.press('ArrowDown')
+    await expect(row(page, leaf)).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(page.getByTestId('page-title')).toHaveText(leaf)
 

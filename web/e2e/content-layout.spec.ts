@@ -1,6 +1,6 @@
 import { expect, test } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
-import { cmd, createFolder, createPage, enterEdit, firstOrg, isPhone, openRail, row, uniq } from './kb-helpers.ts'
+import { cmd, createFolder, createPage, enterEdit, firstOrg, isPhone, isolatedOrg, openRail, row, uniq } from './kb-helpers.ts'
 
 test('cold page load centers the branded loader in the content box', async ({ page }) => {
   const org = await firstOrg(page.request)
@@ -47,7 +47,7 @@ test('panels can be hidden independently without losing an edit', async ({ page 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
-test('[ and ] toggle the panels while reading, never in edit mode', async ({ page }) => {
+test('[ and ] toggle the panels only while reading, outside menus and the tree', async ({ page }) => {
   test.skip(isPhone(page), 'keyboard shortcuts')
   const org = await firstOrg(page.request)
   const name = uniq('Keys')
@@ -84,6 +84,20 @@ test('[ and ] toggle the panels while reading, never in edit mode', async ({ pag
   await page.keyboard.press('Escape')
   await shown(true, true)
 
+})
+
+test('[ and ] never toggle the panels while editing', async ({ page }) => {
+  test.skip(isPhone(page), 'keyboard shortcuts')
+  const org = await isolatedOrg(page.request, 'Panel editing')
+  const id = await createPage(page.request, org)
+  await page.goto(`/o/${org.orgId}/page/${id}`)
+  const editor = page.getByTestId('editor')
+  const shown = async (navigation: boolean, side: boolean) => {
+    await expect(page.getByRole('button', { name: `${navigation ? 'Hide' : 'Show'} navigation` })).toBeVisible()
+    await expect(page.getByRole('button', { name: `${side ? 'Hide' : 'Show'} side panel` })).toBeVisible()
+  }
+  await expect(editor).toBeVisible()
+  await shown(true, true)
   await enterEdit(page)
   await page.keyboard.type('[]')
   await expect(editor).toContainText('[]')
@@ -246,7 +260,7 @@ test('wide tables scroll inside the editor and long titles wrap', async ({ page 
 
 
 test('folder full name is available on focus and hover', async ({ page }) => {
-  const org = await firstOrg(page.request)
+  const org = await isolatedOrg(page.request, 'Folder tooltip')
   const name = uniq('Folder').padEnd(50, 'x')
   await createFolder(page.request, org, name)
   await page.goto(`/o/${org.orgId}`)
@@ -262,7 +276,7 @@ test('folder full name is available on focus and hover', async ({ page }) => {
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
     await folder.focus()
     await expect(folder).toBeFocused()
-    await expect(page.getByRole('tooltip')).toHaveCount(0)
+    // The pre-delay assertion lives in KbTree.test.tsx with fake timers.
     await expect(page.getByRole('tooltip')).toHaveText(name)
     await folder.hover()
     const tooltip = page.getByRole('tooltip')
@@ -308,12 +322,7 @@ test('clipped page names are revealed on hover and focus', async ({ page }) => {
   test.skip(isPhone(page), 'mouse and keyboard navigation')
   // Live updates from other workers inserting into the shared tree can move
   // rows under the pointer while this test is checking hover and focus.
-  const orgId = uuidv7()
-  const name = uniq('Tooltip')
-  const { workspaces: [workspace] } = await cmd<{ workspaces: { id: string; homeFolderId: string }[] }>(
-    page.request, 'org.CreateOrg', { orgId, name },
-  )
-  const org = { orgId, name, wsId: workspace.id, homeId: workspace.homeFolderId }
+  const org = await isolatedOrg(page.request, 'Page tooltip')
   const shortName = 'Page'
   const longName = shortName.padEnd(50, 'W')
   const otherLongName = shortName.padEnd(50, 'X')
@@ -324,6 +333,7 @@ test('clipped page names are revealed on hover and focus', async ({ page }) => {
   // the first row would scroll the tree under the pointer.
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto(`/o/${org.orgId}/page/${id}`)
+  await expect(page.getByTestId('editor')).toBeVisible()
   await enterEdit(page)
   const rail = await openRail(page)
   const long = rail.getByRole('treeitem', { name: longName, exact: true })
@@ -379,7 +389,8 @@ test('clipped page names are revealed on hover and focus', async ({ page }) => {
 
 test('page tooltips do not follow folder focus or removed rows', async ({ page }) => {
   test.skip(isPhone(page), 'mouse and keyboard navigation')
-  const org = await firstOrg(page.request)
+  const org = await isolatedOrg(page.request, 'Removed tooltip')
+  await page.setViewportSize({ width: 1280, height: 900 })
   const folderName = uniq('Folder').padEnd(50, 'F')
   const pageName = uniq('Nested').padEnd(50, 'W')
   const folderId = await createFolder(page.request, org, folderName)
@@ -389,6 +400,8 @@ test('page tooltips do not follow folder focus or removed rows', async ({ page }
   const folder = rail.getByRole('treeitem', { name: folderName, exact: true })
   const nested = rail.getByRole('treeitem', { name: pageName, exact: true })
   await folder.focus()
+  await expect(folder).toBeFocused()
+  await expect(nested).toBeInViewport()
   await nested.hover()
   await expect(page.locator('.tree-page-tooltip')).toHaveText(pageName)
   await page.getByTestId('page-title').hover()

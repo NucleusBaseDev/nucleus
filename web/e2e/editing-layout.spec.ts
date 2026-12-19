@@ -1,7 +1,7 @@
 import { chromiumOnly, expect, test, type APIRequestContext, type Page, skipIn } from './test.ts'
 import type { Locator } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
-import { cmd, createFolder, createPage, enterEdit, firstOrg, isPhone, openRail, readPage, row, uniq, withIds, type Doc, type DocNode, type Org } from './kb-helpers.ts'
+import { cmd, createFolder, createPage, enterEdit, firstOrg, isPhone, isolatedOrg, openRail, readPage, row, uniq, withIds, type Doc, type DocNode, type Org } from './kb-helpers.ts'
 
 // FEN-8 to FEN-16: the content column and panel toggles, read and edit mode,
 // the AI banner, heading focus, the Knowledge tree and project dropdown,
@@ -325,14 +325,16 @@ test.describe('content column and panel toggles', () => {
 // ---- FEN-11: headings draw no focus box ---------------------------------------
 
 test('opening, refreshing and stepping to an issue focuses its heading without a box', async ({ page }) => {
-  const org = await firstOrg(page.request)
+  const org = await isolatedOrg(page.request, 'Issue heading')
   const p = await createProject(page.request, org, 'Heading')
   const i = await createIssue(page.request, org, p, 'No box here')
   const heading = page.getByTestId('issue-title')
   const outline = () => heading.evaluate((el) => getComputedStyle(el).outlineStyle)
   await page.goto(`/o/${org.orgId}/p/${p.keyPrefix}`)
   // From the keyboard, where focus indicators show.
-  await page.getByRole('link', { name: new RegExp(`^${i.key} `) }).focus()
+  const issueLink = page.getByRole('link', { name: new RegExp(`^${i.key} `) })
+  await issueLink.focus()
+  await expect(issueLink).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(heading).toBeFocused()
   expect(await outline()).toBe('none')
@@ -974,12 +976,16 @@ async function exercise(page: Page, field: Locator, error: Locator, copy: string
   await expect(error).toHaveText(copy)
   await expect(page.getByRole('alert').filter({ hasText: copy })).toHaveCount(1)
   // In the middle too, the caret staying put.
-  for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowLeft')
+  await field.evaluate((el: HTMLInputElement) => el.setSelectionRange(10, 10))
   await page.keyboard.type('c')
   await expect(field).toHaveValue(fifty)
   expect(await field.evaluate((el: HTMLInputElement) => el.selectionStart)).toBe(10)
   await page.keyboard.press('Backspace')
   await expect(error).toHaveCount(0)
+
+  // The system clipboard permission is supported by Chromium only. Keep the
+  // keyboard and save checks running in the other engines.
+  if (page.context().browser()?.browserType().name() !== 'chromium') return
 
   // 45 so far: a family (5 code points) fits, the accented q (2) after it does not.
   await field.fill('a'.repeat(45))
