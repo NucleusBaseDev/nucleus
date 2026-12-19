@@ -43,12 +43,26 @@ export default defineConfig({
     { name: 'phone-touch', use: { ...devices['Pixel 7'] } },
     // Cross-engine desktop runs (FEN-32). Tests that need a Chromium-only
     // API skip themselves there with chromiumOnly(), naming the reason.
-    // Firefox renders slower under the full parallel run on one shared
-    // server; its assertions get 10 s instead of the default 5 s.
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, expect: { timeout: 10_000 } },
+    // Firefox and WebKit render slower than Chromium under the full parallel
+    // run on one shared server, whose KB tree grows to hundreds of rows as
+    // the run goes, and a loaded machine slows them further. Their
+    // assertions get 15 s instead of the default 5 s and their tests 60 s
+    // instead of 30 s, so a page still on "Loading" (FEN-145, 153, 157, 180,
+    // 184, 185) doesn't fail a test that passes on retry.
+    {
+      name: 'firefox',
+      use: { ...devices['Desktop Firefox'] },
+      timeout: 60_000,
+      expect: { timeout: 15_000 },
+    },
     // WebKit page routing cannot intercept requests from a controlled page.
     // The PWA spec explicitly allows the worker for its lifecycle checks.
-    { name: 'webkit', use: { ...devices['Desktop Safari'], serviceWorkers: 'block' } },
+    {
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'], serviceWorkers: 'block' },
+      timeout: 60_000,
+      expect: { timeout: 15_000 },
+    },
   ],
   webServer: {
     command: `${clearData} && "${nucleusBin}" serve --data "${dataDir}" --listen 127.0.0.1:${port}`,
