@@ -443,7 +443,7 @@ test('pane transitions reverse and respect reduced motion', async ({ page }) => 
 
 test('pane geometry animates and reverses on pages and issues', async ({ page, browserName }) => {
   test.skip(isPhone(page), 'desktop and narrow desktop layouts')
-  const org = await firstOrg(page.request)
+  const org = await isolatedOrg(page.request, 'Pane motion')
   const pageId = await createPage(page.request, org)
   const project = await cmd<{ id: string; keyPrefix: string }>(page.request, 'issues.CreateProject', {
     orgId: org.orgId, projectId: uuidv7(), workspaceId: org.wsId, name: 'Motion',
@@ -452,12 +452,17 @@ test('pane geometry animates and reverses on pages and issues', async ({ page, b
   await cmd(page.request, 'issues.CreateIssue', { orgId: org.orgId, issueId: uuidv7(), projectId: project.id, title: 'Motion issue' })
   // A busy runner can take longer than a 500ms transition between the key
   // press and the sample, so midway() runs the transitions it starts at a
-  // tenth of their speed (each one as it starts, from its transitionrun
-  // event) and puts them back to full speed once it has looked.
+  // hundredth of their speed, setting a measurable intermediate time as each
+  // transition starts. This keeps the sample inside the transition even if
+  // the runner is descheduled between browser calls.
   await page.addInitScript(() => {
     document.addEventListener('transitionrun', () => {
       const rate = (window as unknown as { motionRate?: number }).motionRate ?? 1
-      for (const a of document.getAnimations()) if (a.playbackRate !== rate) a.playbackRate = rate
+      for (const a of document.getAnimations()) {
+        if (a.playbackRate === rate) continue
+        a.playbackRate = rate
+        if (rate < 1 && a.effect?.getComputedTiming().duration === 500) a.currentTime = 50
+      }
     }, true)
   })
   const motion = (rate: number) => page.evaluate((r) => {
@@ -478,33 +483,34 @@ test('pane geometry animates and reverses on pages and issues', async ({ page, b
       return a.playState === 'running' && !!target && (target === el || target.contains(el))
     }))
   const midway = async (key: string, selector: string, axis: 'width' | 'height', from: number) => {
-    await motion(0.1)
+    await motion(0.01)
     await page.keyboard.press(key)
-    await page.waitForTimeout(90)
     let value = 0
-    if (!measured) expect(await running(selector)).toBe(true)
+    if (!measured) await expect.poll(() => running(selector)).toBe(true)
     else {
-      value = await size(selector, axis)
-      expect(value).toBeGreaterThan(0)
-      expect(value).toBeLessThan(from)
+      await expect.poll(async () => {
+        value = await size(selector, axis)
+        return value > 0 && value < from
+      }).toBe(true)
     }
-    await motion(1)
     return value
   }
   // The reversed transition grows the pane back past where midway() saw it.
   const reverses = (selector: string, axis: 'width' | 'height', middle: number) =>
     expect.poll(() => size(selector, axis)).toBeGreaterThan(middle)
+  await expect(page.getByTestId('editor')).toBeVisible()
   const openRail = await size('.frame > .rail', 'width')
   const midRail = await midway('[', '.frame > .rail', 'width', openRail)
   await page.keyboard.press('[')
+  await motion(1)
   await reverses('.frame > .rail', 'width', midRail)
   await expect(rail).not.toHaveAttribute('inert', '')
-  await page.waitForTimeout(300)
+  await expect.poll(() => size('.frame > .rail', 'width')).toBe(openRail)
   await rail.locator('button').first().focus()
   await page.keyboard.press('[')
   await expect(page.getByRole('button', { name: 'Show navigation' })).toBeFocused()
   await page.keyboard.press('[')
-  await page.waitForTimeout(300)
+  await expect.poll(() => size('.frame > .rail', 'width')).toBe(openRail)
 
   for (const route of ['page', 'issue']) {
     if (route === 'issue') {
@@ -513,20 +519,22 @@ test('pane geometry animates and reverses on pages and issues', async ({ page, b
     }
     const wrap = route === 'page' ? '.page-side-wrap' : '.issue-side-wrap'
     const grid = route === 'page' ? '.page-grid' : '.issue-layout'
-    await page.waitForTimeout(300)
+    await expect.poll(() => running(wrap)).toBe(false)
     const open = await size(wrap, 'width')
     await page.locator(wrap).evaluate((el) => { el.setAttribute('tabindex', '-1'); (el as HTMLElement).focus() })
     const middle = await midway(']', wrap, 'width', open)
     await expect(page.getByRole('button', { name: 'Show side panel' })).toBeFocused()
     await page.keyboard.press(']')
+    await motion(1)
     await reverses(wrap, 'width', middle)
     await expect.poll(() => page.locator(wrap).evaluate((el) => getComputedStyle(el).overflow)).toBe('visible')
     await page.setViewportSize({ width: 700, height: 800 })
-    await page.waitForTimeout(300)
+    await expect.poll(() => running(wrap)).toBe(false)
     const height = await size(wrap, 'height')
     await midway(']', wrap, 'height', height)
     await page.keyboard.press(']')
-    await page.waitForTimeout(300)
+    await motion(1)
+    await expect.poll(() => running(wrap)).toBe(false)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.keyboard.press(']')

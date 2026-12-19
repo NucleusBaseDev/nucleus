@@ -99,15 +99,15 @@ test('icons are hidden however they are drawn; filling and a pick list keep work
     host.dataset.manager = 'late-shadow'
     const root = host.attachShadow({ mode: 'closed' })
     document.documentElement.append(host)
-    const r = input.getBoundingClientRect()
     setTimeout(() => {
+      const r = input.getBoundingClientRect()
       const icon = document.createElement('div')
       Object.assign(icon.style, { position: 'fixed', top: `${r.top + 10}px`, left: `${r.right - 30}px`, width: '24px', height: '24px', zIndex: '2147483646' })
       icon.textContent = '*'
       root.append(icon)
     }, 900)
   })
-  await expect(page.locator('[data-manager="late-shadow"]')).toHaveAttribute('data-field-overlay', '', { timeout: 5_000 })
+  await expect(page.locator('[data-manager="late-shadow"]')).toHaveAttribute('data-field-overlay', '')
   // A list opened under one field may lie over the end of the next: it is still a list.
   await page.getByLabel('Username').evaluate((input) => {
     const [from, over] = [input.getBoundingClientRect(), document.querySelectorAll('.auth-input input')[1].getBoundingClientRect()]

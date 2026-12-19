@@ -193,7 +193,7 @@ test('the phone palette cancels back to the avatar, opens a page and runs a comm
   await expect(avatar).toBeFocused()
   await open()
   await field.fill(name)
-  await activate(palette.getByRole('option').filter({ hasText: name }).first())
+  await activate(palette.getByTestId('palette-item-page').filter({ hasText: name }))
   await expect(page).toHaveURL(new RegExp('/page/' + id + '$'))
   await expect(page.getByTestId('editor')).toBeVisible()
   await open()

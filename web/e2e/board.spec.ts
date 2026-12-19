@@ -305,9 +305,12 @@ test('phone: a quick sideways swipe on a card moves one column and leaves the ca
   await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
   await show(page, 'Todo')
   const t = await touch(page)
-  const at = await centre(card(page, 'Paint the shed'))
+  const bounds = (await card(page, 'Paint the shed').boundingBox())!
+  // Start near the card's right edge so the swipe covers more than half
+  // a column even when the browser does not give it inertial scrolling.
+  const at = { x: bounds.x + bounds.width - 24, y: bounds.y + 12 }
   await t.start(at.x, at.y)
-  await t.move(at, { x: Math.max(8, at.x - 300), y: at.y }, 6)
+  await t.move(at, { x: 8, y: at.y }, 6)
   await t.end()
   await expect(page.getByTestId('board-tab').filter({ hasText: 'In progress' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.locator('.board-card-ghost')).toHaveCount(0)

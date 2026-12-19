@@ -1,6 +1,6 @@
 import { v7 as uuidv7 } from 'uuid'
 import { expect, test } from './test.ts'
-import { cmd, enterEdit, firstOrg, uniq } from './kb-helpers.ts'
+import { cmd, enterEdit, isolatedOrg, uniq } from './kb-helpers.ts'
 
 // FEN-79 (FR-54, FR-55): the command palette. ⌘K / Ctrl-K opens it from
 // anywhere, the editor included; titles and keys match at once, full-text
@@ -11,7 +11,7 @@ import { cmd, enterEdit, firstOrg, uniq } from './kb-helpers.ts'
 test.skip(({ viewport }) => (viewport?.width ?? 1000) < 600, 'the palette opens from a keyboard')
 
 test('the palette finds items, runs commands and returns focus', async ({ page }) => {
-  const org = await firstOrg(page.request)
+  const org = await isolatedOrg(page.request, 'Palette results')
   const word = uniq('quillon').toLowerCase().replace(/[^a-z0-9]/g, '')
   const prefix = ('P' + Math.random().toString(36).slice(2, 6)).toUpperCase().replace(/[^A-Z0-9]/g, 'X')
   const projectId = uuidv7()
@@ -22,6 +22,7 @@ test('the palette finds items, runs commands and returns focus', async ({ page }
 
   await page.goto(`/o/${org.orgId}/p/${prefix}`)
   await expect(page.getByTestId('project')).toBeVisible()
+  await expect(page.getByTestId('issue-row')).toHaveCount(2)
   const palette = page.getByTestId('palette')
   const input = page.getByTestId('palette-input')
   const items = palette.locator('[role="option"][data-testid^="palette-item"]')

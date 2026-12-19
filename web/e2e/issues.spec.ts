@@ -31,6 +31,8 @@ async function openProject(page: Page, org: Org, p: Project) {
 
 test.describe('basic issues', () => {
   test('incremental issues retain loaded rows on failure and support deep-link navigation', async ({ page, context }) => {
+    // Creating 201 durable rows is the expensive setup of this pagination test.
+    test.slow()
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Incremental issues')
     const created: { id: string; key: string }[] = []
@@ -304,9 +306,10 @@ test.describe('basic issues', () => {
     await expect(page.getByTestId('issue-list').getByRole('heading', { level: 2 })).toHaveText(['Backlog0', 'Todo2', 'In progress0', 'Review0', 'Done1'])
 
     // Stored on the server.
-    const res = await page.request.get(`/api/v1/o/${org.orgId}/issue/${p.keyPrefix}-1`)
-    const v = await res.json()
-    expect(v.issue.statusId).toBe(p.statuses.find((s) => s.category === 'done')!.id)
+    await expect.poll(async () => {
+      const res = await page.request.get(`/api/v1/o/${org.orgId}/issue/${p.keyPrefix}-1`)
+      return (await res.json()).issue.statusId
+    }).toBe(p.statuses.find((s) => s.category === 'done')!.id)
   })
 
   test('under reduce motion the done tick shows settled, without the pulse', async ({ page }) => {

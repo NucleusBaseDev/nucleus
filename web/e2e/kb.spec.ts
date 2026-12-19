@@ -125,7 +125,7 @@ test.describe('KB folders and pages', () => {
     // Room in the rail for the source, the page and the target at once: the
     // Knowledge section sits below the nav items under its own rule (FEN-163).
     await page.setViewportSize({ width: page.viewportSize()!.width, height: 900 })
-    const org = await firstOrg(page.request)
+    const org = await isolatedOrg(page.request, 'Drag tree')
     const outer = uniq('DragOuter')
     // One tag for the source and the target, so they sort side by side
     // however many folders earlier runs left (FEN-73).
@@ -152,8 +152,9 @@ test.describe('KB folders and pages', () => {
       await expect(page.getByTestId('drop-line')).toHaveCount(0)
     }
 
-    await row(page, target).scrollIntoViewIfNeeded()
-    await expect(row(page, moved)).toBeInViewport()
+    await row(page, moved).evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await expect(row(page, moved)).toBeInViewport({ ratio: 1 })
+    await expect(row(page, target)).toBeInViewport({ ratio: 1 })
     await drag(moved, target)
     await expect.poll(async () => (await readTree(page.request, org)).pages.find((x) => x.id === pid)?.folderId).toBe(targetId)
     await expect(page.getByTestId('kb-path')).toHaveText(`${org.name} / ${target}`)

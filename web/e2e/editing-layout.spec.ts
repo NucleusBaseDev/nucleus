@@ -206,6 +206,7 @@ test.describe('content column and panel toggles', () => {
       return
     }
     for (let round = 0; round < 2; round++) {
+      await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(720)
       const shown = await column(blocks)
       expect(shown.width).toBe(720)
       await page.getByRole('button', { name: 'Hide side panel' }).click()
@@ -217,10 +218,13 @@ test.describe('content column and panel toggles', () => {
       await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(720)
     }
     await page.keyboard.press('[')
+    await expect(page.locator('.frame > .rail')).toHaveAttribute('inert', '')
     await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(960)
     await page.keyboard.press(']')
+    await expect(page.locator('.issue-side-wrap')).toHaveAttribute('inert', '')
     await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(960)
     await page.keyboard.press('[')
+    await expect(page.locator('.frame > .rail')).not.toHaveAttribute('inert', '')
     await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(960)
     await page.keyboard.press(']')
     await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(720)
@@ -229,6 +233,8 @@ test.describe('content column and panel toggles', () => {
     await page.getByTestId('history-row').click()
     // A comparison takes the live title's place, in the same column.
     const compared: Record<string, Locator> = { comparison: page.getByTestId('version-preview'), title: page.getByTestId('diff-title'), links: blocks.links }
+    await expect(compared.comparison).toBeVisible()
+    await expect.poll(async () => Math.round((await box(compared.comparison)).width)).toBe(720)
     expect((await column(compared)).width).toBe(720)
   })
 
