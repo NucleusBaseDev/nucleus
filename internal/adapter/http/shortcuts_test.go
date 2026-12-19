@@ -29,8 +29,4 @@ func TestSingleKeyShortcutRoutes(t *testing.T) {
 	if rec := c.do("GET", path+"?userId=other", nil, nil); rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"enabled":false}` {
 		t.Fatalf("own: %d %s", rec.Code, rec.Body)
 	}
-	// The pointer focus preference is a separate key.
-	if rec := c.do("GET", "/api/v1/settings/pointer-focus", nil, nil); strings.TrimSpace(rec.Body.String()) != `{"enabled":false}` {
-		t.Fatalf("pointer focus: %s", rec.Body)
-	}
 }

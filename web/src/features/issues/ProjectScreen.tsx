@@ -221,15 +221,7 @@ function ProjectList({ userId, project, search }: { userId: string; project: Pro
     const id = takeReturnFocus()
     const row = id ? opener(id) : null
     if (!row) return
-    // Marked however the person came back, until focus moves on (ui/FocusDot).
-    row.setAttribute('data-focus-mark', '')
-    const moved = () => {
-      // Switching window blurs it too, with focus still here.
-      if (document.activeElement === row) return
-      row.removeAttribute('data-focus-mark')
-      row.removeEventListener('blur', moved)
-    }
-    row.addEventListener('blur', moved)
+    document.documentElement.removeAttribute('data-navigation-focus')
     row.focus({ preventScroll: true })
   }, [ready, project.id, project.keyPrefix, model, query.data, query.isFetching, issues, orgId, view, folded, setFolded])
 

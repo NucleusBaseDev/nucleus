@@ -169,13 +169,38 @@ body {
   }
 }
 
-/*
- * components.focus-indicator: never an outline. ui/FocusDot draws a glowing dot
- * beside whatever control has keyboard (or preferred pointer) focus.
- */
-:focus,
-:focus-visible {
+/* The app tracks navigation keys because :focus-visible also matches
+ * pointer-focused text fields and focus moved by shortcuts. */
+:focus {
   outline: none;
+}
+
+html[data-navigation-focus] {
+  & :is(a[href], button, input, select, textarea, summary, iframe, .attr-chips, .diff-formatted,
+    [role='button'], [role='link'], [role^='menuitem'], [role='option'], [role='tab'],
+    [role='radio'], [role='checkbox'], [role='switch'], [role='treeitem'], [role='textbox'],
+    [role='combobox'], [role='slider']):focus:not(.nucleus-prose, .issue-row-main, .board-card-main, .today-row > a,
+    :is(.auth-input, .quick-add, .wizard-choice, .ctx-find) input, [aria-activedescendant]),
+  & :is(.auth-input, .quick-add, .wizard-choice, .ctx-find):has(input:focus),
+  & .composer-field:has(.nucleus-prose:focus),
+  & .issue-row-line:has(> .issue-row-main:focus),
+  & .today-row:has(> a:focus),
+  & .board-card:has(.board-card-main:focus),
+  & .filter-picker-input[aria-activedescendant]:focus ~ .filter-picker-list [data-highlighted],
+  & :is(.palette, .link-picker):has([aria-activedescendant]:focus) [role='option'][aria-selected='true'] {
+    outline: var(--focus-width) solid var(--focus-ring);
+    outline-offset: var(--focus-offset);
+
+    &:is(.nav-item, .project-row, .tree-row, .issue-row-line, .today-row, .sub-issue-link, .menu-item, .search-result,
+      .history-row, .ctx-row, .nav-row-btn,
+      [role^='menuitem'], [role='option'], [role='treeitem']) {
+      outline-offset: calc(-1 * var(--focus-width));
+    }
+
+    @media (forced-colors: active) {
+      outline-color: Highlight;
+    }
+  }
 }
 
 @media (forced-colors: active) {

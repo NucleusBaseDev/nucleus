@@ -121,10 +121,6 @@
   padding: 0 9px;
 }
 
-.ctx-find:focus-within {
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-
 .ctx-find input {
   background: none;
   border: 0;

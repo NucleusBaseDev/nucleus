@@ -1,6 +1,6 @@
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
-import { pointerFocusKey, savePointerFocus, saveSingleKeyShortcuts, singleKeyShortcutsKey, usePointerFocus, useSingleKeyShortcuts } from '../../data/preferences'
+import { saveSingleKeyShortcuts, singleKeyShortcutsKey, useSingleKeyShortcuts } from '../../data/preferences'
 import { useSession } from '../../data/queries'
 import { useHeadingFocus } from '../../ui/focus'
 import './settings.css'
@@ -13,15 +13,7 @@ export function AccessibilityScreen() {
   const userId = useSession().data?.user?.id
   return <section className="settings" aria-labelledby="accessibility-title">
     <h1 className="settings-title" id="accessibility-title" ref={heading} tabIndex={-1}>Accessibility</h1>
-    <p className="settings-lead">Choose how focus is highlighted when you use a pointer, and whether single keys run shortcuts.</p>
-    <PreferenceSwitch
-      userId={userId}
-      query={usePointerFocus(userId)}
-      queryKey={pointerFocusKey}
-      save={savePointerFocus}
-      label="Show focus highlighting after pointer interaction"
-      note="Keyboard focus is always highlighted."
-    />
+    <p className="settings-lead">Choose whether single keys run shortcuts.</p>
     {/* FEN-80 (FR-55, WCAG 2.1.4): EXPERIENCE Single-key shortcuts switch. */}
     <PreferenceSwitch
       userId={userId}

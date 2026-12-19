@@ -651,9 +651,8 @@ func commandCases() map[string]cmdCase {
 			f.as(user, org.CmdCreateAccessToken, map[string]string{"tokenId": id, "name": f.uniq("r"), "tokenHash": hash, "prefixHint": hint})
 			return map[string]any{"tokenId": id}
 		}},
-		settings.CmdSetAppearance:   {on: onSelf, p: func(*fixture, *actor) map[string]any { return map[string]any{"appearance": "dark"} }},
-		settings.CmdSetPointerFocus: {on: onSelf, p: func(*fixture, *actor) map[string]any { return map[string]any{"enabled": true} }},
-		settings.CmdSeedTimeZone:    {on: onSelf, p: func(*fixture, *actor) map[string]any { return map[string]any{"timeZone": "UTC"} }},
+		settings.CmdSetAppearance: {on: onSelf, p: func(*fixture, *actor) map[string]any { return map[string]any{"appearance": "dark"} }},
+		settings.CmdSeedTimeZone:  {on: onSelf, p: func(*fixture, *actor) map[string]any { return map[string]any{"timeZone": "UTC"} }},
 		settings.CmdSet: {on: onWorkspace, p: func(f *fixture, _ *actor) map[string]any {
 			return map[string]any{"orgId": f.org, "level": "workspace", "scopeId": f.ws, "key": settings.KeyKBEnabled, "value": true}
 		}},
@@ -968,7 +967,6 @@ func readCases() map[string]readCase {
 		"/api/v1/settings/appearance":                   {on: onSelf, path: o("/api/v1/settings/appearance")},
 		"/api/v1/theme":                                 {on: onSelf, path: o("/api/v1/theme")},
 		"/api/v1/theme-assets/{id}":                     {on: onWorkspaceVisible, path: func(f *fixture) string { return "/api/v1/theme-assets/" + f.themeAsset }},
-		"/api/v1/settings/pointer-focus":                {on: onSelf, path: o("/api/v1/settings/pointer-focus")},
 		"/api/v1/settings/single-key-shortcuts":         {on: onSelf, path: o("/api/v1/settings/single-key-shortcuts")},
 		"/api/v1/settings":                              {on: onWorkspace, path: o("/api/v1/settings?orgId={orgId}&workspaceId={wsId}")},
 		"/api/v1/tokens":                                {on: onSelf, path: o("/api/v1/tokens")},

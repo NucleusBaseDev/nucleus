@@ -175,7 +175,7 @@ test.describe('content column and panel toggles', () => {
     await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(960)
     await page.getByRole('button', { name: 'Show side panel' }).click()
     await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(720)
-    // Edit mode, with the keyboard focus marker in the body, keeps the same edges.
+    // Edit mode, with focus in the body, keeps the same edges.
     await page.keyboard.press('e')
     await expect(editorBody(page)).toBeFocused()
     await page.keyboard.press('ArrowRight')
@@ -336,11 +336,9 @@ test('opening, refreshing and stepping to an issue focuses its heading without a
   await page.keyboard.press('Enter')
   await expect(heading).toBeFocused()
   expect(await outline()).toBe('none')
-  await expect(page.getByTestId('focus-dot')).toBeHidden()
   await page.reload()
   await expect(heading).toBeFocused()
   expect(await outline()).toBe('none')
-  await expect(page.getByTestId('focus-dot')).toBeHidden()
 })
 
 // ---- FEN-10: read and edit mode -------------------------------------------------

@@ -338,11 +338,11 @@ Decorative glyphs get `aria-hidden`. Icon-only controls carry these names:
 | Sign-in error | Login | Quiet inline message under the fields in a polite `role="status"`; no toast, no shake [ASSUMPTION: no shake]. Does not say which field was wrong [ASSUMPTION]. Password cleared, username kept [ASSUMPTION]; focus returns to the password field. |
 | Rate-limited | Login | Inline lockout sentence in the same slot, **announced once**; the countdown value sits in an `aria-live="off"` span and counts in minutes, then in seconds under 60 s; at zero it is replaced by "You can sign in again." (polite). The button stays focusable with `aria-disabled` and `aria-describedby` pointing at the lockout message [ASSUMPTION: unavailable until zero]. |
 | Offline | — | Not supported in v1; covered only by Reconnecting. |
-| Focus | Everywhere | DESIGN `focus-indicator`: a glowing dot beside the focused button, link, field, check box, menu item or row, for keyboard use; after mouse clicks only while the pointer-focus preference is on; on the issue just returned from in a list. **Never an outline**; large areas show nothing. Focus follows Focus management below. |
+| Focus | Everywhere | DESIGN `focus-indicator`: a thin line around the focused control during Tab, Shift+Tab or arrow navigation; rows and menu items draw it inside their edges. Pointer presses and other keys clear it. Large areas show nothing. Focus follows Focus management below. |
 
 ## Interaction Primitives
 
-**Keyboard-first** (FR-55). Shortcuts are listed via `?` or the palette. **Single-key shortcuts** (`C`, `E`, `S`, `J`, `K`, `[`, `]`, `?` and the picker letters) fire only when focus is **not** in a text input, textarea, contenteditable (the editor) or an open menu. The personal **Single-key shortcuts** switch (avatar menu, on by default) turns them off entirely; every action stays reachable through the palette and `⌘` shortcuts are unaffected (WCAG 2.1.4). Built (FEN-79): every shortcut is an entry in one command registry (`web/src/ui/commands`), which key handling, the palette and the shortcut list read; the list opens from the palette's Show shortcuts Built (FEN-80): `?` opens the list too. The switch is on the Accessibility page beside pointer focus, and in the avatar menu with the short note (FEN-178); off, the character keys do nothing (arrows, ⌘ shortcuts and the palette stay) and the list marks them Off, with a link to turn them on.
+**Keyboard-first** (FR-55). Shortcuts are listed via `?` or the palette. **Single-key shortcuts** (`C`, `E`, `S`, `J`, `K`, `[`, `]`, `?` and the picker letters) fire only when focus is **not** in a text input, textarea, contenteditable (the editor) or an open menu. The personal **Single-key shortcuts** switch (avatar menu, on by default) turns them off entirely; every action stays reachable through the palette and `⌘` shortcuts are unaffected (WCAG 2.1.4). Built (FEN-79): every shortcut is an entry in one command registry (`web/src/ui/commands`), which key handling, the palette and the shortcut list read; the list opens from the palette's Show shortcuts Built (FEN-80): `?` opens the list too. The switch is on the Accessibility page, and in the avatar menu with the short note (FEN-178); off, the character keys do nothing (arrows, ⌘ shortcuts and the palette stay) and the list marks them Off, with a link to turn them on.
 
 | Key | Action | Source |
 |---|---|---|
@@ -351,8 +351,8 @@ Decorative glyphs get `aria-hidden`. Icon-only controls carry these names:
 | `Esc` | One step per press, in this order: close the topmost popover / menu / sheet / palette / toast focus → **leave edit mode** (saving) → in a field or editor outside edit mode, leave it → leave the issue view one level back | FR-40 |
 | `E` | Enter edit mode on the open issue or page (a single-key shortcut: never while typing) | FEN-10 |
 | `[` / `]` | Hide or show the navigation / the side panel (phone: `[` opens the navigation sheet, `Esc` closes it). Single-key shortcuts that also rest in **edit mode**, where the panels toggle by clicking only; off in the folder tree and with a menu or dialog open | FEN-22, FEN-25 |
-| `↑` `↓` / `J` `K` | In a project's issue list: the next or previous issue, marked by the focus dot; `Enter` opens it | FEN-27 |
-| `J` / `K` | Next / previous issue in the filtered list (issue view). Phone: Previous / Next buttons | FR-40 |
+| `↑` `↓` / `J` `K` | In a project's issue list: the next or previous issue; arrows reveal the focus line, J and K move without marking; `Enter` opens it | FEN-27 |
+| `J` / `K` | Next / previous issue in the filtered list (issue view), flashing the corresponding top-row arrow accent for about 300ms (no transition under reduced motion). Phone: Previous / Next buttons | FR-40 |
 | `Enter` | Open the focused row / run palette item | — |
 | `C` | New issue (focus quick-add) | mock [ASSUMPTION] |
 | `S` | Change status of open/selected issue | mock [ASSUMPTION] |
@@ -384,6 +384,8 @@ Decorative glyphs get `aria-hidden`. Icon-only controls carry these names:
 
 ### Focus management
 
+Tab, Shift+Tab and arrow keys enable the focus line. A pointer press or any other key clears it, including shortcuts that move focus. Returning to an issue row restores focus without a mark. The line follows the focused control; controls that use roving focus mark the current row only during keyboard navigation. Large areas remain unmarked.
+
 **Modal** (focus trapped, `aria-modal="true"`, background inert, `Esc` closes): command palette, confirmation dialogs (permanent delete, Reset password, Deactivate, Discard theme changes), bottom sheets (avatar sheet, attribute pickers on phone), the theme Preview popover. **Non-modal** (no trap; `Esc` closes; Tab leaves and closes): menus and switchers, pickers on desktop, slash menu, Link-to-issue picker, floating toolbar, tooltips, toast.
 
 | Surface | Focus on open (and keys inside) | Focus on close |
@@ -411,13 +413,13 @@ Behavioral. Visual contrast lives in `DESIGN.md` → Colors → Contrast.
 - **WCAG 2.2 AA** for default themes and shipped presets (NFR-15); custom themes warn below AA before apply (FR-75).
 - **Screen readers on desktop and phone:** every control labelled with role and state (Accessible names); landmarks and focus order per Focus management; surface changes announced (Live regions).
 - **Fully keyboard-operable** (NFR-15, FR-55); focus is trapped only inside the modal surfaces listed in Focus management, which `Esc` closes; single-key shortcuts are scoped and can be turned off.
-- **Focus visible:** every button, link, field, check box, menu item and row shows DESIGN `focus-indicator` on keyboard focus. Large areas show nothing, and the dot goes with a control scrolled out of sight or covered; sticky chrome must not cover the focused control.
+- **Focus visible:** every button, link, field, check box, switch, segment, tab, menu item, card and row shows DESIGN `focus-indicator` during keyboard navigation. Large areas show nothing, and the line follows its control out of sight; sticky chrome must not cover the focused control.
 - **Hit areas ≥ 44 × 44px everywhere** (desktop and touch, `{spacing.touch-min}`); drawn controls may be smaller with the hit area extending into padding and gaps (DESIGN → Layout → Hit areas); the two midpoint-split exceptions are stated once in DESIGN `components.hit-area`.
 - **Non-drag alternatives** for every drag (Interaction Primitives).
 - **Non-color state cues:** overdue = relative due wording + heavier weight + "N overdue" in the group header + "overdue" in the row's accessible name; status = glyph shape + text equivalent; active tab = filled icon + 700 weight + `aria-current`; selected segment / column tab = 1px accent ring + 650 weight + `aria-checked` / `aria-selected`; collapse / open state = chevron or folder glyph in `state-mark` + `aria-expanded`; KB current folder and page = accent glyph / text + `aria-current`; switch = thumb position + `aria-checked`.
 - **Agent attribution** is textual ("Vipin (Claude Code)", "agent" tag), not only the tint and badge.
 - **Reflow and text spacing:** layouts work at 320 CSS px (the phone layout applies below 600 CSS px, so desktop zoom ≥ 250% gets it); bars and pills grow with text; nothing is truncated without its full value in the accessible name or a tooltip.
-- **Forced colors:** under `forced-colors: active`, boundaries use `border` and selection a system-color fill; the focus dot takes `Highlight`; glows are dropped.
+- **Forced colors:** under `forced-colors: active`, boundaries use `border` and selection a system-color fill; the focus line takes `Highlight`; glows are dropped.
 - **Authentication:** password managers and paste always work on the login and wizard forms (WCAG 3.3.8); username `autocomplete="username"`, password `autocomplete="current-password"`; paste is never blocked and no field asks managers to ignore it. What a manager **draws on** these fields (icons, buttons, fill colors) is hidden, whatever the manager, and stays hidden after sign-in; a list it opens below a field is left alone (FEN-28, FEN-29).
 - **Safe mode** reachable from keyboard, the avatar menu and the phone avatar sheet even when a theme is unreadable (FR-77).
 
@@ -652,7 +654,7 @@ Every `[ASSUMPTION]` tag in this file, in one place. Decided timings (sign-in sw
 
 ## Owner decisions: content layout and history (2026-11-29)
 
-Page titles, folder names and issue titles are limited to 50 Unicode characters. Page titles wrap long words; in the rail's tree a folder or page name that is cut off shows its full name in a tooltip on hover and focus, and one that fits shows none (one rule for both, FEN-164); every name is in the accessible name. The navigation rail and the page or issue side panel can be hidden independently and restored using buttons or keys (`[` and `]` in read mode since FEN-25, `L` and `R` before it; the earlier Cmd/Ctrl+Alt+Shift combinations are gone). Tables may use the available main content width and scroll locally; prose stays readable. History compares a selected version with current by default or with another selected version. Editing focus uses a visible cue without a box around the title or content, respecting the pointer-focus preference.
+Page titles, folder names and issue titles are limited to 50 Unicode characters. Page titles wrap long words; in the rail's tree a folder or page name that is cut off shows its full name in a tooltip on hover and focus, and one that fits shows none (one rule for both, FEN-164); every name is in the accessible name. The navigation rail and the page or issue side panel can be hidden independently and restored using buttons or keys (`[` and `]` in read mode since FEN-25, `L` and `R` before it; the earlier Cmd/Ctrl+Alt+Shift combinations are gone). Tables may use the available main content width and scroll locally; prose stays readable. History compares a selected version with current by default or with another selected version. Editing focus follows the keyboard-navigation focus-line rule, with no mark around the title or content body.
 
 
 ## Owner decisions: FEN-8 to FEN-16 (2026-11-29)
@@ -665,7 +667,7 @@ The rules above carry these decisions. The version diff is the whole page with c
 
 ## Owner decisions: FEN-25 to FEN-29 (2026-11-30)
 
-The rules above carry these decisions. `[` and `]` replace `L` and `R`. No outline is drawn anywhere, the sign-in page included: a glowing dot marks focus. The project list moves with the arrows and `J` / `K`. Filled sign-in fields look like typed ones, and what password managers draw on them is hidden.
+The rules above carry these decisions. `[` and `]` replace `L` and `R`. FEN-26 introduced the glowing focus dot; FEN-175 supersedes it with the keyboard-navigation focus line, including on sign-in. The project list moves with the arrows and `J` / `K`. Filled sign-in fields look like typed ones, and what password managers draw on them is hidden.
 
 ## Owner decisions: grants core, BEN/FEN batch 2 (2026-12-04)
 

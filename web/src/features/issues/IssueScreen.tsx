@@ -73,6 +73,15 @@ export function IssueNavigationStatus({ initialError, initialLoaded, incomplete,
 export function IssueScreen({ issueKey, version }: { issueKey: string; version?: string }) {
   const { orgId } = useKbContext()
   const issues = useIssues()
+  // Keep the shortcut feedback while the destination issue loads.
+  const [flash, setFlash] = useState<1 | -1>()
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const flashArrow = (direction: 1 | -1) => {
+    clearTimeout(timer.current)
+    setFlash(direction)
+    timer.current = setTimeout(() => setFlash(undefined), 300)
+  }
   const ref = useQuery(issues.issueByKeyQuery(orgId, issueKey))
   const row = useIssueRow(orgId, ref.data?.id)
   const project = useProjectRow(orgId, ref.data?.projectId)
@@ -92,10 +101,10 @@ export function IssueScreen({ issueKey, version }: { issueKey: string; version?:
       </div>
     )
   }
-  return <IssueView issue={row} project={project} version={version} server={ref.data} />
+  return <IssueView key={issueKey.toUpperCase()} flash={flash} flashArrow={flashArrow} issue={row} project={project} version={version} server={ref.data} />
 }
 
-function IssueView({ issue, project, version, server }: { issue: IssueRow; project: ProjectRow; version?: string; server?: IssueRef }) {
+function IssueView({ issue, project, version, server, flash, flashArrow }: { flash?: 1 | -1; flashArrow: (direction: 1 | -1) => void; issue: IssueRow; project: ProjectRow; version?: string; server?: IssueRef }) {
   const { orgId } = useKbContext()
   const issues = useIssues()
   const navigate = useNavigate()
@@ -192,7 +201,8 @@ function IssueView({ issue, project, version, server }: { issue: IssueRow; proje
   const trail = useRouterState({ select: (s) => s.location.state.issueTrail }) ?? []
   const session = useSession()
   const canAdmin = useCan(orgId, { workspaceId: project.workspaceId, projectId: project.id }, 'admin')
-  const go = (delta: number) => {
+  const go = (delta: 1 | -1, key?: KeyboardEvent) => {
+    if (key) flashArrow(delta)
     const id = order[at + delta]
     if (at < 0 || !id) return
     const next = issues.issue(orgId, id)
@@ -211,8 +221,8 @@ function IssueView({ issue, project, version, server }: { issue: IssueRow; proje
     void navigate({ to: '/o/$orgId/p/$projectKey', params: { orgId, projectKey: project.keyPrefix }, search: backSearch })
   }
   useCommands({
-    'issue.next': () => go(1),
-    'issue.prev': () => go(-1),
+    'issue.next': (event) => go(1, event),
+    'issue.prev': (event) => go(-1, event),
     'issue.status': canEdit && (() => openPicker('status')),
     'issue.type': canEdit && (() => openPicker('type')),
     'issue.priority': canEdit && (() => openPicker('priority')),
@@ -301,7 +311,7 @@ function IssueView({ issue, project, version, server }: { issue: IssueRow; proje
         <kbd aria-hidden="true">Esc</kbd> Back
       </button>
       <span className="issue-jk">
-        <button type="button" className="version-btn issue-step" aria-label="Previous issue" aria-keyshortcuts="K" aria-disabled={at <= 0 || undefined} onClick={() => go(-1)}>
+        <button type="button" className="version-btn issue-step" aria-label="Previous issue" aria-keyshortcuts="K" data-flash={flash === -1 || undefined} aria-disabled={at <= 0 || undefined} onClick={() => go(-1)}>
           <kbd aria-hidden="true">K</kbd>
           <span className="flip">
             <ChevronDownIcon size={15} />
@@ -312,6 +322,7 @@ function IssueView({ issue, project, version, server }: { issue: IssueRow; proje
           className="version-btn issue-step"
           aria-label="Next issue"
           aria-keyshortcuts="J"
+          data-flash={flash === 1 || undefined}
           aria-disabled={at < 0 || at >= order.length - 1 || undefined}
           onClick={() => go(1)}
         >

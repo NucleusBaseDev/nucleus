@@ -100,7 +100,6 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 	get(mux, "/api/v1/orgs", a.withSession(a.listOrgs))
 	get(mux, "/api/v1/orgs/{orgId}", a.withSession(a.getOrg))
 	if a.settings != nil {
-		get(mux, "/api/v1/settings/pointer-focus", a.withSession(a.getPointerFocus))
 		get(mux, "/api/v1/settings/appearance", a.withSession(a.getAppearance))
 		get(mux, "/api/v1/settings/single-key-shortcuts", a.withSession(a.getSingleKeyShortcuts))
 	}
@@ -225,15 +224,6 @@ func (a *api) gate(next nethttp.Handler) nethttp.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
-}
-
-func (a *api) getPointerFocus(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
-	enabled, err := a.settings.User(r.Context(), s.info.Actor())
-	if err != nil {
-		WriteError(w, err)
-		return
-	}
-	writeJSON(w, nethttp.StatusOK, map[string]bool{"enabled": enabled})
 }
 
 // getSettings serves every setting at one level (?orgId=&workspaceId=

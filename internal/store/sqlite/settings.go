@@ -52,17 +52,6 @@ func (s SettingsStore) UserTimeZone(ctx context.Context, user string) (string, e
 	})
 	return zone, err
 }
-func (s SettingsStore) UserBool(ctx context.Context, user, key string) (bool, error) {
-	var value bool
-	err := s.m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {
-		err := q.QueryRowContext(ctx, `SELECT value FROM user_settings WHERE user_id = ? AND key = ?`, user, key).Scan(&value)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		return err
-	})
-	return value, err
-}
 
 func (p settingsWriter) UserFlags(ctx context.Context, user string, keys [3]string) (map[string]bool, error) {
 	rows, err := p.q.QueryContext(ctx, `SELECT key,value FROM user_settings WHERE user_id=? AND key IN (?,?,?)`, user, keys[0], keys[1], keys[2])

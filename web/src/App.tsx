@@ -6,11 +6,9 @@ import { automaticUpgrade, subscribeUpgrade, upgradeState } from './data/build'
 import { canWrite } from './data/epoch'
 import { onUnauthenticated } from './data/client'
 import { useKb } from './data/kbHooks'
-import { usePointerFocus } from './data/preferences'
 import { createQueryClient, forgetSession, useSession } from './data/queries'
 import { createAppRouter } from './router'
 import { safeDestination } from './features/auth/destination'
-import { FocusDot } from './ui/FocusDot'
 import { Announcer } from './ui/Announcer'
 
 export function App({ history, queryClient }: { history?: RouterHistory; queryClient?: QueryClient }) {
@@ -26,10 +24,9 @@ export function App({ history, queryClient }: { history?: RouterHistory; queryCl
   }, [qc, router])
   return (
     <QueryClientProvider client={qc}>
-      <PreferenceFocus />
+      <NavigationFocus />
       <ProtectOutstandingCommands />
       <UpgradeNotice />
-      <FocusDot />
       <MotionConfig reducedMotion="user">
         <RouterProvider router={router} />
         <Announcer />
@@ -61,51 +58,19 @@ function ProtectOutstandingCommands() {
   return null
 }
 
-function PreferenceFocus() {
-  const session = useSession()
-  const preference = usePointerFocus(session.data?.user?.id)
+function NavigationFocus() {
   useEffect(() => {
-    document.documentElement.dataset.pointerFocus = !preference.isError && preference.data?.enabled ? 'on' : 'off'
-    return () => { delete document.documentElement.dataset.pointerFocus }
-  }, [preference.data?.enabled, preference.isError, session.data?.user?.id])
-  useEffect(() => {
-    let pointerTarget: EventTarget | null = null
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const clearFocus = () => { delete document.documentElement.dataset.pointerFocused }
-    const markPointerFocus = () => {
-      document.documentElement.dataset.pointerFocused = 'true'
-      document.documentElement.dataset.inputModality = 'pointer'
+    const root = document.documentElement
+    const clear = () => root.removeAttribute('data-navigation-focus')
+    const keyboard = (event: KeyboardEvent) => {
+      root.toggleAttribute('data-navigation-focus', ['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key))
     }
-    const pointer = (event: PointerEvent) => {
-      pointerTarget = event.target
-      if (pointerTarget instanceof Element && (pointerTarget === document.activeElement || document.activeElement?.contains(pointerTarget))) {
-        markPointerFocus()
-      }
-      clearTimeout(timer)
-      timer = setTimeout(() => { pointerTarget = null }, 0)
-    }
-    const focus = (event: FocusEvent) => {
-      clearFocus()
-      if (pointerTarget instanceof Element && event.target instanceof Element &&
-          (pointerTarget === event.target || pointerTarget.contains(event.target) || event.target.contains(pointerTarget))) {
-        markPointerFocus()
-      }
-    }
-    const keyboard = () => {
-      pointerTarget = null
-      clearFocus()
-      document.documentElement.dataset.inputModality = 'keyboard'
-    }
-    document.addEventListener('pointerdown', pointer, true)
-    document.addEventListener('focusin', focus, true)
+    document.addEventListener('pointerdown', clear, true)
     document.addEventListener('keydown', keyboard, true)
     return () => {
-      clearTimeout(timer)
-      clearFocus()
-      document.removeEventListener('pointerdown', pointer, true)
-      document.removeEventListener('focusin', focus, true)
+      clear()
+      document.removeEventListener('pointerdown', clear, true)
       document.removeEventListener('keydown', keyboard, true)
-      delete document.documentElement.dataset.inputModality
     }
   }, [])
   return null

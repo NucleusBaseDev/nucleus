@@ -292,7 +292,7 @@ const issueRoute = createRoute({
   component: function IssueRoute() {
     const { issueKey } = issueRoute.useParams()
     const { version } = issueRoute.useSearch()
-    return <IssueScreen key={issueKey.toUpperCase()} issueKey={issueKey} version={version} />
+    return <IssueScreen issueKey={issueKey} version={version} />
   },
 })
 

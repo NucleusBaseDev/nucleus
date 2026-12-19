@@ -381,36 +381,8 @@ img.ProseMirror-separator {
     0 10px 30px -16px var(--block-glow);
 }
 
-/* A selected image, attachment or embed, and a selected chip: the focus dot at its side, never an outline. */
-.nucleus-editor:not([data-readonly]) .nb-block[data-active]:is(.nb-image, .nb-attachment, .nb-video)::after,
-.nucleus-editor .nb-chip[data-active] .nb-chip-inner::before {
-  background: var(--focus-ring);
-  border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--box), 0 0 9px 3px var(--focus-ring);
-  content: '';
-  height: 8px;
-  position: absolute;
-  top: calc(50% - 4px);
-  width: 8px;
-}
-
-.nucleus-editor:not([data-readonly]) .nb-block[data-active]:is(.nb-image, .nb-attachment, .nb-video)::after {
-  left: -12px;
-}
-
-.nucleus-editor .nb-chip[data-active] .nb-chip-inner {
-  position: relative;
-}
-
-.nucleus-editor .nb-chip[data-active] .nb-chip-inner::before {
-  left: -9px;
-}
-
-/* High contrast replaces backgrounds and drops glows: the markers keep the system's highlight. */
 @media (forced-colors: active) {
-  .nucleus-editor .nucleus-prose hr.ProseMirror-selectednode,
-  .nucleus-editor:not([data-readonly]) .nb-block[data-active]:is(.nb-image, .nb-attachment, .nb-video)::after,
-  .nucleus-editor .nb-chip[data-active] .nb-chip-inner::before {
+  .nucleus-editor .nucleus-prose hr.ProseMirror-selectednode {
     background: Highlight;
     forced-color-adjust: none;
   }

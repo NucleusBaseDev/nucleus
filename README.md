@@ -800,6 +800,10 @@ light, dark or system choice. Turn it off to restore the current theme, covers,
 backgrounds and header logos. The **Single-key shortcuts** switch below it
 turns off C, S, J, K and the other shortcuts that use no modifier.
 
+Tab, Shift+Tab and the arrow keys show a thin line around the focused control
+or row. A click, tap or other key clears the line. In an issue, J and K briefly
+highlight the next or previous arrow as you move through the list.
+
 ### Branding
 
 In Settings, choose an organization or workspace to edit its name and logo as

@@ -1,5 +1,5 @@
 import { activate } from './test.ts'
-import { dotBeside } from './focus-helpers.ts'
+import { focusLine } from './focus-helpers.ts'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
 
 // Story 5 acceptance: install and sign-in. Every test runs on its own fresh
@@ -122,11 +122,11 @@ test.describe('first start', () => {
     await page.getByLabel('Organization name').fill('Build')
     await page.keyboard.press('Enter')
     await expect(page.getByRole('heading', { name: 'Just you, or a team?' })).toBeFocused()
-    // Keyboard focus on a choice hangs the dot from its card.
+    // The focus line follows the whole choice card.
     await page.keyboard.press('Tab')
     const choice = page.locator('.wizard-choice:has(input:focus)')
     await expect(choice).toHaveCount(1)
-    await dotBeside(page, choice)
+    await focusLine(choice)
     await page.keyboard.press('Enter') // "Just me" is chosen; Enter continues
     await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeFocused()
     await expect(page.getByRole('heading', { name: 'All clear.' })).toBeVisible()

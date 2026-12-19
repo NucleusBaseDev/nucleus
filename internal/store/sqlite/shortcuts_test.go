@@ -56,10 +56,6 @@ func TestSingleKeyShortcutsDefaultIsolationAndPersistence(t *testing.T) {
 	if _, err := reader.SingleKeyShortcuts(ctx, access.Anonymous()); err == nil {
 		t.Fatal("anonymous read allowed")
 	}
-	// Pointer focus is a separate key.
-	if got, err := reader.User(ctx, root); err != nil || got {
-		t.Fatalf("pointer focus = %v, %v", got, err)
-	}
 	if err := m.Close(); err != nil {
 		t.Fatal(err)
 	}

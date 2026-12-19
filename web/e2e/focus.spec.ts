@@ -1,11 +1,8 @@
 import { v7 as uuidv7 } from 'uuid'
 import { expect, ROOT_PASSWORD, signInForm, test as fresh } from './fresh-server.ts'
-import { dot, dotBeside, noDot, outlines, settled } from './focus-helpers.ts'
+import { focusLine, noLine } from './focus-helpers.ts'
 import { cmd, createPage, enterEdit, firstOrg, isPhone, openRail, row, uniq, type Org } from './kb-helpers.ts'
 import { test, type Page } from './test.ts'
-
-// FEN-26 and FEN-27: the focus dot in place of every outline, and the project
-// list's keys.
 
 const prefix = () => 'D' + [...crypto.getRandomValues(new Uint8Array(5))].map((b) => 'ABCDEFGHJKLMNPRSTUVWXYZ23456789'[b % 31]).join('')
 
@@ -26,76 +23,90 @@ test('keys after a click on empty space draw nothing, on any screen', async ({ p
     const main = (await page.locator('main').boundingBox())!
     await page.mouse.click(main.x + 6, main.y + main.height - 30)
     for (const key of ['Shift', 'q', 'x']) await page.keyboard.press(key)
-    await noDot(page)
-    expect(await outlines(page)).toEqual([])
+    await noLine(page)
   }
 })
 
-test('tabbing shows the dot beside each control, never an outline', async ({ page }) => {
+test('navigation marks controls and menu rows until another key or pointer press', async ({ page }) => {
   const org = await firstOrg(page.request)
   const p = await project(page, org, 2)
   await page.goto(`/o/${org.orgId}/p/${p.keyPrefix}`)
-  await expect(page.getByTestId('issue-list')).toBeVisible()
-  let marked = 0
-  for (let i = 0; i < 25; i++) {
-    await page.keyboard.press('Tab')
-    await settled(page)
-    expect(await outlines(page)).toEqual([])
-    if (await dot(page).isVisible()) marked++
-  }
-  expect(marked).toBeGreaterThan(5)
-
   const field = page.getByTestId('quick-add')
-  await field.focus()
-  await dotBeside(page, page.locator('.quick-add'))
+  await field.click()
+  await noLine(page)
+  await page.keyboard.press('ArrowRight')
+  await focusLine(page.locator('.quick-add'))
+  await expect(field).toHaveCSS('outline-style', 'none')
+  await field.click()
+  await noLine(page)
+  await page.keyboard.press('Tab')
   const status = page.getByTestId('status-button').first()
   await status.focus()
-  await dotBeside(page, status)
-  // Inside a menu the dot keeps within the item.
+  await focusLine(status)
   await page.keyboard.press('Enter')
-  const item = page.getByRole('menu').locator('[role^="menuitem"]:focus')
-  await expect(item).toBeVisible()
-  await dotBeside(page, item, 'edge')
-})
-
-test('in a crowded row the dot goes under the control, off its neighbour', async ({ page }) => {
-  test.skip(isPhone(page), 'the desktop top row')
-  const org = await firstOrg(page.request)
-  const pid = await createPage(page.request, org)
-  await page.goto(`/o/${org.orgId}/page/${pid}`)
-  const history = page.getByTestId('history-toggle')
-  await expect(history).toBeVisible()
-  await history.focus()
+  const menu = page.getByRole('menu')
+  await expect(menu).toBeVisible()
+  await noLine(page)
+  await page.keyboard.press('ArrowDown')
+  await focusLine(menu.locator('[role^="menuitem"]:focus'), true)
   await page.keyboard.press('Shift')
-  await dotBeside(page, history, 'under')
+  await noLine(page)
 })
 
-test('the dot follows the folder tree and leaves with a control scrolled out of sight', async ({ page }) => {
+test('the tree and rail rows draw inside their edges and the avatar keeps its gap', async ({ page }) => {
   test.skip(isPhone(page), 'the desktop rail')
   const org = await firstOrg(page.request)
-  const name = uniq('Dotted')
+  const name = uniq('Page')
   await createPage(page.request, org, { name })
   await page.goto(`/o/${org.orgId}`)
-  const rail = await openRail(page)
-  await expect(row(page, name)).toBeVisible()
+  await openRail(page)
+  await page.keyboard.press('Tab')
   await row(page, name).focus()
-  await page.keyboard.press('Shift')
-  await dotBeside(page, row(page, name))
-  await expect(rail).toBeVisible()
-
-  const p = await project(page, org, 30)
-  await page.goto(`/o/${org.orgId}/p/${p.keyPrefix}`)
-  await expect(page.getByTestId('issue-list')).toBeVisible()
-  await page.keyboard.press('j')
-  const first = page.getByTestId('issue-row').first().locator('.issue-row-line')
-  await dotBeside(page, first)
-  await page.locator('main').evaluate((el) => (el.scrollTop = el.scrollHeight))
-  await noDot(page)
-  await page.locator('main').evaluate((el) => (el.scrollTop = 0))
-  await dotBeside(page, first)
+  await focusLine(row(page, name), true)
+  const today = page.getByTestId('nav-today')
+  await today.focus()
+  await focusLine(today, true)
+  const avatar = page.getByTestId('avatar')
+  await avatar.focus()
+  await focusLine(avatar)
+  const context = page.getByTestId('context-row')
+  await context.focus()
+  await focusLine(context, true)
 })
 
-test('a long page being edited keeps its dot on the part still showing', async ({ page }) => {
+test('the focus line uses the theme token and forced-colors Highlight', async ({ page }) => {
+  await page.goto('/settings/accessibility')
+  const control = page.getByRole('checkbox', { name: 'Single-key shortcuts' })
+  await page.keyboard.press('Tab')
+  await control.focus()
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme)
+    await focusLine(control)
+    const expected = await control.evaluate((el) => {
+      const probe = document.createElement('span')
+      probe.style.color = 'var(--focus-ring)'
+      el.parentElement!.append(probe)
+      const color = getComputedStyle(probe).color
+      probe.remove()
+      return color
+    })
+    await expect(control).toHaveCSS('outline-color', expected)
+  }
+  await page.emulateMedia({ forcedColors: 'active' })
+  const expected = await control.evaluate((el) => {
+    const probe = document.createElement('span')
+    probe.style.color = 'Highlight'
+    el.parentElement!.append(probe)
+    const color = getComputedStyle(probe).color
+    probe.remove()
+    return color
+  })
+  await focusLine(control)
+  await expect(control).toHaveCSS('outline-color', expected)
+})
+
+test('the editor body stays unmarked during navigation', async ({ page }) => {
   const org = await firstOrg(page.request)
   const pid = await createPage(page.request, org, { doc: { schemaVersion: 1, content: Array.from({ length: 80 }, (_, i) => ({ type: 'paragraph', content: [{ type: 'text', text: `Line ${i}` }] })) } })
   await page.goto(`/o/${org.orgId}/page/${pid}`)
@@ -105,29 +116,28 @@ test('a long page being edited keeps its dot on the part still showing', async (
   const main = page.locator('main')
   await main.evaluate((el) => (el.scrollTop = el.scrollHeight))
   expect((await page.getByTestId('editor').boundingBox())!.y).toBeLessThan(0)
-  await expect(dot(page)).toBeVisible()
-  const [d, m] = [(await dot(page).boundingBox())!, (await main.boundingBox())!]
-  expect(d.y).toBeGreaterThan(m.y)
-  expect(d.y).toBeLessThan(m.y + m.height)
+  await page.keyboard.press('ArrowLeft')
+  await noLine(page)
 })
 
-test('arrows and J K move through the project list; Enter opens; coming back marks the issue', async ({ page, browserName }) => {
+test('arrows and J K move through the project list; Enter opens; coming back restores focus without a line', async ({ page, browserName }) => {
   const org = await firstOrg(page.request)
   const p = await project(page, org, 3)
   await page.goto(`/o/${org.orgId}/p/${p.keyPrefix}`)
   await expect(page.getByTestId('issue-row')).toHaveCount(3)
   const link = (n: number) => page.getByTestId('issue-row').nth(n).getByRole('link')
   const line = (n: number) => page.getByTestId('issue-row').nth(n).locator('.issue-row-line')
-  await noDot(page)
+  await noLine(page)
   await page.keyboard.press('j')
   await expect(link(0)).toBeFocused()
-  await dotBeside(page, line(0))
+  await noLine(page)
   await page.keyboard.press('ArrowDown')
   await expect(link(1)).toBeFocused()
+  await focusLine(line(1), true)
   await page.keyboard.press('j')
   await page.keyboard.press('j')
   await expect(link(2)).toBeFocused()
-  await dotBeside(page, line(2))
+  await noLine(page)
   await page.keyboard.press('k')
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('ArrowUp')
@@ -172,35 +182,40 @@ test('arrows and J K move through the project list; Enter opens; coming back mar
   await link(1).focus()
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('issue-view')).toBeVisible()
-  // Back with the mouse: the issue just left is marked all the same.
+  for (const [key, label] of [['j', 'Next issue'], ['k', 'Previous issue']]) {
+    const arrow = page.getByRole('button', { name: label })
+    await expect(arrow).toBeEnabled()
+    await page.keyboard.press(key)
+    await expect(arrow).toHaveAttribute('data-flash', 'true')
+    await expect(arrow).not.toHaveAttribute('data-flash')
+    await noLine(page)
+  }
+  await page.keyboard.press('j')
+  const nextArrow = page.getByRole('button', { name: 'Next issue' })
+  await expect(nextArrow).toHaveAttribute('aria-disabled', 'true')
+  await expect(nextArrow).not.toHaveAttribute('data-flash')
+  await page.keyboard.press('j')
+  await expect(nextArrow).toHaveAttribute('data-flash', 'true')
+  await expect(nextArrow).not.toHaveAttribute('data-flash')
+  await page.keyboard.press('k')
+  await expect(nextArrow).toBeEnabled()
   await page.getByTestId('issue-back').click()
   await expect(link(1)).toBeFocused()
-  await dotBeside(page, line(1))
-  // Switching window blurs the row while focus stays: the mark stays too.
-  await link(1).dispatchEvent('blur')
-  await expect(link(1)).toHaveAttribute('data-focus-mark', '')
-  // The mark goes once focus moves on by the mouse.
-  await page.getByRole('heading', { name: 'Dots' }).click()
-  await noDot(page)
-  await expect(link(1)).not.toHaveAttribute('data-focus-mark', '')
+  await noLine(page)
 })
 
-fresh('the sign-in page marks focus with the dot', async ({ page, freshRoot }) => {
+fresh('sign-in fields and the reveal button have separate navigation lines', async ({ page, freshRoot }) => {
   await page.goto(freshRoot.baseURL + '/login')
   const username = page.getByLabel('Username')
   await expect(username).toBeFocused()
-  const box = page.locator('.auth-input').first()
-  await page.keyboard.press('Shift')
-  await dotBeside(page, box)
-  // The reveal button is told apart from the password field it sits in.
+  await noLine(page)
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(username).toBeFocused()
+  await focusLine(page.locator('.auth-input').first())
   const reveal = page.getByRole('button', { name: 'Show password' })
   await reveal.focus()
-  await page.keyboard.press('Shift')
-  await dotBeside(page, reveal, 'under')
-  for (let i = 0; i < 6; i++) {
-    await page.keyboard.press('Tab')
-    await settled(page)
-    expect(await outlines(page)).toEqual([])
-  }
+  await focusLine(reveal)
+  await expect(page.locator('.auth-input').last()).toHaveCSS('outline-style', 'none')
   await signInForm(page, ROOT_PASSWORD)
 })

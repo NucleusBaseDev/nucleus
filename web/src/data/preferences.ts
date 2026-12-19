@@ -5,15 +5,6 @@ import type { ThemeChoice } from '../ui/theme'
 import { announce } from '../ui/announce'
 import { sessionQuery, useSession } from './queries'
 
-export type PointerFocus = { enabled: boolean }
-export const pointerFocusKey = (userId: string) => ['pointer-focus', userId] as const
-export function usePointerFocus(userId?: string) {
-  return useQuery({ queryKey: pointerFocusKey(userId ?? ''), queryFn: ({ signal }) => getJSON<PointerFocus>('/api/v1/settings/pointer-focus', signal), enabled: !!userId, retry: false })
-}
-export async function savePointerFocus(enabled: boolean) {
-  return (await command<PointerFocus>('settings.SetPointerFocus', { enabled })).result
-}
-
 /** The personal single-key shortcut switch (FR-55, WCAG 2.1.4): on unless the user turned it off. */
 export type SingleKeyShortcuts = { enabled: boolean }
 export const singleKeyShortcutsKey = (userId: string) => ['single-key-shortcuts', userId] as const

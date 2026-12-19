@@ -798,6 +798,16 @@ a.issue-row-main:hover {
   justify-content: center;
 }
 
+.issue-step[data-flash] svg {
+  color: var(--accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .issue-step svg {
+    transition: color 80ms ease-out;
+  }
+}
+
 .issue-step[aria-disabled='true'] {
   cursor: default;
   opacity: 0.45;
@@ -1430,10 +1440,6 @@ a.sub-issue-link:hover {
   border-radius: var(--rounded-menu);
   min-height: var(--spacing-touch-min);
   padding: 8px 16px;
-}
-
-.composer-field:focus-within {
-  border-color: var(--focus-ring);
 }
 
 .composer-field .nucleus-editor-content {

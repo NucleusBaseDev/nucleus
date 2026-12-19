@@ -1,4 +1,3 @@
-import type { Locator } from '@playwright/test'
 import { activate, expect, test, type Page, skipIn } from './test.ts'
 import { BLOCK_ID_RE, blockIds, focusEnd, openEditor, savedDoc, slash, textOf, type Doc, type Node } from './editor-helpers.ts'
 import { SAMPLE_DOC } from './sample-doc.ts'
@@ -369,24 +368,20 @@ test.describe('editor', () => {
     await savedDoc(page, (d) => JSON.stringify(d).includes('second line!'))
   })
 
-  test('a selected image, chip and divider are marked, in high contrast too', async ({ page }) => {
+  test('images and chips stay selected without dots, and a selected divider changes color', async ({ page }) => {
     const chip: Node = { type: 'paragraph', content: [{ type: 'text', text: 'see ' }, { type: 'pageLink', attrs: { pageId: '019a0000-0000-7000-8000-0000000000a1', text: 'Architecture' } }] }
     const editor = await openEditor(page, doc(chip, { type: 'horizontalRule' }, { type: 'image', attrs: { src: 'nucleus://file/019a0000-0000-7000-8000-0000000000f1', alt: 'A diagram' } }, para('end')))
     const clear = 'rgba(0, 0, 0, 0)'
-    const dotOf = (l: Locator, pseudo: '::after' | '::before') => l.evaluate((el, p) => [getComputedStyle(el, p).content, getComputedStyle(el, p).backgroundColor, getComputedStyle(el, p).outlineStyle], pseudo)
-
     const image = editor.locator('.nb-image')
     await image.locator('figure').click()
     await expect(image).toHaveAttribute('data-active', 'true')
-    const [content, jade, outline] = await dotOf(image, '::after')
-    expect([content, outline]).toEqual(['""', 'none'])
-    expect(jade).not.toBe(clear)
+    expect(await image.evaluate((el) => getComputedStyle(el, '::after').content)).toBe('none')
 
     const rule = editor.locator('hr')
     const plain = await rule.evaluate((el) => getComputedStyle(el).backgroundColor)
     await rule.click()
     await expect(rule).toHaveClass(/ProseMirror-selectednode/)
-    expect(await rule.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(jade)
+    const jade = await rule.evaluate((el) => getComputedStyle(el).backgroundColor)
     expect(jade).not.toBe(plain)
 
     // From the text before it, one arrow selects the chip.
@@ -395,11 +390,13 @@ test.describe('editor', () => {
     for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight')
     const selected = editor.locator('.nb-chip[data-active] .nb-chip-inner')
     await expect(selected).toHaveCount(1)
-    expect((await dotOf(selected, '::before')).slice(0, 2)).toEqual(['""', jade])
+    expect(await selected.evaluate((el) => getComputedStyle(el, '::before').content)).toBe('none')
 
     await page.emulateMedia({ forcedColors: 'active' })
+    await rule.click()
+    await expect(rule).toHaveClass(/ProseMirror-selectednode/)
     const surface = await page.locator('body').evaluate((el) => getComputedStyle(el).backgroundColor)
-    const high = (await dotOf(selected, '::before'))[1]
+    const high = await rule.evaluate((el) => getComputedStyle(el).backgroundColor)
     expect([clear, surface]).not.toContain(high)
   })
 
@@ -538,7 +535,7 @@ test.describe('editor', () => {
     await expect(editor.locator('a')).toHaveText('docs')
   })
 
-  test('typing keeps keyboard focus visible without a toolbar, handle or border', async ({ page }) => {
+  test('typing keeps the caret visible without a toolbar, handle or border', async ({ page }) => {
     const editor = await openEditor(page, doc(para('intro'), code('let a = 1'), para('end')))
     await focusEnd(page)
     await page.keyboard.type(' more words')
@@ -549,7 +546,6 @@ test.describe('editor', () => {
       return { outline: s.outlineStyle, marker: s.borderLeftStyle, shadow: s.boxShadow }
     })
     expect(style).toEqual({ outline: 'none', marker: 'none', shadow: 'none' })
-    await expect(page.getByTestId('focus-dot')).toBeVisible()
     // The custom caret is shown and the native one hidden.
     await expect(page.getByTestId('caret')).toBeVisible()
     await expect(editor).toHaveClass(/has-custom-caret/)

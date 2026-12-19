@@ -143,7 +143,7 @@
   --spacing-touch-min: 44px;
 
   /* components.focus-indicator */
-  --focus-width: 2px;
+  --focus-width: 1.5px;
   --focus-offset: 2px;
 
   /* A workspace tile's initial on its palette color (FEN-176), both themes */

@@ -481,18 +481,10 @@
   font-size: 13.5px;
 }
 
-.appearance-row [data-highlighted] {
-  box-shadow: inset 0 0 0 2px var(--focus-ring);
-}
-
 .safe-mode {
   background: transparent;
   border: 0;
   width: 100%;
-}
-
-.safe-mode:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--focus-ring);
 }
 
 .safe-track {
@@ -605,10 +597,6 @@
 
 .account-sheet .sheet-head .icon-btn {
   min-width: var(--spacing-touch-min);
-}
-
-.account-sheet .menu-item:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--focus-ring);
 }
 
 .account-sheet .menu-label {

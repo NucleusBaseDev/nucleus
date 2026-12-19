@@ -64,7 +64,7 @@ colors:
   agent-bubble: '#F3FAF9'            # accent 5% into box: an agent's comment bubble
   agent-ring: '#0E9F8C47'            # accent 28%: an agent's comment ring
   on-accent: '#03231A'              # dark jade ink on accent and mint fills
-  focus-ring: '#0A6F62'             # the focus dot; a ring of the surface sets it apart from mint buttons
+  focus-ring: '#0A6F62'             # keyboard focus line
   focus-halo: '#5FD3C1'             # decorative seafoam halo only (theme AA-warning example); never the focus indicator
   active-start: '#DDF4EF'           # light-only gradient stops
   active-end: '#EEFAF7'
@@ -166,7 +166,7 @@ colors:
   agent-bubble-dark: '#131D1C'
   agent-ring-dark: '#3BE8B547'
   on-accent-dark: '#03231A'
-  focus-ring-dark: '#3BE8B5'        # the focus dot; a ring of the box color sets it apart from mint buttons
+  focus-ring-dark: '#3BE8B5'        # keyboard focus line
   focus-halo-dark: '#3BE8B5'
   active-dark: '#3BE8B51A'          # dark-only (single stop)
   active-ink-dark: '#E8FFF7'
@@ -439,13 +439,13 @@ spacing:
   phone-tabbar: 70px          # 48px tap zone + 22px safe area
   touch-min: 44px
 components:
-  focus-indicator:                  # a dot beside the focused control or row; never an outline; large areas show nothing
-    dot: '8px round, {colors.focus-ring}, 2px {colors.box} ring and a glow of the same color'
-    dot-dark: '8px round, {colors.focus-ring-dark}, 2px {colors.box-dark} ring and glow'
-    place: 'center 8px left of the control, level with its middle (first line of a tall one); on a menu item’s edge; under the control where a neighbour stands to the left; fields and list rows hang it from their box or row'
-    motion: 'none; it follows its control while the page scrolls and goes with it when covered or off screen'
-    forced-colors: 'system Highlight with a CanvasText ring'
-    implementation: 'one positioned element (web/src/ui/FocusDot.tsx); no CSS outline anywhere; selected editor objects carry the same dot'
+  focus-indicator:                  # FEN-175; a thin line around a control during keyboard navigation
+    line: '1.5px solid {colors.focus-ring}; 2px outline offset; follows the control corners'
+    line-dark: '1.5px solid {colors.focus-ring-dark}; 2px outline offset'
+    row: 'rail, tree, list and menu rows use -1.5px outline offset'
+    motion: 'none; no glow; standard-density screens may render the line as 1px'
+    forced-colors: 'system Highlight'
+    visibility: 'Tab, Shift+Tab and arrow navigation only; pointer presses and other keys clear the mark; large areas show nothing'
   hit-area:
     min: '{spacing.touch-min} × {spacing.touch-min} on every pointer type (desktop and touch)'
     rule: 'a control drawn smaller keeps its drawn size; its invisible hit area extends to 44px into padding and gaps; neighboring hit areas never overlap, except in the two midpoint splits below'
@@ -732,7 +732,7 @@ Tokens come in light / `-dark` pairs. Alpha values are written as 8-digit hex (`
 
 **Jade accent.** `{colors.accent}` marks what is live: the active nav item, primary actions, checked boxes, done status, list markers. As text it uses `{colors.accent-text}` (4.54:1) **on `{colors.box}` / `{colors.menu}` only**; on any tinted surface accent text uses `{colors.accent-ink}`. Text and glyphs on accent and mint fills use `{colors.on-accent}`. Dark mint `{colors.accent-dark}` passes as text on the dark box (11.96:1).
 
-**Focus.** `{colors.focus-ring}` (deep jade) / `{colors.focus-ring-dark}` (mint) color the **focus indicator** (`components.focus-indicator`): a small glowing dot beside the control, ringed in the surface color so it reads on mint buttons. **Nothing is ever outlined**, and large areas (the content box, panels, headings) show no focus mark. The red border of a field with an error and the glow of the New issue field are not focus marks and stay. `{colors.focus-halo}` is decorative seafoam only.
+**Focus.** `{colors.focus-ring}` (deep jade) / `{colors.focus-ring-dark}` (mint) color the **focus indicator** (`components.focus-indicator`), a 1.5px solid outline with a 2px gap that follows the control's corners. Rail, tree, list and menu rows draw the line inside their edges with a -1.5px offset. Tab, Shift+Tab and arrow navigation reveal it. Pointer presses and other keys clear it. Large areas (the content box, panels, headings and editor body) show no focus mark. The line has no glow. Under forced colors use Highlight. The red error border and the New issue field glow retain their own meanings. `{colors.focus-halo}` is decorative seafoam only. Pressing J or K in an issue view briefly colors the matching next or previous arrow with the accent for about 300ms, with no transition under reduced motion. See `.working/focus-line.src.html`, style 1 (FEN-175).
 
 **Control boundaries.** Anything that identifies a control or its state draws in a 3:1 boundary token: input, select, ghost button, segmented track, comment composer and rail tools use `{colors.control-border}` / `{colors.control-border-dark}`; switch off tracks and unchecked check-list boxes use `{colors.toggle-off}` / `{colors.toggle-off-dark}`; collapse chevrons and open / closed folder glyphs use `{colors.state-mark}` / `{colors.state-mark-dark}`. `{colors.control-ring}`, `{colors.hairline}` and `{colors.hairline-strong}` stay for purely decorative frames and dividers.
 
@@ -913,7 +913,7 @@ Project glyph tiles and workspace logos are rounded squares (7px at 22px), never
 
 **Whole-instance restore (FEN-91).** Reload into the existing loading and session states. Suppress save-on-leave warnings for discarded pre-restore edits. No new color, motion or dialog tokens are needed.
 
-Fully custom component layer. Radix or shadcn primitives may supply headless behavior (focus traps, menus, popovers, dialogs) but every visual comes from these tokens so that per-level themes can restyle everything. Behavior for each component lives in EXPERIENCE.md → Component Patterns under the same name. **Every control and row shows `components.focus-indicator` on keyboard focus** (mocks that draw a focus outline predate FEN-26); every key-screen mock draws focus states (for example `mockups/key-today.html` §1–2 and `mockups/key-settings.html` §1–5). Names, keys and counts quoted below are mock sample data unless marked as copy.
+Fully custom component layer. Radix or shadcn primitives may supply headless behavior (focus traps, menus, popovers, dialogs) but every visual comes from these tokens so that per-level themes can restyle everything. Behavior for each component lives in EXPERIENCE.md → Component Patterns under the same name. **Every control and row shows `components.focus-indicator` during keyboard navigation** (the FEN-175 focus-line mockup supersedes the earlier focus treatments); every key-screen mock draws focus states (for example `mockups/key-today.html` §1–2 and `mockups/key-settings.html` §1–5). Names, keys and counts quoted below are mock sample data unless marked as copy.
 
 ### Frame & navigation
 
@@ -1061,7 +1061,7 @@ Not yet rendered; compose from the atoms above [ASSUMPTION: visuals until render
 - **Item bar** (`item-bar`, phone only) — key or location, then save status · Edit · Save version · History; the actions alone stick, edge to edge; under 400px the save status takes its own line.
 - **Trash** — list rows with item glyph, title, mono original location and deletion time, ghost "Restore" and `{colors.danger}` text "Delete permanently". Built for containers (FEN-59), in Settings: a small-caps "Trash" section title and help, then rows with the name in 600 weight over a mono hint ("1 issue · deleted by root just now"). The buttons are a ghost "Restore" and the `btn-danger` control (hairline frame, `{colors.danger}` text) "Delete permanently…". On phone the buttons wrap below the text. The confirmation is the standard dialog with a "Type {name} to confirm" field. The level's own "Delete {level}…" uses the same danger control under a "Delete {level}" section.
 - **Members & access tokens** — settings rows; tokens show name, mono "last used", and a `{colors.danger}` text "Revoke".
-- **Shortcut list** (`?`) — menu-elevation panel, `{rounded.panel}`, small-caps groups (Navigation, Issue, Editor), rows of action + right-aligned key caps; a note line about the Single-key shortcuts switch. Built (FEN-79): the dialog surface, 440px wide, titled "Keyboard shortcuts" with a close button; groups by screen (Anywhere, Navigation, Issue list, Issue, Page and issue) with small-caps headings; 30px rows, alternative keys joined by a faint "or". Built (FEN-80): a muted small note under the title links to the switch ("Turn them off" / "Turn them on"); with the switch off, rows whose keys are all character keys show a faint "Off" and struck-through faint key caps, and rows with an arrow alternative show only the arrow. The switch on the Accessibility page is a labelled check box like pointer focus's.
+- **Shortcut list** (`?`) — menu-elevation panel, `{rounded.panel}`, small-caps groups (Navigation, Issue, Editor), rows of action + right-aligned key caps; a note line about the Single-key shortcuts switch. Built (FEN-79): the dialog surface, 440px wide, titled "Keyboard shortcuts" with a close button; groups by screen (Anywhere, Navigation, Issue list, Issue, Page and issue) with small-caps headings; 30px rows, alternative keys joined by a faint "or". Built (FEN-80): a muted small note under the title links to the switch ("Turn them off" / "Turn them on"); with the switch off, rows whose keys are all character keys show a faint "Off" and struck-through faint key caps, and rows with an arrow alternative show only the arrow. The switch on the Accessibility page is a labelled check box.
 - **Confirmation dialog** — menu-elevation panel, `{rounded.panel}`, title 15/700, body muted, ghost "Cancel" + primary or `{colors.danger}` text action; names what will be lost.
 
 ### Login
@@ -1102,7 +1102,7 @@ Uses the app's own frame (L1 Mist / Nucleus Dark room, single centered 820px con
 | Do | Don't |
 |---|---|
 | Use jade only for what is live: active, primary, done | Use accent for decoration, borders on idle content, or large fills |
-| Mark keyboard focus with the dot beside every control and row | Draw an outline or a box around anything, or leave a focused control unmarked |
+| Mark Tab and arrow navigation with the thin focus line on controls and rows | Mark clicks, taps, shortcuts or large areas, or add a glow to the focus line |
 | Draw control boundaries in `control-border` / `toggle-off` (≥ 3:1) | Use `control-ring` or `hairline-strong` as the only edge of an input, switch or check box |
 | Use `accent-text` for jade text on box / menu, `accent-ink` on tinted surfaces | Set text in `accent` on white, or `accent-text` on tints |
 | Use `faint` for tertiary text; `faint-mark` only for decorative glyphs; `state-mark` for chevrons and folder state | Set any text or state cue in `faint-mark` |

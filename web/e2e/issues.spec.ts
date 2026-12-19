@@ -1,7 +1,7 @@
 import { activate, expect, test, type APIRequestContext, type Page, skipIn } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
 import { cmd, enterEdit, firstOrg, isPhone, openRail, uniq, type Org } from './kb-helpers.ts'
-import { dot, settled } from './focus-helpers.ts'
+import { focusLine } from './focus-helpers.ts'
 
 // Story 7 acceptance: projects with key prefixes, optimistic quick-add with
 // PREFIX-N keys, status changes with the completion celebration, and the
@@ -166,9 +166,8 @@ test.describe('basic issues', () => {
     await page.keyboard.press('Tab')
     await chips.focus()
     await expect(chips).toBeFocused()
-    await settled(page)
-    await expect(dot(page)).toBeVisible()
-    await expect(dot(page)).toBeInViewport()
+    await focusLine(chips)
+    await expect(chips).toBeInViewport()
     await page.keyboard.press('ArrowRight')
     await expect.poll(() => chips.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
     await chips.evaluate((el) => { el.scrollLeft = el.scrollWidth })
