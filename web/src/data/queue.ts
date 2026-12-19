@@ -135,7 +135,9 @@ export class CommandQueue {
   private pendingDeletions = new Map<string, DeletionMarker>()
   private adopter: ReturnType<typeof setInterval> | undefined
   private adoption: Promise<void> | undefined
-  private clearing: Promise<void> | undefined
+  private clearing: Promise<unknown> | undefined
+  /** Whether the last clear() stored its sign-out marker. */
+  signOutMarked = false
   private startRequest = 0
   private rejectionHandlers = new Set<Promise<void>>()
   private conflictWrites: Promise<void> = Promise.resolve()
@@ -193,6 +195,8 @@ export class CommandQueue {
       if (request !== this.startRequest) return
       this.setExternalStorageError('clearing', false)
     }
+    // What an earlier sign-out could not delete then.
+    if (this.cutoffOf(userId)) this.writes = this.writes.then(() => this.opts.outbox.clear(userId, true)).catch(() => undefined)
     if (this.userId === userId) {
       this.paused = false
       this.pump()
@@ -352,18 +356,37 @@ export class CommandQueue {
     }
   }
 
-  /** Sign-out: forgets every queued command, here and in the outbox. */
-  clear() {
-    const userId = this.userId
+  /**
+   * Sign-out: forgets every queued command, here and in the outbox. Resolves
+   * false when neither the deletion nor the sign-out marker could be stored,
+   * so the commands may replay.
+   */
+  clear(signingOut?: string) {
+    // The caller names the user: start() may not have reached the queue yet.
+    const userId = signingOut ?? this.userId
+    // Recorded first and outside the durable store, which may refuse the delete.
+    this.signOutMarked = false
+    if (userId && this.opts.outbox.markSignedOut) {
+      try {
+        this.opts.outbox.markSignedOut(userId, Math.max(Date.now() * 1000 + 999, this.lastSeq, this.cutoffOf(userId)))
+        this.signOutMarked = true
+      } catch { /* The deletion below is then the only protection. */ }
+    }
+    const marked = this.signOutMarked
     this.reset()
     // Let already-started conflict writes settle before clearing durable
     // storage; their continuations see the reset and cannot schedule work.
     const clearing = (async () => {
       await Promise.allSettled([...this.rejectionHandlers])
       await this.conflictWrites
-      this.persist(() => this.opts.outbox.clear(userId))
+      let cleared = false
+      // With the marker stored, a failed delete is retried at the next start.
+      const write = () => this.opts.outbox.clear(userId).then(() => { cleared = true })
+      if (marked) this.writes = this.writes.then(write).catch(() => undefined)
+      else this.persist(write)
       await this.idle()
       this.notify()
+      return marked || cleared
     })()
     this.clearing = clearing
     void clearing.then(() => { if (this.clearing === clearing) this.clearing = undefined })
@@ -639,6 +662,8 @@ export class CommandQueue {
    * instead; the merged entry is returned.
    */
   enqueue(input: EnqueueInput): OutboxEntry {
+    // Nothing new merges into a command that a sign-out elsewhere dropped.
+    this.dropSignedOut()
     if (input.coalesce) {
       const same = this.list.find((e) => e.coalesce === input.coalesce && e.state === 'queued' && !e.sent)
       if (same) {
@@ -651,7 +676,7 @@ export class CommandQueue {
         return same
       }
     }
-    this.lastSeq = Math.max(Date.now() * 1000, this.lastSeq + 1)
+    this.lastSeq = this.nextSeq()
     const e: OutboxEntry = {
       commandId: uuidv7(),
       seq: this.lastSeq,
@@ -707,7 +732,7 @@ export class CommandQueue {
   /** Protect edits to an older persisted conflict which has no queue entry. */
   restoreConflict(input: EnqueueInput, latest: unknown, latestRevision: number) {
     if (!this.userId) return false
-    this.lastSeq = Math.max(Date.now() * 1000, this.lastSeq + 1)
+    this.lastSeq = this.nextSeq()
     const e: OutboxEntry = {
       commandId: uuidv7(), seq: this.lastSeq, userId: this.userId, tabId: this.opts.tabId,
       orgId: input.orgId, name: input.name, target: input.target, deps: input.deps ?? [],
@@ -834,9 +859,36 @@ export class CommandQueue {
 
   private pump(keepalive = false) {
     if (this.restored || !this.running || this.paused || this.readError) return
+    this.dropSignedOut()
     for (let i = 0; i < this.list.length; i++) {
       if (this.list[i].state === 'queued' && !this.blocked(i)) this.send(this.list[i], keepalive)
     }
+  }
+
+  /** The user's last sign-out on the seq scale, 0 if none. An unreadable marker blocks replay in adopt(). */
+  private cutoffOf(userId: string | undefined) {
+    try { return (userId && this.opts.outbox.signOutCutoff?.(userId)) || 0 } catch { return 0 }
+  }
+
+  /** Always after the last sign-out, even if the clock was set back since. */
+  private nextSeq() {
+    return Math.max(Date.now() * 1000, this.lastSeq + 1, this.cutoffOf(this.userId) + 1)
+  }
+
+  /** Another tab signed this user out: what was queued before that never goes. */
+  private dropSignedOut() {
+    const gone = this.list.filter((e) => {
+      try { return !!this.opts.outbox.signedOut?.(e) } catch { return false }
+    })
+    if (!gone.length) return
+    this.list = this.list.filter((e) => !gone.includes(e))
+    for (const e of gone) {
+      clearTimeout(this.timers.get(e.commandId))
+      this.timers.delete(e.commandId)
+      this.protectedIds.delete(e.commandId)
+      this.conflictErrors.delete(e.commandId)
+    }
+    this.notify()
   }
 
   private send(e: OutboxEntry, keepalive: boolean) {

@@ -56,6 +56,8 @@ export interface Conflict {
   local: unknown
   /** Once KeepAsVersion is acknowledged: the version the edits were kept as, shown until dismissed. */
   kept?: number
+  /** When the outbox stored it (the seq scale): sign-out drops older ones. */
+  savedAt?: number
 }
 
 export interface DeletionMarker { commandId: string; userId: string; tabId: string }
@@ -97,8 +99,18 @@ export interface Outbox {
   all(): Promise<OutboxEntry[]>
   put(e: OutboxEntry): Promise<void>
   delete(commandId: string): Promise<void>
-  /** Clears only this user's commands and conflicts, preserving unknown ownership. */
-  clear(userId?: string): Promise<void>
+  /**
+   * Clears only this user's commands and conflicts, preserving unknown
+   * ownership. signedOutOnly: just what an earlier sign-out left behind.
+   */
+  clear(userId?: string, signedOutOnly?: boolean): Promise<void>
+  /**
+   * Records, outside the durable store, that everything userId queued up to
+   * `cutoff` died with a sign-out. Reads leave it out even if clear() fails.
+   */
+  markSignedOut?(userId: string, cutoff: number): void
+  signedOut?(row: Queued): boolean
+  signOutCutoff?(userId: string): number | undefined
   conflicts(): Promise<Conflict[]>
   putConflict(c: Conflict): Promise<void>
   deleteConflict(pageId: string): Promise<void>
@@ -115,29 +127,37 @@ export interface Outbox {
   removeDamaged?(backup: DamagedBackup): void
 }
 
+type Queued = { userId: string; seq?: number; savedAt?: number }
+/** A row with no time (stored before savedAt) counts as older than any sign-out. */
+const notAfter = (row: Queued, cutoff: number | undefined) => cutoff !== undefined && (row.seq ?? row.savedAt ?? 0) <= cutoff
+
 /** An outbox in memory (tests, and browsers without IndexedDB). */
 export class MemoryOutbox implements Outbox {
   readonly rows = new Map<string, OutboxEntry>()
   readonly conflictRows = new Map<string, Conflict>()
   readonly protectedRows = new Map<string, OutboxEntry>()
   readonly deletionRows = new Map<string, DeletionMarker>()
+  readonly signOuts = new Map<string, number>()
+  markSignedOut(userId: string, cutoff: number) { this.signOuts.set(userId, cutoff) }
+  signedOut(row: Queued) { return notAfter(row, this.signOuts.get(row.userId)) }
+  signOutCutoff(userId: string) { return this.signOuts.get(userId) }
   markDeleted(marker: DeletionMarker) { this.deletionRows.set(marker.commandId, structuredClone(marker)) }
   deleted() { return [...this.deletionRows.values()].map((m) => structuredClone(m)) }
   unmarkDeleted(id: string) { this.deletionRows.delete(id) }
   protect(e: OutboxEntry) { this.protectedRows.set(e.commandId, structuredClone(e)) }
-  protected() { return [...this.protectedRows.values()].map((e) => structuredClone(e)) }
+  protected() { return [...this.protectedRows.values()].filter((e) => !this.signedOut(e)).map((e) => structuredClone(e)) }
   unprotect(id: string) { this.protectedRows.delete(id) }
   async conflicts() {
-    return [...this.conflictRows.values()].map((c) => structuredClone(c))
+    return [...this.conflictRows.values()].filter((c) => !this.signedOut(c)).map((c) => structuredClone(c))
   }
   async putConflict(c: Conflict) {
-    this.conflictRows.set(c.pageId, structuredClone(c))
+    this.conflictRows.set(c.pageId, structuredClone({ ...c, savedAt: Math.max(Date.now() * 1000, (this.signOutCutoff(c.userId) ?? 0) + 1) }))
   }
   async deleteConflict(pageId: string) {
     this.conflictRows.delete(pageId)
   }
   async all() {
-    return [...this.rows.values()].map((e) => structuredClone(e)).sort((a, b) => a.seq - b.seq)
+    return [...this.rows.values()].filter((e) => !this.signedOut(e)).map((e) => structuredClone(e)).sort((a, b) => a.seq - b.seq)
   }
   async put(e: OutboxEntry) {
     this.rows.set(e.commandId, structuredClone(e))
@@ -145,12 +165,14 @@ export class MemoryOutbox implements Outbox {
   async delete(commandId: string) {
     this.rows.delete(commandId)
   }
-  async clear(userId?: string) {
+  async clear(userId?: string, signedOutOnly?: boolean) {
     if (!userId) return
-    for (const [id, e] of this.rows) if (e.userId === userId) this.rows.delete(id)
-    for (const [id, c] of this.conflictRows) if (c.userId === userId) this.conflictRows.delete(id)
-    for (const [id, e] of this.protectedRows) if (e.userId === userId) this.protectedRows.delete(id)
-    for (const [id, m] of this.deletionRows) if (m.userId === userId) this.deletionRows.delete(id)
+    const gone = (row: Queued) => row.userId === userId && (!signedOutOnly || this.signedOut(row))
+    for (const [id, e] of this.rows) if (gone(e)) this.rows.delete(id)
+    for (const [id, c] of this.conflictRows) if (gone(c)) this.conflictRows.delete(id)
+    for (const [id, e] of this.protectedRows) if (gone(e)) this.protectedRows.delete(id)
+    // Deletion markers carry no time; adoption finishes those left behind.
+    if (!signedOutOnly) for (const [id, m] of this.deletionRows) if (m.userId === userId) this.deletionRows.delete(id)
   }
 }
 
@@ -159,6 +181,14 @@ const STORE = 'outbox'
 const CONFLICTS = 'conflicts'
 const CLOSE_BACKUP = 'nucleus:close-backup:'
 const DELETION = 'nucleus:deleted-command:'
+const SIGNED_OUT = 'nucleus:signed-out:'
+
+/** Throws when localStorage cannot be read: callers then replay nothing. */
+function signOutCutoff(userId: string) {
+  const v = typeof localStorage === 'undefined' ? null : localStorage.getItem(SIGNED_OUT + userId)
+  return v === null ? undefined : Number(v)
+}
+const signedOut = (row: Queued) => notAfter(row, signOutCutoff(row.userId))
 
 // A delayed cleanup for A must never delete rows from a later restore C.
 // Untagged legacy rows predate the first epoch-aware client.
@@ -189,6 +219,9 @@ function discardBackups(epoch: string) {
 /** The IndexedDB outbox; falls back to memory where IndexedDB is unavailable. */
 export function idbOutbox(): Outbox {
   const backup = {
+    signedOut,
+    signOutCutoff,
+    markSignedOut(userId: string, cutoff: number) { localStorage.setItem(SIGNED_OUT + userId, String(cutoff)) },
     markDeleted(marker: DeletionMarker) { if (canWrite()) localStorage.setItem(DELETION + marker.commandId, JSON.stringify(stamp(marker))) },
     deleted() {
       const markers: DeletionMarker[] = []
@@ -232,7 +265,7 @@ export function idbOutbox(): Outbox {
         try {
           const e: unknown = JSON.parse(localStorage.getItem(key) ?? '')
           if (!validEntry(e) || key !== CLOSE_BACKUP + e.commandId) continue
-          if (belongsTo(e)) entries.push(e)
+          if (belongsTo(e) && !signedOut(e)) entries.push(e)
         } catch { /* Keep malformed entries and export the readable ones. */ }
       }
       return entries
@@ -244,7 +277,8 @@ export function idbOutbox(): Outbox {
         const key = localStorage.key(i)
         if (!key?.startsWith(CLOSE_BACKUP)) continue
         try {
-          if (!belongsTo(JSON.parse(localStorage.getItem(key) ?? ''))) continue
+          const value = JSON.parse(localStorage.getItem(key) ?? '') as OutboxEntry
+          if (!belongsTo(value) || validEntry(value) && signedOut(value)) continue
         } catch { /* Count damaged entries to block uncertain replay. */ }
         count++
       }
@@ -303,7 +337,7 @@ export function idbOutbox(): Outbox {
     },
     async all() {
       const rows = (await (await open()).getAll(STORE)) as OutboxEntry[]
-      return rows.filter((row) => belongsTo(row)).sort((a, b) => a.seq - b.seq)
+      return rows.filter((row) => belongsTo(row) && !signedOut(row)).sort((a, b) => a.seq - b.seq)
     },
     async put(e) {
       const d = await open()
@@ -313,8 +347,9 @@ export function idbOutbox(): Outbox {
       const d = await open()
       if (canWrite()) await d.delete(STORE, commandId)
     },
-    async clear(userId) {
+    async clear(userId, signedOutOnly) {
       if (!userId) return
+      const gone = (row: Queued) => row.userId === userId && (!signedOutOnly || signedOut(row))
       const d = await open()
       if (!canWrite()) return
       const tx = d.transaction([STORE, CONFLICTS], 'readwrite')
@@ -323,7 +358,7 @@ export function idbOutbox(): Outbox {
         let cursor = await store.openCursor()
         while (cursor) {
           const value: unknown = cursor.value
-          if (name === STORE ? validEntry(value) && value.userId === userId : validConflict(value) && value.userId === userId) await cursor.delete()
+          if (name === STORE ? validEntry(value) && gone(value) : validConflict(value) && gone(value)) await cursor.delete()
           cursor = await cursor.continue()
         }
       }
@@ -335,17 +370,17 @@ export function idbOutbox(): Outbox {
           const value: unknown = JSON.parse(localStorage.getItem(key) ?? '')
           const deletion = key.startsWith(DELETION)
           const id = key.slice((deletion ? DELETION : CLOSE_BACKUP).length)
-          if (deletion ? validMarker(value, id) && value.userId === userId : validEntry(value) && value.commandId === id && value.userId === userId) localStorage.removeItem(key)
+          if (deletion ? !signedOutOnly && validMarker(value, id) && value.userId === userId : validEntry(value) && value.commandId === id && gone(value)) localStorage.removeItem(key)
         } catch { /* Unknown ownership must be preserved. */ }
       }
     },
     async conflicts() {
       const rows = (await (await open()).getAll(CONFLICTS)) as Conflict[]
-      return rows.filter((row) => belongsTo(row))
+      return rows.filter((row) => belongsTo(row) && !signedOut(row))
     },
     async putConflict(c) {
       const d = await open()
-      if (canWrite()) await d.put(CONFLICTS, stamp(c))
+      if (canWrite()) await d.put(CONFLICTS, stamp({ ...c, savedAt: Math.max(Date.now() * 1000, (signOutCutoff(c.userId) ?? 0) + 1) }))
     },
     async deleteConflict(pageId) {
       const d = await open()

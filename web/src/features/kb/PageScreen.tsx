@@ -52,7 +52,8 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
   const files = useEditorFilesFor(orgId, { kind: 'page', id: pageId })
   useKbVersion()
   const meta = usePageMeta(orgId, pageId)
-  const content = useQuery(kb.pageQuery(orgId, pageId))
+  // Reopened from cache: the held tree shows at once, and the server is asked again.
+  const content = useQuery({ ...kb.pageQuery(orgId, pageId), refetchOnMount: 'always' })
   const { model } = useKbTree(orgId, ws.id)
   // Read-only: no Edit, rename, ticking, Save version or Restore (FR-10).
   // Undecided while the role loads: controls wait, and so does a fresh
@@ -129,6 +130,16 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
       }),
     [kb, pageId],
   )
+  // Changed elsewhere since the held copy: shown at once in read mode (edit mode
+  // waits, as a rebuild would drop the caret). Edits of this tab's own meet the
+  // changed-page notice when they save.
+  const incoming = kb.incomingOf(pageId)
+  useEffect(() => {
+    if (incoming && !edit.editing && !pending.current && kb.adoptIncoming(orgId, pageId)) {
+      latest.current = null
+      setEditorKey((k) => k + 1)
+    }
+  }, [incoming, edit.editing, kb, orgId, pageId])
   const kept = kb.keptNoticeOf(pageId)
   useEffect(() => {
     if (kept) announce(`Your edits were kept as version ${kept}.`)
@@ -158,7 +169,9 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
   })
 
   if (content.isPending) return <BrandedLoader />
-  if (content.isError) {
+  // A failed refetch keeps the cached page (offline); a refusal does not.
+  const refused = content.error instanceof ApiError && content.error.status >= 400 && content.error.status < 500
+  if (content.isError && (!content.data || refused)) {
     const gone = content.error instanceof ApiError && content.error.code === 'not_found'
     return (
       <div className="kb-state" data-testid="route">

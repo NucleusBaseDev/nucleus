@@ -94,10 +94,16 @@ export async function setupRoot(qc: QueryClient, token: string, password: string
 
 /** org.SignOut. Clears every cached query and the outbox (AD-16) once the server agreed; on failure nothing changes. */
 export async function signOut(qc: QueryClient) {
+  const userId = qc.getQueryData(sessionQuery.queryKey)?.user?.id
   await command('org.SignOut', {})
-  await kbFor(qc).clear()
+  const safe = await kbFor(qc).clear(userId)
   forgetSession(qc)
+  // After forgetSession, which empties the cache; the sign-in screen shows it.
+  if (!safe) qc.setQueryData(LOCAL_DATA_LEFT, true)
 }
+
+/** Set when a sign-out could not clear this browser's unsent edits. */
+export const LOCAL_DATA_LEFT = ['localDataLeft'] as const
 
 export type CreateOrgResult = { orgId: string; name: string; mode?: 'solo' | 'team'; workspaces: OrgDetail['workspaces'] }
 
