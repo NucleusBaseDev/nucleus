@@ -151,41 +151,51 @@ test.describe('design foundation', () => {
     await expect(page.locator('section.card .pan.l svg.svg-lockup')).toHaveCount(16)
     const license = await page.locator('#inter-ofl-notice').evaluate((template) => (template as HTMLTemplateElement).content.textContent)
     expect(license?.trim()).toBe(readFileSync(join(import.meta.dirname, '..', 'public', 'inter-OFL.txt'), 'utf8').trim())
-    for (const lockup of await lockups.all()) {
-      await expect(lockup).toHaveAttribute('aria-label', 'Nucleus')
-      await expect(lockup.locator('g.mk')).toHaveCount(1)
-      const outlines = await lockup.locator('g.wm > path').evaluateAll((paths) => paths.map((path) => path.getAttribute('d') ?? ''))
-      expect(outlines.map(fingerprint)).toEqual(NUCLEUS_GLYPHS)
-      await expect(lockup.locator('g.wm')).toHaveAttribute('transform', /scale\([^ ,)]+\)$/)
-      await expect(lockup.locator('text')).toHaveCount(0)
-      const fits = await lockup.evaluate((svg) => {
-        const wordmark = svg.querySelector('g.wm')!
-        const outer = svg.getBoundingClientRect()
-        const inner = wordmark.getBoundingClientRect()
-        return inner.width > 0 && inner.height > 0 && inner.left >= outer.left - 1 && inner.right <= outer.right + 1 && inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1
-      })
-      expect(fits).toBe(true)
-      const [fill, background, backgroundImage] = await lockup.evaluate((svg) => {
-        const surface = svg.closest('.rail') ?? svg.closest('.pan')!
-        const style = getComputedStyle(surface)
-        return [getComputedStyle(svg.querySelector('g.wm')!).fill, style.backgroundColor, style.backgroundImage]
-      })
-      for (const sample of backgroundSamples(background, backgroundImage)) {
-        expect(contrast(fill, sample)).toBeGreaterThanOrEqual(4.5)
-      }
-      const referencesResolve = await lockup.evaluate((svg) => {
-        const mark = svg.querySelector('g.mk')!
-        if (!mark.querySelector('path, rect, circle, ellipse')) return false
-        return [...mark.querySelectorAll('*')].every((element) => {
-          const style = getComputedStyle(element)
-          const values = [element.getAttribute('mask'), element.getAttribute('clip-path'), style.fill, style.stroke]
-          return values.every((value) => {
-            const id = value?.match(/url\(["']?#([^"')]+)["']?\)/)?.[1]
-            return !id || !!document.getElementById(id)
-          })
+    // Collect all static lockups' facts in one browser call; the repeated
+    // locator assertions and style reads previously cost hundreds of trips.
+    const facts = await lockups.evaluateAll((svgs) => svgs.map((svg) => {
+      const mark = svg.querySelector('g.mk')
+      const wordmark = svg.querySelector('g.wm')
+      const outer = svg.getBoundingClientRect()
+      const inner = wordmark?.getBoundingClientRect()
+      const surface = svg.closest('.rail') ?? svg.closest('.pan')!
+      const style = getComputedStyle(surface)
+      const referencesResolve = !!mark?.querySelector('path, rect, circle, ellipse') && [...mark.querySelectorAll('*')].every((element) => {
+        const computed = getComputedStyle(element)
+        const values = [element.getAttribute('mask'), element.getAttribute('clip-path'), computed.fill, computed.stroke]
+        return values.every((value) => {
+          const id = value?.match(/url\(["']?#([^"')]+)["']?\)/)?.[1]
+          return !id || !!document.getElementById(id)
         })
       })
-      expect(referencesResolve).toBe(true)
+      return {
+        label: svg.getAttribute('aria-label'),
+        marks: svg.querySelectorAll('g.mk').length,
+        wordmarks: svg.querySelectorAll('g.wm').length,
+        outlines: [...svg.querySelectorAll('g.wm > path')].map((path) => path.getAttribute('d') ?? ''),
+        transform: wordmark?.getAttribute('transform'),
+        textElements: svg.querySelectorAll('text').length,
+        fits: !!inner && inner.width > 0 && inner.height > 0 && inner.left >= outer.left - 1 && inner.right <= outer.right + 1 && inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1,
+        fill: wordmark ? getComputedStyle(wordmark).fill : '',
+        background: style.backgroundColor,
+        backgroundImage: style.backgroundImage,
+        referencesResolve,
+      }
+    }))
+    expect(facts).toHaveLength(32)
+    for (const [index, fact] of facts.entries()) {
+      const label = `lockup ${index + 1}`
+      expect(fact.label, label).toBe('Nucleus')
+      expect(fact.marks, label).toBe(1)
+      expect(fact.wordmarks, label).toBe(1)
+      expect(fact.outlines.map(fingerprint), label).toEqual(NUCLEUS_GLYPHS)
+      expect(fact.transform, label).toMatch(/scale\([^ ,)]+\)$/)
+      expect(fact.textElements, label).toBe(0)
+      expect(fact.fits, label).toBe(true)
+      for (const sample of backgroundSamples(fact.background, fact.backgroundImage)) {
+        expect(contrast(fact.fill, sample), label).toBeGreaterThanOrEqual(4.5)
+      }
+      expect(fact.referencesResolve, label).toBe(true)
     }
     expect(await page.locator('.pan.l .wm').first().evaluate((el) => getComputedStyle(el).fill)).not.toBe(
       await page.locator('.pan.d .wm').first().evaluate((el) => getComputedStyle(el).fill),

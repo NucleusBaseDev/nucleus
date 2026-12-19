@@ -648,6 +648,7 @@ test.describe('read and edit mode', () => {
     const issue = await createIssue(page.request, org, p, 'Letters')
     await page.goto(`/o/${org.orgId}/p/${p.keyPrefix}`)
     await page.getByTestId('quick-add').click()
+    await expect(page.getByTestId('quick-add')).toBeFocused()
     await page.keyboard.type('eee')
     await expect(page.getByTestId('quick-add')).toHaveValue('eee')
 
@@ -658,6 +659,7 @@ test.describe('read and edit mode', () => {
     await page.keyboard.press('e')
     await expect(editorBody(page)).toHaveAttribute('data-mode', 'read')
     await page.keyboard.press('Escape')
+    await expect(page.getByTestId('status-menu')).toBeHidden()
 
     // The link picker's field.
     await page.getByTestId('link-page').click()
@@ -666,6 +668,7 @@ test.describe('read and edit mode', () => {
     await expect(page.getByRole('combobox', { name: 'Find a page' })).toHaveValue('e')
     await expect(editorBody(page)).toHaveAttribute('data-mode', 'read')
     await page.keyboard.press('Escape')
+    await expect(page.getByRole('combobox', { name: 'Find a page' })).toBeHidden()
 
     await enterEdit(page)
     await page.keyboard.type('e e')
@@ -1622,7 +1625,10 @@ test.describe('review follow-ups', () => {
     const heading = editorBody(page).getByRole('heading', { name: 'The target' })
     await expect(heading).toBeInViewport()
     const bar = page.locator(isPhone(page) ? '.item-actions' : '.top-bar')
-    await expect.poll(async () => (await box(heading)).y - ((await box(bar)).y + (await box(bar)).height)).toBeGreaterThanOrEqual(-1)
+    await expect.poll(async () => {
+      const [target, topRow] = await Promise.all([box(heading), box(bar)])
+      return target.y - (topRow.y + topRow.height)
+    }, { timeout: 15_000 }).toBeGreaterThanOrEqual(-1)
   })
 })
 

@@ -339,7 +339,17 @@ test.describe('links and backlinks', () => {
     const pageId = await createPage(page.request, org, { name: uniq('Words'), doc: doc(para(text(`fix ${word}`))) })
     await page.goto(`/o/${org.orgId}/page/${pageId}`)
     await caretAtEnd(page)
-    for (let n = 0; n < word.length; n++) await page.keyboard.press('Shift+ArrowLeft')
+    // Selecting the word is setup for the toolbar action, so select it in
+    // one browser operation instead of a keypress for every character.
+    await page.getByTestId('editor').locator('p').first().evaluate((paragraph, length) => {
+      const node = paragraph.firstChild!
+      const range = document.createRange()
+      range.setStart(node, node.textContent!.length - length)
+      range.setEnd(node, node.textContent!.length)
+      const selection = window.getSelection()!
+      selection.removeAllRanges()
+      selection.addRange(range)
+    }, word.length)
     await activate(page.getByRole('toolbar', { name: 'Formatting' }).getByRole('button', { name: 'Link to issue' }))
     const picker = page.getByTestId('issue-picker')
     await expect(picker.getByRole('combobox')).toHaveValue(word)

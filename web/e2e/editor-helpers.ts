@@ -26,7 +26,9 @@ export async function openEditor(page: Page, doc: Doc = EMPTY) {
     const body = req.postDataJSON() as { payload: { pageId: string; content: Doc } }
     if (body.payload.pageId === pageId) sent.get(page)?.push(body.payload.content)
   })
-  await page.goto(`/o/${org.orgId}/page/${pageId}`)
+  // The editor's own ready assertion is what matters; unrelated resources
+  // finishing the browser load event can consume the test's time budget.
+  await page.goto(`/o/${org.orgId}/page/${pageId}`, { waitUntil: 'domcontentloaded' })
   const editor = page.getByTestId('editor')
   await expect(editor).toBeVisible()
   await enterEdit(page)
@@ -79,7 +81,9 @@ export function textOf(n: Node): string {
 export async function slash(page: Page, query: string) {
   await page.keyboard.type('/')
   await expect(page.getByTestId('slash-menu')).toBeVisible()
-  await page.keyboard.type(query)
+  // The slash key opens the menu. Insert the query as text in one operation
+  // so each character does not require a keyboard round trip under load.
+  await page.keyboard.insertText(query)
   if (test.info().project.use.hasTouch) await page.getByTestId('slash-menu').getByRole('option').first().tap()
   else await page.keyboard.press('Enter')
   await expect(page.getByTestId('slash-menu')).toHaveCount(0)

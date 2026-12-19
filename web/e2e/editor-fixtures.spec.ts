@@ -154,11 +154,11 @@ test.describe('browser-produced doc fixtures', () => {
       'quote-divider',
       async () => {
         await slash(page, 'quote')
-        await k.type('quoted words')
+        await k.insertText('quoted words')
         await k.press('Enter')
         await k.press('Enter')
         await slash(page, 'divider')
-        await k.type('under the rule')
+        await k.insertText('under the rule')
       },
       has('under the rule', 'horizontalRule'),
     )
@@ -252,11 +252,11 @@ test.describe('browser-produced doc fixtures', () => {
       async () => {
         for (const type of ['Note', 'Tip', 'Important', 'Warning', 'Caution']) {
           await slash(page, `${type.toLowerCase()} callout`)
-          await k.type(`${type} text`)
+          await k.insertText(`${type} text`)
           await k.press('Enter')
           await k.press('Enter')
         }
-        await k.type('after the callouts')
+        await k.insertText('after the callouts')
       },
       has('after the callouts', 'CAUTION'),
     )
