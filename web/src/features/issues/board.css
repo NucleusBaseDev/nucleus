@@ -72,10 +72,11 @@
 }
 
 .filter-text.field-input {
-  flex: 1 1 180px;
+  flex: 1 1 124px;
   font-size: 13.5px;
   max-width: 280px;
   min-height: 32px;
+  min-width: 124px;
 }
 
 .mode-switch button {
@@ -106,13 +107,21 @@
   text-align: center;
 }
 
+/* Keep the same toolbar footprint when switching views, even when it wraps. */
+.group-toggle-all {
+  margin-left: auto;
+  min-width: 124px;
+}
+
+.project[data-mode='board'] .group-toggle-all {
+  visibility: hidden;
+}
+
 /* ---- board ----------------------------------------------------------------------- */
 .board-columns {
   align-items: start;
-  display: grid;
+  display: flex;
   gap: var(--spacing-board-gap);
-  grid-auto-columns: minmax(232px, 1fr);
-  grid-auto-flow: column;
   overflow-x: auto;
   padding-bottom: var(--spacing-2);
 }
@@ -121,8 +130,91 @@
   background: var(--board-column);
   border-radius: var(--rounded-panel);
   box-shadow: inset 0 0 0 1px var(--hairline);
+  flex: 1 0 232px;
   min-height: 240px;
+  min-width: 0;
   padding: 8px 8px 10px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .board-column {
+    transition: flex-basis 160ms, flex-grow 160ms;
+  }
+}
+
+.board-fold {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--rounded-control);
+  color: var(--muted);
+  cursor: pointer;
+  display: flex;
+  flex: none;
+  height: 26px;
+  justify-content: center;
+  margin: -5px 0 -5px auto;
+  padding: 0;
+  width: 26px;
+}
+
+.board-fold:hover {
+  background: var(--group-header-start, var(--group-header));
+  color: var(--ink);
+}
+
+.board .board-column[data-folded] {
+  align-self: stretch;
+  display: flex;
+  flex: 0 0 46px;
+  padding: 0;
+}
+
+.board-column[data-folded] .board-column-head {
+  border-radius: inherit;
+  padding: 0;
+  width: 100%;
+}
+
+.board-column[data-folded] .board-fold {
+  align-self: stretch;
+  border-radius: inherit;
+  color: var(--ink-2);
+  flex-direction: column;
+  font: inherit;
+  gap: 9px;
+  height: auto;
+  justify-content: flex-start;
+  margin: 0;
+  padding: 12px 0;
+  width: 100%;
+}
+
+.board-column[data-folded]:not([data-over]) .board-fold:hover {
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+}
+
+.board-column[data-over] .board-fold {
+  background: none;
+}
+
+.board-column[data-folded] .board-column-count {
+  background: var(--box);
+  border-radius: var(--rounded-full);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  color: var(--muted);
+  font-weight: 600;
+  line-height: 18px;
+  max-width: calc(100% - 6px);
+  min-width: 22px;
+  overflow: hidden;
+  padding: 0 5px;
+  text-overflow: ellipsis;
+}
+
+.board-column[data-folded] .board-column-name {
+  letter-spacing: 0.01em;
+  writing-mode: vertical-rl;
 }
 
 /* The column under a dragged card: the active wash inside an accent ring. */
@@ -429,8 +521,20 @@
 }
 
 .board[data-phone] .board-column {
-  flex: 0 0 min(322px, 84%);
   scroll-snap-align: start;
+}
+
+.board[data-phone] .board-column:not([data-folded]) {
+  flex: 0 0 min(322px, 84%);
+}
+
+/* Give even a final narrow strip room to snap to the leading edge. */
+.board[data-phone] .board-column:last-child {
+  margin-right: max(16%, 100% - 322px);
+}
+
+.board[data-phone] .board-column[data-folded]:last-child {
+  margin-right: calc(100% - 46px);
 }
 
 .board[data-phone] .board-card-main {

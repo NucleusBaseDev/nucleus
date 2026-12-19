@@ -1,6 +1,6 @@
 import { useRouterState } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
-import { validateViewSearch, type ViewSearch } from '../../data/issueView'
+import { useCallback, useEffect, useState } from 'react'
+import { validateViewSearch, type ListGroup, type GroupField, type ViewSearch } from '../../data/issueView'
 
 /** The key prefix of the project the current route shows (its list or one of its issues), uppercase. */
 export function prefixOfPath(path: string): string | undefined {
@@ -95,6 +95,32 @@ function write(key: string, value: string | null) {
   } catch {
     // Not remembered.
   }
+}
+
+/** The project screen is keyed by user and project. Keep list and board choices
+ * separate, including the empty group value used by both labels and assignees. */
+export function useGroupFolds(userId: string, projectId: string, mode: ListMode, field: GroupField) {
+  const key = `nucleus.issues.folds.${userId}.${projectId}`
+  const [choices, setChoices] = useState<Record<string, boolean>>(() => {
+    try {
+      const saved = JSON.parse(read(key) ?? '{}')
+      return saved && typeof saved === 'object' ? saved : {}
+    } catch {
+      return {}
+    }
+  })
+  const id = useCallback((value: string) => `${mode}.${field}.${value}`, [mode, field])
+  const folded = useCallback((group: ListGroup) => {
+    const choice = choices[id(group.value)]
+    return typeof choice === 'boolean' ? choice : mode === 'list' && group.status?.category === 'done'
+  }, [choices, id, mode])
+  const setFolded = useCallback((groups: ListGroup[], fold: boolean) => {
+    const next = { ...choices }
+    for (const group of groups) next[id(group.value)] = fold
+    setChoices(next)
+    write(key, JSON.stringify(next))
+  }, [choices, id, key])
+  return { folded, setFolded }
 }
 
 const lastProjectKey = (orgId: string, workspaceId: string) => `nucleus.issues.last-project.${orgId}.${workspaceId}`

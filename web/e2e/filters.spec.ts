@@ -34,6 +34,8 @@ test('filter, sort and group the list; the view is kept and remembered', async (
 
   const url = `${base}/o/${orgId}/p/${project.keyPrefix}`
   await page.goto(url)
+  await expect(titles(page)).toHaveCount(3)
+  await activate(page.getByRole('button', { name: 'Done 1' }))
   await expect(titles(page)).toHaveCount(4)
 
   // Typing filters as you type, no reload.

@@ -5,7 +5,7 @@ import { PRIORITY_NAME } from '../../data/client'
 import type { IssueRow, ProjectRow } from '../../data/issues'
 import { useIssues } from '../../data/issuesHooks'
 import type { GroupField, ListGroup, ViewSearch } from '../../data/issueView'
-import { CheckIcon, MoreIcon } from '../../ui/icons'
+import { CheckIcon, FoldColumnIcon, MoreIcon } from '../../ui/icons'
 import { PriorityIcon } from '../../ui/PriorityIcon'
 import { useIsPhone } from '../../ui/useIsPhone'
 import { useKbContext } from '../kb/context'
@@ -37,9 +37,11 @@ type Over = { column: string; index: number }
  * with the reason on it. Phone: status tabs and one column at a time, the
  * next peeking, with page dots. Read-only: no drag and no menu.
  */
-export function BoardView({ project, groups, field, canEdit, countOf, errors, onMoved, listView }: {
+export function BoardView({ project, groups, folded, onToggle, field, canEdit, countOf, errors, onMoved, listView }: {
   project: ProjectRow
   groups: ListGroup[]
+  folded: (group: ListGroup) => boolean
+  onToggle: (group: ListGroup) => void
   field: GroupField
   canEdit: boolean
   /** The column's count over the whole filtered list ("" while only loaded rows are known). */
@@ -221,8 +223,18 @@ export function BoardView({ project, groups, field, canEdit, countOf, errors, on
     const box = columns.current
     if (!phone || !box || !box.children.length) return
     const first = box.children[0] as HTMLElement
-    const step = first.offsetWidth + 10
-    setActive(Math.max(0, Math.min(groups.length - 1, Math.round(box.scrollLeft / step))))
+    // Folded strips make the snap points uneven.
+    const left = first.offsetLeft + box.scrollLeft
+    let nearest = 0
+    let distance = Infinity
+    for (const [i, child] of [...box.children].entries()) {
+      const gap = Math.abs((child as HTMLElement).offsetLeft - left)
+      if (gap < distance) {
+        nearest = i
+        distance = gap
+      }
+    }
+    setActive(nearest)
   }
 
   const recent = (r: IssueRow) => !r.doneAt || now - Date.parse(r.doneAt) <= DONE_DAYS * DAY_MS
@@ -265,6 +277,9 @@ export function BoardView({ project, groups, field, canEdit, countOf, errors, on
       )}
       <div className="board-columns" ref={columns} onScroll={onScroll} style={{ ['--columns' as string]: groups.length }}>
         {groups.map((g) => {
+          const isFolded = folded(g)
+          const count = countOf(g)
+          const summary = count.endsWith(' loaded') ? count : `${count} ${count === '1' ? 'issue' : 'issues'}`
           const doneLimit = isDoneColumn(g) && !showAllDone
           const cards = doneLimit ? g.issues.filter(recent) : g.issues
           const hidden = g.issues.length - cards.length
@@ -274,56 +289,83 @@ export function BoardView({ project, groups, field, canEdit, countOf, errors, on
               key={g.value || 'none'}
               id={`column-${g.value || 'none'}`}
               className="board-column"
+              data-folded={isFolded ? '' : undefined}
               data-drop={g.value}
               data-over={isOver ? '' : undefined}
               role={phone ? 'tabpanel' : undefined}
               aria-labelledby={phone ? `column-tab-${g.value || 'none'}` : `column-head-${g.value || 'none'}`}
               data-testid="board-column"
             >
-              <h2 className="board-column-head" id={`column-head-${g.value || 'none'}`}>
-                <GroupMark group={g} field={field} />
-                <span className="board-column-name">{g.name}</span>
-                <code className="board-column-count">{countOf(g)}</code>
-              </h2>
-              <ul className="board-cards">
-                {cards.map((i, at) => (
-                  <BoardCard
-                    key={i.id}
-                    issue={i}
-                    project={project}
-                    column={g}
-                    groups={groups}
-                    field={field}
-                    movable={movable}
-                    dragging={dragging === i.id}
-                    lifted={lifted === i.id}
-                    dropBefore={isOver && over?.index === at}
-                    error={errors[i.id]}
-                    menuOpen={menuFor === `${g.value}:${i.id}`}
-                    onMenu={(open) => setMenuFor(open ? `${g.value}:${i.id}` : null)}
-                    onPress={(e) => startPress(e, i, g.value)}
-                    onOpen={(e) => {
-                      if (suppressClick.current) {
-                        e.preventDefault()
-                        return
-                      }
-                      saveListScroll(project.keyPrefix)
-                      setReturnFocus(i.id)
-                    }}
-                    onMove={(to) => move(i.id, g.value, to)}
-                    listView={listView}
-                  />
-                ))}
-                {isOver && over && over.index >= cards.length && <li className="board-drop-line" aria-hidden="true" />}
-              </ul>
-              {cards.length === 0 && hidden === 0 && <EmptyColumn group={g} />}
-              {isDoneColumn(g) && (hidden > 0 || showAllDone) && (
-                <div className="board-done-foot">
-                  {doneLimit && <small>Done in the last {DONE_DAYS} days</small>}
-                  <button type="button" className="board-done-more" onClick={() => setShowAllDone(!showAllDone)} data-testid="show-all-done">
-                    {showAllDone ? `Show the last ${DONE_DAYS} days` : `Show all done · ${countOf(g) || g.issues.length}`}
+              <h2 className="board-column-head" id={`column-head-${g.value || 'none'}`} aria-label={`${g.name} ${count}`}>
+                {!isFolded && (
+                  <>
+                    <GroupMark group={g} field={field} />
+                    <span className="board-column-name">{g.name}</span>
+                    <code className="board-column-count">{count}</code>
+                  </>
+                )}
+                {field !== 'none' && (
+                  <button
+                    type="button"
+                    className="board-fold"
+                    aria-expanded={!isFolded}
+                    aria-label={isFolded ? `Show ${g.name}, ${summary}` : `Fold column, ${g.name}`}
+                    title={isFolded ? `Show ${g.name} · ${summary}` : 'Fold column'}
+                    onClick={() => onToggle(g)}
+                  >
+                    {isFolded ? (
+                      <>
+                        <GroupMark group={g} field={field} />
+                        <code className="board-column-count">{count.replace(/ loaded$/, '')}</code>
+                        <span className="board-column-name">{g.name}</span>
+                      </>
+                    ) : <FoldColumnIcon />}
                   </button>
-                </div>
+                )}
+              </h2>
+              {!isFolded && (
+                <>
+                  <ul className="board-cards">
+                    {cards.map((i, at) => (
+                      <BoardCard
+                        key={i.id}
+                        issue={i}
+                        project={project}
+                        column={g}
+                        groups={groups}
+                        field={field}
+                        movable={movable}
+                        dragging={dragging === i.id}
+                        lifted={lifted === i.id}
+                        dropBefore={isOver && over?.index === at}
+                        error={errors[i.id]}
+                        menuOpen={menuFor === `${g.value}:${i.id}`}
+                        onMenu={(open) => setMenuFor(open ? `${g.value}:${i.id}` : null)}
+                        onPress={(e) => startPress(e, i, g.value)}
+                        onOpen={(e) => {
+                          if (suppressClick.current) {
+                            e.preventDefault()
+                            return
+                          }
+                          saveListScroll(project.keyPrefix)
+                          setReturnFocus(i.id)
+                        }}
+                        onMove={(to) => move(i.id, g.value, to)}
+                        listView={listView}
+                      />
+                    ))}
+                    {isOver && over && over.index >= cards.length && <li className="board-drop-line" aria-hidden="true" />}
+                  </ul>
+                  {cards.length === 0 && hidden === 0 && <EmptyColumn group={g} />}
+                  {isDoneColumn(g) && (hidden > 0 || showAllDone) && (
+                    <div className="board-done-foot">
+                      {doneLimit && <small>Done in the last {DONE_DAYS} days</small>}
+                      <button type="button" className="board-done-more" onClick={() => setShowAllDone(!showAllDone)} data-testid="show-all-done">
+                        {showAllDone ? `Show the last ${DONE_DAYS} days` : `Show all done · ${countOf(g) || g.issues.length}`}
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </section>
           )

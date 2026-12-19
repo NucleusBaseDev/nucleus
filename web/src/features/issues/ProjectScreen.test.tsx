@@ -7,7 +7,7 @@ import { setReturnFocus, takeReturnFocus } from './route'
 const fixtures = vi.hoisted(() => {
   const statuses = [
     { id: 's1', name: 'Todo', category: 'unstarted' },
-    { id: 's2', name: 'Done', category: 'done' },
+    { id: 's2', name: 'Review', category: 'started' },
   ]
   const project = { id: 'p1', name: 'Project', keyPrefix: 'PRJ', statuses, types: [] }
   const view = { status: [], type: [], assignee: [], priority: [], label: [], due: [], q: '', sort: 'number', dir: 'desc', group: 'status' }
@@ -25,7 +25,7 @@ const fixtures = vi.hoisted(() => {
     issues,
     result: {
       query: { data: { loaded: true, nextCursor: 'next', loadingMore: false, loadError: '' }, isError: false, isFetching: false },
-      model: { groups: [{ value: 's1', name: 'Todo', status: statuses[0], issues: [issue('1', 's1')] }, { value: 's2', name: 'Done', status: statuses[1], issues: [issue('2', 's2')] }] },
+      model: { groups: [{ value: 's1', name: 'Todo', status: statuses[0], issues: [issue('1', 's1')] }, { value: 's2', name: 'Review', status: statuses[1], issues: [issue('2', 's2')] }] },
       project,
       view,
       counts: undefined,
@@ -42,7 +42,8 @@ vi.mock('../../data/issuesHooks', () => ({
   useIssuesVersion: () => 0,
   useIssueList: () => fixtures.result,
 }))
-const role = vi.hoisted(() => ({ canEdit: true }))
+const role = vi.hoisted(() => ({ canEdit: true, userId: 'reader' }))
+vi.mock('../../data/queries', () => ({ useSession: () => ({ data: { user: { id: role.userId } } }) }))
 vi.mock('../../data/access', () => ({ useCan: () => role.canEdit }))
 vi.mock('../kb/context', () => ({ useKbContext: () => ({ orgId: 'org' }) }))
 vi.mock('./hooks', () => ({ useProjectByKey: () => ({ project: fixtures.project, pending: false }) }))
@@ -52,16 +53,37 @@ vi.mock('../../ui/focus', () => ({ useHeadingFocus: () => {} }))
 
 beforeEach(() => {
   vi.clearAllMocks()
+  localStorage.clear()
   role.canEdit = true
+  role.userId = 'reader'
+  fixtures.project.id = 'p1'
   takeReturnFocus()
   fixtures.result.query.data = { loaded: true, nextCursor: 'next', loadingMore: false, loadError: '' }
   fixtures.result.model.groups = [
     { value: 's1', name: 'Todo', status: fixtures.statuses[0], issues: [fixtures.issue('1', 's1')] },
-    { value: 's2', name: 'Done', status: fixtures.statuses[1], issues: [fixtures.issue('2', 's2')] },
+    { value: 's2', name: 'Review', status: fixtures.statuses[1], issues: [fixtures.issue('2', 's2')] },
   ]
 })
 
 afterEach(cleanup)
+
+it('remembers collapsed groups separately for each person and project', () => {
+  const view = render(<ProjectScreen projectKey="PRJ" />)
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }))
+  expect(screen.queryAllByTestId('issue-row')).toHaveLength(0)
+  role.userId = 'other'
+  view.rerender(<ProjectScreen projectKey="PRJ" />)
+  expect(screen.getAllByTestId('issue-row')).toHaveLength(2)
+  role.userId = 'reader'
+  fixtures.project.id = 'p2'
+  view.rerender(<ProjectScreen projectKey="PRJ" />)
+  expect(screen.getAllByTestId('issue-row')).toHaveLength(2)
+  fixtures.project.id = 'p1'
+  view.rerender(<ProjectScreen projectKey="PRJ" />)
+  expect(screen.queryAllByTestId('issue-row')).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button', { name: 'Expand all' }))
+  expect(screen.getAllByTestId('issue-row')).toHaveLength(2)
+})
 
 describe('incremental issue navigation', () => {
   it('does not load more when moving backward from the first row', () => {

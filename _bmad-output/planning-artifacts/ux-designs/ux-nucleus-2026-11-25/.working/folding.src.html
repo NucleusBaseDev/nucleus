@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Folding: options for FEN-179</title>
+<style>
+/*TOKENS*/
+</style>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: var(--font-ui); min-width: 1560px; background: #DDE5E3; }
+.zoom { display: flex; align-items: center; gap: 8px; padding: 12px 32px; background: var(--box); border-bottom: 1px solid var(--hairline); font-size: 13px; color: var(--muted); }
+.zoom span { margin-right: auto; font-weight: 650; color: var(--ink-2); }
+.zoom button { font: 600 12.5px/1 var(--font-ui); padding: 7px 12px; border-radius: 9px; border: 0; background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--hairline-strong); cursor: pointer; }
+.zoom button.on { background: linear-gradient(90deg, var(--active-start), var(--active-end)); box-shadow: inset 0 0 0 1px var(--accent); color: var(--active-ink); }
+.sheet { padding: 28px 32px 36px; background: var(--room); color: var(--ink); }
+.sheet-head { display: flex; align-items: baseline; gap: 14px; margin: 0 0 18px; }
+.sheet-head h1 { font: 800 26px/1.1 var(--font-title); letter-spacing: -0.03em; margin: 0; color: var(--ink-title); white-space: nowrap; }
+.sheet-head p { margin: 0; color: var(--muted); font-size: 14px; max-width: 1080px; }
+.states { display: flex; gap: 26px; }
+.state { flex: 1; min-width: 0; }
+.cap { font: 500 11.5px/1.4 var(--font-mono); color: var(--faint); margin: 0 0 8px 2px; }
+.cap b { color: var(--accent-text); font-weight: 600; }
+.box { position: relative; background: var(--box); border-radius: var(--rounded-box); box-shadow: var(--shadow-box); padding: 20px 22px; height: 470px; overflow: hidden; }
+
+/* toolbar */
+.bar { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
+.seg { display: inline-flex; padding: 3px; border-radius: 11px; box-shadow: inset 0 0 0 1px var(--control-border); gap: 2px; }
+.seg span { font: 500 12.5px/1 var(--font-ui); padding: 6px 10px; border-radius: 8px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+.seg span.on { background: linear-gradient(90deg, var(--active-start), var(--active-end)); box-shadow: inset 0 0 0 1px var(--accent); color: var(--active-ink); font-weight: 650; }
+.ghost { font: 600 12.5px/1 var(--font-ui); padding: 8px 11px; border-radius: var(--rounded-button); color: var(--ink-2); background: var(--box); box-shadow: inset 0 0 0 1px var(--control-border); display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.ghost svg { color: var(--faint-mark); }
+.ghost.push { margin-left: auto; }
+
+/* status icons */
+.st { flex: none; width: 15px; height: 15px; border-radius: 50%; display: inline-block; position: relative; }
+.st.backlog { border: 1.6px dashed var(--status-backlog); }
+.st.todo { border: 1.6px solid var(--status-todo); }
+.st.progress { border: 1.6px solid var(--status-progress); background: linear-gradient(90deg, transparent 50%, var(--status-progress) 50%); }
+.st.review { border: 1.6px solid var(--status-review); background: conic-gradient(var(--status-review) 0 75%, transparent 75%); }
+.st.done { background: var(--status-done); }
+.st.done::after { content: ''; position: absolute; left: 4.5px; top: 2.5px; width: 4px; height: 7px; border: solid var(--on-accent); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+
+/* board */
+.board { display: flex; gap: 10px; align-items: stretch; height: 380px; }
+.col { width: 214px; flex: none; background: var(--board-column); border-radius: var(--rounded-panel); box-shadow: inset 0 0 0 1px var(--hairline); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.col-head { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 2px; font: 700 13px var(--font-ui); color: var(--ink); }
+.col-head .n { font: 500 11px var(--font-mono); color: var(--muted); }
+.col-head .acts { margin-left: auto; display: flex; gap: 2px; }
+.ib { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); }
+.ib.hover { background: var(--box); box-shadow: inset 0 0 0 1px var(--hairline-strong); color: var(--ink-2); }
+.card { background: var(--card); border-radius: var(--rounded-board-card); box-shadow: var(--shadow-card), inset 0 0 0 1px var(--card-ring); padding: 10px 11px; }
+.card .k { font: 500 11px var(--font-mono); color: var(--muted); }
+.card .t { font: 620 13px/1.35 var(--font-ui); color: var(--ink); margin-top: 3px; }
+.card.lift { position: absolute; width: 200px; transform: rotate(2.5deg); box-shadow: var(--shadow-menu); z-index: 3; }
+.card.slot { background: transparent; box-shadow: none; border: 1.5px dashed var(--hairline-strong); height: 58px; }
+
+/* option 1: strip in place */
+.strip { width: 46px; flex: none; background: var(--board-column); border-radius: var(--rounded-panel); box-shadow: inset 0 0 0 1px var(--hairline); padding: 12px 0; display: flex; flex-direction: column; align-items: center; gap: 9px; }
+.strip .n { font: 600 11px/18px var(--font-mono); min-width: 22px; text-align: center; padding: 0 5px; border-radius: 99px; background: var(--box); color: var(--muted); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.strip .v { writing-mode: vertical-rl; font: 700 13px var(--font-ui); color: var(--ink-2); letter-spacing: .01em; }
+.strip.hover { background: var(--group-header-start); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.target { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent) !important; background: color-mix(in srgb, var(--accent) 5%, var(--board-column)) !important; }
+.tip { position: absolute; z-index: 4; background: var(--menu); box-shadow: var(--shadow-menu); border-radius: 8px; padding: 6px 9px; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+
+/* option 2: tray at the end */
+.tray { width: 168px; flex: none; margin-left: auto; border-radius: var(--rounded-panel); box-shadow: inset 0 0 0 1px var(--hairline); padding: 10px 8px; display: flex; flex-direction: column; gap: 2px; background: var(--group-header-end); }
+.tray .lbl { font: 700 9.5px/1.2 var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--label-ink); padding: 4px 6px 8px; }
+.tray-row { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: var(--rounded-control); font: 600 13px var(--font-ui); color: var(--ink-2); }
+.tray-row .n { margin-left: auto; font: 500 11px var(--font-mono); color: var(--muted); }
+
+/* list */
+.group { margin-bottom: 8px; }
+.g-head { display: flex; align-items: center; gap: 9px; height: 36px; padding: 0 12px; border-radius: var(--rounded-control); background: linear-gradient(90deg, var(--group-header-start), var(--group-header-end)); font: 700 13.5px var(--font-ui); color: var(--ink); }
+.g-head .n { font: 500 11.5px var(--font-mono); color: var(--muted); }
+.g-head .chev { color: var(--state-mark); transition: none; }
+.g-head.closed .chev { transform: rotate(-90deg); }
+.row { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-bottom: 1px solid var(--hairline); font: 550 14px var(--font-ui); color: var(--ink); }
+.row .k { font: 500 12px var(--font-mono); color: var(--muted); width: 64px; }
+.row .due { margin-left: auto; font: 400 11.5px var(--font-mono); color: var(--muted); }
+.note { font-size: 12.5px; color: var(--muted); margin-top: 10px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-fold" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h6M7 9l3 3-3 3M20 12h-6M17 9l-3 3 3 3"/></g></symbol>
+  <symbol id="i-unfold" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12H4M7 9l-3 3 3 3M14 12h6M17 9l3 3-3 3"/></g></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-collapse" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M8 4l4 4 4-4M8 20l4-4 4 4"/></g></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M8 8l4-4 4 4M8 16l4 4 4-4"/></g></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 6h16M7 12h10M10 18h4"/></symbol>
+  <symbol id="i-board" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="5" height="16" rx="1.5"/><rect x="11" y="4" width="5" height="10" rx="1.5"/></g></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M5 7h14M5 12h14M5 17h14"/></symbol>
+</svg>
+
+<div class="zoom" data-theme="light"><span>Folding · FEN-179 · board columns and list groups</span><button type="button" data-fit="1">Fit to width</button><button type="button" data-fit="0">Actual size</button></div>
+<div id="root"></div>
+
+<script>
+const ic = (id, s = 15) => `<svg width="${s}" height="${s}" aria-hidden="true"><use href="#${id}"/></svg>`
+const toolbar = (view, extra = '') => `<div class="bar">
+  <span class="seg"><span class="${view === 'board' ? 'on' : ''}">${ic('i-board', 14)}Board</span><span class="${view === 'list' ? 'on' : ''}">${ic('i-list', 14)}List</span></span>
+  <span class="ghost">${ic('i-filter', 14)}Filter</span><span class="ghost">Group <b style="font-weight:650">Status</b></span>${extra}</div>`
+
+const card = (k, t, cls = '', style = '') => `<div class="card ${cls}" style="${style}"><div class="k">${k}</div><div class="t">${t}</div></div>`
+const col = (st, name, n, cards, { hoverFold = false, target = false } = {}) => `<div class="col${target ? ' target' : ''}">
+  <div class="col-head"><span class="st ${st}"></span>${name}<span class="n">${n}</span><span class="acts"><span class="ib${hoverFold ? ' hover' : ''}" title="Fold column">${ic('i-fold', 14)}</span><span class="ib">${ic('i-plus', 14)}</span></span></div>
+  ${cards}</div>`
+const strip = (st, name, n, { hover = false, target = false } = {}) => `<div class="strip${hover ? ' hover' : ''}${target ? ' target' : ''}"><span class="st ${st}"></span><span class="n">${n}</span><span class="v">${name}</span></div>`
+
+const todoCards = card('FEN-162', 'Stop showing Home is empty on project screens') + card('FEN-163', 'Match the rail Knowledge section to the mockup') + card('FEN-161', 'Center the loader in the content box')
+const progCards = card('FEN-176', 'Redesign the rail switchers') + card('FEN-175', 'Mark keyboard focus with a thin line')
+
+function boardStrip(mode) {
+  if (mode === 'rest') return `${toolbar('board')}<div class="board">
+    ${strip('backlog', 'Backlog', 12)}
+    ${col('todo', 'Todo', 3, todoCards)}
+    ${col('progress', 'In progress', 2, progCards, { hoverFold: true })}
+    ${strip('review', 'Review', 1, { hover: true })}
+    ${strip('done', 'Done', 9)}
+  </div>
+  <div class="tip" style="left:425px;top:42px">Fold column</div>
+  <div class="tip" style="left:580px;top:150px">Show Review · 1 issue</div>`
+  return `${toolbar('board')}<div class="board">
+    ${strip('backlog', 'Backlog', 12)}
+    ${col('todo', 'Todo', 3, card('FEN-162', 'Stop showing Home is empty on project screens') + '<div class="card slot"></div>' + card('FEN-161', 'Center the loader in the content box'))}
+    ${col('progress', 'In progress', 2, progCards)}
+    ${strip('review', 'Review', 1, { target: true })}
+    ${strip('done', 'Done', 9)}
+  </div>
+  ${card('FEN-163', 'Match the rail Knowledge section to the mockup', 'lift', 'left:470px;top:290px')}
+  <div class="tip" style="left:470px;top:378px">Drop to move to Review · stays folded</div>`
+}
+
+function boardTray(mode) {
+  const tray = (target) => `<div class="tray"><span class="lbl">Folded</span>
+    <div class="tray-row"><span class="st backlog"></span>Backlog<span class="n">12</span></div>
+    <div class="tray-row${target ? ' target' : ''}"><span class="st review"></span>Review<span class="n">1</span></div>
+    <div class="tray-row"><span class="st done"></span>Done<span class="n">9</span></div></div>`
+  if (mode === 'rest') return `${toolbar('board')}<div class="board">
+    ${col('todo', 'Todo', 3, todoCards)}
+    ${col('progress', 'In progress', 2, progCards, { hoverFold: true })}
+    ${tray(false)}
+  </div><div class="tip" style="left:340px;top:42px">Fold column</div>`
+  return `${toolbar('board')}<div class="board">
+    ${col('todo', 'Todo', 3, card('FEN-162', 'Stop showing Home is empty on project screens') + '<div class="card slot"></div>' + card('FEN-161', 'Center the loader in the content box'))}
+    ${col('progress', 'In progress', 2, progCards)}
+    ${tray(true)}
+  </div>${card('FEN-163', 'Match the rail Knowledge section to the mockup', 'lift', 'left:420px;top:190px')}`
+}
+
+const rows = (list) => list.map(([k, t, d]) => `<div class="row"><span class="k">${k}</span>${t}<span class="due">${d}</span></div>`).join('')
+function list(mode) {
+  const open = mode === 'open'
+  const btn = open ? `<span class="ghost push">${ic('i-collapse', 14)}Collapse all</span>` : `<span class="ghost push">${ic('i-expand', 14)}Expand all</span>`
+  const g = (st, name, n, body, closed) => `<div class="group"><div class="g-head${closed ? ' closed' : ''}">${ic('i-chev', 14).replace('<svg', '<svg class="chev"')}<span class="st ${st}"></span>${name}<span class="n">${n}</span></div>${closed ? '' : body}</div>`
+  return `${toolbar('list', btn)}
+    ${g('todo', 'Todo', 3, rows([['FEN-162', 'Stop showing Home is empty on project screens', 'today'], ['FEN-163', 'Match the rail Knowledge section to the mockup', '—'], ['FEN-161', 'Center the loader in the content box', '—']]), !open)}
+    ${g('progress', 'In progress', 2, rows([['FEN-176', 'Redesign the rail switchers', '—'], ['FEN-175', 'Mark keyboard focus with a thin line', '—']]), !open)}
+    ${g('review', 'Review', 1, rows([['FEN-170', 'Grow the comment box while writing', '—']]), !open)}
+    ${g('done', 'Done', 9, '', true)}`
+}
+
+const cell = (cap, body) => `<div class="state"><div class="cap">${cap}</div><div class="box">${body}</div></div>`
+const sheet = (id, theme, title, text, cells) => `<div class="sheet" data-theme="${theme}" id="${id}"><div class="sheet-head"><h1>${title}</h1><p>${text}</p></div><div class="states">${cells}</div></div>`
+
+document.getElementById('root').innerHTML =
+  sheet('sheet-strip', 'light', '1 · Strip in place', 'Each column header gets a Fold button. A folded column stays where it was as a 46px strip: status icon, count, name running down. Click or Enter on the strip unfolds it. Cards can be dropped on a strip: the strip lights up like any drop target and the column stays folded. Recommended: the board keeps its order, so nothing moves under your eye.',
+    cell('<b>a</b> · Backlog, Review and Done folded · Review strip hovered', boardStrip('rest')) + cell('<b>b</b> · dragging a card onto the folded Review strip', boardStrip('drag'))) +
+  sheet('sheet-tray', 'light', '2 · Folded tray', 'Folded columns leave the board and gather in one "Folded" tray at the right end, one row each with icon, name and count. Click a row to unfold it back into its place. Tidier when many columns are folded, but columns change position when folded.',
+    cell('<b>a</b> · three columns folded into the tray', boardTray('rest')) + cell('<b>b</b> · dragging a card onto Review in the tray', boardTray('drag'))) +
+  sheet('sheet-list', 'light', 'List · collapse all', 'Group headers already collapse one at a time. A Collapse all button at the end of the toolbar folds every group to its header; it then reads Expand all. Done starts collapsed, as now.',
+    cell('<b>a</b> · groups open · Collapse all', list('open')) + cell('<b>b</b> · all collapsed · Expand all', list('closed'))) +
+  sheet('sheet-dark', 'dark', 'Dark', 'Option 1 and the list, Nucleus Dark.',
+    cell('<b>1</b> · strip in place', boardStrip('rest')) + cell('<b>list</b> · all collapsed', list('closed')))
+
+const W = 1560
+let fitMode = true
+const fit = () => {
+  document.body.style.zoom = fitMode ? String(Math.min(1, innerWidth / W)) : '1'
+  document.querySelectorAll('.zoom button').forEach((b) => b.classList.toggle('on', (b.dataset.fit === '1') === fitMode))
+}
+document.querySelectorAll('.zoom button').forEach((b) => b.addEventListener('click', () => { fitMode = b.dataset.fit === '1'; fit() }))
+addEventListener('resize', fit)
+fit()
+</script>
+</body>
+</html>

@@ -23,7 +23,7 @@ import {
   type ListView,
   type SortField,
 } from '../../data/issueView'
-import { CheckIcon, ChevronDownIcon, ChevronRightIcon, FilterIcon, MenuIcon, TrackIcon } from '../../ui/icons'
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, CollapseAllIcon, ExpandAllIcon, FilterIcon, MenuIcon, TrackIcon } from '../../ui/icons'
 import { PriorityIcon } from '../../ui/PriorityIcon'
 import { StatusIcon } from '../../ui/StatusIcon'
 import { useIsPhone } from '../../ui/useIsPhone'
@@ -63,10 +63,12 @@ function filterOptions(key: FilterKey, p: ProjectRow): Option[] {
  * and Clear while any is on), Sort and Group menus, and the title filter,
  * which follows typing.
  */
-export function FilterBar({ view, project, mode, onView, onMode }: {
+export function FilterBar({ view, project, mode, onView, onMode, allFolded, onToggleAll }: {
   view: ListView
   project: ProjectRow
   mode: ListMode
+  allFolded: boolean
+  onToggleAll?: () => void
   onView: (v: ListView) => void
   onMode: (m: ListMode) => void
 }) {
@@ -172,6 +174,12 @@ export function FilterBar({ view, project, mode, onView, onMode }: {
         spoken={`Group: ${GROUP_NAME[view.group]}`}
       />
       <TitleFilter value={view.q} onChange={(q) => onView({ ...view, q })} />
+      {view.group !== 'none' && (
+        <button type="button" className="btn-ghost filter-btn group-toggle-all" disabled={!onToggleAll} onClick={onToggleAll}>
+          {allFolded ? <ExpandAllIcon size={14} /> : <CollapseAllIcon size={14} />}
+          {allFolded ? 'Expand all' : 'Collapse all'}
+        </button>
+      )}
     </div>
   )
 }

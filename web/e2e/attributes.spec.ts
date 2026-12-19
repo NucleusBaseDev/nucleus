@@ -164,6 +164,8 @@ test('assign, label and date issues from the sidebar and the list', async ({ pag
   const done = project.statuses.find((s) => s.name === 'Done')!
   await cmd(page.request, 'issues.SetStatus', { orgId, issueId: late.id, statusId: done.id }, base)
   await page.reload()
+  await page.getByTestId('issue-list').getByRole('button', { name: /^Done/, expanded: false }).click()
+  await expect(rowOf(page, 'Overdue fence')).toBeVisible()
   await expect(rowOf(page, 'Overdue fence')).not.toHaveAttribute('data-overdue', '')
 
   // ---- read-only --------------------------------------------------------------

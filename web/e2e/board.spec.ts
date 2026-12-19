@@ -125,6 +125,51 @@ test('drag and move cards between columns; they stay after reload', async ({ pag
   await expect(column(page, 'In progress').getByTestId('board-card')).toHaveText(/Paint the shed/)
 })
 
+test('fold columns in place and collapse list groups independently', async ({ page, freshRoot }) => {
+  test.slow()
+  const base = freshRoot.baseURL
+  const { orgId, project, create } = await setUp(page, base)
+  const paint = await create('Paint the shed')
+  await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
+  const list = page.getByTestId('issue-list')
+  await expect(list.getByRole('button', { name: /^Done/ })).toHaveAttribute('aria-expanded', 'false')
+  await page.getByRole('button', { name: 'Collapse all' }).click()
+  await expect(list.getByRole('button', { expanded: false })).toHaveCount(5)
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Expand all' })).toBeVisible()
+  await list.getByRole('button', { name: /^Todo/ }).press('Enter')
+  await expect(list.getByTestId('issue-row')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Collapse all' }).click()
+  await page.getByRole('button', { name: 'Expand all' }).click()
+  await expect(list.locator('.group-head button[aria-expanded=true]')).toHaveCount(5)
+
+  await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  await show(page, 'Review')
+  const review = column(page, 'Review')
+  const toggle = review.getByRole('button', { name: /^(Fold column|Show Review)/ })
+  await toggle.press('Enter')
+  await expect(toggle).toBeFocused()
+  await expect(toggle).toHaveAccessibleName('Show Review, 0 issues')
+  await expect(review).toHaveCSS('width', '46px')
+  await toggle.press('Space')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(review).toHaveCSS('transition-duration', '0s')
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  if (!isPhone(page)) {
+    await drag(page, card(page, 'Paint the shed'), 'Review')
+    await expect(toggle).toHaveAccessibleName('Show Review, 1 issue')
+    await expect.poll(async () => (await (await page.request.get(`${base}/api/v1/o/${orgId}/issue/${paint.key}`)).json()).issue.statusId)
+      .toBe(project.statuses.find((s) => s.name === 'Review')!.id)
+  }
+  await page.reload()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  if (!isPhone(page)) await expect(review.getByTestId('board-card')).toHaveText(/Paint the shed/)
+})
+
 test('grouped by label: a move replaces the label; a refusal snaps back with its reason', async ({ page, freshRoot }) => {
   test.slow()
   const base = freshRoot.baseURL

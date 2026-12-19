@@ -8,7 +8,8 @@ import { clearFilters, hasFilters, searchOfView, viewFromSearch, type ListGroup,
 import { announce } from '../../ui/announce'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { useHeadingFocus } from '../../ui/focus'
-import { PlusIcon } from '../../ui/icons'
+import { useSession } from '../../data/queries'
+import { ChevronRightIcon, PlusIcon } from '../../ui/icons'
 import { PriorityIcon } from '../../ui/PriorityIcon'
 import { useCommands } from '../../ui/commands/registry'
 import { StatusIcon } from '../../ui/StatusIcon'
@@ -22,7 +23,7 @@ import { ProjectTile } from './ProjectTile'
 import { BoardView } from './BoardView'
 import { FilterBar } from './FilterBar'
 import { GroupMark } from './GroupMark'
-import { listMode, peekReturnFocus, useQuickAddRequest, rememberedView, rememberListMode, rememberView, saveListScroll, setReturnFocus, takeListScroll, takeReturnFocus, type ListMode } from './route'
+import { listMode, useGroupFolds, peekReturnFocus, useQuickAddRequest, rememberedView, rememberListMode, rememberView, saveListScroll, setReturnFocus, takeListScroll, takeReturnFocus, type ListMode } from './route'
 import { changeStatus, useCelebrating } from './status'
 import { StatusMenu } from './StatusMenu'
 import './issues.css'
@@ -36,6 +37,7 @@ import './issues.css'
  * Enter creates and keeps focus for the next).
  */
 export function ProjectScreen({ projectKey, search = {} }: { projectKey: string; search?: ViewSearch }) {
+  const userId = useSession().data?.user?.id
   const { project, pending } = useProjectByKey(projectKey)
   if (!project) {
     if (pending) return <BrandedLoader />
@@ -45,7 +47,8 @@ export function ProjectScreen({ projectKey, search = {} }: { projectKey: string;
       </div>
     )
   }
-  return <ProjectList project={project} search={search} />
+  if (!userId) return <BrandedLoader />
+  return <ProjectList key={`${userId}.${project.id}`} userId={userId} project={project} search={search} />
 }
 
 // The cards and rows J/K and the arrows step through, and their groups.
@@ -53,7 +56,7 @@ const ITEMS = '[data-view-items] .issue-row, [data-view-items] .board-card'
 const OPENER = 'a.issue-row-main, a.board-card-main'
 const GROUP = '.issue-group, .board-column'
 
-function ProjectList({ project, search }: { project: ProjectRow; search: ViewSearch }) {
+function ProjectList({ userId, project, search }: { userId: string; project: ProjectRow; search: ViewSearch }) {
   const { orgId } = useKbContext()
   const issues = useIssues()
   const navigate = useNavigate()
@@ -63,6 +66,8 @@ function ProjectList({ project, search }: { project: ProjectRow; search: ViewSea
   const asked = useMemo(() => viewFromSearch(search), [searchKey])
   const { query, model, project: row, view, counts } = useIssueList(orgId, project.id, asked)
   const [mode, setModeState] = useState<ListMode>(() => listMode(orgId, project.id))
+  const { folded, setFolded } = useGroupFolds(userId, project.id, mode, view.group)
+  const allFolded = !!model?.groups.length && model.groups.every(folded)
   const setMode = (m: ListMode) => {
     setModeState(m)
     rememberListMode(orgId, project.id, m)
@@ -195,6 +200,13 @@ function ProjectList({ project, search }: { project: ProjectRow; search: ViewSea
     const opener = (id: string) => document.querySelector<HTMLElement>(`[data-issue-id="${id}"] .issue-row-main, [data-issue-id="${id}"] .board-card-main`)
     const pendingId = peekReturnFocus()
     const pendingRow = pendingId ? opener(pendingId) : null
+    if (pendingId && !pendingRow) {
+      const destination = model?.groups.find((group) => folded(group) && group.issues.some((issue) => issue.id === pendingId))
+      if (destination) {
+        setFolded([destination], false)
+        return
+      }
+    }
     if (pendingId && !pendingRow && (query.data?.loaded === false || query.data?.nextCursor)) {
       waitingForReturnFocus.current = true
       if (query.data?.nextCursor && !query.data.loadError && !query.data.loadingMore && !query.isFetching) void issues.loadMore(orgId, project.id, view)
@@ -219,7 +231,7 @@ function ProjectList({ project, search }: { project: ProjectRow; search: ViewSea
     }
     row.addEventListener('blur', moved)
     row.focus({ preventScroll: true })
-  }, [ready, project.id, project.keyPrefix, model, query.data, query.isFetching, issues, orgId, view])
+  }, [ready, project.id, project.keyPrefix, model, query.data, query.isFetching, issues, orgId, view, folded, setFolded])
 
   const p = row ?? project
   if (query.isError && !query.data) {
@@ -247,7 +259,15 @@ function ProjectList({ project, search }: { project: ProjectRow; search: ViewSea
           </h1>
         </div>
       </header>
-      <FilterBar view={view} project={p} mode={mode} onView={setView} onMode={setMode} />
+      <FilterBar
+        view={view}
+        project={p}
+        mode={mode}
+        onView={setView}
+        onMode={setMode}
+        allFolded={allFolded}
+        onToggleAll={model?.groups.length && !empty ? () => setFolded(model.groups, !allFolded) : undefined}
+      />
       {canEdit && <QuickAdd ref={quickAdd} project={p} />}
       {empty && (
         <div className="filtered-empty" role="status" data-testid="filtered-empty">
@@ -264,6 +284,8 @@ function ProjectList({ project, search }: { project: ProjectRow; search: ViewSea
           <BoardView
             project={p}
             groups={model.groups}
+            folded={folded}
+            onToggle={(group) => setFolded([group], !folded(group))}
             field={view.group}
             canEdit={canEdit}
             countOf={countOf}
@@ -285,7 +307,12 @@ function ProjectList({ project, search }: { project: ProjectRow; search: ViewSea
                     project={p}
                     canEdit={canEdit}
                     error={errors[i.id]}
-                    onStatus={() => setErrors((m) => without(m, i.id))}
+                    onStatus={(statusId) => {
+                      setErrors((m) => without(m, i.id))
+                      // Keep a moved row and its completion feedback in sight.
+                      const target = model.groups.find((group) => group.status?.id === statusId)
+                      if (target && folded(target)) setFolded([target], false)
+                    }}
                     picker={rowPicker?.id === i.id ? rowPicker.which : null}
                     closePicker={() => setRowPicker(null)}
                     listView={listView}
@@ -297,11 +324,14 @@ function ProjectList({ project, search }: { project: ProjectRow; search: ViewSea
             return (
               <section key={id} className="issue-group" data-empty={g.issues.length ? undefined : ''} aria-labelledby={id}>
                 <h2 className="group-head" id={id}>
-                  <GroupMark group={g} field={view.group} />
-                  <span className="group-name">{g.name}</span>
-                  <span className="group-count">{countOf(g)}</span>
+                  <button type="button" aria-expanded={!folded(g)} onClick={() => setFolded([g], !folded(g))}>
+                    <ChevronRightIcon size={14} />
+                    <GroupMark group={g} field={view.group} />
+                    <span className="group-name">{g.name}</span>
+                    <span className="group-count">{countOf(g)}</span>
+                  </button>
                 </h2>
-                {g.issues.length > 0 && rows}
+                {!folded(g) && g.issues.length > 0 && rows}
               </section>
             )
           })}
@@ -397,7 +427,7 @@ function IssueListRow({ issue, project, canEdit, error, onStatus, picker, closeP
   project: ProjectRow
   canEdit: boolean
   error?: string
-  onStatus: () => void
+  onStatus: (statusId: string) => void
   picker: RowPicker | null
   closePicker: () => void
   listView: ViewSearch
@@ -492,7 +522,7 @@ function IssueListRow({ issue, project, canEdit, error, onStatus, picker, closeP
           statuses={project.statuses}
           current={issue.statusId}
           onChoose={(s) => {
-            onStatus()
+            onStatus(s.id)
             changeStatus(issues, orgId, issue, project, s)
           }}
         >

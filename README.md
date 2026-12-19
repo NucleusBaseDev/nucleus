@@ -765,6 +765,14 @@ Theme tokens live in [`web/src/ui/tokens.css`](web/src/ui/tokens.css), and
 stylelint rejects literal colors in any other stylesheet under `web/src`. The
 static icons in `web/public` carry their own copies of the app-icon colors.
 
+### Project board and list
+
+Use **Fold column** to make room on the board. Drop a card on a folded strip
+to move it, or click the strip to open the column. In a grouped list, click
+a heading to toggle its rows or use **Collapse all** and **Expand all**.
+Done starts collapsed. This browser remembers your choices for each project
+and grouping separately in List and Board.
+
 ### Phone navigation
 
 Below 600 CSS pixels, use the bottom bar to open Today, Projects, Knowledge

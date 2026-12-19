@@ -81,5 +81,8 @@ test('manage a project’s statuses, issue types and labels', async ({ page, fre
 
   // The list shows the new status's group.
   await page.goto(`${base}/o/${org.orgId}/p/FLW`)
+  const shipped = page.getByRole('button', { name: 'Shipped 1' })
+  await expect(shipped).toHaveAttribute('aria-expanded', 'false')
+  await activate(shipped)
   await expect(page.getByTestId('issue-row').filter({ hasText: 'Ship it' })).toBeVisible()
 })

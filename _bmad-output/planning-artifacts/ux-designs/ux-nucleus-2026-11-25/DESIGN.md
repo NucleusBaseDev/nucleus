@@ -967,7 +967,8 @@ Reference: `mockups/key-today.html`.
 
 Reference: `mockups/key-board.html`.
 
-- **Column** — `{colors.board-column}`, `{rounded.panel}`, inset hairline ring; header 13px/700 status icon + name + mono count + "+" icon button (`New issue in {Status}`). Empty status columns stay visible.
+- **Column** — `{colors.board-column}`, `{rounded.panel}`, inset hairline ring; header 13px/700 status icon + name + mono count + inward-arrow **Fold column** button before the planned "+" icon button (`New issue in {Status}`). Empty status columns stay visible.
+- **Folded column** (FEN-179, `.working/folding.src.html`, option 1) — a 46px strip in the same position and surface, with a status icon, mono 11px/600 count pill on `{colors.box}`, then the name running downward in 13px/700 `{colors.ink-2}`. Centre the stack with 12px top padding and 9px gaps. Hover uses the group-header tint and stronger hairline. The drop ring and wash take precedence.
 - **Card** — `board-card`; top line: mono key (+ faint "↳ PARENT-KEY" on sub-issues), priority at right; title `{typography.card-title}`; labels row; footer avatar + mono due date right. Overdue card: `{colors.overdue-card}` / `{colors.overdue-card-dark}` + red due date. Done card: muted title.
 - **Drag** — lifted card (Elevation: Lifted); a 3px accent **drop line** with a ringed dot at its left end and accent glow; a dashed slot holds the old place; target column gets a 45% accent inset ring and 5% accent wash. Every draggable item also has a **"⋯" menu** on the menu surface; its actions are in EXPERIENCE.md → Board card.
 - **Empty column** — one centred 13px line in `{colors.faint}` per status ("Nothing in progress", "Nothing waiting on review"); no box, tile or helper. The column stays a drop target with the normal drop ring.
@@ -976,7 +977,7 @@ Reference: `mockups/key-board.html`.
 - **Done foot** — dashed top rule, mono "Done in the last 7 days", `{colors.accent-ink}` link "Show all done · N" (sits on the tinted column).
 - **Filter / sort / group** — ghost "Filter" button opening a Menu with checkable rows; while filters are active the button shows the active wash, a count pill and a "Clear" text button beside it.
 - **Phone board** (§3) — header (project dropdown, Board/List segment, filter, avatar), status tabs (full-round, active wash + 1px accent ring, 44px) along the top, one column at a time at 322px with the next column peeking, page dots (active dot stretched 18px in accent) above the tab bar, compact cards.
-- **List** — group header like Today; rows 10 × 12px, 14.5px; caret column (`{colors.state-mark}`) for expandable parents; sub-issues indented on a 1px `{colors.guide}` line with an elbow; collapsed parents show a mono "0/2" count pill; empty groups collapse to one line.
+- **List** — group header like Today, with a right-facing chevron that points down when open. A ghost **Collapse all** or **Expand all** button with inward or outward vertical chevrons ends the grouped list toolbar. Reserve its space on Board to keep wrapping steady. List rows 10 × 12px, 14.5px; caret column (`{colors.state-mark}`) for expandable parents; sub-issues indented on a 1px `{colors.guide}` line with an elbow; collapsed parents show a mono "0/2" count pill; empty groups collapse to one line.
 
 ### Issue view
 

@@ -379,7 +379,30 @@ kbd {
   gap: 10px;
   margin: 0;
   min-height: 34px;
+}
+
+.group-head button {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: inherit;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: inherit;
+  min-height: inherit;
   padding: 0 12px;
+  width: 100%;
+}
+
+.group-head button > svg:first-child {
+  color: var(--state-mark);
+  flex: none;
+}
+
+.group-head button[aria-expanded='true'] > svg:first-child {
+  transform: rotate(90deg);
 }
 
 .group-count {

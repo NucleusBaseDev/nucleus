@@ -22,6 +22,21 @@ function Icon({ size = 16, children }: { size?: number; children: ReactNode }) {
 
 type P = { size?: number }
 
+export const FoldColumnIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M4 12h6M7 9l3 3-3 3M20 12h-6M17 9l-3 3 3 3" />
+  </Icon>
+)
+export const CollapseAllIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M4 12h16M8 4l4 4 4-4M8 20l4-4 4 4" />
+  </Icon>
+)
+export const ExpandAllIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M4 12h16M8 8l4-4 4 4M8 16l4 4 4-4" />
+  </Icon>
+)
 export const UserIcon = (p: P) => (
   <Icon {...p}>
     <circle cx="12" cy="8" r="4" />
