@@ -569,6 +569,10 @@
     box-shadow: none;
   }
 
+  .mode-switch button[aria-checked='true'] svg {
+    color: HighlightText;
+  }
+
   .board-drop-line {
     background: Highlight;
     forced-color-adjust: none;

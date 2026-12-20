@@ -62,7 +62,7 @@ test.describe('browser-produced doc fixtures', () => {
       page,
       'marks',
       async () => {
-        await k.type('plain ')
+        await k.insertText('plain ')
         for (const [key, word] of [
           ['ControlOrMeta+b', 'bold'],
           ['ControlOrMeta+i', 'italic'],
@@ -71,20 +71,20 @@ test.describe('browser-produced doc fixtures', () => {
           ['ControlOrMeta+Shift+s', 'struck'],
         ] as const) {
           await k.press(key)
-          await k.type(word)
+          await k.insertText(word)
           await k.press(key)
-          await k.type(' and ')
+          await k.insertText(' and ')
         }
-        await k.type('a link')
+        await k.insertText('a link')
         for (let i = 0; i < 4; i++) await k.press('Shift+ArrowLeft')
         await k.press('ControlOrMeta+Shift+k')
         await page.getByRole('textbox', { name: 'Link address' }).fill('https://example.com/docs')
         await k.press('Enter')
         await expect(page.getByTestId('editor')).toBeFocused()
         await k.press('End')
-        await k.type('.')
+        await k.insertText('.')
         await k.press('Shift+Enter')
-        await k.type('second line')
+        await k.insertText('second line')
       },
       has('second line', 'example.com/docs'),
     )

@@ -422,6 +422,7 @@ test.describe('KB folders and pages', () => {
     await page.keyboard.press('ControlOrMeta+End')
     await page.keyboard.type(' from the first tab')
     await expect.poll(async () => text((await readPage(page.request, org, pid)).content)).toContain('from the first tab')
+    await expect(page.getByTestId('save-status')).toHaveAttribute('data-state', 'saved')
 
     await other.getByTestId('editor').click()
     await other.keyboard.press('ControlOrMeta+End')
@@ -443,7 +444,8 @@ test.describe('KB folders and pages', () => {
     await expect(notice).toHaveCount(0)
     await expect(other.getByTestId('editor')).toContainText('from the first tab')
     await expect(other.getByTestId('editor')).not.toContainText('from the second tab')
-    // Saving works again from the reloaded tree.
+    // Saving works again from the reloaded tree, once its saved base is confirmed.
+    await expect(other.getByTestId('save-status')).toHaveAttribute('data-state', 'saved')
     await other.getByTestId('editor').click()
     await other.keyboard.press('ControlOrMeta+End')
     await other.keyboard.type(' after reload')

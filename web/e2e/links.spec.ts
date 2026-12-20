@@ -1,6 +1,6 @@
 import { activate, expect, test, type APIRequestContext, type Page } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
-import { cmd, createPage, enterEdit, firstOrg, uniq, withIds, type Doc, type DocNode, type Org } from './kb-helpers.ts'
+import { cmd, createPage, enterEdit, firstOrg, isolatedOrg, uniq, withIds, type Doc, type DocNode, type Org } from './kb-helpers.ts'
 
 // Story 8 acceptance: links between pages and issues. Inline references are
 // inserted with the / menu's pickers and stored as link rows inside the
@@ -194,6 +194,43 @@ test.describe('links and backlinks', () => {
     await unlink
     await page.goto(`/o/${org.orgId}/page/${pageId}`)
     await expect(backlinks(page)).toContainText('No backlinks yet')
+  })
+
+  test('a project editor with read-only KB access cannot link or unlink pages', async ({ page, browser, baseURL }) => {
+    const org = await isolatedOrg(page.request, 'Link permissions')
+    const linkedName = uniq('Already linked')
+    const availableName = uniq('Not linked')
+    const linkedId = await createPage(page.request, org, { name: linkedName })
+    await createPage(page.request, org, { name: availableName })
+    const p = await createProject(page.request, org, 'Project editor')
+    const issue = await createIssue(page.request, org, p, 'Review links')
+    await cmd(page.request, 'links.LinkIssuePage', { orgId: org.orgId, issueId: issue.id, pageId: linkedId, linkId: uuidv7() })
+    const username = uniq('editor').replace(/\s/g, '-').toLowerCase()
+    const password = 'member password 1234'
+    const userId = uuidv7()
+    await cmd(page.request, 'org.CreateUser', { userId, username, password })
+    await cmd(page.request, 'org.GrantRole', { orgId: org.orgId, userId, resourceKind: 'workspace', resourceId: org.wsId, role: 'read_only' })
+    await cmd(page.request, 'org.GrantRole', { orgId: org.orgId, userId, resourceKind: 'project', resourceId: p.id, role: 'editor' })
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: page.viewportSize() ?? undefined, baseURL })
+    try {
+      const other = await context.newPage()
+      await other.goto('/login')
+      await other.getByLabel('Username').fill(username)
+      await other.getByLabel('Password', { exact: true }).fill(password)
+      await other.getByRole('button', { name: 'Sign in to Nucleus' }).click()
+      await expect(other).not.toHaveURL(/\/login/)
+      await other.goto('/o/' + org.orgId + '/issue/' + issue.key)
+      const linked = other.getByTestId('linked-page').filter({ hasText: linkedName })
+      await expect(linked).toBeVisible()
+      await expect(linked.getByRole('button', { name: 'Remove link to ' + linkedName })).toHaveCount(0)
+      await other.getByTestId('link-page').click()
+      const picker = other.getByTestId('page-picker')
+      await picker.getByRole('combobox').fill(availableName)
+      await expect(picker).toContainText('No pages match.')
+      await expect(picker.getByRole('option')).toHaveCount(0)
+    } finally {
+      await context.close()
+    }
   })
 
   test('a refused explicit link is removed with the reason', async ({ page }) => {

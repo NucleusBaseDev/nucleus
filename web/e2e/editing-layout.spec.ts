@@ -1396,6 +1396,30 @@ test.describe('item meta line', () => {
     }
   })
 
+  test('item metadata fits narrow page and issue content boxes', async ({ page }) => {
+    const phone = isPhone(page)
+    await page.setViewportSize({ width: phone ? 320 : 600, height: 800 })
+    const org = await firstOrg(page.request)
+    const p = await createProject(page.request, org, 'Narrow times')
+    const pid = await createPage(page.request, org)
+    const issue = await createIssue(page.request, org, p, 'Narrow issue')
+    for (const [open, meta] of [
+      [() => openPage(page, org, pid), 'page-meta'],
+      [() => openIssue(page, org, issue.key), 'issue-meta'],
+    ] as const) {
+      await open()
+      const line = page.getByTestId(meta)
+      await expect(line.locator('time')).toHaveCount(2)
+      await expect.poll(() => line.evaluate((el) => {
+        const box = el.getBoundingClientRect()
+        return [...el.children].every((part) => {
+          const bounds = part.getBoundingClientRect()
+          return bounds.left >= box.left - 1 && bounds.right <= box.right + 1
+        }) && el.scrollWidth <= el.clientWidth + 1
+      })).toBe(true)
+    }
+  })
+
   test('a page whose create is not confirmed shows no times until it is', async ({ page }) => {
     const org = await firstOrg(page.request)
     const other = await createPage(page.request, org)

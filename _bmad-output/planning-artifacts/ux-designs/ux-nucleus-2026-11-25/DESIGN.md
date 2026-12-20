@@ -693,7 +693,7 @@ components:
   edit-toggle:
     surface: 'text button as Save version: mono, no box, key cap first (E Edit, Esc Done)'
   item-meta:
-    text: '{typography.meta-mono} in {colors.faint}, wraps; parts separated by a middle dot'
+    text: '{typography.meta-mono} in {colors.faint}, wraps; parts separated by a middle dot; each part can wrap within a narrow content column'
   version-diff:
     frame: 'none: the page as read, on the surface'
     added: 'accent-soft fill, 2px underline in accent-ink (light), accent-text (dark)'

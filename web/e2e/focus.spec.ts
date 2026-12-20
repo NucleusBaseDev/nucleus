@@ -2,7 +2,8 @@ import { v7 as uuidv7 } from 'uuid'
 import { expect, ROOT_PASSWORD, signInForm, test as fresh } from './fresh-server.ts'
 import { focusLine, noLine } from './focus-helpers.ts'
 import { cmd, createPage, enterEdit, firstOrg, isPhone, openRail, row, uniq, type Org } from './kb-helpers.ts'
-import { test, type Page } from './test.ts'
+import { chromiumOnly, test, type Page } from './test.ts'
+import type { Locator } from '@playwright/test'
 
 const prefix = () => 'D' + [...crypto.getRandomValues(new Uint8Array(5))].map((b) => 'ABCDEFGHJKLMNPRSTUVWXYZ23456789'[b % 31]).join('')
 
@@ -106,6 +107,50 @@ test('the focus line uses the theme token and forced-colors Highlight', async ({
   await expect(control).toHaveCSS('outline-color', expected)
 })
 
+test('selected theme and issue view segments remain distinct in forced colors', async ({ page }) => {
+  chromiumOnly(page, 'forced-colors system palette emulation')
+  test.skip(isPhone(page), 'desktop account menu and project view')
+  const org = await firstOrg(page.request)
+  const p = await project(page, org, 1)
+  await page.emulateMedia({ forcedColors: 'active' })
+  await page.goto('/o/' + org.orgId + '/p/' + p.keyPrefix)
+  const palette = await page.evaluate(() => {
+    const probe = document.createElement('span')
+    probe.style.cssText = 'background: Highlight; color: HighlightText; forced-color-adjust: none'
+    document.body.append(probe)
+    const style = getComputedStyle(probe)
+    const colors = [style.backgroundColor, style.color]
+    probe.remove()
+    return colors
+  })
+  const verify = async (group: Locator, role: 'radio' | 'menuitemradio') => {
+    const selected = group.getByRole(role, { checked: true })
+    const unselected = group.getByRole(role, { checked: false })
+    await expect(selected).toHaveCount(1)
+    await expect(selected).toBeVisible()
+    await expect(selected).toHaveCSS('background-color', palette[0])
+    await expect(selected).toHaveCSS('color', palette[1])
+    const icon = selected.locator('svg')
+    if (await icon.count()) await expect(icon).toHaveCSS('color', palette[1])
+    await expect(unselected.first()).toBeVisible()
+    for (const option of await unselected.all()) {
+      await expect(option).toBeVisible()
+      await expect(option).not.toHaveCSS('background-color', palette[0])
+      const background = await group.evaluate((el) => getComputedStyle(el).backgroundColor)
+      await expect(option).not.toHaveCSS('color', background)
+      const icon = option.locator('svg')
+      if (await icon.count()) await expect(icon).not.toHaveCSS('color', background)
+    }
+  }
+  const views = page.getByRole('radiogroup', { name: 'Show issues as' })
+  await verify(views, 'radio')
+  await views.getByRole('radio', { checked: false }).click()
+  await verify(views, 'radio')
+  await openRail(page)
+  await page.getByTestId('avatar').click()
+  await verify(page.locator('.theme-switch'), 'menuitemradio')
+})
+
 test('the editor body stays unmarked during navigation', async ({ page }) => {
   const org = await firstOrg(page.request)
   const pid = await createPage(page.request, org, { doc: { schemaVersion: 1, content: Array.from({ length: 80 }, (_, i) => ({ type: 'paragraph', content: [{ type: 'text', text: `Line ${i}` }] })) } })
@@ -179,26 +224,53 @@ test('arrows and J K move through the project list; Enter opens; coming back res
   await expect(link(0)).toBeFocused()
   await page.setViewportSize({ width: page.viewportSize()!.width, height: 800 })
 
+  const destinations = await Promise.all([0, 1, 2].map(async (n) => (await link(n).getAttribute('href'))!))
+  const titles = await page.getByTestId('issue-row').locator('.issue-title').allTextContents()
+  const arrived = async (index: number) => {
+    await expect(page).toHaveURL(new URL(destinations[index], page.url()).href)
+    await expect(page.getByTestId('issue-title')).toHaveText(titles[index])
+  }
+  // The 300ms feedback can appear and disappear between Playwright polls under load.
+  // Observe the attribute before pressing the key, including a flash on a replaced button.
+  const pressWithFlash = async (key: string, label: string) => {
+    await page.evaluate((label) => {
+      const selector = `button[aria-label="${label}"]`
+      delete document.body.dataset.shortcutFlash
+      const observer = new MutationObserver((records) => {
+        const seen = document.querySelector(`${selector}[data-flash="true"]`) || records.some((record) =>
+          record.type === 'attributes' && record.oldValue === 'true' && (record.target as Element).matches(selector),
+        )
+        if (seen) {
+          document.body.dataset.shortcutFlash = label
+          observer.disconnect()
+        }
+      })
+      observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-flash'], attributeOldValue: true })
+    }, label)
+    await page.keyboard.press(key)
+    await expect(page.locator('body')).toHaveAttribute('data-shortcut-flash', label)
+  }
   await link(1).focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByTestId('issue-view')).toBeVisible()
-  for (const [key, label] of [['j', 'Next issue'], ['k', 'Previous issue']]) {
+  await arrived(1)
+  for (const [key, label, index] of [['j', 'Next issue', 2], ['k', 'Previous issue', 1]] as const) {
     const arrow = page.getByRole('button', { name: label })
     await expect(arrow).toBeEnabled()
-    await page.keyboard.press(key)
-    await expect(arrow).toHaveAttribute('data-flash', 'true')
+    await pressWithFlash(key, label)
+    await arrived(index)
     await expect(arrow).not.toHaveAttribute('data-flash')
     await noLine(page)
   }
   await page.keyboard.press('j')
+  await arrived(2)
   const nextArrow = page.getByRole('button', { name: 'Next issue' })
   await expect(nextArrow).toHaveAttribute('aria-disabled', 'true')
   await expect(nextArrow).not.toHaveAttribute('data-flash')
-  await page.keyboard.press('j')
-  await expect(nextArrow).toHaveAttribute('data-flash', 'true')
+  await pressWithFlash('j', 'Next issue')
   await expect(nextArrow).not.toHaveAttribute('data-flash')
   await page.keyboard.press('k')
-  await expect(nextArrow).toBeEnabled()
+  await arrived(1)
+  await expect(nextArrow).not.toHaveAttribute('aria-disabled')
   await page.getByTestId('issue-back').click()
   await expect(link(1)).toBeFocused()
   await noLine(page)
