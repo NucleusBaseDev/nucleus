@@ -54,6 +54,7 @@ export function BoardView({ project, groups, folded, onToggle, field, canEdit, c
   const issues = useIssues()
   const phone = useIsPhone()
   const columns = useRef<HTMLDivElement>(null)
+  const tabs = useRef<HTMLDivElement>(null)
   const [showAllDone, setShowAllDone] = useState(false)
   const [over, setOver] = useState<Over | null>(null)
   const [dragging, setDragging] = useState<string | null>(null)
@@ -82,6 +83,7 @@ export function BoardView({ project, groups, folded, onToggle, field, canEdit, c
   })
   const overRef = useRef<Over | null>(null)
   const [handlers] = useState(() => {
+    let tabScrollFrame: number | undefined
     const setOverBoth = (o: Over | null) => {
       if (o?.column === overRef.current?.column && o?.index === overRef.current?.index) return
       overRef.current = o
@@ -91,6 +93,8 @@ export function BoardView({ project, groups, folded, onToggle, field, canEdit, c
       const d = drag.current
       drag.current = null
       window.clearTimeout(pressTimer.current)
+      if (tabScrollFrame !== undefined) cancelAnimationFrame(tabScrollFrame)
+      tabScrollFrame = undefined
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onCancel)
@@ -148,14 +152,38 @@ export function BoardView({ project, groups, folded, onToggle, field, canEdit, c
       }
       e.preventDefault()
       if (d.ghost) d.ghost.style.transform = `translate(${dx}px, ${dy}px) rotate(-2.2deg)`
-      // Near the board's sides, the columns scroll.
-      const box = columns.current
-      if (box) {
-        const b = box.getBoundingClientRect()
-        if (e.clientX < b.left + 40) box.scrollLeft -= 14
-        else if (e.clientX > b.right - 40) box.scrollLeft += 14
+      if (tabScrollFrame !== undefined) cancelAnimationFrame(tabScrollFrame)
+      tabScrollFrame = undefined
+      const bar = tabs.current
+      const b = bar?.getBoundingClientRect()
+      const x = e.clientX
+      const y = e.clientY
+      if (bar && b && x >= b.left && x <= b.right && y >= b.top && y <= b.bottom) {
+        const step = x < b.left + 40 ? -14 : x > b.right - 40 ? 14 : 0
+        if (step) {
+          // Keep scrolling even while the held finger is still. Re-hit-test
+          // after every scroll so the highlighted tab follows the content.
+          const scroll = () => {
+            const before = bar.scrollLeft
+            bar.scrollLeft += step
+            updateDrop(x, y)
+            tabScrollFrame = bar.scrollLeft !== before ? requestAnimationFrame(scroll) : undefined
+          }
+          tabScrollFrame = requestAnimationFrame(scroll)
+        }
+      } else {
+        // Near the board's sides, the columns scroll.
+        const box = columns.current
+        if (box) {
+          const bounds = box.getBoundingClientRect()
+          if (x < bounds.left + 40) box.scrollLeft -= 14
+          else if (x > bounds.right - 40) box.scrollLeft += 14
+        }
       }
-      const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-drop]')
+      updateDrop(x, y)
+    }
+    function updateDrop(x: number, y: number) {
+      const hit = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-drop]')
       if (!hit) {
         setOverBoth(null)
         return
@@ -163,7 +191,7 @@ export function BoardView({ project, groups, folded, onToggle, field, canEdit, c
       const cards = [...hit.querySelectorAll<HTMLElement>('.board-card:not([data-dragging])')]
       const index = cards.findIndex((c) => {
         const r = c.getBoundingClientRect()
-        return e.clientY < r.top + r.height / 2
+        return y < r.top + r.height / 2
       })
       setOverBoth({ column: hit.dataset.drop ?? '', index: index < 0 ? cards.length : index })
     }
@@ -243,7 +271,7 @@ export function BoardView({ project, groups, folded, onToggle, field, canEdit, c
   return (
     <div className="board" data-testid="board" data-phone={phone ? '' : undefined}>
       {phone && (
-        <div className="board-tabs" role="tablist" aria-label="Columns">
+        <div className="board-tabs" ref={tabs} role="tablist" aria-label="Columns">
           {groups.map((g, i) => (
             <button
               key={g.value || 'none'}

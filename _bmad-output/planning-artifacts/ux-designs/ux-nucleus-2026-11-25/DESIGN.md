@@ -976,7 +976,7 @@ Reference: `mockups/key-board.html`.
 - **Filtered to empty** — a dashed box across the board / list with "No issues match these filters" and a ghost "Clear filters".
 - **Done foot** — dashed top rule, mono "Done in the last 7 days", `{colors.accent-ink}` link "Show all done · N" (sits on the tinted column).
 - **Filter / sort / group** — ghost "Filter" button opening a Menu with checkable rows; while filters are active the button shows the active wash, a count pill and a "Clear" text button beside it.
-- **Phone board** (§3) — header (project dropdown, Board/List segment, filter, avatar), status tabs (full-round, active wash + 1px accent ring, 44px) along the top, one column at a time at 322px with the next column peeking, page dots (active dot stretched 18px in accent) above the tab bar, compact cards.
+- **Phone board** (§3) — header (project dropdown, Board/List segment, filter, avatar), status tabs (full-round, active wash + 1px accent ring, 44px) along the top, one column at a time at 322px with the next column peeking, page dots (active dot stretched 18px in accent) above the tab bar, compact cards. Holding a dragged card near either edge of the status tabs scrolls them, so off-screen tabs become drop targets (FEN-109).
 - **List** — group header like Today, with a right-facing chevron that points down when open. A ghost **Collapse all** or **Expand all** button with inward or outward vertical chevrons ends the grouped list toolbar. Reserve its space on Board to keep wrapping steady. List rows 10 × 12px, 14.5px; caret column (`{colors.state-mark}`) for expandable parents; sub-issues indented on a 1px `{colors.guide}` line with an elbow; collapsed parents show a mono "0/2" count pill; empty groups collapse to one line.
 
 ### Issue view
