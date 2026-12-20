@@ -22,8 +22,40 @@ export async function saveSingleKeyShortcuts(enabled: boolean) {
 
 /** Whether the signed-in user's single-key shortcuts are on: the default, and when the switch can't be read. */
 export function useSingleKeysOn(): boolean {
-  const pref = useSingleKeyShortcuts(useSession().data?.user?.id)
-  return pref.isError || (pref.data?.enabled ?? true)
+  const userId = useSession().data?.user?.id
+  const pref = useSingleKeyShortcuts(userId)
+  const pending = useMutationState({
+    filters: { mutationKey: singleKeyShortcutsKey(userId ?? ''), status: 'pending', exact: true },
+    select: (mutation) => mutation.state.variables as boolean,
+  })
+  return pending.at(-1) ?? pref.data?.enabled ?? true
+}
+
+// Save in press order and show the latest pending choice globally. A rejected
+// save falls back to the confirmed preference, refreshed in case the response was lost.
+export function useUpdateSingleKeyShortcuts(userId?: string) {
+  const qc = useQueryClient()
+  const key = singleKeyShortcutsKey(userId ?? '')
+  const current = () => !!userId && qc.getQueryData(sessionQuery.queryKey)?.user?.id === userId
+  return useMutation({
+    mutationKey: key,
+    scope: { id: 'single-key-shortcuts-' + userId },
+    networkMode: 'always',
+    mutationFn: async (enabled: boolean) => {
+      if (!current()) throw new Error('Session changed')
+      return saveSingleKeyShortcuts(enabled)
+    },
+    onSuccess: async (value) => {
+      if (!current()) return
+      await qc.cancelQueries({ queryKey: key, exact: true })
+      if (current()) qc.setQueryData(key, value)
+    },
+    onError: async () => {
+      if (!current()) return
+      announce('Couldn’t save your preference. Please try again.', 'assertive')
+      await qc.invalidateQueries({ queryKey: key, exact: true })
+    },
+  })
 }
 
 // Suppress contextual visuals while the signed-in preference loads, too.

@@ -24,10 +24,9 @@ export function TodayEntry() {
 }
 
 export function TodayScreen() {
-  const { orgId, org, ws } = useKbContext()
+  const { orgId, org, ws, todayAll: all = false, setTodayAll } = useKbContext()
   const issues = useIssues()
   useIssuesVersion()
-  const [all, setAll] = useState(false)
   const [collapsed, setCollapsed] = useState<string[]>([])
   const [title, setTitle] = useState('')
   const [projectId, setProjectId] = useState('')
@@ -103,7 +102,7 @@ export function TodayScreen() {
     <header className="today-head">
       <div><p className="today-eyebrow">{query.data?.today}{query.data?.utcFallback ? ' (UTC)' : ''} · {all ? 'All workspaces' : ws.name}</p>
         <h1 ref={heading} tabIndex={-1}>Today</h1><p className="today-subtitle">Your work, ready for today.</p></div>
-      <div className="today-head-actions"><label className="today-scope"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> All workspaces</label>
+      <div className="today-head-actions"><label className="today-scope"><input type="checkbox" checked={all} onChange={(e) => setTodayAll?.(e.target.checked)} /> All workspaces</label>
         {choices.length > 0 && <button type="button" className="btn-primary" onClick={() => input.current?.focus()}>New issue</button>}</div>
     </header>
     {selectedProject && <form className="today-add quick-add" onSubmit={create} onBlur={(e) => { if (!pickerOpen && !e.currentTarget.contains(e.relatedTarget as Node | null)) setProjectId('') }}>

@@ -1,3 +1,4 @@
+import { useSingleKeysOn } from '../data/preferences'
 import { PanelLeftIcon, PanelRightIcon } from './icons'
 
 const PANELS = {
@@ -11,6 +12,7 @@ const PANELS = {
  * Show.
  */
 export function PanelToggle({ side, shown, onToggle, className }: { side: keyof typeof PANELS; shown: boolean; onToggle: () => void; className?: string }) {
+  const singleKeys = useSingleKeysOn()
   const { name, keys, Icon } = PANELS[side]
   return (
     <button
@@ -18,7 +20,8 @@ export function PanelToggle({ side, shown, onToggle, className }: { side: keyof 
       className={className ? `icon-btn panel-toggle ${className}` : 'icon-btn panel-toggle'}
       aria-label={`${shown ? 'Hide' : 'Show'} ${name}`}
       aria-expanded={shown}
-      aria-keyshortcuts={keys}
+      aria-keyshortcuts={singleKeys ? keys : undefined}
+      data-testid={side === 'left' ? 'navigation-panel-toggle' : 'side-panel-toggle'}
       onClick={onToggle}
     >
       <Icon />

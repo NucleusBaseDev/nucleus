@@ -72,8 +72,16 @@ export function ContextSwitcher() {
             collisionPadding={8}
             data-testid="workspace-menu"
             // Typing goes to the field, so the menu's own type-ahead stays out of it.
+            // Radix focuses the item under the pointer on pointer move. Keep the
+            // find field focused until the user chooses an item or moves by keyboard.
+            onPointerMoveCapture={(e) => {
+              if (document.activeElement === find.current) e.stopPropagation()
+            }}
             onFocus={(e) => {
-              if (e.target === e.currentTarget) find.current?.focus()
+              if (e.target === e.currentTarget) {
+                e.preventDefault()
+                find.current?.focus()
+              }
             }}
             onCloseAutoFocus={(e) => {
               const fn = after.current
@@ -102,7 +110,7 @@ export function ContextSwitcher() {
                     else first?.focus()
                   }
                   // Esc closes the menu (Radix); Tab stays in the menu; everything else is typing.
-                  if (e.key !== 'Escape' && e.key !== 'Tab' && e.key !== 'ArrowDown') e.stopPropagation()
+                  if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation()
                 }}
               />
             </label>
@@ -123,7 +131,7 @@ export function ContextSwitcher() {
                   {g.loading && <p className="ctx-note">Loading…</p>}
                   {g.failed && <p className="ctx-note" role="status">Couldn't load workspaces</p>}
                   {g.workspaces.map((w) => (
-                    <DropdownMenu.Item key={w.id} className="menu-item ctx-item" asChild>
+                    <DropdownMenu.Item key={w.id} className="menu-item ctx-item" onPointerLeave={(e) => e.preventDefault()} asChild>
                       <Link to="/o/$orgId/w/$wsId/today" params={{ orgId: g.id, wsId: w.id }} aria-current={w.id === ws.id ? 'true' : undefined}
                         aria-label={g.id === orgId ? w.name : `${w.name} in ${g.name}`}>
                         <WorkspaceTile id={w.id} name={w.name} />
@@ -142,13 +150,13 @@ export function ContextSwitcher() {
             </div>
             {(admin || createsOrgs) && <DropdownMenu.Separator className="menu-sep" />}
             {admin && (
-              <DropdownMenu.Item className="menu-item ctx-item ctx-new" data-testid="new-workspace" onSelect={() => (after.current = () => setCreating(true))}>
+              <DropdownMenu.Item className="menu-item ctx-item ctx-new" onPointerLeave={(e) => e.preventDefault()} data-testid="new-workspace" onSelect={() => (after.current = () => setCreating(true))}>
                 <WorkspaceTile id="" name="" dashed />
                 <span className="project-item-name">New workspace</span>
               </DropdownMenu.Item>
             )}
             {createsOrgs && (
-              <DropdownMenu.Item className="menu-item ctx-item ctx-new" asChild>
+              <DropdownMenu.Item className="menu-item ctx-item ctx-new" onPointerLeave={(e) => e.preventDefault()} asChild>
                 <Link to="/new-org" data-testid="new-org">
                   <WorkspaceTile id="" name="" dashed />
                   <span className="project-item-name">New organization</span>

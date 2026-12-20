@@ -158,7 +158,9 @@ it('recovers from a custom theme by keyboard, palette, sheet and menu while pres
 it('the avatar menu offers Safe mode and Single-key shortcuts as switches with their notes (FEN-178)', async () => {
   const { qc, save } = setup('light')
   qc.setQueryData(singleKeyShortcutsKey('first'), { enabled: true })
-  save.mockImplementation(async (_url, init) => Response.json({ result: JSON.parse(init.body).payload }))
+  save.mockImplementation(async (url, init) => String(url).endsWith('/settings/single-key-shortcuts')
+    ? Response.json({ enabled: true })
+    : Response.json({ result: JSON.parse(init.body).payload }))
   render(<QueryClientProvider client={qc}><SafeModeProvider>
     <DropdownMenu.Root open><DropdownMenu.Content><AppearanceMenu /></DropdownMenu.Content></DropdownMenu.Root>
   </SafeModeProvider></QueryClientProvider>)
@@ -169,12 +171,44 @@ it('the avatar menu offers Safe mode and Single-key shortcuts as switches with t
   for (const name of ['Light', 'Dark', 'System']) expect(screen.getByRole('menuitemradio', { name })).toBeTruthy()
   fireEvent.click(keys)
   await waitFor(() => expect(screen.getByRole('menuitemcheckbox', { name: 'Single-key shortcuts', checked: false })).toBeTruthy())
+  await waitFor(() => expect(qc.getQueryData(singleKeyShortcutsKey('first'))).toEqual({ enabled: false }))
   const call = save.mock.calls.find(([url]) => String(url).endsWith('settings.SetSingleKeyShortcuts'))
   expect(JSON.parse(call![1].body).payload).toEqual({ enabled: false })
   // The menu stays open for the next switch.
   expect(screen.getByRole('menuitemcheckbox', { name: 'Safe mode' })).toBeTruthy()
 })
 
+
+it('previews the single-key switch while saving and rolls back on refusal', async () => {
+  const { qc, save } = setup('light')
+  qc.setQueryData(singleKeyShortcutsKey('first'), { enabled: true })
+  let respond!: (response: Response) => void
+  save.mockImplementation((url) => String(url).endsWith('/settings/single-key-shortcuts')
+    ? Promise.resolve(Response.json({ enabled: true }))
+    : new Promise<Response>((resolve) => { respond = resolve }))
+  render(<QueryClientProvider client={qc}><SafeModeProvider>
+    <DropdownMenu.Root open><DropdownMenu.Content><AppearanceMenu /></DropdownMenu.Content></DropdownMenu.Root>
+  </SafeModeProvider></QueryClientProvider>)
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Single-key shortcuts', checked: true }))
+  await waitFor(() => expect(screen.getByRole('menuitemcheckbox', { name: 'Single-key shortcuts', checked: false })).toBeTruthy())
+  await waitFor(() => expect(respond).toBeDefined())
+  expect(qc.getQueryData(singleKeyShortcutsKey('first'))).toEqual({ enabled: true })
+  respond(Response.json({ code: 'validation' }, { status: 400 }))
+  await waitFor(() => expect(screen.getByRole('menuitemcheckbox', { name: 'Single-key shortcuts', checked: true })).toBeTruthy())
+})
+
+it('keeps confirmed disabled shortcuts when both the save and recovery read fail', async () => {
+  const { qc, save } = setup('light')
+  qc.setQueryData(singleKeyShortcutsKey('first'), { enabled: false })
+  save.mockImplementation(async () => Response.json({ code: 'unavailable' }, { status: 503 }))
+  render(<QueryClientProvider client={qc}><SafeModeProvider>
+    <DropdownMenu.Root open><DropdownMenu.Content><AppearanceMenu /></DropdownMenu.Content></DropdownMenu.Root>
+  </SafeModeProvider></QueryClientProvider>)
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Single-key shortcuts', checked: false }))
+  await waitFor(() => expect(save.mock.calls.some(([url]) => String(url).endsWith('settings.SetSingleKeyShortcuts'))).toBe(true))
+  await waitFor(() => expect(qc.isMutating()).toBe(0))
+  expect(screen.getByRole('menuitemcheckbox', { name: 'Single-key shortcuts', checked: false })).toBeTruthy()
+})
 
 it('enters recovery immediately and keeps it after a failed save', async () => {
   const { qc, save } = setup('dark')

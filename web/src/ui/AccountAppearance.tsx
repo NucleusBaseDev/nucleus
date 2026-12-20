@@ -1,10 +1,9 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { Dialog, DropdownMenu } from 'radix-ui'
 import { useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { announce } from './announce'
 import { IS_MAC } from './commands/catalog'
 import { useCommands } from './commands/registry'
-import { SafeModeContext, saveSingleKeyShortcuts, singleKeyShortcutsKey, useAppearance, usePersonalAppearance, useSingleKeysOn, useUpdateAppearance } from '../data/preferences'
+import { SafeModeContext, useAppearance, usePersonalAppearance, useSingleKeysOn, useUpdateAppearance, useUpdateSingleKeyShortcuts } from '../data/preferences'
 import { useSession } from '../data/queries'
 import { CloseIcon, MoonIcon, SunIcon } from './icons'
 import { OPTIONS } from './themeOptions'
@@ -77,37 +76,23 @@ function SafeModeSwitch({ menu = false }: { menu?: boolean }) {
 
 /**
  * The personal Single-key shortcuts switch (FR-55, WCAG 2.1.4) in the avatar
- * menu and sheet: on unless turned off; saved at once, the saved value shown.
+ * menu and sheet: on unless turned off; show the pending choice while saving.
  */
 function SingleKeysSwitch({ menu = false }: { menu?: boolean }) {
-  const qc = useQueryClient()
   const userId = useSession().data?.user?.id
   const on = useSingleKeysOn()
-  const [busy, setBusy] = useState(false)
+  const update = useUpdateSingleKeyShortcuts(userId)
   const noteId = useId()
-  const change = async () => {
-    if (!userId || busy) return
-    setBusy(true)
-    try {
-      await qc.cancelQueries({ queryKey: singleKeyShortcutsKey(userId), exact: true })
-      qc.setQueryData(singleKeyShortcutsKey(userId), await saveSingleKeyShortcuts(!on))
-    } catch {
-      announce('Couldn’t save your preference. Please try again.', 'assertive')
-      // The server may have saved the change even if its response was lost.
-      await qc.invalidateQueries({ queryKey: singleKeyShortcutsKey(userId), exact: true })
-    } finally {
-      setBusy(false)
-    }
-  }
+  const change = () => { if (userId) update.mutate(!on) }
   const label = <SwitchLabel name="Single-key shortcuts" note={SINGLE_KEYS_NOTE} noteId={noteId} />
   return menu ? (
     <DropdownMenu.CheckboxItem className="menu-item menu-switch" checked={on} aria-describedby={noteId} data-testid="single-keys-switch"
-      onSelect={(e) => e.preventDefault()} onCheckedChange={() => void change()}>
+      onSelect={(e) => e.preventDefault()} onCheckedChange={change}>
       {label}
     </DropdownMenu.CheckboxItem>
   ) : (
     <button type="button" className="menu-item safe-mode menu-switch" role="switch" aria-checked={on} aria-describedby={noteId}
-      data-testid="single-keys-switch" onClick={() => void change()}>{label}</button>
+      data-testid="single-keys-switch" onClick={change}>{label}</button>
   )
 }
 

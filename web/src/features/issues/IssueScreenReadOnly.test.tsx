@@ -25,6 +25,7 @@ const fixture = vi.hoisted(() => {
   return {
     current, project, query, issues,
     canEdit: true,
+    singleKeys: true,
     shortcuts: {} as Record<string, () => void>,
     editOpts: undefined as undefined | { canEnter?: () => boolean },
     versioningOpts: undefined as undefined | { readOnly?: boolean },
@@ -43,6 +44,7 @@ vi.mock('../../data/issuesHooks', () => ({
   useProjectRow: () => fixture.project,
   useIssueDetail: () => ({ description: { schemaVersion: 1, content: [] } }),
 }))
+vi.mock('../../data/preferences', () => ({ useSingleKeysOn: () => fixture.singleKeys }))
 vi.mock('../../data/queries', () => ({ useSession: () => ({ data: undefined }) }))
 vi.mock('../kb/context', () => ({ useKbContext: () => ({ orgId: 'org' }) }))
 vi.mock('../../ui/topBar', () => ({ useTopBar: () => undefined }))
@@ -89,6 +91,7 @@ vi.mock('./StatusMenu', () => ({ StatusMenu: ({ open }: { open: boolean }) => <b
 
 beforeEach(() => {
   for (const k of Object.keys(fixture.shortcuts)) delete fixture.shortcuts[k]
+  fixture.singleKeys = true
   fixture.editOpts = undefined
   fixture.versioningOpts = undefined
   fixture.linkedCanEdit = undefined
@@ -139,6 +142,22 @@ describe('issue screen roles (FR-10)', () => {
     expect(items).toEqual(['No priority', 'Urgent', 'High', 'Medium', 'Low'])
     act(() => screen.getByRole('menuitemradio', { name: 'Urgent' }).click())
     expect(fixture.issues.setPriority).toHaveBeenCalledWith('org', 'i1', 'urgent')
+  })
+
+  it('removes character-key attributes and hints when single keys are off', () => {
+    fixture.canEdit = true
+    const view = render(<IssueScreen issueKey="PRJ-1" />)
+    expect(screen.getByRole('button', { name: 'Previous issue' }).getAttribute('aria-keyshortcuts')).toBe('K')
+    expect(screen.getByRole('button', { name: 'Next issue' }).getAttribute('aria-keyshortcuts')).toBe('J')
+    expect(screen.getByTestId('issue-type').getAttribute('aria-keyshortcuts')).toBe('T')
+    expect(view.container.querySelector('.attr-hint')).toBeTruthy()
+    fixture.singleKeys = false
+    view.rerender(<IssueScreen issueKey="PRJ-1" />)
+    expect(screen.getByRole('button', { name: 'Previous issue' }).hasAttribute('aria-keyshortcuts')).toBe(false)
+    expect(screen.getByRole('button', { name: 'Next issue' }).hasAttribute('aria-keyshortcuts')).toBe(false)
+    expect(screen.getByTestId('issue-type').hasAttribute('aria-keyshortcuts')).toBe(false)
+    expect(view.container.querySelector('.attr-hint')).toBeNull()
+    expect(screen.getByTestId('issue-back').getAttribute('aria-keyshortcuts')).toBe('Escape')
   })
 
   it('an editor gets Edit, the status menu and linked-page changes', () => {
