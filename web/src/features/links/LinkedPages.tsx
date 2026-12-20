@@ -36,8 +36,7 @@ export function LinkedPages({ orgId, issueId, canEdit }: { orgId: string; issueI
   const button = useRef<HTMLButtonElement>(null)
   const index = useTitleIndex(orgId)
   const editsPagesIn = usePageEditor(orgId)
-  // undefined while roles load: the picker still offers the page (the server
-  // judges), and a remove control waits.
+  // While roles load, both linking and removing wait for edit access.
   const pageEditable = (pageId: string, workspaceId?: string): boolean | undefined => {
     const ws = workspaceId || index?.pages.get(pageId)?.workspaceId
     return ws ? editsPagesIn(ws) : undefined
@@ -104,7 +103,7 @@ export function LinkedPages({ orgId, issueId, canEdit }: { orgId: string; issueI
             mode="page"
             links={editorLinks}
             exclude={explicit}
-            allow={(id) => pageEditable(id) !== false}
+            allow={(id) => pageEditable(id) === true}
             onPick={(p) => p.kind !== 'issue' && pick(p.page)}
             onClose={(how) => {
               setPicking(false)

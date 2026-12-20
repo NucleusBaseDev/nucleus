@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Doc, DocNode } from '../../editor/schema/model'
 import { countChanges, diffDocs, type DiffMark } from './docDiff'
@@ -112,6 +112,41 @@ describe('diffDocs', () => {
     const d = diffDocs(doc(para([text('see '), chip('0198c9a0-0000-7000-8000-0000000000a1')], p)), doc(para([text('see '), chip('0198c9a0-0000-7000-8000-0000000000a2')], p)))
     expect(d.marks.map((m) => m.kind)).toEqual(['removed', 'added'])
     expect(d.content[0].content!.filter((x) => x.type === 'pageLink')).toHaveLength(2)
+  })
+
+  it('shows named link chips, named attachments and the ticked task in the merged view', async () => {
+    const [p, item, taskText, attachment, oldPage, newPage, oldSection, newSection, oldIssue, newIssue, oldFile, newFile] = Array.from({ length: 12 }, () => id())
+    const tree = (after: boolean) => doc(
+      para([
+        { type: 'pageLink', attrs: { pageId: after ? newPage : oldPage, text: after ? 'New page' : 'Old page' } },
+        text(' and '),
+        { type: 'sectionLink', attrs: { pageId: newPage, blockId: after ? newSection : oldSection, text: after ? 'New section' : 'Old section' } },
+        text(' and '),
+        { type: 'issueRef', attrs: { issueId: after ? newIssue : oldIssue, text: after ? 'NEW-1' : 'OLD-1' } },
+      ], p),
+      task('Do it', after, item, taskText),
+      { type: 'attachment', attrs: { id: attachment, fileId: after ? newFile : oldFile } },
+    )
+    const files = {
+      url: (fileId: string) => '/files/' + fileId,
+      useFile: (fileId: string) => ({ name: fileId === oldFile ? 'old.txt' : 'new.txt', size: '1 B', type: 'TXT' }),
+      upload: vi.fn(),
+      limit: undefined,
+    }
+    render(<PageDiff kind="page" older={{ label: 'old', name: 'Title', attributes: {}, tree: tree(false) }} newer={{ label: 'new', name: 'Title', attributes: {}, tree: tree(true) }} files={files} />)
+    const body = screen.getByTestId('editor-diff')
+    await waitFor(() => {
+      for (const label of ['Old page', 'Old section', 'OLD-1']) {
+        expect([...body.querySelectorAll('del')].some((el) => el.textContent?.includes(label))).toBe(true)
+      }
+      for (const label of ['New page', 'New section', 'NEW-1']) {
+        expect([...body.querySelectorAll('ins')].some((el) => el.textContent?.includes(label))).toBe(true)
+      }
+      expect(body.querySelector('.diff-block-removed .nb-attachment-name')?.textContent).toBe('old.txt')
+      expect(body.querySelector('.diff-block-added .nb-attachment-name')?.textContent).toBe('new.txt')
+    })
+    expect(body.querySelector('li[data-checked="true"]')).not.toBeNull()
+    expect(diffDocs(tree(false), tree(true)).marks).toContainEqual({ kind: 'changed', path: [1, 0], note: 'Ticked' })
   })
 
   it('keeps one summary in a toggle and counts its body from after it', () => {

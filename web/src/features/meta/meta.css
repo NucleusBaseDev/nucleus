@@ -10,7 +10,9 @@
   margin: var(--spacing-3) 0 var(--spacing-5);
 }
 
-/* A part (a label, its date and time, the dot after it) never breaks apart. */
+/* Keep each part together when it fits, but let it wrap in a narrow column. */
 .item-meta > span {
-  white-space: pre;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
