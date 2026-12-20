@@ -42,7 +42,8 @@ vi.mock('../../data/issuesHooks', () => ({
   useIssuesVersion: () => 0,
   useIssueList: () => fixtures.result,
 }))
-const role = vi.hoisted(() => ({ canEdit: true, userId: 'reader' }))
+const role = vi.hoisted(() => ({ canEdit: true, userId: 'reader', singleKeys: true }))
+vi.mock('../../data/preferences', () => ({ useSingleKeysOn: () => role.singleKeys }))
 vi.mock('../../data/queries', () => ({ useSession: () => ({ data: { user: { id: role.userId } } }) }))
 vi.mock('../../data/access', () => ({ useCan: () => role.canEdit }))
 vi.mock('../kb/context', () => ({ useKbContext: () => ({ orgId: 'org' }) }))
@@ -55,6 +56,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   localStorage.clear()
   role.canEdit = true
+  role.singleKeys = true
   role.userId = 'reader'
   fixtures.project.id = 'p1'
   takeReturnFocus()
@@ -66,6 +68,17 @@ beforeEach(() => {
 })
 
 afterEach(cleanup)
+
+it('advertises the quick-add character key only when enabled', () => {
+  const view = render(<ProjectScreen projectKey="PRJ" />)
+  const input = screen.getByTestId('quick-add')
+  expect(input.getAttribute('aria-keyshortcuts')).toBe('C')
+  expect(view.container.querySelector('.quick-add-caps')?.textContent).toBe('C↵')
+  role.singleKeys = false
+  view.rerender(<ProjectScreen projectKey="PRJ" />)
+  expect(input.hasAttribute('aria-keyshortcuts')).toBe(false)
+  expect(view.container.querySelector('.quick-add-caps')?.textContent).toBe('↵')
+})
 
 it('remembers collapsed groups separately for each person and project', () => {
   const view = render(<ProjectScreen projectKey="PRJ" />)

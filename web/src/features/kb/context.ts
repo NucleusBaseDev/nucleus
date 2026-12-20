@@ -7,7 +7,7 @@ import { announce } from '../../ui/announce'
 import { expand, requestTitleFocus, uniqueName, updateTreeUi } from './treeUi'
 
 /** The organization and workspace the KB screens show. */
-export type KbCtx = { orgId: string; org: OrgDetail; ws: Workspace }
+export type KbCtx = { orgId: string; org: OrgDetail; ws: Workspace; todayAll?: boolean; setTodayAll?: (all: boolean) => void }
 
 export const KbContext = createContext<KbCtx | null>(null)
 

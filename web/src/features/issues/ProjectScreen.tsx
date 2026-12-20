@@ -8,6 +8,7 @@ import { clearFilters, hasFilters, searchOfView, viewFromSearch, type ListGroup,
 import { announce } from '../../ui/announce'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { useHeadingFocus } from '../../ui/focus'
+import { useSingleKeysOn } from '../../data/preferences'
 import { useSession } from '../../data/queries'
 import { ChevronRightIcon, PlusIcon } from '../../ui/icons'
 import { PriorityIcon } from '../../ui/PriorityIcon'
@@ -351,6 +352,7 @@ function without(m: Record<string, string>, id: string) {
 }
 
 function QuickAdd({ ref, project }: { ref: RefObject<HTMLInputElement | null>; project: ProjectRow }) {
+  const singleKeys = useSingleKeysOn()
   const { orgId } = useKbContext()
   const issues = useIssues()
   const [title, setTitle] = useState('')
@@ -390,14 +392,14 @@ function QuickAdd({ ref, project }: { ref: RefObject<HTMLInputElement | null>; p
         }}
         placeholder="New issue"
         aria-label={`New issue title, in ${project.name}`}
-        aria-keyshortcuts="C"
+        aria-keyshortcuts={singleKeys ? 'C' : undefined}
         aria-describedby={message ? 'quick-add-error' : undefined}
         autoComplete="off"
         enterKeyHint="done"
         data-testid="quick-add"
       />
       <span className="quick-add-caps" aria-hidden="true">
-        <kbd>C</kbd>
+        {singleKeys && <kbd>C</kbd>}
         <kbd>↵</kbd>
       </span>
       {message && (

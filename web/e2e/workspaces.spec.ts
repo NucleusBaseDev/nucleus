@@ -90,6 +90,14 @@ test('switch and create workspaces from the context row', async ({ page, browser
   // Not a workspace admin: no "+" for New project.
   await expect(otherRail.getByTestId('rail-projects')).toBeVisible()
   await expect(otherRail.getByRole('button', { name: 'New project' })).toHaveCount(0)
+
+  // The create-organization permission does not grant workspace administration.
+  await cmd(page.request, 'org.SetOrgCreator', { userId: editor.id, allowed: true }, base)
+  await other.reload()
+  const creatorMenu = await openSwitcher(other)
+  await expect(creatorMenu.getByTestId('new-org')).toBeVisible()
+  await expect(creatorMenu.getByTestId('new-workspace')).toHaveCount(0)
+  await other.context().close()
 })
 
 test('the switcher lists workspaces across organizations, filters, and switches by keyboard and pointer (FEN-176)', async ({ page, freshRoot }) => {
@@ -118,7 +126,18 @@ test('the switcher lists workspaces across organizations, filters, and switches 
   // Filtering finds a workspace by name; the keyboard chooses it.
   const find = menu.getByTestId('workspace-find')
   await expect(find).toBeFocused()
-  await page.keyboard.type('web')
+  await page.keyboard.press('w')
+  await expect(find).toHaveValue('w')
+  const websiteItem = menu.getByRole('menuitem', { name: 'Website in Client Work' })
+  await expect(websiteItem).toBeVisible()
+  await websiteItem.hover()
+  await expect(find).toBeFocused()
+  await page.keyboard.press('e')
+  await expect(find).toHaveValue('we')
+  await expect(find).toBeFocused()
+  await page.keyboard.press('b')
+  await expect(find).toHaveValue('web')
+  await expect(find).toBeFocused()
   await expect(menu.locator('.ctx-list [role="menuitem"]')).toHaveCount(1)
   await page.keyboard.press('ArrowDown')
   await expect(menu.getByRole('menuitem', { name: 'Website in Client Work' })).toBeFocused()

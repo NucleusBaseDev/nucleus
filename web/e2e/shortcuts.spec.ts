@@ -24,6 +24,7 @@ test('? lists the shortcuts; the switch turns single keys off and on', async ({ 
   const quickAdd = page.getByTestId('quick-add')
   await page.goto(`${base}/o/${orgId}/p/KEY`)
   await expect(page.getByTestId('project')).toBeVisible()
+  await expect(quickAdd).toHaveAttribute('aria-keyshortcuts', 'C')
 
   // On by default: ? opens the list, grouped by screen; C focuses the quick add.
   await page.keyboard.press('?')
@@ -75,6 +76,9 @@ test('? lists the shortcuts; the switch turns single keys off and on', async ({ 
   }
   await expect(page.getByTestId('project')).toBeVisible()
   await page.unroute('**/api/v1/settings/single-key-shortcuts')
+  await expect(quickAdd).not.toHaveAttribute('aria-keyshortcuts')
+  await expect(page.locator('.quick-add-caps kbd')).toHaveText(['↵'])
+  await expect(page.getByRole('button', { name: 'Hide navigation' })).not.toHaveAttribute('aria-keyshortcuts')
   await expect(quickAdd).not.toBeFocused()
   await page.keyboard.press('c')
   await expect(quickAdd).not.toBeFocused()
@@ -84,6 +88,9 @@ test('? lists the shortcuts; the switch turns single keys off and on', async ({ 
   await expect(page.getByRole('button', { name: 'Hide navigation' })).toBeVisible()
   await page.keyboard.press('ControlOrMeta+k')
   await page.getByTestId('palette-input').fill('>add an issue')
+  const addCommand = page.getByTestId('palette-command').filter({ hasText: 'Add an issue' })
+  await expect(addCommand).toBeVisible()
+  await expect(addCommand.locator('kbd')).toHaveCount(0)
   await page.keyboard.press('Enter')
   await expect(quickAdd).toBeFocused()
   await quickAdd.blur()
@@ -106,6 +113,7 @@ test('? lists the shortcuts; the switch turns single keys off and on', async ({ 
   await choice.click()
   await expect(choice).toBeChecked()
   await page.goto(`${base}/o/${orgId}/p/KEY`)
+  await expect(quickAdd).toHaveAttribute('aria-keyshortcuts', 'C')
   await expect(page.getByTestId('project')).toBeVisible()
   await page.keyboard.press('c')
   await expect(quickAdd).toBeFocused()

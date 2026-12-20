@@ -38,7 +38,7 @@ export function KbRail() {
   const actions = useKbActions(model)
   const pageId = useRouterState({ select: (s) => (s.location.pathname.match(/\/page\/([^/]+)/) ?? [])[1] })
   const onToday = useRouterState({ select: (s) => s.location.pathname.endsWith('/today') || s.location.pathname.replace(/\/$/, '') === `/o/${orgId}` })
-  const todayCount = useTodayCount()
+  const todayCount = useTodayCount(onToday)
   const after = useRef<(() => void) | null>(null)
   const kb = useKb()
   useKbVersion()

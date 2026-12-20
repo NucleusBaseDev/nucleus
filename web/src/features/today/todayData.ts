@@ -7,9 +7,10 @@ import { getToday, type TodayPage } from '../../data/today'
 import { useKbContext } from '../kb/context'
 
 /** Today's server list for a workspace ('' for every workspace), shared by the screen and the rail's count. */
-export function useTodayQuery(orgId: string, workspaceId: string, issues: IssuesData, light = false) {
+export function useTodayQuery(orgId: string, workspaceId: string, issues: IssuesData, light = false, enabled = true) {
   return useQuery<TodayPage>({
     queryKey: ['today', orgId, workspaceId],
+    enabled,
     // Ask the server for its calendar date; the browser's zone may differ.
     // The rail's count observes lightly (every 5 minutes, no focus refetch, no retry loop);
     // the screen's own observer keeps the one-minute cadence while it is open.
@@ -35,12 +36,13 @@ export function onToday(issue: IssueRow, statuses: StatusJSON[], userId: string 
  * counts them: the server's rows with this tab's changes applied, plus the
  * user's pending creates that are due.
  */
-export function useTodayCount(): number | undefined {
-  const { orgId, org, ws } = useKbContext()
+export function useTodayCount(onScreen: boolean): number | undefined {
+  const { orgId, org, ws, todayAll = false } = useKbContext()
   const issues = useIssues()
   useIssuesVersion()
   const userId = useSession().data?.user?.id
-  const query = useTodayQuery(orgId, ws.id, issues, true)
+  // While Today is open its screen owns the fetching; the rail observes its cache.
+  const query = useTodayQuery(orgId, todayAll ? '' : ws.id, issues, true, !onScreen)
   const { projects } = useOrgProjects(orgId, org.workspaces)
   if (!query.data) return undefined
   const today = query.data.today
@@ -52,12 +54,17 @@ export function useTodayCount(): number | undefined {
     if (onToday(issue, item.statuses, userId, today)) n++
   }
   for (const project of projects) {
-    if (project.workspaceId !== ws.id) continue
+    if (!todayAll && project.workspaceId !== ws.id) continue
     for (const id of issues.listIds(orgId, project.id) ?? []) {
       if (seen.has(id)) continue
       const issue = issues.issue(orgId, id)
       if (issue && (issue.pending || issue.failed) && onToday(issue, project.statuses ?? [], userId, today)) n++
     }
   }
+  // Pending creates whose project is unavailable are also displayed on Today.
+  n += issues.pendingToday(orgId).filter((entry) =>
+    (todayAll || entry.meta?.todayWorkspaceId === ws.id) && !seen.has(entry.target) &&
+    !projects.some((p) => p.id === entry.payload.projectId),
+  ).length
   return n
 }

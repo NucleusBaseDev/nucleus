@@ -64,7 +64,7 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
   const [sideVisible, setSideVisible] = usePanelShown('side')
   const toggleSide = () => {
     if (sideVisible && document.activeElement?.closest('.page-side-wrap')) {
-      document.querySelector<HTMLButtonElement>('.panel-toggle[aria-keyshortcuts="]"]')?.focus()
+      document.querySelector<HTMLButtonElement>('[data-testid="side-panel-toggle"]')?.focus()
     }
     setSideVisible(!sideVisible)
   }

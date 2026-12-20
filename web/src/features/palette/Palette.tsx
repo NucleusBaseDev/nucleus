@@ -2,10 +2,11 @@ import { useNavigate } from '@tanstack/react-router'
 import { Dialog } from 'radix-ui'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { usePaletteTitles } from '../../data/linksHooks'
+import { useSingleKeysOn } from '../../data/preferences'
 import { useSearch } from '../../data/search'
 import { announce } from '../../ui/announce'
 import { IS_MAC, keyCaps } from '../../ui/commands/catalog'
-import { useBoundCommands, type BoundCommand } from '../../ui/commands/registry'
+import { isCharacterKey, useBoundCommands, type BoundCommand } from '../../ui/commands/registry'
 import { requestHeadingFocus } from '../../ui/focus'
 import { IssueIcon, PageIcon, SearchIcon, SparkIcon } from '../../ui/icons'
 import { commandKey, matchCommands, matchTitles, TITLE_LIMIT, type ItemRow } from './match'
@@ -75,6 +76,7 @@ function PaletteBody({ orgId, workspaceId }: { orgId: string; workspaceId?: stri
   }, [query])
   const fullText = useSearch(orgId, commandsOnly ? '' : settled, {})
   const bound = useBoundCommands()
+  const singleKeys = useSingleKeysOn()
 
   const items = useMemo(() => {
     if (commandsOnly || !query) return []
@@ -194,7 +196,7 @@ function PaletteBody({ orgId, workspaceId }: { orgId: string; workspaceId?: stri
           </p>
         )}
         {rows.map((row, i) => (
-          <PaletteRow key={rowKey(row)} row={row} id={optionId(i)} selected={i === at} header={i === firstCommand && commands.length > 0} onHover={() => setActive(i)} onChoose={() => choose(row)} />
+          <PaletteRow key={rowKey(row)} row={row} singleKeys={singleKeys} id={optionId(i)} selected={i === at} header={i === firstCommand && commands.length > 0} onHover={() => setActive(i)} onChoose={() => choose(row)} />
         ))}
       </div>
       <p className="palette-foot" aria-hidden="true">
@@ -206,7 +208,7 @@ function PaletteBody({ orgId, workspaceId }: { orgId: string; workspaceId?: stri
 
 const rowKey = (row: Row) => (row.type === 'item' ? `i:${row.item.id}` : row.type === 'search' ? 'search' : `c:${row.command.id}`)
 
-function PaletteRow({ row, id, selected, header, onHover, onChoose }: { row: Row; id: string; selected: boolean; header: boolean; onHover: () => void; onChoose: () => void }) {
+function PaletteRow({ row, singleKeys, id, selected, header, onHover, onChoose }: { row: Row; singleKeys: boolean; id: string; selected: boolean; header: boolean; onHover: () => void; onChoose: () => void }) {
   const key = row.type === 'command' ? commandKey(row.command) : undefined
   return (
     <>
@@ -241,7 +243,7 @@ function PaletteRow({ row, id, selected, header, onHover, onChoose }: { row: Row
         ) : (
           <>
             <span className="palette-title">{row.command.title}</span>
-            {key && (
+            {key && (singleKeys || !isCharacterKey(key)) && (
               <span className="palette-keys" aria-hidden="true">
                 {keyCaps(key).map((k) => (
                   <kbd key={k}>{k}</kbd>

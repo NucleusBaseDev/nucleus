@@ -9,6 +9,7 @@ import { docText } from '../../data/kb'
 import { viewFromSearch } from '../../data/issueView'
 import { useIssueDetail, useIssueList, useIssueRow, useIssues, useIssuesVersion, useProjectRow } from '../../data/issuesHooks'
 import { markdownToDoc } from '../../data/paste'
+import { useSingleKeysOn } from '../../data/preferences'
 import { useSession } from '../../data/queries'
 import { NucleusEditor } from '../../editor/Editor'
 import type { Doc } from '../../editor/schema/model'
@@ -105,6 +106,7 @@ export function IssueScreen({ issueKey, version }: { issueKey: string; version?:
 }
 
 function IssueView({ issue, project, version, server, flash, flashArrow }: { flash?: 1 | -1; flashArrow: (direction: 1 | -1) => void; issue: IssueRow; project: ProjectRow; version?: string; server?: IssueRef }) {
+  const singleKeys = useSingleKeysOn()
   const { orgId } = useKbContext()
   const issues = useIssues()
   const navigate = useNavigate()
@@ -121,7 +123,7 @@ function IssueView({ issue, project, version, server, flash, flashArrow }: { fla
   const [sideVisible, setSideVisible] = usePanelShown('side')
   const toggleSide = () => {
     if (sideVisible && document.activeElement?.closest('.issue-side-wrap, .issue-phone-side')) {
-      document.querySelector<HTMLButtonElement>('.panel-toggle[aria-keyshortcuts="]"]')?.focus()
+      document.querySelector<HTMLButtonElement>('[data-testid="side-panel-toggle"]')?.focus()
     }
     setSideVisible(!sideVisible)
   }
@@ -311,8 +313,8 @@ function IssueView({ issue, project, version, server, flash, flashArrow }: { fla
         <kbd aria-hidden="true">Esc</kbd> Back
       </button>
       <span className="issue-jk">
-        <button type="button" className="version-btn issue-step" aria-label="Previous issue" aria-keyshortcuts="K" data-flash={flash === -1 || undefined} aria-disabled={at <= 0 || undefined} onClick={() => go(-1)}>
-          <kbd aria-hidden="true">K</kbd>
+        <button type="button" className="version-btn issue-step" aria-label="Previous issue" aria-keyshortcuts={singleKeys ? 'K' : undefined} data-flash={flash === -1 || undefined} aria-disabled={at <= 0 || undefined} onClick={() => go(-1)}>
+          {singleKeys && <kbd aria-hidden="true">K</kbd>}
           <span className="flip">
             <ChevronDownIcon size={15} />
           </span>
@@ -321,12 +323,12 @@ function IssueView({ issue, project, version, server, flash, flashArrow }: { fla
           type="button"
           className="version-btn issue-step"
           aria-label="Next issue"
-          aria-keyshortcuts="J"
+          aria-keyshortcuts={singleKeys ? 'J' : undefined}
           data-flash={flash === 1 || undefined}
           aria-disabled={at < 0 || at >= order.length - 1 || undefined}
           onClick={() => go(1)}
         >
-          <kbd aria-hidden="true">J</kbd>
+          {singleKeys && <kbd aria-hidden="true">J</kbd>}
           <ChevronDownIcon size={15} />
         </button>
       </span>
@@ -544,13 +546,14 @@ function Attributes({
   parentOptions: { value: string; name: string }[]
 }) {
   const { orgId } = useKbContext()
+  const singleKeys = useSingleKeysOn()
   const celebrate = useCelebrating(issue.id)
   const type = project.types?.find((t) => t.id === issue.typeId)
   const priority = issue.priority
   const open = (which: Picker) => ({ open: picker === which, onOpenChange: (o: boolean) => setPicker(o ? which : null), align: chips ? ('start' as const) : ('end' as const) })
   const trigger = (which: Picker, key: string, name: string, extra: Record<string, string | undefined> = {}) => ({
     className: chips ? `attr-chip attr-${which}` : `attr attr-button attr-${which}`,
-    'aria-keyshortcuts': key || undefined,
+    'aria-keyshortcuts': singleKeys && key ? key : undefined,
     'aria-label': `${capital(PICKER_WORD[which])}: ${name}, change ${PICKER_WORD[which]}`,
     'data-testid': `issue-${which}`,
     ...extra,
@@ -767,7 +770,7 @@ function Attributes({
       {dueControl}
       {parentControl}
       <CustomAttributes orgId={orgId} issue={issue} project={project} canEdit={canEdit} />
-      {canEdit && (
+      {canEdit && singleKeys && (
         <p className="attr-hint" aria-hidden="true">
           <span>Click or press</span> <kbd>A</kbd> <kbd>S</kbd> <kbd>T</kbd> <kbd>P</kbd> <kbd>L</kbd> <kbd>D</kbd> <span>to change</span>
         </p>

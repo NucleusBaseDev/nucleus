@@ -1,10 +1,10 @@
 import { Navigate, useRouterState } from '@tanstack/react-router'
-import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useCan } from '../../data/access'
 import { useKb, useKbTree, usePageMeta } from '../../data/kbHooks'
 import { useLiveUpdates } from '../../data/live'
 import { useOrg, useSession } from '../../data/queries'
-import { useSingleKeyShortcuts } from '../../data/preferences'
+import { useSingleKeyShortcuts, useSingleKeysOn } from '../../data/preferences'
 import { setSingleKeyShortcuts } from '../../ui/commands/registry'
 import { AppFrame } from '../../ui/AppFrame'
 import { HeaderLogo } from '../../ui/ContextLogo'
@@ -40,7 +40,7 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
   const userId = useSession().data?.user?.id
   const shortcuts = useSingleKeyShortcuts(userId)
   // Bind the saved preference before mounting any screen's key handlers.
-  const singleKeys = shortcuts.isError || (shortcuts.data?.enabled ?? false)
+  const singleKeys = useSingleKeysOn()
   useLayoutEffect(() => setSingleKeyShortcuts(singleKeys), [singleKeys])
   const kb = useKb()
   useLiveUpdates(kb, userId && org.isSuccess ? orgId : undefined)
@@ -62,7 +62,15 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
   const workspaceId = routeWs ?? pageWs ?? openedProject?.workspaceId ?? searchWs
   const ws = org.data?.workspaces.find((w) => w.id === workspaceId) ?? org.data?.workspaces[0]
   useIssueAnnouncements(orgId)
-  const ctx = useMemo(() => (org.data && ws ? { orgId, org: org.data, ws } : null), [orgId, org.data, ws])
+  const onToday = pathname.endsWith('/today') || pathname.replace(/\/$/, '') === '/o/' + orgId
+  const scopeKey = onToday && ws ? pathname.replace(/\/$/, '') + '/' + ws.id : ''
+  const [scope, setScope] = useState({ key: scopeKey, all: false })
+  if (scope.key !== scopeKey) setScope({ key: scopeKey, all: false })
+  const todayAll = !!scopeKey && scope.key === scopeKey && scope.all
+  const ctx = useMemo(() => (org.data && ws ? {
+    orgId, org: org.data, ws, todayAll,
+    setTodayAll: (all: boolean) => setScope({ key: scopeKey, all }),
+  } : null), [orgId, org.data, ws, todayAll, scopeKey])
 
   // A project route cannot use the first workspace while its project lookup
   // is pending: navigation would otherwise remember the wrong workspace.
