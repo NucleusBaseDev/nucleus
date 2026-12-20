@@ -265,7 +265,7 @@ test('phone: a held card lifts, opens its menu when let go, and drags to a tab',
   const shed = card(page, 'Paint the shed')
 
   // Held still, then let go: the card lifts, and its menu opens.
-  let at = await centre(shed)
+  const at = await centre(shed)
   await t.start(at.x, at.y)
   await expect(shed).toHaveAttribute('data-lifted', '')
   await t.end()
@@ -274,30 +274,37 @@ test('phone: a held card lifts, opens its menu when let go, and drags to a tab',
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('card-menu')).toBeHidden()
 
-  // Held, then moved onto the Done tab: it drags there.
-  const doneTab = page.getByTestId('board-tab').filter({ hasText: 'Done' })
-  await doneTab.evaluate((el) => el.scrollIntoView({ inline: 'nearest', block: 'nearest' }))
-  await expect(doneTab).toBeInViewport()
-  at = await centre(shed)
-  await t.start(at.x, at.y)
-  await expect(shed).toHaveAttribute('data-lifted', '')
-  const tab = await centre(doneTab)
-  await t.move(at, tab, 10)
-  await expect(page.locator('.board-card-ghost')).toHaveCount(1)
-  await t.end()
-  await expect(page.locator('.board-card-ghost')).toHaveCount(0)
-  await expect.poll(async () => (await api()).statusId).toBe(project.statuses.find((s) => s.name === 'Done')!.id)
-  await page.reload()
+  // Hold a dragged card at each end of the tab strip until an off-screen
+  // destination comes into view. No scrolling the target into view first.
+  const tabs = page.getByRole('tablist', { name: 'Columns' })
+  const dragToHiddenTab = async (name: string, direction: 'left' | 'right') => {
+    const target = tabs.getByRole('tab', { name: new RegExp(name) })
+    await expect(target).not.toBeInViewport()
+    const from = await centre(shed)
+    const strip = (await tabs.boundingBox())!
+    const edge = { x: direction === 'right' ? strip.x + strip.width - 10 : strip.x + 10, y: strip.y + strip.height / 2 }
+    await t.start(from.x, from.y)
+    await expect(shed).toHaveAttribute('data-lifted', '')
+    await t.move(from, edge, 10)
+    await expect(page.locator('.board-card-ghost')).toHaveCount(1)
+    await expect(target).toBeInViewport({ ratio: 0.9 })
+    const tab = await centre(target)
+    await t.move(edge, tab, 4)
+    await expect(target).toHaveAttribute('data-over', '')
+    await t.end()
+    await expect(page.locator('.board-card-ghost')).toHaveCount(0)
+    await expect.poll(async () => (await api()).statusId).toBe(project.statuses.find((s) => s.name === name)!.id)
+  }
+  await dragToHiddenTab('Done', 'right')
   await show(page, 'Done')
-  await expect(column(page, 'Done').getByTestId('board-card')).toHaveText(/Paint the shed/)
+  await dragToHiddenTab('Backlog', 'left')
+  await page.reload()
+  await show(page, 'Backlog')
+  await expect(column(page, 'Backlog').getByTestId('board-card')).toHaveText(/Paint the shed/)
 })
 
 test('phone: a quick sideways swipe on a card moves one column and leaves the card', async ({ page, freshRoot }) => {
   test.skip(!isPhone(page), 'touch on the phone board')
-  // BEN-77: on a Windows dev machine the emulated CDP swipe leaves the column
-  // scroller on Todo every run; the cause is open (FEN-126). CI (Linux) runs
-  // this test.
-  test.skip(process.platform === 'win32', 'Windows: the emulated touch swipe does not scroll the board columns (cause open)')
   const base = freshRoot.baseURL
   const { orgId, project, create } = await setUp(page, base)
   const paint = await create('Paint the shed')
