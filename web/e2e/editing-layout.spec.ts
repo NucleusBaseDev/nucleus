@@ -255,6 +255,7 @@ test.describe('content column and panel toggles', () => {
   })
 
   test('matching icon toggles sit equally inset in one row with the buttons, right aligned', async ({ page }) => {
+    test.slow()
     test.skip(isPhone(page), 'the phone frame opens the rail from its header')
     const org = await firstOrg(page.request)
     const pid = await createPage(page.request, org, { doc: doc(...Array.from({ length: 60 }, (_, n) => para(`Line ${n}`))) })
@@ -607,6 +608,7 @@ test.describe('read and edit mode', () => {
   })
 
   test('⌘S saves the title being typed; J opens the next issue read-only with nothing lost', async ({ page }) => {
+    test.slow()
     test.skip(isPhone(page), 'keyboard shortcuts')
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Next')

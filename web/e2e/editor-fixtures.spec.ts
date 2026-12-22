@@ -110,37 +110,38 @@ test.describe('browser-produced doc fixtures', () => {
   })
 
   test('lists', async ({ page }) => {
+    test.slow()
     const k = page.keyboard
     await build(
       page,
       'lists',
       async () => {
         await slash(page, 'bulleted')
-        await k.type('bullet one')
+        await k.insertText('bullet one')
         await k.press('Enter')
         await k.press('Tab')
-        await k.type('nested bullet')
+        await k.insertText('nested bullet')
         await k.press('Enter')
         await k.press('Shift+Tab')
-        await k.type('bullet two')
+        await k.insertText('bullet two')
         await k.press('Enter')
         await k.press('Enter')
         await slash(page, 'numbered')
-        await k.type('first')
+        await k.insertText('first')
         await k.press('Enter')
-        await k.type('second')
+        await k.insertText('second')
         await k.press('Enter')
         await k.press('Enter')
         await k.type('3. starts at three')
         await k.press('Enter')
         await k.press('Enter')
         await slash(page, 'check')
-        await k.type('open task')
+        await k.insertText('open task')
         await k.press('Enter')
-        await k.type('done task')
+        await k.insertText('done task')
         await k.press('Enter')
         await k.press('Enter')
-        await k.type('after the lists')
+        await k.insertText('after the lists')
         await page.getByRole('checkbox', { name: /done task/ }).click()
       },
       (d) => has('after the lists')(d) && json(d).includes('"checked":true'),

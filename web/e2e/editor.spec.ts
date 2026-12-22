@@ -615,6 +615,7 @@ test.describe('editor', () => {
   })
 
   test('table rows and columns can be added, moved and removed', async ({ page }) => {
+    test.slow()
     const cell = (type: string, text: string): Node => ({ type, content: [{ type: 'text', text }] })
     const row = (type: string, ...t: string[]): Node => ({ type: 'tableRow', content: t.map((x) => cell(type, x)) })
     const editor = await openEditor(

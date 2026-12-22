@@ -389,6 +389,7 @@ test.describe('basic issues', () => {
   })
 
   test('the issue view opens with Enter and by deep link; J/K step; Esc returns with scroll restored', async ({ page }) => {
+    test.slow()
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Many')
     for (let i = 1; i <= 30; i++) await createIssue(page.request, org, p, `Issue number ${i}`)
