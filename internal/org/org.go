@@ -243,7 +243,9 @@ type Store interface {
 	// Orgs lists active registry rows, oldest first.
 	Orgs(ctx context.Context) ([]RegistryOrg, error)
 	// TrashedOrgs lists the organizations in the instance trash, newest
-	// trash first.
+	// trash first. The registry keeps no trash order beyond the time, so
+	// organizations trashed at the same moment list by id, newest created
+	// first.
 	TrashedOrgs(ctx context.Context) ([]TrashedOrg, error)
 	// AuditEvents returns recorded events newest first, before the given ID (zero starts the log).
 	AuditEvents(ctx context.Context, before int64, limit int) ([]AuditEvent, error)

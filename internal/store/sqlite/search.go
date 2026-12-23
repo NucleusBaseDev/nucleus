@@ -123,7 +123,7 @@ func backfillSearch(ctx context.Context, tx *sql.Tx) error {
 			it.Content = []byte(content)
 			items = append(items, it)
 		}
-		if err := rows.Close(); err != nil {
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 			return err
 		}
 	}

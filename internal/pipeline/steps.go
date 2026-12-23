@@ -137,7 +137,8 @@ func (cs Committers) Committed(ctx context.Context, c *Call) {
 // with RegisterRevisions and RegisterDerived.
 type Hooks struct {
 	// Actors re-reads an actor's roles for the final transaction of a command
-	// whose document was prepared outside the writer. Nil keeps the actor the
+	// whose document was prepared, or whose upload was received, outside the
+	// writer. Nil keeps the actor the
 	// request began with.
 	Actors    ActorSource
 	Guards    []Guard

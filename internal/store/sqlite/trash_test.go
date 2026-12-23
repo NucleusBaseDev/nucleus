@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"uuid"
@@ -333,4 +334,81 @@ func orgInstanceSQLFor(e *trashEnv) orgInstanceSQL {
 	f, _ := e.m.acquire(e.ctx, pipeline.InstanceFile(), false)
 	e.t.Cleanup(func() { e.m.release(f) })
 	return orgInstanceSQL{q: f.reader, m: e.m}
+}
+
+// Projects, workspaces and organizations trashed at the same moment still
+// list in a fixed order: containers newest trash first, organizations newest
+// created first (BEN-84).
+func TestTrashListsNewestFirstOnEqualTimes(t *testing.T) {
+	e := newTrashEnv(t)
+	const at = `'2026-12-15T00:00:00.000000000Z'`
+	exec := func(ref pipeline.FileRef, q string) {
+		t.Helper()
+		f, err := e.m.acquire(e.ctx, ref, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer e.m.release(f)
+		if _, err := f.writer.ExecContext(e.ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	orgIDs := []string{newID(), newID(), newID()}
+	slices.Sort(orgIDs)
+	orgID := orgIDs[0]
+	var created org.CreateOrgResult
+	_ = json.Unmarshal(e.run(org.CmdCreateOrg, map[string]any{"orgId": orgID, "name": "Acme"}), &created)
+
+	var want []string
+	for _, c := range []struct{ kind, name string }{
+		{history.ItemProject, "One"}, {history.ItemWorkspace, "Two"}, {history.ItemProject, "Three"}, {history.ItemWorkspace, "Four"},
+	} {
+		id := newID()
+		if c.kind == history.ItemProject {
+			e.run(issues.CmdCreateProject, map[string]any{"orgId": orgID, "projectId": id, "workspaceId": created.Workspaces[0].ID,
+				"name": c.name, "keyPrefix": strings.ToUpper(c.name[:3])})
+		} else {
+			e.run(org.CmdCreateWorkspace, map[string]any{"orgId": orgID, "workspaceId": id, "name": c.name})
+		}
+		want = append(want, id)
+	}
+	// Trashed neither in id order nor in its reverse.
+	want[0], want[2] = want[2], want[0]
+	kinds := []string{history.ItemProject, history.ItemWorkspace, history.ItemProject, history.ItemWorkspace}
+	for i, id := range want {
+		e.run(history.CmdTrashItem, map[string]any{"orgId": orgID, "itemKind": kinds[i], "itemId": id})
+	}
+	slices.Reverse(want)
+	exec(pipeline.OrgFile(orgID), `UPDATE trash_unit SET created_at = `+at)
+	list, err := NewHistoryStore(e.m).TrashedContainers(e.ctx, orgID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range list {
+		got = append(got, c.ItemID)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("container trash = %v, want newest first %v", got, want)
+	}
+
+	for i, id := range orgIDs {
+		if i > 0 {
+			e.run(org.CmdCreateOrg, map[string]any{"orgId": id, "name": "Org " + id})
+		}
+		e.run(org.CmdTrashOrg, map[string]any{"orgId": id})
+	}
+	exec(pipeline.InstanceFile(), `UPDATE org_registry SET trashed_at = `+at)
+	orgs, err := NewOrgStore(e.m).TrashedOrgs(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = nil
+	for _, o := range orgs {
+		got = append(got, o.ID)
+	}
+	slices.Reverse(orgIDs)
+	if !slices.Equal(got, orgIDs) {
+		t.Fatalf("organization trash = %v, want newest created first %v", got, orgIDs)
+	}
 }

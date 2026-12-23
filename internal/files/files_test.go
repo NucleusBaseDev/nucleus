@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -265,5 +267,84 @@ func TestUploadAndServe(t *testing.T) {
 	}
 	if _, err := e.r.Meta(ctx, e.root, e.org, info.ID, page); code(err) != pipeline.CodeNotFound {
 		t.Fatalf("serve through a trashed page: %v", err)
+	}
+}
+
+// revoking is an upload's body that runs revoke once its bytes have been
+// read: the role goes while the file is being received.
+type revoking struct {
+	io.Reader
+	revoke func()
+}
+
+func (r *revoking) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	if errors.Is(err, io.EOF) && r.revoke != nil {
+		r.revoke()
+		r.revoke = nil
+	}
+	return n, err
+}
+
+// A role revoked while the file is being received refuses the upload, and an
+// unchanged role still uploads (BEN-83).
+func TestUploadRechecksRoles(t *testing.T) {
+	for _, kind := range []access.ActorKind{access.KindUser, access.KindAgent} {
+		for _, c := range []struct {
+			name, left string // the role left after the upload began
+			want       pipeline.Code
+		}{
+			{"unchanged", "editor", ""},
+			{"lowered", "read_only", pipeline.CodeForbidden},
+			{"revoked", "", pipeline.CodeNotFound},
+		} {
+			t.Run(fmt.Sprintf("%v %s", kind, c.name), func(t *testing.T) {
+				e := newEnv(t)
+				ctx := context.Background()
+				actors := org.NewReader(sqlite.NewOrgStore(e.m))
+				e.d = pipeline.New(e.m, pipeline.Hooks{Actors: actors, Guards: []pipeline.Guard{kb.NonAIGuard{}}}, nil)
+				user := uuid.NewV7().String()
+				pw, err := org.PrepareNewPassword(ctx, "an upload long password")
+				if err != nil {
+					t.Fatal(err)
+				}
+				payload, _ := json.Marshal(map[string]any{"userId": user, "username": "uploader"})
+				if _, err := e.d.Dispatch(pw, pipeline.Envelope{CommandID: uuid.NewV7().String(), Name: org.CmdCreateUser, Payload: payload, Actor: e.root}); err != nil {
+					t.Fatal(err)
+				}
+				role := map[string]any{"orgId": e.org, "userId": user, "resourceKind": "org", "resourceId": e.org}
+				grant := func(name string) {
+					p := maps.Clone(role)
+					p["role"] = name
+					e.run(e.root, org.CmdGrantRole, p)
+				}
+				grant("editor")
+				actor, err := actors.ActorFor(ctx, user, kind, "Test client")
+				if err != nil {
+					t.Fatal(err)
+				}
+				body := &revoking{Reader: bytes.NewReader(png), revoke: func() {
+					switch c.left {
+					case "":
+						e.run(e.root, org.CmdRevokeRole, role)
+					case "read_only":
+						grant(c.left)
+					}
+				}}
+				_, err = e.u.Upload(ctx, e.d, actor, e.org, files.Item{Kind: files.KindPage, ID: e.page}, "a.png", "image/png", -1, body)
+				if code(err) != c.want || (err != nil) != (c.want != "") {
+					t.Fatalf("upload = %v, want %q", err, c.want)
+				}
+				rows := 0
+				if err := e.m.Read(ctx, pipeline.OrgFile(e.org), func(q sqlite.Querier) error {
+					return q.QueryRowContext(ctx, `SELECT count(*) FROM file`).Scan(&rows)
+				}); err != nil {
+					t.Fatal(err)
+				}
+				if want := map[bool]int{true: 1, false: 0}[c.want == ""]; rows != want {
+					t.Fatalf("file rows = %d, want %d", rows, want)
+				}
+			})
+		}
 	}
 }

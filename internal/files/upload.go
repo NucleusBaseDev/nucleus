@@ -62,7 +62,8 @@ const sniffLen = 512
 // and declared type must not be a video, contentLength (-1 when unknown)
 // must be within the limit; then the first bytes are sniffed (a video is
 // refused before anything is written), the blob is streamed to disk with
-// the limit enforced, and files.CreateFile records it.
+// the limit enforced, and files.CreateFile records it, with the actor's
+// roles read again (one revoked meanwhile refuses the upload).
 func (u *Uploader) Upload(ctx context.Context, d Dispatcher, actor access.Actor, orgID string, item Item,
 	name, declaredType string, contentLength int64, body io.Reader) (Info, error) {
 	if item.Kind != KindPage && item.Kind != KindIssue {

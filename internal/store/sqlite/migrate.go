@@ -198,7 +198,7 @@ func backfillLinks(ctx context.Context, tx *sql.Tx) error {
 			it.Content = json.RawMessage(content)
 			items = append(items, it)
 		}
-		if err := rows.Close(); err != nil {
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 			return err
 		}
 	}
@@ -220,7 +220,7 @@ func refoldFolderNames(ctx context.Context, tx *sql.Tx) error {
 		}
 		folds[id] = kb.FoldName(name)
 	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
 	for id, fold := range folds {

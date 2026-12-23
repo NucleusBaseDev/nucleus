@@ -38,6 +38,10 @@ func (*CreateFile) History() pipeline.HistoryPolicy                 { return pip
 func (*CreateFile) Inverse() *pipeline.Inverse                      { return nil }
 func (*CreateFile) Audit() string                                   { return "" }
 
+// RefreshActor has Dispatch read the actor's roles again: they may have been
+// revoked while the file was being received (pipeline.ActorRefresher).
+func (*CreateFile) RefreshActor() {}
+
 // PreparedBlob is what the uploader wrote: the blob's sha256 and size, and
 // the content type to keep.
 type PreparedBlob struct {
