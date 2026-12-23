@@ -21,7 +21,7 @@ floor: WCAG 2.2 AA (text 4.5:1, non-text UI 3:1); full keyboard operation; scree
 
 Contrast was recomputed with a Python script using WCAG 2.x relative luminance. The script parsed every `colors:` token in the DESIGN.md frontmatter. Alpha tokens were blended over the surface they actually sit on: box, card, menu, kbd, code surface, board column, group header, overdue tint, the overdue card (danger mixed in at 7% light and 10% dark), the pending stripe, the chip and active washes, the hero card, the Mist room with its glow, the phone surface and the login surfaces. The script checked **505 pairs**: light, Nucleus Dark, and presets N1–N6, each preset with both its mock ramp from `dark-themes-v2.html` and the neutral Nucleus Dark ramp. **80 pairs fail.** Pairs that never occur in the spine or the mocks are left out of the findings below.
 
-Script: `/private/tmp/claude-502/-Users-vkarade-work-nucleus-claude/7552f3ca-2f91-4f3f-9ad1-6012b1fca72b/scratchpad/contrast.py` (run `python3 contrast.py all` for every pair). The fix values below were found by keeping each token's hue and changing only its lightness until it passes.
+Script: `scratchpad/contrast.py` (run `python3 contrast.py all` for every pair). The fix values below were found by keeping each token's hue and changing only its lightness until it passes.
 
 The mocks were checked from their extracted CSS and markup:
 

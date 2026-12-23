@@ -40,6 +40,7 @@ lint: web/node_modules/.package-lock.json
 	$(GO) vet ./...
 	@out=$$(gofmt -l cmd internal tools); if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
 	$(GO) run ./tools/dev sync-skills --check
+	$(GO) run ./tools/dev private-details
 	cd web && npx oxlint --deny-warnings
 	cd web && npx stylelint "src/**/*.css"
 	cd web && $(NPM) run typecheck

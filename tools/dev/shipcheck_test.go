@@ -16,14 +16,14 @@ import (
 // prints its failures in full. Which gates ship reuses is in passes_test.go.
 
 func TestCheckCommitMessage(t *testing.T) {
-	good := "AIO-1, AIO-2: short summary\n\nWhat changed.\n\nClaude:TowerHP"
+	good := "AIO-1, AIO-2: short summary\n\nWhat changed.\n\nClaude:windows-devbox"
 	if err := checkCommitMessage(good); err != nil {
 		t.Errorf("good message: %v", err)
 	}
 	for name, msg := range map[string]string{
 		"empty":          "  \n",
-		"no keys":        "short summary\n\nClaude:TowerHP",
-		"keys, no colon": "AIO-1 short summary\n\nClaude:TowerHP",
+		"no keys":        "short summary\n\nClaude:windows-devbox",
+		"keys, no colon": "AIO-1 short summary\n\nClaude:windows-devbox",
 		"no attribution": "AIO-1: short summary\n\nWhat changed.",
 		"co-author":      "AIO-1: short summary\n\nCo-Authored-By: Claude <x@y.z>",
 		"with an at":     "AIO-1: short summary\n\nClaude:@x",
@@ -195,7 +195,7 @@ func shipRepo(t *testing.T) (repo, origin, other string) {
 }
 
 func TestShipCommitsAndWaitsForCI(t *testing.T) {
-	msg := "AIO-9: ship it\n\nBody.\n\nClaude:TowerHP"
+	msg := "AIO-9: ship it\n\nBody.\n\nClaude:windows-devbox"
 	ciGreen := func(sha string) (int64, error) { return 42, nil }
 
 	t.Run("green", func(t *testing.T) {
@@ -209,7 +209,7 @@ func TestShipCommitsAndWaitsForCI(t *testing.T) {
 		if want := "shipped " + short + " on main, CI green (run 42)\n"; !strings.HasSuffix(out.String(), want) {
 			t.Errorf("output:\n%s\nwant suffix %q", out.String(), want)
 		}
-		if got := git(t, "", "--git-dir", origin, "log", "-1", "--format=%B"); !strings.HasPrefix(got, "AIO-9: ship it") || !strings.HasSuffix(got, "Claude:TowerHP") {
+		if got := git(t, "", "--git-dir", origin, "log", "-1", "--format=%B"); !strings.HasPrefix(got, "AIO-9: ship it") || !strings.HasSuffix(got, "Claude:windows-devbox") {
 			t.Errorf("pushed message = %q", got)
 		}
 	})
@@ -364,7 +364,7 @@ func TestWaitForCI(t *testing.T) {
 func TestShipCIWaitErrorSaysPushed(t *testing.T) {
 	repo, _, _ := shipRepo(t)
 	writeFile(t, filepath.Join(repo, "b.txt"), "new\n")
-	err := ship(repo, shipOptions{message: "AIO-9: x\n\nClaude:TowerHP", ci: func(string) (int64, error) { return 0, errors.New("run 7 still in_progress after 45m0s") }},
+	err := ship(repo, shipOptions{message: "AIO-9: x\n\nClaude:windows-devbox", ci: func(string) (int64, error) { return 0, errors.New("run 7 still in_progress after 45m0s") }},
 		func() error { return nil }, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "pushed, but CI could not be waited for") || errors.Is(err, errCIFailed) || errors.Is(err, errStopped) {
 		t.Errorf("err = %v", err)

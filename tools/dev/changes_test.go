@@ -72,11 +72,11 @@ func TestNarrowTasks(t *testing.T) {
 		return got
 	}
 	docs := labels(narrowTasks(tasks, []string{"docs"}))
-	if len(docs) != 1 || !slices.Equal(docs["lint"], []string{"dev sync-skills --check"}) {
+	if len(docs) != 1 || !slices.Equal(docs["lint"], []string{"dev sync-skills --check", "dev private-details"}) {
 		t.Errorf("docs tasks = %v", docs)
 	}
 	dev := labels(narrowTasks(tasks, []string{"go", "docs"}))
-	if len(dev["lint"]) != 4 || !slices.Equal(dev["unit"], []string{"go test -json ./..."}) {
+	if len(dev["lint"]) != 5 || !slices.Equal(dev["unit"], []string{"go test -json ./..."}) {
 		t.Errorf("dev tool tasks = %v", dev)
 	}
 	for _, list := range dev {
@@ -164,7 +164,7 @@ func TestPlanCheck(t *testing.T) {
 
 	var out bytes.Buffer
 	p, err := planCheck(repo, planOptions{}, &out)
-	if err != nil || !slices.Equal(p.gates, []string{"lint"}) || len(p.tasks["lint"]) != 1 ||
+	if err != nil || !slices.Equal(p.gates, []string{"lint"}) || len(p.tasks["lint"]) != 2 ||
 		!strings.HasPrefix(out.String(), "gates: lint (docs tasks) - only docs changed;") {
 		t.Errorf("docs: %v, %d tasks, %v, %q", p.gates, len(p.tasks["lint"]), err, out.String())
 	}

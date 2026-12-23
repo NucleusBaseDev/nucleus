@@ -607,7 +607,7 @@ Once the site checks out, remove both with `sudo rm -rf /var/lib/nucleus.old /tm
 
 | Command | Runs |
 |---|---|
-| `make lint` | `go mod tidy -diff`, `go vet`, gofmt, oxlint, stylelint, TypeScript |
+| `make lint` | `go mod tidy -diff`, `go vet`, gofmt, the skills sync check, the [private-details check](#dev-tool), oxlint, stylelint, TypeScript |
 | `make test` | Go tests (including the architecture conformance test) and vitest |
 | `make build` | web build, then a static `CGO_ENABLED=0` binary |
 | `make e2e` | Playwright against the binary from `make build`, in `desktop`, `phone-touch`, `firefox` and `webkit` projects (`E2E_PROJECTS="firefox" E2E_BROWSERS=firefox` picks some; CI runs one engine per job) |
@@ -680,7 +680,7 @@ hash of the files that gate reads plus the platform, Go and Node versions:
 
 - A pass is reused while that key is the same and what ran covers what is
   needed: a run of some specs never stands for the whole suite, nor Go lint
-  for the web's. Docs are read by no gate (skills and roles by lint), dev tool
+  for the web's. Docs are in no gate's key (skills and roles are in lint's; the private-details check always runs), dev tool
   files that don't run gates only by lint and unit, a spec's content not by
   unit. Any path without a rule counts for every gate. A result is recorded
   only when none of the gate's files changed while it ran (for e2e: since the
@@ -707,7 +707,7 @@ succeeds; any doubt, a manual run or a rerun of the whole run tests in full.
 
 | Command | Does |
 |---|---|
-| `dev check [--all] [--only …] [--skip …] [--no-wait]` | The gates the change against `origin/main` needs, in order (lint, unit, build, e2e): only the skills and roles sync check for docs (`*.md` outside the code, `.agents/`, `.claude/`, `.codex/`), Go lint and `go test` for the dev tool (not its gate-running files), and every gate for anything else, with fewer specs for a change inside one area; every gate in full when CI on `origin/main` didn't succeed or the branch is behind it (it fetches first, and a failed fetch counts as behind). Gates that already passed on this code are reused (above); when all did, it runs nothing. The first line says what runs, what is reused and why. `--all` runs every gate in full and reuses nothing; `--only` runs the gates it names in full, also when they passed; `--skip` leaves gates out. A pass is one line, `check: ok (gates: …)` (counts with `-v`); a failing gate lists its failures and prints the first in full (capped; `dev log` has the rest); a test that passes on retry is a warning, and its failed attempt's error, trace and screenshots are kept for 14 days (at most 50 sets) under `nucleus/flaky/` in the user cache folder, or `NUCLEUS_FLAKY_DIR`. The build gate reuses an intact app build from `dev shots` or an earlier check for the same tracked and untracked tree and prints `reusing build from <time>` |
+| `dev check [--all] [--only …] [--skip …] [--no-wait]` | The gates the change against `origin/main` needs, in order (lint, unit, build, e2e): only the skills and roles sync check and the private-details check for docs (`*.md` outside the code, `.agents/`, `.claude/`, `.codex/`), Go lint and `go test` for the dev tool (not its gate-running files), and every gate for anything else, with fewer specs for a change inside one area; every gate in full when CI on `origin/main` didn't succeed or the branch is behind it (it fetches first, and a failed fetch counts as behind). Gates that already passed on this code are reused (above); when all did, it runs nothing. The first line says what runs, what is reused and why. `--all` runs every gate in full and reuses nothing; `--only` runs the gates it names in full, also when they passed; `--skip` leaves gates out. A pass is one line, `check: ok (gates: …)` (counts with `-v`); a failing gate lists its failures and prints the first in full (capped; `dev log` has the rest); a test that passes on retry is a warning, and its failed attempt's error, trace and screenshots are kept for 14 days (at most 50 sets) under `nucleus/flaky/` in the user cache folder, or `NUCLEUS_FLAKY_DIR`. The build gate reuses an intact app build from `dev shots` or an earlier check for the same tracked and untracked tree and prints `reusing build from <time>` |
 | `dev e2e [spec[:line]] [--project …] [--repeat N] [--failed] [--no-wait]` | Some browser tests, with the same summary. It first builds the app when the binary is missing or older than the app's code (`bin/nucleus is missing or may be older than the code: bringing it up to date`); a change to only specs, docs or the dev tool keeps the binary. The build replaces `bin/nucleus` in place, so don't edit app code and start a second run while one is going; use another worktree. Each run picks a free port (set `NUCLEUS_E2E_PORT` to choose one) and its own output folder. `--failed` uses the previous run's saved test selection in this checkout. With neither a spec nor `--failed` it is a full run and waits for the e2e lock (`--no-wait`: exit 3) |
 | `dev e2e --at <ref> [--project …] [--repeat N] spec[:line] …` | The same specs against another commit (`main`, `origin/main`, a sha, `HEAD~1`; an `origin/` ref is fetched first), to see whether a failure was there before the batch. It checks the commit out into a temporary worktree under `nucleus/e2e-at/trees/` in the user cache folder, installs the web dependencies and builds the app there (reusing a web build kept for that commit), and runs Playwright with its own port and output folder, so it runs beside your own checkout and never touches its build or `test-results/`; two `--at` runs at once don't collide, and `dev parallel` doesn't count the worktree as another agent's. The summary is labelled `e2e at <ref> <sha>: ok` (or the failures). The worktree is removed after a pass, a failure or Ctrl-C (a killed run's is removed by the next one); the gate log is kept under `nucleus/e2e-at/logs/` (the last 10) for `dev log e2e --at`. With no spec, or with `--failed`, it refuses (exit 2): whole-suite runs belong to `dev check` |
 | `dev log <gate\|shots> [--failure N] [--at]` | The last run's failures of a gate or of `dev shots`, or one in full (a Go package that didn't build shows the build error), then its flaky tests with their kept evidence; `--at` reads the last `dev e2e --at` run's instead |
@@ -728,6 +728,7 @@ succeeds; any doubt, a manual run or a rerun of the whole run tests in full.
 | `dev release-notes <from>..<to>` | The issue keys the commit subjects in a range start with, in the BEN, FEN and AIO projects |
 | `dev changes --base <ref> [--reuse]` | Which gates the commits since `<ref>` need (`docs`, `devtool` or `all`); CI runs e2e only for `all`. With `--reuse`, in CI on `main`, also whether the pull request's run tested this exact code |
 | `dev sync-skills [--check]` | Copy Nucleus skills and roles to client folders and apply `.agents/skills-on.txt`. Claude Code uses `.claude/settings.json` and local `.claude/settings.local.json`. Codex uses the generated template and project settings described below. `make lint` checks the committed copies, roles and settings. |
+| `dev private-details` | Fail on private details in the tracked and new files, as this repository is public: home paths with a real user name (`/home/me` and a few other sample names are fine), and the values of `NUCLEUS_DOMAIN`, the host in `NUCLEUS_SSH`, the key file's name and `NUCLEUS_BACKUP_DIR` when they are set locally (see below). It prints the file, line and kind, never the text. CI has no production values, so only a local run catches those. Part of lint; `dev check` and `dev ship` also run it when lint isn't among the gates to run |
 | `dev skill-page nucleus-<skill>` | Print a complete Markdown HTML block for a step-by-step KB page from the skill and role files. Replace the existing block with stdout, then update the Links table. The run page also embeds the fix workflow. |
 | `dev whoami --agent claude\|codex` | The agent's attribution line (`Claude:<machine>`) and claim text |
 
@@ -910,3 +911,14 @@ v0 is a single-user (root) vertical slice of the knowledge base and issues:
 11. MCP tools for pages and issues
 12. HTTPS and VM deploy
 13. Backup and restore commands
+
+## Contributing
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for setup, checks and pull requests,
+and [`SECURITY.md`](SECURITY.md) to report a vulnerability privately.
+
+## Licence
+
+Copyright 2026 The Nucleus Authors. Nucleus is licensed under the
+[Apache License, Version 2.0](LICENSE). Third-party material in this repository
+keeps its own licence: see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

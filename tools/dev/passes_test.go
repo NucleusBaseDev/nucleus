@@ -22,6 +22,7 @@ func checkRepo(t *testing.T) string {
 	t.Setenv("NUCLEUS_PASSES_DIR", t.TempDir())
 	t.Setenv("NUCLEUS_GATES_DIR", t.TempDir())
 	t.Setenv("NUCLEUS_WEB_CACHE_DIR", t.TempDir())
+	t.Setenv("NUCLEUS_DEV_CONFIG", filepath.Join(t.TempDir(), "none.env"))
 	old := toolchain
 	toolchain = func(string) (string, error) { return "test", nil }
 	t.Cleanup(func() { toolchain = old })
@@ -505,7 +506,7 @@ func TestShipReusesPasses(t *testing.T) {
 
 	var out bytes.Buffer
 	var plan checkPlan
-	err := ship(repo, shipOptions{message: "AIO-1: work\n\nClaude:TowerHP"}, func() error {
+	err := ship(repo, shipOptions{message: "AIO-1: work\n\nClaude:windows-devbox"}, func() error {
 		var err error
 		if plan, err = planCheck(repo, planOptions{}, &out); err != nil {
 			return err

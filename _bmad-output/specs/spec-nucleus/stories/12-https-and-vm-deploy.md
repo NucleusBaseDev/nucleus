@@ -85,9 +85,9 @@ context:
 - [x] VM -- create the user and directories, open firewalld, install the unit and binary, add the swap file, start the service, confirm `/healthz` locally on the VM and that :80 and :443 listen. Record in Implementation Notes what the owner must still change.
 
 **Acceptance Criteria:**
-- Given the owner has switched DNS to the VM and opened ports 80 and 443, when `https://nucleus.blackcrow.space` is opened, then it serves the app with a valid Let's Encrypt certificate and the setup screen (manual check, recorded in Implementation Notes).
+- Given the owner has switched DNS to the VM and opened ports 80 and 443, when `https://nucleus.example.com` is opened, then it serves the app with a valid Let's Encrypt certificate and the setup screen (manual check, recorded in Implementation Notes).
 - Given the service is running, when the VM reboots, then Nucleus starts again by itself and keeps its data and certificate.
-- Given Claude Code with a token, when it connects to `https://nucleus.blackcrow.space/mcp`, then `org_list` works (manual check, once root is set up).
+- Given Claude Code with a token, when it connects to `https://nucleus.example.com/mcp`, then `org_list` works (manual check, once root is set up).
 
 ## Design Notes
 
@@ -113,9 +113,9 @@ context:
 - **e2e:** `web/e2e/test.ts` is the `test` every spec now uses. An auto fixture fails a test on any `securitypolicyviolation` event or CSP console error. A throwaway probe confirmed it catches an injected `<style>`.
 - **Tests:** a cached self-signed certificate in `data/certs/` in autocert's format, plus an ACME directory stub that counts calls, cover TLS serving (TLS 1.2+, HSTS), TLS 1.1 refusal, SNI refusal (no ACME call, nothing cached), the 308 redirect (path and query kept, configured domain even for another Host), the ACME challenge path (404, not redirected), and reuse of the cached certificate. `api_test` covers the `Secure` cookie and HSTS over TLS.
 - **Verification:** `make lint`, `make test`, `make build`, `make e2e` (176 passed, desktop and phone-touch) all clean.
-- **VM (2026-11-28):** deployed with `deploy/deploy.sh`, then run a second time to confirm it is idempotent. Service active and enabled, runs as `nucleus` with `CAP_NET_BIND_SERVICE` only, MemoryMax 800M, GOMEMLIMIT 600MiB, RSS about 58 MB. :80 and :443 are owned by nucleus, the 1 GB swap is active and in fstab, and firewalld has http and https. On the VM, `curl http://127.0.0.1/healthz` returns 308. From outside: Let's Encrypt certificate (issuer YE1) for `nucleus.blackcrow.space`, HTTP redirects with 308, the app serves the setup screen (`setupRequired: true`), another SNI is refused, and TLS 1.1 is refused. After a service restart and a full VM reboot, the service came back by itself and reused the cached certificate (file unchanged).
-- **Still for the owner:** claim root with the token from `sudo journalctl -u nucleus | grep NUCLEUS_SETUP_TOKEN | tail -1` (each restart before setup prints a new one). Then make a token and check `org_list` from Claude Code at `https://nucleus.blackcrow.space/mcp`. Until root is set up, `/mcp` answers 503 `unavailable` (setup gate), not 401. The deployed build is stamped `34522eb-dirty` (uncommitted tree), so redeploy after the commit for a clean version.
-- **Owner checks (2026-11-28):** the owner claimed root on `https://nucleus.blackcrow.space` and confirmed `/mcp` with an access token from Claude Code, closing the two manual acceptance criteria.
+- **VM (2026-11-28):** deployed with `deploy/deploy.sh`, then run a second time to confirm it is idempotent. Service active and enabled, runs as `nucleus` with `CAP_NET_BIND_SERVICE` only, MemoryMax 800M, GOMEMLIMIT 600MiB, RSS about 58 MB. :80 and :443 are owned by nucleus, the 1 GB swap is active and in fstab, and firewalld has http and https. On the VM, `curl http://127.0.0.1/healthz` returns 308. From outside: Let's Encrypt certificate (issuer YE1) for `nucleus.example.com`, HTTP redirects with 308, the app serves the setup screen (`setupRequired: true`), another SNI is refused, and TLS 1.1 is refused. After a service restart and a full VM reboot, the service came back by itself and reused the cached certificate (file unchanged).
+- **Still for the owner:** claim root with the token from `sudo journalctl -u nucleus | grep NUCLEUS_SETUP_TOKEN | tail -1` (each restart before setup prints a new one). Then make a token and check `org_list` from Claude Code at `https://nucleus.example.com/mcp`. Until root is set up, `/mcp` answers 503 `unavailable` (setup gate), not 401. The deployed build is stamped `34522eb-dirty` (uncommitted tree), so redeploy after the commit for a clean version.
+- **Owner checks (2026-11-28):** the owner claimed root on `https://nucleus.example.com` and confirmed `/mcp` with an access token from Claude Code, closing the two manual acceptance criteria.
 
 ## Spec Change Log
 

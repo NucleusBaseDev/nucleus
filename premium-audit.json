@@ -1,7 +1,7 @@
 {
   "findings": [],
   "mode": "strict",
-  "projectRoot": "/Users/vkarade/work/nucleus-claude",
+  "projectRoot": ".",
   "schemaVersion": 1,
   "summary": {
     "errors": 0,

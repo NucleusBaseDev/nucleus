@@ -153,6 +153,7 @@ func gateTasks(goos string, out io.Writer) map[string][]task {
 			command("", "go", "vet", "./...").problems("go vet").in("go"),
 			{label: "gofmt -l cmd internal tools", run: gofmtClean, area: "go"},
 			{label: "dev sync-skills --check", run: func(root string, w io.Writer) error { return syncSkills(root, true, w) }, area: "docs"},
+			{label: "dev private-details", run: privateDetails, area: "docs"},
 			command("web", "npx", "oxlint", "--deny-warnings", "--format=unix").problems("oxlint").in("web"),
 			command("web", "npx", "stylelint", "--formatter=unix", "src/**/*.css").problems("stylelint").in("web"),
 			command("web", "npx", "tsc", "--noEmit", "--pretty", "false", "-p", "tsconfig.app.json").problems("typecheck").in("web"),
@@ -544,6 +545,13 @@ func passTime(at, now time.Time) string {
 // runPlan runs the plan's gates and records each result as it ends, so a
 // later dev check or dev ship doesn't repeat what passed.
 func runPlan(root string, p checkPlan, o checkOptions, out io.Writer) error {
+	// Lint covers this, but its pass can be reused after a docs edit, and the
+	// local production values aren't in its key.
+	if !slices.Contains(p.gates, "lint") {
+		if err := privateDetails(root, out); err != nil {
+			return err
+		}
+	}
 	if len(p.gates) == 0 {
 		fmt.Fprintln(out, "check: ok (nothing to run; dev check --all runs every gate)")
 		return nil
