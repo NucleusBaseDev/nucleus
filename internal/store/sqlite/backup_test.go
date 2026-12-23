@@ -807,3 +807,134 @@ func TestBackupOverlapsRestore(t *testing.T) {
 		t.Fatalf("backup left %q", got)
 	}
 }
+
+// Active and trashed organizations keep their referenced attachments through
+// a backup and a restore, wherever their files are; a missing or corrupt blob
+// of either fails the backup and names the file (BEN-73, AD-2, AD-21).
+func TestBackupAttachmentsOfActiveAndTrashedOrgs(t *testing.T) {
+	te := newTrashEnv(t)
+	e := &backupEnv{t: t, dir: te.m.Dir(), m: te.m, d: te.d, root: te.root}
+	type attached struct {
+		fixtureOrg
+		file files.Info
+		sha  string
+	}
+	add := func(name string) attached {
+		o := e.createOrg(name)
+		page := uuid.NewV7().String()
+		e.must(kb.CmdCreatePage, map[string]any{"orgId": o.id, "pageId": page, "folderId": o.home, "name": "Spec"})
+		info, sha := e.upload(o.id, page, name+".bin", name+" bytes")
+		return attached{o, info, sha}
+	}
+	active, trashed, moved := add("Active"), add("Trashed"), add("Moved")
+	e.must(org.CmdTrashOrg, map[string]any{"orgId": trashed.id})
+	// Trashed in the registry, but its file has not moved yet.
+	inst, err := e.m.acquire(t.Context(), pipeline.InstanceFile(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = inst.writer.Exec(`UPDATE org_registry SET status = 'trashed' WHERE org_id = ?`, moved.id)
+	e.m.release(inst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filesDir := func(root string, o attached, status string) string {
+		return filepath.Join(filepath.Dir(OrgFilePath(root, o.id, status)), o.id, "files")
+	}
+	live := map[string]string{
+		active.id:  filesDir(e.dir, active, "active"),
+		trashed.id: filesDir(e.dir, trashed, "trashed"),
+		moved.id:   filesDir(e.dir, moved, "active"),
+	}
+	stray := strings.Repeat("a", 64)
+	for _, dir := range live {
+		if err := os.WriteFile(filepath.Join(dir, stray), []byte("unreferenced"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	set := mustBackup(t, e.dir, t.TempDir())
+	man, err := ReadManifest(set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, want []string
+	for _, f := range man.Files {
+		if strings.HasPrefix(f.Path, "orgs/") {
+			got = append(got, f.Path)
+		}
+	}
+	for _, o := range []attached{active, trashed, moved} {
+		want = append(want, "orgs/"+o.id+".db", "orgs/"+o.id+"/files/"+o.sha)
+	}
+	sort.Strings(want)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("set files = %q\nwant %q", got, want)
+	}
+
+	dst := t.TempDir()
+	if err := Restore(t.Context(), set, dst); err != nil {
+		t.Fatal(err)
+	}
+	m2, err := Open(t.Context(), dst, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m2.Close()
+	if _, err := m2.ReconcileTrash(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		o      attached
+		status string
+		body   string
+	}{{active, "active", "Active bytes"}, {trashed, "trashed", "Trashed bytes"}, {moved, "trashed", "Moved bytes"}} {
+		if _, err := os.Stat(OrgFilePath(dst, c.o.id, c.status)); err != nil {
+			t.Errorf("restored %s org file: %v", c.status, err)
+		}
+		if b, err := os.ReadFile(filepath.Join(filesDir(dst, c.o, c.status), c.o.sha)); err != nil || string(b) != c.body {
+			t.Errorf("restored %s org attachment = %q, %v", c.status, b, err)
+		}
+	}
+	// The trashed organization comes back whole.
+	d2 := pipeline.New(m2, pipeline.Hooks{Auditor: AuditHook{}, Versions: history.Versions{}, Committed: pipeline.Committers{NewTrashFiles(m2, nil)}}, nil)
+	e2 := &backupEnv{t: t, dir: dst, m: m2, d: d2, root: e.root}
+	e2.must(org.CmdRestoreOrg, map[string]any{"orgId": trashed.id})
+	if b, err := os.ReadFile(filepath.Join(filesDir(dst, trashed, "active"), trashed.sha)); err != nil || string(b) != "Trashed bytes" {
+		t.Errorf("attachment after restoring the org from the trash = %q, %v", b, err)
+	}
+	if n := count(t, m2, pipeline.OrgFile(trashed.id), `SELECT count(*) FROM file`); n != 1 {
+		t.Errorf("file rows after restoring the org = %d", n)
+	}
+
+	for _, o := range []attached{active, trashed} {
+		blob := filepath.Join(live[o.id], o.sha)
+		good, err := os.ReadFile(blob)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fails := func(reason string) {
+			t.Helper()
+			out := t.TempDir()
+			_, err := Backup(t.Context(), e.dir, out, "v-test", time.Now())
+			if err == nil || !strings.Contains(err.Error(), o.id) || !strings.Contains(err.Error(), o.file.ID) || !strings.Contains(err.Error(), reason) {
+				t.Errorf("backup: %v; want it to name the org, the file and %q", err, reason)
+			}
+			if left := entriesOf(t, out); len(left) != 0 {
+				t.Errorf("a failed backup left %q", left)
+			}
+		}
+		if err := os.WriteFile(blob, []byte("corrupt"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		fails("content does not match its SHA-256")
+		if err := os.Remove(blob); err != nil {
+			t.Fatal(err)
+		}
+		fails("is missing")
+		if err := os.WriteFile(blob, good, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustBackup(t, e.dir, t.TempDir())
+}

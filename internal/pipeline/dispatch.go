@@ -133,7 +133,10 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 		firstSnapshot = &preparationSnapshot{}
 		probeCtx = context.WithValue(ctx, preparationSnapshotKey{}, firstSnapshot)
 	}
-	result, replay, err := d.dispatchOnce(probeCtx, env, e, cmd, file, target, commandID, hash, ephemeral, probe)
+	// Work done outside the writer leaves time for a role to be revoked, so
+	// the transaction that follows it reads the actor's roles again (AD-4).
+	_, precomputed := cmd.(Precomputer)
+	result, replay, err := d.dispatchOnce(probeCtx, env, e, cmd, file, target, commandID, hash, ephemeral, probe, precomputed && !probe)
 	if probe && err == errPreparationRequired {
 		// The probe rolled back before entering the parser. Re-decode the command
 		// to discard any transient handler state accumulated by the probe.
@@ -151,7 +154,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 			defer release()
 			capture := &preparationSnapshot{captureAllowed: true}
 			captureCtx := context.WithValue(ctx, preparationSnapshotKey{}, capture)
-			result, replay, err = d.dispatchOnce(captureCtx, env, e, cmd, file, target, commandID, hash, ephemeral, true)
+			result, replay, err = d.dispatchOnce(captureCtx, env, e, cmd, file, target, commandID, hash, ephemeral, true, true)
 			if err != errPreparationRequired {
 				if replay {
 					outcome = "replay"
@@ -180,7 +183,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 				defer release()
 			}
 		}
-		result, replay, err = d.dispatchOnce(ctx, env, e, cmd, file, target, commandID, hash, ephemeral, false)
+		result, replay, err = d.dispatchOnce(ctx, env, e, cmd, file, target, commandID, hash, ephemeral, false, true)
 	}
 	if replay {
 		outcome = "replay"
@@ -205,7 +208,8 @@ func decodePrecomputed(e *entry, payload json.RawMessage, actor access.Actor) (C
 // dispatchOnce runs a whole transaction. A probe executes normal checks until
 // the domain reaches Markdown conversion, or commits normally if no parse is
 // needed. Its rollback errors are propagated and never followed by preparation.
-func (d *Dispatcher) dispatchOnce(ctx context.Context, env Envelope, e *entry, cmd Command, file FileRef, target access.Target, commandID, hash string, ephemeral, probe bool) (result json.RawMessage, replay bool, err error) {
+// refresh re-reads the actor's roles once the transaction holds the writer.
+func (d *Dispatcher) dispatchOnce(ctx context.Context, env Envelope, e *entry, cmd Command, file FileRef, target access.Target, commandID, hash string, ephemeral, probe, refresh bool) (result json.RawMessage, replay bool, err error) {
 	if probe {
 		ctx = context.WithValue(ctx, preparationProbeKey{}, true)
 		if _, ok := cmd.(SnapshotPreparable); ok {
@@ -224,6 +228,12 @@ func (d *Dispatcher) dispatchOnce(ctx context.Context, env Envelope, e *entry, c
 			}
 		}
 	}()
+
+	if refresh && d.hooks.Actors != nil && !env.Actor.IsAnonymous() {
+		if env.Actor, err = d.hooks.Actors.ActorFor(ctx, env.Actor.UserID, env.Actor.Kind, env.Actor.Client); err != nil {
+			return nil, false, err
+		}
+	}
 
 	// Idempotency lookup (both tables).
 	var stored StoredResult

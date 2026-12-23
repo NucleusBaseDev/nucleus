@@ -45,6 +45,10 @@ import (
 // session and MCP as the user's access token, so an agent never does more
 // than its user. An operation with no entry in the tables below fails the
 // test, so a new command, read or tool must declare what it expects.
+//
+// Two more actors cover AD-26's edge cases (BEN-48): an Admin of another
+// organization only, and a workspace Read-only who is Editor on its KB. A
+// second round runs every KB operation as every actor with the KB off.
 
 // level is what an operation acts on, for the expectation model.
 type level int
@@ -68,8 +72,9 @@ const (
 type actor struct {
 	name     string
 	root     bool
-	grant    string // "org", "workspace", "project", "kb" or ""
+	grant    string // "org", "workspace", "project", "kb", "foreign" (another organization) or ""
 	role     access.Role
+	kbRole   access.Role // a second grant, on the KB
 	userID   string
 	username string
 	password string
@@ -91,7 +96,7 @@ func (a *actor) roleOn(l level) access.Role {
 	}
 	switch l {
 	case onOrgVisible, onWorkspaceVisible:
-		if a.grant != "" {
+		if a.inside() {
 			return access.RoleReadOnly
 		}
 		return access.RoleNone
@@ -109,11 +114,19 @@ func (a *actor) roleOn(l level) access.Role {
 	case onInstance:
 		return access.RoleNone
 	}
+	role := access.RoleNone
 	if slices.Contains(covers[l], a.grant) {
-		return a.role
+		role = a.role
 	}
-	return access.RoleNone
+	if l == onKB {
+		role = max(role, a.kbRole)
+	}
+	return role
 }
+
+// inside reports whether the actor holds any role in the fixture's
+// organization.
+func (a *actor) inside() bool { return a.grant != "" && a.grant != "foreign" }
 
 // visible is the model of AD-4 visibility: a container is known to whoever
 // holds a role on it or on anything inside it. A refusal there is
@@ -124,7 +137,7 @@ func (a *actor) visible(l level) bool {
 	}
 	switch l {
 	case onOrg, onWorkspace:
-		return a.grant != ""
+		return a.inside()
 	}
 	return false
 }
@@ -267,11 +280,12 @@ func newFixture(t *testing.T) *fixture {
 	}
 	t.Cleanup(func() { _ = m.Close() })
 	log := slog.New(slog.DiscardHandler)
+	st := sqlite.NewOrgStore(m)
 	d := pipeline.New(m, pipeline.Hooks{
+		Actors:  org.NewReader(st),
 		Guards:  []pipeline.Guard{kb.NonAIGuard{}},
 		Auditor: sqlite.AuditHook{}, Versions: history.Versions{}, Activity: history.Activity{},
 	}, log)
-	st := sqlite.NewOrgStore(m)
 	if _, err := org.PrepareRoot(context.Background(), d, st, rootPassword, log); err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +349,9 @@ func newFixture(t *testing.T) *fixture {
 	return f
 }
 
-// actors makes root, a user with no role, and one user per role per level.
+// actors makes root, a user with no role, one user per role per level, an
+// Admin of another organization, and an Editor on the KB of a workspace they
+// only read.
 func (f *fixture) actors() []*actor {
 	f.t.Helper()
 	out := []*actor{{name: "root", root: true, userID: org.RootUserID, username: "root", password: rootPassword}, {name: "no role"}}
@@ -344,6 +360,10 @@ func (f *fixture) actors() []*actor {
 			out = append(out, &actor{name: g + " " + r.String(), grant: g, role: r})
 		}
 	}
+	out = append(out,
+		&actor{name: "admin of another org", grant: "foreign", role: access.RoleAdmin},
+		&actor{name: "workspace read_only, kb editor", grant: "workspace", role: access.RoleReadOnly, kbRole: access.RoleEditor})
+	foreignOrg := f.trashedOrg(false)
 	for i, a := range out {
 		if !a.root {
 			a.userID, a.username, a.password = uuid.NewV7().String(), fmt.Sprintf("m%d", i), matrixPassword
@@ -351,7 +371,14 @@ func (f *fixture) actors() []*actor {
 		}
 		if a.grant != "" {
 			id := map[string]string{"org": f.org, "workspace": f.ws, "project": f.project, "kb": f.kbID}[a.grant]
-			f.root(org.CmdGrantRole, map[string]any{"orgId": f.org, "userId": a.userID, "resourceKind": a.grant, "resourceId": id, "role": a.role.String()})
+			grant := map[string]any{"orgId": f.org, "userId": a.userID, "resourceKind": a.grant, "resourceId": id, "role": a.role.String()}
+			if a.grant == "foreign" {
+				grant["orgId"], grant["resourceKind"], grant["resourceId"] = foreignOrg, "org", foreignOrg
+			}
+			f.root(org.CmdGrantRole, grant)
+		}
+		if a.kbRole != access.RoleNone {
+			f.root(org.CmdGrantRole, map[string]any{"orgId": f.org, "userId": a.userID, "resourceKind": "kb", "resourceId": f.kbID, "role": a.kbRole.String()})
 		}
 		f.signIn(a)
 		raw, hash, hint, err := org.NewTokenSecret()
@@ -463,6 +490,9 @@ type cmdCase struct {
 	// expect overrides the model where the handler narrows the role (a
 	// reset's scope).
 	expect func(a *actor) outcome
+	// offOK marks an operation on the KB that works while the KB is off: it
+	// manages access or trash, or removes a link, and reads no content.
+	offOK bool
 }
 
 // catalogEntry makes a fresh, unused status, type or label (as root) for a
@@ -606,7 +636,7 @@ func orgPayload(f *fixture, more map[string]any) map[string]any {
 func commandCases() map[string]cmdCase {
 	// Root trashed this page. Only a workspace admin can act on another
 	// user's deletion, even when the caller administers the KB.
-	workspaceTrash := cmdCase{on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+	workspaceTrash := cmdCase{on: onKB, offOK: true, p: func(f *fixture, _ *actor) map[string]any {
 		p := orgPayload(f, map[string]any{"itemKind": "page", "itemId": f.newPage()})
 		var t history.Trashed
 		_ = json.Unmarshal(f.root(history.CmdTrashItem, p), &t)
@@ -709,7 +739,7 @@ func commandCases() map[string]cmdCase {
 		org.CmdGrantRole: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"userId": f.victim, "resourceKind": "project", "resourceId": f.project, "role": "read_only"})
 		}},
-		org.CmdRevokeRole: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+		org.CmdRevokeRole: {on: onKB, offOK: true, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"userId": f.victim, "resourceKind": "kb", "resourceId": f.kbID})
 		}},
 		issues.CmdCreateProject: {on: onWorkspace, p: func(f *fixture, _ *actor) map[string]any {
@@ -899,7 +929,7 @@ func commandCases() map[string]cmdCase {
 		links.CmdLinkIssuePage: {on: onPair, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"issueId": f.issue, "pageId": f.page2, "linkId": uuid.NewV7().String()})
 		}},
-		links.CmdUnlinkIssuePage: {on: onPair, p: func(f *fixture, _ *actor) map[string]any {
+		links.CmdUnlinkIssuePage: {on: onPair, offOK: true, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"issueId": f.issue, "pageId": f.page2})
 		}},
 
@@ -951,6 +981,7 @@ type readCase struct {
 	// min is the role the read needs; Read-only when unset.
 	min    access.Role
 	stream bool
+	offOK  bool // as cmdCase.offOK
 }
 
 func readCases() map[string]readCase {
@@ -974,7 +1005,7 @@ func readCases() map[string]readCase {
 		"/api/v1/audit":                                 {on: onInstance, path: o("/api/v1/audit")},
 		"/api/v1/orgs/{orgId}":                          {on: onOrgVisible, path: o("/api/v1/orgs/{orgId}")},
 		"/api/v1/orgs/{orgId}/access":                   {on: onOrgVisible, path: o("/api/v1/orgs/{orgId}/access")},
-		"/api/v1/orgs/{orgId}/members":                  {on: onKB, path: func(f *fixture) string { return "/api/v1/orgs/" + f.org + "/members?kind=kb&id=" + f.kbID }},
+		"/api/v1/orgs/{orgId}/members":                  {on: onKB, offOK: true, path: func(f *fixture) string { return "/api/v1/orgs/" + f.org + "/members?kind=kb&id=" + f.kbID }},
 		"/api/v1/o/{orgId}/w/{wsId}/tree":               {on: onKB, path: o("/api/v1/o/{orgId}/w/{wsId}/tree")},
 		"/api/v1/o/{orgId}/w/{wsId}/templates":          {on: onKB, path: o("/api/v1/o/{orgId}/w/{wsId}/templates")},
 		"/api/v1/o/{orgId}/pages/{pageId}":              {on: onKB, path: o("/api/v1/o/{orgId}/pages/{pageId}")},
@@ -1020,6 +1051,7 @@ type toolCase struct {
 	args    payloadFn
 	// expect overrides the model where the handler narrows the role.
 	expect func(a *actor) outcome
+	offOK  bool // as cmdCase.offOK
 }
 
 func toolCases() map[string]toolCase {
@@ -1184,7 +1216,7 @@ func toolCases() map[string]toolCase {
 		"issue_link_page": {on: onPair, command: links.CmdLinkIssuePage, args: func(f *fixture, _ *actor) map[string]any {
 			return k(f, map[string]any{"key": f.issueKey, "pageId": f.page2})
 		}},
-		"issue_unlink_page": {on: onPair, command: links.CmdUnlinkIssuePage, args: func(f *fixture, _ *actor) map[string]any {
+		"issue_unlink_page": {on: onPair, offOK: true, command: links.CmdUnlinkIssuePage, args: func(f *fixture, _ *actor) map[string]any {
 			return k(f, map[string]any{"key": f.issueKey, "pageId": f.page2})
 		}},
 		"issue_set_parent": {on: onProject, command: issues.CmdSetParent, args: func(f *fixture, _ *actor) map[string]any {
@@ -1264,6 +1296,29 @@ func gotTool(res *sdk.CallToolResult) (outcome, string) {
 	return outcome(e.Code), e.Message
 }
 
+// withKB runs call with the workspace's KB switched off when off is set.
+func (f *fixture) withKB(off bool, call func()) {
+	f.t.Helper()
+	set := func(on bool) {
+		f.root(settings.CmdSet, map[string]any{"orgId": f.org, "level": "workspace", "scopeId": f.ws, "key": settings.KeyKBEnabled, "value": on})
+	}
+	if off {
+		set(false)
+		defer set(true)
+	}
+	call()
+}
+
+// kbOff is the outcome of an operation on KB content while the KB is off:
+// what the actor could do is not_found, for root too (AD-4), unless the entry
+// is offOK; what is refused anyway stays refused.
+func kbOff(want outcome, offOK bool) outcome {
+	if want == allowed && !offOK {
+		return notFound
+	}
+	return want
+}
+
 func (f *fixture) check(t *testing.T, what string, a *actor, want, got outcome, msg string) {
 	t.Helper()
 	switch {
@@ -1314,57 +1369,87 @@ func TestPermissionMatrix(t *testing.T) {
 		sort.Strings(out)
 		return out
 	}
-	for _, a := range actors {
-		for _, name := range names(cmds) {
-			c := cmds[name]
-			reg, ok := pipeline.Lookup(name)
-			if c.skip != "" || !ok {
-				continue
-			}
-			want := expect(a, c.on, reg.MinRole)
-			if c.expect != nil {
-				want = c.expect(a)
-			}
-			status, body := f.post(a, name, c.p(f, a))
-			got, msg := gotHTTP(status, body)
-			f.check(t, "POST "+name, a, want, got, msg)
+	usesKB := func(l level) bool { return l == onKB || l == onPair }
+	for _, off := range []bool{false, true} {
+		round := ""
+		if off {
+			round = " (KB off)"
 		}
-		for pattern, r := range reads {
-			path := r.path(f)
-			var status int
-			var body []byte
-			if r.stream {
-				status, body = f.getStream(a, path)
-			} else {
-				status, body = f.get(a, path)
+		for _, a := range actors {
+			for _, name := range names(cmds) {
+				c := cmds[name]
+				reg, ok := pipeline.Lookup(name)
+				if c.skip != "" || !ok || off && !usesKB(c.on) {
+					continue
+				}
+				want := expect(a, c.on, reg.MinRole)
+				if c.expect != nil {
+					want = c.expect(a)
+				}
+				if off {
+					want = kbOff(want, c.offOK)
+				}
+				payload := c.p(f, a)
+				f.withKB(off, func() {
+					status, body := f.post(a, name, payload)
+					got, msg := gotHTTP(status, body)
+					f.check(t, "POST "+name+round, a, want, got, msg)
+				})
 			}
-			got, msg := gotHTTP(status, body)
-			need := r.min
-			if need == access.RoleNone {
-				need = access.RoleReadOnly
+			for pattern, r := range reads {
+				if off && !usesKB(r.on) {
+					continue
+				}
+				path := r.path(f)
+				need := r.min
+				if need == access.RoleNone {
+					need = access.RoleReadOnly
+				}
+				want := expect(a, r.on, need)
+				if strings.HasSuffix(pattern, "{versionId}") && want == allowed {
+					want = notFound // a version that does not exist, once the item is readable
+				}
+				if off {
+					want = kbOff(want, r.offOK)
+				}
+				f.withKB(off, func() {
+					var status int
+					var body []byte
+					if r.stream {
+						status, body = f.getStream(a, path)
+					} else {
+						status, body = f.get(a, path)
+					}
+					got, msg := gotHTTP(status, body)
+					f.check(t, "GET "+pattern+round, a, want, got, msg)
+				})
 			}
-			want := expect(a, r.on, need)
-			if strings.HasSuffix(pattern, "{versionId}") && want == allowed {
-				want = notFound // a version that does not exist, once the item is readable
+			for name, c := range tools {
+				if off && !usesKB(c.on) {
+					continue
+				}
+				minRole := access.RoleReadOnly
+				if c.command != "" {
+					reg, _ := pipeline.Lookup(c.command)
+					minRole = reg.MinRole
+				}
+				want := expect(a, c.on, minRole)
+				if c.expect != nil {
+					want = c.expect(a)
+				}
+				if off {
+					want = kbOff(want, c.offOK)
+				}
+				args := c.args(f, a)
+				f.withKB(off, func() {
+					res, err := a.mcp.CallTool(context.Background(), &sdk.CallToolParams{Name: name, Arguments: args})
+					if err != nil {
+						t.Fatalf("%s as %s: %v", name, a.name, err)
+					}
+					got, msg := gotTool(res)
+					f.check(t, "tool "+name+round, a, want, got, msg)
+				})
 			}
-			f.check(t, "GET "+pattern, a, want, got, msg)
-		}
-		for name, c := range tools {
-			minRole := access.RoleReadOnly
-			if c.command != "" {
-				reg, _ := pipeline.Lookup(c.command)
-				minRole = reg.MinRole
-			}
-			res, err := a.mcp.CallTool(context.Background(), &sdk.CallToolParams{Name: name, Arguments: c.args(f, a)})
-			if err != nil {
-				t.Fatalf("%s as %s: %v", name, a.name, err)
-			}
-			got, msg := gotTool(res)
-			want := expect(a, c.on, minRole)
-			if c.expect != nil {
-				want = c.expect(a)
-			}
-			f.check(t, "tool "+name, a, want, got, msg)
 		}
 	}
 }

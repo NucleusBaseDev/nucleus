@@ -18,12 +18,9 @@ type pageTrash struct{}
 
 func (pageTrash) Stamp(ctx context.Context, tx pipeline.Tx, r pipeline.TrashRequest) (pipeline.Trashed, error) {
 	p := port(tx)
-	pg, ok, err := p.PageMeta(ctx, r.ID)
+	pg, err := livePage(ctx, p, r.ID)
 	if err != nil {
 		return pipeline.Trashed{}, err
-	}
-	if !ok {
-		return pipeline.Trashed{}, notFound(KindPage)
 	}
 	items, err := p.StampTrash(ctx, KindPage, r.ID, r.UnitID)
 	return pipeline.Trashed{Items: items, ParentID: pg.FolderID}, err
@@ -36,12 +33,9 @@ type folderTrash struct{}
 
 func (folderTrash) Stamp(ctx context.Context, tx pipeline.Tx, r pipeline.TrashRequest) (pipeline.Trashed, error) {
 	p := port(tx)
-	f, ok, err := p.Folder(ctx, r.ID)
+	f, err := liveFolder(ctx, p, r.ID)
 	if err != nil {
 		return pipeline.Trashed{}, err
-	}
-	if !ok {
-		return pipeline.Trashed{}, notFound(KindFolder)
 	}
 	if f.IsHome || f.ParentID == nil {
 		return pipeline.Trashed{}, invalid("home", "Home cannot be trashed")

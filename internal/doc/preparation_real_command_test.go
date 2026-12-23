@@ -36,7 +36,7 @@ func newRealEnv(t *testing.T) *realEnv {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() { cancel(); _ = m.Close() })
-	e := &realEnv{ctx: ctx, cancel: cancel, m: m, d: pipeline.New(m, pipeline.Hooks{Guards: []pipeline.Guard{kb.NonAIGuard{}}, Auditor: sqlite.AuditHook{}, Versions: history.Versions{}}, nil), org: uuid.NewV7().String(), project: uuid.NewV7().String(), page: uuid.NewV7().String(), issue: uuid.NewV7().String()}
+	e := &realEnv{ctx: ctx, cancel: cancel, m: m, d: pipeline.New(m, pipeline.Hooks{Actors: org.NewReader(sqlite.NewOrgStore(m)), Guards: []pipeline.Guard{kb.NonAIGuard{}}, Auditor: sqlite.AuditHook{}, Versions: history.Versions{}}, nil), org: uuid.NewV7().String(), project: uuid.NewV7().String(), page: uuid.NewV7().String(), issue: uuid.NewV7().String()}
 	raw, err := e.run(org.CmdCreateOrg, map[string]any{"orgId": e.org, "name": "Acme"}, "")
 	if err != nil {
 		t.Fatal(err)

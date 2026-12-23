@@ -11,6 +11,8 @@ var _ history.WorkspaceTrashPort = historySQL{}
 
 // Only unit roots are actionable. The same joins bind writes to the live
 // workspace and project of the requested root, even for old browser tabs.
+// Units trashed within one clock tick share created_at; rowid is the order
+// they were trashed in.
 const workspaceTrashQuery = `
 	WITH roots AS (
 		SELECT 'page' kind, p.page_id id, p.trash_unit_id unit, p.name, f.name location,
@@ -32,7 +34,7 @@ const workspaceTrashQuery = `
 	  FROM roots r JOIN trash_unit u ON u.trash_unit_id = r.unit AND u.root_id = r.id AND u.root_kind = r.kind
 	  JOIN workspace w ON w.workspace_id = ?2 AND w.trash_unit_id IS NULL
 	 WHERE u.org_id = ?1 AND (?3 = '' OR r.unit = ?3)
-	 ORDER BY u.created_at DESC, r.unit`
+	 ORDER BY u.created_at DESC, u.rowid DESC`
 
 func workspaceTrash(ctx context.Context, q Querier, orgID, wsID, unitID string) ([]history.TrashedItem, error) {
 	rows, err := q.QueryContext(ctx, workspaceTrashQuery, orgID, wsID, unitID)
