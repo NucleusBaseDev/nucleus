@@ -6,6 +6,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 const (
@@ -52,7 +53,7 @@ func (t TrashedItem) ownEditable(a access.Actor, orgID string) bool {
 // can recover their own deletions while they still have access to the item.
 func (r *Reader) WorkspaceTrash(ctx context.Context, a access.Actor, orgID, wsID string) ([]TrashedItem, error) {
 	target := access.Target{Kind: ItemWorkspace, ID: wsID, OrgID: orgID}
-	if !isUUIDv7(orgID) || !isUUIDv7(wsID) || !access.Visible(a, target) {
+	if !shared.IsUUIDv7(orgID) || !shared.IsUUIDv7(wsID) || !access.Visible(a, target) {
 		return nil, pipeline.Errorf(pipeline.CodeNotFound, "workspace not found")
 	}
 	live, err := r.store.WorkspaceLive(ctx, orgID, wsID)
@@ -88,8 +89,8 @@ type workspaceItemCmd struct {
 func (c *workspaceItemCmd) UserOnly() {}
 
 func (c *workspaceItemCmd) unit(ctx context.Context, p WorkspaceTrashPort, a access.Actor, purge bool) (TrashedItem, error) {
-	if !isUUIDv7(c.WorkspaceID) || !isUUIDv7(c.ItemID) || !isUUIDv7(c.UnitID) {
-		return TrashedItem{}, invalid("itemId", "workspaceId, itemId and trashUnitId must be lowercase UUIDv7s")
+	if !shared.IsUUIDv7(c.WorkspaceID) || !shared.IsUUIDv7(c.ItemID) || !shared.IsUUIDv7(c.UnitID) {
+		return TrashedItem{}, shared.Invalid("itemId", "workspaceId, itemId and trashUnitId must be lowercase UUIDv7s")
 	}
 	t, ok, err := p.WorkspaceTrashUnit(ctx, c.WorkspaceID, c.UnitID)
 	if err != nil {
@@ -116,7 +117,7 @@ func restoreWorkspaceItem(ctx context.Context, tx pipeline.Tx, a access.Actor, c
 		return nil, err
 	}
 	if t.ParentTrashed {
-		return nil, conflict("parent_trashed", "restore the parent first")
+		return nil, shared.Conflict("parent_trashed", "restore the parent first")
 	}
 	c.affected, err = p.RestoreUnit(ctx, t.UnitID)
 	if err != nil {

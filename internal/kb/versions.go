@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -23,7 +24,7 @@ func init() {
 type versioned struct{}
 
 func (versioned) Snapshot(ctx context.Context, tx pipeline.Tx, id string) (pipeline.Snapshot, bool, error) {
-	if !isUUIDv7(id) {
+	if !shared.IsUUIDv7(id) {
 		return pipeline.Snapshot{}, false, nil
 	}
 	p := port(tx)

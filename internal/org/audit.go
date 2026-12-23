@@ -7,6 +7,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // AuditEvent is the public projection of a security event (FR-71). The raw
@@ -42,7 +43,7 @@ func (r *Reader) Audit(ctx context.Context, a access.Actor, cursor string, limit
 	if cursor != "" {
 		id, err := strconv.ParseInt(cursor, 10, 64)
 		if err != nil || id <= 0 || strconv.FormatInt(id, 10) != cursor {
-			return AuditPage{}, invalid("cursor", "cursor is not one this list returned")
+			return AuditPage{}, shared.Invalid("cursor", "cursor is not one this list returned")
 		}
 		before = id
 	}

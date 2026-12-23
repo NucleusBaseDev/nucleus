@@ -32,6 +32,7 @@ companions: []
 | Domain modules | `internal/{org,kb,issues,links,history,search,files,audit,backup}` | Commands, handlers (domain logic only), queries, ports. |
 | Policy modules | `internal/{access,settings}` | Permission and settings resolution. |
 | Document | `internal/doc` | Block tree schema, block and inline registry, the one Markdown converter, section resolution. Pure, no I/O. |
+| Shared helpers | `internal/shared` | Small functions with no domain knowledge that several modules need: id checks, error constructors, canonical content. Pure, no I/O. |
 | Runtime | `internal/{events,jobs,sideeffect}` | SSE fan-out from outboxes, the scheduler, the read side-effect sink. |
 | Storage | `internal/store/sqlite` | Port implementations, file manager, migrations, the `NotTrashed` predicate. |
 | Web client | `web/` | React app. Server state only through `web/src/data` (AD-16). |
@@ -55,6 +56,10 @@ flowchart TD
   DOM --> AC[access]
   DOM --> ST[settings]
   DOM --> D[doc]
+  DOM --> SH[shared]
+  MCP --> SH
+  SH --> P
+  SH --> D
   DOM --> PORT[ports]
   P --> AC
   P --> ST
@@ -67,7 +72,7 @@ flowchart TD
   STORE[store/sqlite] -.implements.-> PORT
 ```
 
-Arrows are the only allowed import directions; an architecture test fails the build on any other edge (AD-26). Domain modules import `pipeline` to register handlers, and `pipeline` never imports a domain module. The pipeline reaches domain knowledge it needs for guards (the effective AI or Non-AI tag) through interfaces that modules implement. Domain modules use each other only through exported query or port interfaces, never another module's tables.
+Arrows are the only allowed import directions; an architecture test fails the build on any other edge (AD-26). Domain modules import `pipeline` to register handlers, and `pipeline` never imports a domain module. The pipeline reaches domain knowledge it needs for guards (the effective AI or Non-AI tag) through interfaces that modules implement. Domain modules use each other only through exported query or port interfaces, never another module's tables. A helper that a second module needs moves to `shared`, which imports only `pipeline` and `doc`; a rule that belongs to one module stays there, even when two modules look alike.
 
 ## Invariants & Rules
 
@@ -655,6 +660,7 @@ internal/
   pipeline/               # Dispatch, registry, step tables, guard interfaces
   access/  settings/      # policy (AD-4..AD-6)
   doc/                    # tree schema, type registry, converter, sections (AD-7..AD-9, AD-31)
+  shared/                 # helpers with no domain knowledge: id checks, error constructors, canonical content
   org/ kb/ issues/ links/ history/ search/ files/ audit/ backup/   # backup: per-page Markdown for sets (later v1)
   events/ jobs/ sideeffect/
   store/sqlite/           # ports, file manager, pragmas, migrations, NotTrashed

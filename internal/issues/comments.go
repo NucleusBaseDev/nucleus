@@ -12,6 +12,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // Comments (FR-48, AD-32; BEN-46): an issue's comments are append-only
@@ -99,7 +100,7 @@ func (c *AddComment) Action() string { return CmdAddComment }
 
 // Precompute validates a JSON comment before the write transaction.
 func (c *AddComment) Precompute() {
-	if c.Markdown == nil && !absent(c.Content) {
+	if c.Markdown == nil && !shared.Absent(c.Content) {
 		c.json.b, c.json.err = commentTree(c.Content)
 		c.json.done = true
 	}
@@ -110,9 +111,9 @@ func (c *AddComment) Prepare(ctx context.Context) (context.Context, func(), erro
 	return doc.PrepareMarkdown(ctx, *c.Markdown)
 }
 
-// commentTree is canonicalContent with the comment's size cap.
+// commentTree is shared.CanonicalContent with the comment's size cap.
 func commentTree(raw json.RawMessage) (json.RawMessage, error) {
-	b, err := canonicalContent(raw)
+	b, err := shared.CanonicalContent(raw, MaxContentBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -133,17 +134,17 @@ func emptyTree(b json.RawMessage) bool {
 }
 
 func addComment(ctx context.Context, tx pipeline.Tx, a access.Actor, c *AddComment) (any, error) {
-	if err := checkID("issueId", c.IssueID); err != nil {
+	if err := shared.CheckID("issueId", c.IssueID); err != nil {
 		return nil, err
 	}
-	if err := checkID("commentId", c.CommentID); err != nil {
+	if err := shared.CheckID("commentId", c.CommentID); err != nil {
 		return nil, err
 	}
 	switch {
-	case c.Markdown != nil && !absent(c.Content):
-		return nil, invalid("comment", "give content or markdown, not both")
-	case c.Markdown == nil && absent(c.Content):
-		return nil, invalid("comment", "content or markdown is required")
+	case c.Markdown != nil && !shared.Absent(c.Content):
+		return nil, shared.Invalid("comment", "give content or markdown, not both")
+	case c.Markdown == nil && shared.Absent(c.Content):
+		return nil, shared.Invalid("comment", "content or markdown is required")
 	}
 	p := port(tx)
 	i, err := liveIssue(ctx, p, c.IssueID)
@@ -160,7 +161,7 @@ func addComment(ctx context.Context, tx pipeline.Tx, a access.Actor, c *AddComme
 	if used, err := p.CommentIDUsed(ctx, c.CommentID); err != nil {
 		return nil, err
 	} else if used {
-		return nil, idTaken()
+		return nil, shared.IDTaken()
 	}
 	var body json.RawMessage
 	if c.Markdown != nil {
@@ -184,7 +185,7 @@ func addComment(ctx context.Context, tx pipeline.Tx, a access.Actor, c *AddComme
 		}
 	}
 	if emptyTree(body) {
-		return nil, invalid("comment", "the comment is empty")
+		return nil, shared.Invalid("comment", "the comment is empty")
 	}
 	kind := "user"
 	if a.Kind == access.KindAgent {
@@ -261,10 +262,10 @@ func (r trashedResult) Finalize(ctx context.Context, tx pipeline.Tx) (any, error
 }
 
 func trashComment(ctx context.Context, tx pipeline.Tx, a access.Actor, c *TrashComment) (any, error) {
-	if err := checkID("issueId", c.IssueID); err != nil {
+	if err := shared.CheckID("issueId", c.IssueID); err != nil {
 		return nil, err
 	}
-	if err := checkID("commentId", c.CommentID); err != nil {
+	if err := shared.CheckID("commentId", c.CommentID); err != nil {
 		return nil, err
 	}
 	p := port(tx)
@@ -277,7 +278,7 @@ func trashComment(ctx context.Context, tx pipeline.Tx, a access.Actor, c *TrashC
 		return nil, err
 	}
 	if !ok || cm.IssueID != i.ID {
-		return nil, notFound(KindComment)
+		return nil, shared.NotFound(KindComment)
 	}
 	if !canTrashComment(a, c.OrgID, cm) {
 		return nil, pipeline.Errorf(pipeline.CodeForbidden, "only the comment's author or an Admin may trash it").
@@ -330,10 +331,10 @@ type CommentPurged struct {
 // trashedComment finds the issue's comment in the trash and checks the
 // trash rule.
 func trashedComment(ctx context.Context, p Port, a access.Actor, orgID, issueID, commentID string) (Comment, error) {
-	if err := checkID("issueId", issueID); err != nil {
+	if err := shared.CheckID("issueId", issueID); err != nil {
 		return Comment{}, err
 	}
-	if err := checkID("commentId", commentID); err != nil {
+	if err := shared.CheckID("commentId", commentID); err != nil {
 		return Comment{}, err
 	}
 	i, err := liveIssue(ctx, p, issueID)
@@ -345,14 +346,14 @@ func trashedComment(ctx context.Context, p Port, a access.Actor, orgID, issueID,
 		return Comment{}, err
 	}
 	if !ok || cm.IssueID != i.ID {
-		return Comment{}, notFound(KindComment)
+		return Comment{}, shared.NotFound(KindComment)
 	}
 	if !canTrashComment(a, orgID, cm) {
 		return Comment{}, pipeline.Errorf(pipeline.CodeForbidden, "only the comment's author or an Admin may restore or delete it").
 			WithDetails(map[string]any{"reason": "comment_author"})
 	}
 	if cm.TrashUnitID == "" {
-		return Comment{}, conflict("not_trashed", "the comment is not in the trash")
+		return Comment{}, shared.Conflict("not_trashed", "the comment is not in the trash")
 	}
 	return cm, nil
 }
@@ -490,7 +491,7 @@ func decodeTimelineCursor(s string) (*TimelineCursor, error) {
 		return nil, badCursor()
 	}
 	var c TimelineCursor
-	if json.Unmarshal(b, &c) != nil || !isUUIDv7(c.ID) || c.At.IsZero() {
+	if json.Unmarshal(b, &c) != nil || !shared.IsUUIDv7(c.ID) || c.At.IsZero() {
 		return nil, badCursor()
 	}
 	return &c, nil
@@ -508,7 +509,7 @@ func (r *Reader) Timeline(ctx context.Context, a access.Actor, orgID, issueID, c
 	if after != nil && after.Newest != newest {
 		return Timeline{}, false, badCursor()
 	}
-	if !isUUIDv7(orgID) || !isUUIDv7(issueID) ||
+	if !shared.IsUUIDv7(orgID) || !shared.IsUUIDv7(issueID) ||
 		!access.CanRead(a, access.Target{Kind: KindIssue, ID: issueID, OrgID: orgID}) {
 		return Timeline{}, false, nil
 	}
@@ -561,4 +562,4 @@ func (r *Reader) Timeline(ctx context.Context, a access.Actor, orgID, issueID, c
 }
 
 // CommentMarkdown is a comment's tree as canonical Markdown (AD-8).
-func CommentMarkdown(body json.RawMessage) (string, error) { return toMarkdown(body) }
+func CommentMarkdown(body json.RawMessage) (string, error) { return shared.ToMarkdown(body) }

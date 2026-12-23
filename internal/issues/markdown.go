@@ -9,12 +9,13 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
 	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // Descriptions as Markdown (AD-8). The conversion itself is internal/doc's.
 
 func bothDescriptions() error {
-	return invalid("content", "give a description tree or markdown, not both")
+	return shared.Invalid("content", "give a description tree or markdown, not both")
 }
 
 // refs resolves the issue keys and page paths of written Markdown, inside the
@@ -73,7 +74,7 @@ func (r *refs) ResolvePage(path string) (string, bool) {
 // ResolveSection implements doc.SectionResolver: a heading of a live page
 // the actor can read.
 func (r *refs) ResolveSection(pageID, ref string) (string, bool) {
-	if !isUUIDv7(pageID) || !access.CanRead(r.actor, access.Target{Kind: "page", ID: pageID, OrgID: r.orgID}) {
+	if !shared.IsUUIDv7(pageID) || !access.CanRead(r.actor, access.Target{Kind: "page", ID: pageID, OrgID: r.orgID}) {
 		return "", false
 	}
 	content, ok, err := r.p.SectionPageContent(r.ctx, pageID)
@@ -123,17 +124,7 @@ func fromMarkdown(ctx context.Context, p Port, a access.Actor, orgID, workspaceI
 	if err != nil {
 		return nil, markdownError(err)
 	}
-	return encodeDescription(d)
-}
-
-// encodeDescription is a valid tree's canonical JSON, within the content
-// limit.
-func encodeDescription(d *doc.Doc) (json.RawMessage, error) {
-	b, err := doc.MarshalJSON(d)
-	if err == nil && len(b) > MaxContentBytes {
-		return nil, pipeline.Errorf(pipeline.CodeTooLarge, "content is over %d bytes", MaxContentBytes)
-	}
-	return b, err
+	return shared.EncodeContent(d, MaxContentBytes)
 }
 
 // markdownError maps a conversion or section error to its AD-18 code.
@@ -170,29 +161,4 @@ func markdownError(err error) error {
 			WithDetails(map[string]any{"reason": reason, "items": te.Items})
 	}
 	return err
-}
-
-// sectionDetails are the `stale_revision` details of a section write: the
-// latest contentRevision, the section ref resolves to and its Markdown; or
-// the whole description's Markdown when ref no longer resolves.
-func sectionDetails(content json.RawMessage, rev int64, ref string) (map[string]any, error) {
-	d, err := doc.ParseJSON(content)
-	if err != nil {
-		return nil, err
-	}
-	s, blocks, err := doc.ResolveSection(d, ref)
-	if err != nil {
-		return map[string]any{"contentRevision": rev, "markdown": doc.ToMarkdown(d)}, nil
-	}
-	return map[string]any{"contentRevision": rev, "section": s,
-		"markdown": doc.ToMarkdown(&doc.Doc{SchemaVersion: doc.SchemaVersion, Content: blocks})}, nil
-}
-
-// toMarkdown is a stored tree's canonical Markdown.
-func toMarkdown(content json.RawMessage) (string, error) {
-	d, err := doc.ParseJSON(content)
-	if err != nil {
-		return "", err
-	}
-	return doc.ToMarkdown(d), nil
 }

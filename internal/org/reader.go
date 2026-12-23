@@ -7,6 +7,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // Reader is the org module's query interface for adapters. Every list and
@@ -111,7 +112,7 @@ func (r *Reader) TrashedOrgs(ctx context.Context, a access.Actor) ([]TrashedOrg,
 // Org returns one organization the actor can read; false when it does not
 // exist or the actor cannot read it (both are `not_found`, AD-4).
 func (r *Reader) Org(ctx context.Context, a access.Actor, id string) (OrgDetail, bool, error) {
-	if !isUUIDv7(id) || !access.Visible(a, orgTarget(id)) {
+	if !shared.IsUUIDv7(id) || !access.Visible(a, orgTarget(id)) {
 		return OrgDetail{}, false, nil
 	}
 	regs, err := r.store.Orgs(ctx)

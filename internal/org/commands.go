@@ -9,6 +9,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 func init() {
@@ -32,10 +33,6 @@ func init() {
 }
 
 var now = func() time.Time { return time.Now().UTC() }
-
-func invalid(reason, format string, args ...any) error {
-	return pipeline.Errorf(pipeline.CodeValidation, format, args...).WithDetails(map[string]any{"reason": reason})
-}
 
 func instancePort(tx pipeline.Tx) InstancePort { return tx.Port(PortInstance).(InstancePort) }
 func orgFilePort(tx pipeline.Tx) OrgFilePort   { return tx.Port(PortOrgFile).(OrgFilePort) }
@@ -88,17 +85,17 @@ func setupRoot(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetupRoot
 		return nil, err
 	}
 	if root.PasswordHash != "" {
-		return nil, invalid("token_used", "root is already set up; the setup token was used")
+		return nil, shared.Invalid("token_used", "root is already set up; the setup token was used")
 	}
 	if !setupTokenMatches(c.Token) {
-		return nil, invalid("token_invalid", "setup token is not valid")
+		return nil, shared.Invalid("token_invalid", "setup token is not valid")
 	}
 	hash, err := preparedHash(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if !validSessionHash(c.SessionHash) {
-		return nil, invalid("session", "missing session")
+		return nil, shared.Invalid("session", "missing session")
 	}
 	if err := p.SetPasswordHash(ctx, RootUserID, hash); err != nil {
 		return nil, err
@@ -144,7 +141,7 @@ func initRootPassword(ctx context.Context, tx pipeline.Tx, _ access.Actor, _ *In
 		return nil, err
 	}
 	if root.PasswordHash != "" {
-		return nil, invalid("already_set", "root already has a password")
+		return nil, shared.Invalid("already_set", "root already has a password")
 	}
 	hash, err := preparedHash(ctx)
 	if err != nil {
@@ -193,7 +190,7 @@ func (c *SignIn) AuditDetails() map[string]any {
 
 func signIn(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SignIn) (any, error) {
 	if !validSessionHash(c.SessionHash) {
-		return nil, invalid("session", "missing session")
+		return nil, shared.Invalid("session", "missing session")
 	}
 	check, ok := ctx.Value(signInKey).(signInCheck)
 	if !ok || check.fold != foldName(c.Username) {
@@ -321,8 +318,8 @@ type CreateOrgResult struct {
 }
 
 func createOrg(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateOrg) (any, error) {
-	if !isUUIDv7(c.OrgID) {
-		return nil, invalid("org_id", "orgId must be a lowercase UUIDv7")
+	if !shared.IsUUIDv7(c.OrgID) {
+		return nil, shared.Invalid("org_id", "orgId must be a lowercase UUIDv7")
 	}
 	name, err := containerName(c.Name, "organization")
 	if err != nil {
@@ -353,7 +350,7 @@ func createOrg(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateOrg
 	if taken, err := p.OrgNameTaken(ctx, fold, c.OrgID); err != nil {
 		return nil, err
 	} else if taken {
-		return nil, invalid("name_taken", "an organization with that name already exists")
+		return nil, shared.Invalid("name_taken", "an organization with that name already exists")
 	}
 
 	// Step 1: the org file, with the org row and its first workspace. A file
@@ -400,7 +397,7 @@ func createOrg(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateOrg
 		if taken, err := p.OrgNameTaken(ctx, regFold, c.OrgID); err != nil {
 			return nil, err
 		} else if taken {
-			return nil, invalid("name_taken", "an organization with that name already exists")
+			return nil, shared.Invalid("name_taken", "an organization with that name already exists")
 		}
 	}
 	if err := p.InsertRegistry(ctx, RegistryOrg{
@@ -419,11 +416,6 @@ func createOrg(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateOrg
 		}
 	}
 	return res, nil
-}
-
-func isUUIDv7(s string) bool {
-	id, err := uuid.Parse(s)
-	return err == nil && id.String() == s && id[6]>>4 == 7 && id[8]&0xc0 == 0x80
 }
 
 // ---- org.SetOrgMode ---------------------------------------------------------
@@ -498,8 +490,8 @@ func (c *CreateWorkspace) AuditDetails() map[string]any {
 }
 
 func createWorkspace(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateWorkspace) (any, error) {
-	if !isUUIDv7(c.WorkspaceID) {
-		return nil, invalid("workspace_id", "workspaceId must be a lowercase UUIDv7")
+	if !shared.IsUUIDv7(c.WorkspaceID) {
+		return nil, shared.Invalid("workspace_id", "workspaceId must be a lowercase UUIDv7")
 	}
 	name, err := containerName(c.Name, "workspace")
 	if err != nil {
@@ -521,7 +513,7 @@ func createWorkspace(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Cre
 			return w, nil // AD-13: a create whose id exists returns it
 		}
 		if strings.ToLower(w.Name) == fold {
-			return nil, invalid("name_taken", "a workspace with that name already exists")
+			return nil, shared.Invalid("name_taken", "a workspace with that name already exists")
 		}
 	}
 	w := Workspace{
@@ -547,9 +539,9 @@ func containerName(raw, kind string) (string, error) {
 	name := strings.TrimSpace(raw)
 	switch n := utf8.RuneCountInString(name); {
 	case n == 0:
-		return "", invalid("name_empty", "%s name is empty", kind)
+		return "", shared.Invalid("name_empty", "%s name is empty", kind)
 	case n > maxOrgNameLen:
-		return "", invalid("name_long", "%s name is over %d characters", kind, maxOrgNameLen)
+		return "", shared.Invalid("name_long", "%s name is over %d characters", kind, maxOrgNameLen)
 	}
 	return name, nil
 }
@@ -585,7 +577,7 @@ func renameOrg(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *RenameOrg
 	if taken, err := p.OrgNameTaken(ctx, fold, c.OrgID); err != nil {
 		return nil, err
 	} else if taken {
-		return nil, invalid("name_taken", "an organization with that name already exists")
+		return nil, shared.Invalid("name_taken", "an organization with that name already exists")
 	}
 	if err := p.RenameRegistryOrg(ctx, c.OrgID, name, fold); err != nil {
 		return nil, err
@@ -633,7 +625,7 @@ func renameWorkspace(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Ren
 		if w.ID == c.WorkspaceID {
 			current = w
 		} else if strings.ToLower(w.Name) == fold {
-			return nil, invalid("name_taken", "a workspace with that name already exists")
+			return nil, shared.Invalid("name_taken", "a workspace with that name already exists")
 		}
 	}
 	if current.ID == "" {

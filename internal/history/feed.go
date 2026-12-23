@@ -8,6 +8,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // ActivityFilter narrows a workspace's activity (FR-70). Empty fields do
@@ -106,7 +107,7 @@ func decodeActivityCursor(s string) (*ActivityCursor, error) {
 		return nil, badCursor()
 	}
 	var c ActivityCursor
-	if json.Unmarshal(b, &c) != nil || !isUUIDv7(c.ID) || c.UpdatedAt.IsZero() {
+	if json.Unmarshal(b, &c) != nil || !shared.IsUUIDv7(c.ID) || c.UpdatedAt.IsZero() {
 		return nil, badCursor()
 	}
 	return &c, nil
@@ -116,18 +117,18 @@ func (f ActivityFilter) check() error {
 	switch f.Action {
 	case "", ActionCreate, ActionUpdate, ActionTrash:
 	default:
-		return invalid("action", "action must be create, update or trash")
+		return shared.Invalid("action", "action must be create, update or trash")
 	}
 	if f.ItemKind != "" && !hasActivity(f.ItemKind) {
-		return invalid("itemKind", "itemKind must be page, folder, issue or project")
+		return shared.Invalid("itemKind", "itemKind must be page, folder, issue or project")
 	}
 	for name, id := range map[string]string{"actorId": f.ActorID, "projectId": f.ProjectID, "folderId": f.FolderID} {
-		if id != "" && !isUUIDv7(id) {
-			return invalid(name, "%s must be a lowercase UUIDv7", name)
+		if id != "" && !shared.IsUUIDv7(id) {
+			return shared.Invalid(name, "%s must be a lowercase UUIDv7", name)
 		}
 	}
 	if !f.Since.IsZero() && !f.Until.IsZero() && f.Until.Before(f.Since) {
-		return invalid("until", "until is before since")
+		return shared.Invalid("until", "until is before since")
 	}
 	return nil
 }
@@ -136,7 +137,7 @@ func (f ActivityFilter) check() error {
 // checked against the viewer's current access to its item, so losing
 // access hides the item's history too.
 func (r *Reader) Activity(ctx context.Context, a access.Actor, orgID, workspaceID string, f ActivityFilter, cursor string, limit int) (ActivityList, bool, error) {
-	if a.IsAnonymous() || !isUUIDv7(orgID) || !isUUIDv7(workspaceID) ||
+	if a.IsAnonymous() || !shared.IsUUIDv7(orgID) || !shared.IsUUIDv7(workspaceID) ||
 		!access.Visible(a, access.Target{Kind: "workspace", ID: workspaceID, OrgID: orgID}) {
 		return ActivityList{}, false, nil
 	}

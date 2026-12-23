@@ -237,12 +237,6 @@ func storedType(name, declared string, head []byte) string {
 	return http.DetectContentType(head)
 }
 
-func invalid(reason, format string, args ...any) error {
-	return pipeline.Errorf(pipeline.CodeValidation, format, args...).WithDetails(map[string]any{"reason": reason})
-}
-
-func notFound(what string) error { return pipeline.Errorf(pipeline.CodeNotFound, "%s not found", what) }
-
 // Dispatcher runs commands (pipeline.Dispatcher).
 type Dispatcher interface {
 	Dispatch(ctx context.Context, env pipeline.Envelope) (json.RawMessage, error)

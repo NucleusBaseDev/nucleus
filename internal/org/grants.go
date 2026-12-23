@@ -10,6 +10,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // Accounts and grants (FR-8, FR-10, AD-4). Root and the admins of any
@@ -116,13 +117,13 @@ func cleanUsername(s string) (name, fold string, err error) {
 	name = strings.TrimSpace(s)
 	switch n := utf8.RuneCountInString(name); {
 	case n == 0:
-		return "", "", invalid("username_empty", "username is empty")
+		return "", "", shared.Invalid("username_empty", "username is empty")
 	case n > MaxUsernameLen:
-		return "", "", invalid("username_long", "username is over %d characters", MaxUsernameLen)
+		return "", "", shared.Invalid("username_long", "username is over %d characters", MaxUsernameLen)
 	}
 	for _, r := range name {
 		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '.' && r != '_' && r != '-' {
-			return "", "", invalid("username_chars", "username may use only letters, digits, '.', '_' and '-'")
+			return "", "", shared.Invalid("username_chars", "username may use only letters, digits, '.', '_' and '-'")
 		}
 	}
 	return name, foldName(name), nil
@@ -161,8 +162,8 @@ type UserResult struct {
 }
 
 func createUser(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateUser) (any, error) {
-	if !isUUIDv7(c.UserID) {
-		return nil, invalid("user_id", "userId must be a lowercase UUIDv7")
+	if !shared.IsUUIDv7(c.UserID) {
+		return nil, shared.Invalid("user_id", "userId must be a lowercase UUIDv7")
 	}
 	name, fold, err := cleanUsername(c.Username)
 	if err != nil {
@@ -225,7 +226,7 @@ func (c *roleCmd) Target() access.Target {
 	default:
 		kind = "resource"
 	}
-	if !isUUIDv7(id) {
+	if !shared.IsUUIDv7(id) {
 		id = ""
 	}
 	if kind == ResourceOrg {
@@ -238,21 +239,21 @@ func (c *roleCmd) UserOnly() {}
 // check validates the ids and the resource, which must be live in an active
 // organization. A missing resource is `not_found`.
 func (c *roleCmd) check(ctx context.Context, tx pipeline.Tx) (User, error) {
-	if !isUUIDv7(c.OrgID) {
-		return User{}, invalid("org_id", "orgId must be a lowercase UUIDv7")
+	if !shared.IsUUIDv7(c.OrgID) {
+		return User{}, shared.Invalid("org_id", "orgId must be a lowercase UUIDv7")
 	}
-	if !isUUIDv7(c.UserID) {
-		return User{}, invalid("user_id", "userId must be a lowercase UUIDv7")
+	if !shared.IsUUIDv7(c.UserID) {
+		return User{}, shared.Invalid("user_id", "userId must be a lowercase UUIDv7")
 	}
 	switch c.ResourceKind {
 	case ResourceOrg:
 		if c.ResourceID != "" && c.ResourceID != c.OrgID {
-			return User{}, invalid("resource_id", "an organization grant names the organization")
+			return User{}, shared.Invalid("resource_id", "an organization grant names the organization")
 		}
 		c.ResourceID = c.OrgID
 	case ResourceWorkspace, ResourceProject, ResourceKB:
-		if !isUUIDv7(c.ResourceID) {
-			return User{}, invalid("resource_id", "resourceId must be a lowercase UUIDv7")
+		if !shared.IsUUIDv7(c.ResourceID) {
+			return User{}, shared.Invalid("resource_id", "resourceId must be a lowercase UUIDv7")
 		}
 	default:
 		return User{}, pipeline.Errorf(pipeline.CodeValidation, "resourceKind must be org, workspace, project or kb").
@@ -528,7 +529,7 @@ func (r *Reader) Members(ctx context.Context, a access.Actor, orgID, kind, id st
 	default:
 		return nil, false, nil
 	}
-	if !isUUIDv7(orgID) || !isUUIDv7(id) {
+	if !shared.IsUUIDv7(orgID) || !shared.IsUUIDv7(id) {
 		return nil, false, nil
 	}
 	t := access.Target{Kind: kind, ID: id, OrgID: orgID}
@@ -593,7 +594,7 @@ type GrantJSON struct {
 // Access returns the actor's roles in an organization they can see; false
 // otherwise.
 func (r *Reader) Access(ctx context.Context, a access.Actor, orgID string) (AccessJSON, bool, error) {
-	if !isUUIDv7(orgID) || !access.Visible(a, orgTarget(orgID)) {
+	if !shared.IsUUIDv7(orgID) || !access.Visible(a, orgTarget(orgID)) {
 		return AccessJSON{}, false, nil
 	}
 	out := AccessJSON{Role: access.RoleOn(a, orgTarget(orgID)).String(), Grants: []GrantJSON{}}

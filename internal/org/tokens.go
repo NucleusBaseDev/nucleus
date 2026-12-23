@@ -16,6 +16,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // Access tokens (CAP-14, AD-33, NFR-8): the credential an agent presents on
@@ -187,8 +188,8 @@ func (r *Reader) Tokens(ctx context.Context, a access.Actor, cursor string, limi
 	if a.Kind != access.KindUser {
 		return TokenList{}, pipeline.Errorf(pipeline.CodeForbidden, "tokens are only for signed-in users")
 	}
-	if cursor != "" && !isUUIDv7(cursor) {
-		return TokenList{}, invalid("cursor", "cursor is not one this list returned")
+	if cursor != "" && !shared.IsUUIDv7(cursor) {
+		return TokenList{}, shared.Invalid("cursor", "cursor is not one this list returned")
 	}
 	if limit <= 0 {
 		limit = DefaultTokenPageSize
@@ -216,15 +217,14 @@ func (r *Reader) Tokens(ctx context.Context, a access.Actor, cursor string, limi
 // characters, not only invisible ones, no control characters. fold is the
 // form names are unique by.
 func cleanTokenName(s string) (name, fold string, err error) {
-	invisible := func(r rune) bool { return unicode.IsSpace(r) || unicode.Is(unicode.Cf, r) }
-	name = strings.TrimFunc(norm.NFC.String(s), invisible)
+	name = strings.TrimFunc(norm.NFC.String(s), shared.Invisible)
 	switch n := utf8.RuneCountInString(name); {
 	case n == 0:
-		return "", "", invalid("name_empty", "token name is empty")
+		return "", "", shared.Invalid("name_empty", "token name is empty")
 	case n > MaxTokenNameLen:
-		return "", "", invalid("name_long", "token name is over %d characters", MaxTokenNameLen)
+		return "", "", shared.Invalid("name_long", "token name is over %d characters", MaxTokenNameLen)
 	case strings.ContainsFunc(name, unicode.IsControl):
-		return "", "", invalid("name_control", "token name contains a control character")
+		return "", "", shared.Invalid("name_control", "token name contains a control character")
 	}
 	return name, norm.NFC.String(cases.Fold().String(name)), nil
 }
@@ -253,7 +253,7 @@ type CreateAccessToken struct {
 // dispatch log line. Anything but an id is left out, so a client that sends a
 // secret as the id never gets it logged.
 func tokenTarget(id string) access.Target {
-	if !isUUIDv7(id) {
+	if !shared.IsUUIDv7(id) {
 		id = ""
 	}
 	return access.Target{Kind: "access_token", ID: id}
@@ -284,8 +284,8 @@ type AccessTokenResult struct {
 }
 
 func createAccessToken(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateAccessToken) (any, error) {
-	if !isUUIDv7(c.TokenID) {
-		return nil, invalid("token_id", "tokenId must be a lowercase UUIDv7")
+	if !shared.IsUUIDv7(c.TokenID) {
+		return nil, shared.Invalid("token_id", "tokenId must be a lowercase UUIDv7")
 	}
 	name, fold, err := cleanTokenName(c.Name)
 	if err != nil {
@@ -293,7 +293,7 @@ func createAccessToken(ctx context.Context, tx pipeline.Tx, a access.Actor, c *C
 	}
 	// Both are the adapter's: a SHA-256 and the first characters of a token.
 	if !validSessionHash(c.TokenHash) || len(c.PrefixHint) != tokenHintLen || !base32Alphabet(c.PrefixHint) {
-		return nil, invalid("token", "missing token")
+		return nil, shared.Invalid("token", "missing token")
 	}
 	p := instancePort(tx)
 	old, found, err := p.TokenByID(ctx, c.TokenID)

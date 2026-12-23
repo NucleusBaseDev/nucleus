@@ -3,13 +3,11 @@ package history
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"uuid"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
-	"github.com/NucleusBaseDev/nucleus/internal/doc"
 	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 func init() {
@@ -37,30 +35,17 @@ func (c *itemCmd) VersionItem() pipeline.ItemRef {
 	return pipeline.ItemRef{Kind: c.ItemKind, ID: c.ItemID}
 }
 
-func invalid(reason, format string, args ...any) error {
-	return pipeline.Errorf(pipeline.CodeValidation, format, args...).WithDetails(map[string]any{"reason": reason})
-}
-
-func conflict(reason, format string, args ...any) error {
-	return pipeline.Errorf(pipeline.CodeConflict, format, args...).WithDetails(map[string]any{"reason": reason})
-}
-
-func isUUIDv7(s string) bool {
-	id, err := uuid.Parse(s)
-	return err == nil && id.String() == s && id[6]>>4 == 7 && id[8]&0xc0 == 0x80
-}
-
 // check validates the item and returns its kind's versioned state.
 func (c *itemCmd) check(ctx context.Context, tx pipeline.Tx) (pipeline.VersionedKind, pipeline.Snapshot, error) {
 	if c.ItemKind != ItemPage && c.ItemKind != ItemIssue {
-		return nil, pipeline.Snapshot{}, invalid("itemKind", "itemKind must be page or issue")
+		return nil, pipeline.Snapshot{}, shared.Invalid("itemKind", "itemKind must be page or issue")
 	}
-	if !isUUIDv7(c.ItemID) {
-		return nil, pipeline.Snapshot{}, invalid("itemId", "itemId must be a lowercase UUIDv7")
+	if !shared.IsUUIDv7(c.ItemID) {
+		return nil, pipeline.Snapshot{}, shared.Invalid("itemId", "itemId must be a lowercase UUIDv7")
 	}
 	vk, ok := pipeline.Versioned(c.ItemKind)
 	if !ok {
-		return nil, pipeline.Snapshot{}, invalid("itemKind", "%s has no versions", c.ItemKind)
+		return nil, pipeline.Snapshot{}, shared.Invalid("itemKind", "%s has no versions", c.ItemKind)
 	}
 	snap, found, err := vk.Snapshot(ctx, tx, c.ItemID)
 	if err != nil {
@@ -150,7 +135,7 @@ func (r keptResult) Finalize(context.Context, pipeline.Tx) (any, error) {
 
 func keepAsVersion(ctx context.Context, tx pipeline.Tx, a access.Actor, c *KeepAsVersion) (any, error) {
 	if c.BaseContentRevision < 0 {
-		return nil, invalid("baseContentRevision", "baseContentRevision must not be negative")
+		return nil, shared.Invalid("baseContentRevision", "baseContentRevision must not be negative")
 	}
 	tree, err := canonical(c.Content)
 	if err != nil {
@@ -162,7 +147,7 @@ func keepAsVersion(ctx context.Context, tx pipeline.Tx, a access.Actor, c *KeepA
 	}
 	// A base the item never reached is not a tab's base.
 	if c.BaseContentRevision > cur.ContentRevision {
-		return nil, invalid("baseContentRevision", "baseContentRevision %d is above the item's %d", c.BaseContentRevision, cur.ContentRevision)
+		return nil, shared.Invalid("baseContentRevision", "baseContentRevision %d is above the item's %d", c.BaseContentRevision, cur.ContentRevision)
 	}
 	// A kept version is a reference too (Reader serves through retained
 	// versions): the same check as a content write (AD-20).
@@ -177,22 +162,9 @@ func keepAsVersion(ctx context.Context, tx pipeline.Tx, a access.Actor, c *KeepA
 // JSON, as the content writes do.
 func canonical(raw json.RawMessage) (json.RawMessage, error) {
 	if len(raw) == 0 || string(raw) == "null" {
-		return nil, invalid("content", "content is required")
+		return nil, shared.Invalid("content", "content is required")
 	}
-	d, err := doc.ParseJSON(raw)
-	if err != nil {
-		var ve *doc.ValidationError
-		if errors.As(err, &ve) {
-			return nil, pipeline.Errorf(pipeline.CodeValidation, "content: %s", ve.Message).
-				WithDetails(map[string]any{"reason": "content", "path": ve.Path})
-		}
-		return nil, err
-	}
-	b, err := doc.MarshalJSON(d)
-	if err == nil && len(b) > MaxContentBytes {
-		return nil, pipeline.Errorf(pipeline.CodeTooLarge, "content is over %d bytes", MaxContentBytes)
-	}
-	return b, err
+	return shared.CanonicalContent(raw, MaxContentBytes)
 }
 
 // ---- history.RestoreVersion -------------------------------------------------
@@ -268,8 +240,8 @@ func restoreVersion(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Rest
 	if err != nil {
 		return nil, err
 	}
-	if !isUUIDv7(c.VersionID) {
-		return nil, invalid("versionId", "versionId must be a lowercase UUIDv7")
+	if !shared.IsUUIDv7(c.VersionID) {
+		return nil, shared.Invalid("versionId", "versionId must be a lowercase UUIDv7")
 	}
 	tv, blob, ok, err := port(tx).Get(ctx, c.ItemKind, c.ItemID, c.VersionID)
 	if err != nil {

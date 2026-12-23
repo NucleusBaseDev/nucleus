@@ -5,6 +5,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 func init() {
@@ -27,7 +28,7 @@ func (issueTrash) Stamp(ctx context.Context, tx pipeline.Tx, r pipeline.TrashReq
 		return pipeline.Trashed{}, err
 	}
 	if !ok {
-		return pipeline.Trashed{}, notFound(KindIssue)
+		return pipeline.Trashed{}, shared.NotFound(KindIssue)
 	}
 	children, err := p.LiveChildren(ctx, r.ID)
 	if err != nil {
@@ -71,7 +72,7 @@ func (issueTrash) Stamp(ctx context.Context, tx pipeline.Tx, r pipeline.TrashReq
 				out.Items = append(out.Items, pipeline.ItemRef{Kind: KindIssue, ID: d.ID})
 			}
 		default:
-			return pipeline.Trashed{}, invalid("sub_issues",
+			return pipeline.Trashed{}, shared.Invalid("sub_issues",
 				"this issue has %d sub-issues: give subIssues trash (they go too) or detach (they stay, without a parent)", len(children)).
 				WithDetails(map[string]any{"reason": "sub_issues", "count": len(children)})
 		}
@@ -94,7 +95,7 @@ func (projectTrash) Stamp(ctx context.Context, tx pipeline.Tx, r pipeline.TrashR
 		return pipeline.Trashed{}, err
 	}
 	if !ok {
-		return pipeline.Trashed{}, notFound(KindProject)
+		return pipeline.Trashed{}, shared.NotFound(KindProject)
 	}
 	if err := p.StampProjectTrash(ctx, r.ID, r.UnitID); err != nil {
 		return pipeline.Trashed{}, err

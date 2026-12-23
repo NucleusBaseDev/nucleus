@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // PasteMarkdown is the tree of Markdown text pasted into an editor (FR-28,
@@ -23,5 +24,5 @@ func PasteMarkdown(md string) (json.RawMessage, error) {
 	if err != nil {
 		return nil, markdownError(err)
 	}
-	return encodeContent(d)
+	return shared.EncodeContent(d, MaxContentBytes)
 }

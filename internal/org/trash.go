@@ -6,6 +6,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // Container trash (FR-20, FR-21, AD-28, BEN-39): a workspace goes to its
@@ -86,8 +87,8 @@ type OrgTrashResult struct {
 
 // registered reads the org's registry row; a missing one is `not_found`.
 func (c *orgTrashCmd) registered(ctx context.Context, p InstancePort) (RegistryOrg, error) {
-	if !isUUIDv7(c.OrgID) {
-		return RegistryOrg{}, invalid("org_id", "orgId must be a lowercase UUIDv7")
+	if !shared.IsUUIDv7(c.OrgID) {
+		return RegistryOrg{}, shared.Invalid("org_id", "orgId must be a lowercase UUIDv7")
 	}
 	r, ok, err := p.RegistryOrg(ctx, c.OrgID)
 	if err != nil {

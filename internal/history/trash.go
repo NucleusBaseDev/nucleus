@@ -7,6 +7,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // CmdTrashItem moves a page, folder, issue, project or workspace and its
@@ -66,7 +67,7 @@ func (c *TrashItem) root() pipeline.ItemRef { return pipeline.ItemRef{Kind: c.It
 // PreWrite step).
 func (c *TrashItem) capture(ctx context.Context, tx pipeline.Tx) error {
 	vk, ok := pipeline.Versioned(c.ItemKind)
-	if !ok || !isUUIDv7(c.ItemID) {
+	if !ok || !shared.IsUUIDv7(c.ItemID) {
 		return nil
 	}
 	snap, found, err := vk.Snapshot(ctx, tx, c.ItemID)
@@ -96,22 +97,22 @@ func (c *TrashItem) record(ctx context.Context, p Port, a access.Actor, item pip
 
 func trashItem(ctx context.Context, tx pipeline.Tx, a access.Actor, c *TrashItem) (any, error) {
 	if c.ItemKind != ItemPage && c.ItemKind != ItemFolder && c.ItemKind != ItemIssue && !container(c.ItemKind) {
-		return nil, invalid("itemKind", "itemKind must be page, folder, issue, project or workspace")
+		return nil, shared.Invalid("itemKind", "itemKind must be page, folder, issue, project or workspace")
 	}
-	if !isUUIDv7(c.ItemID) {
-		return nil, invalid("itemId", "itemId must be a lowercase UUIDv7")
+	if !shared.IsUUIDv7(c.ItemID) {
+		return nil, shared.Invalid("itemId", "itemId must be a lowercase UUIDv7")
 	}
 	switch c.SubIssues {
 	case "", "trash", "detach":
 	default:
-		return nil, invalid("subIssues", "subIssues must be trash or detach")
+		return nil, shared.Invalid("subIssues", "subIssues must be trash or detach")
 	}
 	if c.SubIssues != "" && c.ItemKind != ItemIssue {
-		return nil, invalid("subIssues", "subIssues applies only to an issue")
+		return nil, shared.Invalid("subIssues", "subIssues applies only to an issue")
 	}
 	t, ok := pipeline.TrashableKind(c.ItemKind)
 	if !ok {
-		return nil, invalid("itemKind", "%s cannot be trashed", c.ItemKind)
+		return nil, shared.Invalid("itemKind", "%s cannot be trashed", c.ItemKind)
 	}
 	c.unitID = uuid.NewV7().String()
 	res, err := t.Stamp(ctx, tx, pipeline.TrashRequest{ID: c.ItemID, UnitID: c.unitID, Actor: a, SubIssues: c.SubIssues})

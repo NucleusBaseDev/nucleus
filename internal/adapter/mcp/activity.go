@@ -9,6 +9,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/history"
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // Workspace activity (BEN-25), trash (BEN-26) and skills (BEN-27).
@@ -55,7 +56,7 @@ func (a *adapter) listActivity(ctx context.Context, c call, in activityArgs) (an
 		return nil, err
 	}
 	if !ok {
-		return nil, notFound("workspace")
+		return nil, shared.NotFound("workspace")
 	}
 	return l, nil
 }
@@ -140,7 +141,7 @@ func (a *adapter) addActivityTools(s *sdk.Server) {
 				return nil, err
 			}
 			if !ok {
-				return nil, notFound("workspace")
+				return nil, shared.NotFound("workspace")
 			}
 			return map[string]any{"skills": list}, nil
 		})

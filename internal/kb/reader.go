@@ -6,6 +6,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // Reader is the kb module's query interface for adapters. Every read is
@@ -30,7 +31,7 @@ type Tree struct {
 // home returns the workspace's Home folder id; false when its KB is not
 // readable.
 func (r *Reader) home(ctx context.Context, a access.Actor, orgID, workspaceID string) (string, bool, error) {
-	if !isUUIDv7(orgID) || !isUUIDv7(workspaceID) {
+	if !shared.IsUUIDv7(orgID) || !shared.IsUUIDv7(workspaceID) {
 		return "", false, nil
 	}
 	enabled, home, found, err := r.store.Workspace(ctx, orgID, workspaceID)
@@ -72,7 +73,7 @@ func (r *Reader) Tree(ctx context.Context, a access.Actor, orgID, workspaceID st
 // Page returns one page with its content and both counters; false when it
 // is not readable.
 func (r *Reader) Page(ctx context.Context, a access.Actor, orgID, pageID string) (Page, bool, error) {
-	if !isUUIDv7(orgID) || !isUUIDv7(pageID) ||
+	if !shared.IsUUIDv7(orgID) || !shared.IsUUIDv7(pageID) ||
 		!access.CanRead(a, access.Target{Kind: KindPage, ID: pageID, OrgID: orgID}) {
 		return Page{}, false, nil
 	}
@@ -146,12 +147,12 @@ type Listing struct {
 }
 
 func badCursor() error {
-	return invalid("cursor", "cursor is not one this list returned, or what it points at is gone")
+	return shared.Invalid("cursor", "cursor is not one this list returned, or what it points at is gone")
 }
 
 // folder reads a readable folder with its effective tag.
 func (r *Reader) folder(ctx context.Context, a access.Actor, orgID, folderID string) (FolderInfo, bool, error) {
-	if !isUUIDv7(orgID) || !isUUIDv7(folderID) ||
+	if !shared.IsUUIDv7(orgID) || !shared.IsUUIDv7(folderID) ||
 		!access.CanRead(a, access.Target{Kind: KindFolder, ID: folderID, OrgID: orgID}) {
 		return FolderInfo{}, false, nil
 	}
@@ -193,7 +194,7 @@ func (r *Reader) checkAfter(ctx context.Context, orgID, folderID string, after C
 	if after == (ChildRef{}) {
 		return nil
 	}
-	if !isUUIDv7(after.ID) {
+	if !shared.IsUUIDv7(after.ID) {
 		return badCursor()
 	}
 	switch after.Kind {
@@ -362,7 +363,7 @@ func (r *Reader) Section(ctx context.Context, a access.Actor, orgID, pageID, ref
 func (r *Reader) PageTags(ctx context.Context, a access.Actor, orgID string, ids []string) (map[string]Tag, error) {
 	out := map[string]Tag{}
 	for _, id := range ids {
-		if !isUUIDv7(orgID) || !isUUIDv7(id) || !access.CanRead(a, access.Target{Kind: KindPage, ID: id, OrgID: orgID}) {
+		if !shared.IsUUIDv7(orgID) || !shared.IsUUIDv7(id) || !access.CanRead(a, access.Target{Kind: KindPage, ID: id, OrgID: orgID}) {
 			continue
 		}
 		tag, err := r.store.EffectiveTag(ctx, orgID, KindPage, id)

@@ -6,6 +6,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // Reader is the history module's query interface for adapters. Every read
@@ -32,7 +33,7 @@ type VersionList struct {
 }
 
 func (r *Reader) readable(ctx context.Context, a access.Actor, orgID, kind, id string) (bool, error) {
-	if (kind != ItemPage && kind != ItemIssue) || !isUUIDv7(orgID) || !isUUIDv7(id) ||
+	if (kind != ItemPage && kind != ItemIssue) || !shared.IsUUIDv7(orgID) || !shared.IsUUIDv7(id) ||
 		!access.CanRead(a, access.Target{Kind: kind, ID: id, OrgID: orgID}) {
 		return false, nil
 	}
@@ -76,7 +77,7 @@ func (r *Reader) Versions(ctx context.Context, a access.Actor, orgID, kind, id, 
 // Version returns one version with its snapshot for preview; false when it
 // is not readable or not the item's.
 func (r *Reader) Version(ctx context.Context, a access.Actor, orgID, kind, id, versionID string) (Preview, bool, error) {
-	if ok, err := r.readable(ctx, a, orgID, kind, id); err != nil || !ok || !isUUIDv7(versionID) {
+	if ok, err := r.readable(ctx, a, orgID, kind, id); err != nil || !ok || !shared.IsUUIDv7(versionID) {
 		return Preview{}, false, err
 	}
 	v, blob, ok, err := r.store.Version(ctx, orgID, kind, id, versionID)

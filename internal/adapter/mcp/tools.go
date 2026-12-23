@@ -173,8 +173,6 @@ func entityID(given string) string {
 	return uuid.NewV7().String()
 }
 
-func notFound(kind string) error { return pipeline.Errorf(pipeline.CodeNotFound, "%s not found", kind) }
-
 // ---- pages of results -------------------------------------------------------
 
 const (

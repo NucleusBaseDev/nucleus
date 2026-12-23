@@ -10,6 +10,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // Folder purpose (FR-35, AD-23), the AI and Non-AI tags (FR-38, FR-62) and
@@ -31,18 +32,18 @@ func (c *SetFolderPurpose) Target() access.Target { return c.target(KindFolder, 
 // cleanPurpose trims a purpose and checks it: one line of at most
 // MaxPurposeLen characters; "" (or nothing visible) clears it.
 func cleanPurpose(s string) (string, error) {
-	t := strings.TrimFunc(norm.NFC.String(s), invisible)
+	t := strings.TrimFunc(norm.NFC.String(s), shared.Invisible)
 	switch {
 	case utf8.RuneCountInString(t) > MaxPurposeLen:
-		return "", invalid("purpose_long", "purpose is over %d characters", MaxPurposeLen)
+		return "", shared.Invalid("purpose_long", "purpose is over %d characters", MaxPurposeLen)
 	case strings.ContainsFunc(t, unicode.IsControl):
-		return "", invalid("purpose_control", "purpose is one line, without control characters")
+		return "", shared.Invalid("purpose_control", "purpose is one line, without control characters")
 	}
 	return t, nil
 }
 
 func setFolderPurpose(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetFolderPurpose) (any, error) {
-	if err := checkID("folderId", c.FolderID); err != nil {
+	if err := shared.CheckID("folderId", c.FolderID); err != nil {
 		return nil, err
 	}
 	purpose, err := cleanPurpose(c.Purpose)
@@ -79,9 +80,9 @@ func (c *tagCmd) Target() access.Target { return c.target(c.ItemKind, c.ItemID) 
 // current is the live item's own tag.
 func (c *tagCmd) current(ctx context.Context, p Port) (Tag, error) {
 	if c.ItemKind != KindFolder && c.ItemKind != KindPage {
-		return TagNone, invalid("itemKind", "itemKind must be folder or page")
+		return TagNone, shared.Invalid("itemKind", "itemKind must be folder or page")
 	}
-	if err := checkID("itemId", c.ItemID); err != nil {
+	if err := shared.CheckID("itemId", c.ItemID); err != nil {
 		return TagNone, err
 	}
 	if c.ItemKind == KindFolder {
@@ -113,14 +114,14 @@ func (c *tagCmd) set(ctx context.Context, tx pipeline.Tx, tag Tag) (any, error) 
 		if f, err := liveFolder(ctx, p, c.ItemID); err != nil {
 			return nil, err
 		} else if f.IsHome {
-			return nil, conflict("home", "Home takes no tag")
+			return nil, shared.Conflict("home", "Home takes no tag")
 		}
 	}
 	switch {
 	case cur == tag:
 		return itemResult{c.ItemKind, c.ItemID}, nil
 	case cur != TagNone:
-		return nil, conflict("tagged", "the item already has a tag, which only an Admin removes")
+		return nil, shared.Conflict("tagged", "the item already has a tag, which only an Admin removes")
 	}
 	return c.write(ctx, p, tag)
 }

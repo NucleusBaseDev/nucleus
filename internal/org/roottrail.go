@@ -7,6 +7,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 	"uuid"
 )
 
@@ -43,7 +44,7 @@ func (t *RootTrail) EnterToken(ctx context.Context, tok TokenInfo, orgID string)
 }
 
 func (t *RootTrail) enter(ctx context.Context, via, cred, orgID string) error {
-	if t == nil || !isUUIDv7(orgID) || cred == "" {
+	if t == nil || !shared.IsUUIDv7(orgID) || cred == "" {
 		return nil
 	}
 	day := now().Format("2006-01-02")

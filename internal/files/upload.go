@@ -11,6 +11,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/settings"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // LimitReader resolves the instance upload_limit (settings.CascadeReader).
@@ -49,7 +50,7 @@ func TooLarge(limit int64) error {
 
 // Video is the refusal of a video file (FR-26).
 func Video() error {
-	return invalid("video", "videos cannot be uploaded; paste a link to the video instead")
+	return shared.Invalid("video", "videos cannot be uploaded; paste a link to the video instead")
 }
 
 // sniffLen is how many first bytes decide a file's type.
@@ -65,10 +66,10 @@ const sniffLen = 512
 func (u *Uploader) Upload(ctx context.Context, d Dispatcher, actor access.Actor, orgID string, item Item,
 	name, declaredType string, contentLength int64, body io.Reader) (Info, error) {
 	if item.Kind != KindPage && item.Kind != KindIssue {
-		return Info{}, invalid("item", "give a page or an issue")
+		return Info{}, shared.Invalid("item", "give a page or an issue")
 	}
-	if !IsID(item.ID) {
-		return Info{}, notFound(item.Kind)
+	if !shared.IsUUIDv7(item.ID) {
+		return Info{}, shared.NotFound(item.Kind)
 	}
 	target := access.Target{Kind: item.Kind, ID: item.ID, OrgID: orgID}
 	if actor.IsAnonymous() {
@@ -78,14 +79,14 @@ func (u *Uploader) Upload(ctx context.Context, d Dispatcher, actor access.Actor,
 		if access.Visible(actor, target) {
 			return Info{}, pipeline.Errorf(pipeline.CodeForbidden, "%s not allowed on %s", CmdCreateFile, item.Kind)
 		}
-		return Info{}, notFound(item.Kind)
+		return Info{}, shared.NotFound(item.Kind)
 	}
 	live, err := u.store.ItemLive(ctx, orgID, item.Kind, item.ID)
 	if err != nil {
 		return Info{}, err
 	}
 	if !live {
-		return Info{}, notFound(item.Kind)
+		return Info{}, shared.NotFound(item.Kind)
 	}
 	if IsVideo(name, declaredType, nil) {
 		return Info{}, Video()
@@ -134,5 +135,5 @@ func readError(err error) error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
-	return invalid("body", "the upload could not be read: %v", err)
+	return shared.Invalid("body", "the upload could not be read: %v", err)
 }

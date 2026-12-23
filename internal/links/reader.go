@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // Reader is the links module's query interface for adapters. Every read is
@@ -203,7 +204,7 @@ func (r *Reader) groups(ctx context.Context, orgID, kind, id string, incoming bo
 
 // live reports whether kind/id is a live item the actor can read.
 func (r *Reader) live(ctx context.Context, a access.Actor, orgID, kind, id string) (bool, error) {
-	if !isUUIDv7(orgID) || !isUUIDv7(id) || !readable(a, orgID, kind, id) {
+	if !shared.IsUUIDv7(orgID) || !shared.IsUUIDv7(id) || !readable(a, orgID, kind, id) {
 		return false, nil
 	}
 	var n int
@@ -370,7 +371,7 @@ func (r *Reader) typed(ctx context.Context, a access.Actor, orgID, issueID strin
 // can read, and the projects they belong to. False when the org does not
 // exist or is not readable.
 func (r *Reader) Titles(ctx context.Context, a access.Actor, orgID string) (Titles, bool, error) {
-	if !isUUIDv7(orgID) || !access.Visible(a, access.Target{Kind: "org", ID: orgID, OrgID: orgID}) {
+	if !shared.IsUUIDv7(orgID) || !access.Visible(a, access.Target{Kind: "org", ID: orgID, OrgID: orgID}) {
 		return Titles{}, false, nil
 	}
 	if ok, err := r.store.OrgExists(ctx, orgID); err != nil || !ok {

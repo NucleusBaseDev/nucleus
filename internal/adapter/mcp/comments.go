@@ -8,6 +8,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/history"
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // The comment, timeline and custom attribute tools (FR-48, FR-49; BEN-46).
@@ -105,7 +106,7 @@ func (a *adapter) timeline(ctx context.Context, c call, in struct {
 		return nil, err
 	}
 	if !ok {
-		return nil, notFound(issues.KindIssue)
+		return nil, shared.NotFound(issues.KindIssue)
 	}
 	out := timelineResult{Key: v.Issue.Key, Entries: []timelineEntry{}, NextCursor: tl.NextCursor}
 	for _, x := range tl.Entries {
@@ -195,7 +196,7 @@ func (a *adapter) listAttributes(ctx context.Context, c call, in levelArgs) (any
 		return nil, err
 	}
 	if !ok {
-		return nil, notFound("level")
+		return nil, shared.NotFound("level")
 	}
 	return attributeListing{Attributes: attributeEntries(l.Attributes), Used: l.Used, Limit: l.Limit}, nil
 }

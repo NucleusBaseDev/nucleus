@@ -2,23 +2,17 @@ package files
 
 import (
 	"context"
-	"regexp"
 	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 func init() {
 	// AD-4: adding a file to a page or issue is an Editor action on it.
 	pipeline.Register(CmdCreateFile, access.RoleEditor, createFile)
 }
-
-// uuidV7 is the one lowercase-UUIDv7 form of ids.
-var uuidV7 = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
-
-// IsID reports whether s is a lowercase UUIDv7.
-func IsID(s string) bool { return uuidV7.MatchString(s) }
 
 // CreateFile records the blob the uploader wrote as a file of the item. It
 // changes no item row: no revision bump, version, inverse or audit row. The
@@ -65,15 +59,15 @@ func port(tx pipeline.Tx) Port { return tx.Port(PortFiles).(Port) }
 func createFile(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateFile) (any, error) {
 	b, ok := ctx.Value(blobKey{}).(PreparedBlob)
 	if !ok || b.SHA256 == "" {
-		return nil, invalid("upload", "%s is made only by an upload", CmdCreateFile)
+		return nil, shared.Invalid("upload", "%s is made only by an upload", CmdCreateFile)
 	}
 	switch {
 	case c.ItemKind != KindPage && c.ItemKind != KindIssue:
-		return nil, invalid("item", "itemKind must be page or issue")
-	case !IsID(c.ItemID):
-		return nil, invalid("item", "itemId must be a UUIDv7")
-	case !IsID(c.FileID):
-		return nil, invalid("fileId", "fileId must be a UUIDv7")
+		return nil, shared.Invalid("item", "itemKind must be page or issue")
+	case !shared.IsUUIDv7(c.ItemID):
+		return nil, shared.Invalid("item", "itemId must be a UUIDv7")
+	case !shared.IsUUIDv7(c.FileID):
+		return nil, shared.Invalid("fileId", "fileId must be a UUIDv7")
 	}
 	p := port(tx)
 	if f, found, err := p.File(ctx, c.FileID); err != nil {
@@ -91,7 +85,7 @@ func createFile(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateFi
 		return nil, err
 	}
 	if !exists {
-		return nil, notFound(c.ItemKind)
+		return nil, shared.NotFound(c.ItemKind)
 	}
 	if !live {
 		return nil, pipeline.Errorf(pipeline.CodeTrashed, "%s is in the trash", c.ItemKind)

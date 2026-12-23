@@ -7,6 +7,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // A project's catalog (FR-44, FR-45; BEN-24, BEN-38): its statuses, issue
@@ -100,11 +101,11 @@ func catalog(ctx context.Context, p Port, kind, projectID string) ([]entry, erro
 
 // startCatalog checks the ids and reads the live project and its list.
 func startCatalog(ctx context.Context, tx pipeline.Tx, c *projectCmd, kind string, ids ...string) (Port, []entry, error) {
-	if err := checkID("projectId", c.ProjectID); err != nil {
+	if err := shared.CheckID("projectId", c.ProjectID); err != nil {
 		return nil, nil, err
 	}
 	for _, id := range ids {
-		if err := checkID(kind+"Id", id); err != nil {
+		if err := shared.CheckID(kind+"Id", id); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -125,7 +126,7 @@ func catalogName(list []entry, kind, name, except string) (string, error) {
 	}
 	for _, e := range list {
 		if e.id != except && sameName(e.name, n) {
-			return "", invalid("name_taken", "the project already has a %s named %q", kind, e.name)
+			return "", shared.Invalid("name_taken", "the project already has a %s named %q", kind, e.name)
 		}
 	}
 	return n, nil
@@ -151,7 +152,7 @@ func created(ctx context.Context, p Port, list []entry, kind, id string) (bool, 
 		return false, err
 	}
 	if used {
-		return false, idTaken()
+		return false, shared.IDTaken()
 	}
 	return false, nil
 }
@@ -192,7 +193,7 @@ func createStatus(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Create
 		return projectResult{c.ProjectID}, err
 	}
 	if !slices.Contains(Categories, c.Category) {
-		return nil, invalid("category", "category must be one of %s", strings.Join(Categories, ", ")).
+		return nil, shared.Invalid("category", "category must be one of %s", strings.Join(Categories, ", ")).
 			WithDetails(map[string]any{"reason": "category", "valid": Categories})
 	}
 	name, err := catalogName(list, CatalogStatus, c.Name, "")
@@ -257,7 +258,7 @@ func createLabel(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateL
 		return projectResult{c.ProjectID}, err
 	}
 	if !slices.Contains(LabelColors, c.Color) {
-		return nil, invalid("color", "color must be one of %s", strings.Join(LabelColors, ", ")).
+		return nil, shared.Invalid("color", "color must be one of %s", strings.Join(LabelColors, ", ")).
 			WithDetails(map[string]any{"reason": "color", "valid": LabelColors})
 	}
 	name, err := catalogName(list, CatalogLabel, c.Name, "")
@@ -320,7 +321,7 @@ func renameCatalog[C renamer](ctx context.Context, tx pipeline.Tx, _ access.Acto
 	}
 	e, ok := find(list, id)
 	if !ok {
-		return nil, notFound(c.kind())
+		return nil, shared.NotFound(c.kind())
 	}
 	name, err := catalogName(list, c.kind(), raw, id)
 	if err != nil {
@@ -374,7 +375,7 @@ func reorderCatalog[C reorderer](ctx context.Context, tx pipeline.Tx, _ access.A
 		seen[id] = true
 	}
 	if !same {
-		return nil, invalid("order", "give every %s id of the project once", c.kind())
+		return nil, shared.Invalid("order", "give every %s id of the project once", c.kind())
 	}
 	if slices.EqualFunc(ids, list, func(id string, e entry) bool { return id == e.id }) {
 		return projectResult{c.project().ProjectID}, nil
@@ -425,11 +426,11 @@ func deleteCatalog[C deleter](ctx context.Context, tx pipeline.Tx, _ access.Acto
 		return nil, err
 	}
 	if _, ok := find(list, id); !ok {
-		return nil, notFound(kind)
+		return nil, shared.NotFound(kind)
 	}
 	if kind != CatalogLabel {
 		if len(list) == 1 {
-			return nil, conflict("last", "a project keeps at least one %s", kind)
+			return nil, shared.Conflict("last", "a project keeps at least one %s", kind)
 		}
 		if kind == CatalogStatus {
 			if err := lastDone(ctx, p, c.project().ProjectID, id); err != nil {
@@ -467,7 +468,7 @@ func lastDone(ctx context.Context, p Port, projectID, id string) error {
 		}
 	}
 	if isDone && done == 1 {
-		return conflict("last_done", "a project keeps at least one done status")
+		return shared.Conflict("last_done", "a project keeps at least one done status")
 	}
 	return nil
 }

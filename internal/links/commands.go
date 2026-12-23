@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
-	"github.com/NucleusBaseDev/nucleus/internal/doc"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 func init() {
@@ -36,7 +36,7 @@ func (c *pairCmd) Target() access.Target {
 // Editor on the page as well as on the issue (FR-10). A malformed page id
 // adds none, so the handler reports `validation`.
 func (c *pairCmd) MoreTargets() []access.Target {
-	if !isUUIDv7(c.PageID) {
+	if !shared.IsUUIDv7(c.PageID) {
 		return nil
 	}
 	return []access.Target{{Kind: KindPage, ID: c.PageID, OrgID: c.OrgID}}
@@ -52,29 +52,15 @@ func (c *pairCmd) History() pipeline.HistoryPolicy { return pipeline.HistoryNone
 func (c *pairCmd) Inverse() *pipeline.Inverse      { return c.inverse }
 func (c *pairCmd) Audit() string                   { return "" }
 
-func invalid(reason, format string, args ...any) error {
-	return pipeline.Errorf(pipeline.CodeValidation, format, args...).WithDetails(map[string]any{"reason": reason})
-}
-
-// isUUIDv7 is the one lowercase-UUIDv7 check (block ids use the same form).
-func isUUIDv7(s string) bool { return doc.IsBlockID(s) }
-
-func checkID(field, s string) error {
-	if !isUUIDv7(s) {
-		return invalid(field, "%s must be a lowercase UUIDv7", field)
-	}
-	return nil
-}
-
 // ends checks both ids and that both items are readable and live (or, with
 // live false, only that their rows exist: unlinking, and undoing a link,
 // works once an end is hidden): anything else is `not_found`, as for reads
 // (AD-4).
 func (c *pairCmd) ends(ctx context.Context, p Port, a access.Actor, live bool) error {
-	if err := checkID("issueId", c.IssueID); err != nil {
+	if err := shared.CheckID("issueId", c.IssueID); err != nil {
 		return err
 	}
-	if err := checkID("pageId", c.PageID); err != nil {
+	if err := shared.CheckID("pageId", c.PageID); err != nil {
 		return err
 	}
 	for _, it := range []struct{ kind, id string }{{KindIssue, c.IssueID}, {KindPage, c.PageID}} {
@@ -111,7 +97,7 @@ type LinkIssuePage struct {
 func (c *LinkIssuePage) Action() string { return CmdLinkIssuePage }
 
 func linkIssuePage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *LinkIssuePage) (any, error) {
-	if err := checkID("linkId", c.LinkID); err != nil {
+	if err := shared.CheckID("linkId", c.LinkID); err != nil {
 		return nil, err
 	}
 	p := port(tx)

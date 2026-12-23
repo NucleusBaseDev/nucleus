@@ -28,6 +28,7 @@ var components = map[string]string{
 	"internal/access":       "access",
 	"internal/settings":     "settings",
 	"internal/doc":          "doc",
+	"internal/shared":       "shared",
 	"internal/events":       "events",
 	"internal/jobs":         "jobs",
 	"internal/sideeffect":   "sideeffect",
@@ -57,17 +58,20 @@ var allowed = map[string][]string{
 	// scheduler (AD-25) with the pruning jobs it wires to the store.
 	"main":     {"http", "mcp", "cli", "domain", "store", "pipeline", "sideeffect", "jobs", "settings"},
 	"http":     {"pipeline", "domain", "events", "settings"},
-	"mcp":      {"pipeline", "domain", "settings"},
+	"mcp":      {"pipeline", "domain", "settings", "shared"},
 	"cli":      {"pipeline"},
-	"domain":   {"pipeline", "access", "settings", "doc"},
+	"domain":   {"pipeline", "access", "settings", "doc", "shared"},
 	"pipeline": {"access", "settings"},
 	"access":   {"sideeffect"},
 	"jobs":     {"pipeline", "domain"},
 	"events":   {"pipeline", "domain", "access"},
 	// STORE -.implements.-> PORT.
-	"store":      {"pipeline", "domain", "settings"},
-	"settings":   {"pipeline", "access"},
-	"doc":        nil,
+	"store":    {"pipeline", "domain", "settings"},
+	"settings": {"pipeline", "access"},
+	"doc":      nil,
+	// Helpers with no domain knowledge: never a domain module, access or
+	// settings.
+	"shared":     {"pipeline", "doc"},
 	"sideeffect": nil,
 	"archtest":   nil,
 }
@@ -390,6 +394,9 @@ func TestForbiddenEdgeIsNamed(t *testing.T) {
 		"internal/pipeline/bad_kb.go": "package pipeline\n\nimport _ \"" + mod + "/internal/kb\"\n",
 		"internal/stray/x.go":         "package stray\n",
 		"internal/org/o.go":           "package org\n",
+		"internal/doc/d.go":           "package doc\n",
+		"internal/shared/s.go":        "package shared\n\nimport (\n\t_ \"" + mod + "/internal/doc\"\n\t_ \"" + mod + "/internal/org\"\n\t_ \"" + mod + "/internal/pipeline\"\n)\n",
+		"internal/org/shared.go":      "package org\n\nimport _ \"" + mod + "/internal/shared\"\n",
 		"internal/kb/org.go":          "package kb\n\nimport _ \"" + mod + "/internal/org\"\n",
 		"internal/kb/testdata/t/t.go": "package t\n\nimport _ \"database/sql\"\n",
 	})
@@ -404,13 +411,21 @@ func TestForbiddenEdgeIsNamed(t *testing.T) {
 		"internal/kb imports database/sql",
 		"package internal/stray is not in the spine source tree",
 		"forbidden edge internal/kb -> internal/org",
+		"forbidden edge internal/shared -> internal/org",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("violations missing %q; got:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, "internal/kb -> internal/pipeline") {
-		t.Errorf("allowed edge kb -> pipeline reported:\n%s", got)
+	for _, edge := range []string{
+		"internal/kb -> internal/pipeline",
+		"internal/org -> internal/shared",
+		"internal/shared -> internal/pipeline",
+		"internal/shared -> internal/doc",
+	} {
+		if strings.Contains(got, edge) {
+			t.Errorf("allowed edge %s reported:\n%s", edge, got)
+		}
 	}
 	if strings.Contains(got, "testdata") {
 		t.Errorf("testdata was scanned:\n%s", got)

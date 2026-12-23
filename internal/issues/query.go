@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // Sort fields of a project's issue list (FR-47). Ties are broken by number,
@@ -139,7 +141,7 @@ func (q ListQuery) sortSpec() (string, bool, error) {
 		sort = SortNumber
 	}
 	if !slices.Contains(SortFields, sort) {
-		return "", false, invalid("sort", "sort %q is not one of %s", q.Sort, strings.Join(SortFields, ", ")).
+		return "", false, shared.Invalid("sort", "sort %q is not one of %s", q.Sort, strings.Join(SortFields, ", ")).
 			WithDetails(map[string]any{"reason": "sort", "valid": SortFields})
 	}
 	switch strings.ToLower(strings.TrimSpace(q.Dir)) {
@@ -150,7 +152,7 @@ func (q ListQuery) sortSpec() (string, bool, error) {
 	case "desc":
 		return sort, true, nil
 	}
-	return "", false, invalid("dir", "dir %q is not asc or desc", q.Dir).
+	return "", false, shared.Invalid("dir", "dir %q is not asc or desc", q.Dir).
 		WithDetails(map[string]any{"reason": "dir", "valid": []string{"asc", "desc"}})
 }
 
@@ -288,7 +290,7 @@ func (q ListQuery) resolve(parts IssueList, cursor string, now time.Time) (Issue
 		group = ""
 	}
 	if group != "" && !slices.Contains(GroupFields, group) {
-		return f, "", invalid("group", "group %q is not one of %s", q.Group, strings.Join(GroupFields, ", ")).
+		return f, "", shared.Invalid("group", "group %q is not one of %s", q.Group, strings.Join(GroupFields, ", ")).
 			WithDetails(map[string]any{"reason": "group", "valid": GroupFields})
 	}
 	if f.After, f.AfterKey, err = readCursor(cursor, f.Sort, f.Desc); err != nil {
@@ -340,7 +342,7 @@ func (q ListQuery) resolve(parts IssueList, cursor string, now time.Time) (Issue
 	for _, d := range clean(q.Due) {
 		d = strings.ToLower(d)
 		if !slices.Contains(DueFilters, d) {
-			return f, "", invalid("due", "due %q is not one of %s", d, strings.Join(DueFilters, ", ")).
+			return f, "", shared.Invalid("due", "due %q is not one of %s", d, strings.Join(DueFilters, ", ")).
 				WithDetails(map[string]any{"reason": "due", "valid": DueFilters})
 		}
 		f.Due = append(f.Due, d)
@@ -349,13 +351,13 @@ func (q ListQuery) resolve(parts IssueList, cursor string, now time.Time) (Issue
 	if today == "" {
 		today = now.UTC().Format(time.DateOnly)
 	} else if !ValidDate(today) {
-		return f, "", invalid("today", "today %q is not a calendar date YYYY-MM-DD", q.Today)
+		return f, "", shared.Invalid("today", "today %q is not a calendar date YYYY-MM-DD", q.Today)
 	}
 	t, _ := time.Parse(time.DateOnly, today)
 	f.Today, f.WeekEnd = today, t.AddDate(0, 0, 6).Format(time.DateOnly)
 	f.Text = strings.TrimSpace(q.Text)
 	if utf8.RuneCountInString(f.Text) > MaxFilterText {
-		return f, "", invalid("text", "text is longer than %d characters", MaxFilterText)
+		return f, "", shared.Invalid("text", "text is longer than %d characters", MaxFilterText)
 	}
 	for _, s := range orderedStatuses(parts.Statuses) {
 		f.StatusOrder = append(f.StatusOrder, s.ID)

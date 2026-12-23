@@ -9,7 +9,6 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
-	"uuid"
 
 	"golang.org/x/text/cases"
 	"golang.org/x/text/unicode/norm"
@@ -18,6 +17,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
 	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 func init() {
@@ -80,49 +80,24 @@ func (c *orgCmd) changed(kind, id string) {
 
 // ---- errors and validation --------------------------------------------------
 
-func invalid(reason, format string, args ...any) error {
-	return pipeline.Errorf(pipeline.CodeValidation, format, args...).WithDetails(map[string]any{"reason": reason})
-}
-
-func conflict(reason, format string, args ...any) error {
-	return pipeline.Errorf(pipeline.CodeConflict, format, args...).WithDetails(map[string]any{"reason": reason})
-}
-
-func notFound(kind string) error { return pipeline.Errorf(pipeline.CodeNotFound, "%s not found", kind) }
-
-func isUUIDv7(s string) bool {
-	id, err := uuid.Parse(s)
-	return err == nil && id.String() == s && id[6]>>4 == 7 && id[8]&0xc0 == 0x80
-}
-
-func checkID(field, s string) error {
-	if !isUUIDv7(s) {
-		return invalid(field, "%s must be a lowercase UUIDv7", field)
-	}
-	return nil
-}
-
 // cleanName trims a folder or page name and checks it: 1 to MaxNameLen
 // characters, not only whitespace or format characters, no "/" (the AD-9
 // page path separator) and no control characters. fold is the form names
 // are unique by.
 func cleanName(s string) (name, fold string, err error) {
-	name = strings.TrimFunc(norm.NFC.String(s), invisible)
+	name = strings.TrimFunc(norm.NFC.String(s), shared.Invisible)
 	switch n := utf8.RuneCountInString(name); {
-	case n == 0 || strings.IndexFunc(name, func(r rune) bool { return !invisible(r) }) < 0:
-		return "", "", invalid("name_empty", "name is empty")
+	case n == 0 || strings.IndexFunc(name, func(r rune) bool { return !shared.Invisible(r) }) < 0:
+		return "", "", shared.Invalid("name_empty", "name is empty")
 	case n > MaxNameLen:
-		return "", "", invalid("name_long", "name is over %d characters", MaxNameLen)
+		return "", "", shared.Invalid("name_long", "name is over %d characters", MaxNameLen)
 	case strings.ContainsRune(name, '/'):
-		return "", "", invalid("name_slash", "name contains /")
+		return "", "", shared.Invalid("name_slash", "name contains /")
 	case strings.ContainsFunc(name, unicode.IsControl):
-		return "", "", invalid("name_control", "name contains a control character")
+		return "", "", shared.Invalid("name_control", "name contains a control character")
 	}
 	return name, FoldName(name), nil
 }
-
-// invisible: whitespace and format (Cf) characters, trimmed from names.
-func invisible(r rune) bool { return unicode.IsSpace(r) || unicode.Is(unicode.Cf, r) }
 
 // FoldName is the case-insensitive key folder and page names are unique by:
 // NFC, then full Unicode case folding. It is computed only here; storage
@@ -134,31 +109,11 @@ func FoldName(name string) string {
 func foldName(name string) string { return FoldName(name) }
 
 func nameTaken() error {
-	return conflict("name_taken", "the name is already used here")
+	return shared.Conflict("name_taken", "the name is already used here")
 }
 
 // MaxContentBytes caps a page's canonical tree.
 const MaxContentBytes = 2 << 20
-
-// canonicalContent validates a tree with doc.ParseJSON and returns its
-// canonical JSON; an invalid tree is `validation` naming the node path, one
-// over MaxContentBytes `too_large`.
-func canonicalContent(raw json.RawMessage) (json.RawMessage, error) {
-	d, err := doc.ParseJSON(raw)
-	if err != nil {
-		var ve *doc.ValidationError
-		if errors.As(err, &ve) {
-			return nil, pipeline.Errorf(pipeline.CodeValidation, "content: %s", ve.Message).
-				WithDetails(map[string]any{"reason": "content", "path": ve.Path})
-		}
-		return nil, err
-	}
-	b, err := doc.MarshalJSON(d)
-	if err == nil && len(b) > MaxContentBytes {
-		return nil, pipeline.Errorf(pipeline.CodeTooLarge, "content is over %d bytes", MaxContentBytes)
-	}
-	return b, err
-}
 
 // preparedJSON is a JSON tree's canonical form (or its error), computed
 // before the write transaction by Precompute. It is not part of the payload.
@@ -169,10 +124,10 @@ type preparedJSON struct {
 }
 
 func (p *preparedJSON) prepare(raw json.RawMessage) {
-	if absent(raw) {
+	if shared.Absent(raw) {
 		return
 	}
-	p.b, p.err = canonicalContent(raw)
+	p.b, p.err = shared.CanonicalContent(raw, MaxContentBytes)
 	p.done = true
 }
 
@@ -181,12 +136,7 @@ func (p *preparedJSON) canonical(raw json.RawMessage) (json.RawMessage, error) {
 	if p.done {
 		return p.b, p.err
 	}
-	return canonicalContent(raw)
-}
-
-func absent(raw json.RawMessage) bool {
-	t := bytes.TrimSpace(raw)
-	return len(t) == 0 || bytes.Equal(t, []byte("null"))
+	return shared.CanonicalContent(raw, MaxContentBytes)
 }
 
 // ---- lookups ----------------------------------------------------------------
@@ -202,7 +152,7 @@ func liveFolder(ctx context.Context, p Port, id string) (Folder, error) {
 		return Folder{}, err
 	}
 	if !ok {
-		return Folder{}, notFound(KindFolder)
+		return Folder{}, shared.NotFound(KindFolder)
 	}
 	return f, nil
 }
@@ -216,12 +166,10 @@ func livePage(ctx context.Context, p Port, id string) (PageMeta, error) {
 		return PageMeta{}, err
 	}
 	if !ok {
-		return PageMeta{}, notFound(KindPage)
+		return PageMeta{}, shared.NotFound(KindPage)
 	}
 	return pg, nil
 }
-
-func idTaken() error { return conflict("id_taken", "the id names another item") }
 
 // itemResult is a command's result: the item's row as stored once every
 // write step (the revision bump included) ran.
@@ -299,10 +247,10 @@ func (c *CreateFolder) Action() string        { return CmdCreateFolder }
 func (c *CreateFolder) Target() access.Target { return c.target(KindFolder, c.ParentID) }
 
 func createFolder(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateFolder) (any, error) {
-	if err := checkID("folderId", c.FolderID); err != nil {
+	if err := shared.CheckID("folderId", c.FolderID); err != nil {
 		return nil, err
 	}
-	if err := checkID("parentId", c.ParentID); err != nil {
+	if err := shared.CheckID("parentId", c.ParentID); err != nil {
 		return nil, err
 	}
 	name, fold, err := cleanName(c.Name)
@@ -320,7 +268,7 @@ func createFolder(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Create
 	if used, err := p.IDUsed(ctx, c.FolderID); err != nil {
 		return nil, err
 	} else if used {
-		return nil, idTaken()
+		return nil, shared.IDTaken()
 	}
 	parent, err := liveFolder(ctx, p, c.ParentID)
 	if err != nil {
@@ -356,7 +304,7 @@ func (c *RenameFolder) Action() string        { return CmdRenameFolder }
 func (c *RenameFolder) Target() access.Target { return c.target(KindFolder, c.FolderID) }
 
 func renameFolder(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *RenameFolder) (any, error) {
-	if err := checkID("folderId", c.FolderID); err != nil {
+	if err := shared.CheckID("folderId", c.FolderID); err != nil {
 		return nil, err
 	}
 	name, fold, err := cleanName(c.Name)
@@ -369,7 +317,7 @@ func renameFolder(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Rename
 		return nil, err
 	}
 	if f.IsHome {
-		return nil, conflict("home", "Home cannot be renamed")
+		return nil, shared.Conflict("home", "Home cannot be renamed")
 	}
 	if f.Name == name {
 		return itemResult{KindFolder, f.ID}, nil
@@ -400,10 +348,10 @@ func (c *MoveFolder) Action() string        { return CmdMoveFolder }
 func (c *MoveFolder) Target() access.Target { return c.target(KindFolder, c.FolderID) }
 
 func moveFolder(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *MoveFolder) (any, error) {
-	if err := checkID("folderId", c.FolderID); err != nil {
+	if err := shared.CheckID("folderId", c.FolderID); err != nil {
 		return nil, err
 	}
-	if err := checkID("parentId", c.ParentID); err != nil {
+	if err := shared.CheckID("parentId", c.ParentID); err != nil {
 		return nil, err
 	}
 	p := port(tx)
@@ -412,14 +360,14 @@ func moveFolder(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *MoveFold
 		return nil, err
 	}
 	if f.IsHome {
-		return nil, conflict("home", "Home cannot move")
+		return nil, shared.Conflict("home", "Home cannot move")
 	}
 	parent, err := liveFolder(ctx, p, c.ParentID)
 	if err != nil {
 		return nil, err
 	}
 	if parent.KBID != f.KBID {
-		return nil, invalid("other_kb", "folders move only within their knowledge base")
+		return nil, shared.Invalid("other_kb", "folders move only within their knowledge base")
 	}
 	if *f.ParentID == parent.ID {
 		return itemResult{KindFolder, f.ID}, nil
@@ -431,11 +379,11 @@ func moveFolder(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *MoveFold
 	}
 	for _, id := range chain {
 		if id == f.ID {
-			return nil, conflict("cycle", "a folder cannot move into itself or a folder inside it")
+			return nil, shared.Conflict("cycle", "a folder cannot move into itself or a folder inside it")
 		}
 	}
 	if !reachesHome {
-		return nil, conflict("detached", "the target folder is not under Home")
+		return nil, shared.Conflict("detached", "the target folder is not under Home")
 	}
 	fold := foldName(f.Name)
 	if taken, err := p.FolderNameTaken(ctx, parent.ID, fold, f.ID); err != nil {
@@ -485,10 +433,10 @@ func (c *CreatePage) Target() access.Target { return c.target(KindFolder, c.Fold
 func (c *CreatePage) ChangesContent(item pipeline.ItemRef) bool { return item.Kind == KindPage }
 
 func createPage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreatePage) (any, error) {
-	if err := checkID("pageId", c.PageID); err != nil {
+	if err := shared.CheckID("pageId", c.PageID); err != nil {
 		return nil, err
 	}
-	if err := checkID("folderId", c.FolderID); err != nil {
+	if err := shared.CheckID("folderId", c.FolderID); err != nil {
 		return nil, err
 	}
 	if c.TemplateID != "" {
@@ -499,7 +447,7 @@ func createPage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreatePa
 		return nil, err
 	}
 	content := emptyDoc
-	if !absent(c.Content) {
+	if !shared.Absent(c.Content) {
 		if c.Markdown != nil {
 			return nil, bothContents()
 		}
@@ -516,7 +464,7 @@ func createPage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreatePa
 	if used, err := p.IDUsed(ctx, c.PageID); err != nil {
 		return nil, err
 	} else if used {
-		return nil, idTaken()
+		return nil, shared.IDTaken()
 	}
 	folder, err := liveFolder(ctx, p, c.FolderID)
 	if err != nil {
@@ -568,7 +516,7 @@ func (c *RenamePage) Action() string        { return CmdRenamePage }
 func (c *RenamePage) Target() access.Target { return c.target(KindPage, c.PageID) }
 
 func renamePage(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *RenamePage) (any, error) {
-	if err := checkID("pageId", c.PageID); err != nil {
+	if err := shared.CheckID("pageId", c.PageID); err != nil {
 		return nil, err
 	}
 	name, fold, err := cleanName(c.Name)
@@ -608,10 +556,10 @@ func (c *MovePage) Action() string        { return CmdMovePage }
 func (c *MovePage) Target() access.Target { return c.target(KindPage, c.PageID) }
 
 func movePage(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *MovePage) (any, error) {
-	if err := checkID("pageId", c.PageID); err != nil {
+	if err := shared.CheckID("pageId", c.PageID); err != nil {
 		return nil, err
 	}
-	if err := checkID("folderId", c.FolderID); err != nil {
+	if err := shared.CheckID("folderId", c.FolderID); err != nil {
 		return nil, err
 	}
 	p := port(tx)
@@ -624,7 +572,7 @@ func movePage(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *MovePage) 
 		return nil, err
 	}
 	if folder.WorkspaceID != pg.WorkspaceID {
-		return nil, invalid("other_kb", "pages move only within their knowledge base")
+		return nil, shared.Invalid("other_kb", "pages move only within their knowledge base")
 	}
 	if folder.ID == pg.FolderID {
 		return itemResult{KindPage, pg.ID}, nil
@@ -680,10 +628,10 @@ func updatePageContent(ctx context.Context, tx pipeline.Tx, a access.Actor, c *U
 	var content json.RawMessage
 	var err error
 	switch {
-	case c.Markdown != nil && !absent(c.Content):
+	case c.Markdown != nil && !shared.Absent(c.Content):
 		return nil, bothContents()
-	case c.Markdown == nil && absent(c.Content):
-		return nil, invalid("content", "content is required")
+	case c.Markdown == nil && shared.Absent(c.Content):
+		return nil, shared.Invalid("content", "content is required")
 	case c.Markdown == nil:
 		if content, err = c.json.canonical(c.Content); err != nil {
 			return nil, err
@@ -750,7 +698,7 @@ func (c *UpdatePageSection) sectionRef() string                        { return 
 
 func updatePageSection(ctx context.Context, tx pipeline.Tx, a access.Actor, c *UpdatePageSection) (any, error) {
 	if strings.TrimSpace(c.Section) == "" {
-		return nil, invalid("section", "section is required")
+		return nil, shared.Invalid("section", "section is required")
 	}
 	p := port(tx)
 	pg, err := livePage(ctx, p, c.PageID)
@@ -770,7 +718,7 @@ func updatePageSection(ctx context.Context, tx pipeline.Tx, a access.Actor, c *U
 	}
 	if c.After != "" {
 		if _, _, err := doc.ResolveSection(d, c.Section); err == nil {
-			return nil, invalid("section_exists", "the section already exists: give after only for a new section")
+			return nil, shared.Invalid("section_exists", "the section already exists: give after only for a new section")
 		}
 	}
 	r := &refs{ctx: ctx, p: p, actor: a, orgID: c.OrgID, workspaceID: pg.WorkspaceID, self: pg.ID}
@@ -786,7 +734,7 @@ func updatePageSection(ctx context.Context, tx pipeline.Tx, a access.Actor, c *U
 	if err != nil {
 		return nil, markdownError(err)
 	}
-	content, err := encodeContent(next)
+	content, err := shared.EncodeContent(next, MaxContentBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -813,7 +761,7 @@ func (revisions) CheckContent(ctx context.Context, tx pipeline.Tx, cmd pipeline.
 	if item.Kind != KindPage {
 		return pipeline.Errorf(pipeline.CodeValidation, "%s has no content", item.Kind)
 	}
-	if err := checkID("pageId", item.ID); err != nil {
+	if err := shared.CheckID("pageId", item.ID); err != nil {
 		return err
 	}
 	content, rev, ok, err := port(tx).PageContent(ctx, item.ID)
@@ -821,20 +769,20 @@ func (revisions) CheckContent(ctx context.Context, tx pipeline.Tx, cmd pipeline.
 		return err
 	}
 	if !ok {
-		return notFound(KindPage)
+		return shared.NotFound(KindPage)
 	}
 	if rev != base {
 		// This write's tree is already the page's (a retry whose first answer
 		// was lost, or another tab saving the same tree): not stale, and the
 		// handler then bumps nothing.
 		// A Markdown write is never recognized this way: its base must match.
-		if u, ok := cmd.(*UpdatePageContent); ok && u.Markdown == nil && !absent(u.Content) {
+		if u, ok := cmd.(*UpdatePageContent); ok && u.Markdown == nil && !shared.Absent(u.Content) {
 			if mine, err := u.json.canonical(u.Content); err == nil && bytes.Equal(mine, content) {
 				return nil
 			}
 		}
 		if w, ok := cmd.(sectionWrite); ok {
-			details, err := sectionDetails(content, rev, w.sectionRef())
+			details, err := shared.SectionDetails(content, rev, w.sectionRef())
 			if err != nil {
 				return err
 			}
@@ -843,7 +791,7 @@ func (revisions) CheckContent(ctx context.Context, tx pipeline.Tx, cmd pipeline.
 		}
 		details := map[string]any{"contentRevision": rev, "content": content}
 		if w, ok := cmd.(markdownWrite); ok && w.readsMarkdown() {
-			md, err := toMarkdown(content)
+			md, err := shared.ToMarkdown(content)
 			if err != nil {
 				return err
 			}
@@ -862,7 +810,7 @@ func (revisions) Bump(ctx context.Context, tx pipeline.Tx, item pipeline.ItemRef
 // MoreTargets: a move needs its action on the destination folder too. A
 // malformed destination adds none, so the handler reports `validation`.
 func (c *MoveFolder) MoreTargets() []access.Target {
-	if !isUUIDv7(c.ParentID) {
+	if !shared.IsUUIDv7(c.ParentID) {
 		return nil
 	}
 	return []access.Target{c.target(KindFolder, c.ParentID)}
@@ -871,7 +819,7 @@ func (c *MoveFolder) MoreTargets() []access.Target {
 // MoreTargets: a move needs its action on the destination folder too. A
 // malformed destination adds none, so the handler reports `validation`.
 func (c *MovePage) MoreTargets() []access.Target {
-	if !isUUIDv7(c.FolderID) {
+	if !shared.IsUUIDv7(c.FolderID) {
 		return nil
 	}
 	return []access.Target{c.target(KindFolder, c.FolderID)}
