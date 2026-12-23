@@ -226,6 +226,31 @@ func TestCIReportPassing(t *testing.T) {
 	}
 }
 
+// dev ci --commit names a commit other than HEAD, from a dirty checkout that
+// is behind it (AIO-68).
+func TestCICommit(t *testing.T) {
+	remote := gitRepo(t)
+	commit(t, remote, "base", "base", "Base")
+	local := filepath.Join(t.TempDir(), "local")
+	git(t, "", "clone", "-q", remote, local)
+	old := git(t, local, "rev-parse", "HEAD")
+	commit(t, remote, "next", "next", "Next")
+	target := git(t, remote, "rev-parse", "HEAD")
+	writeFile(t, filepath.Join(local, "base"), "dirty")
+	for ref, want := range map[string]string{"": old, "origin/main": target, target[:7]: target} {
+		if ref == target[:7] {
+			git(t, local, "fetch", "-q", "origin")
+		}
+		if got, err := ciCommit(local, ref, io.Discard); err != nil || got != want {
+			t.Errorf("--commit %q = %s, %v; want %s", ref, got, err, want)
+		}
+	}
+	var usage usageError
+	if _, err := ciCommit(local, "nosuch", io.Discard); !errors.As(err, &usage) || !strings.Contains(err.Error(), "--commit nosuch") {
+		t.Errorf("unknown commit: %v", err)
+	}
+}
+
 // dev ci log lists the failures and prints one in full: a Go test's output
 // with its assertion, or each attempt's error and call log.
 func TestCILog(t *testing.T) {

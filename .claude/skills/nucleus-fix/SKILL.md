@@ -135,6 +135,8 @@ Always:
   screenshot paths. Review desktop light by default. Add `--themes light,dark`
   for colour or theme changes and `--viewports desktop,phone` for layout or
   phone behaviour changes. Run `dev shots` to see the available screen names.
+  When a screen fails, the others are still taken; `dev log shots` prints
+  the failures.
   Never write a temporary spec for screenshots.
 - Make every change in the batch before the review and the full gates.
 - Something outside the batch: file it with `nucleus-issue` (Backlog). Don't
@@ -182,6 +184,10 @@ Always:
      lists them, and `--failure N` prints one in full.
    - Rerun just what failed with `scripts/dev.sh e2e --failed`, or one test
      with `scripts/dev.sh e2e web/e2e/<spec>:<line> --project <p> --repeat 5`.
+     Both build the app first when its code changed since the last build, so
+     to verify a product fix, edit the code and run the repeats: no separate
+     build step. Don't call `npx playwright` yourself: it tests whatever
+     binary is there.
    - A failure whose cause isn't obvious from that output: brief
      `nucleus-triage` (Sonnet) with the failure summary, the issues and what
      changed; apply its fix plan here.

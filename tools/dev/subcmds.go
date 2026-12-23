@@ -63,7 +63,11 @@ func cmdE2E(args []string, out io.Writer) error {
 	}
 	tasks := map[string][]task{"e2e": {
 		{label: "npm ci (when web/package-lock.json changed)", run: webDeps},
-		{label: bin + " exists", run: needBinary(bin)},
+		// Tests of a binary older than the code pass or fail for the wrong
+		// reason (AIO-72).
+		{label: "build " + bin + " (when the app changed)", run: func(root string, w io.Writer) error {
+			return freshApp(root, bin, compileApp(bin), w, out)
+		}},
 		// A run of named specs or of the last failures is small: it doesn't
 		// wait for the lock (AIO-16).
 		e2eTask(len(specs) == 0 && !*failed, pw...),
@@ -99,15 +103,18 @@ func needBinary(bin string) func(string, io.Writer) error {
 // --- dev log: one failure's full detail from the last run ---
 
 func cmdLog(args []string, out io.Writer) error {
-	fs := newFlags("log", "log <gate> [--failure N] [--at]", out)
+	fs := newFlags("log", "log <gate|shots> [--failure N] [--at]", out)
 	n := fs.Int("failure", 0, "print failure N in full (default: list them)")
 	at := fs.Bool("at", false, "read the last dev e2e --at run's log instead of this checkout's")
 	gates, err := parseMixed(fs, args)
 	if err != nil {
 		return helpOK(err)
 	}
-	if len(gates) != 1 || !slices.Contains(gateNames, gates[0]) {
-		return usageError{"want one gate: " + strings.Join(gateNames, ", ")}
+	if names := append(slices.Clone(gateNames), "shots"); len(gates) != 1 || !slices.Contains(names, gates[0]) {
+		return usageError{"want one gate: " + strings.Join(names, ", ")}
+	}
+	if *at && gates[0] == "shots" {
+		return usageError{"--at is for dev e2e --at runs"}
 	}
 	if *at {
 		dir, err := lastAtLogDir()
@@ -274,6 +281,7 @@ func takeShots(root string, opts map[string]any, out io.Writer) error {
 		return err
 	}
 	bin := "bin/" + exe("nucleus", runtime.GOOS)
+	runDir := ""
 	s := step{dir: "web", name: "npx", args: []string{"playwright", "test", "-c", ".dev-shots.config.ts"}, env: []string{"NUCLEUS_SHOTS=" + string(optJSON)}}
 	tasks := map[string][]task{"shots": {
 		{label: "npm ci (when web/package-lock.json changed)", run: webDeps},
@@ -287,21 +295,29 @@ func takeShots(root string, opts map[string]any, out io.Writer) error {
 			}
 			// Its own Playwright folder, so a shots run never clears the
 			// traces or the server data of an e2e run (AIO-22).
-			dir, err := newRunDir(root, os.Getpid(), time.Now())
-			if err != nil {
+			if runDir, err = newRunDir(root, os.Getpid(), time.Now()); err != nil {
 				return err
 			}
-			s.env = append(append(s.env, port...), "NUCLEUS_E2E_OUT="+dir)
+			s.env = append(append(s.env, port...), "NUCLEUS_E2E_OUT="+runDir)
 			return s.exec(root, w)
+		}, report: func(root string, _ []byte) (*summary, error) {
+			raw, err := os.ReadFile(filepath.Join(runDir, "e2e.json"))
+			if err != nil {
+				return nil, err
+			}
+			return parsePlaywright(raw, "web/.dev/", root)
 		}},
 	}}
 	res := runGate(root, "shots", tasks["shots"], checkOptions{tail: 30}, out)
-	_ = os.WriteFile(filepath.Join(root, "test-results", "dev", "shots.log"), res.log, 0o644)
-	if res.err != nil {
-		for _, line := range tail(res.lastOutput, 20) {
-			fmt.Fprintln(out, "  | "+line)
-		}
-		return fmt.Errorf("screenshots failed (log: test-results/dev/shots.log): %w", res.err)
+	return reportShots(filepath.Join(root, "test-results", "dev"), res, out)
+}
+
+// reportShots prints the screenshots taken, also when other screens failed,
+// and keeps the log and the failures for dev log shots (AIO-73).
+func reportShots(logDir string, res gateResult, out io.Writer) error {
+	_ = os.WriteFile(filepath.Join(logDir, "shots.log"), res.log, 0o644)
+	if err := saveFailures(logDir, "shots", res.failures); err != nil {
+		return err
 	}
 	n := 0
 	for _, line := range strings.Split(string(res.log), "\n") {
@@ -309,6 +325,16 @@ func takeShots(root string, opts map[string]any, out io.Writer) error {
 			fmt.Fprintln(out, filepath.FromSlash(p))
 			n++
 		}
+	}
+	if res.err != nil {
+		if len(res.failures) > 0 {
+			writeFailures(out, "shots", res.failures)
+		} else {
+			for _, line := range tail(res.lastOutput, 20) {
+				fmt.Fprintln(out, "  | "+line)
+			}
+		}
+		return fmt.Errorf("screenshots failed (dev log shots; log: test-results/dev/shots.log): %w", res.err)
 	}
 	fmt.Fprintf(out, "shots: %d screenshot(s); view only the ones you need\n", n)
 	return nil

@@ -42,7 +42,8 @@ anything on the VM.
 | `==> release notes (Markdown)` | Go on |
 | `nothing to deploy: no app changes` | Report the skip and stop |
 | `deploy failed and was rolled back` | Production runs the previous binary. File an Urgent bug with the output, tell the owner, and stop: no release notes |
-| Exit 3 (CI, ref, already running, downgrade, SSH) | Nothing was done. Report the reason; rerun with a flag only with the owner's consent |
+| Exit 3, CI not finished for the target | Run the `scripts/dev.sh ci --wait --commit <sha>` it names (it works from a dirty or older checkout), then rerun the deploy once CI is green |
+| Exit 3 (other CI results, ref, already running, downgrade, SSH) | Nothing was done. Report the reason; rerun with a flag only with the owner's consent |
 | Backup or build failed | Nothing was deployed. Fix the cause or report it |
 | The rollback failed too | Tell the owner at once, with the journal command the tool printed |
 

@@ -321,6 +321,7 @@ func writeStamp(dir string, s webStamp, prune bool) error {
 // match the recorded build before it can serve screenshots or e2e.
 func buildApp(root, bin string, build func(string, io.Writer) error, log, out io.Writer, shots bool) error {
 	tree, treeErr := treeHash(root)
+	app, _ := appHash(root) // empty on an error: stampApp then records nothing
 	cache, cacheErr := webCacheDir()
 	dir := filepath.Join(cache, tree)
 	if treeErr == nil && cacheErr == nil {
@@ -329,6 +330,7 @@ func buildApp(root, bin string, build func(string, io.Writer) error, log, out io
 			if sum, err := binarySHA(filepath.Join(root, bin)); err == nil && sum == stamp.BinarySHA {
 				if err := copyTree(kept, webDist(root)); err == nil {
 					fmt.Fprintf(out, "reusing build from %s\n", stamp.BuiltAt.Format(time.RFC3339))
+					stampApp(root, bin, app, log)
 					return nil
 				}
 			}
@@ -340,6 +342,7 @@ func buildApp(root, bin string, build func(string, io.Writer) error, log, out io
 	if err := build(root, log); err != nil {
 		return err
 	}
+	stampApp(root, bin, app, log)
 	if after, err := treeHash(root); treeErr != nil || cacheErr != nil || err != nil || after != tree {
 		return nil
 	}
@@ -358,6 +361,61 @@ func buildApp(root, bin string, build func(string, io.Writer) error, log, out io
 		fmt.Fprintf(log, "note: could not record the binary build: %v\n", err)
 	}
 	return nil
+}
+
+// appStamp records, in test-results/dev/app-build.json, the app code this
+// checkout's binary was last known to be built from.
+type appStamp struct {
+	App       string `json:"app"`       // appHash
+	BinarySHA string `json:"binarySHA"` // of that binary
+}
+
+// notInApp is what never reaches the binary: a change to it (an edited spec,
+// a skill) doesn't make the binary old.
+var notInApp = []string{"web/e2e", "tools", "_bmad-output", ".github", ".agents", ".claude", ".codex", "README.md", "AGENTS.md", "CLAUDE.md"}
+
+// appHash is treeHash without the paths in notInApp.
+func appHash(root string) (string, error) { return treeHashWithout(root, notInApp) }
+
+func appStampFile(root string) string {
+	return filepath.Join(root, "test-results", "dev", "app-build.json")
+}
+
+// stampApp records that bin was built from app, unless the code has changed
+// since. A failure is only a note: the next dev e2e then builds again.
+func stampApp(root, bin, app string, log io.Writer) {
+	if after, err := appHash(root); err != nil || after != app {
+		return
+	}
+	p := appStampFile(root)
+	sum, err := binarySHA(filepath.Join(root, bin))
+	if err == nil {
+		err = os.MkdirAll(filepath.Dir(p), 0o755)
+	}
+	if err == nil {
+		err = saveJSON(p, appStamp{App: app, BinarySHA: sum}, false)
+	}
+	if err != nil {
+		fmt.Fprintf(log, "note: could not record the app build: %v\n", err)
+	}
+}
+
+// freshApp makes sure bin is built from the app code as it is now: it keeps
+// the binary when its stamp (stampApp) says so, else builds it as the build
+// gate does (AIO-72). Without a stamp it can't tell, so it builds.
+func freshApp(root, bin string, build func(string, io.Writer) error, log, out io.Writer) error {
+	app, err := appHash(root)
+	if err != nil {
+		return err
+	}
+	var s appStamp
+	if ok, err := readJSON(appStampFile(root), &s); ok && err == nil && s.App == app {
+		if sum, err := binarySHA(filepath.Join(root, bin)); err == nil && sum == s.BinarySHA {
+			return nil
+		}
+	}
+	fmt.Fprintf(out, "%s is missing or may be older than the code: bringing it up to date\n", bin)
+	return buildApp(root, bin, build, log, out, false)
 }
 
 func binarySHA(path string) (string, error) {
@@ -395,7 +453,10 @@ func checkedGates(cache, tree string) ([]string, time.Time, bool) {
 // treeHash is the hash of the tree a commit of everything would have: every
 // tracked and untracked, non-ignored file of the worktree as it is now. It
 // uses a temporary index; the real one is untouched.
-func treeHash(root string) (string, error) {
+func treeHash(root string) (string, error) { return treeHashWithout(root, nil) }
+
+// treeHashWithout is treeHash leaving out the given paths.
+func treeHashWithout(root string, without []string) (string, error) {
 	idxPath, err := output(root, "git", "rev-parse", "--path-format=absolute", "--git-path", "index")
 	if err != nil {
 		return "", err
@@ -434,6 +495,11 @@ func treeHash(root string) (string, error) {
 	}
 	if _, err := run("add", "-A"); err != nil {
 		return "", err
+	}
+	if len(without) > 0 {
+		if _, err := run(append([]string{"rm", "-r", "-q", "--cached", "--ignore-unmatch", "--"}, without...)...); err != nil {
+			return "", err
+		}
 	}
 	return run("write-tree")
 }

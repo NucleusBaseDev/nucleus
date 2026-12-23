@@ -98,6 +98,15 @@ func TestPlanDeployCI(t *testing.T) {
 		}
 	}
 
+	// C2: the wait it names is for the target, whatever HEAD is (AIO-68).
+	target := git(t, repo, "rev-parse", "origin/main")
+	for _, status := range []string{"", "in_progress"} {
+		stubCI(t, status, "")
+		if _, err := planDeploy(repo, deployOptions{ref: "origin/main"}, noRunning(t), io.Discard); err == nil || !strings.Contains(err.Error(), "dev ci --wait --commit "+target[:7]) {
+			t.Errorf("C2 wait hint (%q): %v", status, err)
+		}
+	}
+
 	// C2: gh itself failing says so, and still stops.
 	oldGH := gh
 	gh = func(string, ...string) (string, error) { return "", errors.New("HTTP 401: Bad credentials") }

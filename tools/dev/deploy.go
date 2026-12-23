@@ -246,12 +246,12 @@ func ciGate(root, sha string) (ciRun, error) {
 	run, err := findRun(root, sha, false, time.Now(), 0)
 	switch {
 	case errors.Is(err, errNoRun):
-		return run, fmt.Errorf("%w: GitHub has no CI run for %s yet (pushed? dev ci --wait; --no-ci skips this check)", errStopped, sha[:7])
+		return run, fmt.Errorf("%w: GitHub has no CI run for %s yet (pushed? dev ci --wait --commit %s; --no-ci skips this check)", errStopped, sha[:7], sha[:7])
 	case err != nil:
 		return run, fmt.Errorf("%w: could not ask GitHub for the CI run of %s: gh failed (check gh auth status, NUCLEUS_GH_USER and the network): %v", errStopped, sha[:7], err)
 	}
 	if run.Status != "completed" {
-		return run, fmt.Errorf("%w: CI run %d for %s is %s; wait for it (dev ci --wait)", errStopped, run.ID, sha[:7], run.Status)
+		return run, fmt.Errorf("%w: CI run %d for %s is %s; wait for it: dev ci --wait --commit %s", errStopped, run.ID, sha[:7], run.Status, sha[:7])
 	}
 	if run.Conclusion != "success" {
 		return run, fmt.Errorf("%w: CI run %d for %s ended in %s", errStopped, run.ID, sha[:7], run.Conclusion)

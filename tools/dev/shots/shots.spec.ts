@@ -20,7 +20,8 @@ const settings = new Set(['users', 'members', 'password', 'tokens', 'accessibili
 const asAdmin = new Set(['users', 'members'])
 
 test('design shots', async ({ page, browser, baseURL }) => {
-  test.setTimeout(300_000)
+  // Room for the seeding and for every shot to run into its own 15 s limit.
+  test.setTimeout(120_000 + 20_000 * opts.screens.length * opts.themes.length * opts.viewports.length)
   const org = await firstOrg(page.request)
   // A key prefix no other run uses: S plus four random letters.
   const key = 'S' + Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => 'ABCDEFGHJKLMNPRSTUVWXYZ'[b % 23]).join('')
@@ -160,6 +161,9 @@ test('design shots', async ({ page, browser, baseURL }) => {
     }
     if (screen === 'trash') await p.getByTestId('trash').scrollIntoViewIfNeeded()
     if (screen === 'palette' || screen === 'shortcuts') {
+      // The app listens for the keys only once it has rendered; the switch is
+      // there in both views (the board shot leaves the project on Board).
+      await p.getByTestId('view-switch').waitFor()
       await p.keyboard.press('ControlOrMeta+k')
       await p.getByTestId('palette-input').fill(screen === 'palette' ? 'the' : '>shortcuts')
 
@@ -174,14 +178,27 @@ test('design shots', async ({ page, browser, baseURL }) => {
     await p.screenshot({ path, fullPage: settings.has(screen) })
     console.log(`SHOT ${path}`)
   }
+  // A screen that never gets ready fails on its own, not at the test's limit.
+  for (const p of [page, admin, todayPage]) p?.setDefaultTimeout(15_000)
+  const failed: string[] = []
+  // One failed screen doesn't cost the others their screenshots.
+  const attempt = async (p: Page, screen: string, name: string) => {
+    try {
+      await shoot(p, screen, name)
+    } catch (e) {
+      failed.push(`${name}: ${e instanceof Error ? e.message : String(e)}`)
+      if (p.isClosed()) throw new Error(failed.join('\n\n'))
+    }
+  }
   for (const viewport of opts.viewports) {
     for (const p of [page, admin, todayPage]) await p?.setViewportSize(sizes[viewport])
     for (const theme of opts.themes) {
       for (const p of [page, admin, todayPage]) await p?.emulateMedia({ colorScheme: theme })
       for (const screen of opts.screens) {
-        await shoot(screen === 'today' && todayPage ? todayPage : page, screen, `${viewport}-${theme}-${screen}`)
-        if (admin && asAdmin.has(screen)) await shoot(admin, screen, `${viewport}-${theme}-${screen}-admin`)
+        await attempt(screen === 'today' && todayPage ? todayPage : page, screen, `${viewport}-${theme}-${screen}`)
+        if (admin && asAdmin.has(screen)) await attempt(admin, screen, `${viewport}-${theme}-${screen}-admin`)
       }
     }
   }
+  if (failed.length > 0) throw new Error(`${failed.length} screen(s) failed\n${failed.join('\n\n')}`)
 })

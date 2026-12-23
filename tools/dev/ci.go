@@ -32,6 +32,7 @@ func (j ciJob) minutes() int {
 type ciRun struct {
 	ID         int64   `json:"databaseId"`
 	Attempt    int     `json:"attempt"`
+	HeadSHA    string  `json:"headSha"`
 	Status     string  `json:"status"`
 	Conclusion string  `json:"conclusion"`
 	Jobs       []ciJob `json:"jobs"`
@@ -48,7 +49,8 @@ func cmdCI(args []string, out io.Writer) error {
 	if len(args) > 0 && args[0] == "history" {
 		return cmdCIHistory(args[1:], out)
 	}
-	fs := newFlags("ci", "ci [--wait] [--rerun-failed] [--timeout 45m] | ci log [--run ID] [--failure N] | ci trace --failure N [--run ID] | ci history <spec[:line] | title> [--branch main] [--runs 10]", out)
+	fs := newFlags("ci", "ci [--commit REF] [--wait] [--rerun-failed] [--timeout 45m] | ci log [--run ID] [--failure N] | ci trace --failure N [--run ID] | ci history <spec[:line] | title> [--branch main] [--runs 10]", out)
+	commit := fs.String("commit", "", "the commit whose run to report (a sha, origin/main; default: HEAD)")
 	wait := fs.Bool("wait", false, "wait until the run finishes")
 	rerun := fs.Bool("rerun-failed", false, "rerun the failed jobs (then wait, with --wait)")
 	timeout := fs.Duration("timeout", 45*time.Minute, "how long --wait waits")
@@ -63,7 +65,7 @@ func cmdCI(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	sha, err := output(root, "git", "rev-parse", "HEAD")
+	sha, err := ciCommit(root, *commit, out)
 	if err != nil {
 		return err
 	}
@@ -96,6 +98,17 @@ func cmdCI(args []string, out io.Writer) error {
 		}
 	}
 	return reportRun(root, run, out)
+}
+
+// ciCommit is the commit dev ci reports on: HEAD, or --commit's, which
+// needn't be checked out, so a dirty or older checkout can wait for the
+// commit a deploy is held up by (AIO-68).
+func ciCommit(root, ref string, out io.Writer) (string, error) {
+	if ref == "" {
+		return output(root, "git", "rev-parse", "HEAD")
+	}
+	fetchOriginRef(root, ref, out)
+	return resolveCommit(root, "--commit", ref)
 }
 
 // sleep is time.Sleep; tests replace it.
@@ -217,7 +230,7 @@ func findRun(root, sha string, wait bool, deadline time.Time, every time.Duratio
 }
 
 func viewRun(root string, id int64) (ciRun, error) {
-	raw, err := gh(root, "run", "view", strconv.FormatInt(id, 10), "--json", "databaseId,attempt,status,conclusion,jobs")
+	raw, err := gh(root, "run", "view", strconv.FormatInt(id, 10), "--json", "databaseId,attempt,headSha,status,conclusion,jobs")
 	if err != nil {
 		return ciRun{}, err
 	}
@@ -292,7 +305,12 @@ func describeRun(run ciRun, usual map[string]int, reports map[int64]jobReport) [
 		default:
 			line := fmt.Sprintf("  ✗ %s: %s after %dm", j.Name, j.Conclusion, j.minutes())
 			if isStuck(j, usual) {
-				line += fmt.Sprintf(" (usually %dm: likely a stuck runner; dev ci --rerun-failed)", usual[j.Name])
+				// Names the commit: the run needn't be HEAD's (--commit).
+				commit := ""
+				if len(run.HeadSHA) >= 7 {
+					commit = "--commit " + run.HeadSHA[:7] + " "
+				}
+				line += fmt.Sprintf(" (usually %dm: likely a stuck runner; dev ci %s--rerun-failed)", usual[j.Name], commit)
 			}
 			lines = append(lines, line)
 			r := reports[j.ID]

@@ -622,7 +622,7 @@ func TestBuildAppReuse(t *testing.T) {
 	root := gitRepo(t)
 	cache := t.TempDir()
 	t.Setenv("NUCLEUS_WEB_CACHE_DIR", cache)
-	commit(t, root, ".gitignore", "/app\n/internal/\n", "Ignore build artifacts")
+	commit(t, root, ".gitignore", "/app\n/internal/\n/test-results/\n", "Ignore build artifacts")
 	commit(t, root, "source", "original", "Add source")
 	const bin = "app"
 	builds := 0
@@ -670,6 +670,82 @@ func TestBuildAppReuse(t *testing.T) {
 			t.Fatal(err)
 		}
 		run(false, 7, "")
+	}
+}
+
+// AIO-72: dev e2e rebuilds a binary older than the app's code, and keeps it
+// when only specs, docs or the dev tool changed.
+func TestFreshApp(t *testing.T) {
+	root := gitRepo(t)
+	t.Setenv("NUCLEUS_WEB_CACHE_DIR", t.TempDir())
+	commit(t, root, ".gitignore", "/app\n/internal/\n/test-results/\n", "Ignore build artifacts")
+	commit(t, root, "source", "original", "Add source")
+	const bin = "app"
+	builds := 0
+	build := keptWebBuild(func(root string, _ io.Writer) error {
+		builds++
+		writeFile(t, filepath.Join(webDist(root), "index.html"), "web")
+		writeFile(t, filepath.Join(root, bin), fmt.Sprint(builds))
+		return os.Chmod(filepath.Join(root, bin), 0o755)
+	})
+	run := func(what string, want int) {
+		t.Helper()
+		before := builds
+		var out bytes.Buffer
+		if err := freshApp(root, bin, build, io.Discard, &out); err != nil {
+			t.Fatal(err)
+		}
+		if builds != want || strings.Contains(out.String(), "may be older") != (builds > before) {
+			t.Fatalf("%s: %d builds, want %d; output %q", what, builds, want, out.String())
+		}
+	}
+	run("no binary", 1)
+	run("nothing changed", 1)
+	writeFile(t, filepath.Join(root, "web", "e2e", "a.spec.ts"), "test")
+	writeFile(t, filepath.Join(root, "tools", "dev", "x.go"), "package main")
+	run("only a spec and the dev tool changed", 1)
+	writeFile(t, filepath.Join(root, "source"), "edited")
+	run("the app changed", 2)
+	writeFile(t, filepath.Join(root, bin), "another build")
+	run("another binary", 3)
+
+	// A build of the build gate counts, also after a spec is edited.
+	writeFile(t, filepath.Join(root, "source"), "edited again")
+	if err := buildApp(root, bin, build, io.Discard, io.Discard, false); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(root, "web", "e2e", "a.spec.ts"), "edited test")
+	run("built by dev check", 4)
+}
+
+// AIO-73: a failed screenshot run prints what it did take, and dev log shots
+// reads its failures; the next pass clears them.
+func TestReportShots(t *testing.T) {
+	dir := t.TempDir()
+	res := gateResult{
+		err:      errors.New("exit status 1"),
+		log:      []byte("SHOT /s/desktop-light-list.png\n"),
+		failures: []failure{{Title: "[shots] web/shots.spec.ts:21 design shots", Detail: "palette (desktop, light): no palette"}},
+	}
+	var out bytes.Buffer
+	err := reportShots(dir, res, &out)
+	if err == nil || !strings.Contains(err.Error(), "dev log shots") {
+		t.Errorf("err = %v", err)
+	}
+	for _, want := range []string{filepath.FromSlash("/s/desktop-light-list.png"), "palette (desktop, light): no palette"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q in:\n%s", want, out.String())
+		}
+	}
+	var log bytes.Buffer
+	if err := printFailures(dir, "shots", 1, &log); err != nil || !strings.Contains(log.String(), "no palette") {
+		t.Errorf("dev log shots: %v\n%s", err, log.String())
+	}
+	if err := reportShots(dir, gateResult{log: res.log}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "shots.failures.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("failures kept after a pass: %v", err)
 	}
 }
 

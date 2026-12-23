@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -131,6 +132,68 @@ func TestE2ELockWaits(t *testing.T) {
 	release()
 	if _, err := os.Stat(lockFile(dir)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("lock left after release: %v", err)
+	}
+}
+
+// A lock that can't be opened for a moment (Windows, while its removal is
+// pending) is tried again; one that never can be is an error (AIO-71).
+func TestE2ELockDenied(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("needs a folder this user can't write to")
+	}
+	me := gateRun{Path: "/work/me", Command: "dev check", PID: os.Getpid(), Since: time.Now()}
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	if _, err := takeE2ELock(dir, me, true, time.Millisecond, io.Discard); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("a folder that stays read-only: %v", err)
+	}
+	restored := time.AfterFunc(100*time.Millisecond, func() { _ = os.Chmod(dir, 0o755) })
+	defer restored.Stop()
+	release, err := takeE2ELock(dir, me, true, time.Millisecond, io.Discard)
+	if err != nil {
+		t.Fatalf("denied for a moment: %v", err)
+	}
+	release()
+}
+
+// The lock passes from one run to a waiting one many times: on Windows CI
+// each round can meet the moment its removal is pending (AIO-71).
+func TestE2ELockHandover(t *testing.T) {
+	dir := t.TempDir()
+	// The waiting run reads the lock often, and on Windows a file being read
+	// can't be removed or rewritten: keep trying.
+	retry := func(do func() error) error {
+		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+			if err := do(); err == nil || time.Now().After(deadline) {
+				return err
+			}
+		}
+	}
+	me := gateRun{Path: "/work/me", Command: "dev ship", PID: os.Getpid(), Since: time.Now()}
+	other := gateRun{Path: "/work/other", Command: "dev check", PID: livePID(t), Since: time.Now()}
+	for i := range 50 {
+		raw, _ := json.Marshal(other)
+		if err := retry(func() error { return os.WriteFile(lockFile(dir), raw, 0o644) }); err != nil {
+			t.Fatalf("round %d: %v", i, err)
+		}
+		got := make(chan error, 1)
+		go func() {
+			release, err := takeE2ELock(dir, me, false, time.Millisecond, io.Discard)
+			if err == nil {
+				release()
+			}
+			got <- err
+		}()
+		time.Sleep(2 * time.Millisecond)
+		if err := retry(func() error { return os.Remove(lockFile(dir)) }); err != nil {
+			t.Fatalf("round %d: %v", i, err)
+		}
+		if err := <-got; err != nil {
+			t.Fatalf("round %d: %v", i, err)
+		}
 	}
 }
 

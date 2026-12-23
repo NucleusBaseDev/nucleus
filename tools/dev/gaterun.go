@@ -39,6 +39,12 @@ const lockStaleAfter = 3 * time.Hour
 // lockPoll is how often a waiting run looks at the lock again.
 const lockPoll = 2 * time.Second
 
+// lockDenied is how long takeE2ELock retries when the lock can't be opened
+// for lack of permission. On Windows creating a file whose removal is still
+// pending answers "Access is denied", not "exists" (AIO-71); a folder that
+// really can't be written still fails.
+const lockDenied = 2 * time.Second
+
 // gatesDir is NUCLEUS_GATES_DIR, else <user cache dir>/nucleus/gates.
 func gatesDir() (string, error) {
 	if d := os.Getenv("NUCLEUS_GATES_DIR"); d != "" {
@@ -109,6 +115,7 @@ func takeE2ELock(dir string, me gateRun, noWait bool, poll time.Duration, out io
 		return nil, err
 	}
 	waited := false
+	var denied time.Time // when opening the lock was first refused; zero: it wasn't
 	for {
 		f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 		if err == nil {
@@ -122,9 +129,19 @@ func takeE2ELock(dir string, me gateRun, noWait bool, poll time.Duration, out io
 			}
 			return func() { removeIfSame(p, mine) }, nil
 		}
+		if errors.Is(err, fs.ErrPermission) {
+			if denied.IsZero() {
+				denied = time.Now()
+			}
+			if time.Since(denied) < lockDenied {
+				time.Sleep(10 * time.Millisecond)
+				continue
+			}
+		}
 		if !errors.Is(err, fs.ErrExist) {
 			return nil, err
 		}
+		denied = time.Time{}
 		held, raw, err := readRun(p)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):

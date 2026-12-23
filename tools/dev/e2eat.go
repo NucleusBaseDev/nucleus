@@ -35,15 +35,29 @@ var e2eAtDir = func() (string, error) {
 // e2eAtLogsKept is how many --at runs' logs are kept.
 const e2eAtLogsKept = 10
 
-// atCommit is the full commit id of ref (main, origin/main, a sha,
-// HEAD~1) in root's repository.
-func atCommit(root, ref string) (string, error) {
+// atCommit is the commit --at names.
+func atCommit(root, ref string) (string, error) { return resolveCommit(root, "--at", ref) }
+
+// fetchOriginRef fetches when ref is one of origin's branches, so it names
+// the remote's commit as it is now; a failed fetch is only a note.
+func fetchOriginRef(root, ref string, out io.Writer) {
+	if !strings.HasPrefix(ref, "origin/") {
+		return
+	}
+	if _, err := output(root, "git", "fetch", "--quiet", "origin"); err != nil {
+		fmt.Fprintf(out, "note: fetch failed, %s may be old: %v\n", ref, err)
+	}
+}
+
+// resolveCommit is the full commit id of ref (main, origin/main, a sha,
+// HEAD~1) in root's repository; flag names the option in the error.
+func resolveCommit(root, flag, ref string) (string, error) {
 	if ref == "" || strings.HasPrefix(ref, "-") {
-		return "", usageError{fmt.Sprintf("--at %q: want a commit, such as origin/main, a sha or HEAD~1", ref)}
+		return "", usageError{fmt.Sprintf("%s %q: want a commit, such as origin/main, a sha or HEAD~1", flag, ref)}
 	}
 	sha, err := output(root, "git", "rev-parse", "--verify", "--quiet", ref+"^{commit}")
 	if err != nil || !fullSHA.MatchString(sha) {
-		return "", usageError{fmt.Sprintf("--at %s: not a commit in this repository", ref)}
+		return "", usageError{fmt.Sprintf("%s %s: not a commit in this repository", flag, ref)}
 	}
 	return sha, nil
 }
@@ -204,11 +218,8 @@ func atBuild(sha, bin string) func(string, io.Writer) error {
 
 // e2eAt runs the e2e tasks pw in a temporary worktree of ref.
 func e2eAt(root, ref string, pw []string, bin string, out io.Writer) error {
-	if strings.HasPrefix(ref, "origin/") {
-		if _, err := output(root, "git", "fetch", "--quiet", "origin"); err != nil {
-			fmt.Fprintf(out, "note: fetch failed, %s may be old: %v\n", ref, err)
-		}
-	} else if ref == "main" {
+	fetchOriginRef(root, ref, out)
+	if ref == "main" {
 		fmt.Fprintln(out, "note: --at main uses the local main as it is; use origin/main for the remote's")
 	}
 	sha, err := atCommit(root, ref)

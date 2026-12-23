@@ -244,7 +244,7 @@ func TestRunCheckSummaries(t *testing.T) {
 
 func TestDescribeRun(t *testing.T) {
 	at := func(m int) time.Time { return time.Date(2026, 12, 8, 15, m, 0, 0, time.UTC) }
-	run := ciRun{ID: 7, Status: "completed", Conclusion: "failure", Jobs: []ciJob{
+	run := ciRun{ID: 7, HeadSHA: "8bcb7e8aa", Status: "completed", Conclusion: "failure", Jobs: []ciJob{
 		{ID: 1, Name: "check", Status: "completed", Conclusion: "success", StartedAt: at(0), CompletedAt: at(1)},
 		{ID: 2, Name: "e2e (webkit)", Status: "completed", Conclusion: "cancelled", StartedAt: at(0), CompletedAt: at(30)},
 		{ID: 3, Name: "e2e (firefox)", Status: "completed", Conclusion: "failure", StartedAt: at(0), CompletedAt: at(6)},
@@ -254,7 +254,7 @@ func TestDescribeRun(t *testing.T) {
 		"ci: failure, run 7: 1 of 3 jobs passed",
 		"  ✗ e2e (firefox): failure after 6m",
 		"    | 1 failed",
-		"  ✗ e2e (webkit): cancelled after 30m (usually 7m: likely a stuck runner; dev ci --rerun-failed)",
+		"  ✗ e2e (webkit): cancelled after 30m (usually 7m: likely a stuck runner; dev ci --commit 8bcb7e8 --rerun-failed)",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
