@@ -775,6 +775,7 @@ internal/adapter/http/  HTTP adapter and the embedded web app
 internal/adapter/mcp/   MCP server at /mcp (access tokens)
 internal/pipeline/      Dispatch, command registry, step tables
 internal/access/        permissions
+internal/shared/        helpers used by several modules (ids, errors, content)
 internal/store/sqlite/  instance and per-org SQLite files, migrations
 internal/archtest/      architecture conformance test
 web/                    React + TypeScript app (Vite, TanStack, Radix, Motion)

@@ -103,6 +103,8 @@ func mustJSON(v any) json.RawMessage {
 	return b
 }
 
+// invalid is `validation` without details.reason, unlike shared.Invalid:
+// adding a reason would change what clients see.
 func invalid(format string, args ...any) error {
 	return pipeline.Errorf(pipeline.CodeValidation, format, args...)
 }

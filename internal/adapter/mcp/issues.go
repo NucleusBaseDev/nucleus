@@ -12,6 +12,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/links"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // The issue and link tools (FR-59): each wraps issues' and links' commands
@@ -167,7 +168,7 @@ func (a *adapter) listIssues(ctx context.Context, c call, in issueListArgs) (any
 		return nil, err
 	}
 	if !ok {
-		return nil, notFound(issues.KindProject)
+		return nil, shared.NotFound(issues.KindProject)
 	}
 	out := issueListing{
 		Project:  projectEntry{ID: l.Project.ID, Name: l.Project.Name, KeyPrefix: l.Project.KeyPrefix},
@@ -308,7 +309,7 @@ func (a *adapter) listIssuePages(ctx context.Context, c call, in linkedPagesArgs
 		return nil, err
 	}
 	if !ok {
-		return nil, notFound(issues.KindIssue)
+		return nil, shared.NotFound(issues.KindIssue)
 	}
 	cur := linkedPagesCursor{Version: 2, Org: in.OrgID, Issue: v.Issue.ID, Direction: in.Direction}
 	if in.Cursor != "" {
@@ -328,7 +329,7 @@ func (a *adapter) listIssuePages(ctx context.Context, c call, in linkedPagesArgs
 		return nil, err
 	}
 	if !ok {
-		return nil, notFound(issues.KindIssue)
+		return nil, shared.NotFound(issues.KindIssue)
 	}
 	if in.Cursor != "" && cur.Snapshot != fingerprint {
 		return nil, staleCursor()
@@ -367,14 +368,14 @@ func (a *adapter) getIssue(ctx context.Context, c call, in keyArgs) (any, error)
 		return nil, err
 	}
 	if !ok {
-		return nil, notFound(issues.KindIssue)
+		return nil, shared.NotFound(issues.KindIssue)
 	}
 	l, ok, err := a.links.IssueLinks(ctx, actor, in.OrgID, v.Issue.ID)
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
-		return nil, notFound(issues.KindIssue)
+		return nil, shared.NotFound(issues.KindIssue)
 	}
 	var ids []string
 	for _, p := range slices.Concat(l.Outgoing, l.Incoming) {
@@ -446,7 +447,7 @@ func (a *adapter) readIssueSection(ctx context.Context, c call, in struct {
 		return nil, err
 	}
 	if !ok {
-		return nil, notFound(issues.KindIssue)
+		return nil, shared.NotFound(issues.KindIssue)
 	}
 	return issueSectionRead{Key: s.Key, IssueID: s.IssueID, ContentRevision: s.ContentRevision, Section: s.Section,
 		Markdown: s.Markdown}, nil
@@ -456,7 +457,7 @@ func (a *adapter) readIssueSection(ctx context.Context, c call, in struct {
 func (a *adapter) issueByKey(ctx context.Context, c call, orgID, key string) (issues.IssueView, error) {
 	v, ok, err := a.issues.IssueByKey(ctx, c.token.Actor(c.client), orgID, key)
 	if err == nil && !ok {
-		err = notFound(issues.KindIssue)
+		err = shared.NotFound(issues.KindIssue)
 	}
 	return v, err
 }
@@ -718,14 +719,14 @@ func (a *adapter) addIssueTools(s *sdk.Server) {
 				return nil, err
 			}
 			if !ok {
-				return nil, notFound("organization")
+				return nil, shared.NotFound("organization")
 			}
 			l, ok, err := a.issues.Today(ctx, actor, in.OrgID, in.WorkspaceID, in.Cursor, issueBatch)
 			if err != nil {
 				return nil, err
 			}
 			if !ok {
-				return nil, notFound("scope")
+				return nil, shared.NotFound("scope")
 			}
 			page := budget{limit: listBudget}
 			for k, item := range l.Items {

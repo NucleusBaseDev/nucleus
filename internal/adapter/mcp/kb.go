@@ -6,6 +6,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // The knowledge-base tools (FR-58): each wraps kb's commands and queries.
@@ -111,7 +112,7 @@ func (a *adapter) target(ctx context.Context, c call, in folderArgs) (string, kb
 			return "", after, err
 		}
 		if !ok {
-			return "", after, notFound("knowledge base")
+			return "", after, shared.NotFound("knowledge base")
 		}
 		id = home
 	}
@@ -148,7 +149,7 @@ func (a *adapter) listFolder(ctx context.Context, c call, in folderArgs) (any, e
 			return nil, err
 		}
 		if !ok {
-			return nil, notFound(kb.KindFolder)
+			return nil, shared.NotFound(kb.KindFolder)
 		}
 		out.Folder = newFolderEntry(l.Folder.Folder, l.Folder.EffectiveTag)
 		next := func() any {
@@ -196,7 +197,7 @@ func (a *adapter) readFolder(ctx context.Context, c call, in folderArgs) (any, e
 			return nil, err
 		}
 		if !ok {
-			return nil, notFound(kb.KindFolder)
+			return nil, shared.NotFound(kb.KindFolder)
 		}
 		out.Folder = newFolderEntry(l.Folder.Folder, l.Folder.EffectiveTag)
 		for _, p := range l.Pages {
@@ -225,7 +226,7 @@ func (a *adapter) readPage(ctx context.Context, c call, in pageArgs) (any, error
 		return nil, err
 	}
 	if !ok {
-		return nil, notFound(kb.KindPage)
+		return nil, shared.NotFound(kb.KindPage)
 	}
 	return pageRead{pageEntry: newPageEntry(p.PageMeta, p.EffectiveTag), WorkspaceID: p.WorkspaceID,
 		Markdown: p.Markdown, Sections: p.Sections}, nil
@@ -243,7 +244,7 @@ func (a *adapter) readSection(ctx context.Context, c call, in sectionArgs) (any,
 		return nil, err
 	}
 	if !ok {
-		return nil, notFound(kb.KindPage)
+		return nil, shared.NotFound(kb.KindPage)
 	}
 	return sectionRead{PageID: s.PageID, ContentRevision: s.ContentRevision, Section: s.Section, Markdown: s.Markdown}, nil
 }
@@ -375,7 +376,7 @@ func (a *adapter) addKBTools(s *sdk.Server) {
 				return nil, err
 			}
 			if !ok {
-				return nil, notFound("knowledge base")
+				return nil, shared.NotFound("knowledge base")
 			}
 			return map[string]any{"templates": list}, nil
 		})

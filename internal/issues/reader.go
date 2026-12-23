@@ -7,6 +7,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/settings"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // Page sizes of the list queries (Conventions: Pagination).
@@ -32,7 +33,7 @@ func NewReader(s Store, preferences ...*settings.Reader) *Reader {
 	return r
 }
 
-func badCursor() error { return invalid("cursor", "cursor is not one this list returned") }
+func badCursor() error { return shared.Invalid("cursor", "cursor is not one this list returned") }
 
 func pageSize(limit int) int {
 	if limit <= 0 {
@@ -51,11 +52,11 @@ type ProjectList struct {
 // workspace is not readable. cursor is a previous page's NextCursor; a
 // malformed one is `validation`.
 func (r *Reader) Projects(ctx context.Context, a access.Actor, orgID, workspaceID, cursor string, limit int) (ProjectList, bool, error) {
-	if cursor != "" && !isUUIDv7(cursor) {
+	if cursor != "" && !shared.IsUUIDv7(cursor) {
 		return ProjectList{}, false, badCursor()
 	}
 	ws := access.Target{Kind: "workspace", ID: workspaceID, OrgID: orgID}
-	if !isUUIDv7(orgID) || !isUUIDv7(workspaceID) || !access.Visible(a, ws) {
+	if !shared.IsUUIDv7(orgID) || !shared.IsUUIDv7(workspaceID) || !access.Visible(a, ws) {
 		return ProjectList{}, false, nil
 	}
 	// A reader of the workspace sees every project; someone with a role on
@@ -136,7 +137,7 @@ func (r *Reader) Issues(ctx context.Context, a access.Actor, orgID, projectID st
 	if _, _, err := readCursor(cursor, sort, desc); err != nil {
 		return IssueList{}, false, err
 	}
-	if !isUUIDv7(orgID) || !isUUIDv7(projectID) ||
+	if !shared.IsUUIDv7(orgID) || !shared.IsUUIDv7(projectID) ||
 		!access.CanRead(a, access.Target{Kind: KindProject, ID: projectID, OrgID: orgID}) {
 		return IssueList{}, false, nil
 	}
@@ -260,7 +261,7 @@ type IssueView struct {
 // false when it does not exist or is not readable.
 func (r *Reader) IssueByKey(ctx context.Context, a access.Actor, orgID, key string) (IssueView, bool, error) {
 	prefix, number, ok := ParseKey(key)
-	if !ok || !isUUIDv7(orgID) {
+	if !ok || !shared.IsUUIDv7(orgID) {
 		return IssueView{}, false, nil
 	}
 	p, ok, err := r.store.ProjectByPrefix(ctx, orgID, prefix)
@@ -327,7 +328,7 @@ func (r *Reader) IssueMarkdown(ctx context.Context, a access.Actor, orgID, key s
 	if err != nil || !ok {
 		return IssueText{}, false, err
 	}
-	md, err := toMarkdown(v.Issue.Description)
+	md, err := shared.ToMarkdown(v.Issue.Description)
 	if err != nil {
 		return IssueText{}, false, err
 	}
@@ -379,13 +380,13 @@ type AttributeList struct {
 // Attributes lists the custom attributes of the org (workspaceID "") or of a
 // workspace; false when the level is not visible to the actor.
 func (r *Reader) Attributes(ctx context.Context, a access.Actor, orgID, workspaceID string) (AttributeList, bool, error) {
-	if !isUUIDv7(orgID) {
+	if !shared.IsUUIDv7(orgID) {
 		return AttributeList{}, false, nil
 	}
 	level, scope := LevelOrg, orgID
 	t := access.Target{Kind: "org", ID: orgID, OrgID: orgID}
 	if workspaceID != "" {
-		if !isUUIDv7(workspaceID) {
+		if !shared.IsUUIDv7(workspaceID) {
 			return AttributeList{}, false, nil
 		}
 		level, scope = LevelWorkspace, workspaceID

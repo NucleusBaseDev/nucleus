@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // Password work (argon2id) runs before Dispatch, never inside the instance
@@ -49,7 +50,7 @@ func (r *Reader) CheckSignIn(ctx context.Context, username, password string) (co
 // returning ctx carrying the hash for org.SetupRoot and org.InitRootPassword.
 func PrepareNewPassword(ctx context.Context, password string) (context.Context, error) {
 	if r := passwordProblem(password); r != "" {
-		return ctx, invalid(r, "password must be %d to %d characters", MinPasswordLen, maxPasswordLen)
+		return ctx, shared.Invalid(r, "password must be %d to %d characters", MinPasswordLen, maxPasswordLen)
 	}
 	hash, err := HashPassword(password)
 	if err != nil {

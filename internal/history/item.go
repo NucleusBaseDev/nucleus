@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // An item's own activity (BEN-46): the rows about one page or issue, read
@@ -38,7 +39,7 @@ type ItemEvent struct {
 // live.
 func (r *Reader) ItemActivity(ctx context.Context, a access.Actor, orgID, kind, itemID string, exclude []string,
 	after *ItemPosition, newest bool, limit int) ([]ItemEvent, bool, error) {
-	if a.IsAnonymous() || !isUUIDv7(orgID) || !isUUIDv7(itemID) || (kind != ItemPage && kind != ItemIssue) ||
+	if a.IsAnonymous() || !shared.IsUUIDv7(orgID) || !shared.IsUUIDv7(itemID) || (kind != ItemPage && kind != ItemIssue) ||
 		!access.CanRead(a, access.Target{Kind: kind, ID: itemID, OrgID: orgID}) {
 		return nil, false, nil
 	}

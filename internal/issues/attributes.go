@@ -16,6 +16,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // Custom issue attributes (FR-49, AD-6; BEN-46). An Admin defines them at the
@@ -160,18 +161,18 @@ func (c *defCmd) level() (string, string) {
 // start checks the ids and the level's workspace, and reads every
 // definition of the org.
 func (c *defCmd) start(ctx context.Context, tx pipeline.Tx) (Port, []AttributeDef, error) {
-	if err := checkID("attributeId", c.AttributeID); err != nil {
+	if err := shared.CheckID("attributeId", c.AttributeID); err != nil {
 		return nil, nil, err
 	}
 	p := port(tx)
 	if c.WorkspaceID != "" {
-		if err := checkID("workspaceId", c.WorkspaceID); err != nil {
+		if err := shared.CheckID("workspaceId", c.WorkspaceID); err != nil {
 			return nil, nil, err
 		}
 		if live, err := p.WorkspaceLive(ctx, c.WorkspaceID); err != nil {
 			return nil, nil, err
 		} else if !live {
-			return nil, nil, notFound("workspace")
+			return nil, nil, shared.NotFound("workspace")
 		}
 	}
 	defs, err := p.AttributeDefs(ctx)
@@ -187,7 +188,7 @@ func (c *defCmd) own(defs []AttributeDef) (AttributeDef, error) {
 			return d, nil
 		}
 	}
-	return AttributeDef{}, notFound("attribute")
+	return AttributeDef{}, shared.NotFound("attribute")
 }
 
 // attributeName cleans a name and refuses one that another attribute
@@ -204,7 +205,7 @@ func attributeName(defs []AttributeDef, level, scope, name, except string) (stri
 		// An org attribute meets every workspace's; a workspace's meets the
 		// org's and its own.
 		if level == LevelOrg || d.Level == LevelOrg || d.ScopeID == scope {
-			return "", invalid("name_taken", "an attribute named %q already applies here", d.Name)
+			return "", shared.Invalid("name_taken", "an attribute named %q already applies here", d.Name)
 		}
 	}
 	return n, nil
@@ -214,17 +215,17 @@ func attributeName(defs []AttributeDef, level, scope, name, except string) (stri
 // of 1 to MaxOptionLen characters, distinct case ignored.
 func cleanOptions(opts []string) ([]string, error) {
 	if len(opts) == 0 || len(opts) > MaxOptions {
-		return nil, invalid("options", "a select attribute needs 1 to %d options", MaxOptions)
+		return nil, shared.Invalid("options", "a select attribute needs 1 to %d options", MaxOptions)
 	}
 	out := make([]string, 0, len(opts))
 	for _, o := range opts {
 		n, err := cleanText(o, MaxOptionLen, "option")
 		if err != nil {
-			return nil, invalid("options", "options need 1 to %d characters", MaxOptionLen)
+			return nil, shared.Invalid("options", "options need 1 to %d characters", MaxOptionLen)
 		}
 		for _, x := range out {
 			if sameName(x, n) {
-				return nil, invalid("options", "the option %q is listed twice", n)
+				return nil, shared.Invalid("options", "the option %q is listed twice", n)
 			}
 		}
 		out = append(out, n)
@@ -245,7 +246,7 @@ func (r defResult) Finalize(ctx context.Context, tx pipeline.Tx) (any, error) {
 			return d, nil
 		}
 	}
-	return nil, notFound("attribute")
+	return nil, shared.NotFound("attribute")
 }
 
 // ---- issues.DefineAttribute -------------------------------------------------
@@ -271,15 +272,15 @@ func defineAttribute(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Def
 		return defResult{old.ID}, nil
 	}
 	if slices.ContainsFunc(defs, func(d AttributeDef) bool { return d.ID == c.AttributeID }) {
-		return nil, idTaken()
+		return nil, shared.IDTaken()
 	}
 	if used, err := p.AttributeIDUsed(ctx, c.AttributeID); err != nil {
 		return nil, err
 	} else if used {
-		return nil, idTaken()
+		return nil, shared.IDTaken()
 	}
 	if !slices.Contains(AttributeTypes, c.Type) {
-		return nil, invalid("attribute_type", "type must be text, number, select, date or user").
+		return nil, shared.Invalid("attribute_type", "type must be text, number, select, date or user").
 			WithDetails(map[string]any{"reason": "attribute_type", "valid": AttributeTypes})
 	}
 	name, err := attributeName(defs, level, scope, c.Name, "")
@@ -293,10 +294,10 @@ func defineAttribute(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Def
 			return nil, err
 		}
 	case len(c.Options) > 0:
-		return nil, invalid("options", "only a select attribute has options")
+		return nil, shared.Invalid("options", "only a select attribute has options")
 	}
 	if applying(defs, level, scope) >= MaxAttributes {
-		return nil, conflict("limit", "at most %d custom attributes apply to a project", MaxAttributes)
+		return nil, shared.Conflict("limit", "at most %d custom attributes apply to a project", MaxAttributes)
 	}
 	d := AttributeDef{ID: c.AttributeID, Level: level, ScopeID: scope, Name: name, Type: c.Type, Options: opts,
 		CreatedBy: a.UserID, CreatedAt: now()}
@@ -357,7 +358,7 @@ func setAttributeOptions(ctx context.Context, tx pipeline.Tx, _ access.Actor, c 
 		return nil, err
 	}
 	if d.Type != AttrTypeSelect {
-		return nil, invalid("options", "only a select attribute has options")
+		return nil, shared.Invalid("options", "only a select attribute has options")
 	}
 	opts, err := cleanOptions(c.Options)
 	if err != nil {
@@ -426,7 +427,7 @@ func (c *SetAttribute) ActivityFields() []string {
 }
 
 func setAttribute(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetAttribute) (any, error) {
-	if err := checkID("issueId", c.IssueID); err != nil {
+	if err := shared.CheckID("issueId", c.IssueID); err != nil {
 		return nil, err
 	}
 	p := port(tx)
@@ -483,7 +484,7 @@ func namedAttribute(defs []AttributeDef, ref string) (AttributeDef, error) {
 	for k, d := range defs {
 		valid[k] = d.Name
 	}
-	return AttributeDef{}, invalid("attribute", "%q is not a custom attribute of this project", ref).
+	return AttributeDef{}, shared.Invalid("attribute", "%q is not a custom attribute of this project", ref).
 		WithDetails(map[string]any{"reason": "attribute", "valid": valid})
 }
 
@@ -493,13 +494,13 @@ func badValue(d AttributeDef, format string, args ...any) error {
 	if d.Type == AttrTypeSelect {
 		details["valid"] = d.Options
 	}
-	return invalid("attribute_value", format, args...).WithDetails(details)
+	return shared.Invalid("attribute_value", format, args...).WithDetails(details)
 }
 
 // attributeValue checks a value against the attribute's type and returns
 // its stored JSON; nil clears the value.
 func attributeValue(ctx context.Context, p Port, d AttributeDef, projectID string, raw json.RawMessage) (json.RawMessage, error) {
-	if absent(raw) {
+	if shared.Absent(raw) {
 		return nil, nil
 	}
 	var v any
@@ -508,7 +509,7 @@ func attributeValue(ctx context.Context, p Port, d AttributeDef, projectID strin
 	}
 	s, isString := v.(string)
 	if isString {
-		s = strings.TrimFunc(norm.NFC.String(s), invisible)
+		s = strings.TrimFunc(norm.NFC.String(s), shared.Invisible)
 		if s == "" {
 			return nil, nil
 		}
@@ -574,7 +575,7 @@ func attributeValue(ctx context.Context, p Port, d AttributeDef, projectID strin
 			for k, x := range members {
 				valid[k] = x.Username
 			}
-			return nil, invalid("attribute_value", "%q is not a member of this project", s).
+			return nil, shared.Invalid("attribute_value", "%q is not a member of this project", s).
 				WithDetails(map[string]any{"reason": "attribute_value", "attribute": d.Name, "type": d.Type, "valid": valid})
 		}
 		return json.Marshal(m.UserID)

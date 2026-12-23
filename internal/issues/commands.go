@@ -20,6 +20,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/settings"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 func init() {
@@ -82,44 +83,17 @@ func (c *orgCmd) changed(kind, id string) {
 
 // ---- errors and validation --------------------------------------------------
 
-func invalid(reason, format string, args ...any) *pipeline.Error {
-	return pipeline.Errorf(pipeline.CodeValidation, format, args...).WithDetails(map[string]any{"reason": reason})
-}
-
-func conflict(reason, format string, args ...any) error {
-	return pipeline.Errorf(pipeline.CodeConflict, format, args...).WithDetails(map[string]any{"reason": reason})
-}
-
-func notFound(kind string) error { return pipeline.Errorf(pipeline.CodeNotFound, "%s not found", kind) }
-
-func idTaken() error { return conflict("id_taken", "the id names another item") }
-
-func isUUIDv7(s string) bool {
-	id, err := uuid.Parse(s)
-	return err == nil && id.String() == s && id[6]>>4 == 7 && id[8]&0xc0 == 0x80
-}
-
-func checkID(field, s string) error {
-	if !isUUIDv7(s) {
-		return invalid(field, "%s must be a lowercase UUIDv7", field)
-	}
-	return nil
-}
-
-// invisible: whitespace and format (Cf) characters, trimmed from names.
-func invisible(r rune) bool { return unicode.IsSpace(r) || unicode.Is(unicode.Cf, r) }
-
 // cleanText trims a project name or issue title and checks it: 1 to max
 // characters, not only invisible characters, no control characters.
 func cleanText(s string, max int, field string) (string, error) {
-	t := strings.TrimFunc(norm.NFC.String(s), invisible)
+	t := strings.TrimFunc(norm.NFC.String(s), shared.Invisible)
 	switch n := utf8.RuneCountInString(t); {
-	case n == 0 || strings.IndexFunc(t, func(r rune) bool { return !invisible(r) }) < 0:
-		return "", invalid(field+"_empty", "%s is empty", field)
+	case n == 0 || strings.IndexFunc(t, func(r rune) bool { return !shared.Invisible(r) }) < 0:
+		return "", shared.Invalid(field+"_empty", "%s is empty", field)
 	case n > max:
-		return "", invalid(field+"_long", "%s is over %d characters", field, max)
+		return "", shared.Invalid(field+"_long", "%s is over %d characters", field, max)
 	case strings.ContainsFunc(t, unicode.IsControl):
-		return "", invalid(field+"_control", "%s contains a control character", field)
+		return "", shared.Invalid(field+"_control", "%s contains a control character", field)
 	}
 	return t, nil
 }
@@ -157,26 +131,6 @@ func ParseKey(key string) (prefix string, number int64, ok bool) {
 	return p, number, true
 }
 
-// canonicalContent validates a tree with doc.ParseJSON and returns its
-// canonical JSON; an invalid tree is `validation` naming the node path, one
-// over MaxContentBytes `too_large` (the kb.UpdatePageContent rules).
-func canonicalContent(raw json.RawMessage) (json.RawMessage, error) {
-	d, err := doc.ParseJSON(raw)
-	if err != nil {
-		var ve *doc.ValidationError
-		if errors.As(err, &ve) {
-			return nil, pipeline.Errorf(pipeline.CodeValidation, "content: %s", ve.Message).
-				WithDetails(map[string]any{"reason": "content", "path": ve.Path})
-		}
-		return nil, err
-	}
-	b, err := doc.MarshalJSON(d)
-	if err == nil && len(b) > MaxContentBytes {
-		return nil, pipeline.Errorf(pipeline.CodeTooLarge, "content is over %d bytes", MaxContentBytes)
-	}
-	return b, err
-}
-
 // preparedJSON is a JSON tree's canonical form (or its error), computed
 // before the write transaction by Precompute. It is not part of the payload.
 type preparedJSON struct {
@@ -186,10 +140,10 @@ type preparedJSON struct {
 }
 
 func (p *preparedJSON) prepare(raw json.RawMessage) {
-	if absent(raw) {
+	if shared.Absent(raw) {
 		return
 	}
-	p.b, p.err = canonicalContent(raw)
+	p.b, p.err = shared.CanonicalContent(raw, MaxContentBytes)
 	p.done = true
 }
 
@@ -198,12 +152,7 @@ func (p *preparedJSON) canonical(raw json.RawMessage) (json.RawMessage, error) {
 	if p.done {
 		return p.b, p.err
 	}
-	return canonicalContent(raw)
-}
-
-func absent(raw json.RawMessage) bool {
-	t := bytes.TrimSpace(raw)
-	return len(t) == 0 || bytes.Equal(t, []byte("null"))
+	return shared.CanonicalContent(raw, MaxContentBytes)
 }
 
 // derivedID is a UUIDv7 computed from a UUIDv7 (a project's or a command's
@@ -245,7 +194,7 @@ func liveProject(ctx context.Context, p Port, id string) (Project, error) {
 		return Project{}, err
 	}
 	if !ok {
-		return Project{}, notFound(KindProject)
+		return Project{}, shared.NotFound(KindProject)
 	}
 	return pr, nil
 }
@@ -256,7 +205,7 @@ func liveIssue(ctx context.Context, p Port, id string) (Issue, error) {
 		return Issue{}, err
 	}
 	if !ok {
-		return Issue{}, notFound(KindIssue)
+		return Issue{}, shared.NotFound(KindIssue)
 	}
 	return i, nil
 }
@@ -343,10 +292,10 @@ func (c *CreateProject) Action() string        { return CmdCreateProject }
 func (c *CreateProject) Target() access.Target { return c.target("workspace", c.WorkspaceID) }
 
 func createProject(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateProject) (any, error) {
-	if err := checkID("projectId", c.ProjectID); err != nil {
+	if err := shared.CheckID("projectId", c.ProjectID); err != nil {
 		return nil, err
 	}
-	if err := checkID("workspaceId", c.WorkspaceID); err != nil {
+	if err := shared.CheckID("workspaceId", c.WorkspaceID); err != nil {
 		return nil, err
 	}
 	name, err := cleanText(c.Name, MaxProjectNameLen, "name")
@@ -354,7 +303,7 @@ func createProject(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Creat
 		return nil, err
 	}
 	if !ValidPrefix(c.KeyPrefix) {
-		return nil, invalid("prefix_invalid", "keyPrefix must be 2–10 characters of A–Z and 0–9, starting with a letter")
+		return nil, shared.Invalid("prefix_invalid", "keyPrefix must be 2–10 characters of A–Z and 0–9, starting with a letter")
 	}
 	p := port(tx)
 	if pr, exists, err := p.Project(ctx, c.ProjectID); err != nil {
@@ -365,17 +314,17 @@ func createProject(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Creat
 	if used, err := p.ProjectIDUsed(ctx, c.ProjectID); err != nil {
 		return nil, err
 	} else if used {
-		return nil, idTaken()
+		return nil, shared.IDTaken()
 	}
 	if live, err := p.WorkspaceLive(ctx, c.WorkspaceID); err != nil {
 		return nil, err
 	} else if !live {
-		return nil, notFound("workspace")
+		return nil, shared.NotFound("workspace")
 	}
 	if taken, err := p.PrefixTaken(ctx, c.KeyPrefix); err != nil {
 		return nil, err
 	} else if taken {
-		return nil, conflict("prefix_taken", "the key prefix %s is already used in this organization", c.KeyPrefix)
+		return nil, shared.Conflict("prefix_taken", "the key prefix %s is already used in this organization", c.KeyPrefix)
 	}
 	t := now()
 	pr := Project{
@@ -462,10 +411,10 @@ func (c *CreateIssue) Target() access.Target { return c.target(KindProject, c.Pr
 func (c *CreateIssue) ChangesContent(item pipeline.ItemRef) bool { return item.Kind == KindIssue }
 
 func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateIssue) (any, error) {
-	if err := checkID("issueId", c.IssueID); err != nil {
+	if err := shared.CheckID("issueId", c.IssueID); err != nil {
 		return nil, err
 	}
-	if err := checkID("projectId", c.ProjectID); err != nil {
+	if err := shared.CheckID("projectId", c.ProjectID); err != nil {
 		return nil, err
 	}
 	title, err := cleanText(c.Title, MaxTitleLen, "title")
@@ -480,9 +429,9 @@ func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateI
 	}
 	switch {
 	case c.StatusID != "" && c.Status != "":
-		return nil, invalid("status", "give status or statusId, not both")
+		return nil, shared.Invalid("status", "give status or statusId, not both")
 	case c.TypeID != "" && c.Type != "":
-		return nil, invalid("type", "give type or typeId, not both")
+		return nil, shared.Invalid("type", "give type or typeId, not both")
 	}
 	priority := PriorityNone
 	if c.Priority != "" {
@@ -491,7 +440,7 @@ func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateI
 		}
 	}
 	description := emptyDoc
-	if !absent(c.Description) {
+	if !shared.Absent(c.Description) {
 		if c.Markdown != nil {
 			return nil, bothDescriptions()
 		}
@@ -502,7 +451,7 @@ func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateI
 	if used, err := p.IssueIDUsed(ctx, c.IssueID); err != nil {
 		return nil, err
 	} else if used {
-		return nil, idTaken()
+		return nil, shared.IDTaken()
 	}
 	pr, err := liveProject(ctx, p, c.ProjectID)
 	if err != nil {
@@ -575,7 +524,7 @@ func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateI
 	}
 	if c.Today {
 		if i.AssigneeID == "" {
-			return nil, invalid("assignee", "creator is not a project member")
+			return nil, shared.Invalid("assignee", "creator is not a project member")
 		}
 		zone, err := p.UserTimeZone(ctx, a.UserID)
 		if err != nil {
@@ -611,7 +560,7 @@ func validStatuses(statuses []Status) []map[string]any {
 }
 
 func unknownStatus(statuses []Status, field, ref string) error {
-	e := invalid("status", "%s %q is not a status of this project", field, ref)
+	e := shared.Invalid("status", "%s %q is not a status of this project", field, ref)
 	return e.WithDetails(map[string]any{"reason": "status", "valid": validStatuses(statuses)})
 }
 
@@ -620,7 +569,7 @@ func unknownType(types []IssueType, field, ref string) error {
 	for i, t := range types {
 		valid[i] = map[string]any{"id": t.ID, "name": t.Name}
 	}
-	e := invalid("type", "%s %q is not a type of this project", field, ref)
+	e := shared.Invalid("type", "%s %q is not a type of this project", field, ref)
 	return e.WithDetails(map[string]any{"reason": "type", "valid": valid})
 }
 
@@ -702,11 +651,11 @@ func (c *SetStatus) Action() string        { return CmdSetStatus }
 func (c *SetStatus) Target() access.Target { return c.target(KindIssue, c.IssueID) }
 
 func setStatus(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetStatus) (any, error) {
-	if err := checkID("issueId", c.IssueID); err != nil {
+	if err := shared.CheckID("issueId", c.IssueID); err != nil {
 		return nil, err
 	}
 	if c.StatusID != "" && c.Status != "" {
-		return nil, invalid("status", "give status or statusId, not both")
+		return nil, shared.Invalid("status", "give status or statusId, not both")
 	}
 	p := port(tx)
 	i, err := liveIssue(ctx, p, c.IssueID)
@@ -772,14 +721,14 @@ func (c *SetType) Action() string        { return CmdSetType }
 func (c *SetType) Target() access.Target { return c.target(KindIssue, c.IssueID) }
 
 func setType(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetType) (any, error) {
-	if err := checkID("issueId", c.IssueID); err != nil {
+	if err := shared.CheckID("issueId", c.IssueID); err != nil {
 		return nil, err
 	}
 	switch {
 	case c.TypeID != "" && c.Type != "":
-		return nil, invalid("type", "give type or typeId, not both")
+		return nil, shared.Invalid("type", "give type or typeId, not both")
 	case c.TypeID == "" && c.Type == "":
-		return nil, invalid("type", "give type or typeId")
+		return nil, shared.Invalid("type", "give type or typeId")
 	}
 	p := port(tx)
 	i, err := liveIssue(ctx, p, c.IssueID)
@@ -823,7 +772,7 @@ func (c *SetPriority) Action() string        { return CmdSetPriority }
 func (c *SetPriority) Target() access.Target { return c.target(KindIssue, c.IssueID) }
 
 func setPriority(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetPriority) (any, error) {
-	if err := checkID("issueId", c.IssueID); err != nil {
+	if err := shared.CheckID("issueId", c.IssueID); err != nil {
 		return nil, err
 	}
 	to, err := namedPriority(c.Priority)
@@ -853,7 +802,7 @@ func namedPriority(ref string) (string, error) {
 			return v, nil
 		}
 	}
-	return "", invalid("priority", "priority %q is not one of %s", ref, strings.Join(Priorities, ", ")).
+	return "", shared.Invalid("priority", "priority %q is not one of %s", ref, strings.Join(Priorities, ", ")).
 		WithDetails(map[string]any{"reason": "priority", "valid": Priorities})
 }
 
@@ -874,11 +823,11 @@ func (c *SetAssignee) Action() string        { return CmdSetAssignee }
 func (c *SetAssignee) Target() access.Target { return c.target(KindIssue, c.IssueID) }
 
 func setAssignee(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetAssignee) (any, error) {
-	if err := checkID("issueId", c.IssueID); err != nil {
+	if err := shared.CheckID("issueId", c.IssueID); err != nil {
 		return nil, err
 	}
 	if c.AssigneeID != "" && c.Assignee != "" {
-		return nil, invalid("assignee", "give assignee or assigneeId, not both")
+		return nil, shared.Invalid("assignee", "give assignee or assigneeId, not both")
 	}
 	p := port(tx)
 	i, err := liveIssue(ctx, p, c.IssueID)
@@ -933,7 +882,7 @@ func unknownMember(members []Member, ref string) error {
 	for k, m := range members {
 		valid[k] = m.Username
 	}
-	return invalid("assignee", "%q is not a member of this project", ref).
+	return shared.Invalid("assignee", "%q is not a member of this project", ref).
 		WithDetails(map[string]any{"reason": "assignee", "valid": valid})
 }
 
@@ -959,14 +908,14 @@ func (c *ChangeLabels) Action() string        { return CmdChangeLabels }
 func (c *ChangeLabels) Target() access.Target { return c.target(KindIssue, c.IssueID) }
 
 func changeLabels(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *ChangeLabels) (any, error) {
-	if err := checkID("issueId", c.IssueID); err != nil {
+	if err := shared.CheckID("issueId", c.IssueID); err != nil {
 		return nil, err
 	}
 	switch {
 	case len(c.Add) == 0 && len(c.Remove) == 0:
-		return nil, invalid("labels", "give labels to add or remove")
+		return nil, shared.Invalid("labels", "give labels to add or remove")
 	case len(c.Add) > MaxLabelChange || len(c.Remove) > MaxLabelChange:
-		return nil, invalid("labels", "add or remove at most %d labels at once", MaxLabelChange)
+		return nil, shared.Invalid("labels", "add or remove at most %d labels at once", MaxLabelChange)
 	}
 	p := port(tx)
 	i, err := liveIssue(ctx, p, c.IssueID)
@@ -1003,7 +952,7 @@ func changeLabels(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Change
 			return nil, unknownLabel(labels, ref)
 		}
 		if removing[l.ID] {
-			return nil, invalid("labels", "label %q is both added and removed", l.Name)
+			return nil, shared.Invalid("labels", "label %q is both added and removed", l.Name)
 		}
 		if !has[l.ID] && !adding[l.ID] {
 			add = append(add, l.ID)
@@ -1040,7 +989,7 @@ func unknownLabel(labels []Label, ref string) error {
 	for k, l := range labels {
 		valid[k] = l.Name
 	}
-	return invalid("label", "label %q is not one of this project's", ref).
+	return shared.Invalid("label", "label %q is not one of this project's", ref).
 		WithDetails(map[string]any{"reason": "label", "valid": valid})
 }
 
@@ -1059,12 +1008,12 @@ func (c *SetDueDate) Action() string        { return CmdSetDueDate }
 func (c *SetDueDate) Target() access.Target { return c.target(KindIssue, c.IssueID) }
 
 func setDueDate(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetDueDate) (any, error) {
-	if err := checkID("issueId", c.IssueID); err != nil {
+	if err := shared.CheckID("issueId", c.IssueID); err != nil {
 		return nil, err
 	}
 	date := strings.TrimSpace(c.DueDate)
 	if date != "" && !ValidDate(date) {
-		return nil, invalid("due_date", "dueDate %q is not a calendar date YYYY-MM-DD", c.DueDate)
+		return nil, shared.Invalid("due_date", "dueDate %q is not a calendar date YYYY-MM-DD", c.DueDate)
 	}
 	p := port(tx)
 	i, err := liveIssue(ctx, p, c.IssueID)
@@ -1103,7 +1052,7 @@ func (c *SetTitle) Action() string        { return CmdSetTitle }
 func (c *SetTitle) Target() access.Target { return c.target(KindIssue, c.IssueID) }
 
 func setTitle(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetTitle) (any, error) {
-	if err := checkID("issueId", c.IssueID); err != nil {
+	if err := shared.CheckID("issueId", c.IssueID); err != nil {
 		return nil, err
 	}
 	title, err := cleanText(c.Title, MaxTitleLen, "title")
@@ -1164,10 +1113,10 @@ func updateDescription(ctx context.Context, tx pipeline.Tx, a access.Actor, c *U
 	var content json.RawMessage
 	var err error
 	switch {
-	case c.Markdown != nil && !absent(c.Content):
+	case c.Markdown != nil && !shared.Absent(c.Content):
 		return nil, bothDescriptions()
-	case c.Markdown == nil && absent(c.Content):
-		return nil, invalid("content", "content is required")
+	case c.Markdown == nil && shared.Absent(c.Content):
+		return nil, shared.Invalid("content", "content is required")
 	case c.Markdown == nil:
 		if content, err = c.json.canonical(c.Content); err != nil {
 			return nil, err
@@ -1251,9 +1200,9 @@ func (c *UpdateDescriptionSection) ChangesContent(item pipeline.ItemRef) bool {
 
 func updateDescriptionSection(ctx context.Context, tx pipeline.Tx, a access.Actor, c *UpdateDescriptionSection) (any, error) {
 	if strings.TrimSpace(c.Section) == "" {
-		return nil, invalid("section", "section is required")
+		return nil, shared.Invalid("section", "section is required")
 	}
-	if err := checkID("issueId", c.IssueID); err != nil {
+	if err := shared.CheckID("issueId", c.IssueID); err != nil {
 		return nil, err
 	}
 	p := port(tx)
@@ -1292,7 +1241,7 @@ func updateDescriptionSection(ctx context.Context, tx pipeline.Tx, a access.Acto
 	if err != nil {
 		return nil, markdownError(err)
 	}
-	content, err := encodeDescription(next)
+	content, err := shared.EncodeContent(next, MaxContentBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -1360,18 +1309,18 @@ func (c *CheckCriteria) Target() access.Target                     { return c.ta
 func (c *CheckCriteria) ChangesContent(item pipeline.ItemRef) bool { return item.Kind == KindIssue }
 
 func checkCriteria(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CheckCriteria) (any, error) {
-	if err := checkID("issueId", c.IssueID); err != nil {
+	if err := shared.CheckID("issueId", c.IssueID); err != nil {
 		return nil, err
 	}
 	switch {
 	case len(c.Items) == 0:
-		return nil, invalid("items", "name at least one item")
+		return nil, shared.Invalid("items", "name at least one item")
 	case len(c.Items) > MaxCriteria:
-		return nil, invalid("items", "at most %d items", MaxCriteria)
+		return nil, shared.Invalid("items", "at most %d items", MaxCriteria)
 	}
 	for _, it := range c.Items {
 		if it.N < 0 || it.N == 0 && strings.TrimSpace(it.Text) == "" {
-			return nil, invalid("items", "name each item by its number (from 1) or its text")
+			return nil, shared.Invalid("items", "name each item by its number (from 1) or its text")
 		}
 	}
 	p := port(tx)
@@ -1405,7 +1354,7 @@ func checkCriteria(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Check
 	if err := doc.Validate(d); err != nil {
 		return nil, err
 	}
-	content, err := encodeDescription(d)
+	content, err := shared.EncodeContent(d, MaxContentBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -1421,7 +1370,7 @@ func (revisions) CheckContent(ctx context.Context, tx pipeline.Tx, cmd pipeline.
 	if item.Kind != KindIssue {
 		return pipeline.Errorf(pipeline.CodeValidation, "%s has no content", item.Kind)
 	}
-	if err := checkID("issueId", item.ID); err != nil {
+	if err := shared.CheckID("issueId", item.ID); err != nil {
 		return err
 	}
 	content, rev, ok, err := port(tx).Description(ctx, item.ID)
@@ -1429,14 +1378,14 @@ func (revisions) CheckContent(ctx context.Context, tx pipeline.Tx, cmd pipeline.
 		return err
 	}
 	if !ok {
-		return notFound(KindIssue)
+		return shared.NotFound(KindIssue)
 	}
 	if rev != base {
 		// This write's tree is already the issue's (a retry whose first
 		// answer was lost): not stale, and the handler then bumps nothing.
 		// A Markdown write is never recognized this way: its base must match.
 		if w, ok := cmd.(*UpdateDescriptionSection); ok {
-			details, err := sectionDetails(content, rev, w.Section)
+			details, err := shared.SectionDetails(content, rev, w.Section)
 			if err != nil {
 				return err
 			}
@@ -1444,14 +1393,14 @@ func (revisions) CheckContent(ctx context.Context, tx pipeline.Tx, cmd pipeline.
 				WithDetails(details)
 		}
 		u, isUpdate := cmd.(*UpdateDescription)
-		if isUpdate && u.Markdown == nil && !absent(u.Content) {
+		if isUpdate && u.Markdown == nil && !shared.Absent(u.Content) {
 			if mine, err := u.json.canonical(u.Content); err == nil && bytes.Equal(mine, content) {
 				return nil
 			}
 		}
 		details := map[string]any{"contentRevision": rev, "content": content}
 		if isUpdate && u.Markdown != nil {
-			md, err := toMarkdown(content)
+			md, err := shared.ToMarkdown(content)
 			if err != nil {
 				return err
 			}

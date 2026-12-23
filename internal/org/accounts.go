@@ -6,6 +6,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // Passwords and the create-organization permission (FR-9, FR-11). Passwords
@@ -43,7 +44,7 @@ func (r *Reader) CheckPassword(ctx context.Context, userID, password string) (co
 }
 
 func wrongPassword() error {
-	return invalid("current_password", "the current password is wrong")
+	return shared.Invalid("current_password", "the current password is wrong")
 }
 
 // ---- org.ChangePassword -----------------------------------------------------
@@ -77,7 +78,7 @@ type PasswordResult struct {
 
 func changePassword(ctx context.Context, tx pipeline.Tx, a access.Actor, c *ChangePassword) (any, error) {
 	if !validSessionHash(c.SessionHash) {
-		return nil, invalid("session", "missing session")
+		return nil, shared.Invalid("session", "missing session")
 	}
 	check, ok := ctx.Value(currentPasswordKey).(passwordCheck)
 	if !ok || check.userID != a.UserID {
@@ -133,11 +134,11 @@ func (c *ResetPassword) AuditDetails() map[string]any {
 }
 
 func resetPassword(ctx context.Context, tx pipeline.Tx, a access.Actor, c *ResetPassword) (any, error) {
-	if !isUUIDv7(c.UserID) && c.UserID != RootUserID {
-		return nil, invalid("user_id", "userId must be a lowercase UUIDv7")
+	if !shared.IsUUIDv7(c.UserID) && c.UserID != RootUserID {
+		return nil, shared.Invalid("user_id", "userId must be a lowercase UUIDv7")
 	}
 	if c.UserID == a.UserID {
-		return nil, invalid("self", "change your own password with the current one")
+		return nil, shared.Invalid("self", "change your own password with the current one")
 	}
 	p := instancePort(tx)
 	u, found, err := p.UserByID(ctx, c.UserID)
@@ -237,10 +238,10 @@ func setOrgCreator(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetOr
 		return nil, pipeline.Errorf(pipeline.CodeValidation, "allowed must be a boolean")
 	}
 	if c.UserID == RootUserID {
-		return nil, invalid("root", "root always may create organizations")
+		return nil, shared.Invalid("root", "root always may create organizations")
 	}
-	if !isUUIDv7(c.UserID) {
-		return nil, invalid("user_id", "userId must be a lowercase UUIDv7")
+	if !shared.IsUUIDv7(c.UserID) {
+		return nil, shared.Invalid("user_id", "userId must be a lowercase UUIDv7")
 	}
 	p := instancePort(tx)
 	u, found, err := p.UserByID(ctx, c.UserID)
@@ -292,8 +293,8 @@ func (c *RecordRootAccess) AuditDetails() map[string]any {
 }
 
 func recordRootAccess(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *RecordRootAccess) (any, error) {
-	if !isUUIDv7(c.OrgID) || c.Credential == "" || (c.Via != "session" && c.Via != "token") {
-		return nil, invalid("root_access", "orgId, credential and via are required")
+	if !shared.IsUUIDv7(c.OrgID) || c.Credential == "" || (c.Via != "session" && c.Via != "token") {
+		return nil, shared.Invalid("root_access", "orgId, credential and via are required")
 	}
 	p := instancePort(tx)
 	reg, ok, err := p.RegistryOrg(ctx, c.OrgID)

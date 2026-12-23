@@ -6,6 +6,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // Container trash (FR-20, FR-21, AD-28, BEN-39): a project goes to its
@@ -82,10 +83,10 @@ func (c *containerCmd) AuditDetails() map[string]any {
 // unit validates the command and finds the item's trash unit.
 func (c *containerCmd) unit(ctx context.Context, p TrashPort) (TrashUnit, error) {
 	if !container(c.ItemKind) {
-		return TrashUnit{}, invalid("itemKind", "itemKind must be project or workspace")
+		return TrashUnit{}, shared.Invalid("itemKind", "itemKind must be project or workspace")
 	}
-	if !isUUIDv7(c.ItemID) {
-		return TrashUnit{}, invalid("itemId", "itemId must be a lowercase UUIDv7")
+	if !shared.IsUUIDv7(c.ItemID) {
+		return TrashUnit{}, shared.Invalid("itemId", "itemId must be a lowercase UUIDv7")
 	}
 	name, ok, err := p.ContainerName(ctx, c.ItemKind, c.ItemID)
 	if err != nil {
@@ -100,7 +101,7 @@ func (c *containerCmd) unit(ctx context.Context, p TrashPort) (TrashUnit, error)
 		return TrashUnit{}, err
 	}
 	if !ok {
-		return TrashUnit{}, conflict("not_trashed", "the %s is not in the trash", c.ItemKind)
+		return TrashUnit{}, shared.Conflict("not_trashed", "the %s is not in the trash", c.ItemKind)
 	}
 	return u, nil
 }
@@ -135,7 +136,7 @@ func restoreItem(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Restore
 			return nil, err
 		}
 		if !live {
-			return nil, conflict("parent_trashed", "the project's workspace is in the trash: restore it first")
+			return nil, shared.Conflict("parent_trashed", "the project's workspace is in the trash: restore it first")
 		}
 	case ItemWorkspace:
 		taken, err := p.LiveWorkspaceNamed(ctx, c.name, c.ItemID)
@@ -143,7 +144,7 @@ func restoreItem(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Restore
 			return nil, err
 		}
 		if taken {
-			return nil, conflict("name_taken", "another workspace is named %s: rename it first", c.name)
+			return nil, shared.Conflict("name_taken", "another workspace is named %s: rename it first", c.name)
 		}
 	}
 	if err := p.ClearTrashUnit(ctx, u.ID); err != nil {
@@ -201,7 +202,7 @@ type TrashedContainer struct {
 // admins, a workspace to the organization's. Projects of a trashed
 // workspace come back with it and are not listed on their own.
 func (r *Reader) TrashedContainers(ctx context.Context, a access.Actor, orgID string) ([]TrashedContainer, error) {
-	if !isUUIDv7(orgID) || !access.Visible(a, access.Target{Kind: "org", ID: orgID, OrgID: orgID}) {
+	if !shared.IsUUIDv7(orgID) || !access.Visible(a, access.Target{Kind: "org", ID: orgID, OrgID: orgID}) {
 		return nil, pipeline.Errorf(pipeline.CodeNotFound, "organization not found")
 	}
 	rows, err := r.store.TrashedContainers(ctx, orgID)

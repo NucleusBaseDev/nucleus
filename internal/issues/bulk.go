@@ -10,6 +10,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // ---- issues.CreateIssues ----------------------------------------------------
@@ -84,12 +85,12 @@ func itemRefusal(err error) (*pipeline.Error, bool) {
 }
 
 func createIssues(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *CreateIssues) (any, error) {
-	if err := checkID("projectId", c.ProjectID); err != nil {
+	if err := shared.CheckID("projectId", c.ProjectID); err != nil {
 		return nil, err
 	}
 	switch n := len(c.Issues); {
 	case n == 0:
-		return nil, invalid("issues_empty", "give at least one issue")
+		return nil, shared.Invalid("issues_empty", "give at least one issue")
 	case n > MaxBatch:
 		return nil, pipeline.Errorf(pipeline.CodeTooLarge, "%d issues are over the limit of %d", n, MaxBatch).
 			WithDetails(map[string]any{"reason": "batch", "limit": MaxBatch})
@@ -100,10 +101,10 @@ func createIssues(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Create
 			continue
 		}
 		if utf8.RuneCountInString(it.ClientID) > MaxClientIDLen {
-			return nil, invalid("client_id", "clientId of item %d is over %d characters", i, MaxClientIDLen)
+			return nil, shared.Invalid("client_id", "clientId of item %d is over %d characters", i, MaxClientIDLen)
 		}
 		if first, dup := seen[it.ClientID]; dup {
-			return nil, invalid("client_id", "items %d and %d have the same clientId", first, i)
+			return nil, shared.Invalid("client_id", "items %d and %d have the same clientId", first, i)
 		}
 		seen[it.ClientID] = i
 	}

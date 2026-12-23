@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 type TodayWorkspace struct {
@@ -57,7 +58,7 @@ func calendarDate(at time.Time, zone string) (string, error) {
 // Today returns only the actor's own open, due issues in accessible projects.
 // A cursor binds the scope, identity and calendar date to the original page.
 func (r *Reader) Today(ctx context.Context, a access.Actor, orgID, workspaceID, cursor string, limit int) (TodayList, bool, error) {
-	if a.IsAnonymous() || a.UserID == "" || !isUUIDv7(orgID) || !access.Visible(a, access.Target{Kind: "org", ID: orgID, OrgID: orgID}) {
+	if a.IsAnonymous() || a.UserID == "" || !shared.IsUUIDv7(orgID) || !access.Visible(a, access.Target{Kind: "org", ID: orgID, OrgID: orgID}) {
 		return TodayList{}, false, nil
 	}
 	zone, fallback := "UTC", true
@@ -76,7 +77,7 @@ func (r *Reader) Today(ctx context.Context, a access.Actor, orgID, workspaceID, 
 	var after todayCursor
 	if cursor != "" {
 		b, err := base64.RawURLEncoding.DecodeString(cursor)
-		if err != nil || json.Unmarshal(b, &after) != nil || after.Org != orgID || after.Workspace != workspaceID || after.User != a.UserID || after.Date != date || !isUUIDv7(after.ID) || !ValidDate(after.Due) {
+		if err != nil || json.Unmarshal(b, &after) != nil || after.Org != orgID || after.Workspace != workspaceID || after.User != a.UserID || after.Date != date || !shared.IsUUIDv7(after.ID) || !ValidDate(after.Due) {
 			return TodayList{}, false, badCursor()
 		}
 	}

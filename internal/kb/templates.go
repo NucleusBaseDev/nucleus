@@ -8,6 +8,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // Page templates (FR-36): a page flagged is_template is offered when a page
@@ -32,7 +33,7 @@ func (c *SetPageTemplate) Action() string        { return CmdSetPageTemplate }
 func (c *SetPageTemplate) Target() access.Target { return c.target(KindPage, c.PageID) }
 
 func setPageTemplate(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetPageTemplate) (any, error) {
-	if err := checkID("pageId", c.PageID); err != nil {
+	if err := shared.CheckID("pageId", c.PageID); err != nil {
 		return nil, err
 	}
 	p := port(tx)
@@ -57,11 +58,11 @@ func setPageTemplate(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Set
 // and in the target folder's workspace. The page takes the template's name
 // unless Name is given.
 func createFromTemplate(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreatePage) (any, error) {
-	if err := checkID("templateId", c.TemplateID); err != nil {
+	if err := shared.CheckID("templateId", c.TemplateID); err != nil {
 		return nil, err
 	}
-	if !absent(c.Content) || c.Markdown != nil {
-		return nil, invalid("template_content", "give templateId, or content or markdown, not both")
+	if !shared.Absent(c.Content) || c.Markdown != nil {
+		return nil, shared.Invalid("template_content", "give templateId, or content or markdown, not both")
 	}
 	var name, fold string
 	if strings.TrimSpace(c.Name) != "" {
@@ -78,21 +79,21 @@ func createFromTemplate(ctx context.Context, tx pipeline.Tx, a access.Actor, c *
 		return itemResult{KindPage, c.PageID}, nil
 	}
 	if !access.CanRead(a, c.target(KindPage, c.TemplateID)) {
-		return nil, notFound(KindPage)
+		return nil, shared.NotFound(KindPage)
 	}
 	tpl, err := livePage(ctx, p, c.TemplateID)
 	if err != nil {
 		return nil, err
 	}
 	if !tpl.IsTemplate {
-		return nil, invalid("not_template", "the page is not a template")
+		return nil, shared.Invalid("not_template", "the page is not a template")
 	}
 	folder, err := liveFolder(ctx, p, c.FolderID)
 	if err != nil {
 		return nil, err
 	}
 	if folder.WorkspaceID != tpl.WorkspaceID {
-		return nil, invalid("template_workspace", "templates are used only in their own workspace")
+		return nil, shared.Invalid("template_workspace", "templates are used only in their own workspace")
 	}
 	if name == "" {
 		name, fold = tpl.Name, foldName(tpl.Name)
@@ -100,7 +101,7 @@ func createFromTemplate(ctx context.Context, tx pipeline.Tx, a access.Actor, c *
 	if used, err := p.IDUsed(ctx, c.PageID); err != nil {
 		return nil, err
 	} else if used {
-		return nil, idTaken()
+		return nil, shared.IDTaken()
 	}
 	if taken, err := p.PageNameTaken(ctx, folder.ID, fold, c.PageID); err != nil {
 		return nil, err
@@ -112,13 +113,13 @@ func createFromTemplate(ctx context.Context, tx pipeline.Tx, a access.Actor, c *
 		return nil, err
 	}
 	if !ok {
-		return nil, notFound(KindPage)
+		return nil, shared.NotFound(KindPage)
 	}
 	d, err := doc.ParseJSON(stored)
 	if err != nil {
 		return nil, err
 	}
-	content, err := encodeContent(doc.CopyTree(d, tpl.ID, c.PageID))
+	content, err := shared.EncodeContent(doc.CopyTree(d, tpl.ID, c.PageID), MaxContentBytes)
 	if err != nil {
 		return nil, err
 	}

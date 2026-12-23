@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // Reader serves files (AD-20). A file is read through the item a request
@@ -49,11 +50,11 @@ func (r *Reader) Open(ctx context.Context, a access.Actor, orgID, fileID string,
 }
 
 func (r *Reader) file(ctx context.Context, a access.Actor, orgID, fileID string, item Item) (File, error) {
-	if (item.Kind != KindPage && item.Kind != KindIssue) || !IsID(item.ID) || !IsID(fileID) {
-		return File{}, notFound("file")
+	if (item.Kind != KindPage && item.Kind != KindIssue) || !shared.IsUUIDv7(item.ID) || !shared.IsUUIDv7(fileID) {
+		return File{}, shared.NotFound("file")
 	}
 	if !access.CanRead(a, access.Target{Kind: item.Kind, ID: item.ID, OrgID: orgID}) {
-		return File{}, notFound("file")
+		return File{}, shared.NotFound("file")
 	}
 	live, err := r.store.ItemLive(ctx, orgID, item.Kind, item.ID)
 	if err != nil || !live {
@@ -76,5 +77,5 @@ func orNotFound(err error) error {
 	if err != nil {
 		return err
 	}
-	return notFound("file")
+	return shared.NotFound("file")
 }

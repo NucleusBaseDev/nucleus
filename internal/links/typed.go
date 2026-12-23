@@ -7,6 +7,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // Typed issue→issue links (FR-43, AD-29): stored once in canonical
@@ -101,7 +102,7 @@ func (c *LinkIssues) Target() access.Target { return issueTarget(c.OrgID, c.From
 // MoreTargets: the link changes both issues, so it needs Editor on the
 // other one too. A malformed id adds none, so the handler reports it.
 func (c *LinkIssues) MoreTargets() []access.Target {
-	if !isUUIDv7(c.ToIssueID) || c.ToIssueID == c.FromIssueID {
+	if !shared.IsUUIDv7(c.ToIssueID) || c.ToIssueID == c.FromIssueID {
 		return nil
 	}
 	return []access.Target{issueTarget(c.OrgID, c.ToIssueID)}
@@ -109,7 +110,7 @@ func (c *LinkIssues) MoreTargets() []access.Target {
 
 func linkIssues(ctx context.Context, tx pipeline.Tx, a access.Actor, c *LinkIssues) (any, error) {
 	for _, f := range []struct{ name, v string }{{"linkId", c.LinkID}, {"fromIssueId", c.FromIssueID}, {"toIssueId", c.ToIssueID}} {
-		if err := checkID(f.name, f.v); err != nil {
+		if err := shared.CheckID(f.name, f.v); err != nil {
 			return nil, err
 		}
 	}
@@ -118,7 +119,7 @@ func linkIssues(ctx context.Context, tx pipeline.Tx, a access.Actor, c *LinkIssu
 		return nil, err
 	}
 	if c.FromIssueID == c.ToIssueID {
-		return nil, invalid("self", "an issue cannot be linked to itself")
+		return nil, shared.Invalid("self", "an issue cannot be linked to itself")
 	}
 	p := port(tx)
 	for _, id := range []string{c.FromIssueID, c.ToIssueID} {
@@ -177,7 +178,7 @@ func (c *UnlinkIssues) Action() string        { return CmdUnlinkIssues }
 func (c *UnlinkIssues) Target() access.Target { return issueTarget(c.OrgID, c.IssueID) }
 
 func unlinkIssues(ctx context.Context, tx pipeline.Tx, a access.Actor, c *UnlinkIssues) (any, error) {
-	if err := checkID("issueId", c.IssueID); err != nil {
+	if err := shared.CheckID("issueId", c.IssueID); err != nil {
 		return nil, err
 	}
 	p := port(tx)
@@ -188,9 +189,9 @@ func unlinkIssues(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Unlink
 	)
 	if c.LinkID != "" {
 		if c.OtherIssueID != "" || c.Type != "" {
-			return nil, invalid("link", "give linkId, or otherIssueId and type, not both")
+			return nil, shared.Invalid("link", "give linkId, or otherIssueId and type, not both")
 		}
-		if err := checkID("linkId", c.LinkID); err != nil {
+		if err := shared.CheckID("linkId", c.LinkID); err != nil {
 			return nil, err
 		}
 		if l, ok, err = p.LinkByID(ctx, c.LinkID); err != nil {
@@ -200,7 +201,7 @@ func unlinkIssues(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Unlink
 			return nil, pipeline.Errorf(pipeline.CodeNotFound, "link not found")
 		}
 	} else {
-		if err := checkID("otherIssueId", c.OtherIssueID); err != nil {
+		if err := shared.CheckID("otherIssueId", c.OtherIssueID); err != nil {
 			return nil, err
 		}
 		t, err := checkType(c.Type)

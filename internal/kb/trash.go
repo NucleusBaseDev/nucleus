@@ -5,6 +5,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 func init() {
@@ -38,7 +39,7 @@ func (folderTrash) Stamp(ctx context.Context, tx pipeline.Tx, r pipeline.TrashRe
 		return pipeline.Trashed{}, err
 	}
 	if f.IsHome || f.ParentID == nil {
-		return pipeline.Trashed{}, invalid("home", "Home cannot be trashed")
+		return pipeline.Trashed{}, shared.Invalid("home", "Home cannot be trashed")
 	}
 	if r.Actor.Kind == access.KindAgent {
 		below, err := p.HasNonAIBelow(ctx, r.ID)

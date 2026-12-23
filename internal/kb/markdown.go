@@ -11,6 +11,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
 	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // Markdown in and out (AD-8) and the page link command (AD-29). The
@@ -24,23 +25,7 @@ type markdownWrite interface{ readsMarkdown() bool }
 // carries only the section it names, at its latest.
 type sectionWrite interface{ sectionRef() string }
 
-// sectionDetails are the `stale_revision` details of a section write: the
-// latest contentRevision, the section ref resolves to and its Markdown; or
-// the whole content's Markdown when ref no longer resolves.
-func sectionDetails(content json.RawMessage, rev int64, ref string) (map[string]any, error) {
-	d, err := doc.ParseJSON(content)
-	if err != nil {
-		return nil, err
-	}
-	s, blocks, err := doc.ResolveSection(d, ref)
-	if err != nil {
-		return map[string]any{"contentRevision": rev, "markdown": doc.ToMarkdown(d)}, nil
-	}
-	return map[string]any{"contentRevision": rev, "section": s,
-		"markdown": doc.ToMarkdown(&doc.Doc{SchemaVersion: doc.SchemaVersion, Content: blocks})}, nil
-}
-
-func bothContents() error { return invalid("content", "give content or markdown, not both") }
+func bothContents() error { return shared.Invalid("content", "give content or markdown, not both") }
 
 // refs resolves the issue keys and page paths of written Markdown, inside the
 // write transaction, to items the actor can read. Anything else stays
@@ -108,7 +93,7 @@ func (r *refs) ResolveSection(pageID, ref string) (string, bool) {
 // resolveSection finds a heading of a live, readable page for a section
 // link; storage failures go to *failed.
 func resolveSection(ctx context.Context, p Port, a access.Actor, orgID, pageID, ref string, failed *error) (string, bool) {
-	if !isUUIDv7(pageID) || !access.CanRead(a, access.Target{Kind: KindPage, ID: pageID, OrgID: orgID}) {
+	if !shared.IsUUIDv7(pageID) || !access.CanRead(a, access.Target{Kind: KindPage, ID: pageID, OrgID: orgID}) {
 		return "", false
 	}
 	content, ok, err := p.SectionPageContent(ctx, pageID)
@@ -157,7 +142,7 @@ func fromMarkdown(ctx context.Context, p Port, a access.Actor, orgID, workspaceI
 	if err != nil {
 		return nil, markdownError(err)
 	}
-	return encodeContent(d)
+	return shared.EncodeContent(d, MaxContentBytes)
 }
 
 // markdownError maps a conversion error to its AD-18 code.
@@ -178,24 +163,6 @@ func markdownError(err error) error {
 			WithDetails(map[string]any{"reason": "markdown", "path": ve.Path})
 	}
 	return sectionError(err)
-}
-
-// encodeContent is a valid tree's canonical JSON, within the content limit.
-func encodeContent(d *doc.Doc) (json.RawMessage, error) {
-	b, err := doc.MarshalJSON(d)
-	if err == nil && len(b) > MaxContentBytes {
-		return nil, pipeline.Errorf(pipeline.CodeTooLarge, "content is over %d bytes", MaxContentBytes)
-	}
-	return b, err
-}
-
-// toMarkdown is a stored tree's canonical Markdown.
-func toMarkdown(content json.RawMessage) (string, error) {
-	d, err := doc.ParseJSON(content)
-	if err != nil {
-		return "", err
-	}
-	return doc.ToMarkdown(d), nil
 }
 
 // sectionError renders a doc.SectionError as `validation` with its
@@ -261,13 +228,13 @@ func (r linkResult) Finalize(ctx context.Context, tx pipeline.Tx) (any, error) {
 func linkPage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *LinkPage) (any, error) {
 	switch {
 	case (c.TargetPageID == "") == (c.IssueKey == ""):
-		return nil, invalid("target", "give one target: a page or an issue key")
+		return nil, shared.Invalid("target", "give one target: a page or an issue key")
 	case c.Section != "" && c.TargetPageID == "":
-		return nil, invalid("target", "a section needs its target page")
+		return nil, shared.Invalid("target", "a section needs its target page")
 	}
 	text := strings.Join(strings.Fields(c.Text), " ")
 	if utf8.RuneCountInString(text) > MaxLinkTextLen {
-		return nil, invalid("text_long", "the link text is over %d characters", MaxLinkTextLen)
+		return nil, shared.Invalid("text_long", "the link text is over %d characters", MaxLinkTextLen)
 	}
 	p := port(tx)
 	pg, err := livePage(ctx, p, c.PageID)
@@ -293,7 +260,7 @@ func linkPage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *LinkPage) 
 	if err := doc.Validate(d); err != nil {
 		return nil, err
 	}
-	content, err := encodeContent(d)
+	content, err := shared.EncodeContent(d, MaxContentBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -325,11 +292,11 @@ func (c *LinkPage) reference(ctx context.Context, p Port, a access.Actor, text s
 			return nil, r.err
 		}
 		if !ok {
-			return nil, notFound("issue")
+			return nil, shared.NotFound("issue")
 		}
 		return &doc.Node{Type: doc.TypeIssueRef, Attrs: map[string]any{"issueId": id, "text": label(key)}}, nil
 	}
-	if err := checkID("targetPageId", c.TargetPageID); err != nil {
+	if err := shared.CheckID("targetPageId", c.TargetPageID); err != nil {
 		return nil, err
 	}
 	target, err := livePage(ctx, p, c.TargetPageID)
@@ -337,7 +304,7 @@ func (c *LinkPage) reference(ctx context.Context, p Port, a access.Actor, text s
 		return nil, err
 	}
 	if !access.CanRead(a, c.target(KindPage, target.ID)) {
-		return nil, notFound(KindPage)
+		return nil, shared.NotFound(KindPage)
 	}
 	if c.Section == "" {
 		return &doc.Node{Type: doc.TypePageLink, Attrs: map[string]any{"pageId": target.ID, "text": label(target.Name)}}, nil

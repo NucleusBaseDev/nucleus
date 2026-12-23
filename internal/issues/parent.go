@@ -6,6 +6,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // MaxDepth bounds the ancestor walk of the cycle check: a chain longer than
@@ -31,11 +32,11 @@ func (c *SetParent) Action() string        { return CmdSetParent }
 func (c *SetParent) Target() access.Target { return c.target(KindIssue, c.IssueID) }
 
 func setParent(ctx context.Context, tx pipeline.Tx, a access.Actor, c *SetParent) (any, error) {
-	if err := checkID("issueId", c.IssueID); err != nil {
+	if err := shared.CheckID("issueId", c.IssueID); err != nil {
 		return nil, err
 	}
 	if c.ParentID != "" && c.Parent != "" {
-		return nil, invalid("parent", "give parent or parentId, not both")
+		return nil, shared.Invalid("parent", "give parent or parentId, not both")
 	}
 	p := port(tx)
 	i, err := liveIssue(ctx, p, c.IssueID)
@@ -68,7 +69,7 @@ func setParent(ctx context.Context, tx pipeline.Tx, a access.Actor, c *SetParent
 // parent_project).
 func parentIssue(ctx context.Context, p Port, a access.Actor, orgID, projectID, ref string) (Issue, error) {
 	id := ref
-	if !isUUIDv7(ref) {
+	if !shared.IsUUIDv7(ref) {
 		found, ok, err := p.IssueIDByKey(ctx, strings.ToUpper(ref))
 		if err != nil {
 			return Issue{}, err
@@ -88,7 +89,7 @@ func parentIssue(ctx context.Context, p Port, a access.Actor, orgID, projectID, 
 			WithDetails(map[string]any{"reason": "parent"})
 	}
 	if parent.ProjectID != projectID {
-		return Issue{}, invalid("parent_project", "the parent must be an issue of the same project")
+		return Issue{}, shared.Invalid("parent_project", "the parent must be an issue of the same project")
 	}
 	return parent, nil
 }
@@ -99,7 +100,7 @@ func noCycle(ctx context.Context, p Port, issueID, parentID string) error {
 	at := parentID
 	for n := 0; at != "" && n < MaxDepth; n++ {
 		if at == issueID {
-			return invalid("cycle", "an issue cannot be its own parent or the parent of one of its ancestors")
+			return shared.Invalid("cycle", "an issue cannot be its own parent or the parent of one of its ancestors")
 		}
 		next, ok, err := p.ParentOf(ctx, at)
 		if err != nil {
@@ -111,7 +112,7 @@ func noCycle(ctx context.Context, p Port, issueID, parentID string) error {
 		at = next
 	}
 	if at != "" {
-		return invalid("cycle", "the parent's chain of parents is too deep")
+		return shared.Invalid("cycle", "the parent's chain of parents is too deep")
 	}
 	return nil
 }
