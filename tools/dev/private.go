@@ -32,13 +32,14 @@ type privateValue struct {
 	value []byte // lower case
 }
 
-// privateValues lists cfg's production values. Values too short to mean
-// anything, example domains and stock key names are left out.
+// privateValues lists cfg's production values. Left out are values too short
+// to mean anything, example domains, stock key names, and plain names (an SSH
+// alias or a key called nucleus), which tell nothing and match everywhere.
 func privateValues(cfg config) []privateValue {
 	var list []privateValue
 	add := func(name, v string) {
 		v = strings.ToLower(strings.TrimSpace(v))
-		if len(v) < 5 || v == "localhost" || v == "127.0.0.1" || strings.HasSuffix(v, ".example") ||
+		if len(v) < 5 || !strings.ContainsAny(v, `.:/\`) || v == "127.0.0.1" || strings.HasSuffix(v, ".example") ||
 			strings.HasSuffix(v, "example.com") || strings.HasSuffix(v, "example.org") {
 			return
 		}
@@ -53,10 +54,14 @@ func privateValues(cfg config) []privateValue {
 	if key := filepath.Base(cfg.Key); !strings.HasPrefix(key, "id_") {
 		add("NUCLEUS_SSH_KEY", key)
 	}
-	add("NUCLEUS_BACKUP_DIR", cfg.BackupDir)
-	// loadConfig expanded ~; a document may still write it.
-	if home, err := os.UserHomeDir(); err == nil && cfg.BackupDir != "" {
-		if rel, err := filepath.Rel(home, cfg.BackupDir); err == nil && filepath.IsLocal(rel) && rel != "." {
+	// A document may write the folder with other slashes, or with the ~ that
+	// loadConfig expanded.
+	dir := filepath.Clean(cfg.BackupDir)
+	for _, v := range []string{dir, filepath.ToSlash(dir), strings.ReplaceAll(dir, `\`, `\\`)} {
+		add("NUCLEUS_BACKUP_DIR", v)
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		if rel, err := filepath.Rel(home, dir); err == nil && filepath.IsLocal(rel) && rel != "." {
 			add("NUCLEUS_BACKUP_DIR", "~/"+filepath.ToSlash(rel))
 		}
 	}
@@ -105,6 +110,15 @@ func privateDetails(root string, out io.Writer) error {
 		}
 		if err != nil {
 			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			target, err := os.Readlink(full)
+			if err != nil {
+				return err
+			}
+			for _, what := range findPrivate([]byte(filepath.ToSlash(target)), values) {
+				report(p, what+" in the link's target")
+			}
 		}
 		if !info.Mode().IsRegular() {
 			continue

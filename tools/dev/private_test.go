@@ -16,7 +16,7 @@ const macHome, linuxHome = "/Us" + "ers/", "/ho" + "me/"
 func TestFindPrivate(t *testing.T) {
 	values := privateValues(config{
 		SSH: "opc@vm.nucleus.test", Domain: "Notes.Nucleus.test",
-		Key: "/keys/prod-vm.key", BackupDir: "/backups/nucleus",
+		Key: "/keys/prod-vm.key", BackupDir: "/backups/nucleus/",
 	})
 	home := "a personal home path"
 	for _, tc := range []struct {
@@ -35,7 +35,7 @@ func TestFindPrivate(t *testing.T) {
 		{"https://notes.nucleus.test/mcp", []string{"the production value of NUCLEUS_DOMAIN"}},
 		{"ssh VM.nucleus.test", []string{"the production value of NUCLEUS_SSH"}},
 		{"-i ~/.ssh/prod-vm.key", []string{"the production value of NUCLEUS_SSH_KEY"}},
-		{"/backups/nucleus/2026", []string{"the production value of NUCLEUS_BACKUP_DIR"}},
+		{"in /backups/nucleus", []string{"the production value of NUCLEUS_BACKUP_DIR"}},
 		{"opc@nucleus.example.com", nil},
 	} {
 		if got := findPrivate([]byte(tc.text), values); !slices.Equal(got, tc.want) {
@@ -54,6 +54,9 @@ func TestFindPrivate(t *testing.T) {
 	// Example settings and stock key names say nothing about production.
 	if got := privateValues(config{SSH: "me@localhost", Domain: "nucleus.example.com", Key: "/keys/id_ed25519"}); len(got) != 0 {
 		t.Errorf("example settings give %d values", len(got))
+	}
+	if got := privateValues(config{SSH: "nucleus", Key: "/keys/nucleus"}); len(got) != 0 {
+		t.Errorf("plain names give %d values", len(got))
 	}
 	if got := privateValues(config{}); len(got) != 0 {
 		t.Errorf("no settings give %d values", len(got))
@@ -90,8 +93,22 @@ func TestPrivateDetails(t *testing.T) {
 	if err == nil || !strings.HasPrefix(err.Error(), "2 private detail(s)") || out.String() != want {
 		t.Errorf("privateDetails: %v\n%s", err, out.String())
 	}
+	if err == nil {
+		t.FailNow()
+	}
 	if s := out.String() + err.Error(); strings.Contains(s, "alice") || strings.Contains(s, "notes.nucleus") {
 		t.Errorf("the report quotes a private detail:\n%s", s)
+	}
+}
+
+func TestPrivateLinkTarget(t *testing.T) {
+	repo := checkRepo(t)
+	if err := os.Symlink(macHome+"alice/notes", filepath.Join(repo, "notes")); err != nil {
+		t.Skip("no symbolic links here:", err)
+	}
+	var out bytes.Buffer
+	if err := privateDetails(repo, &out); err == nil || out.String() != "notes: a personal home path in the link's target\n" {
+		t.Errorf("privateDetails: %v\n%s", err, out.String())
 	}
 }
 
