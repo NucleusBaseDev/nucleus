@@ -118,6 +118,18 @@ If a direct build turns out to touch a second module or need a schema
 change, the builder stops and reports; brief it again as "large". If it stops
 on something only the owner can decide, ask the owner, then brief it again.
 
+Before writing code here, load the standard for each kind of code the change
+touches; `nucleus-builder` loads its own:
+
+| The change touches | Load |
+| --- | --- |
+| Go in `cmd/`, `internal/` or `tools/` | `nucleus-go` |
+| SQL, a migration, `internal/store/sqlite` | `nucleus-db` and `nucleus-go` |
+| Code or styles in `web/src` | `nucleus-web` |
+| Any test, so every bug fix | `nucleus-test` |
+
+Load each once per session, and none for a change to docs or skills only.
+
 Give each `nucleus-builder` run one issue, or two closely related ones (a
 backend issue and its UI, say), and start a new builder for the next: a
 builder's cost grows with its context, which grows with the size of its brief's

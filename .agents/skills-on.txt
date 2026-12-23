@@ -13,6 +13,12 @@ nucleus-issue
 nucleus-kb
 nucleus-run
 
+# Nucleus code standards, loaded when a task touches that kind of code.
+nucleus-db
+nucleus-go
+nucleus-test
+nucleus-web
+
 # BMAD skills named in .agents/bmad-map.md.
 bmad-build
 bmad-build-auto

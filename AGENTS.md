@@ -15,6 +15,19 @@ Nucleus knowledge base, under **AI Orchestration** (start at "00 Index").
 | `nucleus-deploy` | Deploy to production when the owner asks, then write release notes |
 | `nucleus-kb` | Record decisions (ADRs) and keep the KB indexes and backlinks up to date |
 
+Four more hold the code standards. Load each one the change touches before
+you write or review code, whether or not you came through `nucleus-fix`:
+
+| Skill | Load it for |
+| --- | --- |
+| `nucleus-go` | Go in `cmd/`, `internal/` or `tools/` |
+| `nucleus-db` | SQL, migrations, `internal/store/sqlite` (with `nucleus-go`) |
+| `nucleus-web` | Code and styles in `web/src` |
+| `nucleus-test` | Any test: Go, Vitest or Playwright |
+
+They are the source of truth for the standards; a rule that isn't enforced
+yet says so. The commit that starts enforcing a rule updates its skill.
+
 The skills live in `.agents/skills/nucleus-*`. Edit them only there; run
 `scripts/dev.sh sync-skills` to copy them to `.claude/skills/` (`make lint`
 fails when the copies drift).
