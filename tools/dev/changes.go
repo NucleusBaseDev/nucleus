@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -12,7 +13,8 @@ import (
 // A change only needs the gates it can affect (ADR-013): docs need the sync
 // check, the dev tool needs Go lint and Go tests, anything else needs every
 // gate. The same rule picks the local gates (dev check, dev ship) and the CI
-// e2e jobs (dev changes).
+// e2e jobs (dev changes). Locally, a change inside one area of the app runs
+// every gate but only that area's browser specs (narrow.go).
 type scope int
 
 const (
@@ -25,7 +27,7 @@ var scopeNames = map[scope]string{scopeDocs: "docs", scopeDevTool: "devtool", sc
 
 // gateRunnerFiles are the dev tool files that run, read or choose the gates
 // themselves: a change to them is only proven by every gate.
-var gateRunnerFiles = []string{"check.go", "run.go", "report.go", "evidence.go", "changes.go", "webcache.go"}
+var gateRunnerFiles = []string{"check.go", "run.go", "report.go", "evidence.go", "changes.go", "webcache.go", "narrow.go", "passes.go", "cireuse.go"}
 
 // pathScope says what one changed path (slash-separated, from the repo
 // root) needs.
@@ -71,44 +73,78 @@ func changeScope(paths []string) (scope, string) {
 	return scopeDevTool, "only tools/dev (and docs) changed"
 }
 
-// gateSelection is what dev check runs: the gates, and within them the
-// task areas (nil runs every task).
+// gateSelection is what the change needs: the gates, and within them the task
+// areas (nil: every task) and the browser specs (nil: every spec, in every
+// project this platform runs).
 type gateSelection struct {
 	gates  []string
 	areas  []string
+	specs  []string
 	reason string
+	own    []string // the changed paths
+	behind bool     // the branch lacks commits of origin/main
 }
 
-func (s gateSelection) String() string {
-	areas := ""
+// cover is what of gate the change needs.
+func (s gateSelection) cover(goos, gate string) coverage {
+	c := fullCoverage(goos, gate)
 	if s.areas != nil {
-		areas = " (" + strings.Join(s.areas, ", ") + " tasks)"
+		c.Areas = s.areas
 	}
-	return "gates: " + strings.Join(s.gates, ", ") + areas + " - " + s.reason
+	if gate == "e2e" && s.specs != nil {
+		c.Specs, c.Projects = s.specs, narrowProjects
+	}
+	return c
 }
 
 // selectGates picks the gates for the change between origin/main and the
-// working tree. The narrow choice needs a base whose CI succeeded; without
-// one, every gate runs.
+// working tree. The narrow choice needs a branch that contains origin/main
+// and a base whose CI succeeded; without both, every gate runs in full.
 func selectGates(root string) gateSelection {
-	all := func(why string) gateSelection { return gateSelection{gates: gateNames, reason: why} }
+	sel := gateSelection{gates: gateNames}
+	all := func(why string) gateSelection { sel.reason = why; return sel }
 	paths, err := changedPaths(root, "origin/main", true)
 	if err != nil {
 		return all("change not known: " + err.Error())
 	}
+	sel.own = paths
+	behind, err := output(root, "git", "rev-list", "--count", "HEAD..origin/main")
+	if err != nil {
+		sel.behind = true
+		return all("change not known: " + err.Error())
+	}
+	if behind != "0" {
+		sel.behind = true
+		return all("the branch is " + behind + " commit(s) behind origin/main (dev update rebases it)")
+	}
 	sc, why := changeScope(paths)
+	var specs []string
 	if sc == scopeAll {
-		return all(why)
+		var areas []string
+		var whole string
+		specs, areas, whole = changeSpecs(root, paths)
+		if whole != "" {
+			return all(whole + " changed")
+		}
+		if len(specs) == 0 {
+			return all(why)
+		}
+		why = "only " + strings.Join(areas, ", ") + " changed"
 	}
 	green, base := baseCI(root, "origin/main")
 	if !green {
 		return all(why + ", but " + base)
 	}
-	why += "; " + base
-	if sc == scopeDocs {
-		return gateSelection{gates: []string{"lint"}, areas: []string{"docs"}, reason: why}
+	sel.reason = why + "; " + base
+	switch sc {
+	case scopeDocs:
+		sel.gates, sel.areas = []string{"lint"}, []string{"docs"}
+	case scopeDevTool:
+		sel.gates, sel.areas = []string{"lint", "unit"}, []string{"go", "docs"}
+	default:
+		sel.specs = specs
 	}
-	return gateSelection{gates: []string{"lint", "unit"}, areas: []string{"go", "docs"}, reason: why}
+	return sel
 }
 
 // changedPaths lists the paths changed since the merge base with base,
@@ -137,7 +173,8 @@ func changedPaths(root, base string, worktree bool) ([]string, error) {
 // baseCI reports whether CI succeeded on ref's commit, and says so in words.
 // A run that skipped e2e (a docs or dev tool commit) counts as success: that
 // commit was only shipped after every gate passed locally, because its own
-// base wasn't green or its change needed them.
+// base wasn't green or its change needed them. So does a run that reused its
+// pull request's (cireuse.go).
 func baseCI(root, ref string) (bool, string) {
 	sha, err := output(root, "git", "rev-parse", ref)
 	if err != nil {
@@ -170,11 +207,14 @@ func narrowTasks(tasks map[string][]task, areas []string) map[string][]task {
 	return kept
 }
 
-// cmdChanges prints the scope of the commits since base, for CI: with
-// GITHUB_OUTPUT set it also writes scope=<docs|devtool|all> there.
+// cmdChanges prints the scope of the commits since base, for CI, and with
+// --reuse whether the pull request's run already tested this code
+// (cireuse.go). With GITHUB_OUTPUT set it also writes there
+// scope=<docs|devtool|all>, reuse=<true|false> and marker=<artifact name>.
 func cmdChanges(args []string, out io.Writer) error {
-	fs := newFlags("changes", "changes [--base REF]", out)
+	fs := newFlags("changes", "changes [--base REF] [--reuse]", out)
 	base := fs.String("base", "", "commit to compare HEAD with; empty or all zeros means every gate")
+	reuse := fs.Bool("reuse", false, "in CI on main: reuse the pull request's run when it tested this exact code")
 	if err := parse(fs, args); err != nil {
 		return helpOK(err)
 	}
@@ -191,13 +231,24 @@ func cmdChanges(args []string, out io.Writer) error {
 		}
 	}
 	fmt.Fprintf(out, "scope: %s - %s\n", scopeNames[sc], why)
+	marker, reused := "", false
+	if tree, err := output(root, "git", "rev-parse", "HEAD^{tree}"); err == nil {
+		marker = testedMarker + tree
+		if *reuse {
+			run, why := ciReuse(root, tree, sc)
+			if reused = run != 0; reused {
+				marker = reusedMarker + strconv.FormatInt(run, 10)
+			}
+			fmt.Fprintf(out, "reuse: %t - %s\n", reused, why)
+		}
+	}
 	if f := os.Getenv("GITHUB_OUTPUT"); f != "" {
 		w, err := os.OpenFile(f, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		if err != nil {
 			return err
 		}
 		defer w.Close()
-		_, err = fmt.Fprintf(w, "scope=%s\n", scopeNames[sc])
+		_, err = fmt.Fprintf(w, "scope=%s\nreuse=%t\nmarker=%s\n", scopeNames[sc], reused, marker)
 		return err
 	}
 	return nil

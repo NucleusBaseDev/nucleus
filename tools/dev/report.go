@@ -44,6 +44,7 @@ type failure struct {
 	timeouts []span   // when its attempts that timed out ran (load.go)
 	attempts int      // a Playwright test's attempts (0: not a Playwright test)
 	files    []string // its failed attempts' error contexts and traces (dev ci trace)
+	spec     string   // a Playwright test's spec file, relative to the test folder
 }
 
 const briefLines = 5
@@ -201,7 +202,7 @@ func parsePlaywright(raw []byte, testPrefix, root string) (*summary, error) {
 					s.flaky = append(s.flaky, ft)
 					s.warnings = append(s.warnings, "flaky (passed on retry): "+where)
 				case "unexpected":
-					f := failure{Title: where, attempts: len(t.Results)}
+					f := failure{Title: where, attempts: len(t.Results), spec: sp.File}
 					var full strings.Builder
 					for i, res := range t.Results {
 						if res.Error == nil {

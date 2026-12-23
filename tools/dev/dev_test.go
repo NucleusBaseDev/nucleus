@@ -579,14 +579,14 @@ func TestWindowsE2EProjects(t *testing.T) {
 }
 
 // TestGoBuildNamesWindowsBinary: the build gate writes bin/nucleus.exe on
-// Windows, which the e2e gate then checks for.
+// Windows, which the e2e gate then uses or brings up to date.
 func TestGoBuildNamesWindowsBinary(t *testing.T) {
 	for goos, want := range map[string]string{"windows": "bin/nucleus.exe", "linux": "bin/nucleus", "darwin": "bin/nucleus"} {
 		tasks := gateTasks(goos, io.Discard)
 		if got := tasks["build"][len(tasks["build"])-1].label; got != "build "+want {
 			t.Errorf("%s build = %q", goos, got)
 		}
-		if got := tasks["e2e"][1].label; got != want+" exists" {
+		if got := tasks["e2e"][1].label; got != "build "+want+" (when the app changed)" {
 			t.Errorf("%s e2e check = %q", goos, got)
 		}
 	}

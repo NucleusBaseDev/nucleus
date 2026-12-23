@@ -1,0 +1,130 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// Which browser specs a change needs (AIO-75). A change inside one of the
+// areas below runs only that area's specs, in the desktop and phone-touch
+// projects; every other path needs the whole suite, and so does a path this
+// map doesn't know. CI still runs the whole suite in every browser.
+// narrow_test.go fails when a spec, a feature folder or an import is missing
+// here.
+
+// featureSpecs is each web/src/features folder's own specs (without
+// .spec.ts). A folder not in narrowFeatures is listed because it imports one
+// that is.
+var featureSpecs = map[string][]string{
+	"activity": {"activity", "phone-frame", "rail"},
+	"audit":    {"audit"},
+	"auth":     {"auth", "managers"},
+	"edit":     {"editing-layout"},
+	"files":    {"files"},
+	"history":  {"history"},
+	"issues": {"attributes", "board", "catalog", "comments", "content-layout", "custom-attributes",
+		"editing-layout", "filters", "issues", "subissues-links"},
+	"kb":       {"content-layout", "editing-layout", "kb", "phone-frame", "rail", "tags", "templates", "workspaces"},
+	"links":    {"links", "subissues-links"},
+	"meta":     {"editing-layout"},
+	"palette":  {"focus", "palette", "phone-frame", "shortcuts"},
+	"search":   {"phone-frame", "rail", "search"},
+	"settings": {"catalog", "custom-attributes", "focus", "grants", "managers", "phone-frame", "settings", "shortcuts", "templates", "tokens", "trash"},
+	"today":    {"auth", "phone-frame", "rail", "today"},
+	"trash":    {"trash"},
+}
+
+// narrowFeatures are the feature folders whose changes don't need the whole
+// suite, with the feature folders that import them (style sheets too). The
+// router and web/src/ui import some as well; they add no specs.
+var narrowFeatures = map[string][]string{
+	"activity": {"audit", "kb", "trash"},
+	"audit":    nil,
+	"files":    {"history", "issues", "kb"},
+	"meta":     {"issues", "kb"},
+	"palette":  {"kb"},
+	"search":   {"kb"},
+	"settings": {"issues", "trash"},
+	"today":    {"kb"},
+	"trash":    nil,
+}
+
+// narrowPackages are the Go packages under internal/ that only the server's
+// entry points and the store import, with their specs.
+var narrowPackages = map[string][]string{
+	"history": {"activity", "comments", "history", "trash"},
+	"links":   {"links", "subissues-links"},
+	"search":  {"palette", "phone-frame", "search"},
+}
+
+// wholeSuiteSpecs belong to no area above: they cover shared code (the
+// editor, the shell, the server), whose changes run the whole suite.
+var wholeSuiteSpecs = []string{"editor", "editor-fixtures", "mermaid", "paste", "pwa", "smoke", "typing-latency"}
+
+// narrowProjects are the Playwright projects of a narrowed run.
+var narrowProjects = []string{"desktop", "phone-touch"}
+
+// areaSpecs is the specs a changed path needs and its area in words; ok is
+// false when it needs the whole suite.
+func areaSpecs(p string) (specs []string, area string, ok bool) {
+	if s := pathScope(p); s != scopeAll {
+		return nil, "", true // docs and the dev tool reach no browser test
+	}
+	parts := strings.Split(p, "/")
+	switch {
+	case len(parts) >= 5 && strings.HasPrefix(p, "web/src/features/"):
+		f := parts[3]
+		importers, narrow := narrowFeatures[f]
+		if !narrow {
+			return nil, "", false
+		}
+		specs = slices.Clone(featureSpecs[f])
+		for _, i := range importers {
+			specs = append(specs, featureSpecs[i]...)
+		}
+		area = strings.Join(parts[:4], "/")
+	case len(parts) == 3 && strings.HasPrefix(p, "web/e2e/") && strings.HasSuffix(p, ".spec.ts"):
+		specs, area = []string{strings.TrimSuffix(parts[2], ".spec.ts")}, p
+	case len(parts) >= 3 && parts[0] == "internal":
+		specs, area = slices.Clone(narrowPackages[parts[1]]), "internal/"+parts[1]
+	}
+	return specs, area, len(specs) > 0
+}
+
+// changeSpecs is the specs the changed paths need together, as file names
+// under web/e2e, sorted, and the areas they are in. When a path needs the
+// whole suite (or a spec it needs isn't there, such as a deleted one), whole
+// names that path.
+func changeSpecs(root string, paths []string) (specs, areas []string, whole string) {
+	for _, p := range paths {
+		names, area, ok := areaSpecs(p)
+		if !ok {
+			return nil, nil, p
+		}
+		for _, n := range names {
+			file := n + ".spec.ts"
+			if !specExists(root, file) {
+				return nil, nil, p
+			}
+			specs = append(specs, file)
+		}
+		if area != "" {
+			areas = append(areas, area)
+		}
+	}
+	return sortedSet(specs), sortedSet(areas), ""
+}
+
+func specExists(root, file string) bool {
+	info, err := os.Stat(filepath.Join(root, "web", "e2e", file))
+	return err == nil && info.Mode().IsRegular()
+}
+
+// sortedSet is list sorted, each value once.
+func sortedSet(list []string) []string {
+	list = slices.Clone(list)
+	slices.Sort(list)
+	return slices.Compact(list)
+}

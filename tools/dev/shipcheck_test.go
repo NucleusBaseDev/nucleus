@@ -12,8 +12,8 @@ import (
 	"time"
 )
 
-// AIO-48, AIO-55 and AIO-56: ship skips gates for tested code, commits and
-// waits for CI in one call, and check prints its failures in full.
+// AIO-55 and AIO-56: ship commits and waits for CI in one call, and check
+// prints its failures in full. Which gates ship reuses is in passes_test.go.
 
 func TestCheckCommitMessage(t *testing.T) {
 	good := "AIO-1, AIO-2: short summary\n\nWhat changed.\n\nClaude:TowerHP"
@@ -143,34 +143,6 @@ func TestTreeHash(t *testing.T) {
 	}
 }
 
-func TestMarkChecked(t *testing.T) {
-	cache := t.TempDir()
-	tree := strings.Repeat("a", 40)
-	if _, _, ok := checkedGates(cache, tree); ok {
-		t.Error("no record yet")
-	}
-	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
-	// A kept web build survives the record.
-	src := filepath.Join(t.TempDir(), "dist")
-	writeFile(t, filepath.Join(src, "index.html"), "x\n")
-	if err := saveWebBuild(cache, tree, src, true, now); err != nil {
-		t.Fatal(err)
-	}
-	if err := markChecked(cache, tree, []string{"lint", "unit"}, now); err != nil {
-		t.Fatal(err)
-	}
-	gates, at, ok := checkedGates(cache, tree)
-	if !ok || strings.Join(gates, ",") != "lint,unit" || !at.Equal(now) {
-		t.Errorf("record = %v %v %v", gates, at, ok)
-	}
-	if _, ok := cachedWebBuild(cache, tree); !ok {
-		t.Error("the record dropped the web build")
-	}
-	if err := markChecked(cache, "../x", nil, now); err == nil {
-		t.Error("a path as a tree id was accepted")
-	}
-}
-
 func TestKeptWebBuildByTreeAndPromote(t *testing.T) {
 	repo, _ := webRepo(t)
 	cache := t.TempDir()
@@ -220,94 +192,6 @@ func shipRepo(t *testing.T) (repo, origin, other string) {
 	other = filepath.Join(t.TempDir(), "other")
 	git(t, "", "clone", "-q", origin, other)
 	return repo, origin, other
-}
-
-// testedOptions wires the real record and web cache to ship's options.
-func testedOptions(need ...string) (shipOptions, *[]string) {
-	var promoted []string
-	return shipOptions{
-		tested: func(tree string) ([]string, time.Time, bool) {
-			cache, _ := webCacheDir()
-			return checkedGates(cache, tree)
-		},
-		need:    func() []string { return need },
-		promote: func(tree, commit string) { promoted = append(promoted, tree+" "+commit) },
-	}, &promoted
-}
-
-func TestShipSkipsGatesForTestedCode(t *testing.T) {
-	record := func(t *testing.T, repo string, gates ...string) {
-		t.Helper()
-		tree, err := treeHash(repo)
-		if err != nil {
-			t.Fatal(err)
-		}
-		cache, _ := webCacheDir()
-		if err := markChecked(cache, tree, gates, time.Now()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	tests := []struct {
-		name  string
-		setup func(t *testing.T, repo, other string, o *shipOptions)
-		skips bool
-		said  string
-	}{
-		{"same code, gates covered", func(t *testing.T, repo, other string, o *shipOptions) {
-			writeFile(t, filepath.Join(repo, "b.txt"), "new\n")
-			record(t, repo, "lint", "unit", "build", "e2e")
-		}, true, "skipping gates: "},
-		{"main moved", func(t *testing.T, repo, other string, o *shipOptions) {
-			writeFile(t, filepath.Join(repo, "b.txt"), "new\n")
-			record(t, repo, "lint", "unit", "build", "e2e")
-			commit(t, other, "c.txt", "theirs\n", "their change")
-			git(t, other, "push", "-q", "origin", "main")
-		}, false, "==> checking (the rebase brought in new commits from origin/main)"},
-		{"edited after the check", func(t *testing.T, repo, other string, o *shipOptions) {
-			writeFile(t, filepath.Join(repo, "b.txt"), "new\n")
-			record(t, repo, "lint", "unit", "build", "e2e")
-			writeFile(t, filepath.Join(repo, "b.txt"), "edited\n")
-		}, false, "==> checking (no passed dev check for this code)"},
-		{"no record", func(t *testing.T, repo, other string, o *shipOptions) {
-			writeFile(t, filepath.Join(repo, "b.txt"), "new\n")
-		}, false, "==> checking (no passed dev check for this code)"},
-		{"fewer gates than needed", func(t *testing.T, repo, other string, o *shipOptions) {
-			writeFile(t, filepath.Join(repo, "b.txt"), "new\n")
-			record(t, repo, "lint")
-		}, false, "==> checking (dev check did not run unit, build, e2e)"},
-		{"--all", func(t *testing.T, repo, other string, o *shipOptions) {
-			writeFile(t, filepath.Join(repo, "b.txt"), "new\n")
-			record(t, repo, "lint", "unit", "build", "e2e")
-			o.all = true
-		}, false, "==> checking (--all)"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			repo, origin, other := shipRepo(t)
-			o, promoted := testedOptions("lint", "unit", "build", "e2e")
-			tc.setup(t, repo, other, &o)
-			// Commit everything, as `dev ship -m` does; a fix batch's tree is the same.
-			git(t, repo, "add", "-A")
-			git(t, repo, "commit", "-q", "-m", "AIO-1: work")
-			checks := 0
-			var out bytes.Buffer
-			if err := ship(repo, o, func() error { checks++; return nil }, &out); err != nil {
-				t.Fatalf("ship: %v\n%s", err, out.String())
-			}
-			if (checks == 0) != tc.skips {
-				t.Errorf("gates ran %d times, skips = %v\n%s", checks, tc.skips, out.String())
-			}
-			if !strings.Contains(out.String(), tc.said) {
-				t.Errorf("output lacks %q:\n%s", tc.said, out.String())
-			}
-			if tc.skips != (len(*promoted) == 1) {
-				t.Errorf("promoted = %v", *promoted)
-			}
-			if remote := git(t, "", "--git-dir", origin, "rev-parse", "main"); remote != git(t, repo, "rev-parse", "HEAD") {
-				t.Error("nothing was pushed")
-			}
-		})
-	}
 }
 
 func TestShipCommitsAndWaitsForCI(t *testing.T) {
@@ -484,36 +368,5 @@ func TestShipCIWaitErrorSaysPushed(t *testing.T) {
 		func() error { return nil }, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "pushed, but CI could not be waited for") || errors.Is(err, errCIFailed) || errors.Is(err, errStopped) {
 		t.Errorf("err = %v", err)
-	}
-}
-
-func TestMarkCheckedKeepsNewestAndRebuildKeepsRecord(t *testing.T) {
-	cache := t.TempDir()
-	start := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
-	tree := func(i int) string { return strings.Repeat(fmt.Sprintf("%x", i), 40) }
-	for i := 1; i <= webCacheKeep+1; i++ {
-		if err := markChecked(cache, tree(i), []string{"lint"}, start.Add(time.Duration(i)*time.Minute)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// Re-checking the oldest survivor makes it the newest.
-	old := tree(2)
-	if err := markChecked(cache, old, []string{"lint", "unit"}, start.Add(time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	if err := markChecked(cache, tree(9), []string{"lint"}, start.Add(2*time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, ok := checkedGates(cache, old); !ok {
-		t.Error("the re-checked tree was pruned")
-	}
-	// A rebuild of a tree keeps its record.
-	src := filepath.Join(t.TempDir(), "dist")
-	writeFile(t, filepath.Join(src, "index.html"), "x\n")
-	if err := saveWebBuild(cache, old, src, true, start.Add(3*time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	if g, _, ok := checkedGates(cache, old); !ok || strings.Join(g, ",") != "lint,unit" {
-		t.Errorf("the rebuild dropped the record: %v %v", g, ok)
 	}
 }

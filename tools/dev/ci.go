@@ -144,8 +144,8 @@ var (
 )
 
 // isStuck is the rule for a stuck runner: a job that was cancelled or timed
-// out, in a workflow whose last green run on main finished it (so it has a
-// usual time). dev ci says "likely a stuck runner" for exactly these.
+// out, in a workflow whose last green runs finished it (so it has a usual
+// time). dev ci says "likely a stuck runner" for exactly these.
 func isStuck(j ciJob, usual map[string]int) bool {
 	if j.Conclusion != "cancelled" && j.Conclusion != "timed_out" {
 		return false
@@ -254,6 +254,9 @@ func reportRun(root string, run ciRun, out io.Writer) error {
 	for _, line := range describeRun(run, usual, reports) {
 		fmt.Fprintln(out, line)
 	}
+	if id := reusedRunID(root, run); id != 0 {
+		fmt.Fprintf(out, "  the pull request's run %d tested this exact code; its result was reused\n", id)
+	}
 	if run.Status == "completed" && run.Conclusion != "success" {
 		return errors.New("CI " + run.Conclusion)
 	}
@@ -269,23 +272,35 @@ func needsUsual(run ciRun) bool {
 	return false
 }
 
-// usualMinutes is each job's duration in the last successful run on main.
+// usualMinutes is each job's duration in the last successful run that ran it,
+// on any branch: main's runs mostly reuse a pull request's and skip the jobs.
+// It stops at the first run that skipped nothing.
 func usualMinutes(root string) map[string]int {
 	usual := map[string]int{}
-	list, err := gh(root, "run", "list", "--branch", "main", "--workflow", "CI", "--status", "success", "--limit", "1", "--json", "databaseId")
+	list, err := gh(root, "run", "list", "--workflow", "CI", "--status", "success", "--limit", "10", "--json", "databaseId")
 	if err != nil {
 		return usual
 	}
 	var runs []ciRun
-	if json.Unmarshal([]byte(list), &runs) != nil || len(runs) == 0 {
+	if json.Unmarshal([]byte(list), &runs) != nil {
 		return usual
 	}
-	last, err := viewRun(root, runs[0].ID)
-	if err != nil {
-		return usual
-	}
-	for _, j := range last.Jobs {
-		usual[j.Name] = j.minutes()
+	for _, r := range runs {
+		last, err := viewRun(root, r.ID)
+		if err != nil {
+			return usual
+		}
+		full := true
+		for _, j := range last.Jobs {
+			if j.Conclusion != "success" {
+				full = false
+			} else if _, seen := usual[j.Name]; !seen {
+				usual[j.Name] = j.minutes()
+			}
+		}
+		if full {
+			break
+		}
 	}
 	return usual
 }
@@ -294,12 +309,14 @@ func usualMinutes(root string) map[string]int {
 // as dev ci log and dev ci trace do.
 func describeRun(run ciRun, usual map[string]int, reports map[int64]jobReport) []string {
 	state := runState(run)
-	ok, n := 0, 0
+	ok, skipped, n := 0, 0, 0
 	var lines []string
 	for _, j := range sortedJobs(run.Jobs) {
 		switch {
-		case j.Conclusion == "success" || j.Conclusion == "skipped":
+		case j.Conclusion == "success":
 			ok++
+		case j.Conclusion == "skipped":
+			skipped++
 		case j.Status != "completed":
 			lines = append(lines, fmt.Sprintf("  … %s: %s", j.Name, j.Status))
 		default:
@@ -326,7 +343,10 @@ func describeRun(run ciRun, usual map[string]int, reports map[int64]jobReport) [
 			}
 		}
 	}
-	head := fmt.Sprintf("ci: %s, run %d: %d of %d jobs passed", state, run.ID, ok, len(run.Jobs))
+	head := fmt.Sprintf("ci: %s, run %d: %d of %d jobs passed", state, run.ID, ok, len(run.Jobs)-skipped)
+	if skipped > 0 {
+		head += fmt.Sprintf(", %d skipped", skipped)
+	}
 	if n > 0 {
 		lines = append(lines, fmt.Sprintf("  in full: dev ci log --run %d --failure N; e2e traces: dev ci trace --run %d --failure N", run.ID, run.ID))
 	}

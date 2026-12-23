@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 )
@@ -17,7 +16,7 @@ func cmdShip(args []string, out io.Writer) error {
 	message := fs.String("m", "", "commit all changes with this message first (issue keys, then the attribution line), then ship and wait for CI")
 	pr := fs.Bool("pr", false, "push the branch and open a pull request instead of pushing to main")
 	wait := fs.Bool("wait", false, "wait for CI on the pushed commit (-m always does)")
-	all := fs.Bool("all", false, "run every gate, whatever changed, and never skip them")
+	all := fs.Bool("all", false, "run every gate in full, whatever changed or already passed")
 	skip := fs.String("skip", "", "gates to leave out of the check (only when the owner agreed)")
 	title := fs.String("title", "", "pull request title (default: the last commit's subject)")
 	footer := fs.String("footer", "", "line to end the pull request description with (each agent's attribution)")
@@ -40,34 +39,22 @@ func cmdShip(args []string, out io.Writer) error {
 	if _, err := pickGates("", *skip); err != nil {
 		return err
 	}
-	// The gates are planned after the rebase, against the new origin/main.
+	// The gates are planned after the rebase, against the new origin/main; the
+	// ones that passed dev check on this code don't run again.
 	check := func() error {
-		gates, tasks, err := planCheck(root, *all, "", *skip, out)
+		plan, err := planCheck(root, planOptions{all: *all, skip: *skip}, out)
 		if err != nil {
 			return err
 		}
-		return runCheck(root, tasks, runOptions(checkOptions{
-			gates: gates, tail: 30, logDir: filepath.Join(root, "test-results", "dev"),
-		}, "dev ship", *noWait), out)
+		if err := runPlan(root, plan, checkOptions{tail: 30, command: "dev ship", noWait: *noWait}, out); err != nil {
+			return err
+		}
+		if err := keepShippedBuild(root, plan); err != nil {
+			fmt.Fprintf(out, "  note: could not keep the web build for deploy: %v\n", err)
+		}
+		return nil
 	}
-	o := shipOptions{
-		pr: *pr, title: *title, footer: *footer, message: *message, all: *all,
-		tested: func(tree string) ([]string, time.Time, bool) {
-			cache, err := webCacheDir()
-			if err != nil {
-				return nil, time.Time{}, false
-			}
-			return checkedGates(cache, tree)
-		},
-		need: func() []string { return neededGates(root, *skip) },
-		promote: func(tree, commit string) {
-			if cache, err := webCacheDir(); err == nil {
-				if err := promoteWebBuild(cache, tree, commit, time.Now()); err != nil {
-					fmt.Fprintf(out, "  note: could not keep the web build for deploy: %v\n", err)
-				}
-			}
-		},
-	}
+	o := shipOptions{pr: *pr, title: *title, footer: *footer, message: *message}
 	if *message != "" || *wait {
 		o.ci = func(sha string) (int64, error) {
 			run, err := waitForCI(root, sha, 5*time.Second, 45*time.Minute, out)
@@ -77,21 +64,33 @@ func cmdShip(args []string, out io.Writer) error {
 	return ship(root, o, check, out)
 }
 
-// neededGates is the gates the change needs after the rebase, less --skip:
-// what ship's own check would run. Everything when the selection is unknown.
-func neededGates(root, skip string) []string {
-	gates, err := pickGates("", skip)
+// keepShippedBuild keeps the web build that passed the build gate as HEAD's,
+// for dev deploy: this code's, or the one of the code a reused pass is from,
+// whose app is the same.
+func keepShippedBuild(root string, p checkPlan) error {
+	if _, ok := p.covers["build"]; !ok || p.codeErr != nil {
+		return nil
+	}
+	head, clean, err := treeState(root)
+	if err != nil || !clean {
+		return err
+	}
+	// Not when a commit was made while the gates ran: they built other code.
+	if tree, err := output(root, "git", "rev-parse", head+"^{tree}"); err != nil || tree != p.code.tree {
+		return err
+	}
+	cache, err := webCacheDir()
 	if err != nil {
-		return gateNames
+		return err
 	}
-	sel := selectGates(root)
-	var need []string
-	for _, g := range gates {
-		if slices.Contains(sel.gates, g) {
-			need = append(need, g)
-		}
+	if _, ok := cachedWebBuild(cache, head); ok {
+		return nil
 	}
-	return need
+	tree := p.code.tree
+	if pass, ok := p.reused["build"]; ok {
+		tree = pass.Tree
+	}
+	return promoteWebBuild(cache, tree, head, time.Now())
 }
 
 var (
@@ -122,52 +121,14 @@ type shipOptions struct {
 	title   string
 	footer  string
 	message string // commit all changes with this message first
-	all     bool   // never skip the gates
-
-	// The three that follow are optional: without them the gates always run
-	// (AIO-48). tested gives the gates that passed dev check on a tree and
-	// when; need the gates the change needs now; promote keeps the web build
-	// of the tested tree for the commit.
-	tested  func(tree string) ([]string, time.Time, bool)
-	need    func() []string
-	promote func(tree, commit string)
-
 	// ci, when set, waits for CI on the pushed commit (AIO-55) and gives the
 	// run's id; its error says what failed (errCIFailed, errCIStuck).
 	ci func(sha string) (int64, error)
 }
 
-// skipReason says why the gates must run, or "" when they can be skipped:
-// the commit's tree is the one that passed dev check, the rebase changed
-// nothing, and the gates that passed include every gate the change needs.
-func (o shipOptions) skipReason(movedHead bool, tree string) (reason string, at time.Time) {
-	switch {
-	case o.all:
-		return "--all", at
-	case o.tested == nil || o.need == nil:
-		return "", at
-	case movedHead:
-		return "the rebase brought in new commits from origin/main", at
-	}
-	gates, at, ok := o.tested(tree)
-	if !ok {
-		return "no passed dev check for this code", at
-	}
-	var missing []string
-	for _, g := range o.need() {
-		if !slices.Contains(gates, g) {
-			missing = append(missing, g)
-		}
-	}
-	if len(missing) > 0 {
-		return "dev check did not run " + strings.Join(missing, ", "), at
-	}
-	return "skip", at
-}
-
-// ship rebases the current branch on origin/main, runs check (unless the code
-// is what dev check passed), then pushes. With a message it commits first;
-// with o.ci it waits for CI after the push. It refuses, changing nothing,
+// ship rebases the current branch on origin/main, runs check (which reuses
+// what already passed on this code), then pushes. With a message it commits
+// first; with o.ci it waits for CI after the push. It refuses, changing nothing,
 // when the message is bad, the tree is dirty, main is pushed from another
 // branch, or the rebase conflicts (the rebase is aborted). A failing check
 // leaves the commit in place and pushes nothing.
@@ -219,10 +180,6 @@ func ship(root string, o shipOptions, check func() error, out io.Writer) error {
 	if _, err := git("fetch", "--quiet", "origin", "main"); err != nil {
 		return err
 	}
-	before, err := git("rev-parse", "HEAD")
-	if err != nil {
-		return err
-	}
 	fmt.Fprintln(out, "==> rebasing on origin/main")
 	if err := rebaseOnMain(root, git); err != nil {
 		return err
@@ -239,25 +196,9 @@ func ship(root string, o shipOptions, check func() error, out io.Writer) error {
 		return err
 	}
 
-	tree, terr := git("rev-parse", "HEAD^{tree}")
-	reason, at := "", time.Time{}
-	if terr == nil {
-		reason, at = o.skipReason(head != before, tree)
-	}
-	if reason == "skip" {
-		fmt.Fprintf(out, "skipping gates: %s passed dev check at %s\n", tree[:min(12, len(tree))], at.Local().Format("15:04:05"))
-		if o.promote != nil {
-			o.promote(tree, head)
-		}
-	} else {
-		if reason == "" {
-			fmt.Fprintln(out, "==> checking")
-		} else {
-			fmt.Fprintf(out, "==> checking (%s)\n", reason)
-		}
-		if err := check(); err != nil {
-			return fmt.Errorf("check failed, nothing pushed: %w", err)
-		}
+	fmt.Fprintln(out, "==> checking")
+	if err := check(); err != nil {
+		return fmt.Errorf("check failed, nothing pushed: %w", err)
 	}
 
 	short, _ := git("rev-parse", "--short", "HEAD")

@@ -20,12 +20,12 @@ import (
 const usage = `usage: dev <command> [flags]
 
 commands:
-  check          run the gates: lint, unit, build, e2e (--only, --skip, --no-wait, -v)
+  check          run the gates the change needs that have not passed on this code: lint, unit, build, e2e (--all, --only, --skip, --no-wait, -v)
   e2e            run some browser tests: e2e [--project P] [--repeat N] [--failed] [spec[:line]]; --at <ref> runs them on another commit in a temporary worktree
   log            list the last run's failures of a gate, or print one: log <gate> [--failure N] [--at]
   ci             report the CI run for HEAD and its failing tests (--wait, --rerun-failed); ci log [--run ID] [--failure N]; ci trace --failure N [--run ID]; ci history <spec[:line] | title> [--branch main] [--runs 10]
   shots          take design-pass screenshots (--screens, --themes, --viewports)
-  ship           [-m MSG] rebase on origin/main, check (skipped when dev check passed this exact code), push to main (--pr: open a PR), wait for CI with -m or --wait; exit 1 gate failed, 3 stopped, 4 CI failed, 5 CI job stuck
+  ship           [-m MSG] rebase on origin/main, check (gates that passed on this code are reused), push to main (--pr: open a PR), wait for CI with -m or --wait; exit 1 gate failed, 3 stopped, 4 CI failed, 5 CI job stuck
   update         fetch and rebase the current branch on origin/main, nothing pushed; a conflict is aborted and listed (exit 3)
   merge          rebase-merge an approved PR when its CI is green and it contains origin/main (else exit 3: dev ship --pr again): merge <n>
   worktree       worktree new <branch> [--dir]: a worktree on a new branch from origin/main; worktree list: each one's state, PR and merged; worktree done [<branch>]: remove a merged one and its branches (else exit 3)
@@ -33,7 +33,7 @@ commands:
   deploy         deploy a green origin/main commit: plan, clean build, backup, upload, health check, rollback, release notes (--ref, --no-ci, --force, --plan, --issues)
   backup         take an online backup of production into the backup folder
   release-notes  list the issue keys in a commit range: release-notes <from>..<to>
-  changes        say which gates the commits since --base need (docs, devtool or all); for CI
+  changes        say which gates the commits since --base need (docs, devtool or all) and, with --reuse, whether the pull request's run tested this code; for CI
   sync-skills    copy .agents/skills/nucleus-* and write .agents/agents roles to the agents' folders, turn off skills not in .agents/skills-on.txt (--check)
   skill-page     render a nucleus-* skill and its role models as a KB HTML block
   whoami         print this agent's attribution line and claim text (--agent)

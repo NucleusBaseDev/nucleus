@@ -78,8 +78,10 @@ committed settings and template.
   personal details in the repository or in skills.
 - **Tests**: run `dev check` before shipping. It runs the gates the change
   can affect (only the sync check for docs, Go lint and tests for the dev
-  tool, every gate otherwise, and every gate when CI on `origin/main` didn't
-  succeed) and says why; `--all` runs every gate. Skip a gate beyond that
+  tool, every gate otherwise, with only its own browser specs for a change
+  inside one area; every gate in full when CI on `origin/main` didn't succeed
+  or the branch is behind it), reuses gates that already passed on this code,
+  and says why; `--all` runs every gate. Skip a gate beyond that
   only with the owner's consent, and say so in the issue's Outcome. Report
   results exactly as they are. Concurrent runs need separate worktrees to isolate
   test data and results.

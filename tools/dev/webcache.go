@@ -22,9 +22,9 @@ import (
 // the result in the user cache folder, stamped with the commit, and a deploy
 // of that exact commit copies it instead of running npm ci and the build.
 
-// Tested-code stamps (AIO-48) use the same folders: a tree hash names the exact
-// code `dev check` tested, and its stamp lists the gates that passed. A web
-// build kept for that tree is promoted to the commit when ship skips its gates.
+// The same folders also hold builds named by a tree hash: the exact code they
+// were built from, committed or not (AIO-48). dev ship promotes the one that
+// passed the build gate to the commit.
 
 // webCacheKeep is how many builds (commits' and trees') are kept.
 const webCacheKeep = 6
@@ -39,10 +39,6 @@ type webStamp struct {
 	Clean     bool      `json:"clean"`
 	BuiltAt   time.Time `json:"builtAt"`
 	BinarySHA string    `json:"binarySHA,omitempty"`
-	// Gates passed `dev check` on the tree this folder is named by; empty for
-	// a commit's stamp (AIO-48).
-	Gates     []string  `json:"gates,omitempty"`
-	CheckedAt time.Time `json:"checkedAt,omitempty"`
 }
 
 // webCacheDir is NUCLEUS_WEB_CACHE_DIR, else <user cache dir>/nucleus/web-build.
@@ -113,9 +109,6 @@ func saveWebBuild(cache, commit, dist string, clean bool, now time.Time) (err er
 	}
 	dst := filepath.Join(cache, commit)
 	stamp := webStamp{Commit: commit, Clean: clean, BuiltAt: now.UTC()}
-	if old, err := readStamp(dst); err == nil && old.Commit == commit {
-		stamp.Gates, stamp.CheckedAt = old.Gates, old.CheckedAt // a record of the same tree survives a rebuild
-	}
 	raw, err := json.Marshal(stamp)
 	if err != nil {
 		return err
@@ -149,11 +142,7 @@ func pruneWebCache(cache string, keep int) error {
 			continue
 		}
 		s, _ := readStamp(filepath.Join(cache, e.Name()))
-		at := s.BuiltAt
-		if s.CheckedAt.After(at) {
-			at = s.CheckedAt
-		}
-		builds = append(builds, build{e.Name(), at})
+		builds = append(builds, build{e.Name(), s.BuiltAt})
 	}
 	sort.Slice(builds, func(a, b int) bool { return builds[a].at.After(builds[b].at) })
 	for _, b := range builds[min(keep, len(builds)):] {
@@ -272,25 +261,7 @@ func promoteWebBuild(cache, tree, commit string, now time.Time) error {
 	return saveWebBuild(cache, commit, dist, true, now)
 }
 
-// markChecked records that gates passed dev check on tree. It updates the
-// tree's stamp in place, keeping a kept web build, or writes a stamp alone.
-func markChecked(cache, tree string, gates []string, now time.Time) error {
-	if !fullSHA.MatchString(tree) {
-		return fmt.Errorf("not a full tree id: %q", tree)
-	}
-	dir := filepath.Join(cache, tree)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	s, err := readStamp(dir)
-	if err != nil || s.Commit != tree {
-		s = webStamp{Commit: tree, BuiltAt: now.UTC()}
-	}
-	s.Gates, s.CheckedAt = gates, now.UTC()
-	return writeStamp(dir, s, true)
-}
-
-func writeStamp(dir string, s webStamp, prune bool) error {
+func writeStamp(dir string, s webStamp) error {
 	raw, err := json.Marshal(s)
 	if err != nil {
 		return err
@@ -308,17 +279,11 @@ func writeStamp(dir string, s webStamp, prune bool) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	if err := os.Rename(tmp.Name(), filepath.Join(dir, "stamp.json")); err != nil {
-		return err
-	}
-	if prune {
-		return pruneWebCache(filepath.Dir(dir), webCacheKeep)
-	}
-	return nil
+	return os.Rename(tmp.Name(), filepath.Join(dir, "stamp.json"))
 }
 
-// buildApp shares the tree stamp with ship. A binary in this checkout must
-// match the recorded build before it can serve screenshots or e2e.
+// buildApp builds the app, or keeps the binary of this checkout when it matches
+// the build recorded for this tree.
 func buildApp(root, bin string, build func(string, io.Writer) error, log, out io.Writer, shots bool) error {
 	tree, treeErr := treeHash(root)
 	app, _ := appHash(root) // empty on an error: stampApp then records nothing
@@ -355,7 +320,7 @@ func buildApp(root, bin string, build func(string, io.Writer) error, log, out io
 	}
 	stamp.BinarySHA, err = binarySHA(filepath.Join(root, bin))
 	if err == nil {
-		err = writeStamp(dir, stamp, false)
+		err = writeStamp(dir, stamp)
 	}
 	if err != nil {
 		fmt.Fprintf(log, "note: could not record the binary build: %v\n", err)
@@ -436,18 +401,6 @@ func binarySHA(path string) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("%x", h.Sum(nil)), nil
-}
-
-// checkedGates is the gates that passed dev check on tree, and when.
-func checkedGates(cache, tree string) ([]string, time.Time, bool) {
-	if !fullSHA.MatchString(tree) {
-		return nil, time.Time{}, false
-	}
-	s, err := readStamp(filepath.Join(cache, tree))
-	if err != nil || s.Commit != tree || len(s.Gates) == 0 {
-		return nil, time.Time{}, false
-	}
-	return s.Gates, s.CheckedAt, true
 }
 
 // treeHash is the hash of the tree a commit of everything would have: every

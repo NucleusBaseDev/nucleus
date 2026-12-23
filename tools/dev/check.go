@@ -2,16 +2,19 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -171,12 +174,36 @@ func gateTasks(goos string, out io.Writer) map[string][]task {
 				return buildApp(root, bin, compileApp(bin), w, out, false)
 			}},
 		},
-		"e2e": {
-			deps,
-			{label: bin + " exists", run: needBinary(bin)},
-			command("web", "npx", "playwright", "install", "chromium", "firefox", "webkit"),
-			e2eTask(true, slices.Concat([]string{"--retries=1"}, projectArgs(defaultProjects(goos)))...),
-		},
+		"e2e": e2eTasks(goos, out, fullCoverage(goos, "e2e")),
+	}
+}
+
+// lockSpecs is how many spec files a narrowed e2e gate runs without taking
+// the machine-wide lock.
+const lockSpecs = 10
+
+// e2eTasks is the e2e gate for the specs and projects of c. The app is built
+// first unless the binary is of this code: the build gate may not have run
+// here, when its pass was reused.
+func e2eTasks(goos string, out io.Writer, c coverage) []task {
+	bin := "bin/" + exe("nucleus", goos)
+	args := []string{"--retries=1"}
+	if !slices.Contains(c.Projects, everything) {
+		args = append(args, projectArgs(c.Projects)...)
+	}
+	full := slices.Contains(c.Specs, everything)
+	if !full {
+		for _, s := range c.Specs {
+			args = append(args, "e2e/"+s)
+		}
+	}
+	return []task{
+		{label: "npm ci (when web/package-lock.json changed)", run: webDeps, area: "web"},
+		{label: "build " + bin + " (when the app changed)", run: func(root string, w io.Writer) error {
+			return freshApp(root, bin, compileApp(bin), w, out)
+		}},
+		command("web", "npx", "playwright", "install", "chromium", "firefox", "webkit"),
+		e2eTask(full || len(c.Specs) > lockSpecs, args...),
 	}
 }
 
@@ -317,13 +344,15 @@ type checkOptions struct {
 	lockDir string
 	command string
 	noWait  bool
+	// after, when set, is told each gate's result as it ends (passes.go).
+	after func(gate string, res gateResult)
 }
 
 func cmdCheck(args []string, out io.Writer) error {
 	fs := newFlags("check", "check [--all] [--only lint,unit] [--skip e2e] [--no-wait] [--tail N] [-v]", out)
 	noWait := fs.Bool("no-wait", false, "exit 3 instead of waiting when another full e2e run holds the machine-wide lock")
-	all := fs.Bool("all", false, "run every gate, whatever changed")
-	only := fs.String("only", "", "comma-separated gates to run (default: the gates the change needs)")
+	all := fs.Bool("all", false, "run every gate in full, whatever changed or already passed")
+	only := fs.String("only", "", "comma-separated gates to run in full, also when they already passed (default: the gates the change needs and that have not passed on this code)")
 	skip := fs.String("skip", "", "comma-separated gates to leave out")
 	tailN := fs.Int("tail", 30, "lines of a failing gate's output to print")
 	verbose := fs.Bool("v", false, "stream every gate's full output")
@@ -334,72 +363,200 @@ func cmdCheck(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	gates, tasks, err := planCheck(root, *all || *only != "", *only, *skip, out)
+	o := planOptions{all: *all, only: *only, skip: *skip}
+	if !*all && *only == "" {
+		if err := fetchMain(root); err != nil {
+			o.unfetched = true
+			fmt.Fprintf(out, "note: could not fetch origin/main: %v\n", err)
+		}
+	}
+	plan, err := planCheck(root, o, out)
 	if err != nil {
 		return err
 	}
-	return runRecordedCheck(root, tasks, runOptions(checkOptions{
-		gates: gates, tail: *tailN, verbose: *verbose,
-		logDir: filepath.Join(root, "test-results", "dev"),
-	}, "dev check", *noWait), out)
+	return runPlan(root, plan, checkOptions{tail: *tailN, verbose: *verbose, command: "dev check", noWait: *noWait}, out)
 }
 
-// runRecordedCheck runs the gates and, when every one passed on code that
-// stayed the same while they ran, records the code's tree hash and the gates,
-// so `dev ship` can skip them when it ships exactly that code (AIO-48). A
-// failure to record is a note, never a failure.
-func runRecordedCheck(root string, tasks map[string][]task, o checkOptions, out io.Writer) error {
-	before, terr := treeHash(root)
-	if err := runCheck(root, tasks, o, out); err != nil {
-		return err
-	}
-	after, aerr := treeHash(root)
-	if terr != nil || aerr != nil || before != after {
-		fmt.Fprintln(out, "note: the code changed while the gates ran; not recorded for ship")
-		return nil
-	}
-	cache, err := webCacheDir()
-	if err == nil {
-		err = markChecked(cache, after, o.gates, time.Now())
-	}
-	if err != nil {
-		fmt.Fprintf(out, "note: could not record the check for ship: %v\n", err)
+// fetchMain updates origin/main, so a branch that is behind it is seen. It
+// never asks for a password and gives up after 20 seconds.
+func fetchMain(root string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "fetch", "--quiet", "origin", "main")
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	cmd.WaitDelay = time.Second
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("%v: %s", err, clip(strings.TrimSpace(string(out))))
 	}
 	return nil
 }
 
-// planCheck gives the gates and tasks to run. Unless fixed (--all or
-// --only), it narrows them to what the change needs and prints why; --skip
-// applies on top.
-func planCheck(root string, fixed bool, only, skip string, out io.Writer) ([]string, map[string][]task, error) {
-	gates, err := pickGates(only, skip)
+type planOptions struct {
+	all  bool // every gate in full, no pass reused
+	only string
+	skip string
+
+	// origin/main could not be fetched: the branch may be behind it, so the
+	// change needs every gate in full.
+	unfetched bool
+}
+
+// A checkPlan is what one run does: the gates to run with their tasks, what
+// each covers when it passes, and the recorded passes that stand for the
+// other gates the change needs.
+type checkPlan struct {
+	gates   []string
+	tasks   map[string][]task
+	covers  map[string]coverage
+	reused  map[string]gatePass
+	code    codeState
+	codeErr error // the code could not be read: nothing is reused or recorded
+}
+
+// planCheck decides what to run and prints it, with the reason, as the first
+// line. Without --all or --only it is what the change needs, less the gates
+// that already passed on this code (passes.go); --skip applies on top.
+func planCheck(root string, o planOptions, out io.Writer) (checkPlan, error) {
+	gates, err := pickGates(o.only, o.skip)
 	if err != nil {
-		return nil, nil, err
+		return checkPlan{}, err
 	}
-	tasks := gateTasks(runtime.GOOS, out)
-	// Said here so that `dev ship` says it too, not only `dev check`.
-	note := func(gates []string) {
-		if n := projectsNote(runtime.GOOS, gates); n != "" {
+	p := checkPlan{tasks: gateTasks(runtime.GOOS, out), covers: map[string]coverage{}, reused: map[string]gatePass{}}
+	p.code, p.codeErr = readCode(root)
+	if o.all || o.only != "" {
+		p.gates = gates
+		for _, g := range gates {
+			p.covers[g] = fullCoverage(runtime.GOOS, g)
+		}
+		why := "--all"
+		if o.only != "" {
+			why = "--only"
+		}
+		fmt.Fprintf(out, "gates: %s - %s: in full, earlier passes not used\n", strings.Join(gates, ", "), why)
+		p.notes(out)
+		return p, nil
+	}
+
+	sel := gateSelection{gates: gateNames, behind: true, reason: "origin/main could not be fetched, so the branch may be behind it"}
+	if !o.unfetched {
+		sel = selectGates(root)
+	}
+	r := &reuser{root: root, code: p.code, own: sel.own, behind: sel.behind, green: sync.OnceValue(func() bool {
+		ok, _ := baseCI(root, "origin/main")
+		return ok
+	})}
+	dir, dirErr := passesDir()
+	r.dir = dir
+	reuse := p.codeErr == nil && dirErr == nil
+	var run, reused []string
+	var at time.Time
+	resumed := ""
+	for _, g := range gates {
+		if !slices.Contains(sel.gates, g) {
+			continue
+		}
+		need := sel.cover(runtime.GOOS, g)
+		p.covers[g] = need
+		if reuse {
+			if pass, ok := r.find(g, need); ok {
+				p.reused[g] = pass
+				reused = append(reused, g)
+				if pass.At.After(at) {
+					at = pass.At
+				}
+				continue
+			}
+		}
+		p.gates = append(p.gates, g)
+		name := g
+		if g == "e2e" {
+			doing := need
+			if reuse {
+				if res, ok := r.resume(need); ok {
+					doing.Specs, doing.Projects, p.covers[g] = res.specs, res.cover.Projects, res.cover
+					resumed = "; e2e runs only what failed (" + specList(res.failed) + ")"
+					if len(res.fix) > 0 {
+						resumed += " and what changed since (" + specList(res.fix) + ")"
+					}
+				}
+			}
+			p.tasks[g] = e2eTasks(runtime.GOOS, out, doing)
+			if !slices.Contains(doing.Specs, everything) {
+				name += " (" + specList(doing.Specs) + ")"
+			}
+		}
+		run = append(run, name)
+	}
+	if len(p.covers) == 0 {
+		return checkPlan{}, usageError{fmt.Sprintf("no gates left to run: the change needs only %s, and --skip %s", strings.Join(sel.gates, ", "), o.skip)}
+	}
+	areas := ""
+	if sel.areas != nil {
+		areas = " (" + strings.Join(sel.areas, ", ") + " tasks)"
+		p.tasks = narrowTasks(p.tasks, sel.areas)
+	}
+	line := "gates: " + strings.Join(run, ", ") + areas + " - "
+	if len(run) == 0 {
+		line = "gates: none to run - "
+	}
+	if len(reused) > 0 {
+		line += strings.Join(reused, ", ") + " already passed on this code (" + passTime(at, time.Now()) + "); "
+	}
+	fmt.Fprintln(out, line+sel.reason+resumed)
+	p.notes(out)
+	return p, nil
+}
+
+// notes says which browsers a run of every project leaves out here, and why
+// nothing can be reused when the code can't be read.
+func (p checkPlan) notes(out io.Writer) {
+	if c := p.covers["e2e"]; slices.Equal(c.Projects, defaultProjects(runtime.GOOS)) {
+		if n := projectsNote(runtime.GOOS, p.gates); n != "" {
 			fmt.Fprintln(out, n)
 		}
 	}
-	if fixed {
-		note(gates)
-		return gates, tasks, nil
+	if p.codeErr != nil {
+		fmt.Fprintf(out, "note: earlier passes can't be looked up: %v\n", p.codeErr)
 	}
-	sel := selectGates(root)
-	fmt.Fprintln(out, sel)
-	var narrowed []string
-	for _, g := range gates {
-		if slices.Contains(sel.gates, g) {
-			narrowed = append(narrowed, g)
-		}
+}
+
+// specList names spec files briefly: all of a few, else their number.
+func specList(files []string) string {
+	if len(files) > 6 {
+		return fmt.Sprintf("%d specs", len(files))
 	}
-	if len(narrowed) == 0 {
-		return nil, nil, usageError{fmt.Sprintf("no gates left to run: the change needs only %s, and --skip %s", strings.Join(sel.gates, ", "), skip)}
+	var names []string
+	for _, f := range files {
+		names = append(names, strings.TrimSuffix(f, ".spec.ts"))
 	}
-	note(narrowed)
-	return narrowed, narrowTasks(tasks, sel.areas), nil
+	return strings.Join(names, ", ")
+}
+
+func passTime(at, now time.Time) string {
+	at, now = at.Local(), now.Local()
+	if at.Format(time.DateOnly) == now.Format(time.DateOnly) {
+		return at.Format("15:04")
+	}
+	return at.Format("2006-01-02 15:04")
+}
+
+// runPlan runs the plan's gates and records each result as it ends, so a
+// later dev check or dev ship doesn't repeat what passed.
+func runPlan(root string, p checkPlan, o checkOptions, out io.Writer) error {
+	if len(p.gates) == 0 {
+		fmt.Fprintln(out, "check: ok (nothing to run; dev check --all runs every gate)")
+		return nil
+	}
+	o.gates, o.logDir = p.gates, filepath.Join(root, "test-results", "dev")
+	o = runOptions(o, o.command, o.noWait)
+	if dir, err := passesDir(); err != nil {
+		fmt.Fprintf(out, "note: the results are not recorded: %v\n", err)
+	} else {
+		rec := &recorder{root: root, dir: dir, covers: p.covers, plan: p.code, before: p.code, err: p.codeErr, out: out}
+		o.after = rec.after
+	}
+	return runCheck(root, p.tasks, o, out)
 }
 
 // helpOK turns a -h request into success.
@@ -484,6 +641,9 @@ func runCheck(root string, tasks map[string][]task, o checkOptions, out io.Write
 		}
 		if err := saveFlaky(o.logDir, gate, res.flaky); err != nil {
 			return err
+		}
+		if o.after != nil {
+			o.after(gate, res)
 		}
 		for _, w := range res.warnings {
 			warnings = append(warnings, gate+": "+w)

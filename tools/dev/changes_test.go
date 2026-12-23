@@ -24,6 +24,9 @@ func TestPathScope(t *testing.T) {
 		"tools/dev/testdata/x.json":           scopeDevTool,
 		"tools/dev/check.go":                  scopeAll, // runs the gates
 		"tools/dev/changes.go":                scopeAll, // chooses them
+		"tools/dev/narrow.go":                 scopeAll,
+		"tools/dev/passes.go":                 scopeAll,
+		"tools/dev/cireuse.go":                scopeAll,
 		"internal/issues/README.md":           scopeAll,
 		"testdata/corpus/heading.md":          scopeAll, // Go tests read it
 		"web/src/a.md":                        scopeAll,
@@ -122,9 +125,9 @@ func TestSelectGates(t *testing.T) {
 	stubCI(t, "completed", "success")
 	sel := selectGates(repo)
 	if !slices.Equal(sel.gates, []string{"lint", "unit"}) || !slices.Equal(sel.areas, []string{"go", "docs"}) ||
-		!strings.Contains(sel.String(), "only tools/dev (and docs) changed; origin/main ") ||
-		!strings.HasSuffix(sel.String(), " CI success") {
-		t.Errorf("dev tool change: %s", sel)
+		!strings.HasPrefix(sel.reason, "only tools/dev (and docs) changed; origin/main ") ||
+		!strings.HasSuffix(sel.reason, " CI success") {
+		t.Errorf("dev tool change: %+v", sel)
 	}
 
 	for _, tc := range []struct{ status, conclusion, why string }{
@@ -134,7 +137,7 @@ func TestSelectGates(t *testing.T) {
 	} {
 		stubCI(t, tc.status, tc.conclusion)
 		if sel := selectGates(repo); !slices.Equal(sel.gates, gateNames) || sel.areas != nil || !strings.HasSuffix(sel.reason, tc.why) {
-			t.Errorf("base %s: %s", tc.why, sel)
+			t.Errorf("base %s: %+v", tc.why, sel)
 		}
 	}
 
@@ -145,35 +148,33 @@ func TestSelectGates(t *testing.T) {
 	git(t, repo, "mv", "web/src/old.ts", "notes.md")
 	git(t, repo, "commit", "-q", "-m", "move to docs")
 	if sel := selectGates(repo); !slices.Equal(sel.gates, gateNames) || sel.reason != "web/src/old.ts changed" {
-		t.Errorf("rename to docs: %s", sel)
+		t.Errorf("rename to docs: %+v", sel)
 	}
 	git(t, repo, "update-ref", "refs/remotes/origin/main", "HEAD")
 
 	writeFile(t, filepath.Join(repo, "web/src/new.ts"), "untracked\n")
 	if sel := selectGates(repo); !slices.Equal(sel.gates, gateNames) || sel.reason != "web/src/new.ts changed" {
-		t.Errorf("untracked web file: %s", sel)
+		t.Errorf("untracked web file: %+v", sel)
 	}
 }
 
 func TestPlanCheck(t *testing.T) {
-	repo := gitRepo(t)
-	commit(t, repo, "go.mod", "module x\n", "init")
-	git(t, repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+	repo := checkRepo(t)
 	commit(t, repo, "AGENTS.md", "rules\n", "docs")
-	stubCI(t, "completed", "success")
 
 	var out bytes.Buffer
-	gates, tasks, err := planCheck(repo, false, "", "", &out)
-	if err != nil || !slices.Equal(gates, []string{"lint"}) || len(tasks["lint"]) != 1 ||
+	p, err := planCheck(repo, planOptions{}, &out)
+	if err != nil || !slices.Equal(p.gates, []string{"lint"}) || len(p.tasks["lint"]) != 1 ||
 		!strings.HasPrefix(out.String(), "gates: lint (docs tasks) - only docs changed;") {
-		t.Errorf("docs: %v, %d tasks, %v, %q", gates, len(tasks["lint"]), err, out.String())
+		t.Errorf("docs: %v, %d tasks, %v, %q", p.gates, len(p.tasks["lint"]), err, out.String())
 	}
 	out.Reset()
-	if gates, tasks, err := planCheck(repo, true, "", "e2e", &out); err != nil ||
-		!slices.Equal(gates, []string{"lint", "unit", "build"}) || len(tasks["lint"]) < 5 || out.Len() != 0 {
-		t.Errorf("--all --skip e2e: %v, %v, %q", gates, err, out.String())
+	if p, err := planCheck(repo, planOptions{all: true, skip: "e2e"}, &out); err != nil ||
+		!slices.Equal(p.gates, []string{"lint", "unit", "build"}) || len(p.tasks["lint"]) < 5 ||
+		out.String() != "gates: lint, unit, build - --all: in full, earlier passes not used\n" {
+		t.Errorf("--all --skip e2e: %v, %v, %q", p.gates, err, out.String())
 	}
-	if _, _, err := planCheck(repo, false, "", "lint", &out); err == nil {
+	if _, err := planCheck(repo, planOptions{skip: "lint"}, &out); err == nil {
 		t.Error("docs change with lint skipped: want no gates left")
 	}
 }
@@ -201,7 +202,9 @@ func TestCmdChanges(t *testing.T) {
 	if err := cmdChanges([]string{"--base", "deadbeef"}, &out); err != nil || !strings.HasPrefix(out.String(), "scope: all - change not known") {
 		t.Errorf("unknown base: %q, %v", out.String(), err)
 	}
-	if b, _ := os.ReadFile(ghOut); string(b) != "scope=devtool\nscope=all\nscope=all\nscope=all\n" {
+	marker := "marker=tested-tree-" + git(t, repo, "rev-parse", "HEAD^{tree}") + "\n"
+	line := func(scope string) string { return "scope=" + scope + "\nreuse=false\n" + marker }
+	if b, _ := os.ReadFile(ghOut); string(b) != line("devtool")+line("all")+line("all")+line("all") {
 		t.Errorf("GITHUB_OUTPUT = %q", b)
 	}
 }
