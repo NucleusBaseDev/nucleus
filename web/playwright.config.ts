@@ -63,7 +63,16 @@ export default defineConfig({
     // The PWA spec explicitly allows the worker for its lifecycle checks.
     {
       name: 'webkit',
-      use: { ...devices['Desktop Safari'], serviceWorkers: 'block' },
+      use: {
+        ...devices['Desktop Safari'],
+        serviceWorkers: 'block',
+        // On macOS the trace's filmstrip captures each WebKit frame on the
+        // browser's main thread, through the window server, and every command
+        // waits behind it: one browser could turn 10 times slower or more and
+        // time out test after test (FEN-41, 204, 205, 207, 208). The trace
+        // keeps its DOM snapshots, network and console.
+        trace: { mode: 'retain-on-failure', screenshots: process.platform !== 'darwin' },
+      },
       expect: { timeout: 15_000 },
     },
   ],

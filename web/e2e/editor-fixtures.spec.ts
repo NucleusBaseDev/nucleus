@@ -98,12 +98,13 @@ test.describe('browser-produced doc fixtures', () => {
       async () => {
         for (const level of [1, 2, 3]) {
           await slash(page, `heading ${level}`)
-          await k.type(`Heading level ${level}`)
+          await k.insertText(`Heading level ${level}`)
           await k.press('Enter')
         }
-        await k.type('## Shortcut heading')
+        await k.type('## ')
+        await k.insertText('Shortcut heading')
         await k.press('Enter')
-        await k.type('Body text')
+        await k.insertText('Body text')
       },
       has('Body text'),
     )
