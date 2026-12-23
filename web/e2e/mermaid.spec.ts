@@ -1,3 +1,4 @@
+import type { Editor } from '@tiptap/core'
 import { activate, expect, test, type Page } from './test.ts'
 import { focusEnd, openEditor, savedDoc, slash, textOf, type Doc } from './editor-helpers.ts'
 import { cmd, createPage, enterEdit, firstOrg } from './kb-helpers.ts'
@@ -27,12 +28,26 @@ function scriptLoads(page: Page) {
 
 /** Selects the whole source of the block's code, ready to be replaced by typing. */
 async function selectSource(page: Page) {
-  await page.getByTestId('editor').locator('.nb-mermaid pre code').evaluate((code) => {
+  const editor = page.getByTestId('editor')
+  await editor.locator('.nb-mermaid pre code').evaluate(async (code) => {
+    // "Edit source" sets the caret in the next animation frame and focuses
+    // the editor in the one after. A selection made before that is lost, and
+    // typed text goes in at that caret instead (FEN-203).
+    for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
     const range = document.createRange()
     range.selectNodeContents(code)
     window.getSelection()?.removeAllRanges()
     window.getSelection()?.addRange(range)
   })
+  // The editor learns of a DOM selection from the later selectionchange event.
+  await expect
+    .poll(() =>
+      editor.evaluate((el) => {
+        const { from, to, $from } = (el as HTMLElement & { editor: Editor }).editor.state.selection
+        return $from.parent.type.name === 'codeBlock' && to > from && to - from === $from.parent.content.size
+      }),
+    )
+    .toBe(true)
 }
 
 test.describe('Mermaid diagrams', () => {

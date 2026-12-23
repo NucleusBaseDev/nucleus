@@ -260,7 +260,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
   - **Lists hold ordered ids only**, cursor-paginated: `issueList(project, view)`, `today(org, scope)`, `tree(workspace)`, `backlinks(page)`, `activity(ws, filters)`. List responses carry ids plus rows, seeded into the entity keys.
   - **`folder` and `pageMeta` rows are never garbage-collected**: the tree model reads them from the cache without observing them, so a row dropped while `tree(workspace)` kept its id emptied Home in the rail (FEN-162). They leave only when removed (trash, `not_found`, sign-out).
   - **The command queue:**
-    - All writes go through one queue: FIFO per org, one command in flight per target item, and a command that depends on an unacknowledged create waits for it.
+    - All writes go through one queue: FIFO per org, one command in flight per target item, and a command that depends on an unacknowledged create waits for it. New issues of one project go one at a time, so their keys follow the order they were added (FEN-202).
     - Pending content writes to one item are coalesced into the newest tree. Each one's base is taken at send time from this tab's last acknowledged `content_revision`.
     - Commands persist in IndexedDB until acknowledged. Network and 5xx failures retry with the same `command_id`. Other rejections roll back, except a rejected create, which stays as a failed row offering Retry or Discard.
     - A replayed command found stale at startup becomes `KeepAsVersion`.

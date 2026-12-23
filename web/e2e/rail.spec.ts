@@ -28,6 +28,8 @@ test('the nav rows are 34px, 2px apart, with icons, Today count, Search key cap 
   await expect(rail.getByTestId('today-count')).toBeVisible()
 
   // Activity's panel button: hidden at rest, shown on hover and on focus within, reachable by Tab, opens the panel.
+  // The desktop projects have a mouse whatever the machine has (FEN-209); without hover the button always shows.
+  expect(await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)).toBe(true)
   const toggle = rail.getByTestId('activity-panel-toggle')
   await page.mouse.move(0, 0)
   await expect(toggle).toHaveCSS('opacity', '0')

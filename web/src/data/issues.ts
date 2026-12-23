@@ -809,6 +809,8 @@ export class IssuesData {
       name: 'issues.CreateIssue',
       target: issueId,
       deps: parentId ? [projectId, parentId] : [projectId],
+      // The server numbers issues as they arrive, so they go in the order they were added (FEN-202).
+      lane: `create-issue:${projectId}`,
       create: true,
       payload: { orgId, issueId, projectId, title: title.trim(), ...(parentId ? { parent: parentId } : {}), ...(todayDate ? { today: true } : {}) } satisfies CreateIssueP,
       ...(todayDate ? { meta: { todayDate, ...(todayWorkspaceId ? { todayWorkspaceId } : {}) } } : {}),

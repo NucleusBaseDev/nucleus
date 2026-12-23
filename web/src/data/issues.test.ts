@@ -282,19 +282,58 @@ describe('issues data layer', () => {
     expect(row(s, 'i1')?.parentId).toBe('i0')
   })
 
-  it('keeps keys in server order for creates in flight together', async () => {
+  it('shows issues by the keys the server gave them', async () => {
     const s = setup()
     await s.kb.start('u')
     const a = s.issues.createIssue(ORG, P, 'A')
     const b = s.issues.createIssue(ORG, P, 'B')
     await tick()
     expect(ids(s)).toEqual([b, a])
-    s.calls[1].resolve(issueJSON(b, 1, 'B'))
     s.calls[0].resolve(issueJSON(a, 2, 'A'))
+    await tick()
+    s.calls[1].resolve(issueJSON(b, 1, 'B'))
     await tick()
     expect([row(s, a)?.key, row(s, b)?.key]).toEqual(['BLD-2', 'BLD-1'])
     const [todo] = arrange({ statuses } as ProjectRow, [row(s, a)!, row(s, b)!], DEFAULT_VIEW, '2026-12-11').filter((g) => g.issues.length)
     expect(todo.issues.map((i) => i.key)).toEqual(['BLD-2', 'BLD-1'])
+  })
+
+  it('sends a project\'s new issues one at a time, in the order they were added (FEN-202)', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    const titles = () => s.calls.map((c) => c.payload.title)
+    const a = s.issues.createIssue(ORG, P, 'A')
+    s.issues.createIssue(ORG, P, 'B')
+    const c = s.issues.createIssue(ORG, P, 'C')
+    s.issues.createIssue(ORG, 'project-2', 'Other project')
+    await tick()
+    expect(titles()).toEqual(['A', 'Other project'])
+    s.calls[0].resolve(issueJSON(a, 1, 'A'))
+    await tick()
+    expect(titles()).toEqual(['A', 'Other project', 'B'])
+    // A refused create stays as a failed row and lets the next one go.
+    s.calls[2].reject(new ApiError(403, 'forbidden', 'no'))
+    await tick()
+    expect(titles()).toEqual(['A', 'Other project', 'B', 'C'])
+    s.calls[3].resolve(issueJSON(c, 2, 'C'))
+    await tick()
+    expect(row(s, c)?.key).toBe('BLD-2')
+  })
+
+  it('sends new issues past a sub-issue that waits on its parent\'s failed change (FEN-202)', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.qc.setQueryData(issuesKeys.issueRow(ORG, 'i1'), issueJSON('i1', 1, 'Parent'))
+    s.issues.setStatus(ORG, 'i1', 'st-prog')
+    s.issues.createIssue(ORG, P, 'Child', 'i1')
+    s.issues.createIssue(ORG, P, 'Next')
+    await tick()
+    // The parent's change is still on its way: the order holds.
+    expect(s.calls.map((c) => c.name)).toEqual(['issues.SetStatus'])
+    s.kb.queue.entries()[0].state = 'failed'
+    s.kb.queue.flush()
+    await tick()
+    expect(s.calls.slice(1).map((c) => c.payload.title)).toEqual(['Next'])
   })
 
   it('keeps a refused create as a failed row with Retry and Discard', async () => {

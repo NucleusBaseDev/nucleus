@@ -56,7 +56,16 @@ export default defineConfig({
     // 184, 185) doesn't fail a test that passes on retry.
     {
       name: 'firefox',
-      use: { ...devices['Desktop Firefox'] },
+      use: {
+        ...devices['Desktop Firefox'],
+        // Firefox answers hover and pointer media queries from the hardware,
+        // and Windows reports no mouse in an SSH session or with none
+        // connected. Always report one that is fine (2) and hovers (4)
+        // (FEN-209).
+        launchOptions: {
+          firefoxUserPrefs: { 'ui.primaryPointerCapabilities': 6, 'ui.allPointerCapabilities': 6 },
+        },
+      },
       expect: { timeout: 15_000 },
     },
     // WebKit page routing cannot intercept requests from a controlled page.

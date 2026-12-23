@@ -9,6 +9,7 @@ import { useKb, useKbVersion, type TreeModel, type TreeNode } from '../../data/k
 import { announce } from '../../ui/announce'
 import { useCappedField } from '../../ui/useCappedField'
 import { popoverOpen } from '../../ui/shortcuts'
+import { SteadyMenuContent } from '../../ui/SteadyMenu'
 import { CheckIcon, ChevronDownIcon, ChevronRightIcon, FolderIcon, FolderOpenIcon, MoreIcon, PageIcon } from '../../ui/icons'
 import { useKbActions, useKbContext } from './context'
 import { MoveDialog } from './MoveDialog'
@@ -673,7 +674,7 @@ function RowMenu({
         <MoreIcon size={14} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content
+        <SteadyMenuContent
           className="menu"
           align="start"
           sideOffset={4}
@@ -696,7 +697,7 @@ function RowMenu({
               </DropdownMenu.CheckboxItem>
             ),
           )}
-        </DropdownMenu.Content>
+        </SteadyMenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   )
