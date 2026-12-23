@@ -12,6 +12,7 @@ import { announce } from '../../ui/announce'
 import { requestHeadingFocus } from '../../ui/focus'
 import { ActivityIcon, AuditIcon, ChevronDownIcon, ChevronRightIcon, GearIcon, KeyIcon, MoreIcon, PlusIcon, SignOutIcon, SunIcon, TrashIcon, UserIcon } from '../../ui/icons'
 import { Lockup } from '../../ui/Logo'
+import { SteadyMenuContent } from '../../ui/SteadyMenu'
 import { AccountSheet, AppearanceMenu, RailThemeButton } from '../../ui/AccountAppearance'
 import { ActivityNav } from '../activity/ActivityNav'
 import { openPalette } from '../palette/state'
@@ -125,7 +126,7 @@ export function KbRail() {
                 <MoreIcon size={14} />
               </DropdownMenu.Trigger>
               <DropdownMenu.Portal>
-                <DropdownMenu.Content
+                <SteadyMenuContent
                   className="menu"
                   align="end"
                   sideOffset={4}
@@ -141,7 +142,7 @@ export function KbRail() {
                   <DropdownMenu.Item className="menu-item" onSelect={() => (after.current = () => setEditingPurpose(true))}>
                     Edit purpose…
                   </DropdownMenu.Item>
-                </DropdownMenu.Content>
+                </SteadyMenuContent>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
             <DropdownMenu.Root>
@@ -149,7 +150,7 @@ export function KbRail() {
                 <PlusIcon size={13} />
               </DropdownMenu.Trigger>
               <DropdownMenu.Portal>
-                <DropdownMenu.Content
+                <SteadyMenuContent
                   className="menu"
                   align="end"
                   sideOffset={4}
@@ -169,7 +170,7 @@ export function KbRail() {
                   <DropdownMenu.Item className="menu-item" onSelect={() => (after.current = () => actions.newFolder(model.homeId))}>
                     New folder
                   </DropdownMenu.Item>
-                </DropdownMenu.Content>
+                </SteadyMenuContent>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
             </span>

@@ -26,6 +26,8 @@ export interface OutboxEntry {
   target: string
   /** Items whose unacknowledged commands (creates) must be acknowledged first. */
   deps: string[]
+  /** Commands with the same key are sent one at a time, in order; one that failed, or waits on one that did, doesn't hold the rest. */
+  lane?: string
   /** Pending commands with the same key are merged into the newest (content writes). */
   coalesce?: string
   /** The payload before send-time preparation. */
@@ -73,6 +75,7 @@ function validEntry(value: unknown): value is OutboxEntry {
     (e.generation === undefined || Number.isSafeInteger(e.generation) && e.generation >= 0) &&
     Array.isArray(e.deps) && e.deps.every(nonempty) && record(e.payload) &&
     (e.sent === undefined || record(e.sent)) && (e.coalesce === undefined || nonempty(e.coalesce)) &&
+    (e.lane === undefined || nonempty(e.lane)) &&
     (e.baseHint === undefined || Number.isSafeInteger(e.baseHint) && e.baseHint >= 0) &&
     (e.create === undefined || typeof e.create === 'boolean') &&
     (e.meta === undefined || record(e.meta)) &&

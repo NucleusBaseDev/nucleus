@@ -120,6 +120,33 @@ test.describe('KB folders and pages', () => {
     await expect(page.getByTestId('announcer')).toHaveText(`Moved ${from} to ${to}`)
   })
 
+  test('an open "⋯" menu stays put when a new folder moves its row (FEN-198)', async ({ page }) => {
+    const org = await isolatedOrg(page.request, 'Steady menu')
+    const name = uniq('Mover')
+    await createFolder(page.request, org, name)
+    await page.goto(`/o/${org.orgId}`)
+    await openRail(page)
+    const target = page.locator('[data-tree-row]', { hasText: name })
+    await activate(row(page, name).getByRole('button', { name: `More actions for ${name}` }))
+    const item = page.getByRole('menuitem', { name: 'Move to…' })
+    // Measured once the menu has finished opening.
+    let before = ''
+    await expect.poll(async () => {
+      const last = before
+      before = JSON.stringify(await item.boundingBox())
+      return before === last
+    }).toBe(true)
+    const rowTop = (await target.boundingBox())!.y
+    // Sorts above the row, so the row moves down under the open menu.
+    await createFolder(page.request, org, uniq('Above'))
+    await expect.poll(async () => (await target.boundingBox())!.y).toBeGreaterThan(rowTop)
+    // The menu would follow within a frame or two.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))))
+    expect(JSON.stringify(await item.boundingBox())).toBe(before)
+    await activate(item)
+    await expect(page.getByRole('dialog', { name: `Move “${name}” to…` })).toBeVisible()
+  })
+
   test('dragging shows a drop line and moves the page; a folder dragged into its own child stays put', async ({ page }) => {
     test.skip(isPhone(page), 'drag is mouse-only; the phone uses Move to…')
     // Room in the rail for the source, the page and the target at once: the

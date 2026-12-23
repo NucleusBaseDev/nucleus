@@ -1,6 +1,7 @@
 // The one command queue (AD-16). Every write goes through it:
 //  - commands run in FIFO order, at most one in flight per target item, and
 //    a command naming an item whose create is not yet acknowledged waits;
+//    commands of one lane (a project's new issues) go one at a time;
 //  - queued commands with the same coalesce key merge into the newest one
 //    (content writes), and send-time preparation adds their base revision;
 //  - every command sits in the outbox until acknowledged, so a reload
@@ -44,6 +45,7 @@ export interface EnqueueInput {
   name: string
   target: string
   deps?: string[]
+  lane?: string
   coalesce?: string
   payload: Record<string, unknown>
   baseHint?: number
@@ -686,6 +688,7 @@ export class CommandQueue {
       name: input.name,
       target: input.target,
       deps: input.deps ?? [],
+      lane: input.lane,
       coalesce: input.coalesce,
       payload: input.payload,
       baseHint: input.baseHint,
@@ -850,9 +853,15 @@ export class CommandQueue {
 
   private blocked(i: number) {
     const e = this.list[i]
+    // Items whose commands wait for the user (failed, conflict), or wait on
+    // one that does: those don't hold their lane.
+    const stuck = new Set<string>()
     for (let j = 0; j < i; j++) {
       const o = this.list[j]
       if (o.target === e.target || e.deps.includes(o.target)) return true
+      if (!e.lane) continue
+      if (o.state === 'failed' || o.state === 'conflict' || (o.state === 'queued' && [o.target, ...o.deps].some((id) => stuck.has(id)))) stuck.add(o.target)
+      else if (o.lane === e.lane) return true
     }
     return false
   }

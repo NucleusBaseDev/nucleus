@@ -1,7 +1,7 @@
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, test as freshTest, signInForm } from './fresh-server.ts'
 import { activate, expect, test } from './test.ts'
-import { cmd, createPage, firstOrg, openRail, uniq } from './kb-helpers.ts'
+import { cmd, createPage, firstOrg, isolatedOrg, openRail, uniq } from './kb-helpers.ts'
 
 test('the workspace changes navigation at 600 CSS pixels', async ({ page }) => {
   const { orgId } = await firstOrg(page.request)
@@ -54,6 +54,60 @@ test('phone links track issues and pages, and New issue uses the remembered proj
   await expect(current).toHaveText('Knowledge')
   await activate(tabs.getByText('Projects'))
   await expect(page).toHaveURL(new RegExp('/p/' + keyPrefix + '$'))
+})
+
+test('Projects tapped while the projects load opens the project, not the drawer (FEN-199)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const org = await isolatedOrg(page.request, 'Slow projects')
+  const projectId = uuidv7()
+  const keyPrefix = 'M' + projectId.slice(-5).toUpperCase()
+  await cmd(page.request, 'issues.CreateProject', { orgId: org.orgId, workspaceId: org.wsId, projectId, name: uniq('Mobile'), keyPrefix })
+  const pageId = await createPage(page.request, org)
+  let release!: () => void
+  const held = new Promise<void>((resolve) => { release = resolve })
+  await page.route(`**/api/v1/o/${org.orgId}/w/${org.wsId}/projects*`, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto(`/o/${org.orgId}/page/${pageId}`)
+  const projects = page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Projects' })
+  try {
+    await activate(projects)
+    await expect(projects).toHaveAttribute('aria-busy', 'true')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  } finally {
+    release()
+  }
+  await expect(page).toHaveURL(new RegExp('/p/' + keyPrefix + '$'))
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('a pending Projects tap is dropped when the drawer opens meanwhile (FEN-199)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const org = await isolatedOrg(page.request, 'Slow projects')
+  const name = uniq('Mobile')
+  const projectId = uuidv7()
+  await cmd(page.request, 'issues.CreateProject', { orgId: org.orgId, workspaceId: org.wsId, projectId, name, keyPrefix: 'M' + projectId.slice(-5).toUpperCase() })
+  const pageId = await createPage(page.request, org)
+  let release!: () => void
+  const held = new Promise<void>((resolve) => { release = resolve })
+  await page.route(`**/api/v1/o/${org.orgId}/w/${org.wsId}/projects*`, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto(`/o/${org.orgId}/page/${pageId}`)
+  const tabs = page.getByRole('navigation', { name: 'Main' })
+  let drawer
+  try {
+    await activate(tabs.getByRole('button', { name: 'Projects' }))
+    await expect(tabs.getByRole('button', { name: 'Projects' })).toHaveAttribute('aria-busy', 'true')
+    drawer = await openRail(page)
+  } finally {
+    release()
+  }
+  await expect(drawer.getByTestId('rail-projects')).toContainText(name)
+  await expect(page).toHaveURL(new RegExp('/page/' + pageId + '$'))
+  await expect(drawer).toBeVisible()
 })
 
 test('the drawer and avatar sheet return focus on dismissal and hand it to a destination', async ({ page }) => {

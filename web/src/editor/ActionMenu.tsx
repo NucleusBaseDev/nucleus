@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
 
 export interface MenuAction {
   label: string
@@ -32,9 +32,14 @@ export function ActionMenu({
   const menuId = useId()
   const list = open ? actions() : []
 
+  // Before the menu is drawn: a key pressed as soon as it shows must reach it,
+  // not the editor (FEN-200).
+  useLayoutEffect(() => {
+    if (open) items.current[0]?.focus()
+  }, [open])
+
   useEffect(() => {
     if (!open) return
-    items.current[0]?.focus()
     const away = (e: PointerEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false)
     }
