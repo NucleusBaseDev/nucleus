@@ -173,10 +173,13 @@ Always:
    without pushing. It needs a clean tree: `git stash -u` the uncommitted
    batch first and `git stash pop` after (a pop conflict: ask the owner).
    Exit 3 lists conflicting files with the rebase aborted: ask the owner.
-   Then `scripts/dev.sh check`, once. Its first line says which gates the
-   change needs and why (docs only: the sync check; the dev tool only: Go lint and
-   tests; anything else, or `origin/main` without green CI: every gate). Don't
-   add `--all` or `--only` unless the owner asks. A pass prints one line
+   Then `scripts/dev.sh check`, once. Its first line says which gates run and
+   why (docs only: the sync check; the dev tool only: Go lint and tests; a
+   change inside one area: every gate, with only that area's browser specs;
+   anything else, `origin/main` without green CI, or a branch behind it: every
+   gate in full) and which are reused because they already passed on this
+   code. Don't add `--all` or `--only` unless the owner asks: both run gates
+   that already passed. A pass prints one line
    (`check: ok (gates: …)`). A failing gate prints its list of failures and the
    first failure in full, so most fixes need no further call. Don't read the
    gate logs whole:
@@ -207,7 +210,9 @@ Always:
      so file or update it (below) and don't fix it in the batch. It passes
      there and fails only with the batch: the batch's, so fix it. Never
      compare with `git stash`, raw `gh` or a hand-made worktree.
-   - Fix and rerun until every gate passes. A fix after a gate failure isn't
+   - Fix and run `scripts/dev.sh check` again until every gate passes. It
+     repeats only the gates the fix touches and, for e2e, the failed specs
+     and those of the area the fix touches. A fix after a gate failure isn't
      reviewed again, unless it is a larger change by step 5's table.
    - `WARN e2e: the machine was loaded …` means failures marked
      `(timeout under load)` may be timing, not the code: rerun them with
@@ -241,8 +246,8 @@ Always:
    Never write it with `@`. Without both the keys and the attribution line,
    ship stops with nothing changed.
 2. Ship commits everything, rebases on `origin/main`, runs the gates (it
-   skips them, and says so, when this exact code passed `dev check` and the
-   rebase brought in nothing), pushes (or opens the pull request), waits for
+   reuses those that passed `dev check`, and says so, unless the rebase
+   brought in more than docs or the dev tool), pushes (or opens the pull request), waits for
    CI, and reruns a stuck job once. It prints one line when it is done
    (`shipped <sha> on main, CI green (run <n>)`, or the PR URL) and only what
    needs fixing when it isn't. Act on the exit code:
@@ -265,7 +270,8 @@ Always:
    branch (`dev ship --pr`: rebase, check, new CI) and merge after that CI
    is green; never merge it another way. It rebase-merges as the repo's
    GitHub account, and lists the open pull requests that touch the same
-   files (`rebase next:`). Merge pull requests one at a time. `dev merge` switches to local `main` and
+   files (`rebase next:`). Merge pull requests one at a time. CI on `main` then reuses
+   the pull request's run when the code is the same. `dev merge` switches to local `main` and
    fast-forwards it to `origin/main` when the checkout is clean and `main`
    can fast-forward. Test the combined code before the next merge. Each agent
    rebases its own listed branch (`dev ship --pr` again). Leave the issues

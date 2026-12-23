@@ -1,5 +1,10 @@
 # CI for every push to main and every pull request (AD-26).
 # Runs the same make targets as local development. Needs no secrets.
+#
+# A push to main whose code a pull request's run already tested reuses that
+# run (AIO-75): the changes job decides, the other jobs are skipped, and the
+# run still ends in success. Anything else, any doubt, a manual run and a
+# rerun of the whole run test in full.
 name: CI
 
 on:
@@ -18,6 +23,9 @@ concurrency:
 
 jobs:
   check:
+    needs: changes
+    # Runs also when the changes job itself failed.
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -50,6 +58,8 @@ jobs:
   # Windows, so its tests run on all three.
   dev-tool:
     name: dev tool (${{ matrix.os }})
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -72,11 +82,18 @@ jobs:
 
   # Which gates the commits need (ADR-013): docs-only and dev-tool-only
   # changes skip e2e. No base (a manual run, a new branch) means every gate.
+  # On a push to main it also looks for the pull request's run of this exact
+  # code (tools/dev/cireuse.go); it only reads runs and pull requests.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
+      reuse: ${{ steps.scope.outputs.reuse }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -90,14 +107,28 @@ jobs:
         id: scope
         env:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'push' && github.event.before || '' }}
-        run: go run ./tools/dev changes --base "$BASE"
+          GH_TOKEN: ${{ github.token }}
+        run: go run ./tools/dev changes --base "$BASE" --reuse
+
+      # Its name is the message: tested-tree-<tree>, the code this run checked
+      # out, or reused-run-<id>. An artifact needs a file, so any will do.
+      # Without it a later push only runs in full.
+      - name: Say which code this run tested
+        if: steps.scope.outputs.marker != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.scope.outputs.marker }}
+          path: go.mod
+          overwrite: true
+          retention-days: 30
 
   # One job per engine: four browser projects on one runner took the whole
   # time limit and left timing checks starved of CPU.
   e2e:
     name: e2e (${{ matrix.engine }})
     needs: changes
-    if: needs.changes.outputs.scope == 'all'
+    if: needs.changes.outputs.scope == 'all' && needs.changes.outputs.reuse != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:

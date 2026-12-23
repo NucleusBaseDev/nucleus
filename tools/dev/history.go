@@ -18,7 +18,8 @@ import (
 // per run and Playwright project, so an agent can tell whether a failure is
 // its batch's or was there before. It reads each e2e job's Playwright JSON
 // report artifact (AIO-18) and, for runs without one, the job's result or
-// its failed log.
+// its failed log. A run on main that reused its pull request's (cireuse.go)
+// shows that run's results.
 
 // outcome is a test's result in one project of one run; a larger value is
 // worse, so several matching tests fold into the worst of them.
@@ -281,10 +282,17 @@ func ciHistory(root string, t testTarget, branch string, n int, out io.Writer) e
 	rows := make([]map[string]cell, len(hist))
 	seen := map[string]bool{}
 	reports, found := 0, false
+	source := make([]int64, len(hist)) // the pull request run a run reused
 	for i, h := range hist {
 		run, err := viewRun(root, h.ID)
 		if err != nil {
 			return err
+		}
+		if id := reusedRunID(root, run); id != 0 {
+			if run, err = viewRun(root, id); err != nil {
+				return err
+			}
+			source[i] = id
 		}
 		var nrep int
 		var hit bool
@@ -317,13 +325,17 @@ func ciHistory(root string, t testTarget, branch string, n int, out io.Writer) e
 	}
 	fmt.Fprintln(tw)
 	var nFailed, nFlaky, nNotRun, nUnknown int
-	guessed := false
+	guessed, reused := false, false
 	for i, h := range hist {
 		sha := h.HeadSHA
 		if len(sha) > 7 {
 			sha = sha[:7]
 		}
-		fmt.Fprintf(tw, "%d\t%s\t%s", h.ID, sha, h.CreatedAt.UTC().Format("2006-01-02 15:04"))
+		id := strconv.FormatInt(h.ID, 10)
+		if source[i] != 0 {
+			id, reused = fmt.Sprintf("%d=%d", h.ID, source[i]), true
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s", id, sha, h.CreatedAt.UTC().Format("2006-01-02 15:04"))
 		worst := notRun
 		for _, c := range cols {
 			cl, ok := rows[i][c]
@@ -351,6 +363,9 @@ func ciHistory(root string, t testTarget, branch string, n int, out io.Writer) e
 	}
 	if guessed {
 		fmt.Fprintln(out, "* no JSON report: from the job's result or its failed log (flaky shows only in a failed job's log)")
+	}
+	if reused {
+		fmt.Fprintln(out, "A=B: run A reused run B, the pull request's run of the same code")
 	}
 	if reports > 0 && !found {
 		fmt.Fprintf(out, "note: none of the %d JSON report(s) names %s; check the spec path, line or title\n", reports, t.raw)

@@ -91,15 +91,6 @@ func parseMixed(fs *flag.FlagSet, args []string) ([]string, error) {
 	}
 }
 
-func needBinary(bin string) func(string, io.Writer) error {
-	return func(root string, _ io.Writer) error {
-		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(bin))); err != nil {
-			return fmt.Errorf("%s missing: run dev check --only build first", bin)
-		}
-		return nil
-	}
-}
-
 // --- dev log: one failure's full detail from the last run ---
 
 func cmdLog(args []string, out io.Writer) error {
