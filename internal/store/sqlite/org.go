@@ -427,7 +427,7 @@ func (s OrgStore) TrashedOrgs(ctx context.Context) ([]org.TrashedOrg, error) {
 	err := s.m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {
 		rows, err := q.QueryContext(ctx,
 			`SELECT org_id, name, COALESCE(trashed_by, ''), COALESCE(trashed_label, ''), COALESCE(trashed_at, '')
-			   FROM org_registry WHERE status = 'trashed' ORDER BY trashed_at DESC, org_id`)
+			   FROM org_registry WHERE status = 'trashed' ORDER BY trashed_at DESC, org_id DESC`)
 		if err != nil {
 			return err
 		}

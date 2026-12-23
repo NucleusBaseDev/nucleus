@@ -198,10 +198,12 @@ func (p historySQL) execAll(ctx context.Context, stmts []string, id string) erro
 func (s HistoryStore) TrashedContainers(ctx context.Context, orgID string) ([]history.TrashedContainer, error) {
 	var out []history.TrashedContainer
 	err := s.readOrg(ctx, orgID, func(q Querier) error {
+		// Units trashed within one clock tick share created_at; rowid is the
+		// order they were trashed in.
 		rows, err := q.QueryContext(ctx, `
 			SELECT 'project', p.project_id, p.name, p.key_prefix, p.workspace_id,
 			       (SELECT count(*) FROM issue i WHERE i.project_id = p.project_id), 0, 0,
-			       u.trashed_by, u.actor_label, u.created_at
+			       u.trashed_by, u.actor_label, u.created_at, u.rowid
 			  FROM trash_unit u
 			  JOIN project p ON p.trash_unit_id = u.trash_unit_id AND p.project_id = u.root_id
 			  JOIN workspace w ON w.workspace_id = p.workspace_id AND w.trash_unit_id IS NULL
@@ -211,11 +213,11 @@ func (s HistoryStore) TrashedContainers(ctx context.Context, orgID string) ([]hi
 			       (SELECT count(*) FROM issue i JOIN project p ON p.project_id = i.project_id WHERE p.workspace_id = w.workspace_id),
 			       (SELECT count(*) FROM page g WHERE g.workspace_id = w.workspace_id),
 			       (SELECT count(*) FROM project p WHERE p.workspace_id = w.workspace_id),
-			       u.trashed_by, u.actor_label, u.created_at
+			       u.trashed_by, u.actor_label, u.created_at, u.rowid
 			  FROM trash_unit u
 			  JOIN workspace w ON w.trash_unit_id = u.trash_unit_id AND w.workspace_id = u.root_id
 			 WHERE u.org_id = ?1 AND u.root_kind = 'workspace'
-			 ORDER BY 11 DESC, 2`, orgID)
+			 ORDER BY 11 DESC, 12 DESC`, orgID)
 		if err != nil {
 			return err
 		}
@@ -223,8 +225,9 @@ func (s HistoryStore) TrashedContainers(ctx context.Context, orgID string) ([]hi
 		for rows.Next() {
 			var t history.TrashedContainer
 			var at string
+			var order int64
 			if err := rows.Scan(&t.ItemKind, &t.ItemID, &t.Name, &t.KeyPrefix, &t.WorkspaceID, &t.Issues, &t.Pages, &t.Projects,
-				&t.TrashedBy, &t.ActorLabel, &at); err != nil {
+				&t.TrashedBy, &t.ActorLabel, &at, &order); err != nil {
 				return err
 			}
 			if t.TrashedAt, err = parseTime(at); err != nil {

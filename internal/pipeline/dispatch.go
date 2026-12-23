@@ -135,8 +135,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 	}
 	// Work done outside the writer leaves time for a role to be revoked, so
 	// the transaction that follows it reads the actor's roles again (AD-4).
-	_, precomputed := cmd.(Precomputer)
-	result, replay, err := d.dispatchOnce(probeCtx, env, e, cmd, file, target, commandID, hash, ephemeral, probe, precomputed && !probe)
+	result, replay, err := d.dispatchOnce(probeCtx, env, e, cmd, file, target, commandID, hash, ephemeral, probe, workedOutside(cmd) && !probe)
 	if probe && err == errPreparationRequired {
 		// The probe rolled back before entering the parser. Re-decode the command
 		// to discard any transient handler state accumulated by the probe.
@@ -189,6 +188,16 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 		outcome = "replay"
 	}
 	return result, err
+}
+
+// workedOutside reports whether work was done for cmd outside the writer before
+// its first transaction: its own precomputation, or its caller's.
+func workedOutside(cmd Command) bool {
+	if _, ok := cmd.(Precomputer); ok {
+		return true
+	}
+	_, ok := cmd.(ActorRefresher)
+	return ok
 }
 
 // decodePrecomputed decodes the payload and runs the command's pure

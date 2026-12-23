@@ -123,6 +123,14 @@ type Precomputer interface {
 	Precompute()
 }
 
+// ActorRefresher is implemented by a command dispatched after slow work done
+// outside the writer by its caller (receiving an uploaded file): Dispatch
+// reads the actor's roles again inside the transaction, as it does after its
+// own precomputation and preparation (AD-4, BEN-83).
+type ActorRefresher interface {
+	RefreshActor()
+}
+
 // MultiTarget is implemented by a command that needs its action on more
 // than its Target, such as a move's destination folder: Dispatch authorizes
 // every one with the command's minimum role.

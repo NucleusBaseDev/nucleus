@@ -196,7 +196,7 @@ func (p issuesSQL) SetAttributeDefOptions(ctx context.Context, id string, option
 		}
 		vals = append(vals, v)
 	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
 	for _, v := range vals {
