@@ -219,7 +219,7 @@
     <header class="report-header">
       <div class="title">
         <h1>NUCLEUS (Nucleus) — UX Design Validation Report</h1>
-        <div class="subtitle">/Users/vkarade/work/nucleus-claude/_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/DESIGN.md · /Users/vkarade/work/nucleus-claude/_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/EXPERIENCE.md</div>
+        <div class="subtitle">_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/DESIGN.md · _bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/EXPERIENCE.md</div>
       </div>
     </header>
 
@@ -729,7 +729,7 @@
             <p><strong>Floor:</strong> WCAG 2.2 AA (text 4.5:1, non-text UI 3:1); full keyboard operation; screen reader support on desktop and phone; 44px touch targets on phone; reduce-motion respected; overdue not shown by colour alone.</p>
             <p><strong>Severity</strong> is the impact on users: <strong>critical</strong> means users cannot do the task, <strong>high</strong> means a floor commitment or a WCAG 2.2 AA criterion fails for a whole group of users, <strong>medium</strong> means a partial or conditional failure or a missing spec line that is likely to cause a failure in build, and <strong>low</strong> means polish or a risk worth closing.</p>
             <p>Contrast was recomputed with a Python script using WCAG 2.x relative luminance. The script parsed every <code>colors:</code> token in the DESIGN.md frontmatter. Alpha tokens were blended over the surface they actually sit on: box, card, menu, kbd, code surface, board column, group header, overdue tint, the overdue card (danger mixed in at 7% light and 10% dark), the pending stripe, the chip and active washes, the hero card, the Mist room with its glow, the phone surface and the login surfaces. The script checked <strong>505 pairs</strong>: light, Nucleus Dark, and presets N1–N6, each preset with both its mock ramp from <code>dark-themes-v2.html</code> and the neutral Nucleus Dark ramp. <strong>80 pairs fail.</strong> Pairs that never occur in the spine or the mocks are left out of the findings below.</p>
-<p>Script: <code>/private/tmp/claude-502/-Users-vkarade-work-nucleus-claude/7552f3ca-2f91-4f3f-9ad1-6012b1fca72b/scratchpad/contrast.py</code> (run <code>python3 contrast.py all</code> for every pair). The fix values below were found by keeping each token's hue and changing only its lightness until it passes.</p>
+<p>Script: <code>scratchpad/contrast.py</code> (run <code>python3 contrast.py all</code> for every pair). The fix values below were found by keeping each token's hue and changing only its lightness until it passes.</p>
 <p>The mocks were checked from their extracted CSS and markup:</p>
 <ul><li>No mock has a <code>:focus</code> or <code>:focus-visible</code> rule. The only focus state drawn is <code>.lin.focus</code> on the login field.</li><li>Only key-login and key-first-run have <code>prefers-reduced-motion</code> rules.</li><li><code>aria-label</code> appears only in login, first-run, kb-editor and settings.</li></ul>
             <p><strong>What passes (no action):</strong></p>
@@ -1050,10 +1050,10 @@
 
     <footer class="report-footer">
       <div class="meta">
-        <span>Rubric: /Users/vkarade/work/nucleus-claude/_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/review-rubric.md</span>
-        <span>Accessibility: /Users/vkarade/work/nucleus-claude/_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/review-accessibility.md</span>
-        <span>DESIGN.md: /Users/vkarade/work/nucleus-claude/_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/DESIGN.md</span>
-        <span>EXPERIENCE.md: /Users/vkarade/work/nucleus-claude/_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/EXPERIENCE.md</span>
+        <span>Rubric: _bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/review-rubric.md</span>
+        <span>Accessibility: _bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/review-accessibility.md</span>
+        <span>DESIGN.md: _bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/DESIGN.md</span>
+        <span>EXPERIENCE.md: _bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/EXPERIENCE.md</span>
         <span>Generated: 2026-11-26T04:06:31+05:30</span>
       </div>
     </footer>

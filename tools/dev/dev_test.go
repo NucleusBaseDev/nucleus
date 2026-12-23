@@ -40,8 +40,8 @@ func TestRunExitCodes(t *testing.T) {
 }
 
 func TestIdentity(t *testing.T) {
-	a, c := identity(agents["claude"], "EG-IN-029.local", "feature/x")
-	if a != "Claude:EG-IN-029" || c != "Claude Code on EG-IN-029, feature/x" {
+	a, c := identity(agents["claude"], "mac-devbox.local", "feature/x")
+	if a != "Claude:mac-devbox" || c != "Claude Code on mac-devbox, feature/x" {
 		t.Errorf("identity = %q, %q", a, c)
 	}
 	var out, errOut bytes.Buffer
@@ -167,7 +167,7 @@ func TestReleaseNotesCommand(t *testing.T) {
 	repo := gitRepo(t)
 	commit(t, repo, "a.txt", "1", "BEN-1: first")
 	from := git(t, repo, "rev-parse", "HEAD")
-	commit(t, repo, "a.txt", "2", "FEN-2, BEN-1: second\n\nAlso AIO-3, per AD-12 and ADR-008.\n\nClaude:EG-IN-029")
+	commit(t, repo, "a.txt", "2", "FEN-2, BEN-1: second\n\nAlso AIO-3, per AD-12 and ADR-008.\n\nClaude:mac-devbox")
 	commit(t, repo, "a.txt", "3", "chore: no key\n\nAIO-4 is only mentioned.")
 	t.Chdir(repo)
 	var out bytes.Buffer

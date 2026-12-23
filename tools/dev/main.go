@@ -35,6 +35,7 @@ commands:
   release-notes  list the issue keys in a commit range: release-notes <from>..<to>
   changes        say which gates the commits since --base need (docs, devtool or all) and, with --reuse, whether the pull request's run tested this code; for CI
   sync-skills    copy .agents/skills/nucleus-* and write .agents/agents roles to the agents' folders, turn off skills not in .agents/skills-on.txt (--check)
+  private-details  fail on personal home paths and local production values in the repository's files
   skill-page     render a nucleus-* skill and its role models as a KB HTML block
   whoami         print this agent's attribution line and claim text (--agent)
 
@@ -61,23 +62,24 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	commands := map[string]func([]string, io.Writer) error{
-		"check":         cmdCheck,
-		"e2e":           cmdE2E,
-		"log":           cmdLog,
-		"ci":            cmdCI,
-		"shots":         cmdShots,
-		"ship":          cmdShip,
-		"update":        cmdUpdate,
-		"merge":         cmdMerge,
-		"worktree":      cmdWorktree,
-		"parallel":      cmdParallel,
-		"deploy":        cmdDeploy,
-		"backup":        cmdBackup,
-		"release-notes": cmdReleaseNotes,
-		"sync-skills":   cmdSyncSkills,
-		"skill-page":    cmdSkillPage,
-		"changes":       cmdChanges,
-		"whoami":        cmdWhoami,
+		"check":           cmdCheck,
+		"e2e":             cmdE2E,
+		"log":             cmdLog,
+		"ci":              cmdCI,
+		"shots":           cmdShots,
+		"ship":            cmdShip,
+		"update":          cmdUpdate,
+		"merge":           cmdMerge,
+		"worktree":        cmdWorktree,
+		"parallel":        cmdParallel,
+		"deploy":          cmdDeploy,
+		"backup":          cmdBackup,
+		"release-notes":   cmdReleaseNotes,
+		"sync-skills":     cmdSyncSkills,
+		"skill-page":      cmdSkillPage,
+		"private-details": cmdPrivateDetails,
+		"changes":         cmdChanges,
+		"whoami":          cmdWhoami,
 	}
 	fn, ok := commands[args[0]]
 	if !ok {

@@ -1,7 +1,7 @@
 # Validation Report — NUCLEUS (Nucleus)
 
-- **DESIGN.md:** `/Users/vkarade/work/nucleus-claude/_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/DESIGN.md`
-- **EXPERIENCE.md:** `/Users/vkarade/work/nucleus-claude/_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/EXPERIENCE.md`
+- **DESIGN.md:** `_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/DESIGN.md`
+- **EXPERIENCE.md:** `_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/EXPERIENCE.md`
 - **Run at:** 2026-11-26T04:06:31+05:30
 
 ## Overall verdict

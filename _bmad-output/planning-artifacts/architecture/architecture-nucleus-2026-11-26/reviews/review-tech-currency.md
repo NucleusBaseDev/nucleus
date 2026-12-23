@@ -11,7 +11,7 @@ method: live registry/proxy queries, two compiled Go spikes, one built web scaff
 
 The Stack table is current. All 18 pinned versions match the npm registry, the Go module proxy and go.dev/dl today. Every named technology still exists and does what the spine needs; I checked this by compiling and running code, not only from docs. Two decisions are still open or unpinned and should be closed in the spine: TypeScript 7 vs 6 and the MCP protocol revision. The rest are low-severity gaps.
 
-Scratch evidence lives in `/private/tmp/claude-502/-Users-vkarade-work-nucleus-claude/1f27003c-7198-4f7c-8b13-4885753b480e/scratchpad/` (`spike/`, `mcpspike/`, `web/`).
+Scratch evidence was kept in a temporary `scratchpad/` folder (`spike/`, `mcpspike/`, `web/`).
 
 ## Version check (all match)
 

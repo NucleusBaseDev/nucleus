@@ -77,7 +77,7 @@ committed settings and template.
   Never install packages on the VM. Never put hosts, users, keys, domains or
   personal details in the repository or in skills.
 - **Tests**: run `dev check` before shipping. It runs the gates the change
-  can affect (only the sync check for docs, Go lint and tests for the dev
+  can affect (only the sync and private-details checks for docs, Go lint and tests for the dev
   tool, every gate otherwise, with only its own browser specs for a change
   inside one area; every gate in full when CI on `origin/main` didn't succeed
   or the branch is behind it), reuses gates that already passed on this code,
