@@ -301,13 +301,14 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 		return fmt.Errorf("apply instance settings: %w", err)
 	}
 	live := sqlite.NewEventStore(store)
+	orgStore := sqlite.NewOrgStore(store)
 	d := pipeline.New(store, pipeline.Hooks{
+		Actors:  org.NewReader(orgStore),
 		Outbox:  live,
 		Guards:  []pipeline.Guard{kb.NonAIGuard{}},
 		Auditor: sqlite.AuditHook{}, Versions: history.Versions{}, Activity: history.Activity{},
 		Committed: pipeline.Committers{settingsStore, sqlite.NewTrashFiles(store, log)},
 	}, log)
-	orgStore := sqlite.NewOrgStore(store)
 	token, err := org.PrepareRoot(ctx, d, orgStore, cfg.rootPassword, log)
 	// The root password is not kept in the environment once used.
 	_ = os.Unsetenv("NUCLEUS_ROOT_PASSWORD")

@@ -537,7 +537,7 @@ func copyFile(r io.Reader, dst, want string) (string, error) {
 	}
 	sum := hex.EncodeToString(h.Sum(nil))
 	if err == nil && want != "" && sum != want {
-		err = fmt.Errorf("SHA-256 changed while copying")
+		err = fmt.Errorf("content does not match its SHA-256")
 	}
 	if err != nil {
 		_ = os.Remove(dst)

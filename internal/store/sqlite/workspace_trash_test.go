@@ -2,8 +2,8 @@ package sqlite
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
-	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/history"
@@ -34,11 +34,6 @@ func TestWorkspaceTrash(t *testing.T) {
 		p := map[string]any{"orgId": orgID, "itemKind": kind, "itemId": id}
 		var unit history.Trashed
 		_ = json.Unmarshal(e.run(history.CmdTrashItem, p), &unit)
-		// The list is newest first: let the wall clock move on so two units
-		// never share a timestamp (Windows' clock ticks coarsely).
-		for at := time.Now().Round(0); !time.Now().Round(0).After(at); {
-			time.Sleep(time.Millisecond)
-		}
 		p["trashUnitId"], p["workspaceId"] = unit.TrashUnitID, ws.ID
 		return p
 	}
@@ -121,5 +116,41 @@ func TestWorkspaceTrash(t *testing.T) {
 	}
 	if n := e.auditKinds()[history.AuditItemPurged]; n != 2 {
 		t.Fatalf("purge events = %d", n)
+	}
+}
+
+// Items trashed within one clock tick still list newest first (BEN-78).
+func TestWorkspaceTrashNewestFirstOnEqualTimes(t *testing.T) {
+	e := newTrashEnv(t)
+	orgID := newID()
+	var created org.CreateOrgResult
+	_ = json.Unmarshal(e.run(org.CmdCreateOrg, map[string]any{"orgId": orgID, "name": "Acme"}), &created)
+	ws := created.Workspaces[0]
+	var want []string
+	for _, name := range []string{"One", "Two", "Three", "Four"} {
+		id := newID()
+		e.run(kb.CmdCreatePage, map[string]any{"orgId": orgID, "pageId": id, "folderId": ws.HomeFolderID, "name": name})
+		e.run(history.CmdTrashItem, map[string]any{"orgId": orgID, "itemKind": "page", "itemId": id})
+		want = append([]string{id}, want...)
+	}
+	f, err := e.m.acquire(e.ctx, pipeline.OrgFile(orgID), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.writer.ExecContext(e.ctx, `UPDATE trash_unit SET created_at = '2026-12-15T00:00:00.000000000Z'`)
+	e.m.release(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := history.NewReader(NewHistoryStore(e.m)).WorkspaceTrash(e.ctx, e.root, orgID, ws.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, it := range items {
+		got = append(got, it.ItemID)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("trash order = %v, want newest first %v", got, want)
 	}
 }

@@ -95,9 +95,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-ben-7-prepare-old-tree.md`
   summary: Assess whether structural validation needs a separate cross-organization concurrency bound.
   evidence: Unverified medium if resource exhaustion is possible; first-pass stored-tree validation predates this change and still occurs before the preparation permit. A multi-organization concurrency benchmark and threat model would settle it.
-- source_spec: `_bmad-output/implementation-artifacts/spec-ben-7-prepare-old-tree.md`
-  summary: Verify reference visibility changes during old-tree preparation using actual revocable grants.
-  evidence: Unverified medium if final access filtering fails; v0 lacks non-root grants, so a real grant-revocation integration test must wait for that feature.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-ben-7-efficient-flanking.md`
   summary: Reduce flanking correction copying further for large documents with many corrections and long plain-text tails.

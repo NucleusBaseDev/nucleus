@@ -136,6 +136,10 @@ func (cs Committers) Committed(ctx context.Context, c *Call) {
 // Revisions and Derived, whose defaults run the per-kind steps registered
 // with RegisterRevisions and RegisterDerived.
 type Hooks struct {
+	// Actors re-reads an actor's roles for the final transaction of a command
+	// whose document was prepared outside the writer. Nil keeps the actor the
+	// request began with.
+	Actors    ActorSource
 	Guards    []Guard
 	Revisions Revisions
 	Versions  Versions
@@ -146,6 +150,12 @@ type Hooks struct {
 	// Committed runs after a command commits, outside its transaction (a
 	// change that other files derive from, such as an instance setting).
 	Committed Committer
+}
+
+// ActorSource builds a user's or agent's actor from their current grants; a
+// deactivated or unknown user is anonymous. org.Reader implements it.
+type ActorSource interface {
+	ActorFor(ctx context.Context, userID string, kind access.ActorKind, client string) (access.Actor, error)
 }
 
 type noop struct{}
