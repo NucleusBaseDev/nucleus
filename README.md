@@ -641,7 +641,8 @@ Keep the [phone acceptance inventory](_bmad-output/planning-artifacts/ux-designs
 ### Dev tool
 
 Agent rules are in [`AGENTS.md`](AGENTS.md); the shared skills are in
-`.agents/skills/nucleus-*`, and the subagent roles they hand heavy steps to
+`.agents/skills/nucleus-*` (four of them, `nucleus-go`, `nucleus-db`,
+`nucleus-web` and `nucleus-test`, are the code standards), and the subagent roles they hand heavy steps to
 (scout, builder, triage, reviewer, recorder), each with a model and
 reasoning level for Claude Code and for Codex, are in
 `.agents/agents/nucleus-*.md`. Codex reads the synced `.codex/agents/` only

@@ -21,6 +21,12 @@ documents support, and list it as an assumption.
   (`--set workflow.review=none`). Either way `nucleus-reviewer` reviews the
   whole batch afterwards. Follow `.agents/bmad-map.md` and `AGENTS.md`. Don't
   create a BMAD ticket tree.
+- Before writing code, load the standard skill for each kind of code you
+  touch, in both kinds of build: `nucleus-go` for Go, `nucleus-db` as well for
+  SQL, migrations or `internal/store/sqlite`, `nucleus-web` for `web/src`, and
+  `nucleus-test` for any test. If a skill doesn't load, read
+  `.agents/skills/<name>/SKILL.md`. Where the brief and a standard disagree,
+  follow the brief and list it as an assumption.
 - Uncommitted changes from earlier in the batch are expected: don't halt on
   them or undo them, and don't commit, even where `bmad-build-auto` says to
   halt on a dirty tree or commit at the end.

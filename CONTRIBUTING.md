@@ -53,6 +53,12 @@ hot reload, see [Front-end development](README.md#front-end-development).
   A test enforces them.
 - New and changed Go code must pass the [lint rules](README.md#go-lint). When a
   rule looks wrong for your code, ask in the pull request.
+- The code standards are four short pages:
+  [Go](.agents/skills/nucleus-go/SKILL.md),
+  [database](.agents/skills/nucleus-db/SKILL.md),
+  [web](.agents/skills/nucleus-web/SKILL.md) and
+  [tests](.agents/skills/nucleus-test/SKILL.md). A rule that isn't checked
+  automatically yet says so.
 - UI work follows [`DESIGN.md`](DESIGN.md) and
   [`UX-CONTRACT.md`](UX-CONTRACT.md).
 - Never add a server name, domain, key, personal path or other private detail.
