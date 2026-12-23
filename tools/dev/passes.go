@@ -120,8 +120,8 @@ func readCode(root string) (codeState, error) {
 	return c, nil
 }
 
-// toolchain names what runs the gates besides the code: the platform, Go and
-// Node. Everything else (lock files, configuration) is in the tree. Tests
+// toolchain names what runs the gates besides the code: the platform, Go,
+// Node, and the commit Go lint compares with when it isn't origin/main. Everything else (lock files, configuration) is in the tree. Tests
 // replace it.
 var toolchain = func(root string) (string, error) {
 	goVersion, err := output(root, "go", "env", "GOVERSION", "GOFLAGS")
@@ -132,7 +132,7 @@ var toolchain = func(root string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return runtime.GOOS + "/" + runtime.GOARCH + " " + goVersion + " " + node, nil
+	return strings.TrimSpace(runtime.GOOS + "/" + runtime.GOARCH + " " + goVersion + " " + node + " " + os.Getenv("NUCLEUS_LINT_BASE")), nil
 }
 
 // treeFiles lists a tree's (or commit's) files with their mode and blob.
@@ -370,8 +370,12 @@ func (r *reuser) since(old string) *moved {
 
 // mixes says whether this change and the commits brought in both touch the
 // dev tool, or both the agents' files, that the gate reads: main's CI covers
-// its own part, but nothing has tested the two together.
+// its own part, but nothing has tested the two together. New Go lint rules
+// haven't been run on this change either.
 func (r *reuser) mixes(gate string, brought []string) bool {
+	if gate == "lint" && slices.ContainsFunc(brought, func(p string) bool { return slices.Contains(lintRuleFiles, p) }) {
+		return true
+	}
 	group := func(p string) string {
 		if reads, _ := gateInput(gate, p); !reads {
 			return ""

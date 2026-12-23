@@ -151,6 +151,7 @@ func gateTasks(goos string, out io.Writer) map[string][]task {
 			deps,
 			command("", "go", "mod", "tidy", "-diff").in("go"),
 			command("", "go", "vet", "./...").problems("go vet").in("go"),
+			(task{label: "dev go-lint", run: goLint}).problems("golangci-lint").in("go"),
 			{label: "gofmt -l cmd internal tools", run: gofmtClean, area: "go"},
 			{label: "dev sync-skills --check", run: func(root string, w io.Writer) error { return syncSkills(root, true, w) }, area: "docs"},
 			{label: "dev private-details", run: privateDetails, area: "docs"},

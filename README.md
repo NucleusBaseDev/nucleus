@@ -607,14 +607,34 @@ Once the site checks out, remove both with `sudo rm -rf /var/lib/nucleus.old /tm
 
 | Command | Runs |
 |---|---|
-| `make lint` | `go mod tidy -diff`, `go vet`, gofmt, the skills sync check, the [private-details check](#dev-tool), oxlint, stylelint, TypeScript |
+| `make lint` | `go mod tidy -diff`, `go vet`, [Go lint](#go-lint) on new and changed code, gofmt, the skills sync check, the [private-details check](#dev-tool), oxlint, stylelint, TypeScript |
 | `make test` | Go tests (including the architecture conformance test) and vitest |
 | `make build` | web build, then a static `CGO_ENABLED=0` binary |
 | `make e2e` | Playwright against the binary from `make build`, in `desktop`, `phone-touch`, `firefox` and `webkit` projects (`E2E_PROJECTS="firefox" E2E_BROWSERS=firefox` picks some; CI runs one engine per job) |
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four on
-every push to `main` and every pull request, and the dev tool's tests on
-Linux, macOS and Windows.
+every push to `main` and every pull request, and the dev tool's tests and Go
+lint on Linux, macOS and Windows.
+
+### Go lint
+
+`dev go-lint` (part of `make lint`, `dev check` and CI) runs
+[golangci-lint](https://golangci-lint.run) with the rules in
+[`.golangci.yml`](.golangci.yml). `go run` builds the version pinned in
+`tools/dev/golint.go`, so there is nothing to install; the first run takes a
+minute or two.
+
+- **Only new and changed code fails**, compared with where the branch left
+  `origin/main` (or the commit in `NUCLEUS_LINT_BASE`). Uncommitted and new
+  files count.
+- **Size limits**: 100 lines and a cyclomatic complexity of 20 per function,
+  tests included. A function that was over a limit before fails only when it
+  got longer (or more complex). Moving it to another file is fine.
+- **Refactored modules**: every finding in the folders listed in
+  [`.golangci-full.txt`](.golangci-full.txt) fails.
+- **Exceptions** need the rule and a reason in the code:
+  `//nolint:gocyclo // one case per block type`. An exception that holds
+  everywhere goes in `.golangci.yml`, with its reason.
 
 Keep the [phone acceptance inventory](_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/PHONE-PARITY.md) current with each new web feature. Use real taps in the existing `phone-touch` project and check the result. Run a focused check with `scripts/dev.sh e2e web/e2e/phone-frame.spec.ts --project phone-touch --repeat 1` (Windows: `powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 e2e web/e2e/phone-frame.spec.ts --project phone-touch --repeat 1`).
 
@@ -728,6 +748,7 @@ succeeds; any doubt, a manual run or a rerun of the whole run tests in full.
 | `dev release-notes <from>..<to>` | The issue keys the commit subjects in a range start with, in the BEN, FEN and AIO projects |
 | `dev changes --base <ref> [--reuse]` | Which gates the commits since `<ref>` need (`docs`, `devtool` or `all`); CI runs e2e only for `all`. With `--reuse`, in CI on `main`, also whether the pull request's run tested this exact code |
 | `dev sync-skills [--check]` | Copy Nucleus skills and roles to client folders and apply `.agents/skills-on.txt`. Claude Code uses `.claude/settings.json` and local `.claude/settings.local.json`. Codex uses the generated template and project settings described below. `make lint` checks the committed copies, roles and settings. |
+| `dev go-lint` | Run the pinned golangci-lint and fail on what the change since `origin/main` is responsible for, and on every finding in the folders of `.golangci-full.txt` ([Go lint](#go-lint)). Part of lint |
 | `dev private-details` | Fail on private details in the tracked and new files, as this repository is public: home paths with a real user name (`/home/me` and a few other sample names are fine), and the values of `NUCLEUS_DOMAIN`, the host in `NUCLEUS_SSH`, the key file's name and `NUCLEUS_BACKUP_DIR` when they are set locally (see below). It prints the file, line and kind, never the text. CI has no production values, so only a local run catches those. Part of lint; `dev check` and `dev ship` also run it when lint isn't among the gates to run |
 | `dev skill-page nucleus-<skill>` | Print a complete Markdown HTML block for a step-by-step KB page from the skill and role files. Replace the existing block with stdout, then update the Links table. The run page also embeds the fix workflow. |
 | `dev whoami --agent claude\|codex` | The agent's attribution line (`Claude:<machine>`) and claim text |

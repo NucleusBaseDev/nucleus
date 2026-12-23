@@ -85,6 +85,11 @@ committed settings and template.
   only with the owner's consent, and say so in the issue's Outcome. Report
   results exactly as they are. Concurrent runs need separate worktrees to isolate
   test data and results.
+- **Go lint**: new and changed Go code must pass the rules in `.golangci.yml`
+  (README, "Go lint"). When a rule looks wrong for a piece of code, ask the
+  owner once and record the answer with its reason: in the code
+  (`//nolint:<rule> // <reason>`), or in `.golangci.yml` when it holds
+  everywhere. Check both before asking, and never add an exception unasked.
 - **Git**: ship to `main` with `dev ship` from the main checkout when working
   alone. When `dev parallel` reports other agents, start with
   `dev worktree new <branch>`, ship with `dev ship --pr`, merge with

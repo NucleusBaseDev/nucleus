@@ -36,6 +36,7 @@ commands:
   changes        say which gates the commits since --base need (docs, devtool or all) and, with --reuse, whether the pull request's run tested this code; for CI
   sync-skills    copy .agents/skills/nucleus-* and write .agents/agents roles to the agents' folders, turn off skills not in .agents/skills-on.txt (--check)
   private-details  fail on personal home paths and local production values in the repository's files
+  go-lint        run golangci-lint and fail on what the change since origin/main is responsible for (every finding in the folders of .golangci-full.txt)
   skill-page     render a nucleus-* skill and its role models as a KB HTML block
   whoami         print this agent's attribution line and claim text (--agent)
 
@@ -78,6 +79,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		"sync-skills":     cmdSyncSkills,
 		"skill-page":      cmdSkillPage,
 		"private-details": cmdPrivateDetails,
+		"go-lint":         cmdGoLint,
 		"changes":         cmdChanges,
 		"whoami":          cmdWhoami,
 	}

@@ -1,0 +1,61 @@
+# Go lint rules. `dev go-lint` runs them (in make lint, dev check and CI) and
+# reports only new or changed code, except in the folders that
+# .golangci-full.txt lists. The linter's version is in tools/dev/golint.go.
+#
+# When a rule looks wrong for a piece of code, ask the owner once and record
+# the answer, with the reason: here when it holds everywhere, else in the code
+# as `//nolint:<rule> // <reason>`.
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - errorlint
+    - funlen
+    - gocyclo
+    - govet
+    - nolintlint
+    - rowserrcheck
+    - sqlclosecheck
+    - staticcheck
+  settings:
+    errcheck:
+      # Owner, 2026-12-23: a failed print has nobody to report to.
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+    funlen:
+      lines: 100
+      statements: -1 # lines and complexity are the only limits
+    gocyclo:
+      min-complexity: 20
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    staticcheck:
+      checks:
+        - all
+        # golangci-lint's own defaults: naming and comment style.
+        - -ST1000
+        - -ST1003
+        - -ST1016
+        - -ST1020
+        - -ST1021
+        - -ST1022
+        # Owner, 2026-12-23: optional rewrites an editor offers, not defects.
+        - -QF*
+  exclusions:
+    rules:
+      # Owner, 2026-12-23: a deferred cleanup has nowhere to send its error. A
+      # Close that isn't deferred is checked: on a written file it can be the
+      # only sign of lost data.
+      - linters: [errcheck]
+        source: '^\s*defer .*\b(Close|CloseHandle|Rollback|Remove|RemoveAll)\('
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  # A function's length and complexity are both reported on its first line.
+  uniq-by-line: false

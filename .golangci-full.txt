@@ -1,0 +1,3 @@
+# Folders where every Go lint finding fails, not only those in new or changed
+# code: one path from the repository root per line, with the folders below it.
+# Add a module here in the commit that finishes its refactor.

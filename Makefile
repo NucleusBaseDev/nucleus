@@ -38,6 +38,7 @@ test: web/node_modules/.package-lock.json
 lint: web/node_modules/.package-lock.json
 	$(GO) mod tidy -diff
 	$(GO) vet ./...
+	$(GO) run ./tools/dev go-lint
 	@out=$$(gofmt -l cmd internal tools); if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
 	$(GO) run ./tools/dev sync-skills --check
 	$(GO) run ./tools/dev private-details
