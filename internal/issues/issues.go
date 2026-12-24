@@ -136,6 +136,9 @@ type Issue struct {
 	LabelIDs []string `json:"labelIds"`
 	// DueDate is a calendar date, YYYY-MM-DD, "" when none.
 	DueDate string `json:"dueDate"`
+	// Rank is the issue's place in the project's order by hand, compared as
+	// text (AD-12, issues.Reorder).
+	Rank string `json:"rank"`
 	// ParentID is the issue's parent, another issue of its project; "" for
 	// a top-level issue (FR-42).
 	ParentID string `json:"parentId"`
@@ -347,6 +350,8 @@ type Store interface {
 	Usernames(ctx context.Context, ids []string) (map[string]string, error)
 	// IssueByID reads one live issue without its description.
 	IssueByID(ctx context.Context, orgID, issueID string) (Issue, bool, error)
+	// IssueSummaries reads the live issues among ids, by id.
+	IssueSummaries(ctx context.Context, orgID string, ids []string) ([]IssueSummary, error)
 	// SubIssues lists the issue's live sub-issues by number.
 	SubIssues(ctx context.Context, orgID, issueID string) ([]Issue, error)
 	// AttributeDefs lists every custom attribute definition of the org, in

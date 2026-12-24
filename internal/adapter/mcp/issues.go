@@ -691,6 +691,25 @@ func (a *adapter) unlinkIssues(ctx context.Context, c call, in issuesLinkArgs) (
 	return out, nil
 }
 
+// addOrderTools adds the project's order by hand (issues.Reorder).
+func (a *adapter) addOrderTools(s *sdk.Server) {
+	orgID := required(text("orgId", "organization id, from org_list"))
+	key := required(text("key", "issue key, such as BLD-3"))
+	add(s, "issue_reorder", "Move an issue in its project's order", "Place an issue in its project's order by hand, the one "+
+		"issue_list gives with sort manual and everyone in the project shares: directly after one issue, directly before "+
+		"another, or between the two. New issues go on top. The last write wins.", changes,
+		[]param{orgID, key, text("after", "key of the issue to place it directly after"),
+			text("before", "key of the issue to place it directly before")},
+		func(ctx context.Context, c call, in struct {
+			OrgID  string `json:"orgId"`
+			Key    string `json:"key"`
+			After  string `json:"after"`
+			Before string `json:"before"`
+		}) (any, error) {
+			return a.issueCommand(ctx, c, issues.CmdReorder, keyArgs{in.OrgID, in.Key}, map[string]any{"after": in.After, "before": in.Before})
+		})
+}
+
 func (a *adapter) addIssueTools(s *sdk.Server) {
 	orgID := required(text("orgId", "organization id, from org_list"))
 	projectID := required(text("projectId", "project id, from org_list"))
@@ -748,7 +767,7 @@ func (a *adapter) addIssueTools(s *sdk.Server) {
 			filter("label", "label names or ids, or none for issues without a label"),
 			filter("due", "due dates: overdue, today, week (the next 7 days), none or any"),
 			text("text", "text the title contains, case ignored"),
-			enum("sort", "number (default), title, status, type, priority, assignee, due, created or updated", issues.SortFields),
+			enum("sort", "number (default), title, status, type, priority, assignee, due, created, updated or manual (the order people give the issues by hand, first to last)", issues.SortFields),
 			enum("dir", "asc or desc; by default newest first for number, created and updated, urgent first for priority, else ascending", []string{"asc", "desc"}),
 			enum("group", "count the filtered issues per status, type, assignee, priority or label", issues.GroupFields),
 			text("today", "your local date, YYYY-MM-DD, for the due filters; by default today in UTC")},

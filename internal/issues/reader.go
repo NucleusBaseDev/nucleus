@@ -109,6 +109,9 @@ type IssueList struct {
 	// Attributes are the custom attributes that apply to the project.
 	Attributes []AttributeDef `json:"attributes"`
 	Issues     []Issue        `json:"issues"`
+	// Parents are the live parents of this page's sub-issues that aren't on
+	// the page themselves, so a row can name its parent wherever that is.
+	Parents    []IssueSummary `json:"parents,omitempty"`
 	Groups     []GroupCount   `json:"groups,omitempty"`
 	NextCursor string         `json:"nextCursor,omitempty"`
 	// cursors[k] continues the list after Issues[k].
@@ -178,7 +181,31 @@ func (r *Reader) Issues(ctx context.Context, a access.Actor, orgID, projectID st
 	if err := r.nameAssignees(ctx, out.Members, out.Issues); err != nil {
 		return IssueList{}, false, err
 	}
+	if out.Parents, err = r.parentsElsewhere(ctx, orgID, out.Issues); err != nil {
+		return IssueList{}, false, err
+	}
 	return out, true, nil
+}
+
+// parentsElsewhere summarizes the parents of the issues that are not among
+// the issues themselves. A parent is in the same project: readable when its
+// sub-issue is.
+func (r *Reader) parentsElsewhere(ctx context.Context, orgID string, is []Issue) ([]IssueSummary, error) {
+	seen := make(map[string]bool, len(is))
+	for _, i := range is {
+		seen[i.ID] = true
+	}
+	var ids []string
+	for _, i := range is {
+		if i.ParentID != "" && !seen[i.ParentID] {
+			seen[i.ParentID] = true
+			ids = append(ids, i.ParentID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	return r.store.IssueSummaries(ctx, orgID, ids)
 }
 
 // nameAssignees fills AssigneeName from the members, and for assignees who

@@ -68,7 +68,8 @@ export type ListMode = 'list' | 'board'
 const modeKey = (orgId: string, projectId: string) => `nucleus.issues.mode.${orgId}.${projectId}`
 const viewMemoryKey = (orgId: string, projectId: string) => `nucleus.issues.view.${orgId}.${projectId}`
 
-function read(key: string): string | null {
+/** A choice this browser remembers, if it can. */
+export function readChoice(key: string): string | null {
   try {
     return window.localStorage.getItem(key)
   } catch {
@@ -76,7 +77,8 @@ function read(key: string): string | null {
   }
 }
 
-function write(key: string, value: string | null) {
+/** Remembers a choice in this browser, or forgets it (null). */
+export function writeChoice(key: string, value: string | null) {
   try {
     if (value === null) window.localStorage.removeItem(key)
     else window.localStorage.setItem(key, value)
@@ -91,7 +93,7 @@ export function useGroupFolds(userId: string, projectId: string, mode: ListMode,
   const key = `nucleus.issues.folds.${userId}.${projectId}`
   const [choices, setChoices] = useState<Record<string, boolean>>(() => {
     try {
-      const saved = JSON.parse(read(key) ?? '{}')
+      const saved = JSON.parse(readChoice(key) ?? '{}')
       return saved && typeof saved === 'object' ? saved : {}
     } catch {
       return {}
@@ -106,26 +108,26 @@ export function useGroupFolds(userId: string, projectId: string, mode: ListMode,
     const next = { ...choices }
     for (const group of groups) next[id(group.value)] = fold
     setChoices(next)
-    write(key, JSON.stringify(next))
+    writeChoice(key, JSON.stringify(next))
   }, [choices, id, key])
   return { folded, setFolded }
 }
 
 const lastProjectKey = (orgId: string, workspaceId: string) => `nucleus.issues.last-project.${orgId}.${workspaceId}`
-export const lastProject = (orgId: string, workspaceId: string) => read(lastProjectKey(orgId, workspaceId))
-export const rememberProject = (orgId: string, workspaceId: string, projectId: string) => write(lastProjectKey(orgId, workspaceId), projectId)
+export const lastProject = (orgId: string, workspaceId: string) => readChoice(lastProjectKey(orgId, workspaceId))
+export const rememberProject = (orgId: string, workspaceId: string, projectId: string) => writeChoice(lastProjectKey(orgId, workspaceId), projectId)
 
 export function listMode(orgId: string, projectId: string): ListMode {
-  return read(modeKey(orgId, projectId)) === 'board' ? 'board' : 'list'
+  return readChoice(modeKey(orgId, projectId)) === 'board' ? 'board' : 'list'
 }
 
 export function rememberListMode(orgId: string, projectId: string, mode: ListMode) {
-  write(modeKey(orgId, projectId), mode)
+  writeChoice(modeKey(orgId, projectId), mode)
 }
 
 /** The filters, sort and grouping last used on the project, as search params (none: the default view). */
 export function rememberedView(orgId: string, projectId: string): ViewSearch {
-  const raw = read(viewMemoryKey(orgId, projectId))
+  const raw = readChoice(viewMemoryKey(orgId, projectId))
   if (!raw) return {}
   try {
     return validateViewSearch(JSON.parse(raw) as Record<string, unknown>)
@@ -135,7 +137,7 @@ export function rememberedView(orgId: string, projectId: string): ViewSearch {
 }
 
 export function rememberView(orgId: string, projectId: string, search: ViewSearch) {
-  write(viewMemoryKey(orgId, projectId), Object.keys(search).length ? JSON.stringify(search) : null)
+  writeChoice(viewMemoryKey(orgId, projectId), Object.keys(search).length ? JSON.stringify(search) : null)
 }
 
 declare module '@tanstack/react-router' {

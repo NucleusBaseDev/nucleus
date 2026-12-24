@@ -34,7 +34,7 @@ func checkTools(t *testing.T, tools []*sdk.Tool) {
 	write := []string{"kb_create_folder", "kb_create_page", "kb_update_page", "kb_rename_folder", "kb_rename_page",
 		"kb_move_folder", "kb_move_page", "kb_set_folder_purpose", "kb_set_template", "kb_set_ai_tag", "kb_link_page", "kb_update_section",
 		"issue_update_section", "issue_check_criterion", "issue_create",
-		"issue_create_many", "issue_set_title", "issue_set_status", "issue_set_type", "issue_set_priority", "issue_set_assignee", "issue_change_labels", "issue_set_due_date",
+		"issue_create_many", "issue_set_title", "issue_set_status", "issue_set_type", "issue_set_priority", "issue_set_assignee", "issue_change_labels", "issue_set_due_date", "issue_reorder",
 		"issue_set_parent", "issue_link", "issue_unlink", "issue_update_description", "issue_link_page",
 		"issue_unlink_page", "kb_trash_page", "kb_trash_folder", "issue_trash", "settings_set", "settings_clear", "settings_lock",
 		"project_status_create", "project_status_rename", "project_status_reorder", "project_status_delete",
@@ -1796,5 +1796,29 @@ func TestMCPCommentsAndCustomAttributes(t *testing.T) {
 	}
 	if got := s.ok("issue_get", args{"key": other}); fmt.Sprint(got.obj("custom")) != "map[]" {
 		t.Fatalf("other after delete = %+v", got.obj("custom"))
+	}
+}
+
+// An agent places an issue by key and reads the order back.
+func TestIssueReorderTool(t *testing.T) {
+	s := newSpace(t)
+	s.ok("issue_create_many", args{"projectId": s.project, "issues": []args{{"title": "a"}, {"title": "b"}, {"title": "c"}}})
+	order := func(want string) {
+		t.Helper()
+		var keys []string
+		for _, i := range s.ok("issue_list", args{"projectId": s.project, "sort": "manual"}).list("issues") {
+			keys = append(keys, i.str("key"))
+		}
+		if got := strings.Join(keys, " "); got != want {
+			t.Fatalf("order = %s, want %s", got, want)
+		}
+	}
+	order("BLD-3 BLD-2 BLD-1")
+	s.ok("issue_reorder", args{"key": "BLD-3", "after": "BLD-1"})
+	order("BLD-2 BLD-1 BLD-3")
+	s.ok("issue_reorder", args{"key": "BLD-3", "after": "BLD-2", "before": "BLD-1"})
+	order("BLD-2 BLD-3 BLD-1")
+	if e := s.refused(pipeline.CodeValidation, "issue_reorder", args{"key": "BLD-3"}); e.Details["reason"] != "place" {
+		t.Errorf("no place = %+v", e.Details)
 	}
 }

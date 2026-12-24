@@ -103,6 +103,7 @@ var API = Config{
 		{"issues.AttributeList", "AttributeListJSON"},
 		{"issues.Issue", "IssueJSON"},
 		{"issues.IssueWritten", "IssueWrittenJSON"},
+		{"issues.IssueReordered", "IssueReorderedJSON"},
 		{"issues.IssueDetail", "IssueDetailJSON"},
 		{"issues.GroupCount", "GroupCountJSON"},
 		{"issues.IssueList", "IssueListJSON"},

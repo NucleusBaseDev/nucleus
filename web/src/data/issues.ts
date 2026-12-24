@@ -7,7 +7,7 @@
 
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
 import type { Doc } from '../editor/schema/model'
-import type { ItemTrashed, ProjectWrittenJSON } from './api.gen'
+import type { IssueReorderedJSON, ItemTrashed, ProjectWrittenJSON } from './api.gen'
 import {
   ApiError,
   command,
@@ -29,8 +29,9 @@ import {
 } from './client'
 import type { HistoryData } from './history'
 import { LIMIT_COPY, MAX_NAME_LENGTH, nameLength, trimName } from './names'
-import type { Outbox } from './outbox'
+import type { Outbox, OutboxEntry } from './outbox'
 import { boundedStorage, type CommandQueue } from './queue'
+import { rankAbove, rankBetween } from './rank'
 import { DEFAULT_VIEW, localDate, orderStatuses, orderTypes, viewKey, viewParams, type ListView } from './issueView'
 
 export { CATEGORY_ORDER, orderStatuses, orderTypes } from './issueView'
@@ -38,12 +39,12 @@ export { CATEGORY_ORDER, orderStatuses, orderTypes } from './issueView'
 // ---- rows and keys ----------------------------------------------------------
 
 /** The issue fields a field command changes. */
-export type IssueField = 'status' | 'type' | 'priority' | 'title' | 'assignee' | 'labels' | 'dueDate' | 'parent' | 'custom'
+export type IssueField = 'status' | 'type' | 'priority' | 'title' | 'assignee' | 'labels' | 'dueDate' | 'parent' | 'custom' | 'rank'
 
 type RowState = { pending?: boolean; failed?: string; commandId?: string }
 
 /** Fields a row this tab created does not have until the server answers. */
-type Unset = 'createdBy' | 'createdAt' | 'statusChangedAt' | 'doneAt' | 'assigneeId' | 'labelIds' | 'dueDate' | 'parentId' | 'custom'
+type Unset = 'createdBy' | 'createdAt' | 'statusChangedAt' | 'doneAt' | 'assigneeId' | 'labelIds' | 'dueDate' | 'parentId' | 'custom' | 'rank'
 /** An issue row. A create the server has not confirmed has no key yet (number 0). */
 export type IssueRow = Omit<IssueJSON, Unset | 'key'> & Partial<Pick<IssueJSON, Unset>> & { key: string | null } & RowState
 
@@ -140,6 +141,7 @@ export function issuesErrorCopy(err: { code: string; details?: Record<string, un
       if (reason === 'sub_issues') return 'This issue has sub-issues: choose what happens to them.'
       if (reason === 'attribute_value') return attributeValueCopy(err.details?.type)
       if (reason === 'attribute') return 'That attribute no longer applies here.'
+      if (reason === 'place') return 'That place isn’t there any more. Try again.'
       if (reason === 'prefix_invalid') return 'Use 2–10 letters A–Z and digits, starting with a letter.'
       if (typeof reason === 'string' && reason.startsWith('title_')) return 'Titles need 1–50 characters.'
       if (typeof reason === 'string' && reason.startsWith('name_')) return 'Names need 1–200 characters.'
@@ -147,6 +149,7 @@ export function issuesErrorCopy(err: { code: string; details?: Record<string, un
       return 'That change isn’t valid.'
     case 'not_found':
       if (reason === 'parent') return 'That parent issue isn’t there any more.'
+      if (reason === 'place') return 'That place isn’t there any more. Try again.'
       return 'Not found or no access.'
     case 'forbidden':
       if (reason === 'sub_issues') return 'Some sub-issues were created by someone else: only an admin can trash them with it.'
@@ -186,6 +189,9 @@ export type StaleDescription = { latest: Doc; latestRevision: number; local: Doc
 /** Conflicts of issue descriptions share the outbox's conflict store under this prefix. */
 export const ISSUE_CONFLICT = 'issue:'
 
+/** Where an issue goes in the project's order by hand: below `after`, above `before`, or between the two (ids). */
+export type Neighbours = { after?: string; before?: string }
+
 type CreateProjectP = { orgId: string; projectId: string; workspaceId: string; name: string; keyPrefix: string }
 type CreateIssueP = { orgId: string; issueId: string; projectId: string; title: string; parent?: string; today?: boolean }
 type SetStatusP = { orgId: string; issueId: string; statusId: string }
@@ -196,6 +202,7 @@ type SetAssigneeP = { orgId: string; issueId: string; assigneeId: string }
 type ChangeLabelsP = { orgId: string; issueId: string; add: string[]; remove: string[] }
 type SetDueDateP = { orgId: string; issueId: string; dueDate: string }
 type SetParentP = { orgId: string; issueId: string; parentId: string }
+type ReorderP = { orgId: string; issueId: string } & Neighbours
 type SetAttributeP = { orgId: string; issueId: string; attribute: string; value: string | number | null }
 type DescriptionP = { orgId: string; issueId: string; content: Doc }
 
@@ -208,6 +215,8 @@ export class IssuesData {
   private acked = new Map<string, number>()
   private stale = new Map<string, StaleDescription>()
   private liveReads = new Set<string>()
+  /** Keys of parents the server named, by issue id; a key never changes. */
+  private parentKeys = new Map<string, string>()
   private editorSnapshots = new Map<string, () => Doc | undefined>()
   private saveErrors = new Map<string, string>()
   private savedAt = new Map<string, number>()
@@ -292,6 +301,7 @@ export class IssuesData {
     this.userId = undefined
     this.session++
     this.liveReads.clear()
+    this.parentKeys.clear()
     this.editorSnapshots.clear()
     this.acked.clear()
     this.stale.clear()
@@ -308,6 +318,15 @@ export class IssuesData {
 
   issue(orgId: string, id: string) {
     return this.qc.getQueryData<IssueRow>(issuesKeys.issueRow(orgId, id))
+  }
+  /** The key of an issue's parent, cached as a row or only named by a list; undefined when there is none, or none is known. */
+  parentKey(orgId: string, issue: IssueRow): string | undefined {
+    if (!issue.parentId) return undefined
+    return this.issue(orgId, issue.parentId)?.key ?? this.parentKeys.get(issue.parentId)
+  }
+  /** Parents the server names beside its rows, which may not be cached themselves. */
+  private noteParents(parents: IssueBriefJSON[] | undefined) {
+    for (const p of parents ?? []) this.parentKeys.set(p.id, p.key)
   }
   project(orgId: string, id: string) {
     return this.qc.getQueryData<ProjectRow>(issuesKeys.project(orgId, id))
@@ -449,6 +468,7 @@ export class IssuesData {
         do {
           const page = await getIssues(orgId, projectId, nextCursor, signal, params)
           project = { ...page.project, statuses: page.statuses, types: page.types, labels: page.labels, members: page.members, attributes: page.attributes }
+          this.noteParents(page.parents)
           for (const i of page.issues) { refreshed.push(i); ids.push(i.id); remaining.delete(i.id) }
           nextCursor = page.nextCursor
           groups = page.groups ?? groups
@@ -489,6 +509,7 @@ export class IssuesData {
         do {
           const page = await getIssues(orgId, projectId, nextCursor, signal, params)
           this.setProject(orgId, { ...page.project, statuses: page.statuses, types: page.types, labels: page.labels, members: page.members, attributes: page.attributes })
+          this.noteParents(page.parents)
           for (const i of page.issues) { this.setIssue(orgId, { ...i }); ids.push(i.id) }
           nextCursor = page.nextCursor
           groups = page.groups ?? groups
@@ -527,6 +548,7 @@ export class IssuesData {
       const current = this.qc.getQueryData<IdList>(key)
       if (!current || current.nextCursor !== cursor) return
       this.setProject(orgId, { ...page.project, statuses: page.statuses, types: page.types, labels: page.labels, members: page.members, attributes: page.attributes })
+      this.noteParents(page.parents)
       for (const i of page.issues) this.setIssue(orgId, { ...i })
       this.qc.setQueryData<IdList>(key, { ...current, ids: [...new Set([...current.ids, ...page.issues.map((i) => i.id)])], nextCursor: page.nextCursor, pagesLoaded: (current.pagesLoaded ?? 1) + 1, loadingMore: false, groups: page.groups ?? current.groups })
       this.reapplyOrg(orgId)
@@ -549,6 +571,7 @@ export class IssuesData {
         await Promise.race([this.queue.loaded, new Promise((r) => setTimeout(r, 3000))])
         const v = await getIssueByKey(orgId, key, signal)
         const { description, ...row } = v.issue
+        if (v.parent) this.noteParents([v.parent])
         const live = this.liveReads.delete(row.id)
         this.setProject(orgId, { ...v.project, statuses: v.statuses, types: v.types, labels: v.labels, members: v.members, attributes: v.attributes })
         this.setIssue(orgId, { ...row })
@@ -870,6 +893,49 @@ export class IssuesData {
     this.queue.enqueue({ orgId, name: 'issues.SetDueDate', target: issueId, payload: { orgId, issueId, dueDate } satisfies SetDueDateP })
   }
 
+  /**
+   * Moves the issue within its project's order by hand (AD-12), next to issues the server knows. The
+   * server picks the place from its own order, so a project's moves go one at a time, as they were made.
+   * With `afterLast`, a refusal of the issue's last queued change drops this move too.
+   */
+  reorder(orgId: string, issueId: string, place: Neighbours, afterLast = false) {
+    const follows = afterLast ? this.queue.entries().findLast((e) => e.target === issueId)?.commandId : undefined
+    this.queue.enqueue({
+      orgId,
+      name: 'issues.Reorder',
+      target: issueId,
+      lane: `reorder:${this.issue(orgId, issueId)?.projectId ?? ''}`,
+      payload: { orgId, issueId, ...place } satisfies ReorderP,
+      ...(follows ? { meta: { follows } } : {}),
+    })
+  }
+
+  /** Takes back the moves that only made sense with the refused change `e`. */
+  private dropFollowing(e: OutboxEntry) {
+    for (const move of this.queue.drop((x) => x.name === 'issues.Reorder' && x.meta?.follows === e.commandId)) {
+      this.patchIssue(move.orgId, move.target, (move.prev ?? {}) as Partial<IssueRow>)
+      for (const x of this.queue.entries()) if (x.name === move.name && x.target === move.target) this.queue.update(x, { prev: move.prev })
+      this.staleOrder(move.orgId, move.target)
+    }
+  }
+
+  /** Has the lists of the issue's project read again. */
+  private staleOrder(orgId: string, issueId: string) {
+    const projectId = this.issue(orgId, issueId)?.projectId
+    if (projectId) void this.qc.invalidateQueries({ queryKey: ['issues', orgId, 'issueList', projectId] })
+  }
+
+  /** The first rank among the project's cached issues ('' when there is none). */
+  private topRank(orgId: string, projectId: string): string {
+    const lists = this.qc.getQueriesData<IdList>({ queryKey: ['issues', orgId, 'issueList', projectId] })
+    let top = ''
+    for (const id of new Set(lists.flatMap(([, l]) => l?.ids ?? []))) {
+      const rank = this.issue(orgId, id)?.rank
+      if (rank && (!top || rank < top)) top = rank
+    }
+    return top
+  }
+
   /** Sets a custom attribute's value (by attribute id); null or '' clears it. */
   setAttribute(orgId: string, issueId: string, attribute: string, value: string | number | null) {
     this.queue.enqueue({ orgId, name: 'issues.SetAttribute', target: issueId, payload: { orgId, issueId, attribute, value } satisfies SetAttributeP })
@@ -953,6 +1019,8 @@ export class IssuesData {
             statusId: status,
             typeId: type,
             priority: 'none',
+            // New issues go on top; the server's answer brings the stored rank.
+            rank: rankAbove(this.topRank(p.orgId, p.projectId)),
             parentId: p.parent ?? '',
             ...(p.today ? { assigneeId: e.userId, dueDate: e.meta?.todayDate } : {}),
             revision: 0,
@@ -1005,9 +1073,11 @@ export class IssuesData {
           return prev
         },
         acked: (e, res) => {
-          const i = res as IssueJSON
+          const { respread, ...i } = res as IssueReorderedJSON
           const cur = this.issue(e.orgId, i.id)
-          this.setIssue(e.orgId, { ...cur, ...i, pending: false, failed: undefined })
+          // Every rank of the project is new: this one compares with the others once the lists are read again.
+          this.setIssue(e.orgId, { ...cur, ...i, ...(respread && cur ? { rank: cur.rank } : {}), pending: false, failed: undefined })
+          if (respread) void this.qc.invalidateQueries({ queryKey: ['issues', e.orgId, 'issueList', i.projectId] })
           this.reapplyFor(i.id)
           void this.qc.invalidateQueries({ queryKey: ['today', e.orgId] })
         },
@@ -1017,6 +1087,9 @@ export class IssuesData {
             this.patchIssue(p.orgId, p.issueId, e.prev as Partial<IssueRow>)
             for (const x of q.entries()) if (x.name === e.name && x.target === e.target) q.update(x, { prev: e.prev })
           }
+          this.dropFollowing(e)
+          // The rank put back may be older than the lists: someone may have moved issues since.
+          if (f === 'rank') this.staleOrder(p.orgId, p.issueId)
           this.reapplyFor(p.issueId)
           const row = this.issue(p.orgId, p.issueId)
           // A custom attribute's refusal names the attribute, so it shows under that field.
@@ -1087,6 +1160,12 @@ export class IssuesData {
         else custom[name] = p.value
         return { custom }
       },
+    )
+    field<ReorderP>(
+      'issues.Reorder',
+      'rank',
+      (r) => ({ rank: r.rank }),
+      (p, r) => ({ rank: rankBetween(p.after && this.issue(p.orgId, p.after)?.rank, p.before && this.issue(p.orgId, p.before)?.rank) ?? r.rank }),
     )
     field<SetTitleP>(
       'issues.SetTitle',

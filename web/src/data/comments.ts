@@ -150,7 +150,7 @@ export function eventText(e: TimelineEntryJSON): string {
   if (e.command?.startsWith('links.')) return e.command.includes('Unlink') ? 'removed a link' : 'added a link'
   const names: Record<string, string> = {
     title: 'title', status: 'status', type: 'type', priority: 'priority', assignee: 'assignee', labels: 'labels',
-    dueDate: 'due date', parent: 'parent', description: 'description', links: 'links',
+    dueDate: 'due date', parent: 'parent', description: 'description', links: 'links', rank: 'place',
   }
   const fields = (e.changedFields ?? []).map((f) => (f.startsWith('custom:') ? f.slice(7) : (names[f] ?? f)))
   if (!fields.length) return 'updated the issue'

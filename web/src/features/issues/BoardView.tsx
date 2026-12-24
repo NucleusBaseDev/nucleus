@@ -1,18 +1,19 @@
 import { Link } from '@tanstack/react-router'
-import { DropdownMenu } from 'radix-ui'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { PRIORITY_NAME } from '../../data/client'
 import type { IssueRow, ProjectRow } from '../../data/issues'
 import { useIssues } from '../../data/issuesHooks'
 import type { GroupField, ListGroup, ViewSearch } from '../../data/issueView'
-import { CheckIcon, FoldColumnIcon, MoreIcon } from '../../ui/icons'
+import { announce } from '../../ui/announce'
+import { FoldColumnIcon } from '../../ui/icons'
 import { PriorityIcon } from '../../ui/PriorityIcon'
 import { useIsPhone } from '../../ui/useIsPhone'
 import { useKbContext } from '../../data/kbContext'
 import { assigneeName, issueLabels, overdue } from './attributes'
+import { CardMenu, type CardOrder } from './CardMenu'
 import { GroupMark } from './GroupMark'
 import { Avatar, DueText, LabelChip } from './IssueAtoms'
-import { moveIssue } from './move'
+import { moveIssue, placeIssue } from './move'
 import { saveListScroll, setReturnFocus } from './route'
 import './board.css'
 
@@ -26,7 +27,9 @@ const HOLD_MS = 300
 const DRAG_START_PX = 6
 
 type Drag = { id: string; from: string; x: number; y: number; started: boolean; touch: boolean; held: boolean; el: HTMLElement; ghost?: HTMLElement }
+/** Where a dragged card would land: the place among the column's other cards, NO_PLACE over a tab or a folded column. */
 type Over = { column: string; index: number }
+const NO_PLACE = -1
 
 /**
  * The board (`mockups/key-board.html` §1–3; DESIGN Board & list): one column
@@ -34,15 +37,18 @@ type Over = { column: string; index: number }
  * stay as drop targets. Cards open the issue. Dragging a card (mouse, pen or
  * touch) to another column, or its "⋯" menu → Move to… (button, Shift+F10,
  * long-press), writes the grouped attribute; a refusal snaps the card back
- * with the reason on it. Phone: status tabs and one column at a time, the
+ * with the reason on it. Sorted by Manual, a card also drops between others,
+ * and the menu moves it up and down. Phone: status tabs and one column at a time, the
  * next peeking, with page dots. Read-only: no drag and no menu.
  */
-export function BoardView({ project, groups, folded, onToggle, field, canEdit, countOf, errors, onMoved, listView }: {
+export function BoardView({ project, groups, folded, onToggle, field, manual, canEdit, countOf, errors, onMoved, listView }: {
   project: ProjectRow
   groups: ListGroup[]
   folded: (group: ListGroup) => boolean
   onToggle: (group: ListGroup) => void
   field: GroupField
+  /** Sorted by the order people give the cards by hand: a drop writes the place. */
+  manual: boolean
   canEdit: boolean
   /** The column's count over the whole filtered list ("" while only loaded rows are known). */
   countOf: (g: ListGroup) => string
@@ -66,14 +72,40 @@ export function BoardView({ project, groups, folded, onToggle, field, canEdit, c
   const drag = useRef<Drag | null>(null)
   const suppressClick = useRef(false)
   const pressTimer = useRef<number | undefined>(undefined)
-  const movable = canEdit && field !== 'none'
+  const movable = canEdit && (field !== 'none' || manual)
 
-  const move = (issueId: string, from: string, to: string) => {
+  const recent = (r: IssueRow) => !r.doneAt || now - Date.parse(r.doneAt) <= DONE_DAYS * DAY_MS
+  const isDoneColumn = (g: ListGroup) => field === 'status' && g.status?.category === 'done'
+  const doneLimit = (g: ListGroup) => isDoneColumn(g) && !showAllDone
+  const cardsOf = (g: ListGroup) => (doneLimit(g) ? g.issues.filter(recent) : g.issues)
+
+  const move = (issueId: string, from: string, to: string, index = NO_PLACE) => {
     const issue = issues.issue(orgId, issueId)
     const target = groups.find((g) => g.value === to)
     if (!issue || !target) return
-    if (moveIssue(issues, orgId, issue, project, field, from, target)) onMoved(issueId)
+    if (from === to) {
+      reorder(issue, target, index)
+      return
+    }
+    if (!moveIssue(issues, orgId, issue, project, field, from, target)) return
+    if (manual && index !== NO_PLACE) placeIssue(issues, orgId, issue, cardsOf(target), index, true)
+    onMoved(issueId)
   }
+
+  /** Moves the card to the place among its column's other cards; how is "up" or "down" from the menu. */
+  const reorder = (issue: IssueRow, column: ListGroup, index: number, how?: 'up' | 'down') => {
+    const cards = cardsOf(column)
+    if (!manual || index === NO_PLACE || cards.findIndex((c) => c.id === issue.id) === index) return
+    if (!placeIssue(issues, orgId, issue, cards, index)) return
+    announce(`Moved ${issue.key} ${how ? `${how} ` : ''}in ${column.name}. Now position ${index + 1}.`)
+    onMoved(issue.id)
+  }
+
+  const orderOf = (issue: IssueRow, column: ListGroup, at: number, count: number): CardOrder => ({
+    manual,
+    up: manual && at > 0 ? () => reorder(issue, column, at - 1, 'up') : undefined,
+    down: manual && at < count - 1 ? () => reorder(issue, column, at + 1, 'down') : undefined,
+  })
 
   // ---- pointer drag -------------------------------------------------------------
   // The window listeners are made once; they reach this render's state through refs.
@@ -121,7 +153,7 @@ export function BoardView({ project, groups, folded, onToggle, field, canEdit, c
       if (d.started) {
         suppressClick.current = true
         window.setTimeout(() => { suppressClick.current = false }, 0)
-        if (drop && target && target.column !== d.from) latest.current.move(d.id, d.from, target.column)
+        if (drop && target) latest.current.move(d.id, d.from, target.column, target.index)
       }
     }
     function onMove(e: PointerEvent) {
@@ -186,6 +218,10 @@ export function BoardView({ project, groups, folded, onToggle, field, canEdit, c
       const hit = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-drop]')
       if (!hit) {
         setOverBoth(null)
+        return
+      }
+      if (!hit.querySelector('.board-cards')) {
+        setOverBoth({ column: hit.dataset.drop ?? '', index: NO_PLACE })
         return
       }
       const cards = [...hit.querySelectorAll<HTMLElement>('.board-card:not([data-dragging])')]
@@ -265,9 +301,6 @@ export function BoardView({ project, groups, folded, onToggle, field, canEdit, c
     setActive(nearest)
   }
 
-  const recent = (r: IssueRow) => !r.doneAt || now - Date.parse(r.doneAt) <= DONE_DAYS * DAY_MS
-  const isDoneColumn = (g: ListGroup) => field === 'status' && g.status?.category === 'done'
-
   return (
     <div className="board" data-testid="board" data-phone={phone ? '' : undefined}>
       {phone && (
@@ -308,10 +341,12 @@ export function BoardView({ project, groups, folded, onToggle, field, canEdit, c
           const isFolded = folded(g)
           const count = countOf(g)
           const summary = count.endsWith(' loaded') ? count : `${count} ${count === '1' ? 'issue' : 'issues'}`
-          const doneLimit = isDoneColumn(g) && !showAllDone
-          const cards = doneLimit ? g.issues.filter(recent) : g.issues
+          const cards = cardsOf(g)
           const hidden = g.issues.length - cards.length
           const isOver = !!dragging && over?.column === g.value
+          // The place counts the other cards; the dragged one stays where it was until the drop.
+          const others = cards.filter((c) => c.id !== dragging)
+          const lineBefore = isOver ? others[over.index]?.id : undefined
           return (
             <section
               key={g.value || 'none'}
@@ -363,9 +398,10 @@ export function BoardView({ project, groups, folded, onToggle, field, canEdit, c
                         groups={groups}
                         field={field}
                         movable={movable}
+                        order={orderOf(i, g, at, cards.length)}
                         dragging={dragging === i.id}
                         lifted={lifted === i.id}
-                        dropBefore={isOver && over?.index === at}
+                        dropBefore={lineBefore === i.id}
                         error={errors[i.id]}
                         menuOpen={menuFor === `${g.value}:${i.id}`}
                         onMenu={(open) => setMenuFor(open ? `${g.value}:${i.id}` : null)}
@@ -382,12 +418,12 @@ export function BoardView({ project, groups, folded, onToggle, field, canEdit, c
                         listView={listView}
                       />
                     ))}
-                    {isOver && over && over.index >= cards.length && <li className="board-drop-line" aria-hidden="true" />}
+                    {isOver && over.index >= others.length && <li className="board-drop-line" aria-hidden="true" />}
                   </ul>
                   {cards.length === 0 && hidden === 0 && <EmptyColumn group={g} />}
                   {isDoneColumn(g) && (hidden > 0 || showAllDone) && (
                     <div className="board-done-foot">
-                      {doneLimit && <small>Done in the last {DONE_DAYS} days</small>}
+                      {doneLimit(g) && <small>Done in the last {DONE_DAYS} days</small>}
                       <button type="button" className="board-done-more" onClick={() => setShowAllDone(!showAllDone)} data-testid="show-all-done">
                         {showAllDone ? `Show the last ${DONE_DAYS} days` : `Show all done · ${countOf(g) || g.issues.length}`}
                       </button>
@@ -419,13 +455,14 @@ function EmptyColumn({ group }: { group: ListGroup }) {
   )
 }
 
-function BoardCard({ issue, project, column, groups, field, movable, dragging, lifted, dropBefore, error, menuOpen, onMenu, onPress, onOpen, onMove, listView }: {
+function BoardCard({ issue, project, column, groups, field, movable, order, dragging, lifted, dropBefore, error, menuOpen, onMenu, onPress, onOpen, onMove, listView }: {
   issue: IssueRow
   project: ProjectRow
   column: ListGroup
   groups: ListGroup[]
   field: GroupField
   movable: boolean
+  order: CardOrder
   dragging: boolean
   lifted: boolean
   dropBefore: boolean
@@ -443,14 +480,14 @@ function BoardCard({ issue, project, column, groups, field, movable, dragging, l
   const labels = issueLabels(issue, project)
   const late = overdue(issue, project)
   const status = project.statuses?.find((s) => s.id === issue.statusId)
-  const parent = issue.parentId ? issues.issue(orgId, issue.parentId) : undefined
+  const parentKey = issues.parentKey(orgId, issue)
   const confirmed = !!issue.key && !issue.pending && !issue.failed
   const key = issue.key ?? `${project.keyPrefix}-…`
   const body = (
     <>
       <span className="board-card-top">
         <span className={issue.key ? 'issue-key' : 'issue-key issue-key-pending'} aria-label={issue.key ? undefined : 'saving'}>{key}</span>
-        {parent?.key && <span className="board-card-parent"><span aria-hidden="true">↳ </span><span className="sr-only">sub-issue of </span>{parent.key}</span>}
+        {parentKey && <span className="board-card-parent"><span aria-hidden="true">↳ </span><span className="sr-only">sub-issue of </span>{parentKey}</span>}
         <span className="board-card-priority">
           {issue.priority !== 'none' && <PriorityIcon priority={issue.priority} label={`Priority: ${PRIORITY_NAME[issue.priority]}`} />}
         </span>
@@ -521,38 +558,17 @@ function BoardCard({ issue, project, column, groups, field, movable, dragging, l
           <span className="board-card-main">{body}</span>
         )}
         {movable && confirmed && (
-          <DropdownMenu.Root open={menuOpen} onOpenChange={onMenu} modal={false}>
-            <DropdownMenu.Trigger className="board-card-more" aria-label={`Actions for ${issue.key}`} aria-keyshortcuts="Shift+F10" data-testid="card-menu-button">
-              <MoreIcon size={15} />
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content
-                className="menu card-menu"
-                align="end"
-                sideOffset={4}
-                collisionPadding={8}
-                sticky="always"
-                data-testid="card-menu"
-                onCloseAutoFocus={(e) => {
-                  e.preventDefault()
-                  document.querySelector<HTMLElement>(`[data-issue-id="${issue.id}"] .board-card-main`)?.focus()
-                }}
-              >
-                <DropdownMenu.Label className="menu-label">Move to…</DropdownMenu.Label>
-                <DropdownMenu.RadioGroup value={column.value} onValueChange={(v) => v !== column.value && onMove(v)}>
-                  {groups.map((g) => (
-                    <DropdownMenu.RadioItem key={g.value || 'none'} value={g.value} className="menu-item picker-item" data-testid="move-to">
-                      <GroupMark group={g} field={field} />
-                      <span>{g.name}</span>
-                      <DropdownMenu.ItemIndicator className="picker-item-check">
-                        <CheckIcon size={14} />
-                      </DropdownMenu.ItemIndicator>
-                    </DropdownMenu.RadioItem>
-                  ))}
-                </DropdownMenu.RadioGroup>
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
+          <CardMenu
+            issueId={issue.id}
+            issueKey={issue.key!}
+            column={column}
+            groups={groups}
+            field={field}
+            order={order}
+            open={menuOpen}
+            onOpen={onMenu}
+            onMove={onMove}
+          />
         )}
         {error && (
           <p className="row-error board-card-error" role="alert" data-testid="card-error">

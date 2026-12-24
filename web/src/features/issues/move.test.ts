@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { IssueRow, IssuesData, ProjectRow } from '../../data/issues'
 import type { ListGroup } from '../../data/issueView'
-import { moveIssue } from './move'
+import { moveIssue, placeIssue } from './move'
 
 vi.mock('../../ui/announce', () => ({ announce: vi.fn() }))
 
@@ -28,5 +28,26 @@ describe('moving a card between columns', () => {
     moveIssue(d, 'o', { ...issue, assigneeId: 'ana' }, project, 'assignee', 'ana', group(''))
     expect(d.setAssignee).toHaveBeenCalledWith('o', 'i1', '')
     expect(moveIssue(d, 'o', issue, project, 'priority', 'none', group('none'))).toBe(false)
+  })
+})
+
+describe('placing a card among the ones shown', () => {
+  const shown = (id: string, more: Partial<IssueRow> = {}) => ({ id, key: id, ...more }) as unknown as IssueRow
+  const saving = shown('new', { key: null, pending: true })
+  it.each([
+    ['between two', [shown('a'), shown('b'), shown('c')], 1, { after: 'a', before: 'b' }],
+    ['first', [shown('a'), shown('b')], 0, { before: 'a' }],
+    ['last', [shown('a'), shown('b')], 2, { after: 'b' }],
+    ['past its own card', [shown('a'), shown('i1'), shown('b')], 2, { after: 'b' }],
+    ['next to a card not saved yet', [saving, shown('a')], 1, { before: 'a' }],
+  ])('%s', (_name, cards, index, place) => {
+    const reorder = vi.fn()
+    expect(placeIssue({ reorder } as unknown as IssuesData, 'o', issue, cards, index)).toBe(true)
+    expect(reorder).toHaveBeenCalledWith('o', 'i1', place, false)
+  })
+  it('writes nothing without a card to go by', () => {
+    const reorder = vi.fn()
+    expect(placeIssue({ reorder } as unknown as IssuesData, 'o', issue, [saving], 1)).toBe(false)
+    expect(reorder).not.toHaveBeenCalled()
   })
 })

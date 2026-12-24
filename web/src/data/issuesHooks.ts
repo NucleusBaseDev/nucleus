@@ -5,6 +5,7 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useSyncExternalStore } from 'react'
 import type { Workspace } from './client'
 import { issuesKeys, type IdList, type IssueDetail, type IssueRow, type IssuesData, type ProjectRow } from './issues'
+import { nestedOrder } from './issueNesting'
 import { arrange, compareIssues, DEFAULT_VIEW, groupValues, localDate, matchesView, sanitizeView, viewKey, viewOrder, type ListView } from './issueView'
 import { kbFor } from './kb'
 import { useRow } from './kbHooks'
@@ -62,7 +63,8 @@ export function useOrgProjects(orgId: string, workspaces: Workspace[]) {
 
 /**
  * A project's issue list in a view (FR-46, FR-47) as cached rows, filtered,
- * sorted and grouped for display, with the flat display order (J/K). The
+ * sorted and grouped for display, with the display order (J/K) of the list,
+ * where sub-issues follow their parent, and of the board, where they don't. The
  * view's server list gives the pages; this tab's creates and changes (rows of
  * the project's plain list) are merged in with the same rules, so they land
  * in place at once. While the server has more pages, rows past the last one
@@ -102,7 +104,7 @@ export function useIssueList(orgId: string, projectId: string | undefined, view:
       }
     }
     const groups = arrange(project, rows, shown, today)
-    return { groups, order: viewOrder(groups) }
+    return { groups, order: nestedOrder(groups), boardOrder: viewOrder(groups) }
   }, [list.data, all.data, project, v, orgId, qc, k, shown])
   // Counts from the server, moved along with the loaded issues that changed since (a move, its snap-back, a live update).
   const counts = useMemo(() => {

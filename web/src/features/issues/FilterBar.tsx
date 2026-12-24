@@ -74,6 +74,7 @@ export function FilterBar({ view, project, mode, onView, onMode, allFolded, onTo
 }) {
   const count = filterCount(view)
   const phone = useIsPhone()
+  const manual = view.sort === 'manual'
   const toggle = (key: FilterKey, value: string) => {
     const on = view[key].includes(value)
     onView({ ...view, [key]: on ? view[key].filter((x) => x !== value) : [...view[key], value] })
@@ -146,9 +147,9 @@ export function FilterBar({ view, project, mode, onView, onMode, allFolded, onTo
         value={view.sort}
         options={SORT_FIELDS.map((f) => ({ value: f, name: SORT_NAME[f] }))}
         onChoose={(f) => onView({ ...view, sort: f as SortField, dir: defaultDir(f as SortField) })}
-        shown={`${SORT_NAME[view.sort]} ${view.dir === 'asc' ? '↑' : '↓'}`}
-        spoken={`Sort: ${SORT_NAME[view.sort]}, ${view.dir === 'asc' ? 'ascending' : 'descending'}`}
-        extra={
+        shown={manual ? SORT_NAME.manual : `${SORT_NAME[view.sort]} ${view.dir === 'asc' ? '↑' : '↓'}`}
+        spoken={manual ? `Sort: ${SORT_NAME.manual}` : `Sort: ${SORT_NAME[view.sort]}, ${view.dir === 'asc' ? 'ascending' : 'descending'}`}
+        extra={!manual && (
           <>
             <DropdownMenu.Separator className="menu-sep" />
             <DropdownMenu.RadioGroup value={view.dir} onValueChange={(d) => onView({ ...view, dir: d as 'asc' | 'desc' })}>
@@ -162,7 +163,7 @@ export function FilterBar({ view, project, mode, onView, onMode, allFolded, onTo
               ))}
             </DropdownMenu.RadioGroup>
           </>
-        }
+        )}
       />
       <ChoiceMenu
         label="Group"

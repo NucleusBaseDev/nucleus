@@ -1,0 +1,146 @@
+/* Sub-issues under their parent (DESIGN Board & list → List). Tokens only. */
+.item {
+  --arrow: 24px;
+  --pad: 8px;
+  --row-mid: calc(var(--spacing-touch-min) / 2);
+  --step: 24px;
+
+  /* Deeper levels stop moving right, so a title keeps its room. */
+  --most: 8;
+
+  padding-left: calc(min(var(--depth), var(--most)) * var(--step));
+  position: relative;
+}
+
+/* One level's line, under the middle of its parent's arrow. */
+.guide {
+  border-left: 1px solid var(--guide);
+  bottom: -1px;
+  left: calc((min(var(--level), var(--most)) - 1) * var(--step) + var(--pad) + var(--arrow) / 2);
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  width: 0;
+}
+
+.guide[data-elbow]:not([data-on]) {
+  bottom: auto;
+  height: var(--row-mid);
+}
+
+.guide[data-elbow]::after {
+  border-top: 1px solid var(--guide);
+  content: '';
+  left: 0;
+  position: absolute;
+  top: calc(var(--row-mid) - 1px);
+  width: calc(var(--step) + var(--pad) - var(--arrow) / 2 - var(--pad) + 2px);
+}
+
+/* No arrow in its place: the line reaches the status. */
+.guide[data-elbow][data-leaf]::after {
+  width: calc(var(--step) + var(--arrow) / 2);
+}
+
+.guide[data-stem] {
+  top: calc(var(--row-mid) + 10px);
+}
+
+.toggle {
+  background: none;
+  border: 0;
+  border-radius: var(--rounded-control);
+  color: var(--state-mark);
+  display: inline-grid;
+  flex: none;
+  height: 28px;
+  margin-right: -4px;
+  padding: 0;
+  place-items: center;
+  position: relative;
+  width: var(--arrow);
+}
+
+button.toggle {
+  cursor: pointer;
+}
+
+button.toggle::after {
+  content: '';
+  inset: -8px 0 -8px -8px;
+  position: absolute;
+}
+
+button.toggle:hover {
+  background: var(--group-header);
+}
+
+.toggle svg {
+  transition: transform 150ms ease-out;
+}
+
+.toggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+.count {
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--rounded-full);
+  color: var(--muted);
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  padding: 0 7px;
+}
+
+.parent {
+  color: var(--faint);
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+}
+
+@media (width < 600px) {
+  .item {
+    --arrow: 22px;
+    --most: 3;
+    --row-mid: 27px;
+    --step: 14px;
+  }
+
+  /* The title takes a line of its own, above the key and the rest: beside
+     them, at the indent, nothing of it would be left. */
+  .stacked :global(.issue-row-line) {
+    min-height: 54px;
+  }
+
+  .stacked :global(.issue-row-main) {
+    column-gap: 10px;
+    flex-wrap: wrap;
+    padding-block: 5px;
+    row-gap: 0;
+  }
+
+  .stacked :global(.issue-title) {
+    flex: 1 0 100%;
+    order: -1;
+  }
+
+  .stacked :global(.issue-key) {
+    min-width: 0;
+  }
+
+  .stacked :global(.issue-priority) {
+    margin-left: auto;
+  }
+
+  .toggle {
+    margin-right: -8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle svg {
+    transition: none;
+  }
+}

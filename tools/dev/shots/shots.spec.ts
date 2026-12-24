@@ -54,7 +54,9 @@ test('design shots', async ({ page, browser, baseURL }) => {
   }
   for (const [index, [title, priority, type]] of seeds.entries()) {
     const issueId = uuidv7()
-    await cmd(page.request, 'issues.CreateIssue', { orgId: org.orgId, issueId, projectId: project.id, title, priority, type })
+    // The third issue is a sub-issue of the first, so the list shows a nested row.
+    const parent = index === 2 ? { parent: `${key}-1` } : {}
+    await cmd(page.request, 'issues.CreateIssue', { orgId: org.orgId, issueId, projectId: project.id, title, priority, type, ...parent })
     if (date && todayUserId && index < 3) {
       const due = new Date(`${date}T00:00:00Z`)
       if (index === 0) due.setUTCDate(due.getUTCDate() - 1)

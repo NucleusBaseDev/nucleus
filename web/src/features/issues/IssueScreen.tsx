@@ -33,7 +33,7 @@ import { useEditorFilesFor } from '../files'
 import { LinkedPages, useEditorLinksFor } from '../links'
 import { ItemMeta } from '../meta'
 import { ProjectTile } from './ProjectTile'
-import { rememberedView, setReturnFocus } from './route'
+import { listMode, rememberedView, setReturnFocus } from './route'
 import { changeStatus, useCelebrating } from './status'
 import { DuePicker } from './DuePicker'
 import { FilterPicker } from './FilterPicker'
@@ -176,8 +176,9 @@ function IssueView({ issue, project, version, server, flash, flashArrow }: { fla
     if (viewList.data?.nextCursor && !viewList.isFetching && !viewList.data.loadingMore && !viewList.data.loadError) void issues.loadMore(orgId, project.id, stepView)
   }, [viewList.data, viewList.isFetching, issues, orgId, project.id, stepView])
 
-  // Only confirmed issues (with a key) are stepped through and counted, in the view's order.
-  const order = (viewModel?.order ?? []).filter((id) => {
+  // Only confirmed issues (with a key) are stepped through and counted, in the view's order: as the list or the board shows them.
+  const shownOrder = listMode(orgId, project.id) === 'board' ? viewModel?.boardOrder : viewModel?.order
+  const order = (shownOrder ?? []).filter((id) => {
     const r = issues.issue(orgId, id)
     return !!r?.key && !r.pending && !r.failed
   })
@@ -499,7 +500,7 @@ type Choose = {
 /** A field as a refusal names it. */
 const FIELD_WORD: Record<IssueField, string> = {
   status: 'status', type: 'type', priority: 'priority', title: 'title', assignee: 'assignee', labels: 'labels', dueDate: 'due date', parent: 'parent',
-  custom: 'attribute',
+  custom: 'attribute', rank: 'place',
 }
 
 /** Priorities as the picker lists them: none first, then highest to lowest. */

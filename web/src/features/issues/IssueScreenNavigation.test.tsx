@@ -70,3 +70,15 @@ it('retries a failed later issue page and enables navigation when it loads', asy
   fireEvent.click(screen.getByRole('button', { name: 'Next issue' }))
   expect(fixture.navigate).toHaveBeenCalledWith({ to: '/o/$orgId/issue/$issueKey', params: { orgId: 'org', issueKey: 'PRJ-2' } })
 })
+
+it('steps in the order of the list, or of the board when the project shows that', () => {
+  fixture.query.data = { ...fixture.query.data, nextCursor: undefined, loadError: '' }
+  Object.assign(fixture.model, { order: ['i1', 'i2'], boardOrder: ['i2', 'i1'] })
+  const view = render(<IssueScreen issueKey="PRJ-1" />)
+  expect(screen.getByRole('button', { name: 'Next issue' }).hasAttribute('aria-disabled')).toBe(false)
+  view.unmount()
+  localStorage.setItem('nucleus.issues.mode.org.p1', 'board')
+  render(<IssueScreen issueKey="PRJ-1" />)
+  expect(screen.getByRole('button', { name: 'Next issue' }).getAttribute('aria-disabled')).toBe('true')
+  localStorage.clear()
+})

@@ -43,6 +43,13 @@ describe('the view in search params', () => {
   })
 })
 
+describe('sorted by hand', () => {
+  it('has one direction', () => {
+    expect(validateViewSearch({ sort: 'manual', dir: 'desc' })).toEqual({ sort: 'manual' })
+    expect(viewParams(viewFromSearch({ sort: 'manual', dir: 'desc' }), TODAY)).toMatchObject({ sort: 'manual', dir: undefined })
+  })
+})
+
 describe('the server rules on cached rows', () => {
   it('combines filters: any value within one, every filter', () => {
     const rows = [

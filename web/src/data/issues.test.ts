@@ -55,6 +55,8 @@ const issueJSON = (id: string, n: number, title: string, statusId = 'st-todo'): 
   labelIds: [],
   dueDate: '',
   parentId: '',
+  // As the server starts them: newest on top.
+  rank: String(500_000_000_000 - n),
   custom: {},
   revision: 1,
   contentRevision: 1,
@@ -80,6 +82,101 @@ function setup(outbox = new MemoryOutbox()) {
 const row = (s: ReturnType<typeof setup>, id: string) => s.qc.getQueryData<IssueRow>(issuesKeys.issueRow(ORG, id))
 const ids = (s: ReturnType<typeof setup>) => s.qc.getQueryData<IdList>(issuesKeys.issueList(ORG, P))?.ids
 
+describe('the order by hand', () => {
+  /** Cached issues a, b, c, top to bottom. */
+  const ordered = async () => {
+    const s = setup()
+    await s.kb.start('u')
+    for (const [id, n] of [['a', 3], ['b', 2], ['c', 1]] as const) s.qc.setQueryData(issuesKeys.issueRow(ORG, id), issueJSON(id, n, id))
+    s.qc.setQueryData<IdList>(issuesKeys.issueList(ORG, P), { ids: ['a', 'b', 'c'], loaded: true })
+    const order = () => arrange(project, ids(s)!.map((id) => row(s, id)!), { ...DEFAULT_VIEW, sort: 'manual', dir: 'asc', group: 'none' }, '2026-11-27')[0].issues.map((i) => i.id)
+    return { ...s, s, order }
+  }
+
+  it('moves a card at once, keeps the place on another change, and takes the server’s rank', async () => {
+    const { s, issues, calls, order } = await ordered()
+    issues.setStatus(ORG, 'c', 'st-done')
+    issues.reorder(ORG, 'c', { after: 'a', before: 'b' })
+    expect(order()).toEqual(['a', 'c', 'b'])
+    await tick()
+    calls[0].resolve({ ...issueJSON('c', 1, 'c', 'st-done'), revision: 2 })
+    await tick()
+    expect(order()).toEqual(['a', 'c', 'b'])
+    expect(calls[1]).toMatchObject({ name: 'issues.Reorder', payload: { orgId: ORG, issueId: 'c', after: 'a', before: 'b' } })
+    calls[1].resolve({ ...issueJSON('c', 1, 'c', 'st-done'), revision: 3, rank: '499999999997V' })
+    await tick()
+    expect(row(s, 'c')?.rank).toBe('499999999997V')
+    expect(order()).toEqual(['a', 'c', 'b'])
+  })
+
+  it('puts the card back when the move is refused, and says why', async () => {
+    const { s, issues, calls, events, order } = await ordered()
+    issues.reorder(ORG, 'a', { after: 'c' })
+    expect(order()).toEqual(['b', 'c', 'a'])
+    await tick()
+    calls[0].reject(new ApiError(404, 'not_found', 'gone', { reason: 'place' }))
+    await tick()
+    expect(order()).toEqual(['a', 'b', 'c'])
+    expect(s.qc.getQueryState(issuesKeys.issueList(ORG, P))?.isInvalidated).toBe(true)
+    expect(events).toContainEqual(expect.objectContaining({ kind: 'rejected', id: 'a', field: 'rank', message: 'That place isn’t there any more. Try again.' }))
+  })
+
+  it('drops the place in another column when the change of column is refused', async () => {
+    const { s, issues, calls, order } = await ordered()
+    const status = row(s, 'c')?.statusId
+    issues.setStatus(ORG, 'c', 'st-done')
+    issues.reorder(ORG, 'c', { before: 'a' }, true)
+    expect(order()).toEqual(['c', 'a', 'b'])
+    await tick()
+    calls[0].reject(new ApiError(403, 'forbidden', 'no'))
+    await tick()
+    expect(calls.map((c) => c.name)).toEqual(['issues.SetStatus'])
+    expect(row(s, 'c')?.statusId).toBe(status)
+    expect(order()).toEqual(['a', 'b', 'c'])
+  })
+
+  it('keeps a move of its own when an earlier change is refused', async () => {
+    const { issues, calls, order } = await ordered()
+    issues.setStatus(ORG, 'c', 'st-done')
+    issues.reorder(ORG, 'c', { before: 'a' })
+    await tick()
+    calls[0].reject(new ApiError(403, 'forbidden', 'no'))
+    await tick()
+    expect(calls.map((c) => c.name)).toEqual(['issues.SetStatus', 'issues.Reorder'])
+    expect(order()).toEqual(['c', 'a', 'b'])
+  })
+
+  it('sends a project’s moves one at a time, as they were made', async () => {
+    const { issues, calls, order } = await ordered()
+    issues.reorder(ORG, 'c', { before: 'a' })
+    issues.reorder(ORG, 'b', { after: 'c', before: 'a' })
+    expect(order()).toEqual(['c', 'b', 'a'])
+    await tick()
+    expect(calls.map((c) => c.payload.issueId)).toEqual(['c'])
+    calls[0].resolve({ ...issueJSON('c', 1, 'c'), revision: 2, rank: '499999999996' })
+    await tick()
+    expect(calls.map((c) => c.payload.issueId)).toEqual(['c', 'b'])
+    expect(order()).toEqual(['c', 'b', 'a'])
+  })
+
+  it('reads the lists again when the server gave the whole project new ranks', async () => {
+    const { s, issues, calls, order } = await ordered()
+    issues.reorder(ORG, 'c', { after: 'a', before: 'b' })
+    await tick()
+    calls[0].resolve({ ...issueJSON('c', 1, 'c'), revision: 2, rank: '500000000001V', respread: true })
+    await tick()
+    expect(order()).toEqual(['a', 'c', 'b'])
+    expect(s.qc.getQueryState(issuesKeys.issueList(ORG, P))?.isInvalidated).toBe(true)
+  })
+
+  it('shows new issues on top before the server answers', async () => {
+    const { issues, order } = await ordered()
+    const first = issues.createIssue(ORG, P, 'First')
+    const second = issues.createIssue(ORG, P, 'Second')
+    expect(order()).toEqual([second, first, 'a', 'b', 'c'])
+  })
+})
+
 describe('issues data layer', () => {
   it('keeps optimistic fields when a later refresh page fails', async () => {
     const s = setup()
@@ -95,6 +192,19 @@ describe('issues data layer', () => {
       await expect(s.qc.fetchQuery({ ...s.issues.issueListQuery(ORG, P), staleTime: 0 })).rejects.toThrow()
       expect(row(s, 'i2')?.statusId).toBe('st-done')
       expect(ids(s)).toEqual(['i2', 'i1'])
+    } finally { get.mockRestore() }
+  })
+  it('names a parent that is not on a loaded page (FR-42)', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.qc.removeQueries({ queryKey: issuesKeys.issueList(ORG, P) })
+    const sub = { ...issueJSON('i2', 2, 'Second'), parentId: 'i1' }
+    const get = vi.spyOn(client, 'getIssues').mockResolvedValue({ ...listed, issues: [sub], parents: [{ id: 'i1', key: 'BLD-1', title: 'First', statusId: 'st-todo' }], nextCursor: 'next' })
+    try {
+      await s.qc.fetchQuery(s.issues.issueListQuery(ORG, P))
+      expect(s.issues.parentKey(ORG, row(s, 'i2')!)).toBe('BLD-1')
+      s.issues.setParent(ORG, 'i2', '')
+      expect(s.issues.parentKey(ORG, row(s, 'i2')!)).toBeUndefined()
     } finally { get.mockRestore() }
   })
   it('loads incrementally, retains optimistic rows on errors, and retries the same cursor', async () => {

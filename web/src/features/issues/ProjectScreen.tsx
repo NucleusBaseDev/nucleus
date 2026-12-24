@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, 
 import { useCan } from '../../data/access'
 import { ApiError, PRIORITIES, PRIORITY_NAME, type Priority } from '../../data/client'
 import { titleProblem, type IssueRow, type ProjectRow } from '../../data/issues'
+import { nestedUnder, nestRows, openRows, type NestedRow } from '../../data/issueNesting'
 import { useIssueList, useIssues, useIssuesVersion } from '../../data/issuesHooks'
 import { clearFilters, hasFilters, searchOfView, viewFromSearch, type ListGroup, type ListView, type ViewSearch } from '../../data/issueView'
 import { announce } from '../../ui/announce'
@@ -24,16 +25,20 @@ import { ProjectTile } from './ProjectTile'
 import { BoardView } from './BoardView'
 import { FilterBar } from './FilterBar'
 import { GroupMark } from './GroupMark'
+import { KeepRowFocus } from './KeepRowFocus'
+import { HiddenCount, NestedItem, ParentHint, SubIssuesToggle } from './RowNesting'
 import { listMode, useGroupFolds, peekReturnFocus, useQuickAddRequest, rememberedView, rememberListMode, rememberView, saveListScroll, setReturnFocus, takeListScroll, takeReturnFocus, type ListMode } from './route'
 import { changeStatus, useCelebrating } from './status'
 import { StatusMenu } from './StatusMenu'
+import { useNestFolds } from './useNestFolds'
 import './issues.css'
 
 /**
  * A project's issues as a list or a board (`mockups/key-board.html`; DESIGN
  * Board & list): filtered, sorted and grouped as the route's search params
  * say (FR-47), remembered per project with the list/board choice. The list
- * groups rows by the chosen field (empty groups collapse to one line); the
+ * groups rows by the chosen field (empty groups collapse to one line) and
+ * nests sub-issues under a parent in the same group; the
  * board shows one column per value. Quick-add at the top (`C` focuses it;
  * Enter creates and keeps focus for the next).
  */
@@ -68,6 +73,7 @@ function ProjectList({ userId, project, search }: { userId: string; project: Pro
   const { query, model, project: row, view, counts } = useIssueList(orgId, project.id, asked)
   const [mode, setModeState] = useState<ListMode>(() => listMode(orgId, project.id))
   const { folded, setFolded } = useGroupFolds(userId, project.id, mode, view.group)
+  const { closed, setClosed } = useNestFolds(userId, project.id)
   const allFolded = !!model?.groups.length && model.groups.every(folded)
   const setMode = (m: ListMode) => {
     setModeState(m)
@@ -207,6 +213,11 @@ function ProjectList({ userId, project, search }: { userId: string; project: Pro
         setFolded([destination], false)
         return
       }
+      const over = mode === 'list' ? model?.groups.flatMap((g) => g.issues.filter((i) => i.id === pendingId).flatMap((i) => nestedUnder(g.issues, i))).filter(closed) : undefined
+      if (over?.length) {
+        setClosed(over, false)
+        return
+      }
     }
     if (pendingId && !pendingRow && (query.data?.loaded === false || query.data?.nextCursor)) {
       waitingForReturnFocus.current = true
@@ -224,7 +235,7 @@ function ProjectList({ userId, project, search }: { userId: string; project: Pro
     if (!row) return
     document.documentElement.removeAttribute('data-navigation-focus')
     row.focus({ preventScroll: true })
-  }, [ready, project.id, project.keyPrefix, model, query.data, query.isFetching, issues, orgId, view, folded, setFolded])
+  }, [ready, project.id, project.keyPrefix, model, query.data, query.isFetching, issues, orgId, view, folded, setFolded, mode, closed, setClosed])
 
   const p = row ?? project
   if (query.isError && !query.data) {
@@ -239,6 +250,9 @@ function ProjectList({ userId, project, search }: { userId: string; project: Pro
   // A group's count: over the whole filtered list while pages are missing, else the rows shown.
   const countOf = (g: ListGroup) => (incomplete ? (counts?.has(g.value) ? String(counts.get(g.value)) : `${g.issues.length} loaded`) : String(g.issues.length))
   const empty = !!model && model.groups.every((g) => g.issues.length === 0) && hasFilters(view) && !incomplete
+  const nested = mode === 'list' ? (model?.groups ?? []).map((g) => nestRows(g.issues)) : []
+  const nesting = nested.some((rows) => rows.some((r) => r.depth > 0))
+  const stacked = nested.some((rows) => rows.some((r) => !!r.issue.parentId))
   return (
     <section className="project" data-testid="project" data-mode={mode} aria-labelledby="project-title">
       <header className="project-head">
@@ -280,6 +294,7 @@ function ProjectList({ userId, project, search }: { userId: string; project: Pro
             folded={folded}
             onToggle={(group) => setFolded([group], !folded(group))}
             field={view.group}
+            manual={view.sort === 'manual'}
             canEdit={canEdit}
             countOf={countOf}
             errors={errors}
@@ -288,47 +303,54 @@ function ProjectList({ userId, project, search }: { userId: string; project: Pro
           />
         </div>
       ) : empty ? null : (
-        <div className="issue-groups" data-testid="issue-list" data-view-items>
-          {model.groups.map((g) => {
-            const id = `group-${g.value || 'none'}`
-            const rows = (
-              <ul className="issue-rows">
-                {g.issues.map((i) => (
-                  <IssueListRow
-                    key={i.id}
-                    issue={i}
-                    project={p}
-                    canEdit={canEdit}
-                    error={errors[i.id]}
-                    onStatus={(statusId) => {
-                      setErrors((m) => without(m, i.id))
-                      // Keep a moved row and its completion feedback in sight.
-                      const target = model.groups.find((group) => group.status?.id === statusId)
-                      if (target && folded(target)) setFolded([target], false)
-                    }}
-                    picker={rowPicker?.id === i.id ? rowPicker.which : null}
-                    closePicker={() => setRowPicker(null)}
-                    listView={listView}
-                  />
-                ))}
-              </ul>
-            )
-            if (view.group === 'none') return <section key="all" className="issue-group" aria-label="Issues">{g.issues.length > 0 && rows}</section>
-            return (
-              <section key={id} className="issue-group" data-empty={g.issues.length ? undefined : ''} aria-labelledby={id}>
-                <h2 className="group-head" id={id}>
-                  <button type="button" aria-expanded={!folded(g)} onClick={() => setFolded([g], !folded(g))}>
-                    <ChevronRightIcon size={14} />
-                    <GroupMark group={g} field={view.group} />
-                    <span className="group-name">{g.name}</span>
-                    <span className="group-count">{countOf(g)}</span>
-                  </button>
-                </h2>
-                {!folded(g) && g.issues.length > 0 && rows}
-              </section>
-            )
-          })}
-        </div>
+        <KeepRowFocus parentOf={(id) => issues.issue(orgId, id)?.parentId}>
+          <div className="issue-groups" data-testid="issue-list" data-view-items>
+            {model.groups.map((g, at) => {
+              const id = `group-${g.value || 'none'}`
+              const rows = (
+                <ul className="issue-rows">
+                  {openRows(nested[at], closed).map((r) => (
+                    <IssueListRow
+                      key={r.issue.id}
+                      row={r}
+                      nesting={nesting}
+                      stacked={stacked}
+                      onToggle={() => setClosed([r.issue.id], !r.hidden)}
+                      project={p}
+                      canEdit={canEdit}
+                      error={errors[r.issue.id]}
+                      onStatus={(statusId) => {
+                        setErrors((m) => without(m, r.issue.id))
+                        // Keep a moved row and its completion feedback in sight.
+                        const target = model.groups.find((group) => group.status?.id === statusId)
+                        if (target && folded(target)) setFolded([target], false)
+                        const over = target ? nestedUnder(target.issues, r.issue).filter(closed) : []
+                        if (over.length) setClosed(over, false)
+                      }}
+                      picker={rowPicker?.id === r.issue.id ? rowPicker.which : null}
+                      closePicker={() => setRowPicker(null)}
+                      listView={listView}
+                    />
+                  ))}
+                </ul>
+              )
+              if (view.group === 'none') return <section key="all" className="issue-group" aria-label="Issues">{g.issues.length > 0 && rows}</section>
+              return (
+                <section key={id} className="issue-group" data-empty={g.issues.length ? undefined : ''} aria-labelledby={id}>
+                  <h2 className="group-head" id={id}>
+                    <button type="button" aria-expanded={!folded(g)} onClick={() => setFolded([g], !folded(g))}>
+                      <ChevronRightIcon size={14} />
+                      <GroupMark group={g} field={view.group} />
+                      <span className="group-name">{g.name}</span>
+                      <span className="group-count">{countOf(g)}</span>
+                    </button>
+                  </h2>
+                  {!folded(g) && g.issues.length > 0 && rows}
+                </section>
+              )
+            })}
+          </div>
+        </KeepRowFocus>
       )}
       {query.isError && query.data && (
         <div className="row-note" role="status">Couldn’t refresh issues. <button type="button" className="tree-note-btn" onClick={() => void query.refetch()}>Retry</button></div>
@@ -416,8 +438,13 @@ type RowPicker = 'assignee' | 'labels' | 'priority'
 /** Priorities as the picker lists them: none first, then highest to lowest. */
 const PRIORITY_MENU: Priority[] = ['none', ...PRIORITIES.slice(1).reverse()]
 
-function IssueListRow({ issue, project, canEdit, error, onStatus, picker, closePicker, listView }: {
-  issue: IssueRow
+function IssueListRow({ row, nesting, stacked, onToggle, project, canEdit, error, onStatus, picker, closePicker, listView }: {
+  row: NestedRow
+  /** Whether any row of the list is nested: the arrows then have a column. */
+  nesting: boolean
+  /** Whether the list has sub-issues, nested or not: a phone then puts titles on their own line. */
+  stacked: boolean
+  onToggle: () => void
   project: ProjectRow
   canEdit: boolean
   error?: string
@@ -428,11 +455,14 @@ function IssueListRow({ issue, project, canEdit, error, onStatus, picker, closeP
 }) {
   const { orgId } = useKbContext()
   const issues = useIssues()
+  const { issue, hidden } = row
+  const parentKey = issue.parentId ? issues.parentKey(orgId, issue) : undefined
   const celebrate = useCelebrating(issue.id)
   const assignee = assigneeName(issue, project)
   const labels = issueLabels(issue, project)
   const late = overdue(issue, project)
   const status = project.statuses?.find((s) => s.id === issue.statusId)
+  const isDone = (i: IssueRow) => project.statuses?.find((s) => s.id === i.statusId)?.category === 'done'
   const type = project.types?.find((t) => t.id === issue.typeId)
   const failed = issue.failed ? issues.failedFor(issue.id) : undefined
   const confirmed = !!issue.key && !issue.pending && !issue.failed
@@ -447,7 +477,9 @@ function IssueListRow({ issue, project, canEdit, error, onStatus, picker, closeP
   const body = (
     <>
       {key}
+      {parentKey && <ParentHint parentKey={parentKey} nested={row.depth > 0} />}
       <span className="issue-title">{issue.title}</span>
+      {hidden && <HiddenCount done={hidden.filter((r) => isDone(r.issue)).length} all={hidden.length} />}
       {issue.pending && (
         <span className="issue-saving" aria-hidden="true">
           Saving<i />
@@ -505,6 +537,7 @@ function IssueListRow({ issue, project, canEdit, error, onStatus, picker, closeP
         : { label: 'Priority', testId: 'priority-picker', placeholder: 'Filter priorities', options: priorityOptions, selected: [issue.priority], multiple: false }
   const line = (
     <div className="issue-row-line">
+      {nesting && <SubIssuesToggle name={row.below ? (issue.key ?? issue.title) : undefined} closed={!!hidden} onToggle={onToggle} />}
       {status && !canEdit && (
         <span className="status-btn" data-testid="status-readonly" role="img" aria-label={`Status: ${status.name}`}>
           <StatusIcon category={status.category} label={null} />
@@ -542,8 +575,10 @@ function IssueListRow({ issue, project, canEdit, error, onStatus, picker, closeP
     </div>
   )
   return (
-    <li
-      className="issue-row"
+    <NestedItem
+      row={row}
+      nesting={nesting}
+      stacked={stacked}
       data-issue-id={issue.id}
       data-pending={issue.pending ? '' : undefined}
       data-failed={issue.failed ? '' : undefined}
@@ -578,6 +613,6 @@ function IssueListRow({ issue, project, canEdit, error, onStatus, picker, closeP
           {error}
         </p>
       )}
-    </li>
+    </NestedItem>
   )
 }

@@ -32,9 +32,10 @@ Use `activate(locator)` for a tap on touch projects and a click elsewhere. For g
 | FR-37, FR-65 | tokens.spec.ts | Expand Skills and open the same page returned by skill_get. |
 | FR-39, FR-40 | phone-frame.spec.ts, filters.spec.ts | Tap New issue, verify input focus, submit a title, open its row and use Back to recover the list. |
 | FR-41 | attributes.spec.ts, issues.spec.ts | Pick an assignee and label, change status and inspect the phone attribute row. |
-| FR-42, FR-43 | subissues-links.spec.ts | Open a child, return to its parent and manage typed links. Nested list rendering is separate follow-up FEN-108. |
+| FR-42, FR-43 | subissues-links.spec.ts | Open a child, return to its parent and manage typed links. |
+| FR-42, FR-46 | nesting.spec.ts | Read nested rows at the indent; tap a parent's arrow to hide and show its sub-issues. |
 | FR-44, FR-45 | catalog.spec.ts | Save project statuses, types and labels and inspect the catalog. |
-| FR-46 | board.spec.ts | Swipe columns, hold a card for its menu and drag to a tab. Manual card order is tracked by FEN-107. |
+| FR-46 | board.spec.ts | Swipe columns, hold a card for its menu and drag to a tab. Sorted by Manual, hold and drag a card within its column. |
 | FR-47 | filters.spec.ts | Tap filter, sort and group choices and verify the remembered view. |
 | FR-48 | comments.spec.ts | Post a comment, trash it and undo. Check the activity and agent author. |
 | FR-49 | custom-attributes.spec.ts | Define attributes, verify values and delete a definition with confirmation. |

@@ -47,3 +47,20 @@ export function moveIssue(issues: IssuesData, orgId: string, issue: IssueRow, pr
   announce(`Moved ${key} to ${to.name}`)
   return true
 }
+
+/**
+ * Puts the issue at `index` among `cards`, the ones shown around it, in the
+ * project's order by hand (AD-12). Only cards the server knows can say the
+ * place; new ones not saved yet go on top anyway. Returns false when that
+ * leaves nothing to write. `afterMove` ties it to the change of column just
+ * made: when that is refused, the place is not written either.
+ */
+export function placeIssue(issues: IssuesData, orgId: string, issue: IssueRow, cards: IssueRow[], index: number, afterMove = false): boolean {
+  const rest = cards.filter((c) => c.id !== issue.id)
+  const known = (c: IssueRow) => !!c.key && !c.pending && !c.failed
+  const after = rest.slice(0, index).findLast(known)?.id
+  const before = rest.slice(index).find(known)?.id
+  if (!after && !before) return false
+  issues.reorder(orgId, issue.id, { ...(after ? { after } : {}), ...(before ? { before } : {}) }, afterMove)
+  return true
+}

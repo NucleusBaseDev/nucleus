@@ -129,6 +129,7 @@ var changedFields = map[string][]string{
 	"issues.ChangeLabels":             {"labels"},
 	"issues.SetDueDate":               {"dueDate"},
 	"issues.SetParent":                {"parent"},
+	"issues.Reorder":                  {"rank"},
 	"issues.SetAttribute":             {"custom"},
 	"issues.AddComment":               {"comments"},
 	"issues.TrashComment":             {"comments"},

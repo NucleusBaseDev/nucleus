@@ -23,10 +23,10 @@ export function orderTypes(types: IssueTypeJSON[]): IssueTypeJSON[] {
 
 // ---- the view -----------------------------------------------------------------
 
-export const SORT_FIELDS = ['number', 'title', 'status', 'type', 'priority', 'assignee', 'due', 'created', 'updated'] as const
+export const SORT_FIELDS = ['number', 'title', 'status', 'type', 'priority', 'assignee', 'due', 'created', 'updated', 'manual'] as const
 export type SortField = (typeof SORT_FIELDS)[number]
 export const SORT_NAME: Record<SortField, string> = {
-  number: 'Number', title: 'Title', status: 'Status', type: 'Type', priority: 'Priority', assignee: 'Assignee', due: 'Due date', created: 'Created', updated: 'Updated',
+  number: 'Number', title: 'Title', status: 'Status', type: 'Type', priority: 'Priority', assignee: 'Assignee', due: 'Due date', created: 'Created', updated: 'Updated', manual: 'Manual',
 }
 
 export const GROUP_FIELDS = ['status', 'type', 'assignee', 'priority', 'label', 'none'] as const
@@ -68,7 +68,8 @@ export function viewFromSearch(s: Record<string, unknown> | undefined): ListView
   v.due = v.due.filter((d) => (DUE_FILTERS as readonly string[]).includes(d))
   if (typeof s.q === 'string') v.q = s.q.slice(0, 200)
   if (typeof s.sort === 'string' && (SORT_FIELDS as readonly string[]).includes(s.sort)) v.sort = s.sort as SortField
-  v.dir = s.dir === 'asc' || s.dir === 'desc' ? s.dir : defaultDir(v.sort)
+  // The order by hand has one direction: reversed, a place in it would read the wrong way round.
+  v.dir = v.sort !== 'manual' && (s.dir === 'asc' || s.dir === 'desc') ? s.dir : defaultDir(v.sort)
   if (typeof s.group === 'string' && (GROUP_FIELDS as readonly string[]).includes(s.group)) v.group = s.group as GroupField
   return v
 }
@@ -200,6 +201,7 @@ export function compareIssues(v: ListView, p: ProjectRow): (a: IssueRow, b: Issu
       case 'due': return r.dueDate || (desc ? '' : '9999-99-99')
       case 'created': return r.createdAt ?? ''
       case 'updated': return r.updatedAt ?? ''
+      case 'manual': return r.rank ?? ''
       default: return number(r)
     }
   }
@@ -309,7 +311,7 @@ export function arrange(p: ProjectRow, rows: IssueRow[], v: ListView, today: str
   return groupRows(p, shown, v.group)
 }
 
-/** The display order of the groups' issues, each issue once (J/K). */
+/** The board's order of the groups' issues, each issue once (J/K); the list's is nestedOrder. */
 export function viewOrder(groups: ListGroup[]): string[] {
   return [...new Set(groups.flatMap((g) => g.issues.map((i) => i.id)))]
 }

@@ -3,6 +3,7 @@ package issues_test
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
@@ -314,5 +315,35 @@ func TestParentVersioned(t *testing.T) {
 	// Old versions keep no parent: nothing to restore.
 	if subs := vk.RestoreCommands(e.org, i.ID, after, pipeline.Snapshot{Attributes: map[string]any{}}); len(subs) != 0 {
 		t.Fatalf("old = %+v", subs)
+	}
+}
+
+func TestListNamesParentsOffThePage(t *testing.T) {
+	e := newEnv(t)
+	p := e.project("Build", "BLD")
+	parent := e.issue(p.ID, "Epic")
+	a := e.issue(p.ID, "First")
+	b := e.issue(p.ID, "Second")
+	for _, i := range []issues.Issue{a, b} {
+		_ = must(t)(e.setParent(i.ID, parent.Key))
+	}
+	parents := func(l issues.IssueList) (keys []string) {
+		for _, s := range l.Parents {
+			keys = append(keys, s.Key)
+		}
+		return keys
+	}
+	// Two sub-issues of one parent on a page name it once.
+	first := e.query(p.ID, issues.ListQuery{}, "", 2)
+	if got := parents(first); len(first.Issues) != 2 || !slices.Equal(got, []string{parent.Key}) {
+		t.Fatalf("parents = %v of %d issues", got, len(first.Issues))
+	}
+	// A parent the filter leaves out is named too.
+	if got := parents(e.query(p.ID, issues.ListQuery{Text: "First"}, "", 0)); !slices.Equal(got, []string{parent.Key}) {
+		t.Fatalf("filtered parents = %v", got)
+	}
+	// One on the page needs no summary.
+	if got := parents(e.query(p.ID, issues.ListQuery{}, "", 0)); got != nil {
+		t.Fatalf("whole list's parents = %v", got)
 	}
 }
