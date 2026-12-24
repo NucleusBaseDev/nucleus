@@ -1,7 +1,7 @@
 /*
  * Styles that several features use. A feature's own style sheet belongs to that
  * feature alone (src/boundaries.test.ts), so a rule another feature needs lives
- * here. main.tsx loads this sheet before every other one: a feature's rule wins
+ * here. sheets.ts loads this sheet before every other one: a feature's rule wins
  * over one here of the same specificity.
  */
 

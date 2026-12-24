@@ -62,6 +62,32 @@ Data lives in `data/instance.db` plus one SQLite file per organization in
 cd web && npm run dev      # Vite with hot reload and API/preview proxies
 ```
 
+### Storybook
+
+```sh
+cd web && npm run storybook    # http://localhost:6006 (after npm ci)
+```
+
+[Storybook](https://storybook.js.org) shows every shared component
+(`web/src/ui`) in each of its states. Look there before you build a new one.
+**Theme** in the toolbar switches between dark and light. It needs no Nucleus
+server and sends nothing to an outside service. It is a development tool: the
+binary doesn't contain it.
+
+- A component's stories are in the file beside it: `Confirm.tsx` has
+  `Confirm.stories.tsx`. A change to a component's look or props updates its
+  story in the same commit.
+- `make lint` fails when a component in `web/src/ui` has no story
+  (`web/scripts/check-stories.ts`). The few that draw nothing are listed there,
+  each with its reason.
+- The unit tests open every story in both themes (`web/src/stories.test.tsx`),
+  and fail on one that throws, logs a React error or asks a real server for
+  something. To run only them: `cd web && npx vitest run src/stories.test.tsx`.
+- A component that needs a signed-in user or a router gets them from the
+  decorators in `web/.storybook/decorators.tsx`; `web/.storybook/server.ts`
+  answers its requests.
+- `make storybook` builds it into `web/storybook-static`, which git ignores.
+
 ### HTML blocks and content limits
 
 In a page or issue description, insert an **HTML block** from the `/` menu and
@@ -751,17 +777,18 @@ disk, and only requests in progress are lost.
 
 | Command | Runs |
 |---|---|
-| `make lint` | `go mod tidy -diff`, `go vet`, [Go lint](#go-lint) on new and changed code, gofmt, the skills sync check, that the web app's API types match the Go structs (`dev api-types --check`), the [private-details check](#dev-tool), oxlint, stylelint, TypeScript |
-| `make test` | Go tests (including the architecture conformance test) and vitest (including the web app's folder boundaries, `web/src/boundaries.test.ts`) |
+| `make lint` | `go mod tidy -diff`, `go vet`, [Go lint](#go-lint) on new and changed code, gofmt, the skills sync check, that the web app's API types match the Go structs (`dev api-types --check`), the [private-details check](#dev-tool), oxlint, stylelint, that every shared component has a [story](#storybook), TypeScript |
+| `make test` | Go tests (including the architecture conformance test) and vitest (including the web app's folder boundaries, `web/src/boundaries.test.ts`, and every [story](#storybook) in light and dark) |
 | `make coverage` | The Go tests (without the dev tool's) and vitest with statement coverage: fails when Go or web drops below [`.coverage.json`](.coverage.json) |
 | `make race` | The Go tests with the race detector, without the timing tests (`-short`). Needs a C compiler |
 | `make vuln` | [govulncheck](https://go.dev/doc/security/vuln/), at the version pinned in the `Makefile`: fails when the code reaches a known vulnerability |
 | `make build` | web build, then a static `CGO_ENABLED=0` binary |
+| `make storybook` | [Storybook](#storybook) as static files, in `web/storybook-static`: fails when a story or its setup doesn't compile. `dev check` runs it in the build gate |
 | `make e2e` | Playwright against the binary from `make build`, in `desktop`, `phone-touch`, `firefox` and `webkit` projects ([Browser tests](#browser-tests); `E2E_PROJECTS="firefox" E2E_BROWSERS=firefox` picks some; CI runs one engine per job). It ends by judging [flaky tests](#flaky-tests) |
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs lint,
-coverage, build, e2e, the race detector and govulncheck on every push to
-`main` and every pull request (e2e, the race detector and govulncheck only when
+coverage, build, Storybook, e2e, the race detector and govulncheck on every push to
+`main` and every pull request (Storybook, e2e, the race detector and govulncheck only when
 the change needs them), the tests of the server and its store on Windows (when
 the app changed), and the dev tool's tests and Go lint on Linux, macOS and
 Windows. `make coverage`, `make race` and `make vuln` run only in CI, not

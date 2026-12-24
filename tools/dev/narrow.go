@@ -39,7 +39,7 @@ var featureSpecs = map[string][]string{
 
 // narrowFeatures are the feature folders whose changes don't need the whole
 // suite, with the feature folders that import them (style sheets too). The
-// router and main.tsx import some as well; they add no specs.
+// router, main.tsx and sheets.ts import some as well; they add no specs.
 var narrowFeatures = map[string][]string{
 	"activity": {"kb"},
 	"audit":    nil,

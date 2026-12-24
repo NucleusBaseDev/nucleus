@@ -91,6 +91,10 @@ func TestNarrowTasks(t *testing.T) {
 			}
 		}
 	}
+	web := labels(narrowTasks(tasks, []string{"web"}))
+	if !slices.Contains(web["lint"], "node scripts/check-stories.ts") {
+		t.Errorf("lint doesn't look for components without a story: %v", web["lint"])
+	}
 	if !slices.Equal(labels(narrowTasks(tasks, nil))["e2e"], labels(tasks)["e2e"]) {
 		t.Error("nil areas dropped tasks")
 	}
