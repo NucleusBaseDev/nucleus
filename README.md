@@ -29,8 +29,8 @@ make build                 # Vite build embedded into ./bin/nucleus
 ./bin/nucleus version
 ```
 
-On Windows, without `make` (development and testing only, see
-[Dev tool](#dev-tool)):
+On Windows, without `make` (to run it for real, see
+[Run on Windows](#run-on-windows)):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 check --only build   # builds bin\nucleus.exe
@@ -502,9 +502,10 @@ non-root-owned socket as root. Root-run services use a root-only socket under
 `/var/run/nucleus-control`, including when the data directory belongs to a
 non-root account. The action is audited for a verified account.
 
-Recovery requires a secure control directory and an available Unix socket,
-so it is not available on Windows, where the server runs for development
-only: `unlock-signin` says so, and `serve` logs that recovery is unavailable.
+On Windows, run the command as shown in [Run on Windows](#run-on-windows).
+
+Recovery requires a secure control directory and, on Linux and macOS, an
+available Unix socket.
 Unix socket paths are length-limited by the operating system (typically 104
 bytes on macOS and 108 on Linux, including the terminator); a long data path
 can make recovery unavailable. The server logs a warning if the control channel
@@ -575,7 +576,8 @@ On the host itself, `nucleus backup --data /var/lib/nucleus --out <folder>`
 (run as `sudo -u nucleus`, the data folder's owner) writes the same set and
 prints its path.
 
-A set is one folder (folders 0700, files 0600):
+A set is one folder (folders 0700, files 0600; on Windows, open to the account
+that took it, SYSTEM and Administrators only):
 
 | Path | Holds |
 |---|---|
@@ -586,8 +588,9 @@ A set is one folder (folders 0700, files 0600):
 | `manifest.json` | format version 1 (`manifest_version`), the binary version, the creation time, and each file's path, size, SHA-256 and, for SQLite files, kind and schema version (`user_version`) |
 
 The set holds all data and the certificate private keys: keep it readable by
-you only (the macOS and Linux helper removes group and other access; on
-Windows, keep the folder in your own profile).
+you only. `nucleus backup` does that itself on every platform. `dev backup`,
+which copies a set to your machine, removes group and other access on macOS
+and Linux; on Windows, give it a folder in your own profile.
 
 ### Restore
 
@@ -628,6 +631,103 @@ sudo systemctl start nucleus
 
 Once the site checks out, remove both with `sudo rm -rf /var/lib/nucleus.old /tmp/<set>`.
 
+## Run on Windows
+
+The server runs on 64-bit Windows 10, Windows 11 and Windows Server 2019 or
+later. There is no installer, and Nucleus doesn't register itself as a Windows
+service. Build `bin\nucleus.exe` as in [Quick start](#quick-start) and copy it
+to a folder that only administrators can change, such as
+`C:\Program Files\Nucleus`.
+
+### Account and data folder
+
+Choose the account that will run Nucleus, sign in or open a terminal as it
+(`runas /user:nucleus powershell`), and let the first `serve` create the data
+folder:
+
+```powershell
+$env:NUCLEUS_DATA_DIR = 'C:\ProgramData\Nucleus'
+$env:NUCLEUS_DOMAIN = 'nucleus.example.com'    # leave out to serve this machine only
+& 'C:\Program Files\Nucleus\nucleus.exe' serve
+```
+
+Check first that the folder doesn't exist yet: in `C:\ProgramData` any user can
+create one, and whoever does owns it and can always open it. Treat a
+`local sign-in recovery unavailable` warning at the first start as a reason to
+stop and fix the folder before you add data.
+
+With a domain, allow TCP 80 and 443 in Windows Firewall. The first start prints
+the setup token to the terminal.
+
+A folder that `serve` creates is open to its account, SYSTEM and
+Administrators only, and so is all that is written in it. Keep the data on a
+local NTFS or ReFS drive: FAT32 and exFAT can't hold permissions.
+
+If you made the folder yourself, it takes its permissions from the folder
+above, which often lets every user in. `serve` still starts, as on Linux, but
+when another account can change the folder or replace one above it, it logs
+`local sign-in recovery unavailable` with the folder and the account, and
+`unlock-signin` refuses to run. It doesn't warn about accounts that can only
+read. To fix the folder, in a terminal opened with **Run as administrator**:
+
+```powershell
+$data = 'C:\ProgramData\Nucleus'
+$account = 'nucleus'                           # the account that runs serve
+icacls $data /reset
+icacls $data /inheritance:r /grant:r "${account}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F'
+icacls $data /setowner $account
+```
+
+The two numbers are SYSTEM and Administrators, whose names depend on the
+language of Windows.
+
+| `serve` runs as | Works |
+|---|---|
+| A local or domain user | Yes. Run the other commands as the same user |
+| An administrator, elevated | Yes. A folder that belongs to the Administrators group counts as yours, but only in a terminal opened with **Run as administrator** |
+| SYSTEM, a virtual account (`NT SERVICE\…`) or a group managed service account | `serve` works the same way, but `unlock-signin`, `backup` and `restore` must run as that account too, for example from a scheduled task. Not tried with real accounts |
+| LocalService or NetworkService | As above, but other services share these accounts and could read the data: use an account of its own |
+
+### Commands
+
+Run these as the account that runs `serve`, with the same data folder:
+
+```powershell
+$nucleus = 'C:\Program Files\Nucleus\nucleus.exe'
+
+# Clear a username's sign-in lock while the server runs
+& $nucleus unlock-signin --data 'C:\ProgramData\Nucleus' USERNAME
+
+# Back up, while the server runs or not. Prints the set's folder
+& $nucleus backup --data 'C:\ProgramData\Nucleus' --out 'D:\nucleus-backups'
+
+# Restore: stop serve first, then use a new folder
+& $nucleus restore --data 'C:\ProgramData\Nucleus-restored' 'D:\nucleus-backups\<set>'
+```
+
+A backup set is private wherever you put it. A restore into an empty folder you
+made also closes that folder to other accounts. Both refuse a drive that can't
+hold permissions.
+
+### Stop the server
+
+Press Ctrl+C or Ctrl+Break. Closing the terminal window also stops it cleanly,
+but Windows then allows about five seconds before it ends the process, less than
+the 15 seconds Nucleus gives open requests. Ending the process (Task Manager, a
+stopped scheduled task) is safe for the data: every saved change is already on
+disk, and only requests in progress are lost.
+
+### Differences from Linux
+
+| On Linux | On Windows |
+|---|---|
+| `unlock-signin` uses a Unix socket and checks the user ID at the other end | A named pipe that only the server's account can open, never from another machine. The server checks the account in the connection's own token, and the command checks who owns the pipe |
+| A server run as root puts its socket in a root-only folder | Not needed: the pipe's owner proves which account runs the server |
+| Folders 0700 or 0750, files 0600 | An access list with the account, SYSTEM and Administrators, inherited by what is created inside |
+| `deploy/nucleus.service` limits what the server may do: a read-only system, one privilege, a memory ceiling | **No equivalent.** The server has all the rights of its account, so use a separate, ordinary user, not an administrator |
+| An organization is moved to the trash even while a file of it is being downloaded | Windows doesn't move a folder with an open file, so the organization's files stay where they were. The move is finished at the next start |
+
+
 ## Checks
 
 | Command | Runs |
@@ -643,8 +743,9 @@ Once the site checks out, remove both with `sudo rm -rf /var/lib/nucleus.old /tm
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs lint,
 coverage, build, e2e, the race detector and govulncheck on every push to
 `main` and every pull request (e2e, the race detector and govulncheck only when
-the change needs them), and the dev tool's tests and Go lint on Linux, macOS
-and Windows. `make coverage`, `make race` and `make vuln` run only in CI, not
+the change needs them), the tests of the server and its store on Windows (when
+the app changed), and the dev tool's tests and Go lint on Linux, macOS and
+Windows. `make coverage`, `make race` and `make vuln` run only in CI, not
 in `dev check`.
 
 - **Coverage** may drop by the `tolerance` in `.coverage.json` (percentage
@@ -743,10 +844,9 @@ launcher. On Windows, `make` isn't needed: the build gate writes
 `desktop`, `phone-touch` and `firefox` projects (Playwright's Windows WebKit
 is its own port, not Safari; CI runs WebKit, and `dev e2e --project webkit`
 runs it on Windows too). There Playwright also runs at most six workers, as
-more of them make Firefox miss its timeouts. The server builds and runs on Windows for
-development and testing only (production stays Linux): it holds the data-folder lock as on other platforms, but
-`unlock-signin` and the local control socket report that they aren't
-supported there. `.gitattributes` checks every text file out with LF line
+more of them make Firefox miss its timeouts. On Windows, the unit gate also
+covers the server's own Windows code ([Run on Windows](#run-on-windows)).
+`.gitattributes` checks every text file out with LF line
 endings, so a checkout with `core.autocrlf=true` passes the format and
 module checks. A Windows checkout made before that rule still has CRLF
 files: clone again to get LF.

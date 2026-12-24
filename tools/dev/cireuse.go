@@ -183,7 +183,7 @@ func notFullRun(jobs []ciJob, sc scope) string {
 // skippable says whether ci.yml skips the job for a change of scope sc.
 func skippable(job string, sc scope) bool {
 	switch {
-	case strings.HasPrefix(job, "e2e ("):
+	case strings.HasPrefix(job, "e2e ("), job == "windows server":
 		return sc != scopeAll
 	case job == "race detector", job == "govulncheck":
 		return sc == scopeDocs

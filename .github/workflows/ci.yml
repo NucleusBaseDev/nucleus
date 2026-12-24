@@ -101,6 +101,25 @@ jobs:
       - name: Known vulnerabilities
         run: make vuln
 
+  # The server's Windows code (the control pipe, folder permissions, backup
+  # and restore) builds and runs only there. -short leaves out the timing
+  # tests, which a shared runner is too slow for.
+  windows-server:
+    name: windows server
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' && needs.changes.outputs.scope == 'all' }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Go tests of the server and its store
+        run: go test -short ./cmd/nucleus ./internal/store/sqlite/...
+
   # The dev tool (tools/dev) is what every agent runs on macOS, Linux and
   # Windows, so its tests run on all three.
   dev-tool:

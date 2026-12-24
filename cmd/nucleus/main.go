@@ -36,6 +36,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/settings"
 	"github.com/NucleusBaseDev/nucleus/internal/sideeffect"
 	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite"
+	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite/private"
 )
 
 // version is stamped by `make build` from the git tag.
@@ -252,7 +253,7 @@ func serveWithHandlerHook(args []string, stdout, stderr io.Writer, hook func(htt
 		debug.SetMemoryLimit(n)
 	}
 
-	if err := os.MkdirAll(cfg.dataDir, 0o750); err != nil {
+	if err := private.MkdirAll(cfg.dataDir, 0o750); err != nil {
 		return err
 	}
 	unlock, err := lockDataDir(cfg.dataDir)
@@ -462,7 +463,7 @@ func registerJobs(s *jobs.Scheduler, store *sqlite.Manager, cascade *settings.Ca
 // (serve or restore) owns the data directory (AD-21).
 func lockDataDir(dir string) (func(), error) {
 	path := filepath.Join(dir, ".lock")
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	f, err := private.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -508,20 +509,6 @@ func backup(args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
-// checkOwner refuses a backup run by another user than the data folder's
-// owner: reading a WAL file can create its -wal and -shm side files, and
-// ones owned by root would stop serve from opening it.
-func checkOwner(dataDir string) error {
-	st, err := os.Stat(dataDir)
-	if err != nil {
-		return fmt.Errorf("backup: %w", err)
-	}
-	if uid, ok := fileOwner(st); ok && int(uid) != os.Getuid() {
-		return fmt.Errorf("backup: run as the owner of %s (uid %d), for example with sudo -u nucleus", dataDir, uid)
-	}
-	return nil
-}
-
 // restore runs `nucleus restore [--data DIR] SET`: it takes data/.lock, so
 // it refuses while serve runs, and restores SET into the empty data folder.
 func restore(args []string, stdout, stderr io.Writer) error {
@@ -557,7 +544,7 @@ func restore(args []string, stdout, stderr io.Writer) error {
 			}
 		}
 	}
-	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
+	if err := private.MkdirAll(*dataDir, 0o700); err != nil {
 		return fmt.Errorf("restore: %w", err)
 	}
 	unlock, err := lockDataDir(*dataDir)

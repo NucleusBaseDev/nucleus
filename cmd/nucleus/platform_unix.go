@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"syscall"
 )
@@ -20,24 +21,16 @@ func tryLock(f *os.File, exclusive bool) error {
 // unlockFile drops the lock tryLock took.
 func unlockFile(f *os.File) { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }
 
-// fileOwner is the uid that owns st, when the platform reports one.
-func fileOwner(st os.FileInfo) (uint32, bool) {
-	sys, ok := st.Sys().(*syscall.Stat_t)
-	if !ok {
-		return 0, false
-	}
-	return sys.Uid, true
-}
-
-// syncDir fsyncs dir so a rename inside it survives a crash.
-func syncDir(dir string) error {
-	d, err := os.Open(dir)
+// checkOwner refuses a backup run by another user than the data folder's
+// owner: reading a WAL file can create its -wal and -shm side files, and
+// ones owned by root would stop serve from opening it.
+func checkOwner(dataDir string) error {
+	st, err := os.Stat(dataDir)
 	if err != nil {
-		return err
+		return fmt.Errorf("backup: %w", err)
 	}
-	err = d.Sync()
-	if cerr := d.Close(); err == nil {
-		err = cerr
+	if sys, ok := st.Sys().(*syscall.Stat_t); ok && int(sys.Uid) != os.Getuid() {
+		return fmt.Errorf("backup: run as the owner of %s (uid %d), for example with sudo -u nucleus", dataDir, sys.Uid)
 	}
-	return err
+	return nil
 }

@@ -14,6 +14,7 @@ import (
 	httpadapter "github.com/NucleusBaseDev/nucleus/internal/adapter/http"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite"
+	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite/private"
 )
 
 type backupService struct {
@@ -77,7 +78,7 @@ func (b *backupService) SaveS3(cfg httpadapter.BackupS3Input) (httpadapter.Backu
 }
 
 func (b *backupService) backupDirectory() (string, error) {
-	data, err := filepath.EvalSymlinks(b.data)
+	data, err := private.RealPath(b.data)
 	if err != nil {
 		return "", err
 	}
@@ -102,7 +103,7 @@ func (b *backupService) backupDirectory() (string, error) {
 // Resolve existing ancestors as well as an existing backup directory. A
 // new child of a symlink into data must be refused before it is created.
 func resolveBackupDirectory(dir string) (string, error) {
-	resolved, err := filepath.EvalSymlinks(dir)
+	resolved, err := private.RealPath(dir)
 	if !errors.Is(err, os.ErrNotExist) {
 		return resolved, err
 	}
@@ -142,10 +143,10 @@ func (b *backupService) writeS3(cfg httpadapter.BackupS3Input) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := private.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(dir, ".s3-")
+	f, err := private.CreateTemp(dir, ".s3-")
 	if err != nil {
 		return err
 	}
@@ -157,10 +158,10 @@ func (b *backupService) writeS3(cfg httpadapter.BackupS3Input) error {
 	if err = errors.Join(err, f.Close()); err != nil {
 		return err
 	}
-	if err := os.Rename(f.Name(), filepath.Join(dir, s3SettingsFilename)); err != nil {
+	if err := private.Rename(f.Name(), filepath.Join(dir, s3SettingsFilename)); err != nil {
 		return err
 	}
-	return syncDir(dir)
+	return private.SyncDir(dir)
 }
 
 func (b *backupService) Start(destination string) (httpadapter.BackupStatus, error) {
@@ -213,7 +214,7 @@ func (b *backupService) execute(destination, parent string, cfg *httpadapter.Bac
 		b.done = nil
 	}()
 	if destination == "s3" {
-		staging, err := os.MkdirTemp("", "nucleus-s3-backup-")
+		staging, err := private.MkdirTemp("", "nucleus-s3-backup-")
 		if err != nil {
 			result.Error = "Could not prepare backup staging."
 			return

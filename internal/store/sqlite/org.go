@@ -16,6 +16,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/settings"
+	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite/private"
 )
 
 // Ports of internal/org (instance.db side and org-file side), its read-side
@@ -603,9 +604,11 @@ func (m *Manager) quarantine(id string) error {
 	return m.moveOrg(context.Background(), id, filepath.Join(m.dir, "orgs"), dest, true, false)
 }
 
-// orgParts are the paths of an org beside its .db: its WAL files and its
-// files/ directory (the empty suffix).
-var orgParts = []string{".db", ".db-wal", ".db-shm", ""}
+// orgParts are the paths of an org: its files/ directory (the empty suffix),
+// its WAL files and its .db. The .db comes last: startup looks for it to
+// finish a move or a delete that stopped part-way. The directory comes first:
+// Windows won't move it while a file in it is open, and then nothing moves.
+var orgParts = []string{"", ".db-wal", ".db-shm", ".db"}
 
 // moveOrg closes the org's open file and renames its parts from src to dest.
 // quarantine keeps the old layout there (files/ as files-dir). With wait,
@@ -639,7 +642,7 @@ func (m *Manager) moveOrg(ctx context.Context, id, src, dest string, quarantine,
 		delete(m.orgs, id)
 		_ = f.close()
 	}
-	if err := os.MkdirAll(dest, 0o750); err != nil {
+	if err := private.MkdirAll(dest, 0o750); err != nil {
 		return err
 	}
 	for _, suffix := range orgParts {

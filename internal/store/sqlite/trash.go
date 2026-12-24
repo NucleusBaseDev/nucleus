@@ -261,7 +261,8 @@ func (t TrashFiles) Committed(ctx context.Context, c *pipeline.Call) {
 	case interface{ RestoredOrgID() string }:
 		err = t.m.RestoreOrgFile(ctx, cmd.RestoredOrgID())
 	case interface{ PurgedOrgID() string }:
-		err = t.m.PurgeOrgFile(cmd.PurgedOrgID())
+		// Its file may still wait to be moved to the trash.
+		err = errors.Join(t.m.TrashOrgFile(ctx, cmd.PurgedOrgID()), t.m.PurgeOrgFile(cmd.PurgedOrgID()))
 	case interface{ PurgedContainers() []pipeline.ItemRef }:
 		err = t.deleteContainerData(ctx, c.Command.Target().OrgID, cmd.PurgedContainers())
 	default:

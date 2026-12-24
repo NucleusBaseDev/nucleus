@@ -253,6 +253,26 @@ func TestContainerTrash(t *testing.T) {
 	}
 }
 
+// A move that stopped part-way has moved the files and left the .db, so
+// startup finds it and finishes the rest.
+func TestStartupFinishesAPartWayOrgMove(t *testing.T) {
+	e := newTrashEnv(t)
+	orgID := newID()
+	e.run(org.CmdCreateOrg, map[string]any{"orgId": orgID, "name": "Acme"})
+	e.run(org.CmdTrashOrg, map[string]any{"orgId": orgID})
+	live := filepath.Join(e.m.Dir(), "orgs", orgID+".db")
+	trashed := filepath.Join(e.m.Dir(), "trash", "orgs", orgID+".db")
+	if err := os.Rename(trashed, live); err != nil {
+		t.Fatal(err)
+	}
+	if fixed, err := e.m.ReconcileTrash(e.ctx); err != nil || !slices.Equal(fixed, []string{orgID}) {
+		t.Fatalf("fixed = %v, %v", fixed, err)
+	}
+	if _, err := os.Stat(trashed); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // FR-20 (BEN-39, AD-28): an organization goes to the instance trash, its
 // file to data/trash/orgs/; root restores or deletes it for good, and
 // startup reconciliation finishes a file step that did not run.
