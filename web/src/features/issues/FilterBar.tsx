@@ -27,7 +27,8 @@ import { CheckIcon, ChevronDownIcon, ChevronRightIcon, CollapseAllIcon, ExpandAl
 import { PriorityIcon } from '../../ui/PriorityIcon'
 import { StatusIcon } from '../../ui/StatusIcon'
 import { useIsPhone } from '../../ui/useIsPhone'
-import { Avatar, LabelDot } from './IssueAtoms'
+import { LabelDot } from '../../ui/LabelDot'
+import { Avatar } from './IssueAtoms'
 import type { ListMode } from './route'
 
 /** How long typing in the title filter waits before the view follows (FR-47: ≤ 150 ms). */

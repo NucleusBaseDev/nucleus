@@ -1,4 +1,4 @@
-// Sub-issues read from a project's cached rows (FR-42, BEN-43): a row's
+// Sub-issues read from a project's cached rows (FR-42): a row's
 // parentId names its parent, so creates and parent changes show at once.
 
 import type { IssueBriefJSON } from '../../data/client'
@@ -66,7 +66,7 @@ export type IssueTrail = string[]
 
 declare module '@tanstack/react-router' {
   interface HistoryState {
-    /** The issues opened on the way to this one, from their Sub-issues: Back returns to the last (FEN-64). */
+    /** The issues opened on the way to this one, from their Sub-issues: Back returns to the last. */
     issueTrail?: IssueTrail
   }
 }

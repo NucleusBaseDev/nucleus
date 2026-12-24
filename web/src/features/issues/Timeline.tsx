@@ -25,18 +25,8 @@ import { Avatar } from './IssueAtoms'
  * trash it. Read-only viewers see the stream without the composer.
  */
 export function Timeline({ orgId, issueId, revision, canEdit }: { orgId: string; issueId: string; revision: number; canEdit: boolean }) {
-  const qc = useQueryClient()
   const { query, entries, hasOlder, loadOlder } = useTimeline(orgId, issueId)
-  // A field change elsewhere (this tab, another, an agent) moves the revision: its event joins the stream.
-  const seen = useRef(revision)
-  useEffect(() => {
-    if (revision === seen.current) return
-    const own = ownCommentStep(issueId, seen.current, revision)
-    seen.current = revision
-    if (own) return
-    const t = setTimeout(() => void qc.invalidateQueries({ queryKey: commentsKeys.timeline(orgId, issueId) }), 400)
-    return () => clearTimeout(t)
-  }, [revision, qc, orgId, issueId])
+  useRefreshOnRevision(orgId, issueId, revision)
 
   return (
     <section className="timeline" aria-labelledby={`timeline-${issueId}`} data-testid="timeline">
@@ -57,6 +47,20 @@ export function Timeline({ orgId, issueId, revision, canEdit }: { orgId: string;
       {canEdit && <Composer orgId={orgId} issueId={issueId} />}
     </section>
   )
+}
+
+/** A field change elsewhere (this tab, another, an agent) moves the revision: its event joins the stream. */
+function useRefreshOnRevision(orgId: string, issueId: string, revision: number) {
+  const qc = useQueryClient()
+  const seen = useRef(revision)
+  useEffect(() => {
+    if (revision === seen.current) return
+    const own = ownCommentStep(issueId, seen.current, revision)
+    seen.current = revision
+    if (own) return
+    const t = setTimeout(() => void qc.invalidateQueries({ queryKey: commentsKeys.timeline(orgId, issueId) }), 400)
+    return () => clearTimeout(t)
+  }, [revision, qc, orgId, issueId])
 }
 
 function When({ at }: { at: string }) {
@@ -177,14 +181,53 @@ function Comment({ orgId, issueId, entry }: { orgId: string; issueId: string; en
 
 /** The comment box: the editor's formatting, ⌘↵ (Ctrl+Enter) or Post sends. */
 function Composer({ orgId, issueId }: { orgId: string; issueId: string }) {
-  const qc = useQueryClient()
-  const issues = useIssues()
   const links = useEditorLinksFor(orgId)
   const files = useEditorFilesFor(orgId, { kind: 'issue', id: issueId })
+  const { user, initial, editorKey, canPost, focus, error, post, onKey, onChange, setPending } = useComposer(orgId, issueId)
+  return (
+    <div className="composer" data-testid="comment-composer">
+      <span className="cm-avatar">
+        <Avatar name={user?.username ?? ''} userId={user?.id ?? ''} />
+      </span>
+      <div className="composer-box" onKeyDownCapture={onKey}>
+        <div className="composer-field">
+          <NucleusEditor
+            key={editorKey}
+            initial={initial}
+            label="Write a comment"
+            links={links}
+            files={files}
+            pasteMarkdown={markdownToDoc}
+            focusRequest={focus}
+            testId="comment-editor"
+            onChange={onChange}
+            onPendingChange={setPending}
+          />
+        </div>
+        <div className="composer-actions">
+          <kbd aria-hidden="true">⌘↵</kbd>
+          <button type="button" className="btn-small-primary" onClick={() => void post()} disabled={!canPost} aria-keyshortcuts="Meta+Enter Control+Enter" data-testid="comment-post">
+            Post
+          </button>
+        </div>
+        {error && (
+          <p className="row-note row-error" role="alert" data-testid="comment-error">
+            {error}
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** The comment being written, and posting it. */
+function useComposer(orgId: string, issueId: string) {
+  const qc = useQueryClient()
+  const issues = useIssues()
   const user = useSession().data?.user
   const read = useRef<(() => Doc) | null>(null)
   const [initial, setInitial] = useState<Doc>(EMPTY_DOC)
-  const [key, setKey] = useState(0)
+  const [editorKey, setEditorKey] = useState(0)
   const [empty, setEmpty] = useState(true)
   // An upload or Markdown paste still in flight would be left out of the comment.
   const [pending, setPending] = useState(false)
@@ -203,7 +246,7 @@ function Composer({ orgId, issueId }: { orgId: string; issueId: string }) {
     read.current = null
     setInitial(EMPTY_DOC)
     setEmpty(true)
-    setKey((k) => k + 1)
+    setEditorKey((k) => k + 1)
     setFocus((f) => f + 1)
     try {
       await addComment(qc, issues, orgId, issueId, body, { id: user?.id ?? '', name: user?.username ?? '' })
@@ -211,7 +254,7 @@ function Composer({ orgId, issueId }: { orgId: string; issueId: string }) {
     } catch (err) {
       setInitial(body)
       setEmpty(false)
-      setKey((k) => k + 1)
+      setEditorKey((k) => k + 1)
       setError(commentErrorCopy(err instanceof ApiError ? err : { code: 'unavailable' }))
     }
   }
@@ -222,41 +265,9 @@ function Composer({ orgId, issueId }: { orgId: string; issueId: string }) {
       void post()
     }
   }
-  return (
-    <div className="composer" data-testid="comment-composer">
-      <span className="cm-avatar">
-        <Avatar name={user?.username ?? ''} userId={user?.id ?? ''} />
-      </span>
-      <div className="composer-box" onKeyDownCapture={onKey}>
-        <div className="composer-field">
-          <NucleusEditor
-            key={key}
-            initial={initial}
-            label="Write a comment"
-            links={links}
-            files={files}
-            pasteMarkdown={markdownToDoc}
-            focusRequest={focus}
-            testId="comment-editor"
-            onChange={(r) => {
-              read.current = r
-              setEmpty(emptyComment(r()))
-            }}
-            onPendingChange={setPending}
-          />
-        </div>
-        <div className="composer-actions">
-          <kbd aria-hidden="true">⌘↵</kbd>
-          <button type="button" className="btn-small-primary" onClick={() => void post()} disabled={empty || pending} aria-keyshortcuts="Meta+Enter Control+Enter" data-testid="comment-post">
-            Post
-          </button>
-        </div>
-        {error && (
-          <p className="row-note row-error" role="alert" data-testid="comment-error">
-            {error}
-          </p>
-        )}
-      </div>
-    </div>
-  )
+  const onChange = (r: () => Doc) => {
+    read.current = r
+    setEmpty(emptyComment(r()))
+  }
+  return { user, initial, editorKey, canPost: !empty && !pending, focus, error, post, onKey, onChange, setPending }
 }

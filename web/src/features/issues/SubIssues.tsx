@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { titleProblem, type IssueRow, type ProjectRow } from '../../data/issues'
 import { useIssues } from '../../data/issuesHooks'
 import { announce } from '../../ui/announce'
@@ -22,46 +22,9 @@ export function SubIssues({ orgId, issue, project, subs, trail, canEdit }: {
   trail: IssueTrail
   canEdit: boolean
 }) {
-  const issues = useIssues()
-  const [adding, setAdding] = useState(false)
-  const [title, setTitle] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const created = useRef(new Set<string>())
-  const button = useRef<HTMLButtonElement>(null)
-  const input = useRef<HTMLInputElement>(null)
-
-  useEffect(
-    () =>
-      issues.onEvent((e) => {
-        if (e.kind === 'rejected' && e.create && created.current.has(e.id)) {
-          const text = `Couldn’t add ${e.title}. ${e.message}`
-          setError(text)
-          announce(text, 'assertive')
-        }
-      }),
-    [issues],
-  )
-
+  const { adding, title, setTitle, error, button, input, open, onKeyDown, onBlur } = useSubIssueField(orgId, project.id, issue.id)
   const category = (r: SubIssueRow) => project.statuses?.find((s) => s.id === r.statusId)?.category ?? 'unstarted'
   const done = subs.filter((r) => category(r) === 'done').length
-
-  const add = () => {
-    const problem = titleProblem(title)
-    if (problem) {
-      setError(problem)
-      return
-    }
-    setError(null)
-    created.current.add(issues.createIssue(orgId, project.id, title, issue.id))
-    announce(`Added sub-issue ${title.trim()}`)
-    setTitle('')
-  }
-  const close = () => {
-    setAdding(false)
-    setTitle('')
-    setError(null)
-    button.current?.focus()
-  }
 
   if (!subs.length && !canEdit) return null
   return (
@@ -81,10 +44,7 @@ export function SubIssues({ orgId, issue, project, subs, trail, canEdit }: {
             type="button"
             className="btn-ghost btn-small linked-pages-add"
             aria-expanded={adding}
-            onClick={() => {
-              setAdding(true)
-              requestAnimationFrame(() => input.current?.focus())
-            }}
+            onClick={open}
             data-testid="add-sub-issue"
           >
             <PlusIcon size={13} /> Add sub-issue
@@ -127,22 +87,8 @@ export function SubIssues({ orgId, issue, project, subs, trail, canEdit }: {
             aria-invalid={!!error || undefined}
             maxLength={200}
             onChange={(e) => setTitle(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                e.preventDefault()
-                add()
-              } else if (e.key === 'Escape') {
-                e.preventDefault()
-                e.stopPropagation()
-                close()
-              }
-            }}
-            onBlur={() => {
-              if (!title.trim()) {
-                setAdding(false)
-                setError(null)
-              }
-            }}
+            onKeyDown={onKeyDown}
+            onBlur={onBlur}
             data-testid="sub-issue-input"
           />
         </div>
@@ -155,4 +101,66 @@ export function SubIssues({ orgId, issue, project, subs, trail, canEdit }: {
       {!subs.length && !adding && <p className="backlinks-note">No sub-issues yet.</p>}
     </section>
   )
+}
+
+/** The field that adds a sub-issue: open or closed, its text and keys, and why the last one was refused. */
+function useSubIssueField(orgId: string, projectId: string, issueId: string) {
+  const issues = useIssues()
+  const [adding, setAdding] = useState(false)
+  const [title, setTitle] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const created = useRef(new Set<string>())
+  const button = useRef<HTMLButtonElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+
+  useEffect(
+    () =>
+      issues.onEvent((e) => {
+        if (e.kind === 'rejected' && e.create && created.current.has(e.id)) {
+          const text = `Couldn’t add ${e.title}. ${e.message}`
+          setError(text)
+          announce(text, 'assertive')
+        }
+      }),
+    [issues],
+  )
+
+  const add = () => {
+    const problem = titleProblem(title)
+    if (problem) {
+      setError(problem)
+      return
+    }
+    setError(null)
+    created.current.add(issues.createIssue(orgId, projectId, title, issueId))
+    announce(`Added sub-issue ${title.trim()}`)
+    setTitle('')
+  }
+  const close = () => {
+    setAdding(false)
+    setTitle('')
+    setError(null)
+    button.current?.focus()
+  }
+  const open = () => {
+    setAdding(true)
+    requestAnimationFrame(() => input.current?.focus())
+  }
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+      e.preventDefault()
+      add()
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      close()
+    }
+  }
+  const onBlur = () => {
+    if (!title.trim()) {
+      setAdding(false)
+      setError(null)
+    }
+  }
+  return { adding, title, setTitle, error, button, input, open, onKeyDown, onBlur }
 }

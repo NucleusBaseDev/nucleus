@@ -7,7 +7,7 @@ import { useIssues, useIssuesVersion, useOrgProjects } from '../../data/issuesHo
 import { announce } from '../../ui/announce'
 import { CloseIcon } from '../../ui/icons'
 import { useKbContext } from '../../data/kbContext'
-import { ProjectTile } from './ProjectTile'
+import { ProjectTile } from '../../ui/ProjectTile'
 
 /**
  * New project (EXPERIENCE Project dropdown, FR-15): a name and a key

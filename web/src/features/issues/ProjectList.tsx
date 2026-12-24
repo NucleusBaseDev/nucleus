@@ -8,11 +8,11 @@ import { ChevronDownIcon, ChevronRightIcon, PlusIcon } from '../../ui/icons'
 import { useCurrentPrefix } from '../../ui/currentProject'
 import { useKbContext } from '../../data/kbContext'
 import { NewProjectDialog } from './NewProjectDialog'
-import { ProjectTile } from './ProjectTile'
+import { ProjectTile } from '../../ui/ProjectTile'
 import './issues.css'
 
 /**
- * The rail's Projects section (FEN-176; DESIGN Frame & navigation, EXPERIENCE
+ * The rail's Projects section (DESIGN Frame & navigation, EXPERIENCE
  * Projects section): headed like Knowledge, with "+" for New project
  * (workspace admins, FR-15), then one row per project of this workspace with
  * its open count. The current project takes the nav active wash.

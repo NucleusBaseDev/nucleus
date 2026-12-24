@@ -1,0 +1,93 @@
+import { nestedUnder, nestRows, openRows } from '../../../data/issueNesting'
+import type { IssueRow, ProjectRow } from '../../../data/issues'
+import { useIssues } from '../../../data/issuesHooks'
+import type { GroupField, ListGroup, ViewSearch } from '../../../data/issueView'
+import { useKbContext } from '../../../data/kbContext'
+import { ChevronRightIcon } from '../../../ui/icons'
+import { GroupMark } from '../GroupMark'
+import { KeepRowFocus } from '../KeepRowFocus'
+import type { useGroupFolds } from '../route'
+import type { useNestFolds } from '../useNestFolds'
+import { IssueListRow } from './IssueListRow'
+import type { useRowPicker } from './useRowPicker'
+
+/**
+ * The list: the issues' rows by group, each group under a head that folds it
+ * (no head when nothing is grouped), and sub-issues nested under a parent in
+ * the same group.
+ */
+export function IssueGroups({ project, groups, field, canEdit, countOf, folds, nests, rowPicker, errors, clearError, listView }: {
+  project: ProjectRow
+  groups: ListGroup[]
+  field: GroupField
+  canEdit: boolean
+  countOf: (g: ListGroup) => string
+  folds: ReturnType<typeof useGroupFolds>
+  nests: ReturnType<typeof useNestFolds>
+  rowPicker: ReturnType<typeof useRowPicker>
+  errors: Record<string, string>
+  clearError: (issueId: string) => void
+  listView: ViewSearch
+}) {
+  const { orgId } = useKbContext()
+  const issues = useIssues()
+  const { folded, setFolded } = folds
+  const { closed, setClosed } = nests
+  const { picker, closePicker } = rowPicker
+  const nested = groups.map((g) => nestRows(g.issues))
+  const nesting = nested.some((rows) => rows.some((r) => r.depth > 0))
+  const stacked = nested.some((rows) => rows.some((r) => !!r.issue.parentId))
+  /** Keeps a row that is about to change status, and its completion feedback, in sight. */
+  const openGroupOf = (statusId: string, issue: IssueRow) => {
+    const target = groups.find((group) => group.status?.id === statusId)
+    if (target && folded(target)) setFolded([target], false)
+    const over = target ? nestedUnder(target.issues, issue).filter(closed) : []
+    if (over.length) setClosed(over, false)
+  }
+  return (
+    <KeepRowFocus parentOf={(id) => issues.issue(orgId, id)?.parentId}>
+      <div className="issue-groups" data-testid="issue-list" data-view-items>
+        {groups.map((g, at) => {
+          const id = `group-${g.value || 'none'}`
+          const rows = (
+            <ul className="issue-rows">
+              {openRows(nested[at], closed).map((r) => (
+                <IssueListRow
+                  key={r.issue.id}
+                  row={r}
+                  nesting={nesting}
+                  stacked={stacked}
+                  onToggle={() => setClosed([r.issue.id], !r.hidden)}
+                  project={project}
+                  canEdit={canEdit}
+                  error={errors[r.issue.id]}
+                  onStatus={(statusId) => {
+                    clearError(r.issue.id)
+                    openGroupOf(statusId, r.issue)
+                  }}
+                  picker={picker?.id === r.issue.id ? picker.which : null}
+                  closePicker={closePicker}
+                  listView={listView}
+                />
+              ))}
+            </ul>
+          )
+          if (field === 'none') return <section key="all" className="issue-group" aria-label="Issues">{g.issues.length > 0 && rows}</section>
+          return (
+            <section key={id} className="issue-group" data-empty={g.issues.length ? undefined : ''} aria-labelledby={id}>
+              <h2 className="group-head" id={id}>
+                <button type="button" aria-expanded={!folded(g)} onClick={() => setFolded([g], !folded(g))}>
+                  <ChevronRightIcon size={14} />
+                  <GroupMark group={g} field={field} />
+                  <span className="group-name">{g.name}</span>
+                  <span className="group-count">{countOf(g)}</span>
+                </button>
+              </h2>
+              {!folded(g) && g.issues.length > 0 && rows}
+            </section>
+          )
+        })}
+      </div>
+    </KeepRowFocus>
+  )
+}

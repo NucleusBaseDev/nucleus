@@ -1,0 +1,25 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { fn } from 'storybook/test'
+import { StatusMenu } from './StatusMenu'
+
+const meta = {
+  component: StatusMenu,
+  args: {
+    statuses: [
+      { id: 's1', name: 'Backlog', category: 'backlog', rank: 'a0', projectId: 'p1' },
+      { id: 's2', name: 'To do', category: 'unstarted', rank: 'a1', projectId: 'p1' },
+      { id: 's3', name: 'In progress', category: 'started', rank: 'a2', projectId: 'p1' },
+      { id: 's4', name: 'Done', category: 'done', rank: 'a3', projectId: 'p1' },
+    ],
+    current: 's3',
+    onChoose: fn(),
+    triggerProps: { className: 'btn-ghost' },
+    children: 'Status: In progress',
+  },
+} satisfies Meta<typeof StatusMenu>
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const Closed: Story = {}
+
+export const Open: Story = { args: { open: true } }

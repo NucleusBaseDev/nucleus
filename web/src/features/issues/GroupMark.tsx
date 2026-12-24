@@ -1,7 +1,8 @@
 import type { GroupField, ListGroup } from '../../data/issueView'
 import { PriorityIcon } from '../../ui/PriorityIcon'
 import { StatusIcon } from '../../ui/StatusIcon'
-import { Avatar, LabelDot } from './IssueAtoms'
+import { LabelDot } from '../../ui/LabelDot'
+import { Avatar } from './IssueAtoms'
 
 /** The glyph beside a group's or column's name: its status, priority, person or label colour (decorative; the name is written beside it). */
 export function GroupMark({ group, field }: { group: ListGroup; field: GroupField }) {

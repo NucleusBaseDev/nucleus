@@ -1,0 +1,154 @@
+import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useKbContext } from '../../../data/kbContext'
+import type { IssueRef, IssueRow, ProjectRow } from '../../../data/issues'
+import { useIssueDetail, useIssues } from '../../../data/issuesHooks'
+import { PanelToggle } from '../../../ui/PanelToggle'
+import { ProjectTile } from '../../../ui/ProjectTile'
+import { RestoreNote } from '../../../ui/RestoreNote'
+import { useTopBar } from '../../../ui/topBar'
+import { useIsPhone } from '../../../ui/useIsPhone'
+import { useEditMode } from '../../edit'
+import { HistoryPanel, inSidePanel, useOpenVersion } from '../../history'
+import { LinkedPages } from '../../links'
+import { IssueLinks } from '../IssueLinks'
+import { IssueTrash } from '../IssueTrash'
+import { SubIssues } from '../SubIssues'
+import { Timeline } from '../Timeline'
+import { AttributeChips, AttributeSidebar } from './Attributes'
+import { issueFamily } from './family'
+import { IssueDescription } from './IssueDescription'
+import { IssueHead } from './IssueHead'
+import { IssueSteps } from './IssueSteps'
+import { IssueVersionPreview } from './IssueVersionPreview'
+import { useAttributeEdits } from './useAttributeEdits'
+import { useAttributePicker } from './useAttributePicker'
+import { useFocusOnOpen } from './useFocusOnOpen'
+import { useIssueCommands } from './useIssueCommands'
+import { useIssueRights } from './useIssueRights'
+import { useIssueSteps } from './useIssueSteps'
+import { useIssueVersions } from './useIssueVersions'
+import { useLoadRemainingPages, useProjectIssues } from './useProjectIssues'
+import { useSidePanel } from './useSidePanel'
+
+/**
+ * One open issue: a top bar with Back (`Esc`) and the position in the list with
+ * J/K, the main column (key line, title, meta, description in the editor with
+ * autosave; ⌘S saves a version), and the attribute sidebar (phone: a row of
+ * chips), or the History panel when open. Title and description open
+ * read-only; the Edit button or `E` edits them.
+ */
+export function IssueView({ issue, project, version, server, flash, flashArrow }: { flash?: 1 | -1; flashArrow: (direction: 1 | -1) => void; issue: IssueRow; project: ProjectRow; version?: string; server?: IssueRef }) {
+  const { orgId } = useKbContext()
+  const issues = useIssues()
+  const phone = useIsPhone()
+  const topBar = useTopBar()
+  const list = useProjectIssues(orgId, project.id)
+  const steps = useIssueSteps(orgId, issue, project, flashArrow)
+  const side = useSidePanel()
+  const { canEdit, editRefused, canAdmin, canTrash, userId } = useIssueRights(orgId, issue, project)
+  const detail = useIssueDetail(orgId, issue.id)
+  // Versions, links and comments exist only for issues the server confirmed.
+  const confirmed = !!issue.key && !issue.pending && !issue.failed
+  const { v, commitTitle, flushDescription, descriptionKey } = useIssueVersions({ orgId, issueId: issue.id, confirmed, canEdit })
+  const heading = useFocusOnOpen(issue.id)
+  const { choose, error } = useAttributeEdits(orgId, issue, project, list.rows)
+  useLoadRemainingPages(orgId, project.id, list.query)
+  useLoadRemainingPages(orgId, project.id, steps.query, steps.view)
+  const { picker, setPicker, open: openPicker } = useAttributePicker({ issue, project, canEdit, showPanel: side.show })
+  useIssueCommands({ go: steps.go, canEdit, openPicker })
+  const edit = useEditMode({
+    canEnter: () => canEdit && !!detail,
+    allowed: !editRefused,
+    onEnter: () => v.preview(null),
+    onLeave: () => flushDescription.current(),
+    onBack: steps.back,
+  })
+  const controls = inSidePanel(v, side.shown, side.show)
+  useOpenVersion(v, version, confirmed, side.show)
+  // Where the description puts its save state and actions: the top row (phone: the item bar).
+  const [actions, setActions] = useState<HTMLDivElement | null>(null)
+
+  const { subs, descendants, parent, parentOptions } = issueFamily({ issues, orgId, issue, server, rows: list.rows, complete: list.complete })
+  const status = project.statuses?.find((s) => s.id === issue.statusId)
+  const attributes = { issue, project, canEdit, picker, setPicker, choose, error, parent, parentOptions }
+  const historyShown = v.open && confirmed
+  const history = <HistoryPanel orgId={orgId} kind="issue" itemId={issue.id} v={v} />
+  const sideToggle = <PanelToggle side="right" shown={side.shown} onToggle={side.toggle} />
+  const nav = <IssueSteps orgId={orgId} project={project} steps={steps} list={list.query} flash={flash} />
+  const keyline = (
+    <p className="issue-keyline">
+      <ProjectTile projectId={project.id} size={16} />
+      <span data-testid="issue-key">{issue.key}</span>
+    </p>
+  )
+  const actionSlot = <div className="item-actions" ref={setActions} />
+  const more = confirmed && canTrash && actions && createPortal(
+    <IssueTrash orgId={orgId} issue={issue} subIssues={subs.length} descendants={descendants} admin={canAdmin} userId={userId} onTrashed={steps.toList} />,
+    actions,
+  )
+
+  return (
+    <article className="issue-view" data-testid="issue-view" aria-labelledby="issue-title">
+      {topBar?.start && createPortal(keyline, topBar.start)}
+      {topBar?.end &&
+        createPortal(
+          <>
+            <div className="issue-nav">{nav}</div>
+            {actionSlot}
+          </>,
+          topBar.end,
+        )}
+      {topBar?.side && createPortal(sideToggle, topBar.side)}
+      {more}
+      {!topBar && (
+        <div className="issue-top">
+          {nav}
+          {sideToggle}
+        </div>
+      )}
+
+      <div className="issue-layout" data-side-hidden={!side.shown || undefined}>
+        <div className="issue-main">
+          {!topBar && (
+            <div className="item-bar">
+              {keyline}
+              {actionSlot}
+            </div>
+          )}
+          <IssueHead orgId={orgId} issue={issue} editing={edit.editing} commitRef={commitTitle} headingRef={heading} />
+          {phone && side.shown && (
+            <div className="issue-phone-side">
+              <AttributeChips {...attributes} />
+            </div>
+          )}
+          {v.note && <RestoreNote note={v.note} onDismiss={v.dismissNote} />}
+          <IssueDescription key={descriptionKey} orgId={orgId} issueId={issue.id} v={controls} flushRef={flushDescription} confirmed={confirmed} edit={edit} actions={actions} canEdit={canEdit}>
+            {v.previewId && detail && <IssueVersionPreview orgId={orgId} issue={issue} project={project} server={server} description={detail.description} v={v} />}
+          </IssueDescription>
+          {confirmed && <SubIssues orgId={orgId} issue={issue} project={project} subs={subs} trail={steps.trail} canEdit={canEdit} />}
+          {confirmed && issue.key && (
+            <IssueLinks
+              orgId={orgId}
+              issue={{ id: issue.id, key: issue.key, title: issue.title, projectId: project.id, projectName: project.name, status: { id: status?.id ?? '', name: status?.name ?? '', category: status?.category ?? 'unstarted' } }}
+              canEdit={canEdit}
+            />
+          )}
+          {confirmed && <LinkedPages orgId={orgId} issueId={issue.id} canEdit={canEdit} />}
+          {confirmed && <Timeline orgId={orgId} issueId={issue.id} revision={issue.revision} canEdit={canEdit} />}
+          {phone && side.shown && historyShown && <div className="issue-phone-side">{history}</div>}
+        </div>
+        {!phone && (
+          <div className="issue-side-wrap" inert={!side.shown}>
+            {historyShown && <div className="issue-side">{history}</div>}
+            {!historyShown && (
+              <aside className="issue-side" aria-label="Attributes">
+                <AttributeSidebar {...attributes} />
+              </aside>
+            )}
+          </div>
+        )}
+      </div>
+    </article>
+  )
+}
