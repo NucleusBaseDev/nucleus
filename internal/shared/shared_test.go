@@ -113,3 +113,26 @@ func TestSectionDetails(t *testing.T) {
 		t.Errorf("section gone: %v", got)
 	}
 }
+
+func TestPreparedJSON(t *testing.T) {
+	var p PreparedJSON
+	p.Prepare(json.RawMessage("null"))
+	if p.Done {
+		t.Error("an absent tree was prepared")
+	}
+	raw := tree("Goal")
+	want, err := CanonicalContent(raw, MaxContentBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := p.Canonical(raw); err != nil || string(got) != string(want) {
+		t.Errorf("unprepared = %s, %v, want %s", got, err, want)
+	}
+	p.Prepare(raw)
+	if got, err := p.Canonical(nil); !p.Done || err != nil || string(got) != string(want) {
+		t.Errorf("prepared = %s, %v, want %s", got, err, want)
+	}
+	p.Prepare(tree(strings.Repeat("x", MaxContentBytes)))
+	_, err = p.Canonical(nil)
+	wantError(t, err, pipeline.CodeTooLarge, "content is over 2097152 bytes", nil)
+}

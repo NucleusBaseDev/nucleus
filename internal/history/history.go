@@ -49,9 +49,6 @@ const (
 	ItemIssue = "issue"
 )
 
-// MaxContentBytes caps a kept tree, as for page and description writes.
-const MaxContentBytes = 2 << 20
-
 // Version is one version's row, without its snapshot.
 type Version struct {
 	ID              string    `json:"id"`

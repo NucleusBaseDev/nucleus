@@ -80,7 +80,7 @@ func createFile(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateFi
 		// AD-13: a create with an existing id returns that entity, when it is
 		// the same upload.
 		if f.ItemKind != c.ItemKind || f.ItemID != c.ItemID || f.SHA256 != b.SHA256 {
-			return nil, pipeline.Errorf(pipeline.CodeConflict, "file id is taken").WithDetails(map[string]any{"reason": "id_taken"})
+			return nil, shared.Conflict("id_taken", "file id is taken")
 		}
 		return InfoOf(f), nil
 	}

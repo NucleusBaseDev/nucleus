@@ -40,8 +40,8 @@ func (c *itemCmd) check(ctx context.Context, tx pipeline.Tx) (pipeline.Versioned
 	if c.ItemKind != ItemPage && c.ItemKind != ItemIssue {
 		return nil, pipeline.Snapshot{}, shared.Invalid("itemKind", "itemKind must be page or issue")
 	}
-	if !shared.IsUUIDv7(c.ItemID) {
-		return nil, pipeline.Snapshot{}, shared.Invalid("itemId", "itemId must be a lowercase UUIDv7")
+	if err := shared.CheckID("itemId", c.ItemID); err != nil {
+		return nil, pipeline.Snapshot{}, err
 	}
 	vk, ok := pipeline.Versioned(c.ItemKind)
 	if !ok {
@@ -52,7 +52,7 @@ func (c *itemCmd) check(ctx context.Context, tx pipeline.Tx) (pipeline.Versioned
 		return nil, pipeline.Snapshot{}, err
 	}
 	if !found {
-		return nil, pipeline.Snapshot{}, pipeline.Errorf(pipeline.CodeNotFound, "%s not found", c.ItemKind)
+		return nil, pipeline.Snapshot{}, shared.NotFound(c.ItemKind)
 	}
 	return vk, snap, nil
 }
@@ -167,7 +167,7 @@ func canonical(raw json.RawMessage) (json.RawMessage, error) {
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil, shared.Invalid("content", "content is required")
 	}
-	return shared.CanonicalContent(raw, MaxContentBytes)
+	return shared.CanonicalContent(raw, shared.MaxContentBytes)
 }
 
 // ---- history.RestoreVersion -------------------------------------------------
@@ -243,8 +243,8 @@ func restoreVersion(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Rest
 	if err != nil {
 		return nil, err
 	}
-	if !shared.IsUUIDv7(c.VersionID) {
-		return nil, shared.Invalid("versionId", "versionId must be a lowercase UUIDv7")
+	if err := shared.CheckID("versionId", c.VersionID); err != nil {
+		return nil, err
 	}
 	tv, blob, ok, err := port(tx).Get(ctx, c.ItemKind, c.ItemID, c.VersionID)
 	if err != nil {
@@ -253,7 +253,7 @@ func restoreVersion(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Rest
 	if !ok {
 		// Pruned past retention (or never this item's): the client shows
 		// the expired copy.
-		return nil, pipeline.Errorf(pipeline.CodeNotFound, "version not found").
+		return nil, shared.NotFound("version").
 			WithDetails(map[string]any{"reason": "version_expired"})
 	}
 	if cur.Revision != c.BaseRevision {

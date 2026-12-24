@@ -362,7 +362,7 @@ func revokeAccessToken(ctx context.Context, tx pipeline.Tx, a access.Actor, c *R
 		return nil, err
 	}
 	if !found || t.UserID != a.UserID {
-		return nil, pipeline.Errorf(pipeline.CodeNotFound, "access token not found")
+		return nil, shared.NotFound("access token")
 	}
 	c.userID, c.name = t.UserID, t.Name
 	if t.RevokedAt != nil {

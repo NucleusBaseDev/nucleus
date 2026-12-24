@@ -119,7 +119,7 @@ func createFromTemplate(ctx context.Context, tx pipeline.Tx, a access.Actor, c *
 	if err != nil {
 		return nil, err
 	}
-	content, err := shared.EncodeContent(doc.CopyTree(d, tpl.ID, c.PageID), MaxContentBytes)
+	content, err := shared.EncodeContent(doc.CopyTree(d, tpl.ID, c.PageID), shared.MaxContentBytes)
 	if err != nil {
 		return nil, err
 	}

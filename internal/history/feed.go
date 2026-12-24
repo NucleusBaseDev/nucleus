@@ -123,8 +123,11 @@ func (f ActivityFilter) check() error {
 		return shared.Invalid("itemKind", "itemKind must be page, folder, issue or project")
 	}
 	for name, id := range map[string]string{"actorId": f.ActorID, "projectId": f.ProjectID, "folderId": f.FolderID} {
-		if id != "" && !shared.IsUUIDv7(id) {
-			return shared.Invalid(name, "%s must be a lowercase UUIDv7", name)
+		if id == "" {
+			continue
+		}
+		if err := shared.CheckID(name, id); err != nil {
+			return err
 		}
 	}
 	if !f.Since.IsZero() && !f.Until.IsZero() && f.Until.Before(f.Since) {

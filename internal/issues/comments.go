@@ -94,7 +94,7 @@ type AddComment struct {
 	Content   json.RawMessage `json:"content,omitempty"`
 	Markdown  *string         `json:"markdown,omitempty"`
 
-	json preparedJSON
+	json shared.PreparedJSON
 }
 
 func (c *AddComment) Action() string { return CmdAddComment }
@@ -102,8 +102,8 @@ func (c *AddComment) Action() string { return CmdAddComment }
 // Precompute validates a JSON comment before the write transaction.
 func (c *AddComment) Precompute() {
 	if c.Markdown == nil && !shared.Absent(c.Content) {
-		c.json.b, c.json.err = commentTree(c.Content)
-		c.json.done = true
+		c.json.Tree, c.json.Err = commentTree(c.Content)
+		c.json.Done = true
 	}
 }
 
@@ -114,7 +114,7 @@ func (c *AddComment) Prepare(ctx context.Context) (context.Context, func(), erro
 
 // commentTree is shared.CanonicalContent with the comment's size cap.
 func commentTree(raw json.RawMessage) (json.RawMessage, error) {
-	b, err := shared.CanonicalContent(raw, MaxContentBytes)
+	b, err := shared.CanonicalContent(raw, shared.MaxContentBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -178,10 +178,10 @@ func addComment(ctx context.Context, tx pipeline.Tx, a access.Actor, c *AddComme
 			return nil, err
 		}
 	} else {
-		if !c.json.done {
+		if !c.json.Done {
 			c.Precompute()
 		}
-		if body, err = c.json.b, c.json.err; err != nil {
+		if body, err = c.json.Tree, c.json.Err; err != nil {
 			return nil, err
 		}
 	}
@@ -580,6 +580,3 @@ func (r *Reader) Timeline(ctx context.Context, a access.Actor, orgID, issueID, c
 	}
 	return out, true, nil
 }
-
-// CommentMarkdown is a comment's tree as canonical Markdown (AD-8).
-func CommentMarkdown(body json.RawMessage) (string, error) { return shared.ToMarkdown(body) }

@@ -13,6 +13,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite"
 )
 
@@ -581,7 +582,7 @@ func TestContentWritesThatChangeNothing(t *testing.T) {
 	// Over 2 MiB of canonical JSON is too_large.
 	big := map[string]any{"schemaVersion": 1, "content": []any{map[string]any{
 		"type": "paragraph", "attrs": map[string]any{"id": id()},
-		"content": []any{map[string]any{"type": "text", "text": strings.Repeat("x", kb.MaxContentBytes)}},
+		"content": []any{map[string]any{"type": "text", "text": strings.Repeat("x", shared.MaxContentBytes)}},
 	}}}
 	_, err := e.dispatch(kb.CmdUpdatePageContent, map[string]any{"pageId": p, "baseContentRevision": 2, "content": big})
 	code(t, err, pipeline.CodeTooLarge)

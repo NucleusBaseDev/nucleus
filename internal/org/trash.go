@@ -50,7 +50,7 @@ func (workspaceTrash) Stamp(ctx context.Context, tx pipeline.Tx, r pipeline.Tras
 		found = found || w.ID == r.ID
 	}
 	if !found {
-		return pipeline.Trashed{}, pipeline.Errorf(pipeline.CodeNotFound, "workspace not found")
+		return pipeline.Trashed{}, shared.NotFound("workspace")
 	}
 	if len(ws) == 1 {
 		return pipeline.Trashed{}, pipeline.Errorf(pipeline.CodeConflict, "an organization keeps at least one workspace").
@@ -95,7 +95,7 @@ func (c *orgTrashCmd) registered(ctx context.Context, p InstancePort) (RegistryO
 		return r, err
 	}
 	if !ok {
-		return r, pipeline.Errorf(pipeline.CodeNotFound, "organization not found")
+		return r, shared.NotFound("organization")
 	}
 	c.name = r.Name
 	return r, nil
@@ -125,7 +125,7 @@ func trashOrg(ctx context.Context, tx pipeline.Tx, a access.Actor, c *TrashOrg) 
 		return nil, err
 	}
 	if r.Status != StatusActive {
-		return nil, pipeline.Errorf(pipeline.CodeNotFound, "organization not found")
+		return nil, shared.NotFound("organization")
 	}
 	if err := p.SetOrgStatus(ctx, c.OrgID, StatusTrashed, a.UserID, a.Label(), now()); err != nil {
 		return nil, err

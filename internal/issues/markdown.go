@@ -124,7 +124,7 @@ func fromMarkdown(ctx context.Context, p Port, a access.Actor, orgID, workspaceI
 	if err != nil {
 		return nil, markdownError(err)
 	}
-	return shared.EncodeContent(d, MaxContentBytes)
+	return shared.EncodeContent(d, shared.MaxContentBytes)
 }
 
 // markdownError maps a conversion or section error to its AD-18 code.

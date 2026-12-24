@@ -7,7 +7,6 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/NucleusBaseDev/nucleus/internal/history"
-	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
@@ -111,7 +110,7 @@ func (a *adapter) addActivityTools(s *sdk.Server) {
 				return nil, err
 			}
 			if !ok {
-				return nil, pipeline.Errorf(pipeline.CodeNotFound, "skill not found")
+				return nil, shared.NotFound("skill")
 			}
 			return sk, nil
 		})

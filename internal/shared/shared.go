@@ -54,6 +54,11 @@ func Absent(raw json.RawMessage) bool {
 // Invisible: whitespace and format (Cf) characters, trimmed from names.
 func Invisible(r rune) bool { return unicode.IsSpace(r) || unicode.Is(unicode.Cf, r) }
 
+// MaxContentBytes caps a page's or an issue description's canonical tree. A
+// kept unsaved copy has the same cap, so that whatever a write accepts can be
+// kept as a version too.
+const MaxContentBytes = 2 << 20
+
 // CanonicalContent validates a tree with doc.ParseJSON and returns its
 // canonical JSON; an invalid tree is `validation` naming the node path, one
 // over maxBytes `too_large`.
@@ -68,6 +73,32 @@ func CanonicalContent(raw json.RawMessage, maxBytes int) (json.RawMessage, error
 		return nil, err
 	}
 	return EncodeContent(d, maxBytes)
+}
+
+// PreparedJSON is a JSON tree's canonical form (or its error), computed before
+// the write transaction by a command's Precompute. It is not part of the
+// payload, so a command holds it in an unexported field.
+type PreparedJSON struct {
+	Done bool
+	Tree json.RawMessage
+	Err  error
+}
+
+// Prepare computes raw's canonical form; an absent raw stays unprepared.
+func (p *PreparedJSON) Prepare(raw json.RawMessage) {
+	if Absent(raw) {
+		return
+	}
+	p.Tree, p.Err = CanonicalContent(raw, MaxContentBytes)
+	p.Done = true
+}
+
+// Canonical is the prepared canonical form of raw, or computes it.
+func (p *PreparedJSON) Canonical(raw json.RawMessage) (json.RawMessage, error) {
+	if p.Done {
+		return p.Tree, p.Err
+	}
+	return CanonicalContent(raw, MaxContentBytes)
 }
 
 // EncodeContent is a valid tree's canonical JSON; over maxBytes is

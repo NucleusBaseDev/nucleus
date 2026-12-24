@@ -142,7 +142,7 @@ func fromMarkdown(ctx context.Context, p Port, a access.Actor, orgID, workspaceI
 	if err != nil {
 		return nil, markdownError(err)
 	}
-	return shared.EncodeContent(d, MaxContentBytes)
+	return shared.EncodeContent(d, shared.MaxContentBytes)
 }
 
 // markdownError maps a conversion error to its AD-18 code.
@@ -260,7 +260,7 @@ func linkPage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *LinkPage) 
 	if err := doc.Validate(d); err != nil {
 		return nil, err
 	}
-	content, err := shared.EncodeContent(d, MaxContentBytes)
+	content, err := shared.EncodeContent(d, shared.MaxContentBytes)
 	if err != nil {
 		return nil, err
 	}

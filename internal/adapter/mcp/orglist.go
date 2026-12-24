@@ -132,8 +132,7 @@ func (a *adapter) orgList(ctx context.Context, req *sdk.CallToolRequest) (*sdk.C
 	}
 	if raw := bytes.TrimSpace(req.Params.Arguments); len(raw) > 0 {
 		if err := strictJSON(raw, &args); err != nil {
-			return toolError(pipeline.Errorf(pipeline.CodeValidation, "arguments must be {cursor?: string}: %v", err).
-				WithDetails(map[string]any{"reason": "arguments"})), nil
+			return toolError(badArguments("arguments must be {cursor?: string}: %v", err)), nil
 		}
 	}
 	return toolResult(a.listPage(ctx, t, clientName(req), args.Cursor)), nil
