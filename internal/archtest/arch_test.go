@@ -258,7 +258,7 @@ func moduleRoot(t *testing.T) string {
 
 type platform struct{ os, arch string }
 
-var supportedPlatforms = []platform{{"linux", "amd64"}, {"linux", "arm64"}, {"darwin", "arm64"}}
+var supportedPlatforms = []platform{{"linux", "amd64"}, {"linux", "arm64"}, {"darwin", "arm64"}, {"windows", "amd64"}}
 
 // build.Default carries feature tags for the host CPU. Ask the Go toolchain
 // for the target's tags so cross-platform scans select the same source files.
@@ -304,7 +304,7 @@ func TestPlatformSpecificForbiddenImport(t *testing.T) {
 	for _, test := range []struct {
 		target platform
 		tag    string
-	}{{platform{"linux", "amd64"}, "amd64.v1"}, {platform{"linux", "arm64"}, "arm64.v8.0"}, {platform{"darwin", "arm64"}, "arm64.v8.0"}} {
+	}{{platform{"linux", "amd64"}, "amd64.v1"}, {platform{"linux", "arm64"}, "arm64.v8.0"}, {platform{"darwin", "arm64"}, "arm64.v8.0"}, {platform{"windows", "amd64"}, "amd64.v1"}} {
 		t.Run(test.target.os+"/"+test.target.arch, func(t *testing.T) {
 			if !slices.Contains(supportedPlatforms, test.target) {
 				t.Fatalf("supported target %s/%s is missing from the architecture scan", test.target.os, test.target.arch)

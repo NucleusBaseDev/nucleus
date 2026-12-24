@@ -1,7 +1,5 @@
-//go:build !windows
-
-// These tests exercise the Unix control socket (control.go) and start a real
-// serve with SIGTERM under /tmp; control_windows_test.go covers Windows.
+// These tests cover the control channel on every platform and start a real
+// serve; control_unix_test.go and control_windows_test.go hold the rest.
 
 package main
 
@@ -18,9 +16,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 	"uuid"
@@ -39,11 +35,7 @@ func (failingAuditor) Record(context.Context, pipeline.Tx, *pipeline.Call, strin
 
 func controlEnv(t *testing.T) (string, *sqlite.Manager, *pipeline.Dispatcher, *httpadapter.SignInLimiter, func(string, string, string) int) {
 	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "nuc-control-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := controlTempDir(t, "nuc-control-")
 	m, err := sqlite.Open(context.Background(), dir, sqlite.Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -127,83 +119,6 @@ func TestLocalUnlockAuditFailureRetainsLock(t *testing.T) {
 		t.Fatalf("audit failure cleared lock: %d", n)
 	}
 }
-func TestControlPathsLifecycleAndLimits(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("data-owned control path applies to non-root services")
-	}
-	dir, _, d, limit, _ := controlEnv(t)
-	var out bytes.Buffer
-	if code := run([]string{"unlock-signin", "--data", dir, "root"}, &out, &out); code == 0 {
-		t.Fatal("stopped server succeeded")
-	}
-	cdir := filepath.Join(dir, controlDir)
-	if err := os.Mkdir(cdir, 0700); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(cdir, controlSocket)
-	if err := os.WriteFile(path, []byte("do not remove"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := startControl(dir, d, limit, slog.New(slog.DiscardHandler)); err == nil {
-		t.Fatal("regular file accepted")
-	}
-	if b, _ := os.ReadFile(path); string(b) != "do not remove" {
-		t.Fatal("non-socket file changed")
-	}
-	_ = os.Remove(path)
-	if err := os.Chmod(cdir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := startControl(dir, d, limit, slog.New(slog.DiscardHandler)); err == nil {
-		t.Fatal("unsafe permissions accepted")
-	}
-	_ = os.Chmod(cdir, 0700)
-	c, err := startControl(dir, d, limit, slog.New(slog.DiscardHandler))
-	if err != nil {
-		t.Fatal(err)
-	}
-	conn, err := net.Dial("unix", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = conn.SetDeadline(time.Now().Add(time.Second))
-	_, _ = conn.Write([]byte(strings.Repeat("x", controlMax+1) + "\n"))
-	var response controlResponse
-	if err := json.NewDecoder(conn).Decode(&response); err != nil || response.Error == "" {
-		t.Fatalf("oversized request: %+v %v", response, err)
-	}
-	_ = conn.Close()
-	c.Close()
-	if _, err := os.Lstat(path); !os.IsNotExist(err) {
-		t.Fatalf("socket not removed: %v", err)
-	}
-	out.Reset()
-	if code := run([]string{"unlock-signin", "--data", dir, "root"}, &out, &out); code == 0 {
-		t.Fatal("closed server succeeded")
-	}
-	// A stale socket from a crashed process is removed under the data lock.
-	stale, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	stale.SetUnlinkOnClose(false)
-	_ = stale.Close()
-	if err := os.Chmod(path, 0600); err != nil {
-		t.Fatal(err)
-	}
-	c, err = startControl(dir, d, limit, slog.New(slog.DiscardHandler))
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.Close()
-}
-
-func TestControlPeerAuthorization(t *testing.T) {
-	if !authorizedControlPeer(0, 1234) || !authorizedControlPeer(1234, 1234) || authorizedControlPeer(1235, 1234) {
-		t.Fatal("control peer authorization incorrect")
-	}
-}
-
 func TestControlConcurrentClientsAndListenerFailure(t *testing.T) {
 	dir, _, d, limit, _ := controlEnv(t)
 	var logs bytes.Buffer
@@ -213,8 +128,7 @@ func TestControlConcurrentClientsAndListenerFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A stalled client must not hold up a subsequent complete request.
-	path := c.ln.Addr().String()
-	stalled, err := net.Dial("unix", path)
+	stalled, err := dialTestControl(c.ln)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,19 +143,6 @@ func TestControlConcurrentClientsAndListenerFailure(t *testing.T) {
 	<-c.done
 	if !strings.Contains(logs.String(), "local sign-in recovery unavailable") {
 		t.Fatalf("missing listener warning: %s", logs.String())
-	}
-}
-
-func TestRootControlRejectsUntrustedDirectory(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("requires a non-root-owned test directory")
-	}
-	dir, _, _, _, _ := controlEnv(t)
-	old := rootControlBase
-	rootControlBase = filepath.Join(dir, "fake-root-control")
-	defer func() { rootControlBase = old }()
-	if _, err := rootControlPath(dir, true); err == nil {
-		t.Fatal("accepted a non-root-controlled parent")
 	}
 }
 
@@ -281,6 +182,7 @@ func startRealServe(t *testing.T, dir string, lock bool) (string, string) {
 		t.Fatal(err)
 	}
 	cmd.Stderr = os.Stderr
+	serveAlone(cmd)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +194,12 @@ func startRealServe(t *testing.T, dir string, lock bool) (string, string) {
 		}
 		close(logs)
 	}()
-	t.Cleanup(func() { _ = cmd.Process.Signal(syscall.SIGTERM); _ = cmd.Wait() })
+	t.Cleanup(func() {
+		if err := stopServe(cmd); err != nil {
+			_ = cmd.Process.Kill() // or the wait below would never end
+		}
+		_ = cmd.Wait()
+	})
 	var startup strings.Builder
 	timer := time.NewTimer(20 * time.Second)
 	defer timer.Stop()
@@ -317,11 +224,7 @@ func startRealServe(t *testing.T, dir string, lock bool) (string, string) {
 }
 
 func TestServeWiresUnlockToHTTP(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "nuc-serve-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := controlTempDir(t, "nuc-serve-")
 	addr, _ := startRealServe(t, dir, true)
 	call := func() int {
 		client := &http.Client{Timeout: 5 * time.Second}
@@ -350,14 +253,8 @@ func TestServeUnsafeControlStillServes(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("data-owned control path applies to non-root services")
 	}
-	dir, err := os.MkdirTemp("/tmp", "nuc-serve-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	if err := os.Mkdir(filepath.Join(dir, controlDir), 0755); err != nil {
-		t.Fatal(err)
-	}
+	dir := controlTempDir(t, "nuc-serve-")
+	makeControlDirUnsafe(t, dir)
 	// Warning precedes the serving line; capture both through a separate helper.
 	addr, startup := startRealServe(t, dir, false)
 	if !strings.Contains(startup, "local sign-in recovery unavailable") {
@@ -387,7 +284,7 @@ func TestControlSaturationRefusesInsteadOfQueueing(t *testing.T) {
 	defer c.Close()
 	var clients []net.Conn
 	for range controlMaxClients {
-		conn, err := net.Dial("unix", c.ln.Addr().String())
+		conn, err := dialTestControl(c.ln)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -412,103 +309,6 @@ func TestControlSaturationRefusesInsteadOfQueueing(t *testing.T) {
 	}
 	if time.Since(started) > time.Second {
 		t.Fatal("busy response was delayed")
-	}
-}
-
-func TestUnlockLostResponseIsIndeterminate(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("data-owned control path applies to non-root services")
-	}
-	for _, reply := range []string{"", "{}\n", "{\"ok\":true,\"error\":\"bad\"}\n", "invalid\n"} {
-		t.Run(fmt.Sprintf("reply-%q", reply), func(t *testing.T) {
-			dir, _, _, _, _ := controlEnv(t)
-			if err := os.Mkdir(filepath.Join(dir, controlDir), 0700); err != nil {
-				t.Fatal(err)
-			}
-			path := filepath.Join(dir, controlDir, controlSocket)
-			ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer ln.Close()
-			if err := os.Chmod(path, 0600); err != nil {
-				t.Fatal(err)
-			}
-			received := make(chan controlRequest, 1)
-			go func() {
-				conn, err := ln.Accept()
-				if err != nil {
-					close(received)
-					return
-				}
-				defer conn.Close()
-				var req controlRequest
-				_ = json.NewDecoder(bufio.NewReader(conn)).Decode(&req)
-				received <- req
-				if reply != "" {
-					_, _ = conn.Write([]byte(reply))
-				}
-			}()
-			var out bytes.Buffer
-			code := run([]string{"unlock-signin", "--data", dir, "root"}, &out, &out)
-			req := <-received
-			if code == 0 || !strings.Contains(out.String(), "outcome unknown") || req.RequestID == "" || !strings.Contains(out.String(), req.RequestID) {
-				t.Fatalf("response: code %d request %+v output %s", code, req, out.String())
-			}
-		})
-	}
-}
-
-// Keep root test sockets in a private temporary location, never /var/run.
-func TestMain(m *testing.M) {
-	var cleanup string
-	if os.Geteuid() == 0 {
-		base := os.Getenv("NUCLEUS_TEST_ROOT_CONTROL")
-		if base == "" {
-			var err error
-			cleanup, err = os.MkdirTemp("/tmp", "nuc-root-")
-			if err != nil {
-				panic(err)
-			}
-			base = filepath.Join(cleanup, "control")
-			_ = os.Setenv("NUCLEUS_TEST_ROOT_CONTROL", base)
-		}
-		rootControlBase = base
-	}
-	code := m.Run()
-	if cleanup != "" {
-		_ = os.RemoveAll(cleanup)
-	}
-	os.Exit(code)
-}
-
-func TestRootServiceWithNonRootDataOwner(t *testing.T) {
-	if os.Geteuid() != 0 {
-		t.Skip("requires root to create a non-root-owned directory")
-	}
-	dir, m, d, limit, call := controlEnv(t)
-	lockUser(t, call)
-	if err := os.Chown(dir, 12345, -1); err != nil {
-		t.Fatal(err)
-	}
-	c, err := startControl(dir, d, limit, slog.New(slog.DiscardHandler))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer c.Close()
-	var out bytes.Buffer
-	if code := run([]string{"unlock-signin", "--data", dir, "root"}, &out, &out); code != 0 {
-		t.Fatalf("root recovery: %s", out.String())
-	}
-	if n := call(org.CmdSignIn, "root", "192.0.2.21"); n != 401 {
-		t.Fatalf("username still locked: %d", n)
-	}
-	var count int
-	err = m.Read(context.Background(), pipeline.InstanceFile(), func(q sqlite.Querier) error {
-		return q.QueryRowContext(context.Background(), `SELECT count(*) FROM audit_log WHERE kind = ?`, org.AuditLocalUnlock).Scan(&count)
-	})
-	if err != nil || count != 1 {
-		t.Fatalf("audit count: %d %v", count, err)
 	}
 }
 
@@ -646,61 +446,11 @@ func TestLostResponseRequestIDMatchesCommittedAudit(t *testing.T) {
 	}
 }
 
-func TestRootServicesHaveIndependentRecovery(t *testing.T) {
-	if os.Geteuid() != 0 {
-		t.Skip("requires root to run root-owned services")
-	}
-	dirs := make([]string, 2)
-	addrs := make([]string, 2)
-	for i := range dirs {
-		dir, err := os.MkdirTemp("/tmp", "nuc-root-serve-")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = os.RemoveAll(dir) })
-		dirs[i] = dir
-		addrs[i], _ = startRealServe(t, dir, true)
-	}
-	call := func(addr string) int {
-		t.Helper()
-		b, _ := json.Marshal(map[string]any{"commandId": uuid.NewV7().String(), "payload": map[string]string{"username": "root", "password": "wrong"}})
-		res, err := (&http.Client{Timeout: 5 * time.Second}).Post("http://"+addr+"/api/v1/cmd/"+org.CmdSignIn, "application/json", bytes.NewReader(b))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer res.Body.Close()
-		return res.StatusCode
-	}
-	for i, addr := range addrs {
-		if status := call(addr); status != 429 {
-			t.Fatalf("service %d should be locked, got %d", i, status)
-		}
-	}
-	for i := range dirs {
-		var out bytes.Buffer
-		if code := run([]string{"unlock-signin", "--data", dirs[i], "root"}, &out, &out); code != 0 {
-			t.Fatalf("unlock service %d: %s", i, out.String())
-		}
-		if status := call(addrs[i]); status != 401 {
-			t.Fatalf("service %d should be unlocked, got %d", i, status)
-		}
-		if i == 0 {
-			if status := call(addrs[1]); status != 429 {
-				t.Fatalf("other service should remain locked, got %d", status)
-			}
-		}
-	}
-}
-
 // TestServeWiresTrustedProxies: NUCLEUS_TRUSTED_PROXIES reaches the live
 // handler. A request from the trusted loopback peer that says it came over
 // https gets HSTS; the startup log names the networks.
 func TestServeWiresTrustedProxies(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "nuc-serve-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := controlTempDir(t, "nuc-serve-")
 	t.Setenv("NUCLEUS_TRUSTED_PROXIES", "127.0.0.1/32")
 	addr, startup := startRealServe(t, dir, false)
 	if !strings.Contains(startup, `"trusted_proxies":"127.0.0.1/32"`) {

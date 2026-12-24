@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite/private"
 )
 
 // Options tunes the file manager. Zero values take the defaults.
@@ -77,7 +78,7 @@ func Open(ctx context.Context, dataDir string, opts Options) (*Manager, error) {
 	if err := checkRestore(dir); err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Join(dir, "orgs"), 0o750); err != nil {
+	if err := private.MkdirAll(filepath.Join(dir, "orgs"), 0o750); err != nil {
 		return nil, err
 	}
 	inst, err := openFile(ctx, pipeline.InstanceFile(), filepath.Join(dir, "instance.db"), opts)
@@ -108,7 +109,7 @@ func (m *Manager) CreateOrgFile(ctx context.Context, id string) error {
 	if !orgIDPattern.MatchString(id) {
 		return pipeline.Errorf(pipeline.CodeValidation, "invalid org id")
 	}
-	if err := os.MkdirAll(filepath.Join(m.dir, "orgs", id, "files"), 0o750); err != nil {
+	if err := private.MkdirAll(filepath.Join(m.dir, "orgs", id, "files"), 0o750); err != nil {
 		return err
 	}
 	f, err := m.acquire(ctx, pipeline.OrgFile(id), true)

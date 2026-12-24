@@ -38,6 +38,7 @@ import (
 	"uuid"
 
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite/private"
 )
 
 // afterOrgSnapshot, when set (tests only), runs between an org's snapshot
@@ -110,10 +111,10 @@ func Backup(ctx context.Context, dataDir, outParent, binaryVersion string, now t
 	if within(src, set) {
 		return "", fmt.Errorf("backup: the set %s would be inside the data folder %s", set, src)
 	}
-	if err := os.MkdirAll(outParent, 0o700); err != nil {
+	if err := private.MkdirAll(outParent, 0o700); err != nil {
 		return "", fmt.Errorf("backup: %w", err)
 	}
-	if err := os.Mkdir(set, 0o700); err != nil {
+	if err := private.Mkdir(set, 0o700); err != nil {
 		return "", fmt.Errorf("backup: %w", err)
 	}
 	defer func() {
@@ -121,7 +122,7 @@ func Backup(ctx context.Context, dataDir, outParent, binaryVersion string, now t
 			_ = os.RemoveAll(set)
 		}
 	}()
-	if err := os.Chmod(set, 0o700); err != nil {
+	if err := private.Restrict(set, 0o700); err != nil {
 		return "", err
 	}
 
@@ -138,7 +139,7 @@ func Backup(ctx context.Context, dataDir, outParent, binaryVersion string, now t
 	}
 	versions["instance.db"] = uv
 	if len(registry) > 0 {
-		if err := os.Mkdir(filepath.Join(set, "orgs"), 0o700); err != nil {
+		if err := private.Mkdir(filepath.Join(set, "orgs"), 0o700); err != nil {
 			return "", err
 		}
 	}
@@ -229,14 +230,14 @@ func within(dir, p string) bool {
 	if under(dir, p) {
 		return true
 	}
-	rd, err := filepath.EvalSymlinks(dir)
+	rd, err := private.RealPath(dir)
 	if err != nil {
 		return false
 	}
 	// Resolve the longest existing ancestor of p.
 	rest := ""
 	for q := p; ; q = filepath.Dir(q) {
-		if r, err := filepath.EvalSymlinks(q); err == nil {
+		if r, err := private.RealPath(q); err == nil {
 			return under(rd, filepath.Join(r, rest))
 		}
 		if filepath.Dir(q) == q {
@@ -258,7 +259,7 @@ func snapshot(ctx context.Context, src, dst string) error {
 	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", dst); err != nil {
 		return err
 	}
-	return os.Chmod(dst, 0o600)
+	return private.Restrict(dst, 0o600)
 }
 
 // openReadOnly opens an existing SQLite file read-only, with no migration.
@@ -348,7 +349,7 @@ func copyBlobs(ctx context.Context, snapshotPath, liveDB, src, dst string) error
 	if err != nil || len(blobs) == 0 {
 		return err
 	}
-	if err := os.MkdirAll(dst, 0o700); err != nil {
+	if err := private.MkdirAll(dst, 0o700); err != nil {
 		return err
 	}
 	var gone []string
@@ -356,7 +357,7 @@ func copyBlobs(ctx context.Context, snapshotPath, liveDB, src, dst string) error
 		if !shaPattern.MatchString(b.sha) {
 			return fmt.Errorf("file %s (%q) has a malformed sha256 %q", b.id, b.name, b.sha)
 		}
-		in, err := os.Open(filepath.Join(src, b.sha))
+		in, err := private.Open(filepath.Join(src, b.sha))
 		if errors.Is(err, fs.ErrNotExist) {
 			named, nerr := liveNamesBlob(ctx, liveDB, b.sha)
 			if nerr != nil {
@@ -368,7 +369,7 @@ func copyBlobs(ctx context.Context, snapshotPath, liveDB, src, dst string) error
 			}
 			// Still named: a new upload of the same bytes may have written
 			// the blob again since.
-			in, err = os.Open(filepath.Join(src, b.sha))
+			in, err = private.Open(filepath.Join(src, b.sha))
 			if errors.Is(err, fs.ErrNotExist) {
 				return fmt.Errorf("file %s (%q): its blob %s is missing", b.id, b.name, b.sha)
 			}
@@ -472,7 +473,7 @@ func dropSnapshotFiles(ctx context.Context, snapshotPath string, shas []string) 
 			return fmt.Errorf("the snapshot left %s behind", filepath.Base(snapshotPath+side))
 		}
 	}
-	return os.Chmod(snapshotPath, 0o600)
+	return private.Restrict(snapshotPath, 0o600)
 }
 
 // copyTree copies the regular files under src (an org's files/ or certs/)
@@ -499,10 +500,10 @@ func copyTree(src, dst string) error {
 		out := filepath.Join(dst, rel)
 		switch {
 		case d.IsDir():
-			if err := os.MkdirAll(out, 0o700); err != nil {
+			if err := private.MkdirAll(out, 0o700); err != nil {
 				return err
 			}
-			return os.Chmod(out, 0o700)
+			return private.Restrict(out, 0o700)
 		case !d.Type().IsRegular():
 			return nil
 		}
@@ -523,7 +524,7 @@ func copyTree(src, dst string) error {
 // SHA-256. When want is set, a different checksum is an error and dst is
 // removed.
 func copyFile(r io.Reader, dst, want string) (string, error) {
-	f, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	f, err := private.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return "", err
 	}
@@ -543,7 +544,7 @@ func copyFile(r io.Reader, dst, want string) (string, error) {
 		_ = os.Remove(dst)
 		return "", err
 	}
-	return sum, os.Chmod(dst, 0o600)
+	return sum, private.Restrict(dst, 0o600)
 }
 
 func writeFileSync(p string, b []byte) error {
@@ -758,11 +759,8 @@ func Restore(ctx context.Context, setDir, dataDir string) error {
 	if err := validateSnapshots(ctx, set, listed); err != nil {
 		return fmt.Errorf("restore: %w", err)
 	}
-	marker := filepath.Join(dst, restoring)
-	if err := writeFileSync(marker, []byte("Restore incomplete. Retry in an empty data folder.\n")); err != nil {
-		return err
-	}
-	if err := syncDir(dst); err != nil {
+	marker, err := markRestoring(dst)
+	if err != nil {
 		return err
 	}
 	for _, f := range man.Files {
@@ -782,7 +780,7 @@ func Restore(ctx context.Context, setDir, dataDir string) error {
 		if err != nil {
 			return fmt.Errorf("restore: %s: %w", f.Path, err)
 		}
-		if err := syncDir(filepath.Dir(out)); err != nil {
+		if err := private.SyncDir(filepath.Dir(out)); err != nil {
 			return err
 		}
 		// Every org keeps its files/ folder, even when the set held none.
@@ -795,16 +793,29 @@ func Restore(ctx context.Context, setDir, dataDir string) error {
 	if err := stampRestore(ctx, dst); err != nil {
 		return fmt.Errorf("restore: recording data epoch: %w", err)
 	}
-	if err := syncDir(dst); err != nil {
+	if err := private.SyncDir(dst); err != nil {
 		return err
 	}
 	if err := os.Remove(marker); err != nil {
 		return err
 	}
-	return syncDir(dst)
+	return private.SyncDir(dst)
 }
 
 const restoring = ".restoring"
+
+// markRestoring makes the empty folder dst ready for the copy and puts the
+// .restoring marker in it.
+func markRestoring(dst string) (string, error) {
+	if err := private.RestrictExisting(dst); err != nil {
+		return "", fmt.Errorf("restore: %w", err)
+	}
+	marker := filepath.Join(dst, restoring)
+	if err := writeFileSync(marker, []byte("Restore incomplete. Retry in an empty data folder.\n")); err != nil {
+		return "", err
+	}
+	return marker, private.SyncDir(dst)
+}
 
 func checkRestore(dir string) error {
 	if _, err := os.Lstat(filepath.Join(dir, restoring)); !errors.Is(err, fs.ErrNotExist) {
@@ -873,13 +884,13 @@ func mkdirs(root, rel string) error {
 	cur := root
 	for _, part := range strings.Split(rel, "/") {
 		cur = filepath.Join(cur, part)
-		if err := os.Mkdir(cur, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		if err := private.Mkdir(cur, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 			return err
 		}
-		if err := syncDir(filepath.Dir(cur)); err != nil {
+		if err := private.SyncDir(filepath.Dir(cur)); err != nil {
 			return err
 		}
-		if err := os.Chmod(cur, 0o700); err != nil {
+		if err := private.Restrict(cur, 0o700); err != nil {
 			return err
 		}
 	}

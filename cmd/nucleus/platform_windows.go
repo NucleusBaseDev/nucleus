@@ -31,12 +31,3 @@ func unlockFile(f *os.File) {
 	ol := windows.Overlapped{OffsetHigh: lockOffsetHigh}
 	_ = windows.UnlockFileEx(windows.Handle(f.Fd()), 0, 1, 0, &ol)
 }
-
-// fileOwner: Windows has no uid owner, so the owner checks that need one
-// don't apply (the server runs on Windows for development only).
-func fileOwner(os.FileInfo) (uint32, bool) { return 0, false }
-
-// syncDir: Windows cannot open a directory for fsync (FlushFileBuffers on
-// it is refused), and NTFS journals the rename itself, so there is nothing
-// to do.
-func syncDir(string) error { return nil }

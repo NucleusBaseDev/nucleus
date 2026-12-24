@@ -43,7 +43,11 @@ type backupEnv struct {
 
 func newBackupEnv(t *testing.T) *backupEnv {
 	t.Helper()
-	dir := t.TempDir()
+	return newBackupEnvIn(t, t.TempDir())
+}
+
+func newBackupEnvIn(t *testing.T, dir string) *backupEnv {
+	t.Helper()
 	m, err := Open(context.Background(), dir, Options{})
 	if err != nil {
 		t.Fatal(err)

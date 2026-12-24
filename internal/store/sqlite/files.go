@@ -18,6 +18,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite/private"
 )
 
 // Ports of internal/files (AD-20): the write port on one org file, the
@@ -343,7 +344,7 @@ func (s FilesStore) OpenBlob(_ context.Context, orgID, sha string) (files.Blob, 
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.Open(path)
+	f, err := private.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, pipeline.Errorf(pipeline.CodeNotFound, "file not found")
 	}
@@ -373,7 +374,7 @@ func (s FilesStore) PutBlob(ctx context.Context, orgID string, r io.Reader, limi
 		return "", 0, pipeline.Errorf(pipeline.CodeNotFound, "organization not found")
 	}
 	dir := s.m.filesDir(orgID)
-	if err := os.MkdirAll(dir, 0o750); err != nil {
+	if err := private.MkdirAll(dir, 0o750); err != nil {
 		return "", 0, err
 	}
 	tmp, err := os.CreateTemp(dir, tmpPrefix+"*")
@@ -405,11 +406,11 @@ func (s FilesStore) PutBlob(ctx context.Context, orgID string, r io.Reader, limi
 	if err := os.Chmod(tmp.Name(), 0o640); err != nil {
 		return "", 0, err
 	}
-	if err := os.Rename(tmp.Name(), filepath.Join(dir, sum)); err != nil {
+	if err := private.Rename(tmp.Name(), filepath.Join(dir, sum)); err != nil {
 		return "", 0, err
 	}
 	done = true
-	if err := syncDir(dir); err != nil {
+	if err := private.SyncDir(dir); err != nil {
 		return "", 0, err
 	}
 	return sum, n, nil

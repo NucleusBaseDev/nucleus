@@ -16,6 +16,7 @@ import (
 	"golang.org/x/crypto/acme/autocert"
 
 	httpadapter "github.com/NucleusBaseDev/nucleus/internal/adapter/http"
+	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite/private"
 )
 
 // endpoint is one listener and the server that serves it.
@@ -98,7 +99,7 @@ func domainEndpoints(cfg config, h nethttp.Handler, log *slog.Logger) ([]endpoin
 	m := &autocert.Manager{
 		Prompt:     autocert.AcceptTOS,
 		HostPolicy: autocert.HostWhitelist(cfg.domain),
-		Cache:      autocert.DirCache(filepath.Join(cfg.dataDir, "certs")),
+		Cache:      certCache{autocert.DirCache(filepath.Join(cfg.dataDir, "certs"))},
 	}
 	tlsCfg := m.TLSConfig()
 	tlsCfg.MinVersion = tls.VersionTLS12
@@ -119,6 +120,17 @@ func domainEndpoints(cfg config, h nethttp.Handler, log *slog.Logger) ([]endpoin
 		return nil, nil, err
 	}
 	return []endpoint{{srv: secure, ln: sln, tls: true}, {srv: redirect, ln: pln}}, m, nil
+}
+
+// certCache is autocert's folder cache, with the folder that will hold the
+// private keys created for the server's account only on Windows too.
+type certCache struct{ autocert.DirCache }
+
+func (c certCache) Put(ctx context.Context, name string, data []byte) error {
+	if err := private.MkdirAll(string(c.DirCache), 0o700); err != nil {
+		return err
+	}
+	return c.DirCache.Put(ctx, name, data)
 }
 
 // redirectTo sends every request to the same path and query on
