@@ -2,7 +2,7 @@ import { useParams } from '@tanstack/react-router'
 import { useRef } from 'react'
 import { useHeadingFocus } from '../../ui/focus'
 import { useIsPhone } from '../../ui/useIsPhone'
-import { useKbContext } from '../kb/context'
+import { useKbContext } from '../../data/kbContext'
 import { ActivityFeed } from './ActivityFeed'
 
 /** /o/<org>/w/<workspace>/activity: the workspace's activity on its own screen (EXPERIENCE Workspace activity). */

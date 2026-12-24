@@ -6,10 +6,8 @@ import { relativeTime } from '../../data/history'
 import { changeTrashedItem, useWorkspaceTrash, type TrashedItem } from '../../data/trash'
 import { useHeadingFocus } from '../../ui/focus'
 import { FolderIcon, IssueIcon, PageIcon } from '../../ui/icons'
-import { useKbContext } from '../kb/context'
-import { Confirm } from '../settings/TrashSettings'
-import '../activity/activity.css'
-import '../settings/settings.css'
+import { useKbContext } from '../../data/kbContext'
+import { Confirm } from '../../ui/Confirm'
 
 const icons = { folder: FolderIcon, issue: IssueIcon, page: PageIcon }
 const losses = {

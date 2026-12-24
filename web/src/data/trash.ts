@@ -4,31 +4,10 @@
 // everything inside it along.
 
 import { useQuery, type QueryClient } from '@tanstack/react-query'
+import type { ContainerKind, RestoredItem, TrashedItem, TrashedOrgsJSON, TrashJSON, WorkspaceTrashJSON } from './api.gen'
 import { command, getJSON } from './client'
 
-export type ContainerKind = 'project' | 'workspace'
-
-export type TrashedContainer = {
-  itemKind: ContainerKind
-  itemId: string
-  name: string
-  keyPrefix?: string
-  workspaceId: string
-  issues: number
-  pages: number
-  projects: number
-  trashedBy: string
-  actorLabel: string
-  trashedAt: string
-}
-
-export type TrashedOrg = {
-  orgId: string
-  name: string
-  trashedBy: string
-  trashedLabel: string
-  trashedAt: string
-}
+export type { ContainerKind, TrashedContainer, TrashedItem, TrashedOrg } from './api.gen'
 
 export const trashKeys = {
   org: (orgId: string) => ['trash', orgId] as const,
@@ -36,8 +15,8 @@ export const trashKeys = {
 }
 
 const getTrash = (orgId: string, signal?: AbortSignal) =>
-  getJSON<{ items: TrashedContainer[] }>(`/api/v1/o/${encodeURIComponent(orgId)}/trash`, signal).then((r) => r.items)
-const getTrashedOrgs = (signal?: AbortSignal) => getJSON<{ orgs: TrashedOrg[] }>('/api/v1/trash/orgs', signal).then((r) => r.orgs)
+  getJSON<TrashJSON>(`/api/v1/o/${encodeURIComponent(orgId)}/trash`, signal).then((r) => r.items)
+const getTrashedOrgs = (signal?: AbortSignal) => getJSON<TrashedOrgsJSON>('/api/v1/trash/orgs', signal).then((r) => r.orgs)
 
 /** The organization's trashed projects and workspaces that the user administers. */
 export function useTrash(orgId: string) {
@@ -90,23 +69,11 @@ export async function purgeOrg(qc: QueryClient, orgId: string) {
   await refresh(qc, orgId)
 }
 
-export type TrashedItem = {
-  trashUnitId: string
-  itemKind: 'folder' | 'page' | 'issue'
-  itemId: string
-  name: string
-  location: string
-  parentTrashed: boolean
-  actorLabel: string
-  trashedAt: string
-  canPurge: boolean
-}
-
 export function useWorkspaceTrash(orgId: string, workspaceId: string) {
   const path = `/api/v1/o/${encodeURIComponent(orgId)}/w/${encodeURIComponent(workspaceId)}/trash`
   return useQuery({
     queryKey: [...trashKeys.org(orgId), workspaceId],
-    queryFn: ({ signal }) => getJSON<{ items: TrashedItem[] }>(path, signal).then((r) => r.items),
+    queryFn: ({ signal }) => getJSON<WorkspaceTrashJSON>(path, signal).then((r) => r.items),
     staleTime: 0,
   })
 }
@@ -117,7 +84,7 @@ export async function changeTrashedItem(
 ) {
   const { itemId, itemKind, trashUnitId } = item
   const name = action === 'restore' ? 'history.RestoreWorkspaceItem' : 'history.PurgeWorkspaceItem'
-  const { result } = await command<{ location?: string }>(name, { orgId, workspaceId, itemId, itemKind, trashUnitId })
+  const { result } = await command<TrashedItem | RestoredItem>(name, { orgId, workspaceId, itemId, itemKind, trashUnitId })
   await refresh(qc, orgId)
-  return result.location
+  return 'location' in result ? result.location : undefined
 }

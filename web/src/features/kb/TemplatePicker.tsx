@@ -2,7 +2,6 @@ import { Dialog } from 'radix-ui'
 import { useRef, type KeyboardEvent } from 'react'
 import type { TemplateEntry } from '../../data/kbHooks'
 import { CloseIcon, PageIcon } from '../../ui/icons'
-import '../issues/issues.css'
 
 /**
  * "New page" when the workspace has templates (FR-36): a blank page first,

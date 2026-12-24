@@ -1,6 +1,7 @@
 import { useEffect, useState, type InputHTMLAttributes, type ReactNode, type Ref } from 'react'
 import { EyeIcon, EyeOffIcon } from '../../ui/icons'
 import { watchFieldOverlays } from './fieldOverlays'
+import './auth.css'
 
 type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> & {
   id: string

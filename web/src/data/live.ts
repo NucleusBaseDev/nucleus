@@ -1,19 +1,12 @@
 import { useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { useEffect } from 'react'
+import type { LiveChange } from './api.gen'
 import { tabId } from './client'
 import { observeEpoch } from './epoch'
 import type { IssueRef } from './issues'
 import type { KbData } from './kb'
 
-export type LiveChange = {
-  kind: string
-  id?: string
-  workspaceId?: string
-  originTab?: string
-  fields?: string[]
-  oldContainer?: { kind: string; id: string }
-  newContainer?: { kind: string; id: string }
-}
+export type { LiveChange } from './api.gen'
 
 // All reads still go through their normal, authorized query functions. Those
 // functions seed shared rows and reapply optimistic writes for each list.

@@ -12,7 +12,7 @@ const format = (iso: string) => new Date(iso).toLocaleString(undefined, { dateSt
 
 function show(row: Parameters<typeof ItemMeta>[0]['row']) {
   const qc = createQueryClient()
-  qc.setQueryData(sessionQuery.queryKey, { setupRequired: false, user: { id: 'me', username: 'vipin', root: false } })
+  qc.setQueryData(sessionQuery.queryKey, { setupRequired: false, user: { id: 'me', username: 'vipin', root: false, managesUsers: false, createsOrgs: false } })
   render(
     <QueryClientProvider client={qc}>
       <ItemMeta row={row} testId="meta" />

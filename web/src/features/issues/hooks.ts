@@ -1,5 +1,5 @@
 import { useOrgProjects } from '../../data/issuesHooks'
-import { useKbContext } from '../kb/context'
+import { useKbContext } from '../../data/kbContext'
 
 /** Resolves a project by key prefix among the org's projects. */
 export function useProjectByKey(projectKey: string) {

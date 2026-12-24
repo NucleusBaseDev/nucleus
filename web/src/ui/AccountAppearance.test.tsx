@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { DropdownMenu } from 'radix-ui'
 import { afterEach, expect, it, vi } from 'vitest'
-import { appearanceKey, singleKeyShortcutsKey, type Appearance } from '../data/preferences'
+import type { Appearance } from '../data/api.gen'
+import { appearanceKey, singleKeyShortcutsKey } from '../data/preferences'
 import { sessionQuery } from '../data/queries'
 import { Wizard } from '../features/auth/Wizard'
 import { settingsKey } from '../data/settings'
@@ -33,7 +34,7 @@ function setup(appearance: Appearance['appearance']) {
   vi.stubGlobal('matchMedia', () => media)
   const qc = new QueryClient()
   function login(id: string) {
-    qc.setQueryData(sessionQuery.queryKey, { setupRequired: false, user: { id, username: id, root: false } })
+    qc.setQueryData(sessionQuery.queryKey, { setupRequired: false, user: { id, username: id, root: false, managesUsers: false, createsOrgs: false } })
   }
   login('first')
   qc.setQueryData(appearanceKey('first'), { appearance, safeMode: true })

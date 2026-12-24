@@ -8,8 +8,6 @@ import { useSession } from '../../data/queries'
 import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
 import { CloseIcon, PlusIcon } from '../../ui/icons'
-import '../issues/issues.css'
-import '../kb/kb.css'
 import './settings.css'
 
 /**

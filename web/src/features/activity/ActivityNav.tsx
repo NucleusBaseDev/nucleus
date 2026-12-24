@@ -1,7 +1,7 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { requestHeadingFocus } from '../../ui/focus'
 import { ActivityIcon, PanelRightIcon } from '../../ui/icons'
-import { useKbContext } from '../kb/context'
+import { useKbContext } from '../../data/kbContext'
 import { useActivityPanel } from './panelState'
 import './activity.css'
 

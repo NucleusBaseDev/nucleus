@@ -87,10 +87,6 @@ kbd {
 }
 
 /* ---- new project dialog ------------------------------------------------------ */
-.new-project {
-  width: 400px;
-}
-
 .new-project-title {
   align-items: center;
   display: flex;
@@ -100,50 +96,6 @@ kbd {
 .new-project-form {
   display: flex;
   flex-direction: column;
-}
-
-.field-label {
-  color: var(--ink-2);
-  font-size: 13px;
-  font-weight: 650;
-  margin: var(--spacing-2) 0 6px;
-}
-
-.field-input {
-  background: var(--control-surface, var(--box));
-  border: 1px solid var(--control-border);
-  border-radius: var(--rounded-control);
-  box-sizing: border-box;
-  color: var(--ink);
-  font: inherit;
-  font-size: 14px;
-  min-height: var(--spacing-touch-min);
-  padding: 0 12px;
-  width: 100%;
-}
-
-.field-mono {
-  font-family: var(--font-mono);
-  letter-spacing: 0.04em;
-}
-
-.field-help {
-  color: var(--muted);
-  font-size: var(--type-small-size);
-  margin: 6px 0 0;
-}
-
-.field-error {
-  color: var(--danger);
-  font-size: var(--type-small-size);
-  margin: 6px 0 0;
-}
-
-.dialog-actions {
-  display: flex;
-  gap: var(--spacing-3);
-  justify-content: flex-end;
-  margin-top: var(--spacing-5);
 }
 
 /* ---- status icon, button and menu -------------------------------------------- */
@@ -238,20 +190,6 @@ kbd {
   .attr-status[data-celebrate] .status-glyph {
     animation: none;
   }
-}
-
-.picker-item {
-  min-width: 180px;
-}
-
-.picker-item-check {
-  color: var(--accent-text);
-  display: inline-flex;
-  margin-left: auto;
-}
-
-.picker-item-check svg {
-  color: inherit;
 }
 
 /* Priority bars (DESIGN Issue atoms): filled ink-2, empty hairline-strong; urgent is a danger square. */

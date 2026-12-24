@@ -1,7 +1,8 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Doc, DocNode } from '../../editor/schema/model'
-import { countChanges, diffDocs, type DiffMark } from './docDiff'
+import type { DiffMark } from '../../editor/diffMarks'
+import { countChanges, diffDocs } from './docDiff'
 import { PageDiff } from './PageDiff'
 
 // The editor the diff view renders watches its size; jsdom has no ResizeObserver.

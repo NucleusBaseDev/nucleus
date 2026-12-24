@@ -6,15 +6,14 @@ import { motion, useReducedMotion } from 'motion/react'
 import { Separator } from 'radix-ui'
 import { useHealth, useSession, signOut } from '../data/queries'
 import { AccountSheet } from './AccountAppearance'
-import { Palette } from '../features/palette/Palette'
 import { Lockup } from './Logo'
 
 /**
  * Branded placeholder shell: the room, one floating content box, the Core N
  * lockup, the brand line, the server status and sign-out. Later stories add
- * the rail.
+ * the rail. `palette` is the command palette, shown to a signed-in user.
  */
-export function Shell({ children }: { children: ReactNode }) {
+export function Shell({ palette, children }: { palette?: ReactNode; children: ReactNode }) {
   const health = useHealth()
   const session = useSession()
   const qc = useQueryClient()
@@ -40,7 +39,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className="room">
-      {user && <Palette />}
+      {user && palette}
       <motion.main
         className="box"
         initial={reduceMotion ? false : { opacity: 0, y: 4 }}

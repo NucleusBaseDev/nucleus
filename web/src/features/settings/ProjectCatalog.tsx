@@ -1,7 +1,7 @@
 import { Dialog } from 'radix-ui'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { useCan } from '../../data/access'
-import { ApiError, command, LABEL_COLORS, newId, type LabelColor, type LabelJSON, type StatusCategory } from '../../data/client'
+import { ApiError, command, LABEL_COLORS, newId, type LabelColor, type LabelJSON, type ProjectWrittenJSON, type StatusCategory } from '../../data/client'
 import { orderStatuses, orderTypes, type ProjectRow } from '../../data/issues'
 import { useIssueList, useIssues } from '../../data/issuesHooks'
 import { announce } from '../../ui/announce'
@@ -63,7 +63,7 @@ export function ProjectCatalog({ orgId, workspaceId, projectId }: { orgId: strin
     setBusy(true)
     setError(null)
     try {
-      const res = await command<ProjectRow>(name, { orgId, projectId, ...payload })
+      const res = await command<ProjectWrittenJSON>(name, { orgId, projectId, ...payload })
       issues.applyProject(orgId, res.result)
       announce(done)
       return true

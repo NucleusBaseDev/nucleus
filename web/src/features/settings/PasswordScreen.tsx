@@ -5,8 +5,7 @@ import { useSession } from '../../data/queries'
 import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
 import { LockIcon } from '../../ui/icons'
-import { ErrorSlot, Field } from '../auth/Field'
-import '../auth/auth.css'
+import { ErrorSlot, Field } from '../auth'
 import './settings.css'
 
 const MIN = 12

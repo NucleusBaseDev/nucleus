@@ -514,12 +514,6 @@
   flex: 0 1 auto;
 }
 
-.restore-note {
-  color: var(--muted);
-  font-size: var(--type-small-size);
-  margin: 0 0 var(--spacing-4);
-}
-
 @media (forced-colors: active) {
   .view-switch {
     border: 1px solid ButtonText;

@@ -5,36 +5,13 @@
 import { useContext } from 'react'
 import { SafeModeContext } from './preferences'
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
-import { ApiError, command, getJSON, type StatusCategory } from './client'
+import type { EffectiveSetting, LevelSettings, SettingLevel } from './api.gen'
+import { ApiError, command, getJSON } from './client'
 
-export type SettingLevel = 'instance' | 'org' | 'workspace' | 'project'
-export type SettingState = 'inherited' | 'overridden' | 'locked'
-
-export type TemplateStatus = { name: string; category: StatusCategory }
-export type TemplateType = { name: string }
-
-export type EffectiveSetting = {
-  key: string
-  type: 'bool' | 'megabytes' | 'days' | 'status_template' | 'type_template' | 'theme' | 'logo'
-  value: unknown
-  state: SettingState
-  /** The level the value comes from, or 'default'. */
-  source: SettingLevel | 'default'
-  /** This level locks the key for the levels below. */
-  locked: boolean
-  /** The key may be set at this level. */
-  settable: boolean
-  levels: SettingLevel[]
-  /** What reverting to inherited gives, and where it comes from. */
-  inherited: unknown
-  inheritedSource: SettingLevel | 'default'
-}
-
-export type LevelSettings = { level: SettingLevel; scopeId?: string; canEdit: boolean; settings: EffectiveSetting[] }
+export type { EffectiveSetting, LevelSettings, SettingLevel, SettingState, TemplateStatus, TemplateType } from './api.gen'
 
 /** Where settings are read: nothing for the instance, else the organization and maybe a workspace or project. */
 export type SettingsAt = { orgId?: string; workspaceId?: string; projectId?: string }
-
 
 export function settingsPath(at: SettingsAt) {
   const q = new URLSearchParams()

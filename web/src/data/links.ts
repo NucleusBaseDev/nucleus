@@ -7,6 +7,7 @@
 // title index).
 
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
+import type { IssueWrittenJSON, PageWrittenJSON } from './api.gen'
 import {
   ApiError,
   getBacklinks,
@@ -208,7 +209,7 @@ export class LinksData {
   /** This tab's own writes refresh the reads they change (no SSE in v0). Link commands refresh their own two ends. */
   private acked(e: OutboxEntry, result: unknown) {
     if (CONTENT_WRITES.has(e.name)) {
-      const changed = (result as { linksChanged?: { kind: string; id: string }[] } | null)?.linksChanged ?? []
+      const changed = (result as Pick<PageWrittenJSON | IssueWrittenJSON, 'linksChanged'> | null)?.linksChanged ?? []
       for (const it of changed) {
         if (it.kind === 'page') void this.qc.invalidateQueries({ queryKey: linksKeys.backlinks(e.orgId, it.id) })
         else if (it.kind === 'issue') void this.qc.invalidateQueries({ queryKey: linksKeys.issueLinks(e.orgId, it.id) })

@@ -12,7 +12,7 @@ afterEach(() => {
 function setup(fetcher: (url: string) => Promise<Response>, root = true) {
   const qc = createQueryClient()
   vi.stubGlobal('fetch', fetcher)
-  qc.setQueryData(sessionQuery.queryKey, { setupRequired: false, user: { id: 'u', username: 'u', root } })
+  qc.setQueryData(sessionQuery.queryKey, { setupRequired: false, user: { id: 'u', username: 'u', root, managesUsers: root, createsOrgs: root } })
   render(<QueryClientProvider client={qc}><AuditScreen /></QueryClientProvider>)
 }
 

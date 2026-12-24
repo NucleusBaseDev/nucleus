@@ -4,7 +4,10 @@
 // sent directly (not through useMutation or the outbox).
 
 import { infiniteQueryOptions, useInfiniteQuery, type QueryClient } from '@tanstack/react-query'
+import type { CreatedToken } from './api.gen'
 import { ApiError, command, getTokens } from './client'
+
+export type { CreatedToken } from './api.gen'
 
 export const tokensKey = ['tokens'] as const
 
@@ -25,9 +28,6 @@ export const useTokens = () =>
 /** How many of the user's tokens are active; undefined until known. */
 export const useActiveTokenCount = () =>
   useInfiniteQuery({ ...tokensQuery, staleTime: 30_000, select: (d) => d.pages[0]?.activeCount }).data
-
-/** `token` is absent when this tokenId was created before: its secret can't be shown again. */
-export type CreatedToken = { id: string; name: string; token?: string }
 
 /** org.CreateAccessToken with a client-generated tokenId; pass the same one to retry. */
 export async function createToken(qc: QueryClient, tokenId: string, name: string): Promise<CreatedToken> {

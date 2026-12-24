@@ -6,7 +6,7 @@ import { issuesErrorCopy, prefixProblem, suggestPrefix } from '../../data/issues
 import { useIssues, useIssuesVersion, useOrgProjects } from '../../data/issuesHooks'
 import { announce } from '../../ui/announce'
 import { CloseIcon } from '../../ui/icons'
-import { useKbContext } from '../kb/context'
+import { useKbContext } from '../../data/kbContext'
 import { ProjectTile } from './ProjectTile'
 
 /**

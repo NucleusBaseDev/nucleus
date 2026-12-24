@@ -122,11 +122,6 @@
   text-transform: uppercase;
 }
 
-.token-note {
-  color: var(--muted);
-  font-size: var(--type-small-size);
-}
-
 .token-list {
   list-style: none;
   margin: 0;
@@ -162,12 +157,6 @@
   overflow-wrap: anywhere;
 }
 
-.token-hint {
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--type-key-size);
-}
-
 .token-meta {
   color: var(--muted);
   display: flex;
@@ -190,30 +179,8 @@
   font-weight: 400;
 }
 
-.btn-danger {
-  background: var(--control-surface, var(--box));
-  border: 0;
-  border-radius: var(--rounded-control);
-  box-shadow: inset 0 0 0 1px var(--control-border);
-  color: var(--danger);
-  cursor: pointer;
-  flex: none;
-  font-family: var(--font-ui);
-  font-size: 13px;
-  font-weight: 600;
-  min-height: var(--spacing-touch-min);
-  padding: 0 14px;
-}
-
 .token-more {
   margin-top: var(--spacing-3);
-}
-
-.dialog-text {
-  color: var(--muted);
-  font-size: 13.5px;
-  line-height: 1.55;
-  margin: var(--spacing-2) 0 0;
 }
 
 @media (width < 600px) {
@@ -243,11 +210,6 @@
   .token-new,
   .copy-block {
     border: 1px solid CanvasText;
-  }
-
-  .btn-danger {
-    border: 1px solid ButtonText;
-    box-shadow: none;
   }
 }
 
@@ -379,14 +341,6 @@
   margin: 0;
 }
 
-.setting-help {
-  color: var(--muted);
-  font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
-  margin: 4px 0 0;
-  max-width: 60ch;
-}
-
 .setting-state {
   align-items: center;
   color: var(--label-ink);
@@ -463,21 +417,6 @@
   margin-top: var(--spacing-3);
 }
 
-.template-list {
-  display: grid;
-  gap: var(--spacing-2);
-  list-style: none;
-  margin: 0 0 var(--spacing-3);
-  padding: 0;
-}
-
-.template-row {
-  align-items: center;
-  display: flex;
-  gap: var(--spacing-2);
-  min-height: 40px;
-}
-
 .template-row .field-input {
   margin: 0;
 }
@@ -495,11 +434,6 @@
 .template-text {
   color: var(--ink-2);
   flex: 1;
-}
-
-.template-row-actions {
-  display: inline-flex;
-  flex: none;
 }
 
 .template-row-actions .icon-btn[aria-disabled='true'] {
@@ -533,12 +467,6 @@
 
 /* Phone: the name takes its own line; category and order controls below. */
 @media (width < 600px) {
-  .template-row {
-    flex-wrap: wrap;
-    padding-bottom: var(--spacing-2);
-    border-bottom: 1px solid var(--hairline);
-  }
-
   .template-name {
     flex: 1 1 calc(100% - 28px);
   }
@@ -636,34 +564,6 @@
   .label-swatch:has(input:checked) {
     border: 2px solid Highlight;
     box-shadow: none;
-  }
-}
-
-/* A trash's rows (FEN-59): name over what it holds and who deleted it. */
-.trash-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.trash-name {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.trash-row .template-row-actions {
-  gap: var(--spacing-2);
-}
-
-@media (width < 600px) {
-  .trash-row {
-    flex-wrap: wrap;
-  }
-
-  .trash-text {
-    flex-basis: 100%;
   }
 }
 

@@ -1,0 +1,288 @@
+/*
+ * Styles that several features use. A feature's own style sheet belongs to that
+ * feature alone (src/boundaries.test.ts), so a rule another feature needs lives
+ * here. main.tsx loads this sheet before every other one: a feature's rule wins
+ * over one here of the same specificity.
+ */
+
+/* ---- dialogs ---- */
+
+.dialog {
+  background: var(--menu);
+  border-radius: var(--rounded-panel);
+  box-shadow: var(--shadow-menu);
+  left: 50%;
+  max-height: min(560px, 86vh);
+  max-width: calc(100vw - 32px);
+  overflow: auto;
+  padding: var(--spacing-4);
+  position: fixed;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 360px;
+  z-index: 51;
+}
+
+.dialog-head {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-3);
+  justify-content: space-between;
+  margin-bottom: var(--spacing-3);
+}
+
+.dialog-title {
+  color: var(--ink);
+  font-size: var(--type-ui-strong-size);
+  font-weight: var(--type-ui-strong-weight);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dialog-text {
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.55;
+  margin: var(--spacing-2) 0 0;
+}
+
+.dialog-actions {
+  display: flex;
+  gap: var(--spacing-3);
+  justify-content: flex-end;
+  margin-top: var(--spacing-5);
+}
+
+@media (forced-colors: active) {
+  .dialog {
+    border: 1px solid CanvasText;
+  }
+}
+
+/* ---- buttons ---- */
+
+.btn-danger {
+  background: var(--control-surface, var(--box));
+  border: 0;
+  border-radius: var(--rounded-control);
+  box-shadow: inset 0 0 0 1px var(--control-border);
+  color: var(--danger);
+  cursor: pointer;
+  flex: none;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  min-height: var(--spacing-touch-min);
+  padding: 0 14px;
+}
+
+@media (forced-colors: active) {
+  .btn-danger {
+    border: 1px solid ButtonText;
+    box-shadow: none;
+  }
+}
+
+.btn-ghost.btn-small {
+  min-height: 32px;
+  padding: 0 12px;
+}
+
+/* A quiet text button inside a note or a message. */
+.tree-note-btn {
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: var(--accent-text);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 650;
+  min-height: 28px;
+  padding: 0 4px;
+}
+
+/* ---- form fields ---- */
+
+.field-label {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 650;
+  margin: var(--spacing-2) 0 6px;
+}
+
+.field-input {
+  background: var(--control-surface, var(--box));
+  border: 1px solid var(--control-border);
+  border-radius: var(--rounded-control);
+  box-sizing: border-box;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  min-height: var(--spacing-touch-min);
+  padding: 0 12px;
+  width: 100%;
+}
+
+.field-mono {
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+}
+
+.field-help {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  margin: 6px 0 0;
+}
+
+.field-error {
+  color: var(--danger);
+  font-size: var(--type-small-size);
+  margin: 6px 0 0;
+}
+
+/* ---- the options of a picker menu (PickerMenu) ---- */
+
+.picker-item {
+  min-width: 180px;
+}
+
+.picker-item-check {
+  color: var(--accent-text);
+  display: inline-flex;
+  margin-left: auto;
+}
+
+.picker-item-check svg {
+  color: inherit;
+}
+
+/* ---- a screen with a title and a list: Activity, Audit log, Trash ---- */
+
+.activity-screen {
+  margin: 0 auto;
+  max-width: var(--spacing-readable-width-expanded);
+  padding: var(--spacing-6) var(--spacing-box-pad-x);
+}
+
+.activity-screen-head {
+  margin-bottom: var(--spacing-5);
+}
+
+.activity-title {
+  color: var(--ink-title);
+  font-family: var(--font-title);
+  font-size: var(--type-display-page-size);
+  font-weight: var(--type-display-page-weight);
+  letter-spacing: var(--type-display-page-tracking);
+  line-height: var(--type-display-page-line);
+  margin: 0;
+}
+
+.activity-title:focus {
+  outline: none;
+}
+
+.activity-sub {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  margin: var(--spacing-1) 0 0;
+}
+
+.activity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+@media (width < 600px) {
+  .activity-screen {
+    padding: var(--spacing-4) var(--spacing-phone-margin);
+  }
+}
+
+/* ---- notes and hints ---- */
+
+.token-note {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+}
+
+.token-hint {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-key-size);
+}
+
+.setting-help {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  margin: 4px 0 0;
+  max-width: 60ch;
+}
+
+/* The outcome of a restore (RestoreNote). */
+.restore-note {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  margin: 0 0 var(--spacing-4);
+}
+
+/* ---- lists of editable rows: templates, statuses, trashed items ---- */
+
+.template-list {
+  display: grid;
+  gap: var(--spacing-2);
+  list-style: none;
+  margin: 0 0 var(--spacing-3);
+  padding: 0;
+}
+
+.template-row {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-2);
+  min-height: 40px;
+}
+
+.template-row-actions {
+  display: inline-flex;
+  flex: none;
+}
+
+@media (width < 600px) {
+  .template-row {
+    flex-wrap: wrap;
+    padding-bottom: var(--spacing-2);
+    border-bottom: 1px solid var(--hairline);
+  }
+}
+
+/* A trash's rows (FEN-59): name over what it holds and who deleted it. */
+.trash-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.trash-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.trash-row .template-row-actions {
+  gap: var(--spacing-2);
+}
+
+@media (width < 600px) {
+  .trash-row {
+    flex-wrap: wrap;
+  }
+
+  .trash-text {
+    flex-basis: 100%;
+  }
+}

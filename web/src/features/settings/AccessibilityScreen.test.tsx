@@ -10,7 +10,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 function setup(fetcher: (url: string, init?: RequestInit) => Promise<Response>) {
   vi.stubGlobal('fetch', vi.fn(fetcher))
   const qc = createQueryClient()
-  qc.setQueryData(sessionQuery.queryKey, { setupRequired: false, user: { id: 'u', username: 'u', root: false } })
+  qc.setQueryData(sessionQuery.queryKey, { setupRequired: false, user: { id: 'u', username: 'u', root: false, managesUsers: false, createsOrgs: false } })
   qc.setQueryData(singleKeyShortcutsKey('u'), { enabled: true })
   render(<QueryClientProvider client={qc}><AccessibilityScreen /></QueryClientProvider>)
   return qc

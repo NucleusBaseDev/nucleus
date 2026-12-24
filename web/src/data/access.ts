@@ -3,6 +3,7 @@
 // (EXPERIENCE: edit affordances absent rather than disabled for read-only).
 
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
+import type { CreatedUser, PasswordChanged } from './api.gen'
 import { ApiError, command, getAccess, getMembers, getUsers, newId, type AccessJSON, type ResourceKind, type Role } from './client'
 import { useOrg, useSession } from './queries'
 
@@ -111,7 +112,7 @@ export const useMembers = (orgId: string, kind: ResourceKind, id: string) => use
 /** org.CreateUser with a client-generated user id; pass the same id to retry. */
 export async function createUser(qc: QueryClient, username: string, password: string, userId: string = newId()) {
   try {
-    const { result } = await command<{ id: string; username: string }>('org.CreateUser', { userId, username, password })
+    const { result } = await command<CreatedUser>('org.CreateUser', { userId, username, password })
     return result
   } finally {
     void qc.invalidateQueries({ queryKey: usersQuery.queryKey })
@@ -120,13 +121,13 @@ export async function createUser(qc: QueryClient, username: string, password: st
 
 /** org.ResetPassword: sets another user's password and ends all their sessions (FR-9). */
 export async function resetPassword(userId: string, password: string) {
-  const { result } = await command<{ userId: string; sessionsEnded: number }>('org.ResetPassword', { userId, password })
+  const { result } = await command<PasswordChanged>('org.ResetPassword', { userId, password })
   return result
 }
 
 /** org.ChangePassword: your own password; your other sessions end, this one stays (FR-9). */
 export async function changePassword(currentPassword: string, password: string) {
-  const { result } = await command<{ userId: string; sessionsEnded: number }>('org.ChangePassword', { currentPassword, password })
+  const { result } = await command<PasswordChanged>('org.ChangePassword', { currentPassword, password })
   return result
 }
 

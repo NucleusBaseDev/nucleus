@@ -12,8 +12,8 @@ import { NucleusEditor } from '../../editor/Editor'
 import type { Doc } from '../../editor/schema/model'
 import { announce } from '../../ui/announce'
 import { ActivityIcon, SparkIcon } from '../../ui/icons'
-import { useEditorFilesFor } from '../files/editorFiles'
-import { useEditorLinksFor } from '../links/editorLinks'
+import { useEditorFilesFor } from '../files'
+import { useEditorLinksFor } from '../links'
 import { Avatar } from './IssueAtoms'
 
 /**

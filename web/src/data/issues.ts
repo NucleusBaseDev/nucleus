@@ -7,6 +7,7 @@
 
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
 import type { Doc } from '../editor/schema/model'
+import type { ItemTrashed, ProjectWrittenJSON } from './api.gen'
 import {
   ApiError,
   command,
@@ -41,9 +42,10 @@ export type IssueField = 'status' | 'type' | 'priority' | 'title' | 'assignee' |
 
 type RowState = { pending?: boolean; failed?: string; commandId?: string }
 
+/** Fields a row this tab created does not have until the server answers. */
+type Unset = 'createdBy' | 'createdAt' | 'statusChangedAt' | 'doneAt' | 'assigneeId' | 'labelIds' | 'dueDate' | 'parentId' | 'custom'
 /** An issue row. A create the server has not confirmed has no key yet (number 0). */
-export type IssueRow = Omit<IssueJSON, 'key' | 'createdBy' | 'createdAt' | 'statusChangedAt' | 'doneAt' | 'assigneeId' | 'labelIds' | 'dueDate'> &
-  Partial<Pick<IssueJSON, 'createdBy' | 'createdAt' | 'statusChangedAt' | 'doneAt' | 'assigneeId' | 'labelIds' | 'dueDate'>> & { key: string | null } & RowState
+export type IssueRow = Omit<IssueJSON, Unset | 'key'> & Partial<Pick<IssueJSON, Unset>> & { key: string | null } & RowState
 
 /** A project row; statuses, types, labels, members and the custom attributes that apply arrive with the project's issue list and issue view. */
 export type ProjectRow = ProjectJSON & { statuses?: StatusJSON[]; types?: IssueTypeJSON[]; labels?: LabelJSON[]; members?: ProjectMemberJSON[]; attributes?: AttributeDefJSON[] }
@@ -195,10 +197,7 @@ type ChangeLabelsP = { orgId: string; issueId: string; add: string[]; remove: st
 type SetDueDateP = { orgId: string; issueId: string; dueDate: string }
 type SetParentP = { orgId: string; issueId: string; parentId: string }
 type SetAttributeP = { orgId: string; issueId: string; attribute: string; value: string | number | null }
-/** What history.TrashItem answers for an issue: every issue trashed, and the sub-issues a detach left without a parent. */
-export type IssueTrashed = { trashUnitId: string; items: { kind: string; id: string }[]; detached?: { kind: string; id: string }[] }
 type DescriptionP = { orgId: string; issueId: string; content: Doc }
-type ProjectResult = ProjectJSON & { statuses: StatusJSON[]; types: IssueTypeJSON[] }
 
 // ---- the data layer ---------------------------------------------------------
 
@@ -828,9 +827,9 @@ export class IssuesData {
    * says whether they go too or stay without a parent. Not queued: the
    * answer (or refusal) is shown in place. The rows leave the list at once.
    */
-  async trashIssue(orgId: string, issueId: string, subIssues?: 'trash' | 'detach'): Promise<IssueTrashed> {
+  async trashIssue(orgId: string, issueId: string, subIssues?: 'trash' | 'detach'): Promise<ItemTrashed> {
     const projectId = this.issue(orgId, issueId)?.projectId
-    const res = await command<IssueTrashed>('history.TrashItem', { orgId, itemKind: 'issue', itemId: issueId, ...(subIssues ? { subIssues } : {}) })
+    const res = await command<ItemTrashed>('history.TrashItem', { orgId, itemKind: 'issue', itemId: issueId, ...(subIssues ? { subIssues } : {}) })
     const gone = new Set(res.result.items.map((i) => i.id))
     for (const d of res.result.detached ?? []) this.patchIssue(orgId, d.id, { parentId: '' })
     if (projectId) this.patchList(orgId, projectId, (ids) => ids.filter((id) => !gone.has(id)))
@@ -917,7 +916,7 @@ export class IssuesData {
 
     q.register('issues.CreateProject', {
       acked: (e, res) => {
-        const p = res as ProjectResult
+        const p = res as ProjectWrittenJSON
         this.setProject(e.orgId, p)
         const key = issuesKeys.projects(e.orgId, p.workspaceId)
         const l = this.qc.getQueryData<IdList>(key)

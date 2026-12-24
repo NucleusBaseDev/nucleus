@@ -1,7 +1,7 @@
-import { getJSON, type IssueJSON, type ProjectJSON, type StatusJSON } from './client'
+import type { TodayItem, TodayPage } from './api.gen'
+import { getJSON } from './client'
 
-export type TodayItem = { workspace: { id: string; name: string }; project: ProjectJSON; statuses: StatusJSON[]; issue: IssueJSON }
-export type TodayPage = { today: string; timeZone: string; utcFallback: boolean; doneToday: number; rolloverInMs: number; items: TodayItem[]; nextCursor?: string }
+export type { TodayItem, TodayPage } from './api.gen'
 
 export async function getToday(orgId: string, workspaceId: string, signal?: AbortSignal): Promise<TodayPage> {
   const all: TodayItem[] = []

@@ -29,8 +29,6 @@ import { Branding } from './Branding'
 import { IssueAttributes } from './IssueAttributes'
 import { ProjectCatalog } from './ProjectCatalog'
 import { ContainerTrash, DeleteContainer, OrgTrash } from './TrashSettings'
-import '../issues/issues.css'
-import '../kb/kb.css'
 import './settings.css'
 
 /** Every project of a workspace the user can see, following the cursor page by page. */

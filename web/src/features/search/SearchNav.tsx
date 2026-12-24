@@ -1,7 +1,7 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { IS_MAC } from '../../ui/commands/catalog'
 import { SearchIcon } from '../../ui/icons'
-import { useKbContext } from '../kb/context'
+import { useKbContext } from '../../data/kbContext'
 
 /** The rail's Search nav item (EXPERIENCE rail order: before Activity), with the palette's key cap (FEN-177). */
 export function SearchNav() {

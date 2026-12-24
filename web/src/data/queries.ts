@@ -1,4 +1,5 @@
 import { QueryClient, queryOptions, useQuery } from '@tanstack/react-query'
+import type { CreateOrgResult, OrgMode } from './api.gen'
 import {
   ApiError,
   command,
@@ -9,7 +10,6 @@ import {
   newId,
   setCommandRefusedListener,
   setCsrfToken,
-  type OrgDetail,
   type Session,
   type SessionUser,
 } from './client'
@@ -105,8 +105,6 @@ export async function signOut(qc: QueryClient) {
 /** Set when a sign-out could not clear this browser's unsent edits. */
 export const LOCAL_DATA_LEFT = ['localDataLeft'] as const
 
-export type CreateOrgResult = { orgId: string; name: string; mode?: 'solo' | 'team'; workspaces: OrgDetail['workspaces'] }
-
 /** org.CreateOrg with a client-generated org id; pass the same id to retry. */
 export async function createOrg(qc: QueryClient, name: string, orgId: string = newId()) {
   const { result } = await command<CreateOrgResult>('org.CreateOrg', { orgId, name })
@@ -127,7 +125,7 @@ export async function createOrg(qc: QueryClient, name: string, orgId: string = n
 }
 
 /** org.SetOrgMode: FR-6's "Just me" (solo) or "A team" (team). */
-export async function setOrgMode(qc: QueryClient, orgId: string, mode: 'solo' | 'team') {
+export async function setOrgMode(qc: QueryClient, orgId: string, mode: OrgMode) {
   await command('org.SetOrgMode', { orgId, mode })
   await qc.invalidateQueries({ queryKey: ['org', orgId] })
 }

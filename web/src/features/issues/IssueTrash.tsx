@@ -5,7 +5,6 @@ import { issuesErrorCopy, type IssueRow } from '../../data/issues'
 import { useIssues } from '../../data/issuesHooks'
 import { announce } from '../../ui/announce'
 import { CloseIcon, MoreIcon } from '../../ui/icons'
-import '../settings/settings.css'
 
 /**
  * The issue's "⋯" menu with Move to trash (AD-28; FEN-65). An issue with

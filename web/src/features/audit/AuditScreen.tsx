@@ -3,7 +3,6 @@ import { useAudit, type AuditEvent } from '../../data/audit'
 import { ApiError } from '../../data/client'
 import { useSession } from '../../data/queries'
 import { useHeadingFocus } from '../../ui/focus'
-import '../activity/activity.css'
 import './audit.css'
 
 const eventNames: Record<string, string> = {

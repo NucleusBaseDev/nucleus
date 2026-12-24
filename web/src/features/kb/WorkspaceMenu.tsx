@@ -8,8 +8,8 @@ import { orgQuery, useOrgs, useSession } from '../../data/queries'
 import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
 import { CheckIcon, CloseIcon, PlusIcon, SearchIcon, UpDownIcon } from '../../ui/icons'
-import { paletteOf } from '../issues/palette'
-import { useKbContext } from './context'
+import { paletteOf } from '../issues'
+import { useKbContext } from '../../data/kbContext'
 
 const MAX_NAME = 80
 

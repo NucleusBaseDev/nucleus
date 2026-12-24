@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { StatusJSON } from '../../data/client'
 import { orderStatuses } from '../../data/issues'
 import { StatusIcon } from '../../ui/StatusIcon'
-import { PickerMenu, type PickerTriggerProps } from './PickerMenu'
+import { PickerMenu, type PickerTriggerProps } from '../../ui/PickerMenu'
 
 /**
  * The status picker (EXPERIENCE Menus): the project's statuses in list
