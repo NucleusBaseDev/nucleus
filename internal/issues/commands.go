@@ -131,30 +131,6 @@ func ParseKey(key string) (prefix string, number int64, ok bool) {
 	return p, number, true
 }
 
-// preparedJSON is a JSON tree's canonical form (or its error), computed
-// before the write transaction by Precompute. It is not part of the payload.
-type preparedJSON struct {
-	done bool
-	b    json.RawMessage
-	err  error
-}
-
-func (p *preparedJSON) prepare(raw json.RawMessage) {
-	if shared.Absent(raw) {
-		return
-	}
-	p.b, p.err = shared.CanonicalContent(raw, MaxContentBytes)
-	p.done = true
-}
-
-// canonical is the prepared canonical form of raw, or computes it.
-func (p *preparedJSON) canonical(raw json.RawMessage) (json.RawMessage, error) {
-	if p.done {
-		return p.b, p.err
-	}
-	return shared.CanonicalContent(raw, MaxContentBytes)
-}
-
 // derivedID is a UUIDv7 computed from a UUIDv7 (a project's or a command's
 // id) and a label: that id's timestamp with hash bits for the rest, so a
 // replayed create makes the same ids.
@@ -392,14 +368,14 @@ type CreateIssue struct {
 	// Today creates an issue assigned to the actor and due on their current calendar date.
 	Today bool `json:"today,omitempty"`
 
-	json preparedJSON
+	json shared.PreparedJSON
 }
 
 // Precompute validates a JSON description before the write transaction
 // (BEN-7).
 func (c *CreateIssue) Precompute() {
 	if c.Markdown == nil {
-		c.json.prepare(c.Description)
+		c.json.Prepare(c.Description)
 	}
 }
 
@@ -444,7 +420,7 @@ func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateI
 		if c.Markdown != nil {
 			return nil, bothDescriptions()
 		}
-		if description, err = c.json.canonical(c.Description); err != nil {
+		if description, err = c.json.Canonical(c.Description); err != nil {
 			return nil, err
 		}
 	}
@@ -1091,14 +1067,14 @@ type UpdateDescription struct {
 	// Markdown is the description as Markdown, instead of Content.
 	Markdown *string `json:"markdown,omitempty"`
 
-	json preparedJSON
+	json shared.PreparedJSON
 }
 
 // Precompute validates a JSON description before the write transaction
 // (BEN-7).
 func (c *UpdateDescription) Precompute() {
 	if c.Markdown == nil {
-		c.json.prepare(c.Content)
+		c.json.Prepare(c.Content)
 	}
 }
 
@@ -1118,7 +1094,7 @@ func updateDescription(ctx context.Context, tx pipeline.Tx, a access.Actor, c *U
 	case c.Markdown == nil && shared.Absent(c.Content):
 		return nil, shared.Invalid("content", "content is required")
 	case c.Markdown == nil:
-		if content, err = c.json.canonical(c.Content); err != nil {
+		if content, err = c.json.Canonical(c.Content); err != nil {
 			return nil, err
 		}
 	}
@@ -1245,7 +1221,7 @@ func updateDescriptionSection(ctx context.Context, tx pipeline.Tx, a access.Acto
 	if err != nil {
 		return nil, markdownError(err)
 	}
-	content, err := shared.EncodeContent(next, MaxContentBytes)
+	content, err := shared.EncodeContent(next, shared.MaxContentBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -1358,7 +1334,7 @@ func checkCriteria(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Check
 	if err := doc.Validate(d); err != nil {
 		return nil, err
 	}
-	content, err := shared.EncodeContent(d, MaxContentBytes)
+	content, err := shared.EncodeContent(d, shared.MaxContentBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -1398,7 +1374,7 @@ func (revisions) CheckContent(ctx context.Context, tx pipeline.Tx, cmd pipeline.
 		}
 		u, isUpdate := cmd.(*UpdateDescription)
 		if isUpdate && u.Markdown == nil && !shared.Absent(u.Content) {
-			if mine, err := u.json.canonical(u.Content); err == nil && bytes.Equal(mine, content) {
+			if mine, err := u.json.Canonical(u.Content); err == nil && bytes.Equal(mine, content) {
 				return nil
 			}
 		}

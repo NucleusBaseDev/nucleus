@@ -20,6 +20,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // PortSearch names the index's write port on one org file.
@@ -162,7 +163,7 @@ func NewReader(s Store) *Reader { return &Reader{store: s} }
 // see is not_found; a bad filter is invalid.
 func (r *Reader) Search(ctx context.Context, a access.Actor, orgID string, in Input) (Results, error) {
 	if a.IsAnonymous() || !access.Visible(a, access.Target{Kind: "org", ID: orgID, OrgID: orgID}) {
-		return Results{}, pipeline.Errorf(pipeline.CodeNotFound, "organization not found")
+		return Results{}, shared.NotFound("organization")
 	}
 	if in.Kind != "" && in.Kind != KindPage && in.Kind != KindIssue {
 		return Results{}, pipeline.Errorf(pipeline.CodeValidation, "kind must be page or issue")

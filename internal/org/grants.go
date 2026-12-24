@@ -265,7 +265,7 @@ func (c *roleCmd) check(ctx context.Context, tx pipeline.Tx) (User, error) {
 		return User{}, err
 	}
 	if !ok || reg.Status != "active" {
-		return User{}, pipeline.Errorf(pipeline.CodeNotFound, "organization not found")
+		return User{}, shared.NotFound("organization")
 	}
 	if c.ResourceKind != ResourceOrg {
 		live, err := grantPort(tx).ResourceExists(ctx, c.OrgID, c.ResourceKind, c.ResourceID)
@@ -273,7 +273,7 @@ func (c *roleCmd) check(ctx context.Context, tx pipeline.Tx) (User, error) {
 			return User{}, err
 		}
 		if !live {
-			return User{}, pipeline.Errorf(pipeline.CodeNotFound, "%s not found", c.ResourceKind)
+			return User{}, shared.NotFound(c.ResourceKind)
 		}
 	}
 	u, found, err := p.UserByID(ctx, c.UserID)
@@ -283,7 +283,7 @@ func (c *roleCmd) check(ctx context.Context, tx pipeline.Tx) (User, error) {
 	// Root holds no grants: it is never a member (FR-12). A deactivated
 	// account cannot sign in, so it is granted nothing.
 	if !found || u.Root || u.Deactivated {
-		return User{}, pipeline.Errorf(pipeline.CodeNotFound, "user not found")
+		return User{}, shared.NotFound("user")
 	}
 	return u, nil
 }

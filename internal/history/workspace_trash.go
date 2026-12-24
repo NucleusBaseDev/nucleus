@@ -73,15 +73,15 @@ func (r *Reader) WorkspaceTrash(ctx context.Context, a access.Actor, orgID, wsID
 // trash. Any other unit is `not_found`, so its existence isn't revealed.
 // Seeing a unit doesn't allow an agent to restore it: the command decides.
 func (r *Reader) TrashedItem(ctx context.Context, a access.Actor, orgID, wsID, unitID string) (TrashedItem, error) {
-	if !shared.IsUUIDv7(unitID) {
-		return TrashedItem{}, shared.Invalid("trashUnitId", "trashUnitId must be a lowercase UUIDv7")
+	if err := shared.CheckID("trashUnitId", unitID); err != nil {
+		return TrashedItem{}, err
 	}
 	rows, err := r.trashedItems(ctx, a, orgID, wsID, unitID)
 	if err != nil {
 		return TrashedItem{}, err
 	}
 	if len(rows) != 1 || (!workspaceAdmin(a, orgID, wsID) && !rows[0].ownEditable(a, orgID)) {
-		return TrashedItem{}, pipeline.Errorf(pipeline.CodeNotFound, "trash item not found")
+		return TrashedItem{}, shared.NotFound("trash item")
 	}
 	return rows[0], nil
 }
@@ -91,14 +91,14 @@ func (r *Reader) TrashedItem(ctx context.Context, a access.Actor, orgID, wsID, u
 func (r *Reader) trashedItems(ctx context.Context, a access.Actor, orgID, wsID, unitID string) ([]TrashedItem, error) {
 	target := access.Target{Kind: ItemWorkspace, ID: wsID, OrgID: orgID}
 	if !shared.IsUUIDv7(orgID) || !shared.IsUUIDv7(wsID) || !access.Visible(a, target) {
-		return nil, pipeline.Errorf(pipeline.CodeNotFound, "workspace not found")
+		return nil, shared.NotFound("workspace")
 	}
 	live, err := r.store.WorkspaceLive(ctx, orgID, wsID)
 	if err != nil {
 		return nil, err
 	}
 	if !live {
-		return nil, pipeline.Errorf(pipeline.CodeNotFound, "workspace not found")
+		return nil, shared.NotFound("workspace")
 	}
 	return r.store.WorkspaceTrash(ctx, orgID, wsID, unitID)
 }
@@ -123,7 +123,7 @@ func (c *workspaceItemCmd) unit(ctx context.Context, p WorkspaceTrashPort, a acc
 		return TrashedItem{}, err
 	}
 	if !ok || t.ItemKind != c.ItemKind || t.ItemID != c.ItemID {
-		return TrashedItem{}, pipeline.Errorf(pipeline.CodeNotFound, "trash item not found")
+		return TrashedItem{}, shared.NotFound("trash item")
 	}
 	if agent(a) && !t.ownEditable(a, c.OrgID) {
 		return TrashedItem{}, pipeline.Errorf(pipeline.CodeForbidden, "an agent may restore only what its user moved to the trash and can still edit").

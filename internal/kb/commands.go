@@ -112,33 +112,6 @@ func nameTaken() error {
 	return shared.Conflict("name_taken", "the name is already used here")
 }
 
-// MaxContentBytes caps a page's canonical tree.
-const MaxContentBytes = 2 << 20
-
-// preparedJSON is a JSON tree's canonical form (or its error), computed
-// before the write transaction by Precompute. It is not part of the payload.
-type preparedJSON struct {
-	done bool
-	b    json.RawMessage
-	err  error
-}
-
-func (p *preparedJSON) prepare(raw json.RawMessage) {
-	if shared.Absent(raw) {
-		return
-	}
-	p.b, p.err = shared.CanonicalContent(raw, MaxContentBytes)
-	p.done = true
-}
-
-// canonical is the prepared canonical form of raw, or computes it.
-func (p *preparedJSON) canonical(raw json.RawMessage) (json.RawMessage, error) {
-	if p.done {
-		return p.b, p.err
-	}
-	return shared.CanonicalContent(raw, MaxContentBytes)
-}
-
 // ---- lookups ----------------------------------------------------------------
 
 // liveFolder and livePage read an item whose workspace's KB is enabled and
@@ -415,13 +388,13 @@ type CreatePage struct {
 	// Name may then be empty for the template's name.
 	TemplateID string `json:"templateId,omitempty"`
 
-	json preparedJSON
+	json shared.PreparedJSON
 }
 
 // Precompute validates a JSON tree before the write transaction (BEN-7).
 func (c *CreatePage) Precompute() {
 	if c.Markdown == nil {
-		c.json.prepare(c.Content)
+		c.json.Prepare(c.Content)
 	}
 }
 
@@ -451,7 +424,7 @@ func createPage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreatePa
 		if c.Markdown != nil {
 			return nil, bothContents()
 		}
-		if content, err = c.json.canonical(c.Content); err != nil {
+		if content, err = c.json.Canonical(c.Content); err != nil {
 			return nil, err
 		}
 	}
@@ -609,13 +582,13 @@ type UpdatePageContent struct {
 	// Markdown is the content as Markdown, instead of Content.
 	Markdown *string `json:"markdown,omitempty"`
 
-	json preparedJSON
+	json shared.PreparedJSON
 }
 
 // Precompute validates a JSON tree before the write transaction (BEN-7).
 func (c *UpdatePageContent) Precompute() {
 	if c.Markdown == nil {
-		c.json.prepare(c.Content)
+		c.json.Prepare(c.Content)
 	}
 }
 
@@ -637,7 +610,7 @@ func updatePageContent(ctx context.Context, tx pipeline.Tx, a access.Actor, c *U
 	case c.Markdown == nil && shared.Absent(c.Content):
 		return nil, shared.Invalid("content", "content is required")
 	case c.Markdown == nil:
-		if content, err = c.json.canonical(c.Content); err != nil {
+		if content, err = c.json.Canonical(c.Content); err != nil {
 			return nil, err
 		}
 	}
@@ -738,7 +711,7 @@ func updatePageSection(ctx context.Context, tx pipeline.Tx, a access.Actor, c *U
 	if err != nil {
 		return nil, markdownError(err)
 	}
-	content, err := shared.EncodeContent(next, MaxContentBytes)
+	content, err := shared.EncodeContent(next, shared.MaxContentBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -781,7 +754,7 @@ func (revisions) CheckContent(ctx context.Context, tx pipeline.Tx, cmd pipeline.
 		// handler then bumps nothing.
 		// A Markdown write is never recognized this way: its base must match.
 		if u, ok := cmd.(*UpdatePageContent); ok && u.Markdown == nil && !shared.Absent(u.Content) {
-			if mine, err := u.json.canonical(u.Content); err == nil && bytes.Equal(mine, content) {
+			if mine, err := u.json.Canonical(u.Content); err == nil && bytes.Equal(mine, content) {
 				return nil
 			}
 		}

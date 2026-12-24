@@ -8,6 +8,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 var now = func() time.Time { return time.Now().UTC() }
@@ -192,7 +193,7 @@ func (Versions) Record(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, it
 			return err
 		}
 		if !found {
-			return pipeline.Errorf(pipeline.CodeNotFound, "%s not found", item.Kind)
+			return shared.NotFound(item.Kind)
 		}
 		latest, ok, err := p.LatestState(ctx, item.Kind, item.ID)
 		if err != nil {
@@ -215,7 +216,7 @@ func (Versions) Record(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, it
 			return err
 		}
 		if !found {
-			return pipeline.Errorf(pipeline.CodeNotFound, "%s not found", item.Kind)
+			return shared.NotFound(item.Kind)
 		}
 		// The tab's tree at its base, with the item's current attributes.
 		snap.Tree, snap.ContentRevision = k.tree, k.BaseContentRevision

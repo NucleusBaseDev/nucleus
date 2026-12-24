@@ -281,7 +281,7 @@ func recordLocalUnlock(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *R
 		return nil, err
 	}
 	if !found {
-		return nil, pipeline.Errorf(pipeline.CodeNotFound, "account not found")
+		return nil, shared.NotFound("account")
 	}
 	c.user = u
 	return nil, nil
@@ -466,14 +466,14 @@ func setOrgMode(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetOrgMo
 	if reg, err := f.Registered(ctx); err != nil {
 		return nil, err
 	} else if !reg {
-		return nil, pipeline.Errorf(pipeline.CodeNotFound, "organization not found")
+		return nil, shared.NotFound("organization")
 	}
 	ok, err := f.SetMode(ctx, c.Mode)
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
-		return nil, pipeline.Errorf(pipeline.CodeNotFound, "organization not found")
+		return nil, shared.NotFound("organization")
 	}
 	return map[string]string{"orgId": c.OrgID, "mode": c.Mode}, nil
 }
@@ -518,7 +518,7 @@ func createWorkspace(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Cre
 	if reg, err := f.Registered(ctx); err != nil {
 		return nil, err
 	} else if !reg {
-		return nil, pipeline.Errorf(pipeline.CodeNotFound, "organization not found")
+		return nil, shared.NotFound("organization")
 	}
 	ws, err := f.Workspaces(ctx)
 	if err != nil {
@@ -584,7 +584,7 @@ func renameOrg(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *RenameOrg
 		return nil, err
 	}
 	if !ok || reg.Status != StatusActive {
-		return nil, pipeline.Errorf(pipeline.CodeNotFound, "organization not found")
+		return nil, shared.NotFound("organization")
 	}
 	name, err := containerName(c.Name, "organization")
 	if err != nil {
@@ -626,7 +626,7 @@ func renameWorkspace(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Ren
 	if ok, err := f.Registered(ctx); err != nil {
 		return nil, err
 	} else if !ok {
-		return nil, pipeline.Errorf(pipeline.CodeNotFound, "organization not found")
+		return nil, shared.NotFound("organization")
 	}
 	name, err := containerName(c.Name, "workspace")
 	if err != nil {
@@ -646,7 +646,7 @@ func renameWorkspace(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Ren
 		}
 	}
 	if current.ID == "" {
-		return nil, pipeline.Errorf(pipeline.CodeNotFound, "workspace not found")
+		return nil, shared.NotFound("workspace")
 	}
 	if err := f.RenameWorkspace(ctx, current.ID, name); err != nil {
 		return nil, err

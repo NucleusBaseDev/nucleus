@@ -11,6 +11,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // What the tools share: their definitions, strict arguments, dispatching a
@@ -84,7 +85,7 @@ func objectSchema(params []param) map[string]any {
 
 // badArguments is the refusal of arguments that are not what the tool takes.
 func badArguments(format string, args ...any) error {
-	return pipeline.Errorf(pipeline.CodeValidation, format, args...).WithDetails(map[string]any{"reason": "arguments"})
+	return shared.Invalid("arguments", format, args...)
 }
 
 // arguments decodes a call's arguments into v: one JSON object with no

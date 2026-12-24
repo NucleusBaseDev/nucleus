@@ -106,8 +106,8 @@ func trashItem(ctx context.Context, tx pipeline.Tx, a access.Actor, c *TrashItem
 	if container(c.ItemKind) && agent(a) {
 		return nil, pipeline.Errorf(pipeline.CodeForbidden, "%s of a %s is only for signed-in users", CmdTrashItem, c.ItemKind)
 	}
-	if !shared.IsUUIDv7(c.ItemID) {
-		return nil, shared.Invalid("itemId", "itemId must be a lowercase UUIDv7")
+	if err := shared.CheckID("itemId", c.ItemID); err != nil {
+		return nil, err
 	}
 	switch c.SubIssues {
 	case "", "trash", "detach":

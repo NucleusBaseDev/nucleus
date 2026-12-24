@@ -76,7 +76,7 @@ func readableIssue(ctx context.Context, p Port, a access.Actor, orgID, id string
 		return err
 	}
 	if !ok || !access.CanRead(a, issueTarget(orgID, id)) {
-		return pipeline.Errorf(pipeline.CodeNotFound, "issue not found")
+		return shared.NotFound(KindIssue)
 	}
 	return nil
 }
@@ -140,8 +140,7 @@ func linkIssues(ctx context.Context, tx pipeline.Tx, a access.Actor, c *LinkIssu
 	if _, used, err := p.LinkByID(ctx, c.LinkID); err != nil {
 		return nil, err
 	} else if used {
-		return nil, pipeline.Errorf(pipeline.CodeConflict, "the link id names another link").
-			WithDetails(map[string]any{"reason": "id_taken"})
+		return nil, shared.Conflict("id_taken", "the link id names another link")
 	}
 	l := Link{
 		ID: c.LinkID, Origin: OriginExplicit,
@@ -198,7 +197,7 @@ func unlinkIssues(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Unlink
 			return nil, err
 		}
 		if ok && (l.LinkType == "" || (l.SourceID != c.IssueID && l.TargetID != c.IssueID)) {
-			return nil, pipeline.Errorf(pipeline.CodeNotFound, "link not found")
+			return nil, shared.NotFound("link")
 		}
 	} else {
 		if err := shared.CheckID("otherIssueId", c.OtherIssueID); err != nil {

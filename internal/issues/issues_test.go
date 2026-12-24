@@ -15,6 +15,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/shared"
 	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite"
 )
 
@@ -593,7 +594,7 @@ func TestDescriptionContentRules(t *testing.T) {
 		t.Fatalf("stale details = %v", pe.Details)
 	}
 	// A tree over the size cap.
-	_, err = e.dispatch(issues.CmdUpdateDescription, map[string]any{"issueId": i.ID, "baseContentRevision": 2, "content": docOf(strings.Repeat("x", issues.MaxContentBytes))})
+	_, err = e.dispatch(issues.CmdUpdateDescription, map[string]any{"issueId": i.ID, "baseContentRevision": 2, "content": docOf(strings.Repeat("x", shared.MaxContentBytes))})
 	code(t, err, pipeline.CodeTooLarge)
 	// Invalid trees and a missing one.
 	_, err = e.dispatch(issues.CmdUpdateDescription, map[string]any{"issueId": i.ID, "baseContentRevision": 2, "content": map[string]any{"schemaVersion": 1, "content": []any{map[string]any{"type": "nope"}}}})

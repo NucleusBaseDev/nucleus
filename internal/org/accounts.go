@@ -153,7 +153,7 @@ func resetPassword(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Reset
 	if err != nil {
 		return nil, err
 	}
-	notFound := pipeline.Errorf(pipeline.CodeNotFound, "user not found")
+	notFound := shared.NotFound("user")
 	if !found {
 		return nil, notFound
 	}
@@ -260,7 +260,7 @@ func setOrgCreator(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetOr
 		return nil, err
 	}
 	if !found || u.Root {
-		return nil, pipeline.Errorf(pipeline.CodeNotFound, "user not found")
+		return nil, shared.NotFound("user")
 	}
 	res := OrgCreatorResult{UserID: u.ID, Allowed: *c.Allowed}
 	if u.CreatesOrgs == *c.Allowed {

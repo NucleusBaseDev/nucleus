@@ -73,7 +73,7 @@ func (c *pairCmd) ends(ctx context.Context, p Port, a access.Actor, live bool) e
 			return err
 		}
 		if !ok || !access.CanRead(a, access.Target{Kind: it.kind, ID: it.id, OrgID: c.OrgID}) {
-			return pipeline.Errorf(pipeline.CodeNotFound, "%s not found", it.kind)
+			return shared.NotFound(it.kind)
 		}
 	}
 	return nil
@@ -110,8 +110,7 @@ func linkIssuePage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *LinkI
 	if _, used, err := p.LinkByID(ctx, c.LinkID); err != nil {
 		return nil, err
 	} else if used {
-		return nil, pipeline.Errorf(pipeline.CodeConflict, "the link id names another link").
-			WithDetails(map[string]any{"reason": "id_taken"})
+		return nil, shared.Conflict("id_taken", "the link id names another link")
 	}
 	l := Link{
 		ID: c.LinkID, Origin: OriginExplicit,

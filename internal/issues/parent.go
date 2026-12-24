@@ -85,7 +85,7 @@ func parentIssue(ctx context.Context, p Port, a access.Actor, orgID, projectID, 
 		return Issue{}, err
 	}
 	if !ok || !access.CanRead(a, access.Target{Kind: KindIssue, ID: id, OrgID: orgID}) {
-		return Issue{}, pipeline.Errorf(pipeline.CodeNotFound, "parent issue not found").
+		return Issue{}, shared.NotFound("parent issue").
 			WithDetails(map[string]any{"reason": "parent"})
 	}
 	if parent.ProjectID != projectID {

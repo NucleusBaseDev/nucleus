@@ -25,7 +25,7 @@ func PasteMarkdown(md string) (json.RawMessage, error) {
 	if err != nil {
 		return nil, markdownError(err)
 	}
-	content, err := shared.EncodeContent(d, MaxContentBytes)
+	content, err := shared.EncodeContent(d, shared.MaxContentBytes)
 	if err != nil {
 		return nil, err
 	}

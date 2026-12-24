@@ -80,7 +80,7 @@ func newTimelineEntry(x issues.TimelineEntry) (timelineEntry, error) {
 	e := timelineEntry{Kind: x.Kind, ID: x.ID, At: x.At, Author: x.ActorLabel, ActorKind: x.ActorKind, Client: x.Client,
 		Command: x.Command, Action: x.Action, Changed: x.ChangedFields, CanTrash: x.CanTrash}
 	if x.Kind == issues.EntryComment {
-		md, err := issues.CommentMarkdown(x.Body)
+		md, err := shared.ToMarkdown(x.Body)
 		if err != nil {
 			return e, err
 		}

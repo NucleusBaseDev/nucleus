@@ -85,15 +85,15 @@ func (c *containerCmd) unit(ctx context.Context, p TrashPort) (TrashUnit, error)
 	if !container(c.ItemKind) {
 		return TrashUnit{}, shared.Invalid("itemKind", "itemKind must be project or workspace")
 	}
-	if !shared.IsUUIDv7(c.ItemID) {
-		return TrashUnit{}, shared.Invalid("itemId", "itemId must be a lowercase UUIDv7")
+	if err := shared.CheckID("itemId", c.ItemID); err != nil {
+		return TrashUnit{}, err
 	}
 	name, ok, err := p.ContainerName(ctx, c.ItemKind, c.ItemID)
 	if err != nil {
 		return TrashUnit{}, err
 	}
 	if !ok {
-		return TrashUnit{}, pipeline.Errorf(pipeline.CodeNotFound, "%s not found", c.ItemKind)
+		return TrashUnit{}, shared.NotFound(c.ItemKind)
 	}
 	c.name = name
 	u, ok, err := p.TrashedUnit(ctx, c.ItemKind, c.ItemID)
@@ -206,7 +206,7 @@ type TrashedContainer struct {
 // workspace come back with it and are not listed on their own.
 func (r *Reader) TrashedContainers(ctx context.Context, a access.Actor, orgID string) ([]TrashedContainer, error) {
 	if !shared.IsUUIDv7(orgID) || !access.Visible(a, access.Target{Kind: "org", ID: orgID, OrgID: orgID}) {
-		return nil, pipeline.Errorf(pipeline.CodeNotFound, "organization not found")
+		return nil, shared.NotFound("organization")
 	}
 	rows, err := r.store.TrashedContainers(ctx, orgID)
 	if err != nil {

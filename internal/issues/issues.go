@@ -76,8 +76,6 @@ var Priorities = []string{PriorityNone, PriorityLow, PriorityMedium, PriorityHig
 const (
 	MaxProjectNameLen = 200
 	MaxTitleLen       = 50
-	// MaxContentBytes caps an issue description's canonical tree.
-	MaxContentBytes = 2 << 20
 	// MaxBatch is the most issues one CreateIssues makes.
 	MaxBatch = 100
 	// MaxClientIDLen caps a bulk item's client id, in characters.
