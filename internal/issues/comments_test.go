@@ -116,17 +116,17 @@ func TestCommentRules(t *testing.T) {
 		{"issueId": i.ID, "commentId": id(), "markdown": "   "},
 	} {
 		_, err := e.dispatch(issues.CmdAddComment, payload)
-		reason(t, err, pipeline.CodeValidation, "comment")
+		_ = reason(t, err, pipeline.CodeValidation, "comment")
 	}
 	_, err := e.dispatch(issues.CmdAddComment, map[string]any{"issueId": i.ID, "commentId": id(), "markdown": strings.Repeat("word ", 60000)})
-	code(t, err, pipeline.CodeTooLarge)
+	_ = code(t, err, pipeline.CodeTooLarge)
 	_, err = e.dispatch(issues.CmdAddComment, map[string]any{"issueId": i.ID, "commentId": id(), "content": docOf("As a tree")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	reader := editorOn(e.org, e.user("rita", "", ""), access.RoleReadOnly)
 	_, err = e.comment(reader, i.ID, "hi")
-	code(t, err, pipeline.CodeForbidden)
+	_ = code(t, err, pipeline.CodeForbidden)
 	if r, _ := pipeline.Lookup(issues.CmdAddComment); r.MinRole != access.RoleEditor {
 		t.Fatalf("AddComment role = %v", r.MinRole)
 	}
@@ -154,7 +154,7 @@ func TestTrashComment(t *testing.T) {
 		_, err := e.dispatchAs(id(), issues.CmdTrashComment, map[string]any{"issueId": i.ID, "commentId": commentID}, a)
 		return err
 	}
-	reason(t, trash(bo, c.ID), pipeline.CodeForbidden, "comment_author")
+	_ = reason(t, trash(bo, c.ID), pipeline.CodeForbidden, "comment_author")
 	rev := e.byKey(i.Key).Issue.Revision
 	if err := trash(ana, c.ID); err != nil {
 		t.Fatal(err)
@@ -167,7 +167,7 @@ func TestTrashComment(t *testing.T) {
 			t.Fatalf("trashed comment still shows: %+v", x)
 		}
 	}
-	code(t, trash(ana, c.ID), pipeline.CodeNotFound)
+	_ = code(t, trash(ana, c.ID), pipeline.CodeNotFound)
 	// A retry of the add (same id, issue and author) returns the earlier
 	// result even though the comment is in the trash.
 	raw, err := e.dispatchAs(id(), issues.CmdAddComment, map[string]any{"issueId": i.ID, "commentId": c.ID, "markdown": "mine"}, ana)
@@ -180,14 +180,14 @@ func TestTrashComment(t *testing.T) {
 		_, err := e.dispatchAs(id(), issues.CmdRestoreComment, map[string]any{"issueId": i.ID, "commentId": commentID}, a)
 		return err
 	}
-	reason(t, restore(bo, c.ID), pipeline.CodeForbidden, "comment_author")
+	_ = reason(t, restore(bo, c.ID), pipeline.CodeForbidden, "comment_author")
 	if err := restore(ana, c.ID); err != nil {
 		t.Fatal(err)
 	}
 	if tl := e.timeline(root, i.ID, "", 0); tl.Entries[len(tl.Entries)-1].ID != c.ID {
 		t.Fatalf("restored comment missing: %+v", tl.Entries)
 	}
-	reason(t, restore(ana, c.ID), pipeline.CodeConflict, "not_trashed")
+	_ = reason(t, restore(ana, c.ID), pipeline.CodeConflict, "not_trashed")
 	// An Admin trashes anyone's comment, and may delete it for good.
 	other, _ := e.comment(bo, i.ID, "bo's")
 	if err := trash(root, other.ID); err != nil {
@@ -196,7 +196,7 @@ func TestTrashComment(t *testing.T) {
 	if _, err := e.dispatchAs(id(), issues.CmdPurgeComment, map[string]any{"issueId": i.ID, "commentId": other.ID}, root); err != nil {
 		t.Fatal(err)
 	}
-	code(t, restore(root, other.ID), pipeline.CodeNotFound)
+	_ = code(t, restore(root, other.ID), pipeline.CodeNotFound)
 }
 
 // TestTimelinePages: 120 entries come back in three pages oldest first; a
@@ -233,7 +233,7 @@ func TestTimelinePages(t *testing.T) {
 		t.Fatalf("max page = %d", len(tl.Entries))
 	}
 	_, _, err := e.r.Timeline(context.Background(), root, e.org, i.ID, "nope", 0, false, e.events(root, i.ID))
-	reason(t, err, pipeline.CodeValidation, "cursor")
+	_ = reason(t, err, pipeline.CodeValidation, "cursor")
 	// Newest first opens at the end; its cursor does not continue the other order.
 	last, _, err := e.r.Timeline(context.Background(), root, e.org, i.ID, "", 50, true, e.events(root, i.ID))
 	if err != nil || len(last.Entries) != 50 || !strings.Contains(string(last.Entries[0].Body), "comment 119") {
@@ -244,7 +244,7 @@ func TestTimelinePages(t *testing.T) {
 		t.Fatalf("older page starts with %s", older.Entries[0].Body)
 	}
 	_, _, err = e.r.Timeline(context.Background(), root, e.org, i.ID, last.NextCursor, 50, false, e.events(root, i.ID))
-	reason(t, err, pipeline.CodeValidation, "cursor")
+	_ = reason(t, err, pipeline.CodeValidation, "cursor")
 	if _, ok, _ := e.r.Timeline(context.Background(), access.UserActor(id()), e.org, i.ID, "", 0, false, e.events(access.UserActor(id()), i.ID)); ok {
 		t.Fatal("a stranger reads the timeline")
 	}

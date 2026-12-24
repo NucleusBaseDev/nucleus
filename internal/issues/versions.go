@@ -6,9 +6,10 @@ import (
 	"encoding/json"
 	"slices"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/shared"
-	"golang.org/x/text/unicode/norm"
 )
 
 // Issue attributes kept in a version (AD-11).
@@ -17,11 +18,11 @@ const (
 	AttrStatusID = "statusId"
 	AttrTypeID   = "typeId"
 	AttrPriority = "priority"
-	// Kept since BEN-40..42: older versions have none of the three.
+	// Versions saved before these three were kept have none of them.
 	AttrAssigneeID = "assigneeId"
 	AttrLabelIDs   = "labelIds"
 	AttrDueDate    = "dueDate"
-	// Kept since BEN-43: older versions have none.
+	// Versions saved before sub-issues have no parent either.
 	AttrParentID = "parentId"
 )
 
@@ -57,96 +58,105 @@ func (versioned) Snapshot(ctx context.Context, tx pipeline.Tx, id string) (pipel
 }
 
 func (versioned) RestoreCommands(orgID, id string, cur, target pipeline.Snapshot) []pipeline.SubCommand {
-	var out []pipeline.SubCommand
+	r := &restore{orgID: orgID, id: id, cur: cur.Attributes, target: target.Attributes}
 	if len(target.Tree) > 0 && !bytes.Equal(cur.Tree, target.Tree) {
-		out = append(out, pipeline.SubCommand{Name: CmdUpdateDescription, Payload: map[string]any{
-			"orgId": orgID, "issueId": id, "baseContentRevision": cur.ContentRevision, "content": target.Tree,
-		}})
+		r.add("", CmdUpdateDescription, map[string]any{"baseContentRevision": cur.ContentRevision, "content": target.Tree})
 	}
-	if t, ok := target.Attributes[AttrTitle].(string); ok && t != "" {
-		// Old snapshots retain their original value; current writes must obey
-		// the limit. A conflicting page rename is skipped by the restore pipeline.
-		chars := []rune(norm.NFC.String(t))
-		if len(chars) > MaxTitleLen {
-			t = string(chars[:MaxTitleLen])
-		}
-		if t != cur.Attributes[AttrTitle] {
-			out = append(out, pipeline.SubCommand{Field: AttrTitle, Name: CmdSetTitle, Payload: map[string]any{
-				"orgId": orgID, "issueId": id, "title": t,
-			}})
-		}
-	}
-	if s, ok := target.Attributes[AttrStatusID].(string); ok && s != "" && s != cur.Attributes[AttrStatusID] {
-		out = append(out, pipeline.SubCommand{Field: AttrStatusID, Name: CmdSetStatus, Payload: map[string]any{
-			"orgId": orgID, "issueId": id, "statusId": s,
-		}})
-	}
-	// Versions saved before BEN-20/21 keep no type or priority: those stay as they are.
-	if t, ok := target.Attributes[AttrTypeID].(string); ok && t != "" && t != cur.Attributes[AttrTypeID] {
-		out = append(out, pipeline.SubCommand{Field: AttrTypeID, Name: CmdSetType, Payload: map[string]any{
-			"orgId": orgID, "issueId": id, "typeId": t,
-		}})
-	}
-	if pr, ok := target.Attributes[AttrPriority].(string); ok && pr != "" && pr != cur.Attributes[AttrPriority] {
-		out = append(out, pipeline.SubCommand{Field: AttrPriority, Name: CmdSetPriority, Payload: map[string]any{
-			"orgId": orgID, "issueId": id, "priority": pr,
-		}})
-	}
-	if a, ok := target.Attributes[AttrAssigneeID].(string); ok && a != cur.Attributes[AttrAssigneeID] {
-		out = append(out, pipeline.SubCommand{Field: AttrAssigneeID, Name: CmdSetAssignee, Payload: map[string]any{
-			"orgId": orgID, "issueId": id, "assigneeId": a,
-		}})
-	}
-	if want, ok := stringList(target.Attributes[AttrLabelIDs]); ok {
-		have, _ := stringList(cur.Attributes[AttrLabelIDs])
-		add, remove := diffIDs(have, want)
-		if len(add) > 0 || len(remove) > 0 {
-			out = append(out, pipeline.SubCommand{Field: AttrLabelIDs, Name: CmdChangeLabels, Payload: map[string]any{
-				"orgId": orgID, "issueId": id, "add": add, "remove": remove,
-			}})
-		}
-	}
-	if d, ok := target.Attributes[AttrDueDate].(string); ok && d != cur.Attributes[AttrDueDate] {
-		out = append(out, pipeline.SubCommand{Field: AttrDueDate, Name: CmdSetDueDate, Payload: map[string]any{
-			"orgId": orgID, "issueId": id, "dueDate": d,
-		}})
-	}
+	r.title()
+	// A version saved before a field was kept has no value of it, and leaves
+	// the issue's as it is.
+	r.field(AttrStatusID, CmdSetStatus, false)
+	r.field(AttrTypeID, CmdSetType, false)
+	r.field(AttrPriority, CmdSetPriority, false)
+	r.field(AttrAssigneeID, CmdSetAssignee, true)
+	r.labels()
+	r.field(AttrDueDate, CmdSetDueDate, true)
 	// A parent that is gone or would make a cycle now is refused, and the
 	// restore pipeline skips that field.
-	if pa, ok := target.Attributes[AttrParentID].(string); ok && pa != cur.Attributes[AttrParentID] {
-		out = append(out, pipeline.SubCommand{Field: AttrParentID, Name: CmdSetParent, Payload: map[string]any{
-			"orgId": orgID, "issueId": id, "parentId": pa,
-		}})
+	r.field(AttrParentID, CmdSetParent, true)
+	r.custom()
+	return r.out
+}
+
+// restore collects the commands that take an issue's attributes from cur to
+// target.
+type restore struct {
+	orgID, id   string
+	cur, target map[string]any
+	out         []pipeline.SubCommand
+}
+
+func (r *restore) add(field, command string, payload map[string]any) {
+	payload["orgId"], payload["issueId"] = r.orgID, r.id
+	r.out = append(r.out, pipeline.SubCommand{Field: field, Name: command, Payload: payload})
+}
+
+// field restores a text attribute with the command that takes it under the
+// same name. An empty value is restored only when it can be cleared.
+func (r *restore) field(attr, command string, clearable bool) {
+	v, ok := r.target[attr].(string)
+	if ok && (v != "" || clearable) && v != r.cur[attr] {
+		r.add(attr, command, map[string]any{attr: v})
 	}
-	// Kept since BEN-46: an older version has no custom map, and leaves the
-	// values alone. An attribute deleted since is refused and skipped.
-	if want, ok := customMap(target.Attributes[AttrCustom]); ok {
-		have, _ := customMap(cur.Attributes[AttrCustom])
-		attrs := make([]string, 0, len(want)+len(have))
-		for a := range want {
+}
+
+func (r *restore) title() {
+	t, ok := r.target[AttrTitle].(string)
+	if !ok || t == "" {
+		return
+	}
+	// Old snapshots retain their original value; current writes must obey
+	// the limit. A conflicting page rename is skipped by the restore pipeline.
+	chars := []rune(norm.NFC.String(t))
+	if len(chars) > MaxTitleLen {
+		t = string(chars[:MaxTitleLen])
+	}
+	if t != r.cur[AttrTitle] {
+		r.add(AttrTitle, CmdSetTitle, map[string]any{"title": t})
+	}
+}
+
+func (r *restore) labels() {
+	want, ok := stringList(r.target[AttrLabelIDs])
+	if !ok {
+		return
+	}
+	have, _ := stringList(r.cur[AttrLabelIDs])
+	add, remove := diffIDs(have, want)
+	if len(add) > 0 || len(remove) > 0 {
+		r.add(AttrLabelIDs, CmdChangeLabels, map[string]any{"add": add, "remove": remove})
+	}
+}
+
+// custom restores the custom attributes by id, in id order. One deleted since
+// is refused, and the restore pipeline skips it.
+func (r *restore) custom() {
+	want, ok := customMap(r.target[AttrCustom])
+	if !ok {
+		return
+	}
+	have, _ := customMap(r.cur[AttrCustom])
+	attrs := make([]string, 0, len(want)+len(have))
+	for a := range want {
+		attrs = append(attrs, a)
+	}
+	for a := range have {
+		if _, in := want[a]; !in {
 			attrs = append(attrs, a)
 		}
-		for a := range have {
-			if _, in := want[a]; !in {
-				attrs = append(attrs, a)
-			}
-		}
-		slices.Sort(attrs)
-		for _, a := range attrs {
-			w, h := want[a], have[a]
-			if string(w) == string(h) {
-				continue
-			}
-			var v any
-			if w != nil {
-				v = w
-			}
-			out = append(out, pipeline.SubCommand{Field: AttrCustom + ":" + a, Name: CmdSetAttribute, Payload: map[string]any{
-				"orgId": orgID, "issueId": id, "attribute": a, "value": v,
-			}})
-		}
 	}
-	return out
+	slices.Sort(attrs)
+	for _, a := range attrs {
+		w, h := want[a], have[a]
+		if string(w) == string(h) {
+			continue
+		}
+		var v any
+		if w != nil {
+			v = w
+		}
+		r.add(AttrCustom+":"+a, CmdSetAttribute, map[string]any{"attribute": a, "value": v})
+	}
 }
 
 // customValues is a snapshot's custom map: each value decoded, by attribute id.
@@ -162,7 +172,8 @@ func customValues(byID map[string]json.RawMessage) map[string]any {
 }
 
 // customMap reads a snapshot's custom map back as canonical JSON per
-// attribute id; false when the key is absent (a version from before BEN-46).
+// attribute id; false when the key is absent (a version from before custom
+// attributes).
 func customMap(v any) (map[string]json.RawMessage, bool) {
 	m, ok := v.(map[string]any)
 	if !ok {

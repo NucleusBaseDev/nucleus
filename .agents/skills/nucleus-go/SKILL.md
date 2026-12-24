@@ -39,8 +39,13 @@ anyway.
 ## Interfaces (*not enforced*)
 
 - Define an interface where it is used, with only the methods that caller
-  needs. Don't add methods to `issues.Port` for a new topic: give the topic its
-  own small interface. BEN-88 splits the rest.
+  needs, and let a helper take that interface, not the module's whole port.
+- `internal/issues` is the pattern. Each topic's file defines its own
+  (`ParentPort` in `parent.go`, `CommentPort` in `comments.go`), and `Port`
+  only joins them. For a new topic, don't extend `Port`: define the interface
+  beside its commands, get it from the transaction as `rankPort` does in
+  `rank.go`, and assert it in the store
+  (`var _ issues.RankPort = issuesSQL{}`).
 
 ## Errors
 
@@ -89,7 +94,7 @@ anyway.
 
 ## Example to copy
 
-`setDueDate` in `internal/issues/commands.go`. Each step is a few lines, a
+`setDueDate` in `internal/issues/due_date.go`. Each step is a few lines, a
 refusal names its reason, and an unchanged value writes nothing:
 
 ```go

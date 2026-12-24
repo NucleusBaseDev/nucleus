@@ -13,7 +13,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite"
 )
 
-// Sub-issues (FR-42, BEN-43): every row of the plan's I/O matrix.
+// Sub-issues (FR-42).
 
 func (e *env) setParent(issueID, parent string) (json.RawMessage, error) {
 	return e.dispatch(issues.CmdSetParent, map[string]any{"issueId": issueID, "parent": parent})
@@ -90,20 +90,20 @@ func TestSetParentRefusals(t *testing.T) {
 	x := e.issue(other.ID, "X")
 
 	_, err := e.setParent(a.ID, a.Key)
-	reason(t, err, pipeline.CodeValidation, "cycle")
+	_ = reason(t, err, pipeline.CodeValidation, "cycle")
 	must(t)(e.setParent(b.ID, a.Key))
 	_, err = e.setParent(a.ID, b.Key)
-	reason(t, err, pipeline.CodeValidation, "cycle")
+	_ = reason(t, err, pipeline.CodeValidation, "cycle")
 	// Any depth: a → b → c, so c cannot be a's parent.
 	must(t)(e.setParent(c.ID, b.Key))
 	_, err = e.setParent(a.ID, c.Key)
-	reason(t, err, pipeline.CodeValidation, "cycle")
+	_ = reason(t, err, pipeline.CodeValidation, "cycle")
 	_, err = e.setParent(a.ID, x.Key)
-	reason(t, err, pipeline.CodeValidation, "parent_project")
+	_ = reason(t, err, pipeline.CodeValidation, "parent_project")
 	_, err = e.setParent(a.ID, "BLD-99")
-	code(t, err, pipeline.CodeNotFound)
+	_ = code(t, err, pipeline.CodeNotFound)
 	_, err = e.dispatch(issues.CmdSetParent, map[string]any{"issueId": a.ID, "parent": b.Key, "parentId": b.ID})
-	reason(t, err, pipeline.CodeValidation, "parent")
+	_ = reason(t, err, pipeline.CodeValidation, "parent")
 	if r, ok := pipeline.Lookup(issues.CmdSetParent); !ok || r.MinRole != access.RoleEditor {
 		t.Fatalf("role = %+v", r)
 	}
@@ -121,7 +121,7 @@ func TestCreateWithParent(t *testing.T) {
 		t.Fatalf("created = %+v", one)
 	}
 	_, err := e.dispatch(issues.CmdCreateIssue, map[string]any{"issueId": id(), "projectId": p.ID, "title": "Bad", "parent": x.Key})
-	reason(t, err, pipeline.CodeValidation, "parent_project")
+	_ = reason(t, err, pipeline.CodeValidation, "parent_project")
 
 	raw := e.must(issues.CmdCreateIssues, map[string]any{"projectId": p.ID, "issues": []map[string]any{
 		{"title": "Two", "parent": parent.Key}, {"title": "Three", "parent": parent.ID}, {"title": "Loose"},
@@ -138,7 +138,7 @@ func TestCreateWithParent(t *testing.T) {
 		t.Fatalf("sub-issues = %+v", v.SubIssues)
 	}
 	_, err = e.dispatch(issues.CmdCreateIssues, map[string]any{"projectId": p.ID, "issues": []map[string]any{{"title": "Bad", "parent": x.Key}}})
-	reason(t, err, pipeline.CodeValidation, "items")
+	_ = reason(t, err, pipeline.CodeValidation, "items")
 }
 
 func TestTrashWithSubIssues(t *testing.T) {
@@ -151,7 +151,7 @@ func TestTrashWithSubIssues(t *testing.T) {
 	must(t)(e.setParent(g.ID, a.Key))
 
 	_, err := e.trash(b.ID, "")
-	reason(t, err, pipeline.CodeValidation, "sub_issues")
+	_ = reason(t, err, pipeline.CodeValidation, "sub_issues")
 
 	// trash: the parent and every descendant in one unit.
 	res, err := e.trash(b.ID, "trash")
@@ -222,7 +222,7 @@ func TestTrashSubIssuesCreatedBy(t *testing.T) {
 	// Someone else's sub-issue under the editor's issue.
 	e.issueUnder(p.ID, "Theirs", own.Key)
 	_, err := try(own.ID, editor)
-	reason(t, err, pipeline.CodeForbidden, "sub_issues")
+	_ = reason(t, err, pipeline.CodeForbidden, "sub_issues")
 	// An Admin may.
 	if res, err := try(own.ID, root); err != nil || len(res.Items) != 3 {
 		t.Fatalf("admin = %+v, %v", res, err)
@@ -298,7 +298,9 @@ func TestParentVersioned(t *testing.T) {
 	}
 	vk, _ := pipeline.Versioned(issues.KindIssue)
 	before, _, err := vk.Snapshot(ctx, tx, i.ID)
-	tx.Rollback()
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

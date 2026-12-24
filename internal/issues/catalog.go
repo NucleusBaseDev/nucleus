@@ -4,13 +4,14 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
-// A project's catalog (FR-44, FR-45; BEN-24, BEN-38): its statuses, issue
+// A project's catalog (FR-44, FR-45): its statuses, issue
 // types and labels, managed by the project's admins. Each change bumps the
 // project's revision and writes one activity row about the project.
 
@@ -63,6 +64,32 @@ func init() {
 	pipeline.Register(CmdDeleteLabel, access.RoleAdmin, deleteCatalog[*DeleteLabel])
 }
 
+// CatalogLists reads a live project's statuses, types and labels.
+type CatalogLists interface {
+	Statuses(ctx context.Context, projectID string) ([]Status, error)
+	Types(ctx context.Context, projectID string) ([]IssueType, error)
+	// Labels lists the project's labels by name.
+	Labels(ctx context.Context, projectID string) ([]Label, error)
+}
+
+// CatalogPort is the storage of project catalogs.
+type CatalogPort interface {
+	CatalogLists
+	InsertStatus(ctx context.Context, s Status) error
+	InsertType(ctx context.Context, t IssueType) error
+	InsertLabel(ctx context.Context, l Label, by string, at time.Time) error
+	// CatalogIDUsed reports whether any status, type or label row (by kind)
+	// has the id, in any project.
+	CatalogIDUsed(ctx context.Context, kind, id string) (bool, error)
+	RenameCatalog(ctx context.Context, kind, id, name string) error
+	// SetCatalogOrder stores the order of the given status or type ids.
+	SetCatalogOrder(ctx context.Context, kind string, ids []string) error
+	// CatalogUseCount counts the issues, trashed ones included, using the
+	// status or type.
+	CatalogUseCount(ctx context.Context, kind, id string) (int, error)
+	DeleteCatalog(ctx context.Context, kind, id string) error
+}
+
 // projectCmd is a catalog command: it targets and changes one project.
 type projectCmd struct {
 	orgCmd
@@ -76,7 +103,7 @@ func (c *projectCmd) project() *projectCmd  { return c }
 type entry struct{ id, name string }
 
 // catalog reads the project's list of the kind, in order.
-func catalog(ctx context.Context, p Port, kind, projectID string) ([]entry, error) {
+func catalog(ctx context.Context, p CatalogLists, kind, projectID string) ([]entry, error) {
 	var out []entry
 	switch kind {
 	case CatalogStatus:
@@ -100,7 +127,7 @@ func catalog(ctx context.Context, p Port, kind, projectID string) ([]entry, erro
 }
 
 // startCatalog checks the ids and reads the live project and its list.
-func startCatalog(ctx context.Context, tx pipeline.Tx, c *projectCmd, kind string, ids ...string) (Port, []entry, error) {
+func startCatalog(ctx context.Context, tx pipeline.Tx, c *projectCmd, kind string, ids ...string) (CatalogPort, []entry, error) {
 	if err := shared.CheckID("projectId", c.ProjectID); err != nil {
 		return nil, nil, err
 	}
@@ -143,7 +170,7 @@ func find(list []entry, id string) (entry, bool) {
 
 // created checks a create's id: an entry of this project with it means the
 // create already ran (AD-13); another row with it is `conflict` id_taken.
-func created(ctx context.Context, p Port, list []entry, kind, id string) (bool, error) {
+func created(ctx context.Context, p CatalogPort, list []entry, kind, id string) (bool, error) {
 	if _, ok := find(list, id); ok {
 		return true, nil
 	}
@@ -164,7 +191,7 @@ func (c *projectCmd) finish() (any, error) {
 }
 
 // appendRank orders the list with id last and rewrites the stored ranks.
-func appendRank(ctx context.Context, p Port, kind string, list []entry, id string) error {
+func appendRank(ctx context.Context, p CatalogPort, kind string, list []entry, id string) error {
 	ids := make([]string, 0, len(list)+1)
 	for _, e := range list {
 		ids = append(ids, e.id)
@@ -454,7 +481,7 @@ func deleteCatalog[C deleter](ctx context.Context, tx pipeline.Tx, _ access.Acto
 
 // lastDone refuses deleting the project's only done-category status: an
 // issue could then never be closed.
-func lastDone(ctx context.Context, p Port, projectID, id string) error {
+func lastDone(ctx context.Context, p CatalogLists, projectID, id string) error {
 	st, err := p.Statuses(ctx, projectID)
 	if err != nil {
 		return err

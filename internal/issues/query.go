@@ -287,76 +287,19 @@ func (q ListQuery) resolve(parts IssueList, cursor string, now time.Time) (Issue
 	if f.Sort, f.Desc, err = q.sortSpec(); err != nil {
 		return f, "", err
 	}
-	group := strings.ToLower(strings.TrimSpace(q.Group))
-	if group == GroupNone {
-		group = ""
-	}
-	if group != "" && !slices.Contains(GroupFields, group) {
-		return f, "", shared.Invalid("group", "group %q is not one of %s", q.Group, strings.Join(GroupFields, ", ")).
-			WithDetails(map[string]any{"reason": "group", "valid": GroupFields})
+	group, err := q.group()
+	if err != nil {
+		return f, "", err
 	}
 	if f.After, f.AfterKey, err = readCursor(cursor, f.Sort, f.Desc); err != nil {
 		return f, "", err
 	}
-	for _, ref := range clean(q.Statuses) {
-		s, err := namedStatus(parts.Statuses, ref)
-		if err != nil {
-			return f, "", err
-		}
-		f.StatusIDs = append(f.StatusIDs, s.ID)
+	if err := q.resolveFields(&f, parts); err != nil {
+		return f, "", err
 	}
-	for _, ref := range clean(q.Types) {
-		id, err := namedType(parts.Types, ref)
-		if err != nil {
-			return f, "", err
-		}
-		f.TypeIDs = append(f.TypeIDs, id)
+	if err := q.resolveDue(&f, now); err != nil {
+		return f, "", err
 	}
-	for _, ref := range clean(q.Assignees) {
-		if strings.EqualFold(ref, FilterNone) {
-			f.Unassigned = true
-			continue
-		}
-		m, ok := namedMember(parts.Members, ref, true)
-		if !ok {
-			return f, "", unknownMember(parts.Members, ref)
-		}
-		f.AssigneeIDs = append(f.AssigneeIDs, m.UserID)
-	}
-	for _, ref := range clean(q.Priorities) {
-		p, err := namedPriority(ref)
-		if err != nil {
-			return f, "", err
-		}
-		f.Priorities = append(f.Priorities, p)
-	}
-	for _, ref := range clean(q.Labels) {
-		if strings.EqualFold(ref, FilterNone) {
-			f.NoLabel = true
-			continue
-		}
-		l, ok := namedLabel(parts.Labels, ref)
-		if !ok {
-			return f, "", unknownLabel(parts.Labels, ref)
-		}
-		f.LabelIDs = append(f.LabelIDs, l.ID)
-	}
-	for _, d := range clean(q.Due) {
-		d = strings.ToLower(d)
-		if !slices.Contains(DueFilters, d) {
-			return f, "", shared.Invalid("due", "due %q is not one of %s", d, strings.Join(DueFilters, ", ")).
-				WithDetails(map[string]any{"reason": "due", "valid": DueFilters})
-		}
-		f.Due = append(f.Due, d)
-	}
-	today := strings.TrimSpace(q.Today)
-	if today == "" {
-		today = now.UTC().Format(time.DateOnly)
-	} else if !ValidDate(today) {
-		return f, "", shared.Invalid("today", "today %q is not a calendar date YYYY-MM-DD", q.Today)
-	}
-	t, _ := time.Parse(time.DateOnly, today)
-	f.Today, f.WeekEnd = today, t.AddDate(0, 0, 6).Format(time.DateOnly)
 	f.Text = strings.TrimSpace(q.Text)
 	if utf8.RuneCountInString(f.Text) > MaxFilterText {
 		return f, "", shared.Invalid("text", "text is longer than %d characters", MaxFilterText)
@@ -371,6 +314,89 @@ func (q ListQuery) resolve(parts IssueList, cursor string, now time.Time) (Issue
 		f.AssigneeOrder = append(f.AssigneeOrder, m.UserID)
 	}
 	return f, group, nil
+}
+
+// group is the field to count by, "" for none.
+func (q ListQuery) group() (string, error) {
+	group := strings.ToLower(strings.TrimSpace(q.Group))
+	if group == "" || group == GroupNone {
+		return "", nil
+	}
+	if !slices.Contains(GroupFields, group) {
+		return "", shared.Invalid("group", "group %q is not one of %s", q.Group, strings.Join(GroupFields, ", ")).
+			WithDetails(map[string]any{"reason": "group", "valid": GroupFields})
+	}
+	return group, nil
+}
+
+// resolveFields fills in the filters on an issue's own fields, with names
+// turned into ids.
+func (q ListQuery) resolveFields(f *IssueFilter, parts IssueList) error {
+	for _, ref := range clean(q.Statuses) {
+		s, err := namedStatus(parts.Statuses, ref)
+		if err != nil {
+			return err
+		}
+		f.StatusIDs = append(f.StatusIDs, s.ID)
+	}
+	for _, ref := range clean(q.Types) {
+		id, err := namedType(parts.Types, ref)
+		if err != nil {
+			return err
+		}
+		f.TypeIDs = append(f.TypeIDs, id)
+	}
+	for _, ref := range clean(q.Assignees) {
+		if strings.EqualFold(ref, FilterNone) {
+			f.Unassigned = true
+			continue
+		}
+		m, ok := namedMember(parts.Members, ref, true)
+		if !ok {
+			return unknownMember(parts.Members, ref)
+		}
+		f.AssigneeIDs = append(f.AssigneeIDs, m.UserID)
+	}
+	for _, ref := range clean(q.Priorities) {
+		p, err := namedPriority(ref)
+		if err != nil {
+			return err
+		}
+		f.Priorities = append(f.Priorities, p)
+	}
+	for _, ref := range clean(q.Labels) {
+		if strings.EqualFold(ref, FilterNone) {
+			f.NoLabel = true
+			continue
+		}
+		l, ok := namedLabel(parts.Labels, ref)
+		if !ok {
+			return unknownLabel(parts.Labels, ref)
+		}
+		f.LabelIDs = append(f.LabelIDs, l.ID)
+	}
+	return nil
+}
+
+// resolveDue fills in the due date filters and the days they count from.
+func (q ListQuery) resolveDue(f *IssueFilter, now time.Time) error {
+	for _, d := range clean(q.Due) {
+		d = strings.ToLower(d)
+		if !slices.Contains(DueFilters, d) {
+			return shared.Invalid("due", "due %q is not one of %s", d, strings.Join(DueFilters, ", ")).
+				WithDetails(map[string]any{"reason": "due", "valid": DueFilters})
+		}
+		f.Due = append(f.Due, d)
+	}
+	today := strings.TrimSpace(q.Today)
+	if today == "" {
+		today = now.UTC().Format(time.DateOnly)
+	} else if !ValidDate(today) {
+		return shared.Invalid("today", "today %q is not a calendar date YYYY-MM-DD", q.Today)
+	}
+	t, _ := time.Parse(time.DateOnly, today) // ValidDate parsed it already.
+	f.Today, f.WeekEnd = today, t.AddDate(0, 0, 6).Format(time.DateOnly)
+	return nil
 }
 
 // priorityGroups is the order priority groups take: urgent first, none last.

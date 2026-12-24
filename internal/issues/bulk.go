@@ -88,55 +88,22 @@ func createIssues(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Create
 	if err := shared.CheckID("projectId", c.ProjectID); err != nil {
 		return nil, err
 	}
-	switch n := len(c.Issues); {
-	case n == 0:
-		return nil, shared.Invalid("issues_empty", "give at least one issue")
-	case n > MaxBatch:
-		return nil, pipeline.Errorf(pipeline.CodeTooLarge, "%d issues are over the limit of %d", n, MaxBatch).
-			WithDetails(map[string]any{"reason": "batch", "limit": MaxBatch})
-	}
-	seen := map[string]int{}
-	for i, it := range c.Issues {
-		if it.ClientID == "" {
-			continue
-		}
-		if utf8.RuneCountInString(it.ClientID) > MaxClientIDLen {
-			return nil, shared.Invalid("client_id", "clientId of item %d is over %d characters", i, MaxClientIDLen)
-		}
-		if first, dup := seen[it.ClientID]; dup {
-			return nil, shared.Invalid("client_id", "items %d and %d have the same clientId", first, i)
-		}
-		seen[it.ClientID] = i
+	if err := checkBatch(c.Issues); err != nil {
+		return nil, err
 	}
 	if _, err := liveProject(ctx, port(tx), c.ProjectID); err != nil {
 		return nil, err
 	}
-	var work int64
-	for _, item := range c.Issues {
-		if item.Markdown == nil {
-			continue
-		}
-		cost, err := doc.MarkdownWork(*item.Markdown)
-		if err != nil {
-			continue
-		} // The item validation below reports individual refusals.
-		work += cost
-		if work > doc.MaxMarkdownWork {
-			return nil, pipeline.Errorf(pipeline.CodeTooLarge, "batch markdown exceeds the conversion complexity limit").WithDetails(map[string]any{"reason": "markdown_complexity"})
-		}
+	if err := checkMarkdownWork(c.Issues); err != nil {
+		return nil, err
 	}
-	command := pipeline.CommandID(ctx)
 	var created []CreatedIssue
 	var refused []map[string]any
 	var first *pipeline.Error
 	// Every item is tried, so one answer names all that is wrong; any refusal
 	// then rolls the whole write back.
 	for i, it := range c.Issues {
-		id := derivedID(command, "issue/"+strconv.Itoa(i))
-		raw, err := pipeline.Sub(ctx, tx, CmdCreateIssue, CreateIssue{
-			orgCmd: orgCmd{OrgID: c.OrgID}, IssueID: id, ProjectID: c.ProjectID, Title: it.Title,
-			Status: it.Status, Type: it.Type, Priority: it.Priority, Markdown: it.Markdown, Parent: it.Parent,
-		})
+		one, err := c.create(ctx, tx, i, it)
 		if err != nil {
 			e, ok := itemRefusal(err)
 			if !ok {
@@ -145,22 +112,11 @@ func createIssues(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Create
 			if first == nil {
 				first = e
 			}
-			item := map[string]any{"index": i, "code": e.Code, "message": e.Message}
-			if it.ClientID != "" {
-				item["clientId"] = it.ClientID
-			}
-			if len(e.Details) > 0 {
-				item["details"] = e.Details
-			}
-			refused = append(refused, item)
+			refused = append(refused, refusedItem(i, it, e))
 			continue
 		}
-		var written IssueWritten
-		if err := json.Unmarshal(raw, &written); err != nil {
-			return nil, err
-		}
-		created = append(created, CreatedIssue{Index: i, ClientID: it.ClientID, Issue: Issue{ID: id}, Warnings: written.Warnings})
-		c.changed(KindIssue, id)
+		created = append(created, one)
+		c.changed(KindIssue, one.ID)
 	}
 	if first != nil {
 		return nil, pipeline.Errorf(first.Code, "%d of %d issues were refused, so none was created", len(refused), len(c.Issues)).
@@ -168,4 +124,80 @@ func createIssues(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Create
 	}
 	c.changed(KindProject, c.ProjectID)
 	return bulkResult{created}, nil
+}
+
+// checkBatch refuses an empty or too large batch, and client ids that are too
+// long or shared by two items.
+func checkBatch(items []NewIssue) error {
+	switch n := len(items); {
+	case n == 0:
+		return shared.Invalid("issues_empty", "give at least one issue")
+	case n > MaxBatch:
+		return pipeline.Errorf(pipeline.CodeTooLarge, "%d issues are over the limit of %d", n, MaxBatch).
+			WithDetails(map[string]any{"reason": "batch", "limit": MaxBatch})
+	}
+	seen := map[string]int{}
+	for i, it := range items {
+		if it.ClientID == "" {
+			continue
+		}
+		if utf8.RuneCountInString(it.ClientID) > MaxClientIDLen {
+			return shared.Invalid("client_id", "clientId of item %d is over %d characters", i, MaxClientIDLen)
+		}
+		if first, dup := seen[it.ClientID]; dup {
+			return shared.Invalid("client_id", "items %d and %d have the same clientId", first, i)
+		}
+		seen[it.ClientID] = i
+	}
+	return nil
+}
+
+// checkMarkdownWork refuses a batch whose Markdown takes too long to convert
+// as a whole.
+func checkMarkdownWork(items []NewIssue) error {
+	var work int64
+	for _, item := range items {
+		if item.Markdown == nil {
+			continue
+		}
+		cost, err := doc.MarkdownWork(*item.Markdown)
+		if err != nil {
+			continue // Creating the item reports what is wrong with it.
+		}
+		work += cost
+		if work > doc.MaxMarkdownWork {
+			return pipeline.Errorf(pipeline.CodeTooLarge, "batch markdown exceeds the conversion complexity limit").
+				WithDetails(map[string]any{"reason": "markdown_complexity"})
+		}
+	}
+	return nil
+}
+
+// create runs issues.CreateIssue for the item at index.
+func (c *CreateIssues) create(ctx context.Context, tx pipeline.Tx, index int, it NewIssue) (CreatedIssue, error) {
+	id := derivedID(pipeline.CommandID(ctx), "issue/"+strconv.Itoa(index))
+	raw, err := pipeline.Sub(ctx, tx, CmdCreateIssue, CreateIssue{
+		orgCmd: orgCmd{OrgID: c.OrgID}, IssueID: id, ProjectID: c.ProjectID, Title: it.Title,
+		Status: it.Status, Type: it.Type, Priority: it.Priority, Markdown: it.Markdown, Parent: it.Parent,
+	})
+	if err != nil {
+		return CreatedIssue{}, err
+	}
+	var written IssueWritten
+	if err := json.Unmarshal(raw, &written); err != nil {
+		return CreatedIssue{}, err
+	}
+	return CreatedIssue{Index: index, ClientID: it.ClientID, Issue: Issue{ID: id}, Warnings: written.Warnings}, nil
+}
+
+// refusedItem describes a refused item in the error's details.
+func refusedItem(index int, it NewIssue, e *pipeline.Error) map[string]any {
+	item := map[string]any{"index": index, "code": e.Code, "message": e.Message}
+	if it.ClientID != "" {
+		item["clientId"] = it.ClientID
+	}
+	if len(e.Details) > 0 {
+		item["details"] = e.Details
+	}
+	return item
 }
