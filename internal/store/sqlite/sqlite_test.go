@@ -171,7 +171,9 @@ func TestOrgFileLazyOpenAndIdleClose(t *testing.T) {
 
 func waitFor(t *testing.T, cond func() bool, what string) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	// Only a test that hangs waits this long; writes are many times slower
+	// under the race detector on a CI runner.
+	deadline := time.Now().Add(30 * time.Second)
 	for !cond() {
 		if time.Now().After(deadline) {
 			t.Fatalf("timed out waiting for %s", what)
