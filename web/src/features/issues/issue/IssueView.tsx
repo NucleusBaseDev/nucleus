@@ -8,6 +8,7 @@ import { ProjectTile } from '../../../ui/ProjectTile'
 import { RestoreNote } from '../../../ui/RestoreNote'
 import { useTopBar } from '../../../ui/topBar'
 import { useIsPhone } from '../../../ui/useIsPhone'
+import { useSidePanel } from '../../../ui/useSidePanel'
 import { useEditMode } from '../../edit'
 import { HistoryPanel, inSidePanel, useOpenVersion } from '../../history'
 import { LinkedPages } from '../../links'
@@ -29,7 +30,6 @@ import { useIssueRights } from './useIssueRights'
 import { useIssueSteps } from './useIssueSteps'
 import { useIssueVersions } from './useIssueVersions'
 import { useLoadRemainingPages, useProjectIssues } from './useProjectIssues'
-import { useSidePanel } from './useSidePanel'
 
 /**
  * One open issue: a top bar with Back (`Esc`) and the position in the list with
@@ -45,7 +45,7 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
   const topBar = useTopBar()
   const list = useProjectIssues(orgId, project.id)
   const steps = useIssueSteps(orgId, issue, project, flashArrow)
-  const side = useSidePanel()
+  const side = useSidePanel('.issue-side-wrap, .issue-phone-side')
   const { canEdit, editRefused, canAdmin, canTrash, userId } = useIssueRights(orgId, issue, project)
   const detail = useIssueDetail(orgId, issue.id)
   // Versions, links and comments exist only for issues the server confirmed.

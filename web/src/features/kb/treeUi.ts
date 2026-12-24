@@ -11,7 +11,7 @@ export type TreeUi = {
   renaming: string | null
   focus: string | null
   collapsed: boolean
-  /** The rail's Projects section (FEN-176), remembered like Knowledge's. */
+  /** The rail's Projects section, remembered like Knowledge's. */
   projectsCollapsed: boolean
 }
 
@@ -77,8 +77,8 @@ export function takeTitleFocus(pageId: string) {
 
 /**
  * Whether a tree row's name is cut off: the one rule for showing the full
- * name of a folder or a page on hover and focus (FEN-45, FEN-164). A row
- * being renamed has no name to cut off.
+ * name of a folder or a page on hover and focus. A row being renamed has no
+ * name to cut off.
  */
 export function nameCutOff(row: HTMLElement | null): boolean {
   const name = row?.isConnected ? row.querySelector<HTMLElement>('.tree-name') : null

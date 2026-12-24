@@ -21,7 +21,7 @@ export function PhoneNavigation({ openDrawer }: { openDrawer: (from: HTMLButtonE
   const workspace = { orgId, wsId: ws.id }
   const today = path === `/o/${orgId}` || path.endsWith('/today')
   const knowledge = path.includes('/page/') || path.endsWith(`/w/${ws.id}`)
-  // Projects tapped while the list loads (FEN-199): the path it was tapped
+  // Projects tapped while the list loads: the path it was tapped
   // on. Once the list is there it opens the project, or the drawer with none;
   // going elsewhere or opening a sheet or menu meanwhile drops it.
   const tappedOn = useRef<string | null>(null)

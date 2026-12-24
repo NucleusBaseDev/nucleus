@@ -1,33 +1,35 @@
 import { useQuery } from '@tanstack/react-query'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ApiError } from '../../data/client'
-import { docText } from '../../data/kb'
 import { useCanDecided } from '../../data/access'
+import { ApiError } from '../../data/client'
+import { useKbContext } from '../../data/kbContext'
 import { useKb, useKbTree, useKbVersion, usePageMeta } from '../../data/kbHooks'
 import { markdownToDoc } from '../../data/paste'
 import { NucleusEditor } from '../../editor/Editor'
-import type { Doc } from '../../editor/schema/model'
-import { announce } from '../../ui/announce'
-import { useCommands } from '../../ui/commands/registry'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { SparkIcon } from '../../ui/icons'
 import { PanelToggle } from '../../ui/PanelToggle'
-import { useTopBar } from '../../ui/topBar'
-import { usePanelShown } from '../../ui/usePanelShown'
 import { RestoreNote } from '../../ui/RestoreNote'
-import { AUTOSAVE_MS, useSaveOnLeave } from '../../ui/useSaveOnLeave'
+import { useTopBar } from '../../ui/topBar'
+import { useSidePanel } from '../../ui/useSidePanel'
 import { EditButton, ItemTitle, useEditMode } from '../edit'
-import { HistoryPanel, inSidePanel, useOpenVersion, useSafeReload, useVersioning, VersionControls, VersionPreview, type Versioning } from '../history'
-import { BacklinksPanel, useEditorLinksFor } from '../links'
 import { useEditorFilesFor } from '../files'
+import { HistoryPanel, inSidePanel, useOpenVersion, VersionControls } from '../history'
+import { BacklinksPanel, useEditorLinksFor } from '../links'
 import { ItemMeta } from '../meta'
-import { useKbContext } from '../../data/kbContext'
+import { KeptNotice, StaleNotice } from './page/PageNotices'
+import { PagePath } from './page/PagePath'
+import { PageVersionPreview } from './page/PageVersionPreview'
+import { SaveStatus } from './page/SaveStatus'
+import { usePageChanges } from './page/usePageChanges'
+import { usePageDraft } from './page/usePageDraft'
+import { usePageVersions } from './page/usePageVersions'
 import { peekTitleFocus, takeTitleFocus } from './treeUi'
 
 /**
  * A KB page (DESIGN Editor & KB): the location path, the page name as the
- * display title, the meta line, the story 4 editor with live link chips and
+ * display title, the meta line, the document editor with live link chips and
  * the page and issue pickers, the Save status, and the Backlinks panel
  * beside it (below it when narrow), or the History panel when open. It opens
  * read-only (a page just created opens in edit mode); in edit mode the title
@@ -53,66 +55,17 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
   const canEditDecided = useCanDecided(orgId, { workspaceId: ws.id, kbId: ws.kbId })
   const canEdit = canEditDecided ?? false
   const topBar = useTopBar()
-  const [sideVisible, setSideVisible] = usePanelShown('side')
-  const toggleSide = () => {
-    if (sideVisible && document.activeElement?.closest('.page-side-wrap')) {
-      document.querySelector<HTMLButtonElement>('[data-testid="side-panel-toggle"]')?.focus()
-    }
-    setSideVisible(!sideVisible)
-  }
-  useCommands({ 'side.toggle': toggleSide })
-  const [editorKey, setEditorKey] = useState(0)
-  const [dirty, setDirty] = useState(false)
-  const pending = useRef<(() => Doc) | null>(null)
-  const latest = useRef<(() => Doc) | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const stale = kb.staleOf(pageId)
-  useEffect(() => kb.registerEditorSnapshot(pageId, () => pending.current?.()), [kb, pageId])
-
-  // Autosave: a pause in typing, leaving the page, hiding or closing the tab.
-  const flush = useCallback(
-    (keepalive = false) => {
-      clearTimeout(timer.current)
-      const read = pending.current
-      pending.current = null
-      setDirty(false)
-      if (read) {
-        if (kb.staleOf(pageId)) kb.updateStaleContent(orgId, pageId, read())
-        else kb.updateContent(orgId, pageId, read(), { keepalive })
-      }
-      if (keepalive) return kb.queue.protectTarget(pageId)
-      return true
-    },
-    [kb, orgId, pageId],
-  )
-  useSaveOnLeave(flush)
-
-  const titleCommit = useRef<() => void>(() => {})
-  const v = useVersioning({
-    orgId,
-    kind: 'page',
-    itemId: pageId,
-    flush: () => {
-      titleCommit.current()
-      flush()
-    },
-    revision: () => kb.pageMeta(orgId, pageId)?.revision,
-    isPaused: () => !!kb.staleOf(pageId),
-    readOnly: !canEdit,
-    onRestored: () => {
-      pending.current = null
-      latest.current = null
-      setEditorKey((k) => k + 1)
-    },
-  })
-  useOpenVersion(v, version, !!content.data, useCallback(() => setSideVisible(true), [setSideVisible]))
+  const side = useSidePanel('.page-side-wrap')
+  const draft = usePageDraft(orgId, pageId)
+  const { v, commitTitle } = usePageVersions({ orgId, pageId, canEdit, draft })
+  useOpenVersion(v, version, !!content.data, side.show)
   const [fresh] = useState(() => peekTitleFocus(pageId))
   const edit = useEditMode({
     initial: fresh ? canEditDecided : false,
     allowed: canEditDecided !== false,
     canEnter: () => canEdit && !!content.data,
     onEnter: () => v.preview(null),
-    onLeave: () => flush(),
+    onLeave: () => draft.flush(),
   })
   // A refused rename shows under the title; the name has already reverted.
   const onRefused = useCallback(
@@ -122,43 +75,7 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
       }),
     [kb, pageId],
   )
-  // Changed elsewhere since the held copy: shown at once in read mode (edit mode
-  // waits, as a rebuild would drop the caret). Edits of this tab's own meet the
-  // changed-page notice when they save.
-  const incoming = kb.incomingOf(pageId)
-  useEffect(() => {
-    if (incoming && !edit.editing && !pending.current && kb.adoptIncoming(orgId, pageId)) {
-      latest.current = null
-      setEditorKey((k) => k + 1)
-    }
-  }, [incoming, edit.editing, kb, orgId, pageId])
-  const kept = kb.keptNoticeOf(pageId)
-  useEffect(() => {
-    if (kept) announce(`Your edits were kept as version ${kept}.`)
-  }, [kept])
-
-  const onChange = (read: () => Doc) => {
-    latest.current = read
-    if (kb.staleOf(pageId)) {
-      pending.current = null
-      clearTimeout(timer.current)
-      kb.updateStaleContent(orgId, pageId, read())
-      return
-    }
-    pending.current = read
-    setDirty(true)
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => flush(), AUTOSAVE_MS)
-  }
-
-  const reload = useSafeReload(stale, kb.queue.storageFailed, () => kb.keepStale(orgId, pageId), () => {
-    clearTimeout(timer.current)
-    pending.current = null
-    latest.current = null
-    setDirty(false)
-    kb.reloadStale(orgId, pageId)
-    setEditorKey((k) => k + 1)
-  })
+  const { stale, kept, reload, keepEdits } = usePageChanges({ orgId, pageId, draft, editing: edit.editing })
 
   if (content.isPending) return <BrandedLoader />
   // A failed refetch keeps the cached page (offline); a refusal does not.
@@ -172,50 +89,19 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
     )
   }
 
-  const folderPath = meta && model ? (meta.folderId === model.homeId ? ['Home'] : model.path(meta.folderId)) : []
-  const aiOnly = !!meta && (meta.tag || model?.tagOf(meta.folderId)) === 'ai'
-  // By path, so folders of the same name read apart; undefined for one that is gone.
-  const folderName = (id: string) => (!model ? '…' : id === model.homeId ? 'Home' : model.folders.has(id) ? model.path(id).join(' / ') : undefined)
-
-
-  const copyText = async () => {
-    const doc = latest.current?.() ?? stale?.local ?? content.data.content
-    try {
-      await navigator.clipboard.writeText(docText(doc))
-      announce('Copied your text')
-    } catch {
-      announce('Couldn’t copy. Select the text and copy it instead.', 'assertive')
-    }
-  }
-
-  const controls = inSidePanel(v, sideVisible, () => setSideVisible(true))
-  const sideToggle = <PanelToggle side="right" shown={sideVisible} onToggle={toggleSide} />
-  const location = (
-    <p className="kb-path" data-testid="kb-path">
-      <span>{ws.name}</span>
-      {folderPath.map((n, i) => (
-        <span key={i}>
-          <span aria-hidden="true"> / </span>
-          {n}
-        </span>
-      ))}
-    </p>
-  )
+  const saved = content.data.content
+  const controls = inSidePanel(v, side.shown, side.show)
+  const sideToggle = <PanelToggle side="right" shown={side.shown} onToggle={side.toggle} />
+  const location = <PagePath workspace={ws.name} meta={meta} model={model} />
   const actions = (
     <div className="item-actions">
-      <SaveStatus pageId={pageId} dirty={dirty} stale={!!stale && !stale.clean} updatedAt={meta?.updatedAt} v={v} />
+      <SaveStatus pageId={pageId} dirty={draft.dirty} stale={!!stale && !stale.clean} updatedAt={meta?.updatedAt} savedVersion={v.saved} />
       {canEdit && <EditButton edit={edit} />}
       <VersionControls v={controls} disabled={!!stale} />
     </div>
   )
-
   // Across the top of the box, above the top row (DESIGN components.ai-banner).
-  const banner = aiOnly && (
-    <p className="ai-banner" role="note" data-testid="ai-banner">
-      <SparkIcon size={14} />
-      Only AI is expected to change this page.
-    </p>
-  )
+  const banner = !!meta && (meta.tag || model?.tagOf(meta.folderId)) === 'ai' && <AiBanner />
 
   return (
     <article className="page" data-testid="page" aria-labelledby="page-title-label">
@@ -224,7 +110,7 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
       {topBar?.start && createPortal(location, topBar.start)}
       {topBar?.end && createPortal(actions, topBar.end)}
       {topBar?.side && createPortal(sideToggle, topBar.side)}
-      <div className="page-grid" data-side-hidden={!sideVisible || undefined}>
+      <div className="page-grid" data-side-hidden={!side.shown || undefined}>
         <div className="page-main">
           {!topBar && (
             <div className="item-bar">
@@ -236,51 +122,12 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
               {actions}
             </div>
           )}
-          {stale && (
-            <div className="notice" role="status" data-testid="stale-notice">
-              <span>
-                This page changed. {stale.latestBy ?? 'Someone'} saved a newer version.
-                {stale.persisting && ' Your edits are waiting for browser storage; try again above before reloading.'}
-                {stale.keepFailed && ' Your edits could not be kept as a version. Your draft is still here.'}
-              </span>
-              <span className="notice-actions">
-                <button type="button" className="btn-small-primary" onClick={reload.request} disabled={reload.waiting || stale.persisting || kb.queue.storageFailed}>
-                  {reload.waiting ? 'Saving…' : stale.keepFailed ? 'Retry' : 'Reload'}
-                </button>
-                <button type="button" className="btn-ghost btn-small" onClick={() => void copyText()}>
-                  Copy my text
-                </button>
-                <button type="button" className="btn-ghost btn-small" disabled={stale.clean || reload.waiting || stale.persisting || kb.queue.storageFailed} onClick={() => {
-                  flush()
-                  if (!kb.keepStale(orgId, pageId)) announce('The original revision is unavailable. Copy your text to preserve it.', 'assertive')
-                }}>Keep latest edits as a version</button>
-              </span>
-            </div>
-          )}
-          {!stale && kept && (
-            <div className="notice" role="status" data-testid="kept-notice">
-              <span>Your edits were kept as version {kept}.</span>
-              <span className="notice-actions">
-                <button type="button" className="btn-ghost btn-small" onClick={() => controls.setOpen(true)}>
-                  Open history
-                </button>
-                <button type="button" className="btn-ghost btn-small" onClick={() => kb.dismissKept(pageId)}>
-                  Dismiss
-                </button>
-              </span>
-            </div>
-          )}
+          {stale && <StaleNotice stale={stale} reload={reload} storageFailed={kb.queue.storageFailed} text={() => draft.typed() ?? stale.local ?? saved} onKeep={keepEdits} />}
+          {!stale && kept && <KeptNotice version={kept} onOpenHistory={() => controls.setOpen(true)} onDismiss={() => kb.dismissKept(pageId)} />}
           {v.note && <RestoreNote note={v.note} onDismiss={v.dismissNote} />}
           {v.previewId && (
             <div className="page-col">
-              <VersionPreview
-                orgId={orgId}
-                kind="page"
-                itemId={pageId}
-                v={v}
-                current={{ name: meta?.name ?? '', tree: content.data.content, attributes: { name: meta?.name ?? '', folderId: meta?.folderId } }}
-                names={{ folder: folderName }}
-              />
+              <PageVersionPreview orgId={orgId} pageId={pageId} meta={meta} content={saved} model={model} v={v} />
             </div>
           )}
           <div className="page-col" hidden={!!v.previewId}>
@@ -290,15 +137,15 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
               editing={edit.editing}
               onSave={(name, opts) => kb.renamePage(orgId, pageId, name, opts)}
               onRefused={onRefused}
-              commitRef={titleCommit}
+              commitRef={commitTitle}
               takeSelect={() => takeTitleFocus(pageId)}
               onEnter={() => document.querySelector<HTMLElement>('[data-testid="editor"]')?.focus()}
             />
             <ItemMeta row={meta} testId="page-meta" />
             <NucleusEditor
-              key={`${pageId}:${editorKey}`}
-              initial={content.data.content}
-              onChange={onChange}
+              key={`${pageId}:${draft.editorKey}`}
+              initial={saved}
+              onChange={draft.onChange}
               label="Page content"
               links={links}
               files={files}
@@ -313,74 +160,20 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
             />
           </div>
         </div>
-        <div className="page-side-wrap" inert={!sideVisible}>
+        <div className="page-side-wrap" inert={!side.shown}>
           {!meta?.pending && !meta?.failed &&
-            (v.open ? <HistoryPanel orgId={orgId} kind="page" itemId={pageId} v={v} /> : <BacklinksPanel orgId={orgId} pageId={pageId} enabled={sideVisible} />)}
+            (v.open ? <HistoryPanel orgId={orgId} kind="page" itemId={pageId} v={v} /> : <BacklinksPanel orgId={orgId} pageId={pageId} enabled={side.shown} />)}
         </div>
       </div>
     </article>
   )
 }
 
-function relative(ms: number, now: number) {
-  const s = Math.max(0, Math.round((now - ms) / 1000))
-  if (s < 60) return 'now'
-  const m = Math.round(s / 60)
-  if (m < 60) return `${m} min ago`
-  return new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-}
-
-/** Quiet top-right status (EXPERIENCE Save status); routine saves are not announced, a saved version is. */
-function SaveStatus({ pageId, dirty, stale, updatedAt, v }: { pageId: string; dirty: boolean; stale: boolean; updatedAt?: string; v: Versioning }) {
-  const kb = useKb()
-  useKbVersion()
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 20_000)
-    return () => clearInterval(t)
-  }, [])
-  const failed = kb.failedFor(pageId)
-  const saving = dirty || (kb.savingOf(pageId) && !failed)
-  const error = kb.saveErrorOf(pageId) ?? (failed ? 'Couldn’t save' : undefined)
-  const at = kb.savedAtOf(pageId) ?? (updatedAt ? Date.parse(updatedAt) : undefined)
-  let state: string
-  let text: string
-  if (stale) {
-    state = 'paused'
-    text = 'Not saved'
-  } else if (saving && kb.queue.storageFailed) {
-    state = 'error'
-    text = 'Couldn’t save offline copy'
-  } else if (saving && kb.queue.offline) {
-    state = 'offline'
-    text = 'Offline — will retry'
-  } else if (saving) {
-    state = 'saving'
-    text = 'Saving…'
-  } else if (error) {
-    state = 'error'
-    text = error
-  } else if (v.saved) {
-    state = 'saved'
-    text = v.saved
-  } else {
-    state = 'saved'
-    text = `Saved · ${at ? relative(at, Math.max(now, at)) : 'now'}`
-  }
+function AiBanner() {
   return (
-    <p className="save-status" data-state={state} data-testid="save-status">
-      <i aria-hidden="true" />
-      {state === 'saved' && at && !v.saved ? <time dateTime={new Date(at).toISOString()}>{text}</time> : text}
-      {failed && !saving && (
-        <>
-          <button type="button" className="tree-note-btn" onClick={() => kb.retry(failed.commandId)}>
-            Retry
-          </button>
-          <button type="button" className="tree-note-btn" onClick={() => kb.discard(failed.commandId)}>
-            Discard
-          </button>
-        </>
-      )}
+    <p className="ai-banner" role="note" data-testid="ai-banner">
+      <SparkIcon size={14} />
+      Only AI is expected to change this page.
     </p>
   )
 }
