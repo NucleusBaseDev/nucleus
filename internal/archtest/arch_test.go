@@ -386,7 +386,7 @@ func writeFixture(t *testing.T, files map[string]string) string {
 func TestForbiddenEdgeIsNamed(t *testing.T) {
 	const mod = "github.com/NucleusBaseDev/nucleus"
 	root := writeFixture(t, map[string]string{
-		"go.mod":                      "module " + mod + "\n\ngo 1.27.4\n",
+		"go.mod":                      "module " + mod + "\n\ngo 1.27.5\n",
 		"internal/store/sqlite/s.go":  "package sqlite\n",
 		"internal/pipeline/p.go":      "package pipeline\n",
 		"internal/kb/kb.go":           "package kb\n\nimport (\n\t_ \"" + mod + "/internal/pipeline\"\n\t_ \"" + mod + "/internal/store/sqlite\"\n)\n",

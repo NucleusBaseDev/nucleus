@@ -55,11 +55,51 @@ jobs:
           NUCLEUS_LINT_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'push' && github.event.before || '' }}
         run: make lint
 
-      - name: Go and front-end tests (incl. architecture test)
-        run: make test
+      # The dev tool's own tests run in the dev-tool job.
+      - name: Go and front-end tests with coverage (incl. architecture test)
+        run: make coverage
 
       - name: Build
         run: make build
+
+  race:
+    name: race detector
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' && needs.changes.outputs.scope != 'docs' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          # Code built for the detector is cached apart from the other jobs'.
+          cache-dependency-path: |
+            go.mod
+            Makefile
+
+      - name: Go tests with the race detector, without the timing tests
+        run: make race
+
+  # Fails when the code reaches a known vulnerability. One can be published
+  # at any time, so this can fail with no change to the code: raise the
+  # dependency or Go version it names.
+  vuln:
+    name: govulncheck
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' && needs.changes.outputs.scope != 'docs' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Known vulnerabilities
+        run: make vuln
 
   # The dev tool (tools/dev) is what every agent runs on macOS, Linux and
   # Windows, so its tests run on all three.

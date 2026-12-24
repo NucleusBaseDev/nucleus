@@ -10,13 +10,14 @@ PLAYWRIGHT_INSTALL_FLAGS ?=
 # browsers they need; CI runs one engine per job.
 E2E_PROJECTS ?=
 E2E_BROWSERS ?= chromium firefox webkit
+GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.11.0
 DIST    := internal/adapter/http/dist
 BIN     := bin/nucleus
 
 export CGO_ENABLED := 0
 export GOTOOLCHAIN := auto
 
-.PHONY: all web build test lint e2e
+.PHONY: all web build test coverage race vuln lint e2e
 
 all: build
 
@@ -34,6 +35,20 @@ build: web
 test: web/node_modules/.package-lock.json
 	$(GO) test ./...
 	cd web && $(NPM) test
+
+# The app's Go tests and vitest, with coverage: fails below .coverage.json.
+coverage: web/node_modules/.package-lock.json
+	$(GO) run ./tools/dev coverage
+
+# -short leaves out the timing tests, which fail under the detector's
+# overhead. The detector needs cgo and a C compiler.
+race:
+	CGO_ENABLED=1 $(GO) test -race -short -timeout 25m ./...
+
+# govulncheck asks the first go in PATH for its version, outside this module:
+# an older one there makes it refuse the standard library.
+vuln:
+	PATH="$$($(GO) env GOROOT)/bin:$$PATH" go run $(GOVULNCHECK) ./...
 
 lint: web/node_modules/.package-lock.json
 	$(GO) mod tidy -diff

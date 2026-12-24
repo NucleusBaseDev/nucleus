@@ -195,6 +195,44 @@ var (
 // goStackMax caps the stack lines kept after a panic.
 const goStackMax = 40
 
+const (
+	raceStart  = "WARNING: DATA RACE"
+	raceEnd    = "=================="
+	raceFailed = "race detected during execution of test"
+)
+
+// goLogLines is the log's lines without prefixes and blank lines. The race
+// detector prints its report before the test's "--- FAIL" line; it is moved
+// under the line that fails the test for it, so it reads as that test's.
+func goLogLines(text string) []string {
+	var lines, race []string
+	inRace := false
+	for _, raw := range strings.Split(text, "\n") {
+		line := strings.TrimRight(plain(logPrefix.ReplaceAllString(raw, "")), " \t\r")
+		trimmed := strings.TrimSpace(line)
+		switch {
+		case trimmed == "":
+		case trimmed == raceStart:
+			inRace = true
+			race = append(race, line)
+		case trimmed == raceEnd:
+			inRace = false
+		case inRace:
+			race = append(race, line)
+		case strings.HasSuffix(trimmed, raceFailed):
+			lines = append(lines, line)
+			indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
+			for _, l := range race[:min(len(race), goStackMax)] {
+				lines = append(lines, indent+l)
+			}
+			race = nil
+		default:
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
+
 // parseGoLog reads the failing tests from go test's plain output in a
 // --log-failed log: each "--- FAIL: Test" block with the lines indented
 // under it, and the package from the "FAIL <pkg>" line after it. A parent
@@ -212,11 +250,7 @@ func parseGoLog(text string) []failure {
 	var blocks, open []*block
 	var panicked *block // the test a panic's stack lines go to
 	stack := 0
-	for _, raw := range strings.Split(text, "\n") {
-		line := strings.TrimRight(plain(logPrefix.ReplaceAllString(raw, "")), " \t\r")
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
+	for _, line := range goLogLines(text) {
 		if panicked != nil {
 			if !goStackEnd.MatchString(line) {
 				if stack < goStackMax {

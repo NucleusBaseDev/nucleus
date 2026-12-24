@@ -408,6 +408,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
   - **Touch acceptance (FEN-93).** Each new web capability updates the [FR-81 inventory](../../ux-designs/ux-nucleus-2026-11-25/PHONE-PARITY.md) with its spec and observable result. Use Playwright taps or touch gestures for the phone route, including the web effects of agent writes. Shared `activate` uses the project’s touch capability even when a test resizes the viewport. Keep keyboard contracts and desktop clicks in their existing projects.
   - **Architecture conformance:** the import graph must match the dependency diagram. `database/sql` may be imported only under `store/sqlite`. oxlint bans global `fetch` outside `web/src/data`, and stylelint bans literal colors outside the token files.
   - **Go lint:** a pinned golangci-lint checks new and changed Go code, on Linux, macOS and Windows: ignored errors, unclosed or unchecked rows, and functions over 100 lines or a cyclomatic complexity of 20. A function already over a limit fails only when it grows. `.golangci-full.txt` lists the folders checked in full.
+  - **Coverage, races and vulnerabilities (AIO-82):** CI fails when Go or web statement coverage drops more than the tolerance below `.coverage.json`, when the race detector reports a race (the timing tests are left out), and when govulncheck finds a known vulnerability the code reaches. They run only in CI, not in `dev check`.
   - **Rollback:** an upgrade-then-rollback-by-restore test runs against the previous tagged release.
   - **Scoped gates:** a change that only touches docs or the dev tool doesn't run the e2e jobs: `dev changes` decides in CI, and `dev check` locally when CI on `origin/main` succeeded. Any other change runs every check above (AIO-33; ADR-013 in the AI Orchestration KB). Locally, a change inside one area (`tools/dev/narrow.go`) runs only that area's browser specs, in the desktop and phone-touch projects, and a gate that already passed on the files it reads isn't run again; CI still runs the whole suite in every browser on the pull request, and `main` reuses that run only for the identical git tree (AIO-75).
   - **Windows for development (BEN-77):** the dev tool runs every gate on Windows (`scripts\dev.ps1`), building `bin/nucleus.exe` and running Playwright against it in the desktop, phone-touch and Firefox projects (Playwright's Windows WebKit port reports SameSite cookies as None, lacks `scrollbar-color` and times out under the full run; CI keeps WebKit); `.gitattributes` checks every text file out with LF so gofmt and `go mod tidy -diff` pass with `core.autocrlf=true`. The server builds and runs on Windows for development and tests only. Platform code sits behind build tags in `cmd/nucleus` (`platform_unix.go`, `platform_windows.go`: data-folder lock, file owner, directory fsync) and `store/sqlite` (`syncdir_*.go`: Windows can't fsync a directory and NTFS journals the rename). SQLite opens `file:///C:/...` URIs, still percent-escaped. The local control socket and `unlock-signin` are Unix-only (`control.go` is `!windows`); on Windows `serve` logs recovery as unavailable and `unlock-signin` says it isn't supported. Tests that check Unix permission bits, uid owners or symlinks skip on Windows with a reason.
@@ -549,17 +550,17 @@ Arrows are the only allowed import directions; an architecture test fails the bu
 | Rate limiting | Sign-in attempts are limited in memory per username and per client IP (NFR-9), returning `rate_limited`. |
 | Hashing | Passwords use argon2id. Access tokens, session ids and the setup token are stored as SHA-256 hashes. |
 | Themes | The client maps the resolved appearance to DESIGN.md CSS custom properties, deriving contrast-safe accent roles, using bundled fonts and loading images only from `/api/v1/theme-assets/{id}`. It removes previous overrides when context or appearance changes. Components use only tokens, built on `radix-ui` primitives, with animation from `motion` and reduce-motion honored. |
-| Build and release | `make build` runs the Vite build into `internal/adapter/http/dist`, then `go build` with `CGO_ENABLED=0` and the version stamped from the git tag. Releases are semver tags with one artifact per target. The lockfile and `go.mod` (`go 1.27.4`) are committed. CI runs on GitHub Actions. |
+| Build and release | `make build` runs the Vite build into `internal/adapter/http/dist`, then `go build` with `CGO_ENABLED=0` and the version stamped from the git tag. Releases are semver tags with one artifact per target. The lockfile and `go.mod` (`go 1.27.5`) are committed. CI runs on GitHub Actions. |
 
 ## Stack
 
 | Name | Version |
 |---|---|
-| Go | 1.27.4 (macOS 13+ on darwin/arm64) |
+| Go | 1.27.5 (macOS 13+ on darwin/arm64) |
 | modernc.org/sqlite (CGO_ENABLED=0, FTS5 built in) | v1.63.0 |
 | github.com/modelcontextprotocol/go-sdk | v1.8.0 |
 | github.com/yuin/goldmark (+ GFM extensions) | v1.8.7 |
-| golang.org/x/crypto (argon2id, acme/autocert) | v0.59.0 |
+| golang.org/x/crypto (argon2id, acme/autocert) | v0.60.0 |
 | net/http ServeMux; stdlib UUIDv7 | stdlib (Go 1.27) |
 | React | 19.3.1 |
 | Vite (create-vite React-TS template) | 8.4.0 |

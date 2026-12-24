@@ -49,5 +49,13 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     // The contrast and outline tests read the style sheets' text.
     css: { include: [/\.css/] },
+    // Off unless asked for: `dev coverage` compares the total with .coverage.json.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: ['src/**/*.test.{ts,tsx}'],
+      reporter: ['json-summary'],
+      reportsDirectory: '../test-results/coverage',
+    },
   },
 })

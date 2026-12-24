@@ -46,6 +46,8 @@ func stubAPI(t *testing.T, answers map[string]string) {
 
 func TestReusableRun(t *testing.T) {
 	skipE2E := `{"total_count":4,"jobs":[{"name":"changes","conclusion":"success"},{"name":"check","conclusion":"success"},{"name":"dev tool (ubuntu-latest)","conclusion":"success"},{"name":"e2e (${{ matrix.engine }})","conclusion":"skipped"}]}`
+	docsRun := strings.Replace(strings.Replace(skipE2E, `"total_count":4`, `"total_count":6`, 1), `]}`,
+		`,{"name":"race detector","conclusion":"skipped"},{"name":"govulncheck","conclusion":"skipped"}]}`, 1)
 	edit := func(part, old, new string) func(map[string]string) {
 		return func(a map[string]string) {
 			if !strings.Contains(a[part], old) {
@@ -67,6 +69,8 @@ func TestReusableRun(t *testing.T) {
 		{"same code, full green run", nil, scopeAll, 51, "tested this exact code"},
 		{"e2e rightly skipped for docs", set("/runs/51/jobs?", skipE2E), scopeDocs, 51, "tested this exact code"},
 		{"e2e skipped but the push needs it", set("/runs/51/jobs?", skipE2E), scopeAll, 0, "did not run or pass e2e"},
+		{"every job docs don't need skipped", set("/runs/51/jobs?", docsRun), scopeDocs, 51, "tested this exact code"},
+		{"race detector skipped but the dev tool needs it", set("/runs/51/jobs?", docsRun), scopeDevTool, 0, "did not run or pass race detector"},
 		{"an e2e engine missing", edit("/runs/51/jobs?", "e2e (webkit)", "other"), scopeAll, 0, "did not run e2e in webkit"},
 		{"itself a reused run", edit("/runs/51/jobs?", `"check","conclusion":"success"`, `"check","conclusion":"skipped"`), scopeAll, 0, "did not run or pass check"},
 		{"more jobs than were read", edit("/runs/51/jobs?", `"total_count":6`, `"total_count":120`), scopeAll, 0, "not every job"},

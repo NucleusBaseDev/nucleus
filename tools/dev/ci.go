@@ -356,7 +356,7 @@ func describeRun(run ciRun, usual map[string]int, reports map[int64]jobReport) [
 var (
 	// A --log-failed line is "<job>\t<step>\t<timestamp> <text>".
 	logPrefix  = regexp.MustCompile(`^[^\t]*\t[^\t]*\t\S+Z ?`)
-	failSignal = regexp.MustCompile(`(?i)(\berror\b|\bfail(ed|ure)?\b|✘|panic:|expected|received|timed out|exit code [1-9])`)
+	failSignal = regexp.MustCompile(`(?i)(\berror\b|\bfail(ed|ure)?\b|✘|panic:|expected|received|timed out|exit code [1-9]|DATA RACE|^Vulnerability #|^(Found|Fixed) in:|below the recorded)`)
 )
 
 // failureLines keeps the lines of a failed job's log that say what failed,
