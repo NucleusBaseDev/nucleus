@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/base64"
 	"fmt"
 	"html"
 	"io"
@@ -14,6 +13,8 @@ import (
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
+
+	"github.com/NucleusBaseDev/nucleus/internal/doc"
 )
 
 func cmdSkillPage(args []string, out io.Writer) error {
@@ -102,6 +103,6 @@ func writeSkillPage(root, name string, out io.Writer) error {
 		page.WriteString("</tbody></table>")
 	}
 	page.WriteString("</body></html>")
-	_, err = fmt.Fprintf(out, ":::html{base64=%s}\n:::\n", base64.StdEncoding.EncodeToString(page.Bytes()))
+	_, err = fmt.Fprintln(out, doc.HTMLMarkdown(page.String()))
 	return err
 }

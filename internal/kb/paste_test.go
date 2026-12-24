@@ -46,4 +46,11 @@ func TestPasteMarkdown(t *testing.T) {
 	if !errors.As(err, &pe) || pe.Code != pipeline.CodeTooLarge {
 		t.Fatalf("too large: %v", err)
 	}
+	_, err = kb.PasteMarkdown(":::html\n" + strings.Repeat("a", ndoc.MaxHTMLBlockBytes+1) + "\n:::")
+	if !errors.As(err, &pe) || pe.Details["reason"] != "html_block" {
+		t.Fatalf("HTML block too large: %v", err)
+	}
+	if raw, err = kb.PasteMarkdown(":::html\n<p>a</p>\n:::"); err != nil || !strings.Contains(string(raw), `"htmlBlock"`) {
+		t.Fatalf("HTML block = %s, %v", raw, err)
+	}
 }

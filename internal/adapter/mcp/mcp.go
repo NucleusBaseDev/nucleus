@@ -6,8 +6,8 @@
 //
 // The tools are org_list, the kb_ tools (kb.go; page templates are
 // kb_list_templates, kb_set_template and kb_create_page's templateId), the issue_ tools
-// (issues.go) and file_upload (files.go). None changes a setting or a member, adds or removes a Non-AI
-// tag, removes an AI tag, trashes, restores or deletes (AD-14).
+// (issues.go), file_upload (files.go) and the trash tools (trash.go). None changes a member, adds or
+// removes a Non-AI tag, removes an AI tag or deletes an item permanently (AD-14).
 package mcp
 
 import (
@@ -129,6 +129,7 @@ func New(cfg Config) nethttp.Handler {
 	a.addOrderTools(s)
 	a.addCommentTools(s)
 	a.addActivityTools(s)
+	a.addTrashTools(s)
 	a.addSettingsTools(s)
 	a.addCatalogTools(s)
 	a.addSearchTools(s)

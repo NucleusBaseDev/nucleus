@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Doc } from '../editor/schema/model'
 import * as client from './client'
 import { ApiError, type IssueJSON, type StatusJSON } from './client'
-import { issuesErrorCopy, issuesKeys, prefixProblem, suggestPrefix, titleProblem, type IdList, type IssueDetail, type IssueRow, type ProjectRow } from './issues'
+import { HTML_BLOCK_TOO_LARGE, issuesErrorCopy, issuesKeys, prefixProblem, suggestPrefix, titleProblem, type IdList, type IssueDetail, type IssueRow, type ProjectRow } from './issues'
 import { arrange, DEFAULT_VIEW } from './issueView'
 import { KbData } from './kb'
 import { MemoryOutbox } from './outbox'
@@ -767,7 +767,9 @@ describe('issue rules', () => {
     expect(titleProblem('😀'.repeat(51))).not.toBeNull()
     // Trimmed like the server, U+0085 included.
     expect(titleProblem('\u0085 \u0085')).not.toBeNull()
+    expect(issuesErrorCopy({ code: 'forbidden', details: { reason: 'created_by' } })).toContain('Someone else created this issue')
     expect(issuesErrorCopy({ code: 'too_large' })).toBe('This description is too large to save.')
+    expect(issuesErrorCopy({ code: 'too_large', details: { reason: 'html_block' } })).toBe(HTML_BLOCK_TOO_LARGE)
   })
 
   it('groups by status in category order, newest first, pending creates on top', () => {

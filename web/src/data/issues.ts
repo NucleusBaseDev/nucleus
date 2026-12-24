@@ -122,6 +122,9 @@ export function titleProblem(title: string): string | null {
   return null
 }
 
+/** UI copy for content refused because one HTML block is over the server's cap (doc.MaxHTMLBlockBytes). */
+export const HTML_BLOCK_TOO_LARGE = 'An HTML block can hold up to 512 KB. Shorten it to save.'
+
 /** UI copy for a refused issues command, keyed by code and reason (Conventions: Copy). */
 export function issuesErrorCopy(err: { code: string; details?: Record<string, unknown> }): string {
   const reason = err.details?.reason
@@ -153,8 +156,10 @@ export function issuesErrorCopy(err: { code: string; details?: Record<string, un
       return 'Not found or no access.'
     case 'forbidden':
       if (reason === 'sub_issues') return 'Some sub-issues were created by someone else: only an admin can trash them with it.'
+      if (reason === 'created_by') return 'Someone else created this issue: only an admin can move it to the trash.'
       return 'You don’t have access to change this.'
     case 'too_large':
+      if (reason === 'html_block') return HTML_BLOCK_TOO_LARGE
       return 'This description is too large to save.'
     default:
       return 'Couldn’t save. Try again.'

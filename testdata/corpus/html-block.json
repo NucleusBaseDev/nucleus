@@ -12,6 +12,52 @@
     },
     {
       "type": "htmlBlock"
+    },
+    {
+      "type": "htmlBlock",
+      "content": [
+        {
+          "type": "text",
+          "text": "<pre>\n:::note\n</pre>"
+        }
+      ]
+    },
+    {
+      "type": "htmlBlock",
+      "content": [
+        {
+          "type": "text",
+          "text": "<p>carriage\r\nreturn</p>"
+        }
+      ]
+    },
+    {
+      "type": "bulletList",
+      "content": [
+        {
+          "type": "listItem",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "item"
+                }
+              ]
+            },
+            {
+              "type": "htmlBlock",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "<ul>\n  <li>nested</li>\n\n</ul>"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }

@@ -251,7 +251,7 @@ func (s *summaryScanner) scanBlocks(first, stop ast.Node, depth int) {
 
 func (s *summaryScanner) scanNode(n ast.Node, depth int) {
 	switch n := n.(type) {
-	case *ast.Paragraph, *ast.TextBlock, *ast.Heading, *ast.ThematicBreak, *ast.FencedCodeBlock, *ast.CodeBlock, *east.Table, *ast.HTMLBlock:
+	case *ast.Paragraph, *ast.TextBlock, *ast.Heading, *ast.ThematicBreak, *ast.FencedCodeBlock, *ast.CodeBlock, *east.Table, *ast.HTMLBlock, *htmlNode:
 		return
 	case *ast.Blockquote:
 		if depth < MaxNesting {

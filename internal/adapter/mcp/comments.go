@@ -161,7 +161,7 @@ func (a *adapter) trashComment(ctx context.Context, c call, in struct {
 }
 
 // restoreComment brings a trashed comment back (issues.RestoreComment): the
-// trash rule applies, its author or an Admin.
+// trash rule applies, and the comment must be one its user trashed.
 func (a *adapter) restoreComment(ctx context.Context, c call, in struct {
 	OrgID     string `json:"orgId"`
 	Key       string `json:"key"`
@@ -243,7 +243,7 @@ func (a *adapter) addCommentTools(s *sdk.Server) {
 		"(forbidden otherwise).", changes, []param{orgID, key, required(text("commentId", "the comment's id, from issue_timeline"))},
 		a.trashComment)
 	add(s, "issue_comment_restore", "Restore a comment", "Bring a trashed comment back to its place in the timeline. "+
-		"Only its author or an Admin may (forbidden otherwise); a comment that is not in the trash is a conflict.", changes,
+		"Only one your user trashed, as its author or an Admin (forbidden otherwise); a comment that is not in the trash is a conflict.", changes,
 		[]param{orgID, key, required(text("commentId", "the comment's id, from issue_comment_trash"))}, a.restoreComment)
 	add(s, "issue_set_attribute", "Set a custom attribute", "Set an issue's value of a custom attribute (issue_get lists "+
 		"the ones that apply), by name or id; an empty value clears it. The value must fit the type: text (at most 500 "+

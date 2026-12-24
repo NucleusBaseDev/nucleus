@@ -123,6 +123,9 @@ type RestoreItem struct{ containerCmd }
 func (c *RestoreItem) Action() string { return CmdRestoreItem }
 func (c *RestoreItem) Audit() string  { return AuditContainerRestored }
 
+// UserOnly: an agent restores only pages, folders, issues and comments.
+func (c *RestoreItem) UserOnly() {}
+
 func restoreItem(ctx context.Context, tx pipeline.Tx, a access.Actor, c *RestoreItem) (any, error) {
 	p := trashPort(tx)
 	u, err := c.unit(ctx, p)

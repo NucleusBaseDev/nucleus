@@ -2,7 +2,6 @@ package doc
 
 import (
 	"bytes"
-	"encoding/base64"
 	"net/url"
 	"regexp"
 	"slices"
@@ -71,6 +70,8 @@ var mdParser = goldmark.New(
 	goldmark.WithExtensions(extension.GFM),
 	goldmark.WithParserOptions(
 		parser.WithBlockParsers(
+			// Before the marker parser, which takes every other directive.
+			util.Prioritized(htmlParser{}, 840),
 			util.Prioritized(markerParser{}, 850),
 		),
 		parser.WithInlineParsers(
@@ -148,6 +149,9 @@ func (p *parsedMarkdown) convert(r Resolver) (*Doc, []string, map[string]pending
 	if c.tooDeep {
 		return nil, nil, nil, tooDeep()
 	}
+	if c.refused != nil {
+		return nil, nil, nil, c.refused
+	}
 	if d.Content == nil {
 		d.Content = []*Node{}
 	}
@@ -210,8 +214,10 @@ type conv struct {
 	literalKeys bool
 	// depth counts nested quotes, lists, toggles and directives; tooDeep
 	// records that it passed MaxNesting, where conversion stops descending.
-	depth               int
-	tooDeep             bool
+	depth   int
+	tooDeep bool
+	// refused is why the Markdown cannot be converted, or nil.
+	refused             *ValidationError
 	warnings            *[]string
 	taskCheckboxHandled bool
 	// self is the id of the page being converted ("" when not a page, or
@@ -340,23 +346,15 @@ func (c *conv) deeper(convert func() []*Node) []*Node {
 // directive keeps its body.
 func (c *conv) directive(m *markerNode, body []ast.Node) []*Node {
 	if m.text == "html" {
-		if !strings.HasPrefix(m.attrs, "base64=") {
-			c.warn("malformed_html_directive_dropped")
-			return c.nested(body)
-		}
-		source, err := base64.StdEncoding.Strict().DecodeString(strings.TrimPrefix(m.attrs, "base64="))
-		if err != nil || !utf8.Valid(source) {
+		source, ok := decodeHTML(m.attrs)
+		if !ok {
 			c.warn("malformed_html_directive_dropped")
 			return c.nested(body)
 		}
 		if len(body) > 0 {
 			c.warn("directive_body_dropped")
 		}
-		n := block(TypeHTMLBlock, nil)
-		if len(source) > 0 {
-			n.Content = []*Node{{Type: TypeText, Text: string(source)}}
-		}
-		return []*Node{n}
+		return []*Node{htmlBlock(source)}
 	}
 	if m.text != TypeAttachment {
 		c.warn("unknown_directive_dropped")
@@ -454,6 +452,8 @@ func (c *conv) block(n ast.Node) []*Node {
 		return c.deeper(func() []*Node { return c.list(n) })
 	case *east.Table:
 		return []*Node{c.table(n)}
+	case *htmlNode:
+		return c.html(n)
 	case *ast.HTMLBlock:
 		c.warn("raw_html_dropped")
 		return nil // raw HTML is never kept

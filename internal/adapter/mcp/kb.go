@@ -270,7 +270,11 @@ func (a *adapter) pageCommand(ctx context.Context, c call, name string, payload 
 
 // markdownHelp is told to agents on every tool that writes Markdown.
 const markdownHelp = "Markdown is GitHub flavored, with ==highlight==, > [!NOTE] callouts and <details> toggles. " +
-	"Raw HTML is dropped. Write results include warnings when content or unsafe URLs are dropped. Reference an issue as [BLD-3] (its key), and link a page as " +
+	"Raw HTML is dropped, except in an HTML block, which shows it in an isolated frame: a line :::html, the HTML as it is, " +
+	"then a line :::. Use longer fences (::::html then ::::) when a line of the HTML starts with colons. An HTML block that " +
+	"isn't closed is refused, and one holds at most 512 KB of HTML. It reads back the same way, so change just the part you " +
+	"need; HTML that text can't hold exactly (such as carriage returns) reads as :::html{base64=...}, which is accepted too. " +
+	"Write results include warnings when content or unsafe URLs are dropped. Reference an issue as [BLD-3] (its key), and link a page as " +
 	"[text](nucleus://page/Folder/Page%20name) (its path from Home, spaces as %20). Link a section of a page by its " +
 	"heading, as [text](nucleus://page/Folder/Page%20name#Heading%20text) (the heading's text or path, or its id), and a " +
 	"heading of the same page as [text](#Heading%20text). An unknown key stays plain text, and a link that resolves to " +

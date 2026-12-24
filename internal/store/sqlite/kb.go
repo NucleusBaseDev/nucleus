@@ -308,6 +308,53 @@ func (p kbSQL) HasNonAIBelow(ctx context.Context, folderID string) (bool, error)
 	return found, err
 }
 
+// A unit's rows are exactly what a restore brings back.
+func (p kbSQL) TrashedNonAI(ctx context.Context, kind, id string) (bool, error) {
+	root := `SELECT trash_unit_id, folder_id FROM page WHERE org_id = ?1 AND page_id = ?2 AND trash_unit_id IS NOT NULL`
+	if kind == kb.KindFolder {
+		root = `SELECT trash_unit_id, parent_id FROM folder WHERE org_id = ?1 AND folder_id = ?2 AND trash_unit_id IS NOT NULL`
+	}
+	// The unit's rows have no index. Most calls are about an item that isn't in
+	// the trash, such as one being created, and end here.
+	var unit string
+	var above sql.NullString
+	err := p.q.QueryRowContext(ctx, root, p.orgID, id).Scan(&unit, &above)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	var found bool
+	err = p.q.QueryRowContext(ctx, `
+		WITH RECURSIVE up(id) AS (
+			VALUES (?2)
+			UNION
+			SELECT f.parent_id FROM folder f JOIN up ON f.folder_id = up.id WHERE f.org_id = ?1
+		)
+		SELECT EXISTS (SELECT 1 FROM folder f JOIN up ON f.folder_id = up.id WHERE f.org_id = ?1 AND f.tag = 'non_ai')
+		    OR EXISTS (SELECT 1 FROM folder f WHERE f.org_id = ?1 AND f.trash_unit_id = ?3 AND f.tag = 'non_ai')
+		    OR EXISTS (SELECT 1 FROM page p WHERE p.org_id = ?1 AND p.trash_unit_id = ?3 AND p.tag = 'non_ai')`,
+		p.orgID, above, unit).Scan(&found)
+	return found, err
+}
+
+func (p kbSQL) OthersBelow(ctx context.Context, folderID, userID string) (int, error) {
+	var n int
+	err := p.q.QueryRowContext(ctx, `
+		WITH RECURSIVE down(id) AS (
+			VALUES (?2)
+			UNION
+			SELECT f.folder_id FROM folder f JOIN down ON f.parent_id = down.id
+			 WHERE f.org_id = ?1 AND f.trash_unit_id IS NULL
+		)
+		SELECT (SELECT count(*) FROM folder f JOIN down ON f.folder_id = down.id
+		         WHERE f.org_id = ?1 AND f.folder_id <> ?2 AND f.created_by <> ?3)
+		     + (SELECT count(*) FROM page p JOIN down ON p.folder_id = down.id
+		         WHERE p.org_id = ?1 AND p.trash_unit_id IS NULL AND p.created_by <> ?3)`,
+		p.orgID, folderID, userID).Scan(&n)
+	return n, err
+}
+
 func (p kbSQL) IssueIDByKey(ctx context.Context, key string) (string, bool, error) {
 	return issueIDByKey(ctx, p.q, p.orgID, key)
 }

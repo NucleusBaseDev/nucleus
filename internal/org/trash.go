@@ -112,6 +112,9 @@ func (c *TrashOrg) Target() access.Target {
 }
 func (c *TrashOrg) Audit() string { return AuditOrgTrashed }
 
+// UserOnly: an agent trashes only pages, folders, issues and comments.
+func (c *TrashOrg) UserOnly() {}
+
 // TrashedOrgID is the organization whose file leaves data/orgs/.
 func (c *TrashOrg) TrashedOrgID() string { return c.OrgID }
 
@@ -135,6 +138,9 @@ type RestoreOrg struct{ orgTrashCmd }
 
 func (c *RestoreOrg) Action() string { return CmdRestoreOrg }
 func (c *RestoreOrg) Audit() string  { return AuditOrgRestored }
+
+// UserOnly: an agent restores only pages, folders, issues and comments.
+func (c *RestoreOrg) UserOnly() {}
 
 // RestoredOrgID is the organization whose file returns to data/orgs/.
 func (c *RestoreOrg) RestoredOrgID() string { return c.OrgID }

@@ -6,7 +6,7 @@ import { IssueScreen } from './IssueScreen'
 // FR-10, FEN-33: a read-only user reads an issue with no Edit, no status
 // menu or S shortcut, no Save version (⌘S) and no linked-page changes.
 const fixture = vi.hoisted(() => {
-  const current = { id: 'i1', projectId: 'p1', key: 'PRJ-1', title: 'First', statusId: 's1', typeId: 't1', priority: 'high' }
+  const current = { createdBy: 'ana', id: 'i1', projectId: 'p1', key: 'PRJ-1', title: 'First', statusId: 's1', typeId: 't1', priority: 'high' }
   const project = {
     id: 'p1', workspaceId: 'w1', keyPrefix: 'PRJ', name: 'Project', statuses: [{ id: 's1', name: 'Todo', category: 'todo' }],
     types: [{ id: 't1', name: 'Task', rank: 'a0' }, { id: 't2', name: 'Bug', rank: 'a1' }],
@@ -25,6 +25,8 @@ const fixture = vi.hoisted(() => {
   return {
     current, project, query, issues,
     canEdit: true,
+    canAdmin: false,
+    userId: 'bo',
     singleKeys: true,
     shortcuts: {} as Record<string, () => void>,
     editOpts: undefined as undefined | { canEnter?: () => boolean },
@@ -35,7 +37,7 @@ const fixture = vi.hoisted(() => {
 
 vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: { id: 'i1', projectId: 'p1' }, isPending: false, isFetching: false, isError: false, refetch: vi.fn() }) }))
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn(), useRouterState: () => undefined }))
-vi.mock('../../data/access', () => ({ useCan: () => false, useCanDecided: () => fixture.canEdit }))
+vi.mock('../../data/access', () => ({ useCan: () => fixture.canAdmin, useCanDecided: () => fixture.canEdit }))
 vi.mock('../../data/issuesHooks', () => ({
   useIssues: () => fixture.issues,
   useIssuesVersion: () => 0,
@@ -45,7 +47,7 @@ vi.mock('../../data/issuesHooks', () => ({
   useIssueDetail: () => ({ description: { schemaVersion: 1, content: [] } }),
 }))
 vi.mock('../../data/preferences', () => ({ useSingleKeysOn: () => fixture.singleKeys }))
-vi.mock('../../data/queries', () => ({ useSession: () => ({ data: undefined }) }))
+vi.mock('../../data/queries', () => ({ useSession: () => ({ data: { user: { id: fixture.userId } } }) }))
 vi.mock('../../data/kbContext', () => ({ useKbContext: () => ({ orgId: 'org' }) }))
 vi.mock('../../ui/topBar', () => ({ useTopBar: () => undefined }))
 vi.mock('../../ui/useIsPhone', () => ({ useIsPhone: () => false }))
@@ -168,5 +170,17 @@ describe('issue screen roles (FR-10)', () => {
     expect(fixture.editOpts?.canEnter?.()).toBe(true)
     expect(fixture.versioningOpts?.readOnly).toBe(false)
     expect(fixture.linkedCanEdit).toBe(true)
+  })
+
+  it.each([
+    { who: 'an admin', canEdit: true, canAdmin: true, userId: 'bo', offered: true },
+    { who: 'the editor who created the issue', canEdit: true, canAdmin: false, userId: 'ana', offered: true },
+    { who: 'another editor', canEdit: true, canAdmin: false, userId: 'bo', offered: false },
+    { who: 'its creator, now read-only', canEdit: false, canAdmin: false, userId: 'ana', offered: false },
+  ])('offers Move to trash to $who: $offered', ({ canEdit, canAdmin, userId, offered }) => {
+    Object.assign(fixture, { canEdit, canAdmin, userId })
+    render(<IssueScreen issueKey="PRJ-1" />)
+    expect(screen.queryByRole('button', { name: 'More actions' }) !== null).toBe(offered)
+    Object.assign(fixture, { canAdmin: false, userId: 'bo' })
   })
 })

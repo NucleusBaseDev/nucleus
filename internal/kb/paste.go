@@ -1,6 +1,7 @@
 package kb
 
 import (
+	"context"
 	"encoding/json"
 
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
@@ -14,7 +15,7 @@ import (
 // key, page path or file is resolved (a nil resolver), so such targets stay
 // plain links or text. Every block has a fresh id; the editor gives pasted
 // blocks new ids again as it inserts them. Errors are AD-18 codes:
-// `too_large` over the Markdown limits, `validation` for Markdown no tree
+// `too_large` over the Markdown or HTML block limits, `validation` for Markdown no tree
 // can hold.
 func PasteMarkdown(md string) (json.RawMessage, error) {
 	if err := doc.CheckMarkdown(md); err != nil {
@@ -24,5 +25,9 @@ func PasteMarkdown(md string) (json.RawMessage, error) {
 	if err != nil {
 		return nil, markdownError(err)
 	}
-	return shared.EncodeContent(d, MaxContentBytes)
+	content, err := shared.EncodeContent(d, MaxContentBytes)
+	if err != nil {
+		return nil, err
+	}
+	return content, shared.CheckHTMLBlocks(context.Background(), nil, content)
 }

@@ -12,6 +12,7 @@ import (
 	"uuid"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
+	"github.com/NucleusBaseDev/nucleus/internal/doc"
 	"github.com/NucleusBaseDev/nucleus/internal/history"
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
@@ -468,6 +469,26 @@ func TestRestorePage(t *testing.T) {
 	e.must(root, history.CmdRestoreVersion, map[string]any{"itemKind": "page", "itemId": p, "versionId": vs[1].ID, "baseRevision": e.revision("page", p)})
 	if got := e.readPage(p); text(t, got.Content) != "second" || got.Name != "Spec renamed" {
 		t.Fatalf("undo = %+v", got.PageMeta)
+	}
+}
+
+// A version from before the cap on HTML blocks still restores; a kept one
+// can't bring in a larger block.
+func TestOversizeHTMLBlockVersions(t *testing.T) {
+	e := newEnv(t)
+	p := e.page("Spec")
+	content := map[string]any{"schemaVersion": 1, "content": []any{map[string]any{"type": "htmlBlock", "attrs": map[string]any{"id": id()},
+		"content": []any{map[string]any{"type": "text", "text": strings.Repeat("x", doc.MaxHTMLBlockBytes+1)}}}}}
+	tree, err := json.Marshal(content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.as(root, id(), history.CmdKeepAsVersion, map[string]any{"itemKind": "page", "itemId": p, "baseContentRevision": 1, "content": content})
+	_ = code(t, err, pipeline.CodeTooLarge)
+	v := e.insertVersion("page", p, pipeline.Snapshot{Tree: tree, Attributes: map[string]any{"name": "Spec"}, CreatedBy: root.UserID})
+	e.must(root, history.CmdRestoreVersion, map[string]any{"itemKind": "page", "itemId": p, "versionId": v, "baseRevision": e.revision("page", p)})
+	if got := e.readPage(p); len(got.Content) <= doc.MaxHTMLBlockBytes {
+		t.Fatalf("restored %d bytes", len(got.Content))
 	}
 }
 

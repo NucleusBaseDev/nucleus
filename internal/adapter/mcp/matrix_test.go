@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	nethttp "net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -571,6 +572,16 @@ func (f *fixture) trashedComment() string {
 	return id
 }
 
+// trashedPage trashes a fresh page as root, and is the payload that restores
+// or purges it.
+func (f *fixture) trashedPage() map[string]any {
+	p := orgPayload(f, map[string]any{"itemKind": "page", "itemId": f.newPage()})
+	var t history.Trashed
+	_ = json.Unmarshal(f.root(history.CmdTrashItem, p), &t)
+	p["workspaceId"], p["trashUnitId"] = f.ws, t.TrashUnitID
+	return p
+}
+
 // attribute deletes every custom attribute of the fixture's organization
 // and workspace (the cap is 20), then defines a fresh text attribute on the
 // workspace as root.
@@ -593,16 +604,34 @@ func (f *fixture) attribute() (id, name string) {
 	return id, name
 }
 
-// authorOrAdmin is the outcome of trashing root's comment: an Admin may, an
-// Editor who is not its author may not.
-func authorOrAdmin(a *actor) outcome {
-	if a.roleOn(onProject) >= access.RoleAdmin {
-		return allowed
+// adminOrOwner is the outcome of trashing what root created: an Admin may,
+// an Editor who did not create it may not (AD-4). What an Editor's own items
+// allow is in trash_test.go.
+func adminOrOwner(l level) func(a *actor) outcome {
+	return func(a *actor) outcome {
+		if a.roleOn(l) >= access.RoleAdmin {
+			return allowed
+		}
+		if o := expect(a, l, access.RoleEditor); o != allowed {
+			return o
+		}
+		return forbidden
 	}
-	if o := expect(a, onProject, access.RoleEditor); o != allowed {
-		return o
+}
+
+// ownDeletion is the outcome for an agent restoring what root trashed: only
+// root's may. Another user's agent is refused where the user sees the
+// deletion (shown), and learns nothing where they don't.
+func ownDeletion(shown func(a *actor) bool) func(a *actor) outcome {
+	return func(a *actor) outcome {
+		if a.root {
+			return allowed
+		}
+		if shown(a) {
+			return forbidden
+		}
+		return notFound
 	}
-	return forbidden
 }
 
 // rootOnly is the outcome where only root may act (another org, the
@@ -646,15 +675,32 @@ func orderCases() (cmdCase, toolCase) {
 	return cmd, tool
 }
 
+// trashCases are the trash tools for pages, folders and issues.
+func trashCases() map[string]toolCase {
+	return map[string]toolCase{
+		"kb_trash_page": {on: onKB, command: history.CmdTrashItem, args: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"pageId": f.newPage()})
+		}, expect: adminOrOwner(onKB)},
+		"kb_trash_folder": {on: onKB, command: history.CmdTrashItem, args: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"folderId": f.newFolder()})
+		}, expect: adminOrOwner(onKB)},
+		"trash_list": {on: onWorkspaceVisible, args: func(f *fixture, _ *actor) map[string]any { return orgPayload(f, map[string]any{"workspaceId": f.ws}) }},
+		"trash_restore": {on: onKB, command: history.CmdRestoreWorkspaceItem, offOK: true, args: func(f *fixture, _ *actor) map[string]any {
+			p := f.trashedPage()
+			return orgPayload(f, map[string]any{"workspaceId": f.ws, "trashUnitId": p["trashUnitId"]})
+		}, expect: ownDeletion(func(a *actor) bool { return a.roleOn(onWorkspace) >= access.RoleAdmin })},
+		"issue_trash": {on: onProject, command: history.CmdTrashItem, args: func(f *fixture, _ *actor) map[string]any {
+			_, key := f.newIssue()
+			return orgPayload(f, map[string]any{"key": key})
+		}, expect: adminOrOwner(onProject)},
+	}
+}
+
 func commandCases() map[string]cmdCase {
 	// Root trashed this page. Only a workspace admin can act on another
 	// user's deletion, even when the caller administers the KB.
 	workspaceTrash := cmdCase{on: onKB, offOK: true, p: func(f *fixture, _ *actor) map[string]any {
-		p := orgPayload(f, map[string]any{"itemKind": "page", "itemId": f.newPage()})
-		var t history.Trashed
-		_ = json.Unmarshal(f.root(history.CmdTrashItem, p), &t)
-		p["workspaceId"], p["trashUnitId"] = f.ws, t.TrashUnitID
-		return p
+		return f.trashedPage()
 	}, expect: func(a *actor) outcome {
 		if a.roleOn(onWorkspace) >= access.RoleAdmin {
 			return allowed
@@ -895,13 +941,13 @@ func commandCases() map[string]cmdCase {
 		}},
 		issues.CmdTrashComment: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"issueId": f.issue, "commentId": f.comment()})
-		}, expect: authorOrAdmin},
+		}, expect: adminOrOwner(onProject)},
 		issues.CmdRestoreComment: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"issueId": f.issue, "commentId": f.trashedComment()})
-		}, expect: authorOrAdmin},
+		}, expect: adminOrOwner(onProject)},
 		issues.CmdPurgeComment: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"issueId": f.issue, "commentId": f.trashedComment()})
-		}, expect: authorOrAdmin},
+		}, expect: adminOrOwner(onProject)},
 		issues.CmdSetAttribute: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
 			_, name := f.attribute()
 			return orgPayload(f, map[string]any{"issueId": f.issue, "attribute": name, "value": "x"})
@@ -964,7 +1010,7 @@ func commandCases() map[string]cmdCase {
 		}},
 		history.CmdTrashItem: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"itemKind": "page", "itemId": f.newPage()})
-		}},
+		}, expect: adminOrOwner(onKB)},
 
 		// Container trash (BEN-39): a trashed project answers to its
 		// workspace, a trashed workspace to its organization.
@@ -1149,12 +1195,6 @@ func toolCases() map[string]toolCase {
 			p := f.newPage()
 			return k(f, map[string]any{"pageId": p, "targetPageId": f.page2, "baseContentRevision": f.pageRevision(p)})
 		}},
-		"kb_trash_page": {on: onKB, command: history.CmdTrashItem, args: func(f *fixture, _ *actor) map[string]any {
-			return k(f, map[string]any{"pageId": f.newPage()})
-		}},
-		"kb_trash_folder": {on: onKB, command: history.CmdTrashItem, args: func(f *fixture, _ *actor) map[string]any {
-			return k(f, map[string]any{"folderId": f.newFolder()})
-		}},
 		"issue_create": {on: onProject, command: issues.CmdCreateIssue, args: func(f *fixture, _ *actor) map[string]any {
 			return k(f, map[string]any{"projectId": f.project, "title": f.uniq("I ")})
 		}},
@@ -1247,10 +1287,10 @@ func toolCases() map[string]toolCase {
 		}},
 		"issue_comment_trash": {on: onProject, command: issues.CmdTrashComment, args: func(f *fixture, _ *actor) map[string]any {
 			return k(f, map[string]any{"key": f.issueKey, "commentId": f.comment()})
-		}, expect: authorOrAdmin},
+		}, expect: adminOrOwner(onProject)},
 		"issue_comment_restore": {on: onProject, command: issues.CmdRestoreComment, args: func(f *fixture, _ *actor) map[string]any {
 			return k(f, map[string]any{"key": f.issueKey, "commentId": f.trashedComment()})
-		}, expect: authorOrAdmin},
+		}, expect: ownDeletion(func(a *actor) bool { return a.roleOn(onProject) >= access.RoleReadOnly })},
 		"issue_set_attribute": {on: onProject, command: issues.CmdSetAttribute, args: func(f *fixture, _ *actor) map[string]any {
 			_, name := f.attribute()
 			return k(f, map[string]any{"key": f.issueKey, "attribute": name, "value": "x"})
@@ -1274,9 +1314,6 @@ func toolCases() map[string]toolCase {
 		"attribute_delete": {on: onWorkspace, command: issues.CmdDeleteAttribute, args: func(f *fixture, _ *actor) map[string]any {
 			id, _ := f.attribute()
 			return k(f, map[string]any{"workspaceId": f.ws, "attributeId": id})
-		}},
-		"issue_trash": {on: onProject, command: history.CmdTrashItem, args: func(f *fixture, _ *actor) map[string]any {
-			return k(f, map[string]any{"key": key(f)})
 		}},
 	}
 }
@@ -1323,10 +1360,10 @@ func (f *fixture) withKB(off bool, call func()) {
 }
 
 // kbOff is the outcome of an operation on KB content while the KB is off:
-// what the actor could do is not_found, for root too (AD-4), unless the entry
-// is offOK; what is refused anyway stays refused.
-func kbOff(want outcome, offOK bool) outcome {
-	if want == allowed && !offOK {
+// what the actor's role allows (byRole) is not_found, for root too (AD-4),
+// unless the entry is offOK; what the role refuses stays refused.
+func kbOff(want, byRole outcome, offOK bool) outcome {
+	if (want == allowed || want == forbidden && byRole == allowed) && !offOK {
 		return notFound
 	}
 	return want
@@ -1351,6 +1388,7 @@ func (f *fixture) check(t *testing.T, what string, a *actor, want, got outcome, 
 func matrixCases() (map[string]cmdCase, map[string]readCase, map[string]toolCase) {
 	cmds, tools := commandCases(), toolCases()
 	cmds[issues.CmdReorder], tools["issue_reorder"] = orderCases()
+	maps.Copy(tools, trashCases())
 	return cmds, readCases(), tools
 }
 
@@ -1406,7 +1444,7 @@ func TestPermissionMatrix(t *testing.T) {
 					want = c.expect(a)
 				}
 				if off {
-					want = kbOff(want, c.offOK)
+					want = kbOff(want, expect(a, c.on, reg.MinRole), c.offOK)
 				}
 				payload := c.p(f, a)
 				f.withKB(off, func() {
@@ -1429,7 +1467,7 @@ func TestPermissionMatrix(t *testing.T) {
 					want = notFound // a version that does not exist, once the item is readable
 				}
 				if off {
-					want = kbOff(want, r.offOK)
+					want = kbOff(want, expect(a, r.on, need), r.offOK)
 				}
 				f.withKB(off, func() {
 					var status int
@@ -1457,7 +1495,7 @@ func TestPermissionMatrix(t *testing.T) {
 					want = c.expect(a)
 				}
 				if off {
-					want = kbOff(want, c.offOK)
+					want = kbOff(want, expect(a, c.on, minRole), c.offOK)
 				}
 				args := c.args(f, a)
 				f.withKB(off, func() {

@@ -7,10 +7,11 @@ import { announce } from '../../ui/announce'
 import { CloseIcon, MoreIcon } from '../../ui/icons'
 
 /**
- * The issue's "⋯" menu with Move to trash (AD-28; FEN-65). An issue with
+ * The issue's "⋯" menu with Move to trash (AD-28; FEN-65), for an Admin or
+ * the Editor who created the issue: the caller decides. An issue with
  * sub-issues asks what happens to them: they go too, or stay as top-level
  * issues. "They go too" is offered to an Admin, or to someone who created
- * the issue and every one of them (the rule BEN-29 opens to non-Admins);
+ * the issue and every one of them;
  * without the whole set at hand the choice starts at "keep". A refusal shows
  * its reason in the dialog, and a refusal for sub-issues asks the question.
  */

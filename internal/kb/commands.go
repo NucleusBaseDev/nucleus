@@ -486,7 +486,7 @@ func createPage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreatePa
 		ID: c.PageID, WorkspaceID: folder.WorkspaceID, FolderID: folder.ID, Name: name,
 		CreatedBy: a.UserID, CreatedAt: t, UpdatedAt: t,
 	}
-	if err := checkFileRefs(ctx, p, a, c.OrgID, c.PageID, nil, content); err != nil {
+	if err := checkContent(ctx, p, a, c.OrgID, c.PageID, nil, content); err != nil {
 		return nil, err
 	}
 	if err := p.InsertPage(ctx, pg, fold, content); err != nil {
@@ -497,9 +497,13 @@ func createPage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreatePa
 	return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites, warnings}, nil
 }
 
-// checkFileRefs refuses a page tree that refers to a file the actor may not
-// use (files.CheckRefs, AD-20); prev is the page's tree before the write.
-func checkFileRefs(ctx context.Context, p Port, a access.Actor, orgID, pageID string, prev, next json.RawMessage) error {
+// checkContent refuses a page tree that adds an oversize HTML block
+// (shared.CheckHTMLBlocks) or refers to a file the actor may not use
+// (files.CheckRefs, AD-20); prev is the page's tree before the write.
+func checkContent(ctx context.Context, p Port, a access.Actor, orgID, pageID string, prev, next json.RawMessage) error {
+	if err := shared.CheckHTMLBlocks(ctx, prev, next); err != nil {
+		return err
+	}
 	return files.CheckRefs(ctx, p, a, orgID, files.Item{Kind: files.KindPage, ID: pageID}, prev, next)
 }
 
@@ -656,7 +660,7 @@ func updatePageContent(ctx context.Context, tx pipeline.Tx, a access.Actor, c *U
 	if bytes.Equal(stored, content) {
 		return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites, warnings}, nil
 	}
-	if err := checkFileRefs(ctx, p, a, c.OrgID, pg.ID, stored, content); err != nil {
+	if err := checkContent(ctx, p, a, c.OrgID, pg.ID, stored, content); err != nil {
 		return nil, err
 	}
 	if err := p.SetPageContent(ctx, pg.ID, content); err != nil {
@@ -741,7 +745,7 @@ func updatePageSection(ctx context.Context, tx pipeline.Tx, a access.Actor, c *U
 	if bytes.Equal(stored, content) {
 		return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites, warnings}, nil
 	}
-	if err := checkFileRefs(ctx, p, a, c.OrgID, pg.ID, stored, content); err != nil {
+	if err := checkContent(ctx, p, a, c.OrgID, pg.ID, stored, content); err != nil {
 		return nil, err
 	}
 	if err := p.SetPageContent(ctx, pg.ID, content); err != nil {

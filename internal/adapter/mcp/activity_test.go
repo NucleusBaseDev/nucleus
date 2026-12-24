@@ -38,7 +38,7 @@ func (s *space) agentOn(name, kind, resourceID, role string) *space {
 		Name: org.CmdCreateAccessToken, Payload: payload, Actor: access.UserActor(id)}); err != nil {
 		s.t.Fatal(err)
 	}
-	return &space{env: s.env, t: s.t, org: s.org, ws: s.ws, home: s.home, project: s.project,
+	return &space{env: s.env, t: s.t, org: s.org, ws: s.ws, home: s.home, project: s.project, userID: id,
 		cs: s.mustConnect(raw, v2026, "codex")}
 }
 
@@ -247,7 +247,7 @@ func TestTrash(t *testing.T) {
 	s.refused(pipeline.CodeValidation, "kb_trash_folder", args{"folderId": s.home})
 }
 
-// Matrix FR-64: only Admins trash; never under Non-AI.
+// Matrix FR-64: never under Non-AI; an Admin trashes what others created.
 func TestTrashRefusals(t *testing.T) {
 	s := newSpace(t)
 	f := s.folder(s.home, "Mixed")
@@ -257,8 +257,6 @@ func TestTrashRefusals(t *testing.T) {
 	s.refused(pipeline.CodeNonAI, "kb_trash_page", args{"pageId": secret})
 
 	open := s.page(s.home, "Open", "o")
-	ed := s.agent("dev", "editor")
-	ed.refused(pipeline.CodeForbidden, "kb_trash_page", args{"pageId": open})
 	admin := s.agent("boss", "admin")
 	admin.ok("kb_trash_page", args{"pageId": open})
 }

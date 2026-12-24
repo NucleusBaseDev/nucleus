@@ -16,9 +16,8 @@ func init() {
 // issueTrash stamps an issue into a trash unit (AD-28). An issue with live
 // sub-issues needs subIssues: "trash" stamps every descendant into the
 // unit, "detach" clears each direct sub-issue's parent in the same command
-// and trashes the issue alone. For an actor below Admin on the issue,
-// "trash" needs the issue and every descendant to be the actor's own
-// (created_by).
+// and trashes the issue alone. An actor below Admin must have created the
+// issue, and with "trash" every descendant too (AD-4, created_by).
 type issueTrash struct{}
 
 func (issueTrash) Stamp(ctx context.Context, tx pipeline.Tx, r pipeline.TrashRequest) (pipeline.Trashed, error) {
@@ -29,6 +28,11 @@ func (issueTrash) Stamp(ctx context.Context, tx pipeline.Tx, r pipeline.TrashReq
 	}
 	if !ok {
 		return pipeline.Trashed{}, shared.NotFound(KindIssue)
+	}
+	target := access.Target{Kind: KindIssue, ID: r.ID, OrgID: tx.File().OrgID}
+	if !access.AdminOrOwner(r.Actor, target, root.CreatedBy) {
+		return pipeline.Trashed{}, pipeline.Errorf(pipeline.CodeForbidden, "only the issue's creator or an Admin may move it to the trash").
+			WithDetails(map[string]any{"reason": "created_by"})
 	}
 	children, err := p.LiveChildren(ctx, r.ID)
 	if err != nil {
@@ -56,10 +60,9 @@ func (issueTrash) Stamp(ctx context.Context, tx pipeline.Tx, r pipeline.TrashReq
 			if err != nil {
 				return pipeline.Trashed{}, err
 			}
-			admin := access.RoleOn(r.Actor, access.Target{Kind: KindIssue, ID: r.ID, OrgID: tx.File().OrgID}) >= access.RoleAdmin
-			// The whole set is the issue and every descendant (FR-42).
-			for _, d := range append([]Issue{root}, all...) {
-				if !admin && d.CreatedBy != r.Actor.UserID {
+			// Every descendant is in the issue's project, so its role covers them.
+			for _, d := range all {
+				if !access.AdminOrOwner(r.Actor, target, d.CreatedBy) {
 					return pipeline.Trashed{}, pipeline.Errorf(pipeline.CodeForbidden,
 						"%s was created by someone else: only an Admin may trash it with its parent", d.Key).
 						WithDetails(map[string]any{"reason": "sub_issues"})

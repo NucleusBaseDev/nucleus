@@ -1,5 +1,27 @@
-:::html{base64=PGJ1dHRvbiBvbmNsaWNrPSJ0aGlzLnRleHRDb250ZW50ID0gJ2RvbmUnIj5SdW48L2J1dHRvbj4KPHNjcmlwdD5jb25zb2xlLmxvZygiYGBgIik8L3NjcmlwdD4KCg==}
+:::html
+<button onclick="this.textContent = 'done'">Run</button>
+<script>console.log("```")</script>
+
+
 :::
 
-:::html{base64=}
+:::html
 :::
+
+::::html
+<pre>
+:::note
+</pre>
+::::
+
+:::html{base64=PHA+Y2FycmlhZ2UNCnJldHVybjwvcD4=}
+:::
+
+- item
+
+  :::html
+  <ul>
+    <li>nested</li>
+
+  </ul>
+  :::

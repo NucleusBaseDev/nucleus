@@ -14,8 +14,8 @@ func TestMarkdownConversionReportsActualLoss(t *testing.T) {
 		name, input, output string
 		warnings            []string
 	}{
-		{"supported html", ":::html{base64=" + html + "}\n:::\n", ":::html{base64=" + html + "}\n:::\n", nil},
-		{"html body discarded", ":::html{base64=" + html + "}\nextra body\n:::\n", ":::html{base64=" + html + "}\n:::\n", []string{"directive_body_dropped"}},
+		{"supported html", ":::html{base64=" + html + "}\n:::\n", ":::html\n<p>safe payload</p>\n:::\n", nil},
+		{"html body discarded", ":::html{base64=" + html + "}\nextra body\n:::\n", ":::html\n<p>safe payload</p>\n:::\n", []string{"directive_body_dropped"}},
 		{"invalid html directive", ":::html{base64=not-base64}\nbody\n:::\n", "body\n", []string{"malformed_html_directive_dropped"}},
 		{"unknown directive", ":::chart{foo=1}\nbody\n:::\n", "body\n", []string{"unknown_directive_dropped"}},
 		{"stray summary", "<summary>lost summary</summary>\n", "", []string{"stray_marker_dropped"}},

@@ -15,9 +15,10 @@ import (
 const CmdTrashItem = "history.TrashItem"
 
 func init() {
-	// Admin only for now (owner decision, BEN-26): restore and permanent
-	// delete do not exist yet, and BEN-29 widens who may trash.
-	pipeline.Register(CmdTrashItem, access.RoleAdmin, trashItem)
+	// AD-4 admin_or_owner: the pipeline checks Editor. The kind's stamp then
+	// checks who created the item and what goes with it; a project or a
+	// workspace needs an Admin (checked here).
+	pipeline.Register(CmdTrashItem, access.RoleEditor, trashItem)
 }
 
 // TrashItem creates one trash unit and stamps the item and every live
@@ -98,6 +99,12 @@ func (c *TrashItem) record(ctx context.Context, p Port, a access.Actor, item pip
 func trashItem(ctx context.Context, tx pipeline.Tx, a access.Actor, c *TrashItem) (any, error) {
 	if c.ItemKind != ItemPage && c.ItemKind != ItemFolder && c.ItemKind != ItemIssue && !container(c.ItemKind) {
 		return nil, shared.Invalid("itemKind", "itemKind must be page, folder, issue, project or workspace")
+	}
+	if container(c.ItemKind) && access.RoleOn(a, c.Target()) < access.RoleAdmin {
+		return nil, pipeline.Errorf(pipeline.CodeForbidden, "%s not allowed on %s", CmdTrashItem, c.ItemKind)
+	}
+	if container(c.ItemKind) && agent(a) {
+		return nil, pipeline.Errorf(pipeline.CodeForbidden, "%s of a %s is only for signed-in users", CmdTrashItem, c.ItemKind)
 	}
 	if !shared.IsUUIDv7(c.ItemID) {
 		return nil, shared.Invalid("itemId", "itemId must be a lowercase UUIDv7")

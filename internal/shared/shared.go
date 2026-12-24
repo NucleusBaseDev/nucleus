@@ -6,6 +6,7 @@ package shared
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"unicode"
@@ -77,6 +78,33 @@ func EncodeContent(d *doc.Doc, maxBytes int) (json.RawMessage, error) {
 		return nil, pipeline.Errorf(pipeline.CodeTooLarge, "content is over %d bytes", maxBytes)
 	}
 	return b, err
+}
+
+type restoringKey struct{}
+
+// RestoringStored marks ctx as putting back content the item held before, so
+// that CheckHTMLBlocks lets it through.
+func RestoringStored(ctx context.Context) context.Context {
+	return context.WithValue(ctx, restoringKey{}, true)
+}
+
+// CheckHTMLBlocks refuses next, canonical content about to be stored in an
+// item, as `too_large` (reason html_block) when it holds an HTML block over
+// doc.MaxHTMLBlockBytes. A block that prev, the item's content before the
+// write (nil for a new item), already holds unchanged may stay.
+func CheckHTMLBlocks(ctx context.Context, prev, next json.RawMessage) error {
+	if ctx.Value(restoringKey{}) != nil {
+		return nil
+	}
+	over, err := doc.AddsOversizeHTML(prev, next)
+	if err != nil {
+		return err
+	}
+	if over {
+		return pipeline.Errorf(pipeline.CodeTooLarge, "an HTML block is over %d bytes", doc.MaxHTMLBlockBytes).
+			WithDetails(map[string]any{"reason": "html_block", "limit": doc.MaxHTMLBlockBytes})
+	}
+	return nil
 }
 
 // ToMarkdown is a stored tree's canonical Markdown.

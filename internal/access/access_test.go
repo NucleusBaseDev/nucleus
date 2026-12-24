@@ -154,3 +154,31 @@ func TestGrantCeilingAndAccounts(t *testing.T) {
 		t.Error("root is not grantable")
 	}
 }
+
+// AdminOrOwner (AD-4): an Admin on anything, an Editor on their own, nobody else.
+func TestAdminOrOwner(t *testing.T) {
+	target := Target{Kind: "org", ID: "o", OrgID: "o"}
+	as := func(user string, r Role) Actor {
+		return UserActor(user).WithGrants([]Grant{{OrgID: "o", Kind: "org", ID: "o", Role: r}}, nil)
+	}
+	for _, tc := range []struct {
+		name  string
+		actor Actor
+		owner string
+		want  bool
+	}{
+		{"admin, another's", as("a", RoleAdmin), "b", true},
+		{"editor, own", as("a", RoleEditor), "a", true},
+		{"editor, another's", as("a", RoleEditor), "b", false},
+		{"editor, no owner", as("a", RoleEditor), "", false},
+		{"read-only, own", as("a", RoleReadOnly), "a", false},
+		{"no role, own", UserActor("a"), "a", false},
+		{"anonymous", Anonymous(), "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := AdminOrOwner(tc.actor, target, tc.owner); got != tc.want {
+				t.Fatalf("AdminOrOwner = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

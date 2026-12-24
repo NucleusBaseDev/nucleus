@@ -290,8 +290,9 @@ func splice(ctx context.Context, d *Doc, parent *Node, start, end int, old []*No
 // ---- limits -------------------------------------------------------------------
 
 const (
-	// MaxMarkdownBytes caps one Markdown write, allowing the base64 projection
-	// of a tree up to the 2 MiB storage limit while bounding parser work.
+	// MaxMarkdownBytes caps one Markdown write while bounding parser work. It
+	// leaves room for any tree up to the 2 MiB storage limit, also when its
+	// HTML blocks are written as base64, a third longer than the HTML.
 	MaxMarkdownBytes = 4 << 20
 	// MaxNesting is the deepest quotes, lists, toggles and directives of
 	// Markdown may nest.
@@ -335,23 +336,29 @@ func ConvertWithWarnings(old *Doc, md string, r Resolver) (*Doc, []string, error
 	return ReplaceWithWarnings(old, md, r)
 }
 
-// openFence is a fenced code block the line scan is sure the parser is in.
+// openFence is a fenced code or HTML block the line scan is sure the parser is
+// in.
 type openFence struct {
 	char   byte
 	length int
 	quotes int // quote markers around it
 	gap    int // columns before the first of them
 	column int // where the fence starts
+	// unsure says an earlier line may have opened a fence that is still open;
+	// see certainFence.
+	unsure bool
 }
 
-// asciiSpace is what the parser counts as blank.
-const asciiSpace = " \t\n\v\f\r"
+// asciiSpace is what the parser counts as blank. A vertical tab or a form feed
+// is text to it: counting one as blank here would close a fence, or end a
+// paragraph, that the parser keeps open.
+const asciiSpace = " \t\n\r"
 
 // CheckMarkdown checks size and nesting without parsing: the parser and the
 // converter take time and memory that grow with depth. It reads each line's
 // container markers, toggle and directive lines, and the brackets still open
-// in a block. Fenced code does not count, but only where the scan is sure of
-// it: reading an ordinary line as code would skip its limits. After a line it
+// in a block. Fenced code and HTML do not count, but only where the scan is sure of
+// them: reading an ordinary line as code would skip its limits. After a line it
 // cannot place, nothing counts as code.
 func CheckMarkdown(md string) error {
 	_, err := MarkdownWork(md)
@@ -399,8 +406,8 @@ func checkMarkdown(md string, work *int64) error {
 		rest := line[p.end:]
 		if fence != nil {
 			switch {
-			case p.leading < fence.quotes:
-				fence = nil // its quote ended, and the fence with it
+			case p.leading < fence.quotes, fence.unsure && closesEarlier(rest, fence):
+				fence = nil // its quote ended, and the fence with it; or see certainFence
 			case fence.quotes > 0 && (p.gap != fence.gap || p.loose > 0 && p.loose <= fence.quotes),
 				fence.quotes == 0 && p.indent >= 0 && p.indent < fence.column,
 				fence.quotes == 0 && p.tab >= 0 && p.tab < fence.column:
@@ -466,12 +473,8 @@ func checkMarkdown(md string, work *int64) error {
 		if p.markers > 0 && p.markers+max(0, p.spaces-p.markers)/2+open > MaxNesting {
 			return tooDeep()
 		}
-		if f, ok := opensFence(rest); ok && !unsure {
-			// Inside quotes only a fence flush with them is certain: columns
-			// there do not tell which list items hold it.
-			flush := p.markers == p.quotes && p.loose == 0 && p.last <= 1
-			if p.plain && (p.quotes == 0 || flush) && len(html) == 0 {
-				f.quotes, f.gap, f.column = p.quotes, p.gap, p.column
+		if f, ok := opensFence(rest); ok {
+			if certainFence(&f, p, unsure, len(html) > 0) {
 				fence, square, round = &f, 0, 0
 				blockBytes, blockMarkers = 0, 0
 				continue
@@ -678,7 +681,38 @@ func isRule(line string) bool {
 	return n >= 3
 }
 
+// certainFence places f, the fence the line p opens, and reports whether the
+// parser is sure to read it as one. unsure and inHTML say the line may be
+// inside code or a raw HTML block that an earlier line opened.
+func certainFence(f *openFence, p linePrefix, unsure, inHTML bool) bool {
+	// Inside quotes only a fence flush with them is certain: columns there do
+	// not tell which list items hold it.
+	flush := p.markers == p.quotes && p.loose == 0 && p.last <= 1
+	if !p.plain || p.quotes > 0 && !flush || inHTML {
+		return false
+	}
+	f.quotes, f.gap, f.column = p.quotes, p.gap, p.column
+	if unsure {
+		// A line at the very start opens an HTML block, ending every quote and
+		// list before it, unless a fence outside them is still open. Then its
+		// lines are that fence's, until one that may close it (closesEarlier):
+		// up to there nothing counts either way.
+		f.unsure = true
+		return f.char == ':' && p.end == 0
+	}
+	return true
+}
+
+// closesEarlier reports whether a line that does not close f may close a fence
+// an earlier line opened.
+func closesEarlier(s string, f *openFence) bool {
+	return !closesFence(s, f) && (strings.HasPrefix(s, "```") || strings.HasPrefix(s, "~~~") || strings.HasPrefix(s, ":::"))
+}
+
 func opensFence(s string) (openFence, bool) {
+	if n, _, ok := opensHTML(s); ok {
+		return openFence{char: ':', length: n}, true
+	}
 	if s == "" || s[0] != '`' && s[0] != '~' {
 		return openFence{}, false
 	}

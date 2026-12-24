@@ -98,6 +98,44 @@ test('delete and restore a workspace and an organization', async ({ page, freshR
   expect(orgs.map((o: { name: string }) => o.name)).toEqual(['Trash space'])
 })
 
+test('an editor trashes the issue they created and restores it, and is not offered it on others', async ({ page, browser, freshRoot }) => {
+  const base = freshRoot.baseURL
+  await page.goto(base + '/login')
+  await signInForm(page, ROOT_PASSWORD)
+  await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeVisible({ timeout: 10_000 })
+  const orgId = uuidv7()
+  await cmd(page.request, 'org.CreateOrg', { orgId, name: 'Editor space' }, base)
+  const { wsId } = await firstOrg(page.request, base)
+  const project = await cmd<{ id: string }>(page.request, 'issues.CreateProject', { orgId, projectId: uuidv7(), workspaceId: wsId, name: 'Flow', keyPrefix: 'FLW' }, base)
+  const password = 'member password 1234'
+  const { id: userId } = await cmd<{ id: string }>(page.request, 'org.CreateUser', { userId: uuidv7(), username: 'ana', password }, base)
+  await cmd(page.request, 'org.GrantRole', { orgId, userId, resourceKind: 'workspace', resourceId: wsId, role: 'editor' }, base)
+  const theirs = await cmd<{ key: string }>(page.request, 'issues.CreateIssue', { orgId, issueId: uuidv7(), projectId: project.id, title: 'From root' }, base)
+
+  const ana = await (await browser.newContext({ baseURL: base, storageState: { cookies: [], origins: [] } })).newPage()
+  await ana.goto(base + '/login')
+  await ana.getByLabel('Username').fill('ana')
+  await ana.getByLabel('Password', { exact: true }).fill(password)
+  await activate(ana.getByRole('button', { name: 'Sign in to Nucleus' }))
+  await expect(ana).not.toHaveURL(/\/login/, { timeout: 10_000 })
+  const own = await cmd<{ key: string }>(ana.request, 'issues.CreateIssue', { orgId, issueId: uuidv7(), projectId: project.id, title: 'From Ana' }, base)
+
+  await ana.goto(`${base}/o/${orgId}/issue/${theirs.key}`)
+  await expect(ana.getByTestId('issue-title')).toHaveText('From root')
+  await expect(ana.getByRole('button', { name: 'Edit', exact: true }).first()).toBeVisible()
+  await expect(ana.getByRole('button', { name: 'More actions', exact: true })).toHaveCount(0)
+
+  await ana.goto(`${base}/o/${orgId}/issue/${own.key}`)
+  await activate(ana.getByRole('button', { name: 'More actions', exact: true }))
+  await activate(ana.getByRole('menuitem', { name: 'Move to trash…' }))
+  await activate(ana.getByRole('dialog').getByRole('button', { name: 'Move to trash' }))
+  await expect(ana).toHaveURL(/\/p\/FLW$/)
+  await ana.goto(`${base}/o/${orgId}/w/${wsId}/trash`)
+  await activate(ana.getByRole('button', { name: `Restore ${own.key} From Ana` }))
+  await expect(ana.getByTestId('workspace-trash').getByTestId('trash-empty')).toBeVisible()
+  await ana.context().close()
+})
+
 test('workspace trash restores a page to Home after its deleted folder is purged', async ({ page, freshRoot }) => {
   const base = freshRoot.baseURL
   const { org } = await setup(page, base)
