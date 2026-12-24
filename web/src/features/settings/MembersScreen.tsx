@@ -5,8 +5,6 @@ import { getProjects, type MemberJSON, type ResourceKind, type Role } from '../.
 import { useOrg, useSession } from '../../data/queries'
 import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
-import '../issues/issues.css'
-import '../kb/kb.css'
 import './settings.css'
 
 const roleName: Record<Role, string> = { none: 'No access', read_only: 'Read-only', editor: 'Editor', admin: 'Admin' }

@@ -78,12 +78,12 @@ func TestSpecMapIsComplete(t *testing.T) {
 
 var (
 	jsImport  = regexp.MustCompile(`(?:\bfrom|\bimport)\s*\(?\s*['"](\.[^'"]*)['"]|@import\s+(?:url\()?['"]?(\.[^'")]*)`)
-	inFeature = regexp.MustCompile(`^features/([^/]+)/`)
+	inFeature = regexp.MustCompile(`^features/([^/]+)(?:/|$)`)
 )
 
 // The importers in narrowFeatures are the ones in the code. Outside the
-// features only the router, the app's entry files and web/src/ui may import a
-// narrow feature.
+// features only the router and the app's entry files may import a narrow
+// feature.
 func TestFeatureImporters(t *testing.T) {
 	src := filepath.Join(repoDir, "web", "src")
 	found := map[string][]string{}
@@ -116,7 +116,7 @@ func TestFeatureImporters(t *testing.T) {
 				if f[1] != feature {
 					found[feature] = append(found[feature], f[1])
 				}
-			} else if !slices.Contains([]string{"router.tsx", "App.tsx", "main.tsx"}, from) && !strings.HasPrefix(from, "ui/") {
+			} else if !slices.Contains([]string{"router.tsx", "App.tsx", "main.tsx"}, from) {
 				t.Errorf("web/src/%s imports %s: it can't stay in narrowFeatures", from, feature)
 			}
 		}
@@ -130,7 +130,7 @@ func TestFeatureImporters(t *testing.T) {
 			t.Errorf("web/src/features/%s is imported by %v, narrow.go says %v", f, got, want)
 		}
 	}
-	if len(found["settings"]) == 0 {
+	if len(found["files"]) == 0 {
 		t.Error("no import found at all: the scan is broken")
 	}
 }

@@ -6,7 +6,16 @@ import { Extension } from '@tiptap/core'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import type { DiffMark } from '../features/history/docDiff'
+
+/**
+ * One change in the merged tree. `path` is the child indices from the root to a
+ * block; `from` and `to`, where given, are editor offsets inside that block's
+ * text. Without them the whole block was added or removed.
+ */
+export type DiffMark =
+  | { kind: 'added' | 'removed'; path: number[]; from?: number; to?: number }
+  | { kind: 'formatted'; path: number[]; from: number; to: number; note: string }
+  | { kind: 'changed'; path: number[]; note: string }
 
 const TAGS = { added: 'ins', removed: 'del' } as const
 const WORDS = { added: 'Added', removed: 'Removed' } as const

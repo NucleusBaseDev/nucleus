@@ -1,6 +1,9 @@
 import { useEffect } from 'react'
 import { tabRestoring } from '../data/epoch'
 
+/** Autosave runs this long after the last edit (and at once on pagehide). */
+export const AUTOSAVE_MS = 600
+
 /**
  * Autosave's last chances: `save` runs when the tab is hidden or closing
  * (`keepalive`: the request may outlive the page) and, without it, when the

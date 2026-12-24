@@ -21,7 +21,7 @@ skill is about the code.
   Enforced by oxlint. `useAudit` in `data/audit.ts` is a small query hook to
   copy.
 
-## Folders (*not enforced*, FEN-211)
+## Folders (enforced)
 
 | Folder | Holds | Imports from features |
 | --- | --- | --- |
@@ -30,11 +30,20 @@ skill is about the code.
 | `editor` | The document editor | None |
 | `features/<name>` | One screen area | Only what another feature's `index.ts` exports |
 
-- No feature has an `index.ts` yet, and many import each other's files. Don't
-  add to that: export what you need through the other feature's `index.ts`.
-- `ui/Shell.tsx` and two files in `editor` still import from features. Don't
-  copy them.
-- Something two features need moves to `ui` or `data`.
+- `web/src/boundaries.test.ts` checks this with the unit tests. It reads every
+  import, type import, re-export, `import()`, CSS `@import` and `composes`, and
+  names the file, line and import that breaks a rule. It refuses
+  `import.meta.glob`. Test files are left out, and so
+  are `main.tsx`, `App.tsx` and `router.tsx`, which put the app together.
+- When it fails: move the shared piece to `ui` or `data`, or pass it in from
+  outside (`Shell` takes the palette as a prop). If it belongs to the other
+  feature, export it from that feature's `index.ts` and import the folder
+  (`from '../history'`).
+- An `index.ts` exports only what another feature uses. Don't make two
+  features import each other (*not enforced*).
+- `KNOWN` in the same file lists violations that wait for a larger refactor,
+  each with its reason. It is empty, and may only get shorter: an entry that no
+  longer matches fails too. Don't add one without the owner's agreement.
 
 ## Components (*not enforced*)
 
@@ -48,16 +57,29 @@ skill is about the code.
 
 ## API types
 
-- **Not built (BEN-86)**: types for API responses, generated from the Go
-  structs. Until it ships, write the type by hand in `web/src/data`, next to
-  its request, with the Go struct's JSON names. Once it ships, never edit the
-  generated file.
+- The types of API responses are generated from the Go structs into
+  `web/src/data/api.gen.ts`. Never edit that file, and don't write a response
+  type by hand: run `scripts/dev.sh api-types` after a Go change. `make lint`
+  fails when the file is out of date.
+- For a new response, list its Go struct in `tools/apitypes/config.go`. A body
+  the server writes from a map gets a struct in `tools/apitypes/bodies`.
+- A closed list of values (a status, a role) is a union made from the Go
+  constants: add it to `Unions` there, and to `Fields` when the Go field is a
+  plain string. Don't retype the values in the web app.
+- A list is `| null` unless `NonNil` names it, because Go sends a nil slice as
+  `null`. `TestAPITypes` in `internal/adapter/http` checks each claim against
+  real responses.
+- Rows the app itself builds, and request bodies, stay handwritten; derive
+  them from the generated type (`Omit`, `Pick`) where they share fields.
 
 ## CSS
 
 - A new component's styles go in a CSS Module next to it
   (`ItemMeta.module.css`). Existing files move over with their component's
   refactor (*not enforced*; none has moved yet).
+- A feature's style sheet is its own. A global rule that several features use
+  goes in `ui/shared.css`. `main.tsx` lists the global sheets in cascade order:
+  add a new one there, and take one out when it becomes a CSS Module.
 - `ui/tokens.css` stays global and is the only place for raw colours, spacing
   and type sizes. Stylelint enforces the colours; spacing and type sizes are
   *not enforced*.

@@ -4,7 +4,7 @@ import type { IssueRow, IssuesData } from '../../data/issues'
 import { useIssues, useIssuesVersion, useOrgProjects } from '../../data/issuesHooks'
 import { useSession } from '../../data/queries'
 import { getToday, type TodayPage } from '../../data/today'
-import { useKbContext } from '../kb/context'
+import { useKbContext } from '../../data/kbContext'
 
 /** Today's server list for a workspace ('' for every workspace), shared by the screen and the rail's count. */
 export function useTodayQuery(orgId: string, workspaceId: string, issues: IssuesData, light = false, enabled = true) {

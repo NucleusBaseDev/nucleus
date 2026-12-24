@@ -607,8 +607,8 @@ Once the site checks out, remove both with `sudo rm -rf /var/lib/nucleus.old /tm
 
 | Command | Runs |
 |---|---|
-| `make lint` | `go mod tidy -diff`, `go vet`, [Go lint](#go-lint) on new and changed code, gofmt, the skills sync check, the [private-details check](#dev-tool), oxlint, stylelint, TypeScript |
-| `make test` | Go tests (including the architecture conformance test) and vitest |
+| `make lint` | `go mod tidy -diff`, `go vet`, [Go lint](#go-lint) on new and changed code, gofmt, the skills sync check, that the web app's API types match the Go structs (`dev api-types --check`), the [private-details check](#dev-tool), oxlint, stylelint, TypeScript |
+| `make test` | Go tests (including the architecture conformance test) and vitest (including the web app's folder boundaries, `web/src/boundaries.test.ts`) |
 | `make coverage` | The Go tests (without the dev tool's) and vitest with statement coverage: fails when Go or web drops below [`.coverage.json`](.coverage.json) |
 | `make race` | The Go tests with the race detector, without the timing tests (`-short`). Needs a C compiler |
 | `make vuln` | [govulncheck](https://go.dev/doc/security/vuln/), at the version pinned in the `Makefile`: fails when the code reaches a known vulnerability |
@@ -806,6 +806,7 @@ succeeds; any doubt, a manual run or a rerun of the whole run tests in full.
 | `dev coverage [go] [web]` | Run the Go tests (without the dev tool's) and vitest with coverage, and fail when either side's statements drop more than the tolerance below `.coverage.json`. `make coverage` runs it in CI |
 | `dev changes --base <ref> [--reuse]` | Which gates the commits since `<ref>` need (`docs`, `devtool` or `all`); CI runs e2e only for `all`. With `--reuse`, in CI on `main`, also whether the pull request's run tested this exact code |
 | `dev sync-skills [--check]` | Copy Nucleus skills and roles to client folders and apply `.agents/skills-on.txt`. Claude Code uses `.claude/settings.json` and local `.claude/settings.local.json`. Codex uses the generated template and project settings described below. `make lint` checks the committed copies, roles and settings. |
+| `dev api-types [--check]` | Write the TypeScript types of the API's responses, `web/src/data/api.gen.ts`, from the Go structs that `tools/apitypes/config.go` lists. Run it after changing a response struct; never edit the file. `--check` (part of lint) writes nothing and fails when the file is out of date |
 | `dev go-lint` | Run the pinned golangci-lint and fail on what the change since `origin/main` is responsible for, and on every finding in the folders of `.golangci-full.txt` ([Go lint](#go-lint)). Part of lint |
 | `dev quarantine [--report FILE --exit N]` | Check `.flaky-quarantine.txt` ([Flaky tests](#flaky-tests)). Part of lint. With `--report`, judge a Playwright JSON report by it: `make e2e` passes the report and Playwright's exit code, and fails on what this command fails on |
 | `dev private-details` | Fail on private details in the tracked and new files, as this repository is public: home paths with a real user name (`/home/me` and a few other sample names are fine), and the values of `NUCLEUS_DOMAIN`, the host in `NUCLEUS_SSH`, the key file's name and `NUCLEUS_BACKUP_DIR` when they are set locally (see below). It prints the file, line and kind, never the text. CI has no production values, so only a local run catches those. Part of lint; `dev check` and `dev ship` also run it when lint isn't among the gates to run |

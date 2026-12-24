@@ -4,8 +4,9 @@ import { useCan } from '../../data/access'
 import { useOrgProjects } from '../../data/issuesHooks'
 import { requestHeadingFocus } from '../../ui/focus'
 import { CalendarIcon, KnowIcon, PlusIcon, SearchIcon, TrackIcon } from '../../ui/icons'
-import { lastProject, requestQuickAdd, useCurrentPrefix } from '../issues/route'
-import { useKbContext } from './context'
+import { useCurrentPrefix } from '../../ui/currentProject'
+import { lastProject, requestQuickAdd } from '../issues'
+import { useKbContext } from '../../data/kbContext'
 
 export function PhoneNavigation({ openDrawer }: { openDrawer: (from: HTMLButtonElement) => void }) {
   const { orgId, org, ws } = useKbContext()

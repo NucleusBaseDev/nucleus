@@ -5,13 +5,14 @@
 // it and the user can read the item.
 
 import { useQuery } from '@tanstack/react-query'
+import type { FileInfo, FileJSON, UploadLimitJSON } from './api.gen'
 import { ApiError, getJSON, postRaw } from './client'
+
+/** A file as uploads and metadata reads return it. `ref` is what content writes. */
+export type { FileInfo } from './api.gen'
 
 /** The page or issue a file is uploaded into, or read through. */
 export type FileItem = { kind: 'page' | 'issue'; id: string }
-
-/** A file as uploads and metadata reads return it. `ref` is what content writes. */
-export type FileInfo = { id: string; name: string; size: number; contentType: string; ref: string }
 
 const itemQuery = (item: FileItem) => `${item.kind}=${encodeURIComponent(item.id)}`
 
@@ -30,7 +31,7 @@ export function useFileMeta(orgId: string, fileId: string, item: FileItem, enabl
   const q = useQuery({
     queryKey: filesKeys.meta(orgId, fileId, item),
     queryFn: ({ signal }) =>
-      getJSON<{ file: FileInfo }>(`/api/v1/o/${encodeURIComponent(orgId)}/files/${encodeURIComponent(fileId)}?${itemQuery(item)}`, signal).then(
+      getJSON<FileJSON>(`/api/v1/o/${encodeURIComponent(orgId)}/files/${encodeURIComponent(fileId)}?${itemQuery(item)}`, signal).then(
         (r) => r.file,
       ),
     enabled: enabled && !!fileId,
@@ -45,7 +46,7 @@ export function useFileMeta(orgId: string, fileId: string, item: FileItem, enabl
 export function useUploadLimit(enabled = true): number | undefined {
   const q = useQuery({
     queryKey: filesKeys.limit(),
-    queryFn: ({ signal }) => getJSON<{ limit: number }>('/api/v1/upload-limit', signal).then((r) => r.limit),
+    queryFn: ({ signal }) => getJSON<UploadLimitJSON>('/api/v1/upload-limit', signal).then((r) => r.limit),
     enabled,
     staleTime: 60_000,
   })
@@ -124,7 +125,7 @@ export async function uploadFile(orgId: string, item: FileItem, file: File, limi
   if (refusal) throw new UploadRefused(refusal)
   const q = new URLSearchParams({ [item.kind]: item.id, name: file.name || 'file' })
   try {
-    const r = await postRaw<{ file: FileInfo }>(`/api/v1/o/${encodeURIComponent(orgId)}/files?${q}`, file, file.type, signal)
+    const r = await postRaw<FileJSON>(`/api/v1/o/${encodeURIComponent(orgId)}/files?${q}`, file, file.type, signal)
     return r.file
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') throw err

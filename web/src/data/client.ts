@@ -4,21 +4,42 @@
 import { trackWrite } from './build'
 import { v7 as uuidv7 } from 'uuid'
 import { canWrite, dataEpoch, epochHeader, epochObserver } from './epoch'
+import type {
+  AccessJSON,
+  ActivityAction,
+  ActivityItemKind,
+  ActivityListJSON,
+  AttributeListJSON,
+  BacklinksJSON,
+  BackupDestination,
+  BackupS3,
+  BackupState,
+  ErrorBody,
+  ErrorCode,
+  Health,
+  IssueLinksJSON,
+  IssueListJSON,
+  IssueViewJSON,
+  MembersJSON,
+  OrgDetail,
+  OrgsJSON,
+  PageJSON,
+  Priority,
+  ProjectListJSON,
+  ResourceKind,
+  Session,
+  TimelineJSON,
+  TitlesJSON,
+  TokenListJSON,
+  TreeJSON,
+  UsersJSON,
+  VersionItemKind,
+  VersionListJSON,
+  VersionPreviewJSON,
+} from './api.gen'
 
-/** AD-18 error codes. */
-export type ErrorCode =
-  | 'unauthenticated'
-  | 'not_found'
-  | 'forbidden'
-  | 'stale_revision'
-  | 'validation'
-  | 'conflict'
-  | 'locked'
-  | 'non_ai'
-  | 'trashed'
-  | 'too_large'
-  | 'rate_limited'
-  | 'unavailable'
+// The response types, generated from the Go structs (dev api-types).
+export * from './api.gen'
 
 /** An AD-18 `{code, message, details}` error from the server. */
 export class ApiError extends Error {
@@ -35,7 +56,7 @@ export class ApiError extends Error {
   }
 }
 
-function isErrorBody(v: unknown): v is { code: ErrorCode; message?: string; details?: Record<string, unknown> } {
+function isErrorBody(v: unknown): v is Pick<ErrorBody, 'code'> & Partial<ErrorBody> {
   return typeof v === 'object' && v !== null && typeof (v as { code?: unknown }).code === 'string'
 }
 
@@ -100,20 +121,9 @@ export async function getJSON<T>(path: string, signal?: AbortSignal): Promise<T>
   return body as T
 }
 
-export type Health = { status: string }
-
 export const health = (signal?: AbortSignal) => getJSON<Health>('/healthz', signal)
 
 // ---- session ----------------------------------------------------------------
-
-/**
- * managesUsers: root, or an admin of any resource, who may add users (FR-8).
- * createsOrgs: root, or a holder of the create-organization permission (FR-11).
- */
-export type SessionUser = { id: string; username: string; root: boolean; managesUsers?: boolean; createsOrgs?: boolean }
-
-/** GET /api/v1/session: whether root setup is pending, and who is signed in. */
-export type Session = { setupRequired: boolean; user?: SessionUser; csrfToken?: string }
 
 // The session's CSRF synchronizer token, sent on every command (AD-33). It
 // lives in memory only and is replaced by every session read and sign-in.
@@ -137,6 +147,7 @@ export async function getSession(signal?: AbortSignal): Promise<Session> {
 /** This browser tab, sent with every command (AD-17). */
 export const tabId = uuidv7()
 
+/** Written by hand: each command has its own result, and the server puts the two together from a map. */
 export type CommandResponse<T> = { result: T; session?: Session }
 
 /**
@@ -225,16 +236,11 @@ async function sendRaw<T>(path: string, body: Blob | string, contentType: string
   return out as T
 }
 
-type S3Target = { endpoint: string; region: string; bucket: string; prefix?: string }
-export type BackupDestination = 'local' | 's3'
-export type BackupState = {
-  s3?: S3Target & { hasCredentials: boolean }
-  s3Error?: string
-  run?: { destination: BackupDestination; status: 'running' | 'completed' | 'failed'; setName?: string; error?: string }
-}
+/** Written by hand: a request, not a response. */
+type S3Target = Omit<BackupS3, 'hasCredentials'> & { accessKey?: string; secretKey?: string }
 
 export const getBackup = (signal?: AbortSignal) => getJSON<BackupState>('/api/backup', signal)
-export const saveBackupS3 = (target: S3Target & { accessKey?: string; secretKey?: string }) =>
+export const saveBackupS3 = (target: S3Target) =>
   postRaw<BackupState>('/api/backup/s3', JSON.stringify(target), 'application/json', undefined, 'PUT')
 export const startBackup = (destination: BackupDestination) =>
   postRaw<BackupState>('/api/backup/runs', JSON.stringify({ destination }), 'application/json')
@@ -244,50 +250,10 @@ export const newId = () => uuidv7()
 
 // ---- organizations ----------------------------------------------------------
 
-export type OrgSummary = { id: string; name: string }
-export type Workspace = { id: string; name: string; kbEnabled: boolean; kbId: string; homeFolderId: string }
-export type OrgDetail = { id: string; name: string; mode?: 'solo' | 'team'; workspaces: Workspace[] }
-
-export const getOrgs = (signal?: AbortSignal) => getJSON<{ orgs: OrgSummary[] }>('/api/v1/orgs', signal).then((r) => r.orgs)
+export const getOrgs = (signal?: AbortSignal) => getJSON<OrgsJSON>('/api/v1/orgs', signal).then((r) => r.orgs)
 export const getOrg = (id: string, signal?: AbortSignal) => getJSON<OrgDetail>(`/api/v1/orgs/${encodeURIComponent(id)}`, signal)
 
 // ---- knowledge base ---------------------------------------------------------
-
-/** A folder's or page's own tag: AI, Non-AI or none. */
-export type Tag = '' | 'ai' | 'non_ai'
-
-export type FolderJSON = {
-  id: string
-  workspaceId: string
-  parentId: string | null
-  name: string
-  isHome: boolean
-  /** What the folder holds; '' for none. */
-  purpose: string
-  tag: Tag
-  revision: number
-  createdBy: string
-  createdAt: string
-  updatedAt: string
-}
-
-export type PageMetaJSON = {
-  id: string
-  workspaceId: string
-  folderId: string
-  name: string
-  tag: Tag
-  /** Offered as a template when a page is created in the workspace (FR-36). */
-  isTemplate: boolean
-  revision: number
-  contentRevision: number
-  createdBy: string
-  createdAt: string
-  updatedAt: string
-}
-
-export type TreeJSON = { workspaceId: string; homeFolderId: string; folders: FolderJSON[]; pages: PageMetaJSON[] }
-export type PageJSON = PageMetaJSON & { content: unknown }
 
 const enc = encodeURIComponent
 
@@ -301,87 +267,8 @@ export const getPage = (orgId: string, pageId: string, signal?: AbortSignal) =>
 
 // ---- projects and issues ----------------------------------------------------
 
-export type StatusCategory = 'backlog' | 'unstarted' | 'started' | 'done'
-
-export type StatusJSON = { id: string; projectId: string; name: string; category: StatusCategory; rank: string }
-export type IssueTypeJSON = { id: string; projectId: string; name: string; rank: string }
-
-export type ProjectJSON = {
-  id: string
-  workspaceId: string
-  name: string
-  keyPrefix: string
-  revision: number
-  createdBy: string
-  createdAt: string
-  updatedAt: string
-  openCount: number
-}
-
-/** An issue's priority (BEN-20), lowest first. */
-export const PRIORITIES = ['none', 'low', 'medium', 'high', 'urgent'] as const
-export type Priority = (typeof PRIORITIES)[number]
 /** Priorities in words. */
 export const PRIORITY_NAME: Record<Priority, string> = { none: 'No priority', low: 'Low', medium: 'Medium', high: 'High', urgent: 'Urgent' }
-
-export type IssueJSON = {
-  id: string
-  projectId: string
-  number: number
-  key: string
-  title: string
-  statusId: string
-  typeId: string
-  priority: Priority
-  /** The assignee's user id, '' when unassigned (BEN-40). */
-  assigneeId: string
-  /** The assignee's username, on reads only. */
-  assigneeName?: string
-  /** The project labels the issue carries, by label name (BEN-41). */
-  labelIds: string[]
-  /** A calendar date YYYY-MM-DD, '' when none (BEN-42). */
-  dueDate: string
-  /** The parent issue's id, '' for a top-level issue (BEN-43). */
-  parentId?: string
-  /** Custom attribute values by attribute name (BEN-46): text, a number, an option, a date or a user id. */
-  custom?: Record<string, unknown>
-  revision: number
-  contentRevision: number
-  createdBy: string
-  createdAt: string
-  updatedAt: string
-  statusChangedAt: string | null
-  doneAt: string | null
-}
-
-export type IssueDetailJSON = IssueJSON & { description: unknown }
-
-export type ProjectListJSON = { projects: ProjectJSON[]; nextCursor?: string }
-/** One of a project's labels (FR-45): a name and one of eight DESIGN.md colours. */
-export type LabelColor = 'jade' | 'amber' | 'violet' | 'sky' | 'rose' | 'moss' | 'slate' | 'red'
-export const LABEL_COLORS: LabelColor[] = ['jade', 'amber', 'violet', 'sky', 'rose', 'moss', 'slate', 'red']
-export type LabelJSON = { id: string; projectId: string; name: string; color: LabelColor }
-/** Someone an issue of the project may be assigned to (BEN-40). */
-export type ProjectMemberJSON = { userId: string; username: string }
-/** The issues of a filtered list with one value of the grouped field ('' for no assignee or no label), over the whole list (FR-47). */
-export type GroupCountJSON = { value: string; count: number }
-/** A custom attribute's type (BEN-46). */
-export type AttributeType = 'text' | 'number' | 'select' | 'date' | 'user'
-export const ATTRIBUTE_TYPES: AttributeType[] = ['text', 'number', 'select', 'date', 'user']
-/** A custom issue attribute, defined for every project of the organization or of one workspace (FR-49). */
-export type AttributeDefJSON = { id: string; level: 'org' | 'workspace'; scopeId: string; name: string; type: AttributeType; options: string[]; createdBy: string; createdAt: string }
-/** A level's custom attributes: `used` of the `limit` that may apply to one project. */
-export type AttributeListJSON = { attributes: AttributeDefJSON[]; used: number; limit: number }
-export type IssueListJSON = {
-  project: ProjectJSON; statuses: StatusJSON[]; types: IssueTypeJSON[]; labels?: LabelJSON[]; members?: ProjectMemberJSON[]; attributes?: AttributeDefJSON[]
-  issues: IssueJSON[]; groups?: GroupCountJSON[]; nextCursor?: string
-}
-/** A parent or sub-issue as the issue view lists it (BEN-43). */
-export type IssueBriefJSON = { id: string; key: string; title: string; statusId: string }
-export type IssueViewJSON = {
-  issue: IssueDetailJSON; project: ProjectJSON; statuses: StatusJSON[]; types: IssueTypeJSON[]; labels?: LabelJSON[]; members?: ProjectMemberJSON[]
-  attributes?: AttributeDefJSON[]; parent?: IssueBriefJSON | null; subIssues?: IssueBriefJSON[]
-}
 
 const page = (cursor?: string) => (cursor ? `?cursor=${enc(cursor)}` : '')
 
@@ -410,29 +297,6 @@ export const getIssueByKey = (orgId: string, key: string, signal?: AbortSignal) 
 
 // ---- comments and custom attributes (BEN-46) ----------------------------------
 
-/** One entry of an issue's timeline: a comment, or an activity event about the issue (FR-48). */
-export type TimelineEntryJSON = {
-  kind: 'comment' | 'event'
-  id: string
-  at: string
-  actorId: string
-  /** "User (Client)" for an agent. */
-  actorLabel: string
-  actorKind: 'user' | 'agent'
-  client?: string
-  /** A comment's document tree, and whether the reader may trash it. */
-  body?: unknown
-  canTrash?: boolean
-  /** An event's command, action and changed fields. */
-  command?: string
-  action?: 'create' | 'update' | 'trash'
-  changedFields?: string[]
-}
-export type TimelineJSON = { issueId: string; entries: TimelineEntryJSON[]; nextCursor?: string }
-/** issues.AddComment's result: the comment, and the issue's revision after it. */
-export type CommentAddedJSON = TimelineEntryJSON & { issueRevision: number }
-export type CommentTrashedJSON = { commentId: string; issueId: string; trashUnitId: string; issueRevision: number }
-
 /** GET …/issues/{issueId}/timeline?order=newest: one page of the issue's comments and activity from the end, newest first. */
 export const getTimeline = (orgId: string, issueId: string, cursor?: string, signal?: AbortSignal) =>
   getJSON<TimelineJSON>(`/api/v1/o/${enc(orgId)}/issues/${enc(issueId)}/timeline?order=newest${cursor ? `&cursor=${enc(cursor)}` : ''}`, signal)
@@ -442,43 +306,6 @@ export const getAttributes = (orgId: string, workspaceId?: string, signal?: Abor
   getJSON<AttributeListJSON>(`/api/v1/o/${enc(orgId)}/attributes${workspaceId ? `?workspaceId=${enc(workspaceId)}` : ''}`, signal)
 
 // ---- links (story 8) --------------------------------------------------------
-
-/** A page as link lists and the title index show it; `path` is "{workspace} / {folders…}". */
-export type PageSummaryJSON = { id: string; name: string; path: string; workspaceId: string; folderId: string }
-export type StatusSummaryJSON = { id: string; name: string; category: StatusCategory }
-export type IssueSummaryJSON = { id: string; key: string; title: string; projectId: string; projectName: string; status: StatusSummaryJSON }
-export type LinkOrigin = 'content' | 'explicit'
-
-export type BacklinksJSON = {
-  pageId: string
-  issues: (IssueSummaryJSON & { linkedAt: string; origin: LinkOrigin })[]
-  pages: (PageSummaryJSON & { linkedAt: string })[]
-  linksOut: { kind: 'page' | 'issue'; page?: PageSummaryJSON; issue?: IssueSummaryJSON; targetBlockId?: string; linkedAt: string }[]
-  /** A list stopped at the server's cap (1,000). */
-  truncated?: boolean
-}
-
-export type LinkedPageJSON = PageSummaryJSON & { linkedAt: string; content: boolean; explicit: boolean; linkId?: string }
-/** A typed link's stored type (BEN-44). */
-export type LinkType = 'blocks' | 'duplicates' | 'relates'
-/** A typed link as this issue sees it: `type` reads from this issue ("is blocked by"); `outgoing` when it is the stored source. */
-export type TypedLinkJSON = { linkId: string; type: string; linkType: LinkType; outgoing: boolean; issue: IssueSummaryJSON; linkedAt: string }
-export type IssueLinksJSON = { issueId: string; outgoing: LinkedPageJSON[]; incoming: LinkedPageJSON[]; typed?: TypedLinkJSON[]; truncated?: boolean; typedTruncated?: boolean }
-
-export type IssueTitleJSON = { id: string; key: string; title: string; statusCategory: StatusCategory; statusName: string; projectId: string }
-export type ProjectSummaryJSON = { id: string; name: string; keyPrefix: string; workspaceId: string }
-export type TitlesJSON = { pages: PageSummaryJSON[]; issues: IssueTitleJSON[]; projects: ProjectSummaryJSON[] }
-
-export type LinkJSON = {
-  id: string
-  origin: LinkOrigin
-  sourceKind: 'page' | 'issue'
-  sourceId: string
-  targetKind: 'page' | 'issue'
-  targetId: string
-  createdBy: string
-  createdAt: string
-}
 
 /** GET /api/v1/o/{orgId}/pages/{pageId}/backlinks: linked issues and pages, and the page's links out. */
 export const getBacklinks = (orgId: string, pageId: string, signal?: AbortSignal) =>
@@ -493,46 +320,10 @@ export const getTitles = (orgId: string, signal?: AbortSignal) => getJSON<Titles
 
 // ---- access tokens (story 10) -----------------------------------------------
 
-/** An access token as listed to its owner: never the secret. */
-export type TokenJSON = {
-  id: string
-  name: string
-  /** The first characters after "nuc_". */
-  prefixHint: string
-  createdAt: string
-  lastUsedAt: string | null
-  revokedAt: string | null
-}
-
-export type TokenListJSON = { tokens: TokenJSON[]; activeCount: number; nextCursor?: string }
-
 /** GET /api/v1/tokens: one page of the signed-in user's tokens, newest first. */
 export const getTokens = (cursor?: string, signal?: AbortSignal) => getJSON<TokenListJSON>(`/api/v1/tokens${page(cursor)}`, signal)
 
 // ---- versions (story 9) -----------------------------------------------------
-
-export type VersionItemKind = 'page' | 'issue'
-export type VersionKind = 'save' | 'agent' | 'pre_write' | 'kept_unsaved' | 'restore'
-
-export type VersionJSON = {
-  id: string
-  itemKind: VersionItemKind
-  itemId: string
-  number: number
-  kind: VersionKind
-  authorLabel: string
-  revision: number
-  contentRevision: number
-  createdAt: string
-}
-
-export type VersionListJSON = { versions: VersionJSON[]; nextCursor?: string }
-export type VersionPreviewJSON = VersionJSON & { tree: unknown; attributes: Record<string, unknown> }
-
-/** history.SaveVersion and history.KeepAsVersion results. */
-export type SavedJSON = { version: VersionJSON; details?: { unchanged?: boolean }; latestBy?: string }
-/** history.RestoreVersion's result: the restore version and the fields it could not put back. */
-export type RestoredJSON = { version: VersionJSON; skipped: { field: string; code: ErrorCode; reason?: string }[]; details?: { unchanged?: boolean } }
 
 /** GET …/{pages|issues}/{id}/versions: one page of the item's versions, newest first. */
 export const getVersions = (orgId: string, kind: VersionItemKind, id: string, cursor?: string, signal?: AbortSignal) =>
@@ -544,67 +335,17 @@ export const getVersion = (orgId: string, kind: VersionItemKind, id: string, ver
 
 // ---- accounts and grants ----------------------------------------------------
 
-export type Role = 'none' | 'read_only' | 'editor' | 'admin'
-export type ResourceKind = 'org' | 'workspace' | 'project' | 'kb'
-export type AccessGrantJSON = { resourceKind: ResourceKind; resourceId: string; role: Role }
-/** The signed-in user's role on an organization and their grants inside it. */
-export type AccessJSON = { role: Role; grants: AccessGrantJSON[] }
-export type MemberJSON = { userId: string; username: string; resourceKind: ResourceKind; resourceId: string; role: Role; inherited?: boolean }
-/** createsOrgs: holds the create-organization permission; canReset: the server would accept a password reset from you. */
-export type UserJSON = {
-  id: string
-  username: string
-  root?: boolean
-  you?: boolean
-  deactivated?: boolean
-  noAccess?: boolean
-  createsOrgs?: boolean
-  canReset?: boolean
-  createdAt: string
-}
-
 /** GET /api/v1/orgs/{orgId}/access: what the signed-in user may do there. */
 export const getAccess = (orgId: string, signal?: AbortSignal) => getJSON<AccessJSON>(`/api/v1/orgs/${enc(orgId)}/access`, signal)
 
 /** GET /api/v1/orgs/{orgId}/members: grants on a resource and those it inherits. */
 export const getMembers = (orgId: string, kind: ResourceKind, id: string, signal?: AbortSignal) =>
-  getJSON<{ members: MemberJSON[] }>(`/api/v1/orgs/${enc(orgId)}/members?kind=${enc(kind)}&id=${enc(id)}`, signal).then((r) => r.members)
+  getJSON<MembersJSON>(`/api/v1/orgs/${enc(orgId)}/members?kind=${enc(kind)}&id=${enc(id)}`, signal).then((r) => r.members)
 
 /** GET /api/v1/users: every account for root; for another admin, the people in what they administer and those they added. */
-export const getUsers = (signal?: AbortSignal) => getJSON<{ users: UserJSON[] }>('/api/v1/users', signal).then((r) => r.users)
+export const getUsers = (signal?: AbortSignal) => getJSON<UsersJSON>('/api/v1/users', signal).then((r) => r.users)
 
 // ---- activity (FR-70) ---------------------------------------------------------
-
-export type ActivityAction = 'create' | 'update' | 'trash'
-export type ActivityItemKind = 'page' | 'folder' | 'issue' | 'project'
-
-export type ActivityEntryJSON = {
-  id: string
-  commandId: string
-  command: string
-  action: ActivityAction
-  actorId: string
-  actorLabel: string
-  actorKind: 'user' | 'agent'
-  client?: string
-  itemKind: ActivityItemKind
-  itemId: string
-  itemName: string
-  itemKey?: string
-  itemLive: boolean
-  projectId?: string
-  folderId?: string
-  changedFields: string[]
-  versionId?: string
-  versionExpired?: boolean
-  canRevert: boolean
-  /** The version Revert restores (the state before this entry), when canRevert. */
-  revertVersionId?: string
-  createdAt: string
-  updatedAt: string
-}
-
-export type ActivityListJSON = { entries: ActivityEntryJSON[]; nextCursor?: string }
 
 /** The feed's filters; an absent field does not filter. since and until are RFC 3339. */
 export type ActivityFilter = {

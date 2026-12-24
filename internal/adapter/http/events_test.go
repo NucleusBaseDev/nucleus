@@ -78,7 +78,7 @@ func TestLiveEvents(t *testing.T) {
 		if line, err := stream.ReadString('\n'); err != nil || line != "\n" {
 			t.Fatalf("missing frame separator %v", err)
 		}
-		return strings.TrimSpace(strings.TrimPrefix(id, "id: ")), data
+		return strings.TrimSpace(strings.TrimPrefix(id, "id: ")), checkFrame(t, data)
 	}
 	body, stream := open(viewer, "")
 	defer body.Close()

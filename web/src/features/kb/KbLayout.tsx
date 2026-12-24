@@ -14,13 +14,13 @@ import { FolderIcon, PageIcon } from '../../ui/icons'
 import { ThemeBinding } from '../../ui/ThemeBinding'
 import { Shell } from '../../ui/Shell'
 import { useOrgProjects } from '../../data/issuesHooks'
-import { useIssueAnnouncements } from '../issues/announce'
-import { rememberProject, useCurrentPrefix } from '../issues/route'
-import { KbContext, useKbActions, useKbContext } from './context'
-import { ActivityPanel } from '../activity/ActivityPanel'
-import { AppCommands } from '../palette/AppCommands'
-import { Palette } from '../palette/Palette'
-import { ShortcutList } from '../palette/ShortcutList'
+import { KbContext, useKbContext } from '../../data/kbContext'
+import { useCurrentPrefix } from '../../ui/currentProject'
+import { rememberProject, useIssueAnnouncements } from '../issues'
+import { ActivityPanel } from '../activity'
+import { Palette, ShortcutList } from '../palette'
+import { useKbActions } from './actions'
+import { AppCommands } from './AppCommands'
 import { PhoneNavigation } from './PhoneNavigation'
 import { KbRail, WorkspaceAccount } from './KbRail'
 import { StorageNotice } from './StorageNotice'
@@ -79,7 +79,7 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
     return <div className="kb-state" data-testid="route">Not found or no access.</div>
   }
   if (!ctx) {
-    if (standalone) return <Shell>{children}</Shell>
+    if (standalone) return <Shell palette={<Palette />}>{children}</Shell>
     return (
       <div className="kb-state" data-testid="route">
         Not found or no access.

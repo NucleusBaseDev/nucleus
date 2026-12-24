@@ -54,6 +54,18 @@ anyway.
 - Ignore an error only with a comment that says why it is safe. Lint catches
   the ignored error, not a missing comment after `_ =`.
 
+## Response structs
+
+- After changing a struct the web app reads, run `scripts/dev.sh api-types` and
+  commit `web/src/data/api.gen.ts` with it. Enforced by lint. A field renamed
+  or removed then fails the web type check where a screen still uses it.
+- A new response struct, closed list of values or list that is never `null` is
+  named in `tools/apitypes/config.go`, and its route or command in
+  `internal/adapter/http/apitypes_test.go`, which checks real responses against
+  the types.
+- The generator refuses a type with its own `MarshalJSON`, since it can't tell
+  what that writes.
+
 ## Comments (*not enforced*)
 
 - Say why, in words that stand on their own. Don't restate the code.

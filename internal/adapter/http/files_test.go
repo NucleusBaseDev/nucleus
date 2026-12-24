@@ -31,6 +31,7 @@ func (c *client) raw(method, path, contentType string, body []byte, hdr map[stri
 	}
 	rec := httptest.NewRecorder()
 	c.s.h.ServeHTTP(rec, req)
+	checkAPIType(c.s.t, req, rec)
 	return rec
 }
 

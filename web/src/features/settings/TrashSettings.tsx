@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Dialog } from 'radix-ui'
-import { useId, useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { ApiError } from '../../data/client'
 import { relativeTime } from '../../data/history'
 import {
@@ -15,7 +14,7 @@ import {
   useTrashedOrgs,
 } from '../../data/trash'
 import { announce } from '../../ui/announce'
-import { CloseIcon } from '../../ui/icons'
+import { Confirm } from '../../ui/Confirm'
 
 // FEN-59 (FR-20, FR-21): delete a project, workspace or organization to the
 // trash from its settings, and restore or permanently delete what is in the
@@ -47,60 +46,6 @@ function errorCopy(err: unknown): string {
   if (err.status === 0) return 'You’re offline. Try again when the connection is back.'
   if (err.code === 'forbidden' || err.code === 'not_found') return 'Only an admin can do that.'
   return 'Couldn’t do that. Try again.'
-}
-
-export function Confirm({
-  title,
-  testId,
-  action,
-  children,
-  typeToConfirm,
-  onCancel,
-  onConfirm,
-}: {
-  title: string
-  testId: string
-  action: string
-  children: ReactNode
-  typeToConfirm?: string
-  onCancel: () => void
-  onConfirm: () => void
-}) {
-  const [typed, setTyped] = useState('')
-  const inputId = useId()
-  const ready = !typeToConfirm || typed.trim() === typeToConfirm
-  return (
-    <Dialog.Root open onOpenChange={(o) => !o && onCancel()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="sheet-scrim" />
-        <Dialog.Content className="dialog" data-testid={testId}>
-          <div className="dialog-head">
-            <Dialog.Title className="dialog-title">{title}</Dialog.Title>
-            <Dialog.Close className="icon-btn" aria-label="Close">
-              <CloseIcon size={16} />
-            </Dialog.Close>
-          </div>
-          <Dialog.Description className="dialog-text">{children}</Dialog.Description>
-          {typeToConfirm && (
-            <>
-              <label className="field-label" htmlFor={inputId}>
-                Type {typeToConfirm} to confirm
-              </label>
-              <input id={inputId} className="field-input" value={typed} autoComplete="off" onChange={(e) => setTyped(e.target.value)} data-testid="confirm-name" />
-            </>
-          )}
-          <div className="dialog-actions">
-            <Dialog.Close className="btn-ghost" type="button">
-              Cancel
-            </Dialog.Close>
-            <button type="button" className="btn-danger" aria-disabled={!ready || undefined} onClick={() => ready && onConfirm()} data-testid={`${testId}-confirm`}>
-              {action}
-            </button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  )
 }
 
 /**

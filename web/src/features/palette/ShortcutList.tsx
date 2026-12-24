@@ -5,7 +5,7 @@ import { useSingleKeysOn } from '../../data/preferences'
 import { CATALOG, GROUPS, keyCaps, type CommandDef } from '../../ui/commands/catalog'
 import { isCharacterKey } from '../../ui/commands/registry'
 import { CloseIcon } from '../../ui/icons'
-import { useKbContext } from '../kb/context'
+import { useKbContext } from '../../data/kbContext'
 import { setSurface, useSurface } from './state'
 
 const ROWS = Object.entries(CATALOG as Record<string, CommandDef>).filter(([, d]) => d.keys?.length || d.chord)

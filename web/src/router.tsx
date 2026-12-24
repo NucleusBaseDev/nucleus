@@ -105,7 +105,7 @@ const shellRoute = createRoute({
   getParentRoute: () => appRoute,
   id: 'shell',
   component: () => (
-    <Shell>
+    <Shell palette={<Palette />}>
       <ThemeBinding />
       <Outlet />
     </Shell>

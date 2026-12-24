@@ -5,9 +5,11 @@ import { useKbTree } from '../../data/kbHooks'
 import { useSession } from '../../data/queries'
 import { useCommands, useDynamicCommands } from '../../ui/commands/registry'
 import { requestHeadingFocus } from '../../ui/focus'
-import { requestQuickAdd, useCurrentPrefix } from '../issues/route'
-import { useKbActions, useKbContext } from '../kb/context'
-import { setSurface } from './state'
+import { useCurrentPrefix } from '../../ui/currentProject'
+import { requestQuickAdd } from '../issues'
+import { useKbContext } from '../../data/kbContext'
+import { useKbActions } from './actions'
+import { openShortcuts } from '../palette'
 
 /** The organization-wide commands (FR-54). */
 export function AppCommands() {
@@ -41,7 +43,7 @@ export function AppCommands() {
           : undefined
 
   useCommands({
-    'shortcuts.show': () => setSurface('shortcuts'),
+    'shortcuts.show': openShortcuts,
     'page.new': canWritePages && !!model && (() => kb.newPage(model!.homeId)),
     'issue.new':
       !!target &&

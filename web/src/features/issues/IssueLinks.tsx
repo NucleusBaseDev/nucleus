@@ -6,9 +6,8 @@ import { LinkPicker } from '../../editor/LinkPicker'
 import { announce } from '../../ui/announce'
 import { CloseIcon } from '../../ui/icons'
 import { StatusIcon } from '../../ui/StatusIcon'
-import { LinkGlyph } from '../links/LinkGlyph'
-import { useEditorLinksFor } from '../links/editorLinks'
-import { PickerMenu } from './PickerMenu'
+import { LinkGlyph, useEditorLinksFor } from '../links'
+import { PickerMenu } from '../../ui/PickerMenu'
 
 /** A relation as the user picks it: the stored type, and whether this issue is its target. */
 type Relation = { word: string; type: LinkType; reverse: boolean }

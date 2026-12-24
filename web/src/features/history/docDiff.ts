@@ -4,21 +4,12 @@
 
 import { getSchema } from '@tiptap/core'
 import type { Schema } from '@tiptap/pm/model'
+import type { DiffMark } from '../../editor/diffMarks'
 import { docToEditor } from '../../editor/mapping'
 import { schemaExtensions } from '../../editor/schema'
 import type { Doc, DocMark, DocNode } from '../../editor/schema/model'
 
 export type ChangeKind = 'added' | 'removed' | 'formatted' | 'changed'
-
-/**
- * One change in the merged tree. `path` is the child indices from the root to a
- * block; `from` and `to`, where given, are editor offsets inside that block's
- * text. Without them the whole block was added or removed.
- */
-export type DiffMark =
-  | { kind: 'added' | 'removed'; path: number[]; from?: number; to?: number }
-  | { kind: 'formatted'; path: number[]; from: number; to: number; note: string }
-  | { kind: 'changed'; path: number[]; note: string }
 
 export type DocDiff = { content: DocNode[]; marks: DiffMark[] }
 

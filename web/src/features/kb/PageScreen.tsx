@@ -15,23 +15,15 @@ import { SparkIcon } from '../../ui/icons'
 import { PanelToggle } from '../../ui/PanelToggle'
 import { useTopBar } from '../../ui/topBar'
 import { usePanelShown } from '../../ui/usePanelShown'
-import { useSaveOnLeave } from '../../ui/useSaveOnLeave'
-import { EditButton } from '../edit/EditButton'
-import { ItemTitle } from '../edit/ItemTitle'
-import { useEditMode } from '../edit/useEditMode'
-import { HistoryPanel, VersionControls } from '../history/HistoryPanel'
-import { inSidePanel, useOpenVersion, useVersioning, type Versioning } from '../history/useVersioning'
-import { VersionPreview } from '../history/VersionPreview'
-import { useSafeReload } from '../history/useSafeReload'
-import { BacklinksPanel } from '../links/BacklinksPanel'
-import { useEditorFilesFor } from '../files/editorFiles'
-import { useEditorLinksFor } from '../links/editorLinks'
-import { ItemMeta } from '../meta/ItemMeta'
-import { useKbContext } from './context'
+import { RestoreNote } from '../../ui/RestoreNote'
+import { AUTOSAVE_MS, useSaveOnLeave } from '../../ui/useSaveOnLeave'
+import { EditButton, ItemTitle, useEditMode } from '../edit'
+import { HistoryPanel, inSidePanel, useOpenVersion, useSafeReload, useVersioning, VersionControls, VersionPreview, type Versioning } from '../history'
+import { BacklinksPanel, useEditorLinksFor } from '../links'
+import { useEditorFilesFor } from '../files'
+import { ItemMeta } from '../meta'
+import { useKbContext } from '../../data/kbContext'
 import { peekTitleFocus, takeTitleFocus } from './treeUi'
-
-/** Autosave runs this long after the last edit (and at once on pagehide). */
-export const AUTOSAVE_MS = 600
 
 /**
  * A KB page (DESIGN Editor & KB): the location path, the page name as the
@@ -278,7 +270,7 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
               </span>
             </div>
           )}
-          {v.note && <RestoreNote v={v} />}
+          {v.note && <RestoreNote note={v.note} onDismiss={v.dismissNote} />}
           {v.previewId && (
             <div className="page-col">
               <VersionPreview
@@ -327,23 +319,6 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
         </div>
       </div>
     </article>
-  )
-}
-
-/** The outcome of a restore: what was restored and any field kept as it was. */
-export function RestoreNote({ v }: { v: Versioning }) {
-  return (
-    <p className="restore-note" data-testid="restore-note">
-      {v.note?.text}{' '}
-      {v.note?.retry && (
-        <button type="button" className="tree-note-btn" onClick={v.note.retry}>
-          Try again
-        </button>
-      )}
-      <button type="button" className="tree-note-btn" onClick={v.dismissNote}>
-        Dismiss
-      </button>
-    </p>
   )
 }
 

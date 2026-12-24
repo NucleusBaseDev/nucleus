@@ -24,20 +24,14 @@ import { StatusIcon } from '../../ui/StatusIcon'
 import { useIsPhone } from '../../ui/useIsPhone'
 import { useTopBar } from '../../ui/topBar'
 import { usePanelShown } from '../../ui/usePanelShown'
-import { useSaveOnLeave } from '../../ui/useSaveOnLeave'
-import { EditButton } from '../edit/EditButton'
-import { ItemTitle } from '../edit/ItemTitle'
-import { useEditMode, type EditMode } from '../edit/useEditMode'
-import { HistoryPanel, VersionControls } from '../history/HistoryPanel'
-import { inSidePanel, useOpenVersion, useVersioning, type Versioning } from '../history/useVersioning'
-import { VersionPreview } from '../history/VersionPreview'
-import { useSafeReload } from '../history/useSafeReload'
-import { useKbContext } from '../kb/context'
-import { AUTOSAVE_MS, RestoreNote } from '../kb/PageScreen'
-import { useEditorFilesFor } from '../files/editorFiles'
-import { useEditorLinksFor } from '../links/editorLinks'
-import { LinkedPages } from '../links/LinkedPages'
-import { ItemMeta } from '../meta/ItemMeta'
+import { RestoreNote } from '../../ui/RestoreNote'
+import { AUTOSAVE_MS, useSaveOnLeave } from '../../ui/useSaveOnLeave'
+import { EditButton, ItemTitle, useEditMode, type EditMode } from '../edit'
+import { HistoryPanel, inSidePanel, useOpenVersion, useSafeReload, useVersioning, VersionControls, VersionPreview, type Versioning } from '../history'
+import { useKbContext } from '../../data/kbContext'
+import { useEditorFilesFor } from '../files'
+import { LinkedPages, useEditorLinksFor } from '../links'
+import { ItemMeta } from '../meta'
 import { ProjectTile } from './ProjectTile'
 import { rememberedView, setReturnFocus } from './route'
 import { changeStatus, useCelebrating } from './status'
@@ -48,7 +42,7 @@ import { Avatar, DueText, LabelChip } from './IssueAtoms'
 import { descendantIds, mergeSubIssues, parentChoices } from './hierarchy'
 import { IssueLinks } from './IssueLinks'
 import { IssueTrash } from './IssueTrash'
-import { PickerMenu } from './PickerMenu'
+import { PickerMenu } from '../../ui/PickerMenu'
 import { StatusMenu } from './StatusMenu'
 import { SubIssues } from './SubIssues'
 import { CustomAttributes } from './CustomAttributes'
@@ -409,7 +403,7 @@ function IssueView({ issue, project, version, server, flash, flashArrow }: { fla
               parentOptions={parentOptions}
             /></div>
           )}
-          {v.note && <RestoreNote v={v} />}
+          {v.note && <RestoreNote note={v.note} onDismiss={v.dismissNote} />}
           <IssueDescription key={descKey} issueId={issue.id} v={controls} flushRef={flushRef} confirmed={confirmed} edit={edit} actions={actions} canEdit={canEdit}>
             {v.previewId && detail && (
               <VersionPreview

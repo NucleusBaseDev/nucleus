@@ -5,11 +5,10 @@ import { newId } from '../../data/client'
 import { useIssues, useIssuesVersion, useOrgProjects } from '../../data/issuesHooks'
 import { requestHeadingFocus } from '../../ui/focus'
 import { ChevronDownIcon, ChevronRightIcon, PlusIcon } from '../../ui/icons'
-import { useKbContext } from '../kb/context'
-import { updateTreeUi, useTreeUi } from '../kb/treeUi'
+import { useCurrentPrefix } from '../../ui/currentProject'
+import { useKbContext } from '../../data/kbContext'
 import { NewProjectDialog } from './NewProjectDialog'
 import { ProjectTile } from './ProjectTile'
-import { useCurrentPrefix } from './route'
 import './issues.css'
 
 /**
@@ -18,14 +17,13 @@ import './issues.css'
  * (workspace admins, FR-15), then one row per project of this workspace with
  * its open count. The current project takes the nav active wash.
  */
-export function ProjectList() {
+export function ProjectList({ collapsed, onCollapse }: { collapsed: boolean; onCollapse: (collapsed: boolean) => void }) {
   const { orgId, org, ws } = useKbContext()
   const { projects: all } = useOrgProjects(orgId, org.workspaces)
   const projects = all.filter((p) => p.workspaceId === ws.id)
   const prefix = useCurrentPrefix()
   const issues = useIssues()
   useIssuesVersion()
-  const collapsed = useTreeUi(orgId).projectsCollapsed
   const [creating, setCreating] = useState(false)
   // The next project's id, so the dialog previews the color it will get.
   const [nextId, setNextId] = useState(newId)
@@ -39,7 +37,7 @@ export function ProjectList() {
           className="kb-head-toggle"
           aria-expanded={!collapsed}
           aria-label={`Projects — ${collapsed ? 'expand' : 'collapse'}`}
-          onClick={() => updateTreeUi(orgId, (s) => ({ projectsCollapsed: !s.projectsCollapsed }))}
+          onClick={() => onCollapse(!collapsed)}
         >
           {collapsed ? <ChevronRightIcon size={12} /> : <ChevronDownIcon size={12} />}
           <span>Projects</span>
@@ -48,7 +46,7 @@ export function ProjectList() {
           <span className="kb-head-actions">
             <button type="button" className="kb-add" aria-label="New project" title="New project" onClick={() => {
               // A new project must show up: open a collapsed section first.
-              if (collapsed) updateTreeUi(orgId, () => ({ projectsCollapsed: false }))
+              if (collapsed) onCollapse(false)
               setCreating(true)
             }} data-testid="new-project">
               <PlusIcon size={13} />

@@ -141,37 +141,6 @@
 
 /* ---- the screen --------------------------------------------------------------- */
 
-.activity-screen {
-  margin: 0 auto;
-  max-width: var(--spacing-readable-width-expanded);
-  padding: var(--spacing-6) var(--spacing-box-pad-x);
-}
-
-.activity-screen-head {
-  margin-bottom: var(--spacing-5);
-}
-
-.activity-title {
-  color: var(--ink-title);
-  font-family: var(--font-title);
-  font-size: var(--type-display-page-size);
-  font-weight: var(--type-display-page-weight);
-  letter-spacing: var(--type-display-page-tracking);
-  line-height: var(--type-display-page-line);
-  margin: 0;
-}
-
-.activity-title:focus {
-  outline: none;
-}
-
-.activity-sub {
-  color: var(--muted);
-  font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
-  margin: var(--spacing-1) 0 0;
-}
-
 /* ---- filters ------------------------------------------------------------------ */
 
 .activity-filters {
@@ -245,12 +214,6 @@
   color: var(--muted);
   font-size: var(--type-small-size);
   margin: var(--spacing-3) 2px;
-}
-
-.activity-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
 }
 
 .activity-row {
@@ -458,10 +421,6 @@ a.activity-chip:hover {
 }
 
 @media (width < 600px) {
-  .activity-screen {
-    padding: var(--spacing-4) var(--spacing-phone-margin);
-  }
-
   .activity-row {
     grid-template-areas: 'avatar text' 'avatar time' 'avatar actions';
     grid-template-columns: auto minmax(0, 1fr);

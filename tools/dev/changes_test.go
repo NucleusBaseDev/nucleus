@@ -81,7 +81,7 @@ func TestNarrowTasks(t *testing.T) {
 		t.Errorf("docs tasks = %v", docs)
 	}
 	dev := labels(narrowTasks(tasks, []string{"go", "docs"}))
-	if len(dev["lint"]) != 7 || !slices.Equal(dev["unit"], []string{"go test -json ./..."}) {
+	if len(dev["lint"]) != 8 || !slices.Equal(dev["unit"], []string{"go test -json ./..."}) {
 		t.Errorf("dev tool tasks = %v", dev)
 	}
 	for _, list := range dev {

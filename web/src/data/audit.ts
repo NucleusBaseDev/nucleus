@@ -1,23 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
+import type { AuditPage } from './api.gen'
 import { getJSON } from './client'
 
-export type AuditEvent = {
-  id: string
-  kind: string
-  at: string
-  actor?: string
-  actorKind: string
-  targetKind: string
-  targetId?: string
-  name?: string
-  username?: string
-  orgId?: string
-  role?: string
-  via?: string
-  setting?: string
-}
-
-type AuditPage = { events: AuditEvent[]; nextCursor?: string }
+export type { AuditEvent } from './api.gen'
 
 export function useAudit(rootId: string | undefined, cursor: string) {
   return useQuery({

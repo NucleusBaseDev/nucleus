@@ -12,10 +12,8 @@ vi.mock('../../data/kbHooks', async (orig) => ({
   useKb: () => ({ onEvent: () => () => {}, failedFor: () => undefined }),
   useKbVersion: () => 0,
 }))
-vi.mock('./context', () => ({
-  useKbContext: () => ({ orgId: 'org-tree-tip', ws: { id: 'ws', kbId: 'kb' } }),
-  useKbActions: () => ({}),
-}))
+vi.mock('../../data/kbContext', () => ({ useKbContext: () => ({ orgId: 'org-tree-tip', ws: { id: 'ws', kbId: 'kb' } }) }))
+vi.mock('./actions', () => ({ useKbActions: () => ({}) }))
 
 // jsdom lays nothing out: a name is "cut off" when longer than 20 characters.
 const WIDTH = 20

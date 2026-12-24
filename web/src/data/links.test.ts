@@ -76,6 +76,7 @@ describe('link helpers', () => {
       issueId: ISSUE,
       outgoing: [{ ...page('p1', 'Spec'), linkedAt: '2026-11-01T00:00:00Z', content: true, explicit: false }],
       incoming: [],
+      typed: [],
     }
     const both = withExplicit(base, page('p1', 'Spec'), 'l1', '2026-11-02T00:00:00Z')
     expect(both.outgoing).toEqual([{ ...base.outgoing[0], explicit: true, linkId: 'l1' }])
@@ -94,7 +95,7 @@ describe('links data layer', () => {
     const s = setup()
     await s.kb.start('u')
     const key = linksKeys.issueLinks(ORG, ISSUE)
-    s.qc.setQueryData<IssueLinksJSON>(key, { issueId: ISSUE, outgoing: [], incoming: [] })
+    s.qc.setQueryData<IssueLinksJSON>(key, { issueId: ISSUE, outgoing: [], incoming: [], typed: [] })
     s.links.linkIssuePage(ORG, ISSUE, page('p1', 'Squats'))
     expect(s.qc.getQueryData<IssueLinksJSON>(key)?.outgoing.map((p) => [p.name, p.explicit])).toEqual([['Squats', true]])
     await tick()
@@ -109,7 +110,7 @@ describe('links data layer', () => {
     const s = setup()
     await s.kb.start('u')
     const key = linksKeys.issueLinks(ORG, ISSUE)
-    s.qc.setQueryData<IssueLinksJSON>(key, { issueId: ISSUE, outgoing: [], incoming: [] })
+    s.qc.setQueryData<IssueLinksJSON>(key, { issueId: ISSUE, outgoing: [], incoming: [], typed: [] })
     s.links.linkIssuePage(ORG, ISSUE, page('p1', 'Squats'))
     await tick()
     s.calls[0].reject(new ApiError(404, 'not_found', 'page not found'))
@@ -125,7 +126,7 @@ describe('links data layer', () => {
     await s.kb.start('u')
     const key = linksKeys.issueLinks(ORG, ISSUE)
     const linked = { ...page('p1', 'Squats'), linkedAt: '2026-11-01T00:00:00Z', content: false, explicit: true, linkId: 'l1' }
-    s.qc.setQueryData<IssueLinksJSON>(key, { issueId: ISSUE, outgoing: [linked], incoming: [] })
+    s.qc.setQueryData<IssueLinksJSON>(key, { issueId: ISSUE, outgoing: [linked], incoming: [], typed: [] })
     s.links.unlinkIssuePage(ORG, ISSUE, 'p1')
     expect(s.qc.getQueryData<IssueLinksJSON>(key)?.outgoing).toEqual([])
     await tick()
@@ -170,7 +171,7 @@ describe('links data layer', () => {
     await s.kb.start('u')
     const mine = linksKeys.issueLinks(ORG, ISSUE)
     const page9 = linksKeys.backlinks(ORG, 'p9')
-    s.qc.setQueryData<IssueLinksJSON>(mine, { issueId: ISSUE, outgoing: [], incoming: [] })
+    s.qc.setQueryData<IssueLinksJSON>(mine, { issueId: ISSUE, outgoing: [], incoming: [], typed: [] })
     s.qc.setQueryData(page9, { pageId: 'p9', issues: [], pages: [], linksOut: [] })
     s.kb.issues.updateDescription(ORG, ISSUE, { schemaVersion: 1, content: [] })
     await tick()

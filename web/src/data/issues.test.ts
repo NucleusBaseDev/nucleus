@@ -39,6 +39,9 @@ const project: ProjectRow = {
   types: [{ id: 'ty-task', projectId: P, name: 'Task', rank: 'a0' }],
 }
 
+/** What a list and the issue view send besides the issues. */
+const listed = { project, statuses, types: project.types!, labels: [], members: [], attributes: [] }
+
 const issueJSON = (id: string, n: number, title: string, statusId = 'st-todo'): IssueJSON => ({
   id,
   projectId: P,
@@ -51,6 +54,8 @@ const issueJSON = (id: string, n: number, title: string, statusId = 'st-todo'): 
   assigneeId: '',
   labelIds: [],
   dueDate: '',
+  parentId: '',
+  custom: {},
   revision: 1,
   contentRevision: 1,
   createdBy: 'u',
@@ -84,7 +89,7 @@ describe('issues data layer', () => {
     s.qc.setQueryData<IdList>(issuesKeys.issueList(ORG, P), { ids: ['i2', 'i1'], loaded: true, pagesLoaded: 2 })
     s.issues.setStatus(ORG, 'i2', 'st-done')
     const get = vi.spyOn(client, 'getIssues')
-      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [first], nextCursor: 'next' })
+      .mockResolvedValueOnce({ ...listed, issues: [first], nextCursor: 'next' })
       .mockRejectedValue(new ApiError(400, 'validation', 'failed'))
     try {
       await expect(s.qc.fetchQuery({ ...s.issues.issueListQuery(ORG, P), staleTime: 0 })).rejects.toThrow()
@@ -97,9 +102,9 @@ describe('issues data layer', () => {
     await s.kb.start('u')
     s.qc.removeQueries({ queryKey: issuesKeys.issueList(ORG, P) })
     const get = vi.spyOn(client, 'getIssues')
-      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'next' })
+      .mockResolvedValueOnce({ ...listed, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'next' })
       .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i1', 1, 'First')] })
+      .mockResolvedValueOnce({ ...listed, issues: [issueJSON('i1', 1, 'First')] })
     try {
       await s.qc.fetchQuery(s.issues.issueListQuery(ORG, P))
       expect(ids(s)).toEqual(['i2'])
@@ -130,7 +135,7 @@ describe('issues data layer', () => {
       await tick()
       s.calls[0].resolve(issueJSON(id, 3, 'New while loading'))
       await tick()
-      finish({ project, statuses, types: project.types!, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'next' })
+      finish({ ...listed, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'next' })
       await loading
       expect(ids(s)).toEqual([id, 'i2'])
       expect(row(s, id)?.key).toBe('BLD-3')
@@ -145,10 +150,10 @@ describe('issues data layer', () => {
     await s.kb.start('u')
     s.qc.removeQueries({ queryKey: issuesKeys.issueList(ORG, P) })
     const get = vi.spyOn(client, 'getIssues')
-      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i3', 3, 'Removed'), issueJSON('i2', 2, 'Second')], nextCursor: 'next' })
-      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i1', 1, 'First')] })
-      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'next2' })
-      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [{ ...issueJSON('i1', 1, 'First', 'st-done'), revision: 2 }] })
+      .mockResolvedValueOnce({ ...listed, issues: [issueJSON('i3', 3, 'Removed'), issueJSON('i2', 2, 'Second')], nextCursor: 'next' })
+      .mockResolvedValueOnce({ ...listed, issues: [issueJSON('i1', 1, 'First')] })
+      .mockResolvedValueOnce({ ...listed, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'next2' })
+      .mockResolvedValueOnce({ ...listed, issues: [{ ...issueJSON('i1', 1, 'First', 'st-done'), revision: 2 }] })
     try {
       await s.qc.fetchQuery(s.issues.issueListQuery(ORG, P))
       await s.issues.loadMore(ORG, P)
@@ -170,10 +175,10 @@ describe('issues data layer', () => {
     s.qc.removeQueries({ queryKey: issuesKeys.issueList(ORG, P) })
     let finish!: (value: Awaited<ReturnType<typeof client.getIssues>>) => void
     const get = vi.spyOn(client, 'getIssues')
-      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'next' })
+      .mockResolvedValueOnce({ ...listed, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'next' })
       .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
-      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'next' })
-      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i1', 1, 'First')] })
+      .mockResolvedValueOnce({ ...listed, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'next' })
+      .mockResolvedValueOnce({ ...listed, issues: [issueJSON('i1', 1, 'First')] })
     try {
       await s.qc.fetchQuery(s.issues.issueListQuery(ORG, P))
       const more = s.issues.loadMore(ORG, P)
@@ -181,7 +186,7 @@ describe('issues data layer', () => {
       const refresh = s.qc.fetchQuery({ ...s.issues.issueListQuery(ORG, P), staleTime: 0 })
       await tick()
       expect(get).toHaveBeenCalledTimes(2)
-      finish({ project, statuses, types: project.types!, issues: [issueJSON('i1', 1, 'First')] })
+      finish({ ...listed, issues: [issueJSON('i1', 1, 'First')] })
       await Promise.all([more, refresh])
       expect(ids(s)).toEqual(['i2', 'i1'])
       expect(s.qc.getQueryData<IdList>(issuesKeys.issueList(ORG, P))?.loadingMore).toBeFalsy()
@@ -196,11 +201,11 @@ describe('issues data layer', () => {
     await s.kb.start('u')
     s.qc.removeQueries({ queryKey: issuesKeys.issueList(ORG, P) })
     const get = vi.spyOn(client, 'getIssues')
-      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i3', 3, 'Third')], nextCursor: 'a' })
-      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'b' })
-      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i4', 4, 'Fourth')], nextCursor: 'new-a' })
-      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i3', 3, 'Third')], nextCursor: 'new-b' })
-      .mockResolvedValueOnce({ project, statuses, types: project.types!, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'new-c' })
+      .mockResolvedValueOnce({ ...listed, issues: [issueJSON('i3', 3, 'Third')], nextCursor: 'a' })
+      .mockResolvedValueOnce({ ...listed, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'b' })
+      .mockResolvedValueOnce({ ...listed, issues: [issueJSON('i4', 4, 'Fourth')], nextCursor: 'new-a' })
+      .mockResolvedValueOnce({ ...listed, issues: [issueJSON('i3', 3, 'Third')], nextCursor: 'new-b' })
+      .mockResolvedValueOnce({ ...listed, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'new-c' })
     try {
       await s.qc.fetchQuery(s.issues.issueListQuery(ORG, P))
       await s.issues.loadMore(ORG, P)
@@ -512,9 +517,9 @@ describe('issues data layer', () => {
     let description = d('first')
     const fetched = vi.spyOn(client, 'getIssueByKey').mockImplementation(async () => ({
       issue: { ...issueJSON(id, 9, 'Shared'), contentRevision, description },
-      project,
-      statuses,
-      types: project.types!,
+      ...listed,
+      parent: null,
+      subIssues: [],
     }))
     const read = () => s.qc.fetchQuery({ ...s.issues.issueByKeyQuery(ORG, 'BLD-9'), staleTime: 0 })
     await read()

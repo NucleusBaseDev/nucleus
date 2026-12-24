@@ -1,6 +1,6 @@
 import { DropdownMenu } from 'radix-ui'
 import type { ComponentPropsWithoutRef, ReactNode } from 'react'
-import { CheckIcon } from '../../ui/icons'
+import { CheckIcon } from './icons'
 
 /** One choice of a picker: its value, words and icon. */
 export type PickerOption = { value: string; name: string; icon?: ReactNode }

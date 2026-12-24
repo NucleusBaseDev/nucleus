@@ -7,8 +7,8 @@ import { relativeTime } from '../../data/history'
 import { useOrgProjects } from '../../data/issuesHooks'
 import { useKbTree } from '../../data/kbHooks'
 import { CloseIcon, FilterIcon, FolderIcon, IssueIcon, PageIcon, RevertIcon, SparkIcon, TrackIcon } from '../../ui/icons'
-import { PickerMenu, type PickerOption } from '../issues/PickerMenu'
-import { useKbContext } from '../kb/context'
+import { PickerMenu, type PickerOption } from '../../ui/PickerMenu'
+import { useKbContext } from '../../data/kbContext'
 import './activity.css'
 
 /** The filters as chosen: the time range is kept as its name, so the since moves with the clock. */

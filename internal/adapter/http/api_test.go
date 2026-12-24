@@ -139,6 +139,7 @@ func (c *client) do(method, path string, body any, hdr map[string]string) *httpt
 			c.cookies[ck.Name] = ck
 		}
 	}
+	checkAPIType(c.s.t, req, rec)
 	return rec
 }
 

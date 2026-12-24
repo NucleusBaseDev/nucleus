@@ -34,7 +34,7 @@ vi.mock('../../data/issuesHooks', () => ({
 }))
 vi.mock('../../data/preferences', () => ({ useSingleKeysOn: () => true }))
 vi.mock('../../data/queries', () => ({ useSession: () => ({ data: undefined }) }))
-vi.mock('../kb/context', () => ({ useKbContext: () => ({ orgId: 'org' }) }))
+vi.mock('../../data/kbContext', () => ({ useKbContext: () => ({ orgId: 'org' }) }))
 vi.mock('../../ui/topBar', () => ({ useTopBar: () => undefined }))
 vi.mock('../../ui/useIsPhone', () => ({ useIsPhone: () => false }))
 vi.mock('../../ui/usePanelShown', () => ({ usePanelShown: () => [true, vi.fn()] }))

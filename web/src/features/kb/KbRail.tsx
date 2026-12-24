@@ -4,7 +4,6 @@ import { DropdownMenu, Slot } from 'radix-ui'
 import { useEffect, useRef, useState } from 'react'
 import { atLeast, roleFor, useAccess, useCan } from '../../data/access'
 import { useOrgProjects } from '../../data/issuesHooks'
-import { useCurrentPrefix } from '../issues/route'
 import { useKb, useKbTree, useKbVersion } from '../../data/kbHooks'
 import { signOut, useSession } from '../../data/queries'
 import { useActiveTokenCount } from '../../data/tokens'
@@ -14,12 +13,14 @@ import { ActivityIcon, AuditIcon, ChevronDownIcon, ChevronRightIcon, GearIcon, K
 import { Lockup } from '../../ui/Logo'
 import { SteadyMenuContent } from '../../ui/SteadyMenu'
 import { AccountSheet, AppearanceMenu, RailThemeButton } from '../../ui/AccountAppearance'
-import { ActivityNav } from '../activity/ActivityNav'
-import { openPalette } from '../palette/state'
-import { SearchNav } from '../search/SearchNav'
-import { ProjectList } from '../issues/ProjectList'
-import { useTodayCount } from '../today/todayData'
-import { useKbActions, useKbContext } from './context'
+import { useCurrentPrefix } from '../../ui/currentProject'
+import { ActivityNav } from '../activity'
+import { openPalette } from '../palette'
+import { SearchNav } from '../search'
+import { ProjectList } from '../issues'
+import { useTodayCount } from '../today'
+import { useKbContext } from '../../data/kbContext'
+import { useKbActions } from './actions'
 import { KbTree } from './KbTree'
 import { PurposeDialog } from './PurposeDialog'
 import { TemplatePicker } from './TemplatePicker'
@@ -105,7 +106,7 @@ export function KbRail() {
 
       {/* Projects and Knowledge scroll together, the rest of the rail stays put (FEN-176). */}
       <div className="rail-scroll">
-      <ProjectList />
+      <ProjectList collapsed={ui.projectsCollapsed} onCollapse={(collapsed) => updateTreeUi(orgId, () => ({ projectsCollapsed: collapsed }))} />
 
       {canRead && <section className="kb-section" aria-label="Knowledge">
         <div className="kb-head">

@@ -3,7 +3,8 @@ import { useOrgs } from '../../data/queries'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { ThemeBinding } from '../../ui/ThemeBinding'
 import { Shell } from '../../ui/Shell'
-import { KbLayout } from '../kb/KbLayout'
+import { KbLayout } from '../kb'
+import { Palette } from '../palette'
 
 /**
  * A personal settings screen: inside the app frame with the rail of the
@@ -15,7 +16,7 @@ export function SettingsFrame({ orgId, children, levelSettings }: { orgId?: stri
   if (orgs.isPending) return <BrandedLoader />
   const org = orgs.data?.find((o) => o.id === orgId) ?? orgs.data?.[0]
   const theme = !levelSettings && <ThemeBinding at={orgId && org?.id === orgId ? { orgId } : undefined} />
-  if (!org) return <Shell>{theme}{children}</Shell>
+  if (!org) return <Shell palette={<Palette />}>{theme}{children}</Shell>
   return (
     <KbLayout orgId={org.id} standalone>
       {theme}

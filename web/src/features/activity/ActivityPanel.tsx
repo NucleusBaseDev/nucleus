@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { Dialog } from 'radix-ui'
 import { CloseIcon } from '../../ui/icons'
 import { useIsPhone } from '../../ui/useIsPhone'
-import { useKbContext } from '../kb/context'
+import { useKbContext } from '../../data/kbContext'
 import { ActivityFeed } from './ActivityFeed'
 import { useActivityPanel } from './panelState'
 

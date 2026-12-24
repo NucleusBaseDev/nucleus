@@ -5,7 +5,7 @@ import { createQueryClient } from '../../data/queries'
 import { WorkspaceTrashScreen } from './WorkspaceTrashScreen'
 
 vi.mock('@tanstack/react-router', () => ({ useParams: () => ({ wsId: 'w' }) }))
-vi.mock('../kb/context', () => ({ useKbContext: () => ({ orgId: 'o', ws: { id: 'w', name: 'Design' } }) }))
+vi.mock('../../data/kbContext', () => ({ useKbContext: () => ({ orgId: 'o', ws: { id: 'w', name: 'Design' } }) }))
 
 afterEach(() => {
   cleanup()

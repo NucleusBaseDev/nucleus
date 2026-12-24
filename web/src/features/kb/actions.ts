@@ -1,21 +1,9 @@
 import { useNavigate } from '@tanstack/react-router'
-import { createContext, useContext } from 'react'
-import type { OrgDetail, Workspace } from '../../data/client'
+import { useKbContext } from '../../data/kbContext'
 import { useKb } from '../../data/kbHooks'
 import type { TemplateEntry, TreeModel } from '../../data/kbHooks'
 import { announce } from '../../ui/announce'
 import { expand, requestTitleFocus, uniqueName, updateTreeUi } from './treeUi'
-
-/** The organization and workspace the KB screens show. */
-export type KbCtx = { orgId: string; org: OrgDetail; ws: Workspace; todayAll?: boolean; setTodayAll?: (all: boolean) => void }
-
-export const KbContext = createContext<KbCtx | null>(null)
-
-export function useKbContext(): KbCtx {
-  const c = useContext(KbContext)
-  if (!c) throw new Error('KB screens render inside KbLayout')
-  return c
-}
 
 /** Create, move and name actions shared by the rail, the tree and the empty state. */
 export function useKbActions(model: TreeModel | undefined) {

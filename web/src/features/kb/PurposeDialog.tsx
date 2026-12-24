@@ -3,7 +3,6 @@ import { useId, useRef, useState, type FormEvent } from 'react'
 import { MAX_PURPOSE, purposeProblem } from '../../data/kb'
 import { announce } from '../../ui/announce'
 import { CloseIcon } from '../../ui/icons'
-import '../issues/issues.css'
 
 /**
  * "Set purpose…" (FR-35): one short line saying what a folder holds, which

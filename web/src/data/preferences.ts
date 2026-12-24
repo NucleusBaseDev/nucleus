@@ -1,12 +1,10 @@
 import { createContext } from 'react'
 import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { Appearance, SingleKeyShortcuts } from './api.gen'
 import { command, getJSON } from './client'
-import type { ThemeChoice } from '../ui/theme'
 import { announce } from '../ui/announce'
 import { sessionQuery, useSession } from './queries'
 
-/** The personal single-key shortcut switch (FR-55, WCAG 2.1.4): on unless the user turned it off. */
-export type SingleKeyShortcuts = { enabled: boolean }
 export const singleKeyShortcutsKey = (userId: string) => ['single-key-shortcuts', userId] as const
 export function useSingleKeyShortcuts(userId?: string) {
   return useQuery({
@@ -60,7 +58,6 @@ export function useUpdateSingleKeyShortcuts(userId?: string) {
 
 // Suppress contextual visuals while the signed-in preference loads, too.
 export const SafeModeContext = createContext({ enabled: false, suppress: false, toggle: () => {} })
-export type Appearance = { appearance: ThemeChoice; safeMode: boolean }
 export const appearanceKey = (userId: string) => ['appearance', userId] as const
 
 export function useAppearance(userId?: string) {

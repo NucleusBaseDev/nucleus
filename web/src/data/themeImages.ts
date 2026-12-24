@@ -1,3 +1,4 @@
+import type { ThemeAssetJSON } from './api.gen'
 import { ApiError, postRaw } from './client'
 import { settingsPath, type SettingsAt } from './settings'
 
@@ -30,7 +31,7 @@ export async function uploadThemeImage(at: SettingsAt, file: File, kind: keyof t
       if (blob?.type !== 'image/webp' && blob?.type !== 'image/png') {
         throw new ImageError('Couldn’t prepare this image. Try a smaller file.')
       }
-      if (blob.size <= maxBytes) return (await postRaw<{ id: string }>(path, blob, blob.type)).id
+      if (blob.size <= maxBytes) return (await postRaw<ThemeAssetJSON>(path, blob, blob.type)).id
       // Browsers that cannot encode WebP return lossless PNG. Quality
       // retries would return the same bytes for that format.
       if (blob.type === 'image/png') break

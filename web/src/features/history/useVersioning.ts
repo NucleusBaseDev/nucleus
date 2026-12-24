@@ -3,6 +3,7 @@ import { ApiError, type VersionItemKind } from '../../data/client'
 import { skippedCopy } from '../../data/history'
 import { useHistory } from '../../data/historyHooks'
 import { announce } from '../../ui/announce'
+import type { RestoreOutcome } from '../../ui/RestoreNote'
 
 /** How long "Version {n} saved" stays in the Save status. */
 export const SAVED_MS = 4000
@@ -18,9 +19,6 @@ export function inSidePanel(v: Versioning, shown: boolean, show: () => void): Ve
   }
   return { ...v, open: false, toggle: open, setOpen: (next) => (next === true ? open() : v.setOpen(next)) }
 }
-
-/** A restore's outcome, or why it failed (with Try again when it may work). */
-export type RestoreNote = { text: string; retry?: () => void }
 
 export const EXPIRED_COPY = 'This version is no longer available. Older versions are removed after the retention period.'
 
@@ -49,7 +47,7 @@ export function useVersioning(opts: {
   const [saved, setSaved] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const [previewId, setPreviewId] = useState<string | null>(null)
-  const [note, setNote] = useState<RestoreNote | null>(null)
+  const [note, setNote] = useState<RestoreOutcome | null>(null)
   const [restoring, setRestoring] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const latest = useRef(opts)
@@ -99,7 +97,7 @@ export function useVersioning(opts: {
 
   const restore = useCallback(
     async function run(versionId: string, number: number): Promise<void> {
-      const say = (n: RestoreNote, politeness: 'polite' | 'assertive') => {
+      const say = (n: RestoreOutcome, politeness: 'polite' | 'assertive') => {
         if (!current(itemId)) return
         setNote(n)
         announce(n.text, politeness)

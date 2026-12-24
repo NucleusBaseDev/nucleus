@@ -536,10 +536,6 @@
   white-space: nowrap;
 }
 
-.purpose-dialog {
-  width: 400px;
-}
-
 .purpose-form {
   display: flex;
   flex-direction: column;
@@ -604,18 +600,6 @@
 .tree-error,
 .tree-failed {
   color: var(--danger);
-}
-
-.tree-note-btn {
-  background: none;
-  border: 0;
-  border-radius: 6px;
-  color: var(--accent-text);
-  cursor: pointer;
-  font: inherit;
-  font-weight: 650;
-  min-height: 28px;
-  padding: 0 4px;
 }
 
 /* Drop line between slots (DESIGN Board & list → Drag), accent with a ringed dot. */
@@ -762,8 +746,7 @@
   color: var(--muted);
 }
 
-
-/* ---- menus and dialogs (DESIGN Elevation: Menu) ------------------------------ */
+/* ---- menus (DESIGN Elevation: Menu); dialogs are in ui/shared.css ------------- */
 .menu {
   background: var(--menu);
   border-radius: var(--rounded-menu);
@@ -831,38 +814,6 @@
   text-transform: none;
 }
 
-.dialog {
-  background: var(--menu);
-  border-radius: var(--rounded-panel);
-  box-shadow: var(--shadow-menu);
-  left: 50%;
-  max-height: min(560px, 86vh);
-  max-width: calc(100vw - 32px);
-  overflow: auto;
-  padding: var(--spacing-4);
-  position: fixed;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 360px;
-  z-index: 51;
-}
-
-.dialog-head {
-  align-items: center;
-  display: flex;
-  gap: var(--spacing-3);
-  justify-content: space-between;
-  margin-bottom: var(--spacing-3);
-}
-
-.dialog-title {
-  color: var(--ink);
-  font-size: var(--type-ui-strong-size);
-  font-weight: var(--type-ui-strong-weight);
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
 .move-list {
   display: flex;
   flex-direction: column;
@@ -919,7 +870,6 @@
   max-width: var(--spacing-readable-width);
   min-height: 100%;
 }
-
 
 /*
  * components.ai-banner (mockups/key-kb-editor.html §1-2): an AI-tagged page, in
@@ -1123,11 +1073,6 @@
   padding: 0 12px;
 }
 
-.btn-ghost.btn-small {
-  min-height: 32px;
-  padding: 0 12px;
-}
-
 .kb-state {
   color: var(--muted);
   margin: 72px auto 0;
@@ -1154,8 +1099,7 @@
     background: Highlight;
   }
 
-  .menu,
-  .dialog {
+  .menu {
     border: 1px solid CanvasText;
   }
 }
