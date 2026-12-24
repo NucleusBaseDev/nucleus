@@ -274,6 +274,8 @@ Arrows are the only allowed import directions; an architecture test fails the bu
     - Pending content writes to one item are coalesced into the newest tree. Each one's base is taken at send time from this tab's last acknowledged `content_revision`.
     - Commands persist in IndexedDB until acknowledged. Network and 5xx failures retry with the same `command_id`. Other rejections roll back, except a rejected create, which stays as a failed row offering Retry or Discard.
     - A replayed command found stale at startup becomes `KeepAsVersion`.
+    - `CommandQueue` (`web/src/data/queue.ts`) alone owns the queued commands and their order. The modules it uses own no command: `queueStorage` (stored copies, backups, deletions, storage errors), `queueAdoption` (commands of closed tabs), `queueRecovery` (exports), `queueEntries` (making and ordering), `queueRetry` (error classes, backoff) and `tabLocks`. Files in `web/src/data` import each other without cycles.
+    - `KbData` (`kb.ts`) and `IssuesData` (`issues.ts`), one of each per query client, are what the screens use. Behind each, one module owns the unsaved text (`pageDrafts`, `issueDrafts`): the acknowledged revisions, newer reads waiting to be taken, and stale and kept copies. The others change cached rows (`kbTree`, `issueCache`), read (`pageRead`, `issueRead`, `issueLists`), or hold the queue's handlers for creates and field changes (`kbCreates`, `kbFields`, `issueCreates`, `issueFields`).
   - **Events:**
     - Coalesce within ~150 ms, then refetch changed rows in one `GET /api/v1/rows`.
     - A row that comes back `not_found` is removed everywhere.

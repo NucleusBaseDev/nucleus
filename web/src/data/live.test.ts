@@ -27,7 +27,7 @@ describe('live invalidations', () => {
     expect(invalidated()).toEqual([true, true, false, true])
   })
 
-  // FEN-210: each workspace change read a gone version again, and the read
+  // Each workspace change used to read a gone version again, and the read
   // (retried after a second) cleared the notice that it is gone.
   it('asks once for a version that is gone, and not again when others change things', async () => {
     const qc = createQueryClient()

@@ -14,7 +14,7 @@ function affected(key: QueryKey, data: unknown, orgId: string, change: LiveChang
   const [area, org, view, id] = key
   const { kind, workspaceId, fields = [] } = change
   // A version never changes. Reading a gone one again would clear its notice
-  // each time anyone changes a workspace (FEN-210). Access can change.
+  // each time anyone changes a workspace. Access can change.
   if (area === 'history' && key[4] === 'version' && kind !== 'access_changed' && kind !== 'resync') return false
   if (kind === 'initial_sync') {
     return org === orgId && (area === 'kb' && view === 'pageContent' || area === 'issues' && view === 'issueKey')

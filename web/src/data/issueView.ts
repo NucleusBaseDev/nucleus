@@ -4,7 +4,7 @@
 // creates and changes made here land in the right place at once.
 
 import { PRIORITY_NAME, type IssueListParams, type IssueTypeJSON, type LabelJSON, type Priority, type ProjectMemberJSON, type StatusCategory, type StatusJSON } from './client'
-import type { IssueRow, ProjectRow } from './issues'
+import type { IssueRow, ProjectRow } from './issueRows'
 
 /** The status categories in display order. */
 export const CATEGORY_ORDER: StatusCategory[] = ['backlog', 'unstarted', 'started', 'done']

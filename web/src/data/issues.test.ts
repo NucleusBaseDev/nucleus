@@ -413,7 +413,7 @@ describe('issues data layer', () => {
     expect(todo.issues.map((i) => i.key)).toEqual(['BLD-2', 'BLD-1'])
   })
 
-  it('sends a project\'s new issues one at a time, in the order they were added (FEN-202)', async () => {
+  it('sends a project\'s new issues one at a time, in the order they were added', async () => {
     const s = setup()
     await s.kb.start('u')
     const titles = () => s.calls.map((c) => c.payload.title)
@@ -435,7 +435,7 @@ describe('issues data layer', () => {
     expect(row(s, c)?.key).toBe('BLD-2')
   })
 
-  it('sends new issues past a sub-issue that waits on its parent\'s failed change (FEN-202)', async () => {
+  it('sends new issues past a sub-issue that waits on its parent\'s failed change', async () => {
     const s = setup()
     await s.kb.start('u')
     s.qc.setQueryData(issuesKeys.issueRow(ORG, 'i1'), issueJSON('i1', 1, 'Parent'))
