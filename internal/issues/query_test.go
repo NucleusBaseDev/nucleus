@@ -154,7 +154,7 @@ func TestListSortPages(t *testing.T) {
 	// A cursor continues only the order it came from.
 	l := e.query(p.ID, issues.ListQuery{Sort: "title"}, "", 2)
 	_, _, err := e.r.Issues(context.Background(), root, e.org, p.ID, issues.ListQuery{}, l.NextCursor, 2)
-	reason(t, err, pipeline.CodeValidation, "cursor")
+	_ = reason(t, err, pipeline.CodeValidation, "cursor")
 }
 
 func TestListGroupCounts(t *testing.T) {

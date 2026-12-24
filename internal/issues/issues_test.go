@@ -224,12 +224,12 @@ func TestCreateProjectReplayMakesTheSameIDs(t *testing.T) {
 	renamed := payload()
 	renamed["name"] = "Rebuild"
 	_, err = e.dispatch(issues.CmdCreateProject, renamed)
-	reason(t, err, pipeline.CodeConflict, "id_taken")
+	_ = reason(t, err, pipeline.CodeConflict, "id_taken")
 	// The id with another prefix: refused, the prefix never changes.
 	other := payload()
 	other["keyPrefix"] = "BLX"
 	_, err = e.dispatch(issues.CmdCreateProject, other)
-	reason(t, err, pipeline.CodeConflict, "id_taken")
+	_ = reason(t, err, pipeline.CodeConflict, "id_taken")
 	if got := e.byKeyPrefix(pid); got != "BLD" {
 		t.Fatalf("prefix = %s", got)
 	}
@@ -244,14 +244,14 @@ func TestPrefixRules(t *testing.T) {
 	e := newEnv(t)
 	for _, bad := range []string{"", "B", "bld", "Bld", "1BL", "B-LD", "ABCDEFGHIJK", "BLD ", "BLÐ"} {
 		_, err := e.dispatch(issues.CmdCreateProject, map[string]any{"projectId": id(), "workspaceId": e.ws, "name": "X", "keyPrefix": bad})
-		reason(t, err, pipeline.CodeValidation, "prefix_invalid")
+		_ = reason(t, err, pipeline.CodeValidation, "prefix_invalid")
 	}
 	for _, good := range []string{"AB", "B2", "ABCDEFGHIJ", "X9Y8"} {
 		e.project("P "+good, good)
 	}
 	e.project("Build", "BLD")
 	_, err := e.dispatch(issues.CmdCreateProject, map[string]any{"projectId": id(), "workspaceId": e.ws, "name": "Again", "keyPrefix": "BLD"})
-	reason(t, err, pipeline.CodeConflict, "prefix_taken")
+	_ = reason(t, err, pipeline.CodeConflict, "prefix_taken")
 
 	// Another org may use the same prefix.
 	other, ws := e.newOrg("Other")
@@ -260,10 +260,10 @@ func TestPrefixRules(t *testing.T) {
 	}
 	// Names: trimmed, not empty.
 	_, err = e.dispatch(issues.CmdCreateProject, map[string]any{"projectId": id(), "workspaceId": e.ws, "name": "  ", "keyPrefix": "EMP"})
-	reason(t, err, pipeline.CodeValidation, "name_empty")
+	_ = reason(t, err, pipeline.CodeValidation, "name_empty")
 	// An unknown workspace.
 	_, err = e.dispatch(issues.CmdCreateProject, map[string]any{"projectId": id(), "workspaceId": id(), "name": "X", "keyPrefix": "UNK"})
-	code(t, err, pipeline.CodeNotFound)
+	_ = code(t, err, pipeline.CodeNotFound)
 }
 
 func TestKeyParsing(t *testing.T) {
@@ -309,7 +309,7 @@ func TestTitleRules(t *testing.T) {
 	p := e.project("Build", "BLD")
 	for title, want := range map[string]string{"": "title_empty", " \t ": "title_empty", strings.Repeat("x", 51): "title_long", "a\x00b": "title_control"} {
 		_, err := e.dispatch(issues.CmdCreateIssue, map[string]any{"issueId": id(), "projectId": p.ID, "title": title})
-		reason(t, err, pipeline.CodeValidation, want)
+		_ = reason(t, err, pipeline.CodeValidation, want)
 	}
 	e.issue(p.ID, strings.Repeat("é", 50))
 	// Refused creates took no number.
@@ -350,11 +350,11 @@ func TestReplayCreateKeepsTheKey(t *testing.T) {
 	other := payload()
 	other["title"] = "different"
 	_, err = e.dispatchAs(cmdID, issues.CmdCreateIssue, other, root)
-	code(t, err, pipeline.CodeValidation)
+	_ = code(t, err, pipeline.CodeValidation)
 	// The issue id in another project: refused.
 	q := e.project("Other", "OTH")
 	_, err = e.dispatch(issues.CmdCreateIssue, map[string]any{"issueId": issueID, "projectId": q.ID, "title": "x"})
-	reason(t, err, pipeline.CodeConflict, "id_taken")
+	_ = reason(t, err, pipeline.CodeConflict, "id_taken")
 	if n := e.issue(q.ID, "first"); n.Key != "OTH-1" {
 		t.Fatalf("other project key = %s", n.Key)
 	}
@@ -452,9 +452,9 @@ func TestSetStatus(t *testing.T) {
 		}
 	}
 	_, err := e.dispatch(issues.CmdCreateIssue, map[string]any{"issueId": id(), "projectId": p.ID, "title": "x", "statusId": q.Statuses[0].ID})
-	reason(t, err, pipeline.CodeValidation, "status")
+	_ = reason(t, err, pipeline.CodeValidation, "status")
 	_, err = e.dispatch(issues.CmdSetStatus, map[string]any{"issueId": id(), "statusId": done.ID})
-	code(t, err, pipeline.CodeNotFound)
+	_ = code(t, err, pipeline.CodeNotFound)
 }
 
 func TestSetType(t *testing.T) {
@@ -489,10 +489,10 @@ func TestSetType(t *testing.T) {
 	for _, bad := range []map[string]any{{"typeId": p.Types[0].ID, "type": "Bug"}, {}} {
 		bad["issueId"] = i.ID
 		_, err := e.dispatch(issues.CmdSetType, bad)
-		reason(t, err, pipeline.CodeValidation, "type")
+		_ = reason(t, err, pipeline.CodeValidation, "type")
 	}
 	_, err := e.dispatch(issues.CmdSetType, map[string]any{"issueId": id(), "typeId": p.Types[0].ID})
-	code(t, err, pipeline.CodeNotFound)
+	_ = code(t, err, pipeline.CodeNotFound)
 	if v := e.byKey("BLD-1"); v.Issue.TypeID != p.Types[2].ID {
 		t.Fatalf("stored type = %s", v.Issue.TypeID)
 	}
@@ -525,7 +525,7 @@ func TestPriority(t *testing.T) {
 		t.Fatalf("create = %+v", c)
 	}
 	_, err := e.dispatch(issues.CmdCreateIssue, map[string]any{"issueId": id(), "projectId": p.ID, "title": "x", "priority": "soon"})
-	reason(t, err, pipeline.CodeValidation, "priority")
+	_ = reason(t, err, pipeline.CodeValidation, "priority")
 	raw := e.must(issues.CmdCreateIssues, map[string]any{"projectId": p.ID, "issues": []map[string]any{
 		{"title": "Low one", "priority": "low"}, {"title": "Plain"}}})
 	var res issues.IssuesCreated
@@ -536,7 +536,7 @@ func TestPriority(t *testing.T) {
 		t.Fatalf("bulk = %+v", res.Issues)
 	}
 	_, err = e.dispatch(issues.CmdCreateIssues, map[string]any{"projectId": p.ID, "issues": []map[string]any{{"title": "Bad", "priority": "soon"}}})
-	code(t, err, pipeline.CodeValidation)
+	_ = code(t, err, pipeline.CodeValidation)
 	if l := e.list(p.ID); l.Issues[len(l.Issues)-1].Priority != issues.PriorityHigh {
 		t.Fatalf("listed = %+v", l.Issues)
 	}
@@ -561,7 +561,7 @@ func TestSetTitleLastWriteWins(t *testing.T) {
 		t.Fatalf("title = %+v", got)
 	}
 	_, err := e.dispatch(issues.CmdSetTitle, map[string]any{"issueId": i.ID, "title": ""})
-	reason(t, err, pipeline.CodeValidation, "title_empty")
+	_ = reason(t, err, pipeline.CodeValidation, "title_empty")
 	if v := e.byKey("BLD-1"); v.Issue.Title != "Second" {
 		t.Fatalf("stored title = %q", v.Issue.Title)
 	}
@@ -595,12 +595,12 @@ func TestDescriptionContentRules(t *testing.T) {
 	}
 	// A tree over the size cap.
 	_, err = e.dispatch(issues.CmdUpdateDescription, map[string]any{"issueId": i.ID, "baseContentRevision": 2, "content": docOf(strings.Repeat("x", shared.MaxContentBytes))})
-	code(t, err, pipeline.CodeTooLarge)
+	_ = code(t, err, pipeline.CodeTooLarge)
 	// Invalid trees and a missing one.
 	_, err = e.dispatch(issues.CmdUpdateDescription, map[string]any{"issueId": i.ID, "baseContentRevision": 2, "content": map[string]any{"schemaVersion": 1, "content": []any{map[string]any{"type": "nope"}}}})
-	reason(t, err, pipeline.CodeValidation, "content")
+	_ = reason(t, err, pipeline.CodeValidation, "content")
 	_, err = e.dispatch(issues.CmdUpdateDescription, map[string]any{"issueId": i.ID, "baseContentRevision": 2})
-	reason(t, err, pipeline.CodeValidation, "content")
+	_ = reason(t, err, pipeline.CodeValidation, "content")
 	v := e.byKey("bld-1")
 	if v.Issue.ContentRevision != 2 || !strings.Contains(string(v.Issue.Description), "first") {
 		t.Fatalf("stored = %+v", v.Issue)
@@ -672,7 +672,7 @@ func TestCrossOrgIsolation(t *testing.T) {
 		issues.CmdCreateProject:     {"projectId": id(), "workspaceId": otherWS, "name": "X", "keyPrefix": "XX"},
 	} {
 		_, err := e.dispatch(name, payload)
-		code(t, err, pipeline.CodeNotFound)
+		_ = code(t, err, pipeline.CodeNotFound)
 	}
 	if _, ok, _ := e.r.IssueByKey(ctx, root, other, "BLD-1"); ok {
 		t.Fatal("key read across orgs")
@@ -689,7 +689,7 @@ func TestCrossOrgIsolation(t *testing.T) {
 		t.Fatal("read without a role")
 	}
 	_, err := e.dispatchAs(id(), issues.CmdSetTitle, map[string]any{"issueId": i.ID, "title": "x"}, nobody)
-	code(t, err, pipeline.CodeNotFound)
+	_ = code(t, err, pipeline.CodeNotFound)
 }
 
 func TestProjectListPaging(t *testing.T) {
@@ -718,7 +718,7 @@ func TestProjectListPaging(t *testing.T) {
 	}
 	// A malformed cursor is `validation`.
 	_, _, err := e.r.Projects(context.Background(), root, e.org, e.ws, "nope", 2)
-	code(t, err, pipeline.CodeValidation)
+	_ = code(t, err, pipeline.CodeValidation)
 	_, _, err = e.r.Issues(context.Background(), root, e.org, want[0], issues.ListQuery{}, "x", 2)
-	code(t, err, pipeline.CodeValidation)
+	_ = code(t, err, pipeline.CodeValidation)
 }

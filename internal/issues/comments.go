@@ -2,10 +2,7 @@ package issues
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
-	"slices"
-	"strings"
 	"time"
 	"uuid"
 
@@ -15,7 +12,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
-// Comments (FR-48, AD-32; BEN-46): an issue's comments are append-only
+// Comments (FR-48, AD-32): an issue's comments are append-only
 // document trees. A comment is never edited; its author or an Admin of the
 // issue trashes it as a single-item trash unit (AD-28). Adding or trashing
 // one bumps the issue's revision and writes one activity row about the
@@ -69,6 +66,25 @@ type CommentTrash struct {
 	ActorLabel string
 	Client     string
 	At         time.Time
+}
+
+// CommentPort is the storage of comments.
+type CommentPort interface {
+	IssueLookup
+	// Comment reads a live comment (not trashed).
+	Comment(ctx context.Context, id string) (Comment, bool, error)
+	// CommentIDUsed reports whether any comment row, trashed included, has the id.
+	CommentIDUsed(ctx context.Context, id string) (bool, error)
+	InsertComment(ctx context.Context, c Comment) error
+	// TrashComment inserts the trash unit (root kind comment, original
+	// parent the issue) and stamps the comment with it.
+	TrashComment(ctx context.Context, id, issueID string, u CommentTrash) error
+	// AnyComment is a comment, live or in the trash (TrashUnitID set).
+	AnyComment(ctx context.Context, id string) (Comment, bool, error)
+	// RestoreComment takes the comment out of its trash unit and deletes the unit.
+	RestoreComment(ctx context.Context, id, unitID string) error
+	// PurgeComment deletes the trashed comment and its trash unit.
+	PurgeComment(ctx context.Context, id, unitID string) error
 }
 
 // commentCmd is a comment command: it targets the issue and changes it (its
@@ -164,26 +180,9 @@ func addComment(ctx context.Context, tx pipeline.Tx, a access.Actor, c *AddComme
 	} else if used {
 		return nil, shared.IDTaken()
 	}
-	var body json.RawMessage
-	if c.Markdown != nil {
-		pr, err := liveProject(ctx, p, i.ProjectID)
-		if err != nil {
-			return nil, err
-		}
-		var warnings []string
-		if body, err = fromMarkdown(ctx, p, a, c.OrgID, pr.WorkspaceID, i.ID, nil, *c.Markdown, &warnings); err != nil {
-			return nil, err
-		}
-		if body, err = capComment(body); err != nil {
-			return nil, err
-		}
-	} else {
-		if !c.json.Done {
-			c.Precompute()
-		}
-		if body, err = c.json.Tree, c.json.Err; err != nil {
-			return nil, err
-		}
+	body, err := c.body(ctx, p, a, i)
+	if err != nil {
+		return nil, err
 	}
 	if emptyTree(body) {
 		return nil, shared.Invalid("comment", "the comment is empty")
@@ -206,6 +205,29 @@ func addComment(ctx context.Context, tx pipeline.Tx, a access.Actor, c *AddComme
 	return commentResult{commentEntry(cm, a, c.OrgID)}, nil
 }
 
+// body is the comment's canonical tree, from Content or Markdown.
+func (c *AddComment) body(ctx context.Context, p interface {
+	ProjectLookup
+	MarkdownPort
+}, a access.Actor, i Issue) (json.RawMessage, error) {
+	if c.Markdown == nil {
+		if !c.json.Done {
+			c.Precompute()
+		}
+		return c.json.Tree, c.json.Err
+	}
+	pr, err := liveProject(ctx, p, i.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	var warnings []string
+	body, err := fromMarkdown(ctx, p, a, c.OrgID, pr.WorkspaceID, i.ID, nil, *c.Markdown, &warnings)
+	if err != nil {
+		return nil, err
+	}
+	return capComment(body)
+}
+
 // CommentAdded is issues.AddComment's result: the comment as the timeline
 // shows it, and the issue's revision after the write.
 type CommentAdded struct {
@@ -221,7 +243,7 @@ func (r commentResult) Finalize(ctx context.Context, tx pipeline.Tx) (any, error
 }
 
 // issueRevision is the comment's issue's revision (or the issue's, by id).
-func issueRevision(ctx context.Context, p Port, commentID, issueID string) (int64, error) {
+func issueRevision(ctx context.Context, p CommentPort, commentID, issueID string) (int64, error) {
 	if issueID == "" {
 		cm, ok, err := p.AnyComment(ctx, commentID)
 		if err != nil || !ok {
@@ -332,7 +354,7 @@ type CommentPurged struct {
 
 // trashedComment finds the issue's comment in the trash and checks the
 // trash rule.
-func trashedComment(ctx context.Context, p Port, a access.Actor, orgID, issueID, commentID string) (Comment, error) {
+func trashedComment(ctx context.Context, p CommentPort, a access.Actor, orgID, issueID, commentID string) (Comment, error) {
 	if err := shared.CheckID("issueId", issueID); err != nil {
 		return Comment{}, err
 	}
@@ -414,169 +436,4 @@ func purgeComment(ctx context.Context, tx pipeline.Tx, a access.Actor, c *PurgeC
 // canTrashComment: the comment's author, or an Admin on its issue.
 func canTrashComment(a access.Actor, orgID string, cm Comment) bool {
 	return access.AdminOrOwner(a, access.Target{Kind: KindIssue, ID: cm.IssueID, OrgID: orgID}, cm.CreatedBy)
-}
-
-// ---- the timeline -----------------------------------------------------------
-
-// Timeline entry kinds.
-const (
-	EntryComment = "comment"
-	EntryEvent   = "event"
-)
-
-// TimelineEntry is one entry of an issue's timeline: a comment, or an
-// activity row about the issue (an event).
-type TimelineEntry struct {
-	Kind       string    `json:"kind"`
-	ID         string    `json:"id"`
-	At         time.Time `json:"at"`
-	ActorID    string    `json:"actorId"`
-	ActorLabel string    `json:"actorLabel"`
-	ActorKind  string    `json:"actorKind"`
-	Client     string    `json:"client,omitempty"`
-	// A comment's tree, and whether the reader may trash it.
-	Body     json.RawMessage `json:"body,omitempty"`
-	CanTrash bool            `json:"canTrash,omitempty"`
-	// An event's command, action and changed fields.
-	Command       string   `json:"command,omitempty"`
-	Action        string   `json:"action,omitempty"`
-	ChangedFields []string `json:"changedFields,omitempty"`
-}
-
-func commentEntry(cm Comment, a access.Actor, orgID string) TimelineEntry {
-	return TimelineEntry{
-		Kind: EntryComment, ID: cm.ID, At: cm.CreatedAt, ActorID: cm.CreatedBy, ActorLabel: cm.ActorLabel,
-		ActorKind: cm.ActorKind, Client: cm.Client, Body: cm.Body, CanTrash: canTrashComment(a, orgID, cm),
-	}
-}
-
-// TimelineCursor is the position after the last entry returned, in the
-// list's order (Newest: newest first).
-type TimelineCursor struct {
-	At     time.Time `json:"a"`
-	ID     string    `json:"i"`
-	Newest bool      `json:"n,omitempty"`
-}
-
-// TimelineEvent is an activity row about the issue, as the event source
-// reads it.
-type TimelineEvent struct {
-	ID            string
-	At            time.Time
-	ActorID       string
-	ActorLabel    string
-	ActorKind     string
-	Client        string
-	Command       string
-	Action        string
-	ChangedFields []string
-}
-
-// EventSource reads the issue's activity after the position, in the
-// timeline's order, at most limit, without TimelineHiddenCommands; false when
-// the viewer may not read it. The adapters give history's item activity
-// reader, which applies the activity access rule (issues does not import
-// history).
-type EventSource func(ctx context.Context, after *TimelineCursor, newest bool, limit int) ([]TimelineEvent, bool, error)
-
-// TimelineHiddenCommands are the commands whose activity rows are not
-// events: the comments themselves show.
-var TimelineHiddenCommands = []string{CmdAddComment, CmdTrashComment, CmdRestoreComment}
-
-// Timeline is one page of an issue's timeline, oldest first (newest first
-// when asked).
-type Timeline struct {
-	IssueID    string          `json:"issueId"`
-	Entries    []TimelineEntry `json:"entries"`
-	NextCursor string          `json:"nextCursor,omitempty"`
-}
-
-// Page sizes of the timeline.
-const (
-	DefaultTimelineLimit = 50
-	MaxTimelineLimit     = 200
-)
-
-func encodeTimelineCursor(c TimelineCursor) string {
-	b, _ := json.Marshal(c)
-	return base64.RawURLEncoding.EncodeToString(b)
-}
-
-func decodeTimelineCursor(s string) (*TimelineCursor, error) {
-	if s == "" {
-		return nil, nil
-	}
-	b, err := base64.RawURLEncoding.DecodeString(s)
-	if err != nil {
-		return nil, badCursor()
-	}
-	var c TimelineCursor
-	if json.Unmarshal(b, &c) != nil || !shared.IsUUIDv7(c.ID) || c.At.IsZero() {
-		return nil, badCursor()
-	}
-	return &c, nil
-}
-
-// Timeline lists an issue's live comments merged with its activity events
-// (from events), oldest first (newest first when newest is set, for a view
-// that opens at the end and loads older entries on request),
-// cursor-paginated; false when the issue is not readable.
-func (r *Reader) Timeline(ctx context.Context, a access.Actor, orgID, issueID, cursor string, limit int, newest bool, events EventSource) (Timeline, bool, error) {
-	after, err := decodeTimelineCursor(cursor)
-	if err != nil {
-		return Timeline{}, false, err
-	}
-	if after != nil && after.Newest != newest {
-		return Timeline{}, false, badCursor()
-	}
-	if !shared.IsUUIDv7(orgID) || !shared.IsUUIDv7(issueID) ||
-		!access.CanRead(a, access.Target{Kind: KindIssue, ID: issueID, OrgID: orgID}) {
-		return Timeline{}, false, nil
-	}
-	if _, ok, err := r.store.IssueByID(ctx, orgID, issueID); err != nil || !ok {
-		return Timeline{}, false, err
-	}
-	if limit <= 0 {
-		limit = DefaultTimelineLimit
-	}
-	limit = min(limit, MaxTimelineLimit)
-	comments, err := r.store.Comments(ctx, orgID, issueID, after, newest, limit+1)
-	if err != nil {
-		return Timeline{}, false, err
-	}
-	evs, ok, err := events(ctx, after, newest, limit+1)
-	if err != nil || !ok {
-		return Timeline{}, false, err
-	}
-	entries := make([]TimelineEntry, 0, len(comments)+len(evs))
-	for _, cm := range comments {
-		entries = append(entries, commentEntry(cm, a, orgID))
-	}
-	for _, e := range evs {
-		fields := e.ChangedFields
-		if fields == nil {
-			fields = []string{}
-		}
-		entries = append(entries, TimelineEntry{
-			Kind: EntryEvent, ID: e.ID, At: e.At, ActorID: e.ActorID, ActorLabel: e.ActorLabel,
-			ActorKind: e.ActorKind, Client: e.Client, Command: e.Command, Action: e.Action, ChangedFields: fields,
-		})
-	}
-	slices.SortFunc(entries, func(x, y TimelineEntry) int {
-		c := x.At.Compare(y.At)
-		if c == 0 {
-			c = strings.Compare(x.ID, y.ID)
-		}
-		if newest {
-			c = -c
-		}
-		return c
-	})
-	out := Timeline{IssueID: issueID, Entries: entries}
-	if len(entries) > limit {
-		out.Entries = entries[:limit]
-		last := entries[limit-1]
-		out.NextCursor = encodeTimelineCursor(TimelineCursor{At: last.At, ID: last.ID, Newest: newest})
-	}
-	return out, true, nil
 }

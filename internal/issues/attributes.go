@@ -3,23 +3,15 @@ package issues
 import (
 	"context"
 	"encoding/json"
-	"math"
-	"regexp"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
-
-	"golang.org/x/text/unicode/norm"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
-// Custom issue attributes (FR-49, AD-6; BEN-46). An Admin defines them at the
+// Custom issue attributes (FR-49, AD-6). An Admin defines them at the
 // org level or a workspace's (never per project); each applies to every
 // project under its level. Values are field-level writes (AD-12), versioned
 // like the built-in attributes (the snapshot's "custom" map, by attribute
@@ -92,6 +84,25 @@ type AttributeDef struct {
 	ScopeTrashed bool `json:"-"`
 }
 
+// AttributePort is the storage of custom attributes and their values.
+type AttributePort interface {
+	// AttributeDefs lists every custom attribute definition of the org, in
+	// creation order.
+	AttributeDefs(ctx context.Context) ([]AttributeDef, error)
+	// AttributeIDUsed reports whether any definition ever had the id.
+	AttributeIDUsed(ctx context.Context, id string) (bool, error)
+	InsertAttributeDef(ctx context.Context, d AttributeDef) error
+	RenameAttributeDef(ctx context.Context, id, name string) error
+	// SetAttributeDefOptions stores a select attribute's options and
+	// deletes the values no longer among them.
+	SetAttributeDefOptions(ctx context.Context, id string, options []string) error
+	// DeleteAttributeDef deletes the definition and every value of it.
+	DeleteAttributeDef(ctx context.Context, id string) error
+	// SetIssueAttribute stores an issue's value of an attribute (nil
+	// deletes it).
+	SetIssueAttribute(ctx context.Context, issueID, attrID string, value json.RawMessage) error
+}
+
 // Applies reports whether the definition applies to the workspace's projects.
 func (d AttributeDef) Applies(workspaceID string) bool {
 	return d.Level == LevelOrg || d.ScopeID == workspaceID
@@ -160,7 +171,7 @@ func (c *defCmd) level() (string, string) {
 
 // start checks the ids and the level's workspace, and reads every
 // definition of the org.
-func (c *defCmd) start(ctx context.Context, tx pipeline.Tx) (Port, []AttributeDef, error) {
+func (c *defCmd) start(ctx context.Context, tx pipeline.Tx) (AttributePort, []AttributeDef, error) {
 	if err := shared.CheckID("attributeId", c.AttributeID); err != nil {
 		return nil, nil, err
 	}
@@ -399,186 +410,4 @@ func deleteAttribute(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Del
 		return nil, err
 	}
 	return AttributeDeleted{ID: d.ID}, nil
-}
-
-// ---- issues.SetAttribute ----------------------------------------------------
-
-// SetAttribute sets an issue's value of a custom attribute that applies to
-// its project, named by id or name; null or "" clears it. It is a field
-// command: last write wins (AD-12), versioned like the built-in fields.
-type SetAttribute struct {
-	orgCmd
-	IssueID   string          `json:"issueId"`
-	Attribute string          `json:"attribute"`
-	Value     json.RawMessage `json:"value"`
-
-	name string
-}
-
-func (c *SetAttribute) Action() string        { return CmdSetAttribute }
-func (c *SetAttribute) Target() access.Target { return c.target(KindIssue, c.IssueID) }
-
-// ActivityFields names the attribute changed: "custom:<name>".
-func (c *SetAttribute) ActivityFields() []string {
-	if c.name == "" {
-		return []string{"custom"}
-	}
-	return []string{"custom:" + c.name}
-}
-
-func setAttribute(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetAttribute) (any, error) {
-	if err := shared.CheckID("issueId", c.IssueID); err != nil {
-		return nil, err
-	}
-	p := port(tx)
-	i, err := liveIssue(ctx, p, c.IssueID)
-	if err != nil {
-		return nil, err
-	}
-	pr, err := liveProject(ctx, p, i.ProjectID)
-	if err != nil {
-		return nil, err
-	}
-	defs, err := p.AttributeDefs(ctx)
-	if err != nil {
-		return nil, err
-	}
-	d, err := namedAttribute(Applicable(defs, pr.WorkspaceID), c.Attribute)
-	if err != nil {
-		return nil, err
-	}
-	c.name = d.Name
-	value, err := attributeValue(ctx, p, d, i.ProjectID, c.Value)
-	if err != nil {
-		return nil, err
-	}
-	old, had := i.CustomByID[d.ID]
-	if (value == nil && !had) || (value != nil && had && string(old) == string(value)) {
-		return issueResult{i.ID}, nil
-	}
-	if err := p.SetIssueAttribute(ctx, i.ID, d.ID, value); err != nil {
-		return nil, err
-	}
-	c.changed(KindIssue, i.ID)
-	return issueResult{i.ID}, nil
-}
-
-// namedAttribute is the applicable attribute with the id or name ref;
-// `validation` listing the valid names otherwise.
-// plainNumber is a number written as a string: a plain decimal, no hex,
-// underscores, Inf or NaN.
-var plainNumber = regexp.MustCompile(`^-?\d+(\.\d+)?([eE][-+]?\d+)?$`)
-
-func namedAttribute(defs []AttributeDef, ref string) (AttributeDef, error) {
-	for _, d := range defs {
-		if d.ID == ref {
-			return d, nil
-		}
-	}
-	for _, d := range defs {
-		if sameName(d.Name, ref) {
-			return d, nil
-		}
-	}
-	valid := make([]string, len(defs))
-	for k, d := range defs {
-		valid[k] = d.Name
-	}
-	return AttributeDef{}, shared.Invalid("attribute", "%q is not a custom attribute of this project", ref).
-		WithDetails(map[string]any{"reason": "attribute", "valid": valid})
-}
-
-// badValue is `validation` reason attribute_value naming the type.
-func badValue(d AttributeDef, format string, args ...any) error {
-	details := map[string]any{"reason": "attribute_value", "attribute": d.Name, "type": d.Type}
-	if d.Type == AttrTypeSelect {
-		details["valid"] = d.Options
-	}
-	return shared.Invalid("attribute_value", format, args...).WithDetails(details)
-}
-
-// attributeValue checks a value against the attribute's type and returns
-// its stored JSON; nil clears the value.
-func attributeValue(ctx context.Context, p Port, d AttributeDef, projectID string, raw json.RawMessage) (json.RawMessage, error) {
-	if shared.Absent(raw) {
-		return nil, nil
-	}
-	var v any
-	if err := json.Unmarshal(raw, &v); err != nil {
-		return nil, badValue(d, "the value is not valid JSON")
-	}
-	s, isString := v.(string)
-	if isString {
-		s = strings.TrimFunc(norm.NFC.String(s), shared.Invisible)
-		if s == "" {
-			return nil, nil
-		}
-	}
-	switch d.Type {
-	case AttrTypeText:
-		if !isString {
-			return nil, badValue(d, "%s takes text", d.Name)
-		}
-		if utf8.RuneCountInString(s) > MaxTextValueLen {
-			return nil, badValue(d, "%s takes at most %d characters", d.Name, MaxTextValueLen)
-		}
-		if strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }) {
-			return nil, badValue(d, "%s contains a control character", d.Name)
-		}
-		return json.Marshal(s)
-	case AttrTypeNumber:
-		var f float64
-		switch n := v.(type) {
-		case float64:
-			f = n
-		case string:
-			// MCP clients send numbers as strings: only a plain decimal.
-			var err error
-			if !plainNumber.MatchString(s) {
-				return nil, badValue(d, "%s takes a number", d.Name)
-			}
-			if f, err = strconv.ParseFloat(s, 64); err != nil {
-				return nil, badValue(d, "%s takes a number", d.Name)
-			}
-		default:
-			return nil, badValue(d, "%s takes a number", d.Name)
-		}
-		if math.IsInf(f, 0) || math.IsNaN(f) {
-			return nil, badValue(d, "%s takes a finite number", d.Name)
-		}
-		return json.Marshal(f)
-	case AttrTypeSelect:
-		if isString {
-			for _, o := range d.Options {
-				if sameName(o, s) {
-					return json.Marshal(o)
-				}
-			}
-		}
-		return nil, badValue(d, "%s takes one of its options", d.Name)
-	case AttrTypeDate:
-		if !isString || !ValidDate(s) {
-			return nil, badValue(d, "%s takes a date YYYY-MM-DD", d.Name)
-		}
-		return json.Marshal(s)
-	case AttrTypeUser:
-		if !isString {
-			return nil, badValue(d, "%s takes a member of the project", d.Name)
-		}
-		members, err := p.ProjectMembers(ctx, projectID)
-		if err != nil {
-			return nil, err
-		}
-		m, ok := namedMember(members, s, true)
-		if !ok {
-			valid := make([]string, len(members))
-			for k, x := range members {
-				valid[k] = x.Username
-			}
-			return nil, shared.Invalid("attribute_value", "%q is not a member of this project", s).
-				WithDetails(map[string]any{"reason": "attribute_value", "attribute": d.Name, "type": d.Type, "valid": valid})
-		}
-		return json.Marshal(m.UserID)
-	}
-	return nil, badValue(d, "unknown attribute type %s", d.Type)
 }

@@ -58,7 +58,7 @@ func TestLimitIsCapped(t *testing.T) {
 }
 
 // TestApplyingSkipsTrashedWorkspaces: a trashed workspace's attributes apply
-// to no live project, so they don't count toward the cap (BEN-46).
+// to no live project, so they don't count toward the cap.
 func TestApplyingSkipsTrashedWorkspaces(t *testing.T) {
 	defs := []AttributeDef{{Level: LevelOrg}, {Level: LevelWorkspace, ScopeID: "a"}}
 	for range 5 {

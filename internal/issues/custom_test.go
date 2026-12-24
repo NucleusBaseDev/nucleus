@@ -44,6 +44,26 @@ func (e *env) setAttr(issueID, attr string, value any) (issues.Issue, error) {
 	return decodeIssue(e.t, raw), nil
 }
 
+func (e *env) mustSetAttr(issueID, attr string, value any) issues.Issue {
+	e.t.Helper()
+	i, err := e.setAttr(issueID, attr, value)
+	if err != nil {
+		e.t.Fatalf("set %s: %v", attr, err)
+	}
+	return i
+}
+
+// valueCount is how many issues, trashed ones too, hold a value of the attribute.
+func (e *env) valueCount(attrID string) (n int) {
+	e.t.Helper()
+	if err := e.m.Read(context.Background(), pipeline.OrgFile(e.org), func(q sqlite.Querier) error {
+		return q.QueryRowContext(context.Background(), `SELECT count(*) FROM issue_attr WHERE attr_id = ?`, attrID).Scan(&n)
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+	return n
+}
+
 // TestAttributeDefinitions: names unique across the levels that meet, the
 // cap of 20 per project, and the roles.
 func TestAttributeDefinitions(t *testing.T) {
@@ -51,11 +71,11 @@ func TestAttributeDefinitions(t *testing.T) {
 	team := e.mustDefine("", "Team", issues.AttrTypeText)
 	// A workspace reusing an org attribute's name, case ignored.
 	_, err := e.define(e.ws, "team", issues.AttrTypeText)
-	reason(t, err, pipeline.CodeValidation, "name_taken")
+	_ = reason(t, err, pipeline.CodeValidation, "name_taken")
 	// A workspace's "Area" keeps the org from defining one.
 	e.mustDefine(e.ws, "Area", issues.AttrTypeText)
 	_, err = e.define("", "AREA", issues.AttrTypeText)
-	reason(t, err, pipeline.CodeValidation, "name_taken")
+	_ = reason(t, err, pipeline.CodeValidation, "name_taken")
 
 	for _, bad := range []struct {
 		name, typ string
@@ -70,7 +90,7 @@ func TestAttributeDefinitions(t *testing.T) {
 		{"Size", issues.AttrTypeText, []string{"S"}, "options"},
 	} {
 		_, err := e.define("", bad.name, bad.typ, bad.opts...)
-		reason(t, err, pipeline.CodeValidation, bad.reason)
+		_ = reason(t, err, pipeline.CodeValidation, bad.reason)
 	}
 
 	// 20 apply to the workspace's projects (Team, Area and 18 more); the
@@ -79,9 +99,9 @@ func TestAttributeDefinitions(t *testing.T) {
 		e.mustDefine("", fmt.Sprintf("Field %d", n), issues.AttrTypeNumber)
 	}
 	_, err = e.define(e.ws, "One more", issues.AttrTypeText)
-	reason(t, err, pipeline.CodeConflict, "limit")
+	_ = reason(t, err, pipeline.CodeConflict, "limit")
 	_, err = e.define("", "One more", issues.AttrTypeText)
-	reason(t, err, pipeline.CodeConflict, "limit")
+	_ = reason(t, err, pipeline.CodeConflict, "limit")
 	l, ok, err := e.r.Attributes(context.Background(), root, e.org, e.ws)
 	if err != nil || !ok || len(l.Attributes) != 20 || l.Used != 20 || l.Limit != 20 || l.Attributes[0].ID != team {
 		t.Fatalf("list = %d used %d, %v %v", len(l.Attributes), l.Used, ok, err)
@@ -89,10 +109,10 @@ func TestAttributeDefinitions(t *testing.T) {
 
 	// Rename: unique too; another level's attribute is not found.
 	_, err = e.dispatch(issues.CmdRenameAttribute, map[string]any{"attributeId": team, "name": "area"})
-	reason(t, err, pipeline.CodeValidation, "name_taken")
+	_ = reason(t, err, pipeline.CodeValidation, "name_taken")
 	e.must(issues.CmdRenameAttribute, map[string]any{"attributeId": team, "name": "Squad"})
 	_, err = e.dispatch(issues.CmdRenameAttribute, map[string]any{"workspaceId": e.ws, "attributeId": team, "name": "X"})
-	code(t, err, pipeline.CodeNotFound)
+	_ = code(t, err, pipeline.CodeNotFound)
 
 	// Admin only, at the level.
 	for _, name := range []string{issues.CmdDefineAttribute, issues.CmdRenameAttribute, issues.CmdSetAttributeOptions, issues.CmdDeleteAttribute} {
@@ -102,10 +122,10 @@ func TestAttributeDefinitions(t *testing.T) {
 	}
 	ed := editorOn(e.org, e.user("ed", "org", e.org), access.RoleEditor)
 	_, err = e.dispatchAs(id(), issues.CmdDeleteAttribute, map[string]any{"orgId": e.org, "attributeId": team}, ed)
-	code(t, err, pipeline.CodeForbidden)
+	_ = code(t, err, pipeline.CodeForbidden)
 }
 
-// TestAttributeValues: every type's checks, versions, activity and delete.
+// TestAttributeValues: every type's checks, and the activity.
 func TestAttributeValues(t *testing.T) {
 	e := withHistory(newEnv(t))
 	p := e.project("Build", "BLD")
@@ -125,10 +145,10 @@ func TestAttributeValues(t *testing.T) {
 	if err != nil || got.Custom["Notes"] != "Ready soon" || got.Revision != i.Revision+1 {
 		t.Fatalf("text = %+v, %v", got.Custom, err)
 	}
-	e.setAttr(i.ID, "Points", 3.5)
-	e.setAttr(i.ID, "Points", "8")
-	e.setAttr(i.ID, size, "m")
-	e.setAttr(i.ID, "Ship", "2026-12-31")
+	e.mustSetAttr(i.ID, "Points", 3.5)
+	e.mustSetAttr(i.ID, "Points", "8")
+	e.mustSetAttr(i.ID, size, "m")
+	e.mustSetAttr(i.ID, "Ship", "2026-12-31")
 	got, err = e.setAttr(i.ID, "Owner", "Arjun")
 	if err != nil {
 		t.Fatal(err)
@@ -150,7 +170,7 @@ func TestAttributeValues(t *testing.T) {
 		}
 	}
 	_, err = e.setAttr(i.ID, "Nope", "x")
-	reason(t, err, pipeline.CodeValidation, "attribute")
+	_ = reason(t, err, pipeline.CodeValidation, "attribute")
 
 	// The activity names the attribute.
 	hr := history.NewReader(sqlite.NewHistoryStore(e.m))
@@ -158,8 +178,19 @@ func TestAttributeValues(t *testing.T) {
 	if fmt.Sprint(feed.Entries[0].ChangedFields) != "[custom:Owner]" {
 		t.Fatalf("feed = %+v", feed.Entries[0].ChangedFields)
 	}
+}
 
-	// Saving a version keeps the values; restoring it puts them back.
+// TestAttributeValuesVersioned: saving a version keeps the values; restoring
+// it puts them back.
+func TestAttributeValuesVersioned(t *testing.T) {
+	e := withHistory(newEnv(t))
+	i := e.issue(e.project("Build", "BLD").ID, "Paint")
+	e.mustDefine("", "Notes", issues.AttrTypeText)
+	e.mustDefine("", "Points", issues.AttrTypeNumber)
+	e.mustDefine(e.ws, "Size", issues.AttrTypeSelect, "S", "M", "L")
+	e.mustSetAttr(i.ID, "Notes", "Ready soon")
+	e.mustSetAttr(i.ID, "Points", 8)
+	e.mustSetAttr(i.ID, "Size", "M")
 	raw := e.must(history.CmdSaveVersion, map[string]any{"itemKind": "issue", "itemId": i.ID})
 	var saved struct {
 		Version struct{ ID string } `json:"version"`
@@ -167,9 +198,9 @@ func TestAttributeValues(t *testing.T) {
 	if err := json.Unmarshal(raw, &saved); err != nil {
 		t.Fatal(err)
 	}
-	e.setAttr(i.ID, "Points", nil)
-	e.setAttr(i.ID, "Size", "")
-	e.setAttr(i.ID, "Notes", "Changed")
+	e.mustSetAttr(i.ID, "Points", nil)
+	e.mustSetAttr(i.ID, "Size", "")
+	e.mustSetAttr(i.ID, "Notes", "Changed")
 	if c := e.byKey(i.Key).Issue.Custom; c["Points"] != nil || c["Size"] != nil {
 		t.Fatalf("cleared = %v", c)
 	}
@@ -180,9 +211,16 @@ func TestAttributeValues(t *testing.T) {
 	if c := e.byKey(i.Key).Issue.Custom; c["Points"] != 8.0 || c["Size"] != "M" || c["Notes"] != "Ready soon" {
 		t.Fatalf("restored = %v", c)
 	}
+}
 
-	// An option respelled keeps its values, in the new spelling; options no
-	// longer listed drop theirs.
+// TestAttributeValuesFollowTheDefinition: an option respelled keeps its
+// values, in the new spelling; options no longer listed drop theirs.
+func TestAttributeValuesFollowTheDefinition(t *testing.T) {
+	e := newEnv(t)
+	p := e.project("Build", "BLD")
+	i := e.issue(p.ID, "Paint")
+	size := e.mustDefine(e.ws, "Size", issues.AttrTypeSelect, "S", "M", "L")
+	e.mustSetAttr(i.ID, "Size", "M")
 	e.must(issues.CmdSetAttributeOptions, map[string]any{"workspaceId": e.ws, "attributeId": size, "options": []string{"S", "m", "L"}})
 	if c := e.byKey(i.Key).Issue.Custom; c["Size"] != "m" {
 		t.Fatalf("after respelling = %v", c)
@@ -194,21 +232,9 @@ func TestAttributeValues(t *testing.T) {
 	// Deleting a definition removes its values everywhere: two issues hold
 	// valid values when it goes.
 	j := e.issue(p.ID, "Sand")
-	if _, err := e.setAttr(i.ID, "Size", "L"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.setAttr(j.ID, "Size", "S"); err != nil {
-		t.Fatal(err)
-	}
-	count := func() (n int) {
-		if err := e.m.Read(context.Background(), pipeline.OrgFile(e.org), func(q sqlite.Querier) error {
-			return q.QueryRowContext(context.Background(), `SELECT count(*) FROM issue_attr WHERE attr_id = ?`, size).Scan(&n)
-		}); err != nil {
-			t.Fatal(err)
-		}
-		return n
-	}
-	if n := count(); n != 2 {
+	e.mustSetAttr(i.ID, "Size", "L")
+	e.mustSetAttr(j.ID, "Size", "S")
+	if n := e.valueCount(size); n != 2 {
 		t.Fatalf("%d values before delete, want 2", n)
 	}
 	e.must(issues.CmdDeleteAttribute, map[string]any{"workspaceId": e.ws, "attributeId": size})
@@ -217,7 +243,7 @@ func TestAttributeValues(t *testing.T) {
 			t.Fatal("deleted attribute still applies")
 		}
 	}
-	if n := count(); n != 0 {
+	if n := e.valueCount(size); n != 0 {
 		t.Fatalf("%d values left", n)
 	}
 	for _, key := range []string{i.Key, j.Key} {

@@ -13,10 +13,26 @@ import (
 // any real hierarchy, so stored data with a loop can never hang a write.
 const MaxDepth = 10000
 
+// ParentPort is the storage of the tree of issues.
+type ParentPort interface {
+	IssueLookup
+	KeyLookup
+	// SetParent stores the issue's parent id ("" clears it).
+	SetParent(ctx context.Context, id, parentID string) error
+	// ParentOf reads an issue's parent id, trashed rows included ("" for
+	// none); false when the issue has no row.
+	ParentOf(ctx context.Context, id string) (string, bool, error)
+	// LiveChildren lists the issue's live sub-issues by number.
+	LiveChildren(ctx context.Context, id string) ([]Issue, error)
+	// Descendants lists the issue's live sub-issues at every depth, parents
+	// before their children.
+	Descendants(ctx context.Context, id string) ([]Issue, error)
+}
+
 // ---- issues.SetParent -------------------------------------------------------
 
 // SetParent makes an issue a sub-issue of another issue of its project, or
-// a top-level issue again when both fields are empty (FR-42, BEN-43). It is
+// a top-level issue again when both fields are empty (FR-42). It is
 // a field command: last write wins (AD-12). A parent in another project is
 // refused `validation` parent_project; the issue itself or one of its
 // descendants `validation` cycle.
@@ -67,7 +83,7 @@ func setParent(ctx context.Context, tx pipeline.Tx, a access.Actor, c *SetParent
 // parentIssue resolves a parent named by key or id: a live issue the actor
 // can read (else `not_found`), in the project (else `validation`
 // parent_project).
-func parentIssue(ctx context.Context, p Port, a access.Actor, orgID, projectID, ref string) (Issue, error) {
+func parentIssue(ctx context.Context, p ParentPort, a access.Actor, orgID, projectID, ref string) (Issue, error) {
 	id := ref
 	if !shared.IsUUIDv7(ref) {
 		found, ok, err := p.IssueIDByKey(ctx, strings.ToUpper(ref))
@@ -96,7 +112,7 @@ func parentIssue(ctx context.Context, p Port, a access.Actor, orgID, projectID, 
 
 // noCycle refuses a parent that is the issue itself or one of its
 // descendants: walking up from the parent must never meet the issue.
-func noCycle(ctx context.Context, p Port, issueID, parentID string) error {
+func noCycle(ctx context.Context, p ParentPort, issueID, parentID string) error {
 	at := parentID
 	for n := 0; at != "" && n < MaxDepth; n++ {
 		if at == issueID {

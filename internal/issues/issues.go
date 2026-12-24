@@ -15,8 +15,6 @@ import (
 	"context"
 	"encoding/json"
 	"time"
-
-	"github.com/NucleusBaseDev/nucleus/internal/files"
 )
 
 // Command names (AD-18 `/api/v1/cmd/<module>.<Command>`).
@@ -30,12 +28,12 @@ const (
 	CmdSetTitle          = "issues.SetTitle"
 	CmdUpdateDescription = "issues.UpdateDescription"
 	// CmdSetAssignee, CmdChangeLabels and CmdSetDueDate are the field
-	// commands of FR-41 (BEN-40, BEN-41, BEN-42).
+	// commands of FR-41.
 	CmdSetAssignee  = "issues.SetAssignee"
 	CmdChangeLabels = "issues.ChangeLabels"
 	CmdSetDueDate   = "issues.SetDueDate"
 	// CmdSetParent makes an issue a sub-issue of another issue of its
-	// project, or a top-level issue again (FR-42, BEN-43).
+	// project, or a top-level issue again (FR-42).
 	CmdSetParent = "issues.SetParent"
 	// CmdUpdateDescriptionSection and CmdCheckCriteria edit one section of a
 	// description, and tick task items, without resending the rest.
@@ -60,7 +58,7 @@ const (
 // Categories lists the status categories in display order.
 var Categories = []string{CategoryBacklog, CategoryUnstarted, CategoryStarted, CategoryDone}
 
-// Issue priorities (BEN-20). The schema's CHECK allows exactly these.
+// Issue priorities. The schema's CHECK allows exactly these.
 const (
 	PriorityNone   = "none"
 	PriorityLow    = "low"
@@ -187,125 +185,24 @@ const PortIssues = "issues.file"
 
 // Port is the issues module's storage on one org file, bound to one write
 // transaction. Every read skips trashed rows unless it says otherwise.
+//
+// It only joins the interfaces of the topics, each defined beside its
+// commands. Helpers take the one they need. A new topic doesn't extend Port:
+// it defines its own interface and gets it from the transaction by
+// PortIssues, as rankPort does.
 type Port interface {
-	// SoloMode reports the organization mode within the issue transaction.
-	SoloMode(ctx context.Context) (bool, error)
-	UserTimeZone(ctx context.Context, userID string) (string, error)
-	// WorkspaceLive reports whether the workspace exists and is not trashed.
-	WorkspaceLive(ctx context.Context, workspaceID string) (bool, error)
-	// Project reads a live project (its workspace live too).
-	Project(ctx context.Context, id string) (Project, bool, error)
-	// ProjectIDUsed reports whether any project row, trashed included, has the id.
-	ProjectIDUsed(ctx context.Context, id string) (bool, error)
-	// PrefixTaken reports whether any project of the org, trashed included,
-	// has the prefix.
-	PrefixTaken(ctx context.Context, prefix string) (bool, error)
-	// InsertProject stores the project at revision 0 with next_number 1, and
-	// its statuses and types. A prefix clash on the unique index is
-	// `conflict` prefix_taken.
-	InsertProject(ctx context.Context, p Project, statuses []Status, types []IssueType) error
-	Statuses(ctx context.Context, projectID string) ([]Status, error)
-	Types(ctx context.Context, projectID string) ([]IssueType, error)
-	// Labels lists the project's labels by name.
-	Labels(ctx context.Context, projectID string) ([]Label, error)
-	InsertStatus(ctx context.Context, s Status) error
-	InsertType(ctx context.Context, t IssueType) error
-	InsertLabel(ctx context.Context, l Label, by string, at time.Time) error
-	// CatalogIDUsed reports whether any status, type or label row (by kind)
-	// has the id, in any project.
-	CatalogIDUsed(ctx context.Context, kind, id string) (bool, error)
-	RenameCatalog(ctx context.Context, kind, id, name string) error
-	// SetCatalogOrder stores the order of the given status or type ids.
-	SetCatalogOrder(ctx context.Context, kind string, ids []string) error
-	// CatalogUseCount counts the issues, trashed ones included, using the
-	// status or type.
-	CatalogUseCount(ctx context.Context, kind, id string) (int, error)
-	DeleteCatalog(ctx context.Context, kind, id string) error
-	// TakeNumber returns the project's next issue number and advances the
-	// counter, so the number is never handed out again.
-	TakeNumber(ctx context.Context, projectID string) (int64, error)
-	// Issue reads a live issue (its project live too).
-	Issue(ctx context.Context, id string) (Issue, bool, error)
-	// IssueIDUsed reports whether any issue row, trashed included, has the id.
-	IssueIDUsed(ctx context.Context, id string) (bool, error)
-	// InsertIssue stores revision 0 and content_revision 0: the pipeline's
-	// bump makes the first stored revision 1.
-	InsertIssue(ctx context.Context, i Issue, description json.RawMessage) error
-	Description(ctx context.Context, id string) (json.RawMessage, int64, bool, error)
-	SetTitle(ctx context.Context, id, title string) error
-	// SetStatus sets the status; statusChangedAt and doneAt are stored as
-	// given (nil clears them).
-	SetStatus(ctx context.Context, id, statusID string, statusChangedAt, doneAt *time.Time) error
-	SetType(ctx context.Context, id, typeID string) error
-	SetPriority(ctx context.Context, id, priority string) error
-	// SetAssignee stores the assignee's user id ("" clears it).
-	SetAssignee(ctx context.Context, id, userID string) error
-	// SetLabels adds and removes label ids on the issue.
-	SetLabels(ctx context.Context, id string, add, remove []string) error
-	// SetDueDate stores a YYYY-MM-DD date ("" clears it).
-	SetDueDate(ctx context.Context, id, date string) error
-	// ProjectMembers lists the live project's members by username (a read
-	// of instance.db).
-	ProjectMembers(ctx context.Context, projectID string) ([]Member, error)
-	// SetParent stores the issue's parent id ("" clears it).
-	SetParent(ctx context.Context, id, parentID string) error
-	// ParentOf reads an issue's parent id, trashed rows included ("" for
-	// none); false when the issue has no row.
-	ParentOf(ctx context.Context, id string) (string, bool, error)
-	// LiveChildren lists the issue's live sub-issues by number.
-	LiveChildren(ctx context.Context, id string) ([]Issue, error)
-	// Descendants lists the issue's live sub-issues at every depth, parents
-	// before their children.
-	Descendants(ctx context.Context, id string) ([]Issue, error)
-	SetDescription(ctx context.Context, id string, content json.RawMessage) error
-	// IssueIDByKey finds the live issue with the PREFIX-N key.
-	IssueIDByKey(ctx context.Context, key string) (string, bool, error)
-	// StampTrash sets trash_unit_id on the issue.
-	StampTrash(ctx context.Context, id, unitID string) error
-	// StampProjectTrash sets trash_unit_id on the live project; its issues
-	// are hidden through the project (BEN-39).
-	StampProjectTrash(ctx context.Context, id, unitID string) error
-	// PageIDByPath finds the live page at a slash-separated path of names:
-	// from the workspace's Home, or starting with a workspace's name.
-	PageIDByPath(ctx context.Context, workspaceID, path string) (string, bool, error)
-	// SectionPageContent reads a live page, its workspace live with the KB
-	// enabled, for a section link by heading.
-	SectionPageContent(ctx context.Context, pageID string) (json.RawMessage, bool, error)
-	// RefPort reads uploaded files and what refers to them, for the
-	// write-time file reference check and Markdown attachments (AD-20).
-	files.RefPort
-	// Comment reads a live comment (not trashed).
-	Comment(ctx context.Context, id string) (Comment, bool, error)
-	// CommentIDUsed reports whether any comment row, trashed included, has the id.
-	CommentIDUsed(ctx context.Context, id string) (bool, error)
-	InsertComment(ctx context.Context, c Comment) error
-	// TrashComment inserts the trash unit (root kind comment, original
-	// parent the issue) and stamps the comment with it.
-	TrashComment(ctx context.Context, id, issueID string, u CommentTrash) error
-	// AnyComment is a comment, live or in the trash (TrashUnitID set).
-	AnyComment(ctx context.Context, id string) (Comment, bool, error)
-	// RestoreComment takes the comment out of its trash unit and deletes the unit.
-	RestoreComment(ctx context.Context, id, unitID string) error
-	// PurgeComment deletes the trashed comment and its trash unit.
-	PurgeComment(ctx context.Context, id, unitID string) error
-	// AttributeDefs lists every custom attribute definition of the org, in
-	// creation order.
-	AttributeDefs(ctx context.Context) ([]AttributeDef, error)
-	// AttributeIDUsed reports whether any definition ever had the id.
-	AttributeIDUsed(ctx context.Context, id string) (bool, error)
-	InsertAttributeDef(ctx context.Context, d AttributeDef) error
-	RenameAttributeDef(ctx context.Context, id, name string) error
-	// SetAttributeDefOptions stores a select attribute's options and
-	// deletes the values no longer among them.
-	SetAttributeDefOptions(ctx context.Context, id string, options []string) error
-	// DeleteAttributeDef deletes the definition and every value of it.
-	DeleteAttributeDef(ctx context.Context, id string) error
-	// SetIssueAttribute stores an issue's value of an attribute (nil
-	// deletes it).
-	SetIssueAttribute(ctx context.Context, issueID, attrID string, value json.RawMessage) error
-	// Bump increments revision (and content_revision when content is true)
-	// and sets updated_at.
-	Bump(ctx context.Context, kind, id string, content bool, at time.Time) error
+	ProjectPort
+	CatalogPort
+	IssueLookup
+	CreatePort
+	FieldPort
+	ParentPort
+	DescriptionPort
+	MarkdownPort
+	CommentPort
+	AttributePort
+	TrashPort
+	RevisionPort
 }
 
 // Store is the read side, implemented by store/sqlite. It does no access

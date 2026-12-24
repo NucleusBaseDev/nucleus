@@ -14,6 +14,19 @@ import (
 
 // Descriptions as Markdown (AD-8). The conversion itself is internal/doc's.
 
+// MarkdownPort finds what written Markdown refers to.
+type MarkdownPort interface {
+	KeyLookup
+	// PageIDByPath finds the live page at a slash-separated path of names:
+	// from the workspace's Home, or starting with a workspace's name.
+	PageIDByPath(ctx context.Context, workspaceID, path string) (string, bool, error)
+	// SectionPageContent reads a live page, its workspace live with the KB
+	// enabled, for a section link by heading.
+	SectionPageContent(ctx context.Context, pageID string) (json.RawMessage, bool, error)
+	// RefPort reads uploaded files, for attachments (AD-20).
+	files.RefPort
+}
+
 func bothDescriptions() error {
 	return shared.Invalid("content", "give a description tree or markdown, not both")
 }
@@ -23,7 +36,7 @@ func bothDescriptions() error {
 // unresolved.
 type refs struct {
 	ctx         context.Context
-	p           Port
+	p           MarkdownPort
 	actor       access.Actor
 	orgID       string
 	workspaceID string
@@ -98,7 +111,7 @@ func (r *refs) ResolveSection(pageID, ref string) (string, bool) {
 // fromMarkdown is the canonical tree of md as the new description (or a new
 // comment) of issueID in place of old (nil for a new issue or comment),
 // keeping the ids of unchanged blocks.
-func fromMarkdown(ctx context.Context, p Port, a access.Actor, orgID, workspaceID, issueID string, old json.RawMessage, md string, warnings *[]string) (json.RawMessage, error) {
+func fromMarkdown(ctx context.Context, p MarkdownPort, a access.Actor, orgID, workspaceID, issueID string, old json.RawMessage, md string, warnings *[]string) (json.RawMessage, error) {
 	var prev *doc.Doc
 	if old != nil {
 		var err error

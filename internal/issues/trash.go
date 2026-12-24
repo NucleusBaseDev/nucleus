@@ -13,6 +13,15 @@ func init() {
 	pipeline.RegisterTrashable(KindProject, projectTrash{})
 }
 
+// TrashPort marks rows as part of a trash unit.
+type TrashPort interface {
+	// StampTrash sets trash_unit_id on the issue.
+	StampTrash(ctx context.Context, id, unitID string) error
+	// StampProjectTrash sets trash_unit_id on the live project; its issues
+	// are hidden through the project.
+	StampProjectTrash(ctx context.Context, id, unitID string) error
+}
+
 // issueTrash stamps an issue into a trash unit (AD-28). An issue with live
 // sub-issues needs subIssues: "trash" stamps every descendant into the
 // unit, "detach" clears each direct sub-issue's parent in the same command
@@ -86,7 +95,7 @@ func (issueTrash) Stamp(ctx context.Context, tx pipeline.Tx, r pipeline.TrashReq
 	return out, nil
 }
 
-// projectTrash stamps a project into a trash unit (FR-20, BEN-39). Only the
+// projectTrash stamps a project into a trash unit (FR-20). Only the
 // project row is stamped: its issues, statuses, types and labels are hidden
 // through it and come back with it. Its parent is its workspace.
 type projectTrash struct{}

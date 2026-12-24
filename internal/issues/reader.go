@@ -322,25 +322,33 @@ func (r *Reader) IssueByKey(ctx context.Context, a access.Actor, orgID, key stri
 	i.Issue = one[0]
 	view := IssueView{Issue: i, Project: parts.Project, Statuses: parts.Statuses, Types: parts.Types, Labels: parts.Labels,
 		Members: parts.Members, Attributes: parts.Attributes, SubIssues: []IssueSummary{}}
-	if i.ParentID != "" {
-		// A parent is in the same project: readable when the issue is.
-		parent, ok, err := r.store.IssueByID(ctx, orgID, i.ParentID)
+	if err := r.addRelatives(ctx, orgID, &view); err != nil {
+		return IssueView{}, false, err
+	}
+	return view, true, nil
+}
+
+// addRelatives fills in the parent and the sub-issues. They are in the same
+// project: readable when the issue is.
+func (r *Reader) addRelatives(ctx context.Context, orgID string, view *IssueView) error {
+	if view.Issue.ParentID != "" {
+		parent, ok, err := r.store.IssueByID(ctx, orgID, view.Issue.ParentID)
 		if err != nil {
-			return IssueView{}, false, err
+			return err
 		}
 		if ok {
 			s := parent.Summary()
 			view.Parent = &s
 		}
 	}
-	subs, err := r.store.SubIssues(ctx, orgID, i.ID)
+	subs, err := r.store.SubIssues(ctx, orgID, view.Issue.ID)
 	if err != nil {
-		return IssueView{}, false, err
+		return err
 	}
 	for _, s := range subs {
 		view.SubIssues = append(view.SubIssues, s.Summary())
 	}
-	return view, true, nil
+	return nil
 }
 
 // IssueText is one issue with its description as canonical Markdown.

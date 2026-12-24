@@ -129,7 +129,7 @@ func TestChangeLabels(t *testing.T) {
 		}
 	}
 	_, err := e.dispatch(issues.CmdChangeLabels, map[string]any{"issueId": i.ID})
-	reason(t, err, pipeline.CodeValidation, "labels")
+	_ = reason(t, err, pipeline.CodeValidation, "labels")
 
 	// Deleting a project label takes it off every issue (FR-45).
 	j := e.issue(p.ID, "Sand")
@@ -157,7 +157,7 @@ func TestSetDueDate(t *testing.T) {
 	}
 	for _, bad := range []string{"2026-02-30", "2027-02-29", "31/12/2026", "2026-12-31T00:00:00Z", "2026-1-5", "tomorrow"} {
 		_, err := e.dispatch(issues.CmdSetDueDate, map[string]any{"issueId": i.ID, "dueDate": bad})
-		reason(t, err, pipeline.CodeValidation, "due_date")
+		_ = reason(t, err, pipeline.CodeValidation, "due_date")
 	}
 	e.must(issues.CmdSetDueDate, map[string]any{"issueId": i.ID, "dueDate": ""})
 	if v := e.byKey(i.Key); v.Issue.DueDate != "" {
