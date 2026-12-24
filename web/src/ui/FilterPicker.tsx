@@ -1,6 +1,6 @@
 import { Popover } from 'radix-ui'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
-import { CheckIcon } from '../../ui/icons'
+import { CheckIcon } from './icons'
 
 /** One choice of a filter picker: its value, words and icon. */
 export type FilterOption = { value: string; name: string; icon?: ReactNode }

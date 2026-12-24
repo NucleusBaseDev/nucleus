@@ -3,7 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IssueScreen } from './IssueScreen'
 
-// FR-10, FEN-33: a read-only user reads an issue with no Edit, no status
+// FR-10: a read-only user reads an issue with no Edit, no status
 // menu or S shortcut, no Save version (⌘S) and no linked-page changes.
 const fixture = vi.hoisted(() => {
   const current = { createdBy: 'ana', id: 'i1', projectId: 'p1', key: 'PRJ-1', title: 'First', statusId: 's1', typeId: 't1', priority: 'high' }
@@ -89,7 +89,7 @@ vi.mock('./IssueLinks', () => ({ IssueLinks: () => null }))
 vi.mock('../meta/ItemMeta', () => ({ ItemMeta: () => null }))
 vi.mock('../../editor/Editor', () => ({ NucleusEditor: () => null }))
 vi.mock('./status', () => ({ changeStatus: vi.fn(), useCelebrating: () => false }))
-vi.mock('./StatusMenu', () => ({ StatusMenu: ({ open }: { open: boolean }) => <button type="button" data-testid="issue-status" data-open={open || undefined}>Status</button> }))
+vi.mock('../../ui/StatusMenu', () => ({ StatusMenu: ({ open }: { open: boolean }) => <button type="button" data-testid="issue-status" data-open={open || undefined}>Status</button> }))
 
 beforeEach(() => {
   for (const k of Object.keys(fixture.shortcuts)) delete fixture.shortcuts[k]
@@ -117,7 +117,7 @@ describe('issue screen roles (FR-10)', () => {
     expect(screen.queryByTestId('issue-status')).toBeNull()
     expect(fixture.versioningOpts?.readOnly).toBe(true)
     expect(fixture.linkedCanEdit).toBe(false)
-    // FEN-36/37: type and priority are shown, never offered for change.
+    // Type and priority are shown, never offered for change.
     expect(screen.getByTestId('issue-type-readonly').textContent).toContain('Task')
     expect(screen.getByTestId('issue-priority-readonly').textContent).toContain('High')
     act(() => {

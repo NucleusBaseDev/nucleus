@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactElement }
 import { isDate, localDayAfter } from '../../ui/dates'
 
 /**
- * The due date picker (FR-41, BEN-42): a menu-surface popover with a date
+ * The due date picker (FR-41): a menu-surface popover with a date
  * field (Enter or Set saves), Today and Tomorrow, and Clear. Dates are
  * calendar dates, YYYY-MM-DD. Esc closes and focus returns to the trigger.
  */

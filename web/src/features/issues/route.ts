@@ -142,7 +142,7 @@ export function rememberView(orgId: string, projectId: string, search: ViewSearc
 
 declare module '@tanstack/react-router' {
   interface HistoryState {
-    /** The list or board view an issue was opened from: Back returns to it and J/K step through it (FEN-68). */
+    /** The list or board view an issue was opened from: Back returns to it and J/K step through it. */
     listView?: ViewSearch
   }
 }

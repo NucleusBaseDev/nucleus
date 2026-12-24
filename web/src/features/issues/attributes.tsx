@@ -1,8 +1,10 @@
-import type { LabelJSON } from '../../data/client'
+import { PRIORITIES, PRIORITY_NAME, type LabelJSON, type Priority } from '../../data/client'
 import type { IssueRow, ProjectRow } from '../../data/issues'
 import { isOverdue } from '../../ui/dates'
-import type { FilterOption } from './FilterPicker'
-import { Avatar, LabelDot } from './IssueAtoms'
+import type { FilterOption } from '../../ui/FilterPicker'
+import { LabelDot } from '../../ui/LabelDot'
+import { PriorityIcon } from '../../ui/PriorityIcon'
+import { Avatar } from './IssueAtoms'
 
 // An issue's assignee, labels and due date read against its project (FR-41),
 // for the attribute sidebar and the list rows.
@@ -40,3 +42,10 @@ export function labelOptions(project: ProjectRow): FilterOption[] {
   return (project.labels ?? []).map((l) => ({ value: l.id, name: l.name, icon: <LabelDot color={l.color} /> }))
 }
 
+/** Priorities as the picker lists them: none first, then highest to lowest. */
+const PRIORITY_MENU: Priority[] = ['none', ...PRIORITIES.slice(1).reverse()]
+
+/** The priority picker's choices. */
+export function priorityOptions(): FilterOption[] {
+  return PRIORITY_MENU.map((p) => ({ value: p, name: PRIORITY_NAME[p], icon: <PriorityIcon priority={p} label={null} /> }))
+}

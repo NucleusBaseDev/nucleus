@@ -1,0 +1,39 @@
+import { useCallback, type RefObject } from 'react'
+import type { IssueRow } from '../../../data/issues'
+import { useIssues } from '../../../data/issuesHooks'
+import { ItemTitle } from '../../edit'
+import { ItemMeta } from '../../meta'
+
+/** The issue's title, a field in edit mode, and its meta line. */
+export function IssueHead({ orgId, issue, editing, commitRef, headingRef }: {
+  orgId: string
+  issue: IssueRow
+  editing: boolean
+  commitRef: RefObject<() => void>
+  headingRef: RefObject<HTMLHeadingElement | null>
+}) {
+  const issues = useIssues()
+  // A refused title shows under it; the title has already reverted.
+  const onRefused = useCallback(
+    (show: (message: string) => void) =>
+      issues.onEvent((e) => {
+        if (e.kind === 'rejected' && !e.create && e.id === issue.id && e.field === 'title') show(e.message)
+      }),
+    [issues, issue.id],
+  )
+  return (
+    <div className="issue-head">
+      <ItemTitle
+        kind="issue"
+        value={issue.title}
+        editing={editing}
+        onSave={(title, opts) => issues.setTitle(orgId, issue.id, title, opts)}
+        onRefused={onRefused}
+        commitRef={commitRef}
+        headingRef={headingRef}
+        onEnter={(field) => field.blur()}
+      />
+      <ItemMeta row={issue} testId="issue-meta" />
+    </div>
+  )
+}

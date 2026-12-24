@@ -1,24 +1,13 @@
-import type { LabelColor, LabelJSON } from '../../data/client'
+import type { LabelJSON } from '../../data/client'
 import { useSession } from '../../data/queries'
 import { formatDue } from '../../ui/dates'
 import { CalendarIcon } from '../../ui/icons'
+import { LabelDot } from '../../ui/LabelDot'
+import { paletteOf } from '../../ui/paletteOf'
 
 // Issue atoms for the assignee, labels and due date (DESIGN Issue atoms;
 // FR-41): shared by the attribute sidebar and the list rows. Every atom has
 // a text equivalent.
-
-/** Label colours in words, for screen readers. */
-const LABEL_COLOR_NAME: Record<LabelColor, string> = {
-  jade: 'Jade', amber: 'Amber', violet: 'Violet', sky: 'Sky', rose: 'Rose', moss: 'Moss', slate: 'Slate', red: 'Red',
-}
-
-/** The palette colours other people's avatars take, one per user id, always the same. */
-const PALETTE = ['jade', 'amber', 'violet', 'sky', 'rose', 'moss'] as const
-function paletteOf(userId: string): (typeof PALETTE)[number] {
-  let h = 0
-  for (const c of userId) h = (h * 31 + c.charCodeAt(0)) >>> 0
-  return PALETTE[h % PALETTE.length]
-}
 
 /**
  * A person's initial in a 20px circle (DESIGN Issue atoms): the viewer's own
@@ -33,14 +22,6 @@ export function Avatar({ name, userId }: { name: string; userId: string }) {
     <span className="avatar-initial" data-color={color} data-empty={userId ? undefined : ''} aria-hidden="true">
       {userId && name ? [...name][0].toUpperCase() : ''}
     </span>
-  )
-}
-
-export function LabelDot({ color, named = false }: { color: LabelColor; named?: boolean }) {
-  return named ? (
-    <span className="label-dot" data-color={color} role="img" aria-label={LABEL_COLOR_NAME[color]} />
-  ) : (
-    <span className="label-dot" data-color={color} aria-hidden="true" />
   )
 }
 

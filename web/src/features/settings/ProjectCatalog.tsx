@@ -6,6 +6,7 @@ import { orderStatuses, orderTypes, type ProjectRow } from '../../data/issues'
 import { useIssueList, useIssues } from '../../data/issuesHooks'
 import { announce } from '../../ui/announce'
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon, LockIcon, PlusIcon } from '../../ui/icons'
+import { LabelDot } from '../../ui/LabelDot'
 import { StatusIcon } from '../../ui/StatusIcon'
 
 const MAX_NAME = 30
@@ -291,7 +292,7 @@ function LabelSection({ labels, canEdit, busy, run, error }: Shared & { labels: 
       <ul className="template-list">
         {labels.map((l) => (
           <li key={l.id} className="template-row" data-testid="catalog-row">
-            <span className="label-dot" data-color={l.color} role="img" aria-label={colorName[l.color]} />
+            <LabelDot color={l.color} named />
             {canEdit ? (
               <NameField value={l.name} label={`Label ${l.name} name`} disabled={busy}
                 onSave={(n) => run('label', 'issues.RenameLabel', { labelId: l.id, name: n }, `Renamed label ${l.name} to ${n}`)} />
@@ -316,7 +317,7 @@ function LabelSection({ labels, canEdit, busy, run, error }: Shared & { labels: 
             {LABEL_COLORS.map((c) => (
               <label key={c} className="label-swatch" title={colorName[c]}>
                 <input type="radio" name={swatchName} value={c} checked={color === c} onChange={() => setColor(c)} aria-label={colorName[c]} />
-                <span className="label-dot" data-color={c} aria-hidden="true" />
+                <LabelDot color={c} />
               </label>
             ))}
           </div>

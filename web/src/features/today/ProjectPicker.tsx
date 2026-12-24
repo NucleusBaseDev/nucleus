@@ -4,7 +4,8 @@ import type { Workspace } from '../../data/client'
 import type { ProjectRow } from '../../data/issues'
 import { CheckIcon, ChevronDownIcon, CloseIcon } from '../../ui/icons'
 import { useIsPhone } from '../../ui/useIsPhone'
-import { lastProject, ProjectTile } from '../issues'
+import { ProjectTile } from '../../ui/ProjectTile'
+import { lastProject } from '../issues'
 
 /** The quick-add project picker: the selection lasts until the composer loses focus. */
 export function ProjectPicker({ orgId, projects, workspaces, selected, open, onOpenChange, onChoose, onLeave, titleRef }: {
