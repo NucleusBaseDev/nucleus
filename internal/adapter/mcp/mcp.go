@@ -126,6 +126,7 @@ func New(cfg Config) nethttp.Handler {
 	s.AddTool(orgListTool, a.orgList)
 	a.addKBTools(s)
 	a.addIssueTools(s)
+	a.addOrderTools(s)
 	a.addCommentTools(s)
 	a.addActivityTools(s)
 	a.addSettingsTools(s)

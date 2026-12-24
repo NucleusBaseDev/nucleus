@@ -127,6 +127,7 @@ var resultTypes = map[string]string{
 	issues.CmdSetDueDate:              "IssueJSON",
 	issues.CmdSetParent:               "IssueJSON",
 	issues.CmdSetAttribute:            "IssueJSON",
+	issues.CmdReorder:                 "IssueReorderedJSON",
 	issues.CmdDefineAttribute:         "AttributeDefJSON",
 	issues.CmdAddComment:              "CommentAddedJSON",
 	issues.CmdRestoreComment:          "CommentAddedJSON",
@@ -371,7 +372,7 @@ func (c *apiTour) readOrg() {
 	o, w := "/api/v1/o/"+c.orgID, "/api/v1/o/"+c.orgID+"/w/"+c.wsID
 	c.read("/api/v1/orgs/"+c.orgID, "/api/v1/orgs/"+c.orgID+"/access", "/api/v1/orgs/"+c.orgID+"/members?kind=org&id="+c.orgID,
 		w+"/tree", w+"/templates", w+"/projects", w+"/activity", w+"/trash", o+"/trash", o+"/today", o+"/attributes", o+"/titles", o+"/search?q=spec",
-		o+"/projects/"+c.projectID+"/issues", o+"/projects/"+c.projectID+"/issues?group=status",
+		o+"/projects/"+c.projectID+"/issues", o+"/projects/"+c.projectID+"/issues?group=status", o+"/projects/"+c.projectID+"/issues?q=Sub-issue",
 		"/api/v1/settings?orgId="+c.orgID+"&workspaceId="+c.wsID)
 }
 
@@ -389,6 +390,7 @@ func (c *apiTour) content() {
 	sub := newID()
 	c.run(issues.CmdCreateIssue, map[string]any{"issueId": sub, "projectId": c.projectID, "title": "Sub-issue", "description": c.linkTo("the spec")})
 	c.run(issues.CmdSetParent, map[string]any{"issueId": sub, "parentId": c.issueID})
+	c.run(issues.CmdReorder, map[string]any{"issueId": sub, "after": c.issueID})
 	c.run(links.CmdLinkIssuePage, map[string]any{"linkId": newID(), "issueId": c.issueID, "pageId": c.pageID})
 	c.run(links.CmdLinkIssues, map[string]any{"linkId": newID(), "fromIssueId": c.issueID, "toIssueId": sub, "type": "blocks"})
 	label := newID()

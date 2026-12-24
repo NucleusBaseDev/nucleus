@@ -34,6 +34,8 @@ export const CATALOG = {
   'list.add': { title: 'Add an issue to this project', group: 'Issue list', keys: ['c'], palette: true },
   'list.next': { title: 'Next issue in the list', group: 'Issue list', keys: ['j', 'ArrowDown'] },
   'list.prev': { title: 'Previous issue in the list', group: 'Issue list', keys: ['k', 'ArrowUp'] },
+  'list.expand': { title: 'Show the focused issue’s sub-issues', group: 'Issue list', keys: ['ArrowRight'] },
+  'list.collapse': { title: 'Hide the focused issue’s sub-issues', group: 'Issue list', keys: ['ArrowLeft'] },
   'list.assignee': { title: 'Assign the focused issue', group: 'Issue list', keys: ['a'] },
   'list.labels': { title: 'Label the focused issue', group: 'Issue list', keys: ['l'] },
   'list.priority': { title: 'Set the focused issue’s priority', group: 'Issue list', keys: ['p'] },
@@ -62,6 +64,8 @@ const KEY_NAMES: Record<string, string> = {
   esc: 'Esc',
   ArrowDown: '↓',
   ArrowUp: '↑',
+  ArrowRight: '→',
+  ArrowLeft: '←',
 }
 
 /** The key caps for a key or chord: 'mod+k' → ['⌘', 'K'] (Ctrl off Apple platforms). */

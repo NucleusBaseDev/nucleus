@@ -633,6 +633,19 @@ func orgPayload(f *fixture, more map[string]any) map[string]any {
 	return more
 }
 
+// orderCases are issues.Reorder and its tool: a new issue goes next to the fixture's.
+func orderCases() (cmdCase, toolCase) {
+	cmd := cmdCase{on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+		id, _ := f.newIssue()
+		return orgPayload(f, map[string]any{"issueId": id, "after": f.issue})
+	}}
+	tool := toolCase{on: onProject, command: issues.CmdReorder, args: func(f *fixture, _ *actor) map[string]any {
+		_, key := f.newIssue()
+		return orgPayload(f, map[string]any{"key": key, "after": f.issueKey})
+	}}
+	return cmd, tool
+}
+
 func commandCases() map[string]cmdCase {
 	// Root trashed this page. Only a workspace admin can act on another
 	// user's deletion, even when the caller administers the KB.
@@ -1335,10 +1348,16 @@ func (f *fixture) check(t *testing.T, what string, a *actor, want, got outcome, 
 	}
 }
 
+func matrixCases() (map[string]cmdCase, map[string]readCase, map[string]toolCase) {
+	cmds, tools := commandCases(), toolCases()
+	cmds[issues.CmdReorder], tools["issue_reorder"] = orderCases()
+	return cmds, readCases(), tools
+}
+
 func TestPermissionMatrix(t *testing.T) {
 	f := newFixture(t)
 	actors := f.actors()
-	cmds, reads, tools := commandCases(), readCases(), toolCases()
+	cmds, reads, tools := matrixCases()
 
 	// Every operation must have an expectation.
 	for _, r := range pipeline.Commands() {

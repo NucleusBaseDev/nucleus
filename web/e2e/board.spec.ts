@@ -8,7 +8,8 @@ import { cmd, firstOrg, isPhone } from './kb-helpers.ts'
 // → Move to…) writes the grouped attribute and the card stays after reload;
 // grouped by label, the source label is replaced; a refusal snaps back with
 // the reason on the card; Back returns to the same board; read-only users get
-// no drag and no menu.
+// no drag and no menu. FEN-107: sorted by Manual, cards also move
+// within a column, by dragging and from the menu, in one order everyone sees.
 
 const PASSWORD = 'member password 1234'
 
@@ -369,4 +370,173 @@ test('read-only users see the board with no drag and no move menu', async ({ pag
   await expect(card(other, 'Paint the shed')).toBeVisible()
   await expect(other.getByTestId('card-menu-button')).toHaveCount(0)
   await expect(card(other, 'Paint the shed')).not.toHaveAttribute('data-movable', '')
+})
+
+// ---- the order by hand --------------------------------------------------------
+
+const openManual = async (page: Page, base: string, orgId: string, project: Project) => {
+  await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
+  await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  await page.getByTestId('sort-button').click()
+  await page.getByTestId('sort-menu').getByRole('menuitemradio', { name: 'Manual' }).click()
+  await expect(page.getByTestId('sort-button')).toHaveAccessibleName('Sort: Manual')
+  // It has one direction, so none is offered.
+  await page.getByTestId('sort-button').click()
+  await expect(page.getByTestId('sort-menu').getByRole('menuitemradio', { name: 'Manual' })).toBeChecked()
+  await expect(page.getByTestId('sort-menu').getByRole('menuitemradio', { name: 'Ascending' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('sort-menu')).toHaveCount(0)
+  await show(page, 'Todo')
+}
+
+const titles = (page: Page, name: string) => column(page, name).locator('.board-card-title')
+
+/** The project's order by hand as the server has it. */
+const storedOrder = async (page: Page, base: string, orgId: string, project: Project): Promise<string[]> => {
+  const res = await page.request.get(`${base}/api/v1/o/${orgId}/projects/${project.id}/issues?sort=manual`)
+  return (await res.json()).issues.map((i: { title: string }) => i.title)
+}
+
+/** Drags a card with the mouse to just inside the top or bottom edge of another. */
+async function dragNextTo(page: Page, from: Locator, to: Locator, edge: 'above' | 'below') {
+  const start = await centre(from)
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
+  await page.mouse.move(start.x + 10, start.y + 10, { steps: 3 })
+  await expect(page.locator('.board-card-ghost')).toHaveCount(1)
+  const b = (await to.boundingBox())!
+  await page.mouse.move(b.x + b.width / 2, edge === 'above' ? b.y + 4 : b.y + b.height - 4, { steps: 8 })
+  await expect(page.locator('.board-drop-line')).toHaveCount(1)
+  await page.mouse.up()
+  await expect(page.locator('.board-card-ghost')).toHaveCount(0)
+}
+
+test('sorted by Manual: a card dragged within its column stays there after reload', async ({ page, freshRoot }) => {
+  test.slow()
+  const base = freshRoot.baseURL
+  const { orgId, project, create } = await setUp(page, base)
+  for (const title of ['Cedar', 'Birch', 'Alder']) await create(title)
+  await openManual(page, base, orgId, project)
+  // New issues are on top.
+  await expect(titles(page, 'Todo')).toHaveText(['Alder', 'Birch', 'Cedar'])
+
+  await dragNextTo(page, card(page, 'Alder'), card(page, 'Birch'), 'below')
+  await expect(titles(page, 'Todo')).toHaveText(['Birch', 'Alder', 'Cedar'])
+  await expect.poll(() => storedOrder(page, base, orgId, project)).toEqual(['Birch', 'Alder', 'Cedar'])
+  await dragNextTo(page, card(page, 'Cedar'), card(page, 'Birch'), 'above')
+  await expect.poll(() => storedOrder(page, base, orgId, project)).toEqual(['Cedar', 'Birch', 'Alder'])
+
+  // The sort is kept with the project's view, and the order with the project.
+  await page.reload()
+  await expect(page.getByTestId('sort-button')).toHaveAccessibleName('Sort: Manual')
+  await expect(titles(page, 'Todo')).toHaveText(['Cedar', 'Birch', 'Alder'])
+  await page.getByTestId('view-switch').getByRole('radio', { name: 'List' }).click()
+  await expect(page.getByTestId('issue-list').getByTestId('issue-row')).toHaveText([/Cedar/, /Birch/, /Alder/])
+})
+
+test('Move up and Move down work from the keyboard, and only sorted by Manual', async ({ page, freshRoot }) => {
+  test.slow()
+  const base = freshRoot.baseURL
+  const { orgId, project, create } = await setUp(page, base)
+  for (const title of ['Cedar', 'Birch', 'Alder']) await create(title)
+  await openManual(page, base, orgId, project)
+  const main = card(page, 'Birch').locator('.board-card-main')
+  const menu = page.getByTestId('card-menu')
+  const choose = async (name: string) => {
+    await main.focus()
+    await page.keyboard.press('Shift+F10')
+    await expect(menu).toBeVisible()
+    await menu.getByRole('menuitem', { name }).press('Enter')
+  }
+
+  await choose('Move up')
+  await expect(titles(page, 'Todo')).toHaveText(['Birch', 'Alder', 'Cedar'])
+  await expect(page.getByText('Moved BRD-2 up in Todo. Now position 1.')).toBeAttached()
+  await expect(menu).toBeHidden()
+  await expect(main).toBeFocused()
+  await choose('Move down')
+  await choose('Move down')
+  await expect(titles(page, 'Todo')).toHaveText(['Alder', 'Cedar', 'Birch'])
+  await expect.poll(() => storedOrder(page, base, orgId, project)).toEqual(['Alder', 'Cedar', 'Birch'])
+
+  // Last in the column: nothing happens, and the item says why.
+  await choose('Move down')
+  const down = menu.getByRole('menuitem', { name: 'Move down' })
+  await expect(down).toHaveAttribute('aria-disabled', 'true')
+  await expect(down).toHaveAccessibleDescription('Last here')
+  await page.keyboard.press('Escape')
+
+  await page.getByTestId('sort-button').click()
+  await page.getByTestId('sort-menu').getByRole('menuitemradio', { name: 'Number' }).click()
+  await choose('Move up')
+  await expect(menu.getByRole('menuitem', { name: 'Move up' })).toHaveAccessibleDescription('Sort by Manual first')
+  await page.keyboard.press('Escape')
+  expect(await storedOrder(page, base, orgId, project)).toEqual(['Alder', 'Cedar', 'Birch'])
+})
+
+test('sorted by Manual: a card dropped in another column lands where it was dropped', async ({ page, freshRoot }) => {
+  test.skip(isPhone(page), 'one column at a time on a phone')
+  test.slow()
+  const base = freshRoot.baseURL
+  const { orgId, project, create } = await setUp(page, base)
+  const backlog = project.statuses.find((s) => s.name === 'Backlog')!.id
+  for (const title of ['Cedar', 'Birch']) {
+    const { id } = await create(title)
+    await cmd(page.request, 'issues.SetStatus', { orgId, issueId: id, statusId: backlog }, base)
+  }
+  await create('Alder')
+  await openManual(page, base, orgId, project)
+  await expect(titles(page, 'Backlog')).toHaveText(['Birch', 'Cedar'])
+  await dragNextTo(page, card(page, 'Alder'), card(page, 'Birch'), 'below')
+  await expect(titles(page, 'Backlog')).toHaveText(['Birch', 'Alder', 'Cedar'])
+  await expect.poll(() => storedOrder(page, base, orgId, project)).toEqual(['Birch', 'Alder', 'Cedar'])
+  await page.reload()
+  await expect(titles(page, 'Backlog')).toHaveText(['Birch', 'Alder', 'Cedar'])
+})
+
+test('another person sees a new order live; read-only gives no way to change it', async ({ page, browser, freshRoot }) => {
+  test.slow()
+  const base = freshRoot.baseURL
+  const { orgId, project, create } = await setUp(page, base)
+  for (const title of ['Birch', 'Alder']) await create(title)
+  const reader = (await cmd<{ id: string }>(page.request, 'org.CreateUser', { userId: uuidv7(), username: 'reader', password: PASSWORD }, base)).id
+  await cmd(page.request, 'org.GrantRole', { orgId, userId: reader, resourceKind: 'project', resourceId: project.id, role: 'read_only' }, base)
+  const other = await signInAs(browser, base, 'reader')
+  await openManual(other, base, orgId, project)
+  await expect(titles(other, 'Todo')).toHaveText(['Alder', 'Birch'])
+  await expect(card(other, 'Alder')).not.toHaveAttribute('data-movable', '')
+  await expect(other.getByTestId('card-menu-button')).toHaveCount(0)
+
+  await openManual(page, base, orgId, project)
+  await dragNextTo(page, card(page, 'Birch'), card(page, 'Alder'), 'above')
+  await expect(titles(page, 'Todo')).toHaveText(['Birch', 'Alder'])
+  await expect(titles(other, 'Todo')).toHaveText(['Birch', 'Alder'])
+})
+
+test('phone: a held card drags within its column', async ({ page, freshRoot }) => {
+  test.skip(!isPhone(page), 'touch on the phone board')
+  test.slow()
+  const base = freshRoot.baseURL
+  const { orgId, project, create } = await setUp(page, base)
+  for (const title of ['Birch', 'Alder']) await create(title)
+  await openManual(page, base, orgId, project)
+  const t = await touch(page)
+  const alder = card(page, 'Alder')
+  const from = await centre(alder)
+  const b = (await card(page, 'Birch').boundingBox())!
+  await t.start(from.x, from.y)
+  await expect(alder).toHaveAttribute('data-lifted', '')
+  await t.move(from, { x: from.x, y: b.y + b.height - 4 }, 8)
+  await expect(page.locator('.board-drop-line')).toHaveCount(1)
+  await t.end()
+  await expect(titles(page, 'Todo')).toHaveText(['Birch', 'Alder'])
+  await expect(page.getByTestId('card-menu')).toHaveCount(0)
+  await expect.poll(() => storedOrder(page, base, orgId, project)).toEqual(['Birch', 'Alder'])
+
+  // Held without moving, it still opens its menu.
+  const at = await centre(alder)
+  await t.start(at.x, at.y)
+  await expect(alder).toHaveAttribute('data-lifted', '')
+  await t.end()
+  await expect(page.getByTestId('card-menu').getByRole('menuitem', { name: 'Move up' })).toBeVisible()
 })

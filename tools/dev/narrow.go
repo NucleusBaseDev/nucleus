@@ -26,7 +26,7 @@ var featureSpecs = map[string][]string{
 	"files":    {"files"},
 	"history":  {"history"},
 	"issues": {"attributes", "board", "catalog", "comments", "content-layout", "custom-attributes",
-		"editing-layout", "filters", "issues", "subissues-links"},
+		"editing-layout", "filters", "issues", "nesting", "subissues-links"},
 	"kb":       {"content-layout", "editing-layout", "kb", "phone-frame", "rail", "tags", "templates", "workspaces"},
 	"links":    {"links", "subissues-links"},
 	"meta":     {"editing-layout"},

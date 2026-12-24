@@ -63,7 +63,7 @@ func scanProject(sc interface{ Scan(...any) error }) (issues.Project, error) {
 // custom attribute values (attribute id, name and value) as a JSON array.
 const issueCols = `i.issue_id, i.project_id, i.number, p.key_prefix, i.title, i.status_id, i.type_id, i.priority,
 	i.revision, i.content_revision, i.created_by, i.created_at, i.updated_at, i.status_changed_at, i.done_at,
-	COALESCE(i.assignee_id, ''), COALESCE(i.due_date, ''), COALESCE(i.parent_id, ''),
+	COALESCE(i.assignee_id, ''), COALESCE(i.due_date, ''), COALESCE(i.parent_id, ''), i.rank,
 	(SELECT group_concat(il.label_id, ',' ORDER BY l.name COLLATE NOCASE, l.label_id)
 	   FROM issue_label il JOIN label l ON l.label_id = il.label_id WHERE il.issue_id = i.issue_id),
 	(SELECT json_group_array(json_object('i', ia.attr_id, 'n', d.name, 'v', json(ia.value)))
@@ -78,7 +78,7 @@ func scanIssue(sc interface{ Scan(...any) error }, extra ...any) (issues.Issue, 
 	var changed, done, labels, custom sql.NullString
 	dest := append([]any{&i.ID, &i.ProjectID, &i.Number, &prefix, &i.Title, &i.StatusID, &i.TypeID, &i.Priority,
 		&i.Revision, &i.ContentRevision, &i.CreatedBy, &created, &updated, &changed, &done,
-		&i.AssigneeID, &i.DueDate, &i.ParentID, &labels, &custom}, extra...)
+		&i.AssigneeID, &i.DueDate, &i.ParentID, &i.Rank, &labels, &custom}, extra...)
 	if err := sc.Scan(dest...); err != nil {
 		return i, err
 	}
@@ -301,10 +301,10 @@ func (p issuesSQL) UserTimeZone(ctx context.Context, userID string) (string, err
 func (p issuesSQL) InsertIssue(ctx context.Context, i issues.Issue, description json.RawMessage) error {
 	_, err := p.q.ExecContext(ctx,
 		`INSERT INTO issue (org_id, issue_id, project_id, number, title, description, status_id, type_id, priority,
-		                    revision, content_revision, status_changed_at, done_at, created_by, created_at, updated_at, parent_id, assignee_id, due_date)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		                    revision, content_revision, status_changed_at, done_at, created_by, created_at, updated_at, parent_id, assignee_id, due_date, rank)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.orgID, i.ID, i.ProjectID, i.Number, i.Title, string(description), i.StatusID, i.TypeID, i.Priority,
-		nullTime(i.StatusChangedAt), nullTime(i.DoneAt), i.CreatedBy, fmtTime(i.CreatedAt), fmtTime(i.UpdatedAt), nullable(i.ParentID), nullable(i.AssigneeID), nullable(i.DueDate))
+		nullTime(i.StatusChangedAt), nullTime(i.DoneAt), i.CreatedBy, fmtTime(i.CreatedAt), fmtTime(i.UpdatedAt), nullable(i.ParentID), nullable(i.AssigneeID), nullable(i.DueDate), i.Rank)
 	return issuesConstraintErr(err)
 }
 
@@ -822,6 +822,8 @@ func sortKey(f issues.IssueFilter) string {
 		return `i.created_at`
 	case issues.SortUpdated:
 		return `i.updated_at`
+	case issues.SortManual:
+		return `i.rank`
 	}
 	return `i.number`
 }
@@ -858,6 +860,35 @@ func (s IssuesStore) IssueByID(ctx context.Context, orgID, issueID string) (i is
 		return err
 	})
 	return i, ok, err
+}
+
+func (s IssuesStore) IssueSummaries(ctx context.Context, orgID string, ids []string) ([]issues.IssueSummary, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	filter, args, err := idFilter("i.issue_id", ids)
+	if err != nil {
+		return nil, err
+	}
+	var out []issues.IssueSummary
+	err = s.read(ctx, orgID, func(q Querier) error {
+		rows, err := q.QueryContext(ctx,
+			`SELECT i.issue_id, p.key_prefix || '-' || i.number, i.title, i.status_id `+issueFrom+`
+			  WHERE i.org_id = ? AND i.trash_unit_id IS NULL`+filter+` ORDER BY i.issue_id`, append([]any{orgID}, args...)...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var i issues.IssueSummary
+			if err := rows.Scan(&i.ID, &i.Key, &i.Title, &i.StatusID); err != nil {
+				return err
+			}
+			out = append(out, i)
+		}
+		return rows.Err()
+	})
+	return out, err
 }
 
 func (s IssuesStore) SubIssues(ctx context.Context, orgID, issueID string) (out []issues.Issue, err error) {

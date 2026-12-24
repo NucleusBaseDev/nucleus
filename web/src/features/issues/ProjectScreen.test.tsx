@@ -11,25 +11,28 @@ const fixtures = vi.hoisted(() => {
   ]
   const project = { id: 'p1', name: 'Project', keyPrefix: 'PRJ', statuses, types: [] }
   const view = { status: [], type: [], assignee: [], priority: [], label: [], due: [], q: '', sort: 'number', dir: 'desc', group: 'status' }
-  const issue = (id: string, statusId: string) => ({ id, key: `PRJ-${id}`, title: `Issue ${id}`, statusId })
+  const issue = (id: string, statusId: string, parentId = '') => ({ id, key: `PRJ-${id}`, title: `Issue ${id}`, statusId, parentId })
   const issues = {
     onEvent: vi.fn(() => () => {}),
     loadMore: vi.fn(async () => {}),
     openCount: vi.fn(() => 2),
     listIncomplete: vi.fn(() => true),
+    issue: vi.fn((_org: string, id: string): ReturnType<typeof issue> | undefined => result.model.groups.flatMap((g) => g.issues).find((i) => i.id === id)),
+    parentKey: vi.fn((_org: string, i: { parentId: string }) => `PRJ-${i.parentId}`),
+  }
+  const result = {
+    query: { data: { loaded: true, nextCursor: 'next', loadingMore: false, loadError: '' }, isError: false, isFetching: false },
+    model: { groups: [{ value: 's1', name: 'Todo', status: statuses[0], issues: [issue('1', 's1')] }, { value: 's2', name: 'Review', status: statuses[1], issues: [issue('2', 's2')] }] },
+    project,
+    view,
+    counts: undefined,
   }
   return {
     statuses,
     project,
     issue,
     issues,
-    result: {
-      query: { data: { loaded: true, nextCursor: 'next', loadingMore: false, loadError: '' }, isError: false, isFetching: false },
-      model: { groups: [{ value: 's1', name: 'Todo', status: statuses[0], issues: [issue('1', 's1')] }, { value: 's2', name: 'Review', status: statuses[1], issues: [issue('2', 's2')] }] },
-      project,
-      view,
-      counts: undefined,
-    },
+    result,
   }
 })
 
@@ -189,6 +192,104 @@ describe('incremental issue navigation', () => {
     view.rerender(<div id="content"><ProjectScreen projectKey="PRJ" /></div>)
     expect(document.activeElement).toBe(first)
     expect(takeReturnFocus()).toBeUndefined()
+  })
+})
+
+describe('sub-issues under their parent (FR-42)', () => {
+  const show = () => <div id="content"><ProjectScreen projectKey="PRJ" /></div>
+  const setGroups = (todo: [string, string?][], review: [string, string?][] = []) => {
+    const [a, b] = fixtures.result.model.groups
+    fixtures.result.model = { groups: [
+      { ...a, issues: todo.map(([id, parent]) => fixtures.issue(id, 's1', parent)) },
+      { ...b, issues: review.map(([id, parent]) => fixtures.issue(id, 's2', parent)) },
+    ] }
+  }
+  const keys = () => screen.getAllByTestId('issue-row').map((r) => `${r.getAttribute('aria-level')} ${r.dataset.issueId}`)
+  const link = (id: string) => screen.getByRole('link', { name: new RegExp(`Issue ${id}`) })
+  const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key })
+  beforeEach(() => { fixtures.result.query.data.nextCursor = '' })
+
+  it('nests in the same group only; elsewhere the row names its parent', () => {
+    setGroups([['3', '1'], ['2'], ['1']], [['4', '1']])
+    render(show())
+    expect(keys()).toEqual(['1 2', '1 1', '2 3', '1 4'])
+    expect(screen.getAllByTestId('row-parent').map((e) => e.textContent)).toEqual(['↳ sub-issue of PRJ-1'])
+    expect(link('3').textContent).toContain('sub-issue of PRJ-1')
+    // J follows the nested order.
+    link('1').focus()
+    press('j')
+    expect(document.activeElement).toBe(link('3'))
+    press('j')
+    expect(document.activeElement).toBe(link('4'))
+  })
+
+  it('closes and opens a parent with its arrow and the arrow keys, and remembers it', () => {
+    setGroups([['1'], ['3', '1'], ['5', '3'], ['2']])
+    const view = render(show())
+    const toggle = screen.getByRole('button', { name: 'Sub-issues of PRJ-1' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    link('1').focus()
+    press('ArrowLeft')
+    expect(keys()).toEqual(['1 1', '1 2'])
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.getByTestId('hidden-sub-issues').textContent).toBe('0/22 sub-issues hidden, 0 done')
+    expect(document.activeElement).toBe(link('1'))
+    view.unmount()
+    render(show())
+    expect(keys()).toEqual(['1 1', '1 2'])
+    link('1').focus()
+    press('ArrowRight')
+    expect(keys()).toEqual(['1 1', '2 3', '3 5', '1 2'])
+    fireEvent.click(screen.getByRole('button', { name: 'Sub-issues of PRJ-3' }))
+    expect(keys()).toEqual(['1 1', '2 3', '1 2'])
+  })
+
+  it('leaves the arrow keys to the page where there is nothing to show or hide', () => {
+    setGroups([['1'], ['3', '1']])
+    render(show())
+    link('3').focus()
+    expect(press('ArrowLeft')).toBe(true)
+    link('1').focus()
+    expect(press('ArrowRight')).toBe(true)
+    expect(press('ArrowLeft')).toBe(false)
+  })
+
+  it('moves focus from a row hidden by closing to the parent above it', () => {
+    setGroups([['1'], ['3', '1'], ['5', '3']])
+    render(show())
+    link('5').focus()
+    fireEvent.click(screen.getByRole('button', { name: 'Sub-issues of PRJ-1' }))
+    expect(document.activeElement).toBe(link('1'))
+  })
+
+  it('keeps focus on a row that moves under a parent, or to another group', () => {
+    setGroups([['1'], ['2'], ['3']])
+    const view = render(show())
+    link('3').focus()
+    setGroups([['1'], ['3', '1'], ['2']])
+    view.rerender(show())
+    expect(keys()).toEqual(['1 1', '2 3', '1 2'])
+    expect(document.activeElement).toBe(link('3'))
+    setGroups([['1'], ['2']], [['3', '1']])
+    view.rerender(show())
+    expect(document.activeElement).toBe(link('3'))
+  })
+
+  it('opens a closed parent over the issue being returned to', () => {
+    setGroups([['1'], ['3', '1']])
+    const view = render(show())
+    fireEvent.click(screen.getByRole('button', { name: 'Sub-issues of PRJ-1' }))
+    view.unmount()
+    setReturnFocus('3')
+    render(show())
+    expect(document.activeElement).toBe(link('3'))
+  })
+
+  it('has no arrow column in a list without sub-issues', () => {
+    setGroups([['1'], ['2']])
+    render(show())
+    expect(screen.queryByTestId('sub-issues-toggle')).toBeNull()
+    expect(screen.getAllByTestId('issue-row')[0].hasAttribute('aria-level')).toBe(false)
   })
 })
 

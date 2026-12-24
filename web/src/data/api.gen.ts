@@ -821,6 +821,11 @@ export type IssueJSON = {
   /** DueDate is a calendar date, YYYY-MM-DD, "" when none. */
   dueDate: string
   /**
+   * Rank is the issue's place in the project's order by hand, compared as
+   * text (AD-12, issues.Reorder).
+   */
+  rank: string
+  /**
    * ParentID is the issue's parent, another issue of its project; "" for
    * a top-level issue (FR-42).
    */
@@ -867,6 +872,11 @@ export type IssueWrittenJSON = {
   /** DueDate is a calendar date, YYYY-MM-DD, "" when none. */
   dueDate: string
   /**
+   * Rank is the issue's place in the project's order by hand, compared as
+   * text (AD-12, issues.Reorder).
+   */
+  rank: string
+  /**
    * ParentID is the issue's parent, another issue of its project; "" for
    * a top-level issue (FR-42).
    */
@@ -886,6 +896,57 @@ export type IssueWrittenJSON = {
   doneAt: string | null
   linksChanged?: ItemRef[]
   warnings?: string[]
+}
+
+/**
+ * IssueReordered is issues.Reorder's result. Respread reports that the whole
+ * project got new ranks, in the same order: ranks read earlier are outdated.
+ *
+ * Go: issues.IssueReordered
+ */
+export type IssueReorderedJSON = {
+  id: string
+  projectId: string
+  number: number
+  key: string
+  title: string
+  statusId: string
+  typeId: string
+  priority: Priority
+  /**
+   * AssigneeID is a user id, "" when unassigned. AssigneeName is filled by
+   * reads only: the assignee's username, even after they left the project.
+   */
+  assigneeId: string
+  assigneeName?: string
+  /** LabelIDs are the project labels the issue carries, by label name. */
+  labelIds: string[]
+  /** DueDate is a calendar date, YYYY-MM-DD, "" when none. */
+  dueDate: string
+  /**
+   * Rank is the issue's place in the project's order by hand, compared as
+   * text (AD-12, issues.Reorder).
+   */
+  rank: string
+  /**
+   * ParentID is the issue's parent, another issue of its project; "" for
+   * a top-level issue (FR-42).
+   */
+  parentId: string
+  /**
+   * Custom holds the issue's custom attribute values by attribute name
+   * (FR-49): a string, or a number for a number attribute; a user
+   * attribute holds the user id. CustomByID is the same by attribute id.
+   */
+  custom: Record<string, unknown>
+  revision: number
+  contentRevision: number
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+  statusChangedAt: string | null
+  doneAt: string | null
+  respread?: boolean
 }
 
 /**
@@ -913,6 +974,11 @@ export type IssueDetailJSON = {
   labelIds: string[]
   /** DueDate is a calendar date, YYYY-MM-DD, "" when none. */
   dueDate: string
+  /**
+   * Rank is the issue's place in the project's order by hand, compared as
+   * text (AD-12, issues.Reorder).
+   */
+  rank: string
   /**
    * ParentID is the issue's parent, another issue of its project; "" for
    * a top-level issue (FR-42).
@@ -963,6 +1029,11 @@ export type IssueListJSON = {
   /** Attributes are the custom attributes that apply to the project. */
   attributes: AttributeDefJSON[]
   issues: IssueJSON[]
+  /**
+   * Parents are the live parents of this page's sub-issues that aren't on
+   * the page themselves, so a row can name its parent wherever that is.
+   */
+  parents?: IssueBriefJSON[]
   groups?: GroupCountJSON[]
   nextCursor?: string
 }

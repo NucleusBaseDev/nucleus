@@ -541,7 +541,7 @@ func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateI
 	if err := checkFileRefs(ctx, p, a, c.OrgID, i.ID, nil, description); err != nil {
 		return nil, err
 	}
-	if err := p.InsertIssue(ctx, i, description); err != nil {
+	if err := insertOnTop(ctx, tx, i, description); err != nil {
 		return nil, err
 	}
 	// The project's row changed too: its counter moved on.

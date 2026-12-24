@@ -187,7 +187,7 @@ the tracking issue (BEN-14):
 | `kb_set_ai_tag` | Tag a folder or page AI |
 | `kb_link_page` | Append a link to a page, section or issue to a page |
 | `file_upload` | Upload a file (base64) into a page (`pageId`) or an issue (`key`); returns its `id` and `ref` to reference as `![alt](nucleus://file/<id>)` or `:::attachment{id=<id>}`. Videos are refused; the instance upload limit applies (`too_large` with `details.limit` in bytes) |
-| `issue_list` | A project's issues, statuses, types, labels and members (who issues may be assigned to). Filters (each a list, any value matches; all filters apply): `status`, `type`, `assignee` (`none`: unassigned), `priority`, `label` (`none`: no label), `due` (`overdue`, `today`, `week`, `none`, `any`), and `text` in the title. `sort` (`number`, `title`, `status`, `type`, `priority`, `assignee`, `due`, `created`, `updated`) with `dir` (`asc`, `desc`); `group` returns counts per value over the filtered set |
+| `issue_list` | A project's issues, statuses, types, labels and members (who issues may be assigned to). Filters (each a list, any value matches; all filters apply): `status`, `type`, `assignee` (`none`: unassigned), `priority`, `label` (`none`: no label), `due` (`overdue`, `today`, `week`, `none`, `any`), and `text` in the title. `sort` (`number`, `title`, `status`, `type`, `priority`, `assignee`, `due`, `created`, `updated`, or `manual`: the order people give the issues by hand) with `dir` (`asc`, `desc`); `group` returns counts per value over the filtered set |
 | `issue_today` | The token owner's open assigned issues due today or overdue, in accessible projects. Optionally name `workspaceId`; otherwise it covers accessible workspaces in the organization. Follow `nextCursor` with the same scope |
 | `issue_get` | An issue by key, with its description, parent, sub-issues, typed links and linked pages |
 | `issue_create` | Create an issue, optionally under a parent (`parent`: key) |
@@ -199,6 +199,7 @@ the tracking issue (BEN-14):
 | `issue_set_assignee` | Assign an issue to a project member by username, or unassign it |
 | `issue_change_labels` | Add and remove an issue's labels (by name or id) in one change |
 | `issue_set_due_date` | Set a due date (`YYYY-MM-DD`, no time) or clear it |
+| `issue_reorder` | Move an issue in its project's manual order: directly `after` one issue, directly `before` another, or between the two (keys) |
 | `issue_update_description` | Replace a description's Markdown, based on its `contentRevision` |
 | `issue_read_section` | One section of a description, by heading id, text or path |
 | `issue_update_section` | Replace or delete one section of a description, or add it in the standard order, based on its `contentRevision` |

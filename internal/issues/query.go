@@ -23,10 +23,12 @@ const (
 	SortDue      = "due"
 	SortCreated  = "created"
 	SortUpdated  = "updated"
+	// SortManual is the order people give the issues by hand (issues.Reorder).
+	SortManual = "manual"
 )
 
 // SortFields lists the sort fields.
-var SortFields = []string{SortNumber, SortTitle, SortStatus, SortType, SortPriority, SortAssignee, SortDue, SortCreated, SortUpdated}
+var SortFields = []string{SortNumber, SortTitle, SortStatus, SortType, SortPriority, SortAssignee, SortDue, SortCreated, SortUpdated, SortManual}
 
 // Group fields: the list or board groups by one of these (counts over the
 // whole filtered list come with the first page).
