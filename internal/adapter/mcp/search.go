@@ -27,7 +27,7 @@ func (a *adapter) addSearchTools(s *sdk.Server) {
 		"the last may be the start of a word. An issue key such as BLD-3 finds that issue first. Each result has its "+
 		"kind, id, title, key (issues), workspace, project or folder, and snippet: the matching text in runs, the "+
 		"matching runs marked match. Read a result with kb_read_page (its id) or issue_get (its key).", reads,
-		[]param{required(text("orgId", "organization id, from org_list")), required(text("query", "the words to find, or an issue key")),
+		[]param{orgIDParam, required(text("query", "the words to find, or an issue key")),
 			ids("workspaces", "workspace ids to search in, from org_list; by default all"),
 			ids("projects", "project ids to search in, from org_list; issues only; by default all"),
 			enum("kind", "page or issue; by default both", []string{search.KindPage, search.KindIssue}),

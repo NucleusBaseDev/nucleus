@@ -7,8 +7,8 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/settings"
 )
 
-// BEN-52: the single-key shortcut switch is personal, on by default, and
-// needs a signed-in session.
+// The single-key shortcut switch is personal, on by default, and needs a
+// signed-in session.
 func TestSingleKeyShortcutRoutes(t *testing.T) {
 	s := newServer(t, rootPassword)
 	c := s.client()

@@ -38,7 +38,7 @@ func (a *adapter) addFileTools(s *sdk.Server) {
 		"limit in bytes in details.limit. Videos are refused (validation, reason video): put a YouTube, Vimeo or Loom link "+
 		"in the content instead. Returns {id, name, size, contentType, ref}. "+fileHelp+
 		"Uploading changes nothing until you write the reference.", adds,
-		[]param{required(text("orgId", "organization id, from org_list")),
+		[]param{orgIDParam,
 			text("pageId", "the page the file is for (or give key)"),
 			text("key", "the issue the file is for, by key such as BLD-3 (or give pageId)"),
 			required(text("name", "the file name, such as diagram.png")),

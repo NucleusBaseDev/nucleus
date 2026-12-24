@@ -10,11 +10,17 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 )
 
-// TestUsersAndGrantsOverHTTP: root adds a user (the password never enters
-// the payload or instance.db in clear), grants a workspace read-only, and
-// the user's session then reads the page, sees no write, and loses access
-// on the request after a revoke.
-func TestUsersAndGrantsOverHTTP(t *testing.T) {
+const arjunPassword = "arjun's long password"
+
+// addArjun makes the user arjun and signs them in.
+func addArjun(t *testing.T, s *server, root *client) (*client, string) {
+	t.Helper()
+	return newUserClient(t, s, root, "arjun", arjunPassword, "192.0.2.9")
+}
+
+// TestUsersOverHTTP: root adds a user, and the password never enters the
+// payload or instance.db in clear. The user has no role yet.
+func TestUsersOverHTTP(t *testing.T) {
 	s := newServer(t, rootPassword)
 	root := s.client()
 	if rec := root.signIn(rootPassword); rec.Code != 200 {
@@ -23,16 +29,9 @@ func TestUsersAndGrantsOverHTTP(t *testing.T) {
 	if !root.session().User.ManagesUsers {
 		t.Fatal("root does not manage users")
 	}
-	orgID, wsID, home := root.createOrg("Acme")
-	page := uuid.NewV7().String()
-	if rec := root.cmd(kb.CmdCreatePage, map[string]string{"orgId": orgID, "pageId": page, "folderId": home, "name": "Spec"}); rec.Code != 200 {
-		t.Fatal(rec.Body)
-	}
-	const pw = "arjun's long password"
-	userID := uuid.NewV7().String()
-	if rec := root.cmd(org.CmdCreateUser, map[string]string{"userId": userID, "username": "arjun", "password": pw}); rec.Code != 200 {
-		t.Fatalf("create user = %d %s", rec.Code, rec.Body)
-	}
+	root.createOrg("Acme")
+	const pw = arjunPassword
+	u, _ := addArjun(t, s, root)
 	if n := s.count(`SELECT count(*) FROM command_results WHERE result LIKE ?`, "%"+pw+"%"); n != 0 {
 		t.Fatal("password stored")
 	}
@@ -44,11 +43,6 @@ func TestUsersAndGrantsOverHTTP(t *testing.T) {
 		t.Fatalf("users = %d %s", rec.Code, rec.Body)
 	}
 
-	u := s.client()
-	u.ip = "192.0.2.9"
-	if rec := u.cmdWith(org.CmdSignIn, map[string]string{"username": "arjun", "password": pw}, nil); rec.Code != 200 {
-		t.Fatalf("sign in = %d %s", rec.Code, rec.Body)
-	}
 	if u.session().User.ManagesUsers {
 		t.Fatal("no-role user manages users")
 	}
@@ -59,7 +53,23 @@ func TestUsersAndGrantsOverHTTP(t *testing.T) {
 	if rec := u.do("GET", "/api/v1/users", nil, nil); rec.Code != 403 {
 		t.Fatalf("users as no-role = %d", rec.Code)
 	}
+}
 
+// TestGrantsOverHTTP: root grants a workspace read-only, and the user's
+// session then reads the page, sees no write, and loses access on the request
+// after a revoke.
+func TestGrantsOverHTTP(t *testing.T) {
+	s := newServer(t, rootPassword)
+	root := s.client()
+	if rec := root.signIn(rootPassword); rec.Code != 200 {
+		t.Fatal(rec.Body)
+	}
+	orgID, wsID, home := root.createOrg("Acme")
+	page := uuid.NewV7().String()
+	if rec := root.cmd(kb.CmdCreatePage, map[string]string{"orgId": orgID, "pageId": page, "folderId": home, "name": "Spec"}); rec.Code != 200 {
+		t.Fatal(rec.Body)
+	}
+	u, userID := addArjun(t, s, root)
 	grant := map[string]string{"orgId": orgID, "userId": userID, "resourceKind": "workspace", "resourceId": wsID, "role": "read_only"}
 	if rec := root.cmd(org.CmdGrantRole, grant); rec.Code != 200 {
 		t.Fatalf("grant = %d %s", rec.Code, rec.Body)
@@ -67,7 +77,7 @@ func TestUsersAndGrantsOverHTTP(t *testing.T) {
 	if rec := u.do("GET", "/api/v1/o/"+orgID+"/pages/"+page, nil, nil); rec.Code != 200 {
 		t.Fatalf("read page = %d", rec.Code)
 	}
-	rec = u.do("GET", "/api/v1/orgs/"+orgID+"/access", nil, nil)
+	rec := u.do("GET", "/api/v1/orgs/"+orgID+"/access", nil, nil)
 	var acc org.AccessJSON
 	_ = json.Unmarshal(rec.Body.Bytes(), &acc)
 	if rec.Code != 200 || acc.Role != "none" || len(acc.Grants) != 1 || acc.Grants[0].Role != "read_only" || acc.Grants[0].ResourceID != wsID {

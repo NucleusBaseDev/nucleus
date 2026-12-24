@@ -51,17 +51,17 @@ func (c *client) tokens(query string) tokenListJSON {
 	return l
 }
 
-func TestTokenRoutes(t *testing.T) {
-	s := newServer(t, rootPassword)
-	c := s.client()
-	if rec := c.do("GET", "/api/v1/tokens", nil, nil); rec.Code != 401 || errOf(t, rec).Code != "unauthenticated" {
-		t.Fatalf("signed out = %d %s", rec.Code, rec.Body)
-	}
-	c.signIn(rootPassword)
-	if rec := c.do("GET", "/api/v1/tokens", nil, nil); strings.TrimSpace(rec.Body.String()) != `{"tokens":[],"activeCount":0}` {
-		t.Fatalf("empty = %s", rec.Body)
-	}
+// tokenClient has root signed in with one access token, Claude Code.
+type tokenClient struct {
+	*client
+	id, raw string // the token's id and secret
+	create  map[string]string
+}
 
+func newTokenClient(t *testing.T) tokenClient {
+	t.Helper()
+	c := newServer(t, rootPassword).client()
+	c.signIn(rootPassword)
 	id := uuid.NewV7().String()
 	create := map[string]string{"tokenId": id, "name": "Claude Code"}
 	if rec := c.cmdWith(org.CmdCreateAccessToken, create, nil); rec.Code != 403 {
@@ -76,6 +76,24 @@ func TestTokenRoutes(t *testing.T) {
 	if rec.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("the secret's response is cacheable")
 	}
+	return tokenClient{c, id, raw, create}
+}
+
+func TestTokenRouteStartsEmpty(t *testing.T) {
+	s := newServer(t, rootPassword)
+	c := s.client()
+	if rec := c.do("GET", "/api/v1/tokens", nil, nil); rec.Code != 401 || errOf(t, rec).Code != "unauthenticated" {
+		t.Fatalf("signed out = %d %s", rec.Code, rec.Body)
+	}
+	c.signIn(rootPassword)
+	if rec := c.do("GET", "/api/v1/tokens", nil, nil); strings.TrimSpace(rec.Body.String()) != `{"tokens":[],"activeCount":0}` {
+		t.Fatalf("empty = %s", rec.Body)
+	}
+}
+
+func TestTokenIsListedWithoutItsSecret(t *testing.T) {
+	c := newTokenClient(t)
+	id, raw := c.id, c.raw
 	l := c.tokens("")
 	if l.ActiveCount != 1 || len(l.Tokens) != 1 || l.Tokens[0].ID != id || l.Tokens[0].Name != "Claude Code" ||
 		l.Tokens[0].PrefixHint != raw[4:12] || l.Tokens[0].CreatedAt == "" || l.Tokens[0].LastUsedAt != nil || l.Tokens[0].RevokedAt != nil {
@@ -84,9 +102,18 @@ func TestTokenRoutes(t *testing.T) {
 	if body := c.do("GET", "/api/v1/tokens", nil, nil).Body.String(); strings.Contains(body, raw) || strings.Contains(strings.ToLower(body), "hash") {
 		t.Fatalf("secret listed: %s", body)
 	}
+	// /api/v1 takes only session cookies.
+	bearer := c.s.client().do("GET", "/api/v1/tokens", nil, map[string]string{"Authorization": "Bearer " + raw})
+	if bearer.Code != 401 {
+		t.Fatalf("bearer on /api/v1 = %d", bearer.Code)
+	}
+}
 
+func TestTokenNameAndReplay(t *testing.T) {
+	c := newTokenClient(t)
+	id, create := c.id, c.create
 	// A replay (a new command id, the same tokenId) shows no secret.
-	res = resultOf(t, c.cmd(org.CmdCreateAccessToken, create))
+	res := resultOf(t, c.cmd(org.CmdCreateAccessToken, create))
 	if len(res) != 2 || res["id"] != id || res["name"] != "Claude Code" {
 		t.Fatalf("replay = %v", res)
 	}
@@ -94,7 +121,11 @@ func TestTokenRoutes(t *testing.T) {
 	if e := errOf(t, dup); dup.Code != 409 || e.Code != "conflict" || e.Details["reason"] != "name_taken" {
 		t.Fatalf("duplicate = %d %s", dup.Code, dup.Body)
 	}
+}
 
+func TestTokenPagesAndRevoke(t *testing.T) {
+	c := newTokenClient(t)
+	id := c.id
 	second := uuid.NewV7().String()
 	resultOf(t, c.cmd(org.CmdCreateAccessToken, map[string]string{"tokenId": second, "name": "Cursor"}))
 	page := c.tokens("?limit=1")
@@ -113,17 +144,12 @@ func TestTokenRoutes(t *testing.T) {
 
 	resultOf(t, c.cmd(org.CmdRevokeAccessToken, map[string]string{"tokenId": id}))
 	resultOf(t, c.cmd(org.CmdRevokeAccessToken, map[string]string{"tokenId": id}))
-	l = c.tokens("")
+	l := c.tokens("")
 	if l.ActiveCount != 1 || len(l.Tokens) != 2 || l.Tokens[1].RevokedAt == nil || l.Tokens[0].RevokedAt != nil {
 		t.Fatalf("after revoke = %+v", l)
 	}
-	if n := s.count(`SELECT count(*) FROM audit_log WHERE kind IN ('access_token_created', 'access_token_revoked')`); n != 3 {
+	if n := c.s.count(`SELECT count(*) FROM audit_log WHERE kind IN ('access_token_created', 'access_token_revoked')`); n != 3 {
 		t.Fatalf("%d token audit rows, want 2 creates and 1 revoke", n)
-	}
-	// /api/v1 takes only session cookies.
-	bearer := s.client().do("GET", "/api/v1/tokens", nil, map[string]string{"Authorization": "Bearer " + raw})
-	if bearer.Code != 401 {
-		t.Fatalf("bearer on /api/v1 = %d", bearer.Code)
 	}
 }
 

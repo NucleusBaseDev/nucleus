@@ -27,7 +27,7 @@ func mermaidBlock(t *testing.T, n node) (string, string) {
 	return "", ""
 }
 
-// TestMermaidThroughMCP (BEN-55): a ```mermaid fence written by an agent is
+// TestMermaidThroughMCP: a ```mermaid fence written by an agent is
 // stored and read back byte for byte, in pages, issue descriptions and
 // versions, and keeps its block id when edited in place.
 func TestMermaidThroughMCP(t *testing.T) {

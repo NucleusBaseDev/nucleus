@@ -28,7 +28,7 @@ func (s *space) orgExec(query string, a ...any) {
 	}
 }
 
-// Section edits, criterion ticks and section links by heading (BEN-23).
+// Section edits, criterion ticks and section links by heading.
 
 // topBlocks is the stored JSON of each top-level block of a tree, by id.
 func (s *space) topBlocks(query, id string) map[string]string {
@@ -93,6 +93,31 @@ func TestUpdateSection(t *testing.T) {
 		t.Errorf("unchanged = %+v", same)
 	}
 
+	checkStaleSection(t, s, id, b)
+
+	// Rename, then delete.
+	s.ok("kb_update_section", args{"pageId": id, "section": "B", "markdown": "# Policy\n\nBeta, edited.\n\n- one\n", "baseContentRevision": 2})
+	if s.topBlocks(pageQuery, id)[b] == "" {
+		t.Error("the renamed heading lost its id")
+	}
+	s.ok("kb_update_section", args{"pageId": id, "section": "Policy", "markdown": "", "baseContentRevision": 3})
+	if md := s.ok("kb_read_page", args{"pageId": id}).str("markdown"); md != "# A\n\nAlpha.\n\n# C\n\nGamma.\n" {
+		t.Errorf("deleted = %q", md)
+	}
+
+	checkSectionRefusals(t, s, id)
+
+	// Insert after a section, and at the end ("end" in any case).
+	s.ok("kb_update_section", args{"pageId": id, "section": "New", "after": "A", "markdown": "## New\n\nText.\n", "baseContentRevision": 4})
+	s.ok("kb_update_section", args{"pageId": id, "section": "Last", "after": " End ", "markdown": "# Last\n", "baseContentRevision": 5})
+	if md := s.ok("kb_read_page", args{"pageId": id}).str("markdown"); md != "# A\n\nAlpha.\n\n## New\n\nText.\n\n# C\n\nGamma.\n\n# Last\n" {
+		t.Errorf("inserted = %q", md)
+	}
+}
+
+// checkStaleSection writes section B (its heading's id b) on an old revision.
+func checkStaleSection(t *testing.T, s *space, id, b string) {
+	t.Helper()
 	// Stale: only the section, at its latest.
 	e := s.refused(pipeline.CodeStaleRevision, "kb_update_section", args{"pageId": id, "section": "B", "markdown": "# B\n",
 		"baseContentRevision": 1})
@@ -106,19 +131,12 @@ func TestUpdateSection(t *testing.T) {
 	if e.Details["section"] != nil || !strings.HasPrefix(e.Details["markdown"].(string), "# A\n") {
 		t.Errorf("stale, section gone = %+v", e.Details)
 	}
+}
 
-	// Rename, then delete.
-	s.ok("kb_update_section", args{"pageId": id, "section": "B", "markdown": "# Policy\n\nBeta, edited.\n\n- one\n", "baseContentRevision": 2})
-	if s.topBlocks(pageQuery, id)[b] == "" {
-		t.Error("the renamed heading lost its id")
-	}
-	s.ok("kb_update_section", args{"pageId": id, "section": "Policy", "markdown": "", "baseContentRevision": 3})
-	if md := s.ok("kb_read_page", args{"pageId": id}).str("markdown"); md != "# A\n\nAlpha.\n\n# C\n\nGamma.\n" {
-		t.Errorf("deleted = %q", md)
-	}
-
-	// Refusals change nothing.
-	e = s.refused(pipeline.CodeValidation, "kb_update_section", args{"pageId": id, "section": "A", "markdown": "- a", "baseContentRevision": 4})
+// checkSectionRefusals: refused section writes, which change nothing.
+func checkSectionRefusals(t *testing.T, s *space, id string) {
+	t.Helper()
+	e := s.refused(pipeline.CodeValidation, "kb_update_section", args{"pageId": id, "section": "A", "markdown": "- a", "baseContentRevision": 4})
 	if e.Details["reason"] != "section_heading" {
 		t.Errorf("not a heading = %+v", e.Details)
 	}
@@ -138,13 +156,6 @@ func TestUpdateSection(t *testing.T) {
 		"markdown": "# C\n", "baseContentRevision": 4})
 	if e.Details["reason"] != "section_exists" {
 		t.Errorf("after an existing section = %+v", e.Details)
-	}
-
-	// Insert after a section, and at the end ("end" in any case).
-	s.ok("kb_update_section", args{"pageId": id, "section": "New", "after": "A", "markdown": "## New\n\nText.\n", "baseContentRevision": 4})
-	s.ok("kb_update_section", args{"pageId": id, "section": "Last", "after": " End ", "markdown": "# Last\n", "baseContentRevision": 5})
-	if md := s.ok("kb_read_page", args{"pageId": id}).str("markdown"); md != "# A\n\nAlpha.\n\n## New\n\nText.\n\n# C\n\nGamma.\n\n# Last\n" {
-		t.Errorf("inserted = %q", md)
 	}
 }
 
@@ -238,7 +249,29 @@ func TestIssueSections(t *testing.T) {
 	if md := s.ok("issue_get", args{"key": "BLD-1"}).str("description"); md != want {
 		t.Errorf("description = %q", md)
 	}
-	e = s.refused(pipeline.CodeStaleRevision, "issue_update_section", args{"key": "BLD-1", "section": "Goal", "markdown": "## Goal\n",
+	checkIssueSectionRefusals(t, s, want)
+	// The American spelling is the same standard section.
+	s.ok("issue_update_section", args{"key": "BLD-1", "section": "Expected behavior", "markdown": "## Expected behavior\n",
+		"baseContentRevision": 5})
+	if md := s.ok("issue_get", args{"key": "BLD-1"}).str("description"); !strings.Contains(md,
+		"Fix it.\n\n## Expected behavior\n\n## Acceptance criteria\n") {
+		t.Errorf("expected behavior = %q", md)
+	}
+	for _, v := range s.versions(id) {
+		if v != "agent Vipin (claude-code)" {
+			t.Errorf("version %q", v)
+		}
+	}
+	if n := len(s.versions(id)); n != 6 {
+		t.Errorf("%d versions, want the create and five section writes", n)
+	}
+}
+
+// checkIssueSectionRefusals writes sections of BLD-1, whose description is want,
+// on an old revision or by a name that is no section's.
+func checkIssueSectionRefusals(t *testing.T, s *space, want string) {
+	t.Helper()
+	e := s.refused(pipeline.CodeStaleRevision, "issue_update_section", args{"key": "BLD-1", "section": "Goal", "markdown": "## Goal\n",
 		"baseContentRevision": 2})
 	if e.Details["contentRevision"] != float64(5) || e.Details["markdown"] != "## Goal\n\nFix it.\n" ||
 		result(e.Details).obj("section").str("text") != "Goal" {
@@ -257,21 +290,6 @@ func TestIssueSections(t *testing.T) {
 		if e.Details["reason"] != "section_missing" {
 			t.Errorf("%s = %+v", ref, e.Details)
 		}
-	}
-	// The American spelling is the same standard section.
-	s.ok("issue_update_section", args{"key": "BLD-1", "section": "Expected behavior", "markdown": "## Expected behavior\n",
-		"baseContentRevision": 5})
-	if md := s.ok("issue_get", args{"key": "BLD-1"}).str("description"); !strings.Contains(md,
-		"Fix it.\n\n## Expected behavior\n\n## Acceptance criteria\n") {
-		t.Errorf("expected behavior = %q", md)
-	}
-	for _, v := range s.versions(id) {
-		if v != "agent Vipin (claude-code)" {
-			t.Errorf("version %q", v)
-		}
-	}
-	if n := len(s.versions(id)); n != 6 {
-		t.Errorf("%d versions, want the create and five section writes", n)
 	}
 }
 

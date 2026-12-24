@@ -68,66 +68,16 @@ func TestActivityList(t *testing.T) {
 		all[5].str("command") != "issues.CreateProject" || all[5].str("itemKind") != "project" {
 		t.Errorf("order: %s … %s, %s", all[0].str("command"), all[4].str("command"), all[5].str("command"))
 	}
-	up := all[2]
-	if up.str("actorLabel") != "Vipin (claude-code)" {
-		t.Errorf("actor label = %q", up.str("actorLabel"))
-	}
-	if up.str("action") != "update" || up.str("itemKind") != "page" || up.str("itemName") != "Plan" ||
-		up.str("folderId") != f || up.str("versionId") == "" || up["versionExpired"] != nil || up["canRevert"] != true ||
-		up.str("revertVersionId") == "" || up.str("revertVersionId") == up.str("versionId") {
-		t.Errorf("update entry = %+v", up)
-	}
-	if fields := up["changedFields"].([]any); len(fields) != 1 || fields[0] != "content" {
-		t.Errorf("changedFields = %v", fields)
-	}
+	checkUpdateEntry(t, all[2], f)
 	if all[0].str("itemKey") != iss.str("key") || all[0].str("projectId") != s.project {
 		t.Errorf("issue entry = %+v", all[0])
 	}
 
-	for _, tc := range []struct {
-		filter args
-		want   int
-	}{
-		{args{"action": "create"}, 4},
-		{args{"itemKind": "page"}, 2},
-		{args{"projectId": s.project}, 3},
-		{args{"folderId": f}, 3},
-		{args{"client": "nobody"}, 0},
-		{args{"since": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}, 0},
-		{args{"until": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}, 6},
-	} {
-		if n := len(s.activity(tc.filter)); n != tc.want {
-			t.Errorf("filter %v = %d entries, want %d", tc.filter, n, tc.want)
-		}
-	}
+	checkActivityFilters(t, s, f, all[2].str("id"))
 
-	// Pagination by nextCursor.
-	page1 := s.ok("activity_list", args{"workspaceId": s.ws, "limit": 2})
-	page2 := s.ok("activity_list", args{"workspaceId": s.ws, "limit": 2, "cursor": page1.str("nextCursor")})
-	if len(page1.list("entries")) != 2 || len(page2.list("entries")) != 2 ||
-		page2.list("entries")[0].str("id") != all[2].str("id") {
-		t.Errorf("pages = %+v / %+v", page1, page2)
-	}
-	s.refused(pipeline.CodeValidation, "activity_list", args{"workspaceId": s.ws, "cursor": "nonsense"})
-	s.refused(pipeline.CodeValidation, "activity_list", args{"workspaceId": s.ws, "since": "yesterday"})
+	checkActivityOfProjectOnly(t, s)
 
-	// Per-entry access: a user granted only the project sees its issue and
-	// project entries and none of the pages or folders.
-	only := s.agentOn("kiran", "project", s.project, "read_only")
-	seen := only.activity(args{})
-	if len(seen) != 3 {
-		t.Errorf("project-only viewer sees %d entries, want 3: %+v", len(seen), seen)
-	}
-	for _, e := range seen {
-		if k := e.str("itemKind"); k != "issue" && k != "project" {
-			t.Errorf("project-only viewer sees %+v", e)
-		}
-	}
-	// The page stays full by fetching past the hidden entries.
-	if pg := only.ok("activity_list", args{"workspaceId": s.ws, "limit": 1}); len(pg.list("entries")) != 1 {
-		t.Errorf("limit 1 page = %+v", pg)
-	}
-
+	up := all[2]
 	// Pruned version: the entry says it expired and offers no revert.
 	s.orgExec(`DELETE FROM version WHERE version_id = ?`, up.str("versionId"))
 	for _, e := range s.activity(args{}) {
@@ -144,6 +94,74 @@ func TestActivityList(t *testing.T) {
 		if e["canRevert"] == true {
 			t.Errorf("read-only entry offers revert: %+v", e)
 		}
+	}
+}
+
+// checkUpdateEntry checks the entry of the page's update.
+func checkUpdateEntry(t *testing.T, up result, folder string) {
+	t.Helper()
+	if up.str("actorLabel") != "Vipin (claude-code)" {
+		t.Errorf("actor label = %q", up.str("actorLabel"))
+	}
+	if up.str("action") != "update" || up.str("itemKind") != "page" || up.str("itemName") != "Plan" ||
+		up.str("folderId") != folder || up.str("versionId") == "" || up["versionExpired"] != nil || up["canRevert"] != true ||
+		up.str("revertVersionId") == "" || up.str("revertVersionId") == up.str("versionId") {
+		t.Errorf("update entry = %+v", up)
+	}
+	if fields := up["changedFields"].([]any); len(fields) != 1 || fields[0] != "content" {
+		t.Errorf("changedFields = %v", fields)
+	}
+}
+
+// checkActivityFilters filters the entries and reads them by pages; third is the
+// id of the third newest.
+func checkActivityFilters(t *testing.T, s *space, folder, third string) {
+	t.Helper()
+	for _, tc := range []struct {
+		filter args
+		want   int
+	}{
+		{args{"action": "create"}, 4},
+		{args{"itemKind": "page"}, 2},
+		{args{"projectId": s.project}, 3},
+		{args{"folderId": folder}, 3},
+		{args{"client": "nobody"}, 0},
+		{args{"since": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}, 0},
+		{args{"until": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}, 6},
+	} {
+		if n := len(s.activity(tc.filter)); n != tc.want {
+			t.Errorf("filter %v = %d entries, want %d", tc.filter, n, tc.want)
+		}
+	}
+
+	// Pagination by nextCursor.
+	page1 := s.ok("activity_list", args{"workspaceId": s.ws, "limit": 2})
+	page2 := s.ok("activity_list", args{"workspaceId": s.ws, "limit": 2, "cursor": page1.str("nextCursor")})
+	if len(page1.list("entries")) != 2 || len(page2.list("entries")) != 2 ||
+		page2.list("entries")[0].str("id") != third {
+		t.Errorf("pages = %+v / %+v", page1, page2)
+	}
+	s.refused(pipeline.CodeValidation, "activity_list", args{"workspaceId": s.ws, "cursor": "nonsense"})
+	s.refused(pipeline.CodeValidation, "activity_list", args{"workspaceId": s.ws, "since": "yesterday"})
+}
+
+// checkActivityOfProjectOnly: access is by entry. A user granted only the
+// project sees its issue and project entries and none of the pages or folders.
+func checkActivityOfProjectOnly(t *testing.T, s *space) {
+	t.Helper()
+	only := s.agentOn("kiran", "project", s.project, "read_only")
+	seen := only.activity(args{})
+	if len(seen) != 3 {
+		t.Errorf("project-only viewer sees %d entries, want 3: %+v", len(seen), seen)
+	}
+	for _, e := range seen {
+		if k := e.str("itemKind"); k != "issue" && k != "project" {
+			t.Errorf("project-only viewer sees %+v", e)
+		}
+	}
+	// The page stays full by fetching past the hidden entries.
+	if pg := only.ok("activity_list", args{"workspaceId": s.ws, "limit": 1}); len(pg.list("entries")) != 1 {
+		t.Errorf("limit 1 page = %+v", pg)
 	}
 }
 
@@ -303,7 +321,7 @@ func TestSkills(t *testing.T) {
 	s.agent("arjun", "").refused(pipeline.CodeNotFound, "skill_list", args{"workspaceId": s.ws})
 }
 
-// BEN-28: kb_read_folder returns every page of a folder in one call.
+// kb_read_folder returns every page of a folder in one call.
 func TestReadFolderCriteria(t *testing.T) {
 	s := newSpace(t)
 	f := s.folder(s.home, "Docs")

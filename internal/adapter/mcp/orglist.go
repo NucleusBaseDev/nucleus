@@ -213,11 +213,11 @@ func (p *page) cut(at listCursor) orgListResult {
 // listPage reads from cursor until the budget is full or nothing is left, as
 // the token's agent actor: every read is filtered by access (AD-4).
 func (a *adapter) listPage(ctx context.Context, t org.TokenInfo, client, cursor string) (orgListResult, error) {
-	actor := t.Actor(client)
 	from, err := decodeCursor(cursor)
 	if err != nil {
 		return orgListResult{}, err
 	}
+	actor := t.Actor(client)
 	orgs, err := a.org.Orgs(ctx, actor)
 	if err != nil {
 		return orgListResult{}, err
@@ -229,57 +229,85 @@ func (a *adapter) listPage(ctx context.Context, t org.TokenInfo, client, cursor 
 		}
 		orgs = orgs[i:]
 	}
+	r := orgReads{
+		org: func(orgID string) (org.OrgDetail, bool, error) { return a.org.Org(ctx, actor, orgID) },
+		projects: func(orgID, workspaceID, after string) (issues.ProjectList, bool, error) {
+			return a.issues.Projects(ctx, actor, orgID, workspaceID, after, projectBatch)
+		},
+	}
 	p := newPage()
 	for _, o := range orgs {
-		d, ok, err := a.org.Org(ctx, actor, o.ID)
+		cut, err := r.addOrg(p, o.ID, from)
 		if err != nil {
 			return orgListResult{}, err
 		}
-		if !ok {
-			continue
-		}
-		workspaces := d.Workspaces
-		resumeAfter := ""
-		if o.ID == from.Org && from.Workspace != "" {
-			i := slices.IndexFunc(workspaces, func(w org.Workspace) bool { return w.ID == from.Workspace })
-			if i < 0 {
-				return orgListResult{}, badCursor()
-			}
-			workspaces, resumeAfter = workspaces[i:], from.After
-		}
-		if len(workspaces) == 0 {
-			if !p.add(d, nil, nil) {
-				return p.cut(listCursor{Org: o.ID}), nil
-			}
-			continue
-		}
-		for _, ws := range workspaces {
-			after := resumeAfter
-			resumeAfter = ""
-			// A workspace resumed after a project was listed already.
-			listed := after != ""
-			for {
-				l, ok, err := a.issues.Projects(ctx, actor, o.ID, ws.ID, after, projectBatch)
-				if err != nil {
-					return orgListResult{}, err
-				}
-				if !ok {
-					break
-				}
-				for _, pr := range l.Projects {
-					if !p.add(d, &ws, &pr) {
-						return p.cut(listCursor{Org: o.ID, Workspace: ws.ID, After: after}), nil
-					}
-					after, listed = pr.ID, true
-				}
-				if l.NextCursor == "" {
-					break
-				}
-			}
-			if !listed && !p.add(d, &ws, nil) {
-				return p.cut(listCursor{Org: o.ID, Workspace: ws.ID}), nil
-			}
+		if cut != nil {
+			return p.cut(*cut), nil
 		}
 	}
 	return p.out, nil
+}
+
+// orgReads are the reads of one org_list call. They share its one actor, which
+// looks up each grant's containers once.
+type orgReads struct {
+	org      func(orgID string) (org.OrgDetail, bool, error)
+	projects func(orgID, workspaceID, after string) (issues.ProjectList, bool, error)
+}
+
+// addOrg adds an organization's entries from the cursor's workspace on. It
+// returns where the next page starts when they don't all fit.
+func (r orgReads) addOrg(p *page, orgID string, from listCursor) (*listCursor, error) {
+	d, ok, err := r.org(orgID)
+	if err != nil || !ok {
+		return nil, err
+	}
+	workspaces := d.Workspaces
+	resumeAfter := ""
+	if orgID == from.Org && from.Workspace != "" {
+		i := slices.IndexFunc(workspaces, func(w org.Workspace) bool { return w.ID == from.Workspace })
+		if i < 0 {
+			return nil, badCursor()
+		}
+		workspaces, resumeAfter = workspaces[i:], from.After
+	}
+	if len(workspaces) == 0 && !p.add(d, nil, nil) {
+		return &listCursor{Org: orgID}, nil
+	}
+	for _, ws := range workspaces {
+		cut, err := r.addWorkspace(p, d, ws, resumeAfter)
+		if err != nil || cut != nil {
+			return cut, err
+		}
+		resumeAfter = ""
+	}
+	return nil, nil
+}
+
+// addWorkspace is addOrg for one workspace: its projects after the one given.
+func (r orgReads) addWorkspace(p *page, d org.OrgDetail, ws org.Workspace, after string) (*listCursor, error) {
+	// A workspace resumed after a project was listed already.
+	listed := after != ""
+	for {
+		l, ok, err := r.projects(d.ID, ws.ID, after)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			break
+		}
+		for _, pr := range l.Projects {
+			if !p.add(d, &ws, &pr) {
+				return &listCursor{Org: d.ID, Workspace: ws.ID, After: after}, nil
+			}
+			after, listed = pr.ID, true
+		}
+		if l.NextCursor == "" {
+			break
+		}
+	}
+	if !listed && !p.add(d, &ws, nil) {
+		return &listCursor{Org: d.ID, Workspace: ws.ID}, nil
+	}
+	return nil, nil
 }

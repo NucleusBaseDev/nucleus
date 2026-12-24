@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// Trusted-proxy mode (BEN-9). Off by default: the client address, the
+// Trusted-proxy mode. Off by default: the client address, the
 // scheme and the host come from the connection, exactly as without it. When
 // it is on, X-Forwarded-For, X-Forwarded-Proto and X-Forwarded-Host are
 // honoured only on connections from the configured networks; headers from
@@ -177,29 +177,16 @@ func lastItem(values []string) string {
 	return strings.TrimSpace(v)
 }
 
-// validHost accepts a Host header value: a DNS name (labels of letters,
-// digits, "-" and "_", never empty or starting or ending with "-"), an IPv4
-// address, or a bracketed IPv6 address, with an optional port of 1 to 65535.
+// validHost accepts a Host header value: a DNS name, an IPv4 address, or a
+// bracketed IPv6 address, with an optional port of 1 to 65535.
 func validHost(h string) bool {
 	if h == "" || len(h) > 255 {
 		return false
 	}
-	host := h
 	if strings.HasPrefix(h, "[") {
-		end := strings.IndexByte(h, ']')
-		if end < 0 {
-			return false
-		}
-		a, err := netip.ParseAddr(h[1:end])
-		if err != nil || !a.Is6() || a.Zone() != "" {
-			return false
-		}
-		rest := h[end+1:]
-		if rest == "" {
-			return true
-		}
-		return strings.HasPrefix(rest, ":") && validPort(rest[1:])
+		return validIPv6Host(h)
 	}
+	host := h
 	if i := strings.IndexByte(h, ':'); i >= 0 {
 		if !validPort(h[i+1:]) {
 			return false
@@ -209,6 +196,30 @@ func validHost(h string) bool {
 	if _, err := netip.ParseAddr(host); err == nil {
 		return true
 	}
+	return validDNSName(host)
+}
+
+// validIPv6Host is a bracketed IPv6 address without a zone, and an optional
+// port.
+func validIPv6Host(h string) bool {
+	end := strings.IndexByte(h, ']')
+	if end < 0 {
+		return false
+	}
+	a, err := netip.ParseAddr(h[1:end])
+	if err != nil || !a.Is6() || a.Zone() != "" {
+		return false
+	}
+	rest := h[end+1:]
+	if rest == "" {
+		return true
+	}
+	return strings.HasPrefix(rest, ":") && validPort(rest[1:])
+}
+
+// validDNSName is labels of letters, digits, "-" and "_", never empty or
+// starting or ending with "-". One final dot is allowed.
+func validDNSName(host string) bool {
 	host = strings.TrimSuffix(host, ".")
 	if host == "" {
 		return false

@@ -10,7 +10,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
-// Workspace activity (BEN-25) and skills (BEN-27).
+// Workspace activity and skills.
 
 type activityArgs struct {
 	OrgID       string `json:"orgId"`
@@ -67,27 +67,24 @@ type skillArgs struct {
 }
 
 func (a *adapter) addActivityTools(s *sdk.Server) {
-	orgID := required(text("orgId", "organization id, from org_list"))
-	wsID := required(text("workspaceId", "workspace id, from org_list"))
-
 	add(s, "activity_list", "List workspace activity", "List what people and agents created, updated and trashed in a "+
 		"workspace (pages, folders and issues), newest first. Each entry names the actor (an agent as \"User (Client)\"), "+
 		"the action, the item and its changed fields, and the version it wrote: versionExpired when that version was "+
 		"pruned. Only items you can read are listed. Filter by actorId, client, action (create, update, trash), itemKind "+
 		"(page, folder, issue), projectId, folderId (that folder and everything in it), and since and until (RFC 3339). "+
 		"Paginated by nextCursor.", reads,
-		[]param{orgID, wsID, text("actorId", "user id of the actor"), text("client", "agent client name, such as Claude Code"),
+		[]param{orgIDParam, workspaceIDParam, text("actorId", "user id of the actor"), text("client", "agent client name, such as Claude Code"),
 			enum("action", "create, update or trash", []string{history.ActionCreate, history.ActionUpdate, history.ActionTrash}),
 			enum("itemKind", "page, folder or issue", []string{history.ItemPage, history.ItemFolder, history.ItemIssue}),
 			text("projectId", "project id"), text("folderId", "folder id"),
 			text("since", "only entries at or after this RFC 3339 time"), text("until", "only entries before this RFC 3339 time"),
-			text("cursor", "nextCursor of the previous page; omit for the first page"),
+			cursorParam,
 			number("limit", "entries per page, at most 100; by default 50")},
 		a.listActivity)
 
 	add(s, "skill_list", "List skills", "List a workspace's skills: the pages under the Skills folder in its Home, at any "+
 		"depth, as reusable prompts and templates. Each has its name, its path below Skills, page id and revision. A "+
-		"workspace without a Skills folder has none.", reads, []param{orgID, wsID},
+		"workspace without a Skills folder has none.", reads, []param{orgIDParam, workspaceIDParam},
 		func(ctx context.Context, c call, in skillArgs) (any, error) {
 			list, ok, err := a.kb.Skills(ctx, c.token.Actor(c.client), in.OrgID, in.WorkspaceID)
 			if err != nil {
@@ -100,7 +97,7 @@ func (a *adapter) addActivityTools(s *sdk.Server) {
 		})
 	add(s, "skill_get", "Read a skill", "Read one skill as Markdown, by its name (or Path/Name below Skills, ignoring "+
 		"case) or its page id.", reads,
-		[]param{orgID, wsID, text("name", "the skill's name, or its path below Skills"), text("pageId", "the skill's page id")},
+		[]param{orgIDParam, workspaceIDParam, text("name", "the skill's name, or its path below Skills"), text("pageId", "the skill's page id")},
 		func(ctx context.Context, c call, in skillArgs) (any, error) {
 			if (in.Name == "") == (in.PageID == "") {
 				return nil, badArguments("give name or pageId")
