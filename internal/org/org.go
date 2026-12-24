@@ -162,6 +162,8 @@ const (
 // InstancePort is the org module's storage on instance.db, bound to one
 // write transaction.
 type InstancePort interface {
+	BrowserPort
+
 	// UserByUsername looks a user up by lowercased username.
 	UserByUsername(ctx context.Context, fold string) (User, bool, error)
 	UserByID(ctx context.Context, id string) (User, bool, error)
@@ -237,6 +239,8 @@ type OrgFilePort interface {
 // Store is the read side, implemented by store/sqlite. It does no access
 // filtering: Reader does.
 type Store interface {
+	BrowserStore
+
 	RootUser(ctx context.Context) (User, error)
 	UserByUsername(ctx context.Context, fold string) (User, bool, error)
 	Session(ctx context.Context, hash string) (SessionInfo, bool, error)

@@ -14,7 +14,7 @@ The rules behind each capability in SPEC.md, keyed by `CAP-N` and keeping the PR
 
 ## CAP-2 Accounts and sign-in — Must
 
-- **FR-7** Username and password sign-in with a server-side session, and sign-out. Failed sign-ins are rate-limited per username and per client. Passwords are stored as memory-hard one-way hashes. There is no email sign-in and no self-signup.
+- **FR-7** Username and password sign-in with a server-side session, and sign-out. Failed sign-ins are rate-limited per username and per client; a browser that has signed in as the user before has its own limit in place of the username's. Passwords are stored as memory-hard one-way hashes. There is no email sign-in and no self-signup.
 - **FR-8** Root and any admin (of an org, workspace or project) create accounts with a username and initial password. A new account has no roles. A roleless user sees a no-access empty state, never a blank screen.
 - **FR-9** Users change their own password. Root and admins reset passwords for, and deactivate, users holding a role in their scope. A deactivated user cannot sign in, and their tokens fail. A password change or deactivation revokes every session (AD-33).
 
@@ -224,7 +224,7 @@ The rules behind each capability in SPEC.md, keyed by `CAP-N` and keeping the PR
 - **NFR-5** Keystroke within one frame on a 10,000-word page (see CAP-5).
 - **NFR-6** **Δ** Every user-facing operation (app open, page switch, issue open, board drag, create, save, filter, navigation and the rest) has a default target of under 100 ms from input to visible result on the NFR-1 host (OQ1, owner decision). Any operation measured above 100 ms is listed in a **latency exceptions register**: a test-produced report naming the operation, the measured p50/p95, and the conditions. It is kept for later optimization and does not block release. Big-org search (≤ 500 ms) is a standing entry. Page switching is optimistic and may wait on a cache miss, which is itself a candidate entry.
 - **NFR-8** HTTPS only, except localhost HTTP without DNS. Tokens only in the Authorization header. Memory-hard password hashing; hashed tokens.
-- **NFR-9** Sign-in is rate-limited per username and per client.
+- **NFR-9** Sign-in is rate-limited per username and per client. A browser that has signed in as the user before has its own limit; all others share the username's (AD-33).
 - **NFR-10** The permission matrix proves every role on every resource type through the API and MCP, including that no data crosses orgs.
 - **NFR-11** Security events go to the audit log.
 - **NFR-12** A confirmed write survives a crash or power loss.

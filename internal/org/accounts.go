@@ -51,11 +51,13 @@ func wrongPassword() error {
 
 // ChangePassword sets the actor's own password after CheckPassword verified
 // the current one and PrepareNewPassword hashed the new one. It ends the
-// user's other sessions; the current session and access tokens keep working
-// (owner decision 2026-12-10). SessionHash is set by the adapter.
+// user's other sessions and forgets their other browsers; the current session
+// and access tokens keep working (owner decision 2026-12-10). SessionHash and
+// BrowserHash ("" when this browser isn't remembered) are set by the adapter.
 type ChangePassword struct {
 	instanceCmd
 	SessionHash string `json:"sessionHash"`
+	BrowserHash string `json:"browserHash"`
 
 	userID string
 	ended  int64
@@ -79,6 +81,9 @@ type PasswordResult struct {
 func changePassword(ctx context.Context, tx pipeline.Tx, a access.Actor, c *ChangePassword) (any, error) {
 	if !validSessionHash(c.SessionHash) {
 		return nil, shared.Invalid("session", "missing session")
+	}
+	if err := checkBrowserHash(c.BrowserHash); err != nil {
+		return nil, err
 	}
 	check, ok := ctx.Value(currentPasswordKey).(passwordCheck)
 	if !ok || check.userID != a.UserID {
@@ -104,14 +109,17 @@ func changePassword(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Chan
 	if err != nil {
 		return nil, err
 	}
+	if err := p.DeleteUserBrowsers(ctx, u.ID, c.BrowserHash); err != nil {
+		return nil, err
+	}
 	c.userID, c.ended = u.ID, n
 	return PasswordResult{UserID: u.ID, SessionsEnded: n}, nil
 }
 
 // ---- org.ResetPassword ------------------------------------------------------
 
-// ResetPassword sets another user's password and ends all their sessions;
-// their access tokens keep working (owner decision 2026-12-10). Root resets
+// ResetPassword sets another user's password, ends all their sessions and
+// forgets all their browsers; their access tokens keep working (owner decision 2026-12-10). Root resets
 // anyone but itself. An admin resets only a user every one of whose grants
 // lies where the admin is Admin, or a user without grants they created
 // themselves, and never a holder of the create-organization permission: a
@@ -167,6 +175,9 @@ func resetPassword(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Reset
 	}
 	n, err := p.DeleteUserSessions(ctx, u.ID, "")
 	if err != nil {
+		return nil, err
+	}
+	if err := p.DeleteUserBrowsers(ctx, u.ID, ""); err != nil {
 		return nil, err
 	}
 	c.ended = n

@@ -466,8 +466,29 @@ tool: agents cannot manage users or roles.
 
 ### Unlock a sign-in
 
-After repeated failed sign-ins lock a username, a local administrator can
-clear that username's lock while the server is running. On the deployed host:
+Five wrong passwords within 15 minutes lock sign-in for 15 minutes. The
+failures count per client address and per username, with one exception: a
+browser that has signed in as the user before has its own limit for that
+username. Someone who only knows a username can therefore not lock its user out
+of a browser they already use, while guesses from every other browser and
+address share one limit.
+
+Nucleus remembers a browser with a `nucleus_browser_…` cookie for each user who
+signs in from it: a random value of which `instance.db` holds only the hash.
+Sign-out keeps it. A browser is
+forgotten after 180 days without a sign-in, when 20 others have been used more
+recently, or when its cookies are cleared. Changing your password forgets your
+other browsers; a password reset forgets them all. A forgotten browser can
+still sign in, under the shared limit, and is then remembered again. A browser
+that was already signed in when this was added is remembered from its next
+sign-in: sign out and in again to have it at once.
+
+**Accepted risk:** during an attack on a username, its user can still be locked
+out of a browser they haven't signed in from before.
+
+When that happens, a local administrator can clear every lock of the username,
+those of remembered browsers included, while the server is running. On the
+deployed host:
 
 ```sh
 sudo -u nucleus /usr/local/bin/nucleus unlock-signin --data /var/lib/nucleus USERNAME
@@ -507,8 +528,9 @@ it does not prove that the lock was cleared. No row may mean the request did
 not reach the audit, failed, or is still completing. Consider the current
 sign-in state and that uncertainty before retrying. An IP address can remain
 locked independently, so sign-in from that IP may still fail until its lock
-expires. Further failed attempts can lock the username again; this command
-does not prevent repeated lockouts.
+expires. Further failed attempts can lock the username again for new browsers:
+once unlocked, sign in from the browser you want to keep using, and later
+attacks won't lock it out.
 
 ### Back up
 
@@ -556,7 +578,7 @@ A set is one folder (folders 0700, files 0600):
 
 | Path | Holds |
 |---|---|
-| `instance.db` | users, sessions, tokens, the org registry: an online SQLite snapshot (`VACUUM INTO`) |
+| `instance.db` | users, sessions, remembered browsers, tokens, the org registry: an online SQLite snapshot (`VACUUM INTO`) |
 | `orgs/<id>.db` | each org in that snapshot's registry, active or trashed, snapshotted after it |
 | `orgs/<id>/files/` | the org's uploaded files that its snapshot names (by SHA-256); a named file that is missing fails the backup, unless the cleanup job deleted it meanwhile (then it is left out of the set, its row too) |
 | `certs/` | the Let's Encrypt account and certificates |
@@ -579,7 +601,9 @@ If copying stops partway through, `.restoring` keeps the folder offline.
 Both `serve` and `backup` refuse it. Leave the marker in place, move the
 incomplete folder aside and repeat the restore into an empty folder.
 
-Restoring preserves the sessions and access tokens in the set. Open browser
+Restoring preserves the sessions, remembered browsers and access tokens in the
+set. A browser first used after the backup counts as new until its next
+sign-in. Open browser
 tabs discard cached data and pending edits from before the restore and reload
 when they reconnect. Save any drafts you need separately before restoring.
 
