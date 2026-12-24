@@ -27,7 +27,7 @@ var scopeNames = map[scope]string{scopeDocs: "docs", scopeDevTool: "devtool", sc
 
 // gateRunnerFiles are the dev tool files that run, read or choose the gates
 // themselves: a change to them is only proven by every gate.
-var gateRunnerFiles = []string{"check.go", "run.go", "report.go", "evidence.go", "changes.go", "webcache.go", "narrow.go", "passes.go", "cireuse.go"}
+var gateRunnerFiles = []string{"check.go", "run.go", "report.go", "evidence.go", "changes.go", "webcache.go", "narrow.go", "passes.go", "cireuse.go", "quarantine.go"}
 
 // pathScope says what one changed path (slash-separated, from the repo
 // root) needs.
@@ -39,7 +39,8 @@ func pathScope(p string) scope {
 		}
 		return scopeDevTool
 	case p == ".golangci.yml", p == lintFullFile, // read only by Go lint
-		p == coverageFile: // read only by dev coverage and its tests
+		p == coverageFile,   // read only by dev coverage and its tests
+		p == quarantineFile: // read by lint, and by e2e only to judge flaky tests
 		return scopeDevTool
 	case strings.HasPrefix(p, ".agents/"), strings.HasPrefix(p, ".claude/"), strings.HasPrefix(p, ".codex/"):
 		return scopeDocs
@@ -73,7 +74,7 @@ func changeScope(paths []string) (scope, string) {
 	if widest == scopeDocs {
 		return scopeDocs, "only docs changed"
 	}
-	return scopeDevTool, "only tools/dev, Go lint and coverage settings (and docs) changed"
+	return scopeDevTool, "only tools/dev, Go lint, coverage and quarantine settings (and docs) changed"
 }
 
 // gateSelection is what the change needs: the gates, and within them the task

@@ -6,7 +6,7 @@ import { cmd, firstOrg, isPhone, openRail, uniq } from './kb-helpers.ts'
 // rail: results as you type with the match marked, an issue key, the
 // filters, the keyboard, and opening a result. Desktop and phone-touch.
 
-test('search finds pages and issues as you type, filters them and opens one', async ({ page }) => {
+test('search finds pages and issues as you type, filters them and opens one', { tag: '@key-flow' }, async ({ page }) => {
   const org = await firstOrg(page.request)
   // A word no other spec writes, so only these items match.
   const word = uniq('zorbex').toLowerCase().replace(/[^a-z0-9]/g, '')

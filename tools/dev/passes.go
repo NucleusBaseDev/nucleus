@@ -175,7 +175,8 @@ func gateInput(gate, p string) (reads, nameOnly bool) {
 		// Only dev sync-skills --check reads any of these.
 		return gate == "lint" && agentFile(p), false
 	case scopeDevTool:
-		return gate == "lint" || gate == "unit", false
+		// The e2e gate passes or fails by the quarantine list.
+		return gate == "lint" || gate == "unit" || gate == "e2e" && p == quarantineFile, false
 	}
 	// No unit test reads a browser test, but narrow_test.go lists them.
 	return true, gate == "unit" && strings.HasPrefix(p, "web/e2e/")
@@ -349,7 +350,8 @@ func (r *reuser) since(old string) *moved {
 	}
 	m.brought = changedFiles(before, after)
 	for _, p := range m.brought {
-		if pathScope(p) == scopeAll {
+		// A pass may rest on a quarantine entry that main has removed.
+		if pathScope(p) == scopeAll || p == quarantineFile {
 			return m
 		}
 	}

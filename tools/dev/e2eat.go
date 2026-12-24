@@ -217,7 +217,7 @@ func atBuild(sha, bin string) func(string, io.Writer) error {
 }
 
 // e2eAt runs the e2e tasks pw in a temporary worktree of ref.
-func e2eAt(root, ref string, pw []string, bin string, out io.Writer) error {
+func e2eAt(root, ref string, run e2eRun, pw []string, bin string, out io.Writer) error {
 	fetchOriginRef(root, ref, out)
 	if ref == "main" {
 		fmt.Fprintln(out, "note: --at main uses the local main as it is; use origin/main for the remote's")
@@ -230,14 +230,14 @@ func e2eAt(root, ref string, pw []string, bin string, out io.Writer) error {
 	defer catchInterrupt()()
 	return withAtWorktree(root, sha, func(wt, logDir string) error {
 		fmt.Fprintf(out, "==> e2e at %s in a temporary worktree: %s\n", label, wt)
-		// The worktree's own last-run file (e2eTask) goes here.
+		// The worktree's own list of failed tests (e2eTask) goes here.
 		if err := os.MkdirAll(filepath.Join(wt, "test-results", "dev"), 0o755); err != nil {
 			return err
 		}
 		tasks := map[string][]task{"e2e": {
 			{label: "npm ci", run: webDeps},
 			{label: "build " + bin + " at " + label, run: atBuild(sha, bin)},
-			e2eTask(false, pw...),
+			e2eTask(run, pw...),
 		}}
 		o := runOptions(checkOptions{gates: []string{"e2e"}, tail: 30, logDir: logDir, logFlag: " --at"}, "dev e2e --at "+ref, false)
 		if err := runCheck(wt, tasks, o, out); err != nil {

@@ -50,7 +50,7 @@ func runFailures(root string, run ciRun) []jobReport {
 		r := jobReport{job: j}
 		if m := e2eJob.FindStringSubmatch(j.Name); m != nil {
 			r.engine = m[1]
-			r.failures, r.noJSON = e2eFailures(root, run, r.engine)
+			r.failures, r.lines, r.noJSON = e2eFailures(root, run, r.engine)
 		}
 		if len(r.failures) == 0 {
 			if r.noJSON != "" {
@@ -71,27 +71,39 @@ func runFailures(root string, run ciRun) []jobReport {
 	return reports
 }
 
-// e2eFailures reads an e2e job's failing tests from its JSON report
-// artifact; when there are none, why says why (no artifact, a corrupt
+// e2eFailures reads an e2e job's failing tests, the flaky ones that aren't
+// quarantined included, and a line for each quarantined one, from its JSON
+// report artifact; when none failed, why says why (no artifact, a corrupt
 // report, or a report without failing tests).
-func e2eFailures(root string, run ciRun, engine string) (fs []failure, why string) {
+func e2eFailures(root string, run ciRun, engine string) (fs []failure, quarantined []string, why string) {
 	name := jsonArtifact(engine)
 	dir, err := downloadArtifact(root, run, name)
 	if err != nil {
-		return nil, "JSON report not available (no " + name + " artifact)"
+		return nil, nil, "JSON report not available (no " + name + " artifact)"
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "e2e.json"))
 	if err != nil {
-		return nil, "JSON report not available (no e2e.json in " + name + ")"
+		return nil, nil, "JSON report not available (no e2e.json in " + name + ")"
 	}
 	s, err := parsePlaywright(raw, "web/e2e/", ciReportRoot(raw))
-	switch {
-	case err != nil:
-		return nil, "JSON report not available (e2e.json unreadable: " + err.Error() + ")"
-	case s == nil || len(s.failures) == 0:
-		return nil, "the JSON report lists no failing test"
+	if err != nil {
+		return nil, nil, "JSON report not available (e2e.json unreadable: " + err.Error() + ")"
 	}
-	return s.failures, ""
+	if list, ok := quarantineAt(root, run.HeadSHA); ok {
+		s.judge(list, true)
+	}
+	for _, f := range s.flaky {
+		if f.Quarantine != "" {
+			quarantined = append(quarantined, f.Quarantine+": "+f.Title)
+		}
+	}
+	if len(s.failures) == 0 {
+		why = "the JSON report lists no failing test"
+		if len(quarantined) > 0 {
+			why += " besides the quarantined ones (by this commit's " + quarantineFile + "; a pull request's run uses the one merged with main)"
+		}
+	}
+	return s.failures, quarantined, why
 }
 
 func sortedJobs(jobs []ciJob) []ciJob {

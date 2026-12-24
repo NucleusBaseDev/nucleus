@@ -1,0 +1,8 @@
+# Flaky browser tests set aside: they still run and are reported, but don't
+# fail dev check, dev ship or CI. One test per line, with its open issue:
+#
+#   FEN-220 [firefox] web/e2e/tags.spec.ts tags and folder purpose › a page is marked AI
+#
+# Copy the test as the gate prints it, without the line number; leave out
+# [project] to cover every browser. Add one only when it is flaky on main too,
+# and remove it in the commit that fixes it (README, "Flaky tests").

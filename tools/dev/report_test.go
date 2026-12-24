@@ -47,18 +47,25 @@ func TestParsePlaywright(t *testing.T) {
 	if !strings.Contains(f.Detail, "--- attempt 2 (failed)") || strings.Contains(f.Detail, "trace.zip") {
 		t.Errorf("detail:\n%s", f.Detail)
 	}
+	checkFlaky(t, s)
+	if _, err := parsePlaywright([]byte("not json"), "", ""); err == nil {
+		t.Error("bad report: want an error")
+	}
+}
+
+// checkFlaky checks the sample report's flaky test.
+func checkFlaky(t *testing.T, s *summary) {
+	t.Helper()
 	if len(s.warnings) != 1 || s.warnings[0] != "flaky (passed on retry): [desktop] web/e2e/sample.spec.ts:5 group › flaky" {
 		t.Errorf("warnings = %q", s.warnings)
 	}
 	if len(s.flaky) != 1 || s.flaky[0].Title != "[desktop] web/e2e/sample.spec.ts:5 group › flaky" ||
+		s.flaky[0].run.spec != "sample.spec.ts" || s.flaky[0].run.project != "desktop" || s.flaky[0].run.name != "group › flaky" ||
 		!strings.Contains(s.flaky[0].Detail, "--- attempt 1 (failed)") || s.flaky[0].name != "desktop-sample.spec.ts-5" ||
 		!slices.Equal(s.flaky[0].Attachments, []string{
 			"/repo/test-results/playwright/sample-group-flaky-desktop/error-context.md",
 			"/repo/test-results/playwright/sample-group-flaky-desktop/trace.zip"}) {
 		t.Errorf("flaky = %+v", s.flaky)
-	}
-	if _, err := parsePlaywright([]byte("not json"), "", ""); err == nil {
-		t.Error("bad report: want an error")
 	}
 }
 
@@ -227,13 +234,13 @@ func TestRunCheckSummaries(t *testing.T) {
 		t.Error("--failure 2 of 1: want an error")
 	}
 
-	// Flaky only: the gate passes with a warning, and the old failures go.
+	// Warnings only: the gate passes with them, and the old failures go.
 	tasks["e2e"][0].run = func(string, io.Writer) error { return nil }
 	out.Reset()
 	if err := runCheck(root, tasks, checkOptions{gates: []string{"e2e"}, tail: 5, logDir: logDir}, &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(out.String(), "check: ok (gates: e2e) with 1 warning(s): file or update an issue for each flaky test\n") {
+	if !strings.HasSuffix(out.String(), "check: ok (gates: e2e) with 1 warning(s)\n") {
 		t.Errorf("output:\n%s", out.String())
 	}
 	logOut.Reset()

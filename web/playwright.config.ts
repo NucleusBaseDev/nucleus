@@ -2,8 +2,11 @@ import { defineConfig, devices } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
 
 // Runs against the built binary (make build), which serves the embedded web
-// app. Every story's acceptance tests run in the desktop and phone projects
-// (AD-26), and again in Firefox and WebKit.
+// app. Every test runs in the desktop and phone projects (AD-26). Firefox and
+// WebKit run the key flows (@key-flow: sign in, create and edit a page, create
+// and edit an issue, move a card on the board, search) and the tests that
+// exist because of a bug in that browser (@firefox, @webkit). An untagged test
+// can still be run there by naming it: dev e2e <spec>:<line> --project firefox.
 const port = Number(process.env.NUCLEUS_E2E_PORT ?? 7071)
 const baseURL = `http://127.0.0.1:${port}`
 // The dev tool gives each run its own folder (AIO-22), so two runs from one
@@ -22,6 +25,10 @@ export const nucleusBin = fileURLToPath(
 )
 // Empties the data dir with Node rather than `rm -rf`, which cmd.exe lacks.
 const clearData = `node -e "require('node:fs').rmSync(process.argv[1], { recursive: true, force: true })" "${dataDir}"`
+
+// The dev tool sets NUCLEUS_E2E_ANY_TEST when the tests and browsers are named.
+const tagged = (engine: 'firefox' | 'webkit') =>
+  process.env.NUCLEUS_E2E_ANY_TEST ? undefined : new RegExp(`@key-flow\\b|@${engine}\\b`)
 
 export default defineConfig({
   testDir: './e2e',
@@ -46,16 +53,17 @@ export default defineConfig({
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     { name: 'phone-touch', use: { ...devices['Pixel 7'] } },
-    // Cross-engine desktop runs (FEN-32). Tests that need a Chromium-only
-    // API skip themselves there with chromiumOnly(), naming the reason.
+    // Cross-engine desktop runs (FEN-32) of the tagged tests. Tests that need
+    // a Chromium-only API skip themselves there with chromiumOnly(), naming the reason.
     // Firefox and WebKit render slower than Chromium under the full parallel
     // run on one shared server, whose KB tree grows to hundreds of rows as
     // the run goes, and a loaded machine slows them further. Their
     // assertions get 15 s instead of the global 10 s and every project's tests 60 s
     // instead of 30 s, so a page still on "Loading" (FEN-145, 153, 157, 180,
-    // 184, 185) doesn't fail a test that passes on retry.
+    // 184, 185) doesn't make a test flaky.
     {
       name: 'firefox',
+      grep: tagged('firefox'),
       use: {
         ...devices['Desktop Firefox'],
         // Firefox answers hover and pointer media queries from the hardware,
@@ -72,6 +80,7 @@ export default defineConfig({
     // The PWA spec explicitly allows the worker for its lifecycle checks.
     {
       name: 'webkit',
+      grep: tagged('webkit'),
       use: {
         ...devices['Desktop Safari'],
         serviceWorkers: 'block',

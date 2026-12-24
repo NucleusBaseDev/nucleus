@@ -56,21 +56,30 @@ func reportFile(name string, parse func(raw []byte, root string) (*summary, erro
 	}
 }
 
-// e2eTask runs Playwright with the JSON reporter (callers add the retry, so
-// a test that passes on retry is reported flaky rather than failing the
-// gate). A full run holds the machine-wide e2e lock while it runs (AIO-16);
+// An e2eRun is how one Playwright run behaves besides its arguments.
+type e2eRun struct {
+	full bool // takes the machine-wide lock
+	gate bool // the quarantine list applies (quarantine.go)
+	// anyTest lets the Firefox and WebKit projects run a test that isn't
+	// tagged for them (web/playwright.config.ts).
+	anyTest bool
+}
+
+// e2eTask runs Playwright with the JSON reporter and judges its flaky tests
+// (quarantine.go). A full run holds the machine-wide e2e lock while it runs (AIO-16);
 // a small one doesn't wait for it, but uses fewer workers while another run
 // holds it. Each run writes to its own folder (newRunDir, AIO-22), and the
 // load is sampled while it runs.
-func e2eTask(full bool, args ...string) task {
+func e2eTask(r e2eRun, args ...string) task {
 	s := step{dir: "web", name: "npx", args: append([]string{"playwright", "test", "--reporter=json"}, args...)}
 	var (
 		runDir  string
 		samples []loadSample
+		ran     error
 	)
 	return task{
 		label: s.String(),
-		lock:  full,
+		lock:  r.full,
 		run: func(root string, w io.Writer) error {
 			port, err := e2ePort(os.Getenv, freePort)
 			if err != nil {
@@ -80,7 +89,7 @@ func e2eTask(full bool, args ...string) task {
 				return err
 			}
 			crowded := false
-			if dir, err := gatesDir(); err == nil && !full {
+			if dir, err := gatesDir(); err == nil && !r.full {
 				if held, ok := e2eLockHolder(dir, time.Now()); ok && held.PID != os.Getpid() {
 					crowded = true
 					fmt.Fprintf(w, "e2e: a full run holds the e2e lock (%s); using fewer workers\n", held)
@@ -89,25 +98,36 @@ func e2eTask(full bool, args ...string) task {
 			load, haveLoad := readLoad()
 			c := s
 			c.args = append(slices.Clone(s.args), fmt.Sprintf("--workers=%d", e2eWorkers(runtime.GOOS, runtime.NumCPU(), load, haveLoad, crowded)))
-			c.env = append(port, e2eRunEnv(root, runDir)...)
+			c.env = append(port, e2eRunEnv(runDir)...)
+			if r.anyTest {
+				c.env = append(c.env, "NUCLEUS_E2E_ANY_TEST=1")
+			}
 			fmt.Fprintf(w, "e2e: %s, output in %s\n", c.args[len(c.args)-1], filepath.ToSlash(relPath(runDir, root)))
 			sampler := sampleLoad(readLoad, loadEvery)
-			err = c.exec(root, w)
+			ran = c.exec(root, w)
 			samples = sampler.stop()
-			return err
+			return ran
 		},
 		report: func(root string, _ []byte) (*summary, error) {
 			if runDir == "" { // the run stopped before it made its folder
 				return nil, nil
 			}
-			raw, err := os.ReadFile(filepath.Join(runDir, "e2e.json"))
+			s, err := readPlaywright(filepath.Join(runDir, "e2e.json"), root)
 			if err != nil {
+				_ = os.Remove(rerunFile(root)) // it lists an older run's tests; missing is fine
+				if ran == nil {                // nobody could tell which tests were flaky
+					return unreadableReport(err), nil
+				}
 				return nil, err
 			}
-			s, err := parsePlaywright(raw, "web/e2e/", root)
-			if err != nil || s == nil {
-				return s, err
+			if err := saveRerun(root, s.rerun); err != nil {
+				s.warnings = append(s.warnings, "dev e2e --failed can't rerun this run's tests: "+err.Error())
 			}
+			var list quarantine
+			if r.gate {
+				list = loadQuarantine(root) // lint names the lines it can't read
+			}
+			s.judge(list, r.gate)
 			markLoad(s, samples, runtime.NumCPU(), loadEvery)
 			if len(s.flaky) == 0 {
 				return s, nil
@@ -125,13 +145,10 @@ func e2eTask(full bool, args ...string) task {
 }
 
 // e2eRunEnv keeps reports, traces and server data in each run's directory.
-// Playwright's selection state must survive that directory's cleanup so
-// --last-failed can find the previous run's failed tests in this checkout.
-func e2eRunEnv(root, runDir string) []string {
+func e2eRunEnv(runDir string) []string {
 	return []string{
 		"NUCLEUS_E2E_OUT=" + runDir,
 		"PLAYWRIGHT_JSON_OUTPUT_NAME=" + filepath.Join(runDir, "e2e.json"),
-		"PLAYWRIGHT_LAST_RUN_OUTPUT_FILE=" + filepath.Join(root, "test-results", "dev", "e2e-last-run.json"),
 	}
 }
 
@@ -152,6 +169,7 @@ func gateTasks(goos string, out io.Writer) map[string][]task {
 			command("", "go", "mod", "tidy", "-diff").in("go"),
 			command("", "go", "vet", "./...").problems("go vet").in("go"),
 			(task{label: "dev go-lint", run: goLint}).problems("golangci-lint").in("go"),
+			(task{label: "dev quarantine", run: lintQuarantine}).problems("flaky quarantine").in("go"),
 			{label: "gofmt -l cmd internal tools", run: gofmtClean, area: "go"},
 			{label: "dev sync-skills --check", run: func(root string, w io.Writer) error { return syncSkills(root, true, w) }, area: "docs"},
 			{label: "dev private-details", run: privateDetails, area: "docs"},
@@ -205,7 +223,7 @@ func e2eTasks(goos string, out io.Writer, c coverage) []task {
 			return freshApp(root, bin, compileApp(bin), w, out)
 		}},
 		command("web", "npx", "playwright", "install", "chromium", "firefox", "webkit"),
-		e2eTask(full || len(c.Specs) > lockSpecs, args...),
+		e2eTask(e2eRun{full: full || len(c.Specs) > lockSpecs, gate: true}, args...),
 	}
 }
 
@@ -616,8 +634,8 @@ const maxShown = 10
 
 // runCheck runs the gates in order and prints one line each: counts, never
 // passing tests one by one. A failing gate lists its failures briefly (or
-// the tail of the output when the runner has no report). Flaky tests and
-// similar warnings don't fail a gate but are listed at the end. A gate stops
+// the tail of the output when the runner has no report). Warnings, such as
+// quarantined tests, don't fail a gate but are listed at the end. A gate stops
 // at its first failing task; e2e is skipped when build failed. Every gate's
 // full output goes to <logDir>/<gate>.log, its failures to
 // <logDir>/<gate>.failures.json for `dev log`.
@@ -634,6 +652,7 @@ func runCheck(root string, tasks map[string][]task, o checkOptions, out io.Write
 		}
 	}
 	var failed, warnings []string
+	quarantined := false
 	var stopped error
 	for _, gate := range o.gates {
 		if gate == "e2e" && slices.Contains(failed, "build") {
@@ -654,35 +673,18 @@ func runCheck(root string, tasks map[string][]task, o checkOptions, out io.Write
 		if o.after != nil {
 			o.after(gate, res)
 		}
+		quarantined = quarantined || slices.ContainsFunc(res.flaky, func(f flakyTest) bool { return f.Quarantine != "" })
 		for _, w := range res.warnings {
 			warnings = append(warnings, gate+": "+w)
-		}
-		counts := ""
-		if len(res.counts) > 0 {
-			counts = "  " + strings.Join(res.counts, "; ")
-		}
-		if res.err == nil {
-			if o.verbose {
-				fmt.Fprintf(out, "PASS %s %s%s\n", gate, res.took, counts)
-			}
-			continue
 		}
 		if errors.Is(res.err, errStopped) { // --no-wait met the e2e lock
 			stopped = res.err
 			continue
 		}
-		failed = append(failed, gate)
-		fmt.Fprintf(out, "FAIL %s %s%s  log: %s\n", gate, res.took, counts, filepath.ToSlash(relPath(filepath.Join(o.logDir, gate+".log"), root)))
-		if o.verbose {
-			continue
+		if res.err != nil {
+			failed = append(failed, gate)
 		}
-		if len(res.failures) == 0 {
-			for _, line := range tail(res.lastOutput, o.tail) {
-				fmt.Fprintln(out, "  | "+line)
-			}
-			continue
-		}
-		writeFailures(out, gate+o.logFlag, res.failures)
+		printGate(root, gate, res, o, out)
 	}
 	for _, w := range warnings {
 		fmt.Fprintln(out, "WARN "+w)
@@ -694,11 +696,44 @@ func runCheck(root string, tasks map[string][]task, o checkOptions, out io.Write
 		return stopped
 	}
 	if len(warnings) > 0 {
-		fmt.Fprintf(out, "check: ok (gates: %s) with %d warning(s): file or update an issue for each flaky test\n", strings.Join(o.gates, ", "), len(warnings))
+		line := fmt.Sprintf("check: ok (gates: %s) with %d warning(s)", strings.Join(o.gates, ", "), len(warnings))
+		if quarantined {
+			line += ": add a Seen line to each quarantined test's issue"
+		}
+		fmt.Fprintln(out, line)
 		return nil
 	}
 	fmt.Fprintf(out, "check: ok (gates: %s)\n", strings.Join(o.gates, ", "))
 	return nil
+}
+
+// printGate prints a finished gate: nothing when it passed, unless verbose,
+// or its counts, its failures and what to do about them.
+func printGate(root, gate string, res gateResult, o checkOptions, out io.Writer) {
+	counts := ""
+	if len(res.counts) > 0 {
+		counts = "  " + strings.Join(res.counts, "; ")
+	}
+	if res.err == nil {
+		if o.verbose {
+			fmt.Fprintf(out, "PASS %s %s%s\n", gate, res.took, counts)
+		}
+		return
+	}
+	fmt.Fprintf(out, "FAIL %s %s%s  log: %s\n", gate, res.took, counts, filepath.ToSlash(relPath(filepath.Join(o.logDir, gate+".log"), root)))
+	if o.verbose {
+		return
+	}
+	if len(res.failures) == 0 {
+		for _, line := range tail(res.lastOutput, o.tail) {
+			fmt.Fprintln(out, "  | "+line)
+		}
+		return
+	}
+	writeFailures(out, gate+o.logFlag, res.failures)
+	if res.hint != "" {
+		fmt.Fprintln(out, res.hint)
+	}
 }
 
 // maxDetailLines caps the first failure printed in full; `dev log <gate>
@@ -740,6 +775,7 @@ type gateResult struct {
 	failures   []failure
 	warnings   []string
 	flaky      []flakyTest
+	hint       string // what to do about the failures
 }
 
 func runGate(root, gate string, tasks []task, o checkOptions, out io.Writer) gateResult {
@@ -772,6 +808,7 @@ func runGate(root, gate string, tasks []task, o checkOptions, out io.Writer) gat
 				res.counts = append(res.counts, s.counts)
 				res.warnings = append(res.warnings, s.warnings...)
 				res.flaky = append(res.flaky, s.flaky...)
+				res.err, res.hint = s.ruling.verdict(res.err), s.ruling.hint
 				if res.err != nil {
 					res.failures = append(res.failures, s.failures...)
 				}

@@ -19,11 +19,16 @@ issues in the batch and what changed.
 - Tell a real failure from a flaky one (passes on repeat, or fails on `main`
   too), from a timeout, and from a stuck CI runner. Say which; the main
   session escalates only a real failure.
+- A flaky test fails the gate too (`flaky: passed on retry, not quarantined`).
+  Say whether `main` is flaky there as well, with the evidence
+  (`scripts/dev.sh ci history <spec>:<line>` or `e2e --at origin/main`): only
+  then may it be quarantined.
 
 Return, in at most 25 lines, for each failure:
 
 1. the test or gate, and real, flaky, timeout or infrastructure;
 2. the cause, with `path:line`;
-3. the fix plan: the files and the change, or the issue to file for a flaky
-   test with its `evidence:` folder.
+3. the fix plan: the files and the change; for a test flaky on `main` too, the
+   issue to file with its `evidence:` folder and its line for
+   `.flaky-quarantine.txt`.
 '''

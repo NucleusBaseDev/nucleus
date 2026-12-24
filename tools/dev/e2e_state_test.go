@@ -1,31 +1,46 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 )
 
+// dev e2e --failed reruns the last run's failed and flaky tests, and those
+// that didn't get their turn. The list is the checkout's, outside the run's
+// own folder, which the next run clears.
 func TestE2ESelectionStateSurvivesRunIsolation(t *testing.T) {
 	root := t.TempDir()
-	first := filepath.Join(root, "test-results", "runs", "first")
-	second := filepath.Join(root, "test-results", "runs", "second")
-	other := t.TempDir()
-
-	lastRun := "PLAYWRIGHT_LAST_RUN_OUTPUT_FILE=" + filepath.Join(root, "test-results", "dev", "e2e-last-run.json")
-	for _, run := range []string{first, second} {
-		env := e2eRunEnv(root, run)
-		for _, want := range []string{
-			lastRun,
-			"NUCLEUS_E2E_OUT=" + run,
-			"PLAYWRIGHT_JSON_OUTPUT_NAME=" + filepath.Join(run, "e2e.json"),
-		} {
-			if !slices.Contains(env, want) {
-				t.Errorf("run %s: missing %s in %v", run, want, env)
-			}
+	run := filepath.Join(root, "test-results", "runs", "first")
+	env := e2eRunEnv(run)
+	for _, want := range []string{"NUCLEUS_E2E_OUT=" + run, "PLAYWRIGHT_JSON_OUTPUT_NAME=" + filepath.Join(run, "e2e.json")} {
+		if !slices.Contains(env, want) {
+			t.Errorf("missing %s in %v", want, env)
 		}
 	}
-	if slices.Contains(e2eRunEnv(other, filepath.Join(other, "test-results", "runs", "first")), lastRun) {
-		t.Fatal("another checkout shares the last-failed selection")
+
+	report := `{"suites":[{"title":"a.spec.ts","specs":[
+	 {"title":"late","file":"a.spec.ts","line":40,"tests":[{"projectName":"desktop","status":"skipped","expectedStatus":"passed","results":[]}]},
+	 {"title":"skips","file":"a.spec.ts","line":50,"tests":[{"projectName":"desktop","status":"skipped","expectedStatus":"skipped","results":[]}]}
+	],"suites":[{"title":"group","specs":[
+	 {"title":"fails","file":"a.spec.ts","line":4,"tests":[{"projectName":"webkit","status":"unexpected","results":[{"status":"failed"}]}]},
+	 {"title":"flakes","file":"a.spec.ts","line":9,"tests":[
+	  {"projectName":"firefox","status":"flaky","results":[{"status":"failed"},{"status":"passed"}]},
+	  {"projectName":"desktop","status":"expected","results":[{"status":"passed"}]}]}
+	]}]}]}`
+	s, err := parsePlaywright([]byte(report), "web/e2e/", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := saveRerun(root, s.rerun); err != nil {
+		t.Fatal(err)
+	}
+	want := "[desktop] › a.spec.ts › late\n[webkit] › a.spec.ts › group › fails\n[firefox] › a.spec.ts › group › flakes\n"
+	if raw, err := os.ReadFile(rerunFile(root)); err != nil || string(raw) != want {
+		t.Errorf("list = %q, %v", raw, err)
+	}
+	if rerunFile(root) == rerunFile(t.TempDir()) {
+		t.Error("another checkout shares the list")
 	}
 }

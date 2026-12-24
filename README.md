@@ -613,7 +613,7 @@ Once the site checks out, remove both with `sudo rm -rf /var/lib/nucleus.old /tm
 | `make race` | The Go tests with the race detector, without the timing tests (`-short`). Needs a C compiler |
 | `make vuln` | [govulncheck](https://go.dev/doc/security/vuln/), at the version pinned in the `Makefile`: fails when the code reaches a known vulnerability |
 | `make build` | web build, then a static `CGO_ENABLED=0` binary |
-| `make e2e` | Playwright against the binary from `make build`, in `desktop`, `phone-touch`, `firefox` and `webkit` projects (`E2E_PROJECTS="firefox" E2E_BROWSERS=firefox` picks some; CI runs one engine per job) |
+| `make e2e` | Playwright against the binary from `make build`, in `desktop`, `phone-touch`, `firefox` and `webkit` projects ([Browser tests](#browser-tests); `E2E_PROJECTS="firefox" E2E_BROWSERS=firefox` picks some; CI runs one engine per job). It ends by judging [flaky tests](#flaky-tests) |
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs lint,
 coverage, build, e2e, the race detector and govulncheck on every push to
@@ -650,6 +650,46 @@ minute or two.
   everywhere goes in `.golangci.yml`, with its reason.
 
 Keep the [phone acceptance inventory](_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/PHONE-PARITY.md) current with each new web feature. Use real taps in the existing `phone-touch` project and check the result. Run a focused check with `scripts/dev.sh e2e web/e2e/phone-frame.spec.ts --project phone-touch --repeat 1` (Windows: `powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 e2e web/e2e/phone-frame.spec.ts --project phone-touch --repeat 1`).
+
+### Browser tests
+
+Every browser test runs in the `desktop` and `phone-touch` projects. `firefox`
+and `webkit` run only the tests with these tags:
+
+- `@key-flow`: the main flows (sign in; create and edit a page; create and edit
+  an issue; move a card on the board; search).
+- `@firefox` or `@webkit`: a test that exists because of a bug in that browser.
+
+Tag a test in its details: `test('…', { tag: '@key-flow' }, async …)`. To run an
+untagged test in Firefox or WebKit, name both the test and the browser:
+`scripts/dev.sh e2e web/e2e/<spec>:<line> --project firefox`. `--failed` also
+runs tests whatever their tags.
+
+### Flaky tests
+
+A browser test that fails and then passes on retry is flaky, and fails
+`dev check`, `dev ship`, `make e2e` and CI. It is listed as
+`… (flaky: passed on retry, not quarantined)`. Fix it, or quarantine it when it
+is flaky on `main` too: `dev ci history` or `dev e2e --at origin/main --retries 1`
+shows that, and an issue labelled `flaky` must be open for it. A test that is
+flaky only with your change must be fixed.
+
+[`.flaky-quarantine.txt`](.flaky-quarantine.txt) holds one quarantined test per
+line: its issue key, optionally the Playwright project, the spec and the full
+title as the gate prints it, without the line number:
+
+```
+FEN-220 [firefox] web/e2e/tags.spec.ts tags and folder purpose › a page is marked AI
+```
+
+A quarantined test still runs. It is reported as `quarantined (FEN-220), flaky`
+or `quarantined (FEN-220), failed` and fails nothing, even when every attempt
+failed. Remove the line in the commit that fixes the test.
+
+`dev quarantine`, part of lint, rejects a line without a BEN, FEN or AIO issue
+key and one whose spec or title doesn't exist. It can't check that the issue is
+open. `dev e2e` ignores the list, so it always shows how a test really does; it
+retries only with `--retries N`.
 
 ### Dev tool
 
@@ -719,11 +759,14 @@ hash of the files that gate reads plus the platform, Go and Node versions:
   unit. Any path without a rule counts for every gate. A result is recorded
   only when none of the gate's files changed while it ran (for e2e: since the
   check began), and a failure drops the passes recorded for the same code.
-- After an e2e failure, the next `dev check` or `dev ship` in that checkout
+- `.flaky-quarantine.txt` counts for lint, unit and e2e: after a change to it,
+  an earlier e2e pass isn't reused.
+- After an e2e failure (a flaky test included), the next `dev check` or `dev ship` in that checkout
   runs only the spec files that failed and those of the area changed since; a
   change to shared code runs the whole selection again.
 - Passes survive a rebase that brings in only docs or dev tool files that
-  don't run gates, when CI on the new `origin/main` is green. (Lint and unit
+  don't run gates, when CI on the new `origin/main` is green, but not one that
+  brings in a change to `.flaky-quarantine.txt`. (Lint and unit
   do run again when both sides changed the dev tool or the skills.)
 - A change inside one area runs every other gate but only that area's specs,
   in `desktop` and `phone-touch`, when the branch contains `origin/main` and
@@ -741,11 +784,11 @@ succeeds; any doubt, a manual run or a rerun of the whole run tests in full.
 
 | Command | Does |
 |---|---|
-| `dev check [--all] [--only …] [--skip …] [--no-wait]` | The gates the change against `origin/main` needs, in order (lint, unit, build, e2e): only the skills and roles sync check and the private-details check for docs (`*.md` outside the code, `.agents/`, `.claude/`, `.codex/`), Go lint and `go test` for the dev tool (not its gate-running files), and every gate for anything else, with fewer specs for a change inside one area; every gate in full when CI on `origin/main` didn't succeed or the branch is behind it (it fetches first, and a failed fetch counts as behind). Gates that already passed on this code are reused (above); when all did, it runs nothing. The first line says what runs, what is reused and why. `--all` runs every gate in full and reuses nothing; `--only` runs the gates it names in full, also when they passed; `--skip` leaves gates out. A pass is one line, `check: ok (gates: …)` (counts with `-v`); a failing gate lists its failures and prints the first in full (capped; `dev log` has the rest); a test that passes on retry is a warning, and its failed attempt's error, trace and screenshots are kept for 14 days (at most 50 sets) under `nucleus/flaky/` in the user cache folder, or `NUCLEUS_FLAKY_DIR`. The build gate reuses an intact app build from `dev shots` or an earlier check for the same tracked and untracked tree and prints `reusing build from <time>` |
-| `dev e2e [spec[:line]] [--project …] [--repeat N] [--failed] [--no-wait]` | Some browser tests, with the same summary. It first builds the app when the binary is missing or older than the app's code (`bin/nucleus is missing or may be older than the code: bringing it up to date`); a change to only specs, docs or the dev tool keeps the binary. The build replaces `bin/nucleus` in place, so don't edit app code and start a second run while one is going; use another worktree. Each run picks a free port (set `NUCLEUS_E2E_PORT` to choose one) and its own output folder. `--failed` uses the previous run's saved test selection in this checkout. With neither a spec nor `--failed` it is a full run and waits for the e2e lock (`--no-wait`: exit 3) |
+| `dev check [--all] [--only …] [--skip …] [--no-wait]` | The gates the change against `origin/main` needs, in order (lint, unit, build, e2e): only the skills and roles sync check and the private-details check for docs (`*.md` outside the code, `.agents/`, `.claude/`, `.codex/`), Go lint and `go test` for the dev tool (not its gate-running files) and `.flaky-quarantine.txt`, and every gate for anything else, with fewer specs for a change inside one area; every gate in full when CI on `origin/main` didn't succeed or the branch is behind it (it fetches first, and a failed fetch counts as behind). Gates that already passed on this code are reused (above); when all did, it runs nothing. The first line says what runs, what is reused and why. `--all` runs every gate in full and reuses nothing; `--only` runs the gates it names in full, also when they passed; `--skip` leaves gates out. A pass is one line, `check: ok (gates: …)` (counts with `-v`); a failing gate lists its failures and prints the first in full (capped; `dev log` has the rest); a test that passes on retry fails the gate unless it is [quarantined](#flaky-tests), then it is a warning; either way its failed attempt's error, trace and screenshots are kept for 14 days (at most 50 sets) under `nucleus/flaky/` in the user cache folder, or `NUCLEUS_FLAKY_DIR`. The build gate reuses an intact app build from `dev shots` or an earlier check for the same tracked and untracked tree and prints `reusing build from <time>` |
+| `dev e2e [spec[:line]] [--project …] [--repeat N] [--failed] [--no-wait]` | Some browser tests, with the same summary. It first builds the app when the binary is missing or older than the app's code (`bin/nucleus is missing or may be older than the code: bringing it up to date`); a change to only specs, docs or the dev tool keeps the binary. The build replaces `bin/nucleus` in place, so don't edit app code and start a second run while one is going; use another worktree. Each run picks a free port (set `NUCLEUS_E2E_PORT` to choose one) and its own output folder. `--failed` reruns the tests that failed, were flaky or didn't get their turn in this checkout's last run (`dev check` included). `--retries N` retries a failing test; one that then passes is flaky and still fails the run. The quarantine list isn't used. With neither a spec nor `--failed` it is a full run and waits for the e2e lock (`--no-wait`: exit 3) |
 | `dev e2e --at <ref> [--project …] [--repeat N] spec[:line] …` | The same specs against another commit (`main`, `origin/main`, a sha, `HEAD~1`; an `origin/` ref is fetched first), to see whether a failure was there before the batch. It checks the commit out into a temporary worktree under `nucleus/e2e-at/trees/` in the user cache folder, installs the web dependencies and builds the app there (reusing a web build kept for that commit), and runs Playwright with its own port and output folder, so it runs beside your own checkout and never touches its build or `test-results/`; two `--at` runs at once don't collide, and `dev parallel` doesn't count the worktree as another agent's. The summary is labelled `e2e at <ref> <sha>: ok` (or the failures). The worktree is removed after a pass, a failure or Ctrl-C (a killed run's is removed by the next one); the gate log is kept under `nucleus/e2e-at/logs/` (the last 10) for `dev log e2e --at`. With no spec, or with `--failed`, it refuses (exit 2): whole-suite runs belong to `dev check` |
-| `dev log <gate\|shots> [--failure N] [--at]` | The last run's failures of a gate or of `dev shots`, or one in full (a Go package that didn't build shows the build error), then its flaky tests with their kept evidence; `--at` reads the last `dev e2e --at` run's instead |
-| `dev ci [--commit REF] [--wait] [--rerun-failed]` | The CI run for HEAD, or for `--commit` (a sha or `origin/main`, which is fetched first; it needn't be checked out, so a dirty or older checkout can wait for a deploy's target): one line, plus the jobs that didn't pass. Under a failed job it numbers the failing tests across the run, each with its first error line: an e2e test as `[project] spec:line title (N attempts)`, from the Playwright JSON report CI uploads as `playwright-json-<engine>`; a Go test with its `_test.go:line` assertion, from the job's log. A job with no test failure to read shows the log lines that say what failed (an e2e job first says its JSON report was not available). A passing run is one line |
+| `dev log <gate\|shots> [--failure N] [--at]` | The last run's failures of a gate or of `dev shots`, or one in full (a Go package that didn't build shows the build error), then its flaky and quarantined tests with their kept evidence; `--at` reads the last `dev e2e --at` run's instead |
+| `dev ci [--commit REF] [--wait] [--rerun-failed]` | The CI run for HEAD, or for `--commit` (a sha or `origin/main`, which is fetched first; it needn't be checked out, so a dirty or older checkout can wait for a deploy's target): one line, plus the jobs that didn't pass. Under a failed job it numbers the failing tests across the run, each with its first error line: an e2e test as `[project] spec:line title (N attempts)`, from the Playwright JSON report CI uploads as `playwright-json-<engine>`, with `(flaky: passed on retry, not quarantined)` when that is why it failed; a Go test with its `_test.go:line` assertion, from the job's log. A job with no test failure to read shows the log lines that say what failed (an e2e job first says its JSON report was not available). A passing run is one line |
 | `dev ci log [--run ID] [--failure N]` | The failing tests of HEAD's run, or of any run (another branch's, `main`'s) with `--run`; `--failure N` prints one in full: each attempt's error with its expected and received values and call log, or a Go test's output |
 | `dev ci trace --failure N [--run ID]` | Downloads the e2e test's error contexts and trace from the run's `playwright-report-<engine>` artifact into `test-results/ci/<run>/attempt-<n>/<artifact>/` (once per run attempt; later calls reuse it), prints their paths, and prints the failing step from the trace: the action, the log Playwright wrote while waiting (such as `element is not stable`) and its error |
 | `dev ci history <spec[:line] \| title> [--branch main] [--runs 10]` | How one e2e test did in the branch's last N completed CI runs, newest first: one row per run (id, short sha, date) with, per Playwright project, `passed`, `flaky` (passed on retry), `failed`, `not run` (the e2e jobs were skipped, or the test isn't in that run; a run on `main` that reused its pull request's, shown as `<run>=<pull request's run>`, gives that run's results) or `?` (a cancelled job), then `summary: failed F of N runs, flaky K`. The test is a spec path (`web/e2e/comments.spec.ts:55`; without a line, every test of the file) or part of its title. It reads each e2e job's `playwright-json-<engine>` artifact (uploaded for every run that wasn't cancelled; kept under `test-results/ci/` like `dev ci trace`); a run without one is marked `*`: a green job counts as passed, and a failed job's log is read for the test in Playwright's failed and flaky summary. Through `NUCLEUS_GH_USER` like `dev ci` |
@@ -764,6 +807,7 @@ succeeds; any doubt, a manual run or a rerun of the whole run tests in full.
 | `dev changes --base <ref> [--reuse]` | Which gates the commits since `<ref>` need (`docs`, `devtool` or `all`); CI runs e2e only for `all`. With `--reuse`, in CI on `main`, also whether the pull request's run tested this exact code |
 | `dev sync-skills [--check]` | Copy Nucleus skills and roles to client folders and apply `.agents/skills-on.txt`. Claude Code uses `.claude/settings.json` and local `.claude/settings.local.json`. Codex uses the generated template and project settings described below. `make lint` checks the committed copies, roles and settings. |
 | `dev go-lint` | Run the pinned golangci-lint and fail on what the change since `origin/main` is responsible for, and on every finding in the folders of `.golangci-full.txt` ([Go lint](#go-lint)). Part of lint |
+| `dev quarantine [--report FILE --exit N]` | Check `.flaky-quarantine.txt` ([Flaky tests](#flaky-tests)). Part of lint. With `--report`, judge a Playwright JSON report by it: `make e2e` passes the report and Playwright's exit code, and fails on what this command fails on |
 | `dev private-details` | Fail on private details in the tracked and new files, as this repository is public: home paths with a real user name (`/home/me` and a few other sample names are fine), and the values of `NUCLEUS_DOMAIN`, the host in `NUCLEUS_SSH`, the key file's name and `NUCLEUS_BACKUP_DIR` when they are set locally (see below). It prints the file, line and kind, never the text. CI has no production values, so only a local run catches those. Part of lint; `dev check` and `dev ship` also run it when lint isn't among the gates to run |
 | `dev skill-page nucleus-<skill>` | Print a complete Markdown HTML block for a step-by-step KB page from the skill and role files. Replace the existing block with stdout, then update the Links table. The run page also embeds the fix workflow. |
 | `dev whoami --agent claude\|codex` | The agent's attribution line (`Claude:<machine>`) and claim text |

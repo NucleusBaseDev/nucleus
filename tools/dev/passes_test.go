@@ -267,6 +267,49 @@ func TestCheckAfterAGateFails(t *testing.T) {
 	c.ran(t, "unit")
 }
 
+// A flaky test that isn't quarantined fails e2e, so its spec runs again.
+// Quarantining it reruns that spec only; taking an entry off the list later
+// makes the pass that relied on it void.
+func TestCheckFlakyTest(t *testing.T) {
+	repo := checkRepo(t)
+	list := filepath.Join(repo, quarantineFile)
+	writeFile(t, filepath.Join(repo, "web/src/ui/icons.tsx"), "changed\n")
+	flakes := func(gate string) (*summary, error) {
+		if gate != "e2e" {
+			return nil, nil
+		}
+		s, err := parsePlaywright([]byte(pwRun("kb.spec.ts", "flaky")), "web/e2e/", "")
+		if err == nil {
+			s.judge(loadQuarantine(repo), true)
+		}
+		return s, err
+	}
+	c := check(t, repo, planOptions{}, flakes)
+	if c.err == nil || !strings.Contains(c.out, "FAIL e2e") || !strings.Contains(c.out, "group › moves (flaky: passed on retry, not quarantined)") {
+		t.Fatalf("flaky: %v\n%s", c.err, c.out)
+	}
+	c = check(t, repo, planOptions{}, flakes)
+	c.ran(t, "e2e")
+	if got := c.specs(); !slices.Equal(got, []string{"kb"}) || c.err == nil {
+		t.Errorf("again: %v, %v", got, c.err)
+	}
+
+	writeFile(t, list, "FEN-1 web/e2e/kb.spec.ts group › moves\n")
+	c = check(t, repo, planOptions{}, flakes)
+	c.ran(t, "lint", "unit", "e2e")
+	if got := c.specs(); !slices.Equal(got, []string{"kb"}) || c.err != nil {
+		t.Errorf("quarantined: %v, %v\n%s", got, c.err, c.out)
+	}
+	check(t, repo, planOptions{}, nil).ran(t)
+
+	writeFile(t, list, "")
+	c = check(t, repo, planOptions{}, nil)
+	c.ran(t, "lint", "unit", "e2e")
+	if got := c.specs(); !slices.Equal(got, []string{everything}) {
+		t.Errorf("entry removed: %v", got)
+	}
+}
+
 func TestCheckRecordsOnlySteadyCode(t *testing.T) {
 	repo := checkRepo(t)
 	ui := filepath.Join(repo, "web/src/ui/icons.tsx")
@@ -366,6 +409,7 @@ func TestCheckAfterRebase(t *testing.T) {
 		{name: "Go lint filter", theirs: "tools/dev/golint.go", ci: "success", again: []string{"lint"}},
 		{name: "dev tool, main red", theirs: "tools/dev/ci.go", ci: "failure", again: gateNames},
 		{name: "a gate runner", theirs: "tools/dev/check.go", ci: "success", again: gateNames},
+		{name: "the quarantine list", theirs: ".flaky-quarantine.txt", ci: "success", again: gateNames},
 		{name: "code", theirs: "internal/issues/issues.go", ci: "success", again: gateNames},
 		{name: "a spec", theirs: "web/e2e/board.spec.ts", ci: "success", again: gateNames},
 		{name: "dev tool on both sides", theirs: "tools/dev/ci.go", own: "tools/dev/merge.go", ci: "success", again: []string{"lint", "unit"}},
@@ -440,6 +484,7 @@ func TestGateInputs(t *testing.T) {
 		{".agents/skills/x/SKILL.md", []string{"lint"}},
 		{"tools/dev/ci.go", []string{"lint", "unit"}},
 		{".golangci.yml", []string{"lint", "unit"}},
+		{".flaky-quarantine.txt", []string{"lint", "unit", "e2e"}},
 		{"tools/dev/check.go", gateNames},
 		{"web/e2e/kb.spec.ts", []string{"lint", "build", "e2e"}},
 		{"web/package-lock.json", gateNames},

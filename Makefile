@@ -54,6 +54,7 @@ lint: web/node_modules/.package-lock.json
 	$(GO) mod tidy -diff
 	$(GO) vet ./...
 	$(GO) run ./tools/dev go-lint
+	$(GO) run ./tools/dev quarantine
 	@out=$$(gofmt -l cmd internal tools); if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
 	$(GO) run ./tools/dev sync-skills --check
 	$(GO) run ./tools/dev private-details
@@ -62,8 +63,11 @@ lint: web/node_modules/.package-lock.json
 	cd web && $(NPM) run typecheck
 
 # Playwright (desktop, phone-touch, firefox, webkit) against the binary from
-# `make build`.
+# `make build`. dev quarantine then decides from the JSON report: a test that
+# passed only on retry fails unless .flaky-quarantine.txt lists it.
 e2e: web/node_modules/.package-lock.json
 	@test -x $(BIN) || { echo "$(BIN) missing: run make build first"; exit 1; }
 	cd web && npx playwright install $(PLAYWRIGHT_INSTALL_FLAGS) $(E2E_BROWSERS)
-	cd web && npx playwright test $(addprefix --project=,$(E2E_PROJECTS))
+	@rm -f test-results/e2e.json
+	@code=0; (cd web && NUCLEUS_E2E_OUT=../test-results npx playwright test $(addprefix --project=,$(E2E_PROJECTS))) || code=$$?; \
+		$(GO) run ./tools/dev quarantine --report test-results/e2e.json --exit $$code

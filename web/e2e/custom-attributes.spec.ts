@@ -23,7 +23,8 @@ async function signInAs(browser: Browser, base: string, username: string): Promi
   return page
 }
 
-test('define custom attributes and set them on an issue', async ({ page, browser, freshRoot }) => {
+// WebKit: a refused value stayed in the field when the write and its revert landed in one render.
+test('define custom attributes and set them on an issue', { tag: '@webkit' }, async ({ page, browser, freshRoot }) => {
   test.slow()
   const base = freshRoot.baseURL
   await page.goto(base + '/login')

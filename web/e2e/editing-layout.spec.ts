@@ -498,7 +498,9 @@ test.describe('read and edit mode', () => {
     }
   })
 
-  test('E edits; Esc closes a menu first, then saves title and body; another Esc goes back', async ({ page }) => {
+  // Firefox: a click just below the last paragraph left the caret between blocks,
+  // so the next key started a new paragraph.
+  test('E edits; Esc closes a menu first, then saves title and body; another Esc goes back', { tag: '@firefox' }, async ({ page }) => {
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Round')
     const issue = await createIssue(page.request, org, p, 'Before', doc(para('body')))

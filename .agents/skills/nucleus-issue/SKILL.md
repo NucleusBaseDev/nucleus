@@ -49,7 +49,8 @@ Standard: KB page "AI Orchestration / 02 Issue standard".
   (`issue_change_labels`; BEN or FEN). When the test fails again, add a line
   to the existing issue's Agent notes instead of filing another:
   `Seen <YYYY-MM-DD> in <keys or commit>, <gate>`. `nucleus-fix` ranks open
-  flaky issues by these lines.
+  flaky issues by these lines. When `.flaky-quarantine.txt` lists the test, an
+  acceptance criterion says that the fix removes its line.
 - Link pages as `[text](nucleus://page/<page id>)`; keep the owner's links.
 
 ## 3. Create or rewrite

@@ -93,7 +93,8 @@ test.describe('paste', () => {
     await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toHaveCount(0)
   })
 
-  test('web HTML keeps structure and drops styling, unsafe links and scripts (P4)', async ({ page }) => {
+  // WebKit: it reports inline styles of pasted HTML against the app’s CSP even in an inert document.
+  test('web HTML keeps structure and drops styling, unsafe links and scripts (P4)', { tag: '@webkit' }, async ({ page }) => {
     const seen = conversions(page)
     await openEditor(page)
     await focusEnd(page)
@@ -108,7 +109,8 @@ test.describe('paste', () => {
     expect(seen.count).toBe(0)
   })
 
-  test('an editor’s styled-text HTML uses its Markdown text (P5)', async ({ page }) => {
+  // WebKit: it reports inline styles of pasted HTML against the app’s CSP even in an inert document.
+  test('an editor’s styled-text HTML uses its Markdown text (P5)', { tag: '@webkit' }, async ({ page }) => {
     await openEditor(page)
     await focusEnd(page)
     await paste(page, { 'text/html': VSCODE_HTML, 'text/plain': P1 })
