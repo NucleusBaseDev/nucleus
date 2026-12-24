@@ -28,7 +28,7 @@ import { SettingsFrame } from './features/settings/SettingsFrame'
 import { AccessibilityScreen } from './features/settings/AccessibilityScreen'
 import { TokensScreen } from './features/settings/TokensScreen'
 import { PasswordScreen } from './features/settings/PasswordScreen'
-import { WorkspaceHome } from './features/kb/WorkspaceMenu'
+import { WorkspaceHome } from './features/kb/WorkspaceHome'
 import { SearchScreen } from './features/search/SearchScreen'
 import { Palette } from './features/palette/Palette'
 import { validateSearchParams } from './features/search/searchParams'
@@ -297,7 +297,7 @@ const issueRoute = createRoute({
 })
 
 // A workspace's activity feed (FR-70).
-// /o/<orgId>/w/<wsId>: a workspace's home, where the workspace switcher lands (FEN-44).
+// /o/<orgId>/w/<wsId>: a workspace's home, where the workspace switcher lands.
 const workspaceRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: 'w/$wsId',
