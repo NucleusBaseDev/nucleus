@@ -273,6 +273,20 @@ func TestFailureLines(t *testing.T) {
 	}
 }
 
+// What the coverage, vulnerability and race checks print when they refuse.
+func TestFailureLinesOfCIChecks(t *testing.T) {
+	log := "govulncheck\tKnown vulnerabilities\t2026-12-24T01:00:00.1Z Vulnerability #1: GO-2026-7051\n" +
+		"govulncheck\tKnown vulnerabilities\t2026-12-24T01:00:00.1Z     A summary of it\n" +
+		"govulncheck\tKnown vulnerabilities\t2026-12-24T01:00:00.1Z     Fixed in: golang.org/x/net@v0.64.0\n" +
+		"check\tTests\t2026-12-24T01:00:00.1Z dev coverage: go coverage 80.0% is below the recorded 86.7% (tolerance 0.2)\n" +
+		"race detector\tTests\t2026-12-24T01:00:00.1Z WARNING: DATA RACE\n"
+	want := "Vulnerability #1: GO-2026-7051|Fixed in: golang.org/x/net@v0.64.0|" +
+		"dev coverage: go coverage 80.0% is below the recorded 86.7% (tolerance 0.2)|WARNING: DATA RACE"
+	if got := strings.Join(failureLines(log, 15), "|"); got != want {
+		t.Errorf("failureLines = %q", got)
+	}
+}
+
 func TestE2EPort(t *testing.T) {
 	env := map[string]string{}
 	getenv := func(k string) string { return env[k] }

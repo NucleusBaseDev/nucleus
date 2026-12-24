@@ -10,11 +10,12 @@ and changed tests; don't rewrite old ones in passing. A rule marked *not
 enforced* has no automatic check yet: follow it anyway. One marked *not built*
 describes how the gates will work, not how they work today.
 
-## What to test (*not enforced*)
+## What to test (*only coverage is enforced*)
 
-- Test each behaviour, and don't let coverage drop. Go was at 86.6% of
-  statements on 2026-12-23, without the dev tool. A coverage check in CI is
-  *not built* (AIO-82).
+- Test each behaviour, and don't let coverage drop. CI fails when Go (without
+  the dev tool) or web drops below its value in `.coverage.json`;
+  `scripts/dev.sh coverage [go] [web]` measures it here. Raise a value when the
+  run says so; ask the owner before lowering one.
 - Every bug fix has a test that fails without the fix. Check that it does.
 - Test through the public surface: a command, a query, a rendered component. A
   refactor that keeps behaviour shouldn't need test changes.
@@ -40,8 +41,9 @@ Use the lowest level that can catch the bug.
   `code(…)` or `reason(…)` returns write `_ = code(…)`.
 - Tests that share no state call `t.Parallel()` (*not enforced*; no test does
   yet). A test that replaces a package variable shares state.
-- **Not built (AIO-82)**: the race detector in CI, without the timing tests.
-  `TestSearchLatencyGuard` fails under its overhead.
+- CI runs the Go tests with the race detector (`make race`). A test that
+  measures time skips itself with `testing.Short()`: it fails under the
+  detector's overhead.
 
 ## Browser tests
 

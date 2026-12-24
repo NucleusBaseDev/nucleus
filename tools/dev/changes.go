@@ -38,7 +38,8 @@ func pathScope(p string) scope {
 			return scopeAll
 		}
 		return scopeDevTool
-	case p == ".golangci.yml", p == lintFullFile: // read only by Go lint
+	case p == ".golangci.yml", p == lintFullFile, // read only by Go lint
+		p == coverageFile: // read only by dev coverage and its tests
 		return scopeDevTool
 	case strings.HasPrefix(p, ".agents/"), strings.HasPrefix(p, ".claude/"), strings.HasPrefix(p, ".codex/"):
 		return scopeDocs
@@ -72,7 +73,7 @@ func changeScope(paths []string) (scope, string) {
 	if widest == scopeDocs {
 		return scopeDocs, "only docs changed"
 	}
-	return scopeDevTool, "only tools/dev, Go lint settings (and docs) changed"
+	return scopeDevTool, "only tools/dev, Go lint and coverage settings (and docs) changed"
 }
 
 // gateSelection is what the change needs: the gates, and within them the task

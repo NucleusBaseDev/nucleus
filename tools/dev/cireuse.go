@@ -151,8 +151,8 @@ func reusableRun(root, repo, sha, tree string, sc scope) (int64, string) {
 }
 
 // notFullRun says why the run's jobs don't stand for a full run of scope sc,
-// or "": every job succeeded, except that e2e may be skipped when sc doesn't
-// need it. A run that itself reused another has its check job skipped.
+// or "": every job succeeded, except those sc doesn't need, which may be
+// skipped. A run that itself reused another has its check job skipped.
 func notFullRun(jobs []ciJob, sc scope) string {
 	passed := map[string]bool{}
 	tool := false
@@ -162,7 +162,7 @@ func notFullRun(jobs []ciJob, sc scope) string {
 			tool = tool || strings.HasPrefix(j.Name, "dev tool (")
 			continue
 		}
-		if strings.HasPrefix(j.Name, "e2e (") && j.Conclusion == "skipped" && sc != scopeAll {
+		if j.Conclusion == "skipped" && skippable(j.Name, sc) {
 			continue
 		}
 		return "did not run or pass " + j.Name
@@ -178,6 +178,17 @@ func notFullRun(jobs []ciJob, sc scope) string {
 		}
 	}
 	return ""
+}
+
+// skippable says whether ci.yml skips the job for a change of scope sc.
+func skippable(job string, sc scope) bool {
+	switch {
+	case strings.HasPrefix(job, "e2e ("):
+		return sc != scopeAll
+	case job == "race detector", job == "govulncheck":
+		return sc == scopeDocs
+	}
+	return false
 }
 
 // ciReuse decides it for the GitHub Actions run this is: only the first

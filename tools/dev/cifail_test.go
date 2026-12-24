@@ -177,6 +177,32 @@ func TestParseGoLogBlocks(t *testing.T) {
 	}
 }
 
+// A race report is printed before the test it fails, and ends up in it.
+func TestParseGoLogRace(t *testing.T) {
+	log := "==================\n" +
+		"WARNING: DATA RACE\n" +
+		"Write at 0x00c000 by goroutine 8:\n" +
+		"  example.com/p.bump()\n" +
+		"      /w/p/x.go:12 +0x1d\n" +
+		"==================\n" +
+		"--- FAIL: TestOther (0.00s)\n" +
+		"    x_test.go:9: wrong\n" +
+		"--- FAIL: TestRacy (0.00s)\n" +
+		"    testing.go:1490: race detected during execution of test\n" +
+		"FAIL\n" +
+		"FAIL\texample.com/p\t0.01s\n"
+	fs := parseGoLog(log)
+	if len(fs) != 2 || fs[1].Title != "example.com/p TestRacy" {
+		t.Fatalf("failures = %+v", fs)
+	}
+	if !strings.Contains(fs[1].Detail, "WARNING: DATA RACE") || !strings.Contains(fs[1].Detail, "/w/p/x.go:12") {
+		t.Errorf("TestRacy lacks its race:\n%s", fs[1].Detail)
+	}
+	if strings.Contains(fs[0].Detail, "DATA RACE") {
+		t.Errorf("TestOther got the race:\n%s", fs[0].Detail)
+	}
+}
+
 // The failing step is the errored action that started last; a log only
 // breaks a tie between actions that started together.
 func TestFailingStep(t *testing.T) {

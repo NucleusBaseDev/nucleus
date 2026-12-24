@@ -22,6 +22,7 @@ func TestPathScope(t *testing.T) {
 		"tools/dev/ci.go":                     scopeDevTool,
 		".golangci.yml":                       scopeDevTool,
 		".golangci-full.txt":                  scopeDevTool,
+		".coverage.json":                      scopeDevTool,
 		"tools/dev/agents_test.go":            scopeDevTool,
 		"tools/dev/testdata/x.json":           scopeDevTool,
 		"tools/dev/check.go":                  scopeAll, // runs the gates
@@ -53,7 +54,7 @@ func TestChangeScope(t *testing.T) {
 	}{
 		{nil, scopeAll, "no change against origin/main"},
 		{[]string{"README.md", ".agents/skills/x/SKILL.md"}, scopeDocs, "only docs changed"},
-		{[]string{"README.md", "tools/dev/ci.go"}, scopeDevTool, "only tools/dev, Go lint settings (and docs) changed"},
+		{[]string{"README.md", "tools/dev/ci.go"}, scopeDevTool, "only tools/dev, Go lint and coverage settings (and docs) changed"},
 		{[]string{"tools/dev/ci.go", "web/src/App.tsx", "go.mod"}, scopeAll, "web/src/App.tsx changed"},
 	} {
 		if got, why := changeScope(tc.paths); got != tc.want || why != tc.why {
@@ -127,7 +128,7 @@ func TestSelectGates(t *testing.T) {
 	stubCI(t, "completed", "success")
 	sel := selectGates(repo)
 	if !slices.Equal(sel.gates, []string{"lint", "unit"}) || !slices.Equal(sel.areas, []string{"go", "docs"}) ||
-		!strings.HasPrefix(sel.reason, "only tools/dev, Go lint settings (and docs) changed; origin/main ") ||
+		!strings.HasPrefix(sel.reason, "only tools/dev, Go lint and coverage settings (and docs) changed; origin/main ") ||
 		!strings.HasSuffix(sel.reason, " CI success") {
 		t.Errorf("dev tool change: %+v", sel)
 	}
@@ -191,7 +192,7 @@ func TestCmdChanges(t *testing.T) {
 	t.Setenv("GITHUB_OUTPUT", ghOut)
 
 	for _, tc := range []struct{ base, want string }{
-		{base, "scope: devtool - only tools/dev, Go lint settings (and docs) changed\n"},
+		{base, "scope: devtool - only tools/dev, Go lint and coverage settings (and docs) changed\n"},
 		{"", "scope: all - no base to compare with\n"},
 		{"0000000000000000000000000000000000000000", "scope: all - no base to compare with\n"},
 	} {

@@ -20,7 +20,7 @@ external services. It is designed to run on a 1 CPU / 1 GB host.
 
 ## Quick start
 
-Requirements: Go 1.27.4 (with `GOTOOLCHAIN=auto`, an older Go downloads it
+Requirements: Go 1.27.5 (with `GOTOOLCHAIN=auto`, an older Go downloads it
 automatically) and Node 24 (`web/.nvmrc`).
 
 ```sh
@@ -609,12 +609,25 @@ Once the site checks out, remove both with `sudo rm -rf /var/lib/nucleus.old /tm
 |---|---|
 | `make lint` | `go mod tidy -diff`, `go vet`, [Go lint](#go-lint) on new and changed code, gofmt, the skills sync check, the [private-details check](#dev-tool), oxlint, stylelint, TypeScript |
 | `make test` | Go tests (including the architecture conformance test) and vitest |
+| `make coverage` | The Go tests (without the dev tool's) and vitest with statement coverage: fails when Go or web drops below [`.coverage.json`](.coverage.json) |
+| `make race` | The Go tests with the race detector, without the timing tests (`-short`). Needs a C compiler |
+| `make vuln` | [govulncheck](https://go.dev/doc/security/vuln/), at the version pinned in the `Makefile`: fails when the code reaches a known vulnerability |
 | `make build` | web build, then a static `CGO_ENABLED=0` binary |
 | `make e2e` | Playwright against the binary from `make build`, in `desktop`, `phone-touch`, `firefox` and `webkit` projects (`E2E_PROJECTS="firefox" E2E_BROWSERS=firefox` picks some; CI runs one engine per job) |
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four on
-every push to `main` and every pull request, and the dev tool's tests and Go
-lint on Linux, macOS and Windows.
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs lint,
+coverage, build, e2e, the race detector and govulncheck on every push to
+`main` and every pull request (e2e, the race detector and govulncheck only when
+the change needs them), and the dev tool's tests and Go lint on Linux, macOS
+and Windows. `make coverage`, `make race` and `make vuln` run only in CI, not
+in `dev check`.
+
+- **Coverage** may drop by the `tolerance` in `.coverage.json` (percentage
+  points) before it fails. When a change raises it by more than that, the run
+  says so: raise the recorded value in the same change. Ask the owner before
+  lowering one.
+- **govulncheck** can fail with no change to the code, when a vulnerability is
+  published. Raise the dependency or Go version it names.
 
 ### Go lint
 
@@ -747,6 +760,7 @@ succeeds; any doubt, a manual run or a rerun of the whole run tests in full.
 | `dev deploy [--ref …] [--no-ci] [--force] [--plan] [--issues FILE]` | Deploy a commit on `origin/main` (default its tip) whose CI succeeded; when its run hasn't finished, stop (exit 3) and print the `dev ci --wait --commit <sha>` that waits for it. Print the plan, build in a clean temporary worktree, back up, install and check health. Roll back on failure. Print release notes as Markdown after success. |
 | `dev backup [FOLDER]` | Online production backup, verified against its manifest |
 | `dev release-notes <from>..<to>` | The issue keys the commit subjects in a range start with, in the BEN, FEN and AIO projects |
+| `dev coverage [go] [web]` | Run the Go tests (without the dev tool's) and vitest with coverage, and fail when either side's statements drop more than the tolerance below `.coverage.json`. `make coverage` runs it in CI |
 | `dev changes --base <ref> [--reuse]` | Which gates the commits since `<ref>` need (`docs`, `devtool` or `all`); CI runs e2e only for `all`. With `--reuse`, in CI on `main`, also whether the pull request's run tested this exact code |
 | `dev sync-skills [--check]` | Copy Nucleus skills and roles to client folders and apply `.agents/skills-on.txt`. Claude Code uses `.claude/settings.json` and local `.claude/settings.local.json`. Codex uses the generated template and project settings described below. `make lint` checks the committed copies, roles and settings. |
 | `dev go-lint` | Run the pinned golangci-lint and fail on what the change since `origin/main` is responsible for, and on every finding in the folders of `.golangci-full.txt` ([Go lint](#go-lint)). Part of lint |

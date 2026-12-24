@@ -37,6 +37,7 @@ commands:
   sync-skills    copy .agents/skills/nucleus-* and write .agents/agents roles to the agents' folders, turn off skills not in .agents/skills-on.txt (--check)
   private-details  fail on personal home paths and local production values in the repository's files
   go-lint        run golangci-lint and fail on what the change since origin/main is responsible for (every finding in the folders of .golangci-full.txt)
+  coverage       run the Go and web tests with coverage and fail below the values in .coverage.json: coverage [go] [web]
   skill-page     render a nucleus-* skill and its role models as a KB HTML block
   whoami         print this agent's attribution line and claim text (--agent)
 
@@ -80,6 +81,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		"skill-page":      cmdSkillPage,
 		"private-details": cmdPrivateDetails,
 		"go-lint":         cmdGoLint,
+		"coverage":        cmdCoverage,
 		"changes":         cmdChanges,
 		"whoami":          cmdWhoami,
 	}
