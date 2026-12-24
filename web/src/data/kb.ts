@@ -7,7 +7,7 @@ import { queryOptions, type QueryClient } from '@tanstack/react-query'
 import type { Doc } from '../editor/schema/model'
 import { ApiError, command, getPage, getTree, newId, tabId, type FolderJSON, type PageMetaJSON, type SavedJSON, type Tag } from './client'
 import { HistoryData } from './history'
-import { ISSUE_CONFLICT, IssuesData } from './issues'
+import { HTML_BLOCK_TOO_LARGE, ISSUE_CONFLICT, IssuesData } from './issues'
 import { LinksData } from './links'
 import { MAX_NAME_LENGTH, LIMIT_COPY, nameLength, trimName } from './names'
 import { idbOutbox, type Outbox, type OutboxEntry } from './outbox'
@@ -83,6 +83,8 @@ export function kbErrorCopy(err: { code: string; details?: Record<string, unknow
       return 'Not found or no access.'
     case 'forbidden':
       return 'You don’t have access to change this.'
+    case 'too_large':
+      return reason === 'html_block' ? HTML_BLOCK_TOO_LARGE : 'This page is too large to save.'
     default:
       return 'Couldn’t save. Try again.'
   }

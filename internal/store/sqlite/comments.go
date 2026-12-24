@@ -97,6 +97,13 @@ func (p issuesSQL) AnyComment(ctx context.Context, id string) (issues.Comment, b
 	return c, err == nil, err
 }
 
+func (p issuesSQL) CommentTrashedBy(ctx context.Context, unitID string) (string, error) {
+	var by string
+	err := p.q.QueryRowContext(ctx, `SELECT trashed_by FROM trash_unit WHERE org_id = ? AND trash_unit_id = ? AND root_kind = ?`,
+		p.orgID, unitID, issues.KindComment).Scan(&by)
+	return by, err
+}
+
 func (p issuesSQL) RestoreComment(ctx context.Context, id, unitID string) error {
 	if err := p.exec(ctx, `UPDATE comment SET trash_unit_id = NULL WHERE org_id = ? AND comment_id = ? AND trash_unit_id = ?`,
 		p.orgID, id, unitID); err != nil {

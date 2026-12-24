@@ -459,7 +459,7 @@ A user can make an issue a sub-issue of another issue in the same project, neste
 - Setting a parent that would create a cycle is refused.
 - An issue lists its sub-issues with their status.
 - Deleting an issue that has sub-issues asks whether to trash them too. Yes trashes the whole set as one unit. No makes the direct sub-issues standalone issues and trashes only the parent. For a non-Admin, Yes is offered only when they created every issue in the set [ASSUMPTION].
-- Built (BEN-43, FEN-64, FEN-65): the parent is an issue field set with `issues.SetParent` (Editor), versioned and in activity; a parent in another project is refused (`parent_project`), and so is a cycle (`cycle`). `issues.CreateIssue` and `issue_create` / `issue_create_many` take a parent (key or id). The issue view lists the live sub-issues (status, key, title) in number order, adds one inline, and picks the parent from the project's issues, leaving out the issue and everything below it. Back from a sub-issue opened from its parent returns to the parent, one level per press. Move to trash (the issue's ⋯ menu, Admin like every trash today) asks whether the sub-issues go too or stay as top-level issues. MCP: `issue_set_parent`; `issue_get` lists the parent and sub-issues; `issue_trash` takes `subIssues`.
+- Built (BEN-43, FEN-64, FEN-65): the parent is an issue field set with `issues.SetParent` (Editor), versioned and in activity; a parent in another project is refused (`parent_project`), and so is a cycle (`cycle`). `issues.CreateIssue` and `issue_create` / `issue_create_many` take a parent (key or id). The issue view lists the live sub-issues (status, key, title) in number order, adds one inline, and picks the parent from the project's issues, leaving out the issue and everything below it. Back from a sub-issue opened from its parent returns to the parent, one level per press. Move to trash (the issue's ⋯ menu, for an Admin or the Editor who created the issue) asks whether the sub-issues go too or stay as top-level issues. MCP: `issue_set_parent`; `issue_get` lists the parent and sub-issues; `issue_trash` takes `subIssues`.
 - Built (FEN-108): the project list shows a sub-issue indented under its parent when both are in the same group, and otherwise as a row of its own that names the parent. Parents collapse and expand.
 
 #### FR-43: Typed issue links
@@ -499,7 +499,7 @@ A user can filter issues by status, type, assignee, priority, label and due date
 A user can add flat comments to an issue. The issue view shows comments and activity (system events such as status, assignee and attribute changes) in one timeline, oldest first. Entries made by agents are marked with their user and client label.
 
 **Consequences (testable):**
-- Built (BEN-46, FEN-69): comments are rich text (the editor's blocks, or Markdown through MCP `issue_comment_add`), up to 256 KiB, posted by an editor with Post or ⌘↵ (Ctrl+Enter). A comment bumps the issue's revision but makes no version. Its author (still an editor) or an issue admin moves it to the trash; nobody edits it. Right after trashing, its place in the issue view offers Undo; MCP `issue_comment_restore` and `issues.RestoreComment` bring it back, and `issues.PurgeComment` (signed-in users only) deletes it for good, both under the same rule. Trashed comments are not listed on the Trash screens, which list projects and workspaces. The timeline (HTTP `GET …/issues/{id}/timeline`, MCP `issue_timeline`) merges comments and the issue's activity events in pages of 50 (MCP `limit` up to 200), oldest first; the issue view reads it newest first (`?order=newest`), shows it oldest first and loads older entries with "Show older activity". Agent entries read "User (Client)" with an AGENT tag. Read-only users see the timeline without the composer.
+- Built (BEN-46, FEN-69): comments are rich text (the editor's blocks, or Markdown through MCP `issue_comment_add`), up to 256 KiB, posted by an editor with Post or ⌘↵ (Ctrl+Enter). A comment bumps the issue's revision but makes no version. Its author (still an editor) or an issue admin moves it to the trash; nobody edits it. Right after trashing, its place in the issue view offers Undo; MCP `issue_comment_restore` (only what the agent's user trashed) and `issues.RestoreComment` bring it back, and `issues.PurgeComment` (signed-in users only) deletes it for good, both under the same rule. Trashed comments are not listed on the Trash screens, which list projects and workspaces. The timeline (HTTP `GET …/issues/{id}/timeline`, MCP `issue_timeline`) merges comments and the issue's activity events in pages of 50 (MCP `limit` up to 200), oldest first; the issue view reads it newest first (`?order=newest`), shows it oldest first and loads older entries with "Show older activity". Agent entries read "User (Client)" with an AGENT tag. Read-only users see the timeline without the composer.
 
 **Out of Scope:**
 - Comment threads, reactions and @mentions.
@@ -569,7 +569,7 @@ Every frequent action has a keyboard shortcut, and a user can list all shortcuts
 
 ### 4.9 AI Access through MCP
 
-**Description:** Nucleus's only AI surface is its MCP server. Agents call in; Nucleus never calls AI. A user creates a named access token in the web UI and gives it to an AI client: Claude (custom connectors), Claude Code, Cursor or Codex. The agent then acts as that user, with exactly that user's permissions. Agents can do everything a user does with content: read, create, update, link and trash folders, pages, issues and comments, in both the KB and projects. They cannot touch settings, members, roles or the Non-AI tag, and they cannot remove the AI tag. Agents set the AI tag through MCP, and Editors and Admins set it through the web UI. Agents read pages as Markdown, whole or by section. They can find out what a folder holds and use the Skills folder's prompts. Writes are safe by construction. Every content write records the revision it was based on, and a stale content write is rejected along with the latest content. Edits can target a single section. Every agent write creates an attributed version, labelled, for example, "Vipin (Claude Code)". Agents can move items to the trash but can never delete permanently. Pages under the Non-AI tag cannot be changed by agents. Realizes UJ-2.
+**Description:** Nucleus's only AI surface is its MCP server. Agents call in; Nucleus never calls AI. A user creates a named access token in the web UI and gives it to an AI client: Claude (custom connectors), Claude Code, Cursor or Codex. The agent then acts as that user, with exactly that user's permissions. Agents can do everything a user does with content: read, create, update, link and trash folders, pages, issues and comments, in both the KB and projects. They cannot touch settings, members, roles or the Non-AI tag, and they cannot remove the AI tag. Agents set the AI tag through MCP, and Editors and Admins set it through the web UI. Agents read pages as Markdown, whole or by section. They can find out what a folder holds and use the Skills folder's prompts. Writes are safe by construction. Every content write records the revision it was based on, and a stale content write is rejected along with the latest content. Edits can target a single section. Every agent write creates an attributed version, labelled, for example, "Vipin (Claude Code)". Agents can move items to the trash, restore what their user trashed, and never delete permanently. Pages under the Non-AI tag cannot be changed by agents. Realizes UJ-2.
 
 #### FR-56: Access tokens
 A user can create a named access token in the web UI, see it once at creation, list their tokens with when each was last used, and revoke any of them.
@@ -587,14 +587,14 @@ Nucleus serves MCP over streamable HTTP, authenticated by an access token sent a
 - A token is accepted only in the Authorization header. A token sent in a URL is refused, so tokens never end up in logs or history.
 
 #### FR-58: KB tools
-An agent can list a folder's contents, including each folder's declared purpose (FR-35). It can read a page whole or a single section by heading, or read a whole folder of pages in one call. It can search, create folders and pages, update pages, upload images and attachments into pages (FR-25, FR-27), move items, link pages to pages and issues, and move items to the trash.
+An agent can list a folder's contents, including each folder's declared purpose (FR-35). It can read a page whole or a single section by heading, or read a whole folder of pages in one call. It can search, create folders and pages, update pages, upload images and attachments into pages (FR-25, FR-27), move items, link pages to pages and issues, move items to the trash, and restore those its user trashed.
 
 **Consequences (testable):**
 - Pages are read and written as canonical Markdown (FR-29).
 - Reading one section returns only that section and the page revision it came from.
 
 #### FR-59: Issue tools
-An agent can list, filter and search issues; read an issue with its comments, activity and links; and create issues and sub-issues, one at a time or up to 100 in one atomic call. It can update any attribute, add comments, create typed links to issues and to pages, and move issues to the trash. It can also read a project's statuses, issue types and labels.
+An agent can list, filter and search issues; read an issue with its comments, activity and links; and create issues and sub-issues, one at a time or up to 100 in one atomic call. It can update any attribute, add comments, create typed links to issues and to pages, move issues to the trash, and restore those its user trashed. It can also read a project's statuses, issue types and labels.
 
 **Consequences (testable):**
 - Issues created by an agent get server-assigned keys, which are returned to the agent.
@@ -618,8 +618,14 @@ Agents can see whether a page or folder carries the AI or Non-AI tag.
 #### FR-63: Attributed, reversible agent writes
 Every agent write creates a version of the item it changes, including changes to issue attributes, labelled with the user and the client, for example "Vipin (Claude Code)". The client name comes from the client's self-reported name, read on every call, or the token's name when the client gives none [ASSUMPTION]. A user can revert any agent write in one action (§4.10).
 
-#### FR-64: Trash only
-Agents can move items to the trash but cannot delete anything permanently. In v1, agents cannot restore items from the trash.
+#### FR-64: Trash and restore, never delete
+An agent can trash whatever its user may trash in the web UI, under the same rules (FR-10). It can restore only pages, folders, issues and comments that its user trashed, even when the user is an Admin. It cannot delete anything permanently, and it cannot trash or restore projects, workspaces or organizations.
+
+**Consequences (testable):**
+- An Editor's agent trashes items the Editor created, and is refused on anyone else's, including a folder or a set of sub-issues that holds one.
+- What the user trashed in the web UI counts as theirs to restore; what someone else trashed does not.
+- Each trash and restore is an activity entry labelled with the user and the client.
+- Built (BEN-29): MCP `trash_list` and `trash_restore`, beside `kb_trash_page`, `kb_trash_folder` and `issue_trash`; comments use `issue_comment_restore`.
 
 #### FR-65: Skills
 Agents can list and use the pages of the Skills folder (FR-37) as prompts.

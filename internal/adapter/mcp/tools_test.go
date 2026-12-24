@@ -30,13 +30,13 @@ import (
 func checkTools(t *testing.T, tools []*sdk.Tool) {
 	t.Helper()
 	read := []string{"org_list", "kb_list_folder", "kb_read_page", "kb_read_section", "kb_read_folder", "issue_list", "issue_get", "issue_list_linked_pages",
-		"issue_read_section", "activity_list", "skill_list", "skill_get", "settings_read", "issue_timeline", "issue_today", "attribute_list", "search", "kb_list_templates"}
+		"issue_read_section", "activity_list", "skill_list", "skill_get", "settings_read", "issue_timeline", "issue_today", "attribute_list", "search", "kb_list_templates", "trash_list"}
 	write := []string{"kb_create_folder", "kb_create_page", "kb_update_page", "kb_rename_folder", "kb_rename_page",
 		"kb_move_folder", "kb_move_page", "kb_set_folder_purpose", "kb_set_template", "kb_set_ai_tag", "kb_link_page", "kb_update_section",
 		"issue_update_section", "issue_check_criterion", "issue_create",
 		"issue_create_many", "issue_set_title", "issue_set_status", "issue_set_type", "issue_set_priority", "issue_set_assignee", "issue_change_labels", "issue_set_due_date", "issue_reorder",
 		"issue_set_parent", "issue_link", "issue_unlink", "issue_update_description", "issue_link_page",
-		"issue_unlink_page", "kb_trash_page", "kb_trash_folder", "issue_trash", "settings_set", "settings_clear", "settings_lock",
+		"issue_unlink_page", "kb_trash_page", "kb_trash_folder", "issue_trash", "trash_restore", "settings_set", "settings_clear", "settings_lock",
 		"project_status_create", "project_status_rename", "project_status_reorder", "project_status_delete",
 		"project_type_create", "project_type_rename", "project_type_reorder", "project_type_delete",
 		"project_label_create", "project_label_rename", "project_label_delete",
@@ -424,6 +424,7 @@ type space struct {
 	cs                     *sdk.ClientSession
 	token                  string
 	org, ws, home, project string
+	userID                 string
 }
 
 func newSpace(t *testing.T) *space {
@@ -433,7 +434,7 @@ func newSpace(t *testing.T) *space {
 	orgID, wsID := e.createOrg("Acme")
 	project := e.createProject(orgID, wsID, "Build", "BLD")
 	_, raw := e.token("Claude Code")
-	s := &space{env: e, t: t, org: orgID, ws: wsID, project: project, token: raw,
+	s := &space{env: e, t: t, org: orgID, ws: wsID, project: project, token: raw, userID: org.RootUserID,
 		cs: e.mustConnect(raw, v2026, "claude-code")}
 	s.home = s.ok("kb_list_folder", args{"workspaceId": wsID}).obj("folder").str("folderId")
 	return s
@@ -1533,9 +1534,8 @@ func TestPagination(t *testing.T) {
 func TestHTMLBlockMCPRoundTrip(t *testing.T) {
 	s := newSpace(t)
 	page := s.page(s.home, "HTML", "original")
-	id := uuid.NewV7().String()
-	source := strings.Repeat("x", 1500000) + "\n```\n"
-	s.user(kb.CmdUpdatePageContent, args{"pageId": page, "baseContentRevision": 1, "content": args{"schemaVersion": 1, "content": []any{args{"type": "htmlBlock", "attrs": args{"id": id}, "content": []any{args{"type": "text", "text": source}}}}}})
+	source := strings.Repeat("x", 500000) + "\n```\n"
+	s.user(kb.CmdUpdatePageContent, args{"pageId": page, "baseContentRevision": 1, "content": htmlTree(source, source, source+"\r\n")})
 	before := s.pageTree(page)
 	read := s.ok("kb_read_page", args{"pageId": page})
 	if len(read.str("markdown")) <= 1<<20 {

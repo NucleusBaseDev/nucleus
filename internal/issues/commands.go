@@ -538,7 +538,7 @@ func createIssue(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateI
 	if status.Category == CategoryDone {
 		i.DoneAt = &t
 	}
-	if err := checkFileRefs(ctx, p, a, c.OrgID, i.ID, nil, description); err != nil {
+	if err := checkContent(ctx, p, a, c.OrgID, i.ID, nil, description); err != nil {
 		return nil, err
 	}
 	if err := insertOnTop(ctx, tx, i, description); err != nil {
@@ -1144,7 +1144,7 @@ func updateDescription(ctx context.Context, tx pipeline.Tx, a access.Actor, c *U
 	if bytes.Equal(stored, content) {
 		return contentResult{i.ID, &c.ContentWrites, warnings}, nil
 	}
-	if err := checkFileRefs(ctx, p, a, c.OrgID, i.ID, stored, content); err != nil {
+	if err := checkContent(ctx, p, a, c.OrgID, i.ID, stored, content); err != nil {
 		return nil, err
 	}
 	if err := p.SetDescription(ctx, i.ID, content); err != nil {
@@ -1155,10 +1155,14 @@ func updateDescription(ctx context.Context, tx pipeline.Tx, a access.Actor, c *U
 	return contentResult{i.ID, &c.ContentWrites, warnings}, nil
 }
 
-// checkFileRefs refuses a description or comment tree that refers to a file
-// the actor may not use (files.CheckRefs, AD-20); prev is the description
-// before the write, nil for a new issue or comment.
-func checkFileRefs(ctx context.Context, p Port, a access.Actor, orgID, issueID string, prev, next json.RawMessage) error {
+// checkContent refuses a description or comment tree that adds an oversize
+// HTML block (shared.CheckHTMLBlocks) or refers to a file the actor may not
+// use (files.CheckRefs, AD-20); prev is the description before the write, nil
+// for a new issue or comment.
+func checkContent(ctx context.Context, p Port, a access.Actor, orgID, issueID string, prev, next json.RawMessage) error {
+	if err := shared.CheckHTMLBlocks(ctx, prev, next); err != nil {
+		return err
+	}
 	return files.CheckRefs(ctx, p, a, orgID, files.Item{Kind: files.KindIssue, ID: issueID}, prev, next)
 }
 
@@ -1253,7 +1257,7 @@ func (c *orgCmd) store(ctx context.Context, p Port, a access.Actor, issueID stri
 	if bytes.Equal(stored, content) {
 		return contentResult{issueID, &c.ContentWrites, warnings}, nil
 	}
-	if err := checkFileRefs(ctx, p, a, c.OrgID, issueID, stored, content); err != nil {
+	if err := checkContent(ctx, p, a, c.OrgID, issueID, stored, content); err != nil {
 		return nil, err
 	}
 	if err := p.SetDescription(ctx, issueID, content); err != nil {

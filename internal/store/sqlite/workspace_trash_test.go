@@ -106,10 +106,8 @@ func TestWorkspaceTrash(t *testing.T) {
 	issueUnit = trash("issue", issue)
 	agent := access.AgentActor(e.root.UserID, "Root", "Agent")
 	agent.Root = true
-	for _, command := range []string{history.CmdPurgeWorkspaceItem, history.CmdRestoreWorkspaceItem} {
-		_, err = e.as(agent, command, issueUnit)
-		refusedWith(t, err, pipeline.CodeForbidden, "")
-	}
+	_, err = e.as(agent, history.CmdPurgeWorkspaceItem, issueUnit)
+	refusedWith(t, err, pipeline.CodeForbidden, "")
 	e.run(history.CmdPurgeWorkspaceItem, issueUnit)
 	if leftovers := e.leftovers(orgID, issue); len(leftovers) != 0 {
 		t.Fatalf("permanent delete left rows: %v", leftovers)

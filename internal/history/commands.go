@@ -149,6 +149,9 @@ func keepAsVersion(ctx context.Context, tx pipeline.Tx, a access.Actor, c *KeepA
 	if c.BaseContentRevision > cur.ContentRevision {
 		return nil, shared.Invalid("baseContentRevision", "baseContentRevision %d is above the item's %d", c.BaseContentRevision, cur.ContentRevision)
 	}
+	if err := shared.CheckHTMLBlocks(ctx, cur.Tree, tree); err != nil {
+		return nil, err
+	}
 	// A kept version is a reference too (Reader serves through retained
 	// versions): the same check as a content write (AD-20).
 	if err := files.CheckRefs(ctx, files.TxRefs(tx), a, c.OrgID, files.Item{Kind: c.ItemKind, ID: c.ItemID}, cur.Tree, tree); err != nil {
@@ -262,6 +265,8 @@ func restoreVersion(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Rest
 	if err != nil {
 		return nil, err
 	}
+	// The version is content this item has held, whatever limits came since.
+	ctx = shared.RestoringStored(ctx)
 	for _, sc := range vk.RestoreCommands(c.OrgID, c.ItemID, cur, target) {
 		if _, err := pipeline.Sub(ctx, tx, sc.Name, sc.Payload); err != nil {
 			pe := pipeline.AsError(err)

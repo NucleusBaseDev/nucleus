@@ -207,8 +207,9 @@ func (c *MovePage) placement() (pipeline.ItemRef, string) {
 // move, link, purpose, tag, version) when the item, any folder above it, the
 // folder it goes into or any folder above that, or anything inside the item is
 // tagged Non-AI. An AI tag nearer the item does not lift this: it changes only
-// the effective tag that reads report. A command on an issue, such as linking
-// it to a Non-AI page, is not its concern.
+// the effective tag that reads report. An item in the trash is judged with
+// what its unit brings back, so a restore is guarded too. A command on an
+// issue, such as linking it to a Non-AI page, is not its concern.
 //
 // It judges by the command's target, so a new command on folders or pages is
 // guarded without being listed here; one that places an item implements
@@ -237,60 +238,92 @@ func (NonAIGuard) Check(ctx context.Context, tx pipeline.Tx, c *pipeline.Call) e
 	if item.Kind != KindFolder && item.Kind != KindPage && into == "" && from.ID == "" {
 		return nil
 	}
-	p := port(tx)
-	// chain refuses a folder tagged Non-AI, or under one at any depth.
-	chain := func(id string) error {
-		seen := map[string]bool{}
-		for id != "" && !seen[id] {
-			seen[id] = true
-			f, ok, err := p.Folder(ctx, id)
-			if err != nil || !ok {
-				return err
-			}
-			if f.Tag == TagNonAI {
-				return nonAI()
-			}
-			id = ""
-			if f.ParentID != nil {
-				id = *f.ParentID
-			}
-		}
-		return nil
-	}
-	// page refuses a page tagged Non-AI or under such a folder.
-	page := func(id string) error {
-		pg, ok, err := p.PageMeta(ctx, id)
-		if err != nil || !ok {
-			return err
-		}
-		if pg.Tag == TagNonAI {
-			return nonAI()
-		}
-		return chain(pg.FolderID)
-	}
+	r := tagReader{port(tx)}
 	// A page made from a template: the template is read for the agent. One
 	// it cannot read is left to the handler's not_found, naming nothing.
 	if from.Kind == KindPage && access.CanRead(c.Actor, access.Target{Kind: KindPage, ID: from.ID, OrgID: c.Command.Target().OrgID}) {
-		if err := page(from.ID); err != nil {
+		if err := r.page(ctx, from.ID); err != nil {
 			return err
 		}
 	}
+	var err error
 	switch item.Kind {
 	case KindPage:
-		if err := page(item.ID); err != nil {
-			return err
-		}
+		err = r.page(ctx, item.ID)
 	case KindFolder:
-		if err := chain(item.ID); err != nil {
+		err = r.folder(ctx, item.ID)
+	}
+	if err != nil {
+		return err
+	}
+	return r.chain(ctx, into)
+}
+
+// tagReader refuses what is under a Non-AI tag, with `non_ai`.
+type tagReader struct{ p Port }
+
+// chain refuses a folder tagged Non-AI, or under one at any depth.
+func (r tagReader) chain(ctx context.Context, id string) error {
+	seen := map[string]bool{}
+	for id != "" && !seen[id] {
+		seen[id] = true
+		f, ok, err := r.p.Folder(ctx, id)
+		if err != nil || !ok {
 			return err
 		}
-		if below, err := p.HasNonAIBelow(ctx, item.ID); err != nil {
-			return err
-		} else if below {
+		if f.Tag == TagNonAI {
 			return nonAI()
 		}
+		id = ""
+		if f.ParentID != nil {
+			id = *f.ParentID
+		}
 	}
-	return chain(into)
+	return nil
+}
+
+// page refuses a page tagged Non-AI or under such a folder.
+func (r tagReader) page(ctx context.Context, id string) error {
+	pg, ok, err := r.p.PageMeta(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return r.trashed(ctx, KindPage, id)
+	}
+	if pg.Tag == TagNonAI {
+		return nonAI()
+	}
+	return r.chain(ctx, pg.FolderID)
+}
+
+// folder refuses a folder tagged Non-AI, under such a folder or holding
+// anything tagged so.
+func (r tagReader) folder(ctx context.Context, id string) error {
+	if err := r.chain(ctx, id); err != nil {
+		return err
+	}
+	below, err := r.p.HasNonAIBelow(ctx, id)
+	if err != nil {
+		return err
+	}
+	if below {
+		return nonAI()
+	}
+	return r.trashed(ctx, KindFolder, id)
+}
+
+// trashed refuses an item in the trash, such as one being restored, when
+// it, anything that comes back with it or any folder above it is Non-AI.
+func (r tagReader) trashed(ctx context.Context, kind, id string) error {
+	found, err := r.p.TrashedNonAI(ctx, kind, id)
+	if err != nil {
+		return err
+	}
+	if found {
+		return nonAI()
+	}
+	return nil
 }
 
 func nonAI() error {

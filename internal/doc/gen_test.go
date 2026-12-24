@@ -237,13 +237,8 @@ func (g *gen) block(depth int) *Node {
 		return block(TypeTable, nil, rs...)
 	case 6:
 		return block(TypeHeading, map[string]any{"level": 1 + g.next(6)}, g.inline(true)...)
-	case 7:
-		code := []string{"x", "a\tb  \n\n``` y", "", "line\r\nnext\n", "````"}[g.next(5)]
-		var c []*Node
-		if code != "" {
-			c = []*Node{txt(code)}
-		}
-		return block(TypeCodeBlock, map[string]any{"language": []string{"", "go", "c++"}[g.next(3)]}, c...)
+	case 7, 12:
+		return g.source(kind == 12)
 	case 8:
 		return block(TypeHorizontalRule, nil)
 	case 9:
@@ -254,6 +249,19 @@ func (g *gen) block(depth int) *Node {
 		return block(TypeAttachment, map[string]any{"fileId": testPageID})
 	}
 	return para(g.inline(false)...)
+}
+
+// source is a code or HTML block, whose text is kept as it is.
+func (g *gen) source(html bool) *Node {
+	if html {
+		return htmlBlock([]string{"<p>a</p>", "", "\n:::\n", "    a\n\tb\n", "a\r\n"}[g.next(5)])
+	}
+	code := []string{"x", "a\tb  \n\n``` y", "", "line\r\nnext\n", "````"}[g.next(5)]
+	var c []*Node
+	if code != "" {
+		c = []*Node{txt(code)}
+	}
+	return block(TypeCodeBlock, map[string]any{"language": []string{"", "go", "c++"}[g.next(3)]}, c...)
 }
 
 func FuzzTreeRoundTrip(f *testing.F) {

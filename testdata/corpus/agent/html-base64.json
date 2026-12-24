@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "content": [
+    {
+      "type": "htmlBlock",
+      "content": [
+        {
+          "type": "text",
+          "text": "<button onclick=\"this.textContent = 'done'\">Run</button>\n<script>console.log(\"```\")</script>\n\n"
+        }
+      ]
+    },
+    {
+      "type": "htmlBlock"
+    }
+  ]
+}

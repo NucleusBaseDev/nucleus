@@ -411,6 +411,14 @@ func Can(actor Actor, action Action, target Target) bool {
 	return RoleOn(actor, target) >= action.MinRole
 }
 
+// AdminOrOwner is the admin_or_owner rule (AD-4): an Admin on the target
+// may act, and so may an Editor whose user id is the target's owner field. A
+// command under it registers at Editor, and its handler asks this.
+func AdminOrOwner(actor Actor, target Target, ownerID string) bool {
+	role := RoleOn(actor, target)
+	return role >= RoleAdmin || (role >= RoleEditor && ownerID != "" && ownerID == actor.UserID)
+}
+
 // CanRead reports whether the actor can read the target. A denied action on a
 // readable target is `forbidden`; on an unreadable one it is `not_found`.
 func CanRead(actor Actor, target Target) bool {

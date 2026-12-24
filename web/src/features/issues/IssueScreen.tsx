@@ -198,6 +198,8 @@ function IssueView({ issue, project, version, server, flash, flashArrow }: { fla
   const trail = useRouterState({ select: (s) => s.location.state.issueTrail }) ?? []
   const session = useSession()
   const canAdmin = useCan(orgId, { workspaceId: project.workspaceId, projectId: project.id }, 'admin')
+  // An Editor trashes the issues they created, an Admin any (AD-4).
+  const canTrash = canAdmin || (canEdit && !!issue.createdBy && issue.createdBy === session.data?.user?.id)
   const go = (delta: 1 | -1, key?: KeyboardEvent) => {
     if (key) flashArrow(delta)
     const id = order[at + delta]
@@ -343,7 +345,7 @@ function IssueView({ issue, project, version, server, flash, flashArrow }: { fla
     </p>
   )
   const actionSlot = <div className="item-actions" ref={setActions} />
-  const more = confirmed && canAdmin && actions && createPortal(
+  const more = confirmed && canTrash && actions && createPortal(
     <IssueTrash orgId={orgId} issue={issue} subIssues={subs.length} descendants={descendants} admin={canAdmin} userId={session.data?.user?.id} onTrashed={toList} />,
     actions,
   )

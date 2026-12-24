@@ -7,12 +7,11 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/NucleusBaseDev/nucleus/internal/history"
-	"github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
-// Workspace activity (BEN-25), trash (BEN-26) and skills (BEN-27).
+// Workspace activity (BEN-25) and skills (BEN-27).
 
 type activityArgs struct {
 	OrgID       string `json:"orgId"`
@@ -61,26 +60,6 @@ func (a *adapter) listActivity(ctx context.Context, c call, in activityArgs) (an
 	return l, nil
 }
 
-type trashArgs struct {
-	OrgID     string `json:"orgId"`
-	PageID    string `json:"pageId"`
-	FolderID  string `json:"folderId"`
-	Key       string `json:"key"`
-	SubIssues string `json:"subIssues"`
-}
-
-func (a *adapter) trash(ctx context.Context, c call, kind, id, subIssues, orgID string) (any, error) {
-	payload := map[string]any{"orgId": orgID, "itemKind": kind, "itemId": id}
-	if subIssues != "" {
-		payload["subIssues"] = subIssues
-	}
-	var res history.Trashed
-	if err := a.dispatch(ctx, c, history.CmdTrashItem, payload, &res); err != nil {
-		return nil, err
-	}
-	return res, nil
-}
-
 type skillArgs struct {
 	OrgID       string `json:"orgId"`
 	WorkspaceID string `json:"workspaceId"`
@@ -106,31 +85,6 @@ func (a *adapter) addActivityTools(s *sdk.Server) {
 			text("cursor", "nextCursor of the previous page; omit for the first page"),
 			number("limit", "entries per page, at most 100; by default 50")},
 		a.listActivity)
-
-	trashNote := " Needs the Admin role. It disappears from every list, and reading it returns trashed. You cannot restore " +
-		"it or delete it permanently: a person does that in the web app."
-	add(s, "kb_trash_page", "Move a page to the trash", "Move a page to the trash."+trashNote, changes,
-		[]param{orgID, required(text("pageId", "page id"))},
-		func(ctx context.Context, c call, in trashArgs) (any, error) {
-			return a.trash(ctx, c, kb.KindPage, in.PageID, "", in.OrgID)
-		})
-	add(s, "kb_trash_folder", "Move a folder to the trash", "Move a folder, with its folders and pages, to the trash as "+
-		"one unit. Home cannot be trashed, nor a folder holding anything under the Non-AI tag."+trashNote, changes,
-		[]param{orgID, required(text("folderId", "folder id"))},
-		func(ctx context.Context, c call, in trashArgs) (any, error) {
-			return a.trash(ctx, c, kb.KindFolder, in.FolderID, "", in.OrgID)
-		})
-	add(s, "issue_trash", "Move an issue to the trash", "Move an issue to the trash. An issue with sub-issues needs "+
-		"subIssues: trash (they go too) or detach (they stay, without a parent)."+trashNote, changes,
-		[]param{orgID, required(text("key", "issue key, such as BLD-3")),
-			enum("subIssues", "trash or detach, for an issue with sub-issues", []string{"trash", "detach"})},
-		func(ctx context.Context, c call, in trashArgs) (any, error) {
-			v, err := a.issueByKey(ctx, c, in.OrgID, in.Key)
-			if err != nil {
-				return nil, err
-			}
-			return a.trash(ctx, c, history.ItemIssue, v.Issue.ID, in.SubIssues, in.OrgID)
-		})
 
 	add(s, "skill_list", "List skills", "List a workspace's skills: the pages under the Skills folder in its Home, at any "+
 		"depth, as reusable prompts and templates. Each has its name, its path below Skills, page id and revision. A "+

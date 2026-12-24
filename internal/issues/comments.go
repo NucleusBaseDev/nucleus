@@ -42,7 +42,8 @@ func init() {
 	pipeline.Register(CmdAddComment, access.RoleEditor, addComment)
 	pipeline.Register(CmdTrashComment, access.RoleEditor, trashComment)
 	// Restoring and permanently deleting a trashed comment follow the trash
-	// rule (AD-28: the unit's restore is the trash's own rule).
+	// rule (AD-28: the unit's restore is the trash's own rule). An agent
+	// restores only a comment its user trashed, and never deletes one.
 	pipeline.Register(CmdRestoreComment, access.RoleEditor, restoreComment)
 	pipeline.Register(CmdPurgeComment, access.RoleEditor, purgeComment)
 }
@@ -195,7 +196,7 @@ func addComment(ctx context.Context, tx pipeline.Tx, a access.Actor, c *AddComme
 		ID: c.CommentID, IssueID: i.ID, Body: body, CreatedBy: a.UserID, ActorLabel: a.Label(),
 		ActorKind: kind, Client: a.Client, CreatedAt: now(),
 	}
-	if err := checkFileRefs(ctx, p, a, c.OrgID, i.ID, nil, body); err != nil {
+	if err := checkContent(ctx, p, a, c.OrgID, i.ID, nil, body); err != nil {
 		return nil, err
 	}
 	if err := p.InsertComment(ctx, cm); err != nil {
@@ -297,7 +298,8 @@ func trashComment(ctx context.Context, tx pipeline.Tx, a access.Actor, c *TrashC
 
 // RestoreComment brings a trashed comment back to its place in the
 // timeline; PurgeComment deletes it for good. Both follow the trash rule:
-// the comment's author or an Admin on the issue.
+// the comment's author or an Admin on the issue. An agent restores only what
+// its user trashed.
 type RestoreComment struct {
 	commentCmd
 	CommentID string `json:"commentId"`
@@ -358,10 +360,35 @@ func trashedComment(ctx context.Context, p Port, a access.Actor, orgID, issueID,
 	return cm, nil
 }
 
+// commentTrasher reads who moved a comment to the trash.
+type commentTrasher interface {
+	CommentTrashedBy(ctx context.Context, unitID string) (string, error)
+}
+
+// mayRestoreComment refuses an agent a comment that someone else trashed,
+// whatever its user's role.
+func mayRestoreComment(ctx context.Context, tx pipeline.Tx, a access.Actor, cm Comment) error {
+	if a.Kind != access.KindAgent {
+		return nil
+	}
+	by, err := tx.Port(PortIssues).(commentTrasher).CommentTrashedBy(ctx, cm.TrashUnitID)
+	if err != nil {
+		return err
+	}
+	if by != a.UserID {
+		return pipeline.Errorf(pipeline.CodeForbidden, "an agent may restore only a comment its user moved to the trash").
+			WithDetails(map[string]any{"reason": "trashed_by"})
+	}
+	return nil
+}
+
 func restoreComment(ctx context.Context, tx pipeline.Tx, a access.Actor, c *RestoreComment) (any, error) {
 	p := port(tx)
 	cm, err := trashedComment(ctx, p, a, c.OrgID, c.IssueID, c.CommentID)
 	if err != nil {
+		return nil, err
+	}
+	if err := mayRestoreComment(ctx, tx, a, cm); err != nil {
 		return nil, err
 	}
 	if err := p.RestoreComment(ctx, cm.ID, cm.TrashUnitID); err != nil {
@@ -386,14 +413,7 @@ func purgeComment(ctx context.Context, tx pipeline.Tx, a access.Actor, c *PurgeC
 
 // canTrashComment: the comment's author, or an Admin on its issue.
 func canTrashComment(a access.Actor, orgID string, cm Comment) bool {
-	if a.IsAnonymous() {
-		return false
-	}
-	if cm.CreatedBy == a.UserID && access.Can(a, access.Action{Name: CmdTrashComment, MinRole: access.RoleEditor},
-		access.Target{Kind: KindIssue, ID: cm.IssueID, OrgID: orgID}) {
-		return true
-	}
-	return access.RoleOn(a, access.Target{Kind: KindIssue, ID: cm.IssueID, OrgID: orgID}) >= access.RoleAdmin
+	return access.AdminOrOwner(a, access.Target{Kind: KindIssue, ID: cm.IssueID, OrgID: orgID}, cm.CreatedBy)
 }
 
 // ---- the timeline -----------------------------------------------------------

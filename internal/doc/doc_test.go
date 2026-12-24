@@ -1,6 +1,7 @@
 package doc
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -119,6 +120,11 @@ func FuzzFixedPoint(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, md string) {
 		d, err := FromMarkdown(md, testResolver{})
+		// Only an HTML block left open is refused. Canonical output never is.
+		var ve *ValidationError
+		if errors.As(err, &ve) && strings.Contains(err.Error(), "HTML block") {
+			t.Skip(err)
+		}
 		if err != nil {
 			t.Fatalf("FromMarkdown(%q): %v", md, err)
 		}
@@ -327,7 +333,7 @@ func TestHTMLBlockLosslessAndCodeFenceCompatibility(t *testing.T) {
 }
 
 func TestUnknownHTMLDirectivePreservesBody(t *testing.T) {
-	for _, input := range []string{":::html\nlegacy **body**\n:::\n", ":::html{base64=@@@}\nlegacy **body**\n:::\n", ":::html{base64=/w==}\nlegacy **body**\n:::\n"} {
+	for _, input := range []string{":::html{title=x}\nlegacy **body**\n:::\n", ":::html{base64=@@@}\nlegacy **body**\n:::\n", ":::html{base64=/w==}\nlegacy **body**\n:::\n"} {
 		d, err := FromMarkdown(input, nil)
 		if err != nil {
 			t.Fatal(err)

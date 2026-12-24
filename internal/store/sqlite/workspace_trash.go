@@ -58,11 +58,11 @@ func workspaceTrash(ctx context.Context, q Querier, orgID, wsID, unitID string) 
 	return out, rows.Err()
 }
 
-func (s HistoryStore) WorkspaceTrash(ctx context.Context, orgID, wsID string) ([]history.TrashedItem, error) {
+func (s HistoryStore) WorkspaceTrash(ctx context.Context, orgID, wsID, unitID string) ([]history.TrashedItem, error) {
 	var out []history.TrashedItem
 	err := s.readOrg(ctx, orgID, func(q Querier) error {
 		var err error
-		out, err = workspaceTrash(ctx, q, orgID, wsID, "")
+		out, err = workspaceTrash(ctx, q, orgID, wsID, unitID)
 		return err
 	})
 	return out, err
@@ -104,12 +104,16 @@ func (p historySQL) RestoreUnit(ctx context.Context, unitID string) ([]pipeline.
 
 // Only rows stamped with this unit are removed. Separately trashed children
 // need a surviving parent for their foreign key. Move them to Home while
-// still trashed, or detach an issue from its deleted parent. Files follow
-// the existing unreferenced-blob cleanup policy.
+// still trashed, or detach an issue from its deleted parent. One that was off
+// limits to agents through a folder above it gets the Non-AI tag itself: Home
+// has none to pass on. Files follow the existing unreferenced-blob cleanup
+// policy.
 var workspaceItemPurge = []string{
-	`UPDATE page SET folder_id = (SELECT folder_id FROM folder WHERE workspace_id = page.workspace_id AND is_home = 1)
+	`UPDATE page SET tag = CASE WHEN ` + underNonAI("page.folder_id") + ` THEN 'non_ai' ELSE tag END,
+	      folder_id = (SELECT folder_id FROM folder WHERE workspace_id = page.workspace_id AND is_home = 1)
 	  WHERE org_id = ?1 AND trash_unit_id <> ?2 AND folder_id IN (SELECT folder_id FROM folder WHERE trash_unit_id = ?2)`,
-	`UPDATE folder SET parent_id = (SELECT h.folder_id FROM folder h WHERE h.kb_id = folder.kb_id AND h.is_home = 1)
+	`UPDATE folder SET tag = CASE WHEN ` + underNonAI("folder.parent_id") + ` THEN 'non_ai' ELSE tag END,
+	      parent_id = (SELECT h.folder_id FROM folder h WHERE h.kb_id = folder.kb_id AND h.is_home = 1)
 	  WHERE org_id = ?1 AND trash_unit_id <> ?2 AND parent_id IN (SELECT folder_id FROM folder WHERE trash_unit_id = ?2)`,
 	`UPDATE issue SET parent_id = NULL WHERE org_id = ?1 AND trash_unit_id <> ?2
 	  AND parent_id IN (SELECT issue_id FROM issue WHERE trash_unit_id = ?2)`,
@@ -128,6 +132,18 @@ var workspaceItemPurge = []string{
 	`DELETE FROM page WHERE org_id = ?1 AND trash_unit_id = ?2`,
 	`DELETE FROM folder WHERE org_id = ?1 AND trash_unit_id = ?2`,
 	`DELETE FROM trash_unit WHERE org_id = ?1 AND trash_unit_id = ?2`,
+}
+
+// underNonAI is true when the folder the column names, or any above it, is
+// tagged Non-AI, in the trash or not.
+func underNonAI(column string) string {
+	return `EXISTS (
+	    WITH RECURSIVE up(id) AS (
+	        VALUES (` + column + `)
+	        UNION
+	        SELECT a.parent_id FROM folder a JOIN up ON a.folder_id = up.id WHERE a.org_id = ?1
+	    )
+	    SELECT 1 FROM folder n JOIN up ON n.folder_id = up.id WHERE n.org_id = ?1 AND n.tag = 'non_ai')`
 }
 
 func (p historySQL) PurgeUnit(ctx context.Context, unitID string) error {

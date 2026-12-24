@@ -2,7 +2,8 @@ import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import type { Doc } from '../editor/schema/model'
 import { ApiError } from './client'
-import { KbData, docText, kbKeys, purposeProblem, type FolderRow, type PageContent, type PageMetaRow, type TreeIds } from './kb'
+import { KbData, docText, kbErrorCopy, kbKeys, purposeProblem, type FolderRow, type PageContent, type PageMetaRow, type TreeIds } from './kb'
+import { HTML_BLOCK_TOO_LARGE } from './issues'
 import { buildTree } from './kbHooks'
 import { MemoryOutbox } from './outbox'
 import { boundedStorage, CommandQueue, type TabLocks, type Transport } from './queue'
@@ -1357,6 +1358,11 @@ describe('tags and purpose', () => {
       ['Alpha', 'Specs'],
       ['Zed', 'Specs/inner'],
     ])
+  })
+
+  it('says when a page or one of its HTML blocks is too large', () => {
+    expect(kbErrorCopy({ code: 'too_large' })).toBe('This page is too large to save.')
+    expect(kbErrorCopy({ code: 'too_large', details: { reason: 'html_block' } })).toBe(HTML_BLOCK_TOO_LARGE)
   })
 
   it('checks a purpose as the server does', () => {

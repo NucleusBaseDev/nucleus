@@ -264,7 +264,7 @@ func linkPage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *LinkPage) 
 	if err != nil {
 		return nil, err
 	}
-	if err := checkFileRefs(ctx, p, a, c.OrgID, pg.ID, stored, content); err != nil {
+	if err := checkContent(ctx, p, a, c.OrgID, pg.ID, stored, content); err != nil {
 		return nil, err
 	}
 	if err := p.SetPageContent(ctx, pg.ID, content); err != nil {

@@ -187,9 +187,8 @@ func TestTrashWithSubIssues(t *testing.T) {
 	}
 }
 
-// TestTrashSubIssuesCreatedBy checks the AD-28 rule for a non-Admin trash,
-// which BEN-29 opens: today history.TrashItem is Admin only, so the stamp is
-// called directly.
+// TestTrashSubIssuesCreatedBy checks the AD-28 rule for a non-Admin trash on
+// the stamp itself. The tools and the web API are tested in their adapters.
 func TestTrashSubIssuesCreatedBy(t *testing.T) {
 	e := newEnv(t)
 	p := e.project("Build", "BLD")
@@ -232,7 +231,7 @@ func TestTrashSubIssuesCreatedBy(t *testing.T) {
 	theirs := e.issue(p.ID, "Their epic")
 	create("Mine under theirs", theirs.Key)
 	_, err = try(theirs.ID, editor)
-	reason(t, err, pipeline.CodeForbidden, "sub_issues")
+	_ = reason(t, err, pipeline.CodeForbidden, "created_by")
 }
 
 // TestTrashDetachKeepsHistory checks that a "detach" trash records each

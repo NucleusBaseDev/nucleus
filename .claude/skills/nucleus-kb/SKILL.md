@@ -54,7 +54,10 @@ Runbooks (deploy, backup, restore) stay in the repo README.
 9. **Step-by-step pages**: when a batch changes a `nucleus-*` skill or a role
    in `.agents/agents/`, update that skill's step-by-step page under Dev tool
    in the same batch. Run `dev skill-page nucleus-<skill>` and pass its full
-   stdout directly into the page Markdown as the replacement HTML block.
+   stdout directly into the page Markdown as the replacement HTML block: a
+   line `:::html`, the HTML as it is, then a line `:::` (both with more colons
+   when a line of the HTML starts with `:::`). Keep both lines: a block that
+   isn't closed is refused.
    Update the Links table and remove interim "Changes from" sections once
    incorporated. A role change updates every page that names the role.
    Regenerate nucleus-run whenever nucleus-fix changes, as it embeds that flow.

@@ -157,6 +157,13 @@ type Port interface {
 	// HasNonAIBelow reports whether any folder or page inside the folder,
 	// at any depth, is tagged Non-AI.
 	HasNonAIBelow(ctx context.Context, folderID string) (bool, error)
+	// TrashedNonAI reports whether a trashed folder or page, anything in its
+	// trash unit, or any folder above it (trashed or not) is tagged Non-AI;
+	// false when no such item is in the trash.
+	TrashedNonAI(ctx context.Context, kind, id string) (bool, error)
+	// OthersBelow counts the live folders and pages inside the folder, at
+	// any depth, that someone other than userID created.
+	OthersBelow(ctx context.Context, folderID, userID string) (int, error)
 	// IssueIDByKey finds the live issue with the PREFIX-N key.
 	IssueIDByKey(ctx context.Context, key string) (string, bool, error)
 	// PageIDByPath finds the live page at a slash-separated path of names:

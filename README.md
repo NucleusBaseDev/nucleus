@@ -81,7 +81,11 @@ Each page or issue description can contain up to **2 MiB** of stored document
 data, including HTML block source and structured formatting. This is a byte
 limit, not a fixed character count; the available number of characters varies
 with the content and its encoding. HTML source is stored with the document,
-so its versions remain self-contained.
+so its versions remain self-contained. One HTML block holds up to **512 KB**
+(524,288 bytes) of HTML, however it is written. A write that adds or changes a
+block over that is refused (`too_large`, reason `html_block`). A larger block
+stored before this limit stays as it is while you edit around it, and its saved
+versions can still be restored.
 
 ### Mermaid diagrams and paste
 
@@ -208,12 +212,13 @@ the tracking issue (BEN-14):
 | `issue_list_linked_pages` | Page through an issue's incoming or outgoing linked pages |
 | `issue_timeline` | An issue's comments (as Markdown) and activity in one stream, oldest first, `limit` per page (default 50, at most 200); agent entries carry their client |
 | `issue_comment_add` | Comment on an issue in Markdown; it bumps the issue's revision but makes no version |
-| `issue_comment_trash`, `issue_comment_restore` | Move a comment to the trash, or bring it back; its author or an issue admin |
+| `issue_comment_trash`, `issue_comment_restore` | Move a comment to the trash, or bring it back; its author or an issue admin. An agent brings back only what its user trashed |
 | `issue_set_attribute` | Set or clear a custom attribute's value (by attribute name or id); the value is checked against its type. Values are sent as strings, numbers too, as a plain decimal (`"8"`, `"-2.5"`, `"1e3"`) |
 | `attribute_list` | The custom issue attributes of an organization, or those that apply in a workspace, with how many of the 20 are used |
 | `attribute_define` | Add a custom issue attribute (`text`, `number`, `select` with options, `date`, `user`) to an organization or workspace; Admin on that level |
 | `attribute_rename`, `attribute_set_options`, `attribute_delete` | Rename an attribute, change a select's options (values no longer offered are cleared), or delete it with its values; Admin on its level |
-| `kb_trash_page`, `kb_trash_folder`, `issue_trash` | Move a page, a folder (with everything in it) or an issue to the trash (`subIssues`: `trash` or `detach` for an issue with sub-issues); Admin only, never under Non-AI |
+| `kb_trash_page`, `kb_trash_folder`, `issue_trash` | Move a page, a folder (with everything in it) or an issue to the trash (`subIssues`: `trash` or `detach` for an issue with sub-issues). An Editor trashes only what they created, inside included; an Admin anything. Never under Non-AI |
+| `trash_list`, `trash_restore` | List the pages, folders and issues you trashed in a workspace (here or in the web app), and bring one back with everything trashed with it; never under Non-AI |
 | `project_status_create`, `_rename`, `_reorder`, `_delete` | Manage a project's statuses (name and category); deleting one in use, or the last done status, is refused; project admins |
 | `project_type_create`, `_rename`, `_reorder`, `_delete` | Manage a project's issue types; deleting one in use is refused; project admins |
 | `project_label_create`, `_rename`, `_delete` | Manage a project's labels, each with one of eight colours; project admins |
@@ -241,9 +246,22 @@ old and new block IDs has a separate 64 Mi-unit cumulative work budget; an
 overly expensive match returns `too_large` with reason
 `block_matching_complexity` without changing the document. The matching
 budget also caps dynamic-programming allocations across nested blocks at
-8 Mi cells. HTML blocks appear as a distinct base64-encoded
-directive so their source survives a Markdown round trip; ordinary fenced
-HTML code remains a code block. Uploaded files read back as
+8 Mi cells. An HTML block reads and is written as its HTML, unchanged,
+between a line `:::html` and a line `:::`:
+
+```
+:::html
+<h1>Hello</h1>
+:::
+```
+
+When a line of the HTML starts with `:::`, use longer fences (`::::html` then
+`::::`), as reads do. A block that is never closed, or that holds a line opening
+another directive with as many colons, is refused, so that it can't take in the
+content after it. HTML that text can't hold exactly (such as carriage returns),
+and some blocks inside quotes or lists, read as `:::html{base64=…}` then `:::`;
+that form is always accepted. Raw HTML anywhere else is dropped, and ordinary
+fenced HTML code remains a code block. Uploaded files read back as
 `![alt](nucleus://file/<id>)` (images) and `:::attachment{id=<id>}` then
 `:::` (attachments); keep those lines when writing content back.
 
@@ -257,10 +275,10 @@ or remove the override before upgrading.
 
 Open **Workspace trash** from the navigation footer to recover pages,
 folders and issues. Workspace admins can permanently delete items after
-confirming the name. Editors can restore their own deletions where they
-still have edit access. A restored page or folder returns to Home if its
-original folder has been deleted. Items in trash stay there until restored
-or permanently deleted.
+confirming the name. Editors can trash what they created, and restore their
+own deletions where they still have edit access. A restored page or folder
+returns to Home if its original folder has been deleted. Items in trash stay
+there until restored or permanently deleted.
 
 Other tabs and agents' edits refresh open views. An open editor shows a
 Reload action when its content changes elsewhere. Reload saves any local
@@ -315,9 +333,10 @@ issue-to-page links are not versioned). In the tree's item menu you can mark a
 folder or page **AI** or **Non-AI**: agents cannot change anything under a
 Non-AI tag, though they may link an issue to such a page. In the web app, a
 page tagged AI, itself or through a folder, says "Only AI is expected to change
-this page."; you can still edit it. Agents of an Admin can move items to the
-trash, but no tool restores them or deletes anything permanently. There are no
-tools to search, comment or change settings.
+this page."; you can still edit it. Agents can move to the trash what you
+may trash, and restore only what you trashed yourself, even if you are an
+Admin. No tool deletes anything permanently, or trashes a project, workspace
+or organization.
 
 ## Run in production
 
@@ -935,7 +954,7 @@ succeeds; any doubt, a manual run or a rerun of the whole run tests in full.
 | `dev go-lint` | Run the pinned golangci-lint and fail on what the change since `origin/main` is responsible for, and on every finding in the folders of `.golangci-full.txt` ([Go lint](#go-lint)). Part of lint |
 | `dev quarantine [--report FILE --exit N]` | Check `.flaky-quarantine.txt` ([Flaky tests](#flaky-tests)). Part of lint. With `--report`, judge a Playwright JSON report by it: `make e2e` passes the report and Playwright's exit code, and fails on what this command fails on |
 | `dev private-details` | Fail on private details in the tracked and new files, as this repository is public: home paths with a real user name (`/home/me` and a few other sample names are fine), and the values of `NUCLEUS_DOMAIN`, the host in `NUCLEUS_SSH`, the key file's name and `NUCLEUS_BACKUP_DIR` when they are set locally (see below). It prints the file, line and kind, never the text. CI has no production values, so only a local run catches those. Part of lint; `dev check` and `dev ship` also run it when lint isn't among the gates to run |
-| `dev skill-page nucleus-<skill>` | Print a complete Markdown HTML block for a step-by-step KB page from the skill and role files. Replace the existing block with stdout, then update the Links table. The run page also embeds the fix workflow. |
+| `dev skill-page nucleus-<skill>` | Print a complete HTML block (`:::html`, the readable HTML, `:::`) for a step-by-step KB page from the skill and role files. Replace the existing block with stdout, then update the Links table. The run page also embeds the fix workflow. |
 | `dev whoami --agent claude\|codex` | The agent's attribution line (`Claude:<machine>`) and claim text |
 
 Run `dev sync-skills` in each trusted checkout and restart Codex. The command

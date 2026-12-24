@@ -1,7 +1,6 @@
 package doc
 
 import (
-	"encoding/base64"
 	"fmt"
 	"regexp"
 	"slices"
@@ -17,7 +16,7 @@ import (
 // apart from ids. Empty paragraphs and leading or trailing hard breaks have
 // no Markdown form and are dropped. d is assumed valid (see Validate).
 func ToMarkdown(d *Doc) string {
-	out := renderBlocks(d.Content)
+	out := renderBlocks(d.Content, container{})
 	if out == "" {
 		return ""
 	}
@@ -25,12 +24,12 @@ func ToMarkdown(d *Doc) string {
 }
 
 // renderBlocks renders flow blocks separated by blank lines.
-func renderBlocks(nodes []*Node) string {
+func renderBlocks(nodes []*Node, in container) string {
 	var b strings.Builder
 	var prev *Node
 	prevAlt := false
 	for _, n := range nodes {
-		s, alt := renderBlock(n, prev, prevAlt)
+		s, alt := renderBlock(n, prev, prevAlt, in)
 		if b.Len() > 0 || prev != nil {
 			b.WriteString("\n\n")
 		}
@@ -43,7 +42,7 @@ func renderBlocks(nodes []*Node) string {
 // renderBlock renders one flow block. alt reports whether a list used its
 // alternate marker; adjacent lists of the same type alternate markers so
 // they stay separate lists.
-func renderBlock(n, prev *Node, prevAlt bool) (string, bool) {
+func renderBlock(n, prev *Node, prevAlt bool, in container) (string, bool) {
 	sameAsPrev := prev != nil && prev.Type == n.Type
 	switch n.Type {
 	case TypeParagraph:
@@ -65,7 +64,7 @@ func renderBlock(n, prev *Node, prevAlt bool) (string, bool) {
 		}
 		items := make([]string, 0, len(n.Content))
 		for _, it := range n.Content {
-			items = append(items, renderItem(it, marker))
+			items = append(items, renderItem(it, marker, in.in(true)))
 		}
 		return strings.Join(items, "\n"), alt
 	case TypeOrderedList:
@@ -77,18 +76,18 @@ func renderBlock(n, prev *Node, prevAlt bool) (string, bool) {
 		start := attrInt(n, "start", 1)
 		items := make([]string, 0, len(n.Content))
 		for i, it := range n.Content {
-			items = append(items, renderItem(it, fmt.Sprintf("%d%s", start+i, delim)))
+			items = append(items, renderItem(it, fmt.Sprintf("%d%s", start+i, delim), in.in(true)))
 		}
 		return strings.Join(items, "\n"), alt
 	case TypeBlockquote:
-		return quote(renderBlocks(n.Content)), false
+		return quote(renderBlocks(n.Content, in.in(true))), false
 	case TypeCallout:
 		t := attrString(n, "type")
 		if t == "" {
 			t = "NOTE"
 		}
 		head := "[!" + t + "]"
-		body := renderBlocks(n.Content)
+		body := renderBlocks(n.Content, in.in(true))
 		switch {
 		case body == "":
 			return quote(head), false
@@ -104,7 +103,7 @@ func renderBlock(n, prev *Node, prevAlt bool) (string, bool) {
 			summary, body = body[0].Content, body[1:]
 		}
 		s := "<details>\n<summary>" + renderInline(summary, ctxHeading) + "</summary>\n"
-		if b := renderBlocks(body); b != "" {
+		if b := renderBlocks(body, in.in(false)); b != "" {
 			s += "\n" + b + "\n\n"
 		}
 		return s + "</details>", false
@@ -117,7 +116,7 @@ func renderBlock(n, prev *Node, prevAlt bool) (string, bool) {
 		if len(n.Content) > 0 {
 			source = n.Content[0].Text
 		}
-		return ":::html{base64=" + base64.StdEncoding.EncodeToString([]byte(source)) + "}\n:::", false
+		return renderHTML(source, in), false
 	case TypeTable:
 		return renderTable(n), false
 	case TypeImage:
@@ -143,8 +142,9 @@ func firstRendered(nodes []*Node) string {
 	return nodes[0].Type
 }
 
-// renderItem renders a list or task item under marker (`-`, `*`, `3.`).
-func renderItem(it *Node, marker string) string {
+// renderItem renders a list or task item under marker (`-`, `*`, `3.`); in
+// counts the item itself.
+func renderItem(it *Node, marker string, in container) string {
 	blocks := it.Content
 	head := marker + " "
 	var first string
@@ -155,7 +155,7 @@ func renderItem(it *Node, marker string) string {
 		}
 		first = box
 		if len(blocks) > 0 && blocks[0].Type == TypeParagraph {
-			s, _ := renderBlock(blocks[0], nil, false)
+			s, _ := renderBlock(blocks[0], nil, false, in)
 			first += " " + s
 			blocks = blocks[1:]
 		}
@@ -166,7 +166,7 @@ func renderItem(it *Node, marker string) string {
 	prevAlt := false
 	prevPara := it.Type == TypeTaskItem
 	for i, c := range blocks {
-		s, alt := renderBlock(c, prev, prevAlt)
+		s, alt := renderBlock(c, prev, prevAlt, in)
 		if c.Type == TypeHorizontalRule && i == 0 && first == "" {
 			// `- ---` and `* ***` would read as one rule.
 			s = "***"
