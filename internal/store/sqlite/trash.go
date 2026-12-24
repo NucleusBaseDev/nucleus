@@ -10,7 +10,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
-// Container trash (FR-20, FR-21, AD-28, BEN-39): restore, permanent delete
+// Container trash (FR-20, FR-21, AD-28): restore, permanent delete
 // and the list of trashed projects and workspaces.
 
 var _ history.TrashPort = historySQL{}
@@ -141,21 +141,10 @@ func (p historySQL) PurgeContainer(ctx context.Context, kind, id string) ([]pipe
 	case history.ItemProject:
 		projects = []string{id}
 	case history.ItemWorkspace:
-		rows, err := p.q.QueryContext(ctx, `SELECT project_id FROM project WHERE org_id = ? AND workspace_id = ? ORDER BY project_id`,
+		var err error
+		projects, err = queryRows(ctx, p.q, scanText, `SELECT project_id FROM project WHERE org_id = ? AND workspace_id = ? ORDER BY project_id`,
 			p.orgID, id)
 		if err != nil {
-			return nil, err
-		}
-		for rows.Next() {
-			var pid string
-			if err := rows.Scan(&pid); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			projects = append(projects, pid)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
 			return nil, err
 		}
 	default:
@@ -195,12 +184,25 @@ func (p historySQL) execAll(ctx context.Context, stmts []string, id string) erro
 	return nil
 }
 
+func scanTrashedContainer(row scanner) (history.TrashedContainer, error) {
+	var t history.TrashedContainer
+	var at string
+	var order int64
+	if err := row.Scan(&t.ItemKind, &t.ItemID, &t.Name, &t.KeyPrefix, &t.WorkspaceID, &t.Issues, &t.Pages, &t.Projects,
+		&t.TrashedBy, &t.ActorLabel, &at, &order); err != nil {
+		return t, err
+	}
+	var err error
+	t.TrashedAt, err = parseTime(at)
+	return t, err
+}
+
 func (s HistoryStore) TrashedContainers(ctx context.Context, orgID string) ([]history.TrashedContainer, error) {
 	var out []history.TrashedContainer
-	err := s.readOrg(ctx, orgID, func(q Querier) error {
+	err := s.readOrg(ctx, orgID, func(q Querier) (err error) {
 		// Units trashed within one clock tick share created_at; rowid is the
 		// order they were trashed in.
-		rows, err := q.QueryContext(ctx, `
+		out, err = queryRows(ctx, q, scanTrashedContainer, `
 			SELECT 'project', p.project_id, p.name, p.key_prefix, p.workspace_id,
 			       (SELECT count(*) FROM issue i WHERE i.project_id = p.project_id), 0, 0,
 			       u.trashed_by, u.actor_label, u.created_at, u.rowid
@@ -218,24 +220,7 @@ func (s HistoryStore) TrashedContainers(ctx context.Context, orgID string) ([]hi
 			  JOIN workspace w ON w.trash_unit_id = u.trash_unit_id AND w.workspace_id = u.root_id
 			 WHERE u.org_id = ?1 AND u.root_kind = 'workspace'
 			 ORDER BY 11 DESC, 12 DESC`, orgID)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var t history.TrashedContainer
-			var at string
-			var order int64
-			if err := rows.Scan(&t.ItemKind, &t.ItemID, &t.Name, &t.KeyPrefix, &t.WorkspaceID, &t.Issues, &t.Pages, &t.Projects,
-				&t.TrashedBy, &t.ActorLabel, &at, &order); err != nil {
-				return err
-			}
-			if t.TrashedAt, err = parseTime(at); err != nil {
-				return err
-			}
-			out = append(out, t)
-		}
-		return rows.Err()
+		return err
 	})
 	return out, err
 }

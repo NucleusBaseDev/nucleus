@@ -69,26 +69,18 @@ func pageIDByPath(ctx context.Context, q Querier, orgID, workspaceID, path strin
 			return id, ok, err
 		}
 	}
-	rows, err := q.QueryContext(ctx,
-		`SELECT workspace_id, name FROM workspace WHERE org_id = ? AND trash_unit_id IS NULL ORDER BY workspace_id`, orgID)
-	if err != nil {
-		return "", false, err
-	}
 	var named []string
-	for rows.Next() {
+	err = eachRow(ctx, q, func(row scanner) error {
 		var wsID, name string
-		if err := rows.Scan(&wsID, &name); err != nil {
-			rows.Close()
-			return "", false, err
+		if err := row.Scan(&wsID, &name); err != nil {
+			return err
 		}
 		if kb.FoldName(strings.TrimSpace(name)) == names[0] {
 			named = append(named, wsID)
 		}
-	}
-	if err := rows.Close(); err != nil {
-		return "", false, err
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	}, `SELECT workspace_id, name FROM workspace WHERE org_id = ? AND trash_unit_id IS NULL ORDER BY workspace_id`, orgID)
+	if err != nil {
 		return "", false, err
 	}
 	// Two workspaces of one name make the path ambiguous: unresolved.

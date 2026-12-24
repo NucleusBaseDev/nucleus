@@ -5,17 +5,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/history"
-	"github.com/NucleusBaseDev/nucleus/internal/kb"
-	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
-// Activity rows and trash units (AD-32, AD-28): the history port's writes
-// and the feed query.
+// Activity rows and trash units (AD-32, AD-28): the history port's writes,
+// and the workspace and item feeds.
 
 func (p historySQL) Describe(ctx context.Context, kind, id string) (history.ItemInfo, bool, error) {
 	var (
@@ -94,6 +91,31 @@ func (p historySQL) InsertTrashUnit(ctx context.Context, u history.TrashUnit) er
 	return err
 }
 
+func scanStoredEntry(row scanner) (history.StoredEntry, error) {
+	var (
+		e                history.StoredEntry
+		fields, affected string
+		created, updated string
+	)
+	if err := row.Scan(&e.ID, &e.CommandID, &e.Command, &e.WorkspaceID, &e.ActorID, &e.ActorLabel, &e.ActorKind,
+		&e.Client, &e.Action, &e.ItemKind, &e.ItemID, &e.ItemName, &e.ProjectID, &e.FolderID, &fields,
+		&e.VersionID, &affected, &e.TabID, &created, &updated, &e.ItemKey, &e.ItemLive, &e.RevertVersionID, &e.VersionExpired); err != nil {
+		return e, err
+	}
+	if err := json.Unmarshal([]byte(fields), &e.ChangedFields); err != nil {
+		return e, err
+	}
+	if err := json.Unmarshal([]byte(affected), &e.Affected); err != nil {
+		return e, err
+	}
+	var err error
+	if e.CreatedAt, err = parseTime(created); err != nil {
+		return e, err
+	}
+	e.UpdatedAt, err = parseTime(updated)
+	return e, err
+}
+
 // Activity is the feed query. Item liveness and issue keys are read now, and
 // so is the revert target: the item's version just before the one the entry
 // recorded (the state the command changed). The entry is expired when either
@@ -169,172 +191,11 @@ func (s HistoryStore) Activity(ctx context.Context, orgID, workspaceID string, f
 		 LIMIT ?`
 	args = append(append(withArgs, args...), limit)
 	var out []history.StoredEntry
-	err := s.readOrg(ctx, orgID, func(q Querier) error {
-		rows, err := q.QueryContext(ctx, query, args...)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var (
-				e                history.StoredEntry
-				fields, affected string
-				created, updated string
-			)
-			if err := rows.Scan(&e.ID, &e.CommandID, &e.Command, &e.WorkspaceID, &e.ActorID, &e.ActorLabel, &e.ActorKind,
-				&e.Client, &e.Action, &e.ItemKind, &e.ItemID, &e.ItemName, &e.ProjectID, &e.FolderID, &fields,
-				&e.VersionID, &affected, &e.TabID, &created, &updated, &e.ItemKey, &e.ItemLive, &e.RevertVersionID, &e.VersionExpired); err != nil {
-				return err
-			}
-			if err := json.Unmarshal([]byte(fields), &e.ChangedFields); err != nil {
-				return err
-			}
-			if err := json.Unmarshal([]byte(affected), &e.Affected); err != nil {
-				return err
-			}
-			if e.CreatedAt, err = parseTime(created); err != nil {
-				return err
-			}
-			if e.UpdatedAt, err = parseTime(updated); err != nil {
-				return err
-			}
-			out = append(out, e)
-		}
-		return rows.Err()
+	err := s.readOrg(ctx, orgID, func(q Querier) (err error) {
+		out, err = queryRows(ctx, q, scanStoredEntry, query, args...)
+		return err
 	})
 	return out, err
-}
-
-// ---- trash stamps (AD-28) ------------------------------------------------------
-
-func (p kbSQL) StampTrash(ctx context.Context, kind, id, unitID string) ([]pipeline.ItemRef, error) {
-	switch kind {
-	case kb.KindPage:
-		res, err := p.q.ExecContext(ctx, `UPDATE page SET trash_unit_id = ? WHERE org_id = ? AND page_id = ? AND trash_unit_id IS NULL`,
-			unitID, p.orgID, id)
-		if err != nil {
-			return nil, err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return nil, pipeline.Errorf(pipeline.CodeNotFound, "page not found")
-		}
-		return []pipeline.ItemRef{{Kind: kb.KindPage, ID: id}}, nil
-	case kb.KindFolder:
-		// Live descendants only: an item already in a unit keeps its own.
-		rows, err := p.q.QueryContext(ctx, `
-			WITH RECURSIVE sub(id, depth) AS (
-			  SELECT folder_id, 0 FROM folder WHERE org_id = ? AND folder_id = ? AND trash_unit_id IS NULL
-			  UNION ALL
-			  SELECT f.folder_id, sub.depth + 1 FROM folder f JOIN sub ON f.parent_id = sub.id
-			   WHERE f.org_id = ? AND f.trash_unit_id IS NULL)
-			SELECT 'folder', id, depth FROM sub
-			UNION ALL
-			SELECT 'page', p.page_id, sub.depth + 1 FROM page p JOIN sub ON p.folder_id = sub.id
-			 WHERE p.org_id = ? AND p.trash_unit_id IS NULL
-			ORDER BY 3, 1, 2`, p.orgID, id, p.orgID, p.orgID)
-		if err != nil {
-			return nil, err
-		}
-		var items []pipeline.ItemRef
-		for rows.Next() {
-			var it pipeline.ItemRef
-			var depth int
-			if err := rows.Scan(&it.Kind, &it.ID, &depth); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			items = append(items, it)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return nil, err
-		}
-		if len(items) == 0 {
-			return nil, pipeline.Errorf(pipeline.CodeNotFound, "folder not found")
-		}
-		for _, it := range items {
-			table, col := "folder", "folder_id"
-			if it.Kind == kb.KindPage {
-				table, col = "page", "page_id"
-			}
-			if _, err := p.q.ExecContext(ctx, `UPDATE `+table+` SET trash_unit_id = ? WHERE org_id = ? AND `+col+` = ?`,
-				unitID, p.orgID, it.ID); err != nil {
-				return nil, err
-			}
-		}
-		return items, nil
-	}
-	return nil, fmt.Errorf("sqlite: no kb item kind %q", kind)
-}
-
-func (p issuesSQL) StampTrash(ctx context.Context, id, unitID string) error {
-	res, err := p.q.ExecContext(ctx, `UPDATE issue SET trash_unit_id = ? WHERE org_id = ? AND issue_id = ? AND trash_unit_id IS NULL`,
-		unitID, p.orgID, id)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return pipeline.Errorf(pipeline.CodeNotFound, "issue not found")
-	}
-	return nil
-}
-
-func (p issuesSQL) StampProjectTrash(ctx context.Context, id, unitID string) error {
-	res, err := p.q.ExecContext(ctx, `UPDATE project SET trash_unit_id = ? WHERE org_id = ? AND project_id = ? AND trash_unit_id IS NULL`,
-		unitID, p.orgID, id)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return pipeline.Errorf(pipeline.CodeNotFound, "project not found")
-	}
-	return nil
-}
-
-func (p orgFileSQL) StampWorkspaceTrash(ctx context.Context, id, unitID string) error {
-	res, err := p.q.ExecContext(ctx, `UPDATE workspace SET trash_unit_id = ? WHERE org_id = ? AND workspace_id = ? AND trash_unit_id IS NULL`,
-		unitID, p.orgID, id)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return pipeline.Errorf(pipeline.CodeNotFound, "workspace not found")
-	}
-	return nil
-}
-
-// ---- trashed direct reads ------------------------------------------------------
-
-func (s KBStore) Trashed(ctx context.Context, orgID, kind, id string) (bool, error) {
-	table, col := "page", "page_id"
-	if kind == kb.KindFolder {
-		table, col = "folder", "folder_id"
-	} else if kind != kb.KindPage {
-		return false, nil
-	}
-	trashed := false
-	_, err := s.readOrg(ctx, orgID, func(q Querier) error {
-		err := q.QueryRowContext(ctx, `SELECT trash_unit_id IS NOT NULL FROM `+table+` WHERE org_id = ? AND `+col+` = ?`,
-			orgID, id).Scan(&trashed)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		return err
-	})
-	return trashed, err
-}
-
-func (s IssuesStore) IssueTrashed(ctx context.Context, orgID, projectID string, number int64) (bool, error) {
-	trashed := false
-	err := s.read(ctx, orgID, func(q Querier) error {
-		err := q.QueryRowContext(ctx, `SELECT trash_unit_id IS NOT NULL FROM issue WHERE org_id = ? AND project_id = ? AND number = ?`,
-			orgID, projectID, number).Scan(&trashed)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		return err
-	})
-	return trashed, err
 }
 
 func (s HistoryStore) WorkspaceLive(ctx context.Context, orgID, workspaceID string) (bool, error) {
@@ -344,6 +205,20 @@ func (s HistoryStore) WorkspaceLive(ctx context.Context, orgID, workspaceID stri
 		return err
 	})
 	return live, err
+}
+
+func scanItemEvent(row scanner) (history.ItemEvent, error) {
+	var e history.ItemEvent
+	var at, fields string
+	if err := row.Scan(&e.ID, &at, &e.ActorID, &e.ActorLabel, &e.ActorKind, &e.Client, &e.Command, &e.Action, &fields); err != nil {
+		return e, err
+	}
+	var err error
+	if e.At, err = parseTime(at); err != nil {
+		return e, err
+	}
+	err = json.Unmarshal([]byte(fields), &e.ChangedFields)
+	return e, err
 }
 
 func (s HistoryStore) ItemActivity(ctx context.Context, orgID, kind, itemID string, exclude []string, after *history.ItemPosition, newest bool, limit int) ([]history.ItemEvent, error) {
@@ -365,30 +240,12 @@ func (s HistoryStore) ItemActivity(ctx context.Context, orgID, kind, itemID stri
 	}
 	args = append(args, limit)
 	out := []history.ItemEvent{}
-	err := s.readOrg(ctx, orgID, func(q Querier) error {
-		rows, err := q.QueryContext(ctx, `
+	err := s.readOrg(ctx, orgID, func(q Querier) (err error) {
+		out, err = queryList(ctx, q, scanItemEvent, `
 			SELECT activity_id, created_at, actor_id, actor_label, actor_kind, client, command, action, changed_fields
 			  FROM activity WHERE `+strings.Join(where, ` AND `)+`
 			 ORDER BY created_at `+dir+`, activity_id `+dir+` LIMIT ?`, args...)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var e history.ItemEvent
-			var at, fields string
-			if err := rows.Scan(&e.ID, &at, &e.ActorID, &e.ActorLabel, &e.ActorKind, &e.Client, &e.Command, &e.Action, &fields); err != nil {
-				return err
-			}
-			if e.At, err = parseTime(at); err != nil {
-				return err
-			}
-			if err := json.Unmarshal([]byte(fields), &e.ChangedFields); err != nil {
-				return err
-			}
-			out = append(out, e)
-		}
-		return rows.Err()
+		return err
 	})
 	return out, err
 }

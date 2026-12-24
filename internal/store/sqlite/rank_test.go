@@ -128,24 +128,19 @@ func TestManualSortUsesItsIndex(t *testing.T) {
 	err := m.Read(ctx, pipeline.OrgFile(orgID), func(q Querier) error {
 		f := issues.IssueFilter{Sort: issues.SortManual}
 		where, args := issueWhere(orgID, "p", f)
-		rows, err := q.QueryContext(ctx, `EXPLAIN QUERY PLAN SELECT i.issue_id `+issueFrom+` WHERE `+where+` ORDER BY `+sortKey(f)+` ASC, i.number DESC LIMIT 10`, args...)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		var plan []string
-		for rows.Next() {
+		plan, err := queryRows(ctx, q, func(row scanner) (string, error) {
 			var id, parent, unused int
 			var detail string
-			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
-				return err
-			}
-			plan = append(plan, detail)
+			err := row.Scan(&id, &parent, &unused, &detail)
+			return detail, err
+		}, `EXPLAIN QUERY PLAN SELECT i.issue_id `+issueFrom+` WHERE `+where+` ORDER BY `+sortKey(f)+` ASC, i.number DESC LIMIT 10`, args...)
+		if err != nil {
+			return err
 		}
 		if all := strings.Join(plan, "\n"); !strings.Contains(all, "issue_project_rank") || strings.Contains(all, "TEMP B-TREE") {
 			t.Errorf("plan:\n%s", all)
 		}
-		return rows.Err()
+		return nil
 	})
 	if err != nil {
 		t.Fatal(err)

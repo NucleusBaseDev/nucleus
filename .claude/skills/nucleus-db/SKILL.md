@@ -42,11 +42,16 @@ pages and 100 users per organization, and more later.
   for imports of `database/sql` and the driver.
 - Values are always parameters. Join only constant fragments, such as a column
   list, into SQL text (*not enforced*).
-- After a loop over rows, check `rows.Err()`: without it, a read that stops
-  half-way passes as complete. Lint checks this and the `Close` in new and
-  changed code.
-- **Not built (BEN-91)**: one shared helper that scans, closes and checks. Use
-  it once it exists; until then, copy the loop below.
+- Read more than one row with the helpers in `internal/store/sqlite/rows.go`,
+  not a loop of your own (*not enforced*). They close the rows and check that
+  the read reached the end: without that check, a read that stops half-way
+  passes as complete.
+  - `queryRows` returns a slice, nil when there are no rows. `queryList` is the
+    same but never nil, for a list that goes out as JSON.
+  - `eachRow` calls a function on each row and keeps none: to fill a map, to
+    stop early (return `errStopRows`), or for a result too large to hold.
+  - The function given to them runs no other query: the rows are still open.
+  - A loop they can't express says why in a comment.
 - A new list query is bounded and paginated (*not enforced*): a `LIMIT`, an
   `ORDER BY` that ends in a unique column, and an "after" position instead of
   `OFFSET`.
@@ -54,29 +59,19 @@ pages and 100 users per organization, and more later.
 ## Example to copy
 
 `ChildFolders` in `internal/store/sqlite/kb.go`: a constant column list,
-parameters, a stable order, a limit, and every error returned.
+parameters, a stable order, a limit, and the shared helper with a named scan
+function.
 
 ```go
 func (s KBStore) ChildFolders(ctx context.Context, orgID, folderID, after string, limit int) ([]kb.Folder, error) {
 	var out []kb.Folder
-	_, err := s.readOrg(ctx, orgID, func(q Querier) error {
-		rows, err := q.QueryContext(ctx,
+	_, err := s.readOrg(ctx, orgID, func(q Querier) (err error) {
+		out, err = queryRows(ctx, q, scanFolder,
 			`SELECT `+folderCols+` FROM folder
 			  WHERE org_id = ? AND parent_id = ? AND trash_unit_id IS NULL
 			    AND (? = '' OR (name_fold, folder_id) > (SELECT name_fold, folder_id FROM folder WHERE org_id = ? AND folder_id = ?))
 			  ORDER BY name_fold, folder_id LIMIT ?`, orgID, folderID, after, orgID, after, limit)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			f, err := scanFolder(rows)
-			if err != nil {
-				return err
-			}
-			out = append(out, f)
-		}
-		return rows.Err()
+		return err
 	})
 	return out, err
 }

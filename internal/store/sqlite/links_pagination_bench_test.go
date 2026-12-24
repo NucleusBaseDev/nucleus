@@ -33,19 +33,43 @@ func seedPaginationFixtureAt(tb testing.TB, count, version int) (LinksStore, str
 		tb.Fatal(err)
 	}
 	orgID, issueID := uuid.NewV7().String(), uuid.NewV7().String()
-	db, err := sql.Open("sqlite", dsn(filepath.Join(dir, "orgs", orgID+".db"), Options{}.withDefaults(), false))
+	db := openAtVersion(tb, filepath.Join(dir, "orgs", orgID+".db"), version)
+	seedPaginationRows(tb, db, orgID, issueID, count)
+	if err := db.Close(); err != nil {
+		tb.Fatal(err)
+	}
+	manager, err := Open(ctx, dir, Options{})
 	if err != nil {
 		tb.Fatal(err)
 	}
-	var migrateErr error
-	if version == 0 {
-		migrateErr = migrate(ctx, db, pipeline.FileOrg)
-	} else {
-		migrateErr = migrateTo(ctx, db, pipeline.FileOrg, version)
-	}
-	if err := migrateErr; err != nil {
+	tb.Cleanup(func() { _ = manager.Close() })
+	return NewLinksStore(manager), orgID, issueID
+}
+
+// openAtVersion makes an org file at a schema version, 0 for the newest.
+func openAtVersion(tb testing.TB, path string, version int) *sql.DB {
+	tb.Helper()
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", dsn(path, Options{}.withDefaults(), false))
+	if err != nil {
 		tb.Fatal(err)
 	}
+	if version == 0 {
+		err = migrate(ctx, db, pipeline.FileOrg)
+	} else {
+		err = migrateTo(ctx, db, pipeline.FileOrg, version)
+	}
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return db
+}
+
+// seedPaginationRows links an issue to count pages, the first of them in the
+// trash, and some of the pages back to the issue.
+func seedPaginationRows(tb testing.TB, db *sql.DB, orgID, issueID string, count int) {
+	tb.Helper()
+	ctx := context.Background()
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		tb.Fatal(err)
@@ -64,10 +88,12 @@ func seedPaginationFixtureAt(tb testing.TB, count, version int) (LinksStore, str
 	if err != nil {
 		tb.Fatal(err)
 	}
+	defer page.Close()
 	link, err := tx.PrepareContext(ctx, `INSERT INTO link (org_id, link_id, origin, source_kind, source_id, target_kind, target_id, created_by, created_at) VALUES (?, ?, 'explicit', 'issue', ?, 'page', ?, 'r', ?)`)
 	if err != nil {
 		tb.Fatal(err)
 	}
+	defer link.Close()
 	for i := range count {
 		pageID := fmt.Sprintf("0198c9a0-0000-7000-8000-%012x", i+1)
 		linkID := fmt.Sprintf("0198c9a1-0000-7000-8000-%012x", i+1)
@@ -94,20 +120,9 @@ func seedPaginationFixtureAt(tb testing.TB, count, version int) (LinksStore, str
 	if _, err := tx.ExecContext(ctx, `UPDATE page SET trash_unit_id = 'trashed' WHERE page_id = '0198c9a0-0000-7000-8000-000000000001'`); err != nil {
 		tb.Fatal(err)
 	}
-	_ = page.Close()
-	_ = link.Close()
 	if err := tx.Commit(); err != nil {
 		tb.Fatal(err)
 	}
-	if err := db.Close(); err != nil {
-		tb.Fatal(err)
-	}
-	manager, err := Open(ctx, dir, Options{})
-	if err != nil {
-		tb.Fatal(err)
-	}
-	tb.Cleanup(func() { _ = manager.Close() })
-	return NewLinksStore(manager), orgID, issueID
 }
 
 func TestLinkedPageIndexMigratesVersion8(t *testing.T) {
@@ -260,24 +275,16 @@ func legacyIssuePageGroups(ctx context.Context, s LinksStore, orgID, issueID str
 	query += ` ORDER BY MIN(l.created_at) DESC, ` + pageID + ` DESC LIMIT ?`
 	args = append(args, limit)
 	err = s.read(ctx, orgID, func(q Querier) error {
-		rows, err := q.QueryContext(ctx, base+` ORDER BY MIN(l.created_at) DESC, `+pageID+` DESC`, baseArgs...)
-		if err != nil {
-			return err
-		}
 		hash := sha256.New()
-		for rows.Next() {
+		err := eachRow(ctx, q, func(row scanner) error {
 			var kind, id, block, at, linkID string
 			var content, explicit bool
-			if err := rows.Scan(&kind, &id, &block, &at, &content, &explicit, &linkID); err != nil {
-				_ = rows.Close()
+			if err := row.Scan(&kind, &id, &block, &at, &content, &explicit, &linkID); err != nil {
 				return err
 			}
 			_, _ = fmt.Fprintf(hash, "%q %q %q %q %t %t %q\n", kind, id, block, at, content, explicit, linkID)
-		}
-		err = rows.Err()
-		if closeErr := rows.Close(); err == nil {
-			err = closeErr
-		}
+			return nil
+		}, base+` ORDER BY MIN(l.created_at) DESC, `+pageID+` DESC`, baseArgs...)
 		if err != nil {
 			return err
 		}
@@ -416,17 +423,7 @@ func BenchmarkLinkedPageMultiLinkWrites(b *testing.B) {
 				if err != nil {
 					b.Fatal(err)
 				}
-				stmt, err := tx.PrepareContext(ctx, `INSERT INTO link (org_id,link_id,origin,source_kind,source_id,source_block_id,target_kind,target_id,created_by,created_at) VALUES (?,?,'content','issue',?,?,'page','0198c9a0-0000-7000-8000-000000000002','r',?)`)
-				if err != nil {
-					b.Fatal(err)
-				}
-				for i := range count {
-					id := fmt.Sprintf("bench-%08d", i)
-					if _, err := stmt.ExecContext(ctx, orgID, id, issueID, id, paginationBenchTime); err != nil {
-						b.Fatal(err)
-					}
-				}
-				_ = stmt.Close()
+				insertMultiLinks(b, tx, orgID, issueID, count)
 				if _, err := tx.ExecContext(ctx, `DELETE FROM link WHERE link_id LIKE 'bench-%'`); err != nil {
 					b.Fatal(err)
 				}
@@ -435,5 +432,20 @@ func BenchmarkLinkedPageMultiLinkWrites(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+func insertMultiLinks(b *testing.B, tx *sql.Tx, orgID, issueID string, count int) {
+	ctx := context.Background()
+	stmt, err := tx.PrepareContext(ctx, `INSERT INTO link (org_id,link_id,origin,source_kind,source_id,source_block_id,target_kind,target_id,created_by,created_at) VALUES (?,?,'content','issue',?,?,'page','0198c9a0-0000-7000-8000-000000000002','r',?)`)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer stmt.Close()
+	for i := range count {
+		id := fmt.Sprintf("bench-%08d", i)
+		if _, err := stmt.ExecContext(ctx, orgID, id, issueID, id, paginationBenchTime); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

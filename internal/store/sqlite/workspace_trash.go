@@ -36,26 +36,20 @@ const workspaceTrashQuery = `
 	 WHERE u.org_id = ?1 AND (?3 = '' OR r.unit = ?3)
 	 ORDER BY u.created_at DESC, u.rowid DESC`
 
+func scanTrashedItem(row scanner) (history.TrashedItem, error) {
+	var t history.TrashedItem
+	var at string
+	if err := row.Scan(&t.UnitID, &t.ItemKind, &t.ItemID, &t.Name, &t.Location, &t.ParentTrashed,
+		&t.TrashedBy, &t.ActorLabel, &at); err != nil {
+		return t, err
+	}
+	var err error
+	t.TrashedAt, err = parseTime(at)
+	return t, err
+}
+
 func workspaceTrash(ctx context.Context, q Querier, orgID, wsID, unitID string) ([]history.TrashedItem, error) {
-	rows, err := q.QueryContext(ctx, workspaceTrashQuery, orgID, wsID, unitID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []history.TrashedItem
-	for rows.Next() {
-		var t history.TrashedItem
-		var at string
-		if err := rows.Scan(&t.UnitID, &t.ItemKind, &t.ItemID, &t.Name, &t.Location, &t.ParentTrashed,
-			&t.TrashedBy, &t.ActorLabel, &at); err != nil {
-			return nil, err
-		}
-		if t.TrashedAt, err = parseTime(at); err != nil {
-			return nil, err
-		}
-		out = append(out, t)
-	}
-	return out, rows.Err()
+	return queryRows(ctx, q, scanTrashedItem, workspaceTrashQuery, orgID, wsID, unitID)
 }
 
 func (s HistoryStore) WorkspaceTrash(ctx context.Context, orgID, wsID, unitID string) ([]history.TrashedItem, error) {
@@ -79,24 +73,15 @@ func (p historySQL) WorkspaceTrashUnit(ctx context.Context, wsID, unitID string)
 // RestoreUnit reports all restored members to the pipeline for revisions,
 // activity and cache invalidation. A name conflict rolls the whole unit back.
 func (p historySQL) RestoreUnit(ctx context.Context, unitID string) ([]pipeline.ItemRef, error) {
-	rows, err := p.q.QueryContext(ctx, `
+	items, err := queryRows(ctx, p.q, func(row scanner) (pipeline.ItemRef, error) {
+		var it pipeline.ItemRef
+		err := row.Scan(&it.Kind, &it.ID)
+		return it, err
+	}, `
 		SELECT 'folder', folder_id FROM folder WHERE org_id = ?1 AND trash_unit_id = ?2
 		UNION ALL SELECT 'page', page_id FROM page WHERE org_id = ?1 AND trash_unit_id = ?2
 		UNION ALL SELECT 'issue', issue_id FROM issue WHERE org_id = ?1 AND trash_unit_id = ?2`, p.orgID, unitID)
 	if err != nil {
-		return nil, err
-	}
-	var items []pipeline.ItemRef
-	for rows.Next() {
-		var item pipeline.ItemRef
-		if err := rows.Scan(&item.Kind, &item.ID); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	return items, constraintErr(p.ClearTrashUnit(ctx, unitID))

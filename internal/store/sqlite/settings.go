@@ -54,21 +54,17 @@ func (s SettingsStore) UserTimeZone(ctx context.Context, user string) (string, e
 }
 
 func (p settingsWriter) UserFlags(ctx context.Context, user string, keys [3]string) (map[string]bool, error) {
-	rows, err := p.q.QueryContext(ctx, `SELECT key,value FROM user_settings WHERE user_id=? AND key IN (?,?,?)`, user, keys[0], keys[1], keys[2])
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	flags := make(map[string]bool)
-	for rows.Next() {
+	err := eachRow(ctx, p.q, func(row scanner) error {
 		var key string
 		var value bool
-		if err := rows.Scan(&key, &value); err != nil {
-			return nil, err
+		if err := row.Scan(&key, &value); err != nil {
+			return err
 		}
 		flags[key] = value
-	}
-	return flags, rows.Err()
+		return nil
+	}, `SELECT key,value FROM user_settings WHERE user_id=? AND key IN (?,?,?)`, user, keys[0], keys[1], keys[2])
+	return flags, err
 }
 
 func (s SettingsStore) UserFlags(ctx context.Context, user string, keys [3]string) (map[string]bool, error) {
@@ -83,35 +79,23 @@ func (s SettingsStore) UserFlags(ctx context.Context, user string, keys [3]strin
 
 // ---- cascade rows -----------------------------------------------------------
 
-func scanSettingRows(rows *sql.Rows, level settings.Level) ([]settings.Row, error) {
-	defer rows.Close()
-	var out []settings.Row
-	for rows.Next() {
-		var (
-			r       settings.Row
-			value   string
-			lvl     string
-			updated string
-		)
-		if err := rows.Scan(&lvl, &r.ScopeID, &r.Key, &value, &r.Locked, &r.UpdatedBy, &updated); err != nil {
-			return nil, err
-		}
-		r.Level, r.Value = settings.Level(lvl), json.RawMessage(value)
-		if level != "" {
-			r.Level = level
-		}
-		r.UpdatedAt, _ = parseTime(updated)
-		out = append(out, r)
+func scanSettingRow(row scanner) (settings.Row, error) {
+	var (
+		r       settings.Row
+		value   string
+		lvl     string
+		updated string
+	)
+	if err := row.Scan(&lvl, &r.ScopeID, &r.Key, &value, &r.Locked, &r.UpdatedBy, &updated); err != nil {
+		return r, err
 	}
-	return out, rows.Err()
+	r.Level, r.Value = settings.Level(lvl), json.RawMessage(value)
+	r.UpdatedAt, _ = parseTime(updated)
+	return r, nil
 }
 
 func instanceSettingRows(ctx context.Context, q Querier) ([]settings.Row, error) {
-	rows, err := q.QueryContext(ctx, `SELECT 'instance', '', key, value, locked, updated_by, updated_at FROM setting`)
-	if err != nil {
-		return nil, err
-	}
-	return scanSettingRows(rows, settings.LevelInstance)
+	return queryRows(ctx, q, scanSettingRow, `SELECT 'instance', '', key, value, locked, updated_by, updated_at FROM setting`)
 }
 
 // readInstanceSettings reads the instance rows through their own read
@@ -151,14 +135,10 @@ func orgChain(ctx context.Context, q Querier, at settings.Scope) ([]settings.Row
 			return nil, at, false, err
 		}
 	}
-	rows, err := q.QueryContext(ctx, `
+	out, err := queryRows(ctx, q, scanSettingRow, `
 		SELECT level, scope_id, key, value, locked, updated_by, updated_at FROM setting
 		 WHERE org_id = ? AND ((level = 'org' AND scope_id = ?) OR (level = 'workspace' AND scope_id = ?) OR (level = 'project' AND scope_id = ?))`,
 		at.OrgID, at.OrgID, at.WorkspaceID, at.ProjectID)
-	if err != nil {
-		return nil, at, false, err
-	}
-	out, err := scanSettingRows(rows, "")
 	return out, at, err == nil, err
 }
 
@@ -183,32 +163,15 @@ func applyKB(ctx context.Context, q Querier, m *Manager, orgID string) error {
 
 func applyKBWith(ctx context.Context, q Querier, orgID string, inst []settings.Row) error {
 	def, _ := settings.Lookup(settings.KeyKBEnabled)
-	rows, err := q.QueryContext(ctx, `SELECT workspace_id FROM workspace WHERE org_id = ?`, orgID)
+	ids, err := queryRows(ctx, q, scanText, `SELECT workspace_id FROM workspace WHERE org_id = ?`, orgID)
 	if err != nil {
 		return err
 	}
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return err
-		}
-		ids = append(ids, id)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
 	for _, id := range ids {
-		r, err := q.QueryContext(ctx, `
+		own, err := queryRows(ctx, q, scanSettingRow, `
 			SELECT level, scope_id, key, value, locked, updated_by, updated_at FROM setting
 			 WHERE org_id = ? AND key = ? AND ((level = 'org' AND scope_id = ?) OR (level = 'workspace' AND scope_id = ?))`,
 			orgID, settings.KeyKBEnabled, orgID, id)
-		if err != nil {
-			return err
-		}
-		own, err := scanSettingRows(r, "")
 		if err != nil {
 			return err
 		}

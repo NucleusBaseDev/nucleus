@@ -4,31 +4,19 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
-	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
-// Accounts and grants in instance.db (AD-3, AD-4), and the org-file lookup
-// access uses to resolve a target's containers.
+// Grants in instance.db (AD-4), and the org-file lookup access uses to
+// resolve a target's containers.
 
 var _ org.GrantPort = orgInstanceSQL{}
 
-func (p orgInstanceSQL) InsertUser(ctx context.Context, u org.User, fold, createdBy string, at time.Time) error {
-	_, err := p.q.ExecContext(ctx,
-		`INSERT INTO users (user_id, username, username_fold, password_hash, is_root, created_at, created_by) VALUES (?, ?, ?, ?, 0, ?, ?)`,
-		u.ID, u.Username, fold, u.PasswordHash, fmtTime(at), createdBy)
-	if err != nil && strings.Contains(err.Error(), "users.username_fold") {
-		return org.UsernameTaken()
-	}
-	return err
-}
-
 const grantCols = `g.user_id, u.username, g.org_id, g.resource_kind, g.resource_id, g.role, g.granted_by, g.created_at`
 
-func scanGrant(sc interface{ Scan(...any) error }) (org.GrantRow, error) {
+func scanGrant(sc scanner) (org.GrantRow, error) {
 	var g org.GrantRow
 	var at string
 	if err := sc.Scan(&g.UserID, &g.Username, &g.OrgID, &g.Kind, &g.ID, &g.Role, &g.GrantedBy, &at); err != nil {
@@ -81,70 +69,28 @@ func (p orgInstanceSQL) ResourceExists(ctx context.Context, orgID, kind, id stri
 
 // ---- read side --------------------------------------------------------------
 
-func (s OrgStore) UserByID(ctx context.Context, id string) (org.User, bool, error) {
-	var u org.User
-	var found bool
-	err := s.m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {
-		var err error
-		u, found, err = scanUser(q.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE user_id = ?`, id))
-		return err
-	})
-	return u, found, err
-}
-
-func (s OrgStore) Users(ctx context.Context) ([]org.UserRow, error) {
-	var out []org.UserRow
-	err := s.m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {
-		rows, err := q.QueryContext(ctx, `
-			SELECT u.user_id, u.username, u.is_root, u.deactivated_at IS NOT NULL, u.can_create_org, u.created_at, COALESCE(u.created_by, ''),
-			       EXISTS (SELECT 1 FROM grants g JOIN org_registry r ON r.org_id = g.org_id AND r.status = 'active'
-			                WHERE g.user_id = u.user_id)
-			  FROM users u ORDER BY u.is_root DESC, u.created_at, u.user_id`)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var u org.UserRow
-			var at string
-			if err := rows.Scan(&u.ID, &u.Username, &u.Root, &u.Deactivated, &u.CreatesOrgs, &at, &u.CreatedBy, &u.HasRole); err != nil {
-				return err
-			}
-			if u.CreatedAt, err = parseTime(at); err != nil {
-				return err
-			}
-			out = append(out, u)
-		}
-		return rows.Err()
-	})
-	return out, err
-}
-
 // userGrants reads a user's grants in active organizations.
 func userGrants(ctx context.Context, q Querier, userID string) ([]org.Grant, error) {
-	rows, err := q.QueryContext(ctx, `
+	var out []org.Grant
+	err := eachRow(ctx, q, func(row scanner) error {
+		var g org.Grant
+		var role string
+		if err := row.Scan(&g.OrgID, &g.Kind, &g.ID, &role); err != nil {
+			return err
+		}
+		if r, ok := org.ParseRole(role); ok {
+			g.Role = r
+			out = append(out, g)
+		}
+		return nil
+	}, `
 		SELECT g.org_id, g.resource_kind, g.resource_id, g.role
 		  FROM grants g JOIN org_registry r ON r.org_id = g.org_id AND r.status = 'active'
 		 WHERE g.user_id = ?`, userID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []org.Grant
-	for rows.Next() {
-		var g org.Grant
-		var role string
-		if err := rows.Scan(&g.OrgID, &g.Kind, &g.ID, &role); err != nil {
-			return nil, err
-		}
-		r, ok := org.ParseRole(role)
-		if !ok {
-			continue
-		}
-		g.Role = r
-		out = append(out, g)
-	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func (s OrgStore) Grants(ctx context.Context, userID string) ([]org.Grant, error) {
@@ -159,28 +105,17 @@ func (s OrgStore) Grants(ctx context.Context, userID string) ([]org.Grant, error
 
 func (s OrgStore) OrgGrants(ctx context.Context, orgID string) ([]org.GrantRow, error) {
 	var out []org.GrantRow
-	err := s.m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {
-		rows, err := q.QueryContext(ctx, `SELECT `+grantCols+`
+	err := s.m.Read(ctx, pipeline.InstanceFile(), func(q Querier) (err error) {
+		out, err = queryRows(ctx, q, scanGrant, `SELECT `+grantCols+`
 			  FROM grants g JOIN users u ON u.user_id = g.user_id
 			 WHERE g.org_id = ? AND u.is_root = 0 AND u.deactivated_at IS NULL
 			 ORDER BY g.created_at, g.user_id`, orgID)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			g, err := scanGrant(rows)
-			if err != nil {
-				return err
-			}
-			out = append(out, g)
-		}
-		return rows.Err()
+		return err
 	})
 	return out, err
 }
 
-func (s OrgStore) Ancestry() org.Ancestry { return ancestry{s.m} }
+func (s OrgStore) Ancestry() org.Ancestry { return ancestry(s) }
 
 // ---- ancestry ---------------------------------------------------------------
 

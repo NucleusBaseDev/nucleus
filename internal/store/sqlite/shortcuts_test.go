@@ -13,7 +13,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/settings"
 )
 
-// BEN-52: on by default, saved per user, refused to agents and anonymous
+// Single-key shortcuts: on by default, saved per user, refused to agents and anonymous
 // readers, and kept across restarts.
 func TestSingleKeyShortcutsDefaultIsolationAndPersistence(t *testing.T) {
 	ctx := context.Background()

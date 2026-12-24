@@ -59,6 +59,15 @@ func TestCreateFileNeedsAnUpload(t *testing.T) {
 	}
 }
 
+// cleanup runs the file cleanup at a time, with a day's grace, and checks how
+// many rows and blobs went.
+func (e *backupEnv) cleanup(what string, at time.Time, want int64) {
+	e.t.Helper()
+	if n, err := e.m.CleanupFiles(context.Background(), at, 24*time.Hour); err != nil || n != want {
+		e.t.Fatalf("%s = %d, %v; want %d", what, n, err, want)
+	}
+}
+
 func TestFileReferencesAndCleanup(t *testing.T) {
 	e := newBackupEnv(t)
 	o := e.createOrg("Acme")
@@ -115,9 +124,7 @@ func TestFileReferencesAndCleanup(t *testing.T) {
 	now := time.Now()
 	// The first run marks shared (referenced nowhere) unreferenced and
 	// sweeps the old strays; nothing referenced goes.
-	if n, err := e.m.CleanupFiles(ctx, now, 24*time.Hour); err != nil || n != 2 {
-		t.Fatalf("first cleanup = %d, %v; want the 2 strays", n, err)
-	}
+	e.cleanup("first cleanup (the 2 strays)", now, 2)
 	for _, p := range []string{stray, tmp} {
 		if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("%s not swept", p)
@@ -125,12 +132,8 @@ func TestFileReferencesAndCleanup(t *testing.T) {
 	}
 	// Within the grace nothing more goes; past it the shared row goes but
 	// its blob stays (kept names it).
-	if n, err := e.m.CleanupFiles(ctx, now.Add(time.Hour), 24*time.Hour); err != nil || n != 0 {
-		t.Fatalf("cleanup within grace = %d, %v", n, err)
-	}
-	if n, err := e.m.CleanupFiles(ctx, now.Add(25*time.Hour), 24*time.Hour); err != nil || n != 1 {
-		t.Fatalf("cleanup past grace = %d, %v; want the shared row only", n, err)
-	}
+	e.cleanup("cleanup within grace", now.Add(time.Hour), 0)
+	e.cleanup("cleanup past grace (the shared row only)", now.Add(25*time.Hour), 1)
 	if _, found, _ := s.File(ctx, o.id, shared.ID); found {
 		t.Fatal("unreferenced row kept past grace")
 	}
@@ -142,9 +145,7 @@ func TestFileReferencesAndCleanup(t *testing.T) {
 
 	// Trashing the comment's issue keeps it: trashed content can come back.
 	e.must(history.CmdTrashItem, map[string]any{"orgId": o.id, "itemKind": "issue", "itemId": issue})
-	if n, err := e.m.CleanupFiles(ctx, now.Add(50*time.Hour), 24*time.Hour); err != nil || n != 0 {
-		t.Fatalf("cleanup with a trashed referrer = %d, %v", n, err)
-	}
+	e.cleanup("cleanup with a trashed referrer", now.Add(50*time.Hour), 0)
 
 	// Once nothing refers to the orphan for a day, its row and blob go.
 	if _, err := e.m.eachOrgWrite(ctx, func(q Querier, orgID string) (int64, error) {
@@ -153,19 +154,13 @@ func TestFileReferencesAndCleanup(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := e.m.CleanupFiles(ctx, now.Add(51*time.Hour), 24*time.Hour); err != nil || n != 0 {
-		t.Fatalf("marking cleanup = %d, %v", n, err)
-	}
-	if n, err := e.m.CleanupFiles(ctx, now.Add(76*time.Hour), 24*time.Hour); err != nil || n != 2 {
-		t.Fatalf("orphan cleanup = %d, %v; want its row and blob", n, err)
-	}
+	e.cleanup("marking cleanup", now.Add(51*time.Hour), 0)
+	e.cleanup("orphan cleanup (its row and blob)", now.Add(76*time.Hour), 2)
 	if _, err := os.Stat(filepath.Join(dir, orphanSHA)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("orphan blob kept")
 	}
 	// Idempotent.
-	if n, err := e.m.CleanupFiles(ctx, now.Add(76*time.Hour), 24*time.Hour); err != nil || n != 0 {
-		t.Fatalf("repeat cleanup = %d, %v", n, err)
-	}
+	e.cleanup("repeat cleanup", now.Add(76*time.Hour), 0)
 }
 
 func TestBackupFailsOnAMissingBlob(t *testing.T) {

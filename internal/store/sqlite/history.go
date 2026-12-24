@@ -29,7 +29,7 @@ var _ history.Port = historySQL{}
 
 const versionCols = `version_id, item_kind, item_id, number, kind, author_id, author_label, client, revision, content_revision, created_at`
 
-func scanVersion(sc interface{ Scan(...any) error }, extra ...any) (history.Version, error) {
+func scanVersion(sc scanner, extra ...any) (history.Version, error) {
 	var v history.Version
 	var created string
 	dest := append([]any{&v.ID, &v.ItemKind, &v.ItemID, &v.Number, &v.Kind, &v.AuthorID, &v.AuthorLabel, &v.Client,
@@ -153,26 +153,15 @@ func (s HistoryStore) ItemLive(ctx context.Context, orgID, kind, id string) (boo
 
 func (s HistoryStore) Versions(ctx context.Context, orgID, kind, id string, before int64, limit int) ([]history.Version, error) {
 	var out []history.Version
-	err := s.readOrg(ctx, orgID, func(q Querier) error {
+	err := s.readOrg(ctx, orgID, func(q Querier) (err error) {
 		cond, args := ``, []any{orgID, kind, id}
 		if before > 0 {
 			cond, args = ` AND number < ?`, append(args, before)
 		}
-		rows, err := q.QueryContext(ctx,
+		out, err = queryRows(ctx, q, func(row scanner) (history.Version, error) { return scanVersion(row) },
 			`SELECT `+versionCols+` FROM version WHERE org_id = ? AND item_kind = ? AND item_id = ?`+cond+
 				` ORDER BY number DESC LIMIT ?`, append(args, limit)...)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			v, err := scanVersion(rows)
-			if err != nil {
-				return err
-			}
-			out = append(out, v)
-		}
-		return rows.Err()
+		return err
 	})
 	return out, err
 }
@@ -197,20 +186,9 @@ func (s HistoryStore) Version(ctx context.Context, orgID, kind, id, versionID st
 // files still hold versions and results).
 func (m *Manager) orgIDs(ctx context.Context) ([]string, error) {
 	var ids []string
-	err := m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {
-		rows, err := q.QueryContext(ctx, `SELECT org_id FROM org_registry ORDER BY org_id`)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id string
-			if err := rows.Scan(&id); err != nil {
-				return err
-			}
-			ids = append(ids, id)
-		}
-		return rows.Err()
+	err := m.Read(ctx, pipeline.InstanceFile(), func(q Querier) (err error) {
+		ids, err = queryRows(ctx, q, scanText, `SELECT org_id FROM org_registry ORDER BY org_id`)
+		return err
 	})
 	return ids, err
 }

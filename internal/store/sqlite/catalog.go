@@ -8,7 +8,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 )
 
-// A project's catalog (BEN-24, BEN-38): statuses, issue types and labels.
+// A project's catalog: statuses, issue types and labels.
 
 // catalogTable maps a catalog kind to its table and id column.
 func catalogTable(kind string) (table, idCol string) {
@@ -23,23 +23,16 @@ func catalogTable(kind string) (table, idCol string) {
 	panic(fmt.Sprintf("sqlite: unknown catalog kind %q", kind))
 }
 
+func scanLabel(row scanner) (issues.Label, error) {
+	var l issues.Label
+	err := row.Scan(&l.ID, &l.ProjectID, &l.Name, &l.Color)
+	return l, err
+}
+
 func readLabels(ctx context.Context, q Querier, orgID, projectID string) ([]issues.Label, error) {
-	rows, err := q.QueryContext(ctx,
+	return queryList(ctx, q, scanLabel,
 		`SELECT label_id, project_id, name, color FROM label
 		  WHERE org_id = ? AND project_id = ? ORDER BY name COLLATE NOCASE, label_id`, orgID, projectID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []issues.Label{}
-	for rows.Next() {
-		var l issues.Label
-		if err := rows.Scan(&l.ID, &l.ProjectID, &l.Name, &l.Color); err != nil {
-			return nil, err
-		}
-		out = append(out, l)
-	}
-	return out, rows.Err()
 }
 
 func (p issuesSQL) Labels(ctx context.Context, projectID string) ([]issues.Label, error) {
@@ -122,4 +115,52 @@ func (p issuesSQL) DeleteCatalog(ctx context.Context, kind, id string) error {
 	}
 	_, err := p.q.ExecContext(ctx, `DELETE FROM `+table+` WHERE org_id = ? AND `+col+` = ?`, p.orgID, id)
 	return err
+}
+
+func scanStatus(row scanner) (issues.Status, error) {
+	var s issues.Status
+	err := row.Scan(&s.ID, &s.ProjectID, &s.Name, &s.Category, &s.Rank)
+	return s, err
+}
+
+func readStatuses(ctx context.Context, q Querier, orgID, projectID string) ([]issues.Status, error) {
+	return queryList(ctx, q, scanStatus,
+		`SELECT status_id, project_id, name, category, rank FROM status
+		  WHERE org_id = ? AND project_id = ? ORDER BY rank, status_id`, orgID, projectID)
+}
+
+func scanType(row scanner) (issues.IssueType, error) {
+	var t issues.IssueType
+	err := row.Scan(&t.ID, &t.ProjectID, &t.Name, &t.Rank)
+	return t, err
+}
+
+func readTypes(ctx context.Context, q Querier, orgID, projectID string) ([]issues.IssueType, error) {
+	return queryList(ctx, q, scanType,
+		`SELECT type_id, project_id, name, rank FROM issue_type
+		  WHERE org_id = ? AND project_id = ? ORDER BY rank, type_id`, orgID, projectID)
+}
+
+func (p issuesSQL) Statuses(ctx context.Context, projectID string) ([]issues.Status, error) {
+	return readStatuses(ctx, p.q, p.orgID, projectID)
+}
+
+func (p issuesSQL) Types(ctx context.Context, projectID string) ([]issues.IssueType, error) {
+	return readTypes(ctx, p.q, p.orgID, projectID)
+}
+
+func (s IssuesStore) Statuses(ctx context.Context, orgID, projectID string) (out []issues.Status, err error) {
+	err = s.read(ctx, orgID, func(q Querier) error {
+		out, err = readStatuses(ctx, q, orgID, projectID)
+		return err
+	})
+	return out, err
+}
+
+func (s IssuesStore) Types(ctx context.Context, orgID, projectID string) (out []issues.IssueType, err error) {
+	err = s.read(ctx, orgID, func(q Querier) error {
+		out, err = readTypes(ctx, q, orgID, projectID)
+		return err
+	})
+	return out, err
 }
