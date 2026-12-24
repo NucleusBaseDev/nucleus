@@ -116,7 +116,7 @@ func TestFeatureImporters(t *testing.T) {
 				if f[1] != feature {
 					found[feature] = append(found[feature], f[1])
 				}
-			} else if !slices.Contains([]string{"router.tsx", "App.tsx", "main.tsx"}, from) {
+			} else if !slices.Contains([]string{"router.tsx", "App.tsx", "main.tsx", "sheets.ts"}, from) {
 				t.Errorf("web/src/%s imports %s: it can't stay in narrowFeatures", from, feature)
 			}
 		}

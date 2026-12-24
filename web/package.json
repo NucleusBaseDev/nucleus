@@ -9,7 +9,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
     "lint": "oxlint --deny-warnings && stylelint \"src/**/*.css\"",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "storybook": "storybook dev --port 6006 --disable-telemetry --no-version-updates",
+    "build-storybook": "storybook build --output-dir storybook-static --disable-telemetry"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.2",
@@ -34,6 +36,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
+    "@storybook/react-vite": "11.1.0",
     "@testing-library/react": "16.3.3",
     "@types/node": "26.6.6",
     "@types/react": "19.3.3",
@@ -42,6 +45,7 @@
     "@vitest/coverage-v8": "5.1.2",
     "jsdom": "31.0.1",
     "oxlint": "1.95.0",
+    "storybook": "11.1.0",
     "stylelint": "18.1.0",
     "typescript": "7.0.2",
     "vite": "8.4.0",

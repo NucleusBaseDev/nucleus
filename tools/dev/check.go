@@ -176,6 +176,7 @@ func gateTasks(goos string, out io.Writer) map[string][]task {
 			{label: "dev private-details", run: privateDetails, area: "docs"},
 			command("web", "npx", "oxlint", "--deny-warnings", "--format=unix").problems("oxlint").in("web"),
 			command("web", "npx", "stylelint", "--formatter=unix", "src/**/*.css").problems("stylelint").in("web"),
+			command("web", "node", "scripts/check-stories.ts").problems("stories").in("web"),
 			command("web", "npx", "tsc", "--noEmit", "--pretty", "false", "-p", "tsconfig.app.json").problems("typecheck").in("web"),
 			command("web", "npx", "tsc", "--noEmit", "--pretty", "false", "-p", "tsconfig.node.json").problems("typecheck").in("web"),
 		},
@@ -191,6 +192,7 @@ func gateTasks(goos string, out io.Writer) map[string][]task {
 		},
 		"build": {
 			deps,
+			command("web", "npm", "run", "build-storybook"),
 			{label: "build " + bin, run: func(root string, w io.Writer) error {
 				return buildApp(root, bin, compileApp(bin), w, out, false)
 			}},

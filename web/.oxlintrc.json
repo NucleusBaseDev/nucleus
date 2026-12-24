@@ -20,6 +20,10 @@
     {
       "files": ["src/data/**"],
       "rules": { "no-restricted-globals": "off", "no-restricted-properties": "off" }
+    },
+    {
+      "files": [".storybook/**"],
+      "rules": { "no-restricted-properties": "off", "react/only-export-components": "off" }
     }
   ]
 }

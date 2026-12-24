@@ -34,7 +34,8 @@ skill is about the code.
   import, type import, re-export, `import()`, CSS `@import` and `composes`, and
   names the file, line and import that breaks a rule. It refuses
   `import.meta.glob`. Test files are left out, and so
-  are `main.tsx`, `App.tsx` and `router.tsx`, which put the app together.
+  are `main.tsx`, `App.tsx`, `router.tsx` and `sheets.ts`, which put the app
+  together.
 - When it fails: move the shared piece to `ui` or `data`, or pass it in from
   outside (`Shell` takes the palette as a prop). If it belongs to the other
   feature, export it from that feature's `index.ts` and import the folder
@@ -78,8 +79,9 @@ skill is about the code.
   (`ItemMeta.module.css`). Existing files move over with their component's
   refactor (*not enforced*; none has moved yet).
 - A feature's style sheet is its own. A global rule that several features use
-  goes in `ui/shared.css`. `main.tsx` lists the global sheets in cascade order:
-  add a new one there, and take one out when it becomes a CSS Module.
+  goes in `ui/shared.css`. `web/src/sheets.ts` lists the global sheets in
+  cascade order, for the app and Storybook: add a new one there, and take one
+  out when it becomes a CSS Module.
 - `ui/tokens.css` stays global and is the only place for raw colours, spacing
   and type sizes. Stylelint enforces the colours; spacing and type sizes are
   *not enforced*.
@@ -88,11 +90,27 @@ skill is about the code.
 
 ## Storybook
 
-- **Not built (FEN-212)**: every component in `ui` has a story showing its
-  states in light and dark, and a change to its look or props changes the
-  story too. Feature components get one when they are reused or have states
-  that are hard to reach. Until FEN-212 ships, there is nowhere to put a
-  story: don't add Storybook as part of other work.
+- `cd web && npm run storybook` shows every component in `ui` with its states,
+  in light and dark. Look there before you build a new one.
+- A commit that changes a component's look or props updates its story (*not
+  enforced*; the review checks it).
+- Every component in `ui` has a story in the file beside it (`Confirm.tsx`,
+  `Confirm.stories.tsx`), one per state. Enforced by lint:
+  `web/scripts/check-stories.ts` names the component without one. `NO_STORY`
+  there lists the few that draw nothing, each with its reason; an entry that is
+  no longer needed fails too.
+- Every story must open in light and dark without an error, and without a real
+  server. Enforced by `web/src/stories.test.tsx` in the unit tests. A story
+  with a `play` function is played too: use one for a state that only a click
+  reaches.
+- `signedIn()` and `withRouter` in `web/.storybook/decorators.tsx` give a
+  story a user, their preferences and a router. `web/.storybook/server.ts`
+  answers its requests: add the answer there when a component needs a new one.
+  Don't change the component for its story.
+- A story is shared code when its component is: in `ui` it imports no feature.
+- A feature component gets a story when it is reused or has states that are
+  hard to reach (*not enforced*).
+- No add-ons without the owner's agreement.
 
 ## Router questions
 

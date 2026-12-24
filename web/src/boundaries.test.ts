@@ -11,7 +11,7 @@ import { expect, it } from 'vitest'
 // Every way to name a module counts: import, import type, import('…') in code
 // and in types, export … from, and @import and composes … from in a style
 // sheet. import.meta.glob can reach any folder, so it is refused. The files directly
-// in src (main.tsx, App.tsx, router.tsx) put the app together, so they may
+// in src (main.tsx, App.tsx, router.tsx, sheets.ts) put the app together, so they may
 // import any file. Test files are left out: they render features to test shared
 // code, and vi.mock needs the path of the file it replaces.
 
@@ -113,6 +113,11 @@ it.each([
 ])('names %s of a feature from shared code', (_, code) => {
   for (const folder of ['ui', 'data', 'editor'])
     expect(check(`${folder}/X.tsx`, `\n${code}\n`)).toEqual([`${folder}/X.tsx:2 imports ../features/kb/A: ${folder} is shared code and imports no feature`])
+})
+
+it('checks the stories of shared code too', () => {
+  expect(sources['ui/Confirm.stories.tsx']).toContain("from './Confirm'")
+  expect(check('ui/X.stories.tsx', "import { A } from '../features/kb'")).toHaveLength(1)
 })
 
 it('refuses even the index of a feature in shared code, and in folders it does not know', () => {

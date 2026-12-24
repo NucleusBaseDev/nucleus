@@ -1,0 +1,37 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { fn } from 'storybook/test'
+import { PickerMenu } from './PickerMenu'
+import { PriorityIcon } from './PriorityIcon'
+
+const meta = {
+  component: PickerMenu,
+  args: {
+    label: 'Priority',
+    testId: 'priority-menu',
+    current: 'medium',
+    options: [
+      { value: 'high', name: 'High', icon: <PriorityIcon priority="high" label={null} /> },
+      { value: 'medium', name: 'Medium', icon: <PriorityIcon priority="medium" label={null} /> },
+      { value: 'low', name: 'Low', icon: <PriorityIcon priority="low" label={null} /> },
+    ],
+    onChoose: fn(),
+    triggerProps: { className: 'btn-ghost' },
+    children: 'Priority: Medium',
+  },
+} satisfies Meta<typeof PickerMenu>
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const Closed: Story = {}
+
+export const Open: Story = { args: { open: true } }
+
+export const WithoutIcons: Story = {
+  args: {
+    open: true,
+    label: 'Type',
+    current: 'bug',
+    options: [{ value: 'task', name: 'Task' }, { value: 'bug', name: 'Bug' }],
+    children: 'Type: Bug',
+  },
+}

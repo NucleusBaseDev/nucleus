@@ -62,6 +62,12 @@ jobs:
       - name: Build
         run: make build
 
+      # After the app's build, and in a folder of its own: the binary never
+      # holds it. Skipped only when nothing in web/ can have changed.
+      - name: Storybook
+        if: ${{ needs.changes.outputs.scope != 'docs' && needs.changes.outputs.scope != 'devtool' }}
+        run: make storybook
+
   race:
     name: race detector
     needs: changes

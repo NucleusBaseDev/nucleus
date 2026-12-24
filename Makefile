@@ -17,7 +17,7 @@ BIN     := bin/nucleus
 export CGO_ENABLED := 0
 export GOTOOLCHAIN := auto
 
-.PHONY: all web build test coverage race vuln lint e2e
+.PHONY: all web build test coverage race vuln lint storybook e2e
 
 all: build
 
@@ -61,7 +61,13 @@ lint: web/node_modules/.package-lock.json
 	$(GO) run ./tools/dev private-details
 	cd web && npx oxlint --deny-warnings
 	cd web && npx stylelint "src/**/*.css"
+	cd web && node scripts/check-stories.ts
 	cd web && $(NPM) run typecheck
+
+# Storybook as static files, in web/storybook-static: never in the binary.
+# `make test` opens the stories; this shows that Storybook can build them.
+storybook: web/node_modules/.package-lock.json
+	cd web && $(NPM) run build-storybook
 
 # Playwright (desktop, phone-touch, firefox, webkit) against the binary from
 # `make build`. dev quarantine then decides from the JSON report: a test that

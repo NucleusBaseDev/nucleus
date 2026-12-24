@@ -61,6 +61,10 @@ hot reload, see [Front-end development](README.md#front-end-development).
   automatically yet says so.
 - UI work follows [`DESIGN.md`](DESIGN.md) and
   [`UX-CONTRACT.md`](UX-CONTRACT.md).
+- Before you build a UI component, look for one in
+  [Storybook](README.md#storybook). A commit that changes a component's look or
+  props updates its story. A new component in `web/src/ui` needs one:
+  `make lint` fails without it.
 - Never add a server name, domain, key, personal path or other private detail.
   `make lint` fails on personal home paths; in examples, use
   `nucleus.example.com` and `/home/me`.
