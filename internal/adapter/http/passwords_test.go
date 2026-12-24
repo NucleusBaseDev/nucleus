@@ -66,9 +66,8 @@ func TestChangePasswordOverHTTP(t *testing.T) {
 		}
 	}
 
-	// Wrong current passwords lock the account's sign-in like failed
-	// sign-ins do: each attempt from a new address, so only the username
-	// key fills up.
+	// Wrong current passwords lock sign-in like failed sign-ins do: each
+	// attempt from a new address, so only the browser's own key fills up.
 	limited := false
 	for i := range 10 {
 		u.ip = "198.51.100." + strconv.Itoa(i+1)
@@ -81,9 +80,8 @@ func TestChangePasswordOverHTTP(t *testing.T) {
 	if !limited {
 		t.Fatal("wrong current passwords were never rate limited")
 	}
-	again := s.client()
-	again.ip = "192.0.2.22"
-	if rec := again.cmdWith(org.CmdSignIn, map[string]string{"username": "meera", "password": next}, nil); rec.Code != 429 {
+	u.ip = "192.0.2.22"
+	if rec := u.cmdWith(org.CmdSignIn, map[string]string{"username": "meera", "password": next}, nil); rec.Code != 429 {
 		t.Fatalf("sign-in after the lock = %d %s", rec.Code, rec.Body)
 	}
 }

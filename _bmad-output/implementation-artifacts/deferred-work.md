@@ -11,6 +11,8 @@
   summary: Make sign-in rate limiting resistant to lockout abuse (per-username lock lets anyone keep root out with 5 requests per 15 minutes); consider per (user, IP) locks with backoff.
   evidence: NFR-9 asks for per-username limiting, so the current design matches the spec; it becomes a real availability risk once v0 runs on a public host (story 12).
   follow_up: At revision `94b826427342318fd6842b4e403f08e92254474f`, `internal/adapter/http/ratelimit.go` reserves both username and client-IP keys and locks each for 15 minutes after five failures. An attacker who knows a username can therefore block its legitimate owner. Replacing the username key with only a (username, IP) key would weaken the NFR-9 per-username limit against distributed guessing. Retain the existing control pending a design and tests for a replacement that addresses both abuse cases; do not mark the risk resolved.
+  resolved: BEN-67. A browser that has signed in as the user before has its own limit, and every other browser shares the username's, so wrong passwords from elsewhere no longer lock the owner out of a browser they have used, and distributed guessing stays capped at 5 failures per username in 15 minutes (AD-33).
+  accepted_risk: During an attack, the owner's sign-in from a new browser can still be locked out, repeatedly. `unlock-signin` or the end of the lock is the recovery.
 - source_spec: `_bmad-output/specs/spec-nucleus/stories/5-install-and-sign-in.md`
   summary: Reverse-proxy support (trusted forwarded headers for client IP, scheme and host) if Nucleus is ever deployed behind one.
   evidence: v0 serves HTTPS directly via autocert (story 12); behind a proxy all clients would share one rate-limit key and cookies would lack Secure.

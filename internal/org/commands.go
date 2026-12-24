@@ -63,12 +63,14 @@ type SessionResult struct {
 
 // SetupRoot claims root with the one-time setup token and signs root in. The
 // new password never enters the payload: the adapter hashes it first with
-// PrepareNewPassword, and SessionHash is set by the adapter, never the client.
+// PrepareNewPassword, and SessionHash and BrowserHash (the browser to
+// remember, or "") are set by the adapter, never the client.
 // Nothing about it is stored for replay (pipeline.NoStoredResult).
 type SetupRoot struct {
 	instanceCmd
 	Token       string `json:"token"`
 	SessionHash string `json:"sessionHash"`
+	BrowserHash string `json:"browserHash"`
 }
 
 func (c *SetupRoot) Action() string  { return CmdSetupRoot }
@@ -97,11 +99,17 @@ func setupRoot(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetupRoot
 	if !validSessionHash(c.SessionHash) {
 		return nil, shared.Invalid("session", "missing session")
 	}
+	if err := checkBrowserHash(c.BrowserHash); err != nil {
+		return nil, err
+	}
 	if err := p.SetPasswordHash(ctx, RootUserID, hash); err != nil {
 		return nil, err
 	}
 	t := now()
 	if err := p.InsertSession(ctx, Session{Hash: c.SessionHash, UserID: RootUserID, CreatedAt: t, LastSeenAt: t}); err != nil {
+		return nil, err
+	}
+	if err := rememberBrowser(ctx, p, RootUserID, c.BrowserHash, t); err != nil {
 		return nil, err
 	}
 	return SessionResult{Authenticated: true, UserID: RootUserID, Username: root.Username, Root: true}, nil
@@ -164,6 +172,9 @@ type SignIn struct {
 	instanceCmd
 	Username    string `json:"username"`
 	SessionHash string `json:"sessionHash"`
+	// BrowserHash is the browser to remember for the user once the sign-in
+	// succeeds, or ""; like SessionHash, only the adapter sets it.
+	BrowserHash string `json:"browserHash"`
 
 	failed   bool
 	user     User
@@ -192,6 +203,9 @@ func signIn(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SignIn) (any
 	if !validSessionHash(c.SessionHash) {
 		return nil, shared.Invalid("session", "missing session")
 	}
+	if err := checkBrowserHash(c.BrowserHash); err != nil {
+		return nil, err
+	}
 	check, ok := ctx.Value(signInKey).(signInCheck)
 	if !ok || check.fold != foldName(c.Username) {
 		return nil, pipeline.Errorf(pipeline.CodeUnavailable, "sign-in was not checked")
@@ -218,6 +232,9 @@ func signIn(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SignIn) (any
 		return SessionResult{Authenticated: false, Reason: "deactivated"}, nil
 	}
 	if err := p.InsertSession(ctx, Session{Hash: c.SessionHash, UserID: u.ID, CreatedAt: t, LastSeenAt: t}); err != nil {
+		return nil, err
+	}
+	if err := rememberBrowser(ctx, p, u.ID, c.BrowserHash, t); err != nil {
 		return nil, err
 	}
 	return SessionResult{Authenticated: true, UserID: u.ID, Username: u.Username, Root: u.Root}, nil

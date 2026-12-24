@@ -11,9 +11,12 @@ import (
 )
 
 // Sign-in rate limiting (NFR-9, AD-33): in memory, per username and per
-// client IP. limitFailures failures within limitWindow lock that key for
-// limitLock. Attempts are reserved before Dispatch and in-flight attempts
-// count toward the limit, so concurrent sign-ins cannot all slip through.
+// client IP. A browser remembered for the username has a key of its own in
+// place of the username's, so failures elsewhere can't lock it out and its own
+// can't lock anyone else out. limitFailures failures within limitWindow lock
+// that key for limitLock. Attempts are reserved before Dispatch and in-flight
+// attempts count toward the limit, so concurrent sign-ins cannot all slip
+// through.
 const (
 	limitFailures = 5
 	limitWindow   = 15 * time.Minute
@@ -27,6 +30,36 @@ const (
 	inFlightRetry = time.Second
 )
 
+// limitKey names what a limit applies to. A struct, so that no username can
+// spell another key.
+type limitKey struct {
+	kind limitKind
+	// name is the normalized username, or the client's IP address.
+	name string
+	// browser is a remembered browser's hash; "" is the limit every other
+	// browser shares.
+	browser string
+}
+
+type limitKind int
+
+const (
+	limitUser limitKind = iota + 1
+	limitClient
+)
+
+func userKey(username string) limitKey {
+	return limitKey{kind: limitUser, name: org.NormalizeUsername(username)}
+}
+
+// browserKey is for a browser the store remembers for the username, never for
+// one that only claims to be: each such key allows limitFailures more guesses.
+func browserKey(username, browserHash string) limitKey {
+	return limitKey{kind: limitUser, name: org.NormalizeUsername(username), browser: browserHash}
+}
+
+func clientKey(ip string) limitKey { return limitKey{kind: limitClient, name: ip} }
+
 type limitEntry struct {
 	failures    []time.Time
 	lockedUntil time.Time
@@ -37,18 +70,19 @@ type limitEntry struct {
 // SignInLimiter is shared by HTTP sign-in and the local recovery control.
 type SignInLimiter struct {
 	mu      sync.Mutex
-	keys    map[string]*limitEntry
+	keys    map[limitKey]*limitEntry
 	maxKeys int
 }
 
 type limiter = SignInLimiter
 
 func NewSignInLimiter() *SignInLimiter {
-	return &SignInLimiter{keys: map[string]*limitEntry{}, maxKeys: limitMaxKeys}
+	return &SignInLimiter{keys: map[limitKey]*limitEntry{}, maxKeys: limitMaxKeys}
 }
 func newLimiter() *limiter { return NewSignInLimiter() }
 
-// UnlockUsername clears failures and the lock, retaining every outstanding reservation.
+// UnlockUsername clears failures and locks of the username, for the shared key
+// and every remembered browser's, retaining every outstanding reservation.
 func (l *SignInLimiter) UnlockUsername(username string) {
 	l.UnlockUsernameBefore(context.Background(), username)
 }
@@ -61,8 +95,11 @@ func (l *SignInLimiter) UnlockUsernameBefore(ctx context.Context, username strin
 	if deadline, ok := ctx.Deadline(); ctx.Err() != nil || (ok && !time.Now().Before(deadline)) {
 		return false
 	}
-	key := "u:" + org.NormalizeUsername(username)
-	if e := l.keys[key]; e != nil {
+	name := org.NormalizeUsername(username)
+	for key, e := range l.keys {
+		if key.kind != limitUser || key.name != name {
+			continue
+		}
 		if e.inFlight == 0 {
 			delete(l.keys, key)
 		} else {
@@ -86,7 +123,7 @@ func (e *limitEntry) prune(now time.Time) {
 // reserve atomically checks every key and, when none is over the limit,
 // counts one in-flight attempt on each. It returns how long to wait when
 // refused. Every successful reserve is followed by fail, succeed or release.
-func (l *limiter) reserve(now time.Time, keys ...string) (time.Duration, bool) {
+func (l *limiter) reserve(now time.Time, keys ...limitKey) (time.Duration, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	var wait time.Duration
@@ -126,7 +163,7 @@ func (l *limiter) reserve(now time.Time, keys ...string) (time.Duration, bool) {
 
 // fail ends reserved attempts as failures; the limitFailures-th within the
 // window locks the key.
-func (l *limiter) fail(now time.Time, keys ...string) {
+func (l *limiter) fail(now time.Time, keys ...limitKey) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for _, k := range keys {
@@ -140,14 +177,15 @@ func (l *limiter) fail(now time.Time, keys ...string) {
 	}
 }
 
-// succeed ends reserved attempts; a successful sign-in clears its username
-// key.
-func (l *limiter) succeed(now time.Time, userKey, ipKey string) {
+// succeed ends reserved attempts; a successful sign-in clears its own user
+// key only. One from a remembered browser leaves the username's shared key as
+// it is: clearing it would hand an attacker new guesses.
+func (l *limiter) succeed(now time.Time, user, client limitKey) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.end(ipKey, now)
-	if e := l.end(userKey, now); e.inFlight == 0 {
-		delete(l.keys, userKey)
+	l.end(client, now)
+	if e := l.end(user, now); e.inFlight == 0 {
+		delete(l.keys, user)
 	} else {
 		e.failures, e.lockedUntil = nil, time.Time{}
 	}
@@ -155,7 +193,7 @@ func (l *limiter) succeed(now time.Time, userKey, ipKey string) {
 
 // release ends reserved attempts that were neither a failure nor a success
 // (validation errors, store errors).
-func (l *limiter) release(now time.Time, keys ...string) {
+func (l *limiter) release(now time.Time, keys ...limitKey) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for _, k := range keys {
@@ -163,7 +201,7 @@ func (l *limiter) release(now time.Time, keys ...string) {
 	}
 }
 
-func (l *limiter) end(k string, now time.Time) *limitEntry {
+func (l *limiter) end(k limitKey, now time.Time) *limitEntry {
 	e := l.keys[k]
 	if e == nil {
 		e = &limitEntry{}
@@ -183,7 +221,7 @@ func (l *limiter) evict(now time.Time) {
 	if len(l.keys) <= l.maxKeys {
 		return
 	}
-	var idle []string
+	var idle []limitKey
 	for k, e := range l.keys {
 		if now.Before(e.lockedUntil) || e.inFlight > 0 {
 			continue

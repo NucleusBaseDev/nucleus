@@ -107,7 +107,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
 - **Binds:** all persistent data; §2.3, §6, FR-12, FR-20
 - **Prevents:** data crossing organizations through a missed filter; two homes for one entity
 - **Rule:**
-  - **`data/instance.db`** owns users, user preferences, grants, the create-organization permission, sessions, access tokens, the audit log, instance settings, the org registry, the instance trash and the instance outbox.
+  - **`data/instance.db`** owns users, user preferences, grants, the create-organization permission, sessions, remembered browsers, access tokens, the audit log, instance settings, the org registry, the instance trash and the instance outbox.
   - **`data/orgs/<org_id>.db`** owns everything inside the org: workspaces, projects, KB folders and pages, issues, comments, statuses, types, labels, custom attribute definitions, links, versions, activity, trash units, org/workspace/project settings, the FTS index, attachment metadata, idempotency results and the outbox. Its attachment files live in `data/orgs/<org_id>/files/` and always move with the file.
   - **Isolation:** org-scoped code receives a handle for one org file and cannot open another. Every org-file row carries `org_id`. No entity has rows in both kinds of file.
 
@@ -346,7 +346,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
     - a manifest with `manifest_version`, each file's size, SHA-256, kind and schema version, and the binary version. Its one-field-per-line layout, which the helpers read without a JSON parser, is part of the format.
   - **Backup rules:** it never takes `.lock` and never migrates or writes the live files. It runs as the data folder's owner, because a read-only open creates `-wal`/`-shm` side files that `serve` must be able to open. It refuses a folder holding `.restoring`, writes the set outside `data/`, and reports failure by its exit status and message. A set is consistent per file, not across files; startup and `access` accept cross-file skew. The commands live in `cmd/nucleus`, which wires `store/sqlite` directly. `deploy/backup.sh` and `deploy/backup.ps1` copy a set off the host.
   - **Root backup settings (BEN-75, FEN-135):** a root session can start one backup at a time and view its status through `/api/backup`. Writes require the session CSRF token and obey the data epoch. Both destinations use the same online snapshots. The optional S3 adapter uses a saved endpoint, region, bucket, prefix and credentials stored in a private file outside the live data and set. The API returns destination metadata and whether credentials are saved. Outbound requests use HTTPS with redirects disabled and dial validated public addresses. S3 uploads data first and the manifest last under a fresh prefix. To restore, download the entire set and use the local restore command.
-  - **Restore:** restores the whole set into an empty data folder, matching it exactly, sessions and access tokens included. `.lock` is an exclusive OS lock that `serve` and restore each hold for their whole run: `flock` on Unix, `LockFileEx` on Windows (development only), on one byte past the end of the file so the pid it holds stays readable; the shared lock restore's pre-check takes works the same way. Restore refuses a set that does not match its manifest or has a newer schema than its binary. It writes `data/.restoring` first and removes it last; `serve` refuses to start while it exists. Older schemas migrate forward when opened.
+  - **Restore:** restores the whole set into an empty data folder, matching it exactly, sessions, remembered browsers and access tokens included. `.lock` is an exclusive OS lock that `serve` and restore each hold for their whole run: `flock` on Unix, `LockFileEx` on Windows (development only), on one byte past the end of the file so the pid it holds stays readable; the shared lock restore's pre-check takes works the same way. Restore refuses a set that does not match its manifest or has a newer schema than its binary. It writes `data/.restoring` first and removes it last; `serve` refuses to start while it exists. Older schemas migrate forward when opened.
   - **Data epoch:** restore writes a new data epoch (UUIDv7) and `restored_at` to `instance.db`. Every API response and SSE stream carries the epoch. A client that sees a different epoch discards its cache and outbox without replaying and reloads, and `events` answers a `Last-Event-ID` from another epoch with `resync`.
   - **Built (BEN-61, FEN-91).** Manifest version 1 and legacy sets without a version receive the same registry, snapshot and blob checks. Restore syncs the marker and its directory before copying. It opens and migrates the instance database, replaces the singleton in `data_epoch` (migration 0012), then removes the marker after syncing the data. An interrupted copy requires a fresh empty destination. Backup checks for the marker after observing the instance file. An existing instance file rules out a new restore starting in that directory, and the marker identifies a restore already underway.
   - **Browser protocol.** `X-Nucleus-Data-Epoch` accompanies responses, including errors. Browser writes echo it. A mismatch returns 409 before dispatch, as does an unversioned tab write after restore. Only a never-restored instance advertises `X-Nucleus-Data-Restored: false` for adoption of pre-upgrade edits. SSE IDs take the form `epoch.instance.org`. The browser checks the first frame before retrying queued writes. Tabs share the epoch through local storage and stamp IndexedDB records and close-time backups to fence late writes. API reads capture the shared epoch before sending so delayed responses cannot reverse another tab’s update. Cleanup removes only the outgoing epoch and legacy edits, preserving drafts from subsequent restores.
@@ -466,7 +466,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
   - **The sink:** side effects of reads go through `sideeffect.Record`, and one background writer drains them into `instance.db`.
   - **Root-access audit** (AD-5) is not a sink write: it is a synchronous instance command, coalesced per (session or token, org, UTC day).
   - **Last-used timestamps** for tokens and sessions are best effort, at most once per minute each.
-  - **Sign-in, sign-out and failed sign-in** are instance commands with an anonymous actor. They pass the rate limiter first, then `Dispatch`, and write their audit rows.
+  - **Sign-in, sign-out and failed sign-in** are instance commands with an anonymous actor. Sign-ins pass the rate limiter first (AD-33), then `Dispatch`, and write their audit rows.
   - **Built (BEN-57, FEN-88):** browser sessions for root can read `GET /api/v1/audit` (cursor pagination by descending insertion ID). The query projects display fields from the instance audit log and exposes no raw audit details.
 
 ### AD-31 — Sections are resolved only by `doc`
@@ -499,6 +499,11 @@ Arrows are the only allowed import directions; an architecture test fails the bu
 - **Prevents:** each endpoint choosing its own headers, session rules or token handling
 - **Rule:**
   - **Sessions:** a fresh session id is issued at sign-in. Sessions last 30 days, sliding, with a 14-day idle expiry. When a user changes their own password, their other sessions are revoked and the current one stays; a reset by root or an admin revokes all of the user's sessions; deactivation revokes all. Access tokens survive password changes and resets: they are revoked on their own (owner decision 2026-12-10).
+  - **Sign-in limits (BEN-67):** 5 failures within 15 minutes lock a key for 15 minutes. Each attempt, a sign-in or the current password of a password change, counts on its client IP and on one username key: the browser's own when that browser is remembered for the username, otherwise the one all other browsers share. The limits are in memory, so a restart clears them.
+    - *Distributed guessing:* without a remembered browser, every address together gets 5 failures per username and window. A remembered browser's sign-in neither uses nor clears that shared limit.
+    - *Lockout:* wrong passwords from elsewhere lock only the shared limit, so the user still signs in from a browser they have used.
+    - *Accepted risk (owner):* during an attack, a sign-in from a new browser is locked out until the lock ends or an administrator runs `unlock-signin`, and a repeated attack locks it again. An attacker on the user's own IP address can still lock that address. A remembered browser gets 5 guesses of its own, but it had the password once.
+  - **Remembered browsers:** a successful sign-in, or root's setup, sets a cookie named `nucleus_browser_` and a hash of the username, holding a 256-bit random value (HttpOnly, SameSite=Lax, Secure over TLS, path `/api/v1/cmd`, 180 days). Each user of a shared browser has their own cookie, so an id remembered for one account never counts for another. `instance.db` stores only the value's SHA-256 with its user, written in the session's transaction. A value not remembered for that user is replaced, never adopted. Sign-out keeps it. It is never a credential: it only selects a limit. A browser is forgotten after 180 days without a sign-in or as the oldest of more than 20; the user's own password change forgets their other browsers, and a reset forgets all. A deactivated user's browsers don't count; the deactivation command, when it is built, deletes them with the sessions.
   - **CSRF:** a synchronizer token is required on `/api/v1/cmd/*`.
   - **Headers:** HSTS whenever TLS is served. A Content-Security-Policy limits scripts, styles, fonts and connections to self; `img-src` allows self, `data:`, `blob:` and `https:`; `frame-src` allows same-origin preview shells and the video allowlist (AD-35); the main script policy stays restricted to self.
   - **`/mcp`** validates `Origin` whenever it's present.
@@ -548,7 +553,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
 | Copy | The UI owns user-facing copy keyed by error `code`; the server's `message` is for logs and agents. |
 | Logging | `log/slog` JSON to stdout. Every request carries a `request_id`. `Dispatch` logs one line per command: `cmd`, `actor_id`, `org_id`, `target_id`, `outcome`, `duration_ms`. Queries over 100 ms log at warn. Adapters and the scheduler recover panics and log a stack trace. Never log tokens, passwords, session ids or content. No metrics endpoint in v1. |
 | Configuration | Startup configuration comes only from flags and environment variables: data dir, domain, root password, listen addresses, memory limit. Everything else is a setting (AD-6). |
-| Rate limiting | Sign-in attempts are limited in memory per username and per client IP (NFR-9), returning `rate_limited`. |
+| Rate limiting | Sign-in attempts are limited in memory per username and per client IP (NFR-9), returning `rate_limited`. A browser that has signed in as the user has its own limit in place of the username's (AD-33). |
 | Hashing | Passwords use argon2id. Access tokens, session ids and the setup token are stored as SHA-256 hashes. |
 | Themes | The client maps the resolved appearance to DESIGN.md CSS custom properties, deriving contrast-safe accent roles, using bundled fonts and loading images only from `/api/v1/theme-assets/{id}`. It removes previous overrides when context or appearance changes. Components use only tokens, built on `radix-ui` primitives, with animation from `motion` and reduce-motion honored. |
 | Build and release | `make build` runs the Vite build into `internal/adapter/http/dist`, then `go build` with `CGO_ENABLED=0` and the version stamped from the git tag. Releases are semver tags with one artifact per target. The lockfile and `go.mod` (`go 1.27.5`) are committed. CI runs on GitHub Actions. |
@@ -625,6 +630,7 @@ erDiagram
   USER ||--o{ GRANT : holds
   USER ||--o{ ACCESS_TOKEN : owns
   USER ||--o{ SESSION : has
+  USER ||--o{ USER_BROWSER : "signed in from"
   USER ||--o{ USER_PREF : sets
   ORG_REGISTRY ||--|| ORG_FILE : names
   ORG_FILE ||--o{ WORKSPACE : contains
@@ -651,7 +657,7 @@ erDiagram
   ISSUE }o--o{ ATTACHMENT : references
 ```
 
-`USER`, `USER_PREF`, `GRANT`, `ACCESS_TOKEN`, `SESSION`, `ORG_REGISTRY`, the audit log and the instance outbox live in `instance.db`. Everything else, including each org's outbox and idempotency results, lives in the org's file (AD-3).
+`USER`, `USER_PREF`, `GRANT`, `ACCESS_TOKEN`, `SESSION`, `USER_BROWSER`, `ORG_REGISTRY`, the audit log and the instance outbox live in `instance.db`. Everything else, including each org's outbox and idempotency results, lives in the org's file (AD-3).
 
 ### Source tree
 

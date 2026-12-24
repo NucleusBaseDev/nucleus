@@ -906,66 +906,14 @@ func (a *api) command(w nethttp.ResponseWriter, r *nethttp.Request) {
 		setOwned(fields, "prefixHint", hint)
 	}
 
-	// Sign-in: a string username, then the rate limiter (an attempt is
-	// reserved atomically), then the password check, then Dispatch.
-	var userKey, ipKey string
-	reserved := false
-	if name == org.CmdSignIn {
-		var username string
-		if raw, ok := fields["username"]; !ok || json.Unmarshal(raw, &username) != nil {
-			WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "username must be a string"))
-			return
-		}
-		userKey = "u:" + org.NormalizeUsername(username)
-		ipKey = "ip:" + clientIP(r)
-		if wait, ok := a.limit.reserve(a.now(), userKey, ipKey); !ok {
-			a.auditLimited(ctx)
-			WriteError(w, pipeline.Errorf(pipeline.CodeRateLimited, "too many sign-in attempts").
-				WithDetails(map[string]any{"retryAfterSeconds": retrySeconds(wait)}))
-			return
-		}
-		reserved = true
-		defer func() {
-			if reserved {
-				a.limit.release(a.now(), userKey, ipKey)
-			}
-		}()
-		var err error
-		if ctx, err = a.org.CheckSignIn(ctx, username, password); err != nil {
-			WriteError(w, err)
-			return
-		}
-	}
-	// Changing one's password: the current one counts toward the sign-in
-	// rate limit like a sign-in attempt (FR-9).
-	if name == org.CmdChangePassword {
-		userKey = "u:" + org.NormalizeUsername(sess.info.Username)
-		ipKey = "ip:" + clientIP(r)
-		if wait, ok := a.limit.reserve(a.now(), userKey, ipKey); !ok {
-			a.auditLimited(ctx)
-			WriteError(w, pipeline.Errorf(pipeline.CodeRateLimited, "too many sign-in attempts").
-				WithDetails(map[string]any{"retryAfterSeconds": retrySeconds(wait)}))
-			return
-		}
-		reserved = true
-		defer func() {
-			if reserved {
-				a.limit.release(a.now(), userKey, ipKey)
-			}
-		}()
-		var match bool
-		var err error
-		if ctx, match, err = a.org.CheckPassword(ctx, sess.info.UserID, current); err != nil {
-			WriteError(w, err)
-			return
-		}
-		if !match {
-			reserved = false
-			a.limit.fail(a.now(), userKey, ipKey)
-			WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "the current password is wrong").
-				WithDetails(map[string]any{"reason": "current_password"}))
-			return
-		}
+	// Sign-in and changing one's password: an attempt is reserved with the
+	// rate limiter, then the password is checked, then Dispatch.
+	attempt := &passwordAttempt{limit: a.limit, now: a.now}
+	defer attempt.release()
+	ctx, err := a.checkPassword(ctx, r, attempt, name, fields, sess, password, current)
+	if err != nil {
+		WriteError(w, err)
+		return
 	}
 	switch name {
 	case org.CmdSetupRoot, org.CmdCreateUser, org.CmdResetPassword, org.CmdChangePassword:
@@ -997,10 +945,7 @@ func (a *api) command(w nethttp.ResponseWriter, r *nethttp.Request) {
 			return
 		}
 		if !sr.Authenticated {
-			if name == org.CmdSignIn {
-				reserved = false
-				a.limit.fail(a.now(), userKey, ipKey)
-			}
+			attempt.fail()
 			e := pipeline.Errorf(pipeline.CodeUnauthenticated, "username and password do not match")
 			if sr.Reason != "" {
 				e = e.WithDetails(map[string]any{"reason": sr.Reason})
@@ -1008,13 +953,12 @@ func (a *api) command(w nethttp.ResponseWriter, r *nethttp.Request) {
 			WriteError(w, e)
 			return
 		}
-		if name == org.CmdSignIn {
-			reserved = false
-			a.limit.succeed(a.now(), userKey, ipKey)
-		} else {
+		attempt.succeed()
+		if name == org.CmdSetupRoot {
 			org.DiscardSetupToken()
 		}
 		setSessionCookie(w, r, newRaw)
+		setBrowserCookie(w, r, sr.Username, attempt.browser.raw)
 		out["session"] = sessionJSON{
 			User:      a.signedInUser(ctx, sr, newHash),
 			CSRFToken: csrfToken(newRaw),
@@ -1022,8 +966,7 @@ func (a *api) command(w nethttp.ResponseWriter, r *nethttp.Request) {
 	case org.CmdSignOut:
 		clearSessionCookie(w, r)
 	case org.CmdChangePassword:
-		reserved = false
-		a.limit.succeed(a.now(), userKey, ipKey)
+		attempt.succeed()
 	case org.CmdCreateAccessToken:
 		var tr org.AccessTokenResult
 		if err := json.Unmarshal(res, &tr); err != nil {

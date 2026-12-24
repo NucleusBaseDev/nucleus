@@ -180,6 +180,7 @@ A user can sign in with a username and password and stay signed in through a ses
 
 **Consequences (testable):**
 - Repeated failed sign-ins for a username or from a client are rate-limited.
+- Failed sign-ins from elsewhere don't lock a user out of a browser they have signed in from before; that browser has its own limit.
 - Passwords are stored only as strong one-way hashes.
 - There is no email-based sign-in and no self-signup screen.
 
@@ -194,7 +195,7 @@ Root, and any admin of an organization, workspace or project, can create a user 
 A user can change their own password. Root and admins can reset the passwords of users who hold a role within their scope, and can deactivate them [ASSUMPTION]. A deactivated user cannot sign in, and their access tokens stop working.
 
 **Consequences (testable):**
-- Changing one's own password needs the current one; a wrong one counts toward the sign-in rate limit. The user's other sessions end; the current one and their access tokens keep working.
+- Changing one's own password needs the current one; a wrong one counts toward the sign-in rate limit. The user's other sessions end and their other browsers are forgotten for the sign-in limit; the current one and their access tokens keep working.
 - Root resets anyone's password. An admin resets a user only when every role that user holds lies where the admin is Admin (or the user has no role and the admin created the account), and never root or a holder of the create-organization permission; any other attempt is refused without revealing the user (owner decision 2026-12-10). A reset ends all the user's sessions; their access tokens keep working.
 - Neither is offered to agents. Both write an audit entry; no password appears in logs, audit details or history.
 
@@ -767,7 +768,7 @@ Root can restore the whole instance from a chosen backup with a command of the b
 
 **Security**
 - **NFR-8:** Nucleus serves only HTTPS, except plain HTTP on localhost when no DNS name is configured (FR-2). Access tokens are accepted only in the Authorization header, never in a URL. Passwords are stored with a memory-hard one-way hash, and access tokens are stored only as hashes.
-- **NFR-9:** Sign-in attempts are rate-limited per username and per client.
+- **NFR-9:** Sign-in attempts are rate-limited per username and per client. A browser that has signed in as the user before has its own limit, so an attacker who knows a username can't lock its user out of it; all other browsers share the username's limit. Accepted risk: during an attack, a sign-in from a new browser can still be locked out.
 - **NFR-10:** An automated test matrix proves every role on every resource type, through the UI's API and through MCP, including that no data ever crosses organizations (FR-13).
 - **NFR-11:** Security events are recorded in the audit log (FR-71).
 
