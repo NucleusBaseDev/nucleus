@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// Section edits (AD-31, BEN-23) at tree level.
+// Section edits (AD-31) at tree level.
 
 const sectionPage = `# A
 

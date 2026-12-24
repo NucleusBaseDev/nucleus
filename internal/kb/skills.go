@@ -39,56 +39,12 @@ func (r *Reader) Skills(ctx context.Context, a access.Actor, orgID, workspaceID 
 		return nil, ok, err
 	}
 	out := []Skill{}
-	byID := map[string]Folder{}
-	var skills string
-	for _, f := range t.Folders {
-		byID[f.ID] = f
-		if f.ParentID != nil && *f.ParentID == t.HomeFolderID && FoldName(f.Name) == FoldName(SkillsFolderName) {
-			skills = f.ID
-		}
-	}
-	if skills == "" {
+	places := newSkillPlaces(t)
+	if places.skills == "" {
 		return out, true, nil
 	}
-	// path walks a folder up to Skills: its names below Skills and its
-	// effective tag (Home's chain above Skills included); false when the
-	// folder is not inside Skills.
-	type place struct {
-		path []string
-		// nonAI: this folder or any folder above it is tagged Non-AI (a
-		// nearer AI tag does not lift it, as for NonAIGuard).
-		nonAI bool
-		in    bool
-	}
-	memo := map[string]place{}
-	var walk func(id string, depth int) place
-	walk = func(id string, depth int) place {
-		if p, ok := memo[id]; ok {
-			return p
-		}
-		f, ok := byID[id]
-		if !ok || depth > len(byID) {
-			return place{}
-		}
-		var p place
-		if id == skills {
-			p = place{in: true, nonAI: f.Tag == TagNonAI}
-			for up := f.ParentID; up != nil; {
-				u := byID[*up]
-				p.nonAI = p.nonAI || u.Tag == TagNonAI
-				up = u.ParentID
-			}
-		} else if f.ParentID != nil {
-			parent := walk(*f.ParentID, depth+1)
-			if parent.in {
-				p = place{in: true, nonAI: parent.nonAI || f.Tag == TagNonAI, path: append(append([]string{}, parent.path...), f.Name)}
-			}
-		}
-		memo[id] = p
-		return p
-	}
 	for _, pg := range t.Pages {
-		pl := walk(pg.FolderID, 0)
+		pl := places.at(pg.FolderID, 0)
 		if !pl.in || pl.nonAI || pg.Tag == TagNonAI ||
 			!access.CanRead(a, access.Target{Kind: KindPage, ID: pg.ID, OrgID: orgID}) {
 			continue
@@ -103,6 +59,65 @@ func (r *Reader) Skills(ctx context.Context, a access.Actor, orgID, workspaceID 
 		return FoldName(out[i].Name) < FoldName(out[j].Name)
 	})
 	return out, true, nil
+}
+
+// skillPlace is where a folder is below Skills.
+type skillPlace struct {
+	// path is the folder names below Skills.
+	path []string
+	// nonAI: this folder or any folder above it (Home's chain above Skills
+	// included) is tagged Non-AI. A nearer AI tag does not lift it, as for
+	// NonAIGuard.
+	nonAI bool
+	// in is false when the folder is not inside Skills.
+	in bool
+}
+
+// skillPlaces finds the skillPlace of a tree's folders.
+type skillPlaces struct {
+	byID map[string]Folder
+	// skills is the id of the Skills folder, "" for none.
+	skills string
+	memo   map[string]skillPlace
+}
+
+func newSkillPlaces(t Tree) *skillPlaces {
+	s := &skillPlaces{byID: map[string]Folder{}, memo: map[string]skillPlace{}}
+	for _, f := range t.Folders {
+		s.byID[f.ID] = f
+		if f.ParentID != nil && *f.ParentID == t.HomeFolderID && FoldName(f.Name) == FoldName(SkillsFolderName) {
+			s.skills = f.ID
+		}
+	}
+	return s
+}
+
+// at walks a folder up to Skills. depth is how far the walk has come, so a
+// cycle ends it.
+func (s *skillPlaces) at(id string, depth int) skillPlace {
+	if p, ok := s.memo[id]; ok {
+		return p
+	}
+	f, ok := s.byID[id]
+	if !ok || depth > len(s.byID) {
+		return skillPlace{}
+	}
+	var p skillPlace
+	if id == s.skills {
+		p = skillPlace{in: true, nonAI: f.Tag == TagNonAI}
+		for up := f.ParentID; up != nil; {
+			u := s.byID[*up]
+			p.nonAI = p.nonAI || u.Tag == TagNonAI
+			up = u.ParentID
+		}
+	} else if f.ParentID != nil {
+		parent := s.at(*f.ParentID, depth+1)
+		if parent.in {
+			p = skillPlace{in: true, nonAI: parent.nonAI || f.Tag == TagNonAI, path: append(append([]string{}, parent.path...), f.Name)}
+		}
+	}
+	s.memo[id] = p
+	return p
 }
 
 // full is the skill's name with its path below Skills ("Folder/Page").

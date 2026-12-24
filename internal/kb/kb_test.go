@@ -354,7 +354,7 @@ func TestUpdatePageContent(t *testing.T) {
 		t.Fatalf("details.path = %v (%s)", pe.Details["path"], pe.Message)
 	}
 	_, err = e.dispatch(kb.CmdCreatePage, map[string]any{"pageId": id(), "folderId": e.home, "name": "Bad", "content": bad})
-	code(t, err, pipeline.CodeValidation)
+	_ = code(t, err, pipeline.CodeValidation)
 	if got := e.readPage(p); got.ContentRevision != 3 || !strings.Contains(string(got.Content), "third") {
 		t.Fatal("invalid write was stored")
 	}
@@ -366,7 +366,7 @@ func TestUpdatePageContent(t *testing.T) {
 	_, err = e.dispatch(kb.CmdUpdatePageContent, map[string]any{"pageId": p, "baseContentRevision": 3})
 	reason(t, err, pipeline.CodeValidation, "content")
 	_, err = e.dispatch(kb.CmdUpdatePageContent, map[string]any{"pageId": id(), "baseContentRevision": 1, "content": doc("x")})
-	code(t, err, pipeline.CodeNotFound)
+	_ = code(t, err, pipeline.CodeNotFound)
 }
 
 func TestContentIsCanonicalized(t *testing.T) {
@@ -398,7 +398,7 @@ func TestReplayAndIdempotentCreates(t *testing.T) {
 	}
 	// Same command id, different payload: validation.
 	_, err = e.dispatchAs(cmdID, kb.CmdCreatePage, map[string]any{"pageId": pageID, "folderId": e.home, "name": "Twice"}, root)
-	code(t, err, pipeline.CodeValidation)
+	_ = code(t, err, pipeline.CodeValidation)
 
 	// A new command id for the same create returns that page unchanged.
 	raw := e.must(kb.CmdCreatePage, map[string]any{"pageId": pageID, "folderId": e.home, "name": "Once"})
@@ -463,11 +463,11 @@ func TestCrossOrgIsolation(t *testing.T) {
 		kb.CmdCreateFolder:      {"orgId": org2, "folderId": id(), "parentId": e.home, "name": "x"},
 	} {
 		_, err := e.dispatch(name, p)
-		code(t, err, pipeline.CodeNotFound)
+		_ = code(t, err, pipeline.CodeNotFound)
 	}
 	// Moving across knowledge bases is not possible either.
 	_, err := e.dispatch(kb.CmdMovePage, map[string]any{"pageId": secret, "folderId": home2})
-	code(t, err, pipeline.CodeNotFound)
+	_ = code(t, err, pipeline.CodeNotFound)
 	if e.readPage(secret).Name != "Secret" {
 		t.Fatal("page changed")
 	}
@@ -484,7 +484,7 @@ func TestNonRootWithoutGrantsSeesNothing(t *testing.T) {
 		t.Fatal("user without grants read the tree")
 	}
 	_, err := e.dispatchAs(id(), kb.CmdRenamePage, map[string]any{"pageId": p, "name": "x"}, user)
-	code(t, err, pipeline.CodeNotFound)
+	_ = code(t, err, pipeline.CodeNotFound)
 }
 
 func TestRegisteredRoles(t *testing.T) {
@@ -524,13 +524,13 @@ func TestDisabledKBIsNotFound(t *testing.T) {
 		t.Fatal("tree of a disabled KB was read")
 	}
 	_, err := e.dispatch(kb.CmdCreatePage, map[string]any{"pageId": id(), "folderId": home, "name": "x"})
-	code(t, err, pipeline.CodeNotFound)
+	_ = code(t, err, pipeline.CodeNotFound)
 	_, err = e.dispatch(kb.CmdCreateFolder, map[string]any{"folderId": id(), "parentId": home, "name": "x"})
-	code(t, err, pipeline.CodeNotFound)
+	_ = code(t, err, pipeline.CodeNotFound)
 	// Moving into it is refused the same way.
 	p := e.page(e.home, "P")
 	_, err = e.dispatch(kb.CmdMovePage, map[string]any{"pageId": p, "folderId": home})
-	code(t, err, pipeline.CodeNotFound)
+	_ = code(t, err, pipeline.CodeNotFound)
 }
 
 func TestNoMovesAcrossWorkspaces(t *testing.T) {
@@ -585,5 +585,5 @@ func TestContentWritesThatChangeNothing(t *testing.T) {
 		"content": []any{map[string]any{"type": "text", "text": strings.Repeat("x", shared.MaxContentBytes)}},
 	}}}
 	_, err := e.dispatch(kb.CmdUpdatePageContent, map[string]any{"pageId": p, "baseContentRevision": 2, "content": big})
-	code(t, err, pipeline.CodeTooLarge)
+	_ = code(t, err, pipeline.CodeTooLarge)
 }

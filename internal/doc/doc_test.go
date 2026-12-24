@@ -362,7 +362,7 @@ func TestLargeHTMLMarkdownLimit(t *testing.T) {
 	if got.Content[0].Content[0].Text != source || got.Content[0].Attrs["id"] != d.Content[0].Attrs["id"] {
 		t.Fatal("large source or id changed")
 	}
-	if err := CheckMarkdown(strings.Repeat("a", MaxMarkdownBytes+1)); err != ErrMarkdownTooLarge {
+	if err := CheckMarkdown(strings.Repeat("a", MaxMarkdownBytes+1)); !errors.Is(err, ErrMarkdownTooLarge) {
 		t.Fatalf("limit: %v", err)
 	}
 }

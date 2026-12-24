@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Mermaid (AD-9, BEN-55) is a round-trippable fenced `mermaid` code block:
+// Mermaid (AD-9) is a round-trippable fenced `mermaid` code block:
 // the source is kept byte for byte, and canonical output always uses a
 // backtick fence, longer than any backtick run inside.
 func TestMermaidSourceExact(t *testing.T) {

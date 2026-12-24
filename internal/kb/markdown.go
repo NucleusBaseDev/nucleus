@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strings"
-	"unicode/utf8"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
@@ -14,25 +12,28 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
-// Markdown in and out (AD-8) and the page link command (AD-29). The
-// conversion itself is internal/doc's.
+// Pages as Markdown (AD-8). The conversion itself is internal/doc's.
 
-// markdownWrite is implemented by a content write whose caller reads
-// Markdown: its `stale_revision` carries the latest Markdown, not the tree.
-type markdownWrite interface{ readsMarkdown() bool }
-
-// sectionWrite is implemented by a section write: its `stale_revision`
-// carries only the section it names, at its latest.
-type sectionWrite interface{ sectionRef() string }
-
-func bothContents() error { return shared.Invalid("content", "give content or markdown, not both") }
+// MarkdownPort finds what written Markdown refers to.
+type MarkdownPort interface {
+	// IssueIDByKey finds the live issue with the PREFIX-N key.
+	IssueIDByKey(ctx context.Context, key string) (string, bool, error)
+	// PageIDByPath finds the live page at a slash-separated path of names:
+	// from the workspace's Home, or starting with a workspace's name.
+	PageIDByPath(ctx context.Context, workspaceID, path string) (string, bool, error)
+	// SectionPageContent reads a live page, its workspace live with the KB
+	// enabled, for a section link by heading.
+	SectionPageContent(ctx context.Context, pageID string) (json.RawMessage, bool, error)
+	// RefPort reads uploaded files, for attachments (AD-20).
+	files.RefPort
+}
 
 // refs resolves the issue keys and page paths of written Markdown, inside the
 // write transaction, to items the actor can read. Anything else stays
 // unresolved.
 type refs struct {
 	ctx         context.Context
-	p           Port
+	p           MarkdownPort
 	actor       access.Actor
 	orgID       string
 	workspaceID string
@@ -92,7 +93,7 @@ func (r *refs) ResolveSection(pageID, ref string) (string, bool) {
 
 // resolveSection finds a heading of a live, readable page for a section
 // link; storage failures go to *failed.
-func resolveSection(ctx context.Context, p Port, a access.Actor, orgID, pageID, ref string, failed *error) (string, bool) {
+func resolveSection(ctx context.Context, p MarkdownPort, a access.Actor, orgID, pageID, ref string, failed *error) (string, bool) {
 	if !shared.IsUUIDv7(pageID) || !access.CanRead(a, access.Target{Kind: KindPage, ID: pageID, OrgID: orgID}) {
 		return "", false
 	}
@@ -116,7 +117,7 @@ func resolveSection(ctx context.Context, p Port, a access.Actor, orgID, pageID, 
 
 // fromMarkdown is the canonical tree of md as the new content of old (nil for
 // a new page), keeping the ids of unchanged blocks. self is the page's id.
-func fromMarkdown(ctx context.Context, p Port, a access.Actor, orgID, workspaceID, self string, old json.RawMessage, md string, warnings *[]string) (json.RawMessage, error) {
+func fromMarkdown(ctx context.Context, p MarkdownPort, a access.Actor, orgID, workspaceID, self string, old json.RawMessage, md string, warnings *[]string) (json.RawMessage, error) {
 	var prev *doc.Doc
 	if old != nil {
 		var err error
@@ -178,152 +179,4 @@ func sectionError(err error) error {
 	}
 	return pipeline.Errorf(pipeline.CodeValidation, "%s", se.Error()).
 		WithDetails(map[string]any{"reason": reason, "candidates": se.Candidates})
-}
-
-// ---- kb.LinkPage ------------------------------------------------------------
-
-// LinkPage appends a paragraph holding one inline reference to the page: to
-// another page, to a section of a page, or to an issue (AD-29: a page's links
-// are its content). It is a content write like any other (AD-10).
-type LinkPage struct {
-	orgCmd
-	PageID              string `json:"pageId"`
-	BaseContentRevision int64  `json:"baseContentRevision"`
-	// TargetPageID or IssueKey names the target; Section (a heading's block
-	// id, text or path) narrows a target page to that section.
-	TargetPageID string `json:"targetPageId,omitempty"`
-	Section      string `json:"section,omitempty"`
-	IssueKey     string `json:"issueKey,omitempty"`
-	// Text is the link's text; by default the target's key, name or heading.
-	Text string `json:"text,omitempty"`
-}
-
-func (c *LinkPage) Action() string        { return CmdLinkPage }
-func (c *LinkPage) Target() access.Target { return c.target(KindPage, c.PageID) }
-func (c *LinkPage) ContentBase() (pipeline.ItemRef, int64) {
-	return pipeline.ItemRef{Kind: KindPage, ID: c.PageID}, c.BaseContentRevision
-}
-func (c *LinkPage) ChangesContent(item pipeline.ItemRef) bool { return item.Kind == KindPage }
-func (c *LinkPage) readsMarkdown() bool                       { return true }
-
-// PageLinked is kb.LinkPage's result: BlockID is the appended paragraph.
-type PageLinked struct {
-	PageWritten
-	BlockID string `json:"blockId"`
-}
-
-type linkResult struct {
-	contentResult
-	blockID string
-}
-
-func (r linkResult) Finalize(ctx context.Context, tx pipeline.Tx) (any, error) {
-	pg, err := pageWritten(ctx, port(tx), r.id, r.w)
-	if err != nil {
-		return nil, err
-	}
-	return PageLinked{PageWritten: pg, BlockID: r.blockID}, nil
-}
-
-func linkPage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *LinkPage) (any, error) {
-	switch {
-	case (c.TargetPageID == "") == (c.IssueKey == ""):
-		return nil, shared.Invalid("target", "give one target: a page or an issue key")
-	case c.Section != "" && c.TargetPageID == "":
-		return nil, shared.Invalid("target", "a section needs its target page")
-	}
-	text := strings.Join(strings.Fields(c.Text), " ")
-	if utf8.RuneCountInString(text) > MaxLinkTextLen {
-		return nil, shared.Invalid("text_long", "the link text is over %d characters", MaxLinkTextLen)
-	}
-	p := port(tx)
-	pg, err := livePage(ctx, p, c.PageID)
-	if err != nil {
-		return nil, err
-	}
-	node, err := c.reference(ctx, p, a, text)
-	if err != nil {
-		return nil, err
-	}
-	stored, _, _, err := p.PageContent(ctx, pg.ID)
-	if err != nil {
-		return nil, err
-	}
-	d, err := doc.ParseJSON(stored)
-	if err != nil {
-		return nil, err
-	}
-	blockID := doc.NewID()
-	d.Content = append(d.Content, &doc.Node{
-		Type: doc.TypeParagraph, Attrs: map[string]any{"id": blockID}, Content: []*doc.Node{node},
-	})
-	if err := doc.Validate(d); err != nil {
-		return nil, err
-	}
-	content, err := shared.EncodeContent(d, shared.MaxContentBytes)
-	if err != nil {
-		return nil, err
-	}
-	if err := checkContent(ctx, p, a, c.OrgID, pg.ID, stored, content); err != nil {
-		return nil, err
-	}
-	if err := p.SetPageContent(ctx, pg.ID, content); err != nil {
-		return nil, err
-	}
-	c.changed(KindPage, pg.ID)
-	c.Wrote(pipeline.ItemRef{Kind: KindPage, ID: pg.ID}, content)
-	return linkResult{contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites, nil}, blockID}, nil
-}
-
-// reference is the inline node for the command's target, which must be live
-// and readable.
-func (c *LinkPage) reference(ctx context.Context, p Port, a access.Actor, text string) (*doc.Node, error) {
-	label := func(fallback string) string {
-		if text != "" {
-			return text
-		}
-		return fallback
-	}
-	if c.IssueKey != "" {
-		key := strings.ToUpper(strings.TrimSpace(c.IssueKey))
-		r := &refs{ctx: ctx, p: p, actor: a, orgID: c.OrgID}
-		id, ok := r.ResolveIssue(key)
-		if r.err != nil {
-			return nil, r.err
-		}
-		if !ok {
-			return nil, shared.NotFound("issue")
-		}
-		return &doc.Node{Type: doc.TypeIssueRef, Attrs: map[string]any{"issueId": id, "text": label(key)}}, nil
-	}
-	if err := shared.CheckID("targetPageId", c.TargetPageID); err != nil {
-		return nil, err
-	}
-	target, err := livePage(ctx, p, c.TargetPageID)
-	if err != nil {
-		return nil, err
-	}
-	if !access.CanRead(a, c.target(KindPage, target.ID)) {
-		return nil, shared.NotFound(KindPage)
-	}
-	if c.Section == "" {
-		return &doc.Node{Type: doc.TypePageLink, Attrs: map[string]any{"pageId": target.ID, "text": label(target.Name)}}, nil
-	}
-	content, _, _, err := p.PageContent(ctx, target.ID)
-	if err != nil {
-		return nil, err
-	}
-	d, err := doc.ParseJSON(content)
-	if err != nil {
-		return nil, err
-	}
-	s, _, err := doc.ResolveSection(d, c.Section)
-	if err != nil {
-		return nil, sectionError(err)
-	}
-	name := s.Text
-	if name == "" {
-		name = target.Name
-	}
-	return &doc.Node{Type: doc.TypeSectionLink, Attrs: map[string]any{"pageId": target.ID, "blockId": s.ID, "text": label(name)}}, nil
 }

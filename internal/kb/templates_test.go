@@ -73,9 +73,9 @@ func TestSetPageTemplate(t *testing.T) {
 
 	// Read-only: forbidden. No role in the org: not found.
 	_, err := e.dispatchAs(id(), kb.CmdSetPageTemplate, map[string]any{"pageId": p, "isTemplate": true}, e.granted("org", e.org, access.RoleReadOnly))
-	code(t, err, pipeline.CodeForbidden)
+	_ = code(t, err, pipeline.CodeForbidden)
 	_, err = e.dispatchAs(id(), kb.CmdSetPageTemplate, map[string]any{"pageId": p, "isTemplate": true}, access.UserActor(id()))
-	code(t, err, pipeline.CodeNotFound)
+	_ = code(t, err, pipeline.CodeNotFound)
 	_, err = e.dispatchAs(id(), kb.CmdSetPageTemplate, map[string]any{"pageId": p, "isTemplate": true}, e.granted("org", e.org, access.RoleEditor))
 	if err != nil {
 		t.Fatalf("editor: %v", err)
@@ -113,14 +113,53 @@ func TestListTemplates(t *testing.T) {
 	}
 }
 
-func TestCreatePageFromTemplate(t *testing.T) {
-	e := newEnv(t)
-	tpl := id()
+// checkSelfLink checks that the page's links to its own heading point into
+// the page itself, not the template it was copied from, and that it has one.
+func (e *env) checkSelfLink(pageID, headingID string) {
+	e.t.Helper()
+	raw := string(e.readPage(pageID).Content)
+	var d struct {
+		Content []struct {
+			Type    string `json:"type"`
+			Content []struct {
+				Type  string         `json:"type"`
+				Attrs map[string]any `json:"attrs"`
+			} `json:"content"`
+		} `json:"content"`
+	}
+	if err := json.Unmarshal([]byte(raw), &d); err != nil {
+		e.t.Fatal(err)
+	}
+	found := false
+	for _, b := range d.Content {
+		for _, n := range b.Content {
+			if n.Type == "sectionLink" {
+				found = true
+				if n.Attrs["pageId"] != pageID || n.Attrs["blockId"] != headingID {
+					e.t.Fatalf("self link = %v, want %s#%s", n.Attrs, pageID, headingID)
+				}
+			}
+		}
+	}
+	if !found {
+		e.t.Fatalf("no section link in %s", raw)
+	}
+}
+
+// retro adds a template named Retro and an empty folder to use it in.
+func (e *env) retro() (tpl, dest string) {
+	e.t.Helper()
+	tpl = id()
 	e.must(kb.CmdCreatePage, map[string]any{"pageId": tpl, "folderId": e.home, "name": "Retro",
 		"markdown": "## Went well\n\nSee [below](#Next%20steps).\n\n## Next steps\n\n- [ ] One\n"})
 	e.setTemplate(tpl, true)
+	return tpl, e.folder(e.home, "Retros")
+}
+
+func TestCreatePageFromTemplate(t *testing.T) {
+	e := newEnv(t)
+	tpl, dest := e.retro()
 	before := e.readPage(tpl)
-	dest := e.folder(e.home, "Retros")
 
 	// No name: the template's.
 	created := id()
@@ -144,39 +183,19 @@ func TestCreatePageFromTemplate(t *testing.T) {
 			t.Fatalf("section %d: %+v vs %+v", i, src.Sections[i], cp.Sections[i])
 		}
 	}
-	// T4: the link to its own heading points into the copy.
-	raw := string(e.readPage(created).Content)
-	var d struct {
-		Content []struct {
-			Type    string `json:"type"`
-			Content []struct {
-				Type  string         `json:"type"`
-				Attrs map[string]any `json:"attrs"`
-			} `json:"content"`
-		} `json:"content"`
-	}
-	if err := json.Unmarshal([]byte(raw), &d); err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	for _, b := range d.Content {
-		for _, n := range b.Content {
-			if n.Type == "sectionLink" {
-				found = true
-				if n.Attrs["pageId"] != created || n.Attrs["blockId"] != cp.Sections[1].ID {
-					t.Fatalf("self link = %v, want %s#%s", n.Attrs, created, cp.Sections[1].ID)
-				}
-			}
-		}
-	}
-	if !found {
-		t.Fatalf("no section link in %s", raw)
-	}
+	e.checkSelfLink(created, cp.Sections[1].ID)
 	// The template is unchanged.
 	after := e.readPage(tpl)
 	if string(after.Content) != string(before.Content) || after.Revision != before.Revision || !after.IsTemplate {
 		t.Fatal("the template changed")
 	}
+}
+
+func TestCreateFromTemplateNamesAndRepeats(t *testing.T) {
+	e := newEnv(t)
+	tpl, dest := e.retro()
+	created := id()
+	e.must(kb.CmdCreatePage, map[string]any{"pageId": created, "folderId": dest, "templateId": tpl})
 
 	// A name given; and T8: the template's name taken in the folder.
 	named := id()
@@ -234,14 +253,14 @@ func TestCreateFromTemplateRefusals(t *testing.T) {
 	pages := len(e.tree().Pages)
 
 	reason(t, create(root, e.home, map[string]any{"templateId": plain}), pipeline.CodeValidation, "not_template")
-	code(t, create(root, e.home, map[string]any{"templateId": gone}), pipeline.CodeNotFound)
+	_ = code(t, create(root, e.home, map[string]any{"templateId": gone}), pipeline.CodeNotFound)
 	reason(t, create(root, home2, map[string]any{"templateId": tpl}), pipeline.CodeValidation, "template_workspace")
 	reason(t, create(root, e.home, map[string]any{"templateId": tpl, "markdown": "x"}), pipeline.CodeValidation, "template_content")
 	reason(t, create(root, e.home, map[string]any{"templateId": tpl, "content": doc("x")}), pipeline.CodeValidation, "template_content")
 	reason(t, create(root, e.home, map[string]any{"templateId": "nope"}), pipeline.CodeValidation, "templateId")
 	// T7: an editor of another workspace cannot read the template: not found.
 	other := e.granted("workspace", ws2, access.RoleEditor)
-	code(t, create(other, home2, map[string]any{"templateId": tpl}), pipeline.CodeNotFound)
+	_ = code(t, create(other, home2, map[string]any{"templateId": tpl}), pipeline.CodeNotFound)
 	// An editor of this workspace can.
 	if err := create(e.granted("workspace", e.ws, access.RoleEditor), e.home, map[string]any{"templateId": tpl, "name": "Mine"}); err != nil {
 		t.Fatalf("editor: %v", err)
@@ -272,9 +291,9 @@ func TestTemplatesAndNonAI(t *testing.T) {
 	}
 	for _, tpl := range []string{under, tagged} {
 		_, err := e.agent(kb.CmdCreatePage, map[string]any{"pageId": id(), "folderId": e.home, "templateId": tpl, "name": "Copy " + tpl[:8]})
-		code(t, err, pipeline.CodeNonAI)
+		_ = code(t, err, pipeline.CodeNonAI)
 		_, err = e.agent(kb.CmdSetPageTemplate, map[string]any{"pageId": tpl, "isTemplate": false})
-		code(t, err, pipeline.CodeNonAI)
+		_ = code(t, err, pipeline.CodeNonAI)
 	}
 	if _, err := e.agent(kb.CmdCreatePage, map[string]any{"pageId": id(), "folderId": e.home, "templateId": open, "name": "Agent copy"}); err != nil {
 		t.Fatalf("agent from an open template: %v", err)
@@ -288,7 +307,7 @@ func TestTemplatesAndNonAI(t *testing.T) {
 		[]access.Grant{{OrgID: e.org, Kind: "workspace", ID: ws2, Role: access.RoleEditor}}, sqlite.NewOrgStore(e.m).Ancestry())
 	for _, tpl := range []string{under, tagged} {
 		_, err := e.dispatchAs(id(), kb.CmdCreatePage, map[string]any{"pageId": id(), "folderId": home2, "templateId": tpl, "name": "Peek"}, outsider)
-		code(t, err, pipeline.CodeNotFound)
+		_ = code(t, err, pipeline.CodeNotFound)
 	}
 	// Users use Non-AI templates freely.
 	e.must(kb.CmdCreatePage, map[string]any{"pageId": id(), "folderId": e.home, "templateId": tagged, "name": "User copy"})

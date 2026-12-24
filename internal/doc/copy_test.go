@@ -61,20 +61,7 @@ func TestCopyTree(t *testing.T) {
 		t.Fatalf("text = %q, want %q", got, want)
 	}
 
-	// Every block id is fresh and unique.
-	old := map[string]bool{head: true, para: true, list: true, item: true, inner: true, img: true}
-	seen := map[string]bool{}
-	var ids []string
-	walkBlocks(c.Content, func(n *Node) { ids = append(ids, attrString(n, "id")) })
-	if len(ids) != len(old) {
-		t.Fatalf("blocks = %d, want %d", len(ids), len(old))
-	}
-	for _, id := range ids {
-		if old[id] || seen[id] || !IsBlockID(id) {
-			t.Fatalf("block id %q is not fresh and unique", id)
-		}
-		seen[id] = true
-	}
+	checkFreshIDs(t, d, c)
 	newHead := attrString(c.Content[0], "id")
 
 	links := c.Content[1].Content
@@ -105,6 +92,27 @@ func TestCopyTree(t *testing.T) {
 	}
 	if src := c.Content[3].Attrs["src"]; src != "nucleus://file/"+file {
 		t.Fatalf("image src = %v", src)
+	}
+}
+
+// checkFreshIDs checks that every block of c has an id of its own that d does
+// not have.
+func checkFreshIDs(t *testing.T, d, c *Doc) {
+	t.Helper()
+	seen := map[string]bool{}
+	want := 0
+	walkBlocks(d.Content, func(n *Node) { seen[attrString(n, "id")] = true; want++ })
+	got := 0
+	walkBlocks(c.Content, func(n *Node) {
+		got++
+		id := attrString(n, "id")
+		if seen[id] || !IsBlockID(id) {
+			t.Fatalf("block id %q is not fresh and unique", id)
+		}
+		seen[id] = true
+	})
+	if got != want {
+		t.Fatalf("blocks = %d, want %d", got, want)
 	}
 }
 
