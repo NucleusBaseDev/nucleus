@@ -3,10 +3,11 @@ import { posix } from 'node:path'
 import { parseSync } from 'vite'
 import { expect, it } from 'vitest'
 
-// The folder boundaries of the web app (FEN-211):
+// The folder boundaries of the web app:
 //
 // - ui, data, editor and any other shared folder import no feature.
 // - A feature imports from another feature only what its index.ts exports.
+// - No file in data imports itself through others (a cycle).
 //
 // Every way to name a module counts: import, import type, import('…') in code
 // and in types, export … from, and @import and composes … from in a style
@@ -98,6 +99,67 @@ it('keeps every import inside the folder boundaries', () => {
   expect(sources['features/kb/PageScreen.tsx']).toContain("from '../history'")
   expect(sources['ui/shared.css']).toContain('.dialog')
   expect(violations(sources, KNOWN)).toEqual([])
+})
+
+/** The file in `files` that `file` means by `name`, if it is one. */
+function resolved(files: Files, file: string, name: string): string | undefined {
+  if (!name.startsWith('.')) return undefined
+  const path = posix.join(posix.dirname(file), name)
+  return [path, `${path}.ts`, `${path}.tsx`, `${path}/index.ts`].find((p) => p in files)
+}
+
+/**
+ * Every cycle among the files of one folder, as `a -> b -> a` from its first
+ * file by name. Type imports count: they vanish from the built app, but two
+ * files that need each other's types can't be read or changed on their own.
+ */
+function cycles(files: Files, folder: string): string[] {
+  const names = Object.keys(files).filter((f) => f.startsWith(`${folder}/`) && /\.tsx?$/.test(f) && !TEST.test(f)).sort()
+  const imports = new Map(names.map((f) => [f, new Set(scriptImports(f, files[f]).flatMap(({ name }) => (name && resolved(files, f, name)) || []))]))
+  const found = new Set<string>()
+  // The shortest way back to each file is enough to name what to cut.
+  for (const start of names) {
+    const from = new Map<string, string>()
+    const queue = [start]
+    for (const file of queue) {
+      for (const next of imports.get(file) ?? []) {
+        if (next === start) {
+          const loop = [file]
+          while (loop[0] !== start) loop.unshift(from.get(loop[0])!)
+          const first = loop.indexOf([...loop].sort()[0])
+          const turned = [...loop.slice(first), ...loop.slice(0, first)]
+          found.add([...turned, turned[0]].join(' -> '))
+          queue.length = 0
+          break
+        }
+        if (!from.has(next)) {
+          from.set(next, file)
+          queue.push(next)
+        }
+      }
+    }
+  }
+  return [...found]
+}
+
+it('keeps the data layer free of import cycles', () => {
+  // A broken scan would pass without following anything.
+  expect(resolved(sources, 'data/kb.ts', './queue')).toBe('data/queue.ts')
+  expect(cycles(sources, 'data')).toEqual([])
+})
+
+it('names each cycle once, through values and types', () => {
+  const files = {
+    'data/a.ts': "import { b } from './b'",
+    'data/b.ts': "import type { C } from './c'",
+    'data/c.ts': "export * from './a'\nimport { d } from './d'",
+    'data/d.ts': "import { e } from '../ui/e'\nimport { z } from 'uuid'",
+    'data/a.test.ts': "import './d'",
+    'ui/e.ts': "import { d } from '../data/d'",
+  }
+  expect(cycles(files, 'data')).toEqual(['data/a.ts -> data/b.ts -> data/c.ts -> data/a.ts'])
+  expect(cycles({ ...files, 'data/d.ts': "import { c } from './c'" }, 'data')).toEqual(['data/a.ts -> data/b.ts -> data/c.ts -> data/a.ts', 'data/c.ts -> data/d.ts -> data/c.ts'])
+  expect(cycles({ ...files, 'data/c.ts': '' }, 'data')).toEqual([])
 })
 
 const check = (file: string, code: string, known = {}) => violations({ [file]: code }, known)

@@ -36,7 +36,9 @@ skill is about the code.
   `import.meta.glob`. Test files are left out, and so
   are `main.tsx`, `App.tsx`, `router.tsx` and `sheets.ts`, which put the app
   together.
-- When it fails: move the shared piece to `ui` or `data`, or pass it in from
+- The same test refuses import cycles inside `data`, type imports included, and
+  names the cycle. Move what both files need into a file of its own.
+- When a boundary fails: move the shared piece to `ui` or `data`, or pass it in from
   outside (`Shell` takes the palette as a prop). If it belongs to the other
   feature, export it from that feature's `index.ts` and import the folder
   (`from '../history'`).
@@ -44,7 +46,8 @@ skill is about the code.
   features import each other (*not enforced*).
 - `KNOWN` in the same file lists violations that wait for a larger refactor,
   each with its reason. It is empty, and may only get shorter: an entry that no
-  longer matches fails too. Don't add one without the owner's agreement.
+  longer matches fails too. Don't add one without the owner's agreement. There
+  is no such list for cycles.
 
 ## Components (*not enforced*)
 

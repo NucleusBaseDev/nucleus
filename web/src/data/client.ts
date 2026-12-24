@@ -295,7 +295,7 @@ export const getIssues = (orgId: string, projectId: string, cursor?: string, sig
 export const getIssueByKey = (orgId: string, key: string, signal?: AbortSignal) =>
   getJSON<IssueViewJSON>(`/api/v1/o/${enc(orgId)}/issue/${enc(key)}`, signal)
 
-// ---- comments and custom attributes (BEN-46) ----------------------------------
+// ---- comments and custom attributes -------------------------------------------
 
 /** GET …/issues/{issueId}/timeline?order=newest: one page of the issue's comments and activity from the end, newest first. */
 export const getTimeline = (orgId: string, issueId: string, cursor?: string, signal?: AbortSignal) =>

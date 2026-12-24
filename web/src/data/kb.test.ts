@@ -992,7 +992,7 @@ describe('command queue', () => {
     expect((await s.outbox.conflicts()).map((c) => c.pageId)).toEqual(['p1'])
   })
 
-  // FEN-133: a read of the tree or a list re-ran the conflicted write, which
+  // A read of the tree or a list re-ran the conflicted write, which
   // rebuilt its stale notice and lost the failed or finished keep-as-version,
   // so Retry stuck on a disabled "Saving…".
   it.each(['page', 'issue'] as const)('keeps the failed keep-as-version of a %s when a tree or list read replays the queue', async (kind) => {
@@ -1436,7 +1436,7 @@ describe('tree model', () => {
     expect(t.path(HOME)).toEqual([])
   })
 
-  // FEN-162: nothing observes most rows, so the default garbage collection
+  // Nothing observes most rows, so the default garbage collection
   // dropped them five minutes after the tree read while the tree's ids
   // stayed; the next render (opening a project) built an empty Home.
   it('keeps the rows a tree read seeds past the cache garbage collection', async () => {
@@ -1456,7 +1456,7 @@ describe('tree model', () => {
     }
   })
 
-  // FEN-219: a tree read answered before the create was committed, but received
+  // A tree read answered before the create was committed, but received
   // after its acknowledgement, dropped the new row, and its rename field with it.
   it('keeps a folder and a page created while a tree read was under way', async () => {
     const s = setup()

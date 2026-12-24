@@ -4,7 +4,7 @@
 // (filtered out, in another group, on a page not loaded yet) stays a row of
 // its own.
 
-import type { IssueRow } from './issues'
+import type { IssueRow } from './issueRows'
 import type { ListGroup } from './issueView'
 
 export type NestedRow = {

@@ -1,4 +1,4 @@
-// Container trash (FR-20, FR-21; BEN-39, FEN-59): projects and workspaces
+// Container trash (FR-20, FR-21): projects and workspaces
 // in an organization's trash, organizations in the instance trash. Each
 // change refetches what the organization shows, since a container takes
 // everything inside it along.

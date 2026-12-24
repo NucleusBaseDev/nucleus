@@ -1,5 +1,5 @@
-// Issue comments, the issue timeline and custom attributes (FR-48, FR-49;
-// BEN-46) in the AD-16 data layer. The timeline is read newest first in
+// Issue comments, the issue timeline and custom attributes (FR-48, FR-49)
+// in the AD-16 data layer. The timeline is read newest first in
 // pages (the view opens at the end and loads older entries on request) and
 // shown oldest first. A posted comment is appended at once and replaced by
 // the server's entry; a refused one is taken out again. Attribute
@@ -125,7 +125,7 @@ export async function restoreComment(qc: QueryClient, issues: IssuesData, orgId:
 
 // The issue revision each of this tab's comment writes made: the timeline
 // already shows it, so re-reading for it would only drop a trashed
-// comment's Undo (FEN-121).
+// comment's Undo.
 const ownRevisions = new Map<string, number>()
 
 function noteOwn(issues: IssuesData, orgId: string, issueId: string, revision: number) {
