@@ -18,7 +18,22 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite"
 )
 
-func TestLiveEvents(t *testing.T) {
+// liveEnv is a running server with an open organization and a second, private
+// workspace. viewer reads the first workspace only, by grant.
+type liveEnv struct {
+	*server
+	t                 *testing.T
+	url, epoch        string
+	live              sqlite.EventStore
+	shutdown          chan struct{}
+	root, viewer      *client
+	orgID, wsID, home string
+	hiddenWorkspace   string
+	grant             map[string]string
+}
+
+func newLiveEnv(t *testing.T) *liveEnv {
+	t.Helper()
 	s := newServer(t, rootPassword)
 	live := sqlite.NewEventStore(s.m)
 	s.d = pipeline.New(s.m, pipeline.Hooks{Outbox: live}, nil)
@@ -43,105 +58,140 @@ func TestLiveEvents(t *testing.T) {
 	resultOf(t, root.cmd(org.CmdGrantRole, grant))
 
 	server := httptest.NewServer(s.h)
-	defer server.Close()
-	open := func(c *client, id string) (io.ReadCloser, *bufio.Reader) {
-		t.Helper()
-		req, err := nethttp.NewRequestWithContext(t.Context(), "GET", server.URL+path, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, cookie := range c.cookies {
-			req.AddCookie(cookie)
-		}
-		req.Header.Set("Last-Event-ID", id)
-		res, err := (&nethttp.Client{Timeout: 10 * time.Second}).Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if res.StatusCode != 200 || res.Header.Get("Content-Type") != "text/event-stream" {
-			b, _ := io.ReadAll(res.Body)
-			_ = res.Body.Close()
-			t.Fatalf("stream = %d %s", res.StatusCode, b)
-		}
-		return res.Body, bufio.NewReader(res.Body)
+	t.Cleanup(server.Close)
+	return &liveEnv{
+		server: s, t: t, url: server.URL + path, epoch: epoch, live: live, shutdown: shutdown, root: root, viewer: viewer,
+		orgID: orgID, wsID: wsID, home: home, hiddenWorkspace: hidden["id"].(string), grant: grant,
 	}
-	read := func(stream *bufio.Reader) (string, string) {
-		t.Helper()
-		id, err := stream.ReadString('\n')
-		if err != nil {
-			t.Fatal(err)
-		}
-		data, err := stream.ReadString('\n')
-		if err != nil {
-			t.Fatal(err)
-		}
-		if line, err := stream.ReadString('\n'); err != nil || line != "\n" {
-			t.Fatalf("missing frame separator %v", err)
-		}
-		return strings.TrimSpace(strings.TrimPrefix(id, "id: ")), checkFrame(t, data)
+}
+
+// open opens the client's stream after the event id.
+func (e *liveEnv) open(c *client, id string) (io.ReadCloser, *bufio.Reader) {
+	t := e.t
+	t.Helper()
+	req, err := nethttp.NewRequestWithContext(t.Context(), "GET", e.url, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	body, stream := open(viewer, "")
+	for _, cookie := range c.cookies {
+		req.AddCookie(cookie)
+	}
+	req.Header.Set("Last-Event-ID", id)
+	res, err := (&nethttp.Client{Timeout: 10 * time.Second}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "text/event-stream" {
+		b, _ := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		t.Fatalf("stream = %d %s", res.StatusCode, b)
+	}
+	return res.Body, bufio.NewReader(res.Body)
+}
+
+// readFrame reads one frame: its id and its data.
+func readFrame(t *testing.T, stream *bufio.Reader) (string, string) {
+	t.Helper()
+	id, err := stream.ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := stream.ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	if line, err := stream.ReadString('\n'); err != nil || line != "\n" {
+		t.Fatalf("missing frame separator %v", err)
+	}
+	return strings.TrimSpace(strings.TrimPrefix(id, "id: ")), checkFrame(t, data)
+}
+
+// createPage makes a page from the browser tab origin.
+func (e *liveEnv) createPage(origin string) string {
+	t := e.t
+	t.Helper()
+	pageID := uuid.NewV7().String()
+	resultOf(t, e.root.cmdWith(kb.CmdCreatePage, map[string]string{"orgId": e.orgID, "pageId": pageID, "folderId": e.home, "name": "private content " + pageID[30:]}, map[string]string{csrfHeader: e.root.csrf, "X-Tab-Id": origin}))
+	return pageID
+}
+
+func TestLiveEvents(t *testing.T) {
+	e := newLiveEnv(t)
+	s, root, orgID, wsID := e.server, e.root, e.orgID, e.wsID
+	body, stream := e.open(e.viewer, "")
 	defer body.Close()
-	id, _ := read(stream)
-	if !strings.HasPrefix(id, epoch+".") {
+	id, _ := readFrame(t, stream)
+	if !strings.HasPrefix(id, e.epoch+".") {
 		t.Fatal(id)
 	}
-	stale, previous := open(viewer, uuid.NewV7().String()+strings.TrimPrefix(id, epoch))
-	if _, line := read(previous); !strings.Contains(line, "resync") {
+	stale, previous := e.open(e.viewer, uuid.NewV7().String()+strings.TrimPrefix(id, e.epoch))
+	if _, line := readFrame(t, previous); !strings.Contains(line, "resync") {
 		t.Fatal(line)
 	}
 	_ = stale.Close()
 	tabID := uuid.NewV7().String()
-	create := func(folder, origin string) string {
-		t.Helper()
-		pageID := uuid.NewV7().String()
-		resultOf(t, root.cmdWith(kb.CmdCreatePage, map[string]string{"orgId": orgID, "pageId": pageID, "folderId": folder, "name": "private content " + pageID[30:]}, map[string]string{csrfHeader: root.csrf, "X-Tab-Id": origin}))
-		return pageID
-	}
 	hiddenID := uuid.NewV7().String()
-	resultOf(t, root.cmd("issues.CreateProject", map[string]any{"orgId": orgID, "workspaceId": hidden["id"], "projectId": hiddenID, "name": "Hidden", "keyPrefix": "HID"}))
+	resultOf(t, root.cmd("issues.CreateProject", map[string]any{"orgId": orgID, "workspaceId": e.hiddenWorkspace, "projectId": hiddenID, "name": "Hidden", "keyPrefix": "HID"}))
 	_, otherID := newUserClient(t, s, root, "elsewhere", "a password for testing", "192.0.2.8")
 	resultOf(t, root.cmd(org.CmdGrantRole, map[string]string{"orgId": orgID, "userId": otherID, "resourceKind": "workspace", "resourceId": wsID, "role": "read_only"}))
 	start := time.Now()
-	visibleID := create(home, tabID)
-	_, data := read(stream)
+	visibleID := e.createPage(tabID)
+	_, data := readFrame(t, stream)
 	elapsed := time.Since(start)
 	if elapsed > 2*time.Second || !strings.Contains(data, visibleID) || strings.Contains(data, hiddenID) || strings.Contains(data, "access_changed") || strings.Contains(data, "private content") || !strings.Contains(data, tabID) || !strings.Contains(data, "contentRevision") {
 		t.Fatalf("delivery took %s, data %s", elapsed, data)
 	}
 	t.Logf("commit to event, including request: %s", elapsed)
 	_ = body.Close()
-	replay, stream := open(viewer, id)
+	replay, stream := e.open(e.viewer, id)
 	defer replay.Close()
-	if _, again := read(stream); again != data {
+	if _, again := readFrame(t, stream); again != data {
 		t.Fatalf("replay %s, want %s", again, data)
 	}
-	invalidOriginID := create(home, "opaque-data-is-not-a-tab-id")
-	if _, line := read(stream); !strings.Contains(line, invalidOriginID) || strings.Contains(line, "originTab") {
+	invalidOriginID := e.createPage("opaque-data-is-not-a-tab-id")
+	if _, line := readFrame(t, stream); !strings.Contains(line, invalidOriginID) || strings.Contains(line, "originTab") {
 		t.Fatalf("invalid tab ID echoed in %s", line)
 	}
-	hiddenWorkspace := hidden["id"].(string)
+}
+
+// A stream follows its viewer's grants: a new one is announced, and losing one
+// resyncs, or ends the stream when nothing in the organization is left.
+func TestLiveEventsFollowAccess(t *testing.T) {
+	e := newLiveEnv(t)
+	root, orgID, userID, hiddenWorkspace := e.root, e.orgID, e.grant["userId"], e.hiddenWorkspace
+	body, stream := e.open(e.viewer, "")
+	defer body.Close()
+	readFrame(t, stream)
 	resultOf(t, root.cmd(org.CmdGrantRole, map[string]string{"orgId": orgID, "userId": userID, "resourceKind": "workspace", "resourceId": hiddenWorkspace, "role": "read_only"}))
-	if _, line := read(stream); !strings.Contains(line, "access_changed") {
+	if _, line := readFrame(t, stream); !strings.Contains(line, "access_changed") {
 		t.Fatal(line)
 	}
 	resultOf(t, root.cmd(history.CmdTrashItem, map[string]string{"orgId": orgID, "itemKind": "workspace", "itemId": hiddenWorkspace}))
-	if _, line := read(stream); !strings.Contains(line, "resync") || strings.Contains(line, hiddenWorkspace) {
+	if _, line := readFrame(t, stream); !strings.Contains(line, "resync") || strings.Contains(line, hiddenWorkspace) {
 		t.Fatalf("lost workspace must resync without leaking its identifier: %s", line)
 	}
-	delete(grant, "role")
-	resultOf(t, root.cmd(org.CmdRevokeRole, grant))
-	if _, line := read(stream); !strings.Contains(line, "resync") {
+	delete(e.grant, "role")
+	resultOf(t, root.cmd(org.CmdRevokeRole, e.grant))
+	if _, line := readFrame(t, stream); !strings.Contains(line, "resync") {
 		t.Fatal(line)
 	}
 	if _, err := stream.ReadByte(); err != io.EOF {
 		t.Fatalf("revoked organization stream = %v", err)
 	}
+}
 
-	revoked, stream := open(root, "not-retained")
+func TestLiveEventsEndWithTheSession(t *testing.T) {
+	e := newLiveEnv(t)
+	root := e.root
+	revoked, stream := e.open(root, "not-retained")
 	defer revoked.Close()
-	if _, line := read(stream); !strings.Contains(line, "resync") {
+	if _, line := readFrame(t, stream); !strings.Contains(line, "resync") {
 		t.Fatal(line)
+	}
+	// The client is told to reload once; then it gets the changes themselves.
+	e.createPage("")
+	if _, line := readFrame(t, stream); strings.Contains(line, "resync") || !strings.Contains(line, `"page"`) {
+		t.Fatalf("after the resync: %s", line)
 	}
 	if rec := root.cmd(org.CmdSignOut, map[string]string{}); rec.Code != 200 {
 		t.Fatal(rec.Body)
@@ -149,11 +199,16 @@ func TestLiveEvents(t *testing.T) {
 	if _, err := stream.ReadByte(); err != io.EOF {
 		t.Fatalf("revoked session stream = %v", err)
 	}
+}
+
+func TestRolledBackEventIsNotRead(t *testing.T) {
+	e := newLiveEnv(t)
+	live, orgID, visibleID := e.live, e.orgID, e.createPage("")
 	before, err := live.ReadEvents(context.Background(), pipeline.OrgFile(orgID), -1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tx, err := s.m.Begin(t.Context(), pipeline.OrgFile(orgID))
+	tx, err := e.m.Begin(t.Context(), pipeline.OrgFile(orgID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,17 +222,17 @@ func TestLiveEvents(t *testing.T) {
 	if err != nil || len(after.Events) != 0 {
 		t.Fatalf("rolled back event: %+v %v", after, err)
 	}
-	if rec := root.signIn(rootPassword); rec.Code != 200 {
-		t.Fatal(rec.Body)
-	}
-	draining, stream := open(root, "")
+}
+
+func TestLiveEventsEndAtShutdown(t *testing.T) {
+	e := newLiveEnv(t)
+	draining, stream := e.open(e.root, "")
 	defer draining.Close()
-	read(stream)
-	close(shutdown)
+	readFrame(t, stream)
+	close(e.shutdown)
 	if _, err := stream.ReadByte(); err != io.EOF {
 		t.Fatalf("idle stream during shutdown = %v", err)
 	}
-
 }
 
 func TestDataEpoch(t *testing.T) {

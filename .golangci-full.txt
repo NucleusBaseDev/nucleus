@@ -4,3 +4,4 @@
 internal/issues
 internal/doc
 internal/kb
+internal/adapter

@@ -133,25 +133,22 @@ type restored struct {
 }
 
 func (a *adapter) addTrashTools(s *sdk.Server) {
-	orgID := required(text("orgId", "organization id, from org_list"))
-	wsID := required(text("workspaceId", "workspace id, from org_list"))
-
 	trashNote := " An Editor may trash only what they created, an Admin anything (forbidden otherwise). Undo it with " +
 		"trash_restore and the returned trashUnitId."
 	add(s, "kb_trash_page", "Move a page to the trash", "Move a page to the trash."+trashNote, changes,
-		[]param{orgID, required(text("pageId", "page id"))},
+		[]param{orgIDParam, pageIDParam},
 		func(ctx context.Context, c call, in trashArgs) (any, error) {
 			return a.trash(ctx, c, kb.KindPage, in.PageID, "", in.OrgID)
 		})
 	add(s, "kb_trash_folder", "Move a folder to the trash", "Move a folder, with its folders and pages, to the trash as "+
 		"one unit. Home cannot be trashed, nor a folder holding anything under the Non-AI tag."+trashNote, changes,
-		[]param{orgID, required(text("folderId", "folder id"))},
+		[]param{orgIDParam, folderIDParam},
 		func(ctx context.Context, c call, in trashArgs) (any, error) {
 			return a.trash(ctx, c, kb.KindFolder, in.FolderID, "", in.OrgID)
 		})
 	add(s, "issue_trash", "Move an issue to the trash", "Move an issue to the trash. An issue with sub-issues needs "+
 		"subIssues: trash (they go too) or detach (they stay, without a parent)."+trashNote, changes,
-		[]param{orgID, required(text("key", "issue key, such as BLD-3")),
+		[]param{orgIDParam, keyParam,
 			enum("subIssues", "trash or detach, for an issue with sub-issues", []string{"trash", "detach"})},
 		func(ctx context.Context, c call, in trashArgs) (any, error) {
 			v, err := a.issueByKey(ctx, c, in.OrgID, in.Key)
@@ -164,10 +161,10 @@ func (a *adapter) addTrashTools(s *sdk.Server) {
 	add(s, "trash_list", "List what you can restore", "List the pages, folders and issues your user moved to a "+
 		"workspace's trash, here or in the web app, newest first, each with its trashUnitId and the location it returns "+
 		"to. Paginated by nextCursor.", reads,
-		[]param{orgID, wsID, text("cursor", "nextCursor of the previous page; omit for the first page")}, a.listTrash)
+		[]param{orgIDParam, workspaceIDParam, cursorParam}, a.listTrash)
 	add(s, "trash_restore", "Restore from the trash", "Bring back a page, folder or issue that your user trashed, with "+
 		"everything trashed with it. It returns to its folder, or to Home when that was deleted. A conflict: "+
 		"parent_trashed (restore the parent first) or name_taken. Nothing can be deleted permanently here: a person does "+
 		"that in the web app.", changes,
-		[]param{orgID, wsID, required(text("trashUnitId", "from trash_list, or the result of a trash tool"))}, a.restoreTrashed)
+		[]param{orgIDParam, workspaceIDParam, required(text("trashUnitId", "from trash_list, or the result of a trash tool"))}, a.restoreTrashed)
 }

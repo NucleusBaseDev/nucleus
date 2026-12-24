@@ -1,7 +1,6 @@
 package http
 
 import (
-	"crypto/subtle"
 	"mime"
 	nethttp "net/http"
 
@@ -50,17 +49,9 @@ func badItem() error {
 // body is the file, its Content-Type the declared type. It needs the
 // session and its CSRF token, like a command (AD-33).
 func (a *api) uploadFile(w nethttp.ResponseWriter, r *nethttp.Request) {
-	s, ok, err := a.session(r)
+	s, err := a.writeSession(r)
 	if err != nil {
 		WriteError(w, err)
-		return
-	}
-	if !ok {
-		WriteError(w, pipeline.Errorf(pipeline.CodeUnauthenticated, "no valid session"))
-		return
-	}
-	if got, want := r.Header.Get(csrfHeader), csrfToken(s.raw); subtle.ConstantTimeCompare([]byte(got), []byte(want)) != 1 {
-		WriteError(w, pipeline.Errorf(pipeline.CodeForbidden, "missing or wrong CSRF token"))
 		return
 	}
 	orgID := r.PathValue("orgId")

@@ -9,7 +9,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/settings"
 )
 
-// settings_*: the settings cascade (AD-6, BEN-30). Reads resolve every key
+// settings_*: the settings cascade (AD-6). Reads resolve every key
 // at one level with its provenance; writes set, clear or lock a key at one
 // level, refused `locked` below a lock and `validation` at a level the key
 // is not declared for.

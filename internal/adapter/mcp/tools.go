@@ -57,6 +57,18 @@ func required(p param) param {
 	return p
 }
 
+// Arguments that many tools take.
+var (
+	orgIDParam        = required(text("orgId", "organization id, from org_list"))
+	workspaceIDParam  = required(text("workspaceId", "workspace id, from org_list"))
+	projectIDParam    = required(text("projectId", "project id, from org_list"))
+	keyParam          = required(text("key", "issue key, such as BLD-3"))
+	folderIDParam     = required(text("folderId", "folder id"))
+	pageIDParam       = required(text("pageId", "page id"))
+	baseRevisionParam = required(number("baseContentRevision", "the contentRevision your change is based on"))
+	cursorParam       = text("cursor", "nextCursor of the previous page; omit for the first page")
+)
+
 // effect is what a tool does, for its annotations.
 type effect int
 

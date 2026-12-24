@@ -4,10 +4,10 @@
 // as an agent for the token's user, labelled "User (Client)". Tools wrap the
 // modules' commands and queries; there is no domain logic and no SQL here.
 //
-// The tools are org_list, the kb_ tools (kb.go; page templates are
-// kb_list_templates, kb_set_template and kb_create_page's templateId), the issue_ tools
-// (issues.go), file_upload (files.go) and the trash tools (trash.go). None changes a member, adds or
-// removes a Non-AI tag, removes an AI tag or deletes an item permanently (AD-14).
+// Each tool is added by its own small function, beside what it runs, in its
+// topic's file. The topics that have several files list their tools in kb.go
+// (kb_*.go) and issues.go (issue_*.go). None changes a member, adds or removes
+// a Non-AI tag, removes an AI tag or deletes an item permanently (AD-14).
 package mcp
 
 import (
@@ -126,8 +126,8 @@ func New(cfg Config) nethttp.Handler {
 	s.AddTool(orgListTool, a.orgList)
 	a.addKBTools(s)
 	a.addIssueTools(s)
-	a.addOrderTools(s)
 	a.addCommentTools(s)
+	a.addAttributeTools(s)
 	a.addActivityTools(s)
 	a.addTrashTools(s)
 	a.addSettingsTools(s)
