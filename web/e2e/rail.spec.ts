@@ -6,7 +6,8 @@ import { cmd, firstOrg, isPhone, openRail } from './kb-helpers.ts'
 // FEN-177: the rail's navigation rows; FEN-178: the avatar menu.
 
 
-test('the nav rows are 34px, 2px apart, with icons, Today count, Search key cap and a hover/focus Activity button', async ({ page }) => {
+// Firefox: it takes hover from the hardware, so the project sets a mouse (playwright.config.ts).
+test('the nav rows are 34px, 2px apart, with icons, Today count, Search key cap and a hover/focus Activity button', { tag: '@firefox' }, async ({ page }) => {
   test.skip(isPhone(page), 'desktop rail geometry and hover')
   const org = await firstOrg(page.request)
   await page.goto(`/o/${org.orgId}/w/${org.wsId}/today`)

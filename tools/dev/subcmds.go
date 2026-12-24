@@ -23,7 +23,7 @@ func cmdE2E(args []string, out io.Writer) error {
 	projects := fs.String("project", "", "comma-separated Playwright projects (default: all)")
 	repeat := fs.Int("repeat", 0, "run each test N times")
 	retries := fs.Int("retries", 0, "retries for a failing test (0: report every failure)")
-	failed := fs.Bool("failed", false, "rerun only the tests that failed last time")
+	failed := fs.Bool("failed", false, "rerun only the tests that failed or were flaky last time")
 	noWait := fs.Bool("no-wait", false, "exit 3 instead of waiting when another full e2e run holds the machine-wide lock")
 	at := fs.String("at", "", "run the specs on another commit (main, origin/main, a sha, HEAD~1) in a temporary worktree")
 	specs, err := parseMixed(fs, args)
@@ -44,6 +44,9 @@ func cmdE2E(args []string, out io.Writer) error {
 	}
 	pw := []string{"--retries=" + strconv.Itoa(*retries)}
 	named := projectArgs(strings.Split(*projects, ","))
+	// Naming the tests and the browsers runs them there, tagged or not; so
+	// does --failed, whose tests may come from such a run.
+	run := e2eRun{full: len(specs) == 0 && !*failed, anyTest: len(specs) > 0 && len(named) > 0 || *failed}
 	if len(named) == 0 {
 		named = projectArgs(defaultProjects(runtime.GOOS))
 	}
@@ -52,14 +55,17 @@ func cmdE2E(args []string, out io.Writer) error {
 		pw = append(pw, "--repeat-each="+strconv.Itoa(*repeat))
 	}
 	if *failed {
-		pw = append(pw, "--last-failed")
+		if info, err := os.Stat(rerunFile(root)); err != nil || info.Size() == 0 {
+			return usageError{"--failed: the last e2e run here left no failed or flaky test"}
+		}
+		pw = append(pw, "--test-list="+rerunFile(root))
 	}
 	for _, spec := range specs {
 		pw = append(pw, strings.TrimPrefix(filepath.ToSlash(spec), "web/"))
 	}
 	bin := "bin/" + exe("nucleus", runtime.GOOS)
 	if *at != "" {
-		return e2eAt(root, *at, pw, bin, out)
+		return e2eAt(root, *at, run, pw, bin, out)
 	}
 	tasks := map[string][]task{"e2e": {
 		{label: "npm ci (when web/package-lock.json changed)", run: webDeps},
@@ -70,7 +76,7 @@ func cmdE2E(args []string, out io.Writer) error {
 		}},
 		// A run of named specs or of the last failures is small: it doesn't
 		// wait for the lock (AIO-16).
-		e2eTask(len(specs) == 0 && !*failed, pw...),
+		e2eTask(run, pw...),
 	}}
 	return runCheck(root, tasks, runOptions(checkOptions{gates: []string{"e2e"}, tail: 30, logDir: filepath.Join(root, "test-results", "dev")}, "dev e2e", *noWait), out)
 }
@@ -152,7 +158,11 @@ func printFailures(logDir, gate string, n int, out io.Writer) error {
 		return err
 	}
 	for _, f := range flaky {
-		fmt.Fprintf(out, "flaky: %s\n", f.Title)
+		label := "flaky"
+		if f.Quarantine != "" {
+			label = f.Quarantine
+		}
+		fmt.Fprintf(out, "%s: %s\n", label, f.Title)
 		if f.Evidence != "" {
 			fmt.Fprintf(out, "  evidence: %s\n", f.Evidence)
 		}

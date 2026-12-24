@@ -141,7 +141,7 @@ test.describe('first start', () => {
 
 test.describe('sign-in', () => {
   for (const scheme of ['light', 'dark'] as const) {
-    test(`sign-in → landing → sign-out → sign-in (${scheme})`, async ({ page, freshRoot }) => {
+    test(`sign-in → landing → sign-out → sign-in (${scheme})`, { tag: '@key-flow' }, async ({ page, freshRoot }) => {
       await page.emulateMedia({ colorScheme: scheme })
       // No token is printed when NUCLEUS_ROOT_PASSWORD is set.
       expect(freshRoot.token).toBeUndefined()

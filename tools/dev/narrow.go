@@ -10,7 +10,8 @@ import (
 // Which browser specs a change needs (AIO-75). A change inside one of the
 // areas below runs only that area's specs, in the desktop and phone-touch
 // projects; every other path needs the whole suite, and so does a path this
-// map doesn't know. CI still runs the whole suite in every browser.
+// map doesn't know. CI still runs the whole suite, with the key flows in
+// Firefox and WebKit.
 // narrow_test.go fails when a spec, a feature folder or an import is missing
 // here.
 

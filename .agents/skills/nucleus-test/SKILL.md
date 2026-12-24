@@ -7,8 +7,7 @@ description: The Nucleus standard for tests - what to test, at which level (Go, 
 
 Runs the same way on Claude Code and Codex (Cursor later). It applies to new
 and changed tests; don't rewrite old ones in passing. A rule marked *not
-enforced* has no automatic check yet: follow it anyway. One marked *not built*
-describes how the gates will work, not how they work today.
+enforced* has no automatic check yet: follow it anyway.
 
 ## What to test (*only coverage is enforced*)
 
@@ -55,11 +54,16 @@ Use the lowest level that can catch the bug.
 - Find elements by role, label or test id, never by class name (*not
   enforced*; older specs still do).
 - "a page is marked AI" in `web/e2e/tags.spec.ts` is a short one to copy.
-- **Not built (AIO-80)**: only the key flows run in all four browser setups
-  (sign in; create and edit a page; create and edit an issue; move a card on
-  the board; search), and the rest run in Chromium only. A test for a bug that
-  exists only in Firefox or WebKit also runs in that browser. Today every spec
-  runs in all four, except tests that skip themselves with `chromiumOnly()` or
+- Every test runs in Chromium, as `desktop` and `phone-touch`. Firefox and
+  WebKit run only tagged tests, `test('…', { tag: '@key-flow' }, async …)`:
+  - `@key-flow` for the main flows: sign in; create and edit a page; create and
+    edit an issue; move a card on the board; search. Don't add others without
+    the owner's yes (*not enforced*).
+  - `@firefox` or `@webkit` for a test of a bug in that browser, with a comment
+    that says what the browser does. A test that was only slow there gets none.
+- To run an untagged test in Firefox or WebKit, name it and the browser:
+  `scripts/dev.sh e2e web/e2e/<spec>:<line> --project firefox`.
+- A test that can't work in a project skips itself with `chromiumOnly()` or
   `skipIn()` from `test.ts`, giving the reason.
 
 ## Stability
@@ -67,9 +71,11 @@ Use the lowest level that can catch the bug.
 - No fixed sleeps, such as `waitForTimeout` or `time.Sleep` (*not enforced*).
   Wait for the state the test needs: `await expect(…)`, or `expect.poll` for
   the server's.
-- **Not built (AIO-81)**: a flaky test blocks shipping unless it is quarantined
-  with an open issue. Quarantined tests still run and report. Today a flaky
-  test only warns; `nucleus-fix` says how to file it.
+- A test that passes only on retry is flaky and fails `dev check`, `dev ship`
+  and CI, unless `.flaky-quarantine.txt` lists it with its issue. Quarantined
+  tests still run and report, but fail nothing. An agent may add a test only
+  when it is flaky on `main` too; `nucleus-fix` step 6 says how. That the issue
+  is open is *not enforced*.
 
 ## Speed
 

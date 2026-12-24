@@ -25,7 +25,7 @@ async function rowMenu(page: Page, name: string, item: string) {
 }
 
 test.describe('KB folders and pages', () => {
-  test('a folder and a page created in the rail, typed into and reloaded, are unchanged', async ({ page }) => {
+  test('a folder and a page created in the rail, typed into and reloaded, are unchanged', { tag: '@key-flow' }, async ({ page }) => {
     const org = await firstOrg(page.request)
     await page.goto(`/o/${org.orgId}`)
     let rail = await openRail(page)
@@ -257,7 +257,7 @@ test.describe('KB folders and pages', () => {
     await expect(row(page, leaf)).toBeFocused()
   })
 
-  test('edits survive a reload right after typing', async ({ page }) => {
+  test('edits survive a reload right after typing', { tag: '@key-flow' }, async ({ page }) => {
     const org = await firstOrg(page.request)
     const pid = await createPage(page.request, org)
     await openForEditing(page, org, pid)

@@ -210,7 +210,7 @@ Always:
      real (not a timeout, a flaky test, or a CI or infrastructure problem)
      and the gate still fails after the fix plan from `nucleus-triage` was
      applied. Put triage's findings in the brief. Timeouts and flaky tests
-     never escalate: file or update them as flaky (below).
+     never escalate: handle them as below.
    - **Is a failing or flaky e2e test the batch's?** Before fixing or filing
      it, ask main. `scripts/dev.sh ci history web/e2e/<spec>:<line>` shows
      the test in main's last 10 CI runs per project (`passed`, `flaky`,
@@ -219,7 +219,8 @@ Always:
      --repeat 5` runs it on `origin/main` in a temporary worktree beside your
      checkout (it leaves your build and `test-results/` alone). It fails on
      main too, or main's history shows it failing or flaky: not the batch's,
-     so file or update it (below) and don't fix it in the batch. It passes
+     so file or update its issue, quarantine it when it is flaky (below), and
+     don't fix it in the batch. It passes
      there and fails only with the batch: the batch's, so fix it. Never
      compare with `git stash`, raw `gh` or a hand-made worktree.
    - Fix and run `scripts/dev.sh check` again until every gate passes. It
@@ -229,13 +230,19 @@ Always:
    - `WARN e2e: the machine was loaded …` means failures marked
      `(timeout under load)` may be timing, not the code: rerun them with
      `dev e2e --failed` on a quiet machine before fixing anything.
-   - `WARN … flaky (passed on retry)` doesn't fail the check: for each
-     flaky test, find its open issue (label `flaky`, BEN or FEN) or file one
-     with `nucleus-issue` (label `flaky`), add a line to its Agent notes
-     (`Seen <YYYY-MM-DD> in <keys or commit>, <gate>`), and mention it in
-     Outcome. A new flaky test may be the batch's: check it with
-     `ci history` and `e2e --at` (above) first, and quote the history's
-     summary line in the issue. The WARN line (and `dev log e2e`) gives the `evidence:` folder
+   - `(flaky: passed on retry, not quarantined)` fails the check, `dev ship`
+     and CI. Ask main first (above). Flaky only with the batch: fix it. Flaky
+     on `main` too: you may quarantine it yourself. Find its open issue (label
+     `flaky`, BEN or FEN) or file one with `nucleus-issue`, quoting the
+     history's summary line, and add the test to `.flaky-quarantine.txt` with
+     that key (README, "Flaky tests"). Without evidence of either, fix it or
+     ask the owner; never quarantine it to get past the gate, and don't just
+     rerun until it passes.
+   - `WARN … quarantined (<key>), flaky` or `…, failed` doesn't fail anything:
+     add a line to that issue's Agent notes
+     (`Seen <YYYY-MM-DD> in <keys or commit>, <gate>`) and mention it in
+     Outcome. A batch that fixes the test removes its line from the list.
+   - For both, the WARN line (and `dev log e2e`) gives the `evidence:` folder
      kept outside the checkout: quote the error from its `error.txt` in the
      issue and give the folder's path, so the trace and screenshots can be
      read later. Kept 14 days.
@@ -309,7 +316,7 @@ For each issue:
      deployed.` (the PR instead of the commit in parallel mode). No test
      counts, gate list or CI run numbers.
    - **Extra lines only for exceptions**: a gate or CI failed and was fixed,
-     a flaky test seen (with its issue), a gate skipped with the owner's
+     a flaky test seen or quarantined (with its issue), a gate skipped with the owner's
      approval, an acceptance criterion changed or not met, a follow-up issue
      filed, anything unusual.
    - **Usage**: one line, written once per batch on the first issue only;

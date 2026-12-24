@@ -226,6 +226,8 @@ jobs:
       # Latency tests, once they exist, run here as coarse regression guards
       # only; the latency exceptions register comes from the reference host
       # (AD-26).
+      # A test that passed only on retry fails the job unless
+      # .flaky-quarantine.txt lists it (dev quarantine, in make e2e).
       - name: Playwright (${{ matrix.projects }})
         run: make e2e
 

@@ -248,7 +248,7 @@ test.describe('basic issues', () => {
     await expect(rail.getByRole('button', { name: 'New project' })).toBeVisible()
   })
 
-  test('quick-add shows issues at once, then their keys; status change celebrates done', async ({ page }) => {
+  test('quick-add shows issues at once, then their keys; status change celebrates done', { tag: '@key-flow' }, async ({ page }) => {
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Quick')
     await openProject(page, org, p)
@@ -544,7 +544,7 @@ test.describe('basic issues', () => {
     await expect(rowOf(page, 'Unranked').getByRole('img', { name: /^Priority/ })).toHaveCount(0)
   })
 
-  test('S opens the status menu; title edits save; the description autosaves and survives reload', async ({ page }) => {
+  test('S opens the status menu; title edits save; the description autosaves and survives reload', { tag: '@key-flow' }, async ({ page }) => {
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Details')
     const i = await createIssue(page.request, org, p, 'Write the spec')

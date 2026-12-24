@@ -95,8 +95,10 @@ committed settings and template.
   inside one area; every gate in full when CI on `origin/main` didn't succeed
   or the branch is behind it), reuses gates that already passed on this code,
   and says why; `--all` runs every gate. Skip a gate beyond that
-  only with the owner's consent, and say so in the issue's Outcome. Report
-  results exactly as they are. Concurrent runs need separate worktrees to isolate
+  only with the owner's consent, and say so in the issue's Outcome. A flaky
+  browser test fails the gates: fix it, or list it in `.flaky-quarantine.txt`
+  with its issue, only when it is flaky on `main` too (README, "Flaky tests").
+  Report results exactly as they are. Concurrent runs need separate worktrees to isolate
   test data and results.
 - **Go lint**: new and changed Go code must pass the rules in `.golangci.yml`
   (README, "Go lint"). When a rule looks wrong for a piece of code, ask the

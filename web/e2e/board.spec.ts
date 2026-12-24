@@ -67,7 +67,7 @@ async function show(page: Page, name: string) {
   await expect(column(page, name)).toBeInViewport({ ratio: 0.9 })
 }
 
-test('drag and move cards between columns; they stay after reload', async ({ page, freshRoot }) => {
+test('drag and move cards between columns; they stay after reload', { tag: '@key-flow' }, async ({ page, freshRoot }) => {
   test.slow()
   const base = freshRoot.baseURL
   const { orgId, project, create } = await setUp(page, base)

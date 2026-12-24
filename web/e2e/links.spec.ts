@@ -399,7 +399,9 @@ test.describe('links and backlinks', () => {
     await expect(editor.locator('p').first()).toContainText('fix')
   })
 
-  test('Enter on a selected chip opens its target', async ({ page }) => {
+  // Firefox on Windows and Linux: End after a chip that ends its block selected
+  // the chip, so the next key acted on the wrong thing.
+  test('Enter on a selected chip opens its target', { tag: '@firefox' }, async ({ page }) => {
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Enter')
     const i = await createIssue(page.request, org, p, 'Opened by Enter')

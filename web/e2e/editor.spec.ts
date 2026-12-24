@@ -289,7 +289,8 @@ test.describe('editor', () => {
     await expect(source).not.toContainText('changed')
   })
 
-  test('code language picker preserves unknown values and supports keyboard selection', async ({ page }) => {
+  // WebKit: a list scrolling under a resting mouse sends pointer events, which stole the keyboard’s focus.
+  test('code language picker preserves unknown values and supports keyboard selection', { tag: '@webkit' }, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 })
     const language = 'custom-language-with-a-very-long-identifier-for-display'
     const editor = await openEditor(page, doc({ ...code('some code'), attrs: { language } }))
