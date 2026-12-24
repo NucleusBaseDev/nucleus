@@ -75,6 +75,80 @@ func (e *realEnv) runAs(name string, payload any, id string, actor access.Actor)
 	return e.d.Dispatch(e.ctx, pipeline.Envelope{CommandID: id, Name: name, Payload: b, Actor: actor})
 }
 
+// foreignPage creates a page in another organization.
+func (e *realEnv) foreignPage(t *testing.T, name string) {
+	t.Helper()
+	orgID := uuid.NewV7().String()
+	raw, err := e.run(org.CmdCreateOrg, map[string]any{"orgId": orgID, "name": "Other"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var created org.CreateOrgResult
+	if err := json.Unmarshal(raw, &created); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.run(kb.CmdCreatePage, map[string]any{"orgId": orgID, "folderId": created.Workspaces[0].HomeFolderID, "pageId": uuid.NewV7().String(), "name": name}, ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// issueTree is the id and the description of the issue with the key.
+func (e *realEnv) issueTree(t *testing.T, key string) (string, *doc.Doc) {
+	t.Helper()
+	i, ok, err := issues.NewReader(sqlite.NewIssuesStore(e.m)).IssueByKey(context.Background(), access.RootActor(org.RootUserID), e.org, key)
+	if err != nil || !ok {
+		t.Fatalf("%s: %v %v", key, ok, err)
+	}
+	d, err := doc.ParseJSON(i.Issue.Description)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return i.Issue.ID, d
+}
+
+// checkOnlyReference checks that the page refers to the page want alone, and
+// that the links to Target and Theirs stayed plain links.
+func checkOnlyReference(t *testing.T, e *realEnv, want string) {
+	t.Helper()
+	reader := kb.NewReader(sqlite.NewKBStore(e.m))
+	page, ok, err := reader.Page(context.Background(), access.RootActor(org.RootUserID), e.org, e.page)
+	if err != nil || !ok {
+		t.Fatalf("read page: %v %v", ok, err)
+	}
+	tree, err := doc.ParseJSON(page.Content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if refs := doc.References(tree); len(refs) != 1 || refs[0].TargetID != want {
+		t.Fatalf("references = %+v, want only newly created accessible page %s", refs, want)
+	}
+	text, ok, err := reader.PageMarkdown(context.Background(), access.RootActor(org.RootUserID), e.org, e.page)
+	if err != nil || !ok || !strings.Contains(text.Markdown, "nucleus://page/Target") || !strings.Contains(text.Markdown, "nucleus://page/Theirs") {
+		t.Fatalf("unresolved old or foreign reference: %+v %v %v", text, ok, err)
+	}
+}
+
+func waitFor(t *testing.T, ch <-chan struct{}, failure string) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(10 * time.Second):
+		t.Fatal(failure)
+	}
+}
+
+func waitDone(t *testing.T, done <-chan error, failure string) {
+	t.Helper()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal(failure)
+	}
+}
+
 func TestAllSingleMarkdownCommandsPrepareOnceWithoutHoldingWriter(t *testing.T) {
 	for _, kind := range []string{"page create", "page update", "issue create", "issue update"} {
 		t.Run(kind, func(t *testing.T) {
@@ -382,21 +456,11 @@ func TestEarlierErrorsAndStaleBeatInvalidMarkdown(t *testing.T) {
 
 func TestReferencesResolveAgainstCurrentTransaction(t *testing.T) {
 	e := newRealEnv(t)
-	target, foreignOrg, foreignPage := uuid.NewV7().String(), uuid.NewV7().String(), uuid.NewV7().String()
+	target := uuid.NewV7().String()
 	if _, err := e.run(kb.CmdCreatePage, map[string]any{"orgId": e.org, "folderId": e.home, "pageId": target, "name": "Target"}, ""); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := e.run(org.CmdCreateOrg, map[string]any{"orgId": foreignOrg, "name": "Other"}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var foreign org.CreateOrgResult
-	if err := json.Unmarshal(raw, &foreign); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.run(kb.CmdCreatePage, map[string]any{"orgId": foreignOrg, "folderId": foreign.Workspaces[0].HomeFolderID, "pageId": foreignPage, "name": "Theirs"}, ""); err != nil {
-		t.Fatal(err)
-	}
+	e.foreignPage(t, "Theirs")
 	entered, resume := make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	release := func() { once.Do(func() { close(resume) }) }
@@ -408,11 +472,7 @@ func TestReferencesResolveAgainstCurrentTransaction(t *testing.T) {
 		done <- err
 	}()
 	t.Cleanup(func() { release(); e.cancel(); <-finished; restore() })
-	select {
-	case <-entered:
-	case <-time.After(10 * time.Second):
-		t.Fatal("parse not reached")
-	}
+	waitFor(t, entered, "parse not reached")
 	if _, err := e.run(kb.CmdRenamePage, map[string]any{"orgId": e.org, "pageId": target, "name": "Renamed"}, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -421,29 +481,6 @@ func TestReferencesResolveAgainstCurrentTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	release()
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("write did not finish")
-	}
-	reader := kb.NewReader(sqlite.NewKBStore(e.m))
-	page, ok, err := reader.Page(context.Background(), access.RootActor(org.RootUserID), e.org, e.page)
-	if err != nil || !ok {
-		t.Fatalf("read page: %v %v", ok, err)
-	}
-	tree, err := doc.ParseJSON(page.Content)
-	if err != nil {
-		t.Fatal(err)
-	}
-	refs := doc.References(tree)
-	if len(refs) != 1 || refs[0].TargetID != future {
-		t.Fatalf("references = %+v, want only newly created accessible page %s", refs, future)
-	}
-	text, ok, err := reader.PageMarkdown(context.Background(), access.RootActor(org.RootUserID), e.org, e.page)
-	if err != nil || !ok || !strings.Contains(text.Markdown, "nucleus://page/Target") || !strings.Contains(text.Markdown, "nucleus://page/Theirs") {
-		t.Fatalf("unresolved old or foreign reference: %+v %v %v", text, ok, err)
-	}
+	waitDone(t, done, "write did not finish")
+	checkOnlyReference(t, e, future)
 }

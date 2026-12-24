@@ -44,11 +44,7 @@ func TestBulkPreparationReusesParseAndResolvesEachItemInOrder(t *testing.T) {
 	done := make(chan error, 1)
 	workers.Add(1)
 	go func() { defer workers.Done(); _, err := e.run(issues.CmdCreateIssues, payload, ""); done <- err }()
-	select {
-	case <-entered:
-	case <-time.After(10 * time.Second):
-		t.Fatal("bulk parse not reached")
-	}
+	waitFor(t, entered, "bulk parse not reached")
 	other := make(chan error, 1)
 	workers.Add(1)
 	go func() {
@@ -56,53 +52,20 @@ func TestBulkPreparationReusesParseAndResolvesEachItemInOrder(t *testing.T) {
 		_, err := e.run(kb.CmdCreateFolder, map[string]any{"orgId": e.org, "parentId": e.home, "folderId": uuid.NewV7().String(), "name": "Other"}, "")
 		other <- err
 	}()
-	select {
-	case err := <-other:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("bulk parse held organization writer")
-	}
+	waitDone(t, other, "bulk parse held organization writer")
 	release()
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("bulk write did not finish")
-	}
+	waitDone(t, done, "bulk write did not finish")
 	if calls.Load() != 2 {
 		t.Fatalf("main parser ran %d times for two unique sources", calls.Load())
 	}
-	reader := issues.NewReader(sqlite.NewIssuesStore(e.m))
-	actor := access.RootActor(org.RootUserID)
-	before, ok, err := reader.IssueByKey(context.Background(), actor, e.org, "BLD-2")
-	if err != nil || !ok {
-		t.Fatalf("first: %v %v", ok, err)
-	}
-	target, ok, err := reader.IssueByKey(context.Background(), actor, e.org, "BLD-3")
-	if err != nil || !ok {
-		t.Fatalf("target: %v %v", ok, err)
-	}
-	after, ok, err := reader.IssueByKey(context.Background(), actor, e.org, "BLD-4")
-	if err != nil || !ok {
-		t.Fatalf("last: %v %v", ok, err)
-	}
-	first, err := doc.ParseJSON(before.Issue.Description)
-	if err != nil {
-		t.Fatal(err)
-	}
-	last, err := doc.ParseJSON(after.Issue.Description)
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, first := e.issueTree(t, "BLD-2")
+	target, _ := e.issueTree(t, "BLD-3")
+	_, last := e.issueTree(t, "BLD-4")
 	if refs := doc.References(first); len(refs) != 0 {
 		t.Fatalf("premature reference: %+v", refs)
 	}
-	if refs := doc.References(last); len(refs) != 1 || refs[0].TargetID != target.Issue.ID {
-		t.Fatalf("later reference: %+v target=%s", refs, target.Issue.ID)
+	if refs := doc.References(last); len(refs) != 1 || refs[0].TargetID != target {
+		t.Fatalf("later reference: %+v target=%s", refs, target)
 	}
 }
 

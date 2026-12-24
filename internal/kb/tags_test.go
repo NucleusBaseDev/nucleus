@@ -87,15 +87,15 @@ func TestNearestTagWins(t *testing.T) {
 		kb.CmdMoveFolder:   {"folderId": c, "parentId": open},
 	} {
 		_, err := e.agent(name, payload)
-		code(t, err, pipeline.CodeNonAI)
+		_ = code(t, err, pipeline.CodeNonAI)
 	}
 	// Nor does anything move in, however deep.
 	_, err := e.agent(kb.CmdMovePage, map[string]any{"pageId": outside, "folderId": c})
-	code(t, err, pipeline.CodeNonAI)
+	_ = code(t, err, pipeline.CodeNonAI)
 	_, err = e.agent(kb.CmdMoveFolder, map[string]any{"folderId": open, "parentId": c})
-	code(t, err, pipeline.CodeNonAI)
+	_ = code(t, err, pipeline.CodeNonAI)
 	_, err = e.agent(kb.CmdRenamePage, map[string]any{"pageId": direct, "name": "x"})
-	code(t, err, pipeline.CodeNonAI)
+	_ = code(t, err, pipeline.CodeNonAI)
 }
 
 // Home takes no tag: no screen shows it.
@@ -137,7 +137,7 @@ func TestTagCommands(t *testing.T) {
 	_, err := e.dispatch(kb.CmdSetNonAITag, map[string]any{"itemKind": "issue", "itemId": p})
 	reason(t, err, pipeline.CodeValidation, "itemKind")
 	_, err = e.dispatch(kb.CmdSetNonAITag, map[string]any{"itemKind": "page", "itemId": f})
-	code(t, err, pipeline.CodeNotFound)
+	_ = code(t, err, pipeline.CodeNotFound)
 
 	// Roles (AD-4) and actor kinds (AD-14).
 	for name, role := range map[string]access.Role{
@@ -150,10 +150,10 @@ func TestTagCommands(t *testing.T) {
 	}
 	q := e.page(e.home, "Q")
 	_, err = e.dispatch(kb.CmdSetAITag, map[string]any{"itemKind": "page", "itemId": q})
-	code(t, err, pipeline.CodeForbidden)
+	_ = code(t, err, pipeline.CodeForbidden)
 	for _, name := range []string{kb.CmdSetUserAITag, kb.CmdSetNonAITag, kb.CmdRemoveTag} {
 		_, err = e.agent(name, map[string]any{"itemKind": "page", "itemId": q})
-		code(t, err, pipeline.CodeForbidden)
+		_ = code(t, err, pipeline.CodeForbidden)
 	}
 	if got := e.effective(q); got != kb.TagNone {
 		t.Errorf("q = %q", got)
@@ -172,7 +172,7 @@ func TestNonAIGuardCoversVersions(t *testing.T) {
 		history.CmdRestoreVersion: {"itemKind": "page", "itemId": p, "versionId": id(), "baseRevision": 2},
 	} {
 		_, err := e.agent(name, payload)
-		code(t, err, pipeline.CodeNonAI)
+		_ = code(t, err, pipeline.CodeNonAI)
 		if name == history.CmdSaveVersion {
 			e.must(name, payload)
 		}
@@ -206,5 +206,5 @@ func TestMarkdownContent(t *testing.T) {
 		t.Errorf("markdown = %q", got.Markdown)
 	}
 	_, err = e.dispatch(kb.CmdLinkPage, map[string]any{"pageId": p, "baseContentRevision": 2, "targetPageId": theirs})
-	code(t, err, pipeline.CodeNotFound)
+	_ = code(t, err, pipeline.CodeNotFound)
 }

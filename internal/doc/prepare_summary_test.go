@@ -142,7 +142,7 @@ func TestSummaryPreparationSkipsOversizedSource(t *testing.T) {
 	if count != 0 {
 		t.Fatal("oversized input parsed a summary")
 	}
-	if _, _, err := ConvertPreparedWithWarnings(ctx, nil, input, nil); err != ErrMarkdownTooLarge {
+	if _, _, err := ConvertPreparedWithWarnings(ctx, nil, input, nil); !errors.Is(err, ErrMarkdownTooLarge) {
 		t.Fatalf("error %v", err)
 	}
 }
@@ -164,7 +164,7 @@ func TestSummaryPreparationWaitCancellationDoesNotParse(t *testing.T) {
 	defer func() { summaryParseHook = old }()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, _, err := PrepareMarkdown(ctx, "<details><summary>x</summary>\n</details>\n"); err != context.Canceled {
+	if _, _, err := PrepareMarkdown(ctx, "<details><summary>x</summary>\n</details>\n"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled wait: %v", err)
 	}
 	if count != 0 {

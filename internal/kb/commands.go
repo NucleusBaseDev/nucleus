@@ -1,10 +1,8 @@
 package kb
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"time"
 	"unicode"
@@ -14,8 +12,6 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
-	"github.com/NucleusBaseDev/nucleus/internal/doc"
-	"github.com/NucleusBaseDev/nucleus/internal/files"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
@@ -78,7 +74,7 @@ func (c *orgCmd) changed(kind, id string) {
 	c.affected = append(c.affected, pipeline.ItemRef{Kind: kind, ID: id})
 }
 
-// ---- errors and validation --------------------------------------------------
+// ---- names ------------------------------------------------------------------
 
 // cleanName trims a folder or page name and checks it: 1 to MaxNameLen
 // characters, not only whitespace or format characters, no "/" (the AD-9
@@ -106,17 +102,52 @@ func FoldName(name string) string {
 	return norm.NFC.String(cases.Fold().String(norm.NFC.String(name)))
 }
 
-func foldName(name string) string { return FoldName(name) }
-
 func nameTaken() error {
 	return shared.Conflict("name_taken", "the name is already used here")
 }
 
 // ---- lookups ----------------------------------------------------------------
 
+// KBLookup tells whether a workspace has a knowledge base.
+type KBLookup interface {
+	// KBEnabled reports whether the workspace exists, is not trashed and has
+	// its KB enabled.
+	KBEnabled(ctx context.Context, workspaceID string) (bool, error)
+}
+
+// FolderLookup reads a live folder.
+type FolderLookup interface {
+	KBLookup
+	Folder(ctx context.Context, id string) (Folder, bool, error)
+}
+
+// PageLookup reads a live page without its content.
+type PageLookup interface {
+	KBLookup
+	PageMeta(ctx context.Context, id string) (PageMeta, bool, error)
+}
+
+// IDLookup finds whether a client-chosen id is free.
+type IDLookup interface {
+	// IDUsed reports whether any folder or page row, trashed ones included,
+	// has the id.
+	IDUsed(ctx context.Context, id string) (bool, error)
+}
+
+func idFree(ctx context.Context, p IDLookup, id string) error {
+	used, err := p.IDUsed(ctx, id)
+	if err != nil {
+		return err
+	}
+	if used {
+		return shared.IDTaken()
+	}
+	return nil
+}
+
 // liveFolder and livePage read an item whose workspace's KB is enabled and
 // not trashed; anything else is `not_found`, as for reads.
-func liveFolder(ctx context.Context, p Port, id string) (Folder, error) {
+func liveFolder(ctx context.Context, p FolderLookup, id string) (Folder, error) {
 	f, ok, err := p.Folder(ctx, id)
 	if err == nil && ok {
 		ok, err = p.KBEnabled(ctx, f.WorkspaceID)
@@ -130,7 +161,7 @@ func liveFolder(ctx context.Context, p Port, id string) (Folder, error) {
 	return f, nil
 }
 
-func livePage(ctx context.Context, p Port, id string) (PageMeta, error) {
+func livePage(ctx context.Context, p PageLookup, id string) (PageMeta, error) {
 	pg, ok, err := p.PageMeta(ctx, id)
 	if err == nil && ok {
 		ok, err = p.KBEnabled(ctx, pg.WorkspaceID)
@@ -143,6 +174,8 @@ func livePage(ctx context.Context, p Port, id string) (PageMeta, error) {
 	}
 	return pg, nil
 }
+
+// ---- results ----------------------------------------------------------------
 
 // itemResult is a command's result: the item's row as stored once every
 // write step (the revision bump included) ran.
@@ -180,7 +213,13 @@ type PageWritten struct {
 	Warnings     []string           `json:"warnings,omitempty"`
 }
 
-func pageWritten(ctx context.Context, p Port, id string, w *pipeline.ContentWrites) (PageWritten, error) {
+// writtenPort reads a written page back.
+type writtenPort interface {
+	PageLookup
+	TagLookup
+}
+
+func pageWritten(ctx context.Context, p writtenPort, id string, w *pipeline.ContentWrites) (PageWritten, error) {
 	pg, err := livePage(ctx, p, id)
 	if err != nil {
 		return PageWritten{}, err
@@ -203,601 +242,4 @@ func (r contentResult) Finalize(ctx context.Context, tx pipeline.Tx) (any, error
 	pg, err := pageWritten(ctx, port(tx), r.id, r.w)
 	pg.Warnings = r.warnings
 	return pg, err
-}
-
-// ---- kb.CreateFolder --------------------------------------------------------
-
-// CreateFolder creates a folder under ParentID. It is idempotent by
-// FolderID (AD-13): a folder with that id is returned as it is.
-type CreateFolder struct {
-	orgCmd
-	FolderID string `json:"folderId"`
-	ParentID string `json:"parentId"`
-	Name     string `json:"name"`
-}
-
-func (c *CreateFolder) Action() string        { return CmdCreateFolder }
-func (c *CreateFolder) Target() access.Target { return c.target(KindFolder, c.ParentID) }
-
-func createFolder(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreateFolder) (any, error) {
-	if err := shared.CheckID("folderId", c.FolderID); err != nil {
-		return nil, err
-	}
-	if err := shared.CheckID("parentId", c.ParentID); err != nil {
-		return nil, err
-	}
-	name, fold, err := cleanName(c.Name)
-	if err != nil {
-		return nil, err
-	}
-	p := port(tx)
-	// AD-13: the same create again returns the folder; any other use of the
-	// id (another kind, another place or name, a trashed row) is refused.
-	if f, exists, err := p.Folder(ctx, c.FolderID); err != nil {
-		return nil, err
-	} else if exists && f.ParentID != nil && *f.ParentID == c.ParentID && f.Name == name {
-		return itemResult{KindFolder, c.FolderID}, nil
-	}
-	if used, err := p.IDUsed(ctx, c.FolderID); err != nil {
-		return nil, err
-	} else if used {
-		return nil, shared.IDTaken()
-	}
-	parent, err := liveFolder(ctx, p, c.ParentID)
-	if err != nil {
-		return nil, err
-	}
-	if taken, err := p.FolderNameTaken(ctx, parent.ID, fold, c.FolderID); err != nil {
-		return nil, err
-	} else if taken {
-		return nil, nameTaken()
-	}
-	t := now()
-	f := Folder{
-		ID: c.FolderID, WorkspaceID: parent.WorkspaceID, KBID: parent.KBID, ParentID: &parent.ID,
-		Name: name, CreatedBy: a.UserID, CreatedAt: t, UpdatedAt: t,
-	}
-	if err := p.InsertFolder(ctx, f, fold); err != nil {
-		return nil, err
-	}
-	c.changed(KindFolder, f.ID)
-	return itemResult{KindFolder, f.ID}, nil
-}
-
-// ---- kb.RenameFolder --------------------------------------------------------
-
-// RenameFolder is a field command: last write wins (AD-12).
-type RenameFolder struct {
-	orgCmd
-	FolderID string `json:"folderId"`
-	Name     string `json:"name"`
-}
-
-func (c *RenameFolder) Action() string        { return CmdRenameFolder }
-func (c *RenameFolder) Target() access.Target { return c.target(KindFolder, c.FolderID) }
-
-func renameFolder(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *RenameFolder) (any, error) {
-	if err := shared.CheckID("folderId", c.FolderID); err != nil {
-		return nil, err
-	}
-	name, fold, err := cleanName(c.Name)
-	if err != nil {
-		return nil, err
-	}
-	p := port(tx)
-	f, err := liveFolder(ctx, p, c.FolderID)
-	if err != nil {
-		return nil, err
-	}
-	if f.IsHome {
-		return nil, shared.Conflict("home", "Home cannot be renamed")
-	}
-	if f.Name == name {
-		return itemResult{KindFolder, f.ID}, nil
-	}
-	if taken, err := p.FolderNameTaken(ctx, *f.ParentID, fold, f.ID); err != nil {
-		return nil, err
-	} else if taken {
-		return nil, nameTaken()
-	}
-	if err := p.SetFolderName(ctx, f.ID, name, fold); err != nil {
-		return nil, err
-	}
-	c.changed(KindFolder, f.ID)
-	return itemResult{KindFolder, f.ID}, nil
-}
-
-// ---- kb.MoveFolder ----------------------------------------------------------
-
-// MoveFolder moves a folder under ParentID in the same KB. Home cannot move,
-// and a folder cannot move into itself or a descendant (`conflict`).
-type MoveFolder struct {
-	orgCmd
-	FolderID string `json:"folderId"`
-	ParentID string `json:"parentId"`
-}
-
-func (c *MoveFolder) Action() string        { return CmdMoveFolder }
-func (c *MoveFolder) Target() access.Target { return c.target(KindFolder, c.FolderID) }
-
-func moveFolder(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *MoveFolder) (any, error) {
-	if err := shared.CheckID("folderId", c.FolderID); err != nil {
-		return nil, err
-	}
-	if err := shared.CheckID("parentId", c.ParentID); err != nil {
-		return nil, err
-	}
-	p := port(tx)
-	f, err := liveFolder(ctx, p, c.FolderID)
-	if err != nil {
-		return nil, err
-	}
-	if f.IsHome {
-		return nil, shared.Conflict("home", "Home cannot move")
-	}
-	parent, err := liveFolder(ctx, p, c.ParentID)
-	if err != nil {
-		return nil, err
-	}
-	if parent.KBID != f.KBID {
-		return nil, shared.Invalid("other_kb", "folders move only within their knowledge base")
-	}
-	if *f.ParentID == parent.ID {
-		return itemResult{KindFolder, f.ID}, nil
-	}
-	// The new parent may not be the folder or below it, and must hang from Home.
-	chain, reachesHome, err := p.FolderAncestors(ctx, parent.ID)
-	if err != nil {
-		return nil, err
-	}
-	for _, id := range chain {
-		if id == f.ID {
-			return nil, shared.Conflict("cycle", "a folder cannot move into itself or a folder inside it")
-		}
-	}
-	if !reachesHome {
-		return nil, shared.Conflict("detached", "the target folder is not under Home")
-	}
-	fold := foldName(f.Name)
-	if taken, err := p.FolderNameTaken(ctx, parent.ID, fold, f.ID); err != nil {
-		return nil, err
-	} else if taken {
-		return nil, nameTaken()
-	}
-	if err := p.SetFolderParent(ctx, f.ID, parent.ID); err != nil {
-		return nil, err
-	}
-	c.changed(KindFolder, f.ID)
-	return itemResult{KindFolder, f.ID}, nil
-}
-
-// ---- kb.CreatePage ----------------------------------------------------------
-
-// CreatePage creates a page in FolderID with an optional tree or Markdown
-// (an empty tree otherwise), or as a copy of the template TemplateID
-// (templates.go). It is idempotent by PageID (AD-13).
-type CreatePage struct {
-	orgCmd
-	PageID   string          `json:"pageId"`
-	FolderID string          `json:"folderId"`
-	Name     string          `json:"name"`
-	Content  json.RawMessage `json:"content,omitempty"`
-	// Markdown is the content as Markdown, instead of Content.
-	Markdown *string `json:"markdown,omitempty"`
-	// TemplateID is a template page to copy, instead of Content or Markdown;
-	// Name may then be empty for the template's name.
-	TemplateID string `json:"templateId,omitempty"`
-
-	json shared.PreparedJSON
-}
-
-// Precompute validates a JSON tree before the write transaction (BEN-7).
-func (c *CreatePage) Precompute() {
-	if c.Markdown == nil {
-		c.json.Prepare(c.Content)
-	}
-}
-
-func (c *CreatePage) Action() string        { return CmdCreatePage }
-func (c *CreatePage) Target() access.Target { return c.target(KindFolder, c.FolderID) }
-
-// ChangesContent: a created page's tree is new, so it starts at
-// content_revision 1.
-func (c *CreatePage) ChangesContent(item pipeline.ItemRef) bool { return item.Kind == KindPage }
-
-func createPage(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreatePage) (any, error) {
-	if err := shared.CheckID("pageId", c.PageID); err != nil {
-		return nil, err
-	}
-	if err := shared.CheckID("folderId", c.FolderID); err != nil {
-		return nil, err
-	}
-	if c.TemplateID != "" {
-		return createFromTemplate(ctx, tx, a, c)
-	}
-	name, fold, err := cleanName(c.Name)
-	if err != nil {
-		return nil, err
-	}
-	content := emptyDoc
-	if !shared.Absent(c.Content) {
-		if c.Markdown != nil {
-			return nil, bothContents()
-		}
-		if content, err = c.json.Canonical(c.Content); err != nil {
-			return nil, err
-		}
-	}
-	p := port(tx)
-	if pg, exists, err := p.PageMeta(ctx, c.PageID); err != nil {
-		return nil, err
-	} else if exists && pg.FolderID == c.FolderID && pg.Name == name {
-		return itemResult{KindPage, c.PageID}, nil
-	}
-	if used, err := p.IDUsed(ctx, c.PageID); err != nil {
-		return nil, err
-	} else if used {
-		return nil, shared.IDTaken()
-	}
-	folder, err := liveFolder(ctx, p, c.FolderID)
-	if err != nil {
-		return nil, err
-	}
-	if taken, err := p.PageNameTaken(ctx, folder.ID, fold, c.PageID); err != nil {
-		return nil, err
-	} else if taken {
-		return nil, nameTaken()
-	}
-	var warnings []string
-	if c.Markdown != nil {
-		if content, err = fromMarkdown(ctx, p, a, c.OrgID, folder.WorkspaceID, c.PageID, nil, *c.Markdown, &warnings); err != nil {
-			return nil, err
-		}
-	}
-	t := now()
-	pg := PageMeta{
-		ID: c.PageID, WorkspaceID: folder.WorkspaceID, FolderID: folder.ID, Name: name,
-		CreatedBy: a.UserID, CreatedAt: t, UpdatedAt: t,
-	}
-	if err := checkContent(ctx, p, a, c.OrgID, c.PageID, nil, content); err != nil {
-		return nil, err
-	}
-	if err := p.InsertPage(ctx, pg, fold, content); err != nil {
-		return nil, err
-	}
-	c.changed(KindPage, pg.ID)
-	c.Wrote(pipeline.ItemRef{Kind: KindPage, ID: pg.ID}, content)
-	return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites, warnings}, nil
-}
-
-// checkContent refuses a page tree that adds an oversize HTML block
-// (shared.CheckHTMLBlocks) or refers to a file the actor may not use
-// (files.CheckRefs, AD-20); prev is the page's tree before the write.
-func checkContent(ctx context.Context, p Port, a access.Actor, orgID, pageID string, prev, next json.RawMessage) error {
-	if err := shared.CheckHTMLBlocks(ctx, prev, next); err != nil {
-		return err
-	}
-	return files.CheckRefs(ctx, p, a, orgID, files.Item{Kind: files.KindPage, ID: pageID}, prev, next)
-}
-
-// ---- kb.RenamePage ----------------------------------------------------------
-
-// RenamePage is a field command: last write wins (AD-12).
-type RenamePage struct {
-	orgCmd
-	PageID string `json:"pageId"`
-	Name   string `json:"name"`
-}
-
-func (c *RenamePage) Action() string        { return CmdRenamePage }
-func (c *RenamePage) Target() access.Target { return c.target(KindPage, c.PageID) }
-
-func renamePage(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *RenamePage) (any, error) {
-	if err := shared.CheckID("pageId", c.PageID); err != nil {
-		return nil, err
-	}
-	name, fold, err := cleanName(c.Name)
-	if err != nil {
-		return nil, err
-	}
-	p := port(tx)
-	pg, err := livePage(ctx, p, c.PageID)
-	if err != nil {
-		return nil, err
-	}
-	if pg.Name == name {
-		return itemResult{KindPage, pg.ID}, nil
-	}
-	if taken, err := p.PageNameTaken(ctx, pg.FolderID, fold, pg.ID); err != nil {
-		return nil, err
-	} else if taken {
-		return nil, nameTaken()
-	}
-	if err := p.SetPageName(ctx, pg.ID, name, fold); err != nil {
-		return nil, err
-	}
-	c.changed(KindPage, pg.ID)
-	return itemResult{KindPage, pg.ID}, nil
-}
-
-// ---- kb.MovePage ------------------------------------------------------------
-
-// MovePage moves a page into FolderID in the same KB; a field command.
-type MovePage struct {
-	orgCmd
-	PageID   string `json:"pageId"`
-	FolderID string `json:"folderId"`
-}
-
-func (c *MovePage) Action() string        { return CmdMovePage }
-func (c *MovePage) Target() access.Target { return c.target(KindPage, c.PageID) }
-
-func movePage(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *MovePage) (any, error) {
-	if err := shared.CheckID("pageId", c.PageID); err != nil {
-		return nil, err
-	}
-	if err := shared.CheckID("folderId", c.FolderID); err != nil {
-		return nil, err
-	}
-	p := port(tx)
-	pg, err := livePage(ctx, p, c.PageID)
-	if err != nil {
-		return nil, err
-	}
-	folder, err := liveFolder(ctx, p, c.FolderID)
-	if err != nil {
-		return nil, err
-	}
-	if folder.WorkspaceID != pg.WorkspaceID {
-		return nil, shared.Invalid("other_kb", "pages move only within their knowledge base")
-	}
-	if folder.ID == pg.FolderID {
-		return itemResult{KindPage, pg.ID}, nil
-	}
-	if taken, err := p.PageNameTaken(ctx, folder.ID, foldName(pg.Name), pg.ID); err != nil {
-		return nil, err
-	} else if taken {
-		return nil, nameTaken()
-	}
-	if err := p.SetPageFolder(ctx, pg.ID, folder.ID); err != nil {
-		return nil, err
-	}
-	c.changed(KindPage, pg.ID)
-	return itemResult{KindPage, pg.ID}, nil
-}
-
-// ---- kb.UpdatePageContent ---------------------------------------------------
-
-// UpdatePageContent replaces a page's tree, with a tree or with Markdown.
-// Markdown keeps the ids of unchanged blocks (AD-8). It is a strict content
-// write (AD-10, AD-12): the pipeline's revision check refuses an old
-// BaseContentRevision with `stale_revision` carrying the latest
-// contentRevision and content (as Markdown for a Markdown write), before the
-// handler runs.
-type UpdatePageContent struct {
-	orgCmd
-	PageID              string          `json:"pageId"`
-	BaseContentRevision int64           `json:"baseContentRevision"`
-	Content             json.RawMessage `json:"content,omitempty"`
-	// Markdown is the content as Markdown, instead of Content.
-	Markdown *string `json:"markdown,omitempty"`
-
-	json shared.PreparedJSON
-}
-
-// Precompute validates a JSON tree before the write transaction (BEN-7).
-func (c *UpdatePageContent) Precompute() {
-	if c.Markdown == nil {
-		c.json.Prepare(c.Content)
-	}
-}
-
-func (c *UpdatePageContent) readsMarkdown() bool { return c.Markdown != nil }
-
-func (c *UpdatePageContent) Action() string        { return CmdUpdatePageContent }
-func (c *UpdatePageContent) Target() access.Target { return c.target(KindPage, c.PageID) }
-func (c *UpdatePageContent) ContentBase() (pipeline.ItemRef, int64) {
-	return pipeline.ItemRef{Kind: KindPage, ID: c.PageID}, c.BaseContentRevision
-}
-func (c *UpdatePageContent) ChangesContent(item pipeline.ItemRef) bool { return item.Kind == KindPage }
-
-func updatePageContent(ctx context.Context, tx pipeline.Tx, a access.Actor, c *UpdatePageContent) (any, error) {
-	var content json.RawMessage
-	var err error
-	switch {
-	case c.Markdown != nil && !shared.Absent(c.Content):
-		return nil, bothContents()
-	case c.Markdown == nil && shared.Absent(c.Content):
-		return nil, shared.Invalid("content", "content is required")
-	case c.Markdown == nil:
-		if content, err = c.json.Canonical(c.Content); err != nil {
-			return nil, err
-		}
-	}
-	p := port(tx)
-	pg, err := livePage(ctx, p, c.PageID)
-	if err != nil {
-		return nil, err
-	}
-	stored, _, _, err := p.PageContent(ctx, pg.ID)
-	if err != nil {
-		return nil, err
-	}
-	var warnings []string
-	if c.Markdown != nil {
-		if content, err = fromMarkdown(ctx, p, a, c.OrgID, pg.WorkspaceID, pg.ID, stored, *c.Markdown, &warnings); err != nil {
-			return nil, err
-		}
-	}
-	// The same tree again changes nothing and bumps nothing.
-	if bytes.Equal(stored, content) {
-		return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites, warnings}, nil
-	}
-	if err := checkContent(ctx, p, a, c.OrgID, pg.ID, stored, content); err != nil {
-		return nil, err
-	}
-	if err := p.SetPageContent(ctx, pg.ID, content); err != nil {
-		return nil, err
-	}
-	c.changed(KindPage, pg.ID)
-	c.Wrote(pipeline.ItemRef{Kind: KindPage, ID: pg.ID}, content)
-	return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites, warnings}, nil
-}
-
-// ---- kb.UpdatePageSection ---------------------------------------------------
-
-// UpdatePageSection replaces one section of a page (AD-31) with Markdown: the
-// section's heading and everything under it. Empty Markdown deletes the
-// section; otherwise it must start with a heading. Blocks outside the section
-// keep their ids and bytes; those inside keep their ids by the AD-8 matching.
-// When Section names no heading and After is given, the Markdown is inserted
-// as a new section after the section After names, or at the end for "end";
-// After with a Section that exists is refused (section_exists).
-// It is a strict content write on the whole page (AD-10, AD-12): a stale base
-// is refused with the latest contentRevision and the section's Markdown.
-type UpdatePageSection struct {
-	orgCmd
-	PageID              string `json:"pageId"`
-	BaseContentRevision int64  `json:"baseContentRevision"`
-	Section             string `json:"section"`
-	After               string `json:"after,omitempty"`
-	Markdown            string `json:"markdown"`
-}
-
-func (c *UpdatePageSection) Action() string        { return CmdUpdatePageSection }
-func (c *UpdatePageSection) Target() access.Target { return c.target(KindPage, c.PageID) }
-func (c *UpdatePageSection) ContentBase() (pipeline.ItemRef, int64) {
-	return pipeline.ItemRef{Kind: KindPage, ID: c.PageID}, c.BaseContentRevision
-}
-func (c *UpdatePageSection) ChangesContent(item pipeline.ItemRef) bool { return item.Kind == KindPage }
-func (c *UpdatePageSection) readsMarkdown() bool                       { return true }
-func (c *UpdatePageSection) sectionRef() string                        { return c.Section }
-
-func updatePageSection(ctx context.Context, tx pipeline.Tx, a access.Actor, c *UpdatePageSection) (any, error) {
-	if strings.TrimSpace(c.Section) == "" {
-		return nil, shared.Invalid("section", "section is required")
-	}
-	p := port(tx)
-	pg, err := livePage(ctx, p, c.PageID)
-	if err != nil {
-		return nil, err
-	}
-	stored, _, _, err := p.PageContent(ctx, pg.ID)
-	if err != nil {
-		return nil, err
-	}
-	if err := pipeline.RequirePreparation(ctx); err != nil {
-		return nil, err
-	}
-	d, err := doc.ParseJSON(stored)
-	if err != nil {
-		return nil, err
-	}
-	if c.After != "" {
-		if _, _, err := doc.ResolveSection(d, c.Section); err == nil {
-			return nil, shared.Invalid("section_exists", "the section already exists: give after only for a new section")
-		}
-	}
-	r := &refs{ctx: ctx, p: p, actor: a, orgID: c.OrgID, workspaceID: pg.WorkspaceID, self: pg.ID}
-	next, warnings, err := doc.ReplaceSection(ctx, d, c.Section, c.Markdown, r)
-	var se *doc.SectionError
-	if errors.As(err, &se) && !se.Ambiguous && c.After != "" && strings.TrimSpace(c.Markdown) != "" {
-		// A missing section is added where After says.
-		next, warnings, err = doc.InsertSection(ctx, d, doc.Position{After: c.After}, c.Markdown, r)
-	}
-	if r.err != nil {
-		return nil, r.err
-	}
-	if err != nil {
-		return nil, markdownError(err)
-	}
-	content, err := shared.EncodeContent(next, shared.MaxContentBytes)
-	if err != nil {
-		return nil, err
-	}
-	if bytes.Equal(stored, content) {
-		return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites, warnings}, nil
-	}
-	if err := checkContent(ctx, p, a, c.OrgID, pg.ID, stored, content); err != nil {
-		return nil, err
-	}
-	if err := p.SetPageContent(ctx, pg.ID, content); err != nil {
-		return nil, err
-	}
-	c.changed(KindPage, pg.ID)
-	c.Wrote(pipeline.ItemRef{Kind: KindPage, ID: pg.ID}, content)
-	return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites, warnings}, nil
-}
-
-// ---- revision steps ---------------------------------------------------------
-
-// revisions are the pipeline's AD-10 steps for folders and pages.
-type revisions struct{}
-
-func (revisions) CheckContent(ctx context.Context, tx pipeline.Tx, cmd pipeline.Command, item pipeline.ItemRef, base int64) error {
-	if item.Kind != KindPage {
-		return pipeline.Errorf(pipeline.CodeValidation, "%s has no content", item.Kind)
-	}
-	if err := shared.CheckID("pageId", item.ID); err != nil {
-		return err
-	}
-	content, rev, ok, err := port(tx).PageContent(ctx, item.ID)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return shared.NotFound(KindPage)
-	}
-	if rev != base {
-		// This write's tree is already the page's (a retry whose first answer
-		// was lost, or another tab saving the same tree): not stale, and the
-		// handler then bumps nothing.
-		// A Markdown write is never recognized this way: its base must match.
-		if u, ok := cmd.(*UpdatePageContent); ok && u.Markdown == nil && !shared.Absent(u.Content) {
-			if mine, err := u.json.Canonical(u.Content); err == nil && bytes.Equal(mine, content) {
-				return nil
-			}
-		}
-		if w, ok := cmd.(sectionWrite); ok {
-			details, err := shared.SectionDetails(content, rev, w.sectionRef())
-			if err != nil {
-				return err
-			}
-			return pipeline.Errorf(pipeline.CodeStaleRevision, "page content is at revision %d, not %d", rev, base).
-				WithDetails(details)
-		}
-		details := map[string]any{"contentRevision": rev, "content": content}
-		if w, ok := cmd.(markdownWrite); ok && w.readsMarkdown() {
-			md, err := shared.ToMarkdown(content)
-			if err != nil {
-				return err
-			}
-			details = map[string]any{"contentRevision": rev, "markdown": md}
-		}
-		return pipeline.Errorf(pipeline.CodeStaleRevision, "page content is at revision %d, not %d", rev, base).
-			WithDetails(details)
-	}
-	return nil
-}
-
-func (revisions) Bump(ctx context.Context, tx pipeline.Tx, item pipeline.ItemRef, content bool) error {
-	return port(tx).Bump(ctx, item.Kind, item.ID, content && item.Kind == KindPage, now())
-}
-
-// MoreTargets: a move needs its action on the destination folder too. A
-// malformed destination adds none, so the handler reports `validation`.
-func (c *MoveFolder) MoreTargets() []access.Target {
-	if !shared.IsUUIDv7(c.ParentID) {
-		return nil
-	}
-	return []access.Target{c.target(KindFolder, c.ParentID)}
-}
-
-// MoreTargets: a move needs its action on the destination folder too. A
-// malformed destination adds none, so the handler reports `validation`.
-func (c *MovePage) MoreTargets() []access.Target {
-	if !shared.IsUUIDv7(c.FolderID) {
-		return nil
-	}
-	return []access.Target{c.target(KindFolder, c.FolderID)}
 }

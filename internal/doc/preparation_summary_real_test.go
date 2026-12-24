@@ -2,7 +2,6 @@ package doc_test
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -24,18 +23,7 @@ func TestPreparedSummaryReleasesWriterAndResolvesCurrentReferences(t *testing.T)
 	if _, err := e.run(kb.CmdCreatePage, map[string]any{"orgId": e.org, "folderId": e.home, "pageId": target, "name": "Target"}, ""); err != nil {
 		t.Fatal(err)
 	}
-	otherOrg := uuid.NewV7().String()
-	raw, err := e.run(org.CmdCreateOrg, map[string]any{"orgId": otherOrg, "name": "Other"}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var other org.CreateOrgResult
-	if err := json.Unmarshal(raw, &other); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.run(kb.CmdCreatePage, map[string]any{"orgId": otherOrg, "folderId": other.Workspaces[0].HomeFolderID, "pageId": uuid.NewV7().String(), "name": "Theirs"}, ""); err != nil {
-		t.Fatal(err)
-	}
+	e.foreignPage(t, "Theirs")
 	entered, resume := make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	var calls atomic.Int64
@@ -55,11 +43,7 @@ func TestPreparedSummaryReleasesWriterAndResolvesCurrentReferences(t *testing.T)
 		done <- err
 	}()
 	t.Cleanup(func() { release(); e.cancel(); workers.Wait(); restore() })
-	select {
-	case <-entered:
-	case <-time.After(10 * time.Second):
-		t.Fatal("summary parse not reached")
-	}
+	waitFor(t, entered, "summary parse not reached")
 	future := uuid.NewV7().String()
 	otherDone := make(chan error, 1)
 	workers.Add(1)
@@ -71,42 +55,13 @@ func TestPreparedSummaryReleasesWriterAndResolvesCurrentReferences(t *testing.T)
 		}
 		otherDone <- err
 	}()
-	select {
-	case err := <-otherDone:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("competing write did not finish while summary parsing was paused")
-	}
+	waitDone(t, otherDone, "competing write did not finish while summary parsing was paused")
 	release()
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("write did not finish")
-	}
+	waitDone(t, done, "write did not finish")
 	if calls.Load() != 1 {
 		t.Fatalf("summary parsed %d times", calls.Load())
 	}
-	reader := kb.NewReader(sqlite.NewKBStore(e.m))
-	page, ok, err := reader.Page(context.Background(), access.RootActor(org.RootUserID), e.org, e.page)
-	if err != nil || !ok {
-		t.Fatalf("page: %v %v", ok, err)
-	}
-	tree, err := doc.ParseJSON(page.Content)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if refs := doc.References(tree); len(refs) != 1 || refs[0].TargetID != future {
-		t.Fatalf("summary refs: %+v", refs)
-	}
-	text, ok, err := reader.PageMarkdown(context.Background(), access.RootActor(org.RootUserID), e.org, e.page)
-	if err != nil || !ok || !strings.Contains(text.Markdown, "nucleus://page/Target") || !strings.Contains(text.Markdown, "nucleus://page/Theirs") {
-		t.Fatalf("unresolved summary references: %+v %v %v", text, ok, err)
-	}
+	checkOnlyReference(t, e, future)
 }
 
 func TestPreparedDuplicateBulkSummaryResolvesEachItemInOrder(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/base64"
+	"errors"
 	"io"
 	"strings"
 	"unicode/utf8"
@@ -128,6 +129,31 @@ func validHTMLSourceContext(ctx context.Context, attrs string) (bool, error) {
 	// NewDecoder validates each input chunk separately. A padded chunk can
 	// therefore be followed by another valid chunk, unlike DecodeString.
 	// Check padding across the entire source before streaming the decode.
+	if ok, err := validBase64Padding(ctx, data); !ok || err != nil {
+		return false, err
+	}
+	source := summaryContextReader{ctx: ctx, r: strings.NewReader(data)}
+	r := bufio.NewReader(base64.NewDecoder(base64.StdEncoding.Strict(), source))
+	for {
+		ru, size, err := r.ReadRune()
+		if err != nil {
+			if canceled := ctx.Err(); canceled != nil {
+				return false, canceled
+			}
+			return errors.Is(err, io.EOF), nil
+		}
+		if ru == utf8.RuneError && size == 1 {
+			if canceled := ctx.Err(); canceled != nil {
+				return false, canceled
+			}
+			return false, nil
+		}
+	}
+}
+
+// validBase64Padding reports whether padding ends data, and only where a
+// whole number of bytes does.
+func validBase64Padding(ctx context.Context, data string) (bool, error) {
 	position, padding, needSecond := 0, false, false
 	for i := 0; i < len(data); i++ {
 		if i%4096 == 0 {
@@ -156,26 +182,7 @@ func validHTMLSourceContext(ctx context.Context, attrs string) (bool, error) {
 			position = (position + 1) % 4
 		}
 	}
-	if needSecond {
-		return false, nil
-	}
-	source := summaryContextReader{ctx: ctx, r: strings.NewReader(data)}
-	r := bufio.NewReader(base64.NewDecoder(base64.StdEncoding.Strict(), source))
-	for {
-		ru, size, err := r.ReadRune()
-		if err != nil {
-			if canceled := ctx.Err(); canceled != nil {
-				return false, canceled
-			}
-			return err == io.EOF, nil
-		}
-		if ru == utf8.RuneError && size == 1 {
-			if canceled := ctx.Err(); canceled != nil {
-				return false, canceled
-			}
-			return false, nil
-		}
-	}
+	return !needSecond, nil
 }
 
 // collectReachableSummaries follows the converter's block/container and
@@ -189,64 +196,78 @@ func collectReachableSummaries(root ast.Node, collector *summaryCollector) {
 	s.scanBlocks(first, nil, 0)
 }
 
+// scanBlocks scans the siblings from first up to stop.
 func (s *summaryScanner) scanBlocks(first, stop ast.Node, depth int) {
 	for n := first; n != nil && n != stop && !s.stopped(); {
-		next := n.NextSibling()
-		if m, ok := n.(*markerNode); ok {
-			switch m.marker {
-			case markDetailsOpen:
-				summary := m.text
-				start := next
-				if firstSummary, ok := start.(*markerNode); !m.hasSummary && ok && firstSummary.marker == markSummary {
-					summary = firstSummary.text
-					start = start.NextSibling()
-				}
-				end := s.closeMarker(n, stop)
-				if s.stopped() {
-					return
-				}
-				s.collector.collect(summary)
-				if depth < MaxNesting {
-					regionEnd := end
-					if regionEnd == nil {
-						regionEnd = stop
-					}
-					s.scanBlocks(start, regionEnd, depth+1)
-				}
-				if end == nil {
-					return
-				}
-				next = end.NextSibling()
-			case markDirectiveOpen:
-				end := s.closeMarker(n, stop)
-				if s.stopped() {
-					return
-				}
-				if end == nil {
-					n = next // Unclosed directive consumes only its marker.
-					continue
-				}
-				if depth < MaxNesting && m.text != TypeAttachment && s.containsDetails(next, end) {
-					valid := false
-					if m.text == "html" {
-						var err error
-						valid, err = validHTMLSourceContext(s.collector.ctx, m.attrs)
-						if err != nil {
-							s.collector.err = err
-							return
-						}
-					}
-					if !valid {
-						s.scanBlocks(next, end, depth+1)
-					}
-				}
-				next = end.NextSibling()
-			}
-		} else {
+		m, ok := n.(*markerNode)
+		if !ok {
 			s.scanNode(n, depth)
+			n = n.NextSibling()
+			continue
 		}
-		n = next
+		switch m.marker {
+		case markDetailsOpen:
+			n = s.scanDetails(m, stop, depth)
+		case markDirectiveOpen:
+			n = s.scanDirective(m, stop, depth)
+		default:
+			n = n.NextSibling()
+		}
 	}
+}
+
+// scanDetails collects the summary of the toggle m opens and scans its body.
+// It returns the block to go on from, or nil at the end of the range.
+func (s *summaryScanner) scanDetails(m *markerNode, stop ast.Node, depth int) ast.Node {
+	summary, start := m.text, m.NextSibling()
+	if first, ok := start.(*markerNode); !m.hasSummary && ok && first.marker == markSummary {
+		summary = first.text
+		start = start.NextSibling()
+	}
+	end := s.closeMarker(m, stop)
+	if s.stopped() {
+		return nil
+	}
+	s.collector.collect(summary)
+	if depth < MaxNesting {
+		regionEnd := end
+		if regionEnd == nil {
+			regionEnd = stop
+		}
+		s.scanBlocks(start, regionEnd, depth+1)
+	}
+	if end == nil {
+		return nil
+	}
+	return end.NextSibling()
+}
+
+// scanDirective scans the body of the directive m opens, when the converter
+// keeps it. It returns the block to go on from, or nil when the scan stopped.
+func (s *summaryScanner) scanDirective(m *markerNode, stop ast.Node, depth int) ast.Node {
+	next := m.NextSibling()
+	end := s.closeMarker(m, stop)
+	if s.stopped() {
+		return nil
+	}
+	if end == nil {
+		return next // Unclosed directive consumes only its marker.
+	}
+	if depth < MaxNesting && m.text != TypeAttachment && s.containsDetails(next, end) {
+		valid := false
+		if m.text == "html" {
+			var err error
+			valid, err = validHTMLSourceContext(s.collector.ctx, m.attrs)
+			if err != nil {
+				s.collector.err = err
+				return nil
+			}
+		}
+		if !valid {
+			s.scanBlocks(next, end, depth+1)
+		}
+	}
+	return end.NextSibling()
 }
 
 func (s *summaryScanner) scanNode(n ast.Node, depth int) {

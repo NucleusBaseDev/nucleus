@@ -53,11 +53,7 @@ func legacyFlankingFix(s string, runs []delimRun) (pos int, r rune, w int) {
 		bSpace := bw == 0 || unicode.IsSpace(before)
 		aSpace := aw == 0 || unicode.IsSpace(after)
 		bPunct, aPunct := isPunctRune(before), isPunctRune(after)
-		left := !aSpace && (!aPunct || bSpace || bPunct)
-		right := !bSpace && (!bPunct || aSpace || aPunct)
-		if s[g.start] == '_' {
-			left, right = left && (!right || bPunct), right && (!left || aPunct)
-		}
+		left, right := legacyFlanks(s[g.start], bSpace, aSpace, bPunct, aPunct)
 		switch {
 		case needClose && !right && !aSpace && !aPunct:
 			return g.end, after, aw
@@ -66,6 +62,15 @@ func legacyFlankingFix(s string, runs []delimRun) (pos int, r rune, w int) {
 		}
 	}
 	return -1, 0, 0
+}
+
+func legacyFlanks(delim byte, bSpace, aSpace, bPunct, aPunct bool) (left, right bool) {
+	left = !aSpace && (!aPunct || bSpace || bPunct)
+	right = !bSpace && (!bPunct || aSpace || aPunct)
+	if delim == '_' {
+		left, right = left && (!right || bPunct), right && (!left || aPunct)
+	}
+	return left, right
 }
 
 func TestFlankingMatchesLegacyForMixedRuns(t *testing.T) {
@@ -511,7 +516,7 @@ func BenchmarkFlankingSparseCorrection(b *testing.B) {
 
 // TestFlankingLongPlainTailBoundsCopying: corrections followed by a long
 // plain tail are written once by the builder, never by copying the whole
-// string once per correction (BEN-7). The tail is set off by a space, so the
+// string once per correction. The tail is set off by a space, so the
 // expected output is the legacy result for the short head alone, and the
 // bound is on bytes, averaged over several calls.
 func TestFlankingLongPlainTailBoundsCopying(t *testing.T) {

@@ -13,6 +13,18 @@ func init() {
 	pipeline.RegisterTrashable(KindFolder, folderTrash{})
 }
 
+// TrashPort marks rows as part of a trash unit.
+type TrashPort interface {
+	NonAIBelowLookup
+	// OthersBelow counts the live folders and pages inside the folder, at
+	// any depth, that someone other than userID created.
+	OthersBelow(ctx context.Context, folderID, userID string) (int, error)
+	// StampTrash sets trash_unit_id on the live page, or on the live folder
+	// and every live folder and page inside it, and lists them (the root
+	// first).
+	StampTrash(ctx context.Context, kind, id, unitID string) ([]pipeline.ItemRef, error)
+}
+
 // notCreator refuses a trash that the actor's role allows only for what they
 // created (AD-4 admin_or_owner).
 func notCreator(format string, args ...any) *pipeline.Error {
@@ -69,7 +81,7 @@ func (folderTrash) Stamp(ctx context.Context, tx pipeline.Tx, r pipeline.TrashRe
 }
 
 // mayTrashFolder checks AD-4's rule for a folder and what goes with it.
-func mayTrashFolder(ctx context.Context, p Port, a access.Actor, orgID string, f Folder) error {
+func mayTrashFolder(ctx context.Context, p TrashPort, a access.Actor, orgID string, f Folder) error {
 	target := access.Target{Kind: KindFolder, ID: f.ID, OrgID: orgID}
 	if !access.AdminOrOwner(a, target, f.CreatedBy) {
 		return notCreator("only the folder's creator or an Admin may move it to the trash")

@@ -2,6 +2,7 @@ package kb
 
 import (
 	"context"
+	"encoding/json"
 	"sort"
 	"strings"
 
@@ -17,6 +18,12 @@ import (
 
 func init() {
 	pipeline.Register(CmdSetPageTemplate, access.RoleEditor, setPageTemplate)
+}
+
+// TemplatePort stores which pages are templates.
+type TemplatePort interface {
+	// SetPageTemplate marks the page as a template or not.
+	SetPageTemplate(ctx context.Context, id string, on bool) error
 }
 
 // ---- kb.SetPageTemplate -----------------------------------------------------
@@ -58,18 +65,9 @@ func setPageTemplate(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Set
 // and in the target folder's workspace. The page takes the template's name
 // unless Name is given.
 func createFromTemplate(ctx context.Context, tx pipeline.Tx, a access.Actor, c *CreatePage) (any, error) {
-	if err := shared.CheckID("templateId", c.TemplateID); err != nil {
+	name, fold, err := c.templateFields()
+	if err != nil {
 		return nil, err
-	}
-	if !shared.Absent(c.Content) || c.Markdown != nil {
-		return nil, shared.Invalid("template_content", "give templateId, or content or markdown, not both")
-	}
-	var name, fold string
-	if strings.TrimSpace(c.Name) != "" {
-		var err error
-		if name, fold, err = cleanName(c.Name); err != nil {
-			return nil, err
-		}
 	}
 	p := port(tx)
 	// A repeat returns the page (AD-13), whatever became of the template since.
@@ -78,15 +76,9 @@ func createFromTemplate(ctx context.Context, tx pipeline.Tx, a access.Actor, c *
 	} else if exists && pg.FolderID == c.FolderID && (name == "" || pg.Name == name) {
 		return itemResult{KindPage, c.PageID}, nil
 	}
-	if !access.CanRead(a, c.target(KindPage, c.TemplateID)) {
-		return nil, shared.NotFound(KindPage)
-	}
-	tpl, err := livePage(ctx, p, c.TemplateID)
+	tpl, err := c.template(ctx, p, a)
 	if err != nil {
 		return nil, err
-	}
-	if !tpl.IsTemplate {
-		return nil, shared.Invalid("not_template", "the page is not a template")
 	}
 	folder, err := liveFolder(ctx, p, c.FolderID)
 	if err != nil {
@@ -96,19 +88,54 @@ func createFromTemplate(ctx context.Context, tx pipeline.Tx, a access.Actor, c *
 		return nil, shared.Invalid("template_workspace", "templates are used only in their own workspace")
 	}
 	if name == "" {
-		name, fold = tpl.Name, foldName(tpl.Name)
+		name, fold = tpl.Name, FoldName(tpl.Name)
 	}
-	if used, err := p.IDUsed(ctx, c.PageID); err != nil {
+	if err := idFree(ctx, p, c.PageID); err != nil {
 		return nil, err
-	} else if used {
-		return nil, shared.IDTaken()
 	}
-	if taken, err := p.PageNameTaken(ctx, folder.ID, fold, c.PageID); err != nil {
+	if err := pageNameFree(ctx, p, folder.ID, fold, c.PageID); err != nil {
 		return nil, err
-	} else if taken {
-		return nil, nameTaken()
 	}
-	stored, _, ok, err := p.PageContent(ctx, tpl.ID)
+	content, err := copyContent(ctx, p, tpl.ID, c.PageID)
+	if err != nil {
+		return nil, err
+	}
+	return c.insert(ctx, p, a, folder, name, fold, content, nil)
+}
+
+// templateFields checks what needs no storage, and returns the name given,
+// "" for the template's.
+func (c *CreatePage) templateFields() (name, fold string, err error) {
+	if err := shared.CheckID("templateId", c.TemplateID); err != nil {
+		return "", "", err
+	}
+	if !shared.Absent(c.Content) || c.Markdown != nil {
+		return "", "", shared.Invalid("template_content", "give templateId, or content or markdown, not both")
+	}
+	if strings.TrimSpace(c.Name) == "" {
+		return "", "", nil
+	}
+	return cleanName(c.Name)
+}
+
+// template is the page the command copies.
+func (c *CreatePage) template(ctx context.Context, p PageLookup, a access.Actor) (PageMeta, error) {
+	if !access.CanRead(a, c.target(KindPage, c.TemplateID)) {
+		return PageMeta{}, shared.NotFound(KindPage)
+	}
+	tpl, err := livePage(ctx, p, c.TemplateID)
+	if err != nil {
+		return PageMeta{}, err
+	}
+	if !tpl.IsTemplate {
+		return PageMeta{}, shared.Invalid("not_template", "the page is not a template")
+	}
+	return tpl, nil
+}
+
+// copyContent is the tree of the page from, as the content of the new page to.
+func copyContent(ctx context.Context, p ContentPort, from, to string) (json.RawMessage, error) {
+	stored, _, ok, err := p.PageContent(ctx, from)
 	if err != nil {
 		return nil, err
 	}
@@ -119,21 +146,7 @@ func createFromTemplate(ctx context.Context, tx pipeline.Tx, a access.Actor, c *
 	if err != nil {
 		return nil, err
 	}
-	content, err := shared.EncodeContent(doc.CopyTree(d, tpl.ID, c.PageID), shared.MaxContentBytes)
-	if err != nil {
-		return nil, err
-	}
-	t := now()
-	pg := PageMeta{
-		ID: c.PageID, WorkspaceID: folder.WorkspaceID, FolderID: folder.ID, Name: name,
-		CreatedBy: a.UserID, CreatedAt: t, UpdatedAt: t,
-	}
-	if err := p.InsertPage(ctx, pg, fold, content); err != nil {
-		return nil, err
-	}
-	c.changed(KindPage, pg.ID)
-	c.Wrote(pipeline.ItemRef{Kind: KindPage, ID: pg.ID}, content)
-	return contentResult{itemResult{KindPage, pg.ID}, &c.ContentWrites, nil}, nil
+	return shared.EncodeContent(doc.CopyTree(d, from, to), shared.MaxContentBytes)
 }
 
 // sourced is implemented by a command that reads another folder or page

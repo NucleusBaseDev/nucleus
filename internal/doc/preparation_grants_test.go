@@ -21,7 +21,7 @@ import (
 )
 
 // A role revoked while a write prepares its documents outside the writer is
-// gone for the final write (BEN-71, AD-4): an issue key or page heading the
+// gone for the final write (AD-4): an issue key or page heading the
 // actor can no longer read stays unresolved, and a target they can no longer
 // edit refuses the write.
 func TestGrantRevokedDuringPreparation(t *testing.T) {
