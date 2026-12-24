@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { Dialog, Tooltip } from 'radix-ui'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
 import { actorName, RANGES, sinceOf, useActivity, verb } from '../../data/activity'
 import type { ActivityAction, ActivityEntryJSON, ActivityFilter, ActivityItemKind } from '../../data/client'
 import { relativeTime } from '../../data/history'
@@ -234,6 +234,22 @@ function ItemChip({ e, orgId, onNavigate }: { e: ActivityEntryJSON; orgId: strin
 }
 
 function Revert({ e, orgId, onNavigate }: { e: ActivityEntryJSON; orgId: string; onNavigate?: () => void }) {
+  const [tip, setTip] = useState(false)
+  // Focusing a Revert that is out of view scrolls it into view, and Radix
+  // closes a tooltip whose trigger scrolls: keep it through that scroll, whose
+  // event comes before the next frames (FEN-218). Escape still closes it.
+  const focusing = useRef<HTMLElement | null>(null)
+  const onFocus = (ev: FocusEvent<HTMLElement>) => {
+    const el = ev.currentTarget
+    focusing.current = el
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (focusing.current === el) focusing.current = null
+    }))
+  }
+  const onTip = (open: boolean) => {
+    if (!open && focusing.current && focusing.current === document.activeElement) return
+    setTip(open)
+  }
   if (!e.versionId || (e.itemKind !== 'page' && e.itemKind !== 'issue')) return null
   if (e.versionExpired) {
     return (
@@ -246,8 +262,8 @@ function Revert({ e, orgId, onNavigate }: { e: ActivityEntryJSON; orgId: string;
   // The version before the entry's: restoring it undoes the entry.
   const search = { version: e.revertVersionId }
   return (
-    <Tooltip.Root>
-      <Tooltip.Trigger asChild>
+    <Tooltip.Root open={tip} onOpenChange={onTip}>
+      <Tooltip.Trigger asChild onFocus={onFocus}>
         {e.itemKind === 'page' ? (
           <Link className="icon-btn activity-revert" aria-label="Revert…" to="/o/$orgId/page/$pageId" params={{ orgId, pageId: e.itemId }} search={search} onClick={onNavigate} data-testid="activity-revert">
             <RevertIcon />
@@ -259,7 +275,7 @@ function Revert({ e, orgId, onNavigate }: { e: ActivityEntryJSON; orgId: string;
         )}
       </Tooltip.Trigger>
       <Tooltip.Portal>
-        <Tooltip.Content className="activity-revert-tip" side="bottom" align="end" sideOffset={6} data-testid="activity-revert-tooltip">
+        <Tooltip.Content className="activity-revert-tip" side="bottom" align="end" sideOffset={6} onEscapeKeyDown={() => (focusing.current = null)} data-testid="activity-revert-tooltip">
           Revert…
         </Tooltip.Content>
       </Tooltip.Portal>

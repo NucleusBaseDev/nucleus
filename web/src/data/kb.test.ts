@@ -1450,6 +1450,37 @@ describe('tree model', () => {
     }
   })
 
+  // FEN-219: a tree read answered before the create was committed, but received
+  // after its acknowledgement, dropped the new row, and its rename field with it.
+  it('keeps a folder and a page created while a tree read was under way', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    let answer!: (r: Response) => void
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { answer = r })))
+    try {
+      const folder = s.kb.createFolder(ORG, HOME, 'New folder', { autoName: true })
+      const page = s.kb.createPage(ORG, HOME, 'Untitled', { autoName: true })
+      const read = s.qc.fetchQuery({ ...s.kb.treeQuery(ORG, WS), staleTime: 0 })
+      while (s.kb.queue.entries().length) {
+        await tick()
+        const c = s.calls.shift()
+        if (c?.name === 'kb.CreateFolder') ack(c, { id: folder, workspaceId: WS, parentId: HOME, name: 'New folder', isHome: false, revision: 1, updatedAt: now })
+        else if (c) ack(c, meta(page, 1, 1, 'Untitled'))
+      }
+      answer(new Response(JSON.stringify({ workspaceId: WS, homeFolderId: HOME, folders: [home], pages: [] }), { status: 200 }))
+      await read
+      expect(s.qc.getQueryData<TreeIds>(kbKeys.tree(ORG, WS))).toMatchObject({ folderIds: [HOME, folder], pageIds: [page] })
+
+      // A read that starts later is the server's word: what it lacks is gone.
+      const later = s.qc.fetchQuery({ ...s.kb.treeQuery(ORG, WS), staleTime: 0 })
+      answer(new Response(JSON.stringify({ workspaceId: WS, homeFolderId: HOME, folders: [home], pages: [] }), { status: 200 }))
+      await later
+      expect(s.qc.getQueryData<TreeIds>(kbKeys.tree(ORG, WS))).toMatchObject({ folderIds: [HOME], pageIds: [] })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('copies the text of a tree without Markdown', () => {
     const d: Doc = {
       schemaVersion: 1,

@@ -1,5 +1,5 @@
 import { activate, expect, test, type Page } from './test.ts'
-import { cmd, createPage, firstOrg, isPhone, openRail, readPage, uniq, withIds, type Doc, type Org } from './kb-helpers.ts'
+import { cmd, createPage, firstOrg, isolatedOrg, isPhone, openRail, readPage, uniq, withIds, type Doc, type Org } from './kb-helpers.ts'
 
 // FEN-49 and FEN-50: the workspace Activity feed lists changes newest first,
 // filters them, opens their items and reverts through History; it also
@@ -20,7 +20,8 @@ async function restoredPage(page: Page, org: Org) {
 }
 
 test('the feed lists, filters, opens and reverts', async ({ page }) => {
-  const org = await firstOrg(page.request)
+  // Its own organization: other tests’ entries would move the rows under a click (FEN-218).
+  const org = await isolatedOrg(page.request, 'Activity feed')
   const { name, pid } = await restoredPage(page, org)
 
   await page.goto(`/o/${org.orgId}`)
@@ -78,6 +79,41 @@ test('the feed lists, filters, opens and reverts', async ({ page }) => {
   await expect(mine).toHaveCount(4)
   await activate(mine.last().getByTestId('activity-open'))
   await expect(page).toHaveURL(new RegExp(`/page/${pid}$`))
+})
+
+test('a Revert focused out of view scrolls into view and still shows its tooltip', async ({ page }) => {
+  test.skip(!!test.info().project.use.hasTouch, 'tooltips need a keyboard or a mouse')
+  const org = await isolatedOrg(page.request, 'Revert tip')
+  await restoredPage(page, org)
+  // Newer entries push the restore below the fold.
+  for (let i = 0; i < 25; i++) await createPage(page.request, org, { name: uniq('Newer') })
+  await page.goto(`/o/${org.orgId}/w/${org.wsId}/activity`)
+  const revert = page.getByTestId('activity-revert')
+  await expect(revert).toHaveCount(1)
+  await expect(revert).not.toBeInViewport()
+  await revert.focus()
+  await expect(revert).toBeInViewport()
+  await expect(page.getByTestId('activity-revert-tooltip')).toBeVisible()
+  // It stays while Revert has focus, and Escape or leaving closes it.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))))
+  await expect(page.getByTestId('activity-revert-tooltip')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('activity-revert-tooltip')).toBeHidden()
+  await expect(revert).toBeFocused()
+  const item = page.getByTestId('activity-row').filter({ has: revert }).getByTestId('activity-open')
+  await item.focus()
+  await revert.focus()
+  await expect(page.getByTestId('activity-revert-tooltip')).toBeVisible()
+  await item.focus()
+  await expect(page.getByTestId('activity-revert-tooltip')).toBeHidden()
+  // Escape right after the focus closes it too, before the next frames.
+  await revert.evaluate(async (el) => {
+    el.focus()
+    await new Promise((r) => setTimeout(r))
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  })
+  await expect(revert).toBeFocused()
+  await expect(page.getByTestId('activity-revert-tooltip')).toBeHidden()
 })
 
 test('the feed opens as a panel over the current page', async ({ page }) => {

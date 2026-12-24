@@ -6,6 +6,7 @@ import { issuesKeys, type IssueDetail } from './issues'
 import { KbData, kbKeys, type PageContent } from './kb'
 import { refreshLive } from './live'
 import { MemoryOutbox } from './outbox'
+import { createQueryClient } from './queries'
 
 const org = 'organization'
 const item = 'item'
@@ -24,6 +25,25 @@ describe('live invalidations', () => {
     expect(invalidated()).toEqual([true, false, false, true])
     await refreshLive(qc, org, [{ kind: 'resync' }])
     expect(invalidated()).toEqual([true, true, false, true])
+  })
+
+  // FEN-210: each workspace change read a gone version again, and the read
+  // (retried after a second) cleared the notice that it is gone.
+  it('asks once for a version that is gone, and not again when others change things', async () => {
+    const qc = createQueryClient()
+    const kb = new KbData(qc, { outbox: new MemoryOutbox(), locks: null })
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ code: 'not_found', message: 'gone' }, { status: 404 }))
+    const observer = new QueryObserver(qc, kb.history.versionQuery(org, 'issue', item, 'v1'))
+    const stop = observer.subscribe(() => {})
+    await vi.waitFor(() => expect(observer.getCurrentResult().isError).toBe(true), { timeout: 500 })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    await refreshLive(qc, org, [{ kind: 'workspace', id: 'other' }, { kind: 'org' }, { kind: 'issue', id: item }])
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(observer.getCurrentResult().isError).toBe(true)
+    // Access may have changed: that is read again.
+    await refreshLive(qc, org, [{ kind: 'access_changed' }])
+    expect(fetch).toHaveBeenCalledTimes(2)
+    stop()
   })
 
   it('reads again when an active request started before the event', async () => {

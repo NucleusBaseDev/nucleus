@@ -180,6 +180,8 @@ export class KbData {
   /** Newer trees than the held ones, waiting for an open page to take them. */
   private incoming = new Map<string, PageContent>()
   private startRequest = 0
+  /** Per tree read in flight: the folders and pages whose create was acknowledged since it started. */
+  private treeReads = new Set<{ wsId: string; folderIds: string[]; pageIds: string[] }>()
 
   constructor(qc: QueryClient, opts: KbDataOptions = {}) {
     this.qc = qc
@@ -391,6 +393,11 @@ export class KbData {
   private addId(orgId: string, wsId: string, list: 'folderIds' | 'pageIds', id: string) {
     this.patchTree(orgId, wsId, (t) => (t[list].includes(id) ? t : { ...t, [list]: [...t[list], id] }))
   }
+  /** A create was acknowledged: a tree read already in flight may have been answered before it. */
+  private createdId(orgId: string, wsId: string, list: 'folderIds' | 'pageIds', id: string) {
+    this.addId(orgId, wsId, list, id)
+    for (const read of this.treeReads) if (read.wsId === wsId) read[list].push(id)
+  }
   private removeId(orgId: string, wsId: string, list: 'folderIds' | 'pageIds', id: string) {
     this.patchTree(orgId, wsId, (t) => ({ ...t, [list]: t[list].filter((x) => x !== id) }))
   }
@@ -416,14 +423,19 @@ export class KbData {
     return queryOptions({
       queryKey: kbKeys.tree(orgId, wsId),
       queryFn: async ({ signal }): Promise<TreeIds> => {
-        const t = await getTree(orgId, wsId, signal)
+        const created = { wsId, folderIds: [] as string[], pageIds: [] as string[] }
+        this.treeReads.add(created)
+        const t = await getTree(orgId, wsId, signal).finally(() => this.treeReads.delete(created))
         for (const f of t.folders) this.setFolder(orgId, f)
         for (const p of t.pages) this.setPageMeta(orgId, p)
         const ids: TreeIds = {
           workspaceId: t.workspaceId,
           homeFolderId: t.homeFolderId,
-          folderIds: t.folders.map((f) => f.id),
-          pageIds: t.pages.map((p) => p.id),
+          // With what this tab created while the read was under way: the answer
+          // may predate it, and this tab's own events never read the tree again.
+          // Dropping the row would close its rename field (FEN-219).
+          folderIds: [...new Set([...t.folders.map((f) => f.id), ...created.folderIds])],
+          pageIds: [...new Set([...t.pages.map((p) => p.id), ...created.pageIds])],
         }
         // The server's ids plus what queued commands add (creates not yet confirmed).
         this.qc.setQueryData(kbKeys.tree(orgId, wsId), ids)
@@ -799,7 +811,7 @@ export class KbData {
       acked: (e, res) => {
         const f = res as FolderJSON
         this.setFolder(e.orgId, { ...f })
-        this.addId(e.orgId, f.workspaceId, 'folderIds', f.id)
+        this.createdId(e.orgId, f.workspaceId, 'folderIds', f.id)
         this.reapplyFor(f.id)
         this.emit({ kind: 'created', orgId: e.orgId, id: f.id, name: f.name })
       },
@@ -840,7 +852,7 @@ export class KbData {
       acked: (e, res) => {
         const m = res as PageMetaJSON
         this.setPageMeta(e.orgId, { ...m })
-        this.addId(e.orgId, m.workspaceId, 'pageIds', m.id)
+        this.createdId(e.orgId, m.workspaceId, 'pageIds', m.id)
         this.contentAcked(m.id, m.contentRevision)
         const key = kbKeys.pageContent(e.orgId, m.id)
         const c = this.qc.getQueryData<PageContent>(key)

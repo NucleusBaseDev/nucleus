@@ -264,6 +264,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
   - **Rows** are cached once per entity: `issueRow`, `issueDetail`, `pageMeta`, `folder`, `pageContent`.
   - **Lists hold ordered ids only**, cursor-paginated: `issueList(project, view)`, `today(org, scope)`, `tree(workspace)`, `backlinks(page)`, `activity(ws, filters)`. List responses carry ids plus rows, seeded into the entity keys.
   - **`folder` and `pageMeta` rows are never garbage-collected**: the tree model reads them from the cache without observing them, so a row dropped while `tree(workspace)` kept its id emptied Home in the rail (FEN-162). They leave only when removed (trash, `not_found`, sign-out).
+  - **A `tree(workspace)` read keeps what this tab created while it was under way**: its answer may predate the create, and this tab's own events never read the tree again (FEN-219).
   - **The command queue:**
     - All writes go through one queue: FIFO per org, one command in flight per target item, and a command that depends on an unacknowledged create waits for it. New issues of one project go one at a time, so their keys follow the order they were added (FEN-202).
     - Pending content writes to one item are coalesced into the newest tree. Each one's base is taken at send time from this tab's last acknowledged `content_revision`.
@@ -277,7 +278,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
     - Off-screen keys are marked stale only.
   - **Browser storage:** the title index and query cache live in memory; IndexedDB holds only the command outbox. Sign-out clears both, and first records a sign-out marker in localStorage (user id and the time in outbox `seq` units): whatever that user queued up to then is never read or sent again, and a deletion that failed is retried at the next start (FEN-103).
   - **Single path:** components never call `fetch`.
-  - **Built (FEN-89):** the client coalesces live events for about 150 ms and invalidates the affected TanStack Query rows and list families. The existing authorized query functions fetch and seed those rows. Resync and access changes refresh organization-scoped queries.
+  - **Built (FEN-89):** the client coalesces live events for about 150 ms and invalidates the affected TanStack Query rows and list families. The existing authorized query functions fetch and seed those rows. Resync and access changes refresh organization-scoped queries. A version's snapshot never changes, so only those two read it again, and a refused read of one is not retried (FEN-210).
   - **Phone navigation (FEN-92)** uses the same TanStack Router destinations, workspace context and access checks as the rail. The Projects tab uses the existing per-workspace project preference. New issue sends a focus request to the project’s quick add, which owns creation through the existing queue.
 
 ### AD-17 — The changed-item notice is decided in the client

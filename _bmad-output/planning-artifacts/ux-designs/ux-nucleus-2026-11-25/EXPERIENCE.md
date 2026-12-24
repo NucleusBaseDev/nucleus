@@ -262,7 +262,7 @@ Behavioral rules. Visual specs live in `DESIGN.md` → Components under the same
 |---|---|
 | Primary / Ghost button | Activate on click, Enter and Space. A disabled primary uses `aria-disabled`, stays focusable and points at the reason with `aria-describedby`. |
 | Menus (generic) | Open on click, Enter, Space or `↓`; arrow keys move, type-ahead jumps, Enter chooses, Esc closes (see Focus management). |
-| Tooltip | Shows on hover and on keyboard focus after a short delay, persists while hovered, dismisses on `Esc`; never a `title` attribute; never the only place information lives. |
+| Tooltip | Shows on hover and on keyboard focus after a short delay, persists while hovered, still shows when focusing its control scrolls it into view (FEN-218), dismisses on `Esc`; never a `title` attribute; never the only place information lives. |
 | Atoms (status pill, priority bars, label, avatar, due date, key cap, segmented control, switch) | Display-only unless inside a picker or setting; every atom has a text equivalent (for example priority "High", avatar "Assigned to Vipin"). |
 
 ### Accessible names

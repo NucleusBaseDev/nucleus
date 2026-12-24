@@ -154,8 +154,9 @@ export class HistoryData {
     return queryOptions({
       queryKey: historyKeys.version(orgId, kind, id, versionId),
       queryFn: ({ signal }) => getVersion(orgId, kind, id, versionId, signal),
-      // A version never changes.
+      // A version never changes, and one that is gone stays gone: a refusal is an answer, not retried (FEN-210).
       staleTime: Infinity,
+      retry: (n, err) => !(err instanceof ApiError && err.status > 0 && err.status < 500) && n < 1,
     })
   }
 
