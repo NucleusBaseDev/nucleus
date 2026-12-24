@@ -14,10 +14,50 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/search"
 )
 
-// FR-52, FR-53 (BEN-51, AD-24): titles and text of pages and issues are
+// FR-52, FR-53 (AD-24): titles and text of pages and issues are
 // found, best first, an issue by its key; filters narrow; only what the
 // reader can read comes back; writes keep the index current.
 func TestSearch(t *testing.T) {
+	e := newSearchEnv(t)
+	// A title match ranks above text; the text match carries its snippet.
+	got := e.find(e.root, search.Input{Q: "rocket"})
+	if titles(got) != "Launch the rocket|Paint the hangar|Fuel handbook" && titles(got) != "Launch the rocket|Fuel handbook|Paint the hangar" {
+		t.Fatalf("rocket = %s", titles(got))
+	}
+	if got[0].Key != "ALP-1" || got[0].ProjectName != "Alpha" || got[0].WorkspaceID != e.ws1 {
+		t.Fatalf("first result = %+v", got[0])
+	}
+	for _, x := range got[1:] {
+		marked := false
+		for _, s := range x.Snippet {
+			marked = marked || (s.Match && strings.EqualFold(s.Text, "rocket"))
+		}
+		if !marked {
+			t.Fatalf("snippet of %s = %+v", x.Title, x.Snippet)
+		}
+	}
+	// Every word must match; the last is a prefix; case and accents fold.
+	if got := e.find(e.root, search.Input{Q: "FUEL gau"}); titles(got) != "Launch the rocket" {
+		t.Fatalf("fuel gau = %s", titles(got))
+	}
+	if got := e.find(e.root, search.Input{Q: "wéather"}); titles(got) != "Launch the rocket" {
+		t.Fatalf("weather = %s", titles(got))
+	}
+	// An issue key finds its issue first, any case.
+	if got := e.find(e.root, search.Input{Q: "bet-1"}); len(got) == 0 || got[0].Key != "BET-1" {
+		t.Fatalf("bet-1 = %+v", got)
+	}
+}
+
+type searchEnv struct {
+	*trashEnv
+	r                       *search.Reader
+	orgID, ws1, beta        string
+	launch, paint, handbook string // two issues, one in each project, and a page
+}
+
+func newSearchEnv(t *testing.T) *searchEnv {
+	t.Helper()
 	e := newTrashEnv(t)
 	orgID := newID()
 	var created org.CreateOrgResult
@@ -36,89 +76,74 @@ func TestSearch(t *testing.T) {
 	e.run(kb.CmdCreatePage, map[string]any{"orgId": orgID, "pageId": page, "folderId": home1, "name": "Fuel handbook",
 		"markdown": md("# Storage\n\nKeep the rocket fuel cold.")})
 
-	r := search.NewReader(NewSearchStore(e.m))
-	find := func(a access.Actor, in search.Input) []search.Result {
-		t.Helper()
-		res, err := r.Search(e.ctx, a, orgID, in)
-		if err != nil {
-			t.Fatalf("search %+v: %v", in, err)
-		}
-		return res.Results
-	}
-	titles := func(rs []search.Result) string {
-		var out []string
-		for _, x := range rs {
-			out = append(out, x.Title)
-		}
-		return strings.Join(out, "|")
-	}
+	return &searchEnv{trashEnv: e, r: search.NewReader(NewSearchStore(e.m)), orgID: orgID, ws1: ws1, beta: beta,
+		launch: i1, paint: i2, handbook: page}
+}
 
-	// A title match ranks above text; the text match carries its snippet.
-	got := find(e.root, search.Input{Q: "rocket"})
-	if titles(got) != "Launch the rocket|Paint the hangar|Fuel handbook" && titles(got) != "Launch the rocket|Fuel handbook|Paint the hangar" {
-		t.Fatalf("rocket = %s", titles(got))
+func (e *searchEnv) find(a access.Actor, in search.Input) []search.Result {
+	e.t.Helper()
+	res, err := e.r.Search(e.ctx, a, e.orgID, in)
+	if err != nil {
+		e.t.Fatalf("search %+v: %v", in, err)
 	}
-	if got[0].Key != "ALP-1" || got[0].ProjectName != "Alpha" || got[0].WorkspaceID != ws1 {
-		t.Fatalf("first result = %+v", got[0])
+	return res.Results
+}
+
+func titles(rs []search.Result) string {
+	var out []string
+	for _, x := range rs {
+		out = append(out, x.Title)
 	}
-	for _, x := range got[1:] {
-		marked := false
-		for _, s := range x.Snippet {
-			marked = marked || (s.Match && strings.EqualFold(s.Text, "rocket"))
-		}
-		if !marked {
-			t.Fatalf("snippet of %s = %+v", x.Title, x.Snippet)
-		}
-	}
-	// Every word must match; the last is a prefix; case and accents fold.
-	if got := find(e.root, search.Input{Q: "FUEL gau"}); titles(got) != "Launch the rocket" {
-		t.Fatalf("fuel gau = %s", titles(got))
-	}
-	if got := find(e.root, search.Input{Q: "wéather"}); titles(got) != "Launch the rocket" {
-		t.Fatalf("weather = %s", titles(got))
-	}
-	// An issue key finds its issue first, any case.
-	if got := find(e.root, search.Input{Q: "bet-1"}); len(got) == 0 || got[0].Key != "BET-1" {
-		t.Fatalf("bet-1 = %+v", got)
-	}
+	return strings.Join(out, "|")
+}
+
+func TestSearchFilters(t *testing.T) {
+	e := newSearchEnv(t)
 	// Filters: kind, project, workspace.
-	if got := find(e.root, search.Input{Q: "rocket", Kind: "page"}); titles(got) != "Fuel handbook" {
+	if got := e.find(e.root, search.Input{Q: "rocket", Kind: "page"}); titles(got) != "Fuel handbook" {
 		t.Fatalf("pages only = %s", titles(got))
 	}
-	if got := find(e.root, search.Input{Q: "rocket", ProjectIDs: []string{beta}}); titles(got) != "Paint the hangar" {
+	if got := e.find(e.root, search.Input{Q: "rocket", ProjectIDs: []string{e.beta}}); titles(got) != "Paint the hangar" {
 		t.Fatalf("project beta = %s", titles(got))
 	}
-	if got := find(e.root, search.Input{Q: "rocket", WorkspaceIDs: []string{newID()}}); len(got) != 0 {
+	if got := e.find(e.root, search.Input{Q: "rocket", WorkspaceIDs: []string{newID()}}); len(got) != 0 {
 		t.Fatalf("other workspace = %s", titles(got))
 	}
-	if _, err := r.Search(e.ctx, e.root, orgID, search.Input{Q: "x", Kind: "folder"}); err == nil {
+	if _, err := e.r.Search(e.ctx, e.root, e.orgID, search.Input{Q: "x", Kind: "folder"}); err == nil {
 		t.Fatal("kind folder accepted")
 	}
+}
 
+func TestSearchFindsOnlyWhatTheActorReads(t *testing.T) {
+	e := newSearchEnv(t)
 	// A reader with a role on project Beta only sees Beta's issue.
-	user := access.UserActor(newID()).WithGrants([]access.Grant{{OrgID: orgID, Kind: "project", ID: beta, Role: access.RoleReadOnly}}, ancestry{e.m})
-	if got := find(user, search.Input{Q: "rocket"}); titles(got) != "Paint the hangar" {
+	user := access.UserActor(newID()).WithGrants([]access.Grant{{OrgID: e.orgID, Kind: "project", ID: e.beta, Role: access.RoleReadOnly}}, ancestry{e.m})
+	if got := e.find(user, search.Input{Q: "rocket"}); titles(got) != "Paint the hangar" {
 		t.Fatalf("beta reader = %s", titles(got))
 	}
-	if _, err := r.Search(e.ctx, access.UserActor(newID()), orgID, search.Input{Q: "rocket"}); err == nil {
+	if _, err := e.r.Search(e.ctx, access.UserActor(newID()), e.orgID, search.Input{Q: "rocket"}); err == nil {
 		t.Fatal("a stranger searched the organization")
 	}
+}
 
+func TestSearchFollowsWrites(t *testing.T) {
+	e := newSearchEnv(t)
+	md := func(s string) *string { return &s }
 	// Writes keep it current: a rename, a description edit, a trash.
-	e.run(issues.CmdSetTitle, map[string]any{"orgId": orgID, "issueId": i2, "title": "Paint the shed"})
-	if got := find(e.root, search.Input{Q: "shed"}); titles(got) != "Paint the shed" {
+	e.run(issues.CmdSetTitle, map[string]any{"orgId": e.orgID, "issueId": e.paint, "title": "Paint the shed"})
+	if got := e.find(e.root, search.Input{Q: "shed"}); titles(got) != "Paint the shed" {
 		t.Fatalf("after rename = %s", titles(got))
 	}
-	e.run(kb.CmdUpdatePageContent, map[string]any{"orgId": orgID, "pageId": page, "baseContentRevision": 1,
+	e.run(kb.CmdUpdatePageContent, map[string]any{"orgId": e.orgID, "pageId": e.handbook, "baseContentRevision": 1,
 		"markdown": md("# Storage\n\nKeep the oxidiser warm.")})
-	if got := find(e.root, search.Input{Q: "oxidiser"}); titles(got) != "Fuel handbook" {
+	if got := e.find(e.root, search.Input{Q: "oxidiser"}); titles(got) != "Fuel handbook" {
 		t.Fatalf("after edit = %s", titles(got))
 	}
-	if got := find(e.root, search.Input{Q: "rocket", Kind: "page"}); len(got) != 0 {
+	if got := e.find(e.root, search.Input{Q: "rocket", Kind: "page"}); len(got) != 0 {
 		t.Fatalf("old text still found: %s", titles(got))
 	}
-	e.run(history.CmdTrashItem, map[string]any{"orgId": orgID, "itemKind": "issue", "itemId": i1})
-	if got := find(e.root, search.Input{Q: "launch"}); len(got) != 0 {
+	e.run(history.CmdTrashItem, map[string]any{"orgId": e.orgID, "itemKind": "issue", "itemId": e.launch})
+	if got := e.find(e.root, search.Input{Q: "launch"}); len(got) != 0 {
 		t.Fatalf("trashed issue found: %s", titles(got))
 	}
 }
@@ -136,18 +161,13 @@ func TestSearchReindexTouchesChangedBlocks(t *testing.T) {
 	rowIDs := func() map[string]int64 {
 		out := map[string]int64{}
 		_ = e.m.Read(e.ctx, pipeline.OrgFile(orgID), func(q Querier) error {
-			rows, err := q.QueryContext(e.ctx, `SELECT body, id FROM search_block WHERE item_id = ? AND block_id <> ''`, page)
-			if err != nil {
-				return err
-			}
-			defer rows.Close()
-			for rows.Next() {
+			return eachRow(e.ctx, q, func(row scanner) error {
 				var body string
 				var id int64
-				_ = rows.Scan(&body, &id)
+				err := row.Scan(&body, &id)
 				out[body] = id
-			}
-			return rows.Err()
+				return err
+			}, `SELECT body, id FROM search_block WHERE item_id = ? AND block_id <> ''`, page)
 		})
 		return out
 	}

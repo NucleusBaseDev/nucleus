@@ -22,7 +22,7 @@ const failsOnRow2 = `(SELECT n, CASE WHEN n = 2 THEN abs(-9223372036854775807 - 
 const partialReadError = "integer overflow"
 
 // A backfill whose read fails partway returns the error instead of working
-// on the rows it got (BEN-82). A temp view stands in for the table it reads.
+// on the rows it got. A temp view stands in for the table it reads.
 func TestBackfillsRefusePartialReads(t *testing.T) {
 	for _, c := range []struct {
 		name, view string
@@ -33,6 +33,9 @@ func TestBackfillsRefusePartialReads(t *testing.T) {
 		{"links of issues", `issue AS SELECT 'o' org_id, 'i' || n issue_id, 'u' created_by, '{}' || boom description FROM ` + failsOnRow2, 4, nil},
 		{"search of pages", `page AS SELECT 'o' org_id, 'p' || n page_id, '{}' || boom content FROM ` + failsOnRow2, 17, nil},
 		{"search of issues", `issue AS SELECT 'o' org_id, 'i' || n issue_id, '{}' || boom description FROM ` + failsOnRow2, 17, nil},
+		{"limits of folder names", `folder AS SELECT 'f' || n folder_id, NULL parent_id, 'Name' || boom name, NULL trash_unit_id, n created_at FROM ` + failsOnRow2, 7, nil},
+		{"limits of page names", `page AS SELECT 'p' || n page_id, 'f' folder_id, 'Name' || boom name, NULL trash_unit_id, n created_at FROM ` + failsOnRow2, 7, nil},
+		{"limits of issue titles", `issue AS SELECT 'i' || n issue_id, 'Title' || boom title FROM ` + failsOnRow2, 7, nil},
 		// Migration 3 makes the folder table itself, so its step runs alone.
 		{"folder names", `folder AS SELECT 'f' || n folder_id, 'Name' || boom name, '' name_fold FROM ` + failsOnRow2, 3, refoldFolderNames},
 	} {
@@ -77,6 +80,33 @@ func TestBackfillsRefusePartialReads(t *testing.T) {
 	}
 }
 
+// A backup or restore whose read of a snapshot fails partway fails, instead
+// of taking the organizations or blobs it got as all of them.
+func TestSnapshotReadsRefusePartialReads(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "instance.db")
+	db, err := openWritable(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, q := range []string{
+		`CREATE VIEW org_registry AS SELECT '00000000-0000-7000-8000-00000000000' || n org_id, 'active' || boom status FROM ` + failsOnRow2,
+		// The second blob has no name, which does not scan.
+		`CREATE TABLE file (sha256 TEXT, file_id TEXT, name TEXT)`,
+		`INSERT INTO file VALUES ('a', 'f1', 'x'), ('b', 'f2', NULL)`,
+	} {
+		if _, err := db.ExecContext(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, err := readSnapshot(t.Context(), file, true); err == nil || !strings.Contains(err.Error(), partialReadError) {
+		t.Errorf("organizations: %v, want the read error", err)
+	}
+	if _, err := snapshotBlobs(t.Context(), file); err == nil || !strings.Contains(err.Error(), "NULL") {
+		t.Errorf("blobs: %v, want the scan error", err)
+	}
+}
+
 // schemaOf is the file's schema version and the names of its objects.
 func schemaOf(t *testing.T, db *sql.DB) []string {
 	t.Helper()
@@ -92,7 +122,7 @@ func schemaOf(t *testing.T, db *sql.DB) []string {
 }
 
 // Changing an attribute's options fails, and keeps the old ones, when the
-// issues' values cannot all be read (BEN-82).
+// issues' values cannot all be read.
 func TestSetAttributeOptionsRefusesAPartialRead(t *testing.T) {
 	e := newTrashEnv(t)
 	orgID, attr := newID(), newID()

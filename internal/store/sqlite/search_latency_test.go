@@ -51,7 +51,7 @@ func seedSearchOrg(tb testing.TB, pages, issueCount, blocks int) *searchOrg {
 		if err != nil {
 			tb.Fatal(err)
 		}
-		tb.Cleanup(func() { m.Close() })
+		tb.Cleanup(func() { _ = m.Close() })
 		d := pipeline.New(m, pipeline.Hooks{}, nil)
 		e = &trashEnv{ctx: ctx, m: m, d: d, root: access.RootActor(org.RootUserID)}
 	}

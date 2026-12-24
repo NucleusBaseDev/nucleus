@@ -18,7 +18,7 @@ import (
 const tokenCols = `t.id, t.user_id, t.name, t.name_fold, t.token_hash, t.prefix_hint, t.created_at, t.last_used_at, t.revoked_at`
 
 // scanToken reads tokenCols, followed by any extra columns.
-func scanToken(sc interface{ Scan(...any) error }, extra ...any) (org.AccessToken, error) {
+func scanToken(sc scanner, extra ...any) (org.AccessToken, error) {
 	var t org.AccessToken
 	var created string
 	var used, revoked sql.NullString
@@ -99,7 +99,7 @@ func (s OrgStore) Token(ctx context.Context, hash string) (org.TokenInfo, bool, 
 			if ti.Grants, err = userGrants(ctx, q, t.UserID); err != nil {
 				return err
 			}
-			ti.Ancestry = ancestry{s.m}
+			ti.Ancestry = ancestry(s)
 		}
 		return nil
 	})
@@ -113,28 +113,17 @@ func (s OrgStore) Token(ctx context.Context, hash string) (org.TokenInfo, bool, 
 // the token `after` ("" for the start), at most limit, and counts the active
 // ones, in one snapshot.
 func (s OrgStore) Tokens(ctx context.Context, userID, after string, limit int) (out []org.AccessToken, active int, err error) {
-	err = s.m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {
+	err = s.m.Read(ctx, pipeline.InstanceFile(), func(q Querier) (err error) {
 		if err := q.QueryRowContext(ctx,
 			`SELECT count(*) FROM access_token WHERE user_id = ? AND revoked_at IS NULL`, userID).Scan(&active); err != nil {
 			return err
 		}
-		rows, err := q.QueryContext(ctx, `
+		out, err = queryRows(ctx, q, func(row scanner) (org.AccessToken, error) { return scanToken(row) }, `
 			SELECT `+tokenCols+` FROM access_token t
 			 WHERE t.user_id = ?
 			   AND (? = '' OR (t.created_at, t.id) < (SELECT created_at, id FROM access_token WHERE id = ? AND user_id = ?))
 			 ORDER BY t.created_at DESC, t.id DESC LIMIT ?`, userID, after, after, userID, limit)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			t, err := scanToken(rows)
-			if err != nil {
-				return err
-			}
-			out = append(out, t)
-		}
-		return rows.Err()
+		return err
 	})
 	return out, active, err
 }

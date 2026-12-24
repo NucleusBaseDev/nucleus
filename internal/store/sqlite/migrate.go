@@ -13,13 +13,10 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 	"uuid"
 
-	"github.com/NucleusBaseDev/nucleus/internal/kb"
 	"github.com/NucleusBaseDev/nucleus/internal/links"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
-	"golang.org/x/text/unicode/norm"
 )
 
 // goSteps run after a migration's SQL, in its transaction, for work SQL
@@ -30,140 +27,6 @@ var goSteps = map[pipeline.FileKind]map[int]func(ctx context.Context, tx *sql.Tx
 		return err
 	}},
 	pipeline.FileOrg: {3: refoldFolderNames, 5: backfillLinks, 8: limitNames, 18: backfillSearch},
-}
-
-// canonicalLimitedName mirrors the write paths' NFC and invisible-edge trimming.
-func canonicalLimitedName(name string) string {
-	invisible := func(r rune) bool { return unicode.IsSpace(r) || unicode.Is(unicode.Cf, r) }
-	original := strings.TrimFunc(norm.NFC.String(name), invisible)
-	chars := []rune(original)
-	if len(chars) > 50 {
-		chars = chars[:50]
-	}
-	result := strings.TrimFunc(string(chars), invisible)
-	if result == "" && original != "" {
-		for _, r := range original {
-			if !invisible(r) {
-				return string(r)
-			}
-		}
-	}
-	return result
-}
-
-// limitNames preserves item identities while shortening existing names. The
-// original valid sibling names are reserved so generated suffixes cannot take
-// a name that was already occupied.
-func limitNames(ctx context.Context, tx *sql.Tx) error {
-	for _, table := range []struct{ table, id, parent, name string }{
-		{"folder", "folder_id", "parent_id", "name"}, {"page", "page_id", "folder_id", "name"},
-	} {
-		type row struct {
-			id, parent, name string
-			live             bool
-		}
-		rows, err := tx.QueryContext(ctx, fmt.Sprintf(`SELECT %s, COALESCE(%s,''), %s, trash_unit_id IS NULL FROM %s ORDER BY created_at, %s`, table.id, table.parent, table.name, table.table, table.id))
-		if err != nil {
-			return err
-		}
-		var all []row
-		reserved := map[string]map[string]bool{}
-		for rows.Next() {
-			var r row
-			if err := rows.Scan(&r.id, &r.parent, &r.name, &r.live); err != nil {
-				rows.Close()
-				return err
-			}
-			all = append(all, r)
-			if r.live && len([]rune(norm.NFC.String(r.name))) <= 50 {
-				if reserved[r.parent] == nil {
-					reserved[r.parent] = map[string]bool{}
-				}
-				reserved[r.parent][kb.FoldName(canonicalLimitedName(r.name))] = true
-			}
-		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
-			return err
-		}
-		if err := rows.Close(); err != nil {
-			return err
-		}
-		index := "folder_sibling_name"
-		if table.table == "page" {
-			index = "page_folder_name"
-		}
-		if _, err := tx.ExecContext(ctx, "DROP INDEX "+index); err != nil {
-			return err
-		}
-		used := map[string]map[string]bool{}
-		for _, r := range all {
-			overlong := len([]rune(norm.NFC.String(r.name))) > 50
-			name := canonicalLimitedName(r.name)
-			if r.live {
-				if used[r.parent] == nil {
-					used[r.parent] = map[string]bool{}
-				}
-				base := name
-				fold := kb.FoldName(name)
-				if used[r.parent][fold] || (overlong && reserved[r.parent][fold]) {
-					for n := 1; ; n++ {
-						suffix := strconv.Itoa(n)
-						prefix := []rune(base)
-						if len(prefix) > 50-len(suffix) {
-							prefix = prefix[:50-len(suffix)]
-						}
-						name = string(prefix) + suffix
-						fold = kb.FoldName(name)
-						if !used[r.parent][fold] && !reserved[r.parent][fold] {
-							break
-						}
-					}
-				}
-				used[r.parent][fold] = true
-			}
-			if _, err := tx.ExecContext(ctx, fmt.Sprintf("UPDATE %s SET %s = ?, name_fold = ? WHERE %s = ?", table.table, table.name, table.id), name, kb.FoldName(name), r.id); err != nil {
-				return err
-			}
-		}
-		statement := `CREATE UNIQUE INDEX folder_sibling_name ON folder (parent_id, name_fold) WHERE parent_id IS NOT NULL AND trash_unit_id IS NULL`
-		if table.table == "page" {
-			statement = `CREATE UNIQUE INDEX page_folder_name ON page (folder_id, name_fold) WHERE trash_unit_id IS NULL`
-		}
-		if _, err := tx.ExecContext(ctx, statement); err != nil {
-			return err
-		}
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT issue_id, title FROM issue`)
-	if err != nil {
-		return err
-	}
-	titles := map[string]string{}
-	for rows.Next() {
-		var id, title string
-		if err := rows.Scan(&id, &title); err != nil {
-			rows.Close()
-			return err
-		}
-		chars := []rune(norm.NFC.String(title))
-		if len(chars) > 50 {
-			titles[id] = canonicalLimitedName(title)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return err
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	for id, title := range titles {
-		if _, err := tx.ExecContext(ctx, `UPDATE issue SET title = ? WHERE issue_id = ?`, title, id); err != nil {
-			return err
-		}
-	}
-
-	return nil
 }
 
 // backfillLinks derives the content links of every page and issue
@@ -184,51 +47,21 @@ func backfillLinks(ctx context.Context, tx *sql.Tx) error {
 		{links.KindPage, `SELECT page_id, created_by, content FROM page WHERE org_id = ?`},
 		{links.KindIssue, `SELECT issue_id, created_by, description FROM issue WHERE org_id = ?`},
 	} {
-		rows, err := tx.QueryContext(ctx, q.sql, orgID)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
+		err := eachRow(ctx, tx, func(row scanner) error {
 			it := links.BackfillItem{Kind: q.kind}
 			var content string
-			if err := rows.Scan(&it.ID, &it.CreatedBy, &content); err != nil {
-				rows.Close()
+			if err := row.Scan(&it.ID, &it.CreatedBy, &content); err != nil {
 				return err
 			}
 			it.Content = json.RawMessage(content)
 			items = append(items, it)
-		}
-		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return nil
+		}, q.sql, orgID)
+		if err != nil {
 			return err
 		}
 	}
 	return links.Backfill(ctx, linksSQL{q: tx, orgID: orgID}, items, time.Now().UTC())
-}
-
-// refoldFolderNames sets every folder's name_fold with kb.FoldName.
-func refoldFolderNames(ctx context.Context, tx *sql.Tx) error {
-	rows, err := tx.QueryContext(ctx, `SELECT folder_id, name FROM folder`)
-	if err != nil {
-		return err
-	}
-	folds := map[string]string{}
-	for rows.Next() {
-		var id, name string
-		if err := rows.Scan(&id, &name); err != nil {
-			rows.Close()
-			return err
-		}
-		folds[id] = kb.FoldName(name)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-		return err
-	}
-	for id, fold := range folds {
-		if _, err := tx.ExecContext(ctx, `UPDATE folder SET name_fold = ? WHERE folder_id = ?`, fold, id); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 //go:embed migrations/instance/*.sql migrations/org/*.sql

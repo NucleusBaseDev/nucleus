@@ -28,21 +28,17 @@ type searchSQL struct {
 var _ search.Port = searchSQL{}
 
 func (p searchSQL) Blocks(ctx context.Context, kind, id string) (map[string]string, error) {
-	rows, err := p.q.QueryContext(ctx, `SELECT block_id, body FROM search_block
-		WHERE item_kind = ? AND item_id = ? AND block_id <> ''`, kind, id)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	out := map[string]string{}
-	for rows.Next() {
+	err := eachRow(ctx, p.q, func(row scanner) error {
 		var block, body string
-		if err := rows.Scan(&block, &body); err != nil {
-			return nil, err
+		if err := row.Scan(&block, &body); err != nil {
+			return err
 		}
 		out[block] = body
-	}
-	return out, rows.Err()
+		return nil
+	}, `SELECT block_id, body FROM search_block
+		WHERE item_kind = ? AND item_id = ? AND block_id <> ''`, kind, id)
+	return out, err
 }
 
 func (p searchSQL) WriteBlocks(ctx context.Context, kind, id string, put []search.Block, del []string) error {
@@ -109,21 +105,17 @@ func backfillSearch(ctx context.Context, tx *sql.Tx) error {
 		{search.KindPage, `SELECT page_id, content FROM page WHERE org_id = ?`},
 		{search.KindIssue, `SELECT issue_id, description FROM issue WHERE org_id = ?`},
 	} {
-		rows, err := tx.QueryContext(ctx, q.sql, orgID)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
+		err := eachRow(ctx, tx, func(row scanner) error {
 			it := search.BackfillItem{Kind: q.kind}
 			var content string
-			if err := rows.Scan(&it.ID, &content); err != nil {
-				rows.Close()
+			if err := row.Scan(&it.ID, &content); err != nil {
 				return err
 			}
 			it.Content = []byte(content)
 			items = append(items, it)
-		}
-		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return nil
+		}, q.sql, orgID)
+		if err != nil {
 			return err
 		}
 	}
@@ -235,23 +227,18 @@ func (s SearchStore) Search(ctx context.Context, orgID string, q search.Query) (
 	return out, err
 }
 
+func scanSearchRow(row scanner) (search.Row, error) {
+	var r search.Row
+	var rank float64
+	if err := row.Scan(&r.Kind, &r.ID, &r.Title, &r.Key, &r.WorkspaceID, &r.WorkspaceName, &r.ContainerID,
+		&r.ProjectID, &r.ProjectName, &r.FolderID, &r.FolderName, &r.Block, &rank); err != nil {
+		return r, err
+	}
+	return r, nil
+}
+
 func readSearchRows(ctx context.Context, q Querier, query string, args ...any) ([]search.Row, error) {
-	rows, err := q.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []search.Row
-	for rows.Next() {
-		var r search.Row
-		var rank float64
-		if err := rows.Scan(&r.Kind, &r.ID, &r.Title, &r.Key, &r.WorkspaceID, &r.WorkspaceName, &r.ContainerID,
-			&r.ProjectID, &r.ProjectName, &r.FolderID, &r.FolderName, &r.Block, &rank); err != nil {
-			return nil, err
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
+	return queryRows(ctx, q, scanSearchRow, query, args...)
 }
 
 func (s SearchStore) Snippets(ctx context.Context, orgID, match string, blocks []int64) (map[int64]string, error) {
@@ -261,21 +248,16 @@ func (s SearchStore) Snippets(ctx context.Context, orgID, match string, blocks [
 	}
 	out := map[int64]string{}
 	err = s.m.Read(ctx, pipeline.OrgFile(orgID), func(db Querier) error {
-		rows, err := db.QueryContext(ctx, `SELECT rowid, snippet(search_fts, 1, char(1), char(2), '…', 12) FROM search_fts
-			WHERE search_fts MATCH ? AND rowid IN (SELECT value FROM json_each(?))`, match, string(ids))
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
+		return eachRow(ctx, db, func(row scanner) error {
 			var id int64
 			var snip string
-			if err := rows.Scan(&id, &snip); err != nil {
+			if err := row.Scan(&id, &snip); err != nil {
 				return err
 			}
 			out[id] = snip
-		}
-		return rows.Err()
+			return nil
+		}, `SELECT rowid, snippet(search_fts, 1, char(1), char(2), '…', 12) FROM search_fts
+			WHERE search_fts MATCH ? AND rowid IN (SELECT value FROM json_each(?))`, match, string(ids))
 	})
 	return out, err
 }

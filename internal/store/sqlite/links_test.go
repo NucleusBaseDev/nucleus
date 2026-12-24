@@ -103,20 +103,13 @@ func TestLinksBackfillFromVersion4(t *testing.T) {
 	type row struct{ source, target, heading, by string }
 	var rows []row
 	err = m.Read(ctx, pipeline.OrgFile(orgID), func(q Querier) error {
-		rs, err := q.QueryContext(ctx, `SELECT source_id, target_id, COALESCE(target_block_id, ''), created_by FROM link
-			WHERE origin = 'content' ORDER BY source_id, target_block_id`)
-		if err != nil {
-			return err
-		}
-		defer rs.Close()
-		for rs.Next() {
+		rows, err = queryRows(ctx, q, func(sc scanner) (row, error) {
 			var r row
-			if err := rs.Scan(&r.source, &r.target, &r.heading, &r.by); err != nil {
-				return err
-			}
-			rows = append(rows, r)
-		}
-		return rs.Err()
+			err := sc.Scan(&r.source, &r.target, &r.heading, &r.by)
+			return r, err
+		}, `SELECT source_id, target_id, COALESCE(target_block_id, ''), created_by FROM link
+			WHERE origin = 'content' ORDER BY source_id, target_block_id`)
+		return err
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -33,7 +33,7 @@ var _ kb.Port = kbSQL{}
 const folderCols = `folder_id, workspace_id, kb_id, parent_id, name, is_home, COALESCE(purpose, ''), COALESCE(tag, ''),
 	revision, created_by, created_at, updated_at`
 
-func scanFolder(sc interface{ Scan(...any) error }) (kb.Folder, error) {
+func scanFolder(sc scanner) (kb.Folder, error) {
 	var f kb.Folder
 	var parent sql.NullString
 	var created, updated string
@@ -54,7 +54,7 @@ func scanFolder(sc interface{ Scan(...any) error }) (kb.Folder, error) {
 
 const pageCols = `page_id, workspace_id, folder_id, name, COALESCE(tag, ''), is_template, revision, content_revision, created_by, created_at, updated_at`
 
-func scanPageMeta(sc interface{ Scan(...any) error }, extra ...any) (kb.PageMeta, error) {
+func scanPageMeta(sc scanner, extra ...any) (kb.PageMeta, error) {
 	var p kb.PageMeta
 	var created, updated string
 	dest := append([]any{&p.ID, &p.WorkspaceID, &p.FolderID, &p.Name, &p.Tag, &p.IsTemplate, &p.Revision, &p.ContentRevision, &p.CreatedBy, &created, &updated}, extra...)
@@ -121,7 +121,16 @@ func (p kbSQL) IDUsed(ctx context.Context, id string) (bool, error) {
 const maxDepth = 10_000
 
 func (p kbSQL) FolderAncestors(ctx context.Context, id string) ([]string, bool, error) {
-	rows, err := p.q.QueryContext(ctx, `
+	var chain []string
+	home := false
+	err := eachRow(ctx, p.q, func(row scanner) error {
+		var fid string
+		if err := row.Scan(&fid, &home); err != nil {
+			return err
+		}
+		chain = append(chain, fid)
+		return nil
+	}, `
 		WITH RECURSIVE up(id, parent, home, depth) AS (
 			SELECT folder_id, parent_id, is_home, 0 FROM folder
 			 WHERE org_id = ? AND folder_id = ? AND trash_unit_id IS NULL
@@ -133,19 +142,7 @@ func (p kbSQL) FolderAncestors(ctx context.Context, id string) ([]string, bool, 
 	if err != nil {
 		return nil, false, err
 	}
-	defer rows.Close()
-	var chain []string
-	home := false
-	for rows.Next() {
-		var fid string
-		var isHome bool
-		if err := rows.Scan(&fid, &isHome); err != nil {
-			return nil, false, err
-		}
-		chain = append(chain, fid)
-		home = isHome
-	}
-	return chain, home, rows.Err()
+	return chain, home, nil
 }
 
 // constraintErr maps a unique-index failure to the AD-18 conflict the
@@ -243,99 +240,6 @@ func (p kbSQL) SetFolderPurpose(ctx context.Context, id, purpose string) error {
 
 func (p kbSQL) SetPageTemplate(ctx context.Context, id string, on bool) error {
 	return p.exec(ctx, `UPDATE page SET is_template = ? WHERE org_id = ? AND page_id = ?`, on, p.orgID, id)
-}
-
-func (p kbSQL) SetTag(ctx context.Context, kind, id string, tag kb.Tag) error {
-	switch kind {
-	case kb.KindFolder:
-		return p.exec(ctx, `UPDATE folder SET tag = ? WHERE org_id = ? AND folder_id = ?`, nullable(string(tag)), p.orgID, id)
-	case kb.KindPage:
-		return p.exec(ctx, `UPDATE page SET tag = ? WHERE org_id = ? AND page_id = ?`, nullable(string(tag)), p.orgID, id)
-	}
-	return fmt.Errorf("sqlite: no kb item kind %q", kind)
-}
-
-// effectiveTag is the nearest tag of a folder or page up its folder chain.
-func effectiveTag(ctx context.Context, q Querier, orgID, kind, id string) (kb.Tag, error) {
-	folder := id
-	if kind == kb.KindPage {
-		var own string
-		err := q.QueryRowContext(ctx,
-			`SELECT COALESCE(tag, ''), folder_id FROM page WHERE org_id = ? AND page_id = ? AND trash_unit_id IS NULL`,
-			orgID, id).Scan(&own, &folder)
-		if errors.Is(err, sql.ErrNoRows) {
-			return kb.TagNone, nil
-		}
-		if err != nil || own != "" {
-			return kb.Tag(own), err
-		}
-	}
-	var tag string
-	err := q.QueryRowContext(ctx, `
-		WITH RECURSIVE up(id, parent, tag, depth) AS (
-			SELECT folder_id, parent_id, tag, 0 FROM folder
-			 WHERE org_id = ? AND folder_id = ? AND trash_unit_id IS NULL
-			UNION ALL
-			SELECT f.folder_id, f.parent_id, f.tag, up.depth + 1 FROM folder f JOIN up ON f.folder_id = up.parent
-			 WHERE f.org_id = ? AND f.trash_unit_id IS NULL AND up.tag IS NULL AND up.depth < ?
-		)
-		SELECT tag FROM up WHERE tag IS NOT NULL ORDER BY depth LIMIT 1`, orgID, folder, orgID, maxDepth).Scan(&tag)
-	if errors.Is(err, sql.ErrNoRows) {
-		return kb.TagNone, nil
-	}
-	return kb.Tag(tag), err
-}
-
-func (p kbSQL) EffectiveTag(ctx context.Context, kind, id string) (kb.Tag, error) {
-	return effectiveTag(ctx, p.q, p.orgID, kind, id)
-}
-
-func (p kbSQL) HasNonAIBelow(ctx context.Context, folderID string) (bool, error) {
-	// UNION (not UNION ALL) ends a corrupt cycle.
-	var found bool
-	err := p.q.QueryRowContext(ctx, `
-		WITH RECURSIVE down(id) AS (
-			VALUES (?)
-			UNION
-			SELECT f.folder_id FROM folder f JOIN down ON f.parent_id = down.id
-			 WHERE f.org_id = ? AND f.trash_unit_id IS NULL
-		)
-		SELECT EXISTS (SELECT 1 FROM folder f JOIN down ON f.folder_id = down.id
-		                WHERE f.org_id = ? AND f.folder_id <> ? AND f.tag = 'non_ai' AND f.trash_unit_id IS NULL)
-		    OR EXISTS (SELECT 1 FROM page p JOIN down ON p.folder_id = down.id
-		                WHERE p.org_id = ? AND p.tag = 'non_ai' AND p.trash_unit_id IS NULL)`,
-		folderID, p.orgID, p.orgID, folderID, p.orgID).Scan(&found)
-	return found, err
-}
-
-// A unit's rows are exactly what a restore brings back.
-func (p kbSQL) TrashedNonAI(ctx context.Context, kind, id string) (bool, error) {
-	root := `SELECT trash_unit_id, folder_id FROM page WHERE org_id = ?1 AND page_id = ?2 AND trash_unit_id IS NOT NULL`
-	if kind == kb.KindFolder {
-		root = `SELECT trash_unit_id, parent_id FROM folder WHERE org_id = ?1 AND folder_id = ?2 AND trash_unit_id IS NOT NULL`
-	}
-	// The unit's rows have no index. Most calls are about an item that isn't in
-	// the trash, such as one being created, and end here.
-	var unit string
-	var above sql.NullString
-	err := p.q.QueryRowContext(ctx, root, p.orgID, id).Scan(&unit, &above)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	} else if err != nil {
-		return false, err
-	}
-	var found bool
-	err = p.q.QueryRowContext(ctx, `
-		WITH RECURSIVE up(id) AS (
-			VALUES (?2)
-			UNION
-			SELECT f.parent_id FROM folder f JOIN up ON f.folder_id = up.id WHERE f.org_id = ?1
-		)
-		SELECT EXISTS (SELECT 1 FROM folder f JOIN up ON f.folder_id = up.id WHERE f.org_id = ?1 AND f.tag = 'non_ai')
-		    OR EXISTS (SELECT 1 FROM folder f WHERE f.org_id = ?1 AND f.trash_unit_id = ?3 AND f.tag = 'non_ai')
-		    OR EXISTS (SELECT 1 FROM page p WHERE p.org_id = ?1 AND p.trash_unit_id = ?3 AND p.tag = 'non_ai')`,
-		p.orgID, above, unit).Scan(&found)
-	return found, err
 }
 
 func (p kbSQL) OthersBelow(ctx context.Context, folderID, userID string) (int, error) {
@@ -440,44 +344,19 @@ func (s KBStore) Workspace(ctx context.Context, orgID, workspaceID string) (bool
 func (s KBStore) Tree(ctx context.Context, orgID, workspaceID string) ([]kb.Folder, []kb.PageMeta, error) {
 	var folders []kb.Folder
 	var pages []kb.PageMeta
-	_, err := s.readOrg(ctx, orgID, func(q Querier) error {
-		rows, err := q.QueryContext(ctx,
+	_, err := s.readOrg(ctx, orgID, func(q Querier) (err error) {
+		folders, err = queryRows(ctx, q, scanFolder,
 			`SELECT `+folderCols+` FROM folder
 			  WHERE org_id = ? AND workspace_id = ? AND trash_unit_id IS NULL
 			  ORDER BY name_fold, folder_id`, orgID, workspaceID)
 		if err != nil {
 			return err
 		}
-		for rows.Next() {
-			f, err := scanFolder(rows)
-			if err != nil {
-				rows.Close()
-				return err
-			}
-			folders = append(folders, f)
-		}
-		if err := rows.Close(); err != nil {
-			return err
-		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		rows, err = q.QueryContext(ctx,
+		pages, err = queryRows(ctx, q, func(row scanner) (kb.PageMeta, error) { return scanPageMeta(row) },
 			`SELECT `+pageCols+` FROM page
 			  WHERE org_id = ? AND workspace_id = ? AND trash_unit_id IS NULL
 			  ORDER BY name_fold, page_id`, orgID, workspaceID)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			p, err := scanPageMeta(rows)
-			if err != nil {
-				return err
-			}
-			pages = append(pages, p)
-		}
-		return rows.Err()
+		return err
 	})
 	return folders, pages, err
 }
@@ -521,34 +400,15 @@ func (s KBStore) Folder(ctx context.Context, orgID, folderID string) (kb.Folder,
 	return f, enabled, found, err
 }
 
-func (s KBStore) EffectiveTag(ctx context.Context, orgID, kind, id string) (tag kb.Tag, err error) {
-	_, err = s.readOrg(ctx, orgID, func(q Querier) error {
-		tag, err = effectiveTag(ctx, q, orgID, kind, id)
-		return err
-	})
-	return tag, err
-}
-
 func (s KBStore) ChildFolders(ctx context.Context, orgID, folderID, after string, limit int) ([]kb.Folder, error) {
 	var out []kb.Folder
-	_, err := s.readOrg(ctx, orgID, func(q Querier) error {
-		rows, err := q.QueryContext(ctx,
+	_, err := s.readOrg(ctx, orgID, func(q Querier) (err error) {
+		out, err = queryRows(ctx, q, scanFolder,
 			`SELECT `+folderCols+` FROM folder
 			  WHERE org_id = ? AND parent_id = ? AND trash_unit_id IS NULL
 			    AND (? = '' OR (name_fold, folder_id) > (SELECT name_fold, folder_id FROM folder WHERE org_id = ? AND folder_id = ?))
 			  ORDER BY name_fold, folder_id LIMIT ?`, orgID, folderID, after, orgID, after, limit)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			f, err := scanFolder(rows)
-			if err != nil {
-				return err
-			}
-			out = append(out, f)
-		}
-		return rows.Err()
+		return err
 	})
 	return out, err
 }
@@ -559,29 +419,22 @@ func (s KBStore) ChildPages(ctx context.Context, orgID, folderID, after string, 
 	if withContent {
 		content = `content`
 	}
-	_, err := s.readOrg(ctx, orgID, func(q Querier) error {
-		rows, err := q.QueryContext(ctx,
+	scan := func(row scanner) (kb.Page, error) {
+		var tree string
+		m, err := scanPageMeta(row, &tree)
+		p := kb.Page{PageMeta: m}
+		if withContent {
+			p.Content = json.RawMessage(tree)
+		}
+		return p, err
+	}
+	_, err := s.readOrg(ctx, orgID, func(q Querier) (err error) {
+		out, err = queryRows(ctx, q, scan,
 			`SELECT `+pageCols+`, `+content+` FROM page
 			  WHERE org_id = ? AND folder_id = ? AND trash_unit_id IS NULL
 			    AND (? = '' OR (name_fold, page_id) > (SELECT name_fold, page_id FROM page WHERE org_id = ? AND page_id = ?))
 			  ORDER BY name_fold, page_id LIMIT ?`, orgID, folderID, after, orgID, after, limit)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var tree string
-			m, err := scanPageMeta(rows, &tree)
-			if err != nil {
-				return err
-			}
-			p := kb.Page{PageMeta: m}
-			if withContent {
-				p.Content = json.RawMessage(tree)
-			}
-			out = append(out, p)
-		}
-		return rows.Err()
+		return err
 	})
 	return out, err
 }

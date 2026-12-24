@@ -134,14 +134,9 @@ func (s EventStore) ReadEvents(ctx context.Context, file pipeline.FileRef, after
 			batch.Resync = true
 			return nil
 		}
-		rows, err := q.QueryContext(ctx, "SELECT sequence,event FROM live_event WHERE sequence>? ORDER BY sequence LIMIT 256", after)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
+		return eachRow(ctx, q, func(row scanner) error {
 			var data string
-			if err := rows.Scan(&batch.Cursor, &data); err != nil {
+			if err := row.Scan(&batch.Cursor, &data); err != nil {
 				return err
 			}
 			var e pipeline.Event
@@ -149,8 +144,8 @@ func (s EventStore) ReadEvents(ctx context.Context, file pipeline.FileRef, after
 				return fmt.Errorf("read live event: %w", err)
 			}
 			batch.Events = append(batch.Events, e)
-		}
-		return rows.Err()
+			return nil
+		}, "SELECT sequence,event FROM live_event WHERE sequence>? ORDER BY sequence LIMIT 256", after)
 	})
 	return batch, err
 }
