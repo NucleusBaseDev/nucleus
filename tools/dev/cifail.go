@@ -203,10 +203,18 @@ const (
 
 // goLogLines is the log's lines without prefixes and blank lines. The race
 // detector prints its report before the test's "--- FAIL" line; it is moved
-// under the line that fails the test for it, so it reads as that test's.
+// under the line that fails the test for it, so it reads as that test's. A
+// report no test failed for (the race is outside every test, or a crash came
+// first) becomes a failure of its own in its package.
 func goLogLines(text string) []string {
 	var lines, race []string
 	inRace := false
+	flush := func(indent string) {
+		for _, l := range race[:min(len(race), goStackMax)] {
+			lines = append(lines, indent+l)
+		}
+		race, inRace = nil, false
+	}
 	for _, raw := range strings.Split(text, "\n") {
 		line := strings.TrimRight(plain(logPrefix.ReplaceAllString(raw, "")), " \t\r")
 		trimmed := strings.TrimSpace(line)
@@ -217,15 +225,17 @@ func goLogLines(text string) []string {
 			race = append(race, line)
 		case trimmed == raceEnd:
 			inRace = false
+		case goFailPkg.MatchString(line):
+			if len(race) > 0 {
+				lines = append(lines, "--- FAIL: data-race (no test failed for it)")
+				flush("    ")
+			}
+			lines = append(lines, line)
 		case inRace:
 			race = append(race, line)
 		case strings.HasSuffix(trimmed, raceFailed):
 			lines = append(lines, line)
-			indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
-			for _, l := range race[:min(len(race), goStackMax)] {
-				lines = append(lines, indent+l)
-			}
-			race = nil
+			flush(line[:len(line)-len(strings.TrimLeft(line, " \t"))])
 		default:
 			lines = append(lines, line)
 		}

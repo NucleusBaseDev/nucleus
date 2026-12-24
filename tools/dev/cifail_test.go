@@ -203,6 +203,35 @@ func TestParseGoLogRace(t *testing.T) {
 	}
 }
 
+// A race that no test failed for is a failure of its own package, and isn't
+// given to the next package's test.
+func TestParseGoLogRaceOutsideTests(t *testing.T) {
+	race := func(file string) string {
+		return "==================\nWARNING: DATA RACE\n      /w/" + file + ":12 +0x1d\n==================\n"
+	}
+	log := "--- FAIL: TestOther (0.00s)\n" +
+		"    x_test.go:9: wrong\n" +
+		race("p/x.go") +
+		"testing: race detected outside of test execution\n" +
+		"FAIL\n" +
+		"FAIL\texample.com/p\t0.01s\n" +
+		race("q/y.go") +
+		"--- FAIL: TestRacy (0.00s)\n" +
+		"    testing.go:1490: race detected during execution of test\n" +
+		"FAIL\n" +
+		"FAIL\texample.com/q\t0.01s\n"
+	fs := parseGoLog(log)
+	if len(fs) != 3 || fs[1].Title != "example.com/p data-race" || fs[2].Title != "example.com/q TestRacy" {
+		t.Fatalf("failures = %+v", fs)
+	}
+	if !strings.Contains(fs[1].Detail, "/w/p/x.go:12") {
+		t.Errorf("the race outside a test is lost:\n%s", fs[1].Detail)
+	}
+	if strings.Contains(fs[2].Detail, "/w/p/x.go:12") || !strings.Contains(fs[2].Detail, "/w/q/y.go:12") {
+		t.Errorf("TestRacy has the wrong race:\n%s", fs[2].Detail)
+	}
+}
+
 // The failing step is the errored action that started last; a log only
 // breaks a tie between actions that started together.
 func TestFailingStep(t *testing.T) {
