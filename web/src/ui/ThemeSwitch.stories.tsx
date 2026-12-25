@@ -6,6 +6,7 @@ import { AccountSwitch, AppearanceBinding, ThemeOptions, ThemeSwitch } from './T
 
 const meta = {
   component: ThemeOptions,
+  subcomponents: { ThemeSwitch, AccountSwitch, AppearanceBinding },
   args: { choice: 'system', pick: fn() },
 } satisfies Meta<typeof ThemeOptions>
 export default meta

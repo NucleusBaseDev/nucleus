@@ -143,9 +143,12 @@ func parseGoTotal(table string) (float64, error) {
 	return strconv.ParseFloat(m[1], 64)
 }
 
-// webCoverage reads the summary that web/vite.config.ts asks Vitest for.
+// webCoverage reads the summary that web/vitest.config.ts asks Vitest for.
 func webCoverage(root string, out io.Writer) (float64, error) {
 	if err := webDeps(root, out); err != nil {
+		return 0, err
+	}
+	if err := storyBrowser(root, out); err != nil {
 		return 0, err
 	}
 	// Vitest leaves the last summary in place when it stops early.

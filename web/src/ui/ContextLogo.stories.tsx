@@ -5,7 +5,7 @@ import { ContextLogo, HeaderLogo } from './ContextLogo'
 
 const IMAGE = 'app-icon-180.png'
 
-const meta = { component: ContextLogo, args: { name: 'Workshop' } } satisfies Meta<typeof ContextLogo>
+const meta = { component: ContextLogo, subcomponents: { HeaderLogo }, args: { name: 'Workshop' } } satisfies Meta<typeof ContextLogo>
 export default meta
 type Story = StoryObj<typeof meta>
 

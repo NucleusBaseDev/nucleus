@@ -1,11 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { fn } from 'storybook/test'
+import { framedInDocs } from '../../.storybook/decorators'
 import { PickerMenu } from './PickerMenu'
 import { PriorityIcon } from './PriorityIcon'
 import button from './button.module.css'
 
 const meta = {
   component: PickerMenu,
+  parameters: framedInDocs(260),
   args: {
     label: 'Priority',
     testId: 'priority-menu',

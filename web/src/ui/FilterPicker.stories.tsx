@@ -1,11 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { fn } from 'storybook/test'
+import { framedInDocs } from '../../.storybook/decorators'
 import { FilterPicker } from './FilterPicker'
 import { LabelDot } from './LabelDot'
 import button from './button.module.css'
 
 const meta = {
   component: FilterPicker,
+  parameters: framedInDocs(300),
   args: {
     label: 'Labels',
     testId: 'labels-picker',

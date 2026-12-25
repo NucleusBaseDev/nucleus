@@ -1,13 +1,18 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { DropdownMenu } from 'radix-ui'
 import { fn, screen, userEvent } from 'storybook/test'
-import { signedIn } from '../../.storybook/decorators'
+import { framedInDocs, signedIn } from '../../.storybook/decorators'
 import { AccountSheet, AppearanceMenu, RailThemeButton } from './AccountAppearance'
 import { AppearanceBinding } from './ThemeSwitch'
 import menu from './menu.module.css'
 import avatar from './userAvatar.module.css'
 
-const meta = { decorators: [signedIn()] } satisfies Meta
+const meta = {
+  component: AccountSheet,
+  subcomponents: { AppearanceMenu, RailThemeButton },
+  parameters: framedInDocs(480),
+  decorators: [signedIn()],
+} satisfies Meta<typeof AccountSheet>
 export default meta
 type Story = StoryObj<typeof meta>
 

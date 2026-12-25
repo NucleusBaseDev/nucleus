@@ -122,8 +122,15 @@ Styles live in CSS Modules (*not enforced*).
   `web/scripts/check-stories.ts` names the component without one. `NO_STORY`
   there lists the few that draw nothing, each with its reason; an entry that is
   no longer needed fails too.
-- Every story must open in light and dark without an error, and without a real
-  server. Enforced by `web/src/stories.test.tsx` in the unit tests. A story
+- The docs add-on gives each story file a page with the props of its components.
+  Name the component as `component` in the meta, and the file's others in
+  `subcomponents`; the same lint check asks for it. The table shows the types
+  and the comments on the props, so document a prop there, in its type. Stories
+  that open a menu or dialog or fill the screen take
+  `parameters: framedInDocs(<height>)`.
+- Every story must open in light and dark without an error, an accessibility
+  problem, a real server or anything from another site. Enforced by Vitest,
+  which opens each one in Chromium (`nucleus-test`). A story
   with a `play` function is played too: use one for a state that only a click
   reaches.
 - `signedIn()` and `withRouter` in `web/.storybook/decorators.tsx` give a
@@ -133,7 +140,11 @@ Styles live in CSS Modules (*not enforced*).
 - A story is shared code when its component is: in `ui` it imports no feature.
 - A feature component gets a story when it is reused or has states that are
   hard to reach (*not enforced*).
-- No add-ons without the owner's agreement.
+- The accessibility add-on shows a story's problems in its panel. Fix a new
+  problem in the component. `web/.storybook/a11yExceptions.ts` lists the known
+  ones, each with its issue; don't add one without the owner's agreement.
+- The add-ons are docs, accessibility (a11y) and Vitest. No others without the
+  owner's agreement, and none may contact an outside service.
 
 ## Router questions
 

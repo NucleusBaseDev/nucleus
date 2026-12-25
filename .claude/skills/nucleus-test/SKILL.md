@@ -28,6 +28,7 @@ Use the lowest level that can catch the bug.
 | Go unit | Domain rules, parsing, permissions |
 | Go with a real SQLite file | Queries, migrations, constraints |
 | Vitest | Hooks, the command queue, component states |
+| A story | How a component in `ui` looks in each state, and its accessibility |
 | Playwright | A user's flow across screens, layout, focus, real browser behaviour |
 
 ## Go tests
@@ -43,6 +44,18 @@ Use the lowest level that can catch the bug.
 - CI runs the Go tests with the race detector (`make race`). A test that
   measures time skips itself with `testing.Short()`: it fails under the
   detector's overhead.
+
+## Stories
+
+- A story is a test: `vitest run` opens each one in Chromium, in light and in
+  dark, plays its `play` function, and checks its accessibility with axe. The
+  other checks are in `web/.storybook/storyChecks.ts`: no logged error, no
+  request the pretend server doesn't know, nothing from another site.
+- Run them alone with `cd web && npx vitest run --project 'stories-*'`, or add
+  a file name for one component's. `--project unit` leaves them out.
+- They run with reduced motion, so a check never sees half an animation.
+- Never turn a check off in a story. How to handle an accessibility problem is
+  in `nucleus-web`.
 
 ## Browser tests
 

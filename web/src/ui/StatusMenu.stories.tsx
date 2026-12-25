@@ -1,10 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { fn } from 'storybook/test'
+import { framedInDocs } from '../../.storybook/decorators'
 import { StatusMenu } from './StatusMenu'
 import button from './button.module.css'
 
 const meta = {
   component: StatusMenu,
+  parameters: framedInDocs(300),
   args: {
     statuses: [
       { id: 's1', name: 'Backlog', category: 'backlog', rank: 'a0', projectId: 'p1' },

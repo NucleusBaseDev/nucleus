@@ -78,12 +78,26 @@ binary doesn't contain it.
 - A component's stories are in the file beside it: `Confirm.tsx` has
   `Confirm.stories.tsx`. A change to a component's look or props updates its
   story in the same commit.
-- `make lint` fails when a component in `web/src/ui` has no story
-  (`web/scripts/check-stories.ts`). The few that draw nothing are listed there,
+- **Docs** under each component is a page with a table of its props, read from
+  their TypeScript types, and all its stories. A story file names its component
+  as `component`, and the file's other components in `subcomponents`. The
+  stories that open in a frame there (menus, dialogs, whole frames) are always
+  dark.
+- The **Accessibility** panel lists the problems
+  [axe](https://github.com/dequelabs/axe-core) finds in the open story.
+- **Run tests** in the sidebar opens every story in Chromium, in dark only.
+- `make lint` fails when a component in `web/src/ui` has no story or no props
+  table (`web/scripts/check-stories.ts`). The few that draw nothing are listed there,
   each with its reason.
-- The unit tests open every story in both themes (`web/src/stories.test.tsx`),
-  and fail on one that throws, logs a React error or asks a real server for
-  something. To run only them: `cd web && npx vitest run src/stories.test.tsx`.
+- Vitest opens every story in Chromium, in light and dark, after the unit
+  tests (`web/vitest.config.ts`). A story fails when it throws, logs an error,
+  has an accessibility problem, asks a real server for something or loads
+  anything from another site. To run only the stories:
+  `cd web && npx vitest run --project 'stories-*'`; only the unit tests:
+  `--project unit`. Chromium comes from `npx playwright install chromium`, which
+  `make test`, `make coverage` and `dev check` run first.
+- `web/.storybook/a11yExceptions.ts` lists the accessibility problems that fail
+  nothing, each with its issue.
 - A component that needs a signed-in user or a router gets them from the
   decorators in `web/.storybook/decorators.tsx`; `web/.storybook/server.ts`
   answers its requests.
@@ -793,8 +807,8 @@ disk, and only requests in progress are lost.
 
 | Command | Runs |
 |---|---|
-| `make lint` | `go mod tidy -diff`, `go vet`, [Go lint](#go-lint) on new and changed code, gofmt, the skills sync check, that the web app's API types match the Go structs (`dev api-types --check`), that every [dependency's licence](#dependency-licences) is known, allowed and listed (`dev licences --check`), the [private-details check](#dev-tool), oxlint, stylelint, that every shared component has a [story](#storybook), TypeScript |
-| `make test` | Go tests (including the architecture conformance test) and vitest (including the web app's folder boundaries, `web/src/boundaries.test.ts`, that code and CSS Modules name the same classes, and every [story](#storybook) in light and dark) |
+| `make lint` | `go mod tidy -diff`, `go vet`, [Go lint](#go-lint) on new and changed code, gofmt, the skills sync check, that the web app's API types match the Go structs (`dev api-types --check`), that every [dependency's licence](#dependency-licences) is known, allowed and listed (`dev licences --check`), the [private-details check](#dev-tool), oxlint, stylelint, that every shared component has a [story](#storybook) and a props table, TypeScript |
+| `make test` | Go tests (including the architecture conformance test) and vitest (including the web app's folder boundaries, `web/src/boundaries.test.ts`, that code and CSS Modules name the same classes, and every [story](#storybook) in Chromium, in light and dark, with its accessibility) |
 | `make coverage` | The Go tests (without the dev tool's) and vitest with statement coverage: fails when Go or web drops below [`.coverage.json`](.coverage.json) |
 | `make race` | The Go tests with the race detector, without the timing tests (`-short`). Needs a C compiler |
 | `make vuln` | [govulncheck](https://go.dev/doc/security/vuln/), at the version pinned in the `Makefile`: fails when the code reaches a known vulnerability |

@@ -96,6 +96,9 @@ func TestNarrowTasks(t *testing.T) {
 	if !slices.Contains(web["lint"], "node scripts/check-stories.ts") {
 		t.Errorf("lint doesn't look for components without a story: %v", web["lint"])
 	}
+	if !slices.Equal(web["unit"], []string{"npm ci (when web/package-lock.json changed)", "playwright install chromium (for the stories)", "vitest run"}) {
+		t.Errorf("vitest needs the stories' browser first: %v", web["unit"])
+	}
 	if !slices.Equal(labels(narrowTasks(tasks, nil))["e2e"], labels(tasks)["e2e"]) {
 		t.Error("nil areas dropped tasks")
 	}

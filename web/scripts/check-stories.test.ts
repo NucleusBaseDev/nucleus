@@ -51,12 +51,22 @@ it.each([
 })
 
 it('takes a story file that shows the whole module, or a default export', () => {
-  expect(check('export const Card = () => null\nexport const Row = () => null', "import * as all from './Card'\nexport const All = { render: () => Object.keys(all) }")).toEqual([])
-  expect(check('export default () => null', "import Card from './Card'\nexport const Plain = { render: () => <Card /> }")).toEqual([])
+  expect(check('export const Card = () => null\nexport const Row = () => null', "import * as all from './Card'\nexport default { component: all.Card }\nexport const All = { render: () => Object.keys(all) }")).toEqual([])
+  expect(check('export default () => null', "import Card from './Card'\nexport default { component: Card }\nexport const Plain = { render: () => <Card /> }")).toEqual([])
 })
 
 it('takes a component used in a typed value', () => {
   expect(check('export const Card = () => null', "import { Card } from './Card'\nexport default { component: Card } satisfies Meta<typeof Card>\nexport const Plain = {}")).toEqual([])
+})
+
+it('refuses a component that has a story but no props table', () => {
+  const code = 'export const Card = () => null\nexport const Row = () => null'
+  const story = (meta: string) => `import { Card, Row } from './Card'\nconst meta = ${meta}\nexport default meta\nexport const Plain = { render: () => <><Card /><Row /></> }`
+  const missing = (line: number, name: string) =>
+    `src/ui/Card.tsx:${line}: ${name} has no props table: name it in component or subcomponents of the meta in src/ui/Card.stories.tsx`
+  expect(check(code, story('{}'))).toEqual([missing(1, 'Card'), missing(2, 'Row')])
+  expect(check(code, story('{ component: Card } satisfies Meta<typeof Card>'))).toEqual([missing(2, 'Row')])
+  expect(check(code, story('{ component: Card, subcomponents: { Row } } satisfies Meta<typeof Card>'))).toEqual([])
 })
 
 it('reads folders, and leaves tests out', () => {

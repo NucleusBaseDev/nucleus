@@ -3,6 +3,11 @@ body {
   background: var(--box);
 }
 
+/* On a docs page, which has Storybook's own look, each story keeps the box behind it. */
+.sbdocs .docs-story {
+  background: var(--box);
+}
+
 /* The frame and the shell fill the screen. */
 .sb-main-fullscreen #storybook-root {
   height: 100%;

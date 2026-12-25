@@ -12,6 +12,12 @@ import { USER, serve, type ServerState } from './server'
 /** The theme chosen in the toolbar. */
 export const themeOf = (context: { globals: Record<string, unknown> }): Theme => (context.globals.theme === 'light' ? 'light' : 'dark')
 
+/**
+ * For stories that open a menu or dialog or fill the screen: on the docs page
+ * each gets a frame of its own, so they don't cover the page or each other.
+ */
+export const framedInDocs = (height: number) => ({ docs: { story: { inline: false, height: `${height}px` } } })
+
 /** Where a story reads settings (HeaderLogo). */
 export const AT: SettingsAt = { orgId: 'story-org', workspaceId: 'story-workspace' }
 

@@ -1,9 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { fn, screen, userEvent } from 'storybook/test'
+import { framedInDocs } from '../../.storybook/decorators'
 import { Confirm } from './Confirm'
 
 const meta = {
   component: Confirm,
+  parameters: framedInDocs(320),
   args: {
     title: 'Move this page to the trash?',
     testId: 'confirm',
