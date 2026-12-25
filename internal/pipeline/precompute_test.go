@@ -20,7 +20,7 @@ func (c *precomputeCmd) Action() string { return "test.Precompute" }
 // precomputeHook, when set, is called by every Precompute.
 var precomputeHook func()
 
-func (c *precomputeCmd) Precompute() {
+func (c *precomputeCmd) Precompute(context.Context) {
 	c.precomputed = true
 	if precomputeHook != nil {
 		precomputeHook()

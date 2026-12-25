@@ -60,9 +60,9 @@ type CreateIssue struct {
 
 // Precompute validates a JSON description before the write transaction,
 // so a slow parse holds no write lock.
-func (c *CreateIssue) Precompute() {
+func (c *CreateIssue) Precompute(ctx context.Context) {
 	if c.Markdown == nil {
-		c.json.Prepare(c.Description)
+		c.json.Prepare(ctx, c.Description)
 	}
 }
 

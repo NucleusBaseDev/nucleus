@@ -1,12 +1,14 @@
 package shared
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/NucleusBaseDev/nucleus/internal/doc"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
@@ -114,9 +116,33 @@ func TestSectionDetails(t *testing.T) {
 	}
 }
 
+// A large tree waits for validation capacity; giving up is its result.
+func TestPreparedJSONLargeTreeWaitsForCapacity(t *testing.T) {
+	large := tree(strings.Repeat("x", doc.LargeDocumentBytes))
+	for range 4 {
+		release, err := doc.AcquireValidation(context.Background(), len(large))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer release()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var p PreparedJSON
+	p.Prepare(ctx, large)
+	if got, err := p.Canonical(large); got != nil || !errors.Is(err, context.Canceled) {
+		t.Errorf("large tree without capacity = %d bytes, %v", len(got), err)
+	}
+	var small PreparedJSON
+	small.Prepare(ctx, tree("Goal"))
+	if _, err := small.Canonical(nil); err != nil {
+		t.Errorf("small tree = %v", err)
+	}
+}
+
 func TestPreparedJSON(t *testing.T) {
 	var p PreparedJSON
-	p.Prepare(json.RawMessage("null"))
+	p.Prepare(context.Background(), json.RawMessage("null"))
 	if p.Done {
 		t.Error("an absent tree was prepared")
 	}
@@ -128,11 +154,11 @@ func TestPreparedJSON(t *testing.T) {
 	if got, err := p.Canonical(raw); err != nil || string(got) != string(want) {
 		t.Errorf("unprepared = %s, %v, want %s", got, err, want)
 	}
-	p.Prepare(raw)
+	p.Prepare(context.Background(), raw)
 	if got, err := p.Canonical(nil); !p.Done || err != nil || string(got) != string(want) {
 		t.Errorf("prepared = %s, %v, want %s", got, err, want)
 	}
-	p.Prepare(tree(strings.Repeat("x", MaxContentBytes)))
+	p.Prepare(context.Background(), tree(strings.Repeat("x", MaxContentBytes)))
 	_, err = p.Canonical(nil)
 	wantError(t, err, pipeline.CodeTooLarge, "content is over 2097152 bytes", nil)
 }

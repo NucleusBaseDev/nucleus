@@ -339,6 +339,49 @@ func TestFlankingSparseCorrectionBoundsAllocations(t *testing.T) {
 	}
 }
 
+// lateCorrectionFixture is n words that need nothing and then a few spans that
+// do: searching again from the start for each would show.
+func lateCorrectionFixture(n int) (string, []delimRun) {
+	s, runs := noCorrectionFixture(n)
+	tail, tailRuns := flankingFixture(n / 100)
+	for _, r := range tailRuns {
+		runs = append(runs, delimRun{r.start + len(s), r.end + len(s), r.open})
+	}
+	return s + tail, runs
+}
+
+// The work of the correction, counted rather than timed, stays in step with
+// the input at every size.
+func TestFlankingWorkScalesLinearly(t *testing.T) {
+	t.Cleanup(func() { flankingWorkHook = nil })
+	fixtures := map[string]func(int) (string, []delimRun){
+		"dense": flankingFixture,
+		"early corrections, long tail": func(n int) (string, []delimRun) {
+			return sparseFlankingFixture(n, 200)
+		},
+		"late corrections": lateCorrectionFixture,
+		"none":             noCorrectionFixture,
+	}
+	for name, fixture := range fixtures {
+		t.Run(name, func(t *testing.T) {
+			for _, n := range []int{1000, 2000, 4000} {
+				s, runs := fixture(n)
+				var examined, written int
+				flankingWorkHook = func(r, b int) { examined, written = examined+r, written+b }
+				out := fixFlanking(s, runs)
+				flankingWorkHook = nil
+				// The first search, the check for many pending, the index and
+				// the queue each pass over the runs about once.
+				if examined == 0 || examined > 6*len(runs) || written > len(out) {
+					t.Errorf("n=%d: examined %d of %d runs, wrote %d of %d bytes", n, examined, len(runs), written, len(out))
+				} else {
+					t.Logf("n=%d: %.2f per run, %d bytes", n, float64(examined)/float64(len(runs)), written)
+				}
+			}
+		})
+	}
+}
+
 func TestFlankingDenseAllocationScaling(t *testing.T) {
 	small, smallRuns := flankingFixture(1000)
 	large, largeRuns := flankingFixture(4000)

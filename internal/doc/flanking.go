@@ -22,6 +22,17 @@ type flankingEscape struct {
 	width int
 }
 
+// flankingWorkHook is nil in production. Tests set it to add up what the
+// correction examines: delimiter runs, and bytes of output written. Both must
+// grow in step with the input, which allocation counts alone do not show.
+var flankingWorkHook func(runs, bytes int)
+
+func flankingExamined(runs, bytes int) {
+	if flankingWorkHook != nil {
+		flankingWorkHook(runs, bytes)
+	}
+}
+
 // fixFlanking makes every delimiter run open or close as intended. A run
 // between a word character and punctuation, as in `a**(b)**c`, cannot open
 // (or close) under CommonMark's flanking rules, so the word character
@@ -65,6 +76,7 @@ func groupBefore(s string, runs []delimRun, i int) int {
 	for j > 0 && runs[j].start == runs[j-1].end && s[runs[j].start] == s[runs[j-1].start] {
 		j--
 	}
+	flankingExamined(i-j, 0)
 	return j
 }
 
@@ -90,6 +102,7 @@ func writeEscapes(s string, escaped map[int]flankingEscape) string {
 		last = p + e.width
 	}
 	b.WriteString(s[last:])
+	flankingExamined(0, b.Len())
 	return b.String()
 }
 
@@ -141,6 +154,7 @@ func fixFlankingDense(s string, runs []delimRun, escaped map[int]flankingEscape)
 	}
 	queue := newGroupQueue(len(groups))
 	for len(queue.heap) > 0 {
+		flankingExamined(1, 0) // a queued group, one run or a few
 		pos, r, width := groups[queue.pop()].fix(s, escaped)
 		if pos < 0 {
 			continue
@@ -161,6 +175,7 @@ func fixFlankingDense(s string, runs []delimRun, escaped map[int]flankingEscape)
 // flankingGroups returns the delimiter groups of runs. It adds to adjacent the
 // groups beside each character, by its byte offset.
 func flankingGroups(s string, runs []delimRun, adjacent map[int][]int) []flankingGroup {
+	flankingExamined(len(runs), 0)
 	groups := make([]flankingGroup, 0, len(runs))
 	for i := 0; i < len(runs); i++ {
 		g := flankingGroup{start: runs[i].start, end: runs[i].end, needOpen: runs[i].open, needClose: !runs[i].open}
@@ -316,8 +331,10 @@ func flankingFixFrom(s string, runs []delimRun, escaped map[int]flankingEscape, 
 			}
 		}
 		if pos, r, w := flankingGroupFix(s[start], start, end, needOpen, needClose, before, after, bw, aw); pos >= 0 {
+			flankingExamined(i+1-from, 0)
 			return pos, r, w, first
 		}
 	}
+	flankingExamined(len(runs)-from, 0)
 	return -1, 0, 0, 0
 }

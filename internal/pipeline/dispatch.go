@@ -101,7 +101,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 	if !ok {
 		return nil, Errorf(CodeValidation, "unknown command %q", env.Name)
 	}
-	cmd, err := decodePrecomputed(e, env.Payload, env.Actor)
+	cmd, err := decodePrecomputed(ctx, e, env.Payload, env.Actor)
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +139,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 	if probe && err == errPreparationRequired {
 		// The probe rolled back before entering the parser. Re-decode the command
 		// to discard any transient handler state accumulated by the probe.
-		cmd, err = decodePrecomputed(e, env.Payload, env.Actor)
+		cmd, err = decodePrecomputed(ctx, e, env.Payload, env.Actor)
 		if err != nil {
 			return nil, err
 		}
@@ -161,7 +161,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env Envelope) (result json.Ra
 				return result, err
 			}
 			// The second probe may have changed transient command state too.
-			cmd, err = decodePrecomputed(e, env.Payload, env.Actor)
+			cmd, err = decodePrecomputed(ctx, e, env.Payload, env.Actor)
 			if err != nil {
 				return nil, err
 			}
@@ -203,13 +203,13 @@ func workedOutside(cmd Command) bool {
 // decodePrecomputed decodes the payload and runs the command's pure
 // precomputation outside any transaction. It runs only for a signed-in
 // actor: an anonymous request is refused before any costly work.
-func decodePrecomputed(e *entry, payload json.RawMessage, actor access.Actor) (Command, error) {
+func decodePrecomputed(ctx context.Context, e *entry, payload json.RawMessage, actor access.Actor) (Command, error) {
 	cmd, err := e.decode(payload)
 	if err != nil {
 		return nil, err
 	}
 	if p, ok := cmd.(Precomputer); ok && !actor.IsAnonymous() {
-		p.Precompute()
+		p.Precompute(ctx)
 	}
 	return cmd, nil
 }

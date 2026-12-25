@@ -118,9 +118,9 @@ type AgentOnly interface {
 // (validating and canonicalizing a JSON tree): Dispatch runs Precompute
 // after decoding, before the write transaction opens, and the handler uses
 // the cached result at the point it used to compute it, so error order is
-// unchanged (BEN-7).
+// unchanged (BEN-7). ctx bounds any wait for capacity to do it.
 type Precomputer interface {
-	Precompute()
+	Precompute(ctx context.Context)
 }
 
 // ActorRefresher is implemented by a command dispatched after slow work done
