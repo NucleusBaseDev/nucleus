@@ -1,7 +1,7 @@
 import { v7 as uuidv7 } from 'uuid'
-import { test as freshTest, signInForm } from './fresh-server.ts'
+import { routedTest as routedFreshTest, signInForm } from './fresh-server.ts'
 import { cmd, firstOrg } from './kb-helpers.ts'
-import { activate, expect, test } from './test.ts'
+import { activate, expect, routedTest, test } from './test.ts'
 
 const workerTest = test.extend({ serviceWorkers: 'allow' })
 
@@ -66,7 +66,7 @@ test('a browser policy blocking service workers leaves the workspace available',
 })
 
 
-test('an upgrade on a refused comment keeps the recovered draft until explicit reload', async ({ page }) => {
+routedTest('an upgrade on a refused comment keeps the recovered draft until explicit reload', async ({ page }) => {
   const { orgId, wsId } = await firstOrg(page.request)
   const projectId = uuidv7()
   await cmd(page.request, 'issues.CreateProject', {
@@ -87,11 +87,21 @@ test('an upgrade on a refused comment keeps the recovered draft until explicit r
   await expect(reload).toBeEnabled()
   await expect(box).toHaveText('Keep my draft')
   await activate(reload)
+  // The outbox can start checking for another tab's work during the tap.
+  // Only a visible explanation warrants a second explicit choice.
+  const notice = page.getByTestId('build-notice')
+  await expect(notice.filter({ hasText: 'Nucleus has an update.' })).toHaveCount(0)
+  if (await notice.isVisible()) {
+    await expect(notice).toContainText('Reload paused to check for pending saves')
+    await expect(box).toHaveText('Keep my draft')
+    await expect(reload).toBeEnabled()
+    await activate(reload)
+  }
   await expect(reload).toHaveCount(0)
   await expect(box).toHaveText('')
 })
 
-freshTest('a first-session upgrade checks the outbox and reloads without an organization', async ({ page, freshRoot }) => {
+routedFreshTest('a first-session upgrade checks the outbox and reloads without an organization', async ({ page, freshRoot }) => {
   await page.goto(freshRoot.baseURL + '/login')
   await signInForm(page)
   const heading = page.getByRole('heading', { name: 'No organization yet' })

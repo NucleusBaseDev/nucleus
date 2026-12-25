@@ -1,6 +1,6 @@
 import { activate } from './test.ts'
 import { focusLine } from './focus-helpers.ts'
-import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
+import { ROOT_PASSWORD, expect, signInForm, routedTest, test } from './fresh-server.ts'
 
 // Story 5 acceptance: install and sign-in. Every test runs on its own fresh
 // server (first start or env root password), in the desktop and phone-touch
@@ -141,7 +141,7 @@ test.describe('first start', () => {
 
 test.describe('sign-in', () => {
   for (const scheme of ['light', 'dark'] as const) {
-    test(`sign-in → landing → sign-out → sign-in (${scheme})`, { tag: '@key-flow' }, async ({ page, freshRoot }) => {
+    routedTest(`sign-in → landing → sign-out → sign-in (${scheme})`, { tag: '@key-flow' }, async ({ page, freshRoot }) => {
       await page.emulateMedia({ colorScheme: scheme })
       // No token is printed when NUCLEUS_ROOT_PASSWORD is set.
       expect(freshRoot.token).toBeUndefined()
@@ -213,7 +213,7 @@ test.describe('sign-in', () => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   })
 
-  test('wrong password: inline error, password cleared, username kept', async ({ page, freshRoot }) => {
+  routedTest('wrong password: inline error, password cleared, username kept', async ({ page, freshRoot }) => {
     await page.goto(freshRoot.baseURL + '/login')
     let release!: () => void
     const held = new Promise<void>((resolve) => { release = resolve })

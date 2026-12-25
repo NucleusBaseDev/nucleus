@@ -1,4 +1,4 @@
-import { activate, expect, test, type Page, skipIn } from './test.ts'
+import { activate, expect, routedTest, test, type Page, skipIn } from './test.ts'
 import { BLOCK_ID_RE, blockIds, focusEnd, openEditor, savedDoc, slash, textOf, type Doc, type Node } from './editor-helpers.ts'
 import { SAMPLE_DOC } from './sample-doc.ts'
 import { enterEdit } from './kb-helpers.ts'
@@ -30,7 +30,7 @@ test.describe('editor', () => {
     await expect(editor.getByText('Missing page').first()).toBeVisible()
   })
 
-  test('HTML block saves source and runs in an isolated preview', async ({ page }) => {
+  routedTest('HTML block saves source and runs in an isolated preview', async ({ page }) => {
     const source = `<button id="go" onclick="this.textContent='clicked'">Run</button><script>
       try { parent.document.body.dataset.compromised = 'yes' } catch { document.body.dataset.parentBlocked = 'yes' }
       try { top.location.href = 'https://example.test/escape' } catch { document.body.dataset.topBlocked = 'yes' }
@@ -230,7 +230,7 @@ test.describe('editor', () => {
     await expect.poll(() => frames.nth(1).evaluate((el) => el.clientHeight)).toBeLessThan(100)
   })
 
-  test('read-only HTML grows when an image loads later', async ({ page }) => {
+  routedTest('read-only HTML grows when an image loads later', async ({ page }) => {
     await page.route('https://example.test/tall-preview.svg', async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 800))
       await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="800"></svg>' })
@@ -246,7 +246,7 @@ test.describe('editor', () => {
     }
   })
 
-  test('empty HTML is compact and a failed shell can be retried', async ({ page }) => {
+  routedTest('empty HTML is compact and a failed shell can be retried', async ({ page }) => {
     const editor = await openEditor(page, doc({ type: 'htmlBlock' }))
     const block = editor.getByTestId('html-block')
     await page.getByTestId('edit-toggle').click()
@@ -768,7 +768,7 @@ test.describe('editor', () => {
     expect(new Set(ids).size).toBe(ids.length)
   })
 
-  test('a pasted YouTube link in an empty line becomes an embed', async ({ page }) => {
+  routedTest('a pasted YouTube link in an empty line becomes an embed', async ({ page }) => {
     skipIn(page, 'firefox', 'synthetic paste events carry no clipboardData in Firefox (test-tool limit)')
     const editor = await openEditor(page)
     await focusEnd(page)

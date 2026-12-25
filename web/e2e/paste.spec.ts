@@ -1,5 +1,5 @@
 import { v7 as uuidv7 } from 'uuid'
-import { expect, test, type Page, skipIn } from './test.ts'
+import { expect, routedTest, test, type Page, skipIn } from './test.ts'
 import { BLOCK_ID_RE, blockIds, focusEnd, openEditor, savedDoc, textOf, type Doc, type Node } from './editor-helpers.ts'
 import { cmd, enterEdit, firstOrg } from './kb-helpers.ts'
 
@@ -80,7 +80,7 @@ test.describe('paste', () => {
     expect(seen.count).toBe(0)
   })
 
-  test('Markdown pastes as plain text when the server cannot convert it (P3)', async ({ page }) => {
+  routedTest('Markdown pastes as plain text when the server cannot convert it (P3)', async ({ page }) => {
     await page.route('**/api/v1/paste/markdown', (route) => route.abort())
     await openEditor(page)
     await focusEnd(page)

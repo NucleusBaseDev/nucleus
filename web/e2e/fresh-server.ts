@@ -93,6 +93,8 @@ export const test = base.extend<{ fresh: Fresh; freshRoot: Fresh }>({
   },
 })
 
+export const routedTest = test.extend({ serviceWorkers: 'block' })
+
 export const ROOT_PASSWORD = 'correct horse battery'
 
 export { expect } from './test.ts'

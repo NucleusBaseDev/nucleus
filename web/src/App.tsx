@@ -110,7 +110,11 @@ function PendingUpgrade({ writing }: { writing: boolean }) {
   }
   return (
     <div className={`${notice.notice} ${styles.buildNotice}`} data-testid="build-notice" role="status">
-      <span>Nucleus has an update. Save your drafts before reloading.</span>
+      <span>
+        {attempt > 0
+          ? 'Reload paused to check for pending saves. Save your drafts, then choose Reload again.'
+          : 'Nucleus has an update. Save your drafts before reloading.'}
+      </span>
       <button className={button.smallPrimary} type="button" disabled={writing || ready?.version !== version} onClick={reload}>Reload</button>
     </div>
   )

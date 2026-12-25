@@ -2,6 +2,8 @@ import { createMemoryHistory } from '@tanstack/react-router'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
+import { offerUpgrade } from './data/build'
+import { CommandQueue } from './data/queue'
 import { createQueryClient } from './data/queries'
 
 afterEach(() => {
@@ -260,6 +262,36 @@ describe('session loss and failures', () => {
     expect((await screen.findByTestId('sign-out-error')).textContent).toBe("Couldn't sign out. Try again.")
     expect(screen.getByRole('heading', { name: 'No organization yet' })).toBeTruthy()
   })
+})
+
+it('explains a stale Reload click and waits for another choice after the queue settles', async () => {
+  serve({ '/api/v1/session': () => Response.json(signedIn), '/api/v1/orgs': () => Response.json({ orgs: [] }) })
+  // A background outbox check can start between enabling Reload and the click.
+  const reloadPage = vi.fn()
+  vi.stubGlobal('location', { ...window.location, reload: reloadPage })
+  let finishCheck: ((stillDrained: () => boolean) => void) | undefined
+  const drained = vi.spyOn(CommandQueue.prototype, 'whenDrained').mockImplementation((done) => {
+    finishCheck = done
+    return () => { finishCheck = undefined }
+  })
+  try {
+    renderAt('/')
+    await screen.findByRole('heading', { name: 'No organization yet' })
+    act(() => offerUpgrade(false))
+    const reload = await screen.findByRole('button', { name: 'Reload' })
+    await waitFor(() => expect(finishCheck).toBeDefined())
+    act(() => finishCheck!(() => false))
+    fireEvent.click(reload)
+    expect(await screen.findByText(/Reload paused to check for pending saves/)).toBeTruthy()
+    expect(reload.hasAttribute('disabled')).toBe(true)
+    act(() => finishCheck!(() => true))
+    expect(reload.hasAttribute('disabled')).toBe(false)
+    expect(reloadPage).not.toHaveBeenCalled()
+    fireEvent.click(reload)
+    expect(reloadPage).toHaveBeenCalledOnce()
+  } finally {
+    drained.mockRestore()
+  }
 })
 
 describe('wizard', () => {

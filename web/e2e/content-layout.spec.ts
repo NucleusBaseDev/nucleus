@@ -1,8 +1,8 @@
-import { expect, test } from './test.ts'
+import { expect, routedTest, test } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
 import { cmd, createFolder, createPage, enterEdit, firstOrg, isPhone, isolatedOrg, openRail, row, uniq } from './kb-helpers.ts'
 
-test('cold page load centers the branded loader in the content box', async ({ page }) => {
+routedTest('cold page load centers the branded loader in the content box', async ({ page }) => {
   const org = await firstOrg(page.request)
   const id = await createPage(page.request, org)
   let release!: () => void
@@ -207,7 +207,7 @@ test('short content does not scroll and project branding preserves the navigatio
   expect((await header.boundingBox())!.height).toBe(56)
 })
 
-test('a refused new page shows its reason, Retry and Discard whole in a narrow window', async ({ page }) => {
+routedTest('a refused new page shows its reason, Retry and Discard whole in a narrow window', async ({ page }) => {
   const org = await firstOrg(page.request)
   await page.goto(`/o/${org.orgId}/page/${await createPage(page.request, org)}`)
   await expect(page.getByTestId('editor')).toBeVisible()
@@ -215,7 +215,9 @@ test('a refused new page shows its reason, Retry and Discard whole in a narrow w
   await page.route('**/api/v1/cmd/kb.CreatePage', (r) => r.fulfill({ status: 403, json: { code: 'forbidden', message: 'refused' } }))
   const rail = await openRail(page)
   await rail.getByRole('button', { name: 'New in Knowledge' }).click()
+  const refusal = page.waitForResponse('**/api/v1/cmd/kb.CreatePage')
   await page.getByRole('menuitem', { name: 'New page' }).click()
+  expect((await refusal).status()).toBe(403)
   const status = page.getByTestId('save-status')
   await expect(status).toHaveAttribute('data-state', 'error')
   const main = (await page.locator('main').boundingBox())!

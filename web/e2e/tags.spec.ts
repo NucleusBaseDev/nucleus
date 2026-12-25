@@ -1,5 +1,5 @@
 import { activate, expect, test, type Page } from './test.ts'
-import { createFolder, createPage, firstOrg, openRail, readTree, row, uniq, type Org } from './kb-helpers.ts'
+import { createFolder, createPage, isolatedOrg, openRail, readTree, row, uniq, type Org } from './kb-helpers.ts'
 
 // Story 11 acceptance for the web: a folder's purpose and the AI and Non-AI
 // tags, set from the tree's item menu. Runs on desktop and phone-touch.
@@ -25,7 +25,7 @@ async function stored(page: Page, org: Org, id: string): Promise<Tagged | undefi
 const badge = (page: Page, name: string) => row(page, name).getByTestId('tag-badge')
 
 async function setup(page: Page) {
-  const org = await firstOrg(page.request)
+  const org = await isolatedOrg(page.request, 'Tags')
   const folder = uniq('Tagged')
   const child = uniq('Child')
   const folderId = await createFolder(page.request, org, folder)
@@ -76,8 +76,11 @@ test.describe('tags and folder purpose', () => {
     await expect(page.getByRole('menuitem', { name: 'Set purpose…' })).toHaveCount(0)
     await expect(page.getByRole('menuitem', { name: 'Remove tag' })).toHaveCount(0)
     await activate(page.getByRole('menuitem', { name: 'Mark AI', exact: true }))
+    // The modal menu hides the tree from assistive technology until it closes.
+    await expect(page.getByRole('menu')).toHaveCount(0)
 
     await expect(badge(page, child)).toHaveAttribute('data-tag', 'ai')
+    await expect(badge(page, child)).toHaveText('AI-tagged')
     await expect(row(page, child)).toHaveAccessibleDescription('AI-tagged')
     await expect(badge(page, folder)).toHaveCount(0)
     await expect.poll(async () => (await stored(page, org, childId))?.tag).toBe('ai')

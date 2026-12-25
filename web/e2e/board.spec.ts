@@ -1,6 +1,6 @@
 import type { Browser, Locator, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
-import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
+import { ROOT_PASSWORD, expect, signInForm, routedTest, test } from './fresh-server.ts'
 import { cmd, firstOrg, isPhone } from './kb-helpers.ts'
 
 // FEN-66, FEN-67 (FR-46, FR-47): the board. One column per value of the
@@ -172,7 +172,7 @@ test('fold columns in place and collapse list groups independently', async ({ pa
   if (!isPhone(page)) await expect(review.getByTestId('board-card')).toHaveText(/Paint the shed/)
 })
 
-test('grouped by label: a move replaces the label; a refusal snaps back with its reason', async ({ page, freshRoot }) => {
+routedTest('grouped by label: a move replaces the label; a refusal snaps back with its reason', async ({ page, freshRoot }) => {
   test.slow()
   const base = freshRoot.baseURL
   const { orgId, project, labels, create } = await setUp(page, base)

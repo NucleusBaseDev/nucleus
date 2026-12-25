@@ -3,7 +3,7 @@ import { v7 as uuidv7 } from 'uuid'
 import { focusEnd, openEditor, savedDoc, slash, walk, type Doc } from './editor-helpers.ts'
 import { ROOT_PASSWORD, expect, signInForm, test as freshTest } from './fresh-server.ts'
 import { cmd, enterEdit, firstOrg, readPage } from './kb-helpers.ts'
-import { activate, test } from './test.ts'
+import { activate, routedTest, test } from './test.ts'
 
 // BEN-53, FEN-81, FEN-82 (FR-25..FR-27, AD-20): images and attachments
 // upload from the `/` menu, show and download from /files through the page,
@@ -68,7 +68,7 @@ test.describe('files', () => {
     expect((await download).suggestedFilename()).toBe('notes.txt')
   })
 
-  test('a comment waits for its upload: Post and ⌘↵ hold until the file is in', async ({ page }) => {
+  routedTest('a comment waits for its upload: Post and ⌘↵ hold until the file is in', async ({ page }) => {
     const org = await firstOrg(page.request)
     const keyPrefix = 'U' + [...crypto.getRandomValues(new Uint8Array(5))].map((b) => 'ABCDEFGHJKLMNPRSTUVWXYZ23456789'[b % 31]).join('')
     const project = await cmd<{ id: string }>(page.request, 'issues.CreateProject', { orgId: org.orgId, projectId: uuidv7(), workspaceId: org.wsId, name: 'Uploads ' + keyPrefix, keyPrefix })

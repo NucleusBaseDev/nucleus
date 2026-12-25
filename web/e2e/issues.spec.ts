@@ -1,4 +1,4 @@
-import { activate, expect, test, type APIRequestContext, type Page, skipIn } from './test.ts'
+import { activate, expect, routedTest, test, type APIRequestContext, type Page, skipIn } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
 import { cmd, enterEdit, firstOrg, isPhone, openRail, uniq, type Org } from './kb-helpers.ts'
 import { focusLine } from './focus-helpers.ts'
@@ -30,7 +30,7 @@ async function openProject(page: Page, org: Org, p: Project) {
 }
 
 test.describe('basic issues', () => {
-  test('incremental issues retain loaded rows on failure and support deep-link navigation', async ({ page, context }) => {
+  routedTest('incremental issues retain loaded rows on failure and support deep-link navigation', async ({ page, context }) => {
     // Creating 201 durable rows is the expensive setup of this pagination test.
     test.slow()
     const org = await firstOrg(page.request)
@@ -60,7 +60,7 @@ test.describe('basic issues', () => {
     await other.close()
   })
 
-  test('an in-flight description survives closing its tab', async ({ page, context }) => {
+  routedTest('an in-flight description survives closing its tab', async ({ page, context }) => {
     const org = await firstOrg(page.request)
     const project = await createProject(page.request, org, 'Close description')
     const issue = await createIssue(page.request, org, project, 'Description recovery')
@@ -248,7 +248,7 @@ test.describe('basic issues', () => {
     await expect(rail.getByRole('button', { name: 'New project' })).toBeVisible()
   })
 
-  test('quick-add shows issues at once, then their keys; status change celebrates done', { tag: '@key-flow' }, async ({ page }) => {
+  routedTest('quick-add shows issues at once, then their keys; status change celebrates done', { tag: '@key-flow' }, async ({ page }) => {
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Quick')
     await openProject(page, org, p)
@@ -325,7 +325,7 @@ test.describe('basic issues', () => {
     expect(await btn.evaluate((el) => getComputedStyle(el).animationName)).toBe('none')
   })
 
-  test('a refused status change snaps back with the reason', async ({ page }) => {
+  routedTest('a refused status change snaps back with the reason', async ({ page }) => {
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Snap')
     await createIssue(page.request, org, p, 'Stubborn')
@@ -339,7 +339,7 @@ test.describe('basic issues', () => {
     await expect(rowOf(page, 'Stubborn')).toHaveAttribute('data-category', 'unstarted')
   })
 
-  test('the list’s keys pass over a row that was never saved, from its own buttons too', async ({ page }) => {
+  routedTest('the list’s keys pass over a row that was never saved, from its own buttons too', async ({ page }) => {
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Passed over')
     await createIssue(page.request, org, p, 'Saved one')
@@ -364,7 +364,7 @@ test.describe('basic issues', () => {
     await expect(saved).toBeFocused()
   })
 
-  test('a refused create stays as a failed row with Retry and Discard', async ({ page }) => {
+  routedTest('a refused create stays as a failed row with Retry and Discard', async ({ page }) => {
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Fails')
     await openProject(page, org, p)
@@ -447,7 +447,7 @@ test.describe('basic issues', () => {
     await expect(page.getByTestId('route')).toHaveText('Not found or no access.')
   })
 
-  test('HTML blocks run and persist in issue descriptions', async ({ page }) => {
+  routedTest('HTML blocks run and persist in issue descriptions', async ({ page }) => {
     const org = await firstOrg(page.request)
     const project = await createProject(page.request, org, 'Interactive issue')
     const issue = await createIssue(page.request, org, project, 'Interactive description')

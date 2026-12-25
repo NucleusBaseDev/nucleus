@@ -1,4 +1,4 @@
-import { activate, expect, test, type Page } from './test.ts'
+import { activate, expect, routedTest, test, type Page } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
 import { cmd, createPage, enterEdit, firstOrg, isPhone, readPage, uniq, withIds, type Doc, type Org } from './kb-helpers.ts'
 
@@ -41,7 +41,7 @@ async function setContent(page: Page, org: Org, pageId: string, doc: Doc) {
 }
 
 test.describe('basic versions', () => {
-  test('a live change holds the open page and Retry keeps the draft before Reload', async ({ page }) => {
+  routedTest('a live change holds the open page and Retry keeps the draft before Reload', async ({ page }) => {
     const org = await firstOrg(page.request)
     const pid = await createPage(page.request, org, { doc: para('held copy') })
     await openPage(page, org, pid)

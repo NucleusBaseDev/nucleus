@@ -1,6 +1,6 @@
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, test as freshTest, signInForm } from './fresh-server.ts'
-import { activate, expect, test } from './test.ts'
+import { activate, expect, routedTest, test } from './test.ts'
 import { cmd, createPage, firstOrg, isolatedOrg, openRail, uniq } from './kb-helpers.ts'
 
 test('the workspace changes navigation at 600 CSS pixels', async ({ page }) => {
@@ -56,7 +56,7 @@ test('phone links track issues and pages, and New issue uses the remembered proj
   await expect(page).toHaveURL(new RegExp('/p/' + keyPrefix + '$'))
 })
 
-test('Projects tapped while the projects load opens the project, not the drawer (FEN-199)', async ({ page }) => {
+routedTest('Projects tapped while the projects load opens the project, not the drawer (FEN-199)', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const org = await isolatedOrg(page.request, 'Slow projects')
   const projectId = uuidv7()
@@ -82,7 +82,7 @@ test('Projects tapped while the projects load opens the project, not the drawer 
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
-test('a pending Projects tap is dropped when the drawer opens meanwhile (FEN-199)', async ({ page }) => {
+routedTest('a pending Projects tap is dropped when the drawer opens meanwhile (FEN-199)', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const org = await isolatedOrg(page.request, 'Slow projects')
   const name = uniq('Mobile')
@@ -147,7 +147,7 @@ test('the drawer and avatar sheet return focus on dismissal and hand it to a des
   await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeFocused()
 })
 
-test('organization-wide Search keeps the phone tabs in the originating workspace', async ({ page }) => {
+routedTest('organization-wide Search keeps the phone tabs in the originating workspace', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const { orgId } = await firstOrg(page.request)
   const workspaceId = uuidv7()

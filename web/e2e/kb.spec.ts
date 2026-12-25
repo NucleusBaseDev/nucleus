@@ -1,4 +1,4 @@
-import { activate, chromiumOnly, expect, test, type Page } from './test.ts'
+import { activate, chromiumOnly, expect, routedTest, test, type Page } from './test.ts'
 import { createFolder, createPage, enterEdit, firstOrg, isPhone, isolatedOrg, openRail, readPage, readTree, row, uniq, type Doc, type Org } from './kb-helpers.ts'
 
 // Story 6 acceptance: KB folders and pages on the server, autosaved, safe
@@ -270,7 +270,7 @@ test.describe('KB folders and pages', () => {
     await expect(page.getByTestId('editor')).toContainText('typed then reloaded at once')
   })
 
-  test('app close protection keeps an outstanding edit after leaving its editor', async ({ page }) => {
+  routedTest('app close protection keeps an outstanding edit after leaving its editor', async ({ page }) => {
     const org = await firstOrg(page.request)
     const first = await createPage(page.request, org, { name: uniq('Pending') })
     const destination = uniq('Destination')
@@ -292,7 +292,7 @@ test.describe('KB folders and pages', () => {
     expect(JSON.stringify(backups)).toContain('outstanding after navigation')
   })
 
-  test('app warns on close when backup fails after leaving the editor', async ({ page }) => {
+  routedTest('app warns on close when backup fails after leaving the editor', async ({ page }) => {
     const org = await firstOrg(page.request)
     const pid = await createPage(page.request, org)
     await page.addInitScript(() => {
@@ -322,7 +322,7 @@ test.describe('KB folders and pages', () => {
     expect(prevented).toBe(true)
   })
 
-  test('a large pending edit survives closing and reopening its tab', async ({ page, context }) => {
+  routedTest('a large pending edit survives closing and reopening its tab', async ({ page, context }) => {
     const org = await firstOrg(page.request)
     // The serialized update exceeds the 60,000-byte keepalive cutoff.
     const largeText = 'large document content '.repeat(3_000)
@@ -351,7 +351,7 @@ test.describe('KB folders and pages', () => {
     await expect(page.getByTestId('editor')).toContainText(marker)
   })
 
-  test('a close warning is shown when a backup fails', async ({ page, context, browserName }) => {
+  routedTest('a close warning is shown when a backup fails', async ({ page, context, browserName }) => {
     // The page asks for the warning there too, but headless WebKit drops some
     // close dialogs under load; Chromium and Firefox check the same code.
     test.skip(browserName === 'webkit', 'headless WebKit does not reliably show close dialogs')
@@ -387,7 +387,7 @@ test.describe('KB folders and pages', () => {
     await editing.close()
   })
 
-  test('an unsent save waits in the outbox across a reload and goes out once the server is reachable', async ({ page }) => {
+  routedTest('an unsent save waits in the outbox across a reload and goes out once the server is reachable', async ({ page }) => {
     const org = await firstOrg(page.request)
     const pid = await createPage(page.request, org)
     chromiumOnly(page, 'route abort of keepalive requests')
@@ -404,7 +404,7 @@ test.describe('KB folders and pages', () => {
     await expect.poll(async () => text((await readPage(page.request, org, pid)).content), { timeout: 20_000 }).toContain('kept in the outbox')
   })
 
-  test('a tab neither sends nor deletes another open tab’s queued commands', async ({ page, context }) => {
+  routedTest('a tab neither sends nor deletes another open tab’s queued commands', async ({ page, context }) => {
     test.skip(isPhone(page), 'one browser context check is enough')
     const org = await firstOrg(page.request)
     const pid = await createPage(page.request, org)

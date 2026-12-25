@@ -38,6 +38,10 @@ export const test = base.extend<{ cspGuard: void }>({
   ],
 })
 
+// A worker that takes control after navigation can bypass page.route. Keep the
+// worker in ordinary tests and give network fakes a direct path to Playwright.
+export const routedTest = test.extend({ serviceWorkers: 'block' })
+
 export { expect } from '@playwright/test'
 export type { APIRequestContext, Page } from '@playwright/test'
 

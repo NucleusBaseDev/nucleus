@@ -1,4 +1,4 @@
-import { chromiumOnly, expect, test, type APIRequestContext, type Page, skipIn } from './test.ts'
+import { chromiumOnly, expect, routedTest, test, type APIRequestContext, type Page, skipIn } from './test.ts'
 import type { Locator } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { cmd, createFolder, createPage, enterEdit, firstOrg, isPhone, isolatedOrg, openRail, readPage, row, uniq, withIds, type Doc, type DocNode, type Org } from './kb-helpers.ts'
@@ -412,7 +412,7 @@ test.describe('read and edit mode', () => {
     expect(sent).toEqual([])
   })
 
-  test('read mode keeps links, chips, toggles, copy, status and ⌘S working', async ({ page, context }) => {
+  routedTest('read mode keeps links, chips, toggles, copy, status and ⌘S working', async ({ page, context }) => {
     chromiumOnly(page, 'clipboard permissions')
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await context.route('https://example.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<p>elsewhere</p>' }))
@@ -711,7 +711,7 @@ test.describe('read and edit mode', () => {
     await expect(editorBody(page)).toContainText('first words')
   })
 
-  test('a new page whose name the server numbers keeps that name selected', async ({ page }) => {
+  routedTest('a new page whose name the server numbers keeps that name selected', async ({ page }) => {
     const org = await firstOrg(page.request)
     const other = await createPage(page.request, org)
     await openPage(page, org, other)
@@ -776,7 +776,7 @@ test.describe('read and edit mode', () => {
     await expect(editorBody(page)).toHaveAttribute('data-mode', 'edit')
   })
 
-  test('check boxes are locked in a version preview and during a restore', async ({ page }) => {
+  routedTest('check boxes are locked in a version preview and during a restore', async ({ page }) => {
     const org = await firstOrg(page.request)
     const pid = await createPage(page.request, org, { doc: doc(task('locked')) })
     await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'page', itemId: pid })
@@ -876,7 +876,7 @@ test.describe('read and edit mode', () => {
     await expect(page.getByTestId('stale-notice')).toHaveCount(0)
   })
 
-  test('a page reopened from cache shows a change made elsewhere, and in edit mode keeps unsent text', async ({ page }) => {
+  routedTest('a page reopened from cache shows a change made elsewhere, and in edit mode keeps unsent text', async ({ page }) => {
     // Without live events: only the reopen can bring the change.
     await page.addInitScript(() => Object.defineProperty(globalThis, 'EventSource', { value: undefined }))
     const org = await firstOrg(page.request)
@@ -1160,7 +1160,7 @@ async function alterVersion(page: Page, attributes: Record<string, string>) {
 }
 
 test.describe('version comparison', () => {
-  test('a changed status shows names, and a deleted one Unknown status; never ids', async ({ page }) => {
+  routedTest('a changed status shows names, and a deleted one Unknown status; never ids', async ({ page }) => {
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Names')
     const issue = await createIssue(page.request, org, p, 'First title', doc(para('text')))
@@ -1189,7 +1189,7 @@ test.describe('version comparison', () => {
     expect(await diff.innerText()).not.toMatch(UUID)
   })
 
-  test('a moved page shows folder names, and a gone folder Unknown folder', async ({ page }) => {
+  routedTest('a moved page shows folder names, and a gone folder Unknown folder', async ({ page }) => {
     const org = await firstOrg(page.request)
     const from = uniq('From')
     const to = uniq('To')
@@ -1261,7 +1261,7 @@ test.describe('version comparison', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
 
-  test('a version that is gone leaves the live title; chips, done tasks and code read as changed', async ({ page }) => {
+  routedTest('a version that is gone leaves the live title; chips, done tasks and code read as changed', async ({ page }) => {
     const org = await firstOrg(page.request)
     const other = [await createPage(page.request, org, { name: uniq('Old target') }), await createPage(page.request, org, { name: uniq('New target') })]
     const ids = Object.fromEntries(['p', 'tl', 'ti', 'tp', 'cb', 'ol', 'a', 'ap', 'b', 'bp'].map((k) => [k, uuidv7()]))
@@ -1350,7 +1350,7 @@ test.describe('version comparison', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
 
-  test('a version that is gone says so, as does a comparison that is gone', async ({ page }) => {
+  routedTest('a version that is gone says so, as does a comparison that is gone', async ({ page }) => {
     const org = await firstOrg(page.request)
     const pid = await createPage(page.request, org, { doc: doc(para('one')) })
     await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'page', itemId: pid })
@@ -1424,7 +1424,7 @@ test.describe('item meta line', () => {
     }
   })
 
-  test('a page whose create is not confirmed shows no times until it is', async ({ page }) => {
+  routedTest('a page whose create is not confirmed shows no times until it is', async ({ page }) => {
     const org = await firstOrg(page.request)
     const other = await createPage(page.request, org)
     await openPage(page, org, other)
@@ -1483,7 +1483,7 @@ async function changedElsewhere(page: Page) {
 }
 
 test.describe('review follow-ups', () => {
-  test('a tick made before a newer read arrives is refused, and the newer text kept', async ({ page }) => {
+  routedTest('a tick made before a newer read arrives is refused, and the newer text kept', async ({ page }) => {
     const { org, issue, link, arrives } = await changedElsewhere(page)
     await link.click()
     await editorBody(page).getByRole('checkbox').click()
@@ -1494,7 +1494,7 @@ test.describe('review follow-ups', () => {
     expect(stored).not.toContain('"checked":true')
   })
 
-  test('in edit mode a newer read waits for Done, keeping the caret', async ({ page }) => {
+  routedTest('in edit mode a newer read waits for Done, keeping the caret', async ({ page }) => {
     const { link, arrives } = await changedElsewhere(page)
     await link.click()
     await enterEdit(page)
