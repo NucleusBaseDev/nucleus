@@ -1,5 +1,5 @@
 // Command nucleus is the single Nucleus binary: `serve`, `backup`,
-// `restore` and `version`.
+// `restore`, `unlock-signin`, `licences` and `version`.
 // Domain modules are imported here (blank where nothing else is used) so
 // their init registers commands.
 package main
@@ -73,11 +73,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		return 0
-	case "backup", "restore":
-		f := backup
-		if args[0] == "restore" {
-			f = restore
-		}
+	case "backup", "restore", "licences":
+		f := map[string]func([]string, io.Writer, io.Writer) error{
+			"backup": backup, "restore": restore, "licences": licences,
+		}[args[0]]
 		if err := f(args[1:], stdout, stderr); err != nil {
 			if errors.Is(err, flag.ErrHelp) {
 				return 0
@@ -104,6 +103,7 @@ Commands:
   backup [--data DIR] --out DIR  write a backup set into a new DIR/<date-time> folder
   restore [--data DIR] SET       restore a backup set into an empty data folder
   unlock-signin [--data DIR] USERNAME  clear one username lock on the running server
+  licences                       print Nucleus's licence and those of the software in it
   version                        print the version
 `)
 }

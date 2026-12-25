@@ -37,6 +37,7 @@ commands:
   changes        say which gates the commits since --base need (docs, devtool or all) and, with --reuse, whether the pull request's run tested this code; for CI
   sync-skills    copy .agents/skills/nucleus-* and write .agents/agents roles to the agents' folders, turn off skills not in .agents/skills-on.txt (--check)
   api-types      write web/src/data/api.gen.ts, the web app's types for the API, from the Go structs (--check)
+  licences       write web/public/third-party-licences.txt, the licences of the Go modules and npm packages in the binary, and fail on one that is unknown or not allowed (--check)
   private-details  fail on personal home paths and local production values in the repository's files
   go-lint        run golangci-lint and fail on what the change since origin/main is responsible for (every finding in the folders of .golangci-full.txt)
   coverage       run the Go and web tests with coverage and fail below the values in .coverage.json: coverage [go] [web]
@@ -81,6 +82,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		"release-notes":   cmdReleaseNotes,
 		"sync-skills":     cmdSyncSkills,
 		"api-types":       cmdAPITypes,
+		"licences":        cmdLicences,
 		"skill-page":      cmdSkillPage,
 		"private-details": cmdPrivateDetails,
 		"go-lint":         cmdGoLint,

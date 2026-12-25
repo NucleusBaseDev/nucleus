@@ -70,6 +70,9 @@ hot reload, see [Front-end development](README.md#front-end-development).
   `nucleus.example.com` and `/home/me`.
 - If you copy code from another project, check that its licence allows it and
   add its notice to [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+- If you add or update a Go module or an npm package, run
+  `scripts/dev.sh licences` and commit the file it writes. It fails when the
+  licence isn't allowed ([Dependency licences](README.md#dependency-licences)).
 
 ## Run the checks
 

@@ -394,7 +394,7 @@ Tab, Shift+Tab and arrow keys enable the focus line. A pointer press or any othe
 | Surface | Focus on open (and keys inside) | Focus on close |
 |---|---|---|
 | Command palette | Its input (combobox; `aria-activedescendant` moves through rows; results count announced politely) | The invoker |
-| Menus, switchers, pickers, slash and Link-to-issue menus | The current item (or the first item) | The invoker (slash / link menus: the caret in the editor) |
+| Menus, switchers, pickers, slash and Link-to-issue menus | The current item (or the first item) | The invoker (slash / link menus: the caret in the editor). The board's card, filter, sort and group menus leave focus alone when something else has taken it since they closed |
 | Avatar menu | Its first item | The avatar |
 | Avatar sheet and other bottom sheets | The sheet heading | The avatar / chip that opened it |
 | Theme Preview popover | The Light/Dark switch | The Preview button |

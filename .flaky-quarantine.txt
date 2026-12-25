@@ -7,4 +7,3 @@
 # [project] to cover every browser. Add one only when it is flaky on main too,
 # and remove it in the commit that fixes it (README, "Flaky tests").
 
-FEN-224 web/e2e/board.spec.ts Move up and Move down work from the keyboard, and only sorted by Manual

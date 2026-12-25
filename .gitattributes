@@ -13,3 +13,6 @@
 
 # Test inputs whose bytes matter (CRLF on purpose) are left as they are.
 testdata/corpus/agent/crlf.md -text
+
+# Generated: collapsed in diffs on GitHub.
+web/public/third-party-licences.txt linguist-generated

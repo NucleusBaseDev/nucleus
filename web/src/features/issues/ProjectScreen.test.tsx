@@ -53,7 +53,7 @@ vi.mock('../../data/kbContext', () => ({ useKbContext: () => ({ orgId: 'org' }) 
 vi.mock('./hooks', () => ({ useProjectByKey: () => ({ project: fixtures.project, pending: false }) }))
 vi.mock('../../ui/ProjectTile', () => ({ ProjectTile: () => null }))
 vi.mock('../../ui/StatusMenu', () => ({ StatusMenu: ({ children }: { children: ReactNode }) => <span>{children}</span> }))
-vi.mock('../../ui/focus', () => ({ useHeadingFocus: () => {} }))
+vi.mock('../../ui/focus', async (original) => ({ ...(await original<typeof import('../../ui/focus')>()), useHeadingFocus: () => {} }))
 
 beforeEach(() => {
   vi.clearAllMocks()

@@ -27,6 +27,7 @@ automatically) and Node 24 (`web/.nvmrc`).
 make build                 # Vite build embedded into ./bin/nucleus
 ./bin/nucleus serve        # http://127.0.0.1:7070
 ./bin/nucleus version
+./bin/nucleus licences     # Nucleus's licence and those of the software in the binary
 ```
 
 On Windows, without `make` (to run it for real, see
@@ -777,7 +778,7 @@ disk, and only requests in progress are lost.
 
 | Command | Runs |
 |---|---|
-| `make lint` | `go mod tidy -diff`, `go vet`, [Go lint](#go-lint) on new and changed code, gofmt, the skills sync check, that the web app's API types match the Go structs (`dev api-types --check`), the [private-details check](#dev-tool), oxlint, stylelint, that every shared component has a [story](#storybook), TypeScript |
+| `make lint` | `go mod tidy -diff`, `go vet`, [Go lint](#go-lint) on new and changed code, gofmt, the skills sync check, that the web app's API types match the Go structs (`dev api-types --check`), that every [dependency's licence](#dependency-licences) is known, allowed and listed (`dev licences --check`), the [private-details check](#dev-tool), oxlint, stylelint, that every shared component has a [story](#storybook), TypeScript |
 | `make test` | Go tests (including the architecture conformance test) and vitest (including the web app's folder boundaries, `web/src/boundaries.test.ts`, and every [story](#storybook) in light and dark) |
 | `make coverage` | The Go tests (without the dev tool's) and vitest with statement coverage: fails when Go or web drops below [`.coverage.json`](.coverage.json) |
 | `make race` | The Go tests with the race detector, without the timing tests (`-short`). Needs a C compiler |
@@ -822,6 +823,39 @@ minute or two.
   everywhere goes in `.golangci.yml`, with its reason.
 
 Keep the [phone acceptance inventory](_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/PHONE-PARITY.md) current with each new web feature. Use real taps in the existing `phone-touch` project and check the result. Run a focused check with `scripts/dev.sh e2e web/e2e/phone-frame.spec.ts --project phone-touch --repeat 1` (Windows: `powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 e2e web/e2e/phone-frame.spec.ts --project phone-touch --repeat 1`).
+
+### Dependency licences
+
+A Nucleus binary holds the licences and notices of everything compiled into
+it. `nucleus licences` prints them, and a running server gives them to anyone
+at `/third-party-licences.txt`. They come from
+`web/public/third-party-licences.txt`, a generated file: never edit it.
+
+After you add, update or remove a Go module or an npm package:
+
+1. Run `npm ci` in `web/` if the npm packages changed.
+2. Run `scripts/dev.sh licences`, and commit the file with your change.
+   `make lint` fails when it is out of date.
+
+The file lists the Go modules that the binary for Linux, macOS or Windows
+uses, and every npm package in `web/package-lock.json` that isn't only for
+development. Tools for building and testing aren't in it, except Vite and
+Rolldown, which write small helpers of their own into the web app. The app may
+import only packages that `web/package.json` has in `dependencies`; a unit test
+checks it (`web/src/boundaries.test.ts`).
+
+The command stops when a licence isn't allowed or can't be recognised, and
+names the package and the version. The allowed licences are MIT, ISC,
+BSD-2-Clause, BSD-3-Clause, 0BSD, Apache-2.0, Unlicense, public domain and
+OFL-1.1, and EPL-2.0 for `elkjs` only. Then:
+
+- Use another package, or ask the owner. Don't add a licence to the list
+  yourself.
+- When only the package's own details are incomplete, such as a missing licence
+  file, record the answer and its reason in
+  [`tools/licences/policy.go`](tools/licences/policy.go). An answer holds only
+  for the version or the text it records: when that changes, the check fails
+  until someone has read the new one.
 
 ### Browser tests
 
@@ -978,6 +1012,7 @@ succeeds; any doubt, a manual run or a rerun of the whole run tests in full.
 | `dev changes --base <ref> [--reuse]` | Which gates the commits since `<ref>` need (`docs`, `devtool` or `all`); CI runs e2e only for `all`. With `--reuse`, in CI on `main`, also whether the pull request's run tested this exact code |
 | `dev sync-skills [--check]` | Copy Nucleus skills and roles to client folders and apply `.agents/skills-on.txt`. Claude Code uses `.claude/settings.json` and local `.claude/settings.local.json`. Codex uses the generated template and project settings described below. `make lint` checks the committed copies, roles and settings. |
 | `dev api-types [--check]` | Write the TypeScript types of the API's responses, `web/src/data/api.gen.ts`, from the Go structs that `tools/apitypes/config.go` lists. Run it after changing a response struct; never edit the file. `--check` (part of lint) writes nothing and fails when the file is out of date |
+| `dev licences [--check]` | Write the licences and notices of the Go modules and npm packages in the binary, `web/public/third-party-licences.txt` ([Dependency licences](#dependency-licences)). It fails, and writes nothing, when a licence is unknown or not allowed. `--check` (part of lint) also fails when the file is out of date |
 | `dev go-lint` | Run the pinned golangci-lint and fail on what the change since `origin/main` is responsible for, and on every finding in the folders of `.golangci-full.txt` ([Go lint](#go-lint)). Part of lint |
 | `dev quarantine [--report FILE --exit N]` | Check `.flaky-quarantine.txt` ([Flaky tests](#flaky-tests)). Part of lint. With `--report`, judge a Playwright JSON report by it: `make e2e` passes the report and Playwright's exit code, and fails on what this command fails on |
 | `dev private-details` | Fail on private details in the tracked and new files, as this repository is public: home paths with a real user name (`/home/me` and a few other sample names are fine), and the values of `NUCLEUS_DOMAIN`, the host in `NUCLEUS_SSH`, the key file's name and `NUCLEUS_BACKUP_DIR` when they are set locally (see below). It prints the file, line and kind, never the text. CI has no production values, so only a local run catches those. Part of lint; `dev check` and `dev ship` also run it when lint isn't among the gates to run |
@@ -1175,3 +1210,5 @@ and [`SECURITY.md`](SECURITY.md) to report a vulnerability privately.
 Copyright 2026 The Nucleus Authors. Nucleus is licensed under the
 [Apache License, Version 2.0](LICENSE). Third-party material in this repository
 keeps its own licence: see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+The Go modules and npm packages in a Nucleus binary keep theirs too:
+`nucleus licences` prints them ([Dependency licences](#dependency-licences)).

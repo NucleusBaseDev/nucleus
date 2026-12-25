@@ -3,3 +3,7 @@ Copyright 2026 The Nucleus Authors
 
 Third-party material in this repository keeps its own licence: see
 THIRD_PARTY_NOTICES.md.
+
+A Nucleus binary includes third-party software under its own licences. The
+command "nucleus licences" prints them, and a running server has them at
+/third-party-licences.txt.

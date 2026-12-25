@@ -28,3 +28,34 @@ export function useHeadingFocus(ref: RefObject<HTMLElement | null>) {
 export function useInitialHeadingFocus(ref: RefObject<HTMLElement | null>) {
   useEffect(() => focusPending(ref), [ref])
 }
+
+/** The element that took focus last, also when it is gone from the page. */
+let lastFocused: Element | null = null
+if (typeof document !== 'undefined') {
+  document.addEventListener('focusin', (e) => { lastFocused = e.target as Element }, true)
+}
+
+/** Whether el is in the menu, or in a submenu that opened from it. */
+function inMenu(menu: Element, el: Element) {
+  if (menu.contains(el)) return true
+  // Radix names a submenu by the item that opens it.
+  const opener = el.closest('[role="menu"]')?.getAttribute('aria-labelledby')
+  return !!opener && !!menu.querySelector(`#${CSS.escape(opener)}`)
+}
+
+/**
+ * Whether something else took focus since a menu closed; e is its
+ * onCloseAutoFocus event. Radix gives focus back a moment after the menu is
+ * gone. By then the user may have opened another menu, which would close if
+ * focus left it (FEN-224). What has focus now can't tell: if that menu has
+ * closed too, nothing has. `from` is the menu's own button, which doesn't
+ * count as something else.
+ */
+export function focusMovedOn(e: Event, from?: Element | null) {
+  return !!lastFocused && lastFocused !== from && !inMenu(e.target as Element, lastFocused)
+}
+
+/** A menu's onCloseAutoFocus: focus returns to its button, unless it has moved on. */
+export function keepMovedFocus(e: Event) {
+  if (focusMovedOn(e)) e.preventDefault()
+}
