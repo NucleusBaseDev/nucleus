@@ -6,7 +6,7 @@ The [experience spine](./_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2
 |---|---|---|---|---|
 | Select/Listbox | Radix DropdownMenu radio and existing Radix menu primitives | Experience spine, Menus | Authored picker and menu | web/e2e/editor.spec.ts; web/e2e/issues.spec.ts |
 | Form | Feature forms with useCappedField and inline errors | Experience spine, State Patterns | Create, edit, filter | web/e2e/editing-layout.spec.ts; web/e2e/links.spec.ts |
-| Scrollbar | web/src/ui/shell.css and theme tokens | Visual spine, Scrollbars | Native geometry and panel gutters | web/e2e/issues.spec.ts |
+| Scrollbar | web/src/ui/base.css and theme tokens | Visual spine, Scrollbars | Native geometry and panel gutters | web/e2e/issues.spec.ts |
 | CRUD | KB and issue routes and data hooks | Experience spine, Key Flows | Per-workflow create and edit destinations | web/e2e/issues.spec.ts; web/e2e/kb.spec.ts |
 
 ## Workflow evidence

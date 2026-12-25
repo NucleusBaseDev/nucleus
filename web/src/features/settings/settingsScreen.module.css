@@ -1,0 +1,63 @@
+/* What the settings screens share: the column, its title and lead, and the titled sections. */
+.settingsScreen {
+  margin: 0 auto;
+  max-width: var(--spacing-readable-width);
+}
+
+/* components.page-title in the settings display size. */
+.screenTitle {
+  background: linear-gradient(180deg, var(--title-start) 35%, var(--title-end) 100%);
+  background-clip: text;
+  color: transparent;
+  font-family: var(--font-title);
+  font-size: var(--type-display-settings-size);
+  font-weight: var(--type-display-settings-weight);
+  letter-spacing: var(--type-display-settings-tracking);
+  line-height: var(--type-display-settings-line);
+  margin: 0 0 var(--spacing-3);
+  padding-bottom: 0.08em;
+}
+
+.screenLead {
+  color: var(--muted);
+  margin: 0 0 var(--spacing-5);
+}
+
+.settingsSection {
+  margin-top: var(--spacing-6);
+}
+
+.sectionTitle {
+  color: var(--label-ink);
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  margin: 0 0 var(--spacing-2);
+  text-transform: uppercase;
+}
+
+/* Says why nothing here can be changed. */
+.viewOnly {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  font-size: var(--type-small-size);
+  gap: var(--spacing-2);
+  margin: var(--spacing-4) 0 0;
+}
+
+@media (width < 600px) {
+  .screenTitle {
+    font-size: var(--type-display-phone-size);
+    font-weight: var(--type-display-phone-weight);
+    letter-spacing: var(--type-display-phone-tracking);
+    line-height: var(--type-display-phone-line);
+  }
+}
+
+@media (forced-colors: active) {
+  .screenTitle {
+    background: none;
+    color: CanvasText;
+  }
+}

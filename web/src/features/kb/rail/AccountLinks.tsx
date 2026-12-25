@@ -2,6 +2,7 @@ import { Link, useRouterState } from '@tanstack/react-router'
 import { useKbContext } from '../../../data/kbContext'
 import { KeyIcon, UserIcon } from '../../../ui/icons'
 import { MenuEntry, type Leave } from './MenuEntry'
+import menu from '../../../ui/menu.module.css'
 
 /** The user's own account: Profile & password, then Access tokens with its count. */
 export function AccountLinks({ sheet = false, activeTokens, leave }: { sheet?: boolean; activeTokens: number | undefined; leave: Leave }) {
@@ -18,7 +19,7 @@ export function AccountLinks({ sheet = false, activeTokens, leave }: { sheet?: b
         <Link to="/settings/tokens" search={{ org: orgId }} aria-label={activeTokens === undefined ? 'Access tokens' : `Access tokens (${activeTokens})`}>
           <KeyIcon size={16} /> Access tokens
           {activeTokens !== undefined && (
-            <span className="menu-count" data-testid="token-count">
+            <span className={menu.menuCount} data-testid="token-count">
               {activeTokens}
             </span>
           )}

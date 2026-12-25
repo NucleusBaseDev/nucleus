@@ -1,0 +1,70 @@
+/* What an item's bar says about saving: a dot in the color of its state, then the words. */
+.saveStatus {
+  align-items: center;
+  color: var(--muted);
+  display: inline-flex;
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  gap: var(--space-8);
+  letter-spacing: var(--type-meta-mono-tracking);
+  margin: 0;
+}
+
+.saveStatus i {
+  background: var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  height: 6px;
+  width: 6px;
+}
+
+.saveStatus[data-state='saving'] i {
+  background: var(--faint-mark);
+  box-shadow: none;
+}
+
+.saveStatus:is([data-state='offline'], [data-state='paused']) {
+  color: var(--warn-ink);
+}
+
+.saveStatus:is([data-state='offline'], [data-state='paused']) i {
+  background: var(--warn-ink);
+  box-shadow: none;
+}
+
+.saveStatus[data-state='error'] {
+  color: var(--danger);
+}
+
+.saveStatus[data-state='error'] i {
+  background: var(--danger);
+  box-shadow: none;
+}
+
+[data-top-bar] .saveStatus {
+  min-width: 0;
+}
+
+/* A failure may need more than a line: its words and Retry and Discard wrap, never cut off. */
+[data-top-bar] .saveStatus[data-state='error'] {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+[data-top-bar] .saveStatus:not([data-state='error']) {
+  white-space: nowrap;
+}
+
+/* Phone: the item's actions stay at the other end of its bar. */
+@media (width < 600px) {
+  .saveStatus {
+    margin-right: auto;
+  }
+}
+
+/* A small phone: it takes its own line, the buttons stay together under it. */
+@media (width < 400px) {
+  .saveStatus {
+    width: 100%;
+  }
+}

@@ -78,18 +78,38 @@ skill is about the code.
 
 ## CSS
 
-- A new component's styles go in a CSS Module next to it
-  (`ItemMeta.module.css`). Existing files move over with their component's
-  refactor (*not enforced*; none has moved yet).
-- A feature's style sheet is its own. A global rule that several features use
-  goes in `ui/shared.css`. `web/src/sheets.ts` lists the global sheets in
-  cascade order, for the app and Storybook: add a new one there, and take one
-  out when it becomes a CSS Module.
-- `ui/tokens.css` stays global and is the only place for raw colours, spacing
-  and type sizes. Stylelint enforces the colours; spacing and type sizes are
-  *not enforced*.
-- Tests never find an element by class name (*not enforced*; see
-  `nucleus-test`).
+Styles live in CSS Modules (*not enforced*).
+
+- `X.module.css` sits next to `X.tsx`, imported as `styles`, with camelCase
+  classes. Join names with `classes()` from `ui/classes.ts`; don't use
+  `composes`.
+- Styles that several components share are a lower-case module, such as
+  `ui/button.module.css`, imported by its name. Features share styles only
+  through `ui` (enforced by `boundaries.test.ts`).
+- Every `styles.x` has its class, and every class and keyframes is used.
+  Enforced by `web/src/styleNames.test.ts` in the unit tests, because a missing
+  class is only `undefined`. It refuses a key known only at run time: write the
+  choice out, `{ ok: styles.ok, late: styles.late }`.
+- No rule may win by the order of the sheets. A parent that overrides a child's
+  style uses two classes; better, one component owns each property.
+- Show a state with a `data-*` or ARIA attribute, also to style by another
+  component's state. Use `:global` only for classes the document or the editor
+  library writes.
+- Six sheets are global, listed in `web/src/sheets.ts`: `ui/tokens.css`,
+  `ui/base.css` (the page and bare elements) and `proseMirror`, `prose`,
+  `codeHighlight` and `diffMarks` in `editor` (elements the document or the
+  library writes). Add no others.
+- `ui/tokens.css` is the only place for raw colours, spacing (margin, padding,
+  gap) and type sizes. Enforced by stylelint, which can't see a raw length that
+  a component passes on in its own custom property (*not enforced*).
+- Which token: `--spacing-<name>` for space that Compact should tighten (2 to 5,
+  `box-pad`, `board-gap` and `row-pad` change); `--space-<px>` for space that is
+  the same in every density (4, 32, 44 and 56px are `--spacing-1`, `6`, `7` and
+  `8`). `--type-<style>-size` when the text has that role in `DESIGN.md`;
+  otherwise `--type-size-<px>`. Prefer a step that exists.
+- Tests never find an element by class name (enforced; see `nucleus-test`),
+  and code finds one by a ref, a test id or a `data-*` attribute (*not
+  enforced*).
 
 ## Storybook
 
@@ -128,10 +148,11 @@ loaders.
 
 `ItemMeta` in `web/src/features/meta/ItemMeta.tsx`, shortened: it asks only
 for the fields it shows, gets server state from a `data` hook, and computes
-everything else while rendering. Its styles are still global; a new component
-would use a CSS Module.
+everything else while rendering. Its styles are in the module beside it.
 
 ```tsx
+import styles from './ItemMeta.module.css'
+
 /** A row of a page or issue, as far as the meta line needs it. */
 type Stamped = { createdBy?: string; createdAt?: string; updatedAt?: string; pending?: boolean; failed?: string }
 
@@ -146,7 +167,7 @@ export function ItemMeta({ row, testId }: { row: Stamped | undefined; testId: st
   ].filter((p) => p.node)
   if (!parts.length) return null
   return (
-    <p className="item-meta" data-testid={testId}>
+    <p className={styles.itemMeta} data-testid={testId}>
       {parts.map((p, i) => (
         <span key={p.key}>
           {p.node}
@@ -155,5 +176,14 @@ export function ItemMeta({ row, testId }: { row: Stamped | undefined; testId: st
       ))}
     </p>
   )
+}
+```
+
+```css
+/* components.item-meta */
+.itemMeta {
+  color: var(--faint);
+  font-size: var(--type-meta-mono-size);
+  margin: var(--spacing-3) 0 var(--spacing-5);
 }
 ```

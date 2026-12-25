@@ -8,7 +8,10 @@ import { useCommands } from './commands/registry'
 import { TopBarContext } from './topBar'
 import { useIsPhone } from './useIsPhone'
 import { usePanelShown } from './usePanelShown'
-import './frame.css'
+import button from './button.module.css'
+import dialog from './dialog.module.css'
+import srOnly from './srOnly.module.css'
+import styles from './AppFrame.module.css'
 
 /**
  * The desktop frame (DESIGN Frame & navigation): the floating rail beside
@@ -33,8 +36,8 @@ export function AppFrame({ rail, header, account, navigation: Navigation, childr
   const [railVisible, setRailVisible] = usePanelShown('navigation')
   // On the phone [ only opens the sheet: once open, the dialog owns the keys and Esc closes it.
   const toggleRail = () => {
-    if (railVisible && document.querySelector('.frame > .rail')?.contains(document.activeElement)) {
-      document.querySelector<HTMLButtonElement>('.frame-rail-toggle')?.focus()
+    if (railVisible && document.querySelector('nav[data-rail]')?.contains(document.activeElement)) {
+      document.querySelector<HTMLButtonElement>('[data-testid="navigation-panel-toggle"]')?.focus()
     }
     setRailVisible(!railVisible)
   }
@@ -49,19 +52,20 @@ export function AppFrame({ rail, header, account, navigation: Navigation, childr
 
   if (phone) {
     return (
-      <div className="frame frame-phone">
-        <a className="skip-link" href="#content">
+      <div className={`${styles.appFrame} ${styles.phoneFrame}`} data-testid="frame-phone">
+        <a className={styles.skipLink} href="#content">
           Skip to content
         </a>
-        <header className="phone-header">
+        <header className={styles.phoneHeader} data-testid="phone-header">
           <Dialog.Root open={open} onOpenChange={setOpen}>
-            <Dialog.Trigger className="icon-btn" aria-label="Open navigation" data-testid="open-rail">
+            <Dialog.Trigger className={button.iconButton} aria-label="Open navigation" data-testid="open-rail">
               <MenuIcon size={18} />
             </Dialog.Trigger>
             <Dialog.Portal>
-              <Dialog.Overlay className="sheet-scrim" />
+              <Dialog.Overlay className={dialog.scrim} />
               <Dialog.Content
-                className="sheet rail"
+                className={`${styles.railPanel} ${styles.railSheet}`}
+                data-rail=""
                 aria-describedby={undefined}
                 // Closed by navigating: focus stays where the new screen put it (a new page's title), else the content.
                 onCloseAutoFocus={(e) => {
@@ -80,26 +84,26 @@ export function AppFrame({ rail, header, account, navigation: Navigation, childr
                   if (!active || active === document.body) document.getElementById('content')?.focus()
                 }}
               >
-                <div className="sheet-head">
-                  <Dialog.Title className="sr-only">Navigation</Dialog.Title>
-                  <span className="sheet-grab" aria-hidden="true" />
-                  <Dialog.Close className="icon-btn" aria-label="Close">
+                <div className={dialog.sheetHead}>
+                  <Dialog.Title className={srOnly.srOnly}>Navigation</Dialog.Title>
+                  <span className={styles.sheetGrab} aria-hidden="true" />
+                  <Dialog.Close className={button.iconButton} aria-label="Close">
                     <CloseIcon size={18} />
                   </Dialog.Close>
                 </div>
-                <nav aria-label="Workspace" className="rail-body">
+                <nav aria-label="Workspace" className={styles.railBody}>
                   {rail}
                 </nav>
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>
-          <span className="phone-brand">
+          <span className={styles.phoneBrand}>
             <Lockup size={20} />
           </span>
           {header}
           {account}
         </header>
-        <main className="content-box" id="content" tabIndex={-1}>
+        <main className={styles.contentBox} data-content-box="" id="content" tabIndex={-1}>
           {children}
         </main>
         <Navigation openDrawer={(from) => {
@@ -111,24 +115,24 @@ export function AppFrame({ rail, header, account, navigation: Navigation, childr
   }
 
   return (
-    <div className="frame" data-rail-hidden={!railVisible || undefined}>
-      <a className="skip-link" href="#content">
+    <div className={styles.appFrame} data-rail-hidden={!railVisible || undefined}>
+      <a className={styles.skipLink} href="#content">
         Skip to content
       </a>
-      <nav className="rail" aria-label="Workspace" inert={!railVisible}>
-        <div className="rail-body">{rail}</div>
+      <nav className={styles.railPanel} data-rail="" aria-label="Workspace" inert={!railVisible}>
+        <div className={styles.railBody}>{rail}</div>
       </nav>
-      <main className="content-box" id="content" tabIndex={-1}>
+      <main className={styles.contentBox} data-content-box="" id="content" tabIndex={-1}>
         {/* A slim bar across the top of the box, above the row (an AI page's banner); empty otherwise. */}
-        <div className="top-banner" ref={setBanner} />
+        <div className={styles.topBanner} ref={setBanner} />
         {/* One row, kept at the top while the box scrolls: the screen fills it (ui/topBar). */}
-        <div className="top-bar">
-          <div className="top-bar-row">
-            <PanelToggle side="left" className="frame-rail-toggle" shown={railVisible} onToggle={toggleRail} />
+        <div className={styles.topBar} data-top-bar="" data-testid="top-bar">
+          <div className={styles.topBarRow}>
+            <PanelToggle side="left" className={styles.railToggle} shown={railVisible} onToggle={toggleRail} />
             {header}
-            <div className="top-bar-start" ref={setStart} />
-            <div className="top-bar-end" ref={setEnd} />
-            <div className="top-bar-side" ref={setSide} />
+            <div className={styles.topBarStart} data-testid="top-bar-start" ref={setStart} />
+            <div className={styles.topBarEnd} ref={setEnd} />
+            <div data-testid="top-bar-side" ref={setSide} />
           </div>
         </div>
         <TopBarContext.Provider value={topBar}>{children}</TopBarContext.Provider>

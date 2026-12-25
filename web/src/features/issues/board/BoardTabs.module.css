@@ -1,0 +1,61 @@
+/* Phone: a tab for each column, and page dots. */
+.tabs {
+  display: flex;
+  gap: var(--space-6);
+  margin-bottom: var(--spacing-3);
+  overflow-x: auto;
+}
+
+.tab {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--rounded-full);
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font: inherit;
+  font-size: var(--type-size-13);
+  font-weight: 600;
+  gap: var(--space-6);
+  min-height: var(--spacing-touch-min);
+  padding: 0 var(--space-14);
+}
+
+.tab code {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-size-10-5);
+}
+
+.tab[aria-selected='true'] {
+  background: var(--wash-active);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--active-ink);
+  font-weight: 650;
+}
+
+.tab[data-over] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.dots {
+  display: flex;
+  gap: var(--space-6);
+  justify-content: center;
+  margin-top: var(--spacing-3);
+}
+
+.dots i {
+  background: var(--hairline-strong);
+  border-radius: 50%;
+  height: 6px;
+  width: 6px;
+}
+
+.dots i[data-on] {
+  background: var(--accent);
+  border-radius: 3px;
+  width: 18px;
+}

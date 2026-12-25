@@ -134,7 +134,7 @@ test('the drawer and avatar sheet return focus on dismissal and hand it to a des
     await expect(sheet.getByRole('link', { name })).toBeVisible()
   }
   // The avatar menu's groups, in order, under Switch and Settings (FEN-178).
-  await expect(sheet.locator('.menu-label')).toHaveText(['Switch', 'Settings', 'Account', 'Preferences'])
+  await expect(sheet.getByTestId('menu-label')).toHaveText(['Switch', 'Settings', 'Account', 'Preferences'])
   await expect(sheet.getByTestId('menu-settings-workspace')).toBeVisible()
   await expect(sheet.getByRole('radio')).toHaveCount(3)
   await expect(sheet.getByRole('switch', { name: 'Safe mode' })).toBeVisible()

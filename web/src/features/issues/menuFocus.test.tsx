@@ -25,7 +25,7 @@ function Card() {
   const [open, setOpen] = useState(false)
   return (
     <div data-issue-id="i1">
-      <a href="#card" className="board-card-main" onKeyDown={(e) => e.key === 'F10' && setOpen(true)}>Cedar</a>
+      <a href="#card" data-issue-opener onKeyDown={(e) => e.key === 'F10' && setOpen(true)}>Cedar</a>
       <CardMenu issueId="i1" issueKey="BRD-1" column={column} groups={[column]} field="status" order={{ manual: true }} open={open} onOpen={setOpen} onMove={() => {}} />
     </div>
   )

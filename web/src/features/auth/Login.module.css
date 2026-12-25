@@ -1,0 +1,365 @@
+/* A lockout that is over is no error any more. */
+.lockoutOver {
+  color: var(--ink-2);
+}
+
+.loginRoom {
+  background: var(--login-room);
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: var(--space-20);
+}
+
+.loginBox {
+  border-radius: var(--rounded-login);
+  box-shadow: var(--login-shadow);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: calc(100vh - 40px);
+  overflow: hidden;
+}
+
+.hero {
+  background: var(--login-hero);
+  border-right: 1px solid var(--login-seam);
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  min-height: 640px;
+  overflow: hidden;
+  padding: var(--spacing-8) var(--space-88) 0 var(--space-96);
+  position: relative;
+}
+
+.heroLockup {
+  align-items: center;
+  display: flex;
+  gap: var(--space-13);
+  margin-bottom: var(--spacing-8);
+}
+
+.heroEyebrow {
+  color: var(--accent-ink);
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  line-height: var(--type-label-caps-line);
+  margin: 0 0 var(--space-18);
+  max-width: 60%;
+  opacity: 0.85;
+  text-transform: uppercase;
+}
+
+.headline {
+  font-family: var(--font-title);
+  font-size: var(--type-display-login-size);
+  font-weight: var(--type-display-login-weight);
+  letter-spacing: var(--type-display-login-tracking);
+  line-height: var(--type-display-login-line);
+  margin: 0;
+}
+
+.headline span {
+  background: var(--login-head-fade);
+  background-clip: text;
+  color: transparent;
+  display: block;
+  margin-bottom: -0.06em;
+  padding-bottom: 0.06em;
+}
+
+.headline .headlineKnow {
+  background-image: var(--login-know-fade);
+}
+
+.heroText {
+  color: var(--muted);
+  font-size: var(--type-size-17);
+  line-height: 1.6;
+  margin: var(--space-30) 0 0;
+  max-width: 500px;
+}
+
+.heroSteps {
+  align-items: flex-start;
+  display: flex;
+  justify-content: space-between;
+  margin: auto 0 0;
+  padding-bottom: max(var(--space-120), 26cqw);
+  padding-top: var(--space-48);
+  position: relative;
+}
+
+.stepsLine {
+  background: var(--login-line);
+  border-radius: 2px;
+  height: 2px;
+  left: 52px;
+  position: absolute;
+  right: 52px;
+  top: 73px;
+}
+
+.heroStep {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  position: relative;
+}
+
+.heroStep:nth-child(2) {
+  align-items: flex-start;
+}
+
+.heroStep:last-child {
+  align-items: flex-end;
+}
+
+.stepTile {
+  align-items: center;
+  background: var(--card);
+  border-radius: 16px;
+  box-shadow: var(--login-tile-ring);
+  color: var(--accent);
+  display: grid;
+  height: 52px;
+  justify-items: center;
+  width: 52px;
+}
+
+.heroStep b {
+  color: var(--label-ink);
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  text-transform: uppercase;
+}
+
+.giantWordmark {
+  bottom: 0;
+  left: 96px;
+  pointer-events: none;
+  position: absolute;
+  right: 88px;
+}
+
+.giantWordmark svg {
+  display: block;
+  width: 100%;
+}
+
+.signInSide {
+  align-items: center;
+  background: var(--login-right);
+  display: grid;
+  justify-items: center;
+  padding: var(--space-88) var(--space-24);
+  position: relative;
+}
+
+.signInCard {
+  background: var(--box);
+  border-radius: 28px;
+  box-shadow: var(--shadow-box);
+  box-sizing: border-box;
+  max-width: 464px;
+  padding: var(--space-46) var(--spacing-7) var(--space-42);
+  width: 100%;
+}
+
+.signInTitle {
+  background: linear-gradient(180deg, var(--title-start) 35%, var(--title-end) 100%);
+  background-clip: text;
+  color: transparent;
+  font-family: var(--font-title);
+  font-size: var(--type-size-36);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.02;
+  margin: 0;
+  padding-bottom: 0.08em;
+  text-align: center;
+}
+
+.signInLead {
+  color: var(--muted);
+  font-size: var(--type-size-15);
+  margin: var(--spacing-2) 0 var(--space-6);
+  text-align: center;
+}
+
+.submitButton {
+  margin-top: var(--space-26);
+  overflow: hidden;
+  transition: transform 100ms ease-out;
+  width: 100%;
+}
+
+/* Press dip (1.5%). */
+.submitButton:active:not([aria-disabled='true']),
+.submitButton[data-phase='sweep'] {
+  transform: scale(0.985);
+}
+
+.submitButton[data-phase]:not([data-phase='idle']) {
+  box-shadow: var(--shadow-special-button);
+  cursor: wait;
+  opacity: 1;
+}
+
+.submitLabel {
+  position: relative;
+}
+
+/* Sign-in success: a deeper mint fills in left to right over the unchanged
+ * button (420 ms); the label stays dark ink; never past the button. */
+.submitFill {
+  background: linear-gradient(135deg, var(--press-fill-start) 0%, var(--press-fill-mid) 55%, var(--press-fill-end) 100%);
+  inset: 0;
+  position: absolute;
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
+.submitButton[data-phase='sweep'] .submitFill,
+.submitButton[data-phase='fade'] .submitFill,
+.submitButton[data-phase='loader'] .submitFill {
+  transform: scaleX(1);
+  transition: transform 420ms ease-in-out;
+}
+
+.submitButton[data-phase='sweep'] .submitLabel,
+.submitButton[data-phase='fade'] .submitLabel,
+.submitButton[data-phase='loader'] .submitLabel {
+  color: var(--press-ink);
+}
+
+/* Then the whole screen fades into the branded loader on the bare app room. */
+.signInOverlay {
+  align-items: center;
+  animation: signin-fade 300ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  background: var(--room);
+  display: grid;
+  inset: 0;
+  justify-items: center;
+  position: fixed;
+  z-index: 10;
+}
+
+.overlayReduced {
+  animation-duration: 150ms;
+}
+
+@keyframes signin-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .submitButton,
+  .submitFill {
+    transition: none !important;
+  }
+
+  .submitButton:active:not([aria-disabled='true']),
+  .submitButton[data-phase='sweep'] {
+    transform: none;
+  }
+
+  .submitButton[data-phase] .submitFill {
+    transform: scaleX(0);
+  }
+
+  .submitButton[data-phase] .submitLabel {
+    color: inherit;
+  }
+
+  .signInOverlay {
+    animation-duration: 150ms;
+  }
+}
+
+/* Tablet widths: stack the hero above the card. */
+@media (width < 1000px) {
+  .loginBox {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .hero {
+    border-bottom: 1px solid var(--login-seam);
+    border-right: 0;
+    min-height: 0;
+    padding: var(--space-40) var(--space-40) var(--spacing-6);
+  }
+
+  .heroLockup {
+    margin-bottom: var(--space-28);
+  }
+
+  .headline {
+    font-size: var(--type-size-44);
+  }
+
+  .heroSteps,
+  .giantWordmark {
+    display: none;
+  }
+
+  .signInSide {
+    padding: var(--space-72) var(--space-24) var(--space-48);
+  }
+}
+
+/* Phone: no room margin, compact hero. */
+@media (width < 600px) {
+  .loginRoom {
+    padding: 0;
+  }
+
+  .loginBox {
+    border-radius: 0;
+    box-shadow: none;
+    min-height: 100vh;
+  }
+
+  .hero {
+    padding: var(--space-28) var(--spacing-phone-margin) var(--space-24);
+  }
+
+  .headline {
+    font-size: var(--type-size-31);
+  }
+
+  .heroText {
+    display: none;
+  }
+
+  .signInSide {
+    align-items: start;
+    padding: var(--space-68) var(--spacing-phone-margin) var(--spacing-6);
+  }
+
+  .signInCard {
+    border-radius: var(--rounded-box);
+    padding: var(--space-30) var(--space-22) var(--space-26);
+  }
+}
+
+@media (forced-colors: active) {
+  .headline span,
+  .signInTitle {
+    background: none;
+    color: CanvasText;
+  }
+
+  .giantWordmark svg g {
+    fill: CanvasText;
+  }
+}

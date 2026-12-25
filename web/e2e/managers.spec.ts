@@ -12,7 +12,7 @@ test('icons are hidden however they are drawn; filling and a pick list keep work
   await page.goto(freshRoot.baseURL + '/login')
   await expect(page.getByLabel('Username')).toBeVisible()
   await page.evaluate(() => {
-    const [username, password] = [...document.querySelectorAll<HTMLInputElement>('.auth-input input')]
+    const [username, password] = [...document.querySelectorAll<HTMLInputElement>('[data-auth-input] input')]
     const make = (name: string, style: Partial<CSSStyleDeclaration>, tag = 'div') => {
       const el = document.createElement(tag)
       el.dataset.manager = name
@@ -67,7 +67,7 @@ test('icons are hidden however they are drawn; filling and a pick list keep work
   await expect(single).toHaveAttribute('data-field-overlay', '')
   await single.evaluate((host) => {
     const list = (host.firstElementChild as HTMLElement).cloneNode() as HTMLElement
-    const r = document.querySelector('.auth-input input')!.getBoundingClientRect()
+    const r = document.querySelector('[data-auth-input] input')!.getBoundingClientRect()
     Object.assign(list.style, { top: `${r.bottom + 4}px`, left: `${r.left}px`, width: `${r.width}px`, height: '80px', background: 'white' })
     list.dataset.list = ''
     host.append(list)
@@ -110,7 +110,7 @@ test('icons are hidden however they are drawn; filling and a pick list keep work
   await expect(page.locator('[data-manager="late-shadow"]')).toHaveAttribute('data-field-overlay', '')
   // A list opened under one field may lie over the end of the next: it is still a list.
   await page.getByLabel('Username').evaluate((input) => {
-    const [from, over] = [input.getBoundingClientRect(), document.querySelectorAll('.auth-input input')[1].getBoundingClientRect()]
+    const [from, over] = [input.getBoundingClientRect(), document.querySelectorAll('[data-auth-input] input')[1].getBoundingClientRect()]
     const list = document.createElement('div')
     list.dataset.manager = 'over-next'
     Object.assign(list.style, { position: 'fixed', top: `${from.bottom + 4}px`, left: `${over.right - 140}px`, width: '140px', height: `${over.bottom - from.bottom - 8}px`, zIndex: '2147483646', background: 'white' })
@@ -130,7 +130,7 @@ test('icons are hidden however they are drawn; filling and a pick list keep work
   await cdp.send('DOM.enable')
   await cdp.send('CSS.enable')
   const { root } = await cdp.send('DOM.getDocument', { depth: -1 })
-  const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: '.auth-input input' })
+  const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: '[data-auth-input] input' })
   const username = page.getByLabel('Username')
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme })
@@ -153,7 +153,7 @@ test('icons are hidden however they are drawn; filling and a pick list keep work
   // Filling as a manager does: the value set, then announced.
   await page.evaluate((secret) => {
     document.querySelector('[data-manager="list"]')!.remove()
-    const [username, password] = [...document.querySelectorAll<HTMLInputElement>('.auth-input input')]
+    const [username, password] = [...document.querySelectorAll<HTMLInputElement>('[data-auth-input] input')]
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
     for (const [input, value] of [[username, 'root'], [password, secret]] as const) {
       set.call(input, value)

@@ -9,26 +9,29 @@ import { AvatarMenu } from './AvatarMenu'
 import { SettingsLinks } from './SettingsLinks'
 import type { AccountRights } from './useAccountRights'
 import { useLeaveMenu } from './useLeaveMenu'
+import menu from '../../../ui/menu.module.css'
+import button from '../../../ui/button.module.css'
+import styles from './RailFoot.module.css'
 
 /** The rail's footer: the workspace's trash, the Settings menu, the theme button, and the avatar menu. */
 export function RailFoot({ username, rights, activeTokens, onSignOut }: { username: string; rights: AccountRights; activeTokens: number | undefined; onSignOut: () => void }) {
   const { orgId, ws } = useKbContext()
   const { leave, onCloseAutoFocus } = useLeaveMenu()
   return (
-    <div className="rail-foot">
+    <div className={styles.railFoot} data-rail-foot="">
       {rights.trash && (
-        <Link className="icon-btn" to="/o/$orgId/w/$wsId/trash" params={{ orgId, wsId: ws.id }}
+        <Link className={button.iconButton} to="/o/$orgId/w/$wsId/trash" params={{ orgId, wsId: ws.id }}
           aria-label="Workspace trash" title="Workspace trash" onClick={requestHeadingFocus}>
           <TrashIcon size={16} />
         </Link>
       )}
       <DropdownMenu.Root>
-        <DropdownMenu.Trigger className="icon-btn" aria-label="Settings" title="Settings" data-testid="settings-menu">
+        <DropdownMenu.Trigger className={button.iconButton} aria-label="Settings" title="Settings" data-testid="settings-menu">
           <GearIcon size={16} />
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content className="menu" align="start" side="top" sideOffset={8} onCloseAutoFocus={onCloseAutoFocus}>
-            <DropdownMenu.Label className="menu-label">Settings</DropdownMenu.Label>
+          <DropdownMenu.Content className={menu.popup} align="start" side="top" sideOffset={8} onCloseAutoFocus={onCloseAutoFocus}>
+            <DropdownMenu.Label className={menu.menuLabel}>Settings</DropdownMenu.Label>
             <SettingsLinks rights={rights} leave={leave} />
           </DropdownMenu.Content>
         </DropdownMenu.Portal>

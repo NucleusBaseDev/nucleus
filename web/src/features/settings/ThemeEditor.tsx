@@ -9,7 +9,13 @@ import { themeImageError, uploadThemeImage } from '../../data/themeImages'
 import { announce } from '../../ui/announce'
 import { contrast, presets, themeTokens, type ContextTheme, type ThemeVariant } from '../../ui/contextTheme'
 import type { Theme } from '../../ui/theme'
-import './themeEditor.css'
+import settingRow from './settingRow.module.css'
+import choiceButtons from './choiceButtons.module.css'
+import button from '../../ui/button.module.css'
+import dialog from '../../ui/dialog.module.css'
+import field from '../../ui/field.module.css'
+import hint from '../../ui/hint.module.css'
+import styles from './ThemeEditor.module.css'
 
 const modes = ['light', 'dark'] as const
 const labels = { light: 'Light', dark: 'Dark' }
@@ -33,13 +39,13 @@ function Appearance({ theme, mode, files, update, choose }: {
   const tokens = themeTokens(theme, mode)
   const accent = v.accent ?? (mode === 'light' ? '#0e9f8c' : '#3be8b5')
   return (
-    <div className="theme-column">
+    <div className={styles.appearance}>
       <strong>{label}</strong>
       <label>Accent
         <span><input type="color" aria-label={label + ' accent'} value={accent} onChange={(e) => update({ accent: e.target.value })} /> <code>{accent.toUpperCase()}</code></span>
       </label>
       <label>Font
-        <select className="field-input" aria-label={label + ' font'} value={v.font ?? 'system'} onChange={(e) => update({ font: e.target.value as ThemeVariant['font'] })}>
+        <select className={field.fieldInput} aria-label={label + ' font'} value={v.font ?? 'system'} onChange={(e) => update({ font: e.target.value as ThemeVariant['font'] })}>
           <option value="system">System</option>
           <option value="inter">Inter</option>
           <option value="source-sans-3">Source Sans 3</option>
@@ -47,7 +53,7 @@ function Appearance({ theme, mode, files, update, choose }: {
         </select>
       </label>
       <label>Density
-        <select className="field-input" aria-label={label + ' density'} value={v.density ?? 'airy'} onChange={(e) => update({ density: e.target.value as ThemeVariant['density'] })}>
+        <select className={field.fieldInput} aria-label={label + ' density'} value={v.density ?? 'airy'} onChange={(e) => update({ density: e.target.value as ThemeVariant['density'] })}>
           <option value="airy">Airy</option>
           <option value="compact">Compact</option>
         </select>
@@ -58,7 +64,7 @@ function Appearance({ theme, mode, files, update, choose }: {
       {images.map((key) => (
         <div key={key}>
           <label>{key === 'cover' ? 'Cover' : 'Background'}
-            <span className="theme-thumbnail" style={{ backgroundImage: files[mode]?.[key] ? 'url("' + files[mode][key].url + '")' : tokens['--theme-' + key] }} />
+            <span className={styles.imageThumbnail} style={{ backgroundImage: files[mode]?.[key] ? 'url("' + files[mode][key].url + '")' : tokens['--theme-' + key] }} />
             <input type="file" aria-label={label + ' ' + key} accept="image/png,image/jpeg,image/webp,image/gif,image/avif" onChange={(e) => {
               const file = e.target.files?.[0]
               e.target.value = ''
@@ -66,7 +72,7 @@ function Appearance({ theme, mode, files, update, choose }: {
             }} />
           </label>
           {(v[key] || files[mode]?.[key]) && (
-            <button className="btn-ghost btn-small" aria-label={'Remove ' + label + ' ' + key} onClick={() => choose(key)}>Remove {key}</button>
+            <button className={`${button.ghostButton} ${button.smallButton}`} aria-label={'Remove ' + label + ' ' + key} onClick={() => choose(key)}>Remove {key}</button>
           )}
         </div>
       ))}
@@ -79,17 +85,17 @@ function Sample({ theme, mode, files }: { theme: ContextTheme; mode: Theme; file
   const cover = files[mode]?.cover?.url
   const background = files[mode]?.background?.url
   return (
-    <div className="theme-sample" data-theme={mode} data-density={theme[mode]?.density} style={{
+    <div className={styles.themeSample} data-theme-sample="" data-theme={mode} data-density={theme[mode]?.density} style={{
       ...tokens,
       '--theme-background': background ? 'url("' + background + '")' : tokens['--theme-background'] ?? 'none',
       '--theme-cover': cover ? 'url("' + cover + '")' : tokens['--theme-cover'] ?? 'none',
     } as CSSProperties}>
       <section>
-        <div className="theme-cover" />
+        <div className={styles.sampleCover} />
         <strong>Today</strong>
         <p>Review the roadmap</p>
         <strong>Board</strong>
-        <div className="theme-cards">
+        <div className={styles.sampleBoard}>
           <div>To do<p><code>DES-4</code> Sketch</p></div>
           <div>In progress<p><code>DES-3</code> Review</p></div>
         </div>
@@ -200,46 +206,46 @@ export function ThemeEditor({ at, level, setting, canEdit }: Props) {
   const actions = editable && (
     <>
       {issues.map(({ mode: m, accent, ratio, box, fix }) => (
-        <div key={m} className="theme-warning" role="alert">
+        <div key={m} className={styles.contrastWarning} role="alert">
           {labels[m]} accent <code>{accent}</code> is <strong>{(Math.floor(ratio * 100) / 100).toFixed(2)}:1</strong> on <code>{box}</code>. Text needs 4.5:1 (AA).
-          <button className="btn-ghost btn-small" disabled={busy} onClick={() => update(m, { accent: fix })}>Use {fix} for {labels[m]} accent</button>
+          <button className={`${button.ghostButton} ${button.smallButton}`} disabled={busy} onClick={() => update(m, { accent: fix })}>Use {fix} for {labels[m]} accent</button>
         </div>
       ))}
       {issues.length > 0 && draft && (
         <label><input type="checkbox" checked={confirmed} disabled={busy} onChange={(e) => setConfirmed(e.target.checked)} /> Keep these colors anyway</label>
       )}
-      {error && <p role="alert" className="field-error">{error}</p>}
-      <div className="setting-actions">
+      {error && <p role="alert" className={field.fieldError}>{error}</p>}
+      <div className={settingRow.settingActions}>
         <Dialog.Root>
-          <Dialog.Trigger className="btn-ghost" disabled={busy || !draft}>Discard</Dialog.Trigger>
+          <Dialog.Trigger className={button.ghostButton} disabled={busy || !draft}>Discard</Dialog.Trigger>
           <Dialog.Portal>
-            <Dialog.Overlay className="sheet-scrim" />
-            <Dialog.Content className="dialog">
-              <Dialog.Title className="dialog-title">Discard theme changes?</Dialog.Title>
-              <Dialog.Description className="dialog-text">Restore the saved colors, layout and images.</Dialog.Description>
-              <div className="dialog-actions">
-                <Dialog.Close className="btn-ghost">Cancel</Dialog.Close>
-                <Dialog.Close className="btn-primary" onClick={() => reset(null)}>Discard changes</Dialog.Close>
+            <Dialog.Overlay className={dialog.scrim} />
+            <Dialog.Content className={dialog.dialogBox}>
+              <Dialog.Title className={dialog.dialogTitle}>Discard theme changes?</Dialog.Title>
+              <Dialog.Description className={dialog.dialogText}>Restore the saved colors, layout and images.</Dialog.Description>
+              <div className={dialog.dialogActions}>
+                <Dialog.Close className={button.ghostButton}>Cancel</Dialog.Close>
+                <Dialog.Close className={button.primaryButton} onClick={() => reset(null)}>Discard changes</Dialog.Close>
               </div>
             </Dialog.Content>
           </Dialog.Portal>
         </Dialog.Root>
-        <button className="btn-primary" disabled={busy || !draft || (issues.length > 0 && !confirmed)} onClick={() => void save('apply')}>Apply to {levelName[level].toLowerCase()}</button>
+        <button className={button.primaryButton} disabled={busy || !draft || (issues.length > 0 && !confirmed)} onClick={() => void save('apply')}>Apply to {levelName[level].toLowerCase()}</button>
       </div>
     </>
   )
 
   return (
-    <section className="theme-editor" aria-label="Theme editor" aria-busy={busy}>
-      <p className="setting-state">
+    <section className={styles.themeEditor} aria-label="Theme editor" aria-busy={busy}>
+      <p className={settingRow.settingState}>
         {setting.state === 'locked' ? 'Locked by ' + source : setting.state === 'overridden' ? 'Set here' : setting.source === 'default' ? 'Default' : 'Inherited from ' + source}
         {setting.locked && ' · Locked for levels below'}
       </p>
-      <p className="setting-help">Every preset pairs Nucleus Light with a dark theme. Choosing one resets both appearances.</p>
-      {inheritedImages && editable && <p className="setting-help">Inherited images stay at their original level. Choose new images for this override.</p>}
+      <p className={hint.helpText}>Every preset pairs Nucleus Light with a dark theme. Choosing one resets both appearances.</p>
+      {inheritedImages && editable && <p className={hint.helpText}>Inherited images stay at their original level. Choose new images for this override.</p>}
       <fieldset disabled={!editable || busy}>
         <legend>Preset</legend>
-        <div className="theme-presets">
+        <div className={`${choiceButtons.choiceButtons} ${styles.presets}`}>
           {(Object.keys(names) as Preset[]).map((preset) => (
             <button key={preset} aria-pressed={(theme.preset ?? 'nucleus') === preset} onClick={() => reset({ preset })}>
               <span data-theme="dark" style={presets[preset] as CSSProperties} aria-hidden="true" />
@@ -247,7 +253,7 @@ export function ThemeEditor({ at, level, setting, canEdit }: Props) {
             </button>
           ))}
         </div>
-        <div className="theme-columns">
+        <div className={styles.appearances}>
           {modes.map((m) => (
             <Appearance
               key={m}
@@ -261,26 +267,26 @@ export function ThemeEditor({ at, level, setting, canEdit }: Props) {
         </div>
       </fieldset>
       <Popover.Root modal open={preview} onOpenChange={setPreview}>
-        <Popover.Trigger className="btn-ghost">Preview</Popover.Trigger>
+        <Popover.Trigger className={button.ghostButton}>Preview</Popover.Trigger>
         <Popover.Portal>
-          <Popover.Content className="theme-preview" aria-label="Theme preview" collisionPadding={12} sideOffset={8}>
-            <div className="theme-tabs">
+          <Popover.Content className={styles.themePreview} aria-label="Theme preview" collisionPadding={12} sideOffset={8}>
+            <div className={`${choiceButtons.choiceButtons} ${styles.previewTabs}`}>
               {modes.map((m) => <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>{labels[m]}</button>)}
               <Popover.Close>Close</Popover.Close>
             </div>
             <Sample theme={theme} files={editable ? files : {}} mode={mode} />
-            <p className="setting-help">Preview only</p>
+            <p className={hint.helpText}>Preview only</p>
             {actions}
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
       {!preview && actions}
       {editable && (
-        <div className="setting-actions">
-          {setting.state === 'overridden' && <button className="btn-ghost btn-small" disabled={busy} onClick={() => void save('clear')}>
+        <div className={settingRow.settingActions}>
+          {setting.state === 'overridden' && <button className={`${button.ghostButton} ${button.smallButton} ${settingRow.smallAction}`} disabled={busy} onClick={() => void save('clear')}>
             {level === 'instance' ? 'Revert to instance default' : 'Revert to inherited'}
           </button>}
-          {level !== 'project' && <button className="btn-ghost btn-small" disabled={busy} aria-pressed={setting.locked} onClick={() => void save('lock')}>
+          {level !== 'project' && <button className={`${button.ghostButton} ${button.smallButton} ${settingRow.smallAction}`} disabled={busy} aria-pressed={setting.locked} onClick={() => void save('lock')}>
             {setting.locked ? 'Unlock' : 'Lock for levels below'}
           </button>}
         </div>

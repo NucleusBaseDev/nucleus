@@ -1,0 +1,28 @@
+/* A row of buttons of which one is chosen: the settings tabs, the theme presets and the preview's modes. */
+.choiceButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  margin-block: var(--spacing-4);
+}
+
+.choiceButtons button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-height: var(--spacing-touch-min);
+  padding: 0 var(--spacing-3);
+  color: var(--ink);
+  background: var(--box);
+  border: 1px solid var(--control-border);
+  border-radius: var(--rounded-control);
+  font: inherit;
+}
+
+.choiceButtons button[aria-pressed='true'],
+.choiceButtons button[data-state='active'] {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}

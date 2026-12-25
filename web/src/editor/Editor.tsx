@@ -32,7 +32,7 @@ import type { DiffMark } from './diffMarks'
 import { announce } from '../ui/announce'
 import { useRelayout } from './useRelayout'
 import { withNodeViews } from './views'
-import './editor.css'
+import styles from './Editor.module.css'
 
 export interface NucleusEditorProps {
   /** The tree to start from; later changes to it are ignored (the editor owns its content). */
@@ -175,13 +175,15 @@ export function NucleusEditor({
     ],
     content: docToEditor(initial),
     editable: !readOnly,
-    // The CSP refuses injected <style> tags; the base styles are in editor.css.
+    // The CSP refuses injected <style> tags; the base styles are in proseMirror.css.
     injectCSS: false,
     editorProps: {
       // A live page or description scrolls under the top row (phone: the item bar): the caret stays clear of it, by the same 96px as the box's scroll padding.
       ...(live ? { scrollThreshold: { top: 96, bottom: 0, left: 0, right: 0 }, scrollMargin: { top: 96, bottom: 5, left: 5, right: 5 } } : {}),
       attributes: {
         class: 'nucleus-prose',
+        // The caret is the focus cue; what frames the editor may draw the line.
+        'data-focus-ring': 'none',
         role: reading ? 'group' : 'textbox',
         'aria-label': label,
         'data-testid': testId ?? (diff ? 'editor-diff' : readOnly && !live ? 'editor-readonly' : 'editor'),
@@ -291,8 +293,8 @@ export function NucleusEditor({
   const body = (
     <EditableContext.Provider value={!readOnly}>
       <HTMLPreviewContext.Provider value={allowHTMLPreview && !diff && (!readOnly || live)}>
-      <div className="nucleus-editor" ref={host} data-readonly={readOnly || undefined}>
-        <EditorContent editor={editor} className="nucleus-editor-content" />
+      <div className="nucleus-editor" data-full-width="" data-diff={diff ? '' : undefined} ref={host} data-readonly={readOnly || undefined}>
+        <EditorContent editor={editor} className="nucleus-editor-content" data-testid="editor-content" />
         {editor && !readOnly && <Toolbar editor={editor} host={host} links={!!links} />}
         {editor && !readOnly && <SlashMenu editor={editor} host={host} />}
         {editor && links && !readOnly && <EditorPicker editor={editor} host={host} links={links} />}
@@ -384,7 +386,7 @@ function UploadRefusal({ editor, host }: { editor: Editor; host: RefObject<HTMLD
   }, [editor, refusal])
   if (!refusal) return null
   return (
-    <div className="nucleus-upload-refusal" style={{ left: refusal.left, top: refusal.top }} data-testid="upload-refusal">
+    <div className={styles.uploadRefusal} style={{ left: refusal.left, top: refusal.top }} data-testid="upload-refusal">
       {refusal.message}
     </div>
   )
@@ -458,7 +460,7 @@ function EditorPicker({ editor, host, links }: { editor: Editor; host: RefObject
       onPick={insert}
       onClose={(how) => close(how === 'cancel')}
       pickerRef={box}
-      className="nucleus-link-picker"
+      className={styles.caretPicker}
       // Unplaced, it is transparent rather than hidden, so its field can take focus at once.
       style={pos ? { left: pos.left, top: pos.top } : { left: 0, top: 0, opacity: 0 }}
       data-above={pos?.above}

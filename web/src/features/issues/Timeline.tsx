@@ -15,6 +15,11 @@ import { ActivityIcon, SparkIcon } from '../../ui/icons'
 import { useEditorFilesFor } from '../files'
 import { useEditorLinksFor } from '../links'
 import { Avatar } from './IssueAtoms'
+import { Kbd } from '../../ui/Kbd'
+import section from '../../ui/itemSection.module.css'
+import rowNote from '../../ui/rowNote.module.css'
+import button from '../../ui/button.module.css'
+import styles from './Timeline.module.css'
 
 /**
  * The issue's Activity section (FR-48; DESIGN Issue view → Timeline,
@@ -29,19 +34,19 @@ export function Timeline({ orgId, issueId, revision, canEdit }: { orgId: string;
   useRefreshOnRevision(orgId, issueId, revision)
 
   return (
-    <section className="timeline" aria-labelledby={`timeline-${issueId}`} data-testid="timeline">
-      <h2 className="issue-section-label" id={`timeline-${issueId}`}>Activity</h2>
+    <section className={styles.timeline} aria-labelledby={`timeline-${issueId}`} data-testid="timeline">
+      <h2 className={`${section.sectionLabel} ${styles.heading}`} id={`timeline-${issueId}`}>Activity</h2>
       {hasOlder && (
-        <button type="button" className="tree-note-btn timeline-older" onClick={loadOlder} disabled={query.isFetchingNextPage} data-testid="timeline-older">
+        <button type="button" className={`${button.quietButton} ${styles.older}`} onClick={loadOlder} disabled={query.isFetchingNextPage} data-testid="timeline-older">
           {query.isFetchingNextPage ? 'Loading older activity…' : 'Show older activity'}
         </button>
       )}
       {query.isError && !query.data && (
-        <p role="alert" className="row-note row-error">
-          Activity could not be loaded. <button type="button" className="tree-note-btn" onClick={() => void query.refetch()}>Retry</button>
+        <p role="alert" className={`${rowNote.note} ${rowNote.error}`}>
+          Activity could not be loaded. <button type="button" className={button.quietButton} onClick={() => void query.refetch()}>Retry</button>
         </p>
       )}
-      <ol className="tl" aria-label="Comments and activity">
+      <ol className={styles.stream} aria-label="Comments and activity">
         {entries.map((e) => (e.kind === 'comment' ? <Comment key={e.id} orgId={orgId} issueId={issueId} entry={e} /> : <Event key={e.id} entry={e} />))}
       </ol>
       {canEdit && <Composer orgId={orgId} issueId={issueId} />}
@@ -73,7 +78,7 @@ function When({ at }: { at: string }) {
 
 function AgentTag() {
   return (
-    <span className="agtag">
+    <span className={styles.agentTag}>
       <SparkIcon size={10} /> Agent
     </span>
   )
@@ -81,11 +86,11 @@ function AgentTag() {
 
 function Event({ entry }: { entry: TimelineEntry }) {
   return (
-    <li className="ev" data-testid="timeline-event">
-      <span className="evi" aria-hidden="true">
+    <li className={styles.event} data-testid="timeline-event">
+      <span className={styles.eventIcon} aria-hidden="true">
         <ActivityIcon size={12} />
       </span>
-      <span className="ev-text">
+      <span className={styles.eventText}>
         <b>{entry.actorKind === 'agent' ? entry.actorLabel : actorName(entry)}</b> {eventText(entry)}
       </span>
       {entry.actorKind === 'agent' && <AgentTag />}
@@ -128,16 +133,16 @@ function Comment({ orgId, issueId, entry }: { orgId: string; issueId: string; en
   if (entry.trashed) {
     // Right after trashing, its place offers Undo (until the timeline is next read).
     return (
-      <li className="ev cm-trashed" data-testid="comment-trashed">
-        <span className="evi" aria-hidden="true">
+      <li className={styles.event} data-testid="comment-trashed">
+        <span className={styles.eventIcon} aria-hidden="true">
           <ActivityIcon size={12} />
         </span>
-        <span className="ev-text">Comment by {entry.actorLabel} moved to the trash.</span>
-        <button type="button" className="btn-ghost btn-small" onClick={() => void undo()} disabled={busy} data-testid="comment-undo">
+        <span className={styles.eventText}>Comment by {entry.actorLabel} moved to the trash.</span>
+        <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => void undo()} disabled={busy} data-testid="comment-undo">
           Undo
         </button>
         {error && (
-          <span className="row-note row-error" role="alert">
+          <span className={`${rowNote.note} ${rowNote.error}`} role="alert">
             {error}
           </span>
         )}
@@ -145,32 +150,32 @@ function Comment({ orgId, issueId, entry }: { orgId: string; issueId: string; en
     )
   }
   return (
-    <li className="cm" data-agent={agent || undefined} data-pending={entry.pending || undefined} data-testid="comment">
-      <span className="cm-avatar">
-        <Avatar name={name} userId={entry.actorId} />
+    <li className={styles.comment} data-agent={agent || undefined} data-pending={entry.pending || undefined} data-testid="comment">
+      <span className={styles.avatar}>
+        <Avatar className={styles.face} name={name} userId={entry.actorId} />
         {agent && (
-          <span className="cm-spark" aria-hidden="true">
+          <span className={styles.spark} aria-hidden="true">
             <SparkIcon size={9} />
           </span>
         )}
       </span>
-      <div className="cmb">
-        <div className="cmh">
+      <div className={styles.bubble}>
+        <div className={styles.header}>
           <b data-testid="comment-author">{entry.actorLabel}</b>
           {agent && <AgentTag />}
-          {entry.pending && <span className="cm-state">Posting…</span>}
+          {entry.pending && <span className={styles.state}>Posting…</span>}
           <When at={entry.at} />
           {entry.canTrash && !entry.pending && (
-            <button type="button" className="btn-ghost btn-small cm-trash" onClick={() => void trash()} disabled={busy} aria-label={`Trash comment by ${entry.actorLabel}`}>
+            <button type="button" className={`${button.ghostButton} ${button.smallButton} ${styles.trash}`} onClick={() => void trash()} disabled={busy} aria-label={`Trash comment by ${entry.actorLabel}`}>
               Trash comment
             </button>
           )}
         </div>
-        <div className="cm-body">
+        <div>
           <NucleusEditor initial={(entry.body as Doc | undefined) ?? EMPTY_DOC} label={`Comment by ${entry.actorLabel}`} links={links} files={files} readOnly live testId="comment-body" />
         </div>
         {error && (
-          <p className="row-note row-error" role="alert">
+          <p className={`${rowNote.note} ${rowNote.error}`} role="alert">
             {error}
           </p>
         )}
@@ -185,12 +190,12 @@ function Composer({ orgId, issueId }: { orgId: string; issueId: string }) {
   const files = useEditorFilesFor(orgId, { kind: 'issue', id: issueId })
   const { user, initial, editorKey, canPost, focus, error, post, onKey, onChange, setPending } = useComposer(orgId, issueId)
   return (
-    <div className="composer" data-testid="comment-composer">
-      <span className="cm-avatar">
-        <Avatar name={user?.username ?? ''} userId={user?.id ?? ''} />
+    <div className={styles.composer} data-bottom-bar="" data-testid="comment-composer">
+      <span className={styles.avatar}>
+        <Avatar className={styles.face} name={user?.username ?? ''} userId={user?.id ?? ''} />
       </span>
-      <div className="composer-box" onKeyDownCapture={onKey}>
-        <div className="composer-field">
+      <div className={styles.composerBox} onKeyDownCapture={onKey}>
+        <div className={styles.field} data-focus-ring="within" data-testid="composer-field">
           <NucleusEditor
             key={editorKey}
             initial={initial}
@@ -204,14 +209,14 @@ function Composer({ orgId, issueId }: { orgId: string; issueId: string }) {
             onPendingChange={setPending}
           />
         </div>
-        <div className="composer-actions">
-          <kbd aria-hidden="true">⌘↵</kbd>
-          <button type="button" className="btn-small-primary" onClick={() => void post()} disabled={!canPost} aria-keyshortcuts="Meta+Enter Control+Enter" data-testid="comment-post">
+        <div className={styles.actions}>
+          <Kbd aria-hidden="true">⌘↵</Kbd>
+          <button type="button" className={button.smallPrimary} onClick={() => void post()} disabled={!canPost} aria-keyshortcuts="Meta+Enter Control+Enter" data-testid="comment-post">
             Post
           </button>
         </div>
         {error && (
-          <p className="row-note row-error" role="alert" data-testid="comment-error">
+          <p className={`${rowNote.note} ${rowNote.error}`} role="alert" data-testid="comment-error">
             {error}
           </p>
         )}

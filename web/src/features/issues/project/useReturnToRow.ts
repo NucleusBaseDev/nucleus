@@ -33,7 +33,7 @@ export function useReturnToRow({ project, mode, model, data, loadMore, folds, ne
   }, [])
   useLayoutEffect(() => {
     if (!model) return
-    const opener = (id: string) => document.querySelector<HTMLElement>(`[data-issue-id="${id}"] .issue-row-main, [data-issue-id="${id}"] .board-card-main`)
+    const opener = (id: string) => document.querySelector<HTMLElement>(`[data-issue-id="${id}"] [data-issue-opener]`)
     const pendingId = peekReturnFocus()
     const pendingRow = pendingId ? opener(pendingId) : null
     if (pendingId && !pendingRow) {
@@ -57,7 +57,7 @@ export function useReturnToRow({ project, mode, model, data, loadMore, folds, ne
     const scroll = takeListScroll(project.keyPrefix)
     const box = document.getElementById('content')
     if (box && scroll) box.scrollTop = scroll.top
-    const board = document.querySelector<HTMLElement>('[data-testid="board"] .board-columns')
+    const board = document.querySelector<HTMLElement>('[data-testid="board-columns"]')
     if (board && scroll) board.scrollLeft = scroll.left
     const id = takeReturnFocus()
     const row = id ? opener(id) : null

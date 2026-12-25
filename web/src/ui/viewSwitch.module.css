@@ -1,0 +1,51 @@
+/* components: segmented control. A radio group whose buttons are the segments. */
+.viewSwitch {
+  background: var(--box);
+  border-radius: var(--rounded-button);
+  box-shadow: inset 0 0 0 1px var(--control-border);
+  display: inline-flex;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+
+.viewSwitch button {
+  background: none;
+  border: 0;
+  border-radius: 9px;
+  color: var(--ink-2);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--type-size-13);
+  font-weight: 500;
+  min-height: 30px;
+  min-width: 72px;
+  padding: 0 var(--space-12);
+  position: relative;
+}
+
+/* 44px hit area around the 30px segment. */
+.viewSwitch button::after {
+  content: '';
+  inset: -7px 0;
+  position: absolute;
+}
+
+.viewSwitch button[aria-checked='true'] {
+  background: var(--wash-active);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--active-ink);
+  font-weight: 650;
+}
+
+@media (forced-colors: active) {
+  .viewSwitch {
+    border: 1px solid ButtonText;
+    box-shadow: none;
+  }
+
+  .viewSwitch button[aria-checked='true'] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}

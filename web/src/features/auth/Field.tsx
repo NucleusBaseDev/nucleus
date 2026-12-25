@@ -1,9 +1,10 @@
 import { useEffect, useState, type InputHTMLAttributes, type ReactNode, type Ref } from 'react'
+import { classes } from '../../ui/classes'
 import { EyeIcon, EyeOffIcon } from '../../ui/icons'
 import { watchFieldOverlays } from './fieldOverlays'
-import './auth.css'
+import styles from './Field.module.css'
 
-type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> & {
+type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'className'> & {
   id: string
   label: string
   icon: ReactNode
@@ -16,6 +17,8 @@ type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> & {
   reveal?: boolean
   mono?: boolean
   inputRef?: Ref<HTMLInputElement>
+  /** The field's own class, for its margin. */
+  className?: string
 }
 
 /**
@@ -23,19 +26,20 @@ type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> & {
  * and password managers always work: nothing here blocks them, though what they
  * draw on the field is hidden (./fieldOverlays).
  */
-export function Field({ id, label, icon, help, errorId, invalid, reveal, mono, inputRef, type, ...rest }: FieldProps) {
+export function Field({ id, label, icon, help, errorId, invalid, reveal, mono, inputRef, className, type, ...rest }: FieldProps) {
   const [shown, setShown] = useState(false)
   useEffect(() => watchFieldOverlays(), [])
   const helpId = help ? `${id}-help` : undefined
   const describedBy = [helpId, invalid ? errorId : undefined].filter(Boolean).join(' ') || undefined
   return (
-    <div className="auth-field">
+    <div className={classes(styles.authField, className)}>
       <label htmlFor={id}>{label}</label>
-      <div className={mono ? 'auth-input auth-input-mono' : 'auth-input'} data-invalid={invalid || undefined}>
+      <div className={classes(styles.inputBox, mono && styles.monoInput)} data-invalid={invalid || undefined} data-auth-input="" data-focus-ring="within">
         {icon}
         <input
           id={id}
           ref={inputRef}
+          data-focus-ring="none"
           type={reveal && shown ? 'text' : type}
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy}
@@ -47,7 +51,8 @@ export function Field({ id, label, icon, help, errorId, invalid, reveal, mono, i
         {reveal && (
           <button
             type="button"
-            className="auth-reveal"
+            className={styles.revealButton}
+            data-field-part=""
             aria-pressed={shown}
             aria-label="Show password"
             onClick={() => setShown((v) => !v)}
@@ -57,7 +62,7 @@ export function Field({ id, label, icon, help, errorId, invalid, reveal, mono, i
         )}
       </div>
       {help && (
-        <small id={helpId} className="auth-help">
+        <small id={helpId} className={styles.fieldHelp}>
           {help}
         </small>
       )}
@@ -69,7 +74,7 @@ export function Field({ id, label, icon, help, errorId, invalid, reveal, mono, i
 export function ErrorSlot({ id, children }: { id: string; children?: ReactNode }) {
   if (!children) return null
   return (
-    <p id={id} className="auth-error" data-testid="auth-error">
+    <p id={id} className={styles.errorSlot} data-testid="auth-error">
       {children}
     </p>
   )

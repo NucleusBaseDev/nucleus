@@ -1,6 +1,7 @@
 import type { KeyboardEvent, RefObject } from 'react'
 import type { GroupField, ListGroup } from '../../../data/issueView'
 import { GroupMark } from '../GroupMark'
+import styles from './BoardTabs.module.css'
 
 /** The phone's column tabs. A dragged card drops on them too: `over` is the column it is held over. */
 export function BoardTabs({ ref, groups, field, active, over, countOf, onKey, onChoose }: {
@@ -14,14 +15,14 @@ export function BoardTabs({ ref, groups, field, active, over, countOf, onKey, on
   onChoose: (i: number) => void
 }) {
   return (
-    <div className="board-tabs" ref={ref} role="tablist" aria-label="Columns">
+    <div className={styles.tabs} ref={ref} role="tablist" aria-label="Columns">
       {groups.map((g, i) => (
         <button
           key={g.value || 'none'}
           type="button"
           role="tab"
           id={`column-tab-${g.value || 'none'}`}
-          className="board-tab"
+          className={styles.tab}
           aria-selected={i === active}
           aria-controls={`column-${g.value || 'none'}`}
           tabIndex={i === active ? 0 : -1}
@@ -43,7 +44,7 @@ export function BoardTabs({ ref, groups, field, active, over, countOf, onKey, on
 /** Which column is in view, as dots under the board. */
 export function BoardDots({ groups, active }: { groups: ListGroup[]; active: number }) {
   return (
-    <div className="board-dots" aria-hidden="true">
+    <div className={styles.dots} aria-hidden="true">
       {groups.map((g, i) => (
         <i key={g.value || 'none'} data-on={i === active ? '' : undefined} />
       ))}

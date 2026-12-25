@@ -16,6 +16,15 @@ import {
 import { announce } from '../../ui/announce'
 import { CloseIcon, PlusIcon } from '../../ui/icons'
 import { NameField } from './ProjectCatalog'
+import settingsScreen from './settingsScreen.module.css'
+import editableRow from './editableRow.module.css'
+import nativeSelect from './nativeSelect.module.css'
+import button from '../../ui/button.module.css'
+import dialog from '../../ui/dialog.module.css'
+import field from '../../ui/field.module.css'
+import hint from '../../ui/hint.module.css'
+import rowList from '../../ui/rowList.module.css'
+import styles from './IssueAttributes.module.css'
 
 /** Options as typed: one per line or comma separated, trimmed, empty ones dropped. */
 const parseOptions = (text: string) => text.split(/[\n,]/).map((o) => o.trim()).filter(Boolean)
@@ -67,42 +76,42 @@ export function IssueAttributes({ orgId, workspaceId, canEdit }: { orgId: string
   const own = (data?.attributes ?? []).filter((a) => a.level === (workspaceId ? 'workspace' : 'org'))
   const inherited = (data?.attributes ?? []).filter((a) => workspaceId && a.level === 'org')
   return (
-    <section className="token-section" aria-labelledby={headingId} data-testid="issue-attributes">
-      <h2 className="token-list-title" id={headingId}>
+    <section className={settingsScreen.settingsSection} aria-labelledby={headingId} data-testid="issue-attributes">
+      <h2 className={settingsScreen.sectionTitle} id={headingId}>
         Issue attributes
         {data && (
-          <span className="attr-count" data-testid="attribute-count">
+          <span className={styles.attributeCount} data-testid="attribute-count">
             {data.used} of {data.limit}
           </span>
         )}
       </h2>
-      <p className="setting-help">
+      <p className={hint.helpText}>
         {workspaceId
           ? 'Extra fields on every issue of this workspace’s projects, after the organization’s.'
           : 'Extra fields on every issue of the organization.'}{' '}
         A project can have at most {data?.limit ?? 20}.
       </p>
-      {list.isPending && <p className="token-note">Loading…</p>}
-      {list.isError && <p className="token-note">{attributeErrorCopy(list.error instanceof ApiError ? list.error : { code: 'unavailable' })}</p>}
+      {list.isPending && <p className={hint.quietNote}>Loading…</p>}
+      {list.isError && <p className={hint.quietNote}>{attributeErrorCopy(list.error instanceof ApiError ? list.error : { code: 'unavailable' })}</p>}
       {inherited.length > 0 && (
-        <p className="token-hint" data-testid="inherited-attributes">
+        <p className={hint.monoHint} data-testid="inherited-attributes">
           From the organization: {inherited.map((a) => a.name).join(', ')}
         </p>
       )}
-      {data && own.length === 0 && <p className="token-note">No attributes yet.</p>}
-      <ol className="template-list">
+      {data && own.length === 0 && <p className={hint.quietNote}>No attributes yet.</p>}
+      <ol className={rowList.rowList}>
         {own.map((a) => (
-          <li key={a.id} className="template-row attr-def" data-testid="attribute-row">
+          <li key={a.id} className={`${rowList.listRow} ${styles.attributeRow}`} data-testid="attribute-row">
             {canEdit ? (
               <NameField value={a.name} label={`Attribute ${a.name} name`} disabled={busy}
                 onSave={(n) => run(() => renameAttribute(qc, orgId, workspaceId, a.id, n), `Renamed ${a.name} to ${n}`)} />
             ) : (
-              <span className="template-text">{a.name}</span>
+              <span className={editableRow.rowText}>{a.name}</span>
             )}
-            <span className="attr-def-type">{ATTRIBUTE_TYPE_NAME[a.type]}</span>
+            <span className={styles.attributeType}>{ATTRIBUTE_TYPE_NAME[a.type]}</span>
             {canEdit && (
-              <span className="template-row-actions">
-                <button type="button" className="icon-btn" aria-label={`Delete attribute ${a.name}`} aria-disabled={busy || undefined} onClick={() => !busy && setDeleting(a)}>
+              <span className={rowList.rowActions}>
+                <button type="button" className={`${button.iconButton} ${editableRow.rowButton}`} aria-label={`Delete attribute ${a.name}`} aria-disabled={busy || undefined} onClick={() => !busy && setDeleting(a)}>
                   <CloseIcon size={14} />
                 </button>
               </span>
@@ -111,17 +120,17 @@ export function IssueAttributes({ orgId, workspaceId, canEdit }: { orgId: string
               canEdit ? (
                 <OptionsField def={a} disabled={busy} onSave={(o) => run(() => setAttributeOptions(qc, orgId, workspaceId, a.id, o), `Changed the options of ${a.name}`)} />
               ) : (
-                <span className="attr-def-options">{a.options.join(', ')}</span>
+                <span className={styles.attributeOptions}>{a.options.join(', ')}</span>
               )
             )}
           </li>
         ))}
       </ol>
       {canEdit && (
-        <form className="catalog-add attr-add" onSubmit={(e) => void add(e)}>
-          <input className="field-input template-name" value={name} maxLength={MAX_ATTRIBUTE_NAME} placeholder="New attribute" aria-label="New attribute name"
+        <form className={`${editableRow.addForm} ${styles.newAttribute}`} onSubmit={(e) => void add(e)}>
+          <input className={`${field.fieldInput} ${editableRow.nameInput}`} value={name} maxLength={MAX_ATTRIBUTE_NAME} placeholder="New attribute" aria-label="New attribute name"
             onChange={(e) => setName(e.target.value)} data-testid="new-attribute-name" />
-          <select className="field-input field-select template-cat" value={type} aria-label="New attribute type" onChange={(e) => setType(e.target.value as AttributeType)} data-testid="new-attribute-type">
+          <select className={`${field.fieldInput} ${nativeSelect.nativeSelect} ${editableRow.categorySelect}`} value={type} aria-label="New attribute type" onChange={(e) => setType(e.target.value as AttributeType)} data-testid="new-attribute-type">
             {ATTRIBUTE_TYPES.map((t) => (
               <option key={t} value={t}>
                 {ATTRIBUTE_TYPE_NAME[t]}
@@ -129,36 +138,36 @@ export function IssueAttributes({ orgId, workspaceId, canEdit }: { orgId: string
             ))}
           </select>
           {type === 'select' && (
-            <input className="field-input attr-options" value={options} placeholder="Options, comma separated" aria-label="New attribute options"
+            <input className={`${field.fieldInput} ${styles.optionsInput}`} value={options} placeholder="Options, comma separated" aria-label="New attribute options"
               onChange={(e) => setOptions(e.target.value)} data-testid="new-attribute-options" />
           )}
-          <button type="submit" className="btn-ghost btn-small" aria-disabled={busy || !name.trim() || undefined} data-testid="add-attribute">
+          <button type="submit" className={`${button.ghostButton} ${button.smallButton} ${editableRow.addButton}`} aria-disabled={busy || !name.trim() || undefined} data-testid="add-attribute">
             <PlusIcon size={14} /> Add attribute
           </button>
         </form>
       )}
       {error && (
-        <p className="field-error" role="alert" data-testid="attribute-error">
+        <p className={field.fieldError} role="alert" data-testid="attribute-error">
           {error}
         </p>
       )}
       {deleting && (
         <Dialog.Root open onOpenChange={(o) => !o && setDeleting(null)}>
           <Dialog.Portal>
-            <Dialog.Overlay className="sheet-scrim" />
-            <Dialog.Content className="dialog" data-testid="delete-attribute-dialog">
-              <div className="dialog-head">
-                <Dialog.Title className="dialog-title">Delete attribute {deleting.name}?</Dialog.Title>
-                <Dialog.Close className="icon-btn" aria-label="Close">
+            <Dialog.Overlay className={dialog.scrim} />
+            <Dialog.Content className={dialog.dialogBox} data-testid="delete-attribute-dialog">
+              <div className={dialog.dialogHead}>
+                <Dialog.Title className={dialog.dialogTitle}>Delete attribute {deleting.name}?</Dialog.Title>
+                <Dialog.Close className={button.iconButton} aria-label="Close">
                   <CloseIcon size={16} />
                 </Dialog.Close>
               </div>
-              <Dialog.Description className="dialog-text">Every issue loses its value for it. This can’t be undone.</Dialog.Description>
-              <div className="dialog-actions">
-                <Dialog.Close className="btn-ghost" type="button">
+              <Dialog.Description className={dialog.dialogText}>Every issue loses its value for it. This can’t be undone.</Dialog.Description>
+              <div className={dialog.dialogActions}>
+                <Dialog.Close className={button.ghostButton} type="button">
                   Cancel
                 </Dialog.Close>
-                <button type="button" className="btn-danger" data-testid="confirm-delete-attribute"
+                <button type="button" className={button.dangerButton} data-testid="confirm-delete-attribute"
                   onClick={() => {
                     const a = deleting
                     setDeleting(null)
@@ -194,7 +203,7 @@ function OptionsField({ def, disabled, onSave }: { def: AttributeDefJSON; disabl
   }
   return (
     <input
-      className="field-input attr-options"
+      className={`${field.fieldInput} ${styles.optionsInput}`}
       value={draft}
       aria-label={`Options of ${def.name}`}
       title={`Comma separated, up to ${MAX_OPTION} characters each. A removed option is cleared from issues.`}

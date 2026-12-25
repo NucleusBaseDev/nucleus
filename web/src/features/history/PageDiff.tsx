@@ -9,6 +9,9 @@ import { FolderIcon } from '../../ui/icons'
 import { PriorityIcon } from '../../ui/PriorityIcon'
 import { StatusIcon } from '../../ui/StatusIcon'
 import { countChanges, diffDocs, diffTokens, type ChangeKind, type Segment } from './docDiff'
+import srOnly from '../../ui/srOnly.module.css'
+import styles from './PageDiff.module.css'
+import version from './versionText.module.css'
 
 /** The current names of the ids a version keeps; undefined for one that no longer exists. */
 export type DiffNames = {
@@ -78,18 +81,18 @@ function Field({ field, older, newer, names }: { field: ChipField; older: unknow
       `Unknown ${label.toLowerCase()}`
     const Tag = TAGS[kind]
     return (
-      <span className="diff-chip" data-kind={kind}>
+      <span className={styles.diffChip} data-testid="diff-chip" data-kind={kind}>
         {field === 'folderId' && <FolderIcon size={14} />}
         {status && <StatusIcon category={status.category} label={null} size={14} />}
         {priority && <PriorityIcon priority={priority} label={null} size={14} />}
-        <span className="sr-only">{kind === 'removed' ? 'Removed' : 'Added'}: </span>
+        <span className={srOnly.srOnly}>{kind === 'removed' ? 'Removed' : 'Added'}: </span>
         <Tag>{text}</Tag>
       </span>
     )
   }
   return (
-    <p className="diff-field">
-      <span className="diff-field-label">{label}</span>
+    <p className={styles.diffField} data-testid="diff-field">
+      <span className={styles.fieldLabel}>{label}</span>
       {chip('removed', older)}
       <span aria-hidden="true">→</span>
       {chip('added', newer)}
@@ -106,15 +109,15 @@ function CustomFields({ older, newer, names }: { older: unknown; newer: unknown;
   return (
     <>
       {ids.map((id) => (
-        <p className="diff-field" key={id}>
-          <span className="diff-field-label">{names.attribute?.(id) ?? 'Deleted attribute'}</span>
-          <span className="diff-chip" data-kind="removed">
-            <span className="sr-only">Removed: </span>
+        <p className={styles.diffField} data-testid="diff-field" key={id}>
+          <span className={styles.fieldLabel}>{names.attribute?.(id) ?? 'Deleted attribute'}</span>
+          <span className={styles.diffChip} data-testid="diff-chip" data-kind="removed">
+            <span className={srOnly.srOnly}>Removed: </span>
             <del>{text(id, a[id])}</del>
           </span>
           <span aria-hidden="true">→</span>
-          <span className="diff-chip" data-kind="added">
-            <span className="sr-only">Added: </span>
+          <span className={styles.diffChip} data-testid="diff-chip" data-kind="added">
+            <span className={srOnly.srOnly}>Added: </span>
             <ins>{text(id, b[id])}</ins>
           </span>
         </p>
@@ -159,25 +162,25 @@ export function PageDiff({
   const kinds = (Object.keys(COUNTED) as ChangeKind[]).filter((k) => counts[k])
   const Heading = kind === 'page' ? 'h1' : 'h2'
   return (
-    <section className="version-diff" aria-label="Version differences">
-      <p className="diff-summary">
+    <section className={styles.versionDiff} aria-label="Version differences">
+      <p className={styles.diffSummary}>
         <span>
           Changes from {older.label} to {newer.label}
         </span>
         {kinds.map((k) => (
-          <span key={k} className="diff-count" data-kind={k}>
+          <span key={k} className={styles.diffCount} data-kind={k}>
             {counts[k]} {COUNTED[k]}
           </span>
         ))}
         {!kinds.length && <span>No differences.</span>}
       </p>
-      <Heading className={kind === 'page' ? 'version-title' : 'version-title version-title-issue'} data-testid="diff-title">
+      <Heading className={`${version.versionTitle} ${styles.diffTitle}`} data-version-title={kind} data-testid="diff-title">
         {title.map((run, i) => {
           const Tag = TAGS[run.kind]
           return (
             <Fragment key={i}>
-              {(run.kind === 'added' || run.kind === 'removed') && <span className="sr-only"> ({run.kind === 'added' ? 'Added' : 'Removed'}) </span>}
-              <Tag className={run.kind === 'same' ? undefined : `diff-${run.kind}`}>{run.text}</Tag>
+              {(run.kind === 'added' || run.kind === 'removed') && <span className={srOnly.srOnly}> ({run.kind === 'added' ? 'Added' : 'Removed'}) </span>}
+              <Tag>{run.text}</Tag>
             </Fragment>
           )
         })}
@@ -188,7 +191,7 @@ export function PageDiff({
         ) : key === 'custom' ? (
           <CustomFields key={key} older={older.attributes.custom} newer={newer.attributes.custom} names={names} />
         ) : (
-          <p className="diff-field" key={key}>
+          <p className={styles.diffField} data-testid="diff-field" key={key}>
             Another detail changed.
           </p>
         ),

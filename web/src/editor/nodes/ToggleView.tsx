@@ -1,6 +1,9 @@
 import { NodeViewContent, NodeViewWrapper, useEditorState, type ReactNodeViewProps } from '@tiptap/react'
 import { useEffect, useReducer } from 'react'
 import { ChevronIcon } from '../icons'
+import { classes } from '../../ui/classes'
+import block from '../block.module.css'
+import styles from './ToggleView.module.css'
 
 /**
  * Toggle block: the chevron (aria-expanded; click, Enter or Space) shows
@@ -37,10 +40,10 @@ export function ToggleView({ node, editor, getPos }: ReactNodeViewProps) {
   })
 
   return (
-    <NodeViewWrapper className="nb-block nb-toggle" data-open={open || undefined}>
+    <NodeViewWrapper className={classes(block.block, styles.toggleBlock)} data-open={open || undefined}>
       <button
         type="button"
-        className="nb-toggle-chevron"
+        className={styles.toggleChevron}
         contentEditable={false}
         aria-expanded={open}
         aria-label={`Toggle ${summary || 'block'}`}
@@ -49,7 +52,7 @@ export function ToggleView({ node, editor, getPos }: ReactNodeViewProps) {
       >
         <ChevronIcon />
       </button>
-      <NodeViewContent className="nb-toggle-content" />
+      <NodeViewContent className={styles.toggleContent} />
     </NodeViewWrapper>
   )
 }

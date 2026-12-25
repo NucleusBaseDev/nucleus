@@ -1,0 +1,308 @@
+/* The app frame (DESIGN Frame & navigation, Layout & Spacing). */
+.appFrame {
+  background: var(--theme-background, none) center / cover, var(--room);
+  box-sizing: border-box;
+  display: flex;
+  gap: var(--spacing-frame-margin);
+  height: 100%;
+  min-height: 100%;
+  padding: var(--spacing-frame-margin);
+}
+
+/* components.rail: the floating rail, its own elevated rounded panel. */
+.railPanel {
+  background: var(--box);
+  border-radius: var(--rounded-box);
+  box-shadow: var(--shadow-box);
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--space-14) var(--space-12) var(--space-12);
+  width: var(--spacing-rail-width);
+}
+
+.railBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* components.content-box */
+.contentBox {
+  background: var(--box);
+  border-radius: var(--rounded-box);
+  box-shadow: var(--shadow-box);
+  box-sizing: border-box;
+  color: var(--ink-2);
+  flex: 1;
+  min-width: 0;
+  outline: none;
+  overflow: auto;
+  padding: var(--spacing-box-pad-y) var(--spacing-box-pad-x);
+  position: relative;
+}
+
+.skipLink {
+  background: var(--box);
+  border-radius: var(--rounded-control);
+  color: var(--accent-text);
+  left: var(--spacing-4);
+  padding: var(--spacing-2) var(--spacing-3);
+  position: absolute;
+  top: -100px;
+  z-index: 10;
+}
+
+.skipLink:focus {
+  top: var(--spacing-4);
+}
+
+/* Phone (below 600 px): the content fills the screen. */
+.phoneFrame {
+  background: var(--phone-surface, var(--box));
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+}
+
+.phoneFrame .contentBox {
+  background: var(--phone-surface, var(--box));
+  border-radius: 0;
+  box-shadow: none;
+  padding: var(--spacing-4) var(--spacing-phone-margin) var(--spacing-6);
+}
+
+.phoneHeader {
+  align-items: center;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  flex: none;
+  gap: var(--spacing-3);
+  min-height: 56px;
+  padding: 0 var(--spacing-phone-margin);
+}
+
+.phoneBrand {
+  display: inline-flex;
+}
+
+.phoneHeader > :last-child:not(.phoneBrand) {
+  margin-left: auto;
+}
+
+/* The avatar, which opens the account sheet. */
+.phoneHeader > [data-avatar] {
+  flex: none;
+}
+
+/* A button of the navigation floats over the content: it ends above it, and a bar at its foot beside it. */
+.phoneFrame .contentBox:has(+ nav [data-floating-action]) {
+  padding-bottom: var(--space-84);
+  scroll-padding-bottom: var(--space-84);
+}
+
+.phoneFrame .contentBox:has(+ nav [data-floating-action]) [data-bottom-bar] {
+  padding-inline-end: calc(var(--space-52) + var(--spacing-2));
+}
+
+/* The rail as a sheet: the menu surface sliding over the screen. */
+.railPanel.railSheet {
+  background: var(--menu);
+  border-radius: 0 26px 26px 0;
+  bottom: 0;
+  box-shadow: var(--shadow-menu);
+  left: 0;
+  max-width: 88vw;
+  overflow: auto;
+  position: fixed;
+  top: 0;
+  width: 300px;
+  z-index: 41;
+}
+
+.sheetGrab {
+  display: none;
+}
+
+@media (forced-colors: active) {
+  .railPanel,
+  .contentBox {
+    border: 1px solid CanvasText;
+  }
+}
+
+/* Hiding the rail slides it away. */
+.appFrame:not(.phoneFrame) {
+  transition: gap 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.appFrame:not(.phoneFrame) > .railPanel {
+  overflow: hidden;
+  transition: width 500ms cubic-bezier(0.22, 1, 0.36, 1), padding 500ms cubic-bezier(0.22, 1, 0.36, 1), opacity 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.appFrame[data-rail-hidden] {
+  gap: 0;
+}
+
+.appFrame[data-rail-hidden] > .railPanel {
+  opacity: 0;
+  padding-left: 0;
+  padding-right: 0;
+  width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .appFrame:not(.phoneFrame),
+  .appFrame:not(.phoneFrame) > .railPanel {
+    transition: none;
+  }
+}
+
+/*
+ * components.top-bar: the content box's first row, over its padding and kept
+ * there while it scrolls. The two panel toggles sit 12px in from the edges;
+ * where the box is too narrow for one line, the buttons wrap between them.
+ */
+.topBar {
+  background: var(--box);
+  container-type: inline-size;
+  margin: calc(var(--spacing-box-pad-y) * -1) calc(var(--spacing-box-pad-x) * -1) var(--spacing-3);
+  padding: var(--spacing-3);
+  position: sticky;
+  top: calc(var(--spacing-box-pad-y) * -1);
+  /* Over the editor's block controls, under its menus. */
+  z-index: 7;
+}
+
+/*
+ * A screen's slim bar across the top of the box, edge to edge above the row
+ * (components.ai-banner). It scrolls away; the row stays. Its slot is opaque:
+ * where scrollbar gutters keep the bar off the box's edges, the box paints the
+ * bar's colours under them (features/kb/page/AiBanner.module.css), and they must not show twice.
+ */
+.topBanner {
+  background: var(--box);
+  margin: calc(var(--spacing-box-pad-y) * -1) calc(var(--spacing-box-pad-x) * -1) 0;
+}
+
+.topBanner:empty {
+  display: none;
+}
+
+.topBanner:not(:empty) + .topBar {
+  margin-top: 0;
+}
+
+.topBanner:not(:empty) ~ [data-fill-box] {
+  min-height: calc(100% - 24px - 34px);
+}
+
+.topBarRow {
+  align-items: flex-start;
+  display: flex;
+  gap: var(--spacing-3);
+}
+
+/* A scrollbar that takes room takes it on both sides, so the toggles stay equally inset. */
+.appFrame:not(.phoneFrame) > .contentBox {
+  scrollbar-gutter: stable both-edges;
+}
+
+/* Focus and scroll targets stop below the row, wrapped onto two lines or not. */
+.contentBox:has(.topBarStart > *) {
+  scroll-padding-top: var(--space-96);
+}
+
+/* A short page (data-fill-box) fills the box under the row without scrolling it. */
+.topBar ~ [data-fill-box] {
+  min-height: calc(100% - 24px);
+}
+
+/* A screen that puts nothing in the row keeps just the navigation toggle in the corner, taking no room. */
+.topBar:not(:has(.topBarStart > *, .topBarEnd > *, [data-context-logo])) {
+  background: none;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  top: 0;
+  z-index: 5;
+}
+
+.topBar:not(:has(.topBarStart > *, .topBarEnd > *, [data-context-logo])) .railToggle {
+  left: calc(var(--spacing-3) - var(--spacing-box-pad-x));
+  position: absolute;
+  top: calc(var(--spacing-3) - var(--spacing-box-pad-y));
+}
+
+/* What the screen is: it takes the free room, so the buttons sit at the right. */
+.topBarStart {
+  align-items: center;
+  display: flex;
+  flex: 1 1 0;
+  min-height: 32px;
+  min-width: 64px;
+}
+
+.topBarStart > * {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A path shortens; what is marked data-keep-width, an issue key, never does. */
+.topBarStart:has(> [data-keep-width]) {
+  flex: 1 0 auto;
+}
+
+.topBarEnd {
+  align-items: center;
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-4);
+  justify-content: flex-end;
+  min-height: 32px;
+  min-width: 0;
+}
+
+/*
+ * A narrower box shortens the position, then tightens, then drops the key caps.
+ * What the row holds says how in its own sheet, under [data-top-bar].
+ */
+@container (width < 960px) {
+  .topBarEnd {
+    column-gap: var(--spacing-2);
+  }
+
+  .topBar [data-wide-only] {
+    display: none;
+  }
+}
+
+@container (width < 760px) {
+  .topBarRow {
+    column-gap: var(--spacing-2);
+  }
+
+  .topBarEnd {
+    column-gap: var(--spacing-3);
+  }
+}
+
+/* Narrower still, the buttons take their own lines under what the screen is and the toggles. */
+@container (width < 480px) {
+  .topBarRow {
+    flex-wrap: wrap;
+  }
+
+  .topBarEnd {
+    flex-basis: 100%;
+    order: 1;
+  }
+}

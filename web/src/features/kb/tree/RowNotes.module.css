@@ -1,0 +1,5 @@
+/* Under its row's name. The row as well, to win over the note's own margin. */
+[data-tree-row] .treeNote {
+  margin: 0;
+  padding: 0 var(--spacing-1) var(--spacing-1) calc(var(--tree-base) + var(--depth) * var(--indent) + var(--space-19));
+}

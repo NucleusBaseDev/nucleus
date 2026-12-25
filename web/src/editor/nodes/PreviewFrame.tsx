@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { classes } from '../../ui/classes'
+import styles from './PreviewFrame.module.css'
 
 const MAX_PREVIEW_HEIGHT = 1_000_000
 
@@ -37,7 +39,7 @@ export function PreviewFrame({
   title,
   loadingText,
   failedText,
-  className = 'nb-html-preview',
+  className,
   onMessage,
   pending = false,
   failed = false,
@@ -98,13 +100,13 @@ export function PreviewFrame({
   }
   return (
     <div contentEditable={false}>
-      {shown === 'loading' && <p className="nb-html-status" role="status">{loadingText}</p>}
-      {shown === 'error' && <p className="nb-html-status" role="alert">{failedText} <button type="button" className="nb-html-retry" onClick={retry}>Retry</button></p>}
+      {shown === 'loading' && <p className={styles.previewStatus} role="status">{loadingText}</p>}
+      {shown === 'error' && <p className={styles.previewStatus} role="alert">{failedText} <button type="button" className={styles.retryButton} onClick={retry}>Retry</button></p>}
       {shown !== 'error' && <iframe
         key={attempt}
         ref={frame}
         title={title}
-        className={className}
+        className={classes(styles.previewFrame, className)}
         height={automatic ? height : undefined}
         data-loading={shown === 'loading' || undefined}
         sandbox="allow-scripts"

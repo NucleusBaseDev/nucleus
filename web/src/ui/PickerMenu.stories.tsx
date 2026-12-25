@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { fn } from 'storybook/test'
 import { PickerMenu } from './PickerMenu'
 import { PriorityIcon } from './PriorityIcon'
+import button from './button.module.css'
 
 const meta = {
   component: PickerMenu,
@@ -15,7 +16,7 @@ const meta = {
       { value: 'low', name: 'Low', icon: <PriorityIcon priority="low" label={null} /> },
     ],
     onChoose: fn(),
-    triggerProps: { className: 'btn-ghost' },
+    triggerProps: { className: button.ghostButton },
     children: 'Priority: Medium',
   },
 } satisfies Meta<typeof PickerMenu>

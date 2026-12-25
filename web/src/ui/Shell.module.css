@@ -1,0 +1,130 @@
+/* The room: backdrop gradient and glows, inset by the frame margin. */
+.room {
+  background: var(--theme-background, none) center / cover, var(--room);
+  box-sizing: border-box;
+  display: flex;
+  min-height: 100%;
+  padding: var(--spacing-frame-margin);
+}
+
+/* One floating content box (components.content-box, box elevation). */
+.shellBox {
+  background: var(--box);
+  border-radius: var(--rounded-box);
+  box-shadow: var(--shadow-box);
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spacing-4);
+  min-width: 0;
+  padding: var(--spacing-box-pad-y) var(--spacing-box-pad-x);
+}
+
+.boxHeader {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3) var(--spacing-5);
+  justify-content: space-between;
+}
+
+.brand {
+  font-size: inherit;
+  margin: 0;
+}
+
+/* Brand line, set like the login eyebrow (label-caps, accent-ink). */
+.brandLine {
+  color: var(--accent-ink);
+  font-family: var(--font-ui);
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  line-height: var(--type-label-caps-line);
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.serverLine {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  font-weight: var(--type-small-weight);
+  line-height: var(--type-small-line);
+  margin: 0;
+}
+
+.serverStatus {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  font-weight: var(--type-meta-mono-weight);
+  letter-spacing: var(--type-meta-mono-tracking);
+  line-height: var(--type-meta-mono-line);
+}
+
+.serverStatus[data-state='ok'] {
+  color: var(--accent-text);
+}
+
+.serverStatus[data-state='error'] {
+  color: var(--danger);
+}
+
+.boxAccount {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  margin-left: auto;
+}
+
+.accountName {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  letter-spacing: var(--type-meta-mono-tracking);
+}
+
+.signOutError {
+  color: var(--danger);
+  font-size: var(--type-small-size);
+}
+
+.boxRule {
+  background: var(--hairline);
+  flex: none;
+  height: 1px;
+}
+
+.boxContent {
+  color: var(--ink-2);
+  font-size: var(--type-prose-size);
+  line-height: var(--type-prose-line);
+  max-width: var(--spacing-readable-width);
+}
+
+.boxContent p {
+  margin: 0;
+}
+
+/* Phone layout below 600 CSS px: no frame margin, content fills the screen. */
+@media (width < 600px) {
+  .room {
+    padding: 0;
+  }
+
+  .shellBox {
+    background: var(--phone-surface, var(--box));
+    border-radius: 0;
+    box-shadow: none;
+    padding: var(--spacing-5) var(--spacing-phone-margin);
+  }
+}
+
+@media (forced-colors: active) {
+  /* A border, so panels keep an edge when shadows are gone. */
+  .shellBox {
+    border: 1px solid CanvasText;
+  }
+}

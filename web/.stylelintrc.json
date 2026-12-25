@@ -5,12 +5,20 @@
     "function-disallowed-list": [
       ["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color", "color-mix"],
       { "message": "Use a token from src/ui/tokens.css; literal colors live only there." }
+    ],
+    "declaration-property-unit-disallowed-list": [
+      {
+        "/^(margin|padding|scroll-margin|scroll-padding)(-|$)/": ["px", "rem", "pt", "pc", "in", "cm", "mm", "q"],
+        "/^(grid-)?(row-|column-)?gap$/": ["px", "rem", "pt", "pc", "in", "cm", "mm", "q"],
+        "/^font(-size)?$/": ["px", "rem", "pt", "pc", "in", "cm", "mm", "q"]
+      },
+      { "message": "Use a token from src/ui/tokens.css; spacing and type sizes live only there. 0, auto, %, em and viewport units are fine." }
     ]
   },
   "overrides": [
     {
       "files": ["src/ui/tokens.css"],
-      "rules": { "color-no-hex": null, "color-named": null, "function-disallowed-list": null }
+      "rules": { "color-no-hex": null, "color-named": null, "function-disallowed-list": null, "declaration-property-unit-disallowed-list": null }
     }
   ]
 }

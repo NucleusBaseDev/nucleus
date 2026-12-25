@@ -1,0 +1,20 @@
+/*
+ * components.kb-tree.indent, as in the mockups: a root folder's
+ * chevron sits on the Knowledge header's chevron (--tree-base from the edge),
+ * so root glyphs sit one step in from the header; each level indents one step.
+ * Rows are 26px, 5px above and below the name. tree/dropTarget.ts places the drop
+ * line by the same numbers.
+ */
+.treeRow {
+  --indent: var(--spacing-4);
+  --tree-base: var(--space-10);
+  border-radius: var(--rounded-tree);
+  color: var(--ink-2);
+  cursor: pointer;
+  font-size: var(--type-size-13-5);
+  position: relative;
+}
+
+.treeRow[data-drag-source] {
+  opacity: 0.55;
+}

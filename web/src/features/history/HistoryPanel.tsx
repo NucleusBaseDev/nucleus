@@ -3,7 +3,11 @@ import type { VersionItemKind } from '../../data/client'
 import { relativeTime, versionKindLabel } from '../../data/history'
 import { useVersions } from '../../data/historyHooks'
 import type { Versioning } from './useVersioning'
-import './history.css'
+import { Kbd } from '../../ui/Kbd'
+import section from '../../ui/itemSection.module.css'
+import button from '../../ui/button.module.css'
+import styles from './HistoryPanel.module.css'
+import version from './versionText.module.css'
 
 /**
  * The History panel (DESIGN History panel; EXPERIENCE History): the item's
@@ -23,55 +27,56 @@ export function HistoryPanel({ orgId, kind, itemId, v }: { orgId: string; kind: 
   }, [])
 
   return (
-    <aside className="history" aria-labelledby="history-label" data-testid="history-panel">
-      <div className="history-head">
-        <h2 className="history-label" id="history-label">
+    <aside className={styles.history} aria-labelledby="history-label" data-testid="history-panel">
+      <div className={styles.historyHead}>
+        <h2 className={styles.historyLabel} id="history-label">
           History
         </h2>
-        <button type="button" className="tree-note-btn" onClick={v.toggle} data-testid="history-close">
+        <button type="button" className={button.quietButton} onClick={v.toggle} data-testid="history-close">
           Close
         </button>
       </div>
-      {q.isPending && <p className="history-note">Loading…</p>}
-      {q.isError && <p className="history-note">History could not be loaded.</p>}
+      {q.isPending && <p className={section.sectionNote}>Loading…</p>}
+      {q.isError && <p className={section.sectionNote}>History could not be loaded.</p>}
       {q.data && versions.length === 0 && (
-        <p className="history-note" data-testid="history-empty">
-          No saved versions yet. <kbd>⌘S</kbd> saves one.
+        <p className={section.sectionNote} data-testid="history-empty">
+          No saved versions yet. <Kbd>⌘S</Kbd> saves one.
         </p>
       )}
       {versions.length > 0 && (
-        <ul className="history-list" aria-label="Versions">
+        <ul className={styles.versions} aria-label="Versions">
           {versions.map((x) => (
             <li key={x.id}>
               <button
                 type="button"
-                className="history-row"
+                className={styles.versionRow}
+                data-focus-ring="inset"
                 aria-pressed={x.id === v.previewId}
                 onClick={() => v.preview(x.id === v.previewId ? null : x.id)}
                 data-testid="history-row"
                 title={versionKindLabel(x.kind)}
               >
-                <span className="history-num">v{x.number}</span>
-                <span className="history-author">{x.authorLabel}</span>
-                <time className="history-time" dateTime={x.createdAt}>
+                <span className={version.versionNumber}>v{x.number}</span>
+                <span className={styles.versionAuthor}>{x.authorLabel}</span>
+                <time className={styles.versionTime} dateTime={x.createdAt}>
                   {relativeTime(x.createdAt, now)}
                 </time>
-                <span className="history-kind">{versionKindLabel(x.kind)}</span>
+                <span className={styles.versionKind}>{versionKindLabel(x.kind)}</span>
               </button>
             </li>
           ))}
         </ul>
       )}
       {q.hasNextPage && (
-        <button type="button" className="tree-note-btn history-more" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+        <button type="button" className={`${button.quietButton} ${styles.showOlder}`} disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
           Show older
         </button>
       )}
       {selected && !v.readOnly && (
-        <div className="history-actions">
+        <div className={styles.panelActions}>
           <button
             type="button"
-            className="btn-small-primary"
+            className={button.smallPrimary}
             disabled={v.restoring}
             onClick={() => void v.restore(selected.id, selected.number)}
             data-testid="history-restore"
@@ -81,20 +86,5 @@ export function HistoryPanel({ orgId, kind, itemId, v }: { orgId: string; kind: 
         </div>
       )}
     </aside>
-  )
-}
-
-/** The Save status's "⌘S Save version" control and the History toggle. */
-export function VersionControls({ v, disabled }: { v: Versioning; disabled?: boolean }) {
-  return (
-    <span className="version-controls">
-      <span className="version-divider" aria-hidden="true" />
-      {!v.readOnly && <button type="button" className="version-btn" onClick={() => void v.save()} disabled={disabled} aria-keyshortcuts="Meta+S Control+S" data-testid="save-version">
-        <kbd>⌘S</kbd> Save version
-      </button>}
-      <button type="button" className="version-btn" aria-pressed={v.open} onClick={v.toggle} data-testid="history-toggle">
-        History
-      </button>
-    </span>
   )
 }

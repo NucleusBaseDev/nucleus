@@ -11,6 +11,8 @@ import { useEditorLinksFor } from '../../links'
 import { KeptNotice, StaleNotice } from './DescriptionNotices'
 import { saveState } from './saveState'
 import { useDescriptionDraft } from './useDescriptionDraft'
+import styles from './IssueDescription.module.css'
+import status from '../../../ui/saveStatus.module.css'
 
 /**
  * The description in the editor, autosaved. Its save state, the Edit button
@@ -35,13 +37,13 @@ export function IssueDescription({ orgId, issueId, v, flushRef, confirmed, edit,
   if (!detail) return <BrandedLoader />
   const { state, text } = saveState(issues, issueId, dirty, v.saved)
   return (
-    <section className="issue-description" aria-label="Description">
+    <section className={styles.description} data-full-width="" aria-label="Description">
       {stale && <StaleNotice stale={stale} reload={reload} storageFailed={issues.storageFailed} onKeep={keepEdits} />}
       {!stale && kept && <KeptNotice version={kept} onOpenHistory={() => v.setOpen(true)} onDismiss={() => issues.dismissKept(issueId)} />}
       {actions &&
         createPortal(
           <>
-            <p className="save-status" data-state={state} data-testid="save-status">
+            <p className={status.saveStatus} data-state={state} data-testid="save-status">
               <i aria-hidden="true" />
               {text}
             </p>
@@ -51,7 +53,7 @@ export function IssueDescription({ orgId, issueId, v, flushRef, confirmed, edit,
           actions,
         )}
       {children}
-      <div className="issue-editor" hidden={!!v.previewId}>
+      <div className={styles.editor} hidden={!!v.previewId}>
         <NucleusEditor
           key={`${issueId}:${editorKey}`}
           initial={detail.description}

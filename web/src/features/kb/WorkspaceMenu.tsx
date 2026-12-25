@@ -8,6 +8,9 @@ import { CheckIcon, SearchIcon, UpDownIcon } from '../../ui/icons'
 import { NewWorkspaceDialog } from './workspaces/NewWorkspaceDialog'
 import { useWorkspaceGroups } from './workspaces/useWorkspaceGroups'
 import { WorkspaceTile } from './workspaces/WorkspaceTile'
+import menu from '../../ui/menu.module.css'
+import srOnly from '../../ui/srOnly.module.css'
+import styles from './WorkspaceMenu.module.css'
 
 /**
  * The rail's context row and switcher (EXPERIENCE Context switcher):
@@ -39,17 +42,17 @@ export function ContextSwitcher() {
         setOpen(o)
         if (!o) setFilter('')
       }}>
-        <DropdownMenu.Trigger className="ctx-row" aria-label={`Workspace: ${ws.name} in ${org.name}, switch workspace`} data-testid="context-row">
-          <WorkspaceTile id={ws.id} name={ws.name} size={28} />
-          <span className="ctx-text">
-            <span className="ctx-org" data-testid="context-org">{org.name}</span>
-            <span className="ctx-ws" data-testid="workspace-name">{ws.name}</span>
+        <DropdownMenu.Trigger className={styles.contextRow} data-focus-ring="inset" aria-label={`Workspace: ${ws.name} in ${org.name}, switch workspace`} data-testid="context-row">
+          <WorkspaceTile className={styles.contextTile} id={ws.id} name={ws.name} size={28} />
+          <span className={styles.contextText}>
+            <span className={styles.contextOrg} data-testid="context-org">{org.name}</span>
+            <span className={styles.contextWorkspace} data-testid="workspace-name">{ws.name}</span>
           </span>
           <UpDownIcon size={15} />
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content
-            className="menu ctx-menu"
+            className={`${menu.popup} ${styles.switcherMenu}`}
             align="start"
             sideOffset={4}
             collisionPadding={8}
@@ -75,11 +78,12 @@ export function ContextSwitcher() {
               }
             }}
           >
-            <label className="ctx-find">
+            <label className={styles.findField} data-focus-ring="within">
               <SearchIcon size={14} />
-              <span className="sr-only">Find a workspace</span>
+              <span className={srOnly.srOnly}>Find a workspace</span>
               <input
                 ref={find}
+                data-focus-ring="none"
                 value={filter}
                 placeholder="Find a workspace"
                 autoComplete="off"
@@ -98,7 +102,8 @@ export function ContextSwitcher() {
               />
             </label>
             <div
-              className="ctx-list"
+              className={styles.workspaceList}
+              data-testid="ctx-list"
               ref={list}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowUp' && items()[0] === document.activeElement) {
@@ -110,17 +115,17 @@ export function ContextSwitcher() {
             >
               {groups.map((g) => (
                 <DropdownMenu.Group key={g.id} aria-label={g.name}>
-                  <DropdownMenu.Label className="menu-label ctx-group" aria-hidden="true">{g.name}</DropdownMenu.Label>
-                  {g.loading && <p className="ctx-note">Loading…</p>}
-                  {g.failed && <p className="ctx-note" role="status">Couldn't load workspaces</p>}
+                  <DropdownMenu.Label className={menu.menuLabel} aria-hidden="true">{g.name}</DropdownMenu.Label>
+                  {g.loading && <p className={styles.listNote}>Loading…</p>}
+                  {g.failed && <p className={styles.listNote} role="status">Couldn't load workspaces</p>}
                   {g.workspaces.map((w) => (
-                    <DropdownMenu.Item key={w.id} className="menu-item ctx-item" onPointerLeave={(e) => e.preventDefault()} asChild>
+                    <DropdownMenu.Item key={w.id} className={`${menu.menuItem} ${styles.workspaceItem}`} onPointerLeave={(e) => e.preventDefault()} asChild>
                       <Link to="/o/$orgId/w/$wsId/today" params={{ orgId: g.id, wsId: w.id }} aria-current={w.id === ws.id ? 'true' : undefined}
                         aria-label={g.id === orgId ? w.name : `${w.name} in ${g.name}`}>
                         <WorkspaceTile id={w.id} name={w.name} />
-                        <span className="project-item-name">{w.name}</span>
+                        <span className={styles.name}>{w.name}</span>
                         {w.id === ws.id && (
-                          <span className="project-item-check">
+                          <span className={styles.check}>
                             <CheckIcon size={15} />
                           </span>
                         )}
@@ -129,20 +134,20 @@ export function ContextSwitcher() {
                   ))}
                 </DropdownMenu.Group>
               ))}
-              {needle && !groups.length && <p className="ctx-note" role="status">No workspace matches “{filter.trim()}”</p>}
+              {needle && !groups.length && <p className={styles.listNote} role="status">No workspace matches “{filter.trim()}”</p>}
             </div>
-            {(admin || createsOrgs) && <DropdownMenu.Separator className="menu-sep" />}
+            {(admin || createsOrgs) && <DropdownMenu.Separator className={menu.separator} />}
             {admin && (
-              <DropdownMenu.Item className="menu-item ctx-item ctx-new" onPointerLeave={(e) => e.preventDefault()} data-testid="new-workspace" onSelect={() => (after.current = () => setCreating(true))}>
+              <DropdownMenu.Item className={menu.menuItem} onPointerLeave={(e) => e.preventDefault()} data-testid="new-workspace" onSelect={() => (after.current = () => setCreating(true))}>
                 <WorkspaceTile id="" name="" dashed />
-                <span className="project-item-name">New workspace</span>
+                <span className={styles.name}>New workspace</span>
               </DropdownMenu.Item>
             )}
             {createsOrgs && (
-              <DropdownMenu.Item className="menu-item ctx-item ctx-new" onPointerLeave={(e) => e.preventDefault()} asChild>
+              <DropdownMenu.Item className={menu.menuItem} onPointerLeave={(e) => e.preventDefault()} asChild>
                 <Link to="/new-org" data-testid="new-org">
                   <WorkspaceTile id="" name="" dashed />
-                  <span className="project-item-name">New organization</span>
+                  <span className={styles.name}>New organization</span>
                 </Link>
               </DropdownMenu.Item>
             )}

@@ -9,7 +9,7 @@ export type Tip = { id: string; name: string; left: number; top: number }
 const SHOW_MS = 300
 const HIDE_MS = 150
 
-const shownTip = () => document.querySelector<HTMLElement>('.tree-tooltip')
+const shownTip = () => document.querySelector<HTMLElement>('[data-tree-tooltip]')
 
 /**
  * The full name of the row with focus or under the pointer, when the row cuts

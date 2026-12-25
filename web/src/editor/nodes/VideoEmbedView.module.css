@@ -1,0 +1,58 @@
+.videoCard {
+  border-radius: var(--rounded-menu);
+}
+
+.videoFrame {
+  align-items: center;
+  aspect-ratio: 16 / 9;
+  background: var(--code-surface);
+  border-radius: var(--rounded-menu);
+  box-shadow: 0 0 0 1px var(--hairline);
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.videoFrame iframe {
+  border: 0;
+  height: 100%;
+  width: 100%;
+}
+
+.videoPlay {
+  align-items: center;
+  background: var(--menu);
+  border: 0;
+  border-radius: var(--rounded-full);
+  box-shadow: var(--shadow-menu);
+  color: var(--accent);
+  cursor: pointer;
+  display: inline-flex;
+  height: 56px;
+  justify-content: center;
+  width: 56px;
+}
+
+.videoNone {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+}
+
+.videoMeta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.4;
+  padding: var(--space-6) var(--space-2) 0;
+}
+
+.videoTitle {
+  color: var(--ink-2);
+  font-size: var(--type-small-size);
+  overflow-wrap: anywhere;
+}
+
+.videoHost {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+}

@@ -3,7 +3,10 @@ import { useAudit, type AuditEvent } from '../../data/audit'
 import { ApiError } from '../../data/client'
 import { useSession } from '../../data/queries'
 import { useHeadingFocus } from '../../ui/focus'
-import './audit.css'
+import button from '../../ui/button.module.css'
+import listScreen from '../../ui/listScreen.module.css'
+import srOnly from '../../ui/srOnly.module.css'
+import styles from './AuditScreen.module.css'
 
 const eventNames: Record<string, string> = {
   sign_in: 'Sign-in',
@@ -41,13 +44,13 @@ function context(event: AuditEvent) {
 
 function AuditRow({ event }: { event: AuditEvent }) {
   return (
-    <li className="audit-row">
+    <li className={styles.auditRow}>
       <div>
         <strong>{eventNames[event.kind] ?? label(event.kind)}</strong>
-        <div className="audit-context">{context(event)}</div>
+        <div className={styles.eventContext}>{context(event)}</div>
       </div>
       <span>
-        <span className="sr-only">Actor </span>
+        <span className={srOnly.srOnly}>Actor </span>
         {event.actor ?? label(event.actorKind)}
         {event.actor && event.actorKind === 'agent' && ' (agent)'}
       </span>
@@ -79,22 +82,22 @@ export function AuditScreen() {
       return (
         <div role="alert">
           Couldn’t load the audit log.{' '}
-          <button className="btn-ghost" onClick={() => void audit.refetch()}>Retry</button>
+          <button className={button.ghostButton} onClick={() => void audit.refetch()}>Retry</button>
         </div>
       )
     }
     return (
       <>
         {audit.data.events.length ? (
-          <ol className="activity-list" aria-label="Audit events">
+          <ol className={listScreen.entryList} aria-label="Audit events">
             {audit.data.events.map((event) => <AuditRow key={event.id} event={event} />)}
           </ol>
         ) : <p role="status">No audit events yet.</p>}
         {(cursors.length > 0 || next) && (
-          <nav className="audit-pages" aria-label="Audit log pages">
-            <button className="btn-ghost" disabled={!cursors.length} onClick={() => changePage(cursors.slice(0, -1))}>Newer</button>
+          <nav className={styles.auditPages} aria-label="Audit log pages">
+            <button className={button.ghostButton} disabled={!cursors.length} onClick={() => changePage(cursors.slice(0, -1))}>Newer</button>
             <span role="status">Page {cursors.length + 1}</span>
-            <button className="btn-ghost" disabled={!next} onClick={() => next && changePage([...cursors, next])}>Older</button>
+            <button className={button.ghostButton} disabled={!next} onClick={() => next && changePage([...cursors, next])}>Older</button>
           </nav>
         )}
       </>
@@ -102,10 +105,10 @@ export function AuditScreen() {
   }
 
   return (
-    <section className="activity-screen" aria-labelledby="audit-title" data-testid="audit-screen">
-      <header className="activity-screen-head">
-        <h1 className="activity-title" id="audit-title" ref={heading} tabIndex={-1}>Audit log</h1>
-        <p className="activity-sub">Security and administration events across this instance, newest first.</p>
+    <section className={listScreen.listScreen} aria-labelledby="audit-title" data-testid="audit-screen">
+      <header className={listScreen.listScreenHead}>
+        <h1 className={listScreen.listScreenTitle} id="audit-title" ref={heading} tabIndex={-1}>Audit log</h1>
+        <p className={listScreen.listScreenLead}>Security and administration events across this instance, newest first.</p>
       </header>
       {content()}
     </section>

@@ -1,0 +1,19 @@
+/* A workspace's tile: its initial in white on its palette color (9px corners at 28px, 7px in the menu). */
+.workspaceTile {
+  background: var(--wc, var(--accent));
+  border-radius: 7px;
+  color: var(--tile-initial);
+  display: inline-grid;
+  flex: none;
+  font-family: var(--font-title);
+  font-weight: 800;
+  line-height: 1;
+  place-items: center;
+}
+
+.workspaceTile[data-dashed] {
+  background: none;
+  border: 1.5px dashed var(--hairline-strong);
+  box-sizing: border-box;
+  color: var(--faint-mark);
+}

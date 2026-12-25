@@ -8,11 +8,11 @@ vi.mock('./commands/registry', () => ({ useCommands: () => {} }))
 vi.mock('../data/preferences', () => ({ useSingleKeysOn: () => true }))
 
 function Screen() {
-  const side = useSidePanel('.the-panel')
+  const side = useSidePanel()
   return (
     <>
       <PanelToggle side="right" shown={side.shown} onToggle={side.toggle} />
-      <div className="the-panel"><button type="button">Inside</button></div>
+      <div data-side-panel=""><button type="button">Inside</button></div>
       <button type="button" onClick={side.toggle}>Outside</button>
       <output>{side.shown ? 'shown' : 'hidden'}</output>
     </>

@@ -1,0 +1,28 @@
+/* Priority bars (DESIGN Issue atoms): filled ink-2, empty hairline-strong; urgent is a danger square. */
+.icon {
+  color: var(--ink-2);
+  flex: none;
+}
+
+.bar {
+  fill: var(--hairline-strong);
+}
+
+.barOn {
+  fill: currentcolor;
+}
+
+.icon[data-priority='urgent'] {
+  color: var(--danger);
+}
+
+@media (forced-colors: active) {
+  .icon,
+  .icon[data-priority='urgent'] {
+    color: CanvasText;
+  }
+
+  .bar {
+    fill: GrayText;
+  }
+}

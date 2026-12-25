@@ -39,10 +39,10 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
   await expect(member).toHaveURL(new RegExp(destination + '$'), { timeout: 15_000 })
   // FEN-173: the whole watermark sits inside the content box, behind content, without pointer events.
   if (!isPhone(member)) {
-    const mark = member.locator('.today-watermark')
+    const mark = member.getByTestId('today-watermark')
     await expect(mark).toBeVisible()
     const m = (await mark.boundingBox())!
-    const box = (await member.locator('.content-box').boundingBox())!
+    const box = (await member.locator('#content').boundingBox())!
     expect(m.x).toBeGreaterThanOrEqual(box.x)
     expect(m.x + m.width).toBeLessThanOrEqual(box.x + box.width)
     expect(m.y + m.height).toBeLessThanOrEqual(box.y + box.height)
@@ -60,7 +60,7 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
   await member.reload()
   const lateRow = member.getByTestId('today-row').filter({ hasText: 'Late issue' })
   await expect(lateRow).toContainText('Overdue')
-  const firstGroup = member.locator('.today-group-heading').filter({ hasText: 'First project' })
+  const firstGroup = member.getByTestId('today-group-heading').filter({ hasText: 'First project' })
   await expect(firstGroup).toContainText('1 overdue')
   await expect(member.getByText('Other workspace issue')).toHaveCount(0)
   const count = member.getByTestId('today-count')
@@ -146,7 +146,7 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
   await member.unroute(todayURL, failToday)
   await member.unroute(projectsURL, failToday)
   await member.reload()
-  await expect(member.locator('.today-eyebrow')).toContainText(date)
+  await expect(member.getByTestId('today-eyebrow')).toContainText(date)
   const nextDate = (day: string) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10) }
   let serverDate = nextDate(date)
   await member.route(`**/api/v1/o/${orgId}/today?*`, async (route) => {
@@ -155,17 +155,17 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
   })
   // Returning to the window asks the server for its date, not the browser's.
   await member.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(member.locator('.today-eyebrow')).toContainText(serverDate)
+  await expect(member.getByTestId('today-eyebrow')).toContainText(serverDate)
   await expect(pending).toContainText(`Overdue · ${date}`)
   await expect(pending.getByRole('button', { name: 'Retry' })).toBeVisible()
   // The bounded poll also refreshes while the screen remains open.
   serverDate = nextDate(serverDate)
   await member.evaluate(() => (window as unknown as { runTodayPoll: () => void }).runTodayPoll())
-  await expect(member.locator('.today-eyebrow')).toContainText(serverDate)
+  await expect(member.getByTestId('today-eyebrow')).toContainText(serverDate)
   await expect(pending.getByRole('button', { name: 'Discard' })).toBeVisible()
   await activate(pending.getByRole('button', { name: 'Retry' }))
   await expect(pending.getByRole('link', { name: 'Queue recovery' })).toBeVisible({ timeout: 15_000 })
-  const key = await pending.locator('.today-key').textContent()
+  const key = await pending.getByTestId('today-key').textContent()
   expect(key).toMatch(/^ONE-\d+$/)
   const saved = await (await member.request.get(`${base}/api/v1/o/${orgId}/issue/${key}`)).json()
   expect(saved.issue.assigneeId).toBe(userId)

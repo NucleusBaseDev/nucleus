@@ -1,0 +1,38 @@
+/* In the item's bar: a divider, "⌘S Save version", then History. */
+.versionControls {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--space-6);
+  margin-left: var(--space-10);
+}
+
+.divider {
+  background: var(--hairline);
+  height: 14px;
+  width: 1px;
+}
+
+/* Phone: the controls keep to one line. */
+@media (width < 600px) {
+  .versionControls {
+    margin-left: 0;
+  }
+
+  .divider {
+    display: none;
+  }
+}
+
+/* The frame's top bar measures itself (ui/AppFrame.module.css). */
+@container (width < 760px) {
+  [data-top-bar] .versionControls {
+    column-gap: var(--spacing-1);
+    margin-left: 0;
+  }
+}
+
+@container (width < 700px) {
+  [data-top-bar] .divider {
+    display: none;
+  }
+}

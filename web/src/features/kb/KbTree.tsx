@@ -24,6 +24,7 @@ import { useTreeDrag } from './tree/useTreeDrag'
 import { useTreeKeys } from './tree/useTreeKeys'
 import { storedOf, visibleRows } from './tree/visibleRows'
 import { toggle, updateTreeUi, useTreeUi } from './treeUi'
+import styles from './KbTree.module.css'
 
 /**
  * The KB tree (EXPERIENCE KB tree, DESIGN components.kb-tree): folders
@@ -69,7 +70,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
 
   return (
     <>
-      <div className="tree" role="tree" aria-label="Knowledge" ref={tree} onKeyDown={onKeyDown} data-dragging={dragging ? 'true' : undefined}>
+      <div className={styles.tree} role="tree" aria-label="Knowledge" ref={tree} onKeyDown={onKeyDown} data-dragging={dragging ? 'true' : undefined}>
         {rows.map((r) => {
           const error = errors[r.id]
           const errorId = `${id}-error-${r.id}`
@@ -98,7 +99,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
                 open(r)
               }}
             >
-              <div className="tree-line">
+              <div className={styles.treeLine}>
                 <RowLabel
                   row={r}
                   tagId={tagId}
@@ -127,7 +128,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
             </TreeRow>
           )
         })}
-        {drop && <div className="tree-drop-line" data-testid="drop-line" style={{ top: drop.top, left: drop.left }} aria-hidden="true" />}
+        {drop && <div className={styles.dropLine} data-testid="drop-line" style={{ top: drop.top, left: drop.left }} aria-hidden="true" />}
         <TreeDialogs orgId={orgId} model={model} actions={actions} dialogs={dialogs} focusRow={focusRow} clearError={clearError} />
       </div>
       {tip.tip && <NameTip tip={tip.tip} page={rows.find((r) => r.id === tip.tip?.id)?.kind === 'page'} onEnter={tip.onTipEnter} onLeave={tip.onTipLeave} />}

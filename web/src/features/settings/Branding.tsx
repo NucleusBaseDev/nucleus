@@ -5,6 +5,10 @@ import { clearSetting, setSetting, settingsErrorCopy, type SettingsAt } from '..
 import { themeImageError, uploadThemeImage } from '../../data/themeImages'
 import { announce } from '../../ui/announce'
 import { ContextLogo } from '../../ui/ContextLogo'
+import settingRow from './settingRow.module.css'
+import button from '../../ui/button.module.css'
+import field from '../../ui/field.module.css'
+import hint from '../../ui/hint.module.css'
 
 export function Branding({ at, name, logo, canEdit }: { at: SettingsAt; name: string; logo: unknown; canEdit: boolean }) {
   const qc = useQueryClient()
@@ -33,26 +37,26 @@ export function Branding({ at, name, logo, canEdit }: { at: SettingsAt; name: st
   }
 
   return (
-    <li className="setting-row" aria-busy={busy}>
+    <li className={settingRow.settingRow} aria-busy={busy}>
       {!at.projectId && canEdit && (
         <form onSubmit={(e) => { e.preventDefault(); void save(rename, `${label} saved`) }}>
-          <label className="setting-name">
+          <label className={settingRow.settingName}>
             {label}
-            <input className="field-input" value={draft} disabled={busy} onChange={(e) => setDraft(e.target.value)} />
+            <input className={field.fieldInput} value={draft} disabled={busy} onChange={(e) => setDraft(e.target.value)} />
           </label>
-          <div className="setting-actions">
-            <button className="btn-primary" disabled={busy || !draft.trim() || draft.trim() === name}>Save name</button>
+          <div className={settingRow.settingActions}>
+            <button className={button.primaryButton} disabled={busy || !draft.trim() || draft.trim() === name}>Save name</button>
           </div>
         </form>
       )}
-      <div className="setting-actions">
+      <div className={settingRow.settingActions}>
         <ContextLogo name={name} logo={logo} />
         {canEdit ? (
           <>
-            <label className="setting-name">
+            <label className={settingRow.settingName}>
               Logo
               <input
-                className="field-input"
+                className={field.fieldInput}
                 type="file"
                 accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
                 disabled={busy}
@@ -66,12 +70,12 @@ export function Branding({ at, name, logo, canEdit }: { at: SettingsAt; name: st
                 }}
               />
             </label>
-            {!!logo && <button className="btn-ghost" disabled={busy} onClick={() => void save(() => clearSetting(qc, at, 'logo'), 'Logo removed')}>Remove logo</button>}
+            {!!logo && <button className={button.ghostButton} disabled={busy} onClick={() => void save(() => clearSetting(qc, at, 'logo'), 'Logo removed')}>Remove logo</button>}
           </>
-        ) : <span className="setting-name">{name}</span>}
+        ) : <span className={settingRow.settingName}>{name}</span>}
       </div>
-      {busy && <p role="status" className="setting-help">Saving…</p>}
-      {error && <p role="alert" className="field-error">{error}</p>}
+      {busy && <p role="status" className={hint.helpText}>Saving…</p>}
+      {error && <p role="alert" className={field.fieldError}>{error}</p>}
     </li>
   )
 }

@@ -10,7 +10,7 @@ const doc = (...content: Node[]): Doc => ({ schemaVersion: 1, content })
 const isPhone = (name: string) => name === 'phone-touch'
 
 async function visibleHandles(page: Page) {
-  return page.locator('.block-handle').evaluateAll((els) => els.filter((e) => getComputedStyle(e).visibility === 'visible').length)
+  return page.getByTestId('block-handle').evaluateAll((els) => els.filter((e) => getComputedStyle(e).visibility === 'visible').length)
 }
 
 test.describe('editor', () => {
@@ -20,11 +20,11 @@ test.describe('editor', () => {
     await expect(editor.locator('pre')).toContainText('export function greet')
     await expect(editor.locator('[data-callout]')).toHaveCount(2)
     await expect(editor.locator('ul[data-type="taskList"]')).toBeVisible()
-    await expect(editor.locator('.nb-video')).toBeVisible()
-    await expect(editor.locator('.nb-attachment')).toBeVisible()
+    await expect(editor.getByTestId('video-block')).toBeVisible()
+    await expect(editor.getByTestId('attachment-block')).toBeVisible()
     await expect(editor.getByRole('button', { name: 'Download' })).toBeDisabled()
     await expect(editor.getByText('This file is gone or you don’t have access to it.')).toBeVisible()
-    await expect(editor.locator('.nb-image')).toBeVisible()
+    await expect(editor.getByTestId('image-block')).toBeVisible()
     // Its references name ids that exist nowhere: the chips show the target as missing (story 8).
     await expect(editor.getByText('Missing issue')).toBeVisible()
     await expect(editor.getByText('Missing page').first()).toBeVisible()
@@ -47,7 +47,7 @@ test.describe('editor', () => {
     const editor = await openEditor(page)
     await focusEnd(page)
     await slash(page, 'html')
-    const block = editor.locator('.nb-html')
+    const block = editor.getByTestId('html-block')
     await block.locator('pre').click()
     await page.keyboard.insertText(source)
     const saved = await savedDoc(page, (d) => d.content.some((n) => n.type === 'htmlBlock' && textOf(n) === source))
@@ -69,7 +69,7 @@ test.describe('editor', () => {
     await expect(page.locator('body')).not.toHaveAttribute('data-compromised', 'yes')
     cookie = 'not observed'
     await page.reload()
-    const readBlock = page.getByTestId('editor').locator('.nb-html')
+    const readBlock = page.getByTestId('editor').getByTestId('html-block')
     await expect(readBlock.locator('pre')).toBeHidden()
     await expect(readBlock.locator('pre')).toHaveAttribute('aria-hidden', 'true')
     await expect(readBlock.getByRole('button', { name: /preview/i })).toHaveCount(0)
@@ -112,7 +112,7 @@ test.describe('editor', () => {
 
   test('HTML read preview replaces an edit preview when their keys collide', async ({ page }) => {
     const editor = await openEditor(page, doc({ type: 'htmlBlock', content: [{ type: 'text', text: 'Old preview' }] }))
-    const block = editor.locator('.nb-html')
+    const block = editor.getByTestId('html-block')
     await block.getByRole('button', { name: 'Run preview' }).click()
     const frame = page.frameLocator('iframe[title="HTML preview"]')
     await expect(frame.locator('body')).toHaveText('Old preview')
@@ -248,7 +248,7 @@ test.describe('editor', () => {
 
   test('empty HTML is compact and a failed shell can be retried', async ({ page }) => {
     const editor = await openEditor(page, doc({ type: 'htmlBlock' }))
-    const block = editor.locator('.nb-html')
+    const block = editor.getByTestId('html-block')
     await page.getByTestId('edit-toggle').click()
     await expect(block.getByText('Empty HTML block')).toBeVisible()
     await expect(page.locator('iframe[title="HTML preview"]')).toHaveCount(0)
@@ -275,7 +275,7 @@ test.describe('editor', () => {
     const editor = await openEditor(page)
     await focusEnd(page)
     await slash(page, 'html')
-    const source = editor.locator('.nb-html pre')
+    const source = editor.getByTestId('html-block').locator('pre')
     await source.click()
     await page.keyboard.type('<div>')
     await page.keyboard.press('Enter')
@@ -294,7 +294,8 @@ test.describe('editor', () => {
     await page.setViewportSize({ width: 320, height: 700 })
     const language = 'custom-language-with-a-very-long-identifier-for-display'
     const editor = await openEditor(page, doc({ ...code('some code'), attrs: { language } }))
-    const trigger = editor.locator('button.nb-code-lang')
+    // The open menu hides the page behind it from the role tree.
+    const trigger = editor.getByRole('button', { name: /^Code language: /, includeHidden: true })
     await expect(trigger).toHaveAccessibleName(`Code language: ${language}`)
     for (const theme of ['light', 'dark']) {
       await page.evaluate((value) => { document.documentElement.dataset.theme = value }, theme)
@@ -304,7 +305,7 @@ test.describe('editor', () => {
       await expect(list).toBeVisible()
       const unknown = list.getByRole('menuitemradio', { name: language })
       await expect(unknown).toHaveAttribute('aria-checked', 'true')
-      const label = unknown.locator('.nb-language-option-text')
+      const label = unknown.getByTestId('language-option-text')
       expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientHeight > parseFloat(getComputedStyle(el).lineHeight))).toBe(true)
       const [triggerBox, listBox] = await Promise.all([trigger.boundingBox(), list.boundingBox()])
       expect(Math.abs(triggerBox!.width - listBox!.width)).toBeLessThanOrEqual(1)
@@ -337,7 +338,7 @@ test.describe('editor', () => {
   test('attachment explanation fits a narrow viewport', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 })
     const editor = await openEditor(page, SAMPLE_DOC)
-    const card = editor.locator('.nb-attachment-card')
+    const card = editor.getByTestId('attachment-card')
     const reason = card.getByText('This file is gone or you don’t have access to it.')
     await expect(reason).toBeVisible()
     await expect(card.getByRole('button', { name: 'Download' })).toBeDisabled()
@@ -373,7 +374,7 @@ test.describe('editor', () => {
     const chip: Node = { type: 'paragraph', content: [{ type: 'text', text: 'see ' }, { type: 'pageLink', attrs: { pageId: '019a0000-0000-7000-8000-0000000000a1', text: 'Architecture' } }] }
     const editor = await openEditor(page, doc(chip, { type: 'horizontalRule' }, { type: 'image', attrs: { src: 'nucleus://file/019a0000-0000-7000-8000-0000000000f1', alt: 'A diagram' } }, para('end')))
     const clear = 'rgba(0, 0, 0, 0)'
-    const image = editor.locator('.nb-image')
+    const image = editor.getByTestId('image-block')
     await image.locator('figure').click()
     await expect(image).toHaveAttribute('data-active', 'true')
     expect(await image.evaluate((el) => getComputedStyle(el, '::after').content)).toBe('none')
@@ -389,7 +390,7 @@ test.describe('editor', () => {
     await editor.locator('p').first().click({ position: { x: 2, y: 5 } })
     await page.keyboard.press('Home')
     for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight')
-    const selected = editor.locator('.nb-chip[data-active] .nb-chip-inner')
+    const selected = editor.locator('[data-testid="page-chip"][data-active]').getByRole('link')
     await expect(selected).toHaveCount(1)
     expect(await selected.evaluate((el) => getComputedStyle(el, '::before').content)).toBe('none')
 
@@ -549,7 +550,7 @@ test.describe('editor', () => {
     expect(style).toEqual({ outline: 'none', marker: 'none', shadow: 'none' })
     // The custom caret is shown and the native one hidden.
     await expect(page.getByTestId('caret')).toBeVisible()
-    await expect(editor).toHaveClass(/has-custom-caret/)
+    await expect(editor).toHaveAttribute('data-custom-caret')
   })
 
   test('text blocks never show a handle; a code block does on hover and focus', async ({ page }, info) => {
@@ -557,16 +558,16 @@ test.describe('editor', () => {
     if (!isPhone(info.project.name)) {
       await editor.locator('p').first().hover()
       await expect.poll(() => visibleHandles(page)).toBe(0)
-      await editor.locator('.nb-code').hover()
-      await expect(editor.locator('.nb-code .block-handle')).toBeVisible()
+      await editor.getByTestId('code-block').hover()
+      await expect(editor.getByTestId('code-block').getByTestId('block-handle')).toBeVisible()
       await editor.locator('p').first().hover()
       await expect.poll(() => visibleHandles(page)).toBe(0)
     }
-    expect(await editor.locator('p .block-handle, h1 .block-handle').count()).toBe(0)
+    expect(await editor.locator('p [data-testid="block-handle"], h1 [data-testid="block-handle"]').count()).toBe(0)
     await editor.locator('pre').click()
     await page.mouse.move(0, 0)
-    await expect(editor.locator('.nb-code .block-handle')).toBeVisible()
-    await expect(editor.locator('.nb-code .block-handle-grip')).toHaveAttribute('draggable', 'true')
+    await expect(editor.getByTestId('code-block').getByTestId('block-handle')).toBeVisible()
+    await expect(editor.getByTestId('code-block').locator('[data-drag-handle]')).toHaveAttribute('draggable', 'true')
   })
 
   test('the block handle menu moves and deletes the block', async ({ page }) => {
@@ -776,10 +777,10 @@ test.describe('editor', () => {
       dt.setData('text/plain', 'https://youtu.be/dQw4w9WgXcQ')
       el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
     })
-    await expect(editor.locator('.nb-video')).toBeVisible()
+    await expect(editor.getByTestId('video-block')).toBeVisible()
     await page.route('https://www.youtube-nocookie.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '' }))
     await activate(page.getByRole('button', { name: 'Play YouTube video' }))
-    await expect(editor.locator('.nb-video iframe')).toHaveAttribute('src', /embed\/dQw4w9WgXcQ\?autoplay=1$/)
+    await expect(editor.getByTestId('video-block').locator('iframe')).toHaveAttribute('src', /embed\/dQw4w9WgXcQ\?autoplay=1$/)
   })
 
   test('Alt+↑/↓ with the caret in a table cell move the whole table', async ({ page }) => {
@@ -815,7 +816,7 @@ test.describe('editor', () => {
       page,
       doc(para('one'), { ...code('let a = 1'), attrs: { id: codeId, language: '' } }, para('two'), para('three')),
     )
-    await editor.locator('.nb-code').hover()
+    await editor.getByTestId('code-block').hover()
     const grip = page.getByRole('button', { name: 'Code block actions' })
     // Dropped at the start of "three": the code block lands between "two" and "three".
     await grip.dragTo(editor.locator('p', { hasText: 'three' }), { targetPosition: { x: 2, y: 4 } })
@@ -846,7 +847,7 @@ test.describe('editor', () => {
     await editor.locator('li p').click()
     await paste(url)
     await expect(editor.locator('li a')).toHaveAttribute('href', url)
-    await expect(editor.locator('.nb-video')).toHaveCount(0)
+    await expect(editor.getByTestId('video-block')).toHaveCount(0)
     const saved = await savedDoc(page, (d) => JSON.stringify(d.content[1]).includes('youtu.be'))
     expect(saved.content[1].content![0].content![0].type).toBe('paragraph')
   })

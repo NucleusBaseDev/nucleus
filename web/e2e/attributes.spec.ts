@@ -62,7 +62,7 @@ test('assign, label and date issues from the sidebar and the list', async ({ pag
   await page.goto(`${base}/o/${orgId}/issue/${shed.key}`)
   await expect(page.getByTestId('issue-title')).toBeFocused()
   if (!isPhone(page)) {
-    await expect(page.getByRole('complementary', { name: 'Attributes' }).locator('.attr-label')).toHaveText(['Assignee', 'Status', 'Type', 'Priority', 'Labels', 'Due date', 'Parent'])
+    await expect(page.getByRole('complementary', { name: 'Attributes' }).getByTestId('attr-label')).toHaveText(['Assignee', 'Status', 'Type', 'Priority', 'Labels', 'Due date', 'Parent'])
   }
   const assignee = page.getByTestId('issue-assignee')
   await expect(assignee).toHaveAccessibleName('Assignee: Unassigned, change assignee')
@@ -71,9 +71,9 @@ test('assign, label and date issues from the sidebar and the list', async ({ pag
   // A: the people picker, filtered by typing; root is never offered.
   await page.keyboard.press('a')
   const people = page.getByTestId('assignee-picker')
-  await expect(people.locator('.filter-picker-name')).toHaveText(['Unassigned', 'ana', 'reader'])
+  await expect(people.getByTestId('option-name')).toHaveText(['Unassigned', 'ana', 'reader'])
   await people.getByRole('combobox').fill('AN')
-  await expect(people.locator('.filter-picker-name')).toHaveText(['ana'])
+  await expect(people.getByTestId('option-name')).toHaveText(['ana'])
   await page.keyboard.press('Enter')
   await expect(people).toBeHidden()
   await expect(assignee).toHaveAccessibleName('Assignee: ana, change assignee')
@@ -104,7 +104,7 @@ test('assign, label and date issues from the sidebar and the list', async ({ pag
   if (!isPhone(page)) {
     await enterEdit(page)
     await page.keyboard.type('ald')
-    await expect(page.locator('.filter-picker, .due-picker')).toHaveCount(0)
+    await expect(page.locator('[data-filter-picker], [data-testid="due-picker"]')).toHaveCount(0)
     await page.keyboard.press('Escape')
   }
 
@@ -131,15 +131,15 @@ test('assign, label and date issues from the sidebar and the list', async ({ pag
   // ---- the list ---------------------------------------------------------------
   await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
   const shedRow = rowOf(page, 'Paint the shed')
-  if (!isPhone(page)) await expect(shedRow.locator('.label-chip')).toHaveText(['Bug', 'UI'])
+  if (!isPhone(page)) await expect(shedRow.getByTestId('label-chip')).toHaveText(['Bug', 'UI'])
   const lateRow = rowOf(page, 'Overdue fence')
   await expect(lateRow).toHaveAttribute('data-overdue', '')
-  await expect(lateRow.locator('.due-text')).toHaveText(/^3 days ago/)
+  await expect(lateRow.getByTestId('due-text')).toHaveText(/^3 days ago/)
   await expect(lateRow.getByRole('link')).toHaveAccessibleName(/overdue/)
   await expect(shedRow).not.toHaveAttribute('data-overdue', '')
 
   // P, A and L on a focused row open that row's pickers; focus comes back to the row.
-  const link = shedRow.locator('a.issue-row-main')
+  const link = shedRow.locator('a[data-issue-opener]')
   await link.focus()
   await page.keyboard.press('p')
   await page.getByTestId('priority-picker').getByRole('combobox').fill('high')
@@ -154,11 +154,11 @@ test('assign, label and date issues from the sidebar and the list', async ({ pag
   await activate(page.getByTestId('labels-picker').getByRole('option', { name: 'UI' }))
   await page.keyboard.press('Escape')
   await expect(link).toBeFocused()
-  if (!isPhone(page)) await expect(shedRow.locator('.label-chip')).toHaveText(['Bug'])
+  if (!isPhone(page)) await expect(shedRow.getByTestId('label-chip')).toHaveText(['Bug'])
   // Not while typing in the quick-add field.
   await page.getByTestId('quick-add').focus()
   await page.keyboard.type('alp')
-  await expect(page.locator('.filter-picker')).toHaveCount(0)
+  await expect(page.locator('[data-filter-picker]')).toHaveCount(0)
 
   // Done issues are never overdue.
   const done = project.statuses.find((s) => s.name === 'Done')!
@@ -176,5 +176,5 @@ test('assign, label and date issues from the sidebar and the list', async ({ pag
   await expect(reader.getByTestId('issue-due-readonly')).toBeVisible()
   await expect(reader.getByTestId('issue-assignee')).toHaveCount(0)
   await reader.keyboard.press('a')
-  await expect(reader.locator('.filter-picker')).toHaveCount(0)
+  await expect(reader.locator('[data-filter-picker]')).toHaveCount(0)
 })

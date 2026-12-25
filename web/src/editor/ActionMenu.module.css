@@ -1,0 +1,61 @@
+/* Menus: block handle, table rows and columns (DESIGN menu elevation). */
+.actionMenu {
+  display: inline-block;
+  position: relative;
+}
+
+.actionList {
+  background: var(--menu);
+  border-radius: var(--rounded-menu);
+  box-shadow: var(--shadow-menu);
+  display: flex;
+  flex-direction: column;
+  left: 0;
+  min-width: 190px;
+  padding: var(--space-6);
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: 30;
+}
+
+.actionList[data-align='end'] {
+  left: auto;
+  right: 0;
+}
+
+.actionItem {
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--type-ui-size);
+  font-weight: 550;
+  min-height: 36px;
+  padding: 0 var(--space-10);
+  text-align: left;
+}
+
+.actionItem:hover,
+.actionItem:focus-visible {
+  background: var(--wash-active);
+  color: var(--active-ink);
+}
+
+.actionItem[aria-disabled='true'] {
+  color: var(--faint);
+  cursor: default;
+}
+
+@media (width < 600px) {
+  .actionItem {
+    min-height: 44px;
+  }
+}
+
+@media (forced-colors: active) {
+  .actionList {
+    border: 1px solid CanvasText;
+  }
+}

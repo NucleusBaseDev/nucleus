@@ -6,6 +6,8 @@ import { Extension } from '@tiptap/core'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import srOnly from '../ui/srOnly.module.css'
+import './diffMarks.css'
 
 /**
  * One change in the merged tree. `path` is the child indices from the root to a
@@ -41,7 +43,8 @@ const spoken = (at: number, words: string) =>
     at,
     () => {
       const span = document.createElement('span')
-      span.className = 'sr-only'
+      span.className = srOnly.srOnly
+      span.dataset.spoken = ''
       span.textContent = ` (${words}) `
       return span
     },
@@ -60,13 +63,13 @@ function decorate(doc: PMNode, marks: DiffMark[]): DecorationSet {
     const { node, pos } = found
     const around = (attrs: Record<string, string>) => out.push(Decoration.node(pos, pos + node.nodeSize, attrs))
     if (mark.kind === 'changed') {
-      around({ class: 'diff-block-edited', 'data-diff-note': mark.note })
+      around({ class: 'diff-block-edited', 'data-diff-block': 'edited', 'data-diff-note': mark.note })
     } else if (mark.from === undefined) {
       // A whole block: its box is marked, and all of its text as inserted or deleted.
       const kind = mark.kind as 'added' | 'removed'
       // A block with no text to strike or underline says what happened in words (a row cannot hold them).
       const silent = !node.textContent && node.type.name !== 'tableRow'
-      around({ class: `diff-block diff-block-${kind}`, ...(silent ? { 'data-diff-note': WORDS[kind] } : {}) })
+      around({ class: `diff-block-${kind}`, 'data-diff-block': kind, ...(silent ? { 'data-diff-note': WORDS[kind] } : {}) })
       if (node.isTextblock && node.content.size) text(pos + 1, pos + 1 + node.content.size, kind)
       node.descendants((child, at) => {
         if (child.isTextblock && child.content.size) text(pos + 1 + at + 1, pos + 1 + at + 1 + child.content.size, kind)
@@ -75,10 +78,10 @@ function decorate(doc: PMNode, marks: DiffMark[]): DecorationSet {
       const [from, to] = [pos + 1 + mark.from, pos + 1 + mark.to!]
       if (!edited.has(pos)) {
         edited.add(pos)
-        around({ class: 'diff-block-edited' })
+        around({ class: 'diff-block-edited', 'data-diff-block': 'edited' })
       }
       if (mark.kind === 'formatted') {
-        out.push(Decoration.inline(from, to, { class: 'diff-formatted', 'data-diff-note': mark.note, tabindex: '0' }))
+        out.push(Decoration.inline(from, to, { class: 'diff-formatted', 'data-diff-formatted': '', 'data-diff-note': mark.note, 'data-focus-ring': 'self', tabindex: '0' }))
         out.push(spoken(to, mark.note))
       } else text(from, to, mark.kind)
     }
@@ -114,7 +117,7 @@ export const versionDiff = (marks: DiffMark[]) =>
               // Esc closes a formatting change's tooltip, and goes no further.
               keydown: (_, event) => {
                 const on = event.target
-                if (event.key !== 'Escape' || !(on instanceof HTMLElement) || !on.classList.contains('diff-formatted')) return false
+                if (event.key !== 'Escape' || !(on instanceof HTMLElement) || !on.hasAttribute('data-diff-formatted')) return false
                 event.preventDefault()
                 on.blur()
                 return true

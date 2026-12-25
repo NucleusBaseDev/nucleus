@@ -14,7 +14,7 @@ test('cold page load centers the branded loader in the content box', async ({ pa
   try {
     await page.goto(`/o/${org.orgId}/page/${id}`)
     const loader = page.getByTestId('branded-loader')
-    const box = page.locator('.content-box')
+    const box = page.locator('#content')
     await expect(box).toBeVisible()
     await expect(loader).toBeVisible()
     const center = await box.boundingBox()
@@ -133,7 +133,7 @@ test('hidden panels stay hidden across items, J and K, and reloads', async ({ pa
   const show = page.getByRole('button', { name: 'Show side panel' })
   await page.getByRole('button', { name: 'Hide side panel' }).click()
   if (isPhone(page)) await expect(page.getByTestId('issue-status')).toHaveCount(0)
-  else await expect(page.locator('.issue-side-wrap')).toHaveAttribute('inert', '')
+  else await expect(page.getByTestId('issue-side')).toHaveAttribute('inert', '')
 
   const before = await page.getByTestId('issue-title').textContent()
   await page.getByRole('button', { name: 'Next issue' }).click()
@@ -158,10 +158,10 @@ test('hidden panels stay hidden across items, J and K, and reloads', async ({ pa
   await page.reload()
   await expect(show).toBeVisible()
   if (isPhone(page)) await expect(page.getByTestId('issue-status')).toHaveCount(0)
-  else await expect(page.locator('.issue-side-wrap')).toHaveAttribute('inert', '')
+  else await expect(page.getByTestId('issue-side')).toHaveAttribute('inert', '')
   await page.goto(`/o/${org.orgId}/page/${pid}`)
   await expect(show).toBeVisible()
-  await expect(page.locator('.page-side-wrap')).toHaveAttribute('inert', '')
+  await expect(page.getByTestId('page-side')).toHaveAttribute('inert', '')
   if (!isPhone(page)) await expect(page.getByRole('button', { name: 'Show navigation' })).toBeVisible()
 
   // Asking for History opens the pane, and that is remembered too.
@@ -195,11 +195,11 @@ test('short content does not scroll and project branding preserves the navigatio
   })
   await page.goto(`/o/${org.orgId}/p/${project.keyPrefix}`)
   await expect(page.getByTestId('issue-list')).toBeVisible()
-  const toggle = page.locator('.frame-rail-toggle')
+  const toggle = page.getByTestId('navigation-panel-toggle')
   const [t, m] = [(await toggle.boundingBox())!, (await main.boundingBox())!]
   const gutter = await main.evaluate((el) => ((el as HTMLElement).offsetWidth - el.clientWidth) / 2)
   expect([Math.round(t.x - m.x), Math.round(t.y - m.y)]).toEqual([Math.round(12 + gutter), 12])
-  const header = page.locator('.top-bar')
+  const header = page.getByTestId('top-bar')
   const logo = header.getByRole('img', { name: 'Corner only', exact: true })
   await expect(logo).toBeVisible()
   const logoBox = (await logo.boundingBox())!
@@ -244,7 +244,7 @@ test('wide tables scroll inside the editor and long titles wrap', async ({ page 
     content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Readable prose' }] }, { type: 'table', content: [{ type: 'tableRow', content: cells }] }],
   } })
   await page.goto(`/o/${org.orgId}/page/${id}`)
-  const scroll = page.locator('.nb-table-scroll')
+  const scroll = page.getByTestId('table-scroll')
   await expect(scroll).toBeVisible()
   expect(await scroll.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -267,10 +267,10 @@ test('folder full name is available on focus and hover', async ({ page }) => {
   const rail = await openRail(page)
   const folder = rail.getByRole('treeitem', { name, exact: true })
   await expect(folder).not.toHaveAttribute('title')
-  await expect(folder.locator('.tree-name')).not.toHaveAttribute('title')
+  await expect(folder.locator('[data-tree-name]')).not.toHaveAttribute('title')
   if (!isPhone(page)) {
     // Projects and Knowledge scroll together (FEN-176): shrink their scroller so the folder is scrolled to.
-    await rail.locator('.rail-scroll').evaluate((el) => { (el as HTMLElement).style.height = '35px'; (el as HTMLElement).style.flex = 'none' })
+    await rail.getByTestId('rail-scroll').evaluate((el) => { (el as HTMLElement).style.height = '35px'; (el as HTMLElement).style.flex = 'none' })
     await folder.scrollIntoViewIfNeeded()
     // The tooltip hides on scroll: let that scroll's event pass before focusing.
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
@@ -281,7 +281,7 @@ test('folder full name is available on focus and hover', async ({ page }) => {
     await folder.hover()
     const tooltip = page.getByRole('tooltip')
     await expect(tooltip).toHaveText(name)
-    expect(await tooltip.evaluate((el) => !!el.closest('.rail-scroll'))).toBe(false)
+    expect(await tooltip.evaluate((el) => !!el.closest('[data-testid="rail-scroll"]'))).toBe(false)
     const box = await tooltip.boundingBox()
     expect(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= page.viewportSize()!.width && box.y + box.height <= page.viewportSize()!.height).toBe(true)
     // Leaving either trigger alone must not close the tooltip.
@@ -341,7 +341,7 @@ test('clipped page names are revealed on hover and focus', async ({ page }) => {
   const short = rail.getByRole('treeitem', { name: shortName, exact: true })
   await long.scrollIntoViewIfNeeded()
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
-  expect(await long.locator('.tree-name').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  expect(await long.locator('[data-tree-name]').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
   await long.hover()
   await expect(page.getByRole('tooltip')).toHaveText(longName)
   await page.getByRole('tooltip').hover()
@@ -353,8 +353,8 @@ test('clipped page names are revealed on hover and focus', async ({ page }) => {
   await expect(page.getByRole('tooltip')).toHaveText(longName)
   await short.focus()
   await expect(page.getByRole('tooltip')).toHaveCount(0)
-  expect(await short.locator('.tree-name').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
-  await expect(short.locator('.tree-name')).not.toHaveAttribute('title')
+  expect(await short.locator('[data-tree-name]').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await expect(short.locator('[data-tree-name]')).not.toHaveAttribute('title')
   await long.focus()
   await expect(page.getByRole('tooltip')).toHaveText(longName)
   await long.hover()
@@ -375,7 +375,7 @@ test('clipped page names are revealed on hover and focus', async ({ page }) => {
   await expect(page.getByRole('menu')).toHaveCount(0)
   await expect(page.getByTestId('editor')).toHaveAttribute('data-mode', 'edit')
   await long.hover()
-  await expect(page.locator('.tree-page-tooltip')).toHaveText(longName)
+  await expect(page.locator('[data-tree-tooltip="page"]')).toHaveText(longName)
   const editor = page.getByTestId('editor')
   await editor.focus()
   await page.keyboard.type('/')
@@ -384,7 +384,7 @@ test('clipped page names are revealed on hover and focus', async ({ page }) => {
   await expect(page.getByRole('listbox', { name: 'Insert block' })).toHaveCount(0)
   await expect(editor).toHaveAttribute('data-mode', 'edit')
   await editor.evaluate((el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: true })))
-  await expect(page.locator('.tree-page-tooltip')).toBeVisible()
+  await expect(page.locator('[data-tree-tooltip="page"]')).toBeVisible()
 })
 
 test('page tooltips do not follow folder focus or removed rows', async ({ page }) => {
@@ -403,15 +403,15 @@ test('page tooltips do not follow folder focus or removed rows', async ({ page }
   await expect(folder).toBeFocused()
   await expect(nested).toBeInViewport()
   await nested.hover()
-  await expect(page.locator('.tree-page-tooltip')).toHaveText(pageName)
+  await expect(page.locator('[data-tree-tooltip="page"]')).toHaveText(pageName)
   await page.getByTestId('page-title').hover()
-  await expect(page.locator('.tree-page-tooltip')).toHaveCount(0)
+  await expect(page.locator('[data-tree-tooltip="page"]')).toHaveCount(0)
   await nested.hover()
-  await expect(page.locator('.tree-page-tooltip')).toHaveText(pageName)
-  await page.locator('.tree-page-tooltip').hover()
+  await expect(page.locator('[data-tree-tooltip="page"]')).toHaveText(pageName)
+  await page.locator('[data-tree-tooltip="page"]').hover()
   await page.keyboard.press('ArrowLeft')
   await expect(nested).toHaveCount(0)
-  await expect(page.locator('.tree-page-tooltip')).toHaveCount(0)
+  await expect(page.locator('[data-tree-tooltip="page"]')).toHaveCount(0)
 })
 
 
@@ -420,8 +420,8 @@ test('pane transitions reverse and respect reduced motion', async ({ page }) => 
   const org = await firstOrg(page.request)
   const id = await createPage(page.request, org)
   await page.goto(`/o/${org.orgId}/page/${id}`)
-  const rail = page.locator('.frame > .rail')
-  const side = page.locator('.page-side-wrap')
+  const rail = page.locator('nav[data-rail]')
+  const side = page.getByTestId('page-side')
   await expect(page.getByRole('button', { name: 'Hide navigation' })).toBeVisible()
   await page.keyboard.press('[')
   await expect(rail).toHaveAttribute('inert', '')
@@ -470,7 +470,7 @@ test('pane geometry animates and reverses on pages and issues', async ({ page, b
     for (const a of document.getAnimations()) a.playbackRate = r
   }, rate)
   await page.goto(`/o/${org.orgId}/page/${pageId}`)
-  const rail = page.locator('.frame > .rail')
+  const rail = page.locator('nav[data-rail]')
   const size = (selector: string, axis: 'width' | 'height') => page.locator(selector).evaluate((el, dimension) => el.getBoundingClientRect()[dimension], axis)
   // Headless WebKit on Linux paints no frame part-way through a transition,
   // so there the test checks that one runs on the pane (or its grid) instead
@@ -499,26 +499,26 @@ test('pane geometry animates and reverses on pages and issues', async ({ page, b
   const reverses = (selector: string, axis: 'width' | 'height', middle: number) =>
     expect.poll(() => size(selector, axis)).toBeGreaterThan(middle)
   await expect(page.getByTestId('editor')).toBeVisible()
-  const openRail = await size('.frame > .rail', 'width')
-  const midRail = await midway('[', '.frame > .rail', 'width', openRail)
+  const openRail = await size('nav[data-rail]', 'width')
+  const midRail = await midway('[', 'nav[data-rail]', 'width', openRail)
   await page.keyboard.press('[')
   await motion(1)
-  await reverses('.frame > .rail', 'width', midRail)
+  await reverses('nav[data-rail]', 'width', midRail)
   await expect(rail).not.toHaveAttribute('inert', '')
-  await expect.poll(() => size('.frame > .rail', 'width')).toBe(openRail)
+  await expect.poll(() => size('nav[data-rail]', 'width')).toBe(openRail)
   await rail.locator('button').first().focus()
   await page.keyboard.press('[')
   await expect(page.getByRole('button', { name: 'Show navigation' })).toBeFocused()
   await page.keyboard.press('[')
-  await expect.poll(() => size('.frame > .rail', 'width')).toBe(openRail)
+  await expect.poll(() => size('nav[data-rail]', 'width')).toBe(openRail)
 
   for (const route of ['page', 'issue']) {
     if (route === 'issue') {
       await page.goto(`/o/${org.orgId}/p/${project.keyPrefix}`)
       await page.getByTestId('issue-row').first().getByRole('link').click()
     }
-    const wrap = route === 'page' ? '.page-side-wrap' : '.issue-side-wrap'
-    const grid = route === 'page' ? '.page-grid' : '.issue-layout'
+    const wrap = route === 'page' ? '[data-testid="page-side"]' : '[data-testid="issue-side"]'
+    const grid = route === 'page' ? '[data-testid="page-grid"]' : '[data-testid="issue-layout"]'
     await expect.poll(() => running(wrap)).toBe(false)
     const open = await size(wrap, 'width')
     await page.locator(wrap).evaluate((el) => { el.setAttribute('tabindex', '-1'); (el as HTMLElement).focus() })

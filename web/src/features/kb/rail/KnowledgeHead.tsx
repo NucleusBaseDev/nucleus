@@ -2,6 +2,10 @@ import { DropdownMenu } from 'radix-ui'
 import { useRef, type RefObject } from 'react'
 import { ChevronDownIcon, ChevronRightIcon, MoreIcon, PlusIcon } from '../../../ui/icons'
 import { SteadyMenuContent } from '../../../ui/SteadyMenu'
+import menu from '../../../ui/menu.module.css'
+import section from '../../../ui/railSection.module.css'
+import more from '../tree/moreButton.module.css'
+import styles from './KnowledgeHead.module.css'
 
 /**
  * The Knowledge header: its collapse button and, for editors (`editable`),
@@ -31,35 +35,35 @@ export function KnowledgeHead({ collapsed, onToggle, editable, moreRef, addRef, 
     }
   }
   return (
-    <div className="kb-head">
-      <button type="button" className="kb-head-toggle" aria-expanded={!collapsed} aria-label={`Knowledge — ${collapsed ? 'expand' : 'collapse'}`} onClick={onToggle}>
+    <div className={section.railHead}>
+      <button type="button" className={section.railToggle} aria-expanded={!collapsed} aria-label={`Knowledge — ${collapsed ? 'expand' : 'collapse'}`} onClick={onToggle}>
         {collapsed ? <ChevronRightIcon size={12} /> : <ChevronDownIcon size={12} />}
         <span>Knowledge</span>
       </button>
       {editable && (
-        <span className="kb-head-actions">
+        <span className={section.railActions}>
           <DropdownMenu.Root>
-            <DropdownMenu.Trigger className="tree-more" aria-label="More actions for Home" ref={moreRef}>
+            <DropdownMenu.Trigger className={`${more.moreButton} ${styles.homeMore}`} aria-label="More actions for Home" ref={moreRef}>
               <MoreIcon size={14} />
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
-              <SteadyMenuContent className="menu" align="end" sideOffset={4} onCloseAutoFocus={onCloseAutoFocus}>
-                <DropdownMenu.Item className="menu-item" onSelect={later(onEditPurpose)}>
+              <SteadyMenuContent className={menu.popup} align="end" sideOffset={4} onCloseAutoFocus={onCloseAutoFocus}>
+                <DropdownMenu.Item className={menu.menuItem} onSelect={later(onEditPurpose)}>
                   Edit purpose…
                 </DropdownMenu.Item>
               </SteadyMenuContent>
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
           <DropdownMenu.Root>
-            <DropdownMenu.Trigger className="kb-add" aria-label="New in Knowledge" ref={addRef}>
+            <DropdownMenu.Trigger className={section.railAdd} aria-label="New in Knowledge" ref={addRef}>
               <PlusIcon size={13} />
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
-              <SteadyMenuContent className="menu" align="end" sideOffset={4} onCloseAutoFocus={onCloseAutoFocus}>
-                <DropdownMenu.Item className="menu-item" onSelect={later(onNewPage)}>
+              <SteadyMenuContent className={menu.popup} align="end" sideOffset={4} onCloseAutoFocus={onCloseAutoFocus}>
+                <DropdownMenu.Item className={menu.menuItem} onSelect={later(onNewPage)}>
                   New page
                 </DropdownMenu.Item>
-                <DropdownMenu.Item className="menu-item" onSelect={later(onNewFolder)}>
+                <DropdownMenu.Item className={menu.menuItem} onSelect={later(onNewFolder)}>
                   New folder
                 </DropdownMenu.Item>
               </SteadyMenuContent>

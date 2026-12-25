@@ -3,6 +3,10 @@ import { useId, useRef, useState, type FormEvent } from 'react'
 import { MAX_PURPOSE, purposeProblem } from '../../data/kb'
 import { announce } from '../../ui/announce'
 import { CloseIcon } from '../../ui/icons'
+import button from '../../ui/button.module.css'
+import dialog from '../../ui/dialog.module.css'
+import field from '../../ui/field.module.css'
+import styles from './PurposeDialog.module.css'
 
 /**
  * "Set purpose…" (FR-35): one short line saying what a folder holds, which
@@ -30,9 +34,9 @@ export function PurposeDialog({ name, purpose, onSave, onClose }: { name: string
   return (
     <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="sheet-scrim" />
+        <Dialog.Overlay className={dialog.scrim} />
         <Dialog.Content
-          className="dialog purpose-dialog"
+          className={dialog.dialogBox}
           aria-describedby={`${id}-help`}
           data-testid="purpose-dialog"
           // Not autoFocus: on the phone the rail sheet still traps focus while this mounts.
@@ -41,20 +45,20 @@ export function PurposeDialog({ name, purpose, onSave, onClose }: { name: string
             input.current?.focus()
           }}
         >
-          <div className="dialog-head">
-            <Dialog.Title className="dialog-title">Purpose of “{name}”</Dialog.Title>
-            <Dialog.Close className="icon-btn" aria-label="Close">
+          <div className={dialog.dialogHead}>
+            <Dialog.Title className={dialog.dialogTitle}>Purpose of “{name}”</Dialog.Title>
+            <Dialog.Close className={button.iconButton} aria-label="Close">
               <CloseIcon size={16} />
             </Dialog.Close>
           </div>
-          <form className="purpose-form" onSubmit={submit} noValidate>
-            <label className="field-label" htmlFor={id}>
+          <form className={styles.purposeForm} onSubmit={submit} noValidate>
+            <label className={field.fieldLabel} htmlFor={id}>
               Purpose
             </label>
             <input
               ref={input}
               id={id}
-              className="field-input"
+              className={field.fieldInput}
               value={value}
               maxLength={MAX_PURPOSE * 2}
               autoComplete="off"
@@ -65,19 +69,19 @@ export function PurposeDialog({ name, purpose, onSave, onClose }: { name: string
                 setError(null)
               }}
             />
-            <p className="field-help" id={`${id}-help`}>
+            <p className={field.fieldHelp} id={`${id}-help`}>
               One line saying what this folder holds, such as “ADRs” or “API spec”. Agents see it too.
             </p>
             {error && (
-              <p className="field-error" id={`${id}-error`}>
+              <p className={field.fieldError} id={`${id}-error`}>
                 {error}
               </p>
             )}
-            <div className="dialog-actions">
-              <Dialog.Close className="btn-ghost" type="button">
+            <div className={dialog.dialogActions}>
+              <Dialog.Close className={button.ghostButton} type="button">
                 Cancel
               </Dialog.Close>
-              <button type="submit" className="btn-primary">
+              <button type="submit" className={button.primaryButton}>
                 Save
               </button>
             </div>

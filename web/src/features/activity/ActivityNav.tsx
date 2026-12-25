@@ -3,7 +3,8 @@ import { requestHeadingFocus } from '../../ui/focus'
 import { ActivityIcon, PanelRightIcon } from '../../ui/icons'
 import { useKbContext } from '../../data/kbContext'
 import { useActivityPanel } from './panelState'
-import './activity.css'
+import navItem from '../../ui/navItem.module.css'
+import styles from './ActivityNav.module.css'
 
 /**
  * The rail's Activity nav item (EXPERIENCE rail order: after Search): the
@@ -17,9 +18,11 @@ export function ActivityNav() {
   const here = path.endsWith(`/w/${ws.id}/activity`)
   const [open, setOpen] = useActivityPanel()
   return (
-    <div className="nav-row nav-row-activity" data-current={here || undefined}>
+    <div className={`${navItem.navRow} ${styles.activityNav}`} data-current={here || undefined}>
       <Link
-        className="nav-item"
+        className={`${navItem.navItem} ${styles.activityLink}`}
+        data-focus-ring="inset"
+        data-nav-item=""
         to="/o/$orgId/w/$wsId/activity"
         params={{ orgId, wsId: ws.id }}
         aria-current={here ? 'page' : undefined}
@@ -35,7 +38,8 @@ export function ActivityNav() {
       {!here && (
         <button
           type="button"
-          className="nav-row-btn"
+          className={styles.panelToggle}
+          data-focus-ring="inset"
           aria-label="Open activity beside this screen"
           aria-pressed={open}
           title="Open activity beside this screen"

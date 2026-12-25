@@ -4,6 +4,8 @@ import type { GroupField, ListGroup } from '../../data/issueView'
 import { focusMovedOn } from '../../ui/focus'
 import { CheckIcon, MoreIcon } from '../../ui/icons'
 import { GroupMark } from './GroupMark'
+import menu from '../../ui/menu.module.css'
+import styles from './CardMenu.module.css'
 
 /** What a card's Move up and Move down do: `up` and `down` are undefined at the ends of the column. */
 export type CardOrder = { manual: boolean; up?: () => void; down?: () => void }
@@ -27,12 +29,12 @@ export function CardMenu({ issueId, issueKey, column, groups, field, order, open
   const trigger = useRef<HTMLButtonElement>(null)
   return (
     <DropdownMenu.Root open={open} onOpenChange={onOpen} modal={false}>
-      <DropdownMenu.Trigger ref={trigger} className="board-card-more" aria-label={`Actions for ${issueKey}`} aria-keyshortcuts="Shift+F10" data-testid="card-menu-button">
+      <DropdownMenu.Trigger ref={trigger} className={styles.more} aria-label={`Actions for ${issueKey}`} aria-keyshortcuts="Shift+F10" data-testid="card-menu-button">
         <MoreIcon size={15} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
-          className="menu card-menu"
+          className={`${menu.popup} ${styles.cardMenu}`}
           align="end"
           sideOffset={4}
           collisionPadding={8}
@@ -42,7 +44,7 @@ export function CardMenu({ issueId, issueKey, column, groups, field, order, open
             e.preventDefault()
             if (focusMovedOn(e, trigger.current)) return
             // Grouped by label, the issue has a card in several columns: stay in this one while it is here.
-            const card = `[data-issue-id="${issueId}"] .board-card-main`
+            const card = `[data-issue-id="${issueId}"] [data-issue-opener]`
             const here = document.querySelector<HTMLElement>(`[data-testid="board-column"][data-drop="${CSS.escape(column.value)}"] ${card}`)
             ;(here ?? document.querySelector<HTMLElement>(card))?.focus()
           }}
@@ -51,14 +53,14 @@ export function CardMenu({ issueId, issueKey, column, groups, field, order, open
           <OrderItem name="Move down" run={order.down} reason={order.manual ? 'Last here' : 'Sort by Manual first'} />
           {field !== 'none' && (
             <>
-              <DropdownMenu.Separator className="menu-sep" />
-              <DropdownMenu.Label className="menu-label">Move to…</DropdownMenu.Label>
+              <DropdownMenu.Separator className={menu.separator} />
+              <DropdownMenu.Label className={menu.menuLabel}>Move to…</DropdownMenu.Label>
               <DropdownMenu.RadioGroup value={column.value} onValueChange={(v) => v !== column.value && onMove(v)}>
                 {groups.map((g) => (
-                  <DropdownMenu.RadioItem key={g.value || 'none'} value={g.value} className="menu-item picker-item" data-testid="move-to">
+                  <DropdownMenu.RadioItem key={g.value || 'none'} value={g.value} className={`${menu.menuItem} ${menu.choiceItem}`} data-testid="move-to">
                     <GroupMark group={g} field={field} />
                     <span>{g.name}</span>
-                    <DropdownMenu.ItemIndicator className="picker-item-check">
+                    <DropdownMenu.ItemIndicator className={menu.choiceCheck}>
                       <CheckIcon size={14} />
                     </DropdownMenu.ItemIndicator>
                   </DropdownMenu.RadioItem>
@@ -77,14 +79,14 @@ function OrderItem({ name, run, reason }: { name: string; run?: () => void; reas
   const id = useId()
   return (
     <DropdownMenu.Item
-      className="menu-item"
+      className={`${menu.menuItem} ${styles.orderItem}`}
       aria-label={name}
       aria-disabled={!run || undefined}
       aria-describedby={run ? undefined : id}
       onSelect={(e) => (run ? run() : e.preventDefault())}
     >
       <span>{name}</span>
-      {!run && <span id={id} className="menu-item-reason">{reason}</span>}
+      {!run && <span id={id} className={styles.reason}>{reason}</span>}
     </DropdownMenu.Item>
   )
 }

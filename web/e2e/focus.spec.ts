@@ -36,7 +36,7 @@ test('navigation marks controls and menu rows until another key or pointer press
   await field.click()
   await noLine(page)
   await page.keyboard.press('ArrowRight')
-  await focusLine(page.locator('.quick-add'))
+  await focusLine(page.getByTestId('quick-add-form'))
   await expect(field).toHaveCSS('outline-style', 'none')
   await field.click()
   await noLine(page)
@@ -148,7 +148,7 @@ test('selected theme and issue view segments remain distinct in forced colors', 
   await verify(views, 'radio')
   await openRail(page)
   await page.getByTestId('avatar').click()
-  await verify(page.locator('.theme-switch'), 'menuitemradio')
+  await verify(page.getByTestId('theme-switch'), 'menuitemradio')
 })
 
 test('the editor body stays unmarked during navigation', async ({ page }) => {
@@ -171,7 +171,7 @@ test('arrows and J K move through the project list; Enter opens; coming back res
   await page.goto(`/o/${org.orgId}/p/${p.keyPrefix}`)
   await expect(page.getByTestId('issue-row')).toHaveCount(3)
   const link = (n: number) => page.getByTestId('issue-row').nth(n).getByRole('link')
-  const line = (n: number) => page.getByTestId('issue-row').nth(n).locator('.issue-row-line')
+  const line = (n: number) => page.getByTestId('issue-row').nth(n).getByTestId('row-line')
   await noLine(page)
   await page.keyboard.press('j')
   await expect(link(0)).toBeFocused()
@@ -225,7 +225,7 @@ test('arrows and J K move through the project list; Enter opens; coming back res
   await page.setViewportSize({ width: page.viewportSize()!.width, height: 800 })
 
   const destinations = await Promise.all([0, 1, 2].map(async (n) => (await link(n).getAttribute('href'))!))
-  const titles = await page.getByTestId('issue-row').locator('.issue-title').allTextContents()
+  const titles = await page.getByTestId('issue-row').getByTestId('row-title').allTextContents()
   const arrived = async (index: number) => {
     await expect(page).toHaveURL(new URL(destinations[index], page.url()).href)
     await expect(page.getByTestId('issue-title')).toHaveText(titles[index])
@@ -284,10 +284,10 @@ fresh('sign-in fields and the reveal button have separate navigation lines', asy
   await page.keyboard.press('Tab')
   await page.keyboard.press('Shift+Tab')
   await expect(username).toBeFocused()
-  await focusLine(page.locator('.auth-input').first())
+  await focusLine(page.locator('[data-auth-input]').first())
   const reveal = page.getByRole('button', { name: 'Show password' })
   await reveal.focus()
   await focusLine(reveal)
-  await expect(page.locator('.auth-input').last()).toHaveCSS('outline-style', 'none')
+  await expect(page.locator('[data-auth-input]').last()).toHaveCSS('outline-style', 'none')
   await signInForm(page, ROOT_PASSWORD)
 })

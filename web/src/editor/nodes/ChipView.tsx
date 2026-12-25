@@ -4,6 +4,7 @@ import { StatusIcon } from '../../ui/StatusIcon'
 import { useEditable } from '../editable'
 import { IssueIcon, PageIcon } from '../icons'
 import { useEditorLinks, type EditorLinks, type LinkTarget } from '../links'
+import styles from './ChipView.module.css'
 
 /**
  * Page link, section link and issue reference chips (EXPERIENCE Inline link
@@ -26,10 +27,10 @@ function StoredChip({ node, selected }: ReactNodeViewProps) {
   const issue = type === 'issueRef'
   const name = issue ? `Issue ${text}` : type === 'sectionLink' ? `Section link: ${text}` : `Page link: ${text}`
   return (
-    <NodeViewWrapper as="span" className={`nb-chip${issue ? ' nb-chip-issue' : ''}`} data-type={type} data-active={selected || undefined}>
-      <span className="nb-chip-inner" contentEditable={false} role="link" aria-label={name} aria-disabled="true">
+    <NodeViewWrapper as="span" className={styles.chip} data-type={type} data-active={selected || undefined}>
+      <span className={styles.chipInner} data-chip="" contentEditable={false} role="link" aria-label={name} aria-disabled="true">
         {issue ? <IssueIcon /> : <PageIcon />}
-        {issue ? <code className="nb-chip-key">{text}</code> : <span>{text}</span>}
+        {issue ? <code className={styles.chipKey} data-testid="chip-key">{text}</code> : <span>{text}</span>}
       </span>
     </NodeViewWrapper>
   )
@@ -71,7 +72,7 @@ function PageChip({ node, selected, links }: ReactNodeViewProps & { links: Edito
   return (
     <NodeViewWrapper
       as="span"
-      className="nb-chip"
+      className={styles.chip}
       data-type={node.type.name}
       data-active={selected || undefined}
       data-missing={missing ? '' : undefined}
@@ -79,7 +80,8 @@ function PageChip({ node, selected, links }: ReactNodeViewProps & { links: Edito
       data-testid="page-chip"
     >
       <span
-        className="nb-chip-inner"
+        className={styles.chipInner}
+        data-chip=""
         contentEditable={false}
         role="link"
         aria-label={aria}
@@ -87,8 +89,8 @@ function PageChip({ node, selected, links }: ReactNodeViewProps & { links: Edito
         {...opener(links, missing ? null : { kind: 'page', id: pageId, blockId }, editable)}
       >
         <PageIcon />
-        <span className="nb-chip-name">{name}</span>
-        {section && <code className="nb-chip-loc">§ {section}</code>}
+        <span>{name}</span>
+        {section && <code>§ {section}</code>}
       </span>
     </NodeViewWrapper>
   )
@@ -105,7 +107,7 @@ function IssueChip({ node, selected, links }: ReactNodeViewProps & { links: Edit
   return (
     <NodeViewWrapper
       as="span"
-      className="nb-chip nb-chip-issue"
+      className={styles.chip}
       data-type="issueRef"
       data-active={selected || undefined}
       data-done={done ? '' : undefined}
@@ -113,7 +115,8 @@ function IssueChip({ node, selected, links }: ReactNodeViewProps & { links: Edit
       data-testid="issue-chip"
     >
       <span
-        className="nb-chip-inner"
+        className={styles.chipInner}
+        data-chip=""
         contentEditable={false}
         role="link"
         aria-label={aria}
@@ -123,11 +126,11 @@ function IssueChip({ node, selected, links }: ReactNodeViewProps & { links: Edit
         {issue ? <StatusIcon category={issue.category} label={null} size={13} /> : <IssueIcon />}
         {issue ? (
           <>
-            <code className="nb-chip-key">{issue.key}</code>
-            <span className="nb-chip-title">{issue.title}</span>
+            <code className={styles.chipKey} data-testid="chip-key">{issue.key}</code>
+            <span className={styles.chipTitle} data-testid="chip-title">{issue.title}</span>
           </>
         ) : (
-          <span className="nb-chip-name">{missing ? 'Missing issue' : stored}</span>
+          <span>{missing ? 'Missing issue' : stored}</span>
         )}
       </span>
     </NodeViewWrapper>

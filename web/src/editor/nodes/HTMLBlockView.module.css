@@ -1,0 +1,26 @@
+/* Source and preview share the code-block surface; preview remains its own document. */
+.htmlBlock .htmlSource {
+  max-height: 360px;
+  overflow: auto;
+}
+
+.htmlBlock[data-automatic] .htmlSource {
+  display: none;
+}
+
+.htmlHelp {
+  color: var(--muted);
+  font-size: var(--type-size-12);
+  padding: 0 var(--space-12) var(--space-8);
+}
+
+.previewButton:hover,
+.previewButton:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+/* Beside "Refresh preview", which already takes the free room. */
+.htmlBlock .closeButton {
+  margin-left: 0;
+}

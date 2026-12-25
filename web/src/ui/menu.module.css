@@ -1,0 +1,113 @@
+/*
+ * A menu or popover and its entries (DESIGN Elevation: Menu). The features draw
+ * them themselves; the look is here once. An ancestor's data-menu gives the
+ * entries another size: "account" in the avatar menu, "sheet" in the phone's
+ * account sheet.
+ */
+.popup {
+  background: var(--menu);
+  border-radius: var(--rounded-menu);
+  box-shadow: var(--shadow-menu);
+  box-sizing: border-box;
+  /* Never taller than the room the viewport leaves (Radix measures it); long menus scroll. */
+  max-height: var(--radix-dropdown-menu-content-available-height, calc(100dvh - 16px));
+  min-width: 180px;
+  overflow-y: auto;
+  padding: var(--space-6);
+  z-index: 50;
+}
+
+.menuItem {
+  align-items: center;
+  border-radius: 9px;
+  color: var(--ink-2);
+  cursor: pointer;
+  display: flex;
+  font-size: var(--type-size-13-5);
+  gap: var(--spacing-2);
+  min-height: 36px;
+  outline: none;
+  padding: 0 var(--space-10);
+  text-decoration: none;
+}
+
+.menuItem[data-highlighted] {
+  background: var(--wash-active);
+  color: var(--active-ink);
+}
+
+.menuItem svg {
+  color: var(--faint-mark);
+}
+
+.menuLabel {
+  color: var(--label-ink);
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  padding: var(--space-6) var(--space-10) var(--spacing-1);
+  text-transform: uppercase;
+}
+
+/* The count pill on an entry. */
+.menuCount {
+  background: var(--chip);
+  border-radius: var(--rounded-full);
+  color: var(--chip-ink);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  line-height: 18px;
+  margin-left: auto;
+  min-width: 18px;
+  padding: 0 var(--space-6);
+  text-align: center;
+}
+
+.separator {
+  background: var(--hairline);
+  height: 1px;
+  margin: var(--spacing-1) var(--space-6);
+}
+
+[data-menu='account'] .menuItem {
+  gap: var(--space-10);
+  padding: 0 var(--space-8);
+}
+
+[data-menu='account'] .menuLabel {
+  padding: var(--space-8) var(--space-8) var(--space-6);
+}
+
+[data-menu='sheet'] .menuItem {
+  font-size: var(--type-row-title-size);
+  font-weight: 550;
+  min-height: var(--spacing-touch-min);
+}
+
+[data-menu='sheet'] .menuLabel {
+  margin-top: var(--spacing-2);
+}
+
+/* An option of a picker, and the check on the chosen one. */
+.choiceItem {
+  min-width: 180px;
+}
+
+.choiceCheck {
+  color: var(--accent-text);
+  display: inline-flex;
+  margin-left: auto;
+}
+
+/* An entry that is a button of its own, outside a Radix menu. */
+.menuButton {
+  background: transparent;
+  border: 0;
+  width: 100%;
+}
+
+@media (forced-colors: active) {
+  .popup {
+    border: 1px solid CanvasText;
+  }
+}

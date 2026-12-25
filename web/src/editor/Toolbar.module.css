@@ -1,0 +1,126 @@
+.toolbar {
+  align-items: center;
+  background: var(--menu);
+  border-radius: var(--rounded-button);
+  box-shadow: var(--shadow-menu);
+  display: flex;
+  gap: var(--spacing-2);
+  padding: var(--spacing-1) var(--space-6);
+  position: absolute;
+  white-space: nowrap;
+  z-index: 20;
+}
+
+.toolbar::after {
+  background: var(--menu);
+  bottom: -5px;
+  content: '';
+  height: 10px;
+  left: 50%;
+  margin-left: calc(-1 * var(--space-5));
+  position: absolute;
+  transform: rotate(45deg);
+  width: 10px;
+}
+
+.toolbar[data-below]::after {
+  bottom: auto;
+  top: -5px;
+}
+
+.toolbarButton {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: var(--ink-2);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: var(--type-ui-size);
+  height: 36px;
+  justify-content: center;
+  min-width: 36px;
+  padding: 0 var(--space-6);
+  position: relative;
+  z-index: 1;
+}
+
+.toolbarButton b {
+  font-weight: 800;
+}
+
+.toolbarButton i {
+  font-family: Georgia, serif;
+  font-weight: 600;
+}
+
+.toolbarButton[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.textButton {
+  font-weight: 600;
+  padding: 0 var(--space-10);
+}
+
+.linkForm {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  position: relative;
+  z-index: 1;
+}
+
+.linkInput {
+  background: var(--box);
+  border: 1px solid var(--control-border);
+  border-radius: var(--rounded-control);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-ui-size);
+  height: 32px;
+  padding: 0 var(--space-10);
+  width: 220px;
+}
+
+.linkProblem {
+  color: var(--danger);
+  flex-basis: 100%;
+  font-size: var(--type-small-size);
+  padding: 0 var(--spacing-1) var(--spacing-1);
+  white-space: normal;
+}
+
+.linkProblem[data-empty] {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  width: 1px;
+}
+
+@media (width < 600px) {
+  .toolbar {
+    gap: var(--spacing-1);
+  }
+
+  .toolbarButton {
+    height: 44px;
+    min-width: 44px;
+  }
+
+  .linkInput {
+    height: 44px;
+    width: 160px;
+  }
+}
+
+@media (forced-colors: active) {
+  .toolbar {
+    border: 1px solid CanvasText;
+  }
+}

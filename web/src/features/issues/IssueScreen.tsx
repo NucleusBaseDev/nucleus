@@ -4,7 +4,7 @@ import { BrandedLoader } from '../../ui/BrandedLoader'
 import { IssueView } from './issue/IssueView'
 import { useArrowFlash } from './issue/useArrowFlash'
 import { useOpenIssue } from './issue/useOpenIssue'
-import './issues.css'
+import screenState from '../../ui/screenState.module.css'
 
 /**
  * The full-screen issue view (EXPERIENCE Issue view; `mockups/key-issue.html`):
@@ -20,7 +20,7 @@ export function IssueScreen({ issueKey, version }: { issueKey: string; version?:
   if (ref.isError || !row || !project) {
     const gone = ref.isError && ref.error instanceof ApiError && ref.error.code === 'not_found'
     return (
-      <div className="kb-state" data-testid="route">
+      <div className={screenState.screenState} data-testid="route">
         {gone || !ref.isError ? 'Not found or no access.' : 'This issue could not be loaded.'}
       </div>
     )

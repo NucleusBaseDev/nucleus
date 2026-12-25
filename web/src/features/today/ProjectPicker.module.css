@@ -1,0 +1,83 @@
+.chip {
+  align-items: center;
+  background: var(--box);
+  border: 1px solid var(--control-border);
+  border-radius: 9999px;
+  color: var(--ink-2);
+  cursor: pointer;
+  display: inline-flex;
+  gap: var(--space-6);
+  max-width: 220px;
+  min-height: 44px;
+  padding: 0 var(--space-10);
+}
+
+.chip[aria-expanded='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.chip[aria-expanded='true'] > svg {
+  transform: rotate(180deg);
+}
+
+.chipName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip code,
+.projectOption code {
+  color: var(--muted);
+  font-size: var(--type-size-11);
+}
+
+/* The popover's height limit is ui/menu.module.css's. */
+.popover {
+  display: flex;
+  flex-direction: column;
+  width: 288px;
+}
+
+.bottomSheet {
+  background: var(--menu);
+  border-radius: 26px 26px 0 0;
+  bottom: 0;
+  box-shadow: var(--shadow-menu);
+  display: flex;
+  flex-direction: column;
+  left: 0;
+  max-height: 80vh;
+  padding: var(--spacing-4);
+  position: fixed;
+  right: 0;
+  z-index: 61;
+}
+
+/* Two classes, to win over .sheetHead. */
+.bottomSheet .sheetHead {
+  justify-content: space-between;
+}
+
+.projectOption small {
+  color: var(--muted);
+  font-size: var(--type-size-11);
+  white-space: nowrap;
+}
+
+.optionName {
+  flex: 1;
+}
+
+.keysHint {
+  color: var(--muted);
+  font-size: var(--type-size-11);
+  margin: var(--space-8);
+}
+
+@media (max-width: 600px) {
+  .chipName {
+    display: none;
+  }
+}

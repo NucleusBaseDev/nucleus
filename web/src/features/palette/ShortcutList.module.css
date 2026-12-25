@@ -1,0 +1,76 @@
+/* A class and an attribute (Radix writes it), to win over .dialog. */
+.shortcutList[role='dialog'] {
+  width: 440px;
+}
+
+.shortcutGroup + .shortcutGroup {
+  margin-top: var(--spacing-3);
+}
+
+.groupTitle {
+  color: var(--label-ink);
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  margin: 0 0 var(--spacing-1);
+  text-transform: uppercase;
+}
+
+.shortcutRows {
+  margin: 0;
+}
+
+.shortcutRow {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-3);
+  justify-content: space-between;
+  min-height: 30px;
+}
+
+.shortcutRow dt {
+  color: var(--ink-2);
+  font-size: var(--type-size-13-5);
+}
+
+.shortcutRow dd {
+  align-items: center;
+  display: flex;
+  flex: none;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.betweenKeys {
+  color: var(--faint);
+  font-size: var(--type-small-size);
+  padding: 0 var(--space-3);
+}
+
+/* What the Single-key shortcuts setting does to this list. */
+.switchNote {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  margin: calc(-1 * var(--spacing-2)) 0 var(--spacing-3);
+}
+
+.switchNote a {
+  color: var(--accent-text);
+}
+
+/* A shortcut that setting turned off. */
+.shortcutRow[data-off] dt,
+.shortcutRow[data-off] kbd {
+  color: var(--faint);
+}
+
+.shortcutRow[data-off] kbd {
+  text-decoration: line-through;
+}
+
+.shortcutOff {
+  color: var(--faint);
+  font-size: var(--type-small-size);
+  padding-right: var(--spacing-1);
+}

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useSession } from '../../data/queries'
-import './meta.css'
+import styles from './ItemMeta.module.css'
 
 /** A row of a page or issue, as far as the meta line needs it. */
 type Stamped = { createdBy?: string; createdAt?: string; updatedAt?: string; pending?: boolean; failed?: string }
@@ -33,7 +33,7 @@ export function ItemMeta({ row, testId }: { row: Stamped | undefined; testId: st
   ].filter((p) => p.node)
   if (!parts.length) return null
   return (
-    <p className="item-meta" data-testid={testId}>
+    <p className={styles.itemMeta} data-testid={testId}>
       {parts.map((p, i) => (
         <span key={p.key}>
           {p.node}

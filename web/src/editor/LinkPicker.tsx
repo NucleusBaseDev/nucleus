@@ -1,7 +1,10 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type Ref } from 'react'
+import { classes } from '../ui/classes'
 import { StatusIcon } from '../ui/StatusIcon'
 import { IssueIcon, PageIcon } from './icons'
 import type { EditorLinks, LinkHeading, LinkIssue, LinkPage } from './links'
+import styles from './LinkPicker.module.css'
+import spoken from './spokenText.module.css'
 
 /** Text compared ignoring case and accents, like the page and issue filters. */
 const fold = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
@@ -143,7 +146,8 @@ export function LinkPicker({ mode, links, initialQuery = '', sections = false, e
   return (
     <div
       ref={pickerRef}
-      className={`link-picker${className ? ` ${className}` : ''}`}
+      className={classes(styles.linkPicker, className)}
+      data-link-picker=""
       data-testid={`${mode}-picker`}
       style={style}
       data-above={rest['data-above'] || undefined}
@@ -152,17 +156,17 @@ export function LinkPicker({ mode, links, initialQuery = '', sections = false, e
         if (e.target !== input.current) e.preventDefault()
       }}
     >
-      <div className="link-picker-head">
-        <span className="link-picker-tile" aria-hidden="true">
+      <div className={styles.pickerHead}>
+        <span className={styles.pickerTile} aria-hidden="true">
           {mode === 'issue' ? <IssueIcon /> : <PageIcon />}
         </span>
-        <span className="link-picker-title">{title}</span>
-        <code className="link-picker-scope">{mode === 'issue' ? 'All projects' : 'This organization'}</code>
+        <span className={styles.pickerTitle}>{title}</span>
+        <code className={styles.pickerScope}>{mode === 'issue' ? 'All projects' : 'This organization'}</code>
       </div>
       {/* A form, so a soft keyboard's Enter (Go) also picks: it submits even when no key event says Enter. */}
       <form
         noValidate
-        className="link-picker-form"
+        className={styles.pickerForm}
         onSubmit={(e) => {
           e.preventDefault()
           if (current) pick(current)
@@ -170,7 +174,7 @@ export function LinkPicker({ mode, links, initialQuery = '', sections = false, e
       >
       <input
         ref={input}
-        className="link-picker-input"
+        className={styles.pickerInput}
         type="text"
         role="combobox"
         aria-label={headingsOf ? `Filter headings of ${headingsOf.page.name}` : mode === 'issue' ? 'Find an issue' : 'Find a page'}
@@ -187,22 +191,22 @@ export function LinkPicker({ mode, links, initialQuery = '', sections = false, e
         onKeyDown={onKey}
         onBlur={(e) => {
           const next = e.relatedTarget as Node | null
-          if (!next || !e.currentTarget.closest('.link-picker')?.contains(next)) onClose('leave')
+          if (!next || !e.currentTarget.closest('[data-link-picker]')?.contains(next)) onClose('leave')
         }}
       />
       </form>
-      <div className="link-picker-group" aria-hidden="true">
+      <div className={styles.pickerGroup} aria-hidden="true">
         {group}
       </div>
-      <div id={listId} ref={list} role="listbox" aria-label={group} className="link-picker-list">
-        {rows.length === 0 && <div className="link-picker-empty">{empty}</div>}
+      <div id={listId} ref={list} role="listbox" aria-label={group} className={styles.pickerList}>
+        {rows.length === 0 && <div className={styles.pickerEmpty}>{empty}</div>}
         {rows.map((r, i) => (
           <div
             key={r.key}
             id={optionId(i)}
             role="option"
             aria-selected={i === at}
-            className="link-picker-item"
+            className={styles.pickerItem}
             data-done={(r.kind === 'issue' && r.issue.category === 'done') || undefined}
             onPointerEnter={(e) => e.pointerType === 'mouse' && setIndex(i)}
             onClick={() => pick(r)}
@@ -210,20 +214,20 @@ export function LinkPicker({ mode, links, initialQuery = '', sections = false, e
             {r.kind === 'issue' ? (
               <>
                 <StatusIcon category={r.issue.category} label={null} size={14} />
-                <code className="link-picker-key">{r.issue.key}</code>
-                <span className="link-picker-label">{r.issue.title}</span>
-                <span className="link-picker-note">{r.issue.projectName}</span>
-                <span className="nb-sr">, {r.issue.statusName}</span>
+                <code className={styles.pickerKey}>{r.issue.key}</code>
+                <span className={styles.pickerLabel}>{r.issue.title}</span>
+                <span className={styles.pickerNote}>{r.issue.projectName}</span>
+                <span className={spoken.spoken}>, {r.issue.statusName}</span>
               </>
             ) : r.kind === 'page' ? (
               <>
                 <PageIcon />
-                <span className="link-picker-label">{r.page.name}</span>
-                <span className="link-picker-note">{r.page.path}</span>
+                <span className={styles.pickerLabel}>{r.page.name}</span>
+                <span className={styles.pickerNote}>{r.page.path}</span>
                 {sections && (
                   <button
                     type="button"
-                    className="link-picker-more"
+                    className={styles.pickerMore}
                     tabIndex={-1}
                     aria-label={`Sections of ${r.page.name}`}
                     onClick={(e) => {
@@ -238,16 +242,16 @@ export function LinkPicker({ mode, links, initialQuery = '', sections = false, e
               </>
             ) : (
               <>
-                <span className="link-picker-level" aria-hidden="true">
+                <span className={styles.pickerLevel} aria-hidden="true">
                   H{r.heading.level}
                 </span>
-                <span className="link-picker-label">{r.heading.text}</span>
+                <span className={styles.pickerLabel}>{r.heading.text}</span>
               </>
             )}
           </div>
         ))}
       </div>
-      <div className="link-picker-foot" aria-hidden="true">
+      <div className={styles.pickerFoot} aria-hidden="true">
         ↑↓ choose · ↵ insert{sections && !headingsOf ? ' · → sections' : ''}
         {headingsOf ? ' · ← pages' : ''} · esc close
       </div>

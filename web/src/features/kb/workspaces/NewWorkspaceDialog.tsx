@@ -6,6 +6,9 @@ import { ApiError, command, newId, type Workspace } from '../../../data/client'
 import { useKbContext } from '../../../data/kbContext'
 import { announce } from '../../../ui/announce'
 import { CloseIcon } from '../../../ui/icons'
+import button from '../../../ui/button.module.css'
+import dialog from '../../../ui/dialog.module.css'
+import field from '../../../ui/field.module.css'
 
 const MAX_NAME = 80
 
@@ -69,21 +72,21 @@ export function NewWorkspaceDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="sheet-scrim" />
-        <Dialog.Content className="dialog" aria-describedby={`${nameId}-help`} data-testid="new-workspace-dialog">
-          <div className="dialog-head">
-            <Dialog.Title className="dialog-title">New workspace</Dialog.Title>
-            <Dialog.Close className="icon-btn" aria-label="Close">
+        <Dialog.Overlay className={dialog.scrim} />
+        <Dialog.Content className={dialog.dialogBox} aria-describedby={`${nameId}-help`} data-testid="new-workspace-dialog">
+          <div className={dialog.dialogHead}>
+            <Dialog.Title className={dialog.dialogTitle}>New workspace</Dialog.Title>
+            <Dialog.Close className={button.iconButton} aria-label="Close">
               <CloseIcon size={16} />
             </Dialog.Close>
           </div>
           <form onSubmit={(e) => void submit(e)} noValidate>
-            <label className="field-label" htmlFor={nameId}>
+            <label className={field.fieldLabel} htmlFor={nameId}>
               Name
             </label>
             <input
               id={nameId}
-              className="field-input"
+              className={field.fieldInput}
               value={name}
               autoFocus
               readOnly={busy}
@@ -97,19 +100,19 @@ export function NewWorkspaceDialog({ onClose }: { onClose: () => void }) {
               }}
               data-testid="workspace-name-input"
             />
-            <p className="field-help" id={`${nameId}-help`}>
+            <p className={field.fieldHelp} id={`${nameId}-help`}>
               A workspace has its own projects and knowledge base. Its knowledge base starts off unless {org.name}’s settings turn it on.
             </p>
             {shown && (
-              <p className="field-error" id={`${nameId}-error`} data-testid="workspace-name-error">
+              <p className={field.fieldError} id={`${nameId}-error`} data-testid="workspace-name-error">
                 {shown}
               </p>
             )}
-            <div className="dialog-actions">
-              <Dialog.Close className="btn-ghost" type="button">
+            <div className={dialog.dialogActions}>
+              <Dialog.Close className={button.ghostButton} type="button">
                 Cancel
               </Dialog.Close>
-              <button type="submit" className="btn-primary" aria-disabled={busy || undefined} data-testid="create-workspace">
+              <button type="submit" className={button.primaryButton} aria-disabled={busy || undefined} data-testid="create-workspace">
                 {busy ? 'Creating…' : 'Create workspace'}
               </button>
             </div>

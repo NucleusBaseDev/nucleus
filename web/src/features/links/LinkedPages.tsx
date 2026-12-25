@@ -11,7 +11,10 @@ import { announce } from '../../ui/announce'
 import { CloseIcon, PageIcon } from '../../ui/icons'
 import { LinkGlyph } from './LinkGlyph'
 import { useEditorLinksFor } from './editorLinks'
-import './links.css'
+import section from '../../ui/itemSection.module.css'
+import rowNote from '../../ui/rowNote.module.css'
+import button from '../../ui/button.module.css'
+import styles from './LinkedPages.module.css'
 
 type Chip = LinkedPageJSON & { dir: 'out' | 'in' }
 
@@ -33,7 +36,7 @@ export function LinkedPages({ orgId, issueId, canEdit }: { orgId: string; issueI
   const editorLinks = useEditorLinksFor(orgId)
   const [picking, setPicking] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const button = useRef<HTMLButtonElement>(null)
+  const opener = useRef<HTMLButtonElement>(null)
   const index = useTitleIndex(orgId)
   const editsPagesIn = usePageEditor(orgId)
   // While roles load, both linking and removing wait for edit access.
@@ -76,19 +79,19 @@ export function LinkedPages({ orgId, issueId, canEdit }: { orgId: string; issueI
     }
     links.linkIssuePage(orgId, issueId, page)
     announce(`Linked ${page.name}`)
-    button.current?.focus()
+    opener.current?.focus()
   }
 
   return (
-    <section className="linked-pages" aria-labelledby="linked-pages-label" data-testid="linked-pages">
-      <div className="linked-pages-head">
-        <h2 className="issue-section-label" id="linked-pages-label">
+    <section className={section.itemSection} aria-labelledby="linked-pages-label" data-testid="linked-pages">
+      <div className={section.sectionHead}>
+        <h2 className={section.sectionLabel} id="linked-pages-label">
           Linked pages <code>{chips.length}</code>
         </h2>
         {canEdit && <button
-          ref={button}
+          ref={opener}
           type="button"
-          className="btn-ghost btn-small linked-pages-add"
+          className={`${button.ghostButton} ${button.smallButton} ${section.sectionAdd}`}
           aria-haspopup="listbox"
           aria-expanded={picking}
           onClick={() => setPicking((p) => !p)}
@@ -98,8 +101,9 @@ export function LinkedPages({ orgId, issueId, canEdit }: { orgId: string; issueI
         </button>}
       </div>
       {picking && canEdit && (
-        <div className="linked-pages-picker">
+        <div className={section.pickerPlace}>
           <LinkPicker
+            className={section.pickerPanel}
             mode="page"
             links={editorLinks}
             exclude={explicit}
@@ -107,27 +111,27 @@ export function LinkedPages({ orgId, issueId, canEdit }: { orgId: string; issueI
             onPick={(p) => p.kind !== 'issue' && pick(p.page)}
             onClose={(how) => {
               setPicking(false)
-              if (how === 'cancel') button.current?.focus()
+              if (how === 'cancel') opener.current?.focus()
             }}
           />
         </div>
       )}
       {error && (
-        <p className="row-note row-error" role="status" data-testid="link-error">
+        <p className={`${rowNote.note} ${rowNote.error}`} role="status" data-testid="link-error">
           {error}
         </p>
       )}
-      {q.isError && <p className="backlinks-note">Linked pages could not be loaded.</p>}
-      {q.data?.truncated && <p className="backlinks-note">Showing first 1,000</p>}
-      {q.data && chips.length === 0 && !picking && <p className="backlinks-note">No linked pages yet.</p>}
+      {q.isError && <p className={section.sectionNote}>Linked pages could not be loaded.</p>}
+      {q.data?.truncated && <p className={section.sectionNote}>Showing first 1,000</p>}
+      {q.data && chips.length === 0 && !picking && <p className={section.sectionNote}>No linked pages yet.</p>}
       {chips.length > 0 && (
-        <ul className="page-chips" data-testid="linked-page-chips">
+        <ul className={styles.pageChips} data-testid="linked-page-chips">
           {chips.map((c) => {
             const dirText = c.dir === 'out' ? (both.has(c.id) ? 'links to and from' : 'links to') : 'linked from'
             return (
-              <li key={c.id} className="page-chip" data-dir={c.dir} data-explicit={(c.dir === 'out' && c.explicit) || undefined} data-testid="linked-page">
-                <Link className="page-chip-link" to="/o/$orgId/page/$pageId" params={{ orgId, pageId: c.id }} aria-label={`${c.name}, ${dirText}`}>
-                  <span className="page-chip-dir" aria-hidden="true" title={dirText}>
+              <li key={c.id} className={styles.pageChip} data-dir={c.dir} data-explicit={(c.dir === 'out' && c.explicit) || undefined} data-testid="linked-page">
+                <Link className={styles.chipLink} to="/o/$orgId/page/$pageId" params={{ orgId, pageId: c.id }} aria-label={`${c.name}, ${dirText}`}>
+                  <span className={styles.direction} aria-hidden="true" title={dirText}>
                     {c.dir === 'out' ? (both.has(c.id) ? '⇄' : '→') : '←'}
                   </span>
                   <PageIcon size={14} />
@@ -137,13 +141,13 @@ export function LinkedPages({ orgId, issueId, canEdit }: { orgId: string; issueI
                 {c.dir === 'out' && c.explicit && canEdit && pageEditable(c.id, c.workspaceId) === true && (
                   <button
                     type="button"
-                    className="page-chip-remove"
+                    className={section.removeButton}
                     aria-label={`Remove link to ${c.name}`}
                     onClick={() => {
                       setError(null)
                       links.unlinkIssuePage(orgId, issueId, c.id)
                       announce(`Removed link to ${c.name}`)
-                      button.current?.focus()
+                      opener.current?.focus()
                     }}
                   >
                     <CloseIcon size={12} />

@@ -1,6 +1,8 @@
 import type { CSSProperties, ReactNode } from 'react'
 import type { NestedRow } from '../../data/issueNesting'
+import { classes } from '../../ui/classes'
 import { ChevronRightIcon } from '../../ui/icons'
+import srOnly from '../../ui/srOnly.module.css'
 import styles from './RowNesting.module.css'
 
 // What nesting adds to a list row (DESIGN Board & list → List): the indent
@@ -9,11 +11,12 @@ import styles from './RowNesting.module.css'
 
 /**
  * The list item of an issue at its depth. `nesting` is off where no row of the
- * list is nested. A list with sub-issues, nested or not, is `stacked` on a
- * phone: the title above the rest.
+ * list is nested. A list with sub-issues, nested or not, is `stacked`: on a
+ * phone the row's own styles put the title above the rest.
  */
-export function NestedItem({ row, nesting, stacked, children, ...rest }: {
+export function NestedItem({ row, className, nesting, stacked, children, ...rest }: {
   row: NestedRow
+  className: string
   nesting: boolean
   stacked: boolean
   children: ReactNode
@@ -23,7 +26,8 @@ export function NestedItem({ row, nesting, stacked, children, ...rest }: {
   return (
     <li
       {...rest}
-      className={['issue-row', nesting && styles.item, stacked && styles.stacked].filter(Boolean).join(' ')}
+      className={classes(className, nesting && styles.item)}
+      data-stacked={stacked ? '' : undefined}
       style={nesting ? ({ '--depth': depth } as CSSProperties) : undefined}
       aria-level={nesting ? depth + 1 : undefined}
     >
@@ -54,18 +58,18 @@ export function HiddenCount({ done, all }: { done: number; all: number }) {
   return (
     <span className={styles.count} data-testid="hidden-sub-issues">
       <span aria-hidden="true">{done}/{all}</span>
-      <span className="sr-only">{all === 1 ? '1 sub-issue' : `${all} sub-issues`} hidden, {done} done</span>
+      <span className={srOnly.srOnly}>{all === 1 ? '1 sub-issue' : `${all} sub-issues`} hidden, {done} done</span>
     </span>
   )
 }
 
 /** A sub-issue's parent: said to screen readers where the row is nested under it, shown where it isn't. */
 export function ParentHint({ parentKey, nested }: { parentKey: string; nested: boolean }) {
-  if (nested) return <span className="sr-only">sub-issue of {parentKey}</span>
+  if (nested) return <span className={srOnly.srOnly}>sub-issue of {parentKey}</span>
   return (
     <span className={styles.parent} data-testid="row-parent">
       <span aria-hidden="true">↳ </span>
-      <span className="sr-only">sub-issue of </span>
+      <span className={srOnly.srOnly}>sub-issue of </span>
       {parentKey}
     </span>
   )

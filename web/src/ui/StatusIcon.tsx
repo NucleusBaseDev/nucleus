@@ -1,4 +1,5 @@
 import type { StatusCategory } from '../data/client'
+import styles from './StatusIcon.module.css'
 
 /**
  * The 16px status icon (DESIGN Issue atoms): the status color plus its
@@ -10,7 +11,7 @@ import type { StatusCategory } from '../data/client'
 export function StatusIcon({ category, label, size = 16 }: { category: StatusCategory; label: string | null; size?: number }) {
   const a11y = label === null ? { 'aria-hidden': true as const } : { role: 'img', 'aria-label': label }
   return (
-    <svg className="status-icon" data-category={category} width={size} height={size} viewBox="0 0 16 16" focusable="false" {...a11y}>
+    <svg className={styles.icon} data-testid="status-icon" data-category={category} width={size} height={size} viewBox="0 0 16 16" focusable="false" {...a11y}>
       {category === 'done' ? (
         <>
           <circle cx="8" cy="8" r="7" fill="currentColor" />

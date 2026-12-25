@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { TreeNode } from '../../../data/kbHooks'
 import { useCappedField } from '../../../ui/useCappedField'
+import styles from './RenameInput.module.css'
 
 /** The inline rename field: Enter or leaving it saves, Esc keeps the old name. It holds no more than a name may. */
 export function RenameInput({
@@ -45,7 +46,7 @@ export function RenameInput({
   return (
     <input
       ref={ref}
-      className="tree-rename"
+      className={styles.renameField}
       aria-label={`Rename ${node.name}`}
       aria-describedby={errorId}
       {...capped.props}

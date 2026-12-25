@@ -1,11 +1,13 @@
 /*
  * Theme tokens, transcribed from DESIGN.md front matter (ux-nucleus-2026-11-25).
- * This is the only file allowed to hold literal colors (stylelint).
+ * This is the only file allowed to hold literal colors, spacing and type
+ * sizes (stylelint).
  *
  * Naming: colors keep their DESIGN.md name (`--box`, `--accent-text`); a
  * `-dark` token is the same property inside the dark block. Typography is
  * `--type-<style>-<size|weight|line|tracking>` plus `--font-<title|ui|mono>`,
- * radii `--rounded-<name>`, spacing `--spacing-<name>`. Elevation and glow
+ * radii `--rounded-<name>`, spacing `--spacing-<name>`. The fixed steps between
+ * them are named by value: `--space-<px>` and `--type-size-<px>`. Elevation and glow
  * recipes (Elevation & Depth, components.glow-*) are `--shadow-*` /
  * `--filter-*` and are declared per theme so a nested [data-theme] re-resolves
  * them.
@@ -17,7 +19,7 @@
 
 /* ---------- Theme-neutral: type, radii, spacing, app icon ---------- */
 :root,
-.theme-sample {
+[data-theme-sample] {
   /* Families (FR-73 themeable; system stack, nothing loads from a CDN) */
   --font-title: -apple-system, 'SF Pro Display', system-ui, 'Segoe UI', sans-serif;
   --font-ui: -apple-system, 'SF Pro Text', system-ui, 'Segoe UI', sans-serif;
@@ -103,6 +105,28 @@
   --type-code-weight: 400;
   --type-code-line: 1.7;
 
+  /* Today's watermark shrinks with the window: (100vw - 360px) / 4.7, worked out as the build does. */
+  --type-watermark-fit-size: min(var(--type-watermark-size), 21.2766vw - 76.5958px);
+
+  /* Fixed sizes, by value (13-5 is 13.5px): for text whose role is none of the styles above. */
+  --type-size-9: 9px;
+  --type-size-10: 10px;
+  --type-size-10-5: 10.5px;
+  --type-size-11: 11px;
+  --type-size-11-5: 11.5px;
+  --type-size-12: 12px;
+  --type-size-13: 13px;
+  --type-size-13-5: 13.5px;
+  --type-size-14-5: 14.5px;
+  --type-size-15: 15px;
+  --type-size-17: 17px;
+  --type-size-24: 24px;
+  --type-size-31: 31px;
+  --type-size-32: 32px;
+  --type-size-36: 36px;
+  --type-size-44: 44px;
+  --type-size-90: 90px;
+
   /* rounded.* */
   --rounded-kbd: 6px;
   --rounded-tree: 9px;
@@ -118,7 +142,7 @@
   --rounded-login: 30px;
   --rounded-full: 9999px;
 
-  /* spacing.* */
+  /* spacing.*: Compact changes 2-5, box-pad, board-gap and row-pad (end of this file) */
   --spacing-1: 4px;
   --spacing-2: 8px;
   --spacing-3: 12px;
@@ -142,11 +166,51 @@
   --spacing-phone-tabbar: 70px;
   --spacing-touch-min: 44px;
 
+  /* Fixed spacing, by value: the same in every density. For 4, 32, 44 and 56px use --spacing-1, 6, 7 and 8. */
+  --space-1: 1px;
+  --space-2: 2px;
+  --space-3: 3px;
+  --space-5: 5px;
+  --space-6: 6px;
+  --space-7: 7px;
+  --space-8: 8px;
+  --space-9: 9px;
+  --space-10: 10px;
+  --space-11: 11px;
+  --space-12: 12px;
+  --space-13: 13px;
+  --space-14: 14px;
+  --space-16: 16px;
+  --space-18: 18px;
+  --space-19: 19px;
+  --space-20: 20px;
+  --space-22: 22px;
+  --space-24: 24px;
+  --space-26: 26px;
+  --space-28: 28px;
+  --space-30: 30px;
+  --space-34: 34px;
+  --space-36: 36px;
+  --space-40: 40px;
+  --space-42: 42px;
+  --space-46: 46px;
+  --space-48: 48px;
+  --space-52: 52px;
+  --space-64: 64px;
+  --space-68: 68px;
+  --space-72: 72px;
+  --space-84: 84px;
+  --space-88: 88px;
+  --space-96: 96px;
+  --space-100: 100px;
+  --space-120: 120px;
+  --space-322: 322px;
+
   /* components.focus-indicator */
   --focus-width: 1.5px;
   --focus-offset: 2px;
 
-  /* A workspace tile's initial on its palette color (FEN-176), both themes */
+  /* A workspace tile's initial on its palette color, both themes */
   --tile-initial: #FFFFFF;
 
   /* Logo gap mask (luminance: white keeps, black cuts); not a visible color */
@@ -371,7 +435,6 @@
   --login-head-fade: linear-gradient(180deg, #F6F7F8D1 30%, #F6F7F8A8 100%);
   --login-know-fade: linear-gradient(180deg, #3BE8B5C7 30%, #3BE8B59E 100%);
   --login-line: linear-gradient(90deg, #3BE8B51A 0%, #3BE8B5A6 22%, #3BE8B5A6 78%, #3BE8B51A 100%);
-  --login-line-dot: 0 0 0 3px #3BE8B52E, 0 0 12px #3BE8B5B3;
 
   /* Light-only tokens: reset so the other theme's value never inherits through :root or nesting */
   --backdrop-mid: initial;
@@ -599,7 +662,6 @@
   --login-head-fade: linear-gradient(180deg, #0F1213CC 30%, #0F1213A3 100%);
   --login-know-fade: linear-gradient(180deg, #0A6F62EB 30%, #0A6F62D6 100%);
   --login-line: linear-gradient(90deg, #0E9F8C1A 0%, #0E9F8CA6 22%, #0E9F8CA6 78%, #0E9F8C1A 100%);
-  --login-line-dot: 0 0 0 3px #0E9F8C2E, 0 0 12px #0E9F8CB3;
 
   /* Dark-only tokens: reset so the other theme's value never inherits through :root or nesting */
   --frame: initial;
@@ -647,7 +709,7 @@
 /* Compact desktop keeps the phone scale and all touch target minima intact. */
 @media (width >= 600px) {
   :root[data-density='compact'],
-  .theme-sample[data-density='compact'] {
+  [data-theme-sample][data-density='compact'] {
     --spacing-2: 6px;
     --spacing-3: 8px;
     --spacing-4: 12px;

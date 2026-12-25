@@ -1,0 +1,8 @@
+.railFoot {
+  align-items: center;
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  gap: var(--space-5);
+  margin-top: auto;
+  padding: var(--space-10) var(--space-2) 0;
+}

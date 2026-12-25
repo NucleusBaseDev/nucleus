@@ -2,6 +2,11 @@ import { Dialog } from 'radix-ui'
 import { useRef, type KeyboardEvent } from 'react'
 import type { TemplateEntry } from '../../data/kbHooks'
 import { CloseIcon, PageIcon } from '../../ui/icons'
+import section from '../../ui/railSection.module.css'
+import choice from './choiceList.module.css'
+import button from '../../ui/button.module.css'
+import dialog from '../../ui/dialog.module.css'
+import styles from './TemplatePicker.module.css'
 
 /**
  * "New page" when the workspace has templates (FR-36): a blank page first,
@@ -33,9 +38,9 @@ export function TemplatePicker({
   return (
     <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="sheet-scrim" />
+        <Dialog.Overlay className={dialog.scrim} />
         <Dialog.Content
-          className="dialog move-dialog"
+          className={dialog.dialogBox}
           aria-describedby={undefined}
           data-testid="template-picker"
           // Not autoFocus: on the phone the rail sheet still traps focus while this mounts.
@@ -44,32 +49,32 @@ export function TemplatePicker({
             blank.current?.focus()
           }}
         >
-          <div className="dialog-head">
-            <Dialog.Title className="dialog-title">New page in {folder}</Dialog.Title>
-            <Dialog.Close className="icon-btn" aria-label="Close">
+          <div className={dialog.dialogHead}>
+            <Dialog.Title className={dialog.dialogTitle}>New page in {folder}</Dialog.Title>
+            <Dialog.Close className={button.iconButton} aria-label="Close">
               <CloseIcon size={16} />
             </Dialog.Close>
           </div>
-          <ul className="move-list" aria-label="Start from" onKeyDown={onKeyDown}>
+          <ul className={choice.choiceList} aria-label="Start from" onKeyDown={onKeyDown}>
             <li>
-              <button ref={blank} type="button" className="move-choice" onClick={() => pick(null)}>
+              <button ref={blank} type="button" className={choice.choiceRow} onClick={() => pick(null)}>
                 <PageIcon size={15} />
                 <span>Blank page</span>
               </button>
             </li>
             {templates.map((t) => (
               <li key={t.id}>
-                <button type="button" className="move-choice template-choice" onClick={() => pick(t)}>
+                <button type="button" className={choice.choiceRow} onClick={() => pick(t)}>
                   <PageIcon size={15} />
-                  <span className="template-name">{t.name}</span>
-                  <span className="template-path">{t.path.length ? t.path.join(' / ') : 'Home'}</span>
+                  <span className={styles.templateName}>{t.name}</span>
+                  <span className={styles.templatePath}>{t.path.length ? t.path.join(' / ') : 'Home'}</span>
                 </button>
               </li>
             ))}
           </ul>
-          {!templates.length && <p className="kb-empty">No templates in this workspace.</p>}
-          <div className="dialog-actions">
-            <Dialog.Close className="btn-ghost" type="button">
+          {!templates.length && <p className={section.emptyNote}>No templates in this workspace.</p>}
+          <div className={dialog.dialogActions}>
+            <Dialog.Close className={button.ghostButton} type="button">
               Cancel
             </Dialog.Close>
           </div>

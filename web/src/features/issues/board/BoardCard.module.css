@@ -1,0 +1,80 @@
+.card {
+  background: var(--card);
+  border-radius: var(--rounded-board-card);
+  box-shadow: var(--shadow-card);
+  position: relative;
+}
+
+.card[data-movable] {
+  /* A swipe scrolls the page or the columns; a card held still lifts, then drags. */
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+/* Held on a touch screen: lifted, ready to drag (Elevation: Lifted). */
+.card[data-lifted] {
+  box-shadow: 0 0 0 1.5px var(--accent), var(--shadow-menu);
+  transform: scale(1.02);
+  transition: transform 120ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card[data-lifted] {
+    transform: none;
+    transition: none;
+  }
+}
+
+.card[data-overdue] {
+  background: var(--overdue-card);
+}
+
+.card[data-pending] {
+  background: repeating-linear-gradient(135deg, var(--pending-stripe-start) 0 8px, var(--pending-stripe-end) 8px 16px);
+}
+
+/* The dashed slot holding a dragged card's place. */
+.card[data-dragging] {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--hairline-strong);
+}
+
+.card[data-dragging] > * {
+  visibility: hidden;
+}
+
+.cardMain {
+  border-radius: inherit;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-10) var(--space-11);
+  text-decoration: none;
+}
+
+[data-phone] .cardMain {
+  padding: var(--space-9) var(--space-10);
+}
+
+.cardError {
+  margin: 0;
+  padding: 0 var(--space-11) var(--space-10);
+}
+
+/* The lifted card under the pointer (Elevation: Lifted): a copy of the card, on the page itself. */
+.ghost {
+  box-shadow: 0 0 0 1.5px var(--accent), var(--shadow-menu);
+  list-style: none;
+  pointer-events: none;
+  position: fixed;
+  z-index: 60;
+}
+
+@media (forced-colors: active) {
+  .card {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+}

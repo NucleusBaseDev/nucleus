@@ -162,7 +162,7 @@ test.describe('basic issues', () => {
     const before = await chips.evaluate((el) => ({ width: getComputedStyle(el).scrollbarWidth, client: el.clientWidth, scroll: el.scrollWidth }))
     expect(before.width).not.toBe('none')
     expect(before.scroll).toBeGreaterThan(before.client)
-    const cue = page.locator('.attr-scroll-cue')
+    const cue = page.getByTestId('attr-scroll-cue')
     await expect(cue).toBeVisible()
     await expect(cue).toHaveText('Scroll for more →')
     await page.keyboard.press('Tab')
@@ -276,7 +276,7 @@ test.describe('basic issues', () => {
     await expect(pending.getByLabel('saving')).toHaveText(`${p.keyPrefix}-…`)
     await expect(input).toBeFocused()
     release()
-    await expect(pending.locator('.issue-key')).toHaveText(`${p.keyPrefix}-1`)
+    await expect(pending.getByTestId('row-key')).toHaveText(`${p.keyPrefix}-1`)
     await expect(pending).not.toHaveAttribute('data-pending', '')
     await expect(page.getByTestId('announcer')).toHaveText(`Created ${p.keyPrefix}-1 Fix login`)
 
@@ -284,9 +284,9 @@ test.describe('basic issues', () => {
       await input.fill(t)
       await input.press('Enter')
     }
-    await expect(rowOf(page, 'Third thing').locator('.issue-key')).toHaveText(`${p.keyPrefix}-3`)
+    await expect(rowOf(page, 'Third thing').getByTestId('row-key')).toHaveText(`${p.keyPrefix}-3`)
     // Newest first within Todo.
-    await expect(page.getByTestId('issue-row').locator('.issue-key')).toHaveText([`${p.keyPrefix}-3`, `${p.keyPrefix}-2`, `${p.keyPrefix}-1`])
+    await expect(page.getByTestId('issue-row').getByTestId('row-key')).toHaveText([`${p.keyPrefix}-3`, `${p.keyPrefix}-2`, `${p.keyPrefix}-1`])
 
     // Status change from the row menu: moves at once, celebrates, announces.
     await activate(rowOf(page, 'Fix login').getByTestId('status-button'))
@@ -379,7 +379,7 @@ test.describe('basic issues', () => {
     await expect(failed).toContainText('Couldn’t save Will fail.')
     refuse = false
     await failed.getByRole('button', { name: 'Retry' }).click()
-    await expect(rowOf(page, 'Will fail').locator('.issue-key')).toHaveText(`${p.keyPrefix}-1`)
+    await expect(rowOf(page, 'Will fail').getByTestId('row-key')).toHaveText(`${p.keyPrefix}-1`)
 
     refuse = true
     await input.fill('Then discarded')
@@ -459,7 +459,7 @@ test.describe('basic issues', () => {
     await expect(page.getByTestId('slash-menu')).toBeVisible()
     await page.keyboard.insertText('html')
     await page.keyboard.press('Enter')
-    const block = editor.locator('.nb-html')
+    const block = editor.getByTestId('html-block')
     await block.locator('pre').click()
     const source = `<button onclick="this.textContent='done';document.querySelector('#long').style.height='20px'">Run</button><div id="long" style="height:1000px">Long content</div><script>try { parent.document.body.dataset.compromised = 'yes' } catch { document.body.dataset.parentBlocked = 'yes' }; fetch('https://example.test/issue-resource').then(r => r.text()).then(t => document.body.dataset.external = t)</script>`
     await page.route('https://example.test/issue-resource', (route) => route.fulfill({ body: 'loaded', headers: { 'Access-Control-Allow-Origin': '*' } }))
@@ -471,7 +471,7 @@ test.describe('basic issues', () => {
     await button.click()
     await expect(button).toHaveText('done')
     await page.reload()
-    const readBlock = page.getByTestId('editor').locator('.nb-html')
+    const readBlock = page.getByTestId('editor').getByTestId('html-block')
     await expect(readBlock).toBeVisible()
     await expect(readBlock.locator('pre')).toBeHidden()
     await expect(readBlock.locator('pre')).toHaveAttribute('aria-hidden', 'true')

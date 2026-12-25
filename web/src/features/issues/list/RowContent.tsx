@@ -7,6 +7,9 @@ import { PriorityIcon } from '../../../ui/PriorityIcon'
 import { assigneeName, isDone, issueLabels } from '../attributes'
 import { Avatar, DueText, LabelChip } from '../IssueAtoms'
 import { HiddenCount, ParentHint } from '../RowNesting'
+import { IssueKey } from '../../../ui/IssueKey'
+import srOnly from '../../../ui/srOnly.module.css'
+import styles from './RowContent.module.css'
 
 /** What a list row says: key, parent and title, then the labels, type, due date, priority and assignee. */
 export function RowContent({ row, project, late }: { row: NestedRow; project: ProjectRow; late: boolean }) {
@@ -17,47 +20,40 @@ export function RowContent({ row, project, late }: { row: NestedRow; project: Pr
   const assignee = assigneeName(issue, project)
   const labels = issueLabels(issue, project)
   const type = project.types?.find((t) => t.id === issue.typeId)
-  const key = issue.key ? (
-    <span className="issue-key">{issue.key}</span>
-  ) : (
-    <span className="issue-key issue-key-pending" aria-label="saving">
-      {project.keyPrefix}-…
-    </span>
-  )
   return (
     <>
-      {key}
+      <IssueKey issueKey={issue.key} prefix={project.keyPrefix} className={styles.key} testId="row-key" />
       {parentKey && <ParentHint parentKey={parentKey} nested={row.depth > 0} />}
-      <span className="issue-title">{issue.title}</span>
+      <span className={styles.title} data-testid="row-title">{issue.title}</span>
       {hidden && <HiddenCount done={hidden.filter((r) => isDone(r.issue, project)).length} all={hidden.length} />}
       {issue.pending && (
-        <span className="issue-saving" aria-hidden="true">
+        <span className={styles.saving} aria-hidden="true">
           Saving<i />
         </span>
       )}
       {labels.length > 0 && (
-        <span className="issue-labels">
+        <span className={styles.labels}>
           {labels.map((l) => (
             <LabelChip key={l.id} label={l} />
           ))}
         </span>
       )}
-      {type && <span className="issue-type">{type.name}</span>}
+      {type && <span className={styles.issueType}>{type.name}</span>}
       {issue.dueDate && (
-        <span className="issue-due">
-          <span className="sr-only">Due </span>
+        <span className={styles.due}>
+          <span className={srOnly.srOnly}>Due </span>
           <DueText date={issue.dueDate} late={late} />
         </span>
       )}
       {/* The slots stay for No priority and no assignee, so the columns line up. */}
-      <span className="issue-priority">
+      <span className={styles.priority}>
         {issue.priority !== 'none' && <PriorityIcon priority={issue.priority} label={`Priority: ${PRIORITY_NAME[issue.priority]}`} />}
       </span>
-      <span className="issue-assignee">
+      <span className={styles.assignee}>
         {assignee && (
           <>
             <Avatar name={assignee} userId={issue.assigneeId ?? ''} />
-            <span className="sr-only">Assigned to {assignee}</span>
+            <span className={srOnly.srOnly}>Assigned to {assignee}</span>
           </>
         )}
       </span>

@@ -1,0 +1,37 @@
+/* A form's fields: the label, the box typed in, and the help or the error under it. */
+.fieldLabel {
+  color: var(--ink-2);
+  font-size: var(--type-size-13);
+  font-weight: 650;
+  margin: var(--spacing-2) 0 var(--space-6);
+}
+
+.fieldInput {
+  background: var(--control-surface, var(--box));
+  border: 1px solid var(--control-border);
+  border-radius: var(--rounded-control);
+  box-sizing: border-box;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-ui-size);
+  min-height: var(--spacing-touch-min);
+  padding: 0 var(--space-12);
+  width: 100%;
+}
+
+.monoField {
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+}
+
+.fieldHelp {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  margin: var(--space-6) 0 0;
+}
+
+.fieldError {
+  color: var(--danger);
+  font-size: var(--type-small-size);
+  margin: var(--space-6) 0 0;
+}

@@ -4,6 +4,9 @@ import { BlockHandle } from '../BlockHandle'
 import { useEditorFiles } from '../files'
 import { ImageIcon } from '../icons'
 import { imageSource } from '../schema/model'
+import { classes } from '../../ui/classes'
+import block from '../block.module.css'
+import styles from './ImageView.module.css'
 
 /**
  * Image: an https src loads with no referrer; an uploaded file
@@ -18,12 +21,12 @@ export function ImageView({ node, editor, getPos, selected }: ReactNodeViewProps
   const [failed, setFailed] = useState('')
   const show = url && failed !== url
   return (
-    <NodeViewWrapper className="nb-block nb-image" data-handled="" data-active={selected || undefined}>
+    <NodeViewWrapper className={block.block} data-testid="image-block" data-handled="" data-active={selected || undefined}>
       <BlockHandle editor={editor} getPos={getPos} name="Image" />
-      <figure className="nb-image-figure" contentEditable={false}>
+      <figure className={classes(styles.imageFigure, block.ring)} contentEditable={false}>
         {show ? (
           <img
-            className="nb-image-img"
+            className={styles.imagePicture}
             src={url}
             alt={alt}
             loading="lazy"
@@ -34,13 +37,13 @@ export function ImageView({ node, editor, getPos, selected }: ReactNodeViewProps
             data-testid={source.kind === 'file' ? 'uploaded-image' : undefined}
           />
         ) : (
-          <div className="nb-image-frame" role="img" aria-label={alt || 'Image'}>
+          <div className={styles.imageFrame} role="img" aria-label={alt || 'Image'}>
             <ImageIcon />
             <span>{source.kind === 'file' ? (url ? 'Image unavailable' : 'Uploaded image') : 'Image not shown'}</span>
-            {alt && <span className="nb-image-alt">{alt}</span>}
+            {alt && <span className={styles.imageAlt}>{alt}</span>}
           </div>
         )}
-        {title && <figcaption className="nb-image-caption">{title}</figcaption>}
+        {title && <figcaption className={styles.imageCaption}>{title}</figcaption>}
       </figure>
     </NodeViewWrapper>
   )

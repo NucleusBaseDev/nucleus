@@ -1,0 +1,16 @@
+.description {
+  position: relative;
+}
+
+/* Its blocks keep to the content column (IssueView.module.css). The editor
+   spans the main width, so a wide table may use it (editor/prose.css). */
+.description > :not(.editor) {
+  max-width: var(--column);
+  transition: max-width 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .description > :not(.editor) {
+    transition: none;
+  }
+}

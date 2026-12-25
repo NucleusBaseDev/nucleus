@@ -779,7 +779,7 @@ disk, and only requests in progress are lost.
 | Command | Runs |
 |---|---|
 | `make lint` | `go mod tidy -diff`, `go vet`, [Go lint](#go-lint) on new and changed code, gofmt, the skills sync check, that the web app's API types match the Go structs (`dev api-types --check`), that every [dependency's licence](#dependency-licences) is known, allowed and listed (`dev licences --check`), the [private-details check](#dev-tool), oxlint, stylelint, that every shared component has a [story](#storybook), TypeScript |
-| `make test` | Go tests (including the architecture conformance test) and vitest (including the web app's folder boundaries, `web/src/boundaries.test.ts`, and every [story](#storybook) in light and dark) |
+| `make test` | Go tests (including the architecture conformance test) and vitest (including the web app's folder boundaries, `web/src/boundaries.test.ts`, that code and CSS Modules name the same classes, and every [story](#storybook) in light and dark) |
 | `make coverage` | The Go tests (without the dev tool's) and vitest with statement coverage: fails when Go or web drops below [`.coverage.json`](.coverage.json) |
 | `make race` | The Go tests with the race detector, without the timing tests (`-short`). Needs a C compiler |
 | `make vuln` | [govulncheck](https://go.dev/doc/security/vuln/), at the version pinned in the `Makefile`: fails when the code reaches a known vulnerability |
@@ -1083,8 +1083,15 @@ the UX spines, which win over mocks on any conflict:
 - Approved key-screen mockups: [`mockups/`](_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/mockups)
 
 Theme tokens live in [`web/src/ui/tokens.css`](web/src/ui/tokens.css), and
-stylelint rejects literal colors in any other stylesheet under `web/src`. The
-static icons in `web/public` carry their own copies of the app-icon colors.
+stylelint rejects literal colors, spacing (margin, padding and gap) and type
+sizes in any other stylesheet under `web/src`. The static icons in
+`web/public` carry their own copies of the app-icon colors.
+
+Each component's styles are in a CSS Module beside it (`X.module.css`). Only
+the sheets that [`web/src/sheets.ts`](web/src/sheets.ts) lists are global: the
+tokens, the page's base styles and the document in the editor.
+`web/src/styleNames.test.ts` fails when code names a class its module doesn't
+have, or a module has a class that no code uses.
 
 ### Project board and list
 

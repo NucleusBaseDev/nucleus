@@ -1,6 +1,8 @@
 import { Popover } from 'radix-ui'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import { CheckIcon } from './icons'
+import styles from './FilterPicker.module.css'
+import menu from './menu.module.css'
 
 /** One choice of a filter picker: its value, words and icon. */
 export type FilterOption = { value: string; name: string; icon?: ReactNode }
@@ -56,7 +58,8 @@ export function FilterPicker({
       {children ? <Popover.Trigger asChild>{children}</Popover.Trigger> : anchor && <Popover.Anchor asChild>{anchor}</Popover.Anchor>}
       <Popover.Portal>
         <Popover.Content
-          className="menu filter-picker"
+          className={`${menu.popup} ${styles.picker}`}
+          data-filter-picker=""
           align={align}
           sideOffset={4}
           collisionPadding={8}
@@ -121,12 +124,12 @@ function PickerList({ label, options, selected, multiple, placeholder, empty, on
 
   return (
     <>
-      <p className="menu-label" id={`${id}-label`}>
+      <p className={menu.menuLabel} id={`${id}-label`}>
         {label}
       </p>
       <input
         ref={input}
-        className="filter-picker-input"
+        className={styles.input}
         role="combobox"
         aria-expanded="true"
         aria-controls={`${id}-list`}
@@ -143,7 +146,7 @@ function PickerList({ label, options, selected, multiple, placeholder, empty, on
         autoComplete="off"
         spellCheck={false}
       />
-      <div ref={list} className="filter-picker-list" role="listbox" id={`${id}-list`} aria-labelledby={`${id}-label`} aria-multiselectable={multiple || undefined}>
+      <div ref={list} className={styles.list} role="listbox" id={`${id}-list`} aria-labelledby={`${id}-label`} aria-multiselectable={multiple || undefined}>
         {rows.map((o, i) => {
           const on = selected.includes(o.value)
           return (
@@ -152,23 +155,23 @@ function PickerList({ label, options, selected, multiple, placeholder, empty, on
               id={optionId(i)}
               role="option"
               aria-selected={on}
-              className="menu-item picker-item"
+              className={`${menu.menuItem} ${menu.choiceItem}`}
               data-highlighted={i === at ? '' : undefined}
               onMouseDown={(e) => e.preventDefault()}
               onMouseMove={() => i !== at && setIndex(i)}
               onClick={() => onChoose(o.value)}
             >
               {o.icon}
-              <span className="filter-picker-name">{o.name}</span>
+              <span className={styles.name} data-testid="option-name">{o.name}</span>
               {on && (
-                <span className="picker-item-check">
+                <span className={menu.choiceCheck}>
                   <CheckIcon size={14} />
                 </span>
               )}
             </div>
           )
         })}
-        {rows.length === 0 && <p className="filter-picker-empty">{empty}</p>}
+        {rows.length === 0 && <p className={styles.empty}>{empty}</p>}
       </div>
     </>
   )

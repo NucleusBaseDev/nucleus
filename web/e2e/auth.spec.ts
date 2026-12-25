@@ -40,18 +40,18 @@ test.describe('first start', () => {
 
     // Step change: the branded loader in the box, then step 2 with focus on its heading.
     await expect(page.getByTestId('branded-loader')).toBeVisible()
-    const loaderLockup = page.getByTestId('branded-loader').locator('svg.lockup')
+    const loaderLockup = page.getByTestId('branded-loader').getByTestId('logo-mark')
     await expect(loaderLockup).toHaveAttribute('aria-hidden', 'true')
-    await expect(loaderLockup.locator('g.wordmark > path')).toHaveCount(7)
+    await expect(loaderLockup.getByTestId('wordmark').locator('> path')).toHaveCount(7)
     await expect(loaderLockup.locator('text')).toHaveCount(0)
     expect(await loaderLockup.evaluate((svg) => {
       const outer = svg.getBoundingClientRect()
-      const wordmark = svg.querySelector('g.wordmark')!.getBoundingClientRect()
+      const wordmark = svg.querySelector('[data-testid="wordmark"]')!.getBoundingClientRect()
       return wordmark.width > 0 && wordmark.height > 0 && wordmark.left >= outer.left - 1 && wordmark.right <= outer.right + 1 && wordmark.top >= outer.top - 1 && wordmark.bottom <= outer.bottom + 1
     })).toBe(true)
-    await expect(loaderLockup.locator('.logo-core')).toHaveCSS('animation-name', 'branded-loader-core')
+    await expect(loaderLockup.getByTestId('logo-core')).toHaveCSS('animation-name', /branded-loader-core/)
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await expect(loaderLockup.locator('.logo-core')).toHaveCSS('animation-name', 'none')
+    await expect(loaderLockup.getByTestId('logo-core')).toHaveCSS('animation-name', 'none')
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     const orgHeading = page.getByRole('heading', { name: 'Name your first organization' })
     await expect(orgHeading).toBeFocused()
@@ -124,7 +124,7 @@ test.describe('first start', () => {
     await expect(page.getByRole('heading', { name: 'Just you, or a team?' })).toBeFocused()
     // The focus line follows the whole choice card.
     await page.keyboard.press('Tab')
-    const choice = page.locator('.wizard-choice:has(input:focus)')
+    const choice = page.locator('[data-testid="wizard-choice"]:has(input:focus)')
     await expect(choice).toHaveCount(1)
     await focusLine(choice)
     await page.keyboard.press('Enter') // "Just me" is chosen; Enter continues
@@ -148,16 +148,16 @@ test.describe('sign-in', () => {
       await page.goto(freshRoot.baseURL + '/')
       await expect(page).toHaveURL(/\/login$/)
       await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
-      const loginLockup = page.locator('.login-lockup > svg')
+      const loginLockup = page.getByTestId('login-lockup').locator('> svg')
       await expect(loginLockup).toHaveCount(1)
       await expect(loginLockup).toHaveAttribute('aria-label', 'Nucleus')
-      await expect(loginLockup.locator('path.logo-n')).toHaveCount(1)
-      await expect(loginLockup.locator('g.wordmark > path')).toHaveCount(7)
+      await expect(loginLockup.getByTestId('logo-n')).toHaveCount(1)
+      await expect(loginLockup.getByTestId('wordmark').locator('> path')).toHaveCount(7)
       await expect(loginLockup.locator('text')).toHaveCount(0)
       if (await loginLockup.isVisible()) {
         expect(await loginLockup.evaluate((svg) => {
           const outer = svg.getBoundingClientRect()
-          const wordmark = svg.querySelector('g.wordmark')!.getBoundingClientRect()
+          const wordmark = svg.querySelector('[data-testid="wordmark"]')!.getBoundingClientRect()
           return wordmark.width > 0 && wordmark.height > 0 && wordmark.left >= outer.left - 1 && wordmark.right <= outer.right + 1 && wordmark.top >= outer.top - 1 && wordmark.bottom <= outer.bottom + 1
         })).toBe(true)
       }
@@ -167,9 +167,9 @@ test.describe('sign-in', () => {
       if (viewport && viewport.width >= 1000) {
         for (const width of [1000, 1440, 1920]) {
           await page.setViewportSize({ width, height: 900 })
-          const plan = await page.locator('.login-step b').first().boundingBox()
-          const know = await page.locator('.login-step b').last().boundingBox()
-          const wordmark = await page.locator('.login-giant svg g').boundingBox()
+          const plan = await page.getByTestId('login-step').locator('b').first().boundingBox()
+          const know = await page.getByTestId('login-step').locator('b').last().boundingBox()
+          const wordmark = await page.getByTestId('login-giant').locator('svg g').boundingBox()
           expect(Math.abs(wordmark!.x - plan!.x)).toBeLessThan(2)
           expect(Math.abs(wordmark!.x + wordmark!.width - know!.x - know!.width)).toBeLessThan(2)
         }

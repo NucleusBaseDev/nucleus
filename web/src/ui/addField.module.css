@@ -1,0 +1,40 @@
+/* The field that adds an issue (components: quick-add), with the special field glow. Each place sets its own margin. */
+.field {
+  align-items: center;
+  background: var(--box);
+  border: var(--border-special-field);
+  border-radius: var(--rounded-board-card);
+  box-shadow: var(--shadow-special-field);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-10);
+  padding: var(--spacing-1) var(--space-12) var(--spacing-1) var(--space-16);
+}
+
+.field > svg {
+  color: var(--accent);
+  flex: none;
+}
+
+.input {
+  background: none;
+  border: 0;
+  color: var(--ink);
+  flex: 1;
+  font: inherit;
+  font-size: var(--type-size-15);
+  min-height: 40px;
+  min-width: 0;
+  outline: none;
+}
+
+.input::placeholder {
+  color: var(--muted);
+}
+
+@media (forced-colors: active) {
+  .field {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+}

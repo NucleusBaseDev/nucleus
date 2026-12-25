@@ -1,0 +1,94 @@
+/*
+ * A row of the rail's navigation. The features draw it; the look is here once.
+ * 34px rows, 2px apart (RailNav.module.css), every row with a 17px icon.
+ */
+.navRow {
+  align-items: center;
+  display: flex;
+  position: relative;
+}
+
+.navItem {
+  align-items: center;
+  border-radius: var(--rounded-control);
+  color: var(--ink-2);
+  display: flex;
+  flex: 1;
+  font-size: var(--type-ui-size);
+  font-weight: var(--type-ui-weight);
+  gap: var(--space-10);
+  height: 34px;
+  line-height: var(--type-ui-line);
+  min-width: 0;
+  padding: 0 var(--space-10);
+  position: relative;
+  text-decoration: none;
+}
+
+/* 36px hit area around the 34px row; the 2px gaps between rows stay unshared. */
+.navItem::after {
+  content: '';
+  inset: -1px 0;
+  position: absolute;
+}
+
+.navItem > svg {
+  color: var(--faint-mark);
+  flex: none;
+}
+
+.navItem:hover {
+  background: var(--group-header-start, var(--group-header));
+}
+
+.navItem[aria-current='page'] {
+  background: var(--wash-active);
+  box-shadow: var(--shadow-subtle-nav-active);
+  color: var(--active-ink);
+  font-weight: 650;
+}
+
+.navItem[aria-current='page'] > svg {
+  color: var(--accent);
+}
+
+/* Today's count: a mono pill, accent on the active row. */
+.navCount {
+  background: var(--hairline);
+  border-radius: var(--rounded-full);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-size-11);
+  font-weight: 600;
+  height: 18px;
+  line-height: 18px;
+  margin-left: auto;
+  min-width: 20px;
+  padding: 0 var(--space-6);
+  text-align: center;
+}
+
+.navItem[aria-current='page'] .navCount {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* Search's key cap. */
+.navKey {
+  background: var(--kbd);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--rounded-kbd);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-size-10-5);
+  font-weight: 500;
+  line-height: 1;
+  margin-left: auto;
+  padding: var(--space-3) var(--space-5);
+}
+
+@media (forced-colors: active) {
+  .navItem[aria-current='page'] {
+    border: 2px solid Highlight;
+  }
+}

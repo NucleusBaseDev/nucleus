@@ -13,6 +13,9 @@ import { Avatar, DueText, LabelChip } from '../IssueAtoms'
 import { useCelebrating } from '../status'
 import { openState, triggerProps, type AttributeFieldProps } from './attributeTrigger'
 import type { Picker } from './useAttributePicker'
+import { classes } from '../../../ui/classes'
+import statusStyles from '../../../ui/StatusIcon.module.css'
+import styles from './Attributes.module.css'
 
 /**
  * The issue's attributes in the order Assignee, Status, Type, Priority, Labels,
@@ -37,8 +40,8 @@ export function AttributeFields(props: AttributeFieldProps) {
 function Body({ chips, label, faint = false, children }: { chips: boolean; label: string; faint?: boolean; children: ReactNode }) {
   return (
     <>
-      {!chips && <span className="attr-label">{label}</span>}
-      <span className={faint ? 'attr-value attr-faint' : 'attr-value'}>{children}</span>
+      {!chips && <span className={styles.label} data-testid="attr-label">{label}</span>}
+      <span className={classes(styles.value, faint && styles.faint)}>{children}</span>
     </>
   )
 }
@@ -46,7 +49,7 @@ function Body({ chips, label, faint = false, children }: { chips: boolean; label
 /** An attribute that can't be changed here. */
 function ReadOnly({ chips, which, extra, children }: { chips: boolean; which: Picker; extra?: Record<string, string | undefined>; children: ReactNode }) {
   return (
-    <span className={chips ? `attr-chip attr-${which}` : `attr attr-${which}`} data-testid={`issue-${which}-readonly`} {...extra}>
+    <span className={chips ? styles.chip : styles.attr} data-testid={`issue-${which}-readonly`} {...extra}>
       {children}
     </span>
   )
@@ -87,7 +90,7 @@ function StatusField(props: AttributeFieldProps) {
   if (!status) return null
   const body = (
     <Body chips={chips} label="Status">
-      <span className="status-glyph">
+      <span className={statusStyles.glyph}>
         <StatusIcon category={status.category} label={null} />
       </span>
       {status.name}
@@ -157,7 +160,7 @@ function LabelsField(props: AttributeFieldProps) {
   const labels = issueLabels(issue, project)
   const body = (
     <Body chips={chips} label="Labels" faint={!labels.length}>
-      {labels.length ? <span className="label-chips">{labels.map((l) => <LabelChip key={l.id} label={l} />)}</span> : chips ? 'No labels' : 'None'}
+      {labels.length ? <span className={styles.labels}>{labels.map((l) => <LabelChip key={l.id} label={l} />)}</span> : chips ? 'No labels' : 'None'}
     </Body>
   )
   if (!canEdit) return <ReadOnly chips={chips} which="labels">{body}</ReadOnly>
@@ -206,7 +209,7 @@ function ParentField(props: AttributeFieldProps) {
     <Body chips={chips} label="Parent" faint={!parent}>
       {parent ? (
         <>
-          <span className="attr-parent-key">{parent.key}</span> <span className="attr-parent-title">{parent.title}</span>
+          <span className={styles.parentKey}>{parent.key}</span> <span>{parent.title}</span>
         </>
       ) : chips ? 'No parent' : 'None'}
     </Body>

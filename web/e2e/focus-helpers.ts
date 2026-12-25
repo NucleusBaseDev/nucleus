@@ -21,7 +21,7 @@ export const outlines = (page: Page) =>
     const found: string[] = []
     for (let el = document.activeElement; el; el = el.parentElement) {
       const s = getComputedStyle(el)
-      if (s.outlineStyle !== 'none' && s.outlineWidth !== '0px') found.push(`${el.tagName}.${el.className} ${s.outlineStyle}`)
+      if (s.outlineStyle !== 'none' && s.outlineWidth !== '0px') found.push(`${el.outerHTML.slice(0, 120)} ${s.outlineStyle}`)
     }
     return found
   })

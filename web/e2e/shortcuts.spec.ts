@@ -77,7 +77,7 @@ test('? lists the shortcuts; the switch turns single keys off and on', async ({ 
   await expect(page.getByTestId('project')).toBeVisible()
   await page.unroute('**/api/v1/settings/single-key-shortcuts')
   await expect(quickAdd).not.toHaveAttribute('aria-keyshortcuts')
-  await expect(page.locator('.quick-add-caps kbd')).toHaveText(['↵'])
+  await expect(page.getByTestId('quick-add-caps').locator('kbd')).toHaveText(['↵'])
   await expect(page.getByRole('button', { name: 'Hide navigation' })).not.toHaveAttribute('aria-keyshortcuts')
   await expect(quickAdd).not.toBeFocused()
   await page.keyboard.press('c')

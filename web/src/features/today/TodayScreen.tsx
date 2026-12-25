@@ -14,7 +14,12 @@ import { lastProject } from '../issues'
 import { useKbContext } from '../../data/kbContext'
 import { ProjectPicker } from './ProjectPicker'
 import { onToday, useTodayQuery } from './todayData'
-import './today.css'
+import statusStyles from '../../ui/StatusIcon.module.css'
+import addField from '../../ui/addField.module.css'
+import rowNote from '../../ui/rowNote.module.css'
+import button from '../../ui/button.module.css'
+import srOnly from '../../ui/srOnly.module.css'
+import styles from './TodayScreen.module.css'
 
 type Row = { workspace: { id: string; name: string }; project: ProjectRow; statuses: StatusJSON[]; issue: IssueRow }
 
@@ -97,41 +102,41 @@ export function TodayScreen() {
   const unknownProjects = issues.pendingToday(orgId).filter((entry) =>
     (all || entry.meta?.todayWorkspaceId === ws.id) && !rows.has(entry.target) && !projects.some((p) => p.id === entry.payload.projectId),
   )
-  return <section className="today" data-testid="today">
-    <span className="today-watermark" aria-hidden="true">NUCLEUS</span>
-    <header className="today-head">
-      <div><p className="today-eyebrow">{query.data?.today}{query.data?.utcFallback ? ' (UTC)' : ''} · {all ? 'All workspaces' : ws.name}</p>
-        <h1 ref={heading} tabIndex={-1}>Today</h1><p className="today-subtitle">Your work, ready for today.</p></div>
-      <div className="today-head-actions"><label className="today-scope"><input type="checkbox" checked={all} onChange={(e) => setTodayAll?.(e.target.checked)} /> All workspaces</label>
-        {choices.length > 0 && <button type="button" className="btn-primary" onClick={() => input.current?.focus()}>New issue</button>}</div>
+  return <section className={styles.today} data-testid="today">
+    <span className={styles.watermark} data-testid="today-watermark" aria-hidden="true">NUCLEUS</span>
+    <header className={styles.top}>
+      <div><p className={styles.eyebrow} data-testid="today-eyebrow">{query.data?.today}{query.data?.utcFallback ? ' (UTC)' : ''} · {all ? 'All workspaces' : ws.name}</p>
+        <h1 ref={heading} tabIndex={-1}>Today</h1><p className={styles.subtitle}>Your work, ready for today.</p></div>
+      <div className={styles.topActions}><label className={styles.scope}><input type="checkbox" checked={all} onChange={(e) => setTodayAll?.(e.target.checked)} /> All workspaces</label>
+        {choices.length > 0 && <button type="button" className={`${button.primaryButton} ${styles.newIssue}`} onClick={() => input.current?.focus()}>New issue</button>}</div>
     </header>
-    {selectedProject && <form className="today-add quick-add" onSubmit={create} onBlur={(e) => { if (!pickerOpen && !e.currentTarget.contains(e.relatedTarget as Node | null)) setProjectId('') }}>
-      <span aria-hidden="true" className="today-plus">+</span>
-      <input ref={input} aria-label="New issue title, due today" aria-describedby={projectDescription} value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') e.currentTarget.blur() }} placeholder="Add an issue for today" />
-      <span id={projectDescription} className="sr-only">in {selectedProject.name}</span>
+    {selectedProject && <form className={`${styles.add} ${addField.field}`} data-focus-ring="within" onSubmit={create} onBlur={(e) => { if (!pickerOpen && !e.currentTarget.contains(e.relatedTarget as Node | null)) setProjectId('') }}>
+      <span aria-hidden="true" className={styles.plus}>+</span>
+      <input ref={input} data-focus-ring="none" aria-label="New issue title, due today" aria-describedby={projectDescription} value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') e.currentTarget.blur() }} placeholder="Add an issue for today" />
+      <span id={projectDescription} className={srOnly.srOnly}>in {selectedProject.name}</span>
       <ProjectPicker orgId={orgId} projects={choices} workspaces={org.workspaces} selected={selectedProject} open={pickerOpen} onOpenChange={setPickerOpen} onChoose={setProjectId} onLeave={() => setProjectId('')} titleRef={input} />
-      <span className="today-due-chip">due today</span><button type="submit" className="btn-primary" onPointerDown={(e) => e.preventDefault()} disabled={!query.data || !!problem || !title.trim()}>Add issue</button>
+      <span className={styles.dueChip}>due today</span><button type="submit" className={button.primaryButton} onPointerDown={(e) => e.preventDefault()} disabled={!query.data || !!problem || !title.trim()}>Add issue</button>
     </form>}
     {problem && <p role="alert">{problem}</p>}
     {query.isPending && <p>Loading today’s issues…</p>}
     {query.isError && <p role="alert">Could not load today’s issues. <button onClick={() => void query.refetch()}>Try again</button></p>}
-    {query.data && !count && !unknownProjects.length && <div className="today-empty"><h2>All clear.</h2><p>Nothing due today, nothing overdue. Your work is where it belongs.</p></div>}
-    {unknownProjects.length > 0 && <section className="today-group" aria-label="Pending issues with unavailable projects">
-      <h2 className="today-workspace">Pending issues · project unavailable</h2>
-      {unknownProjects.map((entry) => <div key={entry.commandId} className="today-row-wrap" data-testid="today-row">
-        <div className="today-row"><span className="today-pending-title">{String(entry.payload.title)}</span>{entry.meta?.todayDate && <time dateTime={entry.meta.todayDate}>{entry.meta.todayDate}</time>}</div>
-        {entry.state === 'failed' && <p className="row-note row-failed" role="alert">Couldn’t save {String(entry.payload.title)}. <button type="button" className="tree-note-btn" onClick={() => issues.retry(entry.commandId)}>Retry</button> <button type="button" className="tree-note-btn" onClick={() => issues.discard(entry.commandId)}>Discard</button></p>}
+    {query.data && !count && !unknownProjects.length && <div className={styles.clear}><h2>All clear.</h2><p>Nothing due today, nothing overdue. Your work is where it belongs.</p></div>}
+    {unknownProjects.length > 0 && <section className={styles.group} aria-label="Pending issues with unavailable projects">
+      <h2 className={styles.workspace}>Pending issues · project unavailable</h2>
+      {unknownProjects.map((entry) => <div key={entry.commandId} className={styles.item} data-testid="today-row">
+        <div className={styles.row} data-focus-ring="within inset"><span className={styles.pendingTitle}>{String(entry.payload.title)}</span>{entry.meta?.todayDate && <time dateTime={entry.meta.todayDate}>{entry.meta.todayDate}</time>}</div>
+        {entry.state === 'failed' && <p className={`${rowNote.note} ${rowNote.error}`} role="alert">Couldn’t save {String(entry.payload.title)}. <button type="button" className={button.quietButton} onClick={() => issues.retry(entry.commandId)}>Retry</button> <button type="button" className={button.quietButton} onClick={() => issues.discard(entry.commandId)}>Discard</button></p>}
       </div>)}
     </section>}
-    {[...groups.entries()].map(([workspaceId, byProject]) => <div key={workspaceId} className="today-workspace-group" onFocusCapture={() => { if (all) setFocusWorkspace(workspaceId) }}>
-      {all && <h2 className="today-workspace">{org.workspaces.find((w) => w.id === workspaceId)?.name} <span>{[...byProject.values()].reduce((n, g) => n + g.length, 0)}</span></h2>}
+    {[...groups.entries()].map(([workspaceId, byProject]) => <div key={workspaceId} onFocusCapture={() => { if (all) setFocusWorkspace(workspaceId) }}>
+      {all && <h2 className={styles.workspace}>{org.workspaces.find((w) => w.id === workspaceId)?.name} <span>{[...byProject.values()].reduce((n, g) => n + g.length, 0)}</span></h2>}
       {[...byProject.values()].map((items) => {
         const { project } = items[0]
         const open = !collapsed.includes(project.id)
         const overdue = items.filter(({ issue }) => !!issue.dueDate && issue.dueDate < (query.data?.today ?? '')).length
         const toggle = (next: boolean) => setCollapsed(next ? collapsed.filter((id) => id !== project.id) : [...collapsed, project.id])
-        return <section key={project.id} className="today-group">
-          <button className="today-group-heading" aria-expanded={open} onClick={() => toggle(!open)} onKeyDown={(e) => { if (e.key === 'ArrowLeft' && open) { e.preventDefault(); toggle(false) } else if (e.key === 'ArrowRight' && !open) { e.preventDefault(); toggle(true) } }}>
+        return <section key={project.id} className={styles.group}>
+          <button className={styles.groupHeading} data-testid="today-group-heading" aria-expanded={open} onClick={() => toggle(!open)} onKeyDown={(e) => { if (e.key === 'ArrowLeft' && open) { e.preventDefault(); toggle(false) } else if (e.key === 'ArrowRight' && !open) { e.preventDefault(); toggle(true) } }}>
             <span>{open ? '▾' : '▸'} &nbsp; {project.name} <small>{project.keyPrefix} · {items.length}</small></span><small>{overdue} overdue</small>
           </button>
           {open && items.map((item) => <TodayRow key={item.issue.id} item={item} orgId={orgId} today={query.data?.today ?? ''} error={errors[item.issue.id]} onChange={(statusId) => {
@@ -141,7 +146,7 @@ export function TodayScreen() {
         </section>
       })}
     </div>)}
-    {!!query.data?.doneToday && <p className="today-done">✓ {query.data.doneToday} done today</p>}
+    {!!query.data?.doneToday && <p className={styles.done}>✓ {query.data.doneToday} done today</p>}
   </section>
 }
 
@@ -152,17 +157,17 @@ function TodayRow({ item, orgId, today, error, onChange }: { item: Row; orgId: s
   const status = statuses.find((s) => s.id === issue.statusId)
   const failed = issue.failed ? issues.failedFor(issue.id) : undefined
   const overdue = !!today && !!issue.dueDate && issue.dueDate < today
-  return <div className="today-row-wrap" data-testid="today-row" data-overdue={overdue || undefined} data-pending={issue.pending || undefined}>
-    <div className="today-row">
-      {status && (canEdit && issue.key && !issue.pending && !issue.failed ? <StatusMenu statuses={statuses} current={issue.statusId} triggerProps={{ className: 'status-btn', 'aria-label': `Status: ${status.name}, change status` }} onChoose={(s) => onChange(s.id)}><StatusIcon category={status.category} label={null} /></StatusMenu> : <StatusIcon category={status.category} label={status.name} />)}
-      <span className="today-key">{issue.key ?? `${project.keyPrefix}-…`}</span>
-      {issue.key && !issue.pending && !issue.failed ? <Link to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: issue.key }}>{issue.title}</Link> : <span className="today-pending-title">{issue.title}</span>}
+  return <div className={styles.item} data-testid="today-row" data-overdue={overdue || undefined} data-pending={issue.pending || undefined}>
+    <div className={styles.row} data-focus-ring="within inset">
+      {status && (canEdit && issue.key && !issue.pending && !issue.failed ? <StatusMenu statuses={statuses} current={issue.statusId} triggerProps={{ className: statusStyles.button, 'aria-label': `Status: ${status.name}, change status` }} onChoose={(s) => onChange(s.id)}><StatusIcon category={status.category} label={null} /></StatusMenu> : <StatusIcon category={status.category} label={status.name} />)}
+      <span data-testid="today-key">{issue.key ?? `${project.keyPrefix}-…`}</span>
+      {issue.key && !issue.pending && !issue.failed ? <Link data-focus-ring="none" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: issue.key }}>{issue.title}</Link> : <span className={styles.pendingTitle}>{issue.title}</span>}
       {issue.pending && <span>Saving…</span>}
-      {status && <span className="today-status">{status.name}</span>}
+      {status && <span className={styles.status}>{status.name}</span>}
       {issue.priority !== 'none' && <span>{PRIORITY_NAME[issue.priority]}</span>}
       {issue.dueDate && <time dateTime={issue.dueDate}>{!today ? issue.dueDate : overdue ? `Overdue · ${issue.dueDate}` : 'Today'}</time>}
     </div>
-    {failed && <p className="row-note row-failed" role="alert">Couldn’t save {issue.title}. <button type="button" className="tree-note-btn" onClick={() => issues.retry(failed.commandId)}>Retry</button> <button type="button" className="tree-note-btn" onClick={() => issues.discard(failed.commandId)}>Discard</button></p>}
-    {error && <p className="row-note row-error" role="alert">{error}</p>}
+    {failed && <p className={`${rowNote.note} ${rowNote.error}`} role="alert">Couldn’t save {issue.title}. <button type="button" className={button.quietButton} onClick={() => issues.retry(failed.commandId)}>Retry</button> <button type="button" className={button.quietButton} onClick={() => issues.discard(failed.commandId)}>Discard</button></p>}
+    {error && <p className={`${rowNote.note} ${rowNote.error}`} role="alert">{error}</p>}
   </div>
 }

@@ -12,7 +12,7 @@ export function useRowPicker(canEdit: boolean) {
   const [picker, setPicker] = useState<{ id: string; which: RowAttribute } | null>(null)
   /** Opens the attribute's picker on the row that holds focus; false without such a row, so the key stays the page's. */
   const openPicker = (which: RowAttribute) => {
-    const here = canEdit ? document.activeElement?.closest<HTMLElement>('[data-testid="issue-list"] .issue-row') : null
+    const here = canEdit ? document.activeElement?.closest<HTMLElement>('[data-testid="issue-list"] [data-testid="issue-row"]') : null
     const r = here?.dataset.issueId ? issues.issue(orgId, here.dataset.issueId) : undefined
     if (!r?.key || r.pending || r.failed) return false
     setPicker({ id: r.id, which })

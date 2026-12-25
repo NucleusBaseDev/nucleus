@@ -8,6 +8,11 @@ import { CloseIcon } from '../../ui/icons'
 import { StatusIcon } from '../../ui/StatusIcon'
 import { LinkGlyph, useEditorLinksFor } from '../links'
 import { PickerMenu } from '../../ui/PickerMenu'
+import section from '../../ui/itemSection.module.css'
+import rowNote from '../../ui/rowNote.module.css'
+import related from './relatedIssues.module.css'
+import button from '../../ui/button.module.css'
+import styles from './IssueLinks.module.css'
 
 /** A relation as the user picks it: the stored type, and whether this issue is its target. */
 type Relation = { word: string; type: LinkType; reverse: boolean }
@@ -76,9 +81,9 @@ export function IssueLinks({ orgId, issue, canEdit }: { orgId: string; issue: Is
   }
 
   return (
-    <section className="linked-pages issue-links" aria-labelledby="issue-links-label" data-testid="issue-links">
-      <div className="linked-pages-head" ref={head}>
-        <h2 className="issue-section-label" id="issue-links-label">
+    <section className={section.itemSection} aria-labelledby="issue-links-label" data-testid="issue-links">
+      <div className={section.sectionHead} ref={head}>
+        <h2 className={section.sectionLabel} id="issue-links-label">
           Links <code>{typed.length}</code>
         </h2>
         {canEdit && (
@@ -100,15 +105,16 @@ export function IssueLinks({ orgId, issue, canEdit }: { orgId: string; issue: Is
             open={menu}
             onOpenChange={setMenu}
             align="end"
-            triggerProps={{ className: 'btn-ghost btn-small linked-pages-add', 'data-testid': 'link-issue' }}
+            triggerProps={{ className: `${button.ghostButton} ${button.smallButton} ${section.sectionAdd}`, 'data-testid': 'link-issue' }}
           >
             <LinkGlyph size={13} /> Link issue
           </PickerMenu>
         )}
       </div>
       {relation && canEdit && (
-        <div className="linked-pages-picker">
+        <div className={section.pickerPlace}>
           <LinkPicker
+            className={section.pickerPanel}
             mode="issue"
             heading={`${issue.key} ${relation.word}…`}
             links={editorLinks}
@@ -126,25 +132,25 @@ export function IssueLinks({ orgId, issue, canEdit }: { orgId: string; issue: Is
         </div>
       )}
       {error && (
-        <p className="row-note row-error" role="status" data-testid="issue-link-error">
+        <p className={`${rowNote.note} ${rowNote.error}`} role="status" data-testid="issue-link-error">
           {error}
         </p>
       )}
-      {q.isError && <p className="backlinks-note">Links could not be loaded.</p>}
-      {q.data && typed.length === 0 && !relation && <p className="backlinks-note">No links to other issues yet.</p>}
+      {q.isError && <p className={section.sectionNote}>Links could not be loaded.</p>}
+      {q.data && typed.length === 0 && !relation && <p className={section.sectionNote}>No links to other issues yet.</p>}
       {groups.map((g) => (
-        <div key={g.word} className="issue-link-group" data-testid="issue-link-group">
-          <h3 className="issue-link-word">{capital(g.word)}</h3>
-          <ul className="sub-issue-list">
+        <div key={g.word} className={styles.group} data-testid="issue-link-group">
+          <h3 className={styles.word}>{capital(g.word)}</h3>
+          <ul className={related.list}>
             {g.items.map((l) => (
-              <li key={l.linkId} className="sub-issue" data-testid="issue-link">
-                <Link className="sub-issue-link" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: l.issue.key }} aria-label={`${issue.key} ${g.word} ${l.issue.key}: ${l.issue.title}`}>
+              <li key={l.linkId} className={related.item} data-testid="issue-link">
+                <Link className={related.link} data-focus-ring="inset" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: l.issue.key }} aria-label={`${issue.key} ${g.word} ${l.issue.key}: ${l.issue.title}`}>
                   <StatusIcon category={l.issue.status.category} label={null} size={14} />
-                  <span className="sub-issue-key">{l.issue.key}</span>
-                  <span className="sub-issue-title">{l.issue.title}</span>
+                  <span className={related.key}>{l.issue.key}</span>
+                  <span className={related.title}>{l.issue.title}</span>
                 </Link>
                 {canEdit && (
-                  <button type="button" className="page-chip-remove" aria-label={`Remove link: ${g.word} ${l.issue.key}`} onClick={() => remove(l)} data-testid="issue-link-remove">
+                  <button type="button" className={section.removeButton} aria-label={`Remove link: ${g.word} ${l.issue.key}`} onClick={() => remove(l)} data-testid="issue-link-remove">
                     <CloseIcon size={12} />
                   </button>
                 )}

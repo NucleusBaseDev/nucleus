@@ -1,4 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
+import { classes } from '../ui/classes'
+import styles from './ActionMenu.module.css'
 
 export interface MenuAction {
   label: string
@@ -16,6 +18,8 @@ export function ActionMenu({
   actions,
   children,
   className,
+  align,
+  testId,
   triggerProps,
 }: {
   label: string
@@ -23,6 +27,9 @@ export function ActionMenu({
   actions: () => MenuAction[]
   children: ReactNode
   className?: string
+  /** The menu's edge that stays at the trigger: "end" opens it leftward. */
+  align?: 'end'
+  testId?: string
   triggerProps?: ButtonHTMLAttributes<HTMLButtonElement> & Record<`data-${string}`, string | boolean | undefined>
 }) {
   const [open, setOpen] = useState(false)
@@ -79,7 +86,7 @@ export function ActionMenu({
   }
 
   return (
-    <span ref={root} className={`action-menu ${className ?? ''}`} contentEditable={false} data-open={open || undefined} data-action-menu="">
+    <span ref={root} className={classes(styles.actionMenu, className)} contentEditable={false} data-open={open || undefined} data-action-menu="" data-testid={testId}>
       <button
         {...triggerProps}
         ref={trigger}
@@ -99,7 +106,7 @@ export function ActionMenu({
         {children}
       </button>
       {open && (
-        <span className="action-menu-list" role="menu" id={menuId} aria-label={label} onKeyDown={onMenuKey}>
+        <span className={styles.actionList} role="menu" data-align={align} id={menuId} aria-label={label} onKeyDown={onMenuKey}>
           {list.map((a, i) => (
             <button
               key={a.label}
@@ -110,7 +117,7 @@ export function ActionMenu({
               role="menuitem"
               tabIndex={-1}
               aria-disabled={a.disabled || undefined}
-              className="action-menu-item"
+              className={styles.actionItem}
               onClick={() => {
                 if (a.disabled) return
                 setOpen(false)

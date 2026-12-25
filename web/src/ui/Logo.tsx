@@ -1,6 +1,7 @@
 import { useId } from 'react'
+import { classes } from './classes'
 import { WORDMARK_ADVANCE, WORDMARK_EM, WORDMARK_GLYPHS, WORDMARK_HEIGHT } from './wordmark'
-import './logo.css'
+import styles from './Logo.module.css'
 
 /** The Core N is shared by the stand-alone mark and every SVG lockup. */
 function LogoGlyph() {
@@ -11,21 +12,21 @@ function LogoGlyph() {
     <>
       <defs>
         <linearGradient id={gradient} gradientUnits="userSpaceOnUse" x1="6" y1="4" x2="42" y2="44">
-          <stop className="logo-stop-start" offset="0" />
-          <stop className="logo-stop-mid" offset=".5" />
-          <stop className="logo-stop-end" offset="1" />
+          <stop className={styles.stopStart} offset="0" />
+          <stop className={styles.stopMid} offset=".5" />
+          <stop className={styles.stopEnd} offset="1" />
         </linearGradient>
         <mask id={mask} maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48">
-          <rect width="48" height="48" className="logo-mask-keep" />
-          <circle cx="24" cy="24" r="8.4" className="logo-mask-gap" />
+          <rect width="48" height="48" className={styles.maskKeep} />
+          <circle cx="24" cy="24" r="8.4" className={styles.maskGap} />
         </mask>
       </defs>
-      <g className="logo-body">
+      <g className={styles.logoBody}>
         <g mask={`url(#${mask})`}>
-          <path className="logo-n" stroke={`url(#${gradient})`} strokeWidth="7.5" d="M13 37V11l22 26V11" />
+          <path className={styles.letterN} data-testid="logo-n" stroke={`url(#${gradient})`} strokeWidth="7.5" d="M13 37V11l22 26V11" />
         </g>
-        <circle className="logo-halo" cx="24" cy="24" r="7.6" />
-        <circle className="logo-core" cx="24" cy="24" r="4.8" />
+        <circle className={styles.halo} data-logo-part="halo" data-testid="logo-halo" cx="24" cy="24" r="7.6" />
+        <circle className={styles.core} data-logo-part="core" data-testid="logo-core" cx="24" cy="24" r="4.8" />
       </g>
     </>
   )
@@ -35,7 +36,7 @@ function LogoGlyph() {
 export function Logo({ size = 22, label, className }: { size?: number; label?: string; className?: string }) {
   return (
     <svg
-      className={className ? `logo ${className}` : 'logo'}
+      className={classes(styles.logo, className)}
       width={size}
       height={size}
       viewBox="0 0 48 48"
@@ -71,7 +72,7 @@ export function Lockup({ size = 22, variant = 'standard', className, decorative 
   const wordmarkY = (size - WORDMARK_HEIGHT * scale) / 2
   return (
     <svg
-      className={['logo', 'lockup', `lockup-${variant}`, className].filter(Boolean).join(' ')}
+      className={classes(styles.logo, className)}
       width={width}
       height={size}
       viewBox={`0 0 ${width} ${size}`}
@@ -80,7 +81,7 @@ export function Lockup({ size = 22, variant = 'standard', className, decorative 
       data-testid="logo-mark"
     >
       <g transform={`scale(${size / 48})`}><LogoGlyph /></g>
-      <g className="wordmark" transform={`translate(${size + gap} ${wordmarkY}) scale(${scale})`}>
+      <g className={styles.wordmark} data-testid="wordmark" transform={`translate(${size + gap} ${wordmarkY}) scale(${scale})`}>
         {WORDMARK_GLYPHS.map((glyph, index) => (
           <path key={index} d={glyph.path} transform={`translate(${glyph.origin + index * tracking} 0)`} />
         ))}

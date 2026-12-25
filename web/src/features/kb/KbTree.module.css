@@ -1,0 +1,65 @@
+/* components.kb-tree: no row ever gets a fill, pill or ring. */
+.tree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  position: relative;
+  user-select: none;
+}
+
+.treeLine {
+  align-items: center;
+  display: flex;
+  gap: var(--space-7);
+  min-height: 26px;
+  padding: 0 var(--space-6) 0 calc(var(--tree-base) + var(--depth) * var(--indent));
+  position: relative;
+}
+
+/* Indent guides: one 1px line per level, under the chevron of each folder above. */
+.treeLine::before {
+  background-image: repeating-linear-gradient(to right, transparent 0 5px, var(--guide) 5px 6px, transparent 6px var(--indent));
+  bottom: -1px;
+  content: '';
+  left: var(--tree-base);
+  position: absolute;
+  top: -1px;
+  width: calc(var(--depth) * var(--indent));
+}
+
+/* Drop line between slots (DESIGN Board & list → Drag), accent with a ringed dot. */
+.dropLine {
+  background: var(--accent);
+  border-radius: var(--rounded-full);
+  box-shadow: var(--shadow-subtle-chip);
+  height: 3px;
+  margin-top: calc(-1 * var(--space-2));
+  pointer-events: none;
+  position: absolute;
+  right: 6px;
+  transition: top 120ms, left 120ms;
+}
+
+.dropLine::before {
+  background: var(--box);
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  content: '';
+  height: 5px;
+  left: -5px;
+  position: absolute;
+  top: -3px;
+  width: 5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dropLine {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .dropLine {
+    background: Highlight;
+  }
+}

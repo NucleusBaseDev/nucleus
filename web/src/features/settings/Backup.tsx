@@ -1,5 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { getBackup, saveBackupS3, startBackup, type BackupDestination, type BackupState } from '../../data/client'
+import settingsScreen from './settingsScreen.module.css'
+import settingRow from './settingRow.module.css'
+import nativeSelect from './nativeSelect.module.css'
+import button from '../../ui/button.module.css'
+import field from '../../ui/field.module.css'
+import hint from '../../ui/hint.module.css'
+import styles from './Backup.module.css'
 
 export function Backup() {
   const [state, setState] = useState<BackupState>()
@@ -49,9 +56,9 @@ export function Backup() {
     event.preventDefault()
     const form = event.currentTarget
     const data = new FormData(form)
-    const field = (name: string) => String(data.get(name) ?? '').trim()
-    const accessKey = field('accessKey')
-    const secretKey = field('secretKey')
+    const value = (name: string) => String(data.get(name) ?? '').trim()
+    const accessKey = value('accessKey')
+    const secretKey = value('secretKey')
     if ((!accessKey || !secretKey) && (accessKey || secretKey || !state?.s3?.hasCredentials)) {
       setSaveError('Enter both the access key and the secret key.')
       return
@@ -61,10 +68,10 @@ export function Backup() {
     setSaved(false)
     try {
       const result = await saveBackupS3({
-        endpoint: field('endpoint'),
-        region: field('region'),
-        bucket: field('bucket'),
-        prefix: field('prefix') || undefined,
+        endpoint: value('endpoint'),
+        region: value('region'),
+        bucket: value('bucket'),
+        prefix: value('prefix') || undefined,
         ...(accessKey && { accessKey, secretKey }),
       })
       form.reset()
@@ -83,67 +90,67 @@ export function Backup() {
     <>
       {loadFailed && (
         <div role="alert">
-          <p className="field-error">Couldn’t check backup status.</p>
-          <button type="button" className="btn-ghost" onClick={() => setLoadFailed(false)}>Retry</button>
+          <p className={field.fieldError}>Couldn’t check backup status.</p>
+          <button type="button" className={button.ghostButton} onClick={() => setLoadFailed(false)}>Retry</button>
         </div>
       )}
-      {!state && !loadFailed && <p role="status" className="token-note">Loading backup settings…</p>}
+      {!state && !loadFailed && <p role="status" className={hint.quietNote}>Loading backup settings…</p>}
       {state && (
         <>
-          <section className="token-section">
-            <h2 className="token-list-title">Backup</h2>
-            <label className="field-label">
+          <section className={settingsScreen.settingsSection}>
+            <h2 className={settingsScreen.sectionTitle}>Backup</h2>
+            <label className={field.fieldLabel}>
               Destination
-              <select className="field-input field-select" disabled={busy} value={destination}
+              <select className={`${field.fieldInput} ${nativeSelect.nativeSelect}`} disabled={busy} value={destination}
                 onChange={(event) => setDestination(event.target.value === 's3' ? 's3' : 'local')}>
                 <option value="local">Local</option>
                 <option value="s3" disabled={!s3?.hasCredentials}>S3</option>
               </select>
             </label>
-            <div className="setting-actions">
-              <button type="button" className="btn-primary" disabled={busy} onClick={() => void start()}>Start backup</button>
+            <div className={settingRow.settingActions}>
+              <button type="button" className={button.primaryButton} disabled={busy} onClick={() => void start()}>Start backup</button>
             </div>
             {startFailed ? (
-              <p role="alert" className="field-error">Couldn’t start the backup. Try again.</p>
+              <p role="alert" className={field.fieldError}>Couldn’t start the backup. Try again.</p>
             ) : pending === 'start' ? (
-              <p role="status" className="token-note">Starting backup…</p>
+              <p role="status" className={hint.quietNote}>Starting backup…</p>
             ) : run && (
-              <p role={run.status === 'failed' ? 'alert' : 'status'} className={run.status === 'failed' ? 'field-error' : 'token-note'}>
+              <p role={run.status === 'failed' ? 'alert' : 'status'} className={run.status === 'failed' ? field.fieldError : hint.quietNote}>
                 {run.destination === 's3' ? 'S3' : 'Local'} backup {run.status}
                 {run.setName && <> · {run.setName}</>}
                 {run.error && <> · {run.error}</>}
               </p>
             )}
           </section>
-          <form className="token-section" aria-labelledby="s3-title" onSubmit={save} onChange={() => { setSaved(false); setSaveError('') }}>
-            <h2 id="s3-title" className="token-list-title">S3-compatible storage</h2>
-            <p className="setting-help">{s3?.hasCredentials
+          <form className={settingsScreen.settingsSection} aria-labelledby="s3-title" onSubmit={save} onChange={() => { setSaved(false); setSaveError('') }}>
+            <h2 id="s3-title" className={settingsScreen.sectionTitle}>S3-compatible storage</h2>
+            <p className={hint.helpText}>{s3?.hasCredentials
               ? 'Credentials saved. Leave both keys blank to keep them.'
               : 'Save credentials to enable S3 backups.'}</p>
-            {state.s3Error && <p className="field-error" role="alert">{state.s3Error}</p>}
-            <fieldset className="backup-fields" disabled={busy} key={JSON.stringify(s3)}>
-              <label className="field-label">HTTPS endpoint
-                <input className="field-input" name="endpoint" type="url" pattern="https://.+" required defaultValue={s3?.endpoint} />
+            {state.s3Error && <p className={field.fieldError} role="alert">{state.s3Error}</p>}
+            <fieldset className={styles.storageFields} disabled={busy} key={JSON.stringify(s3)}>
+              <label className={`${field.fieldLabel} ${styles.storageLabel}`}>HTTPS endpoint
+                <input className={field.fieldInput} name="endpoint" type="url" pattern="https://.+" required defaultValue={s3?.endpoint} />
               </label>
-              <label className="field-label">Region
-                <input className="field-input" name="region" required defaultValue={s3?.region} />
+              <label className={`${field.fieldLabel} ${styles.storageLabel}`}>Region
+                <input className={field.fieldInput} name="region" required defaultValue={s3?.region} />
               </label>
-              <label className="field-label">Bucket
-                <input className="field-input" name="bucket" required defaultValue={s3?.bucket} />
+              <label className={`${field.fieldLabel} ${styles.storageLabel}`}>Bucket
+                <input className={field.fieldInput} name="bucket" required defaultValue={s3?.bucket} />
               </label>
-              <label className="field-label">Prefix (optional)
-                <input className="field-input" name="prefix" defaultValue={s3?.prefix} />
+              <label className={`${field.fieldLabel} ${styles.storageLabel}`}>Prefix (optional)
+                <input className={field.fieldInput} name="prefix" defaultValue={s3?.prefix} />
               </label>
-              <label className="field-label">Access key
-                <input className="field-input" name="accessKey" type="password" autoComplete="new-password" />
+              <label className={`${field.fieldLabel} ${styles.storageLabel}`}>Access key
+                <input className={field.fieldInput} name="accessKey" type="password" autoComplete="new-password" />
               </label>
-              <label className="field-label">Secret key
-                <input className="field-input" name="secretKey" type="password" autoComplete="new-password" />
+              <label className={`${field.fieldLabel} ${styles.storageLabel}`}>Secret key
+                <input className={field.fieldInput} name="secretKey" type="password" autoComplete="new-password" />
               </label>
             </fieldset>
-            <button className="btn-ghost" type="submit" disabled={busy}>{pending === 'save' ? 'Saving…' : 'Save S3 destination'}</button>
-            {saved && <p className="token-note" role="status">S3 destination saved.</p>}
-            {saveError && <p className="field-error" role="alert">{saveError}</p>}
+            <button className={button.ghostButton} type="submit" disabled={busy}>{pending === 'save' ? 'Saving…' : 'Save S3 destination'}</button>
+            {saved && <p className={hint.quietNote} role="status">S3 destination saved.</p>}
+            {saveError && <p className={field.fieldError} role="alert">{saveError}</p>}
           </form>
         </>
       )}

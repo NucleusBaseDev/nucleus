@@ -3,7 +3,8 @@ import { useRef } from 'react'
 import { singleKeyShortcutsKey, useSingleKeyShortcuts, useUpdateSingleKeyShortcuts } from '../../data/preferences'
 import { useSession } from '../../data/queries'
 import { useHeadingFocus } from '../../ui/focus'
-import './settings.css'
+import settingsScreen from './settingsScreen.module.css'
+import button from '../../ui/button.module.css'
 
 export function AccessibilityScreen() {
   const heading = useRef<HTMLHeadingElement>(null)
@@ -12,12 +13,12 @@ export function AccessibilityScreen() {
   const query = useSingleKeyShortcuts(userId)
   const update = useUpdateSingleKeyShortcuts(userId)
   const busy = useIsMutating({ mutationKey: singleKeyShortcutsKey(userId ?? ''), exact: true }) > 0
-  return <section className="settings" aria-labelledby="accessibility-title">
-    <h1 className="settings-title" id="accessibility-title" ref={heading} tabIndex={-1}>Accessibility</h1>
-    <p className="settings-lead">Choose whether single keys run shortcuts.</p>
-    <div className="settings-pref">
+  return <section className={settingsScreen.settingsScreen} aria-labelledby="accessibility-title">
+    <h1 className={settingsScreen.screenTitle} id="accessibility-title" ref={heading} tabIndex={-1}>Accessibility</h1>
+    <p className={settingsScreen.screenLead}>Choose whether single keys run shortcuts.</p>
+    <div>
       {query.isPending && <p>Loading preference…</p>}
-      {query.isError && <p role="alert">Your preference couldn’t be loaded. <button type="button" className="btn-ghost btn-small" onClick={() => void query.refetch()}>Retry</button></p>}
+      {query.isError && <p role="alert">Your preference couldn’t be loaded. <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => void query.refetch()}>Retry</button></p>}
       {query.data && !query.isError && <label>
         <input type="checkbox" checked={query.data.enabled} disabled={busy || !userId} onChange={(e) => update.mutate(e.target.checked)} />{' '}
         Single-key shortcuts

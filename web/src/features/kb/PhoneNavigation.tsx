@@ -7,6 +7,8 @@ import { CalendarIcon, KnowIcon, PlusIcon, SearchIcon, TrackIcon } from '../../u
 import { useCurrentPrefix } from '../../ui/currentProject'
 import { lastProject, requestQuickAdd } from '../issues'
 import { useKbContext } from '../../data/kbContext'
+import button from '../../ui/button.module.css'
+import styles from './PhoneNavigation.module.css'
 
 export function PhoneNavigation({ openDrawer }: { openDrawer: (from: HTMLButtonElement) => void }) {
   const { orgId, org, ws } = useKbContext()
@@ -40,7 +42,7 @@ export function PhoneNavigation({ openDrawer }: { openDrawer: (from: HTMLButtonE
     } else if (projectsTab.current) openDrawer(projectsTab.current)
   }, [path, projectKey, pending, orgId, navigate, openDrawer])
   return (
-    <nav className="phone-tabs" aria-label="Main">
+    <nav className={styles.phoneTabs} aria-label="Main">
       <Link to="/o/$orgId/w/$wsId/today" params={workspace} aria-current={today ? 'page' : undefined} onClick={requestHeadingFocus}>
         <CalendarIcon size={20} /> Today
       </Link>
@@ -63,7 +65,7 @@ export function PhoneNavigation({ openDrawer }: { openDrawer: (from: HTMLButtonE
         <SearchIcon size={20} /> Search
       </Link>
       {project && canEdit && (
-        <button type="button" className="phone-new btn-primary" aria-label="New issue" onClick={() => {
+        <button type="button" className={`${button.primaryButton} ${styles.newIssue}`} data-floating-action="" aria-label="New issue" onClick={() => {
           requestQuickAdd(project.id)
           if (!prefix || path.includes('/issue/')) {
             void navigate({ to: '/o/$orgId/p/$projectKey', params: { orgId, projectKey: project.keyPrefix } })

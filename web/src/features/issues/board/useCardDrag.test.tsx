@@ -15,9 +15,9 @@ function Board() {
   return (
     <div ref={columns}>
       <section data-drop="todo" data-testid="todo">
-        <ul className="board-cards">
+        <ul data-cards="">
           {['a', 'b', 'c'].map((id) => (
-            <li key={id} className="board-card" data-testid={id} data-dragging={dragging === id ? '' : undefined} onPointerDown={(e) => press(e, id, 'todo')}>{id}</li>
+            <li key={id} data-issue-id={id} data-testid={id} data-dragging={dragging === id ? '' : undefined} onPointerDown={(e) => press(e, id, 'todo')}>{id}</li>
           ))}
         </ul>
       </section>
@@ -31,7 +31,7 @@ function Board() {
 let under: Element | null = null
 const state = () => JSON.parse(screen.getByRole('status').textContent) as unknown
 const at = (y: number, pointerType = 'mouse') => ({ clientX: 100, clientY: y, pointerType, button: 0 })
-const ghost = () => document.querySelector('.board-card-ghost')
+const ghost = () => document.querySelector('[data-ghost]')
 
 beforeEach(() => {
   vi.useFakeTimers()

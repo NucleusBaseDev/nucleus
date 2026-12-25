@@ -1,0 +1,4 @@
+/* A version shows the whole item, its own title included: the live one steps aside once it is there. */
+:has([data-version-title]) > .itemHead {
+  display: none;
+}

@@ -1,0 +1,60 @@
+/*
+ * The grip beside a block (UX P3). It stands directly in the block's element,
+ * which has data-handled, and that is also why its place wins over the menu's own.
+ */
+[data-handled] > .handle {
+  left: -36px;
+  opacity: 0;
+  position: absolute;
+  top: 4px;
+  transition:
+    opacity 120ms,
+    visibility 120ms;
+  visibility: hidden;
+  z-index: 3;
+}
+
+[data-handled]:hover > .handle,
+[data-handled]:focus-within > .handle,
+[data-handled][data-active] > .handle,
+[data-handled] > .handle[data-open] {
+  opacity: 1;
+  visibility: visible;
+}
+
+.grip {
+  align-items: center;
+  background: var(--menu);
+  border: 0;
+  border-radius: 8px;
+  box-shadow: var(--shadow-menu);
+  color: var(--muted);
+  cursor: grab;
+  display: inline-flex;
+  height: 30px;
+  justify-content: center;
+  padding: 0;
+  position: relative;
+  width: 24px;
+}
+
+/* 44px hit area around the 24 x 30 grip. */
+.grip::before {
+  content: '';
+  inset: -7px -10px;
+  position: absolute;
+}
+
+@media (width < 600px) {
+  [data-handled] > .handle {
+    left: auto;
+    right: 8px;
+    top: -14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-handled] > .handle {
+    transition: none;
+  }
+}

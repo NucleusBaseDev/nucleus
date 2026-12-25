@@ -1,7 +1,7 @@
 // Password managers draw buttons on sign-in fields, each in its own way. They
 // are found by where they sit, not by whose they are: something React did not
 // render, over the end of a field, that neither crosses the field nor reaches
-// below it. What is marked stays hidden (ui/shell.css), after sign-in too,
+// below it. What is marked stays hidden (ui/base.css), after sign-in too,
 // until it is seen to cross a field or reach below one: then it holds a list,
 // which stays. Filling is untouched.
 
@@ -35,7 +35,7 @@ const lists = (el: Element, r: DOMRect) =>
 
 export function hideFieldOverlays() {
   if (!document.elementsFromPoint) return
-  const fields = [...document.querySelectorAll('.auth-input input')].map((input) => ({ input, r: input.getBoundingClientRect() })).filter(({ r }) => r.width)
+  const fields = [...document.querySelectorAll('[data-auth-input] input')].map((input) => ({ input, r: input.getBoundingClientRect() })).filter(({ r }) => r.width)
   if (!fields.length) return
   // A list opened under one field may lie over the next: it is asked of every field.
   const isList = (el: Element) => fields.some(({ r }) => lists(el, r))

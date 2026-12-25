@@ -1,0 +1,42 @@
+/* An empty screen (DESIGN Feedback → Empty states): centered, accent-soft tile, bold line, muted helper. */
+.emptyState {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  margin: var(--space-72) auto 0;
+  max-width: 380px;
+  text-align: center;
+}
+
+.emptyTile {
+  align-items: center;
+  background: var(--accent-soft);
+  border-radius: 11px;
+  color: var(--accent-ink);
+  display: grid;
+  height: 36px;
+  justify-items: center;
+  margin-bottom: var(--spacing-4);
+  width: 36px;
+}
+
+.emptyTitle {
+  color: var(--ink);
+  font-size: var(--type-ui-strong-size);
+  font-weight: 700;
+  margin: 0;
+}
+
+.emptyText {
+  color: var(--muted);
+  font-size: var(--type-size-13-5);
+  line-height: 1.55;
+  margin: var(--space-6) 0 var(--space-20) !important;
+}
+
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  justify-content: center;
+}

@@ -286,13 +286,13 @@ test.describe('links and backlinks', () => {
     const chip = page.getByTestId('editor').getByTestId('issue-chip')
     await expect(chip).toHaveAttribute('data-done')
     await expect(chip.getByRole('link')).toHaveAccessibleName(`${i.key} Finish it, Done`)
-    expect(await chip.locator('.nb-chip-title').evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe('line-through')
-    expect(await chip.locator('.nb-chip-key').evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe('none')
+    expect(await chip.getByTestId('chip-title').evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe('line-through')
+    expect(await chip.getByTestId('chip-key').evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe('none')
 
     const card = backlinks(page).getByTestId('backlink-issue')
     await expect(card).toHaveAttribute('data-done')
-    await expect(card.locator('.link-pill')).toHaveText('Done')
-    expect(await card.locator('.backlink-title').evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe('line-through')
+    await expect(card.getByTestId('link-pill')).toHaveText('Done')
+    expect(await card.getByTestId('backlink-title').evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe('line-through')
   })
 
   test('the issue picker lists open issues first and done ones struck last; Enter inserts the chip', async ({ page }) => {

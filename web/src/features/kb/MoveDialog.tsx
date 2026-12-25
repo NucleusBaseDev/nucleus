@@ -2,6 +2,11 @@ import { Dialog } from 'radix-ui'
 import { useMemo, type KeyboardEvent } from 'react'
 import type { TreeModel, TreeNode } from '../../data/kbHooks'
 import { CloseIcon, FolderIcon } from '../../ui/icons'
+import section from '../../ui/railSection.module.css'
+import choice from './choiceList.module.css'
+import button from '../../ui/button.module.css'
+import dialog from '../../ui/dialog.module.css'
+import styles from './MoveDialog.module.css'
 
 type Choice = { id: string; name: string; depth: number; current: boolean }
 
@@ -35,21 +40,21 @@ export function MoveDialog({ model, node, onMove, onClose }: { model: TreeModel;
   return (
     <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="sheet-scrim" />
-        <Dialog.Content className="dialog move-dialog" aria-describedby={undefined}>
-          <div className="dialog-head">
-            <Dialog.Title className="dialog-title">Move “{node.name}” to…</Dialog.Title>
-            <Dialog.Close className="icon-btn" aria-label="Close" autoFocus={!choices.some((c) => !c.current)}>
+        <Dialog.Overlay className={dialog.scrim} />
+        <Dialog.Content className={dialog.dialogBox} aria-describedby={undefined}>
+          <div className={dialog.dialogHead}>
+            <Dialog.Title className={dialog.dialogTitle}>Move “{node.name}” to…</Dialog.Title>
+            <Dialog.Close className={button.iconButton} aria-label="Close" autoFocus={!choices.some((c) => !c.current)}>
               <CloseIcon size={16} />
             </Dialog.Close>
           </div>
-          {!choices.some((c) => !c.current) && <p className="kb-empty">No other folders</p>}
-          <ul className="move-list" aria-label="Folders" onKeyDown={onKeyDown}>
+          {!choices.some((c) => !c.current) && <p className={section.emptyNote}>No other folders</p>}
+          <ul className={choice.choiceList} aria-label="Folders" onKeyDown={onKeyDown}>
             {choices.map((c, i) => (
               <li key={c.id}>
                 <button
                   type="button"
-                  className="move-choice"
+                  className={choice.choiceRow}
                   style={{ paddingLeft: 12 + c.depth * 16 }}
                   disabled={c.current}
                   autoFocus={i === choices.findIndex((x) => !x.current)}
@@ -60,7 +65,7 @@ export function MoveDialog({ model, node, onMove, onClose }: { model: TreeModel;
                 >
                   <FolderIcon size={15} />
                   <span>{c.name}</span>
-                  {c.current && <span className="move-current">Current</span>}
+                  {c.current && <span className={styles.currentMark}>Current</span>}
                 </button>
               </li>
             ))}

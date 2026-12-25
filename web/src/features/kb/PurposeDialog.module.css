@@ -1,0 +1,4 @@
+.purposeForm {
+  display: flex;
+  flex-direction: column;
+}

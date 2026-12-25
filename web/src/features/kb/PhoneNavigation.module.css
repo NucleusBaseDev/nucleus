@@ -1,0 +1,56 @@
+/* The phone's tabs. A separate flex row keeps the safe area and the tabs outside the scroll box. */
+.phoneTabs {
+  align-items: start;
+  background: var(--phone-surface, var(--box));
+  border-top: 1px solid var(--hairline);
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  height: max(var(--spacing-phone-tabbar), calc(48px + env(safe-area-inset-bottom)));
+  position: relative;
+}
+
+.phoneTabs > :not(.newIssue) {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: var(--faint);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  font: 600 var(--type-size-10) var(--font-ui);
+  gap: var(--space-3);
+  justify-content: center;
+  min-height: 48px;
+  text-decoration: none;
+}
+
+.phoneTabs > [aria-current='page']:not(.newIssue) {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.phoneTabs [aria-current='page'] svg {
+  fill: currentColor;
+}
+
+.phoneTabs [aria-current='page'] rect + path {
+  stroke: var(--phone-surface, var(--box));
+}
+
+/* Two classes, to win over .primaryButton. */
+.phoneTabs .newIssue {
+  border-radius: 17px;
+  bottom: calc(100% + var(--spacing-4));
+  height: 52px;
+  padding: 0;
+  position: absolute;
+  right: var(--spacing-phone-margin);
+  width: 52px;
+  z-index: 3;
+}
+
+/* Above a bar at the content's foot. */
+[data-content-box]:has([data-bottom-bar]) + .phoneTabs .newIssue {
+  bottom: calc(100% + 80px);
+}

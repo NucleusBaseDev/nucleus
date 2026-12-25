@@ -219,7 +219,7 @@ test.describe('browser-produced doc fixtures', () => {
   test('HTML block', async ({ page }) => {
     await build(page, 'html', async () => {
       await slash(page, 'html')
-      await page.getByTestId('editor').locator('.nb-html pre').click()
+      await page.getByTestId('editor').getByTestId('html-block').locator('pre').click()
       await page.keyboard.type('<button>Run</button>')
       await page.keyboard.press('Enter')
       await page.keyboard.type('<script>run()</script>')

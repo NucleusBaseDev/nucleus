@@ -7,6 +7,8 @@ import { Separator } from 'radix-ui'
 import { useHealth, useSession, signOut } from '../data/queries'
 import { AccountSheet } from './AccountAppearance'
 import { Lockup } from './Logo'
+import button from './button.module.css'
+import styles from './Shell.module.css'
 
 /**
  * Branded placeholder shell: the room, one floating content box, the Core N
@@ -38,40 +40,41 @@ export function Shell({ palette, children }: { palette?: ReactNode; children: Re
   }
 
   return (
-    <div className="room">
+    <div className={styles.room}>
       {user && palette}
       <motion.main
-        className="box"
+        className={styles.shellBox}
+        data-testid="shell-box"
         initial={reduceMotion ? false : { opacity: 0, y: 4 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.15 }}
       >
-        <header className="box-header">
-          <p className="brand">
+        <header className={styles.boxHeader}>
+          <p className={styles.brand}>
             <Lockup size={22} />
           </p>
-          <p className="brand-line">Your work has a home</p>
-          <div className="box-account">
-            <p className="server">
+          <p className={styles.brandLine}>Your work has a home</p>
+          <div className={styles.boxAccount}>
+            <p className={styles.serverLine}>
               Server{' '}
-              <span className="server-status" data-state={state} data-testid="server-status">
+              <span className={styles.serverStatus} data-state={state} data-testid="server-status">
                 {label}
               </span>
             </p>
             {user && (
               <>
-                <span className="account-name" data-testid="account-name">
+                <span className={styles.accountName} data-testid="account-name">
                   @{user.username}
                 </span>
                 <AccountSheet />
-                {user.root && <Link to="/audit" search={{}} className="btn-ghost">Audit log</Link>}
-                <Link to="/settings/accessibility" search={{}} className="btn-ghost">Accessibility</Link>
-                <Link to="/settings/password" search={{}} className="btn-ghost">Password</Link>
-                <button type="button" className="btn-ghost" onClick={onSignOut} aria-describedby={signOutError ? 'sign-out-error' : undefined}>
+                {user.root && <Link to="/audit" search={{}} className={button.ghostButton}>Audit log</Link>}
+                <Link to="/settings/accessibility" search={{}} className={button.ghostButton}>Accessibility</Link>
+                <Link to="/settings/password" search={{}} className={button.ghostButton}>Password</Link>
+                <button type="button" className={button.ghostButton} onClick={onSignOut} aria-describedby={signOutError ? 'sign-out-error' : undefined}>
                   Sign out
                 </button>
                 {signOutError && (
-                  <span id="sign-out-error" className="sign-out-error" data-testid="sign-out-error">
+                  <span id="sign-out-error" className={styles.signOutError} data-testid="sign-out-error">
                     {signOutError}
                   </span>
                 )}
@@ -79,8 +82,8 @@ export function Shell({ palette, children }: { palette?: ReactNode; children: Re
             )}
           </div>
         </header>
-        <Separator.Root className="box-rule" decorative />
-        <div className="box-content">{children}</div>
+        <Separator.Root className={styles.boxRule} decorative />
+        <div className={styles.boxContent}>{children}</div>
       </motion.main>
     </div>
   )

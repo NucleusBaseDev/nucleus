@@ -1,0 +1,178 @@
+/* The page and issue pickers. Whoever opens one places it. */
+.linkPicker {
+  background: var(--menu);
+  border-radius: var(--rounded-menu);
+  box-shadow: var(--shadow-menu);
+  display: flex;
+  flex-direction: column;
+  max-height: 380px;
+  padding: var(--space-6);
+  width: 340px;
+  z-index: 20;
+}
+
+.pickerHead {
+  align-items: center;
+  display: flex;
+  gap: var(--space-8);
+  padding: var(--spacing-1) var(--space-6) var(--space-6);
+}
+
+.pickerTile {
+  align-items: center;
+  background: var(--accent-soft);
+  border-radius: 8px;
+  color: var(--accent-ink);
+  display: inline-flex;
+  height: 26px;
+  justify-content: center;
+  width: 26px;
+}
+
+.pickerTitle {
+  color: var(--ink);
+  font-size: var(--type-size-13-5);
+  font-weight: 650;
+}
+
+.pickerScope {
+  background: none;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-size-11);
+  margin-left: auto;
+}
+
+.pickerForm {
+  display: contents;
+}
+
+.pickerInput {
+  background: var(--control-surface);
+  border: 1px solid var(--control-border);
+  border-radius: var(--rounded-control);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-size-13-5);
+  margin: 0 var(--space-2) var(--spacing-1);
+  min-height: 34px;
+  padding: 0 var(--space-10);
+}
+
+.pickerGroup {
+  color: var(--label-ink);
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  padding: var(--space-8) var(--space-8) var(--spacing-1);
+  text-transform: uppercase;
+}
+
+.pickerList {
+  overflow-y: auto;
+}
+
+.pickerEmpty {
+  color: var(--muted);
+  font-size: var(--type-size-13);
+  padding: var(--space-8);
+}
+
+.pickerItem {
+  align-items: center;
+  border-radius: 10px;
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  font-size: var(--type-size-13-5);
+  font-weight: 550;
+  gap: var(--space-8);
+  min-height: 36px;
+  padding: var(--spacing-1) var(--space-8);
+}
+
+.pickerItem[aria-selected='true'] {
+  background: var(--wash-active);
+  box-shadow: var(--shadow-subtle-nav-active);
+  color: var(--active-ink);
+}
+
+.pickerItem > svg {
+  color: var(--accent);
+  flex: none;
+}
+
+.pickerKey {
+  background: none;
+  color: var(--muted);
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+}
+
+.pickerLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pickerItem[data-done] .pickerLabel {
+  color: var(--muted);
+  text-decoration: line-through 1.5px var(--faint);
+}
+
+.pickerNote {
+  color: var(--faint);
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--type-size-11);
+  margin-left: auto;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pickerLevel {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-size-11);
+  width: 22px;
+}
+
+.pickerMore {
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  height: 28px;
+  width: 28px;
+}
+
+.pickerMore:hover {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.pickerFoot {
+  border-top: 1px solid var(--hairline);
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-size-11);
+  margin-top: var(--space-6);
+  padding: var(--space-7) var(--space-8) var(--space-3);
+}
+
+@media (width < 600px) {
+  .linkPicker {
+    max-width: calc(100vw - 2 * var(--spacing-phone-margin));
+  }
+
+  .pickerItem,
+  .pickerInput {
+    min-height: 44px;
+  }
+}

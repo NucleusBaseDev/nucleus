@@ -1,0 +1,227 @@
+/* Activity: comments and events in one stream (DESIGN Issue view → Timeline, Agent comment, Comment composer). */
+.timeline {
+  margin-top: var(--spacing-6);
+}
+
+.timeline .heading {
+  margin-bottom: var(--space-12);
+}
+
+.older {
+  margin-bottom: var(--spacing-2);
+}
+
+.stream {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 var(--space-2);
+  position: relative;
+}
+
+/* The 1px vertical rule behind the events' icons and the comments' avatars. */
+.stream::before {
+  background: var(--hairline-strong);
+  bottom: 10px;
+  content: '';
+  left: 13px;
+  position: absolute;
+  top: 10px;
+  width: 1px;
+}
+
+.event {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  font-size: var(--type-size-13);
+  gap: var(--space-12);
+  padding: var(--space-6) 0;
+  position: relative;
+}
+
+.eventIcon {
+  background: var(--box);
+  border-radius: var(--rounded-full);
+  box-shadow: 0 0 0 1px var(--hairline-strong);
+  color: var(--faint-mark);
+  display: grid;
+  flex: none;
+  height: 24px;
+  margin-left: var(--space-1);
+  place-items: center;
+  width: 24px;
+}
+
+.event b {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.eventText {
+  min-width: 0;
+}
+
+.event time,
+.comment time {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-size-11);
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.comment {
+  display: flex;
+  gap: var(--space-12);
+  padding: var(--space-7) 0;
+  position: relative;
+}
+
+.comment[data-pending] .bubble {
+  opacity: 0.7;
+}
+
+.avatar {
+  flex: none;
+  position: relative;
+}
+
+.avatar .face {
+  box-shadow: 0 0 0 4px var(--box);
+  font-size: var(--type-size-12);
+  height: 28px;
+  margin-top: var(--space-2);
+  width: 28px;
+}
+
+/* The spark badge on an agent's avatar. */
+.spark {
+  background: var(--box);
+  border-radius: var(--rounded-full);
+  bottom: -2px;
+  box-shadow: 0 0 0 1px var(--accent-soft);
+  color: var(--accent-ink);
+  display: grid;
+  height: 14px;
+  place-items: center;
+  position: absolute;
+  right: -3px;
+  width: 14px;
+}
+
+.bubble {
+  background: var(--box);
+  border-radius: var(--rounded-menu);
+  box-shadow: 0 0 0 1px var(--hairline);
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-11) var(--space-16) var(--space-12);
+}
+
+.comment[data-agent] .bubble {
+  background: var(--agent-bubble);
+  box-shadow: 0 0 0 1px var(--agent-ring);
+}
+
+.header {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--type-size-13);
+  gap: var(--space-8);
+  margin-bottom: var(--spacing-1);
+}
+
+.header b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.state {
+  color: var(--faint);
+}
+
+.trash {
+  margin-left: var(--spacing-1);
+}
+
+.agentTag {
+  align-items: center;
+  background: var(--accent-soft);
+  border-radius: var(--rounded-full);
+  color: var(--accent-ink);
+  display: inline-flex;
+  font-family: var(--font-mono);
+  font-size: var(--type-size-10);
+  gap: var(--spacing-1);
+  letter-spacing: 0.06em;
+  padding: var(--space-1) var(--space-7);
+  text-transform: uppercase;
+}
+
+.composer {
+  display: flex;
+  gap: var(--space-12);
+  padding: var(--space-10) 0 0;
+}
+
+.composerBox {
+  flex: 1;
+  min-width: 0;
+}
+
+.field {
+  background: var(--control-surface, var(--box));
+  border: 1px solid var(--control-border);
+  border-radius: var(--rounded-menu);
+  min-height: var(--spacing-touch-min);
+  padding: var(--space-8) var(--space-16);
+}
+
+/* The editor's own classes stay global (editor/prose.css), so they are reached by name. */
+.field :global(.nucleus-editor-content) {
+  font-size: var(--type-ui-size);
+  line-height: 24px;
+  /* Include the editor's left block-handle gutter inside the scroller. */
+  margin-inline-start: calc(-1 * var(--space-36));
+  max-height: min(240px, 40dvh);
+  overflow-y: auto;
+  padding-inline-start: var(--space-36);
+}
+
+.field :global(.nucleus-editor .nucleus-prose) {
+  font-size: inherit;
+  line-height: inherit;
+  min-height: 24px;
+  padding-bottom: 0;
+}
+
+.field :global(.nucleus-editor .nucleus-prose) > p,
+.field :global(.nucleus-editor .nucleus-prose) > :last-child {
+  margin-bottom: 0;
+}
+
+.actions {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-2);
+  justify-content: flex-end;
+  margin-top: var(--spacing-2);
+}
+
+.actions kbd {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-key-size);
+}
+
+/* Phone: the composer stays at the bottom of the screen while writing. */
+@media (width < 600px) {
+  .composer {
+    background: var(--box);
+    bottom: 0;
+    padding-bottom: var(--spacing-2);
+    position: sticky;
+    z-index: 2;
+  }
+}

@@ -2,6 +2,9 @@ import { DropdownMenu } from 'radix-ui'
 import { useRef, useState, type ReactNode } from 'react'
 import { AppearanceMenu } from '../../../ui/AccountAppearance'
 import { SignOutIcon } from '../../../ui/icons'
+import menu from '../../../ui/menu.module.css'
+import avatarStyles from '../../../ui/userAvatar.module.css'
+import styles from './AvatarMenu.module.css'
 
 /** The avatar and its menu: who is signed in, their account (`children`), preferences, and Sign out. */
 export function AvatarMenu({ username, onCloseAutoFocus, onSignOut, children }: {
@@ -16,8 +19,8 @@ export function AvatarMenu({ username, onCloseAutoFocus, onSignOut, children }: 
   // Measured before the menu opens, so it mounts in place: as wide as the rail, its
   // edges flush with the rail's, just above the footer's hairline.
   const measure = () => {
-    const rail = avatar.current?.closest('.rail')
-    const foot = avatar.current?.closest('.rail-foot')
+    const rail = avatar.current?.closest('[data-rail]')
+    const foot = avatar.current?.closest('[data-rail-foot]')
     if (!avatar.current || !rail || !foot) return
     const a = avatar.current.getBoundingClientRect()
     const r = rail.getBoundingClientRect()
@@ -27,12 +30,13 @@ export function AvatarMenu({ username, onCloseAutoFocus, onSignOut, children }: 
   }
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger ref={avatar} onPointerDownCapture={measure} onKeyDownCapture={measure} className="avatar" aria-label={`${username} (@${username}), account menu`} data-testid="avatar">
+      <DropdownMenu.Trigger ref={avatar} onPointerDownCapture={measure} onKeyDownCapture={measure} className={avatarStyles.userAvatar} aria-label={`${username} (@${username}), account menu`} data-testid="avatar">
         {initial}
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
-          className="menu avatar-menu"
+          className={`${menu.popup} ${styles.avatarMenu}`}
+          data-menu="account"
           align="end"
           side="top"
           sideOffset={place?.sideOffset ?? 8}
@@ -42,20 +46,20 @@ export function AvatarMenu({ username, onCloseAutoFocus, onSignOut, children }: 
           data-testid="avatar-menu"
           onCloseAutoFocus={onCloseAutoFocus}
         >
-          <DropdownMenu.Label className="avatar-menu-head" data-testid="account-name">
-            <span className="avatar avatar-static" aria-hidden="true">{initial}</span>
-            <span className="avatar-menu-who">
-              <span className="avatar-menu-name">{username}</span>
-              <span className="avatar-menu-handle">@{username}</span>
+          <DropdownMenu.Label className={styles.menuHead} data-testid="account-name">
+            <span className={`${avatarStyles.userAvatar} ${styles.staticAvatar}`} aria-hidden="true">{initial}</span>
+            <span className={styles.who}>
+              <span className={styles.fullName}>{username}</span>
+              <span className={styles.handle}>@{username}</span>
             </span>
           </DropdownMenu.Label>
-          <DropdownMenu.Separator className="menu-sep" />
-          <DropdownMenu.Label className="menu-label">Account</DropdownMenu.Label>
+          <DropdownMenu.Separator className={menu.separator} />
+          <DropdownMenu.Label className={menu.menuLabel} data-testid="menu-label">Account</DropdownMenu.Label>
           {children}
-          <DropdownMenu.Label className="menu-label">Preferences</DropdownMenu.Label>
+          <DropdownMenu.Label className={menu.menuLabel} data-testid="menu-label">Preferences</DropdownMenu.Label>
           <AppearanceMenu />
-          <DropdownMenu.Separator className="menu-sep" />
-          <DropdownMenu.Item className="menu-item menu-signout" onSelect={onSignOut}>
+          <DropdownMenu.Separator className={menu.separator} />
+          <DropdownMenu.Item className={menu.menuItem} onSelect={onSignOut}>
             <SignOutIcon size={16} /> Sign out
           </DropdownMenu.Item>
         </DropdownMenu.Content>

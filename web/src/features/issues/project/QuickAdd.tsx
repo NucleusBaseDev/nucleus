@@ -6,6 +6,9 @@ import { useSingleKeysOn } from '../../../data/preferences'
 import { announce } from '../../../ui/announce'
 import { PlusIcon } from '../../../ui/icons'
 import { useCappedField } from '../../../ui/useCappedField'
+import { Kbd } from '../../../ui/Kbd'
+import addField from '../../../ui/addField.module.css'
+import styles from './QuickAdd.module.css'
 
 /** The new-issue field above the list or board. Enter creates the issue and keeps focus for the next one. */
 export function QuickAdd({ ref, project }: { ref: RefObject<HTMLInputElement | null>; project: ProjectRow }) {
@@ -35,11 +38,12 @@ export function QuickAdd({ ref, project }: { ref: RefObject<HTMLInputElement | n
     ref.current?.focus()
   }
   return (
-    <form noValidate className="quick-add" onSubmit={submit} data-testid="quick-add-form">
+    <form noValidate className={`${addField.field} ${styles.form}`} data-focus-ring="within" onSubmit={submit} data-testid="quick-add-form">
       <PlusIcon size={16} />
       <input
         ref={ref}
-        className="quick-add-input"
+        className={addField.input}
+        data-focus-ring="none"
         {...capped.props}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
@@ -55,12 +59,12 @@ export function QuickAdd({ ref, project }: { ref: RefObject<HTMLInputElement | n
         enterKeyHint="done"
         data-testid="quick-add"
       />
-      <span className="quick-add-caps" aria-hidden="true">
-        {singleKeys && <kbd>C</kbd>}
-        <kbd>↵</kbd>
+      <span className={styles.caps} data-testid="quick-add-caps" aria-hidden="true">
+        {singleKeys && <Kbd>C</Kbd>}
+        <Kbd>↵</Kbd>
       </span>
       {message && (
-        <p className="quick-add-error" id="quick-add-error" data-testid="quick-add-error">
+        <p className={styles.error} id="quick-add-error" data-testid="quick-add-error">
           {message}
         </p>
       )}

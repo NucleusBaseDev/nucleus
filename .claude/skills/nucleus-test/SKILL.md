@@ -51,8 +51,13 @@ Use the lowest level that can catch the bug.
   touch projects and clicks elsewhere.
 - Set up data through the API (`web/e2e/kb-helpers.ts`), with unique names: the
   tests share one server. Use `isolatedOrg` when row order matters.
-- Find elements by role, label or test id, never by class name (*not
-  enforced*; older specs still do).
+- Find elements by role, label or test id, or by a `data-*` or ARIA attribute
+  for a state, never by class name. Unit tests too. Enforced by
+  `web/src/classLookups.test.ts` in the unit tests, which names the file and
+  line. `ALLOWED` there lists the few exceptions, each with its reason; an
+  entry that is no longer needed fails too. Don't add one without the owner's
+  agreement. An open menu or dialog hides the rest of the page from the role
+  tree: use `includeHidden` to find something behind it.
 - "a page is marked AI" in `web/e2e/tags.spec.ts` is a short one to copy.
 - Every test runs in Chromium, as `desktop` and `phone-touch`. Firefox and
   WebKit run only tagged tests, `test('…', { tag: '@key-flow' }, async …)`:

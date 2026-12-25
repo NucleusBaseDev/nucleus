@@ -1,0 +1,12 @@
+/* Words for assistive technology only. */
+.srOnly {
+  border: 0;
+  clip-path: inset(50%);
+  height: 1px;
+  margin: calc(-1 * var(--space-1));
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}

@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { announce } from './announce'
+import { classes } from './classes'
 import { Lockup } from './Logo'
-import './loader.css'
+import styles from './BrandedLoader.module.css'
 
 /**
  * Branded loader (DESIGN components.branded-loader): the 36px Core N and the
@@ -17,17 +18,17 @@ export function BrandedLoader({ inline = false }: { inline?: boolean } = {}) {
     // Nested loaders (such as an evicted issue description) use the frame's
     // content box even when an inner container establishes its own positioning.
     // oxlint-disable-next-line react/set-state-in-effect
-    setBox(anchor.current?.closest<HTMLElement>('.content-box') ?? null)
+    setBox(anchor.current?.closest<HTMLElement>('#content') ?? null)
   }, [inline])
   useEffect(() => {
     announce('Loading')
   }, [])
   const loader = (
-    <div className={inline ? 'branded-loader' : 'branded-loader branded-loader-centered'} data-testid="branded-loader" aria-hidden="true">
-      <div className="branded-loader-lockup">
-        <Lockup size={36} variant="loader" className="branded-loader-mark" decorative />
+    <div className={classes(styles.brandedLoader, !inline && styles.centered)} data-testid="branded-loader" aria-hidden="true">
+      <div className={styles.loaderLockup}>
+        <Lockup size={36} variant="loader" className={styles.loaderMark} decorative />
       </div>
-      <div className="branded-loader-line">
+      <div className={styles.loaderLine}>
         <i />
       </div>
     </div>

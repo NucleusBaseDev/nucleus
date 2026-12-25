@@ -1,0 +1,71 @@
+/* Core N mark (components.logo-mark). SVG filter lengths are in mark units (u). */
+.logo {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+
+.stopStart {
+  stop-color: var(--logo-start);
+}
+
+.stopMid {
+  stop-color: var(--logo-mid);
+}
+
+.stopEnd {
+  stop-color: var(--logo-end);
+}
+
+/* Luminance mask: white keeps, black cuts the gap around the core. */
+.maskKeep {
+  fill: var(--logo-mask-keep);
+}
+
+.maskGap {
+  fill: var(--logo-mask-cut);
+}
+
+.logoBody {
+  filter: var(--logo-shadow-filter);
+}
+
+.letterN {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.halo {
+  fill: var(--logo-core);
+  opacity: var(--logo-halo-opacity);
+}
+
+.core {
+  fill: var(--logo-core);
+  filter: drop-shadow(0 0 2.4px var(--logo-glow));
+}
+
+.wordmark {
+  fill: var(--ink-title);
+}
+
+/* Forced colors: single-color mark (logo-mark.mono), halo and glow off. */
+@media (forced-colors: active) {
+  .letterN {
+    stroke: CanvasText;
+  }
+
+  .core {
+    fill: CanvasText;
+    filter: none;
+  }
+
+  .halo {
+    display: none;
+  }
+
+  .wordmark {
+    fill: CanvasText;
+  }
+}

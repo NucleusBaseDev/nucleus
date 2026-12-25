@@ -10,6 +10,7 @@ import type { useGroupFolds } from '../route'
 import type { useNestFolds } from '../useNestFolds'
 import { IssueListRow } from './IssueListRow'
 import type { useRowPicker } from './useRowPicker'
+import styles from './IssueGroups.module.css'
 
 /**
  * The list: the issues' rows by group, each group under a head that folds it
@@ -46,11 +47,11 @@ export function IssueGroups({ project, groups, field, canEdit, countOf, folds, n
   }
   return (
     <KeepRowFocus parentOf={(id) => issues.issue(orgId, id)?.parentId}>
-      <div className="issue-groups" data-testid="issue-list" data-view-items>
+      <div className={styles.groups} data-testid="issue-list" data-view-items>
         {groups.map((g, at) => {
           const id = `group-${g.value || 'none'}`
           const rows = (
-            <ul className="issue-rows">
+            <ul className={styles.rows}>
               {openRows(nested[at], closed).map((r) => (
                 <IssueListRow
                   key={r.issue.id}
@@ -72,15 +73,15 @@ export function IssueGroups({ project, groups, field, canEdit, countOf, folds, n
               ))}
             </ul>
           )
-          if (field === 'none') return <section key="all" className="issue-group" aria-label="Issues">{g.issues.length > 0 && rows}</section>
+          if (field === 'none') return <section key="all" className={styles.group} data-issue-group="" aria-label="Issues">{g.issues.length > 0 && rows}</section>
           return (
-            <section key={id} className="issue-group" data-empty={g.issues.length ? undefined : ''} aria-labelledby={id}>
-              <h2 className="group-head" id={id}>
+            <section key={id} className={styles.group} data-issue-group="" data-empty={g.issues.length ? undefined : ''} aria-labelledby={id}>
+              <h2 className={styles.groupHead} data-testid="group-head" id={id}>
                 <button type="button" aria-expanded={!folded(g)} onClick={() => setFolded([g], !folded(g))}>
                   <ChevronRightIcon size={14} />
                   <GroupMark group={g} field={field} />
-                  <span className="group-name">{g.name}</span>
-                  <span className="group-count">{countOf(g)}</span>
+                  <span data-testid="group-name">{g.name}</span>
+                  <span className={styles.count}>{countOf(g)}</span>
                 </button>
               </h2>
               {!folded(g) && g.issues.length > 0 && rows}

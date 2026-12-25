@@ -6,7 +6,7 @@ const scrolls = new Map<string, { top: number; left: number }>()
 
 export function saveListScroll(key: string) {
   const box = document.getElementById('content')
-  const board = document.querySelector<HTMLElement>('[data-testid="board"] .board-columns')
+  const board = document.querySelector<HTMLElement>('[data-testid="board-columns"]')
   if (box) scrolls.set(key, { top: box.scrollTop, left: board?.scrollLeft ?? 0 })
 }
 

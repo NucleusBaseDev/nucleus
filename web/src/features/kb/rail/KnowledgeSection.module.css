@@ -1,0 +1,34 @@
+/* Its own group under the nav rows, as in the mockups: a hairline, 12px either side. It scrolls with Projects. */
+.knowledge {
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  margin-top: var(--space-12);
+  min-height: 0;
+  padding-top: var(--space-12);
+}
+
+.treeArea {
+  flex: none;
+  margin: 0 calc(-1 * var(--spacing-1));
+  min-height: 0;
+  padding: 0 var(--spacing-1) var(--space-8);
+}
+
+/* The rail's empty Home: what it is, what to do next, New page for editors. */
+.emptyTitle,
+.emptyText {
+  margin: 0;
+}
+
+.emptyTitle {
+  color: var(--ink);
+}
+
+.emptyAction {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--spacing-1);
+  margin-left: calc(-1 * var(--spacing-1));
+}

@@ -8,6 +8,12 @@ import { CopyIcon } from '../icons'
 import { isMermaid, mermaidDocument, mermaidReport, mermaidScriptURL, mermaidTheme, type MermaidReport } from '../mermaid'
 import { LANGUAGES } from '../schema/codeBlock'
 import { PreviewFrame } from './PreviewFrame'
+import { classes } from '../../ui/classes'
+import block from '../block.module.css'
+import spoken from '../spokenText.module.css'
+import code from './codeFrame.module.css'
+import styles from './CodeBlockView.module.css'
+import previewStyles from './PreviewFrame.module.css'
 
 type MermaidView = 'source' | 'diagram'
 
@@ -38,11 +44,11 @@ function MermaidDiagram({ source, themeKey, onEditSource }: { source: string; th
   }, [report, attempt])
   if (report && 'error' in report) {
     return (
-      <div className="nb-mermaid-error" role="alert" contentEditable={false}>
-        <p className="nb-mermaid-error-title">This diagram has an error.</p>
-        <pre className="nb-mermaid-error-message">{report.error}</pre>
+      <div className={styles.diagramError} role="alert" contentEditable={false}>
+        <p className={styles.diagramErrorTitle}>This diagram has an error.</p>
+        <pre className={styles.diagramErrorText} data-testid="mermaid-error-message">{report.error}</pre>
         {onEditSource && (
-          <button type="button" className="nb-code-copy nb-mermaid-edit" onClick={onEditSource}>
+          <button type="button" className={classes(code.headButton, styles.editSource)} onClick={onEditSource}>
             Edit source
           </button>
         )}
@@ -57,7 +63,7 @@ function MermaidDiagram({ source, themeKey, onEditSource }: { source: string; th
       title="Mermaid diagram"
       loadingText="Rendering diagram…"
       failedText="Diagram could not load."
-      className="nb-html-preview nb-mermaid-frame"
+      className={styles.diagramFrame}
       onMessage={(data) => {
         const r = mermaidReport(data)
         if (r) setReport(r)
@@ -124,31 +130,32 @@ export function CodeBlockView({ node, editor, getPos, updateAttributes, selected
 
   return (
     <NodeViewWrapper
-      className={mermaid ? 'nb-block nb-code nb-mermaid' : 'nb-block nb-code'}
+      className={classes(block.block, block.ring, code.codeFrame)}
+      data-testid={mermaid ? 'mermaid-block' : 'code-block'}
       data-handled=""
       data-active={selected || selectionInside || undefined}
       data-view={mermaid ? view : undefined}
     >
       <BlockHandle editor={editor} getPos={getPos} name="Code block" />
-      <div className="nb-code-head" contentEditable={false}>
+      <div className={code.codeHead} contentEditable={false}>
         {editable ? (
           <DropdownMenu.Root>
-            <DropdownMenu.Trigger className="nb-code-lang" aria-label={`Code language: ${languageLabel}`}>
-              <span className="nb-code-lang-value">{languageLabel}</span>
+            <DropdownMenu.Trigger className={code.languagePill} aria-label={`Code language: ${languageLabel}`}>
+              <span className={styles.languageName}>{languageLabel}</span>
               <span aria-hidden="true">▾</span>
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
-              <DropdownMenu.Content className="nb-language-menu" sideOffset={4} align="start">
+              <DropdownMenu.Content className={styles.languageMenu} sideOffset={4} align="start">
                 <DropdownMenu.RadioGroup value={language} onValueChange={(value) => updateAttributes({ language: value })}>
                   {options.map((option) => (
                     <DropdownMenu.RadioItem
-                      className="nb-language-option"
+                      className={styles.languageOption}
                       key={option.value}
                       value={option.value}
                       onPointerMove={(event) => stillPointer(event, true)}
                       onPointerLeave={(event) => stillPointer(event, false)}
                     >
-                      <span className="nb-language-option-text">{option.label}</span>
+                      <span className={styles.optionName} data-testid="language-option-text">{option.label}</span>
                       <DropdownMenu.ItemIndicator aria-hidden="true">✓</DropdownMenu.ItemIndicator>
                     </DropdownMenu.RadioItem>
                   ))}
@@ -157,12 +164,12 @@ export function CodeBlockView({ node, editor, getPos, updateAttributes, selected
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
         ) : (
-          <span className="nb-code-lang">{languageLabel}</span>
+          <span className={code.languagePill}>{languageLabel}</span>
         )}
         {mermaid && (
-          <div className="nb-mermaid-views" role="group" aria-label="Mermaid view">
+          <div className={styles.diagramViews} role="group" aria-label="Mermaid view">
             {(['source', 'diagram'] as const).map((v) => (
-              <button key={v} type="button" className="nb-mermaid-view" aria-pressed={view === v} onClick={() => setView(v)}>
+              <button key={v} type="button" className={styles.diagramView} aria-pressed={view === v} onClick={() => setView(v)}>
                 {v === 'source' ? 'Source' : 'Diagram'}
               </button>
             ))}
@@ -170,7 +177,8 @@ export function CodeBlockView({ node, editor, getPos, updateAttributes, selected
         )}
         <button
           type="button"
-          className="nb-code-copy"
+          className={classes(code.headButton, styles.copyButton)}
+          data-testid="code-copy"
           onClick={() => {
             void navigator.clipboard?.writeText(node.textContent).then(() => setCopied(true), () => setCopied(false))
           }}
@@ -178,12 +186,12 @@ export function CodeBlockView({ node, editor, getPos, updateAttributes, selected
           <CopyIcon />
           Copy
         </button>
-        <span className="nb-sr" role="status">
+        <span className={spoken.spoken} role="status">
           {copied ? 'Copied' : ''}
         </span>
       </div>
       <pre
-        className="nb-code-body"
+        className={classes(code.codeBody, styles.codeSource)}
         spellCheck={false}
         onMouseDown={(event) => {
           // An empty code element occupies no width. Clicking its padded frame
@@ -197,7 +205,7 @@ export function CodeBlockView({ node, editor, getPos, updateAttributes, selected
           editor.view.focus()
         }}
       >
-        <NodeViewContent<'code'> as="code" />
+        <NodeViewContent<'code'> as="code" className={code.codeText} />
       </pre>
       {showDiagram &&
         (source.trim() ? (
@@ -216,7 +224,7 @@ export function CodeBlockView({ node, editor, getPos, updateAttributes, selected
             }
           />
         ) : (
-          <p className="nb-html-status" contentEditable={false}>
+          <p className={previewStyles.previewStatus} contentEditable={false}>
             Empty diagram
           </p>
         ))}

@@ -38,7 +38,7 @@ export function RowPicker({ which, issue, project, onClose, anchor }: {
       }}
       onChoose={choose}
       align="end"
-      returnFocus={() => document.querySelector<HTMLElement>(`[data-issue-id="${issue.id}"] a.issue-row-main`)}
+      returnFocus={() => document.querySelector<HTMLElement>(`[data-issue-id="${issue.id}"] a[data-issue-opener]`)}
       anchor={anchor}
     />
   )

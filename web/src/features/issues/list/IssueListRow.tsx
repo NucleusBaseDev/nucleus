@@ -12,6 +12,9 @@ import { RowContent } from './RowContent'
 import { RowPicker } from './RowPicker'
 import { RowStatus } from './RowStatus'
 import type { RowAttribute } from './useRowPicker'
+import rowNote from '../../../ui/rowNote.module.css'
+import button from '../../../ui/button.module.css'
+import styles from './IssueListRow.module.css'
 
 /** An issue's row in the list: its status, a link to the issue, and why its last change failed. */
 export function IssueListRow({ row, nesting, stacked, onToggle, project, canEdit, error, onStatus, picker, closePicker, listView }: {
@@ -40,7 +43,7 @@ export function IssueListRow({ row, nesting, stacked, onToggle, project, canEdit
   const confirmed = !!issue.key && !issue.pending && !issue.failed
   const content = <RowContent row={row} project={project} late={late} />
   const line = (
-    <div className="issue-row-line">
+    <div className={styles.line} data-focus-ring="within inset" data-testid="row-line">
       {nesting && <SubIssuesToggle name={row.below ? (issue.key ?? issue.title) : undefined} closed={!!hidden} onToggle={onToggle} />}
       {status && (
         <RowStatus
@@ -60,7 +63,9 @@ export function IssueListRow({ row, nesting, stacked, onToggle, project, canEdit
           to="/o/$orgId/issue/$issueKey"
           params={{ orgId, issueKey: issue.key! }}
           state={{ listView }}
-          className="issue-row-main"
+          className={styles.main}
+          data-focus-ring="none"
+          data-issue-opener=""
           onClick={() => {
             saveListScroll(project.keyPrefix)
             setReturnFocus(issue.id)
@@ -69,12 +74,13 @@ export function IssueListRow({ row, nesting, stacked, onToggle, project, canEdit
           {content}
         </Link>
       ) : (
-        <span className="issue-row-main">{content}</span>
+        <span className={styles.main} data-issue-opener="">{content}</span>
       )}
     </div>
   )
   return (
     <NestedItem
+      className={styles.row}
       row={row}
       nesting={nesting}
       stacked={stacked}
@@ -87,18 +93,18 @@ export function IssueListRow({ row, nesting, stacked, onToggle, project, canEdit
     >
       <RowPicker which={picker} issue={issue} project={project} onClose={closePicker} anchor={line} />
       {failed && (
-        <p className="row-note row-failed" data-testid="failed-row">
+        <p className={`${rowNote.note} ${rowNote.error}`} data-testid="failed-row">
           <span>Couldn’t save {issue.title}.</span>
-          <button type="button" className="tree-note-btn" onClick={() => issues.retry(failed.commandId)}>
+          <button type="button" className={button.quietButton} onClick={() => issues.retry(failed.commandId)}>
             Retry
           </button>
-          <button type="button" className="tree-note-btn" onClick={() => issues.discard(failed.commandId)}>
+          <button type="button" className={button.quietButton} onClick={() => issues.discard(failed.commandId)}>
             Discard
           </button>
         </p>
       )}
       {error && (
-        <p className="row-note row-error" data-testid="row-error">
+        <p className={`${rowNote.note} ${rowNote.error}`} data-testid="row-error">
           {error}
         </p>
       )}

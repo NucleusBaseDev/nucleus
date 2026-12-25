@@ -1,0 +1,40 @@
+/* The title row carries the one primary action. */
+.usersHead {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  justify-content: space-between;
+}
+
+/* Two classes, to win over .primaryButton. */
+.usersHead .addUser {
+  gap: var(--space-6);
+}
+
+.accountForm {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Row actions sit right of the name and meta, wrapping under them when narrow. */
+.userActions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+}
+
+.orgCreator {
+  align-items: center;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: var(--type-size-13);
+  gap: var(--spacing-2);
+}
+
+.usersNotice {
+  color: var(--muted);
+  margin: 0 0 var(--spacing-4);
+}

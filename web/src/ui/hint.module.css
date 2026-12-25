@@ -1,0 +1,19 @@
+/* Quiet words beside or under a control: a note, a mono detail, a sentence of help. */
+.quietNote {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+}
+
+.monoHint {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-key-size);
+}
+
+.helpText {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  margin: var(--spacing-1) 0 0;
+  max-width: 60ch;
+}

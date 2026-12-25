@@ -29,7 +29,17 @@ import { Branding } from './Branding'
 import { IssueAttributes } from './IssueAttributes'
 import { ProjectCatalog } from './ProjectCatalog'
 import { ContainerTrash, DeleteContainer, OrgTrash } from './TrashSettings'
-import './settings.css'
+import settingsScreen from './settingsScreen.module.css'
+import settingRow from './settingRow.module.css'
+import editableRow from './editableRow.module.css'
+import nativeSelect from './nativeSelect.module.css'
+import choiceButtons from './choiceButtons.module.css'
+import button from '../../ui/button.module.css'
+import dialog from '../../ui/dialog.module.css'
+import field from '../../ui/field.module.css'
+import hint from '../../ui/hint.module.css'
+import rowList from '../../ui/rowList.module.css'
+import styles from './LevelSettingsScreen.module.css'
 
 /** Every project of a workspace the user can see, following the cursor page by page. */
 async function allProjects(orgId: string, workspaceId: string, signal: AbortSignal) {
@@ -132,18 +142,18 @@ export function LevelSettingsScreen({ orgId, level, id }: { orgId?: string; leve
     (level === 'project' && !chosen && projectLists.some((q) => q.isPending)))
 
   let body
-  if (loading) body = <p className="token-note">Loading…</p>
-  else if ((orgId && org.isError) || (wanted && !chosen)) body = <p className="token-note">Not found or no access.</p>
-  else if (!chosen) body = <p className="token-note">Open Settings from an organization.</p>
+  if (loading) body = <p className={hint.quietNote}>Loading…</p>
+  else if ((orgId && org.isError) || (wanted && !chosen)) body = <p className={hint.quietNote}>Not found or no access.</p>
+  else if (!chosen) body = <p className={hint.quietNote}>Open Settings from an organization.</p>
   else
     body = (
       <>
-        <label className="field-label" htmlFor={selectId}>
+        <label className={field.fieldLabel} htmlFor={selectId}>
           Level
         </label>
         <select
           id={selectId}
-          className="field-input field-select"
+          className={`${field.fieldInput} ${nativeSelect.nativeSelect}`}
           value={choiceKey(chosen)}
           data-testid="settings-level"
           onChange={(e) => {
@@ -163,11 +173,11 @@ export function LevelSettingsScreen({ orgId, level, id }: { orgId?: string; leve
     )
 
   return (
-    <section className="settings" aria-labelledby="level-settings-title" data-testid="level-settings">
-      <h1 className="settings-title" id="level-settings-title" ref={heading} tabIndex={-1}>
+    <section className={settingsScreen.settingsScreen} aria-labelledby="level-settings-title" data-testid="level-settings">
+      <h1 className={settingsScreen.screenTitle} id="level-settings-title" ref={heading} tabIndex={-1}>
         Settings
       </h1>
-      <p className="settings-lead">A level inherits each setting from the level above unless it sets its own. A lock applies to every level below.</p>
+      <p className={settingsScreen.screenLead}>A level inherits each setting from the level above unless it sets its own. A lock applies to every level below.</p>
       {body}
     </section>
   )
@@ -175,8 +185,8 @@ export function LevelSettingsScreen({ orgId, level, id }: { orgId?: string; leve
 
 function LevelBody({ choice }: { choice: LevelChoice }) {
   const settings = useLevelSettings(choice.at)
-  if (settings.isPending) return <p className="token-note">Loading…</p>
-  if (settings.isError) return <p className="token-note">{settingsErrorCopy(settings.error)}</p>
+  if (settings.isPending) return <p className={hint.quietNote}>Loading…</p>
+  if (settings.isError) return <p className={hint.quietNote}>{settingsErrorCopy(settings.error)}</p>
   const { canEdit } = settings.data
   const isGeneral = (s: EffectiveSetting) => s.type === 'bool' || s.type === 'days'
   const general = settings.data.settings.filter(isGeneral)
@@ -186,19 +196,19 @@ function LevelBody({ choice }: { choice: LevelChoice }) {
   return (
     <div data-testid="settings-body" data-level={choice.level}>
       {!canEdit && (
-        <p className="settings-viewonly" data-testid="settings-viewonly">
+        <p className={settingsScreen.viewOnly} data-testid="settings-viewonly">
           <LockIcon size={14} /> View only: only an admin of this level changes its settings.
         </p>
       )}
       <Tabs.Root defaultValue="general">
-        <Tabs.List aria-label="Settings sections" className="theme-tabs">
+        <Tabs.List aria-label="Settings sections" className={choiceButtons.choiceButtons}>
           <Tabs.Trigger value="general">General</Tabs.Trigger>
           {theme && <Tabs.Trigger value="theme">Theme</Tabs.Trigger>}
           {choice.level === 'instance' && <Tabs.Trigger value="backup">Backup</Tabs.Trigger>}
         </Tabs.List>
-        <Tabs.Content value="general" className="theme-panel" forceMount>
+        <Tabs.Content value="general" className={styles.settingsPanel} forceMount>
           {settings.data.settings.length === 0 && choice.level !== 'project' && (
-            <p className="token-note" data-testid="settings-empty">
+            <p className={hint.quietNote} data-testid="settings-empty">
               No settings can be set at this level yet.
             </p>
           )}
@@ -237,12 +247,12 @@ function LevelBody({ choice }: { choice: LevelChoice }) {
           )}
         </Tabs.Content>
         {theme && (
-          <Tabs.Content value="theme" forceMount className="theme-panel">
+          <Tabs.Content value="theme" forceMount className={styles.settingsPanel}>
             <ThemeEditor at={choice.at} level={choice.level} setting={theme} canEdit={canEdit} />
           </Tabs.Content>
         )}
         {choice.level === 'instance' && (
-          <Tabs.Content value="backup" className="theme-panel">
+          <Tabs.Content value="backup" className={styles.settingsPanel}>
             <Backup />
           </Tabs.Content>
         )}
@@ -254,11 +264,11 @@ function LevelBody({ choice }: { choice: LevelChoice }) {
 function SettingsSection({ title, children }: { title: string; children: ReactNode }) {
   const id = useId()
   return (
-    <section className="token-section" aria-labelledby={id}>
-      <h2 className="token-list-title" id={id}>
+    <section className={settingsScreen.settingsSection} aria-labelledby={id}>
+      <h2 className={settingsScreen.sectionTitle} id={id}>
         {title}
       </h2>
-      <ul className="setting-list">{children}</ul>
+      <ul className={styles.settingList}>{children}</ul>
     </section>
   )
 }
@@ -305,7 +315,7 @@ function SettingRow({ s, choice, canEdit }: { s: EffectiveSetting; choice: Level
       <button
         type="button"
         role="switch"
-        className="switch"
+        className={`${styles.switchTrack} ${settingRow.settingValue}`}
         aria-checked={on}
         aria-labelledby={`${id}-name`}
         aria-describedby={`${id}-help ${id}-state`}
@@ -317,11 +327,11 @@ function SettingRow({ s, choice, canEdit }: { s: EffectiveSetting; choice: Level
           else void set(!on)
         }}
       >
-        <span className="switch-knob" aria-hidden="true" />
+        <span className={styles.switchKnob} aria-hidden="true" />
       </button>
     )
   } else if (s.type === 'days') {
-    control = <p className="setting-state" data-testid={`setting-${s.key}`}>{typeof s.value === 'number' ? `${s.value} days` : 'Unavailable'}</p>
+    control = <p className={settingRow.settingState} data-testid={`setting-${s.key}`}>{typeof s.value === 'number' ? `${s.value} days` : 'Unavailable'}</p>
   } else if (s.type === 'megabytes') {
     control = <MegabytesEditor key={String(s.value)} value={Number(s.value)} editable={editable} busy={busy} labelledBy={`${id}-name`} testId={`setting-${s.key}`} onSave={set} />
   } else if (s.type === 'status_template') {
@@ -331,19 +341,19 @@ function SettingRow({ s, choice, canEdit }: { s: EffectiveSetting; choice: Level
   }
 
   return (
-    <li className="setting-row" data-testid="setting-row" data-key={s.key} data-state={s.state} data-locked={lockedAbove || undefined}>
-      <div className="setting-main">
-        <div className="setting-text">
-          <p className="setting-name" id={`${id}-name`}>
+    <li className={settingRow.settingRow} data-testid="setting-row" data-key={s.key} data-state={s.state} data-locked={lockedAbove || undefined}>
+      <div className={styles.settingMain}>
+        <div className={styles.settingWords}>
+          <p className={settingRow.settingName} id={`${id}-name`}>
             {name}
           </p>
-          <p className="setting-help" id={`${id}-help`}>
+          <p className={hint.helpText} id={`${id}-help`}>
             {copy[s.key]?.help}
           </p>
-          <p className="setting-state" id={`${id}-state`} data-testid="setting-state">
+          <p className={settingRow.settingState} id={`${id}-state`} data-testid="setting-state">
             {lockedAbove && <LockIcon size={13} />}
             {s.type === 'days' ? 'Instance policy' : tag ?? (s.inheritedSource === 'default' ? 'Set here' : `Set here, overriding ${levelName[s.inheritedSource].toLowerCase()}`)}
-            {s.locked && <span className="setting-locktag"> · Locked for levels below</span>}
+            {s.locked && <span> · Locked for levels below</span>}
             {s.type !== 'days' && !s.settable && !lockedAbove && <span> · Set at {s.levels.map((l) => levelName[l].toLowerCase()).join(', ')}</span>}
           </p>
         </div>
@@ -351,15 +361,15 @@ function SettingRow({ s, choice, canEdit }: { s: EffectiveSetting; choice: Level
       </div>
       {s.type !== 'bool' && control}
       {canEdit && s.settable && !lockedAbove && (
-        <div className="setting-actions">
+        <div className={settingRow.settingActions}>
           {s.state === 'overridden' && (
-            <button type="button" className="btn-ghost btn-small" data-testid="setting-revert" aria-disabled={busy || undefined}
+            <button type="button" className={`${button.ghostButton} ${button.smallButton} ${settingRow.smallAction}`} data-testid="setting-revert" aria-disabled={busy || undefined}
               onClick={() => void act(() => clearSetting(qc, choice.at, s.key), `${name} reverted to inherited`)}>
               Revert to inherited
             </button>
           )}
           {hasBelow && (
-            <button type="button" className="btn-ghost btn-small" data-testid="setting-lock" aria-pressed={s.locked} aria-disabled={busy || undefined}
+            <button type="button" className={`${button.ghostButton} ${button.smallButton} ${settingRow.smallAction}`} data-testid="setting-lock" aria-pressed={s.locked} aria-disabled={busy || undefined}
               onClick={() => void act(() => lockSetting(qc, choice.at, s.key, !s.locked), s.locked ? `${name} unlocked` : `${name} locked for levels below`)}>
               <LockIcon size={13} /> {s.locked ? 'Unlock' : 'Lock for levels below'}
             </button>
@@ -367,7 +377,7 @@ function SettingRow({ s, choice, canEdit }: { s: EffectiveSetting; choice: Level
         </div>
       )}
       {error && (
-        <p className="field-error" role="alert" data-testid="setting-error">
+        <p className={field.fieldError} role="alert" data-testid="setting-error">
           {error}
         </p>
       )}
@@ -390,22 +400,22 @@ function ConfirmKBOff({ onCancel, onConfirm }: { onCancel: () => void; onConfirm
   return (
     <Dialog.Root open onOpenChange={(o) => !o && onCancel()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="sheet-scrim" />
-        <Dialog.Content className="dialog" aria-describedby={`${id}-text`} data-testid="kb-off-dialog">
-          <div className="dialog-head">
-            <Dialog.Title className="dialog-title">Turn off the knowledge base?</Dialog.Title>
-            <Dialog.Close className="icon-btn" aria-label="Close">
+        <Dialog.Overlay className={dialog.scrim} />
+        <Dialog.Content className={dialog.dialogBox} aria-describedby={`${id}-text`} data-testid="kb-off-dialog">
+          <div className={dialog.dialogHead}>
+            <Dialog.Title className={dialog.dialogTitle}>Turn off the knowledge base?</Dialog.Title>
+            <Dialog.Close className={button.iconButton} aria-label="Close">
               <CloseIcon size={16} />
             </Dialog.Close>
           </div>
-          <p className="dialog-text" id={`${id}-text`}>
+          <p className={dialog.dialogText} id={`${id}-text`}>
             Knowledge disappears for everyone in the workspaces this applies to. Its folders and pages are kept, and turning it back on restores them unchanged.
           </p>
-          <div className="dialog-actions">
-            <Dialog.Close className="btn-ghost" type="button">
+          <div className={dialog.dialogActions}>
+            <Dialog.Close className={button.ghostButton} type="button">
               Cancel
             </Dialog.Close>
-            <button type="button" className="btn-primary" onClick={onConfirm} data-testid="confirm-kb-off">
+            <button type="button" className={button.primaryButton} onClick={onConfirm} data-testid="confirm-kb-off">
               Turn off
             </button>
           </div>
@@ -436,14 +446,14 @@ function useDraft<T>(value: T[]) {
 function RowControls({ i, n, label, editable, onMove, onRemove }: { i: number; n: number; label: string; editable: boolean; onMove: (d: number) => void; onRemove: () => void }) {
   if (!editable) return null
   return (
-    <span className="template-row-actions">
-      <button type="button" className="icon-btn" aria-label={`Move ${label} up`} aria-disabled={i === 0 || undefined} onClick={() => i > 0 && onMove(-1)}>
+    <span className={rowList.rowActions}>
+      <button type="button" className={`${button.iconButton} ${editableRow.rowButton}`} aria-label={`Move ${label} up`} aria-disabled={i === 0 || undefined} onClick={() => i > 0 && onMove(-1)}>
         <ChevronUpIcon size={14} />
       </button>
-      <button type="button" className="icon-btn" aria-label={`Move ${label} down`} aria-disabled={i === n - 1 || undefined} onClick={() => i < n - 1 && onMove(1)}>
+      <button type="button" className={`${button.iconButton} ${editableRow.rowButton}`} aria-label={`Move ${label} down`} aria-disabled={i === n - 1 || undefined} onClick={() => i < n - 1 && onMove(1)}>
         <ChevronDownIcon size={14} />
       </button>
-      <button type="button" className="icon-btn" aria-label={`Remove ${label}`} aria-disabled={n === 1 || undefined} onClick={() => n > 1 && onRemove()}>
+      <button type="button" className={`${button.iconButton} ${editableRow.rowButton}`} aria-label={`Remove ${label}`} aria-disabled={n === 1 || undefined} onClick={() => n > 1 && onRemove()}>
         <CloseIcon size={14} />
       </button>
     </span>
@@ -453,11 +463,11 @@ function RowControls({ i, n, label, editable, onMove, onRemove }: { i: number; n
 function SaveBar({ dirty, busy, onSave, onReset }: { dirty: boolean; busy: boolean; onSave: () => void; onReset: () => void }) {
   if (!dirty) return null
   return (
-    <div className="template-save">
-      <button type="button" className="btn-ghost btn-small" onClick={onReset}>
+    <div className={styles.saveBar}>
+      <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={onReset}>
         Discard
       </button>
-      <button type="button" className="btn-primary btn-small" aria-disabled={busy || undefined} onClick={onSave} data-testid="template-save">
+      <button type="button" className={button.primaryButton} aria-disabled={busy || undefined} onClick={onSave} data-testid="template-save">
         {busy ? 'Saving…' : 'Save'}
       </button>
     </div>
@@ -483,12 +493,12 @@ function MegabytesEditor({
   const [draft, setDraft] = useState(String(value))
   const n = Number(draft)
   const valid = /^\d+$/.test(draft.trim()) && n >= 1 && n <= 1024
-  if (!editable) return <p className="template-text megabytes-value">{value} MB</p>
+  if (!editable) return <p className={`${settingRow.settingValue} ${styles.megabytesValue}`}>{value} MB</p>
   return (
-    <div className="template megabytes" role="group" aria-labelledby={labelledBy}>
-      <label className="megabytes-row">
+    <div className={styles.templateEditor} role="group" aria-labelledby={labelledBy}>
+      <label className={styles.megabytesRow}>
         <input
-          className="field-input megabytes-input"
+          className={`${field.fieldInput} ${styles.megabytesInput}`}
           type="number"
           inputMode="numeric"
           min={1}
@@ -500,9 +510,9 @@ function MegabytesEditor({
           data-testid={testId}
           onChange={(e) => setDraft(e.target.value)}
         />
-        <span className="megabytes-unit">MB</span>
+        <span className={styles.megabytesUnit}>MB</span>
       </label>
-      {!valid && <p className="field-error">Enter a whole number from 1 to 1024.</p>}
+      {!valid && <p className={field.fieldError}>Enter a whole number from 1 to 1024.</p>}
       <SaveBar dirty={draft.trim() !== String(value)} busy={busy} onReset={() => setDraft(String(value))} onSave={() => valid && void onSave(n)} />
     </div>
   )
@@ -512,15 +522,15 @@ function StatusTemplateEditor({ value, editable, busy, labelledBy, onSave }: Edi
   const { draft, setDraft, dirty, reset } = useDraft(value)
   const update = (i: number, patch: Partial<TemplateStatus>) => setDraft(draft.map((s, j) => (j === i ? { ...s, ...patch } : s)))
   return (
-    <div className="template" role="group" aria-labelledby={labelledBy} data-testid="status-template">
-      <ol className="template-list">
+    <div className={styles.templateEditor} role="group" aria-labelledby={labelledBy} data-testid="status-template">
+      <ol className={rowList.rowList}>
         {draft.map((s, i) => (
-          <li key={i} className="template-row" data-testid="template-row">
+          <li key={i} className={rowList.listRow} data-testid="template-row">
             <StatusIcon category={s.category} label={null} />
             {editable ? (
               <>
-                <input className="field-input template-name" value={s.name} maxLength={30} aria-label={`Status ${i + 1} name`} onChange={(e) => update(i, { name: e.target.value })} />
-                <select className="field-input field-select template-cat" value={s.category} aria-label={`Status ${i + 1} category`} onChange={(e) => update(i, { category: e.target.value as StatusCategory })}>
+                <input className={`${field.fieldInput} ${editableRow.nameInput}`} value={s.name} maxLength={30} aria-label={`Status ${i + 1} name`} onChange={(e) => update(i, { name: e.target.value })} />
+                <select className={`${field.fieldInput} ${nativeSelect.nativeSelect} ${editableRow.categorySelect} ${styles.templateCategory}`} value={s.category} aria-label={`Status ${i + 1} category`} onChange={(e) => update(i, { category: e.target.value as StatusCategory })}>
                   {categories.map((c) => (
                     <option key={c} value={c}>
                       {categoryName[c]}
@@ -529,8 +539,8 @@ function StatusTemplateEditor({ value, editable, busy, labelledBy, onSave }: Edi
                 </select>
               </>
             ) : (
-              <span className="template-text">
-                {s.name} <span className="token-hint">{categoryName[s.category]}</span>
+              <span className={`${editableRow.rowText} ${settingRow.settingValue}`}>
+                {s.name} <span className={hint.monoHint}>{categoryName[s.category]}</span>
               </span>
             )}
             <RowControls i={i} n={draft.length} label={s.name || `status ${i + 1}`} editable={editable} onMove={(d) => setDraft(moved(draft, i, d))} onRemove={() => setDraft(draft.filter((_, j) => j !== i))} />
@@ -538,7 +548,7 @@ function StatusTemplateEditor({ value, editable, busy, labelledBy, onSave }: Edi
         ))}
       </ol>
       {editable && draft.length < 30 && (
-        <button type="button" className="btn-ghost btn-small" data-testid="template-add" onClick={() => setDraft([...draft, { name: '', category: 'unstarted' }])}>
+        <button type="button" className={`${button.ghostButton} ${button.smallButton}`} data-testid="template-add" onClick={() => setDraft([...draft, { name: '', category: 'unstarted' }])}>
           <PlusIcon size={14} /> Add status
         </button>
       )}
@@ -550,21 +560,21 @@ function StatusTemplateEditor({ value, editable, busy, labelledBy, onSave }: Edi
 function TypeTemplateEditor({ value, editable, busy, labelledBy, onSave }: EditorProps<TemplateType>) {
   const { draft, setDraft, dirty, reset } = useDraft(value)
   return (
-    <div className="template" role="group" aria-labelledby={labelledBy} data-testid="type-template">
-      <ol className="template-list">
+    <div className={styles.templateEditor} role="group" aria-labelledby={labelledBy} data-testid="type-template">
+      <ol className={rowList.rowList}>
         {draft.map((t, i) => (
-          <li key={i} className="template-row" data-testid="template-row">
+          <li key={i} className={rowList.listRow} data-testid="template-row">
             {editable ? (
-              <input className="field-input template-name" value={t.name} maxLength={30} aria-label={`Issue type ${i + 1} name`} onChange={(e) => setDraft(draft.map((x, j) => (j === i ? { name: e.target.value } : x)))} />
+              <input className={`${field.fieldInput} ${editableRow.nameInput}`} value={t.name} maxLength={30} aria-label={`Issue type ${i + 1} name`} onChange={(e) => setDraft(draft.map((x, j) => (j === i ? { name: e.target.value } : x)))} />
             ) : (
-              <span className="template-text">{t.name}</span>
+              <span className={`${editableRow.rowText} ${settingRow.settingValue}`}>{t.name}</span>
             )}
             <RowControls i={i} n={draft.length} label={t.name || `type ${i + 1}`} editable={editable} onMove={(d) => setDraft(moved(draft, i, d))} onRemove={() => setDraft(draft.filter((_, j) => j !== i))} />
           </li>
         ))}
       </ol>
       {editable && draft.length < 30 && (
-        <button type="button" className="btn-ghost btn-small" data-testid="template-add" onClick={() => setDraft([...draft, { name: '' }])}>
+        <button type="button" className={`${button.ghostButton} ${button.smallButton}`} data-testid="template-add" onClick={() => setDraft([...draft, { name: '' }])}>
           <PlusIcon size={14} /> Add issue type
         </button>
       )}

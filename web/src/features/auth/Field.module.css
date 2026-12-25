@@ -1,0 +1,114 @@
+/* A labelled field of sign-in, setup and the password screen. */
+.authField {
+  margin-top: var(--space-18);
+}
+
+.authField label {
+  color: var(--ink);
+  display: block;
+  font-size: var(--type-size-13);
+  font-weight: 650;
+  margin-bottom: var(--spacing-2);
+}
+
+.inputBox {
+  align-items: center;
+  background: var(--control-surface, var(--box));
+  border-radius: var(--rounded-control);
+  box-shadow: inset 0 0 0 1px var(--control-border);
+  color: var(--ink);
+  display: flex;
+  gap: var(--space-10);
+  min-height: 48px;
+  padding: 0 var(--space-14);
+}
+
+.inputBox > svg {
+  color: var(--faint-mark);
+  flex: none;
+}
+
+.inputBox[data-invalid] {
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+.inputBox input {
+  background: none;
+  border: 0;
+  color: inherit;
+  flex: 1;
+  font: inherit;
+  font-size: var(--type-size-15);
+  min-height: 46px;
+  min-width: 0;
+  padding: 0;
+}
+
+/* The field's surface is the box's own: no manager paints the input inside it. */
+.authField .inputBox input {
+  background: none !important;
+  box-shadow: none !important;
+}
+
+.inputBox input::placeholder {
+  color: var(--faint);
+}
+
+.inputBox input[readonly] {
+  color: var(--muted);
+}
+
+.monoInput input {
+  font-family: var(--font-mono);
+  font-size: var(--type-size-13-5);
+  letter-spacing: 0.04em;
+}
+
+/* Password reveal: 32px drawn, 44px hit area. */
+.revealButton {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 9px;
+  color: var(--muted);
+  cursor: pointer;
+  display: grid;
+  flex: none;
+  height: 32px;
+  justify-items: center;
+  margin-right: calc(-1 * var(--space-8));
+  position: relative;
+  width: 32px;
+}
+
+.revealButton::after {
+  content: '';
+  inset: -6px;
+  position: absolute;
+}
+
+.fieldHelp {
+  color: var(--muted);
+  display: block;
+  font-size: var(--type-small-size);
+  margin-top: var(--space-7);
+}
+
+/* The one quiet inline error slot. */
+.errorSlot {
+  align-items: center;
+  color: var(--danger);
+  display: flex;
+  font-size: var(--type-small-size);
+  font-weight: var(--type-small-weight);
+  gap: var(--spacing-2);
+  line-height: var(--type-small-line);
+  margin: var(--space-14) 0 0;
+}
+
+@media (forced-colors: active) {
+  .inputBox {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+}

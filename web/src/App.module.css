@@ -1,0 +1,13 @@
+/*
+ * Reserve space above the frame without covering an editor or the phone bar.
+ * [id='root'], as a CSS Module would rename #root.
+ */
+[id='root']:has(> .buildNotice) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+[id='root'] > .buildNotice {
+  border-radius: 0;
+  margin: 0;
+}

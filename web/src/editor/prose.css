@@ -1,0 +1,264 @@
+/*
+ * The document's own elements (DESIGN Components → Editor & KB,
+ * mockups/key-kb-editor.html). Global because the schemas and decorations write
+ * them, without classes of a component; what a block's view draws around them is
+ * in that view's module.
+ */
+
+/* The document's column is on its blocks, below. */
+.nucleus-editor {
+  min-width: 0;
+  position: relative;
+  width: 100%;
+}
+
+.nucleus-editor .nucleus-editor-content {
+  position: relative;
+}
+
+.nucleus-editor .nucleus-prose {
+  caret-color: var(--accent);
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  font-size: var(--type-prose-size);
+  font-weight: var(--type-prose-weight);
+  line-height: var(--type-prose-line);
+  min-height: 12em;
+  outline: none;
+  overflow-wrap: anywhere;
+  padding-bottom: var(--spacing-7);
+}
+
+/* No border or ring while reading or typing: the caret is the focus cue. */
+.nucleus-editor .nucleus-prose:focus,
+.nucleus-editor .nucleus-prose:focus-visible {
+  outline: none;
+}
+
+/* The native caret is hidden only while the custom one shows (Caret.ts). */
+.nucleus-editor .nucleus-prose[data-custom-caret] {
+  caret-color: transparent;
+}
+
+.nucleus-editor .nucleus-prose ::selection {
+  background: var(--selection);
+}
+
+.nucleus-editor .nucleus-prose p {
+  margin: 0 0 var(--spacing-3);
+}
+
+.nucleus-editor .nucleus-prose > :first-child {
+  margin-top: 0;
+}
+
+.nucleus-editor .nucleus-prose h1,
+.nucleus-editor .nucleus-prose h2,
+.nucleus-editor .nucleus-prose h3,
+.nucleus-editor .nucleus-prose h4,
+.nucleus-editor .nucleus-prose h5,
+.nucleus-editor .nucleus-prose h6 {
+  color: var(--ink-title);
+  font-family: var(--font-title);
+  font-weight: var(--type-heading-weight);
+  letter-spacing: var(--type-heading-tracking);
+  line-height: var(--type-heading-line);
+  margin: var(--spacing-5) 0 var(--space-10);
+}
+
+.nucleus-editor .nucleus-prose h1 {
+  font-size: calc(var(--type-heading-size) * 1.25);
+}
+
+.nucleus-editor .nucleus-prose h2 {
+  font-size: var(--type-heading-size);
+}
+
+.nucleus-editor .nucleus-prose h3 {
+  font-size: calc(var(--type-heading-size) * 0.86);
+}
+
+.nucleus-editor .nucleus-prose h4,
+.nucleus-editor .nucleus-prose h5,
+.nucleus-editor .nucleus-prose h6 {
+  font-family: var(--font-ui);
+  font-size: var(--type-prose-size);
+  letter-spacing: 0;
+}
+
+.nucleus-editor .nucleus-prose ul,
+.nucleus-editor .nucleus-prose ol {
+  margin: 0 0 var(--spacing-3);
+  padding-left: var(--spacing-5);
+}
+
+.nucleus-editor .nucleus-prose li > p {
+  margin-bottom: var(--spacing-1);
+}
+
+.nucleus-editor .nucleus-prose li::marker {
+  color: var(--accent);
+}
+
+.nucleus-editor .nucleus-prose blockquote {
+  border-left: 2px solid var(--hairline-strong);
+  margin: 0 0 var(--spacing-3);
+  padding-left: var(--spacing-4);
+}
+
+.nucleus-editor .nucleus-prose hr {
+  background: var(--hairline);
+  border: 0;
+  height: 1px;
+  margin: var(--spacing-5) 0;
+}
+
+/* A selected divider is its own marker: it turns jade. */
+.nucleus-editor .nucleus-prose hr.ProseMirror-selectednode {
+  background: var(--focus-ring);
+  height: 2px;
+}
+
+.nucleus-editor .nucleus-prose a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.nucleus-editor .nucleus-prose code {
+  background: var(--kbd);
+  border-radius: var(--rounded-kbd);
+  box-shadow: 0 0 0 1px var(--hairline);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--type-size-13);
+  padding: var(--space-1) var(--space-6);
+}
+
+.nucleus-editor .nucleus-prose mark {
+  background: var(--accent-soft);
+  border-radius: 3px;
+  color: var(--ink);
+  padding: 0 var(--space-2);
+}
+
+/* ---------- Check list ---------- */
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0;
+}
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] ul[data-type='taskList'] {
+  margin: var(--spacing-1) 0 0;
+  padding-left: var(--spacing-5);
+}
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li {
+  align-items: flex-start;
+  display: flex;
+  gap: var(--spacing-3);
+}
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li > label {
+  /* 18px box, hit area extended into the gap and line. */
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  margin: calc(-1 * var(--space-9)) calc(-1 * var(--space-8)) calc(-1 * var(--space-9)) calc(-1 * var(--space-13));
+  padding: var(--space-13) var(--space-8) var(--space-13) var(--space-13);
+  user-select: none;
+}
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li input[type='checkbox'] {
+  appearance: none;
+  border: 1.5px solid var(--toggle-off);
+  border-radius: 5px;
+  cursor: pointer;
+  display: grid;
+  height: 18px;
+  margin: 0;
+  place-content: center;
+  width: 18px;
+}
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li input[type='checkbox']::after {
+  border: solid var(--on-accent);
+  border-width: 0 2px 2px 0;
+  content: '';
+  height: 9px;
+  margin-top: calc(-1 * var(--space-2));
+  opacity: 0;
+  transform: rotate(45deg);
+  width: 5px;
+}
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li input[type='checkbox']:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+  filter: var(--filter-special-tick);
+}
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li input[type='checkbox']:checked::after {
+  opacity: 1;
+}
+
+/* Locked: a version preview, a restore in progress or a paused save. */
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li input[type='checkbox'][aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li > label:has(> input[aria-disabled='true']) {
+  cursor: default;
+}
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li[data-checked='true'] > div > p {
+  color: var(--faint);
+  text-decoration: line-through;
+  text-decoration-color: var(--hairline-strong);
+}
+
+/* The element Tiptap puts a block's content in. */
+.nucleus-editor [data-node-view-content-react] {
+  white-space: inherit;
+}
+
+/* An upload on its way: a quiet inline note where the file will go (files.ts). */
+.nb-upload-pending {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+}
+
+/* A section link's heading, briefly marked after opening. */
+.nucleus-editor [data-target] {
+  border-radius: 6px;
+  box-shadow: 0 0 0 2px var(--selection-ring);
+  transition: box-shadow 1s ease-out;
+}
+
+@media (forced-colors: active) {
+  .nucleus-editor .nucleus-prose hr.ProseMirror-selectednode {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}
+
+/*
+ * Blocks share the host's content column (--column, else the readable width);
+ * a table too wide for it may use the whole main width, then scrolls.
+ */
+.nucleus-editor .nucleus-prose > :not(.nb-table):not(:has(> .nb-table)) {
+  max-width: var(--column, var(--spacing-readable-width));
+}
+
+.nucleus-editor .nucleus-prose > :has(> .nb-table) {
+  max-width: 100%;
+  min-width: min(var(--column, var(--spacing-readable-width)), 100%);
+  width: fit-content;
+}

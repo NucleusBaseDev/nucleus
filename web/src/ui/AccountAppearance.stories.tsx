@@ -4,6 +4,8 @@ import { fn, screen, userEvent } from 'storybook/test'
 import { signedIn } from '../../.storybook/decorators'
 import { AccountSheet, AppearanceMenu, RailThemeButton } from './AccountAppearance'
 import { AppearanceBinding } from './ThemeSwitch'
+import menu from './menu.module.css'
+import avatar from './userAvatar.module.css'
 
 const meta = { decorators: [signedIn()] } satisfies Meta
 export default meta
@@ -19,22 +21,22 @@ export const RailButton: Story = {
   ),
 }
 
-const menu = () => (
+const openMenu = () => (
   <DropdownMenu.Root open modal={false}>
-    <DropdownMenu.Trigger className="avatar" aria-label="Account">A</DropdownMenu.Trigger>
+    <DropdownMenu.Trigger className={avatar.userAvatar} aria-label="Account">A</DropdownMenu.Trigger>
     <DropdownMenu.Portal>
-      <DropdownMenu.Content className="menu" align="start" sideOffset={4}>
-        <DropdownMenu.Label className="menu-label">Preferences</DropdownMenu.Label>
+      <DropdownMenu.Content className={menu.popup} align="start" sideOffset={4}>
+        <DropdownMenu.Label className={menu.menuLabel}>Preferences</DropdownMenu.Label>
         <AppearanceMenu />
       </DropdownMenu.Content>
     </DropdownMenu.Portal>
   </DropdownMenu.Root>
 )
 
-export const Menu: Story = { render: menu }
+export const Menu: Story = { render: openMenu }
 
 export const MenuSafeModeOn: Story = {
-  render: menu,
+  render: openMenu,
   decorators: [signedIn({ appearance: { appearance: 'system', safeMode: true }, singleKeys: { enabled: false } })],
 }
 
@@ -51,10 +53,10 @@ export const SheetWithEveryGroup: Story = {
   render: () => (
     <AccountSheet
       openPalette={fn()}
-      account={<a className="menu-item" href="#password">Password</a>}
-      footer={<button type="button" className="menu-item safe-mode menu-signout">Sign out</button>}
+      account={<a className={menu.menuItem} data-focus-ring="inset" href="#password">Password</a>}
+      footer={<button type="button" className={`${menu.menuItem} ${menu.menuButton}`} data-focus-ring="inset">Sign out</button>}
     >
-      <a className="menu-item" href="#activity">Activity</a>
+      <a className={menu.menuItem} data-focus-ring="inset" href="#activity">Activity</a>
     </AccountSheet>
   ),
   play: openSheet,

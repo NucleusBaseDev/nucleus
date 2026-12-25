@@ -1,0 +1,43 @@
+.activityPanel {
+  background: var(--menu);
+  border-radius: var(--rounded-panel);
+  bottom: var(--spacing-frame-margin);
+  box-shadow: var(--shadow-menu);
+  overflow: auto;
+  padding: var(--spacing-4);
+  position: fixed;
+  right: var(--spacing-frame-margin);
+  top: var(--spacing-frame-margin);
+  width: min(400px, calc(100vw - 2 * var(--spacing-frame-margin)));
+  z-index: 45;
+}
+
+.activityPanel.panelPhone {
+  border-radius: 0;
+  inset: 0;
+  width: auto;
+  /* Above the rail sheet it is opened from. */
+  z-index: 52;
+}
+
+/* A class and an attribute (Radix writes it), to win over .scrim: above the rail sheet the panel is opened from. */
+.panelScrim[data-state] {
+  z-index: 51;
+}
+
+.panelHead {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-2);
+  margin-bottom: var(--spacing-3);
+}
+
+.panelTitle {
+  flex: 1;
+}
+
+@media (forced-colors: active) {
+  .activityPanel {
+    border: 1px solid CanvasText;
+  }
+}

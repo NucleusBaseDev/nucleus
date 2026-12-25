@@ -1,0 +1,40 @@
+/* One row per setting: its name and state, and the revert and lock actions. */
+.settingRow {
+  border-bottom: 1px solid var(--hairline);
+  padding: var(--spacing-4) var(--space-2);
+}
+
+.settingName {
+  color: var(--ink);
+  font-size: var(--type-row-title-size);
+  font-weight: var(--type-row-title-weight);
+  margin: 0;
+}
+
+.settingState {
+  align-items: center;
+  color: var(--label-ink);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--type-small-size);
+  gap: var(--spacing-1);
+  margin: var(--spacing-2) 0 0;
+}
+
+/* Inherited and locked values are greyed; locked keeps its lock and source. */
+.settingRow[data-state='inherited'] .settingValue,
+.settingRow[data-locked] .settingValue {
+  opacity: 0.6;
+}
+
+.settingActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  margin-top: var(--spacing-3);
+}
+
+/* Two classes, to win over .ghostButton. */
+.settingActions .smallAction {
+  gap: var(--space-6);
+}

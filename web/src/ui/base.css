@@ -1,0 +1,113 @@
+/*
+ * What belongs to the page and to no component, so it stays global: the page
+ * itself, the scrollbars, the line that shows keyboard focus, and what browsers
+ * and password managers draw in fields. A component's styles are in a CSS Module
+ * beside it.
+ */
+html {
+  background: var(--backdrop-end);
+}
+
+/* Every application scroll surface shares the current theme. Keep the native
+ * width and hit area; individual panels may still reserve their own gutters. */
+* {
+  scrollbar-color: var(--control-border) var(--box);
+  scrollbar-width: auto;
+}
+
+/* Engines without the standard properties use the same theme tokens. */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar-track {
+    background: var(--box);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--control-border);
+    border: 2px solid var(--box);
+    border-radius: 6px;
+  }
+}
+
+@media (forced-colors: active) {
+  * {
+    scrollbar-color: auto;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--type-ui-size);
+  font-weight: var(--type-ui-weight);
+  line-height: var(--type-ui-line);
+}
+
+/* The app tracks navigation keys because :focus-visible also matches
+ * pointer-focused text fields and focus moved by shortcuts.
+ * An element says with data-focus-ring how it takes part: "self" shows the line
+ * when it has focus; "within" shows it for the "none" element inside it; "inset"
+ * draws it inside the edge, where a list would cut it. */
+:focus {
+  outline: none;
+}
+
+html[data-navigation-focus] {
+  & :is(a[href], button, input, select, textarea, summary, iframe, [data-focus-ring='self'],
+    [role='button'], [role='link'], [role^='menuitem'], [role='option'], [role='tab'],
+    [role='radio'], [role='checkbox'], [role='switch'], [role='treeitem'], [role='textbox'],
+    [role='combobox'], [role='slider']):focus:not([data-focus-ring='none'], [aria-activedescendant]),
+  & [data-focus-ring~='within']:has([data-focus-ring='none']:focus),
+  & [role='combobox'][aria-activedescendant]:focus ~ [role='listbox'] [data-highlighted],
+  & :is([data-palette], [data-link-picker]):has([aria-activedescendant]:focus) [role='option'][aria-selected='true'] {
+    outline: var(--focus-width) solid var(--focus-ring);
+    outline-offset: var(--focus-offset);
+
+    &:is([data-focus-ring~='inset'], [role^='menuitem'], [role='option'], [role='treeitem']) {
+      outline-offset: calc(-1 * var(--focus-width));
+    }
+
+    @media (forced-colors: active) {
+      outline-color: Highlight;
+    }
+  }
+}
+
+/* The browser or a password manager filled it: it looks like a typed one (the fill color can only be out-waited). */
+input:-webkit-autofill {
+  -webkit-text-fill-color: var(--ink);
+  caret-color: var(--ink);
+  transition: background-color 0s 600000s;
+}
+
+input:autofill {
+  -webkit-text-fill-color: var(--ink);
+  caret-color: var(--ink);
+  transition: background-color 0s 600000s;
+}
+
+/*
+ * Nothing a password manager draws on a sign-in or setup field is shown
+ * (features/auth/fieldOverlays marks what floats there, and it stays hidden
+ * after sign-in). Norton's badge is known by name. What the field itself puts
+ * beside the input says so with data-field-part.
+ */
+[data-field-overlay],
+[id^='password-manager-field-styling-divId'],
+[data-auth-input] > :not(input, svg, [data-field-part], :has(input)) {
+  display: none !important;
+}
+
+[data-auth-input] input::-webkit-credentials-auto-fill-button,
+[data-auth-input] input::-webkit-contacts-auto-fill-button,
+[data-auth-input] input::-webkit-strong-password-auto-fill-button {
+  display: none !important;
+  pointer-events: none;
+  visibility: hidden;
+}

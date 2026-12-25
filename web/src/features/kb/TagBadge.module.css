@@ -1,0 +1,14 @@
+/* AI (spark) and Non-AI (lock) badges: quieter when inherited from a folder above. */
+.tagBadge {
+  color: var(--accent-ink);
+  display: inline-flex;
+  flex: none;
+}
+
+.tagBadge[data-tag='non_ai'] {
+  color: var(--state-mark);
+}
+
+.tagBadge[data-inherited] {
+  color: var(--faint-mark);
+}
