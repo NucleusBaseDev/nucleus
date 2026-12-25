@@ -7,20 +7,19 @@ import type { TreeDialogState } from './useTreeDialogs'
 import { storedOf } from './visibleRows'
 
 /** What a row's "⋯" menu offers, for a folder and for a page. */
-export function useRowItems({ orgId, actions, dialogs, startRename, focusRow, clearError }: {
+export function useRowItems({ orgId, actions, dialogs, startRename, clearError }: {
   orgId: string
   actions: ReturnType<typeof useKbActions>
   dialogs: TreeDialogState
   startRename: (id: string) => void
-  focusRow: (id: string) => void
   clearError: (id: string) => void
 }) {
   const kb = useKb()
   // An action that stays on the row gives it focus back.
-  const act = (r: TreeNode, fn: () => void) => () => {
+  const act = (r: TreeNode, fn: () => void) => (restoreRow: () => void) => {
     clearError(r.id)
     fn()
-    focusRow(r.id)
+    restoreRow()
   }
   // An item with its own tag can only lose it; an untagged one (an inherited
   // tag included) can be given one.

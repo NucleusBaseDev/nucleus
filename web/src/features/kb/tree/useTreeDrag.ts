@@ -21,12 +21,14 @@ export function useTreeDrag({ enabled, tree, rows, model, actions, ignoreClicks 
   ignoreClicks: (ms: number) => void
 }) {
   const drag = useRef<{ node: TreeNode; x: number; y: number; active: boolean } | null>(null)
+  const cancelled = useRef(false)
   const [dragging, setDragging] = useState<string | null>(null)
   const [drop, setDrop] = useState<Drop | null>(null)
 
   const press = (e: ReactPointerEvent, node: TreeNode) => {
     if (!enabled || e.pointerType !== 'mouse' || e.button !== 0) return
     if ((e.target as HTMLElement).closest('button, input')) return
+    cancelled.current = false
     drag.current = { node, x: e.clientX, y: e.clientY, active: false }
   }
 
@@ -43,22 +45,38 @@ export function useTreeDrag({ enabled, tree, rows, model, actions, ignoreClicks 
       e.preventDefault()
       setDrop(targetAt(e, d.node))
     }
-    const up = (e: PointerEvent) => {
-      const d = drag.current
+    const cancel = () => {
       drag.current = null
-      if (!d?.active) return
-      ignoreClicks(0)
-      const t = targetAt(e, d.node)
       setDragging(null)
       setDrop(null)
+    }
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !drag.current?.active) return
+      e.preventDefault()
+      e.stopPropagation()
+      // The mouse is still down. Its eventual release can synthesize a click.
+      cancelled.current = true
+      cancel()
+    }
+    const up = (e: PointerEvent) => {
+      const d = drag.current
+      if (d?.active || cancelled.current) ignoreClicks(0)
+      cancelled.current = false
+      cancel()
+      if (!d?.active) return
+      const t = targetAt(e, d.node)
       if (!t || t.folderId === d.node.id || t.folderId === d.node.parentId) return
       actions.move(d.node.kind, d.node.id, d.node.name, t.folderId)
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancel)
+    window.addEventListener('keydown', key, true)
     return () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancel)
+      window.removeEventListener('keydown', key, true)
     }
   }, [tree, rows, model, actions, ignoreClicks])
 

@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { Link } from '@tanstack/react-router'
 import type { NestedRow } from '../../../data/issueNesting'
 import type { ProjectRow } from '../../../data/issues'
@@ -11,7 +12,7 @@ import { changeStatus, useCelebrating } from '../status'
 import { RowContent } from './RowContent'
 import { RowPicker } from './RowPicker'
 import { RowStatus } from './RowStatus'
-import type { RowAttribute } from './useRowPicker'
+import type { OpenRowPicker } from './useRowPicker'
 import rowNote from '../../../ui/rowNote.module.css'
 import button from '../../../ui/button.module.css'
 import styles from './IssueListRow.module.css'
@@ -29,10 +30,12 @@ export function IssueListRow({ row, nesting, stacked, onToggle, project, canEdit
   error?: string
   /** Called just before the status changes to the one chosen. */
   onStatus: (statusId: string) => void
-  picker: RowAttribute | null
+  picker: OpenRowPicker | null
   closePicker: () => void
   listView: ViewSearch
 }) {
+  // An issue has a separate picker anchor in each of its label groups.
+  const rowId = useId()
   const { orgId } = useKbContext()
   const issues = useIssues()
   const { issue, hidden } = row
@@ -85,13 +88,14 @@ export function IssueListRow({ row, nesting, stacked, onToggle, project, canEdit
       nesting={nesting}
       stacked={stacked}
       data-issue-id={issue.id}
+      data-picker-row={rowId}
       data-pending={issue.pending ? '' : undefined}
       data-failed={issue.failed ? '' : undefined}
       data-category={status?.category}
       data-overdue={late ? '' : undefined}
       data-testid="issue-row"
     >
-      <RowPicker which={picker} issue={issue} project={project} onClose={closePicker} anchor={line} />
+      <RowPicker rowId={rowId} which={picker?.rowId === rowId ? picker.which : null} issue={issue} project={project} onClose={closePicker} anchor={line} />
       {failed && (
         <p className={`${rowNote.note} ${rowNote.error}`} data-testid="failed-row">
           <span>Couldn’t save {issue.title}.</span>

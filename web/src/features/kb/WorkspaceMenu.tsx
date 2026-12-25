@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { useCan } from '../../data/access'
 import { useKbContext } from '../../data/kbContext'
 import { useSession } from '../../data/queries'
+import { keepMovedFocus } from '../../ui/focus'
 import { CheckIcon, SearchIcon, UpDownIcon } from '../../ui/icons'
 import { NewWorkspaceDialog } from './workspaces/NewWorkspaceDialog'
 import { useWorkspaceGroups } from './workspaces/useWorkspaceGroups'
@@ -72,10 +73,10 @@ export function ContextSwitcher() {
             onCloseAutoFocus={(e) => {
               const fn = after.current
               after.current = null
-              if (fn) {
-                e.preventDefault()
-                fn()
-              }
+              // A chosen dialog takes focus when it opens.
+              if (!fn) return keepMovedFocus(e)
+              e.preventDefault()
+              fn()
             }}
           >
             <label className={styles.findField} data-focus-ring="within">

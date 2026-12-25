@@ -1,5 +1,6 @@
 import { DropdownMenu } from 'radix-ui'
 import { useCallback, useLayoutEffect, useRef, type ComponentProps } from 'react'
+import { keepMovedFocus } from './focus'
 
 /**
  * A dropdown menu's content that stays where it opened. Radix keeps a menu
@@ -36,5 +37,8 @@ export function SteadyMenuContent({ ref: outer, ...props }: ComponentProps<typeo
       delete (trigger as Partial<HTMLElement>).getBoundingClientRect
     }
   }, [])
-  return <DropdownMenu.Content {...props} ref={both} />
+  return <DropdownMenu.Content {...props} ref={both} onCloseAutoFocus={(e) => {
+    keepMovedFocus(e)
+    props.onCloseAutoFocus?.(e)
+  }} />
 }

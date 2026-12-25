@@ -179,7 +179,12 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
   await activate(member.getByRole('menuitemradio', { name: 'Done' }))
   await expect(pending).toContainText('Couldn’t change')
   await activate(pending.getByRole('button', { name: /Status:/ }))
+  // The row disappears optimistically. Wait for the status acknowledgement
+  // and let any in-flight Today refresh finish reading its response before teardown.
+  const savedStatus = member.waitForResponse('**/api/v1/cmd/issues.SetStatus')
   await activate(member.getByRole('menuitemradio', { name: 'Done' }))
+  expect((await savedStatus).ok()).toBe(true)
   await expect(pending).toHaveCount(0)
+  await member.unrouteAll({ behavior: 'wait' })
   await ctx.close()
 })

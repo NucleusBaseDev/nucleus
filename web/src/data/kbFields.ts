@@ -115,6 +115,7 @@ function fieldHandler<P extends { orgId: string }>({ qc, queue, tree, signals }:
       const cur = get(p, row.id)
       if (kindOf(p) === 'folder') tree.setFolder(e.orgId, { ...cur, ...(row as FolderJSON), pending: false, failed: undefined })
       else tree.setPageMeta(e.orgId, { ...cur, ...(row as PageMetaJSON), pending: false, failed: undefined })
+      tree.changedRow(row.workspaceId, kindOf(p), row.id, row.revision)
       tree.reapplyFor(row.id)
     },
     rejected: (e, err) => {

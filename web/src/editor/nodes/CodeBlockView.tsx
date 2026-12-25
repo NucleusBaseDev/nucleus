@@ -8,6 +8,7 @@ import { CopyIcon } from '../icons'
 import { isMermaid, mermaidDocument, mermaidReport, mermaidScriptURL, mermaidTheme, type MermaidReport } from '../mermaid'
 import { LANGUAGES } from '../schema/codeBlock'
 import { PreviewFrame } from './PreviewFrame'
+import { keepMovedFocus } from '../../ui/focus'
 import { classes } from '../../ui/classes'
 import block from '../block.module.css'
 import spoken from '../spokenText.module.css'
@@ -145,7 +146,7 @@ export function CodeBlockView({ node, editor, getPos, updateAttributes, selected
               <span aria-hidden="true">▾</span>
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
-              <DropdownMenu.Content className={styles.languageMenu} sideOffset={4} align="start">
+              <DropdownMenu.Content className={styles.languageMenu} onCloseAutoFocus={keepMovedFocus} sideOffset={4} align="start">
                 <DropdownMenu.RadioGroup value={language} onValueChange={(value) => updateAttributes({ language: value })}>
                   {options.map((option) => (
                     <DropdownMenu.RadioItem

@@ -1487,6 +1487,43 @@ describe('tree model', () => {
     }
   })
 
+  it('keeps a confirmed rename and move over an earlier tree response, then takes the next read', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    const folder = { ...home, id: 'f', parentId: HOME, name: 'Before', isHome: false }
+    s.qc.setQueryData(kbKeys.folder(ORG, 'f'), folder)
+    seedPage(s, 'p', 'Page')
+    let answer!: (r: Response) => void
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { answer = resolve })))
+    const read = () => s.qc.fetchQuery({ ...s.kb.treeQuery(ORG, WS), staleTime: 0 })
+    const respond = (revision: number, name: string) => answer(Response.json({
+      workspaceId: WS, homeFolderId: HOME, folders: [home, { ...folder, revision, name }], pages: [meta('p', revision, 1)],
+    }))
+    try {
+      const earlier = read()
+      s.kb.renameFolder(ORG, 'f', 'After')
+      s.kb.movePage(ORG, 'p', 'f')
+      await tick()
+      ack(s.calls[0], { ...folder, revision: 2, name: 'After' })
+      await tick()
+      ack(s.calls[1], { ...meta('p', 2, 1, 'Page'), folderId: 'f' })
+      await tick()
+      expect(s.kb.queue.entries()).toHaveLength(0)
+      respond(1, 'Before')
+      await earlier
+      expect(s.kb.folder(ORG, 'f')).toMatchObject({ name: 'After', revision: 2 })
+      expect(s.kb.pageMeta(ORG, 'p')).toMatchObject({ folderId: 'f', revision: 2 })
+
+      const later = read()
+      respond(3, 'Newest')
+      await later
+      expect(s.kb.folder(ORG, 'f')).toMatchObject({ name: 'Newest', revision: 3 })
+      expect(s.kb.pageMeta(ORG, 'p')).toMatchObject({ folderId: HOME, revision: 3 })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('copies the text of a tree without Markdown', () => {
     const d: Doc = {
       schemaVersion: 1,

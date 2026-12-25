@@ -2,6 +2,7 @@ import { Dialog, Popover } from 'radix-ui'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import type { Workspace } from '../../data/client'
 import type { ProjectRow } from '../../data/issues'
+import { focusMovedOn } from '../../ui/focus'
 import { CheckIcon, ChevronDownIcon, CloseIcon } from '../../ui/icons'
 import { useIsPhone } from '../../ui/useIsPhone'
 import { ProjectTile } from '../../ui/ProjectTile'
@@ -37,9 +38,10 @@ export function ProjectPicker({ orgId, projects, workspaces, selected, open, onO
   const closeFocus = (e: Event) => {
     if (outside.current) { outside.current = false; picked.current = false; return }
     e.preventDefault()
-    if (picked.current) titleRef.current?.focus()
-    else chip.current?.focus()
+    // After a choice, continue typing the issue title. Escape returns to the chip.
+    const target = picked.current ? titleRef : chip
     picked.current = false
+    if (!focusMovedOn(e, chip.current)) target.current?.focus()
   }
   const list = <ProjectOptions orgId={orgId} projects={projects} workspaces={workspaces} selected={selected.id} onChoose={choose} focusFilter />
   if (phone) return <Dialog.Root open={open} onOpenChange={onOpenChange}>
