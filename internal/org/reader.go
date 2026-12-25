@@ -77,6 +77,9 @@ type OrgDetail struct {
 	Name       string      `json:"name"`
 	Mode       string      `json:"mode,omitempty"`
 	Workspaces []Workspace `json:"workspaces"`
+	// RootAccess tells every member whether root can open this organization's
+	// content, since member lists never show root (FR-12).
+	RootAccess bool `json:"rootAccess"`
 }
 
 func orgTarget(id string) access.Target { return access.Target{Kind: "org", ID: id, OrgID: id} }
@@ -140,5 +143,9 @@ func (r *Reader) Org(ctx context.Context, a access.Actor, id string) (OrgDetail,
 			visible = append(visible, w)
 		}
 	}
-	return OrgDetail{ID: o.ID, Name: name, Mode: o.Mode, Workspaces: visible}, true, nil
+	rootAccess, err := r.store.RootAccess(ctx)
+	if err != nil {
+		return OrgDetail{}, false, err
+	}
+	return OrgDetail{ID: o.ID, Name: name, Mode: o.Mode, Workspaces: visible, RootAccess: rootAccess}, true, nil
 }

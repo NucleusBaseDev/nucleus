@@ -504,7 +504,9 @@ they administer, never above their own role. A role covers everything inside
 its resource, and grants only add access. Editors change content; settings,
 members and new projects need Admin. Read-only users see no editing controls,
 and the server refuses their writes. A revoked role stops working on the user's
-next request, their agents' included. Root is never listed as a member.
+next request, their agents' included. Root is never listed as a member; while
+root access is on, Settings tells every member that root can see and change
+everything in the organization.
 
 Root sees every account. Any other admin sees only the people who hold a role
 somewhere they administer, plus the accounts they created themselves.

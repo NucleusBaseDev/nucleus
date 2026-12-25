@@ -178,6 +178,11 @@ export function LevelSettingsScreen({ orgId, level, id }: { orgId?: string; leve
         Settings
       </h1>
       <p className={settingsScreen.screenLead}>A level inherits each setting from the level above unless it sets its own. A lock applies to every level below.</p>
+      {org.data?.rootAccess && (chosen?.level ?? level) !== 'instance' && (
+        <p className={styles.rootAccessNote} data-testid="root-access-note">
+          The root user of this Nucleus instance can see and change everything in this organization, without appearing in its member list.
+        </p>
+      )}
       {body}
     </section>
   )

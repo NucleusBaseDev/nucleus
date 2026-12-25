@@ -27,6 +27,8 @@ type fakeOrgStore struct {
 
 func (f *fakeOrgStore) Orgs(context.Context) ([]org.RegistryOrg, error) { return f.orgs, nil }
 
+func (f *fakeOrgStore) RootAccess(context.Context) (bool, error) { return true, nil }
+
 func (f *fakeOrgStore) OrgFile(_ context.Context, id string) (org.Org, []org.Workspace, bool, error) {
 	for _, o := range f.orgs {
 		if o.ID == id {

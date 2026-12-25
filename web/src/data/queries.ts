@@ -113,7 +113,10 @@ export async function createOrg(qc: QueryClient, name: string, orgId: string = n
     name: result.name,
     mode: result.mode,
     workspaces: result.workspaces,
+    rootAccess: false,
   })
+  // The result doesn't say whether root has access: read it before Settings shows it.
+  void qc.invalidateQueries({ queryKey: orgQuery(result.orgId).queryKey })
   await qc.invalidateQueries({ queryKey: ['orgs'] })
   // A creator other than root now administers the organization: what they
   // may manage (Users, Members) comes from the session and their access.
