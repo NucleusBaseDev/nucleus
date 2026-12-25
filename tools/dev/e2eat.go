@@ -239,7 +239,7 @@ func e2eAt(root, ref string, run e2eRun, pw []string, bin string, out io.Writer)
 			{label: "build " + bin + " at " + label, run: atBuild(sha, bin)},
 			e2eTask(run, pw...),
 		}}
-		o := runOptions(checkOptions{gates: []string{"e2e"}, tail: 30, logDir: logDir, logFlag: " --at"}, "dev e2e --at "+ref, false)
+		o := runOptions(checkOptions{gates: []string{"e2e"}, showCounts: true, tail: 30, logDir: logDir, logFlag: " --at"}, "dev e2e --at "+ref, false)
 		if err := runCheck(wt, tasks, o, out); err != nil {
 			return fmt.Errorf("e2e at %s: %w", label, err)
 		}

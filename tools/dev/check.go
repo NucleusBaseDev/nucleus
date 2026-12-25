@@ -62,7 +62,8 @@ type e2eRun struct {
 	gate bool // the quarantine list applies (quarantine.go)
 	// anyTest lets the Firefox and WebKit projects run a test that isn't
 	// tagged for them (web/playwright.config.ts).
-	anyTest bool
+	anyTest         bool
+	specs, projects []string // explicit dev e2e selections, before platform defaults
 }
 
 // e2eTask runs Playwright with the JSON reporter and judges its flaky tests
@@ -123,11 +124,7 @@ func e2eTask(r e2eRun, args ...string) task {
 			if err := saveRerun(root, s.rerun); err != nil {
 				s.warnings = append(s.warnings, "dev e2e --failed can't rerun this run's tests: "+err.Error())
 			}
-			var list quarantine
-			if r.gate {
-				list = loadQuarantine(root) // lint names the lines it can't read
-			}
-			s.judge(list, r.gate)
+			r.judgeReport(s, root)
 			markLoad(s, samples, runtime.NumCPU(), loadEvery)
 			if len(s.flaky) == 0 {
 				return s, nil
@@ -142,6 +139,15 @@ func e2eTask(r e2eRun, args ...string) task {
 			return s, nil
 		},
 	}
+}
+
+func (r e2eRun) judgeReport(s *summary, root string) {
+	if r.gate {
+		s.judge(loadQuarantine(root), true) // lint names the lines it can't read
+		return
+	}
+	s.judge(nil, false)
+	s.checkSelection(r)
 }
 
 // e2eRunEnv keeps reports, traces and server data in each run's directory.
@@ -355,10 +361,11 @@ func compileApp(bin string) func(string, io.Writer) error {
 }
 
 type checkOptions struct {
-	gates   []string
-	tail    int
-	verbose bool
-	logDir  string
+	gates      []string
+	tail       int
+	verbose    bool
+	showCounts bool // include the passing summary without streaming the log
+	logDir     string
 	// logFlag is what `dev log <gate>` needs to read logDir (" --at" for
 	// dev e2e --at); the failure hints include it.
 	logFlag string
@@ -711,7 +718,7 @@ func runCheck(root string, tasks map[string][]task, o checkOptions, out io.Write
 	return nil
 }
 
-// printGate prints a finished gate: nothing when it passed, unless verbose,
+// printGate prints a finished gate: an optional summary when it passed,
 // or its counts, its failures and what to do about them.
 func printGate(root, gate string, res gateResult, o checkOptions, out io.Writer) {
 	counts := ""
@@ -719,7 +726,7 @@ func printGate(root, gate string, res gateResult, o checkOptions, out io.Writer)
 		counts = "  " + strings.Join(res.counts, "; ")
 	}
 	if res.err == nil {
-		if o.verbose {
+		if o.verbose || o.showCounts {
 			fmt.Fprintf(out, "PASS %s %s%s\n", gate, res.took, counts)
 		}
 		return
