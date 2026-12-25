@@ -39,7 +39,7 @@ test('sub-issues nest under their parent, close, and are stepped through in that
   const lefts = await Promise.all(['Roof', 'Gutter', 'Nails'].map(async (t) => (await link(page, t).boundingBox())!.x))
   expect(lefts[1]).toBeGreaterThan(lefts[0])
   expect(lefts[2]).toBeGreaterThan(lefts[1])
-  expect((await issueRow(page, 'Nails').locator('.issue-title').boundingBox())!.width).toBeGreaterThan(90)
+  expect((await issueRow(page, 'Nails').getByTestId('row-title').boundingBox())!.width).toBeGreaterThan(90)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
   // The arrow closes the parent; the browser remembers it.

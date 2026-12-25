@@ -100,7 +100,7 @@ const sources = Object.fromEntries(
 it('keeps every import inside the folder boundaries', () => {
   // A broken scan would pass without reading anything.
   expect(sources['features/kb/PageScreen.tsx']).toContain("from '../history'")
-  expect(sources['ui/shared.css']).toContain('.dialog')
+  expect(sources['ui/base.css']).toMatch(/\{/)
   expect(violations(sources, KNOWN)).toEqual([])
 })
 

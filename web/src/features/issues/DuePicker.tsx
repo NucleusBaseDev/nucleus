@@ -1,6 +1,10 @@
 import { Popover } from 'radix-ui'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactElement } from 'react'
 import { isDate, localDayAfter } from '../../ui/dates'
+import pickerStyles from '../../ui/FilterPicker.module.css'
+import button from '../../ui/button.module.css'
+import styles from './DuePicker.module.css'
+import menu from '../../ui/menu.module.css'
 
 /**
  * The due date picker (FR-41): a menu-surface popover with a date
@@ -27,7 +31,7 @@ export function DuePicker({
       <Popover.Trigger asChild>{children}</Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
-          className="menu due-picker"
+          className={`${menu.popup} ${styles.picker}`}
           align={align}
           sideOffset={4}
           collisionPadding={8}
@@ -67,14 +71,14 @@ function DueForm({ value, onChoose }: { value: string; onChoose: (date: string) 
     onChoose(date)
   }
   return (
-    <form className="due-form" onSubmit={submit} noValidate>
-      <label className="menu-label" htmlFor={`${id}-input`}>
+    <form className={styles.form} onSubmit={submit} noValidate>
+      <label className={menu.menuLabel} htmlFor={`${id}-input`}>
         Due date
       </label>
       <input
         ref={input}
         id={`${id}-input`}
-        className="due-input"
+        className={pickerStyles.input}
         type="date"
         value={date}
         onChange={(e) => {
@@ -86,23 +90,23 @@ function DueForm({ value, onChoose }: { value: string; onChoose: (date: string) 
         data-testid="due-input"
       />
       {problem && (
-        <p className="due-problem" id={`${id}-problem`} role="alert">
+        <p className={styles.problem} id={`${id}-problem`} role="alert">
           Use a real date.
         </p>
       )}
-      <div className="due-actions">
-        <button type="button" className="btn-ghost btn-small" onClick={() => onChoose(localDayAfter(0))}>
+      <div className={styles.actions}>
+        <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => onChoose(localDayAfter(0))}>
           Today
         </button>
-        <button type="button" className="btn-ghost btn-small" onClick={() => onChoose(localDayAfter(1))}>
+        <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => onChoose(localDayAfter(1))}>
           Tomorrow
         </button>
         {value && (
-          <button type="button" className="btn-ghost btn-small" onClick={() => onChoose('')} data-testid="due-clear">
+          <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => onChoose('')} data-testid="due-clear">
             Clear
           </button>
         )}
-        <button type="submit" className="btn-small-primary" data-testid="due-set">
+        <button type="submit" className={button.smallPrimary} data-testid="due-set">
           Set
         </button>
       </div>

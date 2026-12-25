@@ -1,0 +1,91 @@
+/*
+ * The surface of a code block and of an HTML block: head, language pill and
+ * source. Two and three classes where the editor's own rules for pre and code
+ * (proseMirror.css, prose.css) reach the same element.
+ */
+.codeFrame {
+  background: var(--code-surface);
+  border-radius: var(--rounded-menu);
+  box-shadow: 0 0 0 1px var(--hairline);
+}
+
+.codeHead {
+  align-items: center;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  gap: var(--space-10);
+  padding: var(--space-7) var(--space-10) var(--space-7) var(--space-14);
+}
+
+.languagePill {
+  appearance: none;
+  background: var(--accent-soft);
+  border: 1px solid var(--control-border);
+  border-radius: var(--rounded-control);
+  color: var(--accent-ink);
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: var(--type-size-10-5);
+  letter-spacing: 0.06em;
+  min-height: 22px;
+  padding: var(--space-1) var(--space-10);
+  text-transform: uppercase;
+}
+
+button.languagePill {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--space-8);
+  justify-content: space-between;
+  width: 150px;
+}
+
+/* Read-only: the language is a label, not a picker. */
+span.languagePill {
+  align-items: center;
+  cursor: default;
+  display: inline-flex;
+}
+
+/* A text button in the head: Copy, Run preview. */
+.headButton {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--rounded-kbd);
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: var(--type-small-size);
+  font-weight: 600;
+  gap: var(--space-5);
+  margin-left: auto;
+  min-height: 32px;
+  padding: 0 var(--spacing-2);
+}
+
+.codeFrame .codeBody {
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: var(--type-code-size);
+  line-height: var(--type-code-line);
+  margin: 0;
+  overflow-x: auto;
+  padding: var(--space-14) var(--space-16) var(--space-16);
+  tab-size: 4;
+  white-space: pre;
+}
+
+/* The code element: no inline code look. */
+.codeFrame .codeBody .codeText {
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font-size: inherit;
+  padding: 0;
+}
+
+.codeFrame .codeBody [data-node-view-content-react] {
+  white-space: pre;
+}

@@ -1,0 +1,36 @@
+/* A picker with a filter field. The popover's height limit and least width are ui/menu.module.css's. */
+.picker {
+  display: flex;
+  flex-direction: column;
+  width: 260px;
+}
+
+.input {
+  background: var(--control-surface, var(--box));
+  border: 1px solid var(--control-border);
+  border-radius: var(--rounded-control);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-size-13-5);
+  margin: 0 var(--space-2) var(--spacing-1);
+  min-height: 34px;
+  padding: 0 var(--space-10);
+}
+
+.list {
+  overflow-y: auto;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.empty {
+  color: var(--muted);
+  font-size: var(--type-size-13);
+  margin: 0;
+  padding: var(--space-8) var(--space-10);
+}

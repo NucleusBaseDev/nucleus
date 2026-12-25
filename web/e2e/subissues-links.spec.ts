@@ -36,7 +36,7 @@ test('sub-issues, the parent picker, Back to the parent, typed links and trash',
   const subs = page.getByTestId('sub-issues')
   await expect(subs.getByTestId('sub-issue')).toHaveCount(1)
   await expect(subs.getByTestId('sub-issue').first()).toContainText(gutter.key)
-  await expect(subs.getByTestId('sub-issue').first().locator('.status-icon')).toBeVisible()
+  await expect(subs.getByTestId('sub-issue').first().getByTestId('status-icon')).toBeVisible()
   await activate(subs.getByTestId('add-sub-issue'))
   await page.getByTestId('sub-issue-input').fill('Replace the shingles')
   await page.keyboard.press('Enter')
@@ -48,7 +48,7 @@ test('sub-issues, the parent picker, Back to the parent, typed links and trash',
   // The parent picker offers neither the issue nor its sub-issues.
   await activate(page.getByTestId('issue-parent'))
   const picker = page.getByTestId('parent-picker')
-  await expect(picker.locator('.filter-picker-name')).toHaveText(['No parent', `${fence.key} Paint the fence`])
+  await expect(picker.getByTestId('option-name')).toHaveText(['No parent', `${fence.key} Paint the fence`])
   await page.keyboard.press('Escape')
   await expect(picker).toBeHidden()
 

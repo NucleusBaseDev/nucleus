@@ -38,7 +38,7 @@ const fixtures = vi.hoisted(() => {
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => () => {},
-  Link: ({ children, className }: { children: ReactNode; className: string }) => <a href="#issue" className={className}>{children}</a>,
+  Link: ({ children, className, 'data-issue-opener': opener }: { children: ReactNode; className: string; 'data-issue-opener'?: string }) => <a href="#issue" className={className} data-issue-opener={opener}>{children}</a>,
 }))
 vi.mock('../../data/issuesHooks', () => ({
   useIssues: () => fixtures.issues,
@@ -76,11 +76,11 @@ it('advertises the quick-add character key only when enabled', () => {
   const view = render(<ProjectScreen projectKey="PRJ" />)
   const input = screen.getByTestId('quick-add')
   expect(input.getAttribute('aria-keyshortcuts')).toBe('C')
-  expect(view.container.querySelector('.quick-add-caps')?.textContent).toBe('C↵')
+  expect(screen.getByTestId('quick-add-caps').textContent).toBe('C↵')
   role.singleKeys = false
   view.rerender(<ProjectScreen projectKey="PRJ" />)
   expect(input.hasAttribute('aria-keyshortcuts')).toBe(false)
-  expect(view.container.querySelector('.quick-add-caps')?.textContent).toBe('↵')
+  expect(screen.getByTestId('quick-add-caps').textContent).toBe('↵')
 })
 
 it('remembers collapsed groups separately for each person and project', () => {
@@ -117,7 +117,7 @@ describe('incremental issue navigation', () => {
     fireEvent.keyDown(first, { key: 'j' })
     expect(fixtures.issues.loadMore).toHaveBeenCalledExactlyOnceWith('org', 'p1', fixtures.result.view)
     expect(document.activeElement).toBe(first)
-    expect(view.container.querySelector('.project-eyebrow')?.textContent).toContain('2 loaded open')
+    expect(screen.getByTestId('project-eyebrow').textContent).toContain('2 loaded open')
 
     fixtures.result.model.groups[0].issues.push(fixtures.issue('3', 's1'))
     fixtures.result.model = { ...fixtures.result.model }

@@ -1,0 +1,86 @@
+/* The History panel beside the page or issue. */
+.history {
+  align-self: start;
+  min-width: 0;
+}
+
+.historyHead {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-2);
+  justify-content: space-between;
+  padding: 0 var(--space-2) var(--space-12);
+}
+
+.historyLabel {
+  color: var(--label-ink);
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  line-height: var(--type-label-caps-line);
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.versions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.versionRow {
+  align-items: baseline;
+  background: none;
+  border: 0;
+  border-radius: var(--rounded-row);
+  color: var(--ink);
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  gap: var(--space-2) var(--space-10);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 44px;
+  padding: var(--space-6) var(--space-10);
+  text-align: left;
+  width: 100%;
+}
+
+.versionRow:hover {
+  background: var(--wash-active);
+}
+
+.versionRow[aria-pressed='true'] {
+  background: var(--wash-active);
+  box-shadow: inset 2px 0 0 var(--accent);
+  color: var(--active-ink);
+}
+
+.versionAuthor {
+  font-size: var(--type-size-13);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.versionTime,
+.versionKind {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-size-11);
+}
+
+.versionKind {
+  grid-column: 2 / 4;
+}
+
+.showOlder {
+  margin-top: var(--spacing-2);
+}
+
+.panelActions {
+  margin-top: var(--spacing-4);
+}

@@ -1,0 +1,25 @@
+.templateName {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Each template's folder path, muted, at the end. */
+.templatePath {
+  color: var(--muted);
+  flex: none;
+  font-size: var(--type-small-size);
+  margin-left: auto;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (width < 600px) {
+  .templateName {
+    flex-basis: calc(100% - 28px);
+  }
+}

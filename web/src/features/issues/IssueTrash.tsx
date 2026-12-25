@@ -5,6 +5,14 @@ import { issuesErrorCopy, type IssueRow } from '../../data/issues'
 import { useIssues } from '../../data/issuesHooks'
 import { announce } from '../../ui/announce'
 import { CloseIcon, MoreIcon } from '../../ui/icons'
+import button from '../../ui/button.module.css'
+import dialog from '../../ui/dialog.module.css'
+import field from '../../ui/field.module.css'
+import hint from '../../ui/hint.module.css'
+import srOnly from '../../ui/srOnly.module.css'
+import styles from './IssueTrash.module.css'
+import bar from '../../ui/barButton.module.css'
+import menu from '../../ui/menu.module.css'
 
 /**
  * The issue's "⋯" menu with Move to trash (AD-28), for an Admin or
@@ -77,12 +85,12 @@ export function IssueTrash({ orgId, issue, subIssues, descendants, admin, userId
   return (
     <>
       <DropdownMenu.Root>
-        <DropdownMenu.Trigger className="version-btn issue-more" aria-label="More actions" data-testid="issue-more">
+        <DropdownMenu.Trigger className={`${bar.barButton} ${styles.more}`} aria-label="More actions" data-testid="issue-more">
           <MoreIcon size={15} />
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content
-            className="menu"
+            className={menu.popup}
             align="end"
             sideOffset={4}
             onCloseAutoFocus={(e) => {
@@ -94,7 +102,7 @@ export function IssueTrash({ orgId, issue, subIssues, descendants, admin, userId
               }
             }}
           >
-            <DropdownMenu.Item className="menu-item" onSelect={() => (after.current = openDialog)} data-testid="issue-trash">
+            <DropdownMenu.Item className={menu.menuItem} onSelect={() => (after.current = openDialog)} data-testid="issue-trash">
               Move to trash…
             </DropdownMenu.Item>
           </DropdownMenu.Content>
@@ -102,15 +110,15 @@ export function IssueTrash({ orgId, issue, subIssues, descendants, admin, userId
       </DropdownMenu.Root>
       <Dialog.Root open={open} onOpenChange={(o) => !busy && setOpen(o)}>
         <Dialog.Portal>
-          <Dialog.Overlay className="sheet-scrim" />
-          <Dialog.Content className="dialog" data-testid="issue-trash-dialog">
-            <div className="dialog-head">
-              <Dialog.Title className="dialog-title">Move {issue.key} to the trash?</Dialog.Title>
-              <Dialog.Close className="icon-btn" aria-label="Close">
+          <Dialog.Overlay className={dialog.scrim} />
+          <Dialog.Content className={dialog.dialogBox} data-testid="issue-trash-dialog">
+            <div className={dialog.dialogHead}>
+              <Dialog.Title className={dialog.dialogTitle}>Move {issue.key} to the trash?</Dialog.Title>
+              <Dialog.Close className={button.iconButton} aria-label="Close">
                 <CloseIcon size={16} />
               </Dialog.Close>
             </div>
-            <Dialog.Description className="dialog-text">
+            <Dialog.Description className={dialog.dialogText}>
               {direct > 0
                 ? `${issue.title} has ${direct} sub-issue${direct === 1 ? '' : 's'}${known && descendants.length > direct ? ` (${descendants.length} with theirs)` : ''}. What happens to them?`
                 : hasSubs
@@ -118,20 +126,20 @@ export function IssueTrash({ orgId, issue, subIssues, descendants, admin, userId
                   : `${issue.title} moves to the trash.`}
             </Dialog.Description>
             {hasSubs && (
-              <fieldset className="trash-choice">
-                <legend className="sr-only">Sub-issues</legend>
+              <fieldset className={styles.choice}>
+                <legend className={srOnly.srOnly}>Sub-issues</legend>
                 {mayTrashAll && (
-                  <label className="trash-choice-option">
+                  <label className={styles.option}>
                     <input type="radio" name={name} value="trash" checked={choice === 'trash'} onChange={() => setChoice('trash')} data-testid="sub-issues-trash" />
                     Move them to the trash too
                   </label>
                 )}
-                <label className="trash-choice-option">
+                <label className={styles.option}>
                   <input type="radio" name={name} value="detach" checked={choice === 'detach'} onChange={() => setChoice('detach')} data-testid="sub-issues-detach" />
                   Keep them as top-level issues
                 </label>
                 {!mayTrashAll && (
-                  <p className="setting-help">
+                  <p className={hint.helpText}>
                     {known
                       ? 'Someone else created this issue or some of its sub-issues, so only an admin can move them to the trash with it.'
                       : 'Only an admin can move them to the trash with it from here.'}
@@ -140,15 +148,15 @@ export function IssueTrash({ orgId, issue, subIssues, descendants, admin, userId
               </fieldset>
             )}
             {error && (
-              <p className="field-error" role="alert" data-testid="issue-trash-error">
+              <p className={field.fieldError} role="alert" data-testid="issue-trash-error">
                 {error}
               </p>
             )}
-            <div className="dialog-actions">
-              <Dialog.Close className="btn-ghost" type="button">
+            <div className={dialog.dialogActions}>
+              <Dialog.Close className={button.ghostButton} type="button">
                 Cancel
               </Dialog.Close>
-              <button type="button" className="btn-danger" aria-disabled={busy || undefined} onClick={() => void go()} data-testid="issue-trash-confirm">
+              <button type="button" className={button.dangerButton} aria-disabled={busy || undefined} onClick={() => void go()} data-testid="issue-trash-confirm">
                 Move to trash
               </button>
             </div>

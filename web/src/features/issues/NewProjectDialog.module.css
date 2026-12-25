@@ -1,0 +1,10 @@
+.title {
+  align-items: center;
+  display: flex;
+  gap: var(--space-10);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+}

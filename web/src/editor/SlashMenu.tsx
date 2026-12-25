@@ -3,6 +3,8 @@ import { useEditorState } from '@tiptap/react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { filterSlashItems, linksOn, runSlashItem, setSlashIndex, slashFilesOn, slashKey, type SlashItem } from './slash'
 import { useRelayout } from './useRelayout'
+import styles from './SlashMenu.module.css'
+import spoken from './spokenText.module.css'
 
 /**
  * The `/` insert menu: a labelled listbox the keys drive while focus stays
@@ -40,7 +42,7 @@ export function SlashMenu({ editor, host }: { editor: Editor; host: RefObject<HT
 
   // Always mounted, so the announcement is read when the menu opens.
   const live = (
-    <div className="nb-sr" role="status">
+    <div className={spoken.spoken} role="status">
       {s?.active && current ? `${items.length} blocks. ${current.label}, ${(s.index % items.length) + 1} of ${items.length}. Enter inserts, Escape closes.` : ''}
     </div>
   )
@@ -53,20 +55,20 @@ export function SlashMenu({ editor, host }: { editor: Editor; host: RefObject<HT
       {live}
       <div
         ref={menu}
-        className="nucleus-slash"
+        className={styles.slashMenu}
         data-testid="slash-menu"
         data-above={pos?.above || undefined}
         style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden' }}
         // Keep the caret in the text while pointing at the menu.
         onMouseDown={(e) => e.preventDefault()}
       >
-        <div id={listId} role="listbox" aria-label="Insert block" className="nucleus-slash-list">
+        <div id={listId} role="listbox" aria-label="Insert block" className={styles.slashList}>
           {items.map((it, i) => {
             const header = i === 0 || items[i - 1].group !== it.group ? it.group : null
             return (
               <div key={it.id} role="presentation">
                 {header && (
-                  <div className="nucleus-slash-group" role="presentation">
+                  <div className={styles.slashGroup} role="presentation">
                     {header}
                   </div>
                 )}
@@ -74,16 +76,16 @@ export function SlashMenu({ editor, host }: { editor: Editor; host: RefObject<HT
                   id={optionId(i)}
                   role="option"
                   aria-selected={i === s.index}
-                  className="nucleus-slash-item"
+                  className={styles.slashItem}
                   onPointerEnter={(e) => e.pointerType === 'mouse' && i !== s.index && setSlashIndex(editor, i)}
                   onClick={() => choose(it)}
                 >
-                  <span className="nucleus-slash-tile" aria-hidden="true">
+                  <span className={styles.slashTile} aria-hidden="true">
                     {it.glyph}
                   </span>
-                  <span className="nucleus-slash-label">{it.label}</span>
+                  <span>{it.label}</span>
                   {it.hint && (
-                    <span className="nucleus-slash-hint" aria-hidden="true">
+                    <span className={styles.slashHint} aria-hidden="true">
                       {it.hint}
                     </span>
                   )}
@@ -92,7 +94,7 @@ export function SlashMenu({ editor, host }: { editor: Editor; host: RefObject<HT
             )
           })}
         </div>
-        <div className="nucleus-slash-foot" aria-hidden="true">
+        <div className={styles.slashFoot} aria-hidden="true">
           ↑↓ choose · ↵ insert · esc close
         </div>
       </div>

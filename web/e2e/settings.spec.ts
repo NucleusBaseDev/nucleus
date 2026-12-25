@@ -135,7 +135,7 @@ test('a workspace logo can be uploaded, seen in the phone header, and removed', 
   const { orgId, wsId } = await signInWithOrg(page, base)
   const home = `${base}/o/${orgId}/w/${wsId}/today`
   const avatar = page.getByRole('button', { name: /account settings/ })
-  const logo = page.locator('.phone-header .context-logo img')
+  const logo = page.getByTestId('phone-header').getByTestId('context-logo').locator('img')
   const openSettings = async () => {
     await activate(avatar)
     await activate(page.getByTestId('menu-settings-workspace'))
@@ -157,6 +157,6 @@ test('a workspace logo can be uploaded, seen in the phone header, and removed', 
   await activate(remove)
   await expect(remove).toHaveCount(0)
   await page.goto(home)
-  await expect(page.locator('.phone-header .context-logo')).toBeVisible()
+  await expect(page.getByTestId('phone-header').getByTestId('context-logo')).toBeVisible()
   await expect(logo).toHaveCount(0)
 })

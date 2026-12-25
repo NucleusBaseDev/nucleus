@@ -1,0 +1,4 @@
+/* Home's ⋯ sits above the "+"'s enlarged hit area, which would cover its right edge. */
+.homeMore {
+  z-index: 1;
+}

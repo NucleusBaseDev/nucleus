@@ -1,0 +1,29 @@
+/* Custom attributes in the sidebar, after Parent. A row is .attr of issue/Attributes.module.css. */
+.fields {
+  display: flex;
+  flex-direction: column;
+}
+
+.input {
+  background: var(--control-surface, var(--box));
+  border: 1px solid var(--control-border);
+  border-radius: var(--rounded-control);
+  box-sizing: border-box;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-size-13-5);
+  min-height: 34px;
+  min-width: 0;
+  padding: 0 var(--space-10);
+  width: 100%;
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+/* Two classes, to win over the note's own margin in any order of the sheets. */
+.fields .error {
+  grid-column: 1 / -1;
+  margin: 0 0 var(--space-6);
+}

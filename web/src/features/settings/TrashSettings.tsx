@@ -15,6 +15,11 @@ import {
 } from '../../data/trash'
 import { announce } from '../../ui/announce'
 import { Confirm } from '../../ui/Confirm'
+import settingsScreen from './settingsScreen.module.css'
+import button from '../../ui/button.module.css'
+import field from '../../ui/field.module.css'
+import hint from '../../ui/hint.module.css'
+import rowList from '../../ui/rowList.module.css'
 
 // FEN-59 (FR-20, FR-21): delete a project, workspace or organization to the
 // trash from its settings, and restore or permanently delete what is in the
@@ -76,16 +81,16 @@ export function DeleteContainer({ level, orgId, id, name, workspaceId }: { level
     }
   }
   return (
-    <section className="token-section" aria-labelledby={`delete-${level}`} data-testid="delete-container">
-      <h2 className="token-list-title" id={`delete-${level}`}>
+    <section className={settingsScreen.settingsSection} aria-labelledby={`delete-${level}`} data-testid="delete-container">
+      <h2 className={settingsScreen.sectionTitle} id={`delete-${level}`}>
         Delete {what}
       </h2>
-      <p className="setting-help">Moves {name} and everything in it to the trash.</p>
-      <button type="button" className="btn-danger" onClick={() => setOpen(true)} data-testid={`delete-${level}`}>
+      <p className={hint.helpText}>Moves {name} and everything in it to the trash.</p>
+      <button type="button" className={button.dangerButton} onClick={() => setOpen(true)} data-testid={`delete-${level}`}>
         Delete {what}…
       </button>
       {error && (
-        <p className="field-error" role="alert" data-testid="delete-error">
+        <p className={field.fieldError} role="alert" data-testid="delete-error">
           {error}
         </p>
       )}
@@ -135,31 +140,31 @@ function TrashList({ rows, emptyText, onRestore, onPurge }: {
     }
   }
   return (
-    <section className="token-section" aria-labelledby="trash-title" data-testid="trash">
-      <h2 className="token-list-title" id="trash-title">
+    <section className={settingsScreen.settingsSection} aria-labelledby="trash-title" data-testid="trash">
+      <h2 className={settingsScreen.sectionTitle} id="trash-title">
         Trash
       </h2>
-      <p className="setting-help">Nothing here expires. Restore brings an item back as it was; Delete permanently can’t be undone.</p>
+      <p className={hint.helpText}>Nothing here expires. Restore brings an item back as it was; Delete permanently can’t be undone.</p>
       {rows.length === 0 ? (
-        <p className="token-note" data-testid="trash-empty">
+        <p className={hint.quietNote} data-testid="trash-empty">
           {emptyText}
         </p>
       ) : (
-        <ul className="template-list">
+        <ul className={rowList.rowList}>
           {rows.map((r) => (
-            <li key={r.id} className="template-row trash-row" data-testid="trash-row">
-              <span className="trash-text">
-                <span className="trash-name">{r.name}</span>
-                <span className="token-hint">
+            <li key={r.id} className={`${rowList.listRow} ${rowList.trashRow}`} data-testid="trash-row">
+              <span className={rowList.trashText}>
+                <span className={rowList.trashName}>{r.name}</span>
+                <span className={hint.monoHint}>
                   {r.holds} · deleted by {r.by} {when(r.at)}
                 </span>
               </span>
-              <span className="template-row-actions">
-                <button type="button" className="btn-ghost btn-small" aria-disabled={busy || undefined} data-testid="trash-restore"
+              <span className={rowList.rowActions}>
+                <button type="button" className={`${button.ghostButton} ${button.smallButton}`} aria-disabled={busy || undefined} data-testid="trash-restore"
                   onClick={() => void run(() => onRestore(r), `Restored ${r.name}`)}>
                   Restore
                 </button>
-                <button type="button" className="btn-danger" aria-disabled={busy || undefined} data-testid="trash-purge"
+                <button type="button" className={button.dangerButton} aria-disabled={busy || undefined} data-testid="trash-purge"
                   onClick={() => !busy && setPurging(r)}>
                   Delete permanently…
                 </button>
@@ -169,7 +174,7 @@ function TrashList({ rows, emptyText, onRestore, onPurge }: {
         </ul>
       )}
       {error && (
-        <p className="field-error" role="alert" data-testid="trash-error">
+        <p className={field.fieldError} role="alert" data-testid="trash-error">
           {error}
         </p>
       )}
@@ -193,7 +198,7 @@ export function ContainerTrash({ orgId, level, scopeId }: { orgId: string; level
   const qc = useQueryClient()
   const trash = useTrash(orgId)
   if (trash.isPending) return null
-  if (trash.isError) return <p className="token-note">The trash couldn’t be loaded.</p>
+  if (trash.isError) return <p className={hint.quietNote}>The trash couldn’t be loaded.</p>
   const rows: Row[] = trash.data
     .filter((t) => (level === 'org' ? t.itemKind === 'workspace' : t.itemKind === 'project' && t.workspaceId === scopeId))
     .map((t) => ({
@@ -226,7 +231,7 @@ export function OrgTrash() {
   const qc = useQueryClient()
   const trash = useTrashedOrgs(true)
   if (trash.isPending) return null
-  if (trash.isError) return <p className="token-note">The trash couldn’t be loaded.</p>
+  if (trash.isError) return <p className={hint.quietNote}>The trash couldn’t be loaded.</p>
   const rows: Row[] = trash.data.map((o) => ({
     id: o.orgId, name: o.name, holds: 'organization', lost: 'everything in it', by: o.trashedLabel, at: o.trashedAt,
   }))

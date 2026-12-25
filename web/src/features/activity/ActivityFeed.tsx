@@ -9,7 +9,11 @@ import { useKbTree } from '../../data/kbHooks'
 import { CloseIcon, FilterIcon, FolderIcon, IssueIcon, PageIcon, RevertIcon, SparkIcon, TrackIcon } from '../../ui/icons'
 import { PickerMenu, type PickerOption } from '../../ui/PickerMenu'
 import { useKbContext } from '../../data/kbContext'
-import './activity.css'
+import sheetTitle from './sheetTitle.module.css'
+import button from '../../ui/button.module.css'
+import dialog from '../../ui/dialog.module.css'
+import listScreen from '../../ui/listScreen.module.css'
+import styles from './ActivityFeed.module.css'
 
 /** The filters as chosen: the time range is kept as its name, so the since moves with the clock. */
 type Choice = Omit<ActivityFilter, 'since' | 'until'> & { range?: string }
@@ -94,7 +98,7 @@ export function ActivityFeed({ compact, onNavigate }: { compact?: boolean; onNav
   const active = Object.keys(choice).length
 
   const bar = (
-    <div className="activity-filters" role="group" aria-label="Filters">
+    <div className={styles.feedFilters} role="group" aria-label="Filters">
       {pickers.map((p) => {
         const current = (choice[p.key] as string | undefined) ?? ''
         const name = p.options.find((o) => o.value === current)?.name
@@ -110,7 +114,7 @@ export function ActivityFeed({ compact, onNavigate }: { compact?: boolean; onNav
               set({ [p.key]: value } as Partial<Choice>)
             }}
             triggerProps={{
-              className: `btn-ghost activity-filter${current ? ' activity-filter-on' : ''}`,
+              className: `${button.ghostButton} ${styles.feedFilter}`,
               'aria-label': `${p.label}: ${name ?? p.any}`,
               'data-testid': `activity-filter-${p.key}`,
             }}
@@ -120,7 +124,7 @@ export function ActivityFeed({ compact, onNavigate }: { compact?: boolean; onNav
         )
       })}
       {active > 0 && (
-        <button type="button" className="tree-note-btn" onClick={() => setChoice({})} data-testid="activity-clear">
+        <button type="button" className={button.quietButton} onClick={() => setChoice({})} data-testid="activity-clear">
           Clear filters
         </button>
       )}
@@ -128,18 +132,18 @@ export function ActivityFeed({ compact, onNavigate }: { compact?: boolean; onNav
   )
 
   return (
-    <div className={`activity${compact ? ' activity-compact' : ''}`}>
+    <div className={compact ? styles.feedCompact : undefined}>
       {compact ? (
         <Dialog.Root>
-          <Dialog.Trigger className="btn-ghost activity-filter-sheet-btn" data-testid="activity-filters">
+          <Dialog.Trigger className={`${button.ghostButton} ${styles.openFilters}`} data-testid="activity-filters">
             <FilterIcon size={14} /> Filters{active > 0 ? ` · ${active}` : ''}
           </Dialog.Trigger>
           <Dialog.Portal>
-            <Dialog.Overlay className="sheet-scrim" />
-            <Dialog.Content className="sheet activity-filter-sheet" aria-describedby={undefined}>
-              <div className="sheet-head">
-                <Dialog.Title className="activity-sheet-title">Filters</Dialog.Title>
-                <Dialog.Close className="icon-btn" aria-label="Close">
+            <Dialog.Overlay className={dialog.scrim} />
+            <Dialog.Content className={styles.filterSheet} aria-describedby={undefined}>
+              <div className={`${dialog.sheetHead} ${styles.filterSheetHead}`}>
+                <Dialog.Title className={sheetTitle.sheetTitle}>Filters</Dialog.Title>
+                <Dialog.Close className={button.iconButton} aria-label="Close">
                   <CloseIcon size={18} />
                 </Dialog.Close>
               </div>
@@ -150,16 +154,16 @@ export function ActivityFeed({ compact, onNavigate }: { compact?: boolean; onNav
       ) : (
         bar
       )}
-      {q.isPending && <p className="activity-note">Loading…</p>}
-      {q.isError && <p className="activity-note">Activity could not be loaded.</p>}
+      {q.isPending && <p className={styles.feedNote}>Loading…</p>}
+      {q.isError && <p className={styles.feedNote}>Activity could not be loaded.</p>}
       {q.data && entries.length === 0 && (
-        <p className="activity-note" data-testid="activity-empty">
+        <p className={styles.feedNote} data-testid="activity-empty">
           {active ? 'Nothing matches these filters.' : 'Nothing has changed here yet.'}
         </p>
       )}
       {entries.length > 0 && (
         <Tooltip.Provider delayDuration={300}>
-          <ol className="activity-list" aria-label="Activity">
+          <ol className={listScreen.entryList} aria-label="Activity">
             {entries.map((e) => (
               <ActivityRow key={e.id} e={e} orgId={orgId} onNavigate={onNavigate} />
             ))}
@@ -186,8 +190,8 @@ function MoreOnScroll({ q }: { q: ReturnType<typeof useActivity> }) {
   }, [hasNextPage, isFetchingNextPage, fetchNextPage])
   if (!hasNextPage) return null
   return (
-    <div ref={end} className="activity-more">
-      <button type="button" className="tree-note-btn" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+    <div ref={end} className={styles.moreEntries}>
+      <button type="button" className={button.quietButton} disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
         {isFetchingNextPage ? 'Loading…' : 'Show older'}
       </button>
     </div>
@@ -201,33 +205,33 @@ function ItemChip({ e, orgId, onNavigate }: { e: ActivityEntryJSON; orgId: strin
   const body = (
     <>
       <Icon size={13} />
-      {e.itemKey && <span className="activity-key">{e.itemKey}</span>}
-      <span className="activity-item-name">{e.itemName}</span>
+      {e.itemKey && <span className={styles.itemKey}>{e.itemKey}</span>}
+      <span className={styles.itemName}>{e.itemName}</span>
     </>
   )
   if (e.itemLive && e.itemKind === 'page') {
     return (
-      <Link className="activity-chip" to="/o/$orgId/page/$pageId" params={{ orgId, pageId: e.itemId }} onClick={onNavigate} data-testid="activity-open">
+      <Link className={styles.itemChip} to="/o/$orgId/page/$pageId" params={{ orgId, pageId: e.itemId }} onClick={onNavigate} data-testid="activity-open">
         {body}
       </Link>
     )
   }
   if (e.itemLive && e.itemKind === 'project' && e.itemKey) {
     return (
-      <Link className="activity-chip" to="/o/$orgId/p/$projectKey" params={{ orgId, projectKey: e.itemKey }} onClick={onNavigate} data-testid="activity-open">
+      <Link className={styles.itemChip} to="/o/$orgId/p/$projectKey" params={{ orgId, projectKey: e.itemKey }} onClick={onNavigate} data-testid="activity-open">
         {body}
       </Link>
     )
   }
   if (e.itemLive && e.itemKind === 'issue' && e.itemKey) {
     return (
-      <Link className="activity-chip" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: e.itemKey }} onClick={onNavigate} data-testid="activity-open">
+      <Link className={styles.itemChip} to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: e.itemKey }} onClick={onNavigate} data-testid="activity-open">
         {body}
       </Link>
     )
   }
   return (
-    <span className="activity-chip" data-gone={!e.itemLive || undefined} title={e.itemLive ? undefined : 'In the trash'}>
+    <span className={styles.itemChip} data-gone={!e.itemLive || undefined} title={e.itemLive ? undefined : 'In the trash'}>
       {body}
     </span>
   )
@@ -253,7 +257,7 @@ function Revert({ e, orgId, onNavigate }: { e: ActivityEntryJSON; orgId: string;
   if (!e.versionId || (e.itemKind !== 'page' && e.itemKind !== 'issue')) return null
   if (e.versionExpired) {
     return (
-      <span className="activity-revert-off" data-testid="activity-revert-expired">
+      <span className={styles.revertOff} data-testid="activity-revert-expired">
         Revert unavailable: this version is past the retention period
       </span>
     )
@@ -265,17 +269,17 @@ function Revert({ e, orgId, onNavigate }: { e: ActivityEntryJSON; orgId: string;
     <Tooltip.Root open={tip} onOpenChange={onTip}>
       <Tooltip.Trigger asChild onFocus={onFocus}>
         {e.itemKind === 'page' ? (
-          <Link className="icon-btn activity-revert" aria-label="Revert…" to="/o/$orgId/page/$pageId" params={{ orgId, pageId: e.itemId }} search={search} onClick={onNavigate} data-testid="activity-revert">
+          <Link className={`${button.iconButton} ${styles.revertLink}`} aria-label="Revert…" to="/o/$orgId/page/$pageId" params={{ orgId, pageId: e.itemId }} search={search} onClick={onNavigate} data-testid="activity-revert">
             <RevertIcon />
           </Link>
         ) : (
-          <Link className="icon-btn activity-revert" aria-label="Revert…" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: e.itemKey ?? '' }} search={search} onClick={onNavigate} data-testid="activity-revert">
+          <Link className={`${button.iconButton} ${styles.revertLink}`} aria-label="Revert…" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: e.itemKey ?? '' }} search={search} onClick={onNavigate} data-testid="activity-revert">
             <RevertIcon />
           </Link>
         )}
       </Tooltip.Trigger>
       <Tooltip.Portal>
-        <Tooltip.Content className="activity-revert-tip" side="bottom" align="end" sideOffset={6} onEscapeKeyDown={() => (focusing.current = null)} data-testid="activity-revert-tooltip">
+        <Tooltip.Content className={styles.revertTip} side="bottom" align="end" sideOffset={6} onEscapeKeyDown={() => (focusing.current = null)} data-testid="activity-revert-tooltip">
           Revert…
         </Tooltip.Content>
       </Tooltip.Portal>
@@ -291,22 +295,22 @@ function ActivityRow({ e, orgId, onNavigate }: { e: ActivityEntryJSON; orgId: st
   }, [])
   const name = actorName(e)
   return (
-    <li className="activity-row" data-testid="activity-row" data-action={e.action as ActivityAction}>
-      <span className="activity-avatar" aria-hidden="true">
+    <li className={styles.feedRow} data-testid="activity-row" data-action={e.action as ActivityAction}>
+      <span className={styles.actorAvatar} aria-hidden="true">
         {[...name.trim()][0]?.toUpperCase() ?? '?'}
         {e.actorKind === 'agent' && (
-          <span className="activity-spark">
+          <span className={styles.agentSpark}>
             <SparkIcon size={9} />
           </span>
         )}
       </span>
-      <span className="activity-text">
-        <span className="activity-actor">{e.actorLabel}</span> {verb(e)} <ItemChip e={e} orgId={orgId} onNavigate={onNavigate} />
+      <span className={styles.feedText}>
+        <span className={styles.actorName}>{e.actorLabel}</span> {verb(e)} <ItemChip e={e} orgId={orgId} onNavigate={onNavigate} />
       </span>
-      <time className="activity-time" dateTime={e.updatedAt} title={new Date(e.updatedAt).toLocaleString()}>
+      <time className={styles.feedTime} dateTime={e.updatedAt} title={new Date(e.updatedAt).toLocaleString()}>
         {relativeTime(e.updatedAt, now)}
       </time>
-      <span className="activity-actions">
+      <span className={styles.feedActions}>
         <Revert e={e} orgId={orgId} onNavigate={onNavigate} />
       </span>
     </li>

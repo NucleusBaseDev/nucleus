@@ -1,0 +1,62 @@
+/*
+ * Inline reference chips. They stand in the document's text, so a chip's rules
+ * win by specificity over the ones for its elements there (white-space of
+ * proseMirror.css, code of prose.css). data-chip is also how diffMarks.css
+ * reaches the box: its marks lose to a done or missing chip's own look.
+ */
+.chip .chipInner[data-chip] {
+  align-items: center;
+  background: var(--chip);
+  border-radius: var(--rounded-chip-inline);
+  box-shadow: var(--shadow-subtle-chip);
+  color: var(--chip-ink);
+  display: inline-flex;
+  font-size: var(--type-ui-size);
+  font-weight: 600;
+  gap: var(--space-5);
+  line-height: 1.55;
+  padding: 0 var(--space-8) 0 var(--space-6);
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+.chipInner:not([aria-disabled]) {
+  cursor: pointer;
+}
+
+/* Also over a status icon's own color. */
+.chip .chipInner svg {
+  color: var(--accent);
+}
+
+.chip .chipInner .chipKey {
+  background: none;
+  box-shadow: none;
+  color: var(--accent-ink);
+  font-size: var(--type-key-size);
+  padding: 0;
+}
+
+/* A done-category issue (title struck, key not) and a missing or inaccessible target: neutral. */
+.chip[data-done] .chipInner[data-chip],
+.chip[data-missing] .chipInner[data-chip] {
+  background: var(--kbd);
+  box-shadow: 0 0 0 1px var(--hairline) inset;
+  color: var(--muted);
+}
+
+.chip[data-done] .chipInner .chipKey {
+  color: var(--muted);
+}
+
+.chip[data-done] .chipTitle {
+  text-decoration: line-through 1.5px var(--faint);
+}
+
+.chip[data-missing] .chipInner[data-chip] {
+  font-style: italic;
+}
+
+.chip[data-missing] .chipInner svg {
+  color: var(--faint);
+}

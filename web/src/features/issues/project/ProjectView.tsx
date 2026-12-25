@@ -22,6 +22,11 @@ import { useRefusedChanges } from './useRefusedChanges'
 import { useReturnToRow } from './useReturnToRow'
 import { useRowSteps } from './useRowSteps'
 import { useViewAddress } from './useViewAddress'
+import displayTitle from '../../../ui/displayTitle.module.css'
+import button from '../../../ui/button.module.css'
+import emptyState from '../../../ui/emptyState.module.css'
+import styles from './ProjectView.module.css'
+import screenState from '../../../ui/screenState.module.css'
 
 /** One project's issues: its head, the view's controls, quick-add, and the list or board. Mounted anew for each user and project. */
 export function ProjectView({ userId, project, search }: { userId: string; project: ProjectRow; search: ViewSearch }) {
@@ -60,7 +65,7 @@ export function ProjectView({ userId, project, search }: { userId: string; proje
   if (query.isError && !query.data) {
     const gone = query.error instanceof ApiError && query.error.code === 'not_found'
     return (
-      <div className="kb-state" data-testid="route">
+      <div className={screenState.screenState} data-testid="route">
         {gone ? 'Not found or no access.' : 'This project could not be loaded.'}
       </div>
     )
@@ -72,14 +77,14 @@ export function ProjectView({ userId, project, search }: { userId: string; proje
   const { folded, setFolded } = folds
   const allFolded = !!model?.groups.length && model.groups.every(folded)
   return (
-    <section className="project" data-testid="project" data-mode={mode} aria-labelledby="project-title">
-      <header className="project-head">
-        <div className="project-heading-label">
-          <p className="project-eyebrow">
+    <section className={styles.project} data-testid="project" data-mode={mode} aria-labelledby="project-title">
+      <header className={styles.projectHead}>
+        <div className={styles.headingLabel}>
+          <p className={styles.eyebrow} data-testid="project-eyebrow">
             <ProjectTile projectId={p.id} size={18} />
             <code>{p.keyPrefix}</code> · {issues.openCount(orgId, p.id)} {issues.listIncomplete(orgId, p.id) ? 'loaded open' : 'open'}
           </p>
-          <h1 className="project-title" id="project-title" ref={heading} tabIndex={-1}>
+          <h1 className={`${displayTitle.title} ${styles.title}`} id="project-title" ref={heading} tabIndex={-1}>
             {p.name}
           </h1>
         </div>
@@ -95,9 +100,9 @@ export function ProjectView({ userId, project, search }: { userId: string; proje
       />
       {canEdit && <QuickAdd ref={quickAdd} project={p} />}
       {empty && (
-        <div className="filtered-empty" role="status" data-testid="filtered-empty">
-          <p className="empty-state-title">No issues match these filters.</p>
-          <button type="button" className="btn-ghost btn-small" onClick={() => setView(clearFilters(view))}>
+        <div className={styles.filteredEmpty} role="status" data-testid="filtered-empty">
+          <p className={emptyState.emptyTitle}>No issues match these filters.</p>
+          <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => setView(clearFilters(view))}>
             Clear filters
           </button>
         </div>

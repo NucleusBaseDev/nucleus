@@ -46,7 +46,7 @@ async function drag(page: Page, from: Locator, to: string) {
   await page.mouse.move(a.x + a.width / 2 + 24, a.y + 14, { steps: 4 })
   // A column past the board's edge: hold the card at the edge until the board scrolls it in.
   const width = page.viewportSize()!.width
-  const board = (await page.locator('.board-columns').boundingBox())!
+  const board = (await page.getByTestId('board-columns').boundingBox())!
   const right = Math.min(board.x + board.width, width)
   let b = (await target.boundingBox())!
   for (let i = 0; !isPhone(page) && i < 60 && b.x + b.width > right + 1; i++) {
@@ -56,9 +56,9 @@ async function drag(page: Page, from: Locator, to: string) {
   await page.mouse.move(b.x + b.width / 2, b.y + Math.min(b.height / 2, 40), { steps: 12 })
   b = (await target.boundingBox())!
   await page.mouse.move(b.x + b.width / 2, b.y + Math.min(b.height / 2, 40))
-  await expect(page.locator('.board-card-ghost')).toHaveCount(1)
+  await expect(page.locator('[data-ghost]')).toHaveCount(1)
   await page.mouse.up()
-  await expect(page.locator('.board-card-ghost')).toHaveCount(0)
+  await expect(page.locator('[data-ghost]')).toHaveCount(0)
 }
 
 /** On a phone, the column shown is chosen by its tab. */
@@ -77,7 +77,7 @@ test('drag and move cards between columns; they stay after reload', { tag: '@key
   const api = async (key: string) => (await (await page.request.get(`${base}/api/v1/o/${orgId}/issue/${key}`)).json()).issue
 
   await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
-  const toolbar = page.locator('.filter-bar').first()
+  const toolbar = page.getByRole('group', { name: 'View', exact: true }).first()
   await expect(toolbar).toBeVisible()
   const listBox = await toolbar.boundingBox()
   await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
@@ -87,19 +87,20 @@ test('drag and move cards between columns; they stay after reload', { tag: '@key
   expect(boardBox!.width).toBe(listBox!.width)
   expect(boardBox!.x).toBe(listBox!.x)
   expect(boardBox!.height).toBe(listBox!.height)
-  const contentBox = await page.locator('.content-box').boundingBox()
+  const contentBox = await page.locator('#content').boundingBox()
   await page.getByTestId('view-switch').getByRole('radio', { name: 'List' }).click()
   await expect(page.getByTestId('issue-list')).toBeVisible()
-  const listContent = await page.locator('.content-box').boundingBox()
+  const listContent = await page.locator('#content').boundingBox()
   expect(listContent!.width).toBe(contentBox!.width)
   expect(listContent!.height).toBe(contentBox!.height)
   await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
   await expect(page.getByTestId('board')).toBeVisible()
   // FEN-169: an empty column is one faint line, no tile or dashed box.
-  await expect(column(page, 'Review').locator('.board-empty-tile')).toHaveCount(0)
+  await expect(column(page, 'Review').getByTestId('board-empty').locator('*')).toHaveCount(0)
+  await expect(column(page, 'Review').getByTestId('board-empty')).toHaveCSS('border-style', 'none')
   // Every status is a column, in list order, with counts; an empty one stays.
-  await expect(page.getByTestId('board-column').locator('.board-column-name')).toHaveText(['Backlog', 'Todo', 'In progress', 'Review', 'Done'])
-  await expect(column(page, 'Todo').locator('.board-column-count')).toHaveText('2')
+  await expect(page.getByTestId('board-column').getByTestId('column-name')).toHaveText(['Backlog', 'Todo', 'In progress', 'Review', 'Done'])
+  await expect(column(page, 'Todo').getByTestId('column-count')).toHaveText('2')
   await expect(column(page, 'Review').getByTestId('board-empty')).toContainText('Nothing waiting on review')
   await expect(page.getByTestId('board-card')).toHaveCount(2)
 
@@ -108,14 +109,14 @@ test('drag and move cards between columns; they stay after reload', { tag: '@key
   await expect.poll(async () => (await api(paint.key)).statusId).toBe(project.statuses.find((s) => s.name === 'Done')!.id)
   await show(page, 'Done')
   await expect(column(page, 'Done').getByTestId('board-card')).toHaveText(/Paint the shed/)
-  await expect(column(page, 'Todo').locator('.board-column-count')).toHaveText('1')
+  await expect(column(page, 'Todo').getByTestId('column-count')).toHaveText('1')
 
   // The "⋯" menu (Shift+F10 on the focused card) → Move to… In progress.
   await page.reload()
   await expect(page.getByTestId('board')).toBeVisible()
   await show(page, 'Done')
   await expect(column(page, 'Done').getByTestId('board-card')).toHaveText(/Paint the shed/)
-  await card(page, 'Paint the shed').locator('.board-card-main').focus()
+  await card(page, 'Paint the shed').locator('[data-issue-opener]').focus()
   await page.keyboard.press('Shift+F10')
   const menu = page.getByTestId('card-menu')
   await expect(menu).toBeVisible()
@@ -142,7 +143,7 @@ test('fold columns in place and collapse list groups independently', async ({ pa
   await expect(list.getByTestId('issue-row')).toHaveCount(1)
   await page.getByRole('button', { name: 'Collapse all' }).click()
   await page.getByRole('button', { name: 'Expand all' }).click()
-  await expect(list.locator('.group-head button[aria-expanded=true]')).toHaveCount(5)
+  await expect(list.getByTestId('group-head').locator('button[aria-expanded=true]')).toHaveCount(5)
 
   await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
   await show(page, 'Review')
@@ -181,7 +182,7 @@ test('grouped by label: a move replaces the label; a refusal snaps back with its
 
   await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}?group=label`)
   await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
-  await expect(page.getByTestId('board-column').locator('.board-column-name')).toHaveText(['Bug', 'Docs', 'UI', 'No label'])
+  await expect(page.getByTestId('board-column').getByTestId('column-name')).toHaveText(['Bug', 'Docs', 'UI', 'No label'])
   // An issue with two labels is in both columns.
   await expect(column(page, 'Bug').getByTestId('board-card')).toHaveCount(1)
   await show(page, 'UI')
@@ -197,7 +198,7 @@ test('grouped by label: a move replaces the label; a refusal snaps back with its
   // The live board can update while the server refuses the now-invalid move.
   await show(page, 'Docs')
   const docsCard = column(page, 'Docs').getByTestId('board-card')
-  await docsCard.locator('.board-card-main').focus()
+  await docsCard.locator('[data-issue-opener]').focus()
   await page.keyboard.press('Shift+F10')
   await page.route('**/api/v1/cmd/issues.ChangeLabels', async (route) => {
     await cmd(page.request, 'issues.DeleteLabel', { orgId, projectId: project.id, labelId: labels.Bug }, base)
@@ -221,7 +222,7 @@ test('Back from a card returns to the same filtered board, focus on the card', a
   await page.getByTestId('filter-text').fill('paint')
   await expect(page.getByTestId('board-card')).toHaveCount(2)
   await expect(page).toHaveURL(/q=paint/)
-  await card(page, 'Paint the fence').locator('.board-card-main').click()
+  await card(page, 'Paint the fence').locator('[data-issue-opener]').click()
   await expect(page.getByTestId('issue-title')).toBeFocused()
   // J/K step through the filtered order: two issues.
   await expect(page.getByTestId('issue-position')).toContainText('/ 2')
@@ -230,7 +231,7 @@ test('Back from a card returns to the same filtered board, focus on the card', a
   await expect(page).toHaveURL(/q=paint/)
   await expect(page.getByTestId('filter-text')).toHaveValue('paint')
   await expect(page.getByTestId('board-card')).toHaveCount(2)
-  await expect(card(page, 'Paint the fence').locator('.board-card-main')).toBeFocused()
+  await expect(card(page, 'Paint the fence').locator('[data-issue-opener]')).toBeFocused()
 })
 
 /** Real touches on the phone (Chromium's touch emulation): start, moves, end. */
@@ -287,13 +288,13 @@ test('phone: a held card lifts, opens its menu when let go, and drags to a tab',
     await t.start(from.x, from.y)
     await expect(shed).toHaveAttribute('data-lifted', '')
     await t.move(from, edge, 10)
-    await expect(page.locator('.board-card-ghost')).toHaveCount(1)
+    await expect(page.locator('[data-ghost]')).toHaveCount(1)
     await expect(target).toBeInViewport({ ratio: 0.9 })
     const tab = await centre(target)
     await t.move(edge, tab, 4)
     await expect(target).toHaveAttribute('data-over', '')
     await t.end()
-    await expect(page.locator('.board-card-ghost')).toHaveCount(0)
+    await expect(page.locator('[data-ghost]')).toHaveCount(0)
     await expect.poll(async () => (await api()).statusId).toBe(project.statuses.find((s) => s.name === name)!.id)
   }
   await dragToHiddenTab('Done', 'right')
@@ -321,8 +322,8 @@ test('phone: a quick sideways swipe on a card moves one column and leaves the ca
   await t.move(at, { x: 8, y: at.y }, 6)
   await t.end()
   await expect(page.getByTestId('board-tab').filter({ hasText: 'In progress' })).toHaveAttribute('aria-selected', 'true')
-  await expect(page.locator('.board-card-ghost')).toHaveCount(0)
-  await expect(page.locator('.board-card[data-lifted]')).toHaveCount(0)
+  await expect(page.locator('[data-ghost]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="board-card"][data-lifted]')).toHaveCount(0)
   const issue = (await (await page.request.get(`${base}/api/v1/o/${orgId}/issue/${paint.key}`)).json()).issue
   expect(issue.statusId).toBe(project.statuses.find((s) => s.name === 'Todo')!.id)
 })
@@ -389,7 +390,7 @@ const openManual = async (page: Page, base: string, orgId: string, project: Proj
   await show(page, 'Todo')
 }
 
-const titles = (page: Page, name: string) => column(page, name).locator('.board-card-title')
+const titles = (page: Page, name: string) => column(page, name).getByTestId('card-title')
 
 /** The project's order by hand as the server has it. */
 const storedOrder = async (page: Page, base: string, orgId: string, project: Project): Promise<string[]> => {
@@ -403,12 +404,12 @@ async function dragNextTo(page: Page, from: Locator, to: Locator, edge: 'above' 
   await page.mouse.move(start.x, start.y)
   await page.mouse.down()
   await page.mouse.move(start.x + 10, start.y + 10, { steps: 3 })
-  await expect(page.locator('.board-card-ghost')).toHaveCount(1)
+  await expect(page.locator('[data-ghost]')).toHaveCount(1)
   const b = (await to.boundingBox())!
   await page.mouse.move(b.x + b.width / 2, edge === 'above' ? b.y + 4 : b.y + b.height - 4, { steps: 8 })
-  await expect(page.locator('.board-drop-line')).toHaveCount(1)
+  await expect(page.getByTestId('board-drop-line')).toHaveCount(1)
   await page.mouse.up()
-  await expect(page.locator('.board-card-ghost')).toHaveCount(0)
+  await expect(page.locator('[data-ghost]')).toHaveCount(0)
 }
 
 test('sorted by Manual: a card dragged within its column stays there after reload', async ({ page, freshRoot }) => {
@@ -440,7 +441,7 @@ test('Move up and Move down work from the keyboard, and only sorted by Manual', 
   const { orgId, project, create } = await setUp(page, base)
   for (const title of ['Cedar', 'Birch', 'Alder']) await create(title)
   await openManual(page, base, orgId, project)
-  const main = card(page, 'Birch').locator('.board-card-main')
+  const main = card(page, 'Birch').locator('[data-issue-opener]')
   const menu = page.getByTestId('card-menu')
   const choose = async (name: string) => {
     await main.focus()
@@ -527,7 +528,7 @@ test('phone: a held card drags within its column', async ({ page, freshRoot }) =
   await t.start(from.x, from.y)
   await expect(alder).toHaveAttribute('data-lifted', '')
   await t.move(from, { x: from.x, y: b.y + b.height - 4 }, 8)
-  await expect(page.locator('.board-drop-line')).toHaveCount(1)
+  await expect(page.getByTestId('board-drop-line')).toHaveCount(1)
   await t.end()
   await expect(titles(page, 'Todo')).toHaveText(['Birch', 'Alder'])
   await expect(page.getByTestId('card-menu')).toHaveCount(0)

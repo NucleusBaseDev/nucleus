@@ -4,11 +4,12 @@ import { ActionMenu } from './ActionMenu'
 import { deleteBlock, moveBlock } from './blocks'
 import { useEditable } from './editable'
 import { GripIcon } from './icons'
+import styles from './BlockHandle.module.css'
 
 /**
  * The grip on a table, image, code block, attachment or video embed (UX
  * P3; text blocks never get one). It shows on hover and while the caret or
- * focus is inside the block (editor.css), is focusable, drags the block,
+ * focus is inside the block (BlockHandle.module.css), is focusable, drags the block,
  * and opens Move up / Move down / Delete. Read-only text has none.
  */
 export function BlockHandle({ editor, getPos, name }: { editor: Editor; getPos: () => number | undefined; name: string }) {
@@ -40,8 +41,9 @@ export function BlockHandle({ editor, getPos, name }: { editor: Editor; getPos: 
   return (
     <ActionMenu
       label={`${name} actions`}
-      className="block-handle"
-      triggerProps={{ className: 'block-handle-grip', draggable: true, 'data-drag-handle': '', title: undefined }}
+      className={styles.handle}
+      testId="block-handle"
+      triggerProps={{ className: styles.grip, draggable: true, 'data-drag-handle': '', title: undefined }}
       actions={() => [
         { label: 'Move up', onSelect: move(-1), disabled: !can(-1) },
         { label: 'Move down', onSelect: move(1), disabled: !can(1) },

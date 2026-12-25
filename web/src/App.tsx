@@ -10,6 +10,9 @@ import { createQueryClient, forgetSession, useSession } from './data/queries'
 import { createAppRouter } from './router'
 import { safeDestination } from './features/auth/destination'
 import { Announcer } from './ui/Announcer'
+import notice from './ui/notice.module.css'
+import button from './ui/button.module.css'
+import styles from './App.module.css'
 
 export function App({ history, queryClient }: { history?: RouterHistory; queryClient?: QueryClient }) {
   const [qc] = useState(() => queryClient ?? createQueryClient())
@@ -106,9 +109,9 @@ function PendingUpgrade({ writing }: { writing: boolean }) {
     }
   }
   return (
-    <div className="notice build-notice" role="status">
+    <div className={`${notice.notice} ${styles.buildNotice}`} data-testid="build-notice" role="status">
       <span>Nucleus has an update. Save your drafts before reloading.</span>
-      <button className="btn-small-primary" type="button" disabled={writing || ready?.version !== version} onClick={reload}>Reload</button>
+      <button className={button.smallPrimary} type="button" disabled={writing || ready?.version !== version} onClick={reload}>Reload</button>
     </div>
   )
 }

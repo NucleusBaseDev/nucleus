@@ -1,0 +1,54 @@
+/* What a card says. The card's category is on its list item. */
+.cardTop {
+  align-items: center;
+  display: flex;
+  gap: var(--space-6);
+  min-height: 18px;
+  padding-right: var(--space-22);
+  white-space: nowrap;
+}
+
+/* Two classes, to win over the key's own look (ui/IssueKey.module.css). */
+.cardTop .key {
+  font-size: var(--type-size-10-5);
+  min-width: 0;
+}
+
+.parent {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-size-10-5);
+}
+
+.priority {
+  display: inline-flex;
+  margin-left: auto;
+}
+
+.cardTitle {
+  color: var(--ink);
+  font-size: var(--type-card-title-size);
+  font-weight: var(--type-card-title-weight);
+  line-height: var(--type-card-title-line);
+  overflow-wrap: anywhere;
+}
+
+[data-category='done'] .cardTitle {
+  color: var(--muted);
+}
+
+.labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1);
+}
+
+.cardFoot {
+  align-items: center;
+  display: flex;
+  gap: var(--space-6);
+}
+
+.due {
+  margin-left: auto;
+}

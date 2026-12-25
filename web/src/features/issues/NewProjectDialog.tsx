@@ -8,6 +8,10 @@ import { announce } from '../../ui/announce'
 import { CloseIcon } from '../../ui/icons'
 import { useKbContext } from '../../data/kbContext'
 import { ProjectTile } from '../../ui/ProjectTile'
+import button from '../../ui/button.module.css'
+import dialog from '../../ui/dialog.module.css'
+import field from '../../ui/field.module.css'
+import styles from './NewProjectDialog.module.css'
 
 /**
  * New project (EXPERIENCE Project dropdown, FR-15): a name and a key
@@ -75,23 +79,23 @@ export function NewProjectDialog({ projectId, onClose }: { projectId: string; on
   return (
     <Dialog.Root open onOpenChange={(o) => !o && close()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="sheet-scrim" />
-        <Dialog.Content className="dialog new-project" aria-describedby={`${prefixId}-help`} data-testid="new-project-dialog">
-          <div className="dialog-head">
-            <Dialog.Title className="dialog-title new-project-title">
+        <Dialog.Overlay className={dialog.scrim} />
+        <Dialog.Content className={dialog.dialogBox} aria-describedby={`${prefixId}-help`} data-testid="new-project-dialog">
+          <div className={dialog.dialogHead}>
+            <Dialog.Title className={`${dialog.dialogTitle} ${styles.title}`}>
               <ProjectTile projectId={projectId} size={20} /> New project
             </Dialog.Title>
-            <Dialog.Close className="icon-btn" aria-label="Close">
+            <Dialog.Close className={button.iconButton} aria-label="Close">
               <CloseIcon size={16} />
             </Dialog.Close>
           </div>
-          <form className="new-project-form" onSubmit={(e) => void submit(e)} noValidate>
-            <label className="field-label" htmlFor={nameId}>
+          <form className={styles.form} onSubmit={(e) => void submit(e)} noValidate>
+            <label className={field.fieldLabel} htmlFor={nameId}>
               Name
             </label>
             <input
               id={nameId}
-              className="field-input"
+              className={field.fieldInput}
               value={name}
               autoFocus
               readOnly={busy}
@@ -106,16 +110,16 @@ export function NewProjectDialog({ projectId, onClose }: { projectId: string; on
               data-testid="project-name"
             />
             {nameError && (
-              <p className="field-error" id={`${nameId}-error`}>
+              <p className={field.fieldError} id={`${nameId}-error`}>
                 {nameError}
               </p>
             )}
-            <label className="field-label" htmlFor={prefixId}>
+            <label className={field.fieldLabel} htmlFor={prefixId}>
               Key prefix
             </label>
             <input
               id={prefixId}
-              className="field-input field-mono"
+              className={`${field.fieldInput} ${field.monoField}`}
               value={shownPrefix}
               maxLength={10}
               readOnly={busy}
@@ -130,24 +134,24 @@ export function NewProjectDialog({ projectId, onClose }: { projectId: string; on
               }}
               data-testid="project-prefix"
             />
-            <p className="field-help" id={`${prefixId}-help`}>
+            <p className={field.fieldHelp} id={`${prefixId}-help`}>
               Issues get keys like {shownPrefix || 'KEY'}-1. The prefix can’t change later.
             </p>
             {prefixError && (
-              <p className="field-error" id={`${prefixId}-error`} data-testid="prefix-error">
+              <p className={field.fieldError} id={`${prefixId}-error`} data-testid="prefix-error">
                 {prefixError}
               </p>
             )}
             {offline && (
-              <p className="field-help" role="status" data-testid="project-offline">
+              <p className={field.fieldHelp} role="status" data-testid="project-offline">
                 Offline — will retry. The project is kept and is created when the connection is back.
               </p>
             )}
-            <div className="dialog-actions">
-              <Dialog.Close className="btn-ghost" type="button">
+            <div className={dialog.dialogActions}>
+              <Dialog.Close className={button.ghostButton} type="button">
                 Cancel
               </Dialog.Close>
-              <button type="submit" className="btn-primary" aria-disabled={(busy && !offline) || undefined} data-testid="create-project">
+              <button type="submit" className={button.primaryButton} aria-disabled={(busy && !offline) || undefined} data-testid="create-project">
                 {offline ? 'Try again' : busy ? 'Creating…' : 'Create project'}
               </button>
             </div>

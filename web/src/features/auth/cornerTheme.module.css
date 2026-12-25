@@ -1,0 +1,14 @@
+/* The theme switch in the corner of the sign-in and setup screens. */
+.cornerTheme {
+  position: absolute;
+  right: 26px;
+  top: 24px;
+  z-index: 1;
+}
+
+@media (width < 600px) {
+  .cornerTheme {
+    right: var(--spacing-phone-margin);
+    top: 14px;
+  }
+}

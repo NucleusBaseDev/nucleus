@@ -1,0 +1,84 @@
+/*
+ * A section of an issue or a page's panel: sub-issues, links, linked pages,
+ * activity, backlinks. The features draw it themselves; the look is here once.
+ */
+.itemSection {
+  margin-top: var(--spacing-6);
+  position: relative;
+}
+
+.sectionHead {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-3);
+  margin-bottom: var(--space-12);
+}
+
+.sectionLabel {
+  color: var(--label-ink);
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.sectionLabel code {
+  background: none;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: 0;
+  margin-left: var(--spacing-1);
+}
+
+/* The section's own button, at the end of its head (a ghost button). */
+.sectionAdd {
+  margin-left: auto;
+}
+
+/* Where a link picker opens, over what is below. */
+.pickerPlace {
+  margin-bottom: var(--space-12);
+  position: relative;
+}
+
+.pickerPanel {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+
+/* What a section says instead of a list: nothing there, loading, or why not. */
+.sectionNote {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  margin: 0 var(--space-2);
+}
+
+.removeButton {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--rounded-full);
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  height: 28px;
+  justify-content: center;
+  margin-right: var(--space-2);
+  width: 28px;
+}
+
+.removeButton:hover {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+@media (width < 600px) {
+  .removeButton {
+    height: 44px;
+    width: 44px;
+  }
+}

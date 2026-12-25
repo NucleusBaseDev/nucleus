@@ -1,0 +1,79 @@
+/* The assignee, labels and due date (DESIGN Issue atoms). */
+.avatar {
+  align-items: center;
+  background: var(--avatar-color, var(--muted));
+  border-radius: var(--rounded-full);
+  color: var(--on-accent);
+  display: inline-flex;
+  flex: none;
+  font-size: var(--type-size-10-5);
+  font-weight: 700;
+  height: 20px;
+  justify-content: center;
+  width: 20px;
+}
+
+/* The viewer's own avatar takes the tile gradient; others a palette colour (DESIGN Issue atoms → Avatar). */
+.avatar[data-color='self'] { background: linear-gradient(135deg, var(--tile-start), var(--tile-end)); }
+.avatar[data-color='jade'] { --avatar-color: var(--palette-jade); }
+.avatar[data-color='amber'] { --avatar-color: var(--palette-amber); }
+.avatar[data-color='violet'] { --avatar-color: var(--palette-violet); }
+.avatar[data-color='sky'] { --avatar-color: var(--palette-sky); }
+.avatar[data-color='rose'] { --avatar-color: var(--palette-rose); }
+.avatar[data-color='moss'] { --avatar-color: var(--palette-moss); }
+
+/* Unassigned: a dashed empty circle. */
+.avatar[data-empty] {
+  background: none;
+  border: 1.5px dashed var(--hairline-strong);
+  box-sizing: border-box;
+}
+
+.label {
+  align-items: center;
+  border-radius: var(--rounded-full);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  color: var(--ink-2);
+  display: inline-flex;
+  font-size: var(--type-size-11-5);
+  font-weight: 550;
+  gap: var(--space-5);
+  line-height: 20px;
+  max-width: 160px;
+  overflow: hidden;
+  padding: 0 var(--space-8) 0 var(--space-6);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.label .dot {
+  height: 6px;
+  width: 6px;
+}
+
+/* Due date (DESIGN Issue atoms): mono 11.5px muted with a calendar glyph. */
+.due {
+  align-items: center;
+  color: var(--muted);
+  display: inline-flex;
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  gap: var(--spacing-1);
+  white-space: nowrap;
+}
+
+.due svg {
+  flex: none;
+}
+
+/* Overdue: a quiet signal (DESIGN Overdue): the date in danger, 600; never on done items. */
+.due[data-overdue] {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+@media (forced-colors: active) {
+  .due[data-overdue] {
+    color: CanvasText;
+  }
+}

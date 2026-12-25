@@ -1,0 +1,27 @@
+.section {
+  margin-top: var(--spacing-6);
+}
+
+.progress {
+  background: var(--hairline);
+  border-radius: var(--rounded-full);
+  display: inline-block;
+  height: 5px;
+  overflow: hidden;
+  width: 64px;
+}
+
+.progress i {
+  background: var(--accent);
+  display: block;
+  height: 100%;
+}
+
+.add {
+  margin: var(--space-8) 0 0;
+}
+
+/* Two classes, to win over the note's own margin in any order of the sheets. */
+.section .error {
+  margin: var(--space-8) 0 0;
+}

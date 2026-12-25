@@ -4,7 +4,7 @@ import type { Row } from './visibleRows'
 /** The folder a drop goes into, and where in the tree its line is drawn. */
 export type Drop = { folderId: string; top: number; left: number }
 
-// kb.css: a root row's chevron sits on the Knowledge header's chevron
+// TreeRow.module.css: a root row's chevron sits on the Knowledge header's chevron
 // (TREE_BASE from the tree's edge), and each level indents one step.
 const INDENT = 16
 const TREE_BASE = 10

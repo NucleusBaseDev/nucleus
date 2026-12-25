@@ -4,6 +4,8 @@ import { signedIn, withRouter } from '../../.storybook/decorators'
 import { AccountSheet } from './AccountAppearance'
 import { AppFrame } from './AppFrame'
 import { ContextLogo } from './ContextLogo'
+import navItem from './navItem.module.css'
+import button from './button.module.css'
 
 const PANEL = 'nucleus.panel.navigation'
 
@@ -18,13 +20,13 @@ const meta = {
   args: {
     rail: (
       <div>
-        <a className="nav-item" href="#destination">A destination</a>
+        <a className={navItem.navItem} data-focus-ring="inset" href="#destination">A destination</a>
       </div>
     ),
     header: <ContextLogo name="Workshop" />,
     account: <AccountSheet />,
     navigation: ({ openDrawer }) => (
-      <button type="button" className="btn-ghost" onClick={(e) => openDrawer(e.currentTarget)}>
+      <button type="button" className={button.ghostButton} onClick={(e) => openDrawer(e.currentTarget)}>
         The app’s tab bar
       </button>
     ),

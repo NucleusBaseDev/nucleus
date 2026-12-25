@@ -11,7 +11,13 @@ import { requestHeadingFocus } from '../../ui/focus'
 import { IssueIcon, PageIcon, SearchIcon, SparkIcon } from '../../ui/icons'
 import { commandKey, matchCommands, matchTitles, TITLE_LIMIT, type ItemRow } from './match'
 import { setSurface, useSurface } from './state'
-import './palette.css'
+import keyCap from './keyCap.module.css'
+import button from '../../ui/button.module.css'
+import dialog from '../../ui/dialog.module.css'
+import field from '../../ui/field.module.css'
+import srOnly from '../../ui/srOnly.module.css'
+import styles from './Palette.module.css'
+import { Kbd } from '../../ui/Kbd'
 
 /** How long typing must pause before full-text search is asked (as the Search screen). */
 const SETTLE_MS = 120
@@ -47,7 +53,7 @@ export function Palette({ orgId = '', workspaceId }: { orgId?: string; workspace
   return (
     <Dialog.Root open={open} onOpenChange={(o) => setSurface(o ? 'palette' : null)}>
       <Dialog.Portal>
-        <Dialog.Overlay className="sheet-scrim palette-scrim" />
+        <Dialog.Overlay className={dialog.scrim} />
         {open && <PaletteBody orgId={orgId} workspaceId={workspaceId} />}
       </Dialog.Portal>
     </Dialog.Root>
@@ -151,7 +157,8 @@ function PaletteBody({ orgId, workspaceId }: { orgId: string; workspaceId?: stri
   const noItems = !commandsOnly && !!query && textDone && items.length === 0
   return (
     <Dialog.Content
-      className="palette"
+      className={styles.paletteBox}
+      data-palette=""
       aria-describedby={undefined}
       data-testid="palette"
       // There is no trigger to return to: focus goes back where the palette was opened, then a chosen row runs.
@@ -163,11 +170,11 @@ function PaletteBody({ orgId, workspaceId }: { orgId: string; workspaceId?: stri
         else invoker.current?.focus()
       }}
     >
-      <Dialog.Title className="sr-only">Command palette</Dialog.Title>
-      <div className="palette-field">
+      <Dialog.Title className={srOnly.srOnly}>Command palette</Dialog.Title>
+      <div className={styles.paletteField}>
         <SearchIcon size={16} />
         <input
-          className="field-input palette-input"
+          className={`${field.fieldInput} ${styles.paletteInput}`}
           role="combobox"
           aria-label={label}
           aria-expanded="true"
@@ -187,11 +194,11 @@ function PaletteBody({ orgId, workspaceId }: { orgId: string; workspaceId?: stri
           data-testid="palette-input"
         />
         {/* Touch has no Esc: the full-screen sheet closes here. */}
-        <Dialog.Close className="btn-ghost palette-cancel">Cancel</Dialog.Close>
+        <Dialog.Close className={`${button.ghostButton} ${styles.cancelButton}`}>Cancel</Dialog.Close>
       </div>
-      <div className="palette-list" id={listId} role="listbox" aria-label="Results and commands" ref={list}>
+      <div className={styles.paletteList} id={listId} role="listbox" aria-label="Results and commands" ref={list}>
         {noItems && (
-          <p className="palette-empty" data-testid="palette-empty">
+          <p className={styles.noMatches} data-testid="palette-empty">
             No matches.
           </p>
         )}
@@ -199,7 +206,7 @@ function PaletteBody({ orgId, workspaceId }: { orgId: string; workspaceId?: stri
           <PaletteRow key={rowKey(row)} row={row} singleKeys={singleKeys} id={optionId(i)} selected={i === at} header={i === firstCommand && commands.length > 0} onHover={() => setActive(i)} onChoose={() => choose(row)} />
         ))}
       </div>
-      <p className="palette-foot" aria-hidden="true">
+      <p className={styles.paletteFoot} aria-hidden="true">
         ↑↓ choose · ↵ open · esc close · &gt; commands
       </p>
     </Dialog.Content>
@@ -213,7 +220,7 @@ function PaletteRow({ row, singleKeys, id, selected, header, onHover, onChoose }
   return (
     <>
       {header && (
-        <div className="palette-group" aria-hidden="true">
+        <div className={styles.commandsTitle} aria-hidden="true">
           Commands
         </div>
       )}
@@ -221,32 +228,32 @@ function PaletteRow({ row, singleKeys, id, selected, header, onHover, onChoose }
         id={id}
         role="option"
         aria-selected={selected}
-        className="palette-row"
+        className={styles.paletteRow}
         onMouseMove={selected ? undefined : onHover}
         onMouseDown={(e) => e.preventDefault()}
         onClick={onChoose}
         data-testid={row.type === 'item' ? `palette-item-${row.item.kind}` : row.type === 'search' ? 'palette-search' : 'palette-command'}
       >
-        <span className="palette-icon" aria-hidden="true">
+        <span className={styles.rowIcon} aria-hidden="true">
           {row.type === 'item' ? row.item.kind === 'issue' ? <IssueIcon size={16} /> : <PageIcon size={16} /> : row.type === 'search' ? <SearchIcon size={16} /> : <SparkIcon size={16} />}
         </span>
         {row.type === 'item' ? (
           <>
-            {row.item.key && <span className="palette-key">{row.item.key}</span>}
-            <span className="palette-title">{row.item.title}</span>
-            {row.item.where && <span className="palette-where">{row.item.where}</span>}
+            {row.item.key && <span className={styles.rowKey}>{row.item.key}</span>}
+            <span className={styles.rowTitle}>{row.item.title}</span>
+            {row.item.where && <span className={styles.rowPlace}>{row.item.where}</span>}
           </>
         ) : row.type === 'search' ? (
-          <span className="palette-title">
-            Search for “<span className="palette-q">{row.q}</span>”
+          <span className={styles.rowTitle}>
+            Search for “<span className={styles.searchedText}>{row.q}</span>”
           </span>
         ) : (
           <>
-            <span className="palette-title">{row.command.title}</span>
+            <span className={styles.rowTitle}>{row.command.title}</span>
             {key && (singleKeys || !isCharacterKey(key)) && (
-              <span className="palette-keys" aria-hidden="true">
+              <span className={styles.commandKeys} aria-hidden="true">
                 {keyCaps(key).map((k) => (
-                  <kbd key={k}>{k}</kbd>
+                  <Kbd key={k} className={keyCap.keyCap}>{k}</Kbd>
                 ))}
               </span>
             )}

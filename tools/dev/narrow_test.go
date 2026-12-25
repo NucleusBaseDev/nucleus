@@ -183,7 +183,7 @@ func TestChangeSpecs(t *testing.T) {
 		whole string
 	}{
 		{name: "a feature with no importer", paths: []string{"web/src/features/audit/AuditScreen.tsx"}, specs: []string{"audit"}, not: []string{"kb", "issues"}},
-		{name: "a feature and its importer", paths: []string{"web/src/features/today/today.css"}, specs: []string{"today", "kb"}, not: []string{"board", "editor"}},
+		{name: "a feature and its importer", paths: []string{"web/src/features/today/TodayScreen.module.css"}, specs: []string{"today", "kb"}, not: []string{"board", "editor"}},
 		{name: "one spec", paths: []string{"web/e2e/board.spec.ts"}, specs: []string{"board"}, not: []string{"issues"}},
 		{name: "a union, with docs and the dev tool", paths: []string{"README.md", "tools/dev/ci.go", "web/src/features/audit/a.tsx", "web/e2e/board.spec.ts"}, specs: []string{"audit", "board"}, not: []string{"kb"}},
 		{name: "a Go package", paths: []string{"internal/links/typed.go"}, specs: []string{"links", "subissues-links"}, not: []string{"kb"}},

@@ -109,35 +109,35 @@ test.describe('design foundation', () => {
     await page.goto('/')
     const lockup = page.getByRole('img', { name: 'Nucleus' }).first()
     await expect(lockup).toBeVisible()
-    await expect(lockup.locator('path.logo-n')).toHaveCount(1)
-    const outlines = await lockup.locator('g.wordmark > path').evaluateAll((paths) => paths.map((path) => path.getAttribute('d') ?? ''))
+    await expect(lockup.getByTestId('logo-n')).toHaveCount(1)
+    const outlines = await lockup.getByTestId('wordmark').locator('> path').evaluateAll((paths) => paths.map((path) => path.getAttribute('d') ?? ''))
     expect(outlines.map(fingerprint)).toEqual(NUCLEUS_GLYPHS)
-    await expect(lockup.locator('g.wordmark')).toHaveAttribute('transform', /scale\([^ ,)]+\)$/)
+    await expect(lockup.getByTestId('wordmark')).toHaveAttribute('transform', /scale\([^ ,)]+\)$/)
     await expect(lockup.locator('text')).toHaveCount(0)
     expect(await lockup.evaluate((svg) => {
       const outer = svg.getBoundingClientRect()
-      const wordmark = svg.querySelector('g.wordmark')!.getBoundingClientRect()
+      const wordmark = svg.querySelector('[data-testid="wordmark"]')!.getBoundingClientRect()
       return wordmark.width > 0 && wordmark.height > 0 && wordmark.left >= outer.left - 1 && wordmark.right <= outer.right + 1 && wordmark.top >= outer.top - 1 && wordmark.bottom <= outer.bottom + 1
     })).toBe(true)
     const themeFills: string[] = []
     for (const theme of ['light', 'dark']) {
       await page.evaluate((value) => { document.documentElement.dataset.theme = value }, theme)
       const [fill, background] = await lockup.evaluate((svg) => {
-        const surface = svg.closest('.rail, .frame-phone, .box') ?? document.querySelector('main')!
-        return [getComputedStyle(svg.querySelector('g.wordmark')!).fill, getComputedStyle(surface).backgroundColor]
+        const surface = svg.closest('[data-rail], [data-testid="frame-phone"], [data-testid="shell-box"]') ?? document.querySelector('main')!
+        return [getComputedStyle(svg.querySelector('[data-testid="wordmark"]')!).fill, getComputedStyle(surface).backgroundColor]
       })
       expect(contrast(fill, background)).toBeGreaterThanOrEqual(4.5)
       themeFills.push(fill)
     }
     expect(themeFills[0]).not.toBe(themeFills[1])
     await page.emulateMedia({ forcedColors: 'active' })
-    expect(await lockup.locator('g.wordmark').evaluate((el) => getComputedStyle(el).fill)).toBe(
-      await lockup.locator('path.logo-n').evaluate((el) => getComputedStyle(el).stroke),
+    expect(await lockup.getByTestId('wordmark').evaluate((el) => getComputedStyle(el).fill)).toBe(
+      await lockup.getByTestId('logo-n').evaluate((el) => getComputedStyle(el).stroke),
     )
-    expect(await lockup.locator('circle.logo-core').evaluate((el) => getComputedStyle(el).fill)).toBe(
-      await lockup.locator('path.logo-n').evaluate((el) => getComputedStyle(el).stroke),
+    expect(await lockup.getByTestId('logo-core').evaluate((el) => getComputedStyle(el).fill)).toBe(
+      await lockup.getByTestId('logo-n').evaluate((el) => getComputedStyle(el).stroke),
     )
-    await expect(lockup.locator('circle.logo-halo')).toHaveCSS('display', 'none')
+    await expect(lockup.getByTestId('logo-halo')).toHaveCSS('display', 'none')
   })
 
   test('all logo reference lockups contain the mark and wordmark in one SVG', async ({ page }) => {

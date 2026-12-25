@@ -1,0 +1,67 @@
+/* A dialog and its parts, and what a dialog and a sheet share: the scrim behind them and a sheet's head. */
+.scrim {
+  background: var(--ink);
+  inset: 0;
+  opacity: 0.42;
+  position: fixed;
+  z-index: 40;
+}
+
+.dialogBox {
+  background: var(--menu);
+  border-radius: var(--rounded-panel);
+  box-shadow: var(--shadow-menu);
+  left: 50%;
+  max-height: min(560px, 86vh);
+  max-width: calc(100vw - 32px);
+  overflow: auto;
+  padding: var(--spacing-4);
+  position: fixed;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 360px;
+  z-index: 51;
+}
+
+.dialogHead {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-3);
+  justify-content: space-between;
+  margin-bottom: var(--spacing-3);
+}
+
+.dialogTitle {
+  color: var(--ink);
+  font-size: var(--type-ui-strong-size);
+  font-weight: var(--type-ui-strong-weight);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dialogText {
+  color: var(--muted);
+  font-size: var(--type-size-13-5);
+  line-height: 1.55;
+  margin: var(--spacing-2) 0 0;
+}
+
+.dialogActions {
+  display: flex;
+  gap: var(--spacing-3);
+  justify-content: flex-end;
+  margin-top: var(--spacing-5);
+}
+
+.sheetHead {
+  align-items: center;
+  display: flex;
+  justify-content: flex-end;
+  padding-bottom: var(--spacing-2);
+}
+
+@media (forced-colors: active) {
+  .dialogBox {
+    border: 1px solid CanvasText;
+  }
+}

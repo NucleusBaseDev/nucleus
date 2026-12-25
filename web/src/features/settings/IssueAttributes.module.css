@@ -1,0 +1,37 @@
+.attributeCount {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  font-weight: 400;
+  letter-spacing: 0;
+  margin-left: var(--spacing-2);
+  text-transform: none;
+}
+
+.attributeRow {
+  flex-wrap: wrap;
+}
+
+.attributeType {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  min-width: 64px;
+}
+
+.attributeOptions {
+  color: var(--muted);
+  flex-basis: 100%;
+  font-size: var(--type-small-size);
+}
+
+.optionsInput {
+  margin: 0;
+}
+
+.attributeRow .optionsInput {
+  flex-basis: 100%;
+}
+
+.newAttribute .optionsInput {
+  flex: 1 1 220px;
+}

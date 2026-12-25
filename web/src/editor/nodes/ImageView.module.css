@@ -1,0 +1,36 @@
+.imageFigure {
+  border-radius: var(--rounded-menu);
+  margin: 0;
+}
+
+.imagePicture {
+  border-radius: var(--rounded-menu);
+  box-shadow: 0 0 0 1px var(--hairline);
+  display: block;
+  height: auto;
+  max-width: 100%;
+}
+
+.imageFrame {
+  align-items: center;
+  aspect-ratio: 16 / 7;
+  background: var(--code-surface);
+  border-radius: var(--rounded-menu);
+  box-shadow: 0 0 0 1px var(--hairline);
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  font-size: var(--type-small-size);
+  gap: var(--spacing-1);
+  justify-content: center;
+}
+
+.imageAlt {
+  color: var(--faint);
+}
+
+.imageCaption {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  margin-top: var(--space-6);
+}

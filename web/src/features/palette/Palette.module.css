@@ -1,0 +1,186 @@
+.paletteBox {
+  background: var(--menu);
+  border-radius: var(--rounded-panel);
+  box-shadow: var(--shadow-menu);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  left: 50%;
+  max-height: min(520px, 76vh);
+  max-width: calc(100vw - 32px);
+  padding: var(--spacing-3);
+  position: fixed;
+  top: 12vh;
+  transform: translateX(-50%);
+  width: 600px;
+  z-index: 51;
+}
+
+.paletteField {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  flex: none;
+  position: relative;
+}
+
+.paletteField svg {
+  left: 12px;
+  pointer-events: none;
+  position: absolute;
+}
+
+/* Two classes, to win over .fieldInput. */
+.paletteField .paletteInput {
+  min-height: 42px;
+  padding-left: var(--space-36);
+  width: 100%;
+}
+
+.paletteList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--spacing-2);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.commandsTitle {
+  color: var(--label-ink);
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  padding: var(--space-8) var(--space-10) var(--spacing-1);
+  text-transform: uppercase;
+}
+
+.paletteRow {
+  align-items: center;
+  border-radius: 9px;
+  color: var(--ink-2);
+  cursor: pointer;
+  display: flex;
+  font-size: var(--type-size-13-5);
+  gap: var(--spacing-2);
+  min-height: 36px;
+  min-width: 0;
+  padding: 0 var(--space-10);
+}
+
+.paletteRow[aria-selected='true'] {
+  background: var(--wash-active);
+  box-shadow: var(--shadow-subtle-nav-active);
+  color: var(--active-ink);
+}
+
+.rowIcon {
+  color: var(--faint-mark);
+  display: flex;
+  flex: none;
+}
+
+.rowKey {
+  color: var(--muted);
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--type-key-size);
+}
+
+.rowTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.searchedText {
+  font-weight: 650;
+}
+
+.rowPlace {
+  color: var(--faint);
+  flex: 0 1 auto;
+  font-family: var(--font-mono);
+  font-size: var(--type-key-size);
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  padding-left: var(--spacing-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.commandKeys {
+  display: flex;
+  flex: none;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+
+.noMatches {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  margin: 0;
+  padding: var(--space-8) var(--space-10);
+}
+
+.paletteFoot {
+  border-top: 1px solid var(--hairline);
+  color: var(--faint);
+  flex: none;
+  font-size: var(--type-small-size);
+  margin: var(--spacing-2) 0 0;
+  padding: var(--spacing-2) var(--space-10) 0;
+}
+
+/* Phone: a full-screen sheet; there is no keyboard to show keys for. */
+@media (width < 600px) {
+  .paletteBox {
+    border-radius: 0;
+    height: 100dvh;
+    left: 0;
+    max-height: none;
+    max-width: none;
+    padding: var(--spacing-3) var(--spacing-3) var(--spacing-3) var(--spacing-5);
+    top: 0;
+    transform: none;
+    width: 100vw;
+  }
+
+  .paletteField {
+    gap: var(--spacing-2);
+  }
+
+  .cancelButton {
+    flex: none;
+  }
+
+  .commandKeys,
+  .paletteFoot {
+    display: none;
+  }
+
+  .paletteRow {
+    min-height: var(--spacing-touch-min);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .paletteBox {
+    animation: palette-in 160ms ease-out;
+  }
+}
+
+@keyframes palette-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.98);
+  }
+}
+
+@media (width < 600px) and (prefers-reduced-motion: no-preference) {
+  .paletteBox {
+    animation: none;
+  }
+}

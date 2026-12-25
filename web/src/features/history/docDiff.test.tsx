@@ -143,8 +143,8 @@ describe('diffDocs', () => {
       for (const label of ['New page', 'New section', 'NEW-1']) {
         expect([...body.querySelectorAll('ins')].some((el) => el.textContent?.includes(label))).toBe(true)
       }
-      expect(body.querySelector('.diff-block-removed .nb-attachment-name')?.textContent).toBe('old.txt')
-      expect(body.querySelector('.diff-block-added .nb-attachment-name')?.textContent).toBe('new.txt')
+      expect(body.querySelector('[data-diff-block="removed"] [data-testid="attachment-name"]')?.textContent).toBe('old.txt')
+      expect(body.querySelector('[data-diff-block="added"] [data-testid="attachment-name"]')?.textContent).toBe('new.txt')
     })
     expect(body.querySelector('li[data-checked="true"]')).not.toBeNull()
     expect(diffDocs(tree(false), tree(true)).marks).toContainEqual({ kind: 'changed', path: [1, 0], note: 'Ticked' })

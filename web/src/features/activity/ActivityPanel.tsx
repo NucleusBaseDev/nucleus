@@ -1,10 +1,15 @@
 import { Link } from '@tanstack/react-router'
 import { Dialog } from 'radix-ui'
+import { classes } from '../../ui/classes'
 import { CloseIcon } from '../../ui/icons'
 import { useIsPhone } from '../../ui/useIsPhone'
 import { useKbContext } from '../../data/kbContext'
 import { ActivityFeed } from './ActivityFeed'
 import { useActivityPanel } from './panelState'
+import sheetTitle from './sheetTitle.module.css'
+import button from '../../ui/button.module.css'
+import dialog from '../../ui/dialog.module.css'
+import styles from './ActivityPanel.module.css'
 
 /**
  * The Activity panel (FEN-49): the workspace feed over the current screen,
@@ -19,9 +24,9 @@ export function ActivityPanel() {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen} modal={phone}>
       <Dialog.Portal>
-        {phone && <Dialog.Overlay className="sheet-scrim activity-scrim" />}
+        {phone && <Dialog.Overlay className={`${dialog.scrim} ${styles.panelScrim}`} />}
         <Dialog.Content
-          className={phone ? 'sheet activity-panel activity-panel-phone' : 'activity-panel'}
+          className={classes(styles.activityPanel, phone && styles.panelPhone)}
           aria-describedby={undefined}
           data-testid="activity-panel"
           // Wide screens: clicking the page behind keeps the panel open.
@@ -29,12 +34,12 @@ export function ActivityPanel() {
             if (!phone) e.preventDefault()
           }}
         >
-          <div className="activity-panel-head">
-            <Dialog.Title className="activity-panel-title">Activity</Dialog.Title>
-            <Link className="tree-note-btn" to="/o/$orgId/w/$wsId/activity" params={{ orgId, wsId: ws.id }} onClick={() => setOpen(false)}>
+          <div className={styles.panelHead}>
+            <Dialog.Title className={`${sheetTitle.sheetTitle} ${styles.panelTitle}`}>Activity</Dialog.Title>
+            <Link className={button.quietButton} to="/o/$orgId/w/$wsId/activity" params={{ orgId, wsId: ws.id }} onClick={() => setOpen(false)}>
               Open full page
             </Link>
-            <Dialog.Close className="icon-btn" aria-label="Close activity" data-testid="activity-panel-close">
+            <Dialog.Close className={button.iconButton} aria-label="Close activity" data-testid="activity-panel-close">
               <CloseIcon size={16} />
             </Dialog.Close>
           </div>

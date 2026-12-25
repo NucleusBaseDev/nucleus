@@ -1,0 +1,23 @@
+/* The signed-in user's avatar, which opens their menu. An issue's assignee has its own (IssueAtoms). */
+.userAvatar {
+  background: linear-gradient(135deg, var(--tile-start), var(--tile-mid), var(--tile-end));
+  border: 0;
+  border-radius: 50%;
+  box-shadow: var(--shadow-avatar);
+  color: var(--on-accent);
+  cursor: pointer;
+  display: grid;
+  font-size: var(--type-size-12);
+  font-weight: 700;
+  height: 32px;
+  margin-inline-start: auto;
+  place-items: center;
+  position: relative;
+  width: 32px;
+}
+
+.userAvatar::after {
+  content: '';
+  inset: -6px;
+  position: absolute;
+}

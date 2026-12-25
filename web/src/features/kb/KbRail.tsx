@@ -12,6 +12,7 @@ import { RailNav } from './rail/RailNav'
 import { WorkspaceAccount } from './rail/WorkspaceAccount'
 import { updateTreeUi, useTreeUi } from './treeUi'
 import { ContextSwitcher } from './WorkspaceMenu'
+import styles from './KbRail.module.css'
 
 /** The floating rail (DESIGN Frame & navigation): left-aligned lockup (a link to Today), the context row, the nav rows, Projects, Knowledge with the tree, footer. */
 export function KbRail() {
@@ -26,9 +27,9 @@ export function KbRail() {
 
   return (
     <>
-      <div className="rail-head">
+      <div className={styles.railTop}>
         {/* A link to Today of this workspace that looks like a plain logo. */}
-        <Link className="brand" to="/o/$orgId/w/$wsId/today" params={{ orgId, wsId: ws.id }} aria-label="Today" data-testid="rail-logo" onClick={requestHeadingFocus}>
+        <Link className={styles.railLogo} to="/o/$orgId/w/$wsId/today" params={{ orgId, wsId: ws.id }} aria-label="Today" data-testid="rail-logo" onClick={requestHeadingFocus}>
           <Lockup size={36} />
         </Link>
         <ContextSwitcher />
@@ -37,7 +38,7 @@ export function KbRail() {
       <RailNav onToday={onToday} todayCount={todayCount} root={!!root} />
 
       {/* Projects and Knowledge scroll together, the rest of the rail stays put. */}
-      <div className="rail-scroll">
+      <div className={styles.railScroll} data-testid="rail-scroll">
         <ProjectList collapsed={ui.projectsCollapsed} onCollapse={(collapsed) => updateTreeUi(orgId, () => ({ projectsCollapsed: collapsed }))} />
         <KnowledgeSection model={model} canRead={canRead} />
       </div>

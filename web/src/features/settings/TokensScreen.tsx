@@ -16,7 +16,13 @@ import {
 } from '../../data/tokens'
 import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
-import './settings.css'
+import settingsScreen from './settingsScreen.module.css'
+import accountList from './accountList.module.css'
+import button from '../../ui/button.module.css'
+import dialog from '../../ui/dialog.module.css'
+import field from '../../ui/field.module.css'
+import hint from '../../ui/hint.module.css'
+import styles from './TokensScreen.module.css'
 
 type Secret = { name: string; token: string }
 
@@ -48,11 +54,11 @@ export function TokensScreen() {
   }, [secret])
 
   return (
-    <section className="settings" aria-labelledby="tokens-title" data-testid="tokens-screen">
-      <h1 className="settings-title" id="tokens-title" ref={heading} tabIndex={-1}>
+    <section className={settingsScreen.settingsScreen} aria-labelledby="tokens-title" data-testid="tokens-screen">
+      <h1 className={settingsScreen.screenTitle} id="tokens-title" ref={heading} tabIndex={-1}>
         Access tokens
       </h1>
-      <p className="settings-lead">
+      <p className={settingsScreen.screenLead}>
         Agents such as Claude Code, Cursor and Codex use an access token to reach Nucleus over MCP. A token acts as you.
       </p>
       {secret ? (
@@ -110,15 +116,15 @@ function CreateToken({ inputRef, onCreated }: { inputRef: RefObject<HTMLInputEle
   }
 
   return (
-    <form className="token-create" onSubmit={(e) => void submit(e)} noValidate>
-      <label className="field-label" htmlFor={id}>
+    <form className={styles.createForm} onSubmit={(e) => void submit(e)} noValidate>
+      <label className={field.fieldLabel} htmlFor={id}>
         Token name
       </label>
-      <div className="token-create-row">
+      <div className={styles.createRow}>
         <input
           id={id}
           ref={inputRef}
-          className="field-input"
+          className={`${field.fieldInput} ${styles.tokenNameInput}`}
           value={name}
           placeholder="Claude Code"
           maxLength={160}
@@ -133,12 +139,12 @@ function CreateToken({ inputRef, onCreated }: { inputRef: RefObject<HTMLInputEle
           }}
           data-testid="token-name"
         />
-        <button type="submit" className="btn-primary" aria-disabled={busy || undefined} data-testid="create-token">
+        <button type="submit" className={button.primaryButton} aria-disabled={busy || undefined} data-testid="create-token">
           {busy ? 'Creating…' : 'Create token'}
         </button>
       </div>
       {error && (
-        <p className="field-error" id={`${id}-error`} data-testid="token-error">
+        <p className={field.fieldError} id={`${id}-error`} data-testid="token-error">
           {error}
         </p>
       )}
@@ -155,18 +161,18 @@ function NewToken({ secret, onDone }: { secret: Secret; onDone: () => void }) {
     announce('Token created. You won’t see this token again.')
   }, [])
   return (
-    <section className="token-new" aria-labelledby="token-new-title" data-testid="new-token-panel">
-      <h2 className="token-new-title" id="token-new-title">
+    <section className={styles.newToken} aria-labelledby="token-new-title" data-testid="new-token-panel">
+      <h2 className={styles.newTokenTitle} id="token-new-title">
         Token “{secret.name}” created
       </h2>
-      <p className="token-warning">You won't see this token again.</p>
+      <p className={styles.onceWarning}>You won't see this token again.</p>
       <CopyBlock text={secret.token} what="token" testid="new-token" buttonRef={copyToken} />
-      <h3 className="token-sub">Claude Code</h3>
+      <h3 className={styles.clientTitle}>Claude Code</h3>
       <CopyBlock text={claudeCodeCommand(origin, secret.token)} what="Claude Code command" testid="claude-command" />
-      <h3 className="token-sub">Other MCP clients</h3>
+      <h3 className={styles.clientTitle}>Other MCP clients</h3>
       <CopyBlock text={mcpJsonConfig(origin, secret.token)} what="MCP configuration" testid="mcp-config" />
-      <div className="token-new-actions">
-        <button type="button" className="btn-ghost" onClick={onDone} data-testid="token-done">
+      <div className={styles.newTokenActions}>
+        <button type="button" className={button.ghostButton} onClick={onDone} data-testid="token-done">
           Done
         </button>
       </div>
@@ -189,11 +195,11 @@ function CopyBlock({ text, what, testid, buttonRef }: { text: string; what: stri
     }
   }
   return (
-    <div className="copy-block">
-      <pre className="copy-text" ref={block} data-testid={testid}>
+    <div className={styles.copyBlock}>
+      <pre className={styles.copyText} ref={block} data-testid={testid}>
         {text}
       </pre>
-      <button type="button" className="btn-ghost btn-small" ref={buttonRef} onClick={() => void copy()} aria-label={`Copy ${what}`}>
+      <button type="button" className={`${button.ghostButton} ${button.smallButton} ${styles.copyButton}`} ref={buttonRef} onClick={() => void copy()} aria-label={`Copy ${what}`}>
         {copied ? 'Copied' : 'Copy'}
       </button>
     </div>
@@ -232,34 +238,34 @@ function TokenList() {
   }
 
   return (
-    <section className="token-section" aria-labelledby="token-list-title">
-      <h2 className="token-list-title" id="token-list-title" ref={heading} tabIndex={-1}>
+    <section className={settingsScreen.settingsSection} aria-labelledby="token-list-title">
+      <h2 className={settingsScreen.sectionTitle} id="token-list-title" ref={heading} tabIndex={-1}>
         Your tokens
       </h2>
-      {q.isPending && <p className="token-note">Loading…</p>}
+      {q.isPending && <p className={hint.quietNote}>Loading…</p>}
       {q.isError && !q.data && (
-        <p className="token-note" role="alert">
+        <p className={hint.quietNote} role="alert">
           Your tokens couldn’t be loaded.{' '}
-          <button type="button" className="btn-ghost btn-small" onClick={() => void q.refetch()}>
+          <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => void q.refetch()}>
             Retry
           </button>
         </p>
       )}
       {q.data && tokens.length === 0 && (
-        <p className="token-note" data-testid="tokens-empty">
+        <p className={hint.quietNote} data-testid="tokens-empty">
           No access tokens yet.
         </p>
       )}
       {tokens.length > 0 && (
-        <ul className="token-list">
+        <ul className={accountList.accountList}>
           {tokens.map((t) => (
-            <li key={t.id} className="token-row" data-revoked={t.revokedAt ? '' : undefined} data-testid="token-row">
-              <div className="token-text">
-                <p className="token-head">
-                  <span className="token-name">{t.name}</span>
-                  <code className="token-hint">nuc_{t.prefixHint}…</code>
+            <li key={t.id} className={accountList.accountRow} data-revoked={t.revokedAt ? '' : undefined} data-testid="token-row">
+              <div className={accountList.accountText}>
+                <p className={accountList.accountHead}>
+                  <span className={accountList.accountName}>{t.name}</span>
+                  <code className={`${hint.monoHint} ${accountList.accountHint}`}>nuc_{t.prefixHint}…</code>
                 </p>
-                <p className="token-meta">
+                <p className={accountList.accountMeta}>
                   <span>
                     Created <time dateTime={t.createdAt}>{day(t.createdAt)}</time>
                   </span>
@@ -282,7 +288,7 @@ function TokenList() {
               {!t.revokedAt && (
                 <button
                   type="button"
-                  className="btn-danger"
+                  className={button.dangerButton}
                   aria-label={`Revoke ${t.name}`}
                   ref={(el) => {
                     if (el) buttons.current.set(t.id, el)
@@ -298,7 +304,7 @@ function TokenList() {
         </ul>
       )}
       {q.hasNextPage && (
-        <button type="button" className="btn-ghost btn-small token-more" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+        <button type="button" className={`${button.ghostButton} ${button.smallButton} ${styles.moreTokens}`} disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
           Show older
         </button>
       )}
@@ -344,23 +350,23 @@ function ConfirmRevoke(p: { token: TokenJSON; onCancel: () => void; onRevoked: (
   return (
     <AlertDialog.Root open onOpenChange={(o) => !o && p.onCancel()}>
       <AlertDialog.Portal>
-        <AlertDialog.Overlay className="sheet-scrim" />
+        <AlertDialog.Overlay className={dialog.scrim} />
         <AlertDialog.Content
-          className="dialog"
+          className={dialog.dialogBox}
           data-testid="revoke-dialog"
           onCloseAutoFocus={(e) => {
             e.preventDefault()
             close.current()
           }}
         >
-          <AlertDialog.Title className="dialog-title">Revoke “{p.token.name}”?</AlertDialog.Title>
-          <AlertDialog.Description className="dialog-text">
+          <AlertDialog.Title className={dialog.dialogTitle}>Revoke “{p.token.name}”?</AlertDialog.Title>
+          <AlertDialog.Description className={dialog.dialogText}>
             Anything using this token loses access at once. This can’t be undone.
           </AlertDialog.Description>
-          {error && <p className="field-error">{error}</p>}
-          <div className="dialog-actions">
-            <AlertDialog.Cancel className="btn-ghost">Cancel</AlertDialog.Cancel>
-            <button type="button" className="btn-danger" aria-disabled={busy || undefined} onClick={() => void confirm()} data-testid="confirm-revoke">
+          {error && <p className={field.fieldError}>{error}</p>}
+          <div className={dialog.dialogActions}>
+            <AlertDialog.Cancel className={button.ghostButton}>Cancel</AlertDialog.Cancel>
+            <button type="button" className={button.dangerButton} aria-disabled={busy || undefined} onClick={() => void confirm()} data-testid="confirm-revoke">
               {busy ? 'Revoking…' : 'Revoke token'}
             </button>
           </div>

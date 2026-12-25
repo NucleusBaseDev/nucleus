@@ -1,0 +1,155 @@
+.searchScreen {
+  margin: 0 auto;
+  max-width: var(--spacing-readable-width-expanded);
+  padding: var(--spacing-6) var(--spacing-box-pad-x);
+}
+
+.searchHead {
+  margin-bottom: var(--spacing-4);
+}
+
+.searchTitle {
+  color: var(--ink-title);
+  font-family: var(--font-title);
+  font-size: var(--type-display-page-size);
+  font-weight: var(--type-display-page-weight);
+  letter-spacing: var(--type-display-page-tracking);
+  line-height: var(--type-display-page-line);
+  margin: 0;
+}
+
+.searchLead,
+.searchNote {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  margin: var(--spacing-1) 0 0;
+}
+
+.searchNote {
+  margin-top: var(--spacing-4);
+}
+
+.searchField {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  position: relative;
+}
+
+.searchField svg {
+  left: 12px;
+  pointer-events: none;
+  position: absolute;
+}
+
+/* Two classes, to win over .fieldInput. */
+.searchField .searchInput {
+  min-height: 40px;
+  padding-left: var(--space-36);
+  width: 100%;
+}
+
+.searchFilters {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  margin-top: var(--spacing-3);
+}
+
+.resultList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  list-style: none;
+  margin: var(--spacing-4) 0 0;
+  padding: 0;
+}
+
+.resultLink {
+  border-radius: var(--rounded-control);
+  color: var(--ink-2);
+  display: flex;
+  gap: var(--spacing-3);
+  padding: var(--spacing-2) var(--spacing-3);
+  text-decoration: none;
+}
+
+.resultLink:hover,
+.resultLink:focus-visible {
+  background: var(--wash-active);
+}
+
+.resultIcon {
+  color: var(--muted);
+  flex: none;
+  padding-top: var(--space-2);
+}
+
+.resultMain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.resultTop {
+  align-items: baseline;
+  display: flex;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+
+/* Two classes, to win over the key's own width (ui/IssueKey.module.css). */
+.resultTop .resultKey {
+  min-width: 0;
+}
+
+.resultTitle {
+  color: var(--ink);
+  font-size: var(--type-row-title-size);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.resultPlace {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+}
+
+.resultSnippet {
+  color: var(--ink-2);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  overflow-wrap: anywhere;
+}
+
+.resultSnippet mark {
+  background: var(--accent-soft);
+  border-radius: 3px;
+  color: var(--ink);
+  padding: 0 var(--space-2);
+}
+
+@media (width < 600px) {
+  .searchScreen {
+    padding: var(--spacing-4) var(--spacing-phone-margin);
+  }
+
+  .resultLink {
+    min-height: 44px;
+  }
+}
+
+@media (forced-colors: active) {
+  .resultLink:focus-visible,
+  .resultLink:hover {
+    border: 1px solid CanvasText;
+  }
+
+  .resultSnippet mark {
+    background: Mark;
+    color: MarkText;
+  }
+}

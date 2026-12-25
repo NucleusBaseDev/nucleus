@@ -152,13 +152,13 @@ describe('issue screen roles (FR-10)', () => {
     expect(screen.getByRole('button', { name: 'Previous issue' }).getAttribute('aria-keyshortcuts')).toBe('K')
     expect(screen.getByRole('button', { name: 'Next issue' }).getAttribute('aria-keyshortcuts')).toBe('J')
     expect(screen.getByTestId('issue-type').getAttribute('aria-keyshortcuts')).toBe('T')
-    expect(view.container.querySelector('.attr-hint')).toBeTruthy()
+    expect(screen.getByTestId('attr-hint')).toBeTruthy()
     fixture.singleKeys = false
     view.rerender(<IssueScreen issueKey="PRJ-1" />)
     expect(screen.getByRole('button', { name: 'Previous issue' }).hasAttribute('aria-keyshortcuts')).toBe(false)
     expect(screen.getByRole('button', { name: 'Next issue' }).hasAttribute('aria-keyshortcuts')).toBe(false)
     expect(screen.getByTestId('issue-type').hasAttribute('aria-keyshortcuts')).toBe(false)
-    expect(view.container.querySelector('.attr-hint')).toBeNull()
+    expect(screen.queryByTestId('attr-hint')).toBeNull()
     expect(screen.getByTestId('issue-back').getAttribute('aria-keyshortcuts')).toBe('Escape')
   })
 

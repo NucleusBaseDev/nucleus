@@ -6,6 +6,12 @@ import { announce } from '../../ui/announce'
 import { PlusIcon } from '../../ui/icons'
 import { StatusIcon } from '../../ui/StatusIcon'
 import type { IssueTrail, SubIssueRow } from './hierarchy'
+import addField from '../../ui/addField.module.css'
+import section from '../../ui/itemSection.module.css'
+import rowNote from '../../ui/rowNote.module.css'
+import related from './relatedIssues.module.css'
+import button from '../../ui/button.module.css'
+import styles from './SubIssues.module.css'
 
 /**
  * The issue view's Sub-issues (FR-42; DESIGN Issue view: a rounded list with
@@ -22,27 +28,27 @@ export function SubIssues({ orgId, issue, project, subs, trail, canEdit }: {
   trail: IssueTrail
   canEdit: boolean
 }) {
-  const { adding, title, setTitle, error, button, input, open, onKeyDown, onBlur } = useSubIssueField(orgId, project.id, issue.id)
+  const { adding, title, setTitle, error, opener, input, open, onKeyDown, onBlur } = useSubIssueField(orgId, project.id, issue.id)
   const category = (r: SubIssueRow) => project.statuses?.find((s) => s.id === r.statusId)?.category ?? 'unstarted'
   const done = subs.filter((r) => category(r) === 'done').length
 
   if (!subs.length && !canEdit) return null
   return (
-    <section className="sub-issues" aria-labelledby="sub-issues-label" data-testid="sub-issues">
-      <div className="linked-pages-head">
-        <h2 className="issue-section-label" id="sub-issues-label">
+    <section className={styles.section} aria-labelledby="sub-issues-label" data-testid="sub-issues">
+      <div className={section.sectionHead}>
+        <h2 className={section.sectionLabel} id="sub-issues-label">
           Sub-issues <code>{subs.length}</code>
         </h2>
         {subs.length > 0 && (
-          <span className="sub-issues-progress" role="img" aria-label={`${done} of ${subs.length} done`} data-testid="sub-issues-progress">
+          <span className={styles.progress} role="img" aria-label={`${done} of ${subs.length} done`} data-testid="sub-issues-progress">
             <i style={{ width: `${(done / subs.length) * 100}%` }} />
           </span>
         )}
         {canEdit && (
           <button
-            ref={button}
+            ref={opener}
             type="button"
-            className="btn-ghost btn-small linked-pages-add"
+            className={`${button.ghostButton} ${button.smallButton} ${section.sectionAdd}`}
             aria-expanded={adding}
             onClick={open}
             data-testid="add-sub-issue"
@@ -52,23 +58,23 @@ export function SubIssues({ orgId, issue, project, subs, trail, canEdit }: {
         )}
       </div>
       {subs.length > 0 && (
-        <ul className="sub-issue-list" data-testid="sub-issue-list">
+        <ul className={related.list} data-testid="sub-issue-list">
           {subs.map((r) => {
             const content = (
               <>
                 <StatusIcon category={category(r)} label={project.statuses?.find((s) => s.id === r.statusId)?.name ?? null} size={14} />
-                <span className="sub-issue-key">{r.key ?? '…'}</span>
-                <span className="sub-issue-title">{r.title}</span>
+                <span className={related.key}>{r.key ?? '…'}</span>
+                <span className={related.title}>{r.title}</span>
               </>
             )
             return (
-              <li key={r.id} className="sub-issue" data-testid="sub-issue" data-pending={!r.key || undefined}>
+              <li key={r.id} className={related.item} data-testid="sub-issue" data-pending={!r.key || undefined}>
                 {r.key ? (
-                  <Link className="sub-issue-link" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: r.key }} state={(s) => ({ ...s, issueTrail: [...trail, issue.key ?? ''] })}>
+                  <Link className={related.link} data-focus-ring="inset" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: r.key }} state={(s) => ({ ...s, issueTrail: [...trail, issue.key ?? ''] })}>
                     {content}
                   </Link>
                 ) : (
-                  <span className="sub-issue-link">{content}</span>
+                  <span className={related.link} data-focus-ring="inset">{content}</span>
                 )}
               </li>
             )
@@ -76,11 +82,12 @@ export function SubIssues({ orgId, issue, project, subs, trail, canEdit }: {
         </ul>
       )}
       {adding && (
-        <div className="quick-add sub-issue-add">
+        <div className={`${addField.field} ${styles.add}`} data-focus-ring="within">
           <PlusIcon size={16} />
           <input
             ref={input}
-            className="quick-add-input"
+            className={addField.input}
+            data-focus-ring="none"
             value={title}
             placeholder="Sub-issue title"
             aria-label="New sub-issue title"
@@ -94,11 +101,11 @@ export function SubIssues({ orgId, issue, project, subs, trail, canEdit }: {
         </div>
       )}
       {error && (
-        <p className="row-note row-error sub-issue-error" role="status" data-testid="sub-issue-error">
+        <p className={`${rowNote.note} ${rowNote.error} ${styles.error}`} role="status" data-testid="sub-issue-error">
           {error}
         </p>
       )}
-      {!subs.length && !adding && <p className="backlinks-note">No sub-issues yet.</p>}
+      {!subs.length && !adding && <p className={section.sectionNote}>No sub-issues yet.</p>}
     </section>
   )
 }
@@ -110,7 +117,7 @@ function useSubIssueField(orgId: string, projectId: string, issueId: string) {
   const [title, setTitle] = useState('')
   const [error, setError] = useState<string | null>(null)
   const created = useRef(new Set<string>())
-  const button = useRef<HTMLButtonElement>(null)
+  const opener = useRef<HTMLButtonElement>(null)
   const input = useRef<HTMLInputElement>(null)
 
   useEffect(
@@ -140,7 +147,7 @@ function useSubIssueField(orgId: string, projectId: string, issueId: string) {
     setAdding(false)
     setTitle('')
     setError(null)
-    button.current?.focus()
+    opener.current?.focus()
   }
   const open = () => {
     setAdding(true)
@@ -162,5 +169,5 @@ function useSubIssueField(orgId: string, projectId: string, issueId: string) {
       setError(null)
     }
   }
-  return { adding, title, setTitle, error, button, input, open, onKeyDown, onBlur }
+  return { adding, title, setTitle, error, opener, input, open, onKeyDown, onBlur }
 }

@@ -1,0 +1,10 @@
+/* The title of the activity panel and of its filter sheet. */
+.sheetTitle {
+  color: var(--label-ink);
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  line-height: var(--type-label-caps-line);
+  margin: 0;
+  text-transform: uppercase;
+}

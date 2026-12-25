@@ -8,6 +8,12 @@ import { useSession } from '../data/queries'
 import { CloseIcon, MoonIcon, SunIcon } from './icons'
 import { OPTIONS } from './themeOptions'
 import { useResolvedTheme } from './theme'
+import menu from './menu.module.css'
+import avatar from './userAvatar.module.css'
+import button from './button.module.css'
+import dialog from './dialog.module.css'
+import themeSwitch from './ThemeSwitch.module.css'
+import styles from './AccountAppearance.module.css'
 
 export function SafeModeProvider({ children }: { children: ReactNode }) {
   const id = useSession().data?.user?.id
@@ -52,25 +58,25 @@ export const SINGLE_KEYS_NOTE = 'C, S, J, K without a modifier'
 function SwitchLabel({ name, note, noteId }: { name: string; note: string; noteId: string }) {
   return (
     <>
-      <span className="menu-switch-text">
+      <span className={styles.switchName}>
         {name}
-        <span className="menu-note" id={noteId} aria-hidden="true">{note}</span>
+        <span className={styles.switchNote} id={noteId} aria-hidden="true">{note}</span>
       </span>
-      <span className="safe-track" aria-hidden="true" />
+      <span className={styles.switchTrack} aria-hidden="true" />
     </>
   )
 }
 
-function SafeModeSwitch({ menu = false }: { menu?: boolean }) {
+function SafeModeSwitch({ asItem = false }: { asItem?: boolean }) {
   const { enabled, toggle } = useContext(SafeModeContext)
   const noteId = useId()
   const label = <SwitchLabel name="Safe mode" note={SAFE_MODE_NOTE} noteId={noteId} />
-  return menu ? (
-    <DropdownMenu.CheckboxItem className="menu-item menu-switch" checked={enabled} aria-describedby={noteId} onSelect={(e) => e.preventDefault()} onCheckedChange={toggle}>
+  return asItem ? (
+    <DropdownMenu.CheckboxItem className={menu.menuItem} checked={enabled} aria-describedby={noteId} onSelect={(e) => e.preventDefault()} onCheckedChange={toggle}>
       {label}
     </DropdownMenu.CheckboxItem>
   ) : (
-    <button type="button" className="menu-item safe-mode menu-switch" role="switch" aria-checked={enabled} aria-describedby={noteId} onClick={toggle}>{label}</button>
+    <button type="button" className={`${menu.menuItem} ${menu.menuButton}`} data-focus-ring="inset" role="switch" aria-checked={enabled} aria-describedby={noteId} onClick={toggle}>{label}</button>
   )
 }
 
@@ -78,20 +84,20 @@ function SafeModeSwitch({ menu = false }: { menu?: boolean }) {
  * The personal Single-key shortcuts switch (FR-55, WCAG 2.1.4) in the avatar
  * menu and sheet: on unless turned off; show the pending choice while saving.
  */
-function SingleKeysSwitch({ menu = false }: { menu?: boolean }) {
+function SingleKeysSwitch({ asItem = false }: { asItem?: boolean }) {
   const userId = useSession().data?.user?.id
   const on = useSingleKeysOn()
   const update = useUpdateSingleKeyShortcuts(userId)
   const noteId = useId()
   const change = () => { if (userId) update.mutate(!on) }
   const label = <SwitchLabel name="Single-key shortcuts" note={SINGLE_KEYS_NOTE} noteId={noteId} />
-  return menu ? (
-    <DropdownMenu.CheckboxItem className="menu-item menu-switch" checked={on} aria-describedby={noteId} data-testid="single-keys-switch"
+  return asItem ? (
+    <DropdownMenu.CheckboxItem className={menu.menuItem} checked={on} aria-describedby={noteId} data-testid="single-keys-switch"
       onSelect={(e) => e.preventDefault()} onCheckedChange={change}>
       {label}
     </DropdownMenu.CheckboxItem>
   ) : (
-    <button type="button" className="menu-item safe-mode menu-switch" role="switch" aria-checked={on} aria-describedby={noteId}
+    <button type="button" className={`${menu.menuItem} ${menu.menuButton}`} data-focus-ring="inset" role="switch" aria-checked={on} aria-describedby={noteId}
       data-testid="single-keys-switch" onClick={change}>{label}</button>
   )
 }
@@ -100,7 +106,7 @@ export function RailThemeButton() {
   const theme = useResolvedTheme(usePersonalAppearance())
   const update = useUpdateAppearance(useSession().data?.user?.id)
   return (
-    <button type="button" className="icon-btn" aria-label={`Theme: ${theme === 'dark' ? 'Dark' : 'Light'}`}
+    <button type="button" className={button.iconButton} aria-label={`Theme: ${theme === 'dark' ? 'Dark' : 'Light'}`}
       aria-pressed={theme === 'dark'} onClick={() => update.mutate({ appearance: theme === 'dark' ? 'light' : 'dark' })}>
       {theme === 'dark' ? <MoonIcon size={16} /> : <SunIcon size={16} />}
     </button>
@@ -113,11 +119,11 @@ export function AppearanceMenu() {
   const update = useUpdateAppearance(useSession().data?.user?.id)
   return (
     <>
-      <div className="appearance-row">
-        <span className="appearance-name" aria-hidden="true">Appearance</span>
-        <DropdownMenu.RadioGroup className="theme-switch" aria-label="Appearance" value={choice}>
+      <div className={styles.appearanceRow}>
+        <span className={styles.appearanceName} aria-hidden="true">Appearance</span>
+        <DropdownMenu.RadioGroup className={themeSwitch.themeSwitch} data-testid="theme-switch" aria-label="Appearance" value={choice}>
           {OPTIONS.map(({ value, label, Icon }) => (
-            <DropdownMenu.RadioItem key={value} className="theme-switch-option" value={value} aria-label={label}
+            <DropdownMenu.RadioItem key={value} className={`${themeSwitch.themeOption} ${styles.themeSegment}`} value={value} aria-label={label}
               title={label} textValue={label} onSelect={(event) => {
                 event.preventDefault()
                 update.mutate({ appearance: value })
@@ -127,8 +133,8 @@ export function AppearanceMenu() {
           ))}
         </DropdownMenu.RadioGroup>
       </div>
-      <SafeModeSwitch menu />
-      <SingleKeysSwitch menu />
+      <SafeModeSwitch asItem />
+      <SingleKeysSwitch asItem />
     </>
   )
 }
@@ -152,12 +158,12 @@ export function AccountSheet({ children, account, footer, openPalette, entry = '
   if (!user) return null
   return (
     <Dialog.Root open={openOn === entry} onOpenChange={(open) => setOpenOn(open ? entry : null)}>
-      <Dialog.Trigger ref={trigger} className="avatar" aria-label={`@${user.username}, account settings`}>
+      <Dialog.Trigger ref={trigger} className={avatar.userAvatar} data-avatar="" aria-label={`@${user.username}, account settings`}>
         {[...user.username][0]?.toUpperCase()}
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="sheet-scrim" />
-        <Dialog.Content className="account-sheet" aria-describedby={undefined}
+        <Dialog.Overlay className={dialog.scrim} />
+        <Dialog.Content className={styles.accountSheet} data-menu="sheet" aria-describedby={undefined}
           onOpenAutoFocus={(event) => {
             event.preventDefault()
             heading.current?.focus()
@@ -176,31 +182,31 @@ export function AccountSheet({ children, account, footer, openPalette, entry = '
             event.preventDefault()
             if (document.activeElement === document.body) document.getElementById('content')?.focus()
           }}>
-          <span className="account-grab" aria-hidden="true" />
-          <div className="sheet-head">
-            <Dialog.Title ref={heading} tabIndex={-1}>
-              <span className="avatar" aria-hidden="true">{[...user.username][0]?.toUpperCase()}</span>
+          <span className={styles.sheetGrab} aria-hidden="true" />
+          <div className={`${dialog.sheetHead} ${styles.accountHead}`}>
+            <Dialog.Title ref={heading} className={styles.sheetTitle} tabIndex={-1}>
+              <span className={`${avatar.userAvatar} ${styles.titleAvatar}`} aria-hidden="true">{[...user.username][0]?.toUpperCase()}</span>
               <span>{user.username}<small>@{user.username}</small></span>
             </Dialog.Title>
-            <Dialog.Close className="icon-btn" aria-label="Close"><CloseIcon size={18} /></Dialog.Close>
+            <Dialog.Close className={`${button.iconButton} ${styles.closeButton}`} aria-label="Close"><CloseIcon size={18} /></Dialog.Close>
           </div>
           {openPalette && (
-            <Dialog.Close className="menu-item" onClick={() => { launchPalette.current = true }}>
+            <Dialog.Close className={menu.menuItem} data-focus-ring="inset" onClick={() => { launchPalette.current = true }}>
               Command palette
             </Dialog.Close>
           )}
           {children}
           {account && (
             <>
-              <div className="menu-label">Account</div>
+              <div className={menu.menuLabel} data-testid="menu-label">Account</div>
               {account}
             </>
           )}
-          <div className="menu-label">Preferences</div>
+          <div className={menu.menuLabel} data-testid="menu-label">Preferences</div>
           <fieldset>
-            <legend className="menu-sublabel">Appearance</legend>
+            <legend className={styles.appearanceLegend}>Appearance</legend>
             {OPTIONS.map(({ value, label, Icon }) => (
-              <label className="menu-item" key={value}>
+              <label className={menu.menuItem} key={value}>
                 <Icon size={16} /> {label}
                 <input type="radio" name="appearance" checked={choice === value} onChange={() => update.mutate({ appearance: value })} />
               </label>
@@ -210,7 +216,7 @@ export function AccountSheet({ children, account, footer, openPalette, entry = '
           {keyboard && <SingleKeysSwitch />}
           {footer && (
             <>
-              <div className="menu-sep" role="separator" />
+              <div className={menu.separator} role="separator" />
               {footer}
             </>
           )}

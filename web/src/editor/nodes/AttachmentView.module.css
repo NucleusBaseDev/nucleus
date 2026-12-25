@@ -1,0 +1,74 @@
+.attachmentCard {
+  align-items: center;
+  background: var(--code-surface);
+  border-radius: var(--rounded-menu);
+  box-shadow: 0 0 0 1px var(--hairline);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  padding: var(--space-10) var(--space-12);
+}
+
+.attachmentTile {
+  align-items: center;
+  background: var(--accent-soft);
+  border-radius: 8px;
+  color: var(--accent-ink);
+  display: inline-flex;
+  flex: none;
+  height: 28px;
+  justify-content: center;
+  width: 28px;
+}
+
+.attachmentText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  line-height: 1.35;
+  min-width: 0;
+}
+
+.attachmentName {
+  color: var(--ink);
+  font-size: var(--type-ui-size);
+  font-weight: 600;
+}
+
+.attachmentMeta {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+}
+
+/* A link's color and underline are the text's own (prose.css). */
+.attachmentLink {
+  align-items: center;
+  display: inline-flex;
+}
+
+/* Download, as a link or, without the file, a disabled button. */
+.attachmentButton {
+  background: var(--box);
+  border: 1px solid var(--control-border);
+  border-radius: var(--rounded-control);
+  color: var(--ink-2);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--type-size-13);
+  font-weight: 600;
+  min-height: 32px;
+  padding: 0 var(--spacing-3);
+}
+
+.attachmentButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+
+.attachmentProblem {
+  color: var(--muted);
+  flex-basis: 100%;
+  font-size: var(--type-small-size);
+  overflow-wrap: anywhere;
+}

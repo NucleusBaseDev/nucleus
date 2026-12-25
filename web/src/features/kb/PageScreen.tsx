@@ -8,16 +8,16 @@ import { useKb, useKbTree, useKbVersion, usePageMeta } from '../../data/kbHooks'
 import { markdownToDoc } from '../../data/paste'
 import { NucleusEditor } from '../../editor/Editor'
 import { BrandedLoader } from '../../ui/BrandedLoader'
-import { SparkIcon } from '../../ui/icons'
 import { PanelToggle } from '../../ui/PanelToggle'
 import { RestoreNote } from '../../ui/RestoreNote'
 import { useTopBar } from '../../ui/topBar'
 import { useSidePanel } from '../../ui/useSidePanel'
-import { EditButton, ItemTitle, useEditMode } from '../edit'
+import { EditButton, ItemActions, ItemBar, ItemTitle, useEditMode } from '../edit'
 import { useEditorFilesFor } from '../files'
 import { HistoryPanel, inSidePanel, useOpenVersion, VersionControls } from '../history'
 import { BacklinksPanel, useEditorLinksFor } from '../links'
 import { ItemMeta } from '../meta'
+import { AiBanner } from './page/AiBanner'
 import { KeptNotice, StaleNotice } from './page/PageNotices'
 import { PagePath } from './page/PagePath'
 import { PageVersionPreview } from './page/PageVersionPreview'
@@ -26,6 +26,8 @@ import { usePageChanges } from './page/usePageChanges'
 import { usePageDraft } from './page/usePageDraft'
 import { usePageVersions } from './page/usePageVersions'
 import { peekTitleFocus, takeTitleFocus } from './treeUi'
+import styles from './PageScreen.module.css'
+import screenState from '../../ui/screenState.module.css'
 
 /**
  * A KB page (DESIGN Editor & KB): the location path, the page name as the
@@ -55,7 +57,7 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
   const canEditDecided = useCanDecided(orgId, { workspaceId: ws.id, kbId: ws.kbId })
   const canEdit = canEditDecided ?? false
   const topBar = useTopBar()
-  const side = useSidePanel('.page-side-wrap')
+  const side = useSidePanel()
   const draft = usePageDraft(orgId, pageId)
   const { v, commitTitle } = usePageVersions({ orgId, pageId, canEdit, draft })
   useOpenVersion(v, version, !!content.data, side.show)
@@ -83,7 +85,7 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
   if (content.isError && (!content.data || refused)) {
     const gone = content.error instanceof ApiError && content.error.code === 'not_found'
     return (
-      <div className="kb-state" data-testid="route">
+      <div className={screenState.screenState} data-testid="route">
         {gone ? 'Not found or no access.' : 'This page could not be loaded.'}
       </div>
     )
@@ -94,43 +96,43 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
   const sideToggle = <PanelToggle side="right" shown={side.shown} onToggle={side.toggle} />
   const location = <PagePath workspace={ws.name} meta={meta} model={model} />
   const actions = (
-    <div className="item-actions">
+    <ItemActions>
       <SaveStatus pageId={pageId} dirty={draft.dirty} stale={!!stale && !stale.clean} updatedAt={meta?.updatedAt} savedVersion={v.saved} />
       {canEdit && <EditButton edit={edit} />}
       <VersionControls v={controls} disabled={!!stale} />
-    </div>
+    </ItemActions>
   )
   // Across the top of the box, above the top row (DESIGN components.ai-banner).
-  const banner = !!meta && (meta.tag || model?.tagOf(meta.folderId)) === 'ai' && <AiBanner />
+  const banner = !!meta && (meta.tag || model?.tagOf(meta.folderId)) === 'ai' && <AiBanner phone={!topBar} />
 
   return (
-    <article className="page" data-testid="page" aria-labelledby="page-title-label">
+    <article className={styles.screen} data-fill-box="" data-testid="page" aria-labelledby="page-title-label">
       {topBar?.banner && banner && createPortal(banner, topBar.banner)}
       {!topBar && banner}
       {topBar?.start && createPortal(location, topBar.start)}
       {topBar?.end && createPortal(actions, topBar.end)}
       {topBar?.side && createPortal(sideToggle, topBar.side)}
-      <div className="page-grid" data-side-hidden={!side.shown || undefined}>
-        <div className="page-main">
+      <div className={styles.grid} data-testid="page-grid" data-side-hidden={!side.shown || undefined}>
+        <div className={styles.pageMain}>
           {!topBar && (
-            <div className="item-bar">
+            <ItemBar>
               {/* The location; the panel toggle ends its line, as it ends the issue's top bar. */}
-              <div className="item-where">
+              <div className={styles.itemWhere} data-testid="item-where">
                 {location}
                 {sideToggle}
               </div>
               {actions}
-            </div>
+            </ItemBar>
           )}
           {stale && <StaleNotice stale={stale} reload={reload} storageFailed={kb.queue.storageFailed} text={() => draft.typed() ?? stale.local ?? saved} onKeep={keepEdits} />}
           {!stale && kept && <KeptNotice version={kept} onOpenHistory={() => controls.setOpen(true)} onDismiss={() => kb.dismissKept(pageId)} />}
           {v.note && <RestoreNote note={v.note} onDismiss={v.dismissNote} />}
           {v.previewId && (
-            <div className="page-col">
+            <div className={styles.contentColumn}>
               <PageVersionPreview orgId={orgId} pageId={pageId} meta={meta} content={saved} model={model} v={v} />
             </div>
           )}
-          <div className="page-col" hidden={!!v.previewId}>
+          <div className={styles.contentColumn} hidden={!!v.previewId}>
             <ItemTitle
               kind="page"
               value={meta?.name ?? ''}
@@ -160,20 +162,11 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
             />
           </div>
         </div>
-        <div className="page-side-wrap" inert={!side.shown}>
+        <div className={styles.sideWrap} data-side-panel="" data-testid="page-side" inert={!side.shown}>
           {!meta?.pending && !meta?.failed &&
             (v.open ? <HistoryPanel orgId={orgId} kind="page" itemId={pageId} v={v} /> : <BacklinksPanel orgId={orgId} pageId={pageId} enabled={side.shown} />)}
         </div>
       </div>
     </article>
-  )
-}
-
-function AiBanner() {
-  return (
-    <p className="ai-banner" role="note" data-testid="ai-banner">
-      <SparkIcon size={14} />
-      Only AI is expected to change this page.
-    </p>
   )
 }

@@ -1,0 +1,41 @@
+.calloutBox {
+  background: var(--callout-fill);
+  border-radius: var(--rounded-menu);
+  box-shadow: inset 0 0 0 1px var(--callout-ring);
+  display: flex;
+  gap: var(--spacing-3);
+  padding: var(--space-14) var(--space-16);
+}
+
+.calloutIcon {
+  align-items: center;
+  background: var(--accent-soft);
+  border-radius: 8px;
+  color: var(--accent);
+  display: inline-flex;
+  flex: none;
+  height: 28px;
+  justify-content: center;
+  width: 28px;
+}
+
+.calloutMain {
+  flex: 1;
+  min-width: 0;
+}
+
+.calloutLabel {
+  color: var(--accent-ink);
+  display: block;
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  line-height: 1.8;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+/* The document's last block in the callout. */
+.calloutBody > [data-node-view-content-react] > :last-child {
+  margin-bottom: 0;
+}

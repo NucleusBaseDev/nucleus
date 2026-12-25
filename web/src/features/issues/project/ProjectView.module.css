@@ -1,0 +1,51 @@
+.project {
+  margin: 0 auto;
+  max-width: 920px;
+}
+
+.eyebrow {
+  align-items: center;
+  color: var(--faint);
+  display: flex;
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  gap: var(--space-8);
+  letter-spacing: var(--type-meta-mono-tracking);
+  margin: 0 0 var(--space-10);
+}
+
+.eyebrow code {
+  color: var(--accent-text);
+  font: inherit;
+}
+
+.title {
+  margin: 0 0 var(--spacing-5);
+}
+
+/* Filtered to empty: one empty state across the view. */
+.filteredEmpty {
+  align-items: center;
+  border: 1.5px dashed var(--hairline-strong);
+  border-radius: var(--rounded-board-card);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  margin-bottom: var(--spacing-4);
+  padding: var(--space-24) var(--space-14);
+  text-align: center;
+}
+
+/* A cover sits behind a veil of the current box color so the title stays legible. */
+:root[data-cover] .projectHead {
+  background: linear-gradient(var(--cover-veil), var(--cover-veil)), var(--theme-cover) center / cover, var(--box);
+  border-radius: var(--rounded-panel);
+  padding: var(--spacing-4);
+}
+
+:root[data-cover] .headingLabel {
+  background: var(--box);
+  border-radius: var(--rounded-control);
+  padding: var(--spacing-2) var(--spacing-3);
+  width: fit-content;
+}

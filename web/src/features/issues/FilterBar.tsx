@@ -31,6 +31,11 @@ import { useIsPhone } from '../../ui/useIsPhone'
 import { LabelDot } from '../../ui/LabelDot'
 import { Avatar } from './IssueAtoms'
 import type { ListMode } from './route'
+import menu from '../../ui/menu.module.css'
+import button from '../../ui/button.module.css'
+import field from '../../ui/field.module.css'
+import styles from './FilterBar.module.css'
+import viewSwitch from '../../ui/viewSwitch.module.css'
 
 /** How long typing in the title filter waits before the view follows (FR-47: ≤ 150 ms). */
 const TEXT_DEBOUNCE_MS = 120
@@ -82,30 +87,30 @@ export function FilterBar({ view, project, mode, onView, onMode, allFolded, onTo
     onView({ ...view, [key]: on ? view[key].filter((x) => x !== value) : [...view[key], value] })
   }
   return (
-    <div className="filter-bar" role="group" aria-label="View">
+    <div className={styles.filterBar} role="group" aria-label="View">
       <ModeSwitch mode={mode} onMode={onMode} />
       <DropdownMenu.Root>
-        <DropdownMenu.Trigger className={`btn-ghost filter-btn${count ? ' filter-btn-on' : ''}`} data-testid="filter-button" aria-label={count ? `Filter, ${count} on` : 'Filter'}>
+        <DropdownMenu.Trigger className={button.ghostButton} data-testid="filter-button" aria-label={count ? `Filter, ${count} on` : 'Filter'}>
           <FilterIcon size={14} />
           Filter
-          {count > 0 && <span className="filter-count" aria-hidden="true">{count}</span>}
+          {count > 0 && <span className={styles.activeCount} aria-hidden="true">{count}</span>}
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content className="menu filter-menu" align="start" sideOffset={4} data-testid="filter-menu" onCloseAutoFocus={keepMovedFocus}>
+          <DropdownMenu.Content className={`${menu.popup} ${styles.filterMenu}`} align="start" sideOffset={4} data-testid="filter-menu" onCloseAutoFocus={keepMovedFocus}>
             {FILTER_KEYS.map((key) => {
               const options = filterOptions(key, project)
               const on = view[key].length
               const items = options.map((o) => (
                 <DropdownMenu.CheckboxItem
                   key={o.value}
-                  className="menu-item picker-item"
+                  className={`${menu.menuItem} ${menu.choiceItem}`}
                   checked={view[key].includes(o.value)}
                   onSelect={(e) => e.preventDefault()}
                   onCheckedChange={() => toggle(key, o.value)}
                 >
                   {o.icon}
                   <span>{o.name}</span>
-                  <DropdownMenu.ItemIndicator className="picker-item-check">
+                  <DropdownMenu.ItemIndicator className={menu.choiceCheck}>
                     <CheckIcon size={14} />
                   </DropdownMenu.ItemIndicator>
                 </DropdownMenu.CheckboxItem>
@@ -114,21 +119,21 @@ export function FilterBar({ view, project, mode, onView, onMode, allFolded, onTo
               if (phone) {
                 return (
                   <DropdownMenu.Group key={key} data-testid={`filter-${key}-menu`}>
-                    <DropdownMenu.Label className="menu-label" data-testid={`filter-${key}`}>{FILTER_NAME[key]}</DropdownMenu.Label>
+                    <DropdownMenu.Label className={menu.menuLabel} data-testid={`filter-${key}`}>{FILTER_NAME[key]}</DropdownMenu.Label>
                     {items}
                   </DropdownMenu.Group>
                 )
               }
               return (
                 <DropdownMenu.Sub key={key}>
-                  <DropdownMenu.SubTrigger className="menu-item filter-sub" data-testid={`filter-${key}`}>
+                  <DropdownMenu.SubTrigger className={`${menu.menuItem} ${styles.subTrigger}`} data-testid={`filter-${key}`}>
                     <span>{FILTER_NAME[key]}</span>
-                    {on > 0 && <span className="menu-count">{on}</span>}
+                    {on > 0 && <span className={`${menu.menuCount} ${styles.subCount}`}>{on}</span>}
                     <ChevronRightIcon size={14} />
                   </DropdownMenu.SubTrigger>
                   <DropdownMenu.Portal>
-                    <DropdownMenu.SubContent className="menu filter-menu" sideOffset={4} collisionPadding={8} data-testid={`filter-${key}-menu`}>
-                      <DropdownMenu.Label className="menu-label">{FILTER_NAME[key]}</DropdownMenu.Label>
+                    <DropdownMenu.SubContent className={`${menu.popup} ${styles.filterMenu}`} sideOffset={4} collisionPadding={8} data-testid={`filter-${key}-menu`}>
+                      <DropdownMenu.Label className={menu.menuLabel}>{FILTER_NAME[key]}</DropdownMenu.Label>
                       {items}
                     </DropdownMenu.SubContent>
                   </DropdownMenu.Portal>
@@ -139,7 +144,7 @@ export function FilterBar({ view, project, mode, onView, onMode, allFolded, onTo
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
       {count > 0 && (
-        <button type="button" className="btn-text filter-clear" data-testid="filter-clear" onClick={() => onView(clearFilters(view))}>
+        <button type="button" className={button.textButton} data-testid="filter-clear" onClick={() => onView(clearFilters(view))}>
           Clear
         </button>
       )}
@@ -153,12 +158,12 @@ export function FilterBar({ view, project, mode, onView, onMode, allFolded, onTo
         spoken={manual ? `Sort: ${SORT_NAME.manual}` : `Sort: ${SORT_NAME[view.sort]}, ${view.dir === 'asc' ? 'ascending' : 'descending'}`}
         extra={!manual && (
           <>
-            <DropdownMenu.Separator className="menu-sep" />
+            <DropdownMenu.Separator className={menu.separator} />
             <DropdownMenu.RadioGroup value={view.dir} onValueChange={(d) => onView({ ...view, dir: d as 'asc' | 'desc' })}>
               {(['asc', 'desc'] as const).map((d) => (
-                <DropdownMenu.RadioItem key={d} value={d} className="menu-item picker-item">
+                <DropdownMenu.RadioItem key={d} value={d} className={`${menu.menuItem} ${menu.choiceItem}`}>
                   <span>{d === 'asc' ? 'Ascending' : 'Descending'}</span>
-                  <DropdownMenu.ItemIndicator className="picker-item-check">
+                  <DropdownMenu.ItemIndicator className={menu.choiceCheck}>
                     <CheckIcon size={14} />
                   </DropdownMenu.ItemIndicator>
                 </DropdownMenu.RadioItem>
@@ -178,7 +183,7 @@ export function FilterBar({ view, project, mode, onView, onMode, allFolded, onTo
       />
       <TitleFilter value={view.q} onChange={(q) => onView({ ...view, q })} />
       {view.group !== 'none' && (
-        <button type="button" className="btn-ghost filter-btn group-toggle-all" disabled={!onToggleAll} onClick={onToggleAll}>
+        <button type="button" className={`${button.ghostButton} ${styles.toggleAll}`} disabled={!onToggleAll} onClick={onToggleAll}>
           {allFolded ? <ExpandAllIcon size={14} /> : <CollapseAllIcon size={14} />}
           {allFolded ? 'Expand all' : 'Collapse all'}
         </button>
@@ -200,18 +205,18 @@ function ChoiceMenu({ label, testId, value, options, onChoose, shown, spoken, ex
 }) {
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger className="btn-ghost filter-btn" data-testid={`${testId}-button`} aria-label={spoken}>
-        <span className="filter-btn-label">{label}</span> <b>{shown}</b>
+      <DropdownMenu.Trigger className={button.ghostButton} data-testid={`${testId}-button`} aria-label={spoken}>
+        <span className={styles.choiceLabel}>{label}</span> <b className={styles.shownChoice}>{shown}</b>
         <ChevronDownIcon size={12} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className="menu filter-menu" align="start" sideOffset={4} data-testid={`${testId}-menu`} onCloseAutoFocus={keepMovedFocus}>
-          <DropdownMenu.Label className="menu-label">{label}</DropdownMenu.Label>
+        <DropdownMenu.Content className={`${menu.popup} ${styles.filterMenu}`} align="start" sideOffset={4} data-testid={`${testId}-menu`} onCloseAutoFocus={keepMovedFocus}>
+          <DropdownMenu.Label className={menu.menuLabel}>{label}</DropdownMenu.Label>
           <DropdownMenu.RadioGroup value={value} onValueChange={(v) => v !== value && onChoose(v)}>
             {options.map((o) => (
-              <DropdownMenu.RadioItem key={o.value} value={o.value} className="menu-item picker-item">
+              <DropdownMenu.RadioItem key={o.value} value={o.value} className={`${menu.menuItem} ${menu.choiceItem}`}>
                 <span>{o.name}</span>
-                <DropdownMenu.ItemIndicator className="picker-item-check">
+                <DropdownMenu.ItemIndicator className={menu.choiceCheck}>
                   <CheckIcon size={14} />
                 </DropdownMenu.ItemIndicator>
               </DropdownMenu.RadioItem>
@@ -234,7 +239,7 @@ function ModeSwitch({ mode, onMode }: { mode: ListMode; onMode: (m: ListMode) =>
     e.currentTarget.querySelector<HTMLButtonElement>(`[data-value="${next}"]`)?.focus()
   }
   return (
-    <div className="view-switch mode-switch" role="radiogroup" aria-label="Show issues as" onKeyDown={onKey} data-testid="view-switch">
+    <div className={`${viewSwitch.viewSwitch} ${styles.modeSwitch}`} role="radiogroup" aria-label="Show issues as" onKeyDown={onKey} data-testid="view-switch">
       {(['board', 'list'] as const).map((m) => (
         <button key={m} type="button" role="radio" aria-checked={mode === m} tabIndex={mode === m ? 0 : -1} data-value={m} onClick={() => onMode(m)}>
           {m === 'board' ? <TrackIcon size={14} /> : <MenuIcon size={14} />}
@@ -270,7 +275,7 @@ function TitleFilter({ value, onChange }: { value: string; onChange: (q: string)
   return (
     <input
       type="search"
-      className="field-input filter-text"
+      className={`${field.fieldInput} ${styles.titleFilter}`}
       placeholder="Filter by title"
       aria-label="Filter issues by title"
       value={text}

@@ -1,0 +1,6 @@
+.currentMark {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  margin-left: auto;
+}

@@ -1,24 +1,10 @@
-// The cascade of the global style sheets, in one place: which module imports
-// which must not decide which of two equal rules wins. shared.css is first, so
-// a feature's own rule wins over it; sheetsLast.ts adds the ones that win over
-// the features. main.tsx and Storybook's preview load both.
-import './ui/shared.css'
-import './ui/logo.css'
-import './ui/loader.css'
-import './features/auth/auth.css'
-import './features/today/today.css'
-import './features/issues/issues.css'
-import './features/kb/kb.css'
-import './features/settings/settings.css'
-import './features/activity/activity.css'
-import './features/audit/audit.css'
-import './editor/editor.css'
-import './features/edit/edit.css'
-import './features/history/history.css'
-import './features/links/links.css'
-import './features/meta/meta.css'
-import './features/issues/board.css'
-import './ui/frame.css'
-import './features/palette/palette.css'
-import './features/search/search.css'
-import './features/settings/themeEditor.css'
+// The global style sheets: the tokens, what belongs to the page, and the
+// document in the editor, whose elements the schemas write. Everything else is
+// in a CSS Module beside its component. No module may depend on where the build
+// puts it: where two rules meet on one element, the winner is more specific.
+import './ui/tokens.css'
+import './ui/base.css'
+import './editor/proseMirror.css'
+import './editor/prose.css'
+import './editor/codeHighlight.css'
+import './editor/diffMarks.css'

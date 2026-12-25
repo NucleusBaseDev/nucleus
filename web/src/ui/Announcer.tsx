@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { subscribeAnnouncer } from './announce'
+import srOnly from './srOnly.module.css'
 
 /** The app's two live regions, fed only by announce() (ui/announce.ts). */
 export function Announcer() {
@@ -17,10 +18,10 @@ export function Announcer() {
   )
   return (
     <>
-      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="announcer">
+      <div className={srOnly.srOnly} role="status" aria-live="polite" aria-atomic="true" data-testid="announcer">
         {polite}
       </div>
-      <div className="sr-only" role="alert" aria-live="assertive" aria-atomic="true">
+      <div className={srOnly.srOnly} role="alert" aria-live="assertive" aria-atomic="true">
         {assertive}
       </div>
     </>

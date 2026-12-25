@@ -60,8 +60,8 @@ test.describe('files', () => {
     await focusEnd(page)
     await choose(page, 'file', { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('release notes\n') })
     const card = editor.getByTestId('attachment-card')
-    await expect(card.locator('.nb-attachment-name')).toHaveText('notes.txt')
-    await expect(card.locator('.nb-attachment-meta')).toHaveText('14 B · TXT')
+    await expect(card.getByTestId('attachment-name')).toHaveText('notes.txt')
+    await expect(card.getByTestId('attachment-meta')).toHaveText('14 B · TXT')
     await savedDoc(page, (d) => d.content.some((n) => n.type === 'attachment'))
     const download = page.waitForEvent('download')
     await activate(card.getByTestId('attachment-download'))
@@ -97,7 +97,7 @@ test.describe('files', () => {
     await page.keyboard.press('ControlOrMeta+Enter')
     const posted = page.getByTestId('timeline').getByTestId('comment')
     await expect(posted).toHaveCount(1)
-    await expect(posted.getByTestId('attachment-card').locator('.nb-attachment-name')).toHaveText('notes.txt')
+    await expect(posted.getByTestId('attachment-card').getByTestId('attachment-name')).toHaveText('notes.txt')
   })
 
   test('a video is refused before it is sent', async ({ page }) => {

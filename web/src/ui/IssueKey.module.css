@@ -1,0 +1,11 @@
+.key {
+  color: var(--muted);
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--type-key-size);
+  min-width: 56px;
+}
+
+.pending {
+  color: var(--faint);
+}

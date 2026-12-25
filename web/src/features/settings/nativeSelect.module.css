@@ -1,0 +1,5 @@
+/* A select with the browser's own arrow; .fieldInput gives it the rest of its look. */
+.nativeSelect {
+  appearance: auto;
+  cursor: pointer;
+}

@@ -32,7 +32,6 @@ export function StatusMenu({
     <PickerMenu
       label="Status"
       testId="status-menu"
-      className="status-menu"
       options={orderStatuses(statuses).map((s) => ({ value: s.id, name: s.name, icon: <StatusIcon category={s.category} label={null} /> }))}
       current={current}
       onChoose={(id) => {

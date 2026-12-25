@@ -1,7 +1,6 @@
 import type { Preview } from '@storybook/react-vite'
 import { useLayoutEffect } from 'react'
 import '../src/sheets'
-import '../src/sheetsLast'
 // The theme fonts a workspace may choose, as the app loads them.
 import '../src/ui/ThemeBinding'
 import { setThemeChoice } from '../src/ui/theme'

@@ -5,6 +5,10 @@ import type { IssueRow, ProjectRow } from '../../data/issues'
 import { useIssues } from '../../data/issuesHooks'
 import { announce } from '../../ui/announce'
 import { formatDate } from '../../ui/dates'
+import { classes } from '../../ui/classes'
+import rowNote from '../../ui/rowNote.module.css'
+import attrs from './issue/Attributes.module.css'
+import styles from './CustomAttributes.module.css'
 
 /**
  * The custom attributes that apply to the issue's project (FR-49), after
@@ -13,7 +17,7 @@ import { formatDate } from '../../ui/dates'
  * left or Enter is pressed; a value the server refuses reverts and its
  * reason shows under the field. Read-only viewers see the values only.
  */
-export function CustomAttributes({ orgId, issue, project, canEdit }: { orgId: string; issue: IssueRow; project: ProjectRow; canEdit: boolean }) {
+export function CustomAttributes({ orgId, issue, project, canEdit, className }: { orgId: string; issue: IssueRow; project: ProjectRow; canEdit: boolean; className?: string }) {
   const issues = useIssues()
   const defs = project.attributes ?? []
   const [error, setError] = useState<{ id: string; message: string } | null>(null)
@@ -31,7 +35,7 @@ export function CustomAttributes({ orgId, issue, project, canEdit }: { orgId: st
     announce(value === null || value === '' ? `${d.name} cleared` : `${d.name} set`)
   }
   return (
-    <div className="custom-attrs" data-testid="custom-attributes">
+    <div className={classes(styles.fields, className)} data-testid="custom-attributes">
       {defs.map((d) => (
         <CustomField key={d.id} def={d} value={issue.custom?.[d.name]} project={project} canEdit={canEdit} onSet={(v) => set(d, v)} error={error?.id === d.id ? error.message : ''} />
       ))}
@@ -57,13 +61,13 @@ function CustomField({ def, value, project, canEdit, onSet, error }: {
   const described = error ? { 'aria-describedby': errorId, 'aria-invalid': true as const } : {}
   let control
   if (!canEdit) {
-    control = <span className={words ? 'attr-value' : 'attr-value attr-faint'} data-testid={`custom-${def.name}-readonly`}>{words || 'None'}</span>
+    control = <span className={classes(attrs.value, !words && attrs.faint)} data-testid={`custom-${def.name}-readonly`}>{words || 'None'}</span>
   } else if (def.type === 'select' || def.type === 'user') {
     const options = def.type === 'select' ? def.options.map((o) => ({ value: o, name: o })) : (project.members ?? []).map((m) => ({ value: m.userId, name: m.username }))
     // A user who left the project still shows until changed.
     if (text && !options.some((o) => o.value === text)) options.unshift({ value: text, name: words })
     control = (
-      <select id={id} className="attr-input" value={text} onChange={(e) => onSet(e.target.value || null)} data-testid={`custom-${def.name}`} {...described}>
+      <select id={id} className={styles.input} value={text} onChange={(e) => onSet(e.target.value || null)} data-testid={`custom-${def.name}`} {...described}>
         <option value="">None</option>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -73,7 +77,7 @@ function CustomField({ def, value, project, canEdit, onSet, error }: {
       </select>
     )
   } else if (def.type === 'date') {
-    control = <input id={id} type="date" className="attr-input" value={text} onChange={(e) => onSet(e.target.value || null)} data-testid={`custom-${def.name}`} {...described} />
+    control = <input id={id} type="date" className={styles.input} value={text} onChange={(e) => onSet(e.target.value || null)} data-testid={`custom-${def.name}`} {...described} />
   } else {
     // Text and number save on leaving the field (Enter leaves it); a number
     // is checked by the server, which explains a refusal in place.
@@ -95,7 +99,7 @@ function CustomField({ def, value, project, canEdit, onSet, error }: {
         type="text"
         inputMode={def.type === 'number' ? 'decimal' : undefined}
         maxLength={def.type === 'text' ? MAX_TEXT_VALUE : undefined}
-        className="attr-input"
+        className={styles.input}
         defaultValue={text}
         placeholder="None"
         onBlur={(e) => commit(e.target.value)}
@@ -106,11 +110,11 @@ function CustomField({ def, value, project, canEdit, onSet, error }: {
     )
   }
   return (
-    <div className="attr attr-custom">
-      {canEdit ? <label className="attr-label" htmlFor={id}>{def.name}</label> : <span className="attr-label">{def.name}</span>}
+    <div className={`${attrs.attr} ${attrs.custom}`}>
+      {canEdit ? <label className={attrs.label} data-testid="attr-label" htmlFor={id}>{def.name}</label> : <span className={attrs.label} data-testid="attr-label">{def.name}</span>}
       {control}
       {error && (
-        <p className="row-note row-error attr-custom-error" id={errorId} role="alert" data-testid={`custom-${def.name}-error`}>
+        <p className={`${rowNote.note} ${rowNote.error} ${styles.error}`} id={errorId} role="alert" data-testid={`custom-${def.name}-error`}>
           {error}
         </p>
       )}

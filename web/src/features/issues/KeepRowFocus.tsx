@@ -1,6 +1,6 @@
 import { Component, type ReactNode } from 'react'
 
-const GROUP = '.issue-group'
+const GROUP = '[data-issue-group]'
 type Held = { row: HTMLElement; group: HTMLElement | null }
 
 /** The issue's row under `root`, by its link (its first button while it isn't saved). */

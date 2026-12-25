@@ -1,6 +1,7 @@
 import { DropdownMenu } from 'radix-ui'
 import type { ComponentPropsWithoutRef, ReactNode } from 'react'
 import { CheckIcon } from './icons'
+import menu from './menu.module.css'
 
 /** One choice of a picker: its value, words and icon. */
 export type PickerOption = { value: string; name: string; icon?: ReactNode }
@@ -19,7 +20,6 @@ export type PickerTriggerProps = ComponentPropsWithoutRef<typeof DropdownMenu.Tr
 export function PickerMenu({
   label,
   testId,
-  className = '',
   options,
   current,
   onChoose,
@@ -32,7 +32,6 @@ export function PickerMenu({
 }: {
   label: string
   testId: string
-  className?: string
   options: PickerOption[]
   current: string
   onChoose: (value: string) => void
@@ -48,8 +47,8 @@ export function PickerMenu({
     <DropdownMenu.Root open={open} onOpenChange={onOpenChange}>
       <DropdownMenu.Trigger {...triggerProps}>{children}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className={`menu picker-menu ${className}`} align={align} sideOffset={4} data-testid={testId} onCloseAutoFocus={onCloseAutoFocus}>
-          <DropdownMenu.Label className="menu-label">{label}</DropdownMenu.Label>
+        <DropdownMenu.Content className={menu.popup} align={align} sideOffset={4} data-testid={testId} onCloseAutoFocus={onCloseAutoFocus}>
+          <DropdownMenu.Label className={menu.menuLabel}>{label}</DropdownMenu.Label>
           <DropdownMenu.RadioGroup
             value={current}
             onValueChange={(value) => {
@@ -57,10 +56,10 @@ export function PickerMenu({
             }}
           >
             {options.map((o) => (
-              <DropdownMenu.RadioItem key={o.value} value={o.value} className="menu-item picker-item">
+              <DropdownMenu.RadioItem key={o.value} value={o.value} className={`${menu.menuItem} ${menu.choiceItem}`}>
                 {o.icon}
                 <span>{o.name}</span>
-                <DropdownMenu.ItemIndicator className="picker-item-check">
+                <DropdownMenu.ItemIndicator className={menu.choiceCheck}>
                   <CheckIcon size={14} />
                 </DropdownMenu.ItemIndicator>
               </DropdownMenu.RadioItem>

@@ -1,0 +1,17 @@
+/* A refused upload (video, over the limit): by the drop point, in danger ink. */
+.uploadRefusal {
+  background: var(--menu);
+  border-radius: var(--rounded-menu);
+  box-shadow: var(--shadow-menu);
+  color: var(--danger);
+  font-size: var(--type-small-size);
+  max-width: 280px;
+  padding: var(--space-6) var(--space-10);
+  position: absolute;
+  z-index: 20;
+}
+
+/* The page or issue picker, at the caret. */
+.caretPicker {
+  position: absolute;
+}

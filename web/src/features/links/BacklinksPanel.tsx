@@ -6,7 +6,8 @@ import { useBacklinks } from '../../data/linksHooks'
 import { PageIcon } from '../../ui/icons'
 import { StatusIcon } from '../../ui/StatusIcon'
 import { LinkGlyph } from './LinkGlyph'
-import './links.css'
+import section from '../../ui/itemSection.module.css'
+import styles from './BacklinksPanel.module.css'
 
 type Card = { kind: 'issue'; id: string; linkedAt: string; issue: IssueSummaryJSON } | { kind: 'page'; id: string; linkedAt: string; page: PageSummaryJSON }
 
@@ -26,7 +27,7 @@ function KindFilter({ label, items, value, onChange }: {
     { kind: 'page', label: 'Pages', count: items.length - issues },
   ] as const
   return (
-    <div className="links-kind" role="radiogroup" aria-label={label}>
+    <div className={styles.kindFilter} role="radiogroup" aria-label={label}>
       {choices.map((choice) => (
         <label key={choice.kind}>
           <input type="radio" name={name} value={choice.kind} checked={value === choice.kind} onChange={() => onChange(choice.kind)} />
@@ -73,14 +74,14 @@ function LinkLists({ orgId, q, order, setOrder }: {
   const visibleOut = out.filter((link) => outgoing === 'all' || link.kind === outgoing)
 
   return (
-    <aside className="backlinks" aria-labelledby="backlinks-label" data-testid="backlinks">
-      <div className="backlinks-head">
-        <h2 className="backlinks-label" id="backlinks-label">
+    <aside className={styles.backlinksPanel} aria-labelledby="backlinks-label" data-testid="backlinks">
+      <div className={styles.panelHead}>
+        <h2 className={styles.panelLabel} id="backlinks-label">
           <LinkGlyph />
           Backlinks <b data-testid="backlinks-count">{data ? visibleCards.length : ''}</b>
         </h2>
         {cards.length > 1 && (
-          <div className="backlinks-sort" role="group" aria-label="Sort backlinks by link date">
+          <div className={styles.sort} role="group" aria-label="Sort backlinks by link date">
             {(['newest', 'oldest'] as const).map((o) => (
               <button key={o} type="button" aria-pressed={order === o} onClick={() => setOrder(o)}>
                 {o === 'newest' ? 'Newest' : 'Oldest'}
@@ -89,18 +90,18 @@ function LinkLists({ orgId, q, order, setOrder }: {
           </div>
         )}
       </div>
-      {q.isPending && <p className="backlinks-note">Loading…</p>}
-      {q.isError && <p className="backlinks-note">Backlinks could not be loaded.</p>}
+      {q.isPending && <p className={section.sectionNote}>Loading…</p>}
+      {q.isError && <p className={section.sectionNote}>Backlinks could not be loaded.</p>}
       {data?.truncated && (
-        <p className="backlinks-note" data-testid="backlinks-truncated">
+        <p className={section.sectionNote} data-testid="backlinks-truncated">
           Showing first 1,000
         </p>
       )}
       {data && <KindFilter label="Filter backlinks" items={cards} value={incoming} onChange={setIncoming} />}
-      {data && cards.length === 0 && <p className="backlinks-note">No backlinks yet. Issues and pages that link here show up here.</p>}
-      {cards.length > 0 && visibleCards.length === 0 && <p className="backlinks-note">No matching backlinks.</p>}
+      {data && cards.length === 0 && <p className={section.sectionNote}>No backlinks yet. Issues and pages that link here show up here.</p>}
+      {cards.length > 0 && visibleCards.length === 0 && <p className={section.sectionNote}>No matching backlinks.</p>}
       {visibleCards.length > 0 && (
-        <ul className="backlinks-list" data-testid="backlinks-list">
+        <ul className={styles.backlinksList} data-testid="backlinks-list">
           {visibleCards.map((c) => (
             <li key={`${c.kind}:${c.id}`}>{c.kind === 'issue' ? <IssueCard orgId={orgId} issue={c.issue} /> : <PageCard orgId={orgId} page={c.page} />}</li>
           ))}
@@ -109,13 +110,13 @@ function LinkLists({ orgId, q, order, setOrder }: {
 
       {out.length > 0 && (
         <>
-          <h2 className="backlinks-label backlinks-out-label" id="links-out-label">
+          <h2 className={`${styles.panelLabel} ${styles.outLabel}`} id="links-out-label">
             <PageIcon size={14} />
             Links out <b>{visibleOut.length}</b>
           </h2>
           <KindFilter label="Filter links out" items={out} value={outgoing} onChange={setOutgoing} />
-          {visibleOut.length === 0 && <p className="backlinks-note">No matching links out.</p>}
-          <ul className="links-out" aria-labelledby="links-out-label" data-testid="links-out">
+          {visibleOut.length === 0 && <p className={section.sectionNote}>No matching links out.</p>}
+          <ul className={styles.outList} aria-labelledby="links-out-label" data-testid="links-out">
             {visibleOut.map((o) =>
               o.issue ? (
                 <li key={`i:${o.issue.id}`}>
@@ -124,13 +125,13 @@ function LinkLists({ orgId, q, order, setOrder }: {
               ) : o.page ? (
                 <li key={`p:${o.page.id}:${o.targetBlockId ?? ''}`}>
                   <Link
-                    className="link-out"
+                    className={styles.outLink}
                     to="/o/$orgId/page/$pageId"
                     params={{ orgId, pageId: o.page.id }}
                     search={o.targetBlockId ? { heading: o.targetBlockId } : {}}
                   >
                     <PageIcon size={15} />
-                    <span className="link-out-name">{o.page.name}</span>
+                    <span className={styles.outName}>{o.page.name}</span>
                     <small>{o.targetBlockId ? `${o.page.path} §` : o.page.path}</small>
                   </Link>
                 </li>
@@ -147,21 +148,21 @@ function IssueCard({ orgId, issue }: { orgId: string; issue: IssueSummaryJSON })
   const done = issue.status.category === 'done'
   return (
     <Link
-      className="backlink-card"
+      className={styles.backlinkCard}
       to="/o/$orgId/issue/$issueKey"
       params={{ orgId, issueKey: issue.key }}
       data-done={done || undefined}
       data-testid="backlink-issue"
       aria-label={`${issue.key} ${issue.title}, ${issue.status.name}`}
     >
-      <span className="backlink-top">
+      <span className={styles.cardTop}>
         <StatusIcon category={issue.status.category} label={null} />
-        <code className="backlink-key">{issue.key}</code>
-        <small className="backlink-project">{issue.projectName}</small>
+        <code className={styles.key}>{issue.key}</code>
+        <small className={styles.projectName}>{issue.projectName}</small>
       </span>
-      <span className="backlink-title">{issue.title}</span>
-      <span className="backlink-meta">
-        <span className="link-pill" data-category={issue.status.category}>
+      <span className={styles.cardTitle} data-testid="backlink-title">{issue.title}</span>
+      <span className={styles.cardFoot}>
+        <span className={styles.statusPill} data-testid="link-pill" data-category={issue.status.category}>
           {issue.status.name}
         </span>
       </span>
@@ -171,12 +172,12 @@ function IssueCard({ orgId, issue }: { orgId: string; issue: IssueSummaryJSON })
 
 function PageCard({ orgId, page }: { orgId: string; page: PageSummaryJSON }) {
   return (
-    <Link className="backlink-card backlink-page" to="/o/$orgId/page/$pageId" params={{ orgId, pageId: page.id }} data-testid="backlink-page">
-      <span className="backlink-top">
+    <Link className={`${styles.backlinkCard} ${styles.pageCard}`} to="/o/$orgId/page/$pageId" params={{ orgId, pageId: page.id }} data-testid="backlink-page">
+      <span className={styles.cardTop}>
         <PageIcon size={15} />
-        <span className="backlink-title">{page.name}</span>
+        <span className={styles.cardTitle} data-testid="backlink-title">{page.name}</span>
       </span>
-      <small className="backlink-path">{page.path}</small>
+      <small className={styles.path}>{page.path}</small>
     </Link>
   )
 }
@@ -184,11 +185,11 @@ function PageCard({ orgId, page }: { orgId: string; page: PageSummaryJSON }) {
 function OutIssue({ orgId, issue }: { orgId: string; issue: IssueSummaryJSON }) {
   const done = issue.status.category === 'done'
   return (
-    <Link className="link-out" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: issue.key }} data-done={done || undefined}>
+    <Link className={styles.outLink} to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: issue.key }} data-done={done || undefined}>
       <StatusIcon category={issue.status.category} label={null} size={15} />
-      <code className="backlink-key">{issue.key}</code>
-      <span className="link-out-name">{issue.title}</span>
-      {done ? <span className="link-pill" data-category="done">Done</span> : <small>{issue.projectName}</small>}
+      <code className={styles.key}>{issue.key}</code>
+      <span className={styles.outName}>{issue.title}</span>
+      {done ? <span className={styles.statusPill} data-testid="link-pill" data-category="done">Done</span> : <small>{issue.projectName}</small>}
     </Link>
   )
 }

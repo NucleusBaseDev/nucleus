@@ -1,0 +1,49 @@
+/* As wide as the rail, flush with its edges, above the footer's hairline. No open dot: the avatar keeps its glow. */
+
+/* The role as well, to win over a menu's own least width. */
+.avatarMenu[role='menu'] {
+  min-width: 0;
+}
+
+.menuHead {
+  align-items: center;
+  display: flex;
+  gap: var(--space-10);
+  padding: var(--space-10) var(--space-8);
+}
+
+/* Two classes, to win over the avatar that opens the menu. */
+.menuHead .staticAvatar {
+  cursor: default;
+  height: 34px;
+  margin: 0;
+  width: 34px;
+}
+
+.menuHead .staticAvatar::after {
+  content: none;
+}
+
+.who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fullName {
+  color: var(--ink-2);
+  font-size: var(--type-size-13-5);
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.handle {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

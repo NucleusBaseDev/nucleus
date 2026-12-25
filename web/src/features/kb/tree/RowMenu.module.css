@@ -1,0 +1,26 @@
+.rowMore {
+  opacity: 0;
+}
+
+[data-tree-row]:hover .rowMore,
+[data-tree-row]:focus-visible .rowMore,
+.rowMore[data-state='open'] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .rowMore {
+    opacity: 1;
+  }
+}
+
+/* "Use as template" (a menuitemcheckbox): the check sits at the end, as in pickers. */
+.checkMark {
+  display: inline-flex;
+  margin-left: auto;
+}
+
+/* Two classes, to win over a menu entry's own icon color. */
+.checkItem .checkMark svg {
+  color: var(--accent-text);
+}

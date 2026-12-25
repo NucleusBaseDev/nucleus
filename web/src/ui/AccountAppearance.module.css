@@ -1,0 +1,136 @@
+/* A switch row: the name over a faint note, the track at the right. */
+.switchName {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.switchNote {
+  color: var(--faint);
+  font-size: var(--type-size-11);
+  font-weight: 500;
+}
+
+.switchTrack {
+  background: var(--toggle-off);
+  border-radius: var(--rounded-full);
+  margin-left: auto;
+  padding: var(--space-2);
+  width: 30px;
+}
+
+.switchTrack::before {
+  background: var(--box);
+  border-radius: var(--rounded-full);
+  content: '';
+  display: block;
+  height: 14px;
+  width: 14px;
+}
+
+[aria-checked='true'] > .switchTrack {
+  background: var(--accent);
+}
+
+[aria-checked='true'] > .switchTrack::before {
+  background: var(--on-accent);
+  transform: translateX(12px);
+}
+
+/* The avatar menu's Appearance row: its name, then the segments. */
+.appearanceRow {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  padding: var(--spacing-1) var(--spacing-1) var(--spacing-1) var(--space-8);
+}
+
+.appearanceName {
+  color: var(--ink-2);
+  font-size: var(--type-size-13-5);
+}
+
+/* The avatar menu's Appearance segments, drawn smaller than the settings page's. */
+[data-menu='account'] .themeSegment {
+  height: 24px;
+  width: 30px;
+}
+
+/* Two classes, to win over the avatar's own size. */
+.sheetTitle .titleAvatar {
+  cursor: default;
+  flex: none;
+  height: 36px;
+  width: 36px;
+}
+
+/* The phone's account sheet. */
+.accountSheet {
+  background: var(--menu);
+  border-radius: 26px 26px 0 0;
+  bottom: 0;
+  box-shadow: var(--shadow-menu);
+  left: 50%;
+  max-height: 90dvh;
+  max-width: 420px;
+  overflow: auto;
+  padding: var(--spacing-4);
+  position: fixed;
+  transform: translateX(-50%);
+  width: 100%;
+  z-index: 41;
+}
+
+/* Two classes, to win over the head's own layout (ui/dialog.module.css). */
+.accountSheet .accountHead {
+  justify-content: space-between;
+}
+
+.accountSheet .closeButton {
+  min-height: var(--spacing-touch-min);
+  min-width: var(--spacing-touch-min);
+}
+
+.accountSheet h2 {
+  align-items: center;
+  display: flex;
+  font-size: var(--type-size-15);
+  font-weight: 650;
+  gap: var(--spacing-3);
+  overflow-wrap: anywhere;
+}
+
+.accountSheet h2 small {
+  color: var(--faint);
+  display: block;
+  font-family: var(--font-mono);
+  font-weight: 400;
+}
+
+.accountSheet fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.accountSheet input {
+  accent-color: var(--accent);
+  margin-left: auto;
+}
+
+.sheetGrab {
+  background: var(--toggle-off);
+  border-radius: var(--rounded-full);
+  display: block;
+  height: 5px;
+  margin: 0 auto var(--spacing-2);
+  width: 38px;
+}
+
+/* Appearance's own caption inside the sheet's Preferences group. */
+.appearanceLegend {
+  color: var(--ink-2);
+  font-size: var(--type-size-13-5);
+  padding: var(--spacing-2) var(--space-10) 0;
+}

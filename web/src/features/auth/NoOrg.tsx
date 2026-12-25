@@ -4,8 +4,9 @@ import { useRef } from 'react'
 import { signOut, useSession } from '../../data/queries'
 import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
-import './auth.css'
 import { ArrowRightIcon, BuildingIcon, SignOutIcon } from '../../ui/icons'
+import button from '../../ui/button.module.css'
+import emptyState from '../../ui/emptyState.module.css'
 
 /**
  * No organization (DESIGN Feedback → Empty states; EXPERIENCE State
@@ -24,26 +25,26 @@ export function NoOrg() {
   if (!user) return null
   if (!user.root && !user.createsOrgs) return <NoAccess />
   return (
-    <section className="empty-state" data-testid="no-org">
-      <span className="empty-state-tile" aria-hidden="true">
+    <section className={emptyState.emptyState} data-testid="no-org">
+      <span className={emptyState.emptyTile} aria-hidden="true">
         <BuildingIcon size={18} />
       </span>
-      <h1 className="empty-state-title" ref={ref} tabIndex={-1}>
+      <h1 className={emptyState.emptyTitle} ref={ref} tabIndex={-1}>
         No organization yet
       </h1>
-      <p className="empty-state-text">Organizations hold your workspaces, projects and pages. Create one when you're ready.</p>
-      <div className="empty-state-actions">
-        <Link to="/new-org" className="btn-primary">
+      <p className={emptyState.emptyText}>Organizations hold your workspaces, projects and pages. Create one when you're ready.</p>
+      <div className={emptyState.emptyActions}>
+        <Link to="/new-org" className={button.primaryButton}>
           Create organization
           <ArrowRightIcon />
         </Link>
         {(user.root || user.managesUsers) && (
-          <Link to="/settings/users" className="btn-ghost" data-testid="manage-users">
+          <Link to="/settings/users" className={button.ghostButton} data-testid="manage-users">
             Manage users
           </Link>
         )}
         {user.root && (
-          <Link to="/settings/level" search={{ level: 'instance' }} className="btn-ghost">
+          <Link to="/settings/level" search={{ level: 'instance' }} className={button.ghostButton}>
             Instance settings
           </Link>
         )}
@@ -67,15 +68,15 @@ function NoAccess() {
     }
   }
   return (
-    <section className="empty-state" data-testid="no-access">
-      <span className="empty-state-tile" aria-hidden="true">
+    <section className={emptyState.emptyState} data-testid="no-access">
+      <span className={emptyState.emptyTile} aria-hidden="true">
         <BuildingIcon size={18} />
       </span>
-      <h1 className="empty-state-title" ref={ref} tabIndex={-1}>
+      <h1 className={emptyState.emptyTitle} ref={ref} tabIndex={-1}>
         You don't have access to anything yet.
       </h1>
-      <p className="empty-state-text">Someone who runs this space can add you to an organization, workspace or project. It will show up here when they do.</p>
-      <button type="button" className="btn-ghost" onClick={() => void onSignOut()} data-testid="no-access-sign-out">
+      <p className={emptyState.emptyText}>Someone who runs this space can add you to an organization, workspace or project. It will show up here when they do.</p>
+      <button type="button" className={button.ghostButton} onClick={() => void onSignOut()} data-testid="no-access-sign-out">
         <SignOutIcon size={15} /> Sign out
       </button>
     </section>

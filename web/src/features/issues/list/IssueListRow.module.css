@@ -1,0 +1,57 @@
+.row {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.line {
+  align-items: center;
+  border-radius: var(--rounded-row);
+  display: flex;
+  gap: var(--space-8);
+  min-height: var(--spacing-touch-min);
+  padding: 0 var(--space-8);
+}
+
+.row[data-pending] .line,
+.row[data-failed] .line {
+  background: repeating-linear-gradient(135deg, var(--pending-stripe-start) 0 8px, var(--pending-stripe-end) 8px 16px);
+}
+
+.row[data-overdue] .line {
+  background: var(--overdue-tint);
+}
+
+.main {
+  align-items: center;
+  border-radius: 9px;
+  color: inherit;
+  display: flex;
+  flex: 1;
+  gap: var(--space-12);
+  min-height: 40px;
+  min-width: 0;
+  padding: 0 var(--space-6);
+  text-decoration: none;
+}
+
+a.main:hover {
+  background: var(--group-header);
+}
+
+/* In a list with sub-issues the title takes a line of its own, above the key
+   and the rest: beside them, at the indent, nothing of it would be left. */
+@media (width < 600px) {
+  .row[data-stacked] .line {
+    min-height: 54px;
+  }
+
+  .row[data-stacked] .main {
+    column-gap: var(--space-10);
+    flex-wrap: wrap;
+    padding-block: var(--space-5);
+    row-gap: 0;
+  }
+}

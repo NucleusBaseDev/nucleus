@@ -6,6 +6,7 @@ import { ApiError, command } from '../../data/client'
 import { LOCAL_DATA_LEFT, orgsQuery, signIn } from '../../data/queries'
 import { announce } from '../../ui/announce'
 import { BrandedLoader } from '../../ui/BrandedLoader'
+import { classes } from '../../ui/classes'
 import { requestHeadingFocus } from '../../ui/focus'
 import { KnowIcon, LockIcon, PlanIcon, TrackIcon, UserIcon } from '../../ui/icons'
 import { LoginWordmark, Lockup } from '../../ui/Logo'
@@ -13,7 +14,10 @@ import { ThemeSwitch } from '../../ui/ThemeSwitch'
 import { copy, lockoutSentence, lockoutValue } from './copy'
 import { ErrorSlot, Field } from './Field'
 import { safeDestination } from './destination'
-import './auth.css'
+import button from '../../ui/button.module.css'
+import styles from './Login.module.css'
+import cornerTheme from './cornerTheme.module.css'
+import notice from '../../ui/notice.module.css'
 
 /** Sign-in success timings (EXPERIENCE Motion). */
 const SWEEP_MS = 420
@@ -147,53 +151,53 @@ export function LoginPage() {
   const hasMessage = !!error || locked || lockOver
 
   return (
-    <div className="login-room" data-testid="login">
-      <div className="login" inert={transitioning || undefined}>
-        <section className="login-hero" aria-label="Nucleus">
-          <div className="login-lockup">
+    <div className={styles.loginRoom} data-testid="login">
+      <div className={styles.loginBox} inert={transitioning || undefined}>
+        <section className={styles.hero} aria-label="Nucleus">
+          <div className={styles.heroLockup} data-testid="login-lockup">
             <Lockup size={32} variant="login" />
           </div>
-          <p className="login-eyebrow">Your work has a home</p>
-          <h1 className="login-headline">
+          <p className={styles.heroEyebrow}>Your work has a home</p>
+          <h1 className={styles.headline}>
             <span>PLAN IT</span>
             <span>TRACK IT</span>
-            <span className="login-know">KNOW IT</span>
+            <span className={styles.headlineKnow}>KNOW IT</span>
           </h1>
-          <p className="login-sub">
+          <p className={styles.heroText}>
             Projects, issues and knowledge stay connected, so you can go from question to decision without losing context.
           </p>
-          <div className="login-steps" aria-hidden="true">
-            <div className="login-steps-line" />
-            <div className="login-step">
-              <span className="login-step-tile">
+          <div className={styles.heroSteps} aria-hidden="true">
+            <div className={styles.stepsLine} />
+            <div className={styles.heroStep} data-testid="login-step">
+              <span className={styles.stepTile}>
                 <PlanIcon size={22} />
               </span>
               <b>Plan</b>
             </div>
-            <div className="login-step">
-              <span className="login-step-tile">
+            <div className={styles.heroStep} data-testid="login-step">
+              <span className={styles.stepTile}>
                 <TrackIcon size={22} />
               </span>
               <b>Track</b>
             </div>
-            <div className="login-step">
-              <span className="login-step-tile">
+            <div className={styles.heroStep} data-testid="login-step">
+              <span className={styles.stepTile}>
                 <KnowIcon size={22} />
               </span>
               <b>Know</b>
             </div>
           </div>
-          <div className="login-giant" aria-hidden="true">
+          <div className={styles.giantWordmark} data-testid="login-giant" aria-hidden="true">
             <LoginWordmark />
           </div>
         </section>
-        <section className="login-right">
-          <ThemeSwitch className="corner-theme" />
-          <main className="login-card">
-            <h2 className="login-title">Welcome back</h2>
-            <p className="login-subline">Sign in to continue</p>
+        <section className={styles.signInSide}>
+          <ThemeSwitch className={cornerTheme.cornerTheme} />
+          <main className={styles.signInCard}>
+            <h2 className={styles.signInTitle}>Welcome back</h2>
+            <p className={styles.signInLead}>Sign in to continue</p>
             {dataLeft && (
-              <p className="notice" role="alert" data-testid="local-data-notice">
+              <p className={notice.notice} role="alert" data-testid="local-data-notice">
                 {copy.localDataLeft}
               </p>
             )}
@@ -236,26 +240,26 @@ export function LoginPage() {
                       .
                     </>
                   ) : lockOver ? (
-                    <span className="auth-ok">{copy.lockoutOver}</span>
+                    <span className={styles.lockoutOver}>{copy.lockoutOver}</span>
                   ) : null)}
               </ErrorSlot>
               <button
                 type="submit"
-                className="btn-primary login-submit"
+                className={`${button.primaryButton} ${styles.submitButton}`}
                 data-phase={phase}
                 aria-disabled={locked || phase !== 'idle' || undefined}
                 aria-busy={phase === 'busy' || undefined}
                 aria-describedby={locked && hasMessage ? msgId : undefined}
               >
-                <span className="login-submit-fill" aria-hidden="true" />
-                <span className="login-submit-label">{phase === 'busy' ? 'Signing in…' : 'Sign in to Nucleus'}</span>
+                <span className={styles.submitFill} aria-hidden="true" />
+                <span className={styles.submitLabel}>{phase === 'busy' ? 'Signing in…' : 'Sign in to Nucleus'}</span>
               </button>
             </form>
           </main>
         </section>
       </div>
       {(phase === 'fade' || phase === 'loader') && (
-        <div className={reduceMotion ? 'signin-overlay signin-overlay-reduced' : 'signin-overlay'} data-testid="signin-overlay">
+        <div className={classes(styles.signInOverlay, reduceMotion && styles.overlayReduced)} data-testid="signin-overlay">
           <BrandedLoader inline />
         </div>
       )}

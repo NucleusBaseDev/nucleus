@@ -8,7 +8,11 @@ import { FilterPicker } from '../../ui/FilterPicker'
 import { PickerMenu } from '../../ui/PickerMenu'
 import { useKbContext } from '../../data/kbContext'
 import { validateSearchParams, type SearchParams } from './searchParams'
-import './search.css'
+import button from '../../ui/button.module.css'
+import field from '../../ui/field.module.css'
+import srOnly from '../../ui/srOnly.module.css'
+import styles from './SearchScreen.module.css'
+import { IssueKey } from '../../ui/IssueKey'
 
 /** How long typing must pause before the query is asked (NFR-4: results within 100 ms of it). */
 const SETTLE_MS = 120
@@ -85,7 +89,7 @@ export function SearchScreen({ params }: { params: SearchParams }) {
   const kindName = KINDS.find((k) => k.value === (params.kind ?? ''))!.name
   const active = (params.ws?.length ?? 0) + (params.project?.length ?? 0) + (params.kind ? 1 : 0)
 
-  const rows = () => [...(list.current?.querySelectorAll<HTMLElement>('.search-result') ?? [])]
+  const rows = () => [...(list.current?.querySelectorAll<HTMLElement>('[data-testid="search-result"]') ?? [])]
   const onFieldKey = (e: KeyboardEvent<HTMLInputElement>) => {
     const first = e.key === 'ArrowDown' ? rows()[0] : undefined
     if (first) {
@@ -104,19 +108,19 @@ export function SearchScreen({ params }: { params: SearchParams }) {
   }
 
   return (
-    <section className="search-screen" aria-labelledby="search-title" data-testid="search-screen">
-      <header className="search-head">
-        <h1 className="search-title" id="search-title">
+    <section className={styles.searchScreen} aria-labelledby="search-title" data-testid="search-screen">
+      <header className={styles.searchHead}>
+        <h1 className={styles.searchTitle} id="search-title">
           Search
         </h1>
-        <p className="search-sub">Pages and issues in {org.name} that you can open. An issue key finds its issue.</p>
+        <p className={styles.searchLead}>Pages and issues in {org.name} that you can open. An issue key finds its issue.</p>
       </header>
-      <div className="search-field">
+      <div className={styles.searchField}>
         <SearchIcon size={16} />
         <input
           ref={input}
           type="search"
-          className="field-input search-input"
+          className={`${field.fieldInput} ${styles.searchInput}`}
           aria-label={`Search ${org.name}`}
           aria-describedby={hintId}
           placeholder="Search pages and issues"
@@ -127,10 +131,10 @@ export function SearchScreen({ params }: { params: SearchParams }) {
           data-testid="search-input"
         />
       </div>
-      <p className="sr-only" id={hintId}>
+      <p className={srOnly.srOnly} id={hintId}>
         Results appear as you type. Press Down to move into them.
       </p>
-      <div className="search-filters" role="group" aria-label="Filters">
+      <div className={styles.searchFilters} role="group" aria-label="Filters">
         <FilterPicker
           label="Workspaces"
           testId="search-filter-ws-menu"
@@ -142,7 +146,7 @@ export function SearchScreen({ params }: { params: SearchParams }) {
           open={picker === 'ws'}
           onOpenChange={(o) => setPicker(o ? 'ws' : '')}
         >
-          <button type="button" className={`btn-ghost search-filter${params.ws?.length ? ' search-filter-on' : ''}`} aria-label={`Workspace: ${wsName}`} data-testid="search-filter-ws">
+          <button type="button" className={button.ghostButton} aria-label={`Workspace: ${wsName}`} data-testid="search-filter-ws">
             {wsName}
           </button>
         </FilterPicker>
@@ -160,7 +164,7 @@ export function SearchScreen({ params }: { params: SearchParams }) {
         >
           <button
             type="button"
-            className={`btn-ghost search-filter${params.project?.length ? ' search-filter-on' : ''}`}
+            className={button.ghostButton}
             aria-label={`Project: ${projectName}`}
             data-testid="search-filter-project"
           >
@@ -174,7 +178,7 @@ export function SearchScreen({ params }: { params: SearchParams }) {
           current={params.kind ?? ''}
           onChoose={(v) => setFilters({ kind: (v || undefined) as SearchParams['kind'] })}
           triggerProps={{
-            className: `btn-ghost search-filter${params.kind ? ' search-filter-on' : ''}`,
+            className: button.ghostButton,
             'aria-label': `Type: ${kindName}`,
             'data-testid': 'search-filter-kind',
           }}
@@ -182,31 +186,31 @@ export function SearchScreen({ params }: { params: SearchParams }) {
           <span>{kindName}</span>
         </PickerMenu>
         {active > 0 && (
-          <button type="button" className="tree-note-btn" onClick={() => setFilters({ ws: [], project: [], kind: undefined })} data-testid="search-clear">
+          <button type="button" className={button.quietButton} onClick={() => setFilters({ ws: [], project: [], kind: undefined })} data-testid="search-clear">
             Clear filters
           </button>
         )}
       </div>
 
       {!q.trim() ? (
-        <p className="search-note" data-testid="search-empty">
+        <p className={styles.searchNote} data-testid="search-empty">
           Type to search titles and text.
         </p>
       ) : search.isError ? (
-        <p className="search-note" role="alert" data-testid="search-error">
+        <p className={styles.searchNote} role="alert" data-testid="search-error">
           Search failed.{' '}
-          <button type="button" className="tree-note-btn" onClick={() => void search.refetch()}>
+          <button type="button" className={button.quietButton} onClick={() => void search.refetch()}>
             Retry
           </button>
         </p>
       ) : !results ? (
-        <p className="search-note">Searching…</p>
+        <p className={styles.searchNote}>Searching…</p>
       ) : results.length === 0 ? (
-        <p className="search-note" data-testid="search-none">
+        <p className={styles.searchNote} data-testid="search-none">
           No matches.
         </p>
       ) : (
-        <ul className="search-results" ref={list} onKeyDown={onListKey} aria-label="Results" aria-busy={!settled} data-testid="search-results">
+        <ul className={styles.resultList} ref={list} onKeyDown={onListKey} aria-label="Results" aria-busy={!settled} data-testid="search-results">
           {results.map((r) => (
             <li key={`${r.kind}:${r.id}`}>
               <ResultLink orgId={orgId} r={r} />
@@ -222,17 +226,17 @@ function ResultLink({ orgId, r }: { orgId: string; r: SearchResult }) {
   const where = [r.workspaceName, r.kind === 'issue' ? r.projectName : r.folderName].filter(Boolean).join(' · ')
   const body = (
     <>
-      <span className="search-result-icon">{r.kind === 'issue' ? <IssueIcon size={15} /> : <PageIcon size={15} />}</span>
-      <span className="search-result-main">
-        <span className="search-result-top">
-          {r.key && <span className="issue-key">{r.key}</span>}
-          <span className="search-result-title">{r.title}</span>
+      <span className={styles.resultIcon}>{r.kind === 'issue' ? <IssueIcon size={15} /> : <PageIcon size={15} />}</span>
+      <span className={styles.resultMain}>
+        <span className={styles.resultTop}>
+          {r.key && <IssueKey issueKey={r.key} className={styles.resultKey} />}
+          <span className={styles.resultTitle}>{r.title}</span>
         </span>
-        <span className="search-result-where">
+        <span className={styles.resultPlace}>
           {r.kind === 'issue' ? 'Issue' : 'Page'} · {where}
         </span>
         {r.snippet.length > 0 && (
-          <span className="search-result-snippet">
+          <span className={styles.resultSnippet}>
             {r.snippet.map((s, i) => (s.match ? <mark key={i}>{s.text}</mark> : <span key={i}>{s.text}</span>))}
           </span>
         )}
@@ -240,11 +244,11 @@ function ResultLink({ orgId, r }: { orgId: string; r: SearchResult }) {
     </>
   )
   return r.kind === 'issue' ? (
-    <Link className="search-result" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: r.key! }} data-testid="search-result">
+    <Link className={styles.resultLink} data-focus-ring="inset" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: r.key! }} data-testid="search-result">
       {body}
     </Link>
   ) : (
-    <Link className="search-result" to="/o/$orgId/page/$pageId" params={{ orgId, pageId: r.id }} data-testid="search-result">
+    <Link className={styles.resultLink} data-focus-ring="inset" to="/o/$orgId/page/$pageId" params={{ orgId, pageId: r.id }} data-testid="search-result">
       {body}
     </Link>
   )

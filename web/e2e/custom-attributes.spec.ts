@@ -67,7 +67,7 @@ test('define custom attributes and set them on an issue', { tag: '@webkit' }, as
   await page.goto(`${base}/o/${orgId}/issue/${issue.key}`)
   await expect(page.getByTestId('issue-title')).toBeFocused()
   const fields = page.getByTestId('custom-attributes')
-  await expect(fields.locator('.attr-label')).toHaveText(['Team', 'Points'])
+  await expect(fields.getByTestId('attr-label')).toHaveText(['Team', 'Points'])
   await fields.getByLabel('Team').selectOption('Web')
   const points = fields.getByLabel('Points')
   await points.fill('lots')

@@ -7,6 +7,8 @@ import { TOOLBAR_DISMISS, TOOLBAR_FOCUS, TOOLBAR_LINK } from './keys'
 import { openLinkPicker } from './links'
 import { linkHref } from './schema/model'
 import { useRelayout } from './useRelayout'
+import { classes } from '../ui/classes'
+import styles from './Toolbar.module.css'
 
 interface Sel {
   show: boolean
@@ -235,7 +237,7 @@ export function Toolbar({ editor, host, links = false }: { editor: Editor; host:
   return (
     <div
       ref={bar}
-      className="nucleus-toolbar"
+      className={styles.toolbar}
       role="toolbar"
       aria-label="Formatting"
       aria-orientation="horizontal"
@@ -251,7 +253,7 @@ export function Toolbar({ editor, host, links = false }: { editor: Editor; host:
       {linkMode ? (
         <form
         noValidate
-          className="nucleus-toolbar-link"
+          className={styles.linkForm}
           onSubmit={(e) => {
             e.preventDefault()
             applyLink()
@@ -261,7 +263,7 @@ export function Toolbar({ editor, host, links = false }: { editor: Editor; host:
             ref={input}
             type="text"
             inputMode="url"
-            className="nucleus-toolbar-input"
+            className={styles.linkInput}
             aria-label="Link address"
             aria-invalid={linkError ? true : undefined}
             aria-describedby={errorId}
@@ -280,13 +282,13 @@ export function Toolbar({ editor, host, links = false }: { editor: Editor; host:
               }
             }}
           />
-          <button type="submit" className="nucleus-toolbar-btn nucleus-toolbar-text">
+          <button type="submit" className={classes(styles.toolbarButton, styles.textButton)}>
             Apply
           </button>
           {sel.link && (
             <button
               type="button"
-              className="nucleus-toolbar-btn nucleus-toolbar-text"
+              className={classes(styles.toolbarButton, styles.textButton)}
               onClick={() => {
                 editor.commands.unsetNucleusLink()
                 backToText()
@@ -296,7 +298,7 @@ export function Toolbar({ editor, host, links = false }: { editor: Editor; host:
             </button>
           )}
           {/* Always mounted, so a new error is announced; only its text changes. */}
-          <span id={errorId} className="nucleus-toolbar-error" role="status" data-empty={linkError ? undefined : ''}>
+          <span id={errorId} className={styles.linkProblem} role="status" data-empty={linkError ? undefined : ''}>
             {linkError}
           </span>
         </form>
@@ -308,7 +310,7 @@ export function Toolbar({ editor, host, links = false }: { editor: Editor; host:
               buttons.current[i] = el
             }}
             type="button"
-            className="nucleus-toolbar-btn"
+            className={styles.toolbarButton}
             aria-label={b.label}
             aria-pressed={b.mark === 'issue' ? undefined : sel[b.mark]}
             aria-keyshortcuts={b.keys}

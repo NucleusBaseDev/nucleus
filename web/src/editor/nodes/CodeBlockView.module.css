@@ -1,0 +1,124 @@
+.languageMenu {
+  background: var(--menu);
+  border: 1px solid var(--control-border);
+  border-radius: var(--rounded-control);
+  box-shadow: var(--shadow-menu);
+  box-sizing: border-box;
+  color: var(--ink);
+  max-height: min(300px, var(--radix-dropdown-menu-content-available-height));
+  overflow-x: hidden;
+  overflow-y: auto;
+  width: var(--radix-dropdown-menu-trigger-width);
+  z-index: 100;
+}
+
+.languageOption {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  font-size: var(--type-small-size);
+  gap: var(--spacing-1);
+  justify-content: space-between;
+  min-height: 32px;
+  overflow: hidden;
+  padding: var(--spacing-1) var(--space-10);
+}
+
+.languageOption[data-highlighted] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  outline: none;
+}
+
+.languageName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.optionName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* Copying a merged code block would join what was removed to what replaced it. */
+[data-diff] .copyButton {
+  display: none;
+}
+
+/* ---------- Mermaid diagram (a code block whose language is mermaid) ---------- */
+
+/* Source / Diagram: a pair of text buttons after the language; the shown one on accent-soft. */
+.diagramViews {
+  display: inline-flex;
+  gap: var(--space-2);
+}
+
+.diagramView {
+  background: none;
+  border: 0;
+  border-radius: var(--rounded-kbd);
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--type-small-size);
+  font-weight: 600;
+  min-height: 32px;
+  padding: 0 var(--spacing-2);
+}
+
+.diagramView:hover,
+.diagramView:focus-visible {
+  color: var(--ink-2);
+}
+
+.diagramView[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+/* Diagram: the source stays in the document for the editor, out of sight. */
+[data-view='diagram'] > .codeSource {
+  display: none;
+}
+
+/* Until the diagram says how tall it is; over the preview frame's own height. */
+[data-view] .diagramFrame:not([height]) {
+  height: 48px;
+}
+
+.diagramError {
+  padding: var(--space-10) var(--space-12) var(--space-12);
+}
+
+.diagramErrorTitle {
+  color: var(--danger);
+  font-size: var(--type-small-size);
+  font-weight: 600;
+}
+
+.diagramErrorText {
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: var(--type-small-size);
+  margin: var(--space-6) 0 0;
+  max-height: 160px;
+  overflow: auto;
+}
+
+.diagramError .editSource {
+  margin: var(--space-6) 0 0;
+}
+
+.diagramError .editSource:hover,
+.diagramError .editSource:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+@media (forced-colors: active) {
+  .diagramView[aria-pressed='true'] {
+    border: 1px solid Highlight;
+  }
+}

@@ -6,8 +6,8 @@ export const NO_PLACE = -1
 export function dropPlaceAt(x: number, y: number): DropPlace | null {
   const hit = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-drop]')
   if (!hit) return null
-  if (!hit.querySelector('.board-cards')) return { column: hit.dataset.drop ?? '', index: NO_PLACE }
-  const cards = [...hit.querySelectorAll<HTMLElement>('.board-card:not([data-dragging])')]
+  if (!hit.querySelector('[data-cards]')) return { column: hit.dataset.drop ?? '', index: NO_PLACE }
+  const cards = [...hit.querySelectorAll<HTMLElement>('[data-cards] > [data-issue-id]:not([data-dragging])')]
   const index = cards.findIndex((c) => {
     const r = c.getBoundingClientRect()
     return y < r.top + r.height / 2

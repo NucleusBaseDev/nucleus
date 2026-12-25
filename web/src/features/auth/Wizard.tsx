@@ -13,7 +13,10 @@ import type { ThemeChoice } from '../../ui/theme'
 import { AccountSwitch, AppearanceBinding, ThemeOptions } from '../../ui/ThemeSwitch'
 import { copy } from './copy'
 import { ErrorSlot, Field } from './Field'
-import './auth.css'
+import button from '../../ui/button.module.css'
+import srOnly from '../../ui/srOnly.module.css'
+import styles from './Wizard.module.css'
+import cornerTheme from './cornerTheme.module.css'
 
 /** The wizard step hold (EXPERIENCE Motion): exactly 1 s. */
 const STEP_HOLD_MS = 1000
@@ -68,31 +71,31 @@ export function Wizard({ firstRun }: { firstRun: boolean }) {
   }
 
   return (
-    <div className="wizard-room" data-testid="wizard">
+    <div className={styles.wizardRoom} data-testid="wizard">
       <AppearanceBinding preview={userId ? undefined : preview} />
-      {userId ? <AccountSwitch className="corner-theme" /> : (
-        <ThemeOptions className="corner-theme" choice={preview ?? 'system'} pick={setPreview} />
+      {userId ? <AccountSwitch className={cornerTheme.cornerTheme} /> : (
+        <ThemeOptions className={cornerTheme.cornerTheme} choice={preview ?? 'system'} pick={setPreview} />
       )}
-      <main className="wizard-box">
-        <header className="wizard-top">
+      <main className={styles.wizardBox}>
+        <header className={styles.wizardTop}>
           <Lockup size={22} />
-          <ol className="wizard-steps" aria-label="Setup steps">
+          <ol className={styles.wizardSteps} aria-label="Setup steps">
             {STEP_NAMES.map((name, i) => {
               const n = i + 1
               const state = n < step ? 'done' : n === step ? 'current' : 'todo'
               return (
-                <li key={name} className="wizard-step" data-state={state} aria-current={state === 'current' ? 'step' : undefined}>
-                  {i > 0 && <span className="wizard-step-line" data-done={n <= step || undefined} aria-hidden="true" />}
+                <li key={name} className={styles.wizardStep} data-state={state} aria-current={state === 'current' ? 'step' : undefined}>
+                  {i > 0 && <span className={styles.stepLine} data-done={n <= step || undefined} aria-hidden="true" />}
                   <i aria-hidden="true">{state === 'done' ? <CheckIcon size={12} /> : n}</i>
                   {name}
-                  {state === 'done' && <span className="sr-only"> (done)</span>}
+                  {state === 'done' && <span className={srOnly.srOnly}> (done)</span>}
                 </li>
               )
             })}
           </ol>
         </header>
         {loading ? (
-          <div className="wizard-loading">
+          <div className={styles.stepLoading}>
             <BrandedLoader inline />
           </div>
         ) : step === 1 ? (
@@ -132,11 +135,11 @@ function enterContinues(e: KeyboardEvent<HTMLFormElement>) {
 function StepHead({ headingRef, eyebrow, title, children }: { headingRef: HeadingRef; eyebrow: string; title: string; children: ReactNode }) {
   return (
     <>
-      <p className="wizard-eyebrow">{eyebrow}</p>
-      <h1 className="wizard-title" ref={headingRef} tabIndex={-1}>
+      <p className={styles.stepEyebrow}>{eyebrow}</p>
+      <h1 className={styles.stepTitle} ref={headingRef} tabIndex={-1}>
         {title}
       </h1>
-      <p className="wizard-lead">{children}</p>
+      <p className={styles.stepLead}>{children}</p>
     </>
   )
 }
@@ -186,7 +189,7 @@ function RootStep({ headingRef, onDone }: { headingRef: HeadingRef; onDone: () =
   }
 
   return (
-    <form className="wizard-form" onSubmit={onSubmit} onKeyDown={enterContinues} noValidate>
+    <form className={styles.stepForm} onSubmit={onSubmit} onKeyDown={enterContinues} noValidate>
       <StepHead headingRef={headingRef} eyebrow="Step 1 of 3" title="Set up the root account">
         Paste the one-time setup token printed in the server log.
       </StepHead>
@@ -235,9 +238,9 @@ function RootStep({ headingRef, onDone }: { headingRef: HeadingRef; onDone: () =
         reveal
       />
       {err?.field === 'confirm' && <ErrorSlot id="setup-confirm-error">{err.msg}</ErrorSlot>}
-      <footer className="wizard-foot">
-        <span className="wizard-hint">Enter to continue</span>
-        <button type="submit" className="btn-primary" aria-disabled={busy || undefined}>
+      <footer className={styles.stepFoot}>
+        <span className={styles.enterHint}>Enter to continue</span>
+        <button type="submit" className={`${button.primaryButton} ${styles.nextButton}`} aria-disabled={busy || undefined}>
           Create root account
           <ArrowRightIcon />
         </button>
@@ -299,7 +302,7 @@ function OrgStep({
 
   const initial = name.trim().charAt(0).toUpperCase()
   return (
-    <form className="wizard-form" onSubmit={onSubmit} onKeyDown={enterContinues} noValidate>
+    <form className={styles.stepForm} onSubmit={onSubmit} onKeyDown={enterContinues} noValidate>
       <StepHead headingRef={headingRef} eyebrow="Step 2 of 3" title={firstRun ? 'Name your first organization' : 'Name your organization'}>
         {firstRun
           ? 'An organization holds your workspaces. You can rename it later, or skip and create one when you need it.'
@@ -309,7 +312,7 @@ function OrgStep({
         id="org-name"
         label="Organization name"
         icon={
-          <span className="org-tile" aria-hidden="true">
+          <span className={styles.orgTile} data-field-part="" aria-hidden="true">
             {initial || '·'}
           </span>
         }
@@ -328,29 +331,29 @@ function OrgStep({
         autoFocus
       />
       <ErrorSlot id="org-name-error">{err}</ErrorSlot>
-      <footer className="wizard-foot">
+      <footer className={styles.stepFoot}>
         {onBack && (
-          <button type="button" className="btn-ghost" onClick={onBack}>
+          <button type="button" className={button.ghostButton} onClick={onBack}>
             <ArrowLeftIcon />
             Back
           </button>
         )}
-        <span className="wizard-hint">Enter to continue</span>
+        <span className={styles.enterHint}>Enter to continue</span>
         {firstRun && (
-          <button type="button" className="btn-text wizard-skip" onClick={onSkip}>
+          <button type="button" className={button.textButton} onClick={onSkip}>
             Skip for now
           </button>
         )}
         <button
           type="submit"
-          className="btn-primary"
+          className={`${button.primaryButton} ${styles.nextButton}`}
           aria-disabled={!valid || busy || undefined}
           aria-describedby={!valid ? 'org-name-required' : undefined}
         >
           Continue
           <ArrowRightIcon />
         </button>
-        <span id="org-name-required" className="sr-only">
+        <span id="org-name-required" className={srOnly.srOnly}>
           {copy.orgEmpty}
         </span>
       </footer>
@@ -400,33 +403,33 @@ function ModeStep({
     },
   ]
   return (
-    <form className="wizard-form" onSubmit={onSubmit} onKeyDown={enterContinues} noValidate>
+    <form className={styles.stepForm} onSubmit={onSubmit} onKeyDown={enterContinues} noValidate>
       <StepHead headingRef={headingRef} eyebrow={`Step 3 of 3 · ${org.name}`} title="Just you, or a team?">
         This only changes what Nucleus shows. You can switch at any time in Settings.
       </StepHead>
-      <div className="wizard-choices" role="radiogroup" aria-label="How you'll work">
+      <div className={styles.modeChoices} role="radiogroup" aria-label="How you'll work">
         {choices.map(({ value, title, text, Icon }) => (
-          <label key={value} className="wizard-choice" data-checked={mode === value || undefined}>
-            <input type="radio" name="mode" value={value} checked={mode === value} onChange={() => setMode(value)} className="sr-only" />
-            <span className="wizard-choice-icon" aria-hidden="true">
+          <label key={value} className={styles.modeChoice} data-testid="wizard-choice" data-focus-ring="within" data-checked={mode === value || undefined}>
+            <input type="radio" name="mode" value={value} checked={mode === value} onChange={() => setMode(value)} className={srOnly.srOnly} data-focus-ring="none" />
+            <span className={styles.choiceIcon} aria-hidden="true">
               <Icon size={20} />
             </span>
-            <span className="wizard-choice-radio" aria-hidden="true">
+            <span className={styles.choiceRadio} aria-hidden="true">
               {mode === value && <CheckIcon size={12} />}
             </span>
             <b>{title}</b>
-            <span className="wizard-choice-text">{text}</span>
+            <span className={styles.choiceText}>{text}</span>
           </label>
         ))}
       </div>
       <ErrorSlot id="mode-error">{err}</ErrorSlot>
-      <footer className="wizard-foot">
-        <button type="button" className="btn-ghost" onClick={onBack}>
+      <footer className={styles.stepFoot}>
+        <button type="button" className={button.ghostButton} onClick={onBack}>
           <ArrowLeftIcon />
           Back
         </button>
-        <span className="wizard-hint">Enter to continue</span>
-        <button type="submit" className="btn-primary" aria-disabled={busy || undefined}>
+        <span className={styles.enterHint}>Enter to continue</span>
+        <button type="submit" className={`${button.primaryButton} ${styles.nextButton}`} aria-disabled={busy || undefined}>
           Open Nucleus
           <ArrowRightIcon />
         </button>

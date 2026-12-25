@@ -1,0 +1,263 @@
+/* The page's Backlinks panel (DESIGN Backlinks panel). Tokens only. */
+.backlinksPanel {
+  align-self: start;
+  min-width: 0;
+}
+
+.panelHead {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-2);
+  justify-content: space-between;
+  padding: 0 var(--space-2) var(--space-12);
+}
+
+.panelLabel {
+  align-items: center;
+  color: var(--label-ink);
+  display: flex;
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  gap: var(--space-8);
+  letter-spacing: var(--type-label-caps-tracking);
+  line-height: var(--type-label-caps-line);
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.panelLabel svg {
+  color: var(--accent);
+}
+
+.panelLabel b {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.outLabel {
+  margin: var(--space-22) 0 var(--space-12);
+  padding: 0 var(--space-2);
+}
+
+.sort {
+  border-radius: var(--rounded-full);
+  box-shadow: 0 0 0 1px var(--control-border);
+  display: inline-flex;
+}
+
+.sort button {
+  background: none;
+  border: 0;
+  border-radius: var(--rounded-full);
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--type-size-11-5);
+  font-weight: 600;
+  min-height: 26px;
+  padding: 0 var(--space-10);
+}
+
+.sort button[aria-pressed='true'] {
+  background: var(--wash-active);
+  color: var(--active-ink);
+}
+
+.kindFilter {
+  background: var(--box);
+  border-radius: var(--rounded-button);
+  box-shadow: inset 0 0 0 1px var(--control-border);
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-12);
+  padding: var(--space-3);
+}
+
+.kindFilter label {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  position: relative;
+}
+
+/* Native radios provide one tab stop and arrow navigation, with a 44px target. */
+.kindFilter input {
+  cursor: pointer;
+  height: calc(100% + 14px);
+  inset: -7px 0;
+  margin: 0;
+  opacity: 0;
+  position: absolute;
+  width: 100%;
+}
+
+.kindFilter span {
+  align-content: center;
+  border-radius: 9px;
+  color: var(--ink-2);
+  font-size: var(--type-size-12);
+  font-weight: 600;
+  min-height: 30px;
+  text-align: center;
+  width: 100%;
+}
+
+.kindFilter input:checked + span {
+  background: var(--wash-active);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--active-ink);
+}
+
+@media (forced-colors: active) {
+  .kindFilter input:checked + span {
+    border: 1px solid Highlight;
+  }
+}
+
+.backlinksList,
+.outList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.backlinkCard {
+  background: linear-gradient(180deg, var(--group-header-start), var(--group-header-end)), var(--group-header);
+  border-radius: var(--rounded-card);
+  box-shadow: 0 0 0 1px var(--hairline);
+  color: var(--ink);
+  display: block;
+  padding: var(--space-14) var(--space-16);
+  text-decoration: none;
+}
+
+.backlinkCard:hover {
+  box-shadow: 0 0 0 1px var(--hairline-strong);
+}
+
+.cardTop {
+  align-items: center;
+  display: flex;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.cardTop svg {
+  color: var(--accent);
+}
+
+.key {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+}
+
+.projectName,
+.path {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-size-11);
+  margin-left: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.path {
+  display: block;
+  margin: var(--space-6) 0 0;
+}
+
+.cardTitle {
+  display: block;
+  font-size: var(--type-size-14-5);
+  font-weight: 650;
+  line-height: 1.35;
+  margin: var(--space-8) 0 var(--space-10);
+  overflow-wrap: anywhere;
+}
+
+.pageCard .cardTitle {
+  margin: 0;
+}
+
+.cardFoot {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+/* Done issues keep their place: struck, muted title and the Done pill. */
+.backlinkCard[data-done] .cardTitle,
+.outLink[data-done] .outName {
+  color: var(--muted);
+  text-decoration: line-through 1.5px var(--faint);
+}
+
+.statusPill {
+  border-radius: var(--rounded-full);
+  box-shadow: 0 0 0 1px var(--hairline);
+  color: var(--muted);
+  font-size: var(--type-size-11-5);
+  font-weight: 600;
+  line-height: 1.4;
+  padding: var(--space-1) var(--space-9);
+}
+
+.statusPill[data-category='started'] {
+  color: var(--status-progress-text);
+}
+
+.statusPill[data-category='done'] {
+  background: var(--kbd);
+  color: var(--muted);
+}
+
+.outLink {
+  align-items: center;
+  background: linear-gradient(180deg, var(--group-header-start), var(--group-header-end)), var(--group-header);
+  border-radius: var(--rounded-card);
+  box-shadow: 0 0 0 1px var(--hairline);
+  color: var(--ink);
+  display: flex;
+  font-size: var(--type-ui-size);
+  font-weight: 650;
+  gap: var(--space-8);
+  min-height: 44px;
+  padding: var(--space-8) var(--space-14);
+  text-decoration: none;
+}
+
+.outLink > svg {
+  color: var(--accent);
+  flex: none;
+}
+
+.outName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.outLink small {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-size-11);
+  font-weight: 500;
+  margin-left: auto;
+  text-align: right;
+}
+
+.outLink .statusPill {
+  margin-left: auto;
+}
+
+@media (forced-colors: active) {
+  .backlinkCard,
+  .outLink {
+    border: 1px solid CanvasText;
+  }
+}

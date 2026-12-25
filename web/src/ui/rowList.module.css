@@ -1,0 +1,52 @@
+/* A list of rows with actions at the right: templates, statuses, trashed items. */
+.rowList {
+  display: grid;
+  gap: var(--spacing-2);
+  list-style: none;
+  margin: 0 0 var(--spacing-3);
+  padding: 0;
+}
+
+.listRow {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-2);
+  min-height: 40px;
+}
+
+.rowActions {
+  display: inline-flex;
+  flex: none;
+}
+
+@media (width < 600px) {
+  .listRow {
+    flex-wrap: wrap;
+    padding-bottom: var(--spacing-2);
+    border-bottom: 1px solid var(--hairline);
+  }
+}
+
+/* A trash's rows: name over what it holds and who deleted it. */
+.trashText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.trashName {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.trashRow .rowActions {
+  gap: var(--spacing-2);
+}
+
+@media (width < 600px) {
+  .trashText {
+    flex-basis: 100%;
+  }
+}

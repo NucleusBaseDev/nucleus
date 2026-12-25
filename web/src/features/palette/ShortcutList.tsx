@@ -7,6 +7,11 @@ import { isCharacterKey } from '../../ui/commands/registry'
 import { CloseIcon } from '../../ui/icons'
 import { useKbContext } from '../../data/kbContext'
 import { setSurface, useSurface } from './state'
+import { Kbd } from '../../ui/Kbd'
+import keyCap from './keyCap.module.css'
+import button from '../../ui/button.module.css'
+import dialog from '../../ui/dialog.module.css'
+import styles from './ShortcutList.module.css'
 
 const ROWS = Object.entries(CATALOG as Record<string, CommandDef>).filter(([, d]) => d.keys?.length || d.chord)
 
@@ -24,9 +29,9 @@ export function ShortcutList() {
   return (
     <Dialog.Root open={open} onOpenChange={(o) => setSurface(o ? 'shortcuts' : null)}>
       <Dialog.Portal>
-        <Dialog.Overlay className="sheet-scrim" />
+        <Dialog.Overlay className={dialog.scrim} />
         <Dialog.Content
-          className="dialog shortcut-list"
+          className={`${dialog.dialogBox} ${styles.shortcutList}`}
           aria-describedby="shortcut-note"
           data-testid="shortcut-list"
           onOpenAutoFocus={() => {
@@ -38,36 +43,36 @@ export function ShortcutList() {
             invoker.current?.focus()
           }}
         >
-          <div className="dialog-head">
-            <Dialog.Title className="dialog-title">Keyboard shortcuts</Dialog.Title>
-            <Dialog.Close className="icon-btn" aria-label="Close">
+          <div className={dialog.dialogHead}>
+            <Dialog.Title className={dialog.dialogTitle}>Keyboard shortcuts</Dialog.Title>
+            <Dialog.Close className={button.iconButton} aria-label="Close">
               <CloseIcon size={16} />
             </Dialog.Close>
           </div>
-          <p className="shortcut-note" id="shortcut-note" data-testid="shortcut-note">
+          <p className={styles.switchNote} id="shortcut-note" data-testid="shortcut-note">
             {on ? 'Single-key shortcuts never fire while you type. ' : 'Single-key shortcuts are off: use the palette (⌘K) for those actions. '}
             <Link to="/settings/accessibility" search={{ org: orgId }} onClick={() => setSurface(null)}>
               {on ? 'Turn them off' : 'Turn them on'}
             </Link>
           </p>
           {GROUPS.map((g) => (
-            <section key={g} className="shortcut-group" aria-labelledby={`shortcuts-${g}`}>
-              <h3 className="shortcut-group-title" id={`shortcuts-${g}`}>
+            <section key={g} className={styles.shortcutGroup} aria-labelledby={`shortcuts-${g}`}>
+              <h3 className={styles.groupTitle} id={`shortcuts-${g}`}>
                 {g}
               </h3>
-              <dl className="shortcut-rows">
+              <dl className={styles.shortcutRows}>
                 {ROWS.filter(([, d]) => d.group === g).map(([id, d]) => {
                   const keys = [...(d.keys ?? []), ...(d.chord ? [d.chord] : [])]
                   const live = on ? keys : keys.filter((k) => !isCharacterKey(k))
                   return (
-                    <div key={id} className="shortcut-row" data-testid={`shortcut-${id}`} data-off={live.length ? undefined : 'true'}>
+                    <div key={id} className={styles.shortcutRow} data-testid={`shortcut-${id}`} data-off={live.length ? undefined : 'true'}>
                       <dt>{d.title}</dt>
                       <dd>
                         {live.length ? (
                           live.map((k, i) => <Keys key={k} k={k} or={i > 0} />)
                         ) : (
                           <>
-                            <span className="shortcut-off">Off</span>
+                            <span className={styles.shortcutOff}>Off</span>
                             {keys.map((k) => (
                               <Keys key={k} k={k} or={false} />
                             ))}
@@ -89,9 +94,9 @@ export function ShortcutList() {
 function Keys({ k, or }: { k: string; or: boolean }) {
   return (
     <>
-      {or && <span className="shortcut-or">or</span>}
+      {or && <span className={styles.betweenKeys}>or</span>}
       {keyCaps(k).map((cap) => (
-        <kbd key={cap}>{cap}</kbd>
+        <Kbd key={cap} className={keyCap.keyCap}>{cap}</Kbd>
       ))}
     </>
   )

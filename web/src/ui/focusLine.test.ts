@@ -10,10 +10,10 @@ it('reserves outlines for the shared navigation focus line', () => {
     [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(?<![\w-])outline(?:-[a-z]+)?\s*:\s*([^;}]+)/g)].filter(([, value]) => value.trim() !== 'none').map(([line]) => `${file}: ${line}`),
   )
   expect(found).toEqual([
-    './shell.css: outline: var(--focus-width) solid var(--focus-ring)',
-    './shell.css: outline-offset: var(--focus-offset)',
-    './shell.css: outline-offset: calc(-1 * var(--focus-width))',
-    './shell.css: outline-color: Highlight',
+    './base.css: outline: var(--focus-width) solid var(--focus-ring)',
+    './base.css: outline-offset: var(--focus-offset)',
+    './base.css: outline-offset: calc(-1 * var(--focus-width))',
+    './base.css: outline-color: Highlight',
   ])
   expect(sheets['./tokens.css']).toContain('--focus-width: 1.5px')
   expect(sheets['./tokens.css']).toContain('--focus-offset: 2px')

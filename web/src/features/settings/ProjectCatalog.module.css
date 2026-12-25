@@ -1,0 +1,52 @@
+/* A status's category, one column down the list. */
+.rowCategory {
+  flex: none;
+  width: 88px;
+}
+
+@media (width < 600px) {
+  .rowCategory {
+    margin-left: var(--space-24);
+    width: auto;
+  }
+}
+
+.swatches {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.swatch {
+  align-items: center;
+  border-radius: var(--rounded-full);
+  cursor: pointer;
+  display: inline-flex;
+  height: 28px;
+  justify-content: center;
+  position: relative;
+  width: 28px;
+}
+
+.swatch input {
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  position: absolute;
+}
+
+/* Two classes, to win over the dot's own size. */
+.swatch .swatchDot {
+  height: 14px;
+  width: 14px;
+}
+
+.swatch:has(input:checked) {
+  box-shadow: inset 0 0 0 2px var(--ink-2);
+}
+
+@media (forced-colors: active) {
+  .swatch:has(input:checked) {
+    border: 2px solid Highlight;
+    box-shadow: none;
+  }
+}

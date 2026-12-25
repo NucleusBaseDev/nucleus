@@ -11,12 +11,12 @@ describe('Logo', () => {
     expect(svg.getAttribute('viewBox')).toBe('0 0 48 48')
     expect(svg.getAttribute('width')).toBe('32')
     expect(svg.getAttribute('aria-hidden')).toBe('true')
-    const path = svg.querySelector('path.logo-n')!
+    const path = svg.querySelector('path[data-testid="logo-n"]')!
     expect(path.getAttribute('d')).toBe('M13 37V11l22 26V11')
     expect(path.getAttribute('stroke-width')).toBe('7.5')
     expect(svg.querySelector('mask circle')!.getAttribute('r')).toBe('8.4')
-    expect(svg.querySelector('circle.logo-core')!.getAttribute('r')).toBe('4.8')
-    expect(svg.querySelector('circle.logo-halo')!.getAttribute('r')).toBe('7.6')
+    expect(svg.querySelector('circle[data-testid="logo-core"]')!.getAttribute('r')).toBe('4.8')
+    expect(svg.querySelector('circle[data-testid="logo-halo"]')!.getAttribute('r')).toBe('7.6')
     const grad = svg.querySelector('linearGradient')!
     expect([grad.getAttribute('x1'), grad.getAttribute('y1'), grad.getAttribute('x2'), grad.getAttribute('y2')]).toEqual([
       '6',
@@ -54,8 +54,8 @@ describe('Logo', () => {
     const lockup = screen.getByRole('img', { name: 'Nucleus' })
     expect(lockup.tagName.toLowerCase()).toBe('svg')
     expect(container.querySelectorAll('svg')).toHaveLength(1)
-    expect(lockup.querySelector('.logo-n')).toBeTruthy()
-    const wordmark = lockup.querySelector('g.wordmark')!
+    expect(lockup.querySelector('[data-testid="logo-n"]')).toBeTruthy()
+    const wordmark = lockup.querySelector('g[data-testid="wordmark"]')!
     expect(wordmark.querySelectorAll('path')).toHaveLength(7)
     expect([...wordmark.querySelectorAll('path')].every((path) => !!path.getAttribute('d'))).toBe(true)
     expect(wordmark.getAttribute('transform')).toMatch(/^translate\(44\.8 /)
@@ -67,7 +67,7 @@ describe('Logo', () => {
     const { container } = render(<><Lockup size={22} /><Lockup size={44} /></>)
     const [small, large] = [...container.querySelectorAll('svg')]
     expect(Number(large.getAttribute('width'))).toBeCloseTo(2 * Number(small.getAttribute('width')))
-    const scaleOf = (svg: Element) => Number(svg.querySelector('g.wordmark')!.getAttribute('transform')!.match(/scale\(([^)]+)\)/)![1])
+    const scaleOf = (svg: Element) => Number(svg.querySelector('g[data-testid="wordmark"]')!.getAttribute('transform')!.match(/scale\(([^)]+)\)/)![1])
     expect(scaleOf(large)).toBeCloseTo(2 * scaleOf(small))
   })
 
@@ -75,8 +75,8 @@ describe('Logo', () => {
     const { container } = render(<><Lockup size={32} variant="login" /><Lockup size={36} variant="loader" decorative /></>)
     const lockups = container.querySelectorAll('svg')
     expect(lockups).toHaveLength(2)
-    expect(lockups[0].querySelector('g.wordmark')!.getAttribute('transform')).toMatch(/^translate\(45 /)
-    expect(lockups[1].querySelector('g.wordmark')!.getAttribute('transform')).toMatch(/^translate\(48 /)
+    expect(lockups[0].querySelector('g[data-testid="wordmark"]')!.getAttribute('transform')).toMatch(/^translate\(45 /)
+    expect(lockups[1].querySelector('g[data-testid="wordmark"]')!.getAttribute('transform')).toMatch(/^translate\(48 /)
     expect([...lockups].every((svg) => !svg.querySelector('text'))).toBe(true)
     expect(lockups[1].getAttribute('aria-hidden')).toBe('true')
     expect(screen.getAllByRole('img', { name: 'Nucleus' })).toHaveLength(1)

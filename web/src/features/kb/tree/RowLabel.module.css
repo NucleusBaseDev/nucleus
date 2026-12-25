@@ -1,0 +1,62 @@
+.treeChevron {
+  color: var(--state-mark);
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 12px;
+}
+
+.treeIcon {
+  color: var(--faint-mark);
+  display: inline-flex;
+  flex: none;
+}
+
+[data-tree-row][data-kind='folder'] .treeIcon {
+  color: var(--state-mark);
+}
+
+[data-tree-row][data-kind='folder'] .treeName {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.treeName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The open page: accent text and icon only. */
+[data-tree-row][data-active] .treeName,
+[data-tree-row][data-active] .treeIcon {
+  color: var(--accent-text);
+}
+
+[data-tree-row][data-active] .treeName {
+  font-weight: 650;
+}
+
+/* The folder holding the open page: its folder glyph in accent, nothing else. */
+[data-tree-row][data-current] .treeIcon {
+  color: var(--accent);
+}
+
+[data-tree-row][data-pending] .treeName {
+  color: var(--faint);
+}
+
+[data-tree-row][data-failed] .treeName {
+  color: var(--danger);
+}
+
+/* A template page (FR-36): a quiet text badge, no fill, like the "Current" mark. */
+.templateBadge {
+  color: var(--faint);
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  letter-spacing: var(--type-meta-mono-tracking);
+}

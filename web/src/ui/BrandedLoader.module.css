@@ -1,0 +1,107 @@
+.brandedLoader {
+  align-items: stretch;
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--space-18);
+}
+
+/* In-app loads center in the content box (or the room before the frame mounts).
+ * Login and wizard keep their own placement. */
+.centered {
+  left: 50%;
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.loaderLockup {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-3);
+}
+
+.loaderLine {
+  background: var(--hairline-strong);
+  border-radius: 2px;
+  height: 2px;
+  overflow: hidden;
+  position: relative;
+}
+
+.loaderLine i {
+  animation: branded-loader-run 1.3s cubic-bezier(0.45, 0, 0.25, 1) -0.55s infinite;
+  background: linear-gradient(90deg, transparent 0%, var(--accent) 35%, var(--accent) 65%, transparent 100%);
+  border-radius: 2px;
+  bottom: 0;
+  box-shadow: 0 0 8px var(--glow-mark);
+  left: 0;
+  position: absolute;
+  top: 0;
+  width: 38%;
+}
+
+/* Only the Core N centre dot and its halo breathe; the N stays still. */
+.loaderMark [data-logo-part='core'],
+.loaderMark [data-logo-part='halo'] {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.loaderMark [data-logo-part='core'] {
+  animation: branded-loader-core 1.6s ease-in-out infinite;
+}
+
+.loaderMark [data-logo-part='halo'] {
+  animation: branded-loader-halo 1.6s ease-in-out infinite;
+}
+
+@keyframes branded-loader-run {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(265%);
+  }
+}
+
+@keyframes branded-loader-core {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.14);
+  }
+}
+
+@keyframes branded-loader-halo {
+  0%,
+  100% {
+    opacity: var(--logo-halo-opacity);
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.62;
+    transform: scale(1.1);
+  }
+}
+
+/* Reduce motion: static accent bar at 55%, core still. */
+@media (prefers-reduced-motion: reduce) {
+  .loaderLine i {
+    animation: none;
+    background: var(--accent);
+    box-shadow: none;
+    opacity: 0.55;
+    transform: none;
+    width: 100%;
+  }
+
+  .loaderMark [data-logo-part='core'],
+  .loaderMark [data-logo-part='halo'] {
+    animation: none;
+  }
+}

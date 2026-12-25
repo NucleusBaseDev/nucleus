@@ -1,0 +1,182 @@
+.column {
+  background: var(--board-column);
+  border-radius: var(--rounded-panel);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  flex: 1 0 232px;
+  min-height: 240px;
+  min-width: 0;
+  padding: var(--space-8) var(--space-8) var(--space-10);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .column {
+    transition: flex-basis 160ms, flex-grow 160ms;
+  }
+}
+
+.columnHead {
+  align-items: center;
+  color: var(--ink);
+  display: flex;
+  font-size: var(--type-size-13);
+  font-weight: 700;
+  gap: var(--space-7);
+  margin: 0;
+  padding: var(--space-6) var(--space-6) var(--space-10);
+  white-space: nowrap;
+}
+
+.columnName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.columnCount {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-size-11);
+  font-weight: 500;
+}
+
+.fold {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--rounded-control);
+  color: var(--muted);
+  cursor: pointer;
+  display: flex;
+  flex: none;
+  height: 26px;
+  justify-content: center;
+  margin: calc(-1 * var(--space-5)) 0 calc(-1 * var(--space-5)) auto;
+  padding: 0;
+  width: 26px;
+}
+
+.fold:hover {
+  background: var(--group-header-start, var(--group-header));
+  color: var(--ink);
+}
+
+/* Folded: a narrow strip that is one button. */
+.column[data-folded] {
+  align-self: stretch;
+  display: flex;
+  flex: 0 0 46px;
+  padding: 0;
+}
+
+.column[data-folded] .columnHead {
+  border-radius: inherit;
+  padding: 0;
+  width: 100%;
+}
+
+.column[data-folded] .fold {
+  align-self: stretch;
+  border-radius: inherit;
+  color: var(--ink-2);
+  flex-direction: column;
+  font: inherit;
+  gap: var(--space-9);
+  height: auto;
+  justify-content: flex-start;
+  margin: 0;
+  padding: var(--space-12) 0;
+  width: 100%;
+}
+
+.column[data-folded]:not([data-over]) .fold:hover {
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+}
+
+.column[data-over] .fold {
+  background: none;
+}
+
+.column[data-folded] .columnCount {
+  background: var(--box);
+  border-radius: var(--rounded-full);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  color: var(--muted);
+  font-weight: 600;
+  line-height: 18px;
+  max-width: calc(100% - 6px);
+  min-width: 22px;
+  overflow: hidden;
+  padding: 0 var(--space-5);
+  text-overflow: ellipsis;
+}
+
+.column[data-folded] .columnName {
+  letter-spacing: 0.01em;
+  writing-mode: vertical-rl;
+}
+
+/* The column under a dragged card: the active wash inside an accent ring. */
+.column[data-over] {
+  background: var(--wash-active);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.emptyColumn {
+  color: var(--faint);
+  font-size: var(--type-size-13);
+  margin: var(--space-28) var(--space-2);
+  text-align: center;
+}
+
+.doneFoot {
+  align-items: center;
+  border-top: 1px dashed var(--hairline-strong);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin-top: var(--space-8);
+  padding: var(--space-10) var(--spacing-1) var(--spacing-1);
+}
+
+.doneFoot small {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-size-11);
+}
+
+.doneMore {
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: var(--accent-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--type-small-size);
+  font-weight: 650;
+  min-height: 32px;
+  padding: 0 var(--space-8);
+}
+
+/* Phone: one column at a time, the next peeking. */
+[data-phone] .column {
+  scroll-snap-align: start;
+}
+
+[data-phone] .column:not([data-folded]) {
+  flex: 0 0 min(322px, 84%);
+}
+
+/* Give even a final narrow strip room to snap to the leading edge. */
+[data-phone] .column:last-child {
+  margin-right: max(16%, 100% - var(--space-322));
+}
+
+[data-phone] .column[data-folded]:last-child {
+  margin-right: calc(100% - var(--space-46));
+}
+
+@media (forced-colors: active) {
+  .column {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+}

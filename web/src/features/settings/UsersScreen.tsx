@@ -8,7 +8,13 @@ import { useSession } from '../../data/queries'
 import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
 import { CloseIcon, PlusIcon } from '../../ui/icons'
-import './settings.css'
+import settingsScreen from './settingsScreen.module.css'
+import accountList from './accountList.module.css'
+import button from '../../ui/button.module.css'
+import dialog from '../../ui/dialog.module.css'
+import field from '../../ui/field.module.css'
+import hint from '../../ui/hint.module.css'
+import styles from './UsersScreen.module.css'
 
 /**
  * Instance settings › Users (EXPERIENCE Instance settings › Users, FR-8):
@@ -37,53 +43,53 @@ export function UsersScreen() {
   const refused = users.error instanceof ApiError && users.error.code === 'forbidden'
 
   return (
-    <section className="settings" aria-labelledby="users-title" data-testid="users-screen">
-      <div className="settings-head">
-        <h1 className="settings-title" id="users-title" ref={heading} tabIndex={-1}>
+    <section className={settingsScreen.settingsScreen} aria-labelledby="users-title" data-testid="users-screen">
+      <div className={styles.usersHead}>
+        <h1 className={settingsScreen.screenTitle} id="users-title" ref={heading} tabIndex={-1}>
           Users
         </h1>
         {!refused && (
-          <button ref={addButton} type="button" className="btn-primary" onClick={() => setAdding(true)} data-testid="add-user">
+          <button ref={addButton} type="button" className={`${button.primaryButton} ${styles.addUser}`} onClick={() => setAdding(true)} data-testid="add-user">
             <PlusIcon size={14} /> Add user
           </button>
         )}
       </div>
-      <p className="settings-lead">
+      <p className={settingsScreen.screenLead}>
         {root
           ? 'People who can sign in to this Nucleus.'
           : 'People with a role in what you administer, and the people you added.'}{' '}
         A new user sees nothing until someone gives them a role in Members.
       </p>
       {notice && (
-        <p className="users-notice" role="status" data-testid="users-notice">
+        <p className={styles.usersNotice} role="status" data-testid="users-notice">
           {notice}
         </p>
       )}
       {users.isPending ? (
-        <p className="token-note">Loading…</p>
+        <p className={hint.quietNote}>Loading…</p>
       ) : refused ? (
-        <p className="token-note">Only root and admins manage users.</p>
+        <p className={hint.quietNote}>Only root and admins manage users.</p>
       ) : users.isError ? (
-        <p className="token-note">
+        <p className={hint.quietNote}>
           Couldn’t load users.{' '}
-          <button type="button" className="tree-note-btn" onClick={() => void users.refetch()}>
+          <button type="button" className={button.quietButton} onClick={() => void users.refetch()}>
             Retry
           </button>
         </p>
       ) : (
-        <ul className="token-list" data-testid="user-list">
+        <ul className={accountList.accountList} data-testid="user-list">
           {users.data.map((u) => (
-            <li key={u.id} className="token-row" data-testid="user-row" data-deactivated={u.deactivated || undefined}>
-              <div className="token-text">
-                <p className="token-head">
-                  <span className="token-name">{u.username}</span>
+            <li key={u.id} className={accountList.accountRow} data-testid="user-row" data-deactivated={u.deactivated || undefined}>
+              <div className={accountList.accountText}>
+                <p className={accountList.accountHead}>
+                  <span className={accountList.accountName}>{u.username}</span>
                   {(u.root || u.you) && (
-                    <span className="token-hint">
+                    <span className={hint.monoHint}>
                       {[u.root && 'root', u.you && 'You'].filter(Boolean).join(' · ')}
                     </span>
                   )}
                 </p>
-                <p className="token-meta">
+                <p className={accountList.accountMeta}>
                   <span>Added {relativeTime(u.createdAt)}</span>
                   {u.noAccess && <span data-testid="user-no-access">No access yet</span>}
                   {u.deactivated && <span>Deactivated</span>}
@@ -91,9 +97,9 @@ export function UsersScreen() {
                 </p>
               </div>
               {!u.root && !u.you && (root || u.canReset) && (
-                <div className="user-actions">
+                <div className={styles.userActions}>
                   {root && (
-                    <label className="user-creator">
+                    <label className={styles.orgCreator}>
                       <input
                         type="checkbox"
                         checked={!!u.createsOrgs}
@@ -114,7 +120,7 @@ export function UsersScreen() {
                   {u.canReset && (
                     <button
                       type="button"
-                      className="btn-ghost btn-small"
+                      className={`${button.ghostButton} ${button.smallButton}`}
                       aria-label={`Reset password for ${u.username}`}
                       ref={(el) => {
                         if (el) resetButtons.current.set(u.id, el)
@@ -184,19 +190,19 @@ function AddUserDialog({ onClose }: { onClose: () => void }) {
       const unknown = !(err instanceof ApiError) || err.code === 'unavailable'
       if (!unknown) userId.current = null
       const reason = err instanceof ApiError ? err.details?.reason : undefined
-      const field = typeof reason === 'string' && reason.startsWith('password') ? 'password' : typeof reason === 'string' && reason.startsWith('username') ? 'username' : 'form'
+      const part = typeof reason === 'string' && reason.startsWith('password') ? 'password' : typeof reason === 'string' && reason.startsWith('username') ? 'username' : 'form'
       // EXPERIENCE: "Username taken" shows inline; the dialog stays open.
-      setError({ field, text: reason === 'username_taken' ? 'Username taken' : accountErrorCopy(err) })
+      setError({ field: part, text: reason === 'username_taken' ? 'Username taken' : accountErrorCopy(err) })
       announce(accountErrorCopy(err), 'assertive')
-      if (field === 'username') nameInput.current?.focus()
+      if (part === 'username') nameInput.current?.focus()
     } finally {
       setBusy(false)
     }
   }
 
-  const errorFor = (field: 'username' | 'password' | 'form') =>
-    error?.field === field ? (
-      <p className="field-error" id={`${id}-${field}-error`} data-testid={`${field}-error`}>
+  const errorFor = (part: 'username' | 'password' | 'form') =>
+    error?.field === part ? (
+      <p className={field.fieldError} id={`${id}-${part}-error`} data-testid={`${part}-error`}>
         {error.text}
       </p>
     ) : null
@@ -204,9 +210,9 @@ function AddUserDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="sheet-scrim" />
+        <Dialog.Overlay className={dialog.scrim} />
         <Dialog.Content
-          className="dialog"
+          className={dialog.dialogBox}
           aria-describedby={`${id}-help`}
           data-testid="add-user-dialog"
           onOpenAutoFocus={(e) => {
@@ -214,23 +220,23 @@ function AddUserDialog({ onClose }: { onClose: () => void }) {
             nameInput.current?.focus()
           }}
         >
-          <div className="dialog-head">
-            <Dialog.Title className="dialog-title">Add user</Dialog.Title>
-            <Dialog.Close className="icon-btn" aria-label="Close">
+          <div className={dialog.dialogHead}>
+            <Dialog.Title className={dialog.dialogTitle}>Add user</Dialog.Title>
+            <Dialog.Close className={button.iconButton} aria-label="Close">
               <CloseIcon size={16} />
             </Dialog.Close>
           </div>
-          <p className="dialog-text" id={`${id}-help`}>
+          <p className={dialog.dialogText} id={`${id}-help`}>
             Give them the username and password yourself. They see nothing until you give them a role.
           </p>
-          <form className="account-form" onSubmit={(e) => void submit(e)} noValidate>
-            <label className="field-label" htmlFor={`${id}-name`}>
+          <form className={styles.accountForm} onSubmit={(e) => void submit(e)} noValidate>
+            <label className={field.fieldLabel} htmlFor={`${id}-name`}>
               Username
             </label>
             <input
               ref={nameInput}
               id={`${id}-name`}
-              className="field-input"
+              className={field.fieldInput}
               value={username}
               maxLength={80}
               autoComplete="off"
@@ -247,12 +253,12 @@ function AddUserDialog({ onClose }: { onClose: () => void }) {
               data-testid="new-username"
             />
             {errorFor('username')}
-            <label className="field-label" htmlFor={`${id}-password`}>
+            <label className={field.fieldLabel} htmlFor={`${id}-password`}>
               Initial password
             </label>
             <input
               id={`${id}-password`}
-              className="field-input"
+              className={field.fieldInput}
               type="password"
               value={password}
               autoComplete="new-password"
@@ -268,16 +274,16 @@ function AddUserDialog({ onClose }: { onClose: () => void }) {
               data-testid="new-password"
             />
             {errorFor('password') ?? (
-              <p className="field-help" id={`${id}-password-help`}>
+              <p className={field.fieldHelp} id={`${id}-password-help`}>
                 At least 12 characters.
               </p>
             )}
             {errorFor('form')}
-            <div className="dialog-actions">
-              <Dialog.Close className="btn-ghost" type="button">
+            <div className={dialog.dialogActions}>
+              <Dialog.Close className={button.ghostButton} type="button">
                 Cancel
               </Dialog.Close>
-              <button type="submit" className="btn-primary" aria-disabled={busy || undefined} data-testid="confirm-add-user">
+              <button type="submit" className={button.primaryButton} aria-disabled={busy || undefined} data-testid="confirm-add-user">
                 {busy ? 'Adding…' : 'Add user'}
               </button>
             </div>
@@ -328,9 +334,9 @@ function ResetPasswordDialog({ user, onClose, returnFocus }: { user: UserJSON; o
     }
   }
 
-  const errorFor = (field: 'password' | 'confirm' | 'form') =>
-    error?.field === field ? (
-      <p className="field-error" id={`${id}-${field}-error`} data-testid={`reset-${field}-error`}>
+  const errorFor = (part: 'password' | 'confirm' | 'form') =>
+    error?.field === part ? (
+      <p className={field.fieldError} id={`${id}-${part}-error`} data-testid={`reset-${part}-error`}>
         {error.text}
       </p>
     ) : null
@@ -338,9 +344,9 @@ function ResetPasswordDialog({ user, onClose, returnFocus }: { user: UserJSON; o
   return (
     <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="sheet-scrim" />
+        <Dialog.Overlay className={dialog.scrim} />
         <Dialog.Content
-          className="dialog"
+          className={dialog.dialogBox}
           aria-describedby={`${id}-help`}
           data-testid="reset-password-dialog"
           onOpenAutoFocus={(e) => {
@@ -353,24 +359,24 @@ function ResetPasswordDialog({ user, onClose, returnFocus }: { user: UserJSON; o
             returnFocus()
           }}
         >
-          <div className="dialog-head">
-            <Dialog.Title className="dialog-title">Reset password for {user.username}?</Dialog.Title>
-            <Dialog.Close className="icon-btn" aria-label="Close">
+          <div className={dialog.dialogHead}>
+            <Dialog.Title className={dialog.dialogTitle}>Reset password for {user.username}?</Dialog.Title>
+            <Dialog.Close className={button.iconButton} aria-label="Close">
               <CloseIcon size={16} />
             </Dialog.Close>
           </div>
-          <p className="dialog-text" id={`${id}-help`}>
+          <p className={dialog.dialogText} id={`${id}-help`}>
             They are signed out everywhere; their access tokens keep working. Give them the new password yourself.
           </p>
-          <form className="account-form" onSubmit={(e) => void submit(e)} noValidate>
+          <form className={styles.accountForm} onSubmit={(e) => void submit(e)} noValidate>
             <input type="text" name="username" autoComplete="username" value={user.username} readOnly hidden />
-            <label className="field-label" htmlFor={`${id}-password`}>
+            <label className={field.fieldLabel} htmlFor={`${id}-password`}>
               New password
             </label>
             <input
               ref={first}
               id={`${id}-password`}
-              className="field-input"
+              className={field.fieldInput}
               type="password"
               value={password}
               autoComplete="new-password"
@@ -384,17 +390,17 @@ function ResetPasswordDialog({ user, onClose, returnFocus }: { user: UserJSON; o
               data-testid="reset-new-password"
             />
             {errorFor('password') ?? (
-              <p className="field-help" id={`${id}-password-help`}>
+              <p className={field.fieldHelp} id={`${id}-password-help`}>
                 At least 12 characters.
               </p>
             )}
-            <label className="field-label" htmlFor={`${id}-confirm`}>
+            <label className={field.fieldLabel} htmlFor={`${id}-confirm`}>
               Confirm new password
             </label>
             <input
               ref={confirmRef}
               id={`${id}-confirm`}
-              className="field-input"
+              className={field.fieldInput}
               type="password"
               value={confirm}
               autoComplete="new-password"
@@ -409,11 +415,11 @@ function ResetPasswordDialog({ user, onClose, returnFocus }: { user: UserJSON; o
             />
             {errorFor('confirm')}
             {errorFor('form')}
-            <div className="dialog-actions">
-              <Dialog.Close className="btn-ghost" type="button">
+            <div className={dialog.dialogActions}>
+              <Dialog.Close className={button.ghostButton} type="button">
                 Cancel
               </Dialog.Close>
-              <button type="submit" className="btn-primary" aria-disabled={busy || undefined} data-testid="confirm-reset-password">
+              <button type="submit" className={button.primaryButton} aria-disabled={busy || undefined} data-testid="confirm-reset-password">
                 {busy ? 'Resetting…' : 'Reset password'}
               </button>
             </div>

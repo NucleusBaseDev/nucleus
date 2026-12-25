@@ -8,7 +8,6 @@ import { onBuildChange } from './data/client'
 import { onDataRestore } from './data/epoch'
 import { kbFor } from './data/kb'
 import { createQueryClient } from './data/queries'
-import './sheetsLast'
 
 const qc = createQueryClient()
 onDataRestore((outgoing) => {

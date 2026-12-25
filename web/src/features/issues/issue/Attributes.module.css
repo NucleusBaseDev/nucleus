@@ -1,0 +1,142 @@
+/* The attributes: rows in the sidebar, chips on a phone. */
+.attrs {
+  display: flex;
+  flex-direction: column;
+}
+
+.attr {
+  align-items: center;
+  border-radius: 11px;
+  color: var(--ink);
+  display: grid;
+  font-size: var(--type-size-13-5);
+  gap: var(--space-8);
+  grid-template-columns: 82px 1fr;
+  min-height: 40px;
+  padding: 0 var(--space-10);
+}
+
+.button {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  min-height: var(--spacing-touch-min);
+  text-align: left;
+  width: 100%;
+}
+
+.button:hover,
+.button[data-state='open'] {
+  background: var(--group-header);
+  box-shadow: 0 0 0 1px var(--hairline-strong);
+}
+
+/* A row whose value is a field, not a button. */
+.custom {
+  min-height: var(--spacing-touch-min);
+}
+
+.label {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  font-weight: 500;
+}
+
+.value {
+  align-items: center;
+  display: flex;
+  font-weight: 550;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.faint {
+  color: var(--faint);
+  font-weight: 500;
+}
+
+.labels {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+
+.parentKey {
+  color: var(--muted);
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--type-key-size);
+}
+
+/* attribute-hint: desktop pointers only, hidden from assistive tech. */
+.hint {
+  align-items: center;
+  color: var(--faint);
+  display: none;
+  flex-wrap: wrap;
+  font-size: var(--type-size-11);
+  gap: var(--spacing-1) var(--space-8);
+  line-height: 16px;
+  margin: var(--spacing-1) var(--space-10) var(--space-12) var(--space-100);
+  min-height: 16px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hint {
+    display: flex;
+  }
+}
+
+.hint span {
+  white-space: nowrap;
+}
+
+/* Phone: attributes become a sideways row of 44 px chips. */
+.chips {
+  display: flex;
+  gap: var(--space-6);
+  margin: var(--space-14) calc(var(--spacing-phone-margin) * -1) 0;
+  overflow-x: auto;
+  padding: var(--space-2) var(--spacing-phone-margin);
+  white-space: nowrap;
+}
+
+.scrollCue {
+  color: var(--muted);
+  font-size: var(--type-size-11);
+  line-height: 16px;
+  margin: 0;
+  text-align: right;
+  visibility: hidden;
+}
+
+.scrollCue[data-visible] {
+  visibility: visible;
+}
+
+.chip {
+  align-items: center;
+  background: var(--control-surface, var(--box));
+  border: 0;
+  border-radius: var(--rounded-full);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  color: var(--ink-2);
+  display: inline-flex;
+  flex: none;
+  font: inherit;
+  font-size: var(--type-size-13);
+  font-weight: 600;
+  gap: var(--space-6);
+  min-height: var(--spacing-touch-min);
+  padding: 0 var(--space-14) 0 var(--space-10);
+}
+
+button.chip {
+  cursor: pointer;
+}
+
+.belowChips {
+  margin-top: var(--spacing-2);
+}

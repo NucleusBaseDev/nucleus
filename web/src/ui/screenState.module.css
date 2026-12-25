@@ -1,0 +1,6 @@
+/* What a screen says instead of its content: not found, no access, could not be loaded. */
+.screenState {
+  color: var(--muted);
+  margin: var(--space-72) auto 0;
+  text-align: center;
+}

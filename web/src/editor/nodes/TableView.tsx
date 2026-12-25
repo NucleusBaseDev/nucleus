@@ -7,6 +7,9 @@ import { useEditable } from '../editable'
 import { MoreIcon } from '../icons'
 import { cellContext } from '../schema/table'
 import { useRelayout } from '../useRelayout'
+import { classes } from '../../ui/classes'
+import block from '../block.module.css'
+import styles from './TableView.module.css'
 
 type Cell = { row: number; col: number }
 
@@ -64,7 +67,9 @@ export function TableView({ node, editor, getPos, selected, selectionInside }: R
   return (
     <NodeViewWrapper
       ref={wrap}
-      className="nb-block nb-table"
+      // nb-table: prose.css lets a block with this class be wider than the text.
+      className={classes('nb-table', styles.tableBlock)}
+      data-testid="table-block"
       data-handled=""
       data-active={selected || selectionInside || undefined}
       onMouseOver={(e: MouseEvent) => {
@@ -77,8 +82,8 @@ export function TableView({ node, editor, getPos, selected, selectionInside }: R
       onMouseLeave={() => !wrap.current?.querySelector('[data-open]') && setHover(null)}
     >
       <BlockHandle editor={editor} getPos={getPos} name="Table" />
-      <div className="nb-table-scroll">
-        <NodeViewContent<'table'> as="table" className="nb-table-grid" />
+      <div className={styles.tableScroll} data-testid="table-scroll">
+        <NodeViewContent<'table'> as="table" className={classes(styles.tableGrid, block.ring)} />
       </div>
       {editable && cell && place && (
         <TableControls cell={cell} place={place} action={action} />
@@ -99,10 +104,12 @@ function TableControls({
   const { row, col } = cell
   return (
     <>
-      <span className="nb-table-rowctl" style={{ top: place.rowTop + place.rowH / 2 }} contentEditable={false}>
+      <span className={styles.rowControl} style={{ top: place.rowTop + place.rowH / 2 }} contentEditable={false}>
         <ActionMenu
           label={`Row ${row + 1} actions`}
-          triggerProps={{ className: 'nb-table-ctl' }}
+          // Over the table, so it never leaves the screen.
+          align="end"
+          triggerProps={{ className: styles.cellButton }}
           actions={() => [
             action('Insert row above', { kind: 'insertRow', row, where: 'above' }),
             action('Insert row below', { kind: 'insertRow', row, where: 'below' }),
@@ -114,10 +121,10 @@ function TableControls({
           <MoreIcon />
         </ActionMenu>
       </span>
-      <span className="nb-table-colctl" style={{ left: place.colLeft + place.colW / 2 }} contentEditable={false}>
+      <span className={styles.columnControl} style={{ left: place.colLeft + place.colW / 2 }} contentEditable={false}>
         <ActionMenu
           label={`Column ${col + 1} actions`}
-          triggerProps={{ className: 'nb-table-ctl' }}
+          triggerProps={{ className: styles.cellButton }}
           actions={() => [
             action('Insert column left', { kind: 'insertColumn', col, where: 'left' }),
             action('Insert column right', { kind: 'insertColumn', col, where: 'right' }),

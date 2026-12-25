@@ -1,0 +1,63 @@
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+}
+
+.groupHead {
+  align-items: center;
+  background: var(--group-header);
+  border-radius: var(--rounded-control);
+  color: var(--ink);
+  display: flex;
+  font-size: var(--type-size-13-5);
+  font-weight: 700;
+  gap: var(--space-10);
+  margin: 0;
+  min-height: 34px;
+}
+
+.groupHead button {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: inherit;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: inherit;
+  min-height: inherit;
+  padding: 0 var(--space-12);
+  width: 100%;
+}
+
+.groupHead button > svg:first-child {
+  color: var(--state-mark);
+  flex: none;
+}
+
+.groupHead button[aria-expanded='true'] > svg:first-child {
+  transform: rotate(90deg);
+}
+
+.count {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  font-weight: 400;
+}
+
+/* An empty group collapses to its one-line header. */
+.group[data-empty] .groupHead {
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+  min-height: 30px;
+}
+
+.rows {
+  list-style: none;
+  margin: var(--spacing-1) 0 0;
+  padding: 0;
+}

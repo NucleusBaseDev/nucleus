@@ -105,13 +105,13 @@ test.describe('content column and panel toggles', () => {
       title: page.getByTestId('page-title'),
       meta: page.getByTestId('page-meta'),
       // The phone's own location row; on desktop the location is in the frame's top row.
-      ...(isPhone(page) ? { location: page.locator('.item-where') } : {}),
+      ...(isPhone(page) ? { location: page.getByTestId('item-where') } : {}),
       prose: editorBody(page).locator('> p').first(),
-      'narrow table': editorBody(page).locator('.nb-table').first(),
+      'narrow table': editorBody(page).getByTestId('table-block').first(),
     }
     const side = page.getByTestId('backlinks')
     await expect(side).toBeVisible()
-    await expect(editorBody(page).locator('.nb-table')).toHaveCount(2)
+    await expect(editorBody(page).getByTestId('table-block')).toHaveCount(2)
     // FEN-165: the AI banner is not in the column: it spans the content box, flush with its top.
     const [banner, contentBox] = [await box(page.getByTestId('ai-banner')), await box(page.locator('#content'))]
     expect(Math.round(banner.y)).toBe(Math.round(contentBox.y))
@@ -136,31 +136,31 @@ test.describe('content column and panel toggles', () => {
     if (isPhone(page)) {
       const shown = await column(blocks)
       // The side-panel toggle ends the location's line, above the actions, however long the save state is.
-      const [t, edit, path] = [await box(page.locator('.panel-toggle')), await box(toggle(page)), await box(page.getByTestId('kb-path'))]
+      const [t, edit, path] = [await box(page.getByTestId('side-panel-toggle')), await box(toggle(page)), await box(page.getByTestId('kb-path'))]
       expect(Math.abs(t.y + t.height / 2 - (path.y + path.height / 2))).toBeLessThan(2)
       expect(t.y + t.height).toBeLessThan(edit.y + 1)
       expect(Math.round(t.x + t.width)).toBe(shown.x + shown.width)
       await page.getByRole('button', { name: 'Hide side panel' }).click()
-      await expect(page.locator('.page-side-wrap')).toHaveAttribute('inert', '')
+      await expect(page.getByTestId('page-side')).toHaveAttribute('inert', '')
       expect(await column(blocks)).toEqual(shown)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
       return
     }
 
-    const wide = editorBody(page).locator('.nb-table').nth(1)
+    const wide = editorBody(page).getByTestId('table-block').nth(1)
     for (let round = 0; round < 2; round++) {
       const shown = await column(blocks)
       expect(shown.width).toBe(720)
       const hide = page.getByRole('button', { name: 'Hide side panel' })
       await expect(hide).toHaveAttribute('aria-expanded', 'true')
       await hide.click()
-      await expect(page.locator('.page-side-wrap')).toHaveAttribute('inert', '')
+      await expect(page.getByTestId('page-side')).toHaveAttribute('inert', '')
       await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(960)
       const hidden = await column(blocks)
       expect(hidden).toEqual({ x: shown.x, width: 960 })
       // The wide table takes the main width and scrolls there.
       expect((await box(wide)).width).toBeGreaterThan(960)
-      expect(await wide.locator('.nb-table-scroll').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+      expect(await wide.getByTestId('table-scroll').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
       const show = page.getByRole('button', { name: 'Show side panel' })
       await expect(show).toHaveAttribute('aria-expanded', 'false')
       await show.click()
@@ -192,7 +192,7 @@ test.describe('content column and panel toggles', () => {
     const blocks = {
       title: page.getByTestId('issue-title'),
       meta: page.getByTestId('issue-meta'),
-      ...(isPhone(page) ? { key: page.locator('.issue-keyline') } : {}),
+      ...(isPhone(page) ? { key: page.getByTestId('issue-keyline') } : {}),
       prose: editorBody(page).locator('> p').first(),
       links: page.getByTestId('linked-pages'),
     }
@@ -210,7 +210,7 @@ test.describe('content column and panel toggles', () => {
       const shown = await column(blocks)
       expect(shown.width).toBe(720)
       await page.getByRole('button', { name: 'Hide side panel' }).click()
-      await expect(page.locator('.issue-side-wrap')).toHaveAttribute('inert', '')
+      await expect(page.getByTestId('issue-side')).toHaveAttribute('inert', '')
       await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(960)
       expect(await column(blocks)).toEqual({ x: shown.x, width: 960 })
       await page.getByRole('button', { name: 'Show side panel' }).click()
@@ -218,13 +218,13 @@ test.describe('content column and panel toggles', () => {
       await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(720)
     }
     await page.keyboard.press('[')
-    await expect(page.locator('.frame > .rail')).toHaveAttribute('inert', '')
+    await expect(page.locator('nav[data-rail]')).toHaveAttribute('inert', '')
     await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(960)
     await page.keyboard.press(']')
-    await expect(page.locator('.issue-side-wrap')).toHaveAttribute('inert', '')
+    await expect(page.getByTestId('issue-side')).toHaveAttribute('inert', '')
     await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(960)
     await page.keyboard.press('[')
-    await expect(page.locator('.frame > .rail')).not.toHaveAttribute('inert', '')
+    await expect(page.locator('nav[data-rail]')).not.toHaveAttribute('inert', '')
     await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(960)
     await page.keyboard.press(']')
     await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(720)
@@ -264,7 +264,7 @@ test.describe('content column and panel toggles', () => {
     const main = page.locator('main')
     /** Both toggles: the same size, as far from their edge as each other (a scrollbar's room on both sides), 12px down. */
     const insets = async () => {
-      const [l, r, m] = [await box(page.locator('.frame-rail-toggle')), await box(page.locator('.top-bar-side .panel-toggle')), await box(main)]
+      const [l, r, m] = [await box(page.getByTestId('navigation-panel-toggle')), await box(page.getByTestId('top-bar-side').getByTestId('side-panel-toggle')), await box(main)]
       const gutter = await main.evaluate((el) => ((el as HTMLElement).offsetWidth - el.clientWidth) / 2)
       expect(Math.round(l.x - m.x)).toBe(Math.round(m.x + m.width - r.x - r.width))
       expect(Math.round(l.x - m.x)).toBe(Math.round(12 + gutter))
@@ -275,7 +275,7 @@ test.describe('content column and panel toggles', () => {
     }
     /** Every button of the row on one line, in order, packed against the pane toggle. */
     const oneRow = async (...ids: Locator[]) => {
-      const boxes = await Promise.all([...ids, page.locator('.top-bar-side .panel-toggle')].map(box))
+      const boxes = await Promise.all([...ids, page.getByTestId('top-bar-side').getByTestId('side-panel-toggle')].map(box))
       const middle = boxes.at(-1)!.y + boxes.at(-1)!.height / 2
       for (const b of boxes) expect(Math.abs(b.y + b.height / 2 - middle)).toBeLessThan(2)
       for (let n = 1; n < boxes.length; n++) expect(boxes[n].x).toBeGreaterThanOrEqual(boxes[n - 1].x + boxes[n - 1].width)
@@ -284,10 +284,10 @@ test.describe('content column and panel toggles', () => {
     await page.setViewportSize({ width: 1440, height: 800 })
     await insets()
     await oneRow(toggle(page), page.getByTestId('save-version'), page.getByTestId('history-toggle'))
-    await expect(page.locator('.top-bar-start').getByTestId('kb-path')).toBeVisible()
+    await expect(page.getByTestId('top-bar-start').getByTestId('kb-path')).toBeVisible()
     // The row stays at the top while the page scrolls, with Edit in reach.
     await main.evaluate((el) => (el.scrollTop = 600))
-    await expect.poll(async () => Math.round((await box(page.locator('.top-bar'))).y - (await box(main)).y)).toBe(0)
+    await expect.poll(async () => Math.round((await box(page.getByTestId('top-bar'))).y - (await box(main)).y)).toBe(0)
     await expect(toggle(page)).toBeInViewport()
     await insets()
     const p = await createProject(page.request, org, 'Corner')
@@ -296,7 +296,7 @@ test.describe('content column and panel toggles', () => {
     await insets()
     const buttons = [page.getByTestId('issue-back'), page.getByRole('button', { name: 'Previous issue' }), page.getByRole('button', { name: 'Next issue' }), toggle(page), page.getByTestId('history-toggle')]
     await oneRow(...buttons)
-    await expect(page.locator('.top-bar-start').getByTestId('issue-key')).toHaveText(issue.key)
+    await expect(page.getByTestId('top-bar-start').getByTestId('issue-key')).toHaveText(issue.key)
     await main.evaluate((el) => (el.scrollTop = 600))
     await insets()
     // Edit, Back and the arrows are text buttons like Save version: no box, the key cap first.
@@ -311,7 +311,7 @@ test.describe('content column and panel toggles', () => {
     // Narrower still, the buttons wrap between the toggles: nothing overlaps or leaves the box.
     await page.setViewportSize({ width: 640, height: 700 })
     await insets()
-    const all = await Promise.all([...buttons, page.getByTestId('save-version'), page.locator('.frame-rail-toggle'), page.locator('.top-bar-side .panel-toggle')].map(box))
+    const all = await Promise.all([...buttons, page.getByTestId('save-version'), page.getByTestId('navigation-panel-toggle'), page.getByTestId('top-bar-side').getByTestId('side-panel-toggle')].map(box))
     const m = await box(main)
     for (const [i, a] of all.entries()) {
       expect(a.x).toBeGreaterThanOrEqual(m.x)
@@ -400,7 +400,7 @@ test.describe('read and edit mode', () => {
       await editor.locator('p').first().selectText()
       await expect(page.getByTestId('slash-menu')).toHaveCount(0)
       await expect(page.getByTestId('toolbar')).toHaveCount(0)
-      await expect(editor.locator('.block-handle')).toHaveCount(0)
+      await expect(editor.getByTestId('block-handle')).toHaveCount(0)
       await expect(editor.getByRole('combobox')).toHaveCount(0)
       await editor.locator('th').click()
       await expect(page.getByRole('button', { name: /(Row|Column) \d+ actions/ })).toHaveCount(0)
@@ -961,10 +961,10 @@ test('three levels of the Knowledge tree each align on their own column, root gl
   await openPage(page, org, deepest)
   const rail = await openRail(page)
   await expect(row(page, names.f3)).toBeVisible()
-  const at = async (name: string, part: string) => Math.round((await box(row(page, name).locator(part).first())).x)
-  const header = Math.round((await box(page.locator('.kb-section .kb-head-toggle svg'))).x)
+  const at = async (name: string, part: string) => Math.round((await box(row(page, name).getByTestId(part).first())).x)
+  const header = Math.round((await box(page.getByRole('region', { name: 'Knowledge', exact: true }).getByRole('button', { name: /^Knowledge — / }).locator('svg'))).x)
   // FEN-163: the section's left edge lines up with the nav items' icons above it.
-  expect(header, 'Knowledge chevron on the nav icon column').toBe(Math.round((await box(rail.locator('.nav-item > svg').first())).x))
+  expect(header, 'Knowledge chevron on the nav icon column').toBe(Math.round((await box(rail.locator('[data-nav-item] > svg').first())).x))
   const levels = [
     [names.f1, names.p1],
     [names.f2, names.p2],
@@ -973,9 +973,9 @@ test('three levels of the Knowledge tree each align on their own column, root gl
   for (const [depth, [folder, leaf]] of levels.entries()) {
     // As in the mockups: a root folder's chevron sits on the header's chevron.
     const step = header + 16 * depth
-    expect(await at(folder, '.tree-chevron'), `chevron column, level ${depth + 1}`).toBe(step)
-    expect(await at(leaf, '.tree-chevron'), `page chevron column, level ${depth + 1}`).toBe(step)
-    expect(await at(leaf, '.tree-icon'), `glyph column, level ${depth + 1}`).toBe(await at(folder, '.tree-icon'))
+    expect(await at(folder, 'tree-chevron'), `chevron column, level ${depth + 1}`).toBe(step)
+    expect(await at(leaf, 'tree-chevron'), `page chevron column, level ${depth + 1}`).toBe(step)
+    expect(await at(leaf, 'tree-icon'), `glyph column, level ${depth + 1}`).toBe(await at(folder, 'tree-icon'))
   }
 })
 
@@ -1171,11 +1171,11 @@ test.describe('version comparison', () => {
     await openIssue(page, org, issue.key)
     await openVersion(page)
     const diff = differences(page)
-    await expect(diff.locator('.diff-field').filter({ hasText: 'Status' })).toHaveText(/Todo.*In progress/)
+    await expect(diff.getByTestId('diff-field').filter({ hasText: 'Status' })).toHaveText(/Todo.*In progress/)
     await expect(diff.getByTestId('diff-title').locator('del')).toHaveText('First')
     await expect(diff.getByTestId('diff-title').locator('ins')).toHaveText('Second')
     // Two chips with their status marks, not controls.
-    const chips = diff.locator('.diff-chip')
+    const chips = diff.getByTestId('diff-chip')
     await expect(chips).toHaveCount(2)
     await expect(chips.locator('svg')).toHaveCount(2)
     await expect(diff.getByRole('button')).toHaveCount(0)
@@ -1185,7 +1185,7 @@ test.describe('version comparison', () => {
     await alterVersion(page, { statusId: uuidv7() })
     await page.reload()
     await openVersion(page)
-    await expect(diff.locator('.diff-field').filter({ hasText: 'Status' })).toHaveText(/Unknown status.*In progress/)
+    await expect(diff.getByTestId('diff-field').filter({ hasText: 'Status' })).toHaveText(/Unknown status.*In progress/)
     expect(await diff.innerText()).not.toMatch(UUID)
   })
 
@@ -1200,7 +1200,7 @@ test.describe('version comparison', () => {
     await cmd(page.request, 'kb.MovePage', { orgId: org.orgId, pageId: pid, folderId: b })
     await openPage(page, org, pid)
     await openVersion(page)
-    const field = differences(page).locator('.diff-field').filter({ hasText: 'Folder' })
+    const field = differences(page).getByTestId('diff-field').filter({ hasText: 'Folder' })
     await expect(field.locator('del')).toHaveText(from)
     await expect(field.locator('ins')).toHaveText(to)
     expect(await differences(page).innerText()).not.toMatch(UUID)
@@ -1224,7 +1224,7 @@ test.describe('version comparison', () => {
     // Equal sides: no marks, the page still shown.
     await expect(diff).toContainText('No differences.')
     await expect(body.locator('p')).toHaveCount(20)
-    await expect(body.locator('ins, del, .diff-block-edited')).toHaveCount(0)
+    await expect(body.locator('ins, del, [data-diff-block="edited"]')).toHaveCount(0)
 
     // Every block gets a new id here: only the line whose text changed is marked.
     const changed = lines.map((l, n) => (n === 10 ? 'changed 10' : l))
@@ -1245,7 +1245,7 @@ test.describe('version comparison', () => {
     // Never color alone: a line through what went, a line under what came.
     expect(await removed.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe('line-through')
     expect(await added.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe('underline')
-    await expect(body.locator('.diff-block-edited')).toHaveCount(1)
+    await expect(body.locator('[data-diff-block="edited"]')).toHaveCount(1)
     // Not a box: the body reads on the surface.
     expect(await diff.evaluate((el) => [getComputedStyle(el).borderStyle, getComputedStyle(el).backgroundColor])).toEqual(['none', 'rgba(0, 0, 0, 0)'])
 
@@ -1295,14 +1295,14 @@ test.describe('version comparison', () => {
     const line = (l: Locator) => l.evaluate((el) => getComputedStyle(el).textDecorationLine)
     // Each chip is struck or underlined itself, and reads with its page's name.
     for (const [tag, decoration, name] of [['del', 'line-through', 'Old target'], ['ins', 'underline', 'New target']]) {
-      const chip = body.locator(`${tag} .nb-chip-inner`)
+      const chip = body.locator(tag).getByRole('link')
       await expect(chip).toContainText(name)
       expect(await line(chip)).toBe(decoration)
     }
     // A done task is not struck: only what was removed is.
     expect(await line(body.locator('li[data-checked="true"] p'))).toBe('none')
-    await expect(body.locator('.nb-code-copy')).toBeHidden()
-    expect(await body.locator('ol > li.diff-block-removed').evaluate((el) => getComputedStyle(el).counterIncrement)).toBe('list-item 0')
+    await expect(body.getByTestId('code-copy')).toBeHidden()
+    expect(await body.locator('ol > li[data-diff-block="removed"]').evaluate((el) => getComputedStyle(el).counterIncrement)).toBe('list-item 0')
   })
 
   test('formatting, settings, whole blocks and hidden toggle text are all marked, in words', async ({ page }) => {
@@ -1325,7 +1325,7 @@ test.describe('version comparison', () => {
     await openVersion(page)
     const body = differences(page).getByTestId('editor-diff')
 
-    const bold = body.locator('.diff-formatted')
+    const bold = body.locator('[data-diff-formatted]')
     await expect(bold).toContainText('everyone')
     await expect(body.locator('p').first()).toContainText('(Made bold)')
     const tip = () => bold.evaluate((el) => getComputedStyle(el, '::after').content)
@@ -1342,11 +1342,11 @@ test.describe('version comparison', () => {
     await expect(body.locator('del').filter({ hasText: 'old' })).toBeVisible()
     await expect(body.locator('ins').filter({ hasText: /^new$/ })).toBeVisible()
     await expect(body.locator('del').filter({ hasText: 'No longer needed' })).toBeVisible()
-    await expect(body.locator('.diff-block-added li ins')).toHaveText('A new item')
-    const rule = body.locator('hr.diff-block-added')
+    await expect(body.locator('[data-diff-block="added"] li ins')).toHaveText('A new item')
+    const rule = body.locator('hr[data-diff-block="added"]')
     expect(await rule.evaluate((el) => [getComputedStyle(el, '::after').content, getComputedStyle(el).overflow])).toEqual(['"Added"', 'visible'])
     // Every changed block has its bar in the margin.
-    expect(await body.locator('h3.diff-block-edited').evaluate((el) => getComputedStyle(el, '::before').width)).toBe('3px')
+    expect(await body.locator('h3[data-diff-block="edited"]').evaluate((el) => getComputedStyle(el, '::before').width)).toBe('3px')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
 
@@ -1555,7 +1555,7 @@ test.describe('review follow-ups', () => {
     await cmd(page.request, 'kb.MovePage', { orgId: org.orgId, pageId: pid, folderId: to })
     await openPage(page, org, pid)
     await openVersion(page)
-    const field = differences(page).locator('.diff-field').filter({ hasText: 'Folder' })
+    const field = differences(page).getByTestId('diff-field').filter({ hasText: 'Folder' })
     await expect(field.locator('del')).toHaveText(`${x} / API`)
     await expect(field.locator('ins')).toHaveText(`${y} / API`)
   })
@@ -1691,7 +1691,7 @@ test.describe('review follow-ups', () => {
     await expect(page.getByTestId('editor')).toBeVisible({ timeout: 20_000 })
     const heading = editorBody(page).getByRole('heading', { name: 'The target' })
     await expect(heading).toBeInViewport()
-    const bar = page.locator(isPhone(page) ? '.item-actions' : '.top-bar')
+    const bar = page.getByTestId(isPhone(page) ? 'item-actions' : 'top-bar')
     await expect.poll(async () => {
       const [target, topRow] = await Promise.all([box(heading), box(bar)])
       return target.y - (topRow.y + topRow.height)

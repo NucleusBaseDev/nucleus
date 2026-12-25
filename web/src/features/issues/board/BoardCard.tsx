@@ -6,6 +6,9 @@ import { useKbContext } from '../../../data/kbContext'
 import { overdue } from '../attributes'
 import { CardMenu, type CardOrder } from '../CardMenu'
 import { CardContent } from './CardContent'
+import rowNote from '../../../ui/rowNote.module.css'
+import dropLine from './dropLine.module.css'
+import styles from './BoardCard.module.css'
 
 /** An issue's card on the board: a link to the issue, its "⋯" menu, and why its last change was refused. */
 export function BoardCard({ issue, project, column, groups, field, movable, order, dragging, lifted, dropBefore, error, menuOpen, onMenu, onPress, onOpen, onMove, listView }: {
@@ -34,9 +37,10 @@ export function BoardCard({ issue, project, column, groups, field, movable, orde
   const content = <CardContent issue={issue} project={project} late={late} />
   return (
     <>
-      {dropBefore && <li className="board-drop-line" aria-hidden="true" />}
+      {dropBefore && <li className={dropLine.line} data-testid="board-drop-line" aria-hidden="true" />}
       <li
-        className="board-card"
+        className={styles.card}
+        data-focus-ring="within"
         data-issue-id={issue.id}
         data-overdue={late ? '' : undefined}
         data-category={status?.category}
@@ -55,7 +59,9 @@ export function BoardCard({ issue, project, column, groups, field, movable, orde
             to="/o/$orgId/issue/$issueKey"
             params={{ orgId, issueKey: issue.key! }}
             state={{ listView }}
-            className="board-card-main"
+            className={styles.cardMain}
+            data-focus-ring="none"
+            data-issue-opener=""
             draggable={false}
             onClick={onOpen}
             onKeyDown={(e) => {
@@ -71,7 +77,7 @@ export function BoardCard({ issue, project, column, groups, field, movable, orde
             {content}
           </Link>
         ) : (
-          <span className="board-card-main">{content}</span>
+          <span className={styles.cardMain} data-issue-opener="">{content}</span>
         )}
         {movable && confirmed && (
           <CardMenu
@@ -87,7 +93,7 @@ export function BoardCard({ issue, project, column, groups, field, movable, orde
           />
         )}
         {error && (
-          <p className="row-error board-card-error" role="alert" data-testid="card-error">
+          <p className={`${rowNote.error} ${styles.cardError}`} role="alert" data-testid="card-error">
             {error}
           </p>
         )}

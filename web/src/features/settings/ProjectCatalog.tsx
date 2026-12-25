@@ -8,13 +8,20 @@ import { announce } from '../../ui/announce'
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon, LockIcon, PlusIcon } from '../../ui/icons'
 import { LabelDot } from '../../ui/LabelDot'
 import { StatusIcon } from '../../ui/StatusIcon'
+import { LABEL_COLOR_NAME } from '../../ui/labelColors'
+import settingsScreen from './settingsScreen.module.css'
+import editableRow from './editableRow.module.css'
+import nativeSelect from './nativeSelect.module.css'
+import button from '../../ui/button.module.css'
+import dialog from '../../ui/dialog.module.css'
+import field from '../../ui/field.module.css'
+import hint from '../../ui/hint.module.css'
+import rowList from '../../ui/rowList.module.css'
+import styles from './ProjectCatalog.module.css'
 
 const MAX_NAME = 30
 const categoryName: Record<StatusCategory, string> = { backlog: 'Backlog', unstarted: 'To do', started: 'In progress', done: 'Done' }
 const categories: StatusCategory[] = ['backlog', 'unstarted', 'started', 'done']
-const colorName: Record<LabelColor, string> = {
-  jade: 'Jade', amber: 'Amber', violet: 'Violet', sky: 'Sky', rose: 'Rose', moss: 'Moss', slate: 'Slate', red: 'Red',
-}
 
 type Kind = 'status' | 'type' | 'label'
 const kindName: Record<Kind, string> = { status: 'status', type: 'issue type', label: 'label' }
@@ -56,7 +63,7 @@ export function ProjectCatalog({ orgId, workspaceId, projectId }: { orgId: strin
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ kind: Kind; text: string } | null>(null)
 
-  if (!project?.statuses) return query.isError ? <p className="token-note">The project couldn’t be loaded.</p> : <p className="token-note">Loading…</p>
+  if (!project?.statuses) return query.isError ? <p className={hint.quietNote}>The project couldn’t be loaded.</p> : <p className={hint.quietNote}>Loading…</p>
 
   /** Runs one catalog command; true when it went through. */
   const run = async (kind: Kind, name: string, payload: object, done: string, subject?: string) => {
@@ -82,7 +89,7 @@ export function ProjectCatalog({ orgId, workspaceId, projectId }: { orgId: strin
   return (
     <div data-testid="project-catalog">
       {!canEdit && (
-        <p className="settings-viewonly" data-testid="catalog-viewonly">
+        <p className={settingsScreen.viewOnly} data-testid="catalog-viewonly">
           <LockIcon size={14} /> View only: only an admin of this project changes its statuses, types and labels.
         </p>
       )}
@@ -103,14 +110,14 @@ type Shared = {
 function Section({ title, kind, error, help, children }: { title: string; kind: Kind; error: Shared['error']; help: string; children: ReactNode }) {
   const id = useId()
   return (
-    <section className="token-section" aria-labelledby={id} data-testid={`catalog-${kind}`}>
-      <h2 className="token-list-title" id={id}>
+    <section className={settingsScreen.settingsSection} aria-labelledby={id} data-testid={`catalog-${kind}`}>
+      <h2 className={settingsScreen.sectionTitle} id={id}>
         {title}
       </h2>
-      <p className="setting-help">{help}</p>
+      <p className={hint.helpText}>{help}</p>
       {children}
       {error?.kind === kind && (
-        <p className="field-error" role="alert" data-testid="catalog-error">
+        <p className={field.fieldError} role="alert" data-testid="catalog-error">
           {error.text}
         </p>
       )}
@@ -136,7 +143,7 @@ export function NameField({ value, label, disabled, onSave }: { value: string; l
   }
   return (
     <input
-      className="field-input template-name"
+      className={`${field.fieldInput} ${editableRow.nameInput}`}
       value={draft}
       maxLength={MAX_NAME}
       aria-label={label}
@@ -156,10 +163,10 @@ export function NameField({ value, label, disabled, onSave }: { value: string; l
 function MoveButtons({ name, up, down, busy, onMove }: { name: string; up: boolean; down: boolean; busy: boolean; onMove: (d: -1 | 1) => void }) {
   return (
     <>
-      <button type="button" className="icon-btn" aria-label={`Move ${name} up`} aria-disabled={!up || busy || undefined} onClick={() => up && !busy && onMove(-1)}>
+      <button type="button" className={`${button.iconButton} ${editableRow.rowButton}`} aria-label={`Move ${name} up`} aria-disabled={!up || busy || undefined} onClick={() => up && !busy && onMove(-1)}>
         <ChevronUpIcon size={14} />
       </button>
-      <button type="button" className="icon-btn" aria-label={`Move ${name} down`} aria-disabled={!down || busy || undefined} onClick={() => down && !busy && onMove(1)}>
+      <button type="button" className={`${button.iconButton} ${editableRow.rowButton}`} aria-label={`Move ${name} down`} aria-disabled={!down || busy || undefined} onClick={() => down && !busy && onMove(1)}>
         <ChevronDownIcon size={14} />
       </button>
     </>
@@ -184,25 +191,25 @@ function StatusSection({ statuses, canEdit, busy, run, error }: Shared & { statu
   return (
     <Section title="Statuses" kind="status" error={error}
       help="Issues move through these. A status takes its colour and icon from its category; any Done status closes an issue. Order applies within a category.">
-      <ol className="template-list">
+      <ol className={rowList.rowList}>
         {statuses.map((s, i) => (
-          <li key={s.id} className="template-row" data-testid="catalog-row">
+          <li key={s.id} className={rowList.listRow} data-testid="catalog-row">
             <StatusIcon category={s.category} label={null} />
             {canEdit ? (
               <NameField value={s.name} label={`Status ${s.name} name`} disabled={busy}
                 onSave={(n) => run('status', 'issues.RenameStatus', { statusId: s.id, name: n }, `Renamed ${s.name} to ${n}`)} />
             ) : (
-              <span className="template-text">{s.name}</span>
+              <span className={editableRow.rowText}>{s.name}</span>
             )}
-            <span className="token-hint">{categoryName[s.category]}</span>
+            <span className={`${hint.monoHint} ${styles.rowCategory}`}>{categoryName[s.category]}</span>
             {canEdit && (
-              <span className="template-row-actions">
+              <span className={rowList.rowActions}>
                 {/* The list groups statuses by category: a move stays inside it. */}
                 <MoveButtons name={s.name} busy={busy}
                   up={i > 0 && statuses[i - 1].category === s.category}
                   down={i < statuses.length - 1 && statuses[i + 1].category === s.category}
                   onMove={(d) => void run('status', 'issues.ReorderStatuses', { statusIds: swap(ids, i, d) }, `Moved ${s.name} ${d < 0 ? 'up' : 'down'}`)} />
-                <button type="button" className="icon-btn" aria-label={`Delete status ${s.name}`} aria-disabled={busy || undefined}
+                <button type="button" className={`${button.iconButton} ${editableRow.rowButton}`} aria-label={`Delete status ${s.name}`} aria-disabled={busy || undefined}
                   onClick={() => !busy && void run('status', 'issues.DeleteStatus', { statusId: s.id }, `Deleted status ${s.name}`, s.name)}>
                   <CloseIcon size={14} />
                 </button>
@@ -212,17 +219,17 @@ function StatusSection({ statuses, canEdit, busy, run, error }: Shared & { statu
         ))}
       </ol>
       {canEdit && (
-        <form className="catalog-add" onSubmit={(e) => void add(e)}>
-          <input className="field-input template-name" value={name} maxLength={MAX_NAME} placeholder="New status" aria-label="New status name"
+        <form className={editableRow.addForm} onSubmit={(e) => void add(e)}>
+          <input className={`${field.fieldInput} ${editableRow.nameInput}`} value={name} maxLength={MAX_NAME} placeholder="New status" aria-label="New status name"
             onChange={(e) => setName(e.target.value)} data-testid="new-status-name" />
-          <select className="field-input field-select template-cat" value={category} aria-label="New status category" onChange={(e) => setCategory(e.target.value as StatusCategory)}>
+          <select className={`${field.fieldInput} ${nativeSelect.nativeSelect} ${editableRow.categorySelect}`} value={category} aria-label="New status category" onChange={(e) => setCategory(e.target.value as StatusCategory)}>
             {categories.map((c) => (
               <option key={c} value={c}>
                 {categoryName[c]}
               </option>
             ))}
           </select>
-          <button type="submit" className="btn-ghost btn-small" aria-disabled={busy || !name.trim() || undefined} data-testid="add-status">
+          <button type="submit" className={`${button.ghostButton} ${button.smallButton} ${editableRow.addButton}`} aria-disabled={busy || !name.trim() || undefined} data-testid="add-status">
             <PlusIcon size={14} /> Add status
           </button>
         </form>
@@ -241,20 +248,20 @@ function TypeSection({ types, canEdit, busy, run, error }: Shared & { types: Non
   }
   return (
     <Section title="Issue types" kind="type" error={error} help="Every issue has one type. A type in use can’t be deleted until its issues move to another type.">
-      <ol className="template-list">
+      <ol className={rowList.rowList}>
         {types.map((t, i) => (
-          <li key={t.id} className="template-row" data-testid="catalog-row">
+          <li key={t.id} className={rowList.listRow} data-testid="catalog-row">
             {canEdit ? (
               <NameField value={t.name} label={`Issue type ${t.name} name`} disabled={busy}
                 onSave={(n) => run('type', 'issues.RenameType', { typeId: t.id, name: n }, `Renamed ${t.name} to ${n}`)} />
             ) : (
-              <span className="template-text">{t.name}</span>
+              <span className={editableRow.rowText}>{t.name}</span>
             )}
             {canEdit && (
-              <span className="template-row-actions">
+              <span className={rowList.rowActions}>
                 <MoveButtons name={t.name} busy={busy} up={i > 0} down={i < types.length - 1}
                   onMove={(d) => void run('type', 'issues.ReorderTypes', { typeIds: swap(ids, i, d) }, `Moved ${t.name} ${d < 0 ? 'up' : 'down'}`)} />
-                <button type="button" className="icon-btn" aria-label={`Delete issue type ${t.name}`} aria-disabled={busy || undefined}
+                <button type="button" className={`${button.iconButton} ${editableRow.rowButton}`} aria-label={`Delete issue type ${t.name}`} aria-disabled={busy || undefined}
                   onClick={() => !busy && void run('type', 'issues.DeleteType', { typeId: t.id }, `Deleted issue type ${t.name}`, t.name)}>
                   <CloseIcon size={14} />
                 </button>
@@ -264,10 +271,10 @@ function TypeSection({ types, canEdit, busy, run, error }: Shared & { types: Non
         ))}
       </ol>
       {canEdit && (
-        <form className="catalog-add" onSubmit={(e) => void add(e)}>
-          <input className="field-input template-name" value={name} maxLength={MAX_NAME} placeholder="New issue type" aria-label="New issue type name"
+        <form className={editableRow.addForm} onSubmit={(e) => void add(e)}>
+          <input className={`${field.fieldInput} ${editableRow.nameInput}`} value={name} maxLength={MAX_NAME} placeholder="New issue type" aria-label="New issue type name"
             onChange={(e) => setName(e.target.value)} data-testid="new-type-name" />
-          <button type="submit" className="btn-ghost btn-small" aria-disabled={busy || !name.trim() || undefined} data-testid="add-type">
+          <button type="submit" className={`${button.ghostButton} ${button.smallButton} ${editableRow.addButton}`} aria-disabled={busy || !name.trim() || undefined} data-testid="add-type">
             <PlusIcon size={14} /> Add issue type
           </button>
         </form>
@@ -288,20 +295,20 @@ function LabelSection({ labels, canEdit, busy, run, error }: Shared & { labels: 
   }
   return (
     <Section title="Labels" kind="label" error={error} help="Labels sort issues across statuses and types. Each has one colour, picked when it is created.">
-      {labels.length === 0 && <p className="token-note">No labels yet.</p>}
-      <ul className="template-list">
+      {labels.length === 0 && <p className={hint.quietNote}>No labels yet.</p>}
+      <ul className={rowList.rowList}>
         {labels.map((l) => (
-          <li key={l.id} className="template-row" data-testid="catalog-row">
+          <li key={l.id} className={rowList.listRow} data-testid="catalog-row">
             <LabelDot color={l.color} named />
             {canEdit ? (
               <NameField value={l.name} label={`Label ${l.name} name`} disabled={busy}
                 onSave={(n) => run('label', 'issues.RenameLabel', { labelId: l.id, name: n }, `Renamed label ${l.name} to ${n}`)} />
             ) : (
-              <span className="template-text">{l.name}</span>
+              <span className={editableRow.rowText}>{l.name}</span>
             )}
             {canEdit && (
-              <span className="template-row-actions">
-                <button type="button" className="icon-btn" aria-label={`Delete label ${l.name}`} aria-disabled={busy || undefined} onClick={() => !busy && setDeleting(l)}>
+              <span className={rowList.rowActions}>
+                <button type="button" className={`${button.iconButton} ${editableRow.rowButton}`} aria-label={`Delete label ${l.name}`} aria-disabled={busy || undefined} onClick={() => !busy && setDeleting(l)}>
                   <CloseIcon size={14} />
                 </button>
               </span>
@@ -310,18 +317,18 @@ function LabelSection({ labels, canEdit, busy, run, error }: Shared & { labels: 
         ))}
       </ul>
       {canEdit && (
-        <form className="catalog-add" onSubmit={(e) => void add(e)}>
-          <input className="field-input template-name" value={name} maxLength={MAX_NAME} placeholder="New label" aria-label="New label name"
+        <form className={editableRow.addForm} onSubmit={(e) => void add(e)}>
+          <input className={`${field.fieldInput} ${editableRow.nameInput}`} value={name} maxLength={MAX_NAME} placeholder="New label" aria-label="New label name"
             onChange={(e) => setName(e.target.value)} data-testid="new-label-name" />
-          <div className="label-swatches" role="radiogroup" aria-label="Label colour">
+          <div className={styles.swatches} role="radiogroup" aria-label="Label colour">
             {LABEL_COLORS.map((c) => (
-              <label key={c} className="label-swatch" title={colorName[c]}>
-                <input type="radio" name={swatchName} value={c} checked={color === c} onChange={() => setColor(c)} aria-label={colorName[c]} />
-                <LabelDot color={c} />
+              <label key={c} className={styles.swatch} title={LABEL_COLOR_NAME[c]}>
+                <input type="radio" name={swatchName} value={c} checked={color === c} onChange={() => setColor(c)} aria-label={LABEL_COLOR_NAME[c]} />
+                <LabelDot color={c} className={styles.swatchDot} />
               </label>
             ))}
           </div>
-          <button type="submit" className="btn-ghost btn-small" aria-disabled={busy || !name.trim() || undefined} data-testid="add-label">
+          <button type="submit" className={`${button.ghostButton} ${button.smallButton} ${editableRow.addButton}`} aria-disabled={busy || !name.trim() || undefined} data-testid="add-label">
             <PlusIcon size={14} /> Add label
           </button>
         </form>
@@ -329,20 +336,20 @@ function LabelSection({ labels, canEdit, busy, run, error }: Shared & { labels: 
       {deleting && (
         <Dialog.Root open onOpenChange={(o) => !o && setDeleting(null)}>
           <Dialog.Portal>
-            <Dialog.Overlay className="sheet-scrim" />
-            <Dialog.Content className="dialog" data-testid="delete-label-dialog">
-              <div className="dialog-head">
-                <Dialog.Title className="dialog-title">Delete label {deleting.name}?</Dialog.Title>
-                <Dialog.Close className="icon-btn" aria-label="Close">
+            <Dialog.Overlay className={dialog.scrim} />
+            <Dialog.Content className={dialog.dialogBox} data-testid="delete-label-dialog">
+              <div className={dialog.dialogHead}>
+                <Dialog.Title className={dialog.dialogTitle}>Delete label {deleting.name}?</Dialog.Title>
+                <Dialog.Close className={button.iconButton} aria-label="Close">
                   <CloseIcon size={16} />
                 </Dialog.Close>
               </div>
-              <Dialog.Description className="dialog-text">Every issue that carries it loses it. This can’t be undone.</Dialog.Description>
-              <div className="dialog-actions">
-                <Dialog.Close className="btn-ghost" type="button">
+              <Dialog.Description className={dialog.dialogText}>Every issue that carries it loses it. This can’t be undone.</Dialog.Description>
+              <div className={dialog.dialogActions}>
+                <Dialog.Close className={button.ghostButton} type="button">
                   Cancel
                 </Dialog.Close>
-                <button type="button" className="btn-primary" data-testid="confirm-delete-label"
+                <button type="button" className={button.primaryButton} data-testid="confirm-delete-label"
                   onClick={() => {
                     const l = deleting
                     setDeleting(null)

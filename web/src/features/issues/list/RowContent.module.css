@@ -1,0 +1,107 @@
+/* What a row says. The row's states ([data-pending] and the like) are on its list item. */
+.title {
+  color: var(--ink);
+  flex: 1;
+  font-size: var(--type-row-title-size);
+  font-weight: var(--type-row-title-weight);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-pending] .title {
+  color: var(--muted);
+}
+
+[data-category='done'] .title {
+  color: var(--muted);
+}
+
+.saving {
+  align-items: center;
+  color: var(--faint);
+  display: inline-flex;
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  gap: var(--space-6);
+}
+
+.saving i {
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  background-size: 200% 100%;
+  border-radius: var(--rounded-full);
+  height: 2px;
+  opacity: 0.55;
+  width: 28px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .saving i {
+    animation: shimmer 1.2s linear infinite;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.labels {
+  display: inline-flex;
+  flex: none;
+  gap: var(--spacing-1);
+}
+
+.issueType {
+  color: var(--muted);
+  flex: none;
+  font-size: var(--type-small-size);
+}
+
+.due {
+  color: var(--muted);
+  flex: none;
+  font-size: var(--type-small-size);
+}
+
+.priority {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+}
+
+.assignee {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+}
+
+@media (width < 600px) {
+  .issueType,
+  .labels {
+    display: none;
+  }
+
+  /* The title on its own line, above the rest (IssueListRow.module.css). */
+  [data-stacked] .title {
+    flex: 1 0 100%;
+    order: -1;
+  }
+
+  [data-stacked] .key {
+    min-width: 0;
+  }
+
+  [data-stacked] .priority {
+    margin-left: auto;
+  }
+}

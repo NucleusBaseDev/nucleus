@@ -1,0 +1,13 @@
+/* What the blocks of a document share: their margin, and the ring under the pointer. */
+.block {
+  margin: var(--space-6) 0 var(--spacing-3);
+  position: relative;
+}
+
+/* A block with a handle (data-handled) can be moved: hovered in edit mode, its box glows. */
+[data-handled]:hover:not([data-readonly] *) .ring,
+.ring[data-handled]:hover:not([data-readonly] *) {
+  box-shadow:
+    0 0 0 1.5px var(--block-ring),
+    0 10px 30px -16px var(--block-glow);
+}

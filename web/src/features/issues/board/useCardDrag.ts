@@ -128,7 +128,7 @@ export function useCardDrag({ enabled, columns, tabs, onDrop, onHold }: {
 
   const press = (e: ReactPointerEvent<HTMLElement>, issueId: string, from: string) => {
     if (!enabled || drag.current || (e.pointerType === 'mouse' && e.button !== 0)) return
-    if ((e.target as Element).closest('.board-card-more, .board-card-error')) return
+    if ((e.target as Element).closest('[data-testid="card-menu-button"], [data-testid="card-error"]')) return
     const el = e.currentTarget
     drag.current = { id: issueId, from, x: e.clientX, y: e.clientY, started: false, touch: e.pointerType === 'touch', held: false, el }
     handlers.start()

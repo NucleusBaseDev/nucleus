@@ -4,11 +4,12 @@ import { nameProblem } from '../../data/kb'
 import { announce } from '../../ui/announce'
 import { useCappedField } from '../../ui/useCappedField'
 import { useSaveOnLeave } from '../../ui/useSaveOnLeave'
-import './edit.css'
+import displayTitle from '../../ui/displayTitle.module.css'
+import styles from './ItemTitle.module.css'
 
 const KINDS = {
-  page: { cap: 'name', check: nameProblem, label: 'Page name', heading: 'page-title', headingId: 'page-title-label' },
-  issue: { cap: 'title', check: titleProblem, label: 'Issue title', heading: 'issue-heading', headingId: 'issue-title' },
+  page: { cap: 'name', check: nameProblem, label: 'Page name', headingId: 'page-title-label', heading: `${styles.heading} ${styles.pageHeading}` },
+  issue: { cap: 'title', check: titleProblem, label: 'Issue title', headingId: 'issue-title', heading: `${displayTitle.title} ${styles.heading}` },
 } as const
 
 /** A title is one line: pasted line breaks become spaces. */
@@ -158,7 +159,7 @@ export function ItemTitle({
           <>
             <textarea
               ref={field}
-              className={`${kind}-title-input resize-none`}
+              className={styles.titleInput}
               aria-label={k.label}
               rows={1}
               aria-describedby={message ? errorId : undefined}
@@ -178,16 +179,16 @@ export function ItemTitle({
                 }
               }}
             />
-            <span className={`${kind}-title-sizer`} aria-hidden="true">
+            <span className={styles.titleSizer} aria-hidden="true">
               {(draft ?? value) || ' '}
             </span>
           </>
         ) : (
-          <span className={`${kind}-title-text`}>{value}</span>
+          <span className={styles.titleText}>{value}</span>
         )}
       </h1>
       {message && (
-        <p className="page-title-error" id={errorId} data-testid="title-error">
+        <p className={styles.titleProblem} id={errorId} data-testid="title-error">
           {message}
         </p>
       )}

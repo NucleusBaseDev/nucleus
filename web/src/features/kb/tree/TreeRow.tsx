@@ -1,6 +1,7 @@
 import type { CSSProperties, PointerEvent, ReactNode } from 'react'
 import type { useNameTip } from './useNameTip'
 import { storedOf, type Row } from './visibleRows'
+import styles from './TreeRow.module.css'
 
 /**
  * One row of the tree: its place and state for assistive technology and the
@@ -32,7 +33,7 @@ export function TreeRow({ row: r, active, current, tabStop, dragged, describedBy
       data-tree-row
       data-id={r.id}
       data-kind={r.kind}
-      className="tree-row"
+      className={styles.treeRow}
       aria-level={r.depth + 1}
       aria-setsize={r.size}
       aria-posinset={r.pos}

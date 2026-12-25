@@ -1,0 +1,59 @@
+/* A list of people or tokens: name over details, actions at the right. Users, Members and Access tokens. */
+.accountList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.accountRow {
+  align-items: center;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  gap: var(--spacing-3);
+  justify-content: space-between;
+  min-height: 56px;
+  padding: var(--spacing-3) var(--space-2);
+}
+
+.accountText {
+  min-width: 0;
+}
+
+.accountHead {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--spacing-3);
+  margin: 0;
+}
+
+.accountName {
+  color: var(--ink);
+  font-size: var(--type-row-title-size);
+  font-weight: var(--type-row-title-weight);
+  overflow-wrap: anywhere;
+}
+
+.accountMeta {
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  gap: var(--space-2) var(--spacing-3);
+  letter-spacing: var(--type-meta-mono-tracking);
+  margin: var(--spacing-1) 0 0;
+}
+
+/* Revoked: dimmed to tertiary ink (still readable), no actions. */
+.accountRow[data-revoked] .accountName,
+.accountRow[data-revoked] .accountHint,
+.accountRow[data-revoked] .accountMeta {
+  color: var(--faint);
+}
+
+/* Inherited rows come from a level above: they too have no actions, and read as context. */
+.accountRow[data-revoked] .accountName,
+.accountRow[data-inherited] .accountName {
+  font-weight: 400;
+}

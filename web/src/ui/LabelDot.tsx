@@ -1,15 +1,13 @@
 import type { LabelColor } from '../data/client'
+import { classes } from './classes'
+import { LABEL_COLOR_NAME } from './labelColors'
+import styles from './LabelDot.module.css'
 
-/** Label colours in words, for screen readers. */
-const LABEL_COLOR_NAME: Record<LabelColor, string> = {
-  jade: 'Jade', amber: 'Amber', violet: 'Violet', sky: 'Sky', rose: 'Rose', moss: 'Moss', slate: 'Slate', red: 'Red',
-}
-
-/** A label's colour as a dot. `named` gives it the colour's name, for a place where no label name is written beside it. */
-export function LabelDot({ color, named = false }: { color: LabelColor; named?: boolean }) {
+/** A label's colour as a dot. `named` gives it the colour's name, for a place where no label name is written beside it. `className` is for a place with a size of its own. */
+export function LabelDot({ color, named = false, className }: { color: LabelColor; named?: boolean; className?: string }) {
   return named ? (
-    <span className="label-dot" data-color={color} role="img" aria-label={LABEL_COLOR_NAME[color]} />
+    <span className={classes(styles.dot, className)} data-color={color} role="img" aria-label={LABEL_COLOR_NAME[color]} />
   ) : (
-    <span className="label-dot" data-color={color} aria-hidden="true" />
+    <span className={classes(styles.dot, className)} data-color={color} aria-hidden="true" />
   )
 }

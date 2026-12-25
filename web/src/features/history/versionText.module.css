@@ -1,0 +1,24 @@
+/* A version's number and title, in the panel, the preview and the comparison. */
+.versionNumber {
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  font-weight: 600;
+  letter-spacing: var(--type-meta-mono-tracking);
+}
+
+.versionTitle {
+  color: var(--ink-title);
+  font-family: var(--font-title);
+  font-size: var(--type-display-page-size);
+  font-weight: var(--type-display-page-weight);
+  letter-spacing: var(--type-display-page-tracking);
+  line-height: var(--type-display-page-line);
+  margin: 0 0 var(--spacing-4);
+  overflow-wrap: anywhere;
+}
+
+.versionTitle[data-version-title='issue'] {
+  font-size: var(--type-heading-size);
+  line-height: var(--type-heading-line);
+}

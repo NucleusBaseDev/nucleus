@@ -3,7 +3,7 @@ import type { ViewSearch } from '../../data/issueView'
 import { useSession } from '../../data/queries'
 import { useProjectByKey } from './hooks'
 import { ProjectView } from './project/ProjectView'
-import './issues.css'
+import screenState from '../../ui/screenState.module.css'
 
 /**
  * A project's issues as a list or a board (`mockups/key-board.html`; DESIGN
@@ -20,7 +20,7 @@ export function ProjectScreen({ projectKey, search = {} }: { projectKey: string;
   if (!project) {
     if (pending) return <BrandedLoader />
     return (
-      <div className="kb-state" data-testid="route">
+      <div className={screenState.screenState} data-testid="route">
         Not found or no access.
       </div>
     )

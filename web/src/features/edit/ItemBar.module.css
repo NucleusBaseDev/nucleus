@@ -1,0 +1,43 @@
+/*
+ * The save state, Edit and the version controls (desktop: in the frame's top
+ * row). On the phone they make the item bar: what the item is, then its actions,
+ * which stay at the top while it scrolls so Done and History stay in reach.
+ */
+.itemActions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-2);
+  justify-content: flex-end;
+  margin-left: auto;
+  min-height: 32px;
+}
+
+/* The frame's top bar measures itself (ui/AppFrame.module.css). */
+@container (width < 760px) {
+  [data-top-bar] .itemActions {
+    column-gap: var(--spacing-1);
+  }
+}
+
+@media (width < 600px) {
+  /* The key or location scrolls away; the actions alone stay, on their own line. */
+  .itemBar {
+    display: contents;
+  }
+
+  /* Edge to edge, so nothing scrolls past beside it. */
+  .itemActions {
+    background: var(--phone-surface, var(--box));
+    margin: 0 calc(var(--spacing-phone-margin) * -1) var(--spacing-3);
+    padding: var(--spacing-1) var(--spacing-phone-margin);
+    position: sticky;
+    top: calc(var(--spacing-4) * -1);
+    z-index: 6;
+  }
+
+  /* Focus and scroll targets stop below the bar, wrapped onto two lines or not. */
+  [data-content-box]:has(.itemActions) {
+    scroll-padding-top: var(--space-96);
+  }
+}

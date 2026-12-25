@@ -6,7 +6,9 @@ import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
 import { LockIcon } from '../../ui/icons'
 import { ErrorSlot, Field } from '../auth'
-import './settings.css'
+import settingsScreen from './settingsScreen.module.css'
+import button from '../../ui/button.module.css'
+import styles from './PasswordScreen.module.css'
 
 const MIN = 12
 
@@ -76,16 +78,17 @@ export function PasswordScreen() {
   }
 
   return (
-    <section className="settings" aria-labelledby="password-title" data-testid="password-screen">
-      <h1 className="settings-title" id="password-title" ref={heading} tabIndex={-1}>
+    <section className={settingsScreen.settingsScreen} aria-labelledby="password-title" data-testid="password-screen">
+      <h1 className={settingsScreen.screenTitle} id="password-title" ref={heading} tabIndex={-1}>
         Password
       </h1>
-      <p className="settings-lead">
+      <p className={settingsScreen.screenLead}>
         Changing your password signs you out everywhere else. This session and your access tokens keep working.
       </p>
-      <form className="password-form" onSubmit={(e) => void submit(e)} noValidate>
+      <form className={styles.passwordForm} onSubmit={(e) => void submit(e)} noValidate>
         <input type="text" name="username" autoComplete="username" value={username} readOnly hidden />
         <Field
+          className={styles.firstField}
           id={`${id}-current`}
           label="Current password"
           icon={<LockIcon />}
@@ -142,12 +145,12 @@ export function PasswordScreen() {
         />
         <ErrorSlot id={errorId}>{problem?.text}</ErrorSlot>
         {done && (
-          <p className="password-done" role="status" data-testid="password-done">
+          <p className={styles.passwordDone} role="status" data-testid="password-done">
             {done}
           </p>
         )}
-        <div className="password-actions">
-          <button type="submit" className="btn-primary" aria-disabled={busy || undefined} data-testid="change-password">
+        <div className={styles.passwordActions}>
+          <button type="submit" className={button.primaryButton} aria-disabled={busy || undefined} data-testid="change-password">
             {busy ? 'Changing…' : 'Change password'}
           </button>
         </div>

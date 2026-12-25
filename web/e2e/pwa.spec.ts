@@ -105,5 +105,5 @@ freshTest('a first-session upgrade checks the outbox and reloads without an orga
   await page.reload({ waitUntil: 'commit' })
   await expect.poll(() => reads).toBeGreaterThanOrEqual(2)
   await expect(heading).toBeVisible()
-  await expect(page.locator('.build-notice')).toHaveCount(0)
+  await expect(page.getByTestId('build-notice')).toHaveCount(0)
 })

@@ -1,0 +1,40 @@
+.versionBar {
+  align-items: center;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2) var(--spacing-3);
+  justify-content: space-between;
+  margin-bottom: var(--spacing-5);
+  padding-bottom: var(--spacing-3);
+}
+
+.barText {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+}
+
+/* Diff / Preview and "Compare with". */
+.versionTools {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  margin-bottom: var(--spacing-4);
+}
+
+.compareButton b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.chosenMark {
+  color: var(--accent-text);
+  display: inline-flex;
+  margin-left: auto;
+}
+
+/* Two classes, to win over a menu entry's own icon color. */
+.compareChoice .chosenMark svg {
+  color: inherit;
+}

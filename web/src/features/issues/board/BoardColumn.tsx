@@ -3,6 +3,7 @@ import type { GroupField, ListGroup } from '../../../data/issueView'
 import { FoldColumnIcon } from '../../../ui/icons'
 import { GroupMark } from '../GroupMark'
 import { DONE_DAYS } from './useDoneLimit'
+import styles from './BoardColumn.module.css'
 
 /** A column of the board: its head with the fold button, then `children` while it is open. */
 export function BoardColumn({ group, field, count, folded, onToggle, phone, over, children }: {
@@ -21,7 +22,7 @@ export function BoardColumn({ group, field, count, folded, onToggle, phone, over
   return (
     <section
       id={`column-${id}`}
-      className="board-column"
+      className={styles.column}
       data-folded={folded ? '' : undefined}
       data-drop={group.value}
       data-over={over ? '' : undefined}
@@ -29,18 +30,18 @@ export function BoardColumn({ group, field, count, folded, onToggle, phone, over
       aria-labelledby={phone ? `column-tab-${id}` : `column-head-${id}`}
       data-testid="board-column"
     >
-      <h2 className="board-column-head" id={`column-head-${id}`} aria-label={`${group.name} ${count}`}>
+      <h2 className={styles.columnHead} id={`column-head-${id}`} aria-label={`${group.name} ${count}`}>
         {!folded && (
           <>
             <GroupMark group={group} field={field} />
-            <span className="board-column-name">{group.name}</span>
-            <code className="board-column-count">{count}</code>
+            <span className={styles.columnName} data-testid="column-name">{group.name}</span>
+            <code className={styles.columnCount} data-testid="column-count">{count}</code>
           </>
         )}
         {field !== 'none' && (
           <button
             type="button"
-            className="board-fold"
+            className={styles.fold}
             aria-expanded={!folded}
             aria-label={folded ? `Show ${group.name}, ${summary}` : `Fold column, ${group.name}`}
             title={folded ? `Show ${group.name} · ${summary}` : 'Fold column'}
@@ -49,8 +50,8 @@ export function BoardColumn({ group, field, count, folded, onToggle, phone, over
             {folded ? (
               <>
                 <GroupMark group={group} field={field} />
-                <code className="board-column-count">{count.replace(/ loaded$/, '')}</code>
-                <span className="board-column-name">{group.name}</span>
+                <code className={styles.columnCount} data-testid="column-count">{count.replace(/ loaded$/, '')}</code>
+                <span className={styles.columnName} data-testid="column-name">{group.name}</span>
               </>
             ) : <FoldColumnIcon />}
           </button>
@@ -65,7 +66,7 @@ export function BoardColumn({ group, field, count, folded, onToggle, phone, over
 export function EmptyColumn({ group }: { group: ListGroup }) {
   const review = group.status?.name.toLowerCase() === 'review'
   return (
-    <p className="board-empty" data-testid="board-empty">
+    <p className={styles.emptyColumn} data-testid="board-empty">
       {review ? 'Nothing waiting on review' : `Nothing in ${group.name}`}
     </p>
   )
@@ -74,9 +75,9 @@ export function EmptyColumn({ group }: { group: ListGroup }) {
 /** Under a Done column's cards: the button that shows all of them, or only the recent ones again. */
 export function DoneFoot({ count, showAll, onShowAll }: { count: string | number; showAll: boolean; onShowAll: (all: boolean) => void }) {
   return (
-    <div className="board-done-foot">
+    <div className={styles.doneFoot}>
       {!showAll && <small>Done in the last {DONE_DAYS} days</small>}
-      <button type="button" className="board-done-more" onClick={() => onShowAll(!showAll)} data-testid="show-all-done">
+      <button type="button" className={styles.doneMore} onClick={() => onShowAll(!showAll)} data-testid="show-all-done">
         {showAll ? `Show the last ${DONE_DAYS} days` : `Show all done · ${count}`}
       </button>
     </div>

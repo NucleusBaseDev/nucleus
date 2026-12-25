@@ -1,0 +1,22 @@
+.contextLogo {
+  align-items: center;
+  background: var(--accent);
+  border: 2px solid var(--accent);
+  border-radius: var(--rounded-control);
+  box-sizing: border-box;
+  color: var(--on-accent);
+  display: inline-flex;
+  flex: none;
+  font-size: var(--type-row-title-size);
+  font-weight: var(--type-row-title-weight);
+  height: 32px;
+  justify-content: center;
+  overflow: hidden;
+  width: 32px;
+}
+
+.contextLogo img {
+  height: 100%;
+  object-fit: contain;
+  width: 100%;
+}

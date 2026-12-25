@@ -25,7 +25,9 @@ import { PhoneNavigation } from './PhoneNavigation'
 import { KbRail } from './KbRail'
 import { WorkspaceAccount } from './rail/WorkspaceAccount'
 import { StorageNotice } from './StorageNotice'
-import './kb.css'
+import screenState from '../../ui/screenState.module.css'
+import button from '../../ui/button.module.css'
+import emptyState from '../../ui/emptyState.module.css'
 
 const NO_WORKSPACES: never[] = []
 
@@ -77,12 +79,12 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
   // is pending: navigation would otherwise remember the wrong workspace.
   if (org.isPending || (!!userId && shortcuts.isPending) || (prefix && !openedProject && projectsPending)) return <BrandedLoader />
   if ((pathname.endsWith('/today') || pathname.endsWith('/trash')) && routeWs && !org.data?.workspaces.some((w) => w.id === routeWs)) {
-    return <div className="kb-state" data-testid="route">Not found or no access.</div>
+    return <div className={screenState.screenState} data-testid="route">Not found or no access.</div>
   }
   if (!ctx) {
     if (standalone) return <Shell palette={<Palette />}>{children}</Shell>
     return (
-      <div className="kb-state" data-testid="route">
+      <div className={screenState.screenState} data-testid="route">
         Not found or no access.
       </div>
     )
@@ -107,7 +109,7 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
         {ctx.ws.kbEnabled || !pageId ? (
           children
         ) : (
-          <div className="kb-state" data-testid="kb-off">
+          <div className={screenState.screenState} data-testid="kb-off">
             Knowledge is off for {ctx.ws.name}.
           </div>
         )}
@@ -127,7 +129,7 @@ export function KbLanding() {
   const canEdit = useCan(orgId, { workspaceId: ws.id, kbId: ws.kbId })
   const ref = useRef<HTMLHeadingElement>(null)
   useHeadingFocus(ref)
-  if (!model) return query.isError ? <div className="kb-state">Knowledge could not be loaded.</div> : <BrandedLoader />
+  if (!model) return query.isError ? <div className={screenState.screenState}>Knowledge could not be loaded.</div> : <BrandedLoader />
   let latest: { id: string; at: number } | undefined
   for (const p of model.pages.values()) {
     const at = Date.parse(p.updatedAt)
@@ -135,19 +137,19 @@ export function KbLanding() {
   }
   if (latest) return <Navigate to="/o/$orgId/page/$pageId" params={{ orgId, pageId: latest.id }} replace />
   return (
-    <section className="empty-state" data-testid="kb-empty">
-      <span className="empty-state-tile" aria-hidden="true">
+    <section className={emptyState.emptyState} data-testid="kb-empty">
+      <span className={emptyState.emptyTile} aria-hidden="true">
         <PageIcon size={18} />
       </span>
-      <h1 className="empty-state-title" ref={ref} tabIndex={-1}>
+      <h1 className={emptyState.emptyTitle} ref={ref} tabIndex={-1}>
         Home is empty
       </h1>
-      <p className="empty-state-text">Pages and folders you create in {ws.name} show up here and in the rail.</p>
-      {canEdit && <div className="empty-state-actions">
-        <button type="button" className="btn-primary" onClick={() => actions.newPage(model.homeId)}>
+      <p className={emptyState.emptyText}>Pages and folders you create in {ws.name} show up here and in the rail.</p>
+      {canEdit && <div className={emptyState.emptyActions}>
+        <button type="button" className={button.primaryButton} onClick={() => actions.newPage(model.homeId)}>
           <PageIcon size={16} /> New page
         </button>
-        <button type="button" className="btn-ghost" onClick={() => actions.newFolder(model.homeId)}>
+        <button type="button" className={button.ghostButton} onClick={() => actions.newFolder(model.homeId)}>
           <FolderIcon size={16} /> New folder
         </button>
       </div>}

@@ -3,6 +3,7 @@ import type { IssueRow } from '../../../data/issues'
 import { useIssues } from '../../../data/issuesHooks'
 import { ItemTitle } from '../../edit'
 import { ItemMeta } from '../../meta'
+import styles from './IssueHead.module.css'
 
 /** The issue's title, a field in edit mode, and its meta line. */
 export function IssueHead({ orgId, issue, editing, commitRef, headingRef }: {
@@ -22,7 +23,7 @@ export function IssueHead({ orgId, issue, editing, commitRef, headingRef }: {
     [issues, issue.id],
   )
   return (
-    <div className="issue-head">
+    <div className={styles.itemHead}>
       <ItemTitle
         kind="issue"
         value={issue.title}

@@ -9,7 +9,7 @@ import { RestoreNote } from '../../../ui/RestoreNote'
 import { useTopBar } from '../../../ui/topBar'
 import { useIsPhone } from '../../../ui/useIsPhone'
 import { useSidePanel } from '../../../ui/useSidePanel'
-import { useEditMode } from '../../edit'
+import { ItemActions, ItemBar, useEditMode } from '../../edit'
 import { HistoryPanel, inSidePanel, useOpenVersion } from '../../history'
 import { LinkedPages } from '../../links'
 import { IssueLinks } from '../IssueLinks'
@@ -30,6 +30,7 @@ import { useIssueRights } from './useIssueRights'
 import { useIssueSteps } from './useIssueSteps'
 import { useIssueVersions } from './useIssueVersions'
 import { useLoadRemainingPages, useProjectIssues } from './useProjectIssues'
+import styles from './IssueView.module.css'
 
 /**
  * One open issue: a top bar with Back (`Esc`) and the position in the list with
@@ -45,7 +46,7 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
   const topBar = useTopBar()
   const list = useProjectIssues(orgId, project.id)
   const steps = useIssueSteps(orgId, issue, project, flashArrow)
-  const side = useSidePanel('.issue-side-wrap, .issue-phone-side')
+  const side = useSidePanel()
   const { canEdit, editRefused, canAdmin, canTrash, userId } = useIssueRights(orgId, issue, project)
   const detail = useIssueDetail(orgId, issue.id)
   // Versions, links and comments exist only for issues the server confirmed.
@@ -74,27 +75,27 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
   const attributes = { issue, project, canEdit, picker, setPicker, choose, error, parent, parentOptions }
   const historyShown = v.open && confirmed
   const history = <HistoryPanel orgId={orgId} kind="issue" itemId={issue.id} v={v} />
-  const sideToggle = <PanelToggle side="right" shown={side.shown} onToggle={side.toggle} />
+  const sideToggle = <PanelToggle side="right" className={styles.toggle} shown={side.shown} onToggle={side.toggle} />
   const nav = <IssueSteps orgId={orgId} project={project} steps={steps} list={list.query} flash={flash} />
   const keyline = (
-    <p className="issue-keyline">
+    <p className={styles.keyline} data-keep-width="" data-testid="issue-keyline">
       <ProjectTile projectId={project.id} size={16} />
       <span data-testid="issue-key">{issue.key}</span>
     </p>
   )
-  const actionSlot = <div className="item-actions" ref={setActions} />
+  const actionSlot = <ItemActions ref={setActions} />
   const more = confirmed && canTrash && actions && createPortal(
     <IssueTrash orgId={orgId} issue={issue} subIssues={subs.length} descendants={descendants} admin={canAdmin} userId={userId} onTrashed={steps.toList} />,
     actions,
   )
 
   return (
-    <article className="issue-view" data-testid="issue-view" aria-labelledby="issue-title">
+    <article className={styles.view} data-testid="issue-view" aria-labelledby="issue-title">
       {topBar?.start && createPortal(keyline, topBar.start)}
       {topBar?.end &&
         createPortal(
           <>
-            <div className="issue-nav">{nav}</div>
+            <div className={styles.nav}>{nav}</div>
             {actionSlot}
           </>,
           topBar.end,
@@ -102,23 +103,23 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
       {topBar?.side && createPortal(sideToggle, topBar.side)}
       {more}
       {!topBar && (
-        <div className="issue-top">
+        <div className={styles.top}>
           {nav}
           {sideToggle}
         </div>
       )}
 
-      <div className="issue-layout" data-side-hidden={!side.shown || undefined}>
-        <div className="issue-main">
+      <div className={styles.layout} data-testid="issue-layout" data-side-hidden={!side.shown || undefined}>
+        <div className={styles.main}>
           {!topBar && (
-            <div className="item-bar">
+            <ItemBar>
               {keyline}
               {actionSlot}
-            </div>
+            </ItemBar>
           )}
           <IssueHead orgId={orgId} issue={issue} editing={edit.editing} commitRef={commitTitle} headingRef={heading} />
           {phone && side.shown && (
-            <div className="issue-phone-side">
+            <div data-side-panel="">
               <AttributeChips {...attributes} />
             </div>
           )}
@@ -136,13 +137,13 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
           )}
           {confirmed && <LinkedPages orgId={orgId} issueId={issue.id} canEdit={canEdit} />}
           {confirmed && <Timeline orgId={orgId} issueId={issue.id} revision={issue.revision} canEdit={canEdit} />}
-          {phone && side.shown && historyShown && <div className="issue-phone-side">{history}</div>}
+          {phone && side.shown && historyShown && <div data-side-panel="">{history}</div>}
         </div>
         {!phone && (
-          <div className="issue-side-wrap" inert={!side.shown}>
-            {historyShown && <div className="issue-side">{history}</div>}
+          <div className={styles.sideWrap} data-side-panel="" data-testid="issue-side" inert={!side.shown}>
+            {historyShown && <div className={styles.side}>{history}</div>}
             {!historyShown && (
-              <aside className="issue-side" aria-label="Attributes">
+              <aside className={styles.side} aria-label="Attributes">
                 <AttributeSidebar {...attributes} />
               </aside>
             )}

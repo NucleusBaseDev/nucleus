@@ -5,7 +5,14 @@ import { getProjects, type MemberJSON, type ResourceKind, type Role } from '../.
 import { useOrg, useSession } from '../../data/queries'
 import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
-import './settings.css'
+import settingsScreen from './settingsScreen.module.css'
+import accountList from './accountList.module.css'
+import nativeSelect from './nativeSelect.module.css'
+import button from '../../ui/button.module.css'
+import field from '../../ui/field.module.css'
+import hint from '../../ui/hint.module.css'
+import srOnly from '../../ui/srOnly.module.css'
+import styles from './MembersScreen.module.css'
 
 const roleName: Record<Role, string> = { none: 'No access', read_only: 'Read-only', editor: 'Editor', admin: 'Admin' }
 const grantable: Role[] = ['read_only', 'editor', 'admin']
@@ -68,17 +75,17 @@ export function MembersScreen({ orgId }: { orgId?: string }) {
   const selectId = useId()
 
   let body
-  if (!orgId) body = <p className="token-note">Open Members from an organization.</p>
-  else if (org.isPending || (!root && access.isPending)) body = <p className="token-note">Loading…</p>
-  else if (org.isError) body = <p className="token-note">Not found or no access.</p>
-  else if (!level) body = <p className="token-note">You don’t administer anything in this organization.</p>
+  if (!orgId) body = <p className={hint.quietNote}>Open Members from an organization.</p>
+  else if (org.isPending || (!root && access.isPending)) body = <p className={hint.quietNote}>Loading…</p>
+  else if (org.isError) body = <p className={hint.quietNote}>Not found or no access.</p>
+  else if (!level) body = <p className={hint.quietNote}>You don’t administer anything in this organization.</p>
   else
     body = (
       <>
-        <label className="field-label" htmlFor={selectId}>
+        <label className={field.fieldLabel} htmlFor={selectId}>
           Level
         </label>
-        <select id={selectId} className="field-input field-select" value={`${level.kind}:${level.id}`} onChange={(e) => setChosen(e.target.value)} data-testid="member-level">
+        <select id={selectId} className={`${field.fieldInput} ${nativeSelect.nativeSelect}`} value={`${level.kind}:${level.id}`} onChange={(e) => setChosen(e.target.value)} data-testid="member-level">
           {levels.map((l) => (
             <option key={`${l.kind}:${l.id}`} value={`${l.kind}:${l.id}`}>
               {l.label}
@@ -90,11 +97,11 @@ export function MembersScreen({ orgId }: { orgId?: string }) {
     )
 
   return (
-    <section className="settings" aria-labelledby="members-title" data-testid="members-screen">
-      <h1 className="settings-title" id="members-title" ref={heading} tabIndex={-1}>
+    <section className={settingsScreen.settingsScreen} aria-labelledby="members-title" data-testid="members-screen">
+      <h1 className={settingsScreen.screenTitle} id="members-title" ref={heading} tabIndex={-1}>
         Members
       </h1>
-      <p className="settings-lead">A role on a level covers everything inside it. Changes apply on each person’s next request.</p>
+      <p className={settingsScreen.screenLead}>A role on a level covers everything inside it. Changes apply on each person’s next request.</p>
       {body}
     </section>
   )
@@ -127,29 +134,29 @@ function MemberList({ orgId, level, levels }: { orgId: string; level: Level; lev
   }
 
   return (
-    <div className="token-section">
-      <h2 className="token-list-title">Who has access</h2>
+    <div className={settingsScreen.settingsSection}>
+      <h2 className={settingsScreen.sectionTitle}>Who has access</h2>
       {members.isPending ? (
-        <p className="token-note">Loading…</p>
+        <p className={hint.quietNote}>Loading…</p>
       ) : members.isError ? (
-        <p className="token-note">{accountErrorCopy(members.error)}</p>
+        <p className={hint.quietNote}>{accountErrorCopy(members.error)}</p>
       ) : members.data.length === 0 ? (
-        <p className="token-note" data-testid="no-members">
+        <p className={hint.quietNote} data-testid="no-members">
           No one has a role here yet.
         </p>
       ) : (
-        <ul className="token-list" data-testid="member-list">
+        <ul className={accountList.accountList} data-testid="member-list">
           {members.data.map((m) => (
-            <li key={`${m.userId}:${m.resourceKind}:${m.resourceId}`} className="token-row" data-testid="member-row" data-inherited={m.inherited || undefined}>
-              <div className="token-text">
-                <p className="token-head">
-                  <span className="token-name">{m.username}</span>
-                  <span className="token-hint">{roleName[m.role]}</span>
+            <li key={`${m.userId}:${m.resourceKind}:${m.resourceId}`} className={accountList.accountRow} data-testid="member-row" data-inherited={m.inherited || undefined}>
+              <div className={accountList.accountText}>
+                <p className={accountList.accountHead}>
+                  <span className={accountList.accountName}>{m.username}</span>
+                  <span className={hint.monoHint}>{roleName[m.role]}</span>
                 </p>
-                {m.inherited && <p className="token-meta">From {where(m)}</p>}
+                {m.inherited && <p className={accountList.accountMeta}>From {where(m)}</p>}
               </div>
               {!m.inherited && atLeast(level.role, m.role) && (
-                <button type="button" className="btn-danger" aria-disabled={busy !== null || undefined} onClick={() => void revoke(m)} aria-label={`Revoke ${m.username}’s role`} data-testid="revoke-member">
+                <button type="button" className={button.dangerButton} aria-disabled={busy !== null || undefined} onClick={() => void revoke(m)} aria-label={`Revoke ${m.username}’s role`} data-testid="revoke-member">
                   {busy === m.userId ? 'Revoking…' : 'Revoke'}
                 </button>
               )}
@@ -157,7 +164,7 @@ function MemberList({ orgId, level, levels }: { orgId: string; level: Level; lev
           ))}
         </ul>
       )}
-      {error && <p className="field-error">{error}</p>}
+      {error && <p className={field.fieldError}>{error}</p>}
       <GrantForm orgId={orgId} level={level} />
     </div>
   )
@@ -197,13 +204,13 @@ function GrantForm({ orgId, level }: { orgId: string; level: Level }) {
   }
 
   return (
-    <form className="member-grant" onSubmit={(e) => void submit(e)} noValidate data-testid="grant-form">
-      <h2 className="token-list-title">Give a role</h2>
-      <div className="member-grant-row">
-        <label className="sr-only" htmlFor={`${id}-user`}>
+    <form className={styles.grantForm} onSubmit={(e) => void submit(e)} noValidate data-testid="grant-form">
+      <h2 className={settingsScreen.sectionTitle}>Give a role</h2>
+      <div className={styles.grantRow}>
+        <label className={srOnly.srOnly} htmlFor={`${id}-user`}>
           Person
         </label>
-        <select id={`${id}-user`} className="field-input field-select" value={userId} onChange={(e) => setUserId(e.target.value)} data-testid="grant-user">
+        <select id={`${id}-user`} className={`${field.fieldInput} ${nativeSelect.nativeSelect} ${styles.grantSelect}`} value={userId} onChange={(e) => setUserId(e.target.value)} data-testid="grant-user">
           <option value="">Choose a person…</option>
           {people.map((u) => (
             <option key={u.id} value={u.id}>
@@ -211,26 +218,26 @@ function GrantForm({ orgId, level }: { orgId: string; level: Level }) {
             </option>
           ))}
         </select>
-        <label className="sr-only" htmlFor={`${id}-role`}>
+        <label className={srOnly.srOnly} htmlFor={`${id}-role`}>
           Role
         </label>
-        <select id={`${id}-role`} className="field-input field-select" value={role} onChange={(e) => setRole(e.target.value as Role)} data-testid="grant-role">
+        <select id={`${id}-role`} className={`${field.fieldInput} ${nativeSelect.nativeSelect} ${styles.grantSelect}`} value={role} onChange={(e) => setRole(e.target.value as Role)} data-testid="grant-role">
           {roles.map((r) => (
             <option key={r} value={r}>
               {roleName[r]}
             </option>
           ))}
         </select>
-        <button type="submit" className="btn-primary" aria-disabled={busy || undefined} data-testid="grant">
+        <button type="submit" className={button.primaryButton} aria-disabled={busy || undefined} data-testid="grant">
           {busy ? 'Saving…' : 'Give role'}
         </button>
       </div>
       {!root && (
-        <p className="token-note" data-testid="grant-scope-note">
+        <p className={hint.quietNote} data-testid="grant-scope-note">
           Lists the people with a role in what you administer, and the people you added.
         </p>
       )}
-      {error && <p className="field-error">{error}</p>}
+      {error && <p className={field.fieldError}>{error}</p>}
     </form>
   )
 }

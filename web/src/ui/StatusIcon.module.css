@@ -1,0 +1,98 @@
+/* The status icon, and the two places it stands in that give a done tick its glow: a round button and a glyph. */
+
+/* A list or a menu shows many ticks, so there they don't glow. */
+.icon {
+  display: block;
+  filter: none;
+  flex: none;
+}
+
+.icon[data-category='backlog'] {
+  color: var(--status-backlog);
+}
+
+.icon[data-category='unstarted'] {
+  color: var(--status-todo);
+}
+
+.icon[data-category='started'] {
+  color: var(--status-progress);
+}
+
+.icon[data-category='done'] {
+  color: var(--status-done);
+}
+
+/* The filled done tick carries the special tick glow on rows and in the issue view. */
+.button .icon[data-category='done'],
+.glyph .icon[data-category='done'] {
+  filter: var(--filter-special-tick);
+}
+
+.button {
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  display: inline-grid;
+  flex: none;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  position: relative;
+  width: 28px;
+}
+
+.button::after {
+  content: '';
+  inset: -8px;
+  position: absolute;
+}
+
+.button:hover,
+.button[data-state='open'] {
+  background: var(--group-header);
+}
+
+.glyph {
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+}
+
+/* Completion celebration: the icon pulses with the special glow (~600 ms), then settles to the glowing tick. */
+.button[data-celebrate],
+[data-celebrate] .glyph {
+  animation: celebrate 600ms ease-out;
+}
+
+@keyframes celebrate {
+  0% {
+    box-shadow: none;
+    transform: scale(0.85);
+  }
+
+  50% {
+    box-shadow: var(--shadow-special-pulse);
+    transform: scale(1.12);
+  }
+
+  100% {
+    box-shadow: none;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button[data-celebrate],
+  [data-celebrate] .glyph {
+    animation: none;
+  }
+}
+
+@media (width < 600px) {
+  .button {
+    height: 36px;
+    width: 36px;
+  }
+}

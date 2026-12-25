@@ -1,0 +1,12 @@
+/* Home's purpose (FR-35), under the Knowledge heading: muted, like the empty text, both on the "Knowledge" label's column (28px in). */
+.homePurpose {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  margin: 0 var(--space-10) var(--space-6) var(--space-28);
+  overflow-wrap: anywhere;
+}
+
+/* The element as well, to win over the note's own margin. */
+div.saveProblem {
+  margin: 0;
+}

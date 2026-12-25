@@ -132,7 +132,7 @@ it('recovers from a custom theme by keyboard, palette, sheet and menu while pres
       for (const token of ['--box', '--accent', '--theme-background', '--theme-cover']) {
         expect(!!root.style.getPropertyValue(token)).toBe(!safeMode)
       }
-      expect(!!view.container.querySelector('.context-logo img')).toBe(!safeMode)
+      expect(!!view.container.querySelector('[data-testid="context-logo"] img')).toBe(!safeMode)
     })
   }
   await check(true)

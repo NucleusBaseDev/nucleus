@@ -1,0 +1,13 @@
+/* A line under a row or a field: why it failed, or what to do next. */
+.note {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--type-small-size);
+  gap: var(--spacing-1) var(--space-8);
+  margin: 0 0 var(--space-8) var(--spacing-7);
+}
+
+.error {
+  color: var(--danger);
+}

@@ -10,7 +10,8 @@ import { useCardDrag } from './useCardDrag'
 import { useCardMoves } from './useCardMoves'
 import { useColumnTabs } from './useColumnTabs'
 import { useDoneLimit } from './useDoneLimit'
-import '../board.css'
+import dropLine from './dropLine.module.css'
+import styles from './BoardView.module.css'
 
 /**
  * The board (`mockups/key-board.html` §1–3; DESIGN Board & list): one column
@@ -63,9 +64,9 @@ export function BoardView({ project, groups, folded, onToggle, field, manual, ca
   }
 
   return (
-    <div className="board" data-testid="board" data-phone={phone ? '' : undefined}>
+    <div data-testid="board" data-phone={phone ? '' : undefined}>
       {phone && <BoardTabs ref={tabs} groups={groups} field={field} active={active} over={dragging ? over?.column : undefined} countOf={countOf} onKey={onTabKey} onChoose={scrollTo} />}
-      <div className="board-columns" ref={columns} onScroll={onScroll} style={{ ['--columns' as string]: groups.length }}>
+      <div className={styles.columns} data-testid="board-columns" ref={columns} onScroll={onScroll} style={{ ['--columns' as string]: groups.length }}>
         {groups.map((g) => {
           const cards = cardsOf(g)
           const hidden = g.issues.length - cards.length
@@ -75,7 +76,7 @@ export function BoardView({ project, groups, folded, onToggle, field, manual, ca
           const lineBefore = isOver ? others[over.index]?.id : undefined
           return (
             <BoardColumn key={g.value || 'none'} group={g} field={field} count={countOf(g)} folded={folded(g)} onToggle={() => onToggle(g)} phone={phone} over={isOver}>
-              <ul className="board-cards">
+              <ul className={styles.cards} data-cards="">
                 {cards.map((i, at) => (
                   <BoardCard
                     key={i.id}
@@ -98,7 +99,7 @@ export function BoardView({ project, groups, folded, onToggle, field, manual, ca
                     listView={listView}
                   />
                 ))}
-                {isOver && over.index >= others.length && <li className="board-drop-line" aria-hidden="true" />}
+                {isOver && over.index >= others.length && <li className={dropLine.line} data-testid="board-drop-line" aria-hidden="true" />}
               </ul>
               {cards.length === 0 && hidden === 0 && <EmptyColumn group={g} />}
               {isDoneColumn(g) && (hidden > 0 || showAll) && <DoneFoot count={countOf(g) || g.issues.length} showAll={showAll} onShowAll={setShowAll} />}

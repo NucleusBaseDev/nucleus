@@ -81,7 +81,7 @@ export function takeTitleFocus(pageId: string) {
  * name to cut off.
  */
 export function nameCutOff(row: HTMLElement | null): boolean {
-  const name = row?.isConnected ? row.querySelector<HTMLElement>('.tree-name') : null
+  const name = row?.isConnected ? row.querySelector<HTMLElement>('[data-tree-name]') : null
   return !!name && name.scrollWidth > name.clientWidth
 }
 

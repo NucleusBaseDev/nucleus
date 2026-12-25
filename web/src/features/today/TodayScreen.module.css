@@ -1,0 +1,218 @@
+.today {
+  isolation: isolate;
+  margin: 0 auto;
+  max-width: 960px;
+  padding: var(--spacing-7) 0;
+  position: relative;
+}
+
+.today h1 {
+  font-size: var(--type-display-size);
+  letter-spacing: -.035em;
+  margin: 0;
+}
+
+.watermark {
+  bottom: calc(var(--spacing-frame-margin) + 12px);
+  color: var(--watermark);
+  font-size: var(--type-watermark-fit-size);
+  font-weight: 900;
+  letter-spacing: -.045em;
+  line-height: 1;
+  opacity: .07;
+  pointer-events: none;
+  position: fixed;
+  right: calc(var(--spacing-frame-margin) + 24px);
+  z-index: -1;
+}
+
+.top {
+  align-items: center;
+  display: flex;
+  gap: var(--space-24);
+  justify-content: space-between;
+  margin-bottom: var(--space-28);
+}
+
+.topActions {
+  align-items: center;
+  display: flex;
+  gap: var(--space-12);
+}
+
+.eyebrow {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-size-12);
+}
+
+.subtitle {
+  color: var(--muted);
+  font-size: var(--type-size-15);
+}
+
+.scope {
+  align-items: center;
+  border: 1px solid var(--control-border);
+  border-radius: 9999px;
+  display: flex;
+  gap: var(--space-8);
+  min-height: 44px;
+  padding: 0 var(--space-14);
+  white-space: nowrap;
+}
+
+/* The rest of the field's look is ui/addField.module.css. */
+.add {
+  margin-bottom: var(--spacing-6);
+  min-height: 58px;
+}
+
+.add > input {
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  flex: 1;
+  font: inherit;
+  min-width: 0;
+}
+
+.plus {
+  color: var(--accent-text);
+  font-size: var(--type-size-24);
+}
+
+.dueChip {
+  background: var(--chip);
+  border-radius: 9999px;
+  color: var(--chip-ink);
+  font-size: var(--type-size-12);
+  padding: var(--space-5) var(--space-9);
+  white-space: nowrap;
+}
+
+.group {
+  margin: var(--space-16) 0;
+}
+
+.clear {
+  color: var(--muted);
+  padding: var(--space-48) var(--space-12);
+  text-align: center;
+}
+
+.clear h2 {
+  color: var(--ink);
+  font-size: var(--type-size-32);
+}
+
+.workspace {
+  border-bottom: 1px solid var(--hairline);
+  font-size: var(--type-ui-strong-size);
+  font-weight: 700;
+  padding: var(--space-12) 0;
+}
+
+.workspace span {
+  color: var(--muted);
+  font-size: var(--type-size-12);
+}
+
+.groupHeading {
+  align-items: center;
+  background: var(--group-header, var(--board-column));
+  border: 0;
+  border-radius: 11px;
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  font-weight: 700;
+  gap: var(--space-12);
+  justify-content: space-between;
+  min-height: 44px;
+  padding: var(--space-12);
+  text-align: left;
+  width: 100%;
+}
+
+.groupHeading small {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* A row with the messages under it. */
+.item {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.item[data-overdue] {
+  background: var(--overdue-tint);
+  border-radius: 12px;
+}
+
+.item[data-pending] {
+  background: repeating-linear-gradient(135deg, var(--pending-stripe-start) 0 8px, var(--pending-stripe-end) 8px 16px);
+}
+
+.row {
+  align-items: center;
+  display: flex;
+  gap: var(--space-12);
+  min-height: 48px;
+  padding: 0 var(--space-12);
+}
+
+.row a,
+.pendingTitle {
+  color: var(--ink);
+  flex: 1;
+  min-width: 0;
+}
+
+.row time,
+.row > span:not(.pendingTitle) {
+  color: var(--muted);
+  font-size: var(--type-size-12);
+}
+
+.item[data-overdue] time {
+  color: var(--danger);
+}
+
+.status {
+  background: var(--board-column);
+  border-radius: 7px;
+  padding: var(--spacing-1) var(--space-7);
+}
+
+.done {
+  color: var(--faint);
+  font-size: var(--type-size-13);
+  margin-top: var(--space-24);
+}
+
+@media (max-width: 600px) {
+  .today {
+    padding: var(--space-24) 0;
+  }
+
+  .today h1 {
+    font-size: var(--type-display-phone-size);
+  }
+
+  .watermark {
+    font-size: var(--type-size-90);
+  }
+
+  .add > input {
+    flex-basis: calc(100% - 40px);
+    min-height: 44px;
+  }
+
+  /* Two classes, to win over .primaryButton. */
+  .topActions .newIssue,
+  .dueChip,
+  .status {
+    display: none;
+  }
+}

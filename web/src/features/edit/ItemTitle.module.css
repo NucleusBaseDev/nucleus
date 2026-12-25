@@ -1,0 +1,87 @@
+/* The title of a page or an issue. An issue's gradient and type are in ui/displayTitle.module.css. */
+.heading {
+  display: grid;
+  margin: 0;
+}
+
+/* components.page-title: the display face with the title gradient. */
+.pageHeading {
+  font-family: var(--font-title);
+  font-size: var(--type-display-page-size);
+  font-weight: var(--type-display-page-weight);
+  letter-spacing: var(--type-display-page-tracking);
+  line-height: var(--type-display-page-line);
+}
+
+/* Read mode shows the text; edit mode a textarea over a sizer that grows with it. */
+.titleText,
+.titleInput,
+.titleSizer {
+  font: inherit;
+  grid-area: 1 / 1;
+  letter-spacing: inherit;
+  line-height: inherit;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 0 0 0.08em;
+  white-space: pre-wrap;
+}
+
+.titleInput {
+  background: inherit;
+  background-clip: text;
+  border: 0;
+  border-radius: var(--rounded-control);
+  caret-color: var(--accent);
+  color: transparent;
+  overflow: hidden;
+  resize: none;
+}
+
+/* A page's gradient is on the text itself, so it starts at the text's own edge. */
+.pageHeading .titleText,
+.pageHeading .titleInput {
+  background: linear-gradient(180deg, var(--title-start) 35%, var(--title-end) 100%);
+  background-clip: text;
+  color: transparent;
+}
+
+.pageHeading .titleInput {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.titleSizer {
+  visibility: hidden;
+}
+
+@media (width < 600px) {
+  .pageHeading {
+    font-size: var(--type-display-phone-size);
+    font-weight: var(--type-display-phone-weight);
+    letter-spacing: var(--type-display-phone-tracking);
+    line-height: var(--type-display-phone-line);
+  }
+}
+
+@media (forced-colors: active) {
+  .titleInput,
+  .pageHeading .titleText,
+  .pageHeading .titleInput {
+    background: none;
+    color: CanvasText;
+  }
+}
+
+/* Last: while it is typed in, the text has its plain color in every mode. */
+.titleInput:focus {
+  background: none;
+  color: var(--ink-title);
+  outline: none;
+}
+
+.titleProblem {
+  color: var(--danger);
+  font-size: var(--type-small-size);
+  margin: var(--spacing-1) 0 0;
+}

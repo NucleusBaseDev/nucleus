@@ -1,0 +1,15 @@
+.storageFields {
+  border: 0;
+  display: grid;
+  gap: var(--spacing-2) var(--spacing-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  margin: 0 0 var(--spacing-3);
+  min-width: 0;
+  padding: 0;
+}
+
+.storageLabel {
+  display: grid;
+  gap: var(--spacing-1);
+  min-width: 0;
+}

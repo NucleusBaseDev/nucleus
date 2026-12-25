@@ -1,0 +1,119 @@
+/* The section not chosen stays mounted, so its unsaved changes do too. */
+.settingsPanel[data-state='inactive'] {
+  display: none;
+}
+
+.settingList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.settingMain {
+  align-items: flex-start;
+  display: flex;
+  gap: var(--spacing-4);
+  justify-content: space-between;
+}
+
+.settingWords {
+  min-width: 0;
+}
+
+/* A switch: a track with a knob, on in the accent colour. */
+.switchTrack {
+  background: var(--control-surface, var(--box));
+  border: 0;
+  border-radius: var(--rounded-full);
+  box-shadow: inset 0 0 0 1px var(--control-border);
+  cursor: pointer;
+  flex: none;
+  height: 24px;
+  margin: var(--space-2) 0;
+  padding: 0;
+  position: relative;
+  width: 42px;
+}
+
+.switchKnob {
+  background: var(--muted);
+  border-radius: var(--rounded-full);
+  height: 16px;
+  left: 4px;
+  position: absolute;
+  top: 4px;
+  transition: transform 120ms ease;
+  width: 16px;
+}
+
+.switchTrack[aria-checked='true'] {
+  background: var(--accent);
+  box-shadow: none;
+}
+
+.switchTrack[aria-checked='true'] .switchKnob {
+  background: var(--on-accent);
+  transform: translateX(18px);
+}
+
+.switchTrack[aria-disabled='true'] {
+  cursor: default;
+}
+
+.templateEditor {
+  margin-top: var(--spacing-3);
+}
+
+.megabytesRow {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-2);
+}
+
+/* Two classes, to win over .fieldInput. */
+.megabytesRow .megabytesInput {
+  margin: 0;
+  width: 120px;
+}
+
+.megabytesUnit,
+.megabytesValue {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+}
+
+.saveBar {
+  display: flex;
+  gap: var(--spacing-2);
+  justify-content: flex-end;
+  margin-top: var(--spacing-3);
+}
+
+/* Phone: the name takes its own line; category and order controls below. */
+@media (width < 600px) {
+  .templateEditor select.templateCategory {
+    flex: 1 1 auto;
+    margin-left: var(--space-24);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switchKnob {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .switchTrack {
+    border: 1px solid ButtonText;
+  }
+
+  .switchKnob {
+    background: ButtonText;
+  }
+
+  .switchTrack[aria-checked='true'] {
+    background: Highlight;
+  }
+}

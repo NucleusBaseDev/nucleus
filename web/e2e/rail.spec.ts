@@ -12,7 +12,7 @@ test('the nav rows are 34px, 2px apart, with icons, Today count, Search key cap 
   const org = await firstOrg(page.request)
   await page.goto(`/o/${org.orgId}/w/${org.wsId}/today`)
   const rail = await openRail(page)
-  const rows = rail.locator('.rail-nav .nav-item')
+  const rows = rail.getByTestId('rail-nav').locator('[data-nav-item]')
   await expect(rows).toHaveCount(4) // Today, Search, Activity, Audit log (root)
   const boxes = await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((b) => ({ top: b.top, bottom: b.bottom, height: b.height })))
   expect([...new Set(boxes.map((b) => Math.round(b.height)))]).toEqual([34])
@@ -69,12 +69,12 @@ test('the avatar menu is as wide as the rail, flush with its edges, in the drawn
     }).toBe(true)
     const m = (await menu.boundingBox())!
     // The open menu hides the rest of the page from the accessibility tree: measure the rail by its element.
-    const r = (await page.locator('nav.rail').boundingBox())!
-    const foot = (await page.locator('nav.rail .rail-foot').boundingBox())!
+    const r = (await page.locator('nav[data-rail]').boundingBox())!
+    const foot = (await page.locator('nav[data-rail] [data-rail-foot]').boundingBox())!
     expect([Math.round(m.x - r.x), Math.round(m.x + m.width - (r.x + r.width))], `menu edges at ${width}px`).toEqual([0, 0])
     expect(m.y + m.height).toBeLessThanOrEqual(foot.y)
     // No open dot beside the avatar; it keeps its glow.
-    expect(await page.locator('nav.rail [data-testid="avatar"]').evaluate((el) => getComputedStyle(el, '::before').content)).toBe('none')
+    expect(await page.locator('nav[data-rail] [data-testid="avatar"]').evaluate((el) => getComputedStyle(el, '::before').content)).toBe('none')
     await page.keyboard.press('Escape')
   }
 
@@ -84,7 +84,7 @@ test('the avatar menu is as wide as the rail, flush with its edges, in the drawn
   await avatar.focus()
   await page.keyboard.press('Enter')
   const menu = page.getByTestId('avatar-menu')
-  await expect(menu.locator('.menu-label')).toHaveText(['Account', 'Preferences'])
+  await expect(menu.getByTestId('menu-label')).toHaveText(['Account', 'Preferences'])
   await expect(menu.getByTestId('account-name')).toContainText('root@root')
   const names = await menu.locator('[role^="menuitem"]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? e.textContent?.trim()))
   expect(names.map((n) => n?.replace(/\s*\(\d+\)$/, ''))).toEqual([

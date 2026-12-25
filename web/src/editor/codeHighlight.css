@@ -1,0 +1,38 @@
+/*
+ * The syntax-* colors of highlighted code. Global because highlight.js names
+ * these classes and schema/codeBlock.ts writes them into the text as decorations.
+ */
+.nucleus-prose .hljs-keyword,
+.nucleus-prose .hljs-literal,
+.nucleus-prose .hljs-selector-tag,
+.nucleus-prose .hljs-doctag {
+  color: var(--syntax-keyword);
+}
+
+.nucleus-prose .hljs-title,
+.nucleus-prose .hljs-function,
+.nucleus-prose .hljs-attr,
+.nucleus-prose .hljs-selector-class,
+.nucleus-prose .hljs-selector-id {
+  color: var(--syntax-function);
+}
+
+.nucleus-prose .hljs-type,
+.nucleus-prose .hljs-built_in,
+.nucleus-prose .hljs-title.class_,
+.nucleus-prose .hljs-name,
+.nucleus-prose .hljs-tag {
+  color: var(--syntax-type);
+}
+
+.nucleus-prose .hljs-number,
+.nucleus-prose .hljs-symbol,
+.nucleus-prose .hljs-variable.constant_ {
+  color: var(--syntax-number);
+}
+
+.nucleus-prose .hljs-comment,
+.nucleus-prose .hljs-quote {
+  color: var(--syntax-comment);
+  font-style: italic;
+}

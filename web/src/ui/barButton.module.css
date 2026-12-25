@@ -1,0 +1,56 @@
+/*
+ * A quiet mono text button of an item's bar: Edit, Save version, History, Back,
+ * the steps to the next issue. The features draw it; the look is here once.
+ */
+.barButton {
+  background: none;
+  border: 0;
+  border-radius: var(--rounded-control);
+  color: var(--muted);
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  letter-spacing: var(--type-meta-mono-tracking);
+  min-height: 28px;
+  padding: 0 var(--space-6);
+  white-space: nowrap;
+}
+
+.barButton:hover,
+.barButton[aria-pressed='true'] {
+  color: var(--active-ink);
+}
+
+.barButton:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.barButton kbd {
+  font: inherit;
+}
+
+/* Phone: no keyboard shortcut to show. */
+@media (width < 600px) {
+  .barButton {
+    min-height: var(--spacing-touch-min);
+    min-width: var(--spacing-touch-min);
+  }
+
+  .barButton kbd {
+    display: none;
+  }
+}
+
+/* The frame's top bar measures itself (ui/AppFrame.module.css): narrower, it tightens, then drops the key caps. */
+@container (width < 760px) {
+  [data-top-bar] .barButton {
+    padding: 0 var(--spacing-1);
+  }
+}
+
+@container (width < 700px) {
+  [data-top-bar] .barButton kbd {
+    display: none;
+  }
+}

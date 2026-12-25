@@ -1,0 +1,45 @@
+/*
+ * The controls of a list edited in place (statuses, issue types, labels,
+ * attributes), and the form that adds to it. The rows are ui/rowList.module.css's.
+ */
+.nameInput {
+  flex: 1 1 160px;
+  margin: 0;
+  min-width: 0;
+}
+
+/* An element and a class, to win over .fieldInput. */
+select.categorySelect {
+  flex: 0 1 140px;
+  margin: 0;
+  width: auto;
+}
+
+.rowText {
+  color: var(--ink-2);
+  flex: 1;
+}
+
+.rowButton[aria-disabled='true'] {
+  opacity: 0.4;
+}
+
+.addForm {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  margin-top: var(--spacing-2);
+}
+
+/* Two classes, to win over .ghostButton. */
+.addForm .addButton {
+  gap: var(--space-6);
+}
+
+/* Phone: the name takes its own line. */
+@media (width < 600px) {
+  .nameInput {
+    flex: 1 1 calc(100% - 28px);
+  }
+}

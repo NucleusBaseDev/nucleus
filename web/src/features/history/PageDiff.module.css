@@ -1,0 +1,96 @@
+/*
+ * components.version-diff: the whole page, with what changed marked in place.
+ * The marks inside the document are in editor/diffMarks.css.
+ */
+.versionDiff {
+  margin-bottom: var(--spacing-5);
+}
+
+.diffSummary {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--type-small-size);
+  gap: var(--spacing-2);
+  margin: 0 0 var(--spacing-4);
+}
+
+/* Each count wears the mark it counts. */
+.diffCount,
+.diffChip {
+  align-items: center;
+  border-radius: var(--rounded-full);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  color: var(--ink);
+  display: inline-flex;
+  gap: var(--space-6);
+  padding: var(--space-2) var(--space-10);
+}
+
+.diffCount[data-kind='added'],
+.diffChip[data-kind='added'] {
+  background: var(--diff-added-fill);
+}
+
+.diffCount[data-kind='removed'],
+.diffChip[data-kind='removed'] {
+  background: var(--diff-removed-fill);
+}
+
+.diffCount[data-kind='formatted'] {
+  background: var(--diff-format-fill);
+}
+
+.diffField {
+  align-items: center;
+  color: var(--ink-2);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--type-small-size);
+  gap: var(--spacing-2);
+  margin: 0 0 var(--spacing-3);
+  overflow-wrap: anywhere;
+}
+
+.fieldLabel {
+  color: var(--label-ink);
+  font-weight: 700;
+  min-width: 56px;
+}
+
+.diffChip {
+  font-weight: 600;
+  min-height: 28px;
+  min-width: 0;
+}
+
+/* Inserted and deleted text: a fill, and a line of its own kind (never color alone). */
+.diffChip :is(ins, del),
+.diffTitle :is(ins, del) {
+  color: var(--ink);
+  text-underline-offset: 0.18em;
+}
+
+.diffChip ins {
+  text-decoration: none;
+}
+
+.diffTitle ins {
+  background: var(--diff-added-fill);
+  text-decoration: underline;
+  text-decoration-color: var(--diff-added-mark);
+  text-decoration-thickness: 2px;
+}
+
+.diffTitle del {
+  background: var(--diff-removed-fill);
+  text-decoration: line-through;
+  text-decoration-color: var(--diff-removed-mark);
+  text-decoration-thickness: 2px;
+}
+
+/* A removal and what replaced it read apart: the hidden word "Added" stands between them. */
+.diffTitle del + span + ins {
+  margin-left: 0.25em;
+}

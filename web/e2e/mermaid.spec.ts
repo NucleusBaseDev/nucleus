@@ -29,7 +29,7 @@ function scriptLoads(page: Page) {
 /** Selects the whole source of the block's code, ready to be replaced by typing. */
 async function selectSource(page: Page) {
   const editor = page.getByTestId('editor')
-  await editor.locator('.nb-mermaid pre code').evaluate(async (code) => {
+  await editor.getByTestId('mermaid-block').locator('pre code').evaluate(async (code) => {
     // "Edit source" sets the caret in the next animation frame and focuses
     // the editor in the one after. A selection made before that is lost, and
     // typed text goes in at that caret instead (FEN-203).
@@ -56,7 +56,7 @@ test.describe('Mermaid diagrams', () => {
     const editor = await openEditor(page)
     await focusEnd(page)
     await slash(page, 'mermaid')
-    const block = editor.locator('.nb-mermaid')
+    const block = editor.getByTestId('mermaid-block')
     const views = block.getByRole('group', { name: 'Mermaid view' })
     await expect(views.getByRole('button', { name: 'Source' })).toHaveAttribute('aria-pressed', 'true')
     await page.keyboard.type('flowchart TD')
@@ -78,7 +78,7 @@ test.describe('Mermaid diagrams', () => {
 
     // Read mode draws the diagram; Source shows the stored text.
     await page.reload()
-    const read = page.getByTestId('editor').locator('.nb-mermaid')
+    const read = page.getByTestId('editor').getByTestId('mermaid-block')
     await expect(page.frameLocator(frameSel).locator('svg').first()).toBeVisible({ timeout: 20000 })
     await expect(read.locator('pre')).toBeHidden()
     await activate(read.getByRole('button', { name: 'Source' }))
@@ -90,10 +90,10 @@ test.describe('Mermaid diagrams', () => {
 
   test('invalid source shows an inline error, and fixing it draws the diagram (M6)', async ({ page }) => {
     await openEditor(page, doc('flowchart TD\n  A-->'))
-    const block = page.getByTestId('editor').locator('.nb-mermaid')
+    const block = page.getByTestId('editor').getByTestId('mermaid-block')
     const alert = block.getByRole('alert')
     await expect(alert).toContainText('This diagram has an error.', { timeout: 20000 })
-    await expect(alert.locator('.nb-mermaid-error-message')).not.toBeEmpty()
+    await expect(alert.getByTestId('mermaid-error-message')).not.toBeEmpty()
     await expect(page.locator(frameSel)).toHaveCount(0)
     await activate(alert.getByRole('button', { name: 'Edit source' }))
     await expect(block.getByRole('button', { name: 'Source' })).toHaveAttribute('aria-pressed', 'true')
@@ -125,9 +125,9 @@ test.describe('Mermaid diagrams', () => {
     const org = await firstOrg(page.request)
     const pageId = await createPage(page.request, org, { doc: doc('') })
     await page.goto(`/o/${org.orgId}/page/${pageId}`)
-    await expect(page.getByTestId('editor').locator('.nb-mermaid').getByText('Empty diagram')).toBeVisible()
+    await expect(page.getByTestId('editor').getByTestId('mermaid-block').getByText('Empty diagram')).toBeVisible()
     await enterEdit(page)
-    await expect(page.getByTestId('editor').locator('.nb-mermaid').getByRole('button', { name: 'Source' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByTestId('editor').getByTestId('mermaid-block').getByRole('button', { name: 'Source' })).toHaveAttribute('aria-pressed', 'true')
 
     const source = 'sequenceDiagram\n  Alice->>Bob: hi'
     const versioned = await createPage(page.request, org, { doc: doc(source) })

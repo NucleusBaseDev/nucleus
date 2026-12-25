@@ -1,0 +1,179 @@
+/*
+ * What changed between two versions, marked inside the document (DESIGN
+ * components.version-diff). diffMarks.ts writes these classes into the content,
+ * which is why this sheet is global; data-diff is on the editor that compares.
+ */
+
+/* Inserted, deleted and reformatted text: a fill, and a line of its own kind (never color alone). */
+[data-diff] ins,
+[data-diff] del {
+  color: var(--ink);
+  text-underline-offset: 0.18em;
+}
+
+[data-diff] .nucleus-prose ins {
+  background: var(--diff-added-fill);
+  text-decoration: underline;
+  text-decoration-color: var(--diff-added-mark);
+  text-decoration-thickness: 2px;
+}
+
+[data-diff] .nucleus-prose del {
+  background: var(--diff-removed-fill);
+  text-decoration: line-through;
+  text-decoration-color: var(--diff-removed-mark);
+  text-decoration-thickness: 2px;
+}
+
+/* A removal and what replaced it read apart. */
+[data-diff] .diff-removed + [data-spoken] + .diff-added {
+  margin-left: 0.25em;
+}
+
+[data-diff] .diff-formatted {
+  background: var(--diff-format-fill);
+  text-decoration: underline dotted;
+  text-decoration-color: var(--diff-format-mark);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.18em;
+}
+
+/* The words under the line, from the block's own edge: never past the side of the page, and reachable by the pointer. */
+[data-diff] .diff-formatted:hover::after,
+[data-diff] .diff-formatted:focus::after {
+  background: var(--menu);
+  border-radius: var(--rounded-control);
+  box-shadow: var(--shadow-menu);
+  color: var(--ink);
+  content: attr(data-diff-note);
+  font: 600 var(--type-small-size) / 1.4 var(--font-ui);
+  left: 0;
+  margin-top: 1.5em;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: var(--spacing-1) var(--space-8);
+  position: absolute;
+  width: max-content;
+  z-index: 8;
+}
+
+/* A changed block carries a bar in the margin, in the color of what happened to it. */
+[data-diff] .nucleus-prose :is(.diff-block-edited, .diff-block-added, .diff-block-removed):not(tr) {
+  --diff-bar: var(--diff-format-mark);
+  position: relative;
+}
+
+[data-diff] .nucleus-prose .diff-block-added:not(tr) {
+  --diff-bar: var(--diff-added-mark);
+}
+
+[data-diff] .nucleus-prose .diff-block-removed:not(tr) {
+  --diff-bar: var(--diff-removed-mark);
+}
+
+[data-diff] .nucleus-prose :is(.diff-block-edited, .diff-block-added, .diff-block-removed):not(tr)::before {
+  background: var(--diff-bar);
+  border-radius: var(--rounded-full);
+  bottom: 0;
+  content: '';
+  left: -13px;
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  width: 3px;
+}
+
+/* Clear of a bullet or a number, a check box and a toggle's chevron. */
+[data-diff] .nucleus-prose :is(ul:not([data-type='taskList']), ol) > li:is(.diff-block-edited, .diff-block-added, .diff-block-removed)::before,
+[data-diff] .nucleus-prose :is(ul:not([data-type='taskList']), ol) > li > :is(.diff-block-edited, .diff-block-added, .diff-block-removed)::before {
+  left: -30px;
+}
+
+[data-diff] .nucleus-prose ul[data-type='taskList'] > li > div > :is(.diff-block-edited, .diff-block-added, .diff-block-removed)::before,
+[data-diff] .nucleus-prose [data-toggle-summary]:is(.diff-block-edited, .diff-block-added, .diff-block-removed)::before {
+  left: -43px;
+}
+
+/* A cell's bar sits inside it. */
+[data-diff] .nucleus-prose :is(td, th):is(.diff-block-edited, .diff-block-added, .diff-block-removed)::before {
+  left: 0;
+}
+
+/* A divider is too thin to hang a bar or a note from. */
+[data-diff] .nucleus-prose hr[data-diff-note] {
+  overflow: visible;
+}
+
+[data-diff] .nucleus-prose hr:is(.diff-block-added, .diff-block-removed)::before {
+  bottom: -9px;
+  top: -9px;
+}
+
+/* A table row has no box of its own to hang a bar from: its cells are filled. */
+[data-diff] .nucleus-prose tr.diff-block-added > * {
+  background: var(--diff-added-fill);
+}
+
+[data-diff] .nucleus-prose tr.diff-block-removed > * {
+  background: var(--diff-removed-fill);
+}
+
+/* Words for what happened to a block, where its text cannot show it. */
+[data-diff] .nucleus-prose [data-diff-note]:not(.diff-formatted)::after {
+  background: var(--diff-format-fill);
+  border-radius: var(--rounded-full);
+  color: var(--ink);
+  content: attr(data-diff-note);
+  display: inline-block;
+  font: 600 var(--type-size-11) / 1.6 var(--font-ui);
+  margin-left: var(--spacing-2);
+  padding: 0 var(--space-8);
+  text-decoration: none;
+}
+
+[data-diff] .nucleus-prose ul[data-type='taskList'] > li input[type='checkbox'][aria-disabled='true'] {
+  opacity: 1;
+}
+
+/* A done task is not struck here: in a comparison a line through means removed. */
+.nucleus-editor[data-diff] .nucleus-prose ul[data-type='taskList'] > li[data-checked='true'] > div > p {
+  text-decoration: none;
+}
+
+/* A chip draws its own box, over the ins or del around it: it carries the mark itself. */
+[data-diff] .nucleus-prose del [data-chip] {
+  background: var(--diff-removed-fill);
+  text-decoration: line-through;
+  text-decoration-color: var(--diff-removed-mark);
+  text-decoration-thickness: 2px;
+}
+
+[data-diff] .nucleus-prose ins [data-chip] {
+  background: var(--diff-added-fill);
+  text-decoration: underline;
+  text-decoration-color: var(--diff-added-mark);
+  text-decoration-thickness: 2px;
+}
+
+/* An added or removed block's note wears its own color, not the formatting blue. */
+[data-diff] .nucleus-prose .diff-block-added[data-diff-note]:not(.diff-formatted)::after {
+  background: var(--diff-added-fill);
+}
+
+[data-diff] .nucleus-prose .diff-block-removed[data-diff-note]:not(.diff-formatted)::after {
+  background: var(--diff-removed-fill);
+}
+
+/* A removed item takes no number, so the others keep the newer version's. */
+[data-diff] .nucleus-prose ol > li.diff-block-removed {
+  counter-increment: list-item 0;
+}
+
+[data-diff] .nucleus-prose ol > li.diff-block-removed::marker {
+  color: transparent;
+}
+
+/* A task's words keep their width, so the note follows them. */
+[data-diff] .nucleus-prose ul[data-type='taskList'] > li[data-diff-note] > div {
+  flex: 0 1 auto;
+}

@@ -1,0 +1,72 @@
+/* The pages linked to an issue, as chips. The section around them is ui/itemSection.module.css. */
+.pageChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pageChip {
+  align-items: center;
+  background: var(--chip);
+  border-radius: var(--rounded-full);
+  box-shadow: var(--shadow-subtle-chip);
+  color: var(--chip-ink);
+  display: inline-flex;
+  font-size: var(--type-size-13);
+  font-weight: 550;
+  min-height: 32px;
+}
+
+.chipLink {
+  align-items: center;
+  border-radius: var(--rounded-full);
+  color: inherit;
+  display: inline-flex;
+  gap: var(--space-6);
+  min-height: 32px;
+  padding: var(--spacing-1) var(--space-12) var(--spacing-1) var(--space-10);
+  text-decoration: none;
+}
+
+.pageChip[data-explicit] .chipLink {
+  padding-right: var(--spacing-1);
+}
+
+.chipLink svg {
+  color: var(--accent);
+}
+
+.chipLink small {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--type-size-11);
+  font-weight: 500;
+}
+
+.direction {
+  color: var(--accent-ink);
+  font-family: var(--font-mono);
+  font-size: var(--type-size-12);
+}
+
+.pageChip[data-dir='in'] {
+  background: none;
+  box-shadow: 0 0 0 1px var(--hairline-strong);
+  color: var(--ink);
+}
+
+@media (width < 600px) {
+  .pageChip,
+  .chipLink {
+    min-height: 44px;
+  }
+}
+
+@media (forced-colors: active) {
+  .pageChip {
+    border: 1px solid CanvasText;
+  }
+}

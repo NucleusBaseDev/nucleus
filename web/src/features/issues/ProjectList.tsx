@@ -9,7 +9,8 @@ import { useCurrentPrefix } from '../../ui/currentProject'
 import { useKbContext } from '../../data/kbContext'
 import { NewProjectDialog } from './NewProjectDialog'
 import { ProjectTile } from '../../ui/ProjectTile'
-import './issues.css'
+import section from '../../ui/railSection.module.css'
+import styles from './ProjectList.module.css'
 
 /**
  * The rail's Projects section (DESIGN Frame & navigation, EXPERIENCE
@@ -30,11 +31,11 @@ export function ProjectList({ collapsed, onCollapse }: { collapsed: boolean; onC
   // Creating a project takes Admin on the workspace (FR-10).
   const canCreate = useCan(orgId, { workspaceId: ws.id }, 'admin')
   return (
-    <section className="rail-section projects-section" aria-label="Projects" data-testid="rail-projects">
-      <div className="kb-head">
+    <section className={styles.projects} aria-label="Projects" data-testid="rail-projects">
+      <div className={section.railHead}>
         <button
           type="button"
-          className="kb-head-toggle"
+          className={section.railToggle}
           aria-expanded={!collapsed}
           aria-label={`Projects — ${collapsed ? 'expand' : 'collapse'}`}
           onClick={() => onCollapse(!collapsed)}
@@ -43,8 +44,8 @@ export function ProjectList({ collapsed, onCollapse }: { collapsed: boolean; onC
           <span>Projects</span>
         </button>
         {canCreate && (
-          <span className="kb-head-actions">
-            <button type="button" className="kb-add" aria-label="New project" title="New project" onClick={() => {
+          <span className={section.railActions}>
+            <button type="button" className={section.railAdd} aria-label="New project" title="New project" onClick={() => {
               // A new project must show up: open a collapsed section first.
               if (collapsed) onCollapse(false)
               setCreating(true)
@@ -55,7 +56,7 @@ export function ProjectList({ collapsed, onCollapse }: { collapsed: boolean; onC
         )}
       </div>
       {!collapsed && (
-        <ul className="project-rows" data-testid="project-list">
+        <ul className={styles.projectRows} data-testid="project-list">
           {projects.map((p) => {
             const current = p.keyPrefix === prefix
             const open = issues.openCount(orgId, p.id)
@@ -63,7 +64,8 @@ export function ProjectList({ collapsed, onCollapse }: { collapsed: boolean; onC
             return (
               <li key={p.id}>
                 <Link
-                  className="project-row"
+                  className={styles.projectRow}
+                  data-focus-ring="inset"
                   to="/o/$orgId/p/$projectKey"
                   params={{ orgId, projectKey: p.keyPrefix }}
                   aria-current={current ? 'page' : undefined}
@@ -71,13 +73,13 @@ export function ProjectList({ collapsed, onCollapse }: { collapsed: boolean; onC
                   onClick={requestHeadingFocus}
                 >
                   <ProjectTile projectId={p.id} size={18} />
-                  <span className="project-row-name">{p.name}</span>
-                  <span className="project-row-count" aria-hidden="true">{open}</span>
+                  <span className={styles.projectName}>{p.name}</span>
+                  <span className={styles.openCount} aria-hidden="true">{open}</span>
                 </Link>
               </li>
             )
           })}
-          {!projects.length && <li className="kb-empty">No projects yet</li>}
+          {!projects.length && <li className={section.emptyNote}>No projects yet</li>}
         </ul>
       )}
       {creating && (

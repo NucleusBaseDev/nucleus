@@ -1,9 +1,9 @@
 /* Sub-issues under their parent (DESIGN Board & list → List). Tokens only. */
 .item {
   --arrow: 24px;
-  --pad: 8px;
+  --pad: var(--space-8);
   --row-mid: calc(var(--spacing-touch-min) / 2);
-  --step: 24px;
+  --step: var(--space-24);
 
   /* Deeper levels stop moving right, so a title keeps its room. */
   --most: 8;
@@ -54,7 +54,7 @@
   display: inline-grid;
   flex: none;
   height: 28px;
-  margin-right: -4px;
+  margin-right: calc(-1 * var(--spacing-1));
   padding: 0;
   place-items: center;
   position: relative;
@@ -90,7 +90,7 @@ button.toggle:hover {
   flex: none;
   font-family: var(--font-mono);
   font-size: var(--type-meta-mono-size);
-  padding: 0 7px;
+  padding: 0 var(--space-7);
 }
 
 .parent {
@@ -105,37 +105,11 @@ button.toggle:hover {
     --arrow: 22px;
     --most: 3;
     --row-mid: 27px;
-    --step: 14px;
-  }
-
-  /* The title takes a line of its own, above the key and the rest: beside
-     them, at the indent, nothing of it would be left. */
-  .stacked :global(.issue-row-line) {
-    min-height: 54px;
-  }
-
-  .stacked :global(.issue-row-main) {
-    column-gap: 10px;
-    flex-wrap: wrap;
-    padding-block: 5px;
-    row-gap: 0;
-  }
-
-  .stacked :global(.issue-title) {
-    flex: 1 0 100%;
-    order: -1;
-  }
-
-  .stacked :global(.issue-key) {
-    min-width: 0;
-  }
-
-  .stacked :global(.issue-priority) {
-    margin-left: auto;
+    --step: var(--space-14);
   }
 
   .toggle {
-    margin-right: -8px;
+    margin-right: calc(-1 * var(--space-8));
   }
 }
 

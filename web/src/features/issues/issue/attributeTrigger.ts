@@ -2,6 +2,7 @@ import type { ProjectRow, IssueRow } from '../../../data/issues'
 import type { ParentName } from './family'
 import type { Choose } from './useAttributeEdits'
 import type { Picker } from './useAttributePicker'
+import styles from './Attributes.module.css'
 
 /** What the attributes are read from and changed with. */
 export type AttributesProps = {
@@ -33,7 +34,7 @@ export const openState = ({ picker, setPicker, chips }: AttributeFieldProps, whi
 
 /** The props of the button that opens an attribute's picker. `value` is its value in words, and `key` its shortcut ('' for none). */
 export const triggerProps = ({ chips, singleKeys }: AttributeFieldProps, which: Picker, key: string, value: string, extra: Record<string, string | undefined> = {}) => ({
-  className: chips ? `attr-chip attr-${which}` : `attr attr-button attr-${which}`,
+  className: chips ? styles.chip : `${styles.attr} ${styles.button}`,
   'aria-keyshortcuts': singleKeys && key ? key : undefined,
   'aria-label': `${capital(PICKER_WORD[which])}: ${value}, change ${PICKER_WORD[which]}`,
   'data-testid': `issue-${which}`,

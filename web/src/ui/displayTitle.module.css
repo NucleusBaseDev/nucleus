@@ -1,0 +1,28 @@
+/* The gradient title of a project and an issue. Each sets its own margin and layout. */
+.title {
+  background: linear-gradient(180deg, var(--title-start) 35%, var(--title-end) 100%);
+  background-clip: text;
+  color: transparent;
+  font-family: var(--font-title);
+  font-size: var(--type-display-issue-size);
+  font-weight: var(--type-display-issue-weight);
+  letter-spacing: var(--type-display-issue-tracking);
+  line-height: var(--type-display-issue-line);
+  padding-bottom: 0.08em;
+}
+
+@media (width < 600px) {
+  .title {
+    font-size: var(--type-display-phone-size);
+    font-weight: var(--type-display-phone-weight);
+    letter-spacing: var(--type-display-phone-tracking);
+    line-height: var(--type-display-phone-line);
+  }
+}
+
+@media (forced-colors: active) {
+  .title {
+    background: none;
+    color: CanvasText;
+  }
+}

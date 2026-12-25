@@ -5,6 +5,9 @@ import { useKbContext } from '../../../data/kbContext'
 import { PriorityIcon } from '../../../ui/PriorityIcon'
 import { assigneeName, issueLabels } from '../attributes'
 import { Avatar, DueText, LabelChip } from '../IssueAtoms'
+import { IssueKey } from '../../../ui/IssueKey'
+import srOnly from '../../../ui/srOnly.module.css'
+import styles from './CardContent.module.css'
 
 /** What a card says: key, parent and priority, then the title, labels, assignee and due date. */
 export function CardContent({ issue, project, late }: { issue: IssueRow; project: ProjectRow; late: boolean }) {
@@ -13,33 +16,32 @@ export function CardContent({ issue, project, late }: { issue: IssueRow; project
   const assignee = assigneeName(issue, project)
   const labels = issueLabels(issue, project)
   const parentKey = issues.parentKey(orgId, issue)
-  const key = issue.key ?? `${project.keyPrefix}-…`
   return (
     <>
-      <span className="board-card-top">
-        <span className={issue.key ? 'issue-key' : 'issue-key issue-key-pending'} aria-label={issue.key ? undefined : 'saving'}>{key}</span>
-        {parentKey && <span className="board-card-parent"><span aria-hidden="true">↳ </span><span className="sr-only">sub-issue of </span>{parentKey}</span>}
-        <span className="board-card-priority">
+      <span className={styles.cardTop}>
+        <IssueKey issueKey={issue.key} prefix={project.keyPrefix} className={styles.key} />
+        {parentKey && <span className={styles.parent}><span aria-hidden="true">↳ </span><span className={srOnly.srOnly}>sub-issue of </span>{parentKey}</span>}
+        <span className={styles.priority}>
           {issue.priority !== 'none' && <PriorityIcon priority={issue.priority} label={`Priority: ${PRIORITY_NAME[issue.priority]}`} />}
         </span>
       </span>
-      <span className="board-card-title">{issue.title}</span>
+      <span className={styles.cardTitle} data-testid="card-title">{issue.title}</span>
       {labels.length > 0 && (
-        <span className="board-card-labels">
+        <span className={styles.labels}>
           {labels.map((l) => <LabelChip key={l.id} label={l} />)}
         </span>
       )}
       {(assignee || issue.dueDate) && (
-        <span className="board-card-foot">
+        <span className={styles.cardFoot}>
           {assignee && (
             <>
               <Avatar name={assignee} userId={issue.assigneeId ?? ''} />
-              <span className="sr-only">Assigned to {assignee}</span>
+              <span className={srOnly.srOnly}>Assigned to {assignee}</span>
             </>
           )}
           {issue.dueDate && (
-            <span className="board-card-due">
-              <span className="sr-only">Due </span>
+            <span className={styles.due}>
+              <span className={srOnly.srOnly}>Due </span>
               <DueText date={issue.dueDate} late={late} />
             </span>
           )}

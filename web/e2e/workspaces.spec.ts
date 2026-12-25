@@ -138,7 +138,7 @@ test('the switcher lists workspaces across organizations, filters, and switches 
   await page.keyboard.press('b')
   await expect(find).toHaveValue('web')
   await expect(find).toBeFocused()
-  await expect(menu.locator('.ctx-list [role="menuitem"]')).toHaveCount(1)
+  await expect(menu.getByTestId('ctx-list').locator('[role="menuitem"]')).toHaveCount(1)
   await page.keyboard.press('ArrowDown')
   await expect(menu.getByRole('menuitem', { name: 'Website in Client Work' })).toBeFocused()
   await page.keyboard.press('Enter')

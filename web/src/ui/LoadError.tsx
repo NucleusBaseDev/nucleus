@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { announce } from './announce'
 import { Lockup } from './Logo'
-import './loader.css'
+import button from './button.module.css'
+import styles from './LoadError.module.css'
 
 /**
  * Branded error view for a screen whose data could not load (the session or
@@ -13,10 +14,10 @@ export function LoadError({ onRetry }: { onRetry: () => void }) {
     announce(message, 'assertive')
   }, [])
   return (
-    <div className="load-error" data-testid="load-error">
+    <div className={styles.loadError} data-testid="load-error">
       <Lockup size={36} />
       <p>{message}</p>
-      <button type="button" className="btn-primary" onClick={onRetry}>
+      <button type="button" className={button.primaryButton} onClick={onRetry}>
         Retry
       </button>
     </div>

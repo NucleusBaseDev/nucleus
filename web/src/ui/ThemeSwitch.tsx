@@ -1,8 +1,10 @@
 import { useLayoutEffect, useState, type KeyboardEvent } from 'react'
+import { classes } from './classes'
 import { OPTIONS } from './themeOptions'
 import { usePersonalAppearance, useUpdateAppearance } from '../data/preferences'
 import { useSession } from '../data/queries'
 import { initTheme, useResolvedTheme, readThemeChoice, setThemeChoice, type ThemeChoice } from './theme'
+import styles from './ThemeSwitch.module.css'
 
 function storedChoice(): ThemeChoice {
   try {
@@ -53,7 +55,7 @@ export function ThemeOptions({ choice, pick, className }: { choice: ThemeChoice;
     e.currentTarget.querySelector<HTMLButtonElement>(`[data-value="${next.value}"]`)?.focus()
   }
   return (
-    <div className={className ? `theme-switch ${className}` : 'theme-switch'} role="radiogroup" aria-label="Theme" onKeyDown={onKey}>
+    <div className={classes(styles.themeSwitch, className)} role="radiogroup" aria-label="Theme" onKeyDown={onKey}>
       {OPTIONS.map(({ value, label, Icon }) => (
         <button
           key={value}
@@ -63,7 +65,7 @@ export function ThemeOptions({ choice, pick, className }: { choice: ThemeChoice;
           aria-label={label}
           tabIndex={choice === value ? 0 : -1}
           data-value={value}
-          className="theme-switch-option"
+          className={styles.themeOption}
           onClick={() => pick(value)}
         >
           <Icon />

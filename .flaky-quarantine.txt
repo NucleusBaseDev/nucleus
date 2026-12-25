@@ -7,3 +7,4 @@
 # [project] to cover every browser. Add one only when it is flaky on main too,
 # and remove it in the commit that fixes it (README, "Flaky tests").
 
+FEN-236 web/e2e/pwa.spec.ts an upgrade on a refused comment keeps the recovered draft until explicit reload

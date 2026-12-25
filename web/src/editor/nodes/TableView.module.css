@@ -1,0 +1,101 @@
+/* Its own margin instead of block.module.css's: the column control stands above it. */
+.tableBlock {
+  margin: var(--spacing-5) 0 var(--spacing-3);
+  position: relative;
+}
+
+.tableScroll {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: var(--space-2);
+}
+
+/* The cells are the document's own (schema/table.ts). */
+.tableGrid {
+  border-collapse: separate;
+  border-radius: var(--rounded-menu);
+  border-spacing: 0;
+  box-shadow: 0 0 0 1px var(--hairline);
+  font-size: var(--type-ui-size);
+  min-width: 100%;
+}
+
+.tableGrid th,
+.tableGrid td {
+  min-width: 80px;
+  padding: var(--space-10) var(--space-14);
+  text-align: left;
+  vertical-align: top;
+}
+
+.tableGrid th {
+  background: var(--code-surface);
+  border-bottom: 1px solid var(--hairline);
+  color: var(--label-ink);
+  font-size: var(--type-label-caps-size);
+  font-weight: var(--type-label-caps-weight);
+  letter-spacing: var(--type-label-caps-tracking);
+  text-transform: uppercase;
+}
+
+.tableGrid th:first-child {
+  border-top-left-radius: var(--rounded-menu);
+}
+
+.tableGrid th:last-child {
+  border-top-right-radius: var(--rounded-menu);
+}
+
+.tableGrid td {
+  border-top: 1px solid var(--hairline);
+  color: var(--ink-2);
+}
+
+.tableGrid tr:nth-child(2) td {
+  border-top: 0;
+}
+
+.rowControl,
+.columnControl {
+  position: absolute;
+  z-index: 4;
+}
+
+/* Row control in the right gutter, column control above the table: neither covers cell text. */
+.rowControl {
+  right: -30px;
+  transform: translateY(-50%);
+}
+
+.columnControl {
+  top: -22px;
+  transform: translateX(-50%);
+}
+
+.cellButton {
+  align-items: center;
+  background: var(--menu);
+  border: 0;
+  border-radius: 7px;
+  box-shadow: var(--shadow-menu);
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  height: 20px;
+  justify-content: center;
+  padding: 0;
+  position: relative;
+  width: 22px;
+}
+
+.cellButton::before {
+  content: '';
+  inset: -12px -11px;
+  position: absolute;
+}
+
+@media (width < 600px) {
+  .rowControl {
+    right: 2px;
+  }
+}

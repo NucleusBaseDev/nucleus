@@ -12,6 +12,13 @@ import { useEditorFilesFor } from '../files'
 import { useEditorLinksFor } from '../links'
 import { EXPIRED_COPY, type Versioning } from './useVersioning'
 import { PageDiff, type DiffNames, type DiffSide } from './PageDiff'
+import section from '../../ui/itemSection.module.css'
+import menu from '../../ui/menu.module.css'
+import notice from '../../ui/notice.module.css'
+import viewSwitch from '../../ui/viewSwitch.module.css'
+import button from '../../ui/button.module.css'
+import styles from './VersionPreview.module.css'
+import version from './versionText.module.css'
 
 /** The item as it is now: what a version is compared with unless another is chosen. */
 type Current = { name: string; tree: Doc; attributes: Record<string, unknown> }
@@ -30,37 +37,37 @@ export function VersionPreview(props: Props) {
   const q = useVersion(orgId, kind, itemId, v.previewId ?? '')
   const data = q.data
   return (
-    <section className="version-preview" aria-label="Version preview" data-testid="version-preview">
-      <div className="version-bar">
-        <span className="version-bar-text">
+    <section aria-label="Version preview" data-testid="version-preview">
+      <div className={styles.versionBar}>
+        <span className={styles.barText}>
           {data ? (
             <>
-              Previewing <b className="history-num">v{data.number}</b> · {data.authorLabel} · {versionKindLabel(data.kind)} · {relativeTime(data.createdAt)}
+              Previewing <b className={version.versionNumber}>v{data.number}</b> · {data.authorLabel} · {versionKindLabel(data.kind)} · {relativeTime(data.createdAt)}
             </>
           ) : (
             'Loading version…'
           )}
         </span>
-        <span className="notice-actions">
+        <span className={notice.noticeActions}>
           {data && !v.readOnly && (
-            <button type="button" className="btn-small-primary" disabled={v.restoring} onClick={() => void v.restore(data.id, data.number)} data-testid="preview-restore">
+            <button type="button" className={button.smallPrimary} disabled={v.restoring} onClick={() => void v.restore(data.id, data.number)} data-testid="preview-restore">
               {v.restoring ? 'Restoring…' : 'Restore'}
             </button>
           )}
-          <button type="button" className="btn-ghost btn-small" onClick={() => v.preview(null)} data-testid="preview-back">
+          <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => v.preview(null)} data-testid="preview-back">
             Back to current
           </button>
         </span>
       </div>
       {q.isError &&
         (q.error instanceof ApiError && q.error.code === 'not_found' ? (
-          <p className="history-note" data-testid="version-expired">
+          <p className={section.sectionNote} data-testid="version-expired">
             {EXPIRED_COPY}
           </p>
         ) : (
-          <p className="history-note">
+          <p className={section.sectionNote}>
             Couldn’t load this version.{' '}
-            <button type="button" className="tree-note-btn" onClick={() => void q.refetch()}>
+            <button type="button" className={button.quietButton} onClick={() => void q.refetch()}>
               Retry
             </button>
           </p>
@@ -83,7 +90,7 @@ function VersionBody({ orgId, kind, itemId, current, names, data }: Props & { da
   const name = nameOf(kind, data.attributes)
   return (
     <>
-      <div className="version-tools">
+      <div className={styles.versionTools}>
         <ViewSwitch view={view} onChange={setView} />
         {view === 'diff' && (
           <CompareMenu
@@ -97,11 +104,11 @@ function VersionBody({ orgId, kind, itemId, current, names, data }: Props & { da
       {view === 'preview' ? (
         <>
           {kind === 'page' ? (
-            <h1 className="version-title" data-testid="preview-title">
+            <h1 className={version.versionTitle} data-version-title="page" data-testid="preview-title">
               {name}
             </h1>
           ) : (
-            <h2 className="version-title version-title-issue" data-testid="preview-title">
+            <h2 className={version.versionTitle} data-version-title="issue" data-testid="preview-title">
               {name}
             </h2>
           )}
@@ -144,8 +151,8 @@ function Comparison({
   files?: EditorFiles
 }) {
   const q = useVersion(orgId, kind, itemId, compareId)
-  if (q.isError) return <p className="history-note">This comparison version is no longer available.</p>
-  if (!q.data) return <p className="history-note">Loading comparison…</p>
+  if (q.isError) return <p className={section.sectionNote}>This comparison version is no longer available.</p>
+  if (!q.data) return <p className={section.sectionNote}>Loading comparison…</p>
   const [older, newer] = q.data.number < selected.number ? [q.data, selected] : [selected, q.data]
   return <PageDiff key={`${older.id}.${newer.id}`} kind={kind} older={side(kind, older)} newer={side(kind, newer)} names={names} links={links} files={files} />
 }
@@ -166,7 +173,7 @@ function ViewSwitch({ view, onChange }: { view: View; onChange: (v: View) => voi
     e.currentTarget.querySelector<HTMLButtonElement>(`[data-value="${next}"]`)?.focus()
   }
   return (
-    <div className="view-switch" role="radiogroup" aria-label="Show version as" onKeyDown={onKey}>
+    <div className={viewSwitch.viewSwitch} role="radiogroup" aria-label="Show version as" onKeyDown={onKey}>
       {VIEWS.map((o) => (
         <button key={o.value} type="button" role="radio" aria-checked={view === o.value} tabIndex={view === o.value ? 0 : -1} data-value={o.value} onClick={() => onChange(o.value)}>
           {o.label}
@@ -191,28 +198,28 @@ function CompareMenu({
   const chosen = versions.find((x) => x.id === value)
   const label = chosen ? `Version ${chosen.number}` : 'Current'
   const item = (id: string, text: string) => (
-    <DropdownMenu.RadioItem key={id} value={id} className="menu-item compare-item">
+    <DropdownMenu.RadioItem key={id} value={id} className={`${menu.menuItem} ${styles.compareChoice}`}>
       <span>{text}</span>
-      <DropdownMenu.ItemIndicator className="compare-check">
+      <DropdownMenu.ItemIndicator className={styles.chosenMark}>
         <CheckIcon size={14} />
       </DropdownMenu.ItemIndicator>
     </DropdownMenu.RadioItem>
   )
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger className="btn-ghost btn-small compare-trigger" aria-label={`Compare with: ${label}`}>
+      <DropdownMenu.Trigger className={`${button.ghostButton} ${button.smallButton} ${styles.compareButton}`} aria-label={`Compare with: ${label}`}>
         Compare with <b>{label}</b>
         <ChevronDownIcon size={12} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className="menu compare-menu" align="start" sideOffset={4} collisionPadding={8}>
+        <DropdownMenu.Content className={menu.popup} align="start" sideOffset={4} collisionPadding={8}>
           <DropdownMenu.RadioGroup value={value || 'current'} onValueChange={(id) => onChange(id === 'current' ? '' : id)}>
             {item('current', 'Current')}
             {versions.map((x) => item(x.id, `Version ${x.number}`))}
           </DropdownMenu.RadioGroup>
           {more && (
             <DropdownMenu.Item
-              className="menu-item"
+              className={menu.menuItem}
               disabled={more.loading}
               onSelect={(e) => {
                 e.preventDefault()
