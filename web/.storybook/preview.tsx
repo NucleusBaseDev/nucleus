@@ -4,12 +4,18 @@ import '../src/sheets'
 // The theme fonts a workspace may choose, as the app loads them.
 import '../src/ui/ThemeBinding'
 import { setThemeChoice } from '../src/ui/theme'
+import { A11Y_EXCEPTIONS } from './a11yExceptions'
 import { themeOf } from './decorators'
 import './preview.css'
 import { installServer, serve } from './server'
 
 export default {
-  parameters: { layout: 'padded' },
+  tags: ['autodocs'],
+  parameters: {
+    layout: 'padded',
+    // A problem fails the story's test, and shows in the Accessibility panel.
+    a11y: { test: 'error', config: { rules: A11Y_EXCEPTIONS.map(({ id, selector }) => ({ id, selector })) } },
+  },
   initialGlobals: { theme: 'dark' },
   globalTypes: {
     theme: {
@@ -27,6 +33,8 @@ export default {
   beforeAll: () => installServer(),
   // A story that sets no server state must not get the previous story's.
   beforeEach: () => serve(),
+  // Runs before the accessibility check: the pretend server's answers are drawn by then.
+  afterEach: () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
   decorators: [
     function Themed(Story, context) {
       const theme = themeOf(context)

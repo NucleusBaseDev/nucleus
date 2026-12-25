@@ -173,8 +173,9 @@ function PickerList({ label, options, selected, multiple, placeholder, empty, on
             </div>
           )
         })}
-        {rows.length === 0 && <p className={styles.empty}>{empty}</p>}
       </div>
+      {/* Outside the listbox, which holds only options. */}
+      {rows.length === 0 && <p className={styles.empty}>{empty}</p>}
     </>
   )
 }

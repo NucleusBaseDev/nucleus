@@ -49,7 +49,7 @@ function answer(path: string, body: unknown): Response | undefined {
 
 /**
  * Puts the pretend server between the stories and the network. A request it
- * doesn't know goes on, and fails the story's test (src/stories.test.tsx).
+ * doesn't know goes on, and fails the story's test (storyChecks.ts).
  */
 export function installServer() {
   const network = globalThis.fetch

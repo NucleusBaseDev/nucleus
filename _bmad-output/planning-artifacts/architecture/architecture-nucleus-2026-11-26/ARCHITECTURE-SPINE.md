@@ -585,7 +585,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
 | net/http ServeMux; stdlib UUIDv7 | stdlib (Go 1.27) |
 | React | 19.3.1 |
 | Vite (create-vite React-TS template) | 8.4.0 |
-| TypeScript | 7.0.2 |
+| TypeScript | 7.1.2 |
 | oxlint | template default |
 | @tiptap/core, @tiptap/react, @tiptap/pm, @tiptap/starter-kit | 3.35.0 |
 | @tanstack/react-query | 5.108.4 |

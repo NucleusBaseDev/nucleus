@@ -30,6 +30,8 @@ jobs:
     timeout-minutes: 30
     env:
       CI: "true"
+      # The stories open in Chromium: a fresh runner needs its system libraries too.
+      PLAYWRIGHT_INSTALL_FLAGS: --with-deps
     steps:
       - uses: actions/checkout@v7
         with:

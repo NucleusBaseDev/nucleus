@@ -1,4 +1,3 @@
-/// <reference types="vitest/config" />
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
@@ -43,19 +42,5 @@ export default defineConfig({
   },
   server: {
     proxy: Object.fromEntries(proxied.map((p) => [p, { target: server, changeOrigin: false }])),
-  },
-  test: {
-    environment: 'jsdom',
-    include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts'],
-    // The contrast and outline tests read the style sheets' text.
-    css: { include: [/\.css/] },
-    // Off unless asked for: `dev coverage` compares the total with .coverage.json.
-    coverage: {
-      provider: 'v8',
-      include: ['src/**/*.{ts,tsx}'],
-      exclude: ['src/**/*.{test,stories}.{ts,tsx}'],
-      reporter: ['json-summary'],
-      reportsDirectory: '../test-results/coverage',
-    },
   },
 })

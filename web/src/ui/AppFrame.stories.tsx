@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { screen, userEvent } from 'storybook/test'
-import { signedIn, withRouter } from '../../.storybook/decorators'
+import { framedInDocs, signedIn, withRouter } from '../../.storybook/decorators'
 import { AccountSheet } from './AccountAppearance'
 import { AppFrame } from './AppFrame'
 import { ContextLogo } from './ContextLogo'
@@ -11,12 +11,14 @@ const PANEL = 'nucleus.panel.navigation'
 
 const meta = {
   component: AppFrame,
-  parameters: { layout: 'fullscreen' },
+  parameters: { layout: 'fullscreen', ...framedInDocs(400) },
   decorators: [withRouter, signedIn()],
   beforeEach: () => {
     localStorage.removeItem(PANEL)
     return () => localStorage.removeItem(PANEL)
   },
+  // Elements have no useful control.
+  argTypes: { rail: { control: false }, header: { control: false }, account: { control: false }, navigation: { control: false }, children: { control: false } },
   args: {
     rail: (
       <div>

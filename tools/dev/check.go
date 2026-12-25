@@ -191,6 +191,7 @@ func gateTasks(goos string, out io.Writer) map[string][]task {
 			deps,
 			{label: "go test -json ./...", run: step{name: "go", args: []string{"test", "-json", "./..."}}.exec,
 				report: func(_ string, raw []byte) (*summary, error) { return parseGoTest(raw) }, area: "go"},
+			{label: "playwright install chromium (for the stories)", run: storyBrowser, area: "web"},
 			{label: "vitest run", run: func(root string, w io.Writer) error {
 				out := filepath.Join(root, "test-results", "dev", "vitest.json")
 				_ = os.Remove(out)
@@ -312,6 +313,13 @@ func webDeps(root string, w io.Writer) error {
 		return nil
 	}
 	return step{dir: "web", name: "npm", args: []string{"ci"}}.exec(root, w)
+}
+
+// storyBrowser installs the browser in which vitest opens the stories
+// (web/vitest.config.ts). CI also asks for its system libraries.
+func storyBrowser(root string, w io.Writer) error {
+	args := append([]string{"playwright", "install"}, strings.Fields(os.Getenv("PLAYWRIGHT_INSTALL_FLAGS"))...)
+	return step{dir: "web", name: "npx", args: append(args, "chromium")}.exec(root, w)
 }
 
 // webBuild builds the app into the embed folder. Vite empties that folder,

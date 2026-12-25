@@ -1,14 +1,15 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { signedIn, withRouter } from '../../.storybook/decorators'
+import { framedInDocs, signedIn, withRouter } from '../../.storybook/decorators'
 import { USER } from '../../.storybook/server'
 import { sessionQuery } from '../data/queries'
 import { Shell } from './Shell'
 
 const meta = {
   component: Shell,
-  parameters: { layout: 'fullscreen' },
+  parameters: { layout: 'fullscreen', ...framedInDocs(400) },
   decorators: [withRouter],
+  argTypes: { palette: { control: false }, children: { control: false } },
   args: { children: <p>The screen’s content</p> },
 } satisfies Meta<typeof Shell>
 export default meta

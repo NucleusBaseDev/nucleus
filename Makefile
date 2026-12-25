@@ -32,8 +32,10 @@ web: web/node_modules/.package-lock.json
 build: web
 	$(GO) build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o $(BIN) ./cmd/nucleus
 
+# vitest opens the stories in Chromium.
 test: web/node_modules/.package-lock.json
 	$(GO) test ./...
+	cd web && npx playwright install $(PLAYWRIGHT_INSTALL_FLAGS) chromium
 	cd web && $(NPM) test
 
 # The app's Go tests and vitest, with coverage: fails below .coverage.json.
@@ -66,7 +68,7 @@ lint: web/node_modules/.package-lock.json
 	cd web && $(NPM) run typecheck
 
 # Storybook as static files, in web/storybook-static: never in the binary.
-# `make test` opens the stories; this shows that Storybook can build them.
+# `make test` opens every story; this shows that Storybook can build them.
 storybook: web/node_modules/.package-lock.json
 	cd web && $(NPM) run build-storybook
 

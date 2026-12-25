@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Lockup, LoginWordmark, Logo } from './Logo'
 
-const meta = { component: Logo } satisfies Meta<typeof Logo>
+const meta = { component: Logo, subcomponents: { Lockup, LoginWordmark } } satisfies Meta<typeof Logo>
 export default meta
 type Story = StoryObj<typeof meta>
 
