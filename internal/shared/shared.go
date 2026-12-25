@@ -84,13 +84,20 @@ type PreparedJSON struct {
 	Err  error
 }
 
-// Prepare computes raw's canonical form; an absent raw stays unprepared.
-func (p *PreparedJSON) Prepare(raw json.RawMessage) {
+// Prepare computes raw's canonical form; an absent raw stays unprepared. A
+// large tree first waits for capacity, and ctx ending then is the result.
+func (p *PreparedJSON) Prepare(ctx context.Context, raw json.RawMessage) {
 	if Absent(raw) {
 		return
 	}
-	p.Tree, p.Err = CanonicalContent(raw, MaxContentBytes)
 	p.Done = true
+	release, err := doc.AcquireValidation(ctx, len(raw))
+	if err != nil {
+		p.Err = err
+		return
+	}
+	defer release()
+	p.Tree, p.Err = CanonicalContent(raw, MaxContentBytes)
 }
 
 // Canonical is the prepared canonical form of raw, or computes it.

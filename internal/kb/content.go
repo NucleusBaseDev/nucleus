@@ -44,9 +44,9 @@ type UpdatePageContent struct {
 
 // Precompute validates a JSON tree before the write transaction,
 // so a slow parse holds no write lock.
-func (c *UpdatePageContent) Precompute() {
+func (c *UpdatePageContent) Precompute(ctx context.Context) {
 	if c.Markdown == nil {
-		c.json.Prepare(c.Content)
+		c.json.Prepare(ctx, c.Content)
 	}
 }
 

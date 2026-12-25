@@ -46,9 +46,9 @@ type UpdateDescription struct {
 
 // Precompute validates a JSON description before the write transaction,
 // so a slow parse holds no write lock.
-func (c *UpdateDescription) Precompute() {
+func (c *UpdateDescription) Precompute(ctx context.Context) {
 	if c.Markdown == nil {
-		c.json.Prepare(c.Content)
+		c.json.Prepare(ctx, c.Content)
 	}
 }
 

@@ -116,7 +116,7 @@ func fromMarkdown(ctx context.Context, p MarkdownPort, a access.Actor, orgID, wo
 	if old != nil {
 		var err error
 		if pipeline.PreparingStoredSnapshot(ctx) {
-			if err = doc.CheckJSONStructure(old); err != nil {
+			if err = doc.CheckStoredStructure(old); err != nil {
 				return nil, err
 			}
 			return nil, pipeline.RequirePreparationWithSnapshot(ctx, old, doc.MaxPreparedOldBytes)

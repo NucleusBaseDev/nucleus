@@ -480,6 +480,33 @@ func TestMalformedOldContentBeatsCapacityAndNewMarkdown(t *testing.T) {
 	}
 }
 
+// A large stored tree is validated only under a preparation permit, never
+// under the writer: with both permits taken, the update waits for one.
+func TestLargeOldTreeIsNotValidatedInTheWriter(t *testing.T) {
+	for _, kind := range []string{"page", "issue"} {
+		t.Run(kind, func(t *testing.T) {
+			e := newRealEnv(t)
+			name, key, id := oldUpdate(e, kind)
+			malformed := []byte(`{"bad":"` + strings.Repeat("x", doc.LargeDocumentBytes) + `"}`)
+			setStoredContent(t, e, kind, id, malformed)
+			for range 2 {
+				release, err := doc.AcquirePreparation(context.Background())
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer release()
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+			defer cancel()
+			e.ctx = ctx
+			_, err := e.run(name, map[string]any{"orgId": e.org, key: id, "baseContentRevision": 1, "markdown": "new"}, "")
+			if err == nil || ctx.Err() == nil {
+				t.Fatalf("large old tree did not wait for a permit: %v", err)
+			}
+		})
+	}
+}
+
 func TestOversizedLegacyOldTreeUsesFallback(t *testing.T) {
 	e := newRealEnv(t)
 	raw, _ := json.Marshal(contentTree(strings.Repeat("x", doc.MaxPreparedOldBytes)))

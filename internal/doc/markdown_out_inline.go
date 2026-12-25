@@ -106,14 +106,22 @@ func renderInline(in []*Node, ctx inlineCtx) string {
 	w.closeTo(0)
 	w.b.WriteString(w.pending)
 	out := fixFlanking(w.b.String(), w.runs)
-	// A code span in a link label may contain ]:. At paragraph start the
-	// block parser mistakes it for a reference definition before parsing the
-	// code span, discarding the paragraph. An empty link has no document
-	// content and keeps the following link out of that block-parser position.
-	if ctx == ctxPara && strings.HasPrefix(out, "[") && strings.Contains(out, "]:") {
-		out = "[]()" + out
+	if ctx == ctxPara {
+		return guardReference(out)
 	}
 	return out
+}
+
+// guardReference keeps inline Markdown that is parsed as a paragraph from
+// reading as a reference definition. A code span in a link label may contain
+// ]:, which at the start of a paragraph the block parser takes for one before
+// it parses the code span, discarding the paragraph. An empty link has no
+// document content and keeps the following link out of that position.
+func guardReference(s string) string {
+	if strings.HasPrefix(s, "[") && strings.Contains(s, "]:") {
+		return "[]()" + s
+	}
+	return s
 }
 
 // node writes node i, first closing the marks it does not share with the

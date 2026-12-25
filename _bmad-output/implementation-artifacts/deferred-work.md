@@ -43,6 +43,7 @@
 - source_spec: `_bmad-output/specs/spec-nucleus/stories/11-mcp-tools-for-pages-and-issues.md`
   summary: Define and handle the total request size for bulk issue creation.
   evidence: The 8 MiB MCP transport cap can reject a batch of up to 100 individually valid descriptions before the tool can return a structured result; supporting the full theoretical batch size has resource implications.
+  resolved: BEN-68. A bulk create takes at most 8 MiB of Markdown together; the transport cap is 48 MiB.
 - source_spec: `_bmad-output/specs/spec-nucleus/stories/12-https-and-vm-deploy.md`
   summary: Bound slow request bodies on the public :443 server without cutting /mcp streams.
   evidence: The :443 server sets only ReadHeaderTimeout and IdleTimeout, so a client can trickle a body up to maxBody for as long as it likes; a server-wide ReadTimeout or WriteTimeout would also end MCP streaming responses, so this needs per-handler deadlines (http.ResponseController).
@@ -97,14 +98,17 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-ben-7-prepare-old-tree.md`
   summary: Assess whether structural validation needs a separate cross-organization concurrency bound.
   evidence: Unverified medium if resource exhaustion is possible; first-pass stored-tree validation predates this change and still occurs before the preparation permit. A multi-organization concurrency benchmark and threat model would settle it.
+  resolved: BEN-70. Sixteen 2 MiB trees of small nodes peaked at 318 to 516 MiB of heap, over half the 600 MiB limit, so trees over 256 KiB validated before the writer take one of four slots (under 100 MiB at 32 at once).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-ben-7-efficient-flanking.md`
   summary: Reduce flanking correction copying further for large documents with many corrections and long plain-text tails.
   evidence: A fixture with 400 transitions and a 2 MiB tail still allocated approximately 146 MB in the bounded initial correction phase; this is an existing cost reduced but not eliminated by the change and remains within open issue BEN-7.
+  resolved: BEN-72. 400 transitions with a 2 MiB tail now allocate 2.4 MB, about 1.1 times the input; no change.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-ben-7-efficient-flanking.md`
   summary: Verify correction-work CPU scaling with a deterministic processing-work check.
   evidence: Unverified medium if a regression occurs; allocation checks and benchmarks exist, but operation-count instrumentation would detect repeated rescanning with little allocation.
+  resolved: BEN-72. TestFlankingWorkScalesLinearly counts the delimiter runs examined and bytes written.
 - source_spec: `_bmad-output/implementation-artifacts/spec-ben-fen-open-issues-batch-2.md`
   summary: Add a LinkedPages render test for project editors without KB editor (picker offers no pages, no remove control).
   evidence: Review loop 2 finding 46; server-side refusal is covered by TestLinkNeedsEditorOnBothEnds, only the UI affordance is untested.

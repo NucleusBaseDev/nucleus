@@ -110,6 +110,13 @@ func TestRawHTMLNeverStored(t *testing.T) {
 	}
 }
 
+// limitRefusal reports whether the reader refused input for what it is allowed
+// to hold, rather than failing on it.
+func limitRefusal(err error) bool {
+	var ve *ValidationError
+	return errors.As(err, &ve) && (strings.Contains(ve.Message, "HTML block") || ve.Message == tooDeep().Message)
+}
+
 func FuzzFixedPoint(f *testing.F) {
 	for _, dir := range []string{corpusDir, filepath.Join(corpusDir, "agent")} {
 		m, _ := filepath.Glob(filepath.Join(dir, "*.md"))
@@ -118,17 +125,24 @@ func FuzzFixedPoint(f *testing.F) {
 			f.Add(string(b))
 		}
 	}
+	f.Add(strings.Repeat(">", MaxNesting) + "*") // nested too deep: a refusal
 	f.Fuzz(func(t *testing.T, md string) {
+		// Input over a limit, or with a broken HTML block, is refused. Canonical
+		// output never is.
+		if err := CheckMarkdown(md); err != nil {
+			t.Skip(err)
+		}
 		d, err := FromMarkdown(md, testResolver{})
-		// Only an HTML block left open is refused. Canonical output never is.
-		var ve *ValidationError
-		if errors.As(err, &ve) && strings.Contains(err.Error(), "HTML block") {
+		if limitRefusal(err) {
 			t.Skip(err)
 		}
 		if err != nil {
 			t.Fatalf("FromMarkdown(%q): %v", md, err)
 		}
 		out := ToMarkdown(d)
+		if err := CheckMarkdown(out); err != nil {
+			t.Fatalf("input %q: canonical output %q is over a limit: %v", md, out, err)
+		}
 		d2, err := FromMarkdown(out, testResolver{})
 		if err != nil {
 			t.Fatalf("FromMarkdown(%q): %v", out, err)
@@ -279,6 +293,18 @@ func TestLinkLabelCodeSpanDoesNotBecomeReferenceDefinition(t *testing.T) {
 		}
 		if again := ToMarkdown(back); again != md {
 			t.Errorf("%q is not stable: %q", md, again)
+		}
+	}
+}
+
+// A toggle summary is read back as a paragraph, so it needs the same guard.
+func TestLinkedCodeSpanInToggleSummaryRoundTrips(t *testing.T) {
+	for _, value := range []string{"]:", "`]:", "before ]: after"} {
+		n := &Node{Type: TypeText, Text: value, Marks: []Mark{{Type: MarkLink, Attrs: map[string]any{"href": "https://x.y"}}, {Type: MarkCode}}}
+		d := validDoc(t, block(TypeToggle, nil, block(TypeToggleSummary, nil, n)))
+		assertRoundTrip(t, d)
+		if md := ToMarkdown(d); ToMarkdown(fromMD(t, md)) != md {
+			t.Errorf("%q is not stable: %q", value, md)
 		}
 	}
 }

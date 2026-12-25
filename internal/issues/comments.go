@@ -116,11 +116,18 @@ type AddComment struct {
 func (c *AddComment) Action() string { return CmdAddComment }
 
 // Precompute validates a JSON comment before the write transaction.
-func (c *AddComment) Precompute() {
-	if c.Markdown == nil && !shared.Absent(c.Content) {
-		c.json.Tree, c.json.Err = commentTree(c.Content)
-		c.json.Done = true
+func (c *AddComment) Precompute(ctx context.Context) {
+	if c.Markdown != nil || shared.Absent(c.Content) {
+		return
 	}
+	c.json.Done = true
+	release, err := doc.AcquireValidation(ctx, len(c.Content))
+	if err != nil {
+		c.json.Err = err
+		return
+	}
+	defer release()
+	c.json.Tree, c.json.Err = commentTree(c.Content)
 }
 
 func (c *AddComment) NeedsPreparation() bool { return c.Markdown != nil }
@@ -212,7 +219,7 @@ func (c *AddComment) body(ctx context.Context, p interface {
 }, a access.Actor, i Issue) (json.RawMessage, error) {
 	if c.Markdown == nil {
 		if !c.json.Done {
-			c.Precompute()
+			c.Precompute(ctx)
 		}
 		return c.json.Tree, c.json.Err
 	}

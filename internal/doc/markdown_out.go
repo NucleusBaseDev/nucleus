@@ -128,7 +128,8 @@ func renderToggle(n *Node, in container) string {
 	if len(body) > 0 && body[0].Type == TypeToggleSummary {
 		summary, body = body[0].Content, body[1:]
 	}
-	s := "<details>\n<summary>" + renderInline(summary, ctxHeading) + "</summary>\n"
+	// A summary is one line like a heading, but is read back as a paragraph.
+	s := "<details>\n<summary>" + guardReference(renderInline(summary, ctxHeading)) + "</summary>\n"
 	if b := renderBlocks(body, in); b != "" {
 		s += "\n" + b + "\n\n"
 	}
