@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -55,13 +56,14 @@ func (p pkg) String() string { return fmt.Sprintf("%s %s %s", p.Source, p.Name, 
 // file is a licence or notice of a package. Name is its path in the package.
 type file struct {
 	Name, Text string
+	inFolder   bool // it is in a folder that holds only licences
 	skip       bool // its licence is one that Nucleus didn't choose
 }
 
 // isLicence says that a file must hold a licence, by its name: a notice may
 // hold only names.
 func (f file) isLicence() bool {
-	return licenceName.MatchString(path.Base(f.Name)) || licenceFolder.MatchString(path.Base(path.Dir(f.Name)))
+	return f.inFolder || licenceName.MatchString(path.Base(f.Name))
 }
 
 var (
@@ -84,20 +86,11 @@ func licenceFiles(dir, prefix string) ([]file, error) {
 	for _, e := range entries {
 		n := e.Name()
 		if e.IsDir() && licenceFolder.MatchString(n) {
-			inside, err := os.ReadDir(filepath.Join(dir, n))
+			inside, err := folderFiles(filepath.Join(dir, n), prefix+n+"/")
 			if err != nil {
 				return nil, err
 			}
-			for _, i := range inside {
-				if i.IsDir() {
-					continue
-				}
-				f, err := readFile(filepath.Join(dir, n, i.Name()), prefix+n+"/"+i.Name())
-				if err != nil {
-					return nil, err
-				}
-				out = append(out, f)
-			}
+			out = append(out, inside...)
 		}
 		if e.IsDir() || codeName.MatchString(n) || !licenceName.MatchString(n) && !noticeName.MatchString(n) {
 			continue
@@ -109,6 +102,26 @@ func licenceFiles(dir, prefix string) ([]file, error) {
 		out = append(out, f)
 	}
 	return out, nil
+}
+
+// folderFiles reads every file in a licence folder and the folders in it,
+// except source files.
+func folderFiles(dir, prefix string) ([]file, error) {
+	var out []file
+	err := filepath.WalkDir(dir, func(at string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || codeName.MatchString(d.Name()) {
+			return err
+		}
+		rel, err := filepath.Rel(dir, at)
+		if err != nil {
+			return err
+		}
+		f, err := readFile(at, prefix+filepath.ToSlash(rel))
+		f.inFolder = true
+		out = append(out, f)
+		return err
+	})
+	return out, err
 }
 
 func readFile(from, name string) (file, error) {
