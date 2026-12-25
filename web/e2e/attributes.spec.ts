@@ -1,7 +1,7 @@
 import { activate } from './test.ts'
 import type { Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
-import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
+import { ROOT_PASSWORD, expect, signInForm, routedTest } from './fresh-server.ts'
 import { cmd, enterEdit, firstOrg, isPhone } from './kb-helpers.ts'
 
 // FEN-60..63 (BEN-40..42): an issue's assignee, labels and due date. Pickers
@@ -33,8 +33,8 @@ const dayFromNow = (days: number) => {
 
 const rowOf = (page: Page, title: string) => page.getByTestId('issue-row').filter({ hasText: title })
 
-test('assign, label and date issues from the sidebar and the list', async ({ page, browser, freshRoot }) => {
-  test.slow()
+routedTest('assign, label and date issues from the sidebar and the list', async ({ page, browser, freshRoot }) => {
+  routedTest.slow()
   const base = freshRoot.baseURL
   await page.goto(base + '/login')
   await signInForm(page, ROOT_PASSWORD)

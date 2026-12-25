@@ -1,5 +1,5 @@
 import { v7 as uuidv7 } from 'uuid'
-import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
+import { ROOT_PASSWORD, expect, signInForm, routedTest } from './fresh-server.ts'
 import { cmd, firstOrg } from './kb-helpers.ts'
 
 // FEN-80, BEN-52 (FR-55, WCAG 2.1.4): `?` lists the shortcuts, grouped by
@@ -8,9 +8,9 @@ import { cmd, firstOrg } from './kb-helpers.ts'
 // palette, and is saved for the user. A fresh server, so the switch can't
 // reach other specs' user. Keyboard-only: the phone has none.
 
-test.skip(({ viewport }) => (viewport?.width ?? 1000) < 600, 'shortcuts need a keyboard')
+routedTest.skip(({ viewport }) => (viewport?.width ?? 1000) < 600, 'shortcuts need a keyboard')
 
-test('? lists the shortcuts; the switch turns single keys off and on', async ({ page, freshRoot }) => {
+routedTest('? lists the shortcuts; the switch turns single keys off and on', async ({ page, freshRoot }) => {
   const base = freshRoot.baseURL
   await page.goto(base + '/login')
   await signInForm(page, ROOT_PASSWORD)

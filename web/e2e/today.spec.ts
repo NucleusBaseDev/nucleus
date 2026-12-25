@@ -21,7 +21,7 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
   const userId = uuidv7()
   await cmd(page.request, 'org.CreateUser', { userId, username: 'member', password }, base)
   await cmd(page.request, 'org.GrantRole', { orgId, userId, resourceKind: 'org', resourceId: orgId, role: 'editor' }, base)
-  const ctx = await browser.newContext({ baseURL: base, storageState: { cookies: [], origins: [] }, viewport: page.viewportSize() ?? undefined })
+  const ctx = await browser.newContext({ baseURL: base, storageState: { cookies: [], origins: [] }, viewport: page.viewportSize() ?? undefined, serviceWorkers: 'block' })
   const member = await ctx.newPage()
   // Exercise the minute poll without waiting a real minute.
   await member.addInitScript(() => {

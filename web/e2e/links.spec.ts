@@ -1,4 +1,4 @@
-import { activate, expect, test, type APIRequestContext, type Page } from './test.ts'
+import { activate, expect, routedTest, test, type APIRequestContext, type Page } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
 import { cmd, createPage, enterEdit, firstOrg, isolatedOrg, uniq, withIds, type Doc, type DocNode, type Org } from './kb-helpers.ts'
 
@@ -233,7 +233,7 @@ test.describe('links and backlinks', () => {
     }
   })
 
-  test('a refused explicit link is removed with the reason', async ({ page }) => {
+  routedTest('a refused explicit link is removed with the reason', async ({ page }) => {
     const org = await firstOrg(page.request)
     const name = uniq('Refused')
     await createPage(page.request, org, { name })

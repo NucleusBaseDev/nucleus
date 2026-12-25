@@ -487,7 +487,7 @@ Failure: Arjun lacks the create-organization permission → the org menu shows n
 | Desktop (airy) | Floating rail + content box with frame margin; issue sidebar; editor readable column + side panel; board shows all columns. |
 | Phone (compact) | No frame margin; header with avatar → avatar sheet; bottom tab bar + FAB; issue attributes as chip row; comment box pinned; board one column at a time with sideways swipe. |
 | Breakpoints | Phone layout below **600 CSS px**; desktop layout at 600 px and above. Tablet-specific layout (600–1024 px: rail collapse, attribute sidebar placement) is not decided (E14). |
-| PWA | Use the browser’s install or Add to Home Screen action (FR-81). The icon opens / in a standalone window with normal sign-in and navigation. Content requires a connection. The browser remains usable without installation. Updates wait for pending saves. An untouched tab can reload at startup. Otherwise a notice asks the user to save drafts and choose Reload. |
+| PWA | Use the browser’s install or Add to Home Screen action (FR-81). The icon opens / in a standalone window with normal sign-in and navigation. Content requires a connection. The browser remains usable without installation. Updates wait for pending saves. An untouched tab can reload at startup. Otherwise a notice asks the user to save drafts and choose Reload. If the outbox needs another check at the click, the notice explains the pause and asks for another explicit Reload once ready. |
 | Browsers | Per NFR-14. |
 
 ## Editor
