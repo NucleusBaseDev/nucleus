@@ -278,6 +278,80 @@ func TestBackupFailureLeavesNoPartialSet(t *testing.T) {
 	}
 }
 
+func TestBackupSyncsDirectories(t *testing.T) {
+	e := newBackupEnv(t)
+	orgID := e.attachedOrg("Acme").id
+	if err := os.MkdirAll(filepath.Join(e.dir, "certs", "keys", "empty"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	realSync := syncBackupDir
+	t.Cleanup(func() { syncBackupDir = realSync })
+	now := time.Now().UTC()
+	setName := now.Format(SetNameLayout)
+	setDirs := []string{"", "certs", "certs/keys", "certs/keys/empty", "orgs", "orgs/" + orgID, "orgs/" + orgID + "/files"}
+	for _, output := range []string{".", "new/backups"} {
+		t.Run(output, func(t *testing.T) {
+			root := t.TempDir()
+			parent := filepath.Join(root, output)
+			set := filepath.Join(parent, setName)
+			seen := map[string]bool{}
+			syncBackupDir = func(dir string) error {
+				if seen[dir] || seen[filepath.Dir(dir)] {
+					t.Errorf("duplicate or out-of-order sync of %s after %v", dir, seen)
+				}
+				if _, err := os.Stat(filepath.Join(set, ManifestName)); err != nil {
+					t.Errorf("sync before manifest: %v", err)
+				}
+				seen[dir] = true
+				return realSync(dir)
+			}
+			if got, err := Backup(t.Context(), e.dir, parent, "v", now); err != nil || got != set {
+				t.Fatalf("backup = %q, %v", got, err)
+			}
+			want := map[string]bool{root: true, parent: true}
+			if parent != root {
+				want[filepath.Dir(parent)] = true
+			}
+			for _, rel := range setDirs {
+				want[filepath.Join(set, rel)] = true
+			}
+			if !reflect.DeepEqual(seen, want) {
+				t.Errorf("synced %v, want %v", seen, want)
+			}
+		})
+	}
+}
+
+func TestBackupSyncFailureRemovesSet(t *testing.T) {
+	e := newBackupEnv(t)
+	orgID := e.attachedOrg("Acme").id
+	realSync := syncBackupDir
+	t.Cleanup(func() { syncBackupDir = realSync })
+	now := time.Now().UTC()
+	name := now.Format(SetNameLayout)
+	failed := errors.New("directory flush failed")
+	for _, rel := range []string{"orgs/" + orgID + "/files", ".", "..", "../..", "../../.."} {
+		t.Run(rel, func(t *testing.T) {
+			parent := filepath.Join(t.TempDir(), "new", "backups")
+			set := filepath.Join(parent, name)
+			target := filepath.Join(set, rel)
+			syncBackupDir = func(dir string) error {
+				if dir == target {
+					return failed
+				}
+				return realSync(dir)
+			}
+			got, err := Backup(t.Context(), e.dir, parent, "v", now)
+			if got != "" || !errors.Is(err, failed) || !strings.Contains(err.Error(), target) {
+				t.Fatalf("sync failure at %s: backup = %q, %v", target, got, err)
+			}
+			if _, err := os.Stat(set); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("partial set %s: %v", set, err)
+			}
+		})
+	}
+}
+
 // Two backups in the same second name the same folder: the second fails and
 // leaves the first one's set alone.
 func TestBackupKeepsAnExistingSet(t *testing.T) {

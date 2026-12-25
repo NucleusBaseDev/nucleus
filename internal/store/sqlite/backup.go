@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,6 +36,9 @@ var afterOrgSnapshot func(orgID string)
 // beforeBackupInstanceStat lets tests interleave a restore with the first
 // observation of instance.db.
 var beforeBackupInstanceStat func()
+
+// Tests inject a directory flush failure after the files have been copied.
+var syncBackupDir = private.SyncDir
 
 // SetNameLayout names a set folder by its UTC creation time.
 const SetNameLayout = "2006-01-02_15-04-05"
@@ -52,7 +56,7 @@ func Backup(ctx context.Context, dataDir, outParent, binaryVersion string, now t
 		return "", err
 	}
 	now = now.UTC()
-	set, err := createSet(src, outParent, now)
+	set, parents, err := createSet(src, outParent, now)
 	if err != nil {
 		return "", err
 	}
@@ -72,7 +76,7 @@ func Backup(ctx context.Context, dataDir, outParent, binaryVersion string, now t
 		return "", fmt.Errorf("backup: certs: %w", err)
 	}
 	man := Manifest{ManifestVersion: 1, Version: binaryVersion, CreatedAt: now.Format(time.RFC3339)}
-	if err := writeManifest(set, man, versions); err != nil {
+	if err := finishSet(set, man, versions, parents); err != nil {
 		return "", err
 	}
 	return set, nil
@@ -98,25 +102,39 @@ func checkBackupSource(src string) error {
 }
 
 // createSet creates the empty folder of the set taken at now, and returns
-// its path. An existing folder is an error, so the caller only ever removes
-// a folder of its own.
-func createSet(src, outParent string, now time.Time) (string, error) {
+// its path and the directories above it that need a sync. An existing set
+// is an error, so the caller only ever removes a folder of its own.
+func createSet(src, outParent string, now time.Time) (string, []string, error) {
 	set, err := filepath.Abs(filepath.Join(outParent, now.Format(SetNameLayout)))
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	// Checked before anything is created: a refused --out leaves the data
 	// folder untouched.
 	if within(src, set) {
-		return "", fmt.Errorf("backup: the set %s would be inside the data folder %s", set, src)
+		return "", nil, fmt.Errorf("backup: the set %s would be inside the data folder %s", set, src)
 	}
+	// Record the first existing ancestor before MkdirAll. Its new child
+	// needs to be durable too, even when several levels are missing.
+	var parents []string
+	for dir := filepath.Dir(set); ; dir = filepath.Dir(dir) {
+		parents = append(parents, dir)
+		_, err := os.Stat(dir)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, os.ErrNotExist) || dir == filepath.Dir(dir) {
+			return "", nil, fmt.Errorf("backup: %w", err)
+		}
+	}
+	slices.Reverse(parents)
 	if err := private.MkdirAll(outParent, 0o700); err != nil {
-		return "", fmt.Errorf("backup: %w", err)
+		return "", nil, fmt.Errorf("backup: %w", err)
 	}
 	if err := private.Mkdir(set, 0o700); err != nil {
-		return "", fmt.Errorf("backup: %w", err)
+		return "", nil, fmt.Errorf("backup: %w", err)
 	}
-	return set, nil
+	return set, parents, nil
 }
 
 // takeSnapshots writes the snapshots of instance.db and of every org, with

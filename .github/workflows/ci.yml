@@ -126,6 +126,39 @@ jobs:
       - name: Go tests of the server and its store
         run: go test -short ./cmd/nucleus ./internal/store/sqlite/...
 
+  recovery-peer:
+    name: recovery peer (${{ matrix.os }})
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' && needs.changes.outputs.scope != 'docs' && needs.changes.outputs.scope != 'devtool' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-26-intel]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Check both recovery peers and backup directory syncs
+        env:
+          NUCLEUS_TEST_PEER_UID: "1"
+        run: |
+          test "$(id -u daemon)" = 1
+          fixture=$(mktemp -d /tmp/nucleus-peer.XXXXXXXX)
+          trap 'rm -rf "$fixture"' EXIT
+          go test -c -o "$fixture/peer.test" ./cmd/nucleus
+          chmod 711 "$fixture"
+          chmod 755 "$fixture/peer.test"
+          set -o pipefail
+          "$fixture/peer.test" -test.v -test.run '^TestRecoveryAcrossUsers$' -test.timeout 1m | tee "$fixture/result"
+          grep -F -- '--- PASS: TestRecoveryAcrossUsers/client ' "$fixture/result"
+          grep -F -- '--- PASS: TestRecoveryAcrossUsers/server ' "$fixture/result"
+          go test -count=1 -v ./internal/store/sqlite -run '^TestBackupSync'
+
   # The dev tool (tools/dev) is what every agent runs on macOS, Linux and
   # Windows, so its tests run on all three.
   dev-tool:
