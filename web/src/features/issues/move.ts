@@ -2,6 +2,7 @@ import type { Priority } from '../../data/client'
 import type { IssueRow, IssuesData, ProjectRow } from '../../data/issues'
 import type { GroupField, ListGroup } from '../../data/issueView'
 import { announce } from '../../ui/announce'
+import type { MenuOrder } from './OrderMenu'
 import { changeStatus } from './status'
 
 /**
@@ -63,4 +64,25 @@ export function placeIssue(issues: IssuesData, orgId: string, issue: IssueRow, c
   if (!after && !before) return false
   issues.reorder(orgId, issue.id, { ...(after ? { after } : {}), ...(before ? { before } : {}) }, afterMove)
   return true
+}
+
+/**
+ * Moves the issue to `index` among `cards` and announces it; `where` says
+ * among which ("in Todo"), `how` the direction when the menu asked for one.
+ * Returns false when it stays where it is.
+ */
+export function reorderIssue(issues: IssuesData, orgId: string, issue: IssueRow, cards: IssueRow[], index: number, where: string, how?: 'up' | 'down'): boolean {
+  if (cards.findIndex((c) => c.id === issue.id) === index) return false
+  if (!placeIssue(issues, orgId, issue, cards, index)) return false
+  announce(`Moved ${issue.key} ${how ? `${how} ` : ''}${where}. Now position ${index + 1}.`)
+  return true
+}
+
+/** Move up and Move down for the issue at `at` of `count`: `step` takes it to its new index. */
+export function menuOrder(manual: boolean, at: number, count: number, step: (index: number, how: 'up' | 'down') => void): MenuOrder {
+  return {
+    manual,
+    up: manual && at > 0 ? () => step(at - 1, 'up') : undefined,
+    down: manual && at < count - 1 ? () => step(at + 1, 'down') : undefined,
+  }
 }

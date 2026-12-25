@@ -7,6 +7,14 @@ export type RowAttribute = 'assignee' | 'labels' | 'priority'
 
 export type OpenRowPicker = { rowId: string; which: RowAttribute }
 
+/** The link of the row with this `data-picker-row`; of another copy of its issue when that row is gone, as when its label was removed. */
+export function rowOpener(rowId: string, issueId: string) {
+  return (
+    document.querySelector<HTMLElement>(`[data-picker-row="${rowId}"] a[data-issue-opener]`) ??
+    document.querySelector<HTMLElement>(`[data-issue-id="${issueId}"] a[data-issue-opener]`)
+  )
+}
+
 /** The picker a key opened on a list row, if any. */
 export function useRowPicker(canEdit: boolean) {
   const { orgId } = useKbContext()

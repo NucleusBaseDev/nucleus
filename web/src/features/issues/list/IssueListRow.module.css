@@ -37,8 +37,28 @@
   text-decoration: none;
 }
 
-a.main:hover {
+a.main[data-movable] {
+  /* A swipe scrolls the page; a row held still opens its menu. */
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+a.main:hover,
+a.main[data-held] {
   background: var(--group-header-start, var(--group-header));
+}
+
+/* The "⋯" button at the end of the line. */
+.menuPlace {
+  flex: none;
+  position: relative;
+}
+
+/* Its place in a row without one, as wide as the button. */
+.noMenu {
+  flex: none;
+  width: 26px;
 }
 
 /* In a list with sub-issues the title takes a line of its own, above the key

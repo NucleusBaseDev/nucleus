@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import type { NestedRow } from '../../../data/issueNesting'
 import type { ProjectRow } from '../../../data/issues'
@@ -6,19 +6,24 @@ import { useIssues } from '../../../data/issuesHooks'
 import type { ViewSearch } from '../../../data/issueView'
 import { useKbContext } from '../../../data/kbContext'
 import { overdue } from '../attributes'
+import { OrderMenu, type MenuOrder } from '../OrderMenu'
 import { NestedItem, SubIssuesToggle } from '../RowNesting'
 import { saveListScroll, setReturnFocus } from '../route'
 import { changeStatus, useCelebrating } from '../status'
 import { RowContent } from './RowContent'
 import { RowPicker } from './RowPicker'
 import { RowStatus } from './RowStatus'
-import type { OpenRowPicker } from './useRowPicker'
+import { rowOpener, type OpenRowPicker } from './useRowPicker'
+import { useTouchHold } from './useTouchHold'
 import rowNote from '../../../ui/rowNote.module.css'
 import button from '../../../ui/button.module.css'
 import styles from './IssueListRow.module.css'
 
-/** An issue's row in the list: its status, a link to the issue, and why its last change failed. */
-export function IssueListRow({ row, nesting, stacked, onToggle, project, canEdit, error, onStatus, picker, closePicker, listView }: {
+/**
+ * An issue's row in the list: its status, a link to the issue, the "⋯" menu
+ * that moves it (button, Shift+F10, long-press), and why its last change failed.
+ */
+export function IssueListRow({ row, nesting, stacked, onToggle, project, canEdit, order, error, onStatus, picker, closePicker, listView }: {
   row: NestedRow
   /** Whether any row of the list is nested: the arrows then have a column. */
   nesting: boolean
@@ -27,6 +32,8 @@ export function IssueListRow({ row, nesting, stacked, onToggle, project, canEdit
   onToggle: () => void
   project: ProjectRow
   canEdit: boolean
+  /** What the row's menu does; the menu is there only for who can edit. */
+  order: MenuOrder
   error?: string
   /** Called just before the status changes to the one chosen. */
   onStatus: (statusId: string) => void
@@ -36,6 +43,8 @@ export function IssueListRow({ row, nesting, stacked, onToggle, project, canEdit
 }) {
   // An issue has a separate picker anchor in each of its label groups.
   const rowId = useId()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const { held, press } = useTouchHold(() => setMenuOpen(true))
   const { orgId } = useKbContext()
   const issues = useIssues()
   const { issue, hidden } = row
@@ -69,6 +78,19 @@ export function IssueListRow({ row, nesting, stacked, onToggle, project, canEdit
           className={styles.main}
           data-focus-ring="none"
           data-issue-opener=""
+          data-movable={canEdit ? '' : undefined}
+          data-held={held ? '' : undefined}
+          // A held link would otherwise start the browser's link drag, which cancels the hold.
+          draggable={canEdit ? false : undefined}
+          onPointerDown={canEdit ? press : undefined}
+          // A held link would open the browser's own menu on touch screens; the row's menu is the one.
+          onContextMenu={canEdit ? (e) => { if ((e.nativeEvent as PointerEvent).pointerType === 'touch') e.preventDefault() } : undefined}
+          onKeyDown={(e) => {
+            if (canEdit && e.key === 'F10' && e.shiftKey) {
+              e.preventDefault()
+              setMenuOpen(true)
+            }
+          }}
           onClick={() => {
             saveListScroll(project.keyPrefix)
             setReturnFocus(issue.id)
@@ -79,6 +101,20 @@ export function IssueListRow({ row, nesting, stacked, onToggle, project, canEdit
       ) : (
         <span className={styles.main} data-issue-opener="">{content}</span>
       )}
+      {canEdit && (confirmed ? (
+        <OrderMenu
+          issueKey={issue.key!}
+          order={order}
+          open={menuOpen}
+          onOpen={setMenuOpen}
+          returnFocus={() => rowOpener(rowId, issue.id)}
+          className={styles.menuPlace}
+          testId="row-menu"
+        />
+      ) : (
+        // Its place stays, so the columns line up.
+        <span className={styles.noMenu} aria-hidden="true" />
+      ))}
     </div>
   )
   return (
