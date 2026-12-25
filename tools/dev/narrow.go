@@ -62,7 +62,7 @@ var narrowPackages = map[string][]string{
 
 // wholeSuiteSpecs belong to no area above: they cover shared code (the
 // editor, the shell, the server), whose changes run the whole suite.
-var wholeSuiteSpecs = []string{"editor", "editor-fixtures", "mermaid", "paste", "pwa", "smoke", "typing-latency"}
+var wholeSuiteSpecs = []string{"editor", "editor-fixtures", "looks", "mermaid", "paste", "pwa", "smoke", "typing-latency"}
 
 // narrowProjects are the Playwright projects of a narrowed run.
 var narrowProjects = []string{"desktop", "phone-touch"}

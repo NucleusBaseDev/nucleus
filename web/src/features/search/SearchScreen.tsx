@@ -146,7 +146,7 @@ export function SearchScreen({ params }: { params: SearchParams }) {
           open={picker === 'ws'}
           onOpenChange={(o) => setPicker(o ? 'ws' : '')}
         >
-          <button type="button" className={button.ghostButton} aria-label={`Workspace: ${wsName}`} data-testid="search-filter-ws">
+          <button type="button" className={button.ghostButton} aria-label={`Workspace: ${wsName}`} data-testid="search-filter-ws" data-on={params.ws?.length ? '' : undefined}>
             {wsName}
           </button>
         </FilterPicker>
@@ -167,6 +167,7 @@ export function SearchScreen({ params }: { params: SearchParams }) {
             className={button.ghostButton}
             aria-label={`Project: ${projectName}`}
             data-testid="search-filter-project"
+            data-on={params.project?.length ? '' : undefined}
           >
             {projectName}
           </button>
@@ -181,6 +182,7 @@ export function SearchScreen({ params }: { params: SearchParams }) {
             className: button.ghostButton,
             'aria-label': `Type: ${kindName}`,
             'data-testid': 'search-filter-kind',
+            'data-on': params.kind ? '' : undefined,
           }}
         >
           <span>{kindName}</span>

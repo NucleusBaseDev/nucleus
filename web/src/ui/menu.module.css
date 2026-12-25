@@ -99,10 +99,17 @@
   margin-left: auto;
 }
 
+/* Over the faint icons of an entry. */
+.menuItem .choiceCheck svg {
+  color: inherit;
+}
+
 /* An entry that is a button of its own, outside a Radix menu. */
 .menuButton {
   background: transparent;
   border: 0;
+  font-family: inherit;
+  text-align: start;
   width: 100%;
 }
 

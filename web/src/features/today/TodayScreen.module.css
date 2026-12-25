@@ -19,7 +19,7 @@
   font-weight: 900;
   letter-spacing: -.045em;
   line-height: 1;
-  opacity: .07;
+  opacity: var(--watermark-opacity);
   pointer-events: none;
   position: fixed;
   right: calc(var(--spacing-frame-margin) + 24px);

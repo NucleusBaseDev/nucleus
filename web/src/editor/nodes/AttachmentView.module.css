@@ -41,10 +41,12 @@
   font-size: var(--type-meta-mono-size);
 }
 
-/* A link's color and underline are the text's own (prose.css). */
-.attachmentLink {
+/* Looks like the button, not like a link of the text: three classes, to win over prose.css. */
+.attachmentCard .attachmentButton.attachmentLink {
   align-items: center;
+  color: var(--ink-2);
   display: inline-flex;
+  text-decoration: none;
 }
 
 /* Download, as a link or, without the file, a disabled button. */

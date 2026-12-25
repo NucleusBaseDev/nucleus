@@ -22,7 +22,7 @@
 
 .more:hover,
 .more[data-state='open'] {
-  background: var(--group-header);
+  background: var(--group-header-start, var(--group-header));
   color: var(--ink-2);
 }
 

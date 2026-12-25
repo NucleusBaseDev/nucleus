@@ -51,7 +51,7 @@
 
 .button:hover,
 .button[data-state='open'] {
-  background: var(--group-header);
+  background: var(--group-header-start, var(--group-header));
 }
 
 .glyph {

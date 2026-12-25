@@ -118,6 +118,12 @@
   padding: var(--space-11) var(--space-16) var(--space-12);
 }
 
+/* Smaller than a page's text. */
+.comment .commentText :global(.nucleus-prose) {
+  font-size: var(--type-size-14-5);
+  line-height: 1.6;
+}
+
 .comment[data-agent] .bubble {
   background: var(--agent-bubble);
   box-shadow: 0 0 0 1px var(--agent-ring);

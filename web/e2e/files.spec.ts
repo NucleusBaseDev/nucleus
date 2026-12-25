@@ -63,6 +63,8 @@ test.describe('files', () => {
     await expect(card.getByTestId('attachment-name')).toHaveText('notes.txt')
     await expect(card.getByTestId('attachment-meta')).toHaveText('14 B · TXT')
     await savedDoc(page, (d) => d.content.some((n) => n.type === 'attachment'))
+    // Looks like the button beside the file, not like a link in the text.
+    await expect(card.getByTestId('attachment-download')).toHaveCSS('text-decoration-line', 'none')
     const download = page.waitForEvent('download')
     await activate(card.getByTestId('attachment-download'))
     expect((await download).suggestedFilename()).toBe('notes.txt')
