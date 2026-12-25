@@ -455,6 +455,12 @@ func planCheck(root string, o planOptions, out io.Writer) (checkPlan, error) {
 	}
 	p := checkPlan{tasks: gateTasks(runtime.GOOS, out), covers: map[string]coverage{}, reused: map[string]gatePass{}}
 	p.code, p.codeErr = readCode(root)
+	sel := selectGates(root, o)
+	if sel.checkLock {
+		// npm install can update the dependency stamp even when npm ci
+		// would reject the lock. Check before touching node_modules.
+		p.tasks["lint"] = slices.Insert(p.tasks["lint"], 0, command("web", "npm", "ci", "--dry-run").in("web"))
+	}
 	if o.all || o.only != "" {
 		p.gates = gates
 		for _, g := range gates {
@@ -469,10 +475,6 @@ func planCheck(root string, o planOptions, out io.Writer) (checkPlan, error) {
 		return p, nil
 	}
 
-	sel := gateSelection{gates: gateNames, behind: true, reason: "origin/main could not be fetched, so the branch may be behind it"}
-	if !o.unfetched {
-		sel = selectGates(root)
-	}
 	r := &reuser{root: root, code: p.code, own: sel.own, behind: sel.behind, green: sync.OnceValue(func() bool {
 		ok, _ := baseCI(root, "origin/main")
 		return ok

@@ -51,6 +51,12 @@ role by name.
 `scripts/dev.sh whoami --agent <claude|codex>` gives your **attribution**
 (`Claude:<machine>`) and **claimant** (`Claude Code on <machine>, <branch>`).
 
+Before editing in the batch checkout, run
+`git status --short --untracked-files=all`. Record each pre-existing edit,
+including staged and untracked files and both sides of a rename. Leave them
+alone. If the batch needs the same file, use a separate worktree or resolve
+ownership with the owner before editing.
+
 ## 1. Select
 
 - The owner named keys or a filter: work only those.
@@ -264,7 +270,14 @@ Always:
    The attribution line (`Claude:<machine>`) replaces `Co-Authored-By`.
    Never write it with `@`. Without both the keys and the attribution line,
    ship stops with nothing changed.
-2. Ship commits everything, rebases on `origin/main`, runs the gates (it
+   Repeat `--exclude <path>` for each unrelated file from step 0 that still
+   has edits. Give exact repository-relative paths, including both sides of
+   a rename. Ship lists the files before committing. It restores the excluded
+   files and their staging before pushing, also on a failed check or rebase.
+   If upstream changed an excluded path, ship stops with the edits in place.
+   If restoration stops, keep the reported recovery directory and resolve
+   the overlap before retrying.
+2. Ship commits the batch, rebases on `origin/main`, runs the gates (it
    reuses those that passed `dev check`, and says so, unless the rebase
    brought in more than docs or the dev tool), pushes (or opens the pull request), waits for
    CI, and reruns a stuck job once. It prints one line when it is done
@@ -274,9 +287,9 @@ Always:
    | Exit | Meaning | Do |
    | --- | --- | --- |
    | 0 | Shipped, CI green | Close (step 8) |
-   | 1 | A gate failed after the rebase; the commit is kept, nothing pushed | Fix, `git add -A && git commit --amend --no-edit` (one commit per batch), then `dev ship --wait` |
+   | 1 | A gate failed after the rebase; the commit is kept, nothing pushed | Fix, use `git add -N` for new batch files and `git commit --amend --no-edit --only -- <batch paths>`, then repeat the ship command with the same exclusions |
    | 3 | Stopped, nothing changed: rebase conflict, dirty tree or bad message | Ask the owner for a conflict; fix the message |
-   | 4 | CI failed on the pushed commit | Read the failures it lists with `scripts/dev.sh ci log --failure N` and, for an e2e test, `ci trace --failure N` (the failing step's log), and `ci history <spec:line>` to see whether `main` fails it too; never raw `gh`. Fix in a follow-up commit, as part of this batch (`nucleus-triage` if the cause isn't clear), and `dev ship -m` again |
+   | 4 | CI failed on the pushed commit | Read the failures it lists with `scripts/dev.sh ci log --failure N` and, for an e2e test, `ci trace --failure N` (the failing step's log), and `ci history <spec:line>` to see whether `main` fails it too; never raw `gh`. Fix in a follow-up commit, as part of this batch (`nucleus-triage` if the cause isn't clear), and `dev ship -m` again with the same exclusions |
    | 5 | A CI job still stuck after the rerun | Tell the owner |
    | 1, "pushed, but CI could not be waited for" | Already pushed (a timeout, no run found, API errors) | `scripts/dev.sh ci --wait`; never ship again |
 
@@ -286,7 +299,8 @@ Always:
    merge. With approval, `scripts/dev.sh merge <n>`: it refuses unless CI is
    green and the pull request contains the current `origin/main`. When it
    refuses because the pull request is behind `main` (exit 3), reship on its
-   branch (`dev ship --pr`: rebase, check, new CI) and merge after that CI
+   branch with `dev ship --pr`. If excluded edits remain, repeat the original
+   `dev ship --pr -m` with every exclusion. Merge after the new CI
    is green; never merge it another way. It rebase-merges as the repo's
    GitHub account, and lists the open pull requests that touch the same
    files (`rebase next:`). Merge pull requests one at a time. CI on `main` then reuses
