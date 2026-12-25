@@ -69,32 +69,31 @@ func TestBulkPreparationReusesParseAndResolvesEachItemInOrder(t *testing.T) {
 	}
 }
 
-func TestBulkAbovePreparationThresholdUsesExistingPath(t *testing.T) {
+// An oversized batch is refused before it is parsed or waits for capacity.
+func TestBulkAbovePreparationThresholdIsRefused(t *testing.T) {
 	e := newRealEnv(t)
-	_, release1, err := doc.PrepareMarkdown(context.Background(), "slot 1")
-	if err != nil {
-		t.Fatal(err)
+	for _, md := range []string{"slot 1", "slot 2"} {
+		_, release, err := doc.PrepareMarkdown(context.Background(), md)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer release()
 	}
-	defer release1()
-	_, release2, err := doc.PrepareMarkdown(context.Background(), "slot 2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release2()
-	// Raw HTML is dropped, so these individually valid inputs do not exceed the stored-content limit.
-	md := "<script>\n" + strings.Repeat("x", 3<<20) + "\n</script>\n"
+	var calls atomic.Int64
+	restore := doc.SetSummaryParseHookForTest(func() { calls.Add(1) })
+	defer restore()
+	md := "<details><summary>text</summary>\n<script>\n" + strings.Repeat("x", 3<<20) + "\n</script>\n</details>\n"
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	e.ctx = ctx
-	raw, err := e.run(issues.CmdCreateIssues, map[string]any{"orgId": e.org, "projectId": e.project, "issues": []any{
+	_, err := e.run(issues.CmdCreateIssues, map[string]any{"orgId": e.org, "projectId": e.project, "issues": []any{
 		map[string]any{"title": "One", "markdown": md}, map[string]any{"title": "Two", "markdown": md}, map[string]any{"title": "Three", "markdown": md},
 	}}, "")
-	if err != nil {
-		t.Fatalf("oversized aggregate changed behavior: %v", err)
+	if got := pipeline.AsError(err); got == nil || got.Code != pipeline.CodeTooLarge || got.Details["reason"] != "batch_markdown" {
+		t.Fatalf("oversized batch = %v", err)
 	}
-	var got issues.IssuesCreated
-	if err := json.Unmarshal(raw, &got); err != nil || len(got.Issues) != 3 {
-		t.Fatalf("bulk result: %+v %v", got, err)
+	if calls.Load() != 0 {
+		t.Fatalf("refused batch parsed summaries %d times", calls.Load())
 	}
 }
 

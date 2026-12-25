@@ -57,15 +57,19 @@ func (a *api) getActivity(w nethttp.ResponseWriter, r *nethttp.Request, s reques
 	q := r.URL.Query()
 	f := history.ActivityFilter{ActorID: q.Get("actorId"), Client: q.Get("client"), Action: q.Get("action"),
 		ItemKind: q.Get("itemKind"), ProjectID: q.Get("projectId"), FolderID: q.Get("folderId")}
-	for name, dst := range map[string]*time.Time{"since": &f.Since, "until": &f.Until} {
-		if v := q.Get(name); v != "" {
+	// A slice, so that two malformed dates are always reported in this order.
+	for _, d := range []struct {
+		name string
+		dst  *time.Time
+	}{{"since", &f.Since}, {"until", &f.Until}} {
+		if v := q.Get(d.name); v != "" {
 			t, err := time.Parse(time.RFC3339, v)
 			if err != nil {
-				WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "%s must be an RFC 3339 time", name).
-					WithDetails(map[string]any{"reason": name}))
+				WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "%s must be an RFC 3339 time", d.name).
+					WithDetails(map[string]any{"reason": d.name}))
 				return
 			}
-			*dst = t.UTC()
+			*d.dst = t.UTC()
 		}
 	}
 	l, ok, err := a.history.Activity(r.Context(), s.info.Actor(), r.PathValue("orgId"), r.PathValue("wsId"), f, cursor, limit)

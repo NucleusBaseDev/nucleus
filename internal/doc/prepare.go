@@ -14,7 +14,7 @@ var preparationSlots = make(chan struct{}, 2)
 var acquirePreparationHook func()
 
 // MaxBulkPreparedBytes bounds total source retained by one prepared batch.
-// Larger batches use the established transaction path.
+// Bulk issue creation refuses more, so no batch is parsed under the write lock.
 const MaxBulkPreparedBytes = 8 << 20
 
 // MaxPreparedOldBytes is the existing stored document size limit. Oversized

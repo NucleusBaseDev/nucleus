@@ -2,8 +2,10 @@ package issues_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
+	"github.com/NucleusBaseDev/nucleus/internal/doc"
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
@@ -86,5 +88,35 @@ func TestNamedStatusAndType(t *testing.T) {
 		if pe := pipeline.AsError(err); pe == nil || pe.Code != pipeline.CodeValidation || pe.Details["reason"] != c.reason {
 			t.Errorf("%s = %v", what, err)
 		}
+	}
+}
+
+// The descriptions of a batch are capped together: the limit itself is taken,
+// one byte more refuses the whole batch.
+func TestCreateIssuesMarkdownLimit(t *testing.T) {
+	e := newEnv(t)
+	project := e.project("Build", "BLD").ID
+	// Eight descriptions, each well within the limits of one issue.
+	const n = 8
+	items := make([]map[string]any, n)
+	for i := range items {
+		items[i] = map[string]any{"title": "Big", "markdown": strings.Repeat("a", doc.MaxBulkPreparedBytes/n)}
+	}
+	batch := map[string]any{"orgId": e.org, "projectId": project, "issues": items}
+
+	items[n-1]["markdown"] = items[n-1]["markdown"].(string) + "a"
+	_, err := e.dispatch(issues.CmdCreateIssues, batch)
+	pe := reason(t, err, pipeline.CodeTooLarge, "batch_markdown")
+	if pe.Details["limit"] != doc.MaxBulkPreparedBytes {
+		t.Errorf("limit = %v", pe.Details["limit"])
+	}
+	if got := e.list(project); len(got.Issues) != 0 {
+		t.Fatalf("a refused batch made %d issues", len(got.Issues))
+	}
+
+	items[n-1]["markdown"] = items[0]["markdown"]
+	e.must(issues.CmdCreateIssues, batch)
+	if got := e.list(project); len(got.Issues) != n {
+		t.Fatalf("a batch at the limit made %d issues", len(got.Issues))
 	}
 }

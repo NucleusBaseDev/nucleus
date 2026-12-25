@@ -2,6 +2,7 @@ package issues
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
@@ -38,19 +39,11 @@ func (c *CreateIssues) NeedsPreparation() bool {
 	if len(c.Issues) == 0 || len(c.Issues) > MaxBatch {
 		return false
 	}
-	total := 0
-	hasMarkdown := false
-	for _, item := range c.Issues {
-		if item.Markdown == nil {
-			continue
-		}
-		hasMarkdown = true
-		if len(*item.Markdown) > doc.MaxBulkPreparedBytes-total {
-			return false
-		}
-		total += len(*item.Markdown)
+	// The handler refuses a batch over the byte limit, unparsed.
+	if markdownBytes(c.Issues) > doc.MaxBulkPreparedBytes {
+		return false
 	}
-	return hasMarkdown
+	return slices.ContainsFunc(c.Issues, func(i NewIssue) bool { return i.Markdown != nil })
 }
 
 func (c *CreateIssues) Prepare(ctx context.Context) (context.Context, func(), error) {
