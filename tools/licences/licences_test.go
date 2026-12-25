@@ -13,9 +13,10 @@ import (
 	"testing"
 )
 
-const (
-	gpl = "GNU General Public License\nVersion 3, 29 June 2007\n"
-)
+const gpl = "GNU General Public License\nVersion 3, 29 June 2007\n"
+
+// fillers are what stands in the gaps of the known texts.
+var fillers = strings.NewReplacer("<<1>>", "", "<<3>>", "THE AUTHOR", "<<4>>", "", "<<8>>", "THE OWNER", "<<10>>", "name of A")
 
 // full is the text of a known licence, for one holder.
 func full(t *testing.T, name, holder string) string {
@@ -24,11 +25,7 @@ func full(t *testing.T, name, holder string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := string(raw)
-	for _, gap := range []string{"<<1>>", "<<3>>", "<<4>>", "<<8>>", "<<10>>"} {
-		text = strings.ReplaceAll(text, gap, map[string]string{"<<3>>": "THE AUTHOR", "<<8>>": "THE OWNER", "<<10>>": "name of A"}[gap])
-	}
-	return "Copyright (c) 2001 " + holder + "\n\n" + text
+	return "Copyright (c) 2001 " + holder + "\n\n" + fillers.Replace(string(raw))
 }
 
 // repo is a small repository with one Go module for every platform, one for
@@ -113,7 +110,8 @@ var testPolicy = policy{allowed: nucleusPolicy.allowed, only: nucleusPolicy.only
 
 func TestUpdateAndCheck(t *testing.T) {
 	r := newRepo(t).npm(t, map[string]npmPackage{
-		"@scope/left": {version: "1.0.0", licence: "ISC", text: full(t, "ISC", "Left")},
+		// Code in a licence folder is no licence.
+		"@scope/left": {version: "1.0.0", licence: "ISC", text: full(t, "ISC", "Left"), more: map[string]string{"licenses/spdx/parse.js": "export {}"}},
 		"tool":        {version: "9.0.0", licence: "GPL-3.0", dev: true},
 	})
 	root := r.write(t)
@@ -178,6 +176,8 @@ func TestProblems(t *testing.T) {
 		"other NC licence":   {npmPackage{licence: "MIT", text: mit + "\nThe docs are under CC BY-NC-SA 4.0."}, "LICENSE holds or names CC-BY with NC, ND or SA"},
 		"deeper down":        {npmPackage{licence: "MIT", text: mit, more: map[string]string{"dist/vendor/LICENSE.txt": gpl}}, "dist/vendor/LICENSE.txt holds or names GPL"},
 		"licence folder":     {npmPackage{licence: "MIT", text: mit, more: map[string]string{"LICENSES/other.txt": gpl}}, "LICENSES/other.txt holds or names GPL"},
+		"nested licences":    {npmPackage{licence: "MIT", text: mit, more: map[string]string{"LICENSES/vendor/other.txt": gpl}}, "LICENSES/vendor/other.txt holds or names GPL"},
+		"nested, unknown":    {npmPackage{licence: "MIT", text: mit, more: map[string]string{"LICENSES/vendor/other.txt": "Do as you like."}}, "LICENSES/vendor/other.txt holds unrecognised text"},
 		"name at the end":    {npmPackage{licence: "MIT", text: mit, more: map[string]string{"GPL-LICENSE": gpl}}, "GPL-LICENSE holds or names GPL"},
 		"only its name":      {npmPackage{licence: "MIT", text: mit, more: map[string]string{"lgpl.txt": "Lesser General Public License"}}, "lgpl.txt holds or names LGPL"},
 		"advertising clause": {npmPackage{licence: "BSD-4-Clause", text: advertising(t)}, "LICENSE holds unrecognised text"},
@@ -206,19 +206,26 @@ func advertising(t *testing.T) string {
 }
 
 func TestGoModuleProblems(t *testing.T) {
-	for name, tc := range map[string]struct{ file, text, want string }{
-		"no file":       {"win/LICENSE", "", "Go module example.com/win v1.2.0: it has no licence file"},
-		"only a notice": {"win/NOTICE", "Win\nCopyright 2020 Win Inc.", "Go module example.com/win v1.2.0: none of its files (NOTICE) holds a licence"},
-		"not allowed":   {"dep/used/LICENSE", gpl, "Go module example.com/dep v1.0.0: used/LICENSE holds or names GPL"},
+	for name, tc := range map[string]struct {
+		change func(repo)
+		want   string
+	}{
+		"no file": {
+			func(r repo) { delete(r, "win/LICENSE") },
+			"Go module example.com/win v1.2.0: it has no licence file",
+		},
+		"only a notice": {
+			func(r repo) { delete(r, "win/LICENSE"); r["win/NOTICE"] = "Win\nCopyright 2020 Win Inc." },
+			"Go module example.com/win v1.2.0: none of its files (NOTICE) holds a licence",
+		},
+		"not allowed": {
+			func(r repo) { r["dep/used/LICENSE"] = gpl },
+			"Go module example.com/dep v1.0.0: used/LICENSE holds or names GPL",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRepo(t).npm(t, nil)
-			if r[tc.file] = tc.text; tc.text == "" {
-				delete(r, tc.file)
-			}
-			if name == "only a notice" {
-				delete(r, "win/LICENSE")
-			}
+			tc.change(r)
 			if err := check(r.write(t), testPolicy); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("check = %v, want %q", err, tc.want)
 			}

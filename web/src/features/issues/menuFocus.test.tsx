@@ -19,6 +19,8 @@ const settle = () => act(() => new Promise((done) => setTimeout(done, 0)))
 /** Synchronous, so no timer runs between one press and the next. */
 const press = (el: Element, key: string) => act(() => void fireEvent.keyDown(el, { key }))
 
+const Bar = () => <FilterBar view={DEFAULT_VIEW} project={project} mode="board" allFolded={false} onView={() => {}} onMode={() => {}} />
+
 function Card() {
   const [open, setOpen] = useState(false)
   return (
@@ -56,7 +58,7 @@ it('keeps a card menu open that is opened again right after it closed', async ()
 it('keeps a card menu open that is opened right after the sort menu closed', async () => {
   render(
     <>
-      <FilterBar view={DEFAULT_VIEW} project={project} mode="board" allFolded={false} onView={() => {}} onMode={() => {}} />
+      <Bar />
       <Card />
     </>,
   )
@@ -71,7 +73,7 @@ it('keeps a card menu open that is opened right after the sort menu closed', asy
 it('returns focus to the card when the sort menu and then its own menu just closed', async () => {
   render(
     <>
-      <FilterBar view={DEFAULT_VIEW} project={project} mode="board" allFolded={false} onView={() => {}} onMode={() => {}} />
+      <Bar />
       <Card />
     </>,
   )
@@ -84,7 +86,7 @@ it('returns focus to the card when the sort menu and then its own menu just clos
 })
 
 it('returns focus to the filter button when its menu closes from a submenu', async () => {
-  render(<FilterBar view={DEFAULT_VIEW} project={project} mode="board" allFolded={false} onView={() => {}} onMode={() => {}} />)
+  render(<Bar />)
   press(screen.getByTestId('filter-button'), 'Enter')
   const item = screen.getByRole('menuitem', { name: /Priority/ })
   act(() => item.focus())
@@ -99,7 +101,7 @@ it('returns focus to the filter button when its menu closes from a submenu', asy
 })
 
 it('returns focus to the sort button when its menu closes', async () => {
-  render(<FilterBar view={DEFAULT_VIEW} project={project} mode="board" allFolded={false} onView={() => {}} onMode={() => {}} />)
+  render(<Bar />)
   press(screen.getByTestId('sort-button'), 'Enter')
   press(screen.getByTestId('sort-menu'), 'Escape')
   await settle()

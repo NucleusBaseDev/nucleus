@@ -92,10 +92,11 @@ func known(licence, file string) template {
 	if err != nil {
 		panic(err) // embedded: a wrong name fails every test
 	}
+	counts := gaps(string(raw))
 	var b strings.Builder
 	for i, part := range regexp.MustCompile(`<<\d+>>`).Split(string(raw), -1) {
 		if i > 0 {
-			b.WriteString(`(?: \S+){0,` + strconv.Itoa(gaps(string(raw))[i-1]) + `}?`)
+			b.WriteString(`(?: \S+){0,` + strconv.Itoa(counts[i-1]) + `}?`)
 		}
 		if w := words(part); w != "" {
 			b.WriteString(regexp.QuoteMeta(" " + w))
@@ -116,13 +117,16 @@ func gaps(raw string) []int {
 	return out
 }
 
-var notWords = regexp.MustCompile(`[^\p{L}\p{N}]+`)
+var (
+	notWords = regexp.MustCompile(`[^\p{L}\p{N}]+`)
+	https    = regexp.MustCompile(`\bhttps\b`)
+)
 
 // words is text without what differs between copies of the same licence: case,
 // line breaks, quotes, list marks and http or https.
 func words(text string) string {
 	w := strings.TrimSpace(notWords.ReplaceAllString(strings.ToLower(text), " "))
-	return regexp.MustCompile(`\bhttps\b`).ReplaceAllString(w, "http")
+	return https.ReplaceAllString(w, "http")
 }
 
 // recognise names every licence in text, sorted: the ones whose text it holds,
