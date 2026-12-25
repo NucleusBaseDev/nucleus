@@ -173,6 +173,7 @@ func gateTasks(goos string, out io.Writer) map[string][]task {
 			{label: "gofmt -l cmd internal tools", run: gofmtClean, area: "go"},
 			{label: "dev sync-skills --check", run: func(root string, w io.Writer) error { return syncSkills(root, true, w) }, area: "docs"},
 			{label: "dev api-types --check", run: func(root string, w io.Writer) error { return apiTypes(root, true, w) }, area: "go"},
+			{label: "dev licences --check", run: func(root string, w io.Writer) error { return licenceNotices(root, true, w) }, area: "web"},
 			{label: "dev private-details", run: privateDetails, area: "docs"},
 			command("web", "npx", "oxlint", "--deny-warnings", "--format=unix").problems("oxlint").in("web"),
 			command("web", "npx", "stylelint", "--formatter=unix", "src/**/*.css").problems("stylelint").in("web"),

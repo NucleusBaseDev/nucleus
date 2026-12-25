@@ -2,8 +2,12 @@
 
 Nucleus is licensed under the [Apache License 2.0](LICENSE). The material
 below was copied into this repository from other projects and keeps its own
-licence. Packages that the build downloads (Go modules and npm packages) are
-listed in `go.mod` and `web/package.json`.
+licence.
+
+The Go modules and npm packages that the build puts in the binary aren't
+copied here. Their licences and notices are in
+`web/public/third-party-licences.txt`, which is generated and is part of every
+binary: `nucleus licences` prints it (README, "Dependency licences").
 
 ## BMad Method
 

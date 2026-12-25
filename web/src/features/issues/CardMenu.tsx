@@ -1,6 +1,7 @@
 import { DropdownMenu } from 'radix-ui'
-import { useId } from 'react'
+import { useId, useRef } from 'react'
 import type { GroupField, ListGroup } from '../../data/issueView'
+import { focusMovedOn } from '../../ui/focus'
 import { CheckIcon, MoreIcon } from '../../ui/icons'
 import { GroupMark } from './GroupMark'
 
@@ -10,7 +11,7 @@ export type CardOrder = { manual: boolean; up?: () => void; down?: () => void }
 /**
  * A board card's "⋯" menu (EXPERIENCE Board card): Move up and Move down
  * within the column, and Move to… for the grouped attribute. Closing it
- * returns focus to the card.
+ * returns focus to the card, unless focus has moved on.
  */
 export function CardMenu({ issueId, issueKey, column, groups, field, order, open, onOpen, onMove }: {
   issueId: string
@@ -23,9 +24,10 @@ export function CardMenu({ issueId, issueKey, column, groups, field, order, open
   onOpen: (open: boolean) => void
   onMove: (to: string) => void
 }) {
+  const trigger = useRef<HTMLButtonElement>(null)
   return (
     <DropdownMenu.Root open={open} onOpenChange={onOpen} modal={false}>
-      <DropdownMenu.Trigger className="board-card-more" aria-label={`Actions for ${issueKey}`} aria-keyshortcuts="Shift+F10" data-testid="card-menu-button">
+      <DropdownMenu.Trigger ref={trigger} className="board-card-more" aria-label={`Actions for ${issueKey}`} aria-keyshortcuts="Shift+F10" data-testid="card-menu-button">
         <MoreIcon size={15} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
@@ -38,6 +40,7 @@ export function CardMenu({ issueId, issueKey, column, groups, field, order, open
           data-testid="card-menu"
           onCloseAutoFocus={(e) => {
             e.preventDefault()
+            if (focusMovedOn(e, trigger.current)) return
             // Grouped by label, the issue has a card in several columns: stay in this one while it is here.
             const card = `[data-issue-id="${issueId}"] .board-card-main`
             const here = document.querySelector<HTMLElement>(`[data-testid="board-column"][data-drop="${CSS.escape(column.value)}"] ${card}`)

@@ -23,6 +23,7 @@ import {
   type ListView,
   type SortField,
 } from '../../data/issueView'
+import { keepMovedFocus } from '../../ui/focus'
 import { CheckIcon, ChevronDownIcon, ChevronRightIcon, CollapseAllIcon, ExpandAllIcon, FilterIcon, MenuIcon, TrackIcon } from '../../ui/icons'
 import { PriorityIcon } from '../../ui/PriorityIcon'
 import { StatusIcon } from '../../ui/StatusIcon'
@@ -90,7 +91,7 @@ export function FilterBar({ view, project, mode, onView, onMode, allFolded, onTo
           {count > 0 && <span className="filter-count" aria-hidden="true">{count}</span>}
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content className="menu filter-menu" align="start" sideOffset={4} data-testid="filter-menu">
+          <DropdownMenu.Content className="menu filter-menu" align="start" sideOffset={4} data-testid="filter-menu" onCloseAutoFocus={keepMovedFocus}>
             {FILTER_KEYS.map((key) => {
               const options = filterOptions(key, project)
               const on = view[key].length
@@ -204,7 +205,7 @@ function ChoiceMenu({ label, testId, value, options, onChoose, shown, spoken, ex
         <ChevronDownIcon size={12} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className="menu filter-menu" align="start" sideOffset={4} data-testid={`${testId}-menu`}>
+        <DropdownMenu.Content className="menu filter-menu" align="start" sideOffset={4} data-testid={`${testId}-menu`} onCloseAutoFocus={keepMovedFocus}>
           <DropdownMenu.Label className="menu-label">{label}</DropdownMenu.Label>
           <DropdownMenu.RadioGroup value={value} onValueChange={(v) => v !== value && onChoose(v)}>
             {options.map((o) => (

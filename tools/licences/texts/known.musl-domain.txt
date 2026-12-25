@@ -1,0 +1,2 @@
+The code also comes with a fallback permissive license for use
+in jurisdictions that may not recognize the public domain.

@@ -2,6 +2,7 @@ package http
 
 import (
 	"embed"
+	"errors"
 	"io/fs"
 	nethttp "net/http"
 	"path"
@@ -15,6 +16,21 @@ import (
 //
 //go:embed all:dist
 var dist embed.FS
+
+// licencesFile holds the licence notices of everything in the binary
+// (dev licences). Anyone may read it at /third-party-licences.txt.
+const licencesFile = "third-party-licences.txt"
+
+// Licences is the text of the licence notices, from the embedded web build.
+func Licences() ([]byte, error) { return readLicences(dist, "dist/"+licencesFile) }
+
+func readLicences(files fs.FS, name string) ([]byte, error) {
+	text, err := fs.ReadFile(files, name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, errors.New("the licence notices are not in this binary: it was built without the web app (run make build)")
+	}
+	return text, err
+}
 
 // spa serves files from the web build and falls back to index.html for
 // extensionless paths outside assets/, so client routes such as

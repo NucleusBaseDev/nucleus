@@ -2,12 +2,15 @@
 import { posix } from 'node:path'
 import { parseSync } from 'vite'
 import { expect, it } from 'vitest'
+import { dependencies } from '../package.json'
 
 // The folder boundaries of the web app:
 //
 // - ui, data, editor and any other shared folder import no feature.
 // - A feature imports from another feature only what its index.ts exports.
 // - No file in data imports itself through others (a cycle).
+// - The app imports a package only when package.json has it in dependencies: the
+//   licence notices of the binary leave devDependencies out.
 //
 // Every way to name a module counts: import, import type, import('…') in code
 // and in types, export … from, and @import and composes … from in a style
@@ -232,4 +235,32 @@ it('accepts a known violation, and fails once it is gone', () => {
   const known = { 'ui/X.tsx -> ../features/kb/A': 'moves with FEN-0' }
   expect(check('ui/X.tsx', "import { A } from '../features/kb/A'", known)).toEqual([])
   expect(check('ui/X.tsx', "import { A } from './A'", known)).toEqual(['KNOWN lists "ui/X.tsx -> ../features/kb/A", which is gone: remove the entry'])
+})
+
+const packageOf = (name: string) => name.split('/', name.startsWith('@') ? 2 : 1).join('/')
+
+/** Every package the app imports that isn't one of `allowed`. Tests and stories aren't in the app. */
+function undeclared(files: Files, allowed: string[]): string[] {
+  return Object.entries(files)
+    .filter(([file]) => !TEST.test(file) && !/\.stories\.tsx?$/.test(file))
+    .flatMap(([file, code]) => (file.endsWith('.css') ? styleImports(code) : scriptImports(file, code)).map((i) => ({ file, ...i })))
+    .filter(({ name }) => name && !/^[./]/.test(name) && !allowed.includes(packageOf(name)))
+    .map(({ file, line, name }) => `${file}:${line} imports ${name}: add ${packageOf(name!)} to dependencies in package.json, then run dev licences`)
+}
+
+it('imports only packages from dependencies, whose licences ship with the app', () => {
+  expect(undeclared(sources, Object.keys(dependencies))).toEqual([])
+})
+
+it('names a package that is not in dependencies', () => {
+  const files = {
+    'ui/A.tsx': "import React from 'react'\nimport { x } from '@scope/tool/sub'\nimport './a.css'",
+    'ui/a.css': "@import 'tool/a.css';",
+    'ui/A.test.tsx': "import 'tool'",
+    'ui/A.stories.tsx': "import 'tool'",
+  }
+  expect(undeclared(files, ['react'])).toEqual([
+    'ui/A.tsx:2 imports @scope/tool/sub: add @scope/tool to dependencies in package.json, then run dev licences',
+    'ui/a.css:1 imports tool/a.css: add tool to dependencies in package.json, then run dev licences',
+  ])
 })
