@@ -1,5 +1,6 @@
 import { Dialog, DropdownMenu } from 'radix-ui'
 import { useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { focusMovedOn } from './focus'
 import { announce } from './announce'
 import { IS_MAC } from './commands/catalog'
 import { useCommands } from './commands/registry'
@@ -169,18 +170,20 @@ export function AccountSheet({ children, account, footer, openPalette, entry = '
             heading.current?.focus()
           }}
           onCloseAutoFocus={(event) => {
+            const moved = focusMovedOn(event, trigger.current)
+            if (moved) event.preventDefault()
             // Close the sheet first so the palette can restore focus to the avatar.
             if (launchPalette.current && openPalette) {
               launchPalette.current = false
               event.preventDefault()
-              trigger.current?.focus()
+              if (!moved) trigger.current?.focus()
               openPalette()
               return
             }
             if (!openOn || openOn === entry) return
             setOpenOn(null)
             event.preventDefault()
-            if (document.activeElement === document.body) document.getElementById('content')?.focus()
+            if (!moved && document.activeElement === document.body) document.getElementById('content')?.focus()
           }}>
           <span className={styles.sheetGrab} aria-hidden="true" />
           <div className={`${dialog.sheetHead} ${styles.accountHead}`}>

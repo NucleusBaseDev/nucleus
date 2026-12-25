@@ -41,4 +41,5 @@ export const EMPTY_DOC: Doc = { schemaVersion: 1, content: [] }
 /** What the screens announce about issues. */
 export type IssuesEvent =
   | { kind: 'created'; orgId: string; id: string; key: string; title: string }
+  | { kind: 'saved'; orgId: string; id: string; field: IssueField }
   | { kind: 'rejected'; orgId: string; id: string; title: string; message: string; create: boolean; field?: IssueField; attribute?: string }

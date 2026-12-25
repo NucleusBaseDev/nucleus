@@ -17,7 +17,7 @@ import styles from './IssueGroups.module.css'
  * (no head when nothing is grouped), and sub-issues nested under a parent in
  * the same group.
  */
-export function IssueGroups({ project, groups, field, canEdit, countOf, folds, nests, rowPicker, errors, clearError, listView }: {
+export function IssueGroups({ project, groups, field, canEdit, countOf, folds, nests, rowPicker, errors, listView }: {
   project: ProjectRow
   groups: ListGroup[]
   field: GroupField
@@ -27,7 +27,6 @@ export function IssueGroups({ project, groups, field, canEdit, countOf, folds, n
   nests: ReturnType<typeof useNestFolds>
   rowPicker: ReturnType<typeof useRowPicker>
   errors: Record<string, string>
-  clearError: (issueId: string) => void
   listView: ViewSearch
 }) {
   const { orgId } = useKbContext()
@@ -62,11 +61,8 @@ export function IssueGroups({ project, groups, field, canEdit, countOf, folds, n
                   project={project}
                   canEdit={canEdit}
                   error={errors[r.issue.id]}
-                  onStatus={(statusId) => {
-                    clearError(r.issue.id)
-                    openGroupOf(statusId, r.issue)
-                  }}
-                  picker={picker?.id === r.issue.id ? picker.which : null}
+                  onStatus={(statusId) => openGroupOf(statusId, r.issue)}
+                  picker={picker}
                   closePicker={closePicker}
                   listView={listView}
                 />

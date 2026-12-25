@@ -56,9 +56,9 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
   const { errors, showError, clearError } = useRowErrors(orgId, model.homeId)
   const { startRename, commitRename } = useRowRename({ orgId, canEdit, focusRow, showError, clearError })
   const { ignoreClicks, clicksIgnored } = useIgnoredClicks()
-  const { menuFor, setMenuFor, onChoose, onClosed } = useRowMenu({ ignoreClicks, focusRow })
+  const { menuFor, setMenuFor, onChoose, onClosed } = useRowMenu({ ignoreClicks })
   const dialogs = useTreeDialogs()
-  const itemsOf = useRowItems({ orgId, actions, dialogs, startRename, focusRow, clearError })
+  const itemsOf = useRowItems({ orgId, actions, dialogs, startRename, clearError })
   const open = (r: TreeNode) => {
     if (r.kind === 'page') void navigate({ to: '/o/$orgId/page/$pageId', params: { orgId, pageId: r.id } })
     else toggle(orgId, r.id)
@@ -119,7 +119,7 @@ export function KbTree({ model, activePageId }: { model: TreeModel; activePageId
                     open={menuFor === r.id}
                     onOpenChange={(o) => setMenuFor(o ? r.id : null)}
                     onChoose={onChoose}
-                    onClosed={() => onClosed(r.id)}
+                    onClosed={onClosed}
                     items={itemsOf(r)}
                   />
                 )}

@@ -1,5 +1,6 @@
 import { DropdownMenu } from 'radix-ui'
 import type { ComponentPropsWithoutRef, ReactNode } from 'react'
+import { keepMovedFocus } from './focus'
 import { CheckIcon } from './icons'
 import menu from './menu.module.css'
 
@@ -48,7 +49,10 @@ export function PickerMenu({
     <DropdownMenu.Root open={open} onOpenChange={onOpenChange}>
       <DropdownMenu.Trigger {...triggerProps}>{children}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className={menu.popup} align={align} sideOffset={4} data-testid={testId} onCloseAutoFocus={onCloseAutoFocus}>
+        <DropdownMenu.Content className={menu.popup} align={align} sideOffset={4} data-testid={testId} onCloseAutoFocus={(e) => {
+          keepMovedFocus(e)
+          onCloseAutoFocus?.(e)
+        }}>
           <DropdownMenu.Label className={menu.menuLabel}>{label}</DropdownMenu.Label>
           <DropdownMenu.RadioGroup
             value={current}

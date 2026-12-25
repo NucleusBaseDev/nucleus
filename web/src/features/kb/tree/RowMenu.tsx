@@ -1,4 +1,5 @@
 import { DropdownMenu } from 'radix-ui'
+import { useRef } from 'react'
 import type { TreeNode } from '../../../data/kbHooks'
 import { CheckIcon, MoreIcon } from '../../../ui/icons'
 import { SteadyMenuContent } from '../../../ui/SteadyMenu'
@@ -7,7 +8,7 @@ import more from './moreButton.module.css'
 import styles from './RowMenu.module.css'
 
 /** A menu item; with `checked`, a menuitemcheckbox. */
-export type RowMenuItem = { label: string; run: () => void; checked?: boolean }
+export type RowMenuItem = { label: string; run: (restoreRow: () => void) => void; checked?: boolean }
 
 /** A row's "⋯" button and its menu. `onChoose` keeps what was chosen; the caller runs it in `onClosed`, once the menu is gone. */
 export function RowMenu({
@@ -21,13 +22,14 @@ export function RowMenu({
   node: TreeNode
   open: boolean
   onOpenChange: (o: boolean) => void
-  onChoose: (fn: () => void) => void
-  onClosed: () => void
+  onChoose: (fn: RowMenuItem['run']) => void
+  onClosed: (restoreRow: () => void) => void
   items: RowMenuItem[]
 }) {
+  const trigger = useRef<HTMLButtonElement>(null)
   return (
     <DropdownMenu.Root open={open} onOpenChange={onOpenChange}>
-      <DropdownMenu.Trigger className={`${more.moreButton} ${styles.rowMore}`} aria-label={`More actions for ${node.name}`} tabIndex={-1}>
+      <DropdownMenu.Trigger ref={trigger} className={`${more.moreButton} ${styles.rowMore}`} aria-label={`More actions for ${node.name}`} tabIndex={-1}>
         <MoreIcon size={14} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
@@ -36,8 +38,13 @@ export function RowMenu({
           align="start"
           sideOffset={4}
           onCloseAutoFocus={(e) => {
+            // The tree row is the tab stop. SteadyMenuContent already cancelled
+            // restoration if another control took focus. Always run the choice.
+            const restore = !e.defaultPrevented
             e.preventDefault()
-            onClosed()
+            onClosed(() => {
+              if (restore) trigger.current?.closest<HTMLElement>('[data-tree-row]')?.focus()
+            })
           }}
         >
           {items.map((it) =>

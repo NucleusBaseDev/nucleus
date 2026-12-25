@@ -136,7 +136,6 @@ export function ProjectView({ userId, project, search }: { userId: string; proje
           nests={nests}
           rowPicker={rowPicker}
           errors={errors}
-          clearError={clearError}
           listView={listView}
         />
       )}

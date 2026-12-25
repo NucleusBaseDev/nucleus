@@ -3,6 +3,7 @@ import { useId, useRef, useState } from 'react'
 import { ApiError } from '../../data/client'
 import { issuesErrorCopy, type IssueRow } from '../../data/issues'
 import { useIssues } from '../../data/issuesHooks'
+import { keepMovedFocus } from '../../ui/focus'
 import { announce } from '../../ui/announce'
 import { CloseIcon, MoreIcon } from '../../ui/icons'
 import button from '../../ui/button.module.css'
@@ -96,10 +97,10 @@ export function IssueTrash({ orgId, issue, subIssues, descendants, admin, userId
             onCloseAutoFocus={(e) => {
               const fn = after.current
               after.current = null
-              if (fn) {
-                e.preventDefault()
-                fn()
-              }
+              // A chosen dialog takes focus when it opens.
+              if (!fn) return keepMovedFocus(e)
+              e.preventDefault()
+              fn()
             }}
           >
             <DropdownMenu.Item className={menu.menuItem} onSelect={() => (after.current = openDialog)} data-testid="issue-trash">

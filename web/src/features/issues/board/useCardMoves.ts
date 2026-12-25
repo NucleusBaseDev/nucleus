@@ -9,7 +9,7 @@ import { NO_PLACE } from './dropPlace'
 
 /**
  * Moves cards: `move` to another column, or to a place in one; `orderOf` gives
- * the card's menu its Move up and Move down. `onMoved` hears of each move made.
+ * the card's menu its Move up and Move down. `onMoved` clears earlier refusals on type changes and reorders.
  */
 export function useCardMoves({ project, groups, field, manual, cardsOf, onMoved }: {
   project: ProjectRow
@@ -32,7 +32,8 @@ export function useCardMoves({ project, groups, field, manual, cardsOf, onMoved 
     }
     if (!moveIssue(issues, orgId, issue, project, field, from, target)) return
     if (manual && index !== NO_PLACE) placeIssue(issues, orgId, issue, cardsOf(target), index, true)
-    onMoved(issueId)
+    // For the fields shared with list rows, wait for the saved event.
+    if (field === 'type') onMoved(issueId)
   }
 
   /** Moves the card to the place among its column's other cards; how is "up" or "down" from the menu. */

@@ -13,7 +13,7 @@ export function useIssueAnnouncements(orgId: string) {
   useEffect(
     () =>
       issues.onEvent((e) => {
-        if (e.orgId !== orgId) return
+        if (e.orgId !== orgId || e.kind === 'saved') return
         if (e.kind === 'created') announce(`Created ${e.key} ${e.title}`)
         else if (e.create) announce(`Couldn’t save ${e.title}.`, 'assertive')
         else announce(`Couldn’t change ${e.title || 'the issue'}. ${e.message}`, 'assertive')

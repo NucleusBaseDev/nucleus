@@ -1,5 +1,6 @@
 import { Popover } from 'radix-ui'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactElement } from 'react'
+import { keepMovedFocus } from '../../ui/focus'
 import { isDate, localDayAfter } from '../../ui/dates'
 import pickerStyles from '../../ui/FilterPicker.module.css'
 import button from '../../ui/button.module.css'
@@ -38,6 +39,7 @@ export function DuePicker({
           data-testid="due-picker"
           aria-label="Due date"
           onOpenAutoFocus={(e) => e.preventDefault()}
+          onCloseAutoFocus={keepMovedFocus}
         >
           <DueForm
             value={value}

@@ -114,6 +114,7 @@ function fieldHandler<P extends Target>(deps: Deps, f: Field<P>): CommandHandler
       cache.setIssue(e.orgId, { ...cur, ...i, ...(respread && cur ? { rank: cur.rank } : {}), pending: false, failed: undefined })
       if (respread) void qc.invalidateQueries({ queryKey: ['issues', e.orgId, 'issueList', i.projectId] })
       cache.reapplyFor(i.id)
+      signals.emit({ kind: 'saved', orgId: e.orgId, id: i.id, field: f.field })
       void qc.invalidateQueries({ queryKey: ['today', e.orgId] })
     },
     rejected: (e, err) => {

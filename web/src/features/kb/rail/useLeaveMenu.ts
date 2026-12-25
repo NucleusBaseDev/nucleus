@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { requestHeadingFocus } from '../../../ui/focus'
+import { keepMovedFocus, requestHeadingFocus } from '../../../ui/focus'
 import type { Leave } from './MenuEntry'
 
 /** A destination chosen in a menu takes focus (its h1), not the menu's button. A click that opens it elsewhere (a modifier key, another button) changes nothing here. */
@@ -11,7 +11,7 @@ export function useLeaveMenu() {
     requestHeadingFocus()
   }
   const onCloseAutoFocus = (e: Event) => {
-    if (!leaving.current) return
+    if (!leaving.current) return keepMovedFocus(e)
     leaving.current = false
     e.preventDefault()
   }

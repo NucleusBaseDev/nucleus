@@ -44,6 +44,7 @@ it('writes the place in another column only when sorted by hand', () => {
   expect(fixture.issues.reorder).not.toHaveBeenCalled()
   moves(true).move('4', 'low', 'high', 1)
   expect(fixture.issues.reorder).toHaveBeenLastCalledWith('org', '4', { after: '1', before: '2' }, true)
+  expect(onMoved).not.toHaveBeenCalled()
 })
 
 it('does nothing when the card lands where it was', () => {

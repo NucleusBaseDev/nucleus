@@ -1,5 +1,6 @@
 import { Popover } from 'radix-ui'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
+import { keepMovedFocus } from './focus'
 import { CheckIcon } from './icons'
 import styles from './FilterPicker.module.css'
 import menu from './menu.module.css'
@@ -67,7 +68,8 @@ export function FilterPicker({
           aria-label={label}
           onOpenAutoFocus={(e) => e.preventDefault()}
           onCloseAutoFocus={(e) => {
-            if (children) return
+            keepMovedFocus(e)
+            if (children || e.defaultPrevented) return
             e.preventDefault()
             returnFocus?.()?.focus()
           }}

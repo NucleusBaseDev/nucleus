@@ -73,6 +73,15 @@ it('drops a card at its place among the others, once it has moved far enough', (
   expect(click.value).toBe('false')
 })
 
+it('excludes the pressed card on the very first move before release', () => {
+  under = screen.getByTestId('c')
+  fireEvent.pointerDown(screen.getByTestId('a'), at(10))
+  fireEvent.pointerMove(window, at(90))
+  expect(state()).toMatchObject({ over: { column: 'todo', index: 1 } })
+  fireEvent.pointerUp(window, at(90))
+  expect(onDrop).toHaveBeenCalledExactlyOnceWith('a', 'todo', 'todo', 1)
+})
+
 it('has no place in a folded column', () => {
   fireEvent.pointerDown(screen.getByTestId('a'), at(10))
   under = screen.getByTestId('doing')

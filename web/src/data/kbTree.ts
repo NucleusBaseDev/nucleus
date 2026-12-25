@@ -13,8 +13,8 @@ export class KbTree {
   private readonly qc: QueryClient
   private readonly queue: CommandQueue
   private readonly keptRows = new Set<string>()
-  /** Per tree read in flight: the folders and pages whose create was acknowledged since it started. */
-  private readonly treeReads = new Set<{ wsId: string } & Record<IdLists, string[]>>()
+  /** Only outstanding reads can predate an acknowledgement. Later reads start fresh. */
+  private readonly treeReads = new Set<{ wsId: string; confirmed: Map<string, number> } & Record<IdLists, string[]>>()
 
   constructor(qc: QueryClient, queue: CommandQueue) {
     this.qc = qc
@@ -84,6 +84,9 @@ export class KbTree {
     this.addId(orgId, wsId, list, id)
     for (const read of this.treeReads) if (read.wsId === wsId) read[list].push(id)
   }
+  changedRow(wsId: string, kind: 'folder' | 'page', id: string, revision: number) {
+    for (const read of this.treeReads) if (read.wsId === wsId) read.confirmed.set(`${kind}:${id}`, revision)
+  }
   removeId(orgId: string, wsId: string, list: IdLists, id: string) {
     this.patchTree(orgId, wsId, (t) => ({ ...t, [list]: t[list].filter((x) => x !== id) }))
   }
@@ -99,19 +102,21 @@ export class KbTree {
     return queryOptions({
       queryKey: kbKeys.tree(orgId, wsId),
       queryFn: async ({ signal }): Promise<TreeIds> => {
-        const created = { wsId, folderIds: [] as string[], pageIds: [] as string[] }
-        this.treeReads.add(created)
-        const t = await getTree(orgId, wsId, signal).finally(() => this.treeReads.delete(created))
-        for (const f of t.folders) this.setFolder(orgId, f)
-        for (const p of t.pages) this.setPageMeta(orgId, p)
+        const read = { wsId, confirmed: new Map<string, number>(), folderIds: [] as string[], pageIds: [] as string[] }
+        this.treeReads.add(read)
+        const t = await getTree(orgId, wsId, signal).finally(() => this.treeReads.delete(read))
+        // Once acknowledged, a move or rename is no longer queued for reapplication.
+        // The read can still contain an even newer change made in another tab.
+        for (const f of t.folders) if (f.revision >= (read.confirmed.get(`folder:${f.id}`) ?? 0)) this.setFolder(orgId, f)
+        for (const p of t.pages) if (p.revision >= (read.confirmed.get(`page:${p.id}`) ?? 0)) this.setPageMeta(orgId, p)
         const ids: TreeIds = {
           workspaceId: t.workspaceId,
           homeFolderId: t.homeFolderId,
           // With what this tab created while the read was under way: the answer
           // may predate it, and this tab's own events never read the tree again.
           // Dropping the row would close its rename field.
-          folderIds: [...new Set([...t.folders.map((f) => f.id), ...created.folderIds])],
-          pageIds: [...new Set([...t.pages.map((p) => p.id), ...created.pageIds])],
+          folderIds: [...new Set([...t.folders.map((f) => f.id), ...read.folderIds])],
+          pageIds: [...new Set([...t.pages.map((p) => p.id), ...read.pageIds])],
         }
         // The server's ids plus what queued commands add (creates not yet confirmed).
         this.qc.setQueryData(kbKeys.tree(orgId, wsId), ids)

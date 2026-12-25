@@ -36,7 +36,9 @@ export function useCardDrag({ enabled, columns, tabs, onDrop, onHold }: {
   const overRef = useRef<DropPlace | null>(null)
   const [handlers] = useState(() => {
     const updateDrop = (x: number, y: number) => {
-      const o = dropPlaceAt(x, y)
+      const d = drag.current
+      if (!d) return
+      const o = dropPlaceAt(x, y, d.id)
       if (o?.column === overRef.current?.column && o?.index === overRef.current?.index) return
       overRef.current = o
       setOver(o)

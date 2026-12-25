@@ -484,6 +484,21 @@ describe('issues data layer', () => {
     expect(s.calls).toHaveLength(2)
   })
 
+  it('reports a field saved only after the server accepts a retry', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    const issue = issueJSON('i1', 1, 'Fix login')
+    s.qc.setQueryData(issuesKeys.issueRow(ORG, issue.id), issue)
+    s.issues.setStatus(ORG, issue.id, 'st-done')
+    await tick()
+    s.calls[0].reject(new ApiError(0, 'unavailable', 'network error'))
+    await vi.waitFor(() => expect(s.calls).toHaveLength(2))
+    expect(s.events).toEqual([])
+    s.calls[1].resolve({ ...issue, statusId: 'st-done' })
+    await tick()
+    expect(s.events).toEqual([{ kind: 'saved', orgId: ORG, id: issue.id, field: 'status' }])
+  })
+
   it('snaps a refused status change back and says why', async () => {
     const s = setup()
     await s.kb.start('u')

@@ -7,6 +7,7 @@ import { NucleusEditor } from '../../editor/Editor'
 import type { EditorFiles } from '../../editor/files'
 import type { Doc } from '../../editor/schema/model'
 import type { EditorLinks } from '../../editor/links'
+import { keepMovedFocus } from '../../ui/focus'
 import { CheckIcon, ChevronDownIcon } from '../../ui/icons'
 import { useEditorFilesFor } from '../files'
 import { useEditorLinksFor } from '../links'
@@ -212,7 +213,7 @@ function CompareMenu({
         <ChevronDownIcon size={12} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className={menu.popup} align="start" sideOffset={4} collisionPadding={8}>
+        <DropdownMenu.Content className={menu.popup} onCloseAutoFocus={keepMovedFocus} align="start" sideOffset={4} collisionPadding={8}>
           <DropdownMenu.RadioGroup value={value || 'current'} onValueChange={(id) => onChange(id === 'current' ? '' : id)}>
             {item('current', 'Current')}
             {versions.map((x) => item(x.id, `Version ${x.number}`))}

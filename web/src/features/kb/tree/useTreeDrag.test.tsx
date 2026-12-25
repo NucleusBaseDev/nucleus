@@ -57,6 +57,24 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it.each(['Escape', 'pointercancel'])('clears the drop line and prevents a move on %s', (reason) => {
+  render(<Tree />)
+  drag('p2', 'f2')
+  expect(state()).toMatchObject({ dragging: 'p2', into: 'f2' })
+  if (reason === 'Escape') expect(fireEvent.keyDown(row('p2'), { key: 'Escape' })).toBe(false)
+  else fireEvent.pointerCancel(window, at(140))
+  expect(state()).toEqual({ dragging: null })
+  fireEvent.pointerMove(window, at(140))
+  fireEvent.pointerUp(window, at(140))
+  expect(move).not.toHaveBeenCalled()
+  expect(state()).toEqual({ dragging: null })
+  if (reason === 'Escape') {
+    fireEvent.click(row('p2'))
+    expect(onOpen).not.toHaveBeenCalled()
+  }
+  expect(fireEvent.keyDown(row('p2'), { key: 'Escape' })).toBe(true)
+})
+
 it('moves a row into the folder it is dropped on, and opens nothing', () => {
   render(<Tree />)
   drag('p2', 'f2')

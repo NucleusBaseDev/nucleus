@@ -33,9 +33,7 @@ const dayFromNow = (days: number) => {
 
 const rowOf = (page: Page, title: string) => page.getByTestId('issue-row').filter({ hasText: title })
 
-routedTest('assign, label and date issues from the sidebar and the list', async ({ page, browser, freshRoot }) => {
-  routedTest.slow()
-  const base = freshRoot.baseURL
+async function setupProject(page: Page, base: string) {
   await page.goto(base + '/login')
   await signInForm(page, ROOT_PASSWORD)
   await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeVisible({ timeout: 10_000 })
@@ -44,8 +42,11 @@ routedTest('assign, label and date issues from the sidebar and the list', async 
   const org = await firstOrg(page.request, base)
   const project = await cmd<{ id: string; keyPrefix: string; statuses: { id: string; name: string }[] }>(
     page.request, 'issues.CreateProject', { orgId, projectId: uuidv7(), workspaceId: org.wsId, name: 'Flow', keyPrefix: 'FLW' }, base)
+  const labelIds: string[] = []
   for (const [name, color] of [['Bug', 'red'], ['UI', 'sky']]) {
-    await cmd(page.request, 'issues.CreateLabel', { orgId, projectId: project.id, labelId: uuidv7(), name, color }, base)
+    const labelId = uuidv7()
+    labelIds.push(labelId)
+    await cmd(page.request, 'issues.CreateLabel', { orgId, projectId: project.id, labelId, name, color }, base)
   }
   const ids: Record<string, string> = {}
   for (const [name, role] of [['ana', 'editor'], ['reader', 'read_only']]) {
@@ -56,6 +57,78 @@ routedTest('assign, label and date issues from the sidebar and the list', async 
   const shed = await create('Paint the shed')
   const late = await create('Overdue fence')
   await cmd(page.request, 'issues.SetDueDate', { orgId, issueId: late.id, dueDate: dayFromNow(-3) }, base)
+  return { orgId, project, labelIds, ids, shed, late }
+}
+
+routedTest('label groups keep one picker on the focused copy and share errors only within the issue', async ({ page, freshRoot }) => {
+  routedTest.slow()
+  const base = freshRoot.baseURL
+  const { orgId, project, labelIds, shed } = await setupProject(page, base)
+  await cmd(page.request, 'issues.ChangeLabels', { orgId, issueId: shed.id, add: labelIds, remove: [] }, base)
+  await cmd(page.request, 'issues.CreateLabel', { orgId, projectId: project.id, labelId: uuidv7(), name: 'Docs', color: 'sky' }, base)
+  await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}?group=label`)
+  const rows = rowOf(page, 'Paint the shed')
+  const other = rowOf(page, 'Overdue fence')
+  await expect(rows).toHaveCount(2)
+  const link = rows.nth(1).getByRole('link')
+  await link.focus()
+  for (const key of ['a', 'l', 'p']) {
+    await page.keyboard.press(key)
+    const picker = page.locator('[data-filter-picker]')
+    await expect(picker).toHaveCount(1)
+    await expect(picker.getByRole('combobox')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(link).toBeFocused()
+  }
+
+  const refuseStatus = async (row: typeof rows) => {
+    await page.route('**/api/v1/cmd/issues.SetStatus', (route) =>
+      route.fulfill({ status: 403, json: { code: 'forbidden', message: 'no' } }), { times: 1 })
+    await activate(row.getByTestId('status-button'))
+    await activate(page.getByRole('menuitemradio', { name: 'In progress' }))
+    await expect(row.getByTestId('row-error')).toContainText('access')
+  }
+  await refuseStatus(other)
+  for (const [key, value] of [['a', 'reader'], ['p', 'High'], ['l', 'Docs'], ['status', 'In progress']]) {
+    await refuseStatus(rows.first())
+    await expect(rows.getByTestId('row-error')).toHaveCount(key === 'status' ? 3 : 2)
+    if (key === 'status') {
+      await activate(rows.last().getByTestId('status-button'))
+      await activate(page.getByRole('menuitemradio', { name: value }))
+    } else {
+      await link.focus()
+      await page.keyboard.press(key)
+      const option = page.getByRole('option', { name: value, exact: true })
+      if (key === 'p') {
+        // Hold the success to distinguish the optimistic change from its acknowledgement.
+        let release!: () => void
+        const held = new Promise<void>((resolve) => { release = resolve })
+        const path = '**/api/v1/cmd/issues.SetPriority'
+        await page.route(path, async (route) => {
+          await held
+          await route.continue()
+        }, { times: 1 })
+        try {
+          await Promise.all([page.waitForRequest(path), activate(option)])
+          await expect(rows.getByTestId('row-error')).toHaveCount(2)
+        } finally {
+          release()
+        }
+      } else await activate(option)
+      if (key === 'l') {
+        await page.keyboard.press('Escape')
+        await expect(rows).toHaveCount(3)
+      }
+    }
+    await expect(rows.getByTestId('row-error')).toHaveCount(0)
+    await expect(other.getByTestId('row-error')).toContainText('access')
+  }
+})
+
+routedTest('assign, label and date issues from the sidebar and the list', async ({ page, browser, freshRoot }) => {
+  routedTest.slow()
+  const base = freshRoot.baseURL
+  const { orgId, project, ids, shed, late } = await setupProject(page, base)
   const api = async () => (await (await page.request.get(`${base}/api/v1/o/${orgId}/issue/${shed.key}`)).json()).issue
 
   // ---- the issue view ---------------------------------------------------------
