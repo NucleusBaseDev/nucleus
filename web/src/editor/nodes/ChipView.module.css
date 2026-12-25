@@ -24,8 +24,8 @@
   cursor: pointer;
 }
 
-/* Also over a status icon's own color. */
-.chip .chipInner svg {
+/* A status icon keeps the color of its category. */
+.chip .chipInner svg:not([data-category]) {
   color: var(--accent);
 }
 
@@ -34,6 +34,15 @@
   box-shadow: none;
   color: var(--accent-ink);
   font-size: var(--type-key-size);
+  padding: 0;
+}
+
+/* The heading a section link points at. */
+.chip .chipInner .chipSection {
+  background: none;
+  box-shadow: none;
+  color: var(--faint);
+  font-size: var(--type-size-11);
   padding: 0;
 }
 

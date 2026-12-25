@@ -38,7 +38,7 @@
 }
 
 a.main:hover {
-  background: var(--group-header);
+  background: var(--group-header-start, var(--group-header));
 }
 
 /* In a list with sub-issues the title takes a line of its own, above the key

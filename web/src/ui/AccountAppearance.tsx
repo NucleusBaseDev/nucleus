@@ -191,7 +191,7 @@ export function AccountSheet({ children, account, footer, openPalette, entry = '
             <Dialog.Close className={`${button.iconButton} ${styles.closeButton}`} aria-label="Close"><CloseIcon size={18} /></Dialog.Close>
           </div>
           {openPalette && (
-            <Dialog.Close className={menu.menuItem} data-focus-ring="inset" onClick={() => { launchPalette.current = true }}>
+            <Dialog.Close className={`${menu.menuItem} ${menu.menuButton}`} data-focus-ring="inset" onClick={() => { launchPalette.current = true }}>
               Command palette
             </Dialog.Close>
           )}

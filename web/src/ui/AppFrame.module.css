@@ -228,8 +228,14 @@
   height: 0;
   margin: 0;
   padding: 0;
+  /* It still spans the box, over the screen's own buttons: only its toggle takes clicks. */
+  pointer-events: none;
   top: 0;
   z-index: 5;
+}
+
+.topBar:not(:has(.topBarStart > *, .topBarEnd > *, [data-context-logo])) button {
+  pointer-events: auto;
 }
 
 .topBar:not(:has(.topBarStart > *, .topBarEnd > *, [data-context-logo])) .railToggle {

@@ -6,7 +6,7 @@
 
 .groupHead {
   align-items: center;
-  background: var(--group-header);
+  background: var(--group-header-start, var(--group-header));
   border-radius: var(--rounded-control);
   color: var(--ink);
   display: flex;

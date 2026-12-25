@@ -9,6 +9,7 @@ export type PickerOption = { value: string; name: string; icon?: ReactNode }
 export type PickerTriggerProps = ComponentPropsWithoutRef<typeof DropdownMenu.Trigger> & {
   'data-category'?: string
   'data-celebrate'?: string
+  'data-on'?: string
   'data-testid'?: string
 }
 

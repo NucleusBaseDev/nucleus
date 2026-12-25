@@ -51,6 +51,18 @@
   color: var(--faint-mark);
 }
 
+/* A filter button while its filter is on. */
+.ghostButton[data-on] {
+  background: var(--wash-active);
+  box-shadow: var(--shadow-subtle-nav-active);
+  color: var(--active-ink);
+  font-weight: 650;
+}
+
+.ghostButton[data-on] svg {
+  color: var(--accent);
+}
+
 .ghostButton.smallButton {
   min-height: 32px;
   padding: 0 var(--space-12);
@@ -144,5 +156,9 @@
   .iconButton {
     border: 1px solid ButtonText;
     box-shadow: none;
+  }
+
+  .ghostButton[data-on] {
+    border: 2px solid Highlight;
   }
 }

@@ -90,7 +90,7 @@ export function FilterBar({ view, project, mode, onView, onMode, allFolded, onTo
     <div className={styles.filterBar} role="group" aria-label="View">
       <ModeSwitch mode={mode} onMode={onMode} />
       <DropdownMenu.Root>
-        <DropdownMenu.Trigger className={button.ghostButton} data-testid="filter-button" aria-label={count ? `Filter, ${count} on` : 'Filter'}>
+        <DropdownMenu.Trigger className={button.ghostButton} data-testid="filter-button" data-on={count ? '' : undefined} aria-label={count ? `Filter, ${count} on` : 'Filter'}>
           <FilterIcon size={14} />
           Filter
           {count > 0 && <span className={styles.activeCount} aria-hidden="true">{count}</span>}

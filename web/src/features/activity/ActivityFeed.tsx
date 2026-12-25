@@ -117,6 +117,7 @@ export function ActivityFeed({ compact, onNavigate }: { compact?: boolean; onNav
               className: `${button.ghostButton} ${styles.feedFilter}`,
               'aria-label': `${p.label}: ${name ?? p.any}`,
               'data-testid': `activity-filter-${p.key}`,
+              'data-on': current ? '' : undefined,
             }}
           >
             <span>{name ?? p.label}</span>
@@ -135,7 +136,7 @@ export function ActivityFeed({ compact, onNavigate }: { compact?: boolean; onNav
     <div className={compact ? styles.feedCompact : undefined}>
       {compact ? (
         <Dialog.Root>
-          <Dialog.Trigger className={`${button.ghostButton} ${styles.openFilters}`} data-testid="activity-filters">
+          <Dialog.Trigger className={`${button.ghostButton} ${styles.openFilters}`} data-testid="activity-filters" data-on={active ? '' : undefined}>
             <FilterIcon size={14} /> Filters{active > 0 ? ` · ${active}` : ''}
           </Dialog.Trigger>
           <Dialog.Portal>

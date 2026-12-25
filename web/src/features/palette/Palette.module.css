@@ -37,6 +37,11 @@
   width: 100%;
 }
 
+/* Two classes, to win over .ghostButton: with a keyboard, Esc closes. */
+.paletteField .cancelButton {
+  display: none;
+}
+
 .paletteList {
   display: flex;
   flex-direction: column;
@@ -152,7 +157,8 @@
     gap: var(--spacing-2);
   }
 
-  .cancelButton {
+  .paletteField .cancelButton {
+    display: inline-flex;
     flex: none;
   }
 

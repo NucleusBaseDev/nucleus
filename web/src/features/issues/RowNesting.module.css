@@ -72,7 +72,7 @@ button.toggle::after {
 }
 
 button.toggle:hover {
-  background: var(--group-header);
+  background: var(--group-header-start, var(--group-header));
 }
 
 .toggle svg {

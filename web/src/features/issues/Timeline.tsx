@@ -171,7 +171,7 @@ function Comment({ orgId, issueId, entry }: { orgId: string; issueId: string; en
             </button>
           )}
         </div>
-        <div>
+        <div className={styles.commentText}>
           <NucleusEditor initial={(entry.body as Doc | undefined) ?? EMPTY_DOC} label={`Comment by ${entry.actorLabel}`} links={links} files={files} readOnly live testId="comment-body" />
         </div>
         {error && (
