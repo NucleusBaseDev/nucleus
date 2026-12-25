@@ -81,12 +81,13 @@ func changeScope(paths []string) (scope, string) {
 // areas (nil: every task) and the browser specs (nil: every spec, in every
 // project this platform runs).
 type gateSelection struct {
-	gates  []string
-	areas  []string
-	specs  []string
-	reason string
-	own    []string // the changed paths
-	behind bool     // the branch lacks commits of origin/main
+	gates     []string
+	areas     []string
+	specs     []string
+	reason    string
+	own       []string // the changed paths
+	behind    bool     // the branch lacks commits of origin/main
+	checkLock bool     // validate the npm manifests even when node_modules is fresh
 }
 
 // cover is what of gate the change needs.
@@ -104,12 +105,20 @@ func (s gateSelection) cover(goos, gate string) coverage {
 // selectGates picks the gates for the change between origin/main and the
 // working tree. The narrow choice needs a branch that contains origin/main
 // and a base whose CI succeeded; without both, every gate runs in full.
-func selectGates(root string) gateSelection {
-	sel := gateSelection{gates: gateNames}
+func selectGates(root string, o planOptions) gateSelection {
+	sel := gateSelection{gates: gateNames, behind: o.unfetched}
 	all := func(why string) gateSelection { sel.reason = why; return sel }
 	paths, err := changedPaths(root, "origin/main", true)
 	if err != nil {
+		sel.checkLock = true // no reliable comparison, so run all of lint
 		return all("change not known: " + err.Error())
+	}
+	sel.checkLock = slices.Contains(paths, "web/package-lock.json") || slices.Contains(paths, "web/package.json")
+	if o.all || o.only != "" {
+		return sel // forced gates still need the manifest comparison
+	}
+	if o.unfetched {
+		return all("origin/main could not be fetched, so the branch may be behind it")
 	}
 	sel.own = paths
 	behind, err := output(root, "git", "rev-list", "--count", "HEAD..origin/main")

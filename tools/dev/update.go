@@ -58,7 +58,7 @@ func update(root string, out io.Writer) error {
 		return nil
 	}
 	fmt.Fprintf(out, "==> rebasing %s on origin/main (%s new commit(s))\n", branch, behind)
-	if err := rebaseOnMain(root, git); err != nil {
+	if err := rebaseOnto(root, git, "origin/main"); err != nil {
 		if strings.Contains(err.Error(), rebaseConflict) {
 			return fmt.Errorf("%w\nresolve with the owner, or run dev update again after main changes", err)
 		}
