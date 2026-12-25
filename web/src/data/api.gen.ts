@@ -348,6 +348,11 @@ export type OrgDetail = {
   name: string
   mode?: OrgMode
   workspaces: Workspace[]
+  /**
+   * RootAccess tells every member whether root can open this organization's
+   * content, since member lists never show root (FR-12).
+   */
+  rootAccess: boolean
 }
 
 /**

@@ -1,6 +1,6 @@
 import { activate } from './test.ts'
 import { fileURLToPath } from 'node:url'
-import type { APIRequestContext, Page } from '@playwright/test'
+import type { APIRequestContext, Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
 import { cmd, firstOrg, openRail } from './kb-helpers.ts'
@@ -159,4 +159,67 @@ test('a workspace logo can be uploaded, seen in the phone header, and removed', 
   await page.goto(home)
   await expect(page.getByTestId('phone-header').getByTestId('context-logo')).toBeVisible()
   await expect(logo).toHaveCount(0)
+})
+
+const ROOT_NOTE = 'The root user of this Nucleus instance can see and change everything in this organization, without appearing in its member list.'
+
+/** Creates a member with one Read-only role and signs them in, in a browser context of their own. */
+async function signedInReader(browser: Browser, rootPage: Page, base: string, orgId: string, resourceKind: 'org' | 'workspace' | 'kb', resourceId: string) {
+  const username = `${resourceKind}-reader`
+  const password = 'reader password 1234'
+  const userId = uuidv7()
+  await cmd(rootPage.request, 'org.CreateUser', { userId, username, password }, base)
+  await cmd(rootPage.request, 'org.GrantRole', { orgId, userId, resourceKind, resourceId, role: 'read_only' }, base)
+  const context = await browser.newContext({ baseURL: base, storageState: { cookies: [], origins: [] } })
+  const page = await context.newPage()
+  await page.goto(base + '/login')
+  await page.getByLabel('Username').fill(username)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await activate(page.getByRole('button', { name: 'Sign in to Nucleus' }))
+  await expect(page.getByLabel('Username')).toHaveCount(0)
+  return page
+}
+
+test('Settings tells members that root has access, only while it has', async ({ page, browser, freshRoot }) => {
+  const base = freshRoot.baseURL
+  const org = await signInWithOrg(page, base)
+  const { workspaces } = await (await page.request.get(`${base}/api/v1/orgs/${org.orgId}`)).json()
+  const note = (p: Page) => p.getByTestId('root-access-note')
+
+  // A Read-only member finds it from the Settings menu, above the tabs, with nothing to dismiss it.
+  const reader = await signedInReader(browser, page, base, org.orgId, 'org', org.orgId)
+  await reader.goto(`${base}/o/${org.orgId}`)
+  await activate((await openRail(reader)).getByTestId('settings-menu'))
+  await activate(reader.getByTestId('menu-settings-org'))
+  await expect(reader.getByTestId('settings-viewonly')).toBeVisible()
+  await expect(note(reader)).toHaveText(ROOT_NOTE)
+  await expect(note(reader)).toBeInViewport({ ratio: 1 })
+  await expect(note(reader).getByRole('button')).toHaveCount(0)
+  const noteBox = (await note(reader).boundingBox())!
+  const tabsBox = (await reader.getByRole('tablist', { name: 'Settings sections' }).boundingBox())!
+  expect(noteBox.y + noteBox.height).toBeLessThanOrEqual(tabsBox.y)
+
+  // So do members who hold a role only on a workspace, or only on its knowledge base.
+  const workspaceReader = await signedInReader(browser, page, base, org.orgId, 'workspace', org.wsId)
+  await workspaceReader.goto(`${base}/o/${org.orgId}`)
+  await activate((await openRail(workspaceReader)).getByTestId('settings-menu'))
+  await activate(workspaceReader.getByTestId('menu-settings-workspace'))
+  await expect(note(workspaceReader)).toHaveText(ROOT_NOTE)
+  const kbReader = await signedInReader(browser, page, base, org.orgId, 'kb', workspaces[0].kbId)
+  await kbReader.goto(`${base}/settings/level?org=${org.orgId}`)
+  await expect(note(kbReader)).toHaveText(ROOT_NOTE)
+
+  // The Instance level is about no organization, so it has no note.
+  await page.goto(`${base}/settings/level?org=${org.orgId}&level=org`)
+  await expect(note(page)).toBeVisible()
+  await page.getByTestId('settings-level').selectOption('instance:')
+  await expect(settingRow(page, 'root_access')).toBeVisible()
+  await expect(note(page)).toHaveCount(0)
+
+  await cmd(page.request, 'settings.Set', { level: 'instance', key: 'root_access', value: false }, base)
+  await reader.reload()
+  await expect(reader.getByTestId('settings-viewonly')).toBeVisible()
+  await expect(note(reader)).toHaveCount(0)
+
+  for (const p of [reader, workspaceReader, kbReader]) await p.context().close()
 })

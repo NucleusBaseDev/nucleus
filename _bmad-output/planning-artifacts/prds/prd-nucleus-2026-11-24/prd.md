@@ -231,7 +231,7 @@ Root is a hidden member of every organization. It can access every resource on t
 - Changes root makes are attributed to root in versions and workspace activity.
 
 **Notes:**
-- `[NOTE FOR PM]` Members of other organizations are not told that root can read their content. This is fine while the owner is root and the other users are trusted peers. Decide on disclosure before outside users self-host or join (Open Question 9).
+- Members are told (owner decisions 2026-12-23 and 2026-12-25, Open Question 9). While root access is on, Settings shows every member a permanent note at the organization, workspace and project levels: "The root user of this Nucleus instance can see and change everything in this organization, without appearing in its member list." While it is off, there is no note. Root still never appears in member lists, assignee pickers or sharing UI.
 
 #### FR-13: One permission model everywhere
 The web UI, the API and the MCP server enforce the same permissions. An agent can never do more than the user whose access token it uses.
@@ -894,7 +894,7 @@ v1 is a personal tool first, so success is about adoption by its owner and by th
 - **Clutter** from customizable statuses, types and labels. Revisit if it shows up in real use.
 - **UI craft not reached.** The main work screen and the settings screen are the owner's top worry. Mitigated by design before build and owner sign-off (§7.3, NFR-16).
 - **Migration from current tools.** Apple Notes has no good export, so moving out of it is manual. Obsidian notes are plain Markdown, and an agent can bring them in through MCP. This affects how soon SM-1 can be met.
-- **Root's hidden membership** is invisible to other organizations' members (FR-12).
+- **Root's hidden membership** does not show in member lists. Mitigated by a permanent note in Settings while root access is on (FR-12).
 
 ## 10. Open Questions
 
@@ -906,7 +906,7 @@ v1 is a personal tool first, so success is about adoption by its owner and by th
 6. **Resolved:** V1 supports optional on-request S3-compatible backups configured by root in Instance settings. Local remains the default (FR-83).
 7. ~~OAuth 2.1 for ChatGPT~~ Resolved: not in v1 (§7.2).
 8. ~~Folder purpose mechanism~~ Resolved: a folder attribute (FR-35).
-9. **Open:** whether and how to tell members of other organizations that root can read their content, before outside users join (FR-12 note).
+9. ~~Telling members that root can read their content~~ Resolved: a permanent note in Settings while root access is on (FR-12, owner decisions 2026-12-23 and 2026-12-25).
 
 ## 11. Assumptions Index
 

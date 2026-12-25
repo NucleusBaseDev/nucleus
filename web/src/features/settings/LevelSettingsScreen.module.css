@@ -1,3 +1,11 @@
+/* Tells members that root can open the organization, above the level picker. */
+.rootAccessNote {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  margin: 0 0 var(--spacing-5);
+}
+
 /* The section not chosen stays mounted, so its unsaved changes do too. */
 .settingsPanel[data-state='inactive'] {
   display: none;

@@ -14,6 +14,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/links"
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
+	"github.com/NucleusBaseDev/nucleus/internal/settings"
 	"github.com/NucleusBaseDev/nucleus/internal/store/sqlite"
 )
 
@@ -282,6 +283,34 @@ func TestRoleMatrix(t *testing.T) {
 		}
 		if w.canReadPage(agent) != tc.want.page || w.canReadIssue(agent) != tc.want.issue {
 			t.Errorf("%s: agent reads differ", name)
+		}
+	}
+}
+
+// Every member learns whether root can open the organization, whatever their
+// role.
+func TestOrgTellsMembersOfRootAccess(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	members := map[string]string{}
+	for _, m := range []struct{ name, kind, id, role string }{
+		{"orgadmin", "org", w.org, "admin"},
+		{"orgeditor", "org", w.org, "editor"},
+		{"orgreader", "org", w.org, "read_only"},
+		{"wsreader", "workspace", w.ws, "read_only"},
+		{"projectreader", "project", w.project, "read_only"},
+		{"kbreader", "kb", w.kbID, "read_only"},
+	} {
+		members[m.name] = w.user(m.name)
+		w.mustGrant(members[m.name], m.kind, m.id, m.role)
+	}
+	for _, on := range []bool{true, false, true} {
+		w.must(w.root, settings.CmdSet, map[string]any{"level": "instance", "key": settings.KeyRootAccess, "value": on})
+		for name, id := range members {
+			d, ok, err := w.r.Org(ctx, w.actor(id), w.org)
+			if err != nil || !ok || d.RootAccess != on {
+				t.Errorf("%s, root_access %v: org = %+v %v %v", name, on, d, ok, err)
+			}
 		}
 	}
 }
