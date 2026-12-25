@@ -21,7 +21,7 @@ const usage = `usage: dev <command> [flags]
 
 commands:
   check          run the gates the change needs that have not passed on this code: lint, unit, build, e2e (--all, --only, --skip, --no-wait, -v)
-  e2e            run some browser tests: e2e [--project P] [--repeat N] [--failed] [spec[:line]]; --at <ref> runs them on another commit in a temporary worktree
+  e2e            run some browser tests: e2e [--project P,Q ...] [--repeat N] [--failed] [spec[:line] ...]; --at <ref> runs them on another commit in a temporary worktree
   quarantine     check the entries of .flaky-quarantine.txt; --report FILE --exit N judges a Playwright JSON report by them (make e2e, CI)
   log            list the last run's failures of a gate, or print one: log <gate> [--failure N] [--at]
   ci             report the CI run for HEAD and its failing tests (--wait, --rerun-failed); ci log [--run ID] [--failure N]; ci trace --failure N [--run ID]; ci history <spec[:line] | title> [--branch main] [--runs 10]

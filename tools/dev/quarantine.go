@@ -173,9 +173,10 @@ const flakyHint = "a flaky test fails the gate: fix it. Only when main is flaky 
 
 // A ruling is what judge decided about a run.
 type ruling struct {
-	blocking int    // failures made of flaky tests
-	forgiven int    // failed tests that are quarantined
-	hint     string // what to do about the blocking ones
+	incomplete bool   // a named spec never ran
+	blocking   int    // failures made of flaky tests
+	forgiven   int    // failed tests that are quarantined
+	hint       string // what to do about the blocking ones
 }
 
 // judge applies the flaky rule to a run's summary: a flaky test becomes a
@@ -238,6 +239,9 @@ var errFlaky = errors.New("flaky tests")
 // other code (an interrupt, a crash) stays a failure.
 func (r ruling) verdict(ran error) error {
 	if ran == nil {
+		if r.incomplete {
+			return errors.New("incomplete test selection")
+		}
 		if r.blocking > 0 {
 			return errFlaky
 		}

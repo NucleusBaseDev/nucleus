@@ -20,7 +20,8 @@ import (
 
 func cmdE2E(args []string, out io.Writer) error {
 	fs := newFlags("e2e", "e2e [--project P,Q] [--repeat N] [--retries N] [--failed] [--no-wait] [--at REF] [spec[:line] ...]", out)
-	projects := fs.String("project", "", "comma-separated Playwright projects (default: all)")
+	var projects projectNames
+	fs.Func("project", "Playwright projects, comma-separated or repeated", projects.add)
 	repeat := fs.Int("repeat", 0, "run each test N times")
 	retries := fs.Int("retries", 0, "retries for a failing test (0: report every failure)")
 	failed := fs.Bool("failed", false, "rerun only the tests that failed or were flaky last time")
@@ -42,11 +43,19 @@ func cmdE2E(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	for i, spec := range specs {
+		specs[i] = checkoutSpec(root, spec)
+	}
 	pw := []string{"--retries=" + strconv.Itoa(*retries)}
-	named := projectArgs(strings.Split(*projects, ","))
+	named := projectArgs(projects)
 	// Naming the tests and the browsers runs them there, tagged or not; so
 	// does --failed, whose tests may come from such a run.
-	run := e2eRun{full: len(specs) == 0 && !*failed, anyTest: len(specs) > 0 && len(named) > 0 || *failed}
+	run := e2eRun{
+		full:     len(specs) == 0 && !*failed,
+		anyTest:  len(specs) > 0 && len(named) > 0 || *failed,
+		specs:    specs,
+		projects: projects,
+	}
 	if len(named) == 0 {
 		named = projectArgs(defaultProjects(runtime.GOOS))
 	}
@@ -78,7 +87,7 @@ func cmdE2E(args []string, out io.Writer) error {
 		// wait for the lock (AIO-16).
 		e2eTask(run, pw...),
 	}}
-	return runCheck(root, tasks, runOptions(checkOptions{gates: []string{"e2e"}, tail: 30, logDir: filepath.Join(root, "test-results", "dev")}, "dev e2e", *noWait), out)
+	return runCheck(root, tasks, runOptions(checkOptions{gates: []string{"e2e"}, showCounts: true, tail: 30, logDir: filepath.Join(root, "test-results", "dev")}, "dev e2e", *noWait), out)
 }
 
 // parseMixed parses flags that come before, between or after the

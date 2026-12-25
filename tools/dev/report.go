@@ -17,6 +17,7 @@ import (
 // tests never appear one by one.
 type summary struct {
 	counts   string
+	executed executedSpecs
 	failures []failure
 	warnings []string
 	flaky    []flakyTest
@@ -138,6 +139,7 @@ type pwReport struct {
 }
 
 type pwSuite struct {
+	Line   int       `json:"line"`
 	Title  string    `json:"title"`
 	Specs  []pwSpec  `json:"specs"`
 	Suites []pwSuite `json:"suites"`
@@ -183,11 +185,14 @@ func parsePlaywright(raw []byte, testPrefix, root string) (*summary, error) {
 	for _, e := range r.Errors {
 		s.failures = append(s.failures, failure{Title: "run error", Brief: brief(e.Message, briefLines), Detail: plain(e.Message)})
 	}
-	var walk func(suite pwSuite, chain []string)
-	walk = func(suite pwSuite, chain []string) {
+	s.executed = make(executedSpecs)
+	var walk func(suite pwSuite, chain []string, groups []int)
+	walk = func(suite pwSuite, chain []string, groups []int) {
+		groups = append(groups, suite.Line)
 		for _, sp := range suite.Specs {
 			titles := append(slices.Clone(chain), sp.Title)
 			for _, t := range sp.Tests {
+				s.executed.record(sp, t, groups)
 				if t.Status == "flaky" || t.Status == "unexpected" || t.didNotRun() {
 					s.rerun = append(s.rerun, testListLine(t.ProjectName, sp.File, titles))
 				}
@@ -205,11 +210,11 @@ func parsePlaywright(raw []byte, testPrefix, root string) (*summary, error) {
 			}
 		}
 		for _, c := range suite.Suites {
-			walk(c, append(slices.Clone(chain), c.Title))
+			walk(c, append(slices.Clone(chain), c.Title), groups)
 		}
 	}
 	for _, top := range r.Suites { // the top suite is the file itself
-		walk(top, nil)
+		walk(top, nil, nil)
 	}
 	s.failures = merge(s.failures)
 	return s, nil
