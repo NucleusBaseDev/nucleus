@@ -2,7 +2,6 @@ package doc_test
 
 import (
 	"context"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -163,33 +162,4 @@ func TestCanceledBulkSummaryPreparationRollsBackAndReleasesCapacity(t *testing.T
 		t.Fatalf("canceled batch leaked a preparation slot: %v", err)
 	}
 	release2()
-}
-
-func TestOverThresholdBulkKeepsLegacySummaryParsing(t *testing.T) {
-	e := newRealEnv(t)
-	_, r1, err := doc.PrepareMarkdown(context.Background(), "slot 1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer r1()
-	_, r2, err := doc.PrepareMarkdown(context.Background(), "slot 2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer r2()
-	// Each document is valid and its raw HTML payload is discarded.
-	md := "<details><summary>text</summary>\n<script>\n" + strings.Repeat("x", 3<<20) + "\n</script>\n</details>\n"
-	var calls atomic.Int64
-	restore := doc.SetSummaryParseHookForTest(func() { calls.Add(1) })
-	defer restore()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	e.ctx = ctx
-	_, err = e.run(issues.CmdCreateIssues, map[string]any{"orgId": e.org, "projectId": e.project, "issues": []any{map[string]any{"title": "One", "markdown": md}, map[string]any{"title": "Two", "markdown": md}, map[string]any{"title": "Three", "markdown": md}}}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if calls.Load() != 3 {
-		t.Fatalf("legacy batch parsed summaries %d times, want 3", calls.Load())
-	}
 }

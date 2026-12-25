@@ -114,7 +114,8 @@ func (a *adapter) addIssueCreateManyTool(s *sdk.Server) {
 		text("parent", "key of an existing issue of the project to make this a sub-issue of (not another item of the batch)")})
 	add(s, "issue_create_many", "Create many issues", "Create up to 100 issues in one project at once. All are created or "+
 		"none: a refusal lists each refused item by index, with the valid statuses or types. Keys are returned in item "+
-		"order. Give a batchId: if the reply is lost, repeat the same call with it and nothing new is created. "+markdownHelp, adds,
+		"order. The descriptions of one call may hold 8 MiB of Markdown together (too_large, reason batch_markdown): "+
+		"split a larger batch. Give a batchId: if the reply is lost, repeat the same call with it and nothing new is created. "+markdownHelp, adds,
 		[]param{orgIDParam, projectIDParam, required(param{name: "issues", schema: map[string]any{
 			"type": "array", "minItems": 1, "maxItems": issues.MaxBatch, "items": objectSchema(item),
 		}}), text("batchId", "optional new UUIDv7 naming this batch, for safe retries")}, a.createIssues)

@@ -171,8 +171,13 @@ func TestBodyIsCapped(t *testing.T) {
 	_, raw := e.token("t")
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"org_list","arguments":{"cursor":"` +
 		strings.Repeat("a", 48<<20) + `"}}}`
-	if r := e.post("/mcp", mcpHeaders(v2025, "Authorization", "Bearer "+raw), body); r.status != 413 {
-		t.Fatalf("oversized = %d", r.status)
+	// The transport refuses it before any tool runs, so it is no tool error.
+	r := e.post("/mcp", mcpHeaders(v2025, "Authorization", "Bearer "+raw), body)
+	if r.status != 413 || strings.Contains(r.body, "too_large") {
+		t.Fatalf("oversized = %d %.200s", r.status, r.body)
+	}
+	if lines := e.toolLines(); len(lines) != 0 {
+		t.Errorf("a tool ran: %+v", lines)
 	}
 }
 

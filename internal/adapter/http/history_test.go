@@ -134,6 +134,17 @@ func TestActivityRoute(t *testing.T) {
 			t.Errorf("GET %s = %d %s", q, rec.Code, rec.Body)
 		}
 	}
+	// Two malformed dates always name the same one; repeated, since the order
+	// must not be left to chance.
+	for range 20 {
+		rec := c.do("GET", base+"?until=x&since=x", nil, nil)
+		if rec.Code != 400 || errOf(t, rec).Details["reason"] != "since" {
+			t.Fatalf("both dates malformed = %d %s", rec.Code, rec.Body)
+		}
+	}
+	if rec := c.do("GET", base+"?since=&until=x", nil, nil); rec.Code != 400 || errOf(t, rec).Details["reason"] != "until" {
+		t.Errorf("only until malformed = %d %s", rec.Code, rec.Body)
+	}
 	if rec := c.do("GET", "/api/v1/o/"+orgID+"/w/"+uuid.NewV7().String()+"/activity", nil, nil); rec.Code != 404 {
 		t.Errorf("unknown workspace = %d", rec.Code)
 	}

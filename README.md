@@ -264,7 +264,11 @@ on an old `contentRevision` is refused (`stale_revision`) with the latest
 Markdown. In Markdown, `[BLD-3]` references an issue and
 `[text](nucleus://page/Folder/Page%20name)` links a page. Each page or
 description accepts up to 4 MiB of Markdown per write, subject to the 2 MiB
-stored-document limit. A separate 1 Gi-unit conversion work budget limits
+stored-document limit. The descriptions of one bulk creation may hold 8 MiB of
+Markdown together: more returns `too_large` with reason `batch_markdown` and
+`details.limit` in bytes, and creates nothing. An MCP request over 48 MiB is
+rejected by the transport with a plain HTTP error before any tool runs, so it
+has no `too_large` details. A separate 1 Gi-unit conversion work budget limits
 delimiter-heavy paragraphs and large numbers of lines; bulk creation shares
 one budget across its descriptions. Confidently recognized fenced code is
 excluded from the delimiter and line estimate. A write over the budget returns

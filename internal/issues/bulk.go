@@ -126,8 +126,8 @@ func createIssues(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Create
 	return bulkResult{created}, nil
 }
 
-// checkBatch refuses an empty or too large batch, and client ids that are too
-// long or shared by two items.
+// checkBatch refuses an empty batch, one with too many items or too much
+// Markdown, and client ids that are too long or shared by two items.
 func checkBatch(items []NewIssue) error {
 	switch n := len(items); {
 	case n == 0:
@@ -135,6 +135,12 @@ func checkBatch(items []NewIssue) error {
 	case n > MaxBatch:
 		return pipeline.Errorf(pipeline.CodeTooLarge, "%d issues are over the limit of %d", n, MaxBatch).
 			WithDetails(map[string]any{"reason": "batch", "limit": MaxBatch})
+	}
+	// A larger batch would not be parsed before the write transaction.
+	if markdownBytes(items) > doc.MaxBulkPreparedBytes {
+		return pipeline.Errorf(pipeline.CodeTooLarge,
+			"the descriptions are over %d bytes of Markdown together; split the batch", doc.MaxBulkPreparedBytes).
+			WithDetails(map[string]any{"reason": "batch_markdown", "limit": doc.MaxBulkPreparedBytes})
 	}
 	seen := map[string]int{}
 	for i, it := range items {
@@ -150,6 +156,17 @@ func checkBatch(items []NewIssue) error {
 		seen[it.ClientID] = i
 	}
 	return nil
+}
+
+// markdownBytes is the size of a batch's descriptions together.
+func markdownBytes(items []NewIssue) int {
+	total := 0
+	for _, item := range items {
+		if item.Markdown != nil {
+			total += len(*item.Markdown)
+		}
+	}
+	return total
 }
 
 // checkMarkdownWork refuses a batch whose Markdown takes too long to convert
