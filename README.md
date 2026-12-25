@@ -552,6 +552,12 @@ non-root-owned socket as root. Root-run services use a root-only socket under
 `/var/run/nucleus-control`, including when the data directory belongs to a
 non-root account. The action is audited for a verified account.
 
+Linux and macOS CI exercise both directions with a second OS account on
+a disposable runner. The service refuses the other account before handling
+a request. The CLI closes a connection to a different account before it
+sends the username. This check covers Unix sockets. The Windows named pipe
+still needs a separate two-account run.
+
 On Windows, run the command as shown in [Run on Windows](#run-on-windows).
 
 Recovery requires a secure control directory and, on Linux and macOS, an
@@ -624,7 +630,10 @@ tools already there. `dev deploy` takes one first, every time.
 
 On the host itself, `nucleus backup --data /var/lib/nucleus --out <folder>`
 (run as `sudo -u nucleus`, the data folder's owner) writes the same set and
-prints its path.
+prints its path. Backup flushes the set's folders from the bottom up, including
+new output folders and their existing parent. A flush error removes the partial
+set and fails the backup. On Windows, a file system that reports directory
+flushes as unsupported provides no directory durability guarantee.
 
 A set is one folder (folders 0700, files 0600; on Windows, open to the account
 that took it, SYSTEM and Administrators only):

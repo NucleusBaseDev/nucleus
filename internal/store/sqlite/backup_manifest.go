@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -38,12 +39,16 @@ type ManifestFile struct {
 	UserVersion *int              `json:"user_version,omitempty"`
 }
 
-// writeManifest writes the manifest of the finished set: man with every file
-// in the folder, and the schema version of those in versions.
-func writeManifest(set string, man Manifest, versions map[string]int) error {
+// finishSet writes the manifest and flushes the directory entries it
+// describes. dirs starts with the ancestors of set, outermost first.
+func finishSet(set string, man Manifest, versions map[string]int, dirs []string) error {
 	err := filepath.WalkDir(set, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil {
 			return err
+		}
+		if d.IsDir() {
+			dirs = append(dirs, p)
+			return nil
 		}
 		rel, err := filepath.Rel(set, p)
 		if err != nil {
@@ -76,6 +81,13 @@ func writeManifest(set string, man Manifest, versions map[string]int) error {
 	}
 	if err := writeFileSync(filepath.Join(set, ManifestName), b.Bytes()); err != nil {
 		return fmt.Errorf("backup: manifest: %w", err)
+	}
+	// WalkDir visits parents first. Flush the entries in each child
+	// before its name in the parent, including the set and its manifest.
+	for _, dir := range slices.Backward(dirs) {
+		if err := syncBackupDir(dir); err != nil {
+			return fmt.Errorf("backup: sync directory %s: %w", dir, err)
+		}
 	}
 	return nil
 }
