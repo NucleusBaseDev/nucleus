@@ -61,6 +61,22 @@ export function openRows(rows: NestedRow[], closed: (id: string) => boolean): Ne
   return out
 }
 
+/** Where a row stands among the rows it moves between by hand: those under the same parent (`under`), or the group's top-level rows. */
+export type SiblingPlace = { among: IssueRow[]; at: number; under?: IssueRow }
+
+/** Each row's place among its siblings, by issue id; `rows` is one group's, from nestRows. */
+export function siblingPlaces(rows: NestedRow[]): Map<string, SiblingPlace> {
+  const out = new Map<string, SiblingPlace>()
+  // The siblings read so far at each depth, down to the row at hand.
+  const levels: { among: IssueRow[]; under?: IssueRow }[] = []
+  for (const { issue, depth } of rows) {
+    levels.splice(depth + 1)
+    const level = (levels[depth] ??= { among: [], under: levels[depth - 1]?.among.at(-1) })
+    out.set(issue.id, { ...level, at: level.among.push(issue) - 1 })
+  }
+  return out
+}
+
 /** The issues the issue is nested under in its group, nearest first. */
 export function nestedUnder(issues: IssueRow[], issue: IssueRow): string[] {
   const byId = new Map(issues.map((i) => [i.id, i]))

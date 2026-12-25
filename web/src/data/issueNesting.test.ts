@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nestedOrder, nestedUnder, nestRows, openRows } from './issueNesting'
+import { nestedOrder, nestedUnder, nestRows, openRows, siblingPlaces } from './issueNesting'
 import type { IssueRow } from './issues'
 
 const row = (id: string, parentId = '') => ({ id, parentId }) as IssueRow
@@ -27,6 +27,25 @@ describe('sub-issues under their parent', () => {
     expect(open[0].hidden?.map((r) => r.issue.id)).toEqual(['c', 'g'])
     // Closed without anything below it: an ordinary row.
     expect(openRows(rows, (id) => id === 'b')).toEqual(rows)
+  })
+  it('places each row among its siblings: those of the same parent, or the top-level rows', () => {
+    // lost's parent is not here, so it stands among the top-level rows.
+    const issues = [row('a'), row('c1', 'a'), row('g1', 'c1'), row('g2', 'c1'), row('c2', 'a'), row('lost', 'elsewhere'), row('b'), row('d', 'b')]
+    const places = siblingPlaces(nestRows(issues))
+    const said = issues.map((i) => {
+      const { among, at, under } = places.get(i.id)!
+      return `${i.id}: ${at} of ${among.map((s) => s.id).join(' ')}${under ? ` under ${under.id}` : ''}`
+    })
+    expect(said).toEqual([
+      'a: 0 of a lost b',
+      'c1: 0 of c1 c2 under a',
+      'g1: 0 of g1 g2 under c1',
+      'g2: 1 of g1 g2 under c1',
+      'c2: 1 of c1 c2 under a',
+      'lost: 1 of a lost b',
+      'b: 2 of a lost b',
+      'd: 0 of d under b',
+    ])
   })
   it('names the issues a row is nested under, nearest first', () => {
     const issues = [row('a', 'elsewhere'), row('c', 'a'), row('g', 'c')]

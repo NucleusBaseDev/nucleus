@@ -4,7 +4,8 @@ import type { IssueRow, ProjectRow } from '../../../data/issues'
 import type { GroupField, ListGroup, ViewSearch } from '../../../data/issueView'
 import { useKbContext } from '../../../data/kbContext'
 import { overdue } from '../attributes'
-import { CardMenu, type CardOrder } from '../CardMenu'
+import { CardMenu } from '../CardMenu'
+import type { MenuOrder } from '../OrderMenu'
 import { CardContent } from './CardContent'
 import rowNote from '../../../ui/rowNote.module.css'
 import dropLine from './dropLine.module.css'
@@ -18,7 +19,7 @@ export function BoardCard({ issue, project, column, groups, field, movable, orde
   groups: ListGroup[]
   field: GroupField
   movable: boolean
-  order: CardOrder
+  order: MenuOrder
   dragging: boolean
   lifted: boolean
   dropBefore: boolean

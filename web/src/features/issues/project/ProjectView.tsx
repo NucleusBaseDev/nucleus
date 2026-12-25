@@ -130,12 +130,14 @@ export function ProjectView({ userId, project, search }: { userId: string; proje
           project={p}
           groups={model.groups}
           field={view.group}
+          manual={view.sort === 'manual'}
           canEdit={canEdit}
           countOf={countOf}
           folds={folds}
           nests={nests}
           rowPicker={rowPicker}
           errors={errors}
+          onMoved={clearError}
           listView={listView}
         />
       )}

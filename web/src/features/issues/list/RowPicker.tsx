@@ -6,7 +6,7 @@ import { useKbContext } from '../../../data/kbContext'
 import { FilterPicker } from '../../../ui/FilterPicker'
 import { assigneeOptions, issueLabels, labelOptions, priorityOptions } from '../attributes'
 import { saveAssignee, savePriority, toggleLabel } from '../attributeSaves'
-import type { RowAttribute } from './useRowPicker'
+import { rowOpener, type RowAttribute } from './useRowPicker'
 
 /** The picker of the row's assignee, labels or priority, beside its line (`anchor`); `which` is null while closed. */
 export function RowPicker({ rowId, which, issue, project, onClose, anchor }: {
@@ -39,11 +39,7 @@ export function RowPicker({ rowId, which, issue, project, onClose, anchor }: {
       }}
       onChoose={choose}
       align="end"
-      returnFocus={() =>
-        document.querySelector<HTMLElement>(`[data-picker-row="${rowId}"] a[data-issue-opener]`) ??
-        // Removing this group's label can leave only another copy of the issue.
-        document.querySelector<HTMLElement>(`[data-issue-id="${issue.id}"] a[data-issue-opener]`)
-      }
+      returnFocus={() => rowOpener(rowId, issue.id)}
       anchor={anchor}
     />
   )

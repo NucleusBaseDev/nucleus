@@ -2,11 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Reac
 import { raiseGhost } from './dragGhost'
 import { createDragScroll } from './dragScroll'
 import { dropPlaceAt, type DropPlace } from './dropPlace'
-
-/** On a touch screen, a card held this long without moving lifts; then it drags, or opens its menu when let go. */
-const HOLD_MS = 300
-/** The pointer moves this far before a press becomes a drag. */
-const DRAG_START_PX = 6
+import { HOLD_MS, MOVE_START_PX, swallowTouchEnd } from '../touchHold'
 
 type Drag = { id: string; from: string; x: number; y: number; started: boolean; touch: boolean; held: boolean; el: HTMLElement; ghost?: HTMLElement }
 
@@ -58,11 +54,8 @@ export function useCardDrag({ enabled, columns, tabs, onDrop, onHold }: {
       d.ghost?.remove()
       setLifted(null)
       if (d.touch && d.held && !d.started) {
-        // A held card let go without moving: its menu. The touch's own end follows; cancelled, it
-        // brings no mouse events or click to take focus out of the menu.
-        const swallow = (e: TouchEvent) => e.preventDefault()
-        window.addEventListener('touchend', swallow, { once: true, passive: false, capture: true })
-        window.setTimeout(() => window.removeEventListener('touchend', swallow, { capture: true }), 400)
+        // A held card let go without moving: its menu.
+        swallowTouchEnd()
         suppressClick.current = true
         window.setTimeout(() => { suppressClick.current = false }, 400)
         if (drop) latest.current.onHold(d.id, d.from)
@@ -84,7 +77,7 @@ export function useCardDrag({ enabled, columns, tabs, onDrop, onHold }: {
       const dx = e.clientX - d.x
       const dy = e.clientY - d.y
       if (!d.started) {
-        if (Math.hypot(dx, dy) < DRAG_START_PX) return
+        if (Math.hypot(dx, dy) < MOVE_START_PX) return
         window.clearTimeout(pressTimer.current)
         // A touch that moves before the card lifts is a swipe or a scroll: the browser has it.
         if (d.touch && !d.held) {
