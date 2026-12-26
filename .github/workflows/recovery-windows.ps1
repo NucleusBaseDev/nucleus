@@ -32,7 +32,7 @@ try {
         -RedirectStandardOutput $outLog -RedirectStandardError $errLog `
         -ArgumentList '-test.v', '-test.run=^TestRecoveryPeerProcess$', '-test.timeout=90s', '--', $exchange, $account.SID.Value, $env:NUCLEUS_TEST_RUNNER_SID
     try {
-        & $binary -test.v '-test.run=^TestRecoveryAcrossUsers$' -test.timeout=90s | Tee-Object -Variable evidence
+        & $binary '-test.v' '-test.run=^TestRecoveryAcrossUsers$' '-test.timeout=90s' | Tee-Object -Variable evidence
         if ($LASTEXITCODE) { throw 'Windows recovery check failed' }
         if (!$peer.WaitForExit(10000) -or $peer.ExitCode -ne 0) { throw "Peer failed ($($peer.ExitCode))" }
         foreach ($role in 'client', 'server') {
