@@ -128,6 +128,11 @@ block over that is refused (`too_large`, reason `html_block`). A larger block
 stored before this limit stays as it is while you edit around it, and its saved
 versions can still be restored.
 
+To limit peak memory, Markdown reads of pages and issue descriptions share
+four slots with write validation for document trees over 256 KiB. Each page
+in a folder uses its own turn. Waiting ends if the request is cancelled.
+Smaller trees can proceed immediately.
+
 ### Mermaid diagrams and paste
 
 A code block whose language is **Mermaid** (`/` **Mermaid diagram**, or a

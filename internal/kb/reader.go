@@ -270,7 +270,12 @@ func (r *Reader) ListFolder(ctx context.Context, a access.Actor, orgID, folderID
 }
 
 // pageText renders a page's stored tree.
-func pageText(p Page, tag Tag) (PageText, error) {
+func pageText(ctx context.Context, p Page, tag Tag) (PageText, error) {
+	release, err := doc.AcquireValidation(ctx, len(p.Content))
+	if err != nil {
+		return PageText{}, err
+	}
+	defer release()
 	d, err := doc.ParseJSON(p.Content)
 	if err != nil {
 		return PageText{}, err
@@ -313,7 +318,7 @@ func (r *Reader) FolderPages(ctx context.Context, a access.Actor, orgID, folderI
 	}
 	// A readable folder's pages are readable (grants stop at the KB).
 	for _, p := range pages {
-		t, err := pageText(p, inherit(p.Tag, f.EffectiveTag))
+		t, err := pageText(ctx, p, inherit(p.Tag, f.EffectiveTag))
 		if err != nil {
 			return FolderText{}, false, err
 		}
@@ -333,7 +338,7 @@ func (r *Reader) PageMarkdown(ctx context.Context, a access.Actor, orgID, pageID
 	if err != nil {
 		return PageText{}, false, err
 	}
-	t, err := pageText(p, tag)
+	t, err := pageText(ctx, p, tag)
 	return t, err == nil, err
 }
 
@@ -345,6 +350,11 @@ func (r *Reader) Section(ctx context.Context, a access.Actor, orgID, pageID, ref
 	if err != nil || !ok {
 		return SectionText{}, false, err
 	}
+	release, err := doc.AcquireValidation(ctx, len(p.Content))
+	if err != nil {
+		return SectionText{}, false, err
+	}
+	defer release()
 	d, err := doc.ParseJSON(p.Content)
 	if err != nil {
 		return SectionText{}, false, err

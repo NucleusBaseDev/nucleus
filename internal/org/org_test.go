@@ -322,32 +322,50 @@ func TestSignIn(t *testing.T) {
 }
 
 // Unknown users and wrong passwords cost one argon2id derivation, like a
-// right password: compare the fastest of several runs of each path.
+// right password. Measure all three together so a burst of CI load can't
+// slow a whole block of samples for just one path.
 func TestSignInCostsTheSameForUnknownUsers(t *testing.T) {
 	if testing.Short() {
 		t.Skip("timing")
 	}
 	e := newEnv(t)
 	e.setUp()
-	fastest := func(user, pw string) time.Duration {
-		best := time.Hour
-		for i := range 4 {
-			start := time.Now()
-			_, err := e.dispatch(org.CmdSignIn, map[string]string{"username": user, "password": pw, "sessionHash": sessionHash(user + pw + string(rune('a'+i)))}, access.Anonymous())
-			if err != nil {
-				t.Fatal(err)
-			}
-			best = min(best, time.Since(start))
-		}
-		return best
+	org.WarmUp() // Match server startup even when this test runs alone.
+	paths := []struct {
+		name, user, password string
+		best                 time.Duration
+	}{
+		{name: "right password", user: "root", password: password},
+		{name: "wrong password", user: "root", password: "wrong password!"},
+		{name: "unknown user", user: "nobody", password: password},
 	}
-	known := fastest("root", password)
-	for name, d := range map[string]time.Duration{
-		"unknown user":   fastest("nobody", password),
-		"wrong password": fastest("root", "wrong password!"),
-	} {
-		if ratio := float64(d) / float64(known); ratio < 0.5 || ratio > 2 {
-			t.Errorf("%s took %v, right password %v (ratio %.2f)", name, d, known, ratio)
+	for round := range 15 {
+		// Give every path equal turns in each position.
+		for i := range paths {
+			path := &paths[(round+i)%len(paths)]
+			payload := map[string]string{
+				"username":    path.user,
+				"password":    path.password,
+				"sessionHash": sessionHash(uuid.NewV7().String()),
+			}
+			start := time.Now()
+			_, err := e.dispatch(org.CmdSignIn, payload, access.Anonymous())
+			elapsed := time.Since(start)
+			if err != nil {
+				t.Fatalf("%s: %v", path.name, err)
+			}
+			if round == 0 || elapsed < path.best {
+				path.best = elapsed
+			}
+		}
+	}
+	// Scheduling delays add time. Compare the fastest samples for every
+	// pair, including the two failures directly.
+	for i, path := range paths {
+		for _, other := range paths[:i] {
+			if ratio := float64(path.best) / float64(other.best); ratio < 0.5 || ratio > 2 {
+				t.Errorf("%s took %v, %s %v (ratio %.3f)", path.name, path.best, other.name, other.best, ratio)
+			}
 		}
 	}
 }
