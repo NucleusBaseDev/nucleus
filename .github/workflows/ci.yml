@@ -137,7 +137,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-26-intel]
+        os: [ubuntu-latest, macos-26-intel, windows-latest]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -145,7 +145,12 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - name: Check both recovery pipe peers under separate Windows accounts
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./.github/workflows/recovery-windows.ps1
       - name: Check both recovery peers and backup directory syncs
+        if: runner.os != 'Windows'
         env:
           NUCLEUS_TEST_PEER_UID: "1"
         run: |

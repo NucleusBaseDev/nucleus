@@ -573,11 +573,12 @@ non-root-owned socket as root. Root-run services use a root-only socket under
 `/var/run/nucleus-control`, including when the data directory belongs to a
 non-root account. The action is audited for a verified account.
 
-Linux and macOS CI exercise both directions with a second OS account on
-a disposable runner. The service refuses the other account before handling
-a request. The CLI closes a connection to a different account before it
-sends the username. This check covers Unix sockets. The Windows named pipe
-still needs a separate two-account run.
+CI checks recovery with a second account on disposable Linux, macOS and
+Windows runners. On Windows, a temporary standard user tries to open the
+service's named pipe, then owns a substitute pipe that the CLI can open.
+The checks require access denied for the first attempt and an owner refusal
+with zero request bytes received for the second. Linux and macOS exercise
+the same two directions over Unix sockets.
 
 On Windows, run the command as shown in [Run on Windows](#run-on-windows).
 
