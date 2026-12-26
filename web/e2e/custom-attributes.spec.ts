@@ -59,7 +59,9 @@ test('define custom attributes and set them on an issue', { tag: '@webkit' }, as
   await expect(wsAttrs.getByTestId('attribute-row')).toHaveCount(1)
   await expect(wsAttrs.getByTestId('attribute-count')).toHaveText('2 of 20')
   // A name that already applies is refused with its reason.
-  await wsAttrs.getByTestId('new-attribute-name').fill('team')
+  const name = wsAttrs.getByTestId('new-attribute-name')
+  await expect(name).toHaveValue('')
+  await name.fill('team')
   await activate(wsAttrs.getByTestId('add-attribute'))
   await expect(wsAttrs.getByTestId('attribute-error')).toHaveText('An attribute with that name already applies here.')
 

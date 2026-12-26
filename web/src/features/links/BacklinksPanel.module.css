@@ -127,7 +127,7 @@
 }
 
 .backlinkCard {
-  background: linear-gradient(180deg, var(--group-header-start), var(--group-header-end)), var(--group-header, transparent);
+  background: linear-gradient(180deg, var(--group-header-start, transparent), var(--group-header-end, transparent)), var(--group-header, transparent);
   border-radius: var(--rounded-card);
   box-shadow: 0 0 0 1px var(--hairline);
   color: var(--ink);
@@ -219,7 +219,7 @@
 
 .outLink {
   align-items: center;
-  background: linear-gradient(180deg, var(--group-header-start), var(--group-header-end)), var(--group-header, transparent);
+  background: linear-gradient(180deg, var(--group-header-start, transparent), var(--group-header-end, transparent)), var(--group-header, transparent);
   border-radius: var(--rounded-card);
   box-shadow: 0 0 0 1px var(--hairline);
   color: var(--ink);

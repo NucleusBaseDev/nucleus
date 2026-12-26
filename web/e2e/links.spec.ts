@@ -81,6 +81,20 @@ test.describe('links and backlinks', () => {
     await expect(panel.getByTestId('backlink-page')).toHaveCount(0)
     const out = panel.getByTestId('links-out')
     await expect(out.getByRole('link')).toHaveCount(2)
+    // A missing gradient stop must not invalidate the dark card fill.
+    const root = page.locator('html')
+    const originalTheme = await root.getAttribute('data-theme')
+    for (const theme of ['dark', 'light'] as const) {
+      await root.evaluate((el, value) => el.setAttribute('data-theme', value), theme)
+      for (const card of [panel.getByTestId('backlink-issue'), out.getByRole('link').first()]) {
+        if (theme === 'dark') await expect(card).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+        else await expect(card).toHaveCSS('background-image', /linear-gradient/)
+      }
+    }
+    await root.evaluate((el, value) => {
+      if (value === null) el.removeAttribute('data-theme')
+      else el.setAttribute('data-theme', value)
+    }, originalTheme)
     await activate(outgoing.getByRole('radio', { name: 'Pages 1' }))
     await expect(out.getByRole('link')).toHaveCount(1)
     await expect(panel.getByTestId('backlink-issue')).toHaveCount(1)

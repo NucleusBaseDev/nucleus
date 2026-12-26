@@ -3,7 +3,7 @@ import { useKbContext } from '../../../data/kbContext'
 import { MenuEntry, type Leave } from './MenuEntry'
 import type { AccountRights } from './useAccountRights'
 
-/** The level settings the user can read (FR-19), Members, Users, and the Accessibility page. */
+/** Readable level settings (FR-19) or Overview, Members, Users, and the Accessibility page. */
 export function SettingsLinks({ sheet = false, rights, leave }: { sheet?: boolean; rights: AccountRights; leave: Leave }) {
   const { orgId, ws } = useKbContext()
   const project = rights.projectLevel
@@ -37,6 +37,11 @@ export function SettingsLinks({ sheet = false, rights, leave }: { sheet?: boolea
       {rights.users && (
         <MenuEntry sheet={sheet} onClick={leave}>
           <Link to="/settings/users" search={{ org: orgId }}>Users</Link>
+        </MenuEntry>
+      )}
+      {rights.overview && (
+        <MenuEntry sheet={sheet} onClick={leave}>
+          <Link to="/settings/level" search={{ org: orgId }} data-testid="menu-settings-overview">Overview</Link>
         </MenuEntry>
       )}
       <MenuEntry sheet={sheet} onClick={leave}>
