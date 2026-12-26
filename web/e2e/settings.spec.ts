@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
-import { cmd, firstOrg, openRail } from './kb-helpers.ts'
+import { cmd, firstOrg, isPhone, openRail } from './kb-helpers.ts'
 
 // FEN-52, FEN-56, FEN-57 (BEN-30, BEN-36, BEN-37): one settings layout at
 // every level, with each value's state and source; the workspace KB switch
@@ -170,7 +170,7 @@ async function signedInReader(browser: Browser, rootPage: Page, base: string, or
   const userId = uuidv7()
   await cmd(rootPage.request, 'org.CreateUser', { userId, username, password }, base)
   await cmd(rootPage.request, 'org.GrantRole', { orgId, userId, resourceKind, resourceId, role: 'read_only' }, base)
-  const context = await browser.newContext({ baseURL: base, storageState: { cookies: [], origins: [] } })
+  const context = await browser.newContext({ baseURL: base, viewport: rootPage.viewportSize(), storageState: { cookies: [], origins: [] } })
   const page = await context.newPage()
   await page.goto(base + '/login')
   await page.getByLabel('Username').fill(username)
@@ -190,6 +190,8 @@ test('Settings tells members that root has access, only while it has', async ({ 
   const reader = await signedInReader(browser, page, base, org.orgId, 'org', org.orgId)
   await reader.goto(`${base}/o/${org.orgId}`)
   await activate((await openRail(reader)).getByTestId('settings-menu'))
+  await expect(reader.getByTestId('menu-settings-org')).toBeVisible()
+  await expect(reader.getByTestId('menu-settings-overview')).toHaveCount(0)
   await activate(reader.getByTestId('menu-settings-org'))
   await expect(reader.getByTestId('settings-viewonly')).toBeVisible()
   await expect(note(reader)).toHaveText(ROOT_NOTE)
@@ -206,8 +208,15 @@ test('Settings tells members that root has access, only while it has', async ({ 
   await activate(workspaceReader.getByTestId('menu-settings-workspace'))
   await expect(note(workspaceReader)).toHaveText(ROOT_NOTE)
   const kbReader = await signedInReader(browser, page, base, org.orgId, 'kb', workspaces[0].kbId)
-  await kbReader.goto(`${base}/settings/level?org=${org.orgId}`)
+  await kbReader.goto(`${base}/o/${org.orgId}`)
+  if (isPhone(page)) await activate(kbReader.getByRole('button', { name: /account settings/ }))
+  else await activate((await openRail(kbReader)).getByTestId('settings-menu'))
+  const overview = kbReader.getByTestId('menu-settings-overview')
+  await expect(overview).toHaveText('Overview')
+  await activate(overview)
+  await expect(kbReader).toHaveURL(`${base}/settings/level?org=${org.orgId}`)
   await expect(note(kbReader)).toHaveText(ROOT_NOTE)
+  await expect(kbReader.getByTestId('settings-level')).toHaveCount(0)
 
   // The Instance level is about no organization, so it has no note.
   await page.goto(`${base}/settings/level?org=${org.orgId}&level=org`)

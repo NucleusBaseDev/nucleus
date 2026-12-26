@@ -504,6 +504,7 @@ Failure: Arjun lacks the create-organization permission → the org menu shows n
 ## Settings & Inheritance
 
 - Level picker and the four setting states (own, inherited, locked, overridden): Component Patterns → Settings level picker and Setting row.
+- **Settings overview** (FEN-239). When no level link is available, including for a member with only a knowledge base grant, choose **Settings > Overview** in the desktop rail footer or **Avatar > Settings > Overview** on the phone. Overview sits directly above Accessibility and opens Settings for the current organization, where members can read the root access note when enabled.
 - **Root access note** (FR-12): while the instance setting `root_access` is on, Settings shows one sentence above the level picker and the tabs at the organization, workspace and project levels: "The root user of this Nucleus instance can see and change everything in this organization, without appearing in its member list." Every member who opens Settings sees it, whatever their role, on desktop and phone. It can't be dismissed. The Instance level never shows it, and nothing shows while `root_access` is off.
 - Sections (project level): General · Statuses · Issue types & labels · Theme · Members · Danger zone. Other levels' section lists are not mocked (E15).
 - Personal settings (password, access tokens, appearance, safe mode, single-key shortcuts) live only under the avatar menu (phone: avatar sheet).
