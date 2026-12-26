@@ -363,6 +363,11 @@ func (r *Reader) IssueMarkdown(ctx context.Context, a access.Actor, orgID, key s
 	if err != nil || !ok {
 		return IssueText{}, false, err
 	}
+	release, err := doc.AcquireValidation(ctx, len(v.Issue.Description))
+	if err != nil {
+		return IssueText{}, false, err
+	}
+	defer release()
 	md, err := shared.ToMarkdown(v.Issue.Description)
 	if err != nil {
 		return IssueText{}, false, err
@@ -389,6 +394,11 @@ func (r *Reader) DescriptionSection(ctx context.Context, a access.Actor, orgID, 
 	if err != nil || !ok {
 		return SectionText{}, false, err
 	}
+	release, err := doc.AcquireValidation(ctx, len(v.Issue.Description))
+	if err != nil {
+		return SectionText{}, false, err
+	}
+	defer release()
 	d, err := doc.ParseJSON(v.Issue.Description)
 	if err != nil {
 		return SectionText{}, false, err
