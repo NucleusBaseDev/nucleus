@@ -138,13 +138,15 @@ export function LevelSettingsScreen({ orgId, level, id }: { orgId?: string; leve
     ? choices.find((c) => choiceKey(c) === wanted)
     : choices.find((c) => c.level === 'workspace') ?? choices[0]
   const selectId = useId()
+  // A project may be the only level there is, so wait for the projects before saying there is none.
   const loading = !!orgId && (org.isPending || (!root && access.isPending) ||
-    (level === 'project' && !chosen && projectLists.some((q) => q.isPending)))
+    (!chosen && (level === 'project' || choices.length === 0) && projectLists.some((q) => q.isPending)))
+  const failed = !!orgId && (org.isError || (!chosen && (access.isError || projectLists.some((q) => q.isError))))
 
   let body
   if (loading) body = <p className={hint.quietNote}>Loading…</p>
-  else if ((orgId && org.isError) || (wanted && !chosen)) body = <p className={hint.quietNote}>Not found or no access.</p>
-  else if (!chosen) body = <p className={hint.quietNote}>Open Settings from an organization.</p>
+  else if (failed || (wanted && !chosen)) body = <p className={hint.quietNote}>Not found or no access.</p>
+  else if (!chosen) body = <p className={hint.quietNote}>{orgId ? 'There are no settings for you to view in this organization.' : 'Open Settings from an organization.'}</p>
   else
     body = (
       <>
@@ -177,7 +179,9 @@ export function LevelSettingsScreen({ orgId, level, id }: { orgId?: string; leve
       <h1 className={settingsScreen.screenTitle} id="level-settings-title" ref={heading} tabIndex={-1}>
         Settings
       </h1>
-      <p className={settingsScreen.screenLead}>A level inherits each setting from the level above unless it sets its own. A lock applies to every level below.</p>
+      {(loading || choices.length > 0) && (
+        <p className={settingsScreen.screenLead}>A level inherits each setting from the level above unless it sets its own. A lock applies to every level below.</p>
+      )}
       {org.data?.rootAccess && (chosen?.level ?? level) !== 'instance' && (
         <p className={styles.rootAccessNote} data-testid="root-access-note">
           The root user of this Nucleus instance can see and change everything in this organization, without appearing in its member list.
