@@ -308,7 +308,7 @@ func (r *Reader) FolderPages(ctx context.Context, a access.Actor, orgID, folderI
 		}
 	}
 	n := pageSize(limit)
-	pages, err := r.store.ChildPages(ctx, orgID, folderID, after, n+1, true)
+	pages, err := r.store.ChildPages(ctx, orgID, folderID, after, n+1, false)
 	if err != nil {
 		return FolderText{}, false, err
 	}
@@ -317,7 +317,13 @@ func (r *Reader) FolderPages(ctx context.Context, a access.Actor, orgID, folderI
 		pages, out.More = pages[:n], true
 	}
 	// A readable folder's pages are readable (grants stop at the KB).
-	for _, p := range pages {
+	for _, meta := range pages {
+		// Keep the lookahead metadata-only and release each raw tree
+		// before fetching the next one. The page may have moved between reads.
+		p, enabled, found, err := r.store.Page(ctx, orgID, meta.ID)
+		if err != nil || !found || !enabled || p.FolderID != folderID {
+			return FolderText{}, false, err
+		}
 		t, err := pageText(ctx, p, inherit(p.Tag, f.EffectiveTag))
 		if err != nil {
 			return FolderText{}, false, err
