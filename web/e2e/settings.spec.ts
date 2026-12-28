@@ -217,6 +217,16 @@ test('Settings tells members that root has access, only while it has', async ({ 
   await expect(kbReader).toHaveURL(`${base}/settings/level?org=${org.orgId}`)
   await expect(note(kbReader)).toHaveText(ROOT_NOTE)
   await expect(kbReader.getByTestId('settings-level')).toHaveCount(0)
+  // There is no level to choose, so the screen says so and doesn't explain levels (FEN-241).
+  const noLevels = kbReader.getByText('There are no settings for you to view in this organization.')
+  const lead = kbReader.getByText('A level inherits each setting')
+  await expect(noLevels).toBeVisible()
+  await expect(lead).toHaveCount(0)
+  await kbReader.goto(`${base}/settings/level`)
+  await expect(kbReader.getByText('Open Settings from an organization.')).toBeVisible()
+  await expect(noLevels).toHaveCount(0)
+  await kbReader.goto(`${base}/settings/level?org=${org.orgId}&level=org`)
+  await expect(kbReader.getByText('Not found or no access.')).toBeVisible()
 
   // The Instance level is about no organization, so it has no note.
   await page.goto(`${base}/settings/level?org=${org.orgId}&level=org`)
@@ -229,6 +239,9 @@ test('Settings tells members that root has access, only while it has', async ({ 
   await reader.reload()
   await expect(reader.getByTestId('settings-viewonly')).toBeVisible()
   await expect(note(reader)).toHaveCount(0)
+  await kbReader.goto(`${base}/settings/level?org=${org.orgId}`)
+  await expect(noLevels).toBeVisible()
+  await expect(note(kbReader)).toHaveCount(0)
 
   for (const p of [reader, workspaceReader, kbReader]) await p.context().close()
 })
