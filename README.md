@@ -1158,7 +1158,9 @@ and grouping separately in List and Board.
 
 Below 600 CSS pixels, use the bottom bar to open Today, Projects, Knowledge
 or Search. Projects returns to the last project you opened in this workspace.
-The **+** button focuses that project's New issue field when you can edit it.
+The **+** button opens that project's New issue field when you can edit it. It
+isn't shown on an issue, a knowledge page or in Settings. On the board and the
+list, **Filter** also holds the title search, Sort, Group and Collapse all.
 Open the header menu to choose another project or browse the Knowledge tree.
 Tap your avatar to switch organizations or workspaces, open Activity, Trash
 and available settings, manage your account or sign out. Choose **Command

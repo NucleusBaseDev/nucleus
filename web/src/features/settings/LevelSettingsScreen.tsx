@@ -1,10 +1,10 @@
-import { useQueries, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Dialog, Tabs } from 'radix-ui'
 import { useId, useRef, useState, type ReactNode } from 'react'
-import { atLeast, roleFor, useAccess } from '../../data/access'
-import { getProjects, type StatusCategory } from '../../data/client'
-import { useOrg, useSession } from '../../data/queries'
+import { accessQuery, atLeast, roleFor } from '../../data/access'
+import type { StatusCategory } from '../../data/client'
+import { useOrgs } from '../../data/queries'
 import {
   clearSetting,
   levelName,
@@ -14,12 +14,11 @@ import {
   useLevelSettings,
   type EffectiveSetting,
   type SettingLevel,
-  type SettingsAt,
   type TemplateStatus,
   type TemplateType,
 } from '../../data/settings'
 import { announce } from '../../ui/announce'
-import { useHeadingFocus } from '../../ui/focus'
+import { requestHeadingFocus, useHeadingFocus } from '../../ui/focus'
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon, LockIcon, PlusIcon } from '../../ui/icons'
 import { StatusIcon } from '../../ui/StatusIcon'
 import { ThemeBinding } from '../../ui/ThemeBinding'
@@ -27,38 +26,23 @@ import { ThemeEditor } from './ThemeEditor'
 import { Backup } from './Backup'
 import { Branding } from './Branding'
 import { IssueAttributes } from './IssueAttributes'
+import { LevelPicker } from './LevelPicker'
 import { ProjectCatalog } from './ProjectCatalog'
 import { ContainerTrash, DeleteContainer, OrgTrash } from './TrashSettings'
+import { choiceKey, useSettingLevels, type LevelChoice } from './useSettingLevels'
 import settingsScreen from './settingsScreen.module.css'
 import settingRow from './settingRow.module.css'
 import editableRow from './editableRow.module.css'
 import nativeSelect from './nativeSelect.module.css'
-import choiceButtons from './choiceButtons.module.css'
 import button from '../../ui/button.module.css'
 import dialog from '../../ui/dialog.module.css'
 import field from '../../ui/field.module.css'
 import hint from '../../ui/hint.module.css'
 import rowList from '../../ui/rowList.module.css'
+import viewSwitch from '../../ui/viewSwitch.module.css'
 import styles from './LevelSettingsScreen.module.css'
 
-/** Every project of a workspace the user can see, following the cursor page by page. */
-async function allProjects(orgId: string, workspaceId: string, signal: AbortSignal) {
-  const out: Awaited<ReturnType<typeof getProjects>>['projects'] = []
-  let cursor: string | undefined
-  do {
-    const page = await getProjects(orgId, workspaceId, cursor, signal)
-    out.push(...page.projects)
-    cursor = page.nextCursor
-  } while (cursor)
-  return { projects: out }
-}
-
-/** One choice of the level picker. */
-type LevelChoice = { level: SettingLevel; id: string; label: string; name: string; at: SettingsAt }
-
 const levelOrder: SettingLevel[] = ['instance', 'org', 'workspace', 'project']
-
-const choiceKey = (c: { level: SettingLevel; id: string }) => `${c.level}:${c.id}`
 
 const copy: Record<string, { label: string; help: string }> = {
   allow_project_logos: {
@@ -106,83 +90,43 @@ export function LevelSettingsScreen({ orgId, level, id }: { orgId?: string; leve
   const heading = useRef<HTMLHeadingElement>(null)
   useHeadingFocus(heading)
   const navigate = useNavigate()
-  const root = !!useSession().data?.user?.root
-  const org = useOrg(orgId ?? '')
-  const access = useAccess(root || !orgId ? undefined : orgId)
-  const workspaces = org.data?.workspaces ?? []
-  const projectLists = useQueries({
-    queries: workspaces.map((w) => ({
-      queryKey: ['members-projects', orgId, w.id],
-      queryFn: ({ signal }: { signal: AbortSignal }) => allProjects(orgId!, w.id, signal),
-      enabled: !!orgId,
-      staleTime: 30_000,
-    })),
-  })
+  const qc = useQueryClient()
+  const orgs = useOrgs()
+  const { root, org, choices, chosen, loading, failed } = useSettingLevels(orgId, level, id)
 
-  const choices: LevelChoice[] = []
-  const reads = (scope: Parameters<typeof roleFor>[1]) => root || atLeast(roleFor(access.data, scope), 'read_only')
-  if (root) choices.push({ level: 'instance', id: '', label: 'Instance', name: 'Instance', at: {} })
-  if (org.data && orgId) {
-    if (reads({})) choices.push({ level: 'org', id: orgId, label: `${org.data.name} (organization)`, name: org.data.name, at: { orgId } })
-    workspaces.forEach((w, i) => {
-      if (reads({ workspaceId: w.id })) choices.push({ level: 'workspace', id: w.id, label: `${w.name} (workspace)`, name: w.name, at: { orgId, workspaceId: w.id } })
-      for (const p of projectLists[i]?.data?.projects ?? []) {
-        if (reads({ workspaceId: w.id, projectId: p.id }))
-          choices.push({ level: 'project', id: p.id, label: `${w.name} › ${p.name} (${p.keyPrefix})`, name: p.name, at: { orgId, workspaceId: w.id, projectId: p.id } })
-      }
-    })
+  const open = (c: LevelChoice) =>
+    void navigate({ to: '/settings/level', search: { org: orgId, level: c.level, ...(c.id && c.level !== 'org' ? { id: c.id } : {}) }, replace: true })
+  /** Another organization opens at its own level, or at the nearest one below that the user can see.
+   * It gets a history entry: with nothing to see there, Back is the way out. */
+  const openOrg = async (next: string) => {
+    const atOrg = root || await qc.fetchQuery(accessQuery(next)).then((a) => atLeast(roleFor(a, {}), 'read_only'), () => false)
+    // The screen loads again, without the picker's button.
+    requestHeadingFocus()
+    void navigate({ to: '/settings/level', search: { org: next, ...(atOrg ? { level: 'org' as const } : {}) } })
   }
-  // Opens scoped to where the user came from, else the nearest level they can see.
-  const wanted = level ? choiceKey({ level, id: id ?? (level === 'org' ? orgId ?? '' : '') }) : undefined
-  const chosen = wanted
-    ? choices.find((c) => choiceKey(c) === wanted)
-    : choices.find((c) => c.level === 'workspace') ?? choices[0]
-  const selectId = useId()
-  // A project may be the only level there is, so wait for the projects before saying there is none.
-  const loading = !!orgId && (org.isPending || (!root && access.isPending) ||
-    (!chosen && (level === 'project' || choices.length === 0) && projectLists.some((q) => q.isPending)))
-  const failed = !!orgId && (org.isError || (!chosen && (access.isError || projectLists.some((q) => q.isError))))
 
   let body
   if (loading) body = <p className={hint.quietNote}>Loading…</p>
-  else if (failed || (wanted && !chosen)) body = <p className={hint.quietNote}>Not found or no access.</p>
+  else if (failed) body = <p className={hint.quietNote}>Not found or no access.</p>
   else if (!chosen) body = <p className={hint.quietNote}>{orgId ? 'There are no settings for you to view in this organization.' : 'Open Settings from an organization.'}</p>
   else
     body = (
       <>
-        <label className={field.fieldLabel} htmlFor={selectId}>
-          Level
-        </label>
-        <select
-          id={selectId}
-          className={`${field.fieldInput} ${nativeSelect.nativeSelect}`}
-          value={choiceKey(chosen)}
-          data-testid="settings-level"
-          onChange={(e) => {
-            const c = choices.find((x) => choiceKey(x) === e.target.value)
-            if (c) void navigate({ to: '/settings/level', search: { org: orgId, level: c.level, ...(c.id && c.level !== 'org' ? { id: c.id } : {}) }, replace: true })
-          }}
-        >
-          {choices.map((c) => (
-            <option key={choiceKey(c)} value={choiceKey(c)}>
-              {c.label}
-            </option>
-          ))}
-        </select>
+        <LevelPicker choices={choices} chosen={chosen} org={org} orgs={orgs.data ?? []} onChoose={open} onChooseOrg={(next) => void openOrg(next)} />
         <ThemeBinding at={chosen.at} />
         <LevelBody key={choiceKey(chosen)} choice={chosen} />
       </>
     )
 
   return (
-    <section className={settingsScreen.settingsScreen} aria-labelledby="level-settings-title" data-testid="level-settings">
+    <section className={`${settingsScreen.settingsScreen} ${styles.levelSettings}`} aria-labelledby="level-settings-title" data-testid="level-settings">
       <h1 className={settingsScreen.screenTitle} id="level-settings-title" ref={heading} tabIndex={-1}>
         Settings
       </h1>
       {(loading || choices.length > 0) && (
         <p className={settingsScreen.screenLead}>A level inherits each setting from the level above unless it sets its own. A lock applies to every level below.</p>
       )}
-      {org.data?.rootAccess && (chosen?.level ?? level) !== 'instance' && (
+      {org?.rootAccess && (chosen?.level ?? level) !== 'instance' && (
         <p className={styles.rootAccessNote} data-testid="root-access-note">
           The root user of this Nucleus instance can see and change everything in this organization, without appearing in its member list.
         </p>
@@ -210,7 +154,7 @@ function LevelBody({ choice }: { choice: LevelChoice }) {
         </p>
       )}
       <Tabs.Root defaultValue="general">
-        <Tabs.List aria-label="Settings sections" className={choiceButtons.choiceButtons}>
+        <Tabs.List aria-label="Settings sections" className={`${viewSwitch.viewSwitch} ${styles.sectionNav}`}>
           <Tabs.Trigger value="general">General</Tabs.Trigger>
           {theme && <Tabs.Trigger value="theme">Theme</Tabs.Trigger>}
           {choice.level === 'instance' && <Tabs.Trigger value="backup">Backup</Tabs.Trigger>}
@@ -356,7 +300,7 @@ function SettingRow({ s, choice, canEdit }: { s: EffectiveSetting; choice: Level
           <p className={settingRow.settingName} id={`${id}-name`}>
             {name}
           </p>
-          <p className={hint.helpText} id={`${id}-help`}>
+          <p className={`${hint.helpText} ${styles.settingHelp}`} id={`${id}-help`}>
             {copy[s.key]?.help}
           </p>
           <p className={settingRow.settingState} id={`${id}-state`} data-testid="setting-state">
@@ -369,7 +313,7 @@ function SettingRow({ s, choice, canEdit }: { s: EffectiveSetting; choice: Level
         {s.type === 'bool' && control}
       </div>
       {s.type !== 'bool' && control}
-      {canEdit && s.settable && !lockedAbove && (
+      {canEdit && s.settable && !lockedAbove && (s.state === 'overridden' || hasBelow) && (
         <div className={settingRow.settingActions}>
           {s.state === 'overridden' && (
             <button type="button" className={`${button.ghostButton} ${button.smallButton} ${settingRow.smallAction}`} data-testid="setting-revert" aria-disabled={busy || undefined}

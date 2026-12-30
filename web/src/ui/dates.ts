@@ -21,6 +21,9 @@ export function localToday(now: Date = new Date()): string {
   return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`
 }
 
+/** Local noon of a YYYY-MM-DD date: the "now" of a day the server names. */
+export const noonOf = (date: string) => new Date(`${date}T12:00:00`)
+
 /** The local date `days` after now's, YYYY-MM-DD. */
 export function localDayAfter(days: number, now: Date = new Date()): string {
   return localToday(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days))
@@ -42,6 +45,14 @@ export function formatDate(date: string, now: Date = new Date(), locale?: string
   if (Number.isNaN(t)) return date
   const sameYear = date.slice(0, 4) === localToday(now).slice(0, 4)
   return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), timeZone: 'UTC' }).format(t)
+}
+
+/** A day with its weekday, as Today's header writes it: "Wed · 25 Nov". */
+export function formatDay(date: string, locale?: string): string {
+  const t = utcDay(date)
+  if (Number.isNaN(t)) return date
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(t)
+  return `${weekday} · ${formatDate(date, noonOf(date), locale)}`
 }
 
 /**

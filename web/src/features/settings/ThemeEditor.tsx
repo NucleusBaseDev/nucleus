@@ -9,6 +9,7 @@ import { themeImageError, uploadThemeImage } from '../../data/themeImages'
 import { announce } from '../../ui/announce'
 import { contrast, presets, themeTokens, type ContextTheme, type ThemeVariant } from '../../ui/contextTheme'
 import type { Theme } from '../../ui/theme'
+import { FileButton } from './FileButton'
 import settingRow from './settingRow.module.css'
 import choiceButtons from './choiceButtons.module.css'
 import button from '../../ui/button.module.css'
@@ -62,18 +63,16 @@ function Appearance({ theme, mode, files, update, choose }: {
         <input type="range" min="0" max="32" aria-label={label + ' corner radius'} value={v.radius ?? 24} onChange={(e) => update({ radius: e.target.valueAsNumber })} />
       </label>
       {images.map((key) => (
-        <div key={key}>
-          <label>{key === 'cover' ? 'Cover' : 'Background'}
+        <div key={key} className={styles.image}>
+          {key === 'cover' ? 'Cover' : 'Background'}
+          <div className={styles.imageRow}>
             <span className={styles.imageThumbnail} style={{ backgroundImage: files[mode]?.[key] ? 'url("' + files[mode][key].url + '")' : tokens['--theme-' + key] }} />
-            <input type="file" aria-label={label + ' ' + key} accept="image/png,image/jpeg,image/webp,image/gif,image/avif" onChange={(e) => {
-              const file = e.target.files?.[0]
-              e.target.value = ''
-              if (file) choose(key, file)
-            }} />
-          </label>
-          {(v[key] || files[mode]?.[key]) && (
-            <button className={`${button.ghostButton} ${button.smallButton}`} aria-label={'Remove ' + label + ' ' + key} onClick={() => choose(key)}>Remove {key}</button>
-          )}
+            <FileButton label={label + ' ' + key} onChoose={(file) => choose(key, file)} />
+            {(v[key] || files[mode]?.[key]) && (
+              <button className={button.ghostButton} aria-label={'Remove ' + label + ' ' + key} onClick={() => choose(key)}>Remove {key}</button>
+            )}
+          </div>
+          {files[mode]?.[key] && <span className={styles.fileName}>{files[mode][key].file.name}</span>}
         </div>
       ))}
     </div>

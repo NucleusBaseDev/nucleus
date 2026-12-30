@@ -4,6 +4,12 @@
   padding: var(--spacing-4) var(--space-2);
 }
 
+@media (width >= 600px) {
+  .settingRow {
+    padding-block: var(--space-14);
+  }
+}
+
 .settingName {
   color: var(--ink);
   font-size: var(--type-row-title-size);

@@ -59,7 +59,7 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
   await cmd(page.request, 'issues.SetDueDate', { orgId, issueId: other.id, dueDate: date }, base)
   await member.reload()
   const lateRow = member.getByTestId('today-row').filter({ hasText: 'Late issue' })
-  await expect(lateRow).toContainText('Overdue')
+  await expect(lateRow.getByTestId('due-text')).toHaveText('Yesterday, overdue')
   const firstGroup = member.getByTestId('today-group-heading').filter({ hasText: 'First project' })
   await expect(firstGroup).toContainText('1 overdue')
   await expect(member.getByText('Other workspace issue')).toHaveCount(0)
@@ -146,7 +146,8 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
   await member.unroute(todayURL, failToday)
   await member.unroute(projectsURL, failToday)
   await member.reload()
-  await expect(member.getByTestId('today-eyebrow')).toContainText(date)
+  const day = member.getByTestId('today-eyebrow').getByRole('time')
+  await expect(day).toHaveAttribute('datetime', date)
   const nextDate = (day: string) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10) }
   let serverDate = nextDate(date)
   await member.route(`**/api/v1/o/${orgId}/today?*`, async (route) => {
@@ -155,13 +156,14 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
   })
   // Returning to the window asks the server for its date, not the browser's.
   await member.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(member.getByTestId('today-eyebrow')).toContainText(serverDate)
-  await expect(pending).toContainText(`Overdue · ${date}`)
+  await expect(day).toHaveAttribute('datetime', serverDate)
+  await expect(pending.getByTestId('due-text')).toHaveText('Yesterday, overdue')
+  await expect(pending.getByTestId('due-text')).toHaveAttribute('datetime', date)
   await expect(pending.getByRole('button', { name: 'Retry' })).toBeVisible()
   // The bounded poll also refreshes while the screen remains open.
   serverDate = nextDate(serverDate)
   await member.evaluate(() => (window as unknown as { runTodayPoll: () => void }).runTodayPoll())
-  await expect(member.getByTestId('today-eyebrow')).toContainText(serverDate)
+  await expect(day).toHaveAttribute('datetime', serverDate)
   await expect(pending.getByRole('button', { name: 'Discard' })).toBeVisible()
   await activate(pending.getByRole('button', { name: 'Retry' }))
   await expect(pending.getByRole('link', { name: 'Queue recovery' })).toBeVisible({ timeout: 15_000 })

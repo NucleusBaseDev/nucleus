@@ -13,29 +13,7 @@
 }
 
 .switchTrack {
-  background: var(--toggle-off);
-  border-radius: var(--rounded-full);
   margin-left: auto;
-  padding: var(--space-2);
-  width: 30px;
-}
-
-.switchTrack::before {
-  background: var(--box);
-  border-radius: var(--rounded-full);
-  content: '';
-  display: block;
-  height: 14px;
-  width: 14px;
-}
-
-[aria-checked='true'] > .switchTrack {
-  background: var(--accent);
-}
-
-[aria-checked='true'] > .switchTrack::before {
-  background: var(--on-accent);
-  transform: translateX(12px);
 }
 
 /* The avatar menu's Appearance row: its name, then the segments. */

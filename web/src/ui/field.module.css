@@ -1,4 +1,4 @@
-/* A form's fields: the label, the box typed in, and the help or the error under it. */
+/* A form's fields: the label, the box typed in, and the help or the error under it. A screen sets --control-height for lower ones. */
 .fieldLabel {
   color: var(--ink-2);
   font-size: var(--type-size-13);
@@ -14,7 +14,7 @@
   color: var(--ink);
   font: inherit;
   font-size: var(--type-ui-size);
-  min-height: var(--spacing-touch-min);
+  min-height: var(--control-height, var(--spacing-touch-min));
   padding: 0 var(--space-12);
   width: 100%;
 }

@@ -32,9 +32,10 @@
   margin-left: var(--spacing-1);
 }
 
-/* The section's own button, at the end of its head (a ghost button). */
+/* The section's own button, at the end of its head: a text button, its words on the column's edge. */
 .sectionAdd {
   margin-left: auto;
+  margin-right: calc(-1 * var(--space-8));
 }
 
 /* Where a link picker opens, over what is below. */
@@ -47,6 +48,8 @@
   position: absolute;
   right: 0;
   top: 0;
+  /* Above the phone's pinned comment box. */
+  z-index: 7;
 }
 
 /* What a section says instead of a list: nothing there, loading, or why not. */

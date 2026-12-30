@@ -111,11 +111,61 @@ export async function openRail(page: Page) {
 /** The tree row (treeitem) with this exact name. */
 export const row = (page: Page, name: string) => page.getByRole('treeitem', { name, exact: true })
 
+/** Edit, Save version or History of the open page or issue, ready to press: on a phone they are in its "⋯" menu. */
+export async function itemAction(page: Page, testId: 'edit-toggle' | 'save-version' | 'history-toggle') {
+  if (isPhone(page)) await activate(page.getByTestId('item-more'))
+  return page.getByTestId(testId)
+}
+
 /** Enters edit mode on the open page or issue (they open read-only); focus goes to the body. */
 export async function enterEdit(page: Page) {
-  const toggle = page.getByTestId('edit-toggle')
+  const toggle = await itemAction(page, 'edit-toggle')
   await expect(toggle).toHaveAccessibleName('Edit')
   await activate(toggle)
   await expect(page.getByTestId('editor')).toHaveAttribute('data-mode', 'edit')
   await expect(page.getByTestId('editor')).toBeFocused()
+}
+
+/** The open project's new-issue field: on the screen on the desktop, behind the + button on a phone. */
+export async function openQuickAdd(page: Page) {
+  const field = page.getByTestId('quick-add')
+  if (isPhone(page)) {
+    await activate(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'New issue' }))
+    await expect(field).toBeFocused()
+  }
+  return field
+}
+
+/** On a phone, closes the sheet that holds the new-issue field. */
+export async function closeQuickAdd(page: Page) {
+  const sheet = page.getByTestId('quick-add-sheet')
+  if (!(await sheet.count())) return
+  await activate(sheet.getByRole('button', { name: 'Close' }))
+  await expect(sheet).toHaveCount(0)
+  // Focus goes back a moment later.
+  await expect(page.locator(':focus')).toHaveCount(1)
+}
+
+/** Makes a project's title filter, sort, group and Collapse all reachable: a phone keeps them in the Filter sheet. */
+export async function openViewControls(page: Page) {
+  if (!isPhone(page)) return
+  await activate(page.getByTestId('filter-button'))
+  await expect(page.getByTestId('filter-menu')).toBeVisible()
+}
+
+/** On a phone, closes the Filter sheet. */
+export async function closeViewControls(page: Page) {
+  const sheet = page.getByTestId('filter-menu')
+  if (!isPhone(page)) return
+  await activate(sheet.getByRole('button', { name: 'Close' }))
+  await expect(sheet).toHaveCount(0)
+  // Focus goes back a moment later.
+  await expect(page.getByTestId('filter-button')).toBeFocused()
+}
+
+/** Switches Settings to another level through its step of the level picker. */
+export async function chooseLevel(page: Page, level: 'org' | 'workspace' | 'project', name: string) {
+  await activate(page.getByTestId(`settings-level-${level}`))
+  await activate(page.getByTestId(`settings-level-${level}-menu`).getByRole('menuitemradio', { name }))
+  await expect(page.getByTestId('settings-level')).toHaveAttribute('data-level', new RegExp(`^${level}:`))
 }

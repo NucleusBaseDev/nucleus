@@ -85,7 +85,7 @@ export function IssueAttributes({ orgId, workspaceId, canEdit }: { orgId: string
           </span>
         )}
       </h2>
-      <p className={hint.helpText}>
+      <p className={settingsScreen.sectionHelp}>
         {workspaceId
           ? 'Extra fields on every issue of this workspace’s projects, after the organization’s.'
           : 'Extra fields on every issue of the organization.'}{' '}

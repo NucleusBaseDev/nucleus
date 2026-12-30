@@ -91,7 +91,7 @@ export function LinkedPages({ orgId, issueId, canEdit }: { orgId: string; issueI
         {canEdit && <button
           ref={opener}
           type="button"
-          className={`${button.ghostButton} ${button.smallButton} ${section.sectionAdd}`}
+          className={`${button.linkButton} ${section.sectionAdd}`}
           aria-haspopup="listbox"
           aria-expanded={picking}
           onClick={() => setPicking((p) => !p)}

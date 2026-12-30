@@ -46,7 +46,7 @@ export function IssueSteps({ orgId, project, steps, list, flash }: {
           <ChevronDownIcon size={15} />
         </button>
       </span>
-      <IssueNavigationStatus initialError={list.isError} initialLoaded={list.data?.loaded} incomplete={list.data?.loaded === false || !!list.data?.nextCursor} loadError={!!list.data?.loadError} retryInitial={() => void list.refetch()} retryMore={() => void issues.loadMore(orgId, project.id)} />
+      <IssueNavigationStatus className={styles.loading} initialError={list.isError} initialLoaded={list.data?.loaded} incomplete={list.data?.loaded === false || !!list.data?.nextCursor} loadError={!!list.data?.loadError} retryInitial={() => void list.refetch()} retryMore={() => void issues.loadMore(orgId, project.id)} />
       {at >= 0 && (
         <span className={styles.position} data-testid="issue-position">
           {at + 1} / {count}

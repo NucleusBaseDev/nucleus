@@ -11,8 +11,9 @@ import { BrandedLoader } from '../../ui/BrandedLoader'
 import { PanelToggle } from '../../ui/PanelToggle'
 import { RestoreNote } from '../../ui/RestoreNote'
 import { useTopBar } from '../../ui/topBar'
+import { useIsPhone } from '../../ui/useIsPhone'
 import { useSidePanel } from '../../ui/useSidePanel'
-import { EditButton, ItemActions, ItemBar, ItemTitle, useEditMode } from '../edit'
+import { EditButton, ItemActions, ItemBar, ItemMenu, ItemTitle, useEditMode } from '../edit'
 import { useEditorFilesFor } from '../files'
 import { HistoryPanel, inSidePanel, useOpenVersion, VersionControls } from '../history'
 import { BacklinksPanel, useEditorLinksFor } from '../links'
@@ -57,6 +58,7 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
   const canEditDecided = useCanDecided(orgId, { workspaceId: ws.id, kbId: ws.kbId })
   const canEdit = canEditDecided ?? false
   const topBar = useTopBar()
+  const phone = useIsPhone()
   const side = useSidePanel()
   const draft = usePageDraft(orgId, pageId)
   const { v, commitTitle } = usePageVersions({ orgId, pageId, canEdit, draft })
@@ -98,8 +100,14 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
   const actions = (
     <ItemActions>
       <SaveStatus pageId={pageId} dirty={draft.dirty} stale={!!stale && !stale.clean} updatedAt={meta?.updatedAt} savedVersion={v.saved} />
-      {canEdit && <EditButton edit={edit} />}
-      <VersionControls v={controls} disabled={!!stale} />
+      {phone ? (
+        <ItemMenu edit={edit} canEdit={canEdit} v={controls} paused={!!stale} />
+      ) : (
+        <>
+          {canEdit && <EditButton edit={edit} />}
+          <VersionControls v={controls} disabled={!!stale} />
+        </>
+      )}
     </ItemActions>
   )
   // Across the top of the box, above the top row (DESIGN components.ai-banner).
@@ -109,21 +117,18 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
     <article className={styles.screen} data-fill-box="" data-testid="page" aria-labelledby="page-title-label">
       {topBar?.banner && banner && createPortal(banner, topBar.banner)}
       {!topBar && banner}
+      {!topBar && (
+        <ItemBar>
+          {location}
+          {actions}
+          {sideToggle}
+        </ItemBar>
+      )}
       {topBar?.start && createPortal(location, topBar.start)}
       {topBar?.end && createPortal(actions, topBar.end)}
       {topBar?.side && createPortal(sideToggle, topBar.side)}
       <div className={styles.grid} data-testid="page-grid" data-side-hidden={!side.shown || undefined}>
         <div className={styles.pageMain}>
-          {!topBar && (
-            <ItemBar>
-              {/* The location; the panel toggle ends its line, as it ends the issue's top bar. */}
-              <div className={styles.itemWhere} data-testid="item-where">
-                {location}
-                {sideToggle}
-              </div>
-              {actions}
-            </ItemBar>
-          )}
           {stale && <StaleNotice stale={stale} reload={reload} storageFailed={kb.queue.storageFailed} text={() => draft.typed() ?? stale.local ?? saved} onKeep={keepEdits} />}
           {!stale && kept && <KeptNotice version={kept} onOpenHistory={() => controls.setOpen(true)} onDismiss={() => kb.dismissKept(pageId)} />}
           {v.note && <RestoreNote note={v.note} onDismiss={v.dismissNote} />}

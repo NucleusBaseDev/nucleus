@@ -1,7 +1,7 @@
 import type { Editor } from '@tiptap/core'
 import { activate, expect, test, type Page } from './test.ts'
 import { focusEnd, openEditor, savedDoc, slash, textOf, type Doc } from './editor-helpers.ts'
-import { cmd, createPage, enterEdit, firstOrg } from './kb-helpers.ts'
+import { cmd, createPage, enterEdit, firstOrg, itemAction } from './kb-helpers.ts'
 
 // FEN-85 acceptance: a Mermaid block (a code block whose language is
 // mermaid) shows Source or Diagram; the diagram is drawn by the self-hosted
@@ -134,7 +134,7 @@ test.describe('Mermaid diagrams', () => {
     await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'page', itemId: versioned })
     await page.goto(`/o/${org.orgId}/page/${versioned}`)
     await expect(page.frameLocator(frameSel).locator('svg').first()).toBeVisible({ timeout: 20000 })
-    await activate(page.getByTestId('history-toggle'))
+    await activate(await itemAction(page, 'history-toggle'))
     await activate(page.getByTestId('history-row').first())
     const version = page.getByTestId('version-preview')
     await expect(version).toBeVisible()

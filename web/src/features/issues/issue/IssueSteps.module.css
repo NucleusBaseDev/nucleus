@@ -13,6 +13,36 @@
   white-space: nowrap;
 }
 
+/* Phone: one line. The position gives way first; loading is only said, a failure takes a line of its own. */
+@media (width < 600px) {
+  .position {
+    flex: 1 1 0;
+  }
+
+  /* Ends the line with the menu and panel toggle when there is no position to fill it. */
+  .arrows {
+    margin-right: auto;
+  }
+
+  .position [data-wide-only] {
+    display: none;
+  }
+
+  .loading[data-failed] {
+    flex: 1 0 100%;
+    order: 1;
+  }
+
+  .loading:not([data-failed]) {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+}
+
 .arrows {
   align-items: center;
   display: inline-flex;

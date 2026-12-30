@@ -1,7 +1,7 @@
 import { chromiumOnly, expect, routedTest, test, type APIRequestContext, type Page, skipIn } from './test.ts'
 import type { Locator } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
-import { cmd, createFolder, createPage, enterEdit, firstOrg, isPhone, isolatedOrg, openRail, readPage, row, uniq, withIds, type Doc, type DocNode, type Org } from './kb-helpers.ts'
+import { closeQuickAdd, cmd, createFolder, createPage, enterEdit, firstOrg, isPhone, isolatedOrg, itemAction, openQuickAdd, openRail, readPage, row, uniq, withIds, type Doc, type DocNode, type Org } from './kb-helpers.ts'
 
 // FEN-8 to FEN-16: the content column and panel toggles, read and edit mode,
 // the AI banner, heading focus, the Knowledge tree and project dropdown,
@@ -73,6 +73,8 @@ async function pixels(page: Page, y: number, xs: number[]) {
 const near = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]) <= 3)
 const editorBody = (page: Page) => page.getByTestId('editor')
 const toggle = (page: Page) => page.getByTestId('edit-toggle')
+/** What takes the focus when edit mode ends: Edit, or on a phone the menu it is in. */
+const modeButton = (page: Page) => (isPhone(page) ? page.getByTestId('item-more') : toggle(page))
 
 // ---- FEN-8, FEN-9: the content column and the panel toggles ------------------
 
@@ -104,8 +106,6 @@ test.describe('content column and panel toggles', () => {
     const blocks = {
       title: page.getByTestId('page-title'),
       meta: page.getByTestId('page-meta'),
-      // The phone's own location row; on desktop the location is in the frame's top row.
-      ...(isPhone(page) ? { location: page.getByTestId('item-where') } : {}),
       prose: editorBody(page).locator('> p').first(),
       'narrow table': editorBody(page).getByTestId('table-block').first(),
     }
@@ -135,10 +135,10 @@ test.describe('content column and panel toggles', () => {
 
     if (isPhone(page)) {
       const shown = await column(blocks)
-      // The side-panel toggle ends the location's line, above the actions, however long the save state is.
-      const [t, edit, path] = [await box(page.getByTestId('side-panel-toggle')), await box(toggle(page)), await box(page.getByTestId('kb-path'))]
-      expect(Math.abs(t.y + t.height / 2 - (path.y + path.height / 2))).toBeLessThan(2)
-      expect(t.y + t.height).toBeLessThan(edit.y + 1)
+      // The location starts the item bar's one line and the side-panel toggle ends it, on the column's edges.
+      const [t, more, path] = [await box(page.getByTestId('side-panel-toggle')), await box(page.getByTestId('item-more')), await box(page.getByTestId('kb-path'))]
+      for (const b of [more, path]) expect(Math.abs(t.y + t.height / 2 - (b.y + b.height / 2))).toBeLessThan(2)
+      expect(Math.round(path.x)).toBe(shown.x)
       expect(Math.round(t.x + t.width)).toBe(shown.x + shown.width)
       await page.getByRole('button', { name: 'Hide side panel' }).click()
       await expect(page.getByTestId('page-side')).toHaveAttribute('inert', '')
@@ -229,7 +229,7 @@ test.describe('content column and panel toggles', () => {
     await page.keyboard.press(']')
     await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(720)
     await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'issue', itemId: i.id })
-    await page.getByTestId('history-toggle').click()
+    await (await itemAction(page, 'history-toggle')).click()
     await page.getByTestId('history-row').click()
     // A comparison takes the live title's place, in the same column.
     const compared: Record<string, Locator> = { comparison: page.getByTestId('version-preview'), title: page.getByTestId('diff-title'), links: blocks.links }
@@ -244,7 +244,7 @@ test.describe('content column and panel toggles', () => {
     const p = await createProject(page.request, org, 'Touch')
     const issue = await createIssue(page.request, org, p, 'Big enough')
     await openIssue(page, org, issue.key)
-    const buttons = [page.getByTestId('issue-back'), page.getByRole('button', { name: 'Previous issue' }), page.getByRole('button', { name: 'Next issue' }), toggle(page)]
+    const buttons = [page.getByTestId('issue-back'), page.getByRole('button', { name: 'Previous issue' }), page.getByRole('button', { name: 'Next issue' }), page.getByTestId('item-more')]
     for (const b of buttons) {
       const size = await box(b)
       expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(44)
@@ -487,11 +487,11 @@ test.describe('read and edit mode', () => {
     const pid = await createPage(page.request, org)
     for (const open of [() => openPage(page, org, pid), () => openIssue(page, org, issue.key)]) {
       await open()
-      const history = page.getByTestId('history-toggle')
-      await history.click()
+      await (await itemAction(page, 'history-toggle')).click()
       await expect(page.getByTestId('history-panel')).toBeVisible()
       await page.getByRole('button', { name: 'Hide side panel' }).click()
-      await expect(history).toHaveAttribute('aria-pressed', 'false')
+      const history = await itemAction(page, 'history-toggle')
+      await expect(history).toHaveAttribute(isPhone(page) ? 'aria-checked' : 'aria-pressed', 'false')
       await history.click()
       await expect(page.getByTestId('history-panel')).toBeVisible()
       await expect(page.getByRole('button', { name: 'Hide side panel' })).toBeVisible()
@@ -506,7 +506,7 @@ test.describe('read and edit mode', () => {
     const issue = await createIssue(page.request, org, p, 'Before', doc(para('body')))
     await openIssue(page, org, issue.key)
     const editor = editorBody(page)
-    await expect(toggle(page)).toHaveAttribute('aria-keyshortcuts', 'E')
+    if (!isPhone(page)) await expect(toggle(page)).toHaveAttribute('aria-keyshortcuts', 'E')
 
     await page.keyboard.press('e')
     await expect(editor).toBeFocused()
@@ -535,8 +535,8 @@ test.describe('read and edit mode', () => {
     await page.keyboard.type('!')
     await page.keyboard.press('Escape')
     await expect(editor).toHaveAttribute('data-mode', 'read')
-    await expect(toggle(page)).toBeFocused()
-    await expect(toggle(page)).toHaveAccessibleName('Edit')
+    await expect(modeButton(page)).toBeFocused()
+    await expect(modeButton(page)).toHaveAccessibleName(isPhone(page) ? 'More actions' : 'Edit')
     await expect(page.getByTestId('issue-title')).toHaveText('After')
     await expect.poll(async () => (await readIssue(page.request, org, issue.key)).title).toBe('After')
     await expect.poll(async () => JSON.stringify((await readIssue(page.request, org, issue.key)).description)).toContain('body edited /!')
@@ -559,7 +559,7 @@ test.describe('read and edit mode', () => {
     const name = uniq('Escaped')
     await page.getByRole('textbox', { name: 'Page name' }).fill(name)
     await page.keyboard.press('Escape')
-    await expect(toggle(page)).toBeFocused()
+    await expect(modeButton(page)).toBeFocused()
     await expect(page.getByTestId('page-title')).toHaveText(name)
     await expect.poll(async () => (await readPage(page.request, org, pid)).name).toBe(name)
 
@@ -576,7 +576,7 @@ test.describe('read and edit mode', () => {
     await expect(editor).toHaveAttribute('data-mode', 'edit')
     await page.keyboard.press('Escape')
     await expect(editor).toHaveAttribute('data-mode', 'read')
-    await expect(toggle(page)).toBeFocused()
+    await expect(modeButton(page)).toBeFocused()
     // Esc on a page goes nowhere further.
     await page.keyboard.press('Escape')
     await expect(page).toHaveURL(new RegExp(`/page/${pid}$`))
@@ -589,8 +589,13 @@ test.describe('read and edit mode', () => {
     const issue = await createIssue(page.request, org, p, 'Keep me', doc(para('body')))
     await openIssue(page, org, issue.key)
     const editor = editorBody(page)
-    await toggle(page).focus()
+    await modeButton(page).focus()
     await page.keyboard.press('Enter')
+    if (isPhone(page)) {
+      // The menu opens on its first entry, Edit.
+      await expect(toggle(page)).toBeFocused()
+      await page.keyboard.press('Enter')
+    }
     await expect(editor).toBeFocused()
     await expect(editor.locator('p')).toHaveCount(1)
     await page.getByRole('textbox', { name: 'Issue title' }).fill('   ')
@@ -651,7 +656,7 @@ test.describe('read and edit mode', () => {
     const p = await createProject(page.request, org, 'Typing')
     const issue = await createIssue(page.request, org, p, 'Letters')
     await page.goto(`/o/${org.orgId}/p/${p.keyPrefix}`)
-    await page.getByTestId('quick-add').click()
+    await (await openQuickAdd(page)).click()
     await expect(page.getByTestId('quick-add')).toBeFocused()
     await page.keyboard.type('eee')
     await expect(page.getByTestId('quick-add')).toHaveValue('eee')
@@ -781,7 +786,7 @@ test.describe('read and edit mode', () => {
     const pid = await createPage(page.request, org, { doc: doc(task('locked')) })
     await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'page', itemId: pid })
     await openPage(page, org, pid)
-    await page.getByTestId('history-toggle').click()
+    await (await itemAction(page, 'history-toggle')).click()
     await page.getByTestId('history-row').click()
     await page.getByRole('radio', { name: 'Preview' }).click()
     const preview = page.getByTestId('editor-readonly').getByRole('checkbox')
@@ -838,7 +843,7 @@ test.describe('read and edit mode', () => {
       await page.keyboard.press('Space')
       expect(await box.isChecked()).toBe(checked)
       // Locked in edit mode too.
-      await toggle(page).click()
+      await (await itemAction(page, 'edit-toggle')).click()
       await expect(box).toBeDisabled()
       await page.getByTestId('stale-notice').getByRole('button', { name: 'Reload' }).click()
       await expect(editorBody(page)).toContainText('theirs')
@@ -1109,17 +1114,18 @@ test.describe('name fields stop at 50', () => {
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Quick limit')
     await page.goto(`/o/${org.orgId}/p/${p.keyPrefix}`)
-    const quick = page.getByTestId('quick-add')
+    const quick = await openQuickAdd(page)
     await quick.click()
     await exercise(page, quick, page.getByTestId('quick-add-error'), TITLE_COPY)
     const created = 'q'.repeat(50)
     await quick.fill(created)
-    // Leaving keeps what was typed.
-    await page.getByRole('heading', { level: 1 }).click()
+    // Leaving the field keeps what was typed.
+    await (isPhone(page) ? page.getByRole('heading', { name: /^New issue in/ }) : page.getByRole('heading', { level: 1 })).click()
     await expect(quick).toHaveValue(created)
     await quick.press('Enter')
     await expect(page.getByTestId('issue-row').filter({ hasText: created })).toBeVisible()
     await expect(page.getByTestId('quick-add-error')).toHaveCount(0)
+    await closeQuickAdd(page)
 
     const rail = await openRail(page)
     await rail.getByRole('button', { name: 'New in Knowledge' }).click()
@@ -1146,7 +1152,7 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/
 const differences = (page: Page) => page.getByRole('region', { name: 'Version differences' })
 
 async function openVersion(page: Page, index = 0) {
-  await page.getByTestId('history-toggle').click()
+  await (await itemAction(page, 'history-toggle')).click()
   await page.getByTestId('history-row').nth(index).click()
 }
 
@@ -1517,7 +1523,7 @@ test.describe('review follow-ups', () => {
       await open()
       await openVersion(page)
       await expect(page.getByTestId('version-preview')).toBeVisible()
-      await toggle(page).click()
+      await (await itemAction(page, 'edit-toggle')).click()
       await expect(page.getByTestId('version-preview')).toHaveCount(0)
       await expect(editorBody(page)).toBeFocused()
     }
@@ -1691,7 +1697,7 @@ test.describe('review follow-ups', () => {
     await expect(page.getByTestId('editor')).toBeVisible({ timeout: 20_000 })
     const heading = editorBody(page).getByRole('heading', { name: 'The target' })
     await expect(heading).toBeInViewport()
-    const bar = page.getByTestId(isPhone(page) ? 'item-actions' : 'top-bar')
+    const bar = page.getByTestId(isPhone(page) ? 'item-bar' : 'top-bar')
     await expect.poll(async () => {
       const [target, topRow] = await Promise.all([box(heading), box(bar)])
       return target.y - (topRow.y + topRow.height)

@@ -13,6 +13,7 @@ import menu from './menu.module.css'
 import avatar from './userAvatar.module.css'
 import button from './button.module.css'
 import dialog from './dialog.module.css'
+import switchTrack from './switchTrack.module.css'
 import themeSwitch from './ThemeSwitch.module.css'
 import styles from './AccountAppearance.module.css'
 
@@ -63,7 +64,7 @@ function SwitchLabel({ name, note, noteId }: { name: string; note: string; noteI
         {name}
         <span className={styles.switchNote} id={noteId} aria-hidden="true">{note}</span>
       </span>
-      <span className={styles.switchTrack} aria-hidden="true" />
+      <span className={`${switchTrack.track} ${styles.switchTrack}`} aria-hidden="true" />
     </>
   )
 }

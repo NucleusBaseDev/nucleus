@@ -90,7 +90,16 @@
 
 /* An option of a picker, and the check on the chosen one. */
 .choiceItem {
+  max-width: min(360px, calc(100vw - 44px));
   min-width: 180px;
+  overflow-wrap: anywhere;
+}
+
+.choiceDetail {
+  color: var(--muted);
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
 }
 
 .choiceCheck {

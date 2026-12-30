@@ -1,0 +1,51 @@
+import { Dialog } from 'radix-ui'
+import { useRef, type ComponentProps } from 'react'
+import type { ProjectRow } from '../../../data/issues'
+import { CloseIcon } from '../../../ui/icons'
+import { QuickAdd } from './QuickAdd'
+import button from '../../../ui/button.module.css'
+import dialog from '../../../ui/dialog.module.css'
+import styles from './QuickAddSheet.module.css'
+
+/**
+ * The phone's new-issue field (FEN-259), which the + button opens over the
+ * list or board. It stays for the next issue until closed; focus then goes
+ * back to where it was, else to the + button.
+ */
+export function QuickAddSheet({ project, draft, onClose }: { project: ProjectRow; draft: ComponentProps<typeof QuickAdd>['draft']; onClose: () => void }) {
+  const input = useRef<HTMLInputElement>(null)
+  const opener = useRef<Element | null>(null)
+  return (
+    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className={dialog.scrim} />
+        <Dialog.Content
+          className={styles.sheet}
+          aria-describedby={undefined}
+          data-testid="quick-add-sheet"
+          // Escape that only ends an IME composition leaves the sheet open.
+          onEscapeKeyDown={(e) => e.isComposing && e.preventDefault()}
+          onOpenAutoFocus={(e) => {
+            e.preventDefault()
+            opener.current = document.activeElement
+            input.current?.focus()
+          }}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault()
+            const from = opener.current
+            const back = from instanceof HTMLElement && from !== document.body && from.isConnected ? from : document.querySelector<HTMLElement>('[data-floating-action]')
+            back?.focus()
+          }}
+        >
+          <div className={dialog.dialogHead}>
+            <Dialog.Title className={dialog.dialogTitle}>New issue in {project.name}</Dialog.Title>
+            <Dialog.Close className={button.iconButton} aria-label="Close">
+              <CloseIcon size={18} />
+            </Dialog.Close>
+          </div>
+          <QuickAdd ref={input} project={project} draft={draft} />
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}

@@ -1,0 +1,19 @@
+/* At the top of the screen, clear of the phone's keyboard. */
+.sheet {
+  background: var(--menu);
+  border-radius: var(--rounded-panel);
+  box-shadow: var(--shadow-menu);
+  box-sizing: border-box;
+  left: var(--spacing-3);
+  padding: var(--spacing-4);
+  position: fixed;
+  right: var(--spacing-3);
+  top: calc(var(--spacing-3) + env(safe-area-inset-top));
+  z-index: 41;
+}
+
+@media (forced-colors: active) {
+  .sheet {
+    border: 1px solid CanvasText;
+  }
+}

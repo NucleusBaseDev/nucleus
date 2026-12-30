@@ -2,7 +2,7 @@ import { activate } from './test.ts'
 import type { Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
-import { cmd, firstOrg, openRail } from './kb-helpers.ts'
+import { cmd, firstOrg, isPhone, itemAction, openRail } from './kb-helpers.ts'
 
 // FEN-33 / BEN-3: root adds users in Settings › Users; a user with no role
 // sees the "no access yet" state; a Read-only user reads a page with no edit
@@ -79,8 +79,10 @@ test('root adds a user; read-only reads without edit controls; writes are refuse
   // The reader reads the page: no Edit, no tree menu, no New in Knowledge.
   await reader.goto(`${base}/o/${orgId}/page/${pid}`)
   await expect(reader.getByTestId('page-title')).toHaveText('Shared notes', { timeout: 10_000 })
+  await expect(await itemAction(reader, 'history-toggle')).toBeVisible()
   await expect(reader.getByTestId('edit-toggle')).toHaveCount(0)
   await expect(reader.getByTestId('save-version')).toHaveCount(0)
+  if (isPhone(reader)) await reader.keyboard.press('Escape')
   const rail = await openRail(reader)
   await expect(rail.getByRole('treeitem', { name: 'Shared notes' })).toBeVisible()
   await expect(rail.getByRole('button', { name: 'New in Knowledge' })).toHaveCount(0)
@@ -103,6 +105,11 @@ test('root adds a user; read-only reads without edit controls; writes are refuse
   await expect(reader.getByTestId('type-menu')).toHaveCount(0)
   await expect(cmd(reader.request, 'issues.SetPriority', { orgId, issueId: issue.id, priority: 'low' }, base)).rejects.toThrow(/403/)
   await expect(cmd(reader.request, 'issues.SetType', { orgId, issueId: issue.id, type: 'Task' }, base)).rejects.toThrow(/403/)
+
+  // FEN-264, FEN-265: no invitation to write, no room left for a text, and no comment box.
+  await expect(reader.getByTestId('add-description')).toHaveCount(0)
+  await expect(reader.getByTestId('comment-composer')).toHaveCount(0)
+  expect((await reader.getByTestId('editor').boundingBox())!.height).toBeLessThan(60)
 
   // Revoked: the next request no longer finds the organization.
   await activate(page.getByTestId('revoke-member'))

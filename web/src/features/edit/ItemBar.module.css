@@ -1,8 +1,4 @@
-/*
- * The save state, Edit and the version controls (desktop: in the frame's top
- * row). On the phone they make the item bar: what the item is, then its actions,
- * which stay at the top while it scrolls so Done and History stay in reach.
- */
+/* The save state, Edit and the version controls (desktop: in the frame's top row). */
 .itemActions {
   align-items: center;
   display: flex;
@@ -20,24 +16,32 @@
   }
 }
 
+/*
+ * Phone (components.item-bar): one line, edge to edge at the top of the box and
+ * kept there, so nothing scrolls past beside it. Trouble with saving takes a
+ * line of its own under it (ui/saveStatus.module.css).
+ */
+.itemBar {
+  align-items: center;
+  background: var(--phone-surface, var(--box));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  margin: calc(var(--spacing-3) * -1) calc(var(--spacing-phone-margin) * -1) var(--spacing-2);
+  padding: var(--spacing-1) var(--spacing-phone-margin);
+  position: sticky;
+  top: calc(var(--spacing-4) * -1);
+  z-index: 6;
+}
+
 @media (width < 600px) {
-  /* The key or location scrolls away; the actions alone stay, on their own line. */
-  .itemBar {
+  /* Its parts are items of the bar's line. */
+  .itemActions {
     display: contents;
   }
 
-  /* Edge to edge, so nothing scrolls past beside it. */
-  .itemActions {
-    background: var(--phone-surface, var(--box));
-    margin: 0 calc(var(--spacing-phone-margin) * -1) var(--spacing-3);
-    padding: var(--spacing-1) var(--spacing-phone-margin);
-    position: sticky;
-    top: calc(var(--spacing-4) * -1);
-    z-index: 6;
-  }
-
-  /* Focus and scroll targets stop below the bar, wrapped onto two lines or not. */
-  [data-content-box]:has(.itemActions) {
+  /* Focus and scroll targets stop below the bar, with the line under it or not. */
+  [data-content-box]:has(.itemBar) {
     scroll-padding-top: var(--space-96);
   }
 }

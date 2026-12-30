@@ -98,14 +98,10 @@
   flex: none;
 }
 
-/* A button of the navigation floats over the content: it ends above it, and a bar at its foot beside it. */
+/* A button of the navigation floats over the content: it ends above it. */
 .phoneFrame .contentBox:has(+ nav [data-floating-action]) {
-  padding-bottom: var(--space-84);
-  scroll-padding-bottom: var(--space-84);
-}
-
-.phoneFrame .contentBox:has(+ nav [data-floating-action]) [data-bottom-bar] {
-  padding-inline-end: calc(var(--space-52) + var(--spacing-2));
+  padding-bottom: var(--space-80);
+  scroll-padding-bottom: var(--space-80);
 }
 
 /* The rail as a sheet: the menu surface sliding over the screen. */

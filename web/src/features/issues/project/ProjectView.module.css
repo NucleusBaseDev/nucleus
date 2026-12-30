@@ -1,6 +1,5 @@
 .project {
-  margin: 0 auto;
-  max-width: 920px;
+  margin: 0;
 }
 
 .eyebrow {
@@ -21,6 +20,11 @@
 
 .title {
   margin: 0 0 var(--spacing-5);
+}
+
+/* The desktop's new-issue field. */
+.quickAdd {
+  margin-bottom: var(--spacing-6);
 }
 
 /* Filtered to empty: one empty state across the view. */

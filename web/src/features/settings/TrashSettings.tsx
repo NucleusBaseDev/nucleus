@@ -85,7 +85,7 @@ export function DeleteContainer({ level, orgId, id, name, workspaceId }: { level
       <h2 className={settingsScreen.sectionTitle} id={`delete-${level}`}>
         Delete {what}
       </h2>
-      <p className={hint.helpText}>Moves {name} and everything in it to the trash.</p>
+      <p className={settingsScreen.sectionHelp}>Moves {name} and everything in it to the trash.</p>
       <button type="button" className={button.dangerButton} onClick={() => setOpen(true)} data-testid={`delete-${level}`}>
         Delete {what}…
       </button>
@@ -144,7 +144,7 @@ function TrashList({ rows, emptyText, onRestore, onPurge }: {
       <h2 className={settingsScreen.sectionTitle} id="trash-title">
         Trash
       </h2>
-      <p className={hint.helpText}>Nothing here expires. Restore brings an item back as it was; Delete permanently can’t be undone.</p>
+      <p className={settingsScreen.sectionHelp}>Nothing here expires. Restore brings an item back as it was; Delete permanently can’t be undone.</p>
       {rows.length === 0 ? (
         <p className={hint.quietNote} data-testid="trash-empty">
           {emptyText}

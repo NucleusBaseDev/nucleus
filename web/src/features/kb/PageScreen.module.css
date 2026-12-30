@@ -92,18 +92,6 @@
   }
 }
 
-@media (width < 600px) {
-  /* The location and the panel toggle; their row scrolls away. */
-  .itemWhere {
-    align-items: center;
-    display: flex;
-    gap: var(--spacing-3);
-    justify-content: space-between;
-    margin-bottom: var(--spacing-1);
-    min-width: 0;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .grid,
   .grid[data-side-hidden],

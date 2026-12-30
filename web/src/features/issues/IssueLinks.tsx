@@ -105,7 +105,7 @@ export function IssueLinks({ orgId, issue, canEdit }: { orgId: string; issue: Is
             open={menu}
             onOpenChange={setMenu}
             align="end"
-            triggerProps={{ className: `${button.ghostButton} ${button.smallButton} ${section.sectionAdd}`, 'data-testid': 'link-issue' }}
+            triggerProps={{ className: `${button.linkButton} ${section.sectionAdd}`, 'data-testid': 'link-issue' }}
           >
             <LinkGlyph size={13} /> Link issue
           </PickerMenu>

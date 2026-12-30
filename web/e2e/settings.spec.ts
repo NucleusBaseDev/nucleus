@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
-import { cmd, firstOrg, isPhone, openRail } from './kb-helpers.ts'
+import { chooseLevel, cmd, firstOrg, isPhone, openRail } from './kb-helpers.ts'
 
 // FEN-52, FEN-56, FEN-57 (BEN-30, BEN-36, BEN-37): one settings layout at
 // every level, with each value's state and source; the workspace KB switch
@@ -34,7 +34,7 @@ test('level settings: KB switch, lock from above, templates', async ({ page, fre
   await activate(rail.getByTestId('settings-menu'))
   await activate(page.getByTestId('menu-settings-workspace'))
   await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible()
-  await expect(page.getByTestId('settings-level')).toHaveValue(`workspace:${org.wsId}`)
+  await expect(page.getByTestId('settings-level')).toHaveAttribute('data-level', `workspace:${org.wsId}`)
 
   // The first workspace's KB is its own "on".
   const kb = settingRow(page, 'kb_enabled')
@@ -53,7 +53,7 @@ test('level settings: KB switch, lock from above, templates', async ({ page, fre
   await expect(kb.getByTestId('setting-state')).toHaveText('Default')
 
   // The organization turns it on and locks it: the workspace shows it locked, read-only.
-  await page.getByTestId('settings-level').selectOption(`org:${org.orgId}`)
+  await chooseLevel(page, 'org', 'Settings space')
   const orgKb = settingRow(page, 'kb_enabled')
   await activate(orgKb.getByTestId('setting-kb_enabled'))
   await expect(orgKb.getByTestId('setting-kb_enabled')).toHaveAttribute('aria-checked', 'true')
@@ -61,7 +61,7 @@ test('level settings: KB switch, lock from above, templates', async ({ page, fre
   await expect(orgKb.getByTestId('setting-lock')).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(() => kbOn(page.request, base, org.orgId)).toBe(true)
 
-  await page.getByTestId('settings-level').selectOption(`workspace:${org.wsId}`)
+  await chooseLevel(page, 'workspace', 'Settings space')
   const locked = settingRow(page, 'kb_enabled')
   await expect(locked.getByTestId('setting-state')).toHaveText('Locked by organization')
   await expect(locked.getByTestId('setting-kb_enabled')).toHaveAttribute('aria-disabled', 'true')
@@ -72,7 +72,7 @@ test('level settings: KB switch, lock from above, templates', async ({ page, fre
   ).rejects.toThrow(/locked/)
 
   // The organization's status template: rename Todo to Ready; new projects copy it.
-  await page.getByTestId('settings-level').selectOption(`org:${org.orgId}`)
+  await chooseLevel(page, 'org', 'Settings space')
   const statuses = settingRow(page, 'status_template')
   await statuses.getByLabel('Status 2 name').fill('Ready')
   await activate(statuses.getByTestId('template-save'))
@@ -82,7 +82,7 @@ test('level settings: KB switch, lock from above, templates', async ({ page, fre
   expect((list.statuses as { name: string }[]).map((s) => s.name)).toEqual(['Backlog', 'Ready', 'In progress', 'Review', 'Done'])
 
   // The instance retention policy shows its effective value with no edit actions.
-  await page.getByTestId('settings-level').selectOption('instance:')
+  await activate(page.getByTestId('settings-level-instance'))
   const retention = settingRow(page, 'version_retention')
   await expect(retention.getByTestId('setting-version_retention')).toHaveText('3 days')
   await expect(retention.getByRole('button')).toHaveCount(0)
@@ -92,7 +92,7 @@ test('level settings: KB switch, lock from above, templates', async ({ page, fre
 
   // A project level shows its own statuses, types and labels.
   await page.goto(`${base}/settings/level?org=${org.orgId}&level=project&id=${project.id}`)
-  await expect(page.getByTestId('settings-level')).toHaveValue(`project:${project.id}`)
+  await expect(page.getByTestId('settings-level')).toHaveAttribute('data-level', `project:${project.id}`)
   await expect(page.getByTestId('project-catalog')).toBeVisible()
 })
 
@@ -103,7 +103,7 @@ test('branding, theme preview, inherited defaults and a local backup', async ({ 
   const name = page.getByLabel('Workspace name', { exact: true })
   await name.fill('Design studio')
   await activate(page.getByRole('button', { name: 'Save name' }))
-  await expect(page.getByTestId('settings-level').locator('option:checked')).toContainText('Design studio')
+  await expect(page.getByTestId('settings-level').getByRole('button', { name: 'Workspace: Design studio' })).toHaveAttribute('aria-current', 'location')
   await activate(page.getByRole('tab', { name: 'Theme' }))
   const editor = page.getByRole('region', { name: 'Theme editor' })
   await activate(editor.getByRole('button', { name: 'Graphite' }))
@@ -121,7 +121,7 @@ test('branding, theme preview, inherited defaults and a local backup', async ({ 
   await activate(editor.getByRole('button', { name: 'Revert to inherited' }))
   await expect(editor.getByRole('button', { name: 'Nucleus Dark' })).toHaveAttribute('aria-pressed', 'true')
 
-  await page.getByTestId('settings-level').selectOption('instance:')
+  await activate(page.getByTestId('settings-level-instance'))
   await activate(page.getByRole('tab', { name: 'Backup' }))
   await expect(page.getByRole('combobox', { name: 'Destination' })).toHaveValue('local')
   await activate(page.getByRole('button', { name: 'Start backup' }))
@@ -139,7 +139,7 @@ test('a workspace logo can be uploaded, seen in the phone header, and removed', 
   const openSettings = async () => {
     await activate(avatar)
     await activate(page.getByTestId('menu-settings-workspace'))
-    await expect(page.getByTestId('settings-level')).toHaveValue(`workspace:${wsId}`)
+    await expect(page.getByTestId('settings-level')).toHaveAttribute('data-level', `workspace:${wsId}`)
   }
   await page.goto(home)
   await openSettings()
@@ -147,7 +147,7 @@ test('a workspace logo can be uploaded, seen in the phone header, and removed', 
   const before = await projectLogos.getAttribute('aria-checked')
   await activate(projectLogos)
   await expect(projectLogos).toHaveAttribute('aria-checked', before === 'true' ? 'false' : 'true')
-  await page.getByLabel('Logo', { exact: true }).setInputFiles(fileURLToPath(new URL('../public/app-icon-192.png', import.meta.url)))
+  await page.getByLabel('Logo: choose image').setInputFiles(fileURLToPath(new URL('../public/app-icon-192.png', import.meta.url)))
   const remove = page.getByRole('button', { name: 'Remove logo' })
   await expect(remove).toBeEnabled()
   await page.goto(home)
@@ -201,6 +201,19 @@ test('Settings tells members that root has access, only while it has', async ({ 
   const tabsBox = (await reader.getByRole('tablist', { name: 'Settings sections' }).boundingBox())!
   expect(noteBox.y + noteBox.height).toBeLessThanOrEqual(tabsBox.y)
 
+  // Another organization with no level of theirs says so, and Back returns to the one before (FEN-271).
+  const otherId = uuidv7()
+  await cmd(page.request, 'org.CreateOrg', { orgId: otherId, name: 'Knowledge only' }, base)
+  const other = await (await page.request.get(`${base}/api/v1/orgs/${otherId}`)).json()
+  const readerId = (await (await reader.request.get(`${base}/api/v1/session`)).json()).user.id
+  await cmd(page.request, 'org.GrantRole', { orgId: otherId, userId: readerId, resourceKind: 'kb', resourceId: other.workspaces[0].kbId, role: 'read_only' }, base)
+  await reader.reload()
+  await activate(reader.getByTestId('settings-level-org'))
+  await activate(reader.getByRole('menuitemradio', { name: 'Knowledge only' }))
+  await expect(reader.getByText('There are no settings for you to view in this organization.')).toBeVisible()
+  await reader.goBack()
+  await expect(reader.getByTestId('settings-level-org')).toBeVisible()
+
   // So do members who hold a role only on a workspace, or only on its knowledge base.
   const workspaceReader = await signedInReader(browser, page, base, org.orgId, 'workspace', org.wsId)
   await workspaceReader.goto(`${base}/o/${org.orgId}`)
@@ -231,7 +244,7 @@ test('Settings tells members that root has access, only while it has', async ({ 
   // The Instance level is about no organization, so it has no note.
   await page.goto(`${base}/settings/level?org=${org.orgId}&level=org`)
   await expect(note(page)).toBeVisible()
-  await page.getByTestId('settings-level').selectOption('instance:')
+  await activate(page.getByTestId('settings-level-instance'))
   await expect(settingRow(page, 'root_access')).toBeVisible()
   await expect(note(page)).toHaveCount(0)
 

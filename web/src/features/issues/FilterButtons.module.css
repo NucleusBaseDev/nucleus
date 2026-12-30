@@ -1,0 +1,12 @@
+/* While filters are on: how many. */
+.activeCount {
+  background: var(--accent-soft);
+  border-radius: var(--rounded-full);
+  color: var(--accent-ink);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-mono-size);
+  line-height: 18px;
+  min-width: 18px;
+  padding: 0 var(--space-6);
+  text-align: center;
+}

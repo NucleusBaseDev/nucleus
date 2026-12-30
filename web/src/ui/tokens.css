@@ -107,6 +107,8 @@
 
   /* Today's watermark shrinks with the window: (100vw - 360px) / 4.7, worked out as the build does. */
   --type-watermark-fit-size: min(var(--type-watermark-size), 21.2766vw - 76.5958px);
+  /* On the phone the content fills the screen: (100vw - 48px) / 4.7. */
+  --type-watermark-phone-size: calc(21.2766vw - 10.2128px);
 
   /* Fixed sizes, by value (13-5 is 13.5px): for text whose role is none of the styles above. */
   --type-size-9: 9px;
@@ -125,7 +127,6 @@
   --type-size-32: 32px;
   --type-size-36: 36px;
   --type-size-44: 44px;
-  --type-size-90: 90px;
 
   /* rounded.* */
   --rounded-kbd: 6px;
@@ -195,11 +196,10 @@
   --space-42: 42px;
   --space-46: 46px;
   --space-48: 48px;
-  --space-52: 52px;
   --space-64: 64px;
   --space-68: 68px;
   --space-72: 72px;
-  --space-84: 84px;
+  --space-80: 80px;
   --space-88: 88px;
   --space-96: 96px;
   --space-100: 100px;
@@ -723,4 +723,5 @@
 
 :root {
   --cover-veil: color-mix(in srgb, var(--box) 88%, transparent);
+  --status-progress-border: color-mix(in srgb, var(--status-progress) 45%, transparent);
 }

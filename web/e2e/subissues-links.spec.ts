@@ -97,7 +97,7 @@ test('sub-issues, the parent picker, Back to the parent, typed links and trash',
   // ---- Move to trash asks about the sub-issues; Keep detaches them ---------
   await page.goto(`/o/${org.orgId}/issue/${roof.key}`)
   await expect(page.getByTestId('sub-issue')).toHaveCount(3)
-  await activate(page.getByTestId('issue-more'))
+  await activate(page.getByTestId('item-more'))
   await activate(page.getByTestId('issue-trash'))
   const dialog = page.getByTestId('issue-trash-dialog')
   await expect(dialog).toContainText('has 3 sub-issues')

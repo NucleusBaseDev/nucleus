@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { daysFromToday, formatDate, formatDue, isDate, isOverdue, localDayAfter, localToday } from './dates'
+import { daysFromToday, formatDate, formatDay, formatDue, isDate, isOverdue, localDayAfter, localToday, noonOf } from './dates'
 
 // Local noon on 11 December 2026.
 const now = new Date(2026, 11, 11, 12)
@@ -28,6 +28,16 @@ describe('due dates', () => {
     expect(formatDue('2026-12-10', now)).toBe('Yesterday')
     expect(formatDue('2026-12-08', now)).toBe('3 days ago')
     expect(formatDue('2026-12-20', now, 'en-GB')).toBe('20 Dec')
+  })
+
+  it('writes a day with its weekday, whatever the year', () => {
+    expect(formatDay('2026-11-25', 'en-GB')).toBe('Wed · 25 Nov')
+    expect(formatDay('2031-01-01', 'en-GB')).toBe('Wed · 1 Jan')
+  })
+
+  it('writes dates against a day the server names', () => {
+    expect(localToday(noonOf('2026-11-25'))).toBe('2026-11-25')
+    expect(formatDue('2026-11-23', noonOf('2026-11-25'))).toBe('2 days ago')
   })
 
   it('marks overdue only before today and never when done', () => {

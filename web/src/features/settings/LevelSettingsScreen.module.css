@@ -11,6 +11,26 @@
   display: none;
 }
 
+/* Desktop: this screen's fields, buttons and rows are lower, so more settings fit. Dialogs and menus open outside it. */
+@media (width >= 600px) {
+  .levelSettings {
+    --control-height: 32px;
+    --control-pad: 0;
+  }
+}
+
+/* The sections: one bar across the column (ui/viewSwitch.module.css draws the segments). */
+.levelSettings .sectionNav {
+  box-sizing: border-box;
+  display: flex;
+  margin-top: var(--spacing-4);
+}
+
+/* Two classes, to win over .helpText. */
+.settingWords .settingHelp {
+  max-width: none;
+}
+
 .settingList {
   list-style: none;
   margin: 0;

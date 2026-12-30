@@ -1,6 +1,6 @@
 import { v7 as uuidv7 } from 'uuid'
 import { activate, expect, test, type Page } from './test.ts'
-import { cmd, isolatedOrg, type Org } from './kb-helpers.ts'
+import { closeViewControls, cmd, isolatedOrg, openViewControls, type Org } from './kb-helpers.ts'
 
 // FEN-108 (FR-42, FR-46): the list shows sub-issues under a parent in the
 // same group, indented; elsewhere they are rows of their own that name the
@@ -76,10 +76,14 @@ test('sub-issues nest under their parent, close, and are stepped through in that
 
 test('a sub-issue without its parent in the group is a row that names it', async ({ page }) => {
   const { org, made } = await setUp(page)
+  await openViewControls(page)
   await page.getByTestId('filter-text').fill('gutter')
+  await closeViewControls(page)
   await expect(page.getByTestId('issue-row')).toHaveCount(1)
   await expect(issueRow(page, 'Gutter').getByTestId('row-parent')).toContainText(made.Roof.key)
+  await openViewControls(page)
   await page.getByTestId('filter-text').fill('')
+  await closeViewControls(page)
   await expect(page.getByTestId('issue-row')).toHaveCount(5)
 
   // Changes made elsewhere move the row; focus stays on it.

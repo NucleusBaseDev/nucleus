@@ -29,6 +29,21 @@ export const Closed: Story = {}
 
 export const Open: Story = { args: { open: true } }
 
+/** Options under headings, each with its key. */
+export const Grouped: Story = {
+  args: {
+    open: true,
+    label: 'Project',
+    current: 'bld',
+    options: [
+      { value: 'bld', name: 'Build', detail: 'BLD', group: 'Nucleus', groupId: 'n' },
+      { value: 'doc', name: 'Documentation', detail: 'DOC', group: 'Nucleus', groupId: 'n' },
+      { value: 'hom', name: 'Home', detail: 'HOM', group: 'Personal', groupId: 'p' },
+    ],
+    children: 'Project: Build',
+  },
+}
+
 export const WithoutIcons: Story = {
   args: {
     open: true,

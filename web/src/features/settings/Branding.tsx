@@ -1,10 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { command } from '../../data/client'
 import { clearSetting, setSetting, settingsErrorCopy, type SettingsAt } from '../../data/settings'
 import { themeImageError, uploadThemeImage } from '../../data/themeImages'
 import { announce } from '../../ui/announce'
 import { ContextLogo } from '../../ui/ContextLogo'
+import { FileButton } from './FileButton'
+import styles from './Branding.module.css'
 import settingRow from './settingRow.module.css'
 import button from '../../ui/button.module.css'
 import field from '../../ui/field.module.css'
@@ -12,6 +14,7 @@ import hint from '../../ui/hint.module.css'
 
 export function Branding({ at, name, logo, canEdit }: { at: SettingsAt; name: string; logo: unknown; canEdit: boolean }) {
   const qc = useQueryClient()
+  const nameId = useId()
   const [draft, setDraft] = useState(name)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -39,38 +42,26 @@ export function Branding({ at, name, logo, canEdit }: { at: SettingsAt; name: st
   return (
     <li className={settingRow.settingRow} aria-busy={busy}>
       {!at.projectId && canEdit && (
-        <form onSubmit={(e) => { e.preventDefault(); void save(rename, `${label} saved`) }}>
-          <label className={settingRow.settingName}>
-            {label}
-            <input className={field.fieldInput} value={draft} disabled={busy} onChange={(e) => setDraft(e.target.value)} />
-          </label>
-          <div className={settingRow.settingActions}>
+        <form className={styles.nameForm} onSubmit={(e) => { e.preventDefault(); void save(rename, `${label} saved`) }}>
+          <label className={settingRow.settingName} htmlFor={nameId}>{label}</label>
+          <div className={styles.nameRow}>
+            <input id={nameId} className={`${field.fieldInput} ${styles.nameInput}`} value={draft} disabled={busy} onChange={(e) => setDraft(e.target.value)} />
             <button className={button.primaryButton} disabled={busy || !draft.trim() || draft.trim() === name}>Save name</button>
           </div>
         </form>
       )}
-      <div className={settingRow.settingActions}>
+      <div className={styles.logoRow} data-testid="logo-row">
         <ContextLogo name={name} logo={logo} />
         {canEdit ? (
           <>
-            <label className={settingRow.settingName}>
-              Logo
-              <input
-                className={field.fieldInput}
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
-                disabled={busy}
-                onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  e.target.value = ''
-                  if (file) void save(async () => {
-                    const id = await uploadThemeImage(at, file, 'logo')
-                    await setSetting(qc, at, 'logo', id)
-                  }, 'Logo saved', themeImageError)
-                }}
-              />
-            </label>
-            {!!logo && <button className={button.ghostButton} disabled={busy} onClick={() => void save(() => clearSetting(qc, at, 'logo'), 'Logo removed')}>Remove logo</button>}
+            <span className={settingRow.settingName}>Logo</span>
+            <div className={styles.logoControls}>
+              <FileButton label="Logo" disabled={busy} onChoose={(file) => void save(async () => {
+                const id = await uploadThemeImage(at, file, 'logo')
+                await setSetting(qc, at, 'logo', id)
+              }, 'Logo saved', themeImageError)} />
+              {!!logo && <button className={button.ghostButton} disabled={busy} onClick={() => void save(() => clearSetting(qc, at, 'logo'), 'Logo removed')}>Remove logo</button>}
+            </div>
           </>
         ) : <span className={settingRow.settingName}>{name}</span>}
       </div>
