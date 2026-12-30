@@ -100,7 +100,7 @@ for (const { name, width, height, control } of sizes) {
     const { org, project, projectUrl } = await setUp(page)
     const other = await isolatedOrg(page.request, 'Settings elsewhere')
     const wsId = uuidv7()
-    await cmd(page.request, 'org.CreateWorkspace', { orgId: org.orgId, workspaceId: wsId, name: 'A second workspace with a long name' })
+    await cmd(page.request, 'org.CreateWorkspace', { orgId: org.orgId, workspaceId: wsId, name: 'A second workspace with a very long name that must wrap' })
     await page.goto(projectUrl)
     // FEN-271
     const picker = page.getByRole('navigation', { name: 'Settings level' })
@@ -125,7 +125,7 @@ for (const { name, width, height, control } of sizes) {
     expect(Math.round(menuBox.x)).toBeGreaterThanOrEqual(8)
     expect(Math.round(menuBox.x + menuBox.width)).toBeLessThanOrEqual(width - 8)
     await page.keyboard.press('A')
-    await expect(menu.getByRole('menuitemradio', { name: 'A second workspace with a long name' })).toBeFocused()
+    await expect(menu.getByRole('menuitemradio', { name: 'A second workspace with a very long name that must wrap' })).toBeFocused()
     await page.keyboard.press('Enter')
     await at(`workspace:${wsId}`)
     await expect(step('workspace')).toBeFocused()
