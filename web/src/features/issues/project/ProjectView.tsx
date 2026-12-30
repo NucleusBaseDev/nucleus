@@ -8,6 +8,7 @@ import { useKbContext } from '../../../data/kbContext'
 import { BrandedLoader } from '../../../ui/BrandedLoader'
 import { useHeadingFocus } from '../../../ui/focus'
 import { ProjectTile } from '../../../ui/ProjectTile'
+import { useIsPhone } from '../../../ui/useIsPhone'
 import { BoardView } from '../board/BoardView'
 import { FilterBar } from '../FilterBar'
 import { IssueGroups } from '../list/IssueGroups'
@@ -16,6 +17,7 @@ import { listMode, rememberListMode, useGroupFolds, useQuickAddRequest, type Lis
 import { useNestFolds } from '../useNestFolds'
 import { LoadNotes } from './LoadNotes'
 import { QuickAdd } from './QuickAdd'
+import { QuickAddSheet } from './QuickAddSheet'
 import { useLoadMore } from './useLoadMore'
 import { useProjectCommands } from './useProjectCommands'
 import { useRefusedChanges } from './useRefusedChanges'
@@ -49,15 +51,22 @@ export function ProjectView({ userId, project, search }: { userId: string; proje
   const canEdit = useCan(orgId, { workspaceId: project.workspaceId, projectId: project.id })
   const heading = useRef<HTMLHeadingElement>(null)
   const quickAdd = useRef<HTMLInputElement>(null)
+  const draft = useState('')
   useHeadingFocus(heading)
-  useQuickAddRequest(project.id, () => {
-    quickAdd.current?.focus()
-    return !!quickAdd.current
-  }, canEdit)
+  // The phone has no field on the screen: New issue opens it in a sheet.
+  const phone = useIsPhone()
+  const [adding, setAdding] = useState(false)
+  if (adding && !phone) setAdding(false)
+  const addIssue = () => {
+    if (phone) setAdding(true)
+    else quickAdd.current?.focus()
+    return phone || !!quickAdd.current
+  }
+  useQuickAddRequest(project.id, addIssue, canEdit)
   const loadMore = useLoadMore({ orgId, projectId: project.id, view, query })
   const move = useRowSteps({ model, hasMore: !!query.data?.nextCursor, loadMore })
   const rowPicker = useRowPicker(canEdit)
-  useProjectCommands({ canEdit, quickAdd, move, openPicker: rowPicker.openPicker })
+  useProjectCommands({ canEdit, addIssue, move, openPicker: rowPicker.openPicker })
   const { errors, clearError } = useRefusedChanges(orgId)
   useReturnToRow({ project, mode, model, data: query.data, loadMore, folds, nests })
 
@@ -98,7 +107,12 @@ export function ProjectView({ userId, project, search }: { userId: string; proje
         allFolded={allFolded}
         onToggleAll={model?.groups.length && !empty ? () => setFolded(model.groups, !allFolded) : undefined}
       />
-      {canEdit && <QuickAdd ref={quickAdd} project={p} />}
+      {canEdit && !phone && (
+        <div className={styles.quickAdd}>
+          <QuickAdd ref={quickAdd} project={p} draft={draft} />
+        </div>
+      )}
+      {canEdit && phone && adding && <QuickAddSheet project={p} draft={draft} onClose={() => setAdding(false)} />}
       {empty && (
         <div className={styles.filteredEmpty} role="status" data-testid="filtered-empty">
           <p className={emptyState.emptyTitle}>No issues match these filters.</p>

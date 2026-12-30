@@ -50,30 +50,3 @@
   height: 6px;
   width: 6px;
 }
-
-/* Due date (DESIGN Issue atoms): mono 11.5px muted with a calendar glyph. */
-.due {
-  align-items: center;
-  color: var(--muted);
-  display: inline-flex;
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
-  gap: var(--spacing-1);
-  white-space: nowrap;
-}
-
-.due svg {
-  flex: none;
-}
-
-/* Overdue: a quiet signal (DESIGN Overdue): the date in danger, 600; never on done items. */
-.due[data-overdue] {
-  color: var(--danger);
-  font-weight: 600;
-}
-
-@media (forced-colors: active) {
-  .due[data-overdue] {
-    color: CanvasText;
-  }
-}

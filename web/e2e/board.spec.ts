@@ -1,7 +1,7 @@
 import type { Browser, Locator, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, routedTest, test } from './fresh-server.ts'
-import { cmd, firstOrg, isPhone } from './kb-helpers.ts'
+import { closeViewControls, cmd, firstOrg, isPhone, openViewControls } from './kb-helpers.ts'
 
 // FEN-66, FEN-67 (FR-46, FR-47): the board. One column per value of the
 // grouped field with counts, empty columns kept; dragging a card (or its "⋯"
@@ -135,14 +135,20 @@ test('fold columns in place and collapse list groups independently', async ({ pa
   await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
   const list = page.getByTestId('issue-list')
   await expect(list.getByRole('button', { name: /^Done/ })).toHaveAttribute('aria-expanded', 'false')
+  await openViewControls(page)
   await page.getByRole('button', { name: 'Collapse all' }).click()
+  await closeViewControls(page)
   await expect(list.getByRole('button', { expanded: false })).toHaveCount(5)
   await page.reload()
+  await openViewControls(page)
   await expect(page.getByRole('button', { name: 'Expand all' })).toBeVisible()
+  await closeViewControls(page)
   await list.getByRole('button', { name: /^Todo/ }).press('Enter')
   await expect(list.getByTestId('issue-row')).toHaveCount(1)
+  await openViewControls(page)
   await page.getByRole('button', { name: 'Collapse all' }).click()
   await page.getByRole('button', { name: 'Expand all' }).click()
+  await closeViewControls(page)
   await expect(list.getByTestId('group-head').locator('button[aria-expanded=true]')).toHaveCount(5)
 
   await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
@@ -219,7 +225,9 @@ test('Back from a card returns to the same filtered board, focus on the card', a
   for (const t of ['Paint the shed', 'Paint the fence', 'Mow the lawn']) await create(t)
   await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
   await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  await openViewControls(page)
   await page.getByTestId('filter-text').fill('paint')
+  await closeViewControls(page)
   await expect(page.getByTestId('board-card')).toHaveCount(2)
   await expect(page).toHaveURL(/q=paint/)
   await card(page, 'Paint the fence').locator('[data-issue-opener]').click()
@@ -229,9 +237,10 @@ test('Back from a card returns to the same filtered board, focus on the card', a
   await page.getByTestId('issue-back').click()
   await expect(page.getByTestId('board')).toBeVisible()
   await expect(page).toHaveURL(/q=paint/)
-  await expect(page.getByTestId('filter-text')).toHaveValue('paint')
   await expect(page.getByTestId('board-card')).toHaveCount(2)
   await expect(card(page, 'Paint the fence').locator('[data-issue-opener]')).toBeFocused()
+  await openViewControls(page)
+  await expect(page.getByTestId('filter-text')).toHaveValue('paint')
 })
 
 /** Real touches on the phone (Chromium's touch emulation): start, moves, end. */
@@ -378,6 +387,7 @@ test('read-only users see the board with no drag and no move menu', async ({ pag
 const openManual = async (page: Page, base: string, orgId: string, project: Project) => {
   await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
   await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  await openViewControls(page)
   await page.getByTestId('sort-button').click()
   await page.getByTestId('sort-menu').getByRole('menuitemradio', { name: 'Manual' }).click()
   await expect(page.getByTestId('sort-button')).toHaveAccessibleName('Sort: Manual')
@@ -387,6 +397,7 @@ const openManual = async (page: Page, base: string, orgId: string, project: Proj
   await expect(page.getByTestId('sort-menu').getByRole('menuitemradio', { name: 'Ascending' })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('sort-menu')).toHaveCount(0)
+  await closeViewControls(page)
   await show(page, 'Todo')
 }
 
@@ -429,7 +440,9 @@ test('sorted by Manual: a card dragged within its column stays there after reloa
 
   // The sort is kept with the project's view, and the order with the project.
   await page.reload()
+  await openViewControls(page)
   await expect(page.getByTestId('sort-button')).toHaveAccessibleName('Sort: Manual')
+  await closeViewControls(page)
   await expect(titles(page, 'Todo')).toHaveText(['Cedar', 'Birch', 'Alder'])
   await page.getByTestId('view-switch').getByRole('radio', { name: 'List' }).click()
   await expect(page.getByTestId('issue-list').getByTestId('issue-row')).toHaveText([/Cedar/, /Birch/, /Alder/])
@@ -467,8 +480,10 @@ test('Move up and Move down work from the keyboard, and only sorted by Manual', 
   await expect(down).toHaveAccessibleDescription('Last here')
   await page.keyboard.press('Escape')
 
+  await openViewControls(page)
   await page.getByTestId('sort-button').click()
   await page.getByTestId('sort-menu').getByRole('menuitemradio', { name: 'Number' }).click()
+  await closeViewControls(page)
   await choose('Move up')
   await expect(menu.getByRole('menuitem', { name: 'Move up' })).toHaveAccessibleDescription('Sort by Manual first')
   await page.keyboard.press('Escape')

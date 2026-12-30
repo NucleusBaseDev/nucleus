@@ -2,7 +2,7 @@ import { activate } from './test.ts'
 import type { Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
-import { cmd, firstOrg } from './kb-helpers.ts'
+import { closeViewControls, cmd, firstOrg, isPhone, openViewControls } from './kb-helpers.ts'
 
 // FEN-67, FEN-68 (FR-40, FR-47): filter, sort and group a project's list.
 // Typing filters without a reload; the Filter menu combines filters, shows a
@@ -40,7 +40,9 @@ test('filter, sort and group the list; the view is kept and remembered', async (
 
   // Typing filters as you type, no reload.
   await page.evaluate(() => { (window as unknown as { marker: number }).marker = 1 })
+  await openViewControls(page)
   await page.getByTestId('filter-text').fill('LOGIN')
+  await closeViewControls(page)
   await expect(titles(page)).toHaveText(['Fix login', 'Login page copy'])
   await expect(page).toHaveURL(/q=LOGIN/)
   expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(1)
@@ -48,32 +50,41 @@ test('filter, sort and group the list; the view is kept and remembered', async (
 
   // The Filter menu: Status Todo, combined with the text.
   await activate(page.getByTestId('filter-button'))
-  await activate(page.getByTestId('filter-status'))
-  await activate(page.getByTestId('filter-status-menu').getByRole('menuitemcheckbox', { name: 'Todo' }))
+  // The phone's sheet lists every filter's choices; the desktop's menu has a submenu for each.
+  if (!isPhone(page)) await activate(page.getByTestId('filter-status'))
+  await activate(page.getByTestId('filter-status-menu').getByRole(isPhone(page) ? 'checkbox' : 'menuitemcheckbox', { name: 'Todo' }))
   await page.keyboard.press('Escape')
-  await page.keyboard.press('Escape')
+  if (!isPhone(page)) await page.keyboard.press('Escape')
   await expect(titles(page)).toHaveText(['Fix login'])
   await expect(page.getByTestId('filter-button')).toHaveAccessibleName('Filter, 2 on')
 
   // Filtered to empty, then Clear filters.
+  await openViewControls(page)
   await page.getByTestId('filter-text').fill('zzz')
+  await closeViewControls(page)
   await expect(page.getByTestId('filtered-empty')).toContainText('No issues match these filters.')
   await activate(page.getByRole('button', { name: 'Clear filters' }))
   await expect(titles(page)).toHaveCount(4)
+  await openViewControls(page)
   await expect(page.getByTestId('filter-text')).toHaveValue('')
+  await closeViewControls(page)
   await expect(page.getByTestId('filter-clear')).toHaveCount(0)
 
   // Sort by title, no grouping: one ordered list.
+  await openViewControls(page)
   await activate(page.getByTestId('sort-button'))
   await activate(page.getByTestId('sort-menu').getByRole('menuitemradio', { name: 'Title' }))
   await activate(page.getByTestId('group-button'))
   await activate(page.getByTestId('group-menu').getByRole('menuitemradio', { name: 'No grouping' }))
+  await closeViewControls(page)
   await expect(titles(page)).toHaveText(['Archive logs', 'Fix login', 'Login page copy', 'Paint the shed'])
   await expect(page).toHaveURL(/sort=title/)
 
   // Grouped by label: Bug, then No label.
+  await openViewControls(page)
   await activate(page.getByTestId('group-button'))
   await activate(page.getByTestId('group-menu').getByRole('menuitemradio', { name: 'Label' }))
+  await closeViewControls(page)
   await expect(page.getByTestId('issue-list').getByTestId('group-name')).toHaveText(['Bug', 'No label'])
 
   // J/K follow the view; Back returns to it.

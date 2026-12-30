@@ -1,7 +1,7 @@
 import { v7 as uuidv7 } from 'uuid'
 import { expect, ROOT_PASSWORD, signInForm, test as fresh } from './fresh-server.ts'
 import { focusLine, noLine } from './focus-helpers.ts'
-import { cmd, createPage, enterEdit, firstOrg, isPhone, openRail, row, uniq, type Org } from './kb-helpers.ts'
+import { closeQuickAdd, cmd, createPage, enterEdit, firstOrg, isPhone, openQuickAdd, openRail, row, uniq, type Org } from './kb-helpers.ts'
 import { chromiumOnly, test, type Page } from './test.ts'
 import type { Locator } from '@playwright/test'
 
@@ -32,7 +32,7 @@ test('navigation marks controls and menu rows until another key or pointer press
   const org = await firstOrg(page.request)
   const p = await project(page, org, 2)
   await page.goto(`/o/${org.orgId}/p/${p.keyPrefix}`)
-  const field = page.getByTestId('quick-add')
+  const field = await openQuickAdd(page)
   await field.click()
   await noLine(page)
   await page.keyboard.press('ArrowRight')
@@ -40,6 +40,7 @@ test('navigation marks controls and menu rows until another key or pointer press
   await expect(field).toHaveCSS('outline-style', 'none')
   await field.click()
   await noLine(page)
+  await closeQuickAdd(page)
   await page.keyboard.press('Tab')
   const status = page.getByTestId('status-button').first()
   await status.focus()
@@ -193,13 +194,14 @@ test('arrows and J K move through the project list; Enter opens; coming back res
   await expect(link(1)).toBeFocused()
 
   // A field and an open menu keep their keys.
-  const quick = page.getByTestId('quick-add')
+  const quick = await openQuickAdd(page)
   await quick.focus()
   await page.keyboard.type('jk')
   await page.keyboard.press('ArrowDown')
   await expect(quick).toHaveValue('jk')
   await expect(quick).toBeFocused()
   await quick.fill('')
+  await closeQuickAdd(page)
   await page.getByTestId('status-button').first().click()
   await expect(page.getByRole('menu')).toBeVisible()
   await page.keyboard.press('j')

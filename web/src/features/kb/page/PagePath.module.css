@@ -7,3 +7,13 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* Phone: one line of the item bar; it shortens before the controls do. */
+@media (width < 600px) {
+  .pagePath {
+    flex: 1 1 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

@@ -1,7 +1,3 @@
-.form {
-  margin-bottom: var(--spacing-6);
-}
-
 .caps {
   display: inline-flex;
   gap: var(--spacing-1);

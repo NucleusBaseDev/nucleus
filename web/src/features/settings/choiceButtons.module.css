@@ -1,4 +1,4 @@
-/* A row of buttons of which one is chosen: the settings tabs, the theme presets and the preview's modes. */
+/* A row of buttons of which one is chosen: the theme presets and the preview's modes. */
 .choiceButtons {
   display: flex;
   flex-wrap: wrap;
@@ -10,7 +10,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--spacing-2);
-  min-height: var(--spacing-touch-min);
+  min-height: var(--control-height, var(--spacing-touch-min));
   padding: 0 var(--spacing-3);
   color: var(--ink);
   background: var(--box);
@@ -19,8 +19,7 @@
   font: inherit;
 }
 
-.choiceButtons button[aria-pressed='true'],
-.choiceButtons button[data-state='active'] {
+.choiceButtons button[aria-pressed='true'] {
   color: var(--accent-ink);
   background: var(--accent-soft);
   border-color: var(--accent);

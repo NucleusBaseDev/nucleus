@@ -1,6 +1,6 @@
 import { expect, routedTest, test } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
-import { cmd, createFolder, createPage, enterEdit, firstOrg, isPhone, isolatedOrg, openRail, row, uniq } from './kb-helpers.ts'
+import { cmd, createFolder, createPage, enterEdit, firstOrg, isPhone, isolatedOrg, itemAction, openRail, row, uniq } from './kb-helpers.ts'
 
 routedTest('cold page load centers the branded loader in the content box', async ({ page }) => {
   const org = await firstOrg(page.request)
@@ -165,7 +165,7 @@ test('hidden panels stay hidden across items, J and K, and reloads', async ({ pa
   if (!isPhone(page)) await expect(page.getByRole('button', { name: 'Show navigation' })).toBeVisible()
 
   // Asking for History opens the pane, and that is remembered too.
-  await page.getByTestId('history-toggle').click()
+  await (await itemAction(page, 'history-toggle')).click()
   await expect(page.getByRole('button', { name: 'Hide side panel' })).toBeVisible()
   await page.reload()
   await expect(page.getByTestId('backlinks')).toBeVisible()

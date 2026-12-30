@@ -1,6 +1,6 @@
 import { activate, expect, routedTest, test, type APIRequestContext, type Page, skipIn } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
-import { cmd, enterEdit, firstOrg, isPhone, openRail, uniq, type Org } from './kb-helpers.ts'
+import { closeQuickAdd, cmd, enterEdit, firstOrg, isPhone, openQuickAdd, openRail, uniq, type Org } from './kb-helpers.ts'
 import { focusLine } from './focus-helpers.ts'
 
 // Story 7 acceptance: projects with key prefixes, optimistic quick-add with
@@ -288,6 +288,7 @@ test.describe('basic issues', () => {
     // Newest first within Todo.
     await expect(page.getByTestId('issue-row').getByTestId('row-key')).toHaveText([`${p.keyPrefix}-3`, `${p.keyPrefix}-2`, `${p.keyPrefix}-1`])
 
+    await closeQuickAdd(page)
     // Status change from the row menu: moves at once, celebrates, announces.
     await activate(rowOf(page, 'Fix login').getByTestId('status-button'))
     // Pause the browser clock so a busy runner cannot miss the 700 ms pulse.
@@ -345,9 +346,10 @@ test.describe('basic issues', () => {
     await createIssue(page.request, org, p, 'Saved one')
     await openProject(page, org, p)
     await page.route('**/api/v1/cmd/issues.CreateIssue', (route) => route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: 'forbidden', message: 'no' }) }))
-    const input = page.getByTestId('quick-add')
+    const input = await openQuickAdd(page)
     await input.fill('Never saved')
     await input.press('Enter')
+    await closeQuickAdd(page)
     const failed = rowOf(page, 'Never saved').getByTestId('failed-row')
     await expect(failed).toBeVisible()
     // The newest sits first, above the saved one.
@@ -358,8 +360,9 @@ test.describe('basic issues', () => {
     await expect(saved).toBeFocused()
     await page.keyboard.press('k')
     await expect(saved).toBeFocused()
-    await input.focus()
-    await input.evaluate((el: HTMLElement) => el.blur())
+    // From the field on the desktop, and from no focus at all.
+    if (!isPhone(page)) await input.focus()
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur())
     await page.keyboard.press('j')
     await expect(saved).toBeFocused()
   })
@@ -372,9 +375,10 @@ test.describe('basic issues', () => {
     await page.route('**/api/v1/cmd/issues.CreateIssue', (route) =>
       refuse ? route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: 'forbidden', message: 'no' }) }) : route.continue(),
     )
-    const input = page.getByTestId('quick-add')
+    const input = await openQuickAdd(page)
     await input.fill('Will fail')
     await input.press('Enter')
+    await closeQuickAdd(page)
     const failed = rowOf(page, 'Will fail').getByTestId('failed-row')
     await expect(failed).toContainText('Couldn’t save Will fail.')
     refuse = false
@@ -382,8 +386,10 @@ test.describe('basic issues', () => {
     await expect(rowOf(page, 'Will fail').getByTestId('row-key')).toHaveText(`${p.keyPrefix}-1`)
 
     refuse = true
+    await openQuickAdd(page)
     await input.fill('Then discarded')
     await input.press('Enter')
+    await closeQuickAdd(page)
     await rowOf(page, 'Then discarded').getByRole('button', { name: 'Discard' }).click()
     await expect(rowOf(page, 'Then discarded')).toHaveCount(0)
   })

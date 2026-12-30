@@ -32,6 +32,8 @@ const fixture = vi.hoisted(() => {
     editOpts: undefined as undefined | { canEnter?: () => boolean },
     versioningOpts: undefined as undefined | { readOnly?: boolean },
     linkedCanEdit: undefined as undefined | boolean,
+    content: [] as unknown[],
+    enter: vi.fn(),
   }
 })
 
@@ -44,7 +46,7 @@ vi.mock('../../data/issuesHooks', () => ({
   useIssueList: () => ({ query: fixture.query, model: { order: ['i1'] } }),
   useIssueRow: () => fixture.current,
   useProjectRow: () => fixture.project,
-  useIssueDetail: () => ({ description: { schemaVersion: 1, content: [] } }),
+  useIssueDetail: () => ({ description: { schemaVersion: 1, content: fixture.content } }),
 }))
 vi.mock('../../data/preferences', () => ({ useSingleKeysOn: () => fixture.singleKeys }))
 vi.mock('../../data/queries', () => ({ useSession: () => ({ data: { user: { id: fixture.userId } } }) }))
@@ -71,7 +73,7 @@ vi.mock('../history/HistoryPanel', () => ({ HistoryPanel: () => null, VersionCon
 vi.mock('../edit/useEditMode', () => ({
   useEditMode: (opts: { canEnter?: () => boolean }) => {
     fixture.editOpts = opts
-    return { editing: false }
+    return { editing: false, enter: fixture.enter }
   },
 }))
 vi.mock('../edit/EditButton', () => ({ EditButton: () => <button type="button">Edit</button> }))
@@ -97,6 +99,7 @@ beforeEach(() => {
   fixture.editOpts = undefined
   fixture.versioningOpts = undefined
   fixture.linkedCanEdit = undefined
+  fixture.content = []
 })
 afterEach(() => {
   cleanup()
@@ -170,6 +173,20 @@ describe('issue screen roles (FR-10)', () => {
     expect(fixture.editOpts?.canEnter?.()).toBe(true)
     expect(fixture.versioningOpts?.readOnly).toBe(false)
     expect(fixture.linkedCanEdit).toBe(true)
+  })
+
+  it('an empty description invites an editor to add one, and nobody else (FEN-264)', () => {
+    fixture.canEdit = true
+    const view = render(<IssueScreen issueKey="PRJ-1" />)
+    act(() => screen.getByRole('button', { name: 'Add a description' }).click())
+    expect(fixture.enter).toHaveBeenCalledOnce()
+    fixture.canEdit = false
+    view.rerender(<IssueScreen issueKey="PRJ-1" />)
+    expect(screen.queryByRole('button', { name: 'Add a description' })).toBeNull()
+    fixture.canEdit = true
+    fixture.content = [{ type: 'paragraph', content: [{ type: 'text', text: 'Written' }] }]
+    view.rerender(<IssueScreen issueKey="PRJ-1" />)
+    expect(screen.queryByRole('button', { name: 'Add a description' })).toBeNull()
   })
 
   it.each([

@@ -207,6 +207,11 @@
   margin-bottom: 0;
 }
 
+/* On the phone, where the box stands away from the activity, it says what it is for while empty. */
+.hint {
+  display: none;
+}
+
 .actions {
   align-items: center;
   display: flex;
@@ -221,13 +226,79 @@
   font-size: var(--type-key-size);
 }
 
-/* Phone: the composer stays at the bottom of the screen while writing. */
+/*
+ * Phone: the composer ends the screen, edge to edge over the box's padding, and
+ * is pinned at its bottom from the top of the issue (FEN-265). Its place in the
+ * flow is below the content, so at the end nothing is left behind it.
+ */
 @media (width < 600px) {
   .composer {
-    background: var(--box);
-    bottom: 0;
-    padding-bottom: var(--spacing-2);
+    align-items: flex-end;
+    background: var(--phone-surface, var(--box));
+    border-top: 1px solid var(--hairline);
+    gap: var(--space-10);
+    margin: auto calc(var(--spacing-phone-margin) * -1) calc(var(--spacing-6) * -1);
+    padding: var(--space-8) var(--spacing-phone-margin);
+  }
+
+  .composer[data-pinned] {
+    bottom: calc(var(--spacing-6) * -1);
     position: sticky;
-    z-index: 2;
+    z-index: 6;
+  }
+
+  /* While the box itself has focus it is in view wherever the page is, and its caret must not scroll the page. */
+  [data-content-box]:has(.composer[data-pinned]:not(:focus-within)) {
+    scroll-padding-bottom: calc(var(--composer-height) + var(--spacing-2));
+  }
+
+  .composer .avatar {
+    margin-bottom: var(--space-8);
+  }
+
+  .composerBox {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--spacing-2);
+  }
+
+  .field {
+    border-radius: 22px;
+    box-sizing: border-box;
+    flex: 1 1 0;
+    min-width: 0;
+    position: relative;
+  }
+
+  .composer[data-idle]:not(:focus-within) .hint {
+    align-items: center;
+    color: var(--muted);
+    display: flex;
+    inset: 0;
+    padding: 0 var(--space-16);
+    pointer-events: none;
+    position: absolute;
+  }
+
+  .actions {
+    align-self: flex-end;
+    margin: 0;
+  }
+
+  .actions kbd {
+    display: none;
+  }
+
+  .actions > button {
+    min-height: var(--spacing-touch-min);
+  }
+
+  /* At rest it is one line: Post comes with the first tap. */
+  .composer[data-idle]:not(:focus-within) .actions {
+    display: none;
+  }
+
+  .timeline {
+    margin-bottom: var(--spacing-4);
   }
 }

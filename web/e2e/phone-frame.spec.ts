@@ -1,7 +1,7 @@
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, test as freshTest, signInForm } from './fresh-server.ts'
 import { activate, expect, routedTest, test } from './test.ts'
-import { cmd, createPage, firstOrg, isolatedOrg, openRail, uniq } from './kb-helpers.ts'
+import { closeQuickAdd, cmd, createPage, firstOrg, isolatedOrg, openRail, uniq } from './kb-helpers.ts'
 
 test('the workspace changes navigation at 600 CSS pixels', async ({ page }) => {
   const { orgId } = await firstOrg(page.request)
@@ -42,6 +42,7 @@ test('phone links track issues and pages, and New issue uses the remembered proj
   await expect(page).toHaveURL(new RegExp('/p/' + keyPrefix + '$'))
   await input.fill('On the phone')
   await input.press('Enter')
+  await closeQuickAdd(page)
   await activate(page.getByTestId('issue-row').getByRole('link'))
   await expect(page.getByTestId('issue-title')).toBeVisible()
   await expect(current).toHaveText('Projects')

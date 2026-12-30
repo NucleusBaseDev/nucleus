@@ -1,6 +1,7 @@
 /*
  * The app's buttons (DESIGN Actions & inputs). Features draw them; the looks are here
- * once. A bar's quiet mono button is in barButton.module.css.
+ * once. A bar's quiet mono button is in barButton.module.css. A screen sets
+ * --control-height and --control-pad for lower ones (the level settings on desktop).
  */
 .primaryButton,
 .ghostButton,
@@ -12,7 +13,7 @@
   font-family: var(--font-ui);
   gap: var(--spacing-2);
   justify-content: center;
-  min-height: var(--spacing-touch-min);
+  min-height: var(--control-height, var(--spacing-touch-min));
   text-decoration: none;
   white-space: nowrap;
 }
@@ -26,7 +27,7 @@
   font-size: var(--type-ui-strong-size);
   font-weight: var(--type-ui-strong-weight);
   line-height: var(--type-ui-strong-line);
-  padding: var(--space-11) var(--space-18);
+  padding: var(--control-pad, var(--space-11)) var(--space-18);
   position: relative;
 }
 
@@ -44,7 +45,7 @@
   color: var(--ink-2);
   font-size: var(--type-size-13);
   font-weight: 600;
-  padding: var(--space-9) var(--space-14);
+  padding: var(--control-pad, var(--space-9)) var(--space-14);
 }
 
 .ghostButton svg {
@@ -78,6 +79,35 @@
   padding: var(--space-8) var(--space-10);
 }
 
+/* Ghost text button that adds something to an item ("Add sub-issue", "Link page"): a light link, no box (FEN-267). */
+.linkButton {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--rounded-control);
+  color: var(--accent-text);
+  cursor: pointer;
+  display: inline-flex;
+  font-family: var(--font-ui);
+  font-size: var(--type-size-13);
+  font-weight: 600;
+  gap: var(--space-6);
+  min-height: 32px;
+  padding: 0 var(--space-8);
+  white-space: nowrap;
+}
+
+.linkButton:is(:hover, [data-state='open'], [aria-expanded='true']) {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+@media (width < 600px) {
+  .linkButton {
+    min-height: var(--spacing-touch-min);
+  }
+}
+
 /* What deletes something. */
 .dangerButton {
   background: var(--control-surface, var(--box));
@@ -90,7 +120,7 @@
   font-family: var(--font-ui);
   font-size: var(--type-size-13);
   font-weight: 600;
-  min-height: var(--spacing-touch-min);
+  min-height: var(--control-height, var(--spacing-touch-min));
   padding: 0 var(--space-14);
 }
 

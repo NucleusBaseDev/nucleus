@@ -6,10 +6,23 @@
   position: relative;
 }
 
-.today h1 {
-  font-size: var(--type-display-size);
-  letter-spacing: -.035em;
+.title {
   margin: 0;
+}
+
+/* Room for the "y": the gradient is clipped to the box. */
+.today .title {
+  padding-bottom: 0.18em;
+}
+
+/* The larger display size, over the shared title's; the phone keeps that one's. */
+@media (width >= 600px) {
+  .today .title {
+    font-size: var(--type-display-size);
+    font-weight: var(--type-display-weight);
+    letter-spacing: var(--type-display-tracking);
+    line-height: var(--type-display-line);
+  }
 }
 
 .watermark {
@@ -43,7 +56,13 @@
 .eyebrow {
   color: var(--faint);
   font-family: var(--font-mono);
-  font-size: var(--type-size-12);
+  font-size: var(--type-meta-mono-size);
+  letter-spacing: var(--type-meta-mono-tracking);
+}
+
+.eyebrowScope {
+  color: var(--accent-text);
+  font-weight: 600;
 }
 
 .subtitle {
@@ -53,13 +72,24 @@
 
 .scope {
   align-items: center;
+  background: var(--control-surface, var(--box));
   border: 1px solid var(--control-border);
   border-radius: 9999px;
+  color: var(--ink-2);
+  cursor: pointer;
   display: flex;
+  font: inherit;
+  font-size: var(--type-size-13);
+  font-weight: 600;
   gap: var(--space-8);
   min-height: 44px;
-  padding: 0 var(--space-14);
+  padding: 0 var(--space-14) 0 var(--space-12);
   white-space: nowrap;
+}
+
+.scope[aria-checked='true'] {
+  background: var(--wash-active);
+  color: var(--active-ink);
 }
 
 /* The rest of the field's look is ui/addField.module.css. */
@@ -127,17 +157,39 @@
   cursor: pointer;
   display: flex;
   font-weight: 700;
-  gap: var(--space-12);
-  justify-content: space-between;
+  font-family: inherit;
+  font-size: var(--type-size-13-5);
+  gap: var(--space-9);
   min-height: 44px;
   padding: var(--space-12);
   text-align: left;
   width: 100%;
 }
 
+.groupHeading > svg {
+  color: var(--state-mark);
+  flex: none;
+}
+
+.groupHeading[aria-expanded='true'] > svg {
+  transform: rotate(90deg);
+}
+
+.groupName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .groupHeading small {
   color: var(--muted);
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--type-size-11);
   font-weight: 500;
+}
+
+.groupHeading small:last-child {
+  margin-left: auto;
 }
 
 /* A row with the messages under it. */
@@ -162,27 +214,70 @@
   padding: 0 var(--space-12);
 }
 
-.row a,
+/* Everything after the status button. */
+.main {
+  align-items: center;
+  display: flex;
+  flex: 1;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.main a,
 .pendingTitle {
   color: var(--ink);
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
+  text-decoration: none;
 }
 
-.row time,
-.row > span:not(.pendingTitle) {
+.main a:hover,
+.main a:focus-visible {
+  text-decoration: underline;
+}
+
+.key,
+.saving {
   color: var(--muted);
+  flex: none;
   font-size: var(--type-size-12);
 }
 
-.item[data-overdue] time {
-  color: var(--danger);
+/* The status pill (DESIGN Issue atoms); in progress takes its status color. */
+.status {
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--rounded-full);
+  box-sizing: border-box;
+  color: var(--muted);
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--type-size-11);
+  max-width: 160px;
+  min-width: 92px;
+  overflow: hidden;
+  padding: var(--space-2) var(--space-8);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.status {
-  background: var(--board-column);
-  border-radius: 7px;
-  padding: var(--spacing-1) var(--space-7);
+.status[data-category='started'] {
+  border-color: var(--status-progress-border);
+  color: var(--status-progress-text);
+}
+
+.priority {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+}
+
+.due {
+  flex: none;
+  min-width: 86px;
+  text-align: right;
 }
 
 .done {
@@ -191,17 +286,51 @@
   margin-top: var(--space-24);
 }
 
-@media (max-width: 600px) {
+@media (width < 600px) {
   .today {
     padding: var(--space-24) 0;
   }
 
-  .today h1 {
-    font-size: var(--type-display-phone-size);
+  /* Above the tab bar, which is this tall (features/kb/PhoneNavigation.module.css). */
+  .watermark {
+    bottom: calc(max(var(--spacing-phone-tabbar), 48px + env(safe-area-inset-bottom)) + 12px);
+    font-size: var(--type-watermark-phone-size);
+    right: var(--spacing-phone-margin);
   }
 
-  .watermark {
-    font-size: var(--type-size-90);
+  /* And above the floating button, in the room the content leaves for it (ui/AppFrame.module.css). */
+  [data-content-box]:has(+ nav [data-floating-action]) .watermark {
+    bottom: calc(max(var(--spacing-phone-tabbar), 48px + env(safe-area-inset-bottom)) + var(--space-80));
+  }
+
+  .scopeRest {
+    display: none;
+  }
+
+  /* The title takes a line of its own above the key and the rest, as in the issue list. */
+  .main {
+    column-gap: var(--space-10);
+    flex-wrap: wrap;
+    padding-block: var(--space-5);
+    row-gap: 0;
+  }
+
+  .main a,
+  .pendingTitle {
+    display: -webkit-box;
+    flex: 1 0 100%;
+    order: -1;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .priority {
+    margin-left: auto;
+  }
+
+  .due {
+    min-width: 0;
   }
 
   .add > input {

@@ -1,0 +1,13 @@
+.shownChoice {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.choiceLabel {
+  color: var(--muted);
+}
+
+/* The role as well, to win over a menu's own least width. */
+.menu[role='menu'] {
+  min-width: 220px;
+}

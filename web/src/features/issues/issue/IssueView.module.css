@@ -3,20 +3,7 @@
   container-type: inline-size;
 }
 
-/* Phone: back, the neighbours and the position, with the panel toggle. */
-.top {
-  align-items: center;
-  display: flex;
-  gap: var(--spacing-3);
-  margin: 0 0 var(--spacing-3);
-  min-height: 32px;
-}
-
-.top .toggle {
-  margin-left: auto;
-}
-
-/* Desktop: the same in the frame's top bar, whose width the query below measures. */
+/* Desktop: back, the neighbours and the position, in the frame's top bar, whose width the query below measures. */
 .nav {
   align-items: center;
   display: flex;
@@ -93,8 +80,15 @@
 }
 
 @media (width < 600px) {
+  /* A short issue fills the screen, so the comment box is at its bottom. */
+  .view {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+  }
+
   .keyline {
-    margin-bottom: var(--spacing-2);
+    margin-bottom: var(--spacing-1);
   }
 
   .layout {

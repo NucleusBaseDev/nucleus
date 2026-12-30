@@ -1,0 +1,17 @@
+.more {
+  align-items: center;
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+}
+
+.popup [data-disabled] {
+  cursor: default;
+  opacity: 0.5;
+}
+
+@media (width < 600px) {
+  .popup [role^='menuitem'] {
+    min-height: var(--spacing-touch-min);
+  }
+}

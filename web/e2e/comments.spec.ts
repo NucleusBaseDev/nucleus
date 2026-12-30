@@ -83,7 +83,7 @@ test('comments and activity on an issue', async ({ page, browser, freshRoot }) =
   await expect(agent.locator('strong')).toHaveText('logs')
 
   const box = page.getByRole('textbox', { name: 'Write a comment' })
-  const field = timeline.getByTestId('composer-field')
+  const field = page.getByTestId('composer-field')
   const scrollArea = field.getByTestId('editor-content')
   await expect(field).toHaveCSS('height', '44px')
   await activate(box)

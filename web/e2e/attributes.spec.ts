@@ -2,7 +2,7 @@ import { activate } from './test.ts'
 import type { Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, routedTest } from './fresh-server.ts'
-import { cmd, enterEdit, firstOrg, isPhone } from './kb-helpers.ts'
+import { cmd, enterEdit, firstOrg, isPhone, openQuickAdd } from './kb-helpers.ts'
 
 // FEN-60..63 (BEN-40..42): an issue's assignee, labels and due date. Pickers
 // open by click or A, L, D on the issue and A, L, P on a focused list row,
@@ -229,7 +229,7 @@ routedTest('assign, label and date issues from the sidebar and the list', async 
   await expect(link).toBeFocused()
   if (!isPhone(page)) await expect(shedRow.getByTestId('label-chip')).toHaveText(['Bug'])
   // Not while typing in the quick-add field.
-  await page.getByTestId('quick-add').focus()
+  await (await openQuickAdd(page)).focus()
   await page.keyboard.type('alp')
   await expect(page.locator('[data-filter-picker]')).toHaveCount(0)
 

@@ -36,6 +36,14 @@
   text-transform: uppercase;
 }
 
+/* What a section is for: across the column, with room before the first control. */
+.sectionHelp {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  margin: 0 0 var(--spacing-3);
+}
+
 /* Says why nothing here can be changed. */
 .viewOnly {
   align-items: center;

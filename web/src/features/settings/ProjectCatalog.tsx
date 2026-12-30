@@ -114,7 +114,7 @@ function Section({ title, kind, error, help, children }: { title: string; kind: 
       <h2 className={settingsScreen.sectionTitle} id={id}>
         {title}
       </h2>
-      <p className={hint.helpText}>{help}</p>
+      <p className={settingsScreen.sectionHelp}>{help}</p>
       {children}
       {error?.kind === kind && (
         <p className={field.fieldError} role="alert" data-testid="catalog-error">

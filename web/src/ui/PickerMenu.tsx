@@ -1,15 +1,25 @@
 import { DropdownMenu } from 'radix-ui'
-import type { ComponentPropsWithoutRef, ReactNode } from 'react'
+import { Fragment, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import { keepMovedFocus } from './focus'
 import { CheckIcon } from './icons'
 import menu from './menu.module.css'
 
 /** One choice of a picker: its value, words and icon. */
-export type PickerOption = { value: string; name: string; icon?: ReactNode }
+export type PickerOption = {
+  value: string
+  name: string
+  icon?: ReactNode
+  /** A key or another short mono word after the name. */
+  detail?: string
+  /** A heading over this option and the ones after it with the same groupId. */
+  group?: string
+  groupId?: string
+}
 
 export type PickerTriggerProps = ComponentPropsWithoutRef<typeof DropdownMenu.Trigger> & {
   'data-category'?: string
   'data-celebrate'?: string
+  'data-empty'?: string
   'data-on'?: string
   'data-testid'?: string
 }
@@ -60,14 +70,18 @@ export function PickerMenu({
               if (value !== current) onChoose(value)
             }}
           >
-            {options.map((o) => (
-              <DropdownMenu.RadioItem key={o.value} value={o.value} className={`${menu.menuItem} ${menu.choiceItem}`}>
-                {o.icon}
-                <span>{o.name}</span>
-                <DropdownMenu.ItemIndicator className={menu.choiceCheck}>
-                  <CheckIcon size={14} />
-                </DropdownMenu.ItemIndicator>
-              </DropdownMenu.RadioItem>
+            {options.map((o, i) => (
+              <Fragment key={o.value}>
+                {o.group && o.groupId !== options[i - 1]?.groupId && <DropdownMenu.Label className={menu.menuLabel}>{o.group}</DropdownMenu.Label>}
+                <DropdownMenu.RadioItem value={o.value} className={`${menu.menuItem} ${menu.choiceItem}`}>
+                  {o.icon}
+                  <span>{o.name}</span>
+                  {o.detail && <span className={menu.choiceDetail}>{o.detail}</span>}
+                  <DropdownMenu.ItemIndicator className={menu.choiceCheck}>
+                    <CheckIcon size={14} />
+                  </DropdownMenu.ItemIndicator>
+                </DropdownMenu.RadioItem>
+              </Fragment>
             ))}
           </DropdownMenu.RadioGroup>
         </DropdownMenu.Content>

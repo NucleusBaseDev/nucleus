@@ -48,7 +48,7 @@ export function SubIssues({ orgId, issue, project, subs, trail, canEdit }: {
           <button
             ref={opener}
             type="button"
-            className={`${button.ghostButton} ${button.smallButton} ${section.sectionAdd}`}
+            className={`${button.linkButton} ${section.sectionAdd}`}
             aria-expanded={adding}
             onClick={open}
             data-testid="add-sub-issue"

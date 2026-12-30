@@ -2,7 +2,7 @@ import { activate } from './test.ts'
 import type { Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
-import { cmd, firstOrg } from './kb-helpers.ts'
+import { cmd, firstOrg, isPhone } from './kb-helpers.ts'
 
 // FEN-59 (BEN-39; FR-20, FR-21): delete a project, a workspace and an
 // organization from their settings, leave them, restore them from the
@@ -122,8 +122,16 @@ test('an editor trashes the issue they created and restores it, and is not offer
 
   await ana.goto(`${base}/o/${orgId}/issue/${theirs.key}`)
   await expect(ana.getByTestId('issue-title')).toHaveText('From root')
-  await expect(ana.getByRole('button', { name: 'Edit', exact: true }).first()).toBeVisible()
-  await expect(ana.getByRole('button', { name: 'More actions', exact: true })).toHaveCount(0)
+  const more = ana.getByRole('button', { name: 'More actions', exact: true })
+  if (isPhone(ana)) {
+    // The phone keeps Edit in the menu, too.
+    await activate(more)
+    await expect(ana.getByRole('menuitem', { name: 'Edit', exact: true })).toBeVisible()
+    await expect(ana.getByRole('menuitem', { name: 'Move to trash…' })).toHaveCount(0)
+  } else {
+    await expect(ana.getByRole('button', { name: 'Edit', exact: true }).first()).toBeVisible()
+    await expect(more).toHaveCount(0)
+  }
 
   await ana.goto(`${base}/o/${orgId}/issue/${own.key}`)
   await activate(ana.getByRole('button', { name: 'More actions', exact: true }))

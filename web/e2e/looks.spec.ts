@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { activate, expect, test } from './test.ts'
-import { cmd, createPage, isPhone, isolatedOrg, uniq } from './kb-helpers.ts'
+import { cmd, createPage, isPhone, isolatedOrg, openViewControls, uniq } from './kb-helpers.ts'
 
 // Looks that were written but didn't show (FEN-225, FEN-229, FEN-230, FEN-231,
 // FEN-235): each is read from the computed style, which only a browser has.
@@ -123,6 +123,7 @@ test('the command palette has no Cancel where there is a keyboard', async ({ pag
 test('the chosen option of a picker has an accent check', async ({ page }) => {
   const { list } = await family(page)
   await page.goto(list)
+  await openViewControls(page)
   await activate(page.getByTestId('sort-button'))
   const check = page.getByTestId('sort-menu').locator('[data-state="checked"] svg').last()
   const inherited = await check.evaluate((el) => getComputedStyle(el.parentElement!).color)

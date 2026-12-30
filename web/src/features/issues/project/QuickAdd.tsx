@@ -10,12 +10,16 @@ import { Kbd } from '../../../ui/Kbd'
 import addField from '../../../ui/addField.module.css'
 import styles from './QuickAdd.module.css'
 
-/** The new-issue field above the list or board. Enter creates the issue and keeps focus for the next one. */
-export function QuickAdd({ ref, project }: { ref: RefObject<HTMLInputElement | null>; project: ProjectRow }) {
+/** The new-issue field: above the list or board, and in the phone's sheet. Enter creates the issue and keeps focus for the next one. */
+export function QuickAdd({ ref, project, draft: [title, setTitle] }: {
+  ref: RefObject<HTMLInputElement | null>
+  project: ProjectRow
+  /** The unsent title, held by the screen so that closing the sheet or turning the phone keeps it. */
+  draft: [string, (title: string) => void]
+}) {
   const singleKeys = useSingleKeysOn()
   const { orgId } = useKbContext()
   const issues = useIssues()
-  const [title, setTitle] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const capped = useCappedField('title', title, (v) => {
     setTitle(v)
@@ -38,7 +42,7 @@ export function QuickAdd({ ref, project }: { ref: RefObject<HTMLInputElement | n
     ref.current?.focus()
   }
   return (
-    <form noValidate className={`${addField.field} ${styles.form}`} data-focus-ring="within" onSubmit={submit} data-testid="quick-add-form">
+    <form noValidate className={addField.field} data-focus-ring="within" onSubmit={submit} data-testid="quick-add-form">
       <PlusIcon size={16} />
       <input
         ref={ref}

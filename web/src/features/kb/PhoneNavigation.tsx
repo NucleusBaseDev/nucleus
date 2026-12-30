@@ -23,6 +23,8 @@ export function PhoneNavigation({ openDrawer }: { openDrawer: (from: HTMLButtonE
   const workspace = { orgId, wsId: ws.id }
   const today = path === `/o/${orgId}` || path.endsWith('/today')
   const knowledge = path.includes('/page/') || path.endsWith(`/w/${ws.id}`)
+  // Not over an issue, a knowledge page or Settings, which have their own actions there.
+  const adds = !path.includes('/issue/') && !knowledge && !path.startsWith('/settings/')
   // Projects tapped while the list loads: the path it was tapped
   // on. Once the list is there it opens the project, or the drawer with none;
   // going elsewhere or opening a sheet or menu meanwhile drops it.
@@ -64,12 +66,10 @@ export function PhoneNavigation({ openDrawer }: { openDrawer: (from: HTMLButtonE
       <Link to="/o/$orgId/search" params={{ orgId }} search={{}} state={{ searchWorkspaceId: ws.id }} aria-current={path.endsWith('/search') ? 'page' : undefined}>
         <SearchIcon size={20} /> Search
       </Link>
-      {project && canEdit && (
+      {adds && project && canEdit && (
         <button type="button" className={`${button.primaryButton} ${styles.newIssue}`} data-floating-action="" aria-label="New issue" onClick={() => {
           requestQuickAdd(project.id)
-          if (!prefix || path.includes('/issue/')) {
-            void navigate({ to: '/o/$orgId/p/$projectKey', params: { orgId, projectKey: project.keyPrefix } })
-          }
+          if (!prefix) void navigate({ to: '/o/$orgId/p/$projectKey', params: { orgId, projectKey: project.keyPrefix } })
         }}>
           <PlusIcon size={24} />
         </button>
