@@ -171,13 +171,46 @@ func TestRestoreRefusals(t *testing.T) {
 				}
 			}
 		})
-		ms, _ := migrations(pipeline.FileOrg)
 		err = restoreFresh(t, set)
-		want := "orgs/" + o.id + ".db schema version 999 is newer than this binary (" + itoa(len(ms)) + ")"
+		want := "orgs/" + o.id + ".db schema version 999 is newer than this binary (" + itoa(newestVersion(t, pipeline.FileOrg)) + ")"
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("newer schema: %v", err)
 		}
 	})
+
+}
+
+// A set from before v1 is refused before anything is written, naming the
+// build that can restore it, whichever file is old.
+func TestRestoreRefusesSchemasOlderThanV1(t *testing.T) {
+	e := newBackupEnv(t)
+	o := e.attachedOrg("Acme")
+	for _, rel := range []string{"instance.db", "orgs/" + o.id + ".db"} {
+		t.Run(rel, func(t *testing.T) {
+			set := mustBackup(t, e.dir, t.TempDir())
+			w, err := openWritable(filepath.Join(set, filepath.FromSlash(rel)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := w.Exec("PRAGMA user_version = 13"); err != nil {
+				t.Fatal(err)
+			}
+			_ = w.Close()
+			rewriteManifest(t, set, func(m *Manifest) {
+				for i := range m.Files {
+					if m.Files[i].Path == rel {
+						v := 13
+						m.Files[i].UserVersion = &v
+					}
+				}
+			})
+			err = restoreFresh(t, set)
+			if err == nil || !strings.Contains(err.Error(), rel) || !strings.Contains(err.Error(), "schema version 13 is too old") ||
+				!strings.Contains(err.Error(), "commit 8a97b1f") {
+				t.Fatalf("older schema: %v", err)
+			}
+		})
+	}
 }
 
 func openWritable(p string) (*sql.DB, error) {

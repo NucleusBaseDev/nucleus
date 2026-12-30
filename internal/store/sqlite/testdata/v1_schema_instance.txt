@@ -1,0 +1,39 @@
+access_token index: (automatic)sqlite_autoindex_access_token_1
+access_token index: (automatic)sqlite_autoindex_access_token_2
+access_token index: CREATE UNIQUE INDEX access_token_active_name ON access_token(user_id,name_fold)WHERE revoked_at IS NULL
+access_token index: CREATE INDEX access_token_user ON access_token(user_id,created_at,id)
+access_token table: CREATE TABLE access_token(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(user_id),name TEXT NOT NULL,name_fold TEXT NOT NULL,token_hash TEXT NOT NULL UNIQUE,prefix_hint TEXT NOT NULL,created_at TEXT NOT NULL,last_used_at TEXT,revoked_at TEXT)STRICT
+audit_log index: CREATE INDEX audit_log_at ON audit_log(at)
+audit_log table: CREATE TABLE audit_log(audit_id INTEGER PRIMARY KEY AUTOINCREMENT,at TEXT NOT NULL,kind TEXT NOT NULL,command_id TEXT NOT NULL,actor_id TEXT NOT NULL,actor_kind TEXT NOT NULL,target_kind TEXT NOT NULL,target_id TEXT NOT NULL,details TEXT)STRICT
+command_results index: (automatic)sqlite_autoindex_command_results_1
+command_results index: CREATE INDEX command_results_created_at ON command_results(created_at)
+command_results table: CREATE TABLE command_results(command_id TEXT PRIMARY KEY,name TEXT NOT NULL,payload_hash TEXT NOT NULL,result TEXT NOT NULL,inverse TEXT,created_at TEXT NOT NULL)STRICT
+data_epoch table: CREATE TABLE data_epoch(singleton INTEGER PRIMARY KEY CHECK(singleton = 1),epoch TEXT NOT NULL,restored_at TEXT)STRICT
+grants index: (automatic)sqlite_autoindex_grants_1
+grants index: CREATE INDEX grants_resource ON grants(org_id,resource_kind,resource_id)
+grants table: CREATE TABLE grants(user_id TEXT NOT NULL REFERENCES users(user_id),org_id TEXT NOT NULL,resource_kind TEXT NOT NULL CHECK(resource_kind IN('org','workspace','project','kb')),resource_id TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN('admin','editor','read_only')),granted_by TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(user_id,resource_kind,resource_id))STRICT
+live_event table: CREATE TABLE live_event(sequence INTEGER PRIMARY KEY AUTOINCREMENT,event TEXT NOT NULL)STRICT
+org_registry index: (automatic)sqlite_autoindex_org_registry_1
+org_registry index: CREATE UNIQUE INDEX org_registry_name_fold ON org_registry(name_fold)
+org_registry table: CREATE TABLE org_registry(org_id TEXT PRIMARY KEY,name TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'active' CHECK(status IN('active','trashed')),created_at TEXT NOT NULL,name_fold TEXT,created_by TEXT,trashed_by TEXT,trashed_label TEXT,trashed_at TEXT)STRICT
+root_access_days index: (automatic)sqlite_autoindex_root_access_days_1
+root_access_days table: CREATE TABLE root_access_days(credential TEXT NOT NULL,org_id TEXT NOT NULL,day TEXT NOT NULL,PRIMARY KEY(credential,org_id,day))STRICT
+sessions index: (automatic)sqlite_autoindex_sessions_1
+sessions index: CREATE INDEX sessions_user ON sessions(user_id)
+sessions table: CREATE TABLE sessions(session_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(user_id),created_at TEXT NOT NULL,last_seen_at TEXT NOT NULL)STRICT
+setting index: (automatic)sqlite_autoindex_setting_1
+setting table: CREATE TABLE setting(key TEXT PRIMARY KEY,value TEXT NOT NULL,locked INTEGER NOT NULL DEFAULT 0 CHECK(locked IN(0,1)),updated_by TEXT NOT NULL DEFAULT '',updated_at TEXT NOT NULL)STRICT
+sqlite_sequence table: CREATE TABLE sqlite_sequence(name,seq)
+theme_asset index: (automatic)sqlite_autoindex_theme_asset_1
+theme_asset index: CREATE INDEX theme_asset_org ON theme_asset(org_id)
+theme_asset table: CREATE TABLE theme_asset(id TEXT PRIMARY KEY,org_id TEXT NOT NULL,workspace_id TEXT NOT NULL,project_id TEXT NOT NULL,content_type TEXT NOT NULL,content BLOB NOT NULL)STRICT
+user_browsers index: (automatic)sqlite_autoindex_user_browsers_1
+user_browsers index: CREATE INDEX user_browsers_user ON user_browsers(user_id,last_sign_in_at)
+user_browsers table: CREATE TABLE user_browsers(browser_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(user_id),created_at TEXT NOT NULL,last_sign_in_at TEXT NOT NULL)STRICT
+user_settings index: (automatic)sqlite_autoindex_user_settings_1
+user_settings table: CREATE TABLE user_settings(user_id TEXT NOT NULL REFERENCES users(user_id),key TEXT NOT NULL,value INTEGER NOT NULL CHECK(value IN(0,1)),PRIMARY KEY(user_id,key))STRICT
+user_time_zone index: (automatic)sqlite_autoindex_user_time_zone_1
+user_time_zone table: CREATE TABLE user_time_zone(user_id TEXT PRIMARY KEY REFERENCES users(user_id),time_zone TEXT NOT NULL)STRICT
+users index: (automatic)sqlite_autoindex_users_1
+users index: (automatic)sqlite_autoindex_users_2
+users table: CREATE TABLE users(user_id TEXT PRIMARY KEY,username TEXT NOT NULL,username_fold TEXT NOT NULL UNIQUE,password_hash TEXT,is_root INTEGER NOT NULL DEFAULT 0 CHECK(is_root IN(0,1)),deactivated_at TEXT,created_at TEXT NOT NULL,created_by TEXT,can_create_org INTEGER NOT NULL DEFAULT 0 CHECK(can_create_org IN(0,1)))STRICT

@@ -13,8 +13,8 @@ import (
 )
 
 // checkSet reads the manifest of set and checks the whole set against it: no
-// file missing, extra or changed, no schema newer than this binary, and every
-// org and blob the databases name present. It writes nothing.
+// file missing, extra or changed, no schema this binary cannot open, and
+// every org and blob the databases name present. It writes nothing.
 func checkSet(ctx context.Context, set string) (Manifest, error) {
 	if st, err := os.Lstat(filepath.Join(set, ManifestName)); err != nil || !st.Mode().IsRegular() {
 		return Manifest{}, fmt.Errorf("restore: %s is not a backup set: missing regular manifest", set)
@@ -87,7 +87,7 @@ func checkSetFile(set string, f ManifestFile) error {
 }
 
 // checkSchemaVersion checks that the database at p has the schema version its
-// manifest entry says, and one this binary knows.
+// manifest entry says, and one this binary can open.
 func checkSchemaVersion(p string, f ManifestFile) error {
 	uv, err := sqliteUserVersion(p)
 	if err != nil {
@@ -103,8 +103,11 @@ func checkSchemaVersion(p string, f ManifestFile) error {
 	if uv <= 0 {
 		return fmt.Errorf("restore: %s has invalid schema version %d", f.Path, uv)
 	}
-	if uv > len(ms) {
-		return fmt.Errorf("restore: %s schema version %d is newer than this binary (%d); restore with a newer nucleus", f.Path, uv, len(ms))
+	if newest := ms[len(ms)-1].last; uv > newest {
+		return fmt.Errorf("restore: %s schema version %d is newer than this binary (%d); restore with a newer nucleus", f.Path, uv, newest)
+	}
+	if _, err := pending(ms, f.Kind, uv); err != nil {
+		return fmt.Errorf("restore: %s: %w", f.Path, err)
 	}
 	return nil
 }

@@ -19,8 +19,8 @@ import (
 // Restore copies the backup set at setDir into dataDir, which must hold
 // nothing but .lock; the caller holds that lock, so serve is not running.
 // Before writing anything it checks every file against the manifest (no
-// file missing, extra or changed) and refuses a schema newer than this
-// binary. Once copying starts, a failure leaves .restoring in place so
+// file missing, extra or changed) and refuses a schema this binary
+// cannot open: a newer one, or one inside a merged script's range. Once copying starts, a failure leaves .restoring in place so
 // neither serve nor backup can use an incomplete folder.
 func Restore(ctx context.Context, setDir, dataDir string) error {
 	set, err := filepath.Abs(setDir)

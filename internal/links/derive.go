@@ -2,7 +2,6 @@ package links
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 	"uuid"
 
@@ -178,28 +177,4 @@ func pageHeadings(ctx context.Context, p Port, pageID string) (map[string]bool, 
 	}
 	walk(d.Content)
 	return out, nil
-}
-
-// BackfillItem is one stored tree to derive content links from.
-type BackfillItem struct {
-	Kind      string
-	ID        string
-	CreatedBy string
-	Content   json.RawMessage
-}
-
-// Backfill derives the content links of trees stored before the link table
-// existed (the 0005 migration's Go step). A tree that does not parse is
-// skipped: it gets its links on its next save.
-func Backfill(ctx context.Context, p Port, items []BackfillItem, at time.Time) error {
-	for _, it := range items {
-		d, err := doc.ParseJSON(it.Content)
-		if err != nil {
-			continue
-		}
-		if _, err := replace(ctx, p, pipeline.ItemRef{Kind: it.Kind, ID: it.ID}, doc.References(d), it.CreatedBy, at); err != nil {
-			return err
-		}
-	}
-	return nil
 }

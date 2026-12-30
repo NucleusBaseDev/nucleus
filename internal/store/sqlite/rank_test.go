@@ -2,10 +2,7 @@ package sqlite
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -14,51 +11,6 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/org"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
-
-// Issues stored before ranks existed start newest first in each project,
-// trashed ones included, with ranks new issues and moves can build on.
-func TestIssueRankMigration(t *testing.T) {
-	ctx := context.Background()
-	db, err := sql.Open("sqlite", dsn(filepath.Join(t.TempDir(), "org.db"), Options{}.withDefaults(), false))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := migrateTo(ctx, db, pipeline.FileOrg, 21); err != nil {
-		t.Fatal(err)
-	}
-	stmts := []string{
-		`INSERT INTO org (org_id, name, created_by, created_at) VALUES ('o', 'Org', 'u', 'a')`,
-		`INSERT INTO workspace (org_id, workspace_id, name, created_by, created_at) VALUES ('o', 'w', 'Workspace', 'u', 'a')`,
-	}
-	for _, p := range []string{"p", "q"} {
-		stmts = append(stmts,
-			fmt.Sprintf(`INSERT INTO project (org_id, project_id, workspace_id, name, key_prefix, created_by, created_at, updated_at) VALUES ('o', '%s', 'w', 'P', '%[1]s', 'u', 'a', 'a')`, p),
-			fmt.Sprintf(`INSERT INTO status (org_id, status_id, project_id, name, category, rank) VALUES ('o', 's%s', '%[1]s', 'Todo', 'unstarted', 'a')`, p),
-			fmt.Sprintf(`INSERT INTO issue_type (org_id, type_id, project_id, name, rank) VALUES ('o', 't%s', '%[1]s', 'Task', 'a')`, p))
-		for _, n := range []int{2, 10, 1, 9} {
-			stmts = append(stmts, fmt.Sprintf(`INSERT INTO issue (org_id, issue_id, project_id, number, title, description, status_id, type_id, created_by, created_at, updated_at, trash_unit_id)
-				VALUES ('o', '%s%d', '%[1]s', %[2]d, 'x', '{}', 's%[1]s', 't%[1]s', 'u', 'a', 'a', CASE %[2]d WHEN 9 THEN 'unit' END)`, p, n))
-		}
-	}
-	for _, q := range stmts {
-		if _, err := db.ExecContext(ctx, q); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := migrate(ctx, db, pipeline.FileOrg); err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range []string{"p", "q"} {
-		var got string
-		if err := db.QueryRowContext(ctx, `SELECT group_concat(issue_id || '=' || rank, ' ' ORDER BY rank) FROM issue WHERE project_id = ?`, p).Scan(&got); err != nil {
-			t.Fatal(err)
-		}
-		if want := strings.ReplaceAll("P10=499999999990 P9=499999999991 P2=499999999998 P1=499999999999", "P", p); got != want {
-			t.Fatalf("ranks = %s, want %s", got, want)
-		}
-	}
-}
 
 // A trashed issue still marks its place for a move next to it, and comes back
 // there; one deleted for good leaves the place to the other neighbour.

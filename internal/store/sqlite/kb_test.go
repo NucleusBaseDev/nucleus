@@ -2,11 +2,8 @@ package sqlite
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"testing"
 	"uuid"
 
@@ -15,63 +12,30 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
-// An org file written by the 0002 schema (story 5) migrates to 0003: Home
-// keeps working, with its workspace and a Go-computed name_fold, and the
-// sibling-name index refuses clashes as `conflict`.
-func TestKBMigrationFromVersion2(t *testing.T) {
+// A sibling clash that reaches the index is a `conflict`, not a 500.
+func TestFolderNameClashIsAConflict(t *testing.T) {
 	ctx := context.Background()
-	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "orgs"), 0o750); err != nil {
-		t.Fatal(err)
-	}
+	m := open(t, Options{})
 	orgID, ws, kbID, home := uuid.NewV7().String(), uuid.NewV7().String(), uuid.NewV7().String(), uuid.NewV7().String()
-	db, err := sql.Open("sqlite", dsn(filepath.Join(dir, "orgs", orgID+".db"), Options{}.withDefaults(), false))
-	if err != nil {
+	if err := m.CreateOrgFile(ctx, orgID); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrateTo(ctx, db, pipeline.FileOrg, 2); err != nil {
-		t.Fatal(err)
-	}
-	at := "2026-11-01T00:00:00.000000000Z"
-	for _, q := range []struct {
-		sql  string
-		args []any
-	}{
-		{`INSERT INTO org (org_id, name, created_by, created_at) VALUES (?, 'Acme', 'r', ?)`, []any{orgID, at}},
-		{`INSERT INTO workspace (org_id, workspace_id, name, created_by, created_at) VALUES (?, ?, 'Acme', 'r', ?)`, []any{orgID, ws, at}},
-		{`INSERT INTO kb (org_id, kb_id, workspace_id, created_at) VALUES (?, ?, ?, ?)`, []any{orgID, kbID, ws, at}},
-		{`INSERT INTO folder (org_id, folder_id, kb_id, parent_id, name, is_home, created_by, created_at)
-		  VALUES (?, ?, ?, NULL, 'Home', 1, 'r', ?)`, []any{orgID, home, kbID, at}},
-	} {
-		if _, err := db.ExecContext(ctx, q.sql, q.args...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	_ = db.Close()
-
-	m, err := Open(ctx, dir, Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = m.Close() })
-	folders, _, err := NewKBStore(m).Tree(ctx, orgID, ws)
-	if err != nil || len(folders) != 1 || folders[0].ID != home || !folders[0].IsHome || folders[0].WorkspaceID != ws {
-		t.Fatalf("Home after migration = %+v, %v", folders, err)
-	}
-	var fold, updated string
-	_ = m.Read(ctx, pipeline.OrgFile(orgID), func(q Querier) error {
-		return q.QueryRowContext(ctx, `SELECT name_fold, updated_at FROM folder WHERE folder_id = ?`, home).Scan(&fold, &updated)
-	})
-	if fold != kb.FoldName("Home") || updated != at {
-		t.Fatalf("name_fold = %q, updated_at = %q", fold, updated)
-	}
-
-	// A sibling clash under Home that reaches the index is a conflict, not a 500.
 	ptx, err := m.Begin(ctx, pipeline.OrgFile(orgID))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer ptx.Rollback()
+	for _, q := range []string{
+		`INSERT INTO org (org_id, name, created_by, created_at) VALUES ('` + orgID + `', 'Acme', 'r', 'x')`,
+		`INSERT INTO workspace (org_id, workspace_id, name, created_by, created_at) VALUES ('` + orgID + `', '` + ws + `', 'Acme', 'r', 'x')`,
+		`INSERT INTO kb (org_id, kb_id, workspace_id, created_at) VALUES ('` + orgID + `', '` + kbID + `', '` + ws + `', 'x')`,
+		`INSERT INTO folder (org_id, folder_id, kb_id, workspace_id, parent_id, name, name_fold, is_home, created_by, created_at, updated_at)
+		 VALUES ('` + orgID + `', '` + home + `', '` + kbID + `', '` + ws + `', NULL, 'Home', 'home', 1, 'r', 'x', 'x')`,
+	} {
+		if _, err := ptx.(*tx).sql.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
 	p := ptx.Port(kb.PortKB).(kb.Port)
 	f := kb.Folder{WorkspaceID: ws, KBID: kbID, ParentID: &home, Name: "Specs"}
 	f.ID = uuid.NewV7().String()

@@ -22,10 +22,6 @@ import (
 const paginationBenchTime = "2026-11-01T00:00:00.000000000Z"
 
 func seedPaginationFixture(tb testing.TB, count int) (LinksStore, string, string) {
-	return seedPaginationFixtureAt(tb, count, 0)
-}
-
-func seedPaginationFixtureAt(tb testing.TB, count, version int) (LinksStore, string, string) {
 	tb.Helper()
 	ctx := context.Background()
 	dir := tb.TempDir()
@@ -33,7 +29,7 @@ func seedPaginationFixtureAt(tb testing.TB, count, version int) (LinksStore, str
 		tb.Fatal(err)
 	}
 	orgID, issueID := uuid.NewV7().String(), uuid.NewV7().String()
-	db := openAtVersion(tb, filepath.Join(dir, "orgs", orgID+".db"), version)
+	db := openOrgFile(tb, filepath.Join(dir, "orgs", orgID+".db"))
 	seedPaginationRows(tb, db, orgID, issueID, count)
 	if err := db.Close(); err != nil {
 		tb.Fatal(err)
@@ -46,20 +42,14 @@ func seedPaginationFixtureAt(tb testing.TB, count, version int) (LinksStore, str
 	return NewLinksStore(manager), orgID, issueID
 }
 
-// openAtVersion makes an org file at a schema version, 0 for the newest.
-func openAtVersion(tb testing.TB, path string, version int) *sql.DB {
+// openOrgFile makes an org file.
+func openOrgFile(tb testing.TB, path string) *sql.DB {
 	tb.Helper()
-	ctx := context.Background()
 	db, err := sql.Open("sqlite", dsn(path, Options{}.withDefaults(), false))
 	if err != nil {
 		tb.Fatal(err)
 	}
-	if version == 0 {
-		err = migrate(ctx, db, pipeline.FileOrg)
-	} else {
-		err = migrateTo(ctx, db, pipeline.FileOrg, version)
-	}
-	if err != nil {
+	if err := migrate(context.Background(), db, pipeline.FileOrg); err != nil {
 		tb.Fatal(err)
 	}
 	return db
@@ -125,28 +115,9 @@ func seedPaginationRows(tb testing.TB, db *sql.DB, orgID, issueID string, count 
 	}
 }
 
-func TestLinkedPageIndexMigratesVersion8(t *testing.T) {
-	for _, version := range []int{8, 9} {
-		t.Run(fmt.Sprintf("version-%d", version), func(t *testing.T) {
-			store, orgID, issueID := seedPaginationFixtureAt(t, 250, version)
-			for _, incoming := range []bool{false, true} {
-				want, _, err := legacyIssuePageGroups(context.Background(), store, orgID, issueID, incoming, time.Time{}, "", 1000)
-				if err != nil {
-					t.Fatal(err)
-				}
-				got, token, err := store.IndexedIssuePageGroups(context.Background(), orgID, issueID, incoming, time.Time{}, "", 1000)
-				if err != nil || len(token) != 22 || !reflect.DeepEqual(got, want) {
-					t.Fatalf("incoming=%v: indexed=%d legacy=%d token=%q err=%v", incoming, len(got), len(want), token, err)
-				}
-			}
-		})
-	}
-}
-
 func TestLinkedPageIndexTracksMutationsAndRollback(t *testing.T) {
 	ctx := context.Background()
-	// Populate at v9, then mutate rows after v10 backfills the counters.
-	store, orgID, issueID := seedPaginationFixtureAt(t, 250, 9)
+	store, orgID, issueID := seedPaginationFixture(t, 250)
 	f, err := store.m.acquire(ctx, pipeline.OrgFile(orgID), false)
 	if err != nil {
 		t.Fatal(err)
@@ -177,9 +148,9 @@ func TestLinkedPageIndexTracksMutationsAndRollback(t *testing.T) {
 		`UPDATE link SET created_at = '2026-09-01T00:00:00.000000000Z' WHERE link_id = '0198c9a1-0000-7000-8000-000000000002'`,
 		`UPDATE link SET target_id = '0198c9a0-0000-7000-8000-000000000100' WHERE link_id = '0198c9a1-0000-7000-8000-000000000004'`,
 		`DELETE FROM link WHERE link_id = '0198c9a1-0000-7000-8000-000000000003'`,
-		// Page 6 had only the migrated explicit origin; removing it drops the group.
+		// Page 6 had only the explicit origin; removing it drops the group.
 		`DELETE FROM link WHERE link_id = '0198c9a1-0000-7000-8000-000000000006'`,
-		// Page 2 retained migrated content and explicit origins; removing one
+		// Page 2 has content and explicit origins; removing one
 		// must leave its other origin present and its group intact.
 		`DELETE FROM link WHERE link_id = '0198c9a1-0000-7000-8000-000000000002'`,
 		`INSERT INTO link (org_id, link_id, origin, source_kind, source_id, target_kind, target_id, created_by, created_at) VALUES (?, '0198c9a9-0000-7000-8000-000000000003', 'explicit', 'issue', ?, 'page', '0198c9a0-0000-7000-8000-000000000003', 'r', '2026-11-01T00:00:00.000000000Z')`,
