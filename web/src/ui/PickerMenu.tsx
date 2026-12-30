@@ -59,7 +59,7 @@ export function PickerMenu({
     <DropdownMenu.Root open={open} onOpenChange={onOpenChange}>
       <DropdownMenu.Trigger {...triggerProps}>{children}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className={menu.popup} align={align} sideOffset={4} data-testid={testId} onCloseAutoFocus={(e) => {
+        <DropdownMenu.Content className={menu.popup} align={align} sideOffset={4} collisionPadding={8} data-testid={testId} onCloseAutoFocus={(e) => {
           keepMovedFocus(e)
           onCloseAutoFocus?.(e)
         }}>
