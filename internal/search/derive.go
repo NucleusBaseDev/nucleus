@@ -71,28 +71,3 @@ func Reindex(ctx context.Context, p Port, kind, id string, blocks []Block) error
 	}
 	return p.WriteBlocks(ctx, kind, id, put, del)
 }
-
-// BackfillItem is one stored item to index, for a file's first index.
-type BackfillItem struct {
-	Kind    string
-	ID      string
-	Content []byte
-}
-
-// Backfill indexes items: titles and blocks. A tree that does not parse is
-// indexed by title only.
-func Backfill(ctx context.Context, p Port, items []BackfillItem) error {
-	for _, it := range items {
-		if err := p.SyncTitle(ctx, it.Kind, it.ID); err != nil {
-			return err
-		}
-		d, err := doc.ParseJSON(it.Content)
-		if err != nil {
-			continue
-		}
-		if err := Reindex(ctx, p, it.Kind, it.ID, blocks(d)); err != nil {
-			return err
-		}
-	}
-	return nil
-}

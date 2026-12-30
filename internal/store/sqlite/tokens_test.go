@@ -2,9 +2,7 @@ package sqlite
 
 import (
 	"context"
-	"database/sql"
 	"errors"
-	"path/filepath"
 	"testing"
 	"time"
 	"uuid"
@@ -13,16 +11,12 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
-// An instance.db from before story 10 gains access_token and keeps its data.
 // The unique indexes back the module's checks, and a token's last use never
 // moves backwards.
-func TestAccessTokensFromVersion2(t *testing.T) {
+func TestAccessTokens(t *testing.T) {
 	ctx := context.Background()
-	m := openFromVersion2(t)
+	m := open(t, Options{})
 	store := NewOrgStore(m)
-	if root, err := store.RootUser(ctx); err != nil || root.PasswordHash != "kept" {
-		t.Fatalf("root = %+v %v", root, err)
-	}
 
 	at := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
 	tk := org.AccessToken{ID: uuid.NewV7().String(), UserID: org.RootUserID, Name: "A", NameFold: "a", Hash: "h1", PrefixHint: "ABCDEFGH", CreatedAt: at}
@@ -61,31 +55,6 @@ func TestAccessTokensFromVersion2(t *testing.T) {
 	if _, ok, err := store.Token(ctx, "nope"); ok || err != nil {
 		t.Fatalf("unknown hash = %v %v", ok, err)
 	}
-}
-
-// openFromVersion2 opens an instance.db made at schema version 2, whose root
-// user has the password hash "kept".
-func openFromVersion2(t *testing.T) *Manager {
-	t.Helper()
-	ctx := context.Background()
-	dir := t.TempDir()
-	db, err := sql.Open("sqlite", dsn(filepath.Join(dir, "instance.db"), Options{}.withDefaults(), false))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := migrateTo(ctx, db, pipeline.FileInstance, 2); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.ExecContext(ctx, `UPDATE users SET password_hash = 'kept' WHERE user_id = ?`, org.RootUserID); err != nil {
-		t.Fatal(err)
-	}
-	_ = db.Close()
-	m, err := Open(ctx, dir, Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = m.Close() })
-	return m
 }
 
 func insertToken(m *Manager, t org.AccessToken) error {

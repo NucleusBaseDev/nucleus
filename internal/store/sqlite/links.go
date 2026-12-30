@@ -36,11 +36,6 @@ var _ links.Port = linksSQL{}
 const linkCols = `link_id, origin, source_kind, source_id, COALESCE(source_block_id, ''), target_kind, target_id,
 	COALESCE(target_block_id, ''), COALESCE(link_type, ''), created_by, created_at`
 
-// contentLinkCols is linkCols for content links, which never have a type:
-// it also reads a file older than link_type (the backfill of migration 5).
-const contentLinkCols = `link_id, origin, source_kind, source_id, COALESCE(source_block_id, ''), target_kind, target_id,
-	COALESCE(target_block_id, ''), '', created_by, created_at`
-
 func scanLink(sc scanner) (links.Link, error) {
 	var l links.Link
 	var created string
@@ -73,7 +68,7 @@ func nullable(s string) any {
 }
 
 func (p linksSQL) ContentLinks(ctx context.Context, sourceKind, sourceID string) ([]links.Link, error) {
-	return readLinks(ctx, p.q, `SELECT `+contentLinkCols+` FROM link
+	return readLinks(ctx, p.q, `SELECT `+linkCols+` FROM link
 		WHERE org_id = ? AND origin = 'content' AND source_kind = ? AND source_id = ?`, p.orgID, sourceKind, sourceID)
 }
 
@@ -96,19 +91,12 @@ func (p linksSQL) PageContent(ctx context.Context, pageID string) (json.RawMessa
 }
 
 func (p linksSQL) InsertLink(ctx context.Context, l links.Link) error {
-	// Only a typed link names link_type, so the migration-5 backfill still
-	// inserts into a file older than the column.
-	cols, marks := `created_by, created_at`, `?, ?`
-	args := []any{p.orgID, l.ID, l.Origin, l.SourceKind, l.SourceID, nullable(l.SourceBlockID), l.TargetKind, l.TargetID,
-		nullable(l.TargetBlockID), l.CreatedBy, fmtTime(l.CreatedAt)}
-	if l.LinkType != "" {
-		cols, marks = cols+`, link_type`, marks+`, ?`
-		args = append(args, l.LinkType)
-	}
 	_, err := p.q.ExecContext(ctx,
 		`INSERT INTO link (org_id, link_id, origin, source_kind, source_id, source_block_id, target_kind, target_id,
-		                   target_block_id, `+cols+`)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, `+marks+`)`, args...)
+		                   target_block_id, created_by, created_at, link_type)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.orgID, l.ID, l.Origin, l.SourceKind, l.SourceID, nullable(l.SourceBlockID), l.TargetKind, l.TargetID,
+		nullable(l.TargetBlockID), l.CreatedBy, fmtTime(l.CreatedAt), nullable(l.LinkType))
 	var se *msqlite.Error
 	if err == nil || !errors.As(err, &se) ||
 		(se.Code() != sqlite3.SQLITE_CONSTRAINT_UNIQUE && se.Code() != sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY) {

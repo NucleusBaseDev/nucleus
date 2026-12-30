@@ -16,25 +16,27 @@ pages and 100 users per organization, and more later.
 ## Schema (*not enforced*)
 
 - Every table is `STRICT`, with foreign keys, and `CHECK` constraints for
-  closed lists of values. `migrations/org/0017_comments_attributes.sql` shows
-  all three, and how to rebuild a table to widen a `CHECK`.
+  closed lists of values. `migrations/org/0001_0022_v1.sql` shows
+  all three. SQLite can't widen a `CHECK` in place: make a new table, copy the
+  rows, drop the old one, rename, and make its indexes and triggers again.
 - Add an index for a query that needs it, and name that query in the commit.
 
 ## Migrations
 
-- Scripts are in `internal/store/sqlite/migrations/instance` and `/org`, named
-  `NNNN_name.sql` and numbered without gaps. The server refuses a gap.
+- Scripts are in `internal/store/sqlite/migrations/instance` and `/org`. A
+  sprint script is `NNNN_name.sql`; a merged one is `NNNN_NNNN_name.sql`, the
+  first and last version it replaces. The server refuses a gap or an overlap.
 - During a release, each sprint that changes the schema adds one numbered
   script.
 - Never change a script that production has run (*not enforced*). A correction
   is a new script.
 - Work SQL can't do goes in `goSteps` in `migrate.go`, in the same
-  transaction.
-- **Not built (BEN-92)**: at release, the sprint scripts are merged into one,
-  which keeps the last version number it replaces. Production runs the last
-  sprint script before the merged release is deployed. Until BEN-92 ships,
-  don't merge, renumber or delete a script: `migrations()` and `Restore` need
-  one file per version.
+  transaction, under the script's last version.
+- At release, the sprint scripts are merged into one, which keeps the last
+  version number it replaces. Production runs the last sprint script, in every
+  organization, before the merged release is deployed: a file inside a merged
+  range is refused. Follow README, "Merge the scripts at a release". Don't
+  merge, renumber or delete a script at any other time.
 
 ## Queries
 

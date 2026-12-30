@@ -1,1 +1,0 @@
--- The Go step migrates names using the same Unicode folding as KB writes.

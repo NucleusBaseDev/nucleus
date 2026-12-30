@@ -677,7 +677,8 @@ and Linux; on Windows, give it a folder in your own profile.
 
 `nucleus restore` refuses while `serve` holds the data folder's `.lock`, refuses
 a data folder that holds anything else, a set whose files do not match its
-manifest, and a schema newer than the binary. It accepts older unversioned
+manifest, and a schema the binary can't open: a newer one, or one
+[from before v1](#restore-a-backup-from-before-v1). It accepts older unversioned
 sets after checking their files, registry and blob references. Restore migrates
 the instance database to record the new data epoch and UTC restore time.
 Organization databases migrate when opened.
@@ -711,6 +712,32 @@ sudo systemctl start nucleus
 ```
 
 Once the site checks out, remove both with `sudo rm -rf /var/lib/nucleus.old /tmp/<set>`.
+
+### Restore a backup from before v1
+
+v1 starts the schema again from one script for each kind of database, which
+makes instance version 14 and organization version 22. A set whose databases
+are all at those versions (`user_version` in its `manifest.json`) restores as
+above, whichever build took it. With any older database, `nucleus restore`
+refuses the set and names the build that can upgrade it: commit `8a97b1f`, the
+last one on `main` with every script from before v1. No release came before
+v1, so there is no version number to use instead.
+
+1. Build that commit in its own folder:
+
+   ```sh
+   git worktree add ../nucleus-before-v1 8a97b1f
+   cd ../nucleus-before-v1 && make build
+   ```
+
+2. With its `bin/nucleus`, restore the set into an empty folder and start
+   `serve` on that folder. The start upgrades the instance and every active
+   organization. An organization in the trash upgrades only when it is opened:
+   restore it from the trash, open it, and move it back.
+3. Take a new backup with the same binary (`nucleus backup`), and check that
+   its `manifest.json` says 14 for `instance.db` and 22 for every file in
+   `orgs/`.
+4. Restore the new set with the current binary, as above.
 
 ## Run on Windows
 
@@ -858,6 +885,75 @@ minute or two.
   everywhere goes in `.golangci.yml`, with its reason.
 
 Keep the [phone acceptance inventory](_bmad-output/planning-artifacts/ux-designs/ux-nucleus-2026-11-25/PHONE-PARITY.md) current with each new web feature. Use real taps in the existing `phone-touch` project and check the result. Run a focused check with `scripts/dev.sh e2e web/e2e/phone-frame.spec.ts --project phone-touch --repeat 1` (Windows: `powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 e2e web/e2e/phone-frame.spec.ts --project phone-touch --repeat 1`).
+
+### Database schema
+
+The schema is in `internal/store/sqlite/migrations`: `instance/` for
+`instance.db` and `org/` for each organization's file. A script's name says
+which versions it covers, and a file's version is its `user_version`:
+
+| Name | Is |
+|---|---|
+| `0001_0022_v1.sql` | a merged script: versions 1 to 22 as one, both included |
+| `0023_page_icon.sql` | a sprint script: version 23 |
+
+Together the scripts of a folder cover every version from 1 once: a gap or an
+overlap stops the server and fails the tests. A file runs the scripts above
+its version when it is opened. One inside a merged script's range is refused,
+with the build that can upgrade it.
+
+#### Add a sprint script
+
+1. Add `NNNN_name.sql` with the next number. The name starts with a letter.
+2. Put work that SQL can't do in `goSteps` in `migrate.go`, under that number.
+   It runs in the script's transaction.
+3. Never change a script that production has run. Correct it with a new one.
+
+#### Merge the scripts at a release
+
+A release turns its sprint scripts into one, for each folder that has any. The
+v1 scripts, and those of earlier releases, stay as they are.
+
+1. Deploy the last commit with the sprint scripts, so that production runs
+   them all. Starting the server upgrades the instance and the active
+   organizations; one in the trash upgrades only when it is restored and
+   opened.
+2. Write `FFFF_LLLL_vX_Y.sql`, from the first to the last number it replaces.
+   It takes a file from the release before to the same schema and data as the
+   sprint scripts did. Move their `goSteps` to the number `LLLL`.
+3. In `lastBefore` in `migrate.go`, name the commit from step 1 under
+   `vX_Y`. Refusals show it.
+4. While both exist, test that the merged script and the sprint scripts make
+   the same schema (`schemaLines` in `schema_test.go`), from a new file and
+   from one with data. Keep the result as a file in `testdata`, as v1 does,
+   then delete the sprint scripts.
+5. Check a private copy of the production data, below. Then deploy, and take a
+   new backup straight after.
+
+#### Check a copy of production data
+
+This shows that every database is at the newest version, and that opening it
+changes no row and no part of its schema. It prints only counts, versions and
+results. Run it from the checkout with the merged scripts, on a copy nobody
+else can read:
+
+```sh
+scripts/dev.sh backup <private-folder>
+mkdir <private-folder>/copy
+go run ./cmd/nucleus restore --data <private-folder>/copy <private-folder>/<set>
+NUCLEUS_COPY_CHECK_DIR=<private-folder>/copy \
+  go test ./internal/store/sqlite -run '^TestCopyOpensUnchanged$' -count=1 -v
+rm -rf <private-folder>/copy
+```
+
+Use absolute paths. In PowerShell, set the variable first with
+`$env:NUCLEUS_COPY_CHECK_DIR = '<private-folder>\copy'`. Without it the test
+is skipped. The restore refuses only versions inside a merged script's
+range, and upgrades an instance database that later sprint scripts can
+finish. So read each `user_version` in the set's `manifest.json` first. The
+test reports each version, and stops before opening anything when one isn't
+the newest. It opens the copy in place, so never name live data; it refuses a
+backup set.
 
 ### Dependency licences
 

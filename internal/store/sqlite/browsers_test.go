@@ -2,8 +2,6 @@ package sqlite
 
 import (
 	"context"
-	"database/sql"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -11,33 +9,13 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
-// An instance.db from before browsers were remembered gains the table and
-// keeps its users and sessions.
-func TestUserBrowsersFromVersion13(t *testing.T) {
+// A browser belongs to a known user, keeps its first sign-in and counts as
+// remembered for that user alone, until the cut-off.
+func TestUserBrowsers(t *testing.T) {
 	ctx := context.Background()
-	dir := t.TempDir()
-	db, err := sql.Open("sqlite", dsn(filepath.Join(dir, "instance.db"), Options{}.withDefaults(), false))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := migrateTo(ctx, db, pipeline.FileInstance, 13); err != nil {
-		t.Fatal(err)
-	}
 	at := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
-	if _, err := db.ExecContext(ctx, `INSERT INTO sessions (session_hash, user_id, created_at, last_seen_at) VALUES ('kept', ?, ?, ?)`,
-		org.RootUserID, fmtTime(at), fmtTime(at)); err != nil {
-		t.Fatal(err)
-	}
-	_ = db.Close()
-	m, err := Open(ctx, dir, Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = m.Close() })
+	m := open(t, Options{})
 	store := NewOrgStore(m)
-	if _, ok, err := store.Session(ctx, "kept"); err != nil || !ok {
-		t.Fatalf("session after the migration = %v %v", ok, err)
-	}
 
 	write := func(b org.Browser) error {
 		ptx, err := m.Begin(ctx, pipeline.InstanceFile())

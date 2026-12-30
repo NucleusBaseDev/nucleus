@@ -195,11 +195,11 @@ func TestMigrationsIdempotent(t *testing.T) {
 				t.Fatalf("%s: %v", kind, err)
 			}
 		}
-		ms, _ := migrations(kind)
+		newest := newestVersion(t, kind)
 		var v int
 		_ = db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v)
-		if v != len(ms) || v == 0 {
-			t.Fatalf("%s user_version = %d, want %d", kind, v, len(ms))
+		if v != newest || v == 0 {
+			t.Fatalf("%s user_version = %d, want %d", kind, v, newest)
 		}
 		var n int
 		_ = db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema WHERE name = 'command_results'").Scan(&n)

@@ -89,39 +89,6 @@ func (p searchSQL) SyncTitle(ctx context.Context, kind, id string) error {
 	return err
 }
 
-// backfillSearch indexes every page and issue of a file created before the
-// index existed (migration 18), with the search module's own rules.
-func backfillSearch(ctx context.Context, tx *sql.Tx) error {
-	var orgID string
-	err := tx.QueryRowContext(ctx, `SELECT org_id FROM org LIMIT 1`).Scan(&orgID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	var items []search.BackfillItem
-	for _, q := range []struct{ kind, sql string }{
-		{search.KindPage, `SELECT page_id, content FROM page WHERE org_id = ?`},
-		{search.KindIssue, `SELECT issue_id, description FROM issue WHERE org_id = ?`},
-	} {
-		err := eachRow(ctx, tx, func(row scanner) error {
-			it := search.BackfillItem{Kind: q.kind}
-			var content string
-			if err := row.Scan(&it.ID, &content); err != nil {
-				return err
-			}
-			it.Content = []byte(content)
-			items = append(items, it)
-			return nil
-		}, q.sql, orgID)
-		if err != nil {
-			return err
-		}
-	}
-	return search.Backfill(ctx, searchSQL{q: tx, orgID: orgID}, items)
-}
-
 // SearchStore is the search module's read side.
 type SearchStore struct{ m *Manager }
 

@@ -1,8 +1,6 @@
 package sqlite
 
 import (
-	"context"
-	"database/sql"
 	"encoding/json"
 	"path/filepath"
 	"slices"
@@ -20,65 +18,6 @@ const failsOnRow2 = `(SELECT n, CASE WHEN n = 2 THEN abs(-9223372036854775807 - 
 	FROM (SELECT 1 n UNION ALL SELECT 2))`
 
 const partialReadError = "integer overflow"
-
-// A backfill whose read fails partway returns the error instead of working
-// on the rows it got. A temp view stands in for the table it reads.
-func TestBackfillsRefusePartialReads(t *testing.T) {
-	for _, c := range []struct {
-		name, view string
-		from       int // the schema version the backfill's migration starts at
-		step       func(context.Context, *sql.Tx) error
-	}{
-		{"links of pages", `page AS SELECT 'o' org_id, 'p' || n page_id, 'u' created_by, '{}' || boom content FROM ` + failsOnRow2, 4, nil},
-		{"links of issues", `issue AS SELECT 'o' org_id, 'i' || n issue_id, 'u' created_by, '{}' || boom description FROM ` + failsOnRow2, 4, nil},
-		{"search of pages", `page AS SELECT 'o' org_id, 'p' || n page_id, '{}' || boom content FROM ` + failsOnRow2, 17, nil},
-		{"search of issues", `issue AS SELECT 'o' org_id, 'i' || n issue_id, '{}' || boom description FROM ` + failsOnRow2, 17, nil},
-		{"limits of folder names", `folder AS SELECT 'f' || n folder_id, NULL parent_id, 'Name' || boom name, NULL trash_unit_id, n created_at FROM ` + failsOnRow2, 7, nil},
-		{"limits of page names", `page AS SELECT 'p' || n page_id, 'f' folder_id, 'Name' || boom name, NULL trash_unit_id, n created_at FROM ` + failsOnRow2, 7, nil},
-		{"limits of issue titles", `issue AS SELECT 'i' || n issue_id, 'Title' || boom title FROM ` + failsOnRow2, 7, nil},
-		// Migration 3 makes the folder table itself, so its step runs alone.
-		{"folder names", `folder AS SELECT 'f' || n folder_id, 'Name' || boom name, '' name_fold FROM ` + failsOnRow2, 3, refoldFolderNames},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			ctx := context.Background()
-			db, err := sql.Open("sqlite", dsn(filepath.Join(t.TempDir(), "org.db"), Options{}.withDefaults(), false))
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer db.Close()
-			db.SetMaxOpenConns(1) // the temp view belongs to one connection
-			if err := migrateTo(ctx, db, pipeline.FileOrg, c.from); err != nil {
-				t.Fatal(err)
-			}
-			for _, q := range []string{
-				`INSERT INTO org (org_id, name, created_by, created_at) VALUES ('o', 'Org', 'u', 'a')`,
-				`CREATE TEMP VIEW ` + c.view,
-			} {
-				if _, err := db.ExecContext(ctx, q); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if c.step != nil {
-				tx, err := db.BeginTx(ctx, nil)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer func() { _ = tx.Rollback() }()
-				if err := c.step(ctx, tx); err == nil || !strings.Contains(err.Error(), partialReadError) {
-					t.Fatalf("step = %v, want the read error", err)
-				}
-				return
-			}
-			before := schemaOf(t, db)
-			if err := migrateTo(ctx, db, pipeline.FileOrg, c.from+1); err == nil || !strings.Contains(err.Error(), partialReadError) {
-				t.Fatalf("migration = %v, want the read error", err)
-			}
-			if after := schemaOf(t, db); !slices.Equal(after, before) {
-				t.Fatalf("the failed migration changed the file: %v -> %v", before, after)
-			}
-		})
-	}
-}
 
 // A backup or restore whose read of a snapshot fails partway fails, instead
 // of taking the organizations or blobs it got as all of them.
@@ -105,20 +44,6 @@ func TestSnapshotReadsRefusePartialReads(t *testing.T) {
 	if _, err := snapshotBlobs(t.Context(), file); err == nil || !strings.Contains(err.Error(), "NULL") {
 		t.Errorf("blobs: %v, want the scan error", err)
 	}
-}
-
-// schemaOf is the file's schema version and the names of its objects.
-func schemaOf(t *testing.T, db *sql.DB) []string {
-	t.Helper()
-	var version, names string
-	if err := db.QueryRowContext(context.Background(), `PRAGMA user_version`).Scan(&version); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.QueryRowContext(context.Background(),
-		`SELECT group_concat(name) FROM (SELECT name FROM main.sqlite_master ORDER BY name)`).Scan(&names); err != nil {
-		t.Fatal(err)
-	}
-	return []string{version, names}
 }
 
 // Changing an attribute's options fails, and keeps the old ones, when the

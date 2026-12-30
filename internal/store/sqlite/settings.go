@@ -297,7 +297,9 @@ func instanceBool(ctx context.Context, q Querier, key string) (bool, error) {
 // ApplyInstanceSettings refreshes what the org files derive from instance
 // settings: every organization's effective KB switches. It runs at startup
 // and after an instance kb_enabled change commits (instance and org files
-// are separate transactions, AD-2).
+// are separate transactions, AD-2). An organization file too old to open (one
+// restored from the trash after a release merged its scripts) is logged and
+// skipped: it must not stop the server.
 func (s SettingsStore) ApplyInstanceSettings(ctx context.Context, log *slog.Logger) error {
 	inst, err := readInstanceSettings(ctx, s.m)
 	if err != nil {
@@ -309,6 +311,12 @@ func (s SettingsStore) ApplyInstanceSettings(ctx context.Context, log *slog.Logg
 	}
 	for _, o := range ids {
 		ptx, err := s.m.Begin(ctx, pipeline.OrgFile(o.ID))
+		if refusedAsTooOld(err) {
+			if log != nil {
+				log.Error("organization file is too old to open", slog.String("org_id", o.ID), slog.Any("error", err))
+			}
+			continue
+		}
 		if err != nil {
 			return err
 		}
@@ -324,6 +332,11 @@ func (s SettingsStore) ApplyInstanceSettings(ctx context.Context, log *slog.Logg
 		log.Debug("applied instance settings", slog.Int("orgs", len(ids)))
 	}
 	return nil
+}
+
+func refusedAsTooOld(err error) bool {
+	var e *pipeline.Error
+	return errors.As(err, &e) && e.Details["reason"] == reasonTooOld
 }
 
 // Committed is the pipeline's after-commit hook: an instance kb_enabled
