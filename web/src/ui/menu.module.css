@@ -90,6 +90,7 @@
 
 /* An option of a picker, and the check on the chosen one. */
 .choiceItem {
+  box-sizing: border-box;
   max-width: min(360px, calc(100vw - 44px));
   min-width: 180px;
   overflow-wrap: anywhere;
