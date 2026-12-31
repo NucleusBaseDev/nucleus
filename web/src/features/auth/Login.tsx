@@ -14,6 +14,7 @@ import { ThemeSwitch } from '../../ui/ThemeSwitch'
 import { copy, lockoutSentence, lockoutValue } from './copy'
 import { ErrorSlot, Field } from './Field'
 import { safeDestination } from './destination'
+import { useScreenTitle } from '../../ui/screenTitle'
 import button from '../../ui/button.module.css'
 import styles from './Login.module.css'
 import cornerTheme from './cornerTheme.module.css'
@@ -38,6 +39,7 @@ export function LoginPage() {
   const dataLeft = useQuery<boolean>({ queryKey: LOCAL_DATA_LEFT, queryFn: skipToken }).data
   const navigate = useNavigate()
   const destination = safeDestination(useSearch({ from: '/login' }).redirect)
+  useScreenTitle('Sign in')
   const reduceMotion = useReducedMotion() ?? false
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')

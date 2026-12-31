@@ -1,9 +1,9 @@
 import { BrandedLoader } from '../../ui/BrandedLoader'
+import { NotFound } from '../../ui/NotFound'
 import type { ViewSearch } from '../../data/issueView'
 import { useSession } from '../../data/queries'
 import { useProjectByKey } from './hooks'
 import { ProjectView } from './project/ProjectView'
-import screenState from '../../ui/screenState.module.css'
 
 /**
  * A project's issues as a list or a board (`mockups/key-board.html`; DESIGN
@@ -18,12 +18,7 @@ export function ProjectScreen({ projectKey, search = {} }: { projectKey: string;
   const userId = useSession().data?.user?.id
   const { project, pending } = useProjectByKey(projectKey)
   if (!project) {
-    if (pending) return <BrandedLoader />
-    return (
-      <div className={screenState.screenState} data-testid="route">
-        Not found or no access.
-      </div>
-    )
+    return pending ? <BrandedLoader /> : <NotFound item="project" id={projectKey.toUpperCase()} />
   }
   if (!userId) return <BrandedLoader />
   return <ProjectView key={`${userId}.${project.id}`} userId={userId} project={project} search={search} />

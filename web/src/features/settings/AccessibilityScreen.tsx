@@ -3,12 +3,14 @@ import { useRef } from 'react'
 import { singleKeyShortcutsKey, useSingleKeyShortcuts, useUpdateSingleKeyShortcuts } from '../../data/preferences'
 import { useSession } from '../../data/queries'
 import { useHeadingFocus } from '../../ui/focus'
+import { useScreenTitle } from '../../ui/screenTitle'
 import settingsScreen from './settingsScreen.module.css'
 import button from '../../ui/button.module.css'
 
 export function AccessibilityScreen() {
   const heading = useRef<HTMLHeadingElement>(null)
   useHeadingFocus(heading)
+  useScreenTitle('Accessibility')
   const userId = useSession().data?.user?.id
   const query = useSingleKeyShortcuts(userId)
   const update = useUpdateSingleKeyShortcuts(userId)

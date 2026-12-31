@@ -56,6 +56,12 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * The item isn't there for this user: missing, not allowed, or in the trash.
+ * Screens answer all three alike, so none gives the others away.
+ */
+export const isNotFound = (err: unknown) => err instanceof ApiError && (err.code === 'not_found' || err.code === 'trashed')
+
 function isErrorBody(v: unknown): v is Pick<ErrorBody, 'code'> & Partial<ErrorBody> {
   return typeof v === 'object' && v !== null && typeof (v as { code?: unknown }).code === 'string'
 }

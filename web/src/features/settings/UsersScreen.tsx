@@ -8,6 +8,7 @@ import { useSession } from '../../data/queries'
 import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
 import { CloseIcon, PlusIcon } from '../../ui/icons'
+import { useScreenTitle } from '../../ui/screenTitle'
 import settingsScreen from './settingsScreen.module.css'
 import accountList from './accountList.module.css'
 import button from '../../ui/button.module.css'
@@ -32,6 +33,7 @@ export function UsersScreen() {
   const heading = useRef<HTMLHeadingElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   useHeadingFocus(heading)
+  useScreenTitle('Users')
   const users = useUsers()
   const root = !!useSession().data?.user?.root
   const qc = useQueryClient()

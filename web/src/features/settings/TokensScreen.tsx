@@ -16,6 +16,7 @@ import {
 } from '../../data/tokens'
 import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
+import { useScreenTitle } from '../../ui/screenTitle'
 import settingsScreen from './settingsScreen.module.css'
 import accountList from './accountList.module.css'
 import button from '../../ui/button.module.css'
@@ -36,6 +37,7 @@ export function TokensScreen() {
   const heading = useRef<HTMLHeadingElement>(null)
   const nameInput = useRef<HTMLInputElement>(null)
   useHeadingFocus(heading)
+  useScreenTitle('Access tokens')
   const [secret, setSecret] = useState<Secret | null>(null)
   const back = useRef(false)
 

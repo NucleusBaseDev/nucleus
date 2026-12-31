@@ -37,6 +37,7 @@ func readLicences(files fs.FS, name string) ([]byte, error) {
 // /o/<org>/page/<id> load the app.
 func spa(static fs.FS, index []byte, indexErr error) nethttp.Handler {
 	files := nethttp.FileServerFS(static)
+	smaller := compressedCopies(static)
 	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
 		if r.Method != nethttp.MethodGet && r.Method != nethttp.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
@@ -56,6 +57,12 @@ func spa(static fs.FS, index []byte, indexErr error) nethttp.Handler {
 				}
 				if name == "manifest.webmanifest" {
 					w.Header().Set("Content-Type", "application/manifest+json")
+				}
+				if copies := smaller[name]; copies != nil {
+					w.Header().Add("Vary", "Accept-Encoding")
+					if c, ok := copies.pick(r.Header.Values("Accept-Encoding")); ok && serveCompressed(w, static, name, c) {
+						return
+					}
 				}
 				files.ServeHTTP(w, r)
 				return

@@ -1,6 +1,7 @@
-import { ApiError } from '../../data/client'
+import { isNotFound } from '../../data/client'
 import { useKbContext } from '../../data/kbContext'
 import { BrandedLoader } from '../../ui/BrandedLoader'
+import { NotFound } from '../../ui/NotFound'
 import { IssueView } from './issue/IssueView'
 import { useArrowFlash } from './issue/useArrowFlash'
 import { useOpenIssue } from './issue/useOpenIssue'
@@ -18,10 +19,10 @@ export function IssueScreen({ issueKey, version }: { issueKey: string; version?:
   const { ref, row, project } = useOpenIssue(orgId, issueKey)
   if (ref.isPending) return <BrandedLoader />
   if (ref.isError || !row || !project) {
-    const gone = ref.isError && ref.error instanceof ApiError && ref.error.code === 'not_found'
+    if (!ref.isError || isNotFound(ref.error)) return <NotFound item="issue" error={ref.error} />
     return (
       <div className={screenState.screenState} data-testid="route">
-        {gone || !ref.isError ? 'Not found or no access.' : 'This issue could not be loaded.'}
+        This issue could not be loaded.
       </div>
     )
   }

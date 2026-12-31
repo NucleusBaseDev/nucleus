@@ -441,7 +441,7 @@ Arrows are the only allowed import directions; an architecture test fails the bu
 - **Prevents:** three trash models; trashed items leaking into lists, search, Today, backlinks or access
 - **Rule:**
   - **Trashing** creates one `trash_unit` row (root kind, root id, original parent, actor label, time) and stamps `trash_unit_id` on the root and every descendant row, in the same transaction.
-  - **What counts as trashed:** an item is trashed exactly when `trash_unit_id` is set. `store/sqlite` exposes one `NotTrashed` predicate used by every list, search, Today, tree, backlink, row, title-index and `access` ancestor query. Direct reads of a trashed item return `trashed`.
+  - **What counts as trashed:** an item is trashed exactly when `trash_unit_id` is set. `store/sqlite` exposes one `NotTrashed` predicate used by every list, search, Today, tree, backlink, row, title-index and `access` ancestor query. Direct reads of a trashed item return `trashed`, with `details.workspaceId` and `details.trashUnitId`, so a client can tell from the workspace's trash whether its user may restore it (FEN-291).
   - **Issues with sub-issues:** `issues.TrashIssue` takes `subIssues`: `trash` or `detach`, and is required when the issue has sub-issues (`validation` otherwise). `trash` stamps every descendant into the unit. `detach` clears the parent of each direct sub-issue in the same command (listed in `Affects()`), then trashes the issue alone. For a non-Admin, `trash` requires every descendant's `created_by` to be the actor.
   - **Nested units:** an item already in a unit when its ancestor is trashed keeps its own unit, and is refused for restore while its ancestor is trashed.
   - **Restore** takes the unit id. Pages and folders whose original parent is gone go to Home; a project whose workspace is gone is refused.
@@ -680,7 +680,7 @@ erDiagram
 ```text
 cmd/nucleus/              # main: serve, backup, restore, version; blank-imports modules
 internal/
-  adapter/http/           # /api/v1, SSE /events, session auth, security headers, static UI (go:embed dist/)
+  adapter/http/           # /api/v1, SSE /events, session auth, security headers, static UI (go:embed dist/; the build writes a Brotli and a gzip copy beside each text file, sent to clients that accept one, and API answers are never compressed)
   adapter/mcp/            # /mcp tools + prompts over commands and queries
   adapter/cli/
   pipeline/               # Dispatch, registry, step tables, guard interfaces

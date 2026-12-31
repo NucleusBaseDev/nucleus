@@ -1,6 +1,12 @@
-/* The gradient title of a project and an issue. Each sets its own margin and layout. */
+/*
+ * The gradient title of Today, a project and an issue. Each sets its own margin
+ * and layout. The gradient is one line tall and repeats, so every line of a long
+ * title has the same colors. It starts below the line's top, where the tails of
+ * the line above end and before the letters of this one begin: 0.15em in
+ * Segoe UI, a little less in the fonts of other systems.
+ */
 .title {
-  background: linear-gradient(180deg, var(--title-start) 35%, var(--title-end) 100%);
+  background: linear-gradient(180deg, var(--title-start) 35%, var(--title-end) 100%) 0 0.13em / 100% 1lh repeat-y;
   background-clip: text;
   color: transparent;
   font-family: var(--font-title);

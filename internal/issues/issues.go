@@ -233,9 +233,9 @@ type Store interface {
 	// value of the group field (GroupStatus .. GroupLabel): "" for no
 	// assignee or no label; an issue counts once for each of its labels.
 	IssueGroups(ctx context.Context, orgID, projectID string, f IssueFilter, group string) (map[string]int, error)
-	// IssueTrashed reports whether the project's issue with the number is
-	// in the trash.
-	IssueTrashed(ctx context.Context, orgID, projectID string, number int64) (bool, error)
+	// IssueTrashed is the trash unit that holds the project's issue with the
+	// number, or "" when it isn't in the trash.
+	IssueTrashed(ctx context.Context, orgID, projectID string, number int64) (unitID string, err error)
 	// IssueByNumber reads one issue with its description.
 	IssueByNumber(ctx context.Context, orgID, projectID string, number int64) (IssueDetail, bool, error)
 	// ProjectMembers lists the members of the project (in the workspace) by

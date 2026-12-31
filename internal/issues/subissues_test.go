@@ -348,3 +348,22 @@ func TestListNamesParentsOffThePage(t *testing.T) {
 		t.Fatalf("whole list's parents = %v", got)
 	}
 }
+
+func TestTrashedIssueNamesItsUnit(t *testing.T) {
+	e := newEnv(t)
+	p := e.project("Build", "BLD")
+	i := e.issue(p.ID, "Paint")
+	unit, err := e.trash(i.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = e.r.IssueByKey(context.Background(), root, e.org, i.Key)
+	pe := code(t, err, pipeline.CodeTrashed)
+	if pe.Details["workspaceId"] != p.WorkspaceID || pe.Details["trashUnitId"] != unit.TrashUnitID {
+		t.Fatalf("details = %v, want unit %s", pe.Details, unit.TrashUnitID)
+	}
+	// Someone without access learns nothing about it.
+	if _, ok, err := e.r.IssueByKey(context.Background(), access.UserActor(id()), e.org, i.Key); ok || err != nil {
+		t.Fatalf("no access = %v %v", ok, err)
+	}
+}

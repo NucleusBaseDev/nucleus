@@ -176,10 +176,86 @@ describe('guards', () => {
     expect(await screen.findByRole('heading', { name: 'Today' })).toBeTruthy()
   })
 
-  it('says not found for an organization that cannot be read', async () => {
-    serve({ '/api/v1/session': () => Response.json(signedIn) })
-    renderAt('/o/x/page/y')
-    expect((await screen.findByTestId('route')).textContent).toBe('Not found or no access.')
+  describe('a link that leads nowhere', () => {
+    const NOWHERE = 'There’s nothing to open here.'
+    const PAGE = '0198c9a0-0000-7000-8000-0000000000aa'
+    const inFrame = { ...orgRoutes({ workspaceId: 'w', homeFolderId: 'h', folders: [home], pages: [] }), [`/api/v1/o/${ORG}/w/w/projects`]: () => Response.json({ projects: [] }) }
+    const refused = (over: Routes = {}) => ({ ...inFrame, [`/api/v1/o/${ORG}/pages/${PAGE}`]: () => Response.json({ code: 'trashed', message: 'page is in the trash', details: { workspaceId: 'w', trashUnitId: 'u' } }, { status: 410 }), ...over })
+
+    it.each([
+      ['a page', `/o/${ORG}/page/missing`],
+      ['an issue', `/o/${ORG}/issue/BLD-9`],
+      ['a project', `/o/${ORG}/p/BLD`],
+      ['a workspace', `/o/${ORG}/w/missing`],
+      ['a workspace’s activity', `/o/${ORG}/w/missing/activity`],
+      ['an organization', '/o/x/page/y'],
+      ['a path in an organization', `/o/${ORG}/nothing/here`],
+      ['any other path', '/nothing/here'],
+    ])('keeps the frame, takes the focus and offers a way on: %s', async (_, path) => {
+      serve(inFrame)
+      renderAt(path)
+      const heading = await screen.findByRole('heading', { name: NOWHERE })
+      await waitFor(() => expect(document.activeElement).toBe(heading))
+      expect(screen.getByRole('navigation', { name: 'Workspace' })).toBeTruthy()
+      const there = within(screen.getByTestId('not-found'))
+      expect(there.getByRole('link', { name: 'Go to Today' }).getAttribute('href')).toBe(`/o/${ORG}`)
+      expect(there.getByRole('link', { name: 'Search' }).getAttribute('href')).toBe(`/o/${ORG}/search`)
+      expect(document.title).toBe("Not found · Vipin's space")
+    })
+
+    it('has a way on without an organization', async () => {
+      serve({ '/api/v1/session': () => Response.json(signedIn), '/api/v1/orgs': () => Response.json({ orgs: [] }) })
+      renderAt('/nothing/here')
+      expect(await screen.findByRole('heading', { name: NOWHERE })).toBeTruthy()
+      expect(screen.getByRole('link', { name: 'Go to the start' }).getAttribute('href')).toBe('/')
+    })
+
+    it('says an item is in the trash only to someone who may restore it', async () => {
+      const trash = (items: object[]) => ({ [`/api/v1/o/${ORG}/w/w/trash`]: () => Response.json({ items }) })
+      serve(refused(trash([{ trashUnitId: 'u' }])))
+      renderAt(`/o/${ORG}/page/${PAGE}`)
+      expect(await screen.findByRole('heading', { name: 'This page is in the trash.' })).toBeTruthy()
+      expect(screen.getByRole('link', { name: 'Open trash' }).getAttribute('href')).toBe(`/o/${ORG}/w/w/trash`)
+      cleanup()
+      serve(refused(trash([{ trashUnitId: 'another' }])))
+      renderAt(`/o/${ORG}/page/${PAGE}`)
+      expect(await screen.findByRole('heading', { name: NOWHERE })).toBeTruthy()
+      expect(screen.queryByRole('link', { name: 'Open trash' })).toBeNull()
+    })
+
+    it.each([
+      ['project', `/o/${ORG}/p/bld`, { itemKind: 'project', itemId: 'p', keyPrefix: 'BLD', workspaceId: 'w' }, 'workspace&id=w'],
+      ['workspace', `/o/${ORG}/w/gone/today`, { itemKind: 'workspace', itemId: 'gone', workspaceId: 'gone' }, 'org'],
+    ])('leads an admin to the trash that holds a %s', async (kind, path, item, level) => {
+      serve({ ...inFrame, [`/api/v1/o/${ORG}/trash`]: () => Response.json({ items: [item] }) })
+      renderAt(path)
+      expect(await screen.findByRole('heading', { name: `This ${kind} is in the trash.` })).toBeTruthy()
+      expect(screen.getByRole('link', { name: 'Open trash' }).getAttribute('href')).toBe(`/settings/level?org=${ORG}&level=${level}`)
+    })
+
+    it.each(['level', 'members'])('names the tab, and offers to try again when it isn’t the link: settings/%s', async (page) => {
+      serve(inFrame)
+      renderAt(`/settings/${page}?org=x`)
+      await screen.findByRole('heading', { name: NOWHERE })
+      expect(document.title).toMatch(/^Not found · /)
+      cleanup()
+      serve({ ...inFrame, '/api/v1/orgs/x': () => Response.json({ code: 'unavailable', message: 'no' }, { status: 503 }) })
+      renderAt(`/settings/${page}?org=x`)
+      expect(await screen.findByRole('button', { name: 'Retry' }, { timeout: 5000 })).toBeTruthy()
+      expect(screen.queryByTestId('not-found')).toBeNull()
+    })
+
+    it('asks a signed-out visitor to sign in first', async () => {
+      serve({ '/api/v1/session': () => Response.json({ setupRequired: false }) })
+      renderAt('/nothing/here')
+      expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeTruthy()
+    })
+
+    it('offers to try again when the organization could not be loaded', async () => {
+      serve({ ...inFrame, [`/api/v1/orgs/${ORG}`]: () => Response.json({ code: 'unavailable', message: 'no' }, { status: 503 }) })
+      renderAt(`/o/${ORG}`)
+      expect(await screen.findByTestId('load-error', undefined, { timeout: 5000 })).toBeTruthy()
+    })
   })
 })
 

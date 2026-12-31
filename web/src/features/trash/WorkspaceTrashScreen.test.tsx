@@ -4,8 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createQueryClient } from '../../data/queries'
 import { WorkspaceTrashScreen } from './WorkspaceTrashScreen'
 
-vi.mock('@tanstack/react-router', () => ({ useParams: () => ({ wsId: 'w' }) }))
-vi.mock('../../data/kbContext', () => ({ useKbContext: () => ({ orgId: 'o', ws: { id: 'w', name: 'Design' } }) }))
+vi.mock('../../data/kbContext', async (original) => ({ ...(await original<object>()), useKbContext: () => ({ orgId: 'o', ws: { id: 'w', name: 'Design' } }) }))
 
 afterEach(() => {
   cleanup()

@@ -237,3 +237,28 @@ test('phone: the pickers open over the pinned comment box', async ({ page }) => 
     await page.keyboard.press('Escape')
   }
 })
+
+test('every line of a long title has the same colors, while it is edited too', async ({ page }) => {
+  const { org, urls } = await setUp(page, [undefined])
+  const name = 'Replace the kitchen gutter before winter arrives'
+  const pageId = await createPage(page.request, org, { name })
+  /** The gradient is one line tall and repeats: each line gets the whole of it. */
+  const repeats = (title: Locator) => title.evaluate((el) => {
+    const s = getComputedStyle(el)
+    return { size: s.backgroundSize, repeat: s.backgroundRepeat, clip: s.backgroundClip, color: s.color, line: s.lineHeight }
+  })
+  const check = async (title: Locator) => {
+    const { size, repeat, clip, color, line } = await repeats(title)
+    expect({ repeat, clip, color }).toEqual({ repeat: 'repeat-y', clip: 'text', color: 'rgba(0, 0, 0, 0)' })
+    expect(size).toMatch(/^100% [\d.]+px$/)
+    expect(Math.abs(parseFloat(size.slice(5)) - parseFloat(line))).toBeLessThan(0.1)
+  }
+  await open(page, urls[0])
+  await check(page.getByTestId('issue-title'))
+  await open(page, `/o/${org.orgId}/page/${pageId}`)
+  await check(page.getByTestId('page-title').getByText(name))
+  await enterEdit(page)
+  const field = page.getByRole('textbox', { name: 'Page name' })
+  await field.focus()
+  await check(field)
+})

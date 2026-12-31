@@ -1,14 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useParams } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 import { ApiError } from '../../data/client'
 import { relativeTime } from '../../data/history'
 import { changeTrashedItem, useWorkspaceTrash, type TrashedItem } from '../../data/trash'
 import { useHeadingFocus } from '../../ui/focus'
 import { FolderIcon, IssueIcon, PageIcon } from '../../ui/icons'
+import { useScreenTitle } from '../../ui/screenTitle'
 import { useKbContext } from '../../data/kbContext'
 import { Confirm } from '../../ui/Confirm'
-import screenState from '../../ui/screenState.module.css'
 import button from '../../ui/button.module.css'
 import field from '../../ui/field.module.css'
 import hint from '../../ui/hint.module.css'
@@ -34,10 +33,9 @@ function errorMessage(error: unknown) {
 
 export function WorkspaceTrashScreen() {
   const { orgId, ws } = useKbContext()
-  const { wsId } = useParams({ strict: false })
   const heading = useRef<HTMLHeadingElement>(null)
   useHeadingFocus(heading)
-  if (wsId !== ws.id) return <div className={screenState.screenState} role="alert">Not found or no access.</div>
+  useScreenTitle('Trash')
   return (
     <section className={listScreen.listScreen} aria-labelledby="workspace-trash-title" data-testid="workspace-trash">
       <header className={listScreen.listScreenHead}>

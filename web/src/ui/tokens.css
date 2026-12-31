@@ -241,6 +241,7 @@
   --box-ring: #FFFFFF10;
   --box-glow: #3BE8B521;
   --menu: #16171A;
+  --scrim: #0000009E; /* black 62%: behind a dialog or sheet */
   --menu-ring: #FFFFFF12;
   --board-column: #FFFFFF05;
   --card: #18191C;
@@ -471,6 +472,7 @@
   --box-shadow-tint: #0A6F6257;
   --box-shadow-ink: #16191B14;
   --menu: #FFFFFF;
+  --scrim: #16191B6B; /* ink 42%: behind a dialog or sheet */
   --menu-ring: #0E9F8C24;
   --menu-shadow-tint: #0A6F6259;
   --card-shadow-tint: #0A6F621A;

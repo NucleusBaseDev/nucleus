@@ -5,7 +5,6 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
-	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
@@ -170,14 +169,11 @@ func (r *Reader) folder(ctx context.Context, a access.Actor, orgID, folderID str
 // trashed is `trashed` when the readable item is in the trash (AD-28: a
 // direct read of a trashed item says so), else nil.
 func (r *Reader) trashed(ctx context.Context, orgID, kind, id string) error {
-	t, err := r.store.Trashed(ctx, orgID, kind, id)
-	if err != nil {
+	wsID, unitID, err := r.store.Trashed(ctx, orgID, kind, id)
+	if err != nil || unitID == "" {
 		return err
 	}
-	if t {
-		return pipeline.Errorf(pipeline.CodeTrashed, "%s is in the trash", kind)
-	}
-	return nil
+	return shared.Trashed(kind, wsID, unitID)
 }
 
 // inherit is a child's effective tag: its own, else its folder's.

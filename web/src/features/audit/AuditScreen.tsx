@@ -3,6 +3,7 @@ import { useAudit, type AuditEvent } from '../../data/audit'
 import { ApiError } from '../../data/client'
 import { useSession } from '../../data/queries'
 import { useHeadingFocus } from '../../ui/focus'
+import { useScreenTitle } from '../../ui/screenTitle'
 import button from '../../ui/button.module.css'
 import listScreen from '../../ui/listScreen.module.css'
 import srOnly from '../../ui/srOnly.module.css'
@@ -66,6 +67,7 @@ export function AuditScreen() {
   const audit = useAudit(user?.root ? user.id : undefined, cursors.at(-1) ?? '')
   const heading = useRef<HTMLHeadingElement>(null)
   useHeadingFocus(heading)
+  useScreenTitle('Audit log')
   const denied = !user?.root || (audit.error instanceof ApiError && [401, 403, 404].includes(audit.error.status))
   const next = audit.data?.nextCursor
 

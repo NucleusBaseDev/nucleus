@@ -43,6 +43,8 @@ function answer(path: string, body: unknown): Response | undefined {
       return Response.json({ result: state.singleKeys })
     case '/api/v1/settings':
       return Response.json(state.settings)
+    case '/api/v1/o/story-org/w/story-workspace/trash':
+      return Response.json({ items: [{ trashUnitId: 'story-unit' }] })
   }
   return undefined
 }

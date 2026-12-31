@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
+import { compressBuild } from './scripts/compress.ts'
 
 // The dev server proxies every server route to `nucleus serve` on localhost.
 const server = process.env.NUCLEUS_DEV_SERVER ?? 'http://127.0.0.1:7070'
@@ -27,6 +28,8 @@ export default defineConfig({
           source: worker.replace('__SHELL_URLS__', JSON.stringify(urls)).replace('__SHELL_HASH__', hash),
         })
       },
+      // The files are written by now, those of public/ too.
+      writeBundle: ({ dir }) => compressBuild(dir!),
     },
   ],
   resolve: {

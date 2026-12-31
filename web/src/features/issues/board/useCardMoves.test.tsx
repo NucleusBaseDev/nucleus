@@ -11,7 +11,7 @@ const fixture = vi.hoisted(() => ({
   issues: { issue: (_org: string, id: string) => (fixture.rows as { id: string }[]).find((r) => r.id === id), reorder: vi.fn(), setPriority: vi.fn() },
 }))
 vi.mock('../../../data/issuesHooks', () => ({ useIssues: () => fixture.issues }))
-vi.mock('../../../data/kbContext', () => ({ useKbContext: () => ({ orgId: 'org' }) }))
+vi.mock('../../../data/kbContext', async (original) => ({ ...(await original<object>()), useKbContext: () => ({ orgId: 'org' }) }))
 vi.mock('../../../ui/announce', () => ({ announce: fixture.announce }))
 
 afterEach(() => {
