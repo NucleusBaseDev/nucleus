@@ -59,7 +59,8 @@ func setParent(ctx context.Context, tx pipeline.Tx, a access.Actor, c *SetParent
 	if err != nil {
 		return nil, err
 	}
-	to := ""
+	var to *pipeline.FieldValue
+	toID := ""
 	if ref := strings.TrimSpace(c.ParentID + c.Parent); ref != "" {
 		parent, err := parentIssue(ctx, p, a, c.OrgID, i.ProjectID, ref)
 		if err != nil {
@@ -68,16 +69,42 @@ func setParent(ctx context.Context, tx pipeline.Tx, a access.Actor, c *SetParent
 		if err := noCycle(ctx, p, i.ID, parent.ID); err != nil {
 			return nil, err
 		}
-		to = parent.ID
+		to, toID = issueValue(parent), parent.ID
 	}
-	if to == i.ParentID {
+	if toID == i.ParentID {
 		return issueResult{i.ID}, nil
 	}
-	if err := p.SetParent(ctx, i.ID, to); err != nil {
+	from, err := parentValue(ctx, p, i.ParentID)
+	if err != nil {
 		return nil, err
 	}
+	if err := p.SetParent(ctx, i.ID, toID); err != nil {
+		return nil, err
+	}
+	c.RecordChange("parent", from, to)
 	c.changed(KindIssue, i.ID)
 	return issueResult{i.ID}, nil
+}
+
+// issueValue is the issue as a recorded value of a field that names it.
+func issueValue(i Issue) *pipeline.FieldValue {
+	return &pipeline.FieldValue{Text: i.Title, Key: i.Key, ID: i.ID, Kind: KindIssue}
+}
+
+// parentValue is an issue's parent as a recorded value, nil for none. A parent
+// in the trash has no title to read, so its value stays withheld.
+func parentValue(ctx context.Context, p IssueLookup, id string) (*pipeline.FieldValue, error) {
+	if id == "" {
+		return nil, nil
+	}
+	parent, ok, err := p.Issue(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return &pipeline.FieldValue{Kind: KindIssue, Withheld: true}, nil
+	}
+	return issueValue(parent), nil
 }
 
 // parentIssue resolves a parent named by key or id: a live issue the actor

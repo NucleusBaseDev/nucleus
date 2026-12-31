@@ -162,6 +162,12 @@ func newContainerTrashEnv(t *testing.T) *containerTrashEnv {
 	e.run(kb.CmdCreatePage, map[string]any{"orgId": orgID, "pageId": page, "folderId": home1, "name": "Spec"})
 	e.run(links.CmdLinkIssuePage, map[string]any{"orgId": orgID, "linkId": newID(), "issueId": issue, "pageId": page})
 	e.run(history.CmdSaveVersion, map[string]any{"orgId": orgID, "itemKind": "issue", "itemId": issue})
+	e.run(issues.CmdOpenToday, map[string]any{"orgId": orgID})
+	const choices = ":::choose-one\n- [ ] Red\n:::\n"
+	e.run(kb.CmdUpdatePageContent, map[string]any{"orgId": orgID, "pageId": page, "baseContentRevision": 1, "markdown": choices})
+	e.run(kb.CmdSetChoicesDone, map[string]any{"orgId": orgID, "pageId": page, "done": true})
+	e.run(issues.CmdUpdateDescription, map[string]any{"orgId": orgID, "issueId": issue, "baseContentRevision": 1, "markdown": choices})
+	e.run(issues.CmdSetChoicesDone, map[string]any{"orgId": orgID, "issueId": issue, "done": true})
 	return &containerTrashEnv{trashEnv: e, orgID: orgID, ws1: ws1, ws2: ws2, project: project, issue: issue, w2: w2}
 }
 

@@ -485,6 +485,7 @@ func TestNonAIComesBeforeTheOtherRefusals(t *testing.T) {
 		kb.CmdLinkPage:          {"pageId": p, "baseContentRevision": 9},
 		kb.CmdSetFolderPurpose:  {"folderId": secret, "purpose": "a\nb"},
 		kb.CmdSetPageTemplate:   {"pageId": p, "isTemplate": true},
+		kb.CmdSetChoicesDone:    {"pageId": p, "done": true},
 		kb.CmdSetAITag:          {"itemKind": "page", "itemId": p},
 	} {
 		t.Run(name, func(t *testing.T) {

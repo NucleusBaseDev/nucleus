@@ -51,8 +51,7 @@ func renderBlock(n, prev *Node, prevAlt bool, in container) (string, bool) {
 		}
 		return h, false
 	case TypeBulletList, TypeTaskList, TypeOrderedList:
-		alt := prev != nil && prev.Type == n.Type && !prevAlt
-		return renderList(n, alt, in.in(true)), alt
+		return renderListBlock(n, prev, prevAlt, in)
 	case TypeBlockquote:
 		return quote(renderBlocks(n.Content, in.in(true))), false
 	case TypeCallout:
@@ -80,6 +79,16 @@ func renderBlock(n, prev *Node, prevAlt bool, in container) (string, bool) {
 		return attrString(n, "url"), false
 	}
 	panic("doc: ToMarkdown has no rendering for block type " + n.Type)
+}
+
+// renderListBlock is renderBlock for a list. A choice list has its fence, which
+// also keeps the lists around it apart.
+func renderListBlock(n, prev *Node, prevAlt bool, in container) (string, bool) {
+	if kind := attrString(n, "choice"); kind != ChoiceNone {
+		return renderChoice(n, kind, in), false
+	}
+	alt := prev != nil && prev.Type == n.Type && attrString(prev, "choice") == ChoiceNone && !prevAlt
+	return renderList(n, alt, in.in(true)), alt
 }
 
 // renderList renders a list, with its alternate marker when alt; in counts
@@ -202,8 +211,10 @@ func renderItem(it *Node, marker string, in container) string {
 // line in a list item starts a nested list rather than continuing the text.
 func interruptsParagraph(n *Node) bool {
 	switch n.Type {
-	case TypeBulletList, TypeTaskList:
+	case TypeBulletList:
 		return true
+	case TypeTaskList:
+		return attrString(n, "choice") == ChoiceNone // Else its fence comes first.
 	case TypeOrderedList:
 		return attrInt(n, "start", 1) == 1
 	}

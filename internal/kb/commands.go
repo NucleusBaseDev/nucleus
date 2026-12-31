@@ -55,6 +55,8 @@ type orgCmd struct {
 	pipeline.ContentWrites
 	// The undo the versions hook records for an agent write (AD-34).
 	pipeline.VersionInverse
+	// The values the handler changed, for the activity.
+	pipeline.FieldChanges
 }
 
 func (c *orgCmd) File() pipeline.FileRef                          { return pipeline.OrgFile(c.OrgID) }

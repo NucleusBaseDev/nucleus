@@ -380,7 +380,8 @@ func (s KBStore) Page(ctx context.Context, orgID, pageID string) (kb.Page, bool,
 		}
 		p = kb.Page{PageMeta: m, Content: json.RawMessage(content)}
 		found = true
-		return nil
+		p.ChoicesDone, err = choicesDone(ctx, q, orgID, kb.KindPage, pageID)
+		return err
 	})
 	return p, enabled, found, err
 }

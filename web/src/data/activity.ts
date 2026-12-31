@@ -46,6 +46,8 @@ const FIELD_WORDS: Record<string, string> = {
   assignee: 'assignee',
   dueDate: 'due date',
   parent: 'parent',
+  claim: 'claim',
+  choicesDone: 'choices',
   rank: 'place',
   links: 'links',
   version: 'version',
@@ -57,7 +59,7 @@ const FIELD_WORDS: Record<string, string> = {
 }
 
 /** The entry's verb phrase: "created", "trashed", "updated the status", "restored a version". */
-export function verb(e: Pick<ActivityEntryJSON, 'action' | 'command' | 'changedFields'>): string {
+export function verb(e: Pick<ActivityEntryJSON, 'action' | 'command' | 'changedFields' | 'changes'>): string {
   if (e.action === 'create') return 'created'
   if (e.action === 'trash') return 'moved to the trash'
   if (e.command === 'history.RestoreVersion') return 'restored a version of'
@@ -66,6 +68,9 @@ export function verb(e: Pick<ActivityEntryJSON, 'action' | 'command' | 'changedF
   if (e.command === 'kb.RenamePage' || e.command === 'kb.RenameFolder') return 'renamed'
   if (e.command === 'issues.AddComment') return 'commented on'
   if (e.command === 'issues.TrashComment') return 'trashed a comment on'
+  if (e.command === 'issues.ClaimIssue') return 'claimed'
+  if (e.command === 'issues.ReleaseIssue') return 'released'
+  if (e.command === 'kb.SetChoicesDone' || e.command === 'issues.SetChoicesDone') return e.changes?.some((c) => c.field === 'choicesDone' && !c.to) ? 'reopened the choices on' : 'finished choosing on'
   // A custom attribute is named as written: "custom:Team" reads "Team".
   const words = e.changedFields.map((f) => (f.startsWith('custom:') ? f.slice(7) : (FIELD_WORDS[f] ?? f)))
   if (words.length === 0) return 'updated'

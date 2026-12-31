@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/history"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
 // Activity rows and trash units (AD-32, AD-28): the history port's writes,
@@ -63,13 +64,21 @@ func (p historySQL) InsertEntry(ctx context.Context, e history.Entry) error {
 	if err != nil {
 		return err
 	}
+	var changes any // NULL without values.
+	if len(e.Changes) > 0 {
+		b, err := json.Marshal(e.Changes)
+		if err != nil {
+			return err
+		}
+		changes = string(b)
+	}
 	_, err = p.q.ExecContext(ctx, `
 		INSERT INTO activity (org_id, activity_id, command_id, command, workspace_id, actor_id, actor_label, actor_kind,
-		                      client, action, item_kind, item_id, item_name, project_id, folder_id, changed_fields,
+		                      client, action, item_kind, item_id, item_name, project_id, folder_id, changed_fields, changes,
 		                      version_id, affected, tab_id, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.orgID, e.ID, e.CommandID, e.Command, e.WorkspaceID, e.ActorID, e.ActorLabel, e.ActorKind,
-		e.Client, e.Action, e.ItemKind, e.ItemID, e.ItemName, nullable(e.ProjectID), nullable(e.FolderID), string(fields),
+		e.Client, e.Action, e.ItemKind, e.ItemID, e.ItemName, nullable(e.ProjectID), nullable(e.FolderID), string(fields), changes,
 		nullable(e.VersionID), string(affected), e.TabID, fmtTime(e.CreatedAt), fmtTime(e.UpdatedAt))
 	return err
 }
@@ -91,14 +100,23 @@ func (p historySQL) InsertTrashUnit(ctx context.Context, u history.TrashUnit) er
 	return err
 }
 
+// scanChanges reads a row's recorded values: none when NULL.
+func scanChanges(s sql.NullString) (out []pipeline.FieldChange, err error) {
+	if s.Valid {
+		err = json.Unmarshal([]byte(s.String), &out)
+	}
+	return out, err
+}
+
 func scanStoredEntry(row scanner) (history.StoredEntry, error) {
 	var (
 		e                history.StoredEntry
 		fields, affected string
 		created, updated string
+		changes          sql.NullString
 	)
 	if err := row.Scan(&e.ID, &e.CommandID, &e.Command, &e.WorkspaceID, &e.ActorID, &e.ActorLabel, &e.ActorKind,
-		&e.Client, &e.Action, &e.ItemKind, &e.ItemID, &e.ItemName, &e.ProjectID, &e.FolderID, &fields,
+		&e.Client, &e.Action, &e.ItemKind, &e.ItemID, &e.ItemName, &e.ProjectID, &e.FolderID, &fields, &changes,
 		&e.VersionID, &affected, &e.TabID, &created, &updated, &e.ItemKey, &e.ItemLive, &e.RevertVersionID, &e.VersionExpired); err != nil {
 		return e, err
 	}
@@ -109,6 +127,9 @@ func scanStoredEntry(row scanner) (history.StoredEntry, error) {
 		return e, err
 	}
 	var err error
+	if e.Changes, err = scanChanges(changes); err != nil {
+		return e, err
+	}
 	if e.CreatedAt, err = parseTime(created); err != nil {
 		return e, err
 	}
@@ -167,7 +188,7 @@ func (s HistoryStore) Activity(ctx context.Context, orgID, workspaceID string, f
 	query := with + `
 		SELECT a.activity_id, a.command_id, a.command, a.workspace_id, a.actor_id, a.actor_label, a.actor_kind, a.client,
 		       a.action, a.item_kind, a.item_id, a.item_name, COALESCE(a.project_id, ''), COALESCE(a.folder_id, ''),
-		       a.changed_fields, COALESCE(a.version_id, ''), a.affected, a.tab_id, a.created_at, a.updated_at,
+		       a.changed_fields, a.changes, COALESCE(a.version_id, ''), a.affected, a.tab_id, a.created_at, a.updated_at,
 		       COALESCE((SELECT r.key_prefix || '-' || i.number FROM issue i JOIN project r ON r.project_id = i.project_id
 		                  WHERE a.item_kind = 'issue' AND i.issue_id = a.item_id),
 		                (SELECT r.key_prefix FROM project r WHERE a.item_kind = 'project' AND r.project_id = a.item_id), ''),
@@ -210,11 +231,15 @@ func (s HistoryStore) WorkspaceLive(ctx context.Context, orgID, workspaceID stri
 func scanItemEvent(row scanner) (history.ItemEvent, error) {
 	var e history.ItemEvent
 	var at, fields string
-	if err := row.Scan(&e.ID, &at, &e.ActorID, &e.ActorLabel, &e.ActorKind, &e.Client, &e.Command, &e.Action, &fields); err != nil {
+	var changes sql.NullString
+	if err := row.Scan(&e.ID, &at, &e.ActorID, &e.ActorLabel, &e.ActorKind, &e.Client, &e.Command, &e.Action, &fields, &changes); err != nil {
 		return e, err
 	}
 	var err error
 	if e.At, err = parseTime(at); err != nil {
+		return e, err
+	}
+	if e.Changes, err = scanChanges(changes); err != nil {
 		return e, err
 	}
 	err = json.Unmarshal([]byte(fields), &e.ChangedFields)
@@ -242,7 +267,7 @@ func (s HistoryStore) ItemActivity(ctx context.Context, orgID, kind, itemID stri
 	out := []history.ItemEvent{}
 	err := s.readOrg(ctx, orgID, func(q Querier) (err error) {
 		out, err = queryList(ctx, q, scanItemEvent, `
-			SELECT activity_id, created_at, actor_id, actor_label, actor_kind, client, command, action, changed_fields
+			SELECT activity_id, created_at, actor_id, actor_label, actor_kind, client, command, action, changed_fields, changes
 			  FROM activity WHERE `+strings.Join(where, ` AND `)+`
 			 ORDER BY created_at `+dir+`, activity_id `+dir+` LIMIT ?`, args...)
 		return err

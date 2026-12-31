@@ -129,6 +129,37 @@ export type LiveChange = {
   workspaceId?: string
 }
 
+/**
+ * ChoicesDone says that someone finished choosing in the choice lists of a
+ * page or an issue. There is one per item, for all its choice lists. It is
+ * here because the kb and issues modules, which store it, may not import each
+ * other.
+ *
+ * Go: pipeline.ChoicesDone
+ */
+export type ChoicesDoneJSON = {
+  /**
+   * By names who marked it: the agent's identifier, else the user, with the
+   * client for an agent.
+   */
+  by: string
+  /** UserID and User are the user who marked it, or whose agent did. */
+  userId: string
+  user: string
+  /** Kind is user or agent, as access.ActorKind spells them. */
+  kind: ActorKind
+  /** Client is the agent's client name, "" for a person. */
+  client: string
+  /** Agent is the identifier the agent gave itself, "" for none. */
+  agent: string
+  at: string
+  /**
+   * Current is false once an option, a tick or a list's kind differs from
+   * what was marked.
+   */
+  current: boolean
+}
+
 /** Go: http.userJSON */
 export type SessionUser = {
   id: string
@@ -626,6 +657,32 @@ export type PageWrittenJSON = {
 }
 
 /**
+ * PageChoices is the result of kb.SetChoicesDone: the page's row and its mark,
+ * nil for none.
+ *
+ * Go: kb.PageChoices
+ */
+export type PageChoicesJSON = {
+  id: string
+  workspaceId: string
+  folderId: string
+  name: string
+  /** Tag is the page's own tag, not the effective one. */
+  tag: Tag
+  /** IsTemplate: the page is offered as a template for new pages (FR-36). */
+  isTemplate: boolean
+  revision: number
+  contentRevision: number
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+  effectiveTag?: Tag
+  linksChanged?: ItemRef[]
+  warnings?: string[]
+  choicesDone: ChoicesDoneJSON | null
+}
+
+/**
  * Page is a page with its content: a canonical internal/doc tree.
  *
  * Go: kb.Page
@@ -645,6 +702,11 @@ export type PageJSON = {
   createdAt: string
   updatedAt: string
   content: unknown
+  /**
+   * ChoicesDone says who finished choosing in the page's choice lists, nil
+   * for nobody.
+   */
+  choicesDone: ChoicesDoneJSON | null
 }
 
 /**
@@ -732,6 +794,11 @@ export type StatusJSON = {
   name: string
   category: StatusCategory
   rank: string
+  /**
+   * WaitsForPerson says that an issue in this status waits for a person, who
+   * finds it on Today. It is off until an admin turns it on.
+   */
+  waitsForPerson: boolean
 }
 
 /**
@@ -801,6 +868,41 @@ export type AttributeListJSON = {
 }
 
 /**
+ * Claim says who is working on an issue, where, and since when.
+ *
+ * Go: issues.Claim
+ */
+export type ClaimJSON = {
+  /**
+   * Holder names who holds the claim: the agent's identifier, else the user,
+   * with the client for an agent.
+   */
+  holder: string
+  /**
+   * UserID and User are the user who claimed the issue, or whose agent did.
+   * Both are "" for a claim made from an old "Claimed by" text.
+   */
+  userId: string
+  user: string
+  /** Kind is user or agent, as access.ActorKind spells them. */
+  kind: ActorKind
+  /** Client is the agent's client name, "" for a person. */
+  client: string
+  /** Agent is the identifier the agent gave itself, "" for none. */
+  agent: string
+  /** Place is where the work is done, such as a branch; "" when not said. */
+  place: string
+  claimedAt: string
+  /** LastWriteAt is the holder's last write to the issue. */
+  lastWriteAt: string
+  /**
+   * Quiet is whether the holder had written nothing for QuietAfter when the
+   * claim was read.
+   */
+  quiet: boolean
+}
+
+/**
  * Issue is an issue row without its description. Key is PREFIX-N, display
  * only: the id is the identity (AD-13).
  *
@@ -835,6 +937,8 @@ export type IssueJSON = {
    * a top-level issue (FR-42).
    */
   parentId: string
+  /** Claim says who is working on the issue, null when nobody claimed it. */
+  claim: ClaimJSON | null
   /**
    * Custom holds the issue's custom attribute values by attribute name
    * (FR-49): a string, or a number for a number attribute; a user
@@ -886,6 +990,8 @@ export type IssueWrittenJSON = {
    * a top-level issue (FR-42).
    */
   parentId: string
+  /** Claim says who is working on the issue, null when nobody claimed it. */
+  claim: ClaimJSON | null
   /**
    * Custom holds the issue's custom attribute values by attribute name
    * (FR-49): a string, or a number for a number attribute; a user
@@ -901,6 +1007,59 @@ export type IssueWrittenJSON = {
   doneAt: string | null
   linksChanged?: ItemRef[]
   warnings?: string[]
+}
+
+/**
+ * IssueChoices is the result of issues.SetChoicesDone: the issue's row and its
+ * mark, nil for none.
+ *
+ * Go: issues.IssueChoices
+ */
+export type IssueChoicesJSON = {
+  id: string
+  projectId: string
+  number: number
+  key: string
+  title: string
+  statusId: string
+  typeId: string
+  priority: Priority
+  /**
+   * AssigneeID is a user id, "" when unassigned. AssigneeName is filled by
+   * reads only: the assignee's username, even after they left the project.
+   */
+  assigneeId: string
+  assigneeName?: string
+  /** LabelIDs are the project labels the issue carries, by label name. */
+  labelIds: string[]
+  /** DueDate is a calendar date, YYYY-MM-DD, "" when none. */
+  dueDate: string
+  /**
+   * Rank is the issue's place in the project's order by hand, compared as
+   * text (AD-12, issues.Reorder).
+   */
+  rank: string
+  /**
+   * ParentID is the issue's parent, another issue of its project; "" for
+   * a top-level issue (FR-42).
+   */
+  parentId: string
+  /** Claim says who is working on the issue, null when nobody claimed it. */
+  claim: ClaimJSON | null
+  /**
+   * Custom holds the issue's custom attribute values by attribute name
+   * (FR-49): a string, or a number for a number attribute; a user
+   * attribute holds the user id. CustomByID is the same by attribute id.
+   */
+  custom: Record<string, unknown>
+  revision: number
+  contentRevision: number
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+  statusChangedAt: string | null
+  doneAt: string | null
+  choicesDone: ChoicesDoneJSON | null
 }
 
 /**
@@ -938,6 +1097,8 @@ export type IssueReorderedJSON = {
    * a top-level issue (FR-42).
    */
   parentId: string
+  /** Claim says who is working on the issue, null when nobody claimed it. */
+  claim: ClaimJSON | null
   /**
    * Custom holds the issue's custom attribute values by attribute name
    * (FR-49): a string, or a number for a number attribute; a user
@@ -989,6 +1150,8 @@ export type IssueDetailJSON = {
    * a top-level issue (FR-42).
    */
   parentId: string
+  /** Claim says who is working on the issue, null when nobody claimed it. */
+  claim: ClaimJSON | null
   /**
    * Custom holds the issue's custom attribute values by attribute name
    * (FR-49): a string, or a number for a number attribute; a user
@@ -1003,6 +1166,11 @@ export type IssueDetailJSON = {
   statusChangedAt: string | null
   doneAt: string | null
   description: unknown
+  /**
+   * ChoicesDone says who finished choosing in the description's choice
+   * lists, nil for nobody.
+   */
+  choicesDone: ChoicesDoneJSON | null
 }
 
 /**
@@ -1121,6 +1289,12 @@ export type TimelineEntryJSON = {
   command?: string
   action?: ActivityAction
   changedFields?: string[]
+  /**
+   * The old and new values of an event's changed fields. One whose command
+   * records none has none, and neither has one from before values were
+   * recorded.
+   */
+  changes?: FieldChange[]
 }
 
 /**
@@ -1156,6 +1330,12 @@ export type CommentAddedJSON = {
   command?: string
   action?: ActivityAction
   changedFields?: string[]
+  /**
+   * The old and new values of an event's changed fields. One whose command
+   * records none has none, and neither has one from before values were
+   * recorded.
+   */
+  changes?: FieldChange[]
   issueRevision: number
 }
 
@@ -1178,23 +1358,129 @@ export type TodayWorkspace = {
   name: string
 }
 
-/** Go: issues.TodayItem */
+/**
+ * TodayItem is an issue on Today with what a row shows around it.
+ *
+ * Go: issues.TodayItem
+ */
 export type TodayItem = {
   workspace: TodayWorkspace
   project: ProjectJSON
   statuses: StatusJSON[]
   issue: IssueJSON
+  /** Since is when the issue came into its status; only under Needs you. */
+  since?: string
 }
 
-/** Go: issues.TodayList */
+/**
+ * TodayList is the Today read. Each issue is in one group: due (Items) first,
+ * then NeedsYou, then AgentsAtWork, then Changed. Without a cursor it has the
+ * first page of every group. A group's cursor continues that group alone, and
+ * the others are null then.
+ *
+ * Go: issues.TodayList
+ */
 export type TodayPage = {
   today: string
   timeZone: string
   utcFallback: boolean
   doneToday: number
   rolloverInMs: number
+  /** DueCount is the number of due issues, on this page or not. */
+  dueCount: number
+  /** Items are the user's own open issues due today or earlier. */
   items: TodayItem[]
   nextCursor?: string
+  /**
+   * NeedsYou are the issues in a status that waits for a person, newest
+   * first: the user's own, and unassigned ones of projects they can edit.
+   */
+  needsYou: TodayIssues | null
+  /**
+   * AgentsAtWork are the claimed issues, the newest claim first. A person
+   * may hold a claim too: issue.claim says who does.
+   */
+  agentsAtWork: TodayIssues | null
+  changed: TodayChanges | null
+}
+
+/**
+ * TodayIssues is one page of a group of issues.
+ *
+ * Go: issues.TodayIssues
+ */
+export type TodayIssues = {
+  /** Count is the number of issues in the group, on this page or not. */
+  count: number
+  items: TodayItem[]
+  nextCursor?: string
+}
+
+/**
+ * TodayChanges is one page of Changed since you last looked: the pages and
+ * issues that someone else, or an agent, changed since then, newest first.
+ *
+ * Go: issues.TodayChanges
+ */
+export type TodayChanges = {
+  /**
+   * Since is when the user last looked; the earliest of the workspaces when
+   * they looked at different times.
+   */
+  since: string
+  count: number
+  /**
+   * Partial says that there were too many changes to read them all: Count
+   * and the items' changes then cover only the newest.
+   */
+  partial: boolean
+  items: TodayChange[]
+  nextCursor?: string
+}
+
+/**
+ * TodayChange is a changed page or issue, with its newest change.
+ *
+ * Go: issues.TodayChange
+ */
+export type TodayChange = {
+  /** ItemKind is page or issue. */
+  itemKind: VersionItemKind
+  itemId: string
+  itemName: string
+  workspace: TodayWorkspace
+  /** Issue is the issue as the other groups show one; null for a page. */
+  issue: TodayItem | null
+  /** Changes is how many times others changed the item since then. */
+  changes: number
+  last: TodayLastChange
+}
+
+/**
+ * TodayLastChange is an item's newest change: who, with which client, and what.
+ *
+ * Go: issues.TodayLastChange
+ */
+export type TodayLastChange = {
+  at: string
+  actorId: string
+  actorLabel: string
+  actorKind: ActorKind
+  client: string
+  command: string
+  action: ActivityAction
+  changedFields: string[]
+}
+
+/**
+ * TodayOpened is issues.OpenToday's result. Since is the earliest of the
+ * workspaces opened.
+ *
+ * Go: issues.TodayOpened
+ */
+export type TodayOpened = {
+  openedAt: string
+  since: string
 }
 
 /**
@@ -1515,6 +1801,52 @@ export type RestoredJSON = {
 }
 
 /**
+ * FieldValue is a field's value as it read when a command changed it, so that
+ * a later rename or deletion leaves history as it was.
+ *
+ * Go: pipeline.FieldValue
+ */
+export type FieldValue = {
+  /**
+   * Text is the value as people read it: a status's name, a username, a
+   * date YYYY-MM-DD. It is "" when the value is withheld.
+   */
+  text: string
+  /** Key is the key of the issue that the value names. */
+  key?: string
+  /** ID is the user or item that the value names. */
+  id?: string
+  /**
+   * Kind is the kind of the item that the value names: issue, folder or
+   * project. Such an item has permissions of its own, so a reader returns
+   * the value only to someone who can open the item now.
+   */
+  kind?: ActivityItemKind
+  /** Cut says that Text is only the start of a longer value. */
+  cut?: boolean
+  /**
+   * Withheld says that there was a value, which the reader may not see or
+   * whose item is gone. Only Kind comes with it.
+   */
+  withheld?: boolean
+}
+
+/**
+ * FieldChange is one changed field with its value before and after; null is
+ * no value. A list, such as the labels, has Added and Removed instead.
+ *
+ * Go: pipeline.FieldChange
+ */
+export type FieldChange = {
+  /** Field is the name that the activity's changed fields use. */
+  field: string
+  from: FieldValue | null
+  to: FieldValue | null
+  added?: string[]
+  removed?: string[]
+}
+
+/**
  * ActivityEntry is one entry of the feed (API and MCP).
  *
  * Go: history.ActivityEntry
@@ -1536,6 +1868,12 @@ export type ActivityEntryJSON = {
   projectId?: string
   folderId?: string
   changedFields: string[]
+  /**
+   * Changes are the old and new values of the changed fields. An entry whose
+   * command records none has none, and neither has one from before values
+   * were recorded.
+   */
+  changes?: FieldChange[]
   versionId?: string
   versionExpired?: boolean
   canRevert: boolean

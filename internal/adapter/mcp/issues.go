@@ -33,6 +33,9 @@ func (a *adapter) addIssueTools(s *sdk.Server) {
 	a.addIssueSetDueDateTool(s)
 	a.addIssueSetParentTool(s)
 	a.addIssueReorderTool(s)
+	a.addIssueClaimTool(s)
+	a.addIssueReleaseTool(s)
+	a.addIssueSetChoicesDoneTool(s)
 	a.addIssueLinkTool(s)
 	a.addIssueUnlinkTool(s)
 	a.addIssueUpdateDescriptionTool(s)
@@ -59,6 +62,8 @@ type issueEntry struct {
 	Labels []string `json:"labels"`
 	// DueDate is a calendar date, YYYY-MM-DD, "" when none.
 	DueDate string `json:"dueDate"`
+	// Claim says who is working on the issue, null when nobody claimed it.
+	Claim *issues.Claim `json:"claim"`
 	// Custom holds the custom attribute values by name; a user attribute's
 	// value is the username.
 	Custom          map[string]any `json:"custom"`
@@ -73,7 +78,7 @@ type issueEntry struct {
 // the project's lists.
 func newIssueEntry(i issues.Issue, statuses []issues.Status, types []issues.IssueType, labels []issues.Label) issueEntry {
 	e := issueEntry{Key: i.Key, IssueID: i.ID, ProjectID: i.ProjectID, Title: i.Title, StatusID: i.StatusID, TypeID: i.TypeID,
-		Priority: i.Priority, Assignee: i.AssigneeName, Labels: []string{}, DueDate: i.DueDate, Custom: i.Custom,
+		Priority: i.Priority, Assignee: i.AssigneeName, Labels: []string{}, DueDate: i.DueDate, Claim: i.Claim, Custom: i.Custom,
 		Revision: i.Revision, ContentRevision: i.ContentRevision, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt}
 	if e.Custom == nil {
 		e.Custom = map[string]any{}
@@ -101,7 +106,7 @@ var titleParam = required(text("title", "issue title, at most "+strconv.Itoa(iss
 
 // issueByKey reads the issue a write names.
 func (a *adapter) issueByKey(ctx context.Context, c call, orgID, key string) (issues.IssueView, error) {
-	v, ok, err := a.issues.IssueByKey(ctx, c.token.Actor(c.client), orgID, key)
+	v, ok, err := a.issues.IssueByKey(ctx, c.token.Actor(c.client, c.agent), orgID, key)
 	if err == nil && !ok {
 		err = shared.NotFound(issues.KindIssue)
 	}
@@ -120,16 +125,22 @@ func (a *adapter) issueCommand(ctx context.Context, c call, name string, in keyA
 	if err := a.dispatch(ctx, c, name, payload, &res); err != nil {
 		return nil, err
 	}
-	// A write's result names no assignee: the issue's members (or, for one
-	// who left, the earlier read) do.
-	switch k := slices.IndexFunc(v.Members, func(m issues.Member) bool { return m.UserID == res.AssigneeID }); {
-	case k >= 0:
-		res.AssigneeName = v.Members[k].Username
-	case res.AssigneeID == v.Issue.AssigneeID:
-		res.AssigneeName = v.Issue.AssigneeName
-	}
-	out := newIssueEntry(res.Issue, v.Statuses, v.Types, v.Labels)
-	nameCustom(&out, res.Issue, v.Attributes, v.Members)
+	out := writtenIssueEntry(res.Issue, v)
 	out.Warnings = res.Warnings
 	return out, nil
+}
+
+// writtenIssueEntry renders a written issue, with the names of v, the read
+// before the write. The write's result names no assignee: the issue's members
+// (or, for one who left, the earlier read) do.
+func writtenIssueEntry(i issues.Issue, v issues.IssueView) issueEntry {
+	switch k := slices.IndexFunc(v.Members, func(m issues.Member) bool { return m.UserID == i.AssigneeID }); {
+	case k >= 0:
+		i.AssigneeName = v.Members[k].Username
+	case i.AssigneeID == v.Issue.AssigneeID:
+		i.AssigneeName = v.Issue.AssigneeName
+	}
+	out := newIssueEntry(i, v.Statuses, v.Types, v.Labels)
+	nameCustom(&out, i, v.Attributes, v.Members)
+	return out
 }

@@ -16,7 +16,7 @@ import (
 // today reads a page of the actor's Today list, which must be found.
 func (e *env) today(r *issues.Reader, a access.Actor, workspaceID, cursor string, limit int) issues.TodayList {
 	e.t.Helper()
-	l, ok, err := r.Today(context.Background(), a, e.org, workspaceID, cursor, limit)
+	l, ok, err := r.Today(context.Background(), a, e.org, workspaceID, cursor, limit, issues.TodayHistory{})
 	if err != nil || !ok {
 		e.t.Fatalf("today: ok=%v err=%v", ok, err)
 	}
@@ -78,10 +78,10 @@ func TestTodayFiltersAndPaginates(t *testing.T) {
 	if len(second.Items) != 1 || second.Items[0].Issue.ID != due.ID || second.NextCursor != "" {
 		t.Fatalf("second: %+v", second)
 	}
-	if _, ok, err := r.Today(context.Background(), actor, e.org, id(), "", 1); err != nil || ok {
+	if _, ok, err := r.Today(context.Background(), actor, e.org, id(), "", 1, issues.TodayHistory{}); err != nil || ok {
 		t.Fatalf("missing scope: %v %v", ok, err)
 	}
-	if _, _, err := r.Today(context.Background(), actor, e.org, "", first.NextCursor, 1); err == nil {
+	if _, _, err := r.Today(context.Background(), actor, e.org, "", first.NextCursor, 1, issues.TodayHistory{}); err == nil {
 		t.Fatal("cursor accepted in a different scope")
 	}
 	// An agent sees what its user sees.
@@ -170,7 +170,7 @@ func TestTodayRefusals(t *testing.T) {
 		"bad one on an unknown workspace": {ana, e.org, id(), "bad!", true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, ok, err := e.r.Today(context.Background(), c.actor, c.org, c.ws, c.cursor, 2)
+			_, ok, err := e.r.Today(context.Background(), c.actor, c.org, c.ws, c.cursor, 2, issues.TodayHistory{})
 			if c.badCursor {
 				_ = reason(t, err, pipeline.CodeValidation, "cursor")
 			} else if ok || err != nil {
@@ -200,7 +200,7 @@ func TestTodayReadsEveryPage(t *testing.T) {
 	e.orgExec(`UPDATE status SET category = 'done' WHERE project_id = ?`, closed.ID)
 	seen := map[string]bool{}
 	for cursor := ""; ; {
-		l, ok, err := e.r.Today(context.Background(), editorOn(e.org, uid, access.RoleEditor), e.org, e.ws, cursor, 250)
+		l, ok, err := e.r.Today(context.Background(), editorOn(e.org, uid, access.RoleEditor), e.org, e.ws, cursor, 250, issues.TodayHistory{})
 		if err != nil || !ok {
 			t.Fatal(ok, err)
 		}

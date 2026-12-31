@@ -1,0 +1,1 @@
+content[0].content[1].attrs.checked: a choose-one list has one ticked item at most, but "Red" and "Blue" are both ticked

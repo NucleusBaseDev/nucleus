@@ -47,25 +47,29 @@ type StoredEntry struct {
 
 // ActivityEntry is one entry of the feed (API and MCP).
 type ActivityEntry struct {
-	ID             string   `json:"id"`
-	CommandID      string   `json:"commandId"`
-	Command        string   `json:"command"`
-	Action         string   `json:"action"`
-	ActorID        string   `json:"actorId"`
-	ActorLabel     string   `json:"actorLabel"`
-	ActorKind      string   `json:"actorKind"`
-	Client         string   `json:"client,omitempty"`
-	ItemKind       string   `json:"itemKind"`
-	ItemID         string   `json:"itemId"`
-	ItemName       string   `json:"itemName"`
-	ItemKey        string   `json:"itemKey,omitempty"`
-	ItemLive       bool     `json:"itemLive"`
-	ProjectID      string   `json:"projectId,omitempty"`
-	FolderID       string   `json:"folderId,omitempty"`
-	ChangedFields  []string `json:"changedFields"`
-	VersionID      string   `json:"versionId,omitempty"`
-	VersionExpired bool     `json:"versionExpired,omitempty"`
-	CanRevert      bool     `json:"canRevert"`
+	ID            string   `json:"id"`
+	CommandID     string   `json:"commandId"`
+	Command       string   `json:"command"`
+	Action        string   `json:"action"`
+	ActorID       string   `json:"actorId"`
+	ActorLabel    string   `json:"actorLabel"`
+	ActorKind     string   `json:"actorKind"`
+	Client        string   `json:"client,omitempty"`
+	ItemKind      string   `json:"itemKind"`
+	ItemID        string   `json:"itemId"`
+	ItemName      string   `json:"itemName"`
+	ItemKey       string   `json:"itemKey,omitempty"`
+	ItemLive      bool     `json:"itemLive"`
+	ProjectID     string   `json:"projectId,omitempty"`
+	FolderID      string   `json:"folderId,omitempty"`
+	ChangedFields []string `json:"changedFields"`
+	// Changes are the old and new values of the changed fields. An entry whose
+	// command records none has none, and neither has one from before values
+	// were recorded.
+	Changes        []pipeline.FieldChange `json:"changes,omitempty"`
+	VersionID      string                 `json:"versionId,omitempty"`
+	VersionExpired bool                   `json:"versionExpired,omitempty"`
+	CanRevert      bool                   `json:"canRevert"`
 	// RevertVersionID is the version Revert restores (the state before this entry), when CanRevert.
 	RevertVersionID string             `json:"revertVersionId,omitempty"`
 	Affected        []pipeline.ItemRef `json:"affected"`
@@ -158,16 +162,34 @@ func (r *Reader) Activity(ctx context.Context, a access.Actor, orgID, workspaceI
 		limit = DefaultActivityLimit
 	}
 	limit = min(limit, MaxActivityLimit)
-	out := ActivityList{Entries: []ActivityEntry{}}
 	// Access is resolved once per item for this request: a feed often
 	// repeats the same items, and each check reads the org file.
 	m := &accessMemo{read: map[string]bool{}, revert: map[string]bool{}}
+	out, err := r.scanActivity(ctx, a, orgID, workspaceID, f, after, limit, m)
+	if err != nil {
+		return ActivityList{}, false, err
+	}
+	changes := make([][]pipeline.FieldChange, len(out.Entries))
+	for k := range out.Entries {
+		changes[k] = out.Entries[k].Changes
+	}
+	if err := r.withhold(ctx, a, orgID, changes, m); err != nil {
+		return ActivityList{}, false, err
+	}
+	return out, true, nil
+}
+
+// scanActivity reads rows after the position until the page holds limit
+// entries the viewer can read.
+func (r *Reader) scanActivity(ctx context.Context, a access.Actor, orgID, workspaceID string, f ActivityFilter,
+	after *ActivityCursor, limit int, m *accessMemo) (ActivityList, error) {
+	out := ActivityList{Entries: []ActivityEntry{}}
 	scanned := 0
 	for scanned < activityScan {
 		batch := limit + 1
 		rows, err := r.store.Activity(ctx, orgID, workspaceID, f, after, batch)
 		if err != nil {
-			return ActivityList{}, false, err
+			return ActivityList{}, err
 		}
 		for _, e := range rows {
 			scanned++
@@ -179,19 +201,19 @@ func (r *Reader) Activity(ctx context.Context, a access.Actor, orgID, workspaceI
 			if len(out.Entries) == limit {
 				// One more readable entry exists: the page ends before it.
 				out.NextCursor = encodeActivityCursor(*after)
-				return out, true, nil
+				return out, nil
 			}
 			out.Entries = append(out.Entries, r.entry(a, orgID, e, m))
 			after = &pos
 		}
 		if len(rows) < batch {
-			return out, true, nil
+			return out, nil
 		}
 	}
 	if after != nil {
 		out.NextCursor = encodeActivityCursor(*after)
 	}
-	return out, true, nil
+	return out, nil
 }
 
 // accessMemo caches one feed request's access answers per item.
@@ -235,7 +257,7 @@ func (r *Reader) entry(a access.Actor, orgID string, e StoredEntry, m *accessMem
 		ID: e.ID, CommandID: e.CommandID, Command: e.Command, Action: e.Action,
 		ActorID: e.ActorID, ActorLabel: e.ActorLabel, ActorKind: e.ActorKind, Client: e.Client,
 		ItemKind: e.ItemKind, ItemID: e.ItemID, ItemName: e.ItemName, ItemKey: e.ItemKey, ItemLive: e.ItemLive,
-		ProjectID: e.ProjectID, FolderID: e.FolderID, ChangedFields: fields, VersionID: e.VersionID,
+		ProjectID: e.ProjectID, FolderID: e.FolderID, ChangedFields: fields, Changes: e.Changes, VersionID: e.VersionID,
 		VersionExpired: expired, CanRevert: canRevert, RevertVersionID: revertTo, Affected: affected,
 		CreatedAt: e.CreatedAt, UpdatedAt: e.UpdatedAt,
 	}

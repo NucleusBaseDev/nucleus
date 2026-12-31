@@ -4,9 +4,9 @@ import type { IssueRow, ProjectRow } from './issues'
 import { arrange, clearFilters, DEFAULT_VIEW, filterCount, groupRows, groupValues, matchesView, sanitizeView, searchOfView, validateViewSearch, viewFromSearch, viewKey, viewOrder, viewParams, type ListView } from './issueView'
 
 const statuses: StatusJSON[] = [
-  { id: 'todo', projectId: 'p', name: 'Todo', category: 'unstarted', rank: 'a' },
-  { id: 'done', projectId: 'p', name: 'Done', category: 'done', rank: 'a' },
-  { id: 'back', projectId: 'p', name: 'Backlog', category: 'backlog', rank: 'a' },
+  { id: 'todo', projectId: 'p', name: 'Todo', category: 'unstarted', rank: 'a', waitsForPerson: false },
+  { id: 'done', projectId: 'p', name: 'Done', category: 'done', rank: 'a', waitsForPerson: false },
+  { id: 'back', projectId: 'p', name: 'Backlog', category: 'backlog', rank: 'a', waitsForPerson: false },
 ]
 const project: ProjectRow = {
   id: 'p', workspaceId: 'w', name: 'Build', keyPrefix: 'BLD', revision: 1, createdBy: 'u', createdAt: '', updatedAt: '', openCount: 0,

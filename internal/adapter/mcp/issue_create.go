@@ -45,7 +45,7 @@ func (a *adapter) createIssue(ctx context.Context, c call, in createIssueArgs) (
 	}
 	// The issue exists: a failure to name its status and type must not read
 	// as a failed create.
-	v, _, err := a.issues.IssueByKey(ctx, c.token.Actor(c.client), in.OrgID, res.Key)
+	v, _, err := a.issues.IssueByKey(ctx, c.token.Actor(c.client, c.agent), in.OrgID, res.Key)
 	if err != nil {
 		a.log.WarnContext(ctx, "mcp: reading a created issue failed", "error", err.Error())
 	}

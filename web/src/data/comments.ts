@@ -148,9 +148,12 @@ export function eventText(e: TimelineEntryJSON): string {
   if (e.action === 'create') return 'created the issue'
   if (e.command === 'history.RestoreVersion') return 'restored a version'
   if (e.command?.startsWith('links.')) return e.command.includes('Unlink') ? 'removed a link' : 'added a link'
+  if (e.command === 'issues.ClaimIssue') return 'claimed the issue'
+  if (e.command === 'issues.ReleaseIssue') return 'released the issue'
+  if (e.command === 'issues.SetChoicesDone') return e.changes?.some((c) => c.field === 'choicesDone' && !c.to) ? 'reopened the choices' : 'finished choosing'
   const names: Record<string, string> = {
     title: 'title', status: 'status', type: 'type', priority: 'priority', assignee: 'assignee', labels: 'labels',
-    dueDate: 'due date', parent: 'parent', description: 'description', links: 'links', rank: 'place',
+    dueDate: 'due date', parent: 'parent', description: 'description', links: 'links', rank: 'place', claim: 'claim', choicesDone: 'choices',
   }
   const fields = (e.changedFields ?? []).map((f) => (f.startsWith('custom:') ? f.slice(7) : (names[f] ?? f)))
   if (!fields.length) return 'updated the issue'

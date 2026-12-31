@@ -66,7 +66,7 @@ type levelArgs struct {
 }
 
 func (a *adapter) listAttributes(ctx context.Context, c call, in levelArgs) (any, error) {
-	l, ok, err := a.issues.Attributes(ctx, c.token.Actor(c.client), in.OrgID, in.WorkspaceID)
+	l, ok, err := a.issues.Attributes(ctx, c.token.Actor(c.client, c.agent), in.OrgID, in.WorkspaceID)
 	if err != nil {
 		return nil, err
 	}

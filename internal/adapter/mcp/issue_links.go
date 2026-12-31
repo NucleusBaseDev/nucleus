@@ -56,7 +56,7 @@ func (a *adapter) unlinkIssues(ctx context.Context, c call, in issuesLinkArgs) (
 	if in.LinkID != "" {
 		payload["linkId"] = in.LinkID
 		// Name the link being removed: how it reads from this issue, and the other issue.
-		l, ok, err := a.links.IssueLinks(ctx, c.token.Actor(c.client), in.OrgID, from.Issue.ID)
+		l, ok, err := a.links.IssueLinks(ctx, c.token.Actor(c.client, c.agent), in.OrgID, from.Issue.ID)
 		if err != nil {
 			return nil, err
 		}

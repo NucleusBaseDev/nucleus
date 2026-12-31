@@ -79,7 +79,8 @@ func taskKey(s string) string {
 // when section is "". It changes d in place and reports whether any item
 // changed: setting an item to the state it has changes nothing. A section
 // that names no heading is a *SectionError; references that name no item, or
-// more than one, a *TaskError, and then nothing is changed.
+// more than one, a *TaskError; two items to tick in one choose-one list a
+// *ValidationError; and then nothing is changed.
 func SetTaskItems(d *Doc, section string, refs []TaskRef, checked bool) (bool, error) {
 	scope := d.Content
 	if section != "" {
@@ -128,12 +129,5 @@ func SetTaskItems(d *Doc, section string, refs []TaskRef, checked bool) (bool, e
 		}
 		return false, e
 	}
-	changed := false
-	for _, n := range targets {
-		if attrBool(n, "checked") != checked {
-			n.Attrs["checked"] = checked
-			changed = true
-		}
-	}
-	return changed, nil
+	return tick(scope, targets, checked)
 }

@@ -322,6 +322,7 @@ A user can add paragraphs, headings, bulleted, numbered and check lists [ASSUMPT
 **Consequences (testable):**
 - Tables support adding, removing and reordering rows and columns.
 - Code blocks keep whitespace exactly.
+- Built (BEN-111): a check list is a list of things to do (the default), or asks the reader to choose one or any of its items. A choose-one list never has two ticked items. A person or an agent can mark the choices of a page or an issue as done; the mark says who and when, and whether a choice changed since. Available in the API and MCP (`kb_set_choices_done`, `issue_set_choices_done`; `kb_read_page` and `issue_get` return the mark).
 
 #### FR-25: Images
 A user can upload an image into a page, or paste an image URL that displays as an image.
@@ -451,6 +452,7 @@ An issue has a type, a status, at most one assignee, a priority (Urgent, High, M
 - Labels are chosen from the project's label set; users cannot type new labels on an issue.
 - On an open or selected issue, single-key shortcuts set the assignee, labels and priority.
 - Built (BEN-40..42, FEN-60..63): assignee, labels and due date are field commands (last write wins), versioned and in activity like priority. Project members are the users holding a role on the organization, the project's workspace or the project; root and deactivated accounts never are. A due date is a calendar date (YYYY-MM-DD) shown in UTC so it never shifts with the time zone; it is overdue before the viewer's today unless the issue is done. Labels are added and removed in one write. Keys: A, L and D on the open issue; A, L and P on a focused list row. Available in the API and MCP (`issue_set_assignee`, `issue_change_labels`, `issue_set_due_date`; `issue_list` lists the members and labels). The parent comes with sub-issues (FR-42).
+- Built (BEN-108): an issue has at most one claim: who is working on it, where (such as a branch) and since when. A second claim is refused, naming the holder. A person can take over or clear any claim; an agent can take over only one whose holder hasn't written to the issue for 12 hours. A done status ends the claim. Available in the API and MCP (`issue_claim`, `issue_release`; `issue_list` filters by `claimed`).
 
 #### FR-42: Sub-issues
 A user can make an issue a sub-issue of another issue in the same project, nested to any depth.
@@ -500,6 +502,7 @@ A user can add flat comments to an issue. The issue view shows comments and acti
 
 **Consequences (testable):**
 - Built (BEN-46, FEN-69): comments are rich text (the editor's blocks, or Markdown through MCP `issue_comment_add`), up to 256 KiB, posted by an editor with Post or ⌘↵ (Ctrl+Enter). A comment bumps the issue's revision but makes no version. Its author (still an editor) or an issue admin moves it to the trash; nobody edits it. Right after trashing, its place in the issue view offers Undo; MCP `issue_comment_restore` (only what the agent's user trashed) and `issues.RestoreComment` bring it back, and `issues.PurgeComment` (signed-in users only) deletes it for good, both under the same rule. Trashed comments are not listed on the Trash screens, which list projects and workspaces. The timeline (HTTP `GET …/issues/{id}/timeline`, MCP `issue_timeline`) merges comments and the issue's activity events in pages of 50 (MCP `limit` up to 200), oldest first; the issue view reads it newest first (`?order=newest`), shows it oldest first and loads older entries with "Show older activity". Agent entries read "User (Client)" with an AGENT tag. Read-only users see the timeline without the composer.
+- Built (BEN-110): an event records the old and new value of each changed field as it read then, returned by the API, `issue_timeline` and `activity_list`. A value that names an item the reader can't open, or that is gone, is marked as withheld. Events from before this have no values. The screens don't show them yet.
 
 **Out of Scope:**
 - Comment threads, reactions and @mentions.
@@ -523,9 +526,10 @@ An organization or workspace admin can define custom attributes for issues. They
 A user can open Today and see their open issues that are due today or overdue. Today defaults to the current workspace. An "All workspaces" toggle widens it to every project in the current organization that they can access, grouped by workspace and then project.
 
 **Consequences (testable):**
-- Only issues assigned to the user appear. In solo mode, a new issue is assigned to its creator by default, so it appears on Today.
+- Only issues assigned to the user appear in the due list. In solo mode, a new issue is assigned to its creator by default, so it appears on Today.
 - Overdue issues are listed first and marked overdue. Issues in a done-category status do not appear.
 - From Today, a user can change an issue's status, open it, or create a new issue due today.
+- **Built (BEN-109), read by the web API and `issue_today`; its screen is FEN-319:** Today also has the issues that wait for a person (a switch per status, off until a project admin turns it on; shown to the assignee or, without one, to everyone who can edit the project), the claimed issues, and the pages and issues that someone else or an agent changed since the user last looked. An issue shows once, in the first group that fits.
 
 #### FR-51: Today as the start screen
 Today is the screen a signed-in user lands on, unless they have opened a deep link.

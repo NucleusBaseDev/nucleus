@@ -60,8 +60,19 @@ func changeLabels(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Change
 	if err := p.SetLabels(ctx, i.ID, add, remove); err != nil {
 		return nil, err
 	}
+	c.RecordListChange("labels", labelNames(labels, add), labelNames(labels, remove))
 	c.changed(KindIssue, i.ID)
 	return issueResult{i.ID}, nil
+}
+
+func labelNames(labels []Label, ids []string) []string {
+	var names []string
+	for _, id := range ids {
+		if l, ok := namedLabel(labels, id); ok {
+			names = append(names, l.Name)
+		}
+	}
+	return names
 }
 
 // labelsToRemove is the ids among has that refs name, each once.

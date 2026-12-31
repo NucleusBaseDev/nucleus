@@ -32,11 +32,14 @@ func init() {
 	pipeline.Register(CmdChangeLabels, access.RoleEditor, changeLabels)
 	pipeline.Register(CmdSetDueDate, access.RoleEditor, setDueDate)
 	pipeline.Register(CmdSetParent, access.RoleEditor, setParent)
+	pipeline.Register(CmdClaimIssue, access.RoleEditor, claimIssue)
+	pipeline.Register(CmdReleaseIssue, access.RoleEditor, releaseIssue)
 	pipeline.Register(CmdUpdateDescription, access.RoleEditor, updateDescription)
 	pipeline.Register(CmdUpdateDescriptionSection, access.RoleEditor, updateDescriptionSection)
 	pipeline.Register(CmdCheckCriteria, access.RoleEditor, checkCriteria)
 	pipeline.RegisterRevisions(KindProject, revisions{})
 	pipeline.RegisterRevisions(KindIssue, revisions{})
+	pipeline.RegisterWritten(KindIssue, claimActivity{})
 }
 
 var now = func() time.Time { return time.Now().UTC() }
@@ -56,6 +59,8 @@ type orgCmd struct {
 	pipeline.ContentWrites
 	// The undo the versions hook records for an agent write (AD-34).
 	pipeline.VersionInverse
+	// The values the handler changed, for the activity.
+	pipeline.FieldChanges
 }
 
 func (c *orgCmd) File() pipeline.FileRef                          { return pipeline.OrgFile(c.OrgID) }

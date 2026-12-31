@@ -63,6 +63,7 @@ func (issueTrash) Stamp(ctx context.Context, tx pipeline.Tx, r pipeline.TrashReq
 				}
 				out.Changed = append(out.Changed, pipeline.ItemRef{Kind: KindIssue, ID: ch.ID})
 				out.ChangedBefore = append(out.ChangedBefore, before)
+				out.ChangedValues = append(out.ChangedValues, pipeline.NewFieldChange("parent", issueValue(root), nil))
 			}
 		case "trash":
 			all, err := p.Descendants(ctx, r.ID)

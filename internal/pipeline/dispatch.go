@@ -239,9 +239,11 @@ func (d *Dispatcher) dispatchOnce(ctx context.Context, env Envelope, e *entry, c
 	}()
 
 	if refresh && d.hooks.Actors != nil && !env.Actor.IsAnonymous() {
+		agent := env.Actor.Agent
 		if env.Actor, err = d.hooks.Actors.ActorFor(ctx, env.Actor.UserID, env.Actor.Kind, env.Actor.Client); err != nil {
 			return nil, false, err
 		}
+		env.Actor.Agent = agent // The request's own, not stored with the user.
 	}
 
 	// Idempotency lookup (both tables).
@@ -371,7 +373,7 @@ func (d *Dispatcher) authorize(actor access.Actor, e *entry, target access.Targe
 
 // runOrg is the org step table after guards: revision check → pre-write
 // version → handler → per affected item (revision bump, version, outbox) →
-// activity → derived data. Commit follows in Dispatch.
+// activity → derived data → written items. Commit follows in Dispatch.
 func (d *Dispatcher) runOrg(ctx context.Context, tx Tx, e *entry, c *Call) (any, error) {
 	h := d.hooks
 	if err := h.Revisions.Check(ctx, tx, c); err != nil {
@@ -423,6 +425,9 @@ func (d *Dispatcher) runOrg(ctx context.Context, tx Tx, e *entry, c *Call) (any,
 		return nil, err
 	}
 	if err := h.Derived.Update(ctx, tx, c, items); err != nil {
+		return nil, err
+	}
+	if err := itemsWritten(ctx, tx, c, items); err != nil {
 		return nil, err
 	}
 	return res, nil

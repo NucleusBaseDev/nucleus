@@ -414,7 +414,7 @@ func TestRevokedEditorIsRefusedOnNextRequestAndReplay(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("token: %v %v", ok, err)
 	}
-	agent := ti.Actor("Client")
+	agent := ti.Actor("Client", "")
 	_, err = w.dispatch(issues.CmdSetTitle, payload, agent)
 	wantCode(t, "agent after revoke", err, pipeline.CodeNotFound)
 
@@ -423,7 +423,7 @@ func TestRevokedEditorIsRefusedOnNextRequestAndReplay(t *testing.T) {
 	_, err = w.dispatchID(cmd, issues.CmdSetTitle, payload, w.actor(u))
 	wantCode(t, "replay as read-only", err, pipeline.CodeForbidden)
 	ti, _, _ = w.r.Token(context.Background(), tk.raw)
-	if !w.canReadIssue(ti.Actor("Client")) {
+	if !w.canReadIssue(ti.Actor("Client", "")) {
 		t.Fatal("agent does not inherit the read-only grant")
 	}
 }

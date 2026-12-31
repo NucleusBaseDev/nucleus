@@ -70,6 +70,12 @@ func (c *conv) blockList(nodes []ast.Node) []*Node {
 			i = k
 		case markDirectiveOpen:
 			k := i + 1 + closing(nodes[i+1:], markDirectiveOpen, markDirectiveClose)
+			if choiceKind(m.text) != ChoiceNone {
+				end, _ := at(nodes, k).(*markerNode)
+				out = append(out, c.choice(m, nodes[i+1:k], end)...)
+				i = k
+				continue
+			}
 			if k == len(nodes) {
 				// Unclosed: the directive is its own line only, and the
 				// rest of the document parses as usual.

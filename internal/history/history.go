@@ -116,6 +116,13 @@ type Store interface {
 	// position, ascending (descending when newest), without the commands in
 	// exclude, at most limit.
 	ItemActivity(ctx context.Context, orgID, kind, itemID string, exclude []string, after *ItemPosition, newest bool, limit int) ([]ItemEvent, error)
+	// ChangesSince lists the workspace's rows updated after since, newest
+	// first, without those the user made in person, at most limit.
+	ChangesSince(ctx context.Context, orgID, workspaceID string, since time.Time, userID string, limit int) ([]Change, error)
+	// LiveItems finds the live ones among pages, issues, folders and projects.
+	LiveItems(ctx context.Context, orgID string, items []pipeline.ItemRef) (map[pipeline.ItemRef]LiveItem, error)
+	// StatusSince is when each of the project's issues last changed status.
+	StatusSince(ctx context.Context, orgID, projectID string, issueIDs []string) (map[string]time.Time, error)
 }
 
 // ---- snapshots ----------------------------------------------------------------

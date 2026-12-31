@@ -176,6 +176,7 @@ func renamePage(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *RenamePa
 	if err := p.SetPageName(ctx, pg.ID, name, fold); err != nil {
 		return nil, err
 	}
+	c.RecordChange("name", pipeline.TextValue(pg.Name), pipeline.TextValue(name))
 	c.changed(KindPage, pg.ID)
 	return itemResult{KindPage, pg.ID}, nil
 }
@@ -226,9 +227,14 @@ func movePage(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *MovePage) 
 	if err := pageNameFree(ctx, p, folder.ID, FoldName(pg.Name), pg.ID); err != nil {
 		return nil, err
 	}
+	from, err := oldFolderValue(ctx, p, pg.FolderID)
+	if err != nil {
+		return nil, err
+	}
 	if err := p.SetPageFolder(ctx, pg.ID, folder.ID); err != nil {
 		return nil, err
 	}
+	c.RecordChange("folder", from, folderValue(folder))
 	c.changed(KindPage, pg.ID)
 	return itemResult{KindPage, pg.ID}, nil
 }

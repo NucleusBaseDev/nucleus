@@ -18,7 +18,7 @@ const project = { id: P, workspaceId: 'ws', name: 'Build', keyPrefix: 'BLD', rev
 const listed = { project, statuses: [], types: [], labels: [], members: [], attributes: [] }
 const issue = (id: string, n: number, over: Partial<IssueJSON> = {}): IssueJSON => ({
   id, projectId: P, number: n, key: `BLD-${n}`, title: id, statusId: 'todo', typeId: 'task', priority: 'none', assigneeId: '', labelIds: [], dueDate: '',
-  parentId: '', rank: String(n), custom: {}, revision: 1, contentRevision: 1, createdBy: 'u', createdAt: now, updatedAt: now, statusChangedAt: null, doneAt: null, ...over,
+  parentId: '', claim: null, rank: String(n), custom: {}, revision: 1, contentRevision: 1, createdBy: 'u', createdAt: now, updatedAt: now, statusChangedAt: null, doneAt: null, ...over,
 })
 const text = (t: string): Doc => ({ schemaVersion: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: t }] }] })
 
@@ -67,14 +67,14 @@ it('reads every page of a workspace’s projects', async () => {
 
 it('replaces the description and its error with the server’s after a restore', async () => {
   const { qc, issues, answers } = await setup()
-  const read = vi.spyOn(client, 'getIssueByKey').mockResolvedValue({ ...listed, issue: { ...issue('a', 1), description: text('first') }, parent: null, subIssues: [] })
+  const read = vi.spyOn(client, 'getIssueByKey').mockResolvedValue({ ...listed, issue: { ...issue('a', 1), description: text('first'), choicesDone: null }, parent: null, subIssues: [] })
   await qc.fetchQuery(issues.issueByKeyQuery(ORG, 'BLD-1'))
   issues.updateDescription(ORG, 'a', text('too long'))
   await vi.waitFor(() => expect(answers).toHaveLength(1))
   answers[0](new ApiError(413, 'too_large', 'no'))
   await vi.waitFor(() => expect(issues.saveErrorOf('a')).toBe('This description is too large to save.'))
 
-  read.mockResolvedValue({ ...listed, issue: { ...issue('a', 1, { title: 'restored', revision: 2, contentRevision: 2 }), description: text('second') }, parent: null, subIssues: [] })
+  read.mockResolvedValue({ ...listed, issue: { ...issue('a', 1, { title: 'restored', revision: 2, contentRevision: 2 }), description: text('second'), choicesDone: null }, parent: null, subIssues: [] })
   await issues.reloadFromServer(ORG, 'a')
   expect(qc.getQueryData<IssueDetail>(issuesKeys.issueDetail(ORG, 'a'))).toEqual({ description: text('second'), contentRevision: 2 })
   expect(issues.issue(ORG, 'a')?.title).toBe('restored')

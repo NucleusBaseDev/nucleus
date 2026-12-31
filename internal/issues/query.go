@@ -61,6 +61,15 @@ var DueFilters = []string{DueOverdue, DueToday, DueWeek, DueNone, DueAny}
 // issues without a label.
 const FilterNone = "none"
 
+// Claim filters: claimed by anyone, or by no one.
+const (
+	ClaimedAny  = "any"
+	ClaimedNone = "none"
+)
+
+// ClaimFilters lists the claim filters.
+var ClaimFilters = []string{ClaimedAny, ClaimedNone}
+
 // MaxFilterText caps the title text filter, in characters.
 const MaxFilterText = 200
 
@@ -75,6 +84,8 @@ type ListQuery struct {
 	Priorities []string
 	Labels     []string
 	Due        []string
+	// Claimed is one of ClaimFilters, "" for both.
+	Claimed string
 	// Text matches titles containing it, case ignored.
 	Text string
 	// Sort is one of SortFields ("" is number); Dir is asc or desc ("" is
@@ -103,6 +114,8 @@ type IssueFilter struct {
 	LabelIDs   []string
 	NoLabel    bool
 	Due        []string
+	// Claimed is one of ClaimFilters, "" for both.
+	Claimed string
 	// Today and WeekEnd bound the due filters (YYYY-MM-DD, WeekEnd six days
 	// after Today).
 	Today   string
@@ -279,7 +292,7 @@ func clean(vs []string) []string {
 
 // resolve checks every value of q against the project's lists and members
 // and returns the filter the store runs; an unknown value is `validation`
-// with the reason (status, type, assignee, priority, label, due, sort, dir,
+// with the reason (status, type, assignee, priority, label, due, claimed, sort, dir,
 // group, today, text) and, where a list exists, the valid values.
 func (q ListQuery) resolve(parts IssueList, cursor string, now time.Time) (IssueFilter, string, error) {
 	var f IssueFilter
@@ -298,6 +311,9 @@ func (q ListQuery) resolve(parts IssueList, cursor string, now time.Time) (Issue
 		return f, "", err
 	}
 	if err := q.resolveDue(&f, now); err != nil {
+		return f, "", err
+	}
+	if f.Claimed, err = q.claimed(); err != nil {
 		return f, "", err
 	}
 	f.Text = strings.TrimSpace(q.Text)
@@ -327,6 +343,16 @@ func (q ListQuery) group() (string, error) {
 			WithDetails(map[string]any{"reason": "group", "valid": GroupFields})
 	}
 	return group, nil
+}
+
+// claimed is the claim filter, "" for none.
+func (q ListQuery) claimed() (string, error) {
+	c := strings.ToLower(strings.TrimSpace(q.Claimed))
+	if c != "" && !slices.Contains(ClaimFilters, c) {
+		return "", shared.Invalid("claimed", "claimed %q is not one of %s", q.Claimed, strings.Join(ClaimFilters, ", ")).
+			WithDetails(map[string]any{"reason": "claimed", "valid": ClaimFilters})
+	}
+	return c, nil
 }
 
 // resolveFields fills in the filters on an issue's own fields, with names

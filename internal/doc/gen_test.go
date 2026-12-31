@@ -194,6 +194,17 @@ func (g *gen) blocks(depth int) []*Node {
 	return out
 }
 
+func (g *gen) taskList(depth int) *Node {
+	kind := []string{ChoiceNone, ChoiceAny, ChoiceOne}[g.next(3)]
+	var items []*Node
+	for k := 1 + g.next(3); k > 0; k-- {
+		checked := g.next(2) == 0 && (kind != ChoiceOne || len(items) == 0)
+		items = append(items, block(TypeTaskItem, map[string]any{"checked": checked},
+			append([]*Node{para(g.inline(false)...)}, g.blocks(depth+2)...)...))
+	}
+	return block(TypeTaskList, map[string]any{"choice": kind}, items...)
+}
+
 func (g *gen) block(depth int) *Node {
 	kind := g.next(14)
 	if depth >= 3 && kind < 6 {
@@ -207,12 +218,7 @@ func (g *gen) block(depth int) *Node {
 		}
 		return block([]string{TypeBulletList, TypeOrderedList}[g.next(2)], nil, items...)
 	case 1:
-		var items []*Node
-		for k := 1 + g.next(3); k > 0; k-- {
-			items = append(items, block(TypeTaskItem, map[string]any{"checked": g.next(2) == 0},
-				append([]*Node{para(g.inline(false)...)}, g.blocks(depth+2)...)...))
-		}
-		return block(TypeTaskList, nil, items...)
+		return g.taskList(depth)
 	case 2:
 		return block(TypeBlockquote, nil, g.blocks(depth+1)...)
 	case 3:

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
@@ -31,6 +32,8 @@ type ItemEvent struct {
 	Command       string
 	Action        string
 	ChangedFields []string
+	// Changes are the old and new values; nil for a row without them.
+	Changes []pipeline.FieldChange
 }
 
 // ItemActivity lists the item's activity after the position, oldest first
@@ -57,6 +60,13 @@ func (r *Reader) ItemActivity(ctx context.Context, a access.Actor, orgID, kind, 
 		if rows[k].ChangedFields == nil {
 			rows[k].ChangedFields = []string{}
 		}
+	}
+	changes := make([][]pipeline.FieldChange, len(rows))
+	for k := range rows {
+		changes[k] = rows[k].Changes
+	}
+	if err := r.withhold(ctx, a, orgID, changes, &accessMemo{read: map[string]bool{}}); err != nil {
+		return nil, false, err
 	}
 	return rows, true, nil
 }

@@ -41,13 +41,15 @@ const (
 	CmdRenameStatus    = "issues.RenameStatus"
 	CmdReorderStatuses = "issues.ReorderStatuses"
 	CmdDeleteStatus    = "issues.DeleteStatus"
-	CmdCreateType      = "issues.CreateType"
-	CmdRenameType      = "issues.RenameType"
-	CmdReorderTypes    = "issues.ReorderTypes"
-	CmdDeleteType      = "issues.DeleteType"
-	CmdCreateLabel     = "issues.CreateLabel"
-	CmdRenameLabel     = "issues.RenameLabel"
-	CmdDeleteLabel     = "issues.DeleteLabel"
+	// CmdSetStatusWaits turns a status's Status.WaitsForPerson on or off.
+	CmdSetStatusWaits = "issues.SetStatusWaits"
+	CmdCreateType     = "issues.CreateType"
+	CmdRenameType     = "issues.RenameType"
+	CmdReorderTypes   = "issues.ReorderTypes"
+	CmdDeleteType     = "issues.DeleteType"
+	CmdCreateLabel    = "issues.CreateLabel"
+	CmdRenameLabel    = "issues.RenameLabel"
+	CmdDeleteLabel    = "issues.DeleteLabel"
 )
 
 func init() {
@@ -55,6 +57,7 @@ func init() {
 	pipeline.Register(CmdRenameStatus, access.RoleAdmin, renameCatalog[*RenameStatus])
 	pipeline.Register(CmdReorderStatuses, access.RoleAdmin, reorderCatalog[*ReorderStatuses])
 	pipeline.Register(CmdDeleteStatus, access.RoleAdmin, deleteCatalog[*DeleteStatus])
+	pipeline.Register(CmdSetStatusWaits, access.RoleAdmin, setStatusWaits)
 	pipeline.Register(CmdCreateType, access.RoleAdmin, createType)
 	pipeline.Register(CmdRenameType, access.RoleAdmin, renameCatalog[*RenameType])
 	pipeline.Register(CmdReorderTypes, access.RoleAdmin, reorderCatalog[*ReorderTypes])

@@ -18,11 +18,11 @@ type Call = { name: string; payload: Record<string, unknown>; commandId: string;
 const tick = () => new Promise((r) => setTimeout(r, 0))
 
 const statuses: StatusJSON[] = [
-  { id: 'st-backlog', projectId: P, name: 'Backlog', category: 'backlog', rank: 'a0' },
-  { id: 'st-todo', projectId: P, name: 'Todo', category: 'unstarted', rank: 'a1' },
-  { id: 'st-prog', projectId: P, name: 'In progress', category: 'started', rank: 'a2' },
-  { id: 'st-review', projectId: P, name: 'Review', category: 'started', rank: 'a3' },
-  { id: 'st-done', projectId: P, name: 'Done', category: 'done', rank: 'a4' },
+  { id: 'st-backlog', projectId: P, name: 'Backlog', category: 'backlog', rank: 'a0', waitsForPerson: false },
+  { id: 'st-todo', projectId: P, name: 'Todo', category: 'unstarted', rank: 'a1', waitsForPerson: false },
+  { id: 'st-prog', projectId: P, name: 'In progress', category: 'started', rank: 'a2', waitsForPerson: false },
+  { id: 'st-review', projectId: P, name: 'Review', category: 'started', rank: 'a3', waitsForPerson: false },
+  { id: 'st-done', projectId: P, name: 'Done', category: 'done', rank: 'a4', waitsForPerson: false },
 ]
 
 const project: ProjectRow = {
@@ -54,7 +54,7 @@ const issueJSON = (id: string, n: number, title: string, statusId = 'st-todo'): 
   assigneeId: '',
   labelIds: [],
   dueDate: '',
-  parentId: '',
+  parentId: '', claim: null,
   // As the server starts them: newest on top.
   rank: String(500_000_000_000 - n),
   custom: {},
@@ -642,7 +642,7 @@ describe('issues data layer', () => {
     let contentRevision = 1
     let description = d('first')
     const fetched = vi.spyOn(client, 'getIssueByKey').mockImplementation(async () => ({
-      issue: { ...issueJSON(id, 9, 'Shared'), contentRevision, description },
+      issue: { ...issueJSON(id, 9, 'Shared'), contentRevision, description, choicesDone: null },
       ...listed,
       parent: null,
       subIssues: [],

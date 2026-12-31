@@ -25,6 +25,7 @@ type goStep func(ctx context.Context, tx *sql.Tx) error
 // only worked on rows a new file doesn't have.
 var goSteps = map[pipeline.FileKind]map[int]goStep{
 	pipeline.FileInstance: {14: seedDataEpoch},
+	pipeline.FileOrg:      {23: convertClaims},
 }
 
 // seedDataEpoch gives a new instance its first data epoch (AD-21).

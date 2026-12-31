@@ -18,6 +18,7 @@ import { StatusMenu } from '../../ui/StatusMenu'
 import { lastProject } from '../issues'
 import { useKbContext } from '../../data/kbContext'
 import { ProjectPicker } from './ProjectPicker'
+import { openToday } from '../../data/today'
 import { onToday, useTodayQuery } from './todayData'
 import { useScreenTitle } from '../../ui/screenTitle'
 import statusStyles from '../../ui/StatusIcon.module.css'
@@ -55,7 +56,9 @@ export function TodayScreen() {
   useEffect(() => issues.onEvent((e) => {
     if (e.orgId === orgId && e.kind === 'rejected' && !e.create) setErrors((prev) => ({ ...prev, [e.id]: `Couldn’t change ${e.title || 'the issue'}. ${e.message}` }))
   }), [issues, orgId])
-  const query = useTodayQuery(orgId, all ? '' : ws.id, issues)
+  const scope = all ? '' : ws.id
+  const query = useTodayQuery(orgId, scope, issues)
+  useEffect(() => { void openToday(orgId, scope) }, [orgId, scope])
   const refresh = query.refetch
   // The server names the day; until it answers, due dates are written against the viewer's own.
   const today = query.data?.today ?? localToday()

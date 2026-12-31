@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
 // Command names (AD-18 `/api/v1/cmd/<module>.<Command>`).
@@ -31,6 +32,7 @@ const (
 	CmdUpdatePageSection = "kb.UpdatePageSection"
 	CmdSetFolderPurpose  = "kb.SetFolderPurpose"
 	CmdSetPageTemplate   = "kb.SetPageTemplate"
+	CmdSetChoicesDone    = "kb.SetChoicesDone"
 	// CmdSetAITag is the agents' tag command (AD-14); the other three are for
 	// signed-in users only.
 	CmdSetAITag     = "kb.SetAITag"
@@ -107,6 +109,9 @@ type PageMeta struct {
 type Page struct {
 	PageMeta
 	Content json.RawMessage `json:"content"`
+	// ChoicesDone says who finished choosing in the page's choice lists, nil
+	// for nobody.
+	ChoicesDone *pipeline.ChoicesDone `json:"choicesDone"`
 }
 
 // PortKB is the pipeline.Tx.Port key of Port.

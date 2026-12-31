@@ -61,11 +61,13 @@ type Entry struct {
 	ProjectID     string
 	FolderID      string
 	ChangedFields []string
-	VersionID     string
-	Affected      []pipeline.ItemRef
-	TabID         string
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	// Changes are the old and new values, nil when none were recorded.
+	Changes   []pipeline.FieldChange
+	VersionID string
+	Affected  []pipeline.ItemRef
+	TabID     string
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // ActivityPort is the activity part of Port.
@@ -116,6 +118,7 @@ var changedFields = map[string][]string{
 	"kb.LinkPage":                     {"content"},
 	"kb.SetFolderPurpose":             {"purpose"},
 	"kb.SetPageTemplate":              {"template"},
+	"kb.SetChoicesDone":               {"choicesDone"},
 	"kb.SetAITag":                     {"tag"},
 	"kb.SetUserAITag":                 {"tag"},
 	"kb.SetNonAITag":                  {"tag"},
@@ -129,6 +132,9 @@ var changedFields = map[string][]string{
 	"issues.ChangeLabels":             {"labels"},
 	"issues.SetDueDate":               {"dueDate"},
 	"issues.SetParent":                {"parent"},
+	"issues.ClaimIssue":               {"claim"},
+	"issues.ReleaseIssue":             {"claim"},
+	"issues.SetChoicesDone":           {"choicesDone"},
 	"issues.Reorder":                  {"rank"},
 	"issues.SetAttribute":             {"custom"},
 	"issues.AddComment":               {"comments"},
@@ -148,6 +154,7 @@ var changedFields = map[string][]string{
 	"issues.RenameStatus":             {"statuses"},
 	"issues.ReorderStatuses":          {"statuses"},
 	"issues.DeleteStatus":             {"statuses"},
+	"issues.SetStatusWaits":           {"statuses"},
 	"issues.CreateType":               {"types"},
 	"issues.RenameType":               {"types"},
 	"issues.ReorderTypes":             {"types"},
@@ -221,8 +228,13 @@ func activityPort(tx pipeline.Tx) ActivityPort { return tx.Port(PortHistory).(Ac
 // Record writes the command's activity row, or updates the open row of an
 // autosave burst.
 func (Activity) Record(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, items []pipeline.ItemRef) error {
-	// A restore's sub-commands are covered by the restore's own row.
-	if c.Parent != nil || tx.File().Kind != pipeline.FileOrg || c.Actor.IsAnonymous() {
+	// A restore's sub-commands are covered by the restore's own row, which
+	// tells what they changed.
+	if c.Parent != nil {
+		keepChanges(c)
+		return nil
+	}
+	if tx.File().Kind != pipeline.FileOrg || c.Actor.IsAnonymous() {
 		return nil
 	}
 	var touched []pipeline.ItemRef
@@ -252,7 +264,7 @@ func (Activity) Record(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, it
 	if t, isTrash := c.Command.(*TrashItem); isTrash && len(t.detached) > 0 {
 		for _, it := range touched {
 			if _, ok := t.detached[it]; ok {
-				if err := insertEntryAs(ctx, tx, c, it, touched, ActionUpdate, []string{"parent"}); err != nil {
+				if err := insertEntryAs(ctx, tx, c, it, touched, told{ActionUpdate, []string{"parent"}, []pipeline.FieldChange{t.cleared[it]}}); err != nil {
 					return err
 				}
 			}
@@ -289,11 +301,47 @@ func insertEntry(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, item pip
 	if fields == nil {
 		fields = []string{}
 	}
-	return insertEntryAs(ctx, tx, c, item, touched, actionOn(c.Name, item.Kind), fields)
+	return insertEntryAs(ctx, tx, c, item, touched, told{actionOn(c.Name, item.Kind), fields, changesOf(c, item)})
 }
 
-// insertEntryAs appends a row about item with the given action and changed fields.
-func insertEntryAs(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, item pipeline.ItemRef, touched []pipeline.ItemRef, action string, fields []string) error {
+type changesKey struct{}
+
+// keepChanges keeps the values a sub-command changed for its root's row.
+func keepChanges(c *pipeline.Call) {
+	s, ok := c.Command.(pipeline.ChangeSource)
+	if !ok || len(s.RecordedChanges()) == 0 {
+		return
+	}
+	kept, _ := c.State(changesKey{}).(map[pipeline.ItemRef][]pipeline.FieldChange)
+	if kept == nil {
+		kept = map[pipeline.ItemRef][]pipeline.FieldChange{}
+		c.SetState(changesKey{}, kept)
+	}
+	t := c.Command.Target()
+	item := pipeline.ItemRef{Kind: t.Kind, ID: t.ID}
+	kept[item] = append(kept[item], s.RecordedChanges()...)
+}
+
+// changesOf is the values the command and its sub-commands changed on item.
+func changesOf(c *pipeline.Call, item pipeline.ItemRef) []pipeline.FieldChange {
+	kept, _ := c.State(changesKey{}).(map[pipeline.ItemRef][]pipeline.FieldChange)
+	out := kept[item]
+	t := c.Command.Target()
+	if s, ok := c.Command.(pipeline.ChangeSource); ok && item == (pipeline.ItemRef{Kind: t.Kind, ID: t.ID}) {
+		out = append(out, s.RecordedChanges()...)
+	}
+	return out
+}
+
+// told is what a row says happened to its item.
+type told struct {
+	action  string
+	fields  []string
+	changes []pipeline.FieldChange
+}
+
+// insertEntryAs appends a row about item that says what.
+func insertEntryAs(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, item pipeline.ItemRef, touched []pipeline.ItemRef, what told) error {
 	p := activityPort(tx)
 	versionID := state(c).versions[item]
 	at := now()
@@ -308,8 +356,8 @@ func insertEntryAs(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, item p
 	return p.InsertEntry(ctx, Entry{
 		ID: uuid.NewV7().String(), CommandID: c.CommandID, Command: c.Name, WorkspaceID: info.WorkspaceID,
 		ActorID: c.Actor.UserID, ActorLabel: c.Actor.Label(), ActorKind: kind, Client: c.Actor.Client,
-		Action: action, ItemKind: item.Kind, ItemID: item.ID, ItemName: info.Name,
-		ProjectID: info.ProjectID, FolderID: info.FolderID, ChangedFields: fields, VersionID: versionID,
+		Action: what.action, ItemKind: item.Kind, ItemID: item.ID, ItemName: info.Name,
+		ProjectID: info.ProjectID, FolderID: info.FolderID, ChangedFields: what.fields, Changes: what.changes, VersionID: versionID,
 		Affected: touched, TabID: c.TabID, CreatedAt: at, UpdatedAt: at,
 	})
 }

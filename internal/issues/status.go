@@ -18,10 +18,20 @@ type SetStatus struct {
 	StatusID string `json:"statusId,omitempty"`
 	// Status names the status by name or id, instead of StatusID.
 	Status string `json:"status,omitempty"`
+
+	unclaimed bool // the change also ended the issue's claim
 }
 
 func (c *SetStatus) Action() string        { return CmdSetStatus }
 func (c *SetStatus) Target() access.Target { return c.target(KindIssue, c.IssueID) }
+
+// ActivityFields names the claim too when the change ended it.
+func (c *SetStatus) ActivityFields() []string {
+	if c.unclaimed {
+		return []string{"status", "claim"}
+	}
+	return []string{"status"}
+}
 
 func setStatus(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetStatus) (any, error) {
 	if err := shared.CheckID("issueId", c.IssueID); err != nil {
@@ -74,8 +84,24 @@ func setStatus(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetStatus
 	if err := p.SetStatus(ctx, i.ID, to.ID, changedAt, doneAt); err != nil {
 		return nil, err
 	}
+	c.RecordChange("status", statusValue(from), statusValue(to))
+	// Work on a done issue is over, whoever moves it there.
+	if to.Category == CategoryDone && i.Claim != nil {
+		if err := claimPort(tx).ClearClaim(ctx, i.ID); err != nil {
+			return nil, err
+		}
+		c.unclaimed = true
+		c.RecordChange("claim", claimValue(i.Claim), nil)
+	}
 	c.changed(KindIssue, i.ID)
 	return issueResult{i.ID}, nil
+}
+
+func statusValue(s *Status) *pipeline.FieldValue {
+	if s == nil {
+		return nil
+	}
+	return pipeline.TextValue(s.Name)
 }
 
 // namedStatus is the status with the id or name ref; `validation` listing

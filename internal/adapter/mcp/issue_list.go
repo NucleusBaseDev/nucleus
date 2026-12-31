@@ -10,7 +10,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
-// issue_list and issue_today.
+// issue_list.
 
 type projectEntry struct {
 	ID        string `json:"id"`
@@ -22,6 +22,8 @@ type statusEntry struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Category string `json:"category"`
+	// WaitsForPerson says that an issue in it waits for a person.
+	WaitsForPerson bool `json:"waitsForPerson"`
 }
 
 type typeEntry struct {
@@ -80,6 +82,7 @@ type issueListArgs struct {
 	Priority  []string `json:"priority"`
 	Label     []string `json:"label"`
 	Due       []string `json:"due"`
+	Claimed   string   `json:"claimed"`
 	Text      string   `json:"text"`
 	Sort      string   `json:"sort"`
 	Dir       string   `json:"dir"`
@@ -89,7 +92,7 @@ type issueListArgs struct {
 
 func (a *adapter) listIssues(ctx context.Context, c call, in issueListArgs) (any, error) {
 	q := issues.ListQuery{Statuses: in.Status, Types: in.Type, Assignees: in.Assignee, Priorities: in.Priority,
-		Labels: in.Label, Due: in.Due, Text: in.Text, Sort: in.Sort, Dir: in.Dir, Group: in.Group, Today: in.Today}
+		Labels: in.Label, Due: in.Due, Claimed: in.Claimed, Text: in.Text, Sort: in.Sort, Dir: in.Dir, Group: in.Group, Today: in.Today}
 	order := issues.ListOrder(q)
 	before := ""
 	if in.Cursor != "" {
@@ -100,7 +103,7 @@ func (a *adapter) listIssues(ctx context.Context, c call, in issueListArgs) (any
 		// Groups come with the first page only.
 		q.Group = ""
 	}
-	l, ok, err := a.issues.Issues(ctx, c.token.Actor(c.client), in.OrgID, in.ProjectID, q, before, issueBatch)
+	l, ok, err := a.issues.Issues(ctx, c.token.Actor(c.client, c.agent), in.OrgID, in.ProjectID, q, before, issueBatch)
 	if err != nil {
 		return nil, err
 	}
@@ -147,7 +150,7 @@ func newIssueListing(l issues.IssueList) issueListing {
 		names[m.UserID] = m.Username
 	}
 	for _, s := range l.Statuses {
-		out.Statuses = append(out.Statuses, statusEntry{ID: s.ID, Name: s.Name, Category: s.Category})
+		out.Statuses = append(out.Statuses, statusEntry{ID: s.ID, Name: s.Name, Category: s.Category, WaitsForPerson: s.WaitsForPerson})
 		names[s.ID] = s.Name
 	}
 	for _, t := range l.Types {
@@ -200,47 +203,11 @@ func (a *adapter) addIssueListTool(s *sdk.Server) {
 			filterParam("assignee", "usernames, or none for unassigned"), filterParam("priority", "priorities: none, low, medium, high, urgent"),
 			filterParam("label", "label names or ids, or none for issues without a label"),
 			filterParam("due", "due dates: overdue, today, week (the next 7 days), none or any"),
+			enum("claimed", "any for issues an agent or person has claimed, none for the others", issues.ClaimFilters),
 			text("text", "text the title contains, case ignored"),
 			enum("sort", "number (default), title, status, type, priority, assignee, due, created, updated or manual (the order people give the issues by hand, first to last)", issues.SortFields),
 			enum("dir", "asc or desc; by default newest first for number, created and updated, urgent first for priority, else ascending", []string{"asc", "desc"}),
 			enum("group", "count the filtered issues per status, type, assignee, priority or label", issues.GroupFields),
 			text("today", "your local date, YYYY-MM-DD, for the due filters; by default today in UTC")},
 		a.listIssues)
-}
-
-func (a *adapter) listToday(ctx context.Context, c call, in struct {
-	OrgID       string `json:"orgId"`
-	WorkspaceID string `json:"workspaceId"`
-	Cursor      string `json:"cursor"`
-}) (any, error) {
-	actor := c.token.Actor(c.client)
-	_, ok, err := a.org.Org(ctx, actor, in.OrgID)
-	if err != nil {
-		return nil, err
-	}
-	if !ok {
-		return nil, shared.NotFound("organization")
-	}
-	l, ok, err := a.issues.Today(ctx, actor, in.OrgID, in.WorkspaceID, in.Cursor, issueBatch)
-	if err != nil {
-		return nil, err
-	}
-	if !ok {
-		return nil, shared.NotFound("scope")
-	}
-	page := budget{limit: listBudget}
-	for k, item := range l.Items {
-		if !page.take(item) {
-			l.NextCursor = l.CursorAfter(k - 1)
-			l.Items = l.Items[:k]
-			break
-		}
-	}
-	return l, nil
-}
-
-func (a *adapter) addIssueTodayTool(s *sdk.Server) {
-	add(s, "issue_today", "List today's issues", "List your open assigned issues due today or overdue in accessible projects. Omit workspaceId for all workspaces. Follow nextCursor with the same scope.", reads,
-		[]param{orgIDParam, text("workspaceId", "optional workspace id"), text("cursor", "nextCursor from the previous page")},
-		a.listToday)
 }

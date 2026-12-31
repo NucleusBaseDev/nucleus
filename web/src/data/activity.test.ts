@@ -11,6 +11,12 @@ describe('activity words', () => {
     expect(verb({ action: 'create', command: 'kb.CreatePage', changedFields: ['name'] })).toBe('created')
     expect(verb({ action: 'trash', command: 'history.TrashItem', changedFields: [] })).toBe('moved to the trash')
     expect(verb({ action: 'update', command: 'issues.SetStatus', changedFields: ['status'] })).toBe('updated the status of')
+    expect(verb({ action: 'update', command: 'issues.ClaimIssue', changedFields: ['claim'] })).toBe('claimed')
+    expect(verb({ action: 'update', command: 'issues.ReleaseIssue', changedFields: ['claim'] })).toBe('released')
+    const choices = { action: 'update', command: 'kb.SetChoicesDone' } as const
+    const change = (to: string | null) => [{ field: 'choicesDone', from: null, to: to === null ? null : { text: to } }]
+    expect(verb({ ...choices, changedFields: ['choicesDone'], changes: change('Ana') })).toBe('finished choosing on')
+    expect(verb({ ...choices, changedFields: ['choicesDone'], changes: change(null) })).toBe('reopened the choices on')
     expect(verb({ action: 'update', command: 'kb.MovePage', changedFields: ['folder'] })).toBe('moved')
     expect(verb({ action: 'update', command: 'history.RestoreVersion', changedFields: ['version'] })).toBe('restored a version of')
     expect(verb({ action: 'update', command: 'x.Y', changedFields: [] })).toBe('updated')

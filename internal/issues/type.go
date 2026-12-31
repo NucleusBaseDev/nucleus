@@ -57,8 +57,19 @@ func setType(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetType) (a
 	if err := p.SetType(ctx, i.ID, to); err != nil {
 		return nil, err
 	}
+	c.RecordChange("type", typeValue(types, i.TypeID), typeValue(types, to))
 	c.changed(KindIssue, i.ID)
 	return issueResult{i.ID}, nil
+}
+
+// typeValue is the type's name as a recorded value.
+func typeValue(types []IssueType, id string) *pipeline.FieldValue {
+	for _, t := range types {
+		if t.ID == id {
+			return pipeline.TextValue(t.Name)
+		}
+	}
+	return nil
 }
 
 // namedType is namedStatus for types.

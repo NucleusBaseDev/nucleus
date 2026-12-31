@@ -84,6 +84,12 @@ func (p issuesSQL) RenameCatalog(ctx context.Context, kind, id, name string) err
 	return err
 }
 
+var _ issues.StatusWaitsPort = issuesSQL{}
+
+func (p issuesSQL) SetStatusWaits(ctx context.Context, statusID string, waits bool) error {
+	return p.exec(ctx, `UPDATE status SET waits_for_person = ? WHERE org_id = ? AND status_id = ?`, waits, p.orgID, statusID)
+}
+
 func (p issuesSQL) SetCatalogOrder(ctx context.Context, kind string, ids []string) error {
 	table, col := catalogTable(kind)
 	for i, id := range ids {
@@ -119,13 +125,13 @@ func (p issuesSQL) DeleteCatalog(ctx context.Context, kind, id string) error {
 
 func scanStatus(row scanner) (issues.Status, error) {
 	var s issues.Status
-	err := row.Scan(&s.ID, &s.ProjectID, &s.Name, &s.Category, &s.Rank)
+	err := row.Scan(&s.ID, &s.ProjectID, &s.Name, &s.Category, &s.Rank, &s.WaitsForPerson)
 	return s, err
 }
 
 func readStatuses(ctx context.Context, q Querier, orgID, projectID string) ([]issues.Status, error) {
 	return queryList(ctx, q, scanStatus,
-		`SELECT status_id, project_id, name, category, rank FROM status
+		`SELECT status_id, project_id, name, category, rank, waits_for_person FROM status
 		  WHERE org_id = ? AND project_id = ? ORDER BY rank, status_id`, orgID, projectID)
 }
 

@@ -114,7 +114,7 @@ func TestRawHTMLNeverStored(t *testing.T) {
 // to hold, rather than failing on it.
 func limitRefusal(err error) bool {
 	var ve *ValidationError
-	return errors.As(err, &ve) && (strings.Contains(ve.Message, "HTML block") || ve.Message == tooDeep().Message)
+	return errors.As(err, &ve) && (strings.Contains(ve.Message, "HTML block") || strings.Contains(ve.Message, "choose-") || ve.Message == tooDeep().Message)
 }
 
 func FuzzFixedPoint(f *testing.F) {
@@ -127,7 +127,7 @@ func FuzzFixedPoint(f *testing.F) {
 	}
 	f.Add(strings.Repeat(">", MaxNesting) + "*") // nested too deep: a refusal
 	f.Fuzz(func(t *testing.T, md string) {
-		// Input over a limit, or with a broken HTML block, is refused. Canonical
+		// Input over a limit, or with a broken HTML block or choice fence, is refused. Canonical
 		// output never is.
 		if err := CheckMarkdown(md); err != nil {
 			t.Skip(err)

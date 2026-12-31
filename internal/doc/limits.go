@@ -101,7 +101,10 @@ type limitScan struct {
 	// closing line closes only one of its own container.
 	containers map[int]int
 	open       int // the sum of containers
-	block      blockScan
+	// longChoices counts the open choice fences of more than three colons:
+	// only while there is one can a longer line of colons close anything.
+	longChoices int
+	block       blockScan
 }
 
 // blockScan counts what costs the parser time within one block.
@@ -267,11 +270,18 @@ func (s *limitScan) trackHTML(line, rest, marker string, blank bool) {
 // trackContainers opens or closes the toggle or directive the line marks, and
 // reports whether the nesting is still within MaxNesting.
 func (s *limitScan) trackContainers(marker string, p *linePrefix) bool {
+	long := longChoiceRe.MatchString(marker)
 	switch {
-	case detailsOpenRe.MatchString(marker), directiveOpenRe.MatchString(marker):
+	case detailsOpenRe.MatchString(marker), directiveOpenRe.MatchString(marker), long:
+		if long {
+			s.longChoices++
+		}
 		s.containers[p.quotes]++
 		s.open++
 		return s.open+p.markers <= MaxNesting
+	case s.longChoices > 0 && longCloseRe.MatchString(marker):
+		s.longChoices--
+		fallthrough
 	case detailsCloseRe.MatchString(marker), directiveCloseRe.MatchString(marker):
 		if s.containers[p.quotes] > 0 {
 			s.containers[p.quotes]--

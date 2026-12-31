@@ -249,7 +249,8 @@ const MaxCriteria = 100
 // the whole description when it has no such section), or by text. It names
 // no base revision and the last write wins: an explicit AD-12 exception, a
 // targeted toggle applied to the latest tree in the write transaction. Items
-// already in the wanted state change nothing, and then nothing is bumped.
+// already in the wanted state change nothing, and then nothing is bumped. In
+// a choose-one list a ticked item takes the place of the one ticked before.
 type CheckCriteria struct {
 	orgCmd
 	IssueID string        `json:"issueId"`
@@ -299,6 +300,10 @@ func checkCriteria(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Check
 		}
 	}
 	changed, err := doc.SetTaskItems(d, section, c.Items, c.Checked)
+	var ve *doc.ValidationError
+	if errors.As(err, &ve) {
+		return nil, shared.Invalid("choose_one", "%s", ve.Message)
+	}
 	if err != nil {
 		return nil, markdownError(err)
 	}

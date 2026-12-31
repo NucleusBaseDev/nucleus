@@ -34,17 +34,22 @@ type issuesSQL struct {
 	m *Manager
 }
 
-var _ issues.Port = issuesSQL{}
+var (
+	_ issues.Port         = issuesSQL{}
+	_ issues.UsernamePort = issuesSQL{}
+)
 
-// issueCols ends with the issue's label ids, ordered by label name, and its
-// custom attribute values (attribute id, name and value) as a JSON array.
+// issueCols ends with the issue's label ids, ordered by label name, its custom
+// attribute values (attribute id, name and value) as a JSON array, and its
+// claim as a JSON object.
 const issueCols = `i.issue_id, i.project_id, i.number, p.key_prefix, i.title, i.status_id, i.type_id, i.priority,
 	i.revision, i.content_revision, i.created_by, i.created_at, i.updated_at, i.status_changed_at, i.done_at,
 	COALESCE(i.assignee_id, ''), COALESCE(i.due_date, ''), COALESCE(i.parent_id, ''), i.rank,
 	(SELECT group_concat(il.label_id, ',' ORDER BY l.name COLLATE NOCASE, l.label_id)
 	   FROM issue_label il JOIN label l ON l.label_id = il.label_id WHERE il.issue_id = i.issue_id),
 	(SELECT json_group_array(json_object('i', ia.attr_id, 'n', d.name, 'v', json(ia.value)))
-	   FROM issue_attr ia JOIN attribute_def d ON d.attr_id = ia.attr_id WHERE ia.issue_id = i.issue_id)`
+	   FROM issue_attr ia JOIN attribute_def d ON d.attr_id = ia.attr_id WHERE ia.issue_id = i.issue_id),
+	(SELECT ` + claimJSON + ` FROM issue_claim c WHERE c.issue_id = i.issue_id)`
 
 // issueFrom selects live issues of live projects under live workspaces.
 const issueFrom = `FROM issue i JOIN project p ON p.project_id = i.project_id AND p.trash_unit_id IS NULL ` + liveProjectJoin
@@ -52,14 +57,18 @@ const issueFrom = `FROM issue i JOIN project p ON p.project_id = i.project_id AN
 func scanIssue(sc scanner, extra ...any) (issues.Issue, error) {
 	var i issues.Issue
 	var prefix, created, updated string
-	var changed, done, labels, custom sql.NullString
+	var changed, done, labels, custom, claim sql.NullString
 	dest := append([]any{&i.ID, &i.ProjectID, &i.Number, &prefix, &i.Title, &i.StatusID, &i.TypeID, &i.Priority,
 		&i.Revision, &i.ContentRevision, &i.CreatedBy, &created, &updated, &changed, &done,
-		&i.AssigneeID, &i.DueDate, &i.ParentID, &i.Rank, &labels, &custom}, extra...)
+		&i.AssigneeID, &i.DueDate, &i.ParentID, &i.Rank, &labels, &custom, &claim}, extra...)
 	if err := sc.Scan(dest...); err != nil {
 		return i, err
 	}
 	if err := scanCustom(&i, custom.String); err != nil {
+		return i, err
+	}
+	var err error
+	if i.Claim, err = readClaim(claim); err != nil {
 		return i, err
 	}
 	i.Key = issues.IssueKey(prefix, i.Number)
@@ -67,7 +76,6 @@ func scanIssue(sc scanner, extra ...any) (issues.Issue, error) {
 	if labels.String != "" {
 		i.LabelIDs = strings.Split(labels.String, ",")
 	}
-	var err error
 	if i.CreatedAt, err = parseTime(created); err != nil {
 		return i, err
 	}
@@ -162,6 +170,11 @@ func (p issuesSQL) SoloMode(ctx context.Context) (bool, error) {
 	var solo bool
 	err := p.q.QueryRowContext(ctx, `SELECT COALESCE(mode = 'solo', 0) FROM org WHERE org_id = ?`, p.orgID).Scan(&solo)
 	return solo, err
+}
+
+// Usernames reads instance.db beside the org file's transaction.
+func (p issuesSQL) Usernames(ctx context.Context, ids []string) (map[string]string, error) {
+	return NewIssuesStore(p.m).Usernames(ctx, ids)
 }
 
 func (p issuesSQL) UserTimeZone(ctx context.Context, userID string) (string, error) {
@@ -343,30 +356,6 @@ func (p issuesSQL) Bump(ctx context.Context, kind, id string, content bool, at t
 // IssuesStore is issues.Store over the file manager.
 type IssuesStore struct{ m *Manager }
 
-func (s IssuesStore) DoneToday(ctx context.Context, orgID, projectID, userID string, start, end time.Time) (count int, err error) {
-	err = s.read(ctx, orgID, func(q Querier) error {
-		return q.QueryRowContext(ctx, `SELECT count(*) `+issueFrom+` JOIN status s ON s.status_id = i.status_id
-			WHERE i.org_id = ? AND i.project_id = ? AND i.assignee_id = ? AND i.trash_unit_id IS NULL
-			AND s.category = ? AND i.done_at >= ? AND i.done_at < ?`, orgID, projectID, userID, issues.CategoryDone, fmtTime(start), fmtTime(end)).Scan(&count)
-	})
-	return count, err
-}
-
-func scanTodayWorkspace(row scanner) (issues.TodayWorkspace, error) {
-	var w issues.TodayWorkspace
-	err := row.Scan(&w.ID, &w.Name)
-	return w, err
-}
-
-func (s IssuesStore) Workspaces(ctx context.Context, orgID string) ([]issues.TodayWorkspace, error) {
-	out := []issues.TodayWorkspace{}
-	err := s.m.Read(ctx, pipeline.OrgFile(orgID), func(q Querier) (err error) {
-		out, err = queryList(ctx, q, scanTodayWorkspace, `SELECT workspace_id, name FROM workspace WHERE org_id = ? AND trash_unit_id IS NULL ORDER BY created_at, workspace_id`, orgID)
-		return err
-	})
-	return out, err
-}
-
 // NewIssuesStore returns the issues module's read-side store.
 func NewIssuesStore(m *Manager) IssuesStore { return IssuesStore{m} }
 
@@ -471,7 +460,8 @@ func (s IssuesStore) IssueByNumber(ctx context.Context, orgID, projectID string,
 		}
 		d = issues.IssueDetail{Issue: i, Description: json.RawMessage(content)}
 		found = true
-		return nil
+		d.ChoicesDone, err = choicesDone(ctx, q, orgID, issues.KindIssue, i.ID)
+		return err
 	})
 	return d, found, err
 }

@@ -102,7 +102,7 @@ func (a *adapter) listIssuePages(ctx context.Context, c call, in linkedPagesArgs
 		return nil, badArguments("direction must be incoming or outgoing")
 	}
 	// One actor for all three reads: it remembers the grants it looked up.
-	actor := c.token.Actor(c.client)
+	actor := c.token.Actor(c.client, c.agent)
 	v, ok, err := a.issues.IssueByKey(ctx, actor, in.OrgID, in.Key)
 	if err != nil {
 		return nil, err
@@ -177,7 +177,7 @@ func (a *adapter) linkIssue(ctx context.Context, c call, in issuePageArgs) (any,
 	}
 	// The link exists: a failure to read the page's tag must not read as a
 	// failed link.
-	tags, err := a.kb.PageTags(ctx, c.token.Actor(c.client), in.OrgID, []string{in.PageID})
+	tags, err := a.kb.PageTags(ctx, c.token.Actor(c.client, c.agent), in.OrgID, []string{in.PageID})
 	if err != nil {
 		a.log.WarnContext(ctx, "mcp: reading a linked page's tag failed", "error", err.Error())
 	}

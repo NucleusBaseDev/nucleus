@@ -27,7 +27,7 @@ func (a *adapter) readIssueSection(ctx context.Context, c call, in struct {
 	Key     string `json:"key"`
 	Section string `json:"section"`
 }) (any, error) {
-	s, ok, err := a.issues.DescriptionSection(ctx, c.token.Actor(c.client), in.OrgID, in.Key, in.Section)
+	s, ok, err := a.issues.DescriptionSection(ctx, c.token.Actor(c.client, c.agent), in.OrgID, in.Key, in.Section)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +92,8 @@ func (a *adapter) addIssueCheckCriterionTool(s *sdk.Server) {
 		"description, such as acceptance criteria, without resending it. Name each item by its number among the task "+
 		"items of the section, in order, or by its text. The section is \"Acceptance criteria\" by default, or the whole "+
 		"description when there is none. No contentRevision is needed: the latest description is changed and the last "+
-		"write wins. Items already so change nothing; an unknown item is refused with the section's items.", changes,
+		"write wins. In a :::choose-one list a ticked item takes the place of the one ticked before, and two of its items in one "+
+		"call are refused. Items already so change nothing; an unknown item is refused with the section's items.", changes,
 		[]param{orgIDParam, keyParam,
 			required(param{name: "items", schema: map[string]any{"type": "array", "minItems": 1, "maxItems": issues.MaxCriteria,
 				"items": criterion, "description": "the items to set"}}),

@@ -8,10 +8,17 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/history"
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
 // The comment and timeline tools (FR-48).
+
+// changesHelp explains an event's recorded values to agents.
+const changesHelp = "changes gives each changed field's value before and after as {field, from, to}, as it read then: " +
+	"from.text and to.text (key for a parent issue), null for no value; labels have added and removed instead. " +
+	"withheld: true marks a value whose item you can't open or that is gone, cut: true a shortened one. " +
+	"An event without changes recorded none, as older ones didn't."
 
 type timelineEntry struct {
 	Kind      string    `json:"kind"`
@@ -25,6 +32,8 @@ type timelineEntry struct {
 	Action    string    `json:"action,omitempty"`
 	Changed   []string  `json:"changedFields,omitempty"`
 	CanTrash  bool      `json:"canTrash,omitempty"`
+
+	Changes []pipeline.FieldChange `json:"changes,omitempty"`
 }
 
 type timelineResult struct {
@@ -35,7 +44,7 @@ type timelineResult struct {
 
 func newTimelineEntry(x issues.TimelineEntry) (timelineEntry, error) {
 	e := timelineEntry{Kind: x.Kind, ID: x.ID, At: x.At, Author: x.ActorLabel, ActorKind: x.ActorKind, Client: x.Client,
-		Command: x.Command, Action: x.Action, Changed: x.ChangedFields, CanTrash: x.CanTrash}
+		Command: x.Command, Action: x.Action, Changed: x.ChangedFields, Changes: x.Changes, CanTrash: x.CanTrash}
 	if x.Kind == issues.EntryComment {
 		md, err := shared.ToMarkdown(x.Body)
 		if err != nil {
@@ -56,7 +65,7 @@ func (a *adapter) timeline(ctx context.Context, c call, in struct {
 	if err != nil {
 		return nil, err
 	}
-	actor := c.token.Actor(c.client)
+	actor := c.token.Actor(c.client, c.agent)
 	tl, ok, err := a.issues.Timeline(ctx, actor, in.OrgID, v.Issue.ID, in.Cursor, in.Limit, false,
 		issueEvents(a.history.ItemEvents(actor, in.OrgID, history.ItemIssue, v.Issue.ID, issues.TimelineHiddenCommands)))
 	if err != nil {
@@ -139,7 +148,7 @@ func (a *adapter) restoreComment(ctx context.Context, c call, in struct {
 func (a *adapter) addCommentTools(s *sdk.Server) {
 	add(s, "issue_timeline", "Read an issue's timeline", "Read an issue's comments and activity in one stream, oldest "+
 		"first: each entry is a comment (its Markdown and author, \"User (Client)\" for an agent) or an event (the "+
-		"command, action and changed fields). Paginated by nextCursor.", reads,
+		"command, action, changed fields and changes). "+changesHelp+" Paginated by nextCursor.", reads,
 		[]param{orgIDParam, keyParam, cursorParam,
 			number("limit", "entries per page, at most 200; by default 50")}, a.timeline)
 	add(s, "issue_comment_add", "Comment on an issue", "Add a comment, in Markdown, at the end of an issue's timeline. "+
