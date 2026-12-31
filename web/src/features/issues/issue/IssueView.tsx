@@ -58,7 +58,6 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
   const heading = useFocusOnOpen(issue.id)
   const { choose, error } = useAttributeEdits(orgId, issue, project, list.rows)
   useLoadRemainingPages(orgId, project.id, list.query)
-  useLoadRemainingPages(orgId, project.id, steps.query, steps.view)
   const { picker, setPicker, open: openPicker } = useAttributePicker({ issue, project, canEdit, showPanel: side.show })
   useIssueCommands({ go: steps.go, canEdit, openPicker })
   const edit = useEditMode({
@@ -80,7 +79,7 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
   const historyShown = v.open && confirmed
   const history = <HistoryPanel orgId={orgId} kind="issue" itemId={issue.id} v={v} />
   const sideToggle = <PanelToggle side="right" shown={side.shown} onToggle={side.toggle} />
-  const nav = <IssueSteps orgId={orgId} project={project} steps={steps} list={list.query} flash={flash} />
+  const nav = <IssueSteps project={project} steps={steps} flash={flash} />
   const keyline = (
     <p className={styles.keyline} data-keep-width="" data-testid="issue-keyline">
       <ProjectTile projectId={project.id} size={16} />

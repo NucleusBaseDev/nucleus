@@ -60,7 +60,6 @@ export function ProjectList({ collapsed, onCollapse }: { collapsed: boolean; onC
           {projects.map((p) => {
             const current = p.keyPrefix === prefix
             const open = issues.openCount(orgId, p.id)
-            const partial = issues.listIncomplete(orgId, p.id)
             return (
               <li key={p.id}>
                 <Link
@@ -69,7 +68,7 @@ export function ProjectList({ collapsed, onCollapse }: { collapsed: boolean; onC
                   to="/o/$orgId/p/$projectKey"
                   params={{ orgId, projectKey: p.keyPrefix }}
                   aria-current={current ? 'page' : undefined}
-                  aria-label={`${p.name}, ${open}${partial ? ' loaded' : ''} open`}
+                  aria-label={`${p.name}, ${open} open`}
                   onClick={requestHeadingFocus}
                 >
                   <ProjectTile projectId={p.id} size={18} />

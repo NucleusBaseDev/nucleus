@@ -2,7 +2,7 @@
 // row once (`project`, `issueRow`, `issueDetail`), and lists as ids only.
 
 import type { Doc } from '../editor/schema/model'
-import type { AttributeDefJSON, GroupCountJSON, IssueBriefJSON, IssueJSON, IssueTypeJSON, LabelJSON, ProjectJSON, ProjectMemberJSON, StatusJSON } from './client'
+import type { AttributeDefJSON, GroupCountJSON, IssueBriefJSON, IssueJSON, IssueOverviewJSON, IssueTypeJSON, LabelJSON, ProjectJSON, ProjectMemberJSON, StatusJSON } from './client'
 
 /** The issue fields a field command changes. */
 export type IssueField = 'status' | 'type' | 'priority' | 'title' | 'assignee' | 'labels' | 'dueDate' | 'parent' | 'custom' | 'rank'
@@ -20,8 +20,22 @@ export type ProjectRow = ProjectJSON & { statuses?: StatusJSON[]; types?: IssueT
 /** An issue's description as this tab has it, and the last content_revision acknowledged for it. */
 export type IssueDetail = { description: Doc; contentRevision: number }
 
-/** A list holds ordered ids only (AD-16), with the server's counts per group of its whole filtered list (FR-47). */
-export type IdList = { ids: string[]; loaded?: boolean; pagesLoaded?: number; nextCursor?: string; loadingMore?: boolean; loadError?: string; groups?: GroupCountJSON[] }
+/**
+ * A list holds ordered ids only (AD-16), with the server's counts per group of its whole filtered list (FR-47)
+ * and when it counted them (IssueChanges.mark).
+ */
+export type IdList = { ids: string[]; loaded?: boolean; pagesLoaded?: number; nextCursor?: string; loadingMore?: boolean; loadError?: string; groups?: GroupCountJSON[]; countedAt?: number }
+
+/** The server's counts of a view and one issue's place in it, and when it counted them (IssueChanges.mark). */
+export type IssueOverview = IssueOverviewJSON & { countedAt: number }
+
+/** List or board: the list puts sub-issues under their parent, so an issue's place differs. */
+export type IssueLayout = 'list' | 'board'
+/** The issue whose place in a view is asked for. */
+export type IssuePlace = { issueId: string; layout: IssueLayout }
+
+/** Whether the server has more of the list than was loaded. */
+export const isIncomplete = (list: IdList | undefined) => !!list && (list.loaded === false || !!list.nextCursor)
 
 /** What the issue view read says about an issue: its ids, and its parent and live sub-issues as the server knows them. */
 export type IssueRef = { id: string; projectId: string; parent?: IssueBriefJSON | null; subIssues?: IssueBriefJSON[] }
@@ -33,6 +47,7 @@ export const issuesKeys = {
   issueRow: (orgId: string, id: string) => ['issues', orgId, 'issueRow', id] as const,
   issueDetail: (orgId: string, id: string) => ['issues', orgId, 'issueDetail', id] as const,
   issueList: (orgId: string, projectId: string, view = 'all') => ['issues', orgId, 'issueList', projectId, view] as const,
+  issueOverview: (orgId: string, projectId: string, view: string, place?: IssuePlace) => ['issues', orgId, 'issueOverview', projectId, view, place?.issueId ?? '', place?.layout ?? ''] as const,
   issueKey: (orgId: string, key: string) => ['issues', orgId, 'issueKey', key.toUpperCase()] as const,
 }
 

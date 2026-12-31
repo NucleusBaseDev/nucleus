@@ -83,6 +83,9 @@ describe('the server rules on cached rows', () => {
     expect(labels.map((g) => [g.name, g.issues.map((i) => i.number)])).toEqual([['Bug', [1]], ['Docs', []], ['UI', [1]], ['No label', [2, 3]]])
     expect(viewOrder(labels)).toEqual(['i1', 'i2', 'i3'])
     expect(groupRows(project, rows, 'assignee').map((g) => g.name)).toEqual(['ana', 'bo', 'zed', 'Unassigned'])
+    // People who left, in the server's order (TestOverviewMatchesTheList has the same names).
+    const left = [row(1, { assigneeId: 'x', assigneeName: 'a_x' }), row(2, { assigneeId: 'y', assigneeName: 'A1' })]
+    expect(groupRows(project, left, 'assignee').map((g) => g.name)).toEqual(['ana', 'bo', 'A1', 'a_x', 'Unassigned'])
     expect(groupRows(project, rows, 'priority').map((g) => g.value)).toEqual(['urgent', 'high', 'medium', 'low', 'none'])
     expect(groupRows(project, rows, 'status').map((g) => g.name)).toEqual(['Backlog', 'Todo', 'Done'])
   })

@@ -32,7 +32,7 @@ export function BoardView({ project, groups, folded, onToggle, field, manual, ca
   /** Sorted by the order people give the cards by hand: a drop writes the place. */
   manual: boolean
   canEdit: boolean
-  /** The column's count over the whole filtered list ("" while only loaded rows are known). */
+  /** The column's count over the whole filtered list. */
   countOf: (g: ListGroup) => string
   errors: Record<string, string>
   onMoved: (issueId: string) => void

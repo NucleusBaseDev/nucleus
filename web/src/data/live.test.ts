@@ -27,6 +27,18 @@ describe('live invalidations', () => {
     expect(invalidated()).toEqual([true, true, false, true])
   })
 
+  it('reads a project’s counts and places again when an agent changes its issues', async () => {
+    const qc = new QueryClient()
+    const keys = [issuesKeys.issueOverview(org, 'project', 'all'), issuesKeys.issueOverview(org, 'other', 'all'), issuesKeys.projects(org, 'ws'), issuesKeys.projects(org, 'ws2')]
+    for (const key of keys) qc.setQueryData(key, {})
+    const invalidated = () => keys.map((key) => qc.getQueryState(key)?.isInvalidated)
+    const change = { kind: 'issue', id: item, workspaceId: 'ws', newContainer: { kind: 'project', id: 'project' } }
+    await refreshLive(qc, org, [{ ...change, fields: ['priority'] }])
+    expect(invalidated()).toEqual([true, false, false, false])
+    await refreshLive(qc, org, [{ ...change, fields: ['status'] }])
+    expect(invalidated()).toEqual([true, false, true, false])
+  })
+
   // Each workspace change used to read a gone version again, and the read
   // (retried after a second) cleared the notice that it is gone.
   it('asks once for a version that is gone, and not again when others change things', async () => {

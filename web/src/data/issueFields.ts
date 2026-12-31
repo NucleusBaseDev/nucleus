@@ -103,6 +103,7 @@ function fieldHandler<P extends Target>(deps: Deps, f: Field<P>): CommandHandler
       const p = e.payload as P
       const row = cache.issue(p.orgId, p.issueId)
       if (!row) return undefined
+      cache.changes.open(p.issueId, row.projectId, row)
       const prev = f.read(row)
       cache.patchIssue(p.orgId, p.issueId, f.write(p, row))
       return prev
@@ -112,6 +113,7 @@ function fieldHandler<P extends Target>(deps: Deps, f: Field<P>): CommandHandler
       const cur = cache.issue(e.orgId, i.id)
       // Every rank of the project is new: this one compares with the others once the lists are read again.
       cache.setIssue(e.orgId, { ...cur, ...i, ...(respread && cur ? { rank: cur.rank } : {}), pending: false, failed: undefined })
+      cache.settled(e.orgId, i.projectId, i.id)
       if (respread) void qc.invalidateQueries({ queryKey: ['issues', e.orgId, 'issueList', i.projectId] })
       cache.reapplyFor(i.id)
       signals.emit({ kind: 'saved', orgId: e.orgId, id: i.id, field: f.field })
@@ -125,6 +127,8 @@ function fieldHandler<P extends Target>(deps: Deps, f: Field<P>): CommandHandler
         for (const x of queue.entries()) if (x.name === e.name && x.target === e.target) queue.update(x, { prev: e.prev })
       }
       dropFollowing(deps, e)
+      // After the moves that followed it are gone: a change still waiting keeps this one open.
+      takenBack(deps, p.orgId, p.issueId)
       // The rank put back may be older than the lists: someone may have moved issues since.
       if (f.field === 'rank') staleOrder(deps, p.orgId, p.issueId)
       cache.reapplyFor(p.issueId)
@@ -139,6 +143,7 @@ function fieldHandler<P extends Target>(deps: Deps, f: Field<P>): CommandHandler
     discarded: (e) => {
       const p = e.payload as P
       if (e.prev && typeof e.prev === 'object') cache.patchIssue(p.orgId, p.issueId, e.prev as Partial<IssueRow>)
+      takenBack(deps, p.orgId, p.issueId)
       cache.reapplyFor(p.issueId)
     },
   }
@@ -152,6 +157,11 @@ function dropFollowing(deps: Deps, e: OutboxEntry) {
     for (const x of queue.entries()) if (x.name === move.name && x.target === move.target) queue.update(x, { prev: move.prev })
     staleOrder(deps, move.orgId, move.target)
   }
+}
+
+function takenBack({ cache }: Deps, orgId: string, issueId: string) {
+  const projectId = cache.issue(orgId, issueId)?.projectId
+  if (projectId) cache.takenBack(orgId, projectId, issueId)
 }
 
 /** Has the lists of the issue's project read again. */

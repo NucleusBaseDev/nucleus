@@ -33,7 +33,7 @@ import {
 } from './issueFields'
 import { IssueLists } from './issueLists'
 import { IssueRead } from './issueRead'
-import { issuesKeys, type IssueRow, type IssuesEvent, type ProjectRow } from './issueRows'
+import { issuesKeys, type IssuePlace, type IssueRow, type IssuesEvent, type ProjectRow } from './issueRows'
 import type { ListView } from './issueView'
 import type { Outbox } from './outbox'
 import type { CommandQueue } from './queue'
@@ -42,7 +42,7 @@ import type { TodayItem } from './today'
 
 export { HTML_BLOCK_TOO_LARGE, issuesErrorCopy } from './issueErrors'
 export { prefixProblem, suggestPrefix, titleProblem } from './issueInput'
-export { EMPTY_DOC, issuesKeys, type IdList, type IssueDetail, type IssueField, type IssueRef, type IssueRow, type IssuesEvent, type ProjectRow } from './issueRows'
+export { EMPTY_DOC, isIncomplete, issuesKeys, type IdList, type IssueDetail, type IssueField, type IssueLayout, type IssueOverview, type IssuePlace, type IssueRef, type IssueRow, type IssuesEvent, type ProjectRow } from './issueRows'
 export { orderStatuses, orderTypes } from './issueView'
 
 export class IssuesData {
@@ -128,16 +128,15 @@ export class IssuesData {
     return this.cache.project(orgId, id)
   }
   /**
-   * Open issues of a project: derived from the cached rows (not failed, not
-   * in a done-category status) once its list is loaded, so creates and
-   * status changes count at once and never twice; else the server's count.
+   * Open issues of a project (not in a done-category status): the server's
+   * count, moved at once by what this tab creates, changes and trashes.
    */
   openCount(orgId: string, projectId: string) {
     return this.cache.openCount(orgId, projectId)
   }
-  /** A partial list's counts refer only to the rows currently loaded. */
-  listIncomplete(orgId: string, projectId: string) {
-    return this.cache.listIncomplete(orgId, projectId)
+  /** This tab's changes that a count read at `mark` may not include. */
+  changesSince(projectId: string, mark: number) {
+    return this.cache.changes.since(projectId, mark)
   }
   /** The ids of a project's issue list, newest first. */
   listIds(orgId: string, projectId: string) {
@@ -145,7 +144,8 @@ export class IssuesData {
   }
   /** A project's catalog changed (statuses, types, labels): the command's result replaces the cached row. */
   applyProject(orgId: string, row: ProjectRow) {
-    this.cache.setProject(orgId, row)
+    this.cache.setProject(orgId, row, this.cache.changes.mark())
+    this.cache.stalePlaces(orgId, row.id)
   }
   /** Seed the shared rows from Today, then restore pending local changes. */
   applyToday(orgId: string, items: TodayItem[]) {
@@ -158,7 +158,9 @@ export class IssuesData {
   /** A comment moved the issue's revision on (it is not a field change: nothing else of the row changed). */
   noteRevision(orgId: string, issueId: string, revision: number) {
     const row = this.issue(orgId, issueId)
-    if (row && revision > row.revision) this.cache.patchIssue(orgId, issueId, { revision })
+    if (!row || revision <= row.revision) return
+    this.cache.patchIssue(orgId, issueId, { revision })
+    this.cache.stalePlaces(orgId, row.projectId)
   }
 
   // ---- queries ----------------------------------------------------------------
@@ -175,6 +177,10 @@ export class IssuesData {
    */
   issueListQuery(orgId: string, projectId: string, view?: ListView) {
     return this.lists.issueListQuery(orgId, projectId, view)
+  }
+  /** The server's counts of a view and, with `place`, where one issue stands in it. */
+  overviewQuery(orgId: string, projectId: string, view: ListView, place?: IssuePlace) {
+    return this.lists.overviewQuery(orgId, projectId, view, place)
   }
   /** Load the view's next page without discarding rows or optimistic changes on failure. */
   loadMore(orgId: string, projectId: string, view?: ListView): Promise<void> {
@@ -369,6 +375,11 @@ export class IssuesData {
     const projectId = this.issue(orgId, issueId)?.projectId
     const res = await command<ItemTrashed>('history.TrashItem', { orgId, itemKind: 'issue', itemId: issueId, ...(subIssues ? { subIssues } : {}) })
     const gone = new Set(res.result.items.map((i) => i.id))
+    for (const id of gone) {
+      const row = this.issue(orgId, id)
+      if (row) this.cache.changes.open(id, row.projectId, row)
+      if (row || projectId) this.cache.settled(orgId, row?.projectId ?? projectId!, id, true)
+    }
     for (const d of res.result.detached ?? []) this.cache.patchIssue(orgId, d.id, { parentId: '' })
     if (projectId) this.cache.patchList(orgId, projectId, (ids) => ids.filter((id) => !gone.has(id)))
     for (const id of gone) {

@@ -209,6 +209,7 @@ type Port interface {
 // filtering: Reader does. An org file that does not exist reads as not
 // found. Trashed rows, and rows under a trashed workspace, are not found.
 type Store interface {
+	OrderStore
 	// Workspaces lists live workspaces of the organization.
 	Workspaces(ctx context.Context, orgID string) ([]TodayWorkspace, error)
 	// DoneToday counts the actor's live issues completed within the local day.

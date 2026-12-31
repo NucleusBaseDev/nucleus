@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { IssueScreen } from './IssueScreen'
 
@@ -7,7 +7,8 @@ const fixture = vi.hoisted(() => {
   const current = { id: 'i1', projectId: 'p1', key: 'PRJ-1', title: 'First', statusId: 's1' }
   const next = { id: 'i2', projectId: 'p1', key: 'PRJ-2', title: 'Second', statusId: 's1' }
   const project = { id: 'p1', keyPrefix: 'PRJ', name: 'Project', statuses: [], types: [] }
-  const query = { data: { loaded: true, nextCursor: 'page-2' as string | undefined, loadingMore: false, loadError: 'Failed' }, isError: false, isFetching: false, refetch: vi.fn() }
+  const query = { data: { loaded: true, nextCursor: 'page-2' as string | undefined, loadingMore: false, loadError: '' }, isError: false, isFetching: false, refetch: vi.fn() }
+  const place = { data: undefined as undefined | { position: number; total: number; previous: { key: string } | null; next: { key: string } | null }, isError: false, refetch: vi.fn() }
   const model = { order: ['i1'] }
   const issues = {
     issueByKeyQuery: vi.fn(() => ({})),
@@ -18,7 +19,7 @@ const fixture = vi.hoisted(() => {
     registerEditorSnapshot: vi.fn(() => () => {}), savingOf: vi.fn(() => false),
     saveErrorOf: vi.fn(), failedFor: vi.fn(),
   }
-  return { current, next, project, query, model, issues, navigate: vi.fn() }
+  return { current, next, project, query, place, model, issues, navigate: vi.fn() }
 })
 
 vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: { id: 'i1', projectId: 'p1' }, isPending: false, isFetching: false, isError: false, refetch: vi.fn() }) }))
@@ -28,6 +29,7 @@ vi.mock('../../data/issuesHooks', () => ({
   useIssues: () => fixture.issues,
   useIssuesVersion: () => 0,
   useIssueList: () => ({ query: fixture.query, model: fixture.model }),
+  useIssuePlace: () => fixture.place,
   useIssueRow: () => fixture.current,
   useProjectRow: () => fixture.project,
   useIssueDetail: () => ({ description: { schemaVersion: 1, content: [] } }),
@@ -55,20 +57,61 @@ vi.mock('./status', () => ({ changeStatus: vi.fn(), useCelebrating: () => false 
 
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
-it('retries a failed later issue page and enables navigation when it loads', async () => {
-  const view = render(<IssueScreen issueKey="PRJ-1" />)
-  expect(screen.getByRole('button', { name: 'Next issue' }).getAttribute('aria-disabled')).toBe('true')
-  fireEvent.click(screen.getByRole('button', { name: 'Retry loading issue navigation' }))
-  expect(fixture.issues.loadMore).toHaveBeenCalledExactlyOnceWith('org', 'p1')
-  expect(fixture.query.refetch).not.toHaveBeenCalled()
+const button = (name: string) => screen.getByRole('button', { name })
+const opened = (issueKey: string) => ({ to: '/o/$orgId/issue/$issueKey', params: { orgId: 'org', issueKey } })
 
-  // The next page succeeds and the list hook reports its new complete order.
-  fixture.query.data = { ...fixture.query.data, nextCursor: undefined, loadError: '' }
-  fixture.model.order = ['i1', 'i2']
+it('steps by the server’s place while the list is not all loaded', () => {
+  fixture.place = { ...fixture.place, data: undefined, isError: false }
+  const view = render(<IssueScreen issueKey="PRJ-1" />)
+  expect(screen.getByRole('status').textContent).toContain('Loading issue navigation')
+  expect(button('Next issue').getAttribute('aria-disabled')).toBe('true')
+
+  fixture.place = { ...fixture.place, data: { position: 600, total: 1200, previous: { key: 'PRJ-601' }, next: { key: 'PRJ-599' } } }
   view.rerender(<IssueScreen issueKey="PRJ-1" />)
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Next issue' }).hasAttribute('aria-disabled')).toBe(false))
-  fireEvent.click(screen.getByRole('button', { name: 'Next issue' }))
-  expect(fixture.navigate).toHaveBeenCalledWith({ to: '/o/$orgId/issue/$issueKey', params: { orgId: 'org', issueKey: 'PRJ-2' } })
+  expect(screen.queryByText('Loading issue navigation…')).toBeNull()
+  expect(screen.getByTestId('issue-position').textContent).toBe('600 / 1200 in Project')
+  fireEvent.click(button('Next issue'))
+  expect(fixture.navigate).toHaveBeenLastCalledWith(opened('PRJ-599'))
+  fireEvent.click(button('Previous issue'))
+  expect(fixture.navigate).toHaveBeenLastCalledWith(opened('PRJ-601'))
+})
+
+it('says when the view leaves the issue out, and continues from the view’s first issue', () => {
+  fixture.place = { ...fixture.place, data: { position: 0, total: 1200, previous: null, next: { key: 'PRJ-1200' } } }
+  render(<IssueScreen issueKey="PRJ-1" />)
+  expect(screen.getByTestId('issue-position').textContent).toBe('Not in this view')
+  for (const name of ['Next issue', 'Previous issue']) {
+    fixture.navigate.mockClear()
+    fireEvent.click(button(name))
+    expect(fixture.navigate).toHaveBeenCalledExactlyOnceWith(opened('PRJ-1200'))
+  }
+})
+
+it('offers a retry when the place could not be read', () => {
+  fixture.place = { ...fixture.place, data: undefined, isError: true }
+  render(<IssueScreen issueKey="PRJ-1" />)
+  fireEvent.click(button('Retry loading issue navigation'))
+  expect(fixture.place.refetch).toHaveBeenCalledOnce()
+})
+
+it('asks again for a page of the project’s issues that failed to load', () => {
+  vi.useFakeTimers()
+  try {
+    fixture.query.data = { ...fixture.query.data, loadError: 'Failed' }
+    render(<IssueScreen issueKey="PRJ-1" />)
+    expect(fixture.issues.loadMore).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(5000)
+    expect(fixture.issues.loadMore).toHaveBeenCalledExactlyOnceWith('org', 'p1')
+    // The first page, too.
+    cleanup()
+    Object.assign(fixture.query, { data: undefined, isError: true })
+    render(<IssueScreen issueKey="PRJ-1" />)
+    vi.advanceTimersByTime(5000)
+    expect(fixture.query.refetch).toHaveBeenCalledOnce()
+  } finally {
+    Object.assign(fixture.query, { data: { loaded: true, nextCursor: undefined, loadingMore: false, loadError: '' }, isError: false })
+    vi.useRealTimers()
+  }
 })
 
 it('steps in the order of the list, or of the board when the project shows that', () => {

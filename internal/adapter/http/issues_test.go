@@ -103,6 +103,23 @@ func TestIssueListRoute(t *testing.T) {
 	}
 }
 
+// The overview takes the list's query, and places one issue in it.
+func TestIssueOverviewRoute(t *testing.T) {
+	c := newBuildProject(t)
+	path := "/api/v1/o/" + c.orgID + "/projects/" + c.projectID + "/issues/overview"
+	list := issues.IssueList{}
+	_ = json.Unmarshal(c.do("GET", "/api/v1/o/"+c.orgID+"/projects/"+c.projectID+"/issues", nil, nil).Body.Bytes(), &list)
+	rec := c.do("GET", path+"?sort=number&dir=asc&group=none&layout=board&issue="+list.Issues[1].ID, nil, nil)
+	var o issues.ListOverview
+	_ = json.Unmarshal(rec.Body.Bytes(), &o)
+	if rec.Code != 200 || o.Open != 3 || o.Total != 3 || o.Position != 2 || o.Previous.Key != "BLD-1" || o.Next.Key != "BLD-3" {
+		t.Fatalf("overview = %d %s", rec.Code, rec.Body)
+	}
+	if rec := c.do("GET", path+"?layout=grid", nil, nil); rec.Code != 400 {
+		t.Fatalf("unknown layout = %d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestIssueListsRefuseBadQueries(t *testing.T) {
 	c := newBuildProject(t)
 	orgID, wsID, projectID := c.orgID, c.wsID, c.projectID

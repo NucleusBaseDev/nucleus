@@ -18,7 +18,7 @@ export function BoardColumn({ group, field, count, folded, onToggle, phone, over
   children: ReactNode
 }) {
   const id = group.value || 'none'
-  const summary = count.endsWith(' loaded') ? count : `${count} ${count === '1' ? 'issue' : 'issues'}`
+  const summary = `${count} ${count === '1' ? 'issue' : 'issues'}`
   return (
     <section
       id={`column-${id}`}
@@ -50,7 +50,7 @@ export function BoardColumn({ group, field, count, folded, onToggle, phone, over
             {folded ? (
               <>
                 <GroupMark group={group} field={field} />
-                <code className={styles.columnCount} data-testid="column-count">{count.replace(/ loaded$/, '')}</code>
+                <code className={styles.columnCount} data-testid="column-count">{count}</code>
                 <span className={styles.columnName} data-testid="column-name">{group.name}</span>
               </>
             ) : <FoldColumnIcon />}

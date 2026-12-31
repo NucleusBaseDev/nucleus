@@ -43,7 +43,7 @@ test.describe('basic issues', () => {
     })
     await openProject(page, org, p)
     await expect(page.getByTestId('issue-row')).toHaveCount(200)
-    await expect(page.getByTestId('project').getByText('200 loaded open')).toBeVisible()
+    await expect(page.getByTestId('project').getByText('201 open')).toBeVisible()
     await page.getByRole('button', { name: 'Load more issues' }).click()
     await expect(page.getByText('More issues could not be loaded.')).toBeVisible()
     await expect(page.getByTestId('issue-row')).toHaveCount(200)

@@ -43,6 +43,7 @@ vi.mock('../../data/access', () => ({ useCan: () => fixture.canAdmin, useCanDeci
 vi.mock('../../data/issuesHooks', () => ({
   useIssues: () => fixture.issues,
   useIssuesVersion: () => 0,
+  useIssuePlace: () => ({ data: undefined, isError: false, refetch: vi.fn() }),
   useIssueList: () => ({ query: fixture.query, model: { order: ['i1'] } }),
   useIssueRow: () => fixture.current,
   useProjectRow: () => fixture.project,
