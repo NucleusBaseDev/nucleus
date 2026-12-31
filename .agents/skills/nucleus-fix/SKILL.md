@@ -59,7 +59,13 @@ ownership with the owner before editing.
 
 ## 1. Select
 
-- The owner named keys or a filter: work only those.
+- **Sent back first**: before anything else, `issue_list` the Todo issues of
+  BEN and FEN, and `issue_read_section` the `Outcome` of each. One that has
+  an Outcome was shipped and sent back by the owner: follow `issue_timeline`
+  to its last page (`nextCursor`), read their latest comment, and fix it
+  before new work. An error that the section is missing means it wasn't sent
+  back.
+- The owner named keys or a filter: work only those, after the ones sent back.
 - Otherwise `issue_list` the Todo issues and propose a batch: highest
   priority first, then oldest; group issues in the same area. Wait for the
   owner to confirm.
@@ -317,6 +323,19 @@ Always:
 
 ## 8. Close
 
+An issue closes in one of two statuses, once its change is on `main`:
+
+| Status | When |
+| --- | --- |
+| **To check** (BEN, FEN) | The owner can see or feel the change in the app: a feature, a screen, a text, a visible bug fix. Also when you aren't sure |
+| **Done** | Nothing visible changed: backend work, a bug with no visible effect, a task, documents. Always for AIO, which has no To check |
+
+Only the owner moves an issue from To check to Done. To send it back, they
+move it to Todo with a comment that says what is wrong (step 1 picks it up
+first). Move an issue out of To check only when the owner tells you what is
+wrong with it: to Todo, with their words as a comment, or to **In progress**
+when you fix it right away.
+
 For each issue:
 
 1. Tick the met acceptance criteria with `issue_check_criterion` (no
@@ -333,6 +352,12 @@ For each issue:
      a flaky test seen or quarantined (with its issue), a gate skipped with the owner's
      approval, an acceptance criterion changed or not met, a follow-up issue
      filed, anything unusual.
+   - **How to check**, for an issue going to To check: `**How to check:**` and
+     one to three short steps in the owner's words: where to look, what to do
+     and what to expect. Name the device or theme when it matters. Say
+     `Visible after the next deploy.` while it isn't on production.
+   - **Sent back and fixed**: replace the old Outcome, so it describes only
+     what the owner should check now.
    - **Usage**: one line, written once per batch on the first issue only;
      the others don't repeat it. The session's model and level and its token
      use (Claude `/cost`, Codex `/status`; if not shown, ask the owner),
@@ -341,7 +366,8 @@ For each issue:
    - Only if `issue_update_section` can't add a missing section: say so in
      Agent notes, file a BEN issue, and fall back to
      `issue_update_description` for that issue.
-3. `issue_set_status` → **Done** (in parallel mode, after the merge).
+3. `issue_set_status` → **To check** or **Done**, by the table above (in
+   parallel mode, after the merge).
 4. Lasting decisions: `nucleus-kb` (ADR). Process changes: update the KB
    pages.
 5. A batch that changed a `nucleus-*` skill or a role in `.agents/agents/`
@@ -353,7 +379,8 @@ For each issue:
 Inside `nucleus-run`, skip this report: `nucleus-run` reports once for the
 whole run, with these facts.
 
-A short summary: each issue and its status, the commit or PR, the Usage
+A short summary: each issue and its status, what the owner should check (the
+issues in To check), the commit or PR, the Usage
 line, the exact test
 results, anything filed (including process issues), and anything the owner needs to do. Don't deploy:
 that's `nucleus-deploy`, on request only.

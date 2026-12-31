@@ -8,7 +8,7 @@ description: File a new Nucleus issue, or rewrite an existing rough one, to the 
 Runs the same way on Claude Code and Codex (Cursor later). Use the Nucleus
 MCP tools by their bare names (`org_list`, `issue_list`, `issue_get`,
 `issue_create`, `issue_update_description`, `issue_update_section`,
-`issue_check_criterion`, `issue_set_title`,
+`issue_check_criterion`, `issue_comment_add`, `issue_set_title`,
 `issue_set_type`, `issue_set_priority`, `issue_set_status`); the namespace
 differs per client. If they aren't available, say what's missing and stop.
 Never ask for a token in chat.
@@ -23,6 +23,9 @@ Standard: KB page "AI Orchestration / 02 Issue standard".
 2. `issue_list` on the project for its types and statuses, and to look for
    duplicates (`issue_get` the likely ones). A likely duplicate: ask before
    filing.
+   When the owner says something is wrong with a change that is still in
+   **To check**, don't file a new issue: move that one to Todo and add their
+   words with `issue_comment_add`. Your own finding about it is a new issue.
 3. Read what the issue is about: the relevant code, docs and KB pages.
    Separate facts from proposals. Never invent repro steps, evidence or
    results; write *Unknown* and ask.
@@ -44,7 +47,8 @@ Standard: KB page "AI Orchestration / 02 Issue standard".
   4. `## Out of scope`: link follow-ups by key, as `[KEY]`.
   5. `## Agent notes`: assumptions, `Depends on [KEY]`, BMAD
      skills used.
-  6. `## Outcome`: only when the issue reaches Done.
+  6. `## Outcome`: only when the issue reaches To check or Done. In To check
+     it holds **How to check** (`nucleus-fix`, step 8).
 - **Flaky tests**: a bug for a flaky test gets the `flaky` label
   (`issue_change_labels`; BEN or FEN). When the test fails again, add a line
   to the existing issue's Agent notes instead of filing another:
@@ -68,7 +72,8 @@ Standard: KB page "AI Orchestration / 02 Issue standard".
   `issue_set_priority` and `issue_update_description` (send the
   `contentRevision` you read). Use the last only for this full rewrite: a
   partial change (a section, a ticked criterion) is `issue_update_section`
-  or `issue_check_criterion`. Don't change its status unless asked.
+  or `issue_check_criterion`. Don't change its status unless asked, and never
+  move one from To check to Done: only the owner does.
 
 ## 4. Report
 

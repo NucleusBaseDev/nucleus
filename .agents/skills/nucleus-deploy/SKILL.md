@@ -40,7 +40,7 @@ anything on the VM.
 | Result | Do |
 | --- | --- |
 | `==> release notes (Markdown)` | Go on |
-| `nothing to deploy: no app changes` | Report the skip and stop |
+| `nothing to deploy: no app changes` | Do only step 3 of "Record", report the skip and stop |
 | `deploy failed and was rolled back` | Production runs the previous binary. File an Urgent bug with the output, tell the owner, and stop: no release notes |
 | Exit 3, CI not finished for the target | Run the `scripts/dev.sh ci --wait --commit <sha>` it names (it works from a dirty or older checkout), then rerun the deploy once CI is green |
 | Exit 3 (other CI results, ref, already running, downgrade, SSH) | Nothing was done. Report the reason; rerun with a flag only with the owner's consent |
@@ -56,11 +56,21 @@ anything on the VM.
    if the write returns a warning. The `[KEY]` mentions link the issues.
 2. For each issue in Features, Fixes or Tasks, append
    `Deployed <version> on YYYY-MM-DD` to Outcome with `issue_read_section`
-   and `issue_update_section`. Set BEN and FEN issues to **Deployed**
-   with `issue_set_status` after the healthy deploy. AIO process issues
-   stay **Done** and retain their ship dates.
+   and `issue_update_section`. Then, after the healthy deploy, by the
+   issue's status:
+   - **Done** (BEN, FEN): `issue_set_status` → **Deployed**.
+   - **To check**: leave the status: the owner hasn't accepted it yet. Also
+     delete the sentence `Visible after the next deploy.` from Outcome.
+   - Any other status (sent back, or being worked on again): leave it.
+   - AIO process issues stay **Done** and retain their ship dates.
+3. Issues the owner accepted after an earlier deploy: `issue_list` BEN and
+   FEN with status Done (follow `nextCursor`) and read the Outcome of each one
+   that isn't in this release with `issue_read_section`. If it already has a
+   `Deployed <version>` line, set it to **Deployed** and don't add another
+   line. Do this step also when there was nothing to deploy.
 
 ## 4. Report
 
-The version, the backup set, the health check, the release-notes page and
-the issues updated.
+The version, the backup set, the health check, the release-notes page, the
+issues updated, and the issues in **To check** that the owner can now look at
+on production.
