@@ -16,7 +16,6 @@ const fixtures = vi.hoisted(() => {
     onEvent: vi.fn(() => () => {}),
     loadMore: vi.fn(async () => {}),
     openCount: vi.fn(() => 2),
-    listIncomplete: vi.fn(() => true),
     issue: vi.fn((_org: string, id: string): ReturnType<typeof issue> | undefined => result.model.groups.flatMap((g) => g.issues).find((i) => i.id === id)),
     parentKey: vi.fn((_org: string, i: { parentId: string }) => `PRJ-${i.parentId}`),
   }
@@ -25,14 +24,15 @@ const fixtures = vi.hoisted(() => {
     model: { groups: [{ value: 's1', name: 'Todo', status: statuses[0], issues: [issue('1', 's1')] }, { value: 's2', name: 'Review', status: statuses[1], issues: [issue('2', 's2')] }] },
     project,
     view,
-    counts: undefined,
   }
+  const counts = { current: undefined as Map<string, number> | undefined }
   return {
     statuses,
     project,
     issue,
     issues,
     result,
+    counts,
   }
 })
 
@@ -44,6 +44,7 @@ vi.mock('../../data/issuesHooks', () => ({
   useIssues: () => fixtures.issues,
   useIssuesVersion: () => 0,
   useIssueList: () => fixtures.result,
+  useGroupCounts: () => fixtures.counts.current,
 }))
 const role = vi.hoisted(() => ({ canEdit: true, userId: 'reader', singleKeys: true }))
 vi.mock('../../data/preferences', () => ({ useSingleKeysOn: () => role.singleKeys }))
@@ -117,12 +118,22 @@ describe('incremental issue navigation', () => {
     fireEvent.keyDown(first, { key: 'j' })
     expect(fixtures.issues.loadMore).toHaveBeenCalledExactlyOnceWith('org', 'p1', fixtures.result.view)
     expect(document.activeElement).toBe(first)
-    expect(screen.getByTestId('project-eyebrow').textContent).toContain('2 loaded open')
+    expect(screen.getByTestId('project-eyebrow').textContent).toContain('2 open')
 
     fixtures.result.model.groups[0].issues.push(fixtures.issue('3', 's1'))
     fixtures.result.model = { ...fixtures.result.model }
     view.rerender(<div id="content"><ProjectScreen projectKey="PRJ" /></div>)
     expect(document.activeElement).toBe(screen.getByRole('link', { name: /Issue 3/ }))
+  })
+
+  it('shows the server’s count of each group while pages are missing, and none as final before it is known', () => {
+    const counts = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    const view = render(<ProjectScreen projectKey="PRJ" />)
+    expect(counts()).toEqual([expect.stringContaining('1+'), expect.stringContaining('1+')])
+    fixtures.counts.current = new Map([['s1', 1150]])
+    view.rerender(<ProjectScreen projectKey="PRJ" />)
+    expect(counts()).toEqual([expect.stringContaining('1150'), expect.stringContaining('0')])
+    fixtures.counts.current = undefined
   })
 
   it('resumes the requested movement after a failed page is retried', () => {

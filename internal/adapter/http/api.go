@@ -112,6 +112,7 @@ func (a *api) routes(mux *nethttp.ServeMux) {
 		get(mux, "/api/v1/o/{orgId}/today", a.withSession(a.getToday))
 		get(mux, "/api/v1/o/{orgId}/w/{wsId}/projects", a.withSession(a.getProjects))
 		get(mux, "/api/v1/o/{orgId}/projects/{projectId}/issues", a.withSession(a.getIssues))
+		get(mux, "/api/v1/o/{orgId}/projects/{projectId}/issues/overview", a.withSession(a.getIssueOverview))
 		get(mux, "/api/v1/o/{orgId}/issue/{key}", a.withSession(a.getIssue))
 		get(mux, "/api/v1/o/{orgId}/issues/{issueId}/timeline", a.withSession(a.getTimeline))
 		get(mux, "/api/v1/o/{orgId}/attributes", a.withSession(a.getAttributes))

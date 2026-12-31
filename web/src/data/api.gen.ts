@@ -1056,6 +1056,28 @@ export type IssueBriefJSON = {
 }
 
 /**
+ * ListOverview is what a screen says about a view without loading its
+ * issues: how many there are, and where one of them stands.
+ *
+ * Go: issues.ListOverview
+ */
+export type IssueOverviewJSON = {
+  /** Open is the project's open issues, whatever the view leaves out. */
+  open: number
+  /** Total is the issues in the view, each counted once. */
+  total: number
+  /** Groups is the count per group, as on the list's pages. */
+  groups?: GroupCountJSON[]
+  /**
+   * Position is the issue's place in the view, from 1. It is 0 for an issue
+   * that isn't in the view, and Next is then the view's first issue.
+   */
+  position: number
+  previous: IssueBriefJSON | null
+  next: IssueBriefJSON | null
+}
+
+/**
  * IssueView is one issue with its description, its project, and the
  * project's statuses, types, labels and members.
  *

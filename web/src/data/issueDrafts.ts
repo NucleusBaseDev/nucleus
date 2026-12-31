@@ -335,6 +335,7 @@ export class IssueDrafts {
         if (c) qc.setQueryData<IssueDetail>(key, { ...c, contentRevision: i.contentRevision })
         const cur = cache.issue(e.orgId, i.id)
         cache.setIssue(e.orgId, { ...cur, ...i, pending: false, failed: undefined })
+        cache.stalePlaces(e.orgId, i.projectId)
         cache.reapplyFor(i.id)
         this.savedAt.set(i.id, Date.now())
         signals.notify()

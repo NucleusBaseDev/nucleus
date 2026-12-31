@@ -25,11 +25,12 @@ export class IssueRead {
       queryKey: issuesKeys.issueKey(orgId, key),
       queryFn: async ({ signal }): Promise<IssueRef> => {
         await storedEditsKnown(queue)
+        const countedAt = cache.changes.mark()
         const v = await getIssueByKey(orgId, key, signal)
         const { description, ...row } = v.issue
         if (v.parent) cache.noteParents([v.parent])
         const live = drafts.takeLiveRead(row.id)
-        cache.setProjectOf(orgId, v)
+        cache.setProjectOf(orgId, v, countedAt)
         cache.setIssue(orgId, { ...row })
         // Not a description in conflict: re-running it would rebuild its stale notice.
         queue.reapply((e) => e.target === row.id && e.name !== 'issues.UpdateDescription')

@@ -108,6 +108,7 @@ var API = Config{
 		{"issues.GroupCount", "GroupCountJSON"},
 		{"issues.IssueList", "IssueListJSON"},
 		{"issues.IssueSummary", "IssueBriefJSON"},
+		{"issues.ListOverview", "IssueOverviewJSON"},
 		{"issues.IssueView", "IssueViewJSON"},
 		{"issues.TimelineEntry", "TimelineEntryJSON"},
 		{"issues.Timeline", "TimelineJSON"},

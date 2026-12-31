@@ -39,8 +39,10 @@ function affected(key: QueryKey, data: unknown, orgId: string, change: LiveChang
   if (area === 'today') return !view || !workspaceId || view === workspaceId
   if (area === 'timeline') return kind === 'issue' && view === change.id
   if (area !== 'issues') return false
-  if (view === 'projects') return kind === 'project' && (!workspaceId || id === workspaceId)
-  if (view === 'issueList') return id === change.oldContainer?.id || id === change.newContainer?.id
+  // A project's row holds its open count: a status, the trash or a new issue (named by its title) changes that.
+  if (view === 'projects') return (!workspaceId || id === workspaceId)
+    && (kind === 'project' || !fields.length || fields.some((field) => ['status', 'title', 'trash'].includes(field)))
+  if (view === 'issueList' || view === 'issueOverview') return id === change.oldContainer?.id || id === change.newContainer?.id
   if (view !== 'issueKey' || !data) return false
   const issue = data as IssueRef
   return kind === 'project'

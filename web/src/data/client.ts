@@ -19,6 +19,7 @@ import type {
   Health,
   IssueLinksJSON,
   IssueListJSON,
+  IssueOverviewJSON,
   IssueViewJSON,
   MembersJSON,
   OrgDetail,
@@ -290,12 +291,19 @@ export type IssueListParams = Record<string, string | string[] | undefined>
  * first unless sorted) with statuses and types, filtered by params.
  */
 export const getIssues = (orgId: string, projectId: string, cursor?: string, signal?: AbortSignal, params: IssueListParams = {}) => {
+  return getJSON<IssueListJSON>(`/api/v1/o/${enc(orgId)}/projects/${enc(projectId)}/issues${queryString({ cursor, ...params })}`, signal)
+}
+
+function queryString(params: IssueListParams): string {
   const q = new URLSearchParams()
-  if (cursor) q.set('cursor', cursor)
   for (const [k, v] of Object.entries(params)) for (const x of Array.isArray(v) ? v : v ? [v] : []) q.append(k, x)
   const s = q.toString()
-  return getJSON<IssueListJSON>(`/api/v1/o/${enc(orgId)}/projects/${enc(projectId)}/issues${s ? `?${s}` : ''}`, signal)
+  return s ? `?${s}` : ''
 }
+
+/** GET …/projects/{projectId}/issues/overview: the counts of the view params ask for, and the place of its `issue` in its `layout`. */
+export const getIssueOverview = (orgId: string, projectId: string, params: IssueListParams, signal?: AbortSignal) =>
+  getJSON<IssueOverviewJSON>(`/api/v1/o/${enc(orgId)}/projects/${enc(projectId)}/issues/overview${queryString(params)}`, signal)
 
 /** GET /api/v1/o/{orgId}/issue/{KEY}: one issue by key (case-insensitive) with its description. */
 export const getIssueByKey = (orgId: string, key: string, signal?: AbortSignal) =>

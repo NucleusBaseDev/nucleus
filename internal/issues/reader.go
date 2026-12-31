@@ -139,8 +139,7 @@ func (r *Reader) Issues(ctx context.Context, a access.Actor, orgID, projectID st
 	if _, _, err := readCursor(cursor, sort, desc); err != nil {
 		return IssueList{}, false, err
 	}
-	if !shared.IsUUIDv7(orgID) || !shared.IsUUIDv7(projectID) ||
-		!access.CanRead(a, access.Target{Kind: KindProject, ID: projectID, OrgID: orgID}) {
+	if !canReadProject(a, orgID, projectID) {
 		return IssueList{}, false, nil
 	}
 	out, ok, err := r.projectParts(ctx, orgID, projectID)
@@ -184,6 +183,12 @@ func (r *Reader) Issues(ctx context.Context, a access.Actor, orgID, projectID st
 		return IssueList{}, false, err
 	}
 	return out, true, nil
+}
+
+// canReadProject reports whether the actor may read the project's issues.
+func canReadProject(a access.Actor, orgID, projectID string) bool {
+	return shared.IsUUIDv7(orgID) && shared.IsUUIDv7(projectID) &&
+		access.CanRead(a, access.Target{Kind: KindProject, ID: projectID, OrgID: orgID})
 }
 
 // parentsElsewhere summarizes the parents of the issues that are not among

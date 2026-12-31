@@ -30,7 +30,7 @@ Use `activate(locator)` for a tap on touch projects and a click elsewhere. For g
 | FR-35, FR-38 | tags.spec.ts, templates.spec.ts | Save a folder purpose, mark Non-AI and check the inherited tag on a page. |
 | FR-36 | templates.spec.ts | Mark a page as a template and choose it to create another page. |
 | FR-37, FR-65 | tokens.spec.ts | Expand Skills and open the same page returned by skill_get. |
-| FR-39, FR-40 | phone-frame.spec.ts, filters.spec.ts | Tap New issue, verify input focus, submit a title, open its row and use Back to recover the list. |
+| FR-39, FR-40 | phone-frame.spec.ts, filters.spec.ts, large-projects.spec.ts | Tap New issue, verify input focus, submit a title, open its row and use Back to recover the list. In a project of 1,200 issues, tap Next issue and verify the position and the counts. |
 | FR-41 | attributes.spec.ts, issues.spec.ts | Pick an assignee and label, change status and inspect the phone attribute row. |
 | FR-42, FR-43 | subissues-links.spec.ts | Open a child, return to its parent and manage typed links. |
 | FR-42, FR-46 | nesting.spec.ts | Read nested rows at the indent; tap a parent's arrow to hide and show its sub-issues. |

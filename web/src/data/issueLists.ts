@@ -2,9 +2,9 @@
 // board and filtered views): whole refreshes, and the next page on request.
 
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
-import { getIssues, getProjects, type GroupCountJSON, type IssueJSON } from './client'
+import { getIssueOverview, getIssues, getProjects, type GroupCountJSON, type IssueJSON } from './client'
 import type { IssueCache } from './issueCache'
-import { issuesKeys, type IdList, type IssuesEvent } from './issueRows'
+import { issuesKeys, type IdList, type IssueOverview, type IssuePlace, type IssuesEvent } from './issueRows'
 import { DEFAULT_VIEW, localDate, viewKey, viewParams, type ListView } from './issueView'
 import type { CommandQueue } from './queue'
 import { retryOnce, storedEditsKnown } from './reads'
@@ -34,9 +34,10 @@ export class IssueLists {
         const ids: string[] = []
         let cursor: string | undefined
         do {
+          const countedAt = this.cache.changes.mark()
           const page = await getProjects(orgId, wsId, cursor, signal)
           for (const p of page.projects) {
-            this.cache.setProject(orgId, p)
+            this.cache.setProject(orgId, p, countedAt)
             ids.push(p.id)
           }
           cursor = page.nextCursor
@@ -74,9 +75,11 @@ export class IssueLists {
         let nextCursor: string | undefined
         let groups: GroupCountJSON[] | undefined
         let pagesLoaded = 0
+        let countedAt = 0
         const loadedPages = before?.loaded ? (before.pagesLoaded ?? 1) : 1
         const wasComplete = !!before?.loaded && !before.nextCursor
         do {
+          countedAt = this.cache.changes.mark()
           const page = await getIssues(orgId, projectId, nextCursor, signal, params)
           last = page
           this.cache.noteParents(page.parents)
@@ -85,13 +88,13 @@ export class IssueLists {
           groups = page.groups ?? groups
           pagesLoaded++
         } while (nextCursor && (wasComplete || pagesLoaded < loadedPages || remaining.size > 0))
-        this.cache.setProjectOf(orgId, last)
+        this.cache.setProjectOf(orgId, last, countedAt)
         for (const i of refreshed) this.cache.setIssue(orgId, { ...i })
         // Preserve creates acknowledged while the request was in flight, but
         // discard server rows no longer present in the refreshed pages.
         const current = this.qc.getQueryData<IdList>(key)
         for (const id of current?.ids ?? []) if (!beforeIds.has(id) || optimistic.has(id)) ids.unshift(id)
-        this.qc.setQueryData<IdList>(key, { ids: [...new Set(ids)], nextCursor, loaded: true, pagesLoaded, groups })
+        this.qc.setQueryData<IdList>(key, { ids: [...new Set(ids)], nextCursor, loaded: true, pagesLoaded, groups, countedAt })
         this.signals.notify()
         this.cache.reapplyOrg(orgId)
         return this.qc.getQueryData<IdList>(key) ?? { ids }
@@ -117,15 +120,17 @@ export class IssueLists {
         let nextCursor: string | undefined
         let groups: GroupCountJSON[] | undefined
         let pagesLoaded = 0
+        let countedAt = 0
         do {
+          countedAt = this.cache.changes.mark()
           const page = await getIssues(orgId, projectId, nextCursor, signal, params)
-          this.storePage(orgId, page)
+          this.storePage(orgId, page, countedAt)
           for (const i of page.issues) ids.push(i.id)
           nextCursor = page.nextCursor
           groups = page.groups ?? groups
           pagesLoaded++
         } while (nextCursor && pagesLoaded < loadedPages)
-        const out: IdList = { ids: [...new Set(ids)], nextCursor, loaded: true, pagesLoaded, groups }
+        const out: IdList = { ids: [...new Set(ids)], nextCursor, loaded: true, pagesLoaded, groups, countedAt }
         this.qc.setQueryData<IdList>(key, out)
         this.signals.notify()
         this.cache.reapplyOrg(orgId)
@@ -136,9 +141,29 @@ export class IssueLists {
     })
   }
 
+  /**
+   * The server's counts of the view, for a list that isn't all loaded, and with `place` where one issue
+   * stands in it. The project's open count comes with them.
+   */
+  overviewQuery(orgId: string, projectId: string, view: ListView, place?: IssuePlace) {
+    return queryOptions({
+      queryKey: issuesKeys.issueOverview(orgId, projectId, viewKey(view), place),
+      queryFn: async ({ signal }): Promise<IssueOverview> => {
+        await storedEditsKnown(this.queue)
+        const countedAt = this.cache.changes.mark()
+        const params = { ...viewParams(view, localDate()), issue: place?.issueId, layout: place?.layout }
+        const overview = await getIssueOverview(orgId, projectId, params, signal)
+        this.cache.setOpenCount(orgId, projectId, overview.open, countedAt)
+        return { ...overview, countedAt }
+      },
+      staleTime: 30_000,
+      retry: retryOnce,
+    })
+  }
+
   /** The rows a page brought: its project, the parents it names, and its issues. */
-  private storePage(orgId: string, page: IssuePage) {
-    this.cache.setProjectOf(orgId, page)
+  private storePage(orgId: string, page: IssuePage, countedAt: number) {
+    this.cache.setProjectOf(orgId, page, countedAt)
     this.cache.noteParents(page.parents)
     for (const i of page.issues) this.cache.setIssue(orgId, { ...i })
   }
@@ -155,6 +180,7 @@ export class IssueLists {
     this.qc.setQueryData<IdList>(key, { ...list, loadingMore: true, loadError: undefined })
     this.signals.notify()
     const run = async () => {
+      const countedAt = this.cache.changes.mark()
       try {
         const page = await this.qc.fetchQuery({
           queryKey: ['issues', orgId, 'issuePage', projectId, k, cursor],
@@ -164,8 +190,8 @@ export class IssueLists {
         })
         const current = this.qc.getQueryData<IdList>(key)
         if (!current || current.nextCursor !== cursor) return
-        this.storePage(orgId, page)
-        this.qc.setQueryData<IdList>(key, { ...current, ids: [...new Set([...current.ids, ...page.issues.map((i) => i.id)])], nextCursor: page.nextCursor, pagesLoaded: (current.pagesLoaded ?? 1) + 1, loadingMore: false, groups: page.groups ?? current.groups })
+        this.storePage(orgId, page, countedAt)
+        this.qc.setQueryData<IdList>(key, { ...current, ids: [...new Set([...current.ids, ...page.issues.map((i) => i.id)])], nextCursor: page.nextCursor, pagesLoaded: (current.pagesLoaded ?? 1) + 1, loadingMore: false, ...(page.groups ? { groups: page.groups, countedAt } : {}) })
         this.cache.reapplyOrg(orgId)
       } catch {
         const current = this.qc.getQueryData<IdList>(key)

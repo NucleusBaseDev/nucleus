@@ -4,19 +4,12 @@ import { IssueNavigationStatus } from './IssueNavigationStatus'
 
 afterEach(cleanup)
 
-it('explains an initial issue navigation failure and retries the initial query', () => {
-  const retryInitial = vi.fn()
-  const retryMore = vi.fn()
-  render(<IssueNavigationStatus initialError incomplete={false} loadError={false} retryInitial={retryInitial} retryMore={retryMore} />)
+it('explains an issue navigation failure and retries it', () => {
+  const retry = vi.fn()
+  const view = render(<IssueNavigationStatus failed={false} retry={retry} />)
+  expect(screen.getByRole('status').textContent).toContain('Loading issue navigation')
+  view.rerender(<IssueNavigationStatus failed retry={retry} />)
   expect(screen.getByRole('alert').textContent).toContain('could not be loaded')
   fireEvent.click(screen.getByRole('button', { name: 'Retry loading issue navigation' }))
-  expect(retryInitial).toHaveBeenCalledOnce()
-  expect(retryMore).not.toHaveBeenCalled()
-})
-
-it('offers the initial retry even when optimistic rows have created an unloaded cache', () => {
-  const retryInitial = vi.fn()
-  render(<IssueNavigationStatus initialError initialLoaded={false} incomplete loadError={false} retryInitial={retryInitial} retryMore={vi.fn()} />)
-  fireEvent.click(screen.getByRole('button', { name: 'Retry loading issue navigation' }))
-  expect(retryInitial).toHaveBeenCalledOnce()
+  expect(retry).toHaveBeenCalledOnce()
 })

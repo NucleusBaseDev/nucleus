@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Doc } from '../editor/schema/model'
 import * as client from './client'
 import { ApiError, type IssueJSON, type StatusJSON } from './client'
-import { HTML_BLOCK_TOO_LARGE, issuesErrorCopy, issuesKeys, prefixProblem, suggestPrefix, titleProblem, type IdList, type IssueDetail, type IssueRow, type ProjectRow } from './issues'
+import { HTML_BLOCK_TOO_LARGE, isIncomplete, issuesErrorCopy, issuesKeys, prefixProblem, suggestPrefix, titleProblem, type IdList, type IssueDetail, type IssueRow, type ProjectRow } from './issues'
 import { arrange, DEFAULT_VIEW } from './issueView'
 import { KbData } from './kb'
 import { MemoryOutbox } from './outbox'
@@ -80,6 +80,7 @@ function setup(outbox = new MemoryOutbox()) {
 }
 
 const row = (s: ReturnType<typeof setup>, id: string) => s.qc.getQueryData<IssueRow>(issuesKeys.issueRow(ORG, id))
+const incomplete = (s: ReturnType<typeof setup>) => isIncomplete(s.qc.getQueryData<IdList>(issuesKeys.issueList(ORG, P)))
 const ids = (s: ReturnType<typeof setup>) => s.qc.getQueryData<IdList>(issuesKeys.issueList(ORG, P))?.ids
 
 describe('the order by hand', () => {
@@ -218,14 +219,14 @@ describe('issues data layer', () => {
     try {
       await s.qc.fetchQuery(s.issues.issueListQuery(ORG, P))
       expect(ids(s)).toEqual(['i2'])
-      expect(s.issues.listIncomplete(ORG, P)).toBe(true)
+      expect(incomplete(s)).toBe(true)
       const pending = s.issues.createIssue(ORG, P, 'Pending')
       await s.issues.loadMore(ORG, P)
       expect(ids(s)).toEqual([pending, 'i2'])
       expect(s.qc.getQueryData<IdList>(issuesKeys.issueList(ORG, P))).toMatchObject({ nextCursor: 'next', loadError: 'More issues could not be loaded.' })
       await s.issues.loadMore(ORG, P)
       expect(ids(s)).toEqual([pending, 'i2', 'i1'])
-      expect(s.issues.listIncomplete(ORG, P)).toBe(false)
+      expect(incomplete(s)).toBe(false)
       expect(get.mock.calls.map((call) => call[2])).toEqual([undefined, 'next', 'next'])
     } finally {
       get.mockRestore()
@@ -249,7 +250,7 @@ describe('issues data layer', () => {
       await loading
       expect(ids(s)).toEqual([id, 'i2'])
       expect(row(s, id)?.key).toBe('BLD-3')
-      expect(s.issues.listIncomplete(ORG, P)).toBe(true)
+      expect(incomplete(s)).toBe(true)
     } finally {
       get.mockRestore()
     }
@@ -263,7 +264,7 @@ describe('issues data layer', () => {
       .mockResolvedValueOnce({ ...listed, issues: [issueJSON('i3', 3, 'Removed'), issueJSON('i2', 2, 'Second')], nextCursor: 'next' })
       .mockResolvedValueOnce({ ...listed, issues: [issueJSON('i1', 1, 'First')] })
       .mockResolvedValueOnce({ ...listed, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'next2' })
-      .mockResolvedValueOnce({ ...listed, issues: [{ ...issueJSON('i1', 1, 'First', 'st-done'), revision: 2 }] })
+      .mockResolvedValueOnce({ ...listed, project: { ...project, openCount: 1 }, issues: [{ ...issueJSON('i1', 1, 'First', 'st-done'), revision: 2 }] })
     try {
       await s.qc.fetchQuery(s.issues.issueListQuery(ORG, P))
       await s.issues.loadMore(ORG, P)
@@ -272,7 +273,7 @@ describe('issues data layer', () => {
       expect(ids(s)).toEqual(['i2', 'i1'])
       expect(row(s, 'i1')?.statusId).toBe('st-done')
       expect(s.issues.openCount(ORG, P)).toBe(1)
-      expect(s.issues.listIncomplete(ORG, P)).toBe(false)
+      expect(incomplete(s)).toBe(false)
       expect(get.mock.calls.map((call) => call[2])).toEqual([undefined, 'next', undefined, 'next2'])
     } finally {
       get.mockRestore()
@@ -300,7 +301,7 @@ describe('issues data layer', () => {
       await Promise.all([more, refresh])
       expect(ids(s)).toEqual(['i2', 'i1'])
       expect(s.qc.getQueryData<IdList>(issuesKeys.issueList(ORG, P))?.loadingMore).toBeFalsy()
-      expect(s.issues.listIncomplete(ORG, P)).toBe(false)
+      expect(incomplete(s)).toBe(false)
     } finally {
       get.mockRestore()
     }
@@ -322,7 +323,7 @@ describe('issues data layer', () => {
       await s.qc.fetchQuery({ ...s.issues.issueListQuery(ORG, P), staleTime: 0 })
       expect(ids(s)).toEqual(['i4', 'i3', 'i2'])
       expect(s.qc.getQueryData<IdList>(issuesKeys.issueList(ORG, P))?.nextCursor).toBe('new-c')
-      expect(s.issues.listIncomplete(ORG, P)).toBe(true)
+      expect(incomplete(s)).toBe(true)
     } finally {
       get.mockRestore()
     }
@@ -687,33 +688,140 @@ describe('issues data layer', () => {
     fetched.mockRestore()
   })
 
-  it('derives the open count from cached rows: creates and moves into and out of done, never twice', async () => {
+  it('moves the open count at once for creates and moves into and out of done, never twice', async () => {
     const s = setup()
     await s.kb.start('u')
-    // Before the list is loaded: the server's count.
-    s.qc.setQueryData(issuesKeys.project(ORG, P), { ...project, openCount: 7 })
-    s.qc.removeQueries({ queryKey: issuesKeys.issueList(ORG, P) })
-    expect(s.issues.openCount(ORG, P)).toBe(7)
-    s.qc.setQueryData<IdList>(issuesKeys.issueList(ORG, P), { ids: ['i1'] })
+    // Of 1,200 issues only one is loaded: the count is the server's.
+    s.qc.setQueryData(issuesKeys.project(ORG, P), { ...project, openCount: 1000 })
+    s.qc.setQueryData<IdList>(issuesKeys.issueList(ORG, P), { ids: ['i1'], loaded: true, nextCursor: 'next' })
     s.qc.setQueryData(issuesKeys.issueRow(ORG, 'i1'), { ...issueJSON('i1', 1, 'One') })
-    expect(s.issues.openCount(ORG, P)).toBe(1)
+    expect(s.issues.openCount(ORG, P)).toBe(1000)
 
     const id = s.issues.createIssue(ORG, P, 'Two')
-    expect(s.issues.openCount(ORG, P)).toBe(2)
+    expect(s.issues.openCount(ORG, P)).toBe(1001)
     await tick()
-    // A refetch landing before the ack already lists the issue: still counted once.
-    s.qc.setQueryData<IdList>(issuesKeys.issueList(ORG, P), { ids: [id, 'i1'] })
     s.calls[0].resolve(issueJSON(id, 2, 'Two'))
     await tick()
-    expect(s.issues.openCount(ORG, P)).toBe(2)
+    expect(s.issues.openCount(ORG, P)).toBe(1001)
 
     s.issues.setStatus(ORG, 'i1', 'st-done')
-    expect(s.issues.openCount(ORG, P)).toBe(1)
+    expect(s.issues.openCount(ORG, P)).toBe(1000)
     await tick()
     // Refused: the issue snaps back out of done and counts again.
     s.calls[1].reject(new ApiError(403, 'forbidden', 'no'))
     await tick()
-    expect(s.issues.openCount(ORG, P)).toBe(2)
+    expect(s.issues.openCount(ORG, P)).toBe(1001)
+  })
+
+  it('puts only what a count read by the server may not include on top of it', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    const overview = vi.spyOn(client, 'getIssueOverview')
+    const read = async (open: number) => {
+      overview.mockResolvedValueOnce({ open, total: 0, position: 0, previous: null, next: null })
+      await s.qc.fetchQuery({ ...s.issues.overviewQuery(ORG, P, DEFAULT_VIEW), staleTime: 0 })
+    }
+    try {
+      s.qc.setQueryData(issuesKeys.issueRow(ORG, 'i1'), issueJSON('i1', 1, 'One'))
+      s.issues.setStatus(ORG, 'i1', 'st-done')
+      await tick()
+      // Read while the change is on its way: the server had not made it yet.
+      await read(1000)
+      expect(s.issues.openCount(ORG, P)).toBe(999)
+      s.calls[0].resolve({ ...issueJSON('i1', 1, 'One', 'st-done'), revision: 2 })
+      await tick()
+      expect(s.issues.openCount(ORG, P)).toBe(999)
+      expect(s.qc.getQueryState(issuesKeys.issueOverview(ORG, P, 'all'))?.isInvalidated).toBe(true)
+      // Read again after it settled: the count has it.
+      await read(999)
+      expect(s.issues.openCount(ORG, P)).toBe(999)
+      // Two changes at once: each counts until its own answer.
+      s.issues.setStatus(ORG, 'i1', 'st-todo')
+      s.issues.setStatus(ORG, 'i1', 'st-done')
+      expect(s.issues.openCount(ORG, P)).toBe(999)
+      await tick()
+      s.calls[1].resolve({ ...issueJSON('i1', 1, 'One', 'st-todo'), revision: 3 })
+      await tick()
+      await read(1000)
+      expect(s.issues.openCount(ORG, P)).toBe(999)
+    } finally {
+      overview.mockRestore()
+    }
+  })
+
+  it('keeps the open count when the cache drops the row of an issue changed here', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.qc.setQueryData(issuesKeys.project(ORG, P), { ...project, openCount: 1000 })
+    s.qc.setQueryData(issuesKeys.issueRow(ORG, 'i1'), issueJSON('i1', 1, 'One'))
+    s.issues.setTitle(ORG, 'i1', 'Renamed')
+    await tick()
+    s.calls[0].resolve({ ...issueJSON('i1', 1, 'Renamed'), revision: 2 })
+    await tick()
+    s.qc.removeQueries({ queryKey: issuesKeys.issueRow(ORG, 'i1') })
+    expect(s.issues.openCount(ORG, P)).toBe(1000)
+  })
+
+  it('forgets a refused drag, with the move that followed it', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.qc.setQueryData(issuesKeys.project(ORG, P), { ...project, openCount: 1000 })
+    for (const [id, n] of [['i1', 1], ['i2', 2]] as const) s.qc.setQueryData(issuesKeys.issueRow(ORG, id), issueJSON(id, n, id))
+    s.issues.setStatus(ORG, 'i1', 'st-done')
+    s.issues.reorder(ORG, 'i1', { after: 'i2' }, true)
+    await tick()
+    s.calls[0].reject(new ApiError(403, 'forbidden', 'no'))
+    await tick()
+    expect(s.issues.openCount(ORG, P)).toBe(1000)
+    // An agent closes it: the next read of the count has that, and nothing of the drag comes on top.
+    const overview = vi.spyOn(client, 'getIssueOverview').mockResolvedValue({ open: 999, total: 0, position: 0, previous: null, next: null })
+    try {
+      await s.qc.fetchQuery({ ...s.issues.overviewQuery(ORG, P, DEFAULT_VIEW), staleTime: 0 })
+      expect(s.issues.changesSince(P, 0)).toHaveLength(1)
+      s.qc.setQueryData(issuesKeys.issueRow(ORG, 'i1'), { ...issueJSON('i1', 1, 'i1', 'st-done'), revision: 5 })
+      expect(s.issues.openCount(ORG, P)).toBe(999)
+    } finally {
+      overview.mockRestore()
+    }
+  })
+
+  it('reads the open counts again after changing or trashing an issue whose row is not here', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    const projects = issuesKeys.projects(ORG, 'ws')
+    const stale = () => {
+      const was = s.qc.getQueryState(projects)?.isInvalidated
+      s.qc.setQueryData<IdList>(projects, { ids: [P] })
+      return was
+    }
+    s.qc.setQueryData<IdList>(projects, { ids: [P] })
+    s.issues.setStatus(ORG, 'far', 'st-done')
+    await tick()
+    s.calls[0].resolve({ ...issueJSON('far', 9, 'Far', 'st-done'), revision: 2 })
+    await tick()
+    expect(stale()).toBe(true)
+    s.qc.setQueryData(issuesKeys.issueRow(ORG, 'i1'), issueJSON('i1', 1, 'One', 'st-done'))
+    const trash = vi.spyOn(client, 'command').mockResolvedValue({ result: { items: [{ id: 'i1' }, { id: 'on a later page' }] } } as never)
+    try {
+      await s.issues.trashIssue(ORG, 'i1', 'trash')
+      expect(stale()).toBe(true)
+    } finally {
+      trash.mockRestore()
+    }
+  })
+
+  it('takes trashed issues off the open count, but a done one only once', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    s.qc.setQueryData(issuesKeys.project(ORG, P), { ...project, openCount: 1000 })
+    for (const [id, status] of [['i1', 'st-todo'], ['i2', 'st-done']]) s.qc.setQueryData(issuesKeys.issueRow(ORG, id), issueJSON(id, 1, id, status))
+    const trash = vi.spyOn(client, 'command').mockResolvedValue({ result: { items: [{ id: 'i1' }, { id: 'i2' }] } } as never)
+    try {
+      await s.issues.trashIssue(ORG, 'i1', 'trash')
+      expect(s.issues.openCount(ORG, P)).toBe(999)
+    } finally {
+      trash.mockRestore()
+    }
   })
 
   it('reports a project create held on network retries, and forgets a closed dialog', async () => {

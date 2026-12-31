@@ -1,9 +1,12 @@
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useMemo } from 'react'
-import type { IssueRow, ProjectRow } from '../../../data/issues'
+import { isIncomplete, type IssueRow, type ProjectRow } from '../../../data/issues'
 import { viewFromSearch } from '../../../data/issueView'
-import { useIssueList, useIssues } from '../../../data/issuesHooks'
+import { useIssueList, useIssuePlace, useIssues } from '../../../data/issuesHooks'
 import { listMode, rememberedView, setReturnFocus } from '../route'
+
+/** Where the issue stands: its place from 1 among `count` issues, 0 when the view leaves it out, and the keys on either side. */
+type Place = { position: number; count: number; previous?: string; next?: string }
 
 /**
  * Where the issue's neighbours and Back lead. The view the issue was opened
@@ -11,31 +14,20 @@ import { listMode, rememberedView, setReturnFocus } from '../route'
  * and J/K follow its order. `onStep` hears of a step asked for by key.
  */
 export function useIssueSteps(orgId: string, issue: IssueRow, project: ProjectRow, onStep: (direction: 1 | -1) => void) {
-  const issues = useIssues()
   const navigate = useNavigate()
   const fromView = useRouterState({ select: (s) => s.location.state.listView })
   const backSearch = useMemo(() => fromView ?? rememberedView(orgId, project.id), [fromView, orgId, project.id])
   const viewKeyOf = JSON.stringify(backSearch)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const view = useMemo(() => viewFromSearch(backSearch), [viewKeyOf])
-  const { model, query } = useIssueList(orgId, project.id, view)
   // The issues opened on the way here from their Sub-issues: Back returns one level per press.
   const trail = useRouterState({ select: (s) => s.location.state.issueTrail }) ?? []
-
-  // Only confirmed issues (with a key) are stepped through and counted, in the view's order: as the list or the board shows them.
-  const shownOrder = listMode(orgId, project.id) === 'board' ? model?.boardOrder : model?.order
-  const order = (shownOrder ?? []).filter((id) => {
-    const r = issues.issue(orgId, id)
-    return !!r?.key && !r.pending && !r.failed
-  })
-  const at = query.data && query.data.loaded !== false && !query.data.nextCursor ? order.indexOf(issue.id) : -1
+  const { place, status, retry } = usePlace(orgId, issue, project, view)
 
   const go = (delta: 1 | -1, key?: KeyboardEvent) => {
     if (key) onStep(delta)
-    const id = order[at + delta]
-    if (at < 0 || !id) return
-    const next = issues.issue(orgId, id)
-    if (next?.key) void navigate({ to: '/o/$orgId/issue/$issueKey', params: { orgId, issueKey: next.key }, ...(fromView ? { state: { listView: fromView } } : {}) })
+    const to = delta > 0 ? place?.next : place?.previous
+    if (to) void navigate({ to: '/o/$orgId/issue/$issueKey', params: { orgId, issueKey: to }, ...(fromView ? { state: { listView: fromView } } : {}) })
   }
   const toList = () => {
     void navigate({ to: '/o/$orgId/p/$projectKey', params: { orgId, projectKey: project.keyPrefix }, search: backSearch })
@@ -49,16 +41,38 @@ export function useIssueSteps(orgId: string, issue: IssueRow, project: ProjectRo
     setReturnFocus(issue.id)
     toList()
   }
+  return { place, status, retry, trail, go, back, toList }
+}
+
+/**
+ * The issue's place in the view, as the list or the board shows it. This tab's
+ * rows say it when they are all loaded, so that a change made here counts at
+ * once; else the server does. Only confirmed issues (with a key) count.
+ */
+function usePlace(orgId: string, issue: IssueRow, project: ProjectRow, view: ReturnType<typeof viewFromSearch>) {
+  const issues = useIssues()
+  const { model, query, view: shown } = useIssueList(orgId, project.id, view)
+  const layout = listMode(orgId, project.id)
+  const confirmed = (r: IssueRow | undefined) => !!r?.key && !r.pending && !r.failed
+  const loaded = !!model && !!query.data && !isIncomplete(query.data)
+  const read = useIssuePlace(orgId, project.id, shown, { issueId: issue.id, layout }, !loaded && confirmed(issue))
+
+  const fromRows = (order: string[]): Place => {
+    const ids = order.filter((id) => confirmed(issues.issue(orgId, id)))
+    const at = ids.indexOf(issue.id)
+    const key = (id: string | undefined) => (id ? issues.issue(orgId, id)?.key ?? undefined : undefined)
+    return { position: at + 1, count: ids.length, previous: at > 0 ? key(ids[at - 1]) : undefined, next: key(ids[at + 1]) }
+  }
+  const fromServer = (): Place | undefined => {
+    const { data } = read
+    return data && { position: data.position, count: data.total, previous: data.previous?.key, next: data.next?.key }
+  }
+  const at = !confirmed(issue) ? undefined : loaded ? fromRows(layout === 'board' ? model.boardOrder : model.order) : fromServer()
   return {
-    /** The view stepped through, and its list. */
-    view,
-    query,
-    /** The issue's place among `count` issues; -1 while the list is not complete. */
-    at,
-    count: order.length,
-    trail,
-    go,
-    back,
-    toList,
+    // From outside the view both keys lead to its first issue.
+    place: at && !at.position ? { ...at, previous: at.next } : at,
+    /** What keeps the place from being known. An issue not saved yet has none. */
+    status: at || !confirmed(issue) ? undefined : read.isError ? ('failed' as const) : ('loading' as const),
+    retry: () => void read.refetch(),
   }
 }

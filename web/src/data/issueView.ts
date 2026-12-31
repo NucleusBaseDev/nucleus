@@ -286,7 +286,8 @@ export function groupRows(p: ProjectRow, rows: IssueRow[], group: GroupField): L
           left.push(g)
         }
       }
-      left.sort((a, b) => a.name.localeCompare(b.name))
+      // As the server orders them (Reader.shownGroups), in every browser language.
+      left.sort((a, b) => (asciiFold(a.name) < asciiFold(b.name) ? -1 : asciiFold(a.name) > asciiFold(b.name) ? 1 : 0))
       groups = [...groups, ...left, none]
       return place((r) => [r.assigneeId ? by.get(r.assigneeId)! : none])
     }

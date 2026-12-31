@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { useCan } from '../../../data/access'
 import { isNotFound } from '../../../data/client'
-import type { ProjectRow } from '../../../data/issues'
-import { useIssueList, useIssues, useIssuesVersion } from '../../../data/issuesHooks'
+import { isIncomplete, type ProjectRow } from '../../../data/issues'
+import { useGroupCounts, useIssueList, useIssues, useIssuesVersion } from '../../../data/issuesHooks'
 import { clearFilters, hasFilters, viewFromSearch, type ListGroup, type ViewSearch } from '../../../data/issueView'
 import { useKbContext } from '../../../data/kbContext'
 import { BrandedLoader } from '../../../ui/BrandedLoader'
@@ -40,7 +40,8 @@ export function ProjectView({ userId, project, search }: { userId: string; proje
   const searchKey = JSON.stringify(search)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const asked = useMemo(() => viewFromSearch(search), [searchKey])
-  const { query, model, project: row, view, counts } = useIssueList(orgId, project.id, asked)
+  const { query, model, project: row, view } = useIssueList(orgId, project.id, asked)
+  const counts = useGroupCounts(orgId, project.id, view, query.data)
   const [mode, setModeState] = useState<ListMode>(() => listMode(orgId, project.id))
   const folds = useGroupFolds(userId, project.id, mode, view.group)
   const nests = useNestFolds(userId, project.id)
@@ -83,9 +84,9 @@ export function ProjectView({ userId, project, search }: { userId: string; proje
       </div>
     )
   }
-  const incomplete = !!query.data && (query.data.loaded === false || !!query.data.nextCursor)
-  // A group's count: over the whole filtered list while pages are missing, else the rows shown.
-  const countOf = (g: ListGroup) => (incomplete ? (counts?.has(g.value) ? String(counts.get(g.value)) : `${g.issues.length} loaded`) : String(g.issues.length))
+  const incomplete = isIncomplete(query.data)
+  // A group's count: over the whole filtered list while pages are missing ("12+" until it is known), else the rows shown.
+  const countOf = (g: ListGroup) => (incomplete ? String(counts?.get(g.value) ?? (counts ? 0 : `${g.issues.length}+`)) : String(g.issues.length))
   const empty = !!model && model.groups.every((g) => g.issues.length === 0) && hasFilters(view) && !incomplete
   const { folded, setFolded } = folds
   const allFolded = !!model?.groups.length && model.groups.every(folded)
@@ -95,7 +96,7 @@ export function ProjectView({ userId, project, search }: { userId: string; proje
         <div className={styles.headingLabel}>
           <p className={styles.eyebrow} data-testid="project-eyebrow">
             <ProjectTile projectId={p.id} size={18} />
-            <code>{p.keyPrefix}</code> · {issues.openCount(orgId, p.id)} {issues.listIncomplete(orgId, p.id) ? 'loaded open' : 'open'}
+            <code>{p.keyPrefix}</code> · {issues.openCount(orgId, p.id)} open
           </p>
           <h1 className={`${displayTitle.title} ${styles.title}`} id="project-title" ref={heading} tabIndex={-1}>
             {p.name}

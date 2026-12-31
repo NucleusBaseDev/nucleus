@@ -2,9 +2,9 @@
 // server state only through these and the queries in this folder (AD-16).
 
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { Workspace } from './client'
-import { issuesKeys, type IdList, type IssueDetail, type IssueRow, type IssuesData, type ProjectRow } from './issues'
+import { isIncomplete, issuesKeys, type IdList, type IssueDetail, type IssuePlace, type IssueRow, type IssuesData, type ProjectRow } from './issues'
 import { nestedOrder } from './issueNesting'
 import { arrange, compareIssues, DEFAULT_VIEW, groupValues, localDate, matchesView, sanitizeView, viewKey, viewOrder, type ListView } from './issueView'
 import { kbFor } from './kb'
@@ -106,32 +106,47 @@ export function useIssueList(orgId: string, projectId: string | undefined, view:
     const groups = arrange(project, rows, shown, today)
     return { groups, order: nestedOrder(groups), boardOrder: viewOrder(groups) }
   }, [list.data, all.data, project, v, orgId, qc, k, shown])
-  // Counts from the server, moved along with the loaded issues that changed since (a move, its snap-back, a live update).
-  const counts = useMemo(() => {
-    const base = countsOf(list.data)
-    if (!base || !list.data?.groups || !project?.statuses || v < 0) return base
-    // One record per fetch of the counts (a refetch brings new counts and a new record).
-    let seen = countedAs.get(list.data.groups)
-    if (!seen) countedAs.set(list.data.groups, (seen = { values: new Map() }))
-    const today = localDate()
-    const values = (r: IssueRow | undefined) => (r && matchesView(r, shown, project, today) ? groupValues(r, shown.group) : [])
-    const out = new Map(base)
-    for (const id of list.data.ids) {
-      const now = values(qc.getQueryData<IssueRow>(issuesKeys.issueRow(orgId, id)))
-      // The values the server counted: as the issue was when its page first came.
-      if (!seen.values.has(id)) seen.values.set(id, now)
-      for (const x of seen.values.get(id)!) out.set(x, Math.max(0, (out.get(x) ?? 0) - 1))
-      for (const x of now) out.set(x, (out.get(x) ?? 0) + 1)
-    }
-    return out
-  }, [list.data, project, v, orgId, qc, shown])
-  return { query: list as typeof all, project, model, view: shown, counts }
+  return { query: list as typeof all, project, model, view: shown }
 }
 
-/** The server's count per group of the whole filtered list, when the list asked for them. */
-/** The grouped-field values each loaded issue had when its counts were fetched, per fetch. */
-const countedAs = new WeakMap<object, { values: Map<string, string[]> }>()
+/**
+ * The count of each group ('' is the only one without grouping) of a view whose list isn't all loaded:
+ * the server's, with this tab's changes since on top. Undefined for a loaded list: its rows count.
+ */
+export function useGroupCounts(orgId: string, projectId: string, view: ListView, list: IdList | undefined) {
+  const issues = useIssues()
+  const project = useProjectRow(orgId, projectId)
+  const incomplete = !!list?.loaded && isIncomplete(list)
+  const overview = useQuery({ ...issues.overviewQuery(orgId, projectId, view), enabled: incomplete }).data
+  const v = useOrgIssuesVersion(orgId)
+  return useMemo(() => {
+    if (!incomplete || !project || v < 0) return undefined
+    const none = view.group === 'none'
+    // The list's pages bring the counts too, except for the one group without grouping.
+    const own = list.groups ? { groups: list.groups, countedAt: list.countedAt ?? 0 } : undefined
+    const read = overview && { groups: none ? [{ value: '', count: overview.total }] : (overview.groups ?? []), countedAt: overview.countedAt }
+    const base = own && read ? (own.countedAt > read.countedAt ? own : read) : (read ?? own)
+    if (!base) return undefined
+    const today = localDate()
+    const values = (r: IssueRow | undefined) => (!r || !matchesView(r, view, project, today) ? [] : none ? [''] : groupValues(r, view.group))
+    const out = new Map(base.groups.map((g) => [g.value, g.count]))
+    for (const c of issues.changesSince(projectId, base.countedAt)) {
+      for (const x of values(c.before)) out.set(x, Math.max(0, (out.get(x) ?? 0) - 1))
+      for (const x of values(c.after)) out.set(x, (out.get(x) ?? 0) + 1)
+    }
+    return out
+  }, [incomplete, project, v, view, list, overview, issues, projectId])
+}
 
-function countsOf(l: IdList | undefined): Map<string, number> | undefined {
-  return l?.groups ? new Map(l.groups.map((g) => [g.value, g.count])) : undefined
+/** Where an issue stands in a view, from the server: for a list that isn't all loaded (`enabled`). Its neighbours' places are read ahead. */
+export function useIssuePlace(orgId: string, projectId: string, view: ListView, { issueId, layout }: IssuePlace, enabled: boolean) {
+  const issues = useIssues()
+  const qc = useQueryClient()
+  const place = useQuery({ ...issues.overviewQuery(orgId, projectId, view, { issueId, layout }), enabled })
+  const { previous, next } = place.data ?? {}
+  useEffect(() => {
+    if (!enabled) return
+    for (const near of [previous, next]) if (near) void qc.prefetchQuery(issues.overviewQuery(orgId, projectId, view, { issueId: near.id, layout }))
+  }, [enabled, previous, next, issues, qc, orgId, projectId, view, layout])
+  return place
 }

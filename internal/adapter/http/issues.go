@@ -66,12 +66,7 @@ func (a *api) getIssues(w nethttp.ResponseWriter, r *nethttp.Request, s requestS
 		WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "limit must be a positive integer"))
 		return
 	}
-	v := r.URL.Query()
-	q := issues.ListQuery{
-		Statuses: v["status"], Types: v["type"], Assignees: v["assignee"], Priorities: v["priority"], Labels: v["label"],
-		Due: v["due"], Text: v.Get("q"), Sort: v.Get("sort"), Dir: v.Get("dir"), Group: v.Get("group"), Today: v.Get("today"),
-	}
-	l, ok, err := a.issues.Issues(r.Context(), s.info.Actor(), r.PathValue("orgId"), r.PathValue("projectId"), q, cursor, limit)
+	l, ok, err := a.issues.Issues(r.Context(), s.info.Actor(), r.PathValue("orgId"), r.PathValue("projectId"), listQuery(r), cursor, limit)
 	if err != nil {
 		WriteError(w, err)
 		return
@@ -81,6 +76,33 @@ func (a *api) getIssues(w nethttp.ResponseWriter, r *nethttp.Request, s requestS
 		return
 	}
 	writeJSON(w, nethttp.StatusOK, l)
+}
+
+// listQuery reads the view of a project's issues from the URL.
+func listQuery(r *nethttp.Request) issues.ListQuery {
+	v := r.URL.Query()
+	return issues.ListQuery{
+		Statuses: v["status"], Types: v["type"], Assignees: v["assignee"], Priorities: v["priority"], Labels: v["label"],
+		Due: v["due"], Text: v.Get("q"), Sort: v.Get("sort"), Dir: v.Get("dir"), Group: v.Get("group"), Today: v.Get("today"),
+	}
+}
+
+// getIssueOverview serves the counts of a view of a project's issues, taking
+// the same query as getIssues, and with issue (an id) that issue's position
+// and neighbours in the layout: list or board.
+func (a *api) getIssueOverview(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
+	v := r.URL.Query()
+	q := issues.OverviewQuery{ListQuery: listQuery(r), Layout: v.Get("layout"), IssueID: v.Get("issue")}
+	o, ok, err := a.issues.Overview(r.Context(), s.info.Actor(), r.PathValue("orgId"), r.PathValue("projectId"), q)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if !ok {
+		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "project not found"))
+		return
+	}
+	writeJSON(w, nethttp.StatusOK, o)
 }
 
 // getIssue serves one issue by its PREFIX-N key (case-insensitive).

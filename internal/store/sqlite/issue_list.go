@@ -48,21 +48,66 @@ func (s IssuesStore) Issues(ctx context.Context, orgID, projectID string, f issu
 	return out, keys, err
 }
 
-func (s IssuesStore) IssueGroups(ctx context.Context, orgID, projectID string, f issues.IssueFilter, group string) (map[string]int, error) {
-	value, join := "", ""
+var _ issues.OrderStore = IssuesStore{}
+
+func (s IssuesStore) IssueOrder(ctx context.Context, orgID, projectID string, f issues.IssueFilter, group string) ([]issues.OrderedIssue, error) {
+	value := `''`
+	switch group {
+	case "":
+	case issues.GroupLabel:
+		value = `COALESCE((SELECT group_concat(gl.label_id) FROM issue_label gl WHERE gl.issue_id = i.issue_id), '')`
+	default:
+		var err error
+		if value, err = groupColumn(group); err != nil {
+			return nil, err
+		}
+	}
+	dir := "ASC"
+	if f.Desc {
+		dir = "DESC"
+	}
+	var out []issues.OrderedIssue
+	err := s.read(ctx, orgID, func(q Querier) (err error) {
+		where, args := issueWhere(orgID, projectID, f)
+		out, err = queryRows(ctx, q, func(row scanner) (issues.OrderedIssue, error) {
+			var i issues.OrderedIssue
+			var values string
+			err := row.Scan(&i.ID, &i.ParentID, &values)
+			if group != "" {
+				i.Groups = strings.Split(values, ",")
+			}
+			return i, err
+		}, `SELECT i.issue_id, COALESCE(i.parent_id, ''), `+value+` `+issueFrom+` WHERE `+where+
+			` ORDER BY `+sortKey(f)+` `+dir+`, i.number DESC`, args...)
+		return err
+	})
+	return out, err
+}
+
+// groupColumn is the SQL value an issue is grouped by. Labels have none: an
+// issue can have several.
+func groupColumn(group string) (string, error) {
 	switch group {
 	case issues.GroupStatus:
-		value = `i.status_id`
+		return `i.status_id`, nil
 	case issues.GroupType:
-		value = `i.type_id`
+		return `i.type_id`, nil
 	case issues.GroupAssignee:
-		value = `COALESCE(i.assignee_id, '')`
+		return `COALESCE(i.assignee_id, '')`, nil
 	case issues.GroupPriority:
-		value = `i.priority`
-	case issues.GroupLabel:
-		value, join = `COALESCE(gl.label_id, '')`, ` LEFT JOIN issue_label gl ON gl.issue_id = i.issue_id`
-	default:
-		return nil, fmt.Errorf("sqlite: no issue group %q", group)
+		return `i.priority`, nil
+	}
+	return "", fmt.Errorf("sqlite: no issue group %q", group)
+}
+
+func (s IssuesStore) IssueGroups(ctx context.Context, orgID, projectID string, f issues.IssueFilter, group string) (map[string]int, error) {
+	value, join := `COALESCE(gl.label_id, '')`, ` LEFT JOIN issue_label gl ON gl.issue_id = i.issue_id`
+	if group != issues.GroupLabel {
+		var err error
+		if value, err = groupColumn(group); err != nil {
+			return nil, err
+		}
+		join = ""
 	}
 	out := map[string]int{}
 	err := s.read(ctx, orgID, func(q Querier) error {

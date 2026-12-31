@@ -124,6 +124,7 @@ export class IssueCreates {
         const cur = cache.issue(e.orgId, i.id)
         cache.setIssue(e.orgId, { ...cur, ...i, pending: false, failed: undefined, commandId: undefined })
         cache.patchList(e.orgId, i.projectId, (ids) => (ids.includes(i.id) ? ids : [i.id, ...ids]))
+        cache.settled(e.orgId, i.projectId, i.id)
         drafts.contentAcked(i.id, i.contentRevision)
         cache.reapplyFor(i.id)
         signals.emit({ kind: 'created', orgId: e.orgId, id: i.id, key: i.key, title: i.title })
@@ -139,6 +140,7 @@ export class IssueCreates {
         cache.patchList(p.orgId, p.projectId, (ids) => ids.filter((x) => x !== p.issueId))
         qc.removeQueries({ queryKey: issuesKeys.issueRow(p.orgId, p.issueId), exact: true })
         qc.removeQueries({ queryKey: issuesKeys.issueDetail(p.orgId, p.issueId), exact: true })
+        cache.settled(p.orgId, p.projectId, p.issueId, true)
         signals.notify()
       },
     }
@@ -151,6 +153,8 @@ export class IssueCreates {
     const row = cache.issue(p.orgId, p.issueId)
     const project = cache.project(p.orgId, p.projectId)
     const now = new Date().toISOString()
+    // A list may already have it from the server, which made it although its answer got lost.
+    cache.changes.open(p.issueId, p.projectId, row?.key ? row : undefined)
     cache.setIssue(p.orgId, {
       ...(row ?? {
         id: p.issueId,
