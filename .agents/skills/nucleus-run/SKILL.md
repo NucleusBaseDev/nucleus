@@ -20,12 +20,15 @@ effort guide"): the roles bring in the large model where it pays off.
    its recommendation of up to three recurring `flaky` issues, which the owner
    adds or not), normalise, clarify, claim, build, review, `dev check`,
    `dev ship -m` (commit, reuse the gates that passed, push, CI), close. Skip fix's step 9 report: its
-   facts go into the run report (step 5).
+   facts go into the run report (step 5). Issues the owner sent back from To
+   check come before new work.
 3. **Deploy**: `nucleus-deploy`, **only** if the owner asked to deploy for
    this run. Otherwise skip, and say the batch is not deployed.
 4. **Record**: `nucleus-kb` for lasting decisions and process changes that
    steps 2 and 3 didn't already record.
-5. **Report**: one summary for the whole run: issues and statuses, the
+5. **Report**: one summary for the whole run: issues and statuses, what the
+   owner should check (the issues in **To check**, which only they move to
+   Done), the
    commit or PR, each issue's Usage line, the test results, the deploy (or
    "not deployed"), KB pages
    written, issues filed (including process issues), and anything the owner needs to do.

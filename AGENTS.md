@@ -86,6 +86,11 @@ committed settings and template.
   numbered questions first for features, UI, data or schema changes, security,
   or anything unclear. Always stop before a production deploy, a destructive
   action, or a conflict with another agent.
+- **The owner's check**: a change the owner can see ends in **To check** (BEN
+  and FEN), with a short "How to check" in its Outcome; so does an unclear
+  case. Everything else ends in Done. Only the owner moves an issue from To
+  check to Done. One they sent back is in Todo with their comment: fix it
+  before new work.
 - **Production**: deploy only when the owner asks, and only with `dev deploy`.
   Never install packages on the VM. Never put hosts, users, keys, domains or
   personal details in the repository or in skills.
