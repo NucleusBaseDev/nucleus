@@ -22,6 +22,7 @@ func (a *adapter) addKBTools(s *sdk.Server) {
 	a.addKBCreatePageTool(s)
 	a.addKBListTemplatesTool(s)
 	a.addKBSetTemplateTool(s)
+	a.addKBSetChoicesDoneTool(s)
 	a.addKBUpdatePageTool(s)
 	a.addKBRenameFolderTool(s)
 	a.addKBRenamePageTool(s)
@@ -98,6 +99,10 @@ const markdownHelp = "Markdown is GitHub flavored, with ==highlight==, > [!NOTE]
 	"nothing stays an ordinary link with the warning unresolved_link:<href>. Show an image as ![alt](https://...) or, " +
 	"after file_upload, ![alt](nucleus://file/<id>); an uploaded file as an attachment card on its own lines: " +
 	":::attachment{id=<id>} then :::. Keep the image and attachment lines you read when you write content back. " +
+	"A checklist (lines - [ ] and - [x]) is a list of things to do. To let the reader choose instead, put the checklist between " +
+	"a line :::choose-one (at most one item ticked) or :::choose-any (any number ticked) and a line :::, with nothing else " +
+	"between them. A choose-one list with two ticked items is refused. Keep these lines when you write content back: without " +
+	"them the list is things to do again. A checklist inside an item is a list of its own, things to do unless it has its own lines. " +
 	"A ```mermaid fenced code block is a Mermaid diagram, kept exactly as written."
 
 func (a *adapter) addKBSetAITagTool(s *sdk.Server) {

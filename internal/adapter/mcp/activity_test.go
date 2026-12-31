@@ -344,3 +344,27 @@ func TestReadFolderCriteria(t *testing.T) {
 	}
 	s.agent("arjun", "").refused(pipeline.CodeNotFound, "kb_read_folder", args{"folderId": f})
 }
+
+// Both tools tell an agent what a change was from and to.
+func TestActivityTellsValues(t *testing.T) {
+	s := newSpace(t)
+	parent, iss := s.issue("Parent"), s.issue("Fix it")
+	key := iss.str("key")
+	s.ok("issue_set_parent", args{"key": key, "parent": parent.str("key")})
+	s.ok("issue_set_due_date", args{"key": key, "dueDate": "2027-02-01"})
+	want := `[{"field":"parent","from":null,"to":{"id":"` + parent.str("issueId") + `","key":"` + parent.str("key") + `","kind":"issue","text":"Parent"}}]`
+	wantDue := `[{"field":"dueDate","from":null,"to":{"text":"2027-02-01"}}]`
+
+	feed := s.activity(args{})
+	timeline := s.ok("issue_timeline", args{"key": key}).list("entries")
+	for tool, got := range map[string][]result{
+		"activity_list":  {feed[1], feed[0], feed[2]},
+		"issue_timeline": {timeline[1], timeline[2], timeline[0]},
+	} {
+		for k, want := range []string{want, wantDue, "null"} {
+			if raw, _ := json.Marshal(got[k]["changes"]); string(raw) != want {
+				t.Errorf("%s: changes = %s, want %s", tool, raw, want)
+			}
+		}
+	}
+}

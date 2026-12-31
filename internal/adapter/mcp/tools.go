@@ -26,6 +26,8 @@ type Dispatcher interface {
 type call struct {
 	token  org.TokenInfo
 	client string
+	// agent is the identifier the agent gave itself, "" for none.
+	agent string
 }
 
 // ---- definitions ------------------------------------------------------------
@@ -149,7 +151,7 @@ func add[A any](s *sdk.Server, name, title, description string, e effect, params
 		if err := arguments(req.Params.Arguments, params, &in); err != nil {
 			return toolError(err), nil
 		}
-		return toolResult(h(ctx, call{token: token, client: clientName(req)}, in)), nil
+		return toolResult(h(ctx, call{token: token, client: clientName(req), agent: agentFrom(ctx)}, in)), nil
 	})
 }
 
@@ -169,7 +171,7 @@ func (a *adapter) dispatchAs(ctx context.Context, c call, commandID, name string
 		return err
 	}
 	res, err := a.d.Dispatch(ctx, pipeline.Envelope{
-		CommandID: commandID, Name: name, Payload: b, Actor: c.token.Actor(c.client),
+		CommandID: commandID, Name: name, Payload: b, Actor: c.token.Actor(c.client, c.agent),
 	})
 	if err != nil {
 		return err

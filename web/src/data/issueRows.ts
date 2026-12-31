@@ -10,7 +10,7 @@ export type IssueField = 'status' | 'type' | 'priority' | 'title' | 'assignee' |
 type RowState = { pending?: boolean; failed?: string; commandId?: string }
 
 /** Fields a row this tab created does not have until the server answers. */
-type Unset = 'createdBy' | 'createdAt' | 'statusChangedAt' | 'doneAt' | 'assigneeId' | 'labelIds' | 'dueDate' | 'parentId' | 'custom' | 'rank'
+type Unset = 'createdBy' | 'createdAt' | 'statusChangedAt' | 'doneAt' | 'assigneeId' | 'labelIds' | 'dueDate' | 'parentId' | 'claim' | 'custom' | 'rank'
 /** An issue row. A create the server has not confirmed has no key yet (number 0). */
 export type IssueRow = Omit<IssueJSON, Unset | 'key'> & Partial<Pick<IssueJSON, Unset>> & { key: string | null } & RowState
 

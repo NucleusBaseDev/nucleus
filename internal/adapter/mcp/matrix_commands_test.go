@@ -54,6 +54,14 @@ func ownCommandCases() map[string]cmdCase {
 		}},
 		settings.CmdSetAppearance: {on: onSelf, p: func(*fixture, *actor) map[string]any { return map[string]any{"appearance": "dark"} }},
 		settings.CmdSeedTimeZone:  {on: onSelf, p: func(*fixture, *actor) map[string]any { return map[string]any{"timeZone": "UTC"} }},
+		issues.CmdOpenToday: {on: onWorkspaceVisible, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"workspaceId": f.ws})
+		}, expect: func(a *actor) outcome {
+			if a.root || a.inside() {
+				return allowed
+			}
+			return notFound
+		}},
 		settings.CmdSet: {on: onWorkspace, p: func(f *fixture, _ *actor) map[string]any {
 			return map[string]any{"orgId": f.org, "level": "workspace", "scopeId": f.ws, "key": settings.KeyKBEnabled, "value": true}
 		}},
@@ -155,6 +163,9 @@ func kbCommandCases() map[string]cmdCase {
 		kb.CmdSetPageTemplate: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"pageId": f.newPage(), "isTemplate": true})
 		}},
+		kb.CmdSetChoicesDone: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"pageId": f.newChoicePage(), "done": true})
+		}},
 		kb.CmdRenamePage: {on: onKB, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"pageId": f.newPage(), "name": f.uniq("Renamed ")})
 		}},
@@ -211,6 +222,17 @@ func issueCommandCases() map[string]cmdCase {
 		issues.CmdSetDueDate: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"issueId": f.issue, "dueDate": "2026-12-31"})
 		}},
+		issues.CmdClaimIssue: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			id, _ := f.newIssue()
+			return orgPayload(f, map[string]any{"issueId": id, "place": "my-branch"})
+		}},
+		issues.CmdReleaseIssue: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"issueId": f.issue})
+		}},
+		issues.CmdSetChoicesDone: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			id, _ := f.newChoiceIssue()
+			return orgPayload(f, map[string]any{"issueId": id, "done": true})
+		}},
 		issues.CmdSetTitle: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"issueId": f.issue, "title": "Narwhalissue"})
 		}},
@@ -236,6 +258,9 @@ func catalogCommandCases() map[string]cmdCase {
 		}},
 		issues.CmdRenameStatus: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"projectId": f.project, "statusId": f.catalogEntry("status"), "name": f.uniq("S")})
+		}},
+		issues.CmdSetStatusWaits: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "statusId": f.catalogEntry("status"), "waitsForPerson": true})
 		}},
 		issues.CmdReorderStatuses: {on: onProject, p: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"projectId": f.project, "statusIds": f.catalogOrder("status")})

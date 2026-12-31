@@ -3,6 +3,7 @@ import { NodeSelection, Plugin, PluginKey, Selection, TextSelection, type Editor
 import { moveBlock, movableBlockPos } from './blocks'
 import { HANDLE_TYPES } from './schema/model'
 import { canTick } from './schema/taskItem'
+import { tickItem } from './schema/taskList'
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform)
 
@@ -110,7 +111,8 @@ export const EditorKeys = Extension.create({
               for (let d = $p.depth; d > 0; d--) {
                 const node = $p.node(d)
                 if (node.type.name !== 'taskItem') continue
-                view.dispatch(view.state.tr.setNodeMarkup($p.before(d), undefined, { ...node.attrs, checked: !node.attrs.checked }))
+                const tr = tickItem(view.state, $p.before(d), !node.attrs.checked)
+                if (tr) view.dispatch(tr)
                 break
               }
               return true

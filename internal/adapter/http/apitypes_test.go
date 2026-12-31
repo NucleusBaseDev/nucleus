@@ -104,12 +104,15 @@ var resultTypes = map[string]string{
 	kb.CmdRenamePage:                  "PageWrittenJSON",
 	kb.CmdMovePage:                    "PageWrittenJSON",
 	kb.CmdSetPageTemplate:             "PageWrittenJSON",
+	kb.CmdSetChoicesDone:              "PageChoicesJSON",
 	kb.CmdUpdatePageContent:           "PageWrittenJSON",
 	issues.CmdCreateProject:           "ProjectWrittenJSON",
 	issues.CmdCreateStatus:            "ProjectWrittenJSON",
 	issues.CmdRenameStatus:            "ProjectWrittenJSON",
 	issues.CmdReorderStatuses:         "ProjectWrittenJSON",
 	issues.CmdDeleteStatus:            "ProjectWrittenJSON",
+	issues.CmdSetStatusWaits:          "ProjectWrittenJSON",
+	issues.CmdOpenToday:               "TodayOpened",
 	issues.CmdCreateType:              "ProjectWrittenJSON",
 	issues.CmdRenameType:              "ProjectWrittenJSON",
 	issues.CmdReorderTypes:            "ProjectWrittenJSON",
@@ -128,6 +131,9 @@ var resultTypes = map[string]string{
 	issues.CmdSetDueDate:              "IssueJSON",
 	issues.CmdSetParent:               "IssueJSON",
 	issues.CmdSetAttribute:            "IssueJSON",
+	issues.CmdClaimIssue:              "IssueJSON",
+	issues.CmdReleaseIssue:            "IssueJSON",
+	issues.CmdSetChoicesDone:          "IssueChoicesJSON",
 	issues.CmdReorder:                 "IssueReorderedJSON",
 	issues.CmdDefineAttribute:         "AttributeDefJSON",
 	issues.CmdAddComment:              "CommentAddedJSON",
@@ -404,6 +410,15 @@ func (c *apiTour) content() {
 	c.run(org.CmdGrantRole, map[string]any{"userId": c.editorID, "resourceKind": "org", "resourceId": c.orgID, "role": "editor"})
 	c.run(issues.CmdSetAssignee, map[string]any{"issueId": c.issueID, "assigneeId": c.editorID})
 	c.run(issues.CmdSetDueDate, map[string]any{"issueId": c.issueID, "dueDate": "2020-01-02"})
+	c.run(issues.CmdOpenToday, map[string]any{})
+	c.run(issues.CmdClaimIssue, map[string]any{"issueId": sub, "place": "my-branch"})
+	c.run(issues.CmdReleaseIssue, map[string]any{"issueId": sub})
+	c.run(issues.CmdClaimIssue, map[string]any{"issueId": c.issueID})
+	const choices = ":::choose-one\n- [x] Red\n- [ ] Blue\n:::\n"
+	c.run(kb.CmdUpdatePageContent, map[string]any{"pageId": c.pageID, "baseContentRevision": 1, "markdown": choices})
+	c.run(kb.CmdSetChoicesDone, map[string]any{"pageId": c.pageID, "done": true})
+	c.run(issues.CmdUpdateDescription, map[string]any{"issueId": c.issueID, "baseContentRevision": 1, "markdown": choices})
+	c.run(issues.CmdSetChoicesDone, map[string]any{"issueId": c.issueID, "done": true})
 	comment := map[string]any{"issueId": c.issueID, "commentId": newID(), "content": c.linkTo("see")}
 	c.run(issues.CmdAddComment, comment)
 	delete(comment, "content")
@@ -476,6 +491,10 @@ func (c *apiTour) trash() {
 		unit := c.run(history.CmdTrashItem, page)
 		c.readOrg()
 		c.run(then, map[string]any{"itemKind": "page", "itemId": c.otherID, "workspaceId": c.wsID, "trashUnitId": unit["trashUnitId"]})
+		// A restored page is a change that names no field.
+		if rec := c.editor.do("GET", "/api/v1/o/"+c.orgID+"/today", nil, nil); rec.Code != 200 {
+			c.t.Fatalf("GET today = %d %s", rec.Code, rec.Body)
+		}
 	}
 	c.run(history.CmdTrashItem, map[string]any{"itemKind": "issue", "itemId": c.issueID, "subIssues": "detach"})
 	c.run(history.CmdTrashItem, map[string]any{"itemKind": "project", "itemId": c.projectID})

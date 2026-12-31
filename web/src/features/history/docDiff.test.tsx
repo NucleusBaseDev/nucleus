@@ -105,6 +105,8 @@ describe('diffDocs', () => {
     expect(summary(doc(task('Do it', false, item, p)), doc(task('Do it', true, item, p)))).toEqual([['changed', 'Do it', 'Ticked']])
     const heading = (level: number): DocNode => ({ type: 'heading', attrs: { id: h, level }, content: [text('Title')] })
     expect(summary(doc(heading(2)), doc(heading(3)))).toEqual([['changed', 'Title', 'Heading level 2 to 3']])
+    const choice = { ...task('Do it', false, item, p), attrs: { id: FIXED, choice: 'one' } }
+    expect(summary(doc(task('Do it', false, item, p)), doc(choice)).map(([, , note]) => note)).toEqual(['Kind of checklist changed'])
   })
 
   it('shows a changed link chip as one out, one in', () => {

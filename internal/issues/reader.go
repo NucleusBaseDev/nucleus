@@ -315,6 +315,9 @@ func (r *Reader) IssueByKey(ctx context.Context, a access.Actor, orgID, key stri
 	if !access.CanRead(a, access.Target{Kind: KindIssue, ID: i.ID, OrgID: orgID}) {
 		return IssueView{}, false, nil
 	}
+	if err := shared.CheckChoices(ctx, i.ChoicesDone, i.Description); err != nil {
+		return IssueView{}, false, err
+	}
 	parts, ok, err := r.projectParts(ctx, orgID, p.ID)
 	if err != nil || !ok {
 		return IssueView{}, false, err

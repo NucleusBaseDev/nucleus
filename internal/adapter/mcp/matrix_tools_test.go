@@ -119,6 +119,9 @@ func kbToolCases() map[string]toolCase {
 		"kb_set_template": {on: onKB, command: kb.CmdSetPageTemplate, args: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"pageId": f.newPage(), "isTemplate": true})
 		}},
+		"kb_set_choices_done": {on: onKB, command: kb.CmdSetChoicesDone, args: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"pageId": f.newChoicePage(), "done": true})
+		}},
 		"kb_set_ai_tag": {on: onKB, command: kb.CmdSetAITag, args: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"pageId": f.newPage()})
 		}},
@@ -170,6 +173,16 @@ func issueToolCases() map[string]toolCase {
 		"issue_set_due_date": {on: onProject, command: issues.CmdSetDueDate, args: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"key": f.issueKey, "dueDate": "2026-12-31"})
 		}},
+		"issue_claim": {on: onProject, command: issues.CmdClaimIssue, args: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"key": newKey(f), "place": "my-branch"})
+		}},
+		"issue_release": {on: onProject, command: issues.CmdReleaseIssue, args: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"key": f.issueKey})
+		}},
+		"issue_set_choices_done": {on: onProject, command: issues.CmdSetChoicesDone, args: func(f *fixture, _ *actor) map[string]any {
+			_, key := f.newChoiceIssue()
+			return orgPayload(f, map[string]any{"key": key, "done": true})
+		}},
 		"issue_update_description": {on: onProject, command: issues.CmdUpdateDescription, args: func(f *fixture, _ *actor) map[string]any {
 			kk := newKey(f)
 			return orgPayload(f, map[string]any{"key": kk, "description": "Edited.", "baseContentRevision": f.issueRevision(kk)})
@@ -207,6 +220,9 @@ func catalogToolCases() map[string]toolCase {
 		}},
 		"project_status_rename": {on: onProject, command: issues.CmdRenameStatus, args: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"projectId": f.project, "statusId": f.catalogEntry("status"), "name": f.uniq("S")})
+		}},
+		"project_status_set_waits": {on: onProject, command: issues.CmdSetStatusWaits, args: func(f *fixture, _ *actor) map[string]any {
+			return orgPayload(f, map[string]any{"projectId": f.project, "statusId": f.catalogEntry("status"), "waitsForPerson": true})
 		}},
 		"project_status_reorder": {on: onProject, command: issues.CmdReorderStatuses, args: func(f *fixture, _ *actor) map[string]any {
 			return orgPayload(f, map[string]any{"projectId": f.project, "statusIds": f.catalogOrder("status")})

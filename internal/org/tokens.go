@@ -83,13 +83,15 @@ func (t TokenInfo) Valid() bool { return t.RevokedAt == nil && !t.Deactivated }
 
 // Actor builds the request's agent actor (AD-14, AD-18): the token's user,
 // labelled with the client's self-reported name, or the token's name when it
-// gives none. Like a session's actor it carries Root (AD-4: per request).
-func (t TokenInfo) Actor(client string) access.Actor {
+// gives none, and with the identifier the agent gave itself, a label too ("" for
+// none). Like a session's actor it carries Root (AD-4: per request).
+func (t TokenInfo) Actor(client, agent string) access.Actor {
 	c := cleanClientName(client)
 	if c == "" {
 		c = cleanClientName(t.Name)
 	}
 	a := access.AgentActor(t.UserID, t.Username, c)
+	a.Agent = shared.CleanAgent(agent)
 	a.Root, a.RootLimited = t.Root, t.Root && t.RootLimited
 	a.CreatesOrgs = t.Root || t.CreatesOrgs
 	if !t.Root || t.RootLimited {
@@ -98,22 +100,8 @@ func (t TokenInfo) Actor(client string) access.Actor {
 	return a
 }
 
-// cleanClientName makes a self-reported name safe in a label: control and
-// format characters (and line separators) are removed, the rest trimmed and
-// capped at MaxTokenNameLen characters.
-func cleanClientName(s string) string {
-	s = strings.Map(func(r rune) rune {
-		if r == utf8.RuneError || unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) {
-			return -1
-		}
-		return r
-	}, s)
-	s = strings.TrimSpace(s)
-	if r := []rune(s); len(r) > MaxTokenNameLen {
-		s = strings.TrimSpace(string(r[:MaxTokenNameLen]))
-	}
-	return s
-}
+// cleanClientName makes a self-reported name safe in a label.
+func cleanClientName(s string) string { return shared.CleanLabel(s, MaxTokenNameLen) }
 
 // NewTokenSecret makes a fresh token: raw is the secret shown once; hash and
 // prefixHint are the only parts of it that go into org.CreateAccessToken.

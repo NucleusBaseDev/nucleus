@@ -99,6 +99,7 @@ type markerNode struct {
 	marker       markerKind
 	text         string // summary, or directive name
 	attrs        string // directive attributes
+	fence        int    // colons of a directive's line
 	hasSummary   bool
 	droppedAttrs bool
 }
@@ -149,12 +150,13 @@ func (markerParser) Open(parent ast.Node, reader text.Reader, pc parser.Context)
 	} else if detailsCloseRe.Match(line) {
 		n = &markerNode{marker: markDetailsClose}
 	} else if m := directiveOpenRe.FindSubmatch(line); m != nil {
-		n = &markerNode{marker: markDirectiveOpen, text: string(m[1]), attrs: string(m[2])}
+		n = &markerNode{marker: markDirectiveOpen, text: string(m[1]), attrs: string(m[2]), fence: 3}
 	} else if directiveCloseRe.Match(line) {
-		n = &markerNode{marker: markDirectiveClose}
-	} else {
+		n = &markerNode{marker: markDirectiveClose, fence: 3}
+	} else if n = longChoiceMarker(line, pc); n == nil {
 		return nil, parser.NoChildren
 	}
+	trackChoice(n, pc)
 	reader.AdvanceToEOL()
 	return n, parser.NoChildren
 }

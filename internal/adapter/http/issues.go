@@ -9,34 +9,6 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
-func (a *api) getToday(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
-	actor := s.info.Actor()
-	_, ok, err := a.org.Org(r.Context(), actor, r.PathValue("orgId"))
-	if err != nil {
-		WriteError(w, err)
-		return
-	}
-	if !ok {
-		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "organization not found"))
-		return
-	}
-	cursor, limit, ok := pageParams(r)
-	if !ok {
-		WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "limit must be a positive integer"))
-		return
-	}
-	l, ok, err := a.issues.Today(r.Context(), actor, r.PathValue("orgId"), r.URL.Query().Get("workspaceId"), cursor, limit)
-	if err != nil {
-		WriteError(w, err)
-		return
-	}
-	if !ok {
-		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "scope not found"))
-		return
-	}
-	writeJSON(w, nethttp.StatusOK, l)
-}
-
 // getProjects serves one page of a workspace's projects.
 func (a *api) getProjects(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
 	cursor, limit, ok := pageParams(r)
@@ -83,7 +55,7 @@ func listQuery(r *nethttp.Request) issues.ListQuery {
 	v := r.URL.Query()
 	return issues.ListQuery{
 		Statuses: v["status"], Types: v["type"], Assignees: v["assignee"], Priorities: v["priority"], Labels: v["label"],
-		Due: v["due"], Text: v.Get("q"), Sort: v.Get("sort"), Dir: v.Get("dir"), Group: v.Get("group"), Today: v.Get("today"),
+		Due: v["due"], Claimed: v.Get("claimed"), Text: v.Get("q"), Sort: v.Get("sort"), Dir: v.Get("dir"), Group: v.Get("group"), Today: v.Get("today"),
 	}
 }
 

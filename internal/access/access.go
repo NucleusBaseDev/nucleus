@@ -90,6 +90,11 @@ type Actor struct {
 	// Client is the agent's client name (MCP clientInfo, else the token
 	// name); empty for users.
 	Client string
+	// Agent is the identifier an agent gave itself, such as "Claude Code on
+	// MACHINE-A": it tells agents that share a token apart. It is a label the
+	// caller reports about itself, never proof of anything, so no permission
+	// may depend on it.
+	Agent string
 
 	// grants are the user's grants, read for this request. A pointer keeps
 	// Actor comparable.

@@ -46,6 +46,7 @@ func (a *adapter) addCatalogTools(s *sdk.Server) {
 	a.addStatusCreateTool(s)
 	a.addTypeCreateTool(s)
 	a.addLabelCreateTool(s)
+	a.addStatusWaitsTool(s)
 	for _, k := range []catalogKind{
 		{"status", "status", "statuses", issues.CmdRenameStatus, issues.CmdDeleteStatus, issues.CmdReorderStatuses},
 		{"type", "issue type", "issue types", issues.CmdRenameType, issues.CmdDeleteType, issues.CmdReorderTypes},
@@ -70,6 +71,21 @@ func (a *adapter) addStatusCreateTool(s *sdk.Server) {
 			StatusID string `json:"statusId"`
 		}) (any, error) {
 			return a.catalogCommand(ctx, c, issues.CmdCreateStatus, in.at, map[string]any{"statusId": entityID(in.StatusID), "name": in.Name, "category": in.Category})
+		})
+}
+
+func (a *adapter) addStatusWaitsTool(s *sdk.Server) {
+	add(s, "project_status_set_waits", "Set whether a status waits for a person", "Turn the switch \"Waits for a person\" of a project's "+
+		"status on or off. It is off until an admin turns it on. While it is on, Today shows the issues in this status under Needs you: to "+
+		"their assignee, or to everyone who can edit the project when they have none. A done status can't have it.", changes,
+		[]param{orgIDParam, projectIDParam, required(text("statusId", "status id, from issue_list")),
+			required(boolean("waitsForPerson", "true if an issue in this status waits for a person"))},
+		func(ctx context.Context, c call, in struct {
+			at
+			StatusID       string `json:"statusId"`
+			WaitsForPerson *bool  `json:"waitsForPerson"`
+		}) (any, error) {
+			return a.catalogCommand(ctx, c, issues.CmdSetStatusWaits, in.at, map[string]any{"statusId": in.StatusID, "waitsForPerson": in.WaitsForPerson})
 		})
 }
 

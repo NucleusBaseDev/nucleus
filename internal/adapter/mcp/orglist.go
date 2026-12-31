@@ -217,7 +217,7 @@ func (a *adapter) listPage(ctx context.Context, t org.TokenInfo, client, cursor 
 	if err != nil {
 		return orgListResult{}, err
 	}
-	actor := t.Actor(client)
+	actor := t.Actor(client, "")
 	orgs, err := a.org.Orgs(ctx, actor)
 	if err != nil {
 		return orgListResult{}, err

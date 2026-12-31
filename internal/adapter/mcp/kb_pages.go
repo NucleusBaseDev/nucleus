@@ -6,6 +6,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/NucleusBaseDev/nucleus/internal/kb"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
@@ -16,6 +17,8 @@ type pageRead struct {
 	WorkspaceID string       `json:"workspaceId"`
 	Markdown    string       `json:"markdown"`
 	Sections    []kb.Section `json:"sections"`
+	// ChoicesDone says who finished choosing in the page's choice lists.
+	ChoicesDone *pipeline.ChoicesDone `json:"choicesDone"`
 }
 
 type linkedBlock struct {
@@ -29,7 +32,7 @@ type pageArgs struct {
 }
 
 func (a *adapter) readPage(ctx context.Context, c call, in pageArgs) (any, error) {
-	p, ok, err := a.kb.PageMarkdown(ctx, c.token.Actor(c.client), in.OrgID, in.PageID)
+	p, ok, err := a.kb.PageMarkdown(ctx, c.token.Actor(c.client, c.agent), in.OrgID, in.PageID)
 	if err != nil {
 		return nil, err
 	}
@@ -37,12 +40,12 @@ func (a *adapter) readPage(ctx context.Context, c call, in pageArgs) (any, error
 		return nil, shared.NotFound(kb.KindPage)
 	}
 	return pageRead{pageEntry: newPageEntry(p.PageMeta, p.EffectiveTag), WorkspaceID: p.WorkspaceID,
-		Markdown: p.Markdown, Sections: p.Sections}, nil
+		Markdown: p.Markdown, Sections: p.Sections, ChoicesDone: p.ChoicesDone}, nil
 }
 
 func (a *adapter) addKBReadPageTool(s *sdk.Server) {
 	add(s, "kb_read_page", "Read a page", "Read one page: its canonical Markdown, revision, contentRevision, effective tag "+
-		"and section index [{id, level, text, path}].", reads, []param{orgIDParam, pageIDParam}, a.readPage)
+		"and section index [{id, level, text, path}]. "+choicesDoneHelp, reads, []param{orgIDParam, pageIDParam}, a.readPage)
 }
 
 func (a *adapter) addKBCreatePageTool(s *sdk.Server) {

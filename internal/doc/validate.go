@@ -182,6 +182,8 @@ func (v *validator) children(n *Node, s *Spec, p, cp string) error {
 	switch n.Type {
 	case TypeTable:
 		return tableShape(n, cp)
+	case TypeTaskList:
+		return oneChosen(n, cp)
 	case TypeOrderedList:
 		if last := attrInt(n, "start", 1) + len(n.Content) - 1; last > 999999999 {
 			return &ValidationError{Path: p + ".attrs.start", Message: fmt.Sprintf("the last item would be numbered %d; markers have at most 9 digits", last)}
@@ -315,7 +317,7 @@ func attrs(m *map[string]any, s *Spec, p string, block bool) error {
 			if d.Required {
 				return &ValidationError{Path: kp, Message: "missing required attribute"}
 			}
-			a[d.Name] = d.Default
+			d.set(a, d.Default)
 			continue
 		}
 		val, err := coerce(raw, d.Kind)
@@ -327,12 +329,22 @@ func attrs(m *map[string]any, s *Spec, p string, block bool) error {
 				return &ValidationError{Path: kp, Message: err.Error()}
 			}
 		}
-		a[d.Name] = val
+		d.set(a, val)
 	}
 	if !block && len(a) == 0 {
 		*m = nil
 	}
 	return nil
+}
+
+// set stores the attribute's value, or takes the attribute out where its
+// default is left out.
+func (d Attr) set(attrs map[string]any, val any) {
+	if d.OmitDefault && val == d.Default {
+		delete(attrs, d.Name)
+		return
+	}
+	attrs[d.Name] = val
 }
 
 func coerce(raw any, k AttrKind) (any, error) {

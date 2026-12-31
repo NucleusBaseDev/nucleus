@@ -57,6 +57,10 @@ export const MARK_ORDER = ['link', 'bold', 'italic', 'strike', 'highlight', 'cod
 export const CALLOUT_TYPES = ['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION'] as const
 export type CalloutType = (typeof CALLOUT_TYPES)[number]
 
+/** The kinds of a choice list, a task list's `choice` (doc.ChoiceOne, doc.ChoiceAny); one of things to do has none. */
+export const CHOICES = ['one', 'any'] as const
+export type Choice = (typeof CHOICES)[number]
+
 /** Block types that show a block handle (UX P3). Text blocks never do. */
 export const HANDLE_TYPES = new Set(['table', 'image', 'codeBlock', 'htmlBlock', 'attachment', 'videoEmbed'])
 

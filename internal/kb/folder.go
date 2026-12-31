@@ -37,6 +37,24 @@ func folderNameFree(ctx context.Context, p FolderPort, parentID, fold, exceptID 
 	return nil
 }
 
+// folderValue is the folder as a recorded value of an item's place.
+func folderValue(f Folder) *pipeline.FieldValue {
+	return &pipeline.FieldValue{Text: f.Name, ID: f.ID, Kind: KindFolder}
+}
+
+// oldFolderValue is folderValue of the folder an item leaves; withheld when it
+// can't be read.
+func oldFolderValue(ctx context.Context, p FolderLookup, id string) (*pipeline.FieldValue, error) {
+	f, ok, err := p.Folder(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return &pipeline.FieldValue{Kind: KindFolder, Withheld: true}, nil
+	}
+	return folderValue(f), nil
+}
+
 // ---- kb.CreateFolder --------------------------------------------------------
 
 // CreateFolder creates a folder under ParentID. It is idempotent by
@@ -129,6 +147,7 @@ func renameFolder(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *Rename
 	if err := p.SetFolderName(ctx, f.ID, name, fold); err != nil {
 		return nil, err
 	}
+	c.RecordChange("name", pipeline.TextValue(f.Name), pipeline.TextValue(name))
 	c.changed(KindFolder, f.ID)
 	return itemResult{KindFolder, f.ID}, nil
 }
@@ -196,9 +215,14 @@ func moveFolder(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *MoveFold
 	if err := folderNameFree(ctx, p, parent.ID, FoldName(f.Name), f.ID); err != nil {
 		return nil, err
 	}
+	from, err := oldFolderValue(ctx, p, *f.ParentID)
+	if err != nil {
+		return nil, err
+	}
 	if err := p.SetFolderParent(ctx, f.ID, parent.ID); err != nil {
 		return nil, err
 	}
+	c.RecordChange("folder", from, folderValue(parent))
 	c.changed(KindFolder, f.ID)
 	return itemResult{KindFolder, f.ID}, nil
 }

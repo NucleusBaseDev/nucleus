@@ -53,7 +53,7 @@ func (a *adapter) target(ctx context.Context, c call, in folderArgs) (string, kb
 	}
 	id := in.FolderID
 	if id == "" {
-		home, ok, err := a.kb.HomeFolder(ctx, c.token.Actor(c.client), in.OrgID, in.WorkspaceID)
+		home, ok, err := a.kb.HomeFolder(ctx, c.token.Actor(c.client, c.agent), in.OrgID, in.WorkspaceID)
 		if err != nil {
 			return "", after, err
 		}
@@ -90,7 +90,7 @@ func (a *adapter) listFolder(ctx context.Context, c call, in folderArgs) (any, e
 	out := folderListing{Folders: []folderEntry{}, Pages: []pageEntry{}}
 	page := budget{limit: listBudget}
 	for {
-		l, ok, err := a.kb.ListFolder(ctx, c.token.Actor(c.client), in.OrgID, id, after, folderBatch)
+		l, ok, err := a.kb.ListFolder(ctx, c.token.Actor(c.client, c.agent), in.OrgID, id, after, folderBatch)
 		if err != nil {
 			return nil, err
 		}
@@ -138,7 +138,7 @@ func (a *adapter) readFolder(ctx context.Context, c call, in folderArgs) (any, e
 	page := budget{limit: folderReadBudget}
 	last := after.ID
 	for {
-		l, ok, err := a.kb.FolderPages(ctx, c.token.Actor(c.client), in.OrgID, id, last, readBatch)
+		l, ok, err := a.kb.FolderPages(ctx, c.token.Actor(c.client, c.agent), in.OrgID, id, last, readBatch)
 		if err != nil {
 			return nil, err
 		}

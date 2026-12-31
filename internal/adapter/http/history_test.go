@@ -152,3 +152,25 @@ func TestActivityRoute(t *testing.T) {
 		t.Errorf("anonymous = %d", rec.Code)
 	}
 }
+
+// The timeline and the feed tell what a change was from and to.
+func TestActivityTellsValues(t *testing.T) {
+	c := newAPITour(t)
+	c.instance()
+	c.emptyOrg()
+	c.content()
+	o := "/api/v1/o/" + c.orgID
+	for _, path := range []string{o + "/issues/" + c.issueID + "/timeline", o + "/w/" + c.wsID + "/activity"} {
+		rec := c.do("GET", path, nil, nil)
+		for _, want := range []string{
+			`"changes":[{"field":"dueDate","from":null,"to":{"text":"2020-01-02"}}]`,
+			`"changes":[{"field":"labels","from":null,"to":null,"added":["Urgent"]}]`,
+			`"changes":[{"field":"custom:Estimate","from":null,"to":{"text":"3"}}]`,
+			`"changes":[{"field":"assignee","from":null,"to":{"text":"editor","id":"` + c.editorID + `"}}]`,
+		} {
+			if rec.Code != 200 || !strings.Contains(rec.Body.String(), want) {
+				t.Errorf("GET %s = %d without %s", path, rec.Code, want)
+			}
+		}
+	}
+}

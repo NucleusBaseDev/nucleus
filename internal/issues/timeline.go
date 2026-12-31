@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
@@ -37,6 +38,10 @@ type TimelineEntry struct {
 	Command       string   `json:"command,omitempty"`
 	Action        string   `json:"action,omitempty"`
 	ChangedFields []string `json:"changedFields,omitempty"`
+	// The old and new values of an event's changed fields. One whose command
+	// records none has none, and neither has one from before values were
+	// recorded.
+	Changes []pipeline.FieldChange `json:"changes,omitempty"`
 }
 
 func commentEntry(cm Comment, a access.Actor, orgID string) TimelineEntry {
@@ -66,6 +71,7 @@ type TimelineEvent struct {
 	Command       string
 	Action        string
 	ChangedFields []string
+	Changes       []pipeline.FieldChange
 }
 
 // EventSource reads the issue's activity after the position, in the
@@ -156,6 +162,7 @@ func (r *Reader) Timeline(ctx context.Context, a access.Actor, orgID, issueID, c
 		entries = append(entries, TimelineEntry{
 			Kind: EntryEvent, ID: e.ID, At: e.At, ActorID: e.ActorID, ActorLabel: e.ActorLabel,
 			ActorKind: e.ActorKind, Client: e.Client, Command: e.Command, Action: e.Action, ChangedFields: fields,
+			Changes: e.Changes,
 		})
 	}
 	slices.SortFunc(entries, func(x, y TimelineEntry) int {

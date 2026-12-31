@@ -20,7 +20,7 @@ func (a *adapter) addKBListTemplatesTool(s *sdk.Server) {
 			OrgID       string `json:"orgId"`
 			WorkspaceID string `json:"workspaceId"`
 		}) (any, error) {
-			list, ok, err := a.kb.Templates(ctx, c.token.Actor(c.client), in.OrgID, in.WorkspaceID)
+			list, ok, err := a.kb.Templates(ctx, c.token.Actor(c.client, c.agent), in.OrgID, in.WorkspaceID)
 			if err != nil {
 				return nil, err
 			}

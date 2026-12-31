@@ -38,6 +38,8 @@ type TrashItem struct {
 	before   *pipeline.Snapshot
 	// detached are the sub-issues a "detach" trash cleared, with their state before.
 	detached map[pipeline.ItemRef]pipeline.Snapshot
+	// cleared is the parent each of them lost, for its activity.
+	cleared map[pipeline.ItemRef]pipeline.FieldChange
 }
 
 func (c *TrashItem) Action() string         { return CmdTrashItem }
@@ -138,8 +140,10 @@ func trashItem(ctx context.Context, tx pipeline.Tx, a access.Actor, c *TrashItem
 		if i < len(res.ChangedBefore) {
 			if c.detached == nil {
 				c.detached = map[pipeline.ItemRef]pipeline.Snapshot{}
+				c.cleared = map[pipeline.ItemRef]pipeline.FieldChange{}
 			}
 			c.detached[it] = res.ChangedBefore[i]
+			c.cleared[it] = res.ChangedValues[i]
 		}
 	}
 	return Trashed{TrashUnitID: c.unitID, Items: res.Items, Detached: res.Changed}, nil

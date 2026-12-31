@@ -41,6 +41,7 @@ func setPriority(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetPrio
 	if err := p.SetPriority(ctx, i.ID, to); err != nil {
 		return nil, err
 	}
+	c.RecordChange("priority", pipeline.TextValue(i.Priority), pipeline.TextValue(to))
 	c.changed(KindIssue, i.ID)
 	return issueResult{i.ID}, nil
 }

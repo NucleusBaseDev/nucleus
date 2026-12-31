@@ -25,11 +25,13 @@ type TrashRequest struct {
 // items it changed without trashing them (sub-issues detached from the
 // root, AD-28), and the root's parent before the trash (a folder id, or ""
 // for none). ChangedBefore holds the state of each changed item before
-// the change, in Changed's order, so history keeps a version of it.
+// the change, in Changed's order, so history keeps a version of it, and
+// ChangedValues the field that changed on each.
 type Trashed struct {
 	Items         []ItemRef
 	Changed       []ItemRef
 	ChangedBefore []Snapshot
+	ChangedValues []FieldChange
 	ParentID      string
 }
 

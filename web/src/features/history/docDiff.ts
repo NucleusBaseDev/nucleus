@@ -251,6 +251,7 @@ function settingsNote(older: DocNode, newer: DocNode): string {
   if (newer.type === 'codeBlock') return 'Code language changed'
   if (newer.type === 'callout') return 'Callout type changed'
   if (newer.type === 'orderedList') return 'Numbering changed'
+  if (newer.type === 'taskList') return 'Kind of checklist changed'
   return 'Settings changed'
 }
 

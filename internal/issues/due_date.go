@@ -43,6 +43,7 @@ func setDueDate(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetDueDa
 	if err := p.SetDueDate(ctx, i.ID, date); err != nil {
 		return nil, err
 	}
+	c.RecordChange("dueDate", pipeline.TextValue(i.DueDate), pipeline.TextValue(date))
 	c.changed(KindIssue, i.ID)
 	return issueResult{i.ID}, nil
 }

@@ -131,6 +131,18 @@ describe('guards', () => {
     expect(screen.getByText('Late issue')).toBeTruthy()
   })
 
+  it('counts opening Today as a visit, and a refresh as none', async () => {
+    const calls = serve({ ...orgRoutes({ workspaceId: 'w', homeFolderId: 'h', folders: [home], pages: [] }), '/api/v1/cmd/issues.OpenToday': () => Response.json({ result: {} }) })
+    const sent = (part: string) => calls.filter(({ url }) => url.includes(part)).length
+    renderAt(`/o/${ORG}`)
+    expect(await screen.findByRole('heading', { name: 'All clear.' })).toBeTruthy()
+    await waitFor(() => expect(sent('issues.OpenToday')).toBe(1))
+    const reads = sent('/today')
+    fireEvent.focus(window)
+    await waitFor(() => expect(sent('/today')).toBeGreaterThan(reads))
+    expect(sent('issues.OpenToday')).toBe(1)
+  })
+
   it('opens the most recently updated page', async () => {
     vi.stubGlobal(
       'ResizeObserver',

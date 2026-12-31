@@ -34,7 +34,7 @@ func (a *adapter) addSearchTools(s *sdk.Server) {
 			param{name: "limit", schema: map[string]any{"type": "integer", "minimum": 1, "maximum": search.MaxResults,
 				"description": "most results to return; by default and at most 20"}}},
 		func(ctx context.Context, c call, in searchArgs) (any, error) {
-			return a.search.Search(ctx, c.token.Actor(c.client), in.OrgID, search.Input{
+			return a.search.Search(ctx, c.token.Actor(c.client, c.agent), in.OrgID, search.Input{
 				Q: in.Query, WorkspaceIDs: in.Workspaces, ProjectIDs: in.Projects, Kind: in.Kind, Limit: in.Limit})
 		})
 }

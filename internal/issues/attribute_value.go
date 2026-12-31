@@ -73,11 +73,36 @@ func setAttribute(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetAtt
 	if (value == nil && !had) || (value != nil && had && string(old) == string(value)) {
 		return issueResult{i.ID}, nil
 	}
+	values, err := attributeTexts(ctx, tx, d, old, value)
+	if err != nil {
+		return nil, err
+	}
 	if err := p.SetIssueAttribute(ctx, i.ID, d.ID, value); err != nil {
 		return nil, err
 	}
+	c.RecordChange("custom:"+d.Name, values[0], values[1])
 	c.changed(KindIssue, i.ID)
 	return issueResult{i.ID}, nil
+}
+
+// attributeTexts is each stored value of the attribute as a recorded value;
+// nil for none.
+func attributeTexts(ctx context.Context, tx pipeline.Tx, d AttributeDef, stored ...json.RawMessage) ([]*pipeline.FieldValue, error) {
+	texts := make([]string, len(stored))
+	for k, raw := range stored {
+		// A number's JSON is how it reads; every other type is a string.
+		if raw != nil && json.Unmarshal(raw, &texts[k]) != nil {
+			texts[k] = string(raw)
+		}
+	}
+	if d.Type == AttrTypeUser {
+		return userValues(ctx, tx, texts...)
+	}
+	out := make([]*pipeline.FieldValue, len(texts))
+	for k, s := range texts {
+		out[k] = pipeline.TextValue(s)
+	}
+	return out, nil
 }
 
 // plainNumber is a number written as a string: a plain decimal, no hex,

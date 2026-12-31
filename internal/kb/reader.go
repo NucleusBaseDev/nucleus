@@ -5,6 +5,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
@@ -83,6 +84,9 @@ func (r *Reader) Page(ctx context.Context, a access.Actor, orgID, pageID string)
 	if err != nil || !found || !enabled {
 		return Page{}, false, err
 	}
+	if err := shared.CheckChoices(ctx, p.ChoicesDone, p.Content); err != nil {
+		return Page{}, false, err
+	}
 	return p, true, nil
 }
 
@@ -118,6 +122,8 @@ type PageText struct {
 	PageInfo
 	Markdown string
 	Sections []Section
+	// ChoicesDone is the page's mark; a read of a whole folder leaves it out.
+	ChoicesDone *pipeline.ChoicesDone
 }
 
 // SectionText is one section of a page: the canonical Markdown of its blocks,
@@ -277,9 +283,10 @@ func pageText(ctx context.Context, p Page, tag Tag) (PageText, error) {
 		return PageText{}, err
 	}
 	return PageText{
-		PageInfo: PageInfo{PageMeta: p.PageMeta, EffectiveTag: tag},
-		Markdown: doc.ToMarkdown(d),
-		Sections: doc.Sections(d),
+		PageInfo:    PageInfo{PageMeta: p.PageMeta, EffectiveTag: tag},
+		Markdown:    doc.ToMarkdown(d),
+		Sections:    doc.Sections(d),
+		ChoicesDone: p.ChoicesDone,
 	}, nil
 }
 

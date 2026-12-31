@@ -8,6 +8,7 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 	"github.com/NucleusBaseDev/nucleus/internal/links"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
@@ -32,6 +33,8 @@ type typedLink struct {
 type issueRead struct {
 	issueEntry
 	Description string `json:"description"`
+	// ChoicesDone says who finished choosing in the description's choice lists.
+	ChoicesDone *pipeline.ChoicesDone `json:"choicesDone"`
 	// Attributes are the custom attributes that apply to the issue.
 	Attributes []attributeEntry `json:"attributes"`
 	// Parent is the parent issue, absent for a top-level issue.
@@ -44,7 +47,7 @@ type issueRead struct {
 }
 
 func (a *adapter) getIssue(ctx context.Context, c call, in keyArgs) (any, error) {
-	actor := c.token.Actor(c.client)
+	actor := c.token.Actor(c.client, c.agent)
 	v, ok, err := a.issues.IssueMarkdown(ctx, actor, in.OrgID, in.Key)
 	if err != nil {
 		return nil, err
@@ -72,6 +75,7 @@ func (a *adapter) getIssue(ctx context.Context, c call, in keyArgs) (any, error)
 	out := issueRead{
 		issueEntry:  newIssueEntry(v.Issue.Issue, v.Statuses, v.Types, v.Labels),
 		Description: v.Markdown,
+		ChoicesDone: v.Issue.ChoicesDone,
 		Attributes:  attributeEntries(v.Attributes),
 		SubIssues:   []issueRef{},
 		Links:       []typedLink{},
@@ -109,6 +113,6 @@ func (a *adapter) getIssue(ctx context.Context, c call, in keyArgs) (any, error)
 
 func (a *adapter) addIssueGetTool(s *sdk.Server) {
 	add(s, "issue_get", "Read an issue", "Read an issue by its key: its description as Markdown, revision, contentRevision, "+
-		"its parent and sub-issues (with their status), its typed links to other issues and its linked pages. If "+
-		"linkedPages is truncated, use issue_list_linked_pages for complete traversal.", reads, []param{orgIDParam, keyParam}, a.getIssue)
+		"its claim (who works on it, null for nobody), its parent and sub-issues (with their status), its typed links to other issues and its linked pages. If "+
+		"linkedPages is truncated, use issue_list_linked_pages for complete traversal. "+choicesDoneHelp, reads, []param{orgIDParam, keyParam}, a.getIssue)
 }

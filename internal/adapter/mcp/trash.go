@@ -83,7 +83,7 @@ func (tc trashCursor) after(items []history.TrashedItem) int {
 }
 
 func (a *adapter) listTrash(ctx context.Context, c call, in trashListArgs) (any, error) {
-	items, err := a.history.WorkspaceTrash(ctx, c.token.Actor(c.client), in.OrgID, in.WorkspaceID)
+	items, err := a.history.WorkspaceTrash(ctx, c.token.Actor(c.client, c.agent), in.OrgID, in.WorkspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +113,7 @@ func (a *adapter) restoreTrashed(ctx context.Context, c call, in struct {
 	WorkspaceID string `json:"workspaceId"`
 	TrashUnitID string `json:"trashUnitId"`
 }) (any, error) {
-	t, err := a.history.TrashedItem(ctx, c.token.Actor(c.client), in.OrgID, in.WorkspaceID, in.TrashUnitID)
+	t, err := a.history.TrashedItem(ctx, c.token.Actor(c.client, c.agent), in.OrgID, in.WorkspaceID, in.TrashUnitID)
 	if err != nil {
 		return nil, err
 	}

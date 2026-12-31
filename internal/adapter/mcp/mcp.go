@@ -198,7 +198,7 @@ func (a *adapter) observe(next sdk.MethodHandler) sdk.MethodHandler {
 				slog.String("tool", toolName(req)),
 			}
 			if t, ok := tokenFrom(ctx); ok {
-				actor := t.Actor(clientName(req))
+				actor := t.Actor(clientName(req), "")
 				attrs = append(attrs, slog.String("actor_id", actor.UserID), slog.String("actor_label", actor.Label()))
 			}
 			attrs = append(attrs, slog.String("outcome", outcome), slog.Int64("duration_ms", time.Since(start).Milliseconds()))

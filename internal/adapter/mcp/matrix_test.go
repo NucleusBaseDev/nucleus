@@ -256,6 +256,20 @@ func (f *fixture) newIssue() (id, key string) {
 	return id, res.Key
 }
 
+const choiceList = ":::choose-one\n- [x] Red\n- [ ] Blue\n:::\n"
+
+func (f *fixture) newChoicePage() string {
+	id := f.newPage()
+	f.root(kb.CmdUpdatePageContent, map[string]any{"orgId": f.org, "pageId": id, "markdown": choiceList, "baseContentRevision": f.pageRevision(id)})
+	return id
+}
+
+func (f *fixture) newChoiceIssue() (id, key string) {
+	id, key = f.newIssue()
+	f.root(issues.CmdUpdateDescription, map[string]any{"orgId": f.org, "issueId": id, "markdown": choiceList, "baseContentRevision": f.issueRevision(key)})
+	return id, key
+}
+
 func (f *fixture) pageRevision(id string) int64 {
 	p, ok, err := f.kbr.Page(context.Background(), rootActor(), f.org, id)
 	if err != nil || !ok {

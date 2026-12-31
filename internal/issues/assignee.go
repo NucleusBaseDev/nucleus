@@ -15,6 +15,32 @@ type MemberLookup interface {
 	ProjectMembers(ctx context.Context, projectID string) ([]Member, error)
 }
 
+// UsernamePort finds the usernames of user ids, whether or not the users are
+// still members or active (a read of instance.db).
+type UsernamePort interface {
+	Usernames(ctx context.Context, ids []string) (map[string]string, error)
+}
+
+// userValues is each user as a recorded value, by username; nil for "".
+func userValues(ctx context.Context, tx pipeline.Tx, ids ...string) ([]*pipeline.FieldValue, error) {
+	names, err := tx.Port(PortIssues).(UsernamePort).Usernames(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*pipeline.FieldValue, len(ids))
+	for k, id := range ids {
+		if id == "" {
+			continue
+		}
+		name := names[id]
+		if name == "" {
+			name = "Unknown"
+		}
+		out[k] = &pipeline.FieldValue{Text: name, ID: id}
+	}
+	return out, nil
+}
+
 // ---- issues.SetAssignee -----------------------------------------------------
 
 // SetAssignee assigns an issue to one of its project's members, or clears
@@ -61,9 +87,14 @@ func setAssignee(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetAssi
 	if to == i.AssigneeID {
 		return issueResult{i.ID}, nil
 	}
+	names, err := userValues(ctx, tx, i.AssigneeID, to)
+	if err != nil {
+		return nil, err
+	}
 	if err := p.SetAssignee(ctx, i.ID, to); err != nil {
 		return nil, err
 	}
+	c.RecordChange("assignee", names[0], names[1])
 	c.changed(KindIssue, i.ID)
 	return issueResult{i.ID}, nil
 }

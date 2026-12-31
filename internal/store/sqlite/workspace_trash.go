@@ -112,6 +112,7 @@ var workspaceItemPurge = []string{
 	`DELETE FROM comment WHERE org_id = ?1 AND issue_id IN (SELECT issue_id FROM issue WHERE trash_unit_id = ?2)`,
 	`DELETE FROM issue_attr WHERE org_id = ?1 AND issue_id IN (SELECT issue_id FROM issue WHERE trash_unit_id = ?2)`,
 	`DELETE FROM issue_label WHERE org_id = ?1 AND issue_id IN (SELECT issue_id FROM issue WHERE trash_unit_id = ?2)`,
+	`DELETE FROM issue_claim WHERE org_id = ?1 AND issue_id IN (SELECT issue_id FROM issue WHERE trash_unit_id = ?2)`,
 	`DELETE FROM activity WHERE org_id = ?1 AND item_kind = 'folder' AND item_id IN (SELECT folder_id FROM folder WHERE trash_unit_id = ?2)`,
 	`DELETE FROM issue WHERE org_id = ?1 AND trash_unit_id = ?2`,
 	`DELETE FROM page WHERE org_id = ?1 AND trash_unit_id = ?2`,
@@ -132,7 +133,7 @@ func underNonAI(column string) string {
 }
 
 func (p historySQL) PurgeUnit(ctx context.Context, unitID string) error {
-	for _, table := range []string{"version", "version_item", "search_block", "activity"} {
+	for _, table := range []string{"version", "version_item", "search_block", "activity", "choices_done"} {
 		_, err := p.q.ExecContext(ctx, `DELETE FROM `+table+` WHERE org_id = ?1 AND (
 			(item_kind = 'page' AND item_id IN (SELECT page_id FROM page WHERE trash_unit_id = ?2))
 			OR (item_kind = 'issue' AND item_id IN (SELECT issue_id FROM issue WHERE trash_unit_id = ?2)))`, p.orgID, unitID)

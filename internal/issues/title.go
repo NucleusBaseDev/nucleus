@@ -39,6 +39,7 @@ func setTitle(ctx context.Context, tx pipeline.Tx, _ access.Actor, c *SetTitle) 
 	if err := p.SetTitle(ctx, i.ID, title); err != nil {
 		return nil, err
 	}
+	c.RecordChange("title", pipeline.TextValue(i.Title), pipeline.TextValue(title))
 	c.changed(KindIssue, i.ID)
 	return issueResult{i.ID}, nil
 }

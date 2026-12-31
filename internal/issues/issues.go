@@ -15,6 +15,8 @@ import (
 	"context"
 	"encoding/json"
 	"time"
+
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 
 // Command names (AD-18 `/api/v1/cmd/<module>.<Command>`).
@@ -35,6 +37,11 @@ const (
 	// CmdSetParent makes an issue a sub-issue of another issue of its
 	// project, or a top-level issue again (FR-42).
 	CmdSetParent = "issues.SetParent"
+	// CmdClaimIssue and CmdReleaseIssue say who is working on an issue.
+	CmdClaimIssue   = "issues.ClaimIssue"
+	CmdReleaseIssue = "issues.ReleaseIssue"
+	// CmdSetChoicesDone says that the choices in a description are final.
+	CmdSetChoicesDone = "issues.SetChoicesDone"
 	// CmdUpdateDescriptionSection and CmdCheckCriteria edit one section of a
 	// description, and tick task items, without resending the rest.
 	CmdUpdateDescriptionSection = "issues.UpdateDescriptionSection"
@@ -103,6 +110,9 @@ type Status struct {
 	Name      string `json:"name"`
 	Category  string `json:"category"`
 	Rank      string `json:"rank"`
+	// WaitsForPerson says that an issue in this status waits for a person, who
+	// finds it on Today. It is off until an admin turns it on.
+	WaitsForPerson bool `json:"waitsForPerson"`
 }
 
 // IssueType is one of a project's issue types.
@@ -138,6 +148,8 @@ type Issue struct {
 	// ParentID is the issue's parent, another issue of its project; "" for
 	// a top-level issue (FR-42).
 	ParentID string `json:"parentId"`
+	// Claim says who is working on the issue, null when nobody claimed it.
+	Claim *Claim `json:"claim"`
 	// Custom holds the issue's custom attribute values by attribute name
 	// (FR-49): a string, or a number for a number attribute; a user
 	// attribute holds the user id. CustomByID is the same by attribute id.
@@ -178,6 +190,9 @@ func (i Issue) Summary() IssueSummary {
 type IssueDetail struct {
 	Issue
 	Description json.RawMessage `json:"description"`
+	// ChoicesDone says who finished choosing in the description's choice
+	// lists, nil for nobody.
+	ChoicesDone *pipeline.ChoicesDone `json:"choicesDone"`
 }
 
 // PortIssues is the pipeline.Tx.Port key of Port.
@@ -210,10 +225,7 @@ type Port interface {
 // found. Trashed rows, and rows under a trashed workspace, are not found.
 type Store interface {
 	OrderStore
-	// Workspaces lists live workspaces of the organization.
-	Workspaces(ctx context.Context, orgID string) ([]TodayWorkspace, error)
-	// DoneToday counts the actor's live issues completed within the local day.
-	DoneToday(ctx context.Context, orgID, projectID, userID string, start, end time.Time) (int, error)
+	TodayStore
 	// Projects lists the workspace's projects in creation order (created_at,
 	// then id), after the project `after` ("" for the start), at most limit.
 	Projects(ctx context.Context, orgID, workspaceID, after string, limit int) ([]Project, error)

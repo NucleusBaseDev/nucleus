@@ -35,9 +35,19 @@ export function docToEditor(doc: Doc): JSONContent {
   return { type: 'doc', content: withIds(content, new Set()) as JSONContent[] }
 }
 
+/** Takes the kind off lists of things to do: the doc leaves it out there, the editor says null. */
+function dropNoChoice(nodes: DocNode[]) {
+  for (const n of nodes) {
+    if (n.type === 'taskList' && n.attrs?.choice === null) delete n.attrs.choice
+    if (n.content) dropNoChoice(n.content)
+  }
+}
+
 /** The editor's JSON as a doc tree: the same nodes under `schemaVersion`. */
 export function editorToDoc(json: JSONContent): Doc {
-  return { schemaVersion: SCHEMA_VERSION, content: structuredClone(json.content ?? []) as DocNode[] }
+  const content = structuredClone(json.content ?? []) as DocNode[]
+  dropNoChoice(content)
+  return { schemaVersion: SCHEMA_VERSION, content }
 }
 
 /** Tables in the doc shape: the first row header cells, later rows body cells, rows padded to one width. */

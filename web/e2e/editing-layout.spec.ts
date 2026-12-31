@@ -781,6 +781,32 @@ test.describe('read and edit mode', () => {
     await expect(editorBody(page)).toHaveAttribute('data-mode', 'edit')
   })
 
+  test('a choose-one list keeps one choice in read mode, and its kind through an edit', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const colors: DocNode = { type: 'taskList', attrs: { choice: 'one' }, content: [...task('red', true).content!, ...task('blue').content!] }
+    const pid = await createPage(page.request, org, { doc: doc(para('Pick a color'), colors) })
+    const saved = async () => {
+      const list = (await readPage(page.request, org, pid)).content.content.find((n) => n.type === 'taskList')!
+      return { choice: list.attrs!.choice, ticks: list.content!.map((i) => i.attrs!.checked) }
+    }
+    await openPage(page, org, pid)
+    const red = page.getByRole('checkbox', { name: /red/ })
+    const blue = page.getByRole('checkbox', { name: /blue/ })
+    await blue.click()
+    await expect(red).not.toBeChecked()
+    await expect.poll(saved).toEqual({ choice: 'one', ticks: [false, true] })
+    await red.focus()
+    await page.keyboard.press('Space')
+    await expect(blue).not.toBeChecked()
+    await expect.poll(saved).toEqual({ choice: 'one', ticks: [true, false] })
+    await page.keyboard.press('e')
+    await expect(editorBody(page)).toHaveAttribute('data-mode', 'edit')
+    await page.getByText('Pick a color').click()
+    await page.keyboard.type('!')
+    await expect.poll(async () => JSON.stringify((await readPage(page.request, org, pid)).content)).toContain('!')
+    expect(await saved()).toEqual({ choice: 'one', ticks: [true, false] })
+  })
+
   routedTest('check boxes are locked in a version preview and during a restore', async ({ page }) => {
     const org = await firstOrg(page.request)
     const pid = await createPage(page.request, org, { doc: doc(task('locked')) })

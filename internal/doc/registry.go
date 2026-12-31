@@ -79,7 +79,10 @@ type Attr struct {
 	Kind     AttrKind
 	Required bool
 	Default  any
-	Check    func(v any) error
+	// OmitDefault leaves the attribute out where it has its default, so that
+	// trees from before it was added stay the same bytes.
+	OmitDefault bool
+	Check       func(v any) error
 }
 
 // Spec is one registered block, inline or mark type.
@@ -262,7 +265,8 @@ func init() {
 		Children: []string{TypeListItem},
 		Attrs:    []Attr{{Name: "start", Kind: AttrInt, Default: 1, Check: checkStart}}})
 	Register(Spec{Name: TypeTaskList, Kind: KindBlock, Projection: RoundTrip, Content: ContentChildren, Flow: true,
-		Children: []string{TypeTaskItem}})
+		Children: []string{TypeTaskItem},
+		Attrs:    []Attr{{Name: "choice", Kind: AttrString, Default: ChoiceNone, OmitDefault: true, Check: checkChoice}}})
 	Register(Spec{Name: TypeListItem, Kind: KindBlock, Projection: RoundTrip, Content: ContentBlocks})
 	Register(Spec{Name: TypeTaskItem, Kind: KindBlock, Projection: RoundTrip, Content: ContentBlocks,
 		Attrs: []Attr{{Name: "checked", Kind: AttrBool, Default: false}}})

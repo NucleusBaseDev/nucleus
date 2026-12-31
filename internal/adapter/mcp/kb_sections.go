@@ -25,7 +25,7 @@ type sectionArgs struct {
 }
 
 func (a *adapter) readSection(ctx context.Context, c call, in sectionArgs) (any, error) {
-	s, ok, err := a.kb.Section(ctx, c.token.Actor(c.client), in.OrgID, in.PageID, in.Section)
+	s, ok, err := a.kb.Section(ctx, c.token.Actor(c.client, c.agent), in.OrgID, in.PageID, in.Section)
 	if err != nil {
 		return nil, err
 	}

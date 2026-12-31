@@ -18,13 +18,28 @@ import (
 
 type ctxKey int
 
-const tokenKey ctxKey = 1
+const (
+	tokenKey ctxKey = 1
+	agentKey ctxKey = 2
+)
+
+// AgentHeader is the request header an agent names itself in, such as "Claude
+// Code on MACHINE-A". Agents on several computers may share one token and
+// report the same client name, so only this tells them apart. The agent
+// reports it about itself: it is a label on its claims, and gives no rights.
+const AgentHeader = "Nucleus-Agent"
 
 // tokenFrom is the request's authenticated token. The context reaches tool
 // handlers through the SDK.
 func tokenFrom(ctx context.Context) (org.TokenInfo, bool) {
 	t, ok := ctx.Value(tokenKey).(org.TokenInfo)
 	return t, ok
+}
+
+// agentFrom is the identifier in the request's AgentHeader, "" without one.
+func agentFrom(ctx context.Context) string {
+	s, _ := ctx.Value(agentKey).(string)
+	return s
 }
 
 // lastUsedEvery is how stale a token's stored last use must be before another
@@ -63,7 +78,8 @@ func (a *adapter) authenticate(next nethttp.Handler) nethttp.Handler {
 			a.used.TokenUsed(t.ID, now)
 		}
 		// The credentials go no further than this.
-		r = r.Clone(context.WithValue(r.Context(), tokenKey, t))
+		ctx := context.WithValue(r.Context(), tokenKey, t)
+		r = r.Clone(context.WithValue(ctx, agentKey, r.Header.Get(AgentHeader)))
 		r.Header.Del("Authorization")
 		r.Header.Del("Cookie")
 		next.ServeHTTP(w, r)

@@ -198,6 +198,26 @@ connectors, hosted agents) need Nucleus served over public HTTPS
 The token goes only in the `Authorization` header: a request with a token in its
 URL is refused. Revoke a token on the same screen and its next request fails.
 
+### Name each agent
+
+Agents on several computers may share one token and report the same client
+name. So that Nucleus can tell their claims apart, each sends its own
+identifier, its client and computer, in the `Nucleus-Agent` header:
+
+```sh
+claude mcp add --transport http nucleus http://127.0.0.1:7070/mcp \
+  --header "Authorization: Bearer <token>" \
+  --header "Nucleus-Agent: Claude Code on MACHINE-A"
+```
+
+In a JSON configuration, add it to `headers`, next to `Authorization`. A client
+that can't set headers passes `agent` to `issue_claim`, `issue_release`,
+`kb_set_choices_done` and `issue_set_choices_done`; it wins over the header.
+
+The identifier is a label that the agent reports about itself. It isn't a
+secret, nobody checks it, and it gives no rights: those come only from the
+token. Control characters are removed and it is cut to 200 characters.
+
 ### Owner-run client checks
 
 Claude Code is covered by the automated MCP tests. Two clients need a person
@@ -223,12 +243,13 @@ the tracking issue (BEN-14):
 |---|---|
 | `org_list` | Your organizations, workspaces and projects |
 | `kb_list_folder` | A folder's folders (with purpose and tag) and pages |
-| `kb_read_page` | A page as Markdown, with its revisions and section index |
+| `kb_read_page` | A page as Markdown, with its revisions, section index and `choicesDone`: who finished choosing in its choice lists, and whether that is still `current` |
 | `kb_read_section` | One section of a page, by heading id, text or path (`Design > API`) |
 | `kb_read_folder` | The Markdown of a folder's pages |
 | `kb_create_folder`, `kb_create_page` | Create a folder, or a page from Markdown or as a copy of a template (`templateId`; the name defaults to the template's) |
 | `kb_list_templates` | A workspace's page templates, with their folder path |
 | `kb_set_template` | Mark a page as a template, or no longer one |
+| `kb_set_choices_done` | Mark the choices on a page as done (`done` true), or take the mark away; optional `agent` |
 | `kb_update_page` | Replace a page's Markdown, based on its `contentRevision` |
 | `kb_update_section` | Replace, rename, delete or add (`after` a section, or `end`) one section of a page, based on its `contentRevision` |
 | `kb_rename_folder`, `kb_rename_page` | Rename |
@@ -237,9 +258,9 @@ the tracking issue (BEN-14):
 | `kb_set_ai_tag` | Tag a folder or page AI |
 | `kb_link_page` | Append a link to a page, section or issue to a page |
 | `file_upload` | Upload a file (base64) into a page (`pageId`) or an issue (`key`); returns its `id` and `ref` to reference as `![alt](nucleus://file/<id>)` or `:::attachment{id=<id>}`. Videos are refused; the instance upload limit applies (`too_large` with `details.limit` in bytes) |
-| `issue_list` | A project's issues, statuses, types, labels and members (who issues may be assigned to). Filters (each a list, any value matches; all filters apply): `status`, `type`, `assignee` (`none`: unassigned), `priority`, `label` (`none`: no label), `due` (`overdue`, `today`, `week`, `none`, `any`), and `text` in the title. `sort` (`number`, `title`, `status`, `type`, `priority`, `assignee`, `due`, `created`, `updated`, or `manual`: the order people give the issues by hand) with `dir` (`asc`, `desc`); `group` returns counts per value over the filtered set |
-| `issue_today` | The token owner's open assigned issues due today or overdue, in accessible projects. Optionally name `workspaceId`; otherwise it covers accessible workspaces in the organization. Follow `nextCursor` with the same scope |
-| `issue_get` | An issue by key, with its description, parent, sub-issues, typed links and linked pages |
+| `issue_list` | A project's issues, statuses, types, labels and members (who issues may be assigned to). Filters (each a list, any value matches; all filters apply): `status`, `type`, `assignee` (`none`: unassigned), `priority`, `label` (`none`: no label), `due` (`overdue`, `today`, `week`, `none`, `any`), and `text` in the title; `claimed` (`any`, `none`) is a single value. `sort` (`number`, `title`, `status`, `type`, `priority`, `assignee`, `due`, `created`, `updated`, or `manual`: the order people give the issues by hand) with `dir` (`asc`, `desc`); `group` returns counts per value over the filtered set |
+| `issue_today` | What waits for the token owner, in accessible projects, in four groups: `items` (their open issues due today or overdue), `needsYou` (issues in a status that waits for a person, theirs or unassigned), `agentsAtWork` (claimed issues, with the claim) and `changed` (pages and issues that someone else or an agent changed since the owner last looked at Today; reading this doesn't count as looking). An issue is in the first group that fits. Optionally name `workspaceId`; otherwise it covers accessible workspaces in the organization. Each group has its count (`dueCount` for `items`) and its own `nextCursor`: pass it as `cursor` with the same scope to go on with that group alone |
+| `issue_get` | An issue by key, with its description, claim, `choicesDone` (as for a page), parent, sub-issues, typed links and linked pages |
 | `issue_create` | Create an issue, optionally under a parent (`parent`: key) |
 | `issue_create_many` | Create up to 100 issues at once: all or none; each may name a parent |
 | `issue_set_parent` | Make an issue a sub-issue of another in the same project, or clear its parent; cycles are refused |
@@ -249,14 +270,17 @@ the tracking issue (BEN-14):
 | `issue_set_assignee` | Assign an issue to a project member by username, or unassign it |
 | `issue_change_labels` | Add and remove an issue's labels (by name or id) in one change |
 | `issue_set_due_date` | Set a due date (`YYYY-MM-DD`, no time) or clear it |
+| `issue_claim` | Say that you are working on an issue: optional `place` (such as the branch), `agent` (your identifier, instead of the header) and `takeOver`. Refused with the holder and since when if someone else holds it, or you do in another place; claiming again renews it. `takeOver` takes a claim that is quiet: its holder hasn't written to the issue for 12 hours. A person can take any claim. Moving the issue to a done status ends the claim |
+| `issue_release` | End your claim on an issue, wherever you made it; optional `agent` |
+| `issue_set_choices_done` | Mark the choices in an issue's description as done (`done` true), or take the mark away; optional `agent` |
 | `issue_reorder` | Move an issue in its project's manual order: directly `after` one issue, directly `before` another, or between the two (keys) |
 | `issue_update_description` | Replace a description's Markdown, based on its `contentRevision` |
 | `issue_read_section` | One section of a description, by heading id, text or path |
 | `issue_update_section` | Replace or delete one section of a description, or add it in the standard order, based on its `contentRevision` |
-| `issue_check_criterion` | Tick or untick task items (by number or text) of `Acceptance criteria`; no revision, the last write wins |
+| `issue_check_criterion` | Tick or untick task items (by number or text) of `Acceptance criteria`; no revision, the last write wins. In a choose-one list the ticked item takes the place of the one ticked before |
 | `issue_link_page`, `issue_unlink_page` | Link an issue to a page, or remove the link |
 | `issue_list_linked_pages` | Page through an issue's incoming or outgoing linked pages |
-| `issue_timeline` | An issue's comments (as Markdown) and activity in one stream, oldest first, `limit` per page (default 50, at most 200); agent entries carry their client |
+| `issue_timeline` | An issue's comments (as Markdown) and activity in one stream, oldest first, `limit` per page (default 50, at most 200); agent entries carry their client. An event's `changes` give each changed field's value before and after (`{field, from, to}`, `null` for no value; labels have `added` and `removed`), as it read then. `withheld` marks a value whose item you can't open or that is gone. Older events have no `changes` |
 | `issue_comment_add` | Comment on an issue in Markdown; it bumps the issue's revision but makes no version |
 | `issue_comment_trash`, `issue_comment_restore` | Move a comment to the trash, or bring it back; its author or an issue admin. An agent brings back only what its user trashed |
 | `issue_set_attribute` | Set or clear a custom attribute's value (by attribute name or id); the value is checked against its type. Values are sent as strings, numbers too, as a plain decimal (`"8"`, `"-2.5"`, `"1e3"`) |
@@ -265,12 +289,13 @@ the tracking issue (BEN-14):
 | `attribute_rename`, `attribute_set_options`, `attribute_delete` | Rename an attribute, change a select's options (values no longer offered are cleared), or delete it with its values; Admin on its level |
 | `kb_trash_page`, `kb_trash_folder`, `issue_trash` | Move a page, a folder (with everything in it) or an issue to the trash (`subIssues`: `trash` or `detach` for an issue with sub-issues). An Editor trashes only what they created, inside included; an Admin anything. Never under Non-AI |
 | `trash_list`, `trash_restore` | List the pages, folders and issues you trashed in a workspace (here or in the web app), and bring one back with everything trashed with it; never under Non-AI |
+| `project_status_set_waits` | Turn a status's switch `waitsForPerson` on or off: `issue_today` lists the issues in it under `needsYou`. Off until a project admin turns it on, and never on for a done status. `issue_list` returns it with the statuses |
 | `project_status_create`, `_rename`, `_reorder`, `_delete` | Manage a project's statuses (name and category); deleting one in use, or the last done status, is refused; project admins |
 | `project_type_create`, `_rename`, `_reorder`, `_delete` | Manage a project's issue types; deleting one in use is refused; project admins |
 | `project_label_create`, `_rename`, `_delete` | Manage a project's labels, each with one of eight colours; project admins |
 | `settings_read` | The effective settings at the instance, an organization, a workspace or a project: each value, its state (inherited, overridden, locked) and source level |
 | `settings_set`, `settings_clear`, `settings_lock` | Set a setting at a level, revert it to inherited, or lock or unlock it for the levels below; Admin on that level |
-| `activity_list` | What people and agents created, updated and trashed in a workspace, newest first, with filters |
+| `activity_list` | What people and agents created, updated and trashed in a workspace, newest first, with filters. Each entry has `changes`, as in `issue_timeline` |
 | `search` | Search an organization's pages and issues you can read: titles and full text, an issue key first, filters for workspaces, projects and kind; up to 20 results with their location and matching text |
 | `skill_list`, `skill_get` | The pages under a workspace's Skills folder (any depth), offered as reusable prompts |
 
@@ -314,6 +339,30 @@ that form is always accepted. Raw HTML anywhere else is dropped, and ordinary
 fenced HTML code remains a code block. Uploaded files read back as
 `![alt](nucleus://file/<id>)` (images) and `:::attachment{id=<id>}` then
 `:::` (attachments); keep those lines when writing content back.
+
+A checklist (`- [ ]`, `- [x]`) is a list of things to do. To let the reader
+choose instead, put it between a line `:::choose-one` or `:::choose-any` and a
+line `:::`:
+
+```
+:::choose-one
+- [ ] Red
+- [x] Blue
+:::
+```
+
+A choose-one list has at most one ticked item: a write with two is refused, and
+ticking an item clears the one ticked before. The lines hold one checklist and
+nothing else, and must be closed, or the write is refused. Longer lines
+(`::::choose-one` then `::::`) are read too. A checklist nested in an item is a
+list of its own: things to do, unless it has its own lines.
+
+When the choices are final, a person or an agent marks them as done, one mark
+per page or issue for all its choice lists. `kb_read_page` and `issue_get`
+return it as `choicesDone`: `by`, `userId`, `user`, `kind` (`user` or `agent`),
+`client`, `agent`, `at` and `current`, or `null`. `current` is false once an
+option, a tick or a list's kind differs from what was marked; other edits don't
+count. Marking again replaces the mark, and it is an entry in the activity.
 
 ### History, trash and live updates
 
@@ -367,7 +416,7 @@ codes describe what happened:
 | `raw_html_dropped`, `html_attributes_dropped` | Unsupported raw HTML or toggle attributes were omitted. |
 | `unsafe_url_dropped`, `inline_image_converted` | An unsafe URL was omitted, or an inline image became a link. |
 | `unknown_attachment_dropped`, `attachment_attributes_dropped` | An attachment or unsupported attachment attributes were omitted. |
-| `unknown_directive_dropped`, `malformed_html_directive_dropped`, `directive_body_dropped`, `stray_marker_dropped` | An unsupported directive, its body, or an unmatched marker was omitted. |
+| `unknown_directive_dropped`, `malformed_html_directive_dropped`, `directive_body_dropped`, `choice_attributes_dropped`, `stray_marker_dropped` | An unsupported directive, its body or attributes, or an unmatched marker was omitted. |
 | `reference_formatting_dropped`, `reference_title_dropped` | An internal reference retained its plain label but lost label formatting or its title. |
 | `table_alignment_dropped`, `table_cells_dropped` | Table alignment or cells beyond the header width were omitted. |
 | `code_info_dropped`, `task_checkbox_dropped`, `hard_break_dropped` | Unsupported code-fence metadata, a task check box or a hard break was omitted. |
@@ -895,7 +944,10 @@ which versions it covers, and a file's version is its `user_version`:
 | Name | Is |
 |---|---|
 | `0001_0022_v1.sql` | a merged script: versions 1 to 22 as one, both included |
-| `0023_page_icon.sql` | a sprint script: version 23 |
+| `0023_issue_claim.sql` | a sprint script: version 23 |
+| `0024_today.sql` | a sprint script: version 24 |
+| `0025_activity_changes.sql` | a sprint script: version 25 |
+| `0026_choices_done.sql` | a sprint script: version 26 |
 
 Together the scripts of a folder cover every version from 1 once: a gap or an
 overlap stops the server and fails the tests. A file runs the scripts above

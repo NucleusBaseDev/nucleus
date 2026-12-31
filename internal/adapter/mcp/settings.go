@@ -59,7 +59,7 @@ func (a *adapter) addSettingsTools(s *sdk.Server) {
 			if in.OrgID == "" && (in.WorkspaceID != "" || in.ProjectID != "") {
 				return nil, badArguments("orgId is required with workspaceId or projectId")
 			}
-			return a.settings.List(ctx, c.token.Actor(c.client),
+			return a.settings.List(ctx, c.token.Actor(c.client, c.agent),
 				settings.Scope{OrgID: in.OrgID, WorkspaceID: in.WorkspaceID, ProjectID: in.ProjectID})
 		})
 	add(s, "settings_set", "Set a setting", settingsHelp+"Set a key at one level you administer. Refused `locked` "+

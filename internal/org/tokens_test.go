@@ -298,7 +298,7 @@ func TestAgentsCannotManageTokens(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("token = %v %v", ok, err)
 	}
-	agent := info.Actor("claude-code")
+	agent := info.Actor("claude-code", "")
 	if agent.Kind != access.KindAgent || !agent.Root {
 		t.Fatalf("agent = %+v", agent)
 	}
@@ -375,7 +375,7 @@ func TestAgentActorLabel(t *testing.T) {
 		long:                           "Vipin (" + strings.Repeat("ñ", 80) + ")",
 		strings.Repeat("a", 79) + " b": "Vipin (" + strings.Repeat("a", 79) + ")",
 	} {
-		a := info.Actor(client)
+		a := info.Actor(client, "")
 		if a.Label() != want || a.Kind != access.KindAgent || a.UserID != "u" || a.Root {
 			t.Errorf("Actor(%q) = %q (%+v), want %q", client, a.Label(), a, want)
 		}

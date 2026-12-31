@@ -49,7 +49,7 @@ func (a *adapter) listActivity(ctx context.Context, c call, in activityArgs) (an
 	}
 	f := history.ActivityFilter{ActorID: in.ActorID, Client: in.Client, Action: in.Action, ItemKind: in.ItemKind,
 		ProjectID: in.ProjectID, FolderID: in.FolderID, Since: since, Until: until}
-	l, ok, err := a.history.Activity(ctx, c.token.Actor(c.client), in.OrgID, in.WorkspaceID, f, in.Cursor, in.Limit)
+	l, ok, err := a.history.Activity(ctx, c.token.Actor(c.client, c.agent), in.OrgID, in.WorkspaceID, f, in.Cursor, in.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +70,7 @@ func (a *adapter) addActivityTools(s *sdk.Server) {
 	add(s, "activity_list", "List workspace activity", "List what people and agents created, updated and trashed in a "+
 		"workspace (pages, folders and issues), newest first. Each entry names the actor (an agent as \"User (Client)\"), "+
 		"the action, the item and its changed fields, and the version it wrote: versionExpired when that version was "+
-		"pruned. Only items you can read are listed. Filter by actorId, client, action (create, update, trash), itemKind "+
+		"pruned. "+changesHelp+" Only items you can read are listed. Filter by actorId, client, action (create, update, trash), itemKind "+
 		"(page, folder, issue), projectId, folderId (that folder and everything in it), and since and until (RFC 3339). "+
 		"Paginated by nextCursor.", reads,
 		[]param{orgIDParam, workspaceIDParam, text("actorId", "user id of the actor"), text("client", "agent client name, such as Claude Code"),
@@ -86,7 +86,7 @@ func (a *adapter) addActivityTools(s *sdk.Server) {
 		"depth, as reusable prompts and templates. Each has its name, its path below Skills, page id and revision. A "+
 		"workspace without a Skills folder has none.", reads, []param{orgIDParam, workspaceIDParam},
 		func(ctx context.Context, c call, in skillArgs) (any, error) {
-			list, ok, err := a.kb.Skills(ctx, c.token.Actor(c.client), in.OrgID, in.WorkspaceID)
+			list, ok, err := a.kb.Skills(ctx, c.token.Actor(c.client, c.agent), in.OrgID, in.WorkspaceID)
 			if err != nil {
 				return nil, err
 			}
@@ -102,7 +102,7 @@ func (a *adapter) addActivityTools(s *sdk.Server) {
 			if (in.Name == "") == (in.PageID == "") {
 				return nil, badArguments("give name or pageId")
 			}
-			sk, ok, err := a.kb.Skill(ctx, c.token.Actor(c.client), in.OrgID, in.WorkspaceID, in.Name, in.PageID)
+			sk, ok, err := a.kb.Skill(ctx, c.token.Actor(c.client, c.agent), in.OrgID, in.WorkspaceID, in.Name, in.PageID)
 			if err != nil {
 				return nil, err
 			}

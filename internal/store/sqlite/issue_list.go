@@ -185,6 +185,12 @@ func issueWhere(orgID, projectID string, f issues.IssueFilter) (string, []any) {
 		where = append(where, `(`+strings.Join(or, ` OR `)+`)`)
 		args = append(args, sql.Named("today", f.Today), sql.Named("weekend", f.WeekEnd))
 	}
+	switch f.Claimed {
+	case issues.ClaimedAny:
+		where = append(where, `EXISTS (SELECT 1 FROM issue_claim fc WHERE fc.issue_id = i.issue_id)`)
+	case issues.ClaimedNone:
+		where = append(where, `NOT EXISTS (SELECT 1 FROM issue_claim fc WHERE fc.issue_id = i.issue_id)`)
+	}
 	if f.Text != "" {
 		// A substring, case ignored; % _ and \ in the text match themselves.
 		where = append(where, `i.title LIKE @text ESCAPE '\'`)

@@ -76,6 +76,6 @@ func (a *adapter) fileUpload(ctx context.Context, c call, in fileUploadArgs) (an
 		return nil, pipeline.Errorf(pipeline.CodeValidation, "contentBase64 is not valid base64").
 			WithDetails(map[string]any{"reason": "content"})
 	}
-	return a.uploader.Upload(ctx, a.d, c.token.Actor(c.client), in.OrgID, item, in.Name, in.ContentType,
+	return a.uploader.Upload(ctx, a.d, c.token.Actor(c.client, c.agent), in.OrgID, item, in.Name, in.ContentType,
 		int64(len(raw)), bytes.NewReader(raw))
 }
