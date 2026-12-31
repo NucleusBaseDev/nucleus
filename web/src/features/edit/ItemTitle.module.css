@@ -38,10 +38,10 @@
   resize: none;
 }
 
-/* A page's gradient is on the text itself, so it starts at the text's own edge. */
+/* A page's gradient is on the text itself, so it starts at the text's own edge. One line tall, as in ui/displayTitle.module.css. */
 .pageHeading .titleText,
 .pageHeading .titleInput {
-  background: linear-gradient(180deg, var(--title-start) 35%, var(--title-end) 100%);
+  background: linear-gradient(180deg, var(--title-start) 35%, var(--title-end) 100%) 0 0.13em / 100% 1lh repeat-y;
   background-clip: text;
   color: transparent;
 }
@@ -73,11 +73,14 @@
   }
 }
 
-/* Last: while it is typed in, the text has its plain color in every mode. */
 .titleInput:focus {
-  background: none;
-  color: var(--ink-title);
   outline: none;
+}
+
+/* The selection is painted over the gradient, so selected text has a plain color. */
+.titleInput::selection {
+  background: var(--selection);
+  color: var(--ink-title);
 }
 
 .titleProblem {

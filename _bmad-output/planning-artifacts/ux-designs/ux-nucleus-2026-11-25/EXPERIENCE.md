@@ -20,6 +20,7 @@ sources:
 - **Form factor:** responsive web with desktop-first craft, installable as a PWA with full phone parity (FR-81). No native app. Desktop is **airy** (Notion-like); phone is **compact** (Linear-like).
 - **UI system:** fully custom component layer. Radix or shadcn/ui primitives may be used underneath for headless behavior (focus management, menus, popovers, dialogs, roving focus); all styling is token-driven so per-level themes can restyle everything (FR-72..77).
 - **Visual reference:** `DESIGN.md` — light theme Nucleus Light (L1 Mist on Jade Precise), default dark theme Nucleus Dark (neutral surfaces, mint accent), plus six dark presets.
+- **Browser tab** (FEN-290): the tab, history and bookmarks name what is open, the most specific part first, then the organization ("Nucleus" outside one): "FEN-290 Name browser tabs · Acme" for an issue, the page's or project's name, or the screen's name. It follows a rename, by anyone, and never names an item that can't be opened.
 - **Language:** English only (`<html lang="en">`); dates and times formatted per browser locale and rendered in `<time datetime>`.
 - **Not in v1 (inherited, PRD §6):** offline use, notifications, real-time co-editing.
 - **Stakes:** personal tool plus a small team of trusted peers; may widen later.
@@ -110,8 +111,8 @@ Microcopy. Brand voice lives in `DESIGN.md` → Brand & Style. Calm, personal, s
 | Undo toast *[DRAFT]* | "{Verb} {KEY}", for example "Moved BLD-27 to In progress" · "Undo" · Dismiss (×). After Undo (announced): "{Verb} undone". |
 | Optimistic create failed *[DRAFT]* | "Couldn't save {title}." Button "Retry". |
 | Move failed *[DRAFT]* | "Couldn't move {KEY}. {Reason}." (for example "You don't have access to Build.") |
-| Permission denied *[DRAFT]* | "You don't have access to this {page/issue/project}." / "Ask an admin of {container} to add you." |
-| Stale deep link / trashed item *[DRAFT]* | "This {item} is in the trash." with "Open trash" for admins. |
+| Link that leads nowhere | "There’s nothing to open here." / "This {issue/page/project/workspace/item} doesn’t exist, or you don’t have access to it." Buttons "Go to Today" and "Search". One text for both cases, so it gives nothing away (FEN-291). |
+| Trashed item | "This {item} is in the trash." / "You can restore it from there." Button "Open trash", for whoever may restore it (a project's or workspace's opens the settings that hold it); anyone else gets the text above. |
 | AA warning (theme) | "{Appearance} accent {hex} is {ratio}:1 on {surface}. Text needs 4.5:1 (AA)." Actions "Use {hex} for {Appearance} accent" · "Keep these colors anyway". |
 | Theme preview footer | "Preview only" · "Discard" · "Apply to {level}" |
 | First-run wizard *[DRAFT except Skip]* | Step 2 secondary action **"Skip for now"** (owner decision); helper "An organization holds your workspaces. You can rename it later, or skip and create one when you need it." Other step copy as rendered in `mockups/key-first-run.html` (E16). |
@@ -324,7 +325,7 @@ Decorative glyphs get `aria-hidden`. Icon-only controls carry these names:
 | No access yet | After sign-in | Full content-box empty state with drafted copy; rail shows no switchers [ASSUMPTION]; never a blank screen (FR-8). |
 | Deactivated account | Login | Sign-in shows the deactivated copy in the error slot; access tokens stop working (FR-9). |
 | Username taken | Instance settings › Users → Add user | Inline under the username field; the dialog stays open. |
-| Permission denied | Deep link to inaccessible item | Empty state with drafted copy; never reveals the item's title. Read-only role: content readable, edit affordances absent rather than disabled [ASSUMPTION, E9]. |
+| Link that leads nowhere | A wrong issue key, page, project, workspace, organization or path, or an item the user can't open | The frame stays, so the rail, search and tab bar work (an unknown organization: the frame of the user's first one). An empty state with the drafted copy, whose heading takes the focus; never reveals the item's title, nor whether it exists. Signed out: sign-in first, then the link (FEN-291). Read-only role: content readable, edit affordances absent rather than disabled [ASSUMPTION, E9]. |
 | Locked setting | Settings | Grayed + lock + source; focusable but read-only; its accessible description and tooltip name the locking level. |
 | Reconnecting | Global | Slim "Reconnecting…" banner at the top of the content box while the live connection is down; disappears on reconnect, announcing "Connected" once. Timing and handling of edits typed while disconnected are open (E10). Never an error toast. |
 | Changed item | Open page / issue | Slim notice: "This page changed…" + Reload. Changed content does not appear until reload; autosave never overwrites newer content; local edits kept as a version before reload (FR-66). If saving the version fails, keep the editor and draft open, announce the error and offer Retry. |
@@ -645,7 +646,7 @@ Every `[ASSUMPTION]` tag in this file, in one place. Decided timings (sign-in sw
 | Failed optimistic create stays as a row with a focusable Retry | State Patterns › Optimistic create | E7 |
 | KB disabled hides Knowledge from the rail and tab bar | State Patterns › Empty KB / KB disabled | FR-14 |
 | No-access state shows no switchers in the rail | State Patterns › No access yet | FR-8 |
-| Read-only role: edit affordances absent rather than disabled | State Patterns › Permission denied | E9 |
+| Read-only role: edit affordances absent rather than disabled | State Patterns › Link that leads nowhere | E9 |
 | Undo reverts the single most recent action; a new action replaces the toast | State Patterns › Undo | E11 |
 | Sign-in error: no shake | State Patterns › Sign-in error | — |
 | Sign-in error does not say which field was wrong | State Patterns › Sign-in error | — |

@@ -24,7 +24,7 @@ Requirements: Go 1.27.5 (with `GOTOOLCHAIN=auto`, an older Go downloads it
 automatically) and Node 24 (`web/.nvmrc`).
 
 ```sh
-make build                 # Vite build embedded into ./bin/nucleus
+make build                 # Vite build embedded into ./bin/nucleus, text files also as Brotli and gzip
 ./bin/nucleus serve        # http://127.0.0.1:7070
 ./bin/nucleus version
 ./bin/nucleus licences     # Nucleus's licence and those of the software in the binary

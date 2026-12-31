@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { presets } from './contextTheme'
 import tokens from './tokens.css?raw'
 
 // AA (WCAG 2.x, 4.5:1 for text) for the text and diff colors, in both themes,
@@ -50,6 +51,9 @@ const PAIRS: [text: string, fill: string | null][] = [
   ['--muted', '--code-surface'],
   // The item meta line and the AI banner (both gradient stops).
   ['--faint', null],
+  // A title's gradient, at both ends.
+  ['--title-start', null],
+  ['--title-end', null],
   ['--accent-ink', '--ai-banner-start'],
   ['--accent-ink', '--ai-banner-end'],
 ]
@@ -65,4 +69,15 @@ describe.each(Object.entries(THEMES))('%s theme contrast', (_, theme) => {
       expect(contrast(over(color(theme, text), bg), bg), `on ${surface}`).toBeGreaterThanOrEqual(4.5)
     }
   })
+})
+
+it('the layer behind a dialog darkens every surface, in both themes and the built-in ones', () => {
+  const themes = [THEMES.light, THEMES.dark, ...Object.values(presets).map((over) => new Map([...THEMES.dark, ...Object.entries(over)]))]
+  for (const theme of themes) {
+    for (const surface of ['--box', '--card', '--menu', '--backdrop-end']) {
+      const base = color(theme, surface)
+      const [before, after] = [luminance(base), luminance(over(color(theme, '--scrim'), base))]
+      if (before) expect(after, surface).toBeLessThan(before)
+    }
+  }
 })

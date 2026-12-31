@@ -6,7 +6,7 @@
 
 /* components.page-title in the settings display size. */
 .screenTitle {
-  background: linear-gradient(180deg, var(--title-start) 35%, var(--title-end) 100%);
+  background: linear-gradient(180deg, var(--title-start) 35%, var(--title-end) 100%) 0 0.13em / 100% 1lh repeat-y;
   background-clip: text;
   color: transparent;
   font-family: var(--font-title);

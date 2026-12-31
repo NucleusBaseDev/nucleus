@@ -100,34 +100,33 @@ func (p orgFileSQL) StampWorkspaceTrash(ctx context.Context, id, unitID string) 
 	return nil
 }
 
-func (s KBStore) Trashed(ctx context.Context, orgID, kind, id string) (bool, error) {
+func (s KBStore) Trashed(ctx context.Context, orgID, kind, id string) (workspaceID, unitID string, err error) {
 	table, col := "page", "page_id"
 	if kind == kb.KindFolder {
 		table, col = "folder", "folder_id"
 	} else if kind != kb.KindPage {
-		return false, nil
+		return "", "", nil
 	}
-	trashed := false
-	_, err := s.readOrg(ctx, orgID, func(q Querier) error {
-		err := q.QueryRowContext(ctx, `SELECT trash_unit_id IS NOT NULL FROM `+table+` WHERE org_id = ? AND `+col+` = ?`,
-			orgID, id).Scan(&trashed)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		return err
+	_, err = s.readOrg(ctx, orgID, func(q Querier) error {
+		return noRowOK(q.QueryRowContext(ctx, `SELECT workspace_id, COALESCE(trash_unit_id, '') FROM `+table+` WHERE org_id = ? AND `+col+` = ?`,
+			orgID, id).Scan(&workspaceID, &unitID))
 	})
-	return trashed, err
+	return workspaceID, unitID, err
 }
 
-func (s IssuesStore) IssueTrashed(ctx context.Context, orgID, projectID string, number int64) (bool, error) {
-	trashed := false
-	err := s.read(ctx, orgID, func(q Querier) error {
-		err := q.QueryRowContext(ctx, `SELECT trash_unit_id IS NOT NULL FROM issue WHERE org_id = ? AND project_id = ? AND number = ?`,
-			orgID, projectID, number).Scan(&trashed)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		return err
+func (s IssuesStore) IssueTrashed(ctx context.Context, orgID, projectID string, number int64) (unitID string, err error) {
+	err = s.read(ctx, orgID, func(q Querier) error {
+		return noRowOK(q.QueryRowContext(ctx, `SELECT COALESCE(trash_unit_id, '') FROM issue WHERE org_id = ? AND project_id = ? AND number = ?`,
+			orgID, projectID, number).Scan(&unitID))
 	})
-	return trashed, err
+	return unitID, err
+}
+
+// noRowOK drops the error of a row that isn't there: what it would have filled
+// stays empty.
+func noRowOK(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	return err
 }

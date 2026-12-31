@@ -5,7 +5,6 @@ import (
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
-	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/settings"
 	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
@@ -300,9 +299,9 @@ func (r *Reader) IssueByKey(ctx context.Context, a access.Actor, orgID, key stri
 	}
 	i, ok, err := r.store.IssueByNumber(ctx, orgID, p.ID, number)
 	if err == nil && !ok {
-		var trashed bool
-		if trashed, err = r.store.IssueTrashed(ctx, orgID, p.ID, number); err == nil && trashed {
-			err = pipeline.Errorf(pipeline.CodeTrashed, "issue is in the trash")
+		var unitID string
+		if unitID, err = r.store.IssueTrashed(ctx, orgID, p.ID, number); err == nil && unitID != "" {
+			err = shared.Trashed(KindIssue, p.WorkspaceID, unitID)
 		}
 	}
 	if err != nil || !ok {

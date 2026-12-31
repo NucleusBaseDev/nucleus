@@ -2,14 +2,16 @@ import { useQuery } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useCanDecided } from '../../data/access'
-import { ApiError } from '../../data/client'
+import { ApiError, isNotFound } from '../../data/client'
 import { useKbContext } from '../../data/kbContext'
 import { useKb, useKbTree, useKbVersion, usePageMeta } from '../../data/kbHooks'
 import { markdownToDoc } from '../../data/paste'
 import { NucleusEditor } from '../../editor/Editor'
 import { BrandedLoader } from '../../ui/BrandedLoader'
+import { NotFound } from '../../ui/NotFound'
 import { PanelToggle } from '../../ui/PanelToggle'
 import { RestoreNote } from '../../ui/RestoreNote'
+import { useScreenTitle } from '../../ui/screenTitle'
 import { useTopBar } from '../../ui/topBar'
 import { useIsPhone } from '../../ui/useIsPhone'
 import { useSidePanel } from '../../ui/useSidePanel'
@@ -81,14 +83,16 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
   )
   const { stale, kept, reload, keepEdits } = usePageChanges({ orgId, pageId, draft, editing: edit.editing })
 
-  if (content.isPending) return <BrandedLoader />
   // A failed refetch keeps the cached page (offline); a refusal does not.
   const refused = content.error instanceof ApiError && content.error.status >= 400 && content.error.status < 500
-  if (content.isError && (!content.data || refused)) {
-    const gone = content.error instanceof ApiError && content.error.code === 'not_found'
+  const shown = !!content.data && !refused
+  useScreenTitle(shown ? meta?.name : undefined)
+  if (content.isPending) return <BrandedLoader />
+  if (!shown) {
+    if (isNotFound(content.error)) return <NotFound item="page" error={content.error} />
     return (
       <div className={screenState.screenState} data-testid="route">
-        {gone ? 'Not found or no access.' : 'This page could not be loaded.'}
+        This page could not be loaded.
       </div>
     )
   }

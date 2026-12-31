@@ -1,6 +1,6 @@
 import { useQueries } from '@tanstack/react-query'
 import { atLeast, roleFor, useAccess } from '../../data/access'
-import { getProjects } from '../../data/client'
+import { getProjects, isNotFound } from '../../data/client'
 import { useOrg, useSession } from '../../data/queries'
 import type { SettingLevel, SettingsAt } from '../../data/settings'
 
@@ -57,6 +57,11 @@ export function useSettingLevels(orgId?: string, level?: SettingLevel, id?: stri
   // A project may be the only level there is, so wait for the projects before saying there is none.
   const loading = !!orgId && (org.isPending || (!root && access.isPending) ||
     (!chosen && (level === 'project' || choices.length === 0) && projectLists.some((q) => q.isPending)))
-  const failed = (!!orgId && (org.isError || (!chosen && (access.isError || projectLists.some((q) => q.isError))))) || (!!wanted && !chosen)
-  return { root, org: org.data, choices, chosen, loading, failed }
+  // A read that failed for another reason than "not for you" may work again.
+  // Without its organization, root would see the instance's settings under a link that names another level.
+  const needed = [...(org.data || level === 'instance' ? [] : [org]), ...(chosen ? [] : [access, ...projectLists])]
+  const unread = orgId ? needed.filter((q) => q.isError && !isNotFound(q.error)) : []
+  const missing = !loading && !unread.length && ((!!orgId && isNotFound(org.error)) || (!chosen && (!!wanted || isNotFound(access.error))))
+  const retry = unread.length ? () => unread.forEach((q) => void q.refetch()) : undefined
+  return { root, org: org.data, choices, chosen, loading, missing, retry }
 }

@@ -65,7 +65,8 @@ test('the embedded app loads and reaches the server', async ({ page }) => {
 
 test('deep links into an unknown organization say not found', async ({ page }) => {
   await page.goto('/o/x/page/y')
-  await expect(page.getByTestId('route')).toHaveText('Not found or no access.')
+  await expect(page.getByTestId('not-found')).toBeVisible()
+  await expect(await openRail(page)).toBeVisible()
 })
 
 test('unknown API routes return AD-18 not_found', async ({ request }) => {

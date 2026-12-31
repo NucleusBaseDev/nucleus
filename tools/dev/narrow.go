@@ -19,7 +19,7 @@ import (
 // .spec.ts). A folder not in narrowFeatures is listed because it imports one
 // that is.
 var featureSpecs = map[string][]string{
-	"activity": {"activity", "phone-frame", "rail"},
+	"activity": {"activity", "phone-frame", "rail", "tab-titles"},
 	"audit":    {"audit"},
 	"auth":     {"auth", "managers"},
 	"edit":     {"editing-layout", "item-looks"},
@@ -31,10 +31,10 @@ var featureSpecs = map[string][]string{
 	"links":    {"links", "subissues-links"},
 	"meta":     {"editing-layout"},
 	"palette":  {"focus", "palette", "phone-frame", "shortcuts"},
-	"search":   {"phone-frame", "rail", "search"},
+	"search":   {"phone-frame", "rail", "search", "tab-titles"},
 	"settings": {"catalog", "custom-attributes", "focus", "grants", "managers", "phone-frame", "settings", "settings-looks", "shortcuts", "templates", "tokens", "trash"},
 	"today":    {"auth", "phone-frame", "rail", "today", "today-looks"},
-	"trash":    {"trash"},
+	"trash":    {"not-found", "trash"},
 }
 
 // narrowFeatures are the feature folders whose changes don't need the whole

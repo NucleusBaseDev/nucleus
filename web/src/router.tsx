@@ -22,7 +22,7 @@ import { ActivityScreen } from './features/activity/ActivityScreen'
 import { IssueScreen } from './features/issues/IssueScreen'
 import { ProjectScreen } from './features/issues/ProjectScreen'
 import { validateViewSearch } from './data/issueView'
-import { KbLanding, KbLayout } from './features/kb/KbLayout'
+import { KbLanding, KbLayout, NotFoundScreen } from './features/kb/KbLayout'
 import { PageScreen } from './features/kb/PageScreen'
 import { SettingsFrame } from './features/settings/SettingsFrame'
 import { AccessibilityScreen } from './features/settings/AccessibilityScreen'
@@ -35,6 +35,7 @@ import { validateSearchParams } from './features/search/searchParams'
 import { LevelSettingsScreen } from './features/settings/LevelSettingsScreen'
 import type { SettingLevel } from './data/settings'
 import { LoadError } from './ui/LoadError'
+import { NotFound } from './ui/NotFound'
 import { SafeModeProvider } from './ui/AccountAppearance'
 import { AppearanceBinding } from './ui/ThemeSwitch'
 import { ThemeBinding } from './ui/ThemeBinding'
@@ -54,7 +55,6 @@ const rootRoute = createRootRouteWithContext<Ctx>()({
     const router = useRouter()
     return <LoadError onRetry={() => void router.invalidate()} />
   },
-  notFoundComponent: () => <p data-testid="route">Not found or no access.</p>,
 })
 
 const loginRoute = createRoute({
@@ -334,6 +334,19 @@ const todayRoute = createRoute({
   component: TodayEntry,
 })
 
+// Any other address: sign-in first, as everywhere, then a way back.
+const unknownRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '$',
+  component: () => <NotFoundScreen />,
+})
+
+const unknownInOrgRoute = createRoute({
+  getParentRoute: () => orgRoute,
+  path: '$',
+  component: () => <NotFound />,
+})
+
 const routeTree = rootRoute.addChildren([
   loginRoute,
   setupRoute,
@@ -348,7 +361,8 @@ const routeTree = rootRoute.addChildren([
     levelSettingsRoute,
     passwordRoute,
     auditRoute,
-    orgRoute.addChildren([orgIndexRoute, workspaceRoute, pageRoute, projectRoute, issueRoute, activityRoute, searchRoute, todayRoute, workspaceTrashRoute]),
+    orgRoute.addChildren([orgIndexRoute, workspaceRoute, pageRoute, projectRoute, issueRoute, activityRoute, searchRoute, todayRoute, workspaceTrashRoute, unknownInOrgRoute]),
+    unknownRoute,
   ]),
 ])
 

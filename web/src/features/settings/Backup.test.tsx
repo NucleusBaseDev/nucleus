@@ -43,7 +43,7 @@ it('hides instance settings before setup and rejects a direct instance link for 
   await screen.findByTestId('no-org')
   expect(screen.queryByRole('link', { name: 'Instance settings' })).toBeNull()
   history.push('/settings/level?level=instance')
-  await screen.findByText('Not found or no access.')
+  await screen.findByTestId('not-found')
   expect(screen.queryByRole('tab', { name: 'Backup' })).toBeNull()
   expect(requests).toEqual([])
 })

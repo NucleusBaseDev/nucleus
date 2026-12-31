@@ -1,13 +1,15 @@
 import { useMemo, useRef, useState } from 'react'
 import { useCan } from '../../../data/access'
-import { ApiError } from '../../../data/client'
+import { isNotFound } from '../../../data/client'
 import type { ProjectRow } from '../../../data/issues'
 import { useIssueList, useIssues, useIssuesVersion } from '../../../data/issuesHooks'
 import { clearFilters, hasFilters, viewFromSearch, type ListGroup, type ViewSearch } from '../../../data/issueView'
 import { useKbContext } from '../../../data/kbContext'
 import { BrandedLoader } from '../../../ui/BrandedLoader'
 import { useHeadingFocus } from '../../../ui/focus'
+import { NotFound } from '../../../ui/NotFound'
 import { ProjectTile } from '../../../ui/ProjectTile'
+import { useScreenTitle } from '../../../ui/screenTitle'
 import { useIsPhone } from '../../../ui/useIsPhone'
 import { BoardView } from '../board/BoardView'
 import { FilterBar } from '../FilterBar'
@@ -71,11 +73,13 @@ export function ProjectView({ userId, project, search }: { userId: string; proje
   useReturnToRow({ project, mode, model, data: query.data, loadMore, folds, nests })
 
   const p = row ?? project
-  if (query.isError && !query.data) {
-    const gone = query.error instanceof ApiError && query.error.code === 'not_found'
+  const refused = query.isError && !query.data
+  useScreenTitle(refused ? undefined : p.name)
+  if (refused) {
+    if (isNotFound(query.error)) return <NotFound item="project" id={p.keyPrefix} error={query.error} />
     return (
       <div className={screenState.screenState} data-testid="route">
-        {gone ? 'Not found or no access.' : 'This project could not be loaded.'}
+        This project could not be loaded.
       </div>
     )
   }

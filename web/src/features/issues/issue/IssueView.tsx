@@ -7,6 +7,7 @@ import { MoreMenu } from '../../../ui/MoreMenu'
 import { PanelToggle } from '../../../ui/PanelToggle'
 import { ProjectTile } from '../../../ui/ProjectTile'
 import { RestoreNote } from '../../../ui/RestoreNote'
+import { useScreenTitle } from '../../../ui/screenTitle'
 import { useTopBar } from '../../../ui/topBar'
 import { useIsPhone } from '../../../ui/useIsPhone'
 import { useSidePanel } from '../../../ui/useSidePanel'
@@ -68,6 +69,7 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
     onBack: steps.back,
   })
   const controls = inSidePanel(v, side.shown, side.show)
+  useScreenTitle(issue.key ? `${issue.key} ${issue.title}` : issue.title)
   useOpenVersion(v, version, confirmed, side.show)
   // Where the description puts its save state and actions: the top row (phone: the item bar).
   const [actions, setActions] = useState<HTMLDivElement | null>(null)

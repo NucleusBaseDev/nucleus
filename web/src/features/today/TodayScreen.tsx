@@ -19,6 +19,7 @@ import { lastProject } from '../issues'
 import { useKbContext } from '../../data/kbContext'
 import { ProjectPicker } from './ProjectPicker'
 import { onToday, useTodayQuery } from './todayData'
+import { useScreenTitle } from '../../ui/screenTitle'
 import statusStyles from '../../ui/StatusIcon.module.css'
 import addField from '../../ui/addField.module.css'
 import rowNote from '../../ui/rowNote.module.css'
@@ -49,6 +50,7 @@ export function TodayScreen() {
   const input = useRef<HTMLInputElement>(null)
   const projectDescription = useId()
   useInitialHeadingFocus(heading)
+  useScreenTitle('Today')
   useCommands({ 'list.add': () => { input.current?.focus(); return !!input.current } })
   useEffect(() => issues.onEvent((e) => {
     if (e.orgId === orgId && e.kind === 'rejected' && !e.create) setErrors((prev) => ({ ...prev, [e.id]: `Couldn’t change ${e.title || 'the issue'}. ${e.message}` }))

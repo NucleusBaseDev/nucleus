@@ -8,6 +8,7 @@ import { FilterPicker } from '../../ui/FilterPicker'
 import { PickerMenu } from '../../ui/PickerMenu'
 import { useKbContext } from '../../data/kbContext'
 import { validateSearchParams, type SearchParams } from './searchParams'
+import { useScreenTitle } from '../../ui/screenTitle'
 import button from '../../ui/button.module.css'
 import field from '../../ui/field.module.css'
 import srOnly from '../../ui/srOnly.module.css'
@@ -44,6 +45,7 @@ export function SearchScreen({ params }: { params: SearchParams }) {
   )
   const search = useSearch(orgId, q, filters)
   const { projects } = useOrgProjects(orgId, org.workspaces)
+  useScreenTitle('Search')
 
   useEffect(() => input.current?.focus(), [])
 

@@ -1,8 +1,7 @@
 /* A dialog and its parts, and what a dialog and a sheet share: the scrim behind them and a sheet's head. */
 .scrim {
-  background: var(--ink);
+  background: var(--scrim);
   inset: 0;
-  opacity: 0.42;
   position: fixed;
   z-index: 40;
 }

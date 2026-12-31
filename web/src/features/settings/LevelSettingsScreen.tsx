@@ -27,9 +27,12 @@ import { Backup } from './Backup'
 import { Branding } from './Branding'
 import { IssueAttributes } from './IssueAttributes'
 import { LevelPicker } from './LevelPicker'
+import { NotLoaded } from './NotLoaded'
 import { ProjectCatalog } from './ProjectCatalog'
 import { ContainerTrash, DeleteContainer, OrgTrash } from './TrashSettings'
 import { choiceKey, useSettingLevels, type LevelChoice } from './useSettingLevels'
+import { NotFound } from '../../ui/NotFound'
+import { useScreenTitle } from '../../ui/screenTitle'
 import settingsScreen from './settingsScreen.module.css'
 import settingRow from './settingRow.module.css'
 import editableRow from './editableRow.module.css'
@@ -92,7 +95,8 @@ export function LevelSettingsScreen({ orgId, level, id }: { orgId?: string; leve
   const navigate = useNavigate()
   const qc = useQueryClient()
   const orgs = useOrgs()
-  const { root, org, choices, chosen, loading, failed } = useSettingLevels(orgId, level, id)
+  const { root, org, choices, chosen, loading, missing, retry } = useSettingLevels(orgId, level, id)
+  useScreenTitle(missing ? undefined : 'Settings')
 
   const open = (c: LevelChoice) =>
     void navigate({ to: '/settings/level', search: { org: orgId, level: c.level, ...(c.id && c.level !== 'org' ? { id: c.id } : {}) }, replace: true })
@@ -105,9 +109,11 @@ export function LevelSettingsScreen({ orgId, level, id }: { orgId?: string; leve
     void navigate({ to: '/settings/level', search: { org: next, ...(atOrg ? { level: 'org' as const } : {}) } })
   }
 
+  if (missing) return <NotFound />
+
   let body
   if (loading) body = <p className={hint.quietNote}>Loading…</p>
-  else if (failed) body = <p className={hint.quietNote}>Not found or no access.</p>
+  else if (retry) body = <NotLoaded what="Settings" onRetry={retry} />
   else if (!chosen) body = <p className={hint.quietNote}>{orgId ? 'There are no settings for you to view in this organization.' : 'Open Settings from an organization.'}</p>
   else
     body = (

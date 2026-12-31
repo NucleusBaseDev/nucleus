@@ -1,9 +1,10 @@
 import { Navigate, useRouterState } from '@tanstack/react-router'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useCan } from '../../data/access'
+import { isNotFound } from '../../data/client'
 import { useKb, useKbTree, usePageMeta } from '../../data/kbHooks'
 import { useLiveUpdates } from '../../data/live'
-import { useOrg, useSession } from '../../data/queries'
+import { useOrg, useOrgs, useSession } from '../../data/queries'
 import { useSingleKeyShortcuts, useSingleKeysOn } from '../../data/preferences'
 import { setSingleKeyShortcuts } from '../../ui/commands/registry'
 import { AppFrame } from '../../ui/AppFrame'
@@ -11,6 +12,9 @@ import { HeaderLogo } from '../../ui/ContextLogo'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { useHeadingFocus } from '../../ui/focus'
 import { FolderIcon, PageIcon } from '../../ui/icons'
+import { LoadError } from '../../ui/LoadError'
+import { NotFound } from '../../ui/NotFound'
+import { useScreenTitle } from '../../ui/screenTitle'
 import { ThemeBinding } from '../../ui/ThemeBinding'
 import { Shell } from '../../ui/Shell'
 import { useOrgProjects } from '../../data/issuesHooks'
@@ -78,17 +82,13 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
   // A project route cannot use the first workspace while its project lookup
   // is pending: navigation would otherwise remember the wrong workspace.
   if (org.isPending || (!!userId && shortcuts.isPending) || (prefix && !openedProject && projectsPending)) return <BrandedLoader />
-  if ((pathname.endsWith('/today') || pathname.endsWith('/trash')) && routeWs && !org.data?.workspaces.some((w) => w.id === routeWs)) {
-    return <div className={screenState.screenState} data-testid="route">Not found or no access.</div>
-  }
   if (!ctx) {
     if (standalone) return <Shell palette={<Palette />}>{children}</Shell>
-    return (
-      <div className={screenState.screenState} data-testid="route">
-        Not found or no access.
-      </div>
-    )
+    if (org.isError && !isNotFound(org.error)) return <LoadError onRetry={() => void org.refetch()} />
+    return <NotFoundScreen notIn={orgId} />
   }
+  // A workspace this user can't see (or that is gone): never another one's content under its address.
+  const unknownWorkspace = !!routeWs && routeWs !== ctx.ws.id
   const at = { orgId, workspaceId: ctx.ws.id, projectId: openedProject?.id }
   const showBranding = !standalone && (!prefix || !!openedProject) && (!pageId || !!pageWs) &&
     (!workspaceId || ctx.ws.id === workspaceId)
@@ -106,7 +106,9 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
         <ShortcutList />
         <StorageNotice />
         <ActivityPanel />
-        {ctx.ws.kbEnabled || !pageId ? (
+        {unknownWorkspace ? (
+          <NotFound item="workspace" id={routeWs} />
+        ) : standalone || ctx.ws.kbEnabled || !pageId ? (
           children
         ) : (
           <div className={screenState.screenState} data-testid="kb-off">
@@ -116,6 +118,19 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
       </AppFrame>
     </KbContext.Provider>
   )
+}
+
+/**
+ * A link that leads nowhere, outside an organization the user can read (`notIn`
+ * is the one it named): said in the frame of their first organization, or in the
+ * plain shell when they have none.
+ */
+export function NotFoundScreen({ notIn }: { notIn?: string }) {
+  const orgs = useOrgs()
+  if (orgs.isPending) return <BrandedLoader />
+  const home = orgs.data?.find((o) => o.id !== notIn)
+  if (!home) return <Shell palette={<Palette />}><NotFound /></Shell>
+  return <KbLayout orgId={home.id} standalone><NotFound /></KbLayout>
 }
 
 /**
@@ -129,6 +144,7 @@ export function KbLanding() {
   const canEdit = useCan(orgId, { workspaceId: ws.id, kbId: ws.kbId })
   const ref = useRef<HTMLHeadingElement>(null)
   useHeadingFocus(ref)
+  useScreenTitle('Home')
   if (!model) return query.isError ? <div className={screenState.screenState}>Knowledge could not be loaded.</div> : <BrandedLoader />
   let latest: { id: string; at: number } | undefined
   for (const p of model.pages.values()) {

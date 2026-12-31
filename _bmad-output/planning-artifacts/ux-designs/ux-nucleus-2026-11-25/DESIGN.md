@@ -23,6 +23,7 @@ colors:
   box-shadow-tint: '#0A6F6257'      # jade-ink 34% long soft shadow (light-only)
   box-shadow-ink: '#16191B14'       # ink 8% short shadow under boxes (light-only)
   menu: '#FFFFFF'
+  scrim: '#16191B6B'                # ink 42%: the layer behind a dialog, sheet or the command palette
   menu-ring: '#0E9F8C24'            # jade 14% 1px ring on menus and popovers
   menu-shadow-tint: '#0A6F6259'     # jade-ink 35% menu shadow (light-only)
   card-shadow-tint: '#0A6F621A'     # jade-ink 10% card shadow (light-only)
@@ -129,6 +130,7 @@ colors:
   box-ring-dark: '#FFFFFF10'
   box-glow-dark: '#3BE8B521'        # dark-only
   menu-dark: '#16171A'
+  scrim-dark: '#0000009E'           # black 62%: darkens the app in every dark theme (FEN-289)
   menu-ring-dark: '#FFFFFF12'       # white 7% 1px ring on menus
   board-column-dark: '#FFFFFF05'
   card-dark: '#18191C'
@@ -553,7 +555,7 @@ components:
     foreground: '{colors.label-ink}'
   page-title:
     typography: '{typography.display}'
-    fill: 'linear-gradient(180deg, {colors.title-start} 35%, {colors.title-end} 100%)'
+    fill: 'linear-gradient(180deg, {colors.title-start} 35%, {colors.title-end} 100%), one line tall and repeated for each line'
   menu:
     background: '{colors.menu}'
     radius: '{rounded.menu}'
@@ -677,7 +679,7 @@ components:
     size: '32px drawn, 44px hit area, {components.avatar-glow}'
     opens: '{components.avatar-sheet}'
   avatar-sheet:                     # phone: modal bottom sheet from the header avatar
-    surface: '{colors.menu} / {colors.menu-dark}, radius 26px top corners, menu elevation, scrim ink 42% (dark black 62%)'
+    surface: '{colors.menu} / {colors.menu-dark}, radius 26px top corners, menu elevation, over {colors.scrim} / {colors.scrim-dark}'
     grab: '38 × 5px handle in {colors.toggle-off}'
     header: '36px avatar + name 15/650 + mono @handle in {colors.faint}; Close icon button 44px'
     rows: '44px min height, 15px/550, 16px glyph in {colors.faint-mark}; groups: Switch (the context row) · Activity, Trash, Audit log (root) · Settings · Account (Profile & password, Access tokens) · Preferences (Appearance, Safe mode, Single-key shortcuts with a hardware keyboard, each switch with its note) · Sign out, as in the avatar menu (FEN-178)'
@@ -738,7 +740,7 @@ Tokens come in light / `-dark` pairs. Alpha values are written as 8-digit hex (`
 
 **Ink.** `{colors.ink}` body, `{colors.ink-2}` secondary body and prose, `{colors.muted}` meta, `{colors.faint}` placeholders and tertiary text, `{colors.label-ink}` small-caps labels, `{colors.faint-mark}` decorative glyphs only. Measured worst cases are in Contrast.
 
-**Title gradient.** Page, issue, board, settings and preview titles fill with a 180° gradient, top stop held to 35% so the top of every letter is plain ink: light `{colors.title-start}` → `{colors.title-end}` (end stop 7.61:1 on box); dark `{colors.title-start-dark}` → `{colors.title-end-dark}` (end stop 14.9:1). Headings inside pages, body text and UI labels stay solid.
+**Title gradient.** Page, issue, board, settings and preview titles fill with a 180° gradient, top stop held to 35% so the top of every letter is plain ink: light `{colors.title-start}` → `{colors.title-end}` (end stop 7.61:1 on box); dark `{colors.title-start-dark}` → `{colors.title-end-dark}` (end stop 14.9:1). The gradient is one line tall and repeats, so every line of a long title has the same colors, and the title looks the same while it is edited (FEN-318); only selected text turns plain `{colors.ink-title}`. Headings inside pages, body text and UI labels stay solid.
 
 **Status.** Todo `{colors.status-todo}`, In progress `{colors.status-progress}` (text variant `{colors.status-progress-text}`), Review `{colors.status-review}`, Done `{colors.status-done}`, Backlog `{colors.status-backlog}`. Every status category also has its **own glyph shape**, so status never relies on color: backlog dashed ring, todo empty ring, in progress half-filled ring, review ring with a center dot, done filled tick, cancelled ring with a slash. Custom statuses take color and shape from their category (D5, decided 2026-12-10: by category, never picked per status).
 
@@ -1003,7 +1005,7 @@ Reference: `mockups/key-issue.html` §1–2, phone §4.
 - **Changed-item notice** — same slim-bar geometry in accent colors with a "Reload" small primary button. On draft-save failure, keep the notice near the editor and show the error with a "Retry" action in the same position.
 - **Move failed** — the item snaps back; the same slim-bar geometry in `{colors.danger}` text on box with the reason, no Undo.
 - **Branded loader** (`branded-loader`; `mockups/key-login.html` §4–6, `mockups/key-first-run.html` §3) — app-wide lockup of the 36px Core N mark and the NUCLEUS wordmark side by side, with a thin full-round loading line below whose indeterminate accent segment, with soft transparent ends and a faint accent glow, slides left to right on a loop; while loading, only the mark's center dot pulses and the N stays still. The in-app loader is centered in the content box, or on the room while the frame loads. Geometry and colors: `components.branded-loader`; placements, timings and reduce-motion: EXPERIENCE.md → Branded loader and Motion.
-- **Empty states** — centered in the content box: 36px accent-soft icon tile, display-size title only on Today, otherwise bold 14px line + muted helper; on Today the watermark stays visible. **No access yet** uses this pattern with a ghost "Sign out". **No organization yet** (after Skip in the wizard; `mockups/key-first-run.html` §4–4b): same pattern with a primary "Create organization" and a ghost **"Manage users"** beside it with a faint route line "Manage users opens Instance settings › Users"; the rail keeps mark + wordmark, shows a dashed "No organization yet" placeholder in place of the org pill, Instance settings in the nav, and the footer with the theme button and the root avatar.
+- **Empty states** — centered in the content box: 36px accent-soft icon tile, display-size title only on Today, otherwise bold 14px line + muted helper; on Today the watermark stays visible. **No access yet** uses this pattern with a ghost "Sign out". **A link that leads nowhere** (FEN-291) uses it inside the frame, with a primary "Go to Today" and a ghost "Search"; in the trash, "Open trash" is the primary. **No organization yet** (after Skip in the wizard; `mockups/key-first-run.html` §4–4b): same pattern with a primary "Create organization" and a ghost **"Manage users"** beside it with a faint route line "Manage users opens Instance settings › Users"; the rail keeps mark + wordmark, shows a dashed "No organization yet" placeholder in place of the org pill, Instance settings in the nav, and the footer with the theme button and the root avatar.
 - **Completion celebration** (`mockups/key-issue.html` §2–3) — the status icon fills, a brief **special** glow pulse (`glow-special.pulse` / `glow-special-dark.pulse`) plus a faint accent tint on the row/card, then it settles to the done tick's `glow-special.tick`; reduce-motion shows the settled state only.
 
 ### Editor & KB
@@ -1070,7 +1072,7 @@ Not yet rendered; compose from the atoms above [ASSUMPTION: visuals until render
 - **Trash** — list rows with item glyph, title, mono original location and deletion time, ghost "Restore" and `{colors.danger}` text "Delete permanently". Built for containers (FEN-59), in Settings: a small-caps "Trash" section title and help, then rows with the name in 600 weight over a mono hint ("1 issue · deleted by root just now"). The buttons are a ghost "Restore" and the `btn-danger` control (hairline frame, `{colors.danger}` text) "Delete permanently…". On phone the buttons wrap below the text. The confirmation is the standard dialog with a "Type {name} to confirm" field. The level's own "Delete {level}…" uses the same danger control under a "Delete {level}" section.
 - **Members & access tokens** — settings rows; tokens show name, mono "last used", and a `{colors.danger}` text "Revoke".
 - **Shortcut list** (`?`) — menu-elevation panel, `{rounded.panel}`, small-caps groups (Navigation, Issue, Editor), rows of action + right-aligned key caps; a note line about the Single-key shortcuts switch. Built (FEN-79): the dialog surface, 440px wide, titled "Keyboard shortcuts" with a close button; groups by screen (Anywhere, Navigation, Issue list, Issue, Page and issue) with small-caps headings; 30px rows, alternative keys joined by a faint "or". Built (FEN-80): a muted small note under the title links to the switch ("Turn them off" / "Turn them on"); with the switch off, rows whose keys are all character keys show a faint "Off" and struck-through faint key caps, and rows with an arrow alternative show only the arrow. The switch on the Accessibility page is a labelled check box.
-- **Confirmation dialog** — menu-elevation panel, `{rounded.panel}`, title 15/700, body muted, ghost "Cancel" + primary or `{colors.danger}` text action; names what will be lost.
+- **Confirmation dialog** — over `{colors.scrim}`, which always darkens the app behind it; menu-elevation panel, `{rounded.panel}`, title 15/700, body muted, ghost "Cancel" + primary or `{colors.danger}` text action; names what will be lost.
 
 ### Login
 

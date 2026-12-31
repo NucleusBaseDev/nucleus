@@ -135,8 +135,9 @@ type Port interface {
 // filtering: Reader does. An org file that does not exist reads as not
 // found.
 type Store interface {
-	// Trashed reports whether the page or folder exists and is in the trash.
-	Trashed(ctx context.Context, orgID, kind, id string) (bool, error)
+	// Trashed is the page's or folder's workspace and the trash unit that holds
+	// it. The unit is "" when it isn't in the trash, or doesn't exist.
+	Trashed(ctx context.Context, orgID, kind, id string) (workspaceID, unitID string, err error)
 	// Workspace reports whether the workspace exists (not trashed) and
 	// whether its KB is enabled, with the KB's Home folder id.
 	Workspace(ctx context.Context, orgID, workspaceID string) (kbEnabled bool, homeID string, found bool, err error)

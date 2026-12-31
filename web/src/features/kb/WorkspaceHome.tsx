@@ -2,6 +2,7 @@ import { useRef, type ReactNode } from 'react'
 import { useCan } from '../../data/access'
 import { useKbContext } from '../../data/kbContext'
 import { useHeadingFocus } from '../../ui/focus'
+import { useScreenTitle } from '../../ui/screenTitle'
 import emptyState from '../../ui/emptyState.module.css'
 
 /** /o/<orgId>/w/<wsId>: a workspace's home. Its knowledge base's landing, or why there is none. */
@@ -16,6 +17,7 @@ function WorkspaceEmpty() {
   const { ws } = useKbContext()
   const ref = useRef<HTMLHeadingElement>(null)
   useHeadingFocus(ref)
+  useScreenTitle(ws.name)
   return (
     <section className={emptyState.emptyState} data-testid="workspace-home">
       <h1 className={emptyState.emptyTitle} ref={ref} tabIndex={-1}>

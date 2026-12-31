@@ -8,7 +8,7 @@ const at = vi.hoisted(() => ({ user: {} as object, access: undefined as unknown,
 vi.mock('../../../data/access', async (orig) => ({ ...(await orig<typeof import('../../../data/access')>()), useAccess: () => ({ data: at.access }) }))
 vi.mock('../../../data/queries', () => ({ useSession: () => ({ data: { user: at.user } }) }))
 vi.mock('../../../data/issuesHooks', () => ({ useOrgProjects: () => ({ pending: at.pending, projects: [{ id: 'pr', workspaceId: 'ws', keyPrefix: 'PRJ' }] }) }))
-vi.mock('../../../data/kbContext', () => ({ useKbContext: () => ({ orgId: 'org', org: { workspaces: [] }, ws: { id: 'ws', kbId: 'kb' } }) }))
+vi.mock('../../../data/kbContext', async (original) => ({ ...(await original<object>()), useKbContext: () => ({ orgId: 'org', org: { workspaces: [] }, ws: { id: 'ws', kbId: 'kb' } }) }))
 vi.mock('../../../ui/currentProject', () => ({ useCurrentPrefix: () => 'PRJ' }))
 
 /** The names of what the user may open. */

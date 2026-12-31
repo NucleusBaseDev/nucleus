@@ -13,6 +13,7 @@ import type { ThemeChoice } from '../../ui/theme'
 import { AccountSwitch, AppearanceBinding, ThemeOptions } from '../../ui/ThemeSwitch'
 import { copy } from './copy'
 import { ErrorSlot, Field } from './Field'
+import { useScreenTitle } from '../../ui/screenTitle'
 import button from '../../ui/button.module.css'
 import srOnly from '../../ui/srOnly.module.css'
 import styles from './Wizard.module.css'
@@ -33,6 +34,7 @@ const STEP_NAMES = ['Root account', 'Organization', "How you'll work"]
 export function Wizard({ firstRun }: { firstRun: boolean }) {
   const navigate = useNavigate()
   const [step, setStep] = useState<Step>(firstRun ? 1 : 2)
+  useScreenTitle(firstRun ? 'Set up' : 'New organization')
   const [preview, setPreview] = useState<ThemeChoice>()
   const userId = useSession().data?.user?.id
   const { mutate } = useUpdateAppearance(userId)

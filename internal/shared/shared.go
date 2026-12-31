@@ -30,6 +30,13 @@ func NotFound(kind string) *pipeline.Error {
 	return pipeline.Errorf(pipeline.CodeNotFound, "%s not found", kind)
 }
 
+// Trashed is the `trashed` error for a kind of item. It names the workspace
+// and the trash unit, so a client can tell whether its user may restore it.
+func Trashed(kind, workspaceID, unitID string) *pipeline.Error {
+	return pipeline.Errorf(pipeline.CodeTrashed, "%s is in the trash", kind).
+		WithDetails(map[string]any{"workspaceId": workspaceID, "trashUnitId": unitID})
+}
+
 // IDTaken is the `conflict` for a client-chosen id another item already has.
 func IDTaken() *pipeline.Error { return Conflict("id_taken", "the id names another item") }
 

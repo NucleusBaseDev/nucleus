@@ -239,7 +239,7 @@ test('Settings tells members that root has access, only while it has', async ({ 
   await expect(kbReader.getByText('Open Settings from an organization.')).toBeVisible()
   await expect(noLevels).toHaveCount(0)
   await kbReader.goto(`${base}/settings/level?org=${org.orgId}&level=org`)
-  await expect(kbReader.getByText('Not found or no access.')).toBeVisible()
+  await expect(kbReader.getByTestId('not-found')).toBeVisible()
 
   // The Instance level is about no organization, so it has no note.
   await page.goto(`${base}/settings/level?org=${org.orgId}&level=org`)

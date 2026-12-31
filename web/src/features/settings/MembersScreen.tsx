@@ -1,10 +1,13 @@
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { accountErrorCopy, atLeast, grantRole, revokeRole, roleFor, useAccess, useMembers, useUsers } from '../../data/access'
-import { getProjects, type MemberJSON, type ResourceKind, type Role } from '../../data/client'
+import { getProjects, type MemberJSON, type ResourceKind, type Role, isNotFound } from '../../data/client'
 import { useOrg, useSession } from '../../data/queries'
 import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
+import { NotFound } from '../../ui/NotFound'
+import { NotLoaded } from './NotLoaded'
+import { useScreenTitle } from '../../ui/screenTitle'
 import settingsScreen from './settingsScreen.module.css'
 import accountList from './accountList.module.css'
 import nativeSelect from './nativeSelect.module.css'
@@ -44,6 +47,8 @@ export function MembersScreen({ orgId }: { orgId?: string }) {
   useHeadingFocus(heading)
   const root = !!useSession().data?.user?.root
   const org = useOrg(orgId ?? '')
+  const missing = !!orgId && isNotFound(org.error)
+  useScreenTitle(missing ? undefined : 'Members')
   const access = useAccess(root || !orgId ? undefined : orgId)
   const workspaces = org.data?.workspaces ?? []
   const projectLists = useQueries({
@@ -74,10 +79,12 @@ export function MembersScreen({ orgId }: { orgId?: string }) {
   const level = levels.find((l) => `${l.kind}:${l.id}` === chosen) ?? levels[0]
   const selectId = useId()
 
+  if (missing) return <NotFound />
+
   let body
   if (!orgId) body = <p className={hint.quietNote}>Open Members from an organization.</p>
   else if (org.isPending || (!root && access.isPending)) body = <p className={hint.quietNote}>Loading…</p>
-  else if (org.isError) body = <p className={hint.quietNote}>Not found or no access.</p>
+  else if (!org.data) body = <NotLoaded what="Members" onRetry={() => void org.refetch()} />
   else if (!level) body = <p className={hint.quietNote}>You don’t administer anything in this organization.</p>
   else
     body = (

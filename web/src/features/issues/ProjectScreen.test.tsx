@@ -49,7 +49,7 @@ const role = vi.hoisted(() => ({ canEdit: true, userId: 'reader', singleKeys: tr
 vi.mock('../../data/preferences', () => ({ useSingleKeysOn: () => role.singleKeys }))
 vi.mock('../../data/queries', () => ({ useSession: () => ({ data: { user: { id: role.userId } } }) }))
 vi.mock('../../data/access', () => ({ useCan: () => role.canEdit }))
-vi.mock('../../data/kbContext', () => ({ useKbContext: () => ({ orgId: 'org' }) }))
+vi.mock('../../data/kbContext', async (original) => ({ ...(await original<object>()), useKbContext: () => ({ orgId: 'org' }) }))
 vi.mock('./hooks', () => ({ useProjectByKey: () => ({ project: fixtures.project, pending: false }) }))
 vi.mock('../../ui/ProjectTile', () => ({ ProjectTile: () => null }))
 vi.mock('../../ui/StatusMenu', () => ({ StatusMenu: ({ children }: { children: ReactNode }) => <span>{children}</span> }))

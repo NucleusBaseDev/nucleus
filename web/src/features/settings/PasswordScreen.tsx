@@ -6,6 +6,7 @@ import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
 import { LockIcon } from '../../ui/icons'
 import { ErrorSlot, Field } from '../auth'
+import { useScreenTitle } from '../../ui/screenTitle'
 import settingsScreen from './settingsScreen.module.css'
 import button from '../../ui/button.module.css'
 import styles from './PasswordScreen.module.css'
@@ -24,6 +25,7 @@ type Problem = { field: 'current' | 'next' | 'confirm' | 'form'; text: string }
 export function PasswordScreen() {
   const heading = useRef<HTMLHeadingElement>(null)
   useHeadingFocus(heading)
+  useScreenTitle('Password')
   const username = useSession().data?.user?.username ?? ''
   const id = useId()
   const currentRef = useRef<HTMLInputElement>(null)

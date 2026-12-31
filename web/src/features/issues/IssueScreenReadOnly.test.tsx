@@ -50,7 +50,7 @@ vi.mock('../../data/issuesHooks', () => ({
 }))
 vi.mock('../../data/preferences', () => ({ useSingleKeysOn: () => fixture.singleKeys }))
 vi.mock('../../data/queries', () => ({ useSession: () => ({ data: { user: { id: fixture.userId } } }) }))
-vi.mock('../../data/kbContext', () => ({ useKbContext: () => ({ orgId: 'org' }) }))
+vi.mock('../../data/kbContext', async (original) => ({ ...(await original<object>()), useKbContext: () => ({ orgId: 'org' }) }))
 vi.mock('../../ui/topBar', () => ({ useTopBar: () => undefined }))
 vi.mock('../../ui/useIsPhone', () => ({ useIsPhone: () => false }))
 vi.mock('../../ui/usePanelShown', () => ({ usePanelShown: () => [true, vi.fn()] }))

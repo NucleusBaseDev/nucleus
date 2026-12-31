@@ -522,11 +522,19 @@ func TestTrashRefusalOrder(t *testing.T) {
 		t.Fatalf("count = %v", n)
 	}
 	refused(t, 4, trash(agentActor(), "folder", mine), step{"non_ai", "", "the Non-AI tag keeps agents from changing this", nil})
-	if err := trash(root, "folder", mine); err != nil {
+	var unit history.Trashed
+	if err := json.Unmarshal(e.must(history.CmdTrashItem, map[string]any{"itemKind": "folder", "itemId": mine}), &unit); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := e.r.Page(context.Background(), root, e.org, inside); pipeline.AsError(err) == nil || pipeline.AsError(err).Code != pipeline.CodeTrashed {
-		t.Fatalf("inside = %v", err)
+	// A page inside names the folder's trash unit: that is what brings it back.
+	_, _, err = e.r.Page(context.Background(), root, e.org, inside)
+	pe := pipeline.AsError(err)
+	if pe == nil || pe.Code != pipeline.CodeTrashed || pe.Details["workspaceId"] != e.ws || pe.Details["trashUnitId"] != unit.TrashUnitID {
+		t.Fatalf("inside = %+v, want unit %s", pe, unit.TrashUnitID)
+	}
+	// Without access, the same page is only missing.
+	if _, ok, err := e.r.Page(context.Background(), access.UserActor(id()), e.org, inside); ok || err != nil {
+		t.Fatalf("a stranger got %v, %v", ok, err)
 	}
 }
 

@@ -450,7 +450,7 @@ test.describe('basic issues', () => {
 
     // An unknown key: the not-found state.
     await page.goto(`/o/${org.orgId}/issue/${p.keyPrefix}-999`)
-    await expect(page.getByTestId('route')).toHaveText('Not found or no access.')
+    await expect(page.getByTestId('not-found')).toContainText('This issue doesn’t exist, or you don’t have access to it.')
   })
 
   routedTest('HTML blocks run and persist in issue descriptions', async ({ page }) => {
