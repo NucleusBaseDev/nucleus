@@ -370,6 +370,12 @@
   }
 }
 
+@container (width < 700px) {
+  .topBarEnd {
+    column-gap: var(--spacing-1);
+  }
+}
+
 /* Narrower still, the buttons take their own lines under what the screen is and the toggles. */
 @container (width < 480px) {
   .topBarRow {
