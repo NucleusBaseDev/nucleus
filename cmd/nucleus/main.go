@@ -505,7 +505,10 @@ func backup(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(stdout, set)
+	if set.PagesMissing > 0 {
+		fmt.Fprintf(stderr, "backup: pages without a Markdown copy: %d (pages/README.md in the set names them, its databases hold them)\n", set.PagesMissing)
+	}
+	fmt.Fprintln(stdout, set.Path)
 	return nil
 }
 

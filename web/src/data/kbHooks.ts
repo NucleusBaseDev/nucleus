@@ -5,6 +5,7 @@ import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useSyncExternalStore } from 'react'
 import type { Tag } from './client'
 import { kbFor, kbKeys, type FolderRow, type KbData, type PageMetaRow, type TreeIds } from './kb'
+import { byName, comparePaths } from './nameOrder'
 
 export function useKb(): KbData {
   return kbFor(useQueryClient())
@@ -63,7 +64,7 @@ export type TreeModel = {
   workspaceId: string
   folders: Map<string, FolderRow>
   pages: Map<string, PageMetaRow>
-  /** A folder's children: folders first, then pages, each alphabetical ignoring case. */
+  /** A folder's children: folders first, then pages, each by name (nameOrder.ts). */
   children(folderId: string): TreeNode[]
   /** Folder names from Home (excluded) down to folderId. */
   path(folderId: string): string[]
@@ -75,9 +76,6 @@ export type TreeModel = {
 
 /** A template page and the names of its folder from Home (excluded) down. */
 export type TemplateEntry = { id: string; name: string; folderId: string; path: string[] }
-
-const byName = (a: { name: string; id: string }, b: { name: string; id: string }) =>
-  a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id)
 
 /** Builds the tree model from the cached rows (pure; tested). */
 export function buildTree(ids: TreeIds, folder: (id: string) => FolderRow | undefined, page: (id: string) => PageMetaRow | undefined): TreeModel {
@@ -145,8 +143,7 @@ export function buildTree(ids: TreeIds, folder: (id: string) => FolderRow | unde
         if (!p.isTemplate || p.pending || p.failed) continue
         out.push({ id: p.id, name: p.name, folderId: p.folderId, path: pathOf(p.folderId) })
       }
-      const key = (t: TemplateEntry) => t.path.join('/')
-      return out.sort((a, b) => key(a).localeCompare(key(b), undefined, { sensitivity: 'base' }) || byName(a, b))
+      return out.sort((a, b) => comparePaths(a.path, b.path) || byName(a, b))
     },
     path: pathOf,
   }

@@ -19,13 +19,25 @@ import (
 // ManifestName is the manifest file of a backup set.
 const ManifestName = "manifest.json"
 
+// manifestVersion is the format of the sets this build writes. Version 2 added
+// pages/: a build that reads only version 1 refuses the set by its version,
+// before it writes anything. Version 1 and older sets without a version still
+// restore.
+const manifestVersion = 2
+
+// pagesPrefix starts the paths of the Markdown copies of pages, which a
+// restore checks and leaves out.
+const pagesPrefix = "pages/"
+
 // Manifest describes a backup set.
 type Manifest struct {
 	ManifestVersion int `json:"manifest_version,omitempty"`
 	// Version is the version of the binary that wrote the set.
-	Version   string         `json:"version"`
-	CreatedAt string         `json:"created_at"`
-	Files     []ManifestFile `json:"files"`
+	Version   string `json:"version"`
+	CreatedAt string `json:"created_at"`
+	// PagesMissing is how many pages have no Markdown copy in pages/.
+	PagesMissing int            `json:"pages_missing,omitempty"`
+	Files        []ManifestFile `json:"files"`
 }
 
 // ManifestFile is one file of a set. Path is slash-separated and relative
@@ -108,7 +120,7 @@ func ReadManifest(dir string) (Manifest, error) {
 	if err := json.Unmarshal(b, &fields); err != nil {
 		return man, err
 	}
-	if _, present := fields["manifest_version"]; present && man.ManifestVersion != 1 {
+	if _, present := fields["manifest_version"]; present && (man.ManifestVersion < 1 || man.ManifestVersion > manifestVersion) {
 		return man, fmt.Errorf("unsupported manifest_version %d", man.ManifestVersion)
 	}
 	if strings.TrimSpace(man.Version) == "" {
@@ -145,7 +157,7 @@ func sqliteKind(rel string) pipeline.FileKind {
 }
 
 // validSetPath reports whether rel is a path a set may hold: instance.db,
-// orgs/<id>.db, orgs/<id>/files/..., or certs/....
+// orgs/<id>.db, orgs/<id>/files/..., certs/... or pages/....
 func validSetPath(rel string) bool {
 	if rel == "" || path.Clean(rel) != rel || path.IsAbs(rel) || strings.HasPrefix(rel, "../") || rel == ".." ||
 		strings.Contains(rel, "\\") {
@@ -161,7 +173,7 @@ func validSetPath(rel string) bool {
 		}
 	}
 	switch {
-	case parts[0] == "certs" && len(parts) >= 2:
+	case (parts[0] == "certs" || parts[0] == "pages") && len(parts) >= 2:
 		return true
 	case parts[0] == "orgs" && len(parts) >= 4 && orgIDPattern.MatchString(parts[1]) && parts[2] == "files":
 		return true

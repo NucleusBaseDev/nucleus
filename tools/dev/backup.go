@@ -12,7 +12,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 )
 
@@ -127,12 +126,15 @@ func backup(cfg config, out io.Writer) (set string, err error) {
 	}
 
 	fmt.Fprintln(out, "==> checking every file against the manifest")
-	n, err := verifySet(local)
+	n, missing, err := verifySet(local)
 	if err != nil {
 		return "", err
 	}
 	verified = true
 	fmt.Fprintf(out, "==> ok: %s (%d files verified)\n", local, n)
+	if missing > 0 {
+		fmt.Fprintf(out, "pages without a Markdown copy: %d (pages/README.md in the set names them, its databases hold them)\n", missing)
+	}
 	return local, nil
 }
 
@@ -152,56 +154,58 @@ func privatise(dir string) error {
 }
 
 // verifySet checks that the set holds exactly the files its manifest lists,
-// each with the listed SHA-256. It returns the number of files.
-func verifySet(dir string) (int, error) {
+// each with the listed SHA-256. It returns the number of files, and how many
+// pages the manifest says have no Markdown copy.
+func verifySet(dir string) (files, pagesMissing int, err error) {
 	raw, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
 	if err != nil {
-		return 0, errors.New("the copy has no manifest.json")
+		return 0, 0, errors.New("the copy has no manifest.json")
 	}
 	var m struct {
 		Files []struct {
 			Path   string `json:"path"`
 			SHA256 string `json:"sha256"`
 		} `json:"files"`
+		PagesMissing int `json:"pages_missing"`
 	}
 	if err := json.Unmarshal(raw, &m); err != nil {
-		return 0, fmt.Errorf("manifest.json: %w", err)
+		return 0, 0, fmt.Errorf("manifest.json: %w", err)
 	}
-	var present []string
+	present := map[string]bool{}
 	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
 		rel, err := filepath.Rel(dir, p)
 		if err == nil && rel != "manifest.json" {
-			present = append(present, filepath.ToSlash(rel))
+			present[filepath.ToSlash(rel)] = true
 		}
 		return err
 	})
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if len(m.Files) == 0 || len(m.Files) != len(present) {
-		return 0, fmt.Errorf("the manifest lists %d files but the copy holds %d", len(m.Files), len(present))
+		return 0, 0, fmt.Errorf("the manifest lists %d files but the copy holds %d", len(m.Files), len(present))
 	}
 	var bad []string
 	for _, f := range m.Files {
-		if !slices.Contains(present, f.Path) {
+		if !present[f.Path] {
 			bad = append(bad, f.Path+": missing")
 			continue
 		}
 		sum, err := fileSHA256(filepath.Join(dir, filepath.FromSlash(f.Path)))
 		if err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 		if sum != f.SHA256 {
 			bad = append(bad, f.Path+": SHA-256 differs")
 		}
 	}
 	if len(bad) > 0 {
-		return 0, fmt.Errorf("the copy does not match its manifest:\n%s", strings.Join(bad, "\n"))
+		return 0, 0, fmt.Errorf("the copy does not match its manifest:\n%s", strings.Join(bad, "\n"))
 	}
-	return len(m.Files), nil
+	return len(m.Files), m.PagesMissing, nil
 }
 
 func fileSHA256(p string) (string, error) {

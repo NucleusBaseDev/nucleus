@@ -48,6 +48,14 @@ func (instanceCmd) MutatesItem() bool                               { return fal
 func (instanceCmd) History() pipeline.HistoryPolicy                 { return pipeline.HistoryNone }
 func (instanceCmd) Inverse() *pipeline.Inverse                      { return nil }
 
+// freshActor is for the commands that decide who may use the instance: accounts,
+// roles and tokens. Dispatch reads the actor again in the transaction, so one
+// who was deactivated or lost a role while the request was on its way changes
+// nothing (pipeline.ActorRefresher).
+type freshActor struct{}
+
+func (freshActor) RefreshActor() {}
+
 // SessionResult is the result of a command that signs a user in. It never
 // carries the session id: the adapter keeps that and sets the cookie.
 type SessionResult struct {

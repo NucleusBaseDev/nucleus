@@ -16,8 +16,8 @@ const sizes: Record<string, { width: number; height: number }> = {
 }
 
 const PASSWORD = 'design pass password'
-const settings = new Set(['users', 'members', 'password', 'tokens', 'accessibility', 'settings', 'project-settings', 'trash', 'retention', 'backup', 'workspace-trash', 'audit'])
-const asAdmin = new Set(['users', 'members'])
+const settings = new Set(['users', 'users-deactivate', 'members', 'password', 'tokens', 'accessibility', 'settings', 'project-settings', 'trash', 'retention', 'backup', 'workspace-trash', 'audit'])
+const asAdmin = new Set(['users', 'users-deactivate', 'members'])
 
 test('design shots', async ({ page, browser, baseURL }) => {
   // Room for the seeding and for every shot to run into its own 15 s limit.
@@ -52,8 +52,10 @@ test('design shots', async ({ page, browser, baseURL }) => {
     if (!response.ok()) throw new Error(`Today date: ${response.status()}`)
     date = ((await response.json()) as { today: string }).today
   }
+  let lastIssueId = ''
   for (const [index, [title, priority, type]] of seeds.entries()) {
     const issueId = uuidv7()
+    lastIssueId = issueId
     // The third issue is a sub-issue of the first, so the list shows a nested row.
     const parent = index === 2 ? { parent: `${key}-1` } : {}
     await cmd(page.request, 'issues.CreateIssue', { orgId: org.orgId, issueId, projectId: project.id, title, priority, type, ...parent })
@@ -87,9 +89,10 @@ test('design shots', async ({ page, browser, baseURL }) => {
     await cmd(page.request, 'history.TrashItem', { orgId: org.orgId, itemKind: 'page', itemId: oldPage })
   }
 
-  // For the settings screens: an admin of the organization; two editors the
+  // For the settings screens: an admin of the organization; three editors the
   // admin added, one of them allowed to create organizations (so Users shows
-  // Reset password and Can create organizations to both root and the admin);
+  // Reset password and Can create organizations to both root and the admin)
+  // and one deactivated;
   // and a token so Access tokens isn't empty.
   let admin: Page | undefined
   if (opts.screens.some((s) => settings.has(s))) {
@@ -103,9 +106,14 @@ test('design shots', async ({ page, browser, baseURL }) => {
       admin = await ctx.newPage()
       const res = await admin.request.post('/api/v1/cmd/org.SignIn', { data: { commandId: uuidv7(), payload: { username: adminName, password: PASSWORD } } })
       if (!res.ok()) throw new Error(`admin sign-in: ${res.status()} ${await res.text()}`)
-      for (const name of ['editor', 'creator']) {
+      for (const name of ['editor', 'creator', 'former']) {
         const member = await cmd<{ id: string }>(admin.request, 'org.CreateUser', { userId: uuidv7(), username: `${name}-${low}`, password: PASSWORD })
         await cmd(admin.request, 'org.GrantRole', { orgId: org.orgId, userId: member.id, resourceKind: 'workspace', resourceId: org.wsId, role: 'editor' })
+        // Someone who left: marked in both lists, with Activate in Users, and on their issue in the list and on the board.
+        if (name === 'former') {
+          await cmd(page.request, 'issues.SetAssignee', { orgId: org.orgId, issueId: lastIssueId, assigneeId: member.id })
+          await cmd(page.request, 'org.SetUserActive', { userId: member.id, active: false })
+        }
         if (name === 'creator') await cmd(page.request, 'org.SetOrgCreator', { userId: member.id, allowed: true })
       }
     }
@@ -124,6 +132,8 @@ test('design shots', async ({ page, browser, baseURL }) => {
     // The page with the Activity panel open over it (opened below).
     'activity-panel': `/o/${org.orgId}/page/${pageId}`,
     users: `/settings/users?org=${org.orgId}`,
+    // Users with the question before Deactivate open.
+    'users-deactivate': `/settings/users?org=${org.orgId}`,
     members: `/settings/members?org=${org.orgId}`,
     password: `/settings/password?org=${org.orgId}`,
     tokens: `/settings/tokens?org=${org.orgId}`,
@@ -161,6 +171,7 @@ test('design shots', async ({ page, browser, baseURL }) => {
       await p.getByTestId('activity-panel-toggle').click()
 
     }
+    if (screen === 'users-deactivate') await p.getByRole('button', { name: `Deactivate editor-${key.toLowerCase()}` }).click()
     if (screen === 'trash') await p.getByTestId('trash').scrollIntoViewIfNeeded()
     if (screen === 'palette' || screen === 'shortcuts') {
       // The app listens for the keys only once it has rendered; the switch is

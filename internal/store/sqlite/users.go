@@ -37,6 +37,11 @@ func (p orgInstanceSQL) SetPasswordHash(ctx context.Context, userID, hash string
 	return err
 }
 
+func (p orgInstanceSQL) SetUserDeactivated(ctx context.Context, userID string, at *time.Time) error {
+	_, err := p.q.ExecContext(ctx, `UPDATE users SET deactivated_at = ? WHERE user_id = ?`, nullTime(at), userID)
+	return err
+}
+
 func (p orgInstanceSQL) SetCreatesOrgs(ctx context.Context, userID string, allowed bool) error {
 	_, err := p.q.ExecContext(ctx, `UPDATE users SET can_create_org = ? WHERE user_id = ?`, allowed, userID)
 	return err

@@ -5,6 +5,7 @@ import { actorName, RANGES, sinceOf, useActivity, verb } from '../../data/activi
 import type { ActivityAction, ActivityEntryJSON, ActivityFilter, ActivityItemKind } from '../../data/client'
 import { useOrgProjects } from '../../data/issuesHooks'
 import { useKbTree } from '../../data/kbHooks'
+import { byName } from '../../data/nameOrder'
 import { Button, IconButton } from '../../ui/Button'
 import { DateText } from '../../ui/DateText'
 import { buttonLook, iconButtonLook } from '../../ui/buttonLook'
@@ -70,7 +71,7 @@ export function ActivityFeed({ compact, onNavigate }: { compact?: boolean; onNav
   const { projects } = useOrgProjects(orgId, org.workspaces)
   const { model } = useKbTree(orgId, ws.kbEnabled ? ws.id : undefined)
   const folders = useMemo(
-    () => (model ? [...model.folders.values()].filter((f) => f.id !== model.homeId).sort((a, b) => a.name.localeCompare(b.name)) : []),
+    () => (model ? [...model.folders.values()].filter((f) => f.id !== model.homeId).sort(byName) : []),
     [model],
   )
 

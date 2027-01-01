@@ -11,7 +11,7 @@ Use `activate(locator)` for a tap on touch projects and a click elsewhere. For g
 | FR-4, FR-8 | grants.spec.ts | Open Users before creating an organization, add a user and see duplicate-name feedback. |
 | FR-5, FR-6 | auth.spec.ts | Continue through onboarding or skip and create an organization later. Verify the destination. |
 | FR-7, FR-82 | auth.spec.ts | Sign in and out, reveal a password and switch the login theme. |
-| FR-9 | phone-frame.spec.ts, grants.spec.ts | Change the signed-in password and reset another user’s password. Sign in with the reset password. Account deactivation and its phone-touch check are tracked in BEN-76. |
+| FR-9 | phone-frame.spec.ts, grants.spec.ts, deactivate.spec.ts | Change the signed-in password and reset another user’s password. Sign in with the reset password. Deactivate another user from their row, confirm, and activate them again. |
 | FR-10, FR-12, FR-13 | grants.spec.ts, phone-frame.spec.ts | Grant Read-only, inspect Members for hidden root, open shared content without write actions, revoke and verify lost access. |
 | FR-11 | grants.spec.ts | Toggle permission to create organizations on and off in Users. |
 | FR-14 | workspaces.spec.ts, settings.spec.ts | Create and switch workspaces, turn off Knowledge with confirmation and check the saved value. |

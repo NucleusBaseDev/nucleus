@@ -1,3 +1,4 @@
+import { assigneeName, personName } from '../../../data/issuePeople'
 import type { IssueRef, IssueRow, ProjectRow } from '../../../data/issues'
 import { useIssues } from '../../../data/issuesHooks'
 import type { Doc } from '../../../editor/schema/model'
@@ -33,12 +34,12 @@ export function IssueVersionPreview({ orgId, issue, project, server, description
       names={{
         status: (id) => project.statuses?.find((s) => s.id === id),
         type: (id) => project.types?.find((t) => t.id === id)?.name,
-        assignee: (id) => project.members?.find((m) => m.userId === id)?.username ?? (id === issue.assigneeId ? issue.assigneeName : undefined),
+        assignee: (id) => personName(project, id) ?? (id === issue.assigneeId ? assigneeName(issue, project) : undefined),
         label: (id) => project.labels?.find((l) => l.id === id)?.name,
         attribute: (id) => project.attributes?.find((d) => d.id === id)?.name,
         attributeValue: (id, value) => {
           const d = project.attributes?.find((x) => x.id === id)
-          if (d?.type === 'user') return project.members?.find((m) => m.userId === value)?.username ?? 'Former member'
+          if (d?.type === 'user') return personName(project, value) ?? 'Former member'
           if (d?.type === 'date' && typeof value === 'string') return <DateText date={value} exact />
           return String(value)
         },

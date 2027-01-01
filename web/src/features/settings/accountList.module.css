@@ -44,7 +44,8 @@
   margin: var(--spacing-1) 0 0;
 }
 
-/* Revoked: dimmed to tertiary ink (still readable), no actions. */
+/* A revoked token, or a deactivated person: dimmed to tertiary ink (still readable). */
+.accountRow[data-deactivated] .accountName,
 .accountRow[data-revoked] .accountName,
 .accountRow[data-revoked] .accountHint,
 .accountRow[data-revoked] .accountMeta {

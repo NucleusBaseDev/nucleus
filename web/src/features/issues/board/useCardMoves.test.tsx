@@ -49,6 +49,19 @@ it('writes the place in another column only when sorted by hand', () => {
   expect(onMoved).not.toHaveBeenCalled()
 })
 
+it('moves no card to someone who left, but still orders theirs', () => {
+  const left: ListGroup = { value: 'dana', name: 'dana (deactivated)', left: true, issues: [issue('5', 'low'), issue('6', 'low')] }
+  fixture.rows.push(...left.issues)
+  const setAssignee = vi.fn()
+  Object.assign(fixture.issues, { setAssignee })
+  const { move } = renderHook(() => useCardMoves({ project: {} as ProjectRow, groups: [high, left], field: 'assignee', manual: true, cardsOf: (g) => g.issues, onMoved })).result.current
+  move('1', 'high', 'dana', 0)
+  expect(setAssignee).not.toHaveBeenCalled()
+  expect(fixture.offerUndo).not.toHaveBeenCalled()
+  move('6', 'dana', 'dana', 0)
+  expect(fixture.issues.reorder).toHaveBeenLastCalledWith('org', '6', { before: '5' }, false)
+})
+
 it('does nothing when the card lands where it was', () => {
   const { move } = moves(true)
   move('2', 'high', 'high', 1)

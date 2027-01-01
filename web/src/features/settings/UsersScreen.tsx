@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Dialog } from 'radix-ui'
 import { useId, useRef, useState, type FormEvent } from 'react'
-import { accountErrorCopy, createUser, passwordErrorCopy, resetPassword, setOrgCreator, useUsers } from '../../data/access'
+import { accountErrorCopy, createUser, passwordErrorCopy, resetPassword, setOrgCreator, setUserActive, useUsers } from '../../data/access'
 import { ApiError, newId, type UserJSON } from '../../data/client'
 import { useSession } from '../../data/queries'
 import { Button, IconButton } from '../../ui/Button'
@@ -11,6 +11,7 @@ import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
 import { CloseIcon, PlusIcon } from '../../ui/icons'
 import { useScreenTitle } from '../../ui/screenTitle'
+import { DeactivateDialog } from './DeactivateDialog'
 import settingsScreen from './settingsScreen.module.css'
 import accountList from './accountList.module.css'
 import dialog from '../../ui/dialog.module.css'
@@ -28,7 +29,8 @@ import styles from './UsersScreen.module.css'
  * shows where the server would accept it (FR-9): root on anyone else; an
  * admin on people whose every role lies where they administer. Root grants
  * and revokes "Can create organizations" per user (FR-11); everyone who
- * sees the list sees who holds it. Deactivate is not built yet.
+ * sees the list sees who holds it. Deactivate shows where Reset password does,
+ * and asks first; a deactivated person's row offers Activate in its place.
  */
 export function UsersScreen() {
   const heading = useRef<HTMLHeadingElement>(null)
@@ -43,8 +45,29 @@ export function UsersScreen() {
   const [notice, setNotice] = useState('')
   const [toggling, setToggling] = useState<string | null>(null)
   const [refusal, setRefusal] = useState<{ id: string; text: string } | null>(null)
+  const [deactivating, setDeactivating] = useState<UserJSON | null>(null)
+  const [activating, setActivating] = useState<string | null>(null)
   const resetButtons = useRef(new Map<string, HTMLButtonElement>())
+  const activeButtons = useRef(new Map<string, HTMLButtonElement>())
   const refused = users.error instanceof ApiError && users.error.code === 'forbidden'
+
+  const activate = async (u: UserJSON) => {
+    if (activating) return
+    setActivating(u.id)
+    setNotice('')
+    try {
+      await setUserActive(qc, u.id, true)
+      const text = `${u.username} is active again. They sign in with their password and make new access tokens.`
+      announce(text)
+      setNotice(text)
+    } catch (err) {
+      const text = `${u.username} wasn’t activated. ${accountErrorCopy(err)}`
+      announce(text, 'assertive')
+      setNotice(text)
+    } finally {
+      setActivating(null)
+    }
+  }
 
   return (
     <section className={settingsScreen.settingsScreen} aria-labelledby="users-title" data-testid="users-screen">
@@ -100,10 +123,10 @@ export function UsersScreen() {
                   {!u.root && u.createsOrgs && !root && <span data-testid="user-creates-orgs">Can create organizations</span>}
                 </p>
               </div>
-              {!u.root && !u.you && (root || u.canReset) && (
+              {!u.root && !u.you && (root || u.canManage) && (
                 <div className={styles.userActions}>
                   {root && (
-                    <div>
+                    <div className={styles.creator}>
                       <CheckBox
                         checked={!!u.createsOrgs}
                         busy={toggling === u.id}
@@ -124,7 +147,7 @@ export function UsersScreen() {
                       {refusal?.id === u.id && <p className={field.fieldError} id={`creator-error-${u.id}`} role="alert">{refusal.text}</p>}
                     </div>
                   )}
-                  {u.canReset && (
+                  {u.canManage && (
                     <Button
                       size="small"
                       aria-label={`Reset password for ${u.username}`}
@@ -141,6 +164,27 @@ export function UsersScreen() {
                       Reset password
                     </Button>
                   )}
+                  {u.canManage && (
+                    <Button
+                      kind={u.deactivated ? 'normal' : 'delete'}
+                      size="small"
+                      busy={activating === u.id}
+                      busyLabel={u.deactivated ? 'Activating…' : undefined}
+                      aria-label={`${u.deactivated ? 'Activate' : 'Deactivate'} ${u.username}`}
+                      ref={(el) => {
+                        if (el) activeButtons.current.set(u.id, el)
+                        else activeButtons.current.delete(u.id)
+                      }}
+                      onClick={() => {
+                        if (u.deactivated) return void activate(u)
+                        setNotice('')
+                        setDeactivating(u)
+                      }}
+                      data-testid="user-active"
+                    >
+                      {u.deactivated ? 'Activate' : 'Deactivate'}
+                    </Button>
+                  )}
                 </div>
               )}
             </li>
@@ -155,6 +199,16 @@ export function UsersScreen() {
             if (done) setNotice(done)
           }}
           returnFocus={() => resetButtons.current.get(resetting.id)?.focus()}
+        />
+      )}
+      {deactivating && (
+        <DeactivateDialog
+          user={deactivating}
+          onClose={(done) => {
+            setDeactivating(null)
+            if (done) setNotice(done)
+          }}
+          returnFocus={() => activeButtons.current.get(deactivating.id)?.focus()}
         />
       )}
       {adding && (
@@ -378,7 +432,9 @@ function ResetPasswordDialog({ user, onClose, returnFocus }: { user: UserJSON; o
             </Dialog.Close>
           </div>
           <p className={dialog.dialogText} id={`${id}-help`}>
-            They are signed out everywhere; their access tokens keep working. Give them the new password yourself.
+            {user.deactivated
+              ? 'Their account stays deactivated: the new password works once you activate them. Give it to them yourself.'
+              : 'They are signed out everywhere; their access tokens keep working. Give them the new password yourself.'}
           </p>
           <form className={styles.accountForm} onSubmit={(e) => void submit(e)} noValidate>
             <input type="text" name="username" autoComplete="username" value={user.username} readOnly hidden />

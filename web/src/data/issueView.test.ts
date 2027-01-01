@@ -37,6 +37,16 @@ describe('the view in search params', () => {
     expect(filterCount(view({ status: ['todo', 'done'], q: 'a' }))).toBe(3)
     expect(filterCount(clearFilters(view({ status: ['todo'], sort: 'title' })))).toBe(0)
   })
+  it('keeps a filter by a deactivated person, and marks and closes their group', () => {
+    const p: ProjectRow = { ...project, deactivatedMembers: [{ userId: 'dana', username: 'dana' }] }
+    const v = view({ assignee: ['dana', 'gone'] })
+    expect(sanitizeView(v, p).assignee).toEqual(['dana'])
+    // Without a role either, the server still says the account is deactivated.
+    const rows = [row(1, { assigneeId: 'dana', assigneeName: 'dana' }), row(2, { assigneeId: 'eve', assigneeName: 'eve', assigneeDeactivated: true }), row(3, { assigneeId: 'zed', assigneeName: 'zed' })]
+    expect(groupRows(p, rows, 'assignee').map((g) => [g.name, !!g.left, !!g.deactivated])).toEqual([
+      ['ana', false, false], ['bo', false, false], ['dana (deactivated)', true, true], ['eve (deactivated)', true, true], ['zed', true, false], ['Unassigned', false, false],
+    ])
+  })
   it('drops filter values the project no longer has', () => {
     const v = sanitizeView(view({ label: ['gone', 'bug', 'none'], assignee: ['left', 'ana'] }), project)
     expect([v.label, v.assignee]).toEqual([['bug', 'none'], ['ana']])

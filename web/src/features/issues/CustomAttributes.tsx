@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type KeyboardEvent } from 'react'
 import type { AttributeDefJSON } from '../../data/client'
 import { MAX_TEXT_VALUE } from '../../data/comments'
+import { personName } from '../../data/issuePeople'
 import type { IssueRow, ProjectRow } from '../../data/issues'
 import { useIssues } from '../../data/issuesHooks'
 import { announce } from '../../ui/announce'
@@ -49,7 +50,7 @@ export function CustomAttributes({ orgId, issue, project, canEdit, className }: 
 /** A value as words, for names. */
 function shown(d: AttributeDefJSON, value: unknown, project: ProjectRow): string {
   if (value === undefined || value === null || value === '') return ''
-  if (d.type === 'user') return project.members?.find((m) => m.userId === value)?.username ?? 'Former member'
+  if (d.type === 'user') return personName(project, value) ?? 'Former member'
   return String(value)
 }
 

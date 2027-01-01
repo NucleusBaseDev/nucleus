@@ -14,12 +14,12 @@ import (
 
 var _ org.GrantPort = orgInstanceSQL{}
 
-const grantCols = `g.user_id, u.username, g.org_id, g.resource_kind, g.resource_id, g.role, g.granted_by, g.created_at`
+const grantCols = `g.user_id, u.username, g.org_id, g.resource_kind, g.resource_id, g.role, g.granted_by, g.created_at, u.deactivated_at IS NOT NULL`
 
 func scanGrant(sc scanner) (org.GrantRow, error) {
 	var g org.GrantRow
 	var at string
-	if err := sc.Scan(&g.UserID, &g.Username, &g.OrgID, &g.Kind, &g.ID, &g.Role, &g.GrantedBy, &at); err != nil {
+	if err := sc.Scan(&g.UserID, &g.Username, &g.OrgID, &g.Kind, &g.ID, &g.Role, &g.GrantedBy, &at, &g.Deactivated); err != nil {
 		return g, err
 	}
 	var err error
@@ -108,7 +108,7 @@ func (s OrgStore) OrgGrants(ctx context.Context, orgID string) ([]org.GrantRow, 
 	err := s.m.Read(ctx, pipeline.InstanceFile(), func(q Querier) (err error) {
 		out, err = queryRows(ctx, q, scanGrant, `SELECT `+grantCols+`
 			  FROM grants g JOIN users u ON u.user_id = g.user_id
-			 WHERE g.org_id = ? AND u.is_root = 0 AND u.deactivated_at IS NULL
+			 WHERE g.org_id = ? AND u.is_root = 0
 			 ORDER BY g.created_at, g.user_id`, orgID)
 		return err
 	})

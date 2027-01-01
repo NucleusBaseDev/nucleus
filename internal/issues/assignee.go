@@ -21,6 +21,15 @@ type UsernamePort interface {
 	Usernames(ctx context.Context, ids []string) (map[string]string, error)
 }
 
+// DeactivatedStore finds the deactivated accounts that still have to be named.
+type DeactivatedStore interface {
+	// DeactivatedMembers lists, by username, the users who would be members of
+	// the project (in the workspace) if their accounts were active.
+	DeactivatedMembers(ctx context.Context, orgID, workspaceID, projectID string) ([]Member, error)
+	// Deactivated is the deactivated users among ids.
+	Deactivated(ctx context.Context, ids []string) (map[string]bool, error)
+}
+
 // userValues is each user as a recorded value, by username; nil for "".
 func userValues(ctx context.Context, tx pipeline.Tx, ids ...string) ([]*pipeline.FieldValue, error) {
 	names, err := tx.Port(PortIssues).(UsernamePort).Usernames(ctx, ids)

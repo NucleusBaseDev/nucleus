@@ -5,13 +5,17 @@ import { CloseIcon } from './icons'
 import dialog from './dialog.module.css'
 import field from './field.module.css'
 
-/** Asks before something is deleted; with `typeToConfirm`, only once that name is typed. */
+/** Asks before something is deleted or ended; with `typeToConfirm`, only once that name is typed. */
 export function Confirm({
   title,
   testId,
   action,
   children,
   typeToConfirm,
+  busy = false,
+  busyLabel,
+  error,
+  returnFocus,
   onCancel,
   onConfirm,
 }: {
@@ -20,6 +24,14 @@ export function Confirm({
   action: string
   children: ReactNode
   typeToConfirm?: string
+  /** The action is on its way: a second press does nothing. */
+  busy?: boolean
+  /** What the action says meanwhile, such as "Deactivating…". */
+  busyLabel?: string
+  /** Why the action failed; the dialog stays open. */
+  error?: string
+  /** Puts focus back on what opened the dialog, which has no trigger of its own. */
+  returnFocus?: () => void
   onCancel: () => void
   onConfirm: () => void
 }) {
@@ -30,7 +42,15 @@ export function Confirm({
     <Dialog.Root open onOpenChange={(o) => !o && onCancel()}>
       <Dialog.Portal>
         <Dialog.Overlay className={dialog.scrim} />
-        <Dialog.Content className={dialog.dialogBox} data-testid={testId}>
+        <Dialog.Content
+          className={dialog.dialogBox}
+          data-testid={testId}
+          onCloseAutoFocus={(e) => {
+            if (!returnFocus) return
+            e.preventDefault()
+            returnFocus()
+          }}
+        >
           <div className={dialog.dialogHead}>
             <Dialog.Title className={dialog.dialogTitle}>{title}</Dialog.Title>
             <Dialog.Close asChild>
@@ -48,13 +68,14 @@ export function Confirm({
               <input id={inputId} className={field.fieldInput} value={typed} autoComplete="off" onChange={(e) => setTyped(e.target.value)} data-testid="confirm-name" />
             </>
           )}
+          {error && <p className={field.fieldError} data-testid={`${testId}-error`}>{error}</p>}
           <div className={dialog.dialogActions}>
             <Dialog.Close asChild>
               <Button>
                 Cancel
               </Button>
             </Dialog.Close>
-            <Button kind="delete" unavailable={ready ? undefined : `Type ${typeToConfirm} first.`} onClick={onConfirm} data-testid={`${testId}-confirm`}>
+            <Button kind="delete" busy={busy} busyLabel={busyLabel} unavailable={ready ? undefined : `Type ${typeToConfirm} first.`} onClick={onConfirm} data-testid={`${testId}-confirm`}>
               {action}
             </Button>
           </div>

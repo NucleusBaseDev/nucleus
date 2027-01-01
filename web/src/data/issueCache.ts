@@ -10,7 +10,7 @@ import type { CommandQueue } from './queue'
 import type { Signals } from './signals'
 
 /** What a list page or the issue view says about its project. */
-type ProjectPart = { project: ProjectJSON } & Pick<ProjectRow, 'statuses' | 'types' | 'labels' | 'members' | 'attributes'>
+type ProjectPart = { project: ProjectJSON } & Pick<ProjectRow, 'statuses' | 'types' | 'labels' | 'members' | 'deactivatedMembers' | 'attributes'>
 
 export class IssueCache {
   private readonly qc: QueryClient
@@ -82,13 +82,15 @@ export class IssueCache {
       types: row.types ?? cur?.types,
       labels: row.labels ?? cur?.labels,
       members: row.members ?? cur?.members,
+      // Left out when there are none, so it belongs to the members it came with.
+      deactivatedMembers: row.members ? row.deactivatedMembers : cur?.deactivatedMembers,
       attributes: row.attributes ?? cur?.attributes,
     })
     this.signals.notify()
   }
   /** Stores the project that came with a list page or an issue. */
   setProjectOf(orgId: string, v: ProjectPart, countedAt: number) {
-    this.setProject(orgId, { ...v.project, statuses: v.statuses, types: v.types, labels: v.labels, members: v.members, attributes: v.attributes }, countedAt)
+    this.setProject(orgId, { ...v.project, statuses: v.statuses, types: v.types, labels: v.labels, members: v.members, deactivatedMembers: v.deactivatedMembers, attributes: v.attributes }, countedAt)
   }
   /** Stores a count of the project's open issues. */
   setOpenCount(orgId: string, projectId: string, openCount: number, countedAt: number) {

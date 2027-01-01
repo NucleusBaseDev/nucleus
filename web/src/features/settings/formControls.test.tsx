@@ -14,7 +14,7 @@ import { UsersScreen } from './UsersScreen'
 
 vi.mock('@tanstack/react-router', async (original) => ({ ...await original<object>(), useNavigate: () => vi.fn() }))
 
-const users = Array.from({ length: 12 }, (_, i) => ({ id: `u${i}`, username: `person ${i}`, createdAt: '2026-12-01T00:00:00Z', canReset: true }))
+const users = Array.from({ length: 12 }, (_, i) => ({ id: `u${i}`, username: `person ${i}`, createdAt: '2026-12-01T00:00:00Z', canManage: true }))
 const org = { id: 'o', name: 'Build', mode: 'team', workspaces: [{ id: 'w', name: 'Shed', kbId: 'k', kbEnabled: true, homeFolderId: 'h' }] }
 const project = {
   id: 'p', workspaceId: 'w', name: 'Roof', keyPrefix: 'ROOF', createdAt: '2026-12-01T00:00:00Z',

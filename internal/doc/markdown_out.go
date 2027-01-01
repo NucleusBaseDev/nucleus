@@ -73,8 +73,7 @@ func renderBlock(n, prev *Node, prevAlt bool, in container) (string, bool) {
 	case TypeImage:
 		return "!" + "[" + escText(attrString(n, "alt"), ctxPara, false) + "](" + linkDest(attrString(n, "src"), attrString(n, "title"), ctxPara) + ")", false
 	case TypeAttachment:
-		id := attrString(n, "fileId")
-		return ":::attachment{id=" + id + "}\n[attachment](nucleus://file/" + id + ") (read-only)\n:::", false
+		return renderAttachment(n), false
 	case TypeVideoEmbed:
 		return attrString(n, "url"), false
 	}

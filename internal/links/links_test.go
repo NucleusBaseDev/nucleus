@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 	"uuid"
@@ -534,6 +535,25 @@ func TestRenameMoveAndDone(t *testing.T) {
 	if len(titles.Issues) != 1 || titles.Issues[0].StatusCategory != issues.CategoryDone || titles.Issues[0].Key != "FIT-1" ||
 		titles.Issues[0].ProjectID != p.ID || len(titles.Projects) != 1 || titles.Projects[0].KeyPrefix != "FIT" {
 		t.Fatalf("titles = %+v", titles)
+	}
+}
+
+// The link pickers show the title index's pages in the order of the tree.
+func TestTitlesListNumbersByValue(t *testing.T) {
+	e := newEnv(t)
+	for _, name := range []string{"10 Release", "01 Idea", "2 Plan", "1 Idea"} {
+		e.page(name, nil)
+	}
+	titles, ok, err := e.r.Titles(context.Background(), root, e.org)
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	var got []string
+	for _, p := range titles.Pages {
+		got = append(got, p.Name)
+	}
+	if want := []string{"1 Idea", "01 Idea", "2 Plan", "10 Release"}; !slices.Equal(got, want) {
+		t.Fatalf("pages = %q, want %q", got, want)
 	}
 }
 

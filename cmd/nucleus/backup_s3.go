@@ -21,6 +21,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"golang.org/x/sync/errgroup"
 
 	httpadapter "github.com/NucleusBaseDev/nucleus/internal/adapter/http"
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
@@ -161,7 +162,7 @@ func uploadS3BackupWithClient(ctx context.Context, cfg httpadapter.BackupS3Input
 		o.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
 	})
 	key := path.Join(cfg.Prefix, uuid.NewV7().String(), filepath.Base(set))
-	err := uploadBackupSet(set, func(rel string, body io.Reader) error {
+	err := uploadBackupSet(ctx, set, func(ctx context.Context, rel string, body io.Reader) error {
 		_, err := uploader.UploadObject(ctx, &transfermanager.UploadObjectInput{
 			Bucket: aws.String(cfg.Bucket),
 			Key:    aws.String(path.Join(key, rel)),
@@ -172,17 +173,23 @@ func uploadS3BackupWithClient(ctx context.Context, cfg httpadapter.BackupS3Input
 	return key, err
 }
 
-// Publish the manifest last. A failed upload can leave objects behind, but
-// a partial set has no manifest and cannot be accepted by restore.
-func uploadBackupSet(set string, upload func(string, io.Reader) error) error {
-	put := func(name, rel string) error {
-		f, err := os.Open(name)
+// uploads is how many files go to the object store at a time. A set has a
+// small file for each page, and one by one each waits for its own answer.
+const uploads = 8
+
+// uploadBackupSet calls upload for several files at a time, and publishes the
+// manifest last. A failed upload can leave objects behind, but a partial set
+// has no manifest and cannot be accepted by restore.
+func uploadBackupSet(ctx context.Context, set string, upload func(context.Context, string, io.Reader) error) error {
+	put := func(ctx context.Context, rel string) error {
+		f, err := os.Open(filepath.Join(set, filepath.FromSlash(rel)))
 		if err != nil {
 			return err
 		}
 		defer f.Close()
-		return upload(rel, f)
+		return upload(ctx, rel, f)
 	}
+	var files []string
 	err := filepath.WalkDir(set, func(name string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
@@ -191,13 +198,26 @@ func uploadBackupSet(set string, upload func(string, io.Reader) error) error {
 			return errors.New("unexpected file in backup set")
 		}
 		rel, err := filepath.Rel(set, name)
-		if err != nil || rel == sqlite.ManifestName {
-			return err
+		if err == nil && rel != sqlite.ManifestName {
+			files = append(files, filepath.ToSlash(rel))
 		}
-		return put(name, filepath.ToSlash(rel))
+		return err
 	})
 	if err != nil {
 		return err
 	}
-	return put(filepath.Join(set, sqlite.ManifestName), sqlite.ManifestName)
+	g, group := errgroup.WithContext(ctx)
+	g.SetLimit(uploads)
+	for _, rel := range files {
+		g.Go(func() error {
+			if err := group.Err(); err != nil {
+				return err // another file failed first
+			}
+			return put(group, rel)
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return err
+	}
+	return put(ctx, sqlite.ManifestName)
 }

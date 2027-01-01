@@ -282,24 +282,24 @@ func TestVerifySet(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "orgs/a.db"), "data")
 	writeFile(t, filepath.Join(dir, "root.db"), "root")
 	manifest := func(sumA string) {
-		writeFile(t, filepath.Join(dir, "manifest.json"), fmt.Sprintf(`{"version":"x","files":[
+		writeFile(t, filepath.Join(dir, "manifest.json"), fmt.Sprintf(`{"version":"x","pages_missing":3,"files":[
   {"path": "orgs/a.db", "size": 4, "sha256": %q},
   {"path": "root.db", "size": 4, "sha256": %q}]}`, sumA, sha("root")))
 	}
 	manifest(sha("data"))
-	if n, err := verifySet(dir); err != nil || n != 2 {
-		t.Errorf("good set: %d, %v", n, err)
+	if n, missing, err := verifySet(dir); err != nil || n != 2 || missing != 3 {
+		t.Errorf("good set: %d files, %d pages missing, %v", n, missing, err)
 	}
 	manifest(sha("other"))
-	if _, err := verifySet(dir); err == nil || !strings.Contains(err.Error(), "orgs/a.db: SHA-256 differs") {
+	if _, _, err := verifySet(dir); err == nil || !strings.Contains(err.Error(), "orgs/a.db: SHA-256 differs") {
 		t.Errorf("bad sum: %v", err)
 	}
 	manifest(sha("data"))
 	writeFile(t, filepath.Join(dir, "extra"), "x")
-	if _, err := verifySet(dir); err == nil || !strings.Contains(err.Error(), "lists 2 files but the copy holds 3") {
+	if _, _, err := verifySet(dir); err == nil || !strings.Contains(err.Error(), "lists 2 files but the copy holds 3") {
 		t.Errorf("extra file: %v", err)
 	}
-	if _, err := verifySet(t.TempDir()); err == nil {
+	if _, _, err := verifySet(t.TempDir()); err == nil {
 		t.Error("no manifest: want an error")
 	}
 }

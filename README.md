@@ -303,6 +303,10 @@ the tracking issue (BEN-14):
 | `search` | Search an organization's pages and issues you can read: titles and full text, an issue key first, filters for workspaces, projects and kind; up to 20 results with their location and matching text |
 | `skill_list`, `skill_get` | The pages under a workspace's Skills folder (any depth), offered as reusable prompts |
 
+Folders and pages are listed by name, folders first, in the same order as in
+the web app: case and accents don't count, and numbers compare by value, so
+"2 Plan" comes before "10 Release".
+
 Lists come in pages: pass `nextCursor` back as `cursor`. For `issue_list_linked_pages`,
 link changes or page/workspace visibility changes anywhere in the organization
 invalidate new cursors; restart traversal if a cursor is refused. Cursors issued
@@ -586,8 +590,26 @@ somewhere they administer, plus the accounts they created themselves.
 Behind the screens, the web API serves `GET /api/v1/users`,
 `GET /api/v1/orgs/{orgId}/members?kind=org|workspace|project|kb&id=…` and
 `GET /api/v1/orgs/{orgId}/access` (the caller's own roles), and the commands
-`org.CreateUser`, `org.GrantRole` and `org.RevokeRole`. None of them is an MCP
-tool: agents cannot manage users or roles.
+`org.CreateUser`, `org.SetUserActive`, `org.GrantRole` and `org.RevokeRole`.
+None of them is an MCP tool: agents cannot manage users or roles.
+
+### Deactivate a user
+
+When someone leaves, choose **Deactivate** on their row in **Settings › Users**.
+Who can: whoever may reset that person's password. Root can for everyone else;
+an admin only for people whose every role is somewhere they administer. Nobody
+can deactivate themselves, so a root user always remains.
+
+After one confirmation the person is signed out everywhere at once, their open
+pages and agents included, and can't sign in. Their access tokens are revoked
+for good and their remembered browsers forgotten. Their name, roles and
+assigned issues stay: they show as deactivated where they still appear, and are
+no longer offered when you assign an issue or add a member. An issue claim one
+of their agents holds goes quiet; anyone who may edit the issue can clear it.
+
+**Activate** on the same row lets them sign in again with their password and
+their roles. Sessions and tokens don't come back: they make new access tokens.
+The audit log records both.
 
 ### Unlock a sign-in
 
@@ -603,7 +625,7 @@ signs in from it: a random value of which `instance.db` holds only the hash.
 Sign-out keeps it. A browser is
 forgotten after 180 days without a sign-in, when 20 others have been used more
 recently, or when its cookies are cleared. Changing your password forgets your
-other browsers; a password reset forgets them all. A forgotten browser can
+other browsers; a password reset or deactivating the account forgets them all. A forgotten browser can
 still sign in, under the shared limit, and is then remembered again. A browser
 that was already signed in when this was added is remembered from its next
 sign-in: sign out and in again to have it at once.
@@ -705,7 +727,8 @@ tools already there. `dev deploy` takes one first, every time.
 
 On the host itself, `nucleus backup --data /var/lib/nucleus --out <folder>`
 (run as `sudo -u nucleus`, the data folder's owner) writes the same set and
-prints its path. Backup flushes the set's folders from the bottom up, including
+prints its path. It says on the error output when pages have no Markdown copy
+(see below). Backup flushes the set's folders from the bottom up, including
 new output folders and their existing parent. A flush error removes the partial
 set and fails the backup. On Windows, a file system that reports directory
 flushes as unsupported provides no directory durability guarantee.
@@ -719,20 +742,62 @@ that took it, SYSTEM and Administrators only):
 | `orgs/<id>.db` | each org in that snapshot's registry, active or trashed, snapshotted after it |
 | `orgs/<id>/files/` | the org's uploaded files that its snapshot names (by SHA-256); a named file that is missing fails the backup, unless the cleanup job deleted it meanwhile (then it is left out of the set, its row too) |
 | `certs/` | the Let's Encrypt account and certificates |
-| `manifest.json` | format version 1 (`manifest_version`), the binary version, the creation time, and each file's path, size, SHA-256 and, for SQLite files, kind and schema version (`user_version`) |
+| `pages/` | a Markdown copy of each page, for reading without Nucleus (see [Read the pages in a backup](#read-the-pages-in-a-backup)) |
+| `manifest.json` | format version 2 (`manifest_version`; 1 before `pages/` was added), the binary version, the creation time, and each file's path, size, SHA-256 and, for SQLite files, kind and schema version (`user_version`) |
 
-The set holds all data and the certificate private keys: keep it readable by
+The set holds all data, in `pages/` as plain text, and the certificate private keys: keep it readable by
 you only. `nucleus backup` does that itself on every platform. `dev backup`,
 which copies a set to your machine, removes group and other access on macOS
 and Linux; on Windows, give it a folder in your own profile.
+
+### Read the pages in a backup
+
+Open `pages/` in any text editor or Markdown app. It has the folders of
+Nucleus, and one file for each page that isn't in the trash:
+
+```text
+<set>/pages/<organization>/<workspace>/<folder>/<page>.md
+<set>/pages/README.md
+```
+
+- **Text:** what an agent gets from `kb_read_page`. Only the addresses of
+  images and files differ: they are links to the files stored in the set,
+  `orgs/<id>/files/<SHA-256>`. Those have no name or ending, so many don't open
+  with a double-click; an attachment's own name stands beside its link. Keep
+  `pages/` in the set, or the links break.
+- **What is there:** templates and the pages of a knowledge base that is switched
+  off too. Pages in the trash, in a workspace or organization in the trash, and
+  issues are only in the databases.
+- **Names:** characters a file name can't have on macOS or Windows become `_`,
+  long names are cut, and names that would be the same get `~` and the end of
+  the page's id, the same in every backup. Paths in the set stay within 200
+  bytes: a folder nested too deep moves to `_deep` in its workspace's folder.
+  `pages/README.md` lists every changed name with the real one.
+- **A page that can't be turned into Markdown** doesn't fail the backup. The
+  Backup tab, `nucleus backup` and `dev backup` say how many there are,
+  `pages_missing` in the manifest too, and `pages/README.md` names them.
+- **Restore** checks these files like the others, then uses the databases only:
+  a change in `pages/` never reaches Nucleus, and a set with a changed file is
+  refused. Read or copy them, don't edit them. Files that an app adds to
+  `pages/` are ignored, and so are those that macOS and Windows leave anywhere
+  (`.DS_Store`, `._*`, `desktop.ini`, `Thumbs.db`).
+
+The copies cost time and space. With 10,000 pages of 3 KB and 50,000 issues, a
+backup on a Mac with an Apple M4 went from 1 to 22 seconds and the set from 187
+to 217 MB; most of the time is flushing each file to the disk. Measure it with
+`go test -run '^$' -bench BackupPages -benchtime 3x ./internal/store/sqlite`.
+Copying many small files adds to that, not measured: S3 gets eight files at a
+time, `dev backup` copies one after another.
 
 ### Restore
 
 `nucleus restore` refuses while `serve` holds the data folder's `.lock`, refuses
 a data folder that holds anything else, a set whose files do not match its
 manifest, and a schema the binary can't open: a newer one, or one
-[from before v1](#restore-a-backup-from-before-v1). It accepts older unversioned
-sets after checking their files, registry and blob references. Restore migrates
+[from before v1](#restore-a-backup-from-before-v1). A version of Nucleus from
+before `pages/` was added refuses a set that has it, before it writes anything
+(`unsupported manifest_version 2`): restore with this version or a newer one.
+It accepts version 1 and older unversioned sets after checking their files, registry and blob references. Restore migrates
 the instance database to record the new data epoch and UTC restore time.
 Organization databases migrate when opened.
 
@@ -1267,6 +1332,7 @@ internal/adapter/http/  HTTP adapter and the embedded web app
 internal/adapter/mcp/   MCP server at /mcp (access tokens)
 internal/pipeline/      Dispatch, command registry, step tables
 internal/access/        permissions
+internal/backup/        the Markdown copy of each page in a backup
 internal/shared/        helpers used by several modules (ids, errors, content)
 internal/store/sqlite/  instance and per-org SQLite files, migrations
 internal/archtest/      architecture conformance test

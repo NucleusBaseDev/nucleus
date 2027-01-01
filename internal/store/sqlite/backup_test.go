@@ -29,6 +29,7 @@ func TestBackupAndRestoreRoundTrip(t *testing.T) {
 	checkSetContents(t, set, []string{
 		"certs/acme_account+key", "certs/nucleus.example.com", "instance.db",
 		"orgs/" + active.id + "/files/" + e.blob, "orgs/" + active.id + ".db", "orgs/" + trashed.id + ".db",
+		"pages/Acme/Acme/Spec.md", "pages/README.md",
 	})
 
 	dst := filepath.Join(t.TempDir(), "data")
@@ -83,7 +84,7 @@ func checkSetContents(t *testing.T, set string, want []string) {
 	if !reflect.DeepEqual(paths, want) {
 		t.Fatalf("set files = %q\nwant %q", paths, want)
 	}
-	if man.ManifestVersion != 1 || man.Version != "v-test" || man.CreatedAt == "" {
+	if man.ManifestVersion != 2 || man.Version != "v-test" || man.CreatedAt == "" {
 		t.Fatalf("manifest = %+v", man)
 	}
 }
@@ -288,7 +289,7 @@ func TestBackupSyncsDirectories(t *testing.T) {
 	t.Cleanup(func() { syncBackupDir = realSync })
 	now := time.Now().UTC()
 	setName := now.Format(SetNameLayout)
-	setDirs := []string{"", "certs", "certs/keys", "certs/keys/empty", "orgs", "orgs/" + orgID, "orgs/" + orgID + "/files"}
+	setDirs := []string{"", "certs", "certs/keys", "certs/keys/empty", "orgs", "orgs/" + orgID, "orgs/" + orgID + "/files", "pages", "pages/Acme", "pages/Acme/Acme"}
 	for _, output := range []string{".", "new/backups"} {
 		t.Run(output, func(t *testing.T) {
 			root := t.TempDir()
@@ -305,8 +306,8 @@ func TestBackupSyncsDirectories(t *testing.T) {
 				seen[dir] = true
 				return realSync(dir)
 			}
-			if got, err := Backup(t.Context(), e.dir, parent, "v", now); err != nil || got != set {
-				t.Fatalf("backup = %q, %v", got, err)
+			if got, err := Backup(t.Context(), e.dir, parent, "v", now); err != nil || got.Path != set {
+				t.Fatalf("backup = %q, %v", got.Path, err)
 			}
 			want := map[string]bool{root: true, parent: true}
 			if parent != root {
@@ -342,8 +343,8 @@ func TestBackupSyncFailureRemovesSet(t *testing.T) {
 				return realSync(dir)
 			}
 			got, err := Backup(t.Context(), e.dir, parent, "v", now)
-			if got != "" || !errors.Is(err, failed) || !strings.Contains(err.Error(), target) {
-				t.Fatalf("sync failure at %s: backup = %q, %v", target, got, err)
+			if got.Path != "" || !errors.Is(err, failed) || !strings.Contains(err.Error(), target) {
+				t.Fatalf("sync failure at %s: backup = %q, %v", target, got.Path, err)
 			}
 			if _, err := os.Stat(set); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("partial set %s: %v", set, err)
@@ -365,7 +366,7 @@ func TestBackupKeepsAnExistingSet(t *testing.T) {
 	if _, err := Backup(t.Context(), e.dir, out, "v", now); err == nil {
 		t.Fatal("a second backup took the first one's folder")
 	}
-	if err := Restore(t.Context(), set, t.TempDir()); err != nil {
+	if err := Restore(t.Context(), set.Path, t.TempDir()); err != nil {
 		t.Fatalf("the first set after the second backup: %v", err)
 	}
 }

@@ -110,7 +110,7 @@ describe('users screen: reset and create-organization', () => {
   it('offers reset only where the server would accept it, confirms first and reports the sessions ended', async () => {
     const s = server({ root: false, managesUsers: true }, [
       user('me', 'meera', { you: true }),
-      user('a', 'arjun', { canReset: true }),
+      user('a', 'arjun', { canManage: true }),
       user('b', 'bala', { createsOrgs: true }),
     ])
     renderAt('/settings/users')
@@ -139,7 +139,7 @@ describe('users screen: reset and create-organization', () => {
   it('lets root grant and revoke the create-organization permission per user', async () => {
     const s = server({ root: true, managesUsers: true }, [
       user('me', 'root', { root: true, you: true, createsOrgs: true }),
-      user('a', 'arjun', { canReset: true }),
+      user('a', 'arjun', { canManage: true }),
     ])
     renderAt('/settings/users')
     const rows = await screen.findAllByTestId('user-row')
@@ -149,6 +149,53 @@ describe('users screen: reset and create-organization', () => {
     fireEvent.click(toggle)
     await waitFor(() => expect((within(screen.getAllByTestId('user-row')[1]).getByRole('checkbox') as HTMLInputElement).checked).toBe(true))
     expect(s.sent).toEqual([{ name: 'org.SetOrgCreator', payload: { userId: 'a', allowed: true } }])
+  })
+})
+
+describe('users screen: deactivate and activate', () => {
+  const people = [user('me', 'meera', { you: true }), user('a', 'arjun', { canManage: true }), user('b', 'bala')]
+  const button = (name: string) => screen.getByRole('button', { name })
+
+  it('confirms by name, says what ended, and activates again from the same button', async () => {
+    const s = server({ root: false, managesUsers: true }, people, (name, { userId, active }) => {
+      if (name !== 'org.SetUserActive') return undefined
+      s.users = s.users.map((u) => (u.id === userId ? { ...u, deactivated: !active || undefined } : u))
+      return Response.json({ result: { userId, active, changed: true, sessionsEnded: active ? 0 : 2, tokensRevoked: active ? 0 : 1 } })
+    })
+    renderAt('/settings/users')
+    await screen.findAllByTestId('user-row')
+    // Only where the server would accept it: not oneself, nor someone out of reach.
+    expect(screen.getAllByTestId('user-active')).toHaveLength(1)
+
+    fireEvent.click(button('Deactivate arjun'))
+    const dialog = await screen.findByRole('dialog', { name: 'Deactivate arjun?' })
+    for (const words of ['signed out everywhere', 'access tokens end for good', 'issues assigned to them stay', 'activate them again']) expect(dialog.textContent).toContain(words)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(document.activeElement).toBe(button('Deactivate arjun')))
+    expect(s.sent).toEqual([])
+
+    fireEvent.click(button('Deactivate arjun'))
+    fireEvent.click(await screen.findByTestId('deactivate-dialog-confirm'))
+    expect((await screen.findByTestId('users-notice')).textContent).toBe('arjun is deactivated. 2 sessions and 1 access token ended.')
+    // The announcer speaks on the next frame.
+    await waitFor(() => expect(screen.getByTestId('announcer').textContent).toContain('arjun is deactivated'))
+    await waitFor(() => expect(document.activeElement).toBe(button('Activate arjun')))
+    expect(screen.getAllByTestId('user-row')[1].textContent).toContain('Deactivated')
+
+    fireEvent.click(button('Activate arjun'))
+    await waitFor(() => expect(screen.getByTestId('users-notice').textContent).toContain('arjun is active again'))
+    expect(screen.getAllByTestId('user-row')[1].textContent).not.toContain('Deactivated')
+    expect(s.sent.map((c) => c.payload)).toEqual([{ userId: 'a', active: false }, { userId: 'a', active: true }])
+  })
+
+  it('keeps the dialog open with the reason when the server refuses', async () => {
+    server({ root: false, managesUsers: true }, people, () => Response.json({ code: 'not_found', message: 'no' }, { status: 404 }))
+    renderAt('/settings/users')
+    await screen.findAllByTestId('user-row')
+    fireEvent.click(button('Deactivate arjun'))
+    fireEvent.click(await screen.findByTestId('deactivate-dialog-confirm'))
+    expect((await screen.findByTestId('deactivate-dialog-error')).textContent).toBe('Not found or no access.')
+    expect(screen.getByTestId('deactivate-dialog-confirm').getAttribute('aria-disabled')).toBeNull()
   })
 })
 

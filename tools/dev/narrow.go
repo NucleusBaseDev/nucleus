@@ -32,7 +32,7 @@ var featureSpecs = map[string][]string{
 	"meta":     {"dates", "editing-layout"},
 	"palette":  {"focus", "palette", "phone-frame", "shortcuts"},
 	"search":   {"accessibility", "phone-frame", "rail", "search", "tab-titles"},
-	"settings": {"accessibility", "catalog", "controls", "custom-attributes", "focus", "grants", "managers", "phone-frame", "settings", "settings-looks", "shortcuts", "templates", "tokens", "trash"},
+	"settings": {"accessibility", "catalog", "controls", "custom-attributes", "deactivate", "focus", "grants", "managers", "phone-frame", "settings", "settings-looks", "shortcuts", "templates", "tokens", "trash"},
 	"today":    {"accessibility", "auth", "phone-frame", "rail", "today", "today-looks", "undo"},
 	"trash":    {"not-found", "trash"},
 	"undo":     {"undo"},

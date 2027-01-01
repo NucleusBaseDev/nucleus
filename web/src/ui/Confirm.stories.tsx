@@ -25,6 +25,11 @@ export const TypeToConfirm: Story = {
   args: { title: 'Delete this folder?', action: 'Delete', children: 'Everything in it is deleted too.', typeToConfirm: 'Workshop' },
 }
 
+export const Busy: Story = { args: { busy: true, busyLabel: 'Moving…' } }
+
+/** The action failed: the dialog says why and stays. */
+export const Failed: Story = { args: { error: 'Couldn’t reach the server. Try again.' } }
+
 export const NameTyped: Story = {
   args: TypeToConfirm.args,
   play: async () => {

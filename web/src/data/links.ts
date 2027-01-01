@@ -23,6 +23,7 @@ import {
   type TitlesJSON,
   type TypedLinkJSON,
 } from './client'
+import { byName } from './nameOrder'
 import type { OutboxEntry } from './outbox'
 import type { CommandQueue } from './queue'
 import { clearRecent } from './recents'
@@ -143,9 +144,6 @@ function rankIssue(i: IssueTitleJSON, q: string): number {
   return Math.max(rank(key, q) + (key === q ? 2 : 0), rank(title, q))
 }
 
-// One collator for every comparison: localeCompare with options makes its own, which takes hundreds of milliseconds on thousands of names.
-const byName = new Intl.Collator(undefined, { sensitivity: 'base' })
-
 /** The first `limit` of the items in this order. One letter can match every item, and sorting them all is slow. */
 function firstOf<T>(items: Iterable<T>, limit: number, compare: (a: T, b: T) => number): T[] {
   const first: T[] = []
@@ -167,7 +165,7 @@ function firstOf<T>(items: Iterable<T>, limit: number, compare: (a: T, b: T) => 
 export function filterPages(pages: PageSummaryJSON[], query: string, limit = 50): PageSummaryJSON[] {
   const q = fold(query.trim())
   const found = pages.map((p) => ({ p, r: rankPage(p, q) })).filter((x) => x.r > 0)
-  return firstOf(found, limit, (a, b) => b.r - a.r || byName.compare(a.p.name, b.p.name) || a.p.id.localeCompare(b.p.id)).map((x) => x.p)
+  return firstOf(found, limit, (a, b) => b.r - a.r || byName(a.p, b.p)).map((x) => x.p)
 }
 
 function keyNumber(key: string) {

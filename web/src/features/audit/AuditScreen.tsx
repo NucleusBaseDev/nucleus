@@ -24,6 +24,8 @@ const eventNames: Record<string, string> = {
   item_purged: 'Item permanently deleted',
   create_org_granted: 'Organization creation granted',
   create_org_revoked: 'Organization creation revoked',
+  user_deactivated: 'User deactivated',
+  user_activated: 'User activated',
 }
 
 function label(kind: string) {

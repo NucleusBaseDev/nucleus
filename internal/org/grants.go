@@ -66,6 +66,8 @@ type GrantRow struct {
 	Role      string
 	GrantedBy string
 	CreatedAt time.Time
+	// Deactivated: the user's account is deactivated.
+	Deactivated bool
 }
 
 // UserRow is one account as the users list shows it.
@@ -136,6 +138,7 @@ func cleanUsername(s string) (name, fold string, err error) {
 // PrepareNewPassword first. It is idempotent by UserID (AD-13).
 type CreateUser struct {
 	instanceCmd
+	freshActor
 	UserID   string `json:"userId"`
 	Username string `json:"username"`
 
@@ -211,6 +214,7 @@ func UsernameTaken() error { return usernameTaken() }
 // Admin on it (or above it).
 type roleCmd struct {
 	instanceCmd
+	freshActor
 	OrgID        string `json:"orgId"`
 	UserID       string `json:"userId"`
 	ResourceKind string `json:"resourceKind"`
@@ -280,9 +284,8 @@ func (c *roleCmd) check(ctx context.Context, tx pipeline.Tx) (User, error) {
 	if err != nil {
 		return User{}, err
 	}
-	// Root holds no grants: it is never a member (FR-12). A deactivated
-	// account cannot sign in, so it is granted nothing.
-	if !found || u.Root || u.Deactivated {
+	// Root holds no grants: it is never a member (FR-12).
+	if !found || u.Root {
 		return User{}, shared.NotFound("user")
 	}
 	return u, nil
@@ -330,8 +333,14 @@ func grantRole(ctx context.Context, tx pipeline.Tx, a access.Actor, c *GrantRole
 		return nil, pipeline.Errorf(pipeline.CodeValidation, "role must be admin, editor or read_only").
 			WithDetails(map[string]any{"reason": "role", "valid": []string{"admin", "editor", "read_only"}})
 	}
-	if _, err := c.check(ctx, tx); err != nil {
+	u, err := c.check(ctx, tx)
+	if err != nil {
 		return nil, err
+	}
+	// A deactivated account cannot sign in, so it is granted nothing. What it
+	// holds can be revoked.
+	if u.Deactivated {
+		return nil, shared.NotFound("user")
 	}
 	if !access.CanGrant(a, c.Target(), role) {
 		return nil, pipeline.Errorf(pipeline.CodeForbidden, "cannot grant a role above your own")
@@ -418,9 +427,10 @@ type UserSummary struct {
 	// CreatesOrgs marks a holder of the create-organization permission
 	// (FR-11); root always holds it.
 	CreatesOrgs bool `json:"createsOrgs,omitempty"`
-	// CanReset tells the client to offer a password reset: org.ResetPassword
-	// would accept it from this actor (FR-9).
-	CanReset  bool      `json:"canReset,omitempty"`
+	// CanManage tells the client to offer a password reset and to deactivate
+	// or activate the account: org.ResetPassword and org.SetUserActive would
+	// accept it from this actor (FR-9).
+	CanManage bool      `json:"canManage,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 
@@ -452,18 +462,18 @@ func (r *Reader) Users(ctx context.Context, a access.Actor) ([]UserSummary, erro
 		if !a.Root && (u.Root || (!shown[u.ID] && u.CreatedBy != a.UserID && u.ID != a.UserID)) {
 			continue
 		}
-		canReset := u.ID != a.UserID && (a.Root || !(u.Root || u.CreatesOrgs))
-		if canReset && !a.Root {
+		canManage := u.ID != a.UserID && (a.Root || !(u.Root || u.CreatesOrgs))
+		if canManage && !a.Root {
 			grants, err := r.store.Grants(ctx, u.ID)
 			if err != nil {
 				return nil, err
 			}
-			canReset = grantsInScope(a, grants, u.CreatedBy)
+			canManage = grantsInScope(a, grants, u.CreatedBy)
 		}
 		out = append(out, UserSummary{
 			ID: u.ID, Username: u.Username, Root: u.Root, You: u.ID == a.UserID,
 			Deactivated: u.Deactivated, NoAccess: !u.Root && !u.HasRole, CreatesOrgs: u.Root || u.CreatesOrgs,
-			CanReset: canReset, CreatedAt: u.CreatedAt,
+			CanManage: canManage, CreatedAt: u.CreatedAt,
 		})
 	}
 	return out, nil
@@ -516,6 +526,8 @@ type MemberJSON struct {
 	// Inherited is true for a grant on a container above the resource:
 	// shown, but revoked at its own level.
 	Inherited bool `json:"inherited,omitempty"`
+	// Deactivated: the account can't be used; the role waits for it.
+	Deactivated bool `json:"deactivated,omitempty"`
 }
 
 // Members lists the grants on a resource and on the containers above it
@@ -563,7 +575,7 @@ func (r *Reader) Members(ctx context.Context, a access.Actor, orgID, kind, id st
 		}
 		out = append(out, MemberJSON{
 			UserID: g.UserID, Username: g.Username, ResourceKind: g.Kind, ResourceID: g.ID,
-			Role: g.Role, Inherited: !own,
+			Role: g.Role, Inherited: !own, Deactivated: g.Deactivated,
 		})
 	}
 	sort.SliceStable(out, func(i, j int) bool {

@@ -88,6 +88,7 @@ var resultTypes = map[string]string{
 	org.CmdCreateUser:                 "CreatedUser",
 	org.CmdResetPassword:              "PasswordChanged",
 	org.CmdChangePassword:             "PasswordChanged",
+	org.CmdSetUserActive:              "UserActive",
 	org.CmdCreateOrg:                  "CreateOrgResult",
 	org.CmdCreateWorkspace:            "Workspace",
 	org.CmdCreateAccessToken:          "CreatedToken",
@@ -358,6 +359,8 @@ func (c *apiTour) instance() {
 	c.run(settings.CmdSetAppearance, map[string]any{"appearance": "dark"})
 	_, other := newUserClient(c.t, c.s, c.client, "other", "a password for testing", "192.0.2.30")
 	c.run(org.CmdResetPassword, map[string]any{"userId": other, "password": "another password for testing"})
+	c.run(org.CmdSetUserActive, map[string]any{"userId": other, "active": false})
+	c.read("/api/v1/users")
 	c.editor, c.editorID = newUserClient(c.t, c.s, c.client, "editor", "a password for testing", "192.0.2.31")
 	c.run(org.CmdCreateAccessToken, map[string]any{"tokenId": newID(), "name": "Build"})
 	c.read("/api/v1/tokens")

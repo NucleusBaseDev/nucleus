@@ -105,6 +105,9 @@ type IssueList struct {
 	Types    []IssueType `json:"types"`
 	Labels   []Label     `json:"labels"`
 	Members  []Member    `json:"members"`
+	// DeactivatedMembers hold a role here too, but their accounts are
+	// deactivated: they are named and filtered by, never offered.
+	DeactivatedMembers []Member `json:"deactivatedMembers,omitempty"`
 	// Attributes are the custom attributes that apply to the project.
 	Attributes []AttributeDef `json:"attributes"`
 	Issues     []Issue        `json:"issues"`
@@ -213,13 +216,14 @@ func (r *Reader) parentsElsewhere(ctx context.Context, orgID string, is []Issue)
 }
 
 // nameAssignees fills AssigneeName from the members, and for assignees who
-// are no longer members, from their accounts.
+// are no longer members, from their accounts, with AssigneeDeactivated.
 func (r *Reader) nameAssignees(ctx context.Context, members []Member, is []Issue) error {
 	names := make(map[string]string, len(members))
 	for _, m := range members {
 		names[m.UserID] = m.Username
 	}
 	var missing []string
+	var gone map[string]bool
 	for _, i := range is {
 		if _, ok := names[i.AssigneeID]; i.AssigneeID != "" && !ok {
 			missing = append(missing, i.AssigneeID)
@@ -233,9 +237,12 @@ func (r *Reader) nameAssignees(ctx context.Context, members []Member, is []Issue
 		for id, n := range more {
 			names[id] = n
 		}
+		if gone, err = r.store.Deactivated(ctx, missing); err != nil {
+			return err
+		}
 	}
 	for k := range is {
-		is[k].AssigneeName = names[is[k].AssigneeID]
+		is[k].AssigneeName, is[k].AssigneeDeactivated = names[is[k].AssigneeID], gone[is[k].AssigneeID]
 	}
 	return nil
 }
@@ -264,11 +271,16 @@ func (r *Reader) projectParts(ctx context.Context, orgID, projectID string) (Iss
 	if mb == nil {
 		mb = []Member{}
 	}
+	gone, err := r.store.DeactivatedMembers(ctx, orgID, p.WorkspaceID, projectID)
+	if err != nil {
+		return IssueList{}, false, err
+	}
 	defs, err := r.store.AttributeDefs(ctx, orgID)
 	if err != nil {
 		return IssueList{}, false, err
 	}
-	return IssueList{Project: p, Statuses: st, Types: ty, Labels: lb, Members: mb, Attributes: Applicable(defs, p.WorkspaceID)}, true, nil
+	return IssueList{Project: p, Statuses: st, Types: ty, Labels: lb, Members: mb, DeactivatedMembers: gone,
+		Attributes: Applicable(defs, p.WorkspaceID)}, true, nil
 }
 
 // IssueView is one issue with its description, its project, and the
@@ -280,6 +292,9 @@ type IssueView struct {
 	Types    []IssueType `json:"types"`
 	Labels   []Label     `json:"labels"`
 	Members  []Member    `json:"members"`
+	// DeactivatedMembers hold a role here too, but their accounts are
+	// deactivated: they are named and filtered by, never offered.
+	DeactivatedMembers []Member `json:"deactivatedMembers,omitempty"`
 	// Attributes are the custom attributes that apply to the project.
 	Attributes []AttributeDef `json:"attributes"`
 	// Parent is the issue's parent (nil for a top-level issue), and
@@ -328,7 +343,7 @@ func (r *Reader) IssueByKey(ctx context.Context, a access.Actor, orgID, key stri
 	}
 	i.Issue = one[0]
 	view := IssueView{Issue: i, Project: parts.Project, Statuses: parts.Statuses, Types: parts.Types, Labels: parts.Labels,
-		Members: parts.Members, Attributes: parts.Attributes, SubIssues: []IssueSummary{}}
+		Members: parts.Members, DeactivatedMembers: parts.DeactivatedMembers, Attributes: parts.Attributes, SubIssues: []IssueSummary{}}
 	if err := r.addRelatives(ctx, orgID, &view); err != nil {
 		return IssueView{}, false, err
 	}

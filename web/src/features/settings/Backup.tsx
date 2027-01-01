@@ -115,6 +115,9 @@ export function Backup() {
                 {run.destination === 's3' ? 'S3' : 'Local'} backup {run.status}
                 {run.setName && <> · {run.setName}</>}
                 {run.error && <> · {run.error}</>}
+                {!!run.pagesMissing && (
+                  <> · {run.pagesMissing === 1 ? '1 page has' : `${run.pagesMissing} pages have`} no Markdown copy; see pages/README.md in the backup</>
+                )}
               </p>
             )}
           </section>

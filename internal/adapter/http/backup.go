@@ -44,6 +44,9 @@ type BackupRun struct {
 	Status      string `json:"status"`
 	SetName     string `json:"setName,omitempty"`
 	Error       string `json:"error,omitempty"`
+	// PagesMissing is how many pages of a completed backup have no Markdown
+	// copy; its databases hold them.
+	PagesMissing int `json:"pagesMissing,omitempty"`
 }
 
 func (a *api) backupRoutes(mux *nethttp.ServeMux) {

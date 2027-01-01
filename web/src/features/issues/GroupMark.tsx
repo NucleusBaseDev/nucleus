@@ -8,7 +8,7 @@ import { Avatar } from './IssueAtoms'
 export function GroupMark({ group, field }: { group: ListGroup; field: GroupField }) {
   if (field === 'status' && group.status) return <StatusIcon category={group.status.category} label={null} />
   if (field === 'priority' && group.priority) return <PriorityIcon priority={group.priority} label={null} />
-  if (field === 'assignee') return <Avatar name={group.value ? group.name : ''} userId={group.value} />
+  if (field === 'assignee') return <Avatar name={group.value ? group.name : ''} userId={group.value} deactivated={group.deactivated} />
   if (field === 'label' && group.label) return <LabelDot color={group.label.color} />
   return null
 }

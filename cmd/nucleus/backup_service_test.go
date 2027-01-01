@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	httpadapter "github.com/NucleusBaseDev/nucleus/internal/adapter/http"
@@ -193,21 +194,24 @@ func TestS3UploadPublishesManifestOnlyAfterData(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	var mu sync.Mutex
 	var completed []string
-	if err := uploadBackupSet(set, func(name string, r io.Reader) error {
+	if err := uploadBackupSet(t.Context(), set, func(_ context.Context, name string, r io.Reader) error {
 		body, err := io.ReadAll(r)
 		if err != nil || string(body) != name {
-			t.Fatalf("unreadable upload %q", name)
+			t.Errorf("unreadable upload %q", name)
 		}
+		mu.Lock()
+		defer mu.Unlock()
 		completed = append(completed, name)
 		return nil
-	}); err != nil || !slices.Equal(completed, []string{"instance.db", "z-last", sqlite.ManifestName}) {
+	}); err != nil || len(completed) != 3 || completed[2] != sqlite.ManifestName {
 		t.Fatalf("publication order = %v, %v", completed, err)
 	}
 	failed := errors.New("upload failed")
-	if err := uploadBackupSet(set, func(name string, _ io.Reader) error {
+	if err := uploadBackupSet(t.Context(), set, func(_ context.Context, name string, _ io.Reader) error {
 		if name == sqlite.ManifestName {
-			t.Fatal("manifest reached after a failed file upload")
+			t.Error("manifest reached after a failed file upload")
 		}
 		return failed
 	}); !errors.Is(err, failed) {

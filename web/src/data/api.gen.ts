@@ -206,6 +206,11 @@ export type BackupRun = {
   status: BackupRunStatus
   setName?: string
   error?: string
+  /**
+   * PagesMissing is how many pages of a completed backup have no Markdown
+   * copy; its databases hold them.
+   */
+  pagesMissing?: number
 }
 
 /**
@@ -230,10 +235,11 @@ export type UserJSON = {
    */
   createsOrgs?: boolean
   /**
-   * CanReset tells the client to offer a password reset: org.ResetPassword
-   * would accept it from this actor (FR-9).
+   * CanManage tells the client to offer a password reset and to deactivate
+   * or activate the account: org.ResetPassword and org.SetUserActive would
+   * accept it from this actor (FR-9).
    */
-  canReset?: boolean
+  canManage?: boolean
   createdAt: string
 }
 
@@ -265,6 +271,19 @@ export type CreatedUser = {
 export type PasswordChanged = {
   userId: string
   sessionsEnded: number
+}
+
+/**
+ * UserActiveResult is a user's account as set, and what deactivating it ended.
+ *
+ * Go: org.UserActiveResult
+ */
+export type UserActive = {
+  userId: string
+  active: boolean
+  changed: boolean
+  sessionsEnded: number
+  tokensRevoked: number
 }
 
 /**
@@ -438,6 +457,8 @@ export type MemberJSON = {
    * shown, but revoked at its own level.
    */
   inherited?: boolean
+  /** Deactivated: the account can't be used; the role waits for it. */
+  deactivated?: boolean
 }
 
 /**
@@ -923,6 +944,11 @@ export type IssueJSON = {
    */
   assigneeId: string
   assigneeName?: string
+  /**
+   * AssigneeDeactivated is filled by reads only: the assignee's account is
+   * deactivated.
+   */
+  assigneeDeactivated?: boolean
   /** LabelIDs are the project labels the issue carries, by label name. */
   labelIds: string[]
   /** DueDate is a calendar date, YYYY-MM-DD, "" when none. */
@@ -976,6 +1002,11 @@ export type IssueWrittenJSON = {
    */
   assigneeId: string
   assigneeName?: string
+  /**
+   * AssigneeDeactivated is filled by reads only: the assignee's account is
+   * deactivated.
+   */
+  assigneeDeactivated?: boolean
   /** LabelIDs are the project labels the issue carries, by label name. */
   labelIds: string[]
   /** DueDate is a calendar date, YYYY-MM-DD, "" when none. */
@@ -1030,6 +1061,11 @@ export type IssueChoicesJSON = {
    */
   assigneeId: string
   assigneeName?: string
+  /**
+   * AssigneeDeactivated is filled by reads only: the assignee's account is
+   * deactivated.
+   */
+  assigneeDeactivated?: boolean
   /** LabelIDs are the project labels the issue carries, by label name. */
   labelIds: string[]
   /** DueDate is a calendar date, YYYY-MM-DD, "" when none. */
@@ -1083,6 +1119,11 @@ export type IssueReorderedJSON = {
    */
   assigneeId: string
   assigneeName?: string
+  /**
+   * AssigneeDeactivated is filled by reads only: the assignee's account is
+   * deactivated.
+   */
+  assigneeDeactivated?: boolean
   /** LabelIDs are the project labels the issue carries, by label name. */
   labelIds: string[]
   /** DueDate is a calendar date, YYYY-MM-DD, "" when none. */
@@ -1136,6 +1177,11 @@ export type IssueDetailJSON = {
    */
   assigneeId: string
   assigneeName?: string
+  /**
+   * AssigneeDeactivated is filled by reads only: the assignee's account is
+   * deactivated.
+   */
+  assigneeDeactivated?: boolean
   /** LabelIDs are the project labels the issue carries, by label name. */
   labelIds: string[]
   /** DueDate is a calendar date, YYYY-MM-DD, "" when none. */
@@ -1199,6 +1245,11 @@ export type IssueListJSON = {
   types: IssueTypeJSON[]
   labels: LabelJSON[]
   members: ProjectMemberJSON[]
+  /**
+   * DeactivatedMembers hold a role here too, but their accounts are
+   * deactivated: they are named and filtered by, never offered.
+   */
+  deactivatedMembers?: ProjectMemberJSON[]
   /** Attributes are the custom attributes that apply to the project. */
   attributes: AttributeDefJSON[]
   issues: IssueJSON[]
@@ -1258,6 +1309,11 @@ export type IssueViewJSON = {
   types: IssueTypeJSON[]
   labels: LabelJSON[]
   members: ProjectMemberJSON[]
+  /**
+   * DeactivatedMembers hold a role here too, but their accounts are
+   * deactivated: they are named and filtered by, never offered.
+   */
+  deactivatedMembers?: ProjectMemberJSON[]
   /** Attributes are the custom attributes that apply to the project. */
   attributes: AttributeDefJSON[]
   /**

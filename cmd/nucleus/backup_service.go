@@ -228,9 +228,12 @@ func (b *backupService) execute(destination, parent string, cfg *httpadapter.Bac
 		result.Error = "Could not create the backup set. Check available disk space and the server log."
 		return
 	}
-	name := filepath.Base(set)
+	if set.PagesMissing > 0 {
+		b.log.Warn("requested backup has pages without a Markdown copy", "pages", set.PagesMissing)
+	}
+	name := filepath.Base(set.Path)
 	if destination == "s3" {
-		name, err = b.upload(ctx, *cfg, set)
+		name, err = b.upload(ctx, *cfg, set.Path)
 		if err != nil {
 			// S3 providers may echo request data in errors. Keep them out
 			// of the application log and API.
@@ -240,7 +243,7 @@ func (b *backupService) execute(destination, parent string, cfg *httpadapter.Bac
 			return
 		}
 	}
-	result.Status, result.SetName = "completed", name
+	result.Status, result.SetName, result.PagesMissing = "completed", name, set.PagesMissing
 }
 
 func backupParent(dataDir string) string {

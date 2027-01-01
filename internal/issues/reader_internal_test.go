@@ -28,6 +28,9 @@ func (s *limitStore) Labels(context.Context, string, string) ([]Label, error)   
 func (s *limitStore) ProjectMembers(context.Context, string, string, string) ([]Member, error) {
 	return nil, nil
 }
+func (s *limitStore) DeactivatedMembers(context.Context, string, string, string) ([]Member, error) {
+	return nil, nil
+}
 func (s *limitStore) AttributeDefs(context.Context, string) ([]AttributeDef, error) { return nil, nil }
 func (s *limitStore) Issues(_ context.Context, _, _ string, _ IssueFilter, limit int) ([]Issue, []any, error) {
 	s.limits = append(s.limits, limit)

@@ -102,7 +102,7 @@ func (p issuesSQL) ProjectMembers(ctx context.Context, projectID string) ([]issu
 	if err != nil || !ok {
 		return nil, err
 	}
-	return projectMembers(ctx, p.m, p.orgID, pr.WorkspaceID, projectID)
+	return projectMembers(ctx, p.m, p.orgID, pr.WorkspaceID, projectID, false)
 }
 
 func scanMember(row scanner) (issues.Member, error) {
@@ -112,17 +112,18 @@ func scanMember(row scanner) (issues.Member, error) {
 }
 
 // projectMembers reads, from instance.db, the users holding a role on the
-// org, the workspace or the project: never root, never deactivated.
-func projectMembers(ctx context.Context, m *Manager, orgID, workspaceID, projectID string) ([]issues.Member, error) {
+// org, the workspace or the project: never root, and either the active accounts
+// or the deactivated ones.
+func projectMembers(ctx context.Context, m *Manager, orgID, workspaceID, projectID string, deactivated bool) ([]issues.Member, error) {
 	out := []issues.Member{}
 	err := m.Read(ctx, pipeline.InstanceFile(), func(q Querier) (err error) {
 		out, err = queryList(ctx, q, scanMember, `
 			SELECT DISTINCT u.user_id, u.username FROM grants g JOIN users u ON u.user_id = g.user_id
-			 WHERE g.org_id = ?1 AND u.is_root = 0 AND u.deactivated_at IS NULL
+			 WHERE g.org_id = ?1 AND u.is_root = 0 AND (u.deactivated_at IS NOT NULL) = ?4
 			   AND ((g.resource_kind = 'org' AND g.resource_id = ?1)
 			     OR (g.resource_kind = 'workspace' AND g.resource_id = ?2)
 			     OR (g.resource_kind = 'project' AND g.resource_id = ?3))
-			 ORDER BY u.username_fold, u.user_id`, orgID, workspaceID, projectID)
+			 ORDER BY u.username_fold, u.user_id`, orgID, workspaceID, projectID, deactivated)
 		return err
 	})
 	return out, err
@@ -158,5 +159,9 @@ func (s IssuesStore) ProjectByPrefix(ctx context.Context, orgID, prefix string) 
 }
 
 func (s IssuesStore) ProjectMembers(ctx context.Context, orgID, workspaceID, projectID string) ([]issues.Member, error) {
-	return projectMembers(ctx, s.m, orgID, workspaceID, projectID)
+	return projectMembers(ctx, s.m, orgID, workspaceID, projectID, false)
+}
+
+func (s IssuesStore) DeactivatedMembers(ctx context.Context, orgID, workspaceID, projectID string) ([]issues.Member, error) {
+	return projectMembers(ctx, s.m, orgID, workspaceID, projectID, true)
 }

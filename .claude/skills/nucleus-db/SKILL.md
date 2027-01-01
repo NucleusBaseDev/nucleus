@@ -61,7 +61,8 @@ pages and 100 users per organization, and more later.
 ## Example to copy
 
 `ChildFolders` in `internal/store/sqlite/kb.go`: a constant column list,
-parameters, a stable order, a limit, and the shared helper with a named scan
+parameters, a stable order (`byNameFold`, for every list of folder or page
+names), a limit, and the shared helper with a named scan
 function.
 
 ```go
@@ -71,8 +72,8 @@ func (s KBStore) ChildFolders(ctx context.Context, orgID, folderID, after string
 		out, err = queryRows(ctx, q, scanFolder,
 			`SELECT `+folderCols+` FROM folder
 			  WHERE org_id = ? AND parent_id = ? AND trash_unit_id IS NULL
-			    AND (? = '' OR (name_fold, folder_id) > (SELECT name_fold, folder_id FROM folder WHERE org_id = ? AND folder_id = ?))
-			  ORDER BY name_fold, folder_id LIMIT ?`, orgID, folderID, after, orgID, after, limit)
+			    AND (? = '' OR (`+byNameFold+`, folder_id) > (SELECT name_fold, folder_id FROM folder WHERE org_id = ? AND folder_id = ?))
+			  ORDER BY `+byNameFold+`, folder_id LIMIT ?`, orgID, folderID, after, orgID, after, limit)
 		return err
 	})
 	return out, err

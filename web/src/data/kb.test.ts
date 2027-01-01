@@ -1360,6 +1360,27 @@ describe('tags and purpose', () => {
     ])
   })
 
+  it('lists numbers in names by value: children and templates', () => {
+    const f = (id: string, name: string, parentId: string): FolderRow => ({ ...home, id, name, parentId, isHome: false })
+    const folders = new Map([home, f('a', '10 Release', HOME), f('b', '2 Plan', HOME)].map((r) => [r.id, r]))
+    const pages = new Map(
+      [
+        { ...pageRow('p1', 'Step 10', 'a'), isTemplate: true },
+        { ...pageRow('p2', 'Step 10', 'b'), isTemplate: true },
+        { ...pageRow('p3', 'Step 9', 'b'), isTemplate: true },
+        pageRow('p4', '01 Notes'),
+        pageRow('p5', '1 Notes'),
+      ].map((r) => [r.id, r]),
+    )
+    const t = buildTree(
+      { workspaceId: WS, homeFolderId: HOME, folderIds: [...folders.keys()], pageIds: [...pages.keys()] },
+      (id) => folders.get(id),
+      (id) => pages.get(id),
+    )
+    expect(t.children(HOME).map((n) => n.name)).toEqual(['2 Plan', '10 Release', '1 Notes', '01 Notes'])
+    expect(t.templates().map((x) => `${x.path.join('/')}/${x.name}`)).toEqual(['2 Plan/Step 9', '2 Plan/Step 10', '10 Release/Step 10'])
+  })
+
   it('says when a page or one of its HTML blocks is too large', () => {
     expect(kbErrorCopy({ code: 'too_large' })).toBe('This page is too large to save.')
     expect(kbErrorCopy({ code: 'too_large', details: { reason: 'html_block' } })).toBe(HTML_BLOCK_TOO_LARGE)

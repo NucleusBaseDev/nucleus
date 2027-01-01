@@ -64,7 +64,7 @@ func TestRestoreChecksTheManifest(t *testing.T) {
 	})
 	t.Run("future manifest", func(t *testing.T) {
 		set := fresh()
-		rewriteManifest(t, set, func(m *Manifest) { m.ManifestVersion = 2 })
+		rewriteManifest(t, set, func(m *Manifest) { m.ManifestVersion = 3 })
 		if err := restoreFresh(t, set); err == nil {
 			t.Fatal("accepted future manifest")
 		}

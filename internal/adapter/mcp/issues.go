@@ -58,6 +58,8 @@ type issueEntry struct {
 	Priority  string `json:"priority"`
 	// Assignee is the assignee's username, "" when unassigned.
 	Assignee string `json:"assignee"`
+	// AssigneeDeactivated: the assignee's account is deactivated.
+	AssigneeDeactivated bool `json:"assigneeDeactivated,omitempty"`
 	// Labels are the names of the issue's labels.
 	Labels []string `json:"labels"`
 	// DueDate is a calendar date, YYYY-MM-DD, "" when none.
@@ -78,7 +80,7 @@ type issueEntry struct {
 // the project's lists.
 func newIssueEntry(i issues.Issue, statuses []issues.Status, types []issues.IssueType, labels []issues.Label) issueEntry {
 	e := issueEntry{Key: i.Key, IssueID: i.ID, ProjectID: i.ProjectID, Title: i.Title, StatusID: i.StatusID, TypeID: i.TypeID,
-		Priority: i.Priority, Assignee: i.AssigneeName, Labels: []string{}, DueDate: i.DueDate, Claim: i.Claim, Custom: i.Custom,
+		Priority: i.Priority, Assignee: i.AssigneeName, AssigneeDeactivated: i.AssigneeDeactivated, Labels: []string{}, DueDate: i.DueDate, Claim: i.Claim, Custom: i.Custom,
 		Revision: i.Revision, ContentRevision: i.ContentRevision, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt}
 	if e.Custom == nil {
 		e.Custom = map[string]any{}
@@ -138,9 +140,9 @@ func writtenIssueEntry(i issues.Issue, v issues.IssueView) issueEntry {
 	case k >= 0:
 		i.AssigneeName = v.Members[k].Username
 	case i.AssigneeID == v.Issue.AssigneeID:
-		i.AssigneeName = v.Issue.AssigneeName
+		i.AssigneeName, i.AssigneeDeactivated = v.Issue.AssigneeName, v.Issue.AssigneeDeactivated
 	}
 	out := newIssueEntry(i, v.Statuses, v.Types, v.Labels)
-	nameCustom(&out, i, v.Attributes, v.Members)
+	nameCustom(&out, i, v.Attributes, slices.Concat(v.Members, v.DeactivatedMembers))
 	return out
 }

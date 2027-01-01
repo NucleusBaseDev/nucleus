@@ -54,6 +54,7 @@ var API = Config{
 		{"bodies.Users", "UsersJSON"},
 		{"org.UserResult", "CreatedUser"},
 		{"org.PasswordResult", "PasswordChanged"},
+		{"org.UserActiveResult", "UserActive"},
 		{"org.TokenSummary", "TokenJSON"},
 		{"org.TokenList", "TokenListJSON"},
 		{"bodies.CreatedToken", "CreatedToken"},

@@ -227,6 +227,7 @@ func cleanTokenName(s string) (name, fold string, err error) {
 // Created=false, and the secret cannot be shown.
 type CreateAccessToken struct {
 	instanceCmd
+	freshActor
 	TokenID    string `json:"tokenId"`
 	Name       string `json:"name"`
 	TokenHash  string `json:"tokenHash"`

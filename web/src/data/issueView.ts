@@ -4,6 +4,7 @@
 // creates and changes made here land in the right place at once.
 
 import { PRIORITY_NAME, type IssueListParams, type IssueTypeJSON, type LabelJSON, type Priority, type ProjectMemberJSON, type StatusCategory, type StatusJSON } from './client'
+import { assigneeDeactivated, assigneeName } from './issuePeople'
 import type { IssueRow, ProjectRow } from './issueRows'
 
 /** The status categories in display order. */
@@ -106,7 +107,7 @@ export function sanitizeView(v: ListView, p: ProjectRow): ListView {
     ...v,
     status: keep('status', p.statuses?.map((s) => s.id)),
     type: keep('type', p.types?.map((t) => t.id)),
-    assignee: keep('assignee', p.members?.map((m) => m.userId), true),
+    assignee: keep('assignee', p.members && [...p.members, ...(p.deactivatedMembers ?? [])].map((m) => m.userId), true),
     priority: v.priority.filter((x) => x in PRIORITY_NAME),
     label: keep('label', p.labels?.map((l) => l.id), true),
   }
@@ -222,6 +223,10 @@ export type ListGroup = {
   label?: LabelJSON
   priority?: Priority
   member?: ProjectMemberJSON
+  /** Of an assignee who can't be assigned any more: they left the project, or their account is deactivated. */
+  left?: boolean
+  /** Of an assignee who left, because their account is deactivated. */
+  deactivated?: boolean
 }
 
 /** Priorities as groups take them: urgent first, no priority last. */
@@ -281,7 +286,7 @@ export function groupRows(p: ProjectRow, rows: IssueRow[], group: GroupField): L
       for (const r of rows) {
         const id = r.assigneeId ?? ''
         if (id && !by.has(id)) {
-          const g: ListGroup = { value: id, name: r.assigneeName ?? 'Someone', issues: [] }
+          const g: ListGroup = { value: id, name: assigneeName(r, p), left: true, deactivated: assigneeDeactivated(r, p), issues: [] }
           by.set(id, g)
           left.push(g)
         }
