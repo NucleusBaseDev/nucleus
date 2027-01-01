@@ -104,6 +104,8 @@ for (const kind of ['page', 'issue'] as const) {
     await side.evaluate((el) => (el.scrollTop = 0))
     await page.keyboard.press('PageDown')
     await expect.poll(() => top(side)).toBeGreaterThan(20)
+    // A key pressed while the last one still scrolls is lost.
+    await settled(side)
     await side.evaluate((el) => (el.scrollTop = 0))
     await page.keyboard.press('Space')
     await expect.poll(() => top(side)).toBeGreaterThan(20)

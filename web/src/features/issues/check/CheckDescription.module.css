@@ -18,19 +18,24 @@
   font-weight: var(--weight-strong);
   letter-spacing: var(--tracking-heading);
   line-height: var(--line-heading);
-  margin: 0 0 var(--spacing-1);
+  margin: 0;
 }
 
 .outcome {
   font-size: var(--text-heading);
+  margin-bottom: var(--spacing-1);
 }
 
 .criteria {
+  font-size: var(--text-prose);
+}
+
+.criteriaHead {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  font-size: var(--text-prose);
   gap: var(--space-5) var(--spacing-2);
+  margin-bottom: var(--spacing-1);
 }
 
 .missing {
