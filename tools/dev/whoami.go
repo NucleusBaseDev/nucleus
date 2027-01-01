@@ -35,14 +35,22 @@ func cmdWhoami(args []string, out io.Writer) error {
 			branch = b
 		}
 	}
-	a, c := identity(names, host, branch)
-	fmt.Fprintf(out, "attribution: %s\nclaimant: %s\n", a, c)
+	id := identify(names, host, branch)
+	fmt.Fprintf(out, "attribution: %s\n%s", id.attribution, id.claimLines())
 	return nil
 }
 
-// identity is the attribution line (no "@", so GitHub notifies nobody) and
-// the claimant text, from the short host name.
-func identity(names [2]string, host, branch string) (attribution, claimant string) {
+// identity is how an agent names itself: the attribution line (no "@", so
+// GitHub notifies nobody), and the agent and place of its claims in Nucleus.
+type identity struct{ attribution, agent, place string }
+
+func identify(names [2]string, host, branch string) identity {
 	host, _, _ = strings.Cut(host, ".")
-	return names[0] + ":" + host, fmt.Sprintf("%s on %s, %s", names[1], host, branch)
+	return identity{names[0] + ":" + host, names[1] + " on " + host, branch}
+}
+
+// claimLines prints what issue_claim takes, and the claimant that dev parallel
+// and dev worktree done compare claims with.
+func (id identity) claimLines() string {
+	return fmt.Sprintf("agent: %s\nplace: %s\nclaimant: %s, %s\n", id.agent, id.place, id.agent, id.place)
 }

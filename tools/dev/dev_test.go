@@ -40,9 +40,13 @@ func TestRunExitCodes(t *testing.T) {
 }
 
 func TestIdentity(t *testing.T) {
-	a, c := identity(agents["claude"], "mac-devbox.local", "feature/x")
-	if a != "Claude:mac-devbox" || c != "Claude Code on mac-devbox, feature/x" {
-		t.Errorf("identity = %q, %q", a, c)
+	id := identify(agents["claude"], "mac-devbox.local", "feature/x")
+	if id.attribution != "Claude:mac-devbox" {
+		t.Errorf("attribution = %q", id.attribution)
+	}
+	// The agent and place are what issue_claim takes, the claimant what dev parallel compares.
+	if got, want := id.claimLines(), "agent: Claude Code on mac-devbox\nplace: feature/x\nclaimant: Claude Code on mac-devbox, feature/x\n"; got != want {
+		t.Errorf("claim lines = %q, want %q", got, want)
 	}
 	var out, errOut bytes.Buffer
 	if got := run([]string{"whoami", "--agent", "gpt"}, &out, &errOut); got != 2 {
@@ -249,6 +253,19 @@ func TestParallel(t *testing.T) {
 	want := "claim: BEN-9 by Codex on vk-mac, feature/ben-9\nbranch: feature/x (1 commit(s) not on main)\nparallel: yes (ship with --pr)\n"
 	if out.String() != want {
 		t.Errorf("busy:\n%s\nwant:\n%s", out.String(), want)
+	}
+
+	// A person's claim may have no place; it counts all the same.
+	out.Reset()
+	person, err := readClaims(strings.NewReader("FEN-3 vera\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reportParallel(repo, "Claude Code on vk-mac", person, stale, now, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(out.String(), "claim: FEN-3 by vera\n") {
+		t.Errorf("a person's claim: %q", out.String())
 	}
 
 	// The same branch three days later is stale: listed, not a signal. The

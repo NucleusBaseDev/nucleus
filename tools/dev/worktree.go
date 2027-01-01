@@ -65,15 +65,14 @@ func cmdWorktreeNew(args []string, out io.Writer) error {
 		return err
 	}
 	if *agent == "" {
-		fmt.Fprintf(out, "claim text: run dev whoami --agent claude|codex in %s\n", path)
+		fmt.Fprintf(out, "agent and place: run dev whoami --agent claude|codex in %s\n", path)
 		return nil
 	}
 	host, err := os.Hostname()
 	if err != nil {
 		return err
 	}
-	_, claimant := identity(names, host, rest[0])
-	fmt.Fprintf(out, "claimant: %s\n", claimant)
+	fmt.Fprint(out, identify(names, host, rest[0]).claimLines())
 	return nil
 }
 
@@ -98,7 +97,7 @@ func cmdWorktreeList(args []string, out io.Writer) error {
 func cmdWorktreeDone(args []string, out io.Writer) error {
 	fs := newFlags("worktree done", "worktree done [<branch>] [--me <claimant> --claims FILE|-]", out)
 	me := fs.String("me", "", "this agent's claimant text (needed with --claims)")
-	claimsPath := fs.String("claims", "", "file of claims, one \"KEY claimant\" per line, as for dev parallel; - reads stdin")
+	claimsPath := fs.String("claims", "", "file of claims, one \"KEY holder, place\" per line, as for dev parallel; - reads stdin")
 	rest, err := parseMixed(fs, args)
 	if err != nil {
 		return helpOK(err)
@@ -472,7 +471,7 @@ func mustGetwd() string {
 }
 
 // claimNaming finds a claim by another agent whose claimant text names
-// branch: "Claude Code on host, <branch>[, time]". A claim is this agent's
+// branch: "Claude Code on host, <branch>". A claim is this agent's
 // when its agent and host ("Claude Code on host", before the first comma)
 // are me's, whichever branch either names.
 func claimNaming(claims []claim, me, branch string) (claim, bool) {

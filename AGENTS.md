@@ -76,8 +76,8 @@ committed settings and template.
   and `timeout_ms` 600000; it returns as soon as there is news. Each e2e run
   picks its own free port, so parallel checkouts don't collide.
 - **Identity**: `scripts/dev.sh whoami --agent claude|codex` prints your
-  attribution line (`Claude:<machine>`) and claim text
-  (`Claude Code on <machine>, <branch>`).
+  attribution line (`Claude:<machine>`), and the agent name
+  (`Claude Code on <machine>`) and place (the branch) for your claims.
 - **Commits**: one per batch. The message starts with the issue keys
   (`FEN-40, FEN-41: keep panels hidden across items`) and ends with your
   attribution line. It replaces `Co-Authored-By`. Never write it with `@`.

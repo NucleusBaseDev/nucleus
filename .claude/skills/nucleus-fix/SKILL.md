@@ -49,7 +49,9 @@ role by name.
 ## 0. Who am I
 
 `scripts/dev.sh whoami --agent <claude|codex>` gives your **attribution**
-(`Claude:<machine>`) and **claimant** (`Claude Code on <machine>, <branch>`).
+(`Claude:<machine>`), your **agent** name (`Claude Code on <machine>`), your
+**place** (the branch) and both together as your **claimant** text
+(`Claude Code on <machine>, <branch>`).
 
 Before editing in the batch checkout, run
 `git status --short --untracked-files=all`. Record each pre-existing edit,
@@ -73,8 +75,10 @@ ownership with the owner before editing.
   and recommend up to three for the batch, ranked by how many `Seen` lines
   their Agent notes hold (read them with `issue_read_section`), then by the latest date. Give each with its reason
   (`seen 4 times, last 2026-12-10`). Don't add one without the owner's yes.
-- Skip issues whose `custom["Claimed by"]` field holds another agent's claim.
-  Read it from `issue_list`, or from `issue_get` when opening a named issue.
+- Skip issues whose `claim` is someone else's (its `holder` isn't your agent
+  name), and tell the owner who holds them and since when. Read it from
+  `issue_list`, or from `issue_get` when opening a named issue. A claim with `quiet` true (its holder hasn't written to the issue for
+  12 hours) is still a claim: ask the owner before taking it over.
 
 ## 2. Normalise
 
@@ -94,13 +98,22 @@ Record the answers in each issue's Agent notes with `issue_update_section`
 
 ## 4. Claim
 
-1. `issue_set_status` → **In progress** for each issue.
-2. Set the workspace text attribute **Claimed by** with
-   `issue_set_attribute` to `<claimant>, <UTC time>`.
-3. Use `issue_list` in BEN, FEN and AIO with status **In progress**. Follow
-   `nextCursor` when present. For each other issue with a nonempty
-   `custom["Claimed by"]`, strip the final `, <UTC time>` and write
-   `KEY claimant` into the claims file. Run
+1. `issue_claim` each issue with your place, and check that the `holder` it
+   returns is your agent name. If it isn't, the client doesn't send the
+   `Nucleus-Agent` header (README, "Name each agent"): `issue_release` it
+   without `agent`, claim it again with your agent name as `agent`, pass that in
+   every claim and release from then on, and tell the owner.
+   - Refused, someone else holds it: skip the issue and tell the owner who
+     holds it and since when.
+   - Refused, with your own agent name: an earlier session of yours, or another
+     one that still runs, holds it in the place it names. If that isn't this
+     session, ask the owner before you `issue_release` it and claim it here.
+   - Only when someone else's claim is quiet **and** the owner agrees, claim the
+     issue with `takeOver` true.
+2. `issue_set_status` → **In progress** for each issue you claimed.
+3. Use `issue_list` in BEN, FEN and AIO with `claimed` `any`. Follow
+   `nextCursor` when present. For each issue outside the batch, write
+   `KEY holder, place` from its `claim` into the claims file. Run
    `scripts/dev.sh parallel --me "<claimant>" --claims <file>`.
    - `parallel: no` → solo mode: work on `main`.
    - `note: merged branch` or `note: stale branch` lines don't count; tell
@@ -108,9 +121,11 @@ Record the answers in each issue's Agent notes with `issue_update_section`
    - `parallel: yes` → parallel mode:
      `scripts/dev.sh worktree new <key>-<short-name> --agent <claude|codex>`
      makes `../nucleus-<key>-<short-name>` on a new branch from
-     `origin/main` and prints its claimant; work, check and ship there with
-     `--pr` (update **Claimed by** to that claimant). Never make worktrees
-     or branches with raw git, and never push to `main` with raw git.
+     `origin/main` and prints its place and claimant; work, check and ship
+     there with `--pr`. A claim stays in the place it was made, so
+     `issue_release` each issue and `issue_claim` it with the new place.
+     Never make worktrees or branches with raw git, and never push to `main`
+     with raw git.
      `dev worktree list` shows each worktree's state and pull request.
 
 ## 5. Build
@@ -340,8 +355,8 @@ For each issue:
 
 1. Tick the met acceptance criteria with `issue_check_criterion` (no
    revision needed). Don't rewrite the description.
-2. Clear **Claimed by** with `issue_set_attribute` and an empty value. Also
-   clear the attribute if you give up the claim. Write
+2. End your claim with `issue_release`. **Done** ends it by itself; **To
+   check** doesn't. Release it too if you give up the issue. Write
    `## Outcome` with `issue_update_section` (it adds the section when it is
    missing), in this session, not through `nucleus-recorder`. Don't read the
    issue back unless a write returns a warning.

@@ -144,12 +144,12 @@ func TestWorktree(t *testing.T) {
 		t.Errorf("list after rebase-merge:\n%s", out.String())
 	}
 
-	claims := []claim{{key: "BEN-99", by: "Codex on box, BEN-99-thing, 2026-12-18T00:00Z"}}
+	claims := []claim{{key: "BEN-99", by: "Codex on box, BEN-99-thing"}}
 	if err := worktreeDone(repo, "BEN-99-thing", "Claude Code on host, main", claims, io.Discard); !errors.Is(err, errStopped) || !strings.Contains(err.Error(), "another agent's claim") {
 		t.Errorf("claimed: %v", err)
 	}
 	unchanged("claimed")
-	mine := []claim{{key: "BEN-99", by: "Claude Code on host, BEN-99-thing, 2026-12-18T00:00Z"}}
+	mine := []claim{{key: "BEN-99", by: "Claude Code on host, BEN-99-thing"}}
 	if _, ok := claimNaming(mine, "Claude Code on host, main", "BEN-99-thing"); ok {
 		t.Error("own claim counted as another agent's")
 	}
