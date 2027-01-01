@@ -1,10 +1,11 @@
 import { useRouterState } from '@tanstack/react-router'
 import { Dialog } from 'radix-ui'
-import { useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode, type RefObject } from 'react'
 import { IconButton } from './Button'
 import { CloseIcon, MenuIcon } from './icons'
 import { Lockup } from './Logo'
 import { MessageHost } from './MessageHost'
+import { contentBox } from './contentBox'
 import { PanelToggle } from './PanelToggle'
 import { useCommands } from './commands/registry'
 import { TopBarContext } from './topBar'
@@ -48,6 +49,8 @@ export function AppFrame({ rail, header, account, navigation: Navigation, childr
   const [side, setSide] = useState<HTMLDivElement | null>(null)
   const [banner, setBanner] = useState<HTMLDivElement | null>(null)
   const topBar = useMemo(() => ({ start, end, side, banner }), [start, end, side, banner])
+  const strip = useRef<HTMLDivElement>(null)
+  useStripRoom(strip, phone)
   const open = openOn === path
   const setOpen = (o: boolean) => setOpenOn(o ? path : null)
 
@@ -84,7 +87,7 @@ export function AppFrame({ rail, header, account, navigation: Navigation, childr
                   setOpenOn(null)
                   e.preventDefault()
                   const active = document.activeElement
-                  if (!active || active === document.body) document.getElementById('content')?.focus()
+                  if (!active || active === document.body) contentBox()?.focus()
                 }}
               >
                 <div className={dialog.sheetHead}>
@@ -129,16 +132,16 @@ export function AppFrame({ rail, header, account, navigation: Navigation, childr
         <div className={styles.railBody}>{rail}</div>
       </nav>
       <main className={styles.contentBox} data-content-box="" id="content" tabIndex={-1}>
-        {/* A slim bar across the top of the box, above the row (an AI page's banner); empty otherwise. */}
+        {/* A slim bar across the top of the box, above the strip (an AI page's banner); empty otherwise. */}
         <div className={styles.topBanner} ref={setBanner} />
-        {/* One row, kept at the top while the box scrolls: the screen fills it (ui/topBar). */}
-        <div className={styles.topBar} data-top-bar="" data-testid="top-bar">
+        {/* The top strip, kept at the top while the box scrolls: the screen fills it (ui/ScreenHeader, ui/ItemHeader). */}
+        <div className={styles.topBar} data-top-bar="" data-testid="top-bar" ref={strip}>
           <div className={styles.topBarRow}>
             <PanelToggle side="left" className={styles.railToggle} shown={railVisible} onToggle={toggleRail} />
             {header}
             <div className={styles.topBarStart} data-testid="top-bar-start" ref={setStart} />
-            <div className={styles.topBarEnd} ref={setEnd} />
-            <div data-testid="top-bar-side" ref={setSide} />
+            <div className={styles.topBarEnd} data-testid="top-bar-end" ref={setEnd} />
+            <div className={styles.topBarSide} data-testid="top-bar-side" ref={setSide} />
           </div>
         </div>
         <TopBarContext.Provider value={topBar}>{children}</TopBarContext.Provider>
@@ -146,4 +149,19 @@ export function AppFrame({ rail, header, account, navigation: Navigation, childr
       <div className={styles.messagePlace}><MessageHost /></div>
     </div>
   )
+}
+
+/**
+ * Keeps what takes the focus, or is scrolled to, below the strip: its height,
+ * which grows where its buttons take a line of their own, becomes the content
+ * box's --strip-room.
+ */
+function useStripRoom(strip: RefObject<HTMLDivElement | null>, phone: boolean) {
+  useEffect(() => {
+    const el = strip.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => el.parentElement!.style.setProperty('--strip-room', `${el.offsetHeight}px`))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [strip, phone])
 }

@@ -90,7 +90,8 @@ var API = Config{
 		{"kb.PageMeta", "PageMetaJSON"},
 		{"kb.PageWritten", "PageWrittenJSON"},
 		{"kb.PageChoices", "PageChoicesJSON"},
-		{"kb.Page", "PageJSON"},
+		{"kb.AINote", "AINoteJSON"},
+		{"kb.PageView", "PageJSON"},
 		{"kb.Tree", "TreeJSON"},
 		{"bodies.Pasted", "PastedJSON"},
 
@@ -143,6 +144,7 @@ var API = Config{
 		{"links.ProjectSummary", "ProjectSummaryJSON"},
 		{"links.Titles", "TitlesJSON"},
 		{"search.Segment", "SearchSegment"},
+		{"search.Status", "SearchStatus"},
 		{"search.Result", "SearchResult"},
 		{"search.Results", "SearchResults"},
 
@@ -196,6 +198,7 @@ var API = Config{
 		"issues.TodayLastChange.action":      "ActivityAction",
 		"issues.TimelineEntry.action":        "ActivityAction",
 		"links.StatusSummary.category":       "StatusCategory",
+		"search.Status.category":             "StatusCategory",
 		"links.IssueTitle.statusCategory":    "StatusCategory",
 		"links.IssueBacklink.origin":         "LinkOrigin",
 		"links.LinkOut.kind":                 "LinkItemKind",

@@ -1,62 +1,12 @@
 .groups {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-4);
+  gap: var(--space-12);
 }
 
-.groupHead {
-  align-items: center;
-  background: var(--group-header-start, var(--group-header));
-  border-radius: var(--round-control);
-  color: var(--ink);
-  display: flex;
-  font-size: var(--text-ui);
-  font-weight: var(--weight-strong);
-  gap: var(--space-10);
-  margin: 0;
-  min-height: 34px;
-}
-
-.groupToggle {
-  align-items: center;
-  background: none;
-  border: 0;
-  border-radius: inherit;
-  color: inherit;
-  cursor: pointer;
-  display: flex;
-  font: inherit;
-  gap: inherit;
-  min-height: inherit;
-  padding: 0 var(--space-12);
-  width: 100%;
-}
-
-.groupToggle > svg:first-child {
-  color: var(--state-mark);
-  flex: none;
-}
-
-.groupToggle[aria-expanded='true'] > svg:first-child {
-  transform: rotate(90deg);
-}
-
-.count {
-  color: var(--muted);
-  font-size: var(--text-meta);
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-text);
-}
-
-/* An empty group collapses to its one-line header. */
-.group[data-empty] .groupHead {
-  background: none;
-  color: var(--muted);
-  min-height: 30px;
-}
-
-.rows {
-  list-style: none;
-  margin: var(--spacing-1) 0 0;
-  padding: 0;
+/* A group without issues is one quiet line: the next one follows close. Under a finger each header keeps its own room. */
+@media (width >= 600px) and (pointer: fine) {
+  .groups > :has(> [data-empty]) {
+    margin-bottom: calc(var(--space-8) * -1);
+  }
 }

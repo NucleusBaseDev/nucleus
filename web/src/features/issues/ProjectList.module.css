@@ -26,7 +26,7 @@
 }
 
 .projectRow:hover {
-  background: var(--group-header-start, var(--group-header));
+  background: var(--group-header);
 }
 
 .projectRow[aria-current='page'] {

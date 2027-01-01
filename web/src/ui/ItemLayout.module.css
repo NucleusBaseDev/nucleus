@@ -1,0 +1,145 @@
+/*
+ * --column is the width of the text's blocks: the readable width beside the
+ * right column, wider while it is hidden, its left edge fixed. The screens give
+ * it to their blocks.
+ */
+.layout {
+  --column: var(--spacing-readable-width);
+  /* How far the column and its line reach below this box: to the bottom of the content box, or to the bar there. */
+  --reach: calc(var(--spacing-box-pad-y) + var(--message-room));
+
+  display: grid;
+  flex: 1;
+  gap: var(--spacing-text-pad-x);
+  grid-template-columns: minmax(0, 1fr) var(--spacing-right-column);
+  /* The right column ends at the box's edge. */
+  margin-right: calc(var(--spacing-text-pad-x) * -1);
+  transition: grid-template-columns 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.layout[data-bar-below] {
+  --reach: var(--message-room);
+}
+
+[data-rail-hidden] .layout,
+.layout[data-side-hidden] {
+  --column: var(--spacing-readable-width-expanded);
+}
+
+.layout[data-side-hidden] {
+  grid-template-columns: minmax(0, 1fr) 0px;
+}
+
+.textColumn {
+  min-width: 0;
+}
+
+.side {
+  min-width: 0;
+  opacity: 1;
+  overflow: visible;
+  position: relative;
+  transition: opacity 500ms cubic-bezier(0.22, 1, 0.36, 1), overflow 0s 500ms allow-discrete;
+}
+
+/* The line between the two, from the strip down. */
+.side::before {
+  background: var(--hairline);
+  bottom: calc(var(--reach) * -1);
+  content: '';
+  left: 0;
+  position: absolute;
+  top: calc(var(--spacing-1) * -1);
+  width: 1px;
+}
+
+.layout[data-side-hidden] > .side {
+  opacity: 0;
+  overflow: clip;
+  transition-delay: 0s;
+}
+
+/*
+ * It stays below the strip while the text scrolls, as high as the box leaves
+ * room for. A banner over the strip takes some of it until it has scrolled away.
+ */
+.scroll {
+  --side-room: calc(var(--box-height) - var(--strip-covers, var(--spacing-strip-height)) - var(--spacing-1) - var(--bar-below-height, 0px));
+
+  box-sizing: border-box;
+  margin-bottom: calc(var(--reach) * -1);
+  max-height: calc(var(--side-room) - var(--banner-room, 0px));
+  overflow: hidden auto;
+  padding: var(--space-8) var(--space-20) var(--spacing-5);
+  position: sticky;
+  top: calc(var(--strip-covers, var(--spacing-strip-height)) + var(--spacing-1));
+}
+
+/* Without scroll-driven animations it keeps the banner's room free all the time. */
+@supports (animation-timeline: scroll()) {
+  .scroll {
+    animation: side-room linear both;
+    animation-range: 0 34px;
+    animation-timeline: scroll(nearest);
+  }
+}
+
+/* At its end the text stays where it is. One that fits lets the wheel through to the text. */
+.scroll[data-scrolls] {
+  overscroll-behavior: contain;
+}
+
+@keyframes side-room {
+  to {
+    max-height: var(--side-room);
+  }
+}
+
+/* Too narrow for a readable text beside it, and on the phone: below the text. */
+@container (width < 800px) {
+  .layout,
+  .layout[data-side-hidden] {
+    gap: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    margin-right: 0;
+    row-gap: var(--spacing-6);
+    transition: grid-template-rows 500ms cubic-bezier(0.22, 1, 0.36, 1), row-gap 500ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .layout[data-side-hidden] {
+    grid-template-rows: auto 0fr;
+    row-gap: 0;
+  }
+
+  .side {
+    align-self: stretch;
+    min-height: 0;
+  }
+
+  .side::before {
+    bottom: auto;
+    height: 1px;
+    max-width: var(--spacing-readable-width);
+    top: 0;
+    width: 100%;
+  }
+
+  .scroll {
+    animation: none;
+    margin-bottom: 0;
+    max-height: none;
+    max-width: var(--spacing-readable-width);
+    overflow: visible;
+    padding: var(--spacing-5) 0 0;
+    position: static;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .layout,
+  .layout[data-side-hidden],
+  .side {
+    transition: none;
+  }
+}

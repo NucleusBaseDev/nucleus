@@ -486,7 +486,7 @@ function StatusTemplateEditor({ value, editable, busy, labelledBy, onSave }: Edi
       <ol className={rowList.rowList}>
         {draft.map((s, i) => (
           <li key={i} className={rowList.listRow} data-testid="template-row">
-            <StatusIcon category={s.category} label={null} />
+            <StatusIcon category={s.category} shape={s.category === 'started' && draft.findIndex((d) => d.category === 'started') < i ? 'later' : undefined} label={null} />
             {editable ? (
               <>
                 <input className={`${field.fieldInput} ${editableRow.nameInput}`} value={s.name} maxLength={30} aria-label={`Status ${i + 1} name`} onChange={(e) => update(i, { name: e.target.value })} />

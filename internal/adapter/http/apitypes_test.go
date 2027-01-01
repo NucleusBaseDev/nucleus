@@ -396,6 +396,7 @@ func (c *apiTour) content() {
 	c.run(kb.CmdCreatePage, map[string]any{"pageId": c.pageID, "folderId": c.folderID, "name": "Spec"})
 	c.run(issues.CmdCreateIssue, map[string]any{"issueId": c.issueID, "projectId": c.projectID, "title": "Fix login"})
 	c.readItems()
+	c.run(kb.CmdSetUserAITag, map[string]any{"itemKind": "folder", "itemId": c.folderID})
 
 	c.run(kb.CmdCreatePage, map[string]any{"pageId": c.otherID, "folderId": c.homeID, "name": "Plan", "content": c.linkTo("the spec")})
 	sub := newID()

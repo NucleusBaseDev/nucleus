@@ -18,7 +18,7 @@
   flex-direction: column;
   gap: var(--spacing-4);
   min-width: 0;
-  padding: var(--spacing-box-pad-y) var(--spacing-box-pad-x);
+  padding: var(--spacing-box-pad-y) var(--spacing-8);
 }
 
 .boxHeader {

@@ -85,7 +85,8 @@ test('comments and activity on an issue', async ({ page, browser, freshRoot }) =
   const box = page.getByRole('textbox', { name: 'Write a comment' })
   const field = page.getByTestId('composer-field')
   const scrollArea = field.getByTestId('editor-content')
-  await expect(field).toHaveCSS('height', '44px')
+  const atRest = test.info().project.use.hasTouch ? '44px' : '40px'
+  await expect(field).toHaveCSS('height', atRest)
   await activate(box)
   await page.keyboard.type('First line')
   await page.keyboard.press('Enter')
@@ -99,7 +100,7 @@ test('comments and activity on an issue', async ({ page, browser, freshRoot }) =
   await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.press('Backspace')
   await page.getByTestId('issue-title').focus()
-  await expect(field).toHaveCSS('height', '44px')
+  await expect(field).toHaveCSS('height', atRest)
 
   // ⌘↵ posts; the box clears and the comment shows at the end.
   await activate(box)

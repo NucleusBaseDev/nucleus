@@ -1,10 +1,12 @@
 .shownChoice {
-  color: var(--ink);
-  font-weight: var(--weight-strong);
+  color: var(--muted);
 }
 
-.choiceLabel {
-  color: var(--muted);
+/* The frame's top strip measures itself (ui/AppFrame.module.css): narrower, the button has its name only. */
+@container (width < 760px) {
+  [data-top-bar] .shownChoice {
+    display: none;
+  }
 }
 
 /* The role as well, to win over a menu's own least width. */

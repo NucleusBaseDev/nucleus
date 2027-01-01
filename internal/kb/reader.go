@@ -90,6 +90,18 @@ func (r *Reader) Page(ctx context.Context, a access.Actor, orgID, pageID string)
 	return p, true, nil
 }
 
+// PageView is Page with what its AI banner says. The facts come from the
+// activity of the page and of the folders above it: whoever reads the page may
+// read those too, as grants stop at the KB (FR-10).
+func (r *Reader) PageView(ctx context.Context, a access.Actor, orgID, pageID string) (PageView, bool, error) {
+	p, ok, err := r.Page(ctx, a, orgID, pageID)
+	if err != nil || !ok {
+		return PageView{}, false, err
+	}
+	note, err := r.store.AINote(ctx, orgID, pageID)
+	return PageView{Page: p, AI: note}, err == nil, err
+}
+
 // ---- reads for agents -------------------------------------------------------
 
 // Page sizes of the folder queries (Conventions: Pagination).

@@ -23,6 +23,6 @@
 /* The row looks hovered while its button is. */
 .activityNav:hover > .activityLink:not([aria-current='page']),
 .activityNav:focus-within > .activityLink:not([aria-current='page']) {
-  background: var(--group-header-start, var(--group-header));
+  background: var(--group-header);
 }
 

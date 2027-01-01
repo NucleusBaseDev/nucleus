@@ -99,7 +99,7 @@ var _ search.Store = SearchStore{}
 
 // Rows of both kinds, in one shape: kind, id, title, key, workspace id and
 // name, container (KB or project) id, project id and name, folder id and
-// name, snippet, rank and whether the row is a title row. Each kind's
+// name, status id, name and category, snippet, rank and whether the row is a title row. Each kind's
 // joins are the NotTrashed rule (AD-28): live items under live containers,
 // pages only in an enabled KB. ?1 is the org, ?2 the workspace filter and
 // ?3 the project filter (JSON arrays, '[]' for all); a project filter
@@ -110,14 +110,15 @@ const (
 		WHERE p.org_id = ?1 AND p.trash_unit_id IS NULL
 		  AND (?2 = '[]' OR p.workspace_id IN (SELECT value FROM json_each(?2)))
 		  AND ?3 = '[]'`
-	searchIssueJoins = `JOIN project pr ON pr.project_id = i.project_id AND pr.trash_unit_id IS NULL
+	searchIssueJoins = `JOIN status st ON st.status_id = i.status_id
+		JOIN project pr ON pr.project_id = i.project_id AND pr.trash_unit_id IS NULL
 		JOIN workspace w ON w.workspace_id = pr.workspace_id AND w.trash_unit_id IS NULL
 		WHERE i.org_id = ?1 AND i.trash_unit_id IS NULL
 		  AND (?2 = '[]' OR pr.workspace_id IN (SELECT value FROM json_each(?2)))
 		  AND (?3 = '[]' OR i.project_id IN (SELECT value FROM json_each(?3)))`
-	searchPageCols  = `'page', p.page_id, p.name, '', w.workspace_id, w.name, f.kb_id, '', '', p.folder_id, f.name`
+	searchPageCols  = `'page', p.page_id, p.name, '', w.workspace_id, w.name, f.kb_id, '', '', p.folder_id, f.name, '', '', ''`
 	searchIssueCols = `'issue', i.issue_id, i.title, pr.key_prefix || '-' || i.number, w.workspace_id, w.name,
-		pr.project_id, pr.project_id, pr.name, '', ''`
+		pr.project_id, pr.project_id, pr.name, '', '', st.status_id, st.name, st.category`
 	// searchExact ranks every match of ?4: used while matches are few.
 	searchExact = `SELECT rowid AS id, bm25(search_fts, 8.0, 1.0) AS r FROM search_fts WHERE search_fts MATCH ?4`
 	// searchBroad bounds the ranking of a match too broad to rank whole (a
@@ -135,7 +136,7 @@ const (
 		FROM cand c CROSS JOIN search_block b ON b.id = c.id AND b.item_kind = 'page' AND ?7 IN ('', 'page') CROSS JOIN page p ON p.page_id = b.item_id ` + searchPageJoins + `
 		UNION ALL SELECT ` + searchIssueCols + `, CASE b.block_id WHEN '' THEN 0 ELSE b.id END, c.r
 		FROM cand c CROSS JOIN search_block b ON b.id = c.id AND b.item_kind = 'issue' AND ?7 IN ('', 'issue') CROSS JOIN issue i ON i.issue_id = b.item_id ` + searchIssueJoins + `
-		ORDER BY 13 LIMIT ?5`
+		ORDER BY 16 LIMIT ?5`
 )
 
 // broadMatches is how many matching rows are ranked whole; past it a
@@ -198,7 +199,8 @@ func scanSearchRow(row scanner) (search.Row, error) {
 	var r search.Row
 	var rank float64
 	if err := row.Scan(&r.Kind, &r.ID, &r.Title, &r.Key, &r.WorkspaceID, &r.WorkspaceName, &r.ContainerID,
-		&r.ProjectID, &r.ProjectName, &r.FolderID, &r.FolderName, &r.Block, &rank); err != nil {
+		&r.ProjectID, &r.ProjectName, &r.FolderID, &r.FolderName,
+		&r.StatusID, &r.StatusName, &r.StatusCategory, &r.Block, &rank); err != nil {
 		return r, err
 	}
 	return r, nil

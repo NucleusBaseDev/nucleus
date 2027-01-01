@@ -3,6 +3,10 @@
   opacity: 0.5;
 }
 
+.popup .keys {
+  margin-left: auto;
+}
+
 @media (width < 600px) {
   .popup [role^='menuitem'] {
     min-height: var(--spacing-touch-min);

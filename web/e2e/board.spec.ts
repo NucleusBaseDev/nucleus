@@ -1,7 +1,8 @@
 import type { Browser, Locator, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, routedTest, test } from './fresh-server.ts'
-import { closeViewControls, cmd, firstOrg, isPhone, openViewControls } from './kb-helpers.ts'
+import { closeViewControls, cmd, firstOrg, foldAll, isPhone, leaveIssue, openViewControls } from './kb-helpers.ts'
+import { activate } from './test.ts'
 
 // FEN-66, FEN-67 (FR-46, FR-47): the board. One column per value of the
 // grouped field with counts, empty columns kept; dragging a card (or its "⋯"
@@ -136,18 +137,19 @@ test('fold columns in place and collapse list groups independently', async ({ pa
   const list = page.getByTestId('issue-list')
   await expect(list.getByRole('button', { name: /^Done/ })).toHaveAttribute('aria-expanded', 'false')
   await openViewControls(page)
-  await page.getByRole('button', { name: 'Collapse all' }).click()
+  await activate(await foldAll(page, 'Collapse all'))
   await closeViewControls(page)
   await expect(list.getByRole('button', { expanded: false })).toHaveCount(5)
   await page.reload()
   await openViewControls(page)
-  await expect(page.getByRole('button', { name: 'Expand all' })).toBeVisible()
+  await expect(await foldAll(page, 'Expand all')).toBeVisible()
+  if (!isPhone(page)) await page.keyboard.press('Escape')
   await closeViewControls(page)
   await list.getByRole('button', { name: /^Todo/ }).press('Enter')
   await expect(list.getByTestId('issue-row')).toHaveCount(1)
   await openViewControls(page)
-  await page.getByRole('button', { name: 'Collapse all' }).click()
-  await page.getByRole('button', { name: 'Expand all' }).click()
+  await activate(await foldAll(page, 'Collapse all'))
+  await activate(await foldAll(page, 'Expand all'))
   await closeViewControls(page)
   await expect(list.getByTestId('group-head').locator('button[aria-expanded=true]')).toHaveCount(5)
 
@@ -233,8 +235,8 @@ test('Back from a card returns to the same filtered board, focus on the card', a
   await card(page, 'Paint the fence').locator('[data-issue-opener]').click()
   await expect(page.getByTestId('issue-title')).toBeFocused()
   // J/K step through the filtered order: two issues.
-  await expect(page.getByTestId('issue-position')).toContainText('/ 2')
-  await page.getByTestId('issue-back').click()
+  await expect(page.getByTestId('issue-position')).toContainText('of 2')
+  await leaveIssue(page)
   await expect(page.getByTestId('board')).toBeVisible()
   await expect(page).toHaveURL(/q=paint/)
   await expect(page.getByTestId('board-card')).toHaveCount(2)

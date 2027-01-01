@@ -1,0 +1,38 @@
+/* The name in the header (DESIGN components.top-strip): one line that takes the room up to the buttons. */
+.name {
+  background: none;
+  border: 0;
+  border-radius: var(--round-control);
+  color: var(--ink);
+  cursor: pointer;
+  display: block;
+  flex: 0 1 auto;
+  font: inherit;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-strong);
+  min-height: 36px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (width < 600px), (pointer: coarse) {
+  .name {
+    min-height: var(--spacing-touch-min);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .name {
+    animation: name-in 150ms ease-out;
+  }
+}
+
+@keyframes name-in {
+  from {
+    opacity: 0;
+  }
+}

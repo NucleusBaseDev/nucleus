@@ -198,13 +198,13 @@ test('short content does not scroll and project branding preserves the navigatio
   const toggle = page.getByTestId('navigation-panel-toggle')
   const [t, m] = [(await toggle.boundingBox())!, (await main.boundingBox())!]
   const gutter = await main.evaluate((el) => ((el as HTMLElement).offsetWidth - el.clientWidth) / 2)
-  expect([Math.round(t.x - m.x), Math.round(t.y - m.y)]).toEqual([Math.round(12 + gutter), 10])
+  expect([Math.round(t.x - m.x), Math.round(t.y - m.y)]).toEqual([Math.round(16 + gutter), 12])
   const header = page.getByTestId('top-bar')
   const logo = header.getByRole('img', { name: 'Corner only', exact: true })
   await expect(logo).toBeVisible()
   const logoBox = (await logo.boundingBox())!
   expect([logoBox.width, logoBox.height]).toEqual([32, 32])
-  expect((await header.boundingBox())!.height).toBe(56)
+  expect((await header.boundingBox())!.height).toBe(60)
 })
 
 routedTest('a refused new page shows its reason, Retry and Discard whole in a narrow window', async ({ page }) => {

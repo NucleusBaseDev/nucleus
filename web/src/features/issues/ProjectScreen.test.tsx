@@ -85,9 +85,15 @@ it('advertises the quick-add character key only when enabled', () => {
   expect(screen.getByTestId('quick-add-caps').textContent).toBe('↵')
 })
 
+/** From the Group menu. */
+const foldAll = (name: string) => {
+  fireEvent.keyDown(screen.getByTestId('group-button'), { key: 'Enter' })
+  fireEvent.click(screen.getByRole('menuitem', { name }))
+}
+
 it('remembers collapsed groups separately for each person and project', () => {
   const view = render(<ProjectScreen projectKey="PRJ" />)
-  fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }))
+  foldAll('Collapse all')
   expect(screen.queryAllByTestId('issue-row')).toHaveLength(0)
   role.userId = 'other'
   view.rerender(<ProjectScreen projectKey="PRJ" />)
@@ -99,7 +105,7 @@ it('remembers collapsed groups separately for each person and project', () => {
   fixtures.project.id = 'p1'
   view.rerender(<ProjectScreen projectKey="PRJ" />)
   expect(screen.queryAllByTestId('issue-row')).toHaveLength(0)
-  fireEvent.click(screen.getByRole('button', { name: 'Expand all' }))
+  foldAll('Expand all')
   expect(screen.getAllByTestId('issue-row')).toHaveLength(2)
 })
 
@@ -119,7 +125,7 @@ describe('incremental issue navigation', () => {
     fireEvent.keyDown(first, { key: 'j' })
     expect(fixtures.issues.loadMore).toHaveBeenCalledExactlyOnceWith('org', 'p1', fixtures.result.view)
     expect(document.activeElement).toBe(first)
-    expect(screen.getByTestId('project-eyebrow').textContent).toContain('2 open')
+    expect(screen.getByTestId('project-open-count').textContent).toContain('2 open')
 
     fixtures.result.model.groups[0].issues.push(fixtures.issue('3', 's1'))
     fixtures.result.model = { ...fixtures.result.model }

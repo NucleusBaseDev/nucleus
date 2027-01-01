@@ -2,27 +2,32 @@
   margin: 0;
 }
 
-.eyebrow {
-  align-items: center;
-  color: var(--faint);
+/* The desktop's new-issue field and title filter. */
+.fields {
+  align-items: flex-start;
   display: flex;
-  font-size: var(--text-meta);
-  font-variant-numeric: tabular-nums;
-  gap: var(--space-8);
-  margin: 0 0 var(--space-10);
+  flex-wrap: wrap;
+  gap: var(--space-10);
+  margin-bottom: var(--spacing-3);
 }
 
-.eyebrow code {
-  color: var(--accent-text);
-}
-
-.title {
-  margin: 0 0 var(--spacing-5);
-}
-
-/* The desktop's new-issue field. */
 .quickAdd {
-  margin-bottom: var(--spacing-6);
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+/* Two classes, to win over .fieldInput. */
+.fields .titleFilter {
+  flex: 0 1 210px;
+  margin-left: auto;
+  min-height: 40px;
+  min-width: 124px;
+}
+
+@media (pointer: coarse) {
+  .fields .titleFilter {
+    min-height: var(--spacing-touch-min);
+  }
 }
 
 /* Filtered to empty: one empty state across the view. */
@@ -36,18 +41,4 @@
   margin-bottom: var(--spacing-4);
   padding: var(--space-24) var(--space-14);
   text-align: center;
-}
-
-/* A cover sits behind a veil of the current box color so the title stays legible. */
-:root[data-cover] .projectHead {
-  background: linear-gradient(var(--cover-veil), var(--cover-veil)), var(--theme-cover) center / cover, var(--box);
-  border-radius: var(--round-card);
-  padding: var(--spacing-4);
-}
-
-:root[data-cover] .headingLabel {
-  background: var(--box);
-  border-radius: var(--round-control);
-  padding: var(--spacing-2) var(--spacing-3);
-  width: fit-content;
 }

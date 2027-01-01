@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import type { Doc } from '../editor/schema/model'
 import { ApiError } from './client'
@@ -1261,6 +1261,65 @@ describe('tags and purpose', () => {
     s.calls[1].reject(new ApiError(403, 'forbidden', 'no'))
     await tick()
     expect(s.kb.pageMeta(ORG, 'p1')?.isTemplate).toBe(true)
+  })
+
+  it('keeps what the page read says about its AI tag, and reads it again after this tab’s own tag changes', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    seedPage(s, 'p1', 'Notes')
+    const answers: unknown[] = [undefined, { taggedBy: 'vera' }, undefined]
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ ...meta('p1', 2, 1, 'Notes'), content: doc('start'), ai: answers.shift() }), { status: 200 }))
+    vi.stubGlobal('fetch', fetch)
+    const note = () => s.qc.getQueryData(kbKeys.pageAi(ORG, 'p1'))
+    const observer = new QueryObserver(s.qc, { ...s.kb.pageQuery(ORG, 'p1'), refetchOnMount: 'always' })
+    const stop = observer.subscribe(() => {})
+    try {
+      await vi.waitFor(() => expect(note()).toBeNull())
+      expect(s.kb.pageMeta(ORG, 'p1')).not.toHaveProperty('ai')
+      s.kb.setTag(ORG, 'page', 'p1', 'ai')
+      await tick()
+      ack(s.calls[0], { ...meta('p1', 2, 1, 'Notes'), tag: 'ai' })
+      await vi.waitFor(() => expect(note()).toEqual({ taggedBy: 'vera' }))
+      s.kb.removeTag(ORG, 'page', 'p1')
+      await tick()
+      ack(s.calls[1], { ...meta('p1', 3, 1, 'Notes'), tag: '' })
+      await vi.waitFor(() => expect(note()).toBeNull())
+      // A name has nothing to do with it.
+      s.kb.renamePage(ORG, 'p1', 'Renamed')
+      await tick()
+      ack(s.calls[2], meta('p1', 4, 1, 'Renamed'))
+      await tick()
+      expect(fetch).toHaveBeenCalledTimes(3)
+    } finally {
+      stop()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('reads a page made in an AI folder once the server has it, for who tagged the folder', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    const fetch = vi.fn(async (url: string) => new Response(JSON.stringify({ ...meta(url.split('/').pop()!, 1, 1, 'New'), content: doc('start'), ai: { taggedBy: 'vera' } }), { status: 200 }))
+    vi.stubGlobal('fetch', fetch)
+    const stops: (() => void)[] = []
+    try {
+      const make = async (effectiveTag: string) => {
+        const id = s.kb.createPage(ORG, HOME, 'New')
+        stops.push(new QueryObserver(s.qc, s.kb.pageQuery(ORG, id)).subscribe(() => {}))
+        await tick()
+        ack(s.calls.at(-1)!, { ...meta(id, 1, 1, 'New'), effectiveTag })
+        await tick()
+        await tick()
+        return s.qc.getQueryData(kbKeys.pageAi(ORG, id))
+      }
+      expect(await make('')).toBeFalsy()
+      expect(fetch).not.toHaveBeenCalled()
+      expect(await make('ai')).toEqual({ taggedBy: 'vera' })
+      expect(fetch).toHaveBeenCalledOnce()
+    } finally {
+      stops.forEach((stop) => stop())
+      vi.unstubAllGlobals()
+    }
   })
 
   it('creates a page from a template with no content of its own, and reads the server’s copy', async () => {

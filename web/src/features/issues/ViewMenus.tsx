@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { defaultDir, GROUP_FIELDS, GROUP_NAME, SORT_FIELDS, SORT_NAME, type GroupField, type ListView, type SortField } from '../../data/issueView'
 import { Button } from '../../ui/Button'
 import { keepMovedFocus } from '../../ui/focus'
-import { CheckIcon, ChevronDownIcon } from '../../ui/icons'
+import { CheckIcon } from '../../ui/icons'
 import type { Option } from './filterOptions'
 import menu from '../../ui/menu.module.css'
 import styles from './ViewMenus.module.css'
@@ -42,8 +42,8 @@ export function SortMenu({ view, onView, className }: ViewMenuProps) {
   )
 }
 
-/** The Group button and its menu. */
-export function GroupMenu({ view, onView, className }: ViewMenuProps) {
+/** The Group button and its menu. With `fold` the menu ends in Collapse all, or Expand all once every group is folded. */
+export function GroupMenu({ view, onView, className, fold }: ViewMenuProps & { fold?: { allFolded: boolean; onToggleAll?: () => void } }) {
   return (
     <ChoiceMenu
       label="Group"
@@ -54,11 +54,19 @@ export function GroupMenu({ view, onView, className }: ViewMenuProps) {
       onChoose={(g) => onView({ ...view, group: g as GroupField })}
       shown={GROUP_NAME[view.group]}
       spoken={`Group: ${GROUP_NAME[view.group]}`}
+      extra={fold && (
+        <>
+          <DropdownMenu.Separator className={menu.separator} />
+          <DropdownMenu.Item className={menu.menuItem} disabled={!fold.onToggleAll} onSelect={fold.onToggleAll}>
+            {fold.allFolded ? 'Expand all' : 'Collapse all'}
+          </DropdownMenu.Item>
+        </>
+      )}
     />
   )
 }
 
-/** A ghost button opening a radio menu (sort, group). */
+/** A button that names its choice, opening a radio menu (sort, group). */
 function ChoiceMenu({ label, className, testId, value, options, onChoose, shown, spoken, extra }: {
   label: string
   className?: string
@@ -74,8 +82,7 @@ function ChoiceMenu({ label, className, testId, value, options, onChoose, shown,
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
         <Button className={className} data-testid={`${testId}-button`} aria-label={spoken}>
-          <span className={styles.choiceLabel}>{label}</span> <b className={styles.shownChoice}>{shown}</b>
-          <ChevronDownIcon size={12} />
+          {label} <span className={styles.shownChoice}>{shown}</span>
         </Button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>

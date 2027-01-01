@@ -2,22 +2,26 @@ import { useEffect, useRef } from 'react'
 import { Button } from '../../ui/Button'
 import { MoreMenu, type MoreAction } from '../../ui/MoreMenu'
 import type { Versioning } from '../history'
+import { saveVersion } from './saveVersion'
 import type { EditMode } from './useEditMode'
 
-/**
- * A phone item's controls (FEN-263, FEN-269): Done while editing, and the "⋯"
- * menu with Edit, Save version, History and what the item adds (`more`). A
- * role that may not edit is offered History only.
- */
-export function ItemMenu({ edit, canEdit, v, paused, more = [] }: {
+export type ItemMenuProps = {
   edit: EditMode
   canEdit: boolean
   /** Undefined while the item has no versions: the server has not confirmed it. */
   v: Versioning | undefined
   /** A newer version waits: no version can be saved. */
   paused: boolean
+  /** What the item adds to the "⋯" menu, at its end. */
   more?: MoreAction[]
-}) {
+}
+
+/**
+ * A phone item's controls (FEN-263, FEN-269): Done while editing, and the "⋯"
+ * menu with Edit, Save version, History and what the item adds (`more`). A
+ * role that may not edit is offered History only.
+ */
+export function ItemMenu({ edit, canEdit, v, paused, more = [] }: ItemMenuProps) {
   const { editing, enter, leave, button } = edit
   // The panel opens under the content: bring it into view when it was asked for here.
   const asked = useRef(false)
@@ -43,7 +47,7 @@ export function ItemMenu({ edit, canEdit, v, paused, more = [] }: {
         buttonRef={button}
         actions={[
           ...(canEdit && !editing ? [{ label: 'Edit', run: enter, testId: 'edit-toggle' }] : []),
-          ...(v && !v.readOnly ? [{ label: 'Save version', run: () => void v.save(), disabled: paused, testId: 'save-version' }] : []),
+          ...(v && !v.readOnly ? [saveVersion(v, paused)] : []),
           ...(v ? [{ label: 'History', run: toggleHistory, checked: open, testId: 'history-toggle' }] : []),
           ...more,
         ]}

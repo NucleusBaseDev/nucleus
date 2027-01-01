@@ -4,7 +4,7 @@ import { isOverdue, noonOf } from '../../ui/dates'
 import type { FilterOption } from '../../ui/FilterPicker'
 import { LabelDot } from '../../ui/LabelDot'
 import { PriorityIcon } from '../../ui/PriorityIcon'
-import { Avatar } from './IssueAtoms'
+import { Avatar } from '../../ui/Avatar'
 
 // An issue's assignee, labels and due date read against its project (FR-41),
 // for the attribute sidebar and the list rows.

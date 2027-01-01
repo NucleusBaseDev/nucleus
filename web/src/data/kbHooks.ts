@@ -4,7 +4,7 @@
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useSyncExternalStore } from 'react'
 import type { Tag } from './client'
-import { kbFor, kbKeys, type FolderRow, type KbData, type PageMetaRow, type TreeIds } from './kb'
+import { kbFor, kbKeys, type FolderRow, type KbData, type PageAi, type PageMetaRow, type TreeIds } from './kb'
 import { byName, comparePaths } from './nameOrder'
 
 export function useKb(): KbData {
@@ -27,6 +27,9 @@ export function useRow<T>(key: readonly unknown[]): T | undefined {
 
 export const useFolder = (orgId: string, id: string | undefined) => useRow<FolderRow>(kbKeys.folder(orgId, id ?? ''))
 export const usePageMeta = (orgId: string, id: string | undefined) => useRow<PageMetaRow>(kbKeys.pageMeta(orgId, id ?? ''))
+
+/** What is known about the page's AI tag; it comes with the page. */
+export const usePageAi = (orgId: string, id: string) => useRow<PageAi>(kbKeys.pageAi(orgId, id))
 
 /** Re-renders whenever any cached KB row of the org changes. */
 function useOrgCacheVersion(orgId: string) {

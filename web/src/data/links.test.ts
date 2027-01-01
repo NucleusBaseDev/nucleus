@@ -5,6 +5,7 @@ import { KbData } from './kb'
 import { filterIssues, filterPages, linksKeys, sortByLinked, treeHeadings, withExplicit, withoutExplicit } from './links'
 import { MemoryOutbox } from './outbox'
 import type { Transport } from './queue'
+import { searchKey } from './search'
 
 const ORG = '0198c9a0-0000-7000-8000-0000000000aa'
 const ISSUE = '0198c9a0-0000-7000-8000-0000000000b1'
@@ -144,6 +145,8 @@ describe('links data layer', () => {
     const bl = linksKeys.backlinks(ORG, 'p9')
     const other = linksKeys.backlinks(ORG, 'p8')
     const titles = linksKeys.titles(ORG)
+    const found = searchKey(ORG, 'name', {})
+    s.qc.setQueryData(found, [])
     s.qc.setQueryData(bl, { pageId: 'p9', issues: [], pages: [], linksOut: [] })
     s.qc.setQueryData(other, { pageId: 'p8', issues: [], pages: [], linksOut: [] })
     s.qc.setQueryData<TitlesJSON>(titles, { pages: [], issues: [], projects: [] })
@@ -161,11 +164,13 @@ describe('links data layer', () => {
     expect(s.qc.getQueryState(bl)?.isInvalidated).toBe(true)
     expect(s.qc.getQueryState(other)?.isInvalidated).toBe(false)
     expect(s.qc.getQueryState(titles)?.isInvalidated).toBe(false)
+    expect(s.qc.getQueryState(found)?.isInvalidated).toBe(false)
     s.kb.renamePage(ORG, 'pg', 'New name')
     await tick()
     s.calls[2].resolve({ id: 'pg', name: 'New name', revision: 4 })
     await tick()
     expect(s.qc.getQueryState(titles)?.isInvalidated).toBe(true)
+    expect(s.qc.getQueryState(found)?.isInvalidated).toBe(true)
   })
 
   it('refreshes issue links named by an acknowledged description write, and every link read after a status change', async () => {

@@ -2,32 +2,27 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { atLeast, roleFor, useAccess, useCan } from '../../data/access'
 import { titleProblem, type IssueRow, type ProjectRow } from '../../data/issues'
-import { useIssues, useIssuesVersion, useOrgProjects } from '../../data/issuesHooks'
+import { useIssues, useIssuesVersion, useOrgProjects, useProjectCatalogs } from '../../data/issuesHooks'
 import { useSession } from '../../data/queries'
 import type { StatusJSON } from '../../data/client'
-import { PRIORITY_NAME } from '../../data/client'
 import { Button } from '../../ui/Button'
-import { useInitialHeadingFocus } from '../../ui/focus'
 import { useCommands } from '../../ui/commands/registry'
 import { localToday } from '../../ui/dates'
 import { DateText } from '../../ui/DateText'
-import { DueText } from '../../ui/DueText'
-import { ChevronRightIcon } from '../../ui/icons'
-import { PriorityIcon } from '../../ui/PriorityIcon'
+import { GroupHeader } from '../../ui/GroupHeader'
+import { IssueLine } from '../../ui/IssueLine'
 import { ProjectTile } from '../../ui/ProjectTile'
-import { StatusIcon } from '../../ui/StatusIcon'
-import { StatusMenu } from '../../ui/StatusMenu'
-import { lastProject, movedTo } from '../issues'
+import { issueParts, lastProject, movedTo } from '../issues'
 import { useOfferUndo } from '../undo'
 import { useKbContext } from '../../data/kbContext'
 import { ProjectPicker } from './ProjectPicker'
 import { openToday } from '../../data/today'
 import { onToday, useTodayQuery } from './todayData'
+import { ScreenHeader } from '../../ui/ScreenHeader'
 import { useScreenTitle } from '../../ui/screenTitle'
-import statusStyles from '../../ui/StatusIcon.module.css'
 import addField from '../../ui/addField.module.css'
+import rowList from '../../ui/rows.module.css'
 import rowNote from '../../ui/rowNote.module.css'
-import displayTitle from '../../ui/displayTitle.module.css'
 import srOnly from '../../ui/srOnly.module.css'
 import { Switch } from '../../ui/Switch'
 import styles from './TodayScreen.module.css'
@@ -50,10 +45,8 @@ export function TodayScreen() {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [focusWorkspace, setFocusWorkspace] = useState(ws.id)
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const heading = useRef<HTMLHeadingElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const projectDescription = useId()
-  useInitialHeadingFocus(heading)
   useScreenTitle('Today')
   useCommands({ 'list.add': () => { input.current?.focus(); return !!input.current } })
   useEffect(() => issues.onEvent((e) => {
@@ -70,7 +63,7 @@ export function TodayScreen() {
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [refresh])
-  const { projects } = useOrgProjects(orgId, org.workspaces)
+  const { projects, pending: projectsPending } = useOrgProjects(orgId, org.workspaces)
   const user = useSession().data?.user
   const access = useAccess(orgId)
   const choices = projects.filter((p) => (all || p.workspaceId === ws.id) && !user?.root && !!access.data && atLeast(roleFor(access.data, { workspaceId: p.workspaceId, projectId: p.id }), 'editor'))
@@ -79,6 +72,8 @@ export function TodayScreen() {
   const defaultProject = choices.find((p) => p.id === preferred) ?? choices.find((p) => p.workspaceId === defaultWorkspace) ?? choices[0]
   const selected = choices.some((p) => p.id === projectId) ? projectId : defaultProject?.id ?? ''
   const selectedProject = choices.find((p) => p.id === selected)
+  // Whether there is a project to add to isn't known yet: the field keeps its place, so nothing below it moves.
+  const undecided = !selectedProject && (projectsPending || access.isPending)
   const problem = title.trim() ? titleProblem(title) : null
   const create = (e: FormEvent) => {
     e.preventDefault()
@@ -115,18 +110,19 @@ export function TodayScreen() {
     group.push(row); byProject.set(project.id, group)
   }
   for (const byProject of groups.values()) for (const group of byProject.values()) group.sort((a, b) => (a.issue.dueDate ?? '').localeCompare(b.issue.dueDate ?? '') || a.issue.id.localeCompare(b.issue.id))
+  // Today's own answer has the statuses, without the types and labels.
+  useProjectCatalogs(orgId, [...groups.values()].flatMap((byProject) => [...byProject.keys()]))
   const count = [...groups.values()].reduce((n, g) => n + [...g.values()].reduce((sum, rows) => sum + rows.length, 0), 0)
   const unknownProjects = issues.pendingToday(orgId).filter((entry) =>
     (all || entry.meta?.todayWorkspaceId === ws.id) && !rows.has(entry.target) && !projects.some((p) => p.id === entry.payload.projectId),
   )
   return <section className={styles.today} data-testid="today">
-    <span className={styles.watermark} data-testid="today-watermark" aria-hidden="true">NUCLEUS</span>
-    <header className={styles.top}>
-      <div><Eyebrow day={query.data?.today} utcFallback={query.data?.utcFallback} scope={all ? 'All workspaces' : ws.name} />
-        <h1 className={`${displayTitle.title} ${styles.title}`} ref={heading} tabIndex={-1}>Today</h1><p className={styles.subtitle}>Your work, ready for today.</p></div>
-      <div className={styles.topActions}><Switch checked={all} aria-label="All workspaces" onChange={(on) => setTodayAll?.(on)}>All<span className={styles.scopeRest}> workspaces</span></Switch>
-        {choices.length > 0 && <Button kind="main" className={styles.newIssue} onClick={() => input.current?.focus()}>New issue</Button>}</div>
-    </header>
+    <span className={styles.watermark} data-testid="today-watermark" aria-hidden="true" />
+    <ScreenHeader title="Today" summary={query.data?.today && <DateText date={query.data.today} heading note={query.data.utcFallback ? '(UTC)' : undefined} tabStop />} summaryTestId="today-date" focus="once">
+      <Switch checked={all} aria-label="All workspaces" onChange={(on) => setTodayAll?.(on)}>All<span className={styles.scopeRest}> workspaces</span></Switch>
+      {(choices.length > 0 || undecided) && <Button kind="main" className={styles.newIssue} onClick={() => input.current?.focus()}>New issue</Button>}
+    </ScreenHeader>
+    {undecided && <div className={styles.addPlace} />}
     {selectedProject && <form className={`${styles.add} ${addField.field}`} data-focus-ring="within" onSubmit={create} onBlur={(e) => { if (!pickerOpen && !e.currentTarget.contains(e.relatedTarget as Node | null)) setProjectId('') }}>
       <span aria-hidden="true" className={styles.plus}>+</span>
       <input ref={input} data-focus-ring="none" aria-label="New issue title, due today" aria-describedby={projectDescription} value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') e.currentTarget.blur() }} placeholder="Add an issue for today" />
@@ -140,10 +136,10 @@ export function TodayScreen() {
     {query.data && !count && !unknownProjects.length && <div className={styles.clear}><h2>All clear.</h2><p>Nothing due today, nothing overdue. Your work is where it belongs.</p></div>}
     {unknownProjects.length > 0 && <section className={styles.group} aria-label="Pending issues with unavailable projects">
       <h2 className={styles.workspace}>Pending issues · project unavailable</h2>
-      {unknownProjects.map((entry) => <div key={entry.commandId} className={styles.item} data-testid="today-row">
-        <div className={styles.row} data-focus-ring="within inset"><div className={styles.main}><span className={styles.pendingTitle}>{String(entry.payload.title)}</span>{entry.meta?.todayDate && <Due date={entry.meta.todayDate} today={today} />}</div></div>
+      <ul className={rowList.rows}>{unknownProjects.map((entry) => <li key={entry.commandId} className={rowList.row} data-testid="today-row">
+        <IssueLine issueKey={null} title={String(entry.payload.title)} due={entry.meta?.todayDate ? { date: entry.meta.todayDate, late: entry.meta.todayDate < today, today } : null} pending={entry.state !== 'failed'} failed={entry.state === 'failed'} phone="wrapped" />
         {entry.state === 'failed' && <p className={`${rowNote.note} ${rowNote.error}`} role="alert">Couldn’t save {String(entry.payload.title)}. <Button kind="quiet" size="small" onClick={() => issues.retry(entry.commandId)}>Retry</Button> <Button kind="quiet" size="small" onClick={() => issues.discard(entry.commandId)}>Discard</Button></p>}
-      </div>)}
+      </li>)}</ul>
     </section>}
     {[...groups.entries()].map(([workspaceId, byProject]) => <div key={workspaceId} onFocusCapture={() => { if (all) setFocusWorkspace(workspaceId) }}>
       {all && <h2 className={styles.workspace}>{org.workspaces.find((w) => w.id === workspaceId)?.name} <span>{[...byProject.values()].reduce((n, g) => n + g.length, 0)}</span></h2>}
@@ -153,18 +149,12 @@ export function TodayScreen() {
         const overdue = items.filter(({ issue }) => !!issue.dueDate && issue.dueDate < today).length
         const toggle = (next: boolean) => setCollapsed(next ? collapsed.filter((id) => id !== project.id) : [...collapsed, project.id])
         return <section key={project.id} className={styles.group}>
-          <button className={styles.groupHeading} data-testid="today-group-heading" aria-expanded={open} onClick={() => toggle(!open)} onKeyDown={(e) => { if (e.key === 'ArrowLeft' && open) { e.preventDefault(); toggle(false) } else if (e.key === 'ArrowRight' && !open) { e.preventDefault(); toggle(true) } }}>
-            <ChevronRightIcon size={14} />
-            <ProjectTile projectId={project.id} size={18} />
-            <span className={styles.groupName}>{project.name}</span>{' '}
-            <small><code>{project.keyPrefix}</code> · {items.length}</small>{' '}
-            <small>{overdue} overdue</small>
-          </button>
-          {open && items.map((item) => <TodayRow key={item.issue.id} item={item} orgId={orgId} today={today} error={errors[item.issue.id]} onChange={(statusId) => {
+          <GroupHeader level={all ? 3 : 2} icon={<ProjectTile projectId={project.id} size={18} />} name={project.name} code={project.keyPrefix} count={items.length} note={`${overdue} overdue`} open={open} onToggle={toggle} />
+          {open && <ul className={rowList.rows}>{items.map((item) => <TodayRow key={item.issue.id} item={item} orgId={orgId} today={today} error={errors[item.issue.id]} onChange={(statusId) => {
             setErrors((prev) => ({ ...prev, [item.issue.id]: '' }))
             const to = item.statuses.find((s) => s.id === statusId)
             offerUndo(() => issues.setStatus(orgId, item.issue.id, statusId), movedTo(item.issue, to?.name ?? ''))
-          }} />)}
+          }} />)}</ul>}
         </section>
       })}
     </div>)}
@@ -172,40 +162,32 @@ export function TodayScreen() {
   </section>
 }
 
-/** The line over the title: the day, then the workspace. A day taken in UTC says so in its tooltip and to a screen reader. */
-function Eyebrow({ day, utcFallback, scope }: { day?: string; utcFallback?: boolean; scope: string }) {
-  return <p className={styles.eyebrow} data-testid="today-eyebrow">
-    {day && <><DateText date={day} heading note={utcFallback ? '(UTC)' : undefined} tabStop /> · </>}
-    <span className={styles.eyebrowScope}>{scope}</span>
-  </p>
-}
-
-/** A row's due date, relative to the day Today shows. */
-function Due({ date, today }: { date: string; today: string }) {
-  return <span className={styles.due}><span className={srOnly.srOnly}>Due </span><DueText date={date} late={date < today} today={today} /></span>
-}
-
+/** An issue of Today: the shared row, and why it or its last change wasn't saved. */
 function TodayRow({ item, orgId, today, error, onChange }: { item: Row; orgId: string; today: string; error?: string; onChange: (id: string) => void }) {
   const { issue, statuses, project } = item
   const issues = useIssues()
+  const user = useSession().data?.user
   const canEdit = useCan(orgId, { workspaceId: project.workspaceId, projectId: project.id })
-  const status = statuses.find((s) => s.id === issue.statusId)
   const failed = issue.failed ? issues.failedFor(issue.id) : undefined
-  const overdue = !!issue.dueDate && issue.dueDate < today
-  return <div className={styles.item} data-date-row="" data-testid="today-row" data-issue-id={issue.id} data-overdue={overdue || undefined} data-pending={issue.pending || undefined}>
-    <div className={styles.row} data-focus-ring="within inset">
-      {status && (canEdit && issue.key && !issue.pending && !issue.failed ? <StatusMenu statuses={statuses} current={issue.statusId} triggerProps={{ className: statusStyles.button, 'aria-label': `Status: ${status.name}, change status` }} onChoose={(s) => onChange(s.id)}><StatusIcon category={status.category} label={null} /></StatusMenu> : <StatusIcon category={status.category} label={status.name} />)}
-      <div className={styles.main}>
-      <span className={styles.key} data-testid="today-key">{issue.key ?? `${project.keyPrefix}-…`}</span>
-      {issue.key && !issue.pending && !issue.failed ? <Link data-focus-ring="none" data-date-of-row="" data-issue-opener="" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: issue.key }}>{issue.title}</Link> : <span className={styles.pendingTitle}>{issue.title}</span>}
-      {issue.pending && <span className={styles.saving}>Saving…</span>}
-      {status && <span className={styles.status} data-testid="today-status" data-category={status.category}>{status.name}</span>}
-      {/* The slot stays for No priority, so the columns line up. */}
-      <span className={styles.priority}>{issue.priority !== 'none' && <PriorityIcon priority={issue.priority} label={`Priority: ${PRIORITY_NAME[issue.priority]}`} />}</span>
-      {issue.dueDate && <Due date={issue.dueDate} today={today} />}
-      </div>
-    </div>
+  const confirmed = !!issue.key && !issue.pending && !issue.failed
+  const parts = issueParts(issue, project, today)
+  return <li className={rowList.row} data-testid="today-row" data-issue-id={issue.id} data-overdue={parts.due?.late || undefined} data-pending={issue.pending || undefined}>
+    <IssueLine
+      issueKey={issue.key}
+      prefix={project.keyPrefix}
+      title={issue.title}
+      status={statuses.find((s) => s.id === issue.statusId)}
+      statuses={statuses}
+      onStatus={canEdit && confirmed ? (s) => onChange(s.id) : undefined}
+      {...parts}
+      // Every row here is the user's own.
+      assignee={user ? { id: user.id, name: user.username } : null}
+      pending={!!issue.pending}
+      failed={!!issue.failed}
+      phone="wrapped"
+      open={confirmed ? (main) => <Link {...main} to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: issue.key! }} /> : undefined}
+    />
     {failed && <p className={`${rowNote.note} ${rowNote.error}`} role="alert">Couldn’t save {issue.title}. <Button kind="quiet" size="small" onClick={() => issues.retry(failed.commandId)}>Retry</Button> <Button kind="quiet" size="small" onClick={() => issues.discard(failed.commandId)}>Discard</Button></p>}
     {error && <p className={`${rowNote.note} ${rowNote.error}`} role="alert">{error}</p>}
-  </div>
+  </li>
 }

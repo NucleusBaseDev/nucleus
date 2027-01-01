@@ -1,6 +1,6 @@
 import { activate, expect, test, type APIRequestContext, type Page } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
-import { cmd, firstOrg, type Org } from './kb-helpers.ts'
+import { cmd, firstOrg, leaveIssue, type Org } from './kb-helpers.ts'
 
 // FEN-64, FEN-65 (BEN-43, BEN-44): sub-issues and typed links on the issue
 // view. Issues created with a parent (as an agent does) are listed under it
@@ -56,9 +56,9 @@ test('sub-issues, the parent picker, Back to the parent, typed links and trash',
   await activate(subs.getByRole('link', { name: new RegExp(gutter.key) }))
   await expect(page).toHaveURL(new RegExp(`/issue/${gutter.key}$`))
   await expect(page.getByTestId('issue-parent')).toHaveAccessibleName(`Parent: ${roof.key} Fix the roof, change parent`)
-  await activate(page.getByTestId('issue-back'))
+  await leaveIssue(page)
   await expect(page).toHaveURL(new RegExp(`/issue/${roof.key}$`))
-  await activate(page.getByTestId('issue-back'))
+  await leaveIssue(page)
   await expect(page).toHaveURL(new RegExp(`/p/${project.keyPrefix}$`))
 
   // ---- A parent chosen in the picker; the cycle refusal comes from the server --

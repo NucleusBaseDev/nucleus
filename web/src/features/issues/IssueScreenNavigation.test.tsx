@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { IssueScreen } from './IssueScreen'
 
@@ -23,7 +24,8 @@ const fixture = vi.hoisted(() => {
 })
 
 vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: { id: 'i1', projectId: 'p1' }, isPending: false, isFetching: false, isError: false, refetch: vi.fn() }) }))
-vi.mock('@tanstack/react-router', () => ({ useNavigate: () => fixture.navigate, useRouterState: () => undefined }))
+vi.mock('@tanstack/react-router', () => ({ useNavigate: () => fixture.navigate, useRouterState: () => undefined, Link: ({ children }: { children: ReactNode }) => <a href="#project">{children}</a> }))
+vi.mock('../../ui/contentBox', async (original) => ({ ...(await original<object>()), useReturnToPlace: () => false }))
 vi.mock('../../data/access', () => ({ useCan: () => false, useCanDecided: () => true }))
 vi.mock('../../data/issuesHooks', () => ({
   useIssues: () => fixture.issues,
@@ -44,14 +46,14 @@ vi.mock('../../ui/useIsPhone', () => ({ useIsPhone: () => false }))
 vi.mock('../../ui/usePanelShown', () => ({ usePanelShown: () => [true, vi.fn()] }))
 vi.mock('../../ui/commands/registry', () => ({ useCommands: () => {} }))
 vi.mock('../history/useVersioning', () => ({ useVersioning: () => ({ open: false }), inSidePanel: (v: unknown) => v, useOpenVersion: () => {} }))
-vi.mock('../history/HistoryPanel', () => ({ HistoryPanel: () => null, VersionControls: () => null }))
+vi.mock('../history/HistoryPanel', () => ({ HistoryPanel: () => null }))
 vi.mock('../edit/useEditMode', () => ({ useEditMode: () => ({ editing: false }) }))
 vi.mock('../edit/EditButton', () => ({ EditButton: () => null }))
 vi.mock('../edit/ItemTitle', () => ({ ItemTitle: () => <h1>First</h1> }))
 vi.mock('../links/editorLinks', () => ({ useEditorLinksFor: () => ({}) }))
 vi.mock('../links/LinkedPages', () => ({ LinkedPages: () => null }))
 vi.mock('./SubIssues', () => ({ SubIssues: () => null }))
-vi.mock('./Timeline', () => ({ Timeline: () => null }))
+vi.mock('./Timeline', () => ({ CommentComposer: () => null, Timeline: () => null }))
 vi.mock('./IssueLinks', () => ({ IssueLinks: () => null }))
 vi.mock('../meta/ItemMeta', () => ({ ItemMeta: () => null }))
 vi.mock('../../editor/Editor', () => ({ NucleusEditor: () => null }))
@@ -71,7 +73,7 @@ it('steps by the server’s place while the list is not all loaded', () => {
   fixture.place = { ...fixture.place, data: { position: 600, total: 1200, previous: { key: 'PRJ-601' }, next: { key: 'PRJ-599' } } }
   view.rerender(<IssueScreen issueKey="PRJ-1" />)
   expect(screen.queryByText('Loading issue navigation…')).toBeNull()
-  expect(screen.getByTestId('issue-position').textContent).toBe('600 / 1200 in Project')
+  expect(screen.getByTestId('issue-position').textContent).toBe('600 of 1200')
   fireEvent.click(button('Next issue'))
   expect(fixture.navigate).toHaveBeenLastCalledWith(opened('PRJ-599'))
   fireEvent.click(button('Previous issue'))

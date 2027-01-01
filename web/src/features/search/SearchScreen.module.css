@@ -1,33 +1,12 @@
 .searchScreen {
-  margin: 0 auto;
   max-width: var(--spacing-readable-width-expanded);
-  padding: var(--spacing-6) var(--spacing-box-pad-x);
 }
 
-.searchHead {
-  margin-bottom: var(--spacing-4);
-}
-
-.searchTitle {
-  color: var(--ink-title);
-  font-family: var(--font-title);
-  font-size: var(--text-title);
-  font-weight: var(--weight-title);
-  letter-spacing: var(--tracking-title);
-  line-height: var(--line-title);
-  margin: 0;
-}
-
-.searchLead,
 .searchNote {
   color: var(--muted);
   font-size: var(--text-meta);
   line-height: var(--line-meta);
-  margin: var(--spacing-1) 0 0;
-}
-
-.searchNote {
-  margin-top: var(--spacing-4);
+  margin: var(--spacing-4) 0 0;
 }
 
 .searchField {
@@ -58,103 +37,6 @@
   margin-top: var(--spacing-3);
 }
 
-.resultList {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-1);
-  list-style: none;
-  margin: var(--spacing-4) 0 0;
-  padding: 0;
-}
-
-.resultLink {
-  border-radius: var(--round-control);
-  color: var(--ink-2);
-  display: flex;
-  gap: var(--spacing-3);
-  padding: var(--spacing-2) var(--spacing-3);
-  text-decoration: none;
-}
-
-.resultLink:hover,
-.resultLink:focus-visible {
-  background: var(--wash-active);
-}
-
-.resultIcon {
-  color: var(--muted);
-  flex: none;
-  padding-top: var(--space-2);
-}
-
-.resultMain {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.resultTop {
-  align-items: baseline;
-  display: flex;
-  gap: var(--spacing-2);
-  min-width: 0;
-}
-
-/* Two classes, to win over the key's own width (ui/IssueKey.module.css). */
-.resultTop .resultKey {
-  min-width: 0;
-}
-
-.resultTitle {
-  color: var(--ink);
-  font-size: var(--text-row);
-  font-weight: var(--weight-strong);
-  overflow-wrap: anywhere;
-}
-
-.resultPlace {
-  color: var(--muted);
-  font-size: var(--text-meta);
-}
-
-.resultSnippet {
-  color: var(--ink-2);
-  font-size: var(--text-meta);
-  line-height: var(--line-meta);
-  overflow-wrap: anywhere;
-}
-
-.resultSnippet mark {
-  background: var(--accent-soft);
-  border-radius: var(--round-mark);
-  color: var(--ink);
-  padding: 0 var(--space-2);
-}
-
-@media (width < 600px) {
-  .searchScreen {
-    padding: var(--spacing-4) var(--spacing-phone-margin);
-  }
-
-  .searchTitle {
-    font-size: var(--text-title-small);
-    line-height: var(--line-title-small);
-  }
-
-  .resultLink {
-    min-height: 44px;
-  }
-}
-
-@media (forced-colors: active) {
-  .resultLink:focus-visible,
-  .resultLink:hover {
-    border: 1px solid CanvasText;
-  }
-
-  .resultSnippet mark {
-    background: Mark;
-    color: MarkText;
-  }
+.results {
+  margin-top: var(--spacing-4);
 }

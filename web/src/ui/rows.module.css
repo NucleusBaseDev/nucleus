@@ -1,0 +1,10 @@
+/* A list of rows (RowLine): each item holds the line, and what is said under it. */
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  border-bottom: 1px solid var(--hairline);
+}

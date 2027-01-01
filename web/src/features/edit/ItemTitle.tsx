@@ -33,6 +33,7 @@ export function ItemTitle({
   headingRef,
   takeSelect,
   onEnter,
+  onTyping,
 }: {
   kind: keyof typeof KINDS
   value: string
@@ -46,6 +47,8 @@ export function ItemTitle({
   /** Asked once on opening: whether to focus the field with its text selected (a new page). */
   takeSelect?: () => boolean
   onEnter: (field: HTMLTextAreaElement) => void
+  /** Hears what is typed and not saved yet, null for nothing: the header shows it too. Keep it stable. */
+  onTyping?: (typed: string | null) => void
 }) {
   const k = KINDS[kind]
   // Only what the user has typed: an untouched field follows the stored value.
@@ -137,6 +140,8 @@ export function ItemTitle({
   }, [])
 
   useEffect(() => onRefused(setError), [onRefused])
+
+  useEffect(() => onTyping?.(draft), [draft, onTyping])
 
   // The server numbers a new page's name if it is taken ("Untitled 2"): that replaces the
   // field's text, so it is selected again and typing still replaces the whole name.

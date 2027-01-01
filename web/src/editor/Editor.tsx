@@ -183,7 +183,7 @@ export function NucleusEditor({
     // The CSP refuses injected <style> tags; the base styles are in proseMirror.css.
     injectCSS: false,
     editorProps: {
-      // A live page or description scrolls under the top row (phone: the item bar): the caret stays clear of it, by the same 96px as the box's scroll padding.
+      // A live page or description scrolls under the top strip (phone: the item header): the caret stays clear of it, by the same 96px as the box's scroll padding.
       ...(live ? { scrollThreshold: { top: 96, bottom: 0, left: 0, right: 0 }, scrollMargin: { top: 96, bottom: 5, left: 5, right: 5 } } : {}),
       attributes: {
         class: 'nucleus-prose',
@@ -277,8 +277,9 @@ export function NucleusEditor({
   // where it is (at its top when just opened).
   const scrolled = useRef<string | undefined>(undefined)
   useEffect(() => {
-    if (!editor || !scrollToBlock || scrolled.current === scrollToBlock) return
+    if (!editor || scrolled.current === scrollToBlock) return
     scrolled.current = scrollToBlock
+    if (!scrollToBlock) return
     let at = -1
     editor.state.doc.descendants((n, pos) => {
       if (at >= 0) return false

@@ -1,5 +1,5 @@
 // Reading a filtered list and one issue, through the data layer's own queries.
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Doc } from '../editor/schema/model'
 import * as client from './client'
@@ -7,6 +7,7 @@ import { ApiError, type IssueJSON } from './client'
 import { issuesKeys, type IdList, type IssueDetail } from './issues'
 import { DEFAULT_VIEW, viewKey } from './issueView'
 import { KbData } from './kb'
+import { refreshLive, type LiveChange } from './live'
 import { MemoryOutbox } from './outbox'
 import type { Transport } from './queue'
 
@@ -63,6 +64,19 @@ it('reads every page of a workspace’s projects', async () => {
     cursor ? { projects: [{ ...project, id: 'project-2' }] } : { projects: [project], nextCursor: 'more' })
   expect(await qc.fetchQuery(issues.projectsQuery(ORG, 'ws'))).toEqual({ ids: [P, 'project-2'] })
   expect(issues.project(ORG, 'project-2')?.name).toBe('Build')
+})
+
+it('reads the statuses of a project with one issue of its list, and again when the project changes', async () => {
+  const { qc, kb, issues } = await setup()
+  const review = { id: 'review', projectId: P, name: 'Review', category: 'started' as const, rank: 'a', waitsForPerson: false }
+  const get = vi.spyOn(client, 'getIssues').mockResolvedValue({ ...listed, statuses: [review], issues: [] })
+  const stop = new QueryObserver(qc, issues.catalogQuery(ORG, P)).subscribe(() => {})
+  await vi.waitFor(() => expect(issues.project(ORG, P)?.statuses).toEqual([review]))
+  expect(get.mock.calls[0][4]).toEqual({ limit: '1' })
+  get.mockResolvedValue({ ...listed, statuses: [{ ...review, waitsForPerson: true }], issues: [] })
+  await refreshLive(qc, ORG, [{ kind: 'project', id: P, originTab: 'another' } as LiveChange], kb)
+  expect(issues.project(ORG, P)?.statuses?.[0].waitsForPerson).toBe(true)
+  stop()
 })
 
 it('replaces the description and its error with the server’s after a restore', async () => {

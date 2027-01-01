@@ -130,7 +130,9 @@ test('an editor trashes the issue they created and restores it, and is not offer
     await expect(ana.getByRole('menuitem', { name: 'Move to trash…' })).toHaveCount(0)
   } else {
     await expect(ana.getByRole('button', { name: 'Edit', exact: true }).first()).toBeVisible()
-    await expect(more).toHaveCount(0)
+    await activate(more)
+    await expect(ana.getByRole('menuitem', { name: 'Save version' })).toBeVisible()
+    await expect(ana.getByRole('menuitem', { name: 'Move to trash…' })).toHaveCount(0)
   }
 
   await ana.goto(`${base}/o/${orgId}/issue/${own.key}`)

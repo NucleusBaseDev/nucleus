@@ -1368,7 +1368,8 @@ have, or a module has a class that no code uses.
 
 Use **Fold column** to make room on the board. Drop a card on a folded strip
 to move it, or click the strip to open the column. In a grouped list, click
-a heading to toggle its rows or use **Collapse all** and **Expand all**.
+a heading to toggle its rows or use **Collapse all** and
+**Expand all** in the **Group** menu.
 Done starts collapsed. This browser remembers your choices for each project
 and grouping separately in List and Board.
 

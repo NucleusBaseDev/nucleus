@@ -114,6 +114,23 @@ type Page struct {
 	ChoicesDone *pipeline.ChoicesDone `json:"choicesDone"`
 }
 
+// AINote is what the activity knows about an AI-tagged page. A fact it can't
+// tell is left out.
+type AINote struct {
+	// TaggedBy is who set the tag, on the page or on the folder it comes from,
+	// as the activity names them: "User", or "User (Client)" for an agent.
+	TaggedBy string `json:"taggedBy,omitempty"`
+	// LastEditAt is when an agent last wrote the page's content.
+	LastEditAt *time.Time `json:"lastEditAt,omitempty"`
+}
+
+// PageView is a page as its screen reads it.
+type PageView struct {
+	Page
+	// AI is there only when the page's effective tag is AI.
+	AI *AINote `json:"ai,omitempty"`
+}
+
 // PortKB is the pipeline.Tx.Port key of Port.
 const PortKB = "kb.file"
 
@@ -155,6 +172,9 @@ type Store interface {
 	Folder(ctx context.Context, orgID, folderID string) (Folder, bool, bool, error)
 	// EffectiveTag is TagLookup.EffectiveTag on a read snapshot.
 	EffectiveTag(ctx context.Context, orgID, kind, id string) (Tag, error)
+	// AINote is what is known about the page's AI tag, nil when its effective
+	// tag isn't AI.
+	AINote(ctx context.Context, orgID, pageID string) (*AINote, error)
 	// ChildFolders lists the folder's folders in the order of CompareNames, after
 	// the folder `after` ("" for the start), at most limit.
 	ChildFolders(ctx context.Context, orgID, folderID, after string, limit int) ([]Folder, error)

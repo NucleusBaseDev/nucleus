@@ -99,10 +99,10 @@ describe('guards', () => {
     })
     renderAt(`/o/${ORG}`)
     expect(await screen.findByText('Late issue')).toBeTruthy()
-    // FEN-245: the day in words, the workspace after it; that the day is UTC's stays in the tooltip and for a screen reader.
-    const eyebrow = screen.getByTestId('today-eyebrow')
-    expect(eyebrow.textContent).toBe(`${formatDay('2026-12-12')}${formatLongDate('2026-12-12')} (UTC) · Vipin's space`)
-    expect(eyebrow.querySelector('time')?.dataset.fullDate).toBe(`${formatLongDate('2026-12-12')} (UTC)`)
+    // FEN-245: the day in words; that the day is UTC's stays in the tooltip and for a screen reader.
+    const day = screen.getByTestId('today-date')
+    expect(day.textContent).toBe(`${formatDay('2026-12-12')}${formatLongDate('2026-12-12')} (UTC)`)
+    expect(day.querySelector('time')?.dataset.fullDate).toBe(`${formatLongDate('2026-12-12')} (UTC)`)
     // Written against the server's day, whatever the browser's, with the calendar glyph.
     const [late, due] = screen.getAllByTestId('due-text')
     expect(late.textContent).toBe(`Yesterday, ${formatLongDate('2026-12-11')}, overdue`)

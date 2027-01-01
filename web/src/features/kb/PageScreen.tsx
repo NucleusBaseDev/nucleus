@@ -1,27 +1,30 @@
 import { useQuery } from '@tanstack/react-query'
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useCanDecided } from '../../data/access'
 import { ApiError, isNotFound } from '../../data/client'
 import { useKbContext } from '../../data/kbContext'
-import { useKb, useKbTree, useKbVersion, usePageMeta } from '../../data/kbHooks'
+import { useKb, useKbTree, useKbVersion, usePageAi, usePageMeta } from '../../data/kbHooks'
 import { markdownToDoc } from '../../data/paste'
 import { useRecordOpened } from '../../data/recents'
 import { NucleusEditor } from '../../editor/Editor'
 import { BrandedLoader } from '../../ui/BrandedLoader'
+import { useReturnToPlace } from '../../ui/contentBox'
+import { ItemHeader } from '../../ui/ItemHeader'
+import { ItemLayout } from '../../ui/ItemLayout'
+import { ItemName } from '../../ui/ItemName'
 import { NotFound } from '../../ui/NotFound'
 import { PanelToggle } from '../../ui/PanelToggle'
 import { RestoreNote } from '../../ui/RestoreNote'
 import { useScreenTitle } from '../../ui/screenTitle'
 import { useTopBar } from '../../ui/topBar'
-import { useIsPhone } from '../../ui/useIsPhone'
 import { useSidePanel } from '../../ui/useSidePanel'
-import { EditButton, ItemActions, ItemBar, ItemMenu, ItemTitle, useEditMode } from '../edit'
+import { ItemControls, ItemTitle, useEditMode } from '../edit'
 import { useEditorFilesFor } from '../files'
-import { HistoryPanel, inSidePanel, useOpenVersion, VersionControls } from '../history'
+import { HistoryPanel, inSidePanel, useOpenVersion } from '../history'
 import { BacklinksPanel, useEditorLinksFor } from '../links'
 import { ItemMeta } from '../meta'
-import { AiBanner } from './page/AiBanner'
+import { AiBanner, AiMark } from './page/AiBanner'
 import { KeptNotice, StaleNotice } from './page/PageNotices'
 import { PagePath } from './page/PagePath'
 import { PageVersionPreview } from './page/PageVersionPreview'
@@ -43,7 +46,7 @@ import screenState from '../../ui/screenState.module.css'
  * command queue; ⌘S saves a version. A stale save pauses autosave, keeps the
  * edits as a version and shows a notice offering Reload or Copy my text. An
  * AI-tagged page says so in a banner. `heading` (a section link's target) is
- * scrolled into view once the editor starts.
+ * scrolled into view once the editor starts, unless Back returned here.
  */
 export function PageScreen({ pageId, heading, version }: { pageId: string; heading?: string; version?: string }) {
   const { orgId, ws } = useKbContext()
@@ -52,6 +55,7 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
   const files = useEditorFilesFor(orgId, { kind: 'page', id: pageId })
   useKbVersion()
   const meta = usePageMeta(orgId, pageId)
+  const aiNote = usePageAi(orgId, pageId) ?? undefined
   // Reopened from cache: the held tree shows at once, and the server is asked again.
   const content = useQuery({ ...kb.pageQuery(orgId, pageId), refetchOnMount: 'always' })
   const { model } = useKbTree(orgId, ws.id)
@@ -61,7 +65,6 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
   const canEditDecided = useCanDecided(orgId, { workspaceId: ws.id, kbId: ws.kbId })
   const canEdit = canEditDecided ?? false
   const topBar = useTopBar()
-  const phone = useIsPhone()
   const side = useSidePanel()
   const draft = usePageDraft(orgId, pageId)
   const { v, commitTitle } = usePageVersions({ orgId, pageId, canEdit, draft })
@@ -87,6 +90,11 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
   // A failed refetch keeps the cached page (offline); a refusal does not.
   const refused = content.error instanceof ApiError && content.error.status >= 400 && content.error.status < 500
   const shown = !!content.data && !refused
+  const returned = useReturnToPlace(shown)
+  const title = useRef<HTMLHeadingElement>(null)
+  const aiBanner = useRef<HTMLParagraphElement>(null)
+  // A name being typed, for the one in the header.
+  const [typed, setTyped] = useState<string | null>(null)
   useScreenTitle(shown ? meta?.name : undefined)
   useRecordOpened(orgId, 'page', shown ? pageId : undefined)
   if (content.isPending) return <BrandedLoader />
@@ -101,39 +109,34 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
 
   const saved = content.data.content
   const controls = inSidePanel(v, side.shown, side.show)
-  const sideToggle = <PanelToggle side="right" shown={side.shown} onToggle={side.toggle} />
-  const location = <PagePath workspace={ws.name} meta={meta} model={model} />
-  const actions = (
-    <ItemActions>
-      <SaveStatus pageId={pageId} dirty={draft.dirty} stale={!!stale && !stale.clean} updatedAt={meta?.updatedAt} savedVersion={v.saved} />
-      {phone ? (
-        <ItemMenu edit={edit} canEdit={canEdit} v={controls} paused={!!stale} />
-      ) : (
-        <>
-          {canEdit && <EditButton edit={edit} />}
-          <VersionControls v={controls} unavailable={stale ? 'Reload the newer version first.' : undefined} />
-        </>
-      )}
-    </ItemActions>
-  )
-  // Across the top of the box, above the top row (DESIGN components.ai-banner).
-  const banner = !!meta && (meta.tag || model?.tagOf(meta.folderId)) === 'ai' && <AiBanner phone={!topBar} />
+  // Across the top of the box, above the header (DESIGN components.ai-banner).
+  const ai = !!meta && (meta.tag || model?.tagOf(meta.folderId)) === 'ai'
+  const banner = ai && <AiBanner ref={aiBanner} phone={!topBar} facts={aiNote} />
+  const mark = ai && <AiMark banner={aiBanner} facts={aiNote} />
+  const name = <ItemName name={typed?.trim() || (meta?.name ?? '')} title={title} />
 
   return (
     <article className={styles.screen} data-fill-box="" data-testid="page" aria-labelledby="page-title-label">
       {topBar?.banner && banner && createPortal(banner, topBar.banner)}
       {!topBar && banner}
-      {!topBar && (
-        <ItemBar>
-          {location}
-          {actions}
-          {sideToggle}
-        </ItemBar>
-      )}
-      {topBar?.start && createPortal(location, topBar.start)}
-      {topBar?.end && createPortal(actions, topBar.end)}
-      {topBar?.side && createPortal(sideToggle, topBar.side)}
-      <div className={styles.grid} data-testid="page-grid" data-side-hidden={!side.shown || undefined}>
+      <ItemHeader
+        path={<PagePath workspace={ws.name} meta={meta} model={model} />}
+        afterPath={topBar ? <>{mark}{name}</> : <>{name}{mark}</>}
+        actions={
+          <>
+            <SaveStatus pageId={pageId} dirty={draft.dirty} stale={!!stale && !stale.clean} updatedAt={meta?.updatedAt} savedVersion={v.saved} />
+            <ItemControls edit={edit} canEdit={canEdit} v={controls} paused={!!stale} />
+          </>
+        }
+        side={<PanelToggle side="right" shown={side.shown} onToggle={side.toggle} />}
+      />
+      <ItemLayout
+        testId="page-grid"
+        sideTestId="page-side"
+        sideShown={side.shown}
+        side={!meta?.pending && !meta?.failed &&
+          (v.open ? <HistoryPanel orgId={orgId} kind="page" itemId={pageId} v={v} /> : <BacklinksPanel orgId={orgId} pageId={pageId} enabled={side.shown} />)}
+      >
         <div className={styles.pageMain}>
           {stale && <StaleNotice stale={stale} reload={reload} storageFailed={kb.queue.storageFailed} text={() => draft.typed() ?? stale.local ?? saved} onKeep={keepEdits} />}
           {!stale && kept && <KeptNotice version={kept} onOpenHistory={() => controls.setOpen(true)} onDismiss={() => kb.dismissKept(pageId)} />}
@@ -151,6 +154,8 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
               onSave={(name, opts) => kb.renamePage(orgId, pageId, name, opts)}
               onRefused={onRefused}
               commitRef={commitTitle}
+              headingRef={title}
+              onTyping={setTyped}
               takeSelect={() => takeTitleFocus(pageId)}
               onEnter={() => document.querySelector<HTMLElement>('[data-testid="editor"]')?.focus()}
             />
@@ -163,7 +168,7 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
               links={links}
               files={files}
               pasteMarkdown={markdownToDoc}
-              scrollToBlock={heading}
+              scrollToBlock={returned ? undefined : heading}
               live
               allowHTMLPreview={!v.previewId}
               readOnly={!edit.editing || v.restoring}
@@ -173,11 +178,7 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
             />
           </div>
         </div>
-        <div className={styles.sideWrap} data-side-panel="" data-testid="page-side" inert={!side.shown}>
-          {!meta?.pending && !meta?.failed &&
-            (v.open ? <HistoryPanel orgId={orgId} kind="page" itemId={pageId} v={v} /> : <BacklinksPanel orgId={orgId} pageId={pageId} enabled={side.shown} />)}
-        </div>
-      </div>
+      </ItemLayout>
     </article>
   )
 }

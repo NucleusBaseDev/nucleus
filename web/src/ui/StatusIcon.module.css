@@ -23,9 +23,14 @@
   color: var(--status-done);
 }
 
+/* A status that waits for a person, whatever its category: two attributes, to win over the category's color. */
+.icon[data-category][data-shape='waits'] {
+  color: var(--status-review);
+}
+
 /* The filled done tick carries the special tick glow on rows and in the issue view. */
-.button .icon[data-category='done'],
-.glyph .icon[data-category='done'] {
+.button .icon[data-category='done']:not([data-shape]),
+.glyph .icon[data-category='done']:not([data-shape]) {
   filter: var(--filter-special-tick);
 }
 
@@ -51,7 +56,7 @@
 
 .button:hover,
 .button[data-state='open'] {
-  background: var(--group-header-start, var(--group-header));
+  background: var(--group-header);
 }
 
 .glyph {

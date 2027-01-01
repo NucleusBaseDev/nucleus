@@ -1,11 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { ApiError } from '../../data/client'
 import { changeTrashedItem, useWorkspaceTrash, type TrashedItem } from '../../data/trash'
 import { Button } from '../../ui/Button'
 import { DateText } from '../../ui/DateText'
-import { useHeadingFocus } from '../../ui/focus'
 import { FolderIcon, IssueIcon, PageIcon } from '../../ui/icons'
+import { ScreenHeader } from '../../ui/ScreenHeader'
 import { useScreenTitle } from '../../ui/screenTitle'
 import { useKbContext } from '../../data/kbContext'
 import { Confirm } from '../../ui/Confirm'
@@ -33,15 +33,10 @@ function errorMessage(error: unknown) {
 
 export function WorkspaceTrashScreen() {
   const { orgId, ws } = useKbContext()
-  const heading = useRef<HTMLHeadingElement>(null)
-  useHeadingFocus(heading)
   useScreenTitle('Trash')
   return (
     <section className={listScreen.listScreen} aria-labelledby="workspace-trash-title" data-testid="workspace-trash">
-      <header className={listScreen.listScreenHead}>
-        <h1 className={listScreen.listScreenTitle} id="workspace-trash-title" ref={heading} tabIndex={-1}>Trash</h1>
-        <p className={listScreen.listScreenLead}>Deleted pages, folders and issues in {ws.name} stay here until restored or permanently deleted.</p>
-      </header>
+      <ScreenHeader id="workspace-trash-title" title="Trash" summary={`Deleted pages, folders and issues in ${ws.name} stay here until restored or permanently deleted.`} />
       <TrashItems key={ws.id} orgId={orgId} workspaceId={ws.id} />
     </section>
   )

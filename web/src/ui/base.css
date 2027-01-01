@@ -84,7 +84,7 @@ time {
 }
 
 html[data-navigation-focus] {
-  & :is(a[href], button, input, select, textarea, summary, iframe, [data-focus-ring='self'],
+  & :is(a[href], button, input, select, textarea, summary, iframe, [data-focus-ring~='self'],
     [role='button'], [role='link'], [role^='menuitem'], [role='option'], [role='tab'],
     [role='radio'], [role='checkbox'], [role='switch'], [role='treeitem'], [role='textbox'],
     [role='combobox'], [role='slider']):focus:not([data-focus-ring='none'], [aria-activedescendant]),

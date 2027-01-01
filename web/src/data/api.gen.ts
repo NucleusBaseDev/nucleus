@@ -704,9 +704,25 @@ export type PageChoicesJSON = {
 }
 
 /**
- * Page is a page with its content: a canonical internal/doc tree.
+ * AINote is what the activity knows about an AI-tagged page. A fact it can't
+ * tell is left out.
  *
- * Go: kb.Page
+ * Go: kb.AINote
+ */
+export type AINoteJSON = {
+  /**
+   * TaggedBy is who set the tag, on the page or on the folder it comes from,
+   * as the activity names them: "User", or "User (Client)" for an agent.
+   */
+  taggedBy?: string
+  /** LastEditAt is when an agent last wrote the page's content. */
+  lastEditAt?: string
+}
+
+/**
+ * PageView is a page as its screen reads it.
+ *
+ * Go: kb.PageView
  */
 export type PageJSON = {
   id: string
@@ -728,6 +744,8 @@ export type PageJSON = {
    * for nobody.
    */
   choicesDone: ChoicesDoneJSON | null
+  /** AI is there only when the page's effective tag is AI. */
+  ai?: AINoteJSON
 }
 
 /**
@@ -1742,6 +1760,17 @@ export type SearchSegment = {
 }
 
 /**
+ * Status is the status of an issue that was found.
+ *
+ * Go: search.Status
+ */
+export type SearchStatus = {
+  id: string
+  name: string
+  category: StatusCategory
+}
+
+/**
  * Result is one item found.
  *
  * Go: search.Result
@@ -1755,6 +1784,8 @@ export type SearchResult = {
   workspaceName: string
   projectId?: string
   projectName?: string
+  /** Status is an issue's status now; nil for a page. */
+  status?: SearchStatus
   folderId?: string
   folderName?: string
   snippet: SearchSegment[]

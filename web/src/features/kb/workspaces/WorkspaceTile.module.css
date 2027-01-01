@@ -1,4 +1,4 @@
-/* A workspace's tile: its initial in white on its palette color. */
+/* A workspace's tile: its initial in near-black on its palette color. */
 .workspaceTile {
   background: var(--wc, var(--accent));
   border-radius: var(--round-mark);

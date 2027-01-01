@@ -14,6 +14,29 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/search"
 )
 
+// An issue comes with its status as it is now, found by its words or by its
+// key; a page has none.
+func TestSearchStatus(t *testing.T) {
+	e := newSearchEnv(t)
+	found := append(e.find(e.root, search.Input{Q: "rocket"}), e.find(e.root, search.Input{Q: "alp-1"})...)
+	issues := 0
+	for _, x := range found {
+		if x.Kind == search.KindPage {
+			if x.Status != nil {
+				t.Errorf("page %s has the status %+v", x.Title, x.Status)
+			}
+			continue
+		}
+		issues++
+		if x.Status == nil || x.Status.ID == "" || x.Status.Name != "Todo" || x.Status.Category != "unstarted" {
+			t.Errorf("status of %s = %+v", x.Title, x.Status)
+		}
+	}
+	if issues != 3 {
+		t.Fatalf("%d issues found, want 3", issues)
+	}
+}
+
 // FR-52, FR-53 (AD-24): titles and text of pages and issues are
 // found, best first, an issue by its key; filters narrow; only what the
 // reader can read comes back; writes keep the index current.

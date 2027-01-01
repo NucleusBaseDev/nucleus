@@ -111,10 +111,16 @@ export async function openRail(page: Page) {
 /** The tree row (treeitem) with this exact name. */
 export const row = (page: Page, name: string) => page.getByRole('treeitem', { name, exact: true })
 
-/** Edit, Save version or History of the open page or issue, ready to press: on a phone they are in its "⋯" menu. */
+/** Edit, Save version or History of the open page or issue, ready to press: Save version is in its "⋯" menu, and on a phone all three are. */
 export async function itemAction(page: Page, testId: 'edit-toggle' | 'save-version' | 'history-toggle') {
-  if (isPhone(page)) await activate(page.getByTestId('item-more'))
+  if (isPhone(page) || testId === 'save-version') await activate(page.getByTestId('item-more'))
   return page.getByTestId(testId)
+}
+
+/** Leaves the open issue, one level back: with Back on a phone, with Esc elsewhere. */
+export async function leaveIssue(page: Page) {
+  if (isPhone(page)) await activate(page.getByTestId('issue-back'))
+  else await page.keyboard.press('Escape')
 }
 
 /** Enters edit mode on the open page or issue (they open read-only); focus goes to the body. */
@@ -144,6 +150,13 @@ export async function closeQuickAdd(page: Page) {
   await expect(sheet).toHaveCount(0)
   // Focus goes back a moment later.
   await expect(page.locator(':focus')).toHaveCount(1)
+}
+
+/** Collapse all or Expand all, ready to press: in the Group menu, or in a phone's Filter sheet, which openViewControls opens. */
+export async function foldAll(page: Page, name: 'Collapse all' | 'Expand all') {
+  if (isPhone(page)) return page.getByRole('button', { name })
+  await activate(page.getByTestId('group-button'))
+  return page.getByRole('menuitem', { name })
 }
 
 /** Makes a project's title filter, sort, group and Collapse all reachable: a phone keeps them in the Filter sheet. */

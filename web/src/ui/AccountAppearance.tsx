@@ -1,5 +1,6 @@
 import { Dialog, DropdownMenu } from 'radix-ui'
 import { useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { contentBox } from './contentBox'
 import { IconButton } from './Button'
 import { focusMovedOn } from './focus'
 import { announce } from './announce'
@@ -185,7 +186,7 @@ export function AccountSheet({ children, account, footer, openPalette, entry = '
             if (!openOn || openOn === entry) return
             setOpenOn(null)
             event.preventDefault()
-            if (!moved && document.activeElement === document.body) document.getElementById('content')?.focus()
+            if (!moved && document.activeElement === document.body) contentBox()?.focus()
           }}>
           <span className={styles.sheetGrab} aria-hidden="true" />
           <div className={`${dialog.sheetHead} ${styles.accountHead}`}>

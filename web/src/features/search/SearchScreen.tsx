@@ -1,20 +1,24 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { useOrgProjects } from '../../data/issuesHooks'
+import type { StatusJSON } from '../../data/client'
+import { useOrgProjects, useProjectCatalogs } from '../../data/issuesHooks'
 import { useSearch, type SearchFilters, type SearchResult } from '../../data/search'
 import { Button } from '../../ui/Button'
 import { announce } from '../../ui/announce'
-import { IssueIcon, PageIcon, SearchIcon } from '../../ui/icons'
+import { PageIcon, SearchIcon } from '../../ui/icons'
 import { FilterPicker } from '../../ui/FilterPicker'
+import { IssueLine } from '../../ui/IssueLine'
 import { PickerMenu } from '../../ui/PickerMenu'
 import { useKbContext } from '../../data/kbContext'
 import { validateSearchParams, type SearchParams } from './searchParams'
+import { RowLine } from '../../ui/RowLine'
+import { ScreenHeader } from '../../ui/ScreenHeader'
 import { useScreenTitle } from '../../ui/screenTitle'
 import { buttonLook } from '../../ui/buttonLook'
 import field from '../../ui/field.module.css'
+import rows from '../../ui/rows.module.css'
 import srOnly from '../../ui/srOnly.module.css'
 import styles from './SearchScreen.module.css'
-import { IssueKey } from '../../ui/IssueKey'
 
 /** How long typing must pause before the query is asked (NFR-4: results within 100 ms of it). */
 const SETTLE_MS = 120
@@ -47,6 +51,9 @@ export function SearchScreen({ params }: { params: SearchParams }) {
   const search = useSearch(orgId, q, filters)
   const { projects } = useOrgProjects(orgId, org.workspaces)
   useScreenTitle('Search')
+  const projectOf = useProjectCatalogs(orgId, (search.data ?? []).flatMap((r) => (r.kind === 'issue' && r.projectId ? [r.projectId] : [])))
+  /** Where a result is: its project or folder, after its workspace where there are several. */
+  const placeOf = (r: SearchResult, inside: string | undefined) => [(org.workspaces.length > 1 || !inside) && r.workspaceName, inside].filter(Boolean).join(' · ')
 
   useEffect(() => input.current?.focus(), [])
 
@@ -92,9 +99,9 @@ export function SearchScreen({ params }: { params: SearchParams }) {
   const kindName = KINDS.find((k) => k.value === (params.kind ?? ''))!.name
   const active = (params.ws?.length ?? 0) + (params.project?.length ?? 0) + (params.kind ? 1 : 0)
 
-  const rows = () => [...(list.current?.querySelectorAll<HTMLElement>('[data-testid="search-result"]') ?? [])]
+  const links = () => [...(list.current?.querySelectorAll<HTMLElement>('[data-testid="search-result"]') ?? [])]
   const onFieldKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    const first = e.key === 'ArrowDown' ? rows()[0] : undefined
+    const first = e.key === 'ArrowDown' ? links()[0] : undefined
     if (first) {
       e.preventDefault()
       first.focus()
@@ -102,7 +109,7 @@ export function SearchScreen({ params }: { params: SearchParams }) {
   }
   const onListKey = (e: KeyboardEvent<HTMLUListElement>) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-    const all = rows()
+    const all = links()
     const i = all.indexOf(document.activeElement as HTMLElement)
     if (i < 0) return
     e.preventDefault()
@@ -112,12 +119,13 @@ export function SearchScreen({ params }: { params: SearchParams }) {
 
   return (
     <section className={styles.searchScreen} aria-labelledby="search-title" data-testid="search-screen">
-      <header className={styles.searchHead}>
-        <h1 className={styles.searchTitle} id="search-title">
-          Search
-        </h1>
-        <p className={styles.searchLead}>Pages and issues in {org.name} that you can open. An issue key finds its issue.</p>
-      </header>
+      <ScreenHeader
+        id="search-title"
+        title="Search"
+        summary={results ? `${results.length === 1 ? '1 result' : `${results.length} results`} in ${org.name}` : `Pages and issues in ${org.name} that you can open`}
+        tile={false}
+        focus="never"
+      />
       <div className={styles.searchField}>
         <SearchIcon size={16} />
         <input
@@ -197,7 +205,7 @@ export function SearchScreen({ params }: { params: SearchParams }) {
 
       {!q.trim() ? (
         <p className={styles.searchNote} data-testid="search-empty">
-          Type to search titles and text.
+          Type to search titles and text. An issue key finds its issue.
         </p>
       ) : search.isError ? (
         <p className={styles.searchNote} role="alert" data-testid="search-error">
@@ -213,46 +221,59 @@ export function SearchScreen({ params }: { params: SearchParams }) {
           No matches.
         </p>
       ) : (
-        <ul className={styles.resultList} ref={list} onKeyDown={onListKey} aria-label="Results" aria-busy={!settled} data-testid="search-results">
-          {results.map((r) => (
-            <li key={`${r.kind}:${r.id}`}>
-              <ResultLink orgId={orgId} r={r} />
-            </li>
-          ))}
-        </ul>
+        <div className={styles.results}>
+          <ul className={rows.rows} ref={list} onKeyDown={onListKey} aria-label="Results" aria-busy={!settled} data-testid="search-results">
+            {results.map((r) => (
+              <li key={`${r.kind}:${r.id}`} className={rows.row}>
+                {r.kind === 'issue' ? (
+                  <IssueResult orgId={orgId} r={r} statuses={projectOf(r.projectId ?? '')?.statuses} place={placeOf(r, r.projectName)} />
+                ) : (
+                  <PageResult orgId={orgId} r={r} place={placeOf(r, r.folderName)} />
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   )
 }
 
-function ResultLink({ orgId, r }: { orgId: string; r: SearchResult }) {
-  const where = [r.workspaceName, r.kind === 'issue' ? r.projectName : r.folderName].filter(Boolean).join(' · ')
-  const body = (
-    <>
-      <span className={styles.resultIcon}>{r.kind === 'issue' ? <IssueIcon size={15} /> : <PageIcon size={15} />}</span>
-      <span className={styles.resultMain}>
-        <span className={styles.resultTop}>
-          {r.key && <IssueKey issueKey={r.key} className={styles.resultKey} />}
-          <span className={styles.resultTitle}>{r.title}</span>
-        </span>
-        <span className={styles.resultPlace}>
-          {r.kind === 'issue' ? 'Issue' : 'Page'} · {where}
-        </span>
-        {r.snippet.length > 0 && (
-          <span className={styles.resultSnippet}>
-            {r.snippet.map((s, i) => (s.match ? <mark key={i}>{s.text}</mark> : <span key={i}>{s.text}</span>))}
-          </span>
-        )}
-      </span>
-    </>
+type ResultProps = { orgId: string; r: SearchResult; place: string }
+
+/** The line that matched, with the words marked; undefined where only the title or the key did. */
+function snippetOf(r: SearchResult) {
+  return r.snippet.length > 0 ? r.snippet.map((s, i) => (s.match ? <mark key={i}>{s.text}</mark> : <span key={i}>{s.text}</span>)) : undefined
+}
+
+/** An issue: the shared row, with its status as the answer has it. */
+function IssueResult({ orgId, r, place, statuses }: ResultProps & { statuses: StatusJSON[] | undefined }) {
+  // Until the project's statuses are read, the category alone gives the icon.
+  const status = statuses?.find((s) => s.id === r.status?.id) ?? r.status
+  return (
+    <IssueLine
+      issueKey={r.key!}
+      title={r.title}
+      status={status}
+      statuses={statuses}
+      note={snippetOf(r)}
+      ownEnd={<span>{place}</span>}
+      phone="wrapped"
+      open={(main) => <Link {...main} to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: r.key! }} data-testid="search-result" />}
+    />
   )
-  return r.kind === 'issue' ? (
-    <Link className={styles.resultLink} data-focus-ring="inset" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: r.key! }} data-testid="search-result">
-      {body}
-    </Link>
-  ) : (
-    <Link className={styles.resultLink} data-focus-ring="inset" to="/o/$orgId/page/$pageId" params={{ orgId, pageId: r.id }} data-testid="search-result">
-      {body}
-    </Link>
+}
+
+function PageResult({ orgId, r, place }: ResultProps) {
+  return (
+    <RowLine
+      icon={<PageIcon size={15} />}
+      mark="Page"
+      title={r.title}
+      note={snippetOf(r)}
+      ownEnd={<span>{place}</span>}
+      phone="wrapped"
+      open={(main) => <Link {...main} to="/o/$orgId/page/$pageId" params={{ orgId, pageId: r.id }} data-testid="search-result" />}
+    />
   )
 }

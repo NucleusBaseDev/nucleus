@@ -53,6 +53,24 @@ export class IssueLists {
     })
   }
 
+  /**
+   * A project's statuses, types, labels and members, for a place that shows a
+   * few of its issues without its list. Only an issue list carries them: the
+   * shortest one is read. They end up in the project's row.
+   */
+  catalogQuery(orgId: string, projectId: string) {
+    return queryOptions({
+      queryKey: issuesKeys.catalog(orgId, projectId),
+      queryFn: async ({ signal }): Promise<true> => {
+        const countedAt = this.cache.changes.mark()
+        this.cache.setProjectOf(orgId, await getIssues(orgId, projectId, undefined, signal, { limit: '1' }), countedAt)
+        return true
+      },
+      staleTime: 30_000,
+      retry: retryOnce,
+    })
+  }
+
   issueListQuery(orgId: string, projectId: string, view: ListView = DEFAULT_VIEW) {
     const k = viewKey(view)
     if (k !== 'all') return this.viewListQuery(orgId, projectId, view, k)

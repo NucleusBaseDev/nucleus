@@ -6,12 +6,13 @@ import { ItemMeta } from '../../meta'
 import styles from './IssueHead.module.css'
 
 /** The issue's title, a field in edit mode, and its meta line. */
-export function IssueHead({ orgId, issue, editing, commitRef, headingRef }: {
+export function IssueHead({ orgId, issue, editing, commitRef, headingRef, onTyping }: {
   orgId: string
   issue: IssueRow
   editing: boolean
   commitRef: RefObject<() => void>
   headingRef: RefObject<HTMLHeadingElement | null>
+  onTyping: (typed: string | null) => void
 }) {
   const issues = useIssues()
   // A refused title shows under it; the title has already reverted.
@@ -32,6 +33,7 @@ export function IssueHead({ orgId, issue, editing, commitRef, headingRef }: {
         onRefused={onRefused}
         commitRef={commitRef}
         headingRef={headingRef}
+        onTyping={onTyping}
         onEnter={(field) => field.blur()}
       />
       <ItemMeta row={issue} testId="issue-meta" />

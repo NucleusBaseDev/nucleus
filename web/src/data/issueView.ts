@@ -220,6 +220,8 @@ export type ListGroup = {
   name: string
   issues: IssueRow[]
   status?: StatusJSON
+  /** All of the project's statuses, in order, beside `status`: the icon of one depends on the others. */
+  statuses?: StatusJSON[]
   label?: LabelJSON
   priority?: Priority
   member?: ProjectMemberJSON
@@ -264,7 +266,8 @@ export function groupRows(p: ProjectRow, rows: IssueRow[], group: GroupField): L
   }
   switch (group) {
     case 'status': {
-      groups = orderStatuses(p.statuses ?? []).map((s) => ({ value: s.id, name: s.name, status: s, issues: [] }))
+      const statuses = orderStatuses(p.statuses ?? [])
+      groups = statuses.map((s) => ({ value: s.id, name: s.name, status: s, statuses, issues: [] }))
       const by = new Map(groups.map((g) => [g.value, g]))
       return place((r) => [by.get(r.statusId) ?? groups[0]].filter(Boolean))
     }

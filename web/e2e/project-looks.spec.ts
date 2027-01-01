@@ -27,15 +27,15 @@ test('desktop: every toolbar control is as tall as the switch, and the board use
   const { url } = await setUp(page, ['Paint the shed'])
   await page.goto(`${url}?q=paint`)
   const toolbar = page.getByRole('group', { name: 'View', exact: true })
+  const fields = page.getByTestId('project-fields')
   const sizes: unknown[] = []
   for (const mode of ['List', 'Board'] as const) {
     await show(page, mode)
-    // FEN-254. The board keeps Collapse all's place, hidden.
+    // FEN-254
     const { height } = await box(viewSwitch(page))
-    const controls = [page.getByTestId('filter-button'), page.getByTestId('filter-clear'), page.getByTestId('sort-button'), page.getByTestId('group-button'), page.getByTestId('filter-text')]
-    if (mode === 'List') controls.push(page.getByRole('button', { name: 'Collapse all' }))
+    const controls = [page.getByTestId('filter-button'), page.getByTestId('filter-clear'), page.getByTestId('sort-button'), page.getByTestId('group-button')]
     for (const control of controls) expect((await box(control)).height, `${mode}: ${await control.innerText()}`).toBe(height)
-    sizes.push([await box(toolbar), await box(page.locator('#content'))])
+    sizes.push([await box(toolbar), await box(fields), await box(page.locator('#content'))])
   }
   // FEN-260
   expect(sizes[1]).toEqual(sizes[0])

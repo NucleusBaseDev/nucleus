@@ -85,7 +85,7 @@
   --round-full: 9999px;
   --round-login: 30px; /* the sign-in container only */
 
-  /* spacing.*: Compact changes 2-5, box-pad, board-gap and row-pad (end of this file) */
+  /* spacing.*: Compact changes 2-5, box-pad-y, board-gap and row-pad (end of this file) */
   --spacing-1: 4px;
   --spacing-2: 8px;
   --spacing-3: 12px;
@@ -96,12 +96,13 @@
   --spacing-8: 56px;
   --spacing-frame-margin: 14px;
   --spacing-rail-width: 260px;
+  --spacing-strip-height: 60px;
   --spacing-box-pad-y: 44px;
-  --spacing-box-pad-x: 56px;
+  --spacing-box-pad-x: 28px;
+  --spacing-text-pad-x: 36px;
   --spacing-readable-width: 720px;
   --spacing-readable-width-expanded: 960px;
-  --spacing-page-side-panel: 252px;
-  --spacing-issue-sidebar: 316px;
+  --spacing-right-column: 292px;
   --spacing-settings-nav: 236px;
   --spacing-board-gap: 10px;
   --spacing-row-pad: 12px;
@@ -153,7 +154,7 @@
   --focus-offset: 2px;
 
   /* A workspace tile's initial on its palette color, both themes */
-  --tile-initial: #FFFFFF;
+  --tile-initial: #0B0C0D;
 
   /* A switch's thumb while off, both themes. On, it is --on-accent. */
   --switch-thumb: #FFFFFF;
@@ -191,7 +192,7 @@
   --board-column: #FFFFFF05;
   --card: #18191C;
   --card-ring: #24262A;
-  --group-header: #FFFFFF06;
+  --group-header: #1A1B1E;
   --hero-start: #3BE8B526;
   --hero-end: #3BE8B508;
   --hero-meta: #A7ADB3;
@@ -254,12 +255,12 @@
   --title-end: #C4F2E2;
 
   /* Status and signal */
-  --status-todo: #6B7178;
+  --status-todo: #7D838A;
   --status-progress: #F5B53F;
   --status-progress-text: #F5B53F;
   --status-review: #A196F8;
   --status-done: #3BE8B5;
-  --status-backlog: #6B7178;
+  --status-backlog: #7D838A;
   --danger: #FF7A7D;
   --danger-soft: #3A1F22;
   --overdue-tint: #FF6B6E17;
@@ -399,8 +400,6 @@
   --box-shadow-ink: initial;
   --menu-shadow-tint: initial;
   --card-shadow-tint: initial;
-  --group-header-start: initial;
-  --group-header-end: initial;
   --hero-mid: initial;
   --active-start: initial;
   --active-end: initial;
@@ -434,8 +433,7 @@
   --board-column: #F3F8F6;
   --card: #FFFFFF;
   --card-ring: #E1E9E7;
-  --group-header-start: #EEF7F4;
-  --group-header-end: #F8FBFA;
+  --group-header: #EEF5F3;
   --hero-start: #CFEFE8;
   --hero-mid: #E8F8F4;
   --hero-end: #FFFFFF;
@@ -503,7 +501,7 @@
   --status-todo: #848E92;
   --status-progress: #C27D17;
   --status-progress-text: #95661A;
-  --status-review: #8B7CF6;
+  --status-review: #7A69EF;
   --status-done: #0E9F8C;
   --status-backlog: #868E92;
   --danger: #C4242A;
@@ -633,7 +631,6 @@
   /* Dark-only tokens: reset so the other theme's value never inherits through :root or nesting */
   --frame: initial;
   --box-glow: initial;
-  --group-header: initial;
   --control-surface: initial;
   --phone-surface: initial;
   --active: initial;
@@ -683,7 +680,6 @@
     --spacing-4: 12px;
     --spacing-5: 16px;
     --spacing-box-pad-y: 32px;
-    --spacing-box-pad-x: 40px;
     --spacing-board-gap: 8px;
     --spacing-row-pad: 8px;
   }

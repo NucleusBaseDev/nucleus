@@ -3,6 +3,7 @@ import { Button, IconButton } from './Button'
 import { CheckIcon, CloseIcon } from './icons'
 import { IS_MAC } from './commands/catalog'
 import { useCommands } from './commands/registry'
+import { contentBox } from './contentBox'
 import { dismissMessage, useMessage } from './showMessage'
 import { fieldOf, popoverOpen } from './shortcuts'
 import styles from './MessageHost.module.css'
@@ -24,7 +25,7 @@ export function MessageHost() {
   const goBack = useCallback(() => {
     const to = before.current
     if (to?.isConnected) to.focus()
-    else document.getElementById('content')?.focus()
+    else contentBox()?.focus()
   }, [])
 
   // The button with the focus may go, with the message or with its action.

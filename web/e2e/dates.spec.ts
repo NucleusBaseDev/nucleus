@@ -107,7 +107,7 @@ test('holding a date on the phone shows it in full; in a row the hold stays the 
   // It stays for reading, until the next touch.
   await letGo()
   await expect(tip(page)).toBeVisible()
-  await activate(page.getByTestId('issue-keyline'))
+  await activate(page.getByTestId('issue-title'))
   await expect(tip(page)).toHaveCount(0)
 
   await page.goto(at.list)

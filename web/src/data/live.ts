@@ -33,7 +33,8 @@ function affected(key: QueryKey, data: unknown, orgId: string, change: LiveChang
   if (area === 'kb') {
     if (kind !== 'page' && kind !== 'folder') return false
     if (view === 'tree') return (!workspaceId || id === workspaceId) && (!fields.length || !fields.every((field) => field === 'content'))
-    return view === 'pageContent' && (id === change.id || kind === 'folder' && fields.includes('trash'))
+    // A page's AI note follows the tags of the folders above it.
+    return view === 'pageContent' && (id === change.id || kind === 'folder' && fields.some((field) => ['trash', 'tag', 'folder'].includes(field)))
   }
   if (kind !== 'issue' && kind !== 'project') return false
   if (area === 'today') return !view || !workspaceId || view === workspaceId
@@ -42,6 +43,7 @@ function affected(key: QueryKey, data: unknown, orgId: string, change: LiveChang
   // A project's row holds its open count: a status, the trash or a new issue (named by its title) changes that.
   if (view === 'projects') return (!workspaceId || id === workspaceId)
     && (kind === 'project' || !fields.length || fields.some((field) => ['status', 'title', 'trash'].includes(field)))
+  if (view === 'catalog') return kind === 'project' && id === change.id
   if (view === 'issueList' || view === 'issueOverview') return id === change.oldContainer?.id || id === change.newContainer?.id
   if (view !== 'issueKey' || !data) return false
   const issue = data as IssueRef

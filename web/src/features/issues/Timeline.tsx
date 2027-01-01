@@ -15,7 +15,7 @@ import { announce } from '../../ui/announce'
 import { ActivityIcon, SparkIcon } from '../../ui/icons'
 import { useEditorFilesFor } from '../files'
 import { useEditorLinksFor } from '../links'
-import { Avatar } from './IssueAtoms'
+import { Avatar } from '../../ui/Avatar'
 import { Kbd } from '../../ui/Kbd'
 import section from '../../ui/itemSection.module.css'
 import rowNote from '../../ui/rowNote.module.css'
@@ -26,10 +26,10 @@ import styles from './Timeline.module.css'
  * Agent comment, Comment composer): comments and the issue's activity in one
  * stream, oldest first, opening at the newest entries with older ones a
  * click away. An agent's comment reads "User (Client)" with an AGENT tag.
- * A comment's author or an admin may trash it. `composer`: the comment box is
- * below it (for editors; on the phone the screen pins it at the bottom).
+ * A comment's author or an admin may trash it. The screen has the comment box
+ * at its bottom.
  */
-export function Timeline({ orgId, issueId, revision, composer }: { orgId: string; issueId: string; revision: number; composer: boolean }) {
+export function Timeline({ orgId, issueId, revision }: { orgId: string; issueId: string; revision: number }) {
   const { query, entries, hasOlder, loadOlder } = useTimeline(orgId, issueId)
   useRefreshOnRevision(orgId, issueId, revision)
 
@@ -49,7 +49,6 @@ export function Timeline({ orgId, issueId, revision, composer }: { orgId: string
       <ol className={styles.stream} aria-label="Comments and activity">
         {entries.map((e) => (e.kind === 'comment' ? <Comment key={e.id} orgId={orgId} issueId={issueId} entry={e} /> : <Event key={e.id} entry={e} />))}
       </ol>
-      {composer && <CommentComposer orgId={orgId} issueId={issueId} />}
     </section>
   )
 }
@@ -176,16 +175,24 @@ function Comment({ orgId, issueId, entry }: { orgId: string; issueId: string; en
   )
 }
 
-/** Tells the frame how much of its content box's bottom the pinned composer covers: focus and scroll targets stop above it, and the message stands on it. */
+/**
+ * Tells the frame how high the composer is: the right column ends above it. While
+ * it is pinned it covers the bottom of the content box: focus and scroll targets
+ * stop above it, and the message stands on it.
+ */
 function useCoveredHeight(ref: RefObject<HTMLElement | null>, pinned: boolean) {
   useEffect(() => {
     const el = ref.current
     const frame = el?.closest<HTMLElement>('[data-content-box]')?.parentElement
-    if (!pinned || !el || !frame) return
-    const watch = new ResizeObserver(() => frame.style.setProperty('--bottom-bar-height', `${el.offsetHeight}px`))
+    if (!el || !frame || typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(() => {
+      frame.style.setProperty('--bar-below-height', `${el.offsetHeight}px`)
+      if (pinned) frame.style.setProperty('--bottom-bar-height', `${el.offsetHeight}px`)
+    })
     watch.observe(el)
     return () => {
       watch.disconnect()
+      frame.style.removeProperty('--bar-below-height')
       frame.style.removeProperty('--bottom-bar-height')
     }
   }, [ref, pinned])
@@ -193,7 +200,7 @@ function useCoveredHeight(ref: RefObject<HTMLElement | null>, pinned: boolean) {
 
 /**
  * The comment box: the editor's formatting, ⌘↵ (Ctrl+Enter) or Post sends.
- * `pinned`: it stays at the bottom of the screen (phone; not while the issue is
+ * `pinned`: it stays at the bottom of the content box (not while the issue is
  * edited, so it never covers the text being written).
  */
 export function CommentComposer({ orgId, issueId, pinned = false }: { orgId: string; issueId: string; pinned?: boolean }) {

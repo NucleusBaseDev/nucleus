@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { StatusJSON } from '../data/client'
 import { orderStatuses } from '../data/issues'
 import { StatusIcon } from './StatusIcon'
+import { statusLook } from './statusLook'
 import { PickerMenu, type PickerTriggerProps } from './PickerMenu'
 
 /**
@@ -32,7 +33,7 @@ export function StatusMenu({
     <PickerMenu
       label="Status"
       testId="status-menu"
-      options={orderStatuses(statuses).map((s) => ({ value: s.id, name: s.name, icon: <StatusIcon category={s.category} label={null} /> }))}
+      options={orderStatuses(statuses).map((s) => ({ value: s.id, name: s.name, icon: <StatusIcon {...statusLook(s, statuses)} label={null} /> }))}
       current={current}
       onChoose={(id) => {
         const s = statuses.find((x) => x.id === id)

@@ -1,0 +1,93 @@
+/*
+ * A screen's title, its summary and its controls (DESIGN components.top-strip).
+ * In the strip, what gives way is the summary first, then the title.
+ */
+.inStrip {
+  border-radius: var(--round-control);
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.inStrip .what {
+  align-items: center;
+  display: flex;
+  gap: var(--space-10);
+}
+
+/* Always one line, so the gradient runs once over its box. Two classes, to win over the shared title. */
+.what .title {
+  margin: 0;
+}
+
+.inStrip .title {
+  background-position: 0 0;
+  background-size: 100% 100%;
+  flex: 0 1 auto;
+  font-size: var(--text-title-small);
+  line-height: var(--line-title-small);
+  min-width: 0;
+  overflow: hidden;
+  padding-bottom: 0.08em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.summary {
+  color: var(--muted);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+
+/* The room around the words keeps the focus line of a date in sight. */
+.inStrip .summary {
+  flex: 0 1000 auto;
+  margin: calc(var(--space-3) * -1);
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--space-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The frame's top strip measures itself (ui/AppFrame.module.css): beside many controls, narrower, the title stands alone. */
+@container (width < 760px) {
+  :has([data-wraps-early]) > * > .inStrip .summary {
+    display: none;
+  }
+}
+
+/* The phone: at the top of the content, the controls beside the title or, when they fill a line, under it. */
+.inContent {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  margin-bottom: var(--spacing-4);
+}
+
+.inContent .what {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A cover lies behind a veil of the box; the title has the box itself behind it. */
+:root[data-cover] .inContent[data-cover-place] {
+  background: linear-gradient(var(--cover-veil), var(--cover-veil)), var(--theme-cover) center / cover, var(--box);
+  border-radius: var(--round-card);
+  padding: var(--spacing-4);
+}
+
+:root[data-cover] .inContent[data-cover-place] .what {
+  background: var(--box);
+  border-radius: var(--round-control);
+  flex-grow: 0;
+  flex-basis: auto;
+  padding: var(--spacing-2) var(--spacing-3);
+}
+
+:root[data-cover] .inStrip[data-cover-place] {
+  background: var(--box);
+  padding: 0 var(--space-8);
+}

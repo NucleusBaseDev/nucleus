@@ -1,20 +1,8 @@
 .today {
   isolation: isolate;
-  margin: 0 auto;
-  max-width: 960px;
-  padding: var(--spacing-7) 0;
-  position: relative;
-}
-
-.title {
   margin: 0;
-}
-
-/* Room for the "y": the gradient is clipped to the box. Always one line, so it runs once over that box. */
-.today .title {
-  background-position: 0 0;
-  background-size: 100% 100%;
-  padding-bottom: 0.18em;
+  max-width: 960px;
+  position: relative;
 }
 
 .watermark {
@@ -31,40 +19,20 @@
   z-index: -1;
 }
 
-.top {
-  align-items: center;
-  display: flex;
-  gap: var(--space-24);
-  justify-content: space-between;
-  margin-bottom: var(--space-28);
-}
-
-.topActions {
-  align-items: center;
-  display: flex;
-  gap: var(--space-12);
-}
-
-.eyebrow {
-  color: var(--faint);
-  font-size: var(--text-meta);
-  font-variant-numeric: tabular-nums;
-}
-
-.eyebrowScope {
-  color: var(--accent-text);
-  font-weight: var(--weight-strong);
-}
-
-.subtitle {
-  color: var(--muted);
-  font-size: var(--text-meta);
+/* Decoration, not text: it says nothing, so it has no contrast to meet. */
+.watermark::before {
+  content: 'NUCLEUS';
 }
 
 /* The rest of the field's look is ui/addField.module.css. */
 .add {
-  margin-bottom: var(--spacing-6);
-  min-height: 58px;
+  margin-bottom: var(--spacing-3);
+}
+
+/* While it isn't known whether there is a field. */
+.addPlace {
+  height: 40px;
+  margin-bottom: var(--spacing-3);
 }
 
 .add > input {
@@ -91,7 +59,7 @@
 }
 
 .group {
-  margin: var(--space-16) 0;
+  margin: 0 0 var(--space-12);
 }
 
 .clear {
@@ -118,143 +86,6 @@
   font-size: var(--text-meta);
 }
 
-.groupHeading {
-  align-items: center;
-  background: var(--group-header, var(--board-column));
-  border: 0;
-  border-radius: var(--round-control);
-  color: var(--ink);
-  cursor: pointer;
-  display: flex;
-  font-weight: var(--weight-strong);
-  font-family: inherit;
-  font-size: var(--text-ui);
-  gap: var(--space-9);
-  min-height: 44px;
-  padding: var(--space-12);
-  text-align: left;
-  width: 100%;
-}
-
-.groupHeading > svg {
-  color: var(--state-mark);
-  flex: none;
-}
-
-.groupHeading[aria-expanded='true'] > svg {
-  transform: rotate(90deg);
-}
-
-.groupName {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.groupHeading small {
-  color: var(--muted);
-  flex: none;
-  font-size: var(--text-meta);
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-ui);
-}
-
-.groupHeading small:last-child {
-  margin-left: auto;
-}
-
-/* A row with the messages under it. */
-.item {
-  border-bottom: 1px solid var(--hairline);
-}
-
-.item[data-overdue] {
-  background: var(--overdue-tint);
-  border-radius: var(--round-control);
-}
-
-.item[data-pending] {
-  background: repeating-linear-gradient(135deg, var(--pending-stripe-start) 0 8px, var(--pending-stripe-end) 8px 16px);
-}
-
-.row {
-  align-items: center;
-  display: flex;
-  gap: var(--space-12);
-  min-height: 48px;
-  padding: 0 var(--space-12);
-}
-
-/* Everything after the status button. */
-.main {
-  align-items: center;
-  display: flex;
-  flex: 1;
-  gap: var(--space-12);
-  min-width: 0;
-}
-
-.main a,
-.pendingTitle {
-  color: var(--ink);
-  flex: 1;
-  font-size: var(--text-row);
-  font-weight: var(--weight-strong);
-  min-width: 0;
-  overflow-wrap: anywhere;
-  text-decoration: none;
-}
-
-.main a:hover,
-.main a:focus-visible {
-  text-decoration: underline;
-}
-
-.key {
-  font-family: var(--font-mono);
-}
-
-.key,
-.saving {
-  color: var(--muted);
-  flex: none;
-  font-size: var(--text-meta);
-}
-
-/* The status pill (DESIGN Issue atoms); in progress takes its status color. */
-.status {
-  border: 1px solid var(--hairline-strong);
-  border-radius: var(--round-full);
-  box-sizing: border-box;
-  color: var(--muted);
-  flex: none;
-  font-size: var(--text-meta);
-  max-width: 160px;
-  min-width: 92px;
-  overflow: hidden;
-  padding: var(--space-2) var(--space-8);
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.status[data-category='started'] {
-  border-color: var(--status-progress-border);
-  color: var(--status-progress-text);
-}
-
-.priority {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 16px;
-}
-
-.due {
-  flex: none;
-  min-width: 86px;
-  text-align: right;
-}
-
 .done {
   color: var(--faint);
   font-size: var(--text-meta);
@@ -262,10 +93,6 @@
 }
 
 @media (width < 600px) {
-  .today {
-    padding: var(--space-24) 0;
-  }
-
   /* Above the tab bar, which is this tall (features/kb/PhoneNavigation.module.css). */
   .watermark {
     bottom: calc(max(var(--spacing-phone-tabbar), 48px + env(safe-area-inset-bottom)) + 12px);
@@ -282,30 +109,9 @@
     display: none;
   }
 
-  /* The title takes a line of its own above the key and the rest, as in the issue list. */
-  .main {
-    column-gap: var(--space-10);
-    flex-wrap: wrap;
-    padding-block: var(--space-5);
-    row-gap: 0;
-  }
-
-  .main a,
-  .pendingTitle {
-    display: -webkit-box;
-    flex: 1 0 100%;
-    order: -1;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
-
-  .priority {
-    margin-left: auto;
-  }
-
-  .due {
-    min-width: 0;
+  /* Its buttons stand on a line of their own, off the edge. */
+  .add {
+    padding-bottom: var(--space-10);
   }
 
   .add > input {
@@ -313,10 +119,8 @@
     min-height: 44px;
   }
 
-  /* Two classes, to win over the button. */
-  .topActions .newIssue,
-  .dueChip,
-  .status {
+  .newIssue,
+  .dueChip {
     display: none;
   }
 }

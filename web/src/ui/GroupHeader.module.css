@@ -1,0 +1,81 @@
+.groupHead {
+  background: var(--group-header);
+  border-radius: var(--round-control);
+  color: var(--ink);
+  font-size: var(--text-ui);
+  font-weight: var(--weight-strong);
+  margin: 0;
+}
+
+.toggle {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: inherit;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: var(--space-10);
+  min-height: 34px;
+  padding: 0 var(--space-12);
+  text-align: left;
+  width: 100%;
+}
+
+.toggle > svg:first-child {
+  color: var(--state-mark);
+  flex: none;
+}
+
+.toggle[aria-expanded='true'] > svg:first-child {
+  transform: rotate(90deg);
+}
+
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.code,
+.count,
+.note {
+  color: var(--muted);
+  flex: none;
+  font-size: var(--text-meta);
+  font-weight: var(--weight-text);
+}
+
+.code {
+  font-family: var(--font-mono);
+}
+
+.count,
+.note {
+  font-variant-numeric: tabular-nums;
+}
+
+.note {
+  margin-left: auto;
+}
+
+.groupHead[data-empty] {
+  background: none;
+  color: var(--muted);
+}
+
+.groupHead[data-empty] .toggle {
+  min-height: 30px;
+}
+
+@media (pointer: coarse) {
+  .toggle {
+    position: relative;
+  }
+
+  .toggle::after {
+    content: '';
+    inset: -5px 0;
+    position: absolute;
+  }
+}

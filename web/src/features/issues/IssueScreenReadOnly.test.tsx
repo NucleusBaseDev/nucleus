@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IssueScreen } from './IssueScreen'
 
@@ -38,7 +39,8 @@ const fixture = vi.hoisted(() => {
 })
 
 vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: { id: 'i1', projectId: 'p1' }, isPending: false, isFetching: false, isError: false, refetch: vi.fn() }) }))
-vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn(), useRouterState: () => undefined }))
+vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn(), useRouterState: () => undefined, Link: ({ children }: { children: ReactNode }) => <a href="#project">{children}</a> }))
+vi.mock('../../ui/contentBox', async (original) => ({ ...(await original<object>()), useReturnToPlace: () => false }))
 vi.mock('../../data/access', () => ({ useCan: () => fixture.canAdmin, useCanDecided: () => fixture.canEdit }))
 vi.mock('../../data/issuesHooks', () => ({
   useIssues: () => fixture.issues,
@@ -72,7 +74,7 @@ vi.mock('../history/useVersioning', () => ({
   inSidePanel: (v: unknown) => v,
   useOpenVersion: () => {},
 }))
-vi.mock('../history/HistoryPanel', () => ({ HistoryPanel: () => null, VersionControls: () => null }))
+vi.mock('../history/HistoryPanel', () => ({ HistoryPanel: () => null }))
 vi.mock('../edit/useEditMode', () => ({
   useEditMode: (opts: { canEnter?: () => boolean }) => {
     fixture.editOpts = opts
@@ -89,7 +91,7 @@ vi.mock('../links/LinkedPages', () => ({
   },
 }))
 vi.mock('./SubIssues', () => ({ SubIssues: () => null }))
-vi.mock('./Timeline', () => ({ Timeline: () => null }))
+vi.mock('./Timeline', () => ({ CommentComposer: () => null, Timeline: () => null }))
 vi.mock('./IssueLinks', () => ({ IssueLinks: () => null }))
 vi.mock('../meta/ItemMeta', () => ({ ItemMeta: () => null }))
 vi.mock('../../editor/Editor', () => ({ NucleusEditor: () => null }))
@@ -165,7 +167,9 @@ describe('issue screen roles (FR-10)', () => {
     expect(screen.getByRole('button', { name: 'Next issue' }).hasAttribute('aria-keyshortcuts')).toBe(false)
     expect(screen.getByTestId('issue-type').hasAttribute('aria-keyshortcuts')).toBe(false)
     expect(screen.queryByTestId('attr-hint')).toBeNull()
-    expect(screen.getByTestId('issue-back').getAttribute('aria-keyshortcuts')).toBe('Escape')
+    // No Back on the computer: the path and Esc do the same (FEN-310).
+    expect(screen.queryByTestId('issue-back')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Project' })).toBeTruthy()
   })
 
   it('an editor gets Edit, the status menu and linked-page changes', () => {
@@ -200,7 +204,11 @@ describe('issue screen roles (FR-10)', () => {
   ])('offers Move to trash to $who: $offered', ({ canEdit, canAdmin, userId, offered }) => {
     Object.assign(fixture, { canEdit, canAdmin, userId })
     render(<IssueScreen issueKey="PRJ-1" />)
-    expect(screen.queryByRole('button', { name: 'More actions' }) !== null).toBe(offered)
+    // Who may edit has the menu for Save version as well.
+    const menu = screen.queryByRole('button', { name: 'More actions' })
+    expect(menu !== null).toBe(canEdit)
+    if (menu) act(() => void fireEvent.keyDown(menu, { key: 'Enter' }))
+    expect(screen.queryByRole('menuitem', { name: 'Move to trash…' }) !== null).toBe(offered)
     Object.assign(fixture, { canAdmin: false, userId: 'bo' })
   })
 })

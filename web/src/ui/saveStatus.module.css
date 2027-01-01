@@ -54,7 +54,7 @@
 }
 
 /*
- * Phone (FEN-263, FEN-269): in the item bar's one line. While all is well the dot
+ * Phone (FEN-263, FEN-269): in the item header's one line. While all is well the dot
  * stands alone, filled when saved and a ring while saving.
  */
 @media (width < 600px) {

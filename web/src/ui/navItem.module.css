@@ -44,7 +44,7 @@
 }
 
 .navItem:hover {
-  background: var(--group-header-start, var(--group-header));
+  background: var(--group-header);
 }
 
 .navItem[aria-current='page'] {
