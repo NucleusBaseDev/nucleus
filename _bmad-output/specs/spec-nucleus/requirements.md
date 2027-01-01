@@ -16,7 +16,7 @@ The rules behind each capability in SPEC.md, keyed by `CAP-N` and keeping the PR
 
 - **FR-7** Username and password sign-in with a server-side session, and sign-out. Failed sign-ins are rate-limited per username and per client; a browser that has signed in as the user before has its own limit in place of the username's. Passwords are stored as memory-hard one-way hashes. There is no email sign-in and no self-signup.
 - **FR-8** Root and any admin (of an org, workspace or project) create accounts with a username and initial password. A new account has no roles. A roleless user sees a no-access empty state, never a blank screen.
-- **FR-9** Users change their own password. Root and admins reset passwords for, and deactivate, users holding a role in their scope. A deactivated user cannot sign in, and their tokens fail. A password change or deactivation revokes every session (AD-33).
+- **FR-9** Users change their own password. Root and admins reset passwords for, and deactivate, users holding a role in their scope. A deactivated user cannot sign in, and their tokens fail. A password change or deactivation revokes every session (AD-33); deactivation also revokes every token for good, and activating brings neither back.
 
 ## CAP-3 Roles and permissions — Must
 
@@ -60,7 +60,7 @@ The rules behind each capability in SPEC.md, keyed by `CAP-N` and keeping the PR
 
 ## CAP-7 KB tree — Must
 
-- **FR-31** The tree is rooted at Home and nests to any depth. Subfolders come first, then pages, each sorted alphabetically without regard to case. Folders and pages differ by glyph and type weight as well as position. **Δ** The tree lives in the floating rail. Several folders may be open at once, and the folder holding the open page is marked with an accent glyph (UX P2).
+- **FR-31** The tree is rooted at Home and nests to any depth. Subfolders come first, then pages, each sorted alphabetically without regard to case, with numbers in names compared by value (2 before 10). Folders and pages differ by glyph and type weight as well as position. **Δ** The tree lives in the floating rail. Several folders may be open at once, and the folder holding the open page is marked with an accent glyph (UX P2).
 - **FR-32** KB admins and Editors create, rename and drag-move folders and pages, with a drop line while dragging. A keyboard "Move to…" alternative exists. Two pages in one folder cannot share a name. Moving a folder moves its subtree. Non-Admins trash only folders and pages they created. A non-Admin trashing a folder that holds others' items is refused, and the message names how many items block it [ASSUMPTION].
 - **FR-33** Keyboard navigation: move, expand and collapse, open, and type-ahead jump.
 - **FR-35** **Δ** A folder has an optional short `purpose` attribute (e.g. "API spec", "ADRs"), set by users or agents, returned in MCP listings. There is no index-page convention (AD-23; resolves OQ8).

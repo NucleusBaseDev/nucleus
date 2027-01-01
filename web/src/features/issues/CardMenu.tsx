@@ -8,7 +8,8 @@ import styles from './CardMenu.module.css'
 
 /**
  * A board card's "⋯" menu (EXPERIENCE Board card): Move up and Move down
- * within the column, and Move to… for the grouped attribute. Closing it
+ * within the column, and Move to… for the grouped attribute (not to a person
+ * who can't be assigned any more). Closing it
  * returns focus to the card.
  */
 export function CardMenu({ issueId, issueKey, column, groups, field, order, open, onOpen, onMove }: {
@@ -42,7 +43,7 @@ export function CardMenu({ issueId, issueKey, column, groups, field, order, open
           <DropdownMenu.Separator className={menu.separator} />
           <DropdownMenu.Label className={menu.menuLabel}>Move to…</DropdownMenu.Label>
           <DropdownMenu.RadioGroup value={column.value} onValueChange={(v) => v !== column.value && onMove(v)}>
-            {groups.map((g) => (
+            {groups.filter((g) => !g.left || g.value === column.value).map((g) => (
               <DropdownMenu.RadioItem key={g.value || 'none'} value={g.value} className={`${menu.menuItem} ${menu.choiceItem}`} data-testid="move-to">
                 <GroupMark group={g} field={field} />
                 <span>{g.name}</span>

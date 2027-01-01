@@ -33,6 +33,7 @@ const (
 	CmdRevokeAccessToken   = "org.RevokeAccessToken"
 	CmdChangePassword      = "org.ChangePassword"
 	CmdResetPassword       = "org.ResetPassword"
+	CmdSetUserActive       = "org.SetUserActive"
 	CmdSetOrgCreator       = "org.SetOrgCreator"
 	// CmdRecordRootAccess audits root entering an organization (FR-12).
 	CmdRecordRootAccess = "org.RecordRootAccess"
@@ -51,6 +52,8 @@ const (
 	AuditTokenRevoked      = "access_token_revoked"
 	AuditPasswordChanged   = "password_changed"
 	AuditPasswordReset     = "password_reset"
+	AuditUserDeactivated   = "user_deactivated"
+	AuditUserActivated     = "user_activated"
 	AuditOrgCreatorGranted = "create_org_granted"
 	AuditOrgCreatorRevoked = "create_org_revoked"
 	AuditRootOrgAccess     = "root_org_access"
@@ -176,6 +179,8 @@ type InstancePort interface {
 	// DeleteUserSessions deletes every session of the user except the one
 	// with keepHash ("" keeps none) and returns how many it deleted.
 	DeleteUserSessions(ctx context.Context, userID, keepHash string) (int64, error)
+	// SetUserDeactivated stores when the user was deactivated, nil for active.
+	SetUserDeactivated(ctx context.Context, userID string, at *time.Time) error
 	// SetCreatesOrgs stores the user's create-organization permission.
 	SetCreatesOrgs(ctx context.Context, userID string, allowed bool) error
 	// UserGrants lists the user's grants in active organizations.
@@ -213,6 +218,9 @@ type InstancePort interface {
 	InsertToken(ctx context.Context, t AccessToken) error
 	// RevokeToken stamps an active token's revocation time.
 	RevokeToken(ctx context.Context, id string, at time.Time) error
+	// RevokeUserTokens revokes every active token of the user and returns how
+	// many.
+	RevokeUserTokens(ctx context.Context, userID string, at time.Time) (int64, error)
 }
 
 // OrgFilePort is the org module's storage on one org file, bound to one
@@ -270,7 +278,7 @@ type Store interface {
 	// RootAccess resolves the instance's root_access setting (BEN-30).
 	RootAccess(ctx context.Context) (bool, error)
 	// OrgGrants lists every grant in an organization with its user's name,
-	// root and deactivated users left out.
+	// deactivated users' too, root left out.
 	OrgGrants(ctx context.Context, orgID string) ([]GrantRow, error)
 	// Ancestry resolves resources' containers in org files.
 	Ancestry() Ancestry

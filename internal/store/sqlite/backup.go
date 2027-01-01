@@ -7,6 +7,8 @@ package sqlite
 //	orgs/<id>/files/<sha256> the blobs the org snapshot's file rows name,
 //	                         each checked against its name
 //	certs/...                copied
+//	pages/...                a Markdown copy of each page, for reading only,
+//	                         made from the snapshots above
 //	manifest.json            binary version, creation time, and each file's
 //	                         path, size, SHA-256 and, for SQLite files, kind
 //	                         and user_version
@@ -43,43 +45,55 @@ var syncBackupDir = private.SyncDir
 // SetNameLayout names a set folder by its UTC creation time.
 const SetNameLayout = "2006-01-02_15-04-05"
 
+// BackupSet is a backup that was taken.
+type BackupSet struct {
+	Path string
+	// PagesMissing is how many pages have no Markdown copy, because their
+	// content couldn't be rendered. The databases in the set have them.
+	PagesMissing int
+}
+
 // Backup writes a consistent backup set of dataDir into a new folder
-// outParent/<YYYY-MM-DD_HH-MM-SS> (UTC, from now) and returns its path.
-// Folders are 0700 and files 0600. On any failure the partial set is
-// removed.
-func Backup(ctx context.Context, dataDir, outParent, binaryVersion string, now time.Time) (_ string, err error) {
+// outParent/<YYYY-MM-DD_HH-MM-SS> (UTC, from now). Folders are 0700 and files
+// 0600. On any failure the partial set is removed.
+func Backup(ctx context.Context, dataDir, outParent, binaryVersion string, now time.Time) (_ BackupSet, err error) {
 	src, err := filepath.Abs(dataDir)
 	if err != nil {
-		return "", err
+		return BackupSet{}, err
 	}
 	if err := checkBackupSource(src); err != nil {
-		return "", err
+		return BackupSet{}, err
 	}
 	now = now.UTC()
 	set, parents, err := createSet(src, outParent, now)
 	if err != nil {
-		return "", err
+		return BackupSet{}, err
 	}
 	defer func() {
 		if err != nil {
+			err = hidePageNames(set, err)
 			_ = os.RemoveAll(set)
 		}
 	}()
 	if err := private.Restrict(set, 0o700); err != nil {
-		return "", err
+		return BackupSet{}, err
 	}
-	versions, err := takeSnapshots(ctx, src, set)
+	registry, versions, err := takeSnapshots(ctx, src, set)
 	if err != nil {
-		return "", err
+		return BackupSet{}, err
 	}
 	if err := copyTree(filepath.Join(src, "certs"), filepath.Join(set, "certs")); err != nil {
-		return "", fmt.Errorf("backup: certs: %w", err)
+		return BackupSet{}, fmt.Errorf("backup: certs: %w", err)
 	}
-	man := Manifest{ManifestVersion: 1, Version: binaryVersion, CreatedAt: now.Format(time.RFC3339)}
+	missing, err := writePages(ctx, set, registry, versions)
+	if err != nil {
+		return BackupSet{}, fmt.Errorf("backup: pages: %w", err)
+	}
+	man := Manifest{ManifestVersion: manifestVersion, Version: binaryVersion, CreatedAt: now.Format(time.RFC3339), PagesMissing: missing}
 	if err := finishSet(set, man, versions, parents); err != nil {
-		return "", err
+		return BackupSet{}, err
 	}
-	return set, nil
+	return BackupSet{Path: set, PagesMissing: missing}, nil
 }
 
 // checkBackupSource refuses a folder that holds no Nucleus data, or only
@@ -138,31 +152,31 @@ func createSet(src, outParent string, now time.Time) (string, []string, error) {
 }
 
 // takeSnapshots writes the snapshots of instance.db and of every org, with
-// the orgs' blobs, into set. It returns the schema version of each snapshot
-// by its path in the set.
-func takeSnapshots(ctx context.Context, src, set string) (map[string]int, error) {
+// the orgs' blobs, into set. It returns the orgs, and the schema version of
+// each snapshot by its path in the set.
+func takeSnapshots(ctx context.Context, src, set string) ([]snapshotOrg, map[string]int, error) {
 	// instance.db first; the orgs to take are the ones its snapshot lists,
 	// so an org created after it is in neither.
 	out := filepath.Join(set, "instance.db")
 	if err := snapshot(ctx, filepath.Join(src, "instance.db"), out); err != nil {
-		return nil, fmt.Errorf("backup: instance.db: %w", err)
+		return nil, nil, fmt.Errorf("backup: instance.db: %w", err)
 	}
 	registry, version, err := readSnapshot(ctx, out, true)
 	if err != nil {
-		return nil, fmt.Errorf("backup: instance.db: %w", err)
+		return nil, nil, fmt.Errorf("backup: instance.db: %w", err)
 	}
 	versions := map[string]int{"instance.db": version}
 	if len(registry) > 0 {
 		if err := private.Mkdir(filepath.Join(set, "orgs"), 0o700); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	for _, row := range registry {
 		if versions["orgs/"+row.id+".db"], err = backupOrg(ctx, src, set, row); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	return versions, nil
+	return registry, versions, nil
 }
 
 // backupOrg writes one org's snapshot and blobs into set, and returns the

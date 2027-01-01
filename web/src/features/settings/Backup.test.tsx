@@ -1,5 +1,5 @@
 import { createMemoryHistory } from '@tanstack/react-router'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { App } from '../../App'
 import { createQueryClient } from '../../data/queries'
@@ -46,6 +46,21 @@ it('hides instance settings before setup and rejects a direct instance link for 
   await screen.findByTestId('not-found')
   expect(screen.queryByRole('tab', { name: 'Backup' })).toBeNull()
   expect(requests).toEqual([])
+})
+
+it('says how many pages of a completed backup have no Markdown copy', async () => {
+  const run = { destination: 'local', status: 'completed', setName: 'set-a' }
+  let pagesMissing: number | undefined = 1
+  open(() => Response.json({ run: { ...run, pagesMissing } }))
+  await showBackup()
+  await screen.findByText(/set-a · 1 page has no Markdown copy; see pages\/README\.md/)
+  pagesMissing = 12
+  fireEvent.click(start())
+  await screen.findByText(/12 pages have no Markdown copy/)
+  pagesMissing = undefined
+  fireEvent.click(start())
+  await waitFor(() => expect(screen.queryByText(/Markdown copy/)).toBeNull())
+  expect(screen.getByText(/Local backup completed/)).toBeTruthy()
 })
 
 it('requires paired keys, clears them on save and omits both when retaining credentials', async () => {

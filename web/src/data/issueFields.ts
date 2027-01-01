@@ -53,8 +53,8 @@ export function registerIssueFields(deps: Deps) {
   })
   register<SetAssigneeP>('issues.SetAssignee', {
     field: 'assignee',
-    read: (r) => ({ assigneeId: r.assigneeId ?? '', assigneeName: r.assigneeName }),
-    write: (p) => ({ assigneeId: p.assigneeId, assigneeName: undefined }),
+    read: (r) => ({ assigneeId: r.assigneeId ?? '', assigneeName: r.assigneeName, assigneeDeactivated: r.assigneeDeactivated }),
+    write: (p) => ({ assigneeId: p.assigneeId, assigneeName: undefined, assigneeDeactivated: undefined }),
   })
   register<ChangeLabelsP>('issues.ChangeLabels', {
     field: 'labels',

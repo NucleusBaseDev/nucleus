@@ -25,6 +25,11 @@ it('ranks a title start above a word start above text inside a word, shorter fir
   expect(matchTitles(index, 'search').map((r) => r.title)).toEqual(['Search pages', 'Search handbook', 'Tune the search engine', 'The research log'])
 })
 
+it('sorts equally good titles as the tree does', () => {
+  const pages = [page('a', 'Sprint 10.2'), page('c', 'Sprint 2.10'), page('b', 'Sprint 2.10')]
+  expect(matchTitles({ ...index, pages }, 'sprint').map((r) => r.id)).toEqual(['b', 'c', 'a'])
+})
+
 it('matches every word as a word start, in any order', () => {
   expect(matchTitles(index, 'engine tune').map((r) => r.title)).toEqual(['Tune the search engine'])
   expect(matchTitles(index, 'notes rel')[0]).toMatchObject({ kind: 'page', title: 'Release notes', where: 'Docs / Guides' })

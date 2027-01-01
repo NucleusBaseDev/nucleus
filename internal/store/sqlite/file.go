@@ -9,8 +9,6 @@ import (
 	"strings"
 	"time"
 
-	_ "modernc.org/sqlite" // registers the "sqlite" driver
-
 	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 )
 

@@ -43,7 +43,7 @@ func openReadOnly(p string) (*sql.DB, error) {
 	return db, nil
 }
 
-type snapshotOrg struct{ id, status string }
+type snapshotOrg struct{ id, name, status string }
 
 // readSnapshot checks a snapshot and returns its user_version and, for
 // instance.db, the org ids in its org_registry (active and trashed).
@@ -84,12 +84,12 @@ func readSnapshot(ctx context.Context, p string, instance bool) (registry []snap
 // readRegistry returns the active and trashed orgs of an instance.db.
 func readRegistry(ctx context.Context, db *sql.DB) ([]snapshotOrg, error) {
 	return queryRows(ctx, db, func(row scanner) (o snapshotOrg, err error) {
-		if err := row.Scan(&o.id, &o.status); err != nil {
+		if err := row.Scan(&o.id, &o.name, &o.status); err != nil {
 			return o, err
 		}
 		if !orgIDPattern.MatchString(o.id) {
 			return o, fmt.Errorf("org_registry holds an invalid org id %q", o.id)
 		}
 		return o, nil
-	}, `SELECT org_id, status FROM org_registry WHERE status IN ('active', 'trashed') ORDER BY org_id`)
+	}, `SELECT org_id, name, status FROM org_registry WHERE status IN ('active', 'trashed') ORDER BY org_id`)
 }

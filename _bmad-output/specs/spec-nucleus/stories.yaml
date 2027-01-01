@@ -101,7 +101,7 @@
     the certificate cache and a manifest while the service runs, and `nucleus
     restore <backup>` restores it; plus a macOS and Windows helper that fetches a
     backup from the host (CAP-22 FR-83/FR-84, AD-21). On request only; per-page
-    Markdown rendering and backup-before-migrate stay later.
+    Markdown rendering came with BEN-104; backup-before-migrate stays later.
   invoke_dev_with: >-
     Post-v0 story. Never install packages on the production VM. The helper takes
     the SSH target and local destination as arguments; never store host details

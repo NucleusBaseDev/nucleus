@@ -138,6 +138,9 @@ type Issue struct {
 	// reads only: the assignee's username, even after they left the project.
 	AssigneeID   string `json:"assigneeId"`
 	AssigneeName string `json:"assigneeName,omitempty"`
+	// AssigneeDeactivated is filled by reads only: the assignee's account is
+	// deactivated.
+	AssigneeDeactivated bool `json:"assigneeDeactivated,omitempty"`
 	// LabelIDs are the project labels the issue carries, by label name.
 	LabelIDs []string `json:"labelIds"`
 	// DueDate is a calendar date, YYYY-MM-DD, "" when none.
@@ -226,6 +229,7 @@ type Port interface {
 type Store interface {
 	OrderStore
 	TodayStore
+	DeactivatedStore
 	// Projects lists the workspace's projects in creation order (created_at,
 	// then id), after the project `after` ("" for the start), at most limit.
 	Projects(ctx context.Context, orgID, workspaceID, after string, limit int) ([]Project, error)

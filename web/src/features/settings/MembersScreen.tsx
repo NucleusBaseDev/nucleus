@@ -40,7 +40,8 @@ type Level = { kind: ResourceKind; id: string; label: string; role: Role }
  * administer, see who holds a role on it (and what they inherit from the
  * levels above), grant Admin, Editor or Read-only up to your own role, and
  * revoke. Grants inherit downward and only add access; a revoke applies on
- * that person's next request. Root never appears here.
+ * that person's next request. Root never appears here. A
+ * deactivated person keeps their roles, marked; they get no new ones.
  */
 export function MembersScreen({ orgId }: { orgId?: string }) {
   const heading = useRef<HTMLHeadingElement>(null)
@@ -148,13 +149,18 @@ function MemberList({ orgId, level, levels }: { orgId: string; level: Level; lev
       ) : (
         <ul className={accountList.accountList} data-testid="member-list">
           {members.data.map((m) => (
-            <li key={`${m.userId}:${m.resourceKind}:${m.resourceId}`} className={accountList.accountRow} data-testid="member-row" data-inherited={m.inherited || undefined}>
+            <li key={`${m.userId}:${m.resourceKind}:${m.resourceId}`} className={accountList.accountRow} data-testid="member-row" data-inherited={m.inherited || undefined} data-deactivated={m.deactivated || undefined}>
               <div className={accountList.accountText}>
                 <p className={accountList.accountHead}>
                   <span className={accountList.accountName}>{m.username}</span>
                   <span className={hint.metaHint}>{roleName[m.role]}</span>
                 </p>
-                {m.inherited && <p className={accountList.accountMeta}>From {where(m)}</p>}
+                {(m.inherited || m.deactivated) && (
+                  <p className={accountList.accountMeta}>
+                    {m.inherited && <span>From {where(m)}</span>}
+                    {m.deactivated && <span>Deactivated</span>}
+                  </p>
+                )}
               </div>
               {!m.inherited && atLeast(level.role, m.role) && (
                 <Button kind="delete" size="small" busy={busy === m.userId} busyLabel="Revoking…" aria-disabled={busy !== null || undefined} onClick={() => void revoke(m)} aria-label={`Revoke ${m.username}’s role`} data-testid="revoke-member">

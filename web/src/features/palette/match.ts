@@ -1,4 +1,5 @@
 import type { TitlesJSON } from '../../data/client'
+import { compareNames } from '../../data/nameOrder'
 import { CATALOG, GROUPS, type CommandId } from '../../ui/commands/catalog'
 import type { BoundCommand } from '../../ui/commands/registry'
 
@@ -43,7 +44,7 @@ export function matchTitles(index: TitlesJSON | undefined, query: string, limit 
     const score = titleScore(p.name, q, qWords)
     if (score !== undefined) scored.push({ score, row: { kind: 'page', id: p.id, title: p.name, where: p.path } })
   }
-  scored.sort((a, b) => a.score - b.score || a.row.title.length - b.row.title.length || a.row.title.localeCompare(b.row.title))
+  scored.sort((a, b) => a.score - b.score || a.row.title.length - b.row.title.length || compareNames(a.row.title, b.row.title) || a.row.id.localeCompare(b.row.id))
   return scored.slice(0, limit).map((s) => s.row)
 }
 

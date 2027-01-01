@@ -29,7 +29,7 @@ func TestSnapshotReadsRefusePartialReads(t *testing.T) {
 	}
 	defer db.Close()
 	for _, q := range []string{
-		`CREATE VIEW org_registry AS SELECT '00000000-0000-7000-8000-00000000000' || n org_id, 'active' || boom status FROM ` + failsOnRow2,
+		`CREATE VIEW org_registry AS SELECT '00000000-0000-7000-8000-00000000000' || n org_id, 'Org' name, 'active' || boom status FROM ` + failsOnRow2,
 		// The second blob has no name, which does not scan.
 		`CREATE TABLE file (sha256 TEXT, file_id TEXT, name TEXT)`,
 		`INSERT INTO file VALUES ('a', 'f1', 'x'), ('b', 'f2', NULL)`,

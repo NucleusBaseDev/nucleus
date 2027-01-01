@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"cmp"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -10,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // checkSet reads the manifest of set and checks the whole set against it: no
@@ -27,14 +30,15 @@ func checkSet(ctx context.Context, set string) (Manifest, error) {
 	for _, f := range man.Files {
 		listed[f.Path] = f
 	}
-	if err := checkNoExtraFiles(set, listed); err != nil {
+	found, err := findFiles(set, listed)
+	if err != nil {
 		return man, fmt.Errorf("restore: the set does not match its manifest: %w", err)
 	}
 	for _, f := range man.Files {
 		if err := ctx.Err(); err != nil {
 			return man, err
 		}
-		if err := checkSetFile(set, f); err != nil {
+		if err := checkSetFile(set, cmp.Or(found[norm.NFC.String(f.Path)], f.Path), f); err != nil {
 			return man, err
 		}
 	}
@@ -44,10 +48,21 @@ func checkSet(ctx context.Context, set string) (Manifest, error) {
 	return man, nil
 }
 
-// checkNoExtraFiles refuses a set that holds a file its manifest doesn't
-// list.
-func checkNoExtraFiles(set string, listed map[string]ManifestFile) error {
-	return filepath.WalkDir(set, func(p string, d fs.DirEntry, err error) error {
+// fileManagerFiles are what Finder and Windows Explorer leave in a folder
+// that someone opens, as they do to read the pages of a set. macOS also
+// writes a "._" file beside each file it copies to some drives.
+var fileManagerFiles = map[string]bool{".DS_Store": true, "desktop.ini": true, "Thumbs.db": true}
+
+// findFiles refuses a set that holds a file its manifest doesn't list. Two
+// kinds are let through, since a restore copies only what the manifest lists:
+// the files of a file manager, and anything in pages/, where an app that
+// opens the pages may keep its own.
+//
+// It returns the paths of the files in pages/ by their NFC form. Page names
+// needn't be ASCII, and a copy to another disk can change their Unicode form.
+func findFiles(set string, listed map[string]ManifestFile) (map[string]string, error) {
+	pages := map[string]string{}
+	err := filepath.WalkDir(set, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
@@ -59,16 +74,21 @@ func checkNoExtraFiles(set string, listed map[string]ManifestFile) error {
 		if rel == ManifestName {
 			return nil
 		}
-		if _, ok := listed[rel]; !ok {
+		if strings.HasPrefix(rel, pagesPrefix) {
+			pages[norm.NFC.String(rel)] = rel
+			return nil
+		}
+		if _, ok := listed[rel]; !ok && !fileManagerFiles[d.Name()] && !strings.HasPrefix(d.Name(), "._") {
 			return fmt.Errorf("%s is not in the manifest", rel)
 		}
 		return nil
 	})
+	return pages, err
 }
 
-// checkSetFile checks one file of the set against its manifest entry.
-func checkSetFile(set string, f ManifestFile) error {
-	p := filepath.Join(set, filepath.FromSlash(f.Path))
+// checkSetFile checks one file of the set, at rel, against its manifest entry.
+func checkSetFile(set, rel string, f ManifestFile) error {
+	p := filepath.Join(set, filepath.FromSlash(rel))
 	st, err := os.Lstat(p)
 	if err != nil || !st.Mode().IsRegular() {
 		return fmt.Errorf("restore: %s is listed in the manifest but missing from the set", f.Path)

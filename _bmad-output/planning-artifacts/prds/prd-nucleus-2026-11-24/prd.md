@@ -192,12 +192,13 @@ Root, and any admin of an organization, workspace or project, can create a user 
 - A user with no roles who signs in sees an empty state saying they have no access yet, never a blank screen.
 
 #### FR-9: Manage accounts
-A user can change their own password. Root and admins can reset the passwords of users who hold a role within their scope, and can deactivate them [ASSUMPTION]. A deactivated user cannot sign in, and their access tokens stop working.
+A user can change their own password. Root and admins can reset the passwords of users who hold a role within their scope, and can deactivate and activate them. A deactivated user cannot sign in, and their access tokens stop working.
 
 **Consequences (testable):**
 - Changing one's own password needs the current one; a wrong one counts toward the sign-in rate limit. The user's other sessions end and their other browsers are forgotten for the sign-in limit; the current one and their access tokens keep working.
 - Root resets anyone's password. An admin resets a user only when every role that user holds lies where the admin is Admin (or the user has no role and the admin created the account), and never root or a holder of the create-organization permission; any other attempt is refused without revealing the user (owner decision 2026-12-10). A reset ends all the user's sessions; their access tokens keep working.
-- Neither is offered to agents. Both write an audit entry; no password appears in logs, audit details or history.
+- Whoever may reset a user's password may deactivate them, after one confirmation, and activate them again; nobody deactivates themselves, so never the last root user. Deactivating ends all their sessions and live connections at once, revokes their access tokens for good and forgets their browsers. Their name, roles and assigned issues stay; they are marked deactivated where they appear and not offered as an assignee or member. Activating lets them sign in again; they make new access tokens (owner decision 2027-01-01).
+- None of these is offered to agents. Each writes an audit entry; no password appears in logs, audit details or history.
 
 #### FR-10: Grant roles
 An admin of a resource can grant another user the Admin, Editor or Read-only role on that resource, or on any workspace, project or KB inside it, and can revoke it.
@@ -374,7 +375,7 @@ A user can add a Mermaid block that renders as a diagram and edits as source.
 A user can browse the KB as a tree rooted at Home, with folders nested to any depth.
 
 **Consequences (testable):**
-- Within a folder, subfolders are listed first, then pages, each sorted alphabetically without regard to case.
+- Within a folder, subfolders are listed first, then pages, each sorted alphabetically without regard to case. Numbers in names compare by value, of any length: 1, 2, 10, and "1" before "01" (BEN-103). Accents count only between names that are otherwise equal. The order is the same in every list of folders, pages and templates, for people and agents, on every load.
 - Folders and pages are told apart by glyph and type weight as well as by position.
 - The tree sits in the floating rail. Several folders can be open at once, and the folder holding the open page is marked by an accent open-folder glyph.
 
@@ -451,7 +452,7 @@ An issue has a type, a status, at most one assignee, a priority (Urgent, High, M
 - Only members of the project can be assignees.
 - Labels are chosen from the project's label set; users cannot type new labels on an issue.
 - On an open or selected issue, single-key shortcuts set the assignee, labels and priority.
-- Built (BEN-40..42, FEN-60..63): assignee, labels and due date are field commands (last write wins), versioned and in activity like priority. Project members are the users holding a role on the organization, the project's workspace or the project; root and deactivated accounts never are. A due date is a calendar date (YYYY-MM-DD) shown in UTC so it never shifts with the time zone; it is overdue before the viewer's today unless the issue is done. Labels are added and removed in one write. Keys: A, L and D on the open issue; A, L and P on a focused list row. Available in the API and MCP (`issue_set_assignee`, `issue_change_labels`, `issue_set_due_date`; `issue_list` lists the members and labels). The parent comes with sub-issues (FR-42).
+- Built (BEN-40..42, FEN-60..63): assignee, labels and due date are field commands (last write wins), versioned and in activity like priority. Project members are the users holding a role on the organization, the project's workspace or the project; root never is, and a deactivated account can't be newly assigned but keeps its issues, marked, and the assignee filter finds them. A due date is a calendar date (YYYY-MM-DD) shown in UTC so it never shifts with the time zone; it is overdue before the viewer's today unless the issue is done. Labels are added and removed in one write. Keys: A, L and D on the open issue; A, L and P on a focused list row. Available in the API and MCP (`issue_set_assignee`, `issue_change_labels`, `issue_set_due_date`; `issue_list` lists the members and labels). The parent comes with sub-issues (FR-42).
 - Built (BEN-108): an issue has at most one claim: who is working on it, where (such as a branch) and since when. A second claim is refused, naming the holder. A person can take over or clear any claim; an agent can take over only one whose holder hasn't written to the issue for 12 hours. A done status ends the claim. Available in the API and MCP (`issue_claim`, `issue_release`; `issue_list` filters by `claimed`).
 
 #### FR-42: Sub-issues
@@ -752,6 +753,7 @@ Nucleus writes a consistent backup of the entire instance (data and uploaded fil
 **Consequences (testable):**
 - A backup taken while users and agents are writing restores to a consistent state.
 - The command or root's Backup settings show completion or failure.
+- A backup holds each page that isn't in the trash as a Markdown file, in the folders of Nucleus, that opens without Nucleus. Its images and files link to the files stored in the backup. Restoring uses the database copy.
 - Root can save an S3-compatible endpoint and credentials in Instance settings, then select S3 for a backup. Local remains the default.
 
 #### FR-84: Full restore

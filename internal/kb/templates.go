@@ -3,7 +3,7 @@ package kb
 import (
 	"context"
 	"encoding/json"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
@@ -174,7 +174,7 @@ type Template struct {
 }
 
 // Templates lists the workspace's template pages the actor can read, by
-// folder path then name, ignoring case. For agents it leaves out templates
+// folder path then name (CompareNames). For agents it leaves out templates
 // tagged Non-AI or under a Non-AI folder (AD-14). False when the KB is not
 // readable.
 func (r *Reader) Templates(ctx context.Context, a access.Actor, orgID, workspaceID string) ([]Template, bool, error) {
@@ -225,11 +225,7 @@ func (r *Reader) Templates(ctx context.Context, a access.Actor, orgID, workspace
 		}
 		out = append(out, Template{PageID: pg.ID, Name: pg.Name, FolderID: pg.FolderID, FolderPath: strings.Join(pl.path, "/")})
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if a, b := FoldName(out[i].FolderPath), FoldName(out[j].FolderPath); a != b {
-			return a < b
-		}
-		return FoldName(out[i].Name) < FoldName(out[j].Name)
-	})
+	// The tree lists pages by name, so a stable sort by folder keeps that.
+	slices.SortStableFunc(out, func(a, b Template) int { return comparePaths(a.FolderPath, b.FolderPath) })
 	return out, true, nil
 }

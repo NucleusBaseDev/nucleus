@@ -32,6 +32,8 @@ export function useCardMoves({ project, groups, field, manual, cardsOf, onMoved 
       reorder(issue, target, index)
       return
     }
+    // No one can be assigned to someone who left.
+    if (target.left) return
     let moved = false
     offerUndo(() => {
       moved = moveIssue(issues, orgId, issue, project, field, from, target)

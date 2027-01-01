@@ -403,6 +403,21 @@ func (s IssuesStore) Usernames(ctx context.Context, ids []string) (map[string]st
 	return out, err
 }
 
+func (s IssuesStore) Deactivated(ctx context.Context, ids []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	err := s.m.Read(ctx, pipeline.InstanceFile(), func(q Querier) error {
+		return eachRow(ctx, q, func(row scanner) error {
+			var id string
+			if err := row.Scan(&id); err != nil {
+				return err
+			}
+			out[id] = true
+			return nil
+		}, `SELECT user_id FROM users WHERE deactivated_at IS NOT NULL AND user_id IN (SELECT value FROM json_each(?))`, jsonList(ids))
+	})
+	return out, err
+}
+
 func (s IssuesStore) IssueByID(ctx context.Context, orgID, issueID string) (i issues.Issue, ok bool, err error) {
 	err = s.read(ctx, orgID, func(q Querier) error {
 		i, ok, err = issuesSQL{q: q, orgID: orgID}.Issue(ctx, issueID)

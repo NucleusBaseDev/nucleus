@@ -244,7 +244,7 @@ func (s LinksStore) Pages(ctx context.Context, orgID string, ids []string) ([]li
 			out = append(out, ps)
 			return nil
 		}, `SELECT p.page_id, p.name, p.workspace_id, p.folder_id, w.name `+livePageFrom+filter+`
-			  ORDER BY p.name_fold, p.page_id`, append([]any{orgID}, args...)...)
+			  ORDER BY p.`+byNameFold+`, p.page_id`, append([]any{orgID}, args...)...)
 		if err != nil || len(out) == 0 {
 			return err
 		}

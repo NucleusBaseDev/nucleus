@@ -9,12 +9,6 @@ import { Avatar } from './IssueAtoms'
 // An issue's assignee, labels and due date read against its project (FR-41),
 // for the attribute sidebar and the list rows.
 
-/** The assignee's username: from the project's members, else as the server last named them (a member who left). */
-export function assigneeName(issue: IssueRow, project: ProjectRow): string {
-  if (!issue.assigneeId) return ''
-  return project.members?.find((m) => m.userId === issue.assigneeId)?.username ?? issue.assigneeName ?? 'Someone'
-}
-
 /** The issue's labels, in the project's order; labels deleted meanwhile are left out. */
 export function issueLabels(issue: IssueRow, project: ProjectRow): LabelJSON[] {
   const on = new Set(issue.labelIds ?? [])

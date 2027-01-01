@@ -243,9 +243,17 @@ func TestResetAndDeactivationForgetBrowsers(t *testing.T) {
 
 	s.clock = s.clock.Add(limitLock + time.Second)
 	s.mustSignIn(ana, "after the lock", 200)
-	s.exec(`UPDATE users SET deactivated_at = '2026-12-01T00:00:00.000000000Z' WHERE user_id = ?`, id)
+	setActive := func(active bool) {
+		t.Helper()
+		if rec := root.cmd(org.CmdSetUserActive, map[string]any{"userId": id, "active": active}); rec.Code != 200 {
+			t.Fatal(rec.Body)
+		}
+	}
+	setActive(false)
 	s.guess(5)
 	s.mustSignIn(ana, "while deactivated", 429)
+	setActive(true)
+	s.mustSignIn(ana, "the browser after activating", 429)
 }
 
 // The memory of a browser is in the database: a restarted server has it, and

@@ -103,7 +103,7 @@ function FilterGroup({ filterKey, project, chosen, onToggle }: { filterKey: Filt
   return (
     <div role="group" aria-labelledby={id} data-testid={`filter-${filterKey}-menu`}>
       <h3 className={`${menu.menuLabel} ${styles.groupName}`} id={id}>{FILTER_NAME[filterKey]}</h3>
-      {filterOptions(filterKey, project).map((o) => {
+      {filterOptions(filterKey, project, chosen).map((o) => {
         const on = chosen.includes(o.value)
         return (
           <button key={o.value} type="button" role="checkbox" aria-checked={on} className={`${menu.menuItem} ${menu.menuButton}`} onClick={() => onToggle(o.value)}>

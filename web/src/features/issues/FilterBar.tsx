@@ -92,7 +92,7 @@ function FilterMenu({ view, project, onView, onToggle }: {
                   <DropdownMenu.Portal>
                     <DropdownMenu.SubContent className={`${menu.popup} ${styles.filterMenu}`} sideOffset={4} collisionPadding={8} data-testid={`filter-${key}-menu`}>
                       <DropdownMenu.Label className={menu.menuLabel}>{FILTER_NAME[key]}</DropdownMenu.Label>
-                      {filterOptions(key, project).map((o) => (
+                      {filterOptions(key, project, view[key]).map((o) => (
                         <DropdownMenu.CheckboxItem
                           key={o.value}
                           className={`${menu.menuItem} ${menu.choiceItem}`}

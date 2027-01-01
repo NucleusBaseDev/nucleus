@@ -8,7 +8,8 @@ import { PickerMenu } from '../../../ui/PickerMenu'
 import { PriorityIcon } from '../../../ui/PriorityIcon'
 import { StatusIcon } from '../../../ui/StatusIcon'
 import { StatusMenu } from '../../../ui/StatusMenu'
-import { assigneeName, assigneeOptions, issueLabels, labelOptions, overdue, priorityOptions } from '../attributes'
+import { assigneeDeactivated, assigneeName } from '../../../data/issuePeople'
+import { assigneeOptions, issueLabels, labelOptions, overdue, priorityOptions } from '../attributes'
 import { DuePicker } from '../DuePicker'
 import { Avatar, LabelChip } from '../IssueAtoms'
 import { DueText } from '../../../ui/DueText'
@@ -62,7 +63,7 @@ function AssigneeField(props: AttributeFieldProps) {
   const assignee = assigneeName(issue, project)
   const body = (
     <Body chips={chips} label="Assignee" faint={!assignee}>
-      <Avatar name={assignee} userId={issue.assigneeId ?? ''} />
+      <Avatar name={assignee} userId={issue.assigneeId ?? ''} deactivated={assigneeDeactivated(issue, project)} />
       {assignee || 'Unassigned'}
     </Body>
   )

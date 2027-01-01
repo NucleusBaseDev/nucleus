@@ -252,3 +252,42 @@ func TestAttributeValuesFollowTheDefinition(t *testing.T) {
 		}
 	}
 }
+
+// Someone whose account is deactivated keeps the issues that name them, and
+// can't be named again: not by a write, and not by restoring a version.
+func TestDeactivatedPersonInVersionsAndAttributes(t *testing.T) {
+	e := withHistory(newEnv(t))
+	p := e.project("Build", "BLD")
+	i, other := e.issue(p.ID, "Paint"), e.issue(p.ID, "Varnish")
+	e.mustDefine("", "Owner", issues.AttrTypeUser)
+	dana := e.user("dana", "project", p.ID)
+	e.mustSetAttr(i.ID, "Owner", "dana")
+	e.must(issues.CmdSetAssignee, map[string]any{"issueId": i.ID, "assigneeId": dana})
+	var saved struct {
+		Version struct{ ID string } `json:"version"`
+	}
+	if err := json.Unmarshal(e.must(history.CmdSaveVersion, map[string]any{"itemKind": "issue", "itemId": i.ID}), &saved); err != nil {
+		t.Fatal(err)
+	}
+	e.instanceExec(`UPDATE users SET deactivated_at = '2026-12-01T00:00:00.000000000Z' WHERE user_id = ?`, dana)
+
+	_, err := e.setAttr(other.ID, "Owner", "dana")
+	_ = reason(t, err, pipeline.CodeValidation, "attribute_value")
+	e.must(issues.CmdSetTitle, map[string]any{"issueId": i.ID, "title": "Paint the door"})
+	if v := e.byKey(i.Key).Issue; v.Title != "Paint the door" || v.Custom["Owner"] != dana || v.AssigneeID != dana {
+		t.Fatalf("after another change = %+v", v)
+	}
+
+	e.mustSetAttr(i.ID, "Owner", "")
+	e.must(issues.CmdSetAssignee, map[string]any{"issueId": i.ID, "assignee": ""})
+	var restored struct {
+		Skipped []history.Skipped `json:"skipped"`
+	}
+	if err := json.Unmarshal(e.must(history.CmdRestoreVersion, map[string]any{"itemKind": "issue", "itemId": i.ID, "versionId": saved.Version.ID,
+		"baseRevision": e.byKey(i.Key).Issue.Revision}), &restored); err != nil {
+		t.Fatal(err)
+	}
+	if v := e.byKey(i.Key).Issue; len(restored.Skipped) != 2 || v.Title != "Paint" || v.AssigneeID != "" || v.Custom["Owner"] != nil {
+		t.Fatalf("restored = %+v, skipped %+v", v, restored.Skipped)
+	}
+}

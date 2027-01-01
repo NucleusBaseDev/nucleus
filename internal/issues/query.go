@@ -379,6 +379,10 @@ func (q ListQuery) resolveFields(f *IssueFilter, parts IssueList) error {
 		}
 		m, ok := namedMember(parts.Members, ref, true)
 		if !ok {
+			// Their issues stay theirs, so the filter still finds them.
+			m, ok = namedMember(parts.DeactivatedMembers, ref, true)
+		}
+		if !ok {
 			return unknownMember(parts.Members, ref)
 		}
 		f.AssigneeIDs = append(f.AssigneeIDs, m.UserID)

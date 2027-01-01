@@ -20,9 +20,15 @@
   gap: var(--spacing-3);
 }
 
+/* On a phone they take a line of their own, so a name isn't squeezed beside them. */
 @media (width < 600px) {
   .userRow {
     flex-wrap: wrap;
+  }
+
+  .userActions:not(:empty),
+  .creator {
+    flex-basis: 100%;
   }
 }
 

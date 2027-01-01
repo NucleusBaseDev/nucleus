@@ -46,6 +46,9 @@ func Restore(ctx context.Context, setDir, dataDir string) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		if strings.HasPrefix(f.Path, pagesPrefix) {
+			continue // for reading only: the databases hold the pages
+		}
 		if err := restoreFile(set, dst, f); err != nil {
 			return err
 		}

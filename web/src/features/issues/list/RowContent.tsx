@@ -4,7 +4,8 @@ import type { ProjectRow } from '../../../data/issues'
 import { useIssues } from '../../../data/issuesHooks'
 import { useKbContext } from '../../../data/kbContext'
 import { PriorityIcon } from '../../../ui/PriorityIcon'
-import { assigneeName, isDone, issueLabels } from '../attributes'
+import { assigneeDeactivated, assigneeName } from '../../../data/issuePeople'
+import { isDone, issueLabels } from '../attributes'
 import { Avatar, LabelChip } from '../IssueAtoms'
 import { DueText } from '../../../ui/DueText'
 import { HiddenCount, ParentHint } from '../RowNesting'
@@ -53,7 +54,7 @@ export function RowContent({ row, project, late }: { row: NestedRow; project: Pr
       <span className={styles.assignee}>
         {assignee && (
           <>
-            <Avatar name={assignee} userId={issue.assigneeId ?? ''} />
+            <Avatar name={assignee} userId={issue.assigneeId ?? ''} deactivated={assigneeDeactivated(issue, project)} />
             <span className={srOnly.srOnly}>Assigned to {assignee}</span>
           </>
         )}

@@ -9,7 +9,7 @@ import (
 	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
-// Passwords and the create-organization permission (FR-9, FR-11). Passwords
+// Passwords, deactivation and the create-organization permission (FR-9, FR-11). Passwords
 // never enter a payload: the adapter takes them out, and CheckPassword and
 // PrepareNewPassword do the argon2id work before Dispatch.
 
@@ -18,6 +18,7 @@ func init() {
 	pipeline.Register(CmdChangePassword, access.RoleNone, changePassword)
 	// Root and admins (KindAccounts); the scope is checked in the handler.
 	pipeline.Register(CmdResetPassword, access.RoleAdmin, resetPassword)
+	pipeline.Register(CmdSetUserActive, access.RoleAdmin, setUserActive)
 	pipeline.Register(CmdSetOrgCreator, access.RoleRoot, setOrgCreator)
 }
 
@@ -56,6 +57,7 @@ func wrongPassword() error {
 // BrowserHash ("" when this browser isn't remembered) are set by the adapter.
 type ChangePassword struct {
 	instanceCmd
+	freshActor
 	SessionHash string `json:"sessionHash"`
 	BrowserHash string `json:"browserHash"`
 
@@ -127,6 +129,7 @@ func changePassword(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Chan
 // (owner decision 2026-12-10). Anyone else is `not_found`.
 type ResetPassword struct {
 	instanceCmd
+	freshActor
 	UserID string `json:"userId"`
 
 	ended int64
@@ -142,29 +145,10 @@ func (c *ResetPassword) AuditDetails() map[string]any {
 }
 
 func resetPassword(ctx context.Context, tx pipeline.Tx, a access.Actor, c *ResetPassword) (any, error) {
-	if !shared.IsUUIDv7(c.UserID) && c.UserID != RootUserID {
-		return nil, shared.Invalid("user_id", "userId must be a lowercase UUIDv7")
-	}
-	if c.UserID == a.UserID {
-		return nil, shared.Invalid("self", "change your own password with the current one")
-	}
 	p := instancePort(tx)
-	u, found, err := p.UserByID(ctx, c.UserID)
+	u, err := managedUser(ctx, p, a, c.UserID, "change your own password with the current one")
 	if err != nil {
 		return nil, err
-	}
-	notFound := shared.NotFound("user")
-	if !found {
-		return nil, notFound
-	}
-	if !a.Root {
-		ok, err := resetInScope(ctx, p, a, u)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return nil, notFound
-		}
 	}
 	hash, err := preparedHash(ctx)
 	if err != nil {
@@ -184,8 +168,38 @@ func resetPassword(ctx context.Context, tx pipeline.Tx, a access.Actor, c *Reset
 	return PasswordResult{UserID: u.ID, SessionsEnded: n}, nil
 }
 
-// resetInScope reports whether a non-root admin may reset u's password.
-func resetInScope(ctx context.Context, p InstancePort, a access.Actor, u User) (bool, error) {
+// managedUser is the other user whose account a may manage: reset the
+// password, deactivate and activate. Root manages anyone but itself; for an
+// admin, see ResetPassword. Anyone else is `not_found`, and oneself is refused
+// with self as the message.
+func managedUser(ctx context.Context, p InstancePort, a access.Actor, userID, self string) (User, error) {
+	if !shared.IsUUIDv7(userID) && userID != RootUserID {
+		return User{}, shared.Invalid("user_id", "userId must be a lowercase UUIDv7")
+	}
+	if userID == a.UserID {
+		return User{}, shared.Invalid("self", "%s", self)
+	}
+	u, found, err := p.UserByID(ctx, userID)
+	if err != nil {
+		return User{}, err
+	}
+	if !found {
+		return User{}, shared.NotFound("user")
+	}
+	if !a.Root {
+		ok, err := manageInScope(ctx, p, a, u)
+		if err != nil {
+			return User{}, err
+		}
+		if !ok {
+			return User{}, shared.NotFound("user")
+		}
+	}
+	return u, nil
+}
+
+// manageInScope reports whether a non-root admin may manage u's account.
+func manageInScope(ctx context.Context, p InstancePort, a access.Actor, u User) (bool, error) {
 	if u.Root || u.CreatesOrgs {
 		return false, nil
 	}
@@ -210,6 +224,99 @@ func grantsInScope(a access.Actor, grants []Grant, createdBy string) bool {
 	return true
 }
 
+// ---- org.SetUserActive ------------------------------------------------------
+
+// SetUserActive deactivates another user's account, or activates it again
+// (FR-9). Who may is the same as for ResetPassword. Nobody deactivates
+// themselves, and only root manages a root account, so one root user always
+// stays: the actor is read again in the transaction, and a deactivated one no
+// longer acts.
+//
+// Deactivating ends all their sessions, revokes their access tokens for good
+// and forgets all their browsers. Their roles, and everything that names them,
+// stay. Activating lets them sign in again, with new sessions and new tokens.
+// Setting what is already set changes nothing.
+type SetUserActive struct {
+	instanceCmd
+	freshActor
+	UserID string `json:"userId"`
+	Active *bool  `json:"active"`
+
+	done UserActiveResult
+}
+
+func (c *SetUserActive) Target() access.Target { return access.Target{Kind: access.KindAccounts} }
+func (c *SetUserActive) Action() string        { return CmdSetUserActive }
+func (c *SetUserActive) UserOnly()             {}
+func (c *SetUserActive) Audit() string {
+	switch {
+	case !c.done.Changed:
+		return ""
+	case c.done.Active:
+		return AuditUserActivated
+	}
+	return AuditUserDeactivated
+}
+func (c *SetUserActive) AuditDetails() map[string]any {
+	d := map[string]any{"userId": c.UserID}
+	if !c.done.Active {
+		d["sessionsEnded"], d["tokensRevoked"] = c.done.SessionsEnded, c.done.TokensRevoked
+	}
+	return d
+}
+
+// UserActiveResult is a user's account as set, and what deactivating it ended.
+type UserActiveResult struct {
+	UserID        string `json:"userId"`
+	Active        bool   `json:"active"`
+	Changed       bool   `json:"changed"`
+	SessionsEnded int64  `json:"sessionsEnded"`
+	TokensRevoked int64  `json:"tokensRevoked"`
+}
+
+func setUserActive(ctx context.Context, tx pipeline.Tx, a access.Actor, c *SetUserActive) (any, error) {
+	if c.Active == nil {
+		return nil, pipeline.Errorf(pipeline.CodeValidation, "active must be a boolean")
+	}
+	p := instancePort(tx)
+	u, err := managedUser(ctx, p, a, c.UserID, "you can't deactivate or activate your own account")
+	if err != nil {
+		return nil, err
+	}
+	res := UserActiveResult{UserID: u.ID, Active: *c.Active}
+	if u.Deactivated != *c.Active {
+		return res, nil
+	}
+	if *c.Active {
+		err = p.SetUserDeactivated(ctx, u.ID, nil)
+	} else {
+		err = deactivate(ctx, p, u.ID, &res)
+	}
+	if err != nil {
+		return nil, err
+	}
+	res.Changed = true
+	c.done = res
+	return res, nil
+}
+
+// deactivate closes the account and everything that could still use it, and
+// counts in res what it ended.
+func deactivate(ctx context.Context, p InstancePort, userID string, res *UserActiveResult) error {
+	at := now()
+	if err := p.SetUserDeactivated(ctx, userID, &at); err != nil {
+		return err
+	}
+	var err error
+	if res.SessionsEnded, err = p.DeleteUserSessions(ctx, userID, ""); err != nil {
+		return err
+	}
+	if res.TokensRevoked, err = p.RevokeUserTokens(ctx, userID, at); err != nil {
+		return err
+	}
+	return p.DeleteUserBrowsers(ctx, userID, "")
+}
+
 // ---- org.SetOrgCreator ------------------------------------------------------
 
 // SetOrgCreator grants or revokes a user's create-organization permission
@@ -217,6 +324,7 @@ func grantsInScope(a access.Actor, grants []Grant, createdBy string) bool {
 // user's next request. Setting what is already set changes nothing.
 type SetOrgCreator struct {
 	instanceCmd
+	freshActor
 	UserID  string `json:"userId"`
 	Allowed *bool  `json:"allowed"`
 

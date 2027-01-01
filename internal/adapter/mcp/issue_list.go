@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"slices"
 	"strconv"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -149,6 +150,9 @@ func newIssueListing(l issues.IssueList) issueListing {
 		out.Members = append(out.Members, m.Username)
 		names[m.UserID] = m.Username
 	}
+	for _, m := range l.DeactivatedMembers {
+		names[m.UserID] = m.Username
+	}
 	for _, s := range l.Statuses {
 		out.Statuses = append(out.Statuses, statusEntry{ID: s.ID, Name: s.Name, Category: s.Category, WaitsForPerson: s.WaitsForPerson})
 		names[s.ID] = s.Name
@@ -172,9 +176,10 @@ func newIssueListing(l issues.IssueList) issueListing {
 func (out *issueListing) addIssues(l issues.IssueList, next issueCursor) {
 	page := budget{limit: listBudget}
 	more := l.NextCursor != ""
+	people := slices.Concat(l.Members, l.DeactivatedMembers)
 	for k, i := range l.Issues {
 		e := newIssueEntry(i, l.Statuses, l.Types, l.Labels)
-		nameCustom(&e, i, l.Attributes, l.Members)
+		nameCustom(&e, i, l.Attributes, people)
 		if !page.take(e) {
 			more = true
 			break

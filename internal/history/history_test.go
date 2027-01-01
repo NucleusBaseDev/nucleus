@@ -765,7 +765,7 @@ func TestPruneMeasuresRestoredVersionAgeFromRestoreTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	if err := sqlite.Restore(ctx, set, dir); err != nil {
+	if err := sqlite.Restore(ctx, set.Path, dir); err != nil {
 		t.Fatal(err)
 	}
 	restored, err := sqlite.Open(ctx, dir, sqlite.Options{})

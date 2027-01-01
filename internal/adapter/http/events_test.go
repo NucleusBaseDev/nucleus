@@ -201,6 +201,25 @@ func TestLiveEventsEndWithTheSession(t *testing.T) {
 	}
 }
 
+// Deactivating a user ends their open streams at once, and no new one opens.
+func TestLiveEventsEndWithTheAccount(t *testing.T) {
+	e := newLiveEnv(t)
+	body, stream := e.open(e.viewer, "")
+	defer body.Close()
+	readFrame(t, stream)
+	start := time.Now()
+	resultOf(t, e.root.cmd(org.CmdSetUserActive, map[string]any{"userId": e.grant["userId"], "active": false}))
+	if b, err := stream.ReadByte(); err != io.EOF {
+		t.Fatalf("the stream went on: %q %v", b, err)
+	}
+	if took := time.Since(start); took > 3*time.Second {
+		t.Fatalf("the stream ended after %s", took)
+	}
+	if code := e.viewer.do("GET", "/api/v1/o/"+e.orgID+"/events", nil, nil).Code; code != 401 {
+		t.Fatalf("a new stream = %d", code)
+	}
+}
+
 func TestRolledBackEventIsNotRead(t *testing.T) {
 	e := newLiveEnv(t)
 	live, orgID, visibleID := e.live, e.orgID, e.createPage("")

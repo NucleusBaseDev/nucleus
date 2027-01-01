@@ -3,7 +3,7 @@
 // (EXPERIENCE: edit affordances absent rather than disabled for read-only).
 
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
-import type { CreatedUser, PasswordChanged } from './api.gen'
+import type { CreatedUser, PasswordChanged, UserActive } from './api.gen'
 import { ApiError, command, getAccess, getMembers, getUsers, newId, type AccessJSON, type ResourceKind, type Role } from './client'
 import { useOrg, useSession } from './queries'
 
@@ -123,6 +123,20 @@ export async function createUser(qc: QueryClient, username: string, password: st
 export async function resetPassword(userId: string, password: string) {
   const { result } = await command<PasswordChanged>('org.ResetPassword', { userId, password })
   return result
+}
+
+/**
+ * org.SetUserActive: deactivates another user (their sessions and access tokens end for good) or
+ * activates them again (FR-9). Projects offer and name them differently afterwards, so those are read again.
+ */
+export async function setUserActive(qc: QueryClient, userId: string, active: boolean) {
+  try {
+    const { result } = await command<UserActive>('org.SetUserActive', { userId, active })
+    return result
+  } finally {
+    for (const area of ['members', 'issues']) void qc.invalidateQueries({ queryKey: [area] })
+    await qc.invalidateQueries({ queryKey: usersQuery.queryKey })
+  }
 }
 
 /** org.ChangePassword: your own password; your other sessions end, this one stays (FR-9). */

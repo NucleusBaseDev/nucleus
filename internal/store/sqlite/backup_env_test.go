@@ -223,7 +223,7 @@ func mustBackup(t *testing.T, dataDir, out string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return set
+	return set.Path
 }
 
 func checkModes(t *testing.T, root string) {

@@ -143,7 +143,7 @@ type ChildRef struct {
 }
 
 // Listing is one page of a folder's children: folders first, then pages, each
-// by name ignoring case. More says children follow.
+// in the order of CompareNames. More says children follow.
 type Listing struct {
 	Folder  FolderInfo
 	Folders []FolderInfo
@@ -290,8 +290,8 @@ func pageText(ctx context.Context, p Page, tag Tag) (PageText, error) {
 	}, nil
 }
 
-// FolderText is some of a folder's own pages as Markdown, by name ignoring
-// case. More says pages follow.
+// FolderText is some of a folder's own pages as Markdown, in the order of
+// CompareNames. More says pages follow.
 type FolderText struct {
 	Folder FolderInfo
 	Pages  []PageText

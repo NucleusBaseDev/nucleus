@@ -71,6 +71,15 @@ func (p orgInstanceSQL) RevokeToken(ctx context.Context, id string, at time.Time
 	return err
 }
 
+func (p orgInstanceSQL) RevokeUserTokens(ctx context.Context, userID string, at time.Time) (int64, error) {
+	res, err := p.q.ExecContext(ctx,
+		`UPDATE access_token SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`, fmtTime(at), userID)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 // Token reads the token with this hash joined with its user, revoked and
 // deactivated ones included: org.Reader decides.
 func (s OrgStore) Token(ctx context.Context, hash string) (org.TokenInfo, bool, error) {

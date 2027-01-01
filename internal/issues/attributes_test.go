@@ -54,6 +54,45 @@ func (e *env) label(projectID, name string) string {
 	return lid
 }
 
+// A deactivated assignee keeps their issues: named and marked, found by the
+// filter, never offered, and in no other change's way.
+func TestDeactivatedAssignee(t *testing.T) {
+	e := newEnv(t)
+	p := e.project("Build", "BLD")
+	ana, dana := e.user("ana", "project", p.ID), e.user("dana", "project", p.ID)
+	i, free := e.issue(p.ID, "Paint"), e.issue(p.ID, "Varnish")
+	e.must(issues.CmdSetAssignee, map[string]any{"issueId": i.ID, "assigneeId": dana})
+	e.instanceExec(`UPDATE users SET deactivated_at = '2026-12-01T00:00:00.000000000Z' WHERE user_id = ?`, dana)
+
+	l, ok, err := e.r.Issues(context.Background(), root, e.org, p.ID, issues.ListQuery{Assignees: []string{"Dana"}}, "", 0)
+	if err != nil || !ok || len(l.Issues) != 1 || l.Issues[0].AssigneeName != "dana" || !l.Issues[0].AssigneeDeactivated {
+		t.Fatalf("filtered = %+v %v", l.Issues, err)
+	}
+	if len(l.Members) != 1 || l.Members[0].UserID != ana || len(l.DeactivatedMembers) != 1 || l.DeactivatedMembers[0].UserID != dana {
+		t.Fatalf("members = %+v, deactivated %+v", l.Members, l.DeactivatedMembers)
+	}
+	_, err = e.dispatch(issues.CmdSetAssignee, map[string]any{"issueId": free.ID, "assignee": "dana"})
+	pe := reason(t, err, pipeline.CodeValidation, "assignee")
+	if v, _ := pe.Details["valid"].([]string); len(v) != 1 || v[0] != "ana" {
+		t.Fatalf("offered = %+v", pe.Details)
+	}
+	// The same assignee again, and another field.
+	e.must(issues.CmdSetAssignee, map[string]any{"issueId": i.ID, "assigneeId": dana})
+	e.must(issues.CmdSetPriority, map[string]any{"issueId": i.ID, "priority": "high"})
+	if v := e.byKey(i.Key); v.Issue.AssigneeID != dana || !v.Issue.AssigneeDeactivated || v.Issue.Priority != "high" {
+		t.Fatalf("view = %+v", v.Issue)
+	}
+	// Without a role either, the mark stays.
+	e.instanceExec(`DELETE FROM grants WHERE user_id = ?`, dana)
+	if v := e.byKey(i.Key); v.Issue.AssigneeName != "dana" || !v.Issue.AssigneeDeactivated || len(v.DeactivatedMembers) != 0 {
+		t.Fatalf("without a role = %+v", v.Issue)
+	}
+	e.must(issues.CmdSetAssignee, map[string]any{"issueId": i.ID, "assigneeId": ana})
+	if v := e.byKey(i.Key); v.Issue.AssigneeDeactivated {
+		t.Fatal("the new assignee is marked")
+	}
+}
+
 func TestSetAssignee(t *testing.T) {
 	e := newEnv(t)
 	p := e.project("Build", "BLD")

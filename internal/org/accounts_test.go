@@ -160,11 +160,11 @@ func TestResetPasswordScope(t *testing.T) {
 	}
 	offered := map[string]bool{}
 	for _, s := range list {
-		offered[s.ID] = s.CanReset
+		offered[s.ID] = s.CanManage
 	}
 	for id, want := range map[string]bool{inScope: true, own: true, wider: false, creator: false, admin: false} {
 		if offered[id] != want {
-			t.Errorf("canReset for %s = %v, want %v", id, offered[id], want)
+			t.Errorf("canManage for %s = %v, want %v", id, offered[id], want)
 		}
 	}
 

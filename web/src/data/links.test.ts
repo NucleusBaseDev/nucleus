@@ -48,6 +48,8 @@ describe('link helpers', () => {
     expect(filterPages(pages, 'squ').map((p) => p.name)).toEqual(['Squats', 'Front squats', 'Mobility'])
     expect(filterPages(pages, '').map((p) => p.name)).toEqual(['Bench', 'Front squats', 'Mobility', 'Squats'])
     expect(filterPages(pages, 'zzz')).toEqual([])
+    const steps = [page('1', 'Step 10'), page('2', 'Step 9')]
+    expect(filterPages(steps, 'step').map((p) => p.name)).toEqual(['Step 9', 'Step 10'])
   })
 
   it('lists open issues first and done issues last, matching key or title', () => {

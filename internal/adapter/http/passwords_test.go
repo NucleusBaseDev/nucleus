@@ -111,6 +111,57 @@ func TestResetPasswordOverHTTP(t *testing.T) {
 	}
 }
 
+// TestDeactivateOverHTTP: the user's session and sign-in stop, only the right
+// password learns why, and activating lets them in with a new session.
+func TestDeactivateOverHTTP(t *testing.T) {
+	s, ana, id := anaServer(t)
+	root := s.client()
+	if rec := root.signIn(rootPassword); rec.Code != 200 {
+		t.Fatal(rec.Body)
+	}
+	setActive := func(c *client, active bool) int {
+		t.Helper()
+		return c.cmd(org.CmdSetUserActive, map[string]any{"userId": id, "active": active}).Code
+	}
+	if code := setActive(ana, false); code != 403 {
+		t.Fatalf("a user without a role = %d", code)
+	}
+	if code := setActive(root, false); code != 200 {
+		t.Fatalf("deactivate = %d", code)
+	}
+	old := ana.cookies[sessionCookie]
+	if ana.session().User != nil {
+		t.Fatal("the session survived")
+	}
+	if rec := ana.cmd(org.CmdChangePassword, map[string]string{"currentPassword": anaPassword, "password": "ana's newer password"}); rec.Code != 401 {
+		t.Fatalf("a write with the old session = %d", rec.Code)
+	}
+	signIn := func(username, password string) (int, string, any) {
+		t.Helper()
+		c := s.visitor("192.0.2.70", "")
+		rec := c.cmdWith(org.CmdSignIn, map[string]string{"username": username, "password": password}, nil)
+		e := errOf(t, rec)
+		return rec.Code, e.Message, e.Details["reason"]
+	}
+	code, message, why := signIn("ana", "a wrong password")
+	strangerCode, strangerMessage, strangerWhy := signIn("nobody", "a wrong password")
+	if code != 401 || why != nil || code != strangerCode || message != strangerMessage || why != strangerWhy {
+		t.Fatalf("a wrong password tells the account from an unknown one: %d %q %v", code, message, why)
+	}
+	if code, _, why := signIn("ana", anaPassword); code != 401 || why != "deactivated" {
+		t.Fatalf("the right password = %d %v", code, why)
+	}
+
+	if code := setActive(root, true); code != 200 {
+		t.Fatalf("activate = %d", code)
+	}
+	ana.cookies[sessionCookie] = old
+	if ana.session().User != nil {
+		t.Fatal("activating brought the old session back")
+	}
+	s.mustSignIn(s.visitor("192.0.2.71", ""), "after activating", 200)
+}
+
 // TestRootEntryIsAuditedOverHTTP: root reading an organization, or writing
 // in it, is recorded once a day per session; listing organizations is not
 // entering one.

@@ -76,6 +76,8 @@ func (EventStore) AppendInstance(ctx context.Context, ptx pipeline.Tx, c *pipeli
 		event.AudienceUserID = command.UserID
 	case *org.ResetPassword:
 		event.AudienceUserID = command.UserID
+	case *org.SetUserActive:
+		event.AudienceUserID = command.UserID
 	case *org.SetOrgCreator:
 		event.AudienceUserID = command.UserID
 	case *org.SignOut, *org.ChangePassword, *org.RevokeAccessToken:

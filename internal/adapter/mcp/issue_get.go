@@ -81,7 +81,7 @@ func (a *adapter) getIssue(ctx context.Context, c call, in keyArgs) (any, error)
 		Links:       []typedLink{},
 		LinkedPages: linkedPages{Truncated: l.Truncated},
 	}
-	nameCustom(&out.issueEntry, v.Issue.Issue, v.Attributes, v.Members)
+	nameCustom(&out.issueEntry, v.Issue.Issue, v.Attributes, slices.Concat(v.Members, v.DeactivatedMembers))
 	out.LinksTruncated = l.TypedTruncated
 	if p := v.Parent; p != nil {
 		out.Parent = &issueRef{Key: p.Key, Title: p.Title, Status: statusName(p.StatusID)}

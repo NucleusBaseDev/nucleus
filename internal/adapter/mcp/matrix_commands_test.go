@@ -77,6 +77,18 @@ func ownCommandCases() map[string]cmdCase {
 	}
 }
 
+// managesVictim: the victim's one role is on the project, so only those who
+// administer it manage the account, and others learn nothing.
+func managesVictim(a *actor) outcome {
+	switch {
+	case a.roleOn(onProject) == access.RoleAdmin:
+		return allowed
+	case a.role == access.RoleAdmin:
+		return notFound
+	}
+	return forbidden
+}
+
 // orgCommandCases are on accounts, the instance, organizations and grants.
 func orgCommandCases() map[string]cmdCase {
 	return map[string]cmdCase{
@@ -86,17 +98,11 @@ func orgCommandCases() map[string]cmdCase {
 		}},
 		org.CmdResetPassword: {on: onAccounts, p: func(f *fixture, _ *actor) map[string]any {
 			return map[string]any{"userId": f.victim, "password": matrixPassword}
-		}, expect: func(a *actor) outcome {
-			// The victim's one role is on the project: only those who
-			// administer it may reset, and others learn nothing.
-			switch {
-			case a.roleOn(onProject) == access.RoleAdmin:
-				return allowed
-			case a.role == access.RoleAdmin:
-				return notFound
-			}
-			return forbidden
-		}},
+		}, expect: managesVictim},
+		org.CmdSetUserActive: {on: onAccounts, p: func(f *fixture, _ *actor) map[string]any {
+			// Already active: nothing changes for the cases that follow.
+			return map[string]any{"userId": f.victim, "active": true}
+		}, expect: managesVictim},
 		org.CmdSetOrgCreator: {on: onAccounts, p: func(f *fixture, _ *actor) map[string]any {
 			return map[string]any{"userId": f.victim, "allowed": false}
 		}, expect: func(a *actor) outcome {

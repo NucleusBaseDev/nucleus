@@ -76,7 +76,7 @@ export function useIssueList(orgId: string, projectId: string | undefined, view:
   const project = useProjectRow(orgId, projectId)
   // Filter values the project no longer has are dropped before asking the server. Kept by value, so an
   // unchanged view (or catalog) keeps one object across renders.
-  const catalog = project ? JSON.stringify([project.statuses?.map((x) => x.id), project.types?.map((x) => x.id), project.labels?.map((x) => x.id), project.members?.map((x) => x.userId)]) : ''
+  const catalog = project ? JSON.stringify([project.statuses?.map((x) => x.id), project.types?.map((x) => x.id), project.labels?.map((x) => x.id), project.members?.map((x) => x.userId), project.deactivatedMembers?.map((x) => x.userId)]) : ''
   const viewJSON = JSON.stringify(view)
   const hasProject = !!project
   // eslint-disable-next-line react-hooks/exhaustive-deps

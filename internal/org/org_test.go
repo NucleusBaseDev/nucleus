@@ -45,8 +45,8 @@ func openEnv(t *testing.T, dir string) *env {
 	t.Cleanup(func() { _ = m.Close() })
 	logs := &bytes.Buffer{}
 	log := slog.New(slog.NewJSONHandler(logs, nil))
-	d := pipeline.New(m, pipeline.Hooks{Auditor: sqlite.AuditHook{}}, log)
 	st := sqlite.NewOrgStore(m)
+	d := pipeline.New(m, pipeline.Hooks{Actors: org.NewReader(st), Auditor: sqlite.AuditHook{}}, log)
 	t.Cleanup(org.DiscardSetupToken)
 	return &env{t: t, m: m, d: d, store: st, r: org.NewReader(st), logs: logs}
 }

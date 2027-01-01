@@ -348,14 +348,14 @@ func (s KBStore) Tree(ctx context.Context, orgID, workspaceID string) ([]kb.Fold
 		folders, err = queryRows(ctx, q, scanFolder,
 			`SELECT `+folderCols+` FROM folder
 			  WHERE org_id = ? AND workspace_id = ? AND trash_unit_id IS NULL
-			  ORDER BY name_fold, folder_id`, orgID, workspaceID)
+			  ORDER BY `+byNameFold+`, folder_id`, orgID, workspaceID)
 		if err != nil {
 			return err
 		}
 		pages, err = queryRows(ctx, q, func(row scanner) (kb.PageMeta, error) { return scanPageMeta(row) },
 			`SELECT `+pageCols+` FROM page
 			  WHERE org_id = ? AND workspace_id = ? AND trash_unit_id IS NULL
-			  ORDER BY name_fold, page_id`, orgID, workspaceID)
+			  ORDER BY `+byNameFold+`, page_id`, orgID, workspaceID)
 		return err
 	})
 	return folders, pages, err
@@ -407,8 +407,8 @@ func (s KBStore) ChildFolders(ctx context.Context, orgID, folderID, after string
 		out, err = queryRows(ctx, q, scanFolder,
 			`SELECT `+folderCols+` FROM folder
 			  WHERE org_id = ? AND parent_id = ? AND trash_unit_id IS NULL
-			    AND (? = '' OR (name_fold, folder_id) > (SELECT name_fold, folder_id FROM folder WHERE org_id = ? AND folder_id = ?))
-			  ORDER BY name_fold, folder_id LIMIT ?`, orgID, folderID, after, orgID, after, limit)
+			    AND (? = '' OR (`+byNameFold+`, folder_id) > (SELECT name_fold, folder_id FROM folder WHERE org_id = ? AND folder_id = ?))
+			  ORDER BY `+byNameFold+`, folder_id LIMIT ?`, orgID, folderID, after, orgID, after, limit)
 		return err
 	})
 	return out, err
@@ -433,8 +433,8 @@ func (s KBStore) ChildPages(ctx context.Context, orgID, folderID, after string, 
 		out, err = queryRows(ctx, q, scan,
 			`SELECT `+pageCols+`, `+content+` FROM page
 			  WHERE org_id = ? AND folder_id = ? AND trash_unit_id IS NULL
-			    AND (? = '' OR (name_fold, page_id) > (SELECT name_fold, page_id FROM page WHERE org_id = ? AND page_id = ?))
-			  ORDER BY name_fold, page_id LIMIT ?`, orgID, folderID, after, orgID, after, limit)
+			    AND (? = '' OR (`+byNameFold+`, page_id) > (SELECT name_fold, page_id FROM page WHERE org_id = ? AND page_id = ?))
+			  ORDER BY `+byNameFold+`, page_id LIMIT ?`, orgID, folderID, after, orgID, after, limit)
 		return err
 	})
 	return out, err

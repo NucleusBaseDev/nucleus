@@ -2,7 +2,7 @@ package kb
 
 import (
 	"context"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
@@ -52,12 +52,8 @@ func (r *Reader) Skills(ctx context.Context, a access.Actor, orgID, workspaceID 
 		out = append(out, Skill{Name: pg.Name, Path: strings.Join(pl.path, "/"), PageID: pg.ID,
 			Revision: pg.Revision, ContentRevision: pg.ContentRevision})
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if a, b := FoldName(out[i].Path), FoldName(out[j].Path); a != b {
-			return a < b
-		}
-		return FoldName(out[i].Name) < FoldName(out[j].Name)
-	})
+	// The tree lists pages by name, so a stable sort by folder keeps that.
+	slices.SortStableFunc(out, func(a, b Skill) int { return comparePaths(a.Path, b.Path) })
 	return out, true, nil
 }
 

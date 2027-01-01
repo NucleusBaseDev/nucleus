@@ -155,7 +155,7 @@ type Store interface {
 	Folder(ctx context.Context, orgID, folderID string) (Folder, bool, bool, error)
 	// EffectiveTag is TagLookup.EffectiveTag on a read snapshot.
 	EffectiveTag(ctx context.Context, orgID, kind, id string) (Tag, error)
-	// ChildFolders lists the folder's folders by name ignoring case, after
+	// ChildFolders lists the folder's folders in the order of CompareNames, after
 	// the folder `after` ("" for the start), at most limit.
 	ChildFolders(ctx context.Context, orgID, folderID, after string, limit int) ([]Folder, error)
 	// ChildPages lists the folder's pages in the same way, with their content
