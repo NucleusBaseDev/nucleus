@@ -262,7 +262,7 @@ test.describe('content column and panel toggles', () => {
     await openPage(page, org, pid)
     const rail = page.getByRole('button', { name: 'Hide navigation' })
     const main = page.locator('main')
-    /** Both toggles: the same size, as far from their edge as each other (a scrollbar's room on both sides), 12px down. */
+    /** Both toggles: the same size, as far from their edge as each other (a scrollbar's room on both sides), 10px down. */
     const insets = async () => {
       const [l, r, m] = [await box(page.getByTestId('navigation-panel-toggle')), await box(page.getByTestId('top-bar-side').getByTestId('side-panel-toggle')), await box(main)]
       const gutter = await main.evaluate((el) => ((el as HTMLElement).offsetWidth - el.clientWidth) / 2)
@@ -270,8 +270,8 @@ test.describe('content column and panel toggles', () => {
       expect(Math.round(l.x - m.x)).toBe(Math.round(12 + gutter))
       // A scrollbar that takes room takes it on both sides, so the two stay equal.
       expect(await main.evaluate((el) => getComputedStyle(el).scrollbarGutter)).toBe('stable both-edges')
-      expect([l.y, r.y].map((y) => Math.round(y - m.y))).toEqual([12, 12])
-      expect([l.width, l.height, r.width, r.height].map(Math.round)).toEqual([32, 32, 32, 32])
+      expect([l.y, r.y].map((y) => Math.round(y - m.y))).toEqual([10, 10])
+      expect([l.width, l.height, r.width, r.height].map(Math.round)).toEqual([36, 36, 36, 36])
     }
     /** Every button of the row on one line, in order, packed against the pane toggle. */
     const oneRow = async (...ids: Locator[]) => {

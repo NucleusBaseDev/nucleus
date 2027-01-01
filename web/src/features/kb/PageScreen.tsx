@@ -111,7 +111,7 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
       ) : (
         <>
           {canEdit && <EditButton edit={edit} />}
-          <VersionControls v={controls} disabled={!!stale} />
+          <VersionControls v={controls} unavailable={stale ? 'Reload the newer version first.' : undefined} />
         </>
       )}
     </ItemActions>

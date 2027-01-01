@@ -32,7 +32,7 @@
 .button {
   background: none;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--round-full);
   cursor: pointer;
   display: inline-grid;
   flex: none;
@@ -55,7 +55,7 @@
 }
 
 .glyph {
-  border-radius: 50%;
+  border-radius: var(--round-full);
   display: inline-grid;
   place-items: center;
 }

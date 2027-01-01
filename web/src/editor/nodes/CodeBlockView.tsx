@@ -8,6 +8,7 @@ import { CopyIcon } from '../icons'
 import { isMermaid, mermaidDocument, mermaidReport, mermaidScriptURL, mermaidTheme, type MermaidReport } from '../mermaid'
 import { LANGUAGES } from '../schema/codeBlock'
 import { PreviewFrame } from './PreviewFrame'
+import { Button } from '../../ui/Button'
 import { keepMovedFocus } from '../../ui/focus'
 import { classes } from '../../ui/classes'
 import block from '../block.module.css'
@@ -49,9 +50,9 @@ function MermaidDiagram({ source, themeKey, onEditSource }: { source: string; th
         <p className={styles.diagramErrorTitle}>This diagram has an error.</p>
         <pre className={styles.diagramErrorText} data-testid="mermaid-error-message">{report.error}</pre>
         {onEditSource && (
-          <button type="button" className={classes(code.headButton, styles.editSource)} onClick={onEditSource}>
+          <Button size="small" className={styles.editSource} onClick={onEditSource}>
             Edit source
-          </button>
+          </Button>
         )}
       </div>
     )
@@ -170,14 +171,15 @@ export function CodeBlockView({ node, editor, getPos, updateAttributes, selected
         {mermaid && (
           <div className={styles.diagramViews} role="group" aria-label="Mermaid view">
             {(['source', 'diagram'] as const).map((v) => (
-              <button key={v} type="button" className={styles.diagramView} aria-pressed={view === v} onClick={() => setView(v)}>
+              <Button key={v} kind="quiet" size="small" aria-pressed={view === v} onClick={() => setView(v)}>
                 {v === 'source' ? 'Source' : 'Diagram'}
-              </button>
+              </Button>
             ))}
           </div>
         )}
-        <button
-          type="button"
+        <Button
+          kind="quiet"
+          size="small"
           className={classes(code.headButton, styles.copyButton)}
           data-testid="code-copy"
           onClick={() => {
@@ -186,7 +188,7 @@ export function CodeBlockView({ node, editor, getPos, updateAttributes, selected
         >
           <CopyIcon />
           Copy
-        </button>
+        </Button>
         <span className={spoken.spoken} role="status">
           {copied ? 'Copied' : ''}
         </span>

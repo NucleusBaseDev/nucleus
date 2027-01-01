@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
+import { Button } from './Button'
 import { announce } from './announce'
 import { Lockup } from './Logo'
-import button from './button.module.css'
 import styles from './LoadError.module.css'
 
 /**
@@ -17,9 +17,9 @@ export function LoadError({ onRetry }: { onRetry: () => void }) {
     <div className={styles.loadError} data-testid="load-error">
       <Lockup size={36} />
       <p>{message}</p>
-      <button type="button" className={button.primaryButton} onClick={onRetry}>
+      <Button kind="main" onClick={onRetry}>
         Retry
-      </button>
+      </Button>
     </div>
   )
 }

@@ -34,7 +34,7 @@ export function BoardTabs({ ref, groups, field, active, over, countOf, onKey, on
         >
           <GroupMark group={g} field={field} />
           <span>{g.name}</span>
-          <code>{countOf(g)}</code>
+          <span className={styles.count}>{countOf(g)}</span>
         </button>
       ))}
     </div>

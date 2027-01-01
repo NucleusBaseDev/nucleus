@@ -7,13 +7,13 @@ import { useIssueLinks, useLinks, useTitleIndex } from '../../data/linksHooks'
 import { useQueryClient } from '@tanstack/react-query'
 import { LinkPicker } from '../../editor/LinkPicker'
 import type { LinkPage } from '../../editor/links'
+import { Button, IconButton } from '../../ui/Button'
 import { announce } from '../../ui/announce'
 import { CloseIcon, PageIcon } from '../../ui/icons'
 import { LinkGlyph } from './LinkGlyph'
 import { useEditorLinksFor } from './editorLinks'
 import section from '../../ui/itemSection.module.css'
 import rowNote from '../../ui/rowNote.module.css'
-import button from '../../ui/button.module.css'
 import styles from './LinkedPages.module.css'
 
 type Chip = LinkedPageJSON & { dir: 'out' | 'in' }
@@ -86,19 +86,20 @@ export function LinkedPages({ orgId, issueId, canEdit }: { orgId: string; issueI
     <section className={section.itemSection} aria-labelledby="linked-pages-label" data-testid="linked-pages">
       <div className={section.sectionHead}>
         <h2 className={section.sectionLabel} id="linked-pages-label">
-          Linked pages <code>{chips.length}</code>
+          Linked pages <span className={section.sectionCount}>{chips.length}</span>
         </h2>
-        {canEdit && <button
+        {canEdit && <Button
           ref={opener}
-          type="button"
-          className={`${button.linkButton} ${section.sectionAdd}`}
+          kind="quiet"
+          size="small"
+          className={section.sectionAdd}
           aria-haspopup="listbox"
           aria-expanded={picking}
           onClick={() => setPicking((p) => !p)}
           data-testid="link-page"
         >
           <LinkGlyph size={13} /> Link page
-        </button>}
+        </Button>}
       </div>
       {picking && canEdit && (
         <div className={section.pickerPlace}>
@@ -139,8 +140,8 @@ export function LinkedPages({ orgId, issueId, canEdit }: { orgId: string; issueI
                   {c.path && <small>{c.path}</small>}
                 </Link>
                 {c.dir === 'out' && c.explicit && canEdit && pageEditable(c.id, c.workspaceId) === true && (
-                  <button
-                    type="button"
+                  <IconButton
+                    size="small"
                     className={section.removeButton}
                     aria-label={`Remove link to ${c.name}`}
                     onClick={() => {
@@ -151,7 +152,7 @@ export function LinkedPages({ orgId, issueId, canEdit }: { orgId: string; issueI
                     }}
                   >
                     <CloseIcon size={12} />
-                  </button>
+                  </IconButton>
                 )}
               </li>
             )

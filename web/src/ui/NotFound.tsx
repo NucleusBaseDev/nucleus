@@ -2,11 +2,11 @@ import { Link } from '@tanstack/react-router'
 import { useContext, useEffect, useRef } from 'react'
 import { KbContext } from '../data/kbContext'
 import { useRestorableIn, type TrashPlace } from '../data/trash'
+import { buttonLook } from './buttonLook'
 import { BrandedLoader } from './BrandedLoader'
 import { requestHeadingFocus, useHeadingFocus } from './focus'
 import { SearchIcon, TrashIcon } from './icons'
 import { useScreenTitle } from './screenTitle'
-import button from './button.module.css'
 import emptyState from './emptyState.module.css'
 
 /**
@@ -50,15 +50,15 @@ function Message({ orgId, item, trashedIn }: { orgId?: string; item: string; tra
         {orgId ? (
           <>
             {trashedIn && <OpenTrash orgId={orgId} place={trashedIn} />}
-            <Link to="/o/$orgId" params={{ orgId }} className={trashedIn ? button.ghostButton : button.primaryButton}>
+            <Link to="/o/$orgId" params={{ orgId }} className={buttonLook(trashedIn ? 'normal' : 'main')}>
               Go to Today
             </Link>
-            <Link to="/o/$orgId/search" params={{ orgId }} search={{}} className={button.ghostButton}>
+            <Link to="/o/$orgId/search" params={{ orgId }} search={{}} className={buttonLook()}>
               Search
             </Link>
           </>
         ) : (
-          <Link to="/" className={button.primaryButton}>
+          <Link to="/" className={buttonLook('main')}>
             Go to the start
           </Link>
         )}
@@ -70,13 +70,13 @@ function Message({ orgId, item, trashedIn }: { orgId?: string; item: string; tra
 function OpenTrash({ orgId, place }: { orgId: string; place: TrashPlace }) {
   if (place.trashOf === 'workspace')
     return (
-      <Link to="/o/$orgId/w/$wsId/trash" params={{ orgId, wsId: place.id }} className={button.primaryButton}>
+      <Link to="/o/$orgId/w/$wsId/trash" params={{ orgId, wsId: place.id }} className={buttonLook('main')}>
         Open trash
       </Link>
     )
   const search = place.trashOf === 'org settings' ? { org: orgId, level: 'org' as const } : { org: orgId, level: 'workspace' as const, id: place.id }
   return (
-    <Link to="/settings/level" search={search} className={button.primaryButton}>
+    <Link to="/settings/level" search={search} className={buttonLook('main')}>
       Open trash
     </Link>
   )

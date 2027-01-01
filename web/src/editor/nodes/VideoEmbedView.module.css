@@ -1,12 +1,12 @@
 .videoCard {
-  border-radius: var(--rounded-menu);
+  border-radius: var(--round-card);
 }
 
 .videoFrame {
   align-items: center;
   aspect-ratio: 16 / 9;
   background: var(--code-surface);
-  border-radius: var(--rounded-menu);
+  border-radius: var(--round-card);
   box-shadow: 0 0 0 1px var(--hairline);
   display: flex;
   justify-content: center;
@@ -23,7 +23,7 @@
   align-items: center;
   background: var(--menu);
   border: 0;
-  border-radius: var(--rounded-full);
+  border-radius: var(--round-full);
   box-shadow: var(--shadow-menu);
   color: var(--accent);
   cursor: pointer;
@@ -35,7 +35,7 @@
 
 .videoNone {
   color: var(--muted);
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
 }
 
 .videoMeta {
@@ -47,12 +47,11 @@
 
 .videoTitle {
   color: var(--ink-2);
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
   overflow-wrap: anywhere;
 }
 
 .videoHost {
   color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
+  font-size: var(--text-meta);
 }

@@ -2,10 +2,10 @@ import { useIsMutating } from '@tanstack/react-query'
 import { useRef } from 'react'
 import { singleKeyShortcutsKey, useSingleKeyShortcuts, useUpdateSingleKeyShortcuts } from '../../data/preferences'
 import { useSession } from '../../data/queries'
+import { Button } from '../../ui/Button'
 import { useHeadingFocus } from '../../ui/focus'
 import { useScreenTitle } from '../../ui/screenTitle'
 import settingsScreen from './settingsScreen.module.css'
-import button from '../../ui/button.module.css'
 
 export function AccessibilityScreen() {
   const heading = useRef<HTMLHeadingElement>(null)
@@ -20,7 +20,7 @@ export function AccessibilityScreen() {
     <p className={settingsScreen.screenLead}>Choose whether single keys run shortcuts.</p>
     <div>
       {query.isPending && <p>Loading preference…</p>}
-      {query.isError && <p role="alert">Your preference couldn’t be loaded. <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => void query.refetch()}>Retry</button></p>}
+      {query.isError && <p role="alert">Your preference couldn’t be loaded. <Button size="small" onClick={() => void query.refetch()}>Retry</Button></p>}
       {query.data && !query.isError && <label>
         <input type="checkbox" checked={query.data.enabled} disabled={busy || !userId} onChange={(e) => update.mutate(e.target.checked)} />{' '}
         Single-key shortcuts

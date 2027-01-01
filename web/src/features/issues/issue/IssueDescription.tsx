@@ -56,7 +56,7 @@ export function IssueDescription({ orgId, issueId, v, flushRef, confirmed, edit,
             ) : (
               <>
                 {canEdit && <EditButton edit={edit} />}
-                {confirmed && <VersionControls v={v} disabled={!!stale} />}
+                {confirmed && <VersionControls v={v} unavailable={stale ? 'Reload the newer version first.' : undefined} />}
               </>
             )}
           </>,

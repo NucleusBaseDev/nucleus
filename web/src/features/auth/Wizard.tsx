@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type R
 import { ApiError, newId } from '../../data/client'
 import { useUpdateAppearance } from '../../data/preferences'
 import { createOrg, setOrgMode, setupRoot, useSession } from '../../data/queries'
+import { Button } from '../../ui/Button'
 import { announce } from '../../ui/announce'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { requestHeadingFocus } from '../../ui/focus'
@@ -14,7 +15,6 @@ import { AccountSwitch, AppearanceBinding, ThemeOptions } from '../../ui/ThemeSw
 import { copy } from './copy'
 import { ErrorSlot, Field } from './Field'
 import { useScreenTitle } from '../../ui/screenTitle'
-import button from '../../ui/button.module.css'
 import srOnly from '../../ui/srOnly.module.css'
 import styles from './Wizard.module.css'
 import cornerTheme from './cornerTheme.module.css'
@@ -242,10 +242,10 @@ function RootStep({ headingRef, onDone }: { headingRef: HeadingRef; onDone: () =
       {err?.field === 'confirm' && <ErrorSlot id="setup-confirm-error">{err.msg}</ErrorSlot>}
       <footer className={styles.stepFoot}>
         <span className={styles.enterHint}>Enter to continue</span>
-        <button type="submit" className={`${button.primaryButton} ${styles.nextButton}`} aria-disabled={busy || undefined}>
+        <Button type="submit" kind="main" className={styles.nextButton} busy={busy} busyLabel="Creating…">
           Create root account
           <ArrowRightIcon />
-        </button>
+        </Button>
       </footer>
     </form>
   )
@@ -335,26 +335,29 @@ function OrgStep({
       <ErrorSlot id="org-name-error">{err}</ErrorSlot>
       <footer className={styles.stepFoot}>
         {onBack && (
-          <button type="button" className={button.ghostButton} onClick={onBack}>
+          <Button onClick={onBack}>
             <ArrowLeftIcon />
             Back
-          </button>
+          </Button>
         )}
         <span className={styles.enterHint}>Enter to continue</span>
         {firstRun && (
-          <button type="button" className={button.textButton} onClick={onSkip}>
+          <Button kind="quiet" onClick={onSkip}>
             Skip for now
-          </button>
+          </Button>
         )}
-        <button
+        <Button
           type="submit"
-          className={`${button.primaryButton} ${styles.nextButton}`}
-          aria-disabled={!valid || busy || undefined}
+          kind="main"
+          className={styles.nextButton}
+          busy={busy}
+          busyLabel="Saving…"
+          aria-disabled={!valid || undefined}
           aria-describedby={!valid ? 'org-name-required' : undefined}
         >
           Continue
           <ArrowRightIcon />
-        </button>
+        </Button>
         <span id="org-name-required" className={srOnly.srOnly}>
           {copy.orgEmpty}
         </span>
@@ -426,15 +429,15 @@ function ModeStep({
       </div>
       <ErrorSlot id="mode-error">{err}</ErrorSlot>
       <footer className={styles.stepFoot}>
-        <button type="button" className={button.ghostButton} onClick={onBack}>
+        <Button onClick={onBack}>
           <ArrowLeftIcon />
           Back
-        </button>
+        </Button>
         <span className={styles.enterHint}>Enter to continue</span>
-        <button type="submit" className={`${button.primaryButton} ${styles.nextButton}`} aria-disabled={busy || undefined}>
+        <Button type="submit" kind="main" className={styles.nextButton} busy={busy} busyLabel="Opening…">
           Open Nucleus
           <ArrowRightIcon />
-        </button>
+        </Button>
       </footer>
     </form>
   )

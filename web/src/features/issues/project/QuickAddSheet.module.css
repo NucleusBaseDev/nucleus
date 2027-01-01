@@ -1,7 +1,7 @@
 /* At the top of the screen, clear of the phone's keyboard. */
 .sheet {
   background: var(--menu);
-  border-radius: var(--rounded-panel);
+  border-radius: var(--round-panel);
   box-shadow: var(--shadow-menu);
   box-sizing: border-box;
   left: var(--spacing-3);

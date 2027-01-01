@@ -6,7 +6,7 @@
   align-items: center;
   background: none;
   border: 0;
-  border-radius: var(--rounded-kbd);
+  border-radius: var(--round-mark);
   color: var(--state-mark);
   cursor: pointer;
   display: inline-flex;

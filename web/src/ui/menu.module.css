@@ -6,7 +6,7 @@
  */
 .popup {
   background: var(--menu);
-  border-radius: var(--rounded-menu);
+  border-radius: var(--round-card);
   box-shadow: var(--shadow-menu);
   box-sizing: border-box;
   /* Never taller than the room the viewport leaves (Radix measures it); long menus scroll. */
@@ -19,11 +19,11 @@
 
 .menuItem {
   align-items: center;
-  border-radius: 9px;
+  border-radius: var(--round-control);
   color: var(--ink-2);
   cursor: pointer;
   display: flex;
-  font-size: var(--type-size-13-5);
+  font-size: var(--text-ui);
   gap: var(--spacing-2);
   min-height: 36px;
   outline: none;
@@ -41,21 +41,19 @@
 }
 
 .menuLabel {
-  color: var(--label-ink);
-  font-size: var(--type-label-caps-size);
-  font-weight: var(--type-label-caps-weight);
-  letter-spacing: var(--type-label-caps-tracking);
+  color: var(--muted);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
   padding: var(--space-6) var(--space-10) var(--spacing-1);
-  text-transform: uppercase;
 }
 
 /* The count pill on an entry. */
 .menuCount {
   background: var(--chip);
-  border-radius: var(--rounded-full);
+  border-radius: var(--round-full);
   color: var(--chip-ink);
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
   line-height: 18px;
   margin-left: auto;
   min-width: 18px;
@@ -79,8 +77,8 @@
 }
 
 [data-menu='sheet'] .menuItem {
-  font-size: var(--type-row-title-size);
-  font-weight: 550;
+  font-size: var(--text-row);
+  font-weight: var(--weight-ui);
   min-height: var(--spacing-touch-min);
 }
 
@@ -100,7 +98,7 @@
   color: var(--muted);
   flex: none;
   font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
+  font-size: var(--text-meta);
 }
 
 .choiceCheck {

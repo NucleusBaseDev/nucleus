@@ -20,9 +20,9 @@
   caret-color: var(--accent);
   color: var(--ink-2);
   font-family: var(--font-ui);
-  font-size: var(--type-prose-size);
-  font-weight: var(--type-prose-weight);
-  line-height: var(--type-prose-line);
+  font-size: var(--text-prose);
+  font-weight: var(--weight-text);
+  line-height: var(--line-prose);
   min-height: 12em;
   outline: none;
   overflow-wrap: anywhere;
@@ -60,29 +60,29 @@
 .nucleus-editor .nucleus-prose h6 {
   color: var(--ink-title);
   font-family: var(--font-title);
-  font-weight: var(--type-heading-weight);
-  letter-spacing: var(--type-heading-tracking);
-  line-height: var(--type-heading-line);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-heading);
+  line-height: var(--line-heading);
   margin: var(--spacing-5) 0 var(--space-10);
 }
 
 .nucleus-editor .nucleus-prose h1 {
-  font-size: calc(var(--type-heading-size) * 1.25);
+  font-size: calc(var(--text-heading) * 1.25);
 }
 
 .nucleus-editor .nucleus-prose h2 {
-  font-size: var(--type-heading-size);
+  font-size: var(--text-heading);
 }
 
 .nucleus-editor .nucleus-prose h3 {
-  font-size: calc(var(--type-heading-size) * 0.86);
+  font-size: calc(var(--text-heading) * 0.86);
 }
 
 .nucleus-editor .nucleus-prose h4,
 .nucleus-editor .nucleus-prose h5,
 .nucleus-editor .nucleus-prose h6 {
   font-family: var(--font-ui);
-  font-size: var(--type-prose-size);
+  font-size: var(--text-prose);
   letter-spacing: 0;
 }
 
@@ -119,7 +119,8 @@
   height: 2px;
 }
 
-.nucleus-editor .nucleus-prose a {
+/* Not a link that a block draws as a button (AttachmentView). */
+.nucleus-editor .nucleus-prose a:where(:not([download])) {
   color: var(--accent-text);
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -127,17 +128,17 @@
 
 .nucleus-editor .nucleus-prose code {
   background: var(--kbd);
-  border-radius: var(--rounded-kbd);
+  border-radius: var(--round-mark);
   box-shadow: 0 0 0 1px var(--hairline);
   color: var(--ink);
   font-family: var(--font-mono);
-  font-size: var(--type-size-13);
+  font-size: var(--text-meta);
   padding: var(--space-1) var(--space-6);
 }
 
 .nucleus-editor .nucleus-prose mark {
   background: var(--accent-soft);
-  border-radius: 3px;
+  border-radius: var(--round-mark);
   color: var(--ink);
   padding: 0 var(--space-2);
 }
@@ -178,7 +179,7 @@
 .nucleus-editor .nucleus-prose ul[data-type='taskList'] > li input[type='checkbox'] {
   appearance: none;
   border: 1.5px solid var(--toggle-off);
-  border-radius: 5px;
+  border-radius: var(--round-mark);
   cursor: pointer;
   display: grid;
   height: 18px;
@@ -232,12 +233,12 @@
 /* An upload on its way: a quiet inline note where the file will go (files.ts). */
 .nb-upload-pending {
   color: var(--muted);
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
 }
 
 /* A section link's heading, briefly marked after opening. */
 .nucleus-editor [data-target] {
-  border-radius: 6px;
+  border-radius: var(--round-mark);
   box-shadow: 0 0 0 2px var(--selection-ring);
   transition: box-shadow 1s ease-out;
 }

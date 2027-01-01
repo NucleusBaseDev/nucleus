@@ -1,8 +1,8 @@
 .attributeCount {
   color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
-  font-weight: 400;
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-text);
   letter-spacing: 0;
   margin-left: var(--spacing-2);
   text-transform: none;
@@ -14,14 +14,14 @@
 
 .attributeType {
   color: var(--muted);
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
   min-width: 64px;
 }
 
 .attributeOptions {
   color: var(--muted);
   flex-basis: 100%;
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
 }
 
 .optionsInput {

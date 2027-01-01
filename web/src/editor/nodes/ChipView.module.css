@@ -7,12 +7,12 @@
 .chip .chipInner[data-chip] {
   align-items: center;
   background: var(--chip);
-  border-radius: var(--rounded-chip-inline);
+  border-radius: var(--round-mark);
   box-shadow: var(--shadow-subtle-chip);
   color: var(--chip-ink);
   display: inline-flex;
-  font-size: var(--type-ui-size);
-  font-weight: 600;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-strong);
   gap: var(--space-5);
   line-height: 1.55;
   padding: 0 var(--space-8) 0 var(--space-6);
@@ -33,7 +33,7 @@
   background: none;
   box-shadow: none;
   color: var(--accent-ink);
-  font-size: var(--type-key-size);
+  font-size: var(--text-meta);
   padding: 0;
 }
 
@@ -42,7 +42,7 @@
   background: none;
   box-shadow: none;
   color: var(--faint);
-  font-size: var(--type-size-11);
+  font-size: var(--text-meta);
   padding: 0;
 }
 

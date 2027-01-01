@@ -6,6 +6,7 @@ import { useKb, useKbTree, usePageMeta } from '../../data/kbHooks'
 import { useLiveUpdates } from '../../data/live'
 import { useOrg, useOrgs, useSession } from '../../data/queries'
 import { useSingleKeyShortcuts, useSingleKeysOn } from '../../data/preferences'
+import { Button } from '../../ui/Button'
 import { setSingleKeyShortcuts } from '../../ui/commands/registry'
 import { AppFrame } from '../../ui/AppFrame'
 import { HeaderLogo } from '../../ui/ContextLogo'
@@ -30,7 +31,6 @@ import { KbRail } from './KbRail'
 import { WorkspaceAccount } from './rail/WorkspaceAccount'
 import { StorageNotice } from './StorageNotice'
 import screenState from '../../ui/screenState.module.css'
-import button from '../../ui/button.module.css'
 import emptyState from '../../ui/emptyState.module.css'
 
 const NO_WORKSPACES: never[] = []
@@ -162,12 +162,12 @@ export function KbLanding() {
       </h1>
       <p className={emptyState.emptyText}>Pages and folders you create in {ws.name} show up here and in the rail.</p>
       {canEdit && <div className={emptyState.emptyActions}>
-        <button type="button" className={button.primaryButton} onClick={() => actions.newPage(model.homeId)}>
+        <Button kind="main" onClick={() => actions.newPage(model.homeId)}>
           <PageIcon size={16} /> New page
-        </button>
-        <button type="button" className={button.ghostButton} onClick={() => actions.newFolder(model.homeId)}>
+        </Button>
+        <Button onClick={() => actions.newFolder(model.homeId)}>
           <FolderIcon size={16} /> New folder
-        </button>
+        </Button>
       </div>}
     </section>
   )

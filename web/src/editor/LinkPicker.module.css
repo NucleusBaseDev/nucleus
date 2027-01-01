@@ -1,7 +1,7 @@
 /* The page and issue pickers. Whoever opens one places it. */
 .linkPicker {
   background: var(--menu);
-  border-radius: var(--rounded-menu);
+  border-radius: var(--round-card);
   box-shadow: var(--shadow-menu);
   display: flex;
   flex-direction: column;
@@ -21,7 +21,7 @@
 .pickerTile {
   align-items: center;
   background: var(--accent-soft);
-  border-radius: 8px;
+  border-radius: var(--round-mark);
   color: var(--accent-ink);
   display: inline-flex;
   height: 26px;
@@ -31,15 +31,14 @@
 
 .pickerTitle {
   color: var(--ink);
-  font-size: var(--type-size-13-5);
-  font-weight: 650;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-strong);
 }
 
 .pickerScope {
   background: none;
   color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--type-size-11);
+  font-size: var(--text-meta);
   margin-left: auto;
 }
 
@@ -50,10 +49,10 @@
 .pickerInput {
   background: var(--control-surface);
   border: 1px solid var(--control-border);
-  border-radius: var(--rounded-control);
+  border-radius: var(--round-control);
   color: var(--ink);
   font: inherit;
-  font-size: var(--type-size-13-5);
+  font-size: var(--text-ui);
   margin: 0 var(--space-2) var(--spacing-1);
   min-height: 34px;
   padding: 0 var(--space-10);
@@ -61,25 +60,8 @@
 
 .pickerLevel {
   color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--type-size-11);
+  font-size: var(--text-meta);
   width: 22px;
-}
-
-.pickerMore {
-  background: none;
-  border: 0;
-  border-radius: 8px;
-  color: var(--muted);
-  cursor: pointer;
-  font: inherit;
-  height: 28px;
-  width: 28px;
-}
-
-.pickerMore:hover {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
 }
 
 @media (width < 600px) {

@@ -62,7 +62,7 @@ test('Today on the phone: room for titles, a short scope switch and the whole wa
   expect(await scope.innerText()).toBe('All')
   await expect(page.getByTestId('today-status').first()).toBeHidden()
   // FEN-244
-  await expect(page.getByRole('heading', { name: 'Today', exact: true })).toHaveCSS('font-size', '30px')
+  await expect(page.getByRole('heading', { name: 'Today', exact: true })).toHaveCSS('font-size', '28px')
   await ctx.close()
 })
 
@@ -71,7 +71,7 @@ test('Today on the desktop: the gradient title, plain links, the status pill, th
   const heading = page.getByRole('heading', { name: 'Today', exact: true })
   const link = page.getByRole('link', { name: 'Ship the priority field' })
   const pill = page.getByTestId('today-status').first()
-  await expect(heading).toHaveCSS('font-size', '52px')
+  await expect(heading).toHaveCSS('font-size', '40px')
   await expect(heading).toHaveCSS('font-weight', '800')
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme })
@@ -98,6 +98,9 @@ test('Today on the desktop: the gradient title, plain links, the status pill, th
   const scope = page.getByRole('switch', { name: 'All workspaces' })
   expect(await scope.innerText()).toBe('All workspaces')
   await expect(scope).not.toBeChecked()
+  // FEN-277: no outline around it, only its track.
+  await expect(scope).toHaveCSS('border-top-width', '0px')
+  await expect(scope.locator('span').first()).toHaveCSS('width', '42px')
   await scope.press('Space')
   await expect(scope).toBeChecked()
   await expect(page.getByTestId('today-eyebrow')).toContainText('All workspaces')

@@ -15,7 +15,7 @@ import styles from './WorkspaceMenu.module.css'
 
 /**
  * The rail's context row and switcher (EXPERIENCE Context switcher):
- * the workspace tile, the organization in small caps over the workspace name,
+ * the workspace tile, the organization over the workspace name,
  * and an up-and-down chevron. Its menu finds a workspace by name and lists
  * the workspaces of every organization the user belongs to, grouped under
  * their organization, the current one checked; then "New workspace"

@@ -1,10 +1,10 @@
 /* A refused upload (video, over the limit): by the drop point, in danger ink. */
 .uploadRefusal {
   background: var(--menu);
-  border-radius: var(--rounded-menu);
+  border-radius: var(--round-card);
   box-shadow: var(--shadow-menu);
   color: var(--danger);
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
   max-width: 280px;
   padding: var(--space-6) var(--space-10);
   position: absolute;

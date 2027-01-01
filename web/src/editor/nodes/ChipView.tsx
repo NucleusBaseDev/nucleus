@@ -90,7 +90,7 @@ function PageChip({ node, selected, links }: ReactNodeViewProps & { links: Edito
       >
         <PageIcon />
         <span>{name}</span>
-        {section && <code className={styles.chipSection}>§ {section}</code>}
+        {section && <span className={styles.chipSection} data-testid="chip-section">§ {section}</span>}
       </span>
     </NodeViewWrapper>
   )

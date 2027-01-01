@@ -9,7 +9,7 @@ export type PickerOption = {
   value: string
   name: string
   icon?: ReactNode
-  /** A key or another short mono word after the name. */
+  /** A project's prefix after the name, in the font of keys. */
   detail?: string
   /** A heading over this option and the ones after it with the same groupId. */
   group?: string

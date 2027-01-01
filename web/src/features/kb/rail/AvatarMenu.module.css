@@ -32,8 +32,8 @@
 
 .fullName {
   color: var(--ink-2);
-  font-size: var(--type-size-13-5);
-  font-weight: 650;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-strong);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -41,8 +41,7 @@
 
 .handle {
   color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
+  font-size: var(--text-meta);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

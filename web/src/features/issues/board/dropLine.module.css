@@ -1,7 +1,7 @@
 /* The drop line: 3px accent with a ringed dot at its left end. */
 .line {
   background: var(--accent);
-  border-radius: var(--rounded-full);
+  border-radius: var(--round-full);
   box-shadow: 0 0 8px var(--glow-active);
   height: 3px;
   list-style: none;
@@ -11,7 +11,7 @@
 
 .line::before {
   background: var(--box);
-  border-radius: 50%;
+  border-radius: var(--round-full);
   box-shadow: inset 0 0 0 2px var(--accent);
   content: '';
   height: 9px;

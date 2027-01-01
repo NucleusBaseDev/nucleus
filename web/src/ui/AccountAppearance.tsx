@@ -1,5 +1,6 @@
 import { Dialog, DropdownMenu } from 'radix-ui'
 import { useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { IconButton } from './Button'
 import { focusMovedOn } from './focus'
 import { announce } from './announce'
 import { IS_MAC } from './commands/catalog'
@@ -7,14 +8,13 @@ import { useCommands } from './commands/registry'
 import { SafeModeContext, useAppearance, usePersonalAppearance, useSingleKeysOn, useUpdateAppearance, useUpdateSingleKeyShortcuts } from '../data/preferences'
 import { useSession } from '../data/queries'
 import { CloseIcon, MoonIcon, SunIcon } from './icons'
+import { SwitchTrack } from './Switch'
 import { OPTIONS } from './themeOptions'
 import { useResolvedTheme } from './theme'
 import menu from './menu.module.css'
 import avatar from './userAvatar.module.css'
-import button from './button.module.css'
 import dialog from './dialog.module.css'
-import switchTrack from './switchTrack.module.css'
-import themeSwitch from './ThemeSwitch.module.css'
+import segmented from './segmented.module.css'
 import styles from './AccountAppearance.module.css'
 
 export function SafeModeProvider({ children }: { children: ReactNode }) {
@@ -64,7 +64,7 @@ function SwitchLabel({ name, note, noteId }: { name: string; note: string; noteI
         {name}
         <span className={styles.switchNote} id={noteId} aria-hidden="true">{note}</span>
       </span>
-      <span className={`${switchTrack.track} ${styles.switchTrack}`} aria-hidden="true" />
+      <SwitchTrack className={styles.switchTrack} />
     </>
   )
 }
@@ -108,10 +108,10 @@ export function RailThemeButton() {
   const theme = useResolvedTheme(usePersonalAppearance())
   const update = useUpdateAppearance(useSession().data?.user?.id)
   return (
-    <button type="button" className={button.iconButton} aria-label={`Theme: ${theme === 'dark' ? 'Dark' : 'Light'}`}
+    <IconButton aria-label={`Theme: ${theme === 'dark' ? 'Dark' : 'Light'}`}
       aria-pressed={theme === 'dark'} onClick={() => update.mutate({ appearance: theme === 'dark' ? 'light' : 'dark' })}>
       {theme === 'dark' ? <MoonIcon size={16} /> : <SunIcon size={16} />}
-    </button>
+    </IconButton>
   )
 }
 
@@ -123,9 +123,9 @@ export function AppearanceMenu() {
     <>
       <div className={styles.appearanceRow}>
         <span className={styles.appearanceName} aria-hidden="true">Appearance</span>
-        <DropdownMenu.RadioGroup className={themeSwitch.themeSwitch} data-testid="theme-switch" aria-label="Appearance" value={choice}>
+        <DropdownMenu.RadioGroup className={segmented.track} data-testid="theme-switch" aria-label="Appearance" value={choice}>
           {OPTIONS.map(({ value, label, Icon }) => (
-            <DropdownMenu.RadioItem key={value} className={`${themeSwitch.themeOption} ${styles.themeSegment}`} value={value} aria-label={label}
+            <DropdownMenu.RadioItem key={value} className={segmented.segment} data-glyph="" value={value} aria-label={label}
               title={label} textValue={label} onSelect={(event) => {
                 event.preventDefault()
                 update.mutate({ appearance: value })
@@ -192,7 +192,9 @@ export function AccountSheet({ children, account, footer, openPalette, entry = '
               <span className={`${avatar.userAvatar} ${styles.titleAvatar}`} aria-hidden="true">{[...user.username][0]?.toUpperCase()}</span>
               <span>{user.username}<small>@{user.username}</small></span>
             </Dialog.Title>
-            <Dialog.Close className={`${button.iconButton} ${styles.closeButton}`} aria-label="Close"><CloseIcon size={18} /></Dialog.Close>
+            <Dialog.Close asChild>
+              <IconButton aria-label="Close"><CloseIcon size={18} /></IconButton>
+            </Dialog.Close>
           </div>
           {openPalette && (
             <Dialog.Close className={`${menu.menuItem} ${menu.menuButton}`} data-focus-ring="inset" onClick={() => { launchPalette.current = true }}>

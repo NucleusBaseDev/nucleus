@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { BlockHandle } from '../BlockHandle'
 import { useEditable, useHTMLPreviewAllowed } from '../editable'
 import { PreviewFrame } from './PreviewFrame'
+import { Button } from '../../ui/Button'
 import { classes } from '../../ui/classes'
 import block from '../block.module.css'
 import code from './codeFrame.module.css'
@@ -28,8 +29,8 @@ export function HTMLBlockView({ node, editor, getPos, selected, selectionInside 
       <BlockHandle editor={editor} getPos={getPos} name="HTML block" />
       {!automatic && <div className={code.codeHead} contentEditable={false}>
         <span className={code.languagePill}>HTML</span>
-        {editable && previewAllowed && <button type="button" className={classes(code.headButton, styles.previewButton)} onClick={() => setPreview((old) => ({ source: node.textContent, revision: (old?.revision ?? 0) + 1 }))}>{preview ? 'Refresh preview' : 'Run preview'}</button>}
-        {editable && previewAllowed && preview && <button type="button" className={classes(code.headButton, styles.previewButton, styles.closeButton)} onClick={() => setPreview(null)}>Close preview</button>}
+        {editable && previewAllowed && <Button kind="quiet" size="small" className={code.headButton} onClick={() => setPreview((old) => ({ source: node.textContent, revision: (old?.revision ?? 0) + 1 }))}>{preview ? 'Refresh preview' : 'Run preview'}</Button>}
+        {editable && previewAllowed && preview && <Button kind="quiet" size="small" onClick={() => setPreview(null)}>Close preview</Button>}
       </div>}
       {editable && <p className={styles.htmlHelp} contentEditable={false}>Preview runs scripts and can load external resources. Refresh it after editing.</p>}
       <pre className={classes(code.codeBody, styles.htmlSource)} aria-hidden={automatic || undefined} spellCheck={false} onMouseDown={(event) => {

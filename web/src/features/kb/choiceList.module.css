@@ -12,12 +12,12 @@
   align-items: center;
   background: none;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--round-control);
   color: var(--ink-2);
   cursor: pointer;
   display: flex;
   font: inherit;
-  font-size: var(--type-ui-size);
+  font-size: var(--text-ui);
   gap: var(--spacing-2);
   min-height: 44px;
   padding-right: var(--space-12);

@@ -1,6 +1,6 @@
 .tile {
   background: var(--pc);
-  border-radius: 7px;
+  border-radius: var(--round-mark);
   display: inline-block;
   flex: none;
   position: relative;
@@ -21,7 +21,7 @@
 
 .tile:not([data-dashed])::after {
   background: var(--pc);
-  border-radius: 50%;
+  border-radius: var(--round-full);
   content: '';
   height: 38%;
   left: 31%;

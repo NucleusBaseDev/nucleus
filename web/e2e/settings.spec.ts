@@ -109,9 +109,10 @@ test('branding, theme preview, inherited defaults and a local backup', async ({ 
   await activate(editor.getByRole('button', { name: 'Graphite' }))
   await activate(editor.getByRole('button', { name: 'Preview' }))
   const preview = page.getByRole('dialog', { name: 'Theme preview' })
-  await expect(preview).toBeInViewport({ ratio: 1 })
-  await activate(preview.getByRole('button', { name: 'Dark' }))
-  await expect(preview.getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true')
+  // All of it: the browser rounds its share of the screen to just under 1.
+  await expect(preview).toBeInViewport({ ratio: 0.999 })
+  await activate(preview.getByRole('radio', { name: 'Dark' }))
+  await expect(preview.getByRole('radio', { name: 'Dark' })).toBeChecked()
   await activate(preview.getByRole('button', { name: 'Apply to workspace' }))
   await expect(editor.getByText('Set here')).toBeVisible()
   await page.reload()

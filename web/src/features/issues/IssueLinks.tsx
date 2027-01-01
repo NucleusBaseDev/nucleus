@@ -8,10 +8,12 @@ import { CloseIcon } from '../../ui/icons'
 import { StatusIcon } from '../../ui/StatusIcon'
 import { LinkGlyph, useEditorLinksFor } from '../links'
 import { PickerMenu } from '../../ui/PickerMenu'
+import { classes } from '../../ui/classes'
+import { buttonLook } from '../../ui/buttonLook'
+import { IconButton } from '../../ui/Button'
 import section from '../../ui/itemSection.module.css'
 import rowNote from '../../ui/rowNote.module.css'
 import related from './relatedIssues.module.css'
-import button from '../../ui/button.module.css'
 import styles from './IssueLinks.module.css'
 
 /** A relation as the user picks it: the stored type, and whether this issue is its target. */
@@ -84,7 +86,7 @@ export function IssueLinks({ orgId, issue, canEdit }: { orgId: string; issue: Is
     <section className={section.itemSection} aria-labelledby="issue-links-label" data-testid="issue-links">
       <div className={section.sectionHead} ref={head}>
         <h2 className={section.sectionLabel} id="issue-links-label">
-          Links <code>{typed.length}</code>
+          Links <span className={section.sectionCount}>{typed.length}</span>
         </h2>
         {canEdit && (
           <PickerMenu
@@ -105,7 +107,7 @@ export function IssueLinks({ orgId, issue, canEdit }: { orgId: string; issue: Is
             open={menu}
             onOpenChange={setMenu}
             align="end"
-            triggerProps={{ className: `${button.linkButton} ${section.sectionAdd}`, 'data-testid': 'link-issue' }}
+            triggerProps={{ className: classes(buttonLook('quiet', 'small'), section.sectionAdd), 'data-testid': 'link-issue' }}
           >
             <LinkGlyph size={13} /> Link issue
           </PickerMenu>
@@ -150,9 +152,9 @@ export function IssueLinks({ orgId, issue, canEdit }: { orgId: string; issue: Is
                   <span className={related.title}>{l.issue.title}</span>
                 </Link>
                 {canEdit && (
-                  <button type="button" className={section.removeButton} aria-label={`Remove link: ${g.word} ${l.issue.key}`} onClick={() => remove(l)} data-testid="issue-link-remove">
+                  <IconButton size="small" className={section.removeButton} aria-label={`Remove link: ${g.word} ${l.issue.key}`} onClick={() => remove(l)} data-testid="issue-link-remove">
                     <CloseIcon size={12} />
-                  </button>
+                  </IconButton>
                 )}
               </li>
             ))}

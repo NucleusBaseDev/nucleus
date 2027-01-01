@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from 'react'
+import { Button } from './Button'
+import { buttonLook } from './buttonLook'
 import { announce } from './announce'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
@@ -7,7 +9,6 @@ import { Separator } from 'radix-ui'
 import { useHealth, useSession, signOut } from '../data/queries'
 import { AccountSheet } from './AccountAppearance'
 import { Lockup } from './Logo'
-import button from './button.module.css'
 import styles from './Shell.module.css'
 
 /**
@@ -67,12 +68,12 @@ export function Shell({ palette, children }: { palette?: ReactNode; children: Re
                   @{user.username}
                 </span>
                 <AccountSheet />
-                {user.root && <Link to="/audit" search={{}} className={button.ghostButton}>Audit log</Link>}
-                <Link to="/settings/accessibility" search={{}} className={button.ghostButton}>Accessibility</Link>
-                <Link to="/settings/password" search={{}} className={button.ghostButton}>Password</Link>
-                <button type="button" className={button.ghostButton} onClick={onSignOut} aria-describedby={signOutError ? 'sign-out-error' : undefined}>
+                {user.root && <Link to="/audit" search={{}} className={buttonLook()}>Audit log</Link>}
+                <Link to="/settings/accessibility" search={{}} className={buttonLook()}>Accessibility</Link>
+                <Link to="/settings/password" search={{}} className={buttonLook()}>Password</Link>
+                <Button onClick={onSignOut} aria-describedby={signOutError ? 'sign-out-error' : undefined}>
                   Sign out
-                </button>
+                </Button>
                 {signOutError && (
                   <span id="sign-out-error" className={styles.signOutError} data-testid="sign-out-error">
                     {signOutError}

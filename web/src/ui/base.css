@@ -24,7 +24,7 @@ html {
   ::-webkit-scrollbar-thumb {
     background: var(--control-border);
     border: 2px solid var(--box);
-    border-radius: 6px;
+    border-radius: var(--round-mark);
   }
 }
 
@@ -44,9 +44,34 @@ body,
 body {
   color: var(--ink);
   font-family: var(--font-ui);
-  font-size: var(--type-ui-size);
-  font-weight: var(--type-ui-weight);
-  line-height: var(--type-ui-line);
+  font-size: var(--text-ui);
+  font-weight: var(--weight-ui);
+  line-height: var(--line-ui);
+}
+
+/* Browsers give these a size, weight or font of their own; the app has only the ones in tokens.css. */
+:is(button, input, select, textarea) {
+  font: inherit;
+}
+
+:is(h1, h2, h3, h4, h5, h6, b, strong, th) {
+  font-weight: var(--weight-strong);
+}
+
+:is(code, pre, samp, small) {
+  font-size: var(--text-meta);
+}
+
+:is(code, kbd, pre, samp) {
+  font-family: var(--font-mono);
+}
+
+kbd {
+  font-size: var(--text-tag);
+}
+
+time {
+  font-variant-numeric: tabular-nums;
 }
 
 /* The app tracks navigation keys because :focus-visible also matches

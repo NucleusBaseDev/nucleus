@@ -2,10 +2,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useRef } from 'react'
 import { signOut, useSession } from '../../data/queries'
+import { Button } from '../../ui/Button'
+import { buttonLook } from '../../ui/buttonLook'
 import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
 import { ArrowRightIcon, BuildingIcon, SignOutIcon } from '../../ui/icons'
-import button from '../../ui/button.module.css'
 import emptyState from '../../ui/emptyState.module.css'
 
 /**
@@ -34,17 +35,17 @@ export function NoOrg() {
       </h1>
       <p className={emptyState.emptyText}>Organizations hold your workspaces, projects and pages. Create one when you're ready.</p>
       <div className={emptyState.emptyActions}>
-        <Link to="/new-org" className={button.primaryButton}>
+        <Link to="/new-org" className={buttonLook('main')}>
           Create organization
           <ArrowRightIcon />
         </Link>
         {(user.root || user.managesUsers) && (
-          <Link to="/settings/users" className={button.ghostButton} data-testid="manage-users">
+          <Link to="/settings/users" className={buttonLook()} data-testid="manage-users">
             Manage users
           </Link>
         )}
         {user.root && (
-          <Link to="/settings/level" search={{ level: 'instance' }} className={button.ghostButton}>
+          <Link to="/settings/level" search={{ level: 'instance' }} className={buttonLook()}>
             Instance settings
           </Link>
         )}
@@ -76,9 +77,9 @@ function NoAccess() {
         You don't have access to anything yet.
       </h1>
       <p className={emptyState.emptyText}>Someone who runs this space can add you to an organization, workspace or project. It will show up here when they do.</p>
-      <button type="button" className={button.ghostButton} onClick={() => void onSignOut()} data-testid="no-access-sign-out">
+      <Button onClick={() => void onSignOut()} data-testid="no-access-sign-out">
         <SignOutIcon size={15} /> Sign out
-      </button>
+      </Button>
     </section>
   )
 }

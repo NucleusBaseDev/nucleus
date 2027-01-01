@@ -1,5 +1,9 @@
 /* The app frame (DESIGN Frame & navigation, Layout & Spacing). */
 .appFrame {
+  /* What covers the end of the content box: a bar pinned there (features/issues/Timeline.tsx measures it), and the message. */
+  --bottom-bar-height: 0px;
+  --message-room: 0px;
+
   background: var(--theme-background, none) center / cover, var(--room);
   box-sizing: border-box;
   display: flex;
@@ -7,12 +11,42 @@
   height: 100%;
   min-height: 100%;
   padding: var(--spacing-frame-margin);
+  position: relative;
+}
+
+.appFrame:has([data-message]) {
+  --message-room: 72px;
+}
+
+/*
+ * components.message: at the bottom centre of the content box, over it. Only
+ * the message itself takes clicks.
+ */
+.messagePlace {
+  bottom: calc(var(--spacing-frame-margin) + var(--space-22) + var(--bottom-bar-height));
+  display: flex;
+  justify-content: center;
+  left: calc(var(--spacing-rail-width) + 2 * var(--spacing-frame-margin));
+  padding: 0 var(--space-12);
+  pointer-events: none;
+  position: absolute;
+  right: var(--spacing-frame-margin);
+  /* Over the content and its bars, under every menu, sheet and dialog. */
+  z-index: 30;
+}
+
+.messagePlace > * {
+  pointer-events: auto;
+}
+
+.appFrame[data-rail-hidden] > .messagePlace {
+  left: var(--spacing-frame-margin);
 }
 
 /* components.rail: the floating rail, its own elevated rounded panel. */
 .railPanel {
   background: var(--box);
-  border-radius: var(--rounded-box);
+  border-radius: var(--round-panel);
   box-shadow: var(--shadow-box);
   box-sizing: border-box;
   display: flex;
@@ -33,7 +67,7 @@
 /* components.content-box */
 .contentBox {
   background: var(--box);
-  border-radius: var(--rounded-box);
+  border-radius: var(--round-panel);
   box-shadow: var(--shadow-box);
   box-sizing: border-box;
   color: var(--ink-2);
@@ -43,11 +77,19 @@
   overflow: auto;
   padding: var(--spacing-box-pad-y) var(--spacing-box-pad-x);
   position: relative;
+  scroll-padding-bottom: var(--message-room);
+}
+
+/* Room to scroll the end of the content out from under the message. */
+.contentBox::after {
+  content: '';
+  display: block;
+  height: var(--message-room);
 }
 
 .skipLink {
   background: var(--box);
-  border-radius: var(--rounded-control);
+  border-radius: var(--round-control);
   color: var(--accent-text);
   left: var(--spacing-4);
   padding: var(--spacing-2) var(--spacing-3);
@@ -99,15 +141,34 @@
 }
 
 /* A button of the navigation floats over the content: it ends above it. */
-.phoneFrame .contentBox:has(+ nav [data-floating-action]) {
+.phoneFrame .contentBox:has(~ nav [data-floating-action]) {
   padding-bottom: var(--space-80);
-  scroll-padding-bottom: var(--space-80);
+  scroll-padding-bottom: calc(var(--space-80) + var(--message-room));
+}
+
+/* Between the content and the tab bar: it takes no room, and the message stands up from it. */
+.phoneFrame > .messagePlace {
+  align-items: flex-end;
+  bottom: calc(var(--space-12) + var(--bottom-bar-height));
+  flex: none;
+  height: 0;
+  left: auto;
+  position: relative;
+  right: auto;
+}
+
+.phoneFrame > .messagePlace > * {
+  width: 100%;
+}
+
+.phoneFrame:has(> nav [data-floating-action]) > .messagePlace {
+  bottom: max(var(--space-80), var(--space-12) + var(--bottom-bar-height));
 }
 
 /* The rail as a sheet: the menu surface sliding over the screen. */
 .railPanel.railSheet {
   background: var(--menu);
-  border-radius: 0 26px 26px 0;
+  border-radius: 0 var(--round-panel) var(--round-panel) 0;
   bottom: 0;
   box-shadow: var(--shadow-menu);
   left: 0;
@@ -160,14 +221,15 @@
 
 /*
  * components.top-bar: the content box's first row, over its padding and kept
- * there while it scrolls. The two panel toggles sit 12px in from the edges;
+ * there while it scrolls. The two panel toggles sit 12px in from the
+ * edges and 10px down, which makes the row 56px high;
  * where the box is too narrow for one line, the buttons wrap between them.
  */
 .topBar {
   background: var(--box);
   container-type: inline-size;
   margin: calc(var(--spacing-box-pad-y) * -1) calc(var(--spacing-box-pad-x) * -1) var(--spacing-3);
-  padding: var(--spacing-3);
+  padding: var(--space-10) var(--space-12);
   position: sticky;
   top: calc(var(--spacing-box-pad-y) * -1);
   /* Over the editor's block controls, under its menus. */
@@ -235,9 +297,20 @@
 }
 
 .topBar:not(:has(.topBarStart > *, .topBarEnd > *, [data-context-logo])) .railToggle {
-  left: calc(var(--spacing-3) - var(--spacing-box-pad-x));
+  left: calc(var(--space-12) - var(--spacing-box-pad-x));
   position: absolute;
-  top: calc(var(--spacing-3) - var(--spacing-box-pad-y));
+  top: calc(var(--space-10) - var(--spacing-box-pad-y));
+}
+
+/* Touch: the toggles are 44px high, in a row of the same height. */
+@media (pointer: coarse) {
+  .topBar {
+    padding-block: var(--space-6);
+  }
+
+  .topBar:not(:has(.topBarStart > *, .topBarEnd > *, [data-context-logo])) .railToggle {
+    top: calc(var(--space-6) - var(--spacing-box-pad-y));
+  }
 }
 
 /* What the screen is: it takes the free room, so the buttons sit at the right. */
@@ -245,7 +318,7 @@
   align-items: center;
   display: flex;
   flex: 1 1 0;
-  min-height: 32px;
+  min-height: 36px;
   min-width: 64px;
 }
 
@@ -269,7 +342,7 @@
   flex-wrap: wrap;
   gap: var(--spacing-1) var(--spacing-4);
   justify-content: flex-end;
-  min-height: 32px;
+  min-height: 36px;
   min-width: 0;
 }
 

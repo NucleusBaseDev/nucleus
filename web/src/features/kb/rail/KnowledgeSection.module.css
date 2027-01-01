@@ -27,8 +27,5 @@
 }
 
 .emptyAction {
-  align-items: center;
-  display: inline-flex;
-  gap: var(--spacing-1);
-  margin-left: calc(-1 * var(--spacing-1));
+  margin-left: calc(-1 * var(--space-8));
 }

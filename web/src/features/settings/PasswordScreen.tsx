@@ -2,13 +2,13 @@ import { useId, useRef, useState, type FormEvent } from 'react'
 import { changePassword, passwordErrorCopy } from '../../data/access'
 import { ApiError } from '../../data/client'
 import { useSession } from '../../data/queries'
+import { Button } from '../../ui/Button'
 import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
 import { LockIcon } from '../../ui/icons'
 import { ErrorSlot, Field } from '../auth'
 import { useScreenTitle } from '../../ui/screenTitle'
 import settingsScreen from './settingsScreen.module.css'
-import button from '../../ui/button.module.css'
 import styles from './PasswordScreen.module.css'
 
 const MIN = 12
@@ -152,9 +152,9 @@ export function PasswordScreen() {
           </p>
         )}
         <div className={styles.passwordActions}>
-          <button type="submit" className={button.primaryButton} aria-disabled={busy || undefined} data-testid="change-password">
-            {busy ? 'Changing…' : 'Change password'}
-          </button>
+          <Button type="submit" kind="main" busy={busy} busyLabel="Changing…" data-testid="change-password">
+            Change password
+          </Button>
         </div>
       </form>
     </section>

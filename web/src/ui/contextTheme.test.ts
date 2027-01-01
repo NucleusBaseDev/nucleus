@@ -47,6 +47,13 @@ describe('contextual theme', () => {
     expect(themeTokens({ light: { cover: asset } }, 'light')).toEqual({ '--theme-cover': `url("/api/v1/theme-assets/${asset}")` })
   })
 
+  it('scales every corner with the corner size of a saved theme, in whole pixels', () => {
+    const corners = (radius: number) => themeTokens({ light: { radius } }, 'light')
+    expect(corners(24)).toEqual({ '--round-mark': '6px', '--round-control': '10px', '--round-card': '14px', '--round-panel': '24px' })
+    expect(corners(16)).toEqual({ '--round-mark': '4px', '--round-control': '7px', '--round-card': '9px', '--round-panel': '16px' })
+    expect(corners(33)).toEqual({})
+  })
+
   it('clears scoped properties on appearance change and unmount, leaving unrelated styles intact', async () => {
     const root = document.createElement('html')
     root.style.setProperty('--other', 'keep')
@@ -55,7 +62,7 @@ describe('contextual theme', () => {
       dark: { font: 'inter', density: 'compact', radius: 12, background: asset, cover: asset },
       light: { font: 'ibm-plex-mono', radius: 0 },
     })
-    expect(root.style.getPropertyValue('--rounded-button')).toBe('6px')
+    expect(root.style.getPropertyValue('--round-control')).toBe('5px')
     expect(root.style.getPropertyValue('--font-title')).toContain('Inter')
     expect(root.dataset.density).toBe('compact')
     expect(root.style.getPropertyValue('--spacing-touch-min')).toBe('')
@@ -65,7 +72,7 @@ describe('contextual theme', () => {
     expect(root.dataset.density).toBeUndefined()
     expect(root.dataset.cover).toBeUndefined()
     for (const name of ['--font-title', '--box', '--theme-cover', '--theme-background']) expect(root.style.getPropertyValue(name)).toBe('')
-    expect(root.style.getPropertyValue('--rounded-box')).toBe('0px')
+    expect(root.style.getPropertyValue('--round-panel')).toBe('0px')
     expect(root.style.getPropertyValue('--font-mono')).toContain('IBM Plex Mono')
     clear()
     expect(root.style.length).toBe(1)
@@ -90,11 +97,11 @@ it('switches from the signed-in instance read to scoped settings and falls back 
   try {
     await waitFor(() => expect(style.getPropertyValue('--box')).toBe('#0D1119'))
     view.rerender(screen('project'))
-    await waitFor(() => expect(style.getPropertyValue('--rounded-box')).toBe('16px'))
+    await waitFor(() => expect(style.getPropertyValue('--round-panel')).toBe('16px'))
     expect(style.getPropertyValue('--box')).toBe('')
     view.rerender(screen('missing'))
     await waitFor(() => expect(client.isFetching()).toBe(0))
-    expect(style.getPropertyValue('--rounded-box')).toBe('')
+    expect(style.getPropertyValue('--round-panel')).toBe('')
     expect(fetch).toHaveBeenCalledTimes(3)
   } finally {
     view.unmount()

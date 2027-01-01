@@ -5,10 +5,10 @@ import { useEditable } from '../editable'
 import { useEditorFiles } from '../files'
 import { ImageIcon } from '../icons'
 import { imageSource } from '../schema/model'
+import { IconButton } from '../../ui/Button'
 import { classes } from '../../ui/classes'
 import { ExpandIcon } from '../../ui/icons'
 import { ImageViewer } from '../../ui/ImageViewer'
-import button from '../../ui/button.module.css'
 import block from '../block.module.css'
 import styles from './ImageView.module.css'
 
@@ -80,9 +80,11 @@ function Picture({ url, alt, title, uploaded, onError }: PictureProps) {
           data-testid={uploaded ? 'uploaded-image' : undefined}
         />
         {editable && (
-          <button ref={opener as RefObject<HTMLButtonElement>} type="button" className={classes(button.iconButton, styles.open)} aria-label={label} aria-haspopup="dialog" onClick={show}>
-            <ExpandIcon />
-          </button>
+          <span className={styles.open}>
+            <IconButton ref={opener as RefObject<HTMLButtonElement>} aria-label={label} aria-haspopup="dialog" onClick={show}>
+              <ExpandIcon />
+            </IconButton>
+          </span>
         )}
       </span>
       {open && <ImageViewer url={url} description={alt} caption={title} scalable={scalable} opener={opener} onClose={() => setOpen(false)} />}

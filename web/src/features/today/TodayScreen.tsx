@@ -6,6 +6,7 @@ import { useIssues, useIssuesVersion, useOrgProjects } from '../../data/issuesHo
 import { useSession } from '../../data/queries'
 import type { StatusJSON } from '../../data/client'
 import { PRIORITY_NAME } from '../../data/client'
+import { Button } from '../../ui/Button'
 import { useInitialHeadingFocus } from '../../ui/focus'
 import { useCommands } from '../../ui/commands/registry'
 import { formatDay, localToday } from '../../ui/dates'
@@ -24,10 +25,9 @@ import { useScreenTitle } from '../../ui/screenTitle'
 import statusStyles from '../../ui/StatusIcon.module.css'
 import addField from '../../ui/addField.module.css'
 import rowNote from '../../ui/rowNote.module.css'
-import button from '../../ui/button.module.css'
 import displayTitle from '../../ui/displayTitle.module.css'
 import srOnly from '../../ui/srOnly.module.css'
-import switchTrack from '../../ui/switchTrack.module.css'
+import { Switch } from '../../ui/Switch'
 import styles from './TodayScreen.module.css'
 
 type Row = { workspace: { id: string; name: string }; project: ProjectRow; statuses: StatusJSON[]; issue: IssueRow }
@@ -121,27 +121,25 @@ export function TodayScreen() {
     <header className={styles.top}>
       <div><Eyebrow day={query.data?.today} utcFallback={query.data?.utcFallback} scope={all ? 'All workspaces' : ws.name} />
         <h1 className={`${displayTitle.title} ${styles.title}`} ref={heading} tabIndex={-1}>Today</h1><p className={styles.subtitle}>Your work, ready for today.</p></div>
-      <div className={styles.topActions}><button type="button" role="switch" aria-checked={all} aria-label="All workspaces" className={styles.scope} onClick={() => setTodayAll?.(!all)}>
-          <span className={switchTrack.track} aria-hidden="true" /><span>All<span className={styles.scopeRest}> workspaces</span></span>
-        </button>
-        {choices.length > 0 && <button type="button" className={`${button.primaryButton} ${styles.newIssue}`} onClick={() => input.current?.focus()}>New issue</button>}</div>
+      <div className={styles.topActions}><Switch checked={all} aria-label="All workspaces" onChange={(on) => setTodayAll?.(on)}>All<span className={styles.scopeRest}> workspaces</span></Switch>
+        {choices.length > 0 && <Button kind="main" className={styles.newIssue} onClick={() => input.current?.focus()}>New issue</Button>}</div>
     </header>
     {selectedProject && <form className={`${styles.add} ${addField.field}`} data-focus-ring="within" onSubmit={create} onBlur={(e) => { if (!pickerOpen && !e.currentTarget.contains(e.relatedTarget as Node | null)) setProjectId('') }}>
       <span aria-hidden="true" className={styles.plus}>+</span>
       <input ref={input} data-focus-ring="none" aria-label="New issue title, due today" aria-describedby={projectDescription} value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') e.currentTarget.blur() }} placeholder="Add an issue for today" />
       <span id={projectDescription} className={srOnly.srOnly}>in {selectedProject.name}</span>
       <ProjectPicker orgId={orgId} projects={choices} workspaces={org.workspaces} selected={selectedProject} open={pickerOpen} onOpenChange={setPickerOpen} onChoose={setProjectId} onLeave={() => setProjectId('')} titleRef={input} />
-      <span className={styles.dueChip}>due today</span><button type="submit" className={button.primaryButton} onPointerDown={(e) => e.preventDefault()} disabled={!query.data || !!problem || !title.trim()}>Add issue</button>
+      <span className={styles.dueChip}>due today</span><Button type="submit" kind="main" onPointerDown={(e) => e.preventDefault()} unavailable={problem ? 'Not possible now: the reason is below.' : !query.data ? 'Today’s issues aren’t loaded.' : title.trim() ? undefined : 'Type a title first.'}>Add issue</Button>
     </form>}
     {problem && <p role="alert">{problem}</p>}
     {query.isPending && <p>Loading today’s issues…</p>}
-    {query.isError && <p role="alert">Could not load today’s issues. <button onClick={() => void query.refetch()}>Try again</button></p>}
+    {query.isError && <p role="alert">Could not load today’s issues. <Button kind="quiet" size="small" onClick={() => void query.refetch()}>Try again</Button></p>}
     {query.data && !count && !unknownProjects.length && <div className={styles.clear}><h2>All clear.</h2><p>Nothing due today, nothing overdue. Your work is where it belongs.</p></div>}
     {unknownProjects.length > 0 && <section className={styles.group} aria-label="Pending issues with unavailable projects">
       <h2 className={styles.workspace}>Pending issues · project unavailable</h2>
       {unknownProjects.map((entry) => <div key={entry.commandId} className={styles.item} data-testid="today-row">
         <div className={styles.row} data-focus-ring="within inset"><div className={styles.main}><span className={styles.pendingTitle}>{String(entry.payload.title)}</span>{entry.meta?.todayDate && <Due date={entry.meta.todayDate} today={today} />}</div></div>
-        {entry.state === 'failed' && <p className={`${rowNote.note} ${rowNote.error}`} role="alert">Couldn’t save {String(entry.payload.title)}. <button type="button" className={button.quietButton} onClick={() => issues.retry(entry.commandId)}>Retry</button> <button type="button" className={button.quietButton} onClick={() => issues.discard(entry.commandId)}>Discard</button></p>}
+        {entry.state === 'failed' && <p className={`${rowNote.note} ${rowNote.error}`} role="alert">Couldn’t save {String(entry.payload.title)}. <Button kind="quiet" size="small" onClick={() => issues.retry(entry.commandId)}>Retry</Button> <Button kind="quiet" size="small" onClick={() => issues.discard(entry.commandId)}>Discard</Button></p>}
       </div>)}
     </section>}
     {[...groups.entries()].map(([workspaceId, byProject]) => <div key={workspaceId} onFocusCapture={() => { if (all) setFocusWorkspace(workspaceId) }}>
@@ -156,7 +154,7 @@ export function TodayScreen() {
             <ChevronRightIcon size={14} />
             <ProjectTile projectId={project.id} size={18} />
             <span className={styles.groupName}>{project.name}</span>{' '}
-            <small>{project.keyPrefix} · {items.length}</small>{' '}
+            <small><code>{project.keyPrefix}</code> · {items.length}</small>{' '}
             <small>{overdue} overdue</small>
           </button>
           {open && items.map((item) => <TodayRow key={item.issue.id} item={item} orgId={orgId} today={today} error={errors[item.issue.id]} onChange={(statusId) => {
@@ -203,7 +201,7 @@ function TodayRow({ item, orgId, today, error, onChange }: { item: Row; orgId: s
       {issue.dueDate && <Due date={issue.dueDate} today={today} />}
       </div>
     </div>
-    {failed && <p className={`${rowNote.note} ${rowNote.error}`} role="alert">Couldn’t save {issue.title}. <button type="button" className={button.quietButton} onClick={() => issues.retry(failed.commandId)}>Retry</button> <button type="button" className={button.quietButton} onClick={() => issues.discard(failed.commandId)}>Discard</button></p>}
+    {failed && <p className={`${rowNote.note} ${rowNote.error}`} role="alert">Couldn’t save {issue.title}. <Button kind="quiet" size="small" onClick={() => issues.retry(failed.commandId)}>Retry</Button> <Button kind="quiet" size="small" onClick={() => issues.discard(failed.commandId)}>Discard</Button></p>}
     {error && <p className={`${rowNote.note} ${rowNote.error}`} role="alert">{error}</p>}
   </div>
 }

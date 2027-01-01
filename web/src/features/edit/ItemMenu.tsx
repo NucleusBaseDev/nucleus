@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
+import { Button } from '../../ui/Button'
 import { MoreMenu, type MoreAction } from '../../ui/MoreMenu'
 import type { Versioning } from '../history'
 import type { EditMode } from './useEditMode'
-import bar from '../../ui/barButton.module.css'
 
 /**
  * A phone item's controls (FEN-263, FEN-269): Done while editing, and the "⋯"
@@ -35,9 +35,9 @@ export function ItemMenu({ edit, canEdit, v, paused, more = [] }: {
   return (
     <>
       {editing && (
-        <button type="button" className={bar.barButton} onClick={leave} data-testid="edit-toggle">
+        <Button kind="quiet" size="small" onClick={leave} data-testid="edit-toggle">
           Done
-        </button>
+        </Button>
       )}
       <MoreMenu
         buttonRef={button}

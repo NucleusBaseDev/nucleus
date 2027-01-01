@@ -11,18 +11,18 @@
 .searchTitle {
   color: var(--ink-title);
   font-family: var(--font-title);
-  font-size: var(--type-display-page-size);
-  font-weight: var(--type-display-page-weight);
-  letter-spacing: var(--type-display-page-tracking);
-  line-height: var(--type-display-page-line);
+  font-size: var(--text-title);
+  font-weight: var(--weight-title);
+  letter-spacing: var(--tracking-title);
+  line-height: var(--line-title);
   margin: 0;
 }
 
 .searchLead,
 .searchNote {
   color: var(--muted);
-  font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
+  font-size: var(--text-meta);
+  line-height: var(--line-meta);
   margin: var(--spacing-1) 0 0;
 }
 
@@ -68,7 +68,7 @@
 }
 
 .resultLink {
-  border-radius: var(--rounded-control);
+  border-radius: var(--round-control);
   color: var(--ink-2);
   display: flex;
   gap: var(--spacing-3);
@@ -108,26 +108,26 @@
 
 .resultTitle {
   color: var(--ink);
-  font-size: var(--type-row-title-size);
-  font-weight: 600;
+  font-size: var(--text-row);
+  font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
 }
 
 .resultPlace {
   color: var(--muted);
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
 }
 
 .resultSnippet {
   color: var(--ink-2);
-  font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
+  font-size: var(--text-meta);
+  line-height: var(--line-meta);
   overflow-wrap: anywhere;
 }
 
 .resultSnippet mark {
   background: var(--accent-soft);
-  border-radius: 3px;
+  border-radius: var(--round-mark);
   color: var(--ink);
   padding: 0 var(--space-2);
 }
@@ -135,6 +135,11 @@
 @media (width < 600px) {
   .searchScreen {
     padding: var(--spacing-4) var(--spacing-phone-margin);
+  }
+
+  .searchTitle {
+    font-size: var(--text-title-small);
+    line-height: var(--line-title-small);
   }
 
   .resultLink {

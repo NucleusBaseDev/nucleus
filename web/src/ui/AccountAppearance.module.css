@@ -8,8 +8,8 @@
 
 .switchNote {
   color: var(--faint);
-  font-size: var(--type-size-11);
-  font-weight: 500;
+  font-size: var(--text-meta);
+  font-weight: var(--weight-ui);
 }
 
 .switchTrack {
@@ -26,13 +26,7 @@
 
 .appearanceName {
   color: var(--ink-2);
-  font-size: var(--type-size-13-5);
-}
-
-/* The avatar menu's Appearance segments, drawn smaller than the settings page's. */
-[data-menu='account'] .themeSegment {
-  height: 24px;
-  width: 30px;
+  font-size: var(--text-ui);
 }
 
 /* Two classes, to win over the avatar's own size. */
@@ -46,7 +40,7 @@
 /* The phone's account sheet. */
 .accountSheet {
   background: var(--menu);
-  border-radius: 26px 26px 0 0;
+  border-radius: var(--round-panel) var(--round-panel) 0 0;
   bottom: 0;
   box-shadow: var(--shadow-menu);
   left: 50%;
@@ -65,16 +59,11 @@
   justify-content: space-between;
 }
 
-.accountSheet .closeButton {
-  min-height: var(--spacing-touch-min);
-  min-width: var(--spacing-touch-min);
-}
-
 .accountSheet h2 {
   align-items: center;
   display: flex;
-  font-size: var(--type-size-15);
-  font-weight: 650;
+  font-size: var(--text-row);
+  font-weight: var(--weight-strong);
   gap: var(--spacing-3);
   overflow-wrap: anywhere;
 }
@@ -82,8 +71,7 @@
 .accountSheet h2 small {
   color: var(--faint);
   display: block;
-  font-family: var(--font-mono);
-  font-weight: 400;
+  font-weight: var(--weight-text);
 }
 
 .accountSheet fieldset {
@@ -99,7 +87,7 @@
 
 .sheetGrab {
   background: var(--toggle-off);
-  border-radius: var(--rounded-full);
+  border-radius: var(--round-full);
   display: block;
   height: 5px;
   margin: 0 auto var(--spacing-2);
@@ -109,6 +97,6 @@
 /* Appearance's own caption inside the sheet's Preferences group. */
 .appearanceLegend {
   color: var(--ink-2);
-  font-size: var(--type-size-13-5);
+  font-size: var(--text-ui);
   padding: var(--spacing-2) var(--space-10) 0;
 }

@@ -16,6 +16,12 @@
   position: relative;
 }
 
+@media (width < 600px), (pointer: coarse) {
+  .treeLine {
+    min-height: var(--spacing-touch-min);
+  }
+}
+
 /* Indent guides: one 1px line per level, under the chevron of each folder above. */
 .treeLine::before {
   background-image: repeating-linear-gradient(to right, transparent 0 5px, var(--guide) 5px 6px, transparent 6px var(--indent));
@@ -30,7 +36,7 @@
 /* Drop line between slots (DESIGN Board & list → Drag), accent with a ringed dot. */
 .dropLine {
   background: var(--accent);
-  border-radius: var(--rounded-full);
+  border-radius: var(--round-full);
   box-shadow: var(--shadow-subtle-chip);
   height: 3px;
   margin-top: calc(-1 * var(--space-2));
@@ -43,7 +49,7 @@
 .dropLine::before {
   background: var(--box);
   border: 2px solid var(--accent);
-  border-radius: 50%;
+  border-radius: var(--round-full);
   content: '';
   height: 5px;
   left: -5px;

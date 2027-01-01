@@ -4,7 +4,7 @@
 
 .progress {
   background: var(--hairline);
-  border-radius: var(--rounded-full);
+  border-radius: var(--round-full);
   display: inline-block;
   height: 5px;
   overflow: hidden;

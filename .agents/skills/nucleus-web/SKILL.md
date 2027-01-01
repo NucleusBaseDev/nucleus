@@ -84,12 +84,26 @@ Styles live in CSS Modules (*not enforced*).
   classes. Join names with `classes()` from `ui/classes.ts`; don't use
   `composes`.
 - Styles that several components share are a lower-case module, such as
-  `ui/button.module.css`, imported by its name. Features share styles only
+  `ui/rowList.module.css`, imported by its name. Features share styles only
   through `ui` (enforced by `boundaries.test.ts`).
 - Every `styles.x` has its class, and every class and keyframes is used.
   Enforced by `web/src/styleNames.test.ts` in the unit tests, because a missing
   class is only `undefined`. It refuses a key known only at run time: write the
   choice out, `{ ok: styles.ok, late: styles.late }`.
+- A button is a `Button`, `IconButton` or `Segmented` from `ui`: four kinds
+  (main, normal, quiet, delete), two sizes, and `busy`, `unavailable` and
+  `on`. One that can't be used gets `unavailable` with the reason, not `disabled`:
+  it keeps the focus and a screen reader says why. A link or a menu's button takes `buttonLook()`. A class you give one may
+  only place it. Enforced by `web/src/buttons.test.ts`. `ALLOWED` there lists
+  what is a button only for the keyboard (rows, tabs, handles), as DESIGN.md
+  does; add to both, and only for such a thing.
+- A control is a `Select`, `DatePicker`, `CheckBox`, `RadioGroup`, `Switch` or
+  `FileButton` from `ui`, never the browser's own: no `<select>`, and no
+  `<input>` of type checkbox, radio, date, file, color or range. Enforced by
+  `web/src/controls.test.ts`. `WAITING` there lists the screens FEN-297 still
+  has to change, and only gets shorter. A text field takes `fieldInput` from
+  `ui/field.module.css`. To say what just happened, with or without Undo, call
+  `showMessage()` from `ui/showMessage.ts`.
 - No rule may win by the order of the sheets. A parent that overrides a child's
   style uses two classes; better, one component owns each property.
 - Show a state with a `data-*` or ARIA attribute, also to style by another
@@ -100,13 +114,23 @@ Styles live in CSS Modules (*not enforced*).
   `codeHighlight` and `diffMarks` in `editor` (elements the document or the
   library writes). Add no others.
 - `ui/tokens.css` is the only place for raw colours, spacing (margin, padding,
-  gap) and type sizes. Enforced by stylelint, which can't see a raw length that
-  a component passes on in its own custom property (*not enforced*).
+  gap), text sizes, weights and corners. Enforced by stylelint, which can't see
+  a raw length that a component passes on in its own custom property (*not
+  enforced*).
 - Which token: `--spacing-<name>` for space that Compact should tighten (2 to 5,
   `box-pad`, `board-gap` and `row-pad` change); `--space-<px>` for space that is
   the same in every density (4, 32, 44 and 56px are `--spacing-1`, `6`, `7` and
-  `8`). `--type-<style>-size` when the text has that role in `DESIGN.md`;
-  otherwise `--type-size-<px>`. Prefer a step that exists.
+  `8`). Prefer a step that exists.
+- Text takes one of eight sizes and four weights, `--text-<name>` and
+  `--weight-<name>`, and a corner one of four, `--round-<name>` (or
+  `--round-full`), by its role in `DESIGN.md` (Typography, Shapes). An inset
+  part may take `calc(var(--round-control) - var(--space-3))`. Only the sign-in
+  screen, the wizard and Today's watermark have tokens of their own. Enforced by
+  stylelint (`web/stylelint.config.js`).
+- Monospace is for keys and code. Dates, counts and labels use the normal font,
+  with `font-variant-numeric: tabular-nums` for numbers in a column. Enforced by
+  `web/src/monospace.test.ts`, which lists the files that use it, with reasons;
+  an entry that is no longer needed fails too.
 - Tests never find an element by class name (enforced; see `nucleus-test`),
   and code finds one by a ref, a test id or a `data-*` attribute (*not
   enforced*).
@@ -194,7 +218,8 @@ export function ItemMeta({ row, testId }: { row: Stamped | undefined; testId: st
 /* components.item-meta */
 .itemMeta {
   color: var(--faint);
-  font-size: var(--type-meta-mono-size);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
   margin: var(--spacing-3) 0 var(--spacing-5);
 }
 ```

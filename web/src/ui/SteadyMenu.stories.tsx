@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { DropdownMenu } from 'radix-ui'
 import { framedInDocs } from '../../.storybook/decorators'
+import { Button } from './Button'
 import { SteadyMenuContent } from './SteadyMenu'
 import menu from './menu.module.css'
-import button from './button.module.css'
 
 const meta = {
   component: SteadyMenuContent,
@@ -11,7 +11,9 @@ const meta = {
   args: { className: menu.popup, align: 'start', sideOffset: 4 },
   render: (args) => (
     <DropdownMenu.Root defaultOpen>
-      <DropdownMenu.Trigger className={button.ghostButton}>More</DropdownMenu.Trigger>
+      <DropdownMenu.Trigger asChild>
+        <Button>More</Button>
+      </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <SteadyMenuContent {...args}>
           <DropdownMenu.Item className={menu.menuItem}>New page</DropdownMenu.Item>

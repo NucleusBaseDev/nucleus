@@ -4,6 +4,7 @@ import { useCan } from '../../data/access'
 import { ApiError, command, LABEL_COLORS, newId, type LabelColor, type LabelJSON, type ProjectWrittenJSON, type StatusCategory } from '../../data/client'
 import { orderStatuses, orderTypes, type ProjectRow } from '../../data/issues'
 import { useIssueList, useIssues } from '../../data/issuesHooks'
+import { Button, IconButton } from '../../ui/Button'
 import { announce } from '../../ui/announce'
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon, LockIcon, PlusIcon } from '../../ui/icons'
 import { LabelDot } from '../../ui/LabelDot'
@@ -12,7 +13,6 @@ import { LABEL_COLOR_NAME } from '../../ui/labelColors'
 import settingsScreen from './settingsScreen.module.css'
 import editableRow from './editableRow.module.css'
 import nativeSelect from './nativeSelect.module.css'
-import button from '../../ui/button.module.css'
 import dialog from '../../ui/dialog.module.css'
 import field from '../../ui/field.module.css'
 import hint from '../../ui/hint.module.css'
@@ -163,12 +163,12 @@ export function NameField({ value, label, disabled, onSave }: { value: string; l
 function MoveButtons({ name, up, down, busy, onMove }: { name: string; up: boolean; down: boolean; busy: boolean; onMove: (d: -1 | 1) => void }) {
   return (
     <>
-      <button type="button" className={`${button.iconButton} ${editableRow.rowButton}`} aria-label={`Move ${name} up`} aria-disabled={!up || busy || undefined} onClick={() => up && !busy && onMove(-1)}>
+      <IconButton aria-label={`Move ${name} up`} busy={busy} unavailable={up ? undefined : 'First here.'} onClick={() => onMove(-1)}>
         <ChevronUpIcon size={14} />
-      </button>
-      <button type="button" className={`${button.iconButton} ${editableRow.rowButton}`} aria-label={`Move ${name} down`} aria-disabled={!down || busy || undefined} onClick={() => down && !busy && onMove(1)}>
+      </IconButton>
+      <IconButton aria-label={`Move ${name} down`} busy={busy} unavailable={down ? undefined : 'Last here.'} onClick={() => onMove(1)}>
         <ChevronDownIcon size={14} />
-      </button>
+      </IconButton>
     </>
   )
 }
@@ -201,7 +201,7 @@ function StatusSection({ statuses, canEdit, busy, run, error }: Shared & { statu
             ) : (
               <span className={editableRow.rowText}>{s.name}</span>
             )}
-            <span className={`${hint.monoHint} ${styles.rowCategory}`}>{categoryName[s.category]}</span>
+            <span className={`${hint.metaHint} ${styles.rowCategory}`}>{categoryName[s.category]}</span>
             {canEdit && (
               <span className={rowList.rowActions}>
                 {/* The list groups statuses by category: a move stays inside it. */}
@@ -209,10 +209,10 @@ function StatusSection({ statuses, canEdit, busy, run, error }: Shared & { statu
                   up={i > 0 && statuses[i - 1].category === s.category}
                   down={i < statuses.length - 1 && statuses[i + 1].category === s.category}
                   onMove={(d) => void run('status', 'issues.ReorderStatuses', { statusIds: swap(ids, i, d) }, `Moved ${s.name} ${d < 0 ? 'up' : 'down'}`)} />
-                <button type="button" className={`${button.iconButton} ${editableRow.rowButton}`} aria-label={`Delete status ${s.name}`} aria-disabled={busy || undefined}
+                <IconButton aria-label={`Delete status ${s.name}`} busy={busy}
                   onClick={() => !busy && void run('status', 'issues.DeleteStatus', { statusId: s.id }, `Deleted status ${s.name}`, s.name)}>
                   <CloseIcon size={14} />
-                </button>
+                </IconButton>
               </span>
             )}
           </li>
@@ -229,9 +229,9 @@ function StatusSection({ statuses, canEdit, busy, run, error }: Shared & { statu
               </option>
             ))}
           </select>
-          <button type="submit" className={`${button.ghostButton} ${button.smallButton} ${editableRow.addButton}`} aria-disabled={busy || !name.trim() || undefined} data-testid="add-status">
+          <Button type="submit" size="small" busy={busy} unavailable={name.trim() ? undefined : 'Type a name first.'} data-testid="add-status">
             <PlusIcon size={14} /> Add status
-          </button>
+          </Button>
         </form>
       )}
     </Section>
@@ -261,10 +261,10 @@ function TypeSection({ types, canEdit, busy, run, error }: Shared & { types: Non
               <span className={rowList.rowActions}>
                 <MoveButtons name={t.name} busy={busy} up={i > 0} down={i < types.length - 1}
                   onMove={(d) => void run('type', 'issues.ReorderTypes', { typeIds: swap(ids, i, d) }, `Moved ${t.name} ${d < 0 ? 'up' : 'down'}`)} />
-                <button type="button" className={`${button.iconButton} ${editableRow.rowButton}`} aria-label={`Delete issue type ${t.name}`} aria-disabled={busy || undefined}
+                <IconButton aria-label={`Delete issue type ${t.name}`} busy={busy}
                   onClick={() => !busy && void run('type', 'issues.DeleteType', { typeId: t.id }, `Deleted issue type ${t.name}`, t.name)}>
                   <CloseIcon size={14} />
-                </button>
+                </IconButton>
               </span>
             )}
           </li>
@@ -274,9 +274,9 @@ function TypeSection({ types, canEdit, busy, run, error }: Shared & { types: Non
         <form className={editableRow.addForm} onSubmit={(e) => void add(e)}>
           <input className={`${field.fieldInput} ${editableRow.nameInput}`} value={name} maxLength={MAX_NAME} placeholder="New issue type" aria-label="New issue type name"
             onChange={(e) => setName(e.target.value)} data-testid="new-type-name" />
-          <button type="submit" className={`${button.ghostButton} ${button.smallButton} ${editableRow.addButton}`} aria-disabled={busy || !name.trim() || undefined} data-testid="add-type">
+          <Button type="submit" size="small" busy={busy} unavailable={name.trim() ? undefined : 'Type a name first.'} data-testid="add-type">
             <PlusIcon size={14} /> Add issue type
-          </button>
+          </Button>
         </form>
       )}
     </Section>
@@ -308,9 +308,9 @@ function LabelSection({ labels, canEdit, busy, run, error }: Shared & { labels: 
             )}
             {canEdit && (
               <span className={rowList.rowActions}>
-                <button type="button" className={`${button.iconButton} ${editableRow.rowButton}`} aria-label={`Delete label ${l.name}`} aria-disabled={busy || undefined} onClick={() => !busy && setDeleting(l)}>
+                <IconButton aria-label={`Delete label ${l.name}`} busy={busy} onClick={() => !busy && setDeleting(l)}>
                   <CloseIcon size={14} />
-                </button>
+                </IconButton>
               </span>
             )}
           </li>
@@ -328,9 +328,9 @@ function LabelSection({ labels, canEdit, busy, run, error }: Shared & { labels: 
               </label>
             ))}
           </div>
-          <button type="submit" className={`${button.ghostButton} ${button.smallButton} ${editableRow.addButton}`} aria-disabled={busy || !name.trim() || undefined} data-testid="add-label">
+          <Button type="submit" size="small" busy={busy} unavailable={name.trim() ? undefined : 'Type a name first.'} data-testid="add-label">
             <PlusIcon size={14} /> Add label
-          </button>
+          </Button>
         </form>
       )}
       {deleting && (
@@ -340,23 +340,27 @@ function LabelSection({ labels, canEdit, busy, run, error }: Shared & { labels: 
             <Dialog.Content className={dialog.dialogBox} data-testid="delete-label-dialog">
               <div className={dialog.dialogHead}>
                 <Dialog.Title className={dialog.dialogTitle}>Delete label {deleting.name}?</Dialog.Title>
-                <Dialog.Close className={button.iconButton} aria-label="Close">
-                  <CloseIcon size={16} />
+                <Dialog.Close asChild>
+                  <IconButton aria-label="Close">
+                    <CloseIcon size={16} />
+                  </IconButton>
                 </Dialog.Close>
               </div>
               <Dialog.Description className={dialog.dialogText}>Every issue that carries it loses it. This can’t be undone.</Dialog.Description>
               <div className={dialog.dialogActions}>
-                <Dialog.Close className={button.ghostButton} type="button">
-                  Cancel
+                <Dialog.Close asChild>
+                  <Button>
+                    Cancel
+                  </Button>
                 </Dialog.Close>
-                <button type="button" className={button.primaryButton} data-testid="confirm-delete-label"
+                <Button kind="delete" data-testid="confirm-delete-label"
                   onClick={() => {
                     const l = deleting
                     setDeleting(null)
                     void run('label', 'issues.DeleteLabel', { labelId: l.id }, `Deleted label ${l.name}`, l.name)
                   }}>
                   Delete label
-                </button>
+                </Button>
               </div>
             </Dialog.Content>
           </Dialog.Portal>

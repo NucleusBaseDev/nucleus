@@ -1,4 +1,7 @@
+/* It ends the row: its hit area stays inside the row, off the name beside it. */
 .rowMore {
+  --hit-x: -1px;
+
   opacity: 0;
 }
 
@@ -6,6 +9,13 @@
 [data-tree-row]:focus-visible .rowMore,
 .rowMore[data-state='open'] {
   opacity: 1;
+}
+
+/* It is higher than the row, which stays as high as one without it. */
+@media (width >= 600px) and (pointer: fine) {
+  .rowMore {
+    margin-block: calc(-1 * var(--space-1));
+  }
 }
 
 @media (hover: none) {

@@ -3,25 +3,25 @@
   border-top: 1px solid var(--hairline);
   color: var(--ink-2);
   display: grid;
-  font-size: var(--type-ui-size);
+  font-size: var(--text-ui);
   gap: var(--spacing-1) var(--spacing-4);
   grid-template-columns: minmax(0, 1fr) minmax(0, 20%) auto;
-  line-height: var(--type-ui-line);
+  line-height: var(--line-ui);
   overflow-wrap: anywhere;
   padding: var(--spacing-3) 0;
 }
 
 .auditRow strong {
   color: var(--ink);
-  font-weight: 650;
+  font-weight: var(--weight-strong);
 }
 
 .auditRow time,
 .eventContext,
 .auditPages {
   color: var(--muted);
-  font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
+  font-size: var(--text-meta);
+  line-height: var(--line-meta);
 }
 
 .eventContext {

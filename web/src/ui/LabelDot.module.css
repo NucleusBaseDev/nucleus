@@ -1,7 +1,7 @@
 /* Label colours: the curated palette, plus slate and red (DESIGN Label). */
 .dot {
   background: var(--label-color, var(--muted));
-  border-radius: var(--rounded-full);
+  border-radius: var(--round-full);
   display: inline-block;
   flex: none;
   height: 10px;

@@ -1,7 +1,14 @@
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  margin-block: var(--spacing-4);
+}
+
 .presets span {
   width: 36px;
   height: 20px;
-  border-radius: var(--rounded-kbd);
+  border-radius: var(--round-mark);
   background: linear-gradient(110deg, var(--backdrop-start) 33%, var(--box) 33% 66%, var(--accent) 66%);
 }
 
@@ -26,14 +33,14 @@
   padding: var(--spacing-3);
   background: var(--card);
   border: 1px solid var(--hairline);
-  border-radius: var(--rounded-card);
+  border-radius: var(--round-card);
 }
 
 .appearance > label {
   display: grid;
   gap: var(--spacing-1);
   min-width: 0;
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
 }
 
 .appearance > *,
@@ -56,16 +63,15 @@
   margin-block: var(--spacing-3);
   padding: var(--spacing-3);
   border: 1px solid var(--warn-ring);
-  border-radius: var(--rounded-row);
+  border-radius: var(--round-card);
   background: var(--warn-surface);
   color: var(--warn-ink);
 }
 
-.contrastWarning button {
-  display: block;
+/* On a line of its own, under the words. */
+.fix {
+  display: flex;
   margin-top: var(--spacing-2);
-  color: var(--box);
-  background: var(--warn-ink);
 }
 
 .themePreview {
@@ -75,15 +81,17 @@
   max-height: var(--radix-popover-content-available-height);
   overflow: auto;
   padding: var(--spacing-4);
-  border-radius: var(--rounded-panel);
+  border-radius: var(--round-card);
   background: var(--menu);
   color: var(--ink);
   box-shadow: var(--shadow-menu);
 }
 
-/* Two classes, to win over the row's own margin (choiceButtons.module.css). */
-.themePreview .previewTabs {
-  margin-top: 0;
+.previewHead {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-2);
+  margin-bottom: var(--spacing-4);
 }
 
 .themeSample {
@@ -96,7 +104,7 @@
 
 .themeSample section {
   background: var(--box);
-  border-radius: var(--rounded-box);
+  border-radius: var(--round-panel);
   overflow: hidden;
   padding: var(--spacing-4);
 }
@@ -112,10 +120,6 @@
   color: var(--accent-text);
 }
 
-.themeSample code {
-  font-family: var(--font-mono);
-}
-
 .sampleBoard {
   margin-top: var(--spacing-2);
 }
@@ -123,7 +127,7 @@
 .sampleBoard p {
   background: var(--card);
   box-shadow: var(--shadow-card);
-  border-radius: var(--rounded-board-card);
+  border-radius: var(--round-card);
   padding: var(--spacing-row-pad);
 }
 
@@ -134,7 +138,7 @@
 }
 
 .image {
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
 }
 
 .imageRow {
@@ -158,7 +162,7 @@
   width: 46px;
   height: 30px;
   border: 1px solid var(--hairline);
-  border-radius: var(--rounded-kbd);
+  border-radius: var(--round-mark);
   background: var(--box) center / cover;
 }
 

@@ -1,9 +1,9 @@
 import { Dialog } from 'radix-ui'
 import { useRef, type ComponentProps } from 'react'
 import type { ProjectRow } from '../../../data/issues'
+import { IconButton } from '../../../ui/Button'
 import { CloseIcon } from '../../../ui/icons'
 import { QuickAdd } from './QuickAdd'
-import button from '../../../ui/button.module.css'
 import dialog from '../../../ui/dialog.module.css'
 import styles from './QuickAddSheet.module.css'
 
@@ -39,8 +39,10 @@ export function QuickAddSheet({ project, draft, onClose }: { project: ProjectRow
         >
           <div className={dialog.dialogHead}>
             <Dialog.Title className={dialog.dialogTitle}>New issue in {project.name}</Dialog.Title>
-            <Dialog.Close className={button.iconButton} aria-label="Close">
-              <CloseIcon size={18} />
+            <Dialog.Close asChild>
+              <IconButton aria-label="Close">
+                <CloseIcon size={18} />
+              </IconButton>
             </Dialog.Close>
           </div>
           <QuickAdd ref={input} project={project} draft={draft} />

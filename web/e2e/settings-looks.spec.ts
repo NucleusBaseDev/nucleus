@@ -18,23 +18,27 @@ const sideways = (page: Page) => page.locator('#content').evaluate((el) => el.sc
 const settingRow = (page: Page, key: string) => page.locator(`[data-testid="setting-row"][data-key="${key}"]`)
 
 const sizes = [
-  { name: 'desktop', width: 1280, height: 900, control: 32 },
+  { name: 'desktop', width: 1280, height: 900, control: 36 },
   { name: 'phone', width: 390, height: 844, control: 44 },
   { name: 'small phone', width: 320, height: 700, control: 44 },
 ]
 
-for (const { name, width, height, control } of sizes) {
+/** Everything is at least 44px high on a touch screen of any size. */
+const height44 = (control: number) => (test.info().project.use.hasTouch ? 44 : control)
+
+for (const { name, width, height, control: drawn } of sizes) {
   test(`${name}: the section bar, the logo row and the statuses`, async ({ page }) => {
+    const control = height44(drawn)
     await page.setViewportSize({ width, height })
     const { wsUrl, projectUrl } = await setUp(page)
     await page.goto(wsUrl)
 
-    // FEN-256: one bar as wide as the column, lower than the 44px buttons it had.
+    // FEN-256: one bar as wide as the column, as high as the buttons.
     const bar = page.getByRole('tablist', { name: 'Settings sections' })
     const general = bar.getByRole('tab', { name: 'General' })
     const theme = bar.getByRole('tab', { name: 'Theme' })
     const barBox = await box(bar)
-    expect(barBox.height).toBe(36)
+    expect(barBox.height).toBe(control)
     expect(barBox.width).toBeCloseTo((await box(page.getByTestId('settings-body'))).width, 0)
     expect((await box(general)).y).toBe((await box(theme)).y)
     await expect(general).toHaveAttribute('aria-selected', 'true')
@@ -86,7 +90,7 @@ for (const { name, width, height, control } of sizes) {
     expect((await box(field)).height).toBe(control)
     if (width >= 600) {
       const rows = await Promise.all([0, 1].map((i) => box(statuses.getByTestId('catalog-row').nth(i))))
-      expect(rows[1].y - rows[0].y).toBeLessThanOrEqual(40)
+      expect(rows[1].y - rows[0].y).toBeLessThanOrEqual(control + 8)
     }
     // FEN-273
     const help = await box(statuses.getByText('Issues move through these.'))
@@ -111,7 +115,7 @@ for (const { name, width, height, control } of sizes) {
     await expect(step('project')).toHaveAttribute('aria-current', 'location')
     for (const level of ['instance', 'org', 'workspace', 'project']) {
       const b = await box(step(level))
-      expect(b.height).toBe(width < 600 ? 44 : 30)
+      expect(b.height).toBe(width < 600 ? 44 : 28)
       expect(b.x + b.width).toBeLessThanOrEqual(width)
     }
     expect(await sideways(page)).toBe(0)

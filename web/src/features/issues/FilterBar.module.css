@@ -1,6 +1,6 @@
 /* Filter, sort and group (DESIGN Board & list; mockups/key-board.html §1–3). Tokens only. */
 .filterBar {
-  /* Every control is as tall as the segmented control. */
+  /* The title filter is as tall as the buttons. */
   --bar-control: 36px;
   align-items: center;
   display: flex;
@@ -23,44 +23,13 @@
   margin-left: 0;
 }
 
-/* Two classes, to win over the buttons' own height. */
-.filterBar .control {
-  min-height: var(--bar-control);
-  padding-block: 0;
-  position: relative;
-}
-
-/* 44px hit area around the 36px button. */
-.control::after {
-  content: '';
-  inset: -4px 0;
-  position: absolute;
-}
-
 /* Two classes, to win over .fieldInput. */
 .filterBar .titleFilter {
   flex: 1 1 124px;
-  font-size: var(--type-size-13-5);
+  font-size: var(--text-ui);
   max-width: 280px;
   min-height: var(--bar-control);
   min-width: 124px;
-}
-
-/* Two classes, to win over the segmented control's own buttons. */
-.filterBar .modeSwitch button {
-  align-items: center;
-  display: inline-flex;
-  gap: var(--space-6);
-  min-height: calc(var(--bar-control) - 6px);
-  min-width: 0;
-}
-
-.modeSwitch button svg {
-  color: var(--faint-mark);
-}
-
-.modeSwitch button[aria-checked='true'] svg {
-  color: var(--accent);
 }
 
 /* Keep the same toolbar footprint when switching views, even when it wraps. */
@@ -73,14 +42,8 @@
   visibility: hidden;
 }
 
-@media (width < 600px) {
+@media (width < 600px), (pointer: coarse) {
   .filterBar {
     --bar-control: 44px;
-  }
-}
-
-@media (forced-colors: active) {
-  .modeSwitch button[aria-checked='true'] svg {
-    color: HighlightText;
   }
 }

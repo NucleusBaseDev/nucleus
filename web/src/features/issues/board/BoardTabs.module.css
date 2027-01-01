@@ -10,30 +10,29 @@
   align-items: center;
   background: none;
   border: 0;
-  border-radius: var(--rounded-full);
+  border-radius: var(--round-full);
   color: var(--muted);
   cursor: pointer;
   display: inline-flex;
   flex: none;
   font: inherit;
-  font-size: var(--type-size-13);
-  font-weight: 600;
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
   gap: var(--space-6);
   min-height: var(--spacing-touch-min);
   padding: 0 var(--space-14);
 }
 
-.tab code {
+.count {
   color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--type-size-10-5);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
 }
 
 .tab[aria-selected='true'] {
   background: var(--wash-active);
   box-shadow: inset 0 0 0 1px var(--accent);
   color: var(--active-ink);
-  font-weight: 650;
 }
 
 .tab[data-over] {
@@ -49,13 +48,13 @@
 
 .dots i {
   background: var(--hairline-strong);
-  border-radius: 50%;
+  border-radius: var(--round-full);
   height: 6px;
   width: 6px;
 }
 
 .dots i[data-on] {
   background: var(--accent);
-  border-radius: 3px;
+  border-radius: var(--round-full);
   width: 18px;
 }

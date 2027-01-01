@@ -1,11 +1,10 @@
 import { DropdownMenu } from 'radix-ui'
 import { useRef, type RefObject } from 'react'
+import { IconButton } from '../../../ui/Button'
 import { ChevronDownIcon, ChevronRightIcon, MoreIcon, PlusIcon } from '../../../ui/icons'
 import { SteadyMenuContent } from '../../../ui/SteadyMenu'
 import menu from '../../../ui/menu.module.css'
 import section from '../../../ui/railSection.module.css'
-import more from '../tree/moreButton.module.css'
-import styles from './KnowledgeHead.module.css'
 
 /**
  * The Knowledge header: its collapse button and, for editors (`editable`),
@@ -43,8 +42,10 @@ export function KnowledgeHead({ collapsed, onToggle, editable, moreRef, addRef, 
       {editable && (
         <span className={section.railActions}>
           <DropdownMenu.Root>
-            <DropdownMenu.Trigger className={`${more.moreButton} ${styles.homeMore}`} aria-label="More actions for Home" ref={moreRef}>
-              <MoreIcon size={14} />
+            <DropdownMenu.Trigger asChild>
+              <IconButton size="small" aria-label="More actions for Home" ref={moreRef}>
+                <MoreIcon size={14} />
+              </IconButton>
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
               <SteadyMenuContent className={menu.popup} align="end" sideOffset={4} onCloseAutoFocus={onCloseAutoFocus}>
@@ -55,8 +56,10 @@ export function KnowledgeHead({ collapsed, onToggle, editable, moreRef, addRef, 
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
           <DropdownMenu.Root>
-            <DropdownMenu.Trigger className={section.railAdd} aria-label="New in Knowledge" ref={addRef}>
-              <PlusIcon size={13} />
+            <DropdownMenu.Trigger asChild>
+              <IconButton size="small" aria-label="New in Knowledge" ref={addRef}>
+                <PlusIcon size={13} />
+              </IconButton>
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
               <SteadyMenuContent className={menu.popup} align="end" sideOffset={4} onCloseAutoFocus={onCloseAutoFocus}>

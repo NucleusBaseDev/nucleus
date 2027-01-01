@@ -13,10 +13,10 @@ import {
   useTrash,
   useTrashedOrgs,
 } from '../../data/trash'
+import { Button } from '../../ui/Button'
 import { announce } from '../../ui/announce'
 import { Confirm } from '../../ui/Confirm'
 import settingsScreen from './settingsScreen.module.css'
-import button from '../../ui/button.module.css'
 import field from '../../ui/field.module.css'
 import hint from '../../ui/hint.module.css'
 import rowList from '../../ui/rowList.module.css'
@@ -86,9 +86,9 @@ export function DeleteContainer({ level, orgId, id, name, workspaceId }: { level
         Delete {what}
       </h2>
       <p className={settingsScreen.sectionHelp}>Moves {name} and everything in it to the trash.</p>
-      <button type="button" className={button.dangerButton} onClick={() => setOpen(true)} data-testid={`delete-${level}`}>
+      <Button kind="delete" onClick={() => setOpen(true)} data-testid={`delete-${level}`}>
         Delete {what}…
-      </button>
+      </Button>
       {error && (
         <p className={field.fieldError} role="alert" data-testid="delete-error">
           {error}
@@ -155,19 +155,19 @@ function TrashList({ rows, emptyText, onRestore, onPurge }: {
             <li key={r.id} className={`${rowList.listRow} ${rowList.trashRow}`} data-testid="trash-row">
               <span className={rowList.trashText}>
                 <span className={rowList.trashName}>{r.name}</span>
-                <span className={hint.monoHint}>
+                <span className={hint.metaHint}>
                   {r.holds} · deleted by {r.by} {when(r.at)}
                 </span>
               </span>
               <span className={rowList.rowActions}>
-                <button type="button" className={`${button.ghostButton} ${button.smallButton}`} aria-disabled={busy || undefined} data-testid="trash-restore"
+                <Button size="small" busy={busy} data-testid="trash-restore"
                   onClick={() => void run(() => onRestore(r), `Restored ${r.name}`)}>
                   Restore
-                </button>
-                <button type="button" className={button.dangerButton} aria-disabled={busy || undefined} data-testid="trash-purge"
+                </Button>
+                <Button kind="delete" size="small" busy={busy} data-testid="trash-purge"
                   onClick={() => !busy && setPurging(r)}>
                   Delete permanently…
-                </button>
+                </Button>
               </span>
             </li>
           ))}

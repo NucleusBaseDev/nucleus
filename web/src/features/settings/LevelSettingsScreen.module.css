@@ -1,8 +1,8 @@
 /* Tells members that root can open the organization, above the level picker. */
 .rootAccessNote {
   color: var(--muted);
-  font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
+  font-size: var(--text-meta);
+  line-height: var(--line-meta);
   margin: 0 0 var(--spacing-5);
 }
 
@@ -11,17 +11,15 @@
   display: none;
 }
 
-/* Desktop: this screen's fields, buttons and rows are lower, so more settings fit. Dialogs and menus open outside it. */
-@media (width >= 600px) {
+/* Desktop: this screen's fields and rows are lower, so more settings fit. Dialogs and menus open outside it. */
+@media (width >= 600px) and (pointer: fine) {
   .levelSettings {
-    --control-height: 32px;
-    --control-pad: 0;
+    --control-height: 36px;
   }
 }
 
-/* The sections: one bar across the column (ui/viewSwitch.module.css draws the segments). */
+/* The sections: one bar across the column (ui/segmented.module.css draws the segments). */
 .levelSettings .sectionNav {
-  box-sizing: border-box;
   display: flex;
   margin-top: var(--spacing-4);
 }
@@ -48,46 +46,6 @@
   min-width: 0;
 }
 
-/* A switch: a track with a knob, on in the accent colour. */
-.switchTrack {
-  background: var(--control-surface, var(--box));
-  border: 0;
-  border-radius: var(--rounded-full);
-  box-shadow: inset 0 0 0 1px var(--control-border);
-  cursor: pointer;
-  flex: none;
-  height: 24px;
-  margin: var(--space-2) 0;
-  padding: 0;
-  position: relative;
-  width: 42px;
-}
-
-.switchKnob {
-  background: var(--muted);
-  border-radius: var(--rounded-full);
-  height: 16px;
-  left: 4px;
-  position: absolute;
-  top: 4px;
-  transition: transform 120ms ease;
-  width: 16px;
-}
-
-.switchTrack[aria-checked='true'] {
-  background: var(--accent);
-  box-shadow: none;
-}
-
-.switchTrack[aria-checked='true'] .switchKnob {
-  background: var(--on-accent);
-  transform: translateX(18px);
-}
-
-.switchTrack[aria-disabled='true'] {
-  cursor: default;
-}
-
 .templateEditor {
   margin-top: var(--spacing-3);
 }
@@ -107,8 +65,8 @@
 .megabytesUnit,
 .megabytesValue {
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
 }
 
 .saveBar {
@@ -123,25 +81,5 @@
   .templateEditor select.templateCategory {
     flex: 1 1 auto;
     margin-left: var(--space-24);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .switchKnob {
-    transition: none;
-  }
-}
-
-@media (forced-colors: active) {
-  .switchTrack {
-    border: 1px solid ButtonText;
-  }
-
-  .switchKnob {
-    background: ButtonText;
-  }
-
-  .switchTrack[aria-checked='true'] {
-    background: Highlight;
   }
 }

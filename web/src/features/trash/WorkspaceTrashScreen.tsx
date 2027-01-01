@@ -3,12 +3,12 @@ import { useRef, useState } from 'react'
 import { ApiError } from '../../data/client'
 import { relativeTime } from '../../data/history'
 import { changeTrashedItem, useWorkspaceTrash, type TrashedItem } from '../../data/trash'
+import { Button } from '../../ui/Button'
 import { useHeadingFocus } from '../../ui/focus'
 import { FolderIcon, IssueIcon, PageIcon } from '../../ui/icons'
 import { useScreenTitle } from '../../ui/screenTitle'
 import { useKbContext } from '../../data/kbContext'
 import { Confirm } from '../../ui/Confirm'
-import button from '../../ui/button.module.css'
 import field from '../../ui/field.module.css'
 import hint from '../../ui/hint.module.css'
 import listScreen from '../../ui/listScreen.module.css'
@@ -77,7 +77,7 @@ function TrashItems({ orgId, workspaceId }: { orgId: string; workspaceId: string
         {trash.error instanceof ApiError && [403, 404].includes(trash.error.status)
           ? 'Workspace not found or no access.'
           : 'Couldn’t load Trash.'}
-        <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => void trash.refetch()}>Retry</button>
+        <Button size="small" onClick={() => void trash.refetch()}>Retry</Button>
       </div>
     )
   }
@@ -93,20 +93,20 @@ function TrashItems({ orgId, workspaceId }: { orgId: string; workspaceId: string
             <li key={item.trashUnitId} className={`${rowList.listRow} ${rowList.trashRow}`} data-testid="trash-row">
               <span className={rowList.trashText}>
                 <span className={rowList.trashName}><Icon size={16} /> {item.name}</span>
-                <span className={hint.monoHint}>
+                <span className={hint.metaHint}>
                   {item.itemKind} · {item.location} · deleted by {item.actorLabel}{' '}
                   <time dateTime={item.trashedAt} title={new Date(item.trashedAt).toLocaleString()}>{relativeTime(item.trashedAt)}</time>
                 </span>
-                {item.parentTrashed && <span className={hint.monoHint}>Restore the parent first.</span>}
+                {item.parentTrashed && <span className={hint.metaHint} id={`blocked-${item.trashUnitId}`}>Restore the parent first.</span>}
               </span>
               <span className={rowList.rowActions}>
-                <button type="button" className={`${button.ghostButton} ${button.smallButton}`} data-testid="trash-restore"
-                  disabled={busy || item.parentTrashed} aria-label={`Restore ${item.name}`}
-                  onClick={() => void run(item, 'restore')}>Restore</button>
+                <Button size="small" data-testid="trash-restore"
+                  busy={busy} aria-disabled={item.parentTrashed || undefined} aria-describedby={item.parentTrashed ? `blocked-${item.trashUnitId}` : undefined}
+                  aria-label={`Restore ${item.name}`} onClick={() => !item.parentTrashed && void run(item, 'restore')}>Restore</Button>
                 {item.canPurge && (
-                  <button type="button" className={button.dangerButton} data-testid="trash-purge"
-                    disabled={busy} aria-label={`Delete ${item.name} permanently`}
-                    onClick={() => setPurging(item)}>Delete permanently…</button>
+                  <Button kind="delete" size="small" data-testid="trash-purge"
+                    busy={busy} aria-label={`Delete ${item.name} permanently`}
+                    onClick={() => setPurging(item)}>Delete permanently…</Button>
                 )}
               </span>
             </li>

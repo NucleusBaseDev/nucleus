@@ -3,6 +3,9 @@ import type { GroupField, ListGroup } from '../../../data/issueView'
 import { FoldColumnIcon } from '../../../ui/icons'
 import { GroupMark } from '../GroupMark'
 import { DONE_DAYS } from './useDoneLimit'
+import { classes } from '../../../ui/classes'
+import { iconButtonLook } from '../../../ui/buttonLook'
+import { Button } from '../../../ui/Button'
 import styles from './BoardColumn.module.css'
 
 /** A column of the board: its head with the fold button, then `children` while it is open. */
@@ -35,13 +38,13 @@ export function BoardColumn({ group, field, count, folded, onToggle, phone, over
           <>
             <GroupMark group={group} field={field} />
             <span className={styles.columnName} data-testid="column-name">{group.name}</span>
-            <code className={styles.columnCount} data-testid="column-count">{count}</code>
+            <span className={styles.columnCount} data-testid="column-count">{count}</span>
           </>
         )}
         {field !== 'none' && (
           <button
             type="button"
-            className={styles.fold}
+            className={folded ? styles.strip : classes(iconButtonLook('small'), styles.fold)}
             aria-expanded={!folded}
             aria-label={folded ? `Show ${group.name}, ${summary}` : `Fold column, ${group.name}`}
             title={folded ? `Show ${group.name} · ${summary}` : 'Fold column'}
@@ -50,7 +53,7 @@ export function BoardColumn({ group, field, count, folded, onToggle, phone, over
             {folded ? (
               <>
                 <GroupMark group={group} field={field} />
-                <code className={styles.columnCount} data-testid="column-count">{count}</code>
+                <span className={styles.columnCount} data-testid="column-count">{count}</span>
                 <span className={styles.columnName} data-testid="column-name">{group.name}</span>
               </>
             ) : <FoldColumnIcon />}
@@ -77,9 +80,9 @@ export function DoneFoot({ count, showAll, onShowAll }: { count: string | number
   return (
     <div className={styles.doneFoot}>
       {!showAll && <small>Done in the last {DONE_DAYS} days</small>}
-      <button type="button" className={styles.doneMore} onClick={() => onShowAll(!showAll)} data-testid="show-all-done">
+      <Button kind="quiet" size="small" onClick={() => onShowAll(!showAll)} data-testid="show-all-done">
         {showAll ? `Show the last ${DONE_DAYS} days` : `Show all done · ${count}`}
-      </button>
+      </Button>
     </div>
   )
 }

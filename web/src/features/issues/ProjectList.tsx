@@ -9,6 +9,7 @@ import { useCurrentPrefix } from '../../ui/currentProject'
 import { useKbContext } from '../../data/kbContext'
 import { NewProjectDialog } from './NewProjectDialog'
 import { ProjectTile } from '../../ui/ProjectTile'
+import { IconButton } from '../../ui/Button'
 import section from '../../ui/railSection.module.css'
 import styles from './ProjectList.module.css'
 
@@ -45,13 +46,13 @@ export function ProjectList({ collapsed, onCollapse }: { collapsed: boolean; onC
         </button>
         {canCreate && (
           <span className={section.railActions}>
-            <button type="button" className={section.railAdd} aria-label="New project" title="New project" onClick={() => {
+            <IconButton size="small" aria-label="New project" title="New project" onClick={() => {
               // A new project must show up: open a collapsed section first.
               if (collapsed) onCollapse(false)
               setCreating(true)
             }} data-testid="new-project">
               <PlusIcon size={13} />
-            </button>
+            </IconButton>
           </span>
         )}
       </div>

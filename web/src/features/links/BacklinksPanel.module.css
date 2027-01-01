@@ -14,15 +14,13 @@
 
 .panelLabel {
   align-items: center;
-  color: var(--label-ink);
+  color: var(--muted);
   display: flex;
-  font-size: var(--type-label-caps-size);
-  font-weight: var(--type-label-caps-weight);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
   gap: var(--space-8);
-  letter-spacing: var(--type-label-caps-tracking);
-  line-height: var(--type-label-caps-line);
+  line-height: var(--line-meta);
   margin: 0;
-  text-transform: uppercase;
 }
 
 .panelLabel svg {
@@ -31,8 +29,8 @@
 
 .panelLabel b {
   color: var(--faint);
-  font-family: var(--font-mono);
-  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-ui);
   letter-spacing: 0;
 }
 
@@ -41,79 +39,9 @@
   padding: 0 var(--space-2);
 }
 
-.sort {
-  border-radius: var(--rounded-full);
-  box-shadow: 0 0 0 1px var(--control-border);
-  display: inline-flex;
-}
-
-.sort button {
-  background: none;
-  border: 0;
-  border-radius: var(--rounded-full);
-  color: var(--muted);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--type-size-11-5);
-  font-weight: 600;
-  min-height: 26px;
-  padding: 0 var(--space-10);
-}
-
-.sort button[aria-pressed='true'] {
-  background: var(--wash-active);
-  color: var(--active-ink);
-}
-
 .kindFilter {
-  background: var(--box);
-  border-radius: var(--rounded-button);
-  box-shadow: inset 0 0 0 1px var(--control-border);
   display: flex;
-  gap: var(--space-2);
   margin-bottom: var(--space-12);
-  padding: var(--space-3);
-}
-
-.kindFilter label {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  position: relative;
-}
-
-/* Native radios provide one tab stop and arrow navigation, with a 44px target. */
-.kindFilter input {
-  cursor: pointer;
-  height: calc(100% + 14px);
-  inset: -7px 0;
-  margin: 0;
-  opacity: 0;
-  position: absolute;
-  width: 100%;
-}
-
-.kindFilter span {
-  align-content: center;
-  border-radius: 9px;
-  color: var(--ink-2);
-  font-size: var(--type-size-12);
-  font-weight: 600;
-  min-height: 30px;
-  text-align: center;
-  width: 100%;
-}
-
-.kindFilter input:checked + span {
-  background: var(--wash-active);
-  box-shadow: inset 0 0 0 1px var(--accent);
-  color: var(--active-ink);
-}
-
-@media (forced-colors: active) {
-  .kindFilter input:checked + span {
-    border: 1px solid Highlight;
-  }
 }
 
 .backlinksList,
@@ -128,7 +56,7 @@
 
 .backlinkCard {
   background: linear-gradient(180deg, var(--group-header-start, transparent), var(--group-header-end, transparent)), var(--group-header, transparent);
-  border-radius: var(--rounded-card);
+  border-radius: var(--round-card);
   box-shadow: 0 0 0 1px var(--hairline);
   color: var(--ink);
   display: block;
@@ -153,15 +81,13 @@
 
 .key {
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
+  font-size: var(--text-meta);
 }
 
 .projectName,
 .path {
   color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--type-size-11);
+  font-size: var(--text-meta);
   margin-left: auto;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -174,8 +100,8 @@
 
 .cardTitle {
   display: block;
-  font-size: var(--type-size-14-5);
-  font-weight: 650;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-strong);
   line-height: 1.35;
   margin: var(--space-8) 0 var(--space-10);
   overflow-wrap: anywhere;
@@ -199,11 +125,11 @@
 }
 
 .statusPill {
-  border-radius: var(--rounded-full);
+  border-radius: var(--round-full);
   box-shadow: 0 0 0 1px var(--hairline);
   color: var(--muted);
-  font-size: var(--type-size-11-5);
-  font-weight: 600;
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
   line-height: 1.4;
   padding: var(--space-1) var(--space-9);
 }
@@ -220,12 +146,12 @@
 .outLink {
   align-items: center;
   background: linear-gradient(180deg, var(--group-header-start, transparent), var(--group-header-end, transparent)), var(--group-header, transparent);
-  border-radius: var(--rounded-card);
+  border-radius: var(--round-card);
   box-shadow: 0 0 0 1px var(--hairline);
   color: var(--ink);
   display: flex;
-  font-size: var(--type-ui-size);
-  font-weight: 650;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-strong);
   gap: var(--space-8);
   min-height: 44px;
   padding: var(--space-8) var(--space-14);
@@ -244,9 +170,8 @@
 
 .outLink small {
   color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--type-size-11);
-  font-weight: 500;
+  font-size: var(--text-meta);
+  font-weight: var(--weight-ui);
   margin-left: auto;
   text-align: right;
 }

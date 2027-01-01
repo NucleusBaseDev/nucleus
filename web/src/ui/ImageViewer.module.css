@@ -12,8 +12,6 @@
 }
 
 .bar {
-  --control-height: 32px;
-
   align-items: center;
   display: flex;
   gap: var(--space-16);
@@ -52,7 +50,7 @@
 
 .failed {
   color: var(--muted);
-  font-size: var(--type-size-13-5);
+  font-size: var(--text-ui);
   inset: 50% 0 auto;
   margin: 0;
   position: absolute;
@@ -71,30 +69,21 @@
 
 .title {
   color: var(--ink);
-  font-size: var(--type-size-13-5);
-  font-weight: var(--type-ui-weight);
+  font-size: var(--text-ui);
+  font-weight: var(--weight-ui);
   line-height: 1.55;
   margin: 0;
 }
 
 .caption {
   color: var(--muted);
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
   line-height: 1.55;
   margin: var(--space-2) 0 0;
 }
 
 @media (width < 600px) {
-  .bar {
-    --control-height: var(--spacing-touch-min);
-  }
-
   .stage {
     margin: 0;
-  }
-
-  .bar .close {
-    height: var(--spacing-touch-min);
-    width: var(--spacing-touch-min);
   }
 }

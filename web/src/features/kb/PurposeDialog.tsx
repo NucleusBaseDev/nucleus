@@ -1,9 +1,9 @@
 import { Dialog } from 'radix-ui'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { MAX_PURPOSE, purposeProblem } from '../../data/kb'
+import { Button, IconButton } from '../../ui/Button'
 import { announce } from '../../ui/announce'
 import { CloseIcon } from '../../ui/icons'
-import button from '../../ui/button.module.css'
 import dialog from '../../ui/dialog.module.css'
 import field from '../../ui/field.module.css'
 import styles from './PurposeDialog.module.css'
@@ -47,8 +47,10 @@ export function PurposeDialog({ name, purpose, onSave, onClose }: { name: string
         >
           <div className={dialog.dialogHead}>
             <Dialog.Title className={dialog.dialogTitle}>Purpose of “{name}”</Dialog.Title>
-            <Dialog.Close className={button.iconButton} aria-label="Close">
-              <CloseIcon size={16} />
+            <Dialog.Close asChild>
+              <IconButton aria-label="Close">
+                <CloseIcon size={16} />
+              </IconButton>
             </Dialog.Close>
           </div>
           <form className={styles.purposeForm} onSubmit={submit} noValidate>
@@ -78,12 +80,14 @@ export function PurposeDialog({ name, purpose, onSave, onClose }: { name: string
               </p>
             )}
             <div className={dialog.dialogActions}>
-              <Dialog.Close className={button.ghostButton} type="button">
-                Cancel
+              <Dialog.Close asChild>
+                <Button>
+                  Cancel
+                </Button>
               </Dialog.Close>
-              <button type="submit" className={button.primaryButton}>
+              <Button type="submit" kind="main">
                 Save
-              </button>
+              </Button>
             </div>
           </form>
         </Dialog.Content>

@@ -18,7 +18,7 @@
 
 .swatch {
   align-items: center;
-  border-radius: var(--rounded-full);
+  border-radius: var(--round-full);
   cursor: pointer;
   display: inline-flex;
   height: 28px;

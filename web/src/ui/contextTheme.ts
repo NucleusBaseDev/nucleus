@@ -16,7 +16,7 @@ function preset(start: string, end: string, box: string, card: string, menu: str
   return {
     '--backdrop-start': start, '--backdrop-end': end, '--box': box, '--card': card, '--menu': menu,
     '--hairline': line, '--control-border': control, '--toggle-off': control, '--faint': faint,
-    '--kbd': card, '--phone-surface': end, '--card-ring': line,
+    '--button-fill': mix(card, '#FFFFFF', 0.02), '--button-fill-hover': mix(card, '#FFFFFF', 0.05), '--kbd': card, '--phone-surface': end, '--card-ring': line,
     '--ink': '#E8F3EF', '--ink-2': '#C3D3CD', '--ink-title': '#F4FBF8', '--muted': '#8AA39B',
     '--label-ink': luminance(faint) > luminance('#7E978F') ? faint : '#7E978F', '--faint-mark': '#5F7770',
     ...(todo && { '--status-todo': todo, '--status-backlog': todo }),
@@ -70,7 +70,9 @@ function accents(color: string, dark: boolean, tokens: Tokens) {
   const card = tokens['--card'] ?? (dark ? '#18191C' : '#ffffff')
   const accent = legible(color, card, 3)
   const soft = mix(box, accent, 0.12)
-  const ink = legible(color, soft, 4.5)
+  // Text on the accent tint, and on a button's fill under the pointer.
+  const fill = tokens['--button-fill'] ?? (dark ? '#212327' : '#E9F1EF')
+  const ink = legible(legible(color, soft, 4.5), fill, 4.5)
   const text = legible(color, dark ? mix(card, accent, 0.14) : box, 4.5)
   const onAccent = contrast(accent, '#000000') >= 4.5 ? '#000000' : '#ffffff'
   const highlight = mix(accent, onAccent === '#ffffff' ? '#000000' : '#ffffff', 0.18)
@@ -87,7 +89,8 @@ function accents(color: string, dark: boolean, tokens: Tokens) {
   }
 }
 
-const radii = { kbd: 6, tree: 9, 'chip-inline': 7, control: 11, row: 12, button: 12, 'board-card': 13, menu: 14, card: 16, panel: 18, box: 24 }
+/** The corners a theme's corner size scales, at the default of 24px. The sign-in container keeps its own. */
+const corners = { mark: 6, control: 10, card: 14, panel: 24 }
 const asset = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
 export function themeTokens(theme: ContextTheme, mode: Theme): Tokens {
@@ -102,7 +105,7 @@ export function themeTokens(theme: ContextTheme, mode: Theme): Tokens {
   }
   if (v.font === 'ibm-plex-mono') tokens['--font-mono'] = '"IBM Plex Mono", monospace'
   if (v.radius !== undefined && Number.isInteger(v.radius) && v.radius >= 0 && v.radius <= 32) {
-    for (const [name, size] of Object.entries(radii)) tokens['--rounded-' + name] = Math.round(size * v.radius / 24) + 'px'
+    for (const [name, size] of Object.entries(corners)) tokens['--round-' + name] = Math.round(size * v.radius / 24) + 'px'
   }
   for (const key of ['cover', 'background'] as const) {
     const id = v[key]

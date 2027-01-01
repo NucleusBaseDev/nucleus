@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import { useKb } from '../../../data/kbHooks'
+import { Button } from '../../../ui/Button'
 import { storedOf, type Row } from './visibleRows'
 import rowNote from '../../../ui/rowNote.module.css'
-import button from '../../../ui/button.module.css'
 import styles from './RowNotes.module.css'
 
 /** Under a row: a create or a change that couldn't be saved, or why the last change was refused. */
@@ -34,12 +34,12 @@ function FailedNote({ children, onRetry, onDiscard }: { children: ReactNode; onR
   return (
     <div className={`${rowNote.note} ${rowNote.error} ${styles.treeNote}`}>
       <span>{children}</span>
-      <button type="button" className={button.quietButton} onClick={onRetry}>
+      <Button kind="quiet" size="small" onClick={onRetry}>
         Retry
-      </button>
-      <button type="button" className={button.quietButton} onClick={onDiscard}>
+      </Button>
+      <Button kind="quiet" size="small" onClick={onDiscard}>
         Discard
-      </button>
+      </Button>
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useOrgProjects } from '../../data/issuesHooks'
 import { useSearch, type SearchFilters, type SearchResult } from '../../data/search'
+import { Button } from '../../ui/Button'
 import { announce } from '../../ui/announce'
 import { IssueIcon, PageIcon, SearchIcon } from '../../ui/icons'
 import { FilterPicker } from '../../ui/FilterPicker'
@@ -9,7 +10,7 @@ import { PickerMenu } from '../../ui/PickerMenu'
 import { useKbContext } from '../../data/kbContext'
 import { validateSearchParams, type SearchParams } from './searchParams'
 import { useScreenTitle } from '../../ui/screenTitle'
-import button from '../../ui/button.module.css'
+import { buttonLook } from '../../ui/buttonLook'
 import field from '../../ui/field.module.css'
 import srOnly from '../../ui/srOnly.module.css'
 import styles from './SearchScreen.module.css'
@@ -148,9 +149,9 @@ export function SearchScreen({ params }: { params: SearchParams }) {
           open={picker === 'ws'}
           onOpenChange={(o) => setPicker(o ? 'ws' : '')}
         >
-          <button type="button" className={button.ghostButton} aria-label={`Workspace: ${wsName}`} data-testid="search-filter-ws" data-on={params.ws?.length ? '' : undefined}>
+          <Button aria-label={`Workspace: ${wsName}`} data-testid="search-filter-ws" on={!!params.ws?.length}>
             {wsName}
-          </button>
+          </Button>
         </FilterPicker>
         <FilterPicker
           label="Projects"
@@ -164,15 +165,13 @@ export function SearchScreen({ params }: { params: SearchParams }) {
           open={picker === 'project'}
           onOpenChange={(o) => setPicker(o ? 'project' : '')}
         >
-          <button
-            type="button"
-            className={button.ghostButton}
+          <Button
             aria-label={`Project: ${projectName}`}
             data-testid="search-filter-project"
-            data-on={params.project?.length ? '' : undefined}
+            on={!!params.project?.length}
           >
             {projectName}
-          </button>
+          </Button>
         </FilterPicker>
         <PickerMenu
           label="Type"
@@ -181,7 +180,7 @@ export function SearchScreen({ params }: { params: SearchParams }) {
           current={params.kind ?? ''}
           onChoose={(v) => setFilters({ kind: (v || undefined) as SearchParams['kind'] })}
           triggerProps={{
-            className: button.ghostButton,
+            className: buttonLook(),
             'aria-label': `Type: ${kindName}`,
             'data-testid': 'search-filter-kind',
             'data-on': params.kind ? '' : undefined,
@@ -190,9 +189,9 @@ export function SearchScreen({ params }: { params: SearchParams }) {
           <span>{kindName}</span>
         </PickerMenu>
         {active > 0 && (
-          <button type="button" className={button.quietButton} onClick={() => setFilters({ ws: [], project: [], kind: undefined })} data-testid="search-clear">
+          <Button kind="quiet" size="small" onClick={() => setFilters({ ws: [], project: [], kind: undefined })} data-testid="search-clear">
             Clear filters
-          </button>
+          </Button>
         )}
       </div>
 
@@ -203,9 +202,9 @@ export function SearchScreen({ params }: { params: SearchParams }) {
       ) : search.isError ? (
         <p className={styles.searchNote} role="alert" data-testid="search-error">
           Search failed.{' '}
-          <button type="button" className={button.quietButton} onClick={() => void search.refetch()}>
+          <Button kind="quiet" size="small" onClick={() => void search.refetch()}>
             Retry
-          </button>
+          </Button>
         </p>
       ) : !results ? (
         <p className={styles.searchNote}>Searching…</p>

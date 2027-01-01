@@ -11,55 +11,35 @@
   align-items: center;
   background: none;
   border: 0;
-  border-radius: var(--rounded-control);
-  color: var(--label-ink);
+  border-radius: var(--round-control);
+  color: var(--muted);
   cursor: pointer;
   display: inline-flex;
   font-family: var(--font-ui);
-  font-size: var(--type-label-caps-size);
-  font-weight: var(--type-label-caps-weight);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
   gap: var(--space-6);
-  letter-spacing: var(--type-label-caps-tracking);
   min-height: 28px;
   padding: 0 var(--space-6);
-  text-transform: uppercase;
 }
 
 .railToggle svg {
   color: var(--state-mark);
 }
 
+/* Side by side, so each reaches only to the gap between them. */
 .railActions {
+  --hit-x: -1px;
+
   align-items: center;
   display: inline-flex;
   gap: var(--space-2);
   margin-left: auto;
 }
 
-.railAdd {
-  align-items: center;
-  background: none;
-  border: 0;
-  border-radius: 8px;
-  color: var(--state-mark);
-  cursor: pointer;
-  display: inline-grid;
-  height: 28px;
-  justify-items: center;
-  margin-left: 0;
-  position: relative;
-  width: 28px;
-}
-
-.railAdd::after {
-  content: '';
-  inset: -8px;
-  position: absolute;
-}
-
 /* On the head's label column. A dialog's empty list says it the same way. */
 .emptyNote {
   color: var(--muted);
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
   margin: var(--spacing-1) var(--space-10) var(--spacing-1) var(--space-28);
 }

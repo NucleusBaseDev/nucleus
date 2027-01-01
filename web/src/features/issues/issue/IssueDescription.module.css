@@ -31,7 +31,7 @@
 .invite {
   background: none;
   border: 1px dashed var(--control-border);
-  border-radius: var(--rounded-menu);
+  border-radius: var(--round-card);
   color: var(--muted);
   cursor: pointer;
   font: inherit;

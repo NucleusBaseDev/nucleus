@@ -5,13 +5,13 @@ import { accountErrorCopy, createUser, passwordErrorCopy, resetPassword, setOrgC
 import { ApiError, newId, type UserJSON } from '../../data/client'
 import { relativeTime } from '../../data/history'
 import { useSession } from '../../data/queries'
+import { Button, IconButton } from '../../ui/Button'
 import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
 import { CloseIcon, PlusIcon } from '../../ui/icons'
 import { useScreenTitle } from '../../ui/screenTitle'
 import settingsScreen from './settingsScreen.module.css'
 import accountList from './accountList.module.css'
-import button from '../../ui/button.module.css'
 import dialog from '../../ui/dialog.module.css'
 import field from '../../ui/field.module.css'
 import hint from '../../ui/hint.module.css'
@@ -51,9 +51,9 @@ export function UsersScreen() {
           Users
         </h1>
         {!refused && (
-          <button ref={addButton} type="button" className={`${button.primaryButton} ${styles.addUser}`} onClick={() => setAdding(true)} data-testid="add-user">
+          <Button ref={addButton} kind="main" onClick={() => setAdding(true)} data-testid="add-user">
             <PlusIcon size={14} /> Add user
-          </button>
+          </Button>
         )}
       </div>
       <p className={settingsScreen.screenLead}>
@@ -74,9 +74,9 @@ export function UsersScreen() {
       ) : users.isError ? (
         <p className={hint.quietNote}>
           Couldn’t load users.{' '}
-          <button type="button" className={button.quietButton} onClick={() => void users.refetch()}>
+          <Button kind="quiet" size="small" onClick={() => void users.refetch()}>
             Retry
-          </button>
+          </Button>
         </p>
       ) : (
         <ul className={accountList.accountList} data-testid="user-list">
@@ -86,7 +86,7 @@ export function UsersScreen() {
                 <p className={accountList.accountHead}>
                   <span className={accountList.accountName}>{u.username}</span>
                   {(u.root || u.you) && (
-                    <span className={hint.monoHint}>
+                    <span className={hint.metaHint}>
                       {[u.root && 'root', u.you && 'You'].filter(Boolean).join(' · ')}
                     </span>
                   )}
@@ -120,9 +120,8 @@ export function UsersScreen() {
                     </label>
                   )}
                   {u.canReset && (
-                    <button
-                      type="button"
-                      className={`${button.ghostButton} ${button.smallButton}`}
+                    <Button
+                      size="small"
                       aria-label={`Reset password for ${u.username}`}
                       ref={(el) => {
                         if (el) resetButtons.current.set(u.id, el)
@@ -135,7 +134,7 @@ export function UsersScreen() {
                       data-testid="reset-password"
                     >
                       Reset password
-                    </button>
+                    </Button>
                   )}
                 </div>
               )}
@@ -224,8 +223,10 @@ function AddUserDialog({ onClose }: { onClose: () => void }) {
         >
           <div className={dialog.dialogHead}>
             <Dialog.Title className={dialog.dialogTitle}>Add user</Dialog.Title>
-            <Dialog.Close className={button.iconButton} aria-label="Close">
-              <CloseIcon size={16} />
+            <Dialog.Close asChild>
+              <IconButton aria-label="Close">
+                <CloseIcon size={16} />
+              </IconButton>
             </Dialog.Close>
           </div>
           <p className={dialog.dialogText} id={`${id}-help`}>
@@ -282,12 +283,14 @@ function AddUserDialog({ onClose }: { onClose: () => void }) {
             )}
             {errorFor('form')}
             <div className={dialog.dialogActions}>
-              <Dialog.Close className={button.ghostButton} type="button">
-                Cancel
+              <Dialog.Close asChild>
+                <Button>
+                  Cancel
+                </Button>
               </Dialog.Close>
-              <button type="submit" className={button.primaryButton} aria-disabled={busy || undefined} data-testid="confirm-add-user">
-                {busy ? 'Adding…' : 'Add user'}
-              </button>
+              <Button type="submit" kind="main" busy={busy} busyLabel="Adding…" data-testid="confirm-add-user">
+                Add user
+              </Button>
             </div>
           </form>
         </Dialog.Content>
@@ -363,8 +366,10 @@ function ResetPasswordDialog({ user, onClose, returnFocus }: { user: UserJSON; o
         >
           <div className={dialog.dialogHead}>
             <Dialog.Title className={dialog.dialogTitle}>Reset password for {user.username}?</Dialog.Title>
-            <Dialog.Close className={button.iconButton} aria-label="Close">
-              <CloseIcon size={16} />
+            <Dialog.Close asChild>
+              <IconButton aria-label="Close">
+                <CloseIcon size={16} />
+              </IconButton>
             </Dialog.Close>
           </div>
           <p className={dialog.dialogText} id={`${id}-help`}>
@@ -418,12 +423,14 @@ function ResetPasswordDialog({ user, onClose, returnFocus }: { user: UserJSON; o
             {errorFor('confirm')}
             {errorFor('form')}
             <div className={dialog.dialogActions}>
-              <Dialog.Close className={button.ghostButton} type="button">
-                Cancel
+              <Dialog.Close asChild>
+                <Button>
+                  Cancel
+                </Button>
               </Dialog.Close>
-              <button type="submit" className={button.primaryButton} aria-disabled={busy || undefined} data-testid="confirm-reset-password">
-                {busy ? 'Resetting…' : 'Reset password'}
-              </button>
+              <Button type="submit" kind="main" busy={busy} busyLabel="Resetting…" data-testid="confirm-reset-password">
+                Reset password
+              </Button>
             </div>
           </form>
         </Dialog.Content>

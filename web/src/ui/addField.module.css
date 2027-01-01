@@ -3,7 +3,7 @@
   align-items: center;
   background: var(--box);
   border: var(--border-special-field);
-  border-radius: var(--rounded-board-card);
+  border-radius: var(--round-control);
   box-shadow: var(--shadow-special-field);
   display: flex;
   flex-wrap: wrap;
@@ -22,7 +22,7 @@
   color: var(--ink);
   flex: 1;
   font: inherit;
-  font-size: var(--type-size-15);
+  font-size: var(--text-row);
   min-height: 40px;
   min-width: 0;
   outline: none;

@@ -2,7 +2,7 @@
   color: var(--muted);
   flex: none;
   font-family: var(--font-mono);
-  font-size: var(--type-key-size);
+  font-size: var(--text-meta);
   min-width: 56px;
 }
 

@@ -1,9 +1,9 @@
 import { DropdownMenu } from 'radix-ui'
 import { useRef, type RefObject } from 'react'
+import { IconButton } from './Button'
 import { classes } from './classes'
 import { keepMovedFocus } from './focus'
 import { CheckIcon, MoreIcon } from './icons'
-import bar from './barButton.module.css'
 import menu from './menu.module.css'
 import styles from './MoreMenu.module.css'
 
@@ -29,8 +29,10 @@ export function MoreMenu({ actions, buttonRef }: {
   if (!actions.length) return null
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger ref={trigger} className={classes(bar.barButton, styles.more)} aria-label="More actions" data-testid="item-more">
-        <MoreIcon size={15} />
+      <DropdownMenu.Trigger asChild>
+        <IconButton ref={trigger} size="small" aria-label="More actions" data-testid="item-more">
+          <MoreIcon size={15} />
+        </IconButton>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content

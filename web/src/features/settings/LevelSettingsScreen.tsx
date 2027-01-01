@@ -17,6 +17,8 @@ import {
   type TemplateStatus,
   type TemplateType,
 } from '../../data/settings'
+import { Button, IconButton } from '../../ui/Button'
+import { Switch } from '../../ui/Switch'
 import { announce } from '../../ui/announce'
 import { requestHeadingFocus, useHeadingFocus } from '../../ui/focus'
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon, LockIcon, PlusIcon } from '../../ui/icons'
@@ -37,12 +39,11 @@ import settingsScreen from './settingsScreen.module.css'
 import settingRow from './settingRow.module.css'
 import editableRow from './editableRow.module.css'
 import nativeSelect from './nativeSelect.module.css'
-import button from '../../ui/button.module.css'
 import dialog from '../../ui/dialog.module.css'
 import field from '../../ui/field.module.css'
 import hint from '../../ui/hint.module.css'
 import rowList from '../../ui/rowList.module.css'
-import viewSwitch from '../../ui/viewSwitch.module.css'
+import segmented from '../../ui/segmented.module.css'
 import styles from './LevelSettingsScreen.module.css'
 
 const levelOrder: SettingLevel[] = ['instance', 'org', 'workspace', 'project']
@@ -160,10 +161,10 @@ function LevelBody({ choice }: { choice: LevelChoice }) {
         </p>
       )}
       <Tabs.Root defaultValue="general">
-        <Tabs.List aria-label="Settings sections" className={`${viewSwitch.viewSwitch} ${styles.sectionNav}`}>
-          <Tabs.Trigger value="general">General</Tabs.Trigger>
-          {theme && <Tabs.Trigger value="theme">Theme</Tabs.Trigger>}
-          {choice.level === 'instance' && <Tabs.Trigger value="backup">Backup</Tabs.Trigger>}
+        <Tabs.List aria-label="Settings sections" className={`${segmented.track} ${styles.sectionNav}`}>
+          <Tabs.Trigger className={segmented.segment} value="general">General</Tabs.Trigger>
+          {theme && <Tabs.Trigger className={segmented.segment} value="theme">Theme</Tabs.Trigger>}
+          {choice.level === 'instance' && <Tabs.Trigger className={segmented.segment} value="backup">Backup</Tabs.Trigger>}
         </Tabs.List>
         <Tabs.Content value="general" className={styles.settingsPanel} forceMount>
           {settings.data.settings.length === 0 && choice.level !== 'project' && (
@@ -271,23 +272,19 @@ function SettingRow({ s, choice, canEdit }: { s: EffectiveSetting; choice: Level
   if (s.type === 'bool') {
     const on = s.value === true
     control = (
-      <button
-        type="button"
-        role="switch"
-        className={`${styles.switchTrack} ${settingRow.settingValue}`}
-        aria-checked={on}
+      <Switch
+        checked={on}
+        locked={!editable}
+        busy={busy}
+        className={settingRow.settingValue}
         aria-labelledby={`${id}-name`}
         aria-describedby={`${id}-help ${id}-state`}
-        aria-disabled={!editable || busy || undefined}
         data-testid={`setting-${s.key}`}
-        onClick={() => {
-          if (!editable || busy) return
+        onChange={() => {
           if (on && s.key === 'kb_enabled') setConfirmOff(true)
           else void set(!on)
         }}
-      >
-        <span className={styles.switchKnob} aria-hidden="true" />
-      </button>
+      />
     )
   } else if (s.type === 'days') {
     control = <p className={settingRow.settingState} data-testid={`setting-${s.key}`}>{typeof s.value === 'number' ? `${s.value} days` : 'Unavailable'}</p>
@@ -322,16 +319,16 @@ function SettingRow({ s, choice, canEdit }: { s: EffectiveSetting; choice: Level
       {canEdit && s.settable && !lockedAbove && (s.state === 'overridden' || hasBelow) && (
         <div className={settingRow.settingActions}>
           {s.state === 'overridden' && (
-            <button type="button" className={`${button.ghostButton} ${button.smallButton} ${settingRow.smallAction}`} data-testid="setting-revert" aria-disabled={busy || undefined}
+            <Button size="small" data-testid="setting-revert" busy={busy}
               onClick={() => void act(() => clearSetting(qc, choice.at, s.key), `${name} reverted to inherited`)}>
               Revert to inherited
-            </button>
+            </Button>
           )}
           {hasBelow && (
-            <button type="button" className={`${button.ghostButton} ${button.smallButton} ${settingRow.smallAction}`} data-testid="setting-lock" aria-pressed={s.locked} aria-disabled={busy || undefined}
+            <Button size="small" data-testid="setting-lock" aria-pressed={s.locked} busy={busy}
               onClick={() => void act(() => lockSetting(qc, choice.at, s.key, !s.locked), s.locked ? `${name} unlocked` : `${name} locked for levels below`)}>
               <LockIcon size={13} /> {s.locked ? 'Unlock' : 'Lock for levels below'}
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -363,20 +360,24 @@ function ConfirmKBOff({ onCancel, onConfirm }: { onCancel: () => void; onConfirm
         <Dialog.Content className={dialog.dialogBox} aria-describedby={`${id}-text`} data-testid="kb-off-dialog">
           <div className={dialog.dialogHead}>
             <Dialog.Title className={dialog.dialogTitle}>Turn off the knowledge base?</Dialog.Title>
-            <Dialog.Close className={button.iconButton} aria-label="Close">
-              <CloseIcon size={16} />
+            <Dialog.Close asChild>
+              <IconButton aria-label="Close">
+                <CloseIcon size={16} />
+              </IconButton>
             </Dialog.Close>
           </div>
           <p className={dialog.dialogText} id={`${id}-text`}>
             Knowledge disappears for everyone in the workspaces this applies to. Its folders and pages are kept, and turning it back on restores them unchanged.
           </p>
           <div className={dialog.dialogActions}>
-            <Dialog.Close className={button.ghostButton} type="button">
-              Cancel
+            <Dialog.Close asChild>
+              <Button>
+                Cancel
+              </Button>
             </Dialog.Close>
-            <button type="button" className={button.primaryButton} onClick={onConfirm} data-testid="confirm-kb-off">
+            <Button kind="main" onClick={onConfirm} data-testid="confirm-kb-off">
               Turn off
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
@@ -406,15 +407,15 @@ function RowControls({ i, n, label, editable, onMove, onRemove }: { i: number; n
   if (!editable) return null
   return (
     <span className={rowList.rowActions}>
-      <button type="button" className={`${button.iconButton} ${editableRow.rowButton}`} aria-label={`Move ${label} up`} aria-disabled={i === 0 || undefined} onClick={() => i > 0 && onMove(-1)}>
+      <IconButton aria-label={`Move ${label} up`} unavailable={i === 0 ? 'First here.' : undefined} onClick={() => onMove(-1)}>
         <ChevronUpIcon size={14} />
-      </button>
-      <button type="button" className={`${button.iconButton} ${editableRow.rowButton}`} aria-label={`Move ${label} down`} aria-disabled={i === n - 1 || undefined} onClick={() => i < n - 1 && onMove(1)}>
+      </IconButton>
+      <IconButton aria-label={`Move ${label} down`} unavailable={i === n - 1 ? 'Last here.' : undefined} onClick={() => onMove(1)}>
         <ChevronDownIcon size={14} />
-      </button>
-      <button type="button" className={`${button.iconButton} ${editableRow.rowButton}`} aria-label={`Remove ${label}`} aria-disabled={n === 1 || undefined} onClick={() => n > 1 && onRemove()}>
+      </IconButton>
+      <IconButton aria-label={`Remove ${label}`} unavailable={n === 1 ? 'One has to stay.' : undefined} onClick={onRemove}>
         <CloseIcon size={14} />
-      </button>
+      </IconButton>
     </span>
   )
 }
@@ -423,12 +424,12 @@ function SaveBar({ dirty, busy, onSave, onReset }: { dirty: boolean; busy: boole
   if (!dirty) return null
   return (
     <div className={styles.saveBar}>
-      <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={onReset}>
+      <Button size="small" onClick={onReset}>
         Discard
-      </button>
-      <button type="button" className={button.primaryButton} aria-disabled={busy || undefined} onClick={onSave} data-testid="template-save">
-        {busy ? 'Saving…' : 'Save'}
-      </button>
+      </Button>
+      <Button kind="main" busy={busy} busyLabel="Saving…" onClick={onSave} data-testid="template-save">
+        Save
+      </Button>
     </div>
   )
 }
@@ -499,7 +500,7 @@ function StatusTemplateEditor({ value, editable, busy, labelledBy, onSave }: Edi
               </>
             ) : (
               <span className={`${editableRow.rowText} ${settingRow.settingValue}`}>
-                {s.name} <span className={hint.monoHint}>{categoryName[s.category]}</span>
+                {s.name} <span className={hint.metaHint}>{categoryName[s.category]}</span>
               </span>
             )}
             <RowControls i={i} n={draft.length} label={s.name || `status ${i + 1}`} editable={editable} onMove={(d) => setDraft(moved(draft, i, d))} onRemove={() => setDraft(draft.filter((_, j) => j !== i))} />
@@ -507,9 +508,9 @@ function StatusTemplateEditor({ value, editable, busy, labelledBy, onSave }: Edi
         ))}
       </ol>
       {editable && draft.length < 30 && (
-        <button type="button" className={`${button.ghostButton} ${button.smallButton}`} data-testid="template-add" onClick={() => setDraft([...draft, { name: '', category: 'unstarted' }])}>
+        <Button size="small" data-testid="template-add" onClick={() => setDraft([...draft, { name: '', category: 'unstarted' }])}>
           <PlusIcon size={14} /> Add status
-        </button>
+        </Button>
       )}
       <SaveBar dirty={dirty && editable} busy={busy} onReset={reset} onSave={() => void onSave(draft.map((s) => ({ ...s, name: s.name.trim() })))} />
     </div>
@@ -533,9 +534,9 @@ function TypeTemplateEditor({ value, editable, busy, labelledBy, onSave }: Edito
         ))}
       </ol>
       {editable && draft.length < 30 && (
-        <button type="button" className={`${button.ghostButton} ${button.smallButton}`} data-testid="template-add" onClick={() => setDraft([...draft, { name: '' }])}>
+        <Button size="small" data-testid="template-add" onClick={() => setDraft([...draft, { name: '' }])}>
           <PlusIcon size={14} /> Add issue type
-        </button>
+        </Button>
       )}
       <SaveBar dirty={dirty && editable} busy={busy} onReset={reset} onSave={() => void onSave(draft.map((t) => ({ name: t.name.trim() })))} />
     </div>

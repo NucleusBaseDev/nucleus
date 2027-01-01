@@ -1,9 +1,10 @@
 import { DropdownMenu } from 'radix-ui'
-import type { KeyboardEvent } from 'react'
 import type { ProjectRow } from '../../data/issues'
 import { clearFilters, FILTER_KEYS, FILTER_NAME, filterCount, type FilterKey, type ListView } from '../../data/issueView'
+import { Button } from '../../ui/Button'
 import { keepMovedFocus } from '../../ui/focus'
 import { CheckIcon, ChevronRightIcon, MenuIcon, TrackIcon } from '../../ui/icons'
+import { Segmented } from '../../ui/Segmented'
 import { useIsPhone } from '../../ui/useIsPhone'
 import { FilterLabel, FoldAllButton } from './FilterButtons'
 import { filterOptions } from './filterOptions'
@@ -12,13 +13,11 @@ import type { ListMode } from './route'
 import { TitleFilter } from './TitleFilter'
 import { GroupMenu, SortMenu } from './ViewMenus'
 import menu from '../../ui/menu.module.css'
-import button from '../../ui/button.module.css'
 import styles from './FilterBar.module.css'
-import viewSwitch from '../../ui/viewSwitch.module.css'
 
 /**
  * The list and board's view controls (DESIGN Board & list → Filter / sort /
- * group; EXPERIENCE Filter / sort / group): the Board/List segment, a ghost
+ * group; EXPERIENCE Filter / sort / group): the Board/List segment, a
  * Filter button opening a menu of checkable rows per attribute (a count pill
  * and Clear while any is on), Sort and Group menus, and the title filter,
  * which follows typing. The phone has the segment and the Filter button only,
@@ -40,7 +39,7 @@ export function FilterBar({ view, project, mode, onView, onMode, allFolded, onTo
   }
   return (
     <div className={styles.filterBar} role="group" aria-label="View">
-      <ModeSwitch mode={mode} onMode={onMode} />
+      <Segmented label="Show issues as" value={mode} segments={MODES} onChange={onMode} testId="view-switch" />
       {phone ? (
         <PhoneFilters
           view={view}
@@ -53,10 +52,10 @@ export function FilterBar({ view, project, mode, onView, onMode, allFolded, onTo
       ) : (
         <>
           <FilterMenu view={view} project={project} onView={onView} onToggle={toggle} />
-          <SortMenu view={view} onView={onView} className={styles.control} />
-          <GroupMenu view={view} onView={onView} className={styles.control} />
+          <SortMenu view={view} onView={onView} />
+          <GroupMenu view={view} onView={onView} />
           <TitleFilter value={view.q} onChange={(q) => onView({ ...view, q })} className={styles.titleFilter} />
-          {view.group !== 'none' && <FoldAllButton allFolded={allFolded} onToggleAll={onToggleAll} className={`${styles.control} ${styles.toggleAll}`} />}
+          {view.group !== 'none' && <FoldAllButton allFolded={allFolded} onToggleAll={onToggleAll} className={styles.toggleAll} />}
         </>
       )}
     </div>
@@ -74,8 +73,10 @@ function FilterMenu({ view, project, onView, onToggle }: {
   return (
     <>
       <DropdownMenu.Root>
-        <DropdownMenu.Trigger className={`${button.ghostButton} ${styles.control}`} data-testid="filter-button" data-on={count ? '' : undefined} aria-label={count ? `Filter, ${count} on` : 'Filter'}>
-          <FilterLabel count={count} />
+        <DropdownMenu.Trigger asChild>
+          <Button data-testid="filter-button" on={count > 0} aria-label={count ? `Filter, ${count} on` : 'Filter'}>
+            <FilterLabel count={count} />
+          </Button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content className={`${menu.popup} ${styles.filterMenu}`} align="start" sideOffset={4} data-testid="filter-menu" onCloseAutoFocus={keepMovedFocus}>
@@ -115,31 +116,15 @@ function FilterMenu({ view, project, onView, onToggle }: {
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
       {count > 0 && (
-        <button type="button" className={`${button.textButton} ${styles.control}`} data-testid="filter-clear" onClick={() => onView(clearFilters(view))}>
+        <Button kind="quiet" data-testid="filter-clear" onClick={() => onView(clearFilters(view))}>
           Clear
-        </button>
+        </Button>
       )}
     </>
   )
 }
 
-/** The Board / List segmented control: a radio group with one tab stop; arrows move the choice. */
-function ModeSwitch({ mode, onMode }: { mode: ListMode; onMode: (m: ListMode) => void }) {
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) return
-    e.preventDefault()
-    const next = mode === 'board' ? 'list' : 'board'
-    onMode(next)
-    e.currentTarget.querySelector<HTMLButtonElement>(`[data-value="${next}"]`)?.focus()
-  }
-  return (
-    <div className={`${viewSwitch.viewSwitch} ${styles.modeSwitch}`} role="radiogroup" aria-label="Show issues as" onKeyDown={onKey} data-testid="view-switch">
-      {(['board', 'list'] as const).map((m) => (
-        <button key={m} type="button" role="radio" aria-checked={mode === m} tabIndex={mode === m ? 0 : -1} data-value={m} onClick={() => onMode(m)}>
-          {m === 'board' ? <TrackIcon size={14} /> : <MenuIcon size={14} />}
-          {m === 'board' ? 'Board' : 'List'}
-        </button>
-      ))}
-    </div>
-  )
-}
+const MODES = [
+  { value: 'board', label: 'Board', icon: <TrackIcon size={14} /> },
+  { value: 'list', label: 'List', icon: <MenuIcon size={14} /> },
+] as const

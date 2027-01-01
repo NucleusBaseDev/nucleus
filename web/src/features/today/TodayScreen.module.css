@@ -17,22 +17,12 @@
   padding-bottom: 0.18em;
 }
 
-/* The larger display size, over the shared title's; the phone keeps that one's. */
-@media (width >= 600px) {
-  .today .title {
-    font-size: var(--type-display-size);
-    font-weight: var(--type-display-weight);
-    letter-spacing: var(--type-display-tracking);
-    line-height: var(--type-display-line);
-  }
-}
-
 .watermark {
   bottom: calc(var(--spacing-frame-margin) + 12px);
   color: var(--watermark);
-  font-size: var(--type-watermark-fit-size);
-  font-weight: 900;
-  letter-spacing: -.045em;
+  font-size: var(--text-watermark-fit);
+  font-weight: var(--weight-watermark);
+  letter-spacing: var(--tracking-watermark);
   line-height: 1;
   opacity: var(--watermark-opacity);
   pointer-events: none;
@@ -57,41 +47,18 @@
 
 .eyebrow {
   color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
-  letter-spacing: var(--type-meta-mono-tracking);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
 }
 
 .eyebrowScope {
   color: var(--accent-text);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .subtitle {
   color: var(--muted);
-  font-size: var(--type-size-15);
-}
-
-.scope {
-  align-items: center;
-  background: var(--control-surface, var(--box));
-  border: 1px solid var(--control-border);
-  border-radius: 9999px;
-  color: var(--ink-2);
-  cursor: pointer;
-  display: flex;
-  font: inherit;
-  font-size: var(--type-size-13);
-  font-weight: 600;
-  gap: var(--space-8);
-  min-height: 44px;
-  padding: 0 var(--space-14) 0 var(--space-12);
-  white-space: nowrap;
-}
-
-.scope[aria-checked='true'] {
-  background: var(--wash-active);
-  color: var(--active-ink);
+  font-size: var(--text-meta);
 }
 
 /* The rest of the field's look is ui/addField.module.css. */
@@ -111,14 +78,14 @@
 
 .plus {
   color: var(--accent-text);
-  font-size: var(--type-size-24);
+  font-size: var(--text-heading);
 }
 
 .dueChip {
   background: var(--chip);
-  border-radius: 9999px;
+  border-radius: var(--round-full);
   color: var(--chip-ink);
-  font-size: var(--type-size-12);
+  font-size: var(--text-meta);
   padding: var(--space-5) var(--space-9);
   white-space: nowrap;
 }
@@ -135,32 +102,33 @@
 
 .clear h2 {
   color: var(--ink);
-  font-size: var(--type-size-32);
+  font-size: var(--text-heading);
+  font-weight: var(--weight-strong);
 }
 
 .workspace {
   border-bottom: 1px solid var(--hairline);
-  font-size: var(--type-ui-strong-size);
-  font-weight: 700;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-strong);
   padding: var(--space-12) 0;
 }
 
 .workspace span {
   color: var(--muted);
-  font-size: var(--type-size-12);
+  font-size: var(--text-meta);
 }
 
 .groupHeading {
   align-items: center;
   background: var(--group-header, var(--board-column));
   border: 0;
-  border-radius: 11px;
+  border-radius: var(--round-control);
   color: var(--ink);
   cursor: pointer;
   display: flex;
-  font-weight: 700;
+  font-weight: var(--weight-strong);
   font-family: inherit;
-  font-size: var(--type-size-13-5);
+  font-size: var(--text-ui);
   gap: var(--space-9);
   min-height: 44px;
   padding: var(--space-12);
@@ -185,9 +153,9 @@
 .groupHeading small {
   color: var(--muted);
   flex: none;
-  font-family: var(--font-mono);
-  font-size: var(--type-size-11);
-  font-weight: 500;
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-ui);
 }
 
 .groupHeading small:last-child {
@@ -201,7 +169,7 @@
 
 .item[data-overdue] {
   background: var(--overdue-tint);
-  border-radius: 12px;
+  border-radius: var(--round-control);
 }
 
 .item[data-pending] {
@@ -229,6 +197,8 @@
 .pendingTitle {
   color: var(--ink);
   flex: 1;
+  font-size: var(--text-row);
+  font-weight: var(--weight-strong);
   min-width: 0;
   overflow-wrap: anywhere;
   text-decoration: none;
@@ -239,22 +209,25 @@
   text-decoration: underline;
 }
 
+.key {
+  font-family: var(--font-mono);
+}
+
 .key,
 .saving {
   color: var(--muted);
   flex: none;
-  font-size: var(--type-size-12);
+  font-size: var(--text-meta);
 }
 
 /* The status pill (DESIGN Issue atoms); in progress takes its status color. */
 .status {
   border: 1px solid var(--hairline-strong);
-  border-radius: var(--rounded-full);
+  border-radius: var(--round-full);
   box-sizing: border-box;
   color: var(--muted);
   flex: none;
-  font-family: var(--font-mono);
-  font-size: var(--type-size-11);
+  font-size: var(--text-meta);
   max-width: 160px;
   min-width: 92px;
   overflow: hidden;
@@ -284,7 +257,7 @@
 
 .done {
   color: var(--faint);
-  font-size: var(--type-size-13);
+  font-size: var(--text-meta);
   margin-top: var(--space-24);
 }
 
@@ -296,12 +269,12 @@
   /* Above the tab bar, which is this tall (features/kb/PhoneNavigation.module.css). */
   .watermark {
     bottom: calc(max(var(--spacing-phone-tabbar), 48px + env(safe-area-inset-bottom)) + 12px);
-    font-size: var(--type-watermark-phone-size);
+    font-size: var(--text-watermark-phone);
     right: var(--spacing-phone-margin);
   }
 
   /* And above the floating button, in the room the content leaves for it (ui/AppFrame.module.css). */
-  [data-content-box]:has(+ nav [data-floating-action]) .watermark {
+  [data-content-box]:has(~ nav [data-floating-action]) .watermark {
     bottom: calc(max(var(--spacing-phone-tabbar), 48px + env(safe-area-inset-bottom)) + var(--space-80));
   }
 
@@ -340,7 +313,7 @@
     min-height: 44px;
   }
 
-  /* Two classes, to win over .primaryButton. */
+  /* Two classes, to win over the button. */
   .topActions .newIssue,
   .dueChip,
   .status {

@@ -2,6 +2,7 @@ import { useEffect, useState, type InputHTMLAttributes, type ReactNode, type Ref
 import { classes } from '../../ui/classes'
 import { EyeIcon, EyeOffIcon } from '../../ui/icons'
 import { watchFieldOverlays } from './fieldOverlays'
+import { IconButton } from '../../ui/Button'
 import styles from './Field.module.css'
 
 type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'className'> & {
@@ -49,8 +50,8 @@ export function Field({ id, label, icon, help, errorId, invalid, reveal, mono, i
           {...rest}
         />
         {reveal && (
-          <button
-            type="button"
+          <IconButton
+            size="small"
             className={styles.revealButton}
             data-field-part=""
             aria-pressed={shown}
@@ -58,7 +59,7 @@ export function Field({ id, label, icon, help, errorId, invalid, reveal, mono, i
             onClick={() => setShown((v) => !v)}
           >
             {shown ? <EyeOffIcon /> : <EyeIcon />}
-          </button>
+          </IconButton>
         )}
       </div>
       {help && (

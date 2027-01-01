@@ -21,7 +21,7 @@ export interface SlashItem {
   keywords: string[]
   /** Short glyph for the 26px tile. */
   glyph: string
-  /** Markdown shortcut, shown as a mono hint. */
+  /** Markdown shortcut, shown as the keys to type. */
   hint?: string
   /** Whether the item can apply at the caret in this state. */
   available: (state: EditorState) => boolean

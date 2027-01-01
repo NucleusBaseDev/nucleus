@@ -3,6 +3,7 @@ import { useId, useRef, useState, type FormEvent } from 'react'
 import { accountErrorCopy, atLeast, grantRole, revokeRole, roleFor, useAccess, useMembers, useUsers } from '../../data/access'
 import { getProjects, type MemberJSON, type ResourceKind, type Role, isNotFound } from '../../data/client'
 import { useOrg, useSession } from '../../data/queries'
+import { Button } from '../../ui/Button'
 import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
 import { NotFound } from '../../ui/NotFound'
@@ -11,7 +12,6 @@ import { useScreenTitle } from '../../ui/screenTitle'
 import settingsScreen from './settingsScreen.module.css'
 import accountList from './accountList.module.css'
 import nativeSelect from './nativeSelect.module.css'
-import button from '../../ui/button.module.css'
 import field from '../../ui/field.module.css'
 import hint from '../../ui/hint.module.css'
 import srOnly from '../../ui/srOnly.module.css'
@@ -158,14 +158,14 @@ function MemberList({ orgId, level, levels }: { orgId: string; level: Level; lev
               <div className={accountList.accountText}>
                 <p className={accountList.accountHead}>
                   <span className={accountList.accountName}>{m.username}</span>
-                  <span className={hint.monoHint}>{roleName[m.role]}</span>
+                  <span className={hint.metaHint}>{roleName[m.role]}</span>
                 </p>
                 {m.inherited && <p className={accountList.accountMeta}>From {where(m)}</p>}
               </div>
               {!m.inherited && atLeast(level.role, m.role) && (
-                <button type="button" className={button.dangerButton} aria-disabled={busy !== null || undefined} onClick={() => void revoke(m)} aria-label={`Revoke ${m.username}’s role`} data-testid="revoke-member">
-                  {busy === m.userId ? 'Revoking…' : 'Revoke'}
-                </button>
+                <Button kind="delete" size="small" busy={busy === m.userId} busyLabel="Revoking…" aria-disabled={busy !== null || undefined} onClick={() => void revoke(m)} aria-label={`Revoke ${m.username}’s role`} data-testid="revoke-member">
+                  Revoke
+                </Button>
               )}
             </li>
           ))}
@@ -235,9 +235,9 @@ function GrantForm({ orgId, level }: { orgId: string; level: Level }) {
             </option>
           ))}
         </select>
-        <button type="submit" className={button.primaryButton} aria-disabled={busy || undefined} data-testid="grant">
-          {busy ? 'Saving…' : 'Give role'}
-        </button>
+        <Button type="submit" kind="main" busy={busy} busyLabel="Saving…" data-testid="grant">
+          Give role
+        </Button>
       </div>
       {!root && (
         <p className={hint.quietNote} data-testid="grant-scope-note">

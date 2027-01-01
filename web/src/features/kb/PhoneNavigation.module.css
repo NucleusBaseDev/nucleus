@@ -18,7 +18,10 @@
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  font: 600 var(--type-size-10) var(--font-ui);
+  font-family: var(--font-ui);
+  font-size: var(--text-tag);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-tag);
   gap: var(--space-3);
   justify-content: center;
   min-height: 48px;
@@ -27,7 +30,6 @@
 
 .phoneTabs > [aria-current='page']:not(.newIssue) {
   color: var(--accent-text);
-  font-weight: 700;
 }
 
 .phoneTabs [aria-current='page'] svg {
@@ -38,9 +40,9 @@
   stroke: var(--phone-surface, var(--box));
 }
 
-/* Two classes, to win over .primaryButton. */
+/* Two classes, to win over the button. */
 .phoneTabs .newIssue {
-  border-radius: 17px;
+  border-radius: var(--round-card);
   bottom: calc(100% + var(--spacing-4));
   height: 48px;
   padding: 0;

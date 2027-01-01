@@ -1,5 +1,6 @@
 import { DropdownMenu } from 'radix-ui'
 import { useId, useRef, type ReactNode } from 'react'
+import { IconButton } from '../../ui/Button'
 import { classes } from '../../ui/classes'
 import { focusMovedOn } from '../../ui/focus'
 import { MoreIcon } from '../../ui/icons'
@@ -28,8 +29,10 @@ export function OrderMenu({ issueKey, order, open, onOpen, returnFocus, classNam
   const trigger = useRef<HTMLButtonElement>(null)
   return (
     <DropdownMenu.Root open={open} onOpenChange={onOpen} modal={false}>
-      <DropdownMenu.Trigger ref={trigger} className={classes(styles.more, className)} aria-label={`Actions for ${issueKey}`} aria-keyshortcuts="Shift+F10" data-testid={`${testId}-button`}>
-        <MoreIcon size={15} />
+      <DropdownMenu.Trigger asChild>
+        <IconButton ref={trigger} size="small" className={classes(styles.more, className)} aria-label={`Actions for ${issueKey}`} aria-keyshortcuts="Shift+F10" data-testid={`${testId}-button`}>
+          <MoreIcon size={15} />
+        </IconButton>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content

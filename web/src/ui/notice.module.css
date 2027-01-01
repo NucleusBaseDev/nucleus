@@ -2,13 +2,13 @@
 .notice {
   align-items: center;
   background: linear-gradient(90deg, var(--ai-banner-start), var(--ai-banner-end));
-  border-radius: var(--rounded-row);
+  border-radius: var(--round-card);
   box-sizing: border-box;
   color: var(--accent-ink);
   display: flex;
   flex-wrap: wrap;
-  font-size: var(--type-small-size);
-  font-weight: 600;
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
   gap: var(--spacing-2) var(--spacing-3);
   justify-content: space-between;
   margin: 0 0 var(--spacing-4);

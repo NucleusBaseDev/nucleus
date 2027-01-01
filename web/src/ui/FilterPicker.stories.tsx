@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { fn } from 'storybook/test'
 import { framedInDocs } from '../../.storybook/decorators'
+import { Button } from './Button'
 import { FilterPicker } from './FilterPicker'
 import { LabelDot } from './LabelDot'
-import button from './button.module.css'
 
 const meta = {
   component: FilterPicker,
@@ -21,7 +21,7 @@ const meta = {
     open: true,
     onOpenChange: fn(),
     onChoose: fn(),
-    children: <button type="button" className={button.ghostButton}>Labels</button>,
+    children: <Button>Labels</Button>,
   },
 } satisfies Meta<typeof FilterPicker>
 export default meta

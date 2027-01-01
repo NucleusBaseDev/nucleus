@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { useRef } from 'react'
 import { Dialog } from 'radix-ui'
 import { useSingleKeysOn } from '../../data/preferences'
+import { IconButton } from '../../ui/Button'
 import { CATALOG, GROUPS, keyCaps, type CommandDef } from '../../ui/commands/catalog'
 import { isCharacterKey } from '../../ui/commands/registry'
 import { CloseIcon } from '../../ui/icons'
@@ -9,7 +10,6 @@ import { useKbContext } from '../../data/kbContext'
 import { setSurface, useSurface } from './state'
 import { Kbd } from '../../ui/Kbd'
 import keyCap from './keyCap.module.css'
-import button from '../../ui/button.module.css'
 import dialog from '../../ui/dialog.module.css'
 import styles from './ShortcutList.module.css'
 
@@ -45,8 +45,10 @@ export function ShortcutList() {
         >
           <div className={dialog.dialogHead}>
             <Dialog.Title className={dialog.dialogTitle}>Keyboard shortcuts</Dialog.Title>
-            <Dialog.Close className={button.iconButton} aria-label="Close">
-              <CloseIcon size={16} />
+            <Dialog.Close asChild>
+              <IconButton aria-label="Close">
+                <CloseIcon size={16} />
+              </IconButton>
             </Dialog.Close>
           </div>
           <p className={styles.switchNote} id="shortcut-note" data-testid="shortcut-note">

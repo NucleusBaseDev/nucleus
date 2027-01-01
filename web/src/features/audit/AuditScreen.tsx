@@ -2,9 +2,9 @@ import { useRef, useState } from 'react'
 import { useAudit, type AuditEvent } from '../../data/audit'
 import { ApiError } from '../../data/client'
 import { useSession } from '../../data/queries'
+import { Button } from '../../ui/Button'
 import { useHeadingFocus } from '../../ui/focus'
 import { useScreenTitle } from '../../ui/screenTitle'
-import button from '../../ui/button.module.css'
 import listScreen from '../../ui/listScreen.module.css'
 import srOnly from '../../ui/srOnly.module.css'
 import styles from './AuditScreen.module.css'
@@ -84,7 +84,7 @@ export function AuditScreen() {
       return (
         <div role="alert">
           Couldn’t load the audit log.{' '}
-          <button className={button.ghostButton} onClick={() => void audit.refetch()}>Retry</button>
+          <Button onClick={() => void audit.refetch()}>Retry</Button>
         </div>
       )
     }
@@ -97,9 +97,9 @@ export function AuditScreen() {
         ) : <p role="status">No audit events yet.</p>}
         {(cursors.length > 0 || next) && (
           <nav className={styles.auditPages} aria-label="Audit log pages">
-            <button className={button.ghostButton} disabled={!cursors.length} onClick={() => changePage(cursors.slice(0, -1))}>Newer</button>
+            <Button unavailable={cursors.length ? undefined : 'These are the newest events.'} onClick={() => changePage(cursors.slice(0, -1))}>Newer</Button>
             <span role="status">Page {cursors.length + 1}</span>
-            <button className={button.ghostButton} disabled={!next} onClick={() => next && changePage([...cursors, next])}>Older</button>
+            <Button unavailable={next ? undefined : 'There are no older events.'} onClick={() => next && changePage([...cursors, next])}>Older</Button>
           </nav>
         )}
       </>

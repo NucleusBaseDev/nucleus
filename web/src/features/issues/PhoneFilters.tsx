@@ -2,12 +2,12 @@ import { Dialog } from 'radix-ui'
 import { useId, useRef } from 'react'
 import type { ProjectRow } from '../../data/issues'
 import { clearFilters, FILTER_KEYS, FILTER_NAME, filterCount, type FilterKey, type ListView } from '../../data/issueView'
+import { Button, IconButton } from '../../ui/Button'
 import { CheckIcon, CloseIcon } from '../../ui/icons'
 import { FilterLabel, FoldAllButton } from './FilterButtons'
 import { filterOptions } from './filterOptions'
 import { TitleFilter } from './TitleFilter'
 import { GroupMenu, SortMenu } from './ViewMenus'
-import button from '../../ui/button.module.css'
 import dialog from '../../ui/dialog.module.css'
 import menu from '../../ui/menu.module.css'
 import styles from './PhoneFilters.module.css'
@@ -37,8 +37,10 @@ export function PhoneFilters({ view, project, onView, onToggle, allFolded, onTog
   return (
     <>
       <Dialog.Root>
-        <Dialog.Trigger ref={trigger} className={button.ghostButton} data-testid="filter-button" data-on={count ? '' : undefined} aria-label={count ? `Filter, ${count} on` : 'Filter'}>
-          <FilterLabel count={count} />
+        <Dialog.Trigger asChild>
+          <Button ref={trigger} data-testid="filter-button" on={count > 0} aria-label={count ? `Filter, ${count} on` : 'Filter'}>
+            <FilterLabel count={count} />
+          </Button>
         </Dialog.Trigger>
         <Dialog.Portal>
           <Dialog.Overlay className={dialog.scrim} />
@@ -60,8 +62,10 @@ export function PhoneFilters({ view, project, onView, onToggle, allFolded, onTog
               <Dialog.Title className={dialog.dialogTitle} ref={title} tabIndex={-1}>
                 Filter, sort and group
               </Dialog.Title>
-              <Dialog.Close className={button.iconButton} aria-label="Close">
-                <CloseIcon size={18} />
+              <Dialog.Close asChild>
+                <IconButton aria-label="Close">
+                  <CloseIcon size={18} />
+                </IconButton>
               </Dialog.Close>
             </div>
             <TitleFilter value={view.q} onChange={(text) => onView({ ...view, q: text })} sendOnBlur />
@@ -79,9 +83,9 @@ export function PhoneFilters({ view, project, onView, onToggle, allFolded, onTog
         </Dialog.Portal>
       </Dialog.Root>
       {count > 0 && (
-        <button type="button" className={button.textButton} data-testid="filter-clear" onClick={() => clear(clearFilters(view))}>
+        <Button kind="quiet" data-testid="filter-clear" onClick={() => clear(clearFilters(view))}>
           Clear
-        </button>
+        </Button>
       )}
       {q && (
         <button type="button" className={styles.titleChip} aria-label={`Clear title filter: ${q}`} data-testid="filter-text-chip" onClick={() => clear({ ...view, q: '' })}>

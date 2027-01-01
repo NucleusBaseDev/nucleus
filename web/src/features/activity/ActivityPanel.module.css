@@ -1,6 +1,6 @@
 .activityPanel {
   background: var(--menu);
-  border-radius: var(--rounded-panel);
+  border-radius: var(--round-card);
   bottom: var(--spacing-frame-margin);
   box-shadow: var(--shadow-menu);
   overflow: auto;

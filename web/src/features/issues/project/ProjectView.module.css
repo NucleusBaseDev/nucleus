@@ -6,16 +6,14 @@
   align-items: center;
   color: var(--faint);
   display: flex;
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
   gap: var(--space-8);
-  letter-spacing: var(--type-meta-mono-tracking);
   margin: 0 0 var(--space-10);
 }
 
 .eyebrow code {
   color: var(--accent-text);
-  font: inherit;
 }
 
 .title {
@@ -31,7 +29,7 @@
 .filteredEmpty {
   align-items: center;
   border: 1.5px dashed var(--hairline-strong);
-  border-radius: var(--rounded-board-card);
+  border-radius: var(--round-card);
   display: flex;
   flex-direction: column;
   gap: var(--spacing-3);
@@ -43,13 +41,13 @@
 /* A cover sits behind a veil of the current box color so the title stays legible. */
 :root[data-cover] .projectHead {
   background: linear-gradient(var(--cover-veil), var(--cover-veil)), var(--theme-cover) center / cover, var(--box);
-  border-radius: var(--rounded-panel);
+  border-radius: var(--round-card);
   padding: var(--spacing-4);
 }
 
 :root[data-cover] .headingLabel {
   background: var(--box);
-  border-radius: var(--rounded-control);
+  border-radius: var(--round-control);
   padding: var(--spacing-2) var(--spacing-3);
   width: fit-content;
 }

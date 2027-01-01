@@ -493,8 +493,7 @@ components:
     off-track-dark: '{colors.toggle-off-dark}'
     on-track: '{colors.accent}'
     on-track-dark: '{colors.accent-dark}'
-    thumb: '#FFFFFF (3.23 on the off track, 3.30 on the on track)'
-    thumb-on-dark: '{colors.on-accent-dark} (10.64 on accent-dark); off thumb white (5.85)'
+    thumb: 'off: #FFFFFF (3.23 on the off track; dark 3.98); on: {colors.on-accent} / {colors.on-accent-dark} (5.05; dark 10.64)'
     state: 'thumb position plus role="switch" and aria-checked; never color alone'
   check-box:
     size: '18px, {rounded.mark}; round for a choose-one list (FEN-321)'
@@ -696,7 +695,7 @@ components:
     size: '{components.icon-button}, 36px'
   message:                          # one at a time (FEN-303, FEN-309)
     surface: '{colors.message} / {colors.message-dark}, {rounded.card}, soft shadow'
-    content: 'tick · text at 600 in {colors.message-ink} · Undo in {colors.message-action}, only after a status change, a move or trash · ×'
+    content: 'tick · text at 600 in {colors.message-ink} · Undo and × in {colors.message-action}, which is the focus line there too; Undo only after a status change, a move or trash'
     place: 'bottom center of the content box, above the comment or action bar; on the phone 12px from the sides, above the tab bar'
   item-meta:
     text: '{typography.meta} in {colors.muted}, wraps; parts separated by a middle dot; each part can wrap within a narrow content column'
@@ -783,7 +782,7 @@ Tokens come in light / `-dark` pairs. Alpha values are written as 8-digit hex (`
 | `focus-ring` (non-text) | room with glow | 4.65 | room 5.56, board column 5.65, box 6.06 |
 | `control-border` (non-text) | code surface | 3.11 | box 3.30 |
 | `toggle-off` (non-text) | box | 3.23 | white thumb on it 3.23 |
-| switch on: white thumb on `accent` | — | 3.30 | — |
+| switch on: `on-accent` thumb on `accent` | — | 5.05 | — |
 | `glow-special-field-border` (non-text) | box | 3.03 | — |
 | `state-mark` (non-text) | box | 3.29 | — |
 | `accent` (current-folder glyph) | box | 3.30 | — |
@@ -851,19 +850,19 @@ Three families, all themeable (FR-73): **title** (`SF Pro Display`, falling back
 | 13 | `--text-meta` | dates, counts, help, pills, small buttons, section labels, issue keys |
 | 11 | `--text-tag` | tab-bar labels, key caps, avatar initials |
 
-Weights: `--weight-text` 400, `--weight-ui` 500, `--weight-strong` 600, `--weight-title` 800. The logo, the sign-in screen and the large NUCLEUS on Today keep their own sizes and weights.
+Weights: `--weight-text` 400, `--weight-ui` 500, `--weight-strong` 600, `--weight-title` 800. The logo, the sign-in screen (with the first-run wizard) and the large NUCLEUS on Today keep their own sizes and weights, in tokens of their own: `--text-login-*` and `--text-watermark-*`, which only those files may use. The three heading levels in text are 1.25, 1 and 0.86 times `--text-heading`. A project or workspace tile's initial is 11px, 14px in the rail's workspace row.
 
 - **Titles** are heavy and tight: weight 800, tracking −0.035em, gradient fill. **Headings in text** are 21/600, solid ink. **Prose** is 16 / 1.65 in `{colors.ink-2}`, list markers in accent.
 - **Section labels** (Projects, Knowledge, Activity, On this page, the settings groups) are 13/600 in `{colors.muted}`, in normal case. Letter-spaced small caps stay on the sign-in screen only.
-- **Monospace means a key or code** (FEN-317): issue keys, project prefixes, key caps, code, access tokens and version numbers. Buttons, menu items, dates, counts and labels use the normal font, with even-width digits (`tabular-nums`) so columns line up.
-- **Watermark** `{typography.watermark}`: 156px / 900 / −0.045em, smaller in a narrow window (`--type-watermark-fit-size`), see Components.
+- **Monospace means a key or code** (FEN-317): issue keys, project prefixes, key caps, code, access tokens and version numbers. Buttons, menu items, dates, counts and labels use the normal font, with even-width digits (`tabular-nums`) so columns line up. The setup token and the characters to type for a block in the slash menu count as code. `web/src/monospace.test.ts` lists the files that may use it, each with its reason.
+- **Watermark** `{typography.watermark}`: 156px / 900 / −0.045em, smaller in a narrow window (`--text-watermark-fit`), see Components.
 - **Text resize.** Bars, pills and chips use `min-height`, never a fixed `height`; labels may wrap; no text is truncated without its full value in the accessible name or a tooltip.
 
 ## Layout & Spacing
 
 Base scale `{spacing.1}`–`{spacing.8}` = 4 / 8 / 12 / 16 / 24 / 32 / 44 / 56px. Desktop is **airy** (Notion-like); phone is **compact** (Linear-like). At 600px and wider Compact uses 6 / 8 / 12 / 16px for spacing 2–5, 8px board gaps and 8px row padding. Touch targets and panel toggle gaps keep their original sizes.
 
-**Fixed steps.** Spacing that is the same in both densities, such as the padding inside a menu row or a chip, uses `--space-<px>` (`--space-6` is 6px). The older `--type-size-<px>` tokens go away with FEN-316: a style uses one of the eight sizes. `web/src/ui/tokens.css` lists the steps in use, and is the only style sheet with raw colors, spacing and type sizes.
+**Fixed steps.** Spacing that is the same in both densities, such as the padding inside a menu row or a chip, uses `--space-<px>` (`--space-6` is 6px). `web/src/ui/tokens.css` lists the steps in use, and is the only style sheet with raw colors, spacing, text sizes, weights and corners; stylelint refuses them everywhere else.
 
 **Desktop frame.** The app frame fills the window, inset by `{spacing.frame-margin}` (14px). Inside it: the **floating rail** (`{spacing.rail-width}`, its own elevated rounded panel) then, after a 14px gap, the **content box**: the top strip (`{spacing.strip-height}`), then the content with `{spacing.box-pad-x}` at the sides. Both share `{rounded.panel}` and the box shadow, so they read as two objects on one table. The backdrop shows through the margin and the gap.
 
@@ -887,8 +886,8 @@ Base scale `{spacing.1}`–`{spacing.8}` = 4 / 8 / 12 / 16 / 24 / 32 / 44 / 56px
 | Buttons, segments, column tabs, scope switch | at least 44px high | 36px or 28px drawn / 44px hit; segments 30px in a 36px control |
 | Icon buttons, Close | 44 × 44px | 36px or 28px drawn / 44px hit |
 | Avatar in the rail or phone menu | 34px drawn / 44px | 34px drawn / 44px |
-| Undo and × of the message | 44px high | 32px drawn / 44px hit |
-| Password reveal | 44 × 44px | 32px drawn / 44px hit |
+| Undo and × of the message | 44px high | 28px drawn (the small button) / 44px hit |
+| Password reveal | 44 × 44px | 28px drawn / 44px hit |
 | Floating toolbar buttons | 44px, 4px gap | 36px drawn, 8px gap (44px pitch) |
 | Sheet and menu rows | 48px in a sheet, else 44px | menu rows 34px drawn / 44px hit, extending into the inter-row space |
 | KB tree rows | 44px | 34px drawn / 44px hit, full rail width, extending into the inter-row space |
@@ -929,7 +928,7 @@ Soft corners in **four sizes** (FEN-316), plus fully round:
 - `{rounded.panel}` 24px (`--round-panel`): rail, content box, dialogs [ASSUMPTION: dialogs aren't drawn], the top corners of bottom sheets. Themeable from 0 to 32px; smaller radii scale in proportion to the 24px default and round to whole pixels.
 - `{rounded.full}`: pills, labels, source tags, switches, avatars.
 
-The sign-in container keeps its own `{rounded.login}` 30px. An inset part, such as a segment, may use its parent's corner minus the inset. Project and workspace tiles are rounded squares, never circles; the NUCLEUS mark is the Core N (no tile) and the app icon is a squircle. Avatars are circles.
+The sign-in container keeps its own `{rounded.login}` 30px. An inset part, such as a segment, may use its parent's corner minus the inset: `calc(var(--round-control) - var(--space-3))`. Project and workspace tiles are rounded squares, never circles; the NUCLEUS mark is the Core N (no tile) and the app icon is a squircle. Avatars are circles.
 
 ## Components
 
@@ -951,7 +950,7 @@ Reference: `mockups/v1-screens.html`, any screen; Elements for the menus.
 - **Phone tab bar** (FEN-330) — Today · Projects · **+** · Knowledge · Search; `{spacing.phone-tabbar}`, hairline top, 21px icons over 11/600 labels in `{colors.muted}`; the active one in `{colors.accent-text}` with a filled icon (not color alone); `<nav aria-label="Main">`. The **+** is a 48 × 44px mint button with `{rounded.card}` corners, without a label or glow. It opens a bottom sheet with "New issue" ("in Frontend") and "New page" ("in Nucleus Plan"). It is on every screen that shows the tab bar; who may create nothing sees four items. No button floats over the content. The frame reserves the bar below the scrolling content and grows the safe area when needed.
 - **Panel toggles** (`panel-toggle`) — matching 36px icon buttons at the two ends of the top strip: the rail at the left, the right column of an issue or page at the right. Matching glyphs show which side each hides; the accessible name says Hide or Show; character-key hints show only when single-key shortcuts are on. On a tablet they open the columns over the content (FEN-307). The phone has none: Menu opens the rail's content, and the right column's content is in the text or the ⋯ menu.
 - **Scrollbars** — every application scroll surface uses the active theme's `{colors.control-border}` thumb on `{colors.box}` track. `web/src/ui/base.css` maps these existing runtime tokens globally, retaining native scrollbar width and panel-specific gutters. Forced-colors mode uses system scrollbar colors.
-- **Watermark** — the word NUCLEUS in `{typography.watermark}`, `{colors.watermark}` at 7% light / 5.5% dark, anchored bottom-right inside the content box, the whole word visible (about 24px in from the right edge and 12px up from the bottom, clear of the scrollbar), never clipped. Phone: sized to the screen (`--type-watermark-phone-size`), above the tab bar (FEN-250). **Today only.** Never on other screens, never above content, no pointer events.
+- **Watermark** — the word NUCLEUS in `{typography.watermark}`, `{colors.watermark}` at 7% light / 5.5% dark, anchored bottom-right inside the content box, the whole word visible (about 24px in from the right edge and 12px up from the bottom, clear of the scrollbar), never clipped. Phone: sized to the screen (`--text-watermark-phone`), above the tab bar (FEN-250). **Today only.** Never on other screens, never above content, no pointer events.
 
 ### Actions & inputs
 
@@ -966,14 +965,35 @@ Reference: `mockups/v1-screens.html`, Elements.
 | **Quiet** | no fill, `{colors.accent-text}`; soft fill on hover | actions inside text and rows: Edit, History, Sub-issue, Link page, Reset |
 | **Delete** | `{colors.danger-soft}`, `{colors.danger}` text | trash, delete, revoke |
 
-  States, the same for every kind: hover (a darker fill), focused (the focus line), not available (soft fill, muted text, `aria-disabled` with a reason), busy (80% opacity, "Saving…"). Exceptions, with their own size: the sign-in button and the formatting toolbar.
-- **Icon button** (`icon-button`) — 36 or 28px, no fill, muted glyph, soft fill on hover; 44px on the phone. Always named.
+  States, the same for every kind: hover (a darker fill), focused (the focus line), not available (soft fill, muted text, `aria-disabled` with a reason), busy (80% opacity, "Saving…"). A filter that filters, or a button with two states that is on, has the `{colors.accent-soft}` fill and `{colors.accent-ink}` text, and a 2px Highlight border under forced colors.
+
+  Two main buttons keep a size or motion of their own: **Sign in to Nucleus** (full width, its fill sweeps over it) and **New issue** over the phone tab bar, until + is in the bar (FEN-330).
+
+  **Not a button to the eye.** These are buttons for the keyboard and a screen reader, and keep the look of what they are. `web/src/buttons.test.ts` holds the same list and refuses any other:
+
+| What | Why it has its own look |
+|---|---|
+| Rows of lists and menus, group headers, a folded board column, the workspace row | the whole row is the target |
+| The arrow and name that fold a section, a sub-issue tree or a toggle block | an arrow beside what it folds |
+| Phone tab bar and board tabs | tabs |
+| The code language and the phone's title filter | chips that say what is chosen |
+| Steps of the settings level path | a path: ink text, the open level on accent-soft |
+| An issue's fields, and "Add a description" | the value or the empty text itself; the empty text keeps a field's outline |
+| A status icon in a row | the icon is the value |
+| Switches | see **Switch** |
+| A select and a date (computer) | fields: they have a field's outline and open a list or a calendar |
+| The avatar, and Play on a video | pictures |
+| Handles of blocks, table rows and columns | they show only beside what they move |
+| The formatting toolbar | see **Floating formatting toolbar** |
+- **Icon button** (`icon-button`) — 36 or 28px, no fill, muted glyph, soft fill on hover; 44px on the phone. Always named. Not available: only the glyph fades, to `{colors.faint-mark}`. The button of an open panel is on accent-soft.
 - **Fields** (`field`, FEN-309) — input, select, date and composer: 36px (the quick-add field and the composer 40px, all 44px on the phone), box fill, 1px `{colors.control-border}`, `{rounded.control}`. Typing: accent border and a soft ring. Not valid: `{colors.danger}` border and a message. A select shows a chevron, a date a calendar glyph. The browser's own drop-down, date, check box, radio and file controls are never drawn (FEN-297). A file button is a normal button, "Choose file".
+
+  Each is built once in `web/src/ui`, and `web/src/controls.test.ts` refuses the browser's own anywhere else (it lists the screens that FEN-297 still has to change): **`Select`**, whose list is a menu with a check on the chosen option; **`DatePicker`**, which opens a month (`MonthGrid`): 36px days, 44px on touch, the chosen one in `{colors.accent}`, today with a dot, "Today" and "Clear" below; **`CheckBox`** and **`RadioGroup`** (`check-box`; the words beside the mark are part of the 44px touch area); **`FileButton`**; **`Switch`**. On the phone the first two open the phone's own picker behind the same look. Text fields take `ui/field.module.css`.
 - **Quick-add field** (create-issue) — 40px, `{rounded.control}`, **special glow** `glow-special.field` / `glow-special-dark.field` (1px `{colors.glow-special-field-border}` border, ring, halo, bloom); plus icon in accent, "New issue", key cap `C`. On Today: "Add an issue for today", a "due today" pill and the **Quick-add project chip**. On List and Board the 210px "Filter by title" field sits beside it. Has a programmatic label ("New issue title, due today"). Not on the phone: + opens it.
 - **Quick-add project chip** (`quick-add-project-chip`) — a small normal button inside the quick-add field that names the project the next issue lands in and opens the project picker. Placement and picker: `components.quick-add-project-chip`.
-- **Segmented control** — `{colors.button-fill}` track with 3px inset, no outline; the selected segment is a raised tile (`{colors.box}`; dark `{colors.accent-soft-dark}`) with a small shadow and `{colors.accent-ink}` text, all at 600 (FEN-315). Under forced colors the selected one gets a border. Used for Board/List, Light/Dark/System, Airy/Compact and the link filters.
+- **Segmented control** — `{colors.button-fill}` track with 3px inset, no outline; the selected segment is a raised tile (`{colors.box}`; dark `{colors.accent-soft-dark}`) with a small shadow and `{colors.accent-ink}` text, all at 600 (FEN-315). Under forced colors the selected one gets a border. Used for Board/List, Light/Dark/System, Airy/Compact, Diff/Preview, the sections of Settings, the theme preview, and the filters and order of links.
 - **Key cap (kbd)** — mono 11/500, `{colors.button-fill}` fill, `{colors.muted}` text, `{rounded.mark}`, no border.
-- **Switch** (`switch`, FEN-309) — 42 × 24px pill, 18px thumb; off track `{colors.toggle-off}`, on track `{colors.accent}` with the thumb moved right and dark (`{colors.on-accent}`). A locked one is dimmed. Used for All workspaces, Waits for a person, Safe mode, Single-key shortcuts and on/off settings.
+- **Switch** (`switch`, FEN-309) — 42 × 24px pill, 18px thumb; off track `{colors.toggle-off}`, on track `{colors.accent}` with the thumb moved right and dark (`{colors.on-accent}`). A locked one is dimmed. It has no outline around it and its words. `SwitchTrack` is its drawing alone, for a menu item that is the switch. Used for All workspaces, Waits for a person, Safe mode, Single-key shortcuts and on/off settings.
 - **Tooltip** — menu surface, `{typography.meta}`, 6 × 9px padding, `{rounded.control}`; shows on hover and on keyboard focus, never via `title`.
 
 ### Issue atoms
@@ -1034,7 +1054,7 @@ Reference: `mockups/v1-screens.html`, Issue and To check.
 
 ### Feedback
 
-- **Message with Undo** (`message`, FEN-303, FEN-309) — one at a time: a dark bar (light in dark mode) with a tick, the text ("FEN-260 moved to Review"), "Undo" and a "Dismiss" ×. It never covers the tab bar, the comment box or the action bar.
+- **Message with Undo** (`message`, FEN-303, FEN-309) — one at a time: a dark bar (light in dark mode) with a tick, the text ("FEN-260 moved to Review"), "Undo" and a "Dismiss" ×. It never covers the tab bar, the comment box or the action bar. `showMessage()` in `web/src/ui` shows it, in the frame's one `MessageHost`.
 - **Reconnecting banner** (`mockups/key-kb-editor.html` §2) — slim bar matching the AI banner geometry (min-height 34px) at the top of the content box, warn colors, small spinner + "Reconnecting… Your changes are kept." with a right-aligned note.
 - **Changed-item notice** — same slim-bar geometry in accent colors with a small main "Reload" button. On draft-save failure, keep the notice near the editor and show the error with a "Retry" action in the same position.
 - **Move failed** — the item snaps back; the same slim-bar geometry in `{colors.danger}` text on box with the reason, no Undo.
@@ -1059,13 +1079,13 @@ Reference: `mockups/v1-screens.html`, Page and Choices; `mockups/key-kb-editor.h
 - **Link suggestions** (`[[` and `@`) — slash-menu surface, 340px wide: the section label "Pages" or "Issues", then the rows of the Link-to-issue picker without its header and filter field: document glyph · name · folder path, or status icon · mono key · title · status words. Active row in the active wash, done issues with struck muted titles, rows 44px high on the phone, the same footer.
 - **Code block** — `{colors.code-surface}`, `{rounded.card}`, header with language pill (accent-soft), file name, "Copy"; syntax colors `{colors.syntax-keyword}`, `{colors.syntax-function}`, `{colors.syntax-type}`, `{colors.syntax-number}`, `{colors.syntax-comment}` (italic).
 - **Table** — full column width, 14px, hairline between rows, header row 13/600 in `{colors.muted}` on code surface.
-- **Image** — full column width or natural size if smaller, `{rounded.card}`, 1px hairline ring, optional muted 13px caption below; handle as above. While reading, the image is itself the button that opens it (`zoom-in` cursor). While editing, a 32px icon button on the menu surface (`{colors.menu}`, menu elevation, 44px hit area) sits 8px inside its bottom right corner and shows together with the block handle; beside an image too small to hold it.
-- **Image viewer** (`image-viewer`) — one image over the whole window on `{colors.box}`. A bar at the top right holds the button "Show real size" / "Fit to window" (only when the image is larger than the window) and the Close icon button, 32px drawn on desktop and 44px on phone. The image is centered between the bar and its words with a 1px hairline ring, 16px from the sides on desktop and edge to edge on phone, as large as fits and never enlarged. Below it, centered: the description in `{colors.ink}` and a differing caption one size smaller in `{colors.muted}`; at most a quarter of the window, then they scroll. Without either nothing is drawn there. Cursor: `zoom-in` when a click shows the real size, `grab` when the image can be moved. Nothing is animated.
-- **Attachment card** — `{rounded.card}` row on `{colors.code-surface}`: 28px file-type tile in accent-soft, file name 14/600, size + type in muted ("14 KB · PDF"), normal "Download". While its details load the meta reads "Loading…"; a file that is gone or not readable here keeps the card with name "Attachment", a disabled Download and a small muted reason below ("This file is gone or you don't have access to it.").
+- **Image** — full column width or natural size if smaller, `{rounded.card}`, 1px hairline ring, optional muted 13px caption below; handle as above. While reading, the image is itself the button that opens it (`zoom-in` cursor). While editing, a 36px icon button on a tile of the menu surface (`{colors.menu}`, menu elevation) sits 8px inside its bottom right corner and shows together with the block handle; beside an image too small to hold it.
+- **Image viewer** (`image-viewer`) — one image over the whole window on `{colors.box}`. A bar at the top right holds the button "Show real size" / "Fit to window" (only when the image is larger than the window) and the Close icon button. The image is centered between the bar and its words with a 1px hairline ring, 16px from the sides on desktop and edge to edge on phone, as large as fits and never enlarged. Below it, centered: the description in `{colors.ink}` and a differing caption one size smaller in `{colors.muted}`; at most a quarter of the window, then they scroll. Without either nothing is drawn there. Cursor: `zoom-in` when a click shows the real size, `grab` when the image can be moved. Nothing is animated.
+- **Attachment card** — `{rounded.card}` row on `{colors.code-surface}`: 28px file-type tile in accent-soft, file name 14/600, size + type in muted ("14 KB · PDF"), normal "Download". While its details load the meta reads "Loading…"; a file that is gone or not readable here keeps the card with name "Attachment", a Download that is not available and a small muted reason below ("This file is gone or you don't have access to it.").
 - **Upload in progress** — a muted 13px "Uploading {name}…" inline where the file will go; it becomes the image or attachment card when stored.
 - **Upload refused** — a small menu-surface note (`{rounded.card}`, menu shadow, max 280px) under the drop point or caret, text in `{colors.danger}` at 13px; it clears on the next edit or after a few seconds.
 - **Video link embed** — 16:9 frame on `{colors.code-surface}`, `{rounded.card}`, play glyph centered, title and host below; links only (uploads refused, FR-26).
-- **Mermaid diagram** (FR-30) — a code block with language Mermaid. Its header adds a **Source / Diagram** pair of small buttons beside the language pill (the pressed one on accent-soft, `aria-pressed`). The diagram draws in the same sandboxed frame as the HTML preview (1px hairline, `{rounded.card}`, height follows the drawing), themed from the current tokens (surface, ink, hairline, accent, accent-soft, code surface, UI font) and redrawn when the theme changes. While it draws, "Rendering diagram…", and if the script can't load, "Diagram could not load." with Retry, both in the HTML block's status style (muted 13px, Retry underlined). A source error shows an alert under the source: "This diagram has an error." in `{colors.danger}` 13/600, the parser's message as plain mono text on `{colors.code-surface}`, and a normal "Edit source" in edit mode. An empty block reads "Empty diagram" in muted text. History previews and diffs show the source only. No new colors.
+- **Mermaid diagram** (FR-30) — a code block with language Mermaid. Its header adds a **Source / Diagram** pair of small buttons beside the language pill (the pressed one on accent-soft, `aria-pressed`). The diagram draws in the same sandboxed frame as the HTML preview (1px hairline, `{rounded.card}`, height follows the drawing), themed from the current tokens (surface, ink, hairline, accent, accent-soft, code surface, UI font) and redrawn when the theme changes. While it draws, "Rendering diagram…", and if the script can't load, "Diagram could not load." with Retry, both in the HTML block's status style (muted 13px, Retry a small quiet button). A source error shows an alert under the source: "This diagram has an error." in `{colors.danger}` 13/600, the parser's message as plain mono text on `{colors.code-surface}`, and a normal "Edit source" in edit mode. An empty block reads "Empty diagram" in muted text. History previews and diffs show the source only. No new colors.
 - **Callout** — accent 7% fill, 22% inset ring, 28px accent-soft icon tile.
 - **Toggle block** — disclosure chevron (`{colors.state-mark}`, rotates 90° when open) + summary line in prose style; children indented 24px on a 1px `{colors.guide}` line; collapsed shows the summary only.
 - **Check list** (to do) — 16px; 18px box, `{rounded.mark}`; unchecked box 1.5px `{colors.toggle-off}` outline; checked box in accent with an `{colors.on-accent}` tick and the **special tick glow** (`glow-special.tick` / `glow-special-dark.tick`); unchecked boxes never glow; done text faint with strikethrough.
@@ -1085,7 +1105,7 @@ Reference: `mockups/v1-screens.html`, Settings; `mockups/key-settings.html` §3�
 - **Setting row** — name 15/600 and help 13 muted · value (a field, select or switch) · source tag and action; 15px above and below, hairline between rows. Tags are pills (FEN-286): **"Set here"** in accent for a value set at this level, with a quiet "Reset" when a level above also has one (the help says what that is: "Nucleus Dev uses Comfortable."); **"From {level}"** with an up arrow for an inherited one; **"Locked by {level}"** with a lock, where the value is plain muted text or a dimmed control. Phone: the name and help on their own lines, value and tag below.
 - **Statuses and types** (FEN-299) — one 44px row per status: drag handle, status icon, name at 600 (edited in place), kind (Backlog, Not started, Started, Done), the "Waits for a person" switch, ⋯. "New status" is a normal button below. Issue types and labels use the same rows. Phone: without the kind, and the switch's words are in a line above the list.
 - **Image file control** (FEN-257) — the normal button "Choose image"; the browser's own file control is never drawn. The Branding logo row is one line: logo tile, "Logo", Choose image, Remove logo, the tile as tall as the buttons. A theme image has its 46 × 30px thumbnail before the button, and the name of a chosen file that is not saved yet under it.
-- **Theme editor** (§3–4b) — paired Light and Dark columns, stacked on phones; presets as chips (selected: accent ring + halo); accent swatches 20px; range slider (4px track, 14px thumb with accent ring); cover thumbnails 46 × 30px. **AA warning**: `aa-warning` block with bold ratio, hexes, a solid warn-ink button for the corrected accent and a checkbox to keep the selected colors.
+- **Theme editor** (§3–4b) — paired Light and Dark columns, stacked on phones; presets as normal buttons with a colour swatch (the chosen one is on); accent swatches 20px; range slider (4px track, 14px thumb with accent ring); cover thumbnails 46 × 30px. **AA warning**: `aa-warning` block with bold ratio, hexes, a small normal button for the corrected accent and a checkbox to keep the selected colors.
 - **Theme preview** (§3–4) — a "Preview" button opens a **popover** (menu elevation, `{rounded.card}`) showing a mini Today and mini board with the pending values, a Light/Dark segmented switch, and footer "Preview only · Discard · Apply to {level}". Not a persistent side panel.
 - **Backups** (Instance) — use the settings rows, form fields, and inline status treatment. Show Local and S3 as destination choices, with Local selected initially. Keep S3 configuration in its own group, with labelled endpoint, region, bucket, optional prefix, and password fields. Show whether credentials are saved. Start backup is the main button, with its status next to it.
 - **Version retention** — a General setting row, "Keep old versions for", with the period as text, locked by the instance.
@@ -1131,7 +1151,7 @@ Reference: `mockups/key-login.html`; follows the user's light/dark appearance (F
 | Right half | calmer surface with a top-right atmospheric glow (dark `login-hero-dark.right`) |
 | Theme switch | three-segment Light / Dark / System icon control, top-right of the right half, `{colors.control-border}` track |
 | Card | `{colors.box}`, radius ≥ `{rounded.panel}`, box elevation; "Welcome back" [ASSUMPTION: card heading; D21] + "Sign in to continue", center-aligned |
-| Fields | Username, Password: 48px, `{rounded.control}`, 1px `{colors.control-border}`, leading icon, visible labels; password reveal is a 32px icon button with a 44px hit area |
+| Fields | Username, Password: 48px, `{rounded.control}`, 1px `{colors.control-border}`, leading icon, visible labels; password reveal is a small icon button (28px, 44px hit area) |
 | Button | full-width `login-card` button "Sign in to Nucleus" with `glow-special.button` / `glow-special-dark.button` |
 
 - **After sign-in** (`sign-in-transition`; §5–6) — the button immediately shows “Signing in…” while the request is pending. On success, a deeper mint fill sweeps across the button only, then the whole screen fades into the branded loader on the bare app room; the button never expands or morphs. Fill colors, label ink and bounds: `components.sign-in-transition`; sequence and timings: EXPERIENCE.md → State Patterns → Sign-in success and Motion.
@@ -1185,7 +1205,7 @@ Themes are token overrides applied through the settings cascade instance > organ
 
 Not user-overridable: `danger*`, `overdue-*`, `warn-*`, status colors, syntax colors, `control-border`, `toggle-off`, `state-mark`. Each shipped preset defines its own boundary values. **Safe mode** (FR-77) forces the built-in Nucleus Light / Nucleus Dark tokens regardless of any level. Settings → You → Appearance has its switch, with the checked state exposed to assistive technology. Header logos fall back to initials and both cover and background images disappear.
 
-**Presets** (FR-75). Every preset is a full light + dark token set. Each dark preset pairs with Nucleus Light (L1 Mist). Mint accent and status / signal tokens are shared; surfaces, the text ramp and the control boundary are per preset. Source: `mockups/dark-themes-v2.html`; picker in `mockups/key-settings.html` §4b. **Control** is the preset's control-boundary color (its `control-border-dark` / `toggle-off-dark`, ≥ 3.0:1 on box and card); **Faint** is its tertiary ink; **Min text** is the worst text ratio across box, card, menu and the overdue tint on a card.
+**Presets** (FR-75). Every preset is a full light + dark token set. Each dark preset pairs with Nucleus Light (L1 Mist). Mint accent and status / signal tokens are shared; surfaces, the text ramp and the control boundary are per preset. Source: `mockups/dark-themes-v2.html`; picker in `mockups/key-settings.html` §4b. **Control** is the preset's control-boundary color (its `control-border-dark` / `toggle-off-dark`, ≥ 3.0:1 on box and card); **Faint** is its tertiary ink; **Min text** is the worst text ratio across box, card, menu and the overdue tint on a card. A preset's button fill is its card 2% lighter, 5% under the pointer (FEN-315); every kind of button is ≥ 4.5:1 in every preset (`web/src/ui/contrast.test.ts`).
 
 | Preset | Mode | Room (start → end) | Box | Card | Menu | Hairline | Control | Faint | Min text |
 |---|---|---|---|---|---|---|---|---|---|

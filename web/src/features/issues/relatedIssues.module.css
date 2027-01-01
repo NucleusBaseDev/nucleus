@@ -1,7 +1,7 @@
 /* A rounded list of issues with hairline separators: the sub-issues and the links of an issue. */
 .list {
   border: 1px solid var(--hairline);
-  border-radius: var(--rounded-menu);
+  border-radius: var(--round-card);
   list-style: none;
   margin: 0;
   overflow: hidden;
@@ -41,10 +41,12 @@ a.link:hover {
   color: var(--muted);
   flex: none;
   font-family: var(--font-mono);
-  font-size: var(--type-key-size);
+  font-size: var(--text-meta);
 }
 
 .title {
+  font-size: var(--text-row);
+  font-weight: var(--weight-strong);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

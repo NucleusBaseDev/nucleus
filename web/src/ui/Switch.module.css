@@ -1,0 +1,90 @@
+/* components.switch: a 42 x 24px pill with an 18px thumb. Its place tells the state, and the colour with it. */
+.switch {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--round-full);
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font: inherit;
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
+  gap: var(--space-8);
+  padding: 0;
+  position: relative;
+  white-space: nowrap;
+}
+
+/* At least 44 x 44px to hit. */
+.switch::after {
+  content: '';
+  inset: -10px -1px;
+  position: absolute;
+}
+
+.switch[aria-disabled='true'] {
+  cursor: default;
+}
+
+.switch[aria-disabled='true']:not([aria-busy='true']) {
+  opacity: 0.6;
+}
+
+.track {
+  background: var(--toggle-off);
+  border-radius: var(--round-full);
+  box-sizing: border-box;
+  display: block;
+  flex: none;
+  height: 24px;
+  padding: var(--space-3);
+  width: 42px;
+}
+
+.track::before {
+  background: var(--switch-thumb);
+  border-radius: var(--round-full);
+  content: '';
+  display: block;
+  height: 18px;
+  transition: transform 120ms ease;
+  width: 18px;
+}
+
+[aria-checked='true'] > .track {
+  background: var(--accent);
+}
+
+[aria-checked='true'] > .track::before {
+  background: var(--on-accent);
+  transform: translateX(18px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track::before {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .track {
+    background: ButtonFace;
+    border: 1px solid ButtonText;
+    forced-color-adjust: none;
+    padding: var(--space-2);
+  }
+
+  .track::before {
+    background: ButtonText;
+  }
+
+  [aria-checked='true'] > .track {
+    background: Highlight;
+  }
+
+  [aria-checked='true'] > .track::before {
+    background: HighlightText;
+  }
+}

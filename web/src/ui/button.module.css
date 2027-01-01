@@ -1,194 +1,254 @@
 /*
- * The app's buttons (DESIGN Actions & inputs). Features draw them; the looks are here
- * once. A bar's quiet mono button is in barButton.module.css. A screen sets
- * --control-height and --control-pad for lower ones (the level settings on desktop).
+ * The app's buttons (DESIGN Actions & inputs): four kinds in two sizes, and the
+ * icon button. Only ui/Button.tsx and ui/buttonLook.ts use this sheet. Features
+ * draw a Button or an IconButton and may give it a place, never a look
+ * (web/src/buttons.test.ts).
  */
-.primaryButton,
-.ghostButton,
-.textButton {
+/* No specificity: a place may say how a button fits in it. */
+:where(.button, .iconButton) {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  position: relative;
+}
+
+.button,
+.iconButton {
+  --drawn: 36px;
+
   align-items: center;
   border: 0;
+  border-radius: var(--round-control);
+  box-sizing: border-box;
   cursor: pointer;
-  display: inline-flex;
   font-family: var(--font-ui);
-  gap: var(--spacing-2);
-  justify-content: center;
-  min-height: var(--control-height, var(--spacing-touch-min));
+  font-size: var(--text-ui);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-ui);
+  min-height: var(--drawn);
   text-decoration: none;
   white-space: nowrap;
 }
 
-/* components.button-primary + glow-special.button (one recipe for every primary). */
-.primaryButton {
+.small {
+  --drawn: 28px;
+
+  font-size: var(--text-meta);
+}
+
+/*
+ * The hit area is at least 44px where less is drawn. Where buttons stand
+ * closer than that, their box says how far each reaches (--hit-x, --hit-y).
+ */
+.button::after,
+.iconButton::after {
+  content: '';
+  inset: var(--hit-y, calc((var(--drawn) - var(--spacing-touch-min)) / 2)) min(0px, calc((100% - var(--spacing-touch-min)) / 2));
+  position: absolute;
+}
+
+.iconButton::after {
+  inset-inline: var(--hit-x, calc((var(--drawn) - var(--spacing-touch-min)) / 2));
+}
+
+@media (width < 600px), (pointer: coarse) {
+  .button,
+  .iconButton {
+    --drawn: var(--spacing-touch-min);
+  }
+
+  :where(.button) {
+    min-width: var(--spacing-touch-min);
+  }
+
+  .button::after,
+  .iconButton::after {
+    inset: 0;
+  }
+}
+
+/* ---------- The four kinds ---------- */
+.button {
+  background: var(--button-fill);
+  color: var(--ink);
+  gap: var(--space-7);
+  padding: 0 var(--space-14);
+}
+
+.button.small {
+  gap: var(--space-6);
+  padding: 0 var(--space-10);
+}
+
+/* components.button-main + glow-special.button */
+.button.main {
   background: linear-gradient(135deg, var(--button-primary-start), var(--button-primary-mid), var(--button-primary-end));
-  border-radius: var(--rounded-button);
   box-shadow: var(--shadow-special-button);
   color: var(--on-accent);
-  font-size: var(--type-ui-strong-size);
-  font-weight: var(--type-ui-strong-weight);
-  line-height: var(--type-ui-strong-line);
-  padding: var(--control-pad, var(--space-11)) var(--space-18);
-  position: relative;
 }
 
-.primaryButton[aria-disabled='true'] {
-  box-shadow: none;
-  cursor: not-allowed;
-  opacity: 0.42;
-}
-
-/* components.button-ghost */
-.ghostButton {
-  background: var(--control-surface, var(--box));
-  border-radius: var(--rounded-control);
-  box-shadow: inset 0 0 0 1px var(--control-border);
-  color: var(--ink-2);
-  font-size: var(--type-size-13);
-  font-weight: 600;
-  padding: var(--control-pad, var(--space-9)) var(--space-14);
-}
-
-.ghostButton svg {
-  color: var(--faint-mark);
-}
-
-/* A filter button while its filter is on. */
-.ghostButton[data-on] {
-  background: var(--wash-active);
-  box-shadow: var(--shadow-subtle-nav-active);
-  color: var(--active-ink);
-  font-weight: 650;
-}
-
-.ghostButton[data-on] svg {
-  color: var(--accent);
-}
-
-.ghostButton.smallButton {
-  min-height: 32px;
-  padding: 0 var(--space-12);
-}
-
-/* Quiet text button ("Skip for now"): muted ink, no ring. */
-.textButton {
+.button.quiet {
   background: none;
-  border-radius: var(--rounded-control);
-  color: var(--muted);
-  font-size: var(--type-size-13-5);
-  font-weight: 650;
-  padding: var(--space-8) var(--space-10);
-}
-
-/* Ghost text button that adds something to an item ("Add sub-issue", "Link page"): a light link, no box (FEN-267). */
-.linkButton {
-  align-items: center;
-  background: none;
-  border: 0;
-  border-radius: var(--rounded-control);
   color: var(--accent-text);
-  cursor: pointer;
-  display: inline-flex;
-  font-family: var(--font-ui);
-  font-size: var(--type-size-13);
-  font-weight: 600;
-  gap: var(--space-6);
-  min-height: 32px;
   padding: 0 var(--space-8);
-  white-space: nowrap;
 }
 
-.linkButton:is(:hover, [data-state='open'], [aria-expanded='true']) {
+.button.delete {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* components.icon-button: no fill, a muted glyph. A key cap beside the glyph widens it. */
+.iconButton {
+  background: none;
+  color: var(--muted);
+  min-width: var(--drawn);
+  padding: 0;
+}
+
+.iconButton:has(kbd) {
+  gap: var(--space-2);
+  padding: 0 var(--spacing-1);
+}
+
+/* ---------- States, the same for every kind ---------- */
+@media (hover: hover) {
+  .button:hover {
+    background: var(--button-fill-hover);
+  }
+
+  .button.main:hover {
+    background: linear-gradient(135deg, var(--button-primary-start), var(--button-primary-mid), var(--button-primary-end));
+    filter: brightness(0.95);
+  }
+
+  .button.quiet:not([data-on], [aria-pressed='true']):hover {
+    background: var(--button-fill);
+    color: var(--accent-ink);
+  }
+
+  .button.delete:hover {
+    background: var(--danger-soft);
+    filter: brightness(0.95);
+  }
+
+  .iconButton:hover {
+    background: var(--button-fill);
+  }
+}
+
+/* Its menu or panel is open. */
+.button[data-state='open'] {
+  background: var(--button-fill-hover);
+}
+
+.button.quiet[data-state='open'] {
+  background: var(--button-fill);
+  color: var(--accent-ink);
+}
+
+.iconButton[data-state='open'] {
+  background: var(--button-fill);
+}
+
+/* On: a filter that filters, a view that is chosen. */
+.button:is([data-on], [aria-pressed='true']),
+.iconButton[data-on] {
   background: var(--accent-soft);
   color: var(--accent-ink);
 }
 
+.button:active,
+.iconButton:active {
+  filter: brightness(0.9);
+}
+
+/* Not available. A glyph without a fill only fades. */
+.button:is(:disabled, [aria-disabled='true'], :has(> input:disabled)):not([aria-busy='true']) {
+  background: var(--button-fill);
+  box-shadow: none;
+  color: var(--muted);
+  cursor: not-allowed;
+  filter: none;
+}
+
+.iconButton:is(:disabled, [aria-disabled='true']):not([aria-busy='true']) {
+  background: none;
+  color: var(--faint-mark);
+  cursor: not-allowed;
+  filter: none;
+}
+
+/* Busy: its own kind, dimmed, with a word. */
+.button[aria-busy='true'],
+.iconButton[aria-busy='true'] {
+  cursor: progress;
+  filter: none;
+  opacity: 0.8;
+}
+
+/* The word shown and the unseen one share a place, so the width stays. */
+.words {
+  display: inline-grid;
+  gap: inherit;
+  justify-items: center;
+}
+
+.words > * {
+  align-items: center;
+  display: inline-flex;
+  gap: inherit;
+}
+
+.words > *,
+.words::after {
+  grid-area: 1 / 1;
+}
+
+.words::after {
+  content: attr(data-busy-label);
+  visibility: hidden;
+}
+
+.idle {
+  visibility: hidden;
+}
+
+/* ---------- Key caps ---------- */
+
+/* Phone: no keyboard shortcut to show. */
 @media (width < 600px) {
-  .linkButton {
-    min-height: var(--spacing-touch-min);
+  :is(.button, .iconButton) kbd {
+    display: none;
   }
 }
 
-/* What deletes something. */
-.dangerButton {
-  background: var(--control-surface, var(--box));
-  border: 0;
-  border-radius: var(--rounded-control);
-  box-shadow: inset 0 0 0 1px var(--control-border);
-  color: var(--danger);
-  cursor: pointer;
-  flex: none;
-  font-family: var(--font-ui);
-  font-size: var(--type-size-13);
-  font-weight: 600;
-  min-height: var(--control-height, var(--spacing-touch-min));
-  padding: 0 var(--space-14);
+/* The frame's top bar measures itself (ui/AppFrame.module.css): narrower, it tightens, then drops the key caps. */
+@container (width < 760px) {
+  [data-top-bar] .button.small {
+    padding: 0 var(--spacing-1);
+  }
 }
 
-/* The primary button where a full one is too large: in a notice, a menu or a panel. */
-.smallPrimary {
-  background: linear-gradient(135deg, var(--button-primary-start), var(--button-primary-mid), var(--button-primary-end));
-  border: 0;
-  border-radius: var(--rounded-control);
-  color: var(--on-accent);
-  cursor: pointer;
-  font: inherit;
-  font-weight: 700;
-  min-height: 32px;
-  padding: 0 var(--space-12);
-}
-
-/* A quiet text button inside a note or a message. */
-.quietButton {
-  background: none;
-  border: 0;
-  border-radius: 6px;
-  color: var(--accent-text);
-  cursor: pointer;
-  font: inherit;
-  font-weight: 650;
-  min-height: 28px;
-  padding: 0 var(--spacing-1);
-}
-
-/* Icon-only ghost button: 32px drawn, 44px hit area. */
-.iconButton {
-  align-items: center;
-  background: var(--control-surface, var(--box));
-  border: 0;
-  border-radius: 10px;
-  box-shadow: inset 0 0 0 1px var(--control-border);
-  color: var(--faint-mark);
-  cursor: pointer;
-  display: inline-grid;
-  flex: none;
-  height: 32px;
-  justify-items: center;
-  padding: 0;
-  position: relative;
-  width: 32px;
-}
-
-.iconButton::after {
-  content: '';
-  inset: -6px;
-  position: absolute;
-}
-
-.iconButton[aria-pressed='true'],
-.iconButton[data-state='open'] {
-  color: var(--accent);
+@container (width < 700px) {
+  [data-top-bar] :is(.button, .iconButton) kbd {
+    display: none;
+  }
 }
 
 @media (forced-colors: active) {
-  .primaryButton,
-  .ghostButton,
-  .dangerButton,
-  .iconButton {
+  .button:not(.quiet) {
     border: 1px solid ButtonText;
-    box-shadow: none;
   }
 
-  .ghostButton[data-on] {
+  .button:is([data-on], [aria-pressed='true']),
+  .iconButton[data-on] {
     border: 2px solid Highlight;
+  }
+
+  .button:is(:disabled, [aria-disabled='true'], :has(> input:disabled)),
+  .iconButton:is(:disabled, [aria-disabled='true']) {
+    border-color: GrayText;
+    color: GrayText;
   }
 }
