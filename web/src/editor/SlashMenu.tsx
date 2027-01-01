@@ -1,8 +1,8 @@
 import type { Editor } from '@tiptap/core'
 import { useEditorState } from '@tiptap/react'
-import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useId, type RefObject } from 'react'
 import { filterSlashItems, linksOn, runSlashItem, setSlashIndex, slashFilesOn, slashKey, type SlashItem } from './slash'
-import { useRelayout } from './useRelayout'
+import { useCaretPlace } from './useCaretPlace'
 import styles from './SlashMenu.module.css'
 import spoken from './spokenText.module.css'
 
@@ -14,31 +14,15 @@ import spoken from './spokenText.module.css'
 export function SlashMenu({ editor, host }: { editor: Editor; host: RefObject<HTMLDivElement | null> }) {
   const s = useEditorState({ editor, selector: ({ editor: e }) => slashKey.getState(e.state) ?? null })
   const listId = useId()
-  const menu = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState<{ left: number; top: number; above: boolean } | null>(null)
-  const relayout = useRelayout(host, !!s?.active)
   const items = s?.active ? filterSlashItems(s.query, editor.state, linksOn(editor), slashFilesOn(editor)) : []
   const optionId = (i: number) => `${listId}-opt-${i}`
   const current = items[s?.index ?? 0]
 
-  useLayoutEffect(() => {
-    if (!s?.active || !host.current || !menu.current) {
-      setPos(null)
-      return
-    }
-    const box = host.current.getBoundingClientRect()
-    const c = editor.view.coordsAtPos(s.from)
-    const w = menu.current.offsetWidth
-    const h = menu.current.offsetHeight
-    // Below the caret, unless that leaves the viewport and there is more room above.
-    const above = c.bottom + 8 + h > window.innerHeight && c.top - 8 - h >= 0
-    const top = above ? c.top - box.top - 8 - h : c.bottom - box.top + 8
-    setPos({ left: Math.max(0, Math.min(c.left - box.left, box.width - w)), top, above })
-  }, [s?.active, s?.from, s?.query, editor, host, relayout])
+  const { ref: menu, style, above } = useCaretPlace({ editor, host, open: !!s?.active, from: s?.from ?? 0, content: s?.query })
 
   useEffect(() => {
     if (s?.active) menu.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [s?.active, s?.index])
+  }, [menu, s?.active, s?.index])
 
   // Always mounted, so the announcement is read when the menu opens.
   const live = (
@@ -57,8 +41,8 @@ export function SlashMenu({ editor, host }: { editor: Editor; host: RefObject<HT
         ref={menu}
         className={styles.slashMenu}
         data-testid="slash-menu"
-        data-above={pos?.above || undefined}
-        style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden' }}
+        data-above={above}
+        style={style ?? { visibility: 'hidden' }}
         // Keep the caret in the text while pointing at the menu.
         onMouseDown={(e) => e.preventDefault()}
       >

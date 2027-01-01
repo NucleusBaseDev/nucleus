@@ -1,5 +1,6 @@
 import { chromiumOnly, expect, test } from './test.ts'
 import { openEditor, type Doc, type Node } from './editor-helpers.ts'
+import { createPage, enterEdit, firstOrg } from './kb-helpers.ts'
 
 // NFR-5 / delivery gate 2: typing stays smooth on a 10,000-word page with
 // code blocks, tables and toggles in every section.
@@ -95,4 +96,56 @@ test('typing 200 characters into a 10,000-word page stays within a frame', async
   info.annotations.push({ type: 'typing-latency', description: summary })
   console.log(`typing latency: ${summary}`)
   expect(p95, summary).toBeLessThanOrEqual(GUARD_MS)
+})
+
+// The first suggestions after @ show within this time, once the titles are there.
+const SUGGEST_MS = 100
+
+test('the issues suggested after @ show at once among 50,000', async ({ page }, info) => {
+  chromiumOnly(page, 'the latency budget is measured in Chromium')
+  const org = await firstOrg(page.request)
+  const issues = Array.from({ length: 50_000 }, (_, i) => ({
+    id: `issue-${i}`,
+    key: `WEB-${i + 1}`,
+    projectId: 'project',
+    title: `Fix the menu of screen ${i % 977}`,
+    statusCategory: i % 3 ? 'done' : 'unstarted',
+    statusName: i % 3 ? 'Done' : 'Todo',
+  }))
+  await page.route('**/titles', (route) => route.fulfill({ json: { pages: [], issues, projects: [{ id: 'project', name: 'Website' }] } }))
+  await page.goto(`/o/${org.orgId}/page/${await createPage(page.request, org)}`)
+  await enterEdit(page)
+  const options = page.getByTestId('link-suggestions').getByRole('option')
+  await page.keyboard.type('@')
+  await expect(options).toHaveCount(50)
+
+  // From each key to the frame that shows the list for what has been typed.
+  await page.evaluate(() => {
+    const w = window as unknown as { __shown: number[] }
+    w.__shown = []
+    document.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key.length > 1 || e.key === ' ') return
+        const query = e.key === '@' ? '' : e.key
+        const look = () => {
+          const first = document.querySelector('[data-testid="link-suggestions"] [role="option"]')
+          if (first?.textContent?.toLowerCase().includes(query)) w.__shown.push(performance.now() - e.timeStamp)
+          else requestAnimationFrame(look)
+        }
+        requestAnimationFrame(look)
+      },
+      true,
+    )
+  })
+  for (let round = 1; round <= 5; round++) {
+    await page.keyboard.press('Escape')
+    await page.keyboard.type(' @menu', { delay: 30 })
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __shown: number[] }).__shown.length)).toBeGreaterThanOrEqual(round * 5)
+  }
+  const shown = await page.evaluate(() => (window as unknown as { __shown: number[] }).__shown)
+  const summary = `p50 ${pct(shown, 50).toFixed(1)} ms, p95 ${pct(shown, 95).toFixed(1)} ms over ${shown.length} keys (${info.project.name}; at most ${SUGGEST_MS} ms)`
+  info.annotations.push({ type: 'suggestion-latency', description: summary })
+  console.log(`suggestion latency: ${summary}`)
+  expect(pct(shown, 50), summary).toBeLessThanOrEqual(SUGGEST_MS)
 })

@@ -22,11 +22,13 @@ Use `activate(locator)` for a tap on touch projects and a click elsewhere. For g
 | FR-22, FR-24 | editor.spec.ts | Tap into a continuous document, insert a quote from the slash menu and format text. Check touch height and horizontal overflow. |
 | FR-23 | editor.spec.ts | Enter Edit by touch and type. Check caret transitions with and without reduced motion. |
 | FR-25, FR-27 | files.spec.ts | Tap Image or File in the slash menu, supply a file and verify the reloaded image or downloaded filename. |
+| FR-25 | files.spec.ts | Tap an image in a page, a description and a comment to open it full size. Tap for its real size, pinch to zoom, drag with one finger and close it. Check the 44 px Close button and that the page behind did not move. While editing, a tap selects and the image’s button opens it. |
 | FR-26 | editor.spec.ts, files.spec.ts | Paste a video URL, tap Play and check the player URL with the external request stubbed. Verify video upload refusal. |
 | FR-28, FR-29 | paste.spec.ts, tokens.spec.ts | Enter Edit, paste Markdown or HTML and inspect saved blocks. Open Markdown written through MCP and check the rendered section. |
 | FR-30 | mermaid.spec.ts | Switch between source and diagram, then open the error’s Edit source action. |
 | FR-31, FR-32, FR-33 | kb.spec.ts, tokens.spec.ts | Open the drawer, expand a folder, select a page and use tree menus to create, rename and move items. The keyboard test also covers arrow navigation. |
 | FR-34 | links.spec.ts | Open a backlink card and add or remove explicit links. |
+| FR-34 | links.spec.ts | Type `[[` and `@` in a page, a description and a comment, then tap a suggestion. Check its touch height and that it stays on screen. |
 | FR-35, FR-38 | tags.spec.ts, templates.spec.ts | Save a folder purpose, mark Non-AI and check the inherited tag on a page. |
 | FR-36 | templates.spec.ts | Mark a page as a template and choose it to create another page. |
 | FR-37, FR-65 | tokens.spec.ts | Expand Skills and open the same page returned by skill_get. |

@@ -6,6 +6,7 @@ import { ApiError, isNotFound } from '../../data/client'
 import { useKbContext } from '../../data/kbContext'
 import { useKb, useKbTree, useKbVersion, usePageMeta } from '../../data/kbHooks'
 import { markdownToDoc } from '../../data/paste'
+import { useRecordOpened } from '../../data/recents'
 import { NucleusEditor } from '../../editor/Editor'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { NotFound } from '../../ui/NotFound'
@@ -47,7 +48,7 @@ import screenState from '../../ui/screenState.module.css'
 export function PageScreen({ pageId, heading, version }: { pageId: string; heading?: string; version?: string }) {
   const { orgId, ws } = useKbContext()
   const kb = useKb()
-  const links = useEditorLinksFor(orgId)
+  const links = useEditorLinksFor(orgId, pageId)
   const files = useEditorFilesFor(orgId, { kind: 'page', id: pageId })
   useKbVersion()
   const meta = usePageMeta(orgId, pageId)
@@ -87,6 +88,7 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
   const refused = content.error instanceof ApiError && content.error.status >= 400 && content.error.status < 500
   const shown = !!content.data && !refused
   useScreenTitle(shown ? meta?.name : undefined)
+  useRecordOpened(orgId, 'page', shown ? pageId : undefined)
   if (content.isPending) return <BrandedLoader />
   if (!shown) {
     if (isNotFound(content.error)) return <NotFound item="page" error={content.error} />

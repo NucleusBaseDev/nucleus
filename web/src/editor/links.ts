@@ -15,6 +15,18 @@ export type LinkHeading = { id: string; level: number; text: string }
 
 export type LinkTarget = { kind: 'page'; id: string; blockId?: string } | { kind: 'issue'; id: string }
 
+/** What a picker or the suggestions insert. */
+export type LinkPick =
+  | { kind: 'page'; page: LinkPage }
+  | { kind: 'section'; page: LinkPage; heading: LinkHeading }
+  | { kind: 'issue'; issue: LinkIssue }
+
+/** What typing [[ (pages) or @ (issues) suggests. */
+export type LinkSuggestion = Exclude<LinkPick, { kind: 'section' }>
+export type SuggestionKind = LinkSuggestion['kind']
+/** Answers at once: the items matching what was typed, recently opened first; undefined while the titles load. */
+export type FindSuggestions = (kind: SuggestionKind, query: string) => LinkSuggestion[] | undefined
+
 export interface EditorLinks {
   /** Hook: one page for a chip; undefined while loading, null when missing or not accessible. */
   usePage(id: string): LinkPage | null | undefined
@@ -26,6 +38,8 @@ export interface EditorLinks {
   usePages(query: string): LinkPage[] | undefined
   /** Hook: issues matching a query, open first and done last; undefined while loading. */
   useIssues(query: string): LinkIssue[] | undefined
+  /** Hook: finds the items to suggest while typing; a new function when the titles change. */
+  useSuggestions(): FindSuggestions
   /** The headings of a page, for section links. */
   headings(pageId: string): Promise<LinkHeading[]>
   /** Opens a link target (a section link scrolls to its heading). */

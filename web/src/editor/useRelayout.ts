@@ -3,7 +3,8 @@ import { useEffect, useState, type RefObject } from 'react'
 /**
  * Calls `onChange` when layout can move without an editor transaction: the
  * observed element resizes (a toggle opens, an image loads, the window
- * narrows) or anything scrolls (the page, a table's own scroller).
+ * narrows, a soft keyboard opens) or anything scrolls (the page, a table's
+ * own scroller).
  */
 export function watchLayout(el: Element, onChange: () => void): () => void {
   let frame = 0
@@ -15,11 +16,13 @@ export function watchLayout(el: Element, onChange: () => void): () => void {
   ro.observe(el)
   window.addEventListener('scroll', schedule, { capture: true, passive: true })
   window.addEventListener('resize', schedule)
+  window.visualViewport?.addEventListener('resize', schedule)
   return () => {
     cancelAnimationFrame(frame)
     ro.disconnect()
     window.removeEventListener('scroll', schedule, { capture: true })
     window.removeEventListener('resize', schedule)
+    window.visualViewport?.removeEventListener('resize', schedule)
   }
 }
 

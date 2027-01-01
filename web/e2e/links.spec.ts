@@ -1,6 +1,6 @@
 import { activate, expect, routedTest, test, type APIRequestContext, type Page } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
-import { cmd, createPage, enterEdit, firstOrg, isolatedOrg, uniq, withIds, type Doc, type DocNode, type Org } from './kb-helpers.ts'
+import { cmd, createPage, createFolder, enterEdit, firstOrg, isolatedOrg, isPhone, readPage, uniq, withIds, type Doc, type DocNode, type Org } from './kb-helpers.ts'
 
 // Story 8 acceptance: links between pages and issues. Inline references are
 // inserted with the / menu's pickers and stored as link rows inside the
@@ -471,5 +471,190 @@ test.describe('links and backlinks', () => {
     })
     await page.goto(`/o/${org.orgId}/page/${pageId}`)
     await expect(page.getByTestId('editor').getByTestId('page-chip')).toContainText('Missing section')
+  })
+})
+
+const suggestions = (page: Page) => page.getByTestId('link-suggestions')
+const options = (page: Page) => suggestions(page).getByRole('option')
+
+test.describe('links while typing', () => {
+  test('[[ in a page suggests pages with their folder; Enter stores the link the / menu stores', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const folder = uniq('Handbook')
+    const folderId = await createFolder(page.request, org, folder)
+    const name = uniq('Onboarding')
+    const target = await createPage(page.request, org, { name, folderId })
+    const source = await createPage(page.request, org, { name: uniq('Source') })
+    await page.goto(`/o/${org.orgId}/page/${source}`)
+    const editor = await caretAtEnd(page)
+    await page.keyboard.type(`/page ${name}`)
+    await chooseSlash(page, /Link to page/)
+    await expect(page.getByTestId('page-picker').getByRole('option').first()).toContainText(name)
+    await page.keyboard.press('Enter')
+    await expect(editor.getByTestId('page-chip')).toHaveCount(1)
+
+    await page.keyboard.type('[[')
+    await expect(suggestions(page).getByRole('listbox', { name: 'Pages' })).toBeVisible()
+    await page.keyboard.type(name)
+    await expect(options(page)).toHaveCount(1)
+    await expect(options(page)).toContainText(name)
+    await expect(options(page)).toContainText(folder)
+    await expect(options(page)).toHaveAttribute('aria-selected', 'true')
+    await expect(editor).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(suggestions(page)).toHaveCount(0)
+    await expect(editor.getByTestId('page-chip')).toHaveCount(2)
+
+    // The server drops the space at the end of a paragraph.
+    const link = { type: 'pageLink', attrs: { pageId: target, text: name } }
+    await expect.poll(async () => (await readPage(page.request, org, source)).content.content?.[0]?.content).toEqual([link, text(' '), link])
+    await page.goto(`/o/${org.orgId}/page/${target}`)
+    await expect(backlinks(page).getByTestId('backlink-page')).toHaveCount(1)
+  })
+
+  test('@ in an issue description finds an issue by title and by key; Tab and a click or tap insert it', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const p = await createProject(page.request, org, 'Typing')
+    const word = uniq('Heron').replace(' ', '')
+    const byTitle = await createIssue(page.request, org, p, `${word} nest`)
+    const byKey = await createIssue(page.request, org, p, 'Found by its key')
+    const source = await createIssue(page.request, org, p, 'Source')
+    await page.goto(`/o/${org.orgId}/issue/${source.key}`)
+    const editor = await caretAtEnd(page)
+    await page.keyboard.type(`After @${word} ne`)
+    await expect(options(page)).toHaveCount(1)
+    await expect(options(page)).toContainText(byTitle.key)
+    await expect(options(page)).toContainText('Todo')
+    await page.keyboard.press('Tab')
+    await expect(editor.getByTestId('issue-chip')).toContainText(byTitle.key)
+    await expect(editor).toBeFocused()
+
+    await page.keyboard.type(`and @${byKey.key.toLowerCase()}`)
+    const option = options(page).filter({ hasText: 'Found by its key' })
+    await expect(option).toBeVisible()
+    if (isPhone(page)) expect((await option.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    const write = saved(page, 'issues.UpdateDescription')
+    await activate(option)
+    await expect(editor.getByTestId('issue-chip')).toHaveCount(2)
+    await expect(editor.getByTestId('issue-chip').nth(1)).toContainText(byKey.key)
+    await expect(editor).toBeFocused()
+    await write
+  })
+
+  test('both work in a comment, inside the screen', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const p = await createProject(page.request, org, 'Comments')
+    const name = uniq('Runbook')
+    await createPage(page.request, org, { name })
+    const i = await createIssue(page.request, org, p, uniq('Discuss'))
+    await page.goto(`/o/${org.orgId}/issue/${i.key}`)
+    const box = page.getByTestId('comment-editor')
+    await activate(box)
+    await expect(box).toBeFocused()
+    await page.keyboard.type(`[[${name}`)
+    await expect(options(page)).toHaveCount(1)
+    await expect(options(page)).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press('Enter')
+    await expect(box.getByTestId('page-chip')).toHaveText(name)
+    await page.keyboard.type(`@${i.key}`)
+    await expect(options(page).first()).toBeInViewport({ ratio: 1 })
+    await activate(options(page).filter({ hasText: i.title }))
+    await expect(box.getByTestId('issue-chip')).toContainText(i.key)
+    await activate(page.getByTestId('comment-post'))
+    const posted = page.getByTestId('comment')
+    await expect(posted.getByTestId('page-chip')).toHaveText(name)
+    await expect(posted.getByTestId('issue-chip')).toContainText(i.key)
+  })
+
+  test('the list stays inside the box that scrolls, clear of the tab bar', async ({ page }) => {
+    const org = await isolatedOrg(page.request, 'Room')
+    const p = await createProject(page.request, org, 'Room')
+    for (let n = 1; n <= 8; n++) await createIssue(page.request, org, p, `Issue ${n}`)
+    const paragraphs = Array.from({ length: 9 }, (_, n) => ({ type: 'paragraph', content: [text(`Paragraph ${n}`)] }))
+    const pageId = await createPage(page.request, org, { doc: { schemaVersion: 1, content: paragraphs } })
+    await page.goto(`/o/${org.orgId}/page/${pageId}`)
+    await caretAtEnd(page)
+    await page.keyboard.type(' @')
+    await expect(options(page)).toHaveCount(8)
+    const inside = async () => {
+      const [list, box] = [(await suggestions(page).boundingBox())!, (await page.getByRole('main').boundingBox())!]
+      return list.y >= box.y - 1 && list.y + list.height <= box.y + box.height + 1
+    }
+    await expect.poll(inside).toBe(true)
+  })
+
+  test('Escape keeps the text and closes only the list; an email address and code open nothing', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const pageId = await createPage(page.request, org, { name: uniq('Quiet') })
+    await page.goto(`/o/${org.orgId}/page/${pageId}`)
+    const editor = await caretAtEnd(page)
+    await page.keyboard.type('[[')
+    await expect(suggestions(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(suggestions(page)).toHaveCount(0)
+    await expect(editor).toHaveAttribute('data-mode', 'edit')
+    await page.keyboard.type('q')
+    await expect(editor.locator('p').first()).toHaveText('[[q')
+    await expect(suggestions(page)).toHaveCount(0)
+
+    await page.keyboard.type(' ana@')
+    await expect(suggestions(page)).toHaveCount(0)
+    await page.keyboard.type('example.com `code`')
+    await expect(editor.locator('code')).toHaveText('code')
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.type(' @')
+    await expect(editor.locator('code')).toContainText('@')
+    await expect(suggestions(page)).toHaveCount(0)
+    await page.keyboard.press('End')
+    await page.keyboard.press('Enter')
+    await expect(editor.locator('p')).toHaveCount(2)
+    await page.keyboard.type('/code block')
+    await chooseSlash(page, /Code block/)
+    await expect(editor.locator('pre')).toBeVisible()
+    await page.keyboard.type('[[ @')
+    await expect(editor.locator('pre')).toContainText('[[ @')
+    await expect(suggestions(page)).toHaveCount(0)
+  })
+
+  test('recently opened items come first, but not the open one, and another word brings the best matches', async ({ page }) => {
+    const org = await isolatedOrg(page.request, 'Recent')
+    const names = ['Apple', 'Banana', 'Cherry', 'Damson']
+    const ids: string[] = []
+    for (const name of names) ids.push(await createPage(page.request, org, { name }))
+    for (const n of [2, 3, 0]) {
+      await page.goto(`/o/${org.orgId}/page/${ids[n]}`)
+      await expect(page.getByTestId('page-title')).toHaveText(names[n])
+    }
+    await caretAtEnd(page)
+    await page.keyboard.type('[[')
+    await expect(options(page).nth(0)).toContainText('Damson')
+    await expect(options(page).nth(1)).toContainText('Cherry')
+    await expect(options(page).nth(2)).toContainText('Apple')
+    await page.keyboard.press('ArrowDown')
+    await expect(page.getByRole('status').filter({ hasText: 'Cherry' })).toContainText(/2 of \d+\. Enter inserts, Escape closes\./)
+    await page.keyboard.type('ban')
+    await expect(options(page)).toHaveCount(1)
+    await expect(options(page)).toContainText('Banana')
+    // Nothing matches: Enter makes a new line.
+    await page.keyboard.type('zz')
+    await expect(suggestions(page)).toHaveCount(0)
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('editor').locator('p')).toHaveCount(2)
+  })
+
+  test('undo after a link brings back what was typed', async ({ page }) => {
+    const org = await firstOrg(page.request)
+    const name = uniq('Undo')
+    await createPage(page.request, org, { name })
+    const pageId = await createPage(page.request, org, { name: uniq('Edits') })
+    await page.goto(`/o/${org.orgId}/page/${pageId}`)
+    const editor = await caretAtEnd(page)
+    await page.keyboard.type(`[[${name}`)
+    await expect(options(page)).toHaveCount(1)
+    await page.keyboard.press('Enter')
+    await expect(editor.getByTestId('page-chip')).toBeVisible()
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect(editor.locator('p').first()).toHaveText(`[[${name}`)
+    await expect(suggestions(page)).toHaveCount(0)
   })
 })

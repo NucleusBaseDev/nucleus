@@ -8,6 +8,7 @@ import { filterIssues, filterPages, linksKeys, treeHeadings } from '../../data/l
 import { useIndexedIssue, useIndexedPage, useTitleIndex, type TitleIndex } from '../../data/linksHooks'
 import type { EditorLinks, LinkIssue, LinkPage, LinkTarget } from '../../editor/links'
 import { announce } from '../../ui/announce'
+import { suggestionFinder } from './suggestions'
 
 const toPage = (p: PageSummaryJSON): LinkPage => ({ id: p.id, name: p.name, path: p.path })
 
@@ -54,9 +55,10 @@ export function useOpenLink(orgId: string) {
 /**
  * The editor's links for an organization (story 8): chips and pickers read
  * the title index (with this tab's cached rows on top), headings come from
- * the page read, and opening a target navigates.
+ * the page read, and opening a target navigates. `openItemId` is the page or
+ * issue being written, for the suggestions.
  */
-export function useEditorLinksFor(orgId: string): EditorLinks {
+export function useEditorLinksFor(orgId: string, openItemId?: string): EditorLinks {
   const qc = useQueryClient()
   const open = useOpenLink(orgId)
   return useMemo<EditorLinks>(
@@ -87,12 +89,16 @@ export function useEditorLinksFor(orgId: string): EditorLinks {
         const index = useTitleIndex(orgId)
         return useMemo(() => (index ? filterIssues(index.issueList, query).map((i) => toIssue(i, index)) : undefined), [index, query])
       },
+      useSuggestions() {
+        const index = useTitleIndex(orgId)
+        return useMemo(() => suggestionFinder(orgId, index, openItemId, { page: toPage, issue: (i) => toIssue(i, index) }), [index])
+      },
       async headings(pageId) {
         const c = await qc.fetchQuery(kbFor(qc).pageQuery(orgId, pageId))
         return treeHeadings(c.content)
       },
       open,
     }),
-    [orgId, qc, open],
+    [orgId, openItemId, qc, open],
   )
 }

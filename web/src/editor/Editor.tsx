@@ -18,8 +18,11 @@ import {
   type UploadRefusedDetail,
 } from './files'
 import { EDITOR_EXIT, EditorKeys } from './keys'
-import { LinkPicker, type LinkPick } from './LinkPicker'
-import { EditorLinksContext, OPEN_LINK_PICKER, type EditorLinks, type OpenLinkPicker } from './links'
+import { insertLink } from './insertLink'
+import { LinkPicker } from './LinkPicker'
+import { EditorLinksContext, OPEN_LINK_PICKER, type EditorLinks, type LinkPick, type OpenLinkPicker } from './links'
+import { LinkSuggestMenu } from './LinkSuggestMenu'
+import { closeSuggest, LinkSuggestions, suggestKey } from './linkSuggest'
 import { docToEditor, editorToDoc } from './mapping'
 import { MarkdownPaste, pastesPending, setPasteMarkdown, type PasteMarkdown } from './paste'
 import { schemaExtensions } from './schema'
@@ -30,7 +33,7 @@ import { SlashMenu } from './SlashMenu'
 import { Toolbar } from './Toolbar'
 import type { DiffMark } from './diffMarks'
 import { announce } from '../ui/announce'
-import { useRelayout } from './useRelayout'
+import { useCaretPlace } from './useCaretPlace'
 import { withNodeViews } from './views'
 import styles from './Editor.module.css'
 
@@ -48,9 +51,9 @@ export interface NucleusEditorProps {
   /** Accessible name of the text area. */
   label: string
   /**
-   * Resolves and inserts inline references: live chips, the `/` menu's
-   * Link to page and Link to issue, and the toolbar's Issue button. Read
-   * once, when the editor starts.
+   * Resolves and inserts inline references: live chips, the pages and issues
+   * suggested after [[ and @, the `/` menu's Link to page and Link to issue,
+   * and the toolbar's Issue button. Read once, when the editor starts.
    */
   links?: EditorLinks
   /**
@@ -166,6 +169,7 @@ export function NucleusEditor({
     extensions: [
       ...withNodeViews(schemaExtensions()),
       SlashCommand.configure({ links: !!links, files: !!files }),
+      ...(links ? [LinkSuggestions] : []),
       FileUploads,
       MarkdownPaste,
       EditorKeys,
@@ -201,6 +205,7 @@ export function NucleusEditor({
     if (!editor || editor.isDestroyed) return
     if (editor.isEditable !== !readOnly) editor.setEditable(!readOnly, false)
     if (readOnly && slashKey.getState(editor.state)?.active) closeSlash(editor)
+    if (readOnly && suggestKey.getState(editor.state)?.active) closeSuggest(editor)
   }, [editor, readOnly])
 
   const ticks = tickable ?? !readOnly
@@ -297,6 +302,7 @@ export function NucleusEditor({
         <EditorContent editor={editor} className="nucleus-editor-content" data-testid="editor-content" />
         {editor && !readOnly && <Toolbar editor={editor} host={host} links={!!links} />}
         {editor && !readOnly && <SlashMenu editor={editor} host={host} />}
+        {editor && links && !readOnly && <LinkSuggestMenu editor={editor} host={host} links={links} />}
         {editor && links && !readOnly && <EditorPicker editor={editor} host={host} links={links} />}
         {editor && files && !readOnly && <FileChooser editor={editor} />}
         {editor && files && <UploadRefusal editor={editor} host={host} />}
@@ -397,9 +403,7 @@ type Open = OpenLinkPicker & { from: number; to: number }
 /** The page or issue picker opened from the `/` menu or the toolbar, anchored at the caret; Enter inserts a chip. */
 function EditorPicker({ editor, host, links }: { editor: Editor; host: RefObject<HTMLDivElement | null>; links: EditorLinks }) {
   const [open, setOpen] = useState<Open | null>(null)
-  const [pos, setPos] = useState<{ left: number; top: number; above: boolean } | null>(null)
-  const box = useRef<HTMLDivElement>(null)
-  const relayout = useRelayout(host, !!open)
+  const { ref: box, style, above } = useCaretPlace({ editor, host, open: !!open, from: open?.from ?? 0 })
 
   useEffect(() => {
     const dom = editor.view.dom
@@ -412,20 +416,6 @@ function EditorPicker({ editor, host, links }: { editor: Editor; host: RefObject
     return () => dom.removeEventListener(OPEN_LINK_PICKER, onOpen)
   }, [editor])
 
-  useLayoutEffect(() => {
-    if (!open || !host.current || !box.current) {
-      setPos(null)
-      return
-    }
-    const b = host.current.getBoundingClientRect()
-    const c = editor.view.coordsAtPos(Math.min(open.from, editor.state.doc.content.size))
-    const w = box.current.offsetWidth
-    const h = box.current.offsetHeight
-    const above = c.bottom + 8 + h > window.innerHeight && c.top - 8 - h >= 0
-    const top = above ? c.top - b.top - 8 - h : c.bottom - b.top + 8
-    setPos({ left: Math.max(0, Math.min(c.left - b.left, b.width - w)), top, above })
-  }, [open, editor, host, relayout])
-
   if (!open) return null
 
   const close = (refocus = true) => {
@@ -436,19 +426,8 @@ function EditorPicker({ editor, host, links }: { editor: Editor; host: RefObject
     }
   }
   const insert = (p: LinkPick) => {
-    const node =
-      p.kind === 'issue'
-        ? { type: 'issueRef', attrs: { issueId: p.issue.id, text: p.issue.key } }
-        : p.kind === 'section'
-          ? { type: 'sectionLink', attrs: { pageId: p.page.id, blockId: p.heading.id, text: p.heading.text } }
-          : { type: 'pageLink', attrs: { pageId: p.page.id, text: p.page.name } }
     setOpen(null)
-    const size = editor.state.doc.content.size
-    editor
-      .chain()
-      .focus()
-      .insertContentAt({ from: Math.min(open.from, size), to: Math.min(open.to, size) }, [node, { type: 'text', text: ' ' }])
-      .run()
+    insertLink(editor, open, p)
   }
 
   return (
@@ -462,8 +441,8 @@ function EditorPicker({ editor, host, links }: { editor: Editor; host: RefObject
       pickerRef={box}
       className={styles.caretPicker}
       // Unplaced, it is transparent rather than hidden, so its field can take focus at once.
-      style={pos ? { left: pos.left, top: pos.top } : { left: 0, top: 0, opacity: 0 }}
-      data-above={pos?.above}
+      style={style ?? { left: 0, top: 0, opacity: 0 }}
+      data-above={above}
     />
   )
 }
