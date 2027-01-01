@@ -385,9 +385,21 @@
 
 /*
  * Narrower still, the buttons take their own lines under what the screen is and
- * the toggles: the many of List and Board first (data-wraps-early).
+ * the toggles: the many of List and Board first (data-wraps-early), and sooner
+ * while a filter adds its count and Clear. A wide font still leaves the title room.
  */
-@container (width < 640px) {
+@container (width < 760px) {
+  .topBarRow:has([data-wraps-early='filtered']) {
+    flex-wrap: wrap;
+  }
+
+  .topBarEnd:has([data-wraps-early='filtered']) {
+    flex-basis: 100%;
+    order: 1;
+  }
+}
+
+@container (width < 700px) {
   .topBarRow:has([data-wraps-early]) {
     flex-wrap: wrap;
   }

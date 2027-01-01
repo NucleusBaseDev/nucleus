@@ -37,7 +37,7 @@ export function FilterBar({ view, project, mode, onView, onMode, allFolded, onTo
     onView({ ...view, [key]: on ? view[key].filter((x) => x !== value) : [...view[key], value] })
   }
   return (
-    <div className={styles.filterBar} role="group" aria-label="View" data-wraps-early="">
+    <div className={styles.filterBar} role="group" aria-label="View" data-wraps-early={filterCount(view) ? 'filtered' : ''}>
       <Segmented label="Show issues as" value={mode} segments={MODES} onChange={onMode} testId="view-switch" />
       {phone ? (
         <PhoneFilters
