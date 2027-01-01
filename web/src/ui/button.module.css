@@ -223,6 +223,13 @@
   }
 }
 
+/* The smallest phones: an item's line of buttons fits, also in a wide font. */
+@media (width < 360px) {
+  .button.quiet.small {
+    padding: 0 var(--spacing-1);
+  }
+}
+
 /* The frame's top bar measures itself (ui/AppFrame.module.css): narrower, it tightens, then drops the key caps. */
 @container (width < 760px) {
   [data-top-bar] .button.small {
