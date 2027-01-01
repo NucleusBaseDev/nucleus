@@ -3,9 +3,10 @@ import { Dialog } from 'radix-ui'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { accountErrorCopy, createUser, passwordErrorCopy, resetPassword, setOrgCreator, useUsers } from '../../data/access'
 import { ApiError, newId, type UserJSON } from '../../data/client'
-import { relativeTime } from '../../data/history'
 import { useSession } from '../../data/queries'
 import { Button, IconButton } from '../../ui/Button'
+import { CheckBox } from '../../ui/CheckBox'
+import { DateText } from '../../ui/DateText'
 import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
 import { CloseIcon, PlusIcon } from '../../ui/icons'
@@ -41,6 +42,7 @@ export function UsersScreen() {
   const [resetting, setResetting] = useState<UserJSON | null>(null)
   const [notice, setNotice] = useState('')
   const [toggling, setToggling] = useState<string | null>(null)
+  const [refusal, setRefusal] = useState<{ id: string; text: string } | null>(null)
   const resetButtons = useRef(new Map<string, HTMLButtonElement>())
   const refused = users.error instanceof ApiError && users.error.code === 'forbidden'
 
@@ -81,7 +83,7 @@ export function UsersScreen() {
       ) : (
         <ul className={accountList.accountList} data-testid="user-list">
           {users.data.map((u) => (
-            <li key={u.id} className={accountList.accountRow} data-testid="user-row" data-deactivated={u.deactivated || undefined}>
+            <li key={u.id} className={`${accountList.accountRow} ${styles.userRow}`} data-testid="user-row" data-deactivated={u.deactivated || undefined}>
               <div className={accountList.accountText}>
                 <p className={accountList.accountHead}>
                   <span className={accountList.accountName}>{u.username}</span>
@@ -92,7 +94,7 @@ export function UsersScreen() {
                   )}
                 </p>
                 <p className={accountList.accountMeta}>
-                  <span>Added {relativeTime(u.createdAt)}</span>
+                  <span>Added <DateText at={u.createdAt} afterWord /></span>
                   {u.noAccess && <span data-testid="user-no-access">No access yet</span>}
                   {u.deactivated && <span>Deactivated</span>}
                   {!u.root && u.createsOrgs && !root && <span data-testid="user-creates-orgs">Can create organizations</span>}
@@ -101,23 +103,26 @@ export function UsersScreen() {
               {!u.root && !u.you && (root || u.canReset) && (
                 <div className={styles.userActions}>
                   {root && (
-                    <label className={styles.orgCreator}>
-                      <input
-                        type="checkbox"
+                    <div>
+                      <CheckBox
                         checked={!!u.createsOrgs}
-                        disabled={toggling === u.id}
-                        onChange={(e) => {
-                          const allowed = e.target.checked
+                        busy={toggling === u.id}
+                        invalid={refusal?.id === u.id}
+                        aria-describedby={refusal?.id === u.id ? `creator-error-${u.id}` : undefined}
+                        onChange={(allowed) => {
                           setToggling(u.id)
+                          setRefusal(null)
                           setOrgCreator(qc, u.id, allowed)
                             .then(() => announce(allowed ? `${u.username} can create organizations` : `${u.username} can no longer create organizations`))
-                            .catch((err: unknown) => announce(accountErrorCopy(err), 'assertive'))
+                            .catch((err: unknown) => setRefusal({ id: u.id, text: accountErrorCopy(err) }))
                             .finally(() => setToggling(null))
                         }}
                         data-testid="user-creator-toggle"
-                      />
-                      Can create organizations
-                    </label>
+                      >
+                        Can create organizations
+                      </CheckBox>
+                      {refusal?.id === u.id && <p className={field.fieldError} id={`creator-error-${u.id}`} role="alert">{refusal.text}</p>}
+                    </div>
                   )}
                   {u.canReset && (
                     <Button

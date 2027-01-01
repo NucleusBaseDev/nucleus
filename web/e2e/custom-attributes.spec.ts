@@ -2,6 +2,7 @@ import { activate } from './test.ts'
 import type { Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
+import { choose, expectChosen } from './control-helpers.ts'
 import { cmd, firstOrg } from './kb-helpers.ts'
 
 // BEN-46 (FR-49): custom issue attributes. An admin adds them in the
@@ -43,7 +44,7 @@ test('define custom attributes and set them on an issue', { tag: '@webkit' }, as
   const orgAttrs = page.getByTestId('issue-attributes')
   await expect(orgAttrs.getByTestId('attribute-count')).toHaveText('0 of 20')
   await orgAttrs.getByTestId('new-attribute-name').fill('Team')
-  await orgAttrs.getByTestId('new-attribute-type').selectOption('select')
+  await choose(orgAttrs.getByTestId('new-attribute-type'), 'Select')
   await orgAttrs.getByTestId('new-attribute-options').fill('Core, Web')
   await activate(orgAttrs.getByTestId('add-attribute'))
   await expect(page.getByTestId('announcer')).toHaveText('Added attribute Team')
@@ -54,7 +55,7 @@ test('define custom attributes and set them on an issue', { tag: '@webkit' }, as
   const wsAttrs = page.getByTestId('issue-attributes')
   await expect(wsAttrs.getByTestId('inherited-attributes')).toContainText('Team')
   await wsAttrs.getByTestId('new-attribute-name').fill('Points')
-  await wsAttrs.getByTestId('new-attribute-type').selectOption('number')
+  await choose(wsAttrs.getByTestId('new-attribute-type'), 'Number')
   await wsAttrs.getByTestId('add-attribute').press('Enter')
   await expect(wsAttrs.getByTestId('attribute-row')).toHaveCount(1)
   await expect(wsAttrs.getByTestId('attribute-count')).toHaveText('2 of 20')
@@ -70,7 +71,7 @@ test('define custom attributes and set them on an issue', { tag: '@webkit' }, as
   await expect(page.getByTestId('issue-title')).toBeFocused()
   const fields = page.getByTestId('custom-attributes')
   await expect(fields.getByTestId('attr-label')).toHaveText(['Team', 'Points'])
-  await fields.getByLabel('Team').selectOption('Web')
+  await choose(fields.getByLabel('Team'), 'Web')
   const points = fields.getByLabel('Points')
   await points.fill('lots')
   await points.press('Enter')
@@ -81,7 +82,7 @@ test('define custom attributes and set them on an issue', { tag: '@webkit' }, as
   await expect(fields.getByTestId('custom-Points-error')).toHaveCount(0)
   await expect.poll(async () => (await (await page.request.get(`${base}/api/v1/o/${orgId}/issue/${issue.key}`)).json()).issue.custom).toEqual({ Team: 'Web', Points: 5 })
   await page.reload()
-  await expect(fields.getByLabel('Team')).toHaveValue('Web')
+  await expectChosen(fields.getByLabel('Team'), 'Web')
   await expect(fields.getByLabel('Points')).toHaveValue('5')
   await expect(page.getByTestId('timeline').getByTestId('timeline-event').filter({ hasText: 'changed the Team' })).toBeVisible()
 
@@ -90,7 +91,7 @@ test('define custom attributes and set them on an issue', { tag: '@webkit' }, as
   await other.goto(`${base}/o/${orgId}/issue/${issue.key}`)
   await expect(other.getByTestId('custom-Team-readonly')).toHaveText('Web')
   await expect(other.getByTestId('custom-Points-readonly')).toHaveText('5')
-  await expect(other.getByTestId('custom-attributes').locator('input, select')).toHaveCount(0)
+  await expect(other.getByTestId('custom-attributes').locator('input, select, button')).toHaveCount(0)
   await other.context().close()
 
   // ---- deleting an attribute takes it off every issue --------------------------

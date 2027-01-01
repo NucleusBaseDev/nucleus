@@ -1,7 +1,7 @@
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from './client'
-import { HistoryData, relativeTime, skippedCopy, versionKindLabel } from './history'
+import { HistoryData, skippedCopy, versionKindLabel } from './history'
 import { MemoryOutbox } from './outbox'
 import { CommandQueue, type Transport } from './queue'
 
@@ -80,15 +80,10 @@ describe('history failures', () => {
 })
 
 describe('history copy', () => {
-  it('words skipped fields, kinds and times', () => {
+  it('words skipped fields and kinds', () => {
     expect(skippedCopy('page', { field: 'name', code: 'conflict', reason: 'name_taken' })).toMatch(/name is now used/)
     expect(skippedCopy('issue', { field: 'statusId', code: 'validation' })).toMatch(/status no longer exists/)
     expect(versionKindLabel('kept_unsaved')).toBe('Kept unsaved edits')
-    const now = Date.parse('2026-11-27T12:00:00Z')
-    expect(relativeTime('2026-11-27T11:59:30Z', now)).toBe('now')
-    expect(relativeTime('2026-11-27T11:55:00Z', now)).toBe('5 min ago')
-    expect(relativeTime('2026-11-27T09:00:00Z', now)).toBe('3 h ago')
-    expect(relativeTime('not a date', now)).toBe('')
     expect(versionKindLabel('future_kind')).toBe('future_kind')
   })
 })

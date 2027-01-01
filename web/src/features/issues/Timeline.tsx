@@ -4,13 +4,13 @@ import { actorName } from '../../data/activity'
 import { ApiError } from '../../data/client'
 import { addComment, commentErrorCopy, commentsKeys, emptyComment, eventText, ownCommentStep, restoreComment, trashComment, useTimeline, type TimelineEntry } from '../../data/comments'
 import { EMPTY_DOC } from '../../data/issues'
-import { relativeTime } from '../../data/history'
 import { useIssues } from '../../data/issuesHooks'
 import { markdownToDoc } from '../../data/paste'
 import { useSession } from '../../data/queries'
 import { NucleusEditor } from '../../editor/Editor'
 import type { Doc } from '../../editor/schema/model'
 import { Button } from '../../ui/Button'
+import { DateText } from '../../ui/DateText'
 import { announce } from '../../ui/announce'
 import { ActivityIcon, SparkIcon } from '../../ui/icons'
 import { useEditorFilesFor } from '../files'
@@ -68,14 +68,6 @@ function useRefreshOnRevision(orgId: string, issueId: string, revision: number) 
   }, [revision, qc, orgId, issueId])
 }
 
-function When({ at }: { at: string }) {
-  return (
-    <time dateTime={at} title={new Date(at).toLocaleString()}>
-      {relativeTime(at)}
-    </time>
-  )
-}
-
 function AgentTag() {
   return (
     <span className={styles.agentTag}>
@@ -94,7 +86,7 @@ function Event({ entry }: { entry: TimelineEntry }) {
         <b>{entry.actorKind === 'agent' ? entry.actorLabel : actorName(entry)}</b> {eventText(entry)}
       </span>
       {entry.actorKind === 'agent' && <AgentTag />}
-      <When at={entry.at} />
+      <DateText at={entry.at} />
     </li>
   )
 }
@@ -164,7 +156,7 @@ function Comment({ orgId, issueId, entry }: { orgId: string; issueId: string; en
           <b data-testid="comment-author">{entry.actorLabel}</b>
           {agent && <AgentTag />}
           {entry.pending && <span className={styles.state}>Posting…</span>}
-          <When at={entry.at} />
+          <DateText at={entry.at} />
           {entry.canTrash && !entry.pending && (
             <Button size="small" className={styles.trash} onClick={() => void trash()} busy={busy} aria-label={`Trash comment by ${entry.actorLabel}`}>
               Trash comment

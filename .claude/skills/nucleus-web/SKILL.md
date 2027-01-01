@@ -97,13 +97,20 @@ Styles live in CSS Modules (*not enforced*).
   only place it. Enforced by `web/src/buttons.test.ts`. `ALLOWED` there lists
   what is a button only for the keyboard (rows, tabs, handles), as DESIGN.md
   does; add to both, and only for such a thing.
-- A control is a `Select`, `DatePicker`, `CheckBox`, `RadioGroup`, `Switch` or
-  `FileButton` from `ui`, never the browser's own: no `<select>`, and no
-  `<input>` of type checkbox, radio, date, file, color or range. Enforced by
-  `web/src/controls.test.ts`. `WAITING` there lists the screens FEN-297 still
-  has to change, and only gets shorter. A text field takes `fieldInput` from
+- A control is a `Select`, `DatePicker`, `CheckBox`, `RadioGroup`, `Switch`,
+  `FileButton`, `ColorField` or `Slider` from `ui`, never the browser's own: no
+  `<select>`, and no `<input>` of type checkbox, radio, date, file, color or
+  range. `RadioTiles` is for a choice drawn as cards or colors, `FileChooser` for
+  a file window that something else opens. Enforced by `web/src/controls.test.ts`.
+  While a change is saved it gets `busy`, not `disabled`: it keeps the focus. In
+  a browser test, choose with `web/e2e/control-helpers.ts`. A text field takes `fieldInput` from
   `ui/field.module.css`. To say what just happened, with or without Undo, call
   `showMessage()` from `ui/showMessage.ts`.
+- A date is a `DateText` from `ui` (a due date in a list, a `DueText`): `at` for a
+  moment, `date` for a calendar date, `exact` for a record. Don't format one
+  yourself, and give no `title`. Enforced by `web/src/friendlyDates.test.ts`;
+  `ALLOWED` there lists the few exceptions, with reasons. What depends on today,
+  such as overdue, reads `useToday()` from `ui/clock.ts`.
 - No rule may win by the order of the sheets. A parent that overrides a child's
   style uses two classes; better, one component owns each property.
 - Show a state with a `data-*` or ARIA attribute, also to style by another

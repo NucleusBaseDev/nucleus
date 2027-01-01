@@ -37,6 +37,7 @@ export class CommandQueue {
   private handlers = new Map<string, CommandHandler>()
   private listeners = new Set<() => void>()
   private ackListeners = new Set<(e: OutboxEntry, result: unknown) => void>()
+  private refusedListeners = new Set<(e: OutboxEntry, err: ApiError) => void>()
   private userId: string | undefined
   private session = 0
   private running = false
@@ -391,6 +392,14 @@ export class CommandQueue {
     }
   }
 
+  /** Called after the server refused a command (not a create), once its own handler ran. */
+  onRefused(fn: (e: OutboxEntry, err: ApiError) => void) {
+    this.refusedListeners.add(fn)
+    return () => {
+      this.refusedListeners.delete(fn)
+    }
+  }
+
   /** Changes on every queue change (useSyncExternalStore). */
   snapshot() {
     return this.version
@@ -487,6 +496,31 @@ export class CommandQueue {
     for (const e of gone) this.storage.scheduleDeletion(e)
     this.notify()
     return gone
+  }
+
+  /**
+   * Drops the commands that only made sense after the refused one (meta.follows), and those after them.
+   * Each puts back what it changed; what still waits then rolls back to that, too.
+   */
+  dropFollowing(refused: OutboxEntry) {
+    for (const gone of this.drop((x) => x.meta?.follows === refused.commandId)) this.putBack(gone)
+  }
+
+  private putBack(gone: OutboxEntry) {
+    for (const x of this.list) if (x.name === gone.name && x.target === gone.target) this.update(x, { prev: gone.prev })
+    this.handlers.get(gone.name)?.discarded?.(gone)
+    this.dropFollowing(gone)
+  }
+
+  /** Takes back a failed change of a field, with what followed it. Other changes of the item that waited behind it go on. */
+  giveUp(commandId: string) {
+    const e = this.list.find((x) => x.commandId === commandId)
+    if (!e || e.state !== 'failed') return
+    this.list = this.list.filter((x) => x !== e)
+    this.storage.scheduleDeletion(e)
+    this.putBack(e)
+    this.notify()
+    this.pump()
   }
 
   /** Sends a failed command again, under the same commandId. */
@@ -629,7 +663,8 @@ export class CommandQueue {
       case 'retry':
         return this.scheduleRetry(e)
       case 'failed':
-        return this.serverFailed(e, h, err as ApiError)
+        // An undo offers no Retry: it is given up, and what it changed goes back.
+        return e.meta?.undo ? this.refused(e, h, err as ApiError) : this.serverFailed(e, h, err as ApiError)
       case 'refused':
         return this.refused(e, h, err as ApiError)
     }
@@ -639,6 +674,8 @@ export class CommandQueue {
   private serverFailed(e: OutboxEntry, h: CommandHandler | undefined, err: ApiError) {
     e.state = 'failed'
     e.error = errorOf(err)
+    // Its undo waits behind it: nobody wants the change any more, and it would hold the undo up for good.
+    if (!e.create && this.list.some((x) => x.meta?.undo && x.name === e.name && x.target === e.target)) return this.giveUp(e.commandId)
     const isCurrent = this.watch(e)
     this.storage.save(e)
     if (e.create) void h?.rejected?.(e, err, isCurrent)
@@ -668,6 +705,7 @@ export class CommandQueue {
       if (!current()) return
       if (!e.create && stale && e.state !== 'conflict') this.remove(e)
       if (stale) this.storage.conflictSettled(e.commandId)
+      else if (!e.create) for (const l of this.refusedListeners) l(e, err)
     } catch {
       if (this.userId !== userId || !this.list.includes(e)) return
       // A rejected content edit must remain recoverable if writing its

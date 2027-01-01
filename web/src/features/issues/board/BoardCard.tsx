@@ -6,6 +6,7 @@ import { useKbContext } from '../../../data/kbContext'
 import { overdue } from '../attributes'
 import { CardMenu } from '../CardMenu'
 import type { MenuOrder } from '../OrderMenu'
+import { useToday } from '../../../ui/clock'
 import { CardContent } from './CardContent'
 import rowNote from '../../../ui/rowNote.module.css'
 import dropLine from './dropLine.module.css'
@@ -32,7 +33,7 @@ export function BoardCard({ issue, project, column, groups, field, movable, orde
   listView: ViewSearch
 }) {
   const { orgId } = useKbContext()
-  const late = overdue(issue, project)
+  const late = overdue(issue, project, useToday())
   const status = project.statuses?.find((s) => s.id === issue.statusId)
   const confirmed = !!issue.key && !issue.pending && !issue.failed
   const content = <CardContent issue={issue} project={project} late={late} />

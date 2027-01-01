@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { ApiError } from '../../data/client'
-import { relativeTime } from '../../data/history'
 import { changeTrashedItem, useWorkspaceTrash, type TrashedItem } from '../../data/trash'
 import { Button } from '../../ui/Button'
+import { DateText } from '../../ui/DateText'
 import { useHeadingFocus } from '../../ui/focus'
 import { FolderIcon, IssueIcon, PageIcon } from '../../ui/icons'
 import { useScreenTitle } from '../../ui/screenTitle'
@@ -94,13 +94,12 @@ function TrashItems({ orgId, workspaceId }: { orgId: string; workspaceId: string
               <span className={rowList.trashText}>
                 <span className={rowList.trashName}><Icon size={16} /> {item.name}</span>
                 <span className={hint.metaHint}>
-                  {item.itemKind} · {item.location} · deleted by {item.actorLabel}{' '}
-                  <time dateTime={item.trashedAt} title={new Date(item.trashedAt).toLocaleString()}>{relativeTime(item.trashedAt)}</time>
+                  {item.itemKind} · {item.location} · deleted by {item.actorLabel} · <DateText at={item.trashedAt} />
                 </span>
                 {item.parentTrashed && <span className={hint.metaHint} id={`blocked-${item.trashUnitId}`}>Restore the parent first.</span>}
               </span>
               <span className={rowList.rowActions}>
-                <Button size="small" data-testid="trash-restore"
+                <Button size="small" data-date-of-row="" data-testid="trash-restore"
                   busy={busy} aria-disabled={item.parentTrashed || undefined} aria-describedby={item.parentTrashed ? `blocked-${item.trashUnitId}` : undefined}
                   aria-label={`Restore ${item.name}`} onClick={() => !item.parentTrashed && void run(item, 'restore')}>Restore</Button>
                 {item.canPurge && (

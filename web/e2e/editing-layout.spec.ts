@@ -1420,9 +1420,10 @@ test.describe('item meta line', () => {
       const times = line.locator('time')
       await expect(times).toHaveCount(2)
       const [created, updated] = await times.evaluateAll((els) => els.map((e) => e.getAttribute('datetime')!))
-      // The browser's locale and zone, to the minute.
-      const shown = await page.evaluate((iso) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }), created)
-      await expect(times.first()).toHaveText(shown)
+      // In full in the browser's locale and zone, to the minute.
+      const full = await page.evaluate((iso) => new Date(iso).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'short' }), created)
+      await expect(times.first()).toHaveAttribute('data-full-date', full)
+      await expect(times.first()).toHaveText(/^(just now|\d+ min ago), /)
       await enterEdit(page)
       await page.keyboard.type('later')
       await expect.poll(async () => times.last().getAttribute('datetime')).not.toBe(updated)

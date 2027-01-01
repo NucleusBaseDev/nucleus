@@ -1,4 +1,4 @@
-import { formatDue, noonOf } from './dates'
+import { DateText } from './DateText'
 import { CalendarIcon } from './icons'
 import srOnly from './srOnly.module.css'
 import styles from './DueText.module.css'
@@ -12,13 +12,11 @@ type Props = {
   today?: string
 }
 
-/** The due date as written in lists ("Yesterday", "31 Dec"), with a calendar glyph, in a <time>. */
+/** The due date as written in lists ("Yesterday", "Fri", "31 Dec"), with a calendar glyph. */
 export function DueText({ date, late, today }: Props) {
   return (
-    <time className={styles.due} data-testid="due-text" dateTime={date} data-overdue={late ? '' : undefined}>
-      <CalendarIcon size={12} />
-      {formatDue(date, today ? noonOf(today) : undefined)}
+    <DateText date={date} today={today} late={late} icon={<CalendarIcon size={12} />} className={styles.due} data-testid="due-text">
       {late && <span className={srOnly.srOnly}>, overdue</span>}
-    </time>
+    </DateText>
   )
 }

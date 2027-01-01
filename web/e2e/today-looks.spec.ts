@@ -106,3 +106,12 @@ test('Today on the desktop: the gradient title, plain links, the status pill, th
   await expect(page.getByTestId('today-eyebrow')).toContainText('All workspaces')
   await ctx.close()
 })
+
+test('the focus of a row shows its due date in full', async ({ page: root, browser, baseURL }) => {
+  const { ctx, page } = await memberToday(root.request, browser, baseURL, 1280)
+  const row = page.getByTestId('today-row').filter({ hasText: 'Ship the priority field' })
+  await page.keyboard.press('Tab')
+  await row.getByRole('link').focus()
+  await expect(page.getByTestId('date-tip')).toHaveText((await row.getByTestId('due-text').getAttribute('data-full-date'))!)
+  await ctx.close()
+})

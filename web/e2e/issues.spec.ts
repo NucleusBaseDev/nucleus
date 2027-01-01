@@ -300,7 +300,7 @@ test.describe('basic issues', () => {
     await expect(done.getByTestId('status-button')).toHaveAttribute('data-celebrate', '')
     // The live region publishes the announcement on the next animation frame.
     await page.clock.runFor(32)
-    await expect(page.getByTestId('announcer')).toHaveText('Done')
+    await expect(page.getByTestId('announcer')).toHaveText(`${p.keyPrefix}-1 moved to Done`)
     await page.clock.runFor(700)
     await expect(done.getByTestId('status-button')).not.toHaveAttribute('data-celebrate', '')
     await page.clock.resume()

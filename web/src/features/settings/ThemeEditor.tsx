@@ -1,13 +1,17 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Dialog, Popover } from 'radix-ui'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import {
   clearSetting, levelName, lockSetting, setSetting, settingsErrorCopy,
   type EffectiveSetting, type SettingLevel, type SettingsAt,
 } from '../../data/settings'
 import { themeImageError, uploadThemeImage } from '../../data/themeImages'
 import { Button } from '../../ui/Button'
+import { CheckBox } from '../../ui/CheckBox'
+import { ColorField } from '../../ui/ColorField'
 import { Segmented } from '../../ui/Segmented'
+import { Select } from '../../ui/Select'
+import { Slider } from '../../ui/Slider'
 import { announce } from '../../ui/announce'
 import { contrast, presets, themeTokens, type ContextTheme, type ThemeVariant } from '../../ui/contextTheme'
 import type { Theme } from '../../ui/theme'
@@ -21,6 +25,13 @@ import styles from './ThemeEditor.module.css'
 const modes = ['light', 'dark'] as const
 const labels = { light: 'Light', dark: 'Dark' }
 const PREVIEWS = modes.map((m) => ({ value: m, label: labels[m] }))
+const FONTS = [
+  { value: 'system', label: 'System' },
+  { value: 'inter', label: 'Inter' },
+  { value: 'source-sans-3', label: 'Source Sans 3' },
+  { value: 'ibm-plex-mono', label: 'IBM Plex Mono (code)' },
+] as const
+const DENSITIES = [{ value: 'airy', label: 'Airy' }, { value: 'compact', label: 'Compact' }] as const
 const images = ['cover', 'background'] as const
 type ImageKind = typeof images[number]
 type Preset = keyof typeof presets
@@ -31,8 +42,8 @@ const names: Record<Preset, string> = {
 type Files = Partial<Record<Theme, Partial<Record<ImageKind, { file: File; url: string }>>>>
 type Props = { at: SettingsAt; level: SettingLevel; setting: EffectiveSetting; canEdit: boolean }
 
-function Appearance({ theme, mode, files, update, choose }: {
-  theme: ContextTheme; mode: Theme; files: Files
+function Appearance({ theme, mode, files, disabled, busy, update, choose }: {
+  theme: ContextTheme; mode: Theme; files: Files; disabled: boolean; busy: boolean
   update: (value: ThemeVariant) => void
   choose: (key: ImageKind, file?: File) => void
 }) {
@@ -40,37 +51,36 @@ function Appearance({ theme, mode, files, update, choose }: {
   const label = labels[mode]
   const tokens = themeTokens(theme, mode)
   const accent = v.accent ?? (mode === 'light' ? '#0e9f8c' : '#3be8b5')
+  const radius = v.radius ?? 24
+  const id = useId()
+  const shared = { disabled, busy }
   return (
     <div className={styles.appearance}>
       <strong>{label}</strong>
-      <label>Accent
-        <span><input type="color" aria-label={label + ' accent'} value={accent} onChange={(e) => update({ accent: e.target.value })} /> <code>{accent.toUpperCase()}</code></span>
-      </label>
-      <label>Font
-        <select className={field.fieldInput} aria-label={label + ' font'} value={v.font ?? 'system'} onChange={(e) => update({ font: e.target.value as ThemeVariant['font'] })}>
-          <option value="system">System</option>
-          <option value="inter">Inter</option>
-          <option value="source-sans-3">Source Sans 3</option>
-          <option value="ibm-plex-mono">IBM Plex Mono (code)</option>
-        </select>
-      </label>
-      <label>Density
-        <select className={field.fieldInput} aria-label={label + ' density'} value={v.density ?? 'airy'} onChange={(e) => update({ density: e.target.value as ThemeVariant['density'] })}>
-          <option value="airy">Airy</option>
-          <option value="compact">Compact</option>
-        </select>
-      </label>
-      <label>Corner radius · {v.radius ?? 24}px
-        <input type="range" min="0" max="32" aria-label={label + ' corner radius'} value={v.radius ?? 24} onChange={(e) => update({ radius: e.target.valueAsNumber })} />
-      </label>
+      <div>
+        <label className={styles.label} htmlFor={id + 'accent'}>Accent</label>
+        <ColorField {...shared} id={id + 'accent'} label={label + ' accent'} value={accent} onChange={(next) => update({ accent: next })} />
+      </div>
+      <div>
+        <label className={styles.label} htmlFor={id + 'font'}>Font</label>
+        <Select {...shared} id={id + 'font'} aria-label={label + ' font'} options={FONTS} value={v.font ?? 'system'} onChange={(font) => update({ font })} />
+      </div>
+      <div>
+        <label className={styles.label} htmlFor={id + 'density'}>Density</label>
+        <Select {...shared} id={id + 'density'} aria-label={label + ' density'} options={DENSITIES} value={v.density ?? 'airy'} onChange={(density) => update({ density })} />
+      </div>
+      <div>
+        <div className={styles.label}>Corner radius · <span className={styles.number}>{radius}px</span></div>
+        <Slider {...shared} data-testid={mode + '-radius'} label={label + ' corner radius'} min={0} max={32} value={radius} valueText={radius + 'px'} onChange={(next) => update({ radius: next })} />
+      </div>
       {images.map((key) => (
         <div key={key} className={styles.image}>
           {key === 'cover' ? 'Cover' : 'Background'}
           <div className={styles.imageRow}>
             <span className={styles.imageThumbnail} style={{ backgroundImage: files[mode]?.[key] ? 'url("' + files[mode][key].url + '")' : tokens['--theme-' + key] }} />
-            <FileButton label={label + ' ' + key} text="Choose image" accept={IMAGE_TYPES} onChoose={(file) => choose(key, file)} />
-            {(v[key] || files[mode]?.[key]) && (
-              <Button aria-label={'Remove ' + label + ' ' + key} onClick={() => choose(key)}>Remove {key}</Button>
+            <FileButton label={label + ' ' + key} text="Choose image" accept={IMAGE_TYPES} {...shared} onChoose={(file) => choose(key, file)} />
+            {!disabled && (v[key] || files[mode]?.[key]) && (
+              <Button busy={busy} aria-label={'Remove ' + label + ' ' + key} onClick={() => choose(key)}>Remove {key}</Button>
             )}
           </div>
           {files[mode]?.[key] && <span className={styles.fileName}>{files[mode][key].file.name}</span>}
@@ -127,6 +137,8 @@ export function ThemeEditor({ at, level, setting, canEdit }: Props) {
     const active = urls.current
     return () => active.forEach((url) => URL.revokeObjectURL(url))
   }, [])
+  // A reset starts the fields again, also one that shows a color that isn't right yet.
+  const [resets, setResets] = useState(0)
   const [preview, setPreview] = useState(false)
   const [mode, setMode] = useState<Theme>('light')
   const [error, setError] = useState('')
@@ -146,7 +158,13 @@ export function ThemeEditor({ at, level, setting, canEdit }: Props) {
     setConfirmed(false)
   }
 
+  /** Starts again from `next`, with new controls: one may hold a half-typed color. */
   function reset(next: ContextTheme | null) {
+    setResets((n) => n + 1)
+    begin(next)
+  }
+
+  function begin(next: ContextTheme | null) {
     urls.current.forEach((url) => URL.revokeObjectURL(url))
     urls.current.clear()
     setFiles({})
@@ -195,7 +213,8 @@ export function ThemeEditor({ at, level, setting, canEdit }: Props) {
         uploading = false
         await setSetting(qc, at, 'theme', value)
       }
-      if (action !== 'lock') reset(null)
+      // The controls stay: one of them may have the focus.
+      if (action !== 'lock') begin(null)
       announce(action === 'lock' ? 'Theme lock updated' : 'Theme saved')
     } catch (err) {
       setError(uploading ? themeImageError(err) : settingsErrorCopy(err))
@@ -213,7 +232,7 @@ export function ThemeEditor({ at, level, setting, canEdit }: Props) {
         </div>
       ))}
       {issues.length > 0 && draft && (
-        <label><input type="checkbox" checked={confirmed} disabled={!!busy} onChange={(e) => setConfirmed(e.target.checked)} /> Keep these colors anyway</label>
+        <CheckBox checked={confirmed} busy={!!busy} onChange={setConfirmed}>Keep these colors anyway</CheckBox>
       )}
       {error && <p role="alert" className={field.fieldError}>{error}</p>}
       <div className={settingRow.settingActions}>
@@ -250,11 +269,11 @@ export function ThemeEditor({ at, level, setting, canEdit }: Props) {
       </p>
       <p className={hint.helpText}>Every preset pairs Nucleus Light with a dark theme. Choosing one resets both appearances.</p>
       {inheritedImages && editable && <p className={hint.helpText}>Inherited images stay at their original level. Choose new images for this override.</p>}
-      <fieldset disabled={!editable || !!busy}>
+      <fieldset>
         <legend>Preset</legend>
         <div className={styles.presets}>
           {(Object.keys(names) as Preset[]).map((preset) => (
-            <Button key={preset} aria-pressed={(theme.preset ?? 'nucleus') === preset} onClick={() => reset({ preset })}>
+            <Button key={preset} busy={!!busy} unavailable={editable ? undefined : setting.state === 'locked' ? 'The theme is locked by the ' + source + '.' : 'Only an admin of this level changes the theme.'} aria-pressed={(theme.preset ?? 'nucleus') === preset} onClick={() => reset({ preset })}>
               <span data-theme="dark" style={presets[preset] as CSSProperties} aria-hidden="true" />
               {names[preset]}
             </Button>
@@ -263,9 +282,11 @@ export function ThemeEditor({ at, level, setting, canEdit }: Props) {
         <div className={styles.appearances}>
           {modes.map((m) => (
             <Appearance
-              key={m}
+              key={m + resets}
               theme={theme}
               mode={m}
+              disabled={!editable}
+              busy={!!busy}
               files={editable ? files : {}}
               update={(patch) => update(m, patch)}
               choose={(key, file) => choose(m, key, file)}

@@ -78,7 +78,7 @@
 
 /* Phone: the name takes its own line; category and order controls below. */
 @media (width < 600px) {
-  .templateEditor select.templateCategory {
+  .templateEditor .templateCategory {
     flex: 1 1 auto;
     margin-left: var(--space-24);
   }

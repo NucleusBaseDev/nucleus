@@ -1,6 +1,6 @@
 import { PRIORITIES, PRIORITY_NAME, type LabelJSON, type Priority } from '../../data/client'
 import type { IssueRow, ProjectRow } from '../../data/issues'
-import { isOverdue } from '../../ui/dates'
+import { isOverdue, noonOf } from '../../ui/dates'
 import type { FilterOption } from '../../ui/FilterPicker'
 import { LabelDot } from '../../ui/LabelDot'
 import { PriorityIcon } from '../../ui/PriorityIcon'
@@ -26,8 +26,8 @@ export function isDone(issue: IssueRow, project: ProjectRow): boolean {
   return project.statuses?.find((s) => s.id === issue.statusId)?.category === 'done'
 }
 
-/** The due date is past and the issue is open (DESIGN Overdue). */
-export const overdue = (issue: IssueRow, project: ProjectRow) => isOverdue(issue.dueDate, isDone(issue, project))
+/** The due date is before today (useToday) and the issue is open (DESIGN Overdue). */
+export const overdue = (issue: IssueRow, project: ProjectRow, today: string) => isOverdue(issue.dueDate, isDone(issue, project), noonOf(today))
 
 /** The assignee picker's choices: Unassigned, then the members by name. */
 export function assigneeOptions(project: ProjectRow): FilterOption[] {

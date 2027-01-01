@@ -19,19 +19,10 @@
 .swatch {
   align-items: center;
   border-radius: var(--round-full);
-  cursor: pointer;
   display: inline-flex;
   height: 28px;
   justify-content: center;
-  position: relative;
   width: 28px;
-}
-
-.swatch input {
-  inset: 0;
-  margin: 0;
-  opacity: 0;
-  position: absolute;
 }
 
 /* Two classes, to win over the dot's own size. */
@@ -40,13 +31,29 @@
   width: 14px;
 }
 
-.swatch:has(input:checked) {
-  box-shadow: inset 0 0 0 2px var(--ink-2);
+/* A ring around the dot, with the page between them. */
+.swatch[data-checked] .swatchDot {
+  box-shadow: 0 0 0 5px var(--box), 0 0 0 7px var(--ink-2);
+}
+
+/* Each as high and nearly as wide as a finger needs, all eight in one row. */
+@media (width < 600px), (pointer: coarse) {
+  .swatches {
+    display: grid;
+    gap: 0;
+    grid-template-columns: repeat(8, minmax(0, 44px));
+    width: 100%;
+  }
+
+  .swatch {
+    height: var(--spacing-touch-min);
+    width: auto;
+  }
 }
 
 @media (forced-colors: active) {
-  .swatch:has(input:checked) {
+  .swatch[data-checked] {
     border: 2px solid Highlight;
-    box-shadow: none;
+    box-sizing: border-box;
   }
 }

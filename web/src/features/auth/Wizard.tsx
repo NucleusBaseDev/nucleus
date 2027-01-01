@@ -10,6 +10,7 @@ import { BrandedLoader } from '../../ui/BrandedLoader'
 import { requestHeadingFocus } from '../../ui/focus'
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, KeyIcon, LockIcon, PersonIcon, TeamIcon, UserIcon } from '../../ui/icons'
 import { Lockup } from '../../ui/Logo'
+import { RadioTiles } from '../../ui/RadioTiles'
 import type { ThemeChoice } from '../../ui/theme'
 import { AccountSwitch, AppearanceBinding, ThemeOptions } from '../../ui/ThemeSwitch'
 import { copy } from './copy'
@@ -412,21 +413,32 @@ function ModeStep({
       <StepHead headingRef={headingRef} eyebrow={`Step 3 of 3 · ${org.name}`} title="Just you, or a team?">
         This only changes what Nucleus shows. You can switch at any time in Settings.
       </StepHead>
-      <div className={styles.modeChoices} role="radiogroup" aria-label="How you'll work">
-        {choices.map(({ value, title, text, Icon }) => (
-          <label key={value} className={styles.modeChoice} data-testid="wizard-choice" data-focus-ring="within" data-checked={mode === value || undefined}>
-            <input type="radio" name="mode" value={value} checked={mode === value} onChange={() => setMode(value)} className={srOnly.srOnly} data-focus-ring="none" />
-            <span className={styles.choiceIcon} aria-hidden="true">
-              <Icon size={20} />
-            </span>
-            <span className={styles.choiceRadio} aria-hidden="true">
-              {mode === value && <CheckIcon size={12} />}
-            </span>
-            <b>{title}</b>
-            <span className={styles.choiceText}>{text}</span>
-          </label>
-        ))}
-      </div>
+      <RadioTiles
+        label="How you'll work"
+        name="mode"
+        className={styles.modeChoices}
+        tileClassName={styles.modeChoice}
+        value={mode}
+        onChange={setMode}
+        busy={busy}
+        aria-describedby={err ? 'mode-error' : undefined}
+        tiles={choices.map(({ value, title, text, Icon }) => ({
+          value,
+          testId: 'wizard-choice',
+          content: (
+            <>
+              <span className={styles.choiceIcon} aria-hidden="true">
+                <Icon size={20} />
+              </span>
+              <span className={styles.choiceRadio} aria-hidden="true">
+                {mode === value && <CheckIcon size={12} />}
+              </span>
+              <b>{title}</b>
+              <span className={styles.choiceText}>{text}</span>
+            </>
+          ),
+        }))}
+      />
       <ErrorSlot id="mode-error">{err}</ErrorSlot>
       <footer className={styles.stepFoot}>
         <Button onClick={onBack}>

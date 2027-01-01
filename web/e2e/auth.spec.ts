@@ -67,7 +67,7 @@ test.describe('first start', () => {
 
     await expect(page.getByRole('heading', { name: 'Just you, or a team?' })).toBeFocused()
     await expect(page.getByText("Step 3 of 3 · Vipin's space")).toBeVisible()
-    await activate(page.getByText('A team', { exact: true }))
+    await activate(page.getByRole('radio', { name: /^A team/ }))
     await activate(page.getByRole('button', { name: 'Open Nucleus' }))
 
     await expect(page).toHaveURL(new RegExp(`${fresh.baseURL}/o/[0-9a-f-]{36}$`))

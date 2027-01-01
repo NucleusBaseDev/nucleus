@@ -1,9 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Button } from '../../ui/Button'
+import { Select } from '../../ui/Select'
 import { getBackup, saveBackupS3, startBackup, type BackupDestination, type BackupState } from '../../data/client'
 import settingsScreen from './settingsScreen.module.css'
 import settingRow from './settingRow.module.css'
-import nativeSelect from './nativeSelect.module.css'
 import field from '../../ui/field.module.css'
 import hint from '../../ui/hint.module.css'
 import styles from './Backup.module.css'
@@ -16,6 +16,7 @@ export function Backup() {
   const [startFailed, setStartFailed] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [saved, setSaved] = useState(false)
+  const destinationId = useId()
   const run = state?.run
   const running = run?.status === 'running'
 
@@ -99,14 +100,9 @@ export function Backup() {
         <>
           <section className={settingsScreen.settingsSection}>
             <h2 className={settingsScreen.sectionTitle}>Backup</h2>
-            <label className={field.fieldLabel}>
-              Destination
-              <select className={`${field.fieldInput} ${nativeSelect.nativeSelect}`} disabled={busy} value={destination}
-                onChange={(event) => setDestination(event.target.value === 's3' ? 's3' : 'local')}>
-                <option value="local">Local</option>
-                <option value="s3" disabled={!s3?.hasCredentials}>S3</option>
-              </select>
-            </label>
+            <label className={field.fieldLabel} htmlFor={destinationId}>Destination</label>
+            <Select<BackupDestination> id={destinationId} busy={busy} value={destination} onChange={setDestination}
+              options={[{ value: 'local', label: 'Local' }, { value: 's3', label: 'S3', disabled: !s3?.hasCredentials }]} />
             <div className={settingRow.settingActions}>
               <Button kind="main" busy={pending === 'start' || running} unavailable={pending === 'save' ? 'The S3 destination is being saved.' : undefined} busyLabel={pending === 'start' ? 'Starting…' : undefined} onClick={() => void start()}>Start backup</Button>
             </div>

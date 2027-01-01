@@ -8,10 +8,8 @@
   min-width: 0;
 }
 
-/* An element and a class, to win over .fieldInput. */
-select.categorySelect {
+.categorySelect {
   flex: 0 1 140px;
-  margin: 0;
   width: auto;
 }
 

@@ -13,7 +13,7 @@ type Story = StoryObj<typeof meta>
 const undo = fn()
 
 export const WithAction: Story = {
-  beforeEach: () => showMessage({ text: 'FEN-260 moved to Review', action: { label: 'Undo', run: undo } }),
+  beforeEach: () => showMessage({ text: 'FEN-260 moved to Review', action: { label: 'Undo', undoes: true, run: undo } }),
 }
 
 /** Something to read only. */
@@ -32,14 +32,14 @@ export const Focused: Story = {
 }
 
 export const Long: Story = {
-  beforeEach: () => showMessage({ text: 'Moved “Everything we know about the boiler, the pump and the pipes of the second floor” to Maintenance, with the 14 pages and 3 folders in it', action: { label: 'Undo', run: undo } }),
+  beforeEach: () => showMessage({ text: 'Moved “Everything we know about the boiler, the pump and the pipes of the second floor” to Maintenance, with the 14 pages and 3 folders in it', action: { label: 'Undo', undoes: true, run: undo } }),
 }
 
 /** The next one takes its place. */
 export const Replaced: Story = {
   beforeEach: () => {
-    showMessage({ text: 'FEN-260 moved to Review', action: { label: 'Undo', run: undo } })
-    showMessage({ text: 'FEN-261 moved to Done', action: { label: 'Undo', run: undo } })
+    showMessage({ text: 'FEN-260 moved to Review', action: { label: 'Undo', undoes: true, run: undo } })
+    showMessage({ text: 'FEN-261 moved to Done', action: { label: 'Undo', undoes: true, run: undo } })
   },
   play: async () => {
     await expect(screen.getAllByTestId('message')).toHaveLength(1)

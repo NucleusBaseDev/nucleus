@@ -33,6 +33,7 @@ import { SlashMenu } from './SlashMenu'
 import { Toolbar } from './Toolbar'
 import type { DiffMark } from './diffMarks'
 import { announce } from '../ui/announce'
+import { FileChooser, IMAGE_TYPES, type FileChooserHandle } from '../ui/FileButton'
 import { useCaretPlace } from './useCaretPlace'
 import { withNodeViews } from './views'
 import styles from './Editor.module.css'
@@ -304,7 +305,7 @@ export function NucleusEditor({
         {editor && !readOnly && <SlashMenu editor={editor} host={host} />}
         {editor && links && !readOnly && <LinkSuggestMenu editor={editor} host={host} links={links} />}
         {editor && links && !readOnly && <EditorPicker editor={editor} host={host} links={links} />}
-        {editor && files && !readOnly && <FileChooser editor={editor} />}
+        {editor && files && !readOnly && <UploadChooser editor={editor} />}
         {editor && files && <UploadRefusal editor={editor} host={host} />}
       </div>
       </HTMLPreviewContext.Provider>
@@ -314,42 +315,26 @@ export function NucleusEditor({
   return links ? <EditorLinksContext.Provider value={links}>{withFiles}</EditorLinksContext.Provider> : withFiles
 }
 
-const RASTER_TYPES = 'image/png,image/jpeg,image/gif,image/webp,image/avif'
-
 /** The system file chooser the `/` menu's Image and File open; the chosen files upload at the caret. */
-function FileChooser({ editor }: { editor: Editor }) {
-  const input = useRef<HTMLInputElement>(null)
+function UploadChooser({ editor }: { editor: Editor }) {
+  const chooser = useRef<FileChooserHandle>(null)
   const at = useRef(0)
-  const [accept, setAccept] = useState('')
   useEffect(() => {
     const dom = editor.view.dom
     const onOpen = (e: Event) => {
       const d = (e as CustomEvent<OpenFilePicker>).detail
       at.current = editor.state.selection.from
-      const el = input.current
-      if (!el) return
-      const types = d.kind === 'image' ? RASTER_TYPES : ''
-      el.accept = types
-      setAccept(types)
-      el.value = ''
-      el.click()
+      chooser.current?.open(d.kind === 'image' ? IMAGE_TYPES : '')
     }
     dom.addEventListener(OPEN_FILE_PICKER, onOpen)
     return () => dom.removeEventListener(OPEN_FILE_PICKER, onOpen)
   }, [editor])
   return (
-    <input
-      ref={input}
-      type="file"
-      accept={accept}
-      hidden
-      tabIndex={-1}
-      aria-hidden="true"
+    <FileChooser
+      ref={chooser}
       data-testid="editor-file-input"
-      onChange={(e) => {
-        const chosen = Array.from(e.currentTarget.files ?? [])
-        e.currentTarget.value = ''
-        if (!chosen.length || editor.isDestroyed) return
+      onChoose={(chosen) => {
+        if (editor.isDestroyed) return
         editor.view.focus()
         uploadFiles(editor, chosen, Math.min(at.current, editor.state.doc.content.size))
       }}

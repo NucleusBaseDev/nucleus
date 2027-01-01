@@ -7,7 +7,8 @@ import { IS_MAC } from './commands/catalog'
 import { useCommands } from './commands/registry'
 import { SafeModeContext, useAppearance, usePersonalAppearance, useSingleKeysOn, useUpdateAppearance, useUpdateSingleKeyShortcuts } from '../data/preferences'
 import { useSession } from '../data/queries'
-import { CloseIcon, MoonIcon, SunIcon } from './icons'
+import { CheckIcon, CloseIcon, MoonIcon, SunIcon } from './icons'
+import { RadioTiles } from './RadioTiles'
 import { SwitchTrack } from './Switch'
 import { OPTIONS } from './themeOptions'
 import { useResolvedTheme } from './theme'
@@ -209,15 +210,12 @@ export function AccountSheet({ children, account, footer, openPalette, entry = '
             </>
           )}
           <div className={menu.menuLabel} data-testid="menu-label">Preferences</div>
-          <fieldset>
-            <legend className={styles.appearanceLegend}>Appearance</legend>
-            {OPTIONS.map(({ value, label, Icon }) => (
-              <label className={menu.menuItem} key={value}>
-                <Icon size={16} /> {label}
-                <input type="radio" name="appearance" checked={choice === value} onChange={() => update.mutate({ appearance: value })} />
-              </label>
-            ))}
-          </fieldset>
+          <div className={styles.appearanceLegend} aria-hidden="true">Appearance</div>
+          <RadioTiles label="Appearance" tileClassName={menu.menuItem} value={choice} onChange={(appearance) => update.mutate({ appearance })}
+            tiles={OPTIONS.map(({ value, label, Icon }) => ({
+              value,
+              content: <><Icon size={16} /> {label}{choice === value && <span className={menu.choiceCheck} aria-hidden="true"><CheckIcon size={16} /></span>}</>,
+            }))} />
           <SafeModeSwitch />
           {keyboard && <SingleKeysSwitch />}
           {footer && (

@@ -3,9 +3,11 @@ import type { Priority, StatusJSON } from '../../../data/client'
 import type { IssueField, IssueRow, ProjectRow } from '../../../data/issues'
 import { useIssues } from '../../../data/issuesHooks'
 import { announce } from '../../../ui/announce'
-import { formatDate } from '../../../ui/dates'
+import { formatLongDate } from '../../../ui/dates'
 import { saveAssignee, savePriority, toggleLabel } from '../attributeSaves'
 import { changeStatus } from '../status'
+import { movedTo, movedUnder } from '../undoOffer'
+import { useOfferUndo } from '../../undo'
 
 export type FieldError = { field: IssueField; message: string }
 export type Choose = {
@@ -26,11 +28,12 @@ const FIELD_WORD: Record<IssueField, string> = {
 
 /**
  * Changes the issue's attributes: `choose` has one function per picker, which
- * saves and announces the choice. `error` is the server's last refusal, until
+ * saves and announces the choice, or offers Undo for it. `error` is the server's last refusal, until
  * the next choice.
  */
 export function useAttributeEdits(orgId: string, issue: IssueRow, project: ProjectRow, rows: IssueRow[]) {
   const issues = useIssues()
+  const offerUndo = useOfferUndo()
   const [error, setError] = useState<FieldError | null>(null)
   useEffect(
     () =>
@@ -43,7 +46,7 @@ export function useAttributeEdits(orgId: string, issue: IssueRow, project: Proje
   const choose: Choose = {
     status: (s) => {
       setError(null)
-      changeStatus(issues, orgId, issue, project, s)
+      offerUndo(() => changeStatus(issues, orgId, issue, project, s), movedTo(issue, s.name))
     },
     type: (typeId) => {
       setError(null)
@@ -67,14 +70,13 @@ export function useAttributeEdits(orgId: string, issue: IssueRow, project: Proje
     due: (date) => {
       setError(null)
       issues.setDueDate(orgId, issue.id, date)
-      announce(date ? `Due ${formatDate(date)}` : 'No due date')
+      announce(date ? `Due ${formatLongDate(date)}` : 'No due date')
     },
     parent: (parentId) => {
       if (parentId === (issue.parentId ?? '')) return
       setError(null)
-      issues.setParent(orgId, issue.id, parentId)
-      const p = rows.find((r) => r.id === parentId)
-      announce(p ? `Parent ${p.key}` : 'No parent')
+      const parent = rows.find((r) => r.id === parentId)
+      offerUndo(() => issues.setParent(orgId, issue.id, parentId), movedUnder(issue, parent?.key ?? parent?.title))
     },
   }
   return { choose, error }

@@ -4,6 +4,8 @@ import type { GroupField, ListGroup } from '../../../data/issueView'
 import { useKbContext } from '../../../data/kbContext'
 import { menuOrder, moveIssue, placeIssue, reorderIssue } from '../move'
 import type { MenuOrder } from '../OrderMenu'
+import { movedTo, movedWithin } from '../undoOffer'
+import { useOfferUndo } from '../../undo'
 import { NO_PLACE } from './dropPlace'
 
 /**
@@ -20,6 +22,7 @@ export function useCardMoves({ project, groups, field, manual, cardsOf, onMoved 
 }) {
   const { orgId } = useKbContext()
   const issues = useIssues()
+  const offerUndo = useOfferUndo()
 
   const move = (issueId: string, from: string, to: string, index = NO_PLACE) => {
     const issue = issues.issue(orgId, issueId)
@@ -29,8 +32,12 @@ export function useCardMoves({ project, groups, field, manual, cardsOf, onMoved 
       reorder(issue, target, index)
       return
     }
-    if (!moveIssue(issues, orgId, issue, project, field, from, target)) return
-    if (manual && index !== NO_PLACE) placeIssue(issues, orgId, issue, cardsOf(target), index, true)
+    let moved = false
+    offerUndo(() => {
+      moved = moveIssue(issues, orgId, issue, project, field, from, target)
+      if (moved && manual && index !== NO_PLACE) placeIssue(issues, orgId, issue, cardsOf(target), index, true)
+    }, movedTo(issue, target.name))
+    if (!moved) return
     // For the fields shared with list rows, wait for the saved event.
     if (field === 'type') onMoved(issueId)
   }
@@ -38,7 +45,11 @@ export function useCardMoves({ project, groups, field, manual, cardsOf, onMoved 
   /** Moves the card to the place among its column's other cards; how is "up" or "down" from the menu. */
   const reorder = (issue: IssueRow, column: ListGroup, index: number, how?: 'up' | 'down') => {
     if (!manual || index === NO_PLACE) return
-    if (reorderIssue(issues, orgId, issue, cardsOf(column), index, `in ${column.name}`, how)) onMoved(issue.id)
+    let moved = false
+    offerUndo(() => {
+      moved = reorderIssue(issues, orgId, issue, cardsOf(column), index)
+    }, movedWithin(issue, `in ${column.name}`, index, how))
+    if (moved) onMoved(issue.id)
   }
 
   const orderOf = (issue: IssueRow, column: ListGroup, at: number, count: number): MenuOrder =>

@@ -262,7 +262,7 @@ describe('access tokens screen', () => {
     })
     renderAt('/settings/tokens')
     const rows = await screen.findAllByTestId('token-row')
-    expect(within(rows[0]).getByTestId('token-used').textContent).toBe('Last used 5 min ago')
+    expect(within(rows[0]).getByTestId('token-used').textContent).toMatch(/^Last used 5 min ago, .*\d{4}/)
     expect(within(rows[1]).getByTestId('token-used').textContent).toBe('Never used')
     expect(rows[2].hasAttribute('data-revoked')).toBe(true)
     expect(within(rows[2]).queryByRole('button')).toBeNull()

@@ -1,15 +1,20 @@
 import { Popover } from 'radix-ui'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
+import { announce } from './announce'
 import { keepMovedFocus } from './focus'
+import { fold } from './fold'
 import { CheckIcon } from './icons'
 import styles from './FilterPicker.module.css'
 import menu from './menu.module.css'
+import srOnly from './srOnly.module.css'
 
 /** One choice of a filter picker: its value, words and icon. */
-export type FilterOption = { value: string; name: string; icon?: ReactNode }
+export type FilterOption = { value: string; name: string; icon?: ReactNode; disabled?: boolean }
 
-/** Text compared ignoring case and accents, like the page and issue filters. */
-const fold = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+function matching(options: FilterOption[], query: string) {
+  const q = fold(query.trim())
+  return q ? options.filter((o) => fold(o.name).includes(q)) : options
+}
 
 /**
  * An attribute picker with a filter field (FR-41; EXPERIENCE Attribute
@@ -84,21 +89,30 @@ export function FilterPicker({
   )
 }
 
-function PickerList({ label, options, selected, multiple, placeholder, empty, onChoose }: {
+/** The filter field and its list, for a popover: FilterPicker's, and a Select with many options. */
+export function PickerList({ label, hideLabel, options, selected, multiple = false, placeholder, empty = 'Nothing matches.', typed = '', tabChooses, onLeave, onChoose }: {
   label: string
+  /** The label is for screen readers only: what opened the list shows it already. */
+  hideLabel?: boolean
   options: FilterOption[]
   selected: string[]
-  multiple: boolean
+  multiple?: boolean
   placeholder: string
-  empty: string
+  empty?: string
+  /** What the filter field starts with, such as the letter that opened the list. */
+  typed?: string
+  /** Tab chooses too, as it does in a select. */
+  tabChooses?: boolean
+  /** Tab with nothing to choose. */
+  onLeave?: () => void
   onChoose: (value: string) => void
 }) {
-  const [query, setQuery] = useState('')
-  const q = fold(query.trim())
-  const rows = q ? options.filter((o) => fold(o.name).includes(q)) : options
+  const [query, setQuery] = useState(typed)
+  const rows = matching(options, query)
   // Opens on the current choice (single) or the first row.
   const [index, setIndex] = useState(() => Math.max(0, multiple ? 0 : rows.findIndex((o) => selected.includes(o.value))))
-  const at = rows.length ? Math.min(index, rows.length - 1) : -1
+  const free = rows.flatMap((o, i) => (o.disabled ? [] : [i]))
+  const at = free.find((i) => i >= index) ?? free.at(-1) ?? -1
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const id = useId()
@@ -114,19 +128,25 @@ function PickerList({ label, options, selected, multiple, placeholder, empty, on
   }, [at, rows.length])
 
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    const n = rows.length
+    const n = free.length
+    const place = free.indexOf(at)
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
-      if (n) setIndex(((at < 0 ? 0 : at) + (e.key === 'ArrowDown' ? 1 : -1) + n) % n)
-    } else if (e.key === 'Enter') {
+      if (n) setIndex(free[(place + (e.key === 'ArrowDown' ? 1 : -1) + n) % n])
+    } else if (e.key === 'PageDown' || e.key === 'PageUp') {
       e.preventDefault()
-      if (at >= 0 && !e.nativeEvent.isComposing) onChoose(rows[at].value)
+      if (n) setIndex(free[Math.min(Math.max(place + (e.key === 'PageDown' ? 10 : -10), 0), n - 1)])
+    } else if (e.key === 'Enter' || (tabChooses && e.key === 'Tab')) {
+      e.preventDefault()
+      if (e.nativeEvent.isComposing) return
+      if (at >= 0) onChoose(rows[at].value)
+      else if (e.key === 'Tab') onLeave?.()
     }
   }
 
   return (
     <>
-      <p className={menu.menuLabel} id={`${id}-label`}>
+      <p className={hideLabel ? srOnly.srOnly : menu.menuLabel} id={`${id}-label`}>
         {label}
       </p>
       <input
@@ -141,8 +161,12 @@ function PickerList({ label, options, selected, multiple, placeholder, empty, on
         placeholder={placeholder}
         value={query}
         onChange={(e) => {
-          setQuery(e.target.value)
+          const next = e.target.value
+          setQuery(next)
           setIndex(0)
+          if (!next.trim()) return
+          const found = matching(options, next).length
+          announce(found ? `${found} ${found === 1 ? 'match' : 'matches'}` : empty)
         }}
         onKeyDown={onKey}
         autoComplete="off"
@@ -157,11 +181,12 @@ function PickerList({ label, options, selected, multiple, placeholder, empty, on
               id={optionId(i)}
               role="option"
               aria-selected={on}
+              aria-disabled={o.disabled || undefined}
               className={`${menu.menuItem} ${menu.choiceItem}`}
               data-highlighted={i === at ? '' : undefined}
               onMouseDown={(e) => e.preventDefault()}
-              onMouseMove={() => i !== at && setIndex(i)}
-              onClick={() => onChoose(o.value)}
+              onMouseMove={() => !o.disabled && i !== at && setIndex(i)}
+              onClick={() => !o.disabled && onChoose(o.value)}
             >
               {o.icon}
               <span className={styles.name} data-testid="option-name">{o.name}</span>

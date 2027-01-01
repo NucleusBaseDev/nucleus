@@ -26,7 +26,7 @@ const SHEETS: Record<string, string> = {
   './ui/IssueKey.module.css': 'issue keys',
   './ui/Kbd.module.css': 'key caps',
   './ui/base.css': 'the elements code, kbd, pre and samp',
-  './ui/field.module.css': 'the field for a project prefix',
+  './ui/field.module.css': 'the fields for a project prefix and a color code',
   './ui/menu.module.css': 'project prefixes in a picker',
 }
 

@@ -7,11 +7,11 @@ import { Button } from '../../ui/Button'
 import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
 import { NotFound } from '../../ui/NotFound'
+import { Select } from '../../ui/Select'
 import { NotLoaded } from './NotLoaded'
 import { useScreenTitle } from '../../ui/screenTitle'
 import settingsScreen from './settingsScreen.module.css'
 import accountList from './accountList.module.css'
-import nativeSelect from './nativeSelect.module.css'
 import field from '../../ui/field.module.css'
 import hint from '../../ui/hint.module.css'
 import srOnly from '../../ui/srOnly.module.css'
@@ -92,13 +92,7 @@ export function MembersScreen({ orgId }: { orgId?: string }) {
         <label className={field.fieldLabel} htmlFor={selectId}>
           Level
         </label>
-        <select id={selectId} className={`${field.fieldInput} ${nativeSelect.nativeSelect}`} value={`${level.kind}:${level.id}`} onChange={(e) => setChosen(e.target.value)} data-testid="member-level">
-          {levels.map((l) => (
-            <option key={`${l.kind}:${l.id}`} value={`${l.kind}:${l.id}`}>
-              {l.label}
-            </option>
-          ))}
-        </select>
+        <Select id={selectId} value={`${level.kind}:${level.id}`} onChange={setChosen} options={levels.map((l) => ({ value: `${l.kind}:${l.id}`, label: l.label }))} data-testid="member-level" />
         <MemberList key={`${level.kind}:${level.id}`} orgId={orgId} level={level} levels={levels} />
       </>
     )
@@ -193,7 +187,10 @@ function GrantForm({ orgId, level }: { orgId: string; level: Level }) {
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (busy) return
-    if (!userId) return setError('Choose a person.')
+    if (!userId) {
+      announce('Choose a person.', 'assertive')
+      return setError('Choose a person.')
+    }
     setBusy(true)
     setError(null)
     // Named before the lists refresh; a person no longer listed is still named.
@@ -217,24 +214,25 @@ function GrantForm({ orgId, level }: { orgId: string; level: Level }) {
         <label className={srOnly.srOnly} htmlFor={`${id}-user`}>
           Person
         </label>
-        <select id={`${id}-user`} className={`${field.fieldInput} ${nativeSelect.nativeSelect} ${styles.grantSelect}`} value={userId} onChange={(e) => setUserId(e.target.value)} data-testid="grant-user">
-          <option value="">Choose a person…</option>
-          {people.map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.username}
-            </option>
-          ))}
-        </select>
+        <Select
+          id={`${id}-user`}
+          className={styles.grantSelect}
+          placeholder="Choose a person…"
+          options={people.map((u) => ({ value: u.id, label: u.username }))}
+          value={userId}
+          onChange={(next) => {
+            setUserId(next)
+            setError(null)
+          }}
+          busy={busy}
+          invalid={!!error}
+          aria-describedby={error ? `${id}-error` : undefined}
+          data-testid="grant-user"
+        />
         <label className={srOnly.srOnly} htmlFor={`${id}-role`}>
           Role
         </label>
-        <select id={`${id}-role`} className={`${field.fieldInput} ${nativeSelect.nativeSelect} ${styles.grantSelect}`} value={role} onChange={(e) => setRole(e.target.value as Role)} data-testid="grant-role">
-          {roles.map((r) => (
-            <option key={r} value={r}>
-              {roleName[r]}
-            </option>
-          ))}
-        </select>
+        <Select id={`${id}-role`} className={styles.grantSelect} options={roles.map((r) => ({ value: r, label: roleName[r] }))} value={role} onChange={setRole} busy={busy} data-testid="grant-role" />
         <Button type="submit" kind="main" busy={busy} busyLabel="Saving…" data-testid="grant">
           Give role
         </Button>
@@ -244,7 +242,7 @@ function GrantForm({ orgId, level }: { orgId: string; level: Level }) {
           Lists the people with a role in what you administer, and the people you added.
         </p>
       )}
-      {error && <p className={field.fieldError}>{error}</p>}
+      {error && <p className={field.fieldError} id={`${id}-error`}>{error}</p>}
     </form>
   )
 }

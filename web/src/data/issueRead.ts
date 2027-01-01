@@ -42,6 +42,14 @@ export class IssueRead {
     })
   }
 
+  /** Reads only the issue's fields again: an open description is not touched. */
+  async refreshRow(orgId: string, issueId: string, key: string) {
+    const { cache } = this.deps
+    const { description: _, ...row } = (await getIssueByKey(orgId, key)).issue
+    cache.setIssue(orgId, row)
+    cache.reapplyFor(issueId)
+  }
+
   /** Reads the issue again from the server (after a restore): description, counters, title and status. */
   async reload(orgId: string, issueId: string) {
     const { qc, cache, drafts } = this.deps

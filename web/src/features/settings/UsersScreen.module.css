@@ -20,13 +20,10 @@
   gap: var(--spacing-3);
 }
 
-.orgCreator {
-  align-items: center;
-  color: var(--muted);
-  cursor: pointer;
-  display: inline-flex;
-  font-size: var(--text-meta);
-  gap: var(--spacing-2);
+@media (width < 600px) {
+  .userRow {
+    flex-wrap: wrap;
+  }
 }
 
 .usersNotice {

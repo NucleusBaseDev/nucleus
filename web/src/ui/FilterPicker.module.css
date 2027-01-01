@@ -21,11 +21,23 @@
   overflow-y: auto;
 }
 
+.list [aria-disabled='true'] {
+  color: var(--faint);
+  cursor: not-allowed;
+}
+
 .name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .input,
+  .list [role='option'] {
+    min-height: var(--spacing-touch-min);
+  }
 }
 
 .empty {

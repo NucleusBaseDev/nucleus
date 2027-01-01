@@ -8,11 +8,12 @@ import { Button, IconButton } from '../../ui/Button'
 import { announce } from '../../ui/announce'
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon, LockIcon, PlusIcon } from '../../ui/icons'
 import { LabelDot } from '../../ui/LabelDot'
+import { RadioTiles } from '../../ui/RadioTiles'
+import { Select } from '../../ui/Select'
 import { StatusIcon } from '../../ui/StatusIcon'
 import { LABEL_COLOR_NAME } from '../../ui/labelColors'
 import settingsScreen from './settingsScreen.module.css'
 import editableRow from './editableRow.module.css'
-import nativeSelect from './nativeSelect.module.css'
 import dialog from '../../ui/dialog.module.css'
 import field from '../../ui/field.module.css'
 import hint from '../../ui/hint.module.css'
@@ -21,7 +22,8 @@ import styles from './ProjectCatalog.module.css'
 
 const MAX_NAME = 30
 const categoryName: Record<StatusCategory, string> = { backlog: 'Backlog', unstarted: 'To do', started: 'In progress', done: 'Done' }
-const categories: StatusCategory[] = ['backlog', 'unstarted', 'started', 'done']
+const categories = (['backlog', 'unstarted', 'started', 'done'] as const).map((c) => ({ value: c, label: categoryName[c] }))
+const swatches = LABEL_COLORS.map((c) => ({ value: c, name: LABEL_COLOR_NAME[c], content: <LabelDot color={c} className={styles.swatchDot} /> }))
 
 type Kind = 'status' | 'type' | 'label'
 const kindName: Record<Kind, string> = { status: 'status', type: 'issue type', label: 'label' }
@@ -222,13 +224,7 @@ function StatusSection({ statuses, canEdit, busy, run, error }: Shared & { statu
         <form className={editableRow.addForm} onSubmit={(e) => void add(e)}>
           <input className={`${field.fieldInput} ${editableRow.nameInput}`} value={name} maxLength={MAX_NAME} placeholder="New status" aria-label="New status name"
             onChange={(e) => setName(e.target.value)} data-testid="new-status-name" />
-          <select className={`${field.fieldInput} ${nativeSelect.nativeSelect} ${editableRow.categorySelect}`} value={category} aria-label="New status category" onChange={(e) => setCategory(e.target.value as StatusCategory)}>
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {categoryName[c]}
-              </option>
-            ))}
-          </select>
+          <Select className={editableRow.categorySelect} value={category} aria-label="New status category" busy={busy} onChange={setCategory} options={categories} />
           <Button type="submit" size="small" busy={busy} unavailable={name.trim() ? undefined : 'Type a name first.'} data-testid="add-status">
             <PlusIcon size={14} /> Add status
           </Button>
@@ -287,7 +283,6 @@ function LabelSection({ labels, canEdit, busy, run, error }: Shared & { labels: 
   const [name, setName] = useState('')
   const [color, setColor] = useState<LabelColor>('jade')
   const [deleting, setDeleting] = useState<LabelJSON | null>(null)
-  const swatchName = useId()
   const add = async (e: FormEvent) => {
     e.preventDefault()
     const n = name.trim()
@@ -320,14 +315,7 @@ function LabelSection({ labels, canEdit, busy, run, error }: Shared & { labels: 
         <form className={editableRow.addForm} onSubmit={(e) => void add(e)}>
           <input className={`${field.fieldInput} ${editableRow.nameInput}`} value={name} maxLength={MAX_NAME} placeholder="New label" aria-label="New label name"
             onChange={(e) => setName(e.target.value)} data-testid="new-label-name" />
-          <div className={styles.swatches} role="radiogroup" aria-label="Label colour">
-            {LABEL_COLORS.map((c) => (
-              <label key={c} className={styles.swatch} title={LABEL_COLOR_NAME[c]}>
-                <input type="radio" name={swatchName} value={c} checked={color === c} onChange={() => setColor(c)} aria-label={LABEL_COLOR_NAME[c]} />
-                <LabelDot color={c} className={styles.swatchDot} />
-              </label>
-            ))}
-          </div>
+          <RadioTiles label="Label colour" className={styles.swatches} tileClassName={styles.swatch} tiles={swatches} value={color} onChange={setColor} busy={busy} />
           <Button type="submit" size="small" busy={busy} unavailable={name.trim() ? undefined : 'Type a name first.'} data-testid="add-label">
             <PlusIcon size={14} /> Add label
           </Button>

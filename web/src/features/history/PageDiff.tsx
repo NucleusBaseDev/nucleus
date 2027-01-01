@@ -1,10 +1,10 @@
-import { Fragment, useMemo } from 'react'
+import { Fragment, useMemo, type ReactNode } from 'react'
 import { PRIORITY_NAME, type Priority, type StatusCategory, type VersionItemKind } from '../../data/client'
 import { NucleusEditor } from '../../editor/Editor'
 import type { EditorFiles } from '../../editor/files'
 import type { EditorLinks } from '../../editor/links'
 import type { Doc, DocNode } from '../../editor/schema/model'
-import { formatDate } from '../../ui/dates'
+import { DateText } from '../../ui/DateText'
 import { FolderIcon } from '../../ui/icons'
 import { PriorityIcon } from '../../ui/PriorityIcon'
 import { StatusIcon } from '../../ui/StatusIcon'
@@ -24,7 +24,7 @@ export type DiffNames = {
   parent?: (id: string) => string | undefined
   /** A custom attribute's name, and a value of it in words (BEN-46). */
   attribute?: (id: string) => string | undefined
-  attributeValue?: (id: string, value: unknown) => string
+  attributeValue?: (id: string, value: unknown) => ReactNode
 }
 
 /** One side of a comparison. */
@@ -57,7 +57,7 @@ type ChipField = keyof typeof FIELDS
 const isChipField = (key: string): key is ChipField => key in FIELDS
 
 /** An assignee, labels, due date or parent in words: never ids; empty values and deleted ones named as such. */
-function words(field: 'assigneeId' | 'labelIds' | 'dueDate' | 'parentId', value: unknown, names: DiffNames): string {
+function words(field: 'assigneeId' | 'labelIds' | 'dueDate' | 'parentId', value: unknown, names: DiffNames): ReactNode {
   if (field === 'labelIds') {
     const ids = Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string') : []
     return ids.length ? ids.map((id) => names.label?.(id) ?? 'Deleted label').join(', ') : 'No labels'
@@ -65,7 +65,7 @@ function words(field: 'assigneeId' | 'labelIds' | 'dueDate' | 'parentId', value:
   const v = typeof value === 'string' ? value : ''
   if (field === 'assigneeId') return v ? (names.assignee?.(v) ?? 'Former member') : 'Unassigned'
   if (field === 'parentId') return v ? (names.parent?.(v) ?? 'Deleted issue') : 'No parent'
-  return v ? formatDate(v) : 'No due date'
+  return v ? <DateText date={v} exact /> : 'No due date'
 }
 
 /** An attribute as it was and as it is: two chips, never ids. */

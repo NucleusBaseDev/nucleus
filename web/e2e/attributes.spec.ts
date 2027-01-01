@@ -2,6 +2,7 @@ import { activate } from './test.ts'
 import type { Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, routedTest } from './fresh-server.ts'
+import { chooseDay } from './control-helpers.ts'
 import { cmd, enterEdit, firstOrg, isPhone, openQuickAdd } from './kb-helpers.ts'
 
 // FEN-60..63 (BEN-40..42): an issue's assignee, labels and due date. Pickers
@@ -164,11 +165,13 @@ routedTest('assign, label and date issues from the sidebar and the list', async 
   await expect(page.getByTestId('issue-labels')).toHaveAccessibleName('Labels: Bug, UI, change labels')
   await expect(page.getByTestId('issue-labels')).toBeFocused()
 
-  // D: a date typed into the field, Enter sets it.
+  // D: a day chosen in the month is set at once; the phone's own picker waits for Enter or Set.
   const due = dayFromNow(40)
   await page.keyboard.press('d')
-  await page.getByTestId('due-input').fill(due)
-  await page.keyboard.press('Enter')
+  if (isPhone(page)) {
+    await page.getByTestId('due-input').fill(due)
+    await page.keyboard.press('Enter')
+  } else await chooseDay(page, due)
   await expect(page.getByTestId('due-picker')).toBeHidden()
   await expect(page.getByTestId('issue-due')).toHaveAccessibleName(/^Due date: .+, change due date$/)
   await expect(page.getByTestId('issue-due')).not.toHaveAccessibleName(/overdue/)

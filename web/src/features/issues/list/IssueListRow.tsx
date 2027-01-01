@@ -10,6 +10,9 @@ import { OrderMenu, type MenuOrder } from '../OrderMenu'
 import { NestedItem, SubIssuesToggle } from '../RowNesting'
 import { saveListScroll, setReturnFocus } from '../route'
 import { changeStatus, useCelebrating } from '../status'
+import { movedTo } from '../undoOffer'
+import { useOfferUndo } from '../../undo'
+import { useToday } from '../../../ui/clock'
 import { Button } from '../../../ui/Button'
 import { RowContent } from './RowContent'
 import { RowPicker } from './RowPicker'
@@ -47,9 +50,10 @@ export function IssueListRow({ row, nesting, stacked, onToggle, project, canEdit
   const { held, press } = useTouchHold(() => setMenuOpen(true))
   const { orgId } = useKbContext()
   const issues = useIssues()
+  const offerUndo = useOfferUndo()
   const { issue, hidden } = row
   const celebrate = useCelebrating(issue.id)
-  const late = overdue(issue, project)
+  const late = overdue(issue, project, useToday())
   const status = project.statuses?.find((s) => s.id === issue.statusId)
   const failed = issue.failed ? issues.failedFor(issue.id) : undefined
   const confirmed = !!issue.key && !issue.pending && !issue.failed
@@ -66,7 +70,7 @@ export function IssueListRow({ row, nesting, stacked, onToggle, project, canEdit
           celebrate={celebrate}
           onChoose={(s) => {
             onStatus(s.id)
-            changeStatus(issues, orgId, issue, project, s)
+            offerUndo(() => changeStatus(issues, orgId, issue, project, s), movedTo(issue, s.name))
           }}
         />
       )}

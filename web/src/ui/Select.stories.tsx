@@ -55,6 +55,27 @@ export const Open: Story = {
   },
 }
 
+/** More than eight: typing filters, and the search field says what it found. */
+export const Searched: Story = {
+  args: { options: ['Ana', 'Ben', 'Cleo', 'Dev', 'Emma', 'Finn', 'Gita', 'Hugo', 'Ines', 'Élodie'].map((name) => ({ value: name, label: name })), value: 'Ben' },
+  play: async () => {
+    await userEvent.tab()
+    await userEvent.keyboard('{ArrowDown}')
+    await expect(await screen.findByRole('combobox', { name: 'Role', expanded: true })).toHaveFocus()
+    await userEvent.keyboard('el')
+    await expect(screen.getByRole('option')).toHaveTextContent('Élodie')
+  },
+}
+
+export const SearchedNothing: Story = {
+  args: Searched.args,
+  play: async () => {
+    await userEvent.tab()
+    await userEvent.keyboard('z')
+    await expect(await screen.findByText('Nothing matches.')).toBeVisible()
+  },
+}
+
 export const WithIcons: Story = {
   args: { value: 'r', options: [{ value: 'v', label: 'Design', icon: <LabelDot color="violet" /> }, { value: 'r', label: 'Regression', icon: <LabelDot color="red" /> }] },
 }

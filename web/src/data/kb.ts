@@ -27,6 +27,7 @@ import { PageDrafts } from './pageDrafts'
 import { PageRead } from './pageRead'
 import { boundedStorage, CommandQueue, webLocks, type TabLocks, type Transport } from './queue'
 import { Signals } from './signals'
+import { UndoLog } from './undo'
 
 export { docText } from './docText'
 export { kbErrorCopy } from './kbErrors'
@@ -54,6 +55,8 @@ export class KbData {
   readonly links: LinksData
   /** Versions: ⌘S, KeepAsVersion and Restore ride the same queue. */
   readonly history: HistoryData
+  /** Takes back the last status change, move or trash. */
+  readonly undo: UndoLog
 
   private readonly qc: QueryClient
   private readonly outbox: Outbox
@@ -99,6 +102,7 @@ export class KbData {
     })
     this.issues = new IssuesData(qc, queue, outbox, this.history)
     this.links = new LinksData(qc, queue)
+    this.undo = new UndoLog({ qc, queue, tree, issues: this.issues })
     queue.subscribe(() => signals.notify())
     // Back online: waiting commands go now rather than at their next backoff.
     if (typeof window !== 'undefined') window.addEventListener('online', () => queue.retryNow())
@@ -156,6 +160,7 @@ export class KbData {
         this.history.clear()
         this.issues.clear()
         this.links.clear()
+        this.undo.clear()
         await switching
       }
       if (this.session !== session) return
@@ -203,6 +208,7 @@ export class KbData {
     this.history.clear()
     this.issues.clear()
     this.links.clear()
+    this.undo.clear()
     this.signals.notify()
     void clearing.then(() => { if (this.clearing === clearing) this.clearing = undefined })
     try { return await boundedStorage(clearing) } catch {

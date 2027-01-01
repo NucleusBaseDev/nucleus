@@ -3,6 +3,7 @@ import { useAudit, type AuditEvent } from '../../data/audit'
 import { ApiError } from '../../data/client'
 import { useSession } from '../../data/queries'
 import { Button } from '../../ui/Button'
+import { DateText } from '../../ui/DateText'
 import { useHeadingFocus } from '../../ui/focus'
 import { useScreenTitle } from '../../ui/screenTitle'
 import listScreen from '../../ui/listScreen.module.css'
@@ -55,7 +56,7 @@ function AuditRow({ event }: { event: AuditEvent }) {
         {event.actor ?? label(event.actorKind)}
         {event.actor && event.actorKind === 'agent' && ' (agent)'}
       </span>
-      <time dateTime={event.at}>{new Date(event.at).toLocaleString()}</time>
+      <DateText at={event.at} exact />
     </li>
   )
 }

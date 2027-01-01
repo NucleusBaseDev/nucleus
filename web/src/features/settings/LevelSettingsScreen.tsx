@@ -18,6 +18,7 @@ import {
   type TemplateType,
 } from '../../data/settings'
 import { Button, IconButton } from '../../ui/Button'
+import { Select } from '../../ui/Select'
 import { Switch } from '../../ui/Switch'
 import { announce } from '../../ui/announce'
 import { requestHeadingFocus, useHeadingFocus } from '../../ui/focus'
@@ -38,7 +39,6 @@ import { useScreenTitle } from '../../ui/screenTitle'
 import settingsScreen from './settingsScreen.module.css'
 import settingRow from './settingRow.module.css'
 import editableRow from './editableRow.module.css'
-import nativeSelect from './nativeSelect.module.css'
 import dialog from '../../ui/dialog.module.css'
 import field from '../../ui/field.module.css'
 import hint from '../../ui/hint.module.css'
@@ -80,7 +80,7 @@ const copy: Record<string, { label: string; help: string }> = {
 }
 
 const categoryName: Record<StatusCategory, string> = { backlog: 'Backlog', unstarted: 'To do', started: 'In progress', done: 'Done' }
-const categories: StatusCategory[] = ['backlog', 'unstarted', 'started', 'done']
+const categories = (['backlog', 'unstarted', 'started', 'done'] as const).map((c) => ({ value: c, label: categoryName[c] }))
 
 /**
  * Level settings (EXPERIENCE Settings level picker and Setting row; FR-17..
@@ -490,13 +490,7 @@ function StatusTemplateEditor({ value, editable, busy, labelledBy, onSave }: Edi
             {editable ? (
               <>
                 <input className={`${field.fieldInput} ${editableRow.nameInput}`} value={s.name} maxLength={30} aria-label={`Status ${i + 1} name`} onChange={(e) => update(i, { name: e.target.value })} />
-                <select className={`${field.fieldInput} ${nativeSelect.nativeSelect} ${editableRow.categorySelect} ${styles.templateCategory}`} value={s.category} aria-label={`Status ${i + 1} category`} onChange={(e) => update(i, { category: e.target.value as StatusCategory })}>
-                  {categories.map((c) => (
-                    <option key={c} value={c}>
-                      {categoryName[c]}
-                    </option>
-                  ))}
-                </select>
+                <Select className={`${editableRow.categorySelect} ${styles.templateCategory}`} value={s.category} aria-label={`Status ${i + 1} category`} busy={busy} onChange={(category) => update(i, { category })} options={categories} />
               </>
             ) : (
               <span className={`${editableRow.rowText} ${settingRow.settingValue}`}>

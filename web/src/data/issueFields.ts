@@ -8,7 +8,6 @@ import type { Priority } from './client'
 import type { IssueCache } from './issueCache'
 import { issuesErrorCopy } from './issueErrors'
 import type { IssueField, IssueRow, IssuesEvent } from './issueRows'
-import type { OutboxEntry } from './outbox'
 import type { CommandHandler, CommandQueue } from './queue'
 import { rankBetween } from './rank'
 import type { Signals } from './signals'
@@ -126,7 +125,7 @@ function fieldHandler<P extends Target>(deps: Deps, f: Field<P>): CommandHandler
         // Later changes of the same field replaced this one's value: they now roll back to what it replaced.
         for (const x of queue.entries()) if (x.name === e.name && x.target === e.target) queue.update(x, { prev: e.prev })
       }
-      dropFollowing(deps, e)
+      queue.dropFollowing(e)
       // After the moves that followed it are gone: a change still waiting keeps this one open.
       takenBack(deps, p.orgId, p.issueId)
       // The rank put back may be older than the lists: someone may have moved issues since.
@@ -135,6 +134,8 @@ function fieldHandler<P extends Target>(deps: Deps, f: Field<P>): CommandHandler
       const row = cache.issue(p.orgId, p.issueId)
       // A custom attribute's refusal names the attribute, so it shows under that field.
       const attribute = (p as { attribute?: unknown }).attribute
+      // The Undo message says why an undo was refused (features/undo).
+      if (e.meta?.undo) return
       signals.emit({
         kind: 'rejected', orgId: p.orgId, id: p.issueId, title: row?.title ?? '', message: issuesErrorCopy(err), create: false, field: f.field,
         ...(typeof attribute === 'string' ? { attribute } : {}),
@@ -144,18 +145,9 @@ function fieldHandler<P extends Target>(deps: Deps, f: Field<P>): CommandHandler
       const p = e.payload as P
       if (e.prev && typeof e.prev === 'object') cache.patchIssue(p.orgId, p.issueId, e.prev as Partial<IssueRow>)
       takenBack(deps, p.orgId, p.issueId)
+      if (f.field === 'rank') staleOrder(deps, p.orgId, p.issueId)
       cache.reapplyFor(p.issueId)
     },
-  }
-}
-
-/** Takes back the moves that only made sense with the refused change `e`. */
-function dropFollowing(deps: Deps, e: OutboxEntry) {
-  const { queue, cache } = deps
-  for (const move of queue.drop((x) => x.name === 'issues.Reorder' && x.meta?.follows === e.commandId)) {
-    cache.patchIssue(move.orgId, move.target, (move.prev ?? {}) as Partial<IssueRow>)
-    for (const x of queue.entries()) if (x.name === move.name && x.target === move.target) queue.update(x, { prev: move.prev })
-    staleOrder(deps, move.orgId, move.target)
   }
 }
 

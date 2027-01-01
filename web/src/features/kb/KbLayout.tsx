@@ -24,6 +24,7 @@ import { useCurrentPrefix } from '../../ui/currentProject'
 import { rememberProject, useIssueAnnouncements } from '../issues'
 import { ActivityPanel } from '../activity'
 import { Palette, ShortcutList } from '../palette'
+import { useUndoRefusals } from '../undo'
 import { useKbActions } from './actions'
 import { AppCommands } from './AppCommands'
 import { PhoneNavigation } from './PhoneNavigation'
@@ -69,6 +70,7 @@ export function KbLayout({ orgId, standalone, children }: { orgId: string; stand
   const workspaceId = routeWs ?? pageWs ?? openedProject?.workspaceId ?? searchWs
   const ws = org.data?.workspaces.find((w) => w.id === workspaceId) ?? org.data?.workspaces[0]
   useIssueAnnouncements(orgId)
+  useUndoRefusals(orgId)
   const onToday = pathname.endsWith('/today') || pathname.replace(/\/$/, '') === '/o/' + orgId
   const scopeKey = onToday && ws ? pathname.replace(/\/$/, '') + '/' + ws.id : ''
   const [scope, setScope] = useState({ key: scopeKey, all: false })

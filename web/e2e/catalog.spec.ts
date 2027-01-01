@@ -2,6 +2,7 @@ import { activate } from './test.ts'
 import type { Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
+import { choose } from './control-helpers.ts'
 import { cmd, firstOrg } from './kb-helpers.ts'
 
 // FEN-42, FEN-58 (BEN-24, BEN-38): a project's statuses, issue types and
@@ -32,7 +33,7 @@ test('manage a project’s statuses, issue types and labels', async ({ page, fre
 
   // Add a Done-category status; rename it in place.
   await statuses.getByTestId('new-status-name').fill('Deployed')
-  await statuses.getByLabel('New status category').selectOption('done')
+  await choose(statuses.getByLabel('New status category'), 'Done')
   await activate(statuses.getByTestId('add-status'))
   await expect(rows(page, 'status')).toHaveCount(6)
   const field = statuses.getByLabel('Status Deployed name')

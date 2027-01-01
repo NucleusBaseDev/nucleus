@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { clearSetting, lockSetting, setSetting, type EffectiveSetting } from '../../data/settings'
 import { uploadThemeImage } from '../../data/themeImages'
 import { contrast, presets, themeTokens } from '../../ui/contextTheme'
@@ -14,6 +14,8 @@ vi.mock('../../data/themeImages', async (original) => ({
   ...await original<typeof import('../../data/themeImages')>(), uploadThemeImage: vi.fn(),
 }))
 
+// The slider and the popover measure themselves.
+beforeEach(() => void vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }))
 afterEach(() => {
   cleanup()
   vi.resetAllMocks()
@@ -39,12 +41,17 @@ function click(name: string | RegExp) {
 function change(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } })
 }
+const radius = (mode: string) => screen.getByRole('slider', { name: mode + ' corner radius' })
+const select = (name: string) => screen.getByRole('combobox', { name })
+function pick(name: string, option: string) {
+  fireEvent.click(select(name))
+  fireEvent.click(screen.getByRole('option', { name: option }))
+}
 
 it('previews both modes locally, resets both on a preset and restores saved values on discard', async () => {
-  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   setup()
   const root = document.documentElement.outerHTML.split('>')[0]
-  change('Light corner radius', '4')
+  for (let i = 0; i < 6; i++) fireEvent.keyDown(radius('Light'), { key: 'ArrowLeft' })
   click('Preview')
   const dialog = within(await screen.findByRole('dialog'))
   expect(dialog.getByText('Today').closest<HTMLElement>('[data-theme]')?.style.getPropertyValue('--round-panel')).toBe('4px')
@@ -53,12 +60,12 @@ it('previews both modes locally, resets both on a preset and restores saved valu
   expect(document.documentElement.outerHTML.split('>')[0]).toBe(root)
   click('Close')
   click('Slate')
-  expect((screen.getByLabelText('Light corner radius') as HTMLInputElement).value).toBe('24')
-  expect((screen.getByLabelText('Dark font') as HTMLSelectElement).value).toBe('system')
+  expect(radius('Light').getAttribute('aria-valuetext')).toBe('24px')
+  expect(select('Dark font').textContent).toBe('System')
   click('Discard')
   click('Discard changes')
-  expect((screen.getByLabelText('Light corner radius') as HTMLInputElement).value).toBe('10')
-  expect((screen.getByLabelText('Dark font') as HTMLSelectElement).value).toBe('inter')
+  expect(radius('Light').getAttribute('aria-valuenow')).toBe('10')
+  expect(select('Dark font').textContent).toBe('Inter')
   expect(setSetting).not.toHaveBeenCalled()
 })
 
@@ -88,13 +95,15 @@ it('allows explicit confirmation and keeps both modes for retry after a failed s
   vi.mocked(setSetting).mockRejectedValueOnce(new Error())
   setup()
   change('Dark accent', '#000000')
-  change('Light density', 'compact')
+  pick('Light density', 'Compact')
+  pick('Light font', 'IBM Plex Mono (code)')
+  fireEvent.keyDown(radius('Light'), { key: 'End' })
   fireEvent.click(screen.getByLabelText('Keep these colors anyway'))
   click('Apply to workspace')
   await screen.findByText(/Couldn’t save the setting/)
   click('Apply to workspace')
   await waitFor(() => expect(setSetting).toHaveBeenNthCalledWith(2, expect.anything(), at, 'theme', {
-    preset: 'ink', light: { radius: 10, density: 'compact' }, dark: { font: 'inter', accent: '#000000' },
+    preset: 'ink', light: { radius: 32, density: 'compact', font: 'ibm-plex-mono' }, dark: { font: 'inter', accent: '#000000' },
   }))
 })
 
@@ -116,7 +125,10 @@ it('uploads only on apply and never resubmits inherited asset IDs', async () => 
 it.each([true, false])('shows provenance and prevents edits when locked or view only (admin %s)', (admin) => {
   setup({ state: admin ? 'locked' : 'inherited', source: 'org' }, admin)
   expect(screen.getByText(admin ? 'Locked by organization' : 'Inherited from organization')).toBeTruthy()
-  expect(screen.getByLabelText('Light accent').matches(':disabled')).toBe(true)
+  for (const control of [screen.getByLabelText('Light accent'), select('Dark font'), screen.getByLabelText('Light cover: choose image')]) expect(control.matches(':disabled')).toBe(true)
+  expect(radius('Dark').getAttribute('aria-disabled')).toBe('true')
+  click('Slate')
+  expect(screen.getByRole('button', { name: 'Ink' }).getAttribute('aria-pressed')).toBe('true')
   expect(screen.queryByText(/Apply to/)).toBeNull()
 })
 
@@ -132,6 +144,36 @@ it('locks the saved theme without applying pending edits', async () => {
   click('Lock for levels below')
   await waitFor(() => expect(lockSetting).toHaveBeenCalledWith(expect.anything(), at, 'theme', true))
   expect(setSetting).not.toHaveBeenCalled()
+})
+
+it('says that a typed accent is no color, and starts the field again with a preset', () => {
+  setup()
+  change('Light accent', 'teal')
+  fireEvent.blur(screen.getByLabelText('Light accent'))
+  expect(screen.getByRole('alert').textContent).toContain('Use a hex color')
+  expect(screen.getByRole('button', { name: 'Apply to workspace' }).getAttribute('aria-disabled')).toBe('true')
+  click('Slate')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect((screen.getByLabelText('Light accent') as HTMLInputElement).value).toBe('#0E9F8C')
+})
+
+it('holds every control while it saves, and keeps the focus', async () => {
+  let done!: () => void
+  vi.mocked(setSetting).mockReturnValueOnce(new Promise<never>((resolve) => { done = resolve as () => void }))
+  setup()
+  pick('Light density', 'Compact')
+  await waitFor(() => expect(document.activeElement).toBe(select('Light density')))
+  click('Apply to workspace')
+  select('Dark font').focus()
+  fireEvent.click(select('Dark font'))
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(document.activeElement).toBe(select('Dark font'))
+  fireEvent.keyDown(radius('Light'), { key: 'End' })
+  expect(radius('Light').getAttribute('aria-valuenow')).toBe('10')
+  select('Dark font').focus()
+  done()
+  await waitFor(() => expect(select('Dark font').getAttribute('aria-busy')).toBeNull())
+  expect(document.activeElement).toBe(select('Dark font'))
 })
 
 it('offers all AA presets without warnings', () => {

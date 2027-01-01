@@ -2,7 +2,8 @@ import { Popover } from 'radix-ui'
 import { useRef, useState } from 'react'
 import { Button } from './Button'
 import { classes } from './classes'
-import { formatFullDate, isDate, localToday } from './dates'
+import { useToday } from './clock'
+import { formatFullDate, isDate } from './dates'
 import { CalendarIcon } from './icons'
 import { MonthGrid } from './MonthGrid'
 import { useIsPhone } from './useIsPhone'
@@ -45,6 +46,7 @@ export type DatePickerProps = {
  */
 export function DatePicker({ value, onChange, placeholder = 'Choose a date', min, max, name, required, invalid, disabled, busy, className, ...named }: DatePickerProps) {
   const phone = useIsPhone()
+  const today = useToday()
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const state = { 'aria-invalid': invalid || undefined, 'aria-busy': busy || undefined, 'aria-disabled': busy || undefined, disabled }
@@ -64,7 +66,6 @@ export function DatePicker({ value, onChange, placeholder = 'Choose a date', min
     )
   }
 
-  const today = localToday()
   const done = (date: string) => {
     setOpen(false)
     choose(date)

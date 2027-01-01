@@ -34,7 +34,10 @@
 
 /* A row whose value is a field, not a button. */
 .custom {
+  grid-template-columns: 82px minmax(0, 1fr);
   min-height: var(--spacing-touch-min);
+  /* Two fields of 44px on touch do not meet. */
+  padding-block: var(--spacing-1);
 }
 
 .label {

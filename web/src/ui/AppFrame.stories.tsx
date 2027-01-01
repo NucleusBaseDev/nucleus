@@ -54,7 +54,7 @@ export const PhoneNavigationOpen: Story = {
 }
 
 const said = () => {
-  showMessage({ text: 'FEN-260 moved to Review', action: { label: 'Undo', run: fn() } })
+  showMessage({ text: 'FEN-260 moved to Review', action: { label: 'Undo', undoes: true, run: fn() } })
   return dismissMessage
 }
 

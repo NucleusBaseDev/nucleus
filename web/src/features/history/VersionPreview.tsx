@@ -1,13 +1,14 @@
 import { DropdownMenu } from 'radix-ui'
 import { useState } from 'react'
 import { ApiError, type VersionItemKind, type VersionJSON, type VersionPreviewJSON } from '../../data/client'
-import { relativeTime, versionKindLabel } from '../../data/history'
+import { versionKindLabel } from '../../data/history'
 import { useVersion, useVersions } from '../../data/historyHooks'
 import { NucleusEditor } from '../../editor/Editor'
 import type { EditorFiles } from '../../editor/files'
 import type { Doc } from '../../editor/schema/model'
 import type { EditorLinks } from '../../editor/links'
 import { Button } from '../../ui/Button'
+import { DateText } from '../../ui/DateText'
 import { keepMovedFocus } from '../../ui/focus'
 import { CheckIcon, ChevronDownIcon } from '../../ui/icons'
 import { useEditorFilesFor } from '../files'
@@ -43,7 +44,7 @@ export function VersionPreview(props: Props) {
         <span className={styles.barText}>
           {data ? (
             <>
-              Previewing <b className={version.versionNumber}>v{data.number}</b> · {data.authorLabel} · {versionKindLabel(data.kind)} · {relativeTime(data.createdAt)}
+              Previewing <b className={version.versionNumber}>v{data.number}</b> · {data.authorLabel} · {versionKindLabel(data.kind)} · <DateText at={data.createdAt} exact />
             </>
           ) : (
             'Loading version…'

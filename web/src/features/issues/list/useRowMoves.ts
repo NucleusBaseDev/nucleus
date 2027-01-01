@@ -5,6 +5,8 @@ import type { ListGroup } from '../../../data/issueView'
 import { useKbContext } from '../../../data/kbContext'
 import { menuOrder, reorderIssue } from '../move'
 import type { MenuOrder } from '../OrderMenu'
+import { movedWithin } from '../undoOffer'
+import { useOfferUndo } from '../../undo'
 
 /**
  * Gives a row's menu its Move up and Move down among its siblings. Only the
@@ -14,9 +16,14 @@ import type { MenuOrder } from '../OrderMenu'
 export function useRowMoves({ manual, onMoved }: { manual: boolean; onMoved: (issueId: string) => void }) {
   const { orgId } = useKbContext()
   const issues = useIssues()
+  const offerUndo = useOfferUndo()
   return (issue: IssueRow, { among, at, under }: SiblingPlace, group: ListGroup): MenuOrder =>
     menuOrder(manual, at, among.length, (index, how) => {
       const where = under ? `under ${under.key ?? under.title}` : `in ${group.name}`
-      if (reorderIssue(issues, orgId, issue, among, index, where, how)) onMoved(issue.id)
+      let moved = false
+      offerUndo(() => {
+        moved = reorderIssue(issues, orgId, issue, among, index)
+      }, movedWithin(issue, where, index, how))
+      if (moved) onMoved(issue.id)
     })
 }

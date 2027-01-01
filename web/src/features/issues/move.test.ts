@@ -3,8 +3,6 @@ import type { IssueRow, IssuesData, ProjectRow } from '../../data/issues'
 import type { ListGroup } from '../../data/issueView'
 import { moveIssue, placeIssue } from './move'
 
-vi.mock('../../ui/announce', () => ({ announce: vi.fn() }))
-
 const issue = { id: 'i1', key: 'BLD-1', title: 'A', statusId: 's1', typeId: 't', priority: 'none', assigneeId: '', labelIds: ['bug', 'ui'] } as unknown as IssueRow
 const project = { statuses: [] } as unknown as ProjectRow
 const group = (value: string, name = value): ListGroup => ({ value, name, issues: [] })
