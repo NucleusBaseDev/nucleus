@@ -10,6 +10,11 @@ import type { CommandQueue } from './queue'
 import { retryOnce, storedEditsKnown } from './reads'
 import type { Signals } from './signals'
 
+/** A refresh reads the loaded pages again, not the next one: if that failed to load, the list goes on saying so. */
+function stillMissing(before: IdList | undefined, nextCursor: string | undefined): Pick<IdList, 'loadError'> {
+  return nextCursor && before?.loadError ? { loadError: before.loadError } : {}
+}
+
 type IssuePage = Awaited<ReturnType<typeof getIssues>>
 
 export class IssueLists {
@@ -94,7 +99,7 @@ export class IssueLists {
         // discard server rows no longer present in the refreshed pages.
         const current = this.qc.getQueryData<IdList>(key)
         for (const id of current?.ids ?? []) if (!beforeIds.has(id) || optimistic.has(id)) ids.unshift(id)
-        this.qc.setQueryData<IdList>(key, { ids: [...new Set(ids)], nextCursor, loaded: true, pagesLoaded, groups, countedAt })
+        this.qc.setQueryData<IdList>(key, { ids: [...new Set(ids)], nextCursor, loaded: true, pagesLoaded, groups, countedAt, ...stillMissing(before, nextCursor) })
         this.signals.notify()
         this.cache.reapplyOrg(orgId)
         return this.qc.getQueryData<IdList>(key) ?? { ids }
@@ -130,7 +135,7 @@ export class IssueLists {
           groups = page.groups ?? groups
           pagesLoaded++
         } while (nextCursor && pagesLoaded < loadedPages)
-        const out: IdList = { ids: [...new Set(ids)], nextCursor, loaded: true, pagesLoaded, groups, countedAt }
+        const out: IdList = { ids: [...new Set(ids)], nextCursor, loaded: true, pagesLoaded, groups, countedAt, ...stillMissing(before, nextCursor) }
         this.qc.setQueryData<IdList>(key, out)
         this.signals.notify()
         this.cache.reapplyOrg(orgId)
