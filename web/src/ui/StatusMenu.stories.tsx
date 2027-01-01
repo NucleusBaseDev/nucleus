@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { fn } from 'storybook/test'
 import { framedInDocs } from '../../.storybook/decorators'
 import { StatusMenu } from './StatusMenu'
-import button from './button.module.css'
+import { buttonLook } from './buttonLook'
 
 const meta = {
   component: StatusMenu,
@@ -16,7 +16,7 @@ const meta = {
     ],
     current: 's3',
     onChoose: fn(),
-    triggerProps: { className: button.ghostButton },
+    triggerProps: { className: buttonLook() },
     children: 'Status: In progress',
   },
 } satisfies Meta<typeof StatusMenu>

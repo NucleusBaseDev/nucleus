@@ -1,8 +1,6 @@
 .pagePath {
   color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
-  letter-spacing: var(--type-meta-mono-tracking);
+  font-size: var(--text-meta);
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;

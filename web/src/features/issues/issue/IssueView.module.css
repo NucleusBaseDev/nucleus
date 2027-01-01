@@ -24,7 +24,7 @@
   color: var(--muted);
   display: flex;
   font-family: var(--font-mono);
-  font-size: var(--type-key-size);
+  font-size: var(--text-meta);
   gap: var(--space-8);
   margin: 0;
 }

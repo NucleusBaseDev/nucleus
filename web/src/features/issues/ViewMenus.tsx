@@ -1,12 +1,11 @@
 import { DropdownMenu } from 'radix-ui'
 import type { ReactNode } from 'react'
 import { defaultDir, GROUP_FIELDS, GROUP_NAME, SORT_FIELDS, SORT_NAME, type GroupField, type ListView, type SortField } from '../../data/issueView'
-import { classes } from '../../ui/classes'
+import { Button } from '../../ui/Button'
 import { keepMovedFocus } from '../../ui/focus'
 import { CheckIcon, ChevronDownIcon } from '../../ui/icons'
 import type { Option } from './filterOptions'
 import menu from '../../ui/menu.module.css'
-import button from '../../ui/button.module.css'
 import styles from './ViewMenus.module.css'
 
 type ViewMenuProps = { view: ListView; onView: (v: ListView) => void; className?: string }
@@ -73,9 +72,11 @@ function ChoiceMenu({ label, className, testId, value, options, onChoose, shown,
 }) {
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger className={classes(button.ghostButton, className)} data-testid={`${testId}-button`} aria-label={spoken}>
-        <span className={styles.choiceLabel}>{label}</span> <b className={styles.shownChoice}>{shown}</b>
-        <ChevronDownIcon size={12} />
+      <DropdownMenu.Trigger asChild>
+        <Button className={className} data-testid={`${testId}-button`} aria-label={spoken}>
+          <span className={styles.choiceLabel}>{label}</span> <b className={styles.shownChoice}>{shown}</b>
+          <ChevronDownIcon size={12} />
+        </Button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className={`${menu.popup} ${styles.menu}`} align="start" sideOffset={4} data-testid={`${testId}-menu`} onCloseAutoFocus={keepMovedFocus}>

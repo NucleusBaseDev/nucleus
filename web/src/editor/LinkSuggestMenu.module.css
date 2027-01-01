@@ -1,6 +1,6 @@
 .menu {
   background: var(--menu);
-  border-radius: var(--rounded-menu);
+  border-radius: var(--round-card);
   box-shadow: var(--shadow-menu);
   display: flex;
   flex-direction: column;

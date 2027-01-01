@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { useCan } from '../../../data/access'
 import { useKbContext } from '../../../data/kbContext'
 import type { TreeModel } from '../../../data/kbHooks'
+import { Button } from '../../../ui/Button'
 import { PlusIcon } from '../../../ui/icons'
 import { useKbActions } from '../actions'
 import { KbTree } from '../KbTree'
@@ -13,7 +14,6 @@ import { HomePurpose } from './HomePurpose'
 import { KnowledgeHead } from './KnowledgeHead'
 import { useHomePurpose } from './useHomePurpose'
 import section from '../../../ui/railSection.module.css'
-import button from '../../../ui/button.module.css'
 import styles from './KnowledgeSection.module.css'
 
 /** The rail's Knowledge section: its header, Home's purpose, and the tree or why there is none. Nothing without `canRead`. */
@@ -99,9 +99,9 @@ function EmptyHome({ canEdit, onNewPage }: { canEdit: boolean; onNewPage: () => 
       <p className={styles.emptyTitle}>Home is empty</p>
       <p className={styles.emptyText}>{canEdit ? 'Add a page or folder with + above.' : 'Pages and folders added to Home show up here.'}</p>
       {canEdit && (
-        <button type="button" className={`${button.quietButton} ${styles.emptyAction}`} onClick={onNewPage}>
+        <Button kind="quiet" size="small" className={styles.emptyAction} onClick={onNewPage}>
           <PlusIcon size={13} /> New page
-        </button>
+        </Button>
       )}
     </div>
   )

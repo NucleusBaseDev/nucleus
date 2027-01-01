@@ -1,6 +1,6 @@
+import { Button } from '../../../ui/Button'
 import type { useHomePurpose } from './useHomePurpose'
 import rowNote from '../../../ui/rowNote.module.css'
-import button from '../../../ui/button.module.css'
 import styles from './HomePurpose.module.css'
 
 /** Under the Knowledge header: Home's purpose, shown to every reader, and a change to it that couldn't be saved. */
@@ -18,17 +18,17 @@ export function HomePurpose({ home, collapsed }: { home: ReturnType<typeof useHo
           <span>Couldn’t save the purpose of Home.{error ? ` ${error}` : ''}</span>
           {failed ? (
             <>
-              <button type="button" className={button.quietButton} onClick={failed.retry}>
+              <Button kind="quiet" size="small" onClick={failed.retry}>
                 Retry
-              </button>
-              <button type="button" className={button.quietButton} onClick={failed.discard}>
+              </Button>
+              <Button kind="quiet" size="small" onClick={failed.discard}>
                 Discard
-              </button>
+              </Button>
             </>
           ) : (
-            <button type="button" className={button.quietButton} onClick={home.dismiss}>
+            <Button kind="quiet" size="small" onClick={home.dismiss}>
               Dismiss
-            </button>
+            </Button>
           )}
         </div>
       )}

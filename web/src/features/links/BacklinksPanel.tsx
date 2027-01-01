@@ -1,15 +1,21 @@
 import { Link } from '@tanstack/react-router'
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import type { IssueSummaryJSON, PageSummaryJSON } from '../../data/client'
 import { sortByLinked, type SortOrder } from '../../data/links'
 import { useBacklinks } from '../../data/linksHooks'
 import { PageIcon } from '../../ui/icons'
 import { StatusIcon } from '../../ui/StatusIcon'
+import { Segmented } from '../../ui/Segmented'
 import { LinkGlyph } from './LinkGlyph'
 import section from '../../ui/itemSection.module.css'
 import styles from './BacklinksPanel.module.css'
 
 type Card = { kind: 'issue'; id: string; linkedAt: string; issue: IssueSummaryJSON } | { kind: 'page'; id: string; linkedAt: string; page: PageSummaryJSON }
+
+const ORDERS = [
+  { value: 'newest', label: 'Newest' },
+  { value: 'oldest', label: 'Oldest' },
+] as const
 
 type Kind = 'all' | Card['kind']
 
@@ -19,23 +25,13 @@ function KindFilter({ label, items, value, onChange }: {
   value: Kind
   onChange: (kind: Kind) => void
 }) {
-  const name = useId()
   const issues = items.filter((item) => item.kind === 'issue').length
   const choices = [
-    { kind: 'all', label: 'All', count: items.length },
-    { kind: 'issue', label: 'Issues', count: issues },
-    { kind: 'page', label: 'Pages', count: items.length - issues },
+    { value: 'all', label: `All ${items.length}` },
+    { value: 'issue', label: `Issues ${issues}` },
+    { value: 'page', label: `Pages ${items.length - issues}` },
   ] as const
-  return (
-    <div className={styles.kindFilter} role="radiogroup" aria-label={label}>
-      {choices.map((choice) => (
-        <label key={choice.kind}>
-          <input type="radio" name={name} value={choice.kind} checked={value === choice.kind} onChange={() => onChange(choice.kind)} />
-          <span>{choice.label} {choice.count}</span>
-        </label>
-      ))}
-    </div>
-  )
+  return <Segmented className={styles.kindFilter} label={label} value={value} segments={choices} onChange={onChange} />
 }
 
 /**
@@ -81,13 +77,7 @@ function LinkLists({ orgId, q, order, setOrder }: {
           Backlinks <b data-testid="backlinks-count">{data ? visibleCards.length : ''}</b>
         </h2>
         {cards.length > 1 && (
-          <div className={styles.sort} role="group" aria-label="Sort backlinks by link date">
-            {(['newest', 'oldest'] as const).map((o) => (
-              <button key={o} type="button" aria-pressed={order === o} onClick={() => setOrder(o)}>
-                {o === 'newest' ? 'Newest' : 'Oldest'}
-              </button>
-            ))}
-          </div>
+          <Segmented label="Sort backlinks by link date" value={order} segments={ORDERS} onChange={setOrder} />
         )}
       </div>
       {q.isPending && <p className={section.sectionNote}>Loading…</p>}

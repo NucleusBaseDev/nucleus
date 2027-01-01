@@ -1,11 +1,10 @@
 /* The key caps of the palette and the shortcut list, smaller than ui/Kbd.tsx draws them and with an outer line. */
 .keyCap {
   background: var(--kbd);
-  border-radius: var(--rounded-kbd);
+  border-radius: var(--round-mark);
   box-shadow: 0 0 0 1px var(--hairline);
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--type-size-11);
+  font-size: var(--text-tag);
   line-height: 1;
   min-width: 10px;
   padding: var(--space-3) var(--space-5);

@@ -1,0 +1,80 @@
+/* components: segmented control. ui/Segmented.tsx draws it; tabs and a menu take the same look. */
+.track {
+  background: var(--button-fill);
+  border-radius: var(--round-control);
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+
+.segment {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: calc(var(--round-control) - var(--space-3));
+  box-sizing: border-box;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  flex: 1 1 auto;
+  font: inherit;
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
+  gap: var(--space-6);
+  justify-content: center;
+  min-height: 30px;
+  min-width: 34px;
+  padding: 0 var(--space-12);
+  position: relative;
+  white-space: nowrap;
+}
+
+/* Only a glyph. */
+.segment[data-glyph] {
+  padding: 0;
+}
+
+/* 44px hit area around the 30px segment. */
+.segment::after {
+  content: '';
+  inset: -7px 0;
+  position: absolute;
+}
+
+@media (hover: hover) {
+  .segment:hover {
+    color: var(--ink);
+  }
+}
+
+/* A raised tile. */
+.segment:is([aria-checked='true'], [aria-selected='true']) {
+  background: var(--segment-on);
+  box-shadow: var(--shadow-segment);
+  color: var(--accent-ink);
+}
+
+@media (width < 600px), (pointer: coarse) {
+  .segment {
+    min-height: 38px;
+    min-width: var(--spacing-touch-min);
+  }
+
+  .segment::after {
+    inset: -3px 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .track {
+    border: 1px solid ButtonText;
+  }
+
+  .segment:is([aria-checked='true'], [aria-selected='true']) {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}

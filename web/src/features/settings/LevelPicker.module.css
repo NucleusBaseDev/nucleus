@@ -1,4 +1,4 @@
-/* The settings level picker: a small-caps label, then the path as one segmented bar. */
+/* The settings level picker: a label, then the path as small buttons. */
 .picker {
   align-items: center;
   display: flex;
@@ -7,26 +7,20 @@
 }
 
 .label {
-  color: var(--label-ink);
-  font-size: var(--type-label-caps-size);
-  font-weight: var(--type-label-caps-weight);
-  letter-spacing: var(--type-label-caps-tracking);
-  text-transform: uppercase;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
 }
 
 /* The rows of a path that wraps leave room for the hit areas between them. */
 .steps {
-  background: var(--control-surface, var(--box));
-  border-radius: var(--rounded-button);
-  box-shadow: inset 0 0 0 1px var(--control-border);
-  box-sizing: border-box;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-14) var(--space-2);
+  gap: var(--space-16) var(--space-2);
   list-style: none;
   margin: 0;
   max-width: 100%;
-  padding: var(--space-3);
+  padding: 0;
 }
 
 .item {
@@ -47,14 +41,15 @@
   align-items: center;
   background: none;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--round-control);
   box-sizing: border-box;
-  color: var(--ink-2);
+  color: var(--ink);
   display: inline-flex;
   font: inherit;
-  font-size: var(--type-size-13);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
   gap: var(--space-6);
-  min-height: 30px;
+  min-height: 28px;
   min-width: 0;
   padding: 0 var(--space-8);
   position: relative;
@@ -69,10 +64,10 @@ button.step {
   cursor: pointer;
 }
 
-/* 44px hit area around the 30px step. */
+/* 44px hit area around the 28px step. */
 button.step::after {
   content: '';
-  inset: -7px 0;
+  inset: -8px 0;
   position: absolute;
 }
 
@@ -80,15 +75,19 @@ button.step::after {
   color: var(--muted);
 }
 
+@media (hover: hover) {
+  button.step:hover {
+    background: var(--button-fill);
+  }
+}
+
 .step[data-state='open'] {
-  background: var(--wash-active);
+  background: var(--button-fill);
 }
 
 .step[aria-current] {
-  background: var(--wash-active);
-  box-shadow: inset 0 0 0 1px var(--accent);
-  color: var(--active-ink);
-  font-weight: 650;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 
 .stepName {
@@ -99,12 +98,11 @@ button.step::after {
 }
 
 .key {
-  background: var(--accent-soft);
-  border-radius: var(--rounded-full);
-  color: var(--accent-ink);
+  border-radius: var(--round-full);
+  color: inherit;
   flex: none;
   font-family: var(--font-mono);
-  font-size: var(--type-size-11);
+  font-size: var(--text-meta);
   padding: var(--space-1) var(--space-6);
 }
 
@@ -123,13 +121,7 @@ button.step::after {
 }
 
 @media (forced-colors: active) {
-  .steps {
-    border: 1px solid ButtonText;
-    box-shadow: none;
-  }
-
   .step[aria-current] {
     border: 2px solid Highlight;
-    box-shadow: none;
   }
 }

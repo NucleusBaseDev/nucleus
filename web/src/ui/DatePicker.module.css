@@ -1,0 +1,58 @@
+/* No specificity: a place may say how wide it is. */
+:where(.date) {
+  display: inline-flex;
+  max-width: 100%;
+  position: relative;
+  width: 100%;
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-8);
+  justify-content: space-between;
+  padding: var(--space-8) var(--spacing-1) var(--spacing-1);
+}
+
+/* The phone's own date picker: the app's calendar glyph stands over it. */
+.date .native {
+  padding-left: var(--space-36);
+  text-align: start;
+}
+
+.native[data-empty] {
+  color: var(--muted);
+}
+
+/* The part of the date that the keys change. */
+.native::-webkit-datetime-edit-day-field:focus,
+.native::-webkit-datetime-edit-month-field:focus,
+.native::-webkit-datetime-edit-year-field:focus {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.native::-webkit-date-and-time-value {
+  text-align: start;
+}
+
+/* The browser's glyph, unseen, over the whole field: a click anywhere opens the calendar. */
+.native::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  height: 100%;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  padding: 0;
+  position: absolute;
+  width: 100%;
+}
+
+.nativeGlyph {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  inset: 0 auto 0 var(--space-12);
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
+}

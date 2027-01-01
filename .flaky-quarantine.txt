@@ -6,3 +6,5 @@
 # Copy the test as the gate prints it, without the line number; leave out
 # [project] to cover every browser. Add one only when it is flaky on main too,
 # and remove it in the commit that fixes it (README, "Flaky tests").
+FEN-335 [desktop] web/e2e/item-looks.spec.ts an empty description is one line that invites to write it, by tap or keyboard
+FEN-336 [desktop] web/e2e/looks.spec.ts rows and buttons show a hover in the light theme

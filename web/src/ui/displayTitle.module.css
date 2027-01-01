@@ -10,19 +10,19 @@
   background-clip: text;
   color: transparent;
   font-family: var(--font-title);
-  font-size: var(--type-display-issue-size);
-  font-weight: var(--type-display-issue-weight);
-  letter-spacing: var(--type-display-issue-tracking);
-  line-height: var(--type-display-issue-line);
+  font-size: var(--text-title);
+  font-weight: var(--weight-title);
+  letter-spacing: var(--tracking-title);
+  line-height: var(--line-title);
   padding-bottom: 0.08em;
 }
 
 @media (width < 600px) {
   .title {
-    font-size: var(--type-display-phone-size);
-    font-weight: var(--type-display-phone-weight);
-    letter-spacing: var(--type-display-phone-tracking);
-    line-height: var(--type-display-phone-line);
+    font-size: var(--text-title-small);
+    font-weight: var(--weight-title);
+    letter-spacing: var(--tracking-title);
+    line-height: var(--line-title-small);
   }
 }
 

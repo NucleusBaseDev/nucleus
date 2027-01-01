@@ -1,7 +1,7 @@
 .toolbar {
   align-items: center;
   background: var(--menu);
-  border-radius: var(--rounded-button);
+  border-radius: var(--round-card);
   box-shadow: var(--shadow-menu);
   display: flex;
   gap: var(--spacing-2);
@@ -32,12 +32,12 @@
   align-items: center;
   background: none;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--round-control);
   color: var(--ink-2);
   cursor: pointer;
   display: inline-flex;
   font: inherit;
-  font-size: var(--type-ui-size);
+  font-size: var(--text-ui);
   height: 36px;
   justify-content: center;
   min-width: 36px;
@@ -47,12 +47,12 @@
 }
 
 .toolbarButton b {
-  font-weight: 800;
+  font-weight: var(--weight-title);
 }
 
 .toolbarButton i {
   font-family: Georgia, serif;
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .toolbarButton[aria-pressed='true'] {
@@ -61,7 +61,7 @@
 }
 
 .textButton {
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   padding: 0 var(--space-10);
 }
 
@@ -77,10 +77,10 @@
 .linkInput {
   background: var(--box);
   border: 1px solid var(--control-border);
-  border-radius: var(--rounded-control);
+  border-radius: var(--round-control);
   color: var(--ink);
   font: inherit;
-  font-size: var(--type-ui-size);
+  font-size: var(--text-ui);
   height: 32px;
   padding: 0 var(--space-10);
   width: 220px;
@@ -89,7 +89,7 @@
 .linkProblem {
   color: var(--danger);
   flex-basis: 100%;
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
   padding: 0 var(--spacing-1) var(--spacing-1);
   white-space: normal;
 }

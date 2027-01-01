@@ -4,11 +4,11 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import { ApiError } from '../../data/client'
 import { issuesErrorCopy, prefixProblem, suggestPrefix } from '../../data/issues'
 import { useIssues, useIssuesVersion, useOrgProjects } from '../../data/issuesHooks'
+import { Button, IconButton } from '../../ui/Button'
 import { announce } from '../../ui/announce'
 import { CloseIcon } from '../../ui/icons'
 import { useKbContext } from '../../data/kbContext'
 import { ProjectTile } from '../../ui/ProjectTile'
-import button from '../../ui/button.module.css'
 import dialog from '../../ui/dialog.module.css'
 import field from '../../ui/field.module.css'
 import styles from './NewProjectDialog.module.css'
@@ -85,8 +85,10 @@ export function NewProjectDialog({ projectId, onClose }: { projectId: string; on
             <Dialog.Title className={`${dialog.dialogTitle} ${styles.title}`}>
               <ProjectTile projectId={projectId} size={20} /> New project
             </Dialog.Title>
-            <Dialog.Close className={button.iconButton} aria-label="Close">
-              <CloseIcon size={16} />
+            <Dialog.Close asChild>
+              <IconButton aria-label="Close">
+                <CloseIcon size={16} />
+              </IconButton>
             </Dialog.Close>
           </div>
           <form className={styles.form} onSubmit={(e) => void submit(e)} noValidate>
@@ -148,12 +150,14 @@ export function NewProjectDialog({ projectId, onClose }: { projectId: string; on
               </p>
             )}
             <div className={dialog.dialogActions}>
-              <Dialog.Close className={button.ghostButton} type="button">
-                Cancel
+              <Dialog.Close asChild>
+                <Button>
+                  Cancel
+                </Button>
               </Dialog.Close>
-              <button type="submit" className={button.primaryButton} aria-disabled={(busy && !offline) || undefined} data-testid="create-project">
+              <Button type="submit" kind="main" busy={busy && !offline} busyLabel="Creating…" data-testid="create-project">
                 {offline ? 'Try again' : busy ? 'Creating…' : 'Create project'}
-              </button>
+              </Button>
             </div>
           </form>
         </Dialog.Content>

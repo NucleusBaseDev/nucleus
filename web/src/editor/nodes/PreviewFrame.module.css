@@ -15,11 +15,6 @@
 /* What stands in for a preview: loading, failed or empty. */
 .previewStatus {
   color: var(--muted);
-  font-size: var(--type-size-12);
+  font-size: var(--text-meta);
   padding: var(--space-10) var(--space-12);
-}
-
-.retryButton {
-  color: inherit;
-  text-decoration: underline;
 }

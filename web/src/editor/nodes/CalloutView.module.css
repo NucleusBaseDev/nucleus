@@ -1,6 +1,6 @@
 .calloutBox {
   background: var(--callout-fill);
-  border-radius: var(--rounded-menu);
+  border-radius: var(--round-card);
   box-shadow: inset 0 0 0 1px var(--callout-ring);
   display: flex;
   gap: var(--spacing-3);
@@ -10,7 +10,7 @@
 .calloutIcon {
   align-items: center;
   background: var(--accent-soft);
-  border-radius: 8px;
+  border-radius: var(--round-mark);
   color: var(--accent);
   display: inline-flex;
   flex: none;
@@ -27,11 +27,9 @@
 .calloutLabel {
   color: var(--accent-ink);
   display: block;
-  font-size: var(--type-label-caps-size);
-  font-weight: var(--type-label-caps-weight);
-  letter-spacing: var(--type-label-caps-tracking);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
   line-height: 1.8;
-  text-transform: uppercase;
   user-select: none;
 }
 

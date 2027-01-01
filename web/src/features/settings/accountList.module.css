@@ -29,8 +29,8 @@
 
 .accountName {
   color: var(--ink);
-  font-size: var(--type-row-title-size);
-  font-weight: var(--type-row-title-weight);
+  font-size: var(--text-row);
+  font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
 }
 
@@ -38,10 +38,9 @@
   color: var(--muted);
   display: flex;
   flex-wrap: wrap;
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
   gap: var(--space-2) var(--spacing-3);
-  letter-spacing: var(--type-meta-mono-tracking);
   margin: var(--spacing-1) 0 0;
 }
 
@@ -55,5 +54,5 @@
 /* Inherited rows come from a level above: they too have no actions, and read as context. */
 .accountRow[data-revoked] .accountName,
 .accountRow[data-inherited] .accountName {
-  font-weight: 400;
+  font-weight: var(--weight-text);
 }

@@ -20,6 +20,6 @@
 
 .problem {
   color: var(--danger);
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
   margin: 0 var(--spacing-1) var(--spacing-1);
 }

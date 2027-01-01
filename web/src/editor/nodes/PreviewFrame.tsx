@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { Button } from '../../ui/Button'
 import { classes } from '../../ui/classes'
 import styles from './PreviewFrame.module.css'
 
@@ -101,7 +102,7 @@ export function PreviewFrame({
   return (
     <div contentEditable={false}>
       {shown === 'loading' && <p className={styles.previewStatus} role="status">{loadingText}</p>}
-      {shown === 'error' && <p className={styles.previewStatus} role="alert">{failedText} <button type="button" className={styles.retryButton} onClick={retry}>Retry</button></p>}
+      {shown === 'error' && <p className={styles.previewStatus} role="alert">{failedText} <Button kind="quiet" size="small" onClick={retry}>Retry</Button></p>}
       {shown !== 'error' && <iframe
         key={attempt}
         ref={frame}

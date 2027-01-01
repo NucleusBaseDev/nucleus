@@ -1,9 +1,9 @@
 import { Popover } from 'radix-ui'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactElement } from 'react'
+import { Button } from '../../ui/Button'
 import { keepMovedFocus } from '../../ui/focus'
 import { isDate, localDayAfter } from '../../ui/dates'
 import pickerStyles from '../../ui/FilterPicker.module.css'
-import button from '../../ui/button.module.css'
 import styles from './DuePicker.module.css'
 import menu from '../../ui/menu.module.css'
 
@@ -97,20 +97,20 @@ function DueForm({ value, onChoose }: { value: string; onChoose: (date: string) 
         </p>
       )}
       <div className={styles.actions}>
-        <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => onChoose(localDayAfter(0))}>
+        <Button size="small" onClick={() => onChoose(localDayAfter(0))}>
           Today
-        </button>
-        <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => onChoose(localDayAfter(1))}>
+        </Button>
+        <Button size="small" onClick={() => onChoose(localDayAfter(1))}>
           Tomorrow
-        </button>
+        </Button>
         {value && (
-          <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => onChoose('')} data-testid="due-clear">
+          <Button size="small" onClick={() => onChoose('')} data-testid="due-clear">
             Clear
-          </button>
+          </Button>
         )}
-        <button type="submit" className={button.smallPrimary} data-testid="due-set">
+        <Button type="submit" kind="main" size="small" data-testid="due-set">
           Set
-        </button>
+        </Button>
       </div>
     </form>
   )

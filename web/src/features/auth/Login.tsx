@@ -4,6 +4,7 @@ import { useReducedMotion } from 'motion/react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, command } from '../../data/client'
 import { LOCAL_DATA_LEFT, orgsQuery, signIn } from '../../data/queries'
+import { Button } from '../../ui/Button'
 import { announce } from '../../ui/announce'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { classes } from '../../ui/classes'
@@ -15,7 +16,6 @@ import { copy, lockoutSentence, lockoutValue } from './copy'
 import { ErrorSlot, Field } from './Field'
 import { safeDestination } from './destination'
 import { useScreenTitle } from '../../ui/screenTitle'
-import button from '../../ui/button.module.css'
 import styles from './Login.module.css'
 import cornerTheme from './cornerTheme.module.css'
 import notice from '../../ui/notice.module.css'
@@ -245,17 +245,18 @@ export function LoginPage() {
                     <span className={styles.lockoutOver}>{copy.lockoutOver}</span>
                   ) : null)}
               </ErrorSlot>
-              <button
+              <Button
                 type="submit"
-                className={`${button.primaryButton} ${styles.submitButton}`}
+                kind="main"
+                className={styles.submitButton}
                 data-phase={phase}
                 aria-disabled={locked || phase !== 'idle' || undefined}
-                aria-busy={phase === 'busy' || undefined}
+                aria-busy={phase !== 'idle' || undefined}
                 aria-describedby={locked && hasMessage ? msgId : undefined}
               >
                 <span className={styles.submitFill} aria-hidden="true" />
                 <span className={styles.submitLabel}>{phase === 'busy' ? 'Signing in…' : 'Sign in to Nucleus'}</span>
-              </button>
+              </Button>
             </form>
           </main>
         </section>

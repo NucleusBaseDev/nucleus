@@ -14,12 +14,12 @@ import {
   tokenNameProblem,
   useTokens,
 } from '../../data/tokens'
+import { Button } from '../../ui/Button'
 import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
 import { useScreenTitle } from '../../ui/screenTitle'
 import settingsScreen from './settingsScreen.module.css'
 import accountList from './accountList.module.css'
-import button from '../../ui/button.module.css'
 import dialog from '../../ui/dialog.module.css'
 import field from '../../ui/field.module.css'
 import hint from '../../ui/hint.module.css'
@@ -141,9 +141,9 @@ function CreateToken({ inputRef, onCreated }: { inputRef: RefObject<HTMLInputEle
           }}
           data-testid="token-name"
         />
-        <button type="submit" className={button.primaryButton} aria-disabled={busy || undefined} data-testid="create-token">
-          {busy ? 'Creating…' : 'Create token'}
-        </button>
+        <Button type="submit" kind="main" busy={busy} busyLabel="Creating…" data-testid="create-token">
+          Create token
+        </Button>
       </div>
       {error && (
         <p className={field.fieldError} id={`${id}-error`} data-testid="token-error">
@@ -174,9 +174,9 @@ function NewToken({ secret, onDone }: { secret: Secret; onDone: () => void }) {
       <h3 className={styles.clientTitle}>Other MCP clients</h3>
       <CopyBlock text={mcpJsonConfig(origin, secret.token)} what="MCP configuration" testid="mcp-config" />
       <div className={styles.newTokenActions}>
-        <button type="button" className={button.ghostButton} onClick={onDone} data-testid="token-done">
+        <Button onClick={onDone} data-testid="token-done">
           Done
-        </button>
+        </Button>
       </div>
     </section>
   )
@@ -201,9 +201,9 @@ function CopyBlock({ text, what, testid, buttonRef }: { text: string; what: stri
       <pre className={styles.copyText} ref={block} data-testid={testid}>
         {text}
       </pre>
-      <button type="button" className={`${button.ghostButton} ${button.smallButton} ${styles.copyButton}`} ref={buttonRef} onClick={() => void copy()} aria-label={`Copy ${what}`}>
+      <Button size="small" ref={buttonRef} onClick={() => void copy()} aria-label={`Copy ${what}`}>
         {copied ? 'Copied' : 'Copy'}
-      </button>
+      </Button>
     </div>
   )
 }
@@ -248,9 +248,9 @@ function TokenList() {
       {q.isError && !q.data && (
         <p className={hint.quietNote} role="alert">
           Your tokens couldn’t be loaded.{' '}
-          <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => void q.refetch()}>
+          <Button size="small" onClick={() => void q.refetch()}>
             Retry
-          </button>
+          </Button>
         </p>
       )}
       {q.data && tokens.length === 0 && (
@@ -265,7 +265,7 @@ function TokenList() {
               <div className={accountList.accountText}>
                 <p className={accountList.accountHead}>
                   <span className={accountList.accountName}>{t.name}</span>
-                  <code className={`${hint.monoHint} ${accountList.accountHint}`}>nuc_{t.prefixHint}…</code>
+                  <code className={`${hint.metaHint} ${accountList.accountHint}`}>nuc_{t.prefixHint}…</code>
                 </p>
                 <p className={accountList.accountMeta}>
                   <span>
@@ -288,9 +288,9 @@ function TokenList() {
                 </p>
               </div>
               {!t.revokedAt && (
-                <button
-                  type="button"
-                  className={button.dangerButton}
+                <Button
+                  kind="delete"
+                  size="small"
                   aria-label={`Revoke ${t.name}`}
                   ref={(el) => {
                     if (el) buttons.current.set(t.id, el)
@@ -299,16 +299,16 @@ function TokenList() {
                   onClick={() => ask(t)}
                 >
                   Revoke
-                </button>
+                </Button>
               )}
             </li>
           ))}
         </ul>
       )}
       {q.hasNextPage && (
-        <button type="button" className={`${button.ghostButton} ${button.smallButton} ${styles.moreTokens}`} disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+        <Button size="small" className={styles.moreTokens} busy={q.isFetchingNextPage} busyLabel="Loading…" onClick={() => void q.fetchNextPage()}>
           Show older
-        </button>
+        </Button>
       )}
       {asking && (
         <ConfirmRevoke
@@ -367,10 +367,12 @@ function ConfirmRevoke(p: { token: TokenJSON; onCancel: () => void; onRevoked: (
           </AlertDialog.Description>
           {error && <p className={field.fieldError}>{error}</p>}
           <div className={dialog.dialogActions}>
-            <AlertDialog.Cancel className={button.ghostButton}>Cancel</AlertDialog.Cancel>
-            <button type="button" className={button.dangerButton} aria-disabled={busy || undefined} onClick={() => void confirm()} data-testid="confirm-revoke">
-              {busy ? 'Revoking…' : 'Revoke token'}
-            </button>
+            <AlertDialog.Cancel asChild>
+              <Button>Cancel</Button>
+            </AlertDialog.Cancel>
+            <Button kind="delete" busy={busy} busyLabel="Revoking…" onClick={() => void confirm()} data-testid="confirm-revoke">
+              Revoke token
+            </Button>
           </div>
         </AlertDialog.Content>
       </AlertDialog.Portal>

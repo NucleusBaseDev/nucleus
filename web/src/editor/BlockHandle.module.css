@@ -26,7 +26,7 @@
   align-items: center;
   background: var(--menu);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--round-mark);
   box-shadow: var(--shadow-menu);
   color: var(--muted);
   cursor: grab;

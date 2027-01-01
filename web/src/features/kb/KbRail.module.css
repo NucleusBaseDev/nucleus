@@ -8,7 +8,7 @@
 /* The lockup, a link to Today. The mark lines up with the tiles in the org and project rows (their 10px inset, less the mark's own side bearing). */
 .railLogo {
   align-self: flex-start;
-  border-radius: var(--rounded-control);
+  border-radius: var(--round-control);
   color: inherit;
   display: inline-flex;
   padding: var(--space-2) var(--space-5) 0;

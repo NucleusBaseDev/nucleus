@@ -20,21 +20,12 @@ select.categorySelect {
   flex: 1;
 }
 
-.rowButton[aria-disabled='true'] {
-  opacity: 0.4;
-}
-
 .addForm {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
   gap: var(--spacing-2);
   margin-top: var(--spacing-2);
-}
-
-/* Two classes, to win over .ghostButton. */
-.addForm .addButton {
-  gap: var(--space-6);
 }
 
 /* Phone: the name takes its own line. */

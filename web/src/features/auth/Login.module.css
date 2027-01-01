@@ -11,7 +11,7 @@
 }
 
 .loginBox {
-  border-radius: var(--rounded-login);
+  border-radius: var(--round-login);
   box-shadow: var(--login-shadow);
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -40,10 +40,10 @@
 
 .heroEyebrow {
   color: var(--accent-ink);
-  font-size: var(--type-label-caps-size);
-  font-weight: var(--type-label-caps-weight);
-  letter-spacing: var(--type-label-caps-tracking);
-  line-height: var(--type-label-caps-line);
+  font-size: var(--text-login-caps);
+  font-weight: var(--weight-login-caps);
+  letter-spacing: var(--tracking-login-caps);
+  line-height: var(--line-tag);
   margin: 0 0 var(--space-18);
   max-width: 60%;
   opacity: 0.85;
@@ -52,10 +52,10 @@
 
 .headline {
   font-family: var(--font-title);
-  font-size: var(--type-display-login-size);
-  font-weight: var(--type-display-login-weight);
-  letter-spacing: var(--type-display-login-tracking);
-  line-height: var(--type-display-login-line);
+  font-size: var(--text-login-headline);
+  font-weight: var(--weight-login-headline);
+  letter-spacing: var(--tracking-login-headline);
+  line-height: var(--line-login-headline);
   margin: 0;
 }
 
@@ -74,7 +74,7 @@
 
 .heroText {
   color: var(--muted);
-  font-size: var(--type-size-17);
+  font-size: var(--text-login-large);
   line-height: 1.6;
   margin: var(--space-30) 0 0;
   max-width: 500px;
@@ -92,7 +92,7 @@
 
 .stepsLine {
   background: var(--login-line);
-  border-radius: 2px;
+  border-radius: var(--round-full);
   height: 2px;
   left: 52px;
   position: absolute;
@@ -119,7 +119,7 @@
 .stepTile {
   align-items: center;
   background: var(--card);
-  border-radius: 16px;
+  border-radius: var(--round-card);
   box-shadow: var(--login-tile-ring);
   color: var(--accent);
   display: grid;
@@ -130,9 +130,9 @@
 
 .heroStep b {
   color: var(--label-ink);
-  font-size: var(--type-label-caps-size);
-  font-weight: var(--type-label-caps-weight);
-  letter-spacing: var(--type-label-caps-tracking);
+  font-size: var(--text-login-caps);
+  font-weight: var(--weight-login-caps);
+  letter-spacing: var(--tracking-login-caps);
   text-transform: uppercase;
 }
 
@@ -160,7 +160,7 @@
 
 .signInCard {
   background: var(--box);
-  border-radius: 28px;
+  border-radius: var(--round-panel);
   box-shadow: var(--shadow-box);
   box-sizing: border-box;
   max-width: 464px;
@@ -173,9 +173,9 @@
   background-clip: text;
   color: transparent;
   font-family: var(--font-title);
-  font-size: var(--type-size-36);
-  font-weight: 800;
-  letter-spacing: -0.035em;
+  font-size: var(--text-login-title);
+  font-weight: var(--weight-title);
+  letter-spacing: var(--tracking-title);
   line-height: 1.02;
   margin: 0;
   padding-bottom: 0.08em;
@@ -184,7 +184,7 @@
 
 .signInLead {
   color: var(--muted);
-  font-size: var(--type-size-15);
+  font-size: var(--text-row);
   margin: var(--spacing-2) 0 var(--space-6);
   text-align: center;
 }
@@ -203,7 +203,6 @@
 }
 
 .submitButton[data-phase]:not([data-phase='idle']) {
-  box-shadow: var(--shadow-special-button);
   cursor: wait;
   opacity: 1;
 }
@@ -304,7 +303,7 @@
   }
 
   .headline {
-    font-size: var(--type-size-44);
+    font-size: var(--text-login-headline-tablet);
   }
 
   .heroSteps,
@@ -334,7 +333,7 @@
   }
 
   .headline {
-    font-size: var(--type-size-31);
+    font-size: var(--text-login-headline-phone);
   }
 
   .heroText {
@@ -347,7 +346,7 @@
   }
 
   .signInCard {
-    border-radius: var(--rounded-box);
+    border-radius: var(--round-panel);
     padding: var(--space-30) var(--space-22) var(--space-26);
   }
 }

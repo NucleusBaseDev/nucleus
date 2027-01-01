@@ -2,12 +2,12 @@ import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { useCan } from '../../data/access'
 import { useOrgProjects } from '../../data/issuesHooks'
+import { Button } from '../../ui/Button'
 import { requestHeadingFocus } from '../../ui/focus'
 import { CalendarIcon, KnowIcon, PlusIcon, SearchIcon, TrackIcon } from '../../ui/icons'
 import { useCurrentPrefix } from '../../ui/currentProject'
 import { lastProject, requestQuickAdd } from '../issues'
 import { useKbContext } from '../../data/kbContext'
-import button from '../../ui/button.module.css'
 import styles from './PhoneNavigation.module.css'
 
 export function PhoneNavigation({ openDrawer }: { openDrawer: (from: HTMLButtonElement) => void }) {
@@ -67,12 +67,12 @@ export function PhoneNavigation({ openDrawer }: { openDrawer: (from: HTMLButtonE
         <SearchIcon size={20} /> Search
       </Link>
       {adds && project && canEdit && (
-        <button type="button" className={`${button.primaryButton} ${styles.newIssue}`} data-floating-action="" aria-label="New issue" onClick={() => {
+        <Button kind="main" className={styles.newIssue} data-floating-action="" aria-label="New issue" onClick={() => {
           requestQuickAdd(project.id)
           if (!prefix) void navigate({ to: '/o/$orgId/p/$projectKey', params: { orgId, projectKey: project.keyPrefix } })
         }}>
           <PlusIcon size={24} />
-        </button>
+        </Button>
       )}
     </nav>
   )

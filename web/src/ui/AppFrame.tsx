@@ -1,14 +1,15 @@
 import { useRouterState } from '@tanstack/react-router'
 import { Dialog } from 'radix-ui'
 import { useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { IconButton } from './Button'
 import { CloseIcon, MenuIcon } from './icons'
 import { Lockup } from './Logo'
+import { MessageHost } from './MessageHost'
 import { PanelToggle } from './PanelToggle'
 import { useCommands } from './commands/registry'
 import { TopBarContext } from './topBar'
 import { useIsPhone } from './useIsPhone'
 import { usePanelShown } from './usePanelShown'
-import button from './button.module.css'
 import dialog from './dialog.module.css'
 import srOnly from './srOnly.module.css'
 import styles from './AppFrame.module.css'
@@ -58,8 +59,10 @@ export function AppFrame({ rail, header, account, navigation: Navigation, childr
         </a>
         <header className={styles.phoneHeader} data-testid="phone-header">
           <Dialog.Root open={open} onOpenChange={setOpen}>
-            <Dialog.Trigger className={button.iconButton} aria-label="Open navigation" data-testid="open-rail">
-              <MenuIcon size={18} />
+            <Dialog.Trigger asChild>
+              <IconButton aria-label="Open navigation" data-testid="open-rail">
+                <MenuIcon size={18} />
+              </IconButton>
             </Dialog.Trigger>
             <Dialog.Portal>
               <Dialog.Overlay className={dialog.scrim} />
@@ -87,8 +90,10 @@ export function AppFrame({ rail, header, account, navigation: Navigation, childr
                 <div className={dialog.sheetHead}>
                   <Dialog.Title className={srOnly.srOnly}>Navigation</Dialog.Title>
                   <span className={styles.sheetGrab} aria-hidden="true" />
-                  <Dialog.Close className={button.iconButton} aria-label="Close">
-                    <CloseIcon size={18} />
+                  <Dialog.Close asChild>
+                    <IconButton aria-label="Close">
+                      <CloseIcon size={18} />
+                    </IconButton>
                   </Dialog.Close>
                 </div>
                 <nav aria-label="Workspace" className={styles.railBody}>
@@ -106,6 +111,7 @@ export function AppFrame({ rail, header, account, navigation: Navigation, childr
         <main className={styles.contentBox} data-content-box="" id="content" tabIndex={-1}>
           {children}
         </main>
+        <div className={styles.messagePlace}><MessageHost /></div>
         <Navigation openDrawer={(from) => {
           alternateOpener.current = from
           setOpen(true)
@@ -137,6 +143,7 @@ export function AppFrame({ rail, header, account, navigation: Navigation, childr
         </div>
         <TopBarContext.Provider value={topBar}>{children}</TopBarContext.Provider>
       </main>
+      <div className={styles.messagePlace}><MessageHost /></div>
     </div>
   )
 }

@@ -10,14 +10,13 @@
 
 /* Two classes, to win over the key's own look (ui/IssueKey.module.css). */
 .cardTop .key {
-  font-size: var(--type-size-10-5);
   min-width: 0;
 }
 
 .parent {
   color: var(--faint);
   font-family: var(--font-mono);
-  font-size: var(--type-size-10-5);
+  font-size: var(--text-meta);
 }
 
 .priority {
@@ -27,9 +26,9 @@
 
 .cardTitle {
   color: var(--ink);
-  font-size: var(--type-card-title-size);
-  font-weight: var(--type-card-title-weight);
-  line-height: var(--type-card-title-line);
+  font-size: var(--text-ui);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-ui);
   overflow-wrap: anywhere;
 }
 

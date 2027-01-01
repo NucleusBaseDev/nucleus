@@ -1,0 +1,134 @@
+/* components.check-box. The words are part of the touch area, which is 44px high at least. */
+.choice {
+  align-items: flex-start;
+  box-sizing: border-box;
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: var(--text-ui);
+  gap: var(--space-10);
+  min-height: var(--spacing-touch-min);
+  padding-block: var(--space-12);
+}
+
+/* Two classes, to win over the one above. */
+.choice.row {
+  display: flex;
+}
+
+/* Alone, as in a table: 44px wide too. */
+.choice:not(:has(.words)) {
+  justify-content: center;
+  min-width: var(--spacing-touch-min);
+}
+
+.choice:has(:disabled) {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.choice:has([aria-busy='true']) {
+  cursor: progress;
+  opacity: 0.8;
+}
+
+.markPlace {
+  display: grid;
+  flex: none;
+  margin-top: var(--space-1);
+}
+
+.markPlace > * {
+  grid-area: 1 / 1;
+}
+
+.mark {
+  appearance: none;
+  background: var(--box);
+  border: 1.5px solid var(--toggle-off);
+  border-radius: var(--round-mark);
+  box-sizing: border-box;
+  cursor: inherit;
+  height: 18px;
+  margin: 0;
+  width: 18px;
+}
+
+.mark[type='radio'] {
+  border-radius: var(--round-full);
+}
+
+.mark:is([aria-invalid='true'], [data-invalid]) {
+  border-color: var(--danger);
+}
+
+.mark:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+  filter: var(--filter-special-tick);
+}
+
+.mark:disabled {
+  filter: none;
+  opacity: 0.6;
+}
+
+.tick {
+  color: var(--on-accent);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  position: relative;
+  visibility: hidden;
+}
+
+.tick svg {
+  stroke-width: 3.2;
+}
+
+.mark:checked + .tick {
+  visibility: visible;
+}
+
+.words {
+  line-height: 20px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.help {
+  color: var(--muted);
+  display: block;
+  font-size: var(--text-meta);
+}
+
+.groupLabel {
+  color: var(--ink-2);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
+}
+
+/* The tick, not the fill, tells the state. */
+@media (forced-colors: active) {
+  .mark,
+  .mark:checked {
+    background: Canvas;
+    border-color: CanvasText;
+  }
+
+  .mark:is([aria-invalid='true'], [data-invalid]) {
+    border-width: 3px;
+  }
+
+  .tick {
+    color: CanvasText;
+  }
+
+  .mark:disabled {
+    border-color: GrayText;
+  }
+
+  .mark:disabled + .tick {
+    color: GrayText;
+  }
+}

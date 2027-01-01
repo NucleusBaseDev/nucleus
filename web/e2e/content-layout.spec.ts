@@ -198,7 +198,7 @@ test('short content does not scroll and project branding preserves the navigatio
   const toggle = page.getByTestId('navigation-panel-toggle')
   const [t, m] = [(await toggle.boundingBox())!, (await main.boundingBox())!]
   const gutter = await main.evaluate((el) => ((el as HTMLElement).offsetWidth - el.clientWidth) / 2)
-  expect([Math.round(t.x - m.x), Math.round(t.y - m.y)]).toEqual([Math.round(12 + gutter), 12])
+  expect([Math.round(t.x - m.x), Math.round(t.y - m.y)]).toEqual([Math.round(12 + gutter), 10])
   const header = page.getByTestId('top-bar')
   const logo = header.getByRole('img', { name: 'Corner only', exact: true })
   await expect(logo).toBeVisible()

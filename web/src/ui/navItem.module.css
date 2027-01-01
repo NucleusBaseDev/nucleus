@@ -10,15 +10,15 @@
 
 .navItem {
   align-items: center;
-  border-radius: var(--rounded-control);
+  border-radius: var(--round-control);
   color: var(--ink-2);
   display: flex;
   flex: 1;
-  font-size: var(--type-ui-size);
-  font-weight: var(--type-ui-weight);
+  font-size: var(--text-ui);
+  font-weight: var(--weight-ui);
   gap: var(--space-10);
   height: 34px;
-  line-height: var(--type-ui-line);
+  line-height: var(--line-ui);
   min-width: 0;
   padding: 0 var(--space-10);
   position: relative;
@@ -30,6 +30,12 @@
   content: '';
   inset: -1px 0;
   position: absolute;
+}
+
+@media (width < 600px), (pointer: coarse) {
+  .navItem {
+    height: var(--spacing-touch-min);
+  }
 }
 
 .navItem > svg {
@@ -45,21 +51,21 @@
   background: var(--wash-active);
   box-shadow: var(--shadow-subtle-nav-active);
   color: var(--active-ink);
-  font-weight: 650;
+  font-weight: var(--weight-strong);
 }
 
 .navItem[aria-current='page'] > svg {
   color: var(--accent);
 }
 
-/* Today's count: a mono pill, accent on the active row. */
+/* Today's count: a pill, accent on the active row. */
 .navCount {
   background: var(--hairline);
-  border-radius: var(--rounded-full);
+  border-radius: var(--round-full);
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--type-size-11);
-  font-weight: 600;
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-strong);
   height: 18px;
   line-height: 18px;
   margin-left: auto;
@@ -77,11 +83,10 @@
 .navKey {
   background: var(--kbd);
   border: 1px solid var(--hairline-strong);
-  border-radius: var(--rounded-kbd);
+  border-radius: var(--round-mark);
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--type-size-10-5);
-  font-weight: 500;
+  font-size: var(--text-tag);
+  font-weight: var(--weight-ui);
   line-height: 1;
   margin-left: auto;
   padding: var(--space-3) var(--space-5);

@@ -3,6 +3,7 @@ import { requestHeadingFocus } from '../../ui/focus'
 import { ActivityIcon, PanelRightIcon } from '../../ui/icons'
 import { useKbContext } from '../../data/kbContext'
 import { useActivityPanel } from './panelState'
+import { IconButton } from '../../ui/Button'
 import navItem from '../../ui/navItem.module.css'
 import styles from './ActivityNav.module.css'
 
@@ -36,9 +37,10 @@ export function ActivityNav() {
         <span>Activity</span>
       </Link>
       {!here && (
-        <button
-          type="button"
+        <IconButton
+          size="small"
           className={styles.panelToggle}
+          on={open}
           data-focus-ring="inset"
           aria-label="Open activity beside this screen"
           aria-pressed={open}
@@ -47,7 +49,7 @@ export function ActivityNav() {
           data-testid="activity-panel-toggle"
         >
           <PanelRightIcon size={14} />
-        </button>
+        </IconButton>
       )}
     </div>
   )

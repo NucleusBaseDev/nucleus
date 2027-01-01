@@ -4,9 +4,9 @@ import { Dialog } from 'radix-ui'
 import { useId, useState, type FormEvent } from 'react'
 import { ApiError, command, newId, type Workspace } from '../../../data/client'
 import { useKbContext } from '../../../data/kbContext'
+import { Button, IconButton } from '../../../ui/Button'
 import { announce } from '../../../ui/announce'
 import { CloseIcon } from '../../../ui/icons'
-import button from '../../../ui/button.module.css'
 import dialog from '../../../ui/dialog.module.css'
 import field from '../../../ui/field.module.css'
 
@@ -76,8 +76,10 @@ export function NewWorkspaceDialog({ onClose }: { onClose: () => void }) {
         <Dialog.Content className={dialog.dialogBox} aria-describedby={`${nameId}-help`} data-testid="new-workspace-dialog">
           <div className={dialog.dialogHead}>
             <Dialog.Title className={dialog.dialogTitle}>New workspace</Dialog.Title>
-            <Dialog.Close className={button.iconButton} aria-label="Close">
-              <CloseIcon size={16} />
+            <Dialog.Close asChild>
+              <IconButton aria-label="Close">
+                <CloseIcon size={16} />
+              </IconButton>
             </Dialog.Close>
           </div>
           <form onSubmit={(e) => void submit(e)} noValidate>
@@ -109,12 +111,14 @@ export function NewWorkspaceDialog({ onClose }: { onClose: () => void }) {
               </p>
             )}
             <div className={dialog.dialogActions}>
-              <Dialog.Close className={button.ghostButton} type="button">
-                Cancel
+              <Dialog.Close asChild>
+                <Button>
+                  Cancel
+                </Button>
               </Dialog.Close>
-              <button type="submit" className={button.primaryButton} aria-disabled={busy || undefined} data-testid="create-workspace">
-                {busy ? 'Creating…' : 'Create workspace'}
-              </button>
+              <Button type="submit" kind="main" busy={busy} busyLabel="Creating…" data-testid="create-workspace">
+                Create workspace
+              </Button>
             </div>
           </form>
         </Dialog.Content>

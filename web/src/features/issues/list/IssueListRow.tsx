@@ -10,13 +10,13 @@ import { OrderMenu, type MenuOrder } from '../OrderMenu'
 import { NestedItem, SubIssuesToggle } from '../RowNesting'
 import { saveListScroll, setReturnFocus } from '../route'
 import { changeStatus, useCelebrating } from '../status'
+import { Button } from '../../../ui/Button'
 import { RowContent } from './RowContent'
 import { RowPicker } from './RowPicker'
 import { RowStatus } from './RowStatus'
 import { rowOpener, type OpenRowPicker } from './useRowPicker'
 import { useTouchHold } from './useTouchHold'
 import rowNote from '../../../ui/rowNote.module.css'
-import button from '../../../ui/button.module.css'
 import styles from './IssueListRow.module.css'
 
 /**
@@ -135,12 +135,12 @@ export function IssueListRow({ row, nesting, stacked, onToggle, project, canEdit
       {failed && (
         <p className={`${rowNote.note} ${rowNote.error}`} data-testid="failed-row">
           <span>Couldn’t save {issue.title}.</span>
-          <button type="button" className={button.quietButton} onClick={() => issues.retry(failed.commandId)}>
+          <Button kind="quiet" size="small" onClick={() => issues.retry(failed.commandId)}>
             Retry
-          </button>
-          <button type="button" className={button.quietButton} onClick={() => issues.discard(failed.commandId)}>
+          </Button>
+          <Button kind="quiet" size="small" onClick={() => issues.discard(failed.commandId)}>
             Discard
-          </button>
+          </Button>
         </p>
       )}
       {error && (

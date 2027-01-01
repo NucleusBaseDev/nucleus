@@ -3,6 +3,7 @@ import { classes } from '../ui/classes'
 import { IssueIcon, PageIcon } from './icons'
 import type { EditorLinks, LinkHeading, LinkIssue, LinkPage, LinkPick } from './links'
 import { IssueRow, PageRow } from './LinkRows'
+import { IconButton } from '../ui/Button'
 import rowStyles from './linkList.module.css'
 import styles from './LinkPicker.module.css'
 import spoken from './spokenText.module.css'
@@ -157,7 +158,7 @@ export function LinkPicker({ mode, links, initialQuery = '', sections = false, e
           {mode === 'issue' ? <IssueIcon /> : <PageIcon />}
         </span>
         <span className={styles.pickerTitle}>{title}</span>
-        <code className={styles.pickerScope}>{mode === 'issue' ? 'All projects' : 'This organization'}</code>
+        <span className={styles.pickerScope}>{mode === 'issue' ? 'All projects' : 'This organization'}</span>
       </div>
       {/* A form, so a soft keyboard's Enter (Go) also picks: it submits even when no key event says Enter. */}
       <form
@@ -216,9 +217,8 @@ export function LinkPicker({ mode, links, initialQuery = '', sections = false, e
               <>
                 <PageRow page={r.page} />
                 {sections && (
-                  <button
-                    type="button"
-                    className={styles.pickerMore}
+                  <IconButton
+                    size="small"
                     tabIndex={-1}
                     aria-label={`Sections of ${r.page.name}`}
                     onClick={(e) => {
@@ -228,7 +228,7 @@ export function LinkPicker({ mode, links, initialQuery = '', sections = false, e
                     }}
                   >
                     →
-                  </button>
+                  </IconButton>
                 )}
               </>
             ) : (

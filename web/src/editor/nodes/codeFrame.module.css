@@ -5,7 +5,7 @@
  */
 .codeFrame {
   background: var(--code-surface);
-  border-radius: var(--rounded-menu);
+  border-radius: var(--round-card);
   box-shadow: 0 0 0 1px var(--hairline);
 }
 
@@ -20,16 +20,13 @@
 .languagePill {
   appearance: none;
   background: var(--accent-soft);
-  border: 1px solid var(--control-border);
-  border-radius: var(--rounded-control);
+  border: 1px solid transparent;
+  border-radius: var(--round-control);
   color: var(--accent-ink);
   cursor: pointer;
-  font-family: var(--font-mono);
-  font-size: var(--type-size-10-5);
-  letter-spacing: 0.06em;
+  font-size: var(--text-meta);
   min-height: 22px;
   padding: var(--space-1) var(--space-10);
-  text-transform: uppercase;
 }
 
 button.languagePill {
@@ -47,29 +44,16 @@ span.languagePill {
   display: inline-flex;
 }
 
-/* A text button in the head: Copy, Run preview. */
+/* A button at the end of the head: Copy, Run preview. */
 .headButton {
-  align-items: center;
-  background: none;
-  border: 0;
-  border-radius: var(--rounded-kbd);
-  color: var(--muted);
-  cursor: pointer;
-  display: inline-flex;
-  font: inherit;
-  font-size: var(--type-small-size);
-  font-weight: 600;
-  gap: var(--space-5);
   margin-left: auto;
-  min-height: 32px;
-  padding: 0 var(--spacing-2);
 }
 
 .codeFrame .codeBody {
   color: var(--ink-2);
   font-family: var(--font-mono);
-  font-size: var(--type-code-size);
-  line-height: var(--type-code-line);
+  font-size: var(--text-meta);
+  line-height: var(--line-code);
   margin: 0;
   overflow-x: auto;
   padding: var(--space-14) var(--space-16) var(--space-16);

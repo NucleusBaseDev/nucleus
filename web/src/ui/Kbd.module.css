@@ -1,12 +1,11 @@
-/* A key cap. No specificity: a place that draws its caps another way (ui/barButton.module.css, ui/navItem.module.css) wins with any rule. */
+/* A key cap. No specificity: a place that draws its caps another way (ui/navItem.module.css) wins with any rule. */
 :where(.kbd) {
-  background: var(--kbd);
-  border-radius: var(--rounded-kbd);
-  box-shadow: inset 0 0 0 1px var(--hairline);
+  background: var(--button-fill);
+  border-radius: var(--round-mark);
   color: var(--muted);
   display: inline-grid;
   font-family: var(--font-mono);
-  font-size: var(--type-size-10-5);
+  font-size: var(--text-tag);
   line-height: 1;
   min-width: 18px;
   padding: var(--space-3) var(--space-5);

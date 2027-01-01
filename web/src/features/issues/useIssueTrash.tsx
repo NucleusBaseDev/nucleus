@@ -3,10 +3,10 @@ import { useId, useState } from 'react'
 import { ApiError } from '../../data/client'
 import { issuesErrorCopy, type IssueRow } from '../../data/issues'
 import { useIssues } from '../../data/issuesHooks'
+import { Button, IconButton } from '../../ui/Button'
 import { announce } from '../../ui/announce'
 import { CloseIcon } from '../../ui/icons'
 import type { MoreAction } from '../../ui/MoreMenu'
-import button from '../../ui/button.module.css'
 import dialog from '../../ui/dialog.module.css'
 import field from '../../ui/field.module.css'
 import hint from '../../ui/hint.module.css'
@@ -88,8 +88,10 @@ export function useIssueTrash({ orgId, issue, subIssues, descendants, admin, use
         <Dialog.Content className={dialog.dialogBox} data-testid="issue-trash-dialog">
           <div className={dialog.dialogHead}>
             <Dialog.Title className={dialog.dialogTitle}>Move {issue.key} to the trash?</Dialog.Title>
-            <Dialog.Close className={button.iconButton} aria-label="Close">
-              <CloseIcon size={16} />
+            <Dialog.Close asChild>
+              <IconButton aria-label="Close">
+                <CloseIcon size={16} />
+              </IconButton>
             </Dialog.Close>
           </div>
           <Dialog.Description className={dialog.dialogText}>
@@ -127,12 +129,14 @@ export function useIssueTrash({ orgId, issue, subIssues, descendants, admin, use
             </p>
           )}
           <div className={dialog.dialogActions}>
-            <Dialog.Close className={button.ghostButton} type="button">
-              Cancel
+            <Dialog.Close asChild>
+              <Button>
+                Cancel
+              </Button>
             </Dialog.Close>
-            <button type="button" className={button.dangerButton} aria-disabled={busy || undefined} onClick={() => void go()} data-testid="issue-trash-confirm">
+            <Button kind="delete" busy={busy} busyLabel="Moving…" onClick={() => void go()} data-testid="issue-trash-confirm">
               Move to trash
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

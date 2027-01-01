@@ -1,16 +1,16 @@
 /*
  * Theme tokens, transcribed from DESIGN.md front matter (ux-nucleus-2026-11-25).
- * This is the only file allowed to hold literal colors, spacing and type
- * sizes (stylelint).
+ * This is the only file allowed to hold literal colors, spacing, text sizes,
+ * weights and corners (stylelint).
  *
  * Naming: colors keep their DESIGN.md name (`--box`, `--accent-text`); a
- * `-dark` token is the same property inside the dark block. Typography is
- * `--type-<style>-<size|weight|line|tracking>` plus `--font-<title|ui|mono>`,
- * radii `--rounded-<name>`, spacing `--spacing-<name>`. The fixed steps between
- * them are named by value: `--space-<px>` and `--type-size-<px>`. Elevation and glow
- * recipes (Elevation & Depth, components.glow-*) are `--shadow-*` /
- * `--filter-*` and are declared per theme so a nested [data-theme] re-resolves
- * them.
+ * `-dark` token is the same property inside the dark block. Text is
+ * `--text-<name>`, `--weight-<name>`, `--line-<name>` and `--tracking-<name>`
+ * plus `--font-<title|ui|mono>`, corners `--round-<name>`, spacing
+ * `--spacing-<name>`; the fixed steps between those are named by value,
+ * `--space-<px>`. Elevation and glow recipes (Elevation & Depth,
+ * components.glow-*) are `--shadow-*` / `--filter-*` and are declared per theme
+ * so a nested [data-theme] re-resolves them.
  *
  * Theme selection (web/src/ui/theme.ts) sets data-theme on <html>: the stored
  * choice, else the system (prefers-color-scheme), else dark. Before that runs,
@@ -25,123 +25,65 @@
   --font-ui: -apple-system, 'SF Pro Text', system-ui, 'Segoe UI', sans-serif;
   --font-mono: ui-monospace, 'SF Mono', menlo, consolas, monospace;
 
-  /* typography.* */
-  --type-display-size: 52px;
-  --type-display-weight: 800;
-  --type-display-line: 1;
-  --type-display-tracking: -0.035em;
-  --type-display-page-size: 46px;
-  --type-display-page-weight: 800;
-  --type-display-page-line: 1.02;
-  --type-display-page-tracking: -0.035em;
-  --type-display-issue-size: 44px;
-  --type-display-issue-weight: 800;
-  --type-display-issue-line: 1.02;
-  --type-display-issue-tracking: -0.035em;
-  --type-display-settings-size: 40px;
-  --type-display-settings-weight: 800;
-  --type-display-settings-line: 1.02;
-  --type-display-settings-tracking: -0.035em;
-  --type-display-phone-size: 30px;
-  --type-display-phone-weight: 800;
-  --type-display-phone-line: 1.05;
-  --type-display-phone-tracking: -0.035em;
-  --type-display-login-size: 66px;
-  --type-display-login-weight: 900;
-  --type-display-login-line: 1.04;
-  --type-display-login-tracking: -0.045em;
-  --type-watermark-size: 156px;
-  --type-watermark-weight: 900;
-  --type-watermark-line: 1;
-  --type-watermark-tracking: -0.045em;
-  --type-wordmark-login-size: 19px;
-  --type-wordmark-login-weight: 900;
-  --type-wordmark-login-tracking: 0.1em;
-  --type-loader-wordmark-size: 24px;
-  --type-loader-wordmark-weight: 900;
-  --type-loader-wordmark-line: 1;
-  --type-loader-wordmark-tracking: 0.12em;
-  --type-workspace-name-size: 19px;
-  --type-workspace-name-weight: 800;
-  --type-workspace-name-line: 1.1;
-  --type-workspace-name-tracking: -0.03em;
-  --type-heading-size: 21px;
-  --type-heading-weight: 750;
-  --type-heading-line: 1.25;
-  --type-heading-tracking: -0.02em;
-  --type-prose-size: 15.5px;
-  --type-prose-weight: 400;
-  --type-prose-line: 1.72;
-  --type-row-title-size: 15px;
-  --type-row-title-weight: 550;
-  --type-row-title-line: 1.4;
-  --type-ui-size: 14px;
-  --type-ui-weight: 500;
-  --type-ui-line: 1.4;
-  --type-ui-strong-size: 14px;
-  --type-ui-strong-weight: 700;
-  --type-ui-strong-line: 1.3;
-  --type-card-title-size: 13.5px;
-  --type-card-title-weight: 620;
-  --type-card-title-line: 1.35;
-  --type-small-size: 12.5px;
-  --type-small-weight: 500;
-  --type-small-line: 1.5;
-  --type-label-caps-size: 10.5px;
-  --type-label-caps-weight: 700;
-  --type-label-caps-line: 1.3;
-  --type-label-caps-tracking: 0.14em;
-  --type-wordmark-size: 13.5px;
-  --type-wordmark-weight: 850;
-  --type-wordmark-tracking: 0.08em;
-  --type-key-size: 12px;
-  --type-key-weight: 500;
-  --type-key-line: 1.4;
-  --type-meta-mono-size: 11.5px;
-  --type-meta-mono-weight: 400;
-  --type-meta-mono-line: 1.4;
-  --type-meta-mono-tracking: 0.02em;
-  --type-code-size: 12.5px;
-  --type-code-weight: 400;
-  --type-code-line: 1.7;
+  /* Text sizes: the whole app uses these eight (DESIGN.md, Typography) */
+  --text-title: 40px;
+  --text-title-small: 28px;
+  --text-heading: 21px;
+  --text-prose: 16px;
+  --text-row: 15px;
+  --text-ui: 14px;
+  --text-meta: 13px;
+  --text-tag: 11px;
 
-  /* Today's watermark shrinks with the window: (100vw - 360px) / 4.7, worked out as the build does. */
-  --type-watermark-fit-size: min(var(--type-watermark-size), 21.2766vw - 76.5958px);
+  /* The line height and tracking that belong to a size */
+  --line-title: 1.1;
+  --line-title-small: 1.14;
+  --line-heading: 1.25;
+  --line-prose: 1.65;
+  --line-ui: 1.4;
+  --line-meta: 1.5;
+  --line-tag: 1.3;
+  --line-code: 1.7;
+  --tracking-title: -0.035em;
+  --tracking-heading: -0.02em;
+
+  /* Weights: these four */
+  --weight-text: 400;
+  --weight-ui: 500;
+  --weight-strong: 600;
+  --weight-title: 800;
+
+  /* Only the sign-in screen and the first-run wizard, which shares its looks */
+  --text-login-headline: 66px;
+  --text-login-headline-tablet: 44px;
+  --text-login-headline-phone: 31px;
+  --text-login-step-title: 46px;
+  --text-login-step-title-phone: 30px;
+  --text-login-title: 36px;
+  --text-login-large: 17px;
+  --text-login-caps: 10.5px;
+  --line-login-headline: 1.04;
+  --line-login-step-title: 1.02;
+  --tracking-login-headline: -0.045em;
+  --tracking-login-caps: 0.14em;
+  --weight-login-headline: 900;
+  --weight-login-caps: 700;
+
+  /* Only the large NUCLEUS on Today. It shrinks with the window: (100vw - 360px) / 4.7, worked out as the build does. */
+  --text-watermark: 156px;
+  --text-watermark-fit: min(var(--text-watermark), 21.2766vw - 76.5958px);
   /* On the phone the content fills the screen: (100vw - 48px) / 4.7. */
-  --type-watermark-phone-size: calc(21.2766vw - 10.2128px);
+  --text-watermark-phone: calc(21.2766vw - 10.2128px);
+  --tracking-watermark: -0.045em;
+  --weight-watermark: 900;
 
-  /* Fixed sizes, by value (13-5 is 13.5px): for text whose role is none of the styles above. */
-  --type-size-9: 9px;
-  --type-size-10: 10px;
-  --type-size-10-5: 10.5px;
-  --type-size-11: 11px;
-  --type-size-11-5: 11.5px;
-  --type-size-12: 12px;
-  --type-size-13: 13px;
-  --type-size-13-5: 13.5px;
-  --type-size-14-5: 14.5px;
-  --type-size-15: 15px;
-  --type-size-17: 17px;
-  --type-size-24: 24px;
-  --type-size-31: 31px;
-  --type-size-32: 32px;
-  --type-size-36: 36px;
-  --type-size-44: 44px;
-
-  /* rounded.* */
-  --rounded-kbd: 6px;
-  --rounded-tree: 9px;
-  --rounded-chip-inline: 7px;
-  --rounded-control: 11px;
-  --rounded-row: 12px;
-  --rounded-button: 12px;
-  --rounded-board-card: 13px;
-  --rounded-menu: 14px;
-  --rounded-card: 16px;
-  --rounded-panel: 18px;
-  --rounded-box: 24px;
-  --rounded-login: 30px;
-  --rounded-full: 9999px;
+  /* Corners: these four and fully round. A theme's corner size scales the four (ui/contextTheme.ts). */
+  --round-mark: 6px;
+  --round-control: 10px;
+  --round-card: 14px;
+  --round-panel: 24px;
+  --round-full: 9999px;
+  --round-login: 30px; /* the sign-in container only */
 
   /* spacing.*: Compact changes 2-5, box-pad, board-gap and row-pad (end of this file) */
   --spacing-1: 4px;
@@ -213,6 +155,9 @@
   /* A workspace tile's initial on its palette color, both themes */
   --tile-initial: #FFFFFF;
 
+  /* A switch's thumb while off, both themes. On, it is --on-accent. */
+  --switch-thumb: #FFFFFF;
+
   /* Logo gap mask (luminance: white keeps, black cuts); not a visible color */
   --logo-mask-keep: #FFFFFF;
   --logo-mask-cut: #000000;
@@ -252,6 +197,12 @@
   --hero-meta: #A7ADB3;
   --kbd: #18191C;
   --code-surface: #0B0C0D;
+  --button-fill: #212327;
+  --button-fill-hover: #2B2E33;
+  --message: #ECEEF0; /* the bar that says what just happened: light here */
+  --message-ink: #111214;
+  --message-action: #0A6F62;
+  --message-hover: #1112140A; /* its buttons under the pointer */
   --control-surface: #FFFFFF06;
   --control-ring: #FFFFFF14;
   --control-border: #FFFFFF60;
@@ -290,7 +241,7 @@
   --active-ink: #E8FFF7;
   --chip: #3BE8B51F;
   --chip-ink: #7FF5D2;
-  --toggle-off: #5F6572;
+  --toggle-off: #7A808A;
 
   /* Gradient stops */
   --tile-start: #5BF2C4;
@@ -309,8 +260,8 @@
   --status-review: #A196F8;
   --status-done: #3BE8B5;
   --status-backlog: #6B7178;
-  --danger: #FF6B6E;
-  --danger-soft: #FF6B6E24;
+  --danger: #FF7A7D;
+  --danger-soft: #3A1F22;
   --overdue-tint: #FF6B6E17;
   --warn-surface: #F5B53F1A;
   --warn-ink: #F5C46A;
@@ -411,6 +362,10 @@
   --block-glow: #3BE8B599; /* accent 60%: its glow */
   --wash-active: var(--active);
 
+  /* The chosen segment of a segmented control, raised from its track */
+  --segment-on: var(--accent-soft);
+  --shadow-segment: 0 1px 3px #0A6F6233;
+
   /* Recipes: version comparison (DESIGN components.version-diff): fills and their marks */
   --diff-added-fill: var(--accent-soft);
   --diff-added-mark: var(--accent-text);
@@ -487,6 +442,12 @@
   --hero-meta: #5C6366;
   --kbd: #F4F8F7;
   --code-surface: #F5F9F8;
+  --button-fill: #E9F1EF;
+  --button-fill-hover: #DDE9E6;
+  --message: #16191B; /* the bar that says what just happened: dark here */
+  --message-ink: #FFFFFF;
+  --message-action: #5BF2C4;
+  --message-hover: #FFFFFF1F; /* its buttons under the pointer */
   --control-ring: #DFE7E5;
   --control-border: #74948C;
   --hairline: #E8EEED;
@@ -503,7 +464,7 @@
   --ink: #16191B;
   --ink-2: #2C3133;
   --ink-title: #0F1213;
-  --muted: #646B6E;
+  --muted: #5F6669;
   --faint: #697074;
   --faint-mark: #9AA1A4;
   --state-mark: #878F93;
@@ -511,7 +472,7 @@
 
   /* Accent (jade) */
   --accent: #0E9F8C;
-  --accent-text: #0B8575;
+  --accent-text: #0B7D6E;
   --accent-ink: #0A6F62;
   --accent-soft: #E1F5F2;
   --agent-bubble: #F3FAF9; /* accent 5% into box: an agent's comment */
@@ -545,7 +506,7 @@
   --status-review: #8B7CF6;
   --status-done: #0E9F8C;
   --status-backlog: #868E92;
-  --danger: #D42A2F;
+  --danger: #C4242A;
   --danger-soft: #FCECEC;
   --overdue-tint: #FDF0F0;
   --warn-surface: #FFF6E6;
@@ -638,6 +599,10 @@
   --block-glow: #0E9F8C99; /* accent 60%: its glow */
   --wash-active: linear-gradient(90deg, var(--active-start) 0%, var(--active-end) 100%);
 
+  /* The chosen segment of a segmented control, raised from its track */
+  --segment-on: var(--box);
+  --shadow-segment: 0 1px 3px #0A6F6233;
+
   /* Recipes: version comparison. On the light tints the text-safe inks (DESIGN: accent-ink on tints; danger darkened to hold 4.5:1) */
   --diff-added-fill: var(--accent-soft);
   --diff-added-mark: var(--accent-ink);
@@ -691,6 +656,7 @@
 @media (forced-colors: active) {
   :root,
   [data-theme] {
+    --shadow-segment: none;
     --logo-shadow-filter: none;
     --shadow-box: none;
     --shadow-card: none;

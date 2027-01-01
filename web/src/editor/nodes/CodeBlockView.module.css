@@ -1,7 +1,7 @@
 .languageMenu {
   background: var(--menu);
   border: 1px solid var(--control-border);
-  border-radius: var(--rounded-control);
+  border-radius: var(--round-card);
   box-shadow: var(--shadow-menu);
   box-sizing: border-box;
   color: var(--ink);
@@ -16,7 +16,7 @@
   align-items: center;
   cursor: pointer;
   display: flex;
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
   gap: var(--spacing-1);
   justify-content: space-between;
   min-height: 32px;
@@ -49,33 +49,10 @@
 
 /* ---------- Mermaid diagram (a code block whose language is mermaid) ---------- */
 
-/* Source / Diagram: a pair of text buttons after the language; the shown one on accent-soft. */
+/* Source / Diagram: a pair of buttons after the language. */
 .diagramViews {
   display: inline-flex;
   gap: var(--space-2);
-}
-
-.diagramView {
-  background: none;
-  border: 0;
-  border-radius: var(--rounded-kbd);
-  color: var(--muted);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--type-small-size);
-  font-weight: 600;
-  min-height: 32px;
-  padding: 0 var(--spacing-2);
-}
-
-.diagramView:hover,
-.diagramView:focus-visible {
-  color: var(--ink-2);
-}
-
-.diagramView[aria-pressed='true'] {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
 }
 
 /* Diagram: the source stays in the document for the editor, out of sight. */
@@ -94,31 +71,19 @@
 
 .diagramErrorTitle {
   color: var(--danger);
-  font-size: var(--type-small-size);
-  font-weight: 600;
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
 }
 
 .diagramErrorText {
   color: var(--ink-2);
-  font-family: var(--font-mono);
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
   margin: var(--space-6) 0 0;
   max-height: 160px;
   overflow: auto;
 }
 
-.diagramError .editSource {
+.editSource {
   margin: var(--space-6) 0 0;
 }
 
-.diagramError .editSource:hover,
-.diagramError .editSource:focus-visible {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
-
-@media (forced-colors: active) {
-  .diagramView[aria-pressed='true'] {
-    border: 1px solid Highlight;
-  }
-}

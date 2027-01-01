@@ -1,9 +1,0 @@
-.fileButton {
-  box-sizing: border-box;
-  position: relative;
-}
-
-.fileButton:has(input:disabled) {
-  cursor: not-allowed;
-  opacity: 0.5;
-}

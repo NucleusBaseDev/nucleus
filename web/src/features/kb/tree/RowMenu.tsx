@@ -1,10 +1,10 @@
 import { DropdownMenu } from 'radix-ui'
 import { useRef } from 'react'
 import type { TreeNode } from '../../../data/kbHooks'
+import { IconButton } from '../../../ui/Button'
 import { CheckIcon, MoreIcon } from '../../../ui/icons'
 import { SteadyMenuContent } from '../../../ui/SteadyMenu'
 import menu from '../../../ui/menu.module.css'
-import more from './moreButton.module.css'
 import styles from './RowMenu.module.css'
 
 /** A menu item; with `checked`, a menuitemcheckbox. */
@@ -29,8 +29,10 @@ export function RowMenu({
   const trigger = useRef<HTMLButtonElement>(null)
   return (
     <DropdownMenu.Root open={open} onOpenChange={onOpenChange}>
-      <DropdownMenu.Trigger ref={trigger} className={`${more.moreButton} ${styles.rowMore}`} aria-label={`More actions for ${node.name}`} tabIndex={-1}>
-        <MoreIcon size={14} />
+      <DropdownMenu.Trigger asChild>
+        <IconButton ref={trigger} size="small" className={styles.rowMore} aria-label={`More actions for ${node.name}`} tabIndex={-1}>
+          <MoreIcon size={14} />
+        </IconButton>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <SteadyMenuContent

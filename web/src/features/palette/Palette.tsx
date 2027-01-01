@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as Reac
 import { usePaletteTitles } from '../../data/linksHooks'
 import { useSingleKeysOn } from '../../data/preferences'
 import { useSearch } from '../../data/search'
+import { Button } from '../../ui/Button'
 import { announce } from '../../ui/announce'
 import { IS_MAC, keyCaps } from '../../ui/commands/catalog'
 import { isCharacterKey, useBoundCommands, type BoundCommand } from '../../ui/commands/registry'
@@ -12,7 +13,6 @@ import { IssueIcon, PageIcon, SearchIcon, SparkIcon } from '../../ui/icons'
 import { commandKey, matchCommands, matchTitles, TITLE_LIMIT, type ItemRow } from './match'
 import { setSurface, useSurface } from './state'
 import keyCap from './keyCap.module.css'
-import button from '../../ui/button.module.css'
 import dialog from '../../ui/dialog.module.css'
 import field from '../../ui/field.module.css'
 import srOnly from '../../ui/srOnly.module.css'
@@ -194,7 +194,9 @@ function PaletteBody({ orgId, workspaceId }: { orgId: string; workspaceId?: stri
           data-testid="palette-input"
         />
         {/* Touch has no Esc: the full-screen sheet closes here. */}
-        <Dialog.Close className={`${button.ghostButton} ${styles.cancelButton}`}>Cancel</Dialog.Close>
+        <Dialog.Close asChild>
+          <Button className={styles.cancelButton}>Cancel</Button>
+        </Dialog.Close>
       </div>
       <div className={styles.paletteList} id={listId} role="listbox" aria-label="Results and commands" ref={list}>
         {noItems && (

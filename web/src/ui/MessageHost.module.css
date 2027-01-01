@@ -1,0 +1,74 @@
+/* components.message: a dark bar, light in dark mode. Its buttons and the focus line take its colours. */
+.message {
+  --accent-ink: var(--message-action);
+  --accent-text: var(--message-action);
+  --button-fill: var(--message-hover);
+  --focus-ring: var(--message-action);
+  --muted: var(--message-action);
+
+  align-items: center;
+  animation: rise 150ms ease-out;
+  background: var(--message);
+  border-radius: var(--round-card);
+  box-shadow: var(--shadow-menu);
+  box-sizing: border-box;
+  color: var(--message-ink);
+  display: flex;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-strong);
+  max-width: min(560px, 100%);
+  min-height: 44px;
+  padding: var(--space-6) var(--space-8) var(--space-6) var(--space-16);
+  width: fit-content;
+}
+
+.tick {
+  display: inline-flex;
+  flex: none;
+  margin-right: var(--space-8);
+}
+
+.words {
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 16px apart, so each reaches its 44px. */
+.action {
+  margin-left: var(--space-10);
+}
+
+.dismiss {
+  margin-left: var(--space-16);
+}
+
+@media (width < 600px), (pointer: coarse) {
+  .message {
+    padding-block: var(--space-3);
+  }
+
+  .dismiss {
+    margin-left: var(--spacing-1);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .message {
+    border: 1px solid CanvasText;
+  }
+}

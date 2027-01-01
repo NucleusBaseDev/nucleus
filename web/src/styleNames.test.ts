@@ -106,7 +106,7 @@ const sources = Object.fromEntries(
 
 it('uses every class of the CSS Modules, and no other', () => {
   // A broken scan would pass without reading anything.
-  expect(sources['ui/button.module.css']).toMatch(/\.primaryButton \{/)
+  expect(sources['ui/button.module.css']).toMatch(/\.button\.main \{/)
   expect(sources['features/meta/ItemMeta.tsx']).toContain('styles.itemMeta')
   expect(disagreements(sources)).toEqual([])
 })

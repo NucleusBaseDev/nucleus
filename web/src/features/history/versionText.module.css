@@ -2,23 +2,29 @@
 .versionNumber {
   color: var(--accent-text);
   font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
-  font-weight: 600;
-  letter-spacing: var(--type-meta-mono-tracking);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
 }
 
 .versionTitle {
   color: var(--ink-title);
   font-family: var(--font-title);
-  font-size: var(--type-display-page-size);
-  font-weight: var(--type-display-page-weight);
-  letter-spacing: var(--type-display-page-tracking);
-  line-height: var(--type-display-page-line);
+  font-size: var(--text-title);
+  font-weight: var(--weight-title);
+  letter-spacing: var(--tracking-title);
+  line-height: var(--line-title);
   margin: 0 0 var(--spacing-4);
   overflow-wrap: anywhere;
 }
 
 .versionTitle[data-version-title='issue'] {
-  font-size: var(--type-heading-size);
-  line-height: var(--type-heading-line);
+  font-size: var(--text-heading);
+  line-height: var(--line-heading);
+}
+
+@media (width < 600px) {
+  .versionTitle:not([data-version-title='issue']) {
+    font-size: var(--text-title-small);
+    line-height: var(--line-title-small);
+  }
 }

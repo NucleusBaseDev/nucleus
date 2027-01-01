@@ -10,6 +10,7 @@ import { markdownToDoc } from '../../data/paste'
 import { useSession } from '../../data/queries'
 import { NucleusEditor } from '../../editor/Editor'
 import type { Doc } from '../../editor/schema/model'
+import { Button } from '../../ui/Button'
 import { announce } from '../../ui/announce'
 import { ActivityIcon, SparkIcon } from '../../ui/icons'
 import { useEditorFilesFor } from '../files'
@@ -18,7 +19,6 @@ import { Avatar } from './IssueAtoms'
 import { Kbd } from '../../ui/Kbd'
 import section from '../../ui/itemSection.module.css'
 import rowNote from '../../ui/rowNote.module.css'
-import button from '../../ui/button.module.css'
 import styles from './Timeline.module.css'
 
 /**
@@ -37,13 +37,13 @@ export function Timeline({ orgId, issueId, revision, composer }: { orgId: string
     <section className={styles.timeline} aria-labelledby={`timeline-${issueId}`} data-testid="timeline">
       <h2 className={`${section.sectionLabel} ${styles.heading}`} id={`timeline-${issueId}`}>Activity</h2>
       {hasOlder && (
-        <button type="button" className={`${button.quietButton} ${styles.older}`} onClick={loadOlder} disabled={query.isFetchingNextPage} data-testid="timeline-older">
-          {query.isFetchingNextPage ? 'Loading older activity…' : 'Show older activity'}
-        </button>
+        <Button kind="quiet" size="small" className={styles.older} onClick={loadOlder} busy={query.isFetchingNextPage} busyLabel="Loading older activity…" data-testid="timeline-older">
+          Show older activity
+        </Button>
       )}
       {query.isError && !query.data && (
         <p role="alert" className={`${rowNote.note} ${rowNote.error}`}>
-          Activity could not be loaded. <button type="button" className={button.quietButton} onClick={() => void query.refetch()}>Retry</button>
+          Activity could not be loaded. <Button kind="quiet" size="small" onClick={() => void query.refetch()}>Retry</Button>
         </p>
       )}
       <ol className={styles.stream} aria-label="Comments and activity">
@@ -138,9 +138,9 @@ function Comment({ orgId, issueId, entry }: { orgId: string; issueId: string; en
           <ActivityIcon size={12} />
         </span>
         <span className={styles.eventText}>Comment by {entry.actorLabel} moved to the trash.</span>
-        <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => void undo()} disabled={busy} data-testid="comment-undo">
+        <Button size="small" onClick={() => void undo()} busy={busy} data-testid="comment-undo">
           Undo
-        </button>
+        </Button>
         {error && (
           <span className={`${rowNote.note} ${rowNote.error}`} role="alert">
             {error}
@@ -166,9 +166,9 @@ function Comment({ orgId, issueId, entry }: { orgId: string; issueId: string; en
           {entry.pending && <span className={styles.state}>Posting…</span>}
           <When at={entry.at} />
           {entry.canTrash && !entry.pending && (
-            <button type="button" className={`${button.ghostButton} ${button.smallButton} ${styles.trash}`} onClick={() => void trash()} disabled={busy} aria-label={`Trash comment by ${entry.actorLabel}`}>
+            <Button size="small" className={styles.trash} onClick={() => void trash()} busy={busy} aria-label={`Trash comment by ${entry.actorLabel}`}>
               Trash comment
-            </button>
+            </Button>
           )}
         </div>
         <div className={styles.commentText}>
@@ -184,17 +184,17 @@ function Comment({ orgId, issueId, entry }: { orgId: string; issueId: string; en
   )
 }
 
-/** Tells the box that scrolls how much of its bottom the pinned composer covers, so focus and scroll targets stop above it. */
+/** Tells the frame how much of its content box's bottom the pinned composer covers: focus and scroll targets stop above it, and the message stands on it. */
 function useCoveredHeight(ref: RefObject<HTMLElement | null>, pinned: boolean) {
   useEffect(() => {
     const el = ref.current
-    const box = el?.closest<HTMLElement>('[data-content-box]')
-    if (!pinned || !el || !box) return
-    const watch = new ResizeObserver(() => box.style.setProperty('--composer-height', `${el.offsetHeight}px`))
+    const frame = el?.closest<HTMLElement>('[data-content-box]')?.parentElement
+    if (!pinned || !el || !frame) return
+    const watch = new ResizeObserver(() => frame.style.setProperty('--bottom-bar-height', `${el.offsetHeight}px`))
     watch.observe(el)
     return () => {
       watch.disconnect()
-      box.style.removeProperty('--composer-height')
+      frame.style.removeProperty('--bottom-bar-height')
     }
   }, [ref, pinned])
 }
@@ -209,7 +209,7 @@ export function CommentComposer({ orgId, issueId, pinned = false }: { orgId: str
   const files = useEditorFilesFor(orgId, { kind: 'issue', id: issueId })
   const root = useRef<HTMLDivElement>(null)
   useCoveredHeight(root, pinned)
-  const { user, initial, editorKey, idle, canPost, focus, error, post, onKey, onChange, setPending } = useComposer(orgId, issueId)
+  const { user, initial, editorKey, idle, canPost, uploading, focus, error, post, onKey, onChange, setPending } = useComposer(orgId, issueId)
   return (
     <div ref={root} className={styles.composer} data-pinned={pinned || undefined} data-idle={idle || undefined} data-testid="comment-composer">
       <span className={styles.avatar}>
@@ -235,9 +235,9 @@ export function CommentComposer({ orgId, issueId, pinned = false }: { orgId: str
         </div>
         <div className={styles.actions}>
           <Kbd aria-hidden="true">⌘↵</Kbd>
-          <button type="button" className={button.smallPrimary} onClick={() => void post()} disabled={!canPost} aria-keyshortcuts="Meta+Enter Control+Enter" data-testid="comment-post">
+          <Button kind="main" size="small" onClick={() => void post()} unavailable={canPost ? undefined : uploading ? 'Wait until the upload or paste finishes.' : 'Write a comment first.'} aria-keyshortcuts="Meta+Enter Control+Enter" data-testid="comment-post">
             Post
-          </button>
+          </Button>
         </div>
         {error && (
           <p className={`${rowNote.note} ${rowNote.error}`} role="alert" data-testid="comment-error">
@@ -302,5 +302,5 @@ function useComposer(orgId: string, issueId: string) {
   }
   /** Nothing is written, on its way or refused. */
   const idle = empty && !pending && !error
-  return { user, initial, editorKey, idle, canPost: !empty && !pending, focus, error, post, onKey, onChange, setPending }
+  return { user, initial, editorKey, idle, canPost: !empty && !pending, uploading: pending, focus, error, post, onKey, onChange, setPending }
 }

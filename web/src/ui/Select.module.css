@@ -1,0 +1,65 @@
+/* No specificity: a place may say how wide it is. */
+:where(.select) {
+  display: inline-flex;
+  max-width: 100%;
+  position: relative;
+  width: 100%;
+}
+
+/* A class and an attribute, to win over the menu's own height. */
+.list[role='listbox'] {
+  max-height: min(320px, var(--radix-popover-content-available-height));
+  max-width: min(420px, calc(100vw - 16px));
+  min-width: var(--radix-popover-trigger-width);
+}
+
+.list .option {
+  overflow-wrap: anywhere;
+}
+
+.list .option[aria-disabled='true'] {
+  color: var(--faint);
+  cursor: not-allowed;
+}
+
+/* The phone's own picker: the app's chevron stands over it. */
+.native {
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+
+.select .native {
+  padding-right: var(--space-36);
+}
+
+.native[data-empty] {
+  color: var(--muted);
+}
+
+.nativeChevron {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  inset: 0 var(--space-12) 0 auto;
+  pointer-events: none;
+  position: absolute;
+}
+
+@media (pointer: coarse) {
+  .list .option {
+    min-height: var(--spacing-touch-min);
+  }
+}
+
+/* The fill of the current option is gone. */
+@media (forced-colors: active) {
+  .list .option[data-highlighted] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .list .option[aria-disabled='true'] {
+    color: GrayText;
+  }
+}

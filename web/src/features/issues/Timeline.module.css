@@ -33,7 +33,7 @@
   align-items: center;
   color: var(--muted);
   display: flex;
-  font-size: var(--type-size-13);
+  font-size: var(--text-ui);
   gap: var(--space-12);
   padding: var(--space-6) 0;
   position: relative;
@@ -41,7 +41,7 @@
 
 .eventIcon {
   background: var(--box);
-  border-radius: var(--rounded-full);
+  border-radius: var(--round-full);
   box-shadow: 0 0 0 1px var(--hairline-strong);
   color: var(--faint-mark);
   display: grid;
@@ -54,7 +54,7 @@
 
 .event b {
   color: var(--ink-2);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .eventText {
@@ -64,8 +64,7 @@
 .event time,
 .comment time {
   color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--type-size-11);
+  font-size: var(--text-meta);
   margin-left: auto;
   white-space: nowrap;
 }
@@ -88,7 +87,7 @@
 
 .avatar .face {
   box-shadow: 0 0 0 4px var(--box);
-  font-size: var(--type-size-12);
+  font-size: var(--text-tag);
   height: 28px;
   margin-top: var(--space-2);
   width: 28px;
@@ -97,7 +96,7 @@
 /* The spark badge on an agent's avatar. */
 .spark {
   background: var(--box);
-  border-radius: var(--rounded-full);
+  border-radius: var(--round-full);
   bottom: -2px;
   box-shadow: 0 0 0 1px var(--accent-soft);
   color: var(--accent-ink);
@@ -111,7 +110,7 @@
 
 .bubble {
   background: var(--box);
-  border-radius: var(--rounded-menu);
+  border-radius: var(--round-card);
   box-shadow: 0 0 0 1px var(--hairline);
   flex: 1;
   min-width: 0;
@@ -120,7 +119,7 @@
 
 /* Smaller than a page's text. */
 .comment .commentText :global(.nucleus-prose) {
-  font-size: var(--type-size-14-5);
+  font-size: var(--text-ui);
   line-height: 1.6;
 }
 
@@ -133,14 +132,14 @@
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  font-size: var(--type-size-13);
+  font-size: var(--text-ui);
   gap: var(--space-8);
   margin-bottom: var(--spacing-1);
 }
 
 .header b {
   color: var(--ink);
-  font-weight: 700;
+  font-weight: var(--weight-strong);
 }
 
 .state {
@@ -154,15 +153,12 @@
 .agentTag {
   align-items: center;
   background: var(--accent-soft);
-  border-radius: var(--rounded-full);
+  border-radius: var(--round-full);
   color: var(--accent-ink);
   display: inline-flex;
-  font-family: var(--font-mono);
-  font-size: var(--type-size-10);
+  font-size: var(--text-meta);
   gap: var(--spacing-1);
-  letter-spacing: 0.06em;
   padding: var(--space-1) var(--space-7);
-  text-transform: uppercase;
 }
 
 .composer {
@@ -179,14 +175,14 @@
 .field {
   background: var(--control-surface, var(--box));
   border: 1px solid var(--control-border);
-  border-radius: var(--rounded-menu);
+  border-radius: var(--round-control);
   min-height: var(--spacing-touch-min);
   padding: var(--space-8) var(--space-16);
 }
 
 /* The editor's own classes stay global (editor/prose.css), so they are reached by name. */
 .field :global(.nucleus-editor-content) {
-  font-size: var(--type-ui-size);
+  font-size: var(--text-ui);
   line-height: 24px;
   /* Include the editor's left block-handle gutter inside the scroller. */
   margin-inline-start: calc(-1 * var(--space-36));
@@ -222,8 +218,7 @@
 
 .actions kbd {
   color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--type-key-size);
+  font-size: var(--text-tag);
 }
 
 /*
@@ -249,7 +244,16 @@
 
   /* While the box itself has focus it is in view wherever the page is, and its caret must not scroll the page. */
   [data-content-box]:has(.composer[data-pinned]:not(:focus-within)) {
-    scroll-padding-bottom: calc(var(--composer-height) + var(--spacing-2));
+    scroll-padding-bottom: calc(var(--bottom-bar-height) + var(--message-room) + var(--spacing-2));
+  }
+
+  /* It stays the last thing at the end: the room for the message is above it. */
+  [data-content-box]:has(.composer[data-pinned])::after {
+    display: none;
+  }
+
+  [data-content-box] :has(+ .composer[data-pinned]) {
+    padding-bottom: var(--message-room);
   }
 
   .composer .avatar {
@@ -263,7 +267,7 @@
   }
 
   .field {
-    border-radius: 22px;
+    border-radius: var(--round-control);
     box-sizing: border-box;
     flex: 1 1 0;
     min-width: 0;
@@ -287,10 +291,6 @@
 
   .actions kbd {
     display: none;
-  }
-
-  .actions > button {
-    min-height: var(--spacing-touch-min);
   }
 
   /* At rest it is one line: Post comes with the first tap. */

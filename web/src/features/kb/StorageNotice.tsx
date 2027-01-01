@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useKb, useKbVersion } from '../../data/kbHooks'
 import type { DamagedBackup } from '../../data/outbox'
+import { Button } from '../../ui/Button'
 import type { DivergentCopies } from '../../data/queue'
 import notice from '../../ui/notice.module.css'
-import button from '../../ui/button.module.css'
 
 /** Storage problems affect the whole command queue, across pages and issues. */
 export function StorageNotice() {
@@ -17,13 +17,13 @@ export function StorageNotice() {
   return (
     <div className={notice.notice} role="alert" data-testid="storage-notice">
       <span>Some edits could not be safely stored or recovered. Keep this tab open, check browser storage, and try again.</span>
-      <button type="button" className={button.smallPrimary} disabled={retrying} onClick={() => {
+      <Button kind="main" size="small" busy={retrying} busyLabel="Trying again…" onClick={() => {
         setRetrying(true)
         void kb.retryStorage().finally(() => setRetrying(false))
       }}>
-        {retrying ? 'Trying again…' : 'Try again'}
-      </button>
-      <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => {
+        Try again
+      </Button>
+      <Button size="small" onClick={() => {
         setMessage('Reading saved copies…')
         void kb.queue.recoveryCopies().then((copies) => {
           if (!copies.length) { setMessage('No saved copies are currently accessible.'); return }
@@ -37,8 +37,8 @@ export function StorageNotice() {
         }).catch(() => setMessage('Saved copies could not be read. Try again.'))
       }}>
         Download accessible edits
-      </button>
-      <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => {
+      </Button>
+      <Button size="small" onClick={() => {
         setDownloadedDamaged([])
         setMessage('Reading damaged copies…')
         void kb.queue.damagedBackups().then((copies) => {
@@ -52,15 +52,15 @@ export function StorageNotice() {
           setDownloadedDamaged(copies)
           setMessage('Damaged copies downloaded. Inspect the file before deciding whether to remove the originals.')
         }).catch(() => setMessage('Damaged copies could not be verified. They remain untouched.'))
-      }}>Download damaged copies</button>
-      {downloadedDamaged.length > 0 && <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => {
+      }}>Download damaged copies</Button>
+      {downloadedDamaged.length > 0 && <Button kind="delete" size="small" onClick={() => {
         if (!window.confirm('Remove these damaged browser records? Inspect the downloaded file first. A damaged deletion marker will discard its associated command to prevent uncertain replay.')) return
         void kb.queue.removeDownloadedDamaged(downloadedDamaged).then(() => {
           setDownloadedDamaged([])
           setMessage('Downloaded damaged copies removed. Storage recovery retried.')
         }).catch(() => setMessage('Damaged copies changed or could not be verified. They remain untouched.'))
-      }}>Remove downloaded damaged copies</button>}
-      <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => {
+      }}>Remove downloaded damaged copies</Button>}
+      <Button size="small" onClick={() => {
         setDownloadedDivergent([])
         setMessage('Reading conflicting copies…')
         void kb.queue.divergentCopies().then((copies) => {
@@ -74,14 +74,14 @@ export function StorageNotice() {
           setDownloadedDivergent(copies)
           setMessage('Both copies downloaded. Inspect and save their contents before removing either from browser storage.')
         }).catch(() => setMessage('Conflicting copies could not be verified. They remain untouched.'))
-      }}>Download conflicting copies</button>
-      {downloadedDivergent.length > 0 && <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => {
+      }}>Download conflicting copies</Button>
+      {downloadedDivergent.length > 0 && <Button kind="delete" size="small" onClick={() => {
         if (!window.confirm('Remove both downloaded copies from browser storage? Neither will be replayed. Preserve the edits from the downloaded file first.')) return
         void kb.queue.discardDownloadedDivergent(downloadedDivergent).then(() => {
           setDownloadedDivergent([])
           setMessage('Downloaded conflicting copies removed. Re-enter any edits you want to keep.')
         }).catch(() => setMessage('Copies changed or could not be verified. They remain protected.'))
-      }}>Remove downloaded conflicting copies</button>}
+      }}>Remove downloaded conflicting copies</Button>}
       {message && <span role="status">{message}</span>}
     </div>
   )

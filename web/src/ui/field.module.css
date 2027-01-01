@@ -1,22 +1,104 @@
-/* A form's fields: the label, the box typed in, and the help or the error under it. A screen sets --control-height for lower ones. */
+/*
+ * A form's fields (DESIGN Actions & inputs, Fields): the label, the box typed
+ * in, and the help or the error under it. ui/Select.tsx and ui/DatePicker.tsx
+ * draw theirs with it. A screen sets --control-height for another height.
+ */
 .fieldLabel {
   color: var(--ink-2);
-  font-size: var(--type-size-13);
-  font-weight: 650;
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
   margin: var(--spacing-2) 0 var(--space-6);
 }
 
 .fieldInput {
-  background: var(--control-surface, var(--box));
+  background: var(--box);
   border: 1px solid var(--control-border);
-  border-radius: var(--rounded-control);
+  border-radius: var(--round-control);
   box-sizing: border-box;
   color: var(--ink);
   font: inherit;
-  font-size: var(--type-ui-size);
-  min-height: var(--control-height, var(--spacing-touch-min));
+  font-size: var(--text-ui);
+  min-height: var(--control-height, 36px);
   padding: 0 var(--space-12);
   width: 100%;
+}
+
+@media (width < 600px), (pointer: coarse) {
+  .fieldInput {
+    min-height: var(--control-height, var(--spacing-touch-min));
+  }
+}
+
+.fieldInput::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+/* Typing, or its list or calendar is open. */
+.fieldInput:is(:focus, [data-state='open']) {
+  border-color: var(--accent-text);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.fieldInput[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.fieldInput:disabled {
+  border-color: var(--hairline-strong);
+  color: var(--muted);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.fieldInput[aria-busy='true'] {
+  cursor: progress;
+  opacity: 0.8;
+}
+
+/* ---------- A field that opens something: its value, and a glyph that says what ---------- */
+.fieldButton {
+  align-items: center;
+  cursor: pointer;
+  display: inline-flex;
+  gap: var(--space-9);
+  min-width: 0;
+  position: relative;
+  text-align: start;
+}
+
+/* 44px to hit, also where 36px is drawn. */
+.fieldButton::after {
+  content: '';
+  inset: calc((100% - var(--spacing-touch-min)) / 2) 0;
+  position: absolute;
+}
+
+.fieldValue {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fieldValue[data-empty] {
+  color: var(--muted);
+}
+
+.fieldGlyph {
+  color: var(--muted);
+  display: inline-flex;
+  flex: none;
+}
+
+/* The phone's own control, without the look it brings. While busy it doesn't open. */
+.fieldNative {
+  appearance: none;
+}
+
+.fieldNative[aria-busy='true'] {
+  pointer-events: none;
 }
 
 .monoField {
@@ -26,12 +108,28 @@
 
 .fieldHelp {
   color: var(--muted);
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
   margin: var(--space-6) 0 0;
 }
 
 .fieldError {
   color: var(--danger);
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
   margin: var(--space-6) 0 0;
+}
+
+/* No colour tells these apart any more. */
+@media (forced-colors: active) {
+  .fieldInput:is(:focus, [data-state='open']) {
+    border-color: Highlight;
+  }
+
+  .fieldInput[aria-invalid='true'] {
+    border-width: 2px;
+  }
+
+  .fieldInput:disabled {
+    border-color: GrayText;
+    color: GrayText;
+  }
 }

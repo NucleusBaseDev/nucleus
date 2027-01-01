@@ -13,10 +13,10 @@
 /* The cells are the document's own (schema/table.ts). */
 .tableGrid {
   border-collapse: separate;
-  border-radius: var(--rounded-menu);
+  border-radius: var(--round-card);
   border-spacing: 0;
   box-shadow: 0 0 0 1px var(--hairline);
-  font-size: var(--type-ui-size);
+  font-size: var(--text-ui);
   min-width: 100%;
 }
 
@@ -31,19 +31,17 @@
 .tableGrid th {
   background: var(--code-surface);
   border-bottom: 1px solid var(--hairline);
-  color: var(--label-ink);
-  font-size: var(--type-label-caps-size);
-  font-weight: var(--type-label-caps-weight);
-  letter-spacing: var(--type-label-caps-tracking);
-  text-transform: uppercase;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
 }
 
 .tableGrid th:first-child {
-  border-top-left-radius: var(--rounded-menu);
+  border-top-left-radius: var(--round-card);
 }
 
 .tableGrid th:last-child {
-  border-top-right-radius: var(--rounded-menu);
+  border-top-right-radius: var(--round-card);
 }
 
 .tableGrid td {
@@ -76,7 +74,7 @@
   align-items: center;
   background: var(--menu);
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--round-mark);
   box-shadow: var(--shadow-menu);
   color: var(--muted);
   cursor: pointer;

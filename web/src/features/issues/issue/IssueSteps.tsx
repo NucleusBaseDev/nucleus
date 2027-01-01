@@ -1,11 +1,11 @@
 import type { ProjectRow } from '../../../data/issues'
 import { useSingleKeysOn } from '../../../data/preferences'
+import { Button, IconButton } from '../../../ui/Button'
 import { ChevronDownIcon } from '../../../ui/icons'
 import { IssueNavigationStatus } from './IssueNavigationStatus'
 import type { useIssueSteps } from './useIssueSteps'
 import { Kbd } from '../../../ui/Kbd'
 import styles from './IssueSteps.module.css'
-import bar from '../../../ui/barButton.module.css'
 
 /** Back, the previous and next issue, and the place in the view the issue was opened from. */
 export function IssueSteps({ project, steps, flash }: {
@@ -18,28 +18,28 @@ export function IssueSteps({ project, steps, flash }: {
   const { place, status, retry, go, back } = steps
   return (
     <>
-      <button type="button" className={`${bar.barButton} ${styles.back}`} onClick={back} aria-keyshortcuts="Escape" data-testid="issue-back">
+      <Button kind="quiet" size="small" className={styles.back} onClick={back} aria-keyshortcuts="Escape" data-testid="issue-back">
         <Kbd aria-hidden="true">Esc</Kbd> Back
-      </button>
+      </Button>
       <span className={styles.arrows}>
-        <button type="button" className={`${bar.barButton} ${styles.step}`} aria-label="Previous issue" aria-keyshortcuts={singleKeys ? 'K' : undefined} data-flash={flash === -1 || undefined} aria-disabled={!place?.previous || undefined} onClick={() => go(-1)}>
+        <IconButton size="small" className={styles.step} aria-label="Previous issue" aria-keyshortcuts={singleKeys ? 'K' : undefined} data-flash={flash === -1 || undefined} unavailable={place?.previous ? undefined : place ? 'This is the first issue.' : 'The list isn’t loaded.'} onClick={() => go(-1)}>
           {singleKeys && <Kbd aria-hidden="true">K</Kbd>}
           <span className={styles.up}>
             <ChevronDownIcon size={15} />
           </span>
-        </button>
-        <button
-          type="button"
-          className={`${bar.barButton} ${styles.step}`}
+        </IconButton>
+        <IconButton
+          size="small"
+          className={styles.step}
           aria-label="Next issue"
           aria-keyshortcuts={singleKeys ? 'J' : undefined}
           data-flash={flash === 1 || undefined}
-          aria-disabled={!place?.next || undefined}
+          unavailable={place?.next ? undefined : place ? 'This is the last issue.' : 'The list isn’t loaded.'}
           onClick={() => go(1)}
         >
           {singleKeys && <Kbd aria-hidden="true">J</Kbd>}
           <ChevronDownIcon size={15} />
-        </button>
+        </IconButton>
       </span>
       {status && <IssueNavigationStatus className={styles.loading} failed={status === 'failed'} retry={retry} />}
       {place && (

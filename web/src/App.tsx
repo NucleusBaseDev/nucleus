@@ -2,6 +2,7 @@ import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { RouterProvider, type RouterHistory } from '@tanstack/react-router'
 import { MotionConfig } from 'motion/react'
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { Button } from './ui/Button'
 import { automaticUpgrade, subscribeUpgrade, upgradeState } from './data/build'
 import { canWrite } from './data/epoch'
 import { onUnauthenticated } from './data/client'
@@ -10,8 +11,8 @@ import { createQueryClient, forgetSession, useSession } from './data/queries'
 import { createAppRouter } from './router'
 import { safeDestination } from './features/auth/destination'
 import { Announcer } from './ui/Announcer'
+import { dismissMessage, viewChanged } from './ui/showMessage'
 import notice from './ui/notice.module.css'
-import button from './ui/button.module.css'
 import styles from './App.module.css'
 
 export function App({ history, queryClient }: { history?: RouterHistory; queryClient?: QueryClient }) {
@@ -21,10 +22,15 @@ export function App({ history, queryClient }: { history?: RouterHistory; queryCl
   useEffect(() => {
     onUnauthenticated(() => {
       forgetSession(qc)
+      dismissMessage()
       if (router.state.location.pathname !== '/login') void router.navigate({ to: '/login', search: { redirect: safeDestination(router.state.location.href) } })
     })
     return () => onUnauthenticated(undefined)
   }, [qc, router])
+  // A message about the last action belongs to the view it was shown in.
+  useEffect(() => router.subscribe('onBeforeNavigate', (e) => {
+    if (e.pathChanged) viewChanged()
+  }), [router])
   return (
     <QueryClientProvider client={qc}>
       <NavigationFocus />
@@ -115,7 +121,7 @@ function PendingUpgrade({ writing }: { writing: boolean }) {
           ? 'Reload paused to check for pending saves. Save your drafts, then choose Reload again.'
           : 'Nucleus has an update. Save your drafts before reloading.'}
       </span>
-      <button className={button.smallPrimary} type="button" disabled={writing || ready?.version !== version} onClick={reload}>Reload</button>
+      <Button kind="main" size="small" busy={writing} disabled={ready?.version !== version} onClick={reload}>Reload</Button>
     </div>
   )
 }

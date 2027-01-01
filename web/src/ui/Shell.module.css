@@ -10,7 +10,7 @@
 /* One floating content box (components.content-box, box elevation). */
 .shellBox {
   background: var(--box);
-  border-radius: var(--rounded-box);
+  border-radius: var(--round-panel);
   box-shadow: var(--shadow-box);
   box-sizing: border-box;
   display: flex;
@@ -34,33 +34,29 @@
   margin: 0;
 }
 
-/* Brand line, set like the login eyebrow (label-caps, accent-ink). */
+/* Brand line, in the words and color of the login eyebrow. */
 .brandLine {
   color: var(--accent-ink);
   font-family: var(--font-ui);
-  font-size: var(--type-label-caps-size);
-  font-weight: var(--type-label-caps-weight);
-  letter-spacing: var(--type-label-caps-tracking);
-  line-height: var(--type-label-caps-line);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-meta);
   margin: 0;
-  text-transform: uppercase;
 }
 
 .serverLine {
   color: var(--muted);
-  font-size: var(--type-small-size);
-  font-weight: var(--type-small-weight);
-  line-height: var(--type-small-line);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-ui);
+  line-height: var(--line-meta);
   margin: 0;
 }
 
 .serverStatus {
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
-  font-weight: var(--type-meta-mono-weight);
-  letter-spacing: var(--type-meta-mono-tracking);
-  line-height: var(--type-meta-mono-line);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-ui);
+  line-height: var(--line-meta);
 }
 
 .serverStatus[data-state='ok'] {
@@ -81,14 +77,12 @@
 
 .accountName {
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
-  letter-spacing: var(--type-meta-mono-tracking);
+  font-size: var(--text-meta);
 }
 
 .signOutError {
   color: var(--danger);
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
 }
 
 .boxRule {
@@ -99,8 +93,8 @@
 
 .boxContent {
   color: var(--ink-2);
-  font-size: var(--type-prose-size);
-  line-height: var(--type-prose-line);
+  font-size: var(--text-prose);
+  line-height: var(--line-prose);
   max-width: var(--spacing-readable-width);
 }
 

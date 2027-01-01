@@ -3,16 +3,14 @@
   align-items: center;
   color: var(--muted);
   display: inline-flex;
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
+  font-size: var(--text-meta);
   gap: var(--space-8);
-  letter-spacing: var(--type-meta-mono-tracking);
   margin: 0;
 }
 
 .saveStatus i {
   background: var(--accent);
-  border-radius: 50%;
+  border-radius: var(--round-full);
   box-shadow: 0 0 0 3px var(--accent-soft);
   height: 6px;
   width: 6px;
@@ -85,7 +83,7 @@
   /* News, such as a saved version: a note under the bar for as long as it lasts. */
   .saveStatus[data-note] .words {
     background: var(--menu);
-    border-radius: var(--rounded-control);
+    border-radius: var(--round-control);
     box-shadow: var(--shadow-menu);
     color: var(--ink-2);
     padding: var(--space-6) var(--space-10);

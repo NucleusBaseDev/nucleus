@@ -18,7 +18,7 @@
 
 [data-tree-row][data-kind='folder'] .treeName {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .treeName {
@@ -36,7 +36,7 @@
 }
 
 [data-tree-row][data-active] .treeName {
-  font-weight: 650;
+  font-weight: var(--weight-strong);
 }
 
 /* The folder holding the open page: its folder glyph in accent, nothing else. */
@@ -56,7 +56,5 @@
 .templateBadge {
   color: var(--faint);
   flex: none;
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
-  letter-spacing: var(--type-meta-mono-tracking);
+  font-size: var(--text-meta);
 }

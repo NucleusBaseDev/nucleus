@@ -1,5 +1,5 @@
 import { DropdownMenu } from 'radix-ui'
-import { useState, type KeyboardEvent } from 'react'
+import { useState } from 'react'
 import { ApiError, type VersionItemKind, type VersionJSON, type VersionPreviewJSON } from '../../data/client'
 import { relativeTime, versionKindLabel } from '../../data/history'
 import { useVersion, useVersions } from '../../data/historyHooks'
@@ -7,17 +7,17 @@ import { NucleusEditor } from '../../editor/Editor'
 import type { EditorFiles } from '../../editor/files'
 import type { Doc } from '../../editor/schema/model'
 import type { EditorLinks } from '../../editor/links'
+import { Button } from '../../ui/Button'
 import { keepMovedFocus } from '../../ui/focus'
 import { CheckIcon, ChevronDownIcon } from '../../ui/icons'
 import { useEditorFilesFor } from '../files'
 import { useEditorLinksFor } from '../links'
 import { EXPIRED_COPY, type Versioning } from './useVersioning'
 import { PageDiff, type DiffNames, type DiffSide } from './PageDiff'
+import { Segmented } from '../../ui/Segmented'
 import section from '../../ui/itemSection.module.css'
 import menu from '../../ui/menu.module.css'
 import notice from '../../ui/notice.module.css'
-import viewSwitch from '../../ui/viewSwitch.module.css'
-import button from '../../ui/button.module.css'
 import styles from './VersionPreview.module.css'
 import version from './versionText.module.css'
 
@@ -51,13 +51,13 @@ export function VersionPreview(props: Props) {
         </span>
         <span className={notice.noticeActions}>
           {data && !v.readOnly && (
-            <button type="button" className={button.smallPrimary} disabled={v.restoring} onClick={() => void v.restore(data.id, data.number)} data-testid="preview-restore">
-              {v.restoring ? 'Restoring…' : 'Restore'}
-            </button>
+            <Button kind="main" size="small" busy={v.restoring} busyLabel="Restoring…" onClick={() => void v.restore(data.id, data.number)} data-testid="preview-restore">
+              Restore
+            </Button>
           )}
-          <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => v.preview(null)} data-testid="preview-back">
+          <Button size="small" onClick={() => v.preview(null)} data-testid="preview-back">
             Back to current
-          </button>
+          </Button>
         </span>
       </div>
       {q.isError &&
@@ -68,9 +68,9 @@ export function VersionPreview(props: Props) {
         ) : (
           <p className={section.sectionNote}>
             Couldn’t load this version.{' '}
-            <button type="button" className={button.quietButton} onClick={() => void q.refetch()}>
+            <Button kind="quiet" size="small" onClick={() => void q.refetch()}>
               Retry
-            </button>
+            </Button>
           </p>
         ))}
       {/* Keyed: each selected version opens on its diff with the current item. */}
@@ -92,7 +92,7 @@ function VersionBody({ orgId, kind, itemId, current, names, data }: Props & { da
   return (
     <>
       <div className={styles.versionTools}>
-        <ViewSwitch view={view} onChange={setView} />
+        <Segmented label="Show version as" value={view} segments={VIEWS} onChange={setView} />
         {view === 'diff' && (
           <CompareMenu
             versions={others}
@@ -164,26 +164,6 @@ const VIEWS = [
 ] as const
 type View = (typeof VIEWS)[number]['value']
 
-/** The Diff / Preview segmented control: a radio group with one tab stop; arrows move the choice. */
-function ViewSwitch({ view, onChange }: { view: View; onChange: (v: View) => void }) {
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) return
-    e.preventDefault()
-    const next = view === 'diff' ? 'preview' : 'diff'
-    onChange(next)
-    e.currentTarget.querySelector<HTMLButtonElement>(`[data-value="${next}"]`)?.focus()
-  }
-  return (
-    <div className={viewSwitch.viewSwitch} role="radiogroup" aria-label="Show version as" onKeyDown={onKey}>
-      {VIEWS.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={view === o.value} tabIndex={view === o.value ? 0 : -1} data-value={o.value} onClick={() => onChange(o.value)}>
-          {o.label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 /** "Compare with": Current or another version; older ones load on request, the menu staying open. */
 function CompareMenu({
   versions,
@@ -208,9 +188,11 @@ function CompareMenu({
   )
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger className={`${button.ghostButton} ${button.smallButton} ${styles.compareButton}`} aria-label={`Compare with: ${label}`}>
-        Compare with <b>{label}</b>
-        <ChevronDownIcon size={12} />
+      <DropdownMenu.Trigger asChild>
+        <Button size="small" className={styles.compareButton} aria-label={`Compare with: ${label}`}>
+          Compare with <b>{label}</b>
+          <ChevronDownIcon size={12} />
+        </Button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className={menu.popup} onCloseAutoFocus={keepMovedFocus} align="start" sideOffset={4} collisionPadding={8}>

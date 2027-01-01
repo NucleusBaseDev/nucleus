@@ -1,10 +1,9 @@
 import { Dialog } from 'radix-ui'
 import { useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react'
-import { classes } from './classes'
+import { Button, IconButton } from './Button'
 import { CloseIcon } from './icons'
 import type { Size, View } from './imageZoom'
 import { useImageZoom } from './useImageZoom'
-import button from './button.module.css'
 import dialog from './dialog.module.css'
 import srOnly from './srOnly.module.css'
 import styles from './ImageViewer.module.css'
@@ -60,12 +59,14 @@ export function ImageViewer({ url, description, caption, scalable = false, opene
         >
           <div className={styles.bar} onClick={beside}>
             {zoom.larger && (
-              <button type="button" className={button.ghostButton} onClick={zoom.toggle}>
+              <Button onClick={zoom.toggle}>
                 {zoom.zoomed ? 'Fit to window' : 'Show real size'}
-              </button>
+              </Button>
             )}
-            <Dialog.Close ref={close} className={classes(button.iconButton, styles.close)} aria-label="Close">
-              <CloseIcon size={16} />
+            <Dialog.Close asChild>
+              <IconButton ref={close} aria-label="Close">
+                <CloseIcon size={16} />
+              </IconButton>
             </Dialog.Close>
           </div>
           <div className={styles.stage} data-click={zoom.zoomed ? 'move' : zoom.larger ? 'zoom' : undefined} data-testid="image-stage" {...zoom.stage}>

@@ -2,8 +2,8 @@
 .title {
   color: var(--ink);
   flex: 1;
-  font-size: var(--type-row-title-size);
-  font-weight: var(--type-row-title-weight);
+  font-size: var(--text-row);
+  font-weight: var(--weight-strong);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -23,15 +23,14 @@
   color: var(--faint);
   display: inline-flex;
   flex: none;
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
+  font-size: var(--text-meta);
   gap: var(--space-6);
 }
 
 .saving i {
   background: linear-gradient(90deg, transparent, var(--accent), transparent);
   background-size: 200% 100%;
-  border-radius: var(--rounded-full);
+  border-radius: var(--round-full);
   height: 2px;
   opacity: 0.55;
   width: 28px;
@@ -62,13 +61,13 @@
 .issueType {
   color: var(--muted);
   flex: none;
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
 }
 
 .due {
   color: var(--muted);
   flex: none;
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
 }
 
 .priority {

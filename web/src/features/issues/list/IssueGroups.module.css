@@ -7,17 +7,17 @@
 .groupHead {
   align-items: center;
   background: var(--group-header-start, var(--group-header));
-  border-radius: var(--rounded-control);
+  border-radius: var(--round-control);
   color: var(--ink);
   display: flex;
-  font-size: var(--type-size-13-5);
-  font-weight: 700;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-strong);
   gap: var(--space-10);
   margin: 0;
   min-height: 34px;
 }
 
-.groupHead button {
+.groupToggle {
   align-items: center;
   background: none;
   border: 0;
@@ -32,27 +32,26 @@
   width: 100%;
 }
 
-.groupHead button > svg:first-child {
+.groupToggle > svg:first-child {
   color: var(--state-mark);
   flex: none;
 }
 
-.groupHead button[aria-expanded='true'] > svg:first-child {
+.groupToggle[aria-expanded='true'] > svg:first-child {
   transform: rotate(90deg);
 }
 
 .count {
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
-  font-weight: 400;
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-text);
 }
 
 /* An empty group collapses to its one-line header. */
 .group[data-empty] .groupHead {
   background: none;
   color: var(--muted);
-  font-weight: 600;
   min-height: 30px;
 }
 

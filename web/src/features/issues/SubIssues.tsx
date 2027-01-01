@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { titleProblem, type IssueRow, type ProjectRow } from '../../data/issues'
 import { useIssues } from '../../data/issuesHooks'
+import { Button } from '../../ui/Button'
 import { announce } from '../../ui/announce'
 import { PlusIcon } from '../../ui/icons'
 import { StatusIcon } from '../../ui/StatusIcon'
@@ -10,7 +11,6 @@ import addField from '../../ui/addField.module.css'
 import section from '../../ui/itemSection.module.css'
 import rowNote from '../../ui/rowNote.module.css'
 import related from './relatedIssues.module.css'
-import button from '../../ui/button.module.css'
 import styles from './SubIssues.module.css'
 
 /**
@@ -37,7 +37,7 @@ export function SubIssues({ orgId, issue, project, subs, trail, canEdit }: {
     <section className={styles.section} aria-labelledby="sub-issues-label" data-testid="sub-issues">
       <div className={section.sectionHead}>
         <h2 className={section.sectionLabel} id="sub-issues-label">
-          Sub-issues <code>{subs.length}</code>
+          Sub-issues <span className={section.sectionCount}>{subs.length}</span>
         </h2>
         {subs.length > 0 && (
           <span className={styles.progress} role="img" aria-label={`${done} of ${subs.length} done`} data-testid="sub-issues-progress">
@@ -45,16 +45,17 @@ export function SubIssues({ orgId, issue, project, subs, trail, canEdit }: {
           </span>
         )}
         {canEdit && (
-          <button
+          <Button
             ref={opener}
-            type="button"
-            className={`${button.linkButton} ${section.sectionAdd}`}
+            kind="quiet"
+            size="small"
+            className={section.sectionAdd}
             aria-expanded={adding}
             onClick={open}
             data-testid="add-sub-issue"
           >
             <PlusIcon size={13} /> Add sub-issue
-          </button>
+          </Button>
         )}
       </div>
       {subs.length > 0 && (

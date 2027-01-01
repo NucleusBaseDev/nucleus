@@ -7,11 +7,6 @@
   justify-content: space-between;
 }
 
-/* Two classes, to win over .primaryButton. */
-.usersHead .addUser {
-  gap: var(--space-6);
-}
-
 .accountForm {
   display: flex;
   flex-direction: column;
@@ -30,7 +25,7 @@
   color: var(--muted);
   cursor: pointer;
   display: inline-flex;
-  font-size: var(--type-size-13);
+  font-size: var(--text-meta);
   gap: var(--spacing-2);
 }
 

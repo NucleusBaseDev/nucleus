@@ -8,6 +8,7 @@ import { formatDate } from '../../ui/dates'
 import { classes } from '../../ui/classes'
 import rowNote from '../../ui/rowNote.module.css'
 import attrs from './issue/Attributes.module.css'
+import field from '../../ui/field.module.css'
 import styles from './CustomAttributes.module.css'
 
 /**
@@ -67,7 +68,7 @@ function CustomField({ def, value, project, canEdit, onSet, error }: {
     // A user who left the project still shows until changed.
     if (text && !options.some((o) => o.value === text)) options.unshift({ value: text, name: words })
     control = (
-      <select id={id} className={styles.input} value={text} onChange={(e) => onSet(e.target.value || null)} data-testid={`custom-${def.name}`} {...described}>
+      <select id={id} className={field.fieldInput} value={text} onChange={(e) => onSet(e.target.value || null)} data-testid={`custom-${def.name}`} {...described}>
         <option value="">None</option>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -77,7 +78,7 @@ function CustomField({ def, value, project, canEdit, onSet, error }: {
       </select>
     )
   } else if (def.type === 'date') {
-    control = <input id={id} type="date" className={styles.input} value={text} onChange={(e) => onSet(e.target.value || null)} data-testid={`custom-${def.name}`} {...described} />
+    control = <input id={id} type="date" className={field.fieldInput} value={text} onChange={(e) => onSet(e.target.value || null)} data-testid={`custom-${def.name}`} {...described} />
   } else {
     // Text and number save on leaving the field (Enter leaves it); a number
     // is checked by the server, which explains a refusal in place.
@@ -99,7 +100,7 @@ function CustomField({ def, value, project, canEdit, onSet, error }: {
         type="text"
         inputMode={def.type === 'number' ? 'decimal' : undefined}
         maxLength={def.type === 'text' ? MAX_TEXT_VALUE : undefined}
-        className={styles.input}
+        className={field.fieldInput}
         defaultValue={text}
         placeholder="None"
         onBlur={(e) => commit(e.target.value)}

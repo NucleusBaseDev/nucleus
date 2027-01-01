@@ -2,13 +2,13 @@ import { Dialog, Popover } from 'radix-ui'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import type { Workspace } from '../../data/client'
 import type { ProjectRow } from '../../data/issues'
+import { Button, IconButton } from '../../ui/Button'
 import { focusMovedOn } from '../../ui/focus'
 import { CheckIcon, ChevronDownIcon, CloseIcon } from '../../ui/icons'
 import { useIsPhone } from '../../ui/useIsPhone'
 import { ProjectTile } from '../../ui/ProjectTile'
 import { lastProject } from '../issues'
 import picker from '../../ui/FilterPicker.module.css'
-import button from '../../ui/button.module.css'
 import dialog from '../../ui/dialog.module.css'
 import styles from './ProjectPicker.module.css'
 import menu from '../../ui/menu.module.css'
@@ -29,11 +29,11 @@ export function ProjectPicker({ orgId, projects, workspaces, selected, open, onO
   const chip = useRef<HTMLButtonElement>(null)
   const picked = useRef(false)
   const outside = useRef(false)
-  const trigger = <button ref={chip} type="button" className={styles.chip} aria-haspopup="listbox" aria-expanded={open}
+  const trigger = <Button ref={chip} size="small" className={styles.chip} aria-haspopup="listbox" aria-expanded={open}
     aria-label={`Project: ${selected.name} (${selected.keyPrefix}), change project`}
     onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); onOpenChange(true) } }}>
     <ProjectTile projectId={selected.id} size={14} /><span className={styles.chipName}>{selected.name}</span><code>{selected.keyPrefix}</code><ChevronDownIcon size={12} />
-  </button>
+  </Button>
   const choose = (id: string) => { picked.current = true; onChoose(id); onOpenChange(false) }
   const closeFocus = (e: Event) => {
     if (outside.current) { outside.current = false; picked.current = false; return }
@@ -47,7 +47,7 @@ export function ProjectPicker({ orgId, projects, workspaces, selected, open, onO
   if (phone) return <Dialog.Root open={open} onOpenChange={onOpenChange}>
     <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
     <Dialog.Portal><Dialog.Overlay className={dialog.scrim} /><Dialog.Content className={styles.bottomSheet} aria-describedby={undefined} onCloseAutoFocus={closeFocus} onOpenAutoFocus={(e) => e.preventDefault()}>
-      <div className={`${dialog.sheetHead} ${styles.sheetHead}`}><Dialog.Title>Choose project</Dialog.Title><Dialog.Close className={button.iconButton} aria-label="Close"><CloseIcon size={16} /></Dialog.Close></div>
+      <div className={`${dialog.sheetHead} ${styles.sheetHead}`}><Dialog.Title>Choose project</Dialog.Title><Dialog.Close asChild><IconButton aria-label="Close"><CloseIcon size={16} /></IconButton></Dialog.Close></div>
       {list}
     </Dialog.Content></Dialog.Portal>
   </Dialog.Root>

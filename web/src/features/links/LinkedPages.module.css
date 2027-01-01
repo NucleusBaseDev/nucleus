@@ -9,20 +9,23 @@
 }
 
 .pageChip {
+  /* Its remove button ends where the link begins. */
+  --hit-x: 0px;
+
   align-items: center;
   background: var(--chip);
-  border-radius: var(--rounded-full);
+  border-radius: var(--round-full);
   box-shadow: var(--shadow-subtle-chip);
   color: var(--chip-ink);
   display: inline-flex;
-  font-size: var(--type-size-13);
-  font-weight: 550;
+  font-size: var(--text-meta);
+  font-weight: var(--weight-ui);
   min-height: 32px;
 }
 
 .chipLink {
   align-items: center;
-  border-radius: var(--rounded-full);
+  border-radius: var(--round-full);
   color: inherit;
   display: inline-flex;
   gap: var(--space-6);
@@ -41,15 +44,13 @@
 
 .chipLink small {
   color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--type-size-11);
-  font-weight: 500;
+  font-size: var(--text-meta);
+  font-weight: var(--weight-ui);
 }
 
 .direction {
   color: var(--accent-ink);
-  font-family: var(--font-mono);
-  font-size: var(--type-size-12);
+  font-size: var(--text-meta);
 }
 
 .pageChip[data-dir='in'] {

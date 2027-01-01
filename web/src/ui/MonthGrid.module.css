@@ -1,0 +1,101 @@
+.month {
+  --day: 36px;
+
+  width: max-content;
+}
+
+.monthHead {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-2) var(--spacing-1) var(--space-6);
+}
+
+.title {
+  color: var(--ink);
+  font-size: var(--text-ui);
+  font-weight: var(--weight-strong);
+}
+
+.grid {
+  border-collapse: collapse;
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.grid :is(th, td) {
+  box-sizing: border-box;
+  height: var(--day);
+  padding: 0;
+  text-align: center;
+  width: var(--day);
+}
+
+.grid th {
+  color: var(--muted);
+  font-weight: var(--weight-ui);
+  height: 28px;
+}
+
+.grid .day {
+  border-radius: var(--round-control);
+  color: var(--ink);
+  cursor: pointer;
+  position: relative;
+}
+
+.grid .day[aria-current='date'] {
+  color: var(--accent-text);
+  font-weight: var(--weight-strong);
+}
+
+/* Today has a dot under its number. */
+.grid .day[aria-current='date']::after {
+  background: currentColor;
+  border-radius: var(--round-full);
+  bottom: 4px;
+  content: '';
+  height: 4px;
+  left: calc(50% - 2px);
+  position: absolute;
+  width: 4px;
+}
+
+@media (hover: hover) {
+  .grid .day:hover {
+    background: var(--button-fill);
+    color: var(--ink);
+  }
+}
+
+.grid .day[aria-selected='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: var(--weight-strong);
+}
+
+.grid .day[aria-disabled='true'] {
+  background: none;
+  color: var(--faint-mark);
+  cursor: not-allowed;
+}
+
+@media (pointer: coarse) {
+  .month {
+    --day: var(--spacing-touch-min);
+  }
+}
+
+@media (forced-colors: active) {
+  .grid .day[aria-selected='true'] {
+    border: 2px solid Highlight;
+  }
+
+  .grid .day[aria-disabled='true'] {
+    color: GrayText;
+  }
+
+  .grid .day[aria-current='date']::after {
+    background: CanvasText;
+  }
+}

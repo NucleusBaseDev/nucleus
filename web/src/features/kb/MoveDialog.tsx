@@ -1,10 +1,10 @@
 import { Dialog } from 'radix-ui'
 import { useMemo, type KeyboardEvent } from 'react'
 import type { TreeModel, TreeNode } from '../../data/kbHooks'
+import { IconButton } from '../../ui/Button'
 import { CloseIcon, FolderIcon } from '../../ui/icons'
 import section from '../../ui/railSection.module.css'
 import choice from './choiceList.module.css'
-import button from '../../ui/button.module.css'
 import dialog from '../../ui/dialog.module.css'
 import styles from './MoveDialog.module.css'
 
@@ -44,8 +44,10 @@ export function MoveDialog({ model, node, onMove, onClose }: { model: TreeModel;
         <Dialog.Content className={dialog.dialogBox} aria-describedby={undefined}>
           <div className={dialog.dialogHead}>
             <Dialog.Title className={dialog.dialogTitle}>Move “{node.name}” to…</Dialog.Title>
-            <Dialog.Close className={button.iconButton} aria-label="Close" autoFocus={!choices.some((c) => !c.current)}>
-              <CloseIcon size={16} />
+            <Dialog.Close asChild>
+              <IconButton aria-label="Close" autoFocus={!choices.some((c) => !c.current)}>
+                <CloseIcon size={16} />
+              </IconButton>
             </Dialog.Close>
           </div>
           {!choices.some((c) => !c.current) && <p className={section.emptyNote}>No other folders</p>}

@@ -3,7 +3,7 @@ import { fn } from 'storybook/test'
 import { framedInDocs } from '../../.storybook/decorators'
 import { PickerMenu } from './PickerMenu'
 import { PriorityIcon } from './PriorityIcon'
-import button from './button.module.css'
+import { buttonLook } from './buttonLook'
 
 const meta = {
   component: PickerMenu,
@@ -18,7 +18,7 @@ const meta = {
       { value: 'low', name: 'Low', icon: <PriorityIcon priority="low" label={null} /> },
     ],
     onChoose: fn(),
-    triggerProps: { className: button.ghostButton },
+    triggerProps: { className: buttonLook() },
     children: 'Priority: Medium',
   },
 } satisfies Meta<typeof PickerMenu>

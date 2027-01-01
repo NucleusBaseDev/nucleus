@@ -7,10 +7,10 @@
 /* components.page-title: the display face with the title gradient. */
 .pageHeading {
   font-family: var(--font-title);
-  font-size: var(--type-display-page-size);
-  font-weight: var(--type-display-page-weight);
-  letter-spacing: var(--type-display-page-tracking);
-  line-height: var(--type-display-page-line);
+  font-size: var(--text-title);
+  font-weight: var(--weight-title);
+  letter-spacing: var(--tracking-title);
+  line-height: var(--line-title);
 }
 
 /* Read mode shows the text; edit mode a textarea over a sizer that grows with it. */
@@ -31,7 +31,7 @@
   background: inherit;
   background-clip: text;
   border: 0;
-  border-radius: var(--rounded-control);
+  border-radius: var(--round-control);
   caret-color: var(--accent);
   color: transparent;
   overflow: hidden;
@@ -57,10 +57,10 @@
 
 @media (width < 600px) {
   .pageHeading {
-    font-size: var(--type-display-phone-size);
-    font-weight: var(--type-display-phone-weight);
-    letter-spacing: var(--type-display-phone-tracking);
-    line-height: var(--type-display-phone-line);
+    font-size: var(--text-title-small);
+    font-weight: var(--weight-title);
+    letter-spacing: var(--tracking-title);
+    line-height: var(--line-title-small);
   }
 }
 
@@ -85,6 +85,6 @@
 
 .titleProblem {
   color: var(--danger);
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
   margin: var(--spacing-1) 0 0;
 }

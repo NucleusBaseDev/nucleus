@@ -1,5 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { Dialog } from 'radix-ui'
+import { IconButton } from '../../ui/Button'
+import { buttonLook } from '../../ui/buttonLook'
 import { classes } from '../../ui/classes'
 import { CloseIcon } from '../../ui/icons'
 import { useIsPhone } from '../../ui/useIsPhone'
@@ -7,7 +9,6 @@ import { useKbContext } from '../../data/kbContext'
 import { ActivityFeed } from './ActivityFeed'
 import { useActivityPanel } from './panelState'
 import sheetTitle from './sheetTitle.module.css'
-import button from '../../ui/button.module.css'
 import dialog from '../../ui/dialog.module.css'
 import styles from './ActivityPanel.module.css'
 
@@ -36,11 +37,13 @@ export function ActivityPanel() {
         >
           <div className={styles.panelHead}>
             <Dialog.Title className={`${sheetTitle.sheetTitle} ${styles.panelTitle}`}>Activity</Dialog.Title>
-            <Link className={button.quietButton} to="/o/$orgId/w/$wsId/activity" params={{ orgId, wsId: ws.id }} onClick={() => setOpen(false)}>
+            <Link className={buttonLook('quiet', 'small')} to="/o/$orgId/w/$wsId/activity" params={{ orgId, wsId: ws.id }} onClick={() => setOpen(false)}>
               Open full page
             </Link>
-            <Dialog.Close className={button.iconButton} aria-label="Close activity" data-testid="activity-panel-close">
-              <CloseIcon size={16} />
+            <Dialog.Close asChild>
+              <IconButton aria-label="Close activity" data-testid="activity-panel-close">
+                <CloseIcon size={16} />
+              </IconButton>
             </Dialog.Close>
           </div>
           <ActivityFeed compact onNavigate={phone ? () => setOpen(false) : undefined} />

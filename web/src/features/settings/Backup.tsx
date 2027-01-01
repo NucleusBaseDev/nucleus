@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Button } from '../../ui/Button'
 import { getBackup, saveBackupS3, startBackup, type BackupDestination, type BackupState } from '../../data/client'
 import settingsScreen from './settingsScreen.module.css'
 import settingRow from './settingRow.module.css'
 import nativeSelect from './nativeSelect.module.css'
-import button from '../../ui/button.module.css'
 import field from '../../ui/field.module.css'
 import hint from '../../ui/hint.module.css'
 import styles from './Backup.module.css'
@@ -91,7 +91,7 @@ export function Backup() {
       {loadFailed && (
         <div role="alert">
           <p className={field.fieldError}>Couldn’t check backup status.</p>
-          <button type="button" className={button.ghostButton} onClick={() => setLoadFailed(false)}>Retry</button>
+          <Button onClick={() => setLoadFailed(false)}>Retry</Button>
         </div>
       )}
       {!state && !loadFailed && <p role="status" className={hint.quietNote}>Loading backup settings…</p>}
@@ -108,7 +108,7 @@ export function Backup() {
               </select>
             </label>
             <div className={settingRow.settingActions}>
-              <button type="button" className={button.primaryButton} disabled={busy} onClick={() => void start()}>Start backup</button>
+              <Button kind="main" busy={pending === 'start' || running} unavailable={pending === 'save' ? 'The S3 destination is being saved.' : undefined} busyLabel={pending === 'start' ? 'Starting…' : undefined} onClick={() => void start()}>Start backup</Button>
             </div>
             {startFailed ? (
               <p role="alert" className={field.fieldError}>Couldn’t start the backup. Try again.</p>
@@ -148,7 +148,7 @@ export function Backup() {
                 <input className={field.fieldInput} name="secretKey" type="password" autoComplete="new-password" />
               </label>
             </fieldset>
-            <button className={button.ghostButton} type="submit" disabled={busy}>{pending === 'save' ? 'Saving…' : 'Save S3 destination'}</button>
+            <Button type="submit" busy={pending === 'save'} busyLabel="Saving…" unavailable={busy ? 'A backup is running.' : undefined}>Save S3 destination</Button>
             {saved && <p className={hint.quietNote} role="status">S3 destination saved.</p>}
             {saveError && <p className={field.fieldError} role="alert">{saveError}</p>}
           </form>

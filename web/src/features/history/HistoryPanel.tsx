@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react'
 import type { VersionItemKind } from '../../data/client'
 import { relativeTime, versionKindLabel } from '../../data/history'
 import { useVersions } from '../../data/historyHooks'
+import { Button } from '../../ui/Button'
 import type { Versioning } from './useVersioning'
 import { Kbd } from '../../ui/Kbd'
 import section from '../../ui/itemSection.module.css'
-import button from '../../ui/button.module.css'
 import styles from './HistoryPanel.module.css'
 import version from './versionText.module.css'
 
@@ -32,9 +32,9 @@ export function HistoryPanel({ orgId, kind, itemId, v }: { orgId: string; kind: 
         <h2 className={styles.historyLabel} id="history-label">
           History
         </h2>
-        <button type="button" className={button.quietButton} onClick={v.toggle} data-testid="history-close">
+        <Button kind="quiet" size="small" onClick={v.toggle} data-testid="history-close">
           Close
-        </button>
+        </Button>
       </div>
       {q.isPending && <p className={section.sectionNote}>Loading…</p>}
       {q.isError && <p className={section.sectionNote}>History could not be loaded.</p>}
@@ -68,21 +68,20 @@ export function HistoryPanel({ orgId, kind, itemId, v }: { orgId: string; kind: 
         </ul>
       )}
       {q.hasNextPage && (
-        <button type="button" className={`${button.quietButton} ${styles.showOlder}`} disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+        <Button kind="quiet" size="small" className={styles.showOlder} busy={q.isFetchingNextPage} busyLabel="Loading…" onClick={() => void q.fetchNextPage()}>
           Show older
-        </button>
+        </Button>
       )}
       {selected && !v.readOnly && (
         <div className={styles.panelActions}>
-          <button
-            type="button"
-            className={button.smallPrimary}
-            disabled={v.restoring}
+          <Button
+            kind="main" size="small"
+            busy={v.restoring} busyLabel="Restoring…"
             onClick={() => void v.restore(selected.id, selected.number)}
             data-testid="history-restore"
           >
-            {v.restoring ? 'Restoring…' : `Restore version ${selected.number}`}
-          </button>
+            {`Restore version ${selected.number}`}
+          </Button>
         </div>
       )}
     </aside>

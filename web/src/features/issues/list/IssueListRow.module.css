@@ -8,7 +8,7 @@
 
 .line {
   align-items: center;
-  border-radius: var(--rounded-row);
+  border-radius: var(--round-control);
   display: flex;
   gap: var(--space-8);
   min-height: var(--spacing-touch-min);
@@ -26,7 +26,7 @@
 
 .main {
   align-items: center;
-  border-radius: 9px;
+  border-radius: var(--round-control);
   color: inherit;
   display: flex;
   flex: 1;
@@ -58,7 +58,13 @@ a.main[data-held] {
 /* Its place in a row without one, as wide as the button. */
 .noMenu {
   flex: none;
-  width: 26px;
+  width: 28px;
+}
+
+@media (width < 600px), (pointer: coarse) {
+  .noMenu {
+    width: var(--spacing-touch-min);
+  }
 }
 
 /* In a list with sub-issues the title takes a line of its own, above the key

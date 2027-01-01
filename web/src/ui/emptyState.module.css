@@ -11,7 +11,7 @@
 .emptyTile {
   align-items: center;
   background: var(--accent-soft);
-  border-radius: 11px;
+  border-radius: var(--round-control);
   color: var(--accent-ink);
   display: grid;
   height: 36px;
@@ -22,14 +22,14 @@
 
 .emptyTitle {
   color: var(--ink);
-  font-size: var(--type-ui-strong-size);
-  font-weight: 700;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-strong);
   margin: 0;
 }
 
 .emptyText {
   color: var(--muted);
-  font-size: var(--type-size-13-5);
+  font-size: var(--text-ui);
   line-height: 1.55;
   margin: var(--space-6) 0 var(--space-20) !important;
 }

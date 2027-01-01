@@ -80,7 +80,7 @@ export function IssueGroups({ project, groups, field, manual, canEdit, countOf, 
           return (
             <section key={id} className={styles.group} data-issue-group="" data-empty={g.issues.length ? undefined : ''} aria-labelledby={id}>
               <h2 className={styles.groupHead} data-testid="group-head" id={id}>
-                <button type="button" aria-expanded={!folded(g)} onClick={() => setFolded([g], !folded(g))}>
+                <button type="button" className={styles.groupToggle} aria-expanded={!folded(g)} onClick={() => setFolded([g], !folded(g))}>
                   <ChevronRightIcon size={14} />
                   <GroupMark group={g} field={field} />
                   <span data-testid="group-name">{g.name}</span>

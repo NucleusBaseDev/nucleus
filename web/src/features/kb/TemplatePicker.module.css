@@ -10,7 +10,7 @@
 .templatePath {
   color: var(--muted);
   flex: none;
-  font-size: var(--type-small-size);
+  font-size: var(--text-meta);
   margin-left: auto;
   max-width: 45%;
   overflow: hidden;

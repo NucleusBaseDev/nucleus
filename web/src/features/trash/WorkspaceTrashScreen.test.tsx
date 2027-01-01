@@ -45,6 +45,6 @@ it('reports refused writes and blocked restores without removing the item', asyn
     : Response.json({ items: [item, { ...item, trashUnitId: 'other', name: 'Nested', parentTrashed: true }] }))
   fireEvent.click(await screen.findByRole('button', { name: 'Restore Brief' }))
   expect((await screen.findByRole('alert')).textContent).toContain('permission')
-  expect(screen.getByRole('button', { name: 'Restore Nested' }).hasAttribute('disabled')).toBe(true)
+  expect(screen.getByRole('button', { name: 'Restore Nested' }).getAttribute('aria-disabled')).toBe('true')
   expect(screen.getByText('Restore the parent first.')).toBeTruthy()
 })

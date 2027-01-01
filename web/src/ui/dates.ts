@@ -68,3 +68,32 @@ export function formatDue(date: string, now: Date = new Date(), locale?: string)
   if (d < 0) return `${-d} days ago`
   return formatDate(date, now, locale)
 }
+
+/** A UTC midnight as the date it names; `otherwise` outside the years 0100 to 9999. */
+function dateOf(time: number, otherwise: string): string {
+  const date = new Date(time).toISOString().slice(0, 10)
+  return isDate(date) ? date : otherwise
+}
+
+/** The date `days` later, or earlier when negative. */
+export const addDays = (date: string, days: number) => dateOf(utcDay(date) + days * DAY_MS, date)
+
+/** The same day `months` later or earlier, or the last of a month that has no such day: 31 Jan, then 28 Feb. */
+export function addMonths(date: string, months: number): string {
+  const [year, month, day] = date.split('-').map(Number)
+  const last = new Date(Date.UTC(year, month + months, 0)).getUTCDate()
+  return dateOf(Date.UTC(year, month - 1 + months, Math.min(day, last)), date)
+}
+
+/** The day of the week, 0 for Monday. */
+export const mondayBased = (date: string) => (new Date(utcDay(date)).getUTCDay() + 6) % 7
+
+const utcFormat = (options: Intl.DateTimeFormatOptions) => (date: string, locale?: string) =>
+  new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(utcDay(date))
+
+/** The date with its year, as a field shows it: "31 Dec 2026". */
+export const formatFullDate = utcFormat({ day: 'numeric', month: 'short', year: 'numeric' })
+/** "Thursday 31 December 2026", to be read out. */
+export const formatLongDate = utcFormat({ dateStyle: 'full' })
+/** "December 2026" */
+export const formatMonth = utcFormat({ month: 'long', year: 'numeric' })

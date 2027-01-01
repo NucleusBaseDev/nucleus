@@ -8,10 +8,10 @@
 .input {
   background: var(--control-surface, var(--box));
   border: 1px solid var(--control-border);
-  border-radius: var(--rounded-control);
+  border-radius: var(--round-control);
   color: var(--ink);
   font: inherit;
-  font-size: var(--type-size-13-5);
+  font-size: var(--text-ui);
   margin: 0 var(--space-2) var(--spacing-1);
   min-height: 34px;
   padding: 0 var(--space-10);
@@ -30,7 +30,7 @@
 
 .empty {
   color: var(--muted);
-  font-size: var(--type-size-13);
+  font-size: var(--text-meta);
   margin: 0;
   padding: var(--space-8) var(--space-10);
 }

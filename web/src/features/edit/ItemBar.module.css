@@ -34,6 +34,13 @@
   z-index: 6;
 }
 
+/* The smallest phones: the last glyph, not the 44px around it, stands on the margin, so the line fits. */
+@media (width < 360px) {
+  .itemBar {
+    padding-right: var(--spacing-1);
+  }
+}
+
 @media (width < 600px) {
   /* Its parts are items of the bar's line. */
   .itemActions {

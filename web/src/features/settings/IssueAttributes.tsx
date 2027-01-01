@@ -13,13 +13,13 @@ import {
   setAttributeOptions,
   useAttributes,
 } from '../../data/comments'
+import { Button, IconButton } from '../../ui/Button'
 import { announce } from '../../ui/announce'
 import { CloseIcon, PlusIcon } from '../../ui/icons'
 import { NameField } from './ProjectCatalog'
 import settingsScreen from './settingsScreen.module.css'
 import editableRow from './editableRow.module.css'
 import nativeSelect from './nativeSelect.module.css'
-import button from '../../ui/button.module.css'
 import dialog from '../../ui/dialog.module.css'
 import field from '../../ui/field.module.css'
 import hint from '../../ui/hint.module.css'
@@ -94,7 +94,7 @@ export function IssueAttributes({ orgId, workspaceId, canEdit }: { orgId: string
       {list.isPending && <p className={hint.quietNote}>Loading…</p>}
       {list.isError && <p className={hint.quietNote}>{attributeErrorCopy(list.error instanceof ApiError ? list.error : { code: 'unavailable' })}</p>}
       {inherited.length > 0 && (
-        <p className={hint.monoHint} data-testid="inherited-attributes">
+        <p className={hint.metaHint} data-testid="inherited-attributes">
           From the organization: {inherited.map((a) => a.name).join(', ')}
         </p>
       )}
@@ -111,9 +111,9 @@ export function IssueAttributes({ orgId, workspaceId, canEdit }: { orgId: string
             <span className={styles.attributeType}>{ATTRIBUTE_TYPE_NAME[a.type]}</span>
             {canEdit && (
               <span className={rowList.rowActions}>
-                <button type="button" className={`${button.iconButton} ${editableRow.rowButton}`} aria-label={`Delete attribute ${a.name}`} aria-disabled={busy || undefined} onClick={() => !busy && setDeleting(a)}>
+                <IconButton aria-label={`Delete attribute ${a.name}`} busy={busy} onClick={() => !busy && setDeleting(a)}>
                   <CloseIcon size={14} />
-                </button>
+                </IconButton>
               </span>
             )}
             {a.type === 'select' && (
@@ -141,9 +141,9 @@ export function IssueAttributes({ orgId, workspaceId, canEdit }: { orgId: string
             <input className={`${field.fieldInput} ${styles.optionsInput}`} value={options} placeholder="Options, comma separated" aria-label="New attribute options"
               onChange={(e) => setOptions(e.target.value)} data-testid="new-attribute-options" />
           )}
-          <button type="submit" className={`${button.ghostButton} ${button.smallButton} ${editableRow.addButton}`} aria-disabled={busy || !name.trim() || undefined} data-testid="add-attribute">
+          <Button type="submit" size="small" busy={busy} unavailable={name.trim() ? undefined : 'Type a name first.'} data-testid="add-attribute">
             <PlusIcon size={14} /> Add attribute
-          </button>
+          </Button>
         </form>
       )}
       {error && (
@@ -158,23 +158,27 @@ export function IssueAttributes({ orgId, workspaceId, canEdit }: { orgId: string
             <Dialog.Content className={dialog.dialogBox} data-testid="delete-attribute-dialog">
               <div className={dialog.dialogHead}>
                 <Dialog.Title className={dialog.dialogTitle}>Delete attribute {deleting.name}?</Dialog.Title>
-                <Dialog.Close className={button.iconButton} aria-label="Close">
-                  <CloseIcon size={16} />
+                <Dialog.Close asChild>
+                  <IconButton aria-label="Close">
+                    <CloseIcon size={16} />
+                  </IconButton>
                 </Dialog.Close>
               </div>
               <Dialog.Description className={dialog.dialogText}>Every issue loses its value for it. This can’t be undone.</Dialog.Description>
               <div className={dialog.dialogActions}>
-                <Dialog.Close className={button.ghostButton} type="button">
-                  Cancel
+                <Dialog.Close asChild>
+                  <Button>
+                    Cancel
+                  </Button>
                 </Dialog.Close>
-                <button type="button" className={button.dangerButton} data-testid="confirm-delete-attribute"
+                <Button kind="delete" data-testid="confirm-delete-attribute"
                   onClick={() => {
                     const a = deleting
                     setDeleting(null)
                     void run(() => deleteAttribute(qc, orgId, workspaceId, a.id), `Deleted attribute ${a.name}`)
                   }}>
                   Delete attribute
-                </button>
+                </Button>
               </div>
             </Dialog.Content>
           </Dialog.Portal>

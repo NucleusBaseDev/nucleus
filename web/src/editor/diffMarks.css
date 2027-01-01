@@ -42,11 +42,14 @@
 [data-diff] .diff-formatted:hover::after,
 [data-diff] .diff-formatted:focus::after {
   background: var(--menu);
-  border-radius: var(--rounded-control);
+  border-radius: var(--round-control);
   box-shadow: var(--shadow-menu);
   color: var(--ink);
   content: attr(data-diff-note);
-  font: 600 var(--type-small-size) / 1.4 var(--font-ui);
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
+  line-height: 1.4;
   left: 0;
   margin-top: 1.5em;
   max-width: 100%;
@@ -73,7 +76,7 @@
 
 [data-diff] .nucleus-prose :is(.diff-block-edited, .diff-block-added, .diff-block-removed):not(tr)::before {
   background: var(--diff-bar);
-  border-radius: var(--rounded-full);
+  border-radius: var(--round-full);
   bottom: 0;
   content: '';
   left: -13px;
@@ -121,11 +124,14 @@
 /* Words for what happened to a block, where its text cannot show it. */
 [data-diff] .nucleus-prose [data-diff-note]:not(.diff-formatted)::after {
   background: var(--diff-format-fill);
-  border-radius: var(--rounded-full);
+  border-radius: var(--round-full);
   color: var(--ink);
   content: attr(data-diff-note);
   display: inline-block;
-  font: 600 var(--type-size-11) / 1.6 var(--font-ui);
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
+  line-height: 1.6;
   margin-left: var(--spacing-2);
   padding: 0 var(--space-8);
   text-decoration: none;

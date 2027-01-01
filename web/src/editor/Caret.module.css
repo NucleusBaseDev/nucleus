@@ -1,7 +1,7 @@
 /* The smooth caret (FR-23): Caret.ts places it and restarts its blinking. */
 .caret {
   background: var(--accent);
-  border-radius: 1px;
+  border-radius: var(--round-full);
   left: 0;
   pointer-events: none;
   position: absolute;

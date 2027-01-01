@@ -5,6 +5,7 @@ import { isIncomplete, type ProjectRow } from '../../../data/issues'
 import { useGroupCounts, useIssueList, useIssues, useIssuesVersion } from '../../../data/issuesHooks'
 import { clearFilters, hasFilters, viewFromSearch, type ListGroup, type ViewSearch } from '../../../data/issueView'
 import { useKbContext } from '../../../data/kbContext'
+import { Button } from '../../../ui/Button'
 import { BrandedLoader } from '../../../ui/BrandedLoader'
 import { useHeadingFocus } from '../../../ui/focus'
 import { NotFound } from '../../../ui/NotFound'
@@ -27,7 +28,6 @@ import { useReturnToRow } from './useReturnToRow'
 import { useRowSteps } from './useRowSteps'
 import { useViewAddress } from './useViewAddress'
 import displayTitle from '../../../ui/displayTitle.module.css'
-import button from '../../../ui/button.module.css'
 import emptyState from '../../../ui/emptyState.module.css'
 import styles from './ProjectView.module.css'
 import screenState from '../../../ui/screenState.module.css'
@@ -121,9 +121,9 @@ export function ProjectView({ userId, project, search }: { userId: string; proje
       {empty && (
         <div className={styles.filteredEmpty} role="status" data-testid="filtered-empty">
           <p className={emptyState.emptyTitle}>No issues match these filters.</p>
-          <button type="button" className={`${button.ghostButton} ${button.smallButton}`} onClick={() => setView(clearFilters(view))}>
+          <Button size="small" onClick={() => setView(clearFilters(view))}>
             Clear filters
-          </button>
+          </Button>
         </div>
       )}
       {!model ? (

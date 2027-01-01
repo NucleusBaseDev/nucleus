@@ -1,6 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import { DropdownMenu } from 'radix-ui'
 import { useKbContext } from '../../../data/kbContext'
+import { IconButton } from '../../../ui/Button'
+import { iconButtonLook } from '../../../ui/buttonLook'
 import { RailThemeButton } from '../../../ui/AccountAppearance'
 import { requestHeadingFocus } from '../../../ui/focus'
 import { GearIcon, TrashIcon } from '../../../ui/icons'
@@ -10,7 +12,6 @@ import { SettingsLinks } from './SettingsLinks'
 import type { AccountRights } from './useAccountRights'
 import { useLeaveMenu } from './useLeaveMenu'
 import menu from '../../../ui/menu.module.css'
-import button from '../../../ui/button.module.css'
 import styles from './RailFoot.module.css'
 
 /** The rail's footer: the workspace's trash, the Settings menu, the theme button, and the avatar menu. */
@@ -20,14 +21,16 @@ export function RailFoot({ username, rights, activeTokens, onSignOut }: { userna
   return (
     <div className={styles.railFoot} data-rail-foot="">
       {rights.trash && (
-        <Link className={button.iconButton} to="/o/$orgId/w/$wsId/trash" params={{ orgId, wsId: ws.id }}
+        <Link className={iconButtonLook()} to="/o/$orgId/w/$wsId/trash" params={{ orgId, wsId: ws.id }}
           aria-label="Workspace trash" title="Workspace trash" onClick={requestHeadingFocus}>
           <TrashIcon size={16} />
         </Link>
       )}
       <DropdownMenu.Root>
-        <DropdownMenu.Trigger className={button.iconButton} aria-label="Settings" title="Settings" data-testid="settings-menu">
-          <GearIcon size={16} />
+        <DropdownMenu.Trigger asChild>
+          <IconButton aria-label="Settings" title="Settings" data-testid="settings-menu">
+            <GearIcon size={16} />
+          </IconButton>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content className={menu.popup} align="start" side="top" sideOffset={8} onCloseAutoFocus={onCloseAutoFocus}>

@@ -95,7 +95,6 @@ test('a filter that is on looks on', async ({ page }) => {
   await page.goto(`${list}?priority=%5B%22none%22%5D`)
   await expect(filter).toHaveAttribute('data-on', '')
   for (const theme of ['light', 'dark'] as const) {
-    await expect.poll(() => styleIn(filter, theme, 'font-weight'), theme).toBe('650')
     await expect.poll(() => styleIn(filter, theme, 'background'), theme).not.toBe(resting[theme])
   }
   await page.emulateMedia({ forcedColors: 'active' })
@@ -134,18 +133,18 @@ test('the Search and Activity filters that are on look on', async ({ page }) => 
   const { org } = await family(page)
   await page.goto(`/o/${org.orgId}/search?q=Parent&kind=issue`)
   const type = page.getByTestId('search-filter-kind')
-  await expect(type).toHaveCSS('font-weight', '650')
-  await expect(page.getByTestId('search-filter-project')).toHaveCSS('font-weight', '600')
+  const resting = await styleIn(page.getByTestId('search-filter-project'), 'light', 'background')
+  await expect.poll(() => styleIn(type, 'light', 'background')).not.toBe(resting)
 
   await page.goto(`/o/${org.orgId}/w/${org.wsId}/activity`)
   const sheet = page.getByTestId('activity-filters')
   if (isPhone(page)) await activate(sheet)
   await activate(page.getByTestId('activity-filter-action'))
   await activate(page.getByRole('menuitemradio', { name: 'Created' }))
-  await expect(page.getByTestId('activity-filter-action')).toHaveCSS('font-weight', '650')
+  await expect.poll(() => styleIn(page.getByTestId('activity-filter-action'), 'light', 'background')).not.toBe(resting)
   if (isPhone(page)) {
     await page.keyboard.press('Escape')
-    await expect(sheet).toHaveCSS('font-weight', '650')
+    await expect.poll(() => styleIn(sheet, 'light', 'background')).not.toBe(resting)
   }
 })
 
@@ -162,7 +161,7 @@ test('chips, comments and links in text keep their own looks', async ({ page }) 
   })
   await page.goto(`/o/${org.orgId}/issue/${parent.key}`)
   const comment = page.getByTestId('comment-body')
-  await expect(comment.locator('p').first()).toHaveCSS('font-size', '14.5px')
+  await expect(comment.locator('p').first()).toHaveCSS('font-size', '14px')
 
   const glyph = comment.getByTestId('issue-chip').getByTestId('status-icon')
   const chip = await comment.getByTestId('chip-key').evaluate((el) => getComputedStyle(el).color)
@@ -171,7 +170,7 @@ test('chips, comments and links in text keep their own looks', async ({ page }) 
   const accent = await comment.getByTestId('page-chip').locator('svg').evaluate((el) => getComputedStyle(el).color)
   await expect(glyph).not.toHaveCSS('color', accent)
 
-  const section = comment.getByTestId('page-chip').locator('code')
-  await expect(section).toHaveCSS('font-size', '11px')
+  const section = comment.getByTestId('page-chip').getByTestId('chip-section')
+  await expect(section).toHaveCSS('font-size', '13px')
   await expect(section).toHaveCSS('box-shadow', 'none')
 })

@@ -1,6 +1,6 @@
 .shownChoice {
   color: var(--ink);
-  font-weight: 650;
+  font-weight: var(--weight-strong);
 }
 
 .choiceLabel {

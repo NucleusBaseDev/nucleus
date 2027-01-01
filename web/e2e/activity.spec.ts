@@ -53,7 +53,7 @@ test('the feed lists, filters, opens and reverts', async ({ page }) => {
   await expect(mine.nth(1).getByTestId('activity-revert')).toHaveCount(0)
   const revert = mine.nth(0).getByRole('link', { name: 'Revert…' })
   await expect(revert).toBeVisible()
-  await expect(revert).toHaveCSS('width', '32px')
+  await expect(revert).toHaveCSS('width', test.info().project.use.hasTouch ? '44px' : '28px')
   if (!test.info().project.use.hasTouch) {
     await revert.focus()
     await expect(page.getByTestId('activity-revert-tooltip')).toBeVisible()

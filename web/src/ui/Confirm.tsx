@@ -1,7 +1,7 @@
 import { Dialog } from 'radix-ui'
 import { useId, useState, type ReactNode } from 'react'
+import { Button, IconButton } from './Button'
 import { CloseIcon } from './icons'
-import button from './button.module.css'
 import dialog from './dialog.module.css'
 import field from './field.module.css'
 
@@ -33,8 +33,10 @@ export function Confirm({
         <Dialog.Content className={dialog.dialogBox} data-testid={testId}>
           <div className={dialog.dialogHead}>
             <Dialog.Title className={dialog.dialogTitle}>{title}</Dialog.Title>
-            <Dialog.Close className={button.iconButton} aria-label="Close">
-              <CloseIcon size={16} />
+            <Dialog.Close asChild>
+              <IconButton aria-label="Close">
+                <CloseIcon size={16} />
+              </IconButton>
             </Dialog.Close>
           </div>
           <Dialog.Description className={dialog.dialogText}>{children}</Dialog.Description>
@@ -47,12 +49,14 @@ export function Confirm({
             </>
           )}
           <div className={dialog.dialogActions}>
-            <Dialog.Close className={button.ghostButton} type="button">
-              Cancel
+            <Dialog.Close asChild>
+              <Button>
+                Cancel
+              </Button>
             </Dialog.Close>
-            <button type="button" className={button.dangerButton} aria-disabled={!ready || undefined} onClick={() => ready && onConfirm()} data-testid={`${testId}-confirm`}>
+            <Button kind="delete" unavailable={ready ? undefined : `Type ${typeToConfirm} first.`} onClick={onConfirm} data-testid={`${testId}-confirm`}>
               {action}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

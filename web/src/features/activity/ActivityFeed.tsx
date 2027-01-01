@@ -6,11 +6,13 @@ import type { ActivityAction, ActivityEntryJSON, ActivityFilter, ActivityItemKin
 import { relativeTime } from '../../data/history'
 import { useOrgProjects } from '../../data/issuesHooks'
 import { useKbTree } from '../../data/kbHooks'
+import { Button, IconButton } from '../../ui/Button'
+import { buttonLook, iconButtonLook } from '../../ui/buttonLook'
+import { classes } from '../../ui/classes'
 import { CloseIcon, FilterIcon, FolderIcon, IssueIcon, PageIcon, RevertIcon, SparkIcon, TrackIcon } from '../../ui/icons'
 import { PickerMenu, type PickerOption } from '../../ui/PickerMenu'
 import { useKbContext } from '../../data/kbContext'
 import sheetTitle from './sheetTitle.module.css'
-import button from '../../ui/button.module.css'
 import dialog from '../../ui/dialog.module.css'
 import listScreen from '../../ui/listScreen.module.css'
 import styles from './ActivityFeed.module.css'
@@ -114,7 +116,7 @@ export function ActivityFeed({ compact, onNavigate }: { compact?: boolean; onNav
               set({ [p.key]: value } as Partial<Choice>)
             }}
             triggerProps={{
-              className: `${button.ghostButton} ${styles.feedFilter}`,
+              className: classes(buttonLook(), styles.feedFilter),
               'aria-label': `${p.label}: ${name ?? p.any}`,
               'data-testid': `activity-filter-${p.key}`,
               'data-on': current ? '' : undefined,
@@ -125,9 +127,9 @@ export function ActivityFeed({ compact, onNavigate }: { compact?: boolean; onNav
         )
       })}
       {active > 0 && (
-        <button type="button" className={button.quietButton} onClick={() => setChoice({})} data-testid="activity-clear">
+        <Button kind="quiet" size="small" onClick={() => setChoice({})} data-testid="activity-clear">
           Clear filters
-        </button>
+        </Button>
       )}
     </div>
   )
@@ -136,16 +138,20 @@ export function ActivityFeed({ compact, onNavigate }: { compact?: boolean; onNav
     <div className={compact ? styles.feedCompact : undefined}>
       {compact ? (
         <Dialog.Root>
-          <Dialog.Trigger className={`${button.ghostButton} ${styles.openFilters}`} data-testid="activity-filters" data-on={active ? '' : undefined}>
-            <FilterIcon size={14} /> Filters{active > 0 ? ` · ${active}` : ''}
+          <Dialog.Trigger asChild>
+            <Button className={styles.openFilters} data-testid="activity-filters" on={active > 0}>
+              <FilterIcon size={14} /> Filters{active > 0 ? ` · ${active}` : ''}
+            </Button>
           </Dialog.Trigger>
           <Dialog.Portal>
             <Dialog.Overlay className={dialog.scrim} />
             <Dialog.Content className={styles.filterSheet} aria-describedby={undefined}>
               <div className={`${dialog.sheetHead} ${styles.filterSheetHead}`}>
                 <Dialog.Title className={sheetTitle.sheetTitle}>Filters</Dialog.Title>
-                <Dialog.Close className={button.iconButton} aria-label="Close">
-                  <CloseIcon size={18} />
+                <Dialog.Close asChild>
+                  <IconButton aria-label="Close">
+                    <CloseIcon size={18} />
+                  </IconButton>
                 </Dialog.Close>
               </div>
               {bar}
@@ -192,9 +198,9 @@ function MoreOnScroll({ q }: { q: ReturnType<typeof useActivity> }) {
   if (!hasNextPage) return null
   return (
     <div ref={end} className={styles.moreEntries}>
-      <button type="button" className={button.quietButton} disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
-        {isFetchingNextPage ? 'Loading…' : 'Show older'}
-      </button>
+      <Button kind="quiet" size="small" busy={isFetchingNextPage} busyLabel="Loading…" onClick={() => void fetchNextPage()}>
+        Show older
+      </Button>
     </div>
   )
 }
@@ -270,11 +276,11 @@ function Revert({ e, orgId, onNavigate }: { e: ActivityEntryJSON; orgId: string;
     <Tooltip.Root open={tip} onOpenChange={onTip}>
       <Tooltip.Trigger asChild onFocus={onFocus}>
         {e.itemKind === 'page' ? (
-          <Link className={`${button.iconButton} ${styles.revertLink}`} aria-label="Revert…" to="/o/$orgId/page/$pageId" params={{ orgId, pageId: e.itemId }} search={search} onClick={onNavigate} data-testid="activity-revert">
+          <Link className={classes(iconButtonLook('small'), styles.revertLink)} aria-label="Revert…" to="/o/$orgId/page/$pageId" params={{ orgId, pageId: e.itemId }} search={search} onClick={onNavigate} data-testid="activity-revert">
             <RevertIcon />
           </Link>
         ) : (
-          <Link className={`${button.iconButton} ${styles.revertLink}`} aria-label="Revert…" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: e.itemKey ?? '' }} search={search} onClick={onNavigate} data-testid="activity-revert">
+          <Link className={classes(iconButtonLook('small'), styles.revertLink)} aria-label="Revert…" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: e.itemKey ?? '' }} search={search} onClick={onNavigate} data-testid="activity-revert">
             <RevertIcon />
           </Link>
         )}

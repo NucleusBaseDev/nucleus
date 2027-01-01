@@ -22,7 +22,7 @@
 
 .loaderLine {
   background: var(--hairline-strong);
-  border-radius: 2px;
+  border-radius: var(--round-full);
   height: 2px;
   overflow: hidden;
   position: relative;
@@ -31,7 +31,7 @@
 .loaderLine i {
   animation: branded-loader-run 1.3s cubic-bezier(0.45, 0, 0.25, 1) -0.55s infinite;
   background: linear-gradient(90deg, transparent 0%, var(--accent) 35%, var(--accent) 65%, transparent 100%);
-  border-radius: 2px;
+  border-radius: var(--round-full);
   bottom: 0;
   box-shadow: 0 0 8px var(--glow-mark);
   left: 0;

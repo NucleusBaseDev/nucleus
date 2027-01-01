@@ -8,7 +8,7 @@
 
 .dialogBox {
   background: var(--menu);
-  border-radius: var(--rounded-panel);
+  border-radius: var(--round-panel);
   box-shadow: var(--shadow-menu);
   left: 50%;
   max-height: min(560px, 86vh);
@@ -32,15 +32,15 @@
 
 .dialogTitle {
   color: var(--ink);
-  font-size: var(--type-ui-strong-size);
-  font-weight: var(--type-ui-strong-weight);
+  font-size: var(--text-row);
+  font-weight: var(--weight-strong);
   margin: 0;
   overflow-wrap: anywhere;
 }
 
 .dialogText {
   color: var(--muted);
-  font-size: var(--type-size-13-5);
+  font-size: var(--text-ui);
   line-height: 1.55;
   margin: var(--spacing-2) 0 0;
 }

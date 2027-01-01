@@ -1,7 +1,7 @@
 /* From the foot of the screen, over the tab bar; its own menus open above it. */
 .sheet {
   background: var(--menu);
-  border-radius: 26px 26px 0 0;
+  border-radius: var(--round-panel) var(--round-panel) 0 0;
   bottom: 0;
   box-shadow: var(--shadow-menu);
   box-sizing: border-box;
@@ -30,14 +30,14 @@
   align-items: center;
   background: var(--wash-active);
   border: 0;
-  border-radius: var(--rounded-full);
+  border-radius: var(--round-full);
   box-shadow: inset 0 0 0 1px var(--accent);
   color: var(--active-ink);
   cursor: pointer;
   display: inline-flex;
   font: inherit;
-  font-size: var(--type-size-13);
-  font-weight: 600;
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
   gap: var(--space-6);
   max-width: 100%;
   min-height: var(--spacing-touch-min);

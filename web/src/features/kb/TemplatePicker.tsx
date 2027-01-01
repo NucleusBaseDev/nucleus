@@ -1,10 +1,10 @@
 import { Dialog } from 'radix-ui'
 import { useRef, type KeyboardEvent } from 'react'
 import type { TemplateEntry } from '../../data/kbHooks'
+import { Button, IconButton } from '../../ui/Button'
 import { CloseIcon, PageIcon } from '../../ui/icons'
 import section from '../../ui/railSection.module.css'
 import choice from './choiceList.module.css'
-import button from '../../ui/button.module.css'
 import dialog from '../../ui/dialog.module.css'
 import styles from './TemplatePicker.module.css'
 
@@ -51,8 +51,10 @@ export function TemplatePicker({
         >
           <div className={dialog.dialogHead}>
             <Dialog.Title className={dialog.dialogTitle}>New page in {folder}</Dialog.Title>
-            <Dialog.Close className={button.iconButton} aria-label="Close">
-              <CloseIcon size={16} />
+            <Dialog.Close asChild>
+              <IconButton aria-label="Close">
+                <CloseIcon size={16} />
+              </IconButton>
             </Dialog.Close>
           </div>
           <ul className={choice.choiceList} aria-label="Start from" onKeyDown={onKeyDown}>
@@ -74,8 +76,10 @@ export function TemplatePicker({
           </ul>
           {!templates.length && <p className={section.emptyNote}>No templates in this workspace.</p>}
           <div className={dialog.dialogActions}>
-            <Dialog.Close className={button.ghostButton} type="button">
-              Cancel
+            <Dialog.Close asChild>
+              <Button>
+                Cancel
+              </Button>
             </Dialog.Close>
           </div>
         </Dialog.Content>

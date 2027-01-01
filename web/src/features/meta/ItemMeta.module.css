@@ -3,10 +3,9 @@
   color: var(--faint);
   display: flex;
   flex-wrap: wrap;
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-mono-size);
-  letter-spacing: var(--type-meta-mono-tracking);
-  line-height: var(--type-meta-mono-line);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-meta);
   margin: var(--spacing-3) 0 var(--spacing-5);
 }
 
