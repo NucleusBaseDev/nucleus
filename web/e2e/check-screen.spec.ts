@@ -284,9 +284,17 @@ test('one button moves the issue to its next status, with Undo, up to the check'
   await expect(message(page)).toContainText(`${made.Path.key} moved to In progress`)
   await expect(next(page)).toHaveText('Ready to check')
   await expect(next(page)).toBeFocused()
-  // Beside each other, also with the longest of the usual words.
-  const [one, two] = await Promise.all([status(page), next(page)].map(async (l) => (await l.boundingBox())!))
-  expect(two.x).toBeGreaterThanOrEqual(one.x + one.width)
+  // Whole and apart with the longest of the usual words. In a wider font, as other systems have, the button may take a line of its own.
+  for (const wide of [false, true]) {
+    await page.evaluate((on) => document.documentElement.style.setProperty('--font-ui', on ? 'Verdana, "DejaVu Sans", sans-serif' : ''), wide)
+    const [one, two] = await Promise.all([status(page), next(page)].map(async (l) => (await l.boundingBox())!))
+    expect(two.x >= one.x + one.width || two.y >= one.y + one.height, `apart, wide font: ${wide}`).toBe(true)
+    expect(two.x + two.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+    for (const words of [status(page).getByText('In progress', { exact: true }), next(page).getByText('Ready to check')]) {
+      expect(await words.evaluate((el) => el.scrollWidth <= el.clientWidth), `whole, wide font: ${wide}`).toBe(true)
+    }
+  }
+  await page.evaluate(() => document.documentElement.style.removeProperty('--font-ui'))
   await expect.poll(() => statusOf('Path')).toBe('In progress')
   await activate(undo(page))
   await expect(next(page)).toHaveText('Start')
