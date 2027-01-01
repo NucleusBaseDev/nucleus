@@ -1,0 +1,23 @@
+.bar {
+  align-items: center;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: var(--text-meta);
+}
+
+/* Phone: the two share the line, and the hint is only said. */
+@media (width < 600px) {
+  .bar > button {
+    flex: 1;
+  }
+
+  .hint {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    width: 1px;
+  }
+}

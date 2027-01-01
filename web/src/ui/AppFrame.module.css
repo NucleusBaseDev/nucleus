@@ -1,6 +1,6 @@
 /* The app frame (DESIGN Frame & navigation, Layout & Spacing). */
 .appFrame {
-  /* What covers the end of the content box: a bar pinned there (features/issues/Timeline.tsx measures it), and the message. */
+  /* What covers the end of the content box: a bar pinned there (features/issues/BottomBar.tsx measures it), and the message. */
   --bottom-bar-height: 0px;
   --message-room: 0px;
   /* The height of the content box beside the rail. */

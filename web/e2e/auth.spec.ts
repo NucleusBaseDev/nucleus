@@ -73,7 +73,7 @@ test.describe('first start', () => {
     await expect(page).toHaveURL(new RegExp(`${fresh.baseURL}/o/[0-9a-f-]{36}$`))
     // The new workspace opens Today; its KB and Home still exist.
     await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeFocused()
-    await expect(page.getByRole('heading', { name: 'All clear.' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'All clear' })).toBeVisible()
 
     const orgId = new URL(page.url()).pathname.split('/')[2]
     const org = await (await page.request.get(`${fresh.baseURL}/api/v1/orgs/${orgId}`)).json()
@@ -129,7 +129,7 @@ test.describe('first start', () => {
     await focusLine(choice)
     await page.keyboard.press('Enter') // "Just me" is chosen; Enter continues
     await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeFocused()
-    await expect(page.getByRole('heading', { name: 'All clear.' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'All clear' })).toBeVisible()
 
     // A second org with the same name, any case, is refused.
     await page.goto(fresh.baseURL + '/new-org')

@@ -21,7 +21,7 @@ const ALLOWED: Record<string, string> = {
   'ui/MonthGrid.tsx formatMonth': "the calendar's heading",
 }
 
-const WAYS = /\b(DateTimeFormat|RelativeTimeFormat|toLocale(?:Date|Time)?String|to(?:Date|Time|UTC|GMT)String|format(?:Date|Day|Due|Moment|Exact|LongDate|LongMoment|FullDate|Month))\b|<(time)\b|\b(ago)\b/g
+const WAYS = /\b(DateTimeFormat|RelativeTimeFormat|toLocale(?:Date|Time)?String|to(?:Date|Time|UTC|GMT)String|format(?:Date|Day|Due|Moment|Since|Span|Exact|LongDate|LongMoment|FullDate|Month))\b|<(time)\b|\b(ago)\b/g
 
 function ways(code: string): { what: string; line: number }[] {
   // Comments may speak of a date; a line break inside one still counts.

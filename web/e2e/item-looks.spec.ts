@@ -45,7 +45,7 @@ async function oneLine(page: Page, parts: Locator[]) {
 }
 
 for (const width of [390, 320]) {
-  test(`phone, ${width} wide: an issue has one line over its key and title`, async ({ page }) => {
+  test(`phone, ${width} wide: an issue has one line over its status, key and title`, async ({ page }) => {
     await page.setViewportSize({ ...PHONE, width })
     const { urls } = await setUp(page, [paragraphs(40), undefined])
     await open(page, urls[0])
@@ -53,9 +53,13 @@ for (const width of [390, 320]) {
     const end = [page.getByTestId('item-more'), page.getByTestId('side-panel-toggle')]
     await expect(page.getByTestId('issue-position')).toContainText('of 2')
     await oneLine(page, [...back, page.getByTestId('save-status'), ...end])
-    const [bar, key, title] = [await box(page.getByTestId('item-bar')), await box(page.getByTestId('issue-keyline')), await box(page.getByTestId('issue-title'))]
-    expect(key.y).toBeGreaterThanOrEqual(bar.y + bar.height)
-    expect(title.y - (bar.y + bar.height)).toBeLessThan(48)
+    // Under it the status with the next step, one row of two buttons, then the key and the title, with nothing else between.
+    const [bar, status, key, title] = [await box(page.getByTestId('item-bar')), await box(page.getByTestId('status-step')), await box(page.getByTestId('issue-keyline')), await box(page.getByTestId('issue-title'))]
+    expect(status.y).toBeGreaterThanOrEqual(bar.y + bar.height)
+    expect(status.y - (bar.y + bar.height)).toBeLessThan(24)
+    expect(status.height).toBeCloseTo(44, 0)
+    expect(key.y).toBeGreaterThanOrEqual(status.y + status.height)
+    expect(title.y - (status.y + status.height)).toBeLessThan(48)
     // The line stays while the issue scrolls, and Done is on it while editing.
     await content(page).evaluate((el) => (el.scrollTop = 400))
     await expect.poll(async () => (await box(page.getByTestId('item-bar'))).y).toBeCloseTo((await box(content(page))).y, 0)

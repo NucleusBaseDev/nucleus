@@ -145,5 +145,9 @@ declare module '@tanstack/react-router' {
   interface HistoryState {
     /** The list or board view an issue was opened from: Back returns to it and J/K step through it. */
     listView?: ViewSearch
+    /** The Today an issue was opened from: Back returns to it. `start`: it was the organization's start screen. */
+    fromToday?: { wsId: string; start: boolean }
+    /** Accept opened it, as the next issue that waits for the user. */
+    afterAccept?: true
   }
 }

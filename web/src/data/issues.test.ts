@@ -926,8 +926,11 @@ describe('issues data layer', () => {
     for (const [id, status] of [['i1', 'st-todo'], ['i2', 'st-done']]) s.qc.setQueryData(issuesKeys.issueRow(ORG, id), issueJSON(id, 1, id, status))
     const trash = vi.spyOn(client, 'command').mockResolvedValue({ result: { items: [{ id: 'i1' }, { id: 'i2' }] } } as never)
     try {
+      s.qc.setQueryData(['today', ORG, 'w'], {})
       await s.issues.trashIssue(ORG, 'i1', 'trash')
       expect(s.issues.openCount(ORG, P)).toBe(999)
+      // Today has it still, so it is read again.
+      expect(s.qc.getQueryState(['today', ORG, 'w'])?.isInvalidated).toBe(true)
     } finally {
       trash.mockRestore()
     }

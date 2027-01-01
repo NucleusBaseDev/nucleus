@@ -186,7 +186,7 @@ test('an issue done on Today comes back with Undo', async ({ page }) => {
   await page.context().clearCookies()
   expect((await page.request.post('/api/v1/cmd/org.SignIn', { data: { commandId: uuidv7(), payload: { username, password } } })).ok()).toBe(true)
   await page.goto(`/o/${org.orgId}/w/${org.wsId}/today`)
-  const today = page.getByTestId('today-row').filter({ hasText: 'Call' })
+  const today = page.getByRole('region', { name: 'Due' }).getByTestId('today-row').filter({ hasText: 'Call' })
   await activate(today.getByRole('button', { name: /change status/ }))
   await activate(page.getByRole('menuitemradio', { name: 'Done', exact: true }))
   await expect(today).toHaveCount(0)

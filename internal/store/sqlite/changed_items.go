@@ -90,8 +90,12 @@ func (s HistoryStore) LiveItems(ctx context.Context, orgID string, items []pipel
 	return out, err
 }
 
-// StatusSince counts a restore too when it put the status back, which its
-// values tell.
+// changedStatus is an activity a that changed an issue's status. A restore
+// counts too when it put the status back, which its values tell.
+const changedStatus = `(a.command = 'issues.SetStatus'
+	OR a.command = 'history.RestoreVersion' AND EXISTS (
+	    SELECT 1 FROM json_each(a.changes) c WHERE c.value ->> '$.field' = 'status'))`
+
 func (s HistoryStore) StatusSince(ctx context.Context, orgID, projectID string, issueIDs []string) (map[string]time.Time, error) {
 	out := map[string]time.Time{}
 	err := s.readOrg(ctx, orgID, func(q Querier) error {
@@ -104,10 +108,24 @@ func (s HistoryStore) StatusSince(ctx context.Context, orgID, projectID string, 
 			out[id], err = parseTime(at)
 			return err
 		}, `SELECT a.item_id, max(a.created_at) FROM json_each(?3) x CROSS JOIN activity a ON a.item_id = x.value
-		     WHERE a.org_id = ?1 AND a.project_id = ?2 AND (a.command = 'issues.SetStatus'
-		       OR a.command = 'history.RestoreVersion' AND EXISTS (
-		           SELECT 1 FROM json_each(a.changes) c WHERE c.value ->> '$.field' = 'status'))
+		     WHERE a.org_id = ?1 AND a.project_id = ?2 AND `+changedStatus+`
 		     GROUP BY a.item_id`, orgID, projectID, jsonList(issueIDs))
+	})
+	return out, err
+}
+
+func (s HistoryStore) IntoStatus(ctx context.Context, orgID, projectID, issueID string) (*history.Change, error) {
+	var out *history.Change
+	err := s.readOrg(ctx, orgID, func(q Querier) error {
+		return eachRow(ctx, q, func(row scanner) error {
+			c, err := scanChange(row)
+			out = &c
+			return err
+		}, `SELECT a.activity_id, a.command_id, a.item_kind, a.item_id, a.affected, a.created_at, a.actor_id, a.actor_label, a.actor_kind,
+			       a.client, a.command, a.action, a.changed_fields
+			  FROM activity a
+			 WHERE a.org_id = ? AND a.project_id = ? AND a.item_id = ? AND (a.action = 'create' OR `+changedStatus+`)
+			 ORDER BY a.created_at DESC, a.activity_id DESC LIMIT 1`, orgID, projectID, issueID)
 	})
 	return out, err
 }

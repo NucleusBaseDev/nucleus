@@ -1,6 +1,7 @@
 import { useNow } from './clock'
 import { formatSpan } from './dates'
 import { ClockIcon } from './icons'
+import { Pill } from './Pill'
 import srOnly from './srOnly.module.css'
 import styles from './Claim.module.css'
 
@@ -27,8 +28,7 @@ export function Claim({ holder, claimedAt, lastWriteAt }: Props) {
   if (quiet) {
     return (
       <span className={styles.quiet} data-testid="claim" data-quiet="">
-        <ClockIcon size={13} />
-        <span>Quiet for {span}<span className={srOnly.srOnly}>, claimed by {holder}</span></span>
+        <Pill tone="quiet" icon={<ClockIcon size={13} />}>Quiet for {span}<span className={srOnly.srOnly}>, claimed by {holder}</span></Pill>
       </span>
     )
   }

@@ -1355,6 +1355,18 @@ export type IssueOverviewJSON = {
 }
 
 /**
+ * IntoStatus is the change that put an issue in its status.
+ *
+ * Go: issues.IntoStatus
+ */
+export type IntoStatusJSON = {
+  at: string
+  actorLabel: string
+  actorKind: ActorKind
+  client: string
+}
+
+/**
  * IssueView is one issue with its description, its project, and the
  * project's statuses, types, labels and members.
  *
@@ -1380,6 +1392,11 @@ export type IssueViewJSON = {
    */
   parent: IssueBriefJSON | null
   subIssues: IssueBriefJSON[]
+  /**
+   * IntoStatus says who put the issue in its status, and when. Only the web
+   * app's read fills it, from the activity.
+   */
+  intoStatus?: IntoStatusJSON
 }
 
 /**
@@ -1487,6 +1504,16 @@ export type TodayItem = {
 }
 
 /**
+ * TodayDone is an issue the user finished today, as Today's last line names it.
+ *
+ * Go: issues.TodayDone
+ */
+export type TodayDone = {
+  key: string
+  title: string
+}
+
+/**
  * TodayList is the Today read. Each issue is in one group: due (Items) first,
  * then NeedsYou, then AgentsAtWork, then Changed. Without a cursor it has the
  * first page of every group. A group's cursor continues that group alone, and
@@ -1499,6 +1526,8 @@ export type TodayPage = {
   timeZone: string
   utcFallback: boolean
   doneToday: number
+  /** LastDone is the latest of the issues DoneToday counts, null when it is 0. */
+  lastDone: TodayDone | null
   rolloverInMs: number
   /** DueCount is the number of due issues, on this page or not. */
   dueCount: number

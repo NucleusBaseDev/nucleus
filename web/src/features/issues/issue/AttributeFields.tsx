@@ -8,30 +8,32 @@ import { PickerMenu } from '../../../ui/PickerMenu'
 import { PriorityIcon } from '../../../ui/PriorityIcon'
 import { StatusIcon } from '../../../ui/StatusIcon'
 import { statusLook } from '../../../ui/statusLook'
-import { StatusMenu } from '../../../ui/StatusMenu'
 import { assigneeDeactivated, assigneeName } from '../../../data/issuePeople'
 import { assigneeOptions, issueLabels, labelOptions, overdue, priorityOptions } from '../attributes'
 import { DuePicker } from '../DuePicker'
 import { Avatar } from '../../../ui/Avatar'
 import { LabelChip } from '../../../ui/LabelChip'
 import { DueText } from '../../../ui/DueText'
-import { useCelebrating } from '../status'
 import { openState, triggerProps, type AttributeFieldProps } from './attributeTrigger'
+import { StatusPicker, StatusStep } from './StatusStep'
 import type { Picker } from './useAttributePicker'
 import { classes } from '../../../ui/classes'
 import statusStyles from '../../../ui/StatusIcon.module.css'
 import styles from './Attributes.module.css'
 
 /**
- * The issue's attributes in the order Assignee, Status, Type, Priority, Labels,
+ * The issue's attributes in the order Status, Assignee, Type, Priority, Labels,
  * Due date, Parent (EXPERIENCE Attribute sidebar). Each opens a picker by click
- * or its key (A, S, T, P, L, D) for editors; read-only roles see the values only.
+ * or its key (S, A, T, P, L, D) for editors; read-only roles see the values only.
+ * `statusAbove`: the status stands over the title, so the chips leave it out.
  */
-export function AttributeFields(props: AttributeFieldProps) {
+export function AttributeFields({ confirmed, statusAbove, ...props }: AttributeFieldProps & { confirmed: boolean; statusAbove?: boolean }) {
+  const { chips, canEdit } = props
   return (
     <>
+      {!chips && (canEdit ? <StatusStep {...props} confirmed={confirmed} /> : <StatusField {...props} />)}
       <AssigneeField {...props} />
-      <StatusField {...props} />
+      {chips && !statusAbove && <StatusField {...props} />}
       <TypeField {...props} />
       <PriorityField {...props} />
       <LabelsField {...props} />
@@ -89,8 +91,7 @@ function AssigneeField(props: AttributeFieldProps) {
 }
 
 function StatusField(props: AttributeFieldProps) {
-  const { issue, project, canEdit, chips, choose } = props
-  const celebrate = useCelebrating(issue.id)
+  const { issue, project, canEdit, chips } = props
   const status = project.statuses?.find((s) => s.id === issue.statusId)
   if (!status) return null
   const body = (
@@ -102,17 +103,7 @@ function StatusField(props: AttributeFieldProps) {
     </Body>
   )
   if (!canEdit || !project.statuses) return <ReadOnly chips={chips} which="status" extra={{ 'data-category': status.category }}>{body}</ReadOnly>
-  return (
-    <StatusMenu
-      statuses={project.statuses}
-      current={issue.statusId}
-      onChoose={choose.status}
-      {...openState(props, 'status')}
-      triggerProps={triggerProps(props, 'status', 'S', status.name, { 'data-category': status.category, 'data-celebrate': celebrate ? '' : undefined })}
-    >
-      {body}
-    </StatusMenu>
-  )
+  return <StatusPicker {...props} status={status}>{body}</StatusPicker>
 }
 
 function TypeField(props: AttributeFieldProps) {

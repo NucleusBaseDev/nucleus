@@ -2,19 +2,23 @@ import { useSingleKeysOn } from '../../../data/preferences'
 import { Button, IconButton } from '../../../ui/Button'
 import { ChevronDownIcon } from '../../../ui/icons'
 import { useIsPhone } from '../../../ui/useIsPhone'
+import { CheckPosition } from '../check/CheckPosition'
 import { IssueNavigationStatus } from './IssueNavigationStatus'
 import type { useIssueSteps } from './useIssueSteps'
 import styles from './IssueSteps.module.css'
 
 /** The previous and next issue, and the place in the view the issue was opened from; on the phone, which has no Esc, Back first. */
-export function IssueSteps({ steps, flash }: {
+export function IssueSteps({ steps, flash, checking }: {
   steps: ReturnType<typeof useIssueSteps>
+  /** The issue waits for a person: its place among those that wait for the user is shown, if it has one. */
+  checking?: { workspaceId: string; issueId: string }
   /** The arrow to light up: its key was just pressed. */
   flash?: 1 | -1
 }) {
   const singleKeys = useSingleKeysOn()
   const phone = useIsPhone()
   const { place, status, retry, go, back } = steps
+  const inView = place && (place.position ? `${place.position} of ${place.count}` : 'Not in this view')
   return (
     <>
       {phone && (
@@ -41,9 +45,9 @@ export function IssueSteps({ steps, flash }: {
         </IconButton>
       </span>
       {status && <IssueNavigationStatus className={styles.loading} failed={status === 'failed'} retry={retry} />}
-      {place && (
+      {(checking || place) && (
         <span className={styles.position} data-gives-way="" data-testid="issue-position">
-          {place.position ? `${place.position} of ${place.count}` : 'Not in this view'}
+          {checking ? <CheckPosition {...checking} otherwise={inView} /> : inView}
         </span>
       )}
     </>

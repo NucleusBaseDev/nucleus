@@ -1,0 +1,12 @@
+.group {
+  margin: 0 0 var(--space-12);
+}
+
+.more {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  font-size: var(--text-meta);
+  gap: var(--space-8);
+  margin: var(--space-6) 0 0;
+}

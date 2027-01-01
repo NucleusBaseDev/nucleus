@@ -23,16 +23,24 @@ type TodayItem struct {
 	Since *time.Time `json:"since,omitempty"`
 }
 
+// TodayDone is an issue the user finished today, as Today's last line names it.
+type TodayDone struct {
+	Key   string `json:"key"`
+	Title string `json:"title"`
+}
+
 // TodayList is the Today read. Each issue is in one group: due (Items) first,
 // then NeedsYou, then AgentsAtWork, then Changed. Without a cursor it has the
 // first page of every group. A group's cursor continues that group alone, and
 // the others are null then.
 type TodayList struct {
-	Today        string `json:"today"`
-	TimeZone     string `json:"timeZone"`
-	UTCFallback  bool   `json:"utcFallback"`
-	DoneToday    int    `json:"doneToday"`
-	RolloverInMs int64  `json:"rolloverInMs"`
+	Today       string `json:"today"`
+	TimeZone    string `json:"timeZone"`
+	UTCFallback bool   `json:"utcFallback"`
+	DoneToday   int    `json:"doneToday"`
+	// LastDone is the latest of the issues DoneToday counts, null when it is 0.
+	LastDone     *TodayDone `json:"lastDone"`
+	RolloverInMs int64      `json:"rolloverInMs"`
 	// DueCount is the number of due issues, on this page or not.
 	DueCount int `json:"dueCount"`
 	// Items are the user's own open issues due today or earlier.
@@ -134,8 +142,8 @@ type TodayStore interface {
 	// Workspaces lists live workspaces of the organization.
 	Workspaces(ctx context.Context, orgID string) ([]TodayWorkspace, error)
 	// DoneToday counts the user's live issues of the projects completed from
-	// start until end.
-	DoneToday(ctx context.Context, orgID string, projectIDs []string, userID string, start, end time.Time) (int, error)
+	// start until end, and names the latest; nil when there are none.
+	DoneToday(ctx context.Context, orgID string, projectIDs []string, userID string, start, end time.Time) (int, *TodayDone, error)
 	// TodayIssues finds the live, open issues of the projects that are the
 	// user's and due by the date, or in a status that waits for a person, or
 	// claimed.

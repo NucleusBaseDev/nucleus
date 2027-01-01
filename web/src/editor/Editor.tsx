@@ -85,6 +85,8 @@ export interface NucleusEditorProps {
   live?: boolean
   /** Each new value moves focus into the text, once it is editable. */
   focusRequest?: number
+  /** Starts with the focus in the text: the request that made `focusRequest` also opened this editor. */
+  focusOnStart?: boolean
   /** Esc with nothing left to close in the editable text. */
   onExit?: () => void
   /** What changed in a merged tree, marked in the text (a version comparison). Read once. */
@@ -154,6 +156,7 @@ export function NucleusEditor({
   tickable,
   live = false,
   focusRequest = 0,
+  focusOnStart = false,
   onExit,
   diff,
   testId,
@@ -215,7 +218,7 @@ export function NucleusEditor({
   }, [editor, ticks])
 
   // A request made before this editor mounted (a reload or restore) is not repeated.
-  const focused = useRef(focusRequest)
+  const focused = useRef(focusOnStart ? undefined : focusRequest)
   useEffect(() => {
     if (!editor || editor.isDestroyed || readOnly || focusRequest === focused.current) return
     focused.current = focusRequest

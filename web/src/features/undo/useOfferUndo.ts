@@ -14,6 +14,10 @@ export type Offer = {
   staysForNextView?: boolean
   /** Runs once it is taken back, such as opening the folder that holds it again. */
   onUndone?: () => void
+  /** What went with the change and isn't in it, such as a comment: taken back with it, whatever the user does meanwhile. */
+  alsoUndo?: () => void
+  /** The server refused the change, after the message about it has closed. */
+  onRefused?: () => void
   /** The row or card that gets the focus after Undo, if the view shows it. */
   find: () => HTMLElement | null
 }
@@ -25,7 +29,7 @@ export type Offer = {
  */
 export function useOfferUndo() {
   const kb = useKb()
-  return useCallback((change: (() => void) | Undo, { text, verb = 'Move', staysForNextView, onUndone, find }: Offer) => {
+  return useCallback((change: (() => void) | Undo, { text, verb = 'Move', staysForNextView, onUndone, alsoUndo, onRefused, find }: Offer) => {
     const undo = typeof change === 'function' ? kb.undo.record(change) : change
     if (!undo) return
     const run = async () => {
@@ -33,6 +37,7 @@ export function useOfferUndo() {
       const wentOn = watchUser()
       const { undone, changed, newer } = await kb.undo.run(undo)
       const away = wentOn()
+      if (undone.length) alsoUndo?.()
       if (undone.length && !away) {
         onUndone?.()
         focusWhenShown(find)
@@ -42,7 +47,11 @@ export function useOfferUndo() {
       else if (undone.length) announce(`${verb} undone`)
     }
     // A change the server refused snaps back, and its row says why.
-    undo.onRefused = showMessage({ text, staysForNextView, action: { label: 'Undo', undoes: true, run: () => void run() } })
+    const close = showMessage({ text, staysForNextView, action: { label: 'Undo', undoes: true, run: () => void run() } })
+    undo.onRefused = () => {
+      close()
+      onRefused?.()
+    }
   }, [kb])
 }
 

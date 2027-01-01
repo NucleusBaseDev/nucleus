@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
 import { actorName } from '../../data/activity'
 import { ApiError } from '../../data/client'
 import { addComment, commentErrorCopy, commentsKeys, emptyComment, eventText, ownCommentStep, restoreComment, trashComment, useTimeline, type TimelineEntry } from '../../data/comments'
@@ -17,6 +17,7 @@ import { useEditorFilesFor } from '../files'
 import { useEditorLinksFor } from '../links'
 import { Avatar } from '../../ui/Avatar'
 import { Kbd } from '../../ui/Kbd'
+import { BottomBar } from './BottomBar'
 import section from '../../ui/itemSection.module.css'
 import rowNote from '../../ui/rowNote.module.css'
 import styles from './Timeline.module.css'
@@ -176,41 +177,33 @@ function Comment({ orgId, issueId, entry }: { orgId: string; issueId: string; en
 }
 
 /**
- * Tells the frame how high the composer is: the right column ends above it. While
- * it is pinned it covers the bottom of the content box: focus and scroll targets
- * stop above it, and the message stands on it.
- */
-function useCoveredHeight(ref: RefObject<HTMLElement | null>, pinned: boolean) {
-  useEffect(() => {
-    const el = ref.current
-    const frame = el?.closest<HTMLElement>('[data-content-box]')?.parentElement
-    if (!el || !frame || typeof ResizeObserver === 'undefined') return
-    const watch = new ResizeObserver(() => {
-      frame.style.setProperty('--bar-below-height', `${el.offsetHeight}px`)
-      if (pinned) frame.style.setProperty('--bottom-bar-height', `${el.offsetHeight}px`)
-    })
-    watch.observe(el)
-    return () => {
-      watch.disconnect()
-      frame.style.removeProperty('--bar-below-height')
-      frame.style.removeProperty('--bottom-bar-height')
-    }
-  }, [ref, pinned])
-}
-
-/**
  * The comment box: the editor's formatting, ⌘↵ (Ctrl+Enter) or Post sends.
  * `pinned`: it stays at the bottom of the content box (not while the issue is
  * edited, so it never covers the text being written).
  */
-export function CommentComposer({ orgId, issueId, pinned = false }: { orgId: string; issueId: string; pinned?: boolean }) {
+export function CommentComposer({ orgId, issueId, pinned = false, onWriting }: {
+  orgId: string
+  issueId: string
+  pinned?: boolean
+  /** Whether it holds a comment that isn't saved yet: then nothing may take its place. */
+  onWriting?: (writing: boolean) => void
+}) {
   const links = useEditorLinksFor(orgId, issueId)
   const files = useEditorFilesFor(orgId, { kind: 'issue', id: issueId })
+  const { user, initial, editorKey, idle, posting, canPost, uploading, focus, error, post, onKey, onChange, setPending } = useComposer(orgId, issueId)
   const root = useRef<HTMLDivElement>(null)
-  useCoveredHeight(root, pinned)
-  const { user, initial, editorKey, idle, canPost, uploading, focus, error, post, onKey, onChange, setPending } = useComposer(orgId, issueId)
+  const writing = !idle || posting
+  const wasPosting = useRef(false)
+  useEffect(() => {
+    // Emptied while still in it: more may follow, so it is let go when the focus leaves.
+    const posted = wasPosting.current && !posting
+    wasPosting.current = posting
+    if (writing) onWriting?.(true)
+    else if (posted || !root.current?.contains(document.activeElement)) onWriting?.(false)
+  }, [writing, posting, onWriting])
+  const onBlur = (e: FocusEvent) => { if (!writing && !e.currentTarget.contains(e.relatedTarget)) onWriting?.(false) }
   return (
-    <div ref={root} className={styles.composer} data-pinned={pinned || undefined} data-idle={idle || undefined} data-testid="comment-composer">
+    <BottomBar ref={root} onBlur={onBlur} className={styles.composer} pinned={pinned} data-idle={idle || undefined} data-testid="comment-composer">
       <span className={styles.avatar}>
         <Avatar className={styles.face} name={user?.username ?? ''} userId={user?.id ?? ''} />
       </span>
@@ -244,7 +237,7 @@ export function CommentComposer({ orgId, issueId, pinned = false }: { orgId: str
           </p>
         )}
       </div>
-    </div>
+    </BottomBar>
   )
 }
 
@@ -260,6 +253,7 @@ function useComposer(orgId: string, issueId: string) {
   // An upload or Markdown paste still in flight would be left out of the comment.
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
+  const [posting, setPosting] = useState(false)
   const [focus, setFocus] = useState(0)
 
   const post = async () => {
@@ -276,6 +270,7 @@ function useComposer(orgId: string, issueId: string) {
     setEmpty(true)
     setEditorKey((k) => k + 1)
     setFocus((f) => f + 1)
+    setPosting(true)
     try {
       await addComment(qc, issues, orgId, issueId, body, { id: user?.id ?? '', name: user?.username ?? '' })
       announce('Comment posted')
@@ -285,6 +280,7 @@ function useComposer(orgId: string, issueId: string) {
       setEditorKey((k) => k + 1)
       setError(commentErrorCopy(err instanceof ApiError ? err : { code: 'unavailable' }))
     }
+    setPosting(false)
   }
   const onKey = (e: KeyboardEvent) => {
     // Keys of a dialog opened from the text (an image) come here too, but aren't meant for the comment.
@@ -301,5 +297,5 @@ function useComposer(orgId: string, issueId: string) {
   }
   /** Nothing is written, on its way or refused. */
   const idle = empty && !pending && !error
-  return { user, initial, editorKey, idle, canPost: !empty && !pending, uploading: pending, focus, error, post, onKey, onChange, setPending }
+  return { user, initial, editorKey, idle, posting, canPost: !empty && !pending, uploading: pending, focus, error, post, onKey, onChange, setPending }
 }

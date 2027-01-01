@@ -271,6 +271,7 @@
   --warn-surface: #F5B53F1A;
   --warn-ink: #F5C46A;
   --warn-ring: #F5B53F59;
+  --waits-surface: #A196F824; /* status-review 14% */
   --watermark: #3BE8B5;
   --watermark-opacity: 0.055;
   --login-room-start: #26272A;
@@ -516,6 +517,7 @@
   --warn-surface: #FFF6E6;
   --warn-ink: #8A5A0B;
   --warn-ring: #E8A23A73;
+  --waits-surface: #7A69EF24; /* status-review 14% */
   --watermark: #0E9F8C;
   --watermark-opacity: 0.07;
   --login-room-start: #CFDDD9;

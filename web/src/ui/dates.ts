@@ -61,12 +61,12 @@ export function formatDate(date: string, now: Date = new Date(), locale?: string
   return formatter({ day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), timeZone: 'UTC' }, locale).format(t)
 }
 
-/** A day with its weekday, as Today's header writes it: "Wed · 25 Nov". */
+/** A day with its weekday, as Today's header writes it: "Thu 31 December". */
 export function formatDay(date: string, locale?: string): string {
   const t = utcDay(date)
   if (Number.isNaN(t)) return date
-  const weekday = formatter({ weekday: 'short', timeZone: 'UTC' }, locale).format(t)
-  return `${weekday} · ${formatDate(date, noonOf(date), locale)}`
+  const part = (options: Intl.DateTimeFormatOptions) => formatter({ ...options, timeZone: 'UTC' }, locale).format(t)
+  return `${part({ weekday: 'short' })} ${part({ day: 'numeric', month: 'long' })}`
 }
 
 /** A weekday names one day only this far from today: seven days on it would be today's own. */
@@ -102,6 +102,19 @@ export function formatMoment(at: Date, now: Date = new Date(), locale?: string):
   // The day the clocks go back has 25 hours.
   if (days === 0) return minutes < 24 * 60 ? `${Math.floor(minutes / 60)} h ago` : 'Today'
   if (days === 1) return 'Yesterday'
+  if (days <= WEEK_DAYS) return formatter({ weekday: 'short' }, locale).format(at)
+  return formatDate(day, now, locale)
+}
+
+/**
+ * When something that still lasts began, after "since": the time today ("9:40"),
+ * "yesterday", the weekday for 2 to 6 days ago, and the date.
+ */
+export function formatSince(at: Date, now: Date = new Date(), locale?: string): string {
+  const day = localToday(at)
+  const days = -daysFromToday(day, now)
+  if (days <= 0) return formatter({ hour: 'numeric', minute: '2-digit' }, locale).format(at)
+  if (days === 1) return 'yesterday'
   if (days <= WEEK_DAYS) return formatter({ weekday: 'short' }, locale).format(at)
   return formatDate(day, now, locale)
 }

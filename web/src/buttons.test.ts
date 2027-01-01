@@ -48,6 +48,7 @@ const ALLOWED: Allowed = [
       'editor/nodes/ToggleView.tsx toggleChevron',
       'features/issues/ProjectList.tsx railToggle',
       'features/issues/RowNesting.tsx toggle',
+      'features/issues/check/CheckDescription.tsx foldToggle',
       'features/kb/rail/KnowledgeHead.tsx railToggle',
     ],
   },

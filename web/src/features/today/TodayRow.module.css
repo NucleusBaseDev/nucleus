@@ -1,0 +1,25 @@
+/* What a row of Today ends with. */
+.end {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--space-14);
+}
+
+/* Words: cut at the end, which a flex box would not do. */
+.end.changed {
+  display: block;
+}
+
+@media (width < 600px) {
+  /* On the phone it follows the key, and takes the lines it needs. */
+  .end {
+    gap: var(--space-10);
+    margin-right: auto;
+  }
+
+  .end.changed {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}

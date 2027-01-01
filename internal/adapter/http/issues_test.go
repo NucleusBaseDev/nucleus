@@ -147,6 +147,9 @@ func TestIssueRoute(t *testing.T) {
 	if rec.Code != 200 || view.Issue.Key != "BLD-1" || view.Issue.Title != "Fix login" || view.Project.Name != "Build" || view.Issue.Description == nil {
 		t.Fatalf("issue = %d %s", rec.Code, rec.Body)
 	}
+	if view.IntoStatus == nil || view.IntoStatus.ActorLabel == "" || view.IntoStatus.At.IsZero() {
+		t.Fatalf("who put it in its status = %+v", view.IntoStatus)
+	}
 
 	// An unknown status: 400 validation listing the valid ones.
 	bad := c.cmd(issues.CmdSetStatus, map[string]string{"orgId": orgID, "issueId": view.Issue.ID, "statusId": uuid.NewV7().String()})

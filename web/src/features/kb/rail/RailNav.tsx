@@ -4,6 +4,7 @@ import { requestHeadingFocus } from '../../../ui/focus'
 import { AuditIcon, SunIcon } from '../../../ui/icons'
 import { ActivityNav } from '../../activity'
 import { SearchNav } from '../../search'
+import { todayLabel } from '../../today'
 import styles from './RailNav.module.css'
 import navItem from '../../../ui/navItem.module.css'
 
@@ -14,7 +15,7 @@ export function RailNav({ onToday, todayCount, root }: { onToday: boolean; today
     <div className={styles.railNav} data-testid="rail-nav">
       <div className={navItem.navRow}>
         <Link className={navItem.navItem} data-focus-ring="inset" data-nav-item="" to="/o/$orgId/w/$wsId/today" params={{ orgId, wsId: ws.id }} aria-current={onToday ? 'page' : undefined}
-          aria-label={todayCount === undefined ? 'Today' : `Today, ${todayCount} ${todayCount === 1 ? 'issue' : 'issues'}`} onClick={requestHeadingFocus} data-testid="nav-today">
+          aria-label={todayLabel(todayCount)} onClick={requestHeadingFocus} data-testid="nav-today">
           <SunIcon size={17} />
           <span>Today</span>
           {todayCount !== undefined && <span className={navItem.navCount} aria-hidden="true" data-testid="today-count">{todayCount}</span>}

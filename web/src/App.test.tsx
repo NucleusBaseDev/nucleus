@@ -84,12 +84,12 @@ describe('guards', () => {
     serve(orgRoutes({ workspaceId: 'w', homeFolderId: 'h', folders: [home], pages: [] }))
     renderAt('/')
     expect(await screen.findByRole('heading', { name: 'Today' })).toBeTruthy()
-    expect(await screen.findByRole('heading', { name: 'All clear.' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'All clear' })).toBeTruthy()
     expect(screen.getByRole('navigation', { name: 'Workspace' })).toBeTruthy()
     expect(screen.getByTestId('workspace-name').textContent).toBe("Vipin's space")
   })
 
-  it('shows overdue counts and lets a project group collapse and reopen', async () => {
+  it('shows overdue counts and lets a group collapse and reopen', async () => {
     const project = { id: 'p', workspaceId: 'w', name: 'Build', keyPrefix: 'BLD', revision: 1, createdBy: 'r', createdAt: 'x', updatedAt: 'x', openCount: 1 }
     const status = { id: 'todo', projectId: 'p', name: 'Todo', category: 'unstarted', rank: 'a' }
     const issue = { id: 'i', projectId: 'p', number: 1, key: 'BLD-1', title: 'Late issue', statusId: 'todo', typeId: 'task', priority: 'high', assigneeId: 'r', dueDate: '2026-12-11', labelIds: [], revision: 1, contentRevision: 1, createdBy: 'r', createdAt: 'x', updatedAt: 'x', statusChangedAt: null, doneAt: null }
@@ -101,7 +101,7 @@ describe('guards', () => {
     expect(await screen.findByText('Late issue')).toBeTruthy()
     // FEN-245: the day in words; that the day is UTC's stays in the tooltip and for a screen reader.
     const day = screen.getByTestId('today-date')
-    expect(day.textContent).toBe(`${formatDay('2026-12-12')}${formatLongDate('2026-12-12')} (UTC)`)
+    expect(day.textContent).toBe(`${formatDay('2026-12-12')}${formatLongDate('2026-12-12')} (UTC). 2 due, 1 of them overdue`)
     expect(day.querySelector('time')?.dataset.fullDate).toBe(`${formatLongDate('2026-12-12')} (UTC)`)
     // Written against the server's day, whatever the browser's, with the calendar glyph.
     const [late, due] = screen.getAllByTestId('due-text')
@@ -113,10 +113,9 @@ describe('guards', () => {
     const [lateRow, unranked] = screen.getAllByTestId('today-row')
     expect(within(lateRow).getByRole('img', { name: 'Priority: High' })).toBeTruthy()
     expect(within(unranked).queryByRole('img', { name: /Priority/ })).toBeNull()
-    const group = screen.getByRole('button', { name: /Build/ })
+    const group = screen.getByRole('button', { name: /^Due/ })
     expect(group.textContent).toContain('1 overdue')
-    // FEN-249: the project's tile, and an icon in place of a text triangle.
-    expect(group.querySelector('[style*="--palette-"]')).toBeTruthy()
+    // FEN-249: an icon in place of a text triangle.
     expect(group.textContent).not.toMatch(/[▾▸]/)
     // FEN-248: a switch with its state.
     const scope = screen.getByRole('switch', { name: 'All workspaces' })
@@ -125,9 +124,9 @@ describe('guards', () => {
     expect(scope.getAttribute('aria-checked')).toBe('true')
     fireEvent.click(scope)
     expect(await screen.findByText('Late issue')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /Build/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^Due/ }))
     expect(screen.queryByText('Late issue')).toBeNull()
-    fireEvent.keyDown(screen.getByRole('button', { name: /Build/ }), { key: 'ArrowRight' })
+    fireEvent.keyDown(screen.getByRole('button', { name: /^Due/ }), { key: 'ArrowRight' })
     expect(screen.getByText('Late issue')).toBeTruthy()
   })
 
@@ -135,11 +134,12 @@ describe('guards', () => {
     const calls = serve({ ...orgRoutes({ workspaceId: 'w', homeFolderId: 'h', folders: [home], pages: [] }), '/api/v1/cmd/issues.OpenToday': () => Response.json({ result: {} }) })
     const sent = (part: string) => calls.filter(({ url }) => url.includes(part)).length
     renderAt(`/o/${ORG}`)
-    expect(await screen.findByRole('heading', { name: 'All clear.' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'All clear' })).toBeTruthy()
     await waitFor(() => expect(sent('issues.OpenToday')).toBe(1))
-    const reads = sent('/today')
+    // Once for the screen, and once more when the server knows of the visit.
+    await waitFor(() => expect(sent('/today')).toBe(2))
     fireEvent.focus(window)
-    await waitFor(() => expect(sent('/today')).toBeGreaterThan(reads))
+    await waitFor(() => expect(sent('/today')).toBe(3))
     expect(sent('issues.OpenToday')).toBe(1)
   })
 

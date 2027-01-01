@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
+import { agentOf } from './agent-helpers.ts'
 import { KNOWN, type KnownProblem } from './a11yKnown.ts'
 import { cmd, createPage, enterEdit, isolatedOrg, isPhone, uniq, withIds, type Org } from './kb-helpers.ts'
 import { SAMPLE_DOC } from './sample-doc.ts'
@@ -18,7 +19,7 @@ type Seed = { org: Org; projectId: string; pageId: string; cookies: Awaited<Retu
 async function seed(page: Page): Promise<Seed> {
   const { request } = page
   const org = await isolatedOrg(request, 'Accessibility')
-  const project = await cmd<{ id: string }>(request, 'issues.CreateProject', { orgId: org.orgId, projectId: uuidv7(), workspaceId: org.wsId, name: 'Website', keyPrefix: 'WEB' })
+  const project = await cmd<{ id: string; statuses: { id: string; name: string }[] }>(request, 'issues.CreateProject', { orgId: org.orgId, projectId: uuidv7(), workspaceId: org.wsId, name: 'Website', keyPrefix: 'WEB' })
   const label = { orgId: org.orgId, projectId: project.id, labelId: uuidv7(), name: 'Design', color: 'violet' }
   await cmd(request, 'issues.CreateLabel', label)
   const user = { userId: uuidv7(), username: uniq('axe').replace(' ', '-'), password: 'member password 1234' }
@@ -39,6 +40,11 @@ async function seed(page: Page): Promise<Seed> {
   await cmd(request, 'issues.SetDueDate', { orgId: org.orgId, issueId: first, dueDate: today })
   await cmd(request, 'issues.ChangeLabels', { orgId: org.orgId, issueId: first, add: [label.labelId], remove: [] })
   await cmd(request, 'issues.AddComment', { orgId: org.orgId, issueId: first, commentId: uuidv7(), content: withIds({ schemaVersion: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Looks right to me.' }] }] }) })
+  // Something for every group of Today.
+  const review = project.statuses.find((s) => s.name === 'Review')!
+  await cmd(request, 'issues.SetStatusWaits', { orgId: org.orgId, projectId: project.id, statusId: review.id, waitsForPerson: true })
+  for (const status of ['Review', 'In progress']) await cmd(request, 'issues.CreateIssue', { orgId: org.orgId, projectId: project.id, issueId: uuidv7(), title: `One in ${status}`, status })
+  await (await agentOf(request))('issue_claim', { orgId: org.orgId, key: 'WEB-7', place: 'a-branch' })
   const pageId = await createPage(request, org, { name: 'Design notes', doc: SAMPLE_DOC })
   const signIn = await request.post('/api/v1/cmd/org.SignIn', { data: { commandId: uuidv7(), payload: { username: user.username, password: user.password } } })
   expect(signIn.ok()).toBe(true)
@@ -65,7 +71,7 @@ const settings = async (page: Page, { org }: Seed, level: 'workspace' | 'project
 const SCREENS: Record<string, (page: Page, s: Seed) => Promise<void>> = {
   Today: async (page, { org }) => {
     await page.goto(`/o/${org.orgId}/w/${org.wsId}/today`)
-    await expect(page.getByTestId('today-row')).toHaveCount(1)
+    await expect(page.getByTestId('group-name')).toHaveText(['Due', 'Needs you', 'Agents at work', 'Changed since you last looked'])
   },
   List: (page, s) => project(page, s, 'List'),
   Board: (page, s) => project(page, s, 'Board'),
@@ -84,7 +90,7 @@ const SCREENS: Record<string, (page: Page, s: Seed) => Promise<void>> = {
     await page.goto(`/o/${org.orgId}/page/${pageId}`)
     await enterEdit(page)
     await page.keyboard.type('@')
-    await expect(page.getByTestId('link-suggestions').getByRole('option')).toHaveCount(5)
+    await expect(page.getByTestId('link-suggestions').getByRole('option')).toHaveCount(7)
   },
   Image: async (page, { org }) => {
     // A drawing larger than either window, so that every button shows; the policy allows images from the web only.

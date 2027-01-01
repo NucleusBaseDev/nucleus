@@ -5,6 +5,7 @@
 // an -admin suffix; settings shots are full-page, so no row falls below the fold.
 import { test, type Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
+import { agentOf } from '../e2e/agent-helpers.ts'
 import { cmd, createPage, firstOrg } from '../e2e/kb-helpers.ts'
 import { SAMPLE_DOC } from '../e2e/sample-doc.ts'
 
@@ -20,13 +21,37 @@ const settings = new Set(['users', 'users-deactivate', 'members', 'password', 't
 const CRITERIA = '## Acceptance criteria\n\n- [x] One\n- [x] Two\n- [x] Three\n- [ ] Four\n- [ ] Five\n'
 const asAdmin = new Set(['users', 'users-deactivate', 'members'])
 
+/** As an agent leaves an issue, by the issue standard. */
+const CHECK_TEXT = `## Problem
+
+Settings chooses its level with a plain drop-down, so it doesn’t show where the level sits.
+
+## Expected behaviour
+
+The level reads as a path, from the instance down to the project.
+
+## Acceptance criteria
+
+- [x] The path shows the current level and marks it.
+- [x] Every level you could choose before can still be chosen.
+- [x] It works by keyboard, screen reader and touch.
+
+## Agent notes
+
+Look at the level picker first.
+
+## Outcome
+
+The settings level is now a path. Each step opens a small menu, and it works by keyboard and touch. All checks passed.
+`
+
 test('design shots', async ({ page, browser, baseURL }) => {
   // Room for the seeding and for every shot to run into its own 15 s limit.
   test.setTimeout(120_000 + 20_000 * opts.screens.length * opts.themes.length * opts.viewports.length)
   const org = await firstOrg(page.request)
   // A key prefix no other run uses: S plus four random letters.
   const key = 'S' + Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => 'ABCDEFGHJKLMNPRSTUVWXYZ'[b % 23]).join('')
-  const project = await cmd<{ id: string }>(page.request, 'issues.CreateProject', {
+  const project = await cmd<{ id: string; statuses: { id: string; name: string }[] }>(page.request, 'issues.CreateProject', {
     orgId: org.orgId, projectId: uuidv7(), workspaceId: org.wsId, name: 'Design pass', keyPrefix: key,
   })
   const seeds: [string, string, string][] = [
@@ -53,9 +78,10 @@ test('design shots', async ({ page, browser, baseURL }) => {
     if (!response.ok()) throw new Error(`Today date: ${response.status()}`)
     date = ((await response.json()) as { today: string }).today
   }
-  let lastIssueId = ''
+  let [firstIssueId, lastIssueId] = ['', '']
   for (const [index, [title, priority, type]] of seeds.entries()) {
     const issueId = uuidv7()
+    firstIssueId ||= issueId
     lastIssueId = issueId
     // The third issue is a sub-issue of the first, so the list shows a nested row.
     const parent = index === 2 ? { parent: `${key}-1` } : {}
@@ -69,10 +95,40 @@ test('design shots', async ({ page, browser, baseURL }) => {
       await cmd(page.request, 'issues.SetDueDate', { orgId: org.orgId, issueId, dueDate: due.toISOString().slice(0, 10) })
     }
   }
+  // Beside its status stands the next step; under way it has the longer words.
+  if (opts.screens.includes('status-menu')) {
+    const working = project.statuses.find((s) => s.name === 'In progress')!
+    await cmd(page.request, 'issues.SetStatus', { orgId: org.orgId, issueId: firstIssueId, statusId: working.id })
+  }
   for (const [name, color] of [['Design', 'violet'], ['Backend', 'sky'], ['Blocked', 'red']]) {
     await cmd(page.request, 'issues.CreateLabel', { orgId: org.orgId, projectId: project.id, labelId: uuidv7(), name, color })
   }
   const pageId = await createPage(page.request, org, { name: 'Design notes', doc: SAMPLE_DOC })
+  // Something for each group of Today: issues that wait, one an agent has, and one it finished.
+  if (todayPage) {
+    const review = project.statuses.find((s) => s.name === 'Review')!
+    await cmd(page.request, 'issues.SetStatusWaits', { orgId: org.orgId, projectId: project.id, statusId: review.id, waitsForPerson: true })
+    const add = (title: string, status: string) => cmd<{ key: string }>(page.request, 'issues.CreateIssue', { orgId: org.orgId, issueId: uuidv7(), projectId: project.id, title, status })
+    await add('Show the settings level as a path picker', 'Review')
+    const work = await add('Let the desktop board use the full width', 'In progress')
+    const done = await add('Pin the comment box in the phone issue view', 'In progress')
+    const agent = await agentOf(page.request)
+    await agent('issue_claim', { orgId: org.orgId, key: work.key, place: 'a-branch' })
+    await agent('issue_set_status', { orgId: org.orgId, key: done.key, status: 'Done' })
+  }
+  // An issue an agent finished, to check, and the next one after it.
+  const toCheck: string[] = []
+  if (opts.screens.some((s) => s.startsWith('check'))) {
+    const status = project.statuses.find((s) => s.name === 'Review')!
+    await cmd(page.request, 'issues.SetStatusWaits', { orgId: org.orgId, projectId: project.id, statusId: status.id, waitsForPerson: true })
+    await cmd(page.request, 'issues.RenameStatus', { orgId: org.orgId, projectId: project.id, statusId: status.id, name: 'To check' })
+    const agent = await agentOf(page.request)
+    for (const title of ['Compact the issue header on the phone', 'Show the settings level as a path picker']) {
+      const made = await cmd<{ key: string }>(page.request, 'issues.CreateIssue', { orgId: org.orgId, issueId: uuidv7(), projectId: project.id, title, markdown: CHECK_TEXT })
+      await agent('issue_set_status', { orgId: org.orgId, key: made.key, status: 'To check' })
+      toCheck.unshift(made.key)
+    }
+  }
   // For the AI banner: a page tagged for AI.
   let aiPageId = ''
   if (opts.screens.includes('ai-page')) {
@@ -128,6 +184,12 @@ test('design shots', async ({ page, browser, baseURL }) => {
     // The same project as a board (the switch is remembered, so set it below).
     board: `/o/${org.orgId}/p/${key}`,
     issue: `/o/${org.orgId}/issue/${key}-1`,
+    // The same with its status menu open.
+    'status-menu': `/o/${org.orgId}/issue/${key}-1`,
+    check: `/o/${org.orgId}/issue/${toCheck[0]}`,
+    // The same with its question open, and the next issue after Accept (undone again below).
+    'check-send-back': `/o/${org.orgId}/issue/${toCheck[0]}`,
+    'check-accepted': `/o/${org.orgId}/issue/${toCheck[0]}`,
     page: `/o/${org.orgId}/page/${pageId}`,
     // A page tagged for AI, with its banner.
     'ai-page': `/o/${org.orgId}/page/${aiPageId}`,
@@ -161,6 +223,19 @@ test('design shots', async ({ page, browser, baseURL }) => {
     // The live-events connection stays open while the organization is loaded.
     await p.goto(routes[screen], { waitUntil: 'load' })
     if (screen === 'today') await p.getByTestId('today-row').filter({ hasText: seeds[0][0] }).waitFor()
+    if (screen.startsWith('check')) await p.getByTestId('check-panel').waitFor()
+    if (screen === 'check-send-back') {
+      await p.getByTestId('check-bar').getByRole('button', { name: 'Send back' }).click()
+      await p.getByRole('textbox', { name: 'What is missing?' }).fill('The menu closes when I scroll on my phone.')
+    }
+    if (screen === 'check-accepted') {
+      await p.getByTestId('check-bar').getByRole('button', { name: 'Accept' }).click()
+      await p.getByTestId('issue-position').getByText('1 left to check').waitFor()
+    }
+    if (screen === 'status-menu') {
+      await p.getByTestId('issue-status').click()
+      await p.getByTestId('status-menu').waitFor()
+    }
     if (screen === 'ai-page') await p.getByTestId('ai-banner').waitFor()
     if (screen === 'audit') await p.getByRole('list', { name: 'Audit events' }).waitFor()
     if (screen === 'backup') {
@@ -192,6 +267,10 @@ test('design shots', async ({ page, browser, baseURL }) => {
     await p.waitForTimeout(400) // let entrance motion settle
     const path = `${opts.out}/${name}.png`
     await p.screenshot({ path, fullPage: settings.has(screen) })
+    if (screen === 'check-accepted') {
+      await p.getByTestId('message').getByRole('button', { name: 'Undo' }).click()
+      await p.getByRole('heading', { level: 1, name: 'Show the settings level as a path picker' }).waitFor()
+    }
     console.log(`SHOT ${path}`)
   }
   // A screen that never gets ready fails on its own, not at the test's limit.

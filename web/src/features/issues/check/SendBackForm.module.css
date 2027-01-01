@@ -1,0 +1,32 @@
+.form {
+  flex: 1;
+  max-width: 592px;
+  min-width: 0;
+}
+
+.form .label {
+  color: var(--ink);
+  font-size: var(--text-ui);
+  margin-top: 0;
+}
+
+.form .answer {
+  display: block;
+  /* It grows with the text. */
+  field-sizing: content;
+  line-height: var(--line-ui);
+  max-height: 40dvh;
+  min-height: 84px;
+  padding: var(--space-12);
+  resize: none;
+}
+
+.buttons {
+  display: flex;
+  gap: var(--space-12);
+  margin-top: var(--space-12);
+}
+
+.send {
+  flex: 1;
+}

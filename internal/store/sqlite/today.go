@@ -28,15 +28,21 @@ func (s IssuesStore) Workspaces(ctx context.Context, orgID string) ([]issues.Tod
 	return out, err
 }
 
-func (s IssuesStore) DoneToday(ctx context.Context, orgID string, projectIDs []string, userID string, start, end time.Time) (count int, err error) {
+func (s IssuesStore) DoneToday(ctx context.Context, orgID string, projectIDs []string, userID string, start, end time.Time) (count int, last *issues.TodayDone, err error) {
 	err = s.read(ctx, orgID, func(q Querier) error {
-		return q.QueryRowContext(ctx, `
-			SELECT count(*) FROM issue i JOIN status s ON s.status_id = i.status_id
+		// The one row holds the latest issue, and the count of them all.
+		return eachRow(ctx, q, func(row scanner) error {
+			last = &issues.TodayDone{}
+			return row.Scan(&count, &last.Key, &last.Title)
+		}, `
+			SELECT count(*) OVER (), p.key_prefix || '-' || i.number, i.title
+			  FROM issue i JOIN status s ON s.status_id = i.status_id JOIN project p ON p.project_id = i.project_id
 			 WHERE i.org_id = ? AND i.assignee_id = ? AND i.done_at >= ? AND i.done_at < ? AND i.trash_unit_id IS NULL
-			   AND s.category = ? AND i.project_id IN (SELECT value FROM json_each(?))`,
-			orgID, userID, fmtTime(start), fmtTime(end), issues.CategoryDone, jsonList(projectIDs)).Scan(&count)
+			   AND s.category = ? AND i.project_id IN (SELECT value FROM json_each(?))
+			 ORDER BY i.done_at DESC, i.issue_id DESC LIMIT 1`,
+			orgID, userID, fmtTime(start), fmtTime(end), issues.CategoryDone, jsonList(projectIDs))
 	})
-	return count, err
+	return count, last, err
 }
 
 func scanTodayIssue(row scanner) (issues.TodayIssue, error) {
