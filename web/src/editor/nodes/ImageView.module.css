@@ -82,6 +82,7 @@
   color: var(--muted);
   font-size: var(--text-meta);
   margin-top: var(--space-6);
+  max-width: var(--spacing-text-width);
 }
 
 @media (prefers-reduced-motion: reduce) {

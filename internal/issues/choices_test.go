@@ -119,6 +119,19 @@ func TestChoicesDoneIsCurrent(t *testing.T) {
 	}
 }
 
+// Someone else may have changed the choices since the issue was read.
+func TestChoicesNotSeen(t *testing.T) {
+	c := newChoices(t)
+	seen := c.byKey(c.issue.Key).Issue.ContentRevision
+	c.choose(person(), "Blue", true)
+	_, err := c.as(person(), issues.CmdSetChoicesDone, map[string]any{"done": true, "seenRevision": seen})
+	_ = reason(t, err, pipeline.CodeConflict, "choices_changed")
+	c.mustAs(person(), issues.CmdSetChoicesDone, map[string]any{"done": true, "seenRevision": seen + 1})
+	if m := c.done(); m == nil || !m.Current {
+		t.Fatalf("mark = %+v", m)
+	}
+}
+
 // Marking tells who and is no version; clearing nothing is no entry.
 func TestChoicesDoneIsActivity(t *testing.T) {
 	c := newChoices(t)

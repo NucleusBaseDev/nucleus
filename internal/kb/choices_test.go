@@ -52,6 +52,25 @@ func TestPageChoicesDone(t *testing.T) {
 	}
 }
 
+// Someone else may have changed the choices since the page was read.
+func TestPageChoicesNotSeen(t *testing.T) {
+	e := newEnv(t)
+	p := e.page(e.home, "Colors")
+	e.write(p, colors)
+	seen := e.readPage(p).ContentRevision
+	e.write(p, "- [ ] sweep\n\n"+colors)
+	_, err := e.dispatch(kb.CmdSetChoicesDone, map[string]any{"pageId": p, "done": true, "seenRevision": seen})
+	reason(t, err, pipeline.CodeConflict, "choices_changed")
+	if m := e.readPage(p).ChoicesDone; m != nil {
+		t.Fatalf("mark = %+v", m)
+	}
+	e.must(kb.CmdSetChoicesDone, map[string]any{"pageId": p, "done": true, "seenRevision": seen + 1})
+	e.must(kb.CmdSetChoicesDone, map[string]any{"pageId": p, "done": false, "seenRevision": seen})
+	if m := e.readPage(p).ChoicesDone; m != nil {
+		t.Fatalf("mark after it was taken away = %+v", m)
+	}
+}
+
 // A copy asks the same question again: nobody has answered it there.
 func TestPageFromTemplateHasNoMark(t *testing.T) {
 	e := newEnv(t)

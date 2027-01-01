@@ -100,6 +100,8 @@
   --spacing-box-pad-y: 44px;
   --spacing-box-pad-x: 28px;
   --spacing-text-pad-x: 36px;
+  /* The text of an issue or page: 580px at the standard text size, about 77 characters a line, and as many in a theme's. */
+  --spacing-text-width: calc(var(--text-prose) * 36.25);
   --spacing-readable-width: 720px;
   --spacing-readable-width-expanded: 960px;
   --spacing-list-max: 1440px;

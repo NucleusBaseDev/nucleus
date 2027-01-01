@@ -67,8 +67,8 @@ export function TableView({ node, editor, getPos, selected, selectionInside }: R
   return (
     <NodeViewWrapper
       ref={wrap}
-      // nb-table: prose.css lets a block with this class be wider than the text.
-      className={classes('nb-table', styles.tableBlock)}
+      className={styles.tableBlock}
+      data-wide="content"
       data-testid="table-block"
       data-handled=""
       data-active={selected || selectionInside || undefined}

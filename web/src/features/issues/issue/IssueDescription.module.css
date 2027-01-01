@@ -3,10 +3,9 @@
 }
 
 /* Its blocks keep to the content column (IssueView.module.css). The editor
-   spans the main width, so a wide table may use it (editor/prose.css). */
-.description > :not(.editor) {
-  max-width: var(--column);
-  transition: max-width 500ms cubic-bezier(0.22, 1, 0.36, 1);
+   and a version in its place span the main width, so a wide block may use it (editor/prose.css). */
+.description > :not(.editor, [data-full-width]) {
+  max-width: var(--spacing-text-width);
 }
 
 /* Nothing written (FEN-264): one line, not the room for a text. */
@@ -35,7 +34,7 @@
   color: var(--muted);
   cursor: pointer;
   font: inherit;
-  max-width: var(--column);
+  max-width: var(--spacing-text-width);
   min-height: var(--spacing-touch-min);
   padding: 0 var(--space-16);
   /* Over the editor, which is positioned. */
@@ -52,10 +51,4 @@
 .invite:hover {
   border-color: var(--accent);
   color: var(--accent-text);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .description > :not(.editor) {
-    transition: none;
-  }
 }

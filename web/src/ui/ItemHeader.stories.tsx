@@ -2,8 +2,9 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { fn } from 'storybook/test'
 import { framedInDocs, signedIn, withRouter } from '../../.storybook/decorators'
 import { AppFrame } from './AppFrame'
-import { Button } from './Button'
+import { Button, IconButton } from './Button'
 import { ContextLogo } from './ContextLogo'
+import { CopyIcon } from './icons'
 import { ItemHeader, ItemPath } from './ItemHeader'
 import { MoreMenu } from './MoreMenu'
 import { PanelToggle } from './PanelToggle'
@@ -14,9 +15,10 @@ const meta = {
   subcomponents: { ItemPath },
   parameters: { layout: 'fullscreen', ...framedInDocs(260) },
   decorators: [withRouter, signedIn()],
-  argTypes: { path: { control: false }, afterPath: { control: false }, steps: { control: false }, actions: { control: false }, actionsRef: { control: false }, side: { control: false } },
+  argTypes: { path: { control: false }, copy: { control: false }, afterPath: { control: false }, steps: { control: false }, actions: { control: false }, actionsRef: { control: false }, side: { control: false } },
   args: {
     path: <ItemPath steps={[{ name: 'Frontend' }, { name: 'FEN-260', isKey: true }]} />,
+    copy: <IconButton size="small" aria-label="Copy for agent"><CopyIcon /></IconButton>,
     actions: (
       <>
         <Button kind="quiet" size="small">Edit</Button>

@@ -3,7 +3,8 @@
 
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
 import type { Doc } from '../editor/schema/model'
-import { ApiError, getPage, type PageJSON } from './client'
+import type { ChoiceMarks } from './choiceMarks'
+import { ApiError, getPage, type PageChoicesJSON, type PageJSON } from './client'
 import type { CreatePageP } from './kbCreates'
 import { EMPTY_DOC, kbKeys, type PageAi, type PageContent } from './kbRows'
 import type { KbTree } from './kbTree'
@@ -11,7 +12,7 @@ import type { PageDrafts } from './pageDrafts'
 import type { CommandQueue } from './queue'
 import { retryOnce, storedEditsKnown } from './reads'
 
-type Deps = { qc: QueryClient; queue: CommandQueue; tree: KbTree; drafts: PageDrafts }
+type Deps = { qc: QueryClient; queue: CommandQueue; tree: KbTree; drafts: PageDrafts; choices: ChoiceMarks<PageChoicesJSON> }
 
 export class PageRead {
   private readonly deps: Deps
@@ -36,7 +37,7 @@ export class PageRead {
           if (!p.templateId) return { content: pending ?? p.content ?? EMPTY_DOC, contentRevision: drafts.acked.get(pageId) ?? 0 }
           await createSettled(queue, created.commandId)
         }
-        const { content, ...meta } = this.withAi(orgId, await getPage(orgId, pageId, signal))
+        const { content, ...meta } = this.row(orgId, await getPage(orgId, pageId, signal))
         const live = drafts.takeLiveRead(pageId)
         tree.setPageMeta(orgId, { ...meta })
         queue.reapply((e) => e.target === pageId && e.name !== 'kb.UpdatePageContent')
@@ -47,15 +48,16 @@ export class PageRead {
     })
   }
 
-  /** Keeps what the read says about the AI tag beside the page's row, and returns the rest. */
-  private withAi(orgId: string, { ai, ...page }: PageJSON) {
+  /** Keeps what the read says about the AI tag and the choices beside the page's row, and returns the rest. */
+  private row(orgId: string, { ai, choicesDone, ...page }: PageJSON) {
     this.deps.qc.setQueryData<PageAi>(kbKeys.pageAi(orgId, page.id), ai ?? null)
+    this.deps.choices.received(orgId, page.id, choicesDone, page.content as Doc)
     return page
   }
 
   /** Reads the page again from the server (after a restore): the tree, the counters and the row. */
   async reload(orgId: string, pageId: string) {
-    const { content, ...meta } = this.withAi(orgId, await getPage(orgId, pageId))
+    const { content, ...meta } = this.row(orgId, await getPage(orgId, pageId))
     this.deps.tree.setPageMeta(orgId, { ...meta })
     this.deps.drafts.replace(orgId, pageId, { content: content as Doc, contentRevision: meta.contentRevision })
   }

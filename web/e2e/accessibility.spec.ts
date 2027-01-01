@@ -4,7 +4,7 @@ import { v7 as uuidv7 } from 'uuid'
 import { agentOf } from './agent-helpers.ts'
 import { KNOWN, type KnownProblem } from './a11yKnown.ts'
 import { cmd, createPage, enterEdit, isolatedOrg, isPhone, uniq, withIds, type Org } from './kb-helpers.ts'
-import { SAMPLE_DOC } from './sample-doc.ts'
+import { CHOICES_DOC, SAMPLE_DOC } from './sample-doc.ts'
 import { activate, expect, test, type Page } from './test.ts'
 
 // The main screens with real content have no accessibility problem that axe
@@ -14,6 +14,9 @@ import { activate, expect, test, type Page } from './test.ts'
 const RULES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa']
 
 type Seed = { org: Org; projectId: string; pageId: string; cookies: Awaited<ReturnType<BrowserContext['cookies']>> }
+
+/** Every kind of block, and lists to choose from. */
+const DOC = { schemaVersion: 1, content: [...SAMPLE_DOC.content, ...CHOICES_DOC.content] }
 
 /** An admin of their own organization, with a project, issues in several states, one of them full, and a page with every kind of block. */
 async function seed(page: Page): Promise<Seed> {
@@ -27,7 +30,7 @@ async function seed(page: Page): Promise<Seed> {
   await cmd(request, 'org.GrantRole', { orgId: org.orgId, userId: user.userId, resourceKind: 'org', resourceId: org.orgId, role: 'admin' })
   const { today } = await (await request.get(`/api/v1/o/${org.orgId}/today?workspaceId=${org.wsId}`)).json() as { today: string }
   const first = uuidv7()
-  const description = withIds({ schemaVersion: 1, content: SAMPLE_DOC.content })
+  const description = withIds(DOC)
   const issues = [
     { issueId: first, title: 'Ship the priority field', priority: 'urgent', type: 'Feature', status: 'In progress', description },
     { title: 'Fix the stale draft', priority: 'high', type: 'Bug', status: 'Todo' },
@@ -45,7 +48,9 @@ async function seed(page: Page): Promise<Seed> {
   await cmd(request, 'issues.SetStatusWaits', { orgId: org.orgId, projectId: project.id, statusId: review.id, waitsForPerson: true })
   for (const status of ['Review', 'In progress']) await cmd(request, 'issues.CreateIssue', { orgId: org.orgId, projectId: project.id, issueId: uuidv7(), title: `One in ${status}`, status })
   await (await agentOf(request))('issue_claim', { orgId: org.orgId, key: 'WEB-7', place: 'a-branch' })
-  const pageId = await createPage(request, org, { name: 'Design notes', doc: SAMPLE_DOC })
+  const pageId = await createPage(request, org, { name: 'Design notes', doc: DOC })
+  // The page's choices are open, the issue's are marked as done.
+  await cmd(request, 'issues.SetChoicesDone', { orgId: org.orgId, issueId: first, done: true })
   const signIn = await request.post('/api/v1/cmd/org.SignIn', { data: { commandId: uuidv7(), payload: { username: user.username, password: user.password } } })
   expect(signIn.ok()).toBe(true)
   return { org, projectId: project.id, pageId, cookies: await page.context().cookies() }

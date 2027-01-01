@@ -162,7 +162,7 @@ export function PageDiff({
   const kinds = (Object.keys(COUNTED) as ChangeKind[]).filter((k) => counts[k])
   const Heading = kind === 'page' ? 'h1' : 'h2'
   return (
-    <section className={styles.versionDiff} aria-label="Version differences">
+    <section className={styles.versionDiff} data-full-width="" aria-label="Version differences">
       <p className={styles.diffSummary}>
         <span>
           Changes from {older.label} to {newer.label}

@@ -21,7 +21,14 @@
 
 /* Phone: over the title. */
 .keyline {
+  align-items: center;
+  display: flex;
   margin-bottom: var(--spacing-1);
+}
+
+/* Its touch area doesn't make the line higher. */
+.keyCopy {
+  margin-block: calc(var(--space-14) * -1);
 }
 
 .toProject {
@@ -36,17 +43,10 @@
 }
 
 .main > :not([data-full-width]) {
-  max-width: var(--column);
-  transition: max-width 500ms cubic-bezier(0.22, 1, 0.36, 1);
+  max-width: var(--spacing-text-width);
 }
 
 /* A row's fill goes round its words, which start at the column's own edge. */
 .attributes {
   margin-inline: calc(var(--space-10) * -1);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .main > :not([data-full-width]) {
-    transition: none;
-  }
 }

@@ -6,11 +6,12 @@
 
 import type { QueryClient } from '@tanstack/react-query'
 import type { Doc } from '../editor/schema/model'
-import type { ApiError, PageMetaJSON, SavedJSON } from './client'
+import type { ApiError, PageChoicesJSON, PageMetaJSON, SavedJSON } from './client'
 import { ISSUE_CONFLICT } from './issueDrafts'
 import { kbErrorCopy } from './kbErrors'
 import { EMPTY_DOC, kbKeys, type KbEvent, type PageContent } from './kbRows'
 import type { KbTree } from './kbTree'
+import type { ChoiceMarks } from './choiceMarks'
 import type { Outbox, OutboxEntry } from './outbox'
 import { boundedStorage, type CommandHandler, type CommandQueue } from './queue'
 import type { Signals } from './signals'
@@ -29,11 +30,15 @@ type ContentP = { orgId: string; pageId: string; content: Doc }
 const sameTree = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 type Deps = {
+  /** See PageDrafts.acked. */
+  acked: Map<string, number>
   qc: QueryClient
   queue: CommandQueue
   outbox: Outbox
   tree: KbTree
   signals: Signals<KbEvent>
+  /** The mark on its choices, which follows the saves here. */
+  choices: ChoiceMarks<PageChoicesJSON>
   /** Keeps a stale copy, based on revision `base`, as a version. */
   keepAsVersion: (orgId: string, pageId: string, base: number, content: Doc) => void
 }
@@ -41,7 +46,7 @@ type Deps = {
 export class PageDrafts {
   private readonly deps: Deps
   /** Per page: the content_revision this tab's tree is based on (last acknowledged). */
-  readonly acked = new Map<string, number>()
+  readonly acked: Map<string, number>
   private readonly stale = new Map<string, Stale>()
   private readonly liveReads = new Set<string>()
   private readonly editorSnapshots = new Map<string, () => Doc | undefined>()
@@ -54,6 +59,7 @@ export class PageDrafts {
 
   constructor(deps: Deps) {
     this.deps = deps
+    this.acked = deps.acked
   }
 
   // ---- lifecycle --------------------------------------------------------------
@@ -184,14 +190,14 @@ export class PageDrafts {
   /** Autosave: one content write per page in the queue at a time, merged into the newest tree. */
   update(orgId: string, pageId: string, content: Doc, opts: { keepalive?: boolean }) {
     if (this.stale.has(pageId)) return
-    const { queue } = this.deps
+    const { queue, choices } = this.deps
     this.saveErrors.delete(pageId)
     const earlier = [...queue.entries()].reverse().find((e) => e.name === WRITE && e.target === pageId)
     queue.enqueue({
       orgId,
       name: WRITE,
       target: pageId,
-      coalesce: `content:${pageId}`,
+      coalesce: `content:${pageId}${choices.writeKey(pageId)}`,
       baseHint: this.acked.get(pageId) ?? earlier?.baseHint ?? 0,
       payload: { orgId, pageId, content } satisfies ContentP,
       keepalive: opts.keepalive,
@@ -218,8 +224,9 @@ export class PageDrafts {
 
   /** A content write (or create) was acknowledged at rev: later queued writes to the page build on it. */
   contentAcked(pageId: string, rev: number) {
-    const { queue } = this.deps
+    const { queue, choices } = this.deps
     this.acked.set(pageId, rev)
+    choices.contentAcked(pageId, rev)
     const waiting = this.incoming.get(pageId)
     if (waiting && waiting.contentRevision <= rev) this.incoming.delete(pageId)
     for (const x of queue.entries()) {
@@ -312,7 +319,7 @@ export class PageDrafts {
   }
 
   private handler(): CommandHandler {
-    const { qc, tree } = this.deps
+    const { qc, tree, choices } = this.deps
     return {
       // The base is taken at send time: the last content_revision acknowledged for this tab's tree.
       prepare: (e) => ({ ...e.payload, baseContentRevision: e.baseHint ?? 0 }),
@@ -339,6 +346,7 @@ export class PageDrafts {
         tree.setPageMeta(e.orgId, { ...cur, ...m, pending: false, failed: undefined })
         tree.reapplyFor(m.id)
         this.noteSaved(m.id)
+        choices.saved(e.orgId, m.id, ((e.sent ?? e.payload) as ContentP).content)
       },
       rejected: (e, err, isCurrent) => this.refused(e, err, isCurrent),
     }
@@ -355,6 +363,8 @@ export class PageDrafts {
   private async refused(e: OutboxEntry, err: ApiError, isCurrent: () => boolean) {
     const { queue, outbox, signals } = this.deps
     const p = e.payload as ContentP
+    // Choices that were not saved are not marked as done either.
+    queue.dropFollowing(e)
     if (err.code !== 'stale_revision') {
       this.saveErrors.set(p.pageId, kbErrorCopy(err))
       signals.notify()
@@ -379,7 +389,8 @@ export class PageDrafts {
     }
     // Kept until resolved, so the notice comes back after a reload.
     this.stale.set(p.pageId, { latest, latestRevision, local, ...(base !== undefined ? { baseRevision: base } : {}) })
-    queue.drop((x) => x.name === WRITE && x.target === p.pageId)
+    // And a mark that waited for one of them: what it marks isn't saved.
+    for (const gone of queue.drop((x) => x.name === WRITE && x.target === p.pageId)) queue.dropFollowing(gone)
     // The edits are kept as a version before anything else (AD-17); a
     // replayed write found stale at startup takes the same path (AD-16).
     // The base is the revision this tab's tree builds on; never guessed.

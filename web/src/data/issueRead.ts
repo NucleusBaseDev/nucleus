@@ -2,14 +2,15 @@
 
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
 import type { Doc } from '../editor/schema/model'
-import { getIssueByKey } from './client'
+import type { ChoiceMarks } from './choiceMarks'
+import { getIssueByKey, type IssueChoicesJSON, type IssueViewJSON } from './client'
 import type { IssueCache } from './issueCache'
 import type { IssueDrafts } from './issueDrafts'
 import { issuesKeys, type IssueRef } from './issueRows'
 import type { CommandQueue } from './queue'
 import { retryOnce, storedEditsKnown } from './reads'
 
-type Deps = { qc: QueryClient; queue: CommandQueue; cache: IssueCache; drafts: IssueDrafts }
+type Deps = { qc: QueryClient; queue: CommandQueue; cache: IssueCache; drafts: IssueDrafts; choices: ChoiceMarks<IssueChoicesJSON> }
 
 export class IssueRead {
   private readonly deps: Deps
@@ -27,7 +28,7 @@ export class IssueRead {
         await storedEditsKnown(queue)
         const countedAt = cache.changes.mark()
         const v = await getIssueByKey(orgId, key, signal)
-        const { description, ...row } = v.issue
+        const { description, ...row } = this.row(orgId, v)
         if (v.parent) cache.noteParents([v.parent])
         const live = drafts.takeLiveRead(row.id)
         cache.setProjectOf(orgId, v, countedAt)
@@ -42,10 +43,16 @@ export class IssueRead {
     })
   }
 
+  /** Keeps what the read says about the choices beside the issue's row, and returns the rest. */
+  private row(orgId: string, { issue: { choicesDone, ...issue } }: IssueViewJSON) {
+    this.deps.choices.received(orgId, issue.id, choicesDone, issue.description as Doc)
+    return issue
+  }
+
   /** Reads only the issue's fields again: an open description is not touched. */
   async refreshRow(orgId: string, issueId: string, key: string) {
     const { cache } = this.deps
-    const { description: _, ...row } = (await getIssueByKey(orgId, key)).issue
+    const { description: _, ...row } = this.row(orgId, await getIssueByKey(orgId, key))
     cache.setIssue(orgId, row)
     cache.reapplyFor(issueId)
   }
@@ -60,7 +67,7 @@ export class IssueRead {
       return
     }
     const v = await getIssueByKey(orgId, key)
-    const { description, ...row } = v.issue
+    const { description, ...row } = this.row(orgId, v)
     cache.setIssue(orgId, { ...row })
     drafts.replace(orgId, row.id, { description: description as Doc, contentRevision: row.contentRevision })
   }

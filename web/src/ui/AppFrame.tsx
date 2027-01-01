@@ -2,6 +2,7 @@ import { useRouterState } from '@tanstack/react-router'
 import { Dialog } from 'radix-ui'
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode, type RefObject } from 'react'
 import { IconButton } from './Button'
+import { CopyByHand } from './CopyByHand'
 import { CloseIcon, MenuIcon } from './icons'
 import { Lockup } from './Logo'
 import { MessageHost } from './MessageHost'
@@ -115,6 +116,7 @@ export function AppFrame({ rail, header, account, navigation: Navigation, childr
           {children}
         </main>
         <div className={styles.messagePlace}><MessageHost /></div>
+        <CopyByHand />
         <Navigation openDrawer={(from) => {
           alternateOpener.current = from
           setOpen(true)
@@ -147,6 +149,7 @@ export function AppFrame({ rail, header, account, navigation: Navigation, childr
         <TopBarContext.Provider value={topBar}>{children}</TopBarContext.Provider>
       </main>
       <div className={styles.messagePlace}><MessageHost /></div>
+      <CopyByHand />
     </div>
   )
 }

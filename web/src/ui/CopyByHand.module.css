@@ -1,0 +1,7 @@
+.line {
+  display: block;
+  margin-top: var(--spacing-3);
+  overflow-wrap: anywhere;
+  padding-block: var(--space-8);
+  resize: none;
+}

@@ -6,11 +6,12 @@
 
 import type { QueryClient } from '@tanstack/react-query'
 import type { Doc } from '../editor/schema/model'
-import type { ApiError, IssueJSON, SavedJSON } from './client'
+import type { ApiError, IssueChoicesJSON, IssueJSON, SavedJSON } from './client'
 import type { HistoryData } from './history'
 import type { IssueCache } from './issueCache'
 import { issuesErrorCopy } from './issueErrors'
 import { EMPTY_DOC, issuesKeys, type IssueDetail, type IssuesEvent } from './issueRows'
+import type { ChoiceMarks } from './choiceMarks'
 import type { Outbox, OutboxEntry } from './outbox'
 import { boundedStorage, type CommandHandler, type CommandQueue } from './queue'
 import type { Signals } from './signals'
@@ -27,11 +28,15 @@ type DescriptionP = { orgId: string; issueId: string; content: Doc }
 const sameTree = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 type Deps = {
+  /** See IssueDrafts.acked. */
+  acked: Map<string, number>
   qc: QueryClient
   queue: CommandQueue
   outbox: Outbox
   cache: IssueCache
   signals: Signals<IssuesEvent>
+  /** The mark on its choices, which follows the saves here. */
+  choices: ChoiceMarks<IssueChoicesJSON>
   /** Keeps a stale copy as a version. */
   history: HistoryData | undefined
 }
@@ -39,7 +44,7 @@ type Deps = {
 export class IssueDrafts {
   private readonly deps: Deps
   /** Per issue: the content_revision the held tree is based on (last acknowledged). */
-  readonly acked = new Map<string, number>()
+  readonly acked: Map<string, number>
   private readonly stale = new Map<string, StaleDescription>()
   private readonly liveReads = new Set<string>()
   private readonly editorSnapshots = new Map<string, () => Doc | undefined>()
@@ -51,6 +56,7 @@ export class IssueDrafts {
 
   constructor(deps: Deps) {
     this.deps = deps
+    this.acked = deps.acked
   }
 
   // ---- lifecycle --------------------------------------------------------------
@@ -186,14 +192,14 @@ export class IssueDrafts {
   /** Autosave: one write per issue in the queue at a time, merged into the newest tree. */
   update(orgId: string, issueId: string, content: Doc, opts: { keepalive?: boolean }) {
     if (this.stale.has(issueId)) return
-    const { queue } = this.deps
+    const { queue, choices } = this.deps
     this.saveErrors.delete(issueId)
     const earlier = [...queue.entries()].reverse().find((e) => e.name === WRITE && e.target === issueId)
     queue.enqueue({
       orgId,
       name: WRITE,
       target: issueId,
-      coalesce: `description:${issueId}`,
+      coalesce: `description:${issueId}${choices.writeKey(issueId)}`,
       baseHint: this.acked.get(issueId) ?? earlier?.baseHint ?? 0,
       payload: { orgId, issueId, content } satisfies DescriptionP,
       keepalive: opts.keepalive,
@@ -218,8 +224,9 @@ export class IssueDrafts {
 
   /** A description write (or create) was acknowledged at rev: later queued writes build on it. */
   contentAcked(issueId: string, rev: number) {
-    const { queue } = this.deps
+    const { queue, choices } = this.deps
     this.acked.set(issueId, rev)
+    choices.contentAcked(issueId, rev)
     const waiting = this.incoming.get(issueId)
     if (waiting && waiting.contentRevision <= rev) this.incoming.delete(issueId)
     for (const x of queue.entries()) {
@@ -311,7 +318,7 @@ export class IssueDrafts {
   }
 
   private handler(): CommandHandler {
-    const { qc, cache, signals } = this.deps
+    const { qc, cache, signals, choices } = this.deps
     return {
       prepare: (e) => ({ ...e.payload, baseContentRevision: e.baseHint ?? 0 }),
       apply: (e) => {
@@ -340,6 +347,7 @@ export class IssueDrafts {
         if (!i.criteria) void qc.invalidateQueries({ queryKey: ['issues', e.orgId, 'issueList', i.projectId], refetchType: 'none' })
         cache.reapplyFor(i.id)
         this.savedAt.set(i.id, Date.now())
+        choices.saved(e.orgId, i.id, ((e.sent ?? e.payload) as DescriptionP).content)
         signals.notify()
       },
       rejected: (e, err, isCurrent) => this.refused(e, err, isCurrent),
@@ -355,6 +363,8 @@ export class IssueDrafts {
   private async refused(e: OutboxEntry, err: ApiError, isCurrent: () => boolean) {
     const { queue, outbox, signals, history } = this.deps
     const p = e.payload as DescriptionP
+    // Choices that were not saved are not marked as done either.
+    queue.dropFollowing(e)
     if (err.code !== 'stale_revision') {
       this.saveErrors.set(p.issueId, issuesErrorCopy(err))
       signals.notify()
@@ -378,7 +388,8 @@ export class IssueDrafts {
       this.stale.set(p.issueId, { latest, latestRevision, local, persisting: true })
     }
     this.stale.set(p.issueId, { latest, latestRevision, local, ...(base !== undefined ? { baseRevision: base } : {}) })
-    queue.drop((x) => x.name === WRITE && x.target === p.issueId)
+    // And a mark that waited for one of them: what it marks isn't saved.
+    for (const gone of queue.drop((x) => x.name === WRITE && x.target === p.issueId)) queue.dropFollowing(gone)
     if (base === undefined || !history) this.stale.set(p.issueId, { latest, latestRevision, local, keepFailed: true })
     else history.keepAsVersion(p.orgId, 'issue', p.issueId, base, local)
     signals.notify()

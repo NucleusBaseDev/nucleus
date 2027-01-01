@@ -25,7 +25,7 @@ export function ImageView({ node, editor, getPos, selected }: ReactNodeViewProps
   const [failed, setFailed] = useState('')
   const show = url && failed !== url
   return (
-    <NodeViewWrapper className={block.block} data-testid="image-block" data-handled="" data-active={selected || undefined}>
+    <NodeViewWrapper className={block.block} data-testid="image-block" data-wide="content" data-handled="" data-active={selected || undefined}>
       <BlockHandle editor={editor} getPos={getPos} name="Image" />
       <figure className={classes(styles.imageFigure, block.ring)} contentEditable={false}>
         {show ? (

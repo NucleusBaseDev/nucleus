@@ -3,7 +3,7 @@ import type { Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { agentOf } from './agent-helpers.ts'
 import { cmd, enterEdit, isolatedOrg, isPhone, leaveIssue, uniq, withIds, type DocNode } from './kb-helpers.ts'
-import { activate, expect, test } from './test.ts'
+import { activate, chromiumOnly, expect, test } from './test.ts'
 
 // An issue that waits for a person: what was done and asked for first, and
 // Accept and Send back in place of the comment box.
@@ -126,6 +126,48 @@ test('a tick goes to its own box, and editing shows the text as written', async 
   await page.reload()
   await expect(panel(page)).toContainText('The level is now a path. Tested.')
 })
+
+test('choices and headings work in the checking order too', async ({ page }) => {
+  await permit(page, ['clipboard-read', 'clipboard-write'])
+  const pick = (name: string, ...options: string[]): DocNode[] => [heading(name), { type: 'taskList', attrs: { choice: 'one' }, content: options.map((o) => ({ type: 'taskItem', attrs: { checked: false }, content: [paragraph(o)] })) }]
+  const { url, made, agent, org } = await setUp(page, ['Path'], [...pick('Look', 'Round', 'Square'), ...WRITTEN.slice(2)])
+  await page.goto(url('Path'))
+  const view = page.getByTestId('issue-view')
+  const choices = page.getByTestId('choices-panel')
+  await expect(choices).toHaveAttribute('data-state', 'open')
+  if (isPhone(page)) await activate(page.getByRole('button', { name: 'Look' }))
+  await activate(view.getByRole('radio', { name: /Square$/ }))
+  await expect(view.locator('[data-choice-count="1 chosen, pick one"]')).toBeVisible()
+  await activate(choices.getByRole('button', { name: 'I’m done choosing' }))
+  await expect(choices).toHaveAttribute('data-state', 'done')
+  await expect(choices).toContainText('Your agent can see it.')
+  const read = () => agent('issue_get', { orgId: org.orgId, key: made.Path.key }) as Promise<{ choicesDone: { current: boolean } | null }>
+  expect((await read()).choicesDone).toMatchObject({ current: true })
+  // A criterion is no choice: the mark holds.
+  await activate(panel(page).getByRole('checkbox').nth(1))
+  await expect(panel(page).getByText('3 of 3 done')).toBeVisible()
+  await expect(choices).toHaveAttribute('data-state', 'done')
+  await activate(view.getByRole('radio', { name: /Round$/ }))
+  await expect(choices).toHaveAttribute('data-state', 'changed')
+  await expect.poll(async () => (await read()).choicesDone?.current).toBe(false)
+
+  const copies = page.getByRole('button', { name: 'Copy this heading for an agent' })
+  for (const [name, at] of [['Outcome', 0], ['Acceptance criteria', 1], ['Look', 2]] as const) {
+    if (!isPhone(page)) await view.getByRole('heading', { name }).hover()
+    await expect(copies.nth(at)).toHaveAccessibleDescription(name)
+    await expect(copies.nth(at)).toHaveCSS('opacity', '1')
+    await activate(copies.nth(at))
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(new RegExp(`^${made.Path.key}: Path, section "${name}" \\(nucleus://issue/${made.Path.id}#.+\\)$`))
+    await activate(message(page).getByRole('button', { name: 'Dismiss' }))
+  }
+  const section = (await page.evaluate(() => navigator.clipboard.readText())).match(/#(.+)\)$/)![1]
+  expect(await agent('issue_read_section', { orgId: org.orgId, key: made.Path.key, section })).toMatchObject({ markdown: expect.stringContaining('## Look') })
+})
+
+async function permit(page: Page, permissions: string[]) {
+  chromiumOnly(page, 'clipboard permissions')
+  await page.context().grantPermissions(permissions)
+}
 
 async function leaveEdit(page: Page) {
   if (isPhone(page)) await activate(page.getByRole('button', { name: 'Done', exact: true }))

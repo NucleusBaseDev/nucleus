@@ -1,6 +1,7 @@
 import { NodeViewContent, NodeViewWrapper, useEditorState, type ReactNodeViewProps } from '@tiptap/react'
-import { useEffect, useReducer } from 'react'
+import { useEffect } from 'react'
 import { ChevronIcon } from '../icons'
+import { setTogglesOpen } from '../schema/toggle'
 import { classes } from '../../ui/classes'
 import block from '../block.module.css'
 import styles from './ToggleView.module.css'
@@ -10,29 +11,25 @@ import styles from './ToggleView.module.css'
  * or hides the blocks after the summary. Open state is view-only.
  */
 export function ToggleView({ node, editor, getPos }: ReactNodeViewProps) {
-  const [, rerender] = useReducer((x: number) => x + 1, 0)
   const id = node.attrs.id as string | null
-  const openSet = editor.storage.toggle.open
-  const open = !!id && openSet.has(id)
   const summary = node.firstChild?.textContent ?? ''
 
   const setOpen = (v: boolean) => {
-    if (!id) return
-    if (v) openSet.add(id)
-    else openSet.delete(id)
-    rerender()
+    if (id) setTogglesOpen(editor, [id], v)
   }
 
-  // Re-checked on every selection change: the caret in the hidden body opens the toggle, so it is never invisible.
-  const caretInBody = useEditorState({
+  // Read again after every transaction: what opens it from elsewhere sends one (setTogglesOpen), and the caret in the hidden body opens the toggle, so it is never invisible.
+  const { open, caretInBody } = useEditorState({
     editor,
     selector: ({ editor: e }) => {
+      const open = !!id && e.storage.toggle.open.has(id)
+      const closed = { open, caretInBody: false }
       const pos = getPos()
-      if (typeof pos !== 'number') return false
+      if (typeof pos !== 'number') return closed
       const t = e.state.doc.nodeAt(pos)
-      if (t?.type.name !== 'toggle' || !t.firstChild) return false
+      if (t?.type.name !== 'toggle' || !t.firstChild) return closed
       const { from, to } = e.state.selection
-      return from >= pos + 1 + t.firstChild.nodeSize && to <= pos + t.nodeSize
+      return { open, caretInBody: from >= pos + 1 + t.firstChild.nodeSize && to <= pos + t.nodeSize }
     },
   })
   useEffect(() => {

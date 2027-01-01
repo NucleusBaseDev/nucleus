@@ -79,3 +79,25 @@ export const SAMPLE_DOC: Doc = {
     p(),
   ],
 }
+
+/** A page that asks to choose: one of a few, any of many (one with options of its own), and a list to do. */
+export const CHOICES_DOC: Doc = {
+  schemaVersion: 1,
+  content: [
+    p(t('Look at the drawings, then choose one base and everything that should change.')),
+    h(3, 'Choose the base'),
+    { type: 'taskList', attrs: { choice: 'one' }, content: [task(true, 'Keep the page as it is, with the outline beside it'), task(false, 'Outline in a menu only'), task(false, 'Outline above the text')] },
+    h(3, 'Choose what changes'),
+    {
+      type: 'taskList',
+      attrs: { choice: 'any' },
+      content: [
+        task(true, 'Lines stop at 75 characters'),
+        { type: 'taskItem', attrs: { checked: true }, content: [p(t('Wide blocks use all the room')), { type: 'taskList', attrs: { choice: 'any' }, content: [task(true, 'Tables'), task(false, 'Diagrams')] }] },
+        task(false, 'Larger text on the phone'),
+      ],
+    },
+    h(3, 'Then do'),
+    { type: 'taskList', content: [task(true, 'Draw the page'), task(false, 'Tell the others')] },
+  ],
+}

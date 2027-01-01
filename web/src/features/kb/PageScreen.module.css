@@ -18,16 +18,8 @@
   }
 }
 
-/* The editor spans the whole width of the text, so a wide table may use it (editor/prose.css). */
+/* The editor spans the whole width beside the right column, so a wide block may use it (editor/prose.css). */
 .pageMain > :not(.contentColumn),
 .contentColumn > :not([data-full-width]) {
-  max-width: var(--column);
-  transition: max-width 500ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pageMain > :not(.contentColumn),
-  .contentColumn > :not([data-full-width]) {
-    transition: none;
-  }
+  max-width: var(--spacing-text-width);
 }

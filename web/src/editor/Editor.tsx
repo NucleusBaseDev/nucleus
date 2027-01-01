@@ -18,12 +18,15 @@ import {
   type UploadRefusedDetail,
 } from './files'
 import { EDITOR_EXIT, EditorKeys } from './keys'
+import { HeadingCopy, setCopyHeading, type CopyHeading } from './headingCopy'
 import { insertLink } from './insertLink'
 import { LinkPicker } from './LinkPicker'
 import { EditorLinksContext, OPEN_LINK_PICKER, type EditorLinks, type LinkPick, type OpenLinkPicker } from './links'
 import { LinkSuggestMenu } from './LinkSuggestMenu'
 import { closeSuggest, LinkSuggestions, suggestKey } from './linkSuggest'
+import { ChoiceCounts, watchChoices } from './choices'
 import { docToEditor, editorToDoc } from './mapping'
+import { showBlock, watchOutline, type EditorOutline } from './outline'
 import { MarkdownPaste, pastesPending, setPasteMarkdown, type PasteMarkdown } from './paste'
 import { schemaExtensions } from './schema'
 import type { Doc } from './schema/model'
@@ -71,6 +74,15 @@ export interface NucleusEditorProps {
   pasteMarkdown?: PasteMarkdown
   /** A block id to scroll into view once the editor starts (a section link's heading); ignored when absent. */
   scrollToBlock?: string
+  /** Called with the document's headings once the editor starts, and whenever typing changes them. */
+  onOutline?: (outline: EditorOutline) => void
+  /**
+   * Called with the document's choice lists (schema/choices.ts), null for none,
+   * once the editor starts and whenever an option or a choice changes.
+   */
+  onChoices?: (choices: string | null) => void
+  /** Copies a heading for an agent: while reading, each heading has a button for it. Undefined while there is nothing an agent could find. */
+  onCopyHeading?: CopyHeading
   /** Not editable: no typing, paste or drop, and no toolbar, menus, pickers or block handles. */
   readOnly?: boolean
   /** Allow active HTML previews in the live editor. */
@@ -151,6 +163,9 @@ export function NucleusEditor({
   files,
   pasteMarkdown,
   scrollToBlock,
+  onOutline,
+  onChoices,
+  onCopyHeading,
   readOnly = false,
   allowHTMLPreview = true,
   tickable,
@@ -179,7 +194,8 @@ export function NucleusEditor({
       EditorKeys,
       SmoothCaret,
       ChipKeys,
-      ...(diff ? [versionDiff(diff)] : []),
+      // A comparison holds the choices of both versions: a count of them means nothing.
+      ...(diff ? [versionDiff(diff)] : [ChoiceCounts, HeadingCopy]),
     ],
     content: docToEditor(initial),
     editable: !readOnly,
@@ -275,6 +291,28 @@ export function NucleusEditor({
     if (editor && !editor.isDestroyed) setPasteMarkdown(editor, pasteMarkdown)
   }, [editor, pasteMarkdown])
 
+  useLayoutEffect(() => {
+    if (editor && !editor.isDestroyed) setCopyHeading(editor, onCopyHeading)
+  }, [editor, onCopyHeading])
+
+  const outlineChange = useRef(onOutline)
+  useEffect(() => {
+    outlineChange.current = onOutline
+  }, [onOutline])
+  const outlined = !!onOutline
+  useEffect(() => {
+    if (editor && outlined) return watchOutline(editor, (outline) => outlineChange.current?.(outline))
+  }, [editor, outlined])
+
+  const choicesChange = useRef(onChoices)
+  useEffect(() => {
+    choicesChange.current = onChoices
+  }, [onChoices])
+  const chosen = !!onChoices
+  useEffect(() => {
+    if (editor && chosen) return watchChoices(editor, (choices) => choicesChange.current?.(choices))
+  }, [editor, chosen])
+
   // A section link's heading: scrolled to each time it changes (another
   // section link to the open page); a heading that is gone leaves the page
   // where it is (at its top when just opened).
@@ -283,27 +321,13 @@ export function NucleusEditor({
     if (!editor || scrolled.current === scrollToBlock) return
     scrolled.current = scrollToBlock
     if (!scrollToBlock) return
-    let at = -1
-    editor.state.doc.descendants((n, pos) => {
-      if (at >= 0) return false
-      if (n.attrs.id === scrollToBlock) at = pos
-      return at < 0
-    })
-    if (at < 0) return
-    const dom = editor.view.nodeDOM(at)
-    if (dom instanceof HTMLElement) {
-      requestAnimationFrame(() => {
-        dom.scrollIntoView({ block: 'start' })
-        dom.setAttribute('data-target', '')
-        setTimeout(() => dom.removeAttribute('data-target'), 1600)
-      })
-    }
+    showBlock(editor, scrollToBlock)
   }, [editor, scrollToBlock])
 
   const body = (
     <EditableContext.Provider value={!readOnly}>
       <HTMLPreviewContext.Provider value={allowHTMLPreview && !diff && (!readOnly || live)}>
-      <div className="nucleus-editor" data-full-width="" data-diff={diff ? '' : undefined} ref={host} data-readonly={readOnly || undefined}>
+      <div className="nucleus-editor" data-full-width="" data-diff={diff ? '' : undefined} data-live={live || undefined} ref={host} data-readonly={readOnly || undefined}>
         <EditorContent editor={editor} className="nucleus-editor-content" data-testid="editor-content" />
         {editor && !readOnly && <Toolbar editor={editor} host={host} links={!!links} />}
         {editor && !readOnly && <SlashMenu editor={editor} host={host} />}

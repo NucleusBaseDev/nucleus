@@ -5,6 +5,7 @@ import type { IssueRef, IssueRow, ProjectRow } from '../../../data/issues'
 import { useIssueDetail, useIssues } from '../../../data/issuesHooks'
 import { useRecordOpened } from '../../../data/recents'
 import { useReturnToPlace } from '../../../ui/contentBox'
+import { issueLine } from '../../../ui/agentLine'
 import { ItemHeader, ItemPath } from '../../../ui/ItemHeader'
 import { ItemLayout } from '../../../ui/ItemLayout'
 import { ItemName } from '../../../ui/ItemName'
@@ -13,7 +14,7 @@ import { RestoreNote } from '../../../ui/RestoreNote'
 import { useScreenTitle } from '../../../ui/screenTitle'
 import { useIsPhone } from '../../../ui/useIsPhone'
 import { useSidePanel } from '../../../ui/useSidePanel'
-import { useEditMode } from '../../edit'
+import { CopyForAgent, useEditMode } from '../../edit'
 import { HistoryPanel, inSidePanel, useOpenVersion } from '../../history'
 import { LinkedPages } from '../../links'
 import { CheckBar } from '../check/CheckBar'
@@ -104,6 +105,9 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
   const history = <HistoryPanel orgId={orgId} kind="issue" itemId={issue.id} v={v} />
   // The server gives the key: none until it has the issue.
   const key = issue.key ? [{ name: issue.key, shown: <span data-testid="issue-key">{issue.key}</span>, isKey: true }] : []
+  // An agent finds what the server has.
+  const line = issue.key && confirmed ? issueLine({ id: issue.id, key: issue.key, title: issue.title }) : undefined
+  const copy = <CopyForAgent className={phone ? styles.keyCopy : undefined} line={line} />
   const toProject = (
     <Link className={styles.toProject} to="/o/$orgId/p/$projectKey" params={{ orgId, projectKey: project.keyPrefix }} search={steps.listSearch} onClick={(e) => !opensElsewhere(e) && steps.onLeave()}>
       {project.name}
@@ -117,6 +121,7 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
       {/* On the phone the key stands over the title: beside four buttons there is no room for it (FEN-330). */}
       <ItemHeader
         path={!phone && <ItemPath steps={[{ name: project.name, shown: toProject }, ...key]} testId="issue-keyline" />}
+        copy={!phone && copy}
         afterPath={<ItemName name={typed?.trim() || issue.title} title={heading} />}
         steps={<IssueSteps steps={steps} flash={flash} checking={waiting && confirmed ? { workspaceId: project.workspaceId, issueId: issue.id } : undefined} />}
         actionsRef={setActions}
@@ -133,7 +138,7 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
       >
         <div className={styles.main}>
           {statusAbove && <StatusAbove {...attributes} />}
-          {phone && key.length > 0 && <div className={styles.keyline}><ItemPath steps={key} testId="issue-keyline" /></div>}
+          {phone && key.length > 0 && <div className={styles.keyline}><ItemPath steps={key} testId="issue-keyline" />{copy}</div>}
           <IssueHead orgId={orgId} issue={issue} editing={edit.editing} commitRef={commitTitle} headingRef={heading} onTyping={setTyped} line={waiting && <CheckLine issue={issue} status={waiting} server={server} />} />
           {phone && side.shown && (
             <div data-side-panel="">
@@ -141,7 +146,7 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
             </div>
           )}
           {v.note && <RestoreNote note={v.note} onDismiss={v.dismissNote} />}
-          <IssueDescription key={descriptionKey} orgId={orgId} issueId={issue.id} v={controls} flushRef={flushDescription} confirmed={confirmed} edit={edit} actions={actions} more={more} canEdit={canEdit} checking={!!waiting}>
+          <IssueDescription key={descriptionKey} orgId={orgId} issue={issue} v={controls} flushRef={flushDescription} confirmed={confirmed} edit={edit} actions={actions} more={more} canEdit={canEdit} checking={!!waiting}>
             {v.previewId && detail && <IssueVersionPreview orgId={orgId} issue={issue} project={project} server={server} description={detail.description} v={v} />}
           </IssueDescription>
           {confirmed && <SubIssues orgId={orgId} issue={issue} project={project} subs={subs} trail={steps.trail} canEdit={canEdit} />}

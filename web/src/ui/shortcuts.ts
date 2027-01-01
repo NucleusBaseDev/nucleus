@@ -14,12 +14,12 @@ export function fieldOf(target: EventTarget | null): HTMLElement | null {
  * Single-key shortcuts (EXPERIENCE Interaction Primitives): C, E, S, J, K, [
  * and ] and the like fire only when focus is not in a text input, textarea,
  * contenteditable (the editor) or an open menu, and never with a modifier. A
- * check box takes no text, so they work from one.
+ * check box or radio button takes no text, so they work from one.
  */
 export function shortcutAllowed(e: KeyboardEvent): boolean {
   if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return false
   const field = fieldOf(e.target)
-  if (field && !field.matches('input[type="checkbox"]')) return false
+  if (field && !field.matches('input:is([type="checkbox"], [type="radio"])')) return false
   return !popoverOpen(e.target)
 }
 

@@ -12,6 +12,12 @@ export function choiceOf(list: PMNode | null | undefined): Choice | null {
   return CHOICES.find((c) => c === choice) ?? null
 }
 
+/** How many of a choice list's own items are chosen, in words. */
+export function countWords(list: PMNode): string {
+  const n = ticked(list, 0).length
+  return choiceOf(list) === 'one' ? `${n || 'None'} chosen, pick one` : `${n} of ${list.childCount} chosen`
+}
+
 /** The positions and nodes of a list's ticked items; `at` is before the list. */
 function ticked(list: PMNode, at: number) {
   const items: { pos: number; node: PMNode }[] = []
@@ -82,7 +88,7 @@ export const TaskList = BaseTaskList.extend({
         parseHTML: (el) => CHOICES.find((c) => c === el.getAttribute('data-choice')) ?? null,
         renderHTML: ({ choice }) => {
           const kind = CHOICES.find((c) => c === choice)
-          return kind ? { 'data-choice': kind, 'aria-label': CHOICE_LABEL[kind] } : {}
+          return kind ? { 'data-choice': kind, 'aria-label': CHOICE_LABEL[kind], ...(kind === 'one' ? { role: 'radiogroup' } : {}) } : {}
         },
       },
     }

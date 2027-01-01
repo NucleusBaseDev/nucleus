@@ -1,15 +1,37 @@
 import { Extension } from '@tiptap/core'
 import { NodeSelection, Plugin, PluginKey, Selection, TextSelection, type EditorState } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
 import { moveBlock, movableBlockPos } from './blocks'
 import { HANDLE_TYPES } from './schema/model'
-import { canTick } from './schema/taskItem'
-import { tickItem } from './schema/taskList'
+import { boxesOf, canTick, tick } from './schema/taskItem'
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform)
 
-function spaceOnCheckbox(event: KeyboardEvent): HTMLInputElement | null {
+function spaceOnBox(event: KeyboardEvent): HTMLInputElement | null {
   const t = event.target
-  return t instanceof HTMLInputElement && t.type === 'checkbox' && event.key === ' ' ? t : null
+  return t instanceof HTMLInputElement && (t.type === 'checkbox' || t.type === 'radio') && event.key === ' ' ? t : null
+}
+
+const STEPS: Record<string, number> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }
+
+/** The box an arrow key goes to in a choose-one list, round its ends. */
+function arrowToBox(event: KeyboardEvent): HTMLInputElement | null {
+  const t = event.target
+  const step = STEPS[event.key]
+  if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !(t instanceof HTMLInputElement) || t.type !== 'radio') return null
+  const list = t.closest('ul')
+  if (!list) return null
+  const boxes = boxesOf(list)
+  return boxes[(boxes.indexOf(t) + step + boxes.length) % boxes.length]
+}
+
+/** Where the item of a box is, null when it is gone. */
+function itemPos(view: EditorView, box: HTMLInputElement): number | null {
+  const content = box.closest('li')?.querySelector(':scope > div')
+  if (!content) return null
+  const $p = view.state.doc.resolve(view.posAtDOM(content, 0))
+  for (let d = $p.depth; d > 0; d--) if ($p.node(d).type.name === 'taskItem') return $p.before(d)
+  return null
 }
 
 /** Position of the block with a handle that holds (or is) the selection. */
@@ -101,24 +123,21 @@ export const EditorKeys = Extension.create({
             // keeps focus on the box. The native toggle (and TipTap's handler,
             // which moves focus to the text a frame later) is suppressed so a
             // key press always toggles exactly once.
+            // In a choose-one list the arrow keys move and choose, as in any
+            // radio group; a reader who can't choose only moves.
             keydown: (view, event) => {
-              const box = spaceOnCheckbox(event)
+              const to = arrowToBox(event)
+              const box = to ?? spaceOnBox(event)
               if (!box) return false
               event.preventDefault()
-              const content = box.closest('li')?.querySelector(':scope > div')
-              if (!content || !canTick(editor)) return true
-              const $p = view.state.doc.resolve(view.posAtDOM(content, 0))
-              for (let d = $p.depth; d > 0; d--) {
-                const node = $p.node(d)
-                if (node.type.name !== 'taskItem') continue
-                const tr = tickItem(view.state, $p.before(d), !node.attrs.checked)
-                if (tr) view.dispatch(tr)
-                break
-              }
+              to?.focus()
+              const pos = itemPos(view, box)
+              if (pos === null || !canTick(editor)) return true
+              tick(editor, pos, !!to || !view.state.doc.nodeAt(pos)!.attrs.checked)
               return true
             },
             keyup: (_view, event) => {
-              if (!spaceOnCheckbox(event)) return false
+              if (!spaceOnBox(event)) return false
               event.preventDefault()
               return true
             },

@@ -136,6 +136,7 @@ export function CodeBlockView({ node, editor, getPos, updateAttributes, selected
       data-testid={mermaid ? 'mermaid-block' : 'code-block'}
       data-handled=""
       data-active={selected || selectionInside || undefined}
+      data-wide={mermaid ? 'full' : 'content'}
       data-view={mermaid ? view : undefined}
     >
       <BlockHandle editor={editor} getPos={getPos} name="Code block" />

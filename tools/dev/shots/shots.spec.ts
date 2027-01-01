@@ -7,7 +7,7 @@ import { test, type Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { agentOf } from '../e2e/agent-helpers.ts'
 import { cmd, createPage, firstOrg } from '../e2e/kb-helpers.ts'
-import { SAMPLE_DOC } from '../e2e/sample-doc.ts'
+import { CHOICES_DOC, SAMPLE_DOC } from '../e2e/sample-doc.ts'
 
 type Options = { screens: string[]; themes: ('light' | 'dark')[]; viewports: string[]; out: string }
 const opts = JSON.parse(process.env.NUCLEUS_SHOTS ?? '{}') as Options
@@ -135,6 +135,14 @@ test('design shots', async ({ page, browser, baseURL }) => {
     aiPageId = await createPage(page.request, org, { name: 'Agent notes', doc: SAMPLE_DOC })
     await cmd(page.request, 'kb.SetUserAITag', { orgId: org.orgId, itemKind: 'page', itemId: aiPageId })
   }
+  // A page to choose on, before and after "I'm done choosing".
+  let choicesId = ''
+  let chosenId = ''
+  if (opts.screens.some((s) => s.startsWith('choices'))) {
+    choicesId = await createPage(page.request, org, { name: 'Choose the new page', doc: CHOICES_DOC })
+    chosenId = await createPage(page.request, org, { name: 'Chosen: the new page', doc: CHOICES_DOC })
+    await cmd(page.request, 'kb.SetChoicesDone', { orgId: org.orgId, pageId: chosenId, done: true })
+  }
   // For the trash: a deleted project in the workspace's trash.
   if (opts.screens.includes('trash')) {
     const old = await cmd<{ id: string }>(page.request, 'issues.CreateProject', {
@@ -193,6 +201,13 @@ test('design shots', async ({ page, browser, baseURL }) => {
     page: `/o/${org.orgId}/page/${pageId}`,
     // A page tagged for AI, with its banner.
     'ai-page': `/o/${org.orgId}/page/${aiPageId}`,
+    // The page's "On this page" list, opened from its menu (below).
+    outline: `/o/${org.orgId}/page/${pageId}`,
+    // The same page with the pointer on a heading, and with the line the browser refused to copy.
+    'copy-heading': `/o/${org.orgId}/page/${pageId}`,
+    'copy-by-hand': `/o/${org.orgId}/page/${pageId}`,
+    choices: `/o/${org.orgId}/page/${choicesId}`,
+    'choices-done': `/o/${org.orgId}/page/${chosenId}`,
     activity: `/o/${org.orgId}/w/${org.wsId}/activity`,
     // The page with the Activity panel open over it (opened below).
     'activity-panel': `/o/${org.orgId}/page/${pageId}`,
@@ -237,6 +252,20 @@ test('design shots', async ({ page, browser, baseURL }) => {
       await p.getByTestId('status-menu').waitFor()
     }
     if (screen === 'ai-page') await p.getByTestId('ai-banner').waitFor()
+    if (screen === 'outline') {
+      // On a computer the right column has it until it is hidden.
+      if (p.viewportSize()!.width >= 600) await p.getByRole('button', { name: 'Hide side panel' }).click()
+      await p.getByTestId('item-more').click()
+      await p.getByTestId('outline-open').click()
+      await p.getByTestId('outline-dialog').waitFor()
+    }
+    if (screen === 'copy-heading') await p.getByTestId('editor').getByRole('heading').nth(1).hover()
+    if (screen === 'copy-by-hand') {
+      await p.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }))
+      await p.getByTestId('copy-for-agent').click()
+      await p.getByTestId('copy-by-hand').waitFor()
+    }
+    if (screen.startsWith('choices')) await p.getByTestId('choices-panel').waitFor()
     if (screen === 'audit') await p.getByRole('list', { name: 'Audit events' }).waitFor()
     if (screen === 'backup') {
       await p.getByRole('tab', { name: 'Backup' }).click()
@@ -272,6 +301,7 @@ test('design shots', async ({ page, browser, baseURL }) => {
       await p.getByRole('heading', { level: 1, name: 'Show the settings level as a path picker' }).waitFor()
     }
     console.log(`SHOT ${path}`)
+    if (screen === 'outline') await p.evaluate(() => localStorage.removeItem('nucleus.panel.side'))
   }
   // A screen that never gets ready fails on its own, not at the test's limit.
   for (const p of [page, admin, todayPage]) p?.setDefaultTimeout(15_000)

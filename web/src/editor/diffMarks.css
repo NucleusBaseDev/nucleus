@@ -137,12 +137,12 @@
   text-decoration: none;
 }
 
-[data-diff] .nucleus-prose ul[data-type='taskList'] > li input[type='checkbox'][aria-disabled='true'] {
+.nucleus-editor[data-diff] .nucleus-prose ul[data-type='taskList'] > li > label > input[aria-disabled='true'] {
   opacity: 1;
 }
 
 /* A done task is not struck here: in a comparison a line through means removed. */
-.nucleus-editor[data-diff] .nucleus-prose ul[data-type='taskList'] > li[data-checked='true'] > div > p {
+.nucleus-editor[data-diff] .nucleus-prose ul[data-type='taskList'] > li[data-checked='true']:not([data-choice]) > div > p {
   text-decoration: none;
 }
 

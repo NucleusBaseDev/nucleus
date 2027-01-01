@@ -241,6 +241,24 @@ the tracking issue (BEN-14):
   version in the web app. Then revoke the token and check that the next call
   fails.
 
+### Point an agent at something
+
+**Copy for agent**, beside an issue's key, a page's path and each heading (also
+in the command palette for the open item), copies one line to paste into Claude
+Code, Codex or another client:
+
+```
+FEN-260: Use the full width (nucleus://issue/<issue id>)
+Build order (nucleus://page/<page id>)
+Build order, section "Start now" (nucleus://page/<page id>#<heading id>)
+FEN-260: Use the full width, section "Goal" (nucleus://issue/<issue id>#<heading id>)
+```
+
+An agent opens them with `issue_get` (the key), `kb_read_page` (the page id),
+`kb_read_section` and `issue_read_section` (the heading id as `section`), in
+the organization that `org_list` gives. The ids stay when something is renamed.
+Where two organizations have the same key, the issue id says which one is meant.
+
 ### Tools
 
 | Tool | Does |

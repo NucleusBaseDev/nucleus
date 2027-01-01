@@ -1,0 +1,108 @@
+/* The page's headings (DESIGN Outline): in the right column, and over the page from its "⋯" menu. */
+.outline {
+  margin-bottom: var(--space-26);
+}
+
+.label {
+  margin-bottom: var(--space-8);
+}
+
+/* In the column it takes half the height at most, so the backlinks keep the other half. */
+.list {
+  overflow-y: auto;
+}
+
+.outline > .list {
+  max-height: calc(var(--side-room) / 2);
+}
+
+/* At its end the page stays where it is. */
+.list[data-scrolls] {
+  overscroll-behavior: contain;
+}
+
+.entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* The lines of all of them make one. */
+.entry {
+  border-left: 2px solid var(--hairline);
+  color: var(--muted);
+  display: block;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-ui);
+  overflow-wrap: anywhere;
+  padding: var(--spacing-1) var(--space-8) var(--spacing-1) calc(var(--space-10) + var(--depth) * var(--space-14));
+  text-decoration: none;
+}
+
+.entry:hover {
+  color: var(--ink);
+}
+
+.entry[aria-current] {
+  border-left-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: var(--weight-strong);
+}
+
+/* ---------- Over the page ---------- */
+
+.sheet,
+.dialog {
+  display: flex;
+  flex-direction: column;
+}
+
+.dialog {
+  overflow: hidden;
+}
+
+/* From the foot of the phone's screen. */
+.sheet {
+  background: var(--menu);
+  border-radius: var(--round-panel) var(--round-panel) 0 0;
+  bottom: 0;
+  box-shadow: var(--shadow-menu);
+  box-sizing: border-box;
+  left: 0;
+  max-height: 80dvh;
+  padding: var(--space-10) var(--spacing-phone-margin) max(var(--spacing-4), env(safe-area-inset-bottom));
+  position: fixed;
+  right: 0;
+  z-index: 41;
+}
+
+.grab {
+  background: var(--toggle-off);
+  border-radius: var(--round-full);
+  flex: none;
+  height: 5px;
+  margin: 0 auto var(--spacing-2);
+  width: 38px;
+}
+
+.listHead {
+  flex: none;
+}
+
+.sheet .entry,
+.dialog .entry {
+  align-items: center;
+  box-sizing: border-box;
+  display: flex;
+  min-height: var(--spacing-touch-min);
+}
+
+@media (forced-colors: active) {
+  .sheet {
+    border: 1px solid CanvasText;
+  }
+
+  .entry[aria-current] {
+    border-left-color: Highlight;
+  }
+}

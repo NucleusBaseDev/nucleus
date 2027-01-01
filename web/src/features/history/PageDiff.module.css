@@ -6,6 +6,10 @@
   margin-bottom: var(--spacing-5);
 }
 
+.versionDiff > :not([data-full-width]) {
+  max-width: var(--spacing-text-width);
+}
+
 .diffSummary {
   align-items: center;
   color: var(--muted);

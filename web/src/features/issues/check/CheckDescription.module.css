@@ -3,7 +3,7 @@
   background: var(--accent-soft);
   border-radius: var(--round-card);
   box-sizing: border-box;
-  max-width: var(--column);
+  max-width: var(--spacing-text-width);
   padding: var(--space-16) var(--space-18);
 }
 
@@ -23,6 +23,12 @@
 
 .outcome {
   font-size: var(--text-heading);
+}
+
+.outcomeHead {
+  align-items: center;
+  display: flex;
+  gap: var(--space-8);
   margin-bottom: var(--spacing-1);
 }
 
@@ -36,6 +42,30 @@
   flex-wrap: wrap;
   gap: var(--space-5) var(--spacing-2);
   margin-bottom: var(--spacing-1);
+}
+
+/* It shows as a heading's does, and its height moves nothing. */
+.copy {
+  flex: none;
+  margin-block: calc(-1 * var(--space-10));
+}
+
+/* Touch: at the right end, its glyph on the text's edge, as in the text. */
+@media (width < 600px), (pointer: coarse) {
+  :is(.outcomeHead, .criteriaHead) > .copy {
+    margin-inline: auto calc(-1 * var(--space-14));
+  }
+}
+
+@media (width >= 600px) and (pointer: fine) {
+  .copy {
+    opacity: 0;
+  }
+
+  :is(.outcomeHead, .criteriaHead):hover > .copy,
+  .copy:focus-visible {
+    opacity: 1;
+  }
 }
 
 .missing {
@@ -70,7 +100,7 @@
   font-weight: var(--weight-ui);
 }
 
-.panel .list :global(.nucleus-prose li[data-type='taskItem'][data-checked='true'] > div > p) {
+.panel .list :global(.nucleus-editor .nucleus-prose li[data-type='taskItem'][data-checked='true'] > div > p) {
   color: var(--ink);
   text-decoration: none;
 }
@@ -97,8 +127,15 @@
 }
 
 .foldHead {
+  align-items: center;
+  display: flex;
+}
+
+.foldTitle {
+  flex: 1;
   font-size: var(--text-ui);
   margin: 0;
+  min-width: 0;
 }
 
 .foldToggle {
