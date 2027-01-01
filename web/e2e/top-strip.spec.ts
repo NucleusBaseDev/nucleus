@@ -71,16 +71,18 @@ test.describe('on the computer', () => {
     await expect(page.getByTestId('issue-row')).toBeVisible()
     const title = page.getByRole('heading', { level: 1, name: LONG })
     await expect(title).toHaveAttribute('title', LONG)
-    for (const cover of [false, true]) {
+    for (const [cover, wideFont] of [[false, false], [true, false], [false, true]]) {
       // As a theme with a cover sets it (ui/contextTheme.ts).
-      await page.evaluate((on) => {
+      await page.evaluate(([on, wide]) => {
         const root = document.documentElement
+        // Other systems' fonts are wider than this one's.
+        for (const font of ['--font-ui', '--font-title']) root.style.setProperty(font, wide ? 'Verdana, "DejaVu Sans", sans-serif' : '')
         if (on) root.dataset.cover = 'true'
         root.style.setProperty('--theme-cover', on ? 'linear-gradient(red, blue)' : 'none')
-      }, cover)
-      for (const width of [600, 1024, 1600]) {
+      }, [cover, wideFont])
+      for (const width of [600, 1024, 1060, 1600]) {
         for (const shown of [true, false]) {
-          const at = `${width}px, rail ${shown ? 'shown' : 'hidden'}${cover ? ', cover' : ''}`
+          const at = `${width}px, rail ${shown ? 'shown' : 'hidden'}${cover ? ', cover' : ''}${wideFont ? ', wide font' : ''}`
           await page.setViewportSize({ width, height: 900 })
           await setRail(page, shown)
           const main = await box(page.locator('#content'))
