@@ -1,0 +1,19 @@
+.tile {
+  cursor: pointer;
+  position: relative;
+}
+
+.tile:has([aria-busy='true']) {
+  cursor: progress;
+  opacity: 0.8;
+}
+
+.input {
+  cursor: inherit;
+  height: 100%;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  position: absolute;
+  width: 100%;
+}

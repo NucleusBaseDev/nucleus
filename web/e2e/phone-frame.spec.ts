@@ -278,7 +278,7 @@ freshTest('the account sheet saves appearance, safe mode, shortcut and password 
   await activate(safe)
   await expect(safe).toBeChecked()
   await activate(sheet.getByRole('link', { name: 'Accessibility' }))
-  const choice = page.getByRole('checkbox', { name: 'Single-key shortcuts' })
+  const choice = page.getByRole('switch', { name: 'Single-key shortcuts' })
   await expect(choice).toBeChecked()
   await activate(choice)
   await expect(choice).not.toBeChecked()

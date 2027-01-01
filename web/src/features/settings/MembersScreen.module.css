@@ -8,8 +8,7 @@
   gap: var(--spacing-3);
 }
 
-/* Two classes, to win over .fieldInput. */
-.grantRow .grantSelect {
+.grantSelect {
   flex: 1 1 180px;
   width: auto;
 }

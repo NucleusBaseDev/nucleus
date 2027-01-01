@@ -4,8 +4,8 @@ import { expect, it } from 'vitest'
 
 // The browser draws its own drop-down, check box, radio, date, file, colour and
 // range controls differently everywhere. The app has one of each in web/src/ui:
-// Select, DatePicker, CheckBox, RadioGroup, FileButton (and Switch). This reads
-// the whole app and names every other <select>, and every element whose type is
+// Select, DatePicker, CheckBox, RadioGroup, RadioTiles, FileButton, FileChooser,
+// ColorField, Slider (and Switch). This reads the whole app and names every other <select>, and every element whose type is
 // one of theirs, on an <input> or on a component that passes it on, also when
 // plain code makes it (createElement, `box.type = 'checkbox'`). Plain text inputs
 // are fine. It can't see a type that only a variable or a spread holds. Test files
@@ -14,36 +14,13 @@ import { expect, it } from 'vitest'
 type Files = Record<string, string>
 type Node = { type: string; start: number; end: number } & Record<string, unknown>
 
-const OWN = new Set(['ui/Select.tsx', 'ui/DatePicker.tsx', 'ui/CheckBox.tsx', 'ui/FileButton.tsx'])
+const OWN = new Set(['ui/Select.tsx', 'ui/DatePicker.tsx', 'ui/CheckBox.tsx', 'ui/RadioTiles.tsx', 'ui/FileButton.tsx', 'ui/ColorField.tsx'])
 const KINDS = new Set(['checkbox', 'radio', 'date', 'file', 'color', 'range'])
 
 /** A file without any of these words has nothing to find, and parsing every file is slow. */
 const MENTIONS = new RegExp(`<select|['"](select|${[...KINDS].join('|')})['"]`)
 
-/** What FEN-297 still has to change, as `file control`. It only gets shorter: an entry no longer needed fails. */
-const WAITING = [
-  'editor/Editor.tsx file',
-  'features/auth/Wizard.tsx radio',
-  'features/issues/CustomAttributes.tsx date',
-  'features/issues/CustomAttributes.tsx select',
-  'features/issues/DuePicker.tsx date',
-  'features/issues/useIssueTrash.tsx radio',
-  'features/settings/AccessibilityScreen.tsx checkbox',
-  'features/settings/Backup.tsx select',
-  'features/settings/IssueAttributes.tsx select',
-  'features/settings/LevelSettingsScreen.tsx select',
-  'features/settings/MembersScreen.tsx select',
-  'features/settings/ProjectCatalog.tsx radio',
-  'features/settings/ProjectCatalog.tsx select',
-  'features/settings/ThemeEditor.tsx checkbox',
-  'features/settings/ThemeEditor.tsx color',
-  'features/settings/ThemeEditor.tsx range',
-  'features/settings/ThemeEditor.tsx select',
-  'features/settings/UsersScreen.tsx checkbox',
-  'ui/AccountAppearance.tsx radio',
-]
-
-/** What stays the browser's own, with its reason. An entry no longer needed fails too. */
+/** What stays the browser's own, as `file control`, with its reason. An entry no longer needed fails. */
 const OWN_LOOK = ['editor/schema/taskItem.ts checkbox'] // A task in the text: the document draws it (editor/prose.css).
 
 const isNode = (value: unknown): value is Node => !!value && typeof (value as Node).type === 'string'
@@ -89,14 +66,14 @@ function controls(file: string, code: string): { kind: string; line: number }[] 
   return found
 }
 
-function problems(files: Files, waiting: string[]): string[] {
-  const left = new Set(waiting)
+function problems(files: Files, allowed: string[]): string[] {
+  const left = new Set(allowed)
   const out: string[] = []
   for (const [file, code] of Object.entries(files)) {
     if (/\.(test|stories|d)\.tsx?$/.test(file) || OWN.has(file) || !MENTIONS.test(code)) continue
     for (const { kind, line } of controls(file, code)) {
       left.delete(`${file} ${kind}`)
-      if (!waiting.includes(`${file} ${kind}`)) out.push(`${file}:${line} draws the browser's own ${kind}: use the one in ui`)
+      if (!allowed.includes(`${file} ${kind}`)) out.push(`${file}:${line} draws the browser's own ${kind}: use the one in ui`)
     }
   }
   for (const entry of left) out.push(`no longer needed: ${entry}`)
@@ -110,7 +87,7 @@ const sources = Object.fromEntries(
 it("draws no browser's own control outside ui", () => {
   // A broken scan would pass without reading anything.
   expect(sources['ui/Select.tsx']).toContain('<select')
-  expect(problems(sources, [...WAITING, ...OWN_LOOK])).toEqual([])
+  expect(problems(sources, OWN_LOOK)).toEqual([])
 })
 
 it.each([

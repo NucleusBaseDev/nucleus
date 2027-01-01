@@ -1,8 +1,22 @@
-// Due dates (BEN-42, FEN-62): calendar dates written YYYY-MM-DD, with no time
-// and no zone. They are shown with Intl.DateTimeFormat in UTC, so a date never
-// shifts with the viewer's time zone; "today" is the viewer's local date.
+// How the app writes dates (EXPERIENCE, Dates and times). DateText draws them;
+// web/src/friendlyDates.test.ts refuses other ways of writing one.
+//
+// A due date is a calendar date written YYYY-MM-DD, with no time and no zone: it
+// is formatted in UTC, so it never shifts with the viewer's time zone. A moment
+// is a point in time, shown in the viewer's zone. "Today" is the viewer's local date.
 
 const DAY_MS = 86_400_000
+
+const formats = new Map<string, Intl.DateTimeFormat>()
+
+/** A formatter, made once for each look: making one is slow, and every date on the screen is read again at each tick. */
+function formatter(options: Intl.DateTimeFormatOptions, locale?: string): Intl.DateTimeFormat {
+  // One without a zone keeps the zone it was made in, and a laptop may travel.
+  const key = JSON.stringify([locale, options, options.timeZone ? 0 : new Date().getTimezoneOffset()])
+  let format = formats.get(key)
+  if (!format) formats.set(key, (format = new Intl.DateTimeFormat(locale, options)))
+  return format
+}
 
 /** A YYYY-MM-DD date as the UTC midnight it names; NaN when it is not one. */
 function utcDay(date: string): number {
@@ -44,29 +58,63 @@ export function formatDate(date: string, now: Date = new Date(), locale?: string
   const t = utcDay(date)
   if (Number.isNaN(t)) return date
   const sameYear = date.slice(0, 4) === localToday(now).slice(0, 4)
-  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), timeZone: 'UTC' }).format(t)
+  return formatter({ day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), timeZone: 'UTC' }, locale).format(t)
 }
 
 /** A day with its weekday, as Today's header writes it: "Wed · 25 Nov". */
 export function formatDay(date: string, locale?: string): string {
   const t = utcDay(date)
   if (Number.isNaN(t)) return date
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(t)
+  const weekday = formatter({ weekday: 'short', timeZone: 'UTC' }, locale).format(t)
   return `${weekday} · ${formatDate(date, noonOf(date), locale)}`
 }
 
+/** A weekday names one day only this far from today: seven days on it would be today's own. */
+const WEEK_DAYS = 6
+
 /**
- * A due date as lists show it: "Today", "Tomorrow", "Yesterday", "2 days ago"
- * (overdue is written relatively, DESIGN Overdue), else the date.
+ * A calendar date in short: "Today", "Tomorrow", "Yesterday", the weekday of the
+ * coming days, "2 days ago", else the date. Past days never take a weekday, which
+ * could mean the next one. An overdue date counts its days however long ago it was.
  */
-export function formatDue(date: string, now: Date = new Date(), locale?: string): string {
+export function formatDue(date: string, now: Date = new Date(), { late = false, locale }: { late?: boolean; locale?: string } = {}): string {
   const d = daysFromToday(date, now)
   if (Number.isNaN(d)) return date
   if (d === 0) return 'Today'
   if (d === 1) return 'Tomorrow'
   if (d === -1) return 'Yesterday'
-  if (d < 0) return `${-d} days ago`
+  if (d < 0 && (late || d >= -WEEK_DAYS)) return `${-d} days ago`
+  if (d > 0 && d <= WEEK_DAYS) return formatter({ weekday: 'short', timeZone: 'UTC' }, locale).format(utcDay(date))
   return formatDate(date, now, locale)
+}
+
+/**
+ * A moment in short. Under an hour it counts minutes, also over midnight; hours
+ * count only within today. Then "Yesterday", the weekday for 2 to 6 days ago, and
+ * the date. A moment ahead of this clock (the server's may be) is "just now".
+ */
+export function formatMoment(at: Date, now: Date = new Date(), locale?: string): string {
+  const minutes = Math.floor((now.getTime() - at.getTime()) / 60_000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes} min ago`
+  const day = localToday(at)
+  const days = -daysFromToday(day, now)
+  // The day the clocks go back has 25 hours.
+  if (days === 0) return minutes < 24 * 60 ? `${Math.floor(minutes / 60)} h ago` : 'Today'
+  if (days === 1) return 'Yesterday'
+  if (days <= WEEK_DAYS) return formatter({ weekday: 'short' }, locale).format(at)
+  return formatDate(day, now, locale)
+}
+
+/** A moment to the second, for a record of what happened: "12 Dec, 14:05:33", with the year when it is another one. */
+export function formatExact(at: Date, now: Date = new Date(), locale?: string): string {
+  const sameYear = at.getFullYear() === now.getFullYear()
+  return formatter({ day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), hour: 'numeric', minute: '2-digit', second: '2-digit' }, locale).format(at)
+}
+
+/** A moment in full: "Saturday 12 December 2026 at 14:05", with the seconds for an exact one. */
+export function formatLongMoment(at: Date, { seconds = false, locale }: { seconds?: boolean; locale?: string } = {}): string {
+  return formatter({ dateStyle: 'full', timeStyle: seconds ? 'medium' : 'short' }, locale).format(at)
 }
 
 /** A UTC midnight as the date it names; `otherwise` outside the years 0100 to 9999. */
@@ -89,7 +137,7 @@ export function addMonths(date: string, months: number): string {
 export const mondayBased = (date: string) => (new Date(utcDay(date)).getUTCDay() + 6) % 7
 
 const utcFormat = (options: Intl.DateTimeFormatOptions) => (date: string, locale?: string) =>
-  new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(utcDay(date))
+  formatter({ ...options, timeZone: 'UTC' }, locale).format(utcDay(date))
 
 /** The date with its year, as a field shows it: "31 Dec 2026". */
 export const formatFullDate = utcFormat({ day: 'numeric', month: 'short', year: 'numeric' })
@@ -97,3 +145,6 @@ export const formatFullDate = utcFormat({ day: 'numeric', month: 'short', year: 
 export const formatLongDate = utcFormat({ dateStyle: 'full' })
 /** "December 2026" */
 export const formatMonth = utcFormat({ month: 'long', year: 'numeric' })
+/** The name of a weekday, 0 for Monday: a letter or two, or the whole name. */
+export const weekdayName = (day: number, style: 'short' | 'long', locale?: string) =>
+  formatter({ weekday: style, timeZone: 'UTC' }, locale).format(Date.UTC(2024, 0, 1 + day))

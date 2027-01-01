@@ -1,0 +1,64 @@
+.color {
+  display: flex;
+  gap: var(--space-8);
+}
+
+/* Two classes here and below, to win over the field's own width and padding. */
+.color .swatch {
+  appearance: none;
+  cursor: pointer;
+  flex: none;
+  padding: 0;
+  width: var(--control-height, 36px);
+}
+
+@media (width < 600px), (pointer: coarse) {
+  .color .swatch {
+    width: var(--control-height, var(--spacing-touch-min));
+  }
+}
+
+.color .swatch:disabled {
+  cursor: not-allowed;
+}
+
+.color .swatch[aria-busy='true'] {
+  cursor: progress;
+}
+
+.swatch::-webkit-color-swatch-wrapper {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  padding: 0;
+}
+
+.swatch::-webkit-color-swatch {
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--round-mark);
+  box-sizing: border-box;
+  flex: none;
+  height: 20px;
+  width: 20px;
+}
+
+.swatch::-moz-color-swatch {
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--round-mark);
+  box-sizing: border-box;
+  height: 20px;
+  width: 20px;
+}
+
+.color .hex {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+
+/* The color is the content. */
+@media (forced-colors: active) {
+  .swatch {
+    forced-color-adjust: none;
+  }
+}

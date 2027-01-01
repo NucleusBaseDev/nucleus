@@ -1,6 +1,8 @@
 import { Popover } from 'radix-ui'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { classes } from './classes'
+import { PickerList } from './FilterPicker'
+import { fold } from './fold'
 import { CheckIcon, ChevronDownIcon } from './icons'
 import { useIsPhone } from './useIsPhone'
 import field from './field.module.css'
@@ -42,17 +44,23 @@ export type SelectProps<T extends string = string> = {
   'data-testid'?: string
 }
 
+/** A longer list has a field to search it. */
+const SEARCH_FROM = 9
+
 /**
  * One of a list (DESIGN Actions & inputs → Fields). On the computer a field
- * that opens a listbox: arrows, Home, End and typing move, Enter chooses. On
- * the phone it is the phone's own picker behind the same look.
+ * that opens a listbox: arrows, Home, End and typing move, Enter chooses. A
+ * long list has a search field instead, and typing filters it. On the phone it
+ * is the phone's own picker behind the same look.
  */
 export function Select<T extends string>({ options, value, onChange, placeholder = 'Choose one', name, required, invalid, disabled, busy, className, ...named }: SelectProps<T>) {
   const phone = useIsPhone()
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  // The letter that opened the list, which already looks for an option, and the list's name.
-  const [opened, setOpened] = useState({ letter: '', name: '' })
+  // The letter that opened the list, which already looks for an option, the list's name, and
+  // whether it is searched: that stays, also when its options change while it is open.
+  const [opened, setOpened] = useState({ letter: '', name: '', search: false })
+  const long = options.length >= SEARCH_FROM
   const chosen = options.find((o) => o.value === value)
   const state = { 'aria-invalid': invalid || undefined, 'aria-busy': busy || undefined, 'aria-disabled': busy || undefined, disabled }
   const choose = (next: string) => {
@@ -79,9 +87,15 @@ export function Select<T extends string>({ options, value, onChange, placeholder
   }
 
   const show = (letter = '') => {
-    setOpened({ letter, name: named['aria-label'] ?? trigger.current?.labels[0]?.textContent ?? '' })
+    const label = named['aria-labelledby'] ? document.getElementById(named['aria-labelledby']) : trigger.current?.labels[0]
+    setOpened({ letter, name: named['aria-label'] ?? label?.textContent ?? '', search: long })
     setOpen(true)
   }
+  const pick = (next: string) => {
+    setOpen(false)
+    choose(next)
+  }
+  const searched = open ? opened.search : long
   return (
     <span className={classes(styles.select, className)}>
       <Popover.Root modal open={open} onOpenChange={(next) => (next ? !busy && show() : setOpen(false))}>
@@ -92,7 +106,7 @@ export function Select<T extends string>({ options, value, onChange, placeholder
             ref={trigger}
             type="button"
             role="combobox"
-            aria-haspopup="listbox"
+            aria-haspopup={searched ? 'dialog' : 'listbox'}
             aria-required={required || undefined}
             className={classes(field.fieldInput, field.fieldButton)}
             onKeyDown={(e) => {
@@ -110,23 +124,24 @@ export function Select<T extends string>({ options, value, onChange, placeholder
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Content
-            role="listbox"
+            role={searched ? 'dialog' : 'listbox'}
             aria-label={opened.name || 'Choices'}
             aria-labelledby={named['aria-labelledby']}
-            className={classes(menu.popup, styles.list)}
+            className={classes(menu.popup, styles.list, searched && styles.searched)}
             align="start"
             sideOffset={4}
             collisionPadding={8}
             // A dialog around it takes back what was focused before this.
             onOpenAutoFocus={(e) => {
               e.preventDefault()
-              ;(e.target as HTMLElement).querySelector<HTMLElement>('[data-highlighted]')?.focus()
+              ;(e.target as HTMLElement).querySelector<HTMLElement>(searched ? 'input' : '[data-highlighted]')?.focus()
             }}
           >
-            <Options options={options} value={value} typed={opened.letter} onChoose={(next) => {
-              setOpen(false)
-              choose(next)
-            }} />
+            {searched ? (
+              <PickerList label={opened.name || 'Choices'} hideLabel options={options.map((o) => ({ ...o, name: o.label }))} selected={[value]} placeholder="Search" typed={opened.letter} tabChooses onLeave={() => setOpen(false)} onChoose={pick} />
+            ) : (
+              <Options options={options} value={value} typed={opened.letter} onChoose={pick} />
+            )}
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
@@ -141,9 +156,6 @@ export function Select<T extends string>({ options, value, onChange, placeholder
 }
 
 const isLetter = (e: KeyboardEvent) => [...e.key].length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey
-
-/** Text compared ignoring case and accents. */
-const fold = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
 
 /** How long a pause starts a new word. */
 const PAUSE_MS = 700

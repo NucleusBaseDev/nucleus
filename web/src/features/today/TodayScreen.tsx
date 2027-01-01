@@ -9,14 +9,16 @@ import { PRIORITY_NAME } from '../../data/client'
 import { Button } from '../../ui/Button'
 import { useInitialHeadingFocus } from '../../ui/focus'
 import { useCommands } from '../../ui/commands/registry'
-import { formatDay, localToday } from '../../ui/dates'
+import { localToday } from '../../ui/dates'
+import { DateText } from '../../ui/DateText'
 import { DueText } from '../../ui/DueText'
 import { ChevronRightIcon } from '../../ui/icons'
 import { PriorityIcon } from '../../ui/PriorityIcon'
 import { ProjectTile } from '../../ui/ProjectTile'
 import { StatusIcon } from '../../ui/StatusIcon'
 import { StatusMenu } from '../../ui/StatusMenu'
-import { lastProject } from '../issues'
+import { lastProject, movedTo } from '../issues'
+import { useOfferUndo } from '../undo'
 import { useKbContext } from '../../data/kbContext'
 import { ProjectPicker } from './ProjectPicker'
 import { openToday } from '../../data/today'
@@ -40,6 +42,7 @@ export function TodayEntry() {
 export function TodayScreen() {
   const { orgId, org, ws, todayAll: all = false, setTodayAll } = useKbContext()
   const issues = useIssues()
+  const offerUndo = useOfferUndo()
   useIssuesVersion()
   const [collapsed, setCollapsed] = useState<string[]>([])
   const [title, setTitle] = useState('')
@@ -159,7 +162,8 @@ export function TodayScreen() {
           </button>
           {open && items.map((item) => <TodayRow key={item.issue.id} item={item} orgId={orgId} today={today} error={errors[item.issue.id]} onChange={(statusId) => {
             setErrors((prev) => ({ ...prev, [item.issue.id]: '' }))
-            issues.setStatus(orgId, item.issue.id, statusId)
+            const to = item.statuses.find((s) => s.id === statusId)
+            offerUndo(() => issues.setStatus(orgId, item.issue.id, statusId), movedTo(item.issue, to?.name ?? ''))
           }} />)}
         </section>
       })}
@@ -171,7 +175,7 @@ export function TodayScreen() {
 /** The line over the title: the day, then the workspace. A day taken in UTC says so in its tooltip and to a screen reader. */
 function Eyebrow({ day, utcFallback, scope }: { day?: string; utcFallback?: boolean; scope: string }) {
   return <p className={styles.eyebrow} data-testid="today-eyebrow">
-    {day && <><time dateTime={day} title={utcFallback ? `${day} (UTC)` : undefined}>{formatDay(day)}</time>{utcFallback && <span className={srOnly.srOnly}> (UTC)</span>} · </>}
+    {day && <><DateText date={day} heading note={utcFallback ? '(UTC)' : undefined} tabStop /> · </>}
     <span className={styles.eyebrowScope}>{scope}</span>
   </p>
 }
@@ -188,12 +192,12 @@ function TodayRow({ item, orgId, today, error, onChange }: { item: Row; orgId: s
   const status = statuses.find((s) => s.id === issue.statusId)
   const failed = issue.failed ? issues.failedFor(issue.id) : undefined
   const overdue = !!issue.dueDate && issue.dueDate < today
-  return <div className={styles.item} data-testid="today-row" data-overdue={overdue || undefined} data-pending={issue.pending || undefined}>
+  return <div className={styles.item} data-date-row="" data-testid="today-row" data-issue-id={issue.id} data-overdue={overdue || undefined} data-pending={issue.pending || undefined}>
     <div className={styles.row} data-focus-ring="within inset">
       {status && (canEdit && issue.key && !issue.pending && !issue.failed ? <StatusMenu statuses={statuses} current={issue.statusId} triggerProps={{ className: statusStyles.button, 'aria-label': `Status: ${status.name}, change status` }} onChoose={(s) => onChange(s.id)}><StatusIcon category={status.category} label={null} /></StatusMenu> : <StatusIcon category={status.category} label={status.name} />)}
       <div className={styles.main}>
       <span className={styles.key} data-testid="today-key">{issue.key ?? `${project.keyPrefix}-…`}</span>
-      {issue.key && !issue.pending && !issue.failed ? <Link data-focus-ring="none" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: issue.key }}>{issue.title}</Link> : <span className={styles.pendingTitle}>{issue.title}</span>}
+      {issue.key && !issue.pending && !issue.failed ? <Link data-focus-ring="none" data-date-of-row="" data-issue-opener="" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: issue.key }}>{issue.title}</Link> : <span className={styles.pendingTitle}>{issue.title}</span>}
       {issue.pending && <span className={styles.saving}>Saving…</span>}
       {status && <span className={styles.status} data-testid="today-status" data-category={status.category}>{status.name}</span>}
       {/* The slot stays for No priority, so the columns line up. */}

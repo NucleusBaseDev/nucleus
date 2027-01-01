@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { announce } from '../../ui/announce'
+import { DateText } from '../../ui/DateText'
 import { useIsPhone } from '../../ui/useIsPhone'
 import status from '../../ui/saveStatus.module.css'
 
@@ -12,7 +13,7 @@ import status from '../../ui/saveStatus.module.css'
 export function ItemSaveStatus({ state, text, savedAt, note = false, children }: {
   state: string
   text: string
-  /** When the shown save was made. */
+  /** When the shown save was made: written after the words. */
   savedAt?: number
   /** The words are news, such as a saved version: the phone shows them for as long as they last. */
   note?: boolean
@@ -27,7 +28,7 @@ export function ItemSaveStatus({ state, text, savedAt, note = false, children }:
   return (
     <p className={status.saveStatus} data-state={state} data-note={note || undefined} data-testid="save-status">
       <i aria-hidden="true" />
-      {savedAt ? <time className={status.words} dateTime={new Date(savedAt).toISOString()}>{text}</time> : <span className={status.words}>{text}</span>}
+      <span className={status.words}>{text}{savedAt !== undefined && <> · <DateText at={savedAt} /></>}</span>
       {children}
     </p>
   )

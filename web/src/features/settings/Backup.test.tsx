@@ -62,9 +62,14 @@ it('requires paired keys, clears them on save and omits both when retaining cred
     return Response.json({})
   })
   await showBackup()
-  const destination = await screen.findByLabelText('Destination') as HTMLSelectElement
-  expect(destination.value).toBe('local')
-  expect(destination.options[1].disabled).toBe(true)
+  const destination = await screen.findByRole('combobox', { name: 'Destination' })
+  const s3Choice = () => {
+    fireEvent.click(destination)
+    return screen.getByRole('option', { name: 'S3' })
+  }
+  expect(destination.textContent).toBe('Local')
+  expect(s3Choice().getAttribute('aria-disabled')).toBe('true')
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
   const save = screen.getByRole('button', { name: 'Save S3 destination' })
   enter('HTTPS endpoint', target.endpoint)
   enter('Region', target.region)
@@ -84,15 +89,15 @@ it('requires paired keys, clears them on save and omits both when retaining cred
     expect(field(name).type).toBe('password')
     expect(field(name).value).toBe('')
   }
-  expect(destination.options[1].disabled).toBe(false)
   enter('Prefix (optional)', 'daily')
   fireEvent.click(save)
   await screen.findByText('S3 destination saved.')
   expect(requests[3].body).toEqual({ ...target, prefix: 'daily' })
-  enter('Destination', 's3')
+  fireEvent.click(s3Choice())
+  expect(destination.textContent).toBe('S3')
   fireEvent.click(start())
   await screen.findByText(/S3 backup completed · set-a/)
-  expect(destination.value).toBe('local')
+  expect(destination.textContent).toBe('Local')
   expect(requests[4]).toEqual({ method: 'POST', path: '/api/backup/runs', body: { destination: 's3' } })
 })
 

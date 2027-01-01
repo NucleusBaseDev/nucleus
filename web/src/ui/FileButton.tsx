@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react'
+import { useImperativeHandle, useRef, type MouseEvent, type Ref } from 'react'
 import { buttonLook } from './buttonLook'
 import { classes } from './classes'
 import { ChevronUpIcon } from './icons'
@@ -50,5 +50,42 @@ export function FileButton({ label, text = 'Choose file', accept, disabled, busy
         }}
       />
     </label>
+  )
+}
+
+export type FileChooserHandle = {
+  /** Opens the system's window; accept is the types of file to offer, as an input's. Only from a key or a press. */
+  open: (accept?: string) => void
+}
+
+/** The system's window to choose a file, opened by something else, such as an entry of a menu. It draws nothing. */
+export function FileChooser({ ref, onChoose, 'data-testid': testId }: {
+  ref: Ref<FileChooserHandle>
+  onChoose: (files: File[]) => void
+  'data-testid'?: string
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  useImperativeHandle(ref, () => ({
+    open(accept = '') {
+      if (!input.current) return
+      input.current.accept = accept
+      input.current.click()
+    },
+  }), [])
+  return (
+    <input
+      ref={input}
+      type="file"
+      hidden
+      tabIndex={-1}
+      aria-hidden="true"
+      data-testid={testId}
+      onChange={(e) => {
+        const files = Array.from(e.target.files ?? [])
+        // The same file can be chosen again.
+        e.target.value = ''
+        if (files.length) onChoose(files)
+      }}
+    />
   )
 }

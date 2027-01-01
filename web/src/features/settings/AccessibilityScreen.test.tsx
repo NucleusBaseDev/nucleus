@@ -19,7 +19,7 @@ function setup(fetcher: (url: string, init?: RequestInit) => Promise<Response>) 
 it('does not let an earlier read replace a successful save', async () => {
   let release!: (response: Response) => void
   const qc = setup((url) => url.includes('/cmd/') ? Promise.resolve(Response.json({ result: { enabled: false } })) : new Promise((resolve) => { release = resolve }))
-  fireEvent.click(await screen.findByRole('checkbox', { name: 'Single-key shortcuts' }))
+  fireEvent.click(await screen.findByRole('switch', { name: 'Single-key shortcuts' }))
   await waitFor(() => expect(qc.getQueryData(singleKeyShortcutsKey('u'))).toEqual({ enabled: false }))
   release(Response.json({ enabled: true }))
   await new Promise((resolve) => setTimeout(resolve, 0))
@@ -29,11 +29,11 @@ it('does not let an earlier read replace a successful save', async () => {
 it('hides the unconfirmed value when save and recovery read both fail', async () => {
   let fail = false
   setup(() => Promise.resolve(fail ? Response.json({ code: 'unavailable' }, { status: 503 }) : Response.json({ enabled: false })))
-  await screen.findByRole('checkbox', { name: 'Single-key shortcuts' })
+  await screen.findByRole('switch', { name: 'Single-key shortcuts' })
   fail = true
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Single-key shortcuts' }))
+  fireEvent.click(screen.getByRole('switch', { name: 'Single-key shortcuts' }))
   expect(await screen.findByText(/preference couldn’t be loaded/)).toBeTruthy()
-  expect(screen.queryByRole('checkbox', { name: 'Single-key shortcuts' })).toBeNull()
+  expect(screen.queryByRole('switch', { name: 'Single-key shortcuts' })).toBeNull()
   expect(screen.getByText(/Couldn’t save/)).toBeTruthy()
 })
 
@@ -44,10 +44,10 @@ it('saves the single-key shortcut switch, on by default', async () => {
     if (url.includes('/cmd/')) return Response.json({ result: { enabled: false } })
     return Response.json({ enabled: url.includes('single-key') })
   })
-  const box = await screen.findByRole('checkbox', { name: 'Single-key shortcuts' })
-  expect((box as HTMLInputElement).checked).toBe(true)
+  const box = await screen.findByRole('switch', { name: 'Single-key shortcuts' })
+  expect(box.getAttribute('aria-checked')).toBe('true')
   fireEvent.click(box)
   await waitFor(() => expect(qc.getQueryData(singleKeyShortcutsKey('u'))).toEqual({ enabled: false }))
   expect(sent.some((r) => r.url.endsWith('/cmd/settings.SetSingleKeyShortcuts') && r.body.includes('"enabled":false'))).toBe(true)
-  expect(screen.getAllByRole('checkbox')).toHaveLength(1)
+  expect(screen.getAllByRole('switch')).toHaveLength(1)
 })

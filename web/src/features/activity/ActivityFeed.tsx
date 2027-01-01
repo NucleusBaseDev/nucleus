@@ -3,10 +3,10 @@ import { Dialog, Tooltip } from 'radix-ui'
 import { useEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
 import { actorName, RANGES, sinceOf, useActivity, verb } from '../../data/activity'
 import type { ActivityAction, ActivityEntryJSON, ActivityFilter, ActivityItemKind } from '../../data/client'
-import { relativeTime } from '../../data/history'
 import { useOrgProjects } from '../../data/issuesHooks'
 import { useKbTree } from '../../data/kbHooks'
 import { Button, IconButton } from '../../ui/Button'
+import { DateText } from '../../ui/DateText'
 import { buttonLook, iconButtonLook } from '../../ui/buttonLook'
 import { classes } from '../../ui/classes'
 import { CloseIcon, FilterIcon, FolderIcon, IssueIcon, PageIcon, RevertIcon, SparkIcon, TrackIcon } from '../../ui/icons'
@@ -218,21 +218,21 @@ function ItemChip({ e, orgId, onNavigate }: { e: ActivityEntryJSON; orgId: strin
   )
   if (e.itemLive && e.itemKind === 'page') {
     return (
-      <Link className={styles.itemChip} to="/o/$orgId/page/$pageId" params={{ orgId, pageId: e.itemId }} onClick={onNavigate} data-testid="activity-open">
+      <Link className={styles.itemChip} to="/o/$orgId/page/$pageId" params={{ orgId, pageId: e.itemId }} onClick={onNavigate} data-date-of-row="" data-testid="activity-open">
         {body}
       </Link>
     )
   }
   if (e.itemLive && e.itemKind === 'project' && e.itemKey) {
     return (
-      <Link className={styles.itemChip} to="/o/$orgId/p/$projectKey" params={{ orgId, projectKey: e.itemKey }} onClick={onNavigate} data-testid="activity-open">
+      <Link className={styles.itemChip} to="/o/$orgId/p/$projectKey" params={{ orgId, projectKey: e.itemKey }} onClick={onNavigate} data-date-of-row="" data-testid="activity-open">
         {body}
       </Link>
     )
   }
   if (e.itemLive && e.itemKind === 'issue' && e.itemKey) {
     return (
-      <Link className={styles.itemChip} to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: e.itemKey }} onClick={onNavigate} data-testid="activity-open">
+      <Link className={styles.itemChip} to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: e.itemKey }} onClick={onNavigate} data-date-of-row="" data-testid="activity-open">
         {body}
       </Link>
     )
@@ -295,11 +295,6 @@ function Revert({ e, orgId, onNavigate }: { e: ActivityEntryJSON; orgId: string;
 }
 
 function ActivityRow({ e, orgId, onNavigate }: { e: ActivityEntryJSON; orgId: string; onNavigate?: () => void }) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 30_000)
-    return () => clearInterval(t)
-  }, [])
   const name = actorName(e)
   return (
     <li className={styles.feedRow} data-testid="activity-row" data-action={e.action as ActivityAction}>
@@ -314,9 +309,7 @@ function ActivityRow({ e, orgId, onNavigate }: { e: ActivityEntryJSON; orgId: st
       <span className={styles.feedText}>
         <span className={styles.actorName}>{e.actorLabel}</span> {verb(e)} <ItemChip e={e} orgId={orgId} onNavigate={onNavigate} />
       </span>
-      <time className={styles.feedTime} dateTime={e.updatedAt} title={new Date(e.updatedAt).toLocaleString()}>
-        {relativeTime(e.updatedAt, now)}
-      </time>
+      <DateText at={e.updatedAt} className={styles.feedTime} />
       <span className={styles.feedActions}>
         <Revert e={e} orgId={orgId} onNavigate={onNavigate} />
       </span>

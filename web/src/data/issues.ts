@@ -33,6 +33,7 @@ import {
 } from './issueFields'
 import { IssueLists } from './issueLists'
 import { IssueRead } from './issueRead'
+import { placeAt, registerIssueRestore } from './issueRestore'
 import { issuesKeys, type IssuePlace, type IssueRow, type IssuesEvent, type ProjectRow } from './issueRows'
 import type { ListView } from './issueView'
 import type { Outbox } from './outbox'
@@ -70,6 +71,7 @@ export class IssuesData {
     this.creates = new IssueCreates({ qc, queue, cache, drafts, signals })
     this.creates.register()
     registerIssueFields({ qc, queue, cache, signals })
+    registerIssueRestore({ qc, queue, cache })
     drafts.register()
   }
 
@@ -193,6 +195,15 @@ export class IssuesData {
   /** Reads the issue again from the server (after a restore): description, counters, title and status. */
   reloadFromServer(orgId: string, issueId: string): Promise<void> {
     return this.read.reload(orgId, issueId)
+  }
+
+  /** Reads the issue's fields again, without touching an open description. */
+  refreshRow(orgId: string, issueId: string, key: string) {
+    return this.read.refreshRow(orgId, issueId, key)
+  }
+  /** The issues directly above and below `rank` in the project's order by hand, as far as this tab knows them. */
+  placeAt(orgId: string, issue: IssueRow, rank: string) {
+    return placeAt(this.qc, orgId, issue, rank)
   }
 
   // ---- the description --------------------------------------------------------

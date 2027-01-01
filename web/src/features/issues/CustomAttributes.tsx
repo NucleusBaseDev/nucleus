@@ -4,8 +4,10 @@ import { MAX_TEXT_VALUE } from '../../data/comments'
 import type { IssueRow, ProjectRow } from '../../data/issues'
 import { useIssues } from '../../data/issuesHooks'
 import { announce } from '../../ui/announce'
-import { formatDate } from '../../ui/dates'
+import { DatePicker } from '../../ui/DatePicker'
+import { DateText } from '../../ui/DateText'
 import { classes } from '../../ui/classes'
+import { Select } from '../../ui/Select'
 import rowNote from '../../ui/rowNote.module.css'
 import attrs from './issue/Attributes.module.css'
 import field from '../../ui/field.module.css'
@@ -44,11 +46,10 @@ export function CustomAttributes({ orgId, issue, project, canEdit, className }: 
   )
 }
 
-/** A value as words, for read-only viewers and names. */
+/** A value as words, for names. */
 function shown(d: AttributeDefJSON, value: unknown, project: ProjectRow): string {
   if (value === undefined || value === null || value === '') return ''
   if (d.type === 'user') return project.members?.find((m) => m.userId === value)?.username ?? 'Former member'
-  if (d.type === 'date' && typeof value === 'string') return formatDate(value)
   return String(value)
 }
 
@@ -59,26 +60,18 @@ function CustomField({ def, value, project, canEdit, onSet, error }: {
   const text = value === undefined || value === null ? '' : String(value)
   const words = shown(def, value, project)
   const errorId = `${id}-error`
-  const described = error ? { 'aria-describedby': errorId, 'aria-invalid': true as const } : {}
+  const describedBy = error ? errorId : undefined
+  const shared = { id, 'aria-describedby': describedBy, 'data-testid': `custom-${def.name}` }
   let control
   if (!canEdit) {
-    control = <span className={classes(attrs.value, !words && attrs.faint)} data-testid={`custom-${def.name}-readonly`}>{words || 'None'}</span>
+    control = <span className={classes(attrs.value, !words && attrs.faint)} data-testid={`custom-${def.name}-readonly`}>{def.type === 'date' && text ? <DateText date={text} /> : words || 'None'}</span>
   } else if (def.type === 'select' || def.type === 'user') {
-    const options = def.type === 'select' ? def.options.map((o) => ({ value: o, name: o })) : (project.members ?? []).map((m) => ({ value: m.userId, name: m.username }))
+    const options = def.type === 'select' ? def.options.map((o) => ({ value: o, label: o })) : (project.members ?? []).map((m) => ({ value: m.userId, label: m.username }))
     // A user who left the project still shows until changed.
-    if (text && !options.some((o) => o.value === text)) options.unshift({ value: text, name: words })
-    control = (
-      <select id={id} className={field.fieldInput} value={text} onChange={(e) => onSet(e.target.value || null)} data-testid={`custom-${def.name}`} {...described}>
-        <option value="">None</option>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.name}
-          </option>
-        ))}
-      </select>
-    )
+    if (text && !options.some((o) => o.value === text)) options.unshift({ value: text, label: words })
+    control = <Select {...shared} invalid={!!error} options={[{ value: '', label: 'None' }, ...options]} value={text} onChange={(v) => onSet(v || null)} />
   } else if (def.type === 'date') {
-    control = <input id={id} type="date" className={field.fieldInput} value={text} onChange={(e) => onSet(e.target.value || null)} data-testid={`custom-${def.name}`} {...described} />
+    control = <DatePicker {...shared} invalid={!!error} placeholder="None" value={text} onChange={(v) => onSet(v || null)} />
   } else {
     // Text and number save on leaving the field (Enter leaves it); a number
     // is checked by the server, which explains a refusal in place.
@@ -96,7 +89,8 @@ function CustomField({ def, value, project, canEdit, onSet, error }: {
         // Remount on a new value or a new refusal: a refused write can revert
         // in the same render as its optimistic value, leaving text unchanged.
         key={`${text}\u0000${error}`}
-        id={id}
+        {...shared}
+        aria-invalid={!!error || undefined}
         type="text"
         inputMode={def.type === 'number' ? 'decimal' : undefined}
         maxLength={def.type === 'text' ? MAX_TEXT_VALUE : undefined}
@@ -105,8 +99,6 @@ function CustomField({ def, value, project, canEdit, onSet, error }: {
         placeholder="None"
         onBlur={(e) => commit(e.target.value)}
         onKeyDown={onKey}
-        data-testid={`custom-${def.name}`}
-        {...described}
       />
     )
   }

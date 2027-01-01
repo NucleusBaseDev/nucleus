@@ -78,7 +78,7 @@ test('the tree and rail rows draw inside their edges and the avatar keeps its ga
 
 test('the focus line uses the theme token and forced-colors Highlight', async ({ page }) => {
   await page.goto('/settings/accessibility')
-  const control = page.getByRole('checkbox', { name: 'Single-key shortcuts' })
+  const control = page.getByRole('switch', { name: 'Single-key shortcuts' })
   await page.keyboard.press('Tab')
   await control.focus()
   for (const colorScheme of ['light', 'dark'] as const) {

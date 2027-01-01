@@ -2,6 +2,7 @@ import { activate } from './test.ts'
 import type { Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
+import { choose } from './control-helpers.ts'
 import { cmd, firstOrg, isPhone, itemAction, openRail } from './kb-helpers.ts'
 
 // FEN-33 / BEN-3: root adds users in Settings › Users; a user with no role
@@ -62,16 +63,14 @@ test('root adds a user; read-only reads without edit controls; writes are refuse
   const orgId = uuidv7()
   await cmd(page.request, 'org.CreateOrg', { orgId, name: 'Grant space' }, base)
   const org = await firstOrg(page.request, base)
-  const { users } = await (await page.request.get(base + '/api/v1/users')).json()
-  const readerId = (users as { id: string; username: string }[]).find((u) => u.username === 'reader')!.id
   const pid = uuidv7()
   await cmd(page.request, 'kb.CreatePage', { orgId, pageId: pid, folderId: org.homeId, name: 'Shared notes' }, base)
 
   // Give the role from Members. The default is Read-only.
   // Members lists the grant; root is never listed.
   await page.goto(`${base}/settings/members?org=${orgId}`)
-  await page.getByTestId('member-level').selectOption(`workspace:${org.wsId}`)
-  await page.getByTestId('grant-user').selectOption(readerId)
+  await choose(page.getByTestId('member-level'), `${org.name} (workspace)`)
+  await choose(page.getByTestId('grant-user'), 'reader')
   await activate(page.getByTestId('grant'))
   await expect(page.getByTestId('member-row').filter({ hasText: 'reader' })).toContainText('Read-only')
   await expect(page.getByTestId('member-row').filter({ hasText: 'root' })).toHaveCount(0)

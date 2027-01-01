@@ -1,9 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, screen, userEvent } from 'storybook/test'
-import { FileButton, IMAGE_TYPES } from './FileButton'
+import { useRef } from 'react'
+import { Button } from './Button'
+import { FileButton, FileChooser, IMAGE_TYPES, type FileChooserHandle } from './FileButton'
 import field from './field.module.css'
 
-const meta = { component: FileButton, args: { label: 'Import', onChoose: fn() } } satisfies Meta<typeof FileButton>
+const meta = { component: FileButton, subcomponents: { FileChooser }, args: { label: 'Import', onChoose: fn() } } satisfies Meta<typeof FileButton>
 export default meta
 type Story = StoryObj<typeof meta>
 
@@ -38,3 +40,24 @@ export const Invalid: Story = {
 
 export const Disabled: Story = { args: { disabled: true } }
 export const Busy: Story = { args: { busy: true } }
+
+/** The window alone, opened by something else. */
+export const OpenedByAnother: Story = {
+  render: function Opened({ onChoose }) {
+    const chooser = useRef<FileChooserHandle>(null)
+    return (
+      <>
+        <Button onClick={() => chooser.current?.open(IMAGE_TYPES)}>Add an image</Button>
+        <FileChooser ref={chooser} data-testid="chooser" onChoose={(files) => onChoose(files[0])} />
+      </>
+    )
+  },
+  play: async ({ args }) => {
+    const file = new File(['a'], 'a.txt')
+    // The same file, twice.
+    for (const times of [1, 2]) {
+      await userEvent.upload(screen.getByTestId('chooser'), file)
+      await expect(args.onChoose).toHaveBeenCalledTimes(times)
+    }
+  },
+}

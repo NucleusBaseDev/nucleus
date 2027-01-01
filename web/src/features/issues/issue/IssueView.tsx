@@ -89,7 +89,7 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
     </p>
   )
   const actionSlot = <ItemActions ref={setActions} />
-  const trash = useIssueTrash({ orgId, issue, subIssues: subs.length, descendants, admin: canAdmin, userId, onTrashed: steps.toList })
+  const trash = useIssueTrash({ orgId, workspaceId: project.workspaceId, issue, subIssues: subs.length, descendants, admin: canAdmin, userId, onTrashed: steps.toList })
   const more = confirmed && canTrash ? [trash.action] : []
 
   return (

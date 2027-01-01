@@ -126,9 +126,12 @@ function fieldHandler<P extends { orgId: string }>({ qc, queue, tree, signals }:
         // Later changes of the same field replaced this one's optimistic value: they now roll back to what it replaced.
         for (const x of queue.entries()) if (x.name === e.name && x.target === e.target) queue.update(x, { prev: e.prev })
       }
+      queue.dropFollowing(e)
       tree.reapplyFor(id)
       // Tagged elsewhere since the tree loaded: fetch it, so the tag to remove shows.
       if (err.details?.reason === 'tagged') void qc.invalidateQueries({ queryKey: [...kbKeys.all(p.orgId), 'tree'] })
+      // The Undo message says why an undo was refused (features/undo).
+      if (e.meta?.undo) return
       signals.emit({ kind: 'rejected', orgId: e.orgId, id, name: get(p, id)?.name ?? f.label(p), message: kbErrorCopy(err), create: !!e.create })
     },
     // A failed change the user discards: put back what it replaced.

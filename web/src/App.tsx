@@ -11,6 +11,7 @@ import { createQueryClient, forgetSession, useSession } from './data/queries'
 import { createAppRouter } from './router'
 import { safeDestination } from './features/auth/destination'
 import { Announcer } from './ui/Announcer'
+import { DateTip } from './ui/DateTip'
 import { dismissMessage, viewChanged } from './ui/showMessage'
 import notice from './ui/notice.module.css'
 import styles from './App.module.css'
@@ -39,6 +40,7 @@ export function App({ history, queryClient }: { history?: RouterHistory; queryCl
       <MotionConfig reducedMotion="user">
         <RouterProvider router={router} />
         <Announcer />
+        <DateTip />
       </MotionConfig>
     </QueryClientProvider>
   )

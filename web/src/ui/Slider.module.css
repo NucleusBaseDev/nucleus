@@ -1,0 +1,71 @@
+/* components.slider: as high as a finger needs, the thumb inside both ends. */
+.slider {
+  align-items: center;
+  box-sizing: border-box;
+  cursor: pointer;
+  display: flex;
+  height: var(--spacing-touch-min);
+  position: relative;
+  /* A page still scrolls from it; only a sideways drag moves it. */
+  touch-action: pan-y;
+  user-select: none;
+  width: 100%;
+}
+
+.slider[data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.slider[data-busy] {
+  cursor: progress;
+  opacity: 0.8;
+}
+
+.track {
+  background: var(--toggle-off);
+  border-radius: var(--round-full);
+  flex: 1;
+  height: 4px;
+  position: relative;
+}
+
+.range {
+  background: var(--accent);
+  border-radius: var(--round-full);
+  height: 100%;
+  position: absolute;
+}
+
+.thumb {
+  background: var(--box);
+  border: 3px solid var(--accent);
+  border-radius: var(--round-full);
+  box-sizing: border-box;
+  display: block;
+  height: 14px;
+  width: 14px;
+}
+
+@media (forced-colors: active) {
+  .track {
+    background: CanvasText;
+  }
+
+  .range {
+    background: Highlight;
+  }
+
+  .track,
+  .range {
+    forced-color-adjust: none;
+  }
+
+  .thumb {
+    border-color: Highlight;
+  }
+
+  .slider[data-disabled] .thumb {
+    border-color: GrayText;
+  }
+}

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { subscribeAnnouncer } from './announce'
+import { boundCommands } from './commands/registry'
 import { MessageHost } from './MessageHost'
 import { dismissMessage, showMessage, viewChanged } from './showMessage'
 
@@ -76,4 +77,46 @@ it('goes when the view changes, or one view later when what happened opened it',
   expect(text()).toBe('FEN-1 moved to Review')
   act(viewChanged)
   expect(text()).toBeUndefined()
+})
+
+it('runs Undo on Ctrl+Z, but not while typing, with a menu open, or for another action', () => {
+  const run = vi.fn()
+  const press = (target: Element, more = {}) => fireEvent.keyDown(target, { key: 'z', ctrlKey: true, ...more })
+  moved({ action: { label: 'Retry', run } })
+  press(row())
+  moved({ action: { label: 'Undo', undoes: true, run } })
+  const field = document.body.appendChild(document.createElement('textarea'))
+  press(field)
+  field.remove()
+  const menu = document.body.appendChild(document.createElement('div'))
+  menu.setAttribute('role', 'menu')
+  press(row())
+  menu.remove()
+  press(row(), { shiftKey: true })
+  press(row(), { ctrlKey: false })
+  expect(run).not.toHaveBeenCalled()
+  // The browser must not take back typing somewhere else.
+  expect(press(row())).toBe(false)
+  expect(run).toHaveBeenCalledOnce()
+  expect(text()).toBeUndefined()
+  press(row())
+  expect(run).toHaveBeenCalledOnce()
+})
+
+it('has a palette command that goes to Undo while it is offered', () => {
+  const command = () => boundCommands().find((c) => c.id === 'undo.last')
+  moved()
+  expect(command()).toBeUndefined()
+  moved({ action: { label: 'Undo', undoes: true, run: vi.fn() } })
+  act(() => void command()!.run())
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Undo' }))
+})
+
+it('closes its own message only, and says a failure at once', () => {
+  let close = () => {}
+  act(() => { close = showMessage({ text: 'FEN-1 moved to Review' }) })
+  moved({ text: 'Couldn’t undo', urgent: true })
+  expect(said).toHaveBeenLastCalledWith('Couldn’t undo', 'assertive')
+  act(() => close())
+  expect(text()).toBe('Couldn’t undo')
 })

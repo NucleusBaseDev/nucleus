@@ -3,12 +3,14 @@ import { useKbContext } from '../../data/kbContext'
 import { useKb } from '../../data/kbHooks'
 import type { TemplateEntry, TreeModel } from '../../data/kbHooks'
 import { announce } from '../../ui/announce'
+import { useOfferUndo } from '../undo'
 import { expand, requestTitleFocus, uniqueName, updateTreeUi } from './treeUi'
 
 /** Create, move and name actions shared by the rail, the tree and the empty state. */
 export function useKbActions(model: TreeModel | undefined) {
   const { orgId } = useKbContext()
   const kb = useKb()
+  const offerUndo = useOfferUndo()
   const navigate = useNavigate()
   const siblings = (folderId: string, kind: 'folder' | 'page') =>
     (model?.children(folderId) ?? []).filter((n) => n.kind === kind).map((n) => n.name)
@@ -46,9 +48,18 @@ export function useKbActions(model: TreeModel | undefined) {
       return id
     },
     move(kind: 'folder' | 'page', id: string, name: string, folderId: string) {
-      if (kind === 'folder') kb.moveFolder(orgId, id, folderId)
-      else kb.movePage(orgId, id, folderId)
-      announce(`Moved ${name} to ${folderName(folderId)}`)
+      const from = kind === 'folder' ? model?.folders.get(id)?.parentId : kb.pageMeta(orgId, id)?.folderId
+      offerUndo(() => {
+        if (kind === 'folder') kb.moveFolder(orgId, id, folderId)
+        else kb.movePage(orgId, id, folderId)
+      }, {
+        text: `${name} moved to ${folderName(folderId)}`,
+        onUndone: () => {
+          if (from && from !== model?.homeId) expand(orgId, from)
+          updateTreeUi(orgId, () => ({ focus: id }))
+        },
+        find: () => document.querySelector<HTMLElement>(`[data-tree-row][data-id="${CSS.escape(id)}"]`),
+      })
     },
     folderName,
   }

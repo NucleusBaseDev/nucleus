@@ -3,7 +3,6 @@ import { AlertDialog } from 'radix-ui'
 import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { newId, type TokenJSON } from '../../data/client'
-import { relativeTime } from '../../data/history'
 import {
   claudeCodeCommand,
   createToken,
@@ -15,6 +14,7 @@ import {
   useTokens,
 } from '../../data/tokens'
 import { Button } from '../../ui/Button'
+import { DateText } from '../../ui/DateText'
 import { announce } from '../../ui/announce'
 import { useHeadingFocus } from '../../ui/focus'
 import { useScreenTitle } from '../../ui/screenTitle'
@@ -208,16 +208,9 @@ function CopyBlock({ text, what, testid, buttonRef }: { text: string; what: stri
   )
 }
 
-const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
-
 function TokenList() {
   const q = useTokens()
   const tokens = q.data?.pages.flatMap((p) => p.tokens) ?? []
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 30_000)
-    return () => clearInterval(t)
-  }, [])
   const [asking, setAsking] = useState<TokenJSON | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const buttons = useRef(new Map<string, HTMLButtonElement>())
@@ -269,12 +262,12 @@ function TokenList() {
                 </p>
                 <p className={accountList.accountMeta}>
                   <span>
-                    Created <time dateTime={t.createdAt}>{day(t.createdAt)}</time>
+                    Created <DateText at={t.createdAt} afterWord />
                   </span>
                   <span data-testid="token-used">
                     {t.lastUsedAt ? (
                       <>
-                        Last used <time dateTime={t.lastUsedAt}>{relativeTime(t.lastUsedAt, now)}</time>
+                        Last used <DateText at={t.lastUsedAt} afterWord />
                       </>
                     ) : (
                       'Never used'
@@ -282,7 +275,7 @@ function TokenList() {
                   </span>
                   {t.revokedAt && (
                     <span>
-                      Revoked <time dateTime={t.revokedAt}>{day(t.revokedAt)}</time>
+                      Revoked <DateText at={t.revokedAt} afterWord />
                     </span>
                   )}
                 </p>

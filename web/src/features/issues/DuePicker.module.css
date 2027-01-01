@@ -1,25 +1,13 @@
-.picker {
-  width: 260px;
-}
-
-.form {
+/* The phone's date, with Set beside it. */
+.date {
   display: flex;
-  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--spacing-1) 0;
 }
 
-.actions {
+.quick {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--spacing-1);
-  padding: var(--spacing-1) var(--space-2) var(--space-2);
-}
-
-.actions [type='submit'] {
-  margin-left: auto;
-}
-
-.problem {
-  color: var(--danger);
-  font-size: var(--text-meta);
-  margin: 0 var(--spacing-1) var(--spacing-1);
+  gap: var(--space-8);
+  padding: var(--space-8) var(--spacing-1) var(--spacing-1);
 }

@@ -1,0 +1,11 @@
+.date {
+  font-variant-numeric: tabular-nums;
+}
+
+/* A finger that holds it gets the full date, not the browser's selection. */
+@media (hover: none) {
+  .date {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}

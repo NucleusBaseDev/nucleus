@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { Button, IconButton } from './Button'
 import { CheckIcon, CloseIcon } from './icons'
+import { IS_MAC } from './commands/catalog'
+import { useCommands } from './commands/registry'
 import { dismissMessage, useMessage } from './showMessage'
-import { popoverOpen } from './shortcuts'
+import { fieldOf, popoverOpen } from './shortcuts'
 import styles from './MessageHost.module.css'
 
 /**
  * Draws the message of showMessage(), one at a time (DESIGN Feedback). The
  * frame has one (ui/AppFrame.tsx). The bar never takes the focus: F6 goes to it
- * and back, and Esc in it dismisses it. ui/announce.ts says it to screen readers.
+ * and back, Esc in it dismisses it, and ⌘Z or Ctrl+Z outside a text field runs
+ * its Undo. ui/announce.ts says it to screen readers.
  */
 export function MessageHost() {
   const message = useMessage()
@@ -35,6 +38,12 @@ export function MessageHost() {
     }
   }, [message, goBack])
 
+  /** Gone, with the focus back where it was if it is in the bar. */
+  const close = useCallback(() => {
+    if (bar.current?.contains(document.activeElement)) goBack()
+    dismissMessage()
+  }, [goBack])
+
   useEffect(() => {
     if (!shown) return
     const onKey = (e: KeyboardEvent) => {
@@ -47,11 +56,23 @@ export function MessageHost() {
     return () => document.removeEventListener('keydown', onKey)
   }, [shown, goBack])
 
-  /** Gone, with the focus back where it was if it is in the bar. */
-  const close = () => {
-    if (bar.current?.contains(document.activeElement)) goBack()
-    dismissMessage()
-  }
+  const undo = message?.action?.undoes ? message.action.run : undefined
+  useEffect(() => {
+    if (!undo) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'z' || !(IS_MAC ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey || e.repeat || e.defaultPrevented) return
+      // In a text field the keys take back typing. A check box takes no text.
+      const field = fieldOf(e.target)
+      if ((field && !field.matches('input[type="checkbox"]')) || popoverOpen(e.target)) return
+      e.preventDefault()
+      close()
+      undo()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [undo, close])
+  useCommands({ 'undo.last': !!undo && (() => bar.current?.querySelector('button')?.focus()) })
+
   if (!message) return null
   const { text, action } = message
   return (

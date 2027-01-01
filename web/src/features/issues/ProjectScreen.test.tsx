@@ -51,6 +51,7 @@ vi.mock('../../data/preferences', () => ({ useSingleKeysOn: () => role.singleKey
 vi.mock('../../data/queries', () => ({ useSession: () => ({ data: { user: { id: role.userId } } }) }))
 vi.mock('../../data/access', () => ({ useCan: () => role.canEdit }))
 vi.mock('../../data/kbContext', async (original) => ({ ...(await original<object>()), useKbContext: () => ({ orgId: 'org' }) }))
+vi.mock('../undo', () => ({ useOfferUndo: () => (change: () => void) => change() }))
 vi.mock('./hooks', () => ({ useProjectByKey: () => ({ project: fixtures.project, pending: false }) }))
 vi.mock('../../ui/ProjectTile', () => ({ ProjectTile: () => null }))
 vi.mock('../../ui/StatusMenu', () => ({ StatusMenu: ({ children }: { children: ReactNode }) => <span>{children}</span> }))

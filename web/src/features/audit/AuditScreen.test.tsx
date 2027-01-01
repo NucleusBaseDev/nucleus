@@ -28,7 +28,10 @@ it('pages through audit events and identifies the actor and target', async () =>
   expect(row.textContent).toContain('Role granted')
   expect(row.textContent).toContain('root')
   expect(row.textContent).toContain('@member · Editor · Workspace w')
-  expect(row.querySelector('time')?.dateTime).toBe(event.at)
+  const time = row.querySelector('time')!
+  expect(Date.parse(time.dateTime)).toBe(Date.parse(event.at))
+  // The exact time, to the second.
+  expect(time.textContent).toMatch(/:\d1:48/)
   fireEvent.click(screen.getByRole('button', { name: 'Older' }))
   expect(await screen.findByText('User created')).toBeTruthy()
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Audit log' }))

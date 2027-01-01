@@ -36,27 +36,20 @@
   border-radius: var(--round-card);
 }
 
-.appearance > label {
-  display: grid;
-  gap: var(--spacing-1);
+.appearance > * {
   min-width: 0;
+}
+
+.label {
+  color: var(--ink-2);
+  display: block;
   font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
+  margin-bottom: var(--space-6);
 }
 
-.appearance > *,
-.appearance input,
-.appearance select {
-  min-width: 0;
-  max-width: 100%;
-  accent-color: var(--accent);
-}
-
-.appearance input[type='color'] {
-  vertical-align: middle;
-  background: transparent;
-  border: 0;
-  width: var(--spacing-7);
-  height: var(--spacing-7);
+.number {
+  font-variant-numeric: tabular-nums;
 }
 
 .contrastWarning {

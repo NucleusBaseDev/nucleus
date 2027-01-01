@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { PRIORITY_NAME, type Priority } from '../../../data/client'
 import { orderTypes } from '../../../data/issues'
-import { formatDate } from '../../../ui/dates'
+import { useToday } from '../../../ui/clock'
+import { useDueWords } from '../../../ui/useDueWords'
 import { FilterPicker } from '../../../ui/FilterPicker'
 import { PickerMenu } from '../../../ui/PickerMenu'
 import { PriorityIcon } from '../../../ui/PriorityIcon'
@@ -187,7 +188,8 @@ function LabelsField(props: AttributeFieldProps) {
 function DueField(props: AttributeFieldProps) {
   const { issue, project, canEdit, chips, choose } = props
   const due = issue.dueDate ?? ''
-  const late = overdue(issue, project)
+  const late = overdue(issue, project, useToday())
+  const words = useDueWords(due, late)
   const extra = { 'data-overdue': late ? '' : undefined }
   const body = (
     <Body chips={chips} label="Due date" faint={!due}>
@@ -197,7 +199,7 @@ function DueField(props: AttributeFieldProps) {
   if (!canEdit) return <ReadOnly chips={chips} which="due" extra={extra}>{body}</ReadOnly>
   return (
     <DuePicker value={due} onChoose={choose.due} {...openState(props, 'due')}>
-      <button type="button" {...triggerProps(props, 'due', 'D', due ? `${formatDate(due)}${late ? ', overdue' : ''}` : 'None', extra)}>
+      <button type="button" {...triggerProps(props, 'due', 'D', words || 'None', extra)}>
         {body}
       </button>
     </DuePicker>

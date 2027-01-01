@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
+import { expectChosen } from './control-helpers.ts'
 import { chooseLevel, cmd, firstOrg, isPhone, openRail } from './kb-helpers.ts'
 
 // FEN-52, FEN-56, FEN-57 (BEN-30, BEN-36, BEN-37): one settings layout at
@@ -124,7 +125,7 @@ test('branding, theme preview, inherited defaults and a local backup', async ({ 
 
   await activate(page.getByTestId('settings-level-instance'))
   await activate(page.getByRole('tab', { name: 'Backup' }))
-  await expect(page.getByRole('combobox', { name: 'Destination' })).toHaveValue('local')
+  await expectChosen(page.getByRole('combobox', { name: 'Destination' }), 'Local')
   await activate(page.getByRole('button', { name: 'Start backup' }))
   await expect(page.getByText(/Local backup completed/)).toBeVisible({ timeout: 15_000 })
   await expect(page.getByRole('form', { name: 'S3-compatible storage' })).toBeVisible()

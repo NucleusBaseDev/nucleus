@@ -1,23 +1,19 @@
 import type { ReactNode } from 'react'
 import { useSession } from '../../data/queries'
+import { DateText } from '../../ui/DateText'
 import styles from './ItemMeta.module.css'
 
 /** A row of a page or issue, as far as the meta line needs it. */
 type Stamped = { createdBy?: string; createdAt?: string; updatedAt?: string; pending?: boolean; failed?: string }
 
-/** A time in the browser's locale and zone, to the minute, in `<time datetime>`; nothing for a missing one. */
+/** When it happened, after its label; nothing for a missing time. */
 function stamp(label: string, iso: string | undefined): ReactNode {
-  const at = iso ? new Date(iso) : undefined
-  if (!at || Number.isNaN(at.getTime())) return undefined
-  return (
-    <>
-      {label} <time dateTime={at.toISOString()}>{at.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time>
-    </>
-  )
+  if (!iso || Number.isNaN(Date.parse(iso))) return undefined
+  return <>{label} <DateText at={iso} afterWord tabStop /></>
 }
 
 /**
- * "Created {date, time} · {author} · Updated {date, time}" under a title
+ * "Created {when} · {author} · Updated {when}" under a title
  * (EXPERIENCE Item meta line). "Updated" is the server's last change, so it
  * moves when a save is confirmed. What the server has not confirmed is left
  * out: all of it for an item whose create is still waiting or was refused.

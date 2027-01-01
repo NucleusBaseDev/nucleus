@@ -59,7 +59,7 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
   await cmd(page.request, 'issues.SetDueDate', { orgId, issueId: other.id, dueDate: date }, base)
   await member.reload()
   const lateRow = member.getByTestId('today-row').filter({ hasText: 'Late issue' })
-  await expect(lateRow.getByTestId('due-text')).toHaveText('Yesterday, overdue')
+  await expect(lateRow.getByTestId('due-text')).toHaveText(/^Yesterday, .*, overdue$/)
   const firstGroup = member.getByTestId('today-group-heading').filter({ hasText: 'First project' })
   await expect(firstGroup).toContainText('1 overdue')
   await expect(member.getByText('Other workspace issue')).toHaveCount(0)
@@ -157,7 +157,7 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
   // Returning to the window asks the server for its date, not the browser's.
   await member.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(day).toHaveAttribute('datetime', serverDate)
-  await expect(pending.getByTestId('due-text')).toHaveText('Yesterday, overdue')
+  await expect(pending.getByTestId('due-text')).toHaveText(/^Yesterday, .*, overdue$/)
   await expect(pending.getByTestId('due-text')).toHaveAttribute('datetime', date)
   await expect(pending.getByRole('button', { name: 'Retry' })).toBeVisible()
   // The bounded poll also refreshes while the screen remains open.

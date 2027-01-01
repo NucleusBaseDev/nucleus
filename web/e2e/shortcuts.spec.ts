@@ -45,7 +45,7 @@ routedTest('? lists the shortcuts; the switch turns single keys off and on', asy
 
   // Turn them off on the Accessibility page; the choice is saved.
   await page.goto(`${base}/settings/accessibility?org=${orgId}`)
-  const choice = page.getByRole('checkbox', { name: 'Single-key shortcuts' })
+  const choice = page.getByRole('switch', { name: 'Single-key shortcuts' })
   await expect(choice).toBeChecked()
   await choice.click()
   await expect(choice).not.toBeChecked()

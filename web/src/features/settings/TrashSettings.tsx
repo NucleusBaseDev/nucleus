@@ -2,7 +2,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { ApiError } from '../../data/client'
-import { relativeTime } from '../../data/history'
 import {
   purgeContainer,
   purgeOrg,
@@ -14,6 +13,7 @@ import {
   useTrashedOrgs,
 } from '../../data/trash'
 import { Button } from '../../ui/Button'
+import { DateText } from '../../ui/DateText'
 import { announce } from '../../ui/announce'
 import { Confirm } from '../../ui/Confirm'
 import settingsScreen from './settingsScreen.module.css'
@@ -105,13 +105,6 @@ export function DeleteContainer({ level, orgId, id, name, workspaceId }: { level
 
 type Row = { id: string; name: string; holds: string; lost: string; by: string; at: string }
 
-/** "just now", "5 min ago", "on 11 Dec". */
-function when(iso: string) {
-  const t = relativeTime(iso)
-  if (t === 'now') return 'just now'
-  return t.endsWith(' ago') ? t : `on ${t}`
-}
-
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** The list of a trash, with Restore and a permanent delete that names what is lost. */
@@ -156,11 +149,11 @@ function TrashList({ rows, emptyText, onRestore, onPurge }: {
               <span className={rowList.trashText}>
                 <span className={rowList.trashName}>{r.name}</span>
                 <span className={hint.metaHint}>
-                  {r.holds} · deleted by {r.by} {when(r.at)}
+                  {r.holds} · deleted by {r.by} · <DateText at={r.at} />
                 </span>
               </span>
               <span className={rowList.rowActions}>
-                <Button size="small" busy={busy} data-testid="trash-restore"
+                <Button size="small" busy={busy} data-date-of-row="" data-testid="trash-restore"
                   onClick={() => void run(() => onRestore(r), `Restored ${r.name}`)}>
                   Restore
                 </Button>

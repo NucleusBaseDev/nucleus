@@ -117,7 +117,7 @@ test.describe('KB folders and pages', () => {
     await expect(row(page, from)).toHaveAttribute('aria-level', '2')
     await expect(page.getByTestId('kb-path')).toHaveText(`${org.name} / ${to} / ${from}`)
     await expect.poll(async () => (await readTree(page.request, org)).folders.find((x) => x.id === f)?.parentId).toBe(t)
-    await expect(page.getByTestId('announcer')).toHaveText(`Moved ${from} to ${to}`)
+    await expect(page.getByTestId('announcer')).toHaveText(`${from} moved to ${to}`)
   })
 
   test('an open "⋯" menu stays put when a new folder moves its row (FEN-198)', async ({ page }) => {

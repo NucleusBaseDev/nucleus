@@ -19,22 +19,23 @@ import (
 // .spec.ts). A folder not in narrowFeatures is listed because it imports one
 // that is.
 var featureSpecs = map[string][]string{
-	"activity": {"accessibility", "activity", "phone-frame", "rail", "tab-titles"},
+	"activity": {"accessibility", "activity", "dates", "phone-frame", "rail", "tab-titles"},
 	"audit":    {"audit"},
 	"auth":     {"accessibility", "auth", "managers"},
 	"edit":     {"editing-layout", "item-looks"},
 	"files":    {"files"},
 	"history":  {"history"},
-	"issues": {"accessibility", "attributes", "board", "catalog", "comments", "content-layout", "custom-attributes",
-		"editing-layout", "filters", "issues", "item-looks", "large-projects", "list-order", "nesting", "project-looks", "subissues-links"},
-	"kb":       {"accessibility", "content-layout", "editing-layout", "item-looks", "kb", "phone-frame", "rail", "tags", "templates", "workspaces"},
+	"issues": {"accessibility", "attributes", "board", "catalog", "comments", "content-layout", "custom-attributes", "dates",
+		"editing-layout", "filters", "issues", "item-looks", "large-projects", "list-order", "nesting", "project-looks", "subissues-links", "undo"},
+	"kb":       {"accessibility", "content-layout", "editing-layout", "item-looks", "kb", "phone-frame", "rail", "tags", "templates", "undo", "workspaces"},
 	"links":    {"accessibility", "links", "subissues-links"},
-	"meta":     {"editing-layout"},
+	"meta":     {"dates", "editing-layout"},
 	"palette":  {"focus", "palette", "phone-frame", "shortcuts"},
 	"search":   {"accessibility", "phone-frame", "rail", "search", "tab-titles"},
-	"settings": {"accessibility", "catalog", "custom-attributes", "focus", "grants", "managers", "phone-frame", "settings", "settings-looks", "shortcuts", "templates", "tokens", "trash"},
-	"today":    {"accessibility", "auth", "phone-frame", "rail", "today", "today-looks"},
+	"settings": {"accessibility", "catalog", "controls", "custom-attributes", "focus", "grants", "managers", "phone-frame", "settings", "settings-looks", "shortcuts", "templates", "tokens", "trash"},
+	"today":    {"accessibility", "auth", "phone-frame", "rail", "today", "today-looks", "undo"},
 	"trash":    {"not-found", "trash"},
+	"undo":     {"undo"},
 }
 
 // narrowFeatures are the feature folders whose changes don't need the whole

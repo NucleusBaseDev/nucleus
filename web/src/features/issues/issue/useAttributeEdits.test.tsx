@@ -9,6 +9,7 @@ const fixture = vi.hoisted(() => {
   return {
     emit: (e: unknown) => listeners.forEach((l) => l(e)),
     announce: vi.fn(),
+    offerUndo: vi.fn((change: () => void, _offer: { text: string }) => change()),
     issues: {
       onEvent: (l: (e: unknown) => void) => {
         listeners.add(l)
@@ -20,6 +21,7 @@ const fixture = vi.hoisted(() => {
 })
 vi.mock('../../../data/issuesHooks', () => ({ useIssues: () => fixture.issues }))
 vi.mock('../../../ui/announce', () => ({ announce: fixture.announce }))
+vi.mock('../../undo', () => ({ useOfferUndo: () => fixture.offerUndo }))
 
 afterEach(() => {
   cleanup()
@@ -39,6 +41,16 @@ it('saves nothing when the current value is chosen again', () => {
   expect(fixture.issues.setAssignee).not.toHaveBeenCalled()
   expect(fixture.issues.setParent).not.toHaveBeenCalled()
   expect(fixture.announce).not.toHaveBeenCalled()
+})
+
+it('offers Undo after another parent, or none', () => {
+  const rows = [{ id: 'i3', key: 'PRJ-3' }] as IssueRow[]
+  const { choose } = renderHook(() => useAttributeEdits('org', { ...issue, key: 'PRJ-1' }, project, rows)).result.current
+  act(() => choose.parent('i3'))
+  expect(fixture.issues.setParent).toHaveBeenLastCalledWith('org', 'i1', 'i3')
+  expect(fixture.offerUndo.mock.lastCall?.[1].text).toBe('PRJ-1 moved under PRJ-3')
+  act(() => choose.parent(''))
+  expect(fixture.offerUndo.mock.lastCall?.[1].text).toBe('PRJ-1 moved to the top level')
 })
 
 it('adds a label, removes one the issue has, and says which', () => {

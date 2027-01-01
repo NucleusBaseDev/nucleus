@@ -39,8 +39,11 @@ export interface OutboxEntry {
   /** A create: a rejection keeps it as a failed row offering Retry or Discard. */
   create?: boolean
   state: EntryState
-  /** Client-only notes about the command (never sent). */
-  meta?: { autoName?: boolean; renames?: number; todayDate?: string; todayWorkspaceId?: string; follows?: string }
+  /**
+   * Client-only notes about the command (never sent). `follows` names the command whose refusal drops this
+   * one; `undo` marks one that takes another back; `restores` lists the issues a restore brings back.
+   */
+  meta?: { autoName?: boolean; renames?: number; todayDate?: string; todayWorkspaceId?: string; follows?: string; undo?: boolean; restores?: { projectId: string; ids: string[] } }
   /** The rows it replaced optimistically, for rollback. */
   prev?: unknown
   error?: { code: ErrorCode; message: string; details?: Record<string, unknown> }

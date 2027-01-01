@@ -14,17 +14,19 @@ import {
   useAttributes,
 } from '../../data/comments'
 import { Button, IconButton } from '../../ui/Button'
+import { Select } from '../../ui/Select'
 import { announce } from '../../ui/announce'
 import { CloseIcon, PlusIcon } from '../../ui/icons'
 import { NameField } from './ProjectCatalog'
 import settingsScreen from './settingsScreen.module.css'
 import editableRow from './editableRow.module.css'
-import nativeSelect from './nativeSelect.module.css'
 import dialog from '../../ui/dialog.module.css'
 import field from '../../ui/field.module.css'
 import hint from '../../ui/hint.module.css'
 import rowList from '../../ui/rowList.module.css'
 import styles from './IssueAttributes.module.css'
+
+const TYPES = ATTRIBUTE_TYPES.map((t) => ({ value: t, label: ATTRIBUTE_TYPE_NAME[t] }))
 
 /** Options as typed: one per line or comma separated, trimmed, empty ones dropped. */
 const parseOptions = (text: string) => text.split(/[\n,]/).map((o) => o.trim()).filter(Boolean)
@@ -130,13 +132,7 @@ export function IssueAttributes({ orgId, workspaceId, canEdit }: { orgId: string
         <form className={`${editableRow.addForm} ${styles.newAttribute}`} onSubmit={(e) => void add(e)}>
           <input className={`${field.fieldInput} ${editableRow.nameInput}`} value={name} maxLength={MAX_ATTRIBUTE_NAME} placeholder="New attribute" aria-label="New attribute name"
             onChange={(e) => setName(e.target.value)} data-testid="new-attribute-name" />
-          <select className={`${field.fieldInput} ${nativeSelect.nativeSelect} ${editableRow.categorySelect}`} value={type} aria-label="New attribute type" onChange={(e) => setType(e.target.value as AttributeType)} data-testid="new-attribute-type">
-            {ATTRIBUTE_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {ATTRIBUTE_TYPE_NAME[t]}
-              </option>
-            ))}
-          </select>
+          <Select className={editableRow.categorySelect} value={type} aria-label="New attribute type" onChange={setType} busy={busy} options={TYPES} data-testid="new-attribute-type" />
           {type === 'select' && (
             <input className={`${field.fieldInput} ${styles.optionsInput}`} value={options} placeholder="Options, comma separated" aria-label="New attribute options"
               onChange={(e) => setOptions(e.target.value)} data-testid="new-attribute-options" />

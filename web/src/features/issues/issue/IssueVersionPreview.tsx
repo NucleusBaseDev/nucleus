@@ -1,7 +1,7 @@
 import type { IssueRef, IssueRow, ProjectRow } from '../../../data/issues'
 import { useIssues } from '../../../data/issuesHooks'
 import type { Doc } from '../../../editor/schema/model'
-import { formatDate } from '../../../ui/dates'
+import { DateText } from '../../../ui/DateText'
 import { VersionPreview, type Versioning } from '../../history'
 
 /** The chosen version of the issue against its current state, with the ids in both read as names. */
@@ -39,7 +39,7 @@ export function IssueVersionPreview({ orgId, issue, project, server, description
         attributeValue: (id, value) => {
           const d = project.attributes?.find((x) => x.id === id)
           if (d?.type === 'user') return project.members?.find((m) => m.userId === value)?.username ?? 'Former member'
-          if (d?.type === 'date' && typeof value === 'string') return formatDate(value)
+          if (d?.type === 'date' && typeof value === 'string') return <DateText date={value} exact />
           return String(value)
         },
         parent: (id) => {

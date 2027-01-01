@@ -465,7 +465,7 @@ test('Move up and Move down work from the keyboard, and only sorted by Manual', 
 
   await choose('Move up')
   await expect(titles(page, 'Todo')).toHaveText(['Birch', 'Alder', 'Cedar'])
-  await expect(page.getByText('Moved BRD-2 up in Todo. Now position 1.')).toBeAttached()
+  await expect(page.getByTestId('announcer')).toHaveText('BRD-2 moved up in Todo, now position 1')
   await expect(menu).toBeHidden()
   await expect(main).toBeFocused()
   await choose('Move down')

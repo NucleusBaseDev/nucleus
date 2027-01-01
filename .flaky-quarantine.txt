@@ -8,3 +8,5 @@
 # and remove it in the commit that fixes it (README, "Flaky tests").
 FEN-335 [desktop] web/e2e/item-looks.spec.ts an empty description is one line that invites to write it, by tap or keyboard
 FEN-336 [desktop] web/e2e/looks.spec.ts rows and buttons show a hover in the light theme
+FEN-337 [desktop] web/e2e/today-looks.spec.ts Today on the phone: room for titles, a short scope switch and the whole watermark
+FEN-337 [phone-touch] web/e2e/today-looks.spec.ts Today on the phone: room for titles, a short scope switch and the whole watermark

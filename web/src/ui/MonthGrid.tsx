@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { announce } from './announce'
 import { IconButton } from './Button'
-import { addDays, addMonths, formatLongDate, formatMonth, isDate, localToday, mondayBased } from './dates'
+import { addDays, addMonths, formatLongDate, formatMonth, isDate, mondayBased, weekdayName } from './dates'
+import { useToday } from './clock'
 import { ArrowLeftIcon, ArrowRightIcon } from './icons'
 import srOnly from './srOnly.module.css'
 import styles from './MonthGrid.module.css'
@@ -15,8 +16,7 @@ function firstWeekday(locale: string): number {
 
 /** The seven days from the first one: a letter or two to show, and the whole name. */
 function weekdays(first: number, locale: string) {
-  const name = (style: 'short' | 'long', day: number) => new Intl.DateTimeFormat(locale, { weekday: style, timeZone: 'UTC' }).format(Date.UTC(2024, 0, 1 + day))
-  return Array.from({ length: 7 }, (_, i) => ({ short: name('short', first + i), long: name('long', first + i) }))
+  return Array.from({ length: 7 }, (_, i) => ({ short: weekdayName(first + i, 'short', locale), long: weekdayName(first + i, 'long', locale) }))
 }
 
 /**
@@ -37,7 +37,7 @@ export function MonthGrid({ value, onChoose, min, max, autoFocus = false, locale
   /** The language of the names and the first day of the week. The browser's, unless given. */
   locale?: string
 }) {
-  const today = localToday()
+  const today = useToday()
   const within = (date: string) => (min && date < min ? min : max && date > max ? max : date)
   // The day the keys are on; its month is the one shown.
   const [at, setAt] = useState(() => within(isDate(value) ? value : today))

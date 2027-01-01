@@ -2,13 +2,15 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createQueryClient, sessionQuery } from '../../data/queries'
+import { formatLongMoment, formatMoment } from '../../ui/dates'
 import { ItemMeta } from './ItemMeta'
 
 afterEach(cleanup)
 
 const created = '2026-11-01T08:05:30.123456789Z'
 const updated = '2026-11-02T21:45:10.000000000Z'
-const format = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+/** As DateText writes it: how long ago, then the full date for a screen reader. */
+const format = (iso: string) => `${formatMoment(new Date(iso))}, ${formatLongMoment(new Date(iso))}`
 
 function show(row: Parameters<typeof ItemMeta>[0]['row']) {
   const qc = createQueryClient()
@@ -22,10 +24,11 @@ function show(row: Parameters<typeof ItemMeta>[0]['row']) {
 }
 
 describe('the item meta line', () => {
-  it('shows created time, author and updated time to the minute, in the browser locale', () => {
+  it('shows when it was created and updated, and by whom, with full dates the keyboard can reach', () => {
     const meta = show({ createdBy: 'me', createdAt: created, updatedAt: updated })!
     expect(meta.textContent).toBe(`Created ${format(created)} · @vipin · Updated ${format(updated)}`)
     expect(meta.textContent).not.toContain(':30')
+    expect([...meta.querySelectorAll('time')].map((t) => t.tabIndex)).toEqual([0, 0])
     expect([...meta.querySelectorAll('time')].map((t) => t.getAttribute('datetime'))).toEqual(['2026-11-01T08:05:30.123Z', '2026-11-02T21:45:10.000Z'])
   })
 

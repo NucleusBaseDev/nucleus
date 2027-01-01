@@ -3,15 +3,22 @@ import { useId, useState } from 'react'
 import { ApiError } from '../../data/client'
 import { issuesErrorCopy, type IssueRow } from '../../data/issues'
 import { useIssues } from '../../data/issuesHooks'
+import { useKb } from '../../data/kbHooks'
 import { Button, IconButton } from '../../ui/Button'
 import { announce } from '../../ui/announce'
+import { RadioGroup } from '../../ui/CheckBox'
 import { CloseIcon } from '../../ui/icons'
+import { classes } from '../../ui/classes'
 import type { MoreAction } from '../../ui/MoreMenu'
 import dialog from '../../ui/dialog.module.css'
 import field from '../../ui/field.module.css'
 import hint from '../../ui/hint.module.css'
-import srOnly from '../../ui/srOnly.module.css'
+import { useOfferUndo } from '../undo'
+import { trashed } from './undoOffer'
 import styles from './useIssueTrash.module.css'
+
+const TRASH_TOO = { value: 'trash', label: 'Move them to the trash too', testId: 'sub-issues-trash' } as const
+const KEEP = { value: 'detach', label: 'Keep them as top-level issues', testId: 'sub-issues-detach' } as const
 
 /**
  * Move to trash (AD-28) for the issue's "⋯" menu, and the dialog it opens, for
@@ -21,9 +28,11 @@ import styles from './useIssueTrash.module.css'
  * the issue and every one of them;
  * without the whole set at hand the choice starts at "keep". A refusal shows
  * its reason in the dialog, and a refusal for sub-issues asks the question.
+ * Afterwards the message offers Undo, in the view that `onTrashed` opens.
  */
-export function useIssueTrash({ orgId, issue, subIssues, descendants, admin, userId, onTrashed }: {
+export function useIssueTrash({ orgId, workspaceId, issue, subIssues, descendants, admin, userId, onTrashed }: {
   orgId: string
+  workspaceId: string
   issue: IssueRow
   /** How many direct sub-issues the issue has, as the server and this tab know. */
   subIssues: number
@@ -34,6 +43,8 @@ export function useIssueTrash({ orgId, issue, subIssues, descendants, admin, use
   onTrashed: () => void
 }) {
   const issues = useIssues()
+  const { undo } = useKb()
+  const offerUndo = useOfferUndo()
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -44,7 +55,9 @@ export function useIssueTrash({ orgId, issue, subIssues, descendants, admin, use
   const known = descendants !== null
   const mayTrashAll = admin || (known && !!userId && issue.createdBy === userId && descendants.every((d) => d.createdBy === userId))
   const [choice, setChoice] = useState<'trash' | 'detach'>('detach')
-  const name = useId()
+  const id = useId()
+  const errorId = `${id}-error`
+  const helpId = `${id}-help`
   const openDialog = () => {
     setError('')
     // The default is decided as the dialog opens: "trash" only with the whole set known and allowed.
@@ -59,8 +72,7 @@ export function useIssueTrash({ orgId, issue, subIssues, descendants, admin, use
     try {
       const res = await issues.trashIssue(orgId, issue.id, hasSubs ? (mayTrashAll ? choice : 'detach') : undefined)
       setOpen(false)
-      const n = res.items.length - 1
-      announce(n > 0 ? `Moved ${issue.key} and ${n} sub-issue${n === 1 ? '' : 's'} to the trash` : `Moved ${issue.key} to the trash`)
+      offerUndo(undo.ofTrash(orgId, issue, workspaceId, res), trashed(issue, res.items.length - 1))
       onTrashed()
     } catch (err) {
       if (err instanceof ApiError && err.code === 'validation' && err.details?.reason === 'sub_issues' && !hasSubs) {
@@ -102,29 +114,27 @@ export function useIssueTrash({ orgId, issue, subIssues, descendants, admin, use
                 : `${issue.title} moves to the trash.`}
           </Dialog.Description>
           {hasSubs && (
-            <fieldset className={styles.choice}>
-              <legend className={srOnly.srOnly}>Sub-issues</legend>
-              {mayTrashAll && (
-                <label className={styles.option}>
-                  <input type="radio" name={name} value="trash" checked={choice === 'trash'} onChange={() => setChoice('trash')} data-testid="sub-issues-trash" />
-                  Move them to the trash too
-                </label>
-              )}
-              <label className={styles.option}>
-                <input type="radio" name={name} value="detach" checked={choice === 'detach'} onChange={() => setChoice('detach')} data-testid="sub-issues-detach" />
-                Keep them as top-level issues
-              </label>
+            <div className={styles.choice}>
+              <RadioGroup
+                label="Sub-issues"
+                hideLabel
+                options={[...(mayTrashAll ? [TRASH_TOO] : []), KEEP]}
+                value={choice}
+                onChange={setChoice}
+                busy={busy}
+                aria-describedby={classes(!mayTrashAll && helpId, !!error && errorId) || undefined}
+              />
               {!mayTrashAll && (
-                <p className={hint.helpText}>
+                <p className={hint.helpText} id={helpId}>
                   {known
                     ? 'Someone else created this issue or some of its sub-issues, so only an admin can move them to the trash with it.'
                     : 'Only an admin can move them to the trash with it from here.'}
                 </p>
               )}
-            </fieldset>
+            </div>
           )}
           {error && (
-            <p className={field.fieldError} role="alert" data-testid="issue-trash-error">
+            <p className={field.fieldError} id={errorId} role="alert" data-testid="issue-trash-error">
               {error}
             </p>
           )}

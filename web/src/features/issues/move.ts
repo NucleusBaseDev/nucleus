@@ -1,7 +1,6 @@
 import type { Priority } from '../../data/client'
 import type { IssueRow, IssuesData, ProjectRow } from '../../data/issues'
 import type { GroupField, ListGroup } from '../../data/issueView'
-import { announce } from '../../ui/announce'
 import type { MenuOrder } from './OrderMenu'
 import { changeStatus } from './status'
 
@@ -15,7 +14,6 @@ import { changeStatus } from './status'
  */
 export function moveIssue(issues: IssuesData, orgId: string, issue: IssueRow, project: ProjectRow, field: GroupField, from: string, to: ListGroup): boolean {
   if (from === to.value) return false
-  const key = issue.key ?? issue.title
   switch (field) {
     case 'status': {
       if (!to.status || issue.statusId === to.status.id) return false
@@ -45,7 +43,6 @@ export function moveIssue(issues: IssuesData, orgId: string, issue: IssueRow, pr
     default:
       return false
   }
-  announce(`Moved ${key} to ${to.name}`)
   return true
 }
 
@@ -67,15 +64,12 @@ export function placeIssue(issues: IssuesData, orgId: string, issue: IssueRow, c
 }
 
 /**
- * Moves the issue to `index` among `cards` and announces it; `where` says
- * among which ("in Todo"), `how` the direction when the menu asked for one.
- * Returns false when it stays where it is.
+ * Moves the issue to `index` among `cards`. Returns false when it stays where
+ * it is.
  */
-export function reorderIssue(issues: IssuesData, orgId: string, issue: IssueRow, cards: IssueRow[], index: number, where: string, how?: 'up' | 'down'): boolean {
+export function reorderIssue(issues: IssuesData, orgId: string, issue: IssueRow, cards: IssueRow[], index: number): boolean {
   if (cards.findIndex((c) => c.id === issue.id) === index) return false
-  if (!placeIssue(issues, orgId, issue, cards, index)) return false
-  announce(`Moved ${issue.key} ${how ? `${how} ` : ''}${where}. Now position ${index + 1}.`)
-  return true
+  return placeIssue(issues, orgId, issue, cards, index)
 }
 
 /** Move up and Move down for the issue at `at` of `count`: `step` takes it to its new index. */

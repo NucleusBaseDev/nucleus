@@ -10,6 +10,11 @@
   margin: var(--spacing-2) 0 var(--space-6);
 }
 
+/* A line of its own, unless a place lays it out. */
+:where(.fieldLabel) {
+  display: block;
+}
+
 .fieldInput {
   background: var(--box);
   border: 1px solid var(--control-border);
