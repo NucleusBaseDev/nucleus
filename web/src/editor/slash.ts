@@ -4,6 +4,7 @@ import { setBlockType, wrapIn } from '@tiptap/pm/commands'
 import { wrapInList } from '@tiptap/pm/schema-list'
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
 import { newTable } from './blocks'
+import { caretMenuProps } from './caretMenu'
 import { openFilePicker } from './files'
 import { openLinkPicker } from './links'
 import { newBlockId } from './schema/blockId'
@@ -360,15 +361,15 @@ export const SlashCommand = Extension.create<{ links: boolean; files: boolean }>
     const editor = this.editor
     const links = this.options.links
     const files = this.options.files
-    const pickHighlighted = (state: EditorState, event: Event) => {
-      const s = slashKey.getState(state)
-      if (!s?.active || (event as KeyboardEvent).shiftKey) return false
-      const items = filterSlashItems(s.query, state, links, files)
-      if (!items.length) return false
-      event.preventDefault()
-      runSlashItem(editor, items[s.index])
-      return true
-    }
+    const itemsOf = (state: EditorState) => filterSlashItems(slashKey.getState(state)?.query ?? '', state, links, files)
+    const indexOf = (state: EditorState) => slashKey.getState(state)?.index ?? 0
+    const keys = caretMenuProps({
+      active: (state) => !!slashKey.getState(state)?.active,
+      count: (state) => itemsOf(state).length,
+      move: (step) => setSlashIndex(editor, indexOf(editor.state) + step),
+      pick: () => runSlashItem(editor, itemsOf(editor.state)[indexOf(editor.state)]),
+      close: () => closeSlash(editor),
+    })
     return [
       new Plugin<SlashState>({
         key: slashKey,
@@ -400,49 +401,11 @@ export const SlashCommand = Extension.create<{ links: boolean; files: boolean }>
           },
         },
         props: {
+          ...keys,
           handleTextInput(view, from, to, text) {
             if (text !== '/' || slashKey.getState(view.state)?.active || !triggerAllowed(view.state, from, to)) return false
             view.dispatch(view.state.tr.insertText('/', from, to).setMeta(slashKey, { open: from }))
             return true
-          },
-          handleKeyDown(view, event) {
-            const s = slashKey.getState(view.state)
-            if (!s?.active) return false
-            const items = filterSlashItems(s.query, view.state, links, files)
-            if (event.key === 'Escape') {
-              closeSlash(editor)
-              return true
-            }
-            if (items.length === 0) return false
-            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-              setSlashIndex(editor, s.index + (event.key === 'ArrowDown' ? 1 : -1))
-              return true
-            }
-            if (event.key === 'Enter' || event.key === 'Tab') {
-              runSlashItem(editor, items[s.index])
-              return true
-            }
-            return false
-          },
-          handleDOMEvents: {
-            // Enter picks the highlighted item before ProseMirror sees it:
-            // Chrome on Android drops Enter keydowns (it waits for a DOM
-            // change), and soft keyboards may send only keyCode 229 or a
-            // beforeinput insertParagraph.
-            keydown: (view, event) => {
-              if (event.key !== 'Enter' && event.keyCode !== 13) return false
-              return pickHighlighted(view.state, event)
-            },
-            beforeinput: (view, event) => {
-              const type = (event as InputEvent).inputType
-              if (type !== 'insertParagraph' && type !== 'insertLineBreak') return false
-              return pickHighlighted(view.state, event)
-            },
-            blur: (view) => {
-              // Leaving the editor closes the menu (a click on an item keeps focus; see SlashMenu).
-              if (slashKey.getState(view.state)?.active) setTimeout(() => !view.hasFocus() && !view.isDestroyed && closeSlash(editor))
-              return false
-            },
           },
         },
       }),

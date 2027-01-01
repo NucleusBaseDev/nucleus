@@ -567,6 +567,10 @@ components:
     background: '{colors.code-surface}'
     radius: '{rounded.card}'
     typography: '{typography.code}'
+  image-viewer:                     # one image over the whole window
+    background: '{colors.box}'
+    image-ring: '1px {colors.hairline}'
+    close: '32px drawn, 44px on phone'
   ai-banner:
     background: 'linear-gradient(90deg, {colors.accent-soft}, transparent)'
     min-height: 34px
@@ -1052,9 +1056,11 @@ Reference: `mockups/v1-screens.html`, Page and Choices; `mockups/key-kb-editor.h
 - **Selection** — accent 22% fill with 2px accent 22% ring.
 - **Block handles** — only on tables, images, code blocks, attachments and video embeds (rule: EXPERIENCE.md → Block handle): 24 × 30px grip in a menu-styled tile at the left gutter, itself focusable; the hovered block gets a 1.5px accent 50% ring and accent glow. Text blocks never show a handle or any hover block control.
 - **Slash menu** — menu surface, section labels, 26px icon tiles, key-cap hints; footer hint row "↑↓ choose · ↵ insert · esc close".
+- **Link suggestions** (`[[` and `@`) — slash-menu surface, 340px wide: the section label "Pages" or "Issues", then the rows of the Link-to-issue picker without its header and filter field: document glyph · name · folder path, or status icon · mono key · title · status words. Active row in the active wash, done issues with struck muted titles, rows 44px high on the phone, the same footer.
 - **Code block** — `{colors.code-surface}`, `{rounded.card}`, header with language pill (accent-soft), file name, "Copy"; syntax colors `{colors.syntax-keyword}`, `{colors.syntax-function}`, `{colors.syntax-type}`, `{colors.syntax-number}`, `{colors.syntax-comment}` (italic).
 - **Table** — full column width, 14px, hairline between rows, header row 13/600 in `{colors.muted}` on code surface.
-- **Image** — full column width or natural size if smaller, `{rounded.card}`, 1px hairline ring, optional muted 13px caption below; handle as above.
+- **Image** — full column width or natural size if smaller, `{rounded.card}`, 1px hairline ring, optional muted 13px caption below; handle as above. While reading, the image is itself the button that opens it (`zoom-in` cursor). While editing, a 32px icon button on the menu surface (`{colors.menu}`, menu elevation, 44px hit area) sits 8px inside its bottom right corner and shows together with the block handle; beside an image too small to hold it.
+- **Image viewer** (`image-viewer`) — one image over the whole window on `{colors.box}`. A bar at the top right holds the button "Show real size" / "Fit to window" (only when the image is larger than the window) and the Close icon button, 32px drawn on desktop and 44px on phone. The image is centered between the bar and its words with a 1px hairline ring, 16px from the sides on desktop and edge to edge on phone, as large as fits and never enlarged. Below it, centered: the description in `{colors.ink}` and a differing caption one size smaller in `{colors.muted}`; at most a quarter of the window, then they scroll. Without either nothing is drawn there. Cursor: `zoom-in` when a click shows the real size, `grab` when the image can be moved. Nothing is animated.
 - **Attachment card** — `{rounded.card}` row on `{colors.code-surface}`: 28px file-type tile in accent-soft, file name 14/600, size + type in muted ("14 KB · PDF"), normal "Download". While its details load the meta reads "Loading…"; a file that is gone or not readable here keeps the card with name "Attachment", a disabled Download and a small muted reason below ("This file is gone or you don't have access to it.").
 - **Upload in progress** — a muted 13px "Uploading {name}…" inline where the file will go; it becomes the image or attachment card when stored.
 - **Upload refused** — a small menu-surface note (`{rounded.card}`, menu shadow, max 280px) under the drop point or caret, text in `{colors.danger}` at 13px; it clears on the next edit or after a few seconds.

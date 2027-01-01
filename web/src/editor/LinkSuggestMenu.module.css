@@ -1,0 +1,25 @@
+.menu {
+  background: var(--menu);
+  border-radius: var(--rounded-menu);
+  box-shadow: var(--shadow-menu);
+  display: flex;
+  flex-direction: column;
+  max-height: min(360px, var(--room, 360px));
+  max-width: 100%;
+  padding: var(--space-6);
+  position: absolute;
+  width: 340px;
+  z-index: 20;
+}
+
+@media (width < 600px) {
+  .menu {
+    max-height: min(50vh, var(--room, 50vh));
+  }
+}
+
+@media (forced-colors: active) {
+  .menu {
+    border: 1px solid CanvasText;
+  }
+}

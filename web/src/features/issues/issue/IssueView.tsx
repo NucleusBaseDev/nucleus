@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useKbContext } from '../../../data/kbContext'
 import type { IssueRef, IssueRow, ProjectRow } from '../../../data/issues'
 import { useIssueDetail, useIssues } from '../../../data/issuesHooks'
+import { useRecordOpened } from '../../../data/recents'
 import { MoreMenu } from '../../../ui/MoreMenu'
 import { PanelToggle } from '../../../ui/PanelToggle'
 import { ProjectTile } from '../../../ui/ProjectTile'
@@ -70,6 +71,7 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
   const controls = inSidePanel(v, side.shown, side.show)
   useScreenTitle(issue.key ? `${issue.key} ${issue.title}` : issue.title)
   useOpenVersion(v, version, confirmed, side.show)
+  useRecordOpened(orgId, 'issue', confirmed ? issue.id : undefined)
   // Where the description puts its save state and actions: the top row (phone: the item bar).
   const [actions, setActions] = useState<HTMLDivElement | null>(null)
 

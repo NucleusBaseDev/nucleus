@@ -25,6 +25,7 @@ import {
 } from './client'
 import type { OutboxEntry } from './outbox'
 import type { CommandQueue } from './queue'
+import { clearRecent } from './recents'
 
 export const linksKeys = {
   all: (orgId: string) => ['links', orgId] as const,
@@ -109,23 +110,64 @@ export function sortByLinked<T extends { linkedAt: string; id: string }>(items: 
 
 const fold = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
 
-function rank(text: string, q: string): number {
-  const t = fold(text)
+// The folded texts of each item of the title index: folding tens of thousands on every keystroke is slow.
+const foldedTexts = new WeakMap<object, [string, string]>()
+
+/** The two texts an item is found by, folded. */
+function folded(item: object, first: string, second: string): [string, string] {
+  let texts = foldedTexts.get(item)
+  if (!texts) foldedTexts.set(item, (texts = [fold(first), fold(second)]))
+  return texts
+}
+
+const BETWEEN_WORDS = /[\s/–—-]/
+
+/** How well a folded text matches: 3 at its start, 2 at the start of a word, 1 elsewhere. */
+function rank(t: string, q: string): number {
+  let at = t.indexOf(q)
+  if (at < 0) return 0
+  if (at === 0) return 3
+  for (; at > 0; at = t.indexOf(q, at + 1)) if (BETWEEN_WORDS.test(t[at - 1])) return 2
+  return 1
+}
+
+function rankPage(p: PageSummaryJSON, q: string): number {
   if (!q) return 1
-  if (t.startsWith(q)) return 3
-  if (t.split(/[\s/–—-]+/).some((w) => w.startsWith(q))) return 2
-  return t.includes(q) ? 1 : 0
+  const [name, path] = folded(p, p.name, p.path)
+  return Math.max(rank(name, q), rank(path, q) - 1)
+}
+
+function rankIssue(i: IssueTitleJSON, q: string): number {
+  if (!q) return 1
+  const [key, title] = folded(i, i.key, i.title)
+  return Math.max(rank(key, q) + (key === q ? 2 : 0), rank(title, q))
+}
+
+// One collator for every comparison: localeCompare with options makes its own, which takes hundreds of milliseconds on thousands of names.
+const byName = new Intl.Collator(undefined, { sensitivity: 'base' })
+
+/** The first `limit` of the items in this order. One letter can match every item, and sorting them all is slow. */
+function firstOf<T>(items: Iterable<T>, limit: number, compare: (a: T, b: T) => number): T[] {
+  const first: T[] = []
+  for (const item of items) {
+    if (first.length === limit && compare(item, first[limit - 1]) >= 0) continue
+    let [low, high] = [0, first.length]
+    while (low < high) {
+      const mid = (low + high) >> 1
+      if (compare(item, first[mid]) < 0) high = mid
+      else low = mid + 1
+    }
+    first.splice(low, 0, item)
+    if (first.length > limit) first.pop()
+  }
+  return first
 }
 
 /** Pages matching the query: name prefix first, then word starts, then anywhere; then by name. */
 export function filterPages(pages: PageSummaryJSON[], query: string, limit = 50): PageSummaryJSON[] {
   const q = fold(query.trim())
-  return pages
-    .map((p) => ({ p, r: Math.max(rank(p.name, q), q ? rank(p.path, q) - 1 : 0) }))
-    .filter((x) => x.r > 0)
-    .sort((a, b) => b.r - a.r || a.p.name.localeCompare(b.p.name, undefined, { sensitivity: 'base' }) || a.p.id.localeCompare(b.p.id))
-    .slice(0, limit)
-    .map((x) => x.p)
+  const found = pages.map((p) => ({ p, r: rankPage(p, q) })).filter((x) => x.r > 0)
+  return firstOf(found, limit, (a, b) => b.r - a.r || byName.compare(a.p.name, b.p.name) || a.p.id.localeCompare(b.p.id)).map((x) => x.p)
 }
 
 function keyNumber(key: string) {
@@ -141,12 +183,8 @@ function keyNumber(key: string) {
 export function filterIssues(issues: IssueTitleJSON[], query: string, limit = 50): IssueTitleJSON[] {
   const q = fold(query.trim())
   const done = (i: IssueTitleJSON) => (i.statusCategory === 'done' ? 1 : 0)
-  return issues
-    .map((i) => ({ i, r: Math.max(rank(i.key, q) + (q && fold(i.key) === q ? 2 : 0), rank(i.title, q)) }))
-    .filter((x) => x.r > 0)
-    .sort((a, b) => done(a.i) - done(b.i) || b.r - a.r || keyNumber(b.i.key) - keyNumber(a.i.key) || a.i.key.localeCompare(b.i.key))
-    .slice(0, limit)
-    .map((x) => x.i)
+  const found = issues.map((i) => ({ i, r: rankIssue(i, q), n: keyNumber(i.key) })).filter((x) => x.r > 0)
+  return firstOf(found, limit, (a, b) => done(a.i) - done(b.i) || b.r - a.r || b.n - a.n || a.i.key.localeCompare(b.i.key)).map((x) => x.i)
 }
 
 /** Headings of a tree for the section picker: [{id, level, text}] in document order. */
@@ -437,5 +475,6 @@ export class LinksData {
   clear() {
     this.pageNames.clear()
     this.issueNames.clear()
+    clearRecent()
   }
 }

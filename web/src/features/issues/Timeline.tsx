@@ -205,7 +205,7 @@ function useCoveredHeight(ref: RefObject<HTMLElement | null>, pinned: boolean) {
  * edited, so it never covers the text being written).
  */
 export function CommentComposer({ orgId, issueId, pinned = false }: { orgId: string; issueId: string; pinned?: boolean }) {
-  const links = useEditorLinksFor(orgId)
+  const links = useEditorLinksFor(orgId, issueId)
   const files = useEditorFilesFor(orgId, { kind: 'issue', id: issueId })
   const root = useRef<HTMLDivElement>(null)
   useCoveredHeight(root, pinned)
@@ -288,6 +288,8 @@ function useComposer(orgId: string, issueId: string) {
     }
   }
   const onKey = (e: KeyboardEvent) => {
+    // Keys of a dialog opened from the text (an image) come here too, but aren't meant for the comment.
+    if (!e.currentTarget.contains(e.target as Node)) return
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
       e.preventDefault()
       e.stopPropagation()

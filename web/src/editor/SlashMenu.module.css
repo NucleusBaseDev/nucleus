@@ -4,7 +4,7 @@
   box-shadow: var(--shadow-menu);
   display: flex;
   flex-direction: column;
-  max-height: 360px;
+  max-height: min(360px, var(--room, 360px));
   padding: var(--space-6);
   position: absolute;
   width: 300px;
@@ -75,7 +75,7 @@
 
 @media (width < 600px) {
   .slashMenu {
-    max-height: 50vh;
+    max-height: min(50vh, var(--room, 50vh));
     max-width: 100%;
   }
 

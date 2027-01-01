@@ -37,7 +37,7 @@ export function IssueDescription({ orgId, issueId, v, flushRef, confirmed, edit,
 }) {
   const issues = useIssues()
   const phone = useIsPhone()
-  const links = useEditorLinksFor(orgId)
+  const links = useEditorLinksFor(orgId, issueId)
   const files = useEditorFilesFor(orgId, { kind: 'issue', id: issueId })
   const { detail, editorKey, dirty, stale, kept, reload, onChange, keepEdits } = useDescriptionDraft({ orgId, issueId, editing: edit.editing, flushRef })
   if (!detail) return <BrandedLoader />

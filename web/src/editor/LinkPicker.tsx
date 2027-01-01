@@ -1,18 +1,14 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type Ref } from 'react'
 import { classes } from '../ui/classes'
-import { StatusIcon } from '../ui/StatusIcon'
 import { IssueIcon, PageIcon } from './icons'
-import type { EditorLinks, LinkHeading, LinkIssue, LinkPage } from './links'
+import type { EditorLinks, LinkHeading, LinkIssue, LinkPage, LinkPick } from './links'
+import { IssueRow, PageRow } from './LinkRows'
+import rowStyles from './linkList.module.css'
 import styles from './LinkPicker.module.css'
 import spoken from './spokenText.module.css'
 
 /** Text compared ignoring case and accents, like the page and issue filters. */
 const fold = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
-
-export type LinkPick =
-  | { kind: 'page'; page: LinkPage }
-  | { kind: 'section'; page: LinkPage; heading: LinkHeading }
-  | { kind: 'issue'; issue: LinkIssue }
 
 type Row =
   | { kind: 'page'; key: string; page: LinkPage }
@@ -195,35 +191,30 @@ export function LinkPicker({ mode, links, initialQuery = '', sections = false, e
         }}
       />
       </form>
-      <div className={styles.pickerGroup} aria-hidden="true">
+      <div className={rowStyles.group} aria-hidden="true">
         {group}
       </div>
-      <div id={listId} ref={list} role="listbox" aria-label={group} className={styles.pickerList}>
-        {rows.length === 0 && <div className={styles.pickerEmpty}>{empty}</div>}
+      <div id={listId} ref={list} role="listbox" aria-label={group} className={rowStyles.list}>
+        {rows.length === 0 && <div className={rowStyles.empty}>{empty}</div>}
         {rows.map((r, i) => (
           <div
             key={r.key}
             id={optionId(i)}
             role="option"
             aria-selected={i === at}
-            className={styles.pickerItem}
+            className={rowStyles.item}
             data-done={(r.kind === 'issue' && r.issue.category === 'done') || undefined}
             onPointerEnter={(e) => e.pointerType === 'mouse' && setIndex(i)}
             onClick={() => pick(r)}
           >
             {r.kind === 'issue' ? (
               <>
-                <StatusIcon category={r.issue.category} label={null} size={14} />
-                <code className={styles.pickerKey}>{r.issue.key}</code>
-                <span className={styles.pickerLabel}>{r.issue.title}</span>
-                <span className={styles.pickerNote}>{r.issue.projectName}</span>
+                <IssueRow issue={r.issue} note={r.issue.projectName} />
                 <span className={spoken.spoken}>, {r.issue.statusName}</span>
               </>
             ) : r.kind === 'page' ? (
               <>
-                <PageIcon />
-                <span className={styles.pickerLabel}>{r.page.name}</span>
-                <span className={styles.pickerNote}>{r.page.path}</span>
+                <PageRow page={r.page} />
                 {sections && (
                   <button
                     type="button"
@@ -245,13 +236,13 @@ export function LinkPicker({ mode, links, initialQuery = '', sections = false, e
                 <span className={styles.pickerLevel} aria-hidden="true">
                   H{r.heading.level}
                 </span>
-                <span className={styles.pickerLabel}>{r.heading.text}</span>
+                <span className={rowStyles.label}>{r.heading.text}</span>
               </>
             )}
           </div>
         ))}
       </div>
-      <div className={styles.pickerFoot} aria-hidden="true">
+      <div className={rowStyles.foot} aria-hidden="true">
         ↑↓ choose · ↵ insert{sections && !headingsOf ? ' · → sections' : ''}
         {headingsOf ? ' · ← pages' : ''} · esc close
       </div>

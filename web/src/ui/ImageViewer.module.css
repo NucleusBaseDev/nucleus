@@ -1,0 +1,100 @@
+/* components.image-viewer: the image over the whole window, its buttons above it and its words below. */
+.viewer {
+  background: var(--box);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  inset: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  position: fixed;
+  /* Two fingers zoom the image, not the page. */
+  touch-action: none;
+  z-index: 51;
+}
+
+.bar {
+  --control-height: 32px;
+
+  align-items: center;
+  display: flex;
+  gap: var(--space-16);
+  justify-content: flex-end;
+  min-height: var(--spacing-touch-min);
+  padding: var(--space-6) var(--space-16);
+}
+
+.stage {
+  margin: 0 var(--space-16);
+  overflow: hidden;
+  position: relative;
+  user-select: none;
+}
+
+.stage[data-click='zoom'] .image {
+  cursor: zoom-in;
+}
+
+.stage[data-click='move'] .image {
+  cursor: grab;
+}
+
+.stage[data-click='move']:active .image {
+  cursor: grabbing;
+}
+
+/* From the middle of the stage; the transform places it (ImageViewer.tsx). The line shows where a white image ends. */
+.image {
+  box-shadow: 0 0 0 1px var(--hairline);
+  left: 50%;
+  max-width: none;
+  position: absolute;
+  top: 50%;
+}
+
+.failed {
+  color: var(--muted);
+  font-size: var(--type-size-13-5);
+  inset: 50% 0 auto;
+  margin: 0;
+  position: absolute;
+  text-align: center;
+}
+
+/* A long description scrolls, and leaves most of the window to the image. */
+.words {
+  max-height: 25vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: var(--space-12) var(--space-16) var(--space-16);
+  text-align: center;
+  touch-action: pan-y;
+}
+
+.title {
+  color: var(--ink);
+  font-size: var(--type-size-13-5);
+  font-weight: var(--type-ui-weight);
+  line-height: 1.55;
+  margin: 0;
+}
+
+.caption {
+  color: var(--muted);
+  font-size: var(--type-small-size);
+  line-height: 1.55;
+  margin: var(--space-2) 0 0;
+}
+
+@media (width < 600px) {
+  .bar {
+    --control-height: var(--spacing-touch-min);
+  }
+
+  .stage {
+    margin: 0;
+  }
+
+  .bar .close {
+    height: var(--spacing-touch-min);
+    width: var(--spacing-touch-min);
+  }
+}

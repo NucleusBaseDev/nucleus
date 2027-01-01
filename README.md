@@ -98,6 +98,10 @@ binary doesn't contain it.
   `make test`, `make coverage` and `dev check` run first.
 - `web/.storybook/a11yExceptions.ts` lists the accessibility problems that fail
   nothing, each with its issue.
+- The browser tests check whole screens with real content the same way
+  (`web/e2e/accessibility.spec.ts`), in light and dark, on the computer and the
+  phone. `web/e2e/a11yKnown.ts` lists the known problems, each with its issue; an
+  entry that is no longer needed fails too. Add a new main screen to the spec.
 - A component that needs a signed-in user or a router gets them from the
   decorators in `web/.storybook/decorators.tsx`; `web/.storybook/server.ts`
   answers its requests.

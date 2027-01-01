@@ -13,7 +13,7 @@ import { VideoEmbedView } from './nodes/VideoEmbedView'
 
 type Options = Partial<ReactNodeViewRendererOptions>
 
-const CONTROLS = new Set(['INPUT', 'BUTTON', 'SELECT', 'TEXTAREA'])
+const CONTROLS = 'input, button, select, textarea, [role="button"]'
 
 /**
  * Which events ProseMirror leaves to a block with a handle. TipTap's default
@@ -28,7 +28,8 @@ function handledStopEvent({ event }: { event: Event }): boolean {
   const type = event.type
   if (type.startsWith('drag') || type === 'drop') return !!t.closest('[data-action-menu]') && !t.closest('[data-drag-handle]')
   if (type === 'copy' || type === 'cut' || type === 'paste') return false
-  if (CONTROLS.has(t.tagName) || t.closest('[data-action-menu]')) return true
+  // A press can land on the icon or image inside a control.
+  if (t.closest(CONTROLS) || t.closest('[data-action-menu]')) return true
   // A click on the block's frame selects the block.
   return type !== 'mousedown'
 }

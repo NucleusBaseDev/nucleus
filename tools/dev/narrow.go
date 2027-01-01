@@ -19,21 +19,21 @@ import (
 // .spec.ts). A folder not in narrowFeatures is listed because it imports one
 // that is.
 var featureSpecs = map[string][]string{
-	"activity": {"activity", "phone-frame", "rail", "tab-titles"},
+	"activity": {"accessibility", "activity", "phone-frame", "rail", "tab-titles"},
 	"audit":    {"audit"},
-	"auth":     {"auth", "managers"},
+	"auth":     {"accessibility", "auth", "managers"},
 	"edit":     {"editing-layout", "item-looks"},
 	"files":    {"files"},
 	"history":  {"history"},
-	"issues": {"attributes", "board", "catalog", "comments", "content-layout", "custom-attributes",
+	"issues": {"accessibility", "attributes", "board", "catalog", "comments", "content-layout", "custom-attributes",
 		"editing-layout", "filters", "issues", "item-looks", "large-projects", "list-order", "nesting", "project-looks", "subissues-links"},
-	"kb":       {"content-layout", "editing-layout", "item-looks", "kb", "phone-frame", "rail", "tags", "templates", "workspaces"},
-	"links":    {"links", "subissues-links"},
+	"kb":       {"accessibility", "content-layout", "editing-layout", "item-looks", "kb", "phone-frame", "rail", "tags", "templates", "workspaces"},
+	"links":    {"accessibility", "links", "subissues-links"},
 	"meta":     {"editing-layout"},
 	"palette":  {"focus", "palette", "phone-frame", "shortcuts"},
-	"search":   {"phone-frame", "rail", "search", "tab-titles"},
-	"settings": {"catalog", "custom-attributes", "focus", "grants", "managers", "phone-frame", "settings", "settings-looks", "shortcuts", "templates", "tokens", "trash"},
-	"today":    {"auth", "phone-frame", "rail", "today", "today-looks"},
+	"search":   {"accessibility", "phone-frame", "rail", "search", "tab-titles"},
+	"settings": {"accessibility", "catalog", "custom-attributes", "focus", "grants", "managers", "phone-frame", "settings", "settings-looks", "shortcuts", "templates", "tokens", "trash"},
+	"today":    {"accessibility", "auth", "phone-frame", "rail", "today", "today-looks"},
 	"trash":    {"not-found", "trash"},
 }
 
