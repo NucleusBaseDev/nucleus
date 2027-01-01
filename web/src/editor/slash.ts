@@ -8,7 +8,8 @@ import { caretMenuProps } from './caretMenu'
 import { openFilePicker } from './files'
 import { openLinkPicker } from './links'
 import { newBlockId } from './schema/blockId'
-import { CALLOUT_TYPES, type CalloutType } from './schema/model'
+import { CALLOUT_TYPES, type CalloutType, type Choice } from './schema/model'
+import { choiceOf } from './schema/taskList'
 
 // The `/` insert menu (FR-22): typed at an empty line or after a space, it
 // filters as you type; ↑/↓ choose, Enter inserts, Esc closes and keeps the
@@ -76,6 +77,27 @@ function insertBlock(editor: Editor, nodes: PMNode[], caret = 1) {
 const p = (state: EditorState) => state.schema.nodes.paragraph.create()
 const canInsert = (make: (s: EditorState) => PMNode[]) => (s: EditorState) => insertTarget(s, Fragment.from(make(s))) !== null
 const canSetBlock = (name: string, attrs?: Record<string, unknown>) => (s: EditorState) => setBlockType(s.schema.nodes[name], attrs)(s)
+
+/** The check list whose item has the caret on its first line, and where it starts. */
+function taskListAt({ selection: { $from } }: EditorState): { list: PMNode; pos: number } | null {
+  const d = $from.depth - 2
+  if (d < 1 || $from.node(d).type.name !== 'taskList' || $from.index(d + 1) !== 0) return null
+  return { list: $from.node(d), pos: $from.before(d) }
+}
+
+/** A check list of some kind: the one the caret is in changes to it, else the line starts a new one. */
+const canBeTaskList = (choice: Choice | null) => (s: EditorState) => {
+  const at = taskListAt(s)
+  return at ? choiceOf(at.list) !== choice : wrapInList(s.schema.nodes.taskList)(s)
+}
+
+function makeTaskList(e: Editor, choice: Choice | null) {
+  const { state, view } = e
+  const at = taskListAt(state)
+  if (at) view.dispatch(state.tr.setNodeAttribute(at.pos, 'choice', choice))
+  // Not toggleTaskList, which joins the list above, whatever its kind.
+  else wrapInList(state.schema.nodes.taskList, { choice })(state, view.dispatch)
+}
 
 /** Inline references fit where text does (not in code). */
 const canInline = (s: EditorState) => s.selection.$from.parent.inlineContent && !s.selection.$from.parent.type.spec.code
@@ -153,8 +175,26 @@ export const SLASH_ITEMS: SlashItem[] = [
     keywords: ['task', 'todo', 'checkbox'],
     glyph: '☐',
     hint: '[]',
-    available: (s) => wrapInList(s.schema.nodes.taskList)(s),
-    run: (e) => e.chain().focus().toggleTaskList().run(),
+    available: canBeTaskList(null),
+    run: (e) => (taskListAt(e.state) ? makeTaskList(e, null) : e.chain().focus().toggleTaskList().run()),
+  },
+  {
+    id: 'chooseAny',
+    label: 'Choose any',
+    group: 'Lists',
+    keywords: ['choice', 'pick several', 'options', 'check list'],
+    glyph: '☑',
+    available: canBeTaskList('any'),
+    run: (e) => makeTaskList(e, 'any'),
+  },
+  {
+    id: 'chooseOne',
+    label: 'Choose one',
+    group: 'Lists',
+    keywords: ['choice', 'pick one', 'options', 'radio', 'check list'],
+    glyph: '◉',
+    available: canBeTaskList('one'),
+    run: (e) => makeTaskList(e, 'one'),
   },
   {
     id: 'table',

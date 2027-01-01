@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
+import { useScrolls } from './useScrolls'
 import styles from './ItemLayout.module.css'
 
 /**
@@ -34,15 +35,7 @@ export function ItemLayout({ side, sideShown, barBelow = false, testId, sideTest
 function SideScroll({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
-  const [scrolls, setScrolls] = useState(false)
-  useLayoutEffect(() => {
-    const el = box.current
-    if (!el || !content.current || typeof ResizeObserver === 'undefined') return
-    const watch = new ResizeObserver(() => setScrolls(el.scrollHeight > el.clientHeight + 1))
-    watch.observe(el)
-    watch.observe(content.current)
-    return () => watch.disconnect()
-  }, [])
+  const scrolls = useScrolls(box, content)
   return (
     <div
       ref={box}

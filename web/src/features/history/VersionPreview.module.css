@@ -1,3 +1,8 @@
+/* Its text is as wide as the item's own, and a wide block may be wider, here too. */
+.versionPreview > :not([data-full-width]) {
+  max-width: var(--spacing-text-width);
+}
+
 .versionBar {
   align-items: center;
   border-bottom: 1px solid var(--hairline);

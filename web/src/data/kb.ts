@@ -14,11 +14,13 @@
 
 import type { QueryClient } from '@tanstack/react-query'
 import type { Doc } from '../editor/schema/model'
-import { command, tabId, type SavedJSON, type Tag } from './client'
+import { ChoiceMarks } from './choiceMarks'
+import { command, getPage, tabId, type PageChoicesJSON, type SavedJSON, type Tag } from './client'
 import { HistoryData } from './history'
 import { IssuesData } from './issues'
 import { KbCreates, type CreateFolderOptions, type CreatePageOptions } from './kbCreates'
 import { registerKbFields, type ItemKind, type MoveFolderP, type MovePageP, type PurposeP, type RenameFolderP, type RenamePageP, type TagP, type TemplateP } from './kbFields'
+import { kbErrorCopy } from './kbErrors'
 import type { KbEvent } from './kbRows'
 import { KbTree } from './kbTree'
 import { LinksData } from './links'
@@ -57,6 +59,8 @@ export class KbData {
   readonly history: HistoryData
   /** Takes back the last status change, move or trash. */
   readonly undo: UndoLog
+  /** Marking the choices on a page as done. */
+  readonly choices: ChoiceMarks<PageChoicesJSON>
 
   private readonly qc: QueryClient
   private readonly outbox: Outbox
@@ -82,8 +86,22 @@ export class KbData {
       maxServerRetries: opts.maxServerRetries,
     })
     const tree = new KbTree(qc, queue)
+    const acked = new Map<string, number>()
+    const choices = new ChoiceMarks<PageChoicesJSON>('page', {
+      qc, queue, acked,
+      read: async (orgId, id) => {
+        const page = await getPage(orgId, id)
+        return { mark: page.choicesDone, content: page.content as Doc }
+      },
+      keepRow: (orgId, answer) => {
+        const { choicesDone: _, ...row } = answer
+        tree.setPageMeta(orgId, { ...tree.pageMeta(orgId, row.id), ...row, pending: false, failed: undefined })
+        tree.reapplyFor(row.id)
+      },
+      errorCopy: kbErrorCopy,
+    })
     const drafts = new PageDrafts({
-      qc, queue, outbox, tree, signals,
+      qc, queue, outbox, tree, signals, acked, choices,
       keepAsVersion: (orgId, pageId, base, content) => this.history.keepAsVersion(orgId, 'page', pageId, base, content),
     })
     this.qc = qc
@@ -91,11 +109,13 @@ export class KbData {
     this.queue = queue
     this.tree = tree
     this.drafts = drafts
-    this.read = new PageRead({ qc, queue, tree, drafts })
+    this.choices = choices
+    this.read = new PageRead({ qc, queue, tree, drafts, choices })
     this.creates = new KbCreates({ qc, queue, tree, drafts, signals })
     this.creates.register()
     registerKbFields({ qc, queue, tree, signals })
     drafts.register()
+    choices.register()
     this.history = new HistoryData(qc, queue, {
       kept: (kind, orgId, id, saved, content) => (kind === 'page' ? this.keptAs(orgId, id, saved, content) : this.issues.keptAs(orgId, id, saved, content)),
       restored: (kind, orgId, id) => (kind === 'page' ? this.reloadFromServer(orgId, id) : this.issues.reloadFromServer(orgId, id)),

@@ -1,10 +1,4 @@
-/*
- * --column is the width of the text's blocks: the readable width beside the
- * right column, wider while it is hidden, its left edge fixed. The screens give
- * it to their blocks.
- */
 .layout {
-  --column: var(--spacing-readable-width);
   /* How far the column and its line reach below this box: to the bottom of the content box, or to the bar there. */
   --reach: calc(var(--spacing-box-pad-y) + var(--message-room));
 
@@ -19,11 +13,6 @@
 
 .layout[data-bar-below] {
   --reach: var(--message-room);
-}
-
-[data-rail-hidden] .layout,
-.layout[data-side-hidden] {
-  --column: var(--spacing-readable-width-expanded);
 }
 
 .layout[data-side-hidden] {
@@ -95,7 +84,7 @@
   }
 }
 
-/* Too narrow for a readable text beside it, and on the phone: below the text. */
+/* Too narrow for a readable text beside it, and on the phone: below the text. The same width is in useSideBeside.ts. */
 @container (width < 800px) {
   .layout,
   .layout[data-side-hidden] {
@@ -120,7 +109,7 @@
   .side::before {
     bottom: auto;
     height: 1px;
-    max-width: var(--spacing-readable-width);
+    max-width: var(--spacing-text-width);
     top: 0;
     width: 100%;
   }
@@ -129,7 +118,7 @@
     animation: none;
     margin-bottom: 0;
     max-height: none;
-    max-width: var(--spacing-readable-width);
+    max-width: var(--spacing-text-width);
     overflow: visible;
     padding: var(--spacing-5) 0 0;
     position: static;

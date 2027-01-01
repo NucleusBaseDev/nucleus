@@ -28,6 +28,7 @@ describe('the check screen sorts a description', () => {
     const blocks = [p('Intro'), h('Problem'), p('Too small'), h('ACCEPTANCE criteria', 3), tasks([['Big', true]]), h('Agent notes'), p('Look here'), h(' outcome ', 1), p('It is big')]
     const { outcome, criteria, rest } = arrange(blocks)
     expect(outcome?.title).toBe('outcome')
+    expect(outcome?.heading).toEqual({ id: ' outcome -1', level: 1, text: 'outcome' })
     expect(told(outcome?.blocks)).toEqual(['It is big'])
     expect(told(criteria?.blocks)).toEqual(['Big'])
     expect(told(rest)).toEqual(['Intro', 'Problem', 'Too small', 'Agent notes', 'Look here'])
@@ -80,6 +81,7 @@ describe('the check screen sorts a description', () => {
     const rest = [p('Intro'), h('Problem'), p('Small'), h('Why', 3), p('Old'), h('', 2), chip, p('Later')]
     const all = folds(rest)
     expect(all.map((f) => f.title)).toEqual(['', 'Problem', 'After'])
+    expect(all.map((f) => f.heading?.id)).toEqual([undefined, 'Problem-2', 'c'])
     expect(told(all[1].blocks)).toEqual(['Small', 'Why', 'Old', ''])
     expect(all[2].blocks).toEqual([chip, rest[7]])
     expect(folds([])).toEqual([])

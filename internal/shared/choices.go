@@ -39,6 +39,16 @@ func CheckChoices(ctx context.Context, m *pipeline.ChoicesDone, content json.Raw
 	return err
 }
 
+// CheckChoicesSeen refuses to mark the choices at content revision rev as done
+// for a caller who saw those of another one, nil for a caller that doesn't say:
+// nobody finishes choices they haven't seen.
+func CheckChoicesSeen(done bool, seen *int64, rev int64) error {
+	if !done || seen == nil || *seen == rev {
+		return nil
+	}
+	return Conflict("choices_changed", "the content is at revision %d, not %d: read the choices again before you mark them as done", rev, *seen)
+}
+
 // ChoicesChange is what MarkChoices did: the mark before and after, nil for
 // none.
 type ChoicesChange struct{ From, To *pipeline.ChoicesDone }

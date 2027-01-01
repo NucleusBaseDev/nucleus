@@ -1,0 +1,54 @@
+/*
+ * A heading's "Copy for agent" button (headingCopy.ts), in a box without height
+ * after the heading, so the text stays where it is. It is level with the
+ * heading's last line.
+ */
+.place {
+  --line: calc(var(--text-prose) * var(--line-heading));
+  --below: var(--space-10); /* the margin under a heading (prose.css) */
+
+  height: 0;
+  position: relative;
+  user-select: none;
+}
+
+.place[data-level='1'] {
+  --line: calc(var(--text-heading) * 1.25 * var(--line-heading));
+}
+
+.place[data-level='2'] {
+  --line: calc(var(--text-heading) * var(--line-heading));
+}
+
+.place[data-level='3'] {
+  --line: calc(var(--text-heading) * 0.86 * var(--line-heading));
+}
+
+/* It shows while the pointer is on the heading, or the keyboard on the button. It reaches no further than it is drawn, so the words beside it stay free. */
+.button {
+  --hit-x: 0px;
+  --hit-y: 0px;
+
+  left: calc(var(--text-end, 0px) + var(--space-8));
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  top: calc((var(--line) + var(--drawn)) / -2 - var(--below));
+}
+
+:is(h1, h2, h3, h4, h5, h6):hover + .place > .button,
+.place:hover > .button,
+.button:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Touch has no hover: it always shows, at the right end of the line, in the room prose.css keeps free there. Its glyph stands on the text's edge. */
+@media (width < 600px), (pointer: coarse) {
+  .button {
+    left: auto;
+    opacity: 1;
+    pointer-events: auto;
+    right: calc(var(--space-14) * -1);
+  }
+}

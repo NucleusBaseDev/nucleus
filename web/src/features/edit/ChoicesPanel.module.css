@@ -1,0 +1,29 @@
+/* components.choices-panel */
+.panel {
+  align-items: center;
+  background: var(--group-header);
+  border-radius: var(--round-card);
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-12);
+  margin: 0 0 var(--spacing-4);
+  /* As high with the button as without it: the text below stays where it is. */
+  min-height: 56px;
+  padding: var(--space-10) var(--space-14);
+}
+
+.words {
+  color: var(--muted);
+  flex: 1 1 16em;
+  font-size: var(--text-meta);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.problem {
+  color: var(--danger);
+  flex-basis: 100%;
+  font-size: var(--text-meta);
+  margin: 0;
+}

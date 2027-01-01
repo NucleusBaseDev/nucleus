@@ -1,4 +1,4 @@
-import { Extension, Node, mergeAttributes } from '@tiptap/core'
+import { Extension, Node, mergeAttributes, type Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { ONE_LINE } from './text'
 
@@ -11,6 +11,16 @@ declare module '@tiptap/core' {
 export interface ToggleStorage {
   /** Ids of toggles shown open. Open state is view-only; it is not part of the doc. */
   open: Set<string>
+}
+
+/** Opens or closes toggles, by id, and has them drawn again: a transaction that changes nothing tells their views. */
+export function setTogglesOpen(editor: Editor, ids: string[], open: boolean) {
+  const shown = editor.storage.toggle.open
+  for (const id of ids) {
+    if (open) shown.add(id)
+    else shown.delete(id)
+  }
+  editor.view.dispatch(editor.state.tr)
 }
 
 /** toggle: a summary line, then blocks shown only while open. Collapsed by default. */

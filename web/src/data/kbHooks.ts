@@ -3,6 +3,7 @@
 
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useSyncExternalStore } from 'react'
+import { markedKey, type MarkedChoices } from './choiceMarks'
 import type { Tag } from './client'
 import { kbFor, kbKeys, type FolderRow, type KbData, type PageAi, type PageMetaRow, type TreeIds } from './kb'
 import { byName, comparePaths } from './nameOrder'
@@ -30,6 +31,9 @@ export const usePageMeta = (orgId: string, id: string | undefined) => useRow<Pag
 
 /** What is known about the page's AI tag; it comes with the page. */
 export const usePageAi = (orgId: string, id: string) => useRow<PageAi>(kbKeys.pageAi(orgId, id))
+
+/** Who finished the choices on a page or in a description; it comes with the item. */
+export const useMarkedChoices = (orgId: string, kind: 'page' | 'issue', id: string) => useRow<MarkedChoices>(markedKey(kind, orgId, id))
 
 /** Re-renders whenever any cached KB row of the org changes. */
 function useOrgCacheVersion(orgId: string) {

@@ -86,6 +86,13 @@
   letter-spacing: 0;
 }
 
+/* Touch: room at the right of a heading for its "Copy for agent" button (headingCopy.ts), also while editing, so that its lines stay as they are. */
+@media (width < 600px), (pointer: coarse) {
+  .nucleus-editor[data-live] .nucleus-prose :is(h1, h2, h3, h4, h5, h6) {
+    padding-right: var(--spacing-6);
+  }
+}
+
 .nucleus-editor .nucleus-prose ul,
 .nucleus-editor .nucleus-prose ol {
   margin: 0 0 var(--spacing-3);
@@ -176,7 +183,7 @@
   min-width: 0;
 }
 
-.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li input[type='checkbox'] {
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li > label > input {
   appearance: none;
   border: 1.5px solid var(--toggle-off);
   border-radius: var(--round-mark);
@@ -188,7 +195,7 @@
   width: 18px;
 }
 
-.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li input[type='checkbox']::after {
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li > label > input::after {
   border: solid var(--on-accent);
   border-width: 0 2px 2px 0;
   content: '';
@@ -199,18 +206,23 @@
   width: 5px;
 }
 
-.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li input[type='checkbox']:checked {
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li > label > input:checked {
   background: var(--accent);
   border-color: var(--accent);
   filter: var(--filter-special-tick);
 }
 
-.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li input[type='checkbox']:checked::after {
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li > label > input:checked::after {
   opacity: 1;
 }
 
+/* One of a choose-one list. */
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li > label > input[type='radio'] {
+  border-radius: var(--round-full);
+}
+
 /* Locked: a version preview, a restore in progress or a paused save. */
-.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li input[type='checkbox'][aria-disabled='true'] {
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li > label > input[aria-disabled='true'] {
   cursor: default;
   opacity: 0.6;
 }
@@ -219,10 +231,37 @@
   cursor: default;
 }
 
-.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li[data-checked='true'] > div > p {
+/* What was chosen stays as clear for who may only read it. */
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li[data-choice] > label > input[aria-disabled='true'] {
+  opacity: 1;
+}
+
+.nucleus-editor .nucleus-prose ul[data-type='taskList'] > li[data-checked='true']:not([data-choice]) > div > p {
   color: var(--faint);
   text-decoration: line-through;
   text-decoration-color: var(--hairline-strong);
+}
+
+/* How many are chosen (choices.ts): beside the heading above the list, or above the list itself. */
+.nucleus-editor .nucleus-prose [data-choice-count]:not(ul)::after,
+.nucleus-editor .nucleus-prose ul[data-choice-count]::before {
+  color: var(--muted);
+  content: attr(data-choice-count);
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-ui);
+  letter-spacing: normal;
+}
+
+.nucleus-editor .nucleus-prose [data-choice-count]:not(ul)::after {
+  display: inline-block;
+  margin-left: var(--space-8);
+}
+
+.nucleus-editor .nucleus-prose ul[data-choice-count]::before {
+  display: block;
+  margin-bottom: var(--spacing-1);
 }
 
 /* The element Tiptap puts a block's content in. */
@@ -251,15 +290,21 @@
 }
 
 /*
- * Blocks share the host's content column (--column, else the readable width);
- * a table too wide for it may use the whole main width, then scrolls.
+ * Text stops at the text width. A wide block (data-wide, on what its view draws)
+ * starts at the same left edge: one that is as wide as what it holds ("content")
+ * is as wide as the text at least and then grows, up to the whole main width;
+ * one that fills its room ("full") always has all of it.
  */
-.nucleus-editor .nucleus-prose > :not(.nb-table):not(:has(> .nb-table)) {
-  max-width: var(--column, var(--spacing-readable-width));
+.nucleus-editor .nucleus-prose > * {
+  box-sizing: border-box; /* the indent of a list or quote is part of it */
+  max-width: var(--spacing-text-width);
 }
 
-.nucleus-editor .nucleus-prose > :has(> .nb-table) {
+.nucleus-editor .nucleus-prose > :has(> [data-wide]) {
   max-width: 100%;
-  min-width: min(var(--column, var(--spacing-readable-width)), 100%);
+}
+
+.nucleus-editor .nucleus-prose > :has(> [data-wide='content']) {
+  min-width: min(var(--spacing-text-width), 100%);
   width: fit-content;
 }

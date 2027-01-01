@@ -9,6 +9,7 @@
 }
 
 .htmlHelp {
+  max-width: var(--spacing-text-width);
   color: var(--muted);
   font-size: var(--text-meta);
   padding: 0 var(--space-12) var(--space-8);

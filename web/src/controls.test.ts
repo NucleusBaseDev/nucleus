@@ -21,7 +21,7 @@ const KINDS = new Set(['checkbox', 'radio', 'date', 'file', 'color', 'range'])
 const MENTIONS = new RegExp(`<select|['"](select|${[...KINDS].join('|')})['"]`)
 
 /** What stays the browser's own, as `file control`, with its reason. An entry no longer needed fails. */
-const OWN_LOOK = ['editor/schema/taskItem.ts checkbox'] // A task in the text: the document draws it (editor/prose.css).
+const OWN_LOOK = ['editor/schema/taskItem.ts checkbox', 'editor/schema/taskItem.ts radio'] // A task or a choice in the text: the document draws it (editor/prose.css).
 
 const isNode = (value: unknown): value is Node => !!value && typeof (value as Node).type === 'string'
 

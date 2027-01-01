@@ -62,9 +62,9 @@ export function MessageHost() {
     if (!undo) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== 'z' || !(IS_MAC ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey || e.repeat || e.defaultPrevented) return
-      // In a text field the keys take back typing. A check box takes no text.
+      // In a text field the keys take back typing. A check box or radio button takes no text.
       const field = fieldOf(e.target)
-      if ((field && !field.matches('input[type="checkbox"]')) || popoverOpen(e.target)) return
+      if ((field && !field.matches('input:is([type="checkbox"], [type="radio"])')) || popoverOpen(e.target)) return
       e.preventDefault()
       close()
       undo()

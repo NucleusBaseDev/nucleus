@@ -2,7 +2,8 @@ import type { Editor } from '@tiptap/core'
 import { TaskItem as BaseTaskItem } from '@tiptap/extension-list'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
-import { tickItem } from './taskList'
+import { announce } from '../../ui/announce'
+import { choiceOf, countWords, tickItem } from './taskList'
 
 /** An item's name: whether it is done, or chosen in a choice list. */
 function label(item: PMNode, choice: boolean): string {
@@ -28,6 +29,27 @@ export function setTicks(editor: Editor, on: boolean) {
   for (const box of editor.view.dom.querySelectorAll('li[data-type="taskItem"] > label > input')) markLocked(box, !on)
 }
 
+/** Ticks or unticks the item at `pos` for the reader, and says a choice list's new count. */
+export function tick(editor: Editor, pos: number, checked: boolean) {
+  const listAt = () => editor.state.doc.resolve(pos).parent
+  const before = listAt()
+  const tr = tickItem(editor.state, pos, checked)
+  if (!tr) return
+  editor.view.dispatch(tr)
+  const words = choiceOf(before) && countWords(listAt())
+  if (words && words !== countWords(before)) announce(words)
+}
+
+/** The boxes of a list's own items, in order. */
+export const boxesOf = (list: Element) => [...list.querySelectorAll<HTMLInputElement>(':scope > li > label > input')]
+
+/** One Tab stop for a choose-one list: its choice, or the first item while there is none. */
+function syncTabStop(list: Element) {
+  const marks = boxesOf(list)
+  const stop = marks.find((b) => b.checked) ?? marks[0]
+  for (const b of marks) b.tabIndex = b === stop ? 0 : -1
+}
+
 // Tells an item's view the kind of its list, '' for things to do. The view
 // can't look it up: it is made before it is in its list, and a list whose kind
 // changes keeps the views of its items.
@@ -38,12 +60,14 @@ function syncKinds(root: Element) {
     const choice = li.parentElement?.dataset.choice ?? ''
     if ((li.dataset.choice ?? '') !== choice) setKind.get(li)?.(choice)
   }
+  for (const list of root.querySelectorAll('ul[data-type="taskList"][data-choice="one"]')) syncTabStop(list)
 }
 
 /**
- * taskItem{checked} with a plain check box. Unlike TipTap's view, toggling
+ * taskItem{checked} with a plain check box, a radio button in a choose-one
+ * list. Unlike TipTap's view, toggling
  * never moves focus (TipTap refocuses the text a frame later, which races
- * with the next key); click toggles here, Space is handled in keys.ts.
+ * with the next key); click toggles here, the keys are handled in keys.ts.
  */
 export const TaskItem = BaseTaskItem.extend({
   addNodeView() {
@@ -66,6 +90,15 @@ export const TaskItem = BaseTaskItem.extend({
       setKind.set(li, (choice) => {
         if (choice) li.dataset.choice = choice
         else delete li.dataset.choice
+        const one = choice === 'one'
+        box.type = one ? 'radio' : 'checkbox'
+        if (one) {
+          // The list is a radio group, which has no list items.
+          li.setAttribute('role', 'none')
+        } else {
+          li.removeAttribute('role')
+          box.removeAttribute('tabindex')
+        }
         sync(current)
       })
       // Keep the text selection where it is when pointing at the box.
@@ -76,8 +109,7 @@ export const TaskItem = BaseTaskItem.extend({
           box.checked = !!current.attrs.checked
           return
         }
-        const tr = tickItem(editor.state, pos, box.checked)
-        if (tr) editor.view.dispatch(tr)
+        tick(editor, pos, box.checked)
       })
       wrap.append(box)
       li.append(wrap, content)

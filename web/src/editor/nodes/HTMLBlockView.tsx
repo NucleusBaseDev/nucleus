@@ -25,7 +25,7 @@ export function HTMLBlockView({ node, editor, getPos, selected, selectionInside 
     if (!previewAllowed || !editable) setPreview(null)
   }, [previewAllowed, editable])
   return (
-    <NodeViewWrapper className={classes(block.block, block.ring, code.codeFrame, styles.htmlBlock)} data-testid="html-block" data-handled="" data-active={selected || selectionInside || undefined} data-automatic={automatic || undefined}>
+    <NodeViewWrapper className={classes(block.block, block.ring, code.codeFrame, styles.htmlBlock)} data-testid="html-block" data-wide="full" data-handled="" data-active={selected || selectionInside || undefined} data-automatic={automatic || undefined}>
       <BlockHandle editor={editor} getPos={getPos} name="HTML block" />
       {!automatic && <div className={code.codeHead} contentEditable={false}>
         <span className={code.languagePill}>HTML</span>

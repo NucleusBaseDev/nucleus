@@ -3,10 +3,14 @@ import { createPortal } from 'react-dom'
 import { emptyComment } from '../../../data/comments'
 import { useIssues } from '../../../data/issuesHooks'
 import { markdownToDoc } from '../../../data/paste'
+import type { IssueRow } from '../../../data/issues'
 import { NucleusEditor } from '../../../editor/Editor'
+import type { LinkHeading } from '../../../editor/links'
+import { issueLine } from '../../../ui/agentLine'
 import { BrandedLoader } from '../../../ui/BrandedLoader'
+import { copyForAgent } from '../../../ui/copyForAgent'
 import type { MoreAction } from '../../../ui/MoreMenu'
-import { ItemControls, ItemSaveStatus, type EditMode } from '../../edit'
+import { choicesHeldBy, ChoicesPanel, ItemControls, ItemSaveStatus, type EditMode } from '../../edit'
 import { useEditorFilesFor } from '../../files'
 import type { Versioning } from '../../history'
 import { useEditorLinksFor } from '../../links'
@@ -24,9 +28,9 @@ import styles from './IssueDescription.module.css'
  * edit it to add one (FEN-264). On an issue that waits for a person it is read
  * in the check screen's order (CheckDescription).
  */
-export function IssueDescription({ orgId, issueId, v, flushRef, confirmed, edit, actions, more, canEdit, checking, children }: {
+export function IssueDescription({ orgId, issue, v, flushRef, confirmed, edit, actions, more, canEdit, checking, children }: {
   orgId: string
-  issueId: string
+  issue: Pick<IssueRow, 'id' | 'key' | 'title'>
   v: Versioning
   flushRef: RefObject<() => void>
   confirmed: boolean
@@ -38,19 +42,23 @@ export function IssueDescription({ orgId, issueId, v, flushRef, confirmed, edit,
   checking: boolean
   children: ReactNode
 }) {
+  const issueId = issue.id
   const issues = useIssues()
   const links = useEditorLinksFor(orgId, issueId)
   const files = useEditorFilesFor(orgId, { kind: 'issue', id: issueId })
   const { detail, editorKey, dirty, stale, kept, reload, onChange, keepEdits } = useDescriptionDraft({ orgId, issueId, editing: edit.editing, flushRef })
+  const [choices, setChoices] = useState<string | null>(null)
   // Edit that leaves the check screen's order opens an editor of its own, which takes the focus once.
   const [asked, setAsked] = useState({ request: edit.focusRequest, editorKey: -1 })
   if (asked.request !== edit.focusRequest) setAsked({ request: edit.focusRequest, editorKey: checking ? editorKey : -1 })
   if (!detail) return <BrandedLoader />
   const { state, text } = saveState(issues, issueId, dirty, v.saved)
+  // An agent finds what the server has: not a heading whose save was refused.
+  const copyHeading = confirmed && issue.key && !(stale && !stale.clean) && !issues.saveErrorOf(issueId) ? (h: LinkHeading) => void copyForAgent(issueLine({ id: issueId, key: issue.key!, title: issue.title }, h)) : undefined
   const empty = !edit.editing && !dirty && !stale && emptyComment(detail.description)
   // Edited or without a word, it is as written.
   const arranged = checking && !edit.editing && !empty
-  const shared = { links, files, allowHTMLPreview: !v.previewId, tickable: canEdit && !stale && !v.restoring }
+  const shared = { links, files, onCopyHeading: copyHeading, allowHTMLPreview: !v.previewId, tickable: canEdit && !stale && !v.restoring }
   return (
     <section className={styles.description} data-full-width="" aria-label="Description">
       {stale && <StaleNotice stale={stale} reload={reload} storageFailed={issues.storageFailed} onKeep={keepEdits} />}
@@ -64,11 +72,23 @@ export function IssueDescription({ orgId, issueId, v, flushRef, confirmed, edit,
           actions,
         )}
       {children}
+      {!v.previewId && (
+        <ChoicesPanel
+          orgId={orgId}
+          kind="issue"
+          id={issueId}
+          choices={choices}
+          marks={issues.choices}
+          canEdit={canEdit}
+          unavailable={choicesHeldBy({ stale: !!stale, restoring: v.restoring, unsaved: !dirty && !!issues.saveErrorOf(issueId) })}
+          flush={() => flushRef.current()}
+        />
+      )}
       {checking && empty && !v.previewId && <CheckPanel missing="This issue has no Outcome and no acceptance criteria." />}
       <div className={styles.editor} data-empty={empty || undefined} hidden={!!v.previewId}>
         {arranged ? (
           // A tick is saved at once: nothing waits here when the order changes back.
-          <CheckDescription {...shared} version={editorKey} description={stale?.local ?? detail.description} onTick={(read) => { onChange(read); flushRef.current() }} />
+          <CheckDescription {...shared} onChoices={setChoices} version={editorKey} description={stale?.local ?? detail.description} onTick={(read) => { onChange(read); flushRef.current() }} />
         ) : (
           <NucleusEditor
             {...shared}
@@ -78,6 +98,7 @@ export function IssueDescription({ orgId, issueId, v, flushRef, confirmed, edit,
             onChange={(read) => { onChange(read); if (!edit.editing) flushRef.current() }}
             label="Issue description"
             pasteMarkdown={markdownToDoc}
+            onChoices={setChoices}
             live
             readOnly={!edit.editing || v.restoring}
             focusRequest={edit.focusRequest}

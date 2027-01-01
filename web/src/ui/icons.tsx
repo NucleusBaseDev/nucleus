@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { COPY_PATH } from './copyPath'
 
 /** Decorative 16px stroke icons (aria-hidden; the control carries the name). */
 function Icon({ size = 16, children }: { size?: number; children: ReactNode }) {
@@ -241,6 +242,12 @@ export const PanelRightIcon = (p: P) => (
 export const ActivityIcon = (p: P) => (
   <Icon {...p}>
     <path d="M3 12h4l3-8 4 16 3-8h4" />
+  </Icon>
+)
+
+export const CopyIcon = (p: P) => (
+  <Icon {...p}>
+    <path d={COPY_PATH} />
   </Icon>
 )
 

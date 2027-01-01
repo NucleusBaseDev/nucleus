@@ -12,11 +12,13 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { Doc } from '../editor/schema/model'
 import type { ItemTrashed } from './api.gen'
-import { command, newId, type Priority, type SavedJSON } from './client'
+import { ChoiceMarks } from './choiceMarks'
+import { command, getIssueByKey, newId, type IssueChoicesJSON, type Priority, type SavedJSON } from './client'
 import type { HistoryData } from './history'
 import { IssueCache } from './issueCache'
 import { IssueCreates, type NewIssueFields } from './issueCreates'
 import { IssueDrafts } from './issueDrafts'
+import { issuesErrorCopy } from './issueErrors'
 import {
   registerIssueFields,
   type ChangeLabelsP,
@@ -55,24 +57,45 @@ export class IssuesData {
   private readonly read: IssueRead
   private readonly drafts: IssueDrafts
   private readonly creates: IssueCreates
+  /** Marking the choices in a description as done. */
+  readonly choices: ChoiceMarks<IssueChoicesJSON>
   private userId: string | undefined
   private session = 0
 
   constructor(qc: QueryClient, queue: CommandQueue, outbox: Outbox, history?: HistoryData) {
     const { signals } = this
     const cache = new IssueCache(qc, queue, signals)
-    const drafts = new IssueDrafts({ qc, queue, outbox, cache, signals, history })
+    const acked = new Map<string, number>()
+    const choices = new ChoiceMarks<IssueChoicesJSON>('issue', {
+      qc, queue, acked,
+      read: async (orgId, id) => {
+        const key = cache.issue(orgId, id)?.key
+        if (!key) return undefined
+        const { issue } = await getIssueByKey(orgId, key)
+        return { mark: issue.choicesDone, content: issue.description as Doc }
+      },
+      keepRow: (orgId, answer) => {
+        const { choicesDone: _, ...row } = answer
+        cache.setIssue(orgId, { ...cache.issue(orgId, row.id), ...row, pending: false, failed: undefined })
+        cache.stalePlaces(orgId, row.projectId)
+        cache.reapplyFor(row.id)
+      },
+      errorCopy: issuesErrorCopy,
+    })
+    const drafts = new IssueDrafts({ qc, queue, outbox, cache, signals, history, acked, choices })
     this.qc = qc
     this.queue = queue
     this.cache = cache
     this.drafts = drafts
+    this.choices = choices
     this.lists = new IssueLists(qc, queue, cache, signals)
-    this.read = new IssueRead({ qc, queue, cache, drafts })
+    this.read = new IssueRead({ qc, queue, cache, drafts, choices })
     this.creates = new IssueCreates({ qc, queue, cache, drafts, signals })
     this.creates.register()
     registerIssueFields({ qc, queue, cache, signals })
     registerIssueRestore({ qc, queue, cache })
     drafts.register()
+    choices.register()
   }
 
   /** The revisions this tab's descriptions build on; tests set one in place of a read. */

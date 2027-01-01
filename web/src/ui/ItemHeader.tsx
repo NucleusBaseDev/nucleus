@@ -8,9 +8,11 @@ import styles from './ItemHeader.module.css'
  * the frame's top strip, or on the phone one line of its own that stays at the
  * top of the content. Both have the same parts in the same order.
  */
-export function ItemHeader({ path, afterPath, steps, actions, actionsRef, side }: {
+export function ItemHeader({ path, copy, afterPath, steps, actions, actionsRef, side }: {
   /** Where the item is: an ItemPath. */
   path?: ReactNode
+  /** The button that copies the item for an agent: after the path, on the phone before the actions. */
+  copy?: ReactNode
   /**
    * What stands after the path and takes the room up to the buttons: the
    * item's name once the large title has scrolled away (ui/ItemName.tsx,
@@ -35,6 +37,7 @@ export function ItemHeader({ path, afterPath, steps, actions, actionsRef, side }
         {path}
         {steps}
         {after}
+        {copy}
         {buttons}
         {side}
       </div>
@@ -42,7 +45,7 @@ export function ItemHeader({ path, afterPath, steps, actions, actionsRef, side }
   }
   return (
     <>
-      {bar.start && createPortal(<>{path}{after}</>, bar.start)}
+      {bar.start && createPortal(<>{path}{copy}{after}</>, bar.start)}
       {bar.end && createPortal(<>{steps && <div className={styles.steps}>{steps}</div>}{buttons}</>, bar.end)}
       {bar.side && createPortal(side, bar.side)}
     </>

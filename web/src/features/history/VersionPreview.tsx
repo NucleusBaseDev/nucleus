@@ -39,7 +39,7 @@ export function VersionPreview(props: Props) {
   const q = useVersion(orgId, kind, itemId, v.previewId ?? '')
   const data = q.data
   return (
-    <section aria-label="Version preview" data-testid="version-preview">
+    <section className={styles.versionPreview} data-full-width="" aria-label="Version preview" data-testid="version-preview">
       <div className={styles.versionBar}>
         <span className={styles.barText}>
           {data ? (

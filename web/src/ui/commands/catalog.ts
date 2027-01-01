@@ -52,6 +52,7 @@ export const CATALOG = {
   'issue.due': { title: 'Change due date', group: 'Issue', keys: ['d'], palette: true },
   'issue.comment': { title: 'Send a comment', group: 'Issue', chord: 'mod+enter' },
   'edit.enter': { title: 'Edit', group: 'Page and issue', keys: ['e'], palette: true },
+  'item.copy': { title: 'Copy for agent', group: 'Page and issue', palette: true },
   'edit.leave': { title: 'Leave edit mode, or go back', group: 'Page and issue', chord: 'esc' },
   'version.save': { title: 'Save a version', group: 'Page and issue', chord: 'mod+s' },
 } as const satisfies Record<string, CommandDef>

@@ -22,6 +22,9 @@ type SetChoicesDone struct {
 	orgCmd
 	PageID string `json:"pageId"`
 	Done   bool   `json:"done"`
+	// SeenRevision is the contentRevision whose choices the caller saw: marking
+	// those of another one is refused. Left out, they are marked as they are.
+	SeenRevision *int64 `json:"seenRevision,omitempty"`
 }
 
 func (c *SetChoicesDone) Action() string                  { return CmdSetChoicesDone }
@@ -37,8 +40,11 @@ func setChoicesDone(ctx context.Context, tx pipeline.Tx, a access.Actor, c *SetC
 	if err != nil {
 		return nil, err
 	}
-	content, _, _, err := p.PageContent(ctx, pg.ID)
+	content, rev, _, err := p.PageContent(ctx, pg.ID)
 	if err != nil {
+		return nil, err
+	}
+	if err := shared.CheckChoicesSeen(c.Done, c.SeenRevision, rev); err != nil {
 		return nil, err
 	}
 	change, err := shared.MarkChoices(ctx, tx.Port(PortKB).(pipeline.ChoicesPort), pg.ID, content, c.Done,

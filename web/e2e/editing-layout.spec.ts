@@ -94,7 +94,7 @@ async function column(blocks: Record<string, Locator>) {
 }
 
 test.describe('content column and panel toggles', () => {
-  test('a page’s column is 720 beside the side panel and 960 without it, left edge fixed; a wide table uses the main width', async ({ page }) => {
+  test('a page’s text is 580 wide whatever columns are shown, left edge fixed; a wide table uses the main width', async ({ page }) => {
     if (!isPhone(page)) await page.setViewportSize({ width: 1760, height: 900 })
     const org = await firstOrg(page.request)
     const ai = await createFolder(page.request, org, uniq('Column'))
@@ -148,33 +148,32 @@ test.describe('content column and panel toggles', () => {
     }
 
     const wide = editorBody(page).getByTestId('table-block').nth(1)
-    for (let round = 0; round < 2; round++) {
-      const shown = await column(blocks)
-      expect(shown.width).toBe(720)
-      const hide = page.getByRole('button', { name: 'Hide side panel' })
-      await expect(hide).toHaveAttribute('aria-expanded', 'true')
-      await hide.click()
-      await expect(page.getByTestId('page-side')).toHaveAttribute('inert', '')
-      await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(960)
-      const hidden = await column(blocks)
-      expect(hidden).toEqual({ x: shown.x, width: 960 })
-      // The wide table takes the main width and scrolls there.
-      expect((await box(wide)).width).toBeGreaterThan(960)
-      expect(await wide.getByTestId('table-scroll').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
-      const show = page.getByRole('button', { name: 'Show side panel' })
-      await expect(show).toHaveAttribute('aria-expanded', 'false')
-      await show.click()
-      await expect(side).toBeVisible()
-      await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(720)
-    }
+    // Its room grows as the columns go; the text and a table that fits don't.
+    const shown = await column(blocks)
+    expect(shown.width).toBe(580)
+    const room = async () => Math.round((await box(wide)).width)
+    const beside = await room()
+    expect(beside).toBeGreaterThan(720)
+    expect(await wide.getByTestId('table-scroll').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+    const hide = page.getByRole('button', { name: 'Hide side panel' })
+    await expect(hide).toHaveAttribute('aria-expanded', 'true')
+    await hide.click()
+    await expect(page.getByTestId('page-side')).toHaveAttribute('inert', '')
+    await expect.poll(room).toBeGreaterThan(beside + 290)
+    expect(await column(blocks)).toEqual(shown)
+    const show = page.getByRole('button', { name: 'Show side panel' })
+    await expect(show).toHaveAttribute('aria-expanded', 'false')
     await page.getByRole('button', { name: 'Hide navigation' }).click()
-    await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(960)
-    await page.getByRole('button', { name: 'Hide side panel' }).click()
-    await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(960)
+    await expect.poll(room).toBeGreaterThan(beside + 290 + 250)
+    // Until it has arrived: the rail slides away.
+    await expect.poll(async () => Math.round((await box(blocks.title)).x)).toBe(shown.x - 274)
+    expect((await column(blocks)).width).toBe(580)
     await page.getByRole('button', { name: 'Show navigation' }).click()
-    await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(960)
-    await page.getByRole('button', { name: 'Show side panel' }).click()
-    await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(720)
+    await show.click()
+    await expect(side).toBeVisible()
+    await expect.poll(room).toBe(beside)
+    await expect.poll(async () => Math.round((await box(blocks.title)).x)).toBe(shown.x)
+    expect(await column(blocks)).toEqual(shown)
     // Edit mode, with focus in the body, keeps the same edges.
     await page.keyboard.press('e')
     await expect(editorBody(page)).toBeFocused()
@@ -183,7 +182,7 @@ test.describe('content column and panel toggles', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
 
-  test('an issue’s column, its preview included, is 720 or 960 with one left edge', async ({ page }) => {
+  test('an issue’s text, its preview included, is 580 wide with one left edge', async ({ page }) => {
     if (!isPhone(page)) await page.setViewportSize({ width: 1760, height: 900 })
     const org = await firstOrg(page.request)
     const p = await createProject(page.request, org, 'Column')
@@ -192,7 +191,8 @@ test.describe('content column and panel toggles', () => {
     const blocks = {
       title: page.getByTestId('issue-title'),
       meta: page.getByTestId('issue-meta'),
-      ...(isPhone(page) ? { key: page.getByTestId('issue-keyline') } : {}),
+      // The line with the key and its Copy for agent button.
+      ...(isPhone(page) ? { key: page.getByTestId('issue-keyline').locator('..') } : {}),
       prose: editorBody(page).locator('> p').first(),
       links: page.getByTestId('linked-pages'),
     }
@@ -205,37 +205,27 @@ test.describe('content column and panel toggles', () => {
       expect(await column(blocks)).toEqual(shown)
       return
     }
-    for (let round = 0; round < 2; round++) {
-      await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(720)
-      const shown = await column(blocks)
-      expect(shown.width).toBe(720)
-      await page.getByRole('button', { name: 'Hide side panel' }).click()
-      await expect(page.getByTestId('issue-side')).toHaveAttribute('inert', '')
-      await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(960)
-      expect(await column(blocks)).toEqual({ x: shown.x, width: 960 })
-      await page.getByRole('button', { name: 'Show side panel' }).click()
-      await expect(attributes).toBeVisible()
-      await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(720)
-    }
-    await page.keyboard.press('[')
-    await expect(page.locator('nav[data-rail]')).toHaveAttribute('inert', '')
-    await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(960)
+    const shown = await column(blocks)
+    expect(shown.width).toBe(580)
     await page.keyboard.press(']')
     await expect(page.getByTestId('issue-side')).toHaveAttribute('inert', '')
-    await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(960)
+    expect(await column(blocks)).toEqual(shown)
     await page.keyboard.press('[')
-    await expect(page.locator('nav[data-rail]')).not.toHaveAttribute('inert', '')
-    await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(960)
+    await expect(page.locator('nav[data-rail]')).toHaveAttribute('inert', '')
+    // Until it has arrived: the rail slides away.
+    await expect.poll(async () => Math.round((await box(blocks.title)).x)).toBe(shown.x - 274)
+    expect((await column(blocks)).width).toBe(580)
+    await page.keyboard.press('[')
     await page.keyboard.press(']')
-    await expect.poll(async () => Math.round((await box(blocks.title)).width)).toBe(720)
+    await expect(attributes).toBeVisible()
+    await expect.poll(async () => Math.round((await box(blocks.title)).x)).toBe(shown.x)
     await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'issue', itemId: i.id })
     await (await itemAction(page, 'history-toggle')).click()
     await page.getByTestId('history-row').click()
     // A comparison takes the live title's place, in the same column.
-    const compared: Record<string, Locator> = { comparison: page.getByTestId('version-preview'), title: page.getByTestId('diff-title'), links: blocks.links }
-    await expect(compared.comparison).toBeVisible()
-    await expect.poll(async () => Math.round((await box(compared.comparison)).width)).toBe(720)
-    expect((await column(compared)).width).toBe(720)
+    const compared: Record<string, Locator> = { title: page.getByTestId('diff-title'), prose: page.getByTestId('editor-diff').locator('> p').first(), links: blocks.links }
+    await expect(compared.title).toBeVisible()
+    expect(await column(compared)).toEqual(shown)
   })
 
   test('on the phone Edit, Done, Back and the arrows keep finger-sized targets', async ({ page }) => {
@@ -792,8 +782,8 @@ test.describe('read and edit mode', () => {
       return { choice: list.attrs!.choice, ticks: list.content!.map((i) => i.attrs!.checked) }
     }
     await openPage(page, org, pid)
-    const red = page.getByRole('checkbox', { name: /red/ })
-    const blue = page.getByRole('checkbox', { name: /blue/ })
+    const red = page.getByRole('radio', { name: /red/ })
+    const blue = page.getByRole('radio', { name: /blue/ })
     await blue.click()
     await expect(red).not.toBeChecked()
     await expect.poll(saved).toEqual({ choice: 'one', ticks: [false, true] })

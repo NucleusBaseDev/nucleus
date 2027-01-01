@@ -34,6 +34,10 @@
 }
 
 /* The document's last block in the callout. */
-.calloutBody > [data-node-view-content-react] > :last-child {
+.calloutBody > [data-node-view-content-react] > :is(:last-child, :has(+ [data-heading-copy]:last-child)) {
   margin-bottom: 0;
+}
+
+.calloutBody > [data-node-view-content-react] > [data-heading-copy]:last-child {
+  --below: 0px;
 }
