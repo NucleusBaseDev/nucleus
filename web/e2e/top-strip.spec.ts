@@ -48,15 +48,15 @@ test('a phone has the same title and controls at the top of the content, inside 
 test.describe('on the computer', () => {
   test.beforeEach(({ page }) => test.skip(isPhone(page), 'the phone has its own header (FEN-330)'))
 
-  test('the first issue of List starts at 200px or less, also after an empty group', async ({ page }) => {
+  test('the first issue of List starts at 180px or less, whatever groups are empty', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     const { create, url } = await setUp(page)
     await create('Paint the shed', 'Todo')
     await page.goto(url)
     const first = page.getByTestId('issue-row').first()
     const top = async () => Math.round((await box(first)).y)
-    await expect(page.getByTestId('group-head').first()).toHaveText('Backlog0')
-    expect(await top(), 'after an empty group').toBeLessThanOrEqual(200)
+    await expect(page.getByTestId('group-head').first()).toHaveText('Todo1')
+    expect(await top(), 'after an empty group').toBeLessThanOrEqual(180)
     await create('Mow the lawn', 'Backlog')
     await page.reload()
     await expect(page.getByTestId('group-head').first()).toHaveText('Backlog1')

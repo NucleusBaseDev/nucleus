@@ -180,5 +180,8 @@ func (r contentResult) Finalize(ctx context.Context, tx pipeline.Tx) (any, error
 	if err != nil {
 		return nil, err
 	}
+	if i.Criteria, err = writtenCriteria(ctx, port(tx), i.ID); err != nil {
+		return nil, err
+	}
 	return IssueWritten{Issue: i, LinksChanged: r.w.Changed(pipeline.DerivedLinks), Warnings: r.warnings}, nil
 }

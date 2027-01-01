@@ -137,7 +137,7 @@ export function TodayScreen() {
     {unknownProjects.length > 0 && <section className={styles.group} aria-label="Pending issues with unavailable projects">
       <h2 className={styles.workspace}>Pending issues · project unavailable</h2>
       <ul className={rowList.rows}>{unknownProjects.map((entry) => <li key={entry.commandId} className={rowList.row} data-testid="today-row">
-        <IssueLine issueKey={null} title={String(entry.payload.title)} due={entry.meta?.todayDate ? { date: entry.meta.todayDate, late: entry.meta.todayDate < today, today } : null} pending={entry.state !== 'failed'} failed={entry.state === 'failed'} phone="wrapped" />
+        <IssueLine issueKey={null} title={String(entry.payload.title)} due={entry.meta?.todayDate ? { date: entry.meta.todayDate, late: entry.meta.todayDate < today, today } : null} pending={entry.state !== 'failed'} failed={entry.state === 'failed'} />
         {entry.state === 'failed' && <p className={`${rowNote.note} ${rowNote.error}`} role="alert">Couldn’t save {String(entry.payload.title)}. <Button kind="quiet" size="small" onClick={() => issues.retry(entry.commandId)}>Retry</Button> <Button kind="quiet" size="small" onClick={() => issues.discard(entry.commandId)}>Discard</Button></p>}
       </li>)}</ul>
     </section>}
@@ -184,7 +184,6 @@ function TodayRow({ item, orgId, today, error, onChange }: { item: Row; orgId: s
       assignee={user ? { id: user.id, name: user.username } : null}
       pending={!!issue.pending}
       failed={!!issue.failed}
-      phone="wrapped"
       open={confirmed ? (main) => <Link {...main} to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: issue.key! }} /> : undefined}
     />
     {failed && <p className={`${rowNote.note} ${rowNote.error}`} role="alert">Couldn’t save {issue.title}. <Button kind="quiet" size="small" onClick={() => issues.retry(failed.commandId)}>Retry</Button> <Button kind="quiet" size="small" onClick={() => issues.discard(failed.commandId)}>Discard</Button></p>}

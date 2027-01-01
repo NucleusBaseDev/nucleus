@@ -24,7 +24,7 @@ export type IssueLineParts = {
   assignee?: { id: string; name: string; deactivated?: boolean } | null
 }
 
-export type IssueLineProps = IssueLineParts & Pick<RowLineProps, 'lead' | 'afterTitle' | 'note' | 'ownEnd' | 'tail' | 'open' | 'phone'> & {
+export type IssueLineProps = IssueLineParts & Pick<RowLineProps, 'lead' | 'afterTitle' | 'note' | 'ownEnd' | 'tail' | 'open'> & {
   /** Null while the server hasn't given it one: then `prefix`, its project's, stands for it. */
   issueKey: string | null
   prefix?: string

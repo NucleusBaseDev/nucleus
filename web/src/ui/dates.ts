@@ -106,6 +106,14 @@ export function formatMoment(at: Date, now: Date = new Date(), locale?: string):
   return formatDate(day, now, locale)
 }
 
+/** How long ago a moment was, as a length of time: "40 min", "26 h", and days from 48 hours on ("3 days"). */
+export function formatSpan(since: Date, now: Date = new Date()): string {
+  const minutes = Math.max(1, Math.floor((now.getTime() - since.getTime()) / 60_000))
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} days`
+}
+
 /** A moment to the second, for a record of what happened: "12 Dec, 14:05:33", with the year when it is another one. */
 export function formatExact(at: Date, now: Date = new Date(), locale?: string): string {
   const sameYear = at.getFullYear() === now.getFullYear()

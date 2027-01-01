@@ -91,6 +91,12 @@ export const CalendarIcon = (p: P) => (
   </Icon>
 )
 
+export const ClockIcon = (p: P) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.5V12l3 2" />
+  </Icon>
+)
 export const CheckIcon = (p: P) => (
   <Icon {...p}>
     <path d="M5 12.5l4.5 4.5L19 7.5" />

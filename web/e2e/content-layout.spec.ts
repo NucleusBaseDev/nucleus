@@ -194,7 +194,7 @@ test('short content does not scroll and project branding preserves the navigatio
     keyPrefix: 'C' + [...crypto.getRandomValues(new Uint8Array(5))].map((b) => 'ABCDEFGHJKLMNPRSTUVWXYZ23456789'[b % 31]).join(''),
   })
   await page.goto(`/o/${org.orgId}/p/${project.keyPrefix}`)
-  await expect(page.getByTestId('issue-list')).toBeVisible()
+  await expect(page.getByTestId('no-issues')).toBeVisible()
   const toggle = page.getByTestId('navigation-panel-toggle')
   const [t, m] = [(await toggle.boundingBox())!, (await main.boundingBox())!]
   const gutter = await main.evaluate((el) => ((el as HTMLElement).offsetWidth - el.clientWidth) / 2)

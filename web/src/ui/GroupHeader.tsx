@@ -7,7 +7,7 @@ import styles from './GroupHeader.module.css'
  * header): a press, or ← and →, folds what is below it. `id` names the group
  * for its section.
  */
-export function GroupHeader({ id, icon, name, code, count, note, open, onToggle, empty = false, level = 2 }: {
+export function GroupHeader({ id, icon, name, code, count, note, open, onToggle, level = 2 }: {
   id?: string
   /** Before the name: the group's status, person or project. */
   icon?: ReactNode
@@ -19,8 +19,6 @@ export function GroupHeader({ id, icon, name, code, count, note, open, onToggle,
   note?: ReactNode
   open: boolean
   onToggle: (open: boolean) => void
-  /** Nothing is below it: it steps back. */
-  empty?: boolean
   /** The heading's level. */
   level?: 2 | 3
 }) {
@@ -31,7 +29,7 @@ export function GroupHeader({ id, icon, name, code, count, note, open, onToggle,
     onToggle(!open)
   }
   return (
-    <Heading className={styles.groupHead} data-empty={empty ? '' : undefined} data-testid="group-head" id={id}>
+    <Heading className={styles.groupHead} data-testid="group-head" id={id}>
       <button type="button" className={styles.toggle} aria-expanded={open} onClick={() => onToggle(!open)} onKeyDown={onKeyDown}>
         <ChevronRightIcon size={14} />
         {icon}

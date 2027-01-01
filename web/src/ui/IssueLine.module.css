@@ -72,22 +72,31 @@
 }
 
 @media (width < 600px) {
-  .typeName,
-  .labels {
+  .typeName {
     display: none;
+  }
+
+  /* As wide as they are where there is room; with less than this, on a line of their own. */
+  .labels {
+    flex: 1 1 48px;
+    max-width: max-content;
   }
 
   .due {
     min-width: 0;
   }
 
-  .due:empty {
+  /* No columns to keep in line here. */
+  .priority:empty,
+  .due:empty,
+  .assignee:empty {
     display: none;
   }
 
   .assignee {
     --avatar-size: 20px;
 
+    margin-left: auto;
     width: 20px;
   }
 }

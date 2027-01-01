@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/issues"
 )
@@ -123,6 +124,39 @@ func (s IssuesStore) IssueGroups(ctx context.Context, orgID, projectID string, f
 		}, `SELECT `+value+`, count(*) `+issueFrom+join+` WHERE `+where+` GROUP BY 1`, args...)
 	})
 	return out, err
+}
+
+func (s IssuesStore) Descriptions(ctx context.Context, orgID string, ids []string, each func(issues.StoredDescription) error) error {
+	return s.read(ctx, orgID, func(q Querier) error {
+		return eachRow(ctx, q, func(row scanner) error {
+			var d issues.StoredDescription
+			var content string
+			if err := row.Scan(&d.IssueID, &d.ContentRevision, &content); err != nil {
+				return err
+			}
+			d.Content = json.RawMessage(content)
+			return each(d)
+		}, `SELECT issue_id, content_revision, description FROM issue
+			  WHERE org_id = ? AND issue_id IN (SELECT value FROM json_each(?))`, orgID, jsonList(ids))
+	})
+}
+
+// DoneSince meets two indexes, and reads no issue itself: done_at is past the
+// description in the row, which makes reading many slow. issue_assignee_done
+// gives what was done since, by going through what is done in every project of
+// the organization; issue_project_status the live
+// issues of the project's done statuses.
+func (s IssuesStore) DoneSince(ctx context.Context, orgID, projectID string, since time.Time) (count int64, err error) {
+	err = s.read(ctx, orgID, func(q Querier) error {
+		return q.QueryRowContext(ctx, `
+			SELECT count(*) FROM status s
+			  JOIN issue i INDEXED BY issue_project_status
+			    ON i.project_id = s.project_id AND i.status_id = s.status_id AND i.trash_unit_id IS NULL
+			 WHERE s.project_id = ? AND s.category = ?
+			   AND i.rowid IN (SELECT n.rowid FROM issue n INDEXED BY issue_assignee_done WHERE n.done_at >= ?)`,
+			projectID, issues.CategoryDone, fmtTime(since)).Scan(&count)
+	})
+	return count, err
 }
 
 // issueWhere is the WHERE clause of a project's filtered issue list: fixed

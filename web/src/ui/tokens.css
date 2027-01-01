@@ -102,10 +102,12 @@
   --spacing-text-pad-x: 36px;
   --spacing-readable-width: 720px;
   --spacing-readable-width-expanded: 960px;
+  --spacing-list-max: 1440px;
   --spacing-right-column: 292px;
   --spacing-settings-nav: 236px;
   --spacing-board-gap: 10px;
   --spacing-row-pad: 12px;
+  --spacing-column-min: 264px;
   --spacing-phone-margin: 18px;
   --spacing-phone-tabbar: 70px;
   --spacing-touch-min: 44px;
@@ -264,6 +266,8 @@
   --danger: #FF7A7D;
   --danger-soft: #3A1F22;
   --overdue-tint: #FF6B6E17;
+  --quiet-surface: #33291A; /* a claim whose holder went quiet */
+  --quiet-ink: #F5C46A;
   --warn-surface: #F5B53F1A;
   --warn-ink: #F5C46A;
   --warn-ring: #F5B53F59;
@@ -507,6 +511,8 @@
   --danger: #C4242A;
   --danger-soft: #FCECEC;
   --overdue-tint: #FDF0F0;
+  --quiet-surface: #FFF3DC; /* a claim whose holder went quiet */
+  --quiet-ink: #8A5A0B;
   --warn-surface: #FFF6E6;
   --warn-ink: #8A5A0B;
   --warn-ring: #E8A23A73;

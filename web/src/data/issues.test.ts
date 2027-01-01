@@ -40,7 +40,7 @@ const project: ProjectRow = {
 }
 
 /** What a list and the issue view send besides the issues. */
-const listed = { project, statuses, types: project.types!, labels: [], members: [], attributes: [] }
+const listed = { project, statuses, types: project.types!, labels: [], members: [], attributes: [], doneThisWeek: 0 }
 
 const issueJSON = (id: string, n: number, title: string, statusId = 'st-todo'): IssueJSON => ({
   id,
@@ -396,6 +396,21 @@ describe('issues data layer', () => {
     expect(row(s, id)?.statusId).toBe('st-todo')
   })
 
+  it('starts a new issue with the values it is given, and a label once it exists', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    const id = s.issues.createIssue(ORG, P, 'Ready', undefined, undefined, undefined, { statusId: 'st-done', priority: 'high' })
+    s.issues.changeLabels(ORG, id, ['l-bug'], [])
+    expect(row(s, id)).toMatchObject({ pending: true, statusId: 'st-done', typeId: 'ty-task', priority: 'high', labelIds: ['l-bug'] })
+    await tick()
+    expect(s.calls).toHaveLength(1)
+    expect(s.calls[0]).toMatchObject({ name: 'issues.CreateIssue', payload: { issueId: id, statusId: 'st-done', priority: 'high' } })
+    s.calls[0].resolve({ ...issueJSON(id, 1, 'Ready'), statusId: 'st-done', priority: 'high' })
+    await tick()
+    expect(row(s, id)).toMatchObject({ key: 'BLD-1', labelIds: ['l-bug'] })
+    expect(s.calls[1]).toMatchObject({ name: 'issues.ChangeLabels', payload: { issueId: id, add: ['l-bug'] } })
+  })
+
   it('adds a sub-issue under its parent at once and sends the parent (FR-42)', async () => {
     const s = setup()
     await s.kb.start('u')
@@ -739,7 +754,7 @@ describe('issues data layer', () => {
     await s.kb.start('u')
     const overview = vi.spyOn(client, 'getIssueOverview')
     const read = async (open: number) => {
-      overview.mockResolvedValueOnce({ open, total: 0, position: 0, previous: null, next: null })
+      overview.mockResolvedValueOnce({ open, doneThisWeek: 0, total: 0, position: 0, previous: null, next: null })
       await s.qc.fetchQuery({ ...s.issues.overviewQuery(ORG, P, DEFAULT_VIEW), staleTime: 0 })
     }
     try {
@@ -783,6 +798,79 @@ describe('issues data layer', () => {
     expect(s.issues.openCount(ORG, P)).toBe(1000)
   })
 
+  it('counts what was done this week: the server’s number, moved at once by what changes here', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    const days = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString()
+    const get = vi.spyOn(client, 'getIssues').mockResolvedValue({ ...listed, doneThisWeek: 5, issues: [
+      issueJSON('todo', 1, 'Todo'), { ...issueJSON('recent', 2, 'Recent', 'st-done'), doneAt: days(1) }, { ...issueJSON('old', 3, 'Old', 'st-done'), doneAt: days(8) }] })
+    const overview = vi.spyOn(client, 'getIssueOverview').mockResolvedValue({ open: 1, doneThisWeek: 7, total: 3, position: 0, previous: null, next: null })
+    const count = () => s.issues.doneThisWeek(ORG, P)
+    try {
+      expect(count()).toBe(0)
+      await s.qc.fetchQuery({ ...s.issues.issueListQuery(ORG, P), staleTime: 0 })
+      expect(count()).toBe(5)
+      s.issues.setStatus(ORG, 'todo', 'st-done')
+      expect(count()).toBe(6)
+      s.issues.setStatus(ORG, 'recent', 'st-todo')
+      expect(count()).toBe(5)
+      // One done long ago was not in the count, so opening it again changes nothing.
+      s.issues.setStatus(ORG, 'old', 'st-todo')
+      expect(count()).toBe(5)
+      await tick()
+      const call = (id: string) => s.calls.find((c) => (c.payload as { issueId: string }).issueId === id)!
+      call('todo').reject(new ApiError(403, 'forbidden', 'no'))
+      await tick()
+      expect(count()).toBe(4)
+      expect(row(s, 'todo')?.doneAt).toBeNull()
+      // A read of the projects alone brings the open count, and leaves this one.
+      s.issues.applyProject(ORG, { ...project, openCount: 9 })
+      expect(count()).toBe(4)
+      call('recent').resolve({ ...issueJSON('recent', 2, 'Recent'), revision: 2 })
+      call('old').resolve({ ...issueJSON('old', 3, 'Old'), revision: 2 })
+      await tick()
+      await s.qc.fetchQuery({ ...s.issues.overviewQuery(ORG, P, DEFAULT_VIEW), staleTime: 0 })
+      expect(count()).toBe(7)
+    } finally {
+      get.mockRestore()
+      overview.mockRestore()
+    }
+  })
+
+  it('keeps the criteria through an answer that didn’t count them, and reads the list again after one that couldn’t', async () => {
+    const s = setup()
+    await s.kb.start('u')
+    const criteria = { done: 1, total: 3 }
+    const d = (text: string) => ({ schemaVersion: 1, content: [{ type: 'paragraph', attrs: { id: 'b' }, content: [{ type: 'text', text }] }] }) as Doc
+    s.qc.setQueryData(issuesKeys.issueRow(ORG, 'i1'), { ...issueJSON('i1', 1, 'One'), criteria })
+    s.issues.applyToday(ORG, [{ project, statuses, workspace: { id: 'ws', name: 'W' }, issue: { ...issueJSON('i1', 1, 'Renamed'), revision: 2 } }])
+    expect(row(s, 'i1')).toMatchObject({ title: 'Renamed', criteria })
+    const stale = () => s.qc.getQueryState(issuesKeys.issueList(ORG, P))?.isInvalidated
+    s.issues.updateDescription(ORG, 'i1', d('ticked'))
+    await tick()
+    s.calls[0].resolve({ ...issueJSON('i1', 1, 'Renamed'), revision: 3, contentRevision: 2, criteria: { done: 2, total: 3 } })
+    await tick()
+    expect(row(s, 'i1')?.criteria).toEqual({ done: 2, total: 3 })
+    expect(stale()).toBe(false)
+    s.issues.updateDescription(ORG, 'i1', d('very long'))
+    await tick()
+    s.calls[1].resolve({ ...issueJSON('i1', 1, 'Renamed'), revision: 4, contentRevision: 3 })
+    await tick()
+    expect(stale()).toBe(true)
+    expect(row(s, 'i1')?.criteria).toBeUndefined()
+    // Written by someone else since: the old count says nothing about it, in an answer to a change of ours too.
+    s.qc.setQueryData(issuesKeys.issueRow(ORG, 'i1'), { ...row(s, 'i1')!, criteria })
+    s.issues.setDueDate(ORG, 'i1', '2027-01-05')
+    await tick()
+    s.calls[2].resolve({ ...issueJSON('i1', 1, 'Renamed'), revision: 5, contentRevision: 4, dueDate: '2027-01-05' })
+    await tick()
+    expect(row(s, 'i1')).toMatchObject({ contentRevision: 4, dueDate: '2027-01-05' })
+    expect(row(s, 'i1')?.criteria).toBeUndefined()
+    s.qc.setQueryData(issuesKeys.issueRow(ORG, 'i1'), { ...row(s, 'i1')!, criteria })
+    s.issues.applyToday(ORG, [{ project, statuses, workspace: { id: 'ws', name: 'W' }, issue: { ...issueJSON('i1', 1, 'Renamed'), revision: 6, contentRevision: 5 } }])
+    expect(row(s, 'i1')?.criteria).toBeUndefined()
+  })
+
   it('forgets a refused drag, with the move that followed it', async () => {
     const s = setup()
     await s.kb.start('u')
@@ -795,7 +883,7 @@ describe('issues data layer', () => {
     await tick()
     expect(s.issues.openCount(ORG, P)).toBe(1000)
     // An agent closes it: the next read of the count has that, and nothing of the drag comes on top.
-    const overview = vi.spyOn(client, 'getIssueOverview').mockResolvedValue({ open: 999, total: 0, position: 0, previous: null, next: null })
+    const overview = vi.spyOn(client, 'getIssueOverview').mockResolvedValue({ open: 999, doneThisWeek: 0, total: 0, position: 0, previous: null, next: null })
     try {
       await s.qc.fetchQuery({ ...s.issues.overviewQuery(ORG, P, DEFAULT_VIEW), staleTime: 0 })
       expect(s.issues.changesSince(P, 0)).toHaveLength(1)

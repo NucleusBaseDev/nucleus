@@ -5,7 +5,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { IssueReorderedJSON } from './api.gen'
 import type { Priority } from './client'
-import type { IssueCache } from './issueCache'
+import { categoryOf, type IssueCache } from './issueCache'
 import { issuesErrorCopy } from './issueErrors'
 import type { IssueField, IssueRow, IssuesEvent } from './issueRows'
 import type { CommandHandler, CommandQueue } from './queue'
@@ -38,8 +38,13 @@ export function registerIssueFields(deps: Deps) {
 
   register<SetStatusP>('issues.SetStatus', {
     field: 'status',
-    read: (r) => ({ statusId: r.statusId }),
-    write: (p) => ({ statusId: p.statusId }),
+    read: (r) => ({ statusId: r.statusId, doneAt: r.doneAt }),
+    write: (p, r) => {
+      const project = cache.project(p.orgId, r.projectId)
+      const [from, to] = [categoryOf(project, r.statusId), categoryOf(project, p.statusId)]
+      // As the server does: only a change of category moves the time it was done.
+      return { statusId: p.statusId, ...(to && from !== to ? { doneAt: to === 'done' ? new Date().toISOString() : null } : {}) }
+    },
   })
   register<SetTypeP>('issues.SetType', {
     field: 'type',
@@ -111,7 +116,7 @@ function fieldHandler<P extends Target>(deps: Deps, f: Field<P>): CommandHandler
       const { respread, ...i } = res as IssueReorderedJSON
       const cur = cache.issue(e.orgId, i.id)
       // Every rank of the project is new: this one compares with the others once the lists are read again.
-      cache.setIssue(e.orgId, { ...cur, ...i, ...(respread && cur ? { rank: cur.rank } : {}), pending: false, failed: undefined })
+      cache.setIssue(e.orgId, { ...cur, ...i, criteria: i.criteria, ...(respread && cur ? { rank: cur.rank } : {}), pending: false, failed: undefined })
       cache.settled(e.orgId, i.projectId, i.id)
       if (respread) void qc.invalidateQueries({ queryKey: ['issues', e.orgId, 'issueList', i.projectId] })
       cache.reapplyFor(i.id)

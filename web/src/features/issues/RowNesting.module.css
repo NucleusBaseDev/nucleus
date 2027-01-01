@@ -122,13 +122,22 @@ button.toggle:hover {
   .item {
     --arrow: 22px;
     --most: 3;
-    --pad: var(--space-8);
-    --row-mid: 27px;
+    --pad: var(--spacing-1);
+    /* The middle of the title's first line. */
+    --row-mid: 18px;
+    /* The arrow is close at its left: the status button reaches as much further to the right (ui/StatusIcon.module.css). */
+    --status-reach: -4px -16px -4px 8px;
     --step: var(--space-14);
   }
 
   .toggle {
-    margin-right: calc(-1 * var(--space-8));
+    margin-right: calc(-1 * var(--space-12));
+    margin-top: calc(var(--row-mid) - var(--space-14));
+  }
+
+  /* To the edge of the screen: 44px. */
+  button.toggle::after {
+    inset: -8px 0 -8px -22px;
   }
 }
 

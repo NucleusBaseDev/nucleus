@@ -334,8 +334,10 @@ export class IssueDrafts {
         const c = qc.getQueryData<IssueDetail>(key)
         if (c) qc.setQueryData<IssueDetail>(key, { ...c, contentRevision: i.contentRevision })
         const cur = cache.issue(e.orgId, i.id)
-        cache.setIssue(e.orgId, { ...cur, ...i, pending: false, failed: undefined })
+        cache.setIssue(e.orgId, { ...cur, ...i, criteria: i.criteria, pending: false, failed: undefined })
         cache.stalePlaces(e.orgId, i.projectId)
+        // The server leaves counting a large description to the next read of the list.
+        if (!i.criteria) void qc.invalidateQueries({ queryKey: ['issues', e.orgId, 'issueList', i.projectId], refetchType: 'none' })
         cache.reapplyFor(i.id)
         this.savedAt.set(i.id, Date.now())
         signals.notify()

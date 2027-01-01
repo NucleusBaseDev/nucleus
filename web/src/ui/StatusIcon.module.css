@@ -100,4 +100,9 @@
     height: 36px;
     width: 36px;
   }
+
+  /* 44px, and no more: it stays within its row. What stands close beside it can move it (--status-reach). */
+  .button::after {
+    inset: var(--status-reach, -4px);
+  }
 }

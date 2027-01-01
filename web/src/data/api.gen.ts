@@ -942,6 +942,17 @@ export type ClaimJSON = {
 }
 
 /**
+ * Criteria counts an issue's acceptance criteria: the task items CheckCriteria
+ * ticks under DefaultCriteriaSection. Total is 0 when there are none.
+ *
+ * Go: issues.Criteria
+ */
+export type CriteriaJSON = {
+  done: number
+  total: number
+}
+
+/**
  * Issue is an issue row without its description. Key is PREFIX-N, display
  * only: the id is the identity (AD-13).
  *
@@ -983,6 +994,11 @@ export type IssueJSON = {
   parentId: string
   /** Claim says who is working on the issue, null when nobody claimed it. */
   claim: ClaimJSON | null
+  /**
+   * Criteria counts the description's acceptance criteria. It is left out
+   * where nobody counted them, which doesn't say that there are none.
+   */
+  criteria?: CriteriaJSON
   /**
    * Custom holds the issue's custom attribute values by attribute name
    * (FR-49): a string, or a number for a number attribute; a user
@@ -1041,6 +1057,11 @@ export type IssueWrittenJSON = {
   parentId: string
   /** Claim says who is working on the issue, null when nobody claimed it. */
   claim: ClaimJSON | null
+  /**
+   * Criteria counts the description's acceptance criteria. It is left out
+   * where nobody counted them, which doesn't say that there are none.
+   */
+  criteria?: CriteriaJSON
   /**
    * Custom holds the issue's custom attribute values by attribute name
    * (FR-49): a string, or a number for a number attribute; a user
@@ -1101,6 +1122,11 @@ export type IssueChoicesJSON = {
   /** Claim says who is working on the issue, null when nobody claimed it. */
   claim: ClaimJSON | null
   /**
+   * Criteria counts the description's acceptance criteria. It is left out
+   * where nobody counted them, which doesn't say that there are none.
+   */
+  criteria?: CriteriaJSON
+  /**
    * Custom holds the issue's custom attribute values by attribute name
    * (FR-49): a string, or a number for a number attribute; a user
    * attribute holds the user id. CustomByID is the same by attribute id.
@@ -1159,6 +1185,11 @@ export type IssueReorderedJSON = {
   /** Claim says who is working on the issue, null when nobody claimed it. */
   claim: ClaimJSON | null
   /**
+   * Criteria counts the description's acceptance criteria. It is left out
+   * where nobody counted them, which doesn't say that there are none.
+   */
+  criteria?: CriteriaJSON
+  /**
    * Custom holds the issue's custom attribute values by attribute name
    * (FR-49): a string, or a number for a number attribute; a user
    * attribute holds the user id. CustomByID is the same by attribute id.
@@ -1216,6 +1247,11 @@ export type IssueDetailJSON = {
   parentId: string
   /** Claim says who is working on the issue, null when nobody claimed it. */
   claim: ClaimJSON | null
+  /**
+   * Criteria counts the description's acceptance criteria. It is left out
+   * where nobody counted them, which doesn't say that there are none.
+   */
+  criteria?: CriteriaJSON
   /**
    * Custom holds the issue's custom attribute values by attribute name
    * (FR-49): a string, or a number for a number attribute; a user
@@ -1278,6 +1314,8 @@ export type IssueListJSON = {
   parents?: IssueBriefJSON[]
   groups?: GroupCountJSON[]
   nextCursor?: string
+  /** DoneThisWeek is as in ListOverview. Only ScreenIssues fills it. */
+  doneThisWeek: number
 }
 
 /**
@@ -1301,6 +1339,8 @@ export type IssueBriefJSON = {
 export type IssueOverviewJSON = {
   /** Open is the project's open issues, whatever the view leaves out. */
   open: number
+  /** DoneThisWeek is the project's issues finished in the last DoneWeek. */
+  doneThisWeek: number
   /** Total is the issues in the view, each counted once. */
   total: number
   /** Groups is the count per group, as on the list's pages. */

@@ -5,7 +5,7 @@ import { closeViewControls, cmd, firstOrg, foldAll, isPhone, leaveIssue, openVie
 import { activate } from './test.ts'
 
 // FEN-66, FEN-67 (FR-46, FR-47): the board. One column per value of the
-// grouped field with counts, empty columns kept; dragging a card (or its "⋯"
+// grouped field with counts (empty ones: empty-columns.spec.ts); dragging a card (or its "⋯"
 // → Move to…) writes the grouped attribute and the card stays after reload;
 // grouped by label, the source label is replaced; a refusal snaps back with
 // the reason on the card; Back returns to the same board; read-only users get
@@ -45,6 +45,8 @@ async function drag(page: Page, from: Locator, to: string) {
   await page.mouse.move(a.x + a.width / 2, a.y + 12)
   await page.mouse.down()
   await page.mouse.move(a.x + a.width / 2 + 24, a.y + 14, { steps: 4 })
+  // Empty columns open now.
+  await page.getByTestId('board-columns').evaluate((el) => Promise.allSettled(el.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => undefined))
   // A column past the board's edge: hold the card at the edge until the board scrolls it in.
   const width = page.viewportSize()!.width
   const board = (await page.getByTestId('board-columns').boundingBox())!
@@ -96,13 +98,10 @@ test('drag and move cards between columns; they stay after reload', { tag: '@key
   expect(listContent!.height).toBe(contentBox!.height)
   await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
   await expect(page.getByTestId('board')).toBeVisible()
-  // FEN-169: an empty column is one faint line, no tile or dashed box.
-  await expect(column(page, 'Review').getByTestId('board-empty').locator('*')).toHaveCount(0)
-  await expect(column(page, 'Review').getByTestId('board-empty')).toHaveCSS('border-style', 'none')
-  // Every status is a column, in list order, with counts; an empty one stays.
+  // Every status is a column, in list order, with counts; an empty one is a strip with its name and 0.
   await expect(page.getByTestId('board-column').getByTestId('column-name')).toHaveText(['Backlog', 'Todo', 'In progress', 'Review', 'Done'])
   await expect(column(page, 'Todo').getByTestId('column-count')).toHaveText('2')
-  await expect(column(page, 'Review').getByTestId('board-empty')).toContainText('Nothing waiting on review')
+  await expect(column(page, 'Review')).toHaveText('Review0')
   await expect(page.getByTestId('board-card')).toHaveCount(2)
 
   // Drag Todo → Done.
@@ -133,13 +132,19 @@ test('fold columns in place and collapse list groups independently', async ({ pa
   const base = freshRoot.baseURL
   const { orgId, project, create } = await setUp(page, base)
   const paint = await create('Paint the shed')
+  const inStatus = async (title: string, name: string) => {
+    const { id } = await create(title)
+    await cmd(page.request, 'issues.SetStatus', { orgId, issueId: id, statusId: project.statuses.find((s) => s.name === name)!.id }, base)
+  }
+  await inStatus('Read the plans', 'Review')
+  await inStatus('Buy the paint', 'Done')
   await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
   const list = page.getByTestId('issue-list')
   await expect(list.getByRole('button', { name: /^Done/ })).toHaveAttribute('aria-expanded', 'false')
   await openViewControls(page)
   await activate(await foldAll(page, 'Collapse all'))
   await closeViewControls(page)
-  await expect(list.getByRole('button', { expanded: false })).toHaveCount(5)
+  await expect(list.getByRole('button', { expanded: false })).toHaveCount(3)
   await page.reload()
   await openViewControls(page)
   await expect(await foldAll(page, 'Expand all')).toBeVisible()
@@ -151,7 +156,7 @@ test('fold columns in place and collapse list groups independently', async ({ pa
   await activate(await foldAll(page, 'Collapse all'))
   await activate(await foldAll(page, 'Expand all'))
   await closeViewControls(page)
-  await expect(list.getByTestId('group-head').locator('button[aria-expanded=true]')).toHaveCount(5)
+  await expect(list.getByTestId('group-head').locator('button[aria-expanded=true]')).toHaveCount(3)
 
   await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
   await show(page, 'Review')
@@ -159,8 +164,8 @@ test('fold columns in place and collapse list groups independently', async ({ pa
   const toggle = review.getByRole('button', { name: /^(Fold column|Show Review)/ })
   await toggle.press('Enter')
   await expect(toggle).toBeFocused()
-  await expect(toggle).toHaveAccessibleName('Show Review, 0 issues')
-  await expect(review).toHaveCSS('width', '46px')
+  await expect(toggle).toHaveAccessibleName('Show Review, 1 issue')
+  await expect(review).toHaveCSS('width', '44px')
   await toggle.press('Space')
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -169,7 +174,7 @@ test('fold columns in place and collapse list groups independently', async ({ pa
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   if (!isPhone(page)) {
     await drag(page, card(page, 'Paint the shed'), 'Review')
-    await expect(toggle).toHaveAccessibleName('Show Review, 1 issue')
+    await expect(toggle).toHaveAccessibleName('Show Review, 2 issues')
     await expect.poll(async () => (await (await page.request.get(`${base}/api/v1/o/${orgId}/issue/${paint.key}`)).json()).issue.statusId)
       .toBe(project.statuses.find((s) => s.name === 'Review')!.id)
   }
@@ -177,7 +182,7 @@ test('fold columns in place and collapse list groups independently', async ({ pa
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  if (!isPhone(page)) await expect(review.getByTestId('board-card')).toHaveText(/Paint the shed/)
+  if (!isPhone(page)) await expect(review.getByTestId('board-card').filter({ hasText: 'Paint the shed' })).toHaveCount(1)
 })
 
 routedTest('grouped by label: a move replaces the label; a refusal snaps back with its reason', async ({ page, freshRoot }) => {

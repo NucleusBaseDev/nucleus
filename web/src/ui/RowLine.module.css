@@ -118,15 +118,9 @@ a.main:focus-visible .title {
   padding: 0 var(--space-2);
 }
 
-/* With a second line, everything stands with the title. */
-.line[data-note] .main {
-  align-items: baseline;
-  padding-block: var(--space-10);
-}
-
-.line[data-note] .icon {
-  align-self: flex-start;
-  margin-top: var(--space-13);
+/* On the computer `tail` is a column like the others. */
+.tail {
+  display: contents;
 }
 
 /* Never more than this, so a title keeps its room beside many labels. */
@@ -148,51 +142,100 @@ a.main:focus-visible .title {
   white-space: nowrap;
 }
 
+@media (width >= 600px) {
+  /* With a second line, everything stands with the title. */
+  .line[data-note] .main {
+    align-items: baseline;
+    padding-block: var(--space-10);
+  }
+
+  .line[data-note] .icon {
+    align-self: flex-start;
+    margin-top: var(--space-13);
+  }
+}
+
+/* The title has the full width and up to two lines, and the key and the rest stand on a line below it. */
 @media (width < 600px) {
   .line {
-    --key-width: 56px;
+    --key-width: 0;
 
-    gap: var(--space-8);
-    padding: 0 var(--space-8);
+    align-items: flex-start;
+    min-height: 62px;
+
+    /* RowNesting.module.css draws its guide lines by this padding. */
+    padding: 0 var(--spacing-1);
   }
 
-  .end {
-    gap: var(--space-10);
+  /* As high as the title's first line, and beside it. */
+  .icon {
+    height: 21px;
+    margin-top: var(--space-8);
   }
 
-  /* The title takes a line of its own, above the key and the rest: beside them nothing of it would be left. */
-  .line[data-phone='stacked'],
-  .line[data-phone='wrapped'] {
-    min-height: 54px;
-  }
-
-  .line[data-phone='stacked'] .main,
-  .line[data-phone='wrapped'] .main {
-    align-content: center;
-    column-gap: var(--space-10);
+  /* Where the end wraps, the key stands with its first line. */
+  .main {
+    align-content: flex-start;
+    align-items: flex-start;
     flex-wrap: wrap;
-    padding-block: var(--space-5);
-    row-gap: 0;
+    gap: var(--space-2) var(--space-10);
+    padding-block: var(--space-8) var(--space-10);
   }
 
-  .line[data-phone='stacked'] .words,
-  .line[data-phone='wrapped'] .words {
+  .words {
     flex: 1 0 100%;
     order: -1;
   }
 
-  .line[data-phone='stacked'] .end,
-  .line[data-phone='wrapped'] .end {
-    flex: 1;
-    max-width: none;
+  .mark {
+    align-items: center;
+    display: flex;
+    min-height: 20px;
   }
 
-  .line[data-phone='wrapped'] .title {
+  .title {
     display: -webkit-box;
+    line-height: var(--line-ui);
     overflow-wrap: anywhere;
     white-space: normal;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
+  }
+
+  /* Beside the key; where too little is left there, as in a deep sub-issue on a small phone, on lines of its own. */
+  .end {
+    flex: 1 1 120px;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-10);
+    justify-content: flex-start;
+    max-width: none;
+    min-height: 20px;
+  }
+
+  .own {
+    justify-content: flex-end;
+  }
+
+  /* In the corner, over the end of the second line, so that the title keeps the full width. */
+  .tail {
+    bottom: 0;
+    display: flex;
+    position: absolute;
+    right: 0;
+  }
+
+  .line[data-tail] .end {
+    padding-right: var(--space-36);
+  }
+
+  /* With only the key there, the line is as high as the button needs: such a button may remove the row, so no touch on the title reaches it. */
+  .line[data-tail] .main:not(:has(> .end)) {
+    padding-bottom: 0;
+  }
+
+  .line[data-tail] .main:not(:has(> .end)) > .mark {
+    align-items: flex-start;
+    min-height: 42px;
   }
 }
 

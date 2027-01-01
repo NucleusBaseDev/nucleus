@@ -38,7 +38,7 @@ func (a *api) getIssues(w nethttp.ResponseWriter, r *nethttp.Request, s requestS
 		WriteError(w, pipeline.Errorf(pipeline.CodeValidation, "limit must be a positive integer"))
 		return
 	}
-	l, ok, err := a.issues.Issues(r.Context(), s.info.Actor(), r.PathValue("orgId"), r.PathValue("projectId"), listQuery(r), cursor, limit)
+	l, ok, err := a.issues.ScreenIssues(r.Context(), s.info.Actor(), r.PathValue("orgId"), r.PathValue("projectId"), listQuery(r), cursor, limit)
 	if err != nil {
 		WriteError(w, err)
 		return
@@ -86,6 +86,10 @@ func (a *api) getIssue(w nethttp.ResponseWriter, r *nethttp.Request, s requestSe
 	}
 	if !ok {
 		WriteError(w, pipeline.Errorf(pipeline.CodeNotFound, "issue not found"))
+		return
+	}
+	if err := v.CountCriteria(r.Context()); err != nil {
+		WriteError(w, err)
 		return
 	}
 	writeJSON(w, nethttp.StatusOK, v)

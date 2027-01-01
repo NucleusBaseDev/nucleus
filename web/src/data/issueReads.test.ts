@@ -16,7 +16,7 @@ const P = 'project-1'
 const now = '2026-11-27T10:00:00Z'
 
 const project = { id: P, workspaceId: 'ws', name: 'Build', keyPrefix: 'BLD', revision: 1, createdBy: 'u', createdAt: now, updatedAt: now, openCount: 0 }
-const listed = { project, statuses: [], types: [], labels: [], members: [], attributes: [] }
+const listed = { project, statuses: [], types: [], labels: [], members: [], attributes: [], doneThisWeek: 0 }
 const issue = (id: string, n: number, over: Partial<IssueJSON> = {}): IssueJSON => ({
   id, projectId: P, number: n, key: `BLD-${n}`, title: id, statusId: 'todo', typeId: 'task', priority: 'none', assigneeId: '', labelIds: [], dueDate: '',
   parentId: '', claim: null, rank: String(n), custom: {}, revision: 1, contentRevision: 1, createdBy: 'u', createdAt: now, updatedAt: now, statusChangedAt: null, doneAt: null, ...over,

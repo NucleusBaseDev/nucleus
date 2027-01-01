@@ -1,0 +1,46 @@
+/* components.criteria-meter */
+.meter {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.bars {
+  display: flex;
+  flex: 0 1 auto;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* They get shorter where the words need the room. */
+.bar {
+  background: var(--button-fill-hover);
+  border-radius: var(--round-full);
+  flex: 0 1 14px;
+  height: 5px;
+  min-width: 4px;
+  width: 14px;
+}
+
+.bar[data-done] {
+  background: var(--accent);
+}
+
+.words {
+  flex: none;
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .bar {
+    border: 1px solid CanvasText;
+  }
+
+  .bar[data-done] {
+    background: CanvasText;
+  }
+}

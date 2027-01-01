@@ -6,13 +6,15 @@ import { PriorityIcon } from '../../../ui/PriorityIcon'
 import { assigneeDeactivated, assigneeName } from '../../../data/issuePeople'
 import { issueLabels } from '../attributes'
 import { Avatar } from '../../../ui/Avatar'
+import { Claim } from '../../../ui/Claim'
+import { CriteriaMeter } from '../../../ui/CriteriaMeter'
 import { LabelChip } from '../../../ui/LabelChip'
 import { DueText } from '../../../ui/DueText'
 import { IssueKey } from '../../../ui/IssueKey'
 import srOnly from '../../../ui/srOnly.module.css'
 import styles from './CardContent.module.css'
 
-/** What a card says: key, parent and priority, then the title, labels, assignee and due date. */
+/** What a card says: key, parent and priority, then the title, labels, assignee and due date, and the work on it. */
 export function CardContent({ issue, project, late }: { issue: IssueRow; project: ProjectRow; late: boolean }) {
   const { orgId } = useKbContext()
   const issues = useIssues()
@@ -50,6 +52,17 @@ export function CardContent({ issue, project, late }: { issue: IssueRow; project
           )}
         </span>
       )}
+      <WorkLine issue={issue} />
     </>
+  )
+}
+
+/** One line on who works on the issue, or else how far its criteria are; none when there is nothing to say. */
+function WorkLine({ issue: { claim, criteria } }: { issue: IssueRow }) {
+  if (!claim && !criteria?.total) return null
+  return (
+    <span className={styles.work} data-testid="card-work">
+      {claim ? <Claim holder={claim.holder} claimedAt={claim.claimedAt} lastWriteAt={claim.lastWriteAt} /> : <CriteriaMeter {...criteria!} />}
+    </span>
   )
 }

@@ -258,7 +258,6 @@ function IssueResult({ orgId, r, place, statuses }: ResultProps & { statuses: St
       statuses={statuses}
       note={snippetOf(r)}
       ownEnd={<span>{place}</span>}
-      phone="wrapped"
       open={(main) => <Link {...main} to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: r.key! }} data-testid="search-result" />}
     />
   )
@@ -272,7 +271,6 @@ function PageResult({ orgId, r, place }: ResultProps) {
       title={r.title}
       note={snippetOf(r)}
       ownEnd={<span>{place}</span>}
-      phone="wrapped"
       open={(main) => <Link {...main} to="/o/$orgId/page/$pageId" params={{ orgId, pageId: r.id }} data-testid="search-result" />}
     />
   )

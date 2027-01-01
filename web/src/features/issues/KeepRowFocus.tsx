@@ -1,7 +1,11 @@
 import { Component, type ReactNode } from 'react'
+import { contentBox } from '../../ui/contentBox'
 
 const GROUP = '[data-issue-group]'
 type Held = { row: HTMLElement; group: HTMLElement | null }
+/** Rows with their place on the screen, the best one to hold first. */
+type Seen = { row: HTMLElement; top: number }[]
+type Snapshot = { held: Held | null; seen: Seen }
 
 /** The issue's row under `root`, by its link (its first button while it isn't saved). */
 function openerIn(root: HTMLElement | null, id: string | undefined) {
@@ -10,23 +14,57 @@ function openerIn(root: HTMLElement | null, id: string | undefined) {
 }
 
 /**
- * Keeps focus on an issue whose row is drawn anew somewhere else in the list:
+ * Keeps the user on the issue they are on while the list changes.
+ *
+ * Focus stays on an issue whose row is drawn anew somewhere else in the list:
  * its group changed, or its parent was closed over it, when focus goes to the
  * nearest row still shown above it. (React itself keeps focus on a row that
- * only moves within its group.) A class, because only a class can look at the
- * page right before React changes it.
+ * only moves within its group.)
+ *
+ * And when a group comes or goes, the row with the focus keeps its place on
+ * the screen, else the first row in sight, as far as the page can scroll. At
+ * the top of the page without a focused row nothing is held: what comes there
+ * is to be seen. Browsers hold a place too, but not every one, and not there.
+ *
+ * A class, because only a class can look at the page right before React
+ * changes it.
  */
-export class KeepRowFocus extends Component<{ parentOf: (issueId: string) => string | undefined; children: ReactNode }> {
+export class KeepRowFocus extends Component<{
+  parentOf: (issueId: string) => string | undefined
+  /** The groups shown, in order. */
+  groups: string
+  children: ReactNode
+}> {
   private box: HTMLDivElement | null = null
 
-  getSnapshotBeforeUpdate(): Held | null {
+  getSnapshotBeforeUpdate(before: { groups: string }): Snapshot {
     // An open menu holds focus outside the list, for the row it belongs to.
     const at = document.activeElement?.closest('[role="menu"]') ? this.box?.querySelector('[data-issue-id] [aria-haspopup="menu"][aria-expanded="true"]') : document.activeElement
     const row = at?.closest<HTMLElement>('[data-issue-id]')
-    return row && this.box?.contains(row) ? { row, group: row.closest<HTMLElement>(GROUP) } : null
+    const held = row && this.box?.contains(row) ? { row, group: row.closest<HTMLElement>(GROUP) } : null
+    return { held, seen: before.groups === this.props.groups ? [] : this.seen(held?.row) }
   }
 
-  componentDidUpdate(_props: unknown, _state: unknown, held: Held | null) {
+  private seen(focused: HTMLElement | undefined): Seen {
+    const scroller = contentBox()
+    if (!scroller || !this.box) return []
+    const edge = scroller.getBoundingClientRect()
+    // Below the strip that stays over the rows.
+    const from = edge.top + (parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0)
+    const place = (row: HTMLElement) => ({ row, top: row.getBoundingClientRect().top })
+    const inSight = ({ top }: { top: number }) => top >= from && top < edge.bottom
+    const rows = scroller.scrollTop > 0 ? [...this.box.querySelectorAll<HTMLElement>('[data-issue-id]')].map(place) : []
+    return [...(focused ? [place(focused)] : []), ...rows].filter(inSight)
+  }
+
+  componentDidUpdate(_props: unknown, _state: unknown, { held, seen }: Snapshot) {
+    this.keepFocus(held)
+    const kept = seen.find(({ row }) => row.isConnected)
+    const moved = kept ? kept.row.getBoundingClientRect().top - kept.top : 0
+    if (moved) contentBox()!.scrollTop += moved
+  }
+
+  private keepFocus(held: Held | null) {
     if (!held || held.row.isConnected) return
     const { parentOf } = this.props
     const id = held.row.dataset.issueId!

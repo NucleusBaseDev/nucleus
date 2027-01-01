@@ -176,7 +176,7 @@ export class IssueLists {
         const countedAt = this.cache.changes.mark()
         const params = { ...viewParams(view, localDate()), issue: place?.issueId, layout: place?.layout }
         const overview = await getIssueOverview(orgId, projectId, params, signal)
-        this.cache.setOpenCount(orgId, projectId, overview.open, countedAt)
+        this.cache.setCounts(orgId, projectId, { openCount: overview.open, doneThisWeek: overview.doneThisWeek }, countedAt)
         return { ...overview, countedAt }
       },
       staleTime: 30_000,

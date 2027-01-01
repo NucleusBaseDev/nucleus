@@ -106,6 +106,7 @@ var API = Config{
 		{"issues.AttributeDef", "AttributeDefJSON"},
 		{"issues.AttributeList", "AttributeListJSON"},
 		{"issues.Claim", "ClaimJSON"},
+		{"issues.Criteria", "CriteriaJSON"},
 		{"issues.Issue", "IssueJSON"},
 		{"issues.IssueWritten", "IssueWrittenJSON"},
 		{"issues.IssueChoices", "IssueChoicesJSON"},

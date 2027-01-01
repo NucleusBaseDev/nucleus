@@ -14,7 +14,7 @@ export const Page: Story = { args: { ownEnd: <span>Claude changed 2 sections</sp
 
 /** A page that search found. */
 export const Found: Story = {
-  args: { title: 'Issue standard', note: <>Move the card on the <mark>board</mark> when the work starts</>, ownEnd: <span>AI Orchestration</span>, phone: 'wrapped' },
+  args: { title: 'Issue standard', note: <>Move the card on the <mark>board</mark> when the work starts</>, ownEnd: <span>AI Orchestration</span> },
 }
 
 export const LongContent: Story = {
