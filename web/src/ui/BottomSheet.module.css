@@ -1,0 +1,30 @@
+/* components.bottom-sheet */
+.sheet {
+  background: var(--menu);
+  border-radius: var(--round-panel) var(--round-panel) 0 0;
+  bottom: 0;
+  box-shadow: var(--shadow-menu);
+  box-sizing: border-box;
+  left: 0;
+  max-height: 80dvh;
+  overflow: auto;
+  padding: var(--space-10) var(--spacing-phone-margin) max(var(--spacing-5), env(safe-area-inset-bottom));
+  position: fixed;
+  right: 0;
+  z-index: 41;
+}
+
+.grab {
+  background: var(--toggle-off);
+  border-radius: var(--round-full);
+  display: block;
+  height: 5px;
+  margin: 0 auto var(--space-16);
+  width: 38px;
+}
+
+@media (forced-colors: active) {
+  .sheet {
+    border: 1px solid CanvasText;
+  }
+}

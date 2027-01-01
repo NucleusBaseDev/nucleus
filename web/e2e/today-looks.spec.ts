@@ -84,7 +84,7 @@ test('Today on the desktop: the gradient title, plain links, the chevron and the
   await page.keyboard.press('Shift')
   await expect(title).toHaveCSS('text-decoration-line', 'underline')
   // FEN-249: the chevron points down while open, right when folded.
-  const group = page.getByTestId('group-head').getByRole('button')
+  const group = page.getByRole('region', { name: 'Due' }).getByTestId('group-head').getByRole('button')
   const chevron = group.locator('svg').first()
   await expect(chevron).toHaveCSS('transform', 'matrix(0, 1, -1, 0, 0, 0)')
   await activate(group)
@@ -110,9 +110,9 @@ test('the focus of a row shows its due date in full', async ({ page: root, brows
   await ctx.close()
 })
 
-test('the group header has the plain fill of the design, and its key in the font of keys', async ({ page: root, browser, baseURL }) => {
+test('the group header has the plain fill of the design', async ({ page: root, browser, baseURL }) => {
   const { ctx, page } = await memberToday(root.request, browser, baseURL, 1280)
-  const head = page.getByTestId('group-head')
+  const head = page.getByRole('region', { name: 'Due' }).getByTestId('group-head')
   // FEN-278
   for (const [colorScheme, fill] of [['light', 'rgb(238, 245, 243)'], ['dark', 'rgb(26, 27, 30)']] as const) {
     await page.emulateMedia({ colorScheme })
@@ -120,8 +120,6 @@ test('the group header has the plain fill of the design, and its key in the font
     await expect(head).toHaveCSS('background-image', 'none')
   }
   expect((await head.boundingBox())!.height).toBe(34)
-  await expect(head.getByTestId('group-code')).toHaveText('LOOKS')
-  await expect(head.getByTestId('group-code')).toHaveCSS('font-family', /monospace/)
   await ctx.close()
 })
 

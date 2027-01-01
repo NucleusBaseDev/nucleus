@@ -132,8 +132,11 @@ test('hidden panels stay hidden across items, J and K, and reloads', async ({ pa
   await expect(page.getByTestId('issue-status')).toBeVisible()
   const show = page.getByRole('button', { name: 'Show side panel' })
   await page.getByRole('button', { name: 'Hide side panel' }).click()
-  if (isPhone(page)) await expect(page.getByTestId('issue-status')).toHaveCount(0)
-  else await expect(page.getByTestId('issue-side')).toHaveAttribute('inert', '')
+  // On the phone the status stays, over the title.
+  if (isPhone(page)) {
+    await expect(page.getByTestId('issue-priority')).toHaveCount(0)
+    await expect(page.getByTestId('issue-status')).toBeVisible()
+  } else await expect(page.getByTestId('issue-side')).toHaveAttribute('inert', '')
 
   const before = await page.getByTestId('issue-title').textContent()
   await page.getByRole('button', { name: 'Next issue' }).click()
@@ -157,8 +160,10 @@ test('hidden panels stay hidden across items, J and K, and reloads', async ({ pa
   }
   await page.reload()
   await expect(show).toBeVisible()
-  if (isPhone(page)) await expect(page.getByTestId('issue-status')).toHaveCount(0)
-  else await expect(page.getByTestId('issue-side')).toHaveAttribute('inert', '')
+  if (isPhone(page)) {
+    await expect(page.getByTestId('issue-priority')).toHaveCount(0)
+    await expect(page.getByTestId('issue-status')).toBeVisible()
+  } else await expect(page.getByTestId('issue-side')).toHaveAttribute('inert', '')
   await page.goto(`/o/${org.orgId}/page/${pid}`)
   await expect(show).toBeVisible()
   await expect(page.getByTestId('page-side')).toHaveAttribute('inert', '')

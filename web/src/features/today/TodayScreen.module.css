@@ -24,72 +24,52 @@
   content: 'NUCLEUS';
 }
 
-/* The rest of the field's look is ui/addField.module.css. */
-.add {
-  margin-bottom: var(--spacing-3);
-}
-
-/* While it isn't known whether there is a field. */
-.addPlace {
-  height: 40px;
-  margin-bottom: var(--spacing-3);
-}
-
-.add > input {
-  background: transparent;
-  border: 0;
-  color: var(--ink);
-  flex: 1;
-  font: inherit;
-  min-width: 0;
-}
-
-.plus {
-  color: var(--accent-text);
-  font-size: var(--text-heading);
-}
-
-.dueChip {
-  background: var(--chip);
-  border-radius: var(--round-full);
-  color: var(--chip-ink);
-  font-size: var(--text-meta);
-  padding: var(--space-5) var(--space-9);
-  white-space: nowrap;
-}
-
-.group {
-  margin: 0 0 var(--space-12);
-}
-
 .clear {
-  color: var(--muted);
-  padding: var(--space-48) var(--space-12);
+  padding: var(--space-28) var(--space-12) var(--space-36);
   text-align: center;
+}
+
+/* Two deep, to win over the margins of the page. */
+.clear .tile {
+  align-items: center;
+  background: var(--accent-soft);
+  border-radius: var(--round-control);
+  color: var(--accent-ink);
+  display: inline-grid;
+  height: 44px;
+  justify-items: center;
+  width: 44px;
 }
 
 .clear h2 {
   color: var(--ink);
   font-size: var(--text-heading);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-title);
+  margin: var(--space-12) 0 var(--spacing-1);
 }
 
-.workspace {
-  border-bottom: 1px solid var(--hairline);
-  font-size: var(--text-ui);
-  font-weight: var(--weight-strong);
-  padding: var(--space-12) 0;
-}
-
-.workspace span {
+.clear p {
   color: var(--muted);
-  font-size: var(--text-meta);
+  margin: 0;
 }
 
 .done {
+  align-items: flex-start;
   color: var(--faint);
+  display: flex;
   font-size: var(--text-meta);
+  gap: var(--space-6);
+  line-height: var(--line-meta);
   margin-top: var(--space-24);
+  overflow-wrap: anywhere;
+}
+
+.doneIcon {
+  color: var(--accent);
+  display: inline-grid;
+  flex: none;
+  height: 1lh;
+  place-items: center;
 }
 
 @media (width < 600px) {
@@ -109,18 +89,7 @@
     display: none;
   }
 
-  /* Its buttons stand on a line of their own, off the edge. */
-  .add {
-    padding-bottom: var(--space-10);
-  }
-
-  .add > input {
-    flex-basis: calc(100% - 40px);
-    min-height: 44px;
-  }
-
-  .newIssue,
-  .dueChip {
+  .newIssue {
     display: none;
   }
 }

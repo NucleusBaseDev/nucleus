@@ -524,13 +524,13 @@ An organization or workspace admin can define custom attributes for issues. They
 **Description:** Today is each user's personal dashboard and their default starting screen. It lists open issues due today and open issues that are overdue, across every project in the current organization the user can access. Overdue issues come first. Today works on a phone as well as on desktop. Realizes UJ-1.
 
 #### FR-50: Today list
-A user can open Today and see their open issues that are due today or overdue. Today defaults to the current workspace. An "All workspaces" toggle widens it to every project in the current organization that they can access, grouped by workspace and then project.
+A user can open Today and see their open issues that are due today or overdue. Today defaults to the current workspace. An "All workspaces" toggle widens it to every project in the current organization that they can access; the groups stay the same.
 
 **Consequences (testable):**
 - Only issues assigned to the user appear in the due list. In solo mode, a new issue is assigned to its creator by default, so it appears on Today.
 - Overdue issues are listed first and marked overdue. Issues in a done-category status do not appear.
 - From Today, a user can change an issue's status, open it, or create a new issue due today.
-- **Built (BEN-109), read by the web API and `issue_today`; its screen is FEN-319:** Today also has the issues that wait for a person (a switch per status, off until a project admin turns it on; shown to the assignee or, without one, to everyone who can edit the project), the claimed issues, and the pages and issues that someone else or an agent changed since the user last looked. An issue shows once, in the first group that fits.
+- **Built (BEN-109, FEN-319), on the screen, in the web API and in `issue_today`:** Today also has the issues that wait for a person (a switch per status, off until a project admin turns it on; shown to the assignee or, without one, to everyone who can edit the project), the claimed issues, and the pages and issues that someone else or an agent changed since the user last looked. An issue shows once, in the first group that fits.
 
 #### FR-51: Today as the start screen
 Today is the screen a signed-in user lands on, unless they have opened a deep link.

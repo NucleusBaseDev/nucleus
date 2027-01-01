@@ -144,6 +144,10 @@ export class IssuesData {
   changesSince(projectId: string, mark: number) {
     return this.cache.changes.since(projectId, mark)
   }
+  /** Now, for a read to remember: changesSince says what this tab changed later. */
+  markChanges() {
+    return this.cache.changes.mark()
+  }
   /** The ids of a project's issue list, newest first. */
   listIds(orgId: string, projectId: string) {
     return this.cache.listIds(orgId, projectId)
@@ -152,6 +156,8 @@ export class IssuesData {
   applyProject(orgId: string, row: ProjectRow) {
     this.cache.setProject(orgId, row, this.cache.changes.mark())
     this.cache.stalePlaces(orgId, row.id)
+    // What waits for a person may have changed with its statuses. Live updates leave out this tab's own changes.
+    void this.qc.invalidateQueries({ queryKey: ['today', orgId] })
   }
   /** Seed the shared rows from Today, then restore pending local changes. */
   applyToday(orgId: string, items: TodayItem[]) {
@@ -406,6 +412,8 @@ export class IssuesData {
       if (key) this.qc.removeQueries({ queryKey: issuesKeys.issueKey(orgId, key), exact: true })
     }
     void this.qc.invalidateQueries({ queryKey: ['links', orgId] })
+    // The event of this tab's own change is skipped, and a read of Today still has it.
+    void this.qc.invalidateQueries({ queryKey: ['today', orgId] })
     this.signals.notify()
     return res.result
   }

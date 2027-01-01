@@ -182,6 +182,27 @@ describe('issue screen roles (FR-10)', () => {
     expect(fixture.linkedCanEdit).toBe(true)
   })
 
+  it('offers the next status to an editor, once the server has the issue', () => {
+    const { statuses } = fixture.project
+    fixture.project.statuses = [{ id: 's1', name: 'Todo', category: 'unstarted' }, { id: 's2', name: 'In progress', category: 'started' }]
+    const current = { ...fixture.current }
+    fixture.canEdit = true
+    const offered = () => screen.queryByTestId('next-step')?.textContent
+    const view = render(<IssueScreen issueKey="PRJ-1" />)
+    expect(offered()).toBe('Start')
+    fixture.canEdit = false
+    view.rerender(<IssueScreen issueKey="PRJ-1" />)
+    expect(offered()).toBeUndefined()
+    fixture.canEdit = true
+    Object.assign(fixture.current, { pending: true })
+    view.unmount()
+    render(<IssueScreen issueKey="PRJ-1" />)
+    expect(screen.getByTestId('status-step')).toBeTruthy()
+    expect(offered()).toBeUndefined()
+    Object.assign(fixture.current, { ...current, pending: undefined })
+    fixture.project.statuses = statuses
+  })
+
   it('an empty description invites an editor to add one, and nobody else (FEN-264)', () => {
     fixture.canEdit = true
     const view = render(<IssueScreen issueKey="PRJ-1" />)

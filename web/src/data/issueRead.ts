@@ -35,7 +35,7 @@ export class IssueRead {
         // Not a description in conflict: re-running it would rebuild its stale notice.
         queue.reapply((e) => e.target === row.id && e.name !== 'issues.UpdateDescription')
         drafts.received(orgId, row.id, { description: description as Doc, contentRevision: row.contentRevision }, live)
-        return { id: row.id, projectId: row.projectId, parent: v.parent ?? null, subIssues: v.subIssues ?? [] }
+        return { id: row.id, projectId: row.projectId, statusId: row.statusId, intoStatus: v.intoStatus, parent: v.parent ?? null, subIssues: v.subIssues ?? [] }
       },
       staleTime: 30_000,
       retry: retryOnce,

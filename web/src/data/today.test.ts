@@ -17,6 +17,23 @@ describe('Today pages', () => {
   })
 })
 
+describe('more of a group', () => {
+  const page = { today: '2026-12-12', timeZone: 'UTC', utcFallback: false, doneToday: 0, rolloverInMs: 30_000, dueCount: 0, items: [] }
+  const part = (ids: string[], nextCursor?: string) => ({ ...page, needsYou: { count: 3, items: ids.map((id) => ({ issue: { id } })), nextCursor } })
+
+  it('reads as many pages of a group as were asked for, and an issue that moved between two once', async () => {
+    const get = vi.spyOn(client, 'getJSON').mockResolvedValueOnce(part(['a', 'b'], 'one')).mockResolvedValueOnce(part(['b', 'c'], 'two'))
+    try {
+      const read = await getToday('org', 'w', undefined, () => ({ needsYou: 2 }))
+      expect(read.needsYou).toMatchObject({ count: 3, nextCursor: 'two', items: [{ issue: { id: 'a' } }, { issue: { id: 'b' } }, { issue: { id: 'c' } }] })
+      expect(read.pages).toEqual({ needsYou: 2 })
+      expect(get.mock.calls.map(([url]) => url)).toEqual(['/api/v1/o/org/today?workspaceId=w', '/api/v1/o/org/today?workspaceId=w&cursor=one'])
+    } finally {
+      get.mockRestore()
+    }
+  })
+})
+
 describe('openToday', () => {
   it('names the workspace, or none for all of them, and drops a failure', async () => {
     const send = vi.spyOn(client, 'command').mockRejectedValue(new Error('offline'))

@@ -1,0 +1,54 @@
+/*
+ * The comment box ends the issue, edge to edge over the box's padding, and is
+ * pinned at its bottom from the top of the issue (FEN-265, FEN-294). Its place in
+ * the flow is below the content, so at the end nothing is left behind it.
+ */
+.bar {
+  --end: var(--spacing-box-pad-y);
+  --side: var(--spacing-text-pad-x);
+
+  align-items: flex-end;
+  background: var(--box);
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  gap: var(--space-10);
+  margin: auto calc(var(--side) * -1) calc(var(--end) * -1);
+  padding: var(--space-12) var(--side);
+}
+
+.bar[data-pinned] {
+  bottom: calc(var(--end) * -1);
+  position: sticky;
+  z-index: 6;
+}
+
+/* While the box itself has focus it is in view wherever the page is, and its caret must not scroll the page. */
+[data-content-box]:has(.bar[data-pinned]:not(:focus-within)) {
+  scroll-padding-bottom: calc(var(--bottom-bar-height) + var(--message-room) + var(--spacing-2));
+}
+
+/* Its line reaches the box's edges too, under the room that scrollbars keep there (ui/AppFrame.module.css). */
+@media (width >= 600px) {
+  [data-content-box]:has(.bar[data-pinned]) {
+    background: linear-gradient(var(--hairline), var(--hairline)) left 0 bottom calc(var(--bottom-bar-height) - 1px) / 100% 1px no-repeat border-box, var(--box);
+  }
+}
+
+/* It stays the last thing at the end: the room for the message is above it. */
+[data-content-box]:has(.bar[data-pinned])::after {
+  display: none;
+}
+
+[data-content-box] :has(+ .bar[data-pinned]) {
+  padding-bottom: var(--message-room);
+}
+
+@media (width < 600px) {
+  .bar {
+    --end: var(--spacing-6);
+    --side: var(--spacing-phone-margin);
+
+    background: var(--phone-surface, var(--box));
+    padding-block: var(--space-8);
+  }
+}

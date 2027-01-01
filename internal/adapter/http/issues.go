@@ -92,6 +92,14 @@ func (a *api) getIssue(w nethttp.ResponseWriter, r *nethttp.Request, s requestSe
 		WriteError(w, err)
 		return
 	}
+	into, err := a.history.As(s.info.Actor(), r.PathValue("orgId")).IntoStatus(r.Context(), v.Project.ID, v.Issue.ID)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if into != nil {
+		v.IntoStatus = &issues.IntoStatus{At: into.At, ActorLabel: into.ActorLabel, ActorKind: into.ActorKind, Client: into.Client}
+	}
 	writeJSON(w, nethttp.StatusOK, v)
 }
 

@@ -123,6 +123,9 @@ type Store interface {
 	LiveItems(ctx context.Context, orgID string, items []pipeline.ItemRef) (map[pipeline.ItemRef]LiveItem, error)
 	// StatusSince is when each of the project's issues last changed status.
 	StatusSince(ctx context.Context, orgID, projectID string, issueIDs []string) (map[string]time.Time, error)
+	// IntoStatus is the issue's last change of status, or its creation; nil
+	// when the activity has neither.
+	IntoStatus(ctx context.Context, orgID, projectID, issueID string) (*Change, error)
 }
 
 // ---- snapshots ----------------------------------------------------------------

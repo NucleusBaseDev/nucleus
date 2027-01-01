@@ -19,12 +19,15 @@ type Story = StoryObj<typeof meta>
 /** In the list, by status. */
 export const InList: Story = { args: { icon: <StatusIcon category="started" label={null} /> } }
 
-/** On Today, a project with its key prefix and a note. */
-export const OnToday: Story = { args: { icon: <ProjectTile projectId="p1" size={18} />, name: 'Frontend', code: 'FEN', note: '1 overdue' } }
+/** On Today, with a note. */
+export const OnToday: Story = { args: { name: 'Due', note: '1 overdue' } }
+
+/** A project, with its tile and its key prefix. */
+export const AProject: Story = { args: { icon: <ProjectTile projectId="p1" size={18} />, name: 'Frontend', code: 'FEN', note: '1 overdue' } }
 
 export const Folded: Story = { args: { ...InList.args, open: false } }
 
-export const LongName: Story = { args: { ...OnToday.args, name: 'Everything about the first load of the web app and the pages people open first, in every browser' } }
+export const LongName: Story = { args: { ...AProject.args, name: 'Everything about the first load of the web app and the pages people open first, in every browser' } }
 
 /** ← folds it and → opens it again. */
 export const Keyboard: Story = {

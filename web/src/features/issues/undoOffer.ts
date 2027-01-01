@@ -19,6 +19,10 @@ export const movedWithin = (issue: IssueRow, where: string, index: number, how?:
 export const movedUnder = (issue: IssueRow, parent: string | undefined) =>
   ({ text: parent ? `${name(issue)} moved under ${parent}` : `${name(issue)} moved to the top level`, find: find(issue.id) })
 
+/** The message after Accept or Send back. After Undo the focus is on the title of the issue, or on its row where that shows. */
+export const checked = (issue: IssueRow, text: string) =>
+  ({ text, find: () => document.querySelector<HTMLElement>(`[data-open-issue="${CSS.escape(issue.id)}"] #issue-title`) ?? find(issue.id)() })
+
 /** The message after trash, for the list that opens next. */
 export const trashed = (issue: IssueRow, subIssues: number) => ({
   text: `${name(issue)}${subIssues > 0 ? ` and ${subIssues} sub-issue${subIssues === 1 ? '' : 's'}` : ''} moved to the trash`,

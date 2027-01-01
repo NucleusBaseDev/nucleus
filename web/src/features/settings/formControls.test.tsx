@@ -18,7 +18,7 @@ const users = Array.from({ length: 12 }, (_, i) => ({ id: `u${i}`, username: `pe
 const org = { id: 'o', name: 'Build', mode: 'team', workspaces: [{ id: 'w', name: 'Shed', kbId: 'k', kbEnabled: true, homeFolderId: 'h' }] }
 const project = {
   id: 'p', workspaceId: 'w', name: 'Roof', keyPrefix: 'ROOF', createdAt: '2026-12-01T00:00:00Z',
-  statuses: [{ id: 's', name: 'To do', category: 'unstarted', rank: 'a' }], types: [{ id: 't', name: 'Task', rank: 'a' }], labels: [], members: [], attributes: [],
+  statuses: [{ id: 's', name: 'To do', category: 'unstarted', rank: 'a', waitsForPerson: false }], types: [{ id: 't', name: 'Task', rank: 'a' }], labels: [], members: [], attributes: [],
 }
 const reads: [RegExp, unknown][] = [
   [/\/orgs\/o\/members/, { members: [] }],
@@ -123,6 +123,18 @@ it('Project: sends the category of a status and the color of a label', async () 
   fireEvent.change(screen.getByLabelText('New label name'), { target: { value: 'Design' } })
   press('Add label')
   expect(await lastSent('issues.CreateLabel')).toMatchObject({ projectId: 'p', name: 'Design', color: 'violet' })
+})
+
+it('Project: sends which status waits for a person, and says why it is refused', async () => {
+  show(<ProjectCatalog orgId="o" workspaceId="w" projectId="p" />)
+  const waits = await screen.findByRole('switch', { name: 'Waits for a person: To do' })
+  fireEvent.click(waits)
+  expect(await lastSent('issues.SetStatusWaits')).toEqual({ orgId: 'o', projectId: 'p', statusId: 's', waitsForPerson: true })
+  await waitFor(() => expect(waits.getAttribute('aria-busy')).toBeNull())
+  refused = true
+  fireEvent.click(waits)
+  expect((await screen.findByRole('alert')).textContent).toBe('Only an admin of this project changes it.')
+  expect(waits.getAttribute('aria-checked')).toBe('false')
 })
 
 it('The wizard: sends how you will work', async () => {

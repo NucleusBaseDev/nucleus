@@ -60,7 +60,7 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
   await member.reload()
   const lateRow = member.getByTestId('today-row').filter({ hasText: 'Late issue' })
   await expect(lateRow.getByTestId('due-text')).toHaveText(/^Yesterday, .*, overdue$/)
-  const firstGroup = member.getByTestId('group-head').getByRole('button', { name: /First project/ })
+  const firstGroup = member.getByTestId('group-head').getByRole('button', { name: /^Due/ })
   await expect(firstGroup).toContainText('1 overdue')
   await expect(member.getByText('Other workspace issue')).toHaveCount(0)
   const count = member.getByTestId('today-count')
@@ -73,7 +73,8 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
   await member.getByLabel('All workspaces').check()
   await expect(member.getByText('Other workspace issue')).toBeVisible()
   if (!isPhone(member)) await expect(count).toHaveText('2')
-  expect(scopeRequests).toEqual([''])
+  // Once for the scope, and once more when the server knows that it was opened.
+  await expect.poll(() => scopeRequests).toEqual(['', ''])
   await member.getByLabel('All workspaces').uncheck()
   await expect(member.getByText('Other workspace issue')).toHaveCount(0)
   if (!isPhone(member)) await expect(count).toHaveText('1')

@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import { isIncomplete, type IssueRow, type ProjectRow } from '../../../data/issues'
 import { viewFromSearch } from '../../../data/issueView'
 import { useIssueList, useIssuePlace, useIssues } from '../../../data/issuesHooks'
+import { useBackToToday } from './useBackToToday'
 import { listMode, rememberedView, setReturnFocus } from '../route'
 
 /** Where the issue stands: its place from 1 among `count` issues, 0 when the view leaves it out, and the keys on either side. */
@@ -11,7 +12,7 @@ type Place = { position: number; count: number; previous?: string; next?: string
 /**
  * Where the issue's neighbours and Back lead. The view the issue was opened
  * from (route state), else the project's remembered one: Back returns to it
- * and J/K follow its order. `onStep` hears of a step asked for by key.
+ * and J/K follow its order. From Today, Back returns there. `onStep` hears of a step asked for by key.
  */
 export function useIssueSteps(orgId: string, issue: IssueRow, project: ProjectRow, onStep: (direction: 1 | -1) => void) {
   const navigate = useNavigate()
@@ -20,6 +21,8 @@ export function useIssueSteps(orgId: string, issue: IssueRow, project: ProjectRo
   const viewKeyOf = JSON.stringify(backSearch)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const view = useMemo(() => viewFromSearch(backSearch), [viewKeyOf])
+  const fromToday = useRouterState({ select: (s) => s.location.state.fromToday })
+  const backToToday = useBackToToday(orgId)
   // The issues opened on the way here from their Sub-issues: Back returns one level per press.
   const trail = useRouterState({ select: (s) => s.location.state.issueTrail }) ?? []
   const { place, status, retry } = usePlace(orgId, issue, project, view)
@@ -27,7 +30,7 @@ export function useIssueSteps(orgId: string, issue: IssueRow, project: ProjectRo
   const go = (delta: 1 | -1, key?: KeyboardEvent) => {
     if (key) onStep(delta)
     const to = delta > 0 ? place?.next : place?.previous
-    if (to) void navigate({ to: '/o/$orgId/issue/$issueKey', params: { orgId, issueKey: to }, ...(fromView ? { state: { listView: fromView } } : {}) })
+    if (to) void navigate({ to: '/o/$orgId/issue/$issueKey', params: { orgId, issueKey: to }, ...(fromView || fromToday ? { state: { listView: fromView, fromToday } } : {}) })
   }
   const toList = () => {
     void navigate({ to: '/o/$orgId/p/$projectKey', params: { orgId, projectKey: project.keyPrefix }, search: backSearch })
@@ -35,7 +38,11 @@ export function useIssueSteps(orgId: string, issue: IssueRow, project: ProjectRo
   const back = () => {
     const up = trail[trail.length - 1]
     if (up) {
-      void navigate({ to: '/o/$orgId/issue/$issueKey', params: { orgId, issueKey: up }, state: { issueTrail: trail.slice(0, -1), listView: fromView, goesBack: true } })
+      void navigate({ to: '/o/$orgId/issue/$issueKey', params: { orgId, issueKey: up }, state: { issueTrail: trail.slice(0, -1), listView: fromView, fromToday, goesBack: true } })
+      return
+    }
+    if (backToToday) {
+      backToToday()
       return
     }
     onLeave()

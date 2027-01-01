@@ -2,7 +2,7 @@
 // row once (`project`, `issueRow`, `issueDetail`), and lists as ids only.
 
 import type { Doc } from '../editor/schema/model'
-import type { AttributeDefJSON, GroupCountJSON, IssueBriefJSON, IssueJSON, IssueOverviewJSON, IssueTypeJSON, LabelJSON, ProjectJSON, ProjectMemberJSON, StatusJSON } from './client'
+import type { AttributeDefJSON, GroupCountJSON, IntoStatusJSON, IssueBriefJSON, IssueJSON, IssueOverviewJSON, IssueTypeJSON, LabelJSON, ProjectJSON, ProjectMemberJSON, StatusJSON } from './client'
 
 /** The issue fields a field command changes. */
 export type IssueField = 'status' | 'type' | 'priority' | 'title' | 'assignee' | 'labels' | 'dueDate' | 'parent' | 'custom' | 'rank'
@@ -37,8 +37,11 @@ export type IssuePlace = { issueId: string; layout: IssueLayout }
 /** Whether the server has more of the list than was loaded. */
 export const isIncomplete = (list: IdList | undefined) => !!list && (list.loaded === false || !!list.nextCursor)
 
-/** What the issue view read says about an issue: its ids, and its parent and live sub-issues as the server knows them. */
-export type IssueRef = { id: string; projectId: string; parent?: IssueBriefJSON | null; subIssues?: IssueBriefJSON[] }
+/**
+ * What the issue view read says about an issue: its ids, its parent and live sub-issues as the server knows them,
+ * and who put it in the status it had then (`statusId`).
+ */
+export type IssueRef = { id: string; projectId: string; statusId?: string; intoStatus?: IntoStatusJSON; parent?: IssueBriefJSON | null; subIssues?: IssueBriefJSON[] }
 
 export const issuesKeys = {
   all: (orgId: string) => ['issues', orgId] as const,

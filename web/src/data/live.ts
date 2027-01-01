@@ -1,18 +1,20 @@
-import { useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import { useQueryClient, type Query, type QueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import type { LiveChange } from './api.gen'
 import { tabId } from './client'
 import { observeEpoch } from './epoch'
 import type { IssueRef } from './issues'
 import type { KbData } from './kb'
+import { TODAY_SCREEN } from './today'
 
 export type { LiveChange } from './api.gen'
 
 // All reads still go through their normal, authorized query functions. Those
 // functions seed shared rows and reapply optimistic writes for each list.
-function affected(key: QueryKey, data: unknown, orgId: string, change: LiveChange) {
+function affected({ queryKey: key, state: { data }, observers }: Query, orgId: string, change: LiveChange) {
   const [area, org, view, id] = key
   const { kind, workspaceId, fields = [] } = change
+  const onScreen = observers.some((o) => o.options.meta?.[TODAY_SCREEN])
   // A version never changes. Reading a gone one again would clear its notice
   // each time anyone changes a workspace. Access can change.
   if (area === 'history' && key[4] === 'version' && kind !== 'access_changed' && kind !== 'resync') return false
@@ -36,8 +38,9 @@ function affected(key: QueryKey, data: unknown, orgId: string, change: LiveChang
     // A page's AI note follows the tags of the folders above it.
     return view === 'pageContent' && (id === change.id || kind === 'folder' && fields.some((field) => ['trash', 'tag', 'folder'].includes(field)))
   }
+  // Pages show in one group of Today, and only on its screen: the number on Today doesn't count them.
+  if (area === 'today') return (kind !== 'folder' || fields.includes('trash')) && (kind === 'issue' || kind === 'project' || onScreen) && (!view || !workspaceId || view === workspaceId)
   if (kind !== 'issue' && kind !== 'project') return false
-  if (area === 'today') return !view || !workspaceId || view === workspaceId
   if (area === 'timeline') return kind === 'issue' && view === change.id
   if (area !== 'issues') return false
   // A project's row holds its open count: a status, the trash or a new issue (named by its title) changes that.
@@ -55,8 +58,7 @@ function affected(key: QueryKey, data: unknown, orgId: string, change: LiveChang
 export async function refreshLive(qc: QueryClient, orgId: string, batch: LiveChange[], kb?: KbData) {
   const changes = batch.filter((e) => e.originTab !== tabId)
   if (!changes.length) return
-  const predicate = (q: { queryKey: QueryKey; state: { data: unknown } }) =>
-    changes.some((change) => affected(q.queryKey, q.state.data, orgId, change))
+  const predicate = (q: Query) => changes.some((change) => affected(q, orgId, change))
   const active = qc.getQueryCache().findAll({ predicate, type: 'active' })
   const inFlight = new Set(active.filter((q) => q.state.fetchStatus === 'fetching'))
   const markOpenItems = (queries: typeof active) => {

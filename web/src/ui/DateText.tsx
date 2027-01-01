@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { classes } from './classes'
 import { useNow } from './clock'
-import { formatDay, formatDue, formatExact, formatFullDate, formatLongDate, formatLongMoment, formatMoment, isDate, noonOf } from './dates'
+import { formatDay, formatDue, formatExact, formatFullDate, formatLongDate, formatLongMoment, formatMoment, formatSince, isDate, noonOf } from './dates'
 import srOnly from './srOnly.module.css'
 import styles from './DateText.module.css'
 
@@ -23,6 +23,8 @@ type MomentProps = Look & {
   at: string | number
   /** It follows a word, such as "Updated": "yesterday", without the capital. */
   afterWord?: boolean
+  /** For a state that lasts: since when ("since 9:40"). */
+  since?: boolean
 }
 
 type DayProps = Look & {
@@ -32,7 +34,7 @@ type DayProps = Look & {
   today?: string
   /** Overdue: it counts its days however long ago it was. */
   late?: boolean
-  /** The day a screen is about, with its weekday: "Wed · 25 Nov". */
+  /** The day a screen is about, with its weekday: "Thu 31 December". */
   heading?: boolean
   /** Added to the full date, such as "(UTC)". */
   note?: string
@@ -47,10 +49,14 @@ export function DateText(props: MomentProps | DayProps) {
   return 'at' in props ? <Moment {...props} /> : <Day {...props} />
 }
 
-function Moment({ at, afterWord = false, ...look }: MomentProps) {
+function Moment({ at, afterWord = false, since = false, ...look }: MomentProps) {
   const time = new Date(at)
   const valid = !Number.isNaN(time.getTime())
-  const text = useNow((now) => (!valid ? '' : look.exact ? formatExact(time, now) : formatMoment(time, now)))
+  const text = useNow((now) => {
+    if (!valid) return ''
+    if (since) return `since ${formatSince(time, now)}`
+    return look.exact ? formatExact(time, now) : formatMoment(time, now)
+  })
   if (!valid) return null
   return <Time {...look} dateTime={time.toISOString()} text={afterWord && text === 'Yesterday' ? 'yesterday' : text} full={formatLongMoment(time, { seconds: look.exact })} />
 }

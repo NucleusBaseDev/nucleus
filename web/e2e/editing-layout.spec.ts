@@ -196,7 +196,7 @@ test.describe('content column and panel toggles', () => {
       prose: editorBody(page).locator('> p').first(),
       links: page.getByTestId('linked-pages'),
     }
-    const attributes = page.getByTestId('issue-status')
+    const attributes = page.getByTestId('issue-priority')
     await expect(attributes).toBeVisible()
     if (isPhone(page)) {
       const shown = await column(blocks)

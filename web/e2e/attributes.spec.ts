@@ -136,7 +136,7 @@ routedTest('assign, label and date issues from the sidebar and the list', async 
   await page.goto(`${base}/o/${orgId}/issue/${shed.key}`)
   await expect(page.getByTestId('issue-title')).toBeFocused()
   if (!isPhone(page)) {
-    await expect(page.getByRole('complementary', { name: 'Attributes' }).getByTestId('attr-label')).toHaveText(['Assignee', 'Status', 'Type', 'Priority', 'Labels', 'Due date', 'Parent'])
+    await expect(page.getByRole('complementary', { name: 'Attributes' }).getByTestId('attr-label')).toHaveText(['Assignee', 'Type', 'Priority', 'Labels', 'Due date', 'Parent'])
   }
   const assignee = page.getByTestId('issue-assignee')
   await expect(assignee).toHaveAccessibleName('Assignee: Unassigned, change assignee')

@@ -146,3 +146,13 @@ func (r *Reader) StatusSince(ctx context.Context, a access.Actor, orgID, project
 	}
 	return r.store.StatusSince(ctx, orgID, projectID, issueIDs)
 }
+
+// IntoStatus is the change that put an issue in its status: who made it, and
+// when. It is the issue's creation when its status never changed, and nil
+// when the actor can't read the project or the activity doesn't say.
+func (v Viewer) IntoStatus(ctx context.Context, projectID, issueID string) (*Change, error) {
+	if !shared.IsUUIDv7(v.orgID) || !access.CanRead(v.actor, access.Target{Kind: ItemProject, ID: projectID, OrgID: v.orgID}) {
+		return nil, nil
+	}
+	return v.r.store.IntoStatus(ctx, v.orgID, projectID, issueID)
+}

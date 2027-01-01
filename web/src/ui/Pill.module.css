@@ -1,0 +1,40 @@
+/* components.pill */
+.pill {
+  align-items: center;
+  border-radius: var(--round-full);
+  display: inline-flex;
+  flex: none;
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
+  gap: var(--space-5);
+  line-height: var(--line-meta);
+  max-width: 100%;
+  padding: var(--space-2) var(--space-10);
+  white-space: nowrap;
+}
+
+.pill > svg {
+  flex: none;
+}
+
+.pill[data-tone='waits'] {
+  background: var(--waits-surface);
+  color: var(--ink);
+}
+
+.pill[data-tone='quiet'] {
+  background: var(--quiet-surface);
+  color: var(--quiet-ink);
+}
+
+.words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (forced-colors: active) {
+  .pill {
+    border: 1px solid CanvasText;
+  }
+}

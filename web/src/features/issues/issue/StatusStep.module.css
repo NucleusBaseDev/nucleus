@@ -1,0 +1,73 @@
+/* The side panel's first row. The button takes a line of its own where both don't fit. */
+.row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: flex-end;
+  padding-right: var(--space-10);
+}
+
+.status {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--round-control);
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  flex: 1 1 auto;
+  font-family: inherit;
+  font-size: var(--text-row);
+  font-weight: var(--weight-strong);
+  gap: var(--space-6);
+  min-height: var(--spacing-touch-min);
+  min-width: 0;
+  padding: 0 var(--spacing-1) 0 var(--space-10);
+  text-align: left;
+}
+
+.status:hover,
+.status[data-state='open'] {
+  background: var(--group-header);
+}
+
+.nextInRow {
+  max-width: 100%;
+}
+
+/* Phone: two buttons over the title, which share the width. */
+.pair {
+  display: flex;
+  gap: var(--space-8);
+  margin-bottom: var(--space-12);
+}
+
+.half {
+  flex: 1 1 45%;
+  justify-content: flex-start;
+  min-width: 0;
+}
+
+.next {
+  flex: 0 1 auto;
+  max-width: 55%;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  color: var(--muted);
+  display: inline-flex;
+  flex: none;
+}
+
+/* At the button's end; in the row it follows the name. */
+.half .chevron {
+  margin-left: auto;
+}

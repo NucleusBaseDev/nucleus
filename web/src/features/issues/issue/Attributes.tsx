@@ -4,14 +4,21 @@ import { useSingleKeysOn } from '../../../data/preferences'
 import { CustomAttributes } from '../CustomAttributes'
 import { AttributeFields } from './AttributeFields'
 import type { AttributesProps } from './attributeTrigger'
+import { StatusStep } from './StatusStep'
 import type { FieldError } from './useAttributeEdits'
 import { useScrollEdges } from './useScrollEdges'
 import { Kbd } from '../../../ui/Kbd'
 import rowNote from '../../../ui/rowNote.module.css'
 import styles from './Attributes.module.css'
 
+type Shown = AttributesProps & {
+  error: FieldError | null
+  /** The server has the issue. */
+  confirmed: boolean
+}
+
 /** The attributes as the side panel's rows, with a hint of their keys. */
-export function AttributeSidebar({ error, ...props }: AttributesProps & { error: FieldError | null }) {
+export function AttributeSidebar({ error, ...props }: Shown) {
   const { orgId } = useKbContext()
   const singleKeys = useSingleKeysOn()
   const { issue, project, canEdit } = props
@@ -21,7 +28,7 @@ export function AttributeSidebar({ error, ...props }: AttributesProps & { error:
       <CustomAttributes orgId={orgId} issue={issue} project={project} canEdit={canEdit} />
       {canEdit && singleKeys && (
         <p className={styles.hint} data-testid="attr-hint" aria-hidden="true">
-          <span>Click or press</span> <Kbd>A</Kbd> <Kbd>S</Kbd> <Kbd>T</Kbd> <Kbd>P</Kbd> <Kbd>L</Kbd> <Kbd>D</Kbd> <span>to change</span>
+          <span>Click or press</span> <Kbd>S</Kbd> <Kbd>A</Kbd> <Kbd>T</Kbd> <Kbd>P</Kbd> <Kbd>L</Kbd> <Kbd>D</Kbd> <span>to change</span>
         </p>
       )}
       <ErrorNote error={error} />
@@ -29,8 +36,19 @@ export function AttributeSidebar({ error, ...props }: AttributesProps & { error:
   )
 }
 
+/** The phone's status and next step, over the title, and why the server refused one. */
+export function StatusAbove({ error, ...props }: Shown) {
+  const singleKeys = useSingleKeysOn()
+  return (
+    <div>
+      <StatusStep {...props} chips singleKeys={singleKeys} />
+      <ErrorNote error={error?.field === 'status' ? error : null} />
+    </div>
+  )
+}
+
 /** The attributes on a phone: a row of chips, with the custom ones below it. */
-export function AttributeChips({ error, ...props }: AttributesProps & { error: FieldError | null }) {
+export function AttributeChips({ error, ...props }: Shown & { statusAbove: boolean }) {
   const { orgId } = useKbContext()
   const singleKeys = useSingleKeysOn()
   const { issue, project, canEdit } = props
@@ -40,7 +58,7 @@ export function AttributeChips({ error, ...props }: AttributesProps & { error: F
         <AttributeFields {...props} chips singleKeys={singleKeys} />
       </ChipRow>
       <CustomAttributes className={styles.belowChips} orgId={orgId} issue={issue} project={project} canEdit={canEdit} />
-      <ErrorNote error={error} />
+      <ErrorNote error={props.statusAbove && error?.field === 'status' ? null : error} />
     </>
   )
 }

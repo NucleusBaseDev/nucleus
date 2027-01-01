@@ -1,7 +1,7 @@
 import { Dialog } from 'radix-ui'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { useCan } from '../../data/access'
-import { ApiError, command, LABEL_COLORS, newId, type LabelColor, type LabelJSON, type ProjectWrittenJSON, type StatusCategory } from '../../data/client'
+import { ApiError, command, LABEL_COLORS, newId, type LabelColor, type LabelJSON, type ProjectWrittenJSON, type StatusCategory, type StatusJSON } from '../../data/client'
 import { orderStatuses, orderTypes, type ProjectRow } from '../../data/issues'
 import { useIssueList, useIssues } from '../../data/issuesHooks'
 import { Button, IconButton } from '../../ui/Button'
@@ -12,6 +12,7 @@ import { RadioTiles } from '../../ui/RadioTiles'
 import { Select } from '../../ui/Select'
 import { StatusIcon } from '../../ui/StatusIcon'
 import { statusLook } from '../../ui/statusLook'
+import { Switch } from '../../ui/Switch'
 import { LABEL_COLOR_NAME } from '../../ui/labelColors'
 import settingsScreen from './settingsScreen.module.css'
 import editableRow from './editableRow.module.css'
@@ -182,6 +183,18 @@ function swap(ids: string[], i: number, d: number) {
   return out
 }
 
+/** Whether issues in the status wait for a person: a switch for who may change it, else in words. Finished work waits for nobody, so a done status has none. */
+function StatusWaits({ status, canEdit, busy, onChange }: { status: StatusJSON; canEdit: boolean; busy: boolean; onChange: (on: boolean) => void }) {
+  if (canEdit && status.category !== 'done') {
+    return (
+      <Switch className={styles.rowWaits} checked={status.waitsForPerson} busy={busy} onChange={onChange} aria-label={`Waits for a person: ${status.name}`}>
+        <span className={styles.waitsWords}>Waits for a person</span>
+      </Switch>
+    )
+  }
+  return <span className={`${hint.metaHint} ${styles.rowWaits}`}>{status.waitsForPerson && status.category !== 'done' && 'Waits for a person'}</span>
+}
+
 function StatusSection({ statuses, canEdit, busy, run, error }: Shared & { statuses: NonNullable<ProjectRow['statuses']> }) {
   const [name, setName] = useState('')
   const [category, setCategory] = useState<StatusCategory>('started')
@@ -194,6 +207,9 @@ function StatusSection({ statuses, canEdit, busy, run, error }: Shared & { statu
   return (
     <Section title="Statuses" kind="status" error={error}
       help="Issues move through these. A status takes its colour and icon from its category; any Done status closes an issue. Order applies within a category.">
+      <p className={settingsScreen.sectionHelp} data-testid="waits-help">
+        With the switch on, a status waits for a person: its issues show under Needs you on Today and open to check.
+      </p>
       <ol className={rowList.rowList}>
         {statuses.map((s, i) => (
           <li key={s.id} className={rowList.listRow} data-testid="catalog-row">
@@ -205,6 +221,8 @@ function StatusSection({ statuses, canEdit, busy, run, error }: Shared & { statu
               <span className={editableRow.rowText}>{s.name}</span>
             )}
             <span className={`${hint.metaHint} ${styles.rowCategory}`}>{categoryName[s.category]}</span>
+            <StatusWaits status={s} canEdit={canEdit} busy={busy}
+              onChange={(on) => void run('status', 'issues.SetStatusWaits', { statusId: s.id, waitsForPerson: on }, on ? `${s.name} waits for a person` : `${s.name} no longer waits for a person`)} />
             {canEdit && (
               <span className={rowList.rowActions}>
                 {/* The list groups statuses by category: a move stays inside it. */}

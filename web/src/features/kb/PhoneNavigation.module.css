@@ -25,7 +25,27 @@
   gap: var(--space-3);
   justify-content: center;
   min-height: 48px;
+  position: relative;
   text-decoration: none;
+}
+
+/* Today's number, at the corner of its icon. Drawn, not text: the tab's name has it in words. */
+.phoneTabs .count {
+  background: var(--accent);
+  border-radius: var(--round-full);
+  color: var(--on-accent);
+  font-variant-numeric: tabular-nums;
+  left: calc(50% + 4px);
+  line-height: 16px;
+  min-width: 16px;
+  padding: 0 var(--space-3);
+  position: absolute;
+  text-align: center;
+  top: 0;
+}
+
+.phoneTabs .count::before {
+  content: attr(data-count);
 }
 
 .phoneTabs > [aria-current='page']:not(.newIssue) {

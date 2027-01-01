@@ -39,7 +39,7 @@ func (t *todayRead) fill(ctx context.Context, day localDay, out *TodayList) erro
 	if err != nil {
 		return err
 	}
-	if out.DoneToday, err = t.store.DoneToday(ctx, t.orgID, ids, t.actor.UserID, day.start, day.end); err != nil {
+	if out.DoneToday, out.LastDone, err = t.store.DoneToday(ctx, t.orgID, ids, t.actor.UserID, day.start, day.end); err != nil {
 		return err
 	}
 	found, err := t.store.TodayIssues(ctx, t.orgID, ids, t.actor.UserID, day.date)

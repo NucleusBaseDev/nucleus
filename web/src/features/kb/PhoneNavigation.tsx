@@ -7,6 +7,7 @@ import { requestHeadingFocus } from '../../ui/focus'
 import { CalendarIcon, KnowIcon, PlusIcon, SearchIcon, TrackIcon } from '../../ui/icons'
 import { useCurrentPrefix } from '../../ui/currentProject'
 import { lastProject, requestQuickAdd } from '../issues'
+import { todayLabel, useTodayCount } from '../today'
 import { useKbContext } from '../../data/kbContext'
 import styles from './PhoneNavigation.module.css'
 
@@ -22,6 +23,7 @@ export function PhoneNavigation({ openDrawer }: { openDrawer: (from: HTMLButtonE
   const canEdit = useCan(orgId, { workspaceId: ws.id, projectId: project?.id })
   const workspace = { orgId, wsId: ws.id }
   const today = path === `/o/${orgId}` || path.endsWith('/today')
+  const count = useTodayCount(today)
   const knowledge = path.includes('/page/') || path.endsWith(`/w/${ws.id}`)
   // Not over an issue, a knowledge page or Settings, which have their own actions there.
   const adds = !path.includes('/issue/') && !knowledge && !path.startsWith('/settings/')
@@ -45,8 +47,9 @@ export function PhoneNavigation({ openDrawer }: { openDrawer: (from: HTMLButtonE
   }, [path, projectKey, pending, orgId, navigate, openDrawer])
   return (
     <nav className={styles.phoneTabs} aria-label="Main">
-      <Link to="/o/$orgId/w/$wsId/today" params={workspace} aria-current={today ? 'page' : undefined} onClick={requestHeadingFocus}>
+      <Link to="/o/$orgId/w/$wsId/today" params={workspace} aria-current={today ? 'page' : undefined} aria-label={todayLabel(count)} onClick={requestHeadingFocus}>
         <CalendarIcon size={20} /> Today
+        {!!count && <span className={styles.count} aria-hidden="true" data-testid="tab-today-count" data-count={count > 99 ? '99+' : count} />}
       </Link>
       {project ? (
         <Link to="/o/$orgId/p/$projectKey" params={{ orgId, projectKey: project.keyPrefix }}

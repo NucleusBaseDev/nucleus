@@ -118,3 +118,26 @@ it('says at once when the server refuses the undo', async () => {
   expect(said).toHaveBeenLastCalledWith('Couldn’t undo the change to BLD-1. You don’t have access to change this.', 'assertive')
   expect(status()).toBe('done')
 })
+
+it('takes back what went with the change too, and tells who made it when the server refuses it', async () => {
+  const [alsoUndo, onRefused] = [vi.fn(), vi.fn()]
+  function SendBack() {
+    const offer = useOfferUndo()
+    return <button type="button" onClick={() => offer(() => kbFor(qc).issues.setStatus('org', 'i', 'review'), { text: 'BLD-1 sent back', find: () => null, alsoUndo, onRefused })}>Send back</button>
+  }
+  render(<QueryClientProvider client={qc}><SendBack /></QueryClientProvider>)
+  const sendBack = () => fireEvent.click(screen.getByRole('button', { name: 'Send back' }))
+  sendBack()
+  expect(alsoUndo).not.toHaveBeenCalled()
+  undo()
+  // Whoever goes on meanwhile still gets all of it taken back.
+  fireEvent.keyDown(document.body, { key: 'j' })
+  await waitFor(() => expect(alsoUndo).toHaveBeenCalledTimes(1))
+  await answer(0, (a) => a.resolve({ id: 'i', key: 'BLD-1', projectId: 'p', statusId: 'review', revision: 2 }))
+  await answer(1, (a) => a.resolve({ id: 'i', key: 'BLD-1', projectId: 'p', statusId: 'todo', revision: 3 }))
+  sendBack()
+  await answer(2, (a) => a.reject(new ApiError(403, 'forbidden', 'no')))
+  await waitFor(() => expect(onRefused).toHaveBeenCalledTimes(1))
+  expect(text()).toBeUndefined()
+  expect(alsoUndo).toHaveBeenCalledTimes(1)
+})

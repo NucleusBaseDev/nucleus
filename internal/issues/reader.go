@@ -2,6 +2,7 @@ package issues
 
 import (
 	"context"
+	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
 	"github.com/NucleusBaseDev/nucleus/internal/doc"
@@ -304,6 +305,17 @@ type IssueView struct {
 	// SubIssues its live sub-issues by number (FR-42).
 	Parent    *IssueSummary  `json:"parent"`
 	SubIssues []IssueSummary `json:"subIssues"`
+	// IntoStatus says who put the issue in its status, and when. Only the web
+	// app's read fills it, from the activity.
+	IntoStatus *IntoStatus `json:"intoStatus,omitempty"`
+}
+
+// IntoStatus is the change that put an issue in its status.
+type IntoStatus struct {
+	At         time.Time `json:"at"`
+	ActorLabel string    `json:"actorLabel"`
+	ActorKind  string    `json:"actorKind"`
+	Client     string    `json:"client"`
 }
 
 // IssueByKey reads one issue by its PREFIX-N key, case-insensitively;

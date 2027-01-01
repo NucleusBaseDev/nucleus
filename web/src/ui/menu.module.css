@@ -107,6 +107,18 @@
   margin-left: auto;
 }
 
+/* The key that chooses an option, where there is a keyboard. */
+.choiceKey {
+  flex: none;
+  margin-left: auto;
+}
+
+@media (width < 600px), (pointer: coarse) {
+  .choiceKey {
+    display: none;
+  }
+}
+
 /* Over the faint icons of an entry. */
 .menuItem .choiceCheck svg {
   color: inherit;

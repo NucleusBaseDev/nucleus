@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from 'react'
+import { useCallback, useState, type MouseEvent } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useKbContext } from '../../../data/kbContext'
 import type { IssueRef, IssueRow, ProjectRow } from '../../../data/issues'
@@ -16,11 +16,14 @@ import { useSidePanel } from '../../../ui/useSidePanel'
 import { useEditMode } from '../../edit'
 import { HistoryPanel, inSidePanel, useOpenVersion } from '../../history'
 import { LinkedPages } from '../../links'
+import { CheckBar } from '../check/CheckBar'
+import { CheckLine } from '../check/CheckLine'
+import { waitsForPerson } from '../check/statuses'
 import { IssueLinks } from '../IssueLinks'
 import { SubIssues } from '../SubIssues'
 import { CommentComposer, Timeline } from '../Timeline'
 import { useIssueTrash } from '../useIssueTrash'
-import { AttributeChips, AttributeSidebar } from './Attributes'
+import { AttributeChips, AttributeSidebar, StatusAbove } from './Attributes'
 import { issueFamily } from './family'
 import { IssueDescription } from './IssueDescription'
 import { IssueHead } from './IssueHead'
@@ -42,8 +45,8 @@ const opensElsewhere = (e: MouseEvent) => e.metaKey || e.ctrlKey || e.shiftKey
 /**
  * One open issue: its header with the path to the project, the steps to its
  * neighbours (J/K) and the actions; `Esc` goes back (phone: one line with Back,
- * the actions in its "⋯" menu), the main column (title, meta, description in the editor with autosave; ⌘S saves a version), and the attribute sidebar (phone: a row of
- * chips), or the History panel when open; the comment box stays at the bottom. Title and description open
+ * the actions in its "⋯" menu), the main column (title, meta, description in the editor with autosave; ⌘S saves a version), and the attribute sidebar, with the status and its next step first (phone: those two over the title, the rest a row of
+ * chips), or the History panel when open; the comment box stays at the bottom, or Accept and Send back when the issue waits for a person. Title and description open
  * read-only; the Edit button or `E` edits them.
  */
 export function IssueView({ issue, project, version, server, flash, flashArrow }: { flash?: 1 | -1; flashArrow: (direction: 1 | -1) => void; issue: IssueRow; project: ProjectRow; version?: string; server?: IssueRef }) {
@@ -64,7 +67,12 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
   const [typed, setTyped] = useState<string | null>(null)
   const { choose, error } = useAttributeEdits(orgId, issue, project, list.rows)
   useLoadRemainingPages(orgId, project.id, list.query)
-  const { picker, setPicker, open: openPicker } = useAttributePicker({ issue, project, canEdit, showPanel: side.show })
+  const status = project.statuses?.find((s) => s.id === issue.statusId)
+  // What an issue that waits for a person is opened for: to check it (DESIGN Issue view, Check screen).
+  const waiting = waitsForPerson(status) ? status : undefined
+  // Phone: two buttons for who may press them. Accept is the next step of an issue that waits.
+  const statusAbove = phone && canEdit && !waiting
+  const { picker, setPicker, open: openPicker } = useAttributePicker({ issue, project, canEdit, statusAbove, showPanel: side.show })
   useIssueCommands({ go: steps.go, canEdit, openPicker })
   const edit = useEditMode({
     canEnter: () => canEdit && !!detail,
@@ -81,9 +89,17 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
   const [actions, setActions] = useState<HTMLDivElement | null>(null)
 
   const { subs, descendants, parent, parentOptions } = issueFamily({ issues, orgId, issue, server, rows: list.rows, complete: list.complete })
-  const status = project.statuses?.find((s) => s.id === issue.statusId)
-  const attributes = { issue, project, canEdit, picker, setPicker, choose, error, parent, parentOptions }
-  const composer = confirmed && canEdit
+  // While the answer to Send back is written, its bar stays, whatever happens to the issue.
+  const [asking, setAsking] = useState(false)
+  // So does the comment box while it holds a comment that isn't saved.
+  const [writing, setWriting] = useState(false)
+  const onWriting = useCallback((on: boolean) => {
+    setWriting(on)
+    // Posted: Accept and Send back may take the place of the box that had the focus.
+    if (!on && waiting && document.activeElement?.closest('[data-testid="comment-composer"]')) heading.current?.focus({ preventScroll: true })
+  }, [waiting, heading])
+  const attributes = { issue, project, canEdit, picker, setPicker, choose, error, parent, parentOptions, confirmed }
+  const bar = confirmed && canEdit
   const historyShown = v.open && confirmed
   const history = <HistoryPanel orgId={orgId} kind="issue" itemId={issue.id} v={v} />
   // The server gives the key: none until it has the issue.
@@ -97,12 +113,12 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
   const more = confirmed && canTrash ? [trash.action] : []
 
   return (
-    <article className={styles.view} data-fill-box="" data-testid="issue-view" aria-labelledby="issue-title">
+    <article className={styles.view} data-fill-box="" data-testid="issue-view" data-open-issue={issue.id} aria-labelledby="issue-title">
       {/* On the phone the key stands over the title: beside four buttons there is no room for it (FEN-330). */}
       <ItemHeader
         path={!phone && <ItemPath steps={[{ name: project.name, shown: toProject }, ...key]} testId="issue-keyline" />}
         afterPath={<ItemName name={typed?.trim() || issue.title} title={heading} />}
-        steps={<IssueSteps steps={steps} flash={flash} />}
+        steps={<IssueSteps steps={steps} flash={flash} checking={waiting && confirmed ? { workspaceId: project.workspaceId, issueId: issue.id } : undefined} />}
         actionsRef={setActions}
         side={<PanelToggle side="right" shown={side.shown} onToggle={side.toggle} />}
       />
@@ -112,19 +128,20 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
         testId="issue-layout"
         sideTestId="issue-side"
         sideShown={side.shown}
-        barBelow={composer}
+        barBelow={bar}
         side={phone ? undefined : historyShown ? history : <aside className={styles.attributes} aria-label="Attributes"><AttributeSidebar {...attributes} /></aside>}
       >
         <div className={styles.main}>
+          {statusAbove && <StatusAbove {...attributes} />}
           {phone && key.length > 0 && <div className={styles.keyline}><ItemPath steps={key} testId="issue-keyline" /></div>}
-          <IssueHead orgId={orgId} issue={issue} editing={edit.editing} commitRef={commitTitle} headingRef={heading} onTyping={setTyped} />
+          <IssueHead orgId={orgId} issue={issue} editing={edit.editing} commitRef={commitTitle} headingRef={heading} onTyping={setTyped} line={waiting && <CheckLine issue={issue} status={waiting} server={server} />} />
           {phone && side.shown && (
             <div data-side-panel="">
-              <AttributeChips {...attributes} />
+              <AttributeChips {...attributes} statusAbove={statusAbove} />
             </div>
           )}
           {v.note && <RestoreNote note={v.note} onDismiss={v.dismissNote} />}
-          <IssueDescription key={descriptionKey} orgId={orgId} issueId={issue.id} v={controls} flushRef={flushDescription} confirmed={confirmed} edit={edit} actions={actions} more={more} canEdit={canEdit}>
+          <IssueDescription key={descriptionKey} orgId={orgId} issueId={issue.id} v={controls} flushRef={flushDescription} confirmed={confirmed} edit={edit} actions={actions} more={more} canEdit={canEdit} checking={!!waiting}>
             {v.previewId && detail && <IssueVersionPreview orgId={orgId} issue={issue} project={project} server={server} description={detail.description} v={v} />}
           </IssueDescription>
           {confirmed && <SubIssues orgId={orgId} issue={issue} project={project} subs={subs} trail={steps.trail} canEdit={canEdit} />}
@@ -140,7 +157,9 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
           {phone && side.shown && historyShown && <div data-side-panel="">{history}</div>}
         </div>
       </ItemLayout>
-      {composer && <CommentComposer orgId={orgId} issueId={issue.id} pinned={!edit.editing} />}
+      {bar && ((waiting && !writing) || asking
+        ? <CheckBar orgId={orgId} issue={issue} project={project} pinned={!edit.editing} asking={asking} onAsking={setAsking} headingRef={heading} />
+        : <CommentComposer orgId={orgId} issueId={issue.id} pinned={!edit.editing} onWriting={onWriting} />)}
     </article>
   )
 }

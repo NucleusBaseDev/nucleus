@@ -445,3 +445,72 @@ func TestTodayPagesEachGroup(t *testing.T) {
 		t.Fatalf("from the start: %q", got)
 	}
 }
+
+// The last line of Today names the latest issue the user finished today, of
+// those it counts alone.
+func TestTodayNamesTheLastIssueDone(t *testing.T) {
+	e := newToday(t)
+	uid := e.user("ana", "project", e.project.ID)
+	ana := e.actorFor(uid, access.KindUser, "")
+	hidden := e.env.project("Hidden", "HID")
+	done := func(projectID, title, assignee string) issues.Issue {
+		e.after(time.Minute)
+		i := e.add(root, projectID, title, "")
+		if assignee != "" {
+			e.act(root, issues.CmdSetAssignee, map[string]any{"issueId": i.ID, "assigneeId": assignee})
+		}
+		e.act(root, issues.CmdSetStatus, map[string]any{"issueId": i.ID, "status": "Done"})
+		return i
+	}
+	if l := e.read(ana, "", 50); l.DoneToday != 0 || l.LastDone != nil {
+		t.Fatalf("with none done: %d, %+v", l.DoneToday, l.LastDone)
+	}
+	done(e.project.ID, "first", uid)
+	second := done(e.project.ID, "second", uid)
+	done(e.project.ID, "nobody's", "")
+	trashed := done(e.project.ID, "trashed", uid)
+	e.act(root, history.CmdTrashItem, map[string]any{"itemKind": "issue", "itemId": trashed.ID})
+	secret := done(hidden.ID, "secret", "")
+	e.orgExec(`UPDATE issue SET assignee_id = ? WHERE issue_id = ?`, uid, secret.ID)
+	l := e.read(ana, "", 50)
+	if l.DoneToday != 2 || l.LastDone == nil || *l.LastDone != (issues.TodayDone{Key: second.Key, Title: "second"}) {
+		t.Fatalf("done = %d, last %+v, want 2 and %s", l.DoneToday, l.LastDone, second.Key)
+	}
+	e.after(24 * time.Hour)
+	if l := e.read(ana, "", 50); l.DoneToday != 0 || l.LastDone != nil {
+		t.Fatalf("the next day: %d, %+v", l.DoneToday, l.LastDone)
+	}
+}
+
+// Who put an issue in its status is its last change of status, or its
+// creation, whatever else changed since; only for who can read it.
+func TestIntoStatus(t *testing.T) {
+	e := newToday(t)
+	uid := e.user("ana", "project", e.project.ID)
+	agent := e.actorFor(uid, access.KindAgent, "Claude Code")
+	i := e.add(root, e.project.ID, "Paint", "")
+	made := e.clock
+	into := func(a access.Actor) *history.Change {
+		t.Helper()
+		c, err := history.NewReader(sqlite.NewHistoryStore(e.m)).As(a, e.org).IntoStatus(context.Background(), e.project.ID, i.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	if c := into(root); c == nil || c.Command != issues.CmdCreateIssue || !c.At.Equal(made) {
+		t.Fatalf("new: %+v", c)
+	}
+	e.after(time.Minute)
+	e.act(agent, issues.CmdSetStatus, map[string]any{"issueId": i.ID, "status": "Waiting"})
+	moved := e.clock
+	e.after(time.Minute)
+	e.act(root, issues.CmdSetPriority, map[string]any{"issueId": i.ID, "priority": "high"})
+	if c := into(root); c == nil || c.Client != "Claude Code" || c.ActorKind != string(access.KindAgent) || !c.At.Equal(moved) {
+		t.Fatalf("moved: %+v", c)
+	}
+	outsider := e.actorFor(e.user("bob", "project", e.env.project("Other", "OTH").ID), access.KindUser, "")
+	if c := into(outsider); c != nil {
+		t.Fatalf("for someone who can't read it: %+v", c)
+	}
+}

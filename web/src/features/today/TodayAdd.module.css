@@ -1,0 +1,49 @@
+/* The rest of the field's look is ui/addField.module.css. */
+.add {
+  margin-bottom: var(--spacing-3);
+}
+
+/* While it isn't known whether there is a field. */
+.addPlace {
+  height: 40px;
+  margin-bottom: var(--spacing-3);
+}
+
+.add > input {
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  flex: 1;
+  font: inherit;
+  min-width: 0;
+}
+
+.plus {
+  color: var(--accent-text);
+  font-size: var(--text-heading);
+}
+
+.dueChip {
+  background: var(--chip);
+  border-radius: var(--round-full);
+  color: var(--chip-ink);
+  font-size: var(--text-meta);
+  padding: var(--space-5) var(--space-9);
+  white-space: nowrap;
+}
+
+@media (width < 600px) {
+  /* Its buttons stand on a line of their own, off the edge. */
+  .add {
+    padding-bottom: var(--space-10);
+  }
+
+  .add > input {
+    flex-basis: calc(100% - 40px);
+    min-height: 44px;
+  }
+
+  .dueChip {
+    display: none;
+  }
+}

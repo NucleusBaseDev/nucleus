@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { daysFromToday, formatDate, formatDay, formatDue, formatExact, formatLongDate, formatLongMoment, formatMoment, isDate, isOverdue, localDayAfter, localToday, noonOf } from './dates'
+import { daysFromToday, formatDate, formatDay, formatDue, formatExact, formatLongDate, formatLongMoment, formatMoment, formatSince, formatSpan, isDate, isOverdue, localDayAfter, localToday, noonOf } from './dates'
 
 const GB = { locale: 'en-GB' }
 // Local noon on Friday 11 December 2026.
@@ -80,8 +80,8 @@ describe('due dates', () => {
   })
 
   it('writes a day with its weekday, whatever the year', () => {
-    expect(formatDay('2026-11-25', 'en-GB')).toBe('Wed · 25 Nov')
-    expect(formatDay('2031-01-01', 'en-GB')).toBe('Wed · 1 Jan')
+    expect(formatDay('2026-11-25', 'en-GB')).toBe('Wed 25 November')
+    expect(formatDay('2031-01-01', 'en-GB')).toBe('Wed 1 January')
   })
 
   it('writes dates against a day the server names', () => {
@@ -147,5 +147,18 @@ describe('moments', () => {
     expect(formatExact(at, new Date(2027, 0, 1), 'en-GB')).toBe('12 Dec 2026, 14:05:33')
     expect(formatLongMoment(at, GB)).toMatch(/^Saturday,? 12 December 2026 at 14:05$/)
     expect(formatLongMoment(at, { ...GB, seconds: true })).toMatch(/^Saturday,? 12 December 2026 at 14:05:33$/)
+  })
+})
+
+describe('a state that lasts', () => {
+  const now = new Date('2026-12-31T12:00:00')
+  it.each([
+    ['9:40', '40 min', '2026-12-31T09:40:00', '2026-12-31T11:20:00'],
+    ['yesterday', '26 h', '2026-12-30T23:59:00', '2026-12-30T10:00:00'],
+    ['Mon', '3 days', '2026-12-28T09:00:00', '2026-12-28T09:00:00'],
+    ['12 Dec', '1 min', '2026-12-12T09:00:00', '2026-12-31T12:00:30'],
+  ])('since %s, for %s', (since, span, began, lasted) => {
+    expect(formatSince(new Date(began), now, 'en-GB').replace(/^0/, '')).toBe(since)
+    expect(formatSpan(new Date(lasted), now)).toBe(span)
   })
 })

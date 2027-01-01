@@ -7,6 +7,7 @@ import { KbData, kbKeys, type PageContent } from './kb'
 import { refreshLive } from './live'
 import { MemoryOutbox } from './outbox'
 import { createQueryClient } from './queries'
+import { TODAY_SCREEN, todayKey } from './today'
 
 const org = 'organization'
 const item = 'item'
@@ -25,6 +26,26 @@ describe('live invalidations', () => {
     expect(invalidated()).toEqual([true, false, false, true])
     await refreshLive(qc, org, [{ kind: 'resync' }])
     expect(invalidated()).toEqual([true, true, false, true])
+  })
+
+  it('reads Today again for a changed page only while its screen is open', async () => {
+    const qc = new QueryClient()
+    const queryKey = todayKey(org, 'ws')
+    qc.setQueryData(queryKey, {})
+    const observe = (meta?: Record<string, unknown>) => new QueryObserver(qc, { queryKey, queryFn: () => ({}), staleTime: Infinity, meta }).subscribe(() => {})
+    const reads = vi.fn()
+    qc.getQueryCache().subscribe((e) => { if (e.type === 'updated' && e.action.type === 'fetch') reads() })
+    const page = { kind: 'page', id: item, workspaceId: 'ws', fields: ['content'] }
+    const rail = observe()
+    await refreshLive(qc, org, [page])
+    expect(reads).not.toHaveBeenCalled()
+    const screen = observe({ [TODAY_SCREEN]: true })
+    await refreshLive(qc, org, [{ ...page, workspaceId: 'other' }])
+    expect(reads).not.toHaveBeenCalled()
+    await refreshLive(qc, org, [page])
+    expect(reads).toHaveBeenCalledOnce()
+    rail()
+    screen()
   })
 
   it('reads a project’s counts and places again when an agent changes its issues', async () => {
