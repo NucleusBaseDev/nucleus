@@ -65,9 +65,10 @@ function Parts({ description, onTick, open, onToggle, ...editor }: EditorProps &
         )}
         {criteria && (
           <section aria-label={criteria.title}>
-            <h2 className={styles.criteria}>
-              {criteria.title} {counted.total > 0 && <CriteriaMeter {...counted} />}
-            </h2>
+            <div className={styles.criteriaHead}>
+              <h2 className={styles.criteria}>{criteria.title}</h2>
+              {counted.total > 0 && <CriteriaMeter {...counted} />}
+            </div>
             <div className={`${styles.part} ${styles.list}`}>{textOf(criteria.blocks, criteria.title)}</div>
           </section>
         )}

@@ -63,7 +63,7 @@ test('Today sorts issues and pages into its four groups, and follows an agent wh
   await expect(rows(page, 'Due').getByTestId('row-key')).toHaveText([late.key, now.key])
   await expect(rows(page, 'Needs you')).toContainText(['Review'])
   await expect(rows(page, 'Needs you').getByRole('time')).toHaveText(/^since \d/)
-  await expect(rows(page, 'Agents at work').getByTestId('claim')).toContainText('Claude Code, 1 min')
+  await expect(rows(page, 'Agents at work').getByTestId('claim')).toHaveText('root (Claude Code), 1 min')
   const changedRow = (text: string) => rows(page, CHANGED).filter({ hasText: text })
   await expect(changedRow('Pin the comment box').getByTestId('what-changed')).toHaveText('2 changes, last: Claude Code moved it to In progress')
   await expect(changedRow('Build order')).toContainText('Page')
@@ -192,7 +192,8 @@ test('a group folds with the arrow keys, and a pill or a claim fits beside a lon
     for (const name of ['Needs you', 'Agents at work']) {
       const line = (await rows(page, name).getByTestId('row-line').boundingBox())!
       expect(line.height).toBeGreaterThanOrEqual(44)
-      const time = (await rows(page, name).getByRole('time').boundingBox())!
+      const row = rows(page, name)
+      const time = (await (name === 'Needs you' ? row.getByRole('time') : row.getByTestId('claim')).boundingBox())!
       expect(time.x + time.width, `${name} at ${width}`).toBeLessThanOrEqual(line.x + line.width)
       expect(time.width).toBeGreaterThan(20)
     }
