@@ -9,10 +9,10 @@ import styles from './QuickAddSheet.module.css'
 
 /**
  * The phone's new-issue field (FEN-259), which the + button opens over the
- * list or board. It stays for the next issue until closed; focus then goes
+ * list or board, and a column's + for that column. It stays for the next issue until closed; focus then goes
  * back to where it was, else to the + button.
  */
-export function QuickAddSheet({ project, draft, onClose }: { project: ProjectRow; draft: ComponentProps<typeof QuickAdd>['draft']; onClose: () => void }) {
+export function QuickAddSheet({ project, draft, place, onAdded, onClose }: { project: ProjectRow; onClose: () => void } & Pick<ComponentProps<typeof QuickAdd>, 'draft' | 'place' | 'onAdded'>) {
   const input = useRef<HTMLInputElement>(null)
   const opener = useRef<Element | null>(null)
   return (
@@ -38,14 +38,14 @@ export function QuickAddSheet({ project, draft, onClose }: { project: ProjectRow
           }}
         >
           <div className={dialog.dialogHead}>
-            <Dialog.Title className={dialog.dialogTitle}>New issue in {project.name}</Dialog.Title>
+            <Dialog.Title className={dialog.dialogTitle}>New issue {place ? place.words : `in ${project.name}`}</Dialog.Title>
             <Dialog.Close asChild>
               <IconButton aria-label="Close">
                 <CloseIcon size={18} />
               </IconButton>
             </Dialog.Close>
           </div>
-          <QuickAdd ref={input} project={project} draft={draft} />
+          <QuickAdd ref={input} project={project} draft={draft} place={place} onAdded={onAdded} />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

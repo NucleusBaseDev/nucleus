@@ -51,7 +51,7 @@ export const InList: Story = {
 
 /** On Today: overdue. */
 export const OnToday: Story = {
-  args: { ...all, labels: [], priority: 'high', due: { date: '2026-12-31', late: true, today: '2027-01-01' }, phone: 'wrapped' },
+  args: { ...all, labels: [], priority: 'high', due: { date: '2026-12-31', late: true, today: '2027-01-01' } },
 }
 
 /** A place that ends the row with words of its own, as Today does for the work of agents. */
@@ -65,7 +65,7 @@ export const LinkedIssue: Story = { args: { status: statuses[4] } }
 
 /** Found by search, in its text. */
 export const Found: Story = {
-  args: { status: statuses[3], note: <>Store the <mark>board</mark> parts in the corner.</>, ownEnd: <span>Frontend</span>, phone: 'wrapped' },
+  args: { status: statuses[3], note: <>Store the <mark>board</mark> parts in the corner.</>, ownEnd: <span>Frontend</span> },
 }
 
 /** Done: the title steps back. */

@@ -24,9 +24,6 @@ export const OnToday: Story = { args: { icon: <ProjectTile projectId="p1" size={
 
 export const Folded: Story = { args: { ...InList.args, open: false } }
 
-/** Nothing is below it. */
-export const Empty: Story = { args: { ...InList.args, count: 0, empty: true } }
-
 export const LongName: Story = { args: { ...OnToday.args, name: 'Everything about the first load of the web app and the pages people open first, in every browser' } }
 
 /** ← folds it and → opens it again. */

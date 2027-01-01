@@ -170,6 +170,8 @@ test.describe('tags and folder purpose', () => {
     const cut = (text: RegExp) => banner.getByText(text).evaluate((el) => el.scrollWidth > el.clientWidth)
     expect(await cut(/^Tagged by/)).toBe(true)
     expect(await cut(/^Only AI/)).toBe(false)
+    // The page may be reading itself again by now: that answer is not waited for.
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
   })
 
   test('a folder’s purpose is set, kept and cleared', async ({ page }) => {

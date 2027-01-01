@@ -40,14 +40,3 @@ export function BoardTabs({ ref, groups, field, active, over, countOf, onKey, on
     </div>
   )
 }
-
-/** Which column is in view, as dots under the board. */
-export function BoardDots({ groups, active }: { groups: ListGroup[]; active: number }) {
-  return (
-    <div className={styles.dots} aria-hidden="true">
-      {groups.map((g, i) => (
-        <i key={g.value || 'none'} data-on={i === active ? '' : undefined} />
-      ))}
-    </div>
-  )
-}

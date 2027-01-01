@@ -2,6 +2,11 @@
   margin: 0;
 }
 
+/* The list grows with the window up to here; the board has no limit. */
+.project[data-mode='list'] {
+  max-width: var(--spacing-list-max);
+}
+
 /* The desktop's new-issue field and title filter. */
 .fields {
   align-items: flex-start;
@@ -41,4 +46,16 @@
   margin-bottom: var(--spacing-4);
   padding: var(--space-24) var(--space-14);
   text-align: center;
+}
+
+/* A project without issues. */
+.noIssues {
+  padding: var(--space-24) var(--space-14);
+  text-align: center;
+}
+
+.noIssuesText {
+  color: var(--muted);
+  font-size: var(--text-ui);
+  margin: var(--space-6) 0 0;
 }

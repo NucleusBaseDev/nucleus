@@ -17,6 +17,7 @@ const sizes: Record<string, { width: number; height: number }> = {
 
 const PASSWORD = 'design pass password'
 const settings = new Set(['users', 'users-deactivate', 'members', 'password', 'tokens', 'accessibility', 'settings', 'project-settings', 'trash', 'retention', 'backup', 'workspace-trash', 'audit'])
+const CRITERIA = '## Acceptance criteria\n\n- [x] One\n- [x] Two\n- [x] Three\n- [ ] Four\n- [ ] Five\n'
 const asAdmin = new Set(['users', 'users-deactivate', 'members'])
 
 test('design shots', async ({ page, browser, baseURL }) => {
@@ -58,7 +59,9 @@ test('design shots', async ({ page, browser, baseURL }) => {
     lastIssueId = issueId
     // The third issue is a sub-issue of the first, so the list shows a nested row.
     const parent = index === 2 ? { parent: `${key}-1` } : {}
-    await cmd(page.request, 'issues.CreateIssue', { orgId: org.orgId, issueId, projectId: project.id, title, priority, type, ...parent })
+    await cmd(page.request, 'issues.CreateIssue', { orgId: org.orgId, issueId, projectId: project.id, title, priority, type, ...parent, ...(index === 1 ? { markdown: CRITERIA } : {}) })
+    // For the board: a card with a claim, one with criteria, and one without either.
+    if (index === 0) await cmd(page.request, 'issues.ClaimIssue', { orgId: org.orgId, issueId })
     if (date && todayUserId && index < 3) {
       const due = new Date(`${date}T00:00:00Z`)
       if (index === 0) due.setUTCDate(due.getUTCDate() - 1)

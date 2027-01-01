@@ -1,6 +1,8 @@
 package doc
 
 import (
+	"bytes"
+	"encoding/json"
 	"strings"
 
 	fold "golang.org/x/text/cases"
@@ -52,6 +54,58 @@ func taskItems(nodes []*Node) []*Node {
 		}
 	})
 	return out
+}
+
+// CountStoredTaskItems is CountTaskItems on a stored tree, made for counting
+// in hundreds of them: it decodes only the top-level blocks with a heading or
+// a task item in them, since no other block says where a section is or adds to
+// the count, and it doesn't validate the tree.
+func CountStoredTaskItems(content []byte, section string) (done, total int, err error) {
+	if !bytes.Contains(content, quotedTaskItem) {
+		return 0, 0, nil
+	}
+	var stored struct {
+		Content []json.RawMessage `json:"content"`
+	}
+	if err := json.Unmarshal(content, &stored); err != nil {
+		return 0, 0, err
+	}
+	d := &Doc{SchemaVersion: SchemaVersion}
+	for _, raw := range stored.Content {
+		if !bytes.Contains(raw, quotedHeading) && !bytes.Contains(raw, quotedTaskItem) {
+			continue
+		}
+		var n Node
+		if err := json.Unmarshal(raw, &n); err != nil {
+			return 0, 0, err
+		}
+		d.Content = append(d.Content, &n)
+	}
+	done, total = CountTaskItems(d, section)
+	return done, total, nil
+}
+
+// How a node's type stands in a stored tree.
+var (
+	quotedHeading  = []byte(`"` + TypeHeading + `"`)
+	quotedTaskItem = []byte(`"` + TypeTaskItem + `"`)
+)
+
+// CountTaskItems counts the task items of the section named by section, as
+// SetTaskItems finds them, and those that are checked. A section that names no
+// heading, or more than one, has none.
+func CountTaskItems(d *Doc, section string) (done, total int) {
+	s, err := resolveSection(d, section)
+	if err != nil {
+		return 0, 0
+	}
+	items := taskItems(s.blocks)
+	for _, n := range items {
+		if attrBool(n, "checked") {
+			done++
+		}
+	}
+	return done, len(items)
 }
 
 // taskText is a task item's own text, without nested lists, on one line.

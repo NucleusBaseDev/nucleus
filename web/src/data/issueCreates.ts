@@ -4,7 +4,7 @@
 
 import type { QueryClient } from '@tanstack/react-query'
 import type { ProjectWrittenJSON } from './api.gen'
-import { ApiError, newId, type IssueJSON, type StatusJSON } from './client'
+import { ApiError, newId, type IssueJSON, type Priority, type StatusJSON } from './client'
 import type { IssueCache } from './issueCache'
 import type { IssueDrafts } from './issueDrafts'
 import { issuesErrorCopy } from './issueErrors'
@@ -16,7 +16,9 @@ import { rankAbove } from './rank'
 import type { Signals } from './signals'
 
 type CreateProjectP = { orgId: string; projectId: string; workspaceId: string; name: string; keyPrefix: string }
-type CreateIssueP = { orgId: string; issueId: string; projectId: string; title: string; parent?: string; today?: boolean }
+/** What a new issue starts with, other than the project's defaults. */
+export type NewIssueFields = { statusId?: string; typeId?: string; priority?: Priority }
+type CreateIssueP = { orgId: string; issueId: string; projectId: string; title: string; parent?: string; today?: boolean } & NewIssueFields
 
 /** The status a new issue gets: the first unstarted one. */
 function defaultStatus(statuses: StatusJSON[]): StatusJSON | undefined {
@@ -62,7 +64,7 @@ export class IssueCreates {
     this.projectWaiters.delete(projectId)
   }
 
-  createIssue(orgId: string, projectId: string, title: string, parentId?: string, todayDate?: string, todayWorkspaceId?: string) {
+  createIssue(orgId: string, projectId: string, title: string, parentId?: string, todayDate?: string, todayWorkspaceId?: string, fields: NewIssueFields = {}) {
     const issueId = newId()
     this.deps.queue.enqueue({
       orgId,
@@ -72,7 +74,7 @@ export class IssueCreates {
       // The server numbers issues as they arrive, so they go in the order they were added.
       lane: `create-issue:${projectId}`,
       create: true,
-      payload: { orgId, issueId, projectId, title: title.trim(), ...(parentId ? { parent: parentId } : {}), ...(todayDate ? { today: true } : {}) } satisfies CreateIssueP,
+      payload: { orgId, issueId, projectId, title: title.trim(), ...(parentId ? { parent: parentId } : {}), ...(todayDate ? { today: true } : {}), ...fields } satisfies CreateIssueP,
       ...(todayDate ? { meta: { todayDate, ...(todayWorkspaceId ? { todayWorkspaceId } : {}) } } : {}),
     })
     return issueId
@@ -162,9 +164,9 @@ export class IssueCreates {
         number: 0,
         key: null,
         title: p.title,
-        statusId: defaultStatus(project?.statuses ?? [])?.id ?? '',
-        typeId: orderTypes(project?.types ?? [])[0]?.id ?? '',
-        priority: 'none',
+        statusId: p.statusId ?? defaultStatus(project?.statuses ?? [])?.id ?? '',
+        typeId: p.typeId ?? orderTypes(project?.types ?? [])[0]?.id ?? '',
+        priority: p.priority ?? 'none',
         // New issues go on top; the server's answer brings the stored rank.
         rank: rankAbove(cache.topRank(p.orgId, p.projectId)),
         parentId: p.parent ?? '',

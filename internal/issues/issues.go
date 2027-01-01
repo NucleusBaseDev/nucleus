@@ -153,6 +153,9 @@ type Issue struct {
 	ParentID string `json:"parentId"`
 	// Claim says who is working on the issue, null when nobody claimed it.
 	Claim *Claim `json:"claim"`
+	// Criteria counts the description's acceptance criteria. It is left out
+	// where nobody counted them, which doesn't say that there are none.
+	Criteria *Criteria `json:"criteria,omitempty"`
 	// Custom holds the issue's custom attribute values by attribute name
 	// (FR-49): a string, or a number for a number attribute; a user
 	// attribute holds the user id. CustomByID is the same by attribute id.
@@ -230,6 +233,8 @@ type Store interface {
 	OrderStore
 	TodayStore
 	DeactivatedStore
+	CriteriaStore
+	DoneStore
 	// Projects lists the workspace's projects in creation order (created_at,
 	// then id), after the project `after` ("" for the start), at most limit.
 	Projects(ctx context.Context, orgID, workspaceID, after string, limit int) ([]Project, error)

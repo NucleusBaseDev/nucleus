@@ -22,6 +22,8 @@ export class IssueCache {
   readonly changes = new IssueChanges()
   /** When the open count of each project's row was read (IssueChanges.mark). */
   private readonly openCountedAt = new Map<string, number>()
+  /** The same for the issues done this week, which fewer answers bring. */
+  private readonly doneCountedAt = new Map<string, number>()
 
   constructor(qc: QueryClient, queue: CommandQueue, signals: Signals<IssuesEvent>) {
     this.qc = qc
@@ -34,6 +36,7 @@ export class IssueCache {
     this.parentKeys.clear()
     this.changes.clear()
     this.openCountedAt.clear()
+    this.doneCountedAt.clear()
   }
 
   // ---- issues -----------------------------------------------------------------
@@ -41,9 +44,11 @@ export class IssueCache {
   issue(orgId: string, id: string) {
     return this.qc.getQueryData<IssueRow>(issuesKeys.issueRow(orgId, id))
   }
-  setIssue(orgId: string, row: IssueRow) {
-    const current = this.issue(orgId, row.id)
-    if (current && current.revision > row.revision) return
+  /** Stores an issue's row. An answer that didn't count the criteria leaves the count of the same description. */
+  setIssue(orgId: string, next: IssueRow) {
+    const current = this.issue(orgId, next.id)
+    if (current && current.revision > next.revision) return
+    const row = !next.criteria && current?.criteria && current.contentRevision === next.contentRevision ? { ...next, criteria: current.criteria } : next
     this.qc.setQueryData(issuesKeys.issueRow(orgId, row.id), row)
     this.changes.saw(row)
     this.signals.notify()
@@ -68,16 +73,22 @@ export class IssueCache {
   }
   /**
    * Stores a project's row; what this answer doesn't carry (statuses, types …) stays as it was. So does
-   * the open count, unless this one was read later: `countedAt` is the mark from before the read.
+   * each count, unless this one was read later: `countedAt` is the mark from before the read.
    */
   setProject(orgId: string, row: ProjectRow, countedAt?: number) {
     const cur = this.project(orgId, row.id)
-    const recount = !cur || (countedAt !== undefined && countedAt >= (this.openCountedAt.get(row.id) ?? 0))
-    if (recount && countedAt !== undefined) this.openCountedAt.set(row.id, countedAt)
+    const later = (at: Map<string, number>) => {
+      if (countedAt === undefined || countedAt < (at.get(row.id) ?? 0)) return false
+      at.set(row.id, countedAt)
+      return true
+    }
+    const recount = later(this.openCountedAt) || !cur
+    const doneThisWeek = row.doneThisWeek !== undefined && later(this.doneCountedAt) ? row.doneThisWeek : cur?.doneThisWeek
     this.qc.setQueryData<ProjectRow>(issuesKeys.project(orgId, row.id), {
       ...cur,
       ...row,
       openCount: recount ? row.openCount : cur.openCount,
+      doneThisWeek,
       statuses: row.statuses ?? cur?.statuses,
       types: row.types ?? cur?.types,
       labels: row.labels ?? cur?.labels,
@@ -89,13 +100,13 @@ export class IssueCache {
     this.signals.notify()
   }
   /** Stores the project that came with a list page or an issue. */
-  setProjectOf(orgId: string, v: ProjectPart, countedAt: number) {
-    this.setProject(orgId, { ...v.project, statuses: v.statuses, types: v.types, labels: v.labels, members: v.members, deactivatedMembers: v.deactivatedMembers, attributes: v.attributes }, countedAt)
+  setProjectOf(orgId: string, v: ProjectPart & Pick<ProjectRow, 'doneThisWeek'>, countedAt: number) {
+    this.setProject(orgId, { ...v.project, doneThisWeek: v.doneThisWeek, statuses: v.statuses, types: v.types, labels: v.labels, members: v.members, deactivatedMembers: v.deactivatedMembers, attributes: v.attributes }, countedAt)
   }
-  /** Stores a count of the project's open issues. */
-  setOpenCount(orgId: string, projectId: string, openCount: number, countedAt: number) {
+  /** Stores the project's counts. */
+  setCounts(orgId: string, projectId: string, counts: { openCount: number; doneThisWeek: number }, countedAt: number) {
     const cur = this.project(orgId, projectId)
-    if (cur) this.setProject(orgId, { ...cur, openCount }, countedAt)
+    if (cur) this.setProject(orgId, { ...cur, ...counts }, countedAt)
   }
 
   // ---- lists ------------------------------------------------------------------
@@ -115,6 +126,14 @@ export class IssueCache {
     if (!p) return 0
     const changes = this.changes.since(projectId, this.openCountedAt.get(projectId) ?? 0)
     return Math.max(0, changes.reduce((open, c) => open + openedBy(p, c), p.openCount))
+  }
+  /** The same for the issues done in the last 7 days: 0 until the server has counted them. */
+  doneThisWeek(orgId: string, projectId: string) {
+    const p = this.project(orgId, projectId)
+    if (p?.doneThisWeek === undefined) return 0
+    const since = Date.now() - DONE_WEEK_MS
+    const changes = this.changes.since(projectId, this.doneCountedAt.get(projectId) ?? 0)
+    return Math.max(0, changes.reduce((done, c) => done + doneOne(p, c.after, since) - doneOne(p, c.before, since), p.doneThisWeek))
   }
   /** The first rank among the project's cached issues ('' when there is none). */
   topRank(orgId: string, projectId: string): string {
@@ -166,7 +185,17 @@ export class IssueCache {
 /** What a change adds to the project's open issues: 1, 0 or -1. */
 const openedBy = (p: ProjectRow, c: Uncounted) => openOne(p, c.after) - openOne(p, c.before)
 
+/** How far back "done this week" goes, as the server counts it (issues.DoneWeek). */
+const DONE_WEEK_MS = 7 * 86_400_000
+
+/** 1 for an issue in a done status that came there after `since`. */
+function doneOne(p: ProjectRow, r: IssueRow | undefined, since: number): number {
+  return r && !r.failed && categoryOf(p, r.statusId) === 'done' && !!r.doneAt && Date.parse(r.doneAt) >= since ? 1 : 0
+}
+
 /** 1 for an issue that counts as open: there, not refused, and not in a done status. */
 function openOne(p: ProjectRow, r: IssueRow | undefined): number {
-  return r && !r.failed && p.statuses?.find((s) => s.id === r.statusId)?.category !== 'done' ? 1 : 0
+  return r && !r.failed && categoryOf(p, r.statusId) !== 'done' ? 1 : 0
 }
+
+export const categoryOf = (p: ProjectRow | undefined, statusId: string) => p?.statuses?.find((s) => s.id === statusId)?.category

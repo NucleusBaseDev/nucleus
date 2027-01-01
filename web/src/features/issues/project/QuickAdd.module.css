@@ -1,3 +1,25 @@
+/* The board column the issue goes in. */
+.place {
+  align-items: center;
+  background: var(--chip);
+  border-radius: var(--round-full);
+  color: var(--chip-ink);
+  display: inline-flex;
+  font-size: var(--text-meta);
+  font-weight: var(--weight-ui);
+  gap: var(--space-5);
+  line-height: 24px;
+  max-width: 45%;
+  min-width: 0;
+  padding: 0 var(--space-10) 0 var(--space-6);
+}
+
+.place > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .caps {
   display: inline-flex;
   gap: var(--spacing-1);

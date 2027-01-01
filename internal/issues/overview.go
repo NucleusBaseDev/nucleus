@@ -33,6 +33,8 @@ type OverviewQuery struct {
 type ListOverview struct {
 	// Open is the project's open issues, whatever the view leaves out.
 	Open int64 `json:"open"`
+	// DoneThisWeek is the project's issues finished in the last DoneWeek.
+	DoneThisWeek int64 `json:"doneThisWeek"`
 	// Total is the issues in the view, each counted once.
 	Total int `json:"total"`
 	// Groups is the count per group, as on the list's pages.
@@ -87,7 +89,11 @@ func (r *Reader) Overview(ctx context.Context, a access.Actor, orgID, projectID 
 	if err != nil {
 		return ListOverview{}, false, err
 	}
-	out := ListOverview{Open: parts.Project.OpenCount, Total: len(rows)}
+	done, err := r.store.DoneSince(ctx, orgID, projectID, now().Add(-DoneWeek))
+	if err != nil {
+		return ListOverview{}, false, err
+	}
+	out := ListOverview{Open: parts.Project.OpenCount, DoneThisWeek: done, Total: len(rows)}
 	if group != "" {
 		out.Groups = orderGroups(group, parts, countGroups(rows))
 	}

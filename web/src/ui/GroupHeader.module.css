@@ -59,15 +59,6 @@
   margin-left: auto;
 }
 
-.groupHead[data-empty] {
-  background: none;
-  color: var(--muted);
-}
-
-.groupHead[data-empty] .toggle {
-  min-height: 30px;
-}
-
 @media (pointer: coarse) {
   .toggle {
     position: relative;

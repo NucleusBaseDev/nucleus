@@ -7,7 +7,6 @@ import { announce } from '../../ui/announce'
 import { PlusIcon } from '../../ui/icons'
 import { useToday } from '../../ui/clock'
 import { IssueLine } from '../../ui/IssueLine'
-import { useIsPhone } from '../../ui/useIsPhone'
 import { issueParts } from './issueParts'
 import type { IssueTrail, SubIssueRow } from './hierarchy'
 import addField from '../../ui/addField.module.css'
@@ -33,7 +32,6 @@ export function SubIssues({ orgId, issue, project, subs, trail, canEdit }: {
 }) {
   const { adding, title, setTitle, error, opener, input, open, onKeyDown, onBlur } = useSubIssueField(orgId, project.id, issue.id)
   const issues = useIssues()
-  const phone = useIsPhone()
   const today = useToday()
   const category = (r: SubIssueRow) => project.statuses?.find((s) => s.id === r.statusId)?.category ?? 'unstarted'
   const done = subs.filter((r) => category(r) === 'done').length
@@ -68,8 +66,7 @@ export function SubIssues({ orgId, issue, project, subs, trail, canEdit }: {
         <ul className={rows.rows} data-testid="sub-issue-list">
           {subs.map((r) => {
             const row = issues.issue(orgId, r.id)
-            // On the phone a title would have no room beside them.
-            const { priority, due, assignee } = row && !phone ? issueParts(row, project, today) : {}
+            const { priority, due, assignee } = row ? issueParts(row, project, today) : {}
             return (
               <li key={r.id} className={rows.row} data-testid="sub-issue" data-pending={!r.key || undefined}>
                 <IssueLine

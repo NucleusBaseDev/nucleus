@@ -21,3 +21,8 @@
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
 }
+
+/* A drag moves the board by itself. */
+[data-phone] .columns[data-dragging] {
+  scroll-snap-type: none;
+}

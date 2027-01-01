@@ -15,7 +15,7 @@ import type { ItemTrashed } from './api.gen'
 import { command, newId, type Priority, type SavedJSON } from './client'
 import type { HistoryData } from './history'
 import { IssueCache } from './issueCache'
-import { IssueCreates } from './issueCreates'
+import { IssueCreates, type NewIssueFields } from './issueCreates'
 import { IssueDrafts } from './issueDrafts'
 import {
   registerIssueFields,
@@ -135,6 +135,10 @@ export class IssuesData {
    */
   openCount(orgId: string, projectId: string) {
     return this.cache.openCount(orgId, projectId)
+  }
+  /** The project's issues done in the last 7 days, counted in the same way. */
+  doneThisWeek(orgId: string, projectId: string) {
+    return this.cache.doneThisWeek(orgId, projectId)
   }
   /** This tab's changes that a count read at `mark` may not include. */
   changesSince(projectId: string, mark: number) {
@@ -309,9 +313,9 @@ export class IssuesData {
   forgetProjectCreate(projectId: string) {
     this.creates.forgetProjectCreate(projectId)
   }
-  /** Quick-add: the issue shows at once with a pending key; returns its id. With parentId, a sub-issue of that issue. */
-  createIssue(orgId: string, projectId: string, title: string, parentId?: string, todayDate?: string, todayWorkspaceId?: string) {
-    return this.creates.createIssue(orgId, projectId, title, parentId, todayDate, todayWorkspaceId)
+  /** Quick-add: the issue shows at once with a pending key; returns its id. With parentId, a sub-issue of that issue. `fields` replace the project's defaults. */
+  createIssue(orgId: string, projectId: string, title: string, parentId?: string, todayDate?: string, todayWorkspaceId?: string, fields?: NewIssueFields) {
+    return this.creates.createIssue(orgId, projectId, title, parentId, todayDate, todayWorkspaceId, fields)
   }
   /** Today creates remain recoverable even if their project list cannot load. */
   pendingToday(orgId: string) {

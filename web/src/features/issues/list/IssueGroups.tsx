@@ -17,9 +17,9 @@ import styles from './IssueGroups.module.css'
 /**
  * The list: the issues' rows by group, each group under a head that folds it
  * (no head when nothing is grouped), and sub-issues nested under a parent in
- * the same group.
+ * the same group. A group without issues isn't shown.
  */
-export function IssueGroups({ project, groups, field, manual, canEdit, countOf, folds, nests, rowPicker, errors, onMoved, listView }: {
+export function IssueGroups({ project, groups, field, manual, canEdit, countOf, isEmpty, folds, nests, rowPicker, errors, onMoved, listView }: {
   project: ProjectRow
   groups: ListGroup[]
   field: GroupField
@@ -27,6 +27,8 @@ export function IssueGroups({ project, groups, field, manual, canEdit, countOf, 
   manual: boolean
   canEdit: boolean
   countOf: (g: ListGroup) => string
+  /** Known to have no issues, whatever is loaded. */
+  isEmpty: (g: ListGroup) => boolean
   folds: ReturnType<typeof useGroupFolds>
   nests: ReturnType<typeof useNestFolds>
   rowPicker: ReturnType<typeof useRowPicker>
@@ -40,9 +42,9 @@ export function IssueGroups({ project, groups, field, manual, canEdit, countOf, 
   const { closed, setClosed } = nests
   const { picker, closePicker } = rowPicker
   const orderOf = useRowMoves({ manual, onMoved })
-  const nested = groups.map((g) => nestRows(g.issues))
+  const shown = field === 'none' ? groups : groups.filter((g) => !isEmpty(g))
+  const nested = shown.map((g) => nestRows(g.issues))
   const nesting = nested.some((rows) => rows.some((r) => r.depth > 0))
-  const stacked = nested.some((rows) => rows.some((r) => !!r.issue.parentId))
   /** Keeps a row that is about to change status, and its completion feedback, in sight. */
   const openGroupOf = (statusId: string, issue: IssueRow) => {
     const target = groups.find((group) => group.status?.id === statusId)
@@ -51,9 +53,9 @@ export function IssueGroups({ project, groups, field, manual, canEdit, countOf, 
     if (over.length) setClosed(over, false)
   }
   return (
-    <KeepRowFocus parentOf={(id) => issues.issue(orgId, id)?.parentId}>
+    <KeepRowFocus parentOf={(id) => issues.issue(orgId, id)?.parentId} groups={shown.map((g) => g.value).join()}>
       <div className={styles.groups} data-testid="issue-list" data-view-items>
-        {groups.map((g, at) => {
+        {shown.map((g, at) => {
           const id = `group-${g.value || 'none'}`
           const places = siblingPlaces(nested[at])
           const rows = (
@@ -63,7 +65,6 @@ export function IssueGroups({ project, groups, field, manual, canEdit, countOf, 
                   key={r.issue.id}
                   row={r}
                   nesting={nesting}
-                  stacked={stacked}
                   onToggle={() => setClosed([r.issue.id], !r.hidden)}
                   project={project}
                   canEdit={canEdit}
@@ -80,7 +81,7 @@ export function IssueGroups({ project, groups, field, manual, canEdit, countOf, 
           if (field === 'none') return <section key="all" data-issue-group="" aria-label="Issues">{g.issues.length > 0 && rows}</section>
           return (
             <section key={id} data-issue-group="" aria-labelledby={id}>
-              <GroupHeader id={id} icon={<GroupMark group={g} field={field} />} name={g.name} count={countOf(g)} open={!folded(g)} onToggle={(open) => setFolded([g], !open)} empty={!g.issues.length} />
+              <GroupHeader id={id} icon={<GroupMark group={g} field={field} />} name={g.name} count={countOf(g)} open={!folded(g)} onToggle={(open) => setFolded([g], !open)} />
               {!folded(g) && g.issues.length > 0 && rows}
             </section>
           )

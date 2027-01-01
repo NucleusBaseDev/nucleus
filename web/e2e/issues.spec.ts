@@ -26,7 +26,8 @@ const rowOf = (page: Page, title: string) => page.getByTestId('issue-row').filte
 async function openProject(page: Page, org: Org, p: Project) {
   await page.goto(`/o/${org.orgId}/p/${p.keyPrefix}`)
   await expect(page.getByRole('heading', { level: 1, name: p.name })).toBeVisible()
-  await expect(page.getByTestId('issue-list')).toBeVisible()
+  // A project without issues has a message in the place of its groups.
+  await expect(page.getByTestId('issue-row').first().or(page.getByTestId('no-issues'))).toBeVisible()
 }
 
 test.describe('basic issues', () => {
@@ -217,8 +218,11 @@ test.describe('basic issues', () => {
 
     await expect(page).toHaveURL(new RegExp(`/o/${org.orgId}/p/${key}$`))
     await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
-    const groups = page.getByTestId('issue-list').getByRole('heading', { level: 2 })
-    await expect(groups).toHaveText(['Backlog0', 'Todo0', 'In progress0', 'Review0', 'Done0'])
+    // No issue, no group: the board has every status, and so has the phone in its tabs.
+    await expect(page.getByTestId('no-issues')).toContainText('No issues yet')
+    await expect(page.getByTestId('issue-list').getByRole('heading', { level: 2 })).toHaveCount(0)
+    await activate(page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }))
+    await expect(page.getByTestId('board-column').getByTestId('column-name')).toHaveText(['Backlog', 'Todo', 'In progress', 'Review', 'Done'])
 
     // The Projects list shows it as the current project (FEN-176); a second project with the same prefix is refused inline.
     rail = await openRail(page)
@@ -304,7 +308,7 @@ test.describe('basic issues', () => {
     await page.clock.runFor(700)
     await expect(done.getByTestId('status-button')).not.toHaveAttribute('data-celebrate', '')
     await page.clock.resume()
-    await expect(page.getByTestId('issue-list').getByRole('heading', { level: 2 })).toHaveText(['Backlog0', 'Todo2', 'In progress0', 'Review0', 'Done1'])
+    await expect(page.getByTestId('issue-list').getByRole('heading', { level: 2 })).toHaveText(['Todo2', 'Done1'])
 
     // Stored on the server.
     await expect.poll(async () => {

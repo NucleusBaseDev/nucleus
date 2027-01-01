@@ -30,17 +30,16 @@ export type RowLineProps = {
   state?: 'unsaved' | 'overdue'
   /** The title steps back: the item is done, or not saved yet. */
   quiet?: boolean
-  /** On the phone: all on one line, the title on a line of its own above the rest, or that with a title of up to two lines. */
-  phone?: 'line' | 'stacked' | 'wrapped'
 }
 
 /**
  * The line of a row in a list of issues and pages (DESIGN, Issue row): the
- * columns, the hover and the phone's layout. An issue is an `IssueLine`, which
+ * columns, the hover and the phone's layout: there the title has the full
+ * width and up to two lines, and the rest is on a line below it. An issue is an `IssueLine`, which
  * fills this one. A click anywhere but on a control of the row opens the item:
  * the link reaches over the whole line, behind the controls.
  */
-export function RowLine({ lead, icon, mark, afterMark, title, afterTitle, note, end, ownEnd, tail, open, state, quiet = false, phone = 'line' }: RowLineProps) {
+export function RowLine({ lead, icon, mark, afterMark, title, afterTitle, note, end, ownEnd, tail, open, state, quiet = false }: RowLineProps) {
   const main: RowMain = {
     className: styles.main,
     'data-focus-ring': 'none',
@@ -60,11 +59,11 @@ export function RowLine({ lead, icon, mark, afterMark, title, afterTitle, note, 
     ),
   }
   return (
-    <div className={styles.line} data-focus-ring="within inset" data-state={state} data-quiet={quiet ? '' : undefined} data-note={note ? '' : undefined} data-phone={phone} data-testid="row-line">
+    <div className={styles.line} data-focus-ring="within inset" data-state={state} data-quiet={quiet ? '' : undefined} data-note={note ? '' : undefined} data-tail={tail ? '' : undefined} data-testid="row-line">
       {lead}
       <span className={styles.icon}>{icon}</span>
       {open ? open(main) : <span {...main} />}
-      {tail}
+      {tail && <span className={styles.tail}>{tail}</span>}
     </div>
   )
 }

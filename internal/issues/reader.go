@@ -21,11 +21,12 @@ const (
 type Reader struct {
 	store       Store
 	preferences *settings.Reader
+	criteria    *criteriaCache
 }
 
 // NewReader returns a Reader over s.
 func NewReader(s Store, preferences ...*settings.Reader) *Reader {
-	r := &Reader{store: s}
+	r := &Reader{store: s, criteria: &criteriaCache{}}
 	if len(preferences) > 0 {
 		r.preferences = preferences[0]
 	}
@@ -116,6 +117,8 @@ type IssueList struct {
 	Parents    []IssueSummary `json:"parents,omitempty"`
 	Groups     []GroupCount   `json:"groups,omitempty"`
 	NextCursor string         `json:"nextCursor,omitempty"`
+	// DoneThisWeek is as in ListOverview. Only ScreenIssues fills it.
+	DoneThisWeek int64 `json:"doneThisWeek"`
 	// cursors[k] continues the list after Issues[k].
 	cursors []string
 }

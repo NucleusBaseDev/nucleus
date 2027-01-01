@@ -16,6 +16,7 @@ const fixtures = vi.hoisted(() => {
     onEvent: vi.fn(() => () => {}),
     loadMore: vi.fn(async () => {}),
     openCount: vi.fn(() => 2),
+    doneThisWeek: vi.fn(() => 0),
     issue: vi.fn((_org: string, id: string): ReturnType<typeof issue> | undefined => result.model.groups.flatMap((g) => g.issues).find((i) => i.id === id)),
     parentKey: vi.fn((_org: string, i: { parentId: string }) => `PRJ-${i.parentId}`),
   }
@@ -65,6 +66,7 @@ beforeEach(() => {
   role.userId = 'reader'
   fixtures.project.id = 'p1'
   takeReturnFocus()
+  fixtures.result.query.isFetching = false
   fixtures.result.query.data = { loaded: true, nextCursor: 'next', loadingMore: false, loadError: '' }
   fixtures.result.model.groups = [
     { value: 's1', name: 'Todo', status: fixtures.statuses[0], issues: [fixtures.issue('1', 's1')] },
@@ -83,6 +85,78 @@ it('advertises the quick-add character key only when enabled', () => {
   view.rerender(<ProjectScreen projectKey="PRJ" />)
   expect(input.hasAttribute('aria-keyshortcuts')).toBe(false)
   expect(screen.getByTestId('quick-add-caps').textContent).toBe('↵')
+})
+
+describe('groups and columns without issues', () => {
+  const board = () => fireEvent.click(screen.getByRole('radio', { name: 'Board' }))
+  const names = (testId: string) => screen.queryAllByTestId(testId).map((e) => e.textContent)
+  const strips = () => screen.getAllByTestId('board-column').filter((c) => c.hasAttribute('data-folded')).map((c) => c.dataset.drop)
+  afterEach(() => { fixtures.counts.current = undefined })
+
+  it('leaves out an empty group, but not one whose issues are still to be loaded or counted', () => {
+    fixtures.result.model.groups[1].issues = []
+    const view = render(<ProjectScreen projectKey="PRJ" />)
+    expect(names('group-name')).toEqual(['Todo', 'Review'])
+    fixtures.counts.current = new Map([['s1', 1], ['s2', 40]])
+    view.rerender(<ProjectScreen projectKey="PRJ" search={{ sort: 'title' }} />)
+    expect(names('group-name')).toEqual(['Todo', 'Review'])
+    board()
+    expect(strips()).toEqual([])
+    fixtures.counts.current = new Map([['s1', 1]])
+    view.rerender(<ProjectScreen projectKey="PRJ" search={{ sort: 'due' }} />)
+    expect(strips()).toEqual(['s2'])
+  })
+
+  it('shows nothing half counted while the list is read', () => {
+    fixtures.result.query = { ...fixtures.result.query, data: { ...fixtures.result.query.data, loaded: false }, isFetching: true }
+    const view = render(<ProjectScreen projectKey="PRJ" />)
+    expect(names('group-name')).toEqual([])
+    // Offline nothing is read: what this tab knows shows.
+    fixtures.result.query = { ...fixtures.result.query, isFetching: false }
+    view.rerender(<ProjectScreen projectKey="PRJ" search={{ sort: 'title' }} />)
+    expect(names('group-name')).toEqual(['Todo', 'Review'])
+  })
+
+  it('keeps a column folded by hand a strip when it empties and fills again', () => {
+    fixtures.result.query.data.nextCursor = ''
+    render(<ProjectScreen projectKey="PRJ" />)
+    board()
+    fireEvent.click(screen.getByRole('button', { name: 'Fold column, Review' }))
+    cleanup()
+    const issues = fixtures.result.model.groups[1].issues
+    fixtures.result.model.groups[1].issues = []
+    const view = render(<ProjectScreen projectKey="PRJ" />)
+    expect(screen.getByRole('button', { name: 'Review, empty. Open' })).toBeTruthy()
+    fixtures.result.model.groups[1].issues = issues
+    view.rerender(<ProjectScreen projectKey="PRJ" search={{ sort: 'title' }} />)
+    expect(screen.getByRole('button', { name: 'Show Review, 1 issue' })).toBeTruthy()
+  })
+
+  it('folds an empty column for now only', () => {
+    fixtures.result.query.data.nextCursor = ''
+    const issues = fixtures.result.model.groups[1].issues
+    fixtures.result.model.groups[1].issues = []
+    const view = render(<ProjectScreen projectKey="PRJ" />)
+    board()
+    fireEvent.click(screen.getByRole('button', { name: 'Review, empty. Open' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Fold column, Review' }))
+    expect(strips()).toEqual(['s2'])
+    fixtures.result.model.groups[1].issues = issues
+    view.rerender(<ProjectScreen projectKey="PRJ" search={{ sort: 'title' }} />)
+    expect(strips()).toEqual([])
+  })
+
+  it('gives readers no + and no advice to write the first issue', () => {
+    role.canEdit = false
+    fixtures.result.query.data.nextCursor = ''
+    const view = render(<ProjectScreen projectKey="PRJ" />)
+    board()
+    expect(screen.getAllByTestId('board-column')).toHaveLength(2)
+    expect(screen.queryByTestId('column-add')).toBeNull()
+    for (const g of fixtures.result.model.groups) g.issues = []
+    view.rerender(<ProjectScreen projectKey="PRJ" search={{ sort: 'title' }} />)
+    expect(screen.getByTestId('no-issues').textContent).toBe('No issues yet')
+  })
 })
 
 /** From the Group menu. */
@@ -109,6 +183,14 @@ it('remembers collapsed groups separately for each person and project', () => {
   expect(screen.getAllByTestId('issue-row')).toHaveLength(2)
 })
 
+it('adds what was done this week to the open count, only when there is any', () => {
+  const view = render(<ProjectScreen projectKey="PRJ" />)
+  expect(screen.getByTestId('project-open-count').textContent).toBe('2 open')
+  fixtures.issues.doneThisWeek.mockReturnValueOnce(27)
+  view.rerender(<ProjectScreen projectKey="PRJ" search={{ sort: 'title' }} />)
+  expect(screen.getByTestId('project-open-count').textContent).toBe('2 open, 27 done this week')
+})
+
 describe('incremental issue navigation', () => {
   it('does not load more when moving backward from the first row', () => {
     render(<div id="content"><ProjectScreen projectKey="PRJ" /></div>)
@@ -125,7 +207,7 @@ describe('incremental issue navigation', () => {
     fireEvent.keyDown(first, { key: 'j' })
     expect(fixtures.issues.loadMore).toHaveBeenCalledExactlyOnceWith('org', 'p1', fixtures.result.view)
     expect(document.activeElement).toBe(first)
-    expect(screen.getByTestId('project-open-count').textContent).toContain('2 open')
+    expect(screen.getByTestId('project-open-count').textContent).toBe('2 open')
 
     fixtures.result.model.groups[0].issues.push(fixtures.issue('3', 's1'))
     fixtures.result.model = { ...fixtures.result.model }

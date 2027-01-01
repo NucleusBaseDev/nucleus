@@ -1,17 +1,38 @@
-import { useState, type KeyboardEvent, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+
+/** How far the board scrolls to show this column at its left edge. */
+const startOf = (box: HTMLElement, i: number) =>
+  (box.children[i] as HTMLElement).offsetLeft - box.offsetLeft - parseFloat(getComputedStyle(box).paddingLeft || '0')
 
 /**
  * On a phone the board shows one column at a time. `active` is the one in
- * view; the tabs, their keys and swiping the columns change it.
+ * view; the tabs, their keys and swiping the columns change it. The board opens
+ * at the column `first`, once it is known. `onChoose` hears of a column chosen
+ * by its tab.
  */
-export function useColumnTabs({ columns, count, phone }: { columns: RefObject<HTMLElement | null>; count: number; phone: boolean }) {
+export function useColumnTabs({ columns, count, first, phone, onChoose }: {
+  columns: RefObject<HTMLElement | null>
+  count: number
+  first?: number
+  phone: boolean
+  onChoose?: (i: number) => void
+}) {
   const [active, setActive] = useState(0)
+  const opened = useRef(false)
+
+  useLayoutEffect(() => {
+    const box = columns.current
+    if (!phone || !box || first === undefined || opened.current) return
+    opened.current = true
+    // Swiped already, it stays where it is. The scroll tells which tab is the current one.
+    if (first > 0 && box.scrollLeft === 0) box.scrollTo({ left: startOf(box, first), behavior: 'instant' })
+  }, [columns, first, phone])
 
   const scrollTo = (i: number) => {
     const box = columns.current
-    const col = box?.children[i] as HTMLElement | undefined
-    if (box && col) box.scrollTo({ left: col.offsetLeft - box.offsetLeft - parseFloat(getComputedStyle(box).paddingLeft || '0'), behavior: 'smooth' })
+    if (box?.children[i]) box.scrollTo({ left: startOf(box, i), behavior: 'smooth' })
     setActive(i)
+    onChoose?.(i)
   }
 
   /** Follows a swipe: the column nearest the start is the one in view. */

@@ -14,8 +14,8 @@ type Unset = 'createdBy' | 'createdAt' | 'statusChangedAt' | 'doneAt' | 'assigne
 /** An issue row. A create the server has not confirmed has no key yet (number 0). */
 export type IssueRow = Omit<IssueJSON, Unset | 'key'> & Partial<Pick<IssueJSON, Unset>> & { key: string | null } & RowState
 
-/** A project row; statuses, types, labels, members and the custom attributes that apply arrive with the project's issue list and issue view. */
-export type ProjectRow = ProjectJSON & { statuses?: StatusJSON[]; types?: IssueTypeJSON[]; labels?: LabelJSON[]; members?: ProjectMemberJSON[]; deactivatedMembers?: ProjectMemberJSON[] | null; attributes?: AttributeDefJSON[] }
+/** A project row; the number of issues done this week, statuses, types, labels, members and the custom attributes that apply arrive with the project's issue list and issue view. */
+export type ProjectRow = ProjectJSON & { doneThisWeek?: number; statuses?: StatusJSON[]; types?: IssueTypeJSON[]; labels?: LabelJSON[]; members?: ProjectMemberJSON[]; deactivatedMembers?: ProjectMemberJSON[] | null; attributes?: AttributeDefJSON[] }
 
 /** An issue's description as this tab has it, and the last content_revision acknowledged for it. */
 export type IssueDetail = { description: Doc; contentRevision: number }

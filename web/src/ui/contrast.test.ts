@@ -50,6 +50,7 @@ const PAIRS: [text: string, fill: string | null][] = [
   ['--accent-text', null],
   ['--muted', null],
   ['--muted', '--code-surface'],
+  ['--quiet-ink', '--quiet-surface'],
   // The item meta line and the AI banner (both gradient stops).
   ['--faint', null],
   // A title's gradient, at both ends.

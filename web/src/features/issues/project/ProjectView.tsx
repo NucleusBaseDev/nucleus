@@ -15,12 +15,15 @@ import { BoardView } from '../board/BoardView'
 import { FilterBar } from '../FilterBar'
 import { IssueGroups } from '../list/IssueGroups'
 import { useRowPicker } from '../list/useRowPicker'
+import type { NewIssuePlace } from '../newIssuePlace'
 import { listMode, rememberListMode, useGroupFolds, useQuickAddRequest, type ListMode } from '../route'
 import { TitleFilter } from '../TitleFilter'
 import { useNestFolds } from '../useNestFolds'
 import { LoadNotes } from './LoadNotes'
+import { NoIssues } from './NoIssues'
 import { QuickAdd } from './QuickAdd'
 import { QuickAddSheet } from './QuickAddSheet'
+import { useAddedInView } from './useAddedInView'
 import { useLoadMore } from './useLoadMore'
 import { useProjectCommands } from './useProjectCommands'
 import { useRefusedChanges } from './useRefusedChanges'
@@ -39,7 +42,9 @@ export function ProjectView({ userId, project, search }: { userId: string; proje
   const searchKey = JSON.stringify(search)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const asked = useMemo(() => viewFromSearch(search), [searchKey])
-  const { query, model, project: row, view } = useIssueList(orgId, project.id, asked)
+  const { query, model: read, project: row, view } = useIssueList(orgId, project.id, asked)
+  // Rows this tab made before the list was read: which groups have issues isn't known yet.
+  const model = query.data?.loaded === false && query.isFetching ? undefined : read
   const counts = useGroupCounts(orgId, project.id, view, query.data)
   const [mode, setModeState] = useState<ListMode>(() => listMode(orgId, project.id))
   const folds = useGroupFolds(userId, project.id, mode, view.group)
@@ -57,11 +62,16 @@ export function ProjectView({ userId, project, search }: { userId: string; proje
   const phone = useIsPhone()
   const [adding, setAdding] = useState(false)
   if (adding && !phone) setAdding(false)
-  const addIssue = () => {
+  // A board column's + was pressed: what is typed next goes in that column.
+  const [chosen, setPlace] = useState<NewIssuePlace>()
+  const place = chosen?.field === view.group ? chosen : undefined
+  const addIssue = (to?: NewIssuePlace) => {
+    setPlace(to)
     if (phone) setAdding(true)
     else quickAdd.current?.focus()
     return phone || !!quickAdd.current
   }
+  const onAdded = useAddedInView({ model, place })
   useQuickAddRequest(project.id, addIssue, canEdit)
   const loadMore = useLoadMore({ orgId, projectId: project.id, view, query })
   const move = useRowSteps({ model, hasMore: !!query.data?.nextCursor, loadMore })
@@ -81,15 +91,20 @@ export function ProjectView({ userId, project, search }: { userId: string; proje
       </div>
     )
   }
+  const done = issues.doneThisWeek(orgId, p.id)
   const incomplete = isIncomplete(query.data)
   // A group's count: over the whole filtered list while pages are missing ("12+" until it is known), else the rows shown.
   const countOf = (g: ListGroup) => (incomplete ? String(counts?.get(g.value) ?? (counts ? 0 : `${g.issues.length}+`)) : String(g.issues.length))
-  const empty = !!model && model.groups.every((g) => g.issues.length === 0) && hasFilters(view) && !incomplete
+  /** While pages are missing, only the count says so, and not before it is known. */
+  const isEmpty = (g: ListGroup) => !g.issues.length && (!incomplete || (!!counts && !counts.get(g.value)))
+  const empty = !!model && model.groups.every(isEmpty)
+  const filtered = hasFilters(view)
   const { folded, setFolded } = folds
-  const allFolded = !!model?.groups.length && model.groups.every(folded)
+  const shownGroups = model?.groups.filter((g) => !isEmpty(g)) ?? []
+  const allFolded = shownGroups.length > 0 && shownGroups.every(folded)
   return (
     <section className={styles.project} data-testid="project" data-mode={mode} aria-labelledby="project-title">
-      <ScreenHeader id="project-title" title={p.name} summary={`${issues.openCount(orgId, p.id)} open`} summaryTestId="project-open-count" cover>
+      <ScreenHeader id="project-title" title={p.name} summary={`${issues.openCount(orgId, p.id)} open${done ? `, ${done} done this week` : ''}`} summaryTestId="project-open-count" cover>
         <FilterBar
           view={view}
           project={p}
@@ -105,14 +120,15 @@ export function ProjectView({ userId, project, search }: { userId: string; proje
         <div className={styles.fields} data-testid="project-fields">
           {canEdit && (
             <div className={styles.quickAdd}>
-              <QuickAdd ref={quickAdd} project={p} draft={draft} />
+              <QuickAdd ref={quickAdd} project={p} draft={draft} place={place} onAdded={onAdded} onLeave={() => setPlace(undefined)} />
             </div>
           )}
           <TitleFilter value={view.q} onChange={(q) => setView({ ...view, q })} className={styles.titleFilter} />
         </div>
       )}
-      {canEdit && phone && adding && <QuickAddSheet project={p} draft={draft} onClose={() => setAdding(false)} />}
-      {empty && (
+      {canEdit && phone && adding && <QuickAddSheet project={p} draft={draft} place={place} onAdded={onAdded} onClose={() => setAdding(false)} />}
+      {empty && !filtered && <NoIssues canEdit={canEdit} phone={phone} />}
+      {empty && filtered && (
         <div className={styles.filteredEmpty} role="status" data-testid="filtered-empty">
           <p className={emptyState.emptyTitle}>No issues match these filters.</p>
           <Button size="small" onClick={() => setView(clearFilters(view))}>
@@ -133,6 +149,9 @@ export function ProjectView({ userId, project, search }: { userId: string; proje
             manual={view.sort === 'manual'}
             canEdit={canEdit}
             countOf={countOf}
+            isEmpty={isEmpty}
+            counted={!incomplete || !!counts}
+            onAdd={addIssue}
             errors={errors}
             onMoved={clearError}
             listView={listView}
@@ -146,6 +165,7 @@ export function ProjectView({ userId, project, search }: { userId: string; proje
           manual={view.sort === 'manual'}
           canEdit={canEdit}
           countOf={countOf}
+          isEmpty={isEmpty}
           folds={folds}
           nests={nests}
           rowPicker={rowPicker}

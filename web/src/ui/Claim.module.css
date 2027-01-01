@@ -1,0 +1,57 @@
+/* Who works on an issue (DESIGN Issue atoms → Claim). */
+.claim {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  font-size: var(--text-meta);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* Room around the dot for its ring. */
+.dot {
+  background: var(--accent);
+  border-radius: var(--round-full);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  flex: none;
+  height: 8px;
+  margin: 0 var(--space-8) 0 var(--space-3);
+  width: 8px;
+}
+
+.holder {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}
+
+.quiet {
+  align-items: center;
+  align-self: flex-start;
+  background: var(--quiet-surface);
+  border-radius: var(--round-full);
+  color: var(--quiet-ink);
+  display: inline-flex;
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-strong);
+  gap: var(--space-5);
+  padding: var(--space-2) var(--space-10);
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .dot {
+    background: CanvasText;
+  }
+
+  .quiet {
+    border: 1px solid CanvasText;
+  }
+}

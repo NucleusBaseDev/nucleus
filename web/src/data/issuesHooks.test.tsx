@@ -17,7 +17,7 @@ const project = {
   statuses: [status('todo', 'unstarted', 'a'), status('done', 'done', 'b')], types: [{ id: 'task', projectId: P, name: 'Task', rank: 'a' }],
 } as ProjectRow
 const issue = (id: string, statusId = 'todo') => ({ id, projectId: P, number: 1, key: 'BLD-1', title: id, statusId, typeId: 'task', priority: 'none', revision: 1, contentRevision: 1, updatedAt: '' }) as IssueRow
-const overview = (over: Partial<client.IssueOverviewJSON> = {}): client.IssueOverviewJSON => ({ open: 1100, total: 1200, position: 0, previous: null, next: null, ...over })
+const overview = (over: Partial<client.IssueOverviewJSON> = {}): client.IssueOverviewJSON => ({ open: 1100, doneThisWeek: 0, total: 1200, position: 0, previous: null, next: null, ...over })
 /** The first page of 1,200 issues. */
 const list: IdList = { ids: ['a', 'b'], loaded: true, nextCursor: 'next', countedAt: 0, groups: [{ value: 'todo', count: 1100 }, { value: 'done', count: 100 }] }
 

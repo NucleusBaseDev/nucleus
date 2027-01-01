@@ -27,12 +27,10 @@ import styles from './IssueListRow.module.css'
  * An issue's row in the list: its status, a link to the issue, the "⋯" menu
  * that moves it (button, Shift+F10, long-press), and why its last change failed.
  */
-export function IssueListRow({ row, nesting, stacked, onToggle, project, canEdit, order, error, onStatus, picker, closePicker, listView }: {
+export function IssueListRow({ row, nesting, onToggle, project, canEdit, order, error, onStatus, picker, closePicker, listView }: {
   row: NestedRow
   /** Whether any row of the list is nested: the arrows then have a column. */
   nesting: boolean
-  /** Whether the list has sub-issues, nested or not: a phone then puts titles on their own line. */
-  stacked: boolean
   onToggle: () => void
   project: ProjectRow
   canEdit: boolean
@@ -78,7 +76,6 @@ export function IssueListRow({ row, nesting, stacked, onToggle, project, canEdit
         {...parts}
         pending={!!issue.pending}
         failed={!!issue.failed}
-        phone={stacked ? 'stacked' : 'line'}
         lead={nesting && <SubIssuesToggle name={row.below ? (issue.key ?? issue.title) : undefined} closed={!!hidden} onToggle={onToggle} />}
         open={confirmed ? (main) => (
           <Link

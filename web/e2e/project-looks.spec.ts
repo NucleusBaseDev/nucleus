@@ -3,13 +3,13 @@ import { v7 as uuidv7 } from 'uuid'
 import { closeQuickAdd, cmd, createPage, isolatedOrg, openQuickAdd } from './kb-helpers.ts'
 import { activate, expect, test } from './test.ts'
 
-/** A project of its own workspace, with these issues. */
-async function setUp(page: Page, titles: string[] = []) {
+/** A project of its own workspace, with these issues, each in Todo or in its status. */
+async function setUp(page: Page, titles: string[] = [], statuses: string[] = []) {
   const org = await isolatedOrg(page.request, 'Project looks')
   const project = await cmd<{ id: string; keyPrefix: string }>(page.request, 'issues.CreateProject', { orgId: org.orgId, projectId: uuidv7(), workspaceId: org.wsId, name: 'Looks', keyPrefix: 'LOOK' })
   const keys: string[] = []
-  for (const title of titles) {
-    keys.push((await cmd<{ key: string }>(page.request, 'issues.CreateIssue', { orgId: org.orgId, projectId: project.id, issueId: uuidv7(), title })).key)
+  for (const [k, title] of titles.entries()) {
+    keys.push((await cmd<{ key: string }>(page.request, 'issues.CreateIssue', { orgId: org.orgId, projectId: project.id, issueId: uuidv7(), title, status: statuses[k] })).key)
   }
   return { org, keys, url: `/o/${org.orgId}/p/${project.keyPrefix}` }
 }
@@ -24,7 +24,7 @@ async function show(page: Page, mode: 'Board' | 'List') {
 
 test('desktop: every toolbar control is as tall as the switch, and the board uses the whole box', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 900 })
-  const { url } = await setUp(page, ['Paint the shed'])
+  const { url } = await setUp(page, [1, 2, 3, 4, 5].map((n) => `Paint shed ${n}`), ['Backlog', 'Todo', 'In progress', 'Review', 'Done'])
   await page.goto(`${url}?q=paint`)
   const toolbar = page.getByRole('group', { name: 'View', exact: true })
   const fields = page.getByTestId('project-fields')
@@ -35,10 +35,15 @@ test('desktop: every toolbar control is as tall as the switch, and the board use
     const { height } = await box(viewSwitch(page))
     const controls = [page.getByTestId('filter-button'), page.getByTestId('filter-clear'), page.getByTestId('sort-button'), page.getByTestId('group-button')]
     for (const control of controls) expect((await box(control)).height, `${mode}: ${await control.innerText()}`).toBe(height)
-    sizes.push([await box(toolbar), await box(fields), await box(page.locator('#content'))])
+    sizes.push([await box(toolbar), await box(page.locator('#content'))])
   }
   // FEN-260
   expect(sizes[1]).toEqual(sizes[0])
+  const { y, height } = await box(fields)
+  await show(page, 'List')
+  // The field and the title filter end where the list does, which has a limit.
+  expect(await box(fields)).toMatchObject({ y, height, width: (await box(page.getByTestId('issue-list'))).width })
+  await show(page, 'Board')
   const inner = await page.locator('#content').evaluate((el) => {
     const s = getComputedStyle(el)
     return el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)
@@ -118,7 +123,7 @@ test('phone: the + button adds to the open project from the list and the board',
   await page.goto(url)
   await show(page, 'Board')
   // FEN-255
-  const add = page.getByRole('button', { name: 'New issue' })
+  const add = page.getByRole('button', { name: 'New issue', exact: true })
   const { width, height } = await box(add)
   expect([width, height]).toEqual([48, 48])
   // FEN-259: with no issue yet, then from the list.
