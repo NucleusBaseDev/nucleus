@@ -5,18 +5,21 @@ import { useIssues } from '../../data/issuesHooks'
 import { Button } from '../../ui/Button'
 import { announce } from '../../ui/announce'
 import { PlusIcon } from '../../ui/icons'
-import { StatusIcon } from '../../ui/StatusIcon'
+import { useToday } from '../../ui/clock'
+import { IssueLine } from '../../ui/IssueLine'
+import { useIsPhone } from '../../ui/useIsPhone'
+import { issueParts } from './issueParts'
 import type { IssueTrail, SubIssueRow } from './hierarchy'
 import addField from '../../ui/addField.module.css'
 import section from '../../ui/itemSection.module.css'
+import rows from '../../ui/rows.module.css'
 import rowNote from '../../ui/rowNote.module.css'
-import related from './relatedIssues.module.css'
 import styles from './SubIssues.module.css'
 
 /**
- * The issue view's Sub-issues (FR-42; DESIGN Issue view: a rounded list with
- * hairline separators and a 64 × 5 progress bar): each sub-issue with its
- * status icon, key and title, opening it with this issue on the way back
+ * The issue view's Sub-issues (FR-42; DESIGN Issue view: shared issue rows
+ * under a 64 × 5 progress bar): each sub-issue with its status, priority, due
+ * date and assignee, opening it with this issue on the way back
  * (Back returns here). Editors add one inline: Enter creates it and keeps the
  * field for the next, Esc closes the field.
  */
@@ -29,6 +32,9 @@ export function SubIssues({ orgId, issue, project, subs, trail, canEdit }: {
   canEdit: boolean
 }) {
   const { adding, title, setTitle, error, opener, input, open, onKeyDown, onBlur } = useSubIssueField(orgId, project.id, issue.id)
+  const issues = useIssues()
+  const phone = useIsPhone()
+  const today = useToday()
   const category = (r: SubIssueRow) => project.statuses?.find((s) => s.id === r.statusId)?.category ?? 'unstarted'
   const done = subs.filter((r) => category(r) === 'done').length
 
@@ -59,24 +65,25 @@ export function SubIssues({ orgId, issue, project, subs, trail, canEdit }: {
         )}
       </div>
       {subs.length > 0 && (
-        <ul className={related.list} data-testid="sub-issue-list">
+        <ul className={rows.rows} data-testid="sub-issue-list">
           {subs.map((r) => {
-            const content = (
-              <>
-                <StatusIcon category={category(r)} label={project.statuses?.find((s) => s.id === r.statusId)?.name ?? null} size={14} />
-                <span className={related.key}>{r.key ?? '…'}</span>
-                <span className={related.title}>{r.title}</span>
-              </>
-            )
+            const row = issues.issue(orgId, r.id)
+            // On the phone a title would have no room beside them.
+            const { priority, due, assignee } = row && !phone ? issueParts(row, project, today) : {}
             return (
-              <li key={r.id} className={related.item} data-testid="sub-issue" data-pending={!r.key || undefined}>
-                {r.key ? (
-                  <Link className={related.link} data-focus-ring="inset" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: r.key }} state={(s) => ({ ...s, issueTrail: [...trail, issue.key ?? ''] })}>
-                    {content}
-                  </Link>
-                ) : (
-                  <span className={related.link} data-focus-ring="inset">{content}</span>
-                )}
+              <li key={r.id} className={rows.row} data-testid="sub-issue" data-pending={!r.key || undefined}>
+                <IssueLine
+                  issueKey={r.key}
+                  prefix={project.keyPrefix}
+                  title={r.title}
+                  status={project.statuses?.find((s) => s.id === r.statusId)}
+                  statuses={project.statuses}
+                  priority={priority}
+                  due={due}
+                  assignee={assignee}
+                  pending={!r.key}
+                  open={r.key ? (main) => <Link {...main} to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: r.key! }} state={(s) => ({ ...s, issueTrail: [...trail, issue.key ?? ''] })} /> : undefined}
+                />
               </li>
             )
           })}

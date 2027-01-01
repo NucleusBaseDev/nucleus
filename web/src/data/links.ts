@@ -255,7 +255,11 @@ export class LinksData {
       void this.qc.invalidateQueries({ queryKey: linksKeys.backlinksAll(e.orgId) })
       void this.qc.invalidateQueries({ queryKey: linksKeys.issueLinksAll(e.orgId) })
     }
-    if (TITLE_WRITES.has(e.name)) void this.qc.invalidateQueries({ queryKey: linksKeys.titles(e.orgId) })
+    if (TITLE_WRITES.has(e.name)) {
+      void this.qc.invalidateQueries({ queryKey: linksKeys.titles(e.orgId) })
+      // Search results show names, places and statuses too.
+      void this.qc.invalidateQueries({ queryKey: ['search', e.orgId] })
+    }
   }
 
   // ---- queries ----------------------------------------------------------------

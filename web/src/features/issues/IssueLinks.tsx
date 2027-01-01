@@ -1,11 +1,12 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { IssueSummaryJSON, LinkType, TypedLinkJSON } from '../../data/client'
+import { useProjectCatalogs } from '../../data/issuesHooks'
 import { useIssueLinks, useLinks } from '../../data/linksHooks'
 import { LinkPicker } from '../../editor/LinkPicker'
 import { announce } from '../../ui/announce'
 import { CloseIcon } from '../../ui/icons'
-import { StatusIcon } from '../../ui/StatusIcon'
+import { IssueLine } from '../../ui/IssueLine'
 import { LinkGlyph, useEditorLinksFor } from '../links'
 import { PickerMenu } from '../../ui/PickerMenu'
 import { classes } from '../../ui/classes'
@@ -13,7 +14,7 @@ import { buttonLook } from '../../ui/buttonLook'
 import { IconButton } from '../../ui/Button'
 import section from '../../ui/itemSection.module.css'
 import rowNote from '../../ui/rowNote.module.css'
-import related from './relatedIssues.module.css'
+import rows from '../../ui/rows.module.css'
 import styles from './IssueLinks.module.css'
 
 /** A relation as the user picks it: the stored type, and whether this issue is its target. */
@@ -49,6 +50,7 @@ export function IssueLinks({ orgId, issue, canEdit }: { orgId: string; issue: Is
   // Focus returns to "Link issue" (the menu's trigger) after a pick or a cancel.
   const focusAdd = () => head.current?.querySelector<HTMLButtonElement>('[data-testid="link-issue"]')?.focus()
   const typed = useMemo(() => q.data?.typed ?? [], [q.data])
+  const projectOf = useProjectCatalogs(orgId, typed.map((l) => l.issue.projectId))
 
   useEffect(
     () =>
@@ -143,19 +145,21 @@ export function IssueLinks({ orgId, issue, canEdit }: { orgId: string; issue: Is
       {groups.map((g) => (
         <div key={g.word} className={styles.group} data-testid="issue-link-group">
           <h3 className={styles.word}>{capital(g.word)}</h3>
-          <ul className={related.list}>
+          <ul className={rows.rows}>
             {g.items.map((l) => (
-              <li key={l.linkId} className={related.item} data-testid="issue-link">
-                <Link className={related.link} data-focus-ring="inset" to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: l.issue.key }} aria-label={`${issue.key} ${g.word} ${l.issue.key}: ${l.issue.title}`}>
-                  <StatusIcon category={l.issue.status.category} label={null} size={14} />
-                  <span className={related.key}>{l.issue.key}</span>
-                  <span className={related.title}>{l.issue.title}</span>
-                </Link>
-                {canEdit && (
-                  <IconButton size="small" className={section.removeButton} aria-label={`Remove link: ${g.word} ${l.issue.key}`} onClick={() => remove(l)} data-testid="issue-link-remove">
-                    <CloseIcon size={12} />
-                  </IconButton>
-                )}
+              <li key={l.linkId} className={rows.row} data-testid="issue-link">
+                <IssueLine
+                  issueKey={l.issue.key}
+                  title={l.issue.title}
+                  status={projectOf(l.issue.projectId)?.statuses?.find((s) => s.id === l.issue.status.id) ?? l.issue.status}
+                  statuses={projectOf(l.issue.projectId)?.statuses}
+                  open={(main) => <Link {...main} to="/o/$orgId/issue/$issueKey" params={{ orgId, issueKey: l.issue.key }} aria-label={`${issue.key} ${g.word} ${l.issue.key}: ${l.issue.title}`} />}
+                  tail={canEdit && (
+                    <IconButton size="small" className={section.removeButton} aria-label={`Remove link: ${g.word} ${l.issue.key}`} onClick={() => remove(l)} data-testid="issue-link-remove">
+                      <CloseIcon size={12} />
+                    </IconButton>
+                  )}
+                />
               </li>
             ))}
           </ul>

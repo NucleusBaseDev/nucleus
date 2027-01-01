@@ -1,7 +1,7 @@
 /*
  * components.ai-banner (mockups/key-kb-editor.html §1-2): an AI-tagged page, in
  * read and edit mode. A slim bar edge to edge across the top of the content
- * box, above the top row; its spark in the accent, its words in accent ink.
+ * box, above the top strip; its spark in the accent, its words in accent ink.
  */
 .aiBanner {
   align-items: center;
@@ -21,6 +21,37 @@
 .aiBanner svg {
   color: var(--accent);
   flex: none;
+}
+
+/* The facts at the right, muted. A long name is cut before the sentence or the time is. */
+.facts {
+  color: var(--muted);
+  font-weight: var(--weight-text);
+}
+
+.aiBanner .facts {
+  display: flex;
+  margin-left: auto;
+  min-width: 0;
+  white-space: pre;
+}
+
+.aiBanner:not([data-phone]) .says,
+.aiBanner .dot,
+.aiBanner .edited {
+  flex: none;
+}
+
+.aiBanner .by {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Too narrow for both: the sentence alone. The mark shows the facts. */
+@container (width < 700px) {
+  .aiBanner .facts {
+    display: none;
+  }
 }
 
 /*
@@ -47,8 +78,44 @@
   }
 }
 
-/* The phone has no top row: the bar takes the top of the box, over its padding. */
+/* The phone has no top strip: the bar takes the top of the box, over its padding. */
 .aiBanner[data-phone] {
   margin: calc(var(--spacing-4) * -1) calc(var(--spacing-phone-margin) * -1) var(--spacing-3);
   padding: 0 var(--spacing-phone-margin);
+}
+
+/* ---------- Once it has scrolled away ---------- */
+/* The mark in the header; its spark keeps the banner's color. */
+.mark {
+  flex: none;
+}
+
+.mark svg,
+.note svg {
+  color: var(--accent-ink);
+  flex: none;
+}
+
+.note {
+  align-items: center;
+  color: var(--accent-ink);
+  column-gap: var(--space-9);
+  display: grid;
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
+  grid-template-columns: auto 1fr;
+  max-width: min(360px, calc(100vw - 16px));
+  padding: var(--space-12) var(--space-14);
+}
+
+/* Under the sentence, in line with it. */
+.note .facts {
+  grid-column: 2;
+  margin-top: var(--spacing-1);
+  overflow-wrap: anywhere;
+}
+
+/* On a second line whole, not broken inside the time. */
+.note .edited {
+  white-space: nowrap;
 }

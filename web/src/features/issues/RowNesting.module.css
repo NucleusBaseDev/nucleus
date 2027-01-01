@@ -1,26 +1,36 @@
 /* Sub-issues under their parent (DESIGN Board & list → List). Tokens only. */
 .item {
   --arrow: 24px;
-  --pad: var(--space-8);
+  /* A sub-issue's first step to the right is this much wider than the deeper ones. */
+  --first: var(--space-10);
+
+  /* The line's own padding (ui/RowLine.module.css). */
+  --pad: var(--space-12);
   --row-mid: calc(var(--spacing-touch-min) / 2);
   --step: var(--space-24);
 
   /* Deeper levels stop moving right, so a title keeps its room. */
   --most: 8;
 
-  padding-left: calc(min(var(--depth), var(--most)) * var(--step));
+  padding-left: calc(min(var(--depth), var(--most)) * var(--step) + min(var(--depth), 1) * var(--first));
   position: relative;
 }
 
 /* One level's line, under the middle of its parent's arrow. */
 .guide {
+  /* How far the next level stands to the right of this one. */
+  --in: calc(var(--step) + max(0, 2 - var(--level)) * var(--first));
+
   border-left: 1px solid var(--guide);
   bottom: -1px;
-  left: calc((min(var(--level), var(--most)) - 1) * var(--step) + var(--pad) + var(--arrow) / 2);
+  left: calc((min(var(--level), var(--most)) - 1) * var(--step) + min(var(--level) - 1, 1) * var(--first) + var(--pad) + var(--arrow) / 2);
   pointer-events: none;
   position: absolute;
   top: 0;
   width: 0;
+
+  /* In front of the fill of an overdue row. */
+  z-index: 1;
 }
 
 .guide[data-elbow]:not([data-on]) {
@@ -34,12 +44,12 @@
   left: 0;
   position: absolute;
   top: calc(var(--row-mid) - 1px);
-  width: calc(var(--step) + var(--pad) - var(--arrow) / 2 - var(--pad) + 2px);
+  width: calc(var(--in) - var(--arrow) / 2 + 2px);
 }
 
 /* No arrow in its place: the line reaches the status. */
 .guide[data-elbow][data-leaf]::after {
-  width: calc(var(--step) + var(--arrow) / 2);
+  width: calc(var(--in) + var(--arrow) / 2);
 }
 
 .guide[data-stem] {
@@ -59,10 +69,18 @@
   place-items: center;
   position: relative;
   width: var(--arrow);
+
+  /* In front of the status button's reach, which is wider than the button. */
+  z-index: 1;
 }
 
 button.toggle {
   cursor: pointer;
+}
+
+/* The place of an arrow: a click on it is one on the row. */
+span.toggle {
+  pointer-events: none;
 }
 
 button.toggle::after {
@@ -72,7 +90,7 @@ button.toggle::after {
 }
 
 button.toggle:hover {
-  background: var(--group-header-start, var(--group-header));
+  background: var(--group-header);
 }
 
 .toggle svg {
@@ -104,6 +122,7 @@ button.toggle:hover {
   .item {
     --arrow: 22px;
     --most: 3;
+    --pad: var(--space-8);
     --row-mid: 27px;
     --step: var(--space-14);
   }

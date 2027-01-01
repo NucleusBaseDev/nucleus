@@ -6,10 +6,9 @@ import { markdownToDoc } from '../../../data/paste'
 import { NucleusEditor } from '../../../editor/Editor'
 import { BrandedLoader } from '../../../ui/BrandedLoader'
 import type { MoreAction } from '../../../ui/MoreMenu'
-import { useIsPhone } from '../../../ui/useIsPhone'
-import { EditButton, ItemMenu, ItemSaveStatus, type EditMode } from '../../edit'
+import { ItemControls, ItemSaveStatus, type EditMode } from '../../edit'
 import { useEditorFilesFor } from '../../files'
-import { VersionControls, type Versioning } from '../../history'
+import type { Versioning } from '../../history'
 import { useEditorLinksFor } from '../../links'
 import { KeptNotice, StaleNotice } from './DescriptionNotices'
 import { saveState } from './saveState'
@@ -17,9 +16,9 @@ import { useDescriptionDraft } from './useDescriptionDraft'
 import styles from './IssueDescription.module.css'
 
 /**
- * The description in the editor, autosaved. Its save state, the Edit button
- * and the version controls go into the item bar (`actions`); on the phone the
- * controls are its "⋯" menu, with `more` at the end. A version preview
+ * The description in the editor, autosaved. Its save state and the item's
+ * controls go into the header (`actions`), with `more` at the end of their "⋯"
+ * menu. A version preview
  * (`children`) takes the editor's place. An empty description invites who may
  * edit it to add one (FEN-264).
  */
@@ -36,7 +35,6 @@ export function IssueDescription({ orgId, issueId, v, flushRef, confirmed, edit,
   children: ReactNode
 }) {
   const issues = useIssues()
-  const phone = useIsPhone()
   const links = useEditorLinksFor(orgId, issueId)
   const files = useEditorFilesFor(orgId, { kind: 'issue', id: issueId })
   const { detail, editorKey, dirty, stale, kept, reload, onChange, keepEdits } = useDescriptionDraft({ orgId, issueId, editing: edit.editing, flushRef })
@@ -51,14 +49,7 @@ export function IssueDescription({ orgId, issueId, v, flushRef, confirmed, edit,
         createPortal(
           <>
             <ItemSaveStatus state={state} text={text} note={state === 'saved' && !!v.saved} />
-            {phone ? (
-              <ItemMenu edit={edit} canEdit={canEdit} v={confirmed ? v : undefined} paused={!!stale} more={more} />
-            ) : (
-              <>
-                {canEdit && <EditButton edit={edit} />}
-                {confirmed && <VersionControls v={v} unavailable={stale ? 'Reload the newer version first.' : undefined} />}
-              </>
-            )}
+            <ItemControls edit={edit} canEdit={canEdit} v={confirmed ? v : undefined} paused={!!stale} more={more} />
           </>,
           actions,
         )}

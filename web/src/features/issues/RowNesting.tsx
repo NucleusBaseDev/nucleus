@@ -11,14 +11,12 @@ import styles from './RowNesting.module.css'
 
 /**
  * The list item of an issue at its depth. `nesting` is off where no row of the
- * list is nested. A list with sub-issues, nested or not, is `stacked`: on a
- * phone the row's own styles put the title above the rest.
+ * list is nested.
  */
-export function NestedItem({ row, className, nesting, stacked, children, ...rest }: {
+export function NestedItem({ row, className, nesting, children, ...rest }: {
   row: NestedRow
   className: string
   nesting: boolean
-  stacked: boolean
   children: ReactNode
   [data: `data-${string}`]: string | undefined
 }) {
@@ -27,7 +25,6 @@ export function NestedItem({ row, className, nesting, stacked, children, ...rest
     <li
       {...rest}
       className={classes(className, nesting && styles.item)}
-      data-stacked={stacked ? '' : undefined}
       style={nesting ? ({ '--depth': depth } as CSSProperties) : undefined}
       aria-level={nesting ? depth + 1 : undefined}
     >

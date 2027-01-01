@@ -4,6 +4,7 @@ import { IconButton } from './Button'
 import { classes } from './classes'
 import { keepMovedFocus } from './focus'
 import { CheckIcon, MoreIcon } from './icons'
+import { Kbd } from './Kbd'
 import menu from './menu.module.css'
 import styles from './MoreMenu.module.css'
 
@@ -14,6 +15,8 @@ export type MoreAction = {
   disabled?: boolean
   /** Something the action turns on and off: checked while it is on. */
   checked?: boolean
+  /** The keys that do the same, shown at the right. */
+  keys?: string
   testId: string
 }
 
@@ -50,7 +53,7 @@ export function MoreMenu({ actions, buttonRef }: {
         >
           {actions.map((a) => {
             const item = { className: menu.menuItem, disabled: a.disabled, onSelect: () => void (chosen.current = a.run), 'data-testid': a.testId }
-            if (a.checked === undefined) return <DropdownMenu.Item key={a.testId} {...item}>{a.label}</DropdownMenu.Item>
+            if (a.checked === undefined) return <DropdownMenu.Item key={a.testId} {...item}>{a.label}{a.keys && <Kbd className={styles.keys} aria-hidden="true">{a.keys}</Kbd>}</DropdownMenu.Item>
             return (
               <DropdownMenu.CheckboxItem key={a.testId} {...item} checked={a.checked}>
                 {a.label}

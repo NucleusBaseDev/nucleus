@@ -6,7 +6,8 @@ import { DUE_FILTERS, DUE_NAME, NONE, orderStatuses, orderTypes, PRIORITY_GROUPS
 import { LabelDot } from '../../ui/LabelDot'
 import { PriorityIcon } from '../../ui/PriorityIcon'
 import { StatusIcon } from '../../ui/StatusIcon'
-import { Avatar } from './IssueAtoms'
+import { statusLook } from '../../ui/statusLook'
+import { Avatar } from '../../ui/Avatar'
 
 export type Option = { value: string; name: string; icon?: ReactNode }
 
@@ -17,7 +18,7 @@ export type Option = { value: string; name: string; icon?: ReactNode }
 export function filterOptions(key: FilterKey, p: ProjectRow, chosen: string[]): Option[] {
   switch (key) {
     case 'status':
-      return orderStatuses(p.statuses ?? []).map((s) => ({ value: s.id, name: s.name, icon: <StatusIcon category={s.category} label={null} /> }))
+      return orderStatuses(p.statuses ?? []).map((s) => ({ value: s.id, name: s.name, icon: <StatusIcon {...statusLook(s, p.statuses)} label={null} /> }))
     case 'type':
       return orderTypes(p.types ?? []).map((t) => ({ value: t.id, name: t.name }))
     case 'assignee':

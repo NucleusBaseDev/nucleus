@@ -1,4 +1,4 @@
-/* The signed-in user's avatar, which opens their menu. An issue's assignee has its own (IssueAtoms). */
+/* The signed-in user's avatar, which opens their menu. An issue's assignee has its own (Avatar). */
 .userAvatar {
   background: linear-gradient(135deg, var(--tile-start), var(--tile-mid), var(--tile-end));
   border: 0;

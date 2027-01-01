@@ -28,6 +28,8 @@ type Field<P> = {
   read: (row: FolderRow & PageMetaRow) => Record<string, unknown>
   write: (p: P) => Record<string, unknown>
   allowed?: (p: P) => boolean
+  /** It can change which AI tag a page has: the open page's note is read again. */
+  tags?: boolean
   /** The item's name in an announcement when its row is gone. */
   label: (p: P) => string
 }
@@ -48,6 +50,7 @@ export function registerKbFields(deps: Deps) {
     id: (p) => p.folderId,
     read: (r) => ({ parentId: r.parentId }),
     write: (p) => ({ parentId: p.parentId }),
+    tags: true,
     // A move into itself or below would make a cycle: shown unchanged until the server answers.
     allowed: (p) => !tree.within(p.orgId, p.parentId, p.folderId),
     label: () => 'folder',
@@ -64,6 +67,7 @@ export function registerKbFields(deps: Deps) {
     id: (p) => p.pageId,
     read: (r) => ({ folderId: r.folderId }),
     write: (p) => ({ folderId: p.folderId }),
+    tags: true,
     label: () => 'page',
   })
   register<PurposeP>('kb.SetFolderPurpose', {
@@ -90,6 +94,7 @@ export function registerKbFields(deps: Deps) {
       id: (p) => p.itemId,
       read: (r) => ({ tag: r.tag ?? '' }),
       write: () => ({ tag }),
+      tags: true,
       label: (p) => p.itemKind,
     })
   }
@@ -117,6 +122,8 @@ function fieldHandler<P extends { orgId: string }>({ qc, queue, tree, signals }:
       else tree.setPageMeta(e.orgId, { ...cur, ...(row as PageMetaJSON), pending: false, failed: undefined })
       tree.changedRow(row.workspaceId, kindOf(p), row.id, row.revision)
       tree.reapplyFor(row.id)
+      // This tab's own live events are skipped (live.ts).
+      if (f.tags) void qc.invalidateQueries({ queryKey: kindOf(p) === 'folder' ? [...kbKeys.all(e.orgId), 'pageContent'] : kbKeys.pageContent(e.orgId, row.id) })
     },
     rejected: (e, err) => {
       const p = e.payload as P

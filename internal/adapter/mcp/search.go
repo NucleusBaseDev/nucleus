@@ -25,7 +25,7 @@ func (a *adapter) addSearchTools(s *sdk.Server) {
 	add(s, "search", "Search the organization", "Search the pages and issues of one organization that you can read, "+
 		"best match first: titles and full text (page text, issue descriptions; not comments). Every word must match; "+
 		"the last may be the start of a word. An issue key such as BLD-3 finds that issue first. Each result has its "+
-		"kind, id, title, key (issues), workspace, project or folder, and snippet: the matching text in runs, the "+
+		"kind, id, title, key and status (issues), workspace, project or folder, and snippet: the matching text in runs, the "+
 		"matching runs marked match. Read a result with kb_read_page (its id) or issue_get (its key).", reads,
 		[]param{orgIDParam, required(text("query", "the words to find, or an issue key")),
 			ids("workspaces", "workspace ids to search in, from org_list; by default all"),

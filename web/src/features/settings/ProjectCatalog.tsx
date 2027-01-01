@@ -11,6 +11,7 @@ import { LabelDot } from '../../ui/LabelDot'
 import { RadioTiles } from '../../ui/RadioTiles'
 import { Select } from '../../ui/Select'
 import { StatusIcon } from '../../ui/StatusIcon'
+import { statusLook } from '../../ui/statusLook'
 import { LABEL_COLOR_NAME } from '../../ui/labelColors'
 import settingsScreen from './settingsScreen.module.css'
 import editableRow from './editableRow.module.css'
@@ -196,7 +197,7 @@ function StatusSection({ statuses, canEdit, busy, run, error }: Shared & { statu
       <ol className={rowList.rowList}>
         {statuses.map((s, i) => (
           <li key={s.id} className={rowList.listRow} data-testid="catalog-row">
-            <StatusIcon category={s.category} label={null} />
+            <StatusIcon {...statusLook(s, statuses)} label={null} />
             {canEdit ? (
               <NameField value={s.name} label={`Status ${s.name} name`} disabled={busy}
                 onSave={(n) => run('status', 'issues.RenameStatus', { statusId: s.id, name: n }, `Renamed ${s.name} to ${n}`)} />

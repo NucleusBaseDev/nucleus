@@ -2,7 +2,7 @@ import { activate } from './test.ts'
 import type { Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
-import { closeViewControls, cmd, firstOrg, isPhone, openViewControls } from './kb-helpers.ts'
+import { closeViewControls, cmd, firstOrg, isPhone, leaveIssue, openViewControls } from './kb-helpers.ts'
 
 // FEN-67, FEN-68 (FR-40, FR-47): filter, sort and group a project's list.
 // Typing filters without a reload; the Filter menu combines filters, shows a
@@ -89,10 +89,10 @@ test('filter, sort and group the list; the view is kept and remembered', async (
 
   // J/K follow the view; Back returns to it.
   await activate(page.getByTestId('issue-list').getByRole('link', { name: /Login page copy/ }))
-  await expect(page.getByTestId('issue-position')).toContainText('3 / 4')
+  await expect(page.getByTestId('issue-position')).toContainText('3 of 4')
   await page.keyboard.press('j')
   await expect(page.getByTestId('issue-key')).toHaveText(made['Paint the shed'])
-  await activate(page.getByTestId('issue-back'))
+  await leaveIssue(page)
   await expect(page).toHaveURL(/group=label/)
   await expect(page.getByTestId('issue-list').getByTestId('group-name')).toHaveText(['Bug', 'No label'])
 

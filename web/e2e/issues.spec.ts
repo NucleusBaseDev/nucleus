@@ -43,13 +43,13 @@ test.describe('basic issues', () => {
     })
     await openProject(page, org, p)
     await expect(page.getByTestId('issue-row')).toHaveCount(200)
-    await expect(page.getByTestId('project').getByText('201 open')).toBeVisible()
+    await expect(page.getByTestId('project-open-count').getByText('201 open')).toBeVisible()
     await page.getByRole('button', { name: 'Load more issues' }).click()
     await expect(page.getByText('More issues could not be loaded.')).toBeVisible()
     await expect(page.getByTestId('issue-row')).toHaveCount(200)
     await page.getByRole('button', { name: 'Retry loading more' }).click()
     await expect(page.getByTestId('issue-row')).toHaveCount(201)
-    await expect(page.getByTestId('project').getByText('201 open')).toBeVisible()
+    await expect(page.getByTestId('project-open-count').getByText('201 open')).toBeVisible()
 
     const other = await context.newPage()
     await other.goto(`/o/${org.orgId}/issue/${created[0].key}`)
@@ -416,13 +416,13 @@ test.describe('basic issues', () => {
     // Opened from the list, the description loads into the editor.
     await expect(view.getByTestId('editor')).toBeVisible()
     // Newest first: BLD-30 is 1, so BLD-8 is 23 of 30.
-    await expect(page.getByTestId('issue-position')).toHaveText('23 / 30 in Many')
+    await expect(page.getByTestId('issue-position')).toHaveText('23 of 30')
     if (!isPhone(page)) await expect(view.getByTestId('issue-type')).toHaveAccessibleName('Type: Task, change type')
     else await expect(view.getByRole('group', { name: 'Attributes' })).toContainText('Task')
 
     await page.keyboard.press('j')
     await expect(page).toHaveURL(new RegExp(`/issue/${p.keyPrefix}-7$`))
-    await expect(page.getByTestId('issue-position')).toHaveText('24 / 30 in Many')
+    await expect(page.getByTestId('issue-position')).toHaveText('24 of 30')
     await expect(page.getByTestId('issue-view').getByTestId('editor')).toBeVisible()
     await page.keyboard.press('k')
     await page.keyboard.press('k')
@@ -442,10 +442,10 @@ test.describe('basic issues', () => {
 
     // Deep link, lowercase; the ends of the list do nothing.
     await page.goto(`/o/${org.orgId}/issue/${p.keyPrefix.toLowerCase()}-30`)
-    await expect(page.getByTestId('issue-position')).toHaveText('1 / 30 in Many')
+    await expect(page.getByTestId('issue-position')).toHaveText('1 of 30')
     await expect(page.getByTestId('issue-title')).toBeFocused()
     await page.keyboard.press('k')
-    await expect(page.getByTestId('issue-position')).toHaveText('1 / 30 in Many')
+    await expect(page.getByTestId('issue-position')).toHaveText('1 of 30')
     await expect(page).toHaveURL(new RegExp(`/issue/${p.keyPrefix.toLowerCase()}-30$`))
 
     // An unknown key: the not-found state.

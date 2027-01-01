@@ -39,6 +39,22 @@ describe('live invalidations', () => {
     expect(invalidated()).toEqual([true, false, true, false])
   })
 
+  it('reads an open page again when a folder’s tag or place changes, which can change its AI note', async () => {
+    const qc = new QueryClient()
+    const key = kbKeys.pageContent(org, item)
+    for (const [change, again] of [
+      [{ kind: 'folder', id: 'f', fields: ['tag'] }, true],
+      [{ kind: 'folder', id: 'f', fields: ['folder'] }, true],
+      [{ kind: 'page', id: item, fields: ['tag'] }, true],
+      [{ kind: 'folder', id: 'f', fields: ['name'] }, false],
+      [{ kind: 'page', id: 'other', fields: ['tag'] }, false],
+    ] as const) {
+      qc.setQueryData(key, {})
+      await refreshLive(qc, org, [{ ...change, fields: [...change.fields] }])
+      expect(qc.getQueryState(key)?.isInvalidated, JSON.stringify(change)).toBe(again)
+    }
+  })
+
   // Each workspace change used to read a gone version again, and the read
   // (retried after a second) cleared the notice that it is gone.
   it('asks once for a version that is gone, and not again when others change things', async () => {

@@ -36,9 +36,10 @@ func (a *api) getTemplates(w nethttp.ResponseWriter, r *nethttp.Request, s reque
 	writeJSON(w, nethttp.StatusOK, map[string]any{"templates": list})
 }
 
-// getPage serves one page: metadata, content and both counters.
+// getPage serves one page: metadata, content, both counters and, for an
+// AI-tagged page, what its banner says.
 func (a *api) getPage(w nethttp.ResponseWriter, r *nethttp.Request, s requestSession) {
-	p, ok, err := a.kb.Page(r.Context(), s.info.Actor(), r.PathValue("orgId"), r.PathValue("pageId"))
+	p, ok, err := a.kb.PageView(r.Context(), s.info.Actor(), r.PathValue("orgId"), r.PathValue("pageId"))
 	if err != nil {
 		WriteError(w, err)
 		return

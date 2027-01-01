@@ -45,6 +45,7 @@ export const issuesKeys = {
   projects: (orgId: string, wsId: string) => ['issues', orgId, 'projects', wsId] as const,
   project: (orgId: string, id: string) => ['issues', orgId, 'project', id] as const,
   issueRow: (orgId: string, id: string) => ['issues', orgId, 'issueRow', id] as const,
+  catalog: (orgId: string, projectId: string) => ['issues', orgId, 'catalog', projectId] as const,
   issueDetail: (orgId: string, id: string) => ['issues', orgId, 'issueDetail', id] as const,
   issueList: (orgId: string, projectId: string, view = 'all') => ['issues', orgId, 'issueList', projectId, view] as const,
   issueOverview: (orgId: string, projectId: string, view: string, place?: IssuePlace) => ['issues', orgId, 'issueOverview', projectId, view, place?.issueId ?? '', place?.layout ?? ''] as const,

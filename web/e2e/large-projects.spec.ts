@@ -36,7 +36,7 @@ test('the open count and the group counts cover the whole project and follow eve
   await page.goto(`/o/${org.orgId}/p/BIG`)
   await expect(page.getByTestId('issue-row')).toHaveCount(200)
   const counts = async (open: number, todo: number, done: number) => {
-    await expect(page.getByTestId('project-eyebrow')).toContainText(`${open} open`)
+    await expect(page.getByTestId('project-open-count')).toContainText(`${open} open`)
     await expect(page.getByTestId('group-head').filter({ hasText: 'Todo' })).toHaveText(`Todo${todo}`)
     await expect(page.getByTestId('group-head').filter({ hasText: 'Done' })).toHaveText(`Done${done}`)
     if (!isPhone(page)) await expect(page.getByTestId('project-list').getByRole('link', { name: `Big, ${open} open` })).toBeVisible()
@@ -80,41 +80,41 @@ test('J, K and the position work from the start, the middle and the end, in the 
 
   // By status, newest first: 1200 to 101 in Todo, then 100 to 1 in Done.
   await open(1200)
-  await at('1 / 1200', 1200)
+  await at('1 of 1200', 1200)
   await expect(page.getByRole('button', { name: 'Previous issue' })).toHaveAttribute('aria-disabled', 'true')
   await page.keyboard.press('j')
-  await at('2 / 1200', 1199)
+  await at('2 of 1200', 1199)
   await open(101)
-  await at('1100 / 1200', 101)
+  await at('1100 of 1200', 101)
   await activate(page.getByRole('button', { name: 'Next issue' }))
-  await at('1101 / 1200', 100)
+  await at('1101 of 1200', 100)
   await page.keyboard.press('k')
-  await at('1100 / 1200', 101)
+  await at('1100 of 1200', 101)
   await open(1)
-  await at('1200 / 1200', 1)
+  await at('1200 of 1200', 1)
   await expect(page.getByRole('button', { name: 'Next issue' })).toHaveAttribute('aria-disabled', 'true')
   await page.keyboard.press('k')
-  await at('1199 / 1200', 2)
+  await at('1199 of 1200', 2)
 
   // Another view: those with a 0 in front, by title.
   await page.goto(`/o/${org.orgId}/p/BIG?q=${encodeURIComponent('Issue 0')}&sort=title&group=none`)
   await activate(row(page, name(2)).getByRole('link'))
-  await at('2 / 999', 2)
+  await at('2 of 999', 2)
   await page.keyboard.press('j')
-  await at('3 / 999', 3)
+  await at('3 of 999', 3)
 
   // The open issue leaves the view: J and K continue from its first issue.
   const todo = project.statuses.find((x) => x.name === 'Todo')!.id
   await page.goto(`/o/${org.orgId}/p/BIG?status=${encodeURIComponent(JSON.stringify([todo]))}`)
   await activate(row(page, name(1190)).getByRole('link'))
-  await at('11 / 1100', 1190)
+  await at('11 of 1100', 1190)
   const { issue } = await (await page.request.get(`/api/v1/o/${org.orgId}/issue/BIG-1190`)).json()
   await cmd(page.request, 'issues.SetStatus', { orgId: org.orgId, issueId: issue.id, status: 'Done' })
   await expect(position(page)).toHaveText('Not in this view')
   // Said in full, on the phone's one line too.
   expect(await position(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   await page.keyboard.press('j')
-  await at('1 / 1099', 1200)
+  await at('1 of 1099', 1200)
 })
 
 test('the server places issues in the order the list and the board show', async ({ page }) => {

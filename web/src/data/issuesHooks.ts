@@ -62,6 +62,18 @@ export function useOrgProjects(orgId: string, workspaces: Workspace[]) {
 }
 
 /**
+ * Reads the statuses, types and labels of the projects that a place shows a few
+ * issues of, and returns each as this tab has it: until its answer comes,
+ * without them unless another screen brought them.
+ */
+export function useProjectCatalogs(orgId: string, projectIds: string[]): (projectId: string) => ProjectRow | undefined {
+  const issues = useIssues()
+  useQueries({ queries: [...new Set(projectIds)].filter(Boolean).map((id) => issues.catalogQuery(orgId, id)) })
+  useOrgIssuesVersion(orgId)
+  return (projectId) => issues.project(orgId, projectId)
+}
+
+/**
  * A project's issue list in a view (FR-46, FR-47) as cached rows, filtered,
  * sorted and grouped for display, with the display order (J/K) of the list,
  * where sub-issues follow their parent, and of the board, where they don't. The

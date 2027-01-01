@@ -6,11 +6,10 @@ import { keepMovedFocus } from '../../ui/focus'
 import { CheckIcon, ChevronRightIcon, MenuIcon, TrackIcon } from '../../ui/icons'
 import { Segmented } from '../../ui/Segmented'
 import { useIsPhone } from '../../ui/useIsPhone'
-import { FilterLabel, FoldAllButton } from './FilterButtons'
+import { FilterLabel } from './FilterButtons'
 import { filterOptions } from './filterOptions'
 import { PhoneFilters } from './PhoneFilters'
 import type { ListMode } from './route'
-import { TitleFilter } from './TitleFilter'
 import { GroupMenu, SortMenu } from './ViewMenus'
 import menu from '../../ui/menu.module.css'
 import styles from './FilterBar.module.css'
@@ -19,9 +18,9 @@ import styles from './FilterBar.module.css'
  * The list and board's view controls (DESIGN Board & list → Filter / sort /
  * group; EXPERIENCE Filter / sort / group): the Board/List segment, a
  * Filter button opening a menu of checkable rows per attribute (a count pill
- * and Clear while any is on), Sort and Group menus, and the title filter,
- * which follows typing. The phone has the segment and the Filter button only,
- * whose sheet holds the rest.
+ * and Clear while any is on), and the Sort and Group menus. The phone has the
+ * segment and the Filter button only, whose sheet holds the rest. They stand in
+ * the screen's header; the title filter is in the row below it.
  */
 export function FilterBar({ view, project, mode, onView, onMode, allFolded, onToggleAll }: {
   view: ListView
@@ -38,7 +37,7 @@ export function FilterBar({ view, project, mode, onView, onMode, allFolded, onTo
     onView({ ...view, [key]: on ? view[key].filter((x) => x !== value) : [...view[key], value] })
   }
   return (
-    <div className={styles.filterBar} role="group" aria-label="View">
+    <div className={styles.filterBar} role="group" aria-label="View" data-wraps-early="">
       <Segmented label="Show issues as" value={mode} segments={MODES} onChange={onMode} testId="view-switch" />
       {phone ? (
         <PhoneFilters
@@ -53,9 +52,7 @@ export function FilterBar({ view, project, mode, onView, onMode, allFolded, onTo
         <>
           <FilterMenu view={view} project={project} onView={onView} onToggle={toggle} />
           <SortMenu view={view} onView={onView} />
-          <GroupMenu view={view} onView={onView} />
-          <TitleFilter value={view.q} onChange={(q) => onView({ ...view, q })} className={styles.titleFilter} />
-          {view.group !== 'none' && <FoldAllButton allFolded={allFolded} onToggleAll={onToggleAll} className={styles.toggleAll} />}
+          <GroupMenu view={view} onView={onView} fold={mode === 'list' && view.group !== 'none' ? { allFolded, onToggleAll } : undefined} />
         </>
       )}
     </div>

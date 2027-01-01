@@ -16,7 +16,7 @@ function preset(start: string, end: string, box: string, card: string, menu: str
   return {
     '--backdrop-start': start, '--backdrop-end': end, '--box': box, '--card': card, '--menu': menu,
     '--hairline': line, '--control-border': control, '--toggle-off': control, '--faint': faint,
-    '--button-fill': mix(card, '#FFFFFF', 0.02), '--button-fill-hover': mix(card, '#FFFFFF', 0.05), '--kbd': card, '--phone-surface': end, '--card-ring': line,
+    '--button-fill': mix(card, '#FFFFFF', 0.02), '--button-fill-hover': mix(card, '#FFFFFF', 0.05), '--kbd': card, '--group-header': mix(box, '#FFFFFF', 0.04), '--phone-surface': end, '--card-ring': line,
     '--ink': '#E8F3EF', '--ink-2': '#C3D3CD', '--ink-title': '#F4FBF8', '--muted': '#8AA39B',
     '--label-ink': luminance(faint) > luminance('#7E978F') ? faint : '#7E978F', '--faint-mark': '#5F7770',
     ...(todo && { '--status-todo': todo, '--status-backlog': todo }),

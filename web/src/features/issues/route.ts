@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
+import { contentBox } from '../../ui/contentBox'
 import { validateViewSearch, type ListGroup, type GroupField, type ViewSearch } from '../../data/issueView'
 
 // Scroll positions of project lists and boards, restored on Back from an issue.
 const scrolls = new Map<string, { top: number; left: number }>()
 
 export function saveListScroll(key: string) {
-  const box = document.getElementById('content')
+  const box = contentBox()
   const board = document.querySelector<HTMLElement>('[data-testid="board-columns"]')
   if (box) scrolls.set(key, { top: box.scrollTop, left: board?.scrollLeft ?? 0 })
 }

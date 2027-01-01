@@ -1,11 +1,13 @@
 import { createContext, useContext } from 'react'
 
 /**
- * The frame's top row (DESIGN components.top-bar): where the open screen puts
- * what it is (`start`), its buttons (`end`) and its side-panel toggle (`side`),
- * after the frame's navigation toggle, and a slim bar above the row across the
- * whole box (`banner`, DESIGN components.ai-banner). Null on the phone, where
- * screens draw their own rows.
+ * The top strip of the content box (DESIGN components.top-strip): where the
+ * open screen puts what it is (`start`), its buttons (`end`) and its side-panel
+ * toggle (`side`), after the frame's navigation toggle and tile, and a slim bar
+ * above the strip across the whole box (`banner`, DESIGN components.ai-banner).
+ * Screens don't fill it themselves: ui/ScreenHeader.tsx does for a screen with
+ * a title, ui/ItemHeader.tsx for an issue or page. Null on the phone, where
+ * both draw the same parts at the top of the content.
  */
 export type TopBar = { start: HTMLElement | null; end: HTMLElement | null; side: HTMLElement | null; banner: HTMLElement | null }
 

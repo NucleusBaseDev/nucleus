@@ -5,20 +5,21 @@ import type { ProjectRow } from '../../../data/issues'
 import { useIssues } from '../../../data/issuesHooks'
 import type { ViewSearch } from '../../../data/issueView'
 import { useKbContext } from '../../../data/kbContext'
-import { overdue } from '../attributes'
+import { isDone } from '../attributes'
+import { issueParts } from '../issueParts'
 import { OrderMenu, type MenuOrder } from '../OrderMenu'
-import { NestedItem, SubIssuesToggle } from '../RowNesting'
+import { HiddenCount, NestedItem, ParentHint, SubIssuesToggle } from '../RowNesting'
 import { saveListScroll, setReturnFocus } from '../route'
 import { changeStatus, useCelebrating } from '../status'
 import { movedTo } from '../undoOffer'
 import { useOfferUndo } from '../../undo'
 import { useToday } from '../../../ui/clock'
 import { Button } from '../../../ui/Button'
-import { RowContent } from './RowContent'
+import { IssueLine } from '../../../ui/IssueLine'
 import { RowPicker } from './RowPicker'
-import { RowStatus } from './RowStatus'
 import { rowOpener, type OpenRowPicker } from './useRowPicker'
 import { useTouchHold } from './useTouchHold'
+import rows from '../../../ui/rows.module.css'
 import rowNote from '../../../ui/rowNote.module.css'
 import styles from './IssueListRow.module.css'
 
@@ -53,86 +54,85 @@ export function IssueListRow({ row, nesting, stacked, onToggle, project, canEdit
   const offerUndo = useOfferUndo()
   const { issue, hidden } = row
   const celebrate = useCelebrating(issue.id)
-  const late = overdue(issue, project, useToday())
+  const parts = issueParts(issue, project, useToday())
   const status = project.statuses?.find((s) => s.id === issue.statusId)
   const failed = issue.failed ? issues.failedFor(issue.id) : undefined
   const confirmed = !!issue.key && !issue.pending && !issue.failed
-  const content = <RowContent row={row} project={project} late={late} />
+  const parentKey = issue.parentId ? issues.parentKey(orgId, issue) : undefined
+  // The picker stands beside this element.
   const line = (
-    <div className={styles.line} data-focus-ring="within inset" data-testid="row-line">
-      {nesting && <SubIssuesToggle name={row.below ? (issue.key ?? issue.title) : undefined} closed={!!hidden} onToggle={onToggle} />}
-      {status && (
-        <RowStatus
-          issue={issue}
-          project={project}
-          status={status}
-          canEdit={canEdit}
-          celebrate={celebrate}
-          onChoose={(s) => {
-            onStatus(s.id)
-            offerUndo(() => changeStatus(issues, orgId, issue, project, s), movedTo(issue, s.name))
-          }}
-        />
-      )}
-      {confirmed ? (
-        <Link
-          to="/o/$orgId/issue/$issueKey"
-          params={{ orgId, issueKey: issue.key! }}
-          state={{ listView }}
-          className={styles.main}
-          data-focus-ring="none"
-          data-issue-opener=""
-          data-movable={canEdit ? '' : undefined}
-          data-held={held ? '' : undefined}
-          // A held link would otherwise start the browser's link drag, which cancels the hold.
-          draggable={canEdit ? false : undefined}
-          onPointerDown={canEdit ? press : undefined}
-          // A held link would open the browser's own menu on touch screens; the row's menu is the one.
-          onContextMenu={canEdit ? (e) => { if ((e.nativeEvent as PointerEvent).pointerType === 'touch') e.preventDefault() } : undefined}
-          onKeyDown={(e) => {
-            if (canEdit && e.key === 'F10' && e.shiftKey) {
-              e.preventDefault()
-              setMenuOpen(true)
-            }
-          }}
-          onClick={() => {
-            saveListScroll(project.keyPrefix)
-            setReturnFocus(issue.id)
-          }}
-        >
-          {content}
-        </Link>
-      ) : (
-        <span className={styles.main} data-issue-opener="">{content}</span>
-      )}
-      {canEdit && (confirmed ? (
-        <OrderMenu
-          issueKey={issue.key!}
-          order={order}
-          open={menuOpen}
-          onOpen={setMenuOpen}
-          returnFocus={() => rowOpener(rowId, issue.id)}
-          className={styles.menuPlace}
-          testId="row-menu"
-        />
-      ) : (
-        // Its place stays, so the columns line up.
-        <span className={styles.noMenu} aria-hidden="true" />
-      ))}
+    <div>
+      <IssueLine
+        issueKey={issue.key}
+        prefix={project.keyPrefix}
+        title={issue.title}
+        afterKey={parentKey && <ParentHint parentKey={parentKey} nested={row.depth > 0} />}
+        afterTitle={hidden && <HiddenCount done={hidden.filter((r) => isDone(r.issue, project)).length} all={hidden.length} />}
+        status={status}
+        statuses={project.statuses}
+        celebrate={celebrate}
+        onStatus={canEdit ? (s) => {
+          onStatus(s.id)
+          offerUndo(() => changeStatus(issues, orgId, issue, project, s), movedTo(issue, s.name))
+        } : undefined}
+        {...parts}
+        pending={!!issue.pending}
+        failed={!!issue.failed}
+        phone={stacked ? 'stacked' : 'line'}
+        lead={nesting && <SubIssuesToggle name={row.below ? (issue.key ?? issue.title) : undefined} closed={!!hidden} onToggle={onToggle} />}
+        open={confirmed ? (main) => (
+          <Link
+            {...main}
+            to="/o/$orgId/issue/$issueKey"
+            params={{ orgId, issueKey: issue.key! }}
+            state={{ listView }}
+            data-movable={canEdit ? '' : undefined}
+            data-held={held ? '' : undefined}
+            // A held link would otherwise start the browser's link drag, which cancels the hold.
+            draggable={canEdit ? false : undefined}
+            onPointerDown={canEdit ? press : undefined}
+            // A held link would open the browser's own menu on touch screens; the row's menu is the one.
+            onContextMenu={canEdit ? (e) => { if ((e.nativeEvent as PointerEvent).pointerType === 'touch') e.preventDefault() } : undefined}
+            onKeyDown={(e) => {
+              if (canEdit && e.key === 'F10' && e.shiftKey) {
+                e.preventDefault()
+                setMenuOpen(true)
+              }
+            }}
+            onClick={() => {
+              saveListScroll(project.keyPrefix)
+              setReturnFocus(issue.id)
+            }}
+          />
+        ) : undefined}
+        tail={canEdit && (confirmed ? (
+          <OrderMenu
+            issueKey={issue.key!}
+            order={order}
+            open={menuOpen}
+            onOpen={setMenuOpen}
+            returnFocus={() => rowOpener(rowId, issue.id)}
+            className={styles.menuPlace}
+            testId="row-menu"
+          />
+        ) : (
+          // Its place stays, so the columns line up.
+          <span className={styles.noMenu} aria-hidden="true" />
+        ))}
+      />
     </div>
   )
   return (
     <NestedItem
-      className={styles.row}
+      className={rows.row}
       row={row}
       nesting={nesting}
-      stacked={stacked}
       data-issue-id={issue.id}
       data-picker-row={rowId}
       data-pending={issue.pending ? '' : undefined}
       data-failed={issue.failed ? '' : undefined}
       data-category={status?.category}
-      data-overdue={late ? '' : undefined}
+      data-overdue={parts.due?.late ? '' : undefined}
       data-testid="issue-row"
     >
       <RowPicker rowId={rowId} which={picker?.rowId === rowId ? picker.which : null} issue={issue} project={project} onClose={closePicker} anchor={line} />

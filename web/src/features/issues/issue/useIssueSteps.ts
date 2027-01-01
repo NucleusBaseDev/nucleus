@@ -35,13 +35,15 @@ export function useIssueSteps(orgId: string, issue: IssueRow, project: ProjectRo
   const back = () => {
     const up = trail[trail.length - 1]
     if (up) {
-      void navigate({ to: '/o/$orgId/issue/$issueKey', params: { orgId, issueKey: up }, state: { issueTrail: trail.slice(0, -1), listView: fromView } })
+      void navigate({ to: '/o/$orgId/issue/$issueKey', params: { orgId, issueKey: up }, state: { issueTrail: trail.slice(0, -1), listView: fromView, goesBack: true } })
       return
     }
-    setReturnFocus(issue.id)
+    onLeave()
     toList()
   }
-  return { place, status, retry, trail, go, back, toList }
+  /** The list takes the focus back to this issue's row. Also for a link to it. */
+  const onLeave = () => setReturnFocus(issue.id)
+  return { place, status, retry, trail, go, back, toList, listSearch: backSearch, onLeave }
 }
 
 /**

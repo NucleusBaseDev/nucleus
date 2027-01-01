@@ -135,6 +135,26 @@ describe.each(BUILT_IN)('buttons in %s', (_, theme) => {
   })
 })
 
+// The icons of a row, against what it stands on (DESIGN, the contrast table), and the words of a group header.
+describe.each(BUILT_IN)('rows in %s', (_, theme) => {
+  const on = (surface: string) => over(color(theme, surface), color(theme, '--box'))
+  it('shows every status icon at 3:1', () => {
+    for (const surface of ['--box', '--card', '--menu'])
+      for (const icon of ['--status-backlog', '--status-todo', '--status-progress', '--status-review', '--status-done'])
+        expect(contrast(color(theme, icon), on(surface)), `${icon} on ${surface}`).toBeGreaterThanOrEqual(3)
+    expect(contrast(color(theme, '--status-review'), on('--group-header')), 'To check on a group header').toBeGreaterThanOrEqual(3)
+  })
+
+  it.each(['--ink', '--muted'])('%s on a group header meets AA', (text) => {
+    expect(contrast(color(theme, text), on('--group-header'))).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('reads the initial on every tile', () => {
+    for (const tile of ['jade', 'amber', 'violet', 'sky', 'rose', 'moss'])
+      expect(contrast(color(theme, '--tile-initial'), color(theme, `--palette-${tile}`)), tile).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
 it('the layer behind a dialog darkens every surface, in both themes and the built-in ones', () => {
   const themes = [THEMES.light, THEMES.dark, ...Object.values(presets).map((over) => new Map([...THEMES.dark, ...Object.entries(over)]))]
   for (const theme of themes) {

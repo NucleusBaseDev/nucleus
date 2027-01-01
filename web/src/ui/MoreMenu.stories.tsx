@@ -9,7 +9,8 @@ const meta = {
   args: {
     actions: [
       { label: 'Edit', run: fn(), testId: 'edit' },
-      { label: 'Save version', run: fn(), disabled: true, testId: 'save' },
+      { label: 'Save version', run: fn(), keys: '⌘S', testId: 'save' },
+      { label: 'Restore', run: fn(), disabled: true, testId: 'restore' },
       { label: 'History', run: fn(), checked: true, testId: 'history' },
       { label: 'Move to trash…', run: fn(), testId: 'trash' },
     ],

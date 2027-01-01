@@ -1,4 +1,5 @@
-import { useEffect, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, type RefObject } from 'react'
+import { contentBox } from './contentBox'
 
 /**
  * Focus hand-off across a navigation (EXPERIENCE Focus management: after
@@ -65,4 +66,14 @@ export function focusMovedOn(e: Event, from?: Element | null) {
 /** A menu's onCloseAutoFocus: focus returns to its button, unless it has moved on. */
 export function keepMovedFocus(e: Event) {
   if (focusMovedOn(e)) e.preventDefault()
+}
+
+/** A button that goes away by itself while it has the focus gives it to the content box, where the keys scroll. */
+export function useKeepFocus(button: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const el = button.current
+    return () => {
+      if (el && el === document.activeElement) contentBox()?.focus({ preventScroll: true })
+    }
+  }, [button])
 }

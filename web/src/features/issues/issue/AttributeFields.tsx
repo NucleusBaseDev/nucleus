@@ -7,11 +7,13 @@ import { FilterPicker } from '../../../ui/FilterPicker'
 import { PickerMenu } from '../../../ui/PickerMenu'
 import { PriorityIcon } from '../../../ui/PriorityIcon'
 import { StatusIcon } from '../../../ui/StatusIcon'
+import { statusLook } from '../../../ui/statusLook'
 import { StatusMenu } from '../../../ui/StatusMenu'
 import { assigneeDeactivated, assigneeName } from '../../../data/issuePeople'
 import { assigneeOptions, issueLabels, labelOptions, overdue, priorityOptions } from '../attributes'
 import { DuePicker } from '../DuePicker'
-import { Avatar, LabelChip } from '../IssueAtoms'
+import { Avatar } from '../../../ui/Avatar'
+import { LabelChip } from '../../../ui/LabelChip'
 import { DueText } from '../../../ui/DueText'
 import { useCelebrating } from '../status'
 import { openState, triggerProps, type AttributeFieldProps } from './attributeTrigger'
@@ -94,7 +96,7 @@ function StatusField(props: AttributeFieldProps) {
   const body = (
     <Body chips={chips} label="Status">
       <span className={statusStyles.glyph}>
-        <StatusIcon category={status.category} label={null} />
+        <StatusIcon {...statusLook(status, project.statuses)} label={null} />
       </span>
       {status.name}
     </Body>

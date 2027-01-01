@@ -28,7 +28,7 @@ export function ItemSaveStatus({ state, text, savedAt, note = false, children }:
   return (
     <p className={status.saveStatus} data-state={state} data-note={note || undefined} data-testid="save-status">
       <i aria-hidden="true" />
-      <span className={status.words}>{text}{savedAt !== undefined && <> · <DateText at={savedAt} /></>}</span>
+      <span className={status.words}>{text}{savedAt !== undefined && <span data-wide-only=""> · <DateText at={savedAt} /></span>}</span>
       {children}
     </p>
   )

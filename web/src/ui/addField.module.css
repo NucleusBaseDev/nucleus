@@ -7,8 +7,10 @@
   box-shadow: var(--shadow-special-field);
   display: flex;
   flex-wrap: wrap;
+  box-sizing: border-box;
   gap: var(--space-10);
-  padding: var(--spacing-1) var(--space-12) var(--spacing-1) var(--space-16);
+  min-height: 40px;
+  padding: 0 var(--space-12) 0 var(--space-14);
 }
 
 .field > svg {
@@ -23,13 +25,24 @@
   flex: 1;
   font: inherit;
   font-size: var(--text-row);
-  min-height: 40px;
+  min-height: 38px;
   min-width: 0;
   outline: none;
+  padding: 0;
 }
 
 .input::placeholder {
   color: var(--muted);
+}
+
+@media (width < 600px), (pointer: coarse) {
+  .field {
+    min-height: var(--spacing-touch-min);
+  }
+
+  .input {
+    min-height: 42px;
+  }
 }
 
 @media (forced-colors: active) {

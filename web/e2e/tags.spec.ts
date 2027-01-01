@@ -1,5 +1,6 @@
+import { v7 as uuidv7 } from 'uuid'
 import { activate, expect, test, type Page } from './test.ts'
-import { createFolder, createPage, isolatedOrg, openRail, readTree, row, uniq, type Org } from './kb-helpers.ts'
+import { cmd, createFolder, createPage, isolatedOrg, isPhone, openRail, readTree, row, uniq, type Org } from './kb-helpers.ts'
 
 // Story 11 acceptance for the web: a folder's purpose and the AI and Non-AI
 // tags, set from the tree's item menu. Runs on desktop and phone-touch.
@@ -23,6 +24,30 @@ async function stored(page: Page, org: Org, id: string): Promise<Tagged | undefi
 }
 
 const badge = (page: Page, name: string) => row(page, name).getByTestId('tag-badge')
+
+/** An agent writes the page: a tool call with a token of its own, from the client "Test Agent". */
+async function agentWrites(page: Page, org: Org, pageId: string, markdown: string) {
+  const { token } = await cmd<{ token: string }>(page.request, 'org.CreateAccessToken', { tokenId: uuidv7(), name: uniq('Agent') })
+  const { contentRevision } = (await (await page.request.get(`/api/v1/o/${org.orgId}/pages/${pageId}`)).json()) as { contentRevision: number }
+  const res = await page.request.post('/mcp', {
+    headers: {
+      Authorization: `Bearer ${token}`, Accept: 'application/json, text/event-stream',
+      'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': 'tools/call', 'Mcp-Name': 'kb_update_page',
+    },
+    data: {
+      jsonrpc: '2.0', id: 1, method: 'tools/call',
+      params: {
+        name: 'kb_update_page', arguments: { orgId: org.orgId, pageId, markdown, baseContentRevision: contentRevision },
+        _meta: {
+          'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+          'io.modelcontextprotocol/clientCapabilities': {},
+          'io.modelcontextprotocol/clientInfo': { name: 'Test Agent', version: '1' },
+        },
+      },
+    },
+  })
+  expect(await res.text()).not.toContain('"isError":true')
+}
 
 async function setup(page: Page) {
   const org = await isolatedOrg(page.request, 'Tags')
@@ -87,6 +112,64 @@ test.describe('tags and folder purpose', () => {
     await choose(page, child, 'Remove tag')
     await expect(badge(page, child)).toHaveCount(0)
     await expect.poll(async () => (await stored(page, org, childId))?.tag).toBe('')
+  })
+
+  // FEN-276.
+  test('the AI banner says who tagged the page and when an agent last wrote it, as it happens', async ({ page }) => {
+    const { org, folder, childId } = await setup(page)
+    const phone = isPhone(page)
+    await choose(page, folder, 'Mark AI')
+    if (phone) await page.keyboard.press('Escape')
+    const banner = page.getByTestId('ai-banner')
+    const facts = banner.getByTestId('ai-facts')
+    await expect(banner).toContainText('Only AI is expected to change this page.')
+    if (!phone) await expect(facts).toHaveText('Tagged by root')
+    const height = (await banner.boundingBox())!.height
+
+    await agentWrites(page, org, childId, Array.from({ length: 80 }, (_, i) => `Line ${i}`).join('\n\n'))
+    // The open text waits for the reader's Reload; the banner doesn't.
+    await expect(page.getByTestId('stale-notice')).toBeVisible()
+    if (!phone) {
+      await expect(facts).toHaveText(/^Tagged by root · last AI edit (just now|\d+ (sec|min))/i)
+      const [b, f] = [(await banner.boundingBox())!, (await facts.boundingBox())!]
+      expect(Math.round(b.x + b.width - f.x - f.width)).toBe(24)
+      expect(b.height).toBe(height)
+      await facts.locator('time').hover()
+      await expect(page.getByTestId('date-tip')).toBeVisible()
+      // Where there is no room for both, the sentence stays whole.
+      await page.setViewportSize({ width: 680, height: 700 })
+      await expect(facts).toBeHidden()
+      expect((await banner.boundingBox())!.height).toBe(height)
+    } else await expect(facts).toHaveCount(0)
+    // It is said once: nothing announces the new facts.
+    await expect(page.getByTestId('announcer')).not.toContainText(/Tagged by|AI edit/)
+
+    await activate(page.getByTestId('stale-notice').getByRole('button', { name: 'Reload' }))
+    await expect(page.getByTestId('editor')).toContainText('Line 79')
+    await page.locator('#content').evaluate((el) => (el.scrollTop = 400))
+    await activate(page.getByTestId('ai-mark'))
+    const note = page.getByRole('dialog', { name: 'AI tag' })
+    await expect(note.getByTestId('ai-facts')).toHaveText(/^Tagged by root · last AI edit /)
+    await expect(note).toBeInViewport({ ratio: 1 })
+  })
+
+  // FEN-276.
+  test('a long name is cut in the AI banner before the sentence or the time', async ({ page }) => {
+    test.skip(isPhone(page), 'the phone shows the facts only in the note of the mark')
+    const { org, childId } = await setup(page)
+    await cmd(page.request, 'kb.SetUserAITag', { orgId: org.orgId, itemKind: 'page', itemId: childId })
+    await page.route(`**/pages/${childId}`, async (route) => {
+      const res = await route.fetch()
+      await route.fulfill({ response: res, json: { ...(await res.json()), ai: { taggedBy: `${'long-name-'.repeat(20)}(Claude Code)`, lastEditAt: new Date().toISOString() } } })
+    })
+    await page.setViewportSize({ width: 1100, height: 700 })
+    await page.reload()
+    const banner = page.getByTestId('ai-banner')
+    await expect(banner.locator('time')).toBeInViewport({ ratio: 1 })
+    expect((await banner.boundingBox())!.height).toBe(34)
+    const cut = (text: RegExp) => banner.getByText(text).evaluate((el) => el.scrollWidth > el.clientWidth)
+    expect(await cut(/^Tagged by/)).toBe(true)
+    expect(await cut(/^Only AI/)).toBe(false)
   })
 
   test('a folder’s purpose is set, kept and cleared', async ({ page }) => {

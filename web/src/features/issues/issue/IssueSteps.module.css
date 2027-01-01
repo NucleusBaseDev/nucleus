@@ -1,7 +1,3 @@
-.back {
-  flex: none;
-}
-
 .position {
   color: var(--muted);
   font-size: var(--text-meta);
@@ -12,7 +8,27 @@
   white-space: nowrap;
 }
 
-/* Phone: one line. The position gives way first; loading is only said, a failure takes a line of its own. */
+/* That the place is being read is only said, so the buttons don't move for it. */
+.loading:not([data-failed]) {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+/* The frame's top strip measures itself (ui/AppFrame.module.css): narrower, the place is only said. */
+@container (width < 640px) {
+  [data-top-bar] .position {
+    clip-path: inset(50%);
+    height: 1px;
+    position: absolute;
+    width: 1px;
+  }
+}
+
+/* Phone: one line. The position gives way first; a failure takes a line of its own. */
 @media (width < 600px) {
   .position {
     flex: 1 1 0;
@@ -23,32 +39,26 @@
     margin-right: auto;
   }
 
-  .position [data-wide-only] {
-    display: none;
-  }
-
   .loading[data-failed] {
     flex: 1 0 100%;
     order: 1;
   }
-
-  .loading:not([data-failed]) {
-    clip-path: inset(50%);
-    height: 1px;
-    overflow: hidden;
-    position: absolute;
-    white-space: nowrap;
-    width: 1px;
-  }
 }
 
-/* The two arrows touch: neither reaches over the other. */
+/* The two arrows stand 44px apart, so neither reaches over the other. */
 .arrows {
-  --hit-x: 0;
+  --hit-x: calc(var(--space-8) * -1);
 
   align-items: center;
   display: inline-flex;
   flex: none;
+  gap: var(--space-10);
+}
+
+@media (width < 600px), (pointer: coarse) {
+  .arrows {
+    gap: 0;
+  }
 }
 
 .step[data-flash] svg {

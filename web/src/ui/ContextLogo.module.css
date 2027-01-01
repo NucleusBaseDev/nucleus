@@ -1,10 +1,10 @@
 .contextLogo {
   align-items: center;
-  background: var(--accent);
-  border: 2px solid var(--accent);
+  background: var(--tile, var(--accent));
+  border: 2px solid var(--tile, var(--accent));
   border-radius: var(--round-control);
   box-sizing: border-box;
-  color: var(--on-accent);
+  color: var(--tile-initial);
   display: inline-flex;
   flex: none;
   font-size: var(--text-row);

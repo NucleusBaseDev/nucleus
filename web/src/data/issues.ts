@@ -167,6 +167,10 @@ export class IssuesData {
 
   // ---- queries ----------------------------------------------------------------
 
+  /** A project's statuses, types, labels and members, without its list. */
+  catalogQuery(orgId: string, projectId: string) {
+    return this.lists.catalogQuery(orgId, projectId)
+  }
   /** projects(workspace): every page of the workspace's projects, as ids. */
   projectsQuery(orgId: string, wsId: string) {
     return this.lists.projectsQuery(orgId, wsId)

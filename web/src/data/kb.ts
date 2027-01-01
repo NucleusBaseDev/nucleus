@@ -32,7 +32,7 @@ import { UndoLog } from './undo'
 export { docText } from './docText'
 export { kbErrorCopy } from './kbErrors'
 export { MAX_PURPOSE, nameProblem, purposeProblem } from './kbInput'
-export { EMPTY_DOC, kbKeys, type FolderRow, type KbEvent, type PageContent, type PageMetaRow, type TreeIds } from './kbRows'
+export { EMPTY_DOC, kbKeys, type FolderRow, type KbEvent, type PageAi, type PageContent, type PageMetaRow, type TreeIds } from './kbRows'
 export type { Stale } from './pageDrafts'
 
 export interface KbDataOptions {
@@ -91,7 +91,7 @@ export class KbData {
     this.queue = queue
     this.tree = tree
     this.drafts = drafts
-    this.read = new PageRead({ queue, tree, drafts })
+    this.read = new PageRead({ qc, queue, tree, drafts })
     this.creates = new KbCreates({ qc, queue, tree, drafts, signals })
     this.creates.register()
     registerKbFields({ qc, queue, tree, signals })

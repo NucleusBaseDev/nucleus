@@ -1,7 +1,7 @@
 import { v7 as uuidv7 } from 'uuid'
 import { expect, ROOT_PASSWORD, signInForm, test as fresh } from './fresh-server.ts'
 import { focusLine, noLine } from './focus-helpers.ts'
-import { closeQuickAdd, cmd, createPage, enterEdit, firstOrg, isPhone, openQuickAdd, openRail, row, uniq, type Org } from './kb-helpers.ts'
+import { closeQuickAdd, cmd, createPage, enterEdit, firstOrg, isPhone, leaveIssue, openQuickAdd, openRail, type Org, row, uniq } from './kb-helpers.ts'
 import { chromiumOnly, test, type Page } from './test.ts'
 import type { Locator } from '@playwright/test'
 
@@ -273,7 +273,7 @@ test('arrows and J K move through the project list; Enter opens; coming back res
   await page.keyboard.press('k')
   await arrived(1)
   await expect(nextArrow).not.toHaveAttribute('aria-disabled')
-  await page.getByTestId('issue-back').click()
+  await leaveIssue(page)
   await expect(link(1)).toBeFocused()
   await noLine(page)
 })

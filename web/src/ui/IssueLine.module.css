@@ -1,0 +1,93 @@
+/* The parts at the end of an issue's row, and its "Saving". */
+.typeName {
+  flex: none;
+}
+
+/* The one part that gives way: what doesn't fit is cut. */
+.labels {
+  display: flex;
+  gap: var(--space-10);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.labels > * {
+  flex: none;
+}
+
+.priority {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+}
+
+.due {
+  flex: none;
+  min-width: 86px;
+  text-align: right;
+}
+
+.assignee {
+  --avatar-size: 24px;
+
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+}
+
+.saving {
+  align-items: center;
+  color: var(--faint);
+  display: inline-flex;
+  flex: none;
+  font-size: var(--text-meta);
+  gap: var(--space-6);
+}
+
+.saving i {
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  background-size: 200% 100%;
+  border-radius: var(--round-full);
+  height: 2px;
+  opacity: 0.55;
+  width: 28px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .saving i {
+    animation: shimmer 1.2s linear infinite;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (width < 600px) {
+  .typeName,
+  .labels {
+    display: none;
+  }
+
+  .due {
+    min-width: 0;
+  }
+
+  .due:empty {
+    display: none;
+  }
+
+  .assignee {
+    --avatar-size: 20px;
+
+    width: 20px;
+  }
+}

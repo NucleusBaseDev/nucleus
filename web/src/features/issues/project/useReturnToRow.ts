@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { nestedUnder } from '../../../data/issueNesting'
 import type { ProjectRow } from '../../../data/issues'
 import type { useIssueList } from '../../../data/issuesHooks'
+import { contentBox } from '../../../ui/contentBox'
 import { peekReturnFocus, takeListScroll, takeReturnFocus, type ListMode, type useGroupFolds } from '../route'
 import type { useNestFolds } from '../useNestFolds'
 
@@ -55,7 +56,7 @@ export function useReturnToRow({ project, mode, model, data, loadMore, folds, ne
     }
     waitingForReturnFocus.current = false
     const scroll = takeListScroll(project.keyPrefix)
-    const box = document.getElementById('content')
+    const box = contentBox()
     if (box && scroll) box.scrollTop = scroll.top
     const board = document.querySelector<HTMLElement>('[data-testid="board-columns"]')
     if (board && scroll) board.scrollLeft = scroll.left

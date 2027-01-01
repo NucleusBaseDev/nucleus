@@ -51,7 +51,7 @@ for (const width of [390, 320]) {
     await open(page, urls[0])
     const back = [page.getByTestId('issue-back'), page.getByRole('button', { name: 'Previous issue' }), page.getByRole('button', { name: 'Next issue' }), page.getByTestId('issue-position')]
     const end = [page.getByTestId('item-more'), page.getByTestId('side-panel-toggle')]
-    await expect(page.getByTestId('issue-position')).toContainText('/ 2')
+    await expect(page.getByTestId('issue-position')).toContainText('of 2')
     await oneLine(page, [...back, page.getByTestId('save-status'), ...end])
     const [bar, key, title] = [await box(page.getByTestId('item-bar')), await box(page.getByTestId('issue-keyline')), await box(page.getByTestId('issue-title'))]
     expect(key.y).toBeGreaterThanOrEqual(bar.y + bar.height)

@@ -4,7 +4,7 @@ import { ApiError } from '../../data/client'
 import { useSession } from '../../data/queries'
 import { Button } from '../../ui/Button'
 import { DateText } from '../../ui/DateText'
-import { useHeadingFocus } from '../../ui/focus'
+import { ScreenHeader } from '../../ui/ScreenHeader'
 import { useScreenTitle } from '../../ui/screenTitle'
 import listScreen from '../../ui/listScreen.module.css'
 import srOnly from '../../ui/srOnly.module.css'
@@ -69,7 +69,6 @@ export function AuditScreen() {
   const [cursors, setCursors] = useState<string[]>([])
   const audit = useAudit(user?.root ? user.id : undefined, cursors.at(-1) ?? '')
   const heading = useRef<HTMLHeadingElement>(null)
-  useHeadingFocus(heading)
   useScreenTitle('Audit log')
   const denied = !user?.root || (audit.error instanceof ApiError && [401, 403, 404].includes(audit.error.status))
   const next = audit.data?.nextCursor
@@ -111,10 +110,7 @@ export function AuditScreen() {
 
   return (
     <section className={listScreen.listScreen} aria-labelledby="audit-title" data-testid="audit-screen">
-      <header className={listScreen.listScreenHead}>
-        <h1 className={listScreen.listScreenTitle} id="audit-title" ref={heading} tabIndex={-1}>Audit log</h1>
-        <p className={listScreen.listScreenLead}>Security and administration events across this instance, newest first.</p>
-      </header>
+      <ScreenHeader id="audit-title" title="Audit log" summary="Security and administration events across this instance, newest first." tile={false} headingRef={heading} />
       {content()}
     </section>
   )

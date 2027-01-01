@@ -3,7 +3,7 @@ import type { IssueRow, ProjectRow } from '../../../data/issues'
 import { useIssues } from '../../../data/issuesHooks'
 import type { GroupField, ListGroup, ViewSearch } from '../../../data/issueView'
 import { useKbContext } from '../../../data/kbContext'
-import { ChevronRightIcon } from '../../../ui/icons'
+import { GroupHeader } from '../../../ui/GroupHeader'
 import { GroupMark } from '../GroupMark'
 import { KeepRowFocus } from '../KeepRowFocus'
 import type { useGroupFolds } from '../route'
@@ -11,6 +11,7 @@ import type { useNestFolds } from '../useNestFolds'
 import { IssueListRow } from './IssueListRow'
 import { useRowMoves } from './useRowMoves'
 import type { useRowPicker } from './useRowPicker'
+import rowList from '../../../ui/rows.module.css'
 import styles from './IssueGroups.module.css'
 
 /**
@@ -56,7 +57,7 @@ export function IssueGroups({ project, groups, field, manual, canEdit, countOf, 
           const id = `group-${g.value || 'none'}`
           const places = siblingPlaces(nested[at])
           const rows = (
-            <ul className={styles.rows}>
+            <ul className={rowList.rows}>
               {openRows(nested[at], closed).map((r) => (
                 <IssueListRow
                   key={r.issue.id}
@@ -76,17 +77,10 @@ export function IssueGroups({ project, groups, field, manual, canEdit, countOf, 
               ))}
             </ul>
           )
-          if (field === 'none') return <section key="all" className={styles.group} data-issue-group="" aria-label="Issues">{g.issues.length > 0 && rows}</section>
+          if (field === 'none') return <section key="all" data-issue-group="" aria-label="Issues">{g.issues.length > 0 && rows}</section>
           return (
-            <section key={id} className={styles.group} data-issue-group="" data-empty={g.issues.length ? undefined : ''} aria-labelledby={id}>
-              <h2 className={styles.groupHead} data-testid="group-head" id={id}>
-                <button type="button" className={styles.groupToggle} aria-expanded={!folded(g)} onClick={() => setFolded([g], !folded(g))}>
-                  <ChevronRightIcon size={14} />
-                  <GroupMark group={g} field={field} />
-                  <span data-testid="group-name">{g.name}</span>
-                  <span className={styles.count}>{countOf(g)}</span>
-                </button>
-              </h2>
+            <section key={id} data-issue-group="" aria-labelledby={id}>
+              <GroupHeader id={id} icon={<GroupMark group={g} field={field} />} name={g.name} count={countOf(g)} open={!folded(g)} onToggle={(open) => setFolded([g], !open)} empty={!g.issues.length} />
               {!folded(g) && g.issues.length > 0 && rows}
             </section>
           )

@@ -6,7 +6,7 @@ import styles from './WorkspaceTile.module.css'
 
 const initial = (name: string) => [...name.trim()][0]?.toUpperCase() ?? 'W'
 
-/** A workspace's tile: its initial in white on its palette color; dashed (with a plus) for the "New" rows. */
+/** A workspace's tile: its initial in near-black on its palette color; dashed (with a plus) for the "New" rows. */
 export function WorkspaceTile({ id, name, size = 22, dashed = false, className }: { id: string; name: string; size?: number; dashed?: boolean; className?: string }) {
   const style = { width: size, height: size, '--wc': dashed ? undefined : `var(--palette-${paletteOf(id)})` } as CSSProperties
   return (

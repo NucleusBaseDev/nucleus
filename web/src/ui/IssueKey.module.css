@@ -1,9 +1,10 @@
+/* A row sets --key-width, so its titles line up (ui/RowLine.module.css). */
 .key {
   color: var(--muted);
   flex: none;
   font-family: var(--font-mono);
   font-size: var(--text-meta);
-  min-width: 56px;
+  min-width: var(--key-width, 56px);
 }
 
 .pending {

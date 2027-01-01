@@ -91,8 +91,12 @@ type Row struct {
 	ContainerID string
 	ProjectID   string
 	ProjectName string
-	FolderID    string
-	FolderName  string
+	// StatusID, StatusName and StatusCategory are an issue's status.
+	StatusID       string
+	StatusName     string
+	StatusCategory string
+	FolderID       string
+	FolderName     string
 	// Block is the matching index row, for its snippet; 0 for a title
 	// row or a key match.
 	Block int64
@@ -123,17 +127,26 @@ type Segment struct {
 
 // Result is one item found.
 type Result struct {
-	Kind          string    `json:"kind"`
-	ID            string    `json:"id"`
-	Title         string    `json:"title"`
-	Key           string    `json:"key,omitempty"`
-	WorkspaceID   string    `json:"workspaceId"`
-	WorkspaceName string    `json:"workspaceName"`
-	ProjectID     string    `json:"projectId,omitempty"`
-	ProjectName   string    `json:"projectName,omitempty"`
-	FolderID      string    `json:"folderId,omitempty"`
-	FolderName    string    `json:"folderName,omitempty"`
-	Snippet       []Segment `json:"snippet"`
+	Kind          string `json:"kind"`
+	ID            string `json:"id"`
+	Title         string `json:"title"`
+	Key           string `json:"key,omitempty"`
+	WorkspaceID   string `json:"workspaceId"`
+	WorkspaceName string `json:"workspaceName"`
+	ProjectID     string `json:"projectId,omitempty"`
+	ProjectName   string `json:"projectName,omitempty"`
+	// Status is an issue's status now; nil for a page.
+	Status     *Status   `json:"status,omitempty"`
+	FolderID   string    `json:"folderId,omitempty"`
+	FolderName string    `json:"folderName,omitempty"`
+	Snippet    []Segment `json:"snippet"`
+}
+
+// Status is the status of an issue that was found.
+type Status struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Category string `json:"category"`
 }
 
 // Results is a search's answer.
@@ -150,6 +163,21 @@ type Input struct {
 	// Kind is "page", "issue" or empty for both.
 	Kind  string
 	Limit int
+}
+
+// result is the row as it is sent, without its snippet.
+func (row Row) result() Result {
+	r := Result{
+		Kind: row.Kind, ID: row.ID, Title: row.Title, Key: row.Key,
+		WorkspaceID: row.WorkspaceID, WorkspaceName: row.WorkspaceName,
+		ProjectID: row.ProjectID, ProjectName: row.ProjectName,
+		FolderID: row.FolderID, FolderName: row.FolderName,
+		Snippet: []Segment{},
+	}
+	if row.Kind == KindIssue {
+		r.Status = &Status{ID: row.StatusID, Name: row.StatusName, Category: row.StatusCategory}
+	}
+	return r
 }
 
 // Reader answers searches.
@@ -219,13 +247,7 @@ func (r *Reader) Search(ctx context.Context, a access.Actor, orgID string, in In
 		}
 		index[k] = len(out.Results)
 		block[len(out.Results)] = row.Block
-		out.Results = append(out.Results, Result{
-			Kind: row.Kind, ID: row.ID, Title: row.Title, Key: row.Key,
-			WorkspaceID: row.WorkspaceID, WorkspaceName: row.WorkspaceName,
-			ProjectID: row.ProjectID, ProjectName: row.ProjectName,
-			FolderID: row.FolderID, FolderName: row.FolderName,
-			Snippet: []Segment{},
-		})
+		out.Results = append(out.Results, row.result())
 	}
 	var blocks []int64
 	for _, b := range block {

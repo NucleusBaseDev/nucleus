@@ -1,7 +1,7 @@
 import { chromiumOnly, expect, routedTest, test, type APIRequestContext, type Page, skipIn } from './test.ts'
 import type { Locator } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
-import { closeQuickAdd, cmd, createFolder, createPage, enterEdit, firstOrg, isPhone, isolatedOrg, itemAction, openQuickAdd, openRail, readPage, row, uniq, withIds, type Doc, type DocNode, type Org } from './kb-helpers.ts'
+import { closeQuickAdd, cmd, createFolder, createPage, type Doc, type DocNode, enterEdit, firstOrg, isolatedOrg, isPhone, itemAction, leaveIssue, openQuickAdd, openRail, type Org, readPage, row, uniq, withIds } from './kb-helpers.ts'
 
 // FEN-8 to FEN-16: the content column and panel toggles, read and edit mode,
 // the AI banner, heading focus, the Knowledge tree and project dropdown,
@@ -135,7 +135,7 @@ test.describe('content column and panel toggles', () => {
 
     if (isPhone(page)) {
       const shown = await column(blocks)
-      // The location starts the item bar's one line and the side-panel toggle ends it, on the column's edges.
+      // The location starts the item header's one line and the side-panel toggle ends it, on the column's edges.
       const [t, more, path] = [await box(page.getByTestId('side-panel-toggle')), await box(page.getByTestId('item-more')), await box(page.getByTestId('kb-path'))]
       for (const b of [more, path]) expect(Math.abs(t.y + t.height / 2 - (b.y + b.height / 2))).toBeLessThan(2)
       expect(Math.round(path.x)).toBe(shown.x)
@@ -262,15 +262,15 @@ test.describe('content column and panel toggles', () => {
     await openPage(page, org, pid)
     const rail = page.getByRole('button', { name: 'Hide navigation' })
     const main = page.locator('main')
-    /** Both toggles: the same size, as far from their edge as each other (a scrollbar's room on both sides), 10px down. */
+    /** Both toggles: the same size, as far from their edge as each other (a scrollbar's room on both sides), 12px down. */
     const insets = async () => {
       const [l, r, m] = [await box(page.getByTestId('navigation-panel-toggle')), await box(page.getByTestId('top-bar-side').getByTestId('side-panel-toggle')), await box(main)]
       const gutter = await main.evaluate((el) => ((el as HTMLElement).offsetWidth - el.clientWidth) / 2)
       expect(Math.round(l.x - m.x)).toBe(Math.round(m.x + m.width - r.x - r.width))
-      expect(Math.round(l.x - m.x)).toBe(Math.round(12 + gutter))
+      expect(Math.round(l.x - m.x)).toBe(Math.round(16 + gutter))
       // A scrollbar that takes room takes it on both sides, so the two stay equal.
       expect(await main.evaluate((el) => getComputedStyle(el).scrollbarGutter)).toBe('stable both-edges')
-      expect([l.y, r.y].map((y) => Math.round(y - m.y))).toEqual([10, 10])
+      expect([l.y, r.y].map((y) => Math.round(y - m.y))).toEqual([12, 12])
       expect([l.width, l.height, r.width, r.height].map(Math.round)).toEqual([36, 36, 36, 36])
     }
     /** Every button of the row on one line, in order, packed against the pane toggle. */
@@ -283,7 +283,7 @@ test.describe('content column and panel toggles', () => {
     }
     await page.setViewportSize({ width: 1440, height: 800 })
     await insets()
-    await oneRow(toggle(page), page.getByTestId('save-version'), page.getByTestId('history-toggle'))
+    await oneRow(toggle(page), page.getByTestId('history-toggle'), page.getByTestId('item-more'))
     await expect(page.getByTestId('top-bar-start').getByTestId('kb-path')).toBeVisible()
     // The row stays at the top while the page scrolls, with Edit in reach.
     await main.evaluate((el) => (el.scrollTop = 600))
@@ -294,24 +294,26 @@ test.describe('content column and panel toggles', () => {
     const issue = await createIssue(page.request, org, p, 'Long issue', doc(...Array.from({ length: 60 }, (_, n) => para(`Line ${n}`))))
     await openIssue(page, org, issue.key)
     await insets()
-    const buttons = [page.getByTestId('issue-back'), page.getByRole('button', { name: 'Previous issue' }), page.getByRole('button', { name: 'Next issue' }), toggle(page), page.getByTestId('history-toggle')]
+    const buttons = [page.getByRole('button', { name: 'Previous issue' }), page.getByRole('button', { name: 'Next issue' }), toggle(page), page.getByTestId('history-toggle'), page.getByTestId('item-more')]
     await oneRow(...buttons)
     await expect(page.getByTestId('top-bar-start').getByTestId('issue-key')).toHaveText(issue.key)
     await main.evaluate((el) => (el.scrollTop = 600))
     await insets()
-    // Edit, Back and the arrows are text buttons like Save version: no box, the key cap first.
-    for (const b of buttons.slice(0, 4)) {
-      expect(await b.evaluate((el) => [getComputedStyle(el).borderStyle, getComputedStyle(el).backgroundColor, el.firstElementChild?.tagName])).toEqual(['none', 'rgba(0, 0, 0, 0)', 'KBD'])
+    // None has a box. There is no Back: the path leads to the project (FEN-310).
+    for (const b of buttons) {
+      expect(await b.evaluate((el) => [getComputedStyle(el).borderStyle, getComputedStyle(el).backgroundColor])).toEqual(['none', 'rgba(0, 0, 0, 0)'])
     }
-    await expect(page.getByTestId('issue-back')).toHaveAccessibleName('Back')
-    // A narrower window shortens the position and drops the key caps, still on one line.
+    await expect(page.getByTestId('issue-back')).toHaveCount(0)
+    await expect(toggle(page).locator('kbd')).toBeVisible()
+    // A narrower window drops the key caps, still on one line.
     await page.setViewportSize({ width: 1024, height: 700 })
     await oneRow(...buttons)
-    await expect(page.getByTestId('issue-position')).toHaveText('1 / 1', { useInnerText: true })
+    await expect(toggle(page).locator('kbd')).toBeHidden()
+    await expect(page.getByTestId('issue-position')).toHaveText('1 of 1')
     // Narrower still, the buttons wrap between the toggles: nothing overlaps or leaves the box.
     await page.setViewportSize({ width: 640, height: 700 })
     await insets()
-    const all = await Promise.all([...buttons, page.getByTestId('save-version'), page.getByTestId('navigation-panel-toggle'), page.getByTestId('top-bar-side').getByTestId('side-panel-toggle')].map(box))
+    const all = await Promise.all([...buttons, page.getByTestId('issue-keyline'), page.getByTestId('navigation-panel-toggle'), page.getByTestId('top-bar-side').getByTestId('side-panel-toggle')].map(box))
     const m = await box(main)
     for (const [i, a] of all.entries()) {
       expect(a.x).toBeGreaterThanOrEqual(m.x)
@@ -887,7 +889,7 @@ test.describe('read and edit mode', () => {
     // Past the by-key read's freshness without waiting for it.
     await page.clock.install()
     await openIssue(page, org, issue.key)
-    await page.getByTestId('issue-back').click()
+    await leaveIssue(page)
     const link = page.getByTestId('issue-row').filter({ hasText: 'Reopened later' }).getByRole('link')
     await expect(link).toBeVisible()
     await cmd(page.request, 'issues.UpdateDescription', {
@@ -960,7 +962,7 @@ test.describe('read and edit mode', () => {
     const banner = page.getByTestId('ai-banner')
     for (const pid of [inherited, own]) {
       await openPage(page, org, pid)
-      await expect(banner).toHaveText('Only AI is expected to change this page.')
+      await expect(banner).toContainText('Only AI is expected to change this page.')
       await enterEdit(page)
       await expect(banner).toBeVisible()
       await page.keyboard.type('still editable')
@@ -1489,7 +1491,7 @@ async function changedElsewhere(page: Page) {
   const issue = await createIssue(page.request, org, p, 'Changed elsewhere', doc(task('mine')))
   await page.clock.install()
   await openIssue(page, org, issue.key)
-  await page.getByTestId('issue-back').click()
+  await leaveIssue(page)
   const link = page.getByTestId('issue-row').filter({ hasText: 'Changed elsewhere' }).getByRole('link')
   await expect(link).toBeVisible()
   await cmd(page.request, 'issues.UpdateDescription', {
@@ -1712,7 +1714,7 @@ test.describe('review follow-ups', () => {
     }
   })
 
-  test('a section link lands its heading below the top row', async ({ page }) => {
+  test('a section link lands its heading below the top strip', async ({ page }) => {
     const org = await firstOrg(page.request)
     const id = uuidv7()
     const filler = Array.from({ length: 40 }, (_, n) => para(`Line ${n}`))

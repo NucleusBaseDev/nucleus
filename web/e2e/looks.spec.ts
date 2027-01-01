@@ -80,10 +80,11 @@ test('rows and buttons show a hover in the light theme', async ({ page }) => {
   }
   await page.goto(list)
   const rows = page.getByTestId('issue-list')
-  await hovered(rows.getByRole('link', { name: /Parent/ }))
+  const hoveredRow = async (list: Locator, name: RegExp) => hovered(list.getByTestId('row-line').filter({ hasText: name }))
+  await hoveredRow(rows, /Parent/)
   await hovered(rows.getByTestId('status-button').first())
   await page.goto(`/o/${org.orgId}/issue/${parent.key}`)
-  await hovered(page.getByTestId('sub-issue-list').getByRole('link', { name: /Child/ }))
+  await hoveredRow(page.getByTestId('sub-issue-list'), /Child/)
   await hovered(page.getByRole('button', { name: /^Priority/ }))
 })
 

@@ -3,7 +3,7 @@
 
 import type { QueryClient } from '@tanstack/react-query'
 import type { Doc } from '../editor/schema/model'
-import { newId, type ApiError, type FolderJSON, type PageMetaJSON } from './client'
+import { newId, type ApiError, type FolderJSON, type PageWrittenJSON } from './client'
 import { kbErrorCopy } from './kbErrors'
 import { EMPTY_DOC, kbKeys, type KbEvent, type PageContent } from './kbRows'
 import type { KbTree } from './kbTree'
@@ -125,7 +125,7 @@ export class KbCreates {
         return undefined
       },
       acked: (e, res) => {
-        const m = res as PageMetaJSON
+        const m = res as PageWrittenJSON
         tree.setPageMeta(e.orgId, { ...m })
         tree.createdId(e.orgId, m.workspaceId, 'pageIds', m.id)
         drafts.contentAcked(m.id, m.contentRevision)
@@ -134,7 +134,11 @@ export class KbCreates {
         if ((e.payload as CreatePageP).templateId) {
           // The copy's tree is the server's: read it (a read already waiting for this ack goes on by itself).
           void qc.invalidateQueries({ queryKey: key, exact: true }, { cancelRefetch: false })
-        } else if (c) qc.setQueryData<PageContent>(key, { ...c, contentRevision: m.contentRevision })
+        } else if (c) {
+          qc.setQueryData<PageContent>(key, { ...c, contentRevision: m.contentRevision })
+          // Who tagged the folder it is in only comes with a read of the page.
+          if (m.effectiveTag === 'ai') void qc.invalidateQueries({ queryKey: key, exact: true }, { cancelRefetch: false })
+        }
         drafts.noteSaved(m.id)
         tree.reapplyFor(m.id)
         signals.emit({ kind: 'created', orgId: e.orgId, id: m.id, name: m.name })

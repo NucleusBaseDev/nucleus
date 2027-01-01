@@ -1,0 +1,23 @@
+/* An issue's label (DESIGN Issue atoms → Label). */
+.label {
+  align-items: center;
+  color: var(--ink-2);
+  display: inline-flex;
+  font-size: var(--text-meta);
+  font-weight: var(--weight-ui);
+  gap: var(--space-5);
+  line-height: 20px;
+  max-width: 160px;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.label .dot {
+  height: 8px;
+  width: 8px;
+}

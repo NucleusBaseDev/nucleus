@@ -1,6 +1,6 @@
 import type { APIRequestContext, Browser, Locator } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
-import { cmd, isolatedOrg, uniq } from './kb-helpers.ts'
+import { cmd, isolatedOrg, isPhone, uniq } from './kb-helpers.ts'
 import { activate, expect, test } from './test.ts'
 
 const password = 'member password 1234'
@@ -40,7 +40,7 @@ const lines = (target: Locator) => target.evaluate((el) => {
 
 test('Today on the phone: room for titles, a short scope switch and the whole watermark', async ({ page: root, browser, baseURL }) => {
   const { ctx, page } = await memberToday(root.request, browser, baseURL, 390)
-  const title = page.getByRole('link', { name: 'Ship the priority field' })
+  const title = page.getByTestId('row-title').filter({ hasText: 'Ship the priority field' })
   const mark = page.getByTestId('today-watermark')
   const tabs = page.getByRole('navigation', { name: 'Main' })
   for (const width of [390, 320]) {
@@ -48,7 +48,7 @@ test('Today on the phone: room for titles, a short scope switch and the whole wa
     // FEN-242
     expect(await lines(title), `title lines at ${width}`).toBeLessThanOrEqual(2)
     // A very long one is cut after its second line.
-    expect((await page.getByRole('link', { name: longTitle }).boundingBox())!.height).toBeLessThanOrEqual(50)
+    expect((await page.getByTestId('row-title').filter({ hasText: longTitle }).boundingBox())!.height).toBeLessThanOrEqual(50)
     // FEN-250: inside the screen, above the tab bar and clear of the floating button.
     const m = (await mark.boundingBox())!
     const button = (await tabs.getByRole('button', { name: 'New issue' }).boundingBox())!
@@ -60,18 +60,17 @@ test('Today on the phone: room for titles, a short scope switch and the whole wa
   // FEN-248
   const scope = page.getByRole('switch', { name: 'All workspaces' })
   expect(await scope.innerText()).toBe('All')
-  await expect(page.getByTestId('today-status').first()).toBeHidden()
   // FEN-244
   await expect(page.getByRole('heading', { name: 'Today', exact: true })).toHaveCSS('font-size', '28px')
   await ctx.close()
 })
 
-test('Today on the desktop: the gradient title, plain links, the status pill, the chevron and the scope switch', async ({ page: root, browser, baseURL }) => {
+test('Today on the desktop: the gradient title, plain links, the chevron and the scope switch', async ({ page: root, browser, baseURL }) => {
   const { ctx, page } = await memberToday(root.request, browser, baseURL, 1280)
   const heading = page.getByRole('heading', { name: 'Today', exact: true })
   const link = page.getByRole('link', { name: 'Ship the priority field' })
-  const pill = page.getByTestId('today-status').first()
-  await expect(heading).toHaveCSS('font-size', '40px')
+  const title = link.getByTestId('row-title')
+  await expect(heading).toHaveCSS('font-size', '28px')
   await expect(heading).toHaveCSS('font-weight', '800')
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme })
@@ -79,17 +78,13 @@ test('Today on the desktop: the gradient title, plain links, the status pill, th
     await expect(heading).toHaveCSS('background-image', /^linear-gradient/)
     await expect(heading).toHaveCSS('background-clip', 'text')
     // FEN-243
-    await expect(link).toHaveCSS('text-decoration-line', 'none')
-    // FEN-247
-    await expect(pill).toHaveCSS('border-top-width', '1px')
-    await expect(pill).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-    expect((await pill.boundingBox())!.width).toBeGreaterThanOrEqual(92)
+    await expect(title).toHaveCSS('text-decoration-line', 'none')
   }
   await link.focus()
   await page.keyboard.press('Shift')
-  await expect(link).toHaveCSS('text-decoration-line', 'underline')
+  await expect(title).toHaveCSS('text-decoration-line', 'underline')
   // FEN-249: the chevron points down while open, right when folded.
-  const group = page.getByTestId('today-group-heading')
+  const group = page.getByTestId('group-head').getByRole('button')
   const chevron = group.locator('svg').first()
   await expect(chevron).toHaveCSS('transform', 'matrix(0, 1, -1, 0, 0, 0)')
   await activate(group)
@@ -103,7 +98,6 @@ test('Today on the desktop: the gradient title, plain links, the status pill, th
   await expect(scope.locator('span').first()).toHaveCSS('width', '42px')
   await scope.press('Space')
   await expect(scope).toBeChecked()
-  await expect(page.getByTestId('today-eyebrow')).toContainText('All workspaces')
   await ctx.close()
 })
 
@@ -113,5 +107,51 @@ test('the focus of a row shows its due date in full', async ({ page: root, brows
   await page.keyboard.press('Tab')
   await row.getByRole('link').focus()
   await expect(page.getByTestId('date-tip')).toHaveText((await row.getByTestId('due-text').getAttribute('data-full-date'))!)
+  await ctx.close()
+})
+
+test('the group header has the plain fill of the design, and its key in the font of keys', async ({ page: root, browser, baseURL }) => {
+  const { ctx, page } = await memberToday(root.request, browser, baseURL, 1280)
+  const head = page.getByTestId('group-head')
+  // FEN-278
+  for (const [colorScheme, fill] of [['light', 'rgb(238, 245, 243)'], ['dark', 'rgb(26, 27, 30)']] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expect(head).toHaveCSS('background-color', fill)
+    await expect(head).toHaveCSS('background-image', 'none')
+  }
+  expect((await head.boundingBox())!.height).toBe(34)
+  await expect(head.getByTestId('group-code')).toHaveText('LOOKS')
+  await expect(head.getByTestId('group-code')).toHaveCSS('font-family', /monospace/)
+  await ctx.close()
+})
+
+test('a row of Today opens its issue from anywhere but its controls', async ({ page: root, browser, baseURL }) => {
+  const { ctx, page } = await memberToday(root.request, browser, baseURL, isPhone(root) ? 390 : 1280)
+  const row = page.getByTestId('today-row').filter({ hasText: 'Tidy the menu' })
+  const line = row.getByTestId('row-line')
+  const today = page.url()
+  // FEN-279: the key, the due date, the right end of the row and its top edge (the left end is the status button's).
+  const size = (await line.boundingBox())!
+  const ends = [{ x: size.width - 3, y: size.height / 2 }, { x: 60, y: 1 }]
+  const places = [() => row.getByTestId('row-key').click(), () => row.getByTestId('due-text').click(), ...ends.map((position) => () => line.click({ position }))]
+  for (const press of places) {
+    await press()
+    await expect(page).toHaveURL(/\/issue\/LOOKS-2$/)
+    await page.goBack()
+    await expect(page).toHaveURL(today)
+  }
+  await row.getByRole('link').press('Enter')
+  await expect(page).toHaveURL(/\/issue\/LOOKS-2$/)
+  await page.goBack()
+  // The status keeps its own action.
+  await row.getByTestId('status-button').click()
+  await expect(page.getByTestId('status-menu')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(today)
+  // With the key for it, in a new tab.
+  const opened = ctx.waitForEvent('page')
+  await row.getByTestId('row-key').click({ modifiers: ['ControlOrMeta'] })
+  await expect(await opened).toHaveURL(/\/issue\/LOOKS-2$/)
+  await expect(page).toHaveURL(today)
   await ctx.close()
 })
