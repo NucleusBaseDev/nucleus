@@ -11,14 +11,15 @@ import (
 	"time"
 )
 
-// claim is one In progress issue and who claimed it, as the skill read it
-// from Nucleus (the tool never calls the Nucleus API).
+// claim is a claimed issue and its claim's holder and place ("Claude Code on
+// vk-mac, main"; a person's may have no place), as the skill read them from
+// Nucleus: the tool never calls the Nucleus API.
 type claim struct{ key, by string }
 
 func cmdParallel(args []string, out io.Writer) error {
 	fs := newFlags("parallel", "parallel --me <claimant> [--claims FILE|-]", out)
 	me := fs.String("me", "", "this agent's claimant text, e.g. \"Claude Code on vk-mac, main\"")
-	claimsPath := fs.String("claims", "", "file of claims, one \"KEY claimant\" per line; - reads stdin")
+	claimsPath := fs.String("claims", "", "file of claims, one \"KEY holder, place\" per line; - reads stdin")
 	staleDays := fs.Int("stale-days", 2, "a branch whose newest commit is older than this many days is stale, not a signal")
 	if err := parse(fs, args); err != nil {
 		return helpOK(err)
