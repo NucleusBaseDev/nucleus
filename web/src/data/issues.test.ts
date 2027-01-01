@@ -233,6 +233,27 @@ describe('issues data layer', () => {
     }
   })
 
+  it.each([['the default view', undefined], ['a filtered view', { ...DEFAULT_VIEW, q: 'i' }]])('goes on saying that the next page failed after a refresh, in %s', async (_, view) => {
+    const s = setup()
+    await s.kb.start('u')
+    const query = s.issues.issueListQuery(ORG, P, view)
+    s.qc.removeQueries({ queryKey: query.queryKey })
+    const first = { ...listed, issues: [issueJSON('i2', 2, 'Second')], nextCursor: 'next' }
+    const get = vi.spyOn(client, 'getIssues')
+      .mockResolvedValueOnce(first)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce({ ...listed, issues: [issueJSON('i1', 1, 'First')] })
+    try {
+      await s.qc.fetchQuery(query)
+      await s.issues.loadMore(ORG, P, view)
+      await s.qc.fetchQuery({ ...query, staleTime: 0 })
+      expect(s.qc.getQueryData<IdList>(query.queryKey)).toMatchObject({ nextCursor: 'next', loadError: 'More issues could not be loaded.' })
+      await s.issues.loadMore(ORG, P, view)
+      expect(s.qc.getQueryData<IdList>(query.queryKey)?.loadError).toBeUndefined()
+    } finally { get.mockRestore() }
+  })
+
   it('keeps a create acknowledged while the first page is still in flight', async () => {
     const s = setup()
     await s.kb.start('u')
