@@ -12,6 +12,11 @@
   flex-wrap: wrap;
 }
 
+/* An attribute of the level above, which is changed there. */
+.inheritedRow {
+  flex-wrap: nowrap;
+}
+
 .attributeType {
   color: var(--muted);
   font-size: var(--text-meta);

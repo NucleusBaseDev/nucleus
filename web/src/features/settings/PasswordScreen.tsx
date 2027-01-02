@@ -4,11 +4,10 @@ import { ApiError } from '../../data/client'
 import { useSession } from '../../data/queries'
 import { Button } from '../../ui/Button'
 import { announce } from '../../ui/announce'
-import { useHeadingFocus } from '../../ui/focus'
 import { LockIcon } from '../../ui/icons'
 import { ErrorSlot, Field } from '../auth'
-import { useScreenTitle } from '../../ui/screenTitle'
-import settingsScreen from './settingsScreen.module.css'
+import { SettingsScreen } from './SettingsScreen'
+import { useUnsaved } from './unsaved'
 import styles from './PasswordScreen.module.css'
 
 const MIN = 12
@@ -16,16 +15,13 @@ const MIN = 12
 type Problem = { field: 'current' | 'next' | 'confirm' | 'form'; text: string }
 
 /**
- * Profile & password (EXPERIENCE Avatar menu, FR-9): change your own
+ * Settings › Password (FR-9): change your own
  * password with the current one. Your other sessions end; this one and your
  * access tokens keep working. Errors show in place and the form keeps what
  * was typed. The fields are the sign-in fields, so password managers fill
  * and save them (a hidden username tells them whose password it is).
  */
 export function PasswordScreen() {
-  const heading = useRef<HTMLHeadingElement>(null)
-  useHeadingFocus(heading)
-  useScreenTitle('Password')
   const username = useSession().data?.user?.username ?? ''
   const id = useId()
   const currentRef = useRef<HTMLInputElement>(null)
@@ -37,6 +33,7 @@ export function PasswordScreen() {
   const [problem, setProblem] = useState<Problem | null>(null)
   const [done, setDone] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  useUnsaved(!!(current || next || confirm))
   const errorId = `${id}-error`
 
   const fail = (p: Problem) => {
@@ -80,13 +77,7 @@ export function PasswordScreen() {
   }
 
   return (
-    <section className={settingsScreen.settingsScreen} aria-labelledby="password-title" data-testid="password-screen">
-      <h1 className={settingsScreen.screenTitle} id="password-title" ref={heading} tabIndex={-1}>
-        Password
-      </h1>
-      <p className={settingsScreen.screenLead}>
-        Changing your password signs you out everywhere else. This session and your access tokens keep working.
-      </p>
+    <SettingsScreen title="Password" lead="Changing your password signs you out everywhere else. This session and your access tokens keep working." testId="password-screen">
       <form className={styles.passwordForm} onSubmit={(e) => void submit(e)} noValidate>
         <input type="text" name="username" autoComplete="username" value={username} readOnly hidden />
         <Field
@@ -157,6 +148,6 @@ export function PasswordScreen() {
           </Button>
         </div>
       </form>
-    </section>
+    </SettingsScreen>
   )
 }

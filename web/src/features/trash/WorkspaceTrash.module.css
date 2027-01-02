@@ -1,0 +1,7 @@
+/* As the titles of the settings sections it stands among (features/settings/settingsScreen.module.css). */
+.title {
+  color: var(--muted);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
+  margin: var(--spacing-6) 0 var(--spacing-2);
+}

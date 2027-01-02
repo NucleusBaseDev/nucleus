@@ -1,15 +1,15 @@
 import { Link } from '@tanstack/react-router'
 import { useKbContext } from '../../../data/kbContext'
 import { requestHeadingFocus } from '../../../ui/focus'
-import { AuditIcon, SunIcon } from '../../../ui/icons'
+import { SunIcon } from '../../../ui/icons'
 import { ActivityNav } from '../../activity'
 import { SearchNav } from '../../search'
 import { todayLabel } from '../../today'
 import styles from './RailNav.module.css'
 import navItem from '../../../ui/navItem.module.css'
 
-/** The rail's nav rows: Today with its count, Search, Activity, and for root the Audit log. */
-export function RailNav({ onToday, todayCount, root }: { onToday: boolean; todayCount: number | undefined; root: boolean }) {
+/** The rail's nav rows: Today with its count, Search and Activity. */
+export function RailNav({ onToday, todayCount }: { onToday: boolean; todayCount: number | undefined }) {
   const { orgId, ws } = useKbContext()
   return (
     <div className={styles.railNav} data-testid="rail-nav">
@@ -25,15 +25,6 @@ export function RailNav({ onToday, todayCount, root }: { onToday: boolean; today
       <SearchNav />
 
       <ActivityNav />
-
-      {root && (
-        <div className={navItem.navRow}>
-          <Link className={navItem.navItem} data-focus-ring="inset" data-nav-item="" to="/audit" search={{ org: orgId }} onClick={requestHeadingFocus} data-testid="nav-audit">
-            <AuditIcon size={17} />
-            <span>Audit log</span>
-          </Link>
-        </div>
-      )}
     </div>
   )
 }

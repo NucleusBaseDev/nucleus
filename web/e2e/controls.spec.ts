@@ -41,8 +41,7 @@ test('a person is found by typing in a long list, and gets the role', async ({ p
 
 test('the theme editor changes a color, a font and the corners, and saves them', async ({ page }) => {
   const org = await isolatedOrg(page.request, uniq('Theme controls'))
-  await page.goto(`/settings/level?org=${org.orgId}&level=workspace&id=${org.wsId}`)
-  await activate(page.getByRole('tab', { name: 'Theme' }))
+  await page.goto(`/settings/theme?org=${org.orgId}&level=workspace&id=${org.wsId}`)
   const editor = page.getByRole('region', { name: 'Theme editor' })
   const hex = editor.getByRole('textbox', { name: 'Light accent', exact: true })
   await hex.fill('blue')

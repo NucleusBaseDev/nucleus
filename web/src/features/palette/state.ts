@@ -25,3 +25,5 @@ export function useSurface(): Surface {
     () => open,
   )
 }
+
+export const usePaletteOpen = () => useSurface() === 'palette'

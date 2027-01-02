@@ -3,7 +3,7 @@ import { activate, expect, test } from './test.ts'
 import { ROOT_PASSWORD, signInForm, test as freshTest } from './fresh-server.ts'
 import { cmd, firstOrg, isPhone, openRail } from './kb-helpers.ts'
 
-// FEN-177: the rail's navigation rows; FEN-178: the avatar menu.
+// FEN-177: the rail's navigation rows; FEN-178, FEN-298: its foot and the avatar menu.
 
 
 // Firefox: it takes hover from the hardware, so the project sets a mouse (playwright.config.ts).
@@ -13,11 +13,11 @@ test('the nav rows are 34px, 2px apart, with icons, Today count, Search key cap 
   await page.goto(`/o/${org.orgId}/w/${org.wsId}/today`)
   const rail = await openRail(page)
   const rows = rail.getByTestId('rail-nav').locator('[data-nav-item]')
-  await expect(rows).toHaveCount(4) // Today, Search, Activity, Audit log (root)
+  await expect(rows).toHaveCount(3) // Today, Search, Activity
   const boxes = await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((b) => ({ top: b.top, bottom: b.bottom, height: b.height })))
   expect([...new Set(boxes.map((b) => Math.round(b.height)))]).toEqual([34])
   expect([...new Set(boxes.slice(1).map((b, i) => Math.round(b.top - boxes[i].bottom)))]).toEqual([2])
-  for (let i = 0; i < 4; i++) await expect(rows.nth(i).locator('svg').first()).toHaveAttribute('width', '17')
+  for (let i = 0; i < 3; i++) await expect(rows.nth(i).locator('svg').first()).toHaveAttribute('width', '17')
 
   // Search's key cap follows the platform.
   const mac = await page.evaluate(() => /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent))
@@ -78,40 +78,56 @@ test('the avatar menu is as wide as the rail, flush with its edges, in the drawn
     await page.keyboard.press('Escape')
   }
 
-  // Content and order as drawn (FEN-178).
+  // Who you are, your organizations (organizations.spec.ts) and Sign out; the rest is in Settings (FEN-298).
   const rail = await openRail(page)
   const avatar = rail.getByTestId('avatar')
   await avatar.focus()
   await page.keyboard.press('Enter')
   const menu = page.getByTestId('avatar-menu')
-  await expect(menu.getByTestId('menu-label')).toHaveText(['Account', 'Preferences'])
   await expect(menu.getByTestId('account-name')).toContainText('root@root')
-  const names = await menu.locator('[role^="menuitem"]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? e.textContent?.trim()))
-  expect(names.map((n) => n?.replace(/\s*\(\d+\)$/, ''))).toEqual([
-    'Profile & password', 'Access tokens', 'Light', 'Dark', 'System',
-    'Safe modeIgnores custom themes and images', 'Single-key shortcutsC, S, J, K without a modifier', 'Sign out',
-  ])
-
-  // Keyboard: focus starts on the first item, arrows move, Space toggles a switch and keeps the menu open, Esc closes.
-  await expect(menu.getByRole('menuitem', { name: 'Profile & password' })).toBeFocused()
-  const keys = menu.getByRole('menuitemcheckbox', { name: 'Single-key shortcuts' })
-  // Each arrow moves one item down, through the Appearance segments and both switches.
-  const focused = page.locator(':focus')
-  for (const name of ['Access tokens', 'Light', 'Dark', 'System', 'Safe mode', 'Single-key shortcuts', 'Sign out']) {
-    await page.keyboard.press('ArrowDown')
-    await expect(focused).toHaveAccessibleName(name === 'Access tokens' ? /^Access tokens/ : name)
-  }
-  await page.keyboard.press('ArrowUp')
-  await expect(keys).toBeFocused()
-  const was = await keys.getAttribute('aria-checked')
-  await page.keyboard.press('Space')
-  await expect(keys).not.toHaveAttribute('aria-checked', was!)
-  await expect(menu).toBeVisible()
-  await page.keyboard.press('Space')
-  await expect(keys).toHaveAttribute('aria-checked', was!)
+  await expect(menu.getByRole('menuitem').last()).toHaveText('Sign out')
+  for (const name of ['Settings', 'Trash', 'Audit log']) await expect(menu.getByRole('menuitem', { name, exact: true })).toHaveCount(0)
+  await expect(menu.getByRole('menuitem').first()).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(menu).toBeHidden()
   await expect(avatar).toBeFocused()
+})
+
+test('the foot has Settings, the theme and the avatar, and Settings is marked while it is open', async ({ page }) => {
+  const org = await firstOrg(page.request)
+  await page.goto(`/o/${org.orgId}/w/${org.wsId}/today`)
+  const rail = await openRail(page)
+  const foot = rail.locator('[data-rail-foot]')
+  const settings = foot.getByRole('link', { name: 'Settings' })
+  await expect(foot.getByRole('link')).toHaveCount(1)
+  await expect(foot.getByRole('button')).toHaveCount(2)
+  await expect(settings).not.toHaveAttribute('aria-current')
+  await expect(rail.getByRole('link', { name: /Trash|Audit log/ })).toHaveCount(0)
+
+  await settings.focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(isPhone(page) ? /\/settings\?/ : /\/settings\/general\?/)
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  await expect((await openRail(page)).getByTestId('settings-link')).toHaveAttribute('aria-current', 'page')
+})
+
+// Its own server: the theme is the account's.
+freshTest('the theme button in the foot switches light and dark', async ({ page, freshRoot }) => {
+  const base = freshRoot.baseURL
+  await page.goto(base + '/login')
+  await signInForm(page, ROOT_PASSWORD)
+  await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeVisible({ timeout: 10_000 })
+  const orgId = uuidv7()
+  await cmd(page.request, 'org.CreateOrg', { orgId, name: 'Themes' }, base)
+  await page.goto(`${base}/o/${orgId}`)
+  const foot = (await openRail(page)).locator('[data-rail-foot]')
+  const theme = foot.getByRole('button', { name: /^Theme/ })
+  const was = (await page.locator('html').getAttribute('data-theme'))!
+  const other = was === 'dark' ? 'light' : 'dark'
+  await activate(theme)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', other)
+  await activate(theme)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', was)
 })
 
 freshTest('Today\'s count in the rail follows Today\'s issues (FEN-177)', async ({ page, browser, freshRoot }) => {

@@ -54,17 +54,16 @@ test('an empty top bar leaves the whole of "Add user" clickable', async ({ page 
   await expect(rail).toHaveAttribute('inert')
 })
 
-test('Command palette and the switches are rows of the account sheet', async ({ page }) => {
+test('Command palette is a row of the account sheet', async ({ page }) => {
   test.skip(!isPhone(page), 'the account sheet is the phone’s')
   await family(page).then(({ list }) => page.goto(list))
-  await activate(page.getByRole('button', { name: /account settings/ }))
+  await activate(page.getByRole('button', { name: /account menu/ }))
   const palette = page.getByRole('button', { name: 'Command palette' })
   await expect(palette).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(palette).toHaveCSS('border-top-width', '0px')
   await expect(palette).toHaveCSS('text-align', 'start')
   const rowFont = await page.getByRole('link', { name: 'Activity' }).last().evaluate((el) => getComputedStyle(el).fontFamily)
   await expect(palette).toHaveCSS('font-family', rowFont)
-  await expect(page.getByRole('switch', { name: 'Safe mode' })).toHaveCSS('text-align', 'start')
   // Touch has no Esc: the palette keeps its Cancel here.
   await activate(palette)
   await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible()

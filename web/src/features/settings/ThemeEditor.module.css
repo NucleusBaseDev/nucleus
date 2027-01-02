@@ -1,3 +1,19 @@
+/* What the theme is and where it comes from, as a setting's row. */
+.sourceRow {
+  container-type: inline-size;
+}
+
+.sourceRow > div {
+  padding-top: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  margin-top: var(--spacing-3);
+}
+
 .presets {
   display: flex;
   flex-wrap: wrap;

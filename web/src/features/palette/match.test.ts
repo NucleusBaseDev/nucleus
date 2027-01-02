@@ -50,3 +50,10 @@ it('offers palette commands in catalog order, once each, matching word starts', 
   expect(matchCommands(all, 'new pa').map((c) => c.id)).toEqual(['page.new'])
   expect(matchCommands(all, 'zzz')).toEqual([])
 })
+
+it('offers the screens of Settings once something is typed, after what the open screen can do', () => {
+  const screen: BoundCommand = { id: 'settings:statuses', title: 'Settings: Statuses and types', group: 'Anywhere', def: { title: 'Settings: Statuses and types', group: 'Anywhere', palette: true, whenTyped: true }, run: () => {} }
+  const status: BoundCommand = { id: 'issue.status', title: 'Change status', group: 'Issue', def: CATALOG['issue.status'], run: () => {} }
+  expect(matchCommands([screen, status], 'status').map((c) => c.id)).toEqual(['issue.status', 'settings:statuses'])
+  expect(matchCommands([screen, status], '').map((c) => c.id)).toEqual(['issue.status'])
+})

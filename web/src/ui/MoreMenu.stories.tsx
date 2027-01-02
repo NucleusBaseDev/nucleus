@@ -26,3 +26,16 @@ export const Open: Story = {
     await userEvent.click(within(canvasElement).getByRole('button', { name: 'More actions' }))
   },
 }
+
+/** Actions that say why they do nothing now, and a choice. */
+export const WithChoice: Story = {
+  args: {
+    actions: [
+      { label: 'Move up', run: fn(), reason: 'First here', testId: 'up' },
+      { label: 'Move down', run: fn(), testId: 'down' },
+      { label: 'Remove', run: fn(), testId: 'remove' },
+    ],
+    choice: { label: 'Kind', value: 'started', options: [{ value: 'unstarted', label: 'Not started' }, { value: 'started', label: 'Started' }], onChange: fn() },
+  },
+  play: Open.play,
+}

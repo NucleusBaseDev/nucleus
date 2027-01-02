@@ -8,6 +8,7 @@ import { Lockup } from './Logo'
 import { MessageHost } from './MessageHost'
 import { contentBox } from './contentBox'
 import { PanelToggle } from './PanelToggle'
+import { PhoneHeaderContext } from './phoneHeader'
 import { useCommands } from './commands/registry'
 import { TopBarContext } from './topBar'
 import { useIsPhone } from './useIsPhone'
@@ -50,6 +51,9 @@ export function AppFrame({ rail, header, account, navigation: Navigation, childr
   const [side, setSide] = useState<HTMLDivElement | null>(null)
   const [banner, setBanner] = useState<HTMLDivElement | null>(null)
   const topBar = useMemo(() => ({ start, end, side, banner }), [start, end, side, banner])
+  const [phoneBack, setPhoneBack] = useState<HTMLDivElement | null>(null)
+  const [phoneTitle, setPhoneTitle] = useState<HTMLDivElement | null>(null)
+  const phoneHeader = useMemo(() => ({ back: phoneBack, title: phoneTitle }), [phoneBack, phoneTitle])
   const strip = useRef<HTMLDivElement>(null)
   useStripRoom(strip, phone)
   const open = openOn === path
@@ -62,6 +66,7 @@ export function AppFrame({ rail, header, account, navigation: Navigation, childr
           Skip to content
         </a>
         <header className={styles.phoneHeader} data-testid="phone-header">
+          <div className={styles.phoneBack} ref={setPhoneBack} />
           <Dialog.Root open={open} onOpenChange={setOpen}>
             <Dialog.Trigger asChild>
               <IconButton aria-label="Open navigation" data-testid="open-rail">
@@ -106,6 +111,7 @@ export function AppFrame({ rail, header, account, navigation: Navigation, childr
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>
+          <div className={styles.phoneTitle} data-phone-title="" ref={setPhoneTitle} />
           <span className={styles.phoneBrand}>
             <Lockup size={20} />
           </span>
@@ -113,7 +119,7 @@ export function AppFrame({ rail, header, account, navigation: Navigation, childr
           {account}
         </header>
         <main className={styles.contentBox} data-content-box="" id="content" tabIndex={-1}>
-          {children}
+          <PhoneHeaderContext.Provider value={phoneHeader}>{children}</PhoneHeaderContext.Provider>
         </main>
         <div className={styles.messagePlace}><MessageHost /></div>
         <CopyByHand />

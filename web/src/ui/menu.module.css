@@ -72,10 +72,6 @@
   padding: 0 var(--space-8);
 }
 
-[data-menu='account'] .menuLabel {
-  padding: var(--space-8) var(--space-8) var(--space-6);
-}
-
 [data-menu='sheet'] .menuItem {
   font-size: var(--text-row);
   font-weight: var(--weight-ui);

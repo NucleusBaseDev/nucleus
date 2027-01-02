@@ -23,12 +23,27 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--spacing-2);
-  margin-top: var(--spacing-2);
+  margin-top: var(--space-12);
+}
+
+/* The button that opens the form, in its place under the list. */
+.newButton {
+  margin-top: var(--space-12);
+}
+
+.addButtons {
+  display: inline-flex;
+  gap: var(--spacing-1);
+}
+
+.addProblem {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 /* Phone: the name takes its own line. */
 @media (width < 600px) {
   .nameInput {
-    flex: 1 1 calc(100% - 28px);
+    flex: 1 1 100%;
   }
 }

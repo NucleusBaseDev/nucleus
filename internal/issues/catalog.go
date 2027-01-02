@@ -87,9 +87,6 @@ type CatalogPort interface {
 	RenameCatalog(ctx context.Context, kind, id, name string) error
 	// SetCatalogOrder stores the order of the given status or type ids.
 	SetCatalogOrder(ctx context.Context, kind string, ids []string) error
-	// CatalogUseCount counts the issues, trashed ones included, using the
-	// status or type.
-	CatalogUseCount(ctx context.Context, kind, id string) (int, error)
 	DeleteCatalog(ctx context.Context, kind, id string) error
 }
 
@@ -416,16 +413,17 @@ func reorderCatalog[C reorderer](ctx context.Context, tx pipeline.Tx, _ access.A
 	return c.project().finish()
 }
 
-// DeleteStatus and DeleteType are refused while any issue (trashed ones
-// included, so a restore never finds its status gone) uses the entry, and
-// for a project's last status, last done-category status or last type.
-// DeleteLabel removes the label from every issue that carries it.
+// DeleteStatus and DeleteType move the entry's issues to MoveTo when it is
+// given (catalog_move.go), and are refused without it while any issue uses the
+// entry, trashed ones included, so a restore never finds its status gone. They
+// are also refused for a project's last status, last done-category status or
+// last type. DeleteLabel removes the label from every issue that carries it.
 type DeleteStatus struct {
-	projectCmd
+	movingCmd
 	StatusID string `json:"statusId"`
 }
 type DeleteType struct {
-	projectCmd
+	movingCmd
 	TypeID string `json:"typeId"`
 }
 type DeleteLabel struct {
@@ -458,22 +456,17 @@ func deleteCatalog[C deleter](ctx context.Context, tx pipeline.Tx, _ access.Acto
 	if _, ok := find(list, id); !ok {
 		return nil, shared.NotFound(kind)
 	}
-	if kind != CatalogLabel {
-		if len(list) == 1 {
-			return nil, shared.Conflict("last", "a project keeps at least one %s", kind)
-		}
-		if kind == CatalogStatus {
-			if err := lastDone(ctx, p, c.project().ProjectID, id); err != nil {
-				return nil, err
-			}
-		}
-		n, err := p.CatalogUseCount(ctx, kind, id)
-		if err != nil {
+	if kind != CatalogLabel && len(list) == 1 {
+		return nil, shared.Conflict("last", "a project keeps at least one %s", kind)
+	}
+	if kind == CatalogStatus {
+		if err := lastDone(ctx, p, c.project().ProjectID, id); err != nil {
 			return nil, err
 		}
-		if n > 0 {
-			return nil, pipeline.Errorf(pipeline.CodeConflict, "%d issues use this %s: move them to another %s first", n, kind, kind).
-				WithDetails(map[string]any{"reason": "in_use", "issues": n})
+	}
+	if m, ok := any(c).(mover); ok {
+		if err := clearWay(ctx, tx, m, list); err != nil {
+			return nil, err
 		}
 	}
 	if err := p.DeleteCatalog(ctx, kind, id); err != nil {

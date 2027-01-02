@@ -40,7 +40,7 @@ test('define custom attributes and set them on an issue', { tag: '@webkit' }, as
   const issue = await cmd<{ id: string; key: string }>(page.request, 'issues.CreateIssue', { orgId, issueId: uuidv7(), projectId: project.id, title: 'Measure it' }, base)
 
   // ---- settings: the organization's, then the workspace's ---------------------
-  await page.goto(`${base}/settings/level?org=${orgId}&level=org`)
+  await page.goto(`${base}/settings/statuses?org=${orgId}&level=org`)
   const orgAttrs = page.getByTestId('issue-attributes')
   await expect(orgAttrs.getByTestId('attribute-count')).toHaveText('0 of 20')
   await orgAttrs.getByTestId('new-attribute-name').fill('Team')
@@ -51,7 +51,7 @@ test('define custom attributes and set them on an issue', { tag: '@webkit' }, as
   await expect(orgAttrs.getByTestId('attribute-row')).toHaveCount(1)
   await expect(orgAttrs.getByTestId('attribute-options')).toHaveValue('Core, Web')
 
-  await page.goto(`${base}/settings/level?org=${orgId}&level=workspace&id=${org.wsId}`)
+  await page.goto(`${base}/settings/statuses?org=${orgId}&level=workspace&id=${org.wsId}`)
   const wsAttrs = page.getByTestId('issue-attributes')
   await expect(wsAttrs.getByTestId('inherited-attributes')).toContainText('Team')
   await wsAttrs.getByTestId('new-attribute-name').fill('Points')
@@ -96,7 +96,7 @@ test('define custom attributes and set them on an issue', { tag: '@webkit' }, as
   await other.context().close()
 
   // ---- deleting an attribute takes it off every issue --------------------------
-  await page.goto(`${base}/settings/level?org=${orgId}&level=workspace&id=${org.wsId}`)
+  await page.goto(`${base}/settings/statuses?org=${orgId}&level=workspace&id=${org.wsId}`)
   await activate(page.getByRole('button', { name: 'Delete attribute Points' }))
   await activate(page.getByTestId('confirm-delete-attribute'))
   await expect(page.getByTestId('announcer')).toHaveText('Deleted attribute Points')

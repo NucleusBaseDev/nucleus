@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { useRef } from 'react'
 import { Dialog } from 'radix-ui'
 import { useSingleKeysOn } from '../../data/preferences'
+import { settingsFrom } from '../../data/settings'
 import { IconButton } from '../../ui/Button'
 import { CATALOG, GROUPS, keyCaps, type CommandDef } from '../../ui/commands/catalog'
 import { isCharacterKey } from '../../ui/commands/registry'
@@ -23,7 +24,7 @@ const ROWS = Object.entries(CATALOG as Record<string, CommandDef>).filter(([, d]
  */
 export function ShortcutList() {
   const open = useSurface() === 'shortcuts'
-  const { orgId } = useKbContext()
+  const { orgId, ws } = useKbContext()
   const on = useSingleKeysOn()
   const invoker = useRef<HTMLElement | null>(null)
   return (
@@ -53,7 +54,7 @@ export function ShortcutList() {
           </div>
           <p className={styles.switchNote} id="shortcut-note" data-testid="shortcut-note">
             {on ? 'Single-key shortcuts never fire while you type. ' : 'Single-key shortcuts are off: use the palette (⌘K) for those actions. '}
-            <Link to="/settings/accessibility" search={{ org: orgId }} onClick={() => setSurface(null)}>
+            <Link to="/settings/accessibility" search={settingsFrom(orgId, ws.id)} onClick={() => setSurface(null)}>
               {on ? 'Turn them off' : 'Turn them on'}
             </Link>
           </p>

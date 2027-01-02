@@ -1,26 +1,20 @@
-/* What the settings screens share: the column, its title and lead, and the titled sections. */
+/* What the settings screens share: the column, its lead, and the titled sections. */
 .settingsScreen {
-  margin: 0 auto;
   max-width: var(--spacing-readable-width);
 }
 
-/* components.page-title in the settings display size. */
-.screenTitle {
-  background: linear-gradient(180deg, var(--title-start) 35%, var(--title-end) 100%) 0 0.13em / 100% 1lh repeat-y;
-  background-clip: text;
-  color: transparent;
-  font-family: var(--font-title);
-  font-size: var(--text-title);
-  font-weight: var(--weight-title);
-  letter-spacing: var(--tracking-title);
-  line-height: var(--line-title);
-  margin: 0 0 var(--spacing-3);
-  padding-bottom: 0.08em;
+/* On the phone the heading is in the header, so the path makes the room itself. */
+@media (width < 600px) {
+  .screenPath {
+    margin-bottom: var(--space-8);
+  }
 }
 
 .screenLead {
   color: var(--muted);
-  margin: 0 0 var(--spacing-5);
+  font-size: var(--text-meta);
+  line-height: var(--line-meta);
+  margin: 0 0 var(--spacing-4);
 }
 
 .settingsSection {
@@ -50,20 +44,4 @@
   font-size: var(--text-meta);
   gap: var(--spacing-2);
   margin: var(--spacing-4) 0 0;
-}
-
-@media (width < 600px) {
-  .screenTitle {
-    font-size: var(--text-title-small);
-    font-weight: var(--weight-title);
-    letter-spacing: var(--tracking-title);
-    line-height: var(--line-title-small);
-  }
-}
-
-@media (forced-colors: active) {
-  .screenTitle {
-    background: none;
-    color: CanvasText;
-  }
 }

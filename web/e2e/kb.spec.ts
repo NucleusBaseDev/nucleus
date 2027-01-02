@@ -1,5 +1,5 @@
 import { activate, chromiumOnly, expect, routedTest, test, type Page } from './test.ts'
-import { createFolder, createPage, enterEdit, firstOrg, isPhone, isolatedOrg, openRail, readPage, readTree, row, uniq, type Doc, type Org } from './kb-helpers.ts'
+import { createFolder, createPage, enterEdit, enterSettings, firstOrg, isPhone, isolatedOrg, openRail, readPage, readTree, row, uniq, type Doc, type Org } from './kb-helpers.ts'
 
 // Story 6 acceptance: KB folders and pages on the server, autosaved, safe
 // from overwriting newer content. Every test runs on desktop and
@@ -308,9 +308,7 @@ test.describe('KB folders and pages', () => {
     await page.route('**/api/v1/cmd/kb.UpdatePageContent', async (route) => { observed(); await route.abort() })
     await page.keyboard.insertText('unsaved after leaving the editor')
     await requested
-    const rail = await openRail(page)
-    await activate(rail.getByRole('button', { name: 'root (@root), account menu' }))
-    await activate(page.getByRole('menuitem', { name: /^Access tokens/ }))
+    await enterSettings(page, 'Access tokens')
     await expect(page).toHaveURL(/\/settings\/tokens/)
     await expect(page.getByTestId('editor')).toHaveCount(0)
     chromiumOnly(page, 'a synthetic beforeunload is cancelable only in Chromium')

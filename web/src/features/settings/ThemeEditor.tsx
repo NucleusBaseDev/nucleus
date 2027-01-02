@@ -16,6 +16,9 @@ import { announce } from '../../ui/announce'
 import { contrast, presets, themeTokens, type ContextTheme, type ThemeVariant } from '../../ui/contextTheme'
 import type { Theme } from '../../ui/theme'
 import { FileButton, IMAGE_TYPES } from '../../ui/FileButton'
+import { useAbove, useLevelNames } from './levelNames'
+import { SettingSource } from './SettingSource'
+import { useUnsaved } from './unsaved'
 import settingRow from './settingRow.module.css'
 import dialog from '../../ui/dialog.module.css'
 import field from '../../ui/field.module.css'
@@ -146,11 +149,14 @@ export function ThemeEditor({ at, level, setting, canEdit }: Props) {
   const saving = busy ? 'The theme is being saved.' : undefined
   const [confirmed, setConfirmed] = useState(false)
   const editable = canEdit && setting.settable && setting.state !== 'locked'
+  useUnsaved(editable && !!draft)
   const saved = setting.value as ContextTheme
   const theme = editable && draft ? draft : saved
   const issues = warnings(theme)
   const inheritedImages = setting.state === 'inherited' && modes.some((m) => images.some((k) => saved[m]?.[k]))
-  const source = levelName[setting.source].toLowerCase()
+  const lockedBy = useLevelNames()(setting.source === 'default' ? 'instance' : setting.source)
+  const above = useAbove()
+  const words = useRef<HTMLParagraphElement>(null)
 
   function edit(next: ContextTheme | null) {
     setDraft(next)
@@ -235,7 +241,7 @@ export function ThemeEditor({ at, level, setting, canEdit }: Props) {
         <CheckBox checked={confirmed} busy={!!busy} onChange={setConfirmed}>Keep these colors anyway</CheckBox>
       )}
       {error && <p role="alert" className={field.fieldError}>{error}</p>}
-      <div className={settingRow.settingActions}>
+      <div className={styles.actions}>
         <Dialog.Root>
           <Dialog.Trigger asChild>
             <Button unavailable={saving ?? (draft ? undefined : 'There are no changes.')}>Discard</Button>
@@ -263,17 +269,26 @@ export function ThemeEditor({ at, level, setting, canEdit }: Props) {
 
   return (
     <section className={styles.themeEditor} aria-label="Theme editor" aria-busy={!!busy}>
-      <p className={settingRow.settingState}>
-        {setting.state === 'locked' ? 'Locked by ' + source : setting.state === 'overridden' ? 'Set here' : setting.source === 'default' ? 'Default' : 'Inherited from ' + source}
-        {setting.locked && ' · Locked for levels below'}
-      </p>
-      <p className={hint.helpText}>Every preset pairs Nucleus Light with a dark theme. Choosing one resets both appearances.</p>
+      <div className={styles.sourceRow}>
+        <div className={settingRow.settingRow} data-wide="" data-testid="setting-row" data-key="theme" data-state={setting.state}>
+          <p className={`${settingRow.settingWords} ${settingRow.settingHelp}`} ref={words} tabIndex={-1}>
+            {[
+              'Every preset pairs Nucleus Light with a dark theme. Choosing one resets both appearances.',
+              above(setting, (v) => names[(v as ContextTheme).preset ?? 'nucleus']),
+              setting.locked && 'Locked for the levels below.',
+            ].filter(Boolean).join(' ')}
+          </p>
+          <SettingSource s={setting} name="the theme" busy={!!busy} keepFocus={words}
+            onReset={editable ? () => void save('clear') : undefined}
+            onLock={editable && level !== 'project' ? () => void save('lock') : undefined} />
+        </div>
+      </div>
       {inheritedImages && editable && <p className={hint.helpText}>Inherited images stay at their original level. Choose new images for this override.</p>}
       <fieldset>
         <legend>Preset</legend>
         <div className={styles.presets}>
           {(Object.keys(names) as Preset[]).map((preset) => (
-            <Button key={preset} busy={!!busy} unavailable={editable ? undefined : setting.state === 'locked' ? 'The theme is locked by the ' + source + '.' : 'Only an admin of this level changes the theme.'} aria-pressed={(theme.preset ?? 'nucleus') === preset} onClick={() => reset({ preset })}>
+            <Button key={preset} busy={!!busy} unavailable={editable ? undefined : setting.state === 'locked' ? `The theme is locked by ${lockedBy}.` : 'Only an admin of this level changes the theme.'} aria-pressed={(theme.preset ?? 'nucleus') === preset} onClick={() => reset({ preset })}>
               <span data-theme="dark" style={presets[preset] as CSSProperties} aria-hidden="true" />
               {names[preset]}
             </Button>
@@ -313,16 +328,6 @@ export function ThemeEditor({ at, level, setting, canEdit }: Props) {
         </Popover.Portal>
       </Popover.Root>
       {!preview && actions}
-      {editable && (
-        <div className={settingRow.settingActions}>
-          {setting.state === 'overridden' && <Button size="small" busy={busy === 'clear'} unavailable={saving} onClick={() => void save('clear')}>
-            {level === 'instance' ? 'Revert to instance default' : 'Revert to inherited'}
-          </Button>}
-          {level !== 'project' && <Button size="small" busy={busy === 'lock'} unavailable={saving} aria-pressed={setting.locked} onClick={() => void save('lock')}>
-            {setting.locked ? 'Unlock' : 'Lock for levels below'}
-          </Button>}
-        </div>
-      )}
     </section>
   )
 }

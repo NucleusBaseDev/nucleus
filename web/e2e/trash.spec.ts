@@ -2,7 +2,7 @@ import { activate } from './test.ts'
 import type { Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
-import { cmd, firstOrg, isPhone } from './kb-helpers.ts'
+import { cmd, firstOrg, isPhone, openSettings } from './kb-helpers.ts'
 
 // FEN-59 (BEN-39; FR-20, FR-21): delete a project, a workspace and an
 // organization from their settings, leave them, restore them from the
@@ -23,8 +23,8 @@ async function setup(page: Page, base: string) {
   return { org, project, labs }
 }
 
-const level = (base: string, orgId: string, l: string, id?: string) =>
-  `${base}/settings/level?org=${orgId}&level=${l}${id ? `&id=${id}` : ''}`
+const level = (base: string, orgId: string, l: string, id?: string, screen = 'general') =>
+  `${base}/settings/${screen}?org=${orgId}&level=${l}${id ? `&id=${id}` : ''}`
 
 test('delete, restore and permanently delete a project', async ({ page, freshRoot }) => {
   test.slow()
@@ -40,24 +40,24 @@ test('delete, restore and permanently delete a project', async ({ page, freshRoo
   await expect(page).toHaveURL(new RegExp(`/o/${org.orgId}/w/${org.wsId}$`))
 
   // The workspace's trash lists it; Restore brings it back with its issue.
-  await page.goto(level(base, org.orgId, 'workspace', org.wsId))
+  await page.goto(level(base, org.orgId, 'workspace', org.wsId, 'trash'))
   const row = page.getByTestId('trash-row').filter({ hasText: 'Flow (FLW)' })
   await expect(row).toContainText('1 issue · deleted by')
   await activate(row.getByTestId('trash-restore'))
-  await expect(page.getByTestId('trash-empty')).toHaveText('No deleted projects.')
+  await expect(page.getByTestId('trash').getByTestId('trash-empty')).toHaveText('No deleted projects.')
   await page.goto(`${base}/o/${org.orgId}/p/FLW`)
   await expect(page.getByTestId('issue-row').filter({ hasText: 'Ship it' })).toBeVisible()
 
   // Delete permanently only after typing the name.
   await cmd(page.request, 'history.TrashItem', { orgId: org.orgId, itemKind: 'project', itemId: project.id }, base)
-  await page.goto(level(base, org.orgId, 'workspace', org.wsId))
+  await page.goto(level(base, org.orgId, 'workspace', org.wsId, 'trash'))
   await activate(page.getByTestId('trash-row').getByTestId('trash-purge'))
   const dialog = page.getByTestId('purge-dialog')
   await expect(dialog).toContainText('its 1 issue, statuses, issue types and labels are deleted for good')
   await expect(dialog.getByTestId('purge-dialog-confirm')).toHaveAttribute('aria-disabled', 'true')
   await dialog.getByTestId('confirm-name').fill('Flow (FLW)')
   await activate(dialog.getByTestId('purge-dialog-confirm'))
-  await expect(page.getByTestId('trash-empty')).toBeVisible()
+  await expect(page.getByTestId('trash').getByTestId('trash-empty')).toBeVisible()
 })
 
 test('delete and restore a workspace and an organization', async ({ page, freshRoot }) => {
@@ -71,7 +71,7 @@ test('delete and restore a workspace and an organization', async ({ page, freshR
   await expect(page.getByTestId('delete-dialog')).toContainText('knowledge base, pages and projects')
   await activate(page.getByTestId('delete-dialog-confirm'))
   await expect(page).toHaveURL(new RegExp(`/o/${org.orgId}$`))
-  await page.goto(level(base, org.orgId, 'org'))
+  await page.goto(level(base, org.orgId, 'org', undefined, 'trash'))
   const row = page.getByTestId('trash-row').filter({ hasText: 'Labs' })
   await expect(row).toContainText('0 projects')
   // The last workspace can't go.
@@ -79,21 +79,22 @@ test('delete and restore a workspace and an organization', async ({ page, freshR
   await activate(page.getByTestId('delete-workspace'))
   await activate(page.getByTestId('delete-dialog-confirm'))
   await expect(page.getByTestId('delete-error')).toContainText('at least one workspace')
-  await page.goto(level(base, org.orgId, 'org'))
+  await page.goto(level(base, org.orgId, 'org', undefined, 'trash'))
   await activate(row.getByTestId('trash-restore'))
-  await expect(page.getByTestId('trash-empty')).toHaveText('No deleted workspaces.')
+  await expect(page.getByTestId('trash').getByTestId('trash-empty')).toHaveText('No deleted workspaces.')
+  await openSettings(page, 'General')
 
   // The organization goes to the instance trash, which only root sees.
   await activate(page.getByTestId('delete-org'))
   await expect(page.getByTestId('delete-dialog')).toContainText('Only the instance’s root user can restore it')
   await activate(page.getByTestId('delete-dialog-confirm'))
   await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeVisible()
-  await page.goto(`${base}/settings/level?level=instance`)
+  await page.goto(`${base}/settings/organizations`)
   const orgRow = page.getByTestId('trash-row').filter({ hasText: 'Trash space' })
   // The account bar wraps on a phone: nothing is wider than the screen.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await activate(orgRow.getByTestId('trash-restore'))
-  await expect(page.getByTestId('trash-empty')).toHaveText('No deleted organizations.')
+  await expect(page.getByTestId('trash').getByTestId('trash-empty')).toHaveText('No deleted organizations.')
   const { orgs } = await (await page.request.get(`${base}/api/v1/orgs`)).json()
   expect(orgs.map((o: { name: string }) => o.name)).toEqual(['Trash space'])
 })
@@ -157,7 +158,7 @@ test('workspace trash restores a page to Home after its deleted folder is purged
   await cmd(page.request, 'history.TrashItem', { orgId, itemKind: 'page', itemId: pageId }, base)
   await cmd(page.request, 'history.TrashItem', { orgId, itemKind: 'folder', itemId: folderId }, base)
 
-  await page.goto(`${base}/o/${orgId}/w/${wsId}/trash`)
+  await page.goto(`${base}/settings/trash?org=${orgId}&level=workspace&id=${wsId}`)
   const trash = page.getByTestId('workspace-trash')
   const restore = trash.getByRole('button', { name: 'Restore Brief' })
   await expect(restore).toBeDisabled()

@@ -1,7 +1,7 @@
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, test as freshTest, signInForm } from './fresh-server.ts'
 import { activate, expect, routedTest, test } from './test.ts'
-import { closeQuickAdd, cmd, createPage, firstOrg, isolatedOrg, openRail, uniq } from './kb-helpers.ts'
+import { closeQuickAdd, cmd, createPage, enterSettings, firstOrg, isolatedOrg, openRail, openSettings, uniq } from './kb-helpers.ts'
 
 test('the workspace changes navigation at 600 CSS pixels', async ({ page }) => {
   const { orgId } = await firstOrg(page.request)
@@ -123,7 +123,7 @@ test('the drawer and avatar sheet return focus on dismissal and hand it to a des
   await expect(drawer.getByRole('tree')).toBeVisible()
   await activate(page.getByRole('button', { name: 'Close', exact: true }))
   await expect(page.getByTestId('open-rail')).toBeFocused()
-  const avatar = page.getByRole('button', { name: /account settings/ })
+  const avatar = page.getByRole('button', { name: /account menu/ })
   await activate(avatar)
   const sheet = page.getByRole('dialog')
   await expect(sheet.getByRole('heading')).toBeFocused()
@@ -131,19 +131,15 @@ test('the drawer and avatar sheet return focus on dismissal and hand it to a des
   await expect(page.getByRole('menu')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(sheet).toBeVisible()
-  for (const name of [/Activity/, /Trash/, /Access tokens/, /Accessibility/, /Profile & password/]) {
-    await expect(sheet.getByRole('link', { name })).toBeVisible()
-  }
-  // The avatar menu's groups, in order, under Switch and Settings (FEN-178).
-  await expect(sheet.getByTestId('menu-label')).toHaveText(['Switch', 'Settings', 'Account', 'Preferences'])
-  await expect(sheet.getByTestId('menu-settings-workspace')).toBeVisible()
-  await expect(sheet.getByRole('radio')).toHaveCount(3)
-  await expect(sheet.getByRole('switch', { name: 'Safe mode' })).toBeVisible()
+  // Settings and what it holds are in the navigation (FEN-298).
+  await expect(sheet.getByRole('link', { name: 'Activity', exact: true })).toBeVisible()
+  for (const name of ['Settings', 'Trash']) await expect(sheet.getByRole('link', { name, exact: true })).toHaveCount(0)
+  await expect(sheet.getByRole('switch')).toHaveCount(0)
   await expect(sheet.getByRole('button', { name: 'Sign out' })).toBeVisible()
   await activate(sheet.getByRole('button', { name: 'Close', exact: true }))
   await expect(avatar).toBeFocused()
   await activate(avatar)
-  await activate(sheet.getByRole('link', { name: 'Activity' }))
+  await activate(sheet.getByRole('link', { name: 'Activity', exact: true }))
   await expect(sheet).toHaveCount(0)
   await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeFocused()
 })
@@ -210,7 +206,7 @@ freshTest('empty workspace and project-only reader have no New issue action', as
   const password = 'phone reader password'
   await cmd(page.request, 'org.CreateUser', { userId, username: 'reader', password }, base)
   await cmd(page.request, 'org.GrantRole', { orgId, userId, resourceKind: 'project', resourceId: projectId, role: 'read_only' }, base)
-  const avatar = page.getByRole('button', { name: /account settings/ })
+  const avatar = page.getByRole('button', { name: /account menu/ })
   await activate(avatar)
   await activate(page.getByRole('button', { name: 'Sign out' }))
   await page.getByLabel('Username').fill('reader')
@@ -219,13 +215,15 @@ freshTest('empty workspace and project-only reader have no New issue action', as
   await activate(tabs.getByRole('link', { name: 'Projects' }))
   await expect(page.getByRole('heading', { name: 'Read only' })).toBeVisible()
   await expect(tabs.getByRole('button', { name: 'New issue' })).toHaveCount(0)
-  await activate(avatar)
-  await expect(page.getByTestId('menu-settings-project')).toBeVisible()
-  await expect(page.getByTestId('menu-settings-workspace')).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Trash' })).toHaveCount(0)
-  await page.keyboard.press('Escape')
   const drawer = await openRail(page)
   await expect(drawer.getByRole('region', { name: 'Knowledge' })).toHaveCount(0)
+  // Settings is about the open project, the one thing they can read, and has no Trash.
+  await activate(drawer.getByTestId('settings-link'))
+  const menu = page.getByRole('navigation', { name: 'Settings menu' })
+  await expect(menu.getByRole('link', { name: 'Theme' })).toBeVisible()
+  await expect(menu.getByRole('link', { name: 'Trash' })).toHaveCount(0)
+  await activate(menu.getByRole('link', { name: 'General' }))
+  await expect(page.getByTestId('settings-level')).toHaveAttribute('data-level', `project:${projectId}`)
 })
 
 test('the phone palette cancels back to the avatar, opens a page and runs a command', async ({ page }) => {
@@ -234,7 +232,7 @@ test('the phone palette cancels back to the avatar, opens a page and runs a comm
   const name = uniq('Field notes')
   const id = await createPage(page.request, org, { name })
   await page.goto(`/o/${org.orgId}`)
-  const avatar = page.getByRole('button', { name: /account settings/ })
+  const avatar = page.getByRole('button', { name: /account menu/ })
   const palette = page.getByTestId('palette')
   const field = palette.getByRole('combobox')
   async function open() {
@@ -260,7 +258,7 @@ test('the phone palette cancels back to the avatar, opens a page and runs a comm
   await expect(avatar).toBeFocused()
 })
 
-freshTest('the account sheet saves appearance, safe mode, shortcut and password changes', async ({ page, freshRoot }) => {
+freshTest('Settings on the phone saves appearance, safe mode, shortcut and password changes', async ({ page, freshRoot }) => {
   const base = freshRoot.baseURL
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(base + '/login')
@@ -268,27 +266,25 @@ freshTest('the account sheet saves appearance, safe mode, shortcut and password 
   await expect(page.getByRole('heading', { name: 'No organization yet' })).toBeVisible()
   const orgId = uuidv7()
   await cmd(page.request, 'org.CreateOrg', { orgId, name: 'Personal settings' }, base)
-  const avatar = page.getByRole('button', { name: /account settings/ })
-  const sheet = page.getByRole('dialog')
-  const safe = sheet.getByRole('switch', { name: 'Safe mode' })
   await page.goto(base + '/o/' + orgId)
-  await activate(avatar)
-  await activate(sheet.getByRole('radio', { name: 'Dark' }))
+  await enterSettings(page, 'Appearance')
+  const dark = page.getByRole('radio', { name: 'Dark' })
+  const safe = page.getByRole('switch', { name: 'Safe mode' })
+  await activate(dark)
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await activate(safe)
   await expect(safe).toBeChecked()
-  await activate(sheet.getByRole('link', { name: 'Accessibility' }))
+  await openSettings(page, 'Accessibility')
   const choice = page.getByRole('switch', { name: 'Single-key shortcuts' })
   await expect(choice).toBeChecked()
   await activate(choice)
   await expect(choice).not.toBeChecked()
   await page.reload()
   await expect(choice).not.toBeChecked()
-  await page.goto(base + '/o/' + orgId)
-  await activate(avatar)
-  await expect(sheet.getByRole('radio', { name: 'Dark' })).toBeChecked()
+  await openSettings(page, 'Appearance')
+  await expect(dark).toBeChecked()
   await expect(safe).toBeChecked()
-  await activate(sheet.getByRole('link', { name: 'Password' }))
+  await openSettings(page, 'Password')
   await page.getByTestId('current-password').fill(ROOT_PASSWORD)
   await page.getByTestId('new-password').fill('updated test password')
   await page.getByTestId('confirm-password').fill('updated test password')

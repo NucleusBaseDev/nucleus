@@ -3,7 +3,7 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import { ActionMenu } from './ActionMenu'
 import { deleteBlock, moveBlock } from './blocks'
 import { useEditable } from './editable'
-import { GripIcon } from './icons'
+import { GripIcon } from '../ui/icons'
 import styles from './BlockHandle.module.css'
 
 /**
@@ -58,7 +58,7 @@ export function BlockHandle({ editor, getPos, name }: { editor: Editor; getPos: 
         },
       ]}
     >
-      <GripIcon />
+      <GripIcon size={14} />
     </ActionMenu>
   )
 }

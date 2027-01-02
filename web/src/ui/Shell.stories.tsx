@@ -19,6 +19,8 @@ export const SignedIn: Story = { decorators: [signedIn()] }
 
 export const Root: Story = { decorators: [signedIn({ user: { ...USER, username: 'root', root: true } })] }
 
+export const Wide: Story = { decorators: [signedIn()], args: { wide: true } }
+
 export const ServerUnreachable: Story = { decorators: [signedIn({ healthy: false })] }
 
 export const SignedOut: Story = {

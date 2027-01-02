@@ -1,35 +1,13 @@
-.nameRow {
+/* The tile and its controls: one line where there is room, all as tall as the buttons. */
+.logoControls {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
   gap: var(--spacing-2);
-  margin-top: var(--space-6);
-}
-
-/* Two classes, to win over .fieldInput. */
-.nameRow .nameInput {
-  flex: 1 1 200px;
-  width: auto;
-}
-
-/* The tile, its label and its controls: one line, all as tall as the buttons. */
-.logoRow {
-  align-items: center;
-  display: flex;
-  gap: var(--spacing-3);
-}
-
-.nameForm + .logoRow {
-  margin-top: var(--spacing-3);
 }
 
 /* A class and an attribute, to win over the logo's own size. */
-.logoRow [data-context-logo] {
+.logoControls [data-context-logo] {
   height: var(--control-height, var(--spacing-touch-min));
   width: var(--control-height, var(--spacing-touch-min));
-}
-
-.logoControls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-2);
 }

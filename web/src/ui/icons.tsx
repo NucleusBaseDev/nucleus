@@ -161,6 +161,17 @@ export const ChevronRightIcon = (p: P) => (
     <path d="M9 6l6 6-6 6" />
   </Icon>
 )
+export const ChevronLeftIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="m15 6-6 6 6 6" />
+  </Icon>
+)
+export const InfoIcon = (p: P) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v5M12 8h.01" />
+  </Icon>
+)
 export const ChevronUpIcon = (p: P) => (
   <Icon {...p}>
     <path d="M6 15l6-6 6 6" />
@@ -204,6 +215,14 @@ export const MoreIcon = (p: P) => (
     <circle cx="5" cy="12" r="1.2" />
     <circle cx="12" cy="12" r="1.2" />
     <circle cx="19" cy="12" r="1.2" />
+  </Icon>
+)
+/** The handle that drags something. */
+export const GripIcon = (p: P) => (
+  <Icon {...p}>
+    <g strokeWidth="2.2">
+      {[9, 15].map((x) => [6, 12, 18].map((y) => <circle key={`${x} ${y}`} cx={x} cy={y} r="1" />))}
+    </g>
   </Icon>
 )
 export const MenuIcon = (p: P) => (
@@ -286,12 +305,6 @@ export const UpDownIcon = (p: P) => (
 )
 
 /** Shield with a tick: Audit log (FEN-177). */
-export const AuditIcon = (p: P) => (
-  <Icon {...p}>
-    <path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" />
-    <path d="M9 12l2 2 4-4" />
-  </Icon>
-)
 
 /** Settings gear: the rail footer's Settings menu. */
 export const GearIcon = (p: P) => (

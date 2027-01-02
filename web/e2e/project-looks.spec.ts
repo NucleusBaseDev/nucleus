@@ -159,11 +159,11 @@ test('phone: the + button stays off issues, knowledge pages and Settings', async
   // FEN-266, FEN-270, FEN-274. The Search tab stands for the whole bar.
   const query = `?org=${org.orgId}`
   for (const [path, heading] of [
-    [`${o}/issue/${keys[0]}`, /Paint the shed/], [`${o}/page/${pageId}`, /./], [`/settings/level${query}`, /./],
+    [`${o}/issue/${keys[0]}`, /Paint the shed/], [`${o}/page/${pageId}`, /./], [`/settings/general${query}`, /./],
     [`/settings/accessibility${query}`, /Accessibility/], [`/settings/tokens${query}`, /./], [`/settings/password${query}`, /./],
   ] as const) {
     await page.goto(path)
-    await expect(page.getByRole('main').getByRole('heading', { level: 1, name: heading }).or(page.getByTestId('issue-title')).or(page.getByTestId('editor')).first(), path).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: heading }).or(page.getByTestId('issue-title')).or(page.getByTestId('editor')).first(), path).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Main' }).getByText('Search'), path).toBeVisible()
     await expect(add, path).toHaveCount(0)
   }

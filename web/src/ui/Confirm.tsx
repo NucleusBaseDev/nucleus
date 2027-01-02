@@ -11,6 +11,8 @@ export function Confirm({
   testId,
   action,
   children,
+  fields,
+  unavailable,
   typeToConfirm,
   busy = false,
   busyLabel,
@@ -23,6 +25,10 @@ export function Confirm({
   testId: string
   action: string
   children: ReactNode
+  /** What has to be said first, such as where the issues go, under the text. */
+  fields?: ReactNode
+  /** Why the action can't be pressed yet, such as a field that is empty. */
+  unavailable?: string
   typeToConfirm?: string
   /** The action is on its way: a second press does nothing. */
   busy?: boolean
@@ -60,6 +66,7 @@ export function Confirm({
             </Dialog.Close>
           </div>
           <Dialog.Description className={dialog.dialogText}>{children}</Dialog.Description>
+          {fields}
           {typeToConfirm && (
             <>
               <label className={field.fieldLabel} htmlFor={inputId}>
@@ -75,7 +82,7 @@ export function Confirm({
                 Cancel
               </Button>
             </Dialog.Close>
-            <Button kind="delete" busy={busy} busyLabel={busyLabel} unavailable={ready ? undefined : `Type ${typeToConfirm} first.`} onClick={onConfirm} data-testid={`${testId}-confirm`}>
+            <Button kind="delete" busy={busy} busyLabel={busyLabel} unavailable={ready ? unavailable : `Type ${typeToConfirm} first.`} onClick={onConfirm} data-testid={`${testId}-confirm`}>
               {action}
             </Button>
           </div>

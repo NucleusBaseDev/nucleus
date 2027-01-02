@@ -273,3 +273,30 @@ func inline(n node, typ string) (out []node) {
 	}
 	return out
 }
+
+// A status or type with issues is deleted once the call says where they go.
+func TestMCPDeleteMovesIssues(t *testing.T) {
+	s := newSpace(t)
+	key := s.issue("Paint").str("key")
+	for _, tc := range []struct{ kind, field string }{{"status", "statusId"}, {"type", "typeId"}} {
+		t.Run(tc.kind, func(t *testing.T) {
+			plural := map[string]string{"status": "statuses", "type": "types"}[tc.kind]
+			used := s.ok("issue_get", args{"key": key}).str(tc.field)
+			var other string
+			for _, e := range s.ok("issue_list", args{"projectId": s.project}).list(plural) {
+				if e.str("id") != used {
+					other = e.str("id")
+				}
+			}
+			del := args{"projectId": s.project, tc.field: used}
+			if e := s.refused(pipeline.CodeConflict, "project_"+tc.kind+"_delete", del); e.Details["issues"] != float64(1) || e.Details["trashed"] != float64(0) {
+				t.Fatalf("details = %v", e.Details)
+			}
+			del["moveTo"] = other
+			s.ok("project_"+tc.kind+"_delete", del)
+			if got := s.ok("issue_get", args{"key": key}).str(tc.field); got != other {
+				t.Fatalf("moved to %s, want %s", got, other)
+			}
+		})
+	}
+}

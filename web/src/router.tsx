@@ -17,7 +17,6 @@ import { UsersScreen } from './features/settings/UsersScreen'
 import { NoOrg } from './features/auth/NoOrg'
 import { Wizard } from './features/auth/Wizard'
 import { AuditScreen } from './features/audit/AuditScreen'
-import { WorkspaceTrashScreen } from './features/trash/WorkspaceTrashScreen'
 import { ActivityScreen } from './features/activity/ActivityScreen'
 import { validateActivitySearch } from './features/activity/filters'
 import { IssueScreen } from './features/issues/IssueScreen'
@@ -25,7 +24,16 @@ import { ProjectScreen } from './features/issues/ProjectScreen'
 import { validateViewSearch } from './data/issueView'
 import { KbLanding, KbLayout, NotFoundScreen } from './features/kb/KbLayout'
 import { PageScreen } from './features/kb/PageScreen'
-import { SettingsFrame } from './features/settings/SettingsFrame'
+import { SettingsArea } from './features/settings/SettingsArea'
+import { SettingsIndex } from './features/settings/SettingsIndex'
+import { AppearanceScreen } from './features/settings/AppearanceScreen'
+import { BackupsScreen } from './features/settings/BackupsScreen'
+import { GeneralScreen } from './features/settings/GeneralScreen'
+import { OrganizationsScreen } from './features/settings/OrganizationsScreen'
+import { ProjectsScreen } from './features/settings/ProjectsScreen'
+import { StatusesScreen } from './features/settings/StatusesScreen'
+import { ThemeScreen } from './features/settings/ThemeScreen'
+import { TrashScreen } from './features/settings/TrashScreen'
 import { AccessibilityScreen } from './features/settings/AccessibilityScreen'
 import { TokensScreen } from './features/settings/TokensScreen'
 import { PasswordScreen } from './features/settings/PasswordScreen'
@@ -33,8 +41,7 @@ import { WorkspaceHome } from './features/kb/WorkspaceHome'
 import { SearchScreen } from './features/search/SearchScreen'
 import { Palette } from './features/palette/Palette'
 import { validateSearchParams } from './features/search/searchParams'
-import { LevelSettingsScreen } from './features/settings/LevelSettingsScreen'
-import type { SettingLevel } from './data/settings'
+import { settingsFrom, validateSettingsSearch } from './data/settings'
 import { LoadError } from './ui/LoadError'
 import { NotFound } from './ui/NotFound'
 import { SafeModeProvider } from './ui/AccountAppearance'
@@ -135,102 +142,57 @@ const editorRoute = createRoute({
   },
 })
 
-// Personal access tokens. ?org=<id> is the organization whose rail the
-// avatar menu was opened in.
-const tokensRoute = createRoute({
+// Settings: one area with a menu beside its screens (EXPERIENCE Settings area).
+// Every screen is /settings/<entry>, and ?org, level and id name what it is about.
+const settingsRoute = createRoute({
   getParentRoute: () => appRoute,
-  path: '/settings/tokens',
-  validateSearch: (s: Record<string, unknown>): { org?: string } => (typeof s.org === 'string' ? { org: s.org } : {}),
-  component: function TokensRoute() {
-    const { org } = tokensRoute.useSearch()
+  path: '/settings',
+  validateSearch: validateSettingsSearch,
+  component: function SettingsRoute() {
     return (
-      <SettingsFrame orgId={org}>
-        <TokensScreen />
-      </SettingsFrame>
+      <SettingsArea search={settingsRoute.useSearch()}>
+        <Outlet />
+      </SettingsArea>
     )
   },
 })
-
-// Instance settings › Users (root and admins) and the organization's Members.
-const usersRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: '/settings/users',
-  validateSearch: (s: Record<string, unknown>): { org?: string } => (typeof s.org === 'string' ? { org: s.org } : {}),
-  component: function UsersRoute() {
-    const { org } = usersRoute.useSearch()
-    return (
-      <SettingsFrame orgId={org}>
-        <UsersScreen />
-      </SettingsFrame>
-    )
-  },
-})
-
-const membersRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: '/settings/members',
-  validateSearch: (s: Record<string, unknown>): { org?: string } => (typeof s.org === 'string' ? { org: s.org } : {}),
-  component: function MembersRoute() {
-    const { org } = membersRoute.useSearch()
-    return (
-      <SettingsFrame orgId={org}>
-        <MembersScreen orgId={org} />
-      </SettingsFrame>
-    )
-  },
-})
-
-// Profile & password (FR-9): change your own password.
-const passwordRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: '/settings/password',
-  validateSearch: (s: Record<string, unknown>): { org?: string } => (typeof s.org === 'string' ? { org: s.org } : {}),
-  component: function PasswordRoute() {
-    const { org } = passwordRoute.useSearch()
-    return (
-      <SettingsFrame orgId={org}>
-        <PasswordScreen />
-      </SettingsFrame>
-    )
-  },
-})
-
-// Level settings (FR-17..FR-19): ?org=<id>&level=instance|org|workspace|project&id=<workspace or project id>.
-const levelSettingsRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: '/settings/level',
-  validateSearch: (s: Record<string, unknown>): { org?: string; level?: SettingLevel; id?: string } => ({
-    ...(typeof s.org === 'string' ? { org: s.org } : {}),
-    ...(s.level === 'instance' || s.level === 'org' || s.level === 'workspace' || s.level === 'project' ? { level: s.level } : {}),
-    ...(typeof s.id === 'string' ? { id: s.id } : {}),
+const inSettings = { getParentRoute: () => settingsRoute }
+const settingsRoutes = [
+  createRoute({ ...inSettings, path: '/', component: SettingsIndex }),
+  // You
+  createRoute({ ...inSettings, path: 'password', component: PasswordScreen }),
+  createRoute({ ...inSettings, path: 'tokens', component: TokensScreen }),
+  createRoute({ ...inSettings, path: 'appearance', component: AppearanceScreen }),
+  createRoute({ ...inSettings, path: 'accessibility', component: AccessibilityScreen }),
+  // Workspace
+  createRoute({ ...inSettings, path: 'general', component: GeneralScreen }),
+  createRoute({ ...inSettings, path: 'theme', component: ThemeScreen }),
+  createRoute({ ...inSettings, path: 'projects', component: ProjectsScreen }),
+  createRoute({ ...inSettings, path: 'statuses', component: StatusesScreen }),
+  createRoute({ ...inSettings, path: 'members', component: MembersScreen }),
+  createRoute({ ...inSettings, path: 'trash', component: TrashScreen }),
+  // Instance
+  createRoute({ ...inSettings, path: 'organizations', component: OrganizationsScreen }),
+  createRoute({ ...inSettings, path: 'users', component: UsersScreen }),
+  createRoute({ ...inSettings, path: 'backups', component: BackupsScreen }),
+  createRoute({ ...inSettings, path: 'audit', component: AuditScreen }),
+  // The level settings before FEN-311; their sections have screens of their own now.
+  createRoute({
+    ...inSettings,
+    path: 'level',
+    beforeLoad: ({ search }) => {
+      throw redirect({ to: '/settings/general', search, replace: true })
+    },
   }),
-  component: function LevelSettingsRoute() {
-    const { org, level, id } = levelSettingsRoute.useSearch()
-    return (
-      <SettingsFrame orgId={org} levelSettings>
-        <LevelSettingsScreen orgId={org} level={level} id={id} />
-      </SettingsFrame>
-    )
-  },
-})
+] as const
 
-const accessibilityRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: '/settings/accessibility',
-  validateSearch: (s: Record<string, unknown>): { org?: string } => (typeof s.org === 'string' ? { org: s.org } : {}),
-  component: function AccessibilityRoute() {
-    const { org } = accessibilityRoute.useSearch()
-    return <SettingsFrame orgId={org}><AccessibilityScreen /></SettingsFrame>
-  },
-})
-
-const auditRoute = createRoute({
+// The addresses of the audit log and a workspace's trash before FEN-311.
+const oldAuditRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/audit',
-  validateSearch: (s: Record<string, unknown>): { org?: string } => (typeof s.org === 'string' ? { org: s.org } : {}),
-  component: function AuditRoute() {
-    const { org } = auditRoute.useSearch()
-    return <SettingsFrame orgId={org}><AuditScreen /></SettingsFrame>
+  validateSearch: validateSettingsSearch,
+  beforeLoad: ({ search }) => {
+    throw redirect({ to: '/settings/audit', search, replace: true })
   },
 })
 
@@ -248,7 +210,7 @@ const orgRoute = createRoute({
   },
 })
 
-// /o/<orgId>: Today in the first visible workspace.
+// /o/<orgId>: Today in the first visible workspace. The avatar menu names the one used last instead.
 const orgIndexRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: '/',
@@ -327,10 +289,12 @@ const activityRoute = createRoute({
   },
 })
 
-const workspaceTrashRoute = createRoute({
+const oldTrashRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: 'w/$wsId/trash',
-  component: WorkspaceTrashScreen,
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: '/settings/trash', search: settingsFrom(params.orgId, params.wsId), replace: true })
+  },
 })
 
 const todayRoute = createRoute({
@@ -359,14 +323,9 @@ const routeTree = rootRoute.addChildren([
   appRoute.addChildren([
     shellRoute.addChildren([indexRoute]),
     editorRoute,
-    tokensRoute,
-    usersRoute,
-    membersRoute,
-    accessibilityRoute,
-    levelSettingsRoute,
-    passwordRoute,
-    auditRoute,
-    orgRoute.addChildren([orgIndexRoute, workspaceRoute, pageRoute, projectRoute, issueRoute, activityRoute, searchRoute, todayRoute, workspaceTrashRoute, unknownInOrgRoute]),
+    settingsRoute.addChildren(settingsRoutes),
+    oldAuditRoute,
+    orgRoute.addChildren([orgIndexRoute, workspaceRoute, pageRoute, projectRoute, issueRoute, activityRoute, searchRoute, todayRoute, oldTrashRoute, unknownInOrgRoute]),
     unknownRoute,
   ]),
 ])

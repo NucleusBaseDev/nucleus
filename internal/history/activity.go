@@ -197,6 +197,15 @@ func hasActivity(kind string) bool {
 	return kind == ItemPage || kind == ItemFolder || kind == ItemIssue || kind == ItemProject
 }
 
+func withActivity(items []pipeline.ItemRef) (out []pipeline.ItemRef) {
+	for _, it := range items {
+		if hasActivity(it.Kind) {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
 // primaryItem is the item an entry is about: the command's version item,
 // else its target, else the first affected page, folder or issue.
 func primaryItem(c *pipeline.Call, items []pipeline.ItemRef) (pipeline.ItemRef, bool) {
@@ -238,14 +247,12 @@ func (Activity) Record(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, it
 	if tx.File().Kind != pipeline.FileOrg || c.Actor.IsAnonymous() {
 		return nil
 	}
-	var touched []pipeline.ItemRef
-	for _, it := range items {
-		if hasActivity(it.Kind) {
-			touched = append(touched, it)
-		}
-	}
+	touched := withActivity(items)
 	if len(touched) == 0 {
 		return nil
+	}
+	if m, ok := c.Command.(pipeline.ItemChanger); ok {
+		return insertOwnEntries(ctx, tx, c, m, touched)
 	}
 	// A project is the entry's item only for its own changes (its catalog):
 	// an issue's create bumps its project too, and is about the issue.
@@ -265,7 +272,7 @@ func (Activity) Record(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, it
 	if t, isTrash := c.Command.(*TrashItem); isTrash && len(t.detached) > 0 {
 		for _, it := range touched {
 			if _, ok := t.detached[it]; ok {
-				if err := insertEntryAs(ctx, tx, c, it, touched, told{ActionUpdate, []string{"parent"}, []pipeline.FieldChange{t.cleared[it]}}); err != nil {
+				if err := insertEntryAs(ctx, tx, c, it, touched, told{c.Name, ActionUpdate, []string{"parent"}, []pipeline.FieldChange{t.cleared[it]}}); err != nil {
 					return err
 				}
 			}
@@ -353,7 +360,26 @@ func fieldsOf(c *pipeline.Call) []string {
 
 // insertEntry appends the command's row about item.
 func insertEntry(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, item pipeline.ItemRef, touched []pipeline.ItemRef) error {
-	return insertEntryAs(ctx, tx, c, item, touched, told{actionOn(c.Name, item.Kind), fieldsOf(c), changesOf(c, item)})
+	return insertEntryAs(ctx, tx, c, item, touched, told{c.Name, actionOn(c.Name, item.Kind), fieldsOf(c), changesOf(c, item)})
+}
+
+// insertOwnEntries gives each item a row about itself alone: naming all the
+// others in each would grow with their square.
+func insertOwnEntries(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, m pipeline.ItemChanger, touched []pipeline.ItemRef) error {
+	for _, it := range touched {
+		what := told{c.Name, actionOn(c.Name, it.Kind), fieldsOf(c), changesOf(c, it)}
+		if name, changes, ok := m.ItemChange(it); ok {
+			fields := make([]string, len(changes))
+			for i, ch := range changes {
+				fields[i] = ch.Field
+			}
+			what = told{name, actionOn(name, it.Kind), fields, changes}
+		}
+		if err := insertEntryAs(ctx, tx, c, it, []pipeline.ItemRef{it}, what); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type changesKey struct{}
@@ -387,6 +413,7 @@ func changesOf(c *pipeline.Call, item pipeline.ItemRef) []pipeline.FieldChange {
 
 // told is what a row says happened to its item.
 type told struct {
+	command string
 	action  string
 	fields  []string
 	changes []pipeline.FieldChange
@@ -406,7 +433,7 @@ func insertEntryAs(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, item p
 		kind = "agent"
 	}
 	return p.InsertEntry(ctx, Entry{
-		ID: uuid.NewV7().String(), CommandID: c.CommandID, Command: c.Name, WorkspaceID: info.WorkspaceID,
+		ID: uuid.NewV7().String(), CommandID: c.CommandID, Command: what.command, WorkspaceID: info.WorkspaceID,
 		ActorID: c.Actor.UserID, ActorLabel: c.Actor.Label(), ActorKind: kind, Client: c.Actor.Client,
 		Action: what.action, ItemKind: item.Kind, ItemID: item.ID, ItemName: info.Name,
 		ProjectID: info.ProjectID, FolderID: info.FolderID, ChangedFields: what.fields, Changes: what.changes, VersionID: versionID,

@@ -2,6 +2,7 @@
 .pill {
   align-items: center;
   border-radius: var(--round-full);
+  box-sizing: border-box;
   display: inline-flex;
   flex: none;
   font-size: var(--text-meta);
@@ -25,6 +26,20 @@
 .pill[data-tone='quiet'] {
   background: var(--quiet-surface);
   color: var(--quiet-ink);
+}
+
+.pill[data-tone='set'] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.pill[data-tone='neutral'] {
+  background: var(--button-fill);
+  color: var(--ink-2);
+}
+
+.pill[data-tone='neutral'] > svg {
+  color: var(--muted);
 }
 
 .words {

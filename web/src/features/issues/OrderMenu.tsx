@@ -1,9 +1,10 @@
 import { DropdownMenu } from 'radix-ui'
-import { useId, useRef, type ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { IconButton } from '../../ui/Button'
 import { classes } from '../../ui/classes'
 import { focusMovedOn } from '../../ui/focus'
 import { MoreIcon } from '../../ui/icons'
+import { MenuAction } from '../../ui/MenuAction'
 import menu from '../../ui/menu.module.css'
 import styles from './OrderMenu.module.css'
 
@@ -36,7 +37,7 @@ export function OrderMenu({ issueKey, order, open, onOpen, returnFocus, classNam
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
-          className={`${menu.popup} ${styles.orderMenu}`}
+          className={menu.popup}
           align="end"
           sideOffset={4}
           collisionPadding={8}
@@ -47,28 +48,11 @@ export function OrderMenu({ issueKey, order, open, onOpen, returnFocus, classNam
             if (!focusMovedOn(e, trigger.current)) returnFocus()?.focus()
           }}
         >
-          <OrderItem name="Move up" run={order.up} reason={order.manual ? 'First here' : 'Sort by Manual first'} />
-          <OrderItem name="Move down" run={order.down} reason={order.manual ? 'Last here' : 'Sort by Manual first'} />
+          <MenuAction name="Move up" run={order.up} reason={order.manual ? 'First here' : 'Sort by Manual first'} />
+          <MenuAction name="Move down" run={order.down} reason={order.manual ? 'Last here' : 'Sort by Manual first'} />
           {children}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
-  )
-}
-
-/** Without `run` the item stays focusable and says why it does nothing. */
-function OrderItem({ name, run, reason }: { name: string; run?: () => void; reason: string }) {
-  const id = useId()
-  return (
-    <DropdownMenu.Item
-      className={`${menu.menuItem} ${styles.orderItem}`}
-      aria-label={name}
-      aria-disabled={!run || undefined}
-      aria-describedby={run ? undefined : id}
-      onSelect={(e) => (run ? run() : e.preventDefault())}
-    >
-      <span>{name}</span>
-      {!run && <span id={id} className={styles.reason}>{reason}</span>}
-    </DropdownMenu.Item>
   )
 }

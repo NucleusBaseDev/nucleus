@@ -57,19 +57,20 @@ const rank = (c: BoundCommand) => {
 /**
  * The palette's commands matching the query (every word starts a word of
  * the title), in the catalog's order, Anywhere first. One command bound by
- * two screens is offered once (the newest binding).
+ * two screens is offered once (the newest binding). Those that wait for a query, the screens of
+ * Settings and the workspaces of other organizations, come last: they never take the place of what the open screen can do.
  */
 export function matchCommands(bound: BoundCommand[], query: string): BoundCommand[] {
   const qWords = words(norm(query))
   const seen = new Set<string>()
   const out: BoundCommand[] = []
   for (const c of bound) {
-    if (!c.def.palette || seen.has(c.id)) continue
+    if (!c.def.palette || (c.def.whenTyped && !qWords.length) || seen.has(c.id)) continue
     seen.add(c.id)
     const tWords = words(norm(c.title))
     if (qWords.every((qw) => tWords.some((w) => w.startsWith(qw)))) out.push(c)
   }
-  return out.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || rank(a) - rank(b) || a.title.localeCompare(b.title))
+  return out.sort((a, b) => Number(!!a.def.whenTyped) - Number(!!b.def.whenTyped) || GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || rank(a) - rank(b) || a.title.localeCompare(b.title))
 }
 
 /** The key cap a command shows in the palette: its first single key, or its chord. */

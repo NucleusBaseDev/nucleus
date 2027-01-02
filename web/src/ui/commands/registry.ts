@@ -117,20 +117,20 @@ export function useCommands(handlers: Partial<Record<CommandId, Handler | false 
 }
 
 /** Palette-only commands made at run time, such as Switch to <workspace>; `id`s must be unique. */
-export type DynamicCommand = { id: string; title: string; group: CommandGroup; run: () => unknown }
+export type DynamicCommand = { id: string; title: string; group: CommandGroup; whenTyped?: boolean; run: () => unknown }
 
 export function useDynamicCommands(list: DynamicCommand[]) {
   const ref = useRef(list)
   useEffect(() => {
     ref.current = list
   })
-  const key = list.map((c) => `${c.id}\u0000${c.title}\u0000${c.group}`).join('\u0001')
+  const key = list.map((c) => `${c.id}\u0000${c.title}\u0000${c.group}\u0000${c.whenTyped ? 'typed' : ''}`).join('\u0001')
   useEffect(() => {
     if (!key) return
     return add(
       key.split('\u0001').map((s) => {
-        const [id, title, group] = s.split('\u0000') as [string, string, CommandGroup]
-        return { id, title, group, def: { title, group, palette: true }, run: () => ref.current.find((c) => c.id === id)?.run() }
+        const [id, title, group, typed] = s.split('\u0000') as [string, string, CommandGroup, string]
+        return { id, title, group, def: { title, group, palette: true, whenTyped: !!typed }, run: () => ref.current.find((c) => c.id === id)?.run() }
       }),
     )
   }, [key])

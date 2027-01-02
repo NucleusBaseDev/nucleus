@@ -1,39 +1,56 @@
 import { Link, useRouterState } from '@tanstack/react-router'
+import { Dialog } from 'radix-ui'
 import { useKbContext } from '../../../data/kbContext'
 import { AccountSheet } from '../../../ui/AccountAppearance'
-import { ActivityIcon, AuditIcon, SignOutIcon, TrashIcon } from '../../../ui/icons'
+import { requestHeadingFocus, requestHeadingFocusFrom } from '../../../ui/focus'
+import { ActivityIcon, PlusIcon, SignOutIcon } from '../../../ui/icons'
 import { openPalette } from '../../palette'
 import { ContextSwitcher } from '../WorkspaceMenu'
-import { AccountLinks } from './AccountLinks'
-import { SettingsLinks } from './SettingsLinks'
-import type { AccountRights } from './useAccountRights'
-import { useLeaveMenu } from './useLeaveMenu'
+import { OrganizationLink } from './OrganizationLink'
+import { useOrganizations } from './useOrganizations'
 import menu from '../../../ui/menu.module.css'
 
-/** The phone's avatar sheet, with what the rail's footer and nav rows offer on the desktop. */
-export function PhoneAccount({ root, rights, activeTokens, onSignOut }: { root: boolean; rights: AccountRights; activeTokens: number | undefined; onSignOut: () => void }) {
+/** The phone's avatar sheet, until the phone menu takes its place (FEN-330): the palette, the workspace switcher, the organizations, Activity and Sign out. Settings is in the phone menu. */
+export function PhoneAccount({ onSignOut }: { onSignOut: () => void }) {
   const { orgId, ws } = useKbContext()
-  const { leave } = useLeaveMenu()
   const entry = useRouterState({ select: (s) => s.location.state.__TSR_key ?? s.location.pathname })
   return (
-    <AccountSheet entry={entry} openPalette={openPalette} account={<AccountLinks sheet activeTokens={activeTokens} leave={leave} />} footer={
+    <AccountSheet entry={entry} openPalette={openPalette} footer={
       <button type="button" className={`${menu.menuItem} ${menu.menuButton}`} data-focus-ring="inset" onClick={onSignOut}>
         <SignOutIcon size={16} /> Sign out
       </button>
     }>
-      <div className={menu.menuLabel} data-testid="menu-label">Switch</div>
+      <div className={menu.menuLabel}>Workspace</div>
       <ContextSwitcher />
-      <Link className={menu.menuItem} data-focus-ring="inset" to="/o/$orgId/w/$wsId/activity" params={{ orgId, wsId: ws.id }} onClick={leave}>
+      <Organizations />
+      <Link className={menu.menuItem} data-focus-ring="inset" to="/o/$orgId/w/$wsId/activity" params={{ orgId, wsId: ws.id }} onClick={requestHeadingFocus}>
         <ActivityIcon size={16} /> Activity
       </Link>
-      {rights.trash && (
-        <Link className={menu.menuItem} data-focus-ring="inset" to="/o/$orgId/w/$wsId/trash" params={{ orgId, wsId: ws.id }} onClick={leave}>
-          <TrashIcon size={16} /> Trash
+    </AccountSheet>
+  )
+}
+
+function Organizations() {
+  const { orgId, ws } = useKbContext()
+  const { choices, creates } = useOrganizations()
+  const onToday = useRouterState({ select: (s) => s.location.pathname === `/o/${orgId}/w/${ws.id}/today` })
+  return (
+    <>
+      {choices.length > 0 && (
+        <div role="group" aria-label="Organizations">
+          <div className={menu.menuLabel} aria-hidden="true">Organizations</div>
+          {choices.map((c) => {
+            const link = <OrganizationLink key={c.id} choice={c} data-focus-ring="inset" />
+            // Going somewhere closes the sheet; where the user is already, choosing it does.
+            return c.current && onToday ? <Dialog.Close key={c.id} asChild>{link}</Dialog.Close> : link
+          })}
+        </div>
+      )}
+      {creates && (
+        <Link className={menu.menuItem} data-focus-ring="inset" to="/new-org" onClick={requestHeadingFocusFrom}>
+          <PlusIcon size={16} /> New organization
         </Link>
       )}
-      {root && <Link className={menu.menuItem} data-focus-ring="inset" to="/audit" search={{ org: orgId }} onClick={leave}><AuditIcon size={16} /> Audit log</Link>}
-      <div className={menu.menuLabel} data-testid="menu-label">Settings</div>
-      <SettingsLinks sheet rights={rights} leave={leave} />
-    </AccountSheet>
+    </>
   )
 }

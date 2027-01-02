@@ -210,7 +210,7 @@ test('a group folds with the arrow keys, and a pill or a claim fits beside a lon
 test('the switch in Settings says which status waits for a person, and Today follows', async ({ page: root, browser, baseURL }) => {
   const { ctx, page, org, project, add, url } = await memberToday(root, browser, baseURL)
   await add('Show the level as a path', { status: 'Review' })
-  const settings = `/settings/level?org=${org.orgId}&level=project&id=${project.id}`
+  const settings = `/settings/statuses?org=${org.orgId}&level=project&id=${project.id}`
   const choice = (p: Page, name: string) => p.getByRole('switch', { name: `Waits for a person: ${name}`, exact: true })
   const named = (p: Page) => p.getByTestId('catalog-status').getByTestId('catalog-row').filter({ hasText: 'Waits for a person' })
   await page.goto(url)

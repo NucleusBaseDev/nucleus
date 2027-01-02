@@ -17,7 +17,7 @@ const sizes: Record<string, { width: number; height: number }> = {
 }
 
 const PASSWORD = 'design pass password'
-const settings = new Set(['users', 'users-deactivate', 'members', 'password', 'tokens', 'accessibility', 'settings', 'project-settings', 'trash', 'retention', 'backup', 'workspace-trash', 'audit'])
+const settings = new Set(['users', 'users-deactivate', 'members', 'password', 'tokens', 'accessibility', 'settings', 'project-settings', 'trash', 'retention', 'backup', 'workspace-trash', 'audit', 'settings-menu', 'appearance', 'theme', 'projects', 'statuses', 'statuses-org', 'statuses-remove', 'organizations'])
 const CRITERIA = '## Acceptance criteria\n\n- [x] One\n- [x] Two\n- [x] Three\n- [ ] Four\n- [ ] Five\n'
 const asAdmin = new Set(['users', 'users-deactivate', 'members'])
 
@@ -159,6 +159,11 @@ test('design shots', async ({ page, browser, baseURL }) => {
     chosenId = await createPage(page.request, org, { name: 'Chosen: the new page', doc: CHOICES_DOC })
     await cmd(page.request, 'kb.SetChoicesDone', { orgId: org.orgId, pageId: chosenId, done: true })
   }
+  // Something to switch between: another organization and another workspace.
+  if (opts.screens.some((s) => ['account-menu', 'account-sheet', 'switcher'].includes(s))) {
+    await cmd(page.request, 'org.CreateOrg', { orgId: uuidv7(), name: `Home ${key}` })
+    await cmd(page.request, 'org.CreateWorkspace', { orgId: org.orgId, workspaceId: uuidv7(), name: `Experiments ${key}` })
+  }
   // For the trash: a deleted project in the workspace's trash.
   if (opts.screens.includes('trash')) {
     const old = await cmd<{ id: string }>(page.request, 'issues.CreateProject', {
@@ -201,6 +206,22 @@ test('design shots', async ({ page, browser, baseURL }) => {
       }
     }
   }
+  // A status that waits for a person, among the project's own.
+  if (opts.screens.some((s) => ['project-settings', 'statuses-remove'].includes(s))) {
+    const statusId = uuidv7()
+    await cmd(page.request, 'issues.CreateStatus', { orgId: org.orgId, projectId: project.id, statusId, name: 'To check', category: 'started' })
+    await cmd(page.request, 'issues.SetStatusWaits', { orgId: org.orgId, projectId: project.id, statusId, waitsForPerson: true })
+  }
+  // Settings from every source: set by the workspace over the organization's, locked by the organization, and from above.
+  if (opts.screens.some((s) => ['settings', 'statuses', 'statuses-org'].includes(s))) {
+    const at = { orgId: org.orgId, level: 'org' }
+    await cmd(page.request, 'settings.Set', { ...at, key: 'kb_enabled', value: false })
+    await cmd(page.request, 'settings.Set', { orgId: org.orgId, level: 'workspace', scopeId: org.wsId, key: 'kb_enabled', value: true })
+    await cmd(page.request, 'settings.Set', { ...at, key: 'allow_project_logos', value: true })
+    await cmd(page.request, 'settings.Lock', { ...at, key: 'allow_project_logos', locked: true })
+    await cmd(page.request, 'settings.Set', { ...at, key: 'type_template', value: [{ name: 'Task' }, { name: 'Bug' }] })
+    await cmd(page.request, 'issues.DefineAttribute', { orgId: org.orgId, attributeId: uuidv7(), name: `Team ${key}`, type: 'text' })
+  }
   const routes: Record<string, string> = {
     home: `/o/${org.orgId}`,
     today: `/o/${org.orgId}/w/${org.wsId}/today`,
@@ -241,18 +262,35 @@ test('design shots', async ({ page, browser, baseURL }) => {
     password: `/settings/password?org=${org.orgId}`,
     tokens: `/settings/tokens?org=${org.orgId}`,
     accessibility: `/settings/accessibility?org=${org.orgId}`,
-    // Level settings: the workspace's, its KB switch and templates.
-    settings: `/settings/level?org=${org.orgId}&level=workspace&id=${org.wsId}`,
+    // The menu: a screen of its own on the phone; on a computer it leads to General.
+    'settings-menu': `/settings?org=${org.orgId}&level=workspace&id=${org.wsId}`,
+    appearance: `/settings/appearance?org=${org.orgId}`,
+    // Level settings: the workspace's name, logo and options, with Delete workspace.
+    settings: `/settings/general?org=${org.orgId}&level=workspace&id=${org.wsId}`,
+    theme: `/settings/theme?org=${org.orgId}&level=workspace&id=${org.wsId}`,
+    projects: `/settings/projects?org=${org.orgId}&level=workspace&id=${org.wsId}`,
+    // The lists new projects start with, and the workspace's attributes.
+    statuses: `/settings/statuses?org=${org.orgId}&level=workspace&id=${org.wsId}`,
+    // The organization's own list of types, and the default one of statuses.
+    'statuses-org': `/settings/statuses?org=${org.orgId}&level=org&id=${org.orgId}`,
+    organizations: `/settings/organizations?org=${org.orgId}`,
     // The project's statuses, issue types and labels.
-    'project-settings': `/settings/level?org=${org.orgId}&level=project&id=${project.id}`,
-    // The workspace's trash and Delete workspace, scrolled to.
-    trash: `/settings/level?org=${org.orgId}&level=workspace&id=${org.wsId}`,
-    'workspace-trash': `/o/${org.orgId}/w/${org.wsId}/trash`,
-    audit: `/audit?org=${org.orgId}`,
-    backup: `/settings/level?org=${org.orgId}&level=instance`,
-    retention: `/settings/level?org=${org.orgId}&level=instance`,
+    'project-settings': `/settings/statuses?org=${org.orgId}&level=project&id=${project.id}`,
+    // The same, asking where the issues of a removed status go.
+    'statuses-remove': `/settings/statuses?org=${org.orgId}&level=project&id=${project.id}`,
+    // The workspace's trash, scrolled to its deleted projects, and from its top.
+    trash: `/settings/trash?org=${org.orgId}&level=workspace&id=${org.wsId}`,
+    'workspace-trash': `/settings/trash?org=${org.orgId}&level=workspace&id=${org.wsId}`,
+    audit: `/settings/audit?org=${org.orgId}`,
+    backup: `/settings/backups?org=${org.orgId}`,
+    retention: `/settings/general?org=${org.orgId}&level=instance`,
     // Search results for a common word: issues and the sample page, matches marked.
     search: `/o/${org.orgId}/search?q=the`,
+    // The rail's footer with the avatar menu open; on the phone in the navigation sheet.
+    'account-menu': `/settings/general?org=${org.orgId}&level=workspace&id=${org.wsId}`,
+    // The rail's list of workspaces; the phone's avatar sheet (on a computer it is the avatar menu).
+    switcher: `/o/${org.orgId}/w/${org.wsId}/today`,
+    'account-sheet': `/o/${org.orgId}/w/${org.wsId}/today`,
     // The command palette over the project list, typed into; the shortcut list over it.
     palette: `/o/${org.orgId}/p/${key}`,
     shortcuts: `/o/${org.orgId}/p/${key}`,
@@ -290,10 +328,14 @@ test('design shots', async ({ page, browser, baseURL }) => {
     }
     if (screen.startsWith('choices')) await p.getByTestId('choices-panel').waitFor()
     if (screen === 'audit') await p.getByRole('list', { name: 'Audit events' }).waitFor()
-    if (screen === 'backup') {
-      await p.getByRole('tab', { name: 'Backup' }).click()
-      await p.getByRole('button', { name: 'Start backup' }).waitFor()
+    if (screen === 'backup') await p.getByRole('button', { name: 'Start backup' }).waitFor()
+    if (['settings', 'theme', 'statuses', 'statuses-org', 'project-settings'].includes(screen)) await p.getByTestId('settings-body').waitFor()
+    if (screen === 'statuses-remove') {
+      await p.getByRole('button', { name: 'Actions for Todo' }).click()
+      await p.getByRole('menuitem', { name: 'Remove' }).click()
+      await p.getByTestId('move-issues').waitFor()
     }
+    if (screen === 'projects') await p.getByTestId('settings-projects').getByRole('link').first().waitFor()
     if (screen === 'retention') await p.getByTestId('setting-version_retention').waitFor()
     if (screen === 'workspace-trash') await p.getByText('Previous design notes', { exact: true }).waitFor()
     if (screen === 'activity-panel') {
@@ -314,6 +356,24 @@ test('design shots', async ({ page, browser, baseURL }) => {
       await p.getByTestId('history-toggle').click()
       await p.getByTestId('history-row').last().click()
       await p.getByTestId('editor-diff').waitFor()
+    }
+    if (screen === 'account-menu') {
+      await p.getByTestId('settings-body').waitFor()
+      if (p.viewportSize()!.width < 600) {
+        await p.goto(routes.today, { waitUntil: 'load' })
+        await p.getByRole('button', { name: 'Open navigation' }).click()
+      }
+      await p.getByTestId('avatar').click()
+      await p.getByTestId('avatar-menu').waitFor()
+    }
+    if (screen === 'switcher') {
+      if (p.viewportSize()!.width < 600) await p.getByRole('button', { name: 'Open navigation' }).click()
+      await p.getByTestId('context-row').click()
+      await p.getByTestId('workspace-menu').waitFor()
+    }
+    if (screen === 'account-sheet') {
+      await p.getByRole('button', { name: /account menu/ }).click()
+      if (p.viewportSize()!.width < 600) await p.getByRole('dialog').waitFor()
     }
     if (screen === 'users-deactivate') await p.getByRole('button', { name: `Deactivate editor-${key.toLowerCase()}` }).click()
     if (screen === 'trash') await p.getByTestId('trash').scrollIntoViewIfNeeded()

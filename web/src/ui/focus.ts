@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, type MouseEvent, type RefObject } from 'react'
 import { contentBox } from './contentBox'
 
 /**
@@ -11,6 +11,18 @@ export function requestHeadingFocus() {
   pending = true
 }
 
+/** requestHeadingFocus for a link, unless the click opens it elsewhere, such as in a new tab. */
+export function requestHeadingFocusFrom(e: MouseEvent) {
+  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) requestHeadingFocus()
+}
+
+/** Withdraws a hand-off whose navigation waits for an answer; says whether there was one, to ask again when it goes on. */
+export function holdHeadingFocus() {
+  const held = pending
+  pending = false
+  return held
+}
+
 function focusPending(ref: RefObject<HTMLElement | null>) {
   if (pending && ref.current) {
     pending = false
@@ -18,10 +30,10 @@ function focusPending(ref: RefObject<HTMLElement | null>) {
   }
 }
 
-/** Focuses ref (an h1 with tabIndex -1) once, when a hand-off is pending. */
-export function useHeadingFocus(ref: RefObject<HTMLElement | null>) {
+/** Focuses ref (an h1 with tabIndex -1) once, when a hand-off is pending. A screen that is about to go is not `open`: the hand-off is for the next one. */
+export function useHeadingFocus(ref: RefObject<HTMLElement | null>, open = true) {
   useEffect(() => {
-    focusPending(ref)
+    if (open) focusPending(ref)
   })
 }
 
@@ -68,12 +80,16 @@ export function keepMovedFocus(e: Event) {
   if (focusMovedOn(e)) e.preventDefault()
 }
 
-/** A button that goes away by itself while it has the focus gives it to the content box, where the keys scroll. */
-export function useKeepFocus(button: RefObject<HTMLElement | null>) {
+/** A button that goes away by itself while it has the focus gives it to `next`, else to the content box, where the keys scroll. */
+export function useKeepFocus(button: RefObject<HTMLElement | null>, next?: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     const el = button.current
+    // Read only when the button goes: `next` may mount after it, or be made again.
+    const target = () => next?.current
     return () => {
-      if (el && el === document.activeElement) contentBox()?.focus({ preventScroll: true })
+      if (!el || el !== document.activeElement) return
+      const to = target()
+      ;(to?.isConnected ? to : contentBox())?.focus({ preventScroll: true })
     }
-  }, [button])
+  }, [button, next])
 }

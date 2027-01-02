@@ -16,6 +16,8 @@ export type ScreenHeaderProps = {
   summaryTestId?: string
   /** False for a screen that isn't about the workspace or project whose tile the strip shows. */
   tile?: boolean
+  /** The name of an area whose screens have headings of their own, such as Settings: no heading, and only in the strip. */
+  area?: boolean
   /** Shows the theme's cover behind it, under a veil. */
   cover?: boolean
   /**
@@ -38,6 +40,7 @@ export type ScreenHeaderProps = {
 export function ScreenHeader({ tile = true, cover = false, children, ...what }: ScreenHeaderProps) {
   const bar = useTopBar()
   if (!bar) {
+    if (what.area) return null
     return (
       <header className={styles.inContent} data-cover-place={cover || undefined}>
         <What {...what} />
@@ -59,13 +62,14 @@ export function ScreenHeader({ tile = true, cover = false, children, ...what }: 
 }
 
 /** The title and the summary. Apart, so that the heading is there when the effects for its focus run. */
-function What({ id, title, summary, summaryTestId, headingRef, focus = 'always', tooltip }: Omit<ScreenHeaderProps, 'tile' | 'cover' | 'children'> & { tooltip?: boolean }) {
+function What({ id, title, summary, summaryTestId, headingRef, focus = 'always', area, tooltip }: Omit<ScreenHeaderProps, 'tile' | 'cover' | 'children'> & { tooltip?: boolean }) {
   const own = useRef<HTMLHeadingElement>(null)
   const heading = headingRef ?? own
   // What takes no focus gives the hook an empty ref.
   const none = useRef<HTMLHeadingElement>(null)
   useHeadingFocus(focus === 'always' ? heading : none)
   useInitialHeadingFocus(focus === 'once' ? heading : none)
+  if (area) return <div className={styles.what}><p className={classes(displayTitle.title, styles.title)}>{title}</p></div>
   return (
     <div className={styles.what}>
       <h1 className={classes(displayTitle.title, styles.title)} id={id} ref={heading} tabIndex={focus === 'never' ? undefined : -1} title={tooltip ? title : undefined}>

@@ -25,10 +25,6 @@ export const useTokens = () =>
     refetchOnWindowFocus: true,
   })
 
-/** How many of the user's tokens are active; undefined until known. */
-export const useActiveTokenCount = () =>
-  useInfiniteQuery({ ...tokensQuery, staleTime: 30_000, select: (d) => d.pages[0]?.activeCount }).data
-
 /** org.CreateAccessToken with a client-generated tokenId; pass the same one to retry. */
 export async function createToken(qc: QueryClient, tokenId: string, name: string): Promise<CreatedToken> {
   try {

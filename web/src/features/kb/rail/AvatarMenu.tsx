@@ -1,18 +1,16 @@
+import { Link } from '@tanstack/react-router'
 import { DropdownMenu } from 'radix-ui'
-import { useRef, useState, type ReactNode } from 'react'
-import { AppearanceMenu } from '../../../ui/AccountAppearance'
-import { SignOutIcon } from '../../../ui/icons'
+import { useRef, useState } from 'react'
+import { keepMovedFocus, requestHeadingFocusFrom } from '../../../ui/focus'
+import { PlusIcon, SignOutIcon } from '../../../ui/icons'
+import { OrganizationLink } from './OrganizationLink'
+import { useOrganizations } from './useOrganizations'
 import menu from '../../../ui/menu.module.css'
 import avatarStyles from '../../../ui/userAvatar.module.css'
 import styles from './AvatarMenu.module.css'
 
-/** The avatar and its menu: who is signed in, their account (`children`), preferences, and Sign out. */
-export function AvatarMenu({ username, onCloseAutoFocus, onSignOut, children }: {
-  username: string
-  onCloseAutoFocus: (e: Event) => void
-  onSignOut: () => void
-  children: ReactNode
-}) {
+/** The avatar and its menu: who is signed in, their organizations (with more than one), New organization and Sign out. */
+export function AvatarMenu({ username, onSignOut }: { username: string; onSignOut: () => void }) {
   const avatar = useRef<HTMLButtonElement>(null)
   const [place, setPlace] = useState<{ width: number; alignOffset: number; sideOffset: number } | null>(null)
   const initial = [...username][0]?.toUpperCase()
@@ -44,7 +42,7 @@ export function AvatarMenu({ username, onCloseAutoFocus, onSignOut, children }: 
           avoidCollisions={false}
           style={place ? { width: place.width } : undefined}
           data-testid="avatar-menu"
-          onCloseAutoFocus={onCloseAutoFocus}
+          onCloseAutoFocus={keepMovedFocus}
         >
           <DropdownMenu.Label className={styles.menuHead} data-testid="account-name">
             <span className={`${avatarStyles.userAvatar} ${styles.staticAvatar}`} aria-hidden="true">{initial}</span>
@@ -54,16 +52,39 @@ export function AvatarMenu({ username, onCloseAutoFocus, onSignOut, children }: 
             </span>
           </DropdownMenu.Label>
           <DropdownMenu.Separator className={menu.separator} />
-          <DropdownMenu.Label className={menu.menuLabel} data-testid="menu-label">Account</DropdownMenu.Label>
-          {children}
-          <DropdownMenu.Label className={menu.menuLabel} data-testid="menu-label">Preferences</DropdownMenu.Label>
-          <AppearanceMenu />
-          <DropdownMenu.Separator className={menu.separator} />
+          <Organizations />
           <DropdownMenu.Item className={menu.menuItem} onSelect={onSignOut}>
             <SignOutIcon size={16} /> Sign out
           </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+  )
+}
+
+function Organizations() {
+  const { choices, creates } = useOrganizations()
+  if (!choices.length && !creates) return null
+  return (
+    <>
+      {choices.length > 0 && (
+        <>
+          <DropdownMenu.Label className={menu.menuLabel} aria-hidden="true">Organizations</DropdownMenu.Label>
+          <DropdownMenu.Group className={styles.organizations} aria-label="Organizations">
+            {choices.map((c) => (
+              <DropdownMenu.Item key={c.id} asChild textValue={c.name}>
+                <OrganizationLink choice={c} />
+              </DropdownMenu.Item>
+            ))}
+          </DropdownMenu.Group>
+        </>
+      )}
+      {creates && (
+        <DropdownMenu.Item className={menu.menuItem} asChild>
+          <Link to="/new-org" onClick={requestHeadingFocusFrom}><PlusIcon size={16} /> New organization</Link>
+        </DropdownMenu.Item>
+      )}
+      <DropdownMenu.Separator className={menu.separator} />
+    </>
   )
 }

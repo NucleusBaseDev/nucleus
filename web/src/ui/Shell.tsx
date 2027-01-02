@@ -7,7 +7,8 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { motion, useReducedMotion } from 'motion/react'
 import { Separator } from 'radix-ui'
 import { useHealth, useSession, signOut } from '../data/queries'
-import { AccountSheet } from './AccountAppearance'
+import { RailThemeButton } from './AccountAppearance'
+import { requestHeadingFocusFrom } from './focus'
 import { Lockup } from './Logo'
 import styles from './Shell.module.css'
 
@@ -16,7 +17,12 @@ import styles from './Shell.module.css'
  * lockup, the brand line, the server status and sign-out. Later stories add
  * the rail. `palette` is the command palette, shown to a signed-in user.
  */
-export function Shell({ palette, children }: { palette?: ReactNode; children: ReactNode }) {
+export function Shell({ palette, wide, children }: {
+  palette?: ReactNode
+  /** The content is more than a column of text, such as Settings with its side menu. */
+  wide?: boolean
+  children: ReactNode
+}) {
   const health = useHealth()
   const session = useSession()
   const qc = useQueryClient()
@@ -67,10 +73,8 @@ export function Shell({ palette, children }: { palette?: ReactNode; children: Re
                 <span className={styles.accountName} data-testid="account-name">
                   @{user.username}
                 </span>
-                <AccountSheet />
-                {user.root && <Link to="/audit" search={{}} className={buttonLook()}>Audit log</Link>}
-                <Link to="/settings/accessibility" search={{}} className={buttonLook()}>Accessibility</Link>
-                <Link to="/settings/password" search={{}} className={buttonLook()}>Password</Link>
+                <RailThemeButton />
+                <Link to="/settings" search={{}} className={buttonLook()} onClick={requestHeadingFocusFrom} data-testid="settings-link">Settings</Link>
                 <Button onClick={onSignOut} aria-describedby={signOutError ? 'sign-out-error' : undefined}>
                   Sign out
                 </Button>
@@ -84,7 +88,7 @@ export function Shell({ palette, children }: { palette?: ReactNode; children: Re
           </div>
         </header>
         <Separator.Root className={styles.boxRule} decorative />
-        <div className={styles.boxContent}>{children}</div>
+        <div className={styles.boxContent} data-wide={wide || undefined}>{children}</div>
       </motion.main>
     </div>
   )

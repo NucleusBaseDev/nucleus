@@ -26,10 +26,10 @@ test('the browser tab says what is open, after a rename and going back too', asy
     await page.goto(`/o/${orgId}/${path}`)
     await expect(page).toHaveTitle(`${title} · ${org.name}`)
   }
-  await page.goto(`/settings/level?org=${orgId}`)
-  await expect(page).toHaveTitle(`Settings · ${org.name}`)
+  await page.goto(`/settings/general?org=${orgId}`)
+  await expect(page).toHaveTitle(`General · ${org.name}`)
   await page.goBack()
   await expect(page).toHaveTitle(`Activity · ${org.name}`)
   await page.goForward()
-  await expect(page).toHaveTitle(`Settings · ${org.name}`)
+  await expect(page).toHaveTitle(`General · ${org.name}`)
 })

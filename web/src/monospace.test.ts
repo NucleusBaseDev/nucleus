@@ -18,7 +18,6 @@ const SHEETS: Record<string, string> = {
   './features/issues/board/CardContent.module.css': "the parent's key",
   './features/issues/issue/Attributes.module.css': "the parent's key",
   './features/palette/Palette.module.css': 'issue keys',
-  './features/settings/LevelPicker.module.css': 'project prefixes',
   './ui/GroupHeader.module.css': 'project prefixes',
   './ui/IssueKey.module.css': 'issue keys',
   './ui/ItemHeader.module.css': "the issue's key in the header",

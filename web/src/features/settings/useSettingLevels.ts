@@ -9,6 +9,8 @@ export type LevelChoice = { level: SettingLevel; id: string; name: string; detai
 
 export const choiceKey = (c: { level: SettingLevel; id: string }) => `${c.level}:${c.id}`
 
+export type SettingLevels = ReturnType<typeof useSettingLevels>
+
 /** Every project of a workspace the user can see, following the cursor page by page. */
 async function allProjects(orgId: string, workspaceId: string, signal: AbortSignal) {
   const out: Awaited<ReturnType<typeof getProjects>>['projects'] = []
@@ -63,5 +65,12 @@ export function useSettingLevels(orgId?: string, level?: SettingLevel, id?: stri
   const unread = orgId ? needed.filter((q) => q.isError && !isNotFound(q.error)) : []
   const missing = !loading && !unread.length && ((!!orgId && isNotFound(org.error)) || (!chosen && (!!wanted || isNotFound(access.error))))
   const retry = unread.length ? () => unread.forEach((q) => void q.refetch()) : undefined
-  return { root, org: org.data, choices, chosen, loading, missing, retry }
+  const projects = workspaces.flatMap((w, i) => (projectLists[i]?.data?.projects ?? []).map((p) => ({ id: p.id, workspaceId: w.id })))
+  const projectsPending = !!orgId && projectLists.some((q) => q.isPending)
+  // A workspace whose projects couldn't be read isn't one without projects.
+  const projectsUnread = workspaces.flatMap((w, i) => {
+    const q = projectLists[i]
+    return q?.isError && !q.data && !isNotFound(q.error) ? [{ workspaceId: w.id, refetch: () => void q.refetch() }] : []
+  })
+  return { root, org: org.data, access: access.data, projects, projectsPending, projectsUnread, choices, chosen, loading, missing, retry }
 }

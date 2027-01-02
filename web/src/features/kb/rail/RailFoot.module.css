@@ -2,7 +2,12 @@
   align-items: center;
   border-top: 1px solid var(--hairline);
   display: flex;
-  gap: var(--space-5);
+  gap: var(--space-6);
   margin-top: auto;
-  padding: var(--space-10) var(--space-2) 0;
+  padding: var(--space-11) 0 0;
+}
+
+/* It takes the free room, and never less than its words. */
+.settings {
+  min-width: max-content;
 }

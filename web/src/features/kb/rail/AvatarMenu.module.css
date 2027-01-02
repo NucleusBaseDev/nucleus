@@ -2,7 +2,20 @@
 
 /* The role as well, to win over a menu's own least width. */
 .avatarMenu[role='menu'] {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+}
+
+/* A long list scrolls by itself, and Sign out stays in sight; on a very low screen two rows stay and the menu scrolls. */
+.avatarMenu > * {
+  flex: none;
+}
+
+.avatarMenu .organizations {
+  flex: 0 1 auto;
+  min-height: 72px;
+  overflow-y: auto;
 }
 
 .menuHead {

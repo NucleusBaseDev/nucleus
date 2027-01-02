@@ -7,9 +7,9 @@ import { cmd, firstOrg, openRail } from './kb-helpers.ts'
 // FEN-44, FEN-55 (BEN-35), FEN-176: the context row opens the switcher; an
 // organization admin creates a workspace, validated in place, which opens
 // (its KB off by default) and joins the switcher; an editor sees no
-// "New workspace", "New organization" or "New project". The switcher lists
-// every organization's workspaces, finds one by name, and switches by
-// pointer and keyboard.
+// "New workspace" or "New project". The switcher lists the workspaces of the
+// current organization (FEN-295), finds one by name, and switches by pointer
+// and keyboard. Organizations: organizations.spec.ts.
 
 const EDITOR_PASSWORD = 'editor password 1234'
 
@@ -82,7 +82,7 @@ test('switch and create workspaces from the context row', async ({ page, browser
   const otherMenu = await openSwitcher(other)
   await expect(otherMenu.getByRole('menuitem', { name: 'Studio' })).toBeVisible()
   await expect(otherMenu.getByTestId('new-workspace')).toHaveCount(0)
-  await expect(otherMenu.getByTestId('new-org')).toHaveCount(0)
+  await expect(otherMenu.getByRole('menuitem')).toHaveText(['SStudio'])
   // Keyboard: Escape closes the menu and returns focus to the row.
   await other.keyboard.press('Escape')
   const otherRail = await openRail(other)
@@ -95,12 +95,12 @@ test('switch and create workspaces from the context row', async ({ page, browser
   await cmd(page.request, 'org.SetOrgCreator', { userId: editor.id, allowed: true }, base)
   await other.reload()
   const creatorMenu = await openSwitcher(other)
-  await expect(creatorMenu.getByTestId('new-org')).toBeVisible()
+  await expect(creatorMenu.getByRole('menuitem', { name: 'Studio' })).toBeVisible()
   await expect(creatorMenu.getByTestId('new-workspace')).toHaveCount(0)
   await other.context().close()
 })
 
-test('the switcher lists workspaces across organizations, filters, and switches by keyboard and pointer (FEN-176)', async ({ page, freshRoot }) => {
+test('the switcher lists only this organization’s workspaces, filters, and switches by keyboard and pointer (FEN-176, FEN-295)', async ({ page, freshRoot }) => {
   const base = freshRoot.baseURL
   await page.goto(base + '/login')
   await signInForm(page, ROOT_PASSWORD)
@@ -108,54 +108,52 @@ test('the switcher lists workspaces across organizations, filters, and switches 
   const studio = uuidv7()
   await cmd(page.request, 'org.CreateOrg', { orgId: studio, name: 'Studio' }, base)
   const research = await cmd<{ id: string }>(page.request, 'org.CreateWorkspace', { orgId: studio, workspaceId: uuidv7(), name: 'Research' }, base)
+  const website = await cmd<{ id: string }>(page.request, 'org.CreateWorkspace', { orgId: studio, workspaceId: uuidv7(), name: 'Website' }, base)
   const client = uuidv7()
   await cmd(page.request, 'org.CreateOrg', { orgId: client, name: 'Client Work' }, base)
-  const website = await cmd<{ id: string }>(page.request, 'org.CreateWorkspace', { orgId: client, workspaceId: uuidv7(), name: 'Website' }, base)
+  await cmd(page.request, 'org.CreateWorkspace', { orgId: client, workspaceId: uuidv7(), name: 'Web shop' }, base)
   await page.goto(`${base}/o/${studio}/w/${research.id}/today`)
   const rail = await openRail(page)
   await expect(rail.getByTestId('context-row')).toHaveAccessibleName('Workspace: Research in Studio, switch workspace')
   await expect(rail.getByTestId('context-org')).toHaveText('Studio')
 
-  // Grouped by organization, the current one checked; root may add a workspace and an organization.
   let menu = await openSwitcher(page)
-  await expect(menu.getByRole('group', { name: 'Studio' }).getByRole('menuitem', { name: 'Research' })).toHaveAttribute('aria-current', /^(true|page)$/)
-  await expect(menu.getByRole('group', { name: 'Client Work' }).getByRole('menuitem', { name: 'Website in Client Work' })).toBeVisible()
+  const found = menu.getByTestId('ctx-list').getByRole('menuitem')
+  await expect(found).toHaveCount(3)
+  await expect(menu.getByRole('menuitem', { name: 'Research' })).toHaveAttribute('aria-current', /^(true|page)$/)
   await expect(menu.getByTestId('new-workspace')).toBeVisible()
-  await expect(menu.getByTestId('new-org')).toBeVisible()
+  await expect(menu).not.toContainText(/Client Work|Web shop|New organization/)
 
-  // Filtering finds a workspace by name; the keyboard chooses it.
+  // Filtering finds a workspace by name, here only; the keyboard chooses it.
   const find = menu.getByTestId('workspace-find')
   await expect(find).toBeFocused()
   await page.keyboard.press('w')
   await expect(find).toHaveValue('w')
-  const websiteItem = menu.getByRole('menuitem', { name: 'Website in Client Work' })
+  const websiteItem = menu.getByRole('menuitem', { name: 'Website' })
   await expect(websiteItem).toBeVisible()
   await websiteItem.hover()
   await expect(find).toBeFocused()
   await page.keyboard.press('e')
-  await expect(find).toHaveValue('we')
-  await expect(find).toBeFocused()
   await page.keyboard.press('b')
   await expect(find).toHaveValue('web')
   await expect(find).toBeFocused()
-  await expect(menu.getByTestId('ctx-list').locator('[role="menuitem"]')).toHaveCount(1)
+  await expect(found).toHaveCount(1)
   await page.keyboard.press('ArrowDown')
-  await expect(menu.getByRole('menuitem', { name: 'Website in Client Work' })).toBeFocused()
+  await expect(websiteItem).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(new RegExp(`/o/${client}/w/${website.id}/today$`))
-  await expect((await openRail(page)).getByTestId('context-org')).toHaveText('Client Work')
+  await expect(page).toHaveURL(new RegExp(`/o/${studio}/w/${website.id}/today$`))
   await expect((await openRail(page)).getByTestId('workspace-name')).toHaveText('Website')
 
-  // A filter that matches nothing says so.
+  // A workspace of another organization isn't found here.
   menu = await openSwitcher(page)
-  await page.keyboard.type('zzz')
-  await expect(menu.getByRole('status')).toHaveText('No workspace matches “zzz”')
+  await page.keyboard.type('shop')
+  await expect(menu.getByRole('status')).toHaveText('No workspace matches “shop”')
   await page.keyboard.press('Escape')
   await expect((await openRail(page)).getByTestId('context-row')).toBeFocused()
 
-  // The pointer switches back to the other organization.
+  // The pointer switches back.
   menu = await openSwitcher(page)
-  await activate(menu.getByRole('menuitem', { name: 'Research in Studio' }))
+  await activate(menu.getByRole('menuitem', { name: 'Research' }))
   await expect(page).toHaveURL(new RegExp(`/o/${studio}/w/${research.id}/today$`))
   await expect((await openRail(page)).getByTestId('workspace-name')).toHaveText('Research')
 })

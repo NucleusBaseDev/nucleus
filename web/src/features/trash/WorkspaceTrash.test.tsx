@@ -2,9 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createQueryClient } from '../../data/queries'
-import { WorkspaceTrashScreen } from './WorkspaceTrashScreen'
-
-vi.mock('../../data/kbContext', async (original) => ({ ...(await original<object>()), useKbContext: () => ({ orgId: 'o', ws: { id: 'w', name: 'Design' } }) }))
+import { WorkspaceTrash } from './WorkspaceTrash'
 
 afterEach(() => {
   cleanup()
@@ -18,7 +16,7 @@ const item = {
 
 function setup(fetcher: (path: string, init: RequestInit) => Promise<Response>) {
   vi.stubGlobal('fetch', fetcher)
-  render(<QueryClientProvider client={createQueryClient()}><WorkspaceTrashScreen /></QueryClientProvider>)
+  render(<QueryClientProvider client={createQueryClient()}><WorkspaceTrash orgId="o" workspace={{ id: 'w', name: 'Design' }} /></QueryClientProvider>)
 }
 
 it('shows editors their restore action and announces the actual destination after a refetch', async () => {

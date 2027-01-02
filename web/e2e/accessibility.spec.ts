@@ -66,10 +66,10 @@ const openPage = async (page: Page, { org, pageId }: Seed) => {
   await expect(page.getByText('A quote holds any blocks.')).toBeVisible()
 }
 const settings = async (page: Page, { org }: Seed, level: 'workspace' | 'project', id: string) => {
-  await page.goto(`/settings/level?org=${org.orgId}&level=${level}&id=${id}`)
+  await page.goto(`/settings/${level === 'project' ? 'statuses' : 'general'}?org=${org.orgId}&level=${level}&id=${id}`)
   // The levels show before their settings.
   await expect(page.getByTestId('settings-body')).toBeVisible()
-  if (level === 'project') await expect(page.getByRole('button', { name: 'Delete label Design' })).toBeVisible()
+  if (level === 'project') await expect(page.getByRole('button', { name: 'Actions for Design', exact: true })).toBeVisible()
 }
 
 /** Opens each screen, ready to check. */
@@ -118,7 +118,8 @@ const SCREENS: Record<string, (page: Page, s: Seed) => Promise<void>> = {
   'Project settings': (page, s) => settings(page, s, 'project', s.projectId),
   Dialog: async (page, s) => {
     await settings(page, s, 'project', s.projectId)
-    await activate(page.getByRole('button', { name: 'Delete label Design' }))
+    await activate(page.getByRole('button', { name: 'Actions for Design', exact: true }))
+    await activate(page.getByRole('menuitem', { name: 'Remove…' }))
     await expect(page.getByTestId('delete-label-dialog')).toBeVisible()
   },
   Menu: async (page, { org }) => {

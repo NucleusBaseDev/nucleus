@@ -7,12 +7,18 @@ import { createQueryClient, sessionQuery } from '../../data/queries'
 import { Wizard } from '../auth/Wizard'
 import { IssueAttributes } from './IssueAttributes'
 import { MembersScreen } from './MembersScreen'
+import { SettingsPlaceContext } from './settingsPlace'
+import type { SettingLevels } from './useSettingLevels'
 import { ProjectCatalog } from './ProjectCatalog'
 import { UsersScreen } from './UsersScreen'
 
 // What each settings form sends for what is chosen in its controls.
 
-vi.mock('@tanstack/react-router', async (original) => ({ ...await original<object>(), useNavigate: () => vi.fn() }))
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...await original<object>(),
+  useNavigate: () => vi.fn(),
+  useRouterState: ({ select }: { select: (s: object) => unknown }) => select({ location: { pathname: '/settings/members' } }),
+}))
 
 const users = Array.from({ length: 12 }, (_, i) => ({ id: `u${i}`, username: `person ${i}`, createdAt: '2026-12-01T00:00:00Z', canManage: true }))
 const org = { id: 'o', name: 'Build', mode: 'team', workspaces: [{ id: 'w', name: 'Shed', kbId: 'k', kbEnabled: true, homeFolderId: 'h' }] }
@@ -69,7 +75,7 @@ const lastSent = (name: string) => waitFor(() => {
 })
 
 it('Members: gives the searched person the chosen role on the chosen level', async () => {
-  show(<MembersScreen orgId="o" />)
+  show(<SettingsPlaceContext.Provider value={{ orgId: 'o', orgs: [], search: { org: 'o' }, levels: {} as SettingLevels }}><MembersScreen /></SettingsPlaceContext.Provider>)
   await pick('Level', 'Shed (workspace)')
   await screen.findByTestId('no-members')
   press('Give role')
@@ -110,18 +116,20 @@ it('Issue attributes: sends the chosen type', async () => {
   expect(await lastSent('issues.DefineAttribute')).toMatchObject({ orgId: 'o', name: 'Team', type: 'select', options: ['Core', 'Web'] })
 })
 
-it('Project: sends the category of a status and the color of a label', async () => {
+it('Project: sends the kind of a status and the color of a label', async () => {
   show(<ProjectCatalog orgId="o" workspaceId="w" projectId="p" />)
-  fireEvent.change(await screen.findByLabelText('New status name'), { target: { value: 'Shipped' } })
-  await pick('New status category', 'Done')
-  press('Add status')
+  fireEvent.click(await screen.findByRole('button', { name: 'New status' }))
+  fireEvent.change(screen.getByLabelText('New status name'), { target: { value: 'Shipped' } })
+  await pick('New status kind', 'Done')
+  press('Add')
   expect(await lastSent('issues.CreateStatus')).toMatchObject({ projectId: 'p', name: 'Shipped', category: 'done' })
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'New status' })))
+  press('New label')
   const violet = screen.getByRole<HTMLInputElement>('radio', { name: 'Violet' })
-  await waitFor(() => expect(violet.getAttribute('aria-busy')).toBeNull())
   fireEvent.click(violet)
   expect(violet.checked).toBe(true)
   fireEvent.change(screen.getByLabelText('New label name'), { target: { value: 'Design' } })
-  press('Add label')
+  press('Add')
   expect(await lastSent('issues.CreateLabel')).toMatchObject({ projectId: 'p', name: 'Design', color: 'violet' })
 })
 
@@ -133,7 +141,7 @@ it('Project: sends which status waits for a person, and says why it is refused',
   await waitFor(() => expect(waits.getAttribute('aria-busy')).toBeNull())
   refused = true
   fireEvent.click(waits)
-  expect((await screen.findByRole('alert')).textContent).toBe('Only an admin of this project changes it.')
+  expect((await screen.findByTestId('row-error')).textContent).toBe('Only an admin of this project changes it.')
   expect(waits.getAttribute('aria-checked')).toBe('false')
 })
 

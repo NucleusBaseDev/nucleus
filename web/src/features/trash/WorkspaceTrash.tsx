@@ -1,18 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { ApiError } from '../../data/client'
 import { changeTrashedItem, useWorkspaceTrash, type TrashedItem } from '../../data/trash'
 import { Button } from '../../ui/Button'
 import { DateText } from '../../ui/DateText'
 import { FolderIcon, IssueIcon, PageIcon } from '../../ui/icons'
-import { ScreenHeader } from '../../ui/ScreenHeader'
-import { useScreenTitle } from '../../ui/screenTitle'
-import { useKbContext } from '../../data/kbContext'
 import { Confirm } from '../../ui/Confirm'
 import field from '../../ui/field.module.css'
 import hint from '../../ui/hint.module.css'
-import listScreen from '../../ui/listScreen.module.css'
 import rowList from '../../ui/rowList.module.css'
+import styles from './WorkspaceTrash.module.css'
 
 const icons = { folder: FolderIcon, issue: IssueIcon, page: PageIcon }
 const losses = {
@@ -31,13 +28,13 @@ function errorMessage(error: unknown) {
   return 'Couldn’t complete the request. Try again.'
 }
 
-export function WorkspaceTrashScreen() {
-  const { orgId, ws } = useKbContext()
-  useScreenTitle('Trash')
+/** What was deleted in a workspace, with Restore, and a permanent delete for those who may. */
+export function WorkspaceTrash({ orgId, workspace }: { orgId: string; workspace: { id: string; name: string } }) {
+  const id = useId()
   return (
-    <section className={listScreen.listScreen} aria-labelledby="workspace-trash-title" data-testid="workspace-trash">
-      <ScreenHeader id="workspace-trash-title" title="Trash" summary={`Deleted pages, folders and issues in ${ws.name} stay here until restored or permanently deleted.`} />
-      <TrashItems key={ws.id} orgId={orgId} workspaceId={ws.id} />
+    <section aria-labelledby={id} data-testid="workspace-trash">
+      <h2 className={styles.title} id={id}>Deleted pages, folders and issues in {workspace.name}</h2>
+      <TrashItems orgId={orgId} workspaceId={workspace.id} />
     </section>
   )
 }

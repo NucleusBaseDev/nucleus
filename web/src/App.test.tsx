@@ -227,7 +227,7 @@ describe('guards', () => {
       serve(refused(trash([{ trashUnitId: 'u' }])))
       renderAt(`/o/${ORG}/page/${PAGE}`)
       expect(await screen.findByRole('heading', { name: 'This page is in the trash.' })).toBeTruthy()
-      expect(screen.getByRole('link', { name: 'Open trash' }).getAttribute('href')).toBe(`/o/${ORG}/w/w/trash`)
+      expect(screen.getByRole('link', { name: 'Open trash' }).getAttribute('href')).toBe(`/settings/trash?org=${ORG}&level=workspace&id=w`)
       cleanup()
       serve(refused(trash([{ trashUnitId: 'another' }])))
       renderAt(`/o/${ORG}/page/${PAGE}`)
@@ -242,7 +242,7 @@ describe('guards', () => {
       serve({ ...inFrame, [`/api/v1/o/${ORG}/trash`]: () => Response.json({ items: [item] }) })
       renderAt(path)
       expect(await screen.findByRole('heading', { name: `This ${kind} is in the trash.` })).toBeTruthy()
-      expect(screen.getByRole('link', { name: 'Open trash' }).getAttribute('href')).toBe(`/settings/level?org=${ORG}&level=${level}`)
+      expect(screen.getByRole('link', { name: 'Open trash' }).getAttribute('href')).toBe(`/settings/trash?org=${ORG}&level=${level}`)
     })
 
     it.each(['level', 'members'])('names the tab, and offers to try again when it isn’t the link: settings/%s', async (page) => {

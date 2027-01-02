@@ -36,7 +36,7 @@ function open(name: string) {
 
 it('shows the path to the open project and marks it', () => {
   setup(api)
-  expect(steps()).toEqual(['Instance›', 'Acme›', 'BBuild›', 'APIAPI'])
+  expect(steps()).toEqual(['Instance', 'Acme', 'Build', 'API'])
   expect(screen.getByRole('button', { name: 'Project: API API' }).getAttribute('aria-current')).toBe('location')
   expect(screen.getAllByRole('button').filter((b) => b.hasAttribute('aria-current'))).toHaveLength(1)
 })
@@ -67,7 +67,7 @@ it('groups the projects by workspace, the path’s own first, and checks the ope
 
 it('names the levels a project-only member can’t open, and offers only theirs', () => {
   const { onChoose } = setup(logo, [logo, api], { orgs: [orgs[0]] })
-  expect(steps()).toEqual(['Acme›', 'DDesign›', 'LogoLOG'])
+  expect(steps()).toEqual(['Acme', 'Design', 'Logo'])
   expect(screen.getAllByRole('button')).toHaveLength(1)
   fireEvent.click(open('Project: Logo LOG')[1])
   expect(onChoose).toHaveBeenCalledWith(api)

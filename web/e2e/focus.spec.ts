@@ -147,9 +147,8 @@ test('selected theme and issue view segments remain distinct in forced colors', 
   await verify(views, 'radio')
   await views.getByRole('radio', { checked: false }).click()
   await verify(views, 'radio')
-  await openRail(page)
-  await page.getByTestId('avatar').click()
-  await verify(page.getByTestId('theme-switch'), 'menuitemradio')
+  await page.goto('/settings/appearance')
+  await verify(page.getByRole('radiogroup', { name: 'Appearance' }), 'radio')
 })
 
 test('the editor body stays unmarked during navigation', async ({ page }) => {

@@ -141,6 +141,19 @@
   flex: none;
 }
 
+/* A screen's title and its way back (ui/phoneHeader.ts): what they stand for gives way while they are there. */
+.phoneBack:empty,
+.phoneTitle:empty,
+.phoneBack:not(:empty) ~ button,
+.phoneTitle:not(:empty) ~ * {
+  display: none;
+}
+
+.phoneTitle {
+  flex: 1;
+  min-width: 0;
+}
+
 /* A button of the navigation floats over the content: it ends above it. */
 .phoneFrame .contentBox:has(~ nav [data-floating-action]) {
   padding-bottom: var(--space-80);

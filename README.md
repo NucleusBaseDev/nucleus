@@ -179,7 +179,7 @@ personal **access token** and acts as you. It is labelled with your name and
 the client's, for example "root (claude-code)"; a client that does not name
 itself on each request is labelled with the token's name instead.
 
-1. Open the avatar menu (bottom of the rail), choose **Access tokens**, name a
+1. Open **Settings** (bottom of the rail), choose **Access tokens**, name a
    token (for example "Claude Code") and create it.
 2. Copy the token. It is shown only once; Nucleus stores just its hash.
 3. Add the server to Claude Code, with your token in place of `<token>`:
@@ -312,8 +312,8 @@ Where two organizations have the same key, the issue id says which one is meant.
 | `kb_trash_page`, `kb_trash_folder`, `issue_trash` | Move a page, a folder (with everything in it) or an issue to the trash (`subIssues`: `trash` or `detach` for an issue with sub-issues). An Editor trashes only what they created, inside included; an Admin anything. Never under Non-AI |
 | `trash_list`, `trash_restore` | List the pages, folders and issues you trashed in a workspace (here or in the web app), and bring one back with everything trashed with it; never under Non-AI |
 | `project_status_set_waits` | Turn a status's switch `waitsForPerson` on or off: `issue_today` lists the issues in it under `needsYou`. Off until a project admin turns it on, and never on for a done status. `issue_list` returns it with the statuses |
-| `project_status_create`, `_rename`, `_reorder`, `_delete` | Manage a project's statuses (name and category); deleting one in use, or the last done status, is refused; project admins |
-| `project_type_create`, `_rename`, `_reorder`, `_delete` | Manage a project's issue types; deleting one in use is refused; project admins |
+| `project_status_create`, `_rename`, `_reorder`, `_delete` | Manage a project's statuses (name and category). Deleting one that issues use needs `moveTo`, the id of another status of the project: all its issues, trashed ones too, move there in the same step, each with a normal status change in its history. Without it the refusal says how many use it. The last done status stays; project admins |
+| `project_type_create`, `_rename`, `_reorder`, `_delete` | Manage a project's issue types. Deleting one that issues use needs `moveTo`, as for statuses; project admins |
 | `project_label_create`, `_rename`, `_delete` | Manage a project's labels, each with one of eight colours; project admins |
 | `settings_read` | The effective settings at the instance, an organization, a workspace or a project: each value, its state (inherited, overridden, locked) and source level |
 | `settings_set`, `settings_clear`, `settings_lock` | Set a setting at a level, revert it to inherited, or lock or unlock it for the levels below; Admin on that level |
@@ -398,7 +398,7 @@ versions while preserving current content. If a startup configuration still
 includes `--version-retention` or `NUCLEUS_VERSION_RETENTION`, use `72h`
 or remove the override before upgrading.
 
-Open **Workspace trash** from the navigation footer to recover pages,
+Open **Settings › Trash** to recover pages,
 folders and issues. Workspace admins can permanently delete items after
 confirming the name. Editors can trash what they created, and restore their
 own deletions where they still have edit access. A restored page or folder
@@ -410,7 +410,7 @@ Reload action when its content changes elsewhere. Reload saves any local
 draft as a version before opening the newer content. If the version save
 fails, the editor keeps the draft open with a Retry action.
 
-Root can open **Audit log** from main navigation to review instance-wide
+Root can open **Settings › Audit log** to review instance-wide
 security and administration events. The log includes sign-ins, token and
 role changes, root organization access, and permanent deletions.
 
@@ -587,8 +587,8 @@ is kept in memory only: after a restart before setup, look up the new one.
 ### Users and roles
 
 Root, and any admin of an organization, workspace, project or knowledge base,
-adds users in **Settings › Users** (the Settings button in the rail footer;
-on a phone, the avatar sheet) with a username and an initial
+adds users in **Settings › Users** (Settings is at the bottom of the rail;
+on a phone, of the header menu) with a username and an initial
 password. A new user has no access and sees "You don't have access to anything
 yet." until someone grants them a role.
 
@@ -708,7 +708,7 @@ attacks won't lock it out.
 ### Back up
 
 Backups are taken on request while Nucleus keeps serving. Sign in as root
-and open **Instance settings → Backup**. Select **Local** to write a set to
+and open **Settings › Backups**. Select **Local** to write a set to
 the host. The directory defaults to the data directory's sibling with
 `-backups` appended. A self-managed server can set
 `NUCLEUS_LOCAL_BACKUP_DIR` to a writable directory outside the data
@@ -1398,16 +1398,15 @@ or Search. Projects returns to the last project you opened in this workspace.
 The **+** button opens that project's New issue field when you can edit it. It
 isn't shown on an issue, a knowledge page or in Settings. On the board and the
 list, **Filter** also holds the title search, Sort, Group and Collapse all.
-Open the header menu to choose another project or browse the Knowledge tree.
-Tap your avatar to switch organizations or workspaces, open Activity, Trash
-and available settings, manage your account or sign out. Choose **Command
+Open the header menu to choose another project, browse the Knowledge tree or
+open **Settings**, with your account, Trash and the rest. Tap your avatar to
+switch organizations (each opens at the workspace you used last there) or workspaces, open Activity or sign out. Choose **Command
 palette** from the avatar sheet to find a page or issue or run a command.
 Type `>` to see commands only, including **Show shortcuts**.
 
 ### Personal appearance
 
-Open your avatar menu or tap your phone’s header avatar. Under
-**Preferences › Appearance**, choose **Light**, **Dark**, or **System**. System follows your device and is
+In **Settings › Appearance**, choose **Light**, **Dark**, or **System**. System follows your device and is
 the default. The rail button switches directly between light and dark.
 Your choice follows your account across browsers and devices. A first-run
 wizard choice is saved for root. The login switch only affects this browser’s
@@ -1415,10 +1414,10 @@ login screen.
 
 If a theme is hard to read, press **Ctrl+Shift+L** (**⌘⇧L** on Mac) or open
 the palette, type `>safe mode` and press Enter. The same **Safe mode** switch
-is in the avatar menu and phone sheet. It follows your account and keeps your
+is in **Settings › Appearance**. It follows your account and keeps your
 light, dark or system choice. Turn it off to restore the current theme, covers,
-backgrounds and header logos. The **Single-key shortcuts** switch below it
-turns off C, S, J, K and the other shortcuts that use no modifier.
+backgrounds and header logos. The **Single-key shortcuts** switch in
+**Settings › Accessibility** turns off C, S, J, K and the other shortcuts that use no modifier.
 
 Tab, Shift+Tab and the arrow keys show a thin line around the focused control
 or row. A click, tap or other key clears the line. In an issue, J and K briefly
@@ -1450,7 +1449,7 @@ that you want to keep yours. **Apply** uploads selected images and saves
 both appearances at the chosen level. **Discard** restores the saved theme.
 
 Images belong to the level that uploaded them. When overriding an inherited
-theme, choose new images for that level. **Revert to inherited** removes
+theme, choose new images for that level. **Reset** removes
 the override and its lock. At the instance level this restores the built-in
 default. A lock prevents lower levels from changing the theme.
 

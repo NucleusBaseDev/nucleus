@@ -1,6 +1,5 @@
-import type { ReactNode } from 'react'
 import type { OrgDetail, OrgSummary } from '../../data/api.gen'
-import { BuildingIcon, ChevronDownIcon } from '../../ui/icons'
+import { ChevronDownIcon, ChevronRightIcon } from '../../ui/icons'
 import { PickerMenu, type PickerOption } from '../../ui/PickerMenu'
 import { ProjectTile } from '../../ui/ProjectTile'
 import { WorkspaceTile } from '../kb'
@@ -12,24 +11,17 @@ const stepName: Record<StepLevel, string> = { org: 'Organization', workspace: 'W
 const stepChoice: Record<StepLevel, string> = { org: 'Choose an organization', workspace: 'Choose a workspace', project: 'Choose a project' }
 
 /** One step of the path: its menu when there is something to choose, else only its name. */
-function Step({ level, name, icon, detail, current, options, onChoose }: {
+function Step({ level, name, detail, current, options, onChoose }: {
   level: StepLevel
   /** What the path goes through at this step; without it the step offers to go deeper. */
   name?: string
-  icon?: ReactNode
   detail?: string
   current: string
   options: PickerOption[]
   onChoose: (id: string) => void
 }) {
   const label = stepName[level]
-  const words = (
-    <>
-      {name && icon}
-      <span className={styles.stepName} title={name}>{name ?? label}</span>
-      {current && detail && <span className={styles.key}>{detail}</span>}
-    </>
-  )
+  const words = <span className={styles.stepName} title={name}>{name ?? label}</span>
   if (!options.length) return name ? <span className={styles.step}>{words}</span> : null
   return (
     <PickerMenu
@@ -47,13 +39,13 @@ function Step({ level, name, icon, detail, current, options, onChoose }: {
       }}
     >
       {words}
-      <ChevronDownIcon size={12} />
+      {!name && <ChevronDownIcon size={12} />}
     </PickerMenu>
   )
 }
 
 /**
- * The settings level picker (DESIGN Settings): the path Instance ›
+ * The settings level path (DESIGN Settings): Instance ›
  * Organization › Workspace › Project to the open level. Each step's menu
  * switches to another level there; the steps below the open level go deeper.
  * It offers only levels the user can open.
@@ -95,27 +87,26 @@ export function LevelPicker({ choices, chosen, org, orgs, onChoose, onChooseOrg 
       </button>
     ),
     (org || orgOptions.length > 0) && (
-      <Step level="org" name={org?.name} icon={<BuildingIcon size={14} />} current={current('org')} options={orgOptions} onChoose={choose('org')} />
+      <Step level="org" name={org?.name} current={current('org')} options={orgOptions} onChoose={choose('org')} />
     ),
     (workspace || at('workspace').length > 0) && (
-      <Step level="workspace" name={workspace?.name} icon={workspace && <WorkspaceTile id={workspace.id} name={workspace.name} size={18} />}
+      <Step level="workspace" name={workspace?.name}
         current={current('workspace')} onChoose={choose('workspace')}
         options={at('workspace').map((c) => ({ value: c.id, name: c.name, icon: <WorkspaceTile id={c.id} name={c.name} size={18} /> }))} />
     ),
     projects.length > 0 && (
-      <Step level="project" name={chosen.level === 'project' ? chosen.name : undefined} detail={chosen.detail} icon={<ProjectTile projectId={chosen.id} size={18} />}
+      <Step level="project" name={chosen.level === 'project' ? chosen.name : undefined} detail={chosen.detail}
         current={current('project')} options={projectOptions} onChoose={choose('project')} />
     ),
   ].filter(Boolean)
 
   return (
     <nav className={styles.picker} aria-label="Settings level" data-testid="settings-level" data-level={choiceKey(chosen)}>
-      <span className={styles.label}>Settings for</span>
       <ol className={styles.steps}>
         {steps.map((step, i) => (
           <li key={i} className={styles.item}>
             {step}
-            {i < steps.length - 1 && <span className={styles.separator} aria-hidden="true">›</span>}
+            {i < steps.length - 1 && <ChevronRightIcon size={13} />}
           </li>
         ))}
       </ol>

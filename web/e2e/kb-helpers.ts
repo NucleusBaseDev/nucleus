@@ -1,5 +1,5 @@
 import { activate } from './test.ts'
-import { expect, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { BLOCK_TYPES } from '../src/editor/schema/model.ts'
 
@@ -174,6 +174,34 @@ export async function closeViewControls(page: Page) {
   await expect(sheet).toHaveCount(0)
   // Focus goes back a moment later.
   await expect(page.getByTestId('filter-button')).toBeFocused()
+}
+
+/** Opens one screen of Settings from anywhere in an organization, the way a person does: the rail's Settings, then the menu. */
+export async function enterSettings(page: Page, name: string) {
+  const rail = await openRail(page)
+  await activate(rail.getByTestId('settings-link'))
+  await expect(page.getByRole('navigation', { name: 'Settings menu' })).toBeVisible()
+  const entry = page.getByRole('navigation', { name: 'Settings menu' }).getByRole('link', { name, exact: true })
+  if (!(await entry.getAttribute('aria-current'))) await activate(entry)
+  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
+}
+
+/** Presses Lock for levels below (or takes it off) in a setting's menu. */
+export async function toggleLock(page: Page, row: Locator, locked: boolean) {
+  await activate(row.getByTestId('setting-more'))
+  const item = page.getByTestId('setting-lock')
+  await expect(item).toHaveAttribute('aria-checked', String(!locked))
+  await activate(item)
+  await expect(item).toHaveCount(0)
+  await expect(row.getByText('Locked for the levels below.')).toHaveCount(locked ? 1 : 0)
+}
+
+/** Opens another screen of Settings from its menu: on the phone the menu is a screen of its own, one step back. */
+export async function openSettings(page: Page, name: string) {
+  const back = page.getByTestId('settings-back')
+  if (await back.isVisible()) await activate(back)
+  await activate(page.getByRole('navigation', { name: 'Settings menu' }).getByRole('link', { name, exact: true }))
+  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
 }
 
 /** Switches Settings to another level through its step of the level picker. */

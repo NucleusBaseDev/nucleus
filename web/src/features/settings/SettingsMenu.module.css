@@ -1,0 +1,37 @@
+/* components.settings-nav: section labels over 34px entries (ui/navItem.module.css). */
+.label {
+  color: var(--muted);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-meta);
+  margin: 0;
+  padding: 0 var(--space-10) var(--spacing-1);
+}
+
+.entries {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.group + .group {
+  margin-top: var(--space-16);
+}
+
+.name {
+  flex: 1;
+}
+
+/* Beside a narrow screen there is no room for a column: the groups stand above it, each in lines of its own. */
+@container (width < 620px) {
+  .menu:not([data-alone]) .entries {
+    flex-flow: row wrap;
+  }
+
+  .menu:not([data-alone]) .group + .group {
+    margin-top: var(--space-8);
+  }
+}

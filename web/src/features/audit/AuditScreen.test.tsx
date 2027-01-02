@@ -4,6 +4,11 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createQueryClient, sessionQuery } from '../../data/queries'
 import { AuditScreen } from './AuditScreen'
 
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...await original<object>(),
+  useRouterState: ({ select }: { select: (s: object) => unknown }) => select({ location: { pathname: '/settings/audit' } }),
+}))
+
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()

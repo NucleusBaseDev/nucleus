@@ -55,6 +55,26 @@ type ChangeSource interface {
 	RecordedChanges() []FieldChange
 }
 
+// ItemChanger is implemented by a command that also makes, on many items at
+// once, the change that another command makes on one. Each of these items gets
+// an activity entry and an event of its own, as from that other command.
+type ItemChanger interface {
+	// ItemChange names the other command and what it changed on item; false
+	// for an item that the command changed as itself.
+	ItemChange(item ItemRef) (command string, changes []FieldChange, ok bool)
+}
+
+// NameOn is the name of the command that changed item, as its activity and
+// events tell it: an ItemChanger's may be another's.
+func (c *Call) NameOn(item ItemRef) string {
+	if m, ok := c.Command.(ItemChanger); ok {
+		if name, _, ok := m.ItemChange(item); ok {
+			return name
+		}
+	}
+	return c.Name
+}
+
 // FieldChanges records the values a command's handler changed. Embed it in a
 // command; it is not part of the payload.
 type FieldChanges struct {

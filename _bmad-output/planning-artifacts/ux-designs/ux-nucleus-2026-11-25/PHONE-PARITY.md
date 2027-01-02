@@ -14,10 +14,11 @@ Use `activate(locator)` for a tap on touch projects and a click elsewhere. For g
 | FR-9 | phone-frame.spec.ts, grants.spec.ts, deactivate.spec.ts | Change the signed-in password and reset another user’s password. Sign in with the reset password. Deactivate another user from their row, confirm, and activate them again. |
 | FR-10, FR-12, FR-13 | grants.spec.ts, phone-frame.spec.ts | Grant Read-only, inspect Members for hidden root, open shared content without write actions, revoke and verify lost access. |
 | FR-11 | grants.spec.ts | Toggle permission to create organizations on and off in Users. |
+| FR-11 | organizations.spec.ts | From the avatar in the navigation and from the avatar sheet, switch to another organization and back: each opens at the workspace used last there. Scroll a long list. With one organization there is no list. |
 | FR-14 | workspaces.spec.ts, settings.spec.ts | Create and switch workspaces, turn off Knowledge with confirmation and check the saved value. |
 | FR-15 | issues.spec.ts | Choose New project from the project menu and open the new list. |
 | FR-16 | settings.spec.ts | Save a status template and check the statuses copied into a new project. |
-| FR-17, FR-18, FR-19 | settings.spec.ts | Open workspace settings, revert an override, lock above and see the locked source and disabled switch below. |
+| FR-17, FR-18, FR-19 | settings.spec.ts | Open workspace settings, reset an override, lock above and see the locked source and disabled switch below. |
 | FR-20, FR-21 | trash.spec.ts | Confirm deletion, restore containers and confirm a project purge by name. |
 | FR-22, FR-24 | editor.spec.ts | Tap into a continuous document, insert a quote from the slash menu and format text. Check touch height and horizontal overflow. |
 | FR-23 | editor.spec.ts | Enter Edit by touch and type. Check caret transitions with and without reduced motion. |
@@ -36,7 +37,7 @@ Use `activate(locator)` for a tap on touch projects and a click elsewhere. For g
 | FR-41 | attributes.spec.ts, issues.spec.ts | Pick an assignee and label, change status and inspect the phone attribute row. |
 | FR-42, FR-43 | subissues-links.spec.ts | Open a child, return to its parent and manage typed links. |
 | FR-42, FR-46 | nesting.spec.ts | Read nested rows at the indent; tap a parent's arrow to hide and show its sub-issues. |
-| FR-44, FR-45 | catalog.spec.ts | Save project statuses, types and labels and inspect the catalog. |
+| FR-44, FR-45 | catalog.spec.ts, settings-order.spec.ts | Save project statuses, types and labels and inspect the catalog; drag a status into place with a finger. |
 | FR-46 | board.spec.ts | Swipe columns, hold a card for its menu and drag to a tab. Sorted by Manual, hold and drag a card within its column. |
 | FR-47 | filters.spec.ts | Tap filter, sort and group choices and verify the remembered view. |
 | FR-48 | comments.spec.ts | Post a comment, trash it and undo. Check the activity and agent author. |
@@ -53,10 +54,10 @@ Use `activate(locator)` for a tap on touch projects and a click elsewhere. For g
 | FR-66, FR-67 | history.spec.ts | Tap Save version, compare and restore. Reload after a live change and inspect the recovered version. Diff refinements remain in FEN-102. |
 | FR-68 | settings.spec.ts | Open level settings and inspect the read-only retention value at instance level. |
 | FR-70 | activity.spec.ts | Filter the feed, clear it, open a result and revert a change. |
-| FR-71 | audit.spec.ts | Open Audit log and find sign-in and organization creation events. |
-| FR-72, FR-73, FR-75 | settings.spec.ts | Choose a workspace preset, switch the preview to Dark, apply, reload and revert to inherited defaults. |
+| FR-71 | audit.spec.ts | Open Settings › Audit log and find sign-in and organization creation events. |
+| FR-72, FR-73, FR-75 | settings.spec.ts | Choose a workspace preset, switch the preview to Dark, apply, reload and reset to the inherited defaults. |
 | FR-74 | settings.spec.ts | Save a workspace name, switch Allow project logos, upload a logo, verify it in the phone header, and remove it. |
-| FR-76, FR-77 | phone-frame.spec.ts | Choose Dark and enable safe mode. Reopen the account sheet to check persistence. |
+| FR-76, FR-77 | phone-frame.spec.ts | In Settings › Appearance, choose Dark and enable safe mode. Reload to check persistence. |
 | FR-78, FR-79, FR-80 | phone-frame.spec.ts | Cross the 600 px breakpoint, check full width, open and close the drawer, verify focus and navigate by the visible bottom bar. |
 | FR-81 | phone-frame.spec.ts, pwa.spec.ts | Navigate by touch. Check standalone launch metadata, icons, authenticated start and shell caching under FEN-94. |
 | FR-83 | settings.spec.ts | Open Backup, start a local backup, verify completion and check the S3 configuration form. No external storage is contacted. |

@@ -2,7 +2,7 @@ import type { APIRequestContext, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
 import { activate, chromiumOnly } from './test.ts'
-import { cmd, firstOrg, openRail } from './kb-helpers.ts'
+import { cmd, enterSettings, firstOrg, openRail } from './kb-helpers.ts'
 
 // Story 10 acceptance: create an access token from the avatar menu, see it
 // once, copy it, connect to /mcp with it, revoke it after a confirmation,
@@ -47,6 +47,9 @@ async function callTool(request: APIRequestContext, base: string, token: string,
 
 /** The rail-footer avatar menu (on the phone, inside the navigation sheet). */
 async function openAvatarMenu(page: Page) {
+  // On the phone the navigation opens from the first screen of Settings.
+  const back = page.getByTestId('settings-back')
+  if (await back.isVisible()) await activate(back)
   const rail = await openRail(page)
   await activate(rail.getByRole('button', { name: 'root (@root), account menu' }))
   await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible()
@@ -83,9 +86,8 @@ test.describe('access tokens', () => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base })
     const orgId = await signInWithOrg(page, base)
 
-    await openAvatarMenu(page)
-    await activate(page.getByRole('menuitem', { name: 'Access tokens (0)' }))
-    await expect(page).toHaveURL(`${base}/settings/tokens?org=${orgId}`)
+    await enterSettings(page, 'Access tokens')
+    await expect(page).toHaveURL(new RegExp(`/settings/tokens\\?org=${orgId}&level=workspace&id=`))
     await expect(page.getByRole('heading', { name: 'Access tokens' })).toBeFocused()
     await expect(page.getByTestId('tokens-empty')).toBeVisible()
 
@@ -158,9 +160,7 @@ test.describe('access tokens', () => {
     expect(refused.status()).toBe(401)
     expect(await refused.text()).toBe('{"code":"unauthenticated"}')
 
-    // The menu counts active tokens only, and holds Sign out.
     await openAvatarMenu(page)
-    await expect(page.getByRole('menuitem', { name: 'Access tokens (0)' })).toBeVisible()
     await activate(page.getByRole('menuitem', { name: 'Sign out' }))
     await expect(page).toHaveURL(/\/login$/)
     // Neither the secret nor anything else of it is in instance.db.
@@ -211,7 +211,7 @@ test.describe('access tokens', () => {
     await activate(nav.getByRole('treeitem', { name: 'Spec', exact: true }))
     await expect(page.getByTestId('editor')).toContainText('Edited by tool.')
     await tool('kb_trash_page', { pageId: created.pageId })
-    await page.goto(`${base}/o/${orgId}/w/${wsId}/trash`)
+    await page.goto(`${base}/settings/trash?org=${orgId}&level=workspace&id=${wsId}`)
     await activate(page.getByRole('button', { name: 'Restore Spec' }))
     await expect(page.getByTestId('workspace-trash').getByTestId('trash-empty')).toBeVisible()
   })

@@ -81,8 +81,8 @@ function workspaceTrashQuery(orgId: string, workspaceId: string) {
 
 export const useWorkspaceTrash = (orgId: string, workspaceId: string) => useQuery(workspaceTrashQuery(orgId, workspaceId))
 
-/** A trash the user can open: a workspace's, or the one in the settings of a level. */
-export type TrashPlace = { trashOf: 'workspace' | 'org settings' | 'workspace settings'; id: string }
+/** A trash the user can open: a workspace's or an organization's. */
+export type TrashPlace = { trashOf: 'workspace' | 'org'; id: string }
 
 /**
  * The trash that holds what a link names, if the user may restore it there:
@@ -99,7 +99,7 @@ export function useRestorableIn(orgId: string | undefined, error: unknown, conta
   if (!containers.data) return undefined
   const found = containers.data.find((t) => t.itemKind === container.kind && (t.keyPrefix || t.itemId) === container.id)
   if (!found) return null
-  return found.itemKind === 'project' ? { trashOf: 'workspace settings', id: found.workspaceId } : { trashOf: 'org settings', id: orgId }
+  return found.itemKind === 'project' ? { trashOf: 'workspace', id: found.workspaceId } : { trashOf: 'org', id: orgId }
 }
 
 function useTrashedItemPlace(orgId: string | undefined, error: unknown): TrashPlace | null | undefined {

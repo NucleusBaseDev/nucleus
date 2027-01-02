@@ -98,6 +98,10 @@
   max-width: var(--spacing-readable-width);
 }
 
+.boxContent[data-wide] {
+  max-width: var(--spacing-readable-width-expanded);
+}
+
 .boxContent p {
   margin: 0;
 }
