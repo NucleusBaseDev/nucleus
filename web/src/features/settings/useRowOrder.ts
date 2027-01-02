@@ -11,6 +11,8 @@ export function useRowOrder(keys: string[], saveOrder: (keys: string[]) => Promi
   const [wanted, setWanted] = useState<string[] | null>(null)
   const [saving, setSaving] = useState(false)
   const next = useRef<string[] | null>(null)
+  // `saving` is as old as the last render: a move made between the end of a save and the next one would wait for nothing.
+  const running = useRef(false)
   // What was saved has arrived, or someone else has changed the order.
   const [seen, setSeen] = useState(join(keys))
   if (join(keys) !== seen) {
@@ -22,7 +24,8 @@ export function useRowOrder(keys: string[], saveOrder: (keys: string[]) => Promi
   const put = async (order: string[]) => {
     setWanted(order)
     next.current = order
-    if (saving) return
+    if (running.current) return
+    running.current = true
     setSaving(true)
     while (next.current) {
       const now: string[] = next.current
@@ -32,6 +35,7 @@ export function useRowOrder(keys: string[], saveOrder: (keys: string[]) => Promi
       next.current = null
       onRefused(refused)
     }
+    running.current = false
     setSaving(false)
     // The list has what was saved by now, and maybe someone else's order after it.
     setWanted(null)

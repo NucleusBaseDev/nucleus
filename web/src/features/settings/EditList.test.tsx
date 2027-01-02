@@ -60,6 +60,20 @@ it('saves moves made meanwhile together, after the one under way', async () => {
   finish(null)
 })
 
+it('saves a move made just after the one before it was saved, before the list is drawn again', async () => {
+  let finish: (answer: null) => void = () => {}
+  const onOrder = vi.fn(() => new Promise<null>((resolve) => { finish = resolve }))
+  show({ onOrder })
+  fireEvent.keyDown(handle('In progress'), { key: 'ArrowDown' })
+  finish(null)
+  // The answer is heard in these turns; React draws later.
+  for (let i = 0; i < 10; i++) await Promise.resolve()
+  fireEvent.keyDown(handle('In progress'), { key: 'ArrowDown' })
+  expect(onOrder).toHaveBeenCalledTimes(2)
+  expect(onOrder).toHaveBeenLastCalledWith(['b', 'r', 'c', 'p', 'd'])
+  finish(null)
+})
+
 it('puts the rows back and says why when an order is refused', async () => {
   show({ onOrder: () => Promise.resolve('You’re offline.') })
   fireEvent.keyDown(handle('Review'), { key: 'ArrowUp' })
