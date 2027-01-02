@@ -23,8 +23,11 @@ type ItemPosition struct {
 
 // ItemEvent is one activity row about an item.
 type ItemEvent struct {
-	ID            string
+	ID string
+	// At is when the row was made, and UpdatedAt when it last changed: later for
+	// a burst of autosaves.
 	At            time.Time
+	UpdatedAt     time.Time
 	ActorID       string
 	ActorLabel    string
 	ActorKind     string

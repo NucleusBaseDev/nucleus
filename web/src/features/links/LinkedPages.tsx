@@ -1,7 +1,8 @@
 import { Link } from '@tanstack/react-router'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { LinkedPageJSON, TitlesJSON } from '../../data/client'
-import { linksKeys, sortByLinked } from '../../data/links'
+import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import type { TitlesJSON } from '../../data/client'
+import { linkedPages, linksKeys } from '../../data/links'
 import { usePageEditor } from '../../data/access'
 import { useIssueLinks, useLinks, useTitleIndex } from '../../data/linksHooks'
 import { useQueryClient } from '@tanstack/react-query'
@@ -9,14 +10,13 @@ import { LinkPicker } from '../../editor/LinkPicker'
 import type { LinkPage } from '../../editor/links'
 import { Button, IconButton } from '../../ui/Button'
 import { announce } from '../../ui/announce'
-import { CloseIcon, PageIcon } from '../../ui/icons'
-import { LinkGlyph } from './LinkGlyph'
+import { CloseIcon, PageIcon, PlusIcon } from '../../ui/icons'
+import { useAddButton } from '../../ui/useAddButton'
+import { useHeld } from '../../ui/useHeld'
 import { useEditorLinksFor } from './editorLinks'
 import section from '../../ui/itemSection.module.css'
 import rowNote from '../../ui/rowNote.module.css'
 import styles from './LinkedPages.module.css'
-
-type Chip = LinkedPageJSON & { dir: 'out' | 'in' }
 
 /**
  * The issue view's "Linked pages" (DESIGN Issue view; `mockups/key-issue.html`):
@@ -28,15 +28,15 @@ type Chip = LinkedPageJSON & { dir: 'out' | 'in' }
  * issue and the page, so they need Editor on both (FR-10): without it on
  * the issue there is no "Link page" and no remove; the picker offers only
  * pages the user may edit, and a link to any other page has no remove.
+ * Without any page, only "Link page" shows, in `line` (FEN-328).
  */
-export function LinkedPages({ orgId, issueId, canEdit }: { orgId: string; issueId: string; canEdit: boolean }) {
+export function LinkedPages({ orgId, issueId, canEdit, line }: { orgId: string; issueId: string; canEdit: boolean; line: HTMLElement | null }) {
   const q = useIssueLinks(orgId, issueId)
   const links = useLinks()
   const qc = useQueryClient()
   const editorLinks = useEditorLinksFor(orgId)
   const [picking, setPicking] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const opener = useRef<HTMLButtonElement>(null)
   const index = useTitleIndex(orgId)
   const editsPagesIn = usePageEditor(orgId)
   // While roles load, both linking and removing wait for edit access.
@@ -56,15 +56,10 @@ export function LinkedPages({ orgId, issueId, canEdit }: { orgId: string; issueI
     [links, issueId],
   )
 
-  const chips: Chip[] = useMemo(() => {
-    if (!q.data) return []
-    const out = sortByLinked(q.data.outgoing, 'newest').map((p): Chip => ({ ...p, dir: 'out' }))
-    const outIds = new Set(out.map((p) => p.id))
-    const inc = sortByLinked(q.data.incoming, 'newest')
-      .filter((p) => !outIds.has(p.id))
-      .map((p): Chip => ({ ...p, dir: 'in' }))
-    return [...out, ...inc]
-  }, [q.data])
+  const chips = useMemo(() => (q.data ? linkedPages(q.data) : []), [q.data])
+  // An open picker keeps its place when someone else adds the first link.
+  const some = useHeld(chips.length > 0 || !!error || q.isError, picking)
+  const { props: button, focus: focusAdd } = useAddButton(some)
   const both = useMemo(() => new Set(q.data?.incoming.map((p) => p.id) ?? []), [q.data])
   const explicit = useMemo(() => new Set(q.data?.outgoing.filter((p) => p.explicit).map((p) => p.id) ?? []), [q.data])
 
@@ -79,44 +74,40 @@ export function LinkedPages({ orgId, issueId, canEdit }: { orgId: string; issueI
     }
     links.linkIssuePage(orgId, issueId, page)
     announce(`Linked ${page.name}`)
-    opener.current?.focus()
+    focusAdd()
   }
 
+  const add = canEdit && (
+    <span {...button}>
+      <Button kind="quiet" size={some ? 'small' : 'normal'} aria-haspopup="listbox" aria-expanded={picking} onClick={() => setPicking((p) => !p)} data-testid="link-page">
+        <PlusIcon size={14} /> Link page
+      </Button>
+    </span>
+  )
+  const picker = picking && canEdit && (
+    <LinkPicker
+      className={some ? section.pickerPanel : section.pickerUnderLine}
+      mode="page"
+      links={editorLinks}
+      exclude={explicit}
+      allow={(id) => pageEditable(id) === true}
+      onPick={(p) => p.kind !== 'issue' && pick(p.page)}
+      onClose={(how) => {
+        setPicking(false)
+        if (how === 'cancel') focusAdd()
+      }}
+    />
+  )
+  if (!some) return q.isLoading ? null : line && createPortal(<>{add}{picker}</>, line)
   return (
     <section className={section.itemSection} aria-labelledby="linked-pages-label" data-testid="linked-pages">
       <div className={section.sectionHead}>
         <h2 className={section.sectionLabel} id="linked-pages-label">
           Linked pages <span className={section.sectionCount}>{chips.length}</span>
         </h2>
-        {canEdit && <Button
-          ref={opener}
-          kind="quiet"
-          size="small"
-          className={section.sectionAdd}
-          aria-haspopup="listbox"
-          aria-expanded={picking}
-          onClick={() => setPicking((p) => !p)}
-          data-testid="link-page"
-        >
-          <LinkGlyph size={13} /> Link page
-        </Button>}
+        <span className={section.sectionAdd}>{add}</span>
       </div>
-      {picking && canEdit && (
-        <div className={section.pickerPlace}>
-          <LinkPicker
-            className={section.pickerPanel}
-            mode="page"
-            links={editorLinks}
-            exclude={explicit}
-            allow={(id) => pageEditable(id) === true}
-            onPick={(p) => p.kind !== 'issue' && pick(p.page)}
-            onClose={(how) => {
-              setPicking(false)
-              if (how === 'cancel') opener.current?.focus()
-            }}
-          />
-        </div>
-      )}
+      {picker && <div className={section.pickerPlace}>{picker}</div>}
       {error && (
         <p className={`${rowNote.note} ${rowNote.error}`} role="status" data-testid="link-error">
           {error}
@@ -124,7 +115,6 @@ export function LinkedPages({ orgId, issueId, canEdit }: { orgId: string; issueI
       )}
       {q.isError && <p className={section.sectionNote}>Linked pages could not be loaded.</p>}
       {q.data?.truncated && <p className={section.sectionNote}>Showing first 1,000</p>}
-      {q.data && chips.length === 0 && !picking && <p className={section.sectionNote}>No linked pages yet.</p>}
       {chips.length > 0 && (
         <ul className={styles.pageChips} data-testid="linked-page-chips">
           {chips.map((c) => {
@@ -148,7 +138,7 @@ export function LinkedPages({ orgId, issueId, canEdit }: { orgId: string; issueI
                       setError(null)
                       links.unlinkIssuePage(orgId, issueId, c.id)
                       announce(`Removed link to ${c.name}`)
-                      opener.current?.focus()
+                      focusAdd()
                     }}
                   >
                     <CloseIcon size={12} />

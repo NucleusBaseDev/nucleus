@@ -19,6 +19,7 @@ import { Wizard } from './features/auth/Wizard'
 import { AuditScreen } from './features/audit/AuditScreen'
 import { WorkspaceTrashScreen } from './features/trash/WorkspaceTrashScreen'
 import { ActivityScreen } from './features/activity/ActivityScreen'
+import { validateActivitySearch } from './features/activity/filters'
 import { IssueScreen } from './features/issues/IssueScreen'
 import { ProjectScreen } from './features/issues/ProjectScreen'
 import { validateViewSearch } from './data/issueView'
@@ -319,7 +320,11 @@ const searchRoute = createRoute({
 const activityRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: 'w/$wsId/activity',
-  component: ActivityScreen,
+  // The filters; unknown values are dropped.
+  validateSearch: validateActivitySearch,
+  component: function ActivityRoute() {
+    return <ActivityScreen choice={activityRoute.useSearch()} />
+  },
 })
 
 const workspaceTrashRoute = createRoute({

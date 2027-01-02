@@ -1,6 +1,6 @@
 import { activate, expect, test, type APIRequestContext, type Page } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
-import { cmd, firstOrg, leaveIssue, type Org } from './kb-helpers.ts'
+import { cmd, firstOrg, leaveIssue, openEmptyFields, type Org } from './kb-helpers.ts'
 
 // FEN-64, FEN-65 (BEN-43, BEN-44): sub-issues and typed links on the issue
 // view. Issues created with a parent (as an agent does) are listed under it
@@ -46,6 +46,7 @@ test('sub-issues, the parent picker, Back to the parent, typed links and trash',
   await page.keyboard.press('Escape')
 
   // The parent picker offers neither the issue nor its sub-issues.
+  await openEmptyFields(page)
   await activate(page.getByTestId('issue-parent'))
   const picker = page.getByTestId('parent-picker')
   await expect(picker.getByTestId('option-name')).toHaveText(['No parent', `${fence.key} Paint the fence`])
@@ -63,6 +64,7 @@ test('sub-issues, the parent picker, Back to the parent, typed links and trash',
 
   // ---- A parent chosen in the picker; the cycle refusal comes from the server --
   await page.goto(`/o/${org.orgId}/issue/${fence.key}`)
+  await openEmptyFields(page)
   await activate(page.getByTestId('issue-parent'))
   const parentFilter = picker.getByRole('combobox')
   await parentFilter.fill('roof')
@@ -92,7 +94,8 @@ test('sub-issues, the parent picker, Back to the parent, typed links and trash',
   await activate(there.getByTestId('issue-link-remove').first())
   await expect(there.getByTestId('issue-link')).toHaveCount(0)
   await page.goto(`/o/${org.orgId}/issue/${fence.key}`)
-  await expect(page.getByTestId('issue-links').getByText('No links to other issues yet.')).toBeVisible()
+  await expect(page.getByTestId('add-line').getByTestId('link-issue')).toBeVisible()
+  await expect(page.getByTestId('issue-links')).toHaveCount(0)
 
   // ---- Move to trash asks about the sub-issues; Keep detaches them ---------
   await page.goto(`/o/${org.orgId}/issue/${roof.key}`)

@@ -90,7 +90,7 @@ func todayHistory(v history.Viewer) issues.TodayHistory {
 			for k, it := range items {
 				out[k] = issues.TodayChange{ItemKind: it.Item.Kind, ItemID: it.Item.ID, ItemName: it.Name, Changes: it.Changes,
 					Last: issues.TodayLastChange{At: it.Last.At, ActorID: it.Last.ActorID, ActorLabel: it.Last.ActorLabel, ActorKind: it.Last.ActorKind,
-						Client: it.Last.Client, Command: it.Last.Command, Action: it.Last.Action, ChangedFields: it.Last.ChangedFields}}
+						Client: it.Last.Client, Command: it.Last.Command, Action: it.Last.Action, ChangedFields: it.Last.ChangedFields, Changes: it.Last.Changes}}
 			}
 			return out, partial, err
 		},

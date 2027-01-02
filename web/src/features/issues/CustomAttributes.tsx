@@ -15,36 +15,27 @@ import field from '../../ui/field.module.css'
 import styles from './CustomAttributes.module.css'
 
 /**
- * The custom attributes that apply to the issue's project (FR-49), after
- * Parent in the attribute sidebar: an input per type (text, number, one of
- * the options, a date, a project member). A value saves when the field is
- * left or Enter is pressed; a value the server refuses reverts and its
- * reason shows under the field. Read-only viewers see the values only.
+ * A custom attribute of an issue (FR-49): an input per type (text, number, one
+ * of the options, a date, a project member). A value saves when the field is
+ * left or Enter is pressed; a value the server refuses reverts and its reason
+ * shows under the field. Read-only viewers see the value only.
  */
-export function CustomAttributes({ orgId, issue, project, canEdit, className }: { orgId: string; issue: IssueRow; project: ProjectRow; canEdit: boolean; className?: string }) {
+export function CustomAttribute({ orgId, issue, project, def, canEdit }: { orgId: string; issue: IssueRow; project: ProjectRow; def: AttributeDefJSON; canEdit: boolean }) {
   const issues = useIssues()
-  const defs = project.attributes ?? []
-  const [error, setError] = useState<{ id: string; message: string } | null>(null)
+  const [error, setError] = useState('')
   useEffect(
     () =>
       issues.onEvent((e) => {
-        if (e.kind === 'rejected' && !e.create && e.id === issue.id && e.field === 'custom' && e.attribute) setError({ id: e.attribute, message: e.message })
+        if (e.kind === 'rejected' && !e.create && e.id === issue.id && e.field === 'custom' && e.attribute === def.id) setError(e.message)
       }),
-    [issues, issue.id],
+    [issues, issue.id, def.id],
   )
-  if (!defs.length) return null
-  const set = (d: AttributeDefJSON, value: string | number | null) => {
-    setError((cur) => (cur?.id === d.id ? null : cur))
-    issues.setAttribute(orgId, issue.id, d.id, value)
-    announce(value === null || value === '' ? `${d.name} cleared` : `${d.name} set`)
+  const set = (value: string | number | null) => {
+    setError('')
+    issues.setAttribute(orgId, issue.id, def.id, value)
+    announce(value === null || value === '' ? `${def.name} cleared` : `${def.name} set`)
   }
-  return (
-    <div className={classes(styles.fields, className)} data-testid="custom-attributes">
-      {defs.map((d) => (
-        <CustomField key={d.id} def={d} value={issue.custom?.[d.name]} project={project} canEdit={canEdit} onSet={(v) => set(d, v)} error={error?.id === d.id ? error.message : ''} />
-      ))}
-    </div>
-  )
+  return <CustomField def={def} value={issue.custom?.[def.name]} project={project} canEdit={canEdit} onSet={set} error={error} />
 }
 
 /** A value as words, for names. */
@@ -104,7 +95,7 @@ function CustomField({ def, value, project, canEdit, onSet, error }: {
     )
   }
   return (
-    <div className={`${attrs.attr} ${attrs.custom}`}>
+    <div className={`${attrs.attr} ${attrs.custom} ${styles.field}`} data-testid="custom-attribute">
       {canEdit ? <label className={attrs.label} data-testid="attr-label" htmlFor={id}>{def.name}</label> : <span className={attrs.label} data-testid="attr-label">{def.name}</span>}
       {control}
       {error && (

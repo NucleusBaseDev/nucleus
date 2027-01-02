@@ -25,38 +25,8 @@
   margin-bottom: 0;
 }
 
-/* After Clear, on the next line where the first is full. */
-.titleChip {
-  align-items: center;
-  background: var(--wash-active);
-  border: 0;
-  border-radius: var(--round-full);
-  box-shadow: inset 0 0 0 1px var(--accent);
-  color: var(--active-ink);
-  cursor: pointer;
-  display: inline-flex;
-  font: inherit;
-  font-size: var(--text-meta);
-  font-weight: var(--weight-strong);
-  gap: var(--space-6);
-  max-width: 100%;
-  min-height: var(--spacing-touch-min);
-  padding: 0 var(--space-14);
-}
-
-.titleChip > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.titleChip > svg {
-  flex: none;
-}
-
 @media (forced-colors: active) {
-  .sheet,
-  .titleChip {
+  .sheet {
     border: 1px solid CanvasText;
   }
 }

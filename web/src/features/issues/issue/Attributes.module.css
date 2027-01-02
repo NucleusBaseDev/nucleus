@@ -11,8 +11,8 @@
   display: grid;
   font-size: var(--text-ui);
   gap: var(--space-8);
-  grid-template-columns: 82px 1fr;
-  min-height: 40px;
+  grid-template-columns: 84px minmax(0, 1fr);
+  min-height: 36px;
   padding: 0 var(--space-10);
 }
 
@@ -21,7 +21,6 @@
   border: 0;
   cursor: pointer;
   font: inherit;
-  min-height: var(--spacing-touch-min);
   text-align: left;
   width: 100%;
 }
@@ -34,7 +33,6 @@
 
 /* A row whose value is a field, not a button. */
 .custom {
-  grid-template-columns: 82px minmax(0, 1fr);
   min-height: var(--spacing-touch-min);
   /* Two fields of 44px on touch do not meet. */
   padding-block: var(--spacing-1);
@@ -73,6 +71,38 @@
   font-size: var(--text-meta);
 }
 
+/* The line that folds the empty fields, from the words' edge to the column's. */
+.fold {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  color: var(--muted);
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-strong);
+  gap: var(--space-8);
+  margin: var(--space-8) var(--space-10) 0;
+  min-height: var(--spacing-touch-min);
+  padding: 0 var(--space-6);
+  text-align: left;
+}
+
+.fold:hover {
+  color: var(--ink);
+}
+
+.chevron {
+  display: inline-flex;
+  flex: none;
+}
+
+[aria-expanded='true'] > .chevron {
+  transform: rotate(90deg);
+}
+
 /* attribute-hint: desktop pointers only, hidden from assistive tech. */
 .hint {
   align-items: center;
@@ -82,7 +112,7 @@
   font-size: var(--text-meta);
   gap: var(--spacing-1) var(--space-8);
   line-height: 16px;
-  margin: var(--spacing-1) var(--space-10) var(--space-12) var(--space-100);
+  margin: var(--space-8) var(--space-10) var(--space-12);
   min-height: 16px;
 }
 
@@ -96,6 +126,12 @@
   white-space: nowrap;
 }
 
+@media (width < 600px), (pointer: coarse) {
+  .attr {
+    min-height: var(--spacing-touch-min);
+  }
+}
+
 /* Phone: attributes become a sideways row of 44 px chips. */
 .chips {
   display: flex;
@@ -104,6 +140,11 @@
   overflow-x: auto;
   padding: var(--space-2) var(--spacing-phone-margin);
   white-space: nowrap;
+}
+
+/* With the empty fields open, all of them in view. */
+.chips[data-wraps] {
+  flex-wrap: wrap;
 }
 
 .scrollCue {
@@ -141,5 +182,7 @@ button.chip {
 }
 
 .belowChips {
+  display: flex;
+  flex-direction: column;
   margin-top: var(--spacing-2);
 }

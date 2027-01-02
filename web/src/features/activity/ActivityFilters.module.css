@@ -1,0 +1,55 @@
+/* components.activity-filters: the Filter button and the chips of what is on. */
+.filters {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--space-10);
+  min-width: 0;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-10);
+  min-width: 0;
+}
+
+/* The phone's sheet: a filter on each line, its name at the left and what is chosen at the right. */
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.sheet .filter {
+  justify-content: space-between;
+  width: 100%;
+}
+
+.value {
+  font-weight: var(--weight-ui);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ends {
+  display: flex;
+  gap: var(--space-10);
+  margin-top: var(--space-8);
+}
+
+.ends .done {
+  margin-left: auto;
+}
+
+/* The button stands in the line of the title, and the chips have the next one. */
+@media (width < 600px) {
+  .filters {
+    display: contents;
+  }
+
+  .chips {
+    flex: 1 0 100%;
+  }
+}

@@ -14,7 +14,9 @@ import (
 // ActivityFilter narrows a workspace's activity (FR-70). Empty fields do
 // not filter. FolderID matches the folder and everything inside it.
 type ActivityFilter struct {
-	ActorID   string
+	ActorID string
+	// ActorKind is "user" or "agent": what people did themselves, or what agents did for them.
+	ActorKind string
 	Client    string
 	Action    string
 	ItemKind  string
@@ -122,6 +124,11 @@ func (f ActivityFilter) check() error {
 	case "", ActionCreate, ActionUpdate, ActionTrash:
 	default:
 		return shared.Invalid("action", "action must be create, update or trash")
+	}
+	switch access.ActorKind(f.ActorKind) {
+	case "", access.KindUser, access.KindAgent:
+	default:
+		return shared.Invalid("actorKind", "actorKind must be user or agent")
 	}
 	if f.ItemKind != "" && !hasActivity(f.ItemKind) {
 		return shared.Invalid("itemKind", "itemKind must be page, folder, issue or project")

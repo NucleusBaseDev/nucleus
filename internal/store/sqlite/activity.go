@@ -44,15 +44,33 @@ func (p historySQL) Describe(ctx context.Context, kind, id string) (history.Item
 
 func (p historySQL) OpenEntry(ctx context.Context, kind, id, tabID, actorID, command string, since time.Time) (history.Entry, bool, error) {
 	var e history.Entry
+	var fields string
+	var changes sql.NullString
 	err := p.q.QueryRowContext(ctx, `
-		SELECT activity_id FROM activity
+		SELECT activity_id, changed_fields, changes FROM activity
 		 WHERE org_id = ? AND item_kind = ? AND item_id = ? AND tab_id = ? AND actor_id = ? AND command = ?
 		   AND updated_at >= ?
-		 ORDER BY updated_at DESC LIMIT 1`, p.orgID, kind, id, tabID, actorID, command, fmtTime(since)).Scan(&e.ID)
+		 ORDER BY updated_at DESC LIMIT 1`, p.orgID, kind, id, tabID, actorID, command, fmtTime(since)).Scan(&e.ID, &fields, &changes)
 	if errors.Is(err, sql.ErrNoRows) {
 		return e, false, nil
 	}
+	if err != nil {
+		return e, false, err
+	}
+	if err := json.Unmarshal([]byte(fields), &e.ChangedFields); err != nil {
+		return e, false, err
+	}
+	e.Changes, err = scanChanges(changes)
 	return e, err == nil, err
+}
+
+// changesColumn writes an entry's recorded values: NULL without any.
+func changesColumn(changes []pipeline.FieldChange) (any, error) {
+	if len(changes) == 0 {
+		return nil, nil
+	}
+	b, err := json.Marshal(changes)
+	return string(b), err
 }
 
 func (p historySQL) InsertEntry(ctx context.Context, e history.Entry) error {
@@ -64,13 +82,9 @@ func (p historySQL) InsertEntry(ctx context.Context, e history.Entry) error {
 	if err != nil {
 		return err
 	}
-	var changes any // NULL without values.
-	if len(e.Changes) > 0 {
-		b, err := json.Marshal(e.Changes)
-		if err != nil {
-			return err
-		}
-		changes = string(b)
+	changes, err := changesColumn(e.Changes)
+	if err != nil {
+		return err
 	}
 	_, err = p.q.ExecContext(ctx, `
 		INSERT INTO activity (org_id, activity_id, command_id, command, workspace_id, actor_id, actor_label, actor_kind,
@@ -83,10 +97,18 @@ func (p historySQL) InsertEntry(ctx context.Context, e history.Entry) error {
 	return err
 }
 
-func (p historySQL) TouchEntry(ctx context.Context, id string, at time.Time, versionID string) error {
-	_, err := p.q.ExecContext(ctx, `
-		UPDATE activity SET updated_at = ?, version_id = COALESCE(?, version_id)
-		 WHERE org_id = ? AND activity_id = ?`, fmtTime(at), nullable(versionID), p.orgID, id)
+func (p historySQL) TouchEntry(ctx context.Context, e history.Entry) error {
+	fields, err := json.Marshal(e.ChangedFields)
+	if err != nil {
+		return err
+	}
+	changes, err := changesColumn(e.Changes)
+	if err != nil {
+		return err
+	}
+	_, err = p.q.ExecContext(ctx, `
+		UPDATE activity SET updated_at = ?, changed_fields = ?, changes = ?, version_id = COALESCE(?, version_id)
+		 WHERE org_id = ? AND activity_id = ?`, fmtTime(e.UpdatedAt), string(fields), changes, nullable(e.VersionID), p.orgID, e.ID)
 	return err
 }
 
@@ -153,6 +175,9 @@ func (s HistoryStore) Activity(ctx context.Context, orgID, workspaceID string, f
 	}
 	if f.ActorID != "" {
 		add(`a.actor_id = ?`, f.ActorID)
+	}
+	if f.ActorKind != "" {
+		add(`a.actor_kind = ?`, f.ActorKind)
 	}
 	if f.Client != "" {
 		add(`a.client = ?`, f.Client)
@@ -230,13 +255,16 @@ func (s HistoryStore) WorkspaceLive(ctx context.Context, orgID, workspaceID stri
 
 func scanItemEvent(row scanner) (history.ItemEvent, error) {
 	var e history.ItemEvent
-	var at, fields string
+	var at, updated, fields string
 	var changes sql.NullString
-	if err := row.Scan(&e.ID, &at, &e.ActorID, &e.ActorLabel, &e.ActorKind, &e.Client, &e.Command, &e.Action, &fields, &changes); err != nil {
+	if err := row.Scan(&e.ID, &at, &updated, &e.ActorID, &e.ActorLabel, &e.ActorKind, &e.Client, &e.Command, &e.Action, &fields, &changes); err != nil {
 		return e, err
 	}
 	var err error
 	if e.At, err = parseTime(at); err != nil {
+		return e, err
+	}
+	if e.UpdatedAt, err = parseTime(updated); err != nil {
 		return e, err
 	}
 	if e.Changes, err = scanChanges(changes); err != nil {
@@ -267,7 +295,7 @@ func (s HistoryStore) ItemActivity(ctx context.Context, orgID, kind, itemID stri
 	out := []history.ItemEvent{}
 	err := s.readOrg(ctx, orgID, func(q Querier) (err error) {
 		out, err = queryList(ctx, q, scanItemEvent, `
-			SELECT activity_id, created_at, actor_id, actor_label, actor_kind, client, command, action, changed_fields, changes
+			SELECT activity_id, created_at, updated_at, actor_id, actor_label, actor_kind, client, command, action, changed_fields, changes
 			  FROM activity WHERE `+strings.Join(where, ` AND `)+`
 			 ORDER BY created_at `+dir+`, activity_id `+dir+` LIMIT ?`, args...)
 		return err

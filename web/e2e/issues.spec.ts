@@ -175,7 +175,7 @@ test.describe('basic issues', () => {
     await expect.poll(() => chips.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
     await chips.evaluate((el) => { el.scrollLeft = el.scrollWidth })
     expect(await chips.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
-    await expect(chips.getByText('No due date')).toBeInViewport()
+    await expect(chips.getByText('3 empty fields')).toBeInViewport()
     await expect(cue).toHaveText('← Scroll for more')
 
     // Six chips never fit a phone: the rest of the checks use the first four,

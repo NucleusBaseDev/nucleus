@@ -17,6 +17,7 @@ import { parseSync } from 'vite'
 const NO_STORY: Record<string, string> = {
   'src/ui/AccountAppearance.tsx SafeModeProvider': 'passes safe mode down, and draws only its children',
   'src/ui/Announcer.tsx Announcer': 'its live regions are for screen readers only',
+  'src/ui/KeepPlace.tsx KeepPlace': 'holds the scroll position, and draws only its children',
   'src/ui/ThemeBinding.tsx ThemeBinding': 'sets tokens on the page, and draws nothing',
 }
 

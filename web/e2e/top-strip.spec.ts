@@ -191,6 +191,17 @@ test.describe('on the computer', () => {
       const end = await box(page.getByTestId('side-panel-toggle'))
       expect(end.x + end.width).toBeLessThanOrEqual(main.x + main.width)
     }
+    // DESIGN Issue view, Header: the menu comes after History (FEN-285), to the eye and for Tab.
+    const inOrder = async () => {
+      // Narrower, the buttons take a second line.
+      await page.setViewportSize({ width: 1280, height: 900 })
+      const ids = ['save-status', 'edit-toggle', 'history-toggle', 'item-more', 'side-panel-toggle']
+      const lefts = await Promise.all(ids.map(async (id) => (await box(page.getByTestId(id))).x))
+      expect(lefts).toEqual([...lefts].sort((a, b) => a - b))
+      const tabbed = await page.getByTestId('top-bar').locator('button').evaluateAll((all) => all.map((b) => b.dataset.testid ?? ''))
+      expect(tabbed.filter((id) => ids.includes(id))).toEqual(ids.slice(1))
+    }
+    await inOrder()
     // To the list, with the focus on the row it was opened from, as Esc does.
     await activate(path.getByRole('link', { name: LONG }))
     await expect(page).toHaveURL(new RegExp(`${url}$`))
@@ -199,6 +210,7 @@ test.describe('on the computer', () => {
     await page.goto(`/o/${org.orgId}/page/${await createPage(page.request, org)}`)
     await expect(page.getByTestId('kb-path')).toHaveText(`${org.name} / Home`)
     for (const id of ['edit-toggle', 'history-toggle', 'item-more', 'side-panel-toggle']) await expect(page.getByTestId('top-bar').getByTestId(id)).toBeVisible()
+    await inOrder()
     await activate(page.getByTestId('item-more'))
     await activate(page.getByRole('menuitem', { name: 'Save version' }))
     await expect(page.getByTestId('save-status')).toHaveText('Version 1 saved')

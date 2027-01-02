@@ -31,52 +31,6 @@ export function actorName(e: Pick<ActivityEntryJSON, 'actorLabel' | 'actorKind' 
   return e.actorKind === 'agent' && suffix && e.actorLabel.endsWith(suffix) ? e.actorLabel.slice(0, -suffix.length) : e.actorLabel
 }
 
-const FIELD_WORDS: Record<string, string> = {
-  name: 'name',
-  folder: 'location',
-  content: 'content',
-  purpose: 'purpose',
-  template: 'template setting',
-  tag: 'tag',
-  title: 'title',
-  description: 'description',
-  status: 'status',
-  type: 'type',
-  priority: 'priority',
-  assignee: 'assignee',
-  dueDate: 'due date',
-  parent: 'parent',
-  claim: 'claim',
-  choicesDone: 'choices',
-  rank: 'place',
-  links: 'links',
-  version: 'version',
-  statuses: 'statuses',
-  types: 'issue types',
-  labels: 'labels',
-  comments: 'comments',
-  custom: 'custom attributes',
-}
-
-/** The entry's verb phrase: "created", "trashed", "updated the status", "restored a version". */
-export function verb(e: Pick<ActivityEntryJSON, 'action' | 'command' | 'changedFields' | 'changes'>): string {
-  if (e.action === 'create') return 'created'
-  if (e.action === 'trash') return 'moved to the trash'
-  if (e.command === 'history.RestoreVersion') return 'restored a version of'
-  if (e.command === 'history.RestoreItem' || e.command === 'history.RestoreWorkspaceItem') return 'restored from the trash'
-  if (e.command === 'kb.MovePage' || e.command === 'kb.MoveFolder') return 'moved'
-  if (e.command === 'kb.RenamePage' || e.command === 'kb.RenameFolder') return 'renamed'
-  if (e.command === 'issues.AddComment') return 'commented on'
-  if (e.command === 'issues.TrashComment') return 'trashed a comment on'
-  if (e.command === 'issues.ClaimIssue') return 'claimed'
-  if (e.command === 'issues.ReleaseIssue') return 'released'
-  if (e.command === 'kb.SetChoicesDone' || e.command === 'issues.SetChoicesDone') return e.changes?.some((c) => c.field === 'choicesDone' && !c.to) ? 'reopened the choices on' : 'finished choosing on'
-  // A custom attribute is named as written: "custom:Team" reads "Team".
-  const words = e.changedFields.map((f) => (f.startsWith('custom:') ? f.slice(7) : (FIELD_WORDS[f] ?? f)))
-  if (words.length === 0) return 'updated'
-  return `updated the ${words.join(' and ')} of`
-}
-
 /** Time ranges of the time filter. */
 export const RANGES = [
   { value: '', name: 'Any time' },

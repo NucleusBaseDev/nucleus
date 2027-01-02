@@ -17,7 +17,7 @@ export function BottomSheet({ title, testId, onClose, returnFocus, children }: {
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className={dialog.scrim} />
+        <Dialog.Overlay className={`${dialog.scrim} ${styles.scrim}`} />
         <Dialog.Content
           className={styles.sheet}
           aria-describedby={undefined}

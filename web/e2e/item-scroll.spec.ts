@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
-import { cmd, createPage, enterEdit, isolatedOrg, isPhone, leaveIssue, type Doc, type DocNode, type Org } from './kb-helpers.ts'
+import { cmd, createPage, enterEdit, isolatedOrg, isPhone, leaveIssue, openEmptyFields, type Doc, type DocNode, type Org } from './kb-helpers.ts'
 import { activate, chromiumOnly, expect, test } from './test.ts'
 
 // FEN-294, FEN-293, FEN-292: the text and the right column scroll separately,
@@ -74,6 +74,8 @@ for (const kind of ['page', 'issue'] as const) {
     const { url } = await (kind === 'page' ? pageItem(page, { backlinks: 8 }) : issueItem(page))
     await open(page, url)
     if (kind === 'page') await expect(page.getByTestId('backlink-page')).toHaveCount(8)
+    // Folded, an issue's fields may fit.
+    else await openEmptyFields(page)
     const [text, side] = [content(page), column(page)]
     await expect(side).toHaveAttribute('data-scrolls', 'true')
     const place = await box(side)

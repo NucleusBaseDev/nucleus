@@ -289,6 +289,57 @@ test.describe('basic versions', () => {
   })
 })
 
+// FEN-284: the list is below the text, so the preview opened where nobody saw it.
+for (const kind of ['page', 'issue'] as const) {
+  test(`phone: a version chosen in the list of ${kind === 'page' ? 'a page' : 'an issue'} is in view, and the list is one tap away`, async ({ page }) => {
+    test.skip(!isPhone(page), 'beside the text, both are in view')
+    const org = await firstOrg(page.request)
+    const long: Doc = { schemaVersion: 1, content: Array.from({ length: 40 }, (_, i) => para(`Line ${i} of the text`).content[0]) }
+    let id: string
+    let url: string
+    if (kind === 'page') {
+      id = await createPage(page.request, org, { doc: long })
+      url = `/o/${org.orgId}/page/${id}`
+    } else {
+      const keyPrefix = 'H' + [...crypto.getRandomValues(new Uint8Array(5))].map((b) => 'ABCDEFGHJKLMNPRSTUVWXYZ23456789'[b % 31]).join('')
+      const project = await cmd<{ id: string }>(page.request, 'issues.CreateProject', { orgId: org.orgId, projectId: uuidv7(), workspaceId: org.wsId, name: 'Phone versions', keyPrefix })
+      const issue = await cmd<{ id: string; key: string }>(page.request, 'issues.CreateIssue', { orgId: org.orgId, issueId: uuidv7(), projectId: project.id, title: 'Read a version', description: withIds(long) })
+      id = issue.id
+      url = `/o/${org.orgId}/issue/${issue.key}`
+    }
+    await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: kind, itemId: id })
+    await page.goto(url)
+    await activate(await itemAction(page, 'history-toggle'))
+    const row = page.getByTestId('history-row').first()
+    await activate(row)
+    const bar = page.getByTestId('version-preview').getByText(/^Previewing v1/)
+    await expect(bar).toBeInViewport({ ratio: 1 })
+    await expect(page.getByTestId('version-preview')).toBeFocused()
+    // It is not behind the header that stays at the top.
+    const header = (await page.getByTestId('item-bar').boundingBox())!
+    await expect.poll(async () => (await bar.boundingBox())!.y).toBeGreaterThanOrEqual(header.y + header.height)
+    await activate(page.getByRole('button', { name: 'All versions' }))
+    await expect(row).toBeInViewport({ ratio: 1 })
+    await expect(row).toBeFocused()
+    await expect(row).toHaveAttribute('aria-pressed', 'true')
+  })
+}
+
+test('beside the text, choosing a version leaves the focus in the list', async ({ page }) => {
+  test.skip(isPhone(page), 'the list is below the text')
+  const org = await firstOrg(page.request)
+  const pid = await createPage(page.request, org, { doc: para('first') })
+  await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'page', itemId: pid })
+  await openPage(page, org, pid)
+  await activate(await itemAction(page, 'history-toggle'))
+  const row = page.getByTestId('history-row').first()
+  await row.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('editor-diff')).toBeVisible()
+  await expect(row).toBeFocused()
+  await expect(page.getByTestId('preview-versions')).toBeHidden()
+})
+
 test('history describes formatting changes', async ({ page }) => {
   const org = await firstOrg(page.request)
   const pid = await createPage(page.request, org, { doc: para('format me') })

@@ -55,7 +55,7 @@ func (a *api) getActivity(w nethttp.ResponseWriter, r *nethttp.Request, s reques
 		return
 	}
 	q := r.URL.Query()
-	f := history.ActivityFilter{ActorID: q.Get("actorId"), Client: q.Get("client"), Action: q.Get("action"),
+	f := history.ActivityFilter{ActorID: q.Get("actorId"), ActorKind: q.Get("actorKind"), Client: q.Get("client"), Action: q.Get("action"),
 		ItemKind: q.Get("itemKind"), ProjectID: q.Get("projectId"), FolderID: q.Get("folderId")}
 	// A slice, so that two malformed dates are always reported in this order.
 	for _, d := range []struct {

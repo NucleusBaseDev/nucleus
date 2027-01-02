@@ -1,8 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
 import { actorName } from '../../data/activity'
+import { lastChange, useRuns } from '../../data/changeRuns'
+import { changeLines, historyWords, sentence } from '../../data/changeWords'
 import { ApiError } from '../../data/client'
-import { addComment, commentErrorCopy, commentsKeys, emptyComment, eventText, ownCommentStep, restoreComment, trashComment, useTimeline, type TimelineEntry } from '../../data/comments'
+import { addComment, commentErrorCopy, commentsKeys, emptyComment, ownCommentStep, restoreComment, trashComment, useTimeline, type TimelineEntry } from '../../data/comments'
 import { EMPTY_DOC } from '../../data/issues'
 import { useIssues } from '../../data/issuesHooks'
 import { markdownToDoc } from '../../data/paste'
@@ -10,13 +12,15 @@ import { useSession } from '../../data/queries'
 import { NucleusEditor } from '../../editor/Editor'
 import type { Doc } from '../../editor/schema/model'
 import { Button } from '../../ui/Button'
+import { ChangeLines } from '../../ui/ChangeLines'
 import { DateText } from '../../ui/DateText'
 import { announce } from '../../ui/announce'
-import { ActivityIcon, SparkIcon } from '../../ui/icons'
+import { ActivityIcon, ChevronDownIcon, SparkIcon } from '../../ui/icons'
 import { useEditorFilesFor } from '../files'
 import { useEditorLinksFor } from '../links'
 import { Avatar } from '../../ui/Avatar'
 import { Kbd } from '../../ui/Kbd'
+import { KeepPlace } from '../../ui/KeepPlace'
 import { BottomBar } from './BottomBar'
 import section from '../../ui/itemSection.module.css'
 import rowNote from '../../ui/rowNote.module.css'
@@ -26,12 +30,14 @@ import styles from './Timeline.module.css'
  * The issue's Activity section (FR-48; DESIGN Issue view → Timeline,
  * Agent comment, Comment composer): comments and the issue's activity in one
  * stream, oldest first, opening at the newest entries with older ones a
- * click away. An agent's comment reads "User (Client)" with an AGENT tag.
+ * click away. What one person or agent changes in a row is one line, which
+ * opens to each change (FEN-327). An agent reads "User (Client)".
  * A comment's author or an admin may trash it. The screen has the comment box
  * at its bottom.
  */
 export function Timeline({ orgId, issueId, revision }: { orgId: string; issueId: string; revision: number }) {
   const { query, entries, hasOlder, loadOlder } = useTimeline(orgId, issueId)
+  const runs = useRuns(entries)
   useRefreshOnRevision(orgId, issueId, revision)
 
   return (
@@ -47,9 +53,12 @@ export function Timeline({ orgId, issueId, revision }: { orgId: string; issueId:
           Activity could not be loaded. <Button kind="quiet" size="small" onClick={() => void query.refetch()}>Retry</Button>
         </p>
       )}
-      <ol className={styles.stream} aria-label="Comments and activity">
-        {entries.map((e) => (e.kind === 'comment' ? <Comment key={e.id} orgId={orgId} issueId={issueId} entry={e} /> : <Event key={e.id} entry={e} />))}
-      </ol>
+      <KeepPlace rows={entries.map((e) => e.id).join()}>
+        <ol className={styles.stream} aria-label="Comments and activity">
+          {runs.map(({ key, entries: [first, ...rest] }) =>
+            first.kind === 'comment' ? <Comment key={key} orgId={orgId} issueId={issueId} entry={first} /> : <Run key={key} entries={[first, ...rest]} />)}
+        </ol>
+      </KeepPlace>
     </section>
   )
 }
@@ -76,18 +85,46 @@ function AgentTag() {
   )
 }
 
-function Event({ entry }: { entry: TimelineEntry }) {
+/** What one person or agent changed in a row, oldest first: one line, at the time of the last change. */
+function Run({ entries }: { entries: TimelineEntry[] }) {
+  const id = useId()
+  const [open, setOpen] = useState(false)
+  const last = entries[entries.length - 1]
+  const lines = entries.flatMap((e) => changeLines(e, true).map((said, i) => ({ key: `${e.id}.${i}`, words: sentence(said, 'the issue'), end: <DateText at={e.updatedAt ?? e.at} /> })))
+  const said = historyWords(entries)
+  // One change opens too where its line had to shorten it.
+  const opens = lines.length > 1 || lines[0].words !== said
+  const text = (
+    <>
+      <b>{last.actorKind === 'agent' ? last.actorLabel : actorName(last)}</b> {said}
+    </>
+  )
   return (
-    <li className={styles.event} data-testid="timeline-event">
-      <span className={styles.eventIcon} aria-hidden="true">
-        <ActivityIcon size={12} />
-      </span>
-      <span className={styles.eventText}>
-        <b>{entry.actorKind === 'agent' ? entry.actorLabel : actorName(entry)}</b> {eventText(entry)}
-      </span>
-      {entry.actorKind === 'agent' && <AgentTag />}
-      <DateText at={entry.at} />
+    <li className={styles.event} data-keeps-place="" data-testid="timeline-event">
+      <EventIcon agent={last.actorKind === 'agent'} />
+      {opens ? (
+        <button type="button" className={styles.run} aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>
+          {text} <ChevronDownIcon size={13} />
+        </button>
+      ) : (
+        <span className={styles.eventText}>{text}</span>
+      )}
+      <DateText at={lastChange(entries)} />
+      {opens && open && <ChangeLines id={id} lines={lines} className={styles.runLines} />}
     </li>
+  )
+}
+
+function EventIcon({ agent = false }: { agent?: boolean }) {
+  return (
+    <span className={styles.eventIcon} aria-hidden="true">
+      <ActivityIcon size={14} />
+      {agent && (
+        <span className={styles.spark}>
+          <SparkIcon size={9} />
+        </span>
+      )}
+    </span>
   )
 }
 
@@ -125,10 +162,8 @@ function Comment({ orgId, issueId, entry }: { orgId: string; issueId: string; en
   if (entry.trashed) {
     // Right after trashing, its place offers Undo (until the timeline is next read).
     return (
-      <li className={styles.event} data-testid="comment-trashed">
-        <span className={styles.eventIcon} aria-hidden="true">
-          <ActivityIcon size={12} />
-        </span>
+      <li className={styles.event} data-keeps-place="" data-testid="comment-trashed">
+        <EventIcon />
         <span className={styles.eventText}>Comment by {entry.actorLabel} moved to the trash.</span>
         <Button size="small" onClick={() => void undo()} busy={busy} data-testid="comment-undo">
           Undo
@@ -142,7 +177,7 @@ function Comment({ orgId, issueId, entry }: { orgId: string; issueId: string; en
     )
   }
   return (
-    <li className={styles.comment} data-agent={agent || undefined} data-pending={entry.pending || undefined} data-testid="comment">
+    <li className={styles.comment} data-keeps-place="" data-agent={agent || undefined} data-pending={entry.pending || undefined} data-testid="comment">
       <span className={styles.avatar}>
         <Avatar className={styles.face} name={name} userId={entry.actorId} />
         {agent && (

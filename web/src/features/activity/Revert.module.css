@@ -1,0 +1,10 @@
+.revertTip {
+  background: var(--menu);
+  border-radius: var(--round-control);
+  box-shadow: var(--shadow-menu);
+  color: var(--ink);
+  font-size: var(--text-meta);
+  padding: var(--space-6) var(--space-10);
+  white-space: nowrap;
+  z-index: 60;
+}

@@ -182,3 +182,10 @@ export async function chooseLevel(page: Page, level: 'org' | 'workspace' | 'proj
   await activate(page.getByTestId(`settings-level-${level}-menu`).getByRole('menuitemradio', { name }))
   await expect(page.getByTestId('settings-level')).toHaveAttribute('data-level', new RegExp(`^${level}:`))
 }
+
+/** Shows the issue's empty fields, which fold behind one line (FEN-328). */
+export async function openEmptyFields(page: Page) {
+  const fold = page.getByTestId('empty-fields')
+  await activate(fold)
+  await expect(fold).toHaveAttribute('aria-expanded', 'true')
+}

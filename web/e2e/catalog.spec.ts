@@ -78,7 +78,9 @@ test('manage a project’s statuses, issue types and labels', async ({ page, fre
 
   // The changes are in the workspace's activity, about the project.
   await page.goto(`${base}/o/${org.orgId}/w/${org.wsId}/activity`)
-  await expect(page.getByTestId('activity-row').filter({ hasText: 'updated the statuses of' }).first()).toBeVisible()
+  const oldest = page.getByTestId('activity-row').last()
+  await activate(oldest.getByTestId('activity-show'))
+  await expect(oldest.getByTestId('change-lines')).toContainText('changed the statuses')
 
   // The list shows the new status's group.
   await page.goto(`${base}/o/${org.orgId}/p/FLW`)

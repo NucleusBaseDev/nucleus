@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Doc } from '../editor/schema/model'
 import * as client from './client'
 import { ApiError, type TimelineEntryJSON } from './client'
-import { addComment, attributeErrorCopy, commentErrorCopy, commentsKeys, emptyComment, eventText, restoreComment, trashComment } from './comments'
+import { addComment, attributeErrorCopy, commentErrorCopy, commentsKeys, emptyComment, restoreComment, trashComment } from './comments'
 import type { IssuesData } from './issues'
 
 const ORG = 'org'
@@ -68,16 +68,7 @@ describe('comments data layer', () => {
     }
   })
 
-  it('words events, empty comments and refusals', () => {
-    expect(eventText(event('e', 'now'))).toBe('changed the status')
-    expect(eventText({ ...event('e', 'now'), changedFields: ['custom:Team'] })).toBe('changed the Team')
-    expect(eventText({ ...event('e', 'now'), changedFields: ['status', 'claim'] })).toMatch(/status.*claim/)
-    expect(eventText({ ...event('e', 'now'), command: 'issues.ClaimIssue', changedFields: ['claim'] })).toBe('claimed the issue')
-    expect(eventText({ ...event('e', 'now'), command: 'issues.ReleaseIssue', changedFields: ['claim'] })).toBe('released the issue')
-    const choices = { ...event('e', 'now'), command: 'issues.SetChoicesDone', changedFields: ['choicesDone'] }
-    expect(eventText({ ...choices, changes: [{ field: 'choicesDone', from: null, to: { text: 'Ana' } }] })).toBe('finished choosing')
-    expect(eventText({ ...choices, changes: [{ field: 'choicesDone', from: { text: 'Ana' }, to: null }] })).toBe('reopened the choices')
-    expect(eventText({ ...event('e', 'now'), action: 'create' })).toBe('created the issue')
+  it('words empty comments and refusals', () => {
     expect(emptyComment(doc(''))).toBe(true)
     expect(emptyComment(doc('  '))).toBe(true)
     expect(emptyComment(doc('x'))).toBe(false)

@@ -109,6 +109,18 @@ export function sortByLinked<T extends { linkedAt: string; id: string }>(items: 
   return [...items].sort((a, b) => sign * (Date.parse(a.linkedAt) - Date.parse(b.linkedAt)) || a.id.localeCompare(b.id))
 }
 
+/**
+ * The pages linked with an issue, each once: the ones it links to (`out`, also
+ * when they link back), then the ones that only link to it, newest first.
+ */
+export function linkedPages({ outgoing, incoming }: Pick<IssueLinksJSON, 'outgoing' | 'incoming'>): (LinkedPageJSON & { dir: 'out' | 'in' })[] {
+  const out = new Set(outgoing.map((p) => p.id))
+  return [
+    ...sortByLinked(outgoing, 'newest').map((p) => ({ ...p, dir: 'out' as const })),
+    ...sortByLinked(incoming.filter((p) => !out.has(p.id)), 'newest').map((p) => ({ ...p, dir: 'in' as const })),
+  ]
+}
+
 const fold = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
 
 // The folded texts of each item of the title index: folding tens of thousands on every keystroke is slow.

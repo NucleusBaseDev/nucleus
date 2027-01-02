@@ -104,6 +104,22 @@ test('design shots', async ({ page, browser, baseURL }) => {
     await cmd(page.request, 'issues.CreateLabel', { orgId: org.orgId, projectId: project.id, labelId: uuidv7(), name, color })
   }
   const pageId = await createPage(page.request, org, { name: 'Design notes', doc: SAMPLE_DOC })
+  if (opts.screens.includes('page-version')) {
+    await cmd(page.request, 'history.SaveVersion', { orgId: org.orgId, itemKind: 'page', itemId: pageId })
+    for (const name of ['Notes on design', 'Design notes']) await cmd(page.request, 'kb.RenamePage', { orgId: org.orgId, pageId, name })
+  }
+  // For the history and Activity: an agent's run on the first issue, a comment, and a page saved several times.
+  if (opts.screens.some((s) => s === 'issue' || s.startsWith('activity'))) {
+    const agent = await agentOf(page.request)
+    const first = { orgId: org.orgId, key: `${key}-1` }
+    for (const title of ['Priority field', seeds[0][0]]) await cmd(page.request, 'issues.SetTitle', { orgId: org.orgId, issueId: firstIssueId, title })
+    await agent('issue_set_status', { ...first, status: 'Todo' })
+    await agent('issue_set_priority', { ...first, priority: 'medium' })
+    await agent('issue_change_labels', { ...first, add: ['Design'] })
+    await agent('issue_comment_add', { ...first, markdown: 'The field is in. The due date is next.' })
+    await agent('issue_set_status', { ...first, status: 'In progress' })
+    for (const name of ['Notes on design', 'Design notes']) await cmd(page.request, 'kb.RenamePage', { orgId: org.orgId, pageId, name })
+  }
   // Something for each group of Today: issues that wait, one an agent has, and one it finished.
   if (todayPage) {
     const review = project.statuses.find((s) => s.name === 'Review')!
@@ -192,6 +208,8 @@ test('design shots', async ({ page, browser, baseURL }) => {
     // The same project as a board (the switch is remembered, so set it below).
     board: `/o/${org.orgId}/p/${key}`,
     issue: `/o/${org.orgId}/issue/${key}-1`,
+    // An issue with nothing linked, its empty fields open.
+    'issue-fields': `/o/${org.orgId}/issue/${key}-2`,
     // The same with its status menu open.
     'status-menu': `/o/${org.orgId}/issue/${key}-1`,
     check: `/o/${org.orgId}/issue/${toCheck[0]}`,
@@ -199,6 +217,8 @@ test('design shots', async ({ page, browser, baseURL }) => {
     'check-send-back': `/o/${org.orgId}/issue/${toCheck[0]}`,
     'check-accepted': `/o/${org.orgId}/issue/${toCheck[0]}`,
     page: `/o/${org.orgId}/page/${pageId}`,
+    // The same with a version chosen in its history.
+    'page-version': `/o/${org.orgId}/page/${pageId}`,
     // A page tagged for AI, with its banner.
     'ai-page': `/o/${org.orgId}/page/${aiPageId}`,
     // The page's "On this page" list, opened from its menu (below).
@@ -208,7 +228,10 @@ test('design shots', async ({ page, browser, baseURL }) => {
     'copy-by-hand': `/o/${org.orgId}/page/${pageId}`,
     choices: `/o/${org.orgId}/page/${choicesId}`,
     'choices-done': `/o/${org.orgId}/page/${chosenId}`,
-    activity: `/o/${org.orgId}/w/${org.wsId}/activity`,
+    // With a filter on, which shows its chip.
+    activity: `/o/${org.orgId}/w/${org.wsId}/activity?range=24h`,
+    // The same with its Filter menu open, or its sheet on the phone.
+    'activity-filter': `/o/${org.orgId}/w/${org.wsId}/activity?range=24h`,
     // The page with the Activity panel open over it (opened below).
     'activity-panel': `/o/${org.orgId}/page/${pageId}`,
     users: `/settings/users?org=${org.orgId}`,
@@ -276,7 +299,21 @@ test('design shots', async ({ page, browser, baseURL }) => {
     if (screen === 'activity-panel') {
       if (p.viewportSize()!.width < 600) await p.getByRole('button', { name: 'Open navigation' }).click()
       await p.getByTestId('activity-panel-toggle').click()
-
+    }
+    // The first run is open.
+    if (screen.startsWith('activity')) await p.getByTestId('activity-show').nth(1).click()
+    if (screen === 'activity-filter') await p.getByTestId('activity-filter-button').click()
+    if (screen === 'issue') {
+      const run = p.getByTestId('timeline-event').getByRole('button').first()
+      await run.click()
+      await run.scrollIntoViewIfNeeded()
+    }
+    if (screen === 'issue-fields') await p.getByTestId('empty-fields').click()
+    if (screen === 'page-version') {
+      if (p.viewportSize()!.width < 600) await p.getByTestId('item-more').click()
+      await p.getByTestId('history-toggle').click()
+      await p.getByTestId('history-row').last().click()
+      await p.getByTestId('editor-diff').waitFor()
     }
     if (screen === 'users-deactivate') await p.getByRole('button', { name: `Deactivate editor-${key.toLowerCase()}` }).click()
     if (screen === 'trash') await p.getByTestId('trash').scrollIntoViewIfNeeded()

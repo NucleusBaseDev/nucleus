@@ -194,7 +194,7 @@ test.describe('content column and panel toggles', () => {
       // The line with the key and its Copy for agent button.
       ...(isPhone(page) ? { key: page.getByTestId('issue-keyline').locator('..') } : {}),
       prose: editorBody(page).locator('> p').first(),
-      links: page.getByTestId('linked-pages'),
+      links: page.getByTestId('timeline'),
     }
     const attributes = page.getByTestId('issue-priority')
     await expect(attributes).toBeVisible()

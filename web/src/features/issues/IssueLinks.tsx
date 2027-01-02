@@ -1,17 +1,19 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { IssueSummaryJSON, LinkType, TypedLinkJSON } from '../../data/client'
 import { useProjectCatalogs } from '../../data/issuesHooks'
 import { useIssueLinks, useLinks } from '../../data/linksHooks'
 import { LinkPicker } from '../../editor/LinkPicker'
 import { announce } from '../../ui/announce'
-import { CloseIcon } from '../../ui/icons'
+import { CloseIcon, PlusIcon } from '../../ui/icons'
 import { IssueLine } from '../../ui/IssueLine'
-import { LinkGlyph, useEditorLinksFor } from '../links'
+import { useEditorLinksFor } from '../links'
 import { PickerMenu } from '../../ui/PickerMenu'
-import { classes } from '../../ui/classes'
 import { buttonLook } from '../../ui/buttonLook'
 import { IconButton } from '../../ui/Button'
+import { useAddButton } from '../../ui/useAddButton'
+import { useHeld } from '../../ui/useHeld'
 import section from '../../ui/itemSection.module.css'
 import rowNote from '../../ui/rowNote.module.css'
 import rows from '../../ui/rows.module.css'
@@ -36,20 +38,22 @@ const capital = (s: string) => s[0].toUpperCase() + s.slice(1)
  * grouped by how they read from here ("blocks", "is blocked by", …), each
  * opening the other issue. Editors add one by choosing the relation, then
  * the issue (by key or title), and remove one with ×. A refusal (a link
- * already there, no access) shows its reason here.
+ * already there, no access) shows its reason here. Without any, only its add
+ * button shows, in `line` (FEN-328).
  */
-export function IssueLinks({ orgId, issue, canEdit }: { orgId: string; issue: IssueSummaryJSON; canEdit: boolean }) {
+export function IssueLinks({ orgId, issue, canEdit, line }: { orgId: string; issue: IssueSummaryJSON; canEdit: boolean; line: HTMLElement | null }) {
   const q = useIssueLinks(orgId, issue.id)
   const links = useLinks()
   const editorLinks = useEditorLinksFor(orgId)
   const [menu, setMenu] = useState(false)
   const [relation, setRelation] = useState<Relation | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const head = useRef<HTMLDivElement>(null)
   const chosen = useRef<Relation | null>(null)
-  // Focus returns to "Link issue" (the menu's trigger) after a pick or a cancel.
-  const focusAdd = () => head.current?.querySelector<HTMLButtonElement>('[data-testid="link-issue"]')?.focus()
   const typed = useMemo(() => q.data?.typed ?? [], [q.data])
+  // An open menu or picker keeps its place when someone else adds the first link.
+  const some = useHeld(typed.length > 0 || !!error || q.isError, menu || !!relation)
+  // Focus returns to "Link issue" (the menu's trigger) after a pick or a cancel.
+  const { props: button, focus: focusAdd } = useAddButton(some)
   const projectOf = useProjectCatalogs(orgId, typed.map((l) => l.issue.projectId))
 
   useEffect(
@@ -84,64 +88,66 @@ export function IssueLinks({ orgId, issue, canEdit }: { orgId: string; issue: Is
     focusAdd()
   }
 
+  const add = canEdit && (
+    <span {...button}>
+      <PickerMenu
+        label="Relation"
+        testId="link-relation-menu"
+        options={RELATIONS.map((r) => ({ value: r.word, name: capital(r.word) }))}
+        current=""
+        onChoose={(word) => (chosen.current = RELATIONS.find((r) => r.word === word) ?? null)}
+        // The issue picker opens once the menu has closed, so focus moving back to "Link issue" doesn't close it.
+        onCloseAutoFocus={(e) => {
+          const r = chosen.current
+          chosen.current = null
+          if (r) {
+            e.preventDefault()
+            setRelation(r)
+          }
+        }}
+        open={menu}
+        onOpenChange={setMenu}
+        align={some ? 'end' : 'start'}
+        triggerProps={{ className: buttonLook('quiet', some ? 'small' : 'normal'), 'data-testid': 'link-issue' }}
+      >
+        <PlusIcon size={14} /> Link issue
+      </PickerMenu>
+    </span>
+  )
+  const picker = relation && canEdit && (
+    <LinkPicker
+      className={some ? section.pickerPanel : section.pickerUnderLine}
+      mode="issue"
+      heading={`${issue.key} ${relation.word}…`}
+      links={editorLinks}
+      exclude={new Set([issue.id])}
+      onPick={(p) => {
+        if (p.kind !== 'issue') return
+        const i = p.issue
+        pick({ id: i.id, key: i.key, title: i.title, projectId: '', projectName: i.projectName, status: { id: '', name: i.statusName, category: i.category } })
+      }}
+      onClose={(how) => {
+        setRelation(null)
+        if (how === 'cancel') focusAdd()
+      }}
+    />
+  )
+  if (!some) return q.isLoading ? null : line && createPortal(<>{add}{picker}</>, line)
   return (
     <section className={section.itemSection} aria-labelledby="issue-links-label" data-testid="issue-links">
-      <div className={section.sectionHead} ref={head}>
+      <div className={section.sectionHead}>
         <h2 className={section.sectionLabel} id="issue-links-label">
           Links <span className={section.sectionCount}>{typed.length}</span>
         </h2>
-        {canEdit && (
-          <PickerMenu
-            label="Relation"
-            testId="link-relation-menu"
-            options={RELATIONS.map((r) => ({ value: r.word, name: capital(r.word) }))}
-            current=""
-            onChoose={(word) => (chosen.current = RELATIONS.find((r) => r.word === word) ?? null)}
-            // The issue picker opens once the menu has closed, so focus moving back to "Link issue" doesn't close it.
-            onCloseAutoFocus={(e) => {
-              const r = chosen.current
-              chosen.current = null
-              if (r) {
-                e.preventDefault()
-                setRelation(r)
-              }
-            }}
-            open={menu}
-            onOpenChange={setMenu}
-            align="end"
-            triggerProps={{ className: classes(buttonLook('quiet', 'small'), section.sectionAdd), 'data-testid': 'link-issue' }}
-          >
-            <LinkGlyph size={13} /> Link issue
-          </PickerMenu>
-        )}
+        <span className={section.sectionAdd}>{add}</span>
       </div>
-      {relation && canEdit && (
-        <div className={section.pickerPlace}>
-          <LinkPicker
-            className={section.pickerPanel}
-            mode="issue"
-            heading={`${issue.key} ${relation.word}…`}
-            links={editorLinks}
-            exclude={new Set([issue.id])}
-            onPick={(p) => {
-              if (p.kind !== 'issue') return
-              const i = p.issue
-              pick({ id: i.id, key: i.key, title: i.title, projectId: '', projectName: i.projectName, status: { id: '', name: i.statusName, category: i.category } })
-            }}
-            onClose={(how) => {
-              setRelation(null)
-              if (how === 'cancel') focusAdd()
-            }}
-          />
-        </div>
-      )}
+      {picker && <div className={section.pickerPlace}>{picker}</div>}
       {error && (
         <p className={`${rowNote.note} ${rowNote.error}`} role="status" data-testid="issue-link-error">
           {error}
         </p>
       )}
       {q.isError && <p className={section.sectionNote}>Links could not be loaded.</p>}
-      {q.data && typed.length === 0 && !relation && <p className={section.sectionNote}>No links to other issues yet.</p>}
       {groups.map((g) => (
         <div key={g.word} className={styles.group} data-testid="issue-link-group">
           <h3 className={styles.word}>{capital(g.word)}</h3>

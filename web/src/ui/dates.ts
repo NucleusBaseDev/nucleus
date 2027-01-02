@@ -113,11 +113,14 @@ export function formatMoment(at: Date, now: Date = new Date(), locale?: string):
 export function formatSince(at: Date, now: Date = new Date(), locale?: string): string {
   const day = localToday(at)
   const days = -daysFromToday(day, now)
-  if (days <= 0) return formatter({ hour: 'numeric', minute: '2-digit' }, locale).format(at)
+  if (days <= 0) return formatClock(at, locale)
   if (days === 1) return 'yesterday'
   if (days <= WEEK_DAYS) return formatter({ weekday: 'short' }, locale).format(at)
   return formatDate(day, now, locale)
 }
+
+/** The time of a moment alone, "9:40", where a heading names its day. */
+export const formatClock = (at: Date, locale?: string) => formatter({ hour: 'numeric', minute: '2-digit' }, locale).format(at)
 
 /** How long ago a moment was, as a length of time: "40 min", "26 h", and days from 48 hours on ("3 days"). */
 export function formatSpan(since: Date, now: Date = new Date()): string {

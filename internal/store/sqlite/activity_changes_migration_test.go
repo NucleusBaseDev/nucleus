@@ -19,7 +19,7 @@ func TestOldActivityHasNoValues(t *testing.T) {
 	if err := migrate(t.Context(), db, pipeline.FileOrg); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := queryRows(t.Context(), db, scanItemEvent, `SELECT activity_id, created_at, actor_id, actor_label, actor_kind, client, command, action,
+	rows, err := queryRows(t.Context(), db, scanItemEvent, `SELECT activity_id, created_at, updated_at, actor_id, actor_label, actor_kind, client, command, action,
 		changed_fields, changes FROM activity`)
 	if err != nil {
 		t.Fatal(err)
