@@ -4,7 +4,7 @@ import type { APIRequestContext, Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
 import { expectChosen } from './control-helpers.ts'
-import { chooseLevel, cmd, firstOrg, enterSettings, openSettings, toggleLock } from './kb-helpers.ts'
+import { chooseLevel, cmd, firstOrg, enterSettings, openRail, openSettings, toggleLock } from './kb-helpers.ts'
 
 // FEN-52, FEN-56, FEN-57 (BEN-30, BEN-36, BEN-37): one settings layout at
 // every level, with each value's state and source; the workspace KB switch
@@ -150,12 +150,13 @@ test('branding, theme preview, inherited defaults and a local backup', async ({ 
   await expect(page.getByRole('form', { name: 'S3-compatible storage' })).toBeVisible()
 })
 
-test('a workspace logo can be uploaded, seen in the phone header, and removed', async ({ page, freshRoot }) => {
+test('a workspace logo can be uploaded, seen in the phone’s menu, and removed', async ({ page, freshRoot }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const base = freshRoot.baseURL
   const { orgId, wsId } = await signInWithOrg(page, base)
   const home = `${base}/o/${orgId}/w/${wsId}/today`
-  const logo = page.getByTestId('phone-header').getByTestId('context-logo').locator('img')
+  const tile = page.getByTestId('context-row').getByTestId('context-logo')
+  const logo = tile.locator('img')
   const openGeneral = async () => {
     await enterSettings(page, 'General')
     await expect(page.getByTestId('settings-level')).toHaveAttribute('data-level', `workspace:${wsId}`)
@@ -170,13 +171,16 @@ test('a workspace logo can be uploaded, seen in the phone header, and removed', 
   const remove = page.getByRole('button', { name: 'Remove logo' })
   await expect(remove).toBeEnabled()
   await page.goto(home)
+  await openRail(page)
   await expect(logo).toBeVisible()
   await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(192)
+  await page.goto(home)
   await openGeneral()
   await activate(remove)
   await expect(remove).toHaveCount(0)
   await page.goto(home)
-  await expect(page.getByTestId('phone-header').getByTestId('context-logo')).toBeVisible()
+  await openRail(page)
+  await expect(tile).toBeVisible()
   await expect(logo).toHaveCount(0)
 })
 

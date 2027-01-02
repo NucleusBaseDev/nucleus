@@ -96,87 +96,68 @@
   font-size: var(--text-meta);
 }
 
+/* A link in the path has 44px to touch; the step, which cuts its text, makes room for it. */
+@media (width <= 1024px), (pointer: coarse) {
+  .step {
+    margin-block: calc(var(--space-13) * -1);
+    padding-block: var(--space-13);
+    position: relative;
+  }
+
+  .step > a::after {
+    content: '';
+    inset: 0;
+    position: absolute;
+  }
+}
+
 .slash {
   flex: none;
   white-space: pre;
 }
 
-/*
- * ---------- On the phone ----------
- * One line, edge to edge at the top of the box and kept there, so nothing
- * scrolls past beside it. Trouble with saving takes a line of its own under it
- * (ui/saveStatus.module.css).
- */
-.inContent {
+/* ---------- In the phone's header row (ui/AppFrame.module.css) ---------- */
+.onPhone {
   align-items: center;
-  background: var(--phone-surface, var(--box));
-  /* At a fraction of a pixel, no text shows over it. */
-  box-shadow: 0 -1px var(--phone-surface, var(--box));
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-2);
-  margin: calc(var(--spacing-3) * -1) calc(var(--spacing-phone-margin) * -1) var(--spacing-2);
-  padding: var(--spacing-1) var(--spacing-phone-margin);
-  position: sticky;
-  top: calc(var(--spacing-4) * -1);
-  z-index: 6;
-}
-
-/* It shortens before the controls do. */
-.inContent .path {
-  flex: 1 1 0;
-}
-
-/* The mark alone takes its own room; with the name, the two share the line with the path's last step. */
-.inContent .afterPath {
-  flex: none;
-  gap: 0;
-}
-
-.inContent .afterPath:has([data-item-name]) {
-  flex: 1 1 0;
   min-width: 0;
 }
 
-.inContent .afterPath [data-item-name] {
-  flex: 1 1 0;
-}
-
-.inContent:has([data-item-name]) .path {
+.onPhone .afterPath,
+.onPhone .afterPath:has([data-item-name]) {
   flex: 0 1 auto;
-  margin-right: var(--space-8);
-  max-width: 40%;
+  gap: 0;
+  min-width: 0;
 }
 
-/* What is nice to have is only said while the name needs its room. */
-.inContent:has([data-item-name]) [data-gives-way] {
-  clip-path: inset(50%);
-  height: 1px;
-  position: absolute;
-  width: 1px;
+/* A page's name takes the place of its folder. */
+.onPhone:has([data-item-name]) .path {
+  display: none;
 }
 
-/* The smallest phones: the last glyph, not the 44px around it, stands on the margin, so the line fits. */
-@media (width < 360px) {
-  .inContent {
-    padding-right: var(--spacing-1);
-  }
+/* An issue's stands under its key, which stays. */
+.onPhone:has([data-item-name]):has([data-key]) {
+  align-items: stretch;
+  flex-direction: column;
 }
 
-@media (width < 600px) {
-  /* Its parts are items of the line. */
-  .inContent .actions {
-    display: contents;
-  }
+.onPhone:has([data-item-name]) .path:has([data-key]) {
+  display: flex;
+}
 
-  /* Focus and scroll targets stop below the line, with the one under it or not. */
-  [data-content-box]:has(.inContent) {
-    scroll-padding-top: var(--space-96);
-  }
+/* One line of text in a touch area of 44px, which reaches over the key. */
+.onPhone:has([data-key]) [data-item-name] {
+  line-height: 20px;
+  margin-top: calc(var(--space-20) * -1);
+  padding: var(--space-20) 0 var(--spacing-1);
+}
 
-  /* Its own controls are in view: taking the focus, they don't scroll the text (.topBar in AppFrame.module.css). */
-  .inContent :where(a, button) {
-    scroll-margin-bottom: var(--space-96);
-    scroll-margin-top: calc(var(--space-96) * -1);
-  }
+/* The buttons stand at the right, whatever the path and the save dot beside it take. */
+.copyOnPhone {
+  display: inline-flex;
+  margin-left: auto;
+}
+
+[data-phone-header] .actions {
+  display: contents;
 }

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
-import { cmd, isolatedOrg } from './kb-helpers.ts'
+import { cmd, isolatedOrg, showAs } from './kb-helpers.ts'
 import { expect, test } from './test.ts'
 
 // A board card's line on the work: who has the issue, that they went quiet, or how far its criteria are.
@@ -19,7 +19,7 @@ async function setUp(page: Page) {
   }
   const open = async () => {
     await page.goto(`/o/${orgId}/p/WRK`)
-    await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+    await showAs(page, 'Board')
     await expect(page.getByTestId('board')).toBeVisible()
   }
   const card = (title: string) => page.getByTestId('board-card').filter({ hasText: title })

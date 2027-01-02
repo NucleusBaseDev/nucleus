@@ -99,17 +99,53 @@ export async function readTree(request: APIRequestContext, org: Org) {
 
 export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1000) < 600
 
-/** The rail: on the phone layout it is a sheet opened from the header. */
+/** From 600 to 1,024px: the rail and the right column open over the content, Sort and Group are in "⋯". */
+export const isTablet = (page: Page) => !isPhone(page) && (page.viewportSize()?.width ?? 1280) <= 1024
+
+/** The rail: on the phone layout it is a sheet opened from the header. An issue or page has Back there instead, so Today comes first. A tablet opens it over the content. */
 export async function openRail(page: Page) {
-  if (!isPhone(page)) return page.getByRole('navigation', { name: 'Workspace' })
   const nav = page.getByRole('navigation', { name: 'Workspace' })
-  if (!(await nav.isVisible())) await activate(page.getByRole('button', { name: 'Open navigation' }))
+  if (isTablet(page)) {
+    // A window that has just been made narrower still shows the rail beside the content.
+    await expect(page.locator('[data-rail-over]')).toBeVisible()
+    const toggle = page.getByTestId('navigation-panel-toggle')
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await activate(toggle)
+    await expect(nav).toBeVisible()
+    return nav
+  }
+  if (!isPhone(page)) return nav
+  if (!(await nav.isVisible())) {
+    // An issue and a page have Back in its place.
+    if (/\/(issue|page)\//.test(page.url()) && !(await page.getByTestId('not-found').count())) {
+      await expect(page.getByTestId('item-back')).toBeVisible()
+      await activate(page.getByRole('navigation', { name: 'Main' }).getByText('Today'))
+    }
+    await activate(page.getByRole('button', { name: 'Menu', exact: true }))
+  }
   await expect(nav).toBeVisible()
   return nav
 }
 
 /** The tree row (treeitem) with this exact name. */
 export const row = (page: Page, name: string) => page.getByRole('treeitem', { name, exact: true })
+
+/** Closes what openAttributes opened. */
+export async function closeAttributes(page: Page) {
+  if (!isPhone(page)) return
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Attributes' })).toHaveCount(0)
+  await expect(page.getByTestId('item-more')).toBeFocused()
+}
+
+/** Opens these folders in the phone's menu: it opens from Today, where no open page opens its folders. */
+export async function expandFolders(page: Page, ...names: string[]) {
+  if (!isPhone(page)) return
+  for (const name of names) {
+    await expect(row(page, name)).toBeVisible()
+    if ((await row(page, name).getAttribute('aria-expanded')) !== 'true') await row(page, name).press('ArrowRight')
+    await expect(row(page, name)).toHaveAttribute('aria-expanded', 'true')
+  }
+}
 
 /** Edit, Save version or History of the open page or issue, ready to press: Save version is in its "⋯" menu, and on a phone all three are. */
 export async function itemAction(page: Page, testId: 'edit-toggle' | 'save-version' | 'history-toggle') {
@@ -119,7 +155,7 @@ export async function itemAction(page: Page, testId: 'edit-toggle' | 'save-versi
 
 /** Leaves the open issue, one level back: with Back on a phone, with Esc elsewhere. */
 export async function leaveIssue(page: Page) {
-  if (isPhone(page)) await activate(page.getByTestId('issue-back'))
+  if (isPhone(page)) await activate(page.getByTestId('item-back'))
   else await page.keyboard.press('Escape')
 }
 
@@ -132,11 +168,19 @@ export async function enterEdit(page: Page) {
   await expect(page.getByTestId('editor')).toBeFocused()
 }
 
-/** The open project's new-issue field: on the screen on the desktop, behind the + button on a phone. */
+/** The phone's + in the tab bar, with its sheet open. */
+export async function openAdd(page: Page) {
+  await activate(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'New', exact: true }))
+  const sheet = page.getByRole('dialog', { name: 'New', exact: true })
+  await expect(sheet).toBeVisible()
+  return sheet
+}
+
+/** The open project's new-issue field: on the screen on the desktop, behind + in the tab bar on a phone. */
 export async function openQuickAdd(page: Page) {
   const field = page.getByTestId('quick-add')
   if (isPhone(page)) {
-    await activate(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'New issue' }))
+    await activate((await openAdd(page)).getByTestId('add-issue'))
     await expect(field).toBeFocused()
   }
   return field
@@ -152,14 +196,76 @@ export async function closeQuickAdd(page: Page) {
   await expect(page.locator(':focus')).toHaveCount(1)
 }
 
-/** Collapse all or Expand all, ready to press: in the Group menu, or in a phone's Filter sheet, which openViewControls opens. */
+/** Collapse all or Expand all, ready to press: in the Group menu, or in the "⋯" menu of a phone and a tablet. */
 export async function foldAll(page: Page, name: 'Collapse all' | 'Expand all') {
-  if (isPhone(page)) return page.getByRole('button', { name })
-  await activate(page.getByTestId('group-button'))
+  await activate(page.getByTestId(isPhone(page) || isTablet(page) ? 'view-more' : 'group-button'))
   return page.getByRole('menuitem', { name })
 }
 
-/** Makes a project's title filter, sort, group and Collapse all reachable: a phone keeps them in the Filter sheet. */
+/** Shows the open project as a list or a board: with the switch, or a phone's one button to the other view. */
+export async function showAs(page: Page, view: 'Board' | 'List') {
+  const button = page.getByTestId('view-switch')
+  if (!isPhone(page)) return activate(button.getByRole('radio', { name: view }))
+  await expect(button).toBeVisible()
+  const wanted = page.getByRole('button', { name: `Show as ${view.toLowerCase()}` })
+  if (await wanted.count()) await activate(wanted)
+}
+
+/** Chooses how the open project is sorted or grouped: in its menu, or from the "⋯" menu of a phone and a tablet. */
+export async function chooseView(page: Page, kind: 'sort' | 'group', name: string) {
+  const inMore = isPhone(page) || isTablet(page)
+  if (inMore) await activate(page.getByTestId('view-more'))
+  await activate(page.getByTestId(`${kind}-button`))
+  const choices = page.getByTestId(`${kind}-menu`)
+  await activate(choices.getByRole(inMore ? 'radio' : 'menuitemradio', { name, exact: true }))
+  if (inMore) await activate(choices.getByRole('button', { name: 'Close' }))
+  await expect(choices).toHaveCount(0)
+  // Focus goes back a moment later.
+  await expect(page.getByTestId(inMore ? 'view-more' : `${kind}-button`)).toBeFocused()
+}
+
+/** What the open project is sorted or grouped by. */
+export async function expectView(page: Page, kind: 'sort' | 'group', name: string) {
+  const inMore = isPhone(page) || isTablet(page)
+  if (inMore) await activate(page.getByTestId('view-more'))
+  await expect(page.getByTestId(`${kind}-button`)).toHaveAccessibleName(name)
+  if (inMore) await page.keyboard.press('Escape')
+}
+
+/** The open issue's place in the view it was opened from: in its header, or in a phone's "⋯" menu. */
+export async function expectPosition(page: Page, text: string) {
+  if (!isPhone(page)) return expect(page.getByTestId('issue-position')).toContainText(text)
+  await activate(page.getByTestId('item-more'))
+  await expect(page.getByTestId('issue-position')).toContainText(text)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('issue-position')).toHaveCount(0)
+}
+
+/** Previous issue or Next issue, ready to press: in the header, or in a phone's "⋯" menu. */
+export async function issueStep(page: Page, name: 'Previous issue' | 'Next issue') {
+  if (!isPhone(page)) return page.getByRole('button', { name })
+  await activate(page.getByTestId('item-more'))
+  return page.getByRole('menuitem', { name })
+}
+
+/** Turns Today's All workspaces on or off: its switch, or a choice in a phone's "⋯" menu. */
+export async function setAllWorkspaces(page: Page) {
+  if (!isPhone(page)) return activate(page.getByRole('switch', { name: 'All workspaces' }))
+  await activate(page.getByTestId('today-more'))
+  await activate(page.getByTestId('today-all'))
+}
+
+export async function expectAllWorkspaces(page: Page, on: boolean) {
+  if (!isPhone(page)) return expect(page.getByRole('switch', { name: 'All workspaces' })).toBeChecked({ checked: on })
+  const before = await page.evaluateHandle(() => document.activeElement)
+  await activate(page.getByTestId('today-more'))
+  await expect(page.getByTestId('today-all')).toBeChecked({ checked: on })
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('today-all')).toHaveCount(0)
+  await before.evaluate((el) => (el as HTMLElement | null)?.focus())
+}
+
+/** Makes a project's title filter reachable: a phone keeps it in the Filter sheet. */
 export async function openViewControls(page: Page) {
   if (!isPhone(page)) return
   await activate(page.getByTestId('filter-button'))
@@ -211,8 +317,17 @@ export async function chooseLevel(page: Page, level: 'org' | 'workspace' | 'proj
   await expect(page.getByTestId('settings-level')).toHaveAttribute('data-level', new RegExp(`^${level}:`))
 }
 
+/** Shows the open issue's attributes: a phone has them in a sheet of the "⋯" menu. */
+export async function openAttributes(page: Page) {
+  if (!isPhone(page) || (await page.getByRole('dialog', { name: 'Attributes' }).isVisible())) return
+  await activate(page.getByTestId('item-more'))
+  await activate(page.getByRole('menuitem', { name: 'Attributes' }))
+  await expect(page.getByRole('dialog', { name: 'Attributes' })).toBeVisible()
+}
+
 /** Shows the issue's empty fields, which fold behind one line (FEN-328). */
 export async function openEmptyFields(page: Page) {
+  await openAttributes(page)
   const fold = page.getByTestId('empty-fields')
   await activate(fold)
   await expect(fold).toHaveAttribute('aria-expanded', 'true')

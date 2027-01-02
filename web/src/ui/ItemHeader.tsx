@@ -1,14 +1,20 @@
-import { Fragment, type ReactNode, type Ref } from 'react'
+import { Fragment, useContext, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
+import { IconButton } from './Button'
+import { ChevronLeftIcon } from './icons'
+import { PhoneHeaderContext } from './phoneHeader'
 import { useTopBar } from './topBar'
 import styles from './ItemHeader.module.css'
 
 /**
- * The header of an issue or page (DESIGN components.top-strip; FEN-310): in
- * the frame's top strip, or on the phone one line of its own that stays at the
- * top of the content. Both have the same parts in the same order.
+ * The header of an issue or page (DESIGN components.top-strip,
+ * components.phone-header; FEN-310): in the frame's top strip, or in
+ * the phone's header row, which has Back at its start and leaves out the steps
+ * and the panel toggle.
  */
-export function ItemHeader({ path, copy, afterPath, steps, actions, actionsRef, side }: {
+export function ItemHeader({ onBack, path, copy, afterPath, steps, actions, actionsRef, side }: {
+  /** What the phone's Back does. */
+  onBack: () => void
   /** Where the item is: an ItemPath. */
   path?: ReactNode
   /** The button that copies the item for an agent: after the path, on the phone before the actions. */
@@ -19,7 +25,7 @@ export function ItemHeader({ path, copy, afterPath, steps, actions, actionsRef, 
    * FEN-293), and the AI mark (FEN-292). It gives way before the path does.
    */
   afterPath?: ReactNode
-  /** The previous and next item, and the place among them. */
+  /** The previous and next item, and the place among them. The phone has them in the "⋯" menu. */
   steps?: ReactNode
   /** The save state, Edit, History and "⋯". */
   actions?: ReactNode
@@ -29,18 +35,21 @@ export function ItemHeader({ path, copy, afterPath, steps, actions, actionsRef, 
   side: ReactNode
 }) {
   const bar = useTopBar()
+  const phone = useContext(PhoneHeaderContext)
   const after = afterPath && <div className={styles.afterPath} data-testid="item-after-path">{afterPath}</div>
   const buttons = <div className={styles.actions} data-testid="item-actions" ref={actionsRef}>{actions}</div>
   if (!bar) {
     return (
-      <div className={styles.inContent} data-item-bar="" data-testid="item-bar">
-        {path}
-        {steps}
-        {after}
-        {copy}
-        {buttons}
-        {side}
-      </div>
+      <>
+        {phone?.back && createPortal(
+          <IconButton aria-label="Back" onClick={onBack} data-testid="item-back">
+            <ChevronLeftIcon size={20} />
+          </IconButton>,
+          phone.back,
+        )}
+        {phone?.title && createPortal(<div className={styles.onPhone} data-item-bar="">{path}{after}</div>, phone.title)}
+        {phone?.actions && createPortal(<><span className={styles.copyOnPhone}>{copy}</span>{buttons}</>, phone.actions)}
+      </>
     )
   }
   return (

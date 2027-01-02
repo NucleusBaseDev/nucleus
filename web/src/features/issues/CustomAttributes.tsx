@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { AttributeDefJSON } from '../../data/client'
 import { MAX_TEXT_VALUE } from '../../data/comments'
 import { personName } from '../../data/issuePeople'
@@ -17,7 +17,8 @@ import styles from './CustomAttributes.module.css'
 /**
  * A custom attribute of an issue (FR-49): an input per type (text, number, one
  * of the options, a date, a project member). A value saves when the field is
- * left or Enter is pressed; a value the server refuses reverts and its reason
+ * left, Enter is pressed or the column goes away, as on a tablet that is made
+ * as narrow as a phone; a value the server refuses reverts and its reason
  * shows under the field. Read-only viewers see the value only.
  */
 export function CustomAttribute({ orgId, issue, project, def, canEdit }: { orgId: string; issue: IssueRow; project: ProjectRow; def: AttributeDefJSON; canEdit: boolean }) {
@@ -54,6 +55,19 @@ function CustomField({ def, value, project, canEdit, onSet, error }: {
   const errorId = `${id}-error`
   const describedBy = error ? errorId : undefined
   const shared = { id, 'aria-describedby': describedBy, 'data-testid': `custom-${def.name}` }
+  // Text and number save on leaving the field (Enter leaves it); a number
+  // is checked by the server, which explains a refusal in place.
+  const commit = (raw: string) => {
+    const v = raw.trim()
+    if (v === text) return
+    if (!v) return onSet(null)
+    onSet(def.type === 'number' && Number.isFinite(Number(v)) ? Number(v) : v)
+  }
+  const typing = useRef<HTMLInputElement>(null)
+  const leave = useRef(() => {})
+  useLayoutEffect(() => { leave.current = () => { if (typing.current) commit(typing.current.value) } })
+  // A field that is removed gets no blur.
+  useLayoutEffect(() => () => leave.current(), [])
   let control
   if (!canEdit) {
     control = <span className={classes(attrs.value, !words && attrs.faint)} data-testid={`custom-${def.name}-readonly`}>{def.type === 'date' && text ? <DateText date={text} /> : words || 'None'}</span>
@@ -65,14 +79,6 @@ function CustomField({ def, value, project, canEdit, onSet, error }: {
   } else if (def.type === 'date') {
     control = <DatePicker {...shared} invalid={!!error} placeholder="None" value={text} onChange={(v) => onSet(v || null)} />
   } else {
-    // Text and number save on leaving the field (Enter leaves it); a number
-    // is checked by the server, which explains a refusal in place.
-    const commit = (raw: string) => {
-      const v = raw.trim()
-      if (v === text) return
-      if (!v) return onSet(null)
-      onSet(def.type === 'number' && Number.isFinite(Number(v)) ? Number(v) : v)
-    }
     const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
       if (e.key === 'Enter') e.currentTarget.blur()
     }
@@ -81,6 +87,7 @@ function CustomField({ def, value, project, canEdit, onSet, error }: {
         // Remount on a new value or a new refusal: a refused write can revert
         // in the same render as its optimistic value, leaving text unchanged.
         key={`${text}\u0000${error}`}
+        ref={typing}
         {...shared}
         aria-invalid={!!error || undefined}
         type="text"

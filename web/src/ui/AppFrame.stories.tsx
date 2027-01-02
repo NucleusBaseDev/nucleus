@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, screen, userEvent } from 'storybook/test'
 import { framedInDocs, signedIn, withRouter } from '../../.storybook/decorators'
 import { Button } from './Button'
-import { AccountSheet } from './AccountAppearance'
 import { AppFrame } from './AppFrame'
 import { ContextLogo } from './ContextLogo'
 import { dismissMessage, showMessage } from './showMessage'
@@ -19,7 +18,7 @@ const meta = {
     return () => localStorage.removeItem(PANEL)
   },
   // Elements have no useful control.
-  argTypes: { rail: { control: false }, header: { control: false }, account: { control: false }, navigation: { control: false }, children: { control: false } },
+  argTypes: { rail: { control: false }, header: { control: false }, navigation: { control: false }, children: { control: false } },
   args: {
     rail: (
       <div>
@@ -27,8 +26,7 @@ const meta = {
       </div>
     ),
     header: <ContextLogo name="Workshop" />,
-    account: <AccountSheet />,
-    navigation: ({ openDrawer }) => (
+    navigation: ({ shown, openDrawer }) => shown && (
       <Button onClick={(e) => openDrawer(e.currentTarget)}>
         The app’s tab bar
       </Button>
@@ -48,8 +46,29 @@ export const Phone: Story = { globals: { viewport: { value: 'mobile2' } } }
 export const PhoneNavigationOpen: Story = {
   globals: { viewport: { value: 'mobile2' } },
   play: async () => {
-    await userEvent.click(screen.getByRole('button', { name: 'Open navigation' }))
-    await screen.findByRole('dialog', { name: 'Navigation' })
+    await userEvent.click(screen.getByRole('button', { name: 'Menu' }))
+    await screen.findByRole('dialog', { name: 'Menu' })
+  },
+}
+
+/** The rail starts hidden, whatever the wide window remembers. */
+export const Tablet: Story = {
+  globals: { viewport: { value: 'tablet' } },
+  play: async () => {
+    await expect(screen.queryByRole('navigation', { name: 'Workspace' })).toBeNull()
+    await expect(screen.getByRole('button', { name: 'Show navigation' })).toBeVisible()
+  },
+}
+
+/** Over the content, with its own button where the strip's is. */
+export const TabletNavigationOpen: Story = {
+  globals: { viewport: { value: 'tablet' } },
+  play: async () => {
+    const box = screen.getByRole('main').getBoundingClientRect()
+    await userEvent.click(screen.getByRole('button', { name: 'Show navigation' }))
+    await expect(await screen.findByRole('dialog', { name: 'Navigation' })).toBeVisible()
+    await expect(screen.getByRole('link', { name: 'A destination' })).toHaveFocus()
+    await expect(document.getElementById('content')!.getBoundingClientRect().width).toBe(box.width)
   },
 }
 
@@ -89,5 +108,21 @@ export const PhoneMessage: Story = {
     const box = (await screen.findByRole('main')).getBoundingClientRect()
     await expect(bar.left).toBe(12)
     await expect(Math.round(box.bottom - bar.bottom)).toBe(12)
+  },
+}
+
+/** The on-screen keyboard is open: the frame is what it leaves of the page, and the content ends at it. */
+export const PhoneKeyboard: Story = {
+  globals: { viewport: { value: 'mobile2' } },
+  args: { navigation: ({ shown }) => shown && <nav>The app’s tab bar</nav> },
+  beforeEach: () => {
+    const own = Object.getOwnPropertyDescriptor(window, 'visualViewport')!
+    const view = Object.assign(new EventTarget(), { height: 400, offsetTop: 20, scale: 1 })
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: view })
+    return () => Object.defineProperty(window, 'visualViewport', own)
+  },
+  play: async () => {
+    await expect(Math.round(screen.getByRole('main').getBoundingClientRect().bottom)).toBe(420)
+    await expect(screen.getByText('The app’s tab bar')).not.toBeVisible()
   },
 }

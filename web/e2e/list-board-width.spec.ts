@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
-import { cmd, isolatedOrg } from './kb-helpers.ts'
-import { activate, expect, test } from './test.ts'
+import { cmd, isolatedOrg, showAs } from './kb-helpers.ts'
+import { expect, test } from './test.ts'
 
 // List and Board use the width of the content box, with the rail shown and hidden; List up to a limit.
 // Hiding or showing the rail keeps the place, and a phone opens the board at a column with issues.
@@ -24,7 +24,7 @@ const box = async (target: Locator) => (await target.boundingBox())!
 const columns = (page: Page) => page.getByTestId('board-columns')
 
 async function show(page: Page, mode: 'Board' | 'List') {
-  await activate(page.getByTestId('view-switch').getByRole('radio', { name: mode }))
+  await showAs(page, mode)
   await expect(page.getByTestId(mode === 'Board' ? 'board' : 'issue-list')).toBeVisible()
 }
 

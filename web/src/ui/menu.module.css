@@ -1,8 +1,8 @@
 /*
  * A menu or popover and its entries (DESIGN Elevation: Menu). The features draw
  * them themselves; the look is here once. An ancestor's data-menu gives the
- * entries another size: "account" in the avatar menu, "sheet" in the phone's
- * account sheet.
+ * entries another size: "account" in the avatar menu, "sheet" in a phone's
+ * bottom sheet.
  */
 .popup {
   background: var(--menu);
@@ -29,6 +29,13 @@
   outline: none;
   padding: 0 var(--space-10);
   text-decoration: none;
+}
+
+/* On the phone every entry is as high as a touch needs. They stand against each other, so no area reaches over the next. */
+@media (width < 600px) {
+  .menuItem {
+    min-height: var(--spacing-touch-min);
+  }
 }
 
 .menuItem[data-highlighted] {

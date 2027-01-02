@@ -23,6 +23,12 @@
   padding: 0 var(--space-6);
 }
 
+@media (width <= 1024px), (pointer: coarse) {
+  .railToggle {
+    min-height: var(--spacing-touch-min);
+  }
+}
+
 .railToggle svg {
   color: var(--state-mark);
 }

@@ -59,7 +59,7 @@
   margin-left: auto;
 }
 
-@media (pointer: coarse) {
+@media (width <= 1024px), (pointer: coarse) {
   .toggle {
     position: relative;
   }

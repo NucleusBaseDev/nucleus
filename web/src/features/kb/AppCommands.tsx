@@ -1,12 +1,10 @@
 import { useNavigate } from '@tanstack/react-router'
-import { atLeast, roleFor, useAccess, useCan } from '../../data/access'
-import { useOrgProjects } from '../../data/issuesHooks'
+import { useCan } from '../../data/access'
 import { useKbTree } from '../../data/kbHooks'
-import { useSession } from '../../data/queries'
 import { useCommands, useDynamicCommands } from '../../ui/commands/registry'
 import { requestHeadingFocus } from '../../ui/focus'
 import { useCurrentPrefix } from '../../ui/currentProject'
-import { requestQuickAdd } from '../issues'
+import { requestQuickAdd, useIssueProjects } from '../issues'
 import { useKbContext } from '../../data/kbContext'
 import { useKbActions } from './actions'
 import { openShortcuts, usePaletteOpen } from '../palette'
@@ -23,13 +21,9 @@ export function AppCommands() {
   const { model } = useKbTree(orgId, canWritePages ? ws.id : undefined)
   const kb = useKbActions(model)
 
-  // New issue: the open project's quick add, else the first project here the user can edit.
-  const root = !!useSession().data?.user?.root
-  const access = useAccess(root ? undefined : orgId)
-  const { projects } = useOrgProjects(orgId, org.workspaces)
+  // New issue: the quick add of the project that + starts with on the phone.
+  const target = useIssueProjects().anywhere
   const prefix = useCurrentPrefix()
-  const editable = projects.filter((p) => root || atLeast(roleFor(access.data, { workspaceId: p.workspaceId, projectId: p.id }), 'editor'))
-  const target = editable.find((p) => p.keyPrefix === prefix) ?? editable.find((p) => p.workspaceId === ws.id) ?? editable[0]
 
   useCommands({
     'shortcuts.show': openShortcuts,

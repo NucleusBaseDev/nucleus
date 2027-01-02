@@ -1,20 +1,22 @@
-/* The phone's tabs. A separate flex row keeps the safe area and the tabs outside the scroll box. */
+/* The phone's tabs, and + among them. A separate flex row keeps the safe area and the tabs outside the scroll box. */
 .phoneTabs {
   align-items: start;
   background: var(--phone-surface, var(--box));
   border-top: 1px solid var(--hairline);
   display: grid;
   flex: none;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* Four, or five with +: each has the same share, unless a label needs more. */
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
   height: max(var(--spacing-phone-tabbar), calc(48px + env(safe-area-inset-bottom)));
   position: relative;
 }
 
-.phoneTabs > :not(.newIssue) {
+.phoneTabs > :not(.add) {
   align-items: center;
   background: transparent;
   border: 0;
-  color: var(--faint);
+  color: var(--muted);
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -48,7 +50,7 @@
   content: attr(data-count);
 }
 
-.phoneTabs > [aria-current='page']:not(.newIssue) {
+.phoneTabs > [aria-current='page']:not(.add) {
   color: var(--accent-text);
 }
 
@@ -60,14 +62,13 @@
   stroke: var(--phone-surface, var(--box));
 }
 
-/* Two classes, to win over the button. */
-.phoneTabs .newIssue {
+/* components.phone-tabbar, +: in line with the tabs, without a label or a glow. Two classes, to win over the button. */
+.phoneTabs .add {
   border-radius: var(--round-card);
-  bottom: calc(100% + var(--spacing-4));
-  height: 48px;
+  box-shadow: none;
+  height: 44px;
+  justify-self: center;
+  margin-top: var(--space-2);
   padding: 0;
-  position: absolute;
-  right: var(--spacing-phone-margin);
   width: 48px;
-  z-index: 3;
 }

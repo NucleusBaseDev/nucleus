@@ -80,7 +80,7 @@
   cursor: not-allowed;
 }
 
-@media (pointer: coarse) {
+@media (600px <= width <= 1024px), (pointer: coarse) {
   .month {
     --day: var(--spacing-touch-min);
   }

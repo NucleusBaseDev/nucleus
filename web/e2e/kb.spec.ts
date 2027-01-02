@@ -1,5 +1,5 @@
 import { activate, chromiumOnly, expect, routedTest, test, type Page } from './test.ts'
-import { createFolder, createPage, enterEdit, enterSettings, firstOrg, isPhone, isolatedOrg, openRail, readPage, readTree, row, uniq, type Doc, type Org } from './kb-helpers.ts'
+import { createFolder, createPage, enterEdit, enterSettings, expandFolders, firstOrg, isPhone, isolatedOrg, openRail, readPage, readTree, row, uniq, type Doc, type Org } from './kb-helpers.ts'
 
 // Story 6 acceptance: KB folders and pages on the server, autosaved, safe
 // from overwriting newer content. Every test runs on desktop and
@@ -60,17 +60,22 @@ test.describe('KB folders and pages', () => {
     // A reload opens read-only.
     await expect(page.getByTestId('page-title')).toHaveText(name)
     await expect(title).toHaveCount(0)
-    await expect(page.getByTestId('kb-path')).toHaveText(`${org.name} / ${folder}`)
+    await expect(page.getByTestId('kb-path')).toHaveText(isPhone(page) ? folder : `${org.name} / ${folder}`)
     rail = await openRail(page)
-    await expect(row(page, folder)).toHaveAttribute('aria-current', 'location')
-    await expect(row(page, folder)).toHaveAttribute('aria-expanded', 'true')
-    await expect(row(page, name)).toHaveAttribute('aria-current', 'page')
+    await expandFolders(page, folder)
+    // A phone's menu opens from Today, not from the page.
+    if (!isPhone(page)) {
+      await expect(row(page, folder)).toHaveAttribute('aria-current', 'location')
+      await expect(row(page, folder)).toHaveAttribute('aria-expanded', 'true')
+      await expect(row(page, name)).toHaveAttribute('aria-current', 'page')
+    }
     await expect(row(page, name)).toHaveAttribute('aria-level', '2')
   })
 
   test('renaming to a sibling’s name in any case is refused and the name reverts', async ({ page }) => {
     const org = await firstOrg(page.request)
-    const folder = await createFolder(page.request, org, uniq('Names'))
+    const names = uniq('Names')
+    const folder = await createFolder(page.request, org, names)
     const a = uniq('Alpha')
     const b = uniq('Beta')
     const pa = await createPage(page.request, org, { folderId: folder, name: a })
@@ -86,6 +91,7 @@ test.describe('KB folders and pages', () => {
 
     // Inline rename in the tree: the same refusal, shown under the row.
     await openRail(page)
+    await expandFolders(page, names)
     await rowMenu(page, b, 'Rename')
     const input = page.getByRole('textbox', { name: `Rename ${b}` })
     await expect(input).toBeFocused()
@@ -114,8 +120,9 @@ test.describe('KB folders and pages', () => {
     await activate(dialog.getByRole('button', { name: to, exact: true }))
     await expect(dialog).toHaveCount(0)
 
+    await expandFolders(page, to)
     await expect(row(page, from)).toHaveAttribute('aria-level', '2')
-    await expect(page.getByTestId('kb-path')).toHaveText(`${org.name} / ${to} / ${from}`)
+    if (!isPhone(page)) await expect(page.getByTestId('kb-path')).toHaveText(`${org.name} / ${to} / ${from}`)
     await expect.poll(async () => (await readTree(page.request, org)).folders.find((x) => x.id === f)?.parentId).toBe(t)
     await expect(page.getByTestId('announcer')).toHaveText(`${from} moved to ${to}`)
   })

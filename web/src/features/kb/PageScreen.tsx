@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
+import { useCanGoBack, useNavigate, useRouter } from '@tanstack/react-router'
 import { useCallback, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { useCanDecided } from '../../data/access'
 import { ApiError, isNotFound } from '../../data/client'
 import { useKbContext } from '../../data/kbContext'
@@ -13,6 +14,7 @@ import { pageLine } from '../../ui/agentLine'
 import { BrandedLoader } from '../../ui/BrandedLoader'
 import { useReturnToPlace } from '../../ui/contentBox'
 import { copyForAgent } from '../../ui/copyForAgent'
+import { requestHeadingFocus } from '../../ui/focus'
 import { ItemHeader } from '../../ui/ItemHeader'
 import { ItemLayout } from '../../ui/ItemLayout'
 import { ItemName } from '../../ui/ItemName'
@@ -42,11 +44,24 @@ import { peekTitleFocus, takeTitleFocus } from './treeUi'
 import styles from './PageScreen.module.css'
 import screenState from '../../ui/screenState.module.css'
 
+/** The phone's Back on a page: to where the user came from, else to Today. */
+function useGoBack() {
+  const { orgId, ws } = useKbContext()
+  const router = useRouter()
+  const navigate = useNavigate()
+  const canGoBack = useCanGoBack()
+  return () => {
+    requestHeadingFocus()
+    if (canGoBack) router.history.back()
+    else void navigate({ to: '/o/$orgId/w/$wsId/today', params: { orgId, wsId: ws.id } })
+  }
+}
+
 /**
  * A KB page (DESIGN Editor & KB): the location path, the page name as the
  * display title, the meta line, the document editor with live link chips and
  * the page and issue pickers, the Save status, and the outline and Backlinks
- * panel beside it (below it when narrow, the outline then in the "⋯" menu), or
+ * panel beside it (on a tablet over it; below it when narrow, the outline then in the "⋯" menu), or
  * the History panel when open. It opens
  * read-only (a page just created opens in edit mode); in edit mode the title
  * renames the page. Edits, ticked check boxes included, autosave through the
@@ -73,7 +88,8 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
   const canEditDecided = useCanDecided(orgId, { workspaceId: ws.id, kbId: ws.kbId })
   const canEdit = canEditDecided ?? false
   const topBar = useTopBar()
-  const side = useSidePanel()
+  const goBack = useGoBack()
+  const side = useSidePanel(pageId)
   const draft = usePageDraft(orgId, pageId)
   const { v, commitTitle } = usePageVersions({ orgId, pageId, canEdit, draft })
   useOpenVersion(v, version, !!content.data, side.show)
@@ -127,7 +143,12 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
   const mark = ai && <AiMark banner={aiBanner} facts={aiNote} />
   // A version in the page's place has headings of its own.
   const outlined = outline.headings.length > 0 && !v.previewId
-  const outlineInColumn = outlined && beside && side.shown && !v.open
+  const outlineInColumn = outlined && (beside || side.over) && side.shown && !v.open
+  // Over the text, the column makes way for the heading that was chosen.
+  const toHeading = (id: string) => {
+    if (side.over) flushSync(side.close)
+    outline.choose(id)
+  }
   const more = outlined && !outlineInColumn ? [{ label: 'On this page', run: outline.openList, testId: 'outline-open' }] : []
   // An agent finds what the server has.
   const found = meta && !meta.pending && !meta.failed ? { id: pageId, name: meta.name } : undefined
@@ -141,7 +162,8 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
       {topBar?.banner && banner && createPortal(banner, topBar.banner)}
       {!topBar && banner}
       <ItemHeader
-        path={<PagePath workspace={ws.name} meta={meta} model={model} />}
+        onBack={goBack}
+        path={<PagePath workspace={ws.name} meta={meta} model={model} short={!topBar} />}
         copy={<CopyForAgent line={found && pageLine(found)} />}
         afterPath={topBar ? <>{mark}{name}</> : <>{name}{mark}</>}
         actions={
@@ -150,19 +172,20 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
             <ItemControls edit={edit} canEdit={canEdit} v={controls} paused={!!stale} more={more} />
           </>
         }
-        side={<PanelToggle side="right" shown={side.shown} onToggle={side.toggle} />}
+        side={<PanelToggle side="right" shown={side.shown} moved={side.over && side.shown} onToggle={side.toggle} />}
       />
       <PageOutlineDialog orgId={orgId} pageId={pageId} outline={outline} />
       <ItemLayout
         testId="page-grid"
         sideTestId="page-side"
         sideShown={side.shown}
+        over={side.over ? { onClose: side.close } : undefined}
         side={!meta?.pending && !meta?.failed &&
           (v.open ? (
             <HistoryPanel orgId={orgId} kind="page" itemId={pageId} v={v} />
           ) : (
             <>
-              {outlineInColumn && <PageOutline orgId={orgId} pageId={pageId} outline={outline} />}
+              {outlineInColumn && <PageOutline orgId={orgId} pageId={pageId} outline={outline} onChoose={toHeading} />}
               <BacklinksPanel orgId={orgId} pageId={pageId} enabled={side.shown} />
             </>
           ))}

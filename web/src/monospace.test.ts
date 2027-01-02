@@ -36,7 +36,7 @@ const ELEMENTS: Record<string, string> = {
   './features/links/BacklinksPanel.tsx': 'issue keys',
   './features/settings/ThemeEditor.tsx': 'color codes and the sample issue keys',
   './features/settings/TokensScreen.tsx': 'access tokens and commands',
-  './features/today/ProjectPicker.tsx': 'project prefixes',
+  './features/issues/ProjectPicker.tsx': 'project prefixes',
   './ui/GroupHeader.tsx': 'project prefixes',
   './ui/Kbd.tsx': 'key caps',
 }

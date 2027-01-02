@@ -17,11 +17,11 @@ const TITLE = 'On this page'
 type Props = { orgId: string; pageId: string; outline: PageOutlineState }
 
 /** The page's headings at the top of its right column (DESIGN Outline). */
-export function PageOutline(props: Props) {
+export function PageOutline({ onChoose, ...props }: Props & { onChoose: (id: string) => void }) {
   return (
     <nav className={styles.outline} aria-labelledby="outline-label" data-testid="page-outline">
       <h2 className={classes(section.sectionLabel, styles.label)} id="outline-label">{TITLE}</h2>
-      <HeadingList {...props} onChoose={props.outline.choose} />
+      <HeadingList {...props} onChoose={onChoose} />
     </nav>
   )
 }

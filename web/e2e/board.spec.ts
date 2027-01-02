@@ -1,7 +1,7 @@
 import type { Browser, Locator, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, routedTest, test } from './fresh-server.ts'
-import { closeViewControls, cmd, firstOrg, foldAll, isPhone, leaveIssue, openViewControls } from './kb-helpers.ts'
+import { chooseView, closeViewControls, cmd, expectPosition, expectView, firstOrg, foldAll, isPhone, leaveIssue, openViewControls, showAs } from './kb-helpers.ts'
 import { activate } from './test.ts'
 
 // FEN-66, FEN-67 (FR-46, FR-47): the board. One column per value of the
@@ -80,10 +80,10 @@ test('drag and move cards between columns; they stay after reload', { tag: '@key
   const api = async (key: string) => (await (await page.request.get(`${base}/api/v1/o/${orgId}/issue/${key}`)).json()).issue
 
   await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
-  const toolbar = page.getByRole('group', { name: 'View', exact: true }).first()
+  const toolbar = isPhone(page) ? page.getByTestId('view-switch') : page.getByRole('group', { name: 'View', exact: true }).first()
   await expect(toolbar).toBeVisible()
   const listBox = await toolbar.boundingBox()
-  await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  await showAs(page, 'Board')
   await expect(page.getByTestId('board')).toBeVisible()
   // FEN-174: the toolbar keeps its width and place between List and Board.
   const boardBox = await toolbar.boundingBox()
@@ -91,12 +91,12 @@ test('drag and move cards between columns; they stay after reload', { tag: '@key
   expect(boardBox!.x).toBe(listBox!.x)
   expect(boardBox!.height).toBe(listBox!.height)
   const contentBox = await page.locator('#content').boundingBox()
-  await page.getByTestId('view-switch').getByRole('radio', { name: 'List' }).click()
+  await showAs(page, 'List')
   await expect(page.getByTestId('issue-list')).toBeVisible()
   const listContent = await page.locator('#content').boundingBox()
   expect(listContent!.width).toBe(contentBox!.width)
   expect(listContent!.height).toBe(contentBox!.height)
-  await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  await showAs(page, 'Board')
   await expect(page.getByTestId('board')).toBeVisible()
   // Every status is a column, in list order, with counts; an empty one is a strip with its name and 0.
   await expect(page.getByTestId('board-column').getByTestId('column-name')).toHaveText(['Backlog', 'Todo', 'In progress', 'Review', 'Done'])
@@ -141,24 +141,18 @@ test('fold columns in place and collapse list groups independently', async ({ pa
   await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
   const list = page.getByTestId('issue-list')
   await expect(list.getByRole('button', { name: /^Done/ })).toHaveAttribute('aria-expanded', 'false')
-  await openViewControls(page)
   await activate(await foldAll(page, 'Collapse all'))
-  await closeViewControls(page)
   await expect(list.getByRole('button', { expanded: false })).toHaveCount(3)
   await page.reload()
-  await openViewControls(page)
   await expect(await foldAll(page, 'Expand all')).toBeVisible()
-  if (!isPhone(page)) await page.keyboard.press('Escape')
-  await closeViewControls(page)
+  await page.keyboard.press('Escape')
   await list.getByRole('button', { name: /^Todo/ }).press('Enter')
   await expect(list.getByTestId('issue-row')).toHaveCount(1)
-  await openViewControls(page)
   await activate(await foldAll(page, 'Collapse all'))
   await activate(await foldAll(page, 'Expand all'))
-  await closeViewControls(page)
   await expect(list.getByTestId('group-head').locator('button[aria-expanded=true]')).toHaveCount(3)
 
-  await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  await showAs(page, 'Board')
   await show(page, 'Review')
   const review = column(page, 'Review')
   const toggle = review.getByRole('button', { name: /^(Fold column|Show Review)/ })
@@ -194,7 +188,7 @@ routedTest('grouped by label: a move replaces the label; a refusal snaps back wi
   const api = async () => (await (await page.request.get(`${base}/api/v1/o/${orgId}/issue/${both.key}`)).json()).issue
 
   await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}?group=label`)
-  await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  await showAs(page, 'Board')
   await expect(page.getByTestId('board-column').getByTestId('column-name')).toHaveText(['Bug', 'Docs', 'UI', 'No label'])
   // An issue with two labels is in both columns.
   await expect(column(page, 'Bug').getByTestId('board-card')).toHaveCount(1)
@@ -231,7 +225,7 @@ test('Back from a card returns to the same filtered board, focus on the card', a
   const { orgId, project, create } = await setUp(page, base)
   for (const t of ['Paint the shed', 'Paint the fence', 'Mow the lawn']) await create(t)
   await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
-  await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  await showAs(page, 'Board')
   await openViewControls(page)
   await page.getByTestId('filter-text').fill('paint')
   await closeViewControls(page)
@@ -240,7 +234,7 @@ test('Back from a card returns to the same filtered board, focus on the card', a
   await card(page, 'Paint the fence').locator('[data-issue-opener]').click()
   await expect(page.getByTestId('issue-title')).toBeFocused()
   // J/K step through the filtered order: two issues.
-  await expect(page.getByTestId('issue-position')).toContainText('of 2')
+  await expectPosition(page, 'of 2')
   await leaveIssue(page)
   await expect(page.getByTestId('board')).toBeVisible()
   await expect(page).toHaveURL(/q=paint/)
@@ -277,7 +271,7 @@ test('phone: a held card lifts, opens its menu when let go, and drags to a tab',
   const paint = await create('Paint the shed')
   const api = async () => (await (await page.request.get(`${base}/api/v1/o/${orgId}/issue/${paint.key}`)).json()).issue
   await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
-  await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  await showAs(page, 'Board')
   await show(page, 'Todo')
   const t = await touch(page)
   const shed = card(page, 'Paint the shed')
@@ -327,7 +321,7 @@ test('phone: a quick sideways swipe on a card moves one column and leaves the ca
   const { orgId, project, create } = await setUp(page, base)
   const paint = await create('Paint the shed')
   await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
-  await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  await showAs(page, 'Board')
   await show(page, 'Todo')
   const t = await touch(page)
   const bounds = (await card(page, 'Paint the shed').boundingBox())!
@@ -349,7 +343,7 @@ test('phone: the column tabs are one tab stop with arrow keys', async ({ page, f
   const base = freshRoot.baseURL
   const { orgId, project } = await setUp(page, base)
   await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
-  await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  await showAs(page, 'Board')
   const tabs = page.getByRole('tablist', { name: 'Columns' }).getByRole('tab')
   await expect(tabs.and(page.locator('[tabindex="0"]'))).toHaveCount(1)
   await tabs.first().focus()
@@ -383,7 +377,7 @@ test('read-only users see the board with no drag and no move menu', async ({ pag
   await cmd(page.request, 'org.GrantRole', { orgId, userId: reader, resourceKind: 'project', resourceId: project.id, role: 'read_only' }, base)
   const other = await signInAs(browser, base, 'reader')
   await other.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
-  await other.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  await showAs(other, 'Board')
   await expect(card(other, 'Paint the shed')).toBeVisible()
   await expect(other.getByTestId('card-menu-button')).toHaveCount(0)
   await expect(card(other, 'Paint the shed')).not.toHaveAttribute('data-movable', '')
@@ -393,18 +387,17 @@ test('read-only users see the board with no drag and no move menu', async ({ pag
 
 const openManual = async (page: Page, base: string, orgId: string, project: Project) => {
   await page.goto(`${base}/o/${orgId}/p/${project.keyPrefix}`)
-  await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
-  await openViewControls(page)
-  await page.getByTestId('sort-button').click()
-  await page.getByTestId('sort-menu').getByRole('menuitemradio', { name: 'Manual' }).click()
-  await expect(page.getByTestId('sort-button')).toHaveAccessibleName('Sort: Manual')
+  await showAs(page, 'Board')
+  await chooseView(page, 'sort', 'Manual')
+  await expectView(page, 'sort', 'Sort: Manual')
   // It has one direction, so none is offered.
-  await page.getByTestId('sort-button').click()
-  await expect(page.getByTestId('sort-menu').getByRole('menuitemradio', { name: 'Manual' })).toBeChecked()
-  await expect(page.getByTestId('sort-menu').getByRole('menuitemradio', { name: 'Ascending' })).toHaveCount(0)
+  if (isPhone(page)) await activate(page.getByTestId('view-more'))
+  await activate(page.getByTestId('sort-button'))
+  const choice = (name: string) => page.getByTestId('sort-menu').getByRole(isPhone(page) ? 'radio' : 'menuitemradio', { name })
+  await expect(choice('Manual')).toBeChecked()
+  await expect(choice('Ascending')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('sort-menu')).toHaveCount(0)
-  await closeViewControls(page)
   await show(page, 'Todo')
 }
 
@@ -447,11 +440,9 @@ test('sorted by Manual: a card dragged within its column stays there after reloa
 
   // The sort is kept with the project's view, and the order with the project.
   await page.reload()
-  await openViewControls(page)
-  await expect(page.getByTestId('sort-button')).toHaveAccessibleName('Sort: Manual')
-  await closeViewControls(page)
+  await expectView(page, 'sort', 'Sort: Manual')
   await expect(titles(page, 'Todo')).toHaveText(['Cedar', 'Birch', 'Alder'])
-  await page.getByTestId('view-switch').getByRole('radio', { name: 'List' }).click()
+  await showAs(page, 'List')
   await expect(page.getByTestId('issue-list').getByTestId('issue-row')).toHaveText([/Cedar/, /Birch/, /Alder/])
 })
 
@@ -487,10 +478,7 @@ test('Move up and Move down work from the keyboard, and only sorted by Manual', 
   await expect(down).toHaveAccessibleDescription('Last here')
   await page.keyboard.press('Escape')
 
-  await openViewControls(page)
-  await page.getByTestId('sort-button').click()
-  await page.getByTestId('sort-menu').getByRole('menuitemradio', { name: 'Number' }).click()
-  await closeViewControls(page)
+  await chooseView(page, 'sort', 'Number')
   await choose('Move up')
   await expect(menu.getByRole('menuitem', { name: 'Move up' })).toHaveAccessibleDescription('Sort by Manual first')
   await page.keyboard.press('Escape')

@@ -5,7 +5,7 @@ import srOnly from './srOnly.module.css'
 import button from './button.module.css'
 
 type Shared = ComponentProps<'button'> & {
-  /** 36px, or 28px in rows, bars and notices; both are 44px on the phone and on touch. */
+  /** 36px, or 28px in rows, bars and notices; both are 44px on the phone, on a tablet and on touch. */
   size?: ButtonSize
   /** Its action is running: dimmed, and a press does nothing. It keeps the focus. */
   busy?: boolean

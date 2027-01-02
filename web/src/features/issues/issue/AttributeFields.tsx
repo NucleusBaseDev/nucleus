@@ -22,35 +22,35 @@ import { classes } from '../../../ui/classes'
 import statusStyles from '../../../ui/StatusIcon.module.css'
 import styles from './Attributes.module.css'
 
-/** An attribute's label (sidebar only) and value. */
-function Body({ chips, label, faint = false, children }: { chips: boolean; label: string; faint?: boolean; children: ReactNode }) {
+/** An attribute's label and value. */
+function Body({ label, faint = false, children }: { label: string; faint?: boolean; children: ReactNode }) {
   return (
     <>
-      {!chips && <span className={styles.label} data-testid="attr-label">{label}</span>}
+      <span className={styles.label} data-testid="attr-label">{label}</span>
       <span className={classes(styles.value, faint && styles.faint)}>{children}</span>
     </>
   )
 }
 
 /** An attribute that can't be changed here. */
-function ReadOnly({ chips, which, extra, children }: { chips: boolean; which: Picker | 'claim'; extra?: Record<string, string | undefined>; children: ReactNode }) {
+function ReadOnly({ which, extra, children }: { which: Picker | 'claim'; extra?: Record<string, string | undefined>; children: ReactNode }) {
   return (
-    <span className={chips ? styles.chip : styles.attr} data-testid={`issue-${which}-readonly`} {...extra}>
+    <span className={styles.attr} data-testid={`issue-${which}-readonly`} {...extra}>
       {children}
     </span>
   )
 }
 
 export function AssigneeField(props: AttributeFieldProps) {
-  const { issue, project, canEdit, chips, choose } = props
+  const { issue, project, canEdit, choose } = props
   const assignee = assigneeName(issue, project)
   const body = (
-    <Body chips={chips} label="Assignee" faint={!assignee}>
+    <Body label="Assignee" faint={!assignee}>
       <Avatar name={assignee} userId={issue.assigneeId ?? ''} deactivated={assigneeDeactivated(issue, project)} />
       {assignee || 'Unassigned'}
     </Body>
   )
-  if (!canEdit) return <ReadOnly chips={chips} which="assignee">{body}</ReadOnly>
+  if (!canEdit) return <ReadOnly which="assignee">{body}</ReadOnly>
   return (
     <FilterPicker
       label="Assignee"
@@ -70,26 +70,26 @@ export function AssigneeField(props: AttributeFieldProps) {
 }
 
 export function StatusField(props: AttributeFieldProps) {
-  const { issue, project, canEdit, chips } = props
+  const { issue, project, canEdit } = props
   const status = project.statuses?.find((s) => s.id === issue.statusId)
   if (!status) return null
   const body = (
-    <Body chips={chips} label="Status">
+    <Body label="Status">
       <span className={statusStyles.glyph}>
         <StatusIcon {...statusLook(status, project.statuses)} label={null} />
       </span>
       {status.name}
     </Body>
   )
-  if (!canEdit || !project.statuses) return <ReadOnly chips={chips} which="status" extra={{ 'data-category': status.category }}>{body}</ReadOnly>
+  if (!canEdit || !project.statuses) return <ReadOnly which="status" extra={{ 'data-category': status.category }}>{body}</ReadOnly>
   return <StatusPicker {...props} status={status}>{body}</StatusPicker>
 }
 
 export function TypeField(props: AttributeFieldProps) {
-  const { issue, project, canEdit, chips, choose } = props
-  const name = project.types?.find((t) => t.id === issue.typeId)?.name ?? (chips ? 'No type' : '—')
-  const body = <Body chips={chips} label="Type">{name}</Body>
-  if (!canEdit || !project.types?.length) return <ReadOnly chips={chips} which="type">{body}</ReadOnly>
+  const { issue, project, canEdit, choose } = props
+  const name = project.types?.find((t) => t.id === issue.typeId)?.name ?? '—'
+  const body = <Body label="Type">{name}</Body>
+  if (!canEdit || !project.types?.length) return <ReadOnly which="type">{body}</ReadOnly>
   return (
     <PickerMenu
       label="Type"
@@ -106,15 +106,15 @@ export function TypeField(props: AttributeFieldProps) {
 }
 
 export function PriorityField(props: AttributeFieldProps) {
-  const { issue: { priority }, canEdit, chips, choose } = props
+  const { issue: { priority }, canEdit, choose } = props
   const none = priority === 'none'
   const body = (
-    <Body chips={chips} label="Priority" faint={none}>
+    <Body label="Priority" faint={none}>
       <PriorityIcon priority={priority} label={null} />
-      {none ? (chips ? 'Priority: None' : 'None') : PRIORITY_NAME[priority]}
+      {none ? 'None' : PRIORITY_NAME[priority]}
     </Body>
   )
-  if (!canEdit) return <ReadOnly chips={chips} which="priority">{body}</ReadOnly>
+  if (!canEdit) return <ReadOnly which="priority">{body}</ReadOnly>
   return (
     <PickerMenu
       label="Priority"
@@ -130,10 +130,10 @@ export function PriorityField(props: AttributeFieldProps) {
   )
 }
 
-export function ClaimField({ chips, claim }: { chips: boolean; claim: ClaimJSON }) {
+export function ClaimField({ claim }: { claim: ClaimJSON }) {
   return (
-    <ReadOnly chips={chips} which="claim">
-      <Body chips={chips} label="Claimed by">
+    <ReadOnly which="claim">
+      <Body label="Claimed by">
         <Claim holder={claim.holder} claimedAt={claim.claimedAt} lastWriteAt={claim.lastWriteAt} />
       </Body>
     </ReadOnly>
@@ -141,14 +141,14 @@ export function ClaimField({ chips, claim }: { chips: boolean; claim: ClaimJSON 
 }
 
 export function LabelsField(props: AttributeFieldProps) {
-  const { issue, project, canEdit, chips, choose } = props
+  const { issue, project, canEdit, choose } = props
   const labels = issueLabels(issue, project)
   const body = (
-    <Body chips={chips} label="Labels" faint={!labels.length}>
-      {labels.length ? <span className={styles.labels}>{labels.map((l) => <LabelChip key={l.id} label={l} />)}</span> : chips ? 'No labels' : 'None'}
+    <Body label="Labels" faint={!labels.length}>
+      {labels.length ? <span className={styles.labels}>{labels.map((l) => <LabelChip key={l.id} label={l} />)}</span> : 'None'}
     </Body>
   )
-  if (!canEdit) return <ReadOnly chips={chips} which="labels">{body}</ReadOnly>
+  if (!canEdit) return <ReadOnly which="labels">{body}</ReadOnly>
   return (
     <FilterPicker
       label="Labels"
@@ -169,17 +169,17 @@ export function LabelsField(props: AttributeFieldProps) {
 }
 
 export function DueField(props: AttributeFieldProps) {
-  const { issue, project, canEdit, chips, choose } = props
+  const { issue, project, canEdit, choose } = props
   const due = issue.dueDate ?? ''
   const late = overdue(issue, project, useToday())
   const words = useDueWords(due, late)
   const extra = { 'data-overdue': late ? '' : undefined }
   const body = (
-    <Body chips={chips} label="Due date" faint={!due}>
-      {due ? <DueText date={due} late={late} /> : chips ? 'No due date' : 'None'}
+    <Body label="Due date" faint={!due}>
+      {due ? <DueText date={due} late={late} /> : 'None'}
     </Body>
   )
-  if (!canEdit) return <ReadOnly chips={chips} which="due" extra={extra}>{body}</ReadOnly>
+  if (!canEdit) return <ReadOnly which="due" extra={extra}>{body}</ReadOnly>
   return (
     <DuePicker value={due} onChoose={choose.due} {...openState(props, 'due')}>
       <button type="button" {...triggerProps(props, 'due', 'D', words || 'None', extra)}>
@@ -190,17 +190,17 @@ export function DueField(props: AttributeFieldProps) {
 }
 
 export function ParentField(props: AttributeFieldProps) {
-  const { issue, canEdit, chips, choose, parent, parentOptions } = props
+  const { issue, canEdit, choose, parent, parentOptions } = props
   const body = (
-    <Body chips={chips} label="Parent" faint={!parent}>
+    <Body label="Parent" faint={!parent}>
       {parent ? (
         <>
           <span className={styles.parentKey}>{parent.key}</span> <span>{parent.title}</span>
         </>
-      ) : chips ? 'No parent' : 'None'}
+      ) : 'None'}
     </Body>
   )
-  if (!canEdit) return <ReadOnly chips={chips} which="parent">{body}</ReadOnly>
+  if (!canEdit) return <ReadOnly which="parent">{body}</ReadOnly>
   return (
     <FilterPicker
       label="Parent"

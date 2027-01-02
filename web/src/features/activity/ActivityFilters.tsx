@@ -18,7 +18,7 @@ type Props = {
   onChoice: (choice: ActivityChoice) => void
   /** What is loaded: it names the people and clients to choose from. */
   entries: ActivityEntryJSON[]
-  /** In the screen's header, and not in the panel. */
+  /** In the screen's header, and not in the panel. On the phone that has the button alone (ActivityChips). */
   inStrip?: boolean
 }
 
@@ -28,16 +28,10 @@ type Props = {
  */
 export function ActivityFilters({ choice, onChoice, entries, inStrip = false }: Props) {
   const phone = useIsPhone()
-  const root = useRef<HTMLDivElement>(null)
   const filters = useFilters(choice, entries)
   const on = filters.filter((f) => f.chosen.length)
   const clear = () => onChoice({})
   const toggle = (key: ActivityFilterKey, value: string) => onChoice(toggled(choice, key, value))
-  const remove = (key: ActivityFilterKey, value: string) => {
-    toggle(key, value)
-    // The chip goes: focus stays with the filters.
-    root.current?.querySelector<HTMLElement>('[data-testid="activity-filter-button"]')?.focus()
-  }
   const button = phone ? (
     <PhoneFilter filters={filters} count={on.length} onToggle={toggle} onClear={clear} />
   ) : (
@@ -45,19 +39,33 @@ export function ActivityFilters({ choice, onChoice, entries, inStrip = false }: 
       <FilterIcon size={14} /> Filter
     </FilterMenu>
   )
-  const chips = on.length > 0 && (
-    <div className={styles.chips}>
+  const chips = <ActivityChips choice={choice} onChoice={onChoice} entries={entries} />
+  return (
+    <div className={styles.filters} role="group" aria-label="Filters">
+      {/* The strip ends with the button. */}
+      {inStrip ? <>{!phone && chips}{button}</> : <>{button}{chips}</>}
+    </div>
+  )
+}
+
+/** A chip for each filter that is on, which takes it off. On the phone's screen they stand under the header. */
+export function ActivityChips({ choice, onChoice, entries }: Omit<Props, 'inStrip'>) {
+  const root = useRef<HTMLDivElement>(null)
+  const on = useFilters(choice, entries).filter((f) => f.chosen.length)
+  if (!on.length) return null
+  const remove = (key: ActivityFilterKey, value: string) => {
+    onChoice(toggled(choice, key, value))
+    // The chip goes: focus stays with the filters. Their button is beside the chips, or in the header.
+    const near = root.current?.closest('[role="group"]') ?? document
+    near.querySelector<HTMLElement>('[data-testid="activity-filter-button"]')?.focus()
+  }
+  return (
+    <div className={styles.chips} ref={root}>
       {on.map(({ key, name, options, chosen: [value] }) => {
         // A shared address may name someone or something this reader doesn't see.
         const words = options.find((o) => o.value === value)?.name ?? name
         return <FilterChip key={key} label={`Remove filter: ${name}, ${words}`} name={words} onRemove={() => remove(key, value)} data-testid={`activity-chip-${key}`} />
       })}
-    </div>
-  )
-  return (
-    <div className={styles.filters} role="group" aria-label="Filters" ref={root}>
-      {/* The strip ends with the button. */}
-      {inStrip && !phone ? <>{chips}{button}</> : <>{button}{chips}</>}
     </div>
   )
 }

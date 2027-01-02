@@ -318,11 +318,9 @@ test('on touch each heading shows its button, large enough and beside what can b
   }
   const own = await box(copyItem(page))
   expect([own.width, own.height].map(Math.round)).toEqual([44, 44])
-  for (const other of [page.getByTestId('item-more'), page.getByTestId('side-panel-toggle')]) {
-    const o = await box(other)
-    expect(own.x + own.width <= o.x + 0.5 || own.y + own.height <= o.y).toBe(true)
-    expect(o.x + o.width).toBeLessThanOrEqual(320)
-  }
+  const more = await box(page.getByTestId('item-more'))
+  expect(own.x + own.width).toBeLessThanOrEqual(more.x + 0.5)
+  expect(more.x + more.width).toBeLessThanOrEqual(320)
 })
 
 test('who may only read copies too', async ({ page, browser, baseURL }) => {

@@ -3,7 +3,7 @@ import type { Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, routedTest } from './fresh-server.ts'
 import { chooseDay } from './control-helpers.ts'
-import { cmd, enterEdit, firstOrg, isPhone, openQuickAdd } from './kb-helpers.ts'
+import { closeAttributes, cmd, enterEdit, firstOrg, isPhone, openAttributes, openQuickAdd } from './kb-helpers.ts'
 
 // FEN-60..63 (BEN-40..42): an issue's assignee, labels and due date. Pickers
 // open by click or A, L, D on the issue and A, L, P on a focused list row,
@@ -138,10 +138,12 @@ routedTest('assign, label and date issues from the sidebar and the list', async 
   if (!isPhone(page)) {
     await expect(page.getByRole('complementary', { name: 'Attributes' }).getByTestId('attr-label')).toHaveText(['Priority', 'Assignee', 'Type'])
   }
+  await openAttributes(page)
   await expect(page.getByTestId('empty-fields')).toHaveText('3 empty fields')
   const assignee = page.getByTestId('issue-assignee')
   await expect(assignee).toHaveAccessibleName('Assignee: Unassigned, change assignee')
   await expect(assignee).toHaveAttribute('aria-keyshortcuts', 'A')
+  await closeAttributes(page)
 
   // A: the people picker, filtered by typing; root is never offered.
   await page.keyboard.press('a')
@@ -153,6 +155,7 @@ routedTest('assign, label and date issues from the sidebar and the list', async 
   await expect(people).toBeHidden()
   await expect(assignee).toHaveAccessibleName('Assignee: ana, change assignee')
   await expect(assignee).toBeFocused()
+  await closeAttributes(page)
 
   // L: labels toggle and the picker stays open; Esc closes it.
   await page.keyboard.press('l')
@@ -165,6 +168,7 @@ routedTest('assign, label and date issues from the sidebar and the list', async 
   await expect(labels).toBeHidden()
   await expect(page.getByTestId('issue-labels')).toHaveAccessibleName('Labels: Bug, UI, change labels')
   await expect(page.getByTestId('issue-labels')).toBeFocused()
+  await closeAttributes(page)
 
   // D: a day chosen in the month is set at once; the phone's own picker waits for Enter or Set.
   const due = dayFromNow(40)
@@ -188,6 +192,8 @@ routedTest('assign, label and date issues from the sidebar and the list', async 
   // Kept after a reload.
   await expect.poll(async () => { const i = await api(); return [i.assigneeId, i.labelIds.length, i.dueDate] }).toEqual([ids.ana, 2, due])
   await page.reload()
+  await expect(page.getByTestId('issue-title')).toBeVisible()
+  await openAttributes(page)
   await expect(page.getByTestId('issue-assignee')).toHaveAccessibleName('Assignee: ana, change assignee')
   await expect(page.getByTestId('issue-labels')).toHaveAccessibleName('Labels: Bug, UI, change labels')
 
@@ -248,10 +254,13 @@ routedTest('assign, label and date issues from the sidebar and the list', async 
   // ---- read-only --------------------------------------------------------------
   const reader = await signInAs(browser, base, 'reader')
   await reader.goto(`${base}/o/${orgId}/issue/${shed.key}`)
+  await expect(reader.getByTestId('issue-title')).toBeVisible()
+  await openAttributes(reader)
   await expect(reader.getByTestId('issue-assignee-readonly')).toContainText('reader')
   await expect(reader.getByTestId('issue-labels-readonly')).toContainText('Bug')
   await expect(reader.getByTestId('issue-due-readonly')).toBeVisible()
   await expect(reader.getByTestId('issue-assignee')).toHaveCount(0)
+  await closeAttributes(reader)
   await reader.keyboard.press('a')
   await expect(reader.locator('[data-filter-picker]')).toHaveCount(0)
 })

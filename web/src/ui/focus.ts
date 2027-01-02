@@ -56,10 +56,14 @@ function inMenu(menu: Element, el: Element) {
   return !!opener && !!menu.querySelector(`#${CSS.escape(opener)}`)
 }
 
-/** Whether el is the dialog the menu's button is in: it holds the focus for a moment when the menu goes. */
+/**
+ * Whether el is the dialog the menu's button is in: it holds the focus for a
+ * moment when the menu goes. A popover doesn't name its button; a dialog that
+ * opened since would have the focus on something in it, not on itself.
+ */
 function aroundMenu(menu: Element, el: Element) {
-  const button = document.getElementById(menu.getAttribute('aria-labelledby') ?? '')
-  return el.matches('[role="dialog"]') && el.contains(button)
+  const button = menu.getAttribute('aria-labelledby')
+  return el.matches('[role="dialog"]') && (!button || el.contains(document.getElementById(button)))
 }
 
 /**

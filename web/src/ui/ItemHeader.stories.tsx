@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { fn } from 'storybook/test'
+import { expect, fn, screen, within } from 'storybook/test'
 import { framedInDocs, signedIn, withRouter } from '../../.storybook/decorators'
 import { AppFrame } from './AppFrame'
 import { Button, IconButton } from './Button'
@@ -17,6 +17,7 @@ const meta = {
   decorators: [withRouter, signedIn()],
   argTypes: { path: { control: false }, copy: { control: false }, afterPath: { control: false }, steps: { control: false }, actions: { control: false }, actionsRef: { control: false }, side: { control: false } },
   args: {
+    onBack: fn(),
     path: <ItemPath steps={[{ name: 'Frontend' }, { name: 'FEN-260', isKey: true }]} />,
     copy: <IconButton size="small" aria-label="Copy for agent"><CopyIcon /></IconButton>,
     actions: (
@@ -28,7 +29,7 @@ const meta = {
     side: <PanelToggle side="right" shown onToggle={fn()} />,
   },
   render: (args) => (
-    <AppFrame rail={null} header={<ContextLogo id="story" name="Frontend" />} account={null} navigation={() => null}>
+    <AppFrame rail={null} header={<ContextLogo id="story" name="Frontend" />} navigation={() => null}>
       <ItemHeader {...args} />
       <p>The item’s content</p>
     </AppFrame>
@@ -49,4 +50,31 @@ export const AfterThePath: Story = {
   args: { afterPath: <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Let the desktop board use the full width of the window, also when the rail is hidden</span> },
 }
 
-export const Phone: Story = { globals: { viewport: { value: 'mobile2' } } }
+const phone = { viewport: { value: 'mobile2' } }
+
+const onePhoneRow = async () => {
+  const row = await screen.findByTestId('phone-header')
+  await expect(await within(row).findByRole('button', { name: 'Back' })).toBeVisible()
+  await expect(within(row).queryByRole('button', { name: 'Menu' })).toBeNull()
+  await expect(row.getBoundingClientRect().height).toBeLessThanOrEqual(57)
+  await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth)
+}
+
+const key = <ItemPath steps={[{ name: 'FEN-260', isKey: true }]} />
+const nameOf = (name: string) => <button type="button" aria-hidden="true" tabIndex={-1} data-item-name="" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', border: 0, background: 'none', font: 'inherit', textAlign: 'left' }}>{name}</button>
+
+/** Back stands for the Menu button, and there are no steps and no panel toggle. */
+export const Phone: Story = { args: { path: key }, globals: phone, play: onePhoneRow }
+
+/** Once its large title has scrolled away an issue's name stands under its key. */
+export const PhoneScrolled: Story = { args: { path: key, afterPath: nameOf('Let the desktop board use the full width of the window') }, globals: phone, play: onePhoneRow }
+
+/** A page's name takes the place of its folder. */
+export const PhonePageScrolled: Story = {
+  args: { path: <ItemPath steps={[{ name: 'Plans' }]} />, afterPath: nameOf('Build order for the first release of Nucleus') },
+  globals: phone,
+  play: async () => {
+    await onePhoneRow()
+    await expect(screen.getByText('Plans')).not.toBeVisible()
+  },
+}

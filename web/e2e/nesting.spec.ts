@@ -1,6 +1,6 @@
 import { v7 as uuidv7 } from 'uuid'
 import { activate, expect, test, type Page } from './test.ts'
-import { closeViewControls, cmd, isolatedOrg, openViewControls, type Org } from './kb-helpers.ts'
+import { closeViewControls, cmd, isolatedOrg, issueStep, openViewControls, type Org } from './kb-helpers.ts'
 
 // FEN-108 (FR-42, FR-46): the list shows sub-issues under a parent in the
 // same group, indented; elsewhere they are rows of their own that name the
@@ -70,7 +70,7 @@ test('sub-issues nest under their parent, close, and are stepped through in that
   await link(page, 'Roof').focus()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(new RegExp(`/issue/${made.Roof.key}$`))
-  await activate(page.getByRole('button', { name: 'Next issue' }))
+  await activate(await issueStep(page, 'Next issue'))
   await expect(page).toHaveURL(new RegExp(`/issue/${made.Shed.key}$`))
 })
 

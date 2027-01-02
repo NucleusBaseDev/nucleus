@@ -170,7 +170,7 @@
 }
 
 /* Each box has 44px to itself. */
-@media (width < 600px), (pointer: coarse) {
+@media (width <= 1024px), (pointer: coarse) {
   .list :global(.nucleus-prose li[data-type='taskItem'] > div > p) {
     margin-bottom: var(--space-24);
   }

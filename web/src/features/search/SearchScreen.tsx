@@ -2,19 +2,18 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { StatusJSON } from '../../data/client'
 import { useOrgProjects, useProjectCatalogs } from '../../data/issuesHooks'
-import { useSearch, type SearchFilters, type SearchResult } from '../../data/search'
+import { useSearch, type SearchFilters as Narrowed, type SearchResult } from '../../data/search'
 import { Button } from '../../ui/Button'
 import { announce } from '../../ui/announce'
 import { PageIcon, SearchIcon } from '../../ui/icons'
-import { FilterPicker } from '../../ui/FilterPicker'
 import { IssueLine } from '../../ui/IssueLine'
-import { PickerMenu } from '../../ui/PickerMenu'
 import { useKbContext } from '../../data/kbContext'
 import { validateSearchParams, type SearchParams } from './searchParams'
 import { RowLine } from '../../ui/RowLine'
 import { ScreenHeader } from '../../ui/ScreenHeader'
 import { useScreenTitle } from '../../ui/screenTitle'
-import { buttonLook } from '../../ui/buttonLook'
+import { useIsPhone } from '../../ui/useIsPhone'
+import { PhoneSearchFilters, SearchFilters } from './SearchFilters'
 import field from '../../ui/field.module.css'
 import rows from '../../ui/rows.module.css'
 import srOnly from '../../ui/srOnly.module.css'
@@ -22,12 +21,6 @@ import styles from './SearchScreen.module.css'
 
 /** How long typing must pause before the query is asked (NFR-4: results within 100 ms of it). */
 const SETTLE_MS = 120
-
-const KINDS = [
-  { value: '', name: 'Pages and issues' },
-  { value: 'page', name: 'Pages' },
-  { value: 'issue', name: 'Issues' },
-]
 
 /**
  * /o/<org>/search: search the organization (FR-52, FR-53; EXPERIENCE
@@ -40,15 +33,15 @@ export function SearchScreen({ params }: { params: SearchParams }) {
   const navigate = useNavigate()
   const [text, setText] = useState(params.q ?? '')
   const [q, setQ] = useState(params.q ?? '')
-  const [picker, setPicker] = useState<'' | 'ws' | 'project'>('')
+  const phone = useIsPhone()
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLUListElement>(null)
   const hintId = useId()
-  const filters: SearchFilters = useMemo(
+  const narrowed: Narrowed = useMemo(
     () => ({ workspaces: params.ws, projects: params.project, kind: params.kind }),
     [params.ws, params.project, params.kind],
   )
-  const search = useSearch(orgId, q, filters)
+  const search = useSearch(orgId, q, narrowed)
   const { projects } = useOrgProjects(orgId, org.workspaces)
   useScreenTitle('Search')
   const projectOf = useProjectCatalogs(orgId, (search.data ?? []).flatMap((r) => (r.kind === 'issue' && r.projectId ? [r.projectId] : [])))
@@ -83,21 +76,7 @@ export function SearchScreen({ params }: { params: SearchParams }) {
       state: true,
       replace: true,
     })
-  const toggle = (key: 'ws' | 'project', value: string) => {
-    const cur = params[key] ?? []
-    setFilters({ [key]: cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value] })
-  }
-
-  const wsOptions = org.workspaces.map((w) => ({ value: w.id, name: w.name }))
-  const projectOptions = projects
-    .filter((p) => !params.ws?.length || params.ws.includes(p.workspaceId))
-    .map((p) => ({ value: p.id, name: p.name }))
-  const named = (ids: string[] | undefined, opts: { value: string; name: string }[], any: string, many: string) =>
-    !ids?.length ? any : ids.length === 1 ? (opts.find((o) => o.value === ids[0])?.name ?? any) : `${ids.length} ${many}`
-  const wsName = named(params.ws, wsOptions, 'Any workspace', 'workspaces')
-  const projectName = named(params.project, projectOptions, 'Any project', 'projects')
-  const kindName = KINDS.find((k) => k.value === (params.kind ?? ''))!.name
-  const active = (params.ws?.length ?? 0) + (params.project?.length ?? 0) + (params.kind ? 1 : 0)
+  const narrowing = { params, workspaces: org.workspaces, projects, onFilters: setFilters }
 
   const links = () => [...(list.current?.querySelectorAll<HTMLElement>('[data-testid="search-result"]') ?? [])]
   const onFieldKey = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -125,7 +104,9 @@ export function SearchScreen({ params }: { params: SearchParams }) {
         summary={results ? `${results.length === 1 ? '1 result' : `${results.length} results`} in ${org.name}` : `Pages and issues in ${org.name} that you can open`}
         tile={false}
         focus="never"
-      />
+      >
+        {phone && <PhoneSearchFilters {...narrowing} />}
+      </ScreenHeader>
       <div className={styles.searchField}>
         <SearchIcon size={16} />
         <input
@@ -145,63 +126,7 @@ export function SearchScreen({ params }: { params: SearchParams }) {
       <p className={srOnly.srOnly} id={hintId}>
         Results appear as you type. Press Down to move into them.
       </p>
-      <div className={styles.searchFilters} role="group" aria-label="Filters">
-        <FilterPicker
-          label="Workspaces"
-          testId="search-filter-ws-menu"
-          placeholder="Filter workspaces"
-          options={wsOptions}
-          selected={params.ws ?? []}
-          multiple
-          onChoose={(v) => toggle('ws', v)}
-          open={picker === 'ws'}
-          onOpenChange={(o) => setPicker(o ? 'ws' : '')}
-        >
-          <Button aria-label={`Workspace: ${wsName}`} data-testid="search-filter-ws" on={!!params.ws?.length}>
-            {wsName}
-          </Button>
-        </FilterPicker>
-        <FilterPicker
-          label="Projects"
-          testId="search-filter-project-menu"
-          placeholder="Filter projects"
-          options={projectOptions}
-          selected={params.project ?? []}
-          multiple
-          empty="No projects."
-          onChoose={(v) => toggle('project', v)}
-          open={picker === 'project'}
-          onOpenChange={(o) => setPicker(o ? 'project' : '')}
-        >
-          <Button
-            aria-label={`Project: ${projectName}`}
-            data-testid="search-filter-project"
-            on={!!params.project?.length}
-          >
-            {projectName}
-          </Button>
-        </FilterPicker>
-        <PickerMenu
-          label="Type"
-          testId="search-filter-kind-menu"
-          options={KINDS}
-          current={params.kind ?? ''}
-          onChoose={(v) => setFilters({ kind: (v || undefined) as SearchParams['kind'] })}
-          triggerProps={{
-            className: buttonLook(),
-            'aria-label': `Type: ${kindName}`,
-            'data-testid': 'search-filter-kind',
-            'data-on': params.kind ? '' : undefined,
-          }}
-        >
-          <span>{kindName}</span>
-        </PickerMenu>
-        {active > 0 && (
-          <Button kind="quiet" size="small" onClick={() => setFilters({ ws: [], project: [], kind: undefined })} data-testid="search-clear">
-            Clear filters
-          </Button>
-        )}
-      </div>
+      {!phone && <SearchFilters {...narrowing} />}
 
       {!q.trim() ? (
         <p className={styles.searchNote} data-testid="search-empty">

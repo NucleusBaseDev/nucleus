@@ -1,7 +1,7 @@
 import { activate } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
-import { cmd, firstOrg, isPhone } from './kb-helpers.ts'
+import { cmd, expectAllWorkspaces, firstOrg, isPhone, setAllWorkspaces } from './kb-helpers.ts'
 
 const password = 'member password 1234'
 
@@ -70,40 +70,43 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
     const url = new URL(request.url())
     if (url.pathname === `/api/v1/o/${orgId}/today`) scopeRequests.push(url.searchParams.get('workspaceId') ?? '')
   })
-  await member.getByLabel('All workspaces').check()
+  await setAllWorkspaces(member)
   await expect(member.getByText('Other workspace issue')).toBeVisible()
   if (!isPhone(member)) await expect(count).toHaveText('2')
   // Once for the scope, and once more when the server knows that it was opened.
   await expect.poll(() => scopeRequests).toEqual(['', ''])
-  await member.getByLabel('All workspaces').uncheck()
+  await setAllWorkspaces(member)
   await expect(member.getByText('Other workspace issue')).toHaveCount(0)
   if (!isPhone(member)) await expect(count).toHaveText('1')
-  await member.getByLabel('All workspaces').check()
+  await setAllWorkspaces(member)
   await expect(member.getByText('Other workspace issue')).toBeVisible()
-  await activate(member.getByRole('button', { name: 'Project: First project (ONE), change project' }))
-  await expect(member.getByRole('listbox', { name: 'Project' }).getByRole('group', { name: 'Other workspace' })).toBeVisible()
-  await member.keyboard.press('Escape')
+  if (!isPhone(member)) {
+    await activate(member.getByRole('button', { name: 'Project: First project (ONE), change project' }))
+    await expect(member.getByRole('listbox', { name: 'Project' }).getByRole('group', { name: 'Other workspace' })).toBeVisible()
+    await member.keyboard.press('Escape')
+  }
   await activate(firstGroup)
   await expect(lateRow).toHaveCount(0)
   await member.goto(`${base}/o/${orgId}/p/${p2.keyPrefix}`)
   await expect(member.getByRole('heading', { name: 'Recent project' })).toBeVisible()
   await member.goto(base + destination)
-  await expect(member.getByLabel('All workspaces')).not.toBeChecked()
+  await expectAllWorkspaces(member, false)
   await expect(member.getByTestId('today-row').filter({ hasText: 'Late issue' })).toBeVisible()
   const chip = member.getByRole('button', { name: 'Project: Recent project (TWO), change project' })
   const title = member.getByLabel('New issue title, due today')
+  // A phone has no field for today: it is turned to add the issue, and back.
+  const upright = member.viewportSize()!
+  if (isPhone(member)) {
+    await expect(title).toHaveCount(0)
+    await member.setViewportSize({ width: upright.height, height: upright.width })
+  }
   await expect(chip).toBeVisible()
   await expect(title).toHaveAccessibleDescription('in Recent project')
   await title.fill('Queue recovery')
   await chip.focus()
   await chip.press('ArrowDown')
   const picker = member.getByRole('listbox', { name: 'Project' })
-  if ((page.viewportSize()?.width ?? 1000) < 600) {
-    await expect(member.getByRole('dialog', { name: 'Choose project' })).toBeVisible()
-    await expect(member.getByRole('combobox', { name: 'Filter projects' })).toBeFocused()
-  } else {
-    await expect(member.getByRole('combobox', { name: 'Filter projects' })).toBeFocused()
-  }
+  await expect(member.getByRole('combobox', { name: 'Filter projects' })).toBeFocused()
   await expect(picker.getByRole('option', { name: /Recent project/ })).toHaveAttribute('aria-selected', 'true')
   await expect(picker.getByText('Last opened')).toBeVisible()
   await member.keyboard.press('Escape')
@@ -116,7 +119,7 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
   await expect(title).toBeFocused()
   await expect(title).toHaveAccessibleDescription('in First project')
   // Leaving the composer restores the workspace's last-opened default.
-  if ((page.viewportSize()?.width ?? 1000) >= 600) await activate(member.getByRole('button', { name: 'Project: First project (ONE), change project' }))
+  await activate(member.getByRole('button', { name: 'Project: First project (ONE), change project' }))
   await firstGroup.focus()
   await expect(member.getByRole('button', { name: 'Project: Recent project (TWO), change project' })).toBeVisible()
   await expect(firstGroup).toBeFocused()
@@ -133,6 +136,8 @@ test('Today keeps scope, queued writes and sign-in destinations consistent', asy
   })
   await activate(member.getByRole('button', { name: 'Add issue' }))
   const pending = member.getByTestId('today-row').filter({ hasText: 'Queue recovery' })
+  await expect(pending).toBeVisible()
+  await member.setViewportSize(upright)
   await expect(pending.getByRole('button', { name: 'Retry' })).toBeVisible()
   // A failed Today read must not hide a persisted failed create after reload.
   const todayURL = `**/api/v1/o/${orgId}/today?*`

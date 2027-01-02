@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { activate, expect, test } from './test.ts'
-import { cmd, createPage, isPhone, isolatedOrg, openViewControls, uniq } from './kb-helpers.ts'
+import { cmd, createPage, isPhone, isolatedOrg, uniq } from './kb-helpers.ts'
 
 // Looks that were written but didn't show (FEN-225, FEN-229, FEN-230, FEN-231,
 // FEN-235): each is read from the computed style, which only a browser has.
@@ -48,21 +48,21 @@ test('an empty top bar leaves the whole of "Add user" clickable', async ({ page 
   })
   expect(covered).toEqual([])
   // The bar's one control still takes clicks.
-  const rail = page.locator('nav[data-rail]')
+  const rail = page.locator('[data-rail]')
   await expect(rail).not.toHaveAttribute('inert')
   await activate(page.getByTestId('top-bar').getByRole('button').first())
   await expect(rail).toHaveAttribute('inert')
 })
 
-test('Command palette is a row of the account sheet', async ({ page }) => {
-  test.skip(!isPhone(page), 'the account sheet is the phone’s')
+test('Command palette is a row of the phone’s menu', async ({ page }) => {
+  test.skip(!isPhone(page), 'a computer has a key for it')
   await family(page).then(({ list }) => page.goto(list))
-  await activate(page.getByRole('button', { name: /account menu/ }))
+  await activate(page.getByRole('button', { name: 'Menu', exact: true }))
   const palette = page.getByRole('button', { name: 'Command palette' })
   await expect(palette).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(palette).toHaveCSS('border-top-width', '0px')
-  await expect(palette).toHaveCSS('text-align', 'start')
-  const rowFont = await page.getByRole('link', { name: 'Activity' }).last().evaluate((el) => getComputedStyle(el).fontFamily)
+  await expect(palette).toHaveCSS('text-align', 'left')
+  const rowFont = await page.getByTestId('nav-activity').evaluate((el) => getComputedStyle(el).fontFamily)
   await expect(palette).toHaveCSS('font-family', rowFont)
   // Touch has no Esc: the palette keeps its Cancel here.
   await activate(palette)
@@ -110,7 +110,7 @@ test('the watermark of Today is fainter in the dark theme', async ({ page }) => 
 })
 
 test('the command palette has no Cancel where there is a keyboard', async ({ page }) => {
-  test.skip(isPhone(page), 'the phone keeps Cancel: tested with the account sheet')
+  test.skip(isPhone(page), 'the phone keeps Cancel: tested with its menu')
   const { list } = await family(page)
   await page.goto(list)
   await expect(page.getByTestId('issue-list')).toBeVisible()
@@ -122,9 +122,9 @@ test('the command palette has no Cancel where there is a keyboard', async ({ pag
 test('the chosen option of a picker has an accent check', async ({ page }) => {
   const { list } = await family(page)
   await page.goto(list)
-  await openViewControls(page)
-  await activate(page.getByTestId('sort-button'))
-  const check = page.getByTestId('sort-menu').locator('[data-state="checked"] svg').last()
+  if (isPhone(page)) await activate(page.getByTestId('issue-row').first().getByTestId('status-button'))
+  else await activate(page.getByTestId('sort-button'))
+  const check = page.getByRole('menu').locator('[data-state="checked"] svg').last()
   const inherited = await check.evaluate((el) => getComputedStyle(el.parentElement!).color)
   await expect(check).toHaveCSS('color', inherited)
 })
@@ -132,6 +132,11 @@ test('the chosen option of a picker has an accent check', async ({ page }) => {
 test('the Search and Activity filters that are on look on', async ({ page }) => {
   const { org } = await family(page)
   await page.goto(`/o/${org.orgId}/search?q=Parent&kind=issue`)
+  if (isPhone(page)) {
+    const button = page.getByTestId('search-filter-button')
+    await expect(button).toHaveAccessibleName('Filter, 1 on')
+    await activate(button)
+  }
   const type = page.getByTestId('search-filter-kind')
   const resting = await styleIn(page.getByTestId('search-filter-project'), 'light', 'background')
   await expect.poll(() => styleIn(type, 'light', 'background')).not.toBe(resting)

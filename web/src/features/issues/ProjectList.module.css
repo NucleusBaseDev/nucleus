@@ -25,6 +25,12 @@
   text-decoration: none;
 }
 
+@media (width <= 1024px), (pointer: coarse) {
+  .projectRow {
+    height: var(--spacing-touch-min);
+  }
+}
+
 .projectRow:hover {
   background: var(--group-header);
 }

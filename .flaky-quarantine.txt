@@ -8,8 +8,8 @@
 # and remove it in the commit that fixes it (README, "Flaky tests").
 FEN-335 [desktop] web/e2e/item-looks.spec.ts an empty description is one line that invites to write it, by tap or keyboard
 FEN-336 [desktop] web/e2e/looks.spec.ts rows and buttons show a hover in the light theme
-FEN-337 [desktop] web/e2e/today-looks.spec.ts Today on the phone: room for titles, a short scope switch and the whole watermark
-FEN-337 [phone-touch] web/e2e/today-looks.spec.ts Today on the phone: room for titles, a short scope switch and the whole watermark
+FEN-337 [desktop] web/e2e/today-looks.spec.ts Today on the phone: room for titles, the scope in the menu and the whole watermark
+FEN-337 [phone-touch] web/e2e/today-looks.spec.ts Today on the phone: room for titles, the scope in the menu and the whole watermark
 FEN-338 [desktop] web/e2e/controls.spec.ts a person is found by typing in a long list, and gets the role
 FEN-339 [desktop] web/e2e/links.spec.ts [[ in a page suggests pages with their folder; Enter stores the link the / menu stores
 FEN-343 [desktop] web/e2e/empty-columns.spec.ts with the mouse: strips open around a dragged card without moving its column, take it, and Undo closes them again

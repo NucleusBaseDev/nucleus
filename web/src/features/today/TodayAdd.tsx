@@ -3,22 +3,23 @@ import { titleProblem } from '../../data/issues'
 import { useIssues } from '../../data/issuesHooks'
 import { useKbContext } from '../../data/kbContext'
 import { Button } from '../../ui/Button'
-import { ProjectPicker } from './ProjectPicker'
+import { ProjectPicker } from '../issues'
 import type { useAddTargets } from './useAddTargets'
 import addField from '../../ui/addField.module.css'
 import srOnly from '../../ui/srOnly.module.css'
 import styles from './TodayAdd.module.css'
 
 /** The field that adds an issue due today, for the user. */
-export function TodayAdd({ targets: { choices, first, undecided }, today, input }: {
+export function TodayAdd({ targets: { choices, first, undecided }, draft: [title, setTitle], today, input }: {
   targets: ReturnType<typeof useAddTargets>
+  /** The title typed so far, held by the screen. */
+  draft: [string, (title: string) => void]
   /** The day as the server names it; undefined until it did. */
   today: string | undefined
   input: RefObject<HTMLInputElement | null>
 }) {
   const { orgId, org } = useKbContext()
   const issues = useIssues()
-  const [title, setTitle] = useState('')
   const [projectId, setProjectId] = useState('')
   const [pickerOpen, setPickerOpen] = useState(false)
   const projectDescription = useId()

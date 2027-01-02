@@ -1,5 +1,5 @@
 import { DropdownMenu } from 'radix-ui'
-import { useRef, type RefObject } from 'react'
+import { Fragment, useRef, type ReactNode, type RefObject } from 'react'
 import { IconButton } from './Button'
 import { classes } from './classes'
 import { keepMovedFocus } from './focus'
@@ -20,6 +20,8 @@ export type MoreAction = {
   checked?: boolean
   /** The keys that do the same, shown at the right. */
   keys?: string
+  /** What the menu says over it, and over the ones after it, such as "5 of 42" over the steps to another issue. */
+  heading?: ReactNode
   testId: string
 }
 
@@ -61,19 +63,12 @@ export function MoreMenu({ actions, choice, buttonRef, label = 'More actions', t
             run()
           }}
         >
-          {actions.map((a) => {
-            const item = { className: menu.menuItem, disabled: a.disabled, onSelect: () => void (chosen.current = a.run), 'data-testid': a.testId }
-            if (a.reason) return <MenuAction key={a.testId} name={a.label} reason={a.reason} testId={a.testId} />
-            if (a.checked === undefined) return <DropdownMenu.Item key={a.testId} {...item}>{a.label}{a.keys && <Kbd className={styles.keys} aria-hidden="true">{a.keys}</Kbd>}</DropdownMenu.Item>
-            return (
-              <DropdownMenu.CheckboxItem key={a.testId} {...item} checked={a.checked}>
-                {a.label}
-                <DropdownMenu.ItemIndicator className={menu.choiceCheck}>
-                  <CheckIcon size={14} />
-                </DropdownMenu.ItemIndicator>
-              </DropdownMenu.CheckboxItem>
-            )
-          })}
+          {actions.map((a) => (
+            <Fragment key={a.testId}>
+              {a.heading && <DropdownMenu.Label className={menu.menuLabel}>{a.heading}</DropdownMenu.Label>}
+              <MoreItem action={a} onChosen={() => void (chosen.current = a.run)} />
+            </Fragment>
+          ))}
           {choice && (
             <>
               <DropdownMenu.Separator className={menu.separator} />
@@ -93,5 +88,19 @@ export function MoreMenu({ actions, choice, buttonRef, label = 'More actions', t
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+  )
+}
+
+function MoreItem({ action: a, onChosen }: { action: MoreAction; onChosen: () => void }) {
+  if (a.reason) return <MenuAction name={a.label} reason={a.reason} testId={a.testId} />
+  const item = { className: menu.menuItem, disabled: a.disabled, onSelect: onChosen, 'data-testid': a.testId }
+  if (a.checked === undefined) return <DropdownMenu.Item {...item}>{a.label}{a.keys && <Kbd className={styles.keys} aria-hidden="true">{a.keys}</Kbd>}</DropdownMenu.Item>
+  return (
+    <DropdownMenu.CheckboxItem {...item} checked={a.checked}>
+      {a.label}
+      <DropdownMenu.ItemIndicator className={menu.choiceCheck}>
+        <CheckIcon size={14} />
+      </DropdownMenu.ItemIndicator>
+    </DropdownMenu.CheckboxItem>
   )
 }

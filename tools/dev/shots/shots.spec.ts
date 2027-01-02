@@ -13,6 +13,7 @@ type Options = { screens: string[]; themes: ('light' | 'dark')[]; viewports: str
 const opts = JSON.parse(process.env.NUCLEUS_SHOTS ?? '{}') as Options
 const sizes: Record<string, { width: number; height: number }> = {
   desktop: { width: 1280, height: 720 },
+  tablet: { width: 834, height: 1112 },
   phone: { width: 390, height: 844 },
 }
 
@@ -160,7 +161,7 @@ test('design shots', async ({ page, browser, baseURL }) => {
     await cmd(page.request, 'kb.SetChoicesDone', { orgId: org.orgId, pageId: chosenId, done: true })
   }
   // Something to switch between: another organization and another workspace.
-  if (opts.screens.some((s) => ['account-menu', 'account-sheet', 'switcher'].includes(s))) {
+  if (opts.screens.some((s) => ['account-menu', 'switcher'].includes(s))) {
     await cmd(page.request, 'org.CreateOrg', { orgId: uuidv7(), name: `Home ${key}` })
     await cmd(page.request, 'org.CreateWorkspace', { orgId: org.orgId, workspaceId: uuidv7(), name: `Experiments ${key}` })
   }
@@ -229,6 +230,8 @@ test('design shots', async ({ page, browser, baseURL }) => {
     // The same project as a board (the switch is remembered, so set it below).
     board: `/o/${org.orgId}/p/${key}`,
     issue: `/o/${org.orgId}/issue/${key}-1`,
+    // The same with its right column: on a tablet over the text. The phone has a sheet.
+    'issue-side': `/o/${org.orgId}/issue/${key}-1`,
     // An issue with nothing linked, its empty fields open.
     'issue-fields': `/o/${org.orgId}/issue/${key}-2`,
     // The same with its status menu open.
@@ -238,6 +241,8 @@ test('design shots', async ({ page, browser, baseURL }) => {
     'check-send-back': `/o/${org.orgId}/issue/${toCheck[0]}`,
     'check-accepted': `/o/${org.orgId}/issue/${toCheck[0]}`,
     page: `/o/${org.orgId}/page/${pageId}`,
+    // The same with its right column, on a tablet over the text.
+    'page-side': `/o/${org.orgId}/page/${pageId}`,
     // The same with a version chosen in its history.
     'page-version': `/o/${org.orgId}/page/${pageId}`,
     // A page tagged for AI, with its banner.
@@ -288,12 +293,23 @@ test('design shots', async ({ page, browser, baseURL }) => {
     search: `/o/${org.orgId}/search?q=the`,
     // The rail's footer with the avatar menu open; on the phone in the navigation sheet.
     'account-menu': `/settings/general?org=${org.orgId}&level=workspace&id=${org.wsId}`,
-    // The rail's list of workspaces; the phone's avatar sheet (on a computer it is the avatar menu).
+    // The project list with the rail: on a tablet over it, on the phone the menu.
+    rail: `/o/${org.orgId}/p/${key}`,
+    // The rail's list of workspaces.
     switcher: `/o/${org.orgId}/w/${org.wsId}/today`,
-    'account-sheet': `/o/${org.orgId}/w/${org.wsId}/today`,
+    // The phone's +, its choice of a project and Filter, each with its sheet open; on a computer only the list, and its Filter menu.
+    'add-sheet': `/o/${org.orgId}/p/${key}`,
+    'project-sheet': `/o/${org.orgId}/p/${key}`,
+    'filter-sheet': `/o/${org.orgId}/p/${key}`,
     // The command palette over the project list, typed into; the shortcut list over it.
     palette: `/o/${org.orgId}/p/${key}`,
     shortcuts: `/o/${org.orgId}/p/${key}`,
+  }
+  const width = (p: Page) => p.viewportSize()!.width
+  /** Shows the rail where it isn't beside the screen: a phone's menu, or over a tablet's content. */
+  const showRail = async (p: Page) => {
+    if (width(p) < 600) await p.getByRole('button', { name: 'Menu', exact: true }).click()
+    else if (width(p) <= 1024) await p.getByTestId('navigation-panel-toggle').click()
   }
   const shoot = async (p: Page, screen: string, name: string) => {
     // The live-events connection stays open while the organization is loaded.
@@ -309,13 +325,14 @@ test('design shots', async ({ page, browser, baseURL }) => {
       await p.getByTestId('issue-position').getByText('1 left to check').waitFor()
     }
     if (screen === 'status-menu') {
+      if (width(p) >= 600 && width(p) <= 1024) await p.getByTestId('side-panel-toggle').click()
       await p.getByTestId('issue-status').click()
       await p.getByTestId('status-menu').waitFor()
     }
     if (screen === 'ai-page') await p.getByTestId('ai-banner').waitFor()
     if (screen === 'outline') {
       // On a computer the right column has it until it is hidden.
-      if (p.viewportSize()!.width >= 600) await p.getByRole('button', { name: 'Hide side panel' }).click()
+      if (width(p) > 1024) await p.getByRole('button', { name: 'Hide side panel' }).click()
       await p.getByTestId('item-more').click()
       await p.getByTestId('outline-open').click()
       await p.getByTestId('outline-dialog').waitFor()
@@ -339,7 +356,7 @@ test('design shots', async ({ page, browser, baseURL }) => {
     if (screen === 'retention') await p.getByTestId('setting-version_retention').waitFor()
     if (screen === 'workspace-trash') await p.getByText('Previous design notes', { exact: true }).waitFor()
     if (screen === 'activity-panel') {
-      if (p.viewportSize()!.width < 600) await p.getByRole('button', { name: 'Open navigation' }).click()
+      await showRail(p)
       await p.getByTestId('activity-panel-toggle').click()
     }
     // The first run is open.
@@ -350,31 +367,50 @@ test('design shots', async ({ page, browser, baseURL }) => {
       await run.click()
       await run.scrollIntoViewIfNeeded()
     }
+    if (screen === 'rail') {
+      await p.getByTestId('view-switch').waitFor()
+      await showRail(p)
+    }
+    if (screen.endsWith('-side')) {
+      const column = p.getByTestId(screen)
+      await p.getByTestId('item-more').waitFor()
+      if (width(p) >= 600 && width(p) <= 1024) await p.getByTestId('side-panel-toggle').click()
+      else if (width(p) < 600 && screen === 'issue-side') {
+        await p.getByTestId('item-more').click()
+        await p.getByTestId('attributes-open').click()
+      }
+      if (width(p) >= 600) await column.waitFor()
+    }
+    if (screen === 'issue-fields' && width(p) >= 600 && width(p) <= 1024) await p.getByTestId('side-panel-toggle').click()
     if (screen === 'issue-fields') await p.getByTestId('empty-fields').click()
     if (screen === 'page-version') {
-      if (p.viewportSize()!.width < 600) await p.getByTestId('item-more').click()
+      if (width(p) < 600) await p.getByTestId('item-more').click()
       await p.getByTestId('history-toggle').click()
       await p.getByTestId('history-row').last().click()
       await p.getByTestId('editor-diff').waitFor()
     }
     if (screen === 'account-menu') {
       await p.getByTestId('settings-body').waitFor()
-      if (p.viewportSize()!.width < 600) {
+      if (width(p) < 600) {
         await p.goto(routes.today, { waitUntil: 'load' })
-        await p.getByRole('button', { name: 'Open navigation' }).click()
       }
+      await showRail(p)
       await p.getByTestId('avatar').click()
       await p.getByTestId('avatar-menu').waitFor()
     }
     if (screen === 'switcher') {
-      if (p.viewportSize()!.width < 600) await p.getByRole('button', { name: 'Open navigation' }).click()
+      await showRail(p)
       await p.getByTestId('context-row').click()
       await p.getByTestId('workspace-menu').waitFor()
     }
-    if (screen === 'account-sheet') {
-      await p.getByRole('button', { name: /account menu/ }).click()
-      if (p.viewportSize()!.width < 600) await p.getByRole('dialog').waitFor()
+    if (screen === 'add-sheet' && width(p) < 600) await p.getByTestId('phone-add').click()
+    if (screen === 'project-sheet' && width(p) < 600) {
+      await p.getByTestId('phone-add').click()
+      await p.getByTestId('add-issue').click()
+      await p.getByRole('button', { name: /^Project: / }).click()
+      await p.getByRole('dialog', { name: 'Choose project' }).waitFor()
     }
+    if (screen === 'filter-sheet') await p.getByTestId('filter-button').click()
     if (screen === 'users-deactivate') await p.getByRole('button', { name: `Deactivate editor-${key.toLowerCase()}` }).click()
     if (screen === 'trash') await p.getByTestId('trash').scrollIntoViewIfNeeded()
     if (screen === 'palette' || screen === 'shortcuts') {
@@ -387,7 +423,14 @@ test('design shots', async ({ page, browser, baseURL }) => {
       if (screen === 'shortcuts') await p.keyboard.press('Enter')
     }
     if (screen === 'board' || screen === 'list') {
-      await p.getByTestId('view-switch').getByRole('radio', { name: screen === 'board' ? 'Board' : 'List' }).click()
+      const other = screen === 'board' ? 'Board' : 'List'
+      const phoneSwitch = p.getByRole('button', { name: `Show as ${screen}` })
+      if (width(p) >= 600) await p.getByTestId('view-switch').getByRole('radio', { name: other }).click()
+      // The phone's button is there only while the other view shows.
+      else {
+        await p.getByTestId('view-switch').waitFor()
+        if (await phoneSwitch.count()) await phoneSwitch.click()
+      }
       if (screen === 'board') await p.getByTestId('board').waitFor()
     }
     await p.waitForTimeout(400) // let entrance motion settle
@@ -413,7 +456,10 @@ test('design shots', async ({ page, browser, baseURL }) => {
     }
   }
   for (const viewport of opts.viewports) {
-    for (const p of [page, admin, todayPage]) await p?.setViewportSize(sizes[viewport])
+    for (const p of [page, admin, todayPage]) {
+      await p?.setViewportSize(sizes[viewport])
+      await p?.context().newCDPSession(p).then((cdp) => cdp.send('Emulation.setTouchEmulationEnabled', { enabled: viewport === 'tablet' }))
+    }
     for (const theme of opts.themes) {
       for (const p of [page, admin, todayPage]) await p?.emulateMedia({ colorScheme: theme })
       for (const screen of opts.screens) {

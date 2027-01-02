@@ -172,8 +172,8 @@ Always:
   before shipping. Run `scripts/dev.sh shots --screens <names>` for the
   screens the batch changes. It builds the app when needed and prints the
   screenshot paths. Review desktop light by default. Add `--themes light,dark`
-  for colour or theme changes and `--viewports desktop,phone` for layout or
-  phone behaviour changes. Run `dev shots` to see the available screen names.
+  for colour or theme changes and `--viewports desktop,tablet,phone` for layout,
+  tablet or phone behaviour changes. Run `dev shots` to see the available screen names.
   When a screen fails, the others are still taken; `dev log shots` prints
   the failures.
   Never write a temporary spec for screenshots.

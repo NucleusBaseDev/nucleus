@@ -19,16 +19,12 @@
   }
 }
 
-/* Phone: over the title. */
-.keyline {
-  align-items: center;
-  display: flex;
-  margin-bottom: var(--spacing-1);
-}
-
-/* Its touch area doesn't make the line higher. */
-.keyCopy {
-  margin-block: calc(var(--space-14) * -1);
+/* Phone: why the "⋯" menu has no previous and next issue. */
+.stepsFailed {
+  color: var(--muted);
+  display: block;
+  font-size: var(--text-meta);
+  margin-bottom: var(--space-8);
 }
 
 .toProject {

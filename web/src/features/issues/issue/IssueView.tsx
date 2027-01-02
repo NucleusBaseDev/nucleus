@@ -1,4 +1,4 @@
-import { useCallback, useState, type MouseEvent } from 'react'
+import { useCallback, useRef, useState, type MouseEvent } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useKbContext } from '../../../data/kbContext'
 import type { IssueRef, IssueRow, ProjectRow } from '../../../data/issues'
@@ -26,12 +26,14 @@ import { SubIssues } from '../SubIssues'
 import { CommentComposer, Timeline } from '../Timeline'
 import { useAddLine } from '../useAddLine'
 import { useIssueTrash } from '../useIssueTrash'
-import { AttributeChips, AttributeSidebar, StatusAbove } from './Attributes'
+import { AttributeSheet, AttributeSidebar, ErrorNote, StatusAbove } from './Attributes'
 import { issueFamily } from './family'
 import { IssueDescription } from './IssueDescription'
 import { IssueHead } from './IssueHead'
+import { IssueNavigationStatus } from './IssueNavigationStatus'
 import { IssueSteps } from './IssueSteps'
 import { IssueVersionPreview } from './IssueVersionPreview'
+import { stepActions } from './stepActions'
 import { useAttributeEdits } from './useAttributeEdits'
 import type { FoldMemory } from './useFoldedFields'
 import { useAttributePicker } from './useAttributePicker'
@@ -48,9 +50,9 @@ const opensElsewhere = (e: MouseEvent) => e.metaKey || e.ctrlKey || e.shiftKey
 
 /**
  * One open issue: its header with the path to the project, the steps to its
- * neighbours (J/K) and the actions; `Esc` goes back (phone: one line with Back,
- * the actions in its "⋯" menu), the main column (title, meta, description in the editor with autosave; ⌘S saves a version), and the attribute sidebar, with the status and its next step first (phone: those two over the title, the rest a row of
- * chips), or the History panel when open; the comment box stays at the bottom, or Accept and Send back when the issue waits for a person. Title and description open
+ * neighbours (J/K) and the actions; `Esc` goes back (phone: Back, the key and Copy for agent,
+ * the rest in the "⋯" menu), the main column (title, meta, description in the editor with autosave; ⌘S saves a version), and the attribute sidebar, with the status and its next step first (phone: those two over the title, the rest in a
+ * sheet from "⋯"), or the History panel when open; the comment box stays at the bottom, or Accept and Send back when the issue waits for a person. Title and description open
  * read-only; the Edit button or `E` edits them.
  */
 export function IssueView({ issue, project, version, server, flash, flashArrow }: { flash?: 1 | -1; flashArrow: (direction: 1 | -1) => void; issue: IssueRow; project: ProjectRow; version?: string; server?: IssueRef }) {
@@ -59,7 +61,7 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
   const phone = useIsPhone()
   const list = useProjectIssues(orgId, project.id)
   const steps = useIssueSteps(orgId, issue, project, flashArrow)
-  const side = useSidePanel()
+  const side = useSidePanel(issue.id)
   const { canEdit, editRefused, canAdmin, canTrash, userId } = useIssueRights(orgId, issue, project)
   const detail = useIssueDetail(orgId, issue.id)
   // Versions, links and comments exist only for issues the server confirmed.
@@ -76,7 +78,24 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
   const waiting = waitsForPerson(status) ? status : undefined
   // Phone: two buttons for who may press them. Accept is the next step of an issue that waits.
   const statusAbove = phone && canEdit && !waiting
-  const { picker, setPicker, open: openPicker } = useAttributePicker({ issue, project, canEdit, statusAbove, showPanel: side.show })
+  const [attributesOpen, setAttributesOpen] = useState(false)
+  if (attributesOpen && !phone) setAttributesOpen(false)
+  const afterOpening = useRef<(() => void) | null>(null)
+  const showAttributes = (then: () => void) => {
+    if (!phone) {
+      side.show()
+      return then()
+    }
+    if (attributesOpen) return then()
+    // The sheet takes the focus as it opens, which would close the picker: it follows.
+    afterOpening.current = then
+    setAttributesOpen(true)
+  }
+  const attributesOpened = () => {
+    afterOpening.current?.()
+    afterOpening.current = null
+  }
+  const { picker, setPicker, open: openPicker } = useAttributePicker({ issue, project, canEdit, statusAbove, showPanel: showAttributes })
   useIssueCommands({ go: steps.go, canEdit, openPicker })
   const edit = useEditMode({
     canEnter: () => canEdit && !!detail,
@@ -105,6 +124,7 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
     if (!on && waiting && document.activeElement?.closest('[data-testid="comment-composer"]')) heading.current?.focus({ preventScroll: true })
   }, [waiting, heading])
   const attributes = { issue, project, canEdit, picker, setPicker, choose, error, parent, parentOptions, confirmed }
+  const folds = { memory, remember }
   const bar = confirmed && canEdit
   const historyShown = v.open && confirmed
   const history = <HistoryPanel orgId={orgId} kind="issue" itemId={issue.id} v={v} />
@@ -112,44 +132,47 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
   const key = issue.key ? [{ name: issue.key, shown: <span data-testid="issue-key">{issue.key}</span>, isKey: true }] : []
   // An agent finds what the server has.
   const line = issue.key && confirmed ? issueLine({ id: issue.id, key: issue.key, title: issue.title }) : undefined
-  const copy = <CopyForAgent className={phone ? styles.keyCopy : undefined} line={line} />
+  const checking = waiting && confirmed ? { workspaceId: project.workspaceId, issueId: issue.id } : undefined
   const toProject = (
     <Link className={styles.toProject} to="/o/$orgId/p/$projectKey" params={{ orgId, projectKey: project.keyPrefix }} search={steps.listSearch} onClick={(e) => !opensElsewhere(e) && steps.onLeave()}>
       {project.name}
     </Link>
   )
   const trash = useIssueTrash({ orgId, workspaceId: project.workspaceId, issue, subIssues: subs.length, descendants, admin: canAdmin, userId, onTrashed: steps.toList })
-  const more = confirmed && canTrash ? [trash.action] : []
+  const more = [
+    ...(phone ? [{ label: 'Attributes', run: () => setAttributesOpen(true), testId: 'attributes-open' }, ...stepActions(steps, checking)] : []),
+    ...(confirmed && canTrash ? [trash.action] : []),
+  ]
 
   return (
     <article className={styles.view} data-fill-box="" data-testid="issue-view" data-open-issue={issue.id} aria-labelledby="issue-title">
-      {/* On the phone the key stands over the title: beside four buttons there is no room for it (FEN-330). */}
       <ItemHeader
-        path={!phone && <ItemPath steps={[{ name: project.name, shown: toProject }, ...key]} testId="issue-keyline" />}
-        copy={!phone && copy}
+        onBack={steps.back}
+        path={<ItemPath steps={phone ? key : [{ name: project.name, shown: toProject }, ...key]} testId="issue-keyline" />}
+        copy={<CopyForAgent line={line} />}
         afterPath={<ItemName name={typed?.trim() || issue.title} title={heading} />}
-        steps={<IssueSteps steps={steps} flash={flash} checking={waiting && confirmed ? { workspaceId: project.workspaceId, issueId: issue.id } : undefined} />}
+        steps={!phone && <IssueSteps steps={steps} flash={flash} checking={checking} />}
         actionsRef={setActions}
-        side={<PanelToggle side="right" shown={side.shown} onToggle={side.toggle} />}
+        side={<PanelToggle side="right" shown={side.shown} moved={side.over && side.shown} onToggle={side.toggle} />}
       />
       {trash.confirm}
+      {phone && attributesOpen && (
+        <AttributeSheet {...attributes} folds={folds} statusAbove={statusAbove} onOpened={attributesOpened} onClose={() => setAttributesOpen(false)} returnFocus={() => edit.button.current?.focus()} />
+      )}
 
       <ItemLayout
         testId="issue-layout"
         sideTestId="issue-side"
         sideShown={side.shown}
+        over={side.over ? { onClose: side.close } : undefined}
         barBelow={bar}
-        side={phone ? undefined : historyShown ? history : <aside className={styles.attributes} aria-label="Attributes"><AttributeSidebar {...attributes} folds={{ memory, remember }} /></aside>}
+        side={phone ? undefined : historyShown ? history : <aside className={styles.attributes} aria-label="Attributes"><AttributeSidebar {...attributes} folds={folds} /></aside>}
       >
         <div className={styles.main}>
           {statusAbove && <StatusAbove {...attributes} />}
-          {phone && key.length > 0 && <div className={styles.keyline}><ItemPath steps={key} testId="issue-keyline" />{copy}</div>}
+          {phone && steps.status === 'failed' && <IssueNavigationStatus className={styles.stepsFailed} failed retry={steps.retry} />}
           <IssueHead orgId={orgId} issue={issue} editing={edit.editing} commitRef={commitTitle} headingRef={heading} onTyping={setTyped} subIssues={subs.length} line={waiting && <CheckLine issue={issue} status={waiting} server={server} />} />
-          {phone && side.shown && (
-            <div data-side-panel="">
-              <AttributeChips {...attributes} folds={{ memory, remember }} statusAbove={statusAbove} />
-            </div>
-          )}
+          {phone && !attributesOpen && !(statusAbove && error?.field === 'status') && <ErrorNote error={error} />}
           {v.note && <RestoreNote note={v.note} onDismiss={v.dismissNote} />}
           <IssueDescription key={descriptionKey} orgId={orgId} issue={issue} v={controls} flushRef={flushDescription} confirmed={confirmed} edit={edit} actions={actions} more={more} canEdit={canEdit} checking={!!waiting}>
             {v.previewId && detail && <IssueVersionPreview orgId={orgId} issue={issue} project={project} server={server} description={detail.description} v={controls} />}
@@ -166,7 +189,7 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
           {confirmed && <LinkedPages orgId={orgId} issueId={issue.id} canEdit={canEdit} line={addLine.page} />}
           {confirmed && canEdit && <AddLine places={addLine} />}
           {confirmed && <Timeline orgId={orgId} issueId={issue.id} revision={issue.revision} />}
-          {phone && side.shown && historyShown && <div data-side-panel="">{history}</div>}
+          {phone && historyShown && <div data-side-panel="">{history}</div>}
         </div>
       </ItemLayout>
       {bar && ((waiting && !writing) || asking

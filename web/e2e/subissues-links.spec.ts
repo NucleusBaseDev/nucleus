@@ -1,6 +1,6 @@
 import { activate, expect, test, type APIRequestContext, type Page } from './test.ts'
 import { v7 as uuidv7 } from 'uuid'
-import { cmd, firstOrg, leaveIssue, openEmptyFields, type Org } from './kb-helpers.ts'
+import { closeAttributes, cmd, firstOrg, leaveIssue, openAttributes, openEmptyFields, type Org } from './kb-helpers.ts'
 
 // FEN-64, FEN-65 (BEN-43, BEN-44): sub-issues and typed links on the issue
 // view. Issues created with a parent (as an agent does) are listed under it
@@ -52,11 +52,14 @@ test('sub-issues, the parent picker, Back to the parent, typed links and trash',
   await expect(picker.getByTestId('option-name')).toHaveText(['No parent', `${fence.key} Paint the fence`])
   await page.keyboard.press('Escape')
   await expect(picker).toBeHidden()
+  await closeAttributes(page)
 
   // ---- Back from a sub-issue opened here returns here, then to the list ----
   await activate(subs.getByRole('link', { name: new RegExp(gutter.key) }))
   await expect(page).toHaveURL(new RegExp(`/issue/${gutter.key}$`))
+  await openAttributes(page)
   await expect(page.getByTestId('issue-parent')).toHaveAccessibleName(`Parent: ${roof.key} Fix the roof, change parent`)
+  await closeAttributes(page)
   await leaveIssue(page)
   await expect(page).toHaveURL(new RegExp(`/issue/${roof.key}$`))
   await leaveIssue(page)
@@ -73,6 +76,7 @@ test('sub-issues, the parent picker, Back to the parent, typed links and trash',
   await expect(roofOption).toHaveAttribute('data-highlighted', '')
   await parentFilter.press('Enter')
   await expect(page.getByTestId('issue-parent')).toHaveAccessibleName(`Parent: ${roof.key} Fix the roof, change parent`)
+  await closeAttributes(page)
   await expect.poll(async () => (await read(page, org, fence.key)).parentId).toBe(roof.id)
   await expect(cmd(page.request, 'issues.SetParent', { orgId: org.orgId, issueId: roof.id, parentId: fence.id })).rejects.toThrow(/cycle/)
 

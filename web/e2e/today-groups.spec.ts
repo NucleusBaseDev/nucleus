@@ -1,7 +1,7 @@
 import type { Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { agentOf } from './agent-helpers.ts'
-import { cmd, createPage, isolatedOrg, isPhone, leaveIssue, openRail, readPage, uniq } from './kb-helpers.ts'
+import { cmd, createPage, expectAllWorkspaces, isolatedOrg, isPhone, leaveIssue, openRail, readPage, setAllWorkspaces, uniq } from './kb-helpers.ts'
 import { activate, expect, test } from './test.ts'
 
 const password = 'member password 1234'
@@ -127,7 +127,7 @@ test('going back to Today returns to the same row, scope and folded groups', asy
   await due('Folded away')
   await createPage(root.request, org, { name: 'Build order' })
   await page.goto(url)
-  await activate(page.getByRole('switch', { name: 'All workspaces' }))
+  await setAllWorkspaces(page)
   await activate(head(page, 'Due').getByRole('button'))
   await expect(rows(page, 'Due')).toHaveCount(0)
 
@@ -145,7 +145,7 @@ test('going back to Today returns to the same row, scope and folded groups', asy
   const returned = async (row: ReturnType<typeof rows>, top: number) => {
     await expect(row.getByRole('link')).toBeFocused()
     await expect.poll(() => box.evaluate((el) => el.scrollTop)).toBe(top)
-    await expect(page.getByRole('switch', { name: 'All workspaces' })).toBeChecked()
+    await expectAllWorkspaces(page, true)
     await expect(head(page, 'Due').getByRole('button')).toHaveAttribute('aria-expanded', 'false')
   }
   const last = rows(page, 'Needs you').nth(55)
@@ -176,7 +176,7 @@ test('going back to Today returns to the same row, scope and folded groups', asy
   await page.goto(`/o/${org.orgId}/p/GRP`)
   await page.goto(url)
   await expect(rows(page, 'Due')).toHaveCount(1)
-  await expect(page.getByRole('switch', { name: 'All workspaces' })).not.toBeChecked()
+  await expectAllWorkspaces(page, false)
   await ctx.close()
 })
 

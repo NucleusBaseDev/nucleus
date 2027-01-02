@@ -6,7 +6,7 @@
 }
 
 /* 44px big there: the dots stay where they are. */
-@media (width < 600px), (pointer: coarse) {
+@media (width <= 1024px), (pointer: coarse) {
   .corner {
     right: -3px;
     top: -3px;

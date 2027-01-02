@@ -1,6 +1,6 @@
 import { v7 as uuidv7 } from 'uuid'
 import { activate, expect, test, type Page } from './test.ts'
-import { cmd, createFolder, createPage, isolatedOrg, isPhone, openRail, readTree, row as treeRow, uniq, type Org } from './kb-helpers.ts'
+import { cmd, createFolder, createPage, expandFolders, isolatedOrg, isPhone, openRail, readTree, row as treeRow, showAs, uniq, type Org } from './kb-helpers.ts'
 
 // Undo after a status change, a move and trash: the one message that offers
 // it, by pointer and by keyboard, offline, and when someone else changed the
@@ -119,7 +119,7 @@ test('a move in the order by hand and to another column goes back to its place',
   await expect(titles(page)).toHaveText(['Alder', 'Birch', 'Cedar'])
   await expect.poll(order).toEqual(['Alder', 'Birch', 'Cedar'])
 
-  await activate(page.getByRole('radio', { name: 'Board' }))
+  await showAs(page, 'Board')
   const card = page.getByTestId('board-card').filter({ hasText: 'Alder' })
   await activate(card.getByTestId('card-menu-button'))
   await activate(page.getByTestId('card-menu').getByRole('menuitemradio', { name: 'In progress' }))
@@ -138,6 +138,7 @@ test('a page moved to another folder goes back', async ({ page }) => {
   const folder = async () => (await readTree(page.request, org)).pages.find((p) => p.id === id)?.folderId
   await page.goto(`/o/${org.orgId}/page/${id}`)
   await openRail(page)
+  await expandFolders(page, 'Plans')
   await activate(treeRow(page, 'Notes').getByRole('button', { name: 'More actions for Notes' }))
   await activate(page.getByRole('menuitem', { name: 'Move to…' }))
   await activate(page.getByRole('dialog', { name: 'Move “Notes” to…' }).getByRole('button', { name: 'Archive', exact: true }))
@@ -147,8 +148,9 @@ test('a page moved to another folder goes back', async ({ page }) => {
   await expect(message(page)).toContainText('Notes moved to Archive')
   await activate(undo(page))
   await expect.poll(folder).toBe(from)
+  if (isPhone(page)) return
   await expect(page.getByTestId('kb-path')).toContainText('Plans')
-  if (!isPhone(page)) await expect(treeRow(page, 'Notes')).toBeFocused()
+  await expect(treeRow(page, 'Notes')).toBeFocused()
 })
 
 for (const keep of [false, true]) {

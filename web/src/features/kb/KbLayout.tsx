@@ -30,7 +30,6 @@ import { useKbActions } from './actions'
 import { AppCommands } from './AppCommands'
 import { PhoneNavigation } from './PhoneNavigation'
 import { KbRail } from './KbRail'
-import { WorkspaceAccount } from './rail/WorkspaceAccount'
 import { StorageNotice } from './StorageNotice'
 import screenState from '../../ui/screenState.module.css'
 import emptyState from '../../ui/emptyState.module.css'
@@ -115,7 +114,6 @@ export function KbLayout({ orgId, standalone, workspaceId: about, children }: { 
       {showBranding && <ThemeBinding at={at} />}
       <AppFrame
         rail={<KbRail />}
-        account={<WorkspaceAccount sheet />}
         navigation={PhoneNavigation}
         header={showBranding && <HeaderLogo at={at} name={openedProject?.name ?? ctx.ws.name} />}
       >

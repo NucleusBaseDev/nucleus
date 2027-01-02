@@ -57,7 +57,7 @@ vi.mock('../../data/queries', () => ({ useSession: () => ({ data: { user: { id: 
 vi.mock('../../data/kbContext', async (original) => ({ ...(await original<object>()), useKbContext: () => ({ orgId: 'org' }) }))
 vi.mock('../../data/kbHooks', () => ({ useKb: () => ({}) }))
 vi.mock('../undo', () => ({ useOfferUndo: () => (change: () => void) => change() }))
-vi.mock('../../ui/topBar', () => ({ useTopBar: () => undefined }))
+vi.mock('../../ui/topBar', () => ({ useTopBar: () => ({ start: document.body, end: document.body, side: document.body, banner: null }) }))
 vi.mock('../../ui/useIsPhone', () => ({ useIsPhone: () => false }))
 vi.mock('../../ui/usePanelShown', () => ({ usePanelShown: () => [true, vi.fn()] }))
 vi.mock('../../ui/commands/registry', () => ({
@@ -169,7 +169,7 @@ describe('issue screen roles (FR-10)', () => {
     expect(screen.getByTestId('issue-type').hasAttribute('aria-keyshortcuts')).toBe(false)
     expect(screen.queryByTestId('attr-hint')).toBeNull()
     // No Back on the computer: the path and Esc do the same (FEN-310).
-    expect(screen.queryByTestId('issue-back')).toBeNull()
+    expect(screen.queryByTestId('item-back')).toBeNull()
     expect(screen.getByRole('link', { name: 'Project' })).toBeTruthy()
   })
 

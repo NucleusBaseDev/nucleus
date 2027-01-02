@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
-import { cmd, createPage, isPhone, isolatedOrg, openEmptyFields, uniq } from './kb-helpers.ts'
+import { cmd, createPage, isPhone, isolatedOrg, openAttributes, openEmptyFields, uniq } from './kb-helpers.ts'
 import { activate, expect, test } from './test.ts'
 
 // FEN-328, FEN-268: an issue shows what it has. What it lacks is one line of
@@ -143,12 +143,18 @@ test('empty fields fold behind one line; a key opens its field, which stays once
   await cmd(page.request, 'issues.CreateLabel', { orgId: org.orgId, projectId: project.id, labelId: uuidv7(), name: 'Design', color: 'sky' })
   await open(await create('Paint the shed'))
   const fold = page.getByTestId('empty-fields')
+  await openAttributes(page)
   await expect(fold).toHaveText('3 empty fields')
   await expect(fold).toHaveAttribute('aria-expanded', 'false')
-  for (const id of ['issue-priority', 'issue-assignee', 'issue-type', 'issue-status']) await expect(page.getByTestId(id)).toBeVisible()
+  for (const id of ['issue-priority', 'issue-assignee', 'issue-type']) await expect(page.getByTestId(id)).toBeVisible()
   const labels = page.getByTestId('issue-labels')
   await expect(labels).toHaveCount(0)
 
+  // On a phone the key opens the sheet with it.
+  if (isPhone(page)) {
+    await page.keyboard.press('Escape')
+    await expect(fold).toHaveCount(0)
+  }
   await page.keyboard.press('l')
   await expect(page.getByTestId('labels-picker').getByRole('combobox')).toBeFocused()
   await page.keyboard.press('Enter')
@@ -179,7 +185,10 @@ test('who may only read sees neither the add buttons nor the empty fields', asyn
   await reader.getByLabel('Username').fill(username)
   await reader.getByLabel('Password', { exact: true }).fill(password)
   await activate(reader.getByRole('button', { name: 'Sign in to Nucleus' }))
+  await expect(reader.getByTestId('issue-title')).toBeVisible()
+  await openAttributes(reader)
   await expect(reader.getByTestId('issue-assignee-readonly')).toContainText('Unassigned')
+  if (isPhone(reader)) await reader.keyboard.press('Escape')
   await expect(reader.getByTestId('timeline-event').first()).toBeVisible()
   for (const id of ['add-line', 'empty-fields', 'issue-labels-readonly', 'issue-due-readonly', 'issue-parent-readonly', 'sub-issues', 'issue-links', 'linked-pages']) {
     await expect(reader.getByTestId(id), id).toHaveCount(0)

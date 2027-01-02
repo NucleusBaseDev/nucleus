@@ -1,6 +1,8 @@
 import { Link, useRouterState } from '@tanstack/react-router'
+import { useContext } from 'react'
 import { requestHeadingFocus } from '../../ui/focus'
 import { ActivityIcon, PanelRightIcon } from '../../ui/icons'
+import { LeaveRailContext } from '../../ui/phoneMenu'
 import { useKbContext } from '../../data/kbContext'
 import { useActivityPanel } from './panelState'
 import { IconButton } from '../../ui/Button'
@@ -18,6 +20,8 @@ export function ActivityNav() {
   const path = useRouterState({ select: (s) => s.location.pathname })
   const here = path.endsWith(`/w/${ws.id}/activity`)
   const [open, setOpen] = useActivityPanel()
+  const leaveRail = useContext(LeaveRailContext)
+  const toggle = () => setOpen(!open)
   return (
     <div className={`${navItem.navRow} ${styles.activityNav}`} data-current={here || undefined}>
       <Link
@@ -45,7 +49,8 @@ export function ActivityNav() {
           aria-label="Open activity beside this screen"
           aria-pressed={open}
           title="Open activity beside this screen"
-          onClick={() => setOpen(!open)}
+          // A rail that lies over the screen makes way: the panel stands beside the screen.
+          onClick={() => (leaveRail ? leaveRail(toggle) : toggle())}
           data-testid="activity-panel-toggle"
         >
           <PanelRightIcon size={14} />

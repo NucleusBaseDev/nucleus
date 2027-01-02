@@ -58,10 +58,10 @@
   font-size: var(--text-ui);
 }
 
-/* In the phone's account sheet. */
-[data-menu='sheet'] .contextRow {
-  margin-block: var(--spacing-2);
-  min-height: var(--spacing-touch-min);
+@media (width < 600px) {
+  .contextRow {
+    min-height: var(--spacing-touch-min);
+  }
 }
 
 /* The role as well, to win over a menu's own scrolling: only the list scrolls. */

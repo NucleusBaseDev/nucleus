@@ -201,9 +201,9 @@ var (
 )
 
 var (
-	shotScreens   = []string{"home", "today", "list", "board", "issue", "issue-fields", "status-menu", "check", "check-send-back", "check-accepted", "page", "page-version", "outline", "copy-heading", "copy-by-hand", "choices", "choices-done", "ai-page", "activity", "activity-filter", "activity-panel", "users", "users-deactivate", "members", "password", "tokens", "accessibility", "appearance", "settings-menu", "account-menu", "account-sheet", "switcher", "settings", "theme", "projects", "statuses", "statuses-org", "statuses-remove", "project-settings", "organizations", "trash", "workspace-trash", "audit", "retention", "backup", "search", "palette", "shortcuts"}
+	shotScreens   = []string{"home", "today", "list", "board", "issue", "issue-side", "issue-fields", "status-menu", "check", "check-send-back", "check-accepted", "page", "page-side", "page-version", "outline", "copy-heading", "copy-by-hand", "choices", "choices-done", "ai-page", "activity", "activity-filter", "activity-panel", "users", "users-deactivate", "members", "password", "tokens", "accessibility", "appearance", "settings-menu", "account-menu", "add-sheet", "project-sheet", "filter-sheet", "rail", "switcher", "settings", "theme", "projects", "statuses", "statuses-org", "statuses-remove", "project-settings", "organizations", "trash", "workspace-trash", "audit", "retention", "backup", "search", "palette", "shortcuts"}
 	shotThemes    = []string{"light", "dark"}
-	shotViewports = []string{"desktop", "phone"}
+	shotViewports = []string{"desktop", "tablet", "phone"}
 )
 
 func cmdShots(args []string, out io.Writer) error {
@@ -219,7 +219,7 @@ func cmdShots(args []string, out io.Writer) error {
 }
 
 func shotOptions(args []string, out io.Writer) (map[string]any, error) {
-	fs := newFlags("shots", "shots --screens <names|all> [--themes light,dark] [--viewports desktop,phone]", out)
+	fs := newFlags("shots", "shots --screens <names|all> [--themes light,dark] [--viewports desktop,tablet,phone]", out)
 	screens := fs.String("screens", "", "screens to capture, or all for the full matrix")
 	themes := fs.String("themes", "light", "colour schemes")
 	viewports := fs.String("viewports", "desktop", "viewport sizes")

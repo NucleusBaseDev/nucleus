@@ -28,7 +28,7 @@
 }
 
 /* Desktop: this screen's fields and rows are lower, so more settings fit. Dialogs and menus open outside it. */
-@media (width >= 600px) and (pointer: fine) {
+@media (width > 1024px) and (pointer: fine) {
   .levelSettings {
     --control-height: 36px;
   }

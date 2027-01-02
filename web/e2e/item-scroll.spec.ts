@@ -153,16 +153,20 @@ for (const kind of ['page', 'issue'] as const) {
     await open(page, (await itemOf[kind](page)).url)
     const last = page.getByTestId(kind === 'page' ? 'backlinks' : 'issue-status')
     await expect(last).toBeAttached()
-    await expect(column(page)).toHaveCSS('position', 'static')
-    await expect(column(page)).not.toHaveAttribute('data-scrolls')
     await page.getByRole('link', { name: 'Skip to content' }).focus()
     await page.keyboard.press('Enter')
     await page.keyboard.press('PageDown')
     await expect.poll(() => top(content(page))).toBeGreaterThan(50)
     await settled(content(page))
-    await page.keyboard.press('End')
+    // The column opens over it, and scrolls on its own where it doesn't fit.
+    await page.keyboard.press(']')
     await expect(last).toBeInViewport()
-    await expect(name(page)).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Side panel' }).locator(':focus')).toHaveCount(1)
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('side-panel-toggle')).toBeFocused()
+    await page.keyboard.press('End')
+    await settled(content(page))
+    expect(await content(page).evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(2)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
 
@@ -171,7 +175,7 @@ for (const kind of ['page', 'issue'] as const) {
     await open(page, url)
     const title = titleOf(page, kind)
     await expect(name(page)).toHaveCount(0)
-    const header = page.getByTestId(isPhone(page) ? 'item-bar' : 'top-bar')
+    const header = page.getByTestId(isPhone(page) ? 'phone-header' : 'top-bar')
     const more = page.getByTestId('item-more')
     const before = { header: await box(header), more: await box(more) }
     await scrollTo(page, 400)
@@ -232,12 +236,13 @@ test('a long name is shortened before the path loses its last step', async ({ pa
     await scrollTo(page, 400)
     await expect(name(page)).toBeVisible()
     await expect.poll(() => name(page).evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
-    if (kind === 'page' || !isPhone(page)) {
+    // On the phone a page's name takes the place of its folder, and an issue's stands under its key.
+    if (kind === 'issue' || !isPhone(page)) {
       const last = path.getByText(kind === 'page' ? 'Home' : 'SCRL-1', { exact: true }).last()
       await expect(last).toBeInViewport()
       expect(await last.evaluate((el) => el.scrollWidth <= el.clientWidth || getComputedStyle(el).display === 'inline')).toBe(true)
     }
-    const end = page.getByTestId('side-panel-toggle')
+    const end = isPhone(page) ? page.getByRole('button', { name: 'Copy for agent', exact: true }) : page.getByTestId('side-panel-toggle')
     await expect(end).toBeInViewport({ ratio: 1 })
     expect((await box(name(page))).x + (await box(name(page))).width).toBeLessThanOrEqual((await box(end)).x)
   }
@@ -313,7 +318,7 @@ test('a link to a heading lands below the header', async ({ page }) => {
   })
   await open(page, `${url}?heading=${heading}`)
   const target = page.getByRole('heading', { name: 'The section' })
-  const header = page.getByTestId(isPhone(page) ? 'item-bar' : 'top-bar')
+  const header = page.getByTestId(isPhone(page) ? 'phone-header' : 'top-bar')
   await expect.poll(async () => {
     const [h, t] = [await box(header), await box(target)]
     return t.y - h.y - h.height
@@ -328,7 +333,7 @@ test('a page for AI shows its banner or its mark at every place, and says it onc
   const banner = page.getByTestId('ai-banner')
   await expect(banner).toBeInViewport({ ratio: 1 })
   await expect(mark(page)).toHaveCount(0)
-  const header = page.getByTestId(isPhone(page) ? 'item-bar' : 'top-bar')
+  const header = page.getByTestId(isPhone(page) ? 'phone-header' : 'top-bar')
   const height = (await box(header)).height
   for (const y of [6, 12, 16, 18, 22, 28, 34, 60, 120, 400, 99_999]) {
     await scrollTo(page, y)

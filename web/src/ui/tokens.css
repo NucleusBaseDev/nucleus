@@ -110,6 +110,7 @@
   --spacing-board-gap: 10px;
   --spacing-row-pad: 12px;
   --spacing-column-min: 264px;
+  --spacing-phone-header: 56px;
   --spacing-phone-margin: 18px;
   --spacing-phone-tabbar: 70px;
   --spacing-touch-min: 44px;
@@ -146,7 +147,6 @@
   --space-64: 64px;
   --space-68: 68px;
   --space-72: 72px;
-  --space-80: 80px;
   --space-88: 88px;
   --space-96: 96px;
   --space-100: 100px;
@@ -345,6 +345,7 @@
   --shadow-box: 0 0 0 1px var(--box-ring), 0 30px 70px -30px #000000E6, 0 0 80px -44px var(--box-glow);
   --shadow-card: 0 0 0 1px var(--card-ring);
   --shadow-menu: 0 0 0 1px var(--menu-ring), 0 24px 50px -20px #000000D9, 0 0 40px -22px #3BE8B533;
+  --shadow-over: -14px 0 32px -12px #000000B3; /* a tablet's right column, over the text */
 
   /* Recipes: components.glow-special-dark */
   --shadow-special-button:
@@ -578,6 +579,7 @@
   --shadow-box: 0 0 0 1px var(--box-ring), 0 34px 70px -36px var(--box-shadow-tint), 0 8px 18px -10px var(--box-shadow-ink);
   --shadow-card: 0 0 0 1px var(--card-ring), 0 2px 6px -3px var(--card-shadow-tint);
   --shadow-menu: 0 0 0 1px var(--menu-ring), 0 22px 44px -18px var(--menu-shadow-tint);
+  --shadow-over: -14px 0 32px -12px #16191B3D;
 
   /* Recipes: components.glow-special (light) */
   --shadow-special-button:
@@ -668,6 +670,7 @@
     --shadow-box: none;
     --shadow-card: none;
     --shadow-menu: none;
+    --shadow-over: none;
     --shadow-special-button: none;
     --shadow-special-field: none;
     --filter-special-tick: none;
@@ -678,6 +681,13 @@
     --shadow-subtle-chip: none;
     --shadow-subtle-workspace-card: none;
     --block-glow: transparent;
+  }
+}
+
+/* A tablet: a narrower margin around the rail and the content. */
+@media (600px <= width <= 1024px) {
+  :root {
+    --spacing-frame-margin: 12px;
   }
 }
 

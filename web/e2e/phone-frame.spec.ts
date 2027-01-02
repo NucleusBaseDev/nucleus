@@ -1,7 +1,7 @@
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, test as freshTest, signInForm } from './fresh-server.ts'
 import { activate, expect, routedTest, test } from './test.ts'
-import { closeQuickAdd, cmd, createPage, enterSettings, firstOrg, isolatedOrg, openRail, openSettings, uniq } from './kb-helpers.ts'
+import { closeQuickAdd, cmd, createPage, enterSettings, firstOrg, isolatedOrg, openAdd, openQuickAdd, openRail, openSettings, uniq } from './kb-helpers.ts'
 
 test('the workspace changes navigation at 600 CSS pixels', async ({ page }) => {
   const { orgId } = await firstOrg(page.request)
@@ -9,14 +9,17 @@ test('the workspace changes navigation at 600 CSS pixels', async ({ page }) => {
   await page.goto(`/o/${orgId}`)
   const main = page.getByRole('navigation', { name: 'Main' })
   const rail = page.getByRole('navigation', { name: 'Workspace' })
-  await expect(rail).toBeVisible()
+  // A tablet: the rail opens over the content.
+  const toggle = page.getByTestId('navigation-panel-toggle')
+  await expect(toggle).toBeVisible()
+  await expect(rail).toBeHidden()
   await expect(main).toHaveCount(0)
   await page.setViewportSize({ width: 599, height: 800 })
   await expect(main).toBeVisible()
   await expect(rail).toHaveCount(0)
   await expect(page.getByRole('main')).toHaveCSS('width', '599px')
   await page.setViewportSize({ width: 600, height: 800 })
-  await expect(rail).toBeVisible()
+  await expect(toggle).toBeVisible()
   await expect(main).toHaveCount(0)
 })
 
@@ -36,13 +39,12 @@ test('phone links track issues and pages, and New issue uses the remembered proj
   await expect(tabs.getByRole('link')).toHaveText(['Today', 'Projects', 'Knowledge', 'Search'])
   await activate(tabs.getByText('Today'))
   await expect(current).toHaveText('Today')
-  await activate(tabs.getByRole('button', { name: 'New issue' }))
-  const input = page.getByTestId('quick-add')
-  await expect(input).toBeFocused()
-  await expect(page).toHaveURL(new RegExp('/p/' + keyPrefix + '$'))
+  const input = await openQuickAdd(page)
   await input.fill('On the phone')
   await input.press('Enter')
   await closeQuickAdd(page)
+  await activate(tabs.getByText('Projects'))
+  await expect(page).toHaveURL(new RegExp('/p/' + keyPrefix + '$'))
   await activate(page.getByTestId('issue-row').getByRole('link'))
   await expect(page.getByTestId('issue-title')).toBeVisible()
   await expect(current).toHaveText('Projects')
@@ -89,14 +91,13 @@ routedTest('a pending Projects tap is dropped when the drawer opens meanwhile (F
   const name = uniq('Mobile')
   const projectId = uuidv7()
   await cmd(page.request, 'issues.CreateProject', { orgId: org.orgId, workspaceId: org.wsId, projectId, name, keyPrefix: 'M' + projectId.slice(-5).toUpperCase() })
-  const pageId = await createPage(page.request, org)
   let release!: () => void
   const held = new Promise<void>((resolve) => { release = resolve })
   await page.route(`**/api/v1/o/${org.orgId}/w/${org.wsId}/projects*`, async (route) => {
     await held
     await route.continue()
   })
-  await page.goto(`/o/${org.orgId}/page/${pageId}`)
+  await page.goto(`/o/${org.orgId}/w/${org.wsId}/today`)
   const tabs = page.getByRole('navigation', { name: 'Main' })
   let drawer
   try {
@@ -107,15 +108,16 @@ routedTest('a pending Projects tap is dropped when the drawer opens meanwhile (F
     release()
   }
   await expect(drawer.getByTestId('rail-projects')).toContainText(name)
-  await expect(page).toHaveURL(new RegExp('/page/' + pageId + '$'))
+  await expect(page).toHaveURL(/\/today$/)
   await expect(drawer).toBeVisible()
 })
 
-test('the drawer and avatar sheet return focus on dismissal and hand it to a destination', async ({ page }) => {
+test('the menu returns focus on dismissal and hands it to a destination', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  const org = await firstOrg(page.request)
-  const pageId = await createPage(page.request, org)
-  await page.goto(`/o/${org.orgId}/page/${pageId}`)
+  const org = await isolatedOrg(page.request, 'Phone menu')
+  await cmd(page.request, 'issues.CreateProject', { orgId: org.orgId, workspaceId: org.wsId, projectId: uuidv7(), name: 'Mobile', keyPrefix: 'MOB' })
+  await createPage(page.request, org)
+  await page.goto(`/o/${org.orgId}/w/${org.wsId}/today`)
   const drawer = await openRail(page)
   // The drawer shows the same context row and Projects list as the rail (FEN-176).
   await expect(drawer.getByTestId('context-row')).toBeVisible()
@@ -123,25 +125,20 @@ test('the drawer and avatar sheet return focus on dismissal and hand it to a des
   await expect(drawer.getByRole('tree')).toBeVisible()
   await activate(page.getByRole('button', { name: 'Close', exact: true }))
   await expect(page.getByTestId('open-rail')).toBeFocused()
-  const avatar = page.getByRole('button', { name: /account menu/ })
-  await activate(avatar)
-  const sheet = page.getByRole('dialog')
-  await expect(sheet.getByRole('heading')).toBeFocused()
-  await activate(sheet.getByRole('button', { name: /switch workspace/ }))
-  await expect(page.getByRole('menu')).toBeVisible()
+  await openRail(page)
+  const sheet = page.getByRole('dialog', { name: 'Menu' })
+  await activate(sheet.getByTestId('context-row'))
+  await expect(page.getByTestId('workspace-menu')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('workspace-menu')).toHaveCount(0)
+  await expect(sheet).toBeVisible()
+  await activate(sheet.getByRole('button', { name: /account menu/ }))
+  await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(sheet).toBeVisible()
-  // Settings and what it holds are in the navigation (FEN-298).
-  await expect(sheet.getByRole('link', { name: 'Activity', exact: true })).toBeVisible()
-  for (const name of ['Settings', 'Trash']) await expect(sheet.getByRole('link', { name, exact: true })).toHaveCount(0)
-  await expect(sheet.getByRole('switch')).toHaveCount(0)
-  await expect(sheet.getByRole('button', { name: 'Sign out' })).toBeVisible()
-  await activate(sheet.getByRole('button', { name: 'Close', exact: true }))
-  await expect(avatar).toBeFocused()
-  await activate(avatar)
-  await activate(sheet.getByRole('link', { name: 'Activity', exact: true }))
+  await activate(sheet.getByTestId('rail-projects').getByRole('link').first())
   await expect(sheet).toHaveCount(0)
-  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeFocused()
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
 })
 
 routedTest('organization-wide Search keeps the phone tabs in the originating workspace', async ({ page }) => {
@@ -174,16 +171,15 @@ routedTest('organization-wide Search keeps the phone tabs in the originating wor
   }
   await expect(tabs.getByRole('link', { name: 'Today' })).toHaveAttribute('href', `/o/${orgId}/w/${workspaceId}/today`)
   await activate(tabs.getByRole('link', { name: 'Search' }))
-  await expect(page.getByTestId('search-filter-ws')).toContainText('Any workspace')
+  await expect(page.getByTestId('search-filter-button')).toHaveAccessibleName('Filter')
   await page.getByRole('searchbox').fill('Phone')
   await expect(page).toHaveURL(/q=Phone/)
   await expect(tabs.getByRole('link', { name: 'Today' })).toHaveAttribute('href', `/o/${orgId}/w/${workspaceId}/today`)
-  await activate(tabs.getByRole('button', { name: 'New issue' }))
-  await expect(page).toHaveURL(new RegExp('/p/' + keyPrefix + '$'))
-  await expect(page.getByTestId('quick-add')).toBeFocused()
+  await openQuickAdd(page)
+  await expect(page.getByTestId('quick-add-sheet')).toContainText(keyPrefix)
 })
 
-freshTest('empty workspace and project-only reader have no New issue action', async ({ page, freshRoot }) => {
+freshTest('an empty workspace has no New issue, and a project-only reader no +', async ({ page, freshRoot }) => {
   const base = freshRoot.baseURL
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(base + '/login')
@@ -199,22 +195,25 @@ freshTest('empty workspace and project-only reader have no New issue action', as
   await expect(page.getByTestId('rail-projects')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(projects).toBeFocused()
-  await expect(tabs.getByRole('button', { name: 'New issue' })).toHaveCount(0)
+  const choices = await openAdd(page)
+  await expect(choices.getByTestId('add-page')).toBeVisible()
+  await expect(choices.getByTestId('add-issue')).toHaveCount(0)
+  await page.keyboard.press('Escape')
   const projectId = uuidv7()
   await cmd(page.request, 'issues.CreateProject', { orgId, workspaceId: wsId, projectId, name: 'Read only', keyPrefix: 'READ' }, base)
   const userId = uuidv7()
   const password = 'phone reader password'
   await cmd(page.request, 'org.CreateUser', { userId, username: 'reader', password }, base)
   await cmd(page.request, 'org.GrantRole', { orgId, userId, resourceKind: 'project', resourceId: projectId, role: 'read_only' }, base)
-  const avatar = page.getByRole('button', { name: /account menu/ })
-  await activate(avatar)
-  await activate(page.getByRole('button', { name: 'Sign out' }))
+  const rail = await openRail(page)
+  await activate(rail.getByRole('button', { name: /account menu/ }))
+  await activate(page.getByRole('menuitem', { name: 'Sign out' }))
   await page.getByLabel('Username').fill('reader')
   await page.getByLabel('Password', { exact: true }).fill(password)
   await activate(page.getByRole('button', { name: 'Sign in to Nucleus' }))
   await activate(tabs.getByRole('link', { name: 'Projects' }))
   await expect(page.getByRole('heading', { name: 'Read only' })).toBeVisible()
-  await expect(tabs.getByRole('button', { name: 'New issue' })).toHaveCount(0)
+  await expect(tabs.getByRole('button', { name: 'New', exact: true })).toHaveCount(0)
   const drawer = await openRail(page)
   await expect(drawer.getByRole('region', { name: 'Knowledge' })).toHaveCount(0)
   // Settings is about the open project, the one thing they can read, and has no Trash.
@@ -226,36 +225,37 @@ freshTest('empty workspace and project-only reader have no New issue action', as
   await expect(page.getByTestId('settings-level')).toHaveAttribute('data-level', `project:${projectId}`)
 })
 
-test('the phone palette cancels back to the avatar, opens a page and runs a command', async ({ page }) => {
+test('the phone palette cancels back to Menu, opens a page and runs a command', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const org = await firstOrg(page.request)
   const name = uniq('Field notes')
   const id = await createPage(page.request, org, { name })
   await page.goto(`/o/${org.orgId}`)
-  const avatar = page.getByRole('button', { name: /account menu/ })
+  const menu = page.getByRole('button', { name: 'Menu', exact: true })
   const palette = page.getByTestId('palette')
   const field = palette.getByRole('combobox')
   async function open() {
-    await activate(avatar)
-    await activate(page.getByRole('button', { name: 'Command palette' }))
+    await activate((await openRail(page)).getByRole('button', { name: 'Command palette' }))
     await expect(field).toBeFocused()
     await expect(palette).toBeInViewport({ ratio: 1 })
   }
   await open()
   await activate(palette.getByRole('button', { name: 'Cancel' }))
-  await expect(avatar).toBeFocused()
+  await expect(menu).toBeFocused()
   await open()
   await field.fill(name)
   await activate(palette.getByTestId('palette-item-page').filter({ hasText: name }))
   await expect(page).toHaveURL(new RegExp('/page/' + id + '$'))
   await expect(page.getByTestId('editor')).toBeVisible()
+  // A page has Back in its header: the menu is on the screens with a title.
+  await activate(page.getByRole('navigation', { name: 'Main' }).getByText('Today'))
   await open()
   await field.fill('>show shortcuts')
   await activate(palette.getByRole('option', { name: 'Show shortcuts' }))
   const list = page.getByTestId('shortcut-list')
   await expect(list.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeVisible()
   await activate(list.getByRole('button', { name: 'Close' }))
-  await expect(avatar).toBeFocused()
+  await expect(menu).toBeFocused()
 })
 
 freshTest('Settings on the phone saves appearance, safe mode, shortcut and password changes', async ({ page, freshRoot }) => {

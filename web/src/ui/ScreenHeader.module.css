@@ -57,37 +57,34 @@
   }
 }
 
-/* The phone: at the top of the content, the controls beside the title or, when they fill a line, under it. */
-.inContent {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-3);
-  margin-bottom: var(--spacing-4);
-}
-
-.inContent .what {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-/* A cover lies behind a veil of the box; the title has the box itself behind it. */
-:root[data-cover] .inContent[data-cover-place] {
-  background: linear-gradient(var(--cover-veil), var(--cover-veil)), var(--theme-cover) center / cover, var(--box);
-  border-radius: var(--round-card);
-  padding: var(--spacing-4);
-}
-
-:root[data-cover] .inContent[data-cover-place] .what {
-  background: var(--box);
+/* The phone's row: one line too, and the summary is only said. */
+.onPhone {
   border-radius: var(--round-control);
-  flex-grow: 0;
-  flex-basis: auto;
-  padding: var(--spacing-2) var(--spacing-3);
+  min-width: 0;
 }
 
-:root[data-cover] .inStrip[data-cover-place] {
+.onPhone .title {
+  background-position: 0 0;
+  background-size: 100% 100%;
+  font-size: var(--text-heading);
+  line-height: var(--line-heading);
+  overflow: hidden;
+  padding-bottom: 0.08em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.onPhone .summary {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+/* A cover lies behind a veil of the box (ui/AppFrame.module.css); the title has the box itself behind it. */
+:root[data-cover] :is(.inStrip, .onPhone)[data-cover-place] {
   background: var(--box);
   padding: 0 var(--space-8);
 }

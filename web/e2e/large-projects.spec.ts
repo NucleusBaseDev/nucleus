@@ -1,6 +1,6 @@
 import { v7 as uuidv7 } from 'uuid'
 import { activate, expect, test, type Page } from './test.ts'
-import { cmd, closeQuickAdd, isolatedOrg, isPhone, openQuickAdd, type Org } from './kb-helpers.ts'
+import { cmd, closeQuickAdd, expectPosition, isolatedOrg, isPhone, issueStep, openQuickAdd, showAs, type Org } from './kb-helpers.ts'
 
 // A project of 1,200 issues loads its list page by page. Its counts, and the
 // place of an issue in it, are right from the first page on.
@@ -27,7 +27,6 @@ async function bigProject(page: Page) {
 }
 
 const row = (page: Page, title: string) => page.getByTestId('issue-row').filter({ has: page.getByTestId('row-title').getByText(title, { exact: true }) })
-const position = (page: Page) => page.getByTestId('issue-position')
 
 test('the open count and the group counts cover the whole project and follow every change', async ({ page }) => {
   const { org, project } = await bigProject(page)
@@ -63,7 +62,7 @@ test('the open count and the group counts cover the whole project and follow eve
 
   // The board's columns say the same.
   await page.goto(`/o/${org.orgId}/p/${project.keyPrefix}`)
-  await page.getByTestId('view-switch').getByRole('radio', { name: 'Board' }).click()
+  await showAs(page, 'Board')
   await expect(page.getByTestId('board-column').filter({ has: page.getByTestId('column-name').getByText('Todo', { exact: true }) }).getByTestId('column-count')).toHaveText('1100')
 })
 
@@ -74,25 +73,29 @@ test('J, K and the position work from the start, the middle and the end, in the 
   const open = (n: number) => page.goto(`/o/${org.orgId}/issue/BIG-${n}`)
   const at = async (place: string, n: number) => {
     await expect(page.getByTestId('issue-title')).toHaveText(name(n))
-    await expect(position(page)).toContainText(place)
     await expect(page.getByText('Loading issue navigation…')).toHaveCount(0)
+    await expectPosition(page, place)
   }
 
   // By status, newest first: 1200 to 101 in Todo, then 100 to 1 in Done.
   await open(1200)
   await at('1 of 1200', 1200)
-  await expect(page.getByRole('button', { name: 'Previous issue' })).toHaveAttribute('aria-disabled', 'true')
+  const atEnd = async (name: 'Previous issue' | 'Next issue') => {
+    await expect(await issueStep(page, name)).toHaveAttribute('aria-disabled', 'true')
+    if (isPhone(page)) await page.keyboard.press('Escape')
+  }
+  await atEnd('Previous issue')
   await page.keyboard.press('j')
   await at('2 of 1200', 1199)
   await open(101)
   await at('1100 of 1200', 101)
-  await activate(page.getByRole('button', { name: 'Next issue' }))
+  await activate(await issueStep(page, 'Next issue'))
   await at('1101 of 1200', 100)
   await page.keyboard.press('k')
   await at('1100 of 1200', 101)
   await open(1)
   await at('1200 of 1200', 1)
-  await expect(page.getByRole('button', { name: 'Next issue' })).toHaveAttribute('aria-disabled', 'true')
+  await atEnd('Next issue')
   await page.keyboard.press('k')
   await at('1199 of 1200', 2)
 
@@ -110,9 +113,8 @@ test('J, K and the position work from the start, the middle and the end, in the 
   await at('11 of 1100', 1190)
   const { issue } = await (await page.request.get(`/api/v1/o/${org.orgId}/issue/BIG-1190`)).json()
   await cmd(page.request, 'issues.SetStatus', { orgId: org.orgId, issueId: issue.id, status: 'Done' })
-  await expect(position(page)).toHaveText('Not in this view')
-  // Said in full, on the phone's one line too.
-  expect(await position(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  // Said in full.
+  await expectPosition(page, 'Not in this view')
   await page.keyboard.press('j')
   await at('1 of 1099', 1200)
 })
@@ -136,7 +138,7 @@ test('the server places issues in the order the list and the board show', async 
   for (const layout of ['list', 'board']) {
     for (const view of ['sort=title&group=status', 'sort=title&group=label', 'sort=priority&dir=asc&group=none', 'sort=updated&group=priority']) {
       await page.goto(`/o/${org.orgId}/p/ORD?${view}`)
-      await page.getByTestId('view-switch').getByRole('radio', { name: layout === 'list' ? 'List' : 'Board' }).click()
+      await showAs(page, layout === 'list' ? 'List' : 'Board')
       const items = page.getByTestId(layout === 'list' ? 'issue-row' : 'board-card')
       await expect.poll(() => items.count()).toBeGreaterThanOrEqual(made.length)
       const shown = await items.evaluateAll((els) => [...new Set(els.map((e) => e.getAttribute('data-issue-id')))])

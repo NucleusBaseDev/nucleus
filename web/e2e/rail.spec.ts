@@ -49,7 +49,7 @@ test('the nav rows are 34px, 2px apart, with icons, Today count, Search key cap 
 })
 
 test('the avatar menu is as wide as the rail, flush with its edges, in the drawn order, and works by keyboard', async ({ page }) => {
-  test.skip(isPhone(page), 'the phone uses the avatar sheet')
+  test.skip(isPhone(page), 'the widths are the computer’s')
   const org = await firstOrg(page.request)
   for (const [width, height] of [[1440, 900], [1024, 700], [1920, 1080]]) {
     await page.setViewportSize({ width, height })
@@ -69,12 +69,12 @@ test('the avatar menu is as wide as the rail, flush with its edges, in the drawn
     }).toBe(true)
     const m = (await menu.boundingBox())!
     // The open menu hides the rest of the page from the accessibility tree: measure the rail by its element.
-    const r = (await page.locator('nav[data-rail]').boundingBox())!
-    const foot = (await page.locator('nav[data-rail] [data-rail-foot]').boundingBox())!
+    const r = (await page.locator('[data-rail]').boundingBox())!
+    const foot = (await page.locator('[data-rail] [data-rail-foot]').boundingBox())!
     expect([Math.round(m.x - r.x), Math.round(m.x + m.width - (r.x + r.width))], `menu edges at ${width}px`).toEqual([0, 0])
     expect(m.y + m.height).toBeLessThanOrEqual(foot.y)
     // No open dot beside the avatar; it keeps its glow.
-    expect(await page.locator('nav[data-rail] [data-testid="avatar"]').evaluate((el) => getComputedStyle(el, '::before').content)).toBe('none')
+    expect(await page.locator('[data-rail] [data-testid="avatar"]').evaluate((el) => getComputedStyle(el, '::before').content)).toBe('none')
     await page.keyboard.press('Escape')
   }
 

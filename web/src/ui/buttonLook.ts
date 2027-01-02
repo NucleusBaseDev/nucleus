@@ -3,7 +3,7 @@ import button from './button.module.css'
 
 /** main: the one main action of a screen area. quiet: inside text and rows. delete: trash, delete, revoke. normal: everything else. */
 export type ButtonKind = 'main' | 'normal' | 'quiet' | 'delete'
-/** 36px, or 28px in rows, bars and notices. Both are 44px on the phone and on touch. */
+/** 36px, or 28px in rows, bars and notices. Both are 44px on the phone, on a tablet and on touch. */
 export type ButtonSize = 'normal' | 'small'
 
 const KINDS: Record<ButtonKind, string | false> = { main: button.main, normal: false, quiet: button.quiet, delete: button.delete }

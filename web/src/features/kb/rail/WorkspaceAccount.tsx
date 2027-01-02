@@ -2,11 +2,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { signOut, useSession } from '../../../data/queries'
 import { announce } from '../../../ui/announce'
-import { PhoneAccount } from './PhoneAccount'
 import { RailFoot } from './RailFoot'
 
-/** The signed-in user's menus: the rail's footer, or with `sheet` the phone's avatar sheet. */
-export function WorkspaceAccount({ sheet = false }: { sheet?: boolean }) {
+/** The signed-in user's part of the rail: its footer. */
+export function WorkspaceAccount() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const user = useSession().data?.user
@@ -19,5 +18,5 @@ export function WorkspaceAccount({ sheet = false }: { sheet?: boolean }) {
     }
   }
   if (!user) return null
-  return sheet ? <PhoneAccount onSignOut={() => void onSignOut()} /> : <RailFoot username={user.username} onSignOut={() => void onSignOut()} />
+  return <RailFoot username={user.username} onSignOut={() => void onSignOut()} />
 }

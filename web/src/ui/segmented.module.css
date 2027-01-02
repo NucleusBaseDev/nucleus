@@ -56,7 +56,7 @@
   color: var(--accent-ink);
 }
 
-@media (width < 600px), (pointer: coarse) {
+@media (width <= 1024px), (pointer: coarse) {
   .segment {
     min-height: 38px;
     min-width: var(--spacing-touch-min);

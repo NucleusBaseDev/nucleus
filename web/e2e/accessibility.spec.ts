@@ -3,7 +3,7 @@ import type { BrowserContext } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { agentOf } from './agent-helpers.ts'
 import { KNOWN, type KnownProblem } from './a11yKnown.ts'
-import { cmd, createPage, enterEdit, isolatedOrg, isPhone, uniq, withIds, type Org } from './kb-helpers.ts'
+import { cmd, createPage, enterEdit, isolatedOrg, isPhone, showAs, uniq, withIds, type Org } from './kb-helpers.ts'
 import { CHOICES_DOC, SAMPLE_DOC } from './sample-doc.ts'
 import { activate, expect, test, type Page } from './test.ts'
 
@@ -58,7 +58,7 @@ async function seed(page: Page): Promise<Seed> {
 
 const project = async (page: Page, { org }: Seed, view: 'List' | 'Board') => {
   await page.goto(`/o/${org.orgId}/p/WEB`)
-  await activate(page.getByTestId('view-switch').getByRole('radio', { name: view }))
+  await showAs(page, view)
   await expect(page.getByText('Fix the stale draft')).toBeVisible()
 }
 const openPage = async (page: Page, { org, pageId }: Seed) => {

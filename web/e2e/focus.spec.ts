@@ -234,6 +234,8 @@ test('arrows and J K move through the project list; Enter opens; coming back res
   // The 300ms feedback can appear and disappear between Playwright polls under load.
   // Observe the attribute before pressing the key, including a flash on a replaced button.
   const pressWithFlash = async (key: string, label: string) => {
+    // A phone has no arrows to flash.
+    if (isPhone(page)) return page.keyboard.press(key)
     await page.evaluate((label) => {
       const selector = `button[aria-label="${label}"]`
       delete document.body.dataset.shortcutFlash
@@ -256,22 +258,24 @@ test('arrows and J K move through the project list; Enter opens; coming back res
   await arrived(1)
   for (const [key, label, index] of [['j', 'Next issue', 2], ['k', 'Previous issue', 1]] as const) {
     const arrow = page.getByRole('button', { name: label })
-    await expect(arrow).toBeEnabled()
+    if (!isPhone(page)) await expect(arrow).toBeEnabled()
     await pressWithFlash(key, label)
     await arrived(index)
-    await expect(arrow).not.toHaveAttribute('data-flash')
+    if (!isPhone(page)) await expect(arrow).not.toHaveAttribute('data-flash')
     await noLine(page)
   }
   await page.keyboard.press('j')
   await arrived(2)
   const nextArrow = page.getByRole('button', { name: 'Next issue' })
-  await expect(nextArrow).toHaveAttribute('aria-disabled', 'true')
-  await expect(nextArrow).not.toHaveAttribute('data-flash')
-  await pressWithFlash('j', 'Next issue')
-  await expect(nextArrow).not.toHaveAttribute('data-flash')
+  if (!isPhone(page)) {
+    await expect(nextArrow).toHaveAttribute('aria-disabled', 'true')
+    await expect(nextArrow).not.toHaveAttribute('data-flash')
+    await pressWithFlash('j', 'Next issue')
+    await expect(nextArrow).not.toHaveAttribute('data-flash')
+  }
   await page.keyboard.press('k')
   await arrived(1)
-  await expect(nextArrow).not.toHaveAttribute('aria-disabled')
+  if (!isPhone(page)) await expect(nextArrow).not.toHaveAttribute('aria-disabled')
   await leaveIssue(page)
   await expect(link(1)).toBeFocused()
   await noLine(page)

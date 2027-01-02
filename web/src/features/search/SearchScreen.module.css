@@ -29,6 +29,12 @@
   width: 100%;
 }
 
+@media (width <= 1024px), (pointer: coarse) {
+  .searchField .searchInput {
+    min-height: var(--spacing-touch-min);
+  }
+}
+
 .searchFilters {
   align-items: center;
   display: flex;
@@ -39,4 +45,13 @@
 
 .results {
   margin-top: var(--spacing-4);
+}
+
+/* In the phone's sheet: one on each line. */
+@media (width < 600px) {
+  .searchFilters {
+    align-items: stretch;
+    flex-direction: column;
+    margin-top: 0;
+  }
 }

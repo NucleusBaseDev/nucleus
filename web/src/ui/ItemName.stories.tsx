@@ -11,7 +11,7 @@ function Item({ name }: { name: string }) {
   const title = useRef<HTMLHeadingElement>(null)
   return (
     <>
-      <ItemHeader path={<ItemPath steps={[{ name: 'Nucleus' }, { name: 'Plans' }]} />} afterPath={<ItemName name={name} title={title} />} side={null} />
+      <ItemHeader onBack={() => {}} path={<ItemPath steps={[{ name: 'Nucleus' }, { name: 'Plans' }]} />} afterPath={<ItemName name={name} title={title} />} side={null} />
       <h1 ref={title} tabIndex={-1}>{name}</h1>
       {Array.from({ length: 60 }, (_, i) => <p key={i}>A line of the text {i + 1}</p>)}
     </>
@@ -27,7 +27,7 @@ const meta = {
   args: { name: 'Build order for the first release', title: { current: null } },
   render: ({ name }) => (
     <div style={{ height: '100dvh' }}>
-      <AppFrame rail={null} header={<ContextLogo id="story" name="Nucleus" />} account={null} navigation={() => null}>
+      <AppFrame rail={null} header={<ContextLogo id="story" name="Nucleus" />} navigation={() => null}>
         <Item name={name} />
       </AppFrame>
     </div>

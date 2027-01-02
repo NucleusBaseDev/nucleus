@@ -12,6 +12,18 @@
   z-index: 41;
 }
 
+.picker {
+  margin-bottom: var(--space-10);
+}
+
+/* A phone that was turned. */
+@media (width >= 600px) {
+  .sheet {
+    left: calc(50% - 240px);
+    right: calc(50% - 240px);
+  }
+}
+
 @media (forced-colors: active) {
   .sheet {
     border: 1px solid CanvasText;

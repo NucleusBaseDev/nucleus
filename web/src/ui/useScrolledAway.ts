@@ -25,7 +25,7 @@ export function useScrolledAway(target: RefObject<HTMLElement | null>, { behindH
       }, { root: box, rootMargin: `${-covered}px 0px 0px 0px`, threshold: behindHeader ? 0 : [0, 0.5] })
       seen.observe(el)
     }
-    const header = behindHeader ? box.querySelector<HTMLElement>('[data-item-bar], [data-top-bar]') : null
+    const header = behindHeader ? box.querySelector<HTMLElement>('[data-top-bar]') : null
     if (!header) {
       watch(0)
       return () => seen?.disconnect()

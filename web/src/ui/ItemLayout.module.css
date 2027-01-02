@@ -84,10 +84,73 @@
   }
 }
 
+/*
+ * A tablet: over the text at the right edge of the box, from the strip to the
+ * bottom, also over a bar there. Its box starts at the top of the strip, for the
+ * button that hides it, which stands on the strip's own.
+ */
+.layout[data-over] {
+  display: block;
+  position: relative;
+}
+
+/* The layout reaches to the edge of the box, for the column; the text doesn't. */
+.layout[data-over] > .textColumn {
+  margin-right: var(--spacing-text-pad-x);
+}
+
+.layout[data-over] > .side {
+  bottom: calc((var(--reach) + var(--bar-below-height, 0px)) * -1);
+  /* Beside the button a tap is one outside. */
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  top: calc((var(--strip-covers, var(--spacing-strip-height)) + var(--spacing-1)) * -1);
+  transition: none;
+  width: var(--spacing-right-column);
+  /* Over the strip and the bar. */
+  z-index: 8;
+}
+
+.layout[data-over] > .side > * {
+  pointer-events: auto;
+}
+
+.layout[data-over] > .side::before {
+  display: none;
+}
+
+.layout[data-over][data-side-hidden] > .side {
+  visibility: hidden;
+}
+
+.close {
+  display: flex;
+  height: 0;
+  justify-content: flex-end;
+  margin: var(--space-8) var(--space-16) 0 0;
+  position: sticky;
+  top: var(--space-8);
+}
+
+.layout[data-over] .scroll {
+  --strip: var(--strip-covers, var(--spacing-strip-height));
+  --side-room: calc(var(--box-height) - var(--strip));
+
+  background: var(--box);
+  border-left: 1px solid var(--hairline);
+  box-shadow: var(--shadow-over);
+  /* None on the strip. */
+  clip-path: inset(0 0 0 -60px);
+  height: var(--side-room);
+  margin: calc(var(--strip) - var(--space-8)) 0 0;
+  top: var(--strip);
+}
+
 /* Too narrow for a readable text beside it, and on the phone: below the text. The same width is in useSideBeside.ts. */
 @container (width < 800px) {
-  .layout,
-  .layout[data-side-hidden] {
+  .layout:where(:not([data-over])),
+  .layout[data-side-hidden]:where(:not([data-over])) {
     gap: 0;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
@@ -96,17 +159,17 @@
     transition: grid-template-rows 500ms cubic-bezier(0.22, 1, 0.36, 1), row-gap 500ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .layout[data-side-hidden] {
+  .layout[data-side-hidden]:where(:not([data-over])) {
     grid-template-rows: auto 0fr;
     row-gap: 0;
   }
 
-  .side {
+  .layout:where(:not([data-over])) > .side {
     align-self: stretch;
     min-height: 0;
   }
 
-  .side::before {
+  .layout:where(:not([data-over])) > .side::before {
     bottom: auto;
     height: 1px;
     max-width: var(--spacing-text-width);
@@ -114,7 +177,7 @@
     width: 100%;
   }
 
-  .scroll {
+  .layout:where(:not([data-over])) .scroll {
     animation: none;
     margin-bottom: 0;
     max-height: none;
