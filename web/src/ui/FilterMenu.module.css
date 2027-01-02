@@ -1,0 +1,13 @@
+/* The role as well, to win over a menu's own least width. */
+.filterMenu[role='menu'] {
+  min-width: 220px;
+}
+
+.subTrigger > svg:last-child {
+  color: var(--state-mark);
+  margin-left: auto;
+}
+
+.subTrigger .subCount + svg {
+  margin-left: 0;
+}

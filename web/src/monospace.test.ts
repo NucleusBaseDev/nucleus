@@ -12,7 +12,6 @@ const SHEETS: Record<string, string> = {
   './editor/SlashMenu.module.css': 'the characters to type for a block, such as ##',
   './editor/nodes/codeFrame.module.css': 'code',
   './editor/prose.css': 'inline code',
-  './features/activity/ActivityFeed.module.css': 'issue keys',
   './features/auth/Field.module.css': 'the setup token',
   './features/history/versionText.module.css': 'version numbers',
   './features/issues/RowNesting.module.css': "the parent's key",

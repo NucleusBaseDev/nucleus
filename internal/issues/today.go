@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
+	"github.com/NucleusBaseDev/nucleus/internal/pipeline"
 	"github.com/NucleusBaseDev/nucleus/internal/shared"
 )
 
@@ -119,6 +120,9 @@ type TodayLastChange struct {
 	Command       string    `json:"command"`
 	Action        string    `json:"action"`
 	ChangedFields []string  `json:"changedFields"`
+	// Changes has how many acceptance criteria were ticked before and after
+	// (FieldCriteria), and no other value.
+	Changes []pipeline.FieldChange `json:"changes,omitempty"`
 }
 
 // ItemPage is the item kind of a page, as the activity names it.

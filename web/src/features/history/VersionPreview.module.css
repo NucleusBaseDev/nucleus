@@ -3,6 +3,18 @@
   max-width: var(--spacing-text-width);
 }
 
+/* It takes the focus from the list only to be read from its start. */
+.versionPreview {
+  outline: none;
+}
+
+/* Beside the text the list is in view. */
+@container (width >= 800px) {
+  .versionBar .toList {
+    display: none;
+  }
+}
+
 .versionBar {
   align-items: center;
   border-bottom: 1px solid var(--hairline);

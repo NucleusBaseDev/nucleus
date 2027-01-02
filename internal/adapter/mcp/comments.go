@@ -16,7 +16,8 @@ import (
 
 // changesHelp explains an event's recorded values to agents.
 const changesHelp = "changes gives each changed field's value before and after as {field, from, to}, as it read then: " +
-	"from.text and to.text (key for a parent issue), null for no value; labels have added and removed instead. " +
+	"from.text and to.text (key for a parent issue), null for no value; labels have added and removed instead, " +
+	"and criteria is how many acceptance criteria were ticked. " +
 	"withheld: true marks a value whose item you can't open or that is gone, cut: true a shortened one. " +
 	"An event without changes recorded none, as older ones didn't."
 

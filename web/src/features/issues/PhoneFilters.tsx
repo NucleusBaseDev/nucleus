@@ -3,6 +3,8 @@ import { useId, useRef } from 'react'
 import type { ProjectRow } from '../../data/issues'
 import { clearFilters, FILTER_KEYS, FILTER_NAME, filterCount, type FilterKey, type ListView } from '../../data/issueView'
 import { Button, IconButton } from '../../ui/Button'
+import { FilterChip } from '../../ui/FilterChip'
+import { filterName } from '../../ui/filterName'
 import { CheckIcon, CloseIcon } from '../../ui/icons'
 import { FilterLabel, FoldAllButton } from './FilterButtons'
 import { filterOptions } from './filterOptions'
@@ -38,7 +40,7 @@ export function PhoneFilters({ view, project, onView, onToggle, allFolded, onTog
     <>
       <Dialog.Root>
         <Dialog.Trigger asChild>
-          <Button ref={trigger} data-testid="filter-button" on={count > 0} aria-label={count ? `Filter, ${count} on` : 'Filter'}>
+          <Button ref={trigger} data-testid="filter-button" on={count > 0} aria-label={filterName(count)}>
             <FilterLabel count={count} />
           </Button>
         </Dialog.Trigger>
@@ -88,10 +90,7 @@ export function PhoneFilters({ view, project, onView, onToggle, allFolded, onTog
         </Button>
       )}
       {q && (
-        <button type="button" className={styles.titleChip} aria-label={`Clear title filter: ${q}`} data-testid="filter-text-chip" onClick={() => clear({ ...view, q: '' })}>
-          <span>Title: {q}</span>
-          <CloseIcon size={14} />
-        </button>
+        <FilterChip label={`Clear title filter: ${q}`} name={`Title: ${q}`} onRemove={() => clear({ ...view, q: '' })} data-testid="filter-text-chip" />
       )}
     </>
   )

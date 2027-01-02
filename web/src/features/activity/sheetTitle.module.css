@@ -1,4 +1,4 @@
-/* The title of the activity panel and of its filter sheet. */
+/* The title of the activity panel. */
 .sheetTitle {
   color: var(--muted);
   font-size: var(--text-meta);

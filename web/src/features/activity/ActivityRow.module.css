@@ -1,0 +1,103 @@
+/* components.activity-feed: who, what happened and when; the changes of an open run on lines of their own, under the words. */
+.row {
+  align-items: flex-start;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--ink-2);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--text-ui);
+  gap: 0 var(--space-10);
+  line-height: var(--line-ui);
+  padding: var(--space-10) var(--spacing-1);
+}
+
+.who {
+  align-items: center;
+  background: var(--button-fill);
+  border-radius: var(--round-full);
+  color: var(--muted);
+  display: inline-flex;
+  flex: none;
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
+  height: 28px;
+  justify-content: center;
+  width: 28px;
+}
+
+.words {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: var(--spacing-1) 0;
+}
+
+.words b,
+.item {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+
+.item {
+  border-radius: var(--round-mark);
+  text-decoration: none;
+}
+
+/* The hyphen of a key is no place to break the line. */
+.key {
+  white-space: nowrap;
+}
+
+a.item:hover {
+  text-decoration: underline;
+}
+
+.item[data-gone] {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.time {
+  color: var(--muted);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-meta);
+  padding-top: var(--spacing-1);
+  white-space: nowrap;
+}
+
+.action[aria-expanded='true'] > svg {
+  transform: rotate(180deg);
+}
+
+.note,
+.lineNote {
+  color: var(--muted);
+  flex: 0 0 100%;
+  font-size: var(--text-meta);
+  /* After the time. */
+  order: 1;
+}
+
+.row .lines {
+  order: 2;
+}
+
+.note,
+.row .lines {
+  box-sizing: border-box;
+  flex: 0 0 100%;
+  padding-left: calc(var(--space-28) + var(--space-10));
+}
+
+/* Its line is as high as the button, which reaches no further: the next line may have one too. */
+.lines .lineAction {
+  --hit-y: 0px;
+}
+
+/* 44px buttons reach over the line's own height. */
+@media (width < 600px), (pointer: coarse) {
+  .action {
+    margin-block: calc(var(--space-8) * -1);
+  }
+}

@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { Fragment } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { IssueRow, ProjectRow } from '../../data/issues'
-import { CustomAttributes } from './CustomAttributes'
+import { customFields } from './issue/issueFields'
 
 const issues = vi.hoisted(() => ({ setAttribute: vi.fn(), onEvent: vi.fn() }))
 vi.mock('../../data/issuesHooks', () => ({ useIssues: () => issues }))
@@ -23,7 +24,7 @@ const attributes = [
 ]
 const members = Array.from({ length: 12 }, (_, i) => ({ userId: `u${i}`, username: `person ${i}` }))
 const project = { id: 'p', attributes, members } as unknown as ProjectRow
-const view = (custom: object) => <CustomAttributes orgId="o" issue={{ id: 'i', custom } as unknown as IssueRow} project={project} canEdit />
+const view = (custom: object) => <>{customFields({ orgId: 'o', issue: { id: 'i', custom } as unknown as IssueRow, project, canEdit: true }).map((f) => <Fragment key={f.id}>{f.node}</Fragment>)}</>
 const control = (name: string) => screen.getByRole('combobox', { name, hidden: true })
 function pick(name: string, option: string) {
   fireEvent.click(control(name))

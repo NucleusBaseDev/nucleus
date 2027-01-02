@@ -23,6 +23,11 @@
   width: 38px;
 }
 
+/* A class and an attribute (Radix writes it), to win over the shared scrim: also over a panel that the sheet opens from. */
+.scrim[data-state] {
+  z-index: 41;
+}
+
 @media (forced-colors: active) {
   .sheet {
     border: 1px solid CanvasText;

@@ -22,6 +22,9 @@ describe('what changed since the user last looked', () => {
     ['reader commented', { command: 'issues.AddComment', actorKind: 'user', client: '', actorLabel: 'reader' }],
     ['reader changed the due date', { command: 'issues.SetDueDate', changedFields: ['dueDate'], actorKind: 'user', client: '', actorLabel: 'reader' }],
     ['Claude Code changed the Team', { command: 'issues.SetAttribute', changedFields: ['custom:Team'] }],
+    ['Claude Code ticked a criterion', { command: 'issues.CheckCriteria', changedFields: ['description'] }], // Before they were counted.
+    ['Claude Code ticked 2 criteria', { command: 'issues.CheckCriteria', changedFields: ['criteria'], changes: [{ field: 'criteria', from: { text: '0' }, to: { text: '2' } }] }],
+    ['Claude Code unticked 1 criterion and changed the description', { command: 'issues.UpdateDescriptionSection', changedFields: ['description', 'criteria'], changes: [{ field: 'criteria', from: { text: '1' }, to: { text: '0' } }] }],
     ['Claude Code changed it', { command: 'new.Command', changedFields: [] }],
     // An agent that gives no client name is named by its user.
     ['reader released it', { command: 'issues.ReleaseIssue', client: '', actorLabel: 'reader' }],

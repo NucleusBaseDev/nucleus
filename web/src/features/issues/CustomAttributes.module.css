@@ -1,11 +1,7 @@
-/* Custom attributes in the sidebar, after Parent. A row is .attr of issue/Attributes.module.css. */
-.fields {
-  display: flex;
-  flex-direction: column;
-}
+/* A custom attribute in the sidebar, after Parent. Its row is .attr of issue/Attributes.module.css. */
 
 /* Two classes, to win over the note's own margin in any order of the sheets. */
-.fields .error {
+.field .error {
   grid-column: 1 / -1;
   margin: 0 0 var(--space-6);
 }

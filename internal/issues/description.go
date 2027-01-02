@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/NucleusBaseDev/nucleus/internal/access"
@@ -24,6 +25,55 @@ type DescriptionPort interface {
 	files.RefPort
 }
 
+// FieldCriteria is the changed field of ticked acceptance criteria. Its values
+// are how many were ticked before and after.
+const FieldCriteria = "criteria"
+
+// descriptionCmd is what the commands that write a description share.
+type descriptionCmd struct {
+	orgCmd
+
+	// counted is the criteria of the new description, nil when they weren't
+	// counted ahead of the write transaction.
+	counted *Criteria
+	// fields are the changed fields, when they are not the description alone.
+	fields []string
+}
+
+// ActivityFields tells ticked criteria from a changed text.
+func (c *descriptionCmd) ActivityFields() []string {
+	if c.fields == nil {
+		return []string{"description"}
+	}
+	return c.fields
+}
+
+// recordTicks records how many acceptance criteria are ticked when that is
+// what changed: with a criterion more or less, the numbers don't say it. It
+// takes no validation slot, since a command that holds one may be waiting for
+// this transaction.
+func (c *descriptionCmd) recordTicks(stored, content json.RawMessage) {
+	var was, is Criteria
+	var err error
+	// A tree that can't be read has no criteria here, as in countCriteria.
+	if was.Done, was.Total, err = doc.CountStoredTaskItems(stored, DefaultCriteriaSection); err != nil || was.Total == 0 {
+		return
+	}
+	if c.counted != nil {
+		is = *c.counted
+	} else if is.Done, is.Total, err = doc.CountStoredTaskItems(content, DefaultCriteriaSection); err != nil {
+		return
+	}
+	if was.Total != is.Total || was.Done == is.Done {
+		return
+	}
+	c.RecordChange(FieldCriteria, pipeline.TextValue(strconv.Itoa(was.Done)), pipeline.TextValue(strconv.Itoa(is.Done)))
+	c.fields = []string{"description", FieldCriteria}
+	if only, err := doc.OnlyTicksDiffer(stored, content, DefaultCriteriaSection); err == nil && only {
+		c.fields = []string{FieldCriteria}
+	}
+}
+
 // ---- issues.UpdateDescription -----------------------------------------------
 
 // UpdateDescription replaces an issue's description, with a tree or with
@@ -34,7 +84,7 @@ type DescriptionPort interface {
 // Markdown for a Markdown write), before the handler runs; the same tree
 // again bumps nothing.
 type UpdateDescription struct {
-	orgCmd
+	descriptionCmd
 	IssueID             string          `json:"issueId"`
 	BaseContentRevision int64           `json:"baseContentRevision"`
 	Content             json.RawMessage `json:"content,omitempty"`
@@ -44,11 +94,19 @@ type UpdateDescription struct {
 	json shared.PreparedJSON
 }
 
-// Precompute validates a JSON description before the write transaction,
-// so a slow parse holds no write lock.
+// Precompute validates a JSON description, and counts its criteria, before the
+// write transaction, so a slow parse holds no write lock.
 func (c *UpdateDescription) Precompute(ctx context.Context) {
-	if c.Markdown == nil {
-		c.json.Prepare(ctx, c.Content)
+	if c.Markdown != nil {
+		return
+	}
+	c.json.Prepare(ctx, c.Content)
+	if c.json.Tree == nil {
+		return
+	}
+	// Without a count, the handler makes it.
+	if n, err := countCriteria(ctx, c.json.Tree); err == nil {
+		c.counted = &n
 	}
 }
 
@@ -91,18 +149,7 @@ func updateDescription(ctx context.Context, tx pipeline.Tx, a access.Actor, c *U
 			return nil, err
 		}
 	}
-	if bytes.Equal(stored, content) {
-		return contentResult{i.ID, &c.ContentWrites, warnings}, nil
-	}
-	if err := checkContent(ctx, p, a, c.OrgID, i.ID, stored, content); err != nil {
-		return nil, err
-	}
-	if err := p.SetDescription(ctx, i.ID, content); err != nil {
-		return nil, err
-	}
-	c.changed(KindIssue, i.ID)
-	c.Wrote(pipeline.ItemRef{Kind: KindIssue, ID: i.ID}, content)
-	return contentResult{i.ID, &c.ContentWrites, warnings}, nil
+	return c.store(ctx, p, a, i.ID, stored, content, warnings)
 }
 
 // checkContent refuses a description or comment tree that adds an oversize
@@ -136,7 +183,7 @@ const DefaultCriteriaSection = "Acceptance criteria"
 // AD-12): a stale base is refused with the latest contentRevision and the
 // section's Markdown.
 type UpdateDescriptionSection struct {
-	orgCmd
+	descriptionCmd
 	IssueID             string `json:"issueId"`
 	BaseContentRevision int64  `json:"baseContentRevision"`
 	Section             string `json:"section"`
@@ -203,7 +250,7 @@ func updateDescriptionSection(ctx context.Context, tx pipeline.Tx, a access.Acto
 }
 
 // store writes a changed description; the same tree again bumps nothing.
-func (c *orgCmd) store(ctx context.Context, p DescriptionPort, a access.Actor, issueID string, stored, content json.RawMessage, warnings []string) (any, error) {
+func (c *descriptionCmd) store(ctx context.Context, p DescriptionPort, a access.Actor, issueID string, stored, content json.RawMessage, warnings []string) (any, error) {
 	if bytes.Equal(stored, content) {
 		return contentResult{issueID, &c.ContentWrites, warnings}, nil
 	}
@@ -213,6 +260,7 @@ func (c *orgCmd) store(ctx context.Context, p DescriptionPort, a access.Actor, i
 	if err := p.SetDescription(ctx, issueID, content); err != nil {
 		return nil, err
 	}
+	c.recordTicks(stored, content)
 	c.changed(KindIssue, issueID)
 	c.Wrote(pipeline.ItemRef{Kind: KindIssue, ID: issueID}, content)
 	return contentResult{issueID, &c.ContentWrites, warnings}, nil
@@ -252,7 +300,7 @@ const MaxCriteria = 100
 // already in the wanted state change nothing, and then nothing is bumped. In
 // a choose-one list a ticked item takes the place of the one ticked before.
 type CheckCriteria struct {
-	orgCmd
+	descriptionCmd
 	IssueID string        `json:"issueId"`
 	Section string        `json:"section,omitempty"`
 	Items   []doc.TaskRef `json:"items"`

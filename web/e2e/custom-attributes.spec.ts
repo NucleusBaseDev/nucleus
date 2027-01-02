@@ -3,11 +3,11 @@ import type { Browser, Page } from '@playwright/test'
 import { v7 as uuidv7 } from 'uuid'
 import { ROOT_PASSWORD, expect, signInForm, test } from './fresh-server.ts'
 import { choose, expectChosen } from './control-helpers.ts'
-import { cmd, firstOrg } from './kb-helpers.ts'
+import { cmd, firstOrg, openEmptyFields } from './kb-helpers.ts'
 
 // BEN-46 (FR-49): custom issue attributes. An admin adds them in the
 // organization's or a workspace's settings ("N of 20"); every issue of the
-// workspace's projects shows them after Parent with an input per type; a
+// workspace's projects shows them after Parent, folded while empty, with an input per type; a
 // value the server refuses shows its reason in place; values survive a
 // reload and show in the activity; a read-only user sees the values only.
 
@@ -69,8 +69,9 @@ test('define custom attributes and set them on an issue', { tag: '@webkit' }, as
   // ---- the issue view -------------------------------------------------------
   await page.goto(`${base}/o/${orgId}/issue/${issue.key}`)
   await expect(page.getByTestId('issue-title')).toBeFocused()
-  const fields = page.getByTestId('custom-attributes')
-  await expect(fields.getByTestId('attr-label')).toHaveText(['Team', 'Points'])
+  await openEmptyFields(page)
+  const fields = page.getByTestId('issue-view')
+  await expect(page.getByTestId('custom-attribute').getByTestId('attr-label')).toHaveText(['Team', 'Points'])
   await choose(fields.getByLabel('Team'), 'Web')
   const points = fields.getByLabel('Points')
   await points.fill('lots')
@@ -91,7 +92,7 @@ test('define custom attributes and set them on an issue', { tag: '@webkit' }, as
   await other.goto(`${base}/o/${orgId}/issue/${issue.key}`)
   await expect(other.getByTestId('custom-Team-readonly')).toHaveText('Web')
   await expect(other.getByTestId('custom-Points-readonly')).toHaveText('5')
-  await expect(other.getByTestId('custom-attributes').locator('input, select, button')).toHaveCount(0)
+  await expect(other.getByTestId('custom-attribute').locator('input, select, button')).toHaveCount(0)
   await other.context().close()
 
   // ---- deleting an attribute takes it off every issue --------------------------

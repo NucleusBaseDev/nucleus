@@ -1,9 +1,8 @@
-import { DropdownMenu } from 'radix-ui'
 import type { ProjectRow } from '../../data/issues'
 import { clearFilters, FILTER_KEYS, FILTER_NAME, filterCount, type FilterKey, type ListView } from '../../data/issueView'
 import { Button } from '../../ui/Button'
-import { keepMovedFocus } from '../../ui/focus'
-import { CheckIcon, ChevronRightIcon, MenuIcon, TrackIcon } from '../../ui/icons'
+import { FilterMenu } from '../../ui/FilterMenu'
+import { MenuIcon, TrackIcon } from '../../ui/icons'
 import { Segmented } from '../../ui/Segmented'
 import { useIsPhone } from '../../ui/useIsPhone'
 import { FilterLabel } from './FilterButtons'
@@ -11,7 +10,6 @@ import { filterOptions } from './filterOptions'
 import { PhoneFilters } from './PhoneFilters'
 import type { ListMode } from './route'
 import { GroupMenu, SortMenu } from './ViewMenus'
-import menu from '../../ui/menu.module.css'
 import styles from './FilterBar.module.css'
 
 /**
@@ -50,7 +48,7 @@ export function FilterBar({ view, project, mode, onView, onMode, allFolded, onTo
         />
       ) : (
         <>
-          <FilterMenu view={view} project={project} onView={onView} onToggle={toggle} />
+          <ProjectFilterMenu view={view} project={project} onView={onView} onToggle={toggle} />
           <SortMenu view={view} onView={onView} />
           <GroupMenu view={view} onView={onView} fold={mode === 'list' && view.group !== 'none' ? { allFolded, onToggleAll } : undefined} />
         </>
@@ -59,8 +57,8 @@ export function FilterBar({ view, project, mode, onView, onMode, allFolded, onTo
   )
 }
 
-/** The desktop's Filter button, its menu with a submenu per filter, and Clear while any is on. */
-function FilterMenu({ view, project, onView, onToggle }: {
+/** The desktop's Filter button with its menu, and Clear while any is on. */
+function ProjectFilterMenu({ view, project, onView, onToggle }: {
   view: ListView
   project: ProjectRow
   onView: (v: ListView) => void
@@ -69,49 +67,9 @@ function FilterMenu({ view, project, onView, onToggle }: {
   const count = filterCount(view)
   return (
     <>
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger asChild>
-          <Button data-testid="filter-button" on={count > 0} aria-label={count ? `Filter, ${count} on` : 'Filter'}>
-            <FilterLabel count={count} />
-          </Button>
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content className={`${menu.popup} ${styles.filterMenu}`} align="start" sideOffset={4} data-testid="filter-menu" onCloseAutoFocus={keepMovedFocus}>
-            {FILTER_KEYS.map((key) => {
-              const on = view[key].length
-              return (
-                <DropdownMenu.Sub key={key}>
-                  <DropdownMenu.SubTrigger className={`${menu.menuItem} ${styles.subTrigger}`} data-testid={`filter-${key}`}>
-                    <span>{FILTER_NAME[key]}</span>
-                    {on > 0 && <span className={`${menu.menuCount} ${styles.subCount}`}>{on}</span>}
-                    <ChevronRightIcon size={14} />
-                  </DropdownMenu.SubTrigger>
-                  <DropdownMenu.Portal>
-                    <DropdownMenu.SubContent className={`${menu.popup} ${styles.filterMenu}`} sideOffset={4} collisionPadding={8} data-testid={`filter-${key}-menu`}>
-                      <DropdownMenu.Label className={menu.menuLabel}>{FILTER_NAME[key]}</DropdownMenu.Label>
-                      {filterOptions(key, project, view[key]).map((o) => (
-                        <DropdownMenu.CheckboxItem
-                          key={o.value}
-                          className={`${menu.menuItem} ${menu.choiceItem}`}
-                          checked={view[key].includes(o.value)}
-                          onSelect={(e) => e.preventDefault()}
-                          onCheckedChange={() => onToggle(key, o.value)}
-                        >
-                          {o.icon}
-                          <span>{o.name}</span>
-                          <DropdownMenu.ItemIndicator className={menu.choiceCheck}>
-                            <CheckIcon size={14} />
-                          </DropdownMenu.ItemIndicator>
-                        </DropdownMenu.CheckboxItem>
-                      ))}
-                    </DropdownMenu.SubContent>
-                  </DropdownMenu.Portal>
-                </DropdownMenu.Sub>
-              )
-            })}
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
+      <FilterMenu filters={FILTER_KEYS.map((key) => ({ key, name: FILTER_NAME[key], options: filterOptions(key, project, view[key]), chosen: view[key] }))} count={count} onToggle={onToggle}>
+        <FilterLabel count={count} />
+      </FilterMenu>
       {count > 0 && (
         <Button kind="quiet" data-testid="filter-clear" onClick={() => onView(clearFilters(view))}>
           Clear

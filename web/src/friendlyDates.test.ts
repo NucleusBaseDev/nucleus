@@ -13,6 +13,7 @@ const SHARED = new Set(['ui/dates.ts', 'ui/DateText.tsx', 'ui/useDueWords.ts'])
 
 /** What may still do so, as `file what`, with its reason. An entry no longer needed fails too. */
 const ALLOWED: Record<string, string> = {
+  'data/changeWords.ts formatFullDate': 'a value an item had, with its year, in the middle of a sentence',
   'features/auth/Login.tsx DateTimeFormat': "reads the browser's zone to send it with the sign-in",
   'features/issues/issue/useAttributeEdits.ts formatLongDate': 'an announcement: words only, in full',
   'ui/DatePicker.tsx formatFullDate': "a field's own value, with its year",
@@ -21,7 +22,7 @@ const ALLOWED: Record<string, string> = {
   'ui/MonthGrid.tsx formatMonth': "the calendar's heading",
 }
 
-const WAYS = /\b(DateTimeFormat|RelativeTimeFormat|toLocale(?:Date|Time)?String|to(?:Date|Time|UTC|GMT)String|format(?:Date|Day|Due|Moment|Since|Exact|LongDate|LongMoment|FullDate|Month))\b|<(time)\b|\b(ago)\b/g
+const WAYS = /\b(DateTimeFormat|RelativeTimeFormat|toLocale(?:Date|Time)?String|to(?:Date|Time|UTC|GMT)String|format(?:Clock|Date|Day|Due|Moment|Since|Exact|LongDate|LongMoment|FullDate|Month))\b|<(time)\b|\b(ago)\b/g
 
 function ways(code: string): { what: string; line: number }[] {
   // Comments may speak of a date; a line break inside one still counts.

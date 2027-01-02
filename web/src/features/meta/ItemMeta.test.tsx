@@ -12,12 +12,12 @@ const updated = '2026-11-02T21:45:10.000000000Z'
 /** As DateText writes it: how long ago, then the full date for a screen reader. */
 const format = (iso: string) => `${formatMoment(new Date(iso))}, ${formatLongMoment(new Date(iso))}`
 
-function show(row: Parameters<typeof ItemMeta>[0]['row']) {
+function show(row: Parameters<typeof ItemMeta>[0]['row'], counts?: Parameters<typeof ItemMeta>[0]['counts']) {
   const qc = createQueryClient()
   qc.setQueryData(sessionQuery.queryKey, { setupRequired: false, user: { id: 'me', username: 'vipin', root: false, managesUsers: false, createsOrgs: false } })
   render(
     <QueryClientProvider client={qc}>
-      <ItemMeta row={row} testId="meta" />
+      <ItemMeta row={row} counts={counts} testId="meta" />
     </QueryClientProvider>,
   )
   return screen.queryByTestId('meta')
@@ -38,6 +38,17 @@ describe('the item meta line', () => {
 
   it('leaves out what is not there', () => {
     expect(show({ updatedAt: updated })!.textContent).toBe(`Updated ${format(updated)}`)
+  })
+
+  it('ends with the sub-issues and linked pages, when there are any', () => {
+    const line = (counts: { subIssues?: number; pages?: number }) => {
+      cleanup()
+      return show({ updatedAt: updated }, counts)!.textContent
+    }
+    expect(line({ subIssues: 3, pages: 1 })).toBe(`Updated ${format(updated)} · 3 sub-issues · 1 linked page`)
+    expect(line({ subIssues: 1, pages: 2 })).toBe(`Updated ${format(updated)} · 1 sub-issue · 2 linked pages`)
+    expect(line({ subIssues: 0, pages: 0 })).toBe(`Updated ${format(updated)}`)
+    expect(line({})).toBe(`Updated ${format(updated)}`)
   })
 
   it('omits everything for a create the server has not confirmed or has refused', () => {

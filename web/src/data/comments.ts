@@ -143,23 +143,6 @@ function patchEntry(qc: QueryClient, orgId: string, issueId: string, id: string,
     d ? { ...d, pages: d.pages.map((p) => ({ ...p, entries: p.entries.map((x) => (x.id === id ? fn(x) : x)) })) } : d)
 }
 
-/** An event's wording: "changed the status", "created the issue", … */
-export function eventText(e: TimelineEntryJSON): string {
-  if (e.action === 'create') return 'created the issue'
-  if (e.command === 'history.RestoreVersion') return 'restored a version'
-  if (e.command?.startsWith('links.')) return e.command.includes('Unlink') ? 'removed a link' : 'added a link'
-  if (e.command === 'issues.ClaimIssue') return 'claimed the issue'
-  if (e.command === 'issues.ReleaseIssue') return 'released the issue'
-  if (e.command === 'issues.SetChoicesDone') return e.changes?.some((c) => c.field === 'choicesDone' && !c.to) ? 'reopened the choices' : 'finished choosing'
-  const names: Record<string, string> = {
-    title: 'title', status: 'status', type: 'type', priority: 'priority', assignee: 'assignee', labels: 'labels',
-    dueDate: 'due date', parent: 'parent', description: 'description', links: 'links', rank: 'place', claim: 'claim', choicesDone: 'choices',
-  }
-  const fields = (e.changedFields ?? []).map((f) => (f.startsWith('custom:') ? f.slice(7) : (names[f] ?? f)))
-  if (!fields.length) return 'updated the issue'
-  return `changed the ${fields.join(', ')}`
-}
-
 // ---- custom attributes ------------------------------------------------------
 
 /** The longest attribute and option names, and text values (FR-49). */

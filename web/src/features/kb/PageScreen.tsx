@@ -173,7 +173,7 @@ export function PageScreen({ pageId, heading, version }: { pageId: string; headi
           {v.note && <RestoreNote note={v.note} onDismiss={v.dismissNote} />}
           {v.previewId && (
             <div className={styles.contentColumn}>
-              <PageVersionPreview orgId={orgId} pageId={pageId} meta={meta} content={saved} model={model} v={v} />
+              <PageVersionPreview orgId={orgId} pageId={pageId} meta={meta} content={saved} model={model} v={controls} />
             </div>
           )}
           <div className={styles.contentColumn} hidden={!!v.previewId}>

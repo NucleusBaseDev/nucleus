@@ -1409,6 +1409,11 @@ export type TimelineEntryJSON = {
   kind: TimelineKind
   id: string
   at: string
+  /**
+   * UpdatedAt is when an event last changed, when that is later than At: a
+   * burst of autosaves is one event. The list's order is At's.
+   */
+  updatedAt?: string
   actorId: string
   actorLabel: string
   actorKind: ActorKind
@@ -1450,6 +1455,11 @@ export type CommentAddedJSON = {
   kind: TimelineKind
   id: string
   at: string
+  /**
+   * UpdatedAt is when an event last changed, when that is later than At: a
+   * burst of autosaves is one event. The list's order is At's.
+   */
+  updatedAt?: string
   actorId: string
   actorLabel: string
   actorKind: ActorKind
@@ -1613,6 +1623,11 @@ export type TodayLastChange = {
   command: string
   action: ActivityAction
   changedFields: string[]
+  /**
+   * Changes has how many acceptance criteria were ticked before and after
+   * (FieldCriteria), and no other value.
+   */
+  changes?: FieldChange[]
 }
 
 /**

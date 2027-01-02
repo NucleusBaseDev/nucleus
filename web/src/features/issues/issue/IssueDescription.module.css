@@ -22,6 +22,11 @@
   margin-bottom: 0;
 }
 
+/* What follows is one line or a short section: the room under a text is smaller than on a page. */
+.editor:not([data-empty]) :global(.nucleus-editor .nucleus-prose) {
+  padding-bottom: var(--spacing-3);
+}
+
 /* The invitation to write it, over the empty line. */
 .editor[data-empty] > * {
   grid-area: 1 / 1;

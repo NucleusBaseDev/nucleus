@@ -3,6 +3,7 @@ package doc
 import (
 	"bytes"
 	"encoding/json"
+	"reflect"
 	"strings"
 
 	fold "golang.org/x/text/cases"
@@ -64,25 +65,102 @@ func CountStoredTaskItems(content []byte, section string) (done, total int, err 
 	if !bytes.Contains(content, quotedTaskItem) {
 		return 0, 0, nil
 	}
+	blocks, err := storedBlocks(content)
+	if err != nil {
+		return 0, 0, err
+	}
+	done, total = CountTaskItems(taskDoc(blocks), section)
+	return done, total, nil
+}
+
+// storedBlock is a top-level block of a stored tree. Its node is decoded only
+// when it has a heading or a task item in it.
+type storedBlock struct {
+	raw  json.RawMessage
+	node *Node
+}
+
+// decoded is the block's node, decoded now if it wasn't.
+func (b storedBlock) decoded() (*Node, error) {
+	if b.node != nil {
+		return b.node, nil
+	}
+	var n Node
+	err := json.Unmarshal(b.raw, &n)
+	return &n, err
+}
+
+func storedBlocks(content []byte) ([]storedBlock, error) {
 	var stored struct {
 		Content []json.RawMessage `json:"content"`
 	}
 	if err := json.Unmarshal(content, &stored); err != nil {
-		return 0, 0, err
+		return nil, err
 	}
-	d := &Doc{SchemaVersion: SchemaVersion}
-	for _, raw := range stored.Content {
+	out := make([]storedBlock, len(stored.Content))
+	for k, raw := range stored.Content {
+		out[k].raw = raw
 		if !bytes.Contains(raw, quotedHeading) && !bytes.Contains(raw, quotedTaskItem) {
 			continue
 		}
-		var n Node
-		if err := json.Unmarshal(raw, &n); err != nil {
-			return 0, 0, err
+		var err error
+		if out[k].node, err = out[k].decoded(); err != nil {
+			return nil, err
 		}
-		d.Content = append(d.Content, &n)
 	}
-	done, total = CountTaskItems(d, section)
-	return done, total, nil
+	return out, nil
+}
+
+// taskDoc is the tree of the decoded blocks alone.
+func taskDoc(blocks []storedBlock) *Doc {
+	d := &Doc{SchemaVersion: SchemaVersion}
+	for _, b := range blocks {
+		if b.node != nil {
+			d.Content = append(d.Content, b.node)
+		}
+	}
+	return d
+}
+
+// OnlyTicksDiffer reports whether two stored trees are the same but for which
+// task items of the section named by section are checked. It decodes the blocks
+// that CountStoredTaskItems does, and of the others only one that differs.
+func OnlyTicksDiffer(a, b []byte, section string) (bool, error) {
+	before, err := storedBlocks(a)
+	if err != nil {
+		return false, err
+	}
+	after, err := storedBlocks(b)
+	if err != nil || len(before) != len(after) {
+		return false, err
+	}
+	clearTicks(taskDoc(before), section)
+	clearTicks(taskDoc(after), section)
+	for k := range before {
+		if bytes.Equal(before[k].raw, after[k].raw) {
+			continue
+		}
+		was, err := before[k].decoded()
+		if err != nil {
+			return false, err
+		}
+		is, err := after[k].decoded()
+		if err != nil || !reflect.DeepEqual(was, is) {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// clearTicks takes the checked state off the section's task items.
+func clearTicks(d *Doc, section string) {
+	s, err := resolveSection(d, section)
+	if err != nil {
+		return
+	}
+	for _, n := range taskItems(s.blocks) {
+		delete(n.Attrs, "checked")
+	}
 }
 
 // How a node's type stands in a stored tree.

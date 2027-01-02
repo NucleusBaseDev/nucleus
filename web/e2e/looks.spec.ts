@@ -138,15 +138,11 @@ test('the Search and Activity filters that are on look on', async ({ page }) => 
   await expect.poll(() => styleIn(type, 'light', 'background')).not.toBe(resting)
 
   await page.goto(`/o/${org.orgId}/w/${org.wsId}/activity`)
-  const sheet = page.getByTestId('activity-filters')
-  if (isPhone(page)) await activate(sheet)
-  await activate(page.getByTestId('activity-filter-action'))
-  await activate(page.getByRole('menuitemradio', { name: 'Created' }))
-  await expect.poll(() => styleIn(page.getByTestId('activity-filter-action'), 'light', 'background')).not.toBe(resting)
-  if (isPhone(page)) {
-    await page.keyboard.press('Escape')
-    await expect.poll(() => styleIn(sheet, 'light', 'background')).not.toBe(resting)
-  }
+  const filter = page.getByTestId('activity-filter-button')
+  const off = await styleIn(filter, 'light', 'background')
+  await page.goto(`/o/${org.orgId}/w/${org.wsId}/activity?action=create`)
+  await expect(filter).toHaveAccessibleName('Filter, 1 on')
+  await expect.poll(() => styleIn(filter, 'light', 'background')).not.toBe(off)
 })
 
 test('chips, comments and links in text keep their own looks', async ({ page }) => {

@@ -186,7 +186,7 @@ test('an empty description is one line that invites to write it, by tap or keybo
   await open(page, urls[2])
   await expect(invite).toHaveCount(0)
   await open(page, urls[0])
-  expect((await box(page.getByTestId('sub-issues'))).y - (await box(invite)).y).toBeLessThan(90)
+  expect((await box(page.getByTestId('add-line'))).y - (await box(invite)).y).toBeLessThan(90)
   expect((await box(invite)).height).toBeGreaterThanOrEqual(44)
   await activate(invite)
   await expect(editor).toBeFocused()
@@ -203,7 +203,7 @@ test('an empty description is one line that invites to write it, by tap or keybo
   await expect(invite).toBeVisible()
 })
 
-test('Add sub-issue, Link issue and Link page look like light links', async ({ page }) => {
+test('Sub-issue, Link issue and Link page look like light links', async ({ page }) => {
   const { urls } = await setUp(page, [undefined])
   await open(page, urls[0])
   for (const id of ['add-sub-issue', 'link-issue', 'link-page']) {

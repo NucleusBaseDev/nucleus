@@ -16,13 +16,13 @@
   border-radius: 0;
   inset: 0;
   width: auto;
-  /* Above the rail sheet it is opened from. */
-  z-index: 52;
+  /* As high as the rail sheet it opens from and the filter sheet that opens from it: the last to open is on top, and menus are over all (FEN-280). */
+  z-index: 41;
 }
 
-/* A class and an attribute (Radix writes it), to win over .scrim: above the rail sheet the panel is opened from. */
+/* A class and an attribute (Radix writes it), to win over .scrim: over the rail sheet the panel opens from. */
 .panelScrim[data-state] {
-  z-index: 51;
+  z-index: 41;
 }
 
 .panelHead {
@@ -34,6 +34,11 @@
 
 .panelTitle {
   flex: 1;
+}
+
+.panelFilters {
+  display: flex;
+  flex-wrap: wrap;
 }
 
 @media (forced-colors: active) {

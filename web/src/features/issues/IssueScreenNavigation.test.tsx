@@ -36,6 +36,7 @@ vi.mock('../../data/issuesHooks', () => ({
   useProjectRow: () => fixture.project,
   useIssueDetail: () => ({ description: { schemaVersion: 1, content: [] } }),
 }))
+vi.mock('../../data/linksHooks', () => ({ useIssueLinks: () => ({ data: undefined }) }))
 vi.mock('../../data/preferences', () => ({ useSingleKeysOn: () => true }))
 vi.mock('../../data/queries', () => ({ useSession: () => ({ data: undefined }) }))
 vi.mock('../../data/kbContext', async (original) => ({ ...(await original<object>()), useKbContext: () => ({ orgId: 'org' }) }))

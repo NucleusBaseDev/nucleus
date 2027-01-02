@@ -28,6 +28,9 @@ export const Lasting: Story = {
   render: () => <Lines>{[HOUR / 2, 26 * HOUR, 72 * HOUR, 240 * HOUR].map((ms) => <DateText key={ms} at={ago(ms)} since />)}</Lines>,
 }
 
+/** Under a heading that names the day. */
+export const Clock: Story = { args: { at: '2026-12-12T14:05:33Z', clock: true } }
+
 /** A calendar date, such as a due date: coming days by their weekday, past ones counted. */
 export const Dates: Story = {
   render: () => <Lines>{[0, 1, 3, 20, -1, -3, -400].map((days) => <DateText key={days} date={localDayAfter(days)} />)}</Lines>,

@@ -37,7 +37,8 @@ type ChangedItem struct {
 	Name string
 	// Changes counts the commands, or bursts of autosaves, that changed it.
 	Changes int
-	// Last is the newest of them.
+	// Last is the newest of them. Of its values it has only how many criteria
+	// were ticked, which no permission hides.
 	Last ItemEvent
 }
 
@@ -73,9 +74,21 @@ func (r *Reader) ChangedItems(ctx context.Context, a access.Actor, orgID, worksp
 			continue
 		}
 		c := changes[ref]
-		items = append(items, ChangedItem{Item: ref, Name: it.Name, Changes: c.count, Last: c.last.ItemEvent})
+		last := c.last.ItemEvent
+		last.Changes = onlyCriteria(last.Changes)
+		items = append(items, ChangedItem{Item: ref, Name: it.Name, Changes: c.count, Last: last})
 	}
 	return items, partial, nil
+}
+
+// onlyCriteria is the change of the ticked criteria alone, nil without one.
+func onlyCriteria(changes []pipeline.FieldChange) []pipeline.FieldChange {
+	for _, c := range changes {
+		if c.Field == "criteria" {
+			return []pipeline.FieldChange{c}
+		}
+	}
+	return nil
 }
 
 type itemChanges struct {

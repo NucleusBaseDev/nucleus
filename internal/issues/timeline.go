@@ -24,13 +24,16 @@ const (
 // TimelineEntry is one entry of an issue's timeline: a comment, or an
 // activity row about the issue (an event).
 type TimelineEntry struct {
-	Kind       string    `json:"kind"`
-	ID         string    `json:"id"`
-	At         time.Time `json:"at"`
-	ActorID    string    `json:"actorId"`
-	ActorLabel string    `json:"actorLabel"`
-	ActorKind  string    `json:"actorKind"`
-	Client     string    `json:"client,omitempty"`
+	Kind string    `json:"kind"`
+	ID   string    `json:"id"`
+	At   time.Time `json:"at"`
+	// UpdatedAt is when an event last changed, when that is later than At: a
+	// burst of autosaves is one event. The list's order is At's.
+	UpdatedAt  *time.Time `json:"updatedAt,omitempty"`
+	ActorID    string     `json:"actorId"`
+	ActorLabel string     `json:"actorLabel"`
+	ActorKind  string     `json:"actorKind"`
+	Client     string     `json:"client,omitempty"`
 	// A comment's tree, and whether the reader may trash it.
 	Body     json.RawMessage `json:"body,omitempty"`
 	CanTrash bool            `json:"canTrash,omitempty"`
@@ -64,6 +67,7 @@ type TimelineCursor struct {
 type TimelineEvent struct {
 	ID            string
 	At            time.Time
+	UpdatedAt     time.Time
 	ActorID       string
 	ActorLabel    string
 	ActorKind     string
@@ -159,8 +163,12 @@ func (r *Reader) Timeline(ctx context.Context, a access.Actor, orgID, issueID, c
 		if fields == nil {
 			fields = []string{}
 		}
+		var updated *time.Time
+		if e.UpdatedAt.After(e.At) {
+			updated = &e.UpdatedAt
+		}
 		entries = append(entries, TimelineEntry{
-			Kind: EntryEvent, ID: e.ID, At: e.At, ActorID: e.ActorID, ActorLabel: e.ActorLabel,
+			Kind: EntryEvent, ID: e.ID, At: e.At, UpdatedAt: updated, ActorID: e.ActorID, ActorLabel: e.ActorLabel,
 			ActorKind: e.ActorKind, Client: e.Client, Command: e.Command, Action: e.Action, ChangedFields: fields,
 			Changes: e.Changes,
 		})

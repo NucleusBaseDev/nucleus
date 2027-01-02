@@ -113,10 +113,10 @@ test('comments and activity on an issue', async ({ page, browser, freshRoot }) =
   await expect(box).toHaveText('')
   await expect(page.getByTestId('announcer')).toHaveText('Comment posted')
 
-  // A field change shows as an event.
+  // A field change shows as an event that says what changed.
   await cmd(page.request, 'issues.SetStatus', { orgId, issueId: issue.id, statusId: project.statuses.find((s) => s.name === 'In Progress' || s.name === 'In progress')!.id }, base)
   await page.reload()
-  await expect(timeline.getByTestId('timeline-event').filter({ hasText: 'changed the status' })).toBeVisible()
+  await expect(timeline.getByTestId('timeline-event').filter({ hasText: 'moved it from Todo to In progress' })).toBeVisible()
   await expect(timeline.getByTestId('comment')).toHaveCount(2)
 
   // The author trashes their own comment; Undo brings it back, in its place.

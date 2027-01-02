@@ -64,3 +64,27 @@ func TestValuesOfPagesAndFolders(t *testing.T) {
 	e.must(root, history.CmdTrashItem, map[string]any{"itemKind": "folder", "itemId": specs})
 	e.checkChange(page, "folder", pipeline.FieldValue{Kind: "folder", Withheld: true}, home)
 }
+
+// An agent's work and a person's are told apart, though both are the same user.
+func TestActivityByActorKind(t *testing.T) {
+	e := newEnv(t)
+	e.d = pipeline.New(e.m, pipeline.Hooks{Auditor: sqlite.AuditHook{}, Versions: history.Versions{}, Activity: history.Activity{}}, nil)
+	e.page("By hand")
+	if _, err := e.as(agent, id(), kb.CmdCreatePage, map[string]any{"pageId": id(), "folderId": e.home, "name": "By an agent", "content": docOf("v0")}); err != nil {
+		t.Fatal(err)
+	}
+	for kind, want := range map[string]string{"user": "By hand", "agent": "By an agent"} {
+		t.Run(kind, func(t *testing.T) {
+			l, ok, err := e.r.Activity(context.Background(), root, e.org, e.ws, history.ActivityFilter{ActorKind: kind, ItemKind: history.ItemPage}, "", 0)
+			if err != nil || !ok || len(l.Entries) != 1 || l.Entries[0].ItemName != want {
+				t.Fatalf("entries = %+v, %v, %v; want only %q", l.Entries, ok, err, want)
+			}
+		})
+	}
+}
+
+func TestUnknownActorKindIsRefused(t *testing.T) {
+	e := newEnv(t)
+	_, _, err := e.r.Activity(context.Background(), root, e.org, e.ws, history.ActivityFilter{ActorKind: "robot"}, "", 0)
+	refusal(t, err, pipeline.CodeValidation, "actorKind must be user or agent", map[string]any{"reason": "actorKind"})
+}

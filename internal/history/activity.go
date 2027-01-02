@@ -2,6 +2,7 @@ package history
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -75,12 +76,12 @@ type ActivityPort interface {
 	// Describe reads an item's name and containers, trashed items included.
 	Describe(ctx context.Context, kind, id string) (ItemInfo, bool, error)
 	// OpenEntry finds the newest row for (item, tab, actor, command)
-	// updated at or after since.
+	// updated at or after since: its ID, ChangedFields and Changes.
 	OpenEntry(ctx context.Context, kind, id, tabID, actorID, command string, since time.Time) (Entry, bool, error)
 	InsertEntry(ctx context.Context, e Entry) error
-	// TouchEntry moves an open row's updated_at and, when versionID is not
-	// "", its version.
-	TouchEntry(ctx context.Context, id string, at time.Time, versionID string) error
+	// TouchEntry stores an open row's UpdatedAt, ChangedFields and Changes
+	// and, when it is not "", its VersionID.
+	TouchEntry(ctx context.Context, e Entry) error
 	InsertTrashUnit(ctx context.Context, u TrashUnit) error
 }
 
@@ -277,31 +278,82 @@ func (Activity) Record(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, it
 	}
 	p := activityPort(tx)
 	versionID := state(c).versions[item]
-	at := now()
 	if c.TabID != "" && autosaves[c.Name] {
-		open, ok, err := p.OpenEntry(ctx, item.Kind, item.ID, c.TabID, c.Actor.UserID, c.Name, at.Add(-CoalesceWindow))
-		if err != nil {
+		if joined, err := joinOpenEntry(ctx, p, c, item, versionID); joined || err != nil {
 			return err
-		}
-		if ok {
-			return p.TouchEntry(ctx, open.ID, at, versionID)
 		}
 	}
 	return insertEntry(ctx, tx, c, item, touched)
 }
 
-// insertEntry appends the command's row about item.
-func insertEntry(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, item pipeline.ItemRef, touched []pipeline.ItemRef) error {
+// joinOpenEntry adds an autosave to the open row of its burst; false when
+// there is none, or none that it continues.
+func joinOpenEntry(ctx context.Context, p ActivityPort, c *pipeline.Call, item pipeline.ItemRef, versionID string) (bool, error) {
+	at := now()
+	open, ok, err := p.OpenEntry(ctx, item.Kind, item.ID, c.TabID, c.Actor.UserID, c.Name, at.Add(-CoalesceWindow))
+	if err != nil || !ok || !continues(open, c, item) {
+		return false, err
+	}
+	joinBurst(&open, c, item)
+	open.UpdatedAt, open.VersionID = at, versionID
+	return true, p.TouchEntry(ctx, open)
+}
+
+// continues says that the values the row recorded are still what this command
+// started from. Otherwise someone else changed them in between, in a row of
+// their own, and joining would count that change twice.
+func continues(open Entry, c *pipeline.Call, item pipeline.ItemRef) bool {
+	for _, ch := range changesOf(c, item) {
+		k := slices.IndexFunc(open.Changes, func(o pipeline.FieldChange) bool { return o.Field == ch.Field })
+		if k >= 0 && !reflect.DeepEqual(open.Changes[k].To, ch.From) {
+			return false
+		}
+	}
+	return true
+}
+
+// joinBurst adds what an autosave changed to its burst's open row: a value
+// goes from what it was before the burst to what it is now, and one that is
+// back where it started is no change.
+func joinBurst(open *Entry, c *pipeline.Call, item pipeline.ItemRef) {
+	for _, f := range fieldsOf(c) {
+		if !slices.Contains(open.ChangedFields, f) {
+			open.ChangedFields = append(open.ChangedFields, f)
+		}
+	}
+	for _, ch := range changesOf(c, item) {
+		k := slices.IndexFunc(open.Changes, func(o pipeline.FieldChange) bool { return o.Field == ch.Field })
+		if k < 0 {
+			open.Changes = append(open.Changes, ch)
+			continue
+		}
+		open.Changes[k].To = ch.To
+		if reflect.DeepEqual(open.Changes[k].From, ch.To) {
+			open.Changes = slices.Delete(open.Changes, k, k+1)
+			open.ChangedFields = slices.DeleteFunc(open.ChangedFields, func(f string) bool { return f == ch.Field })
+		}
+	}
+	if len(open.ChangedFields) == 0 {
+		open.ChangedFields = changedFields[c.Name]
+	}
+}
+
+// fieldsOf names what the command changed. A command may name its fields
+// itself: issues.SetAttribute names the attribute ("custom:<name>").
+func fieldsOf(c *pipeline.Call) []string {
 	fields := changedFields[c.Name]
-	// A command may name its fields itself: issues.SetAttribute names the
-	// attribute ("custom:<name>").
 	if f, ok := c.Command.(interface{ ActivityFields() []string }); ok {
 		fields = f.ActivityFields()
 	}
 	if fields == nil {
 		fields = []string{}
 	}
-	return insertEntryAs(ctx, tx, c, item, touched, told{actionOn(c.Name, item.Kind), fields, changesOf(c, item)})
+	return fields
+}
+
+// insertEntry appends the command's row about item.
+func insertEntry(ctx context.Context, tx pipeline.Tx, c *pipeline.Call, item pipeline.ItemRef, touched []pipeline.ItemRef) error {
+	return insertEntryAs(ctx, tx, c, item, touched, told{actionOn(c.Name, item.Kind), fieldsOf(c), changesOf(c, item)})
 }
 
 type changesKey struct{}

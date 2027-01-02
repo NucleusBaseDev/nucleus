@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"time"
 
@@ -17,9 +18,10 @@ func scanChange(row scanner) (history.Change, error) {
 		c                history.Change
 		affected, fields string
 		at               string
+		changes          sql.NullString
 	)
 	if err := row.Scan(&c.ID, &c.CommandID, &c.Item.Kind, &c.Item.ID, &affected, &at, &c.ActorID, &c.ActorLabel, &c.ActorKind,
-		&c.Client, &c.Command, &c.Action, &fields); err != nil {
+		&c.Client, &c.Command, &c.Action, &fields, &changes); err != nil {
 		return c, err
 	}
 	var err error
@@ -27,6 +29,9 @@ func scanChange(row scanner) (history.Change, error) {
 		return c, err
 	}
 	if err := json.Unmarshal([]byte(affected), &c.Affected); err != nil {
+		return c, err
+	}
+	if c.Changes, err = scanChanges(changes); err != nil {
 		return c, err
 	}
 	err = json.Unmarshal([]byte(fields), &c.ChangedFields)
@@ -38,7 +43,7 @@ func (s HistoryStore) ChangesSince(ctx context.Context, orgID, workspaceID strin
 	err := s.readOrg(ctx, orgID, func(q Querier) (err error) {
 		out, err = queryRows(ctx, q, scanChange, `
 			SELECT activity_id, command_id, item_kind, item_id, affected, updated_at, actor_id, actor_label, actor_kind,
-			       client, command, action, changed_fields
+			       client, command, action, changed_fields, changes
 			  FROM activity
 			 WHERE org_id = ? AND workspace_id = ? AND updated_at > ? AND NOT (actor_kind = 'user' AND actor_id = ?)
 			 ORDER BY updated_at DESC, activity_id DESC LIMIT ?`, orgID, workspaceID, fmtTime(since), userID, limit)
@@ -122,7 +127,7 @@ func (s HistoryStore) IntoStatus(ctx context.Context, orgID, projectID, issueID 
 			out = &c
 			return err
 		}, `SELECT a.activity_id, a.command_id, a.item_kind, a.item_id, a.affected, a.created_at, a.actor_id, a.actor_label, a.actor_kind,
-			       a.client, a.command, a.action, a.changed_fields
+			       a.client, a.command, a.action, a.changed_fields, a.changes
 			  FROM activity a
 			 WHERE a.org_id = ? AND a.project_id = ? AND a.item_id = ? AND (a.action = 'create' OR `+changedStatus+`)
 			 ORDER BY a.created_at DESC, a.activity_id DESC LIMIT 1`, orgID, projectID, issueID)

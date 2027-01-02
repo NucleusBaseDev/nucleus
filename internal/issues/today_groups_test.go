@@ -87,7 +87,7 @@ func (e *env) historyOf(a access.Actor) issues.TodayHistory {
 			var out []issues.TodayChange
 			for _, it := range items {
 				out = append(out, issues.TodayChange{ItemKind: it.Item.Kind, ItemID: it.Item.ID, ItemName: it.Name, Changes: it.Changes,
-					Last: issues.TodayLastChange{At: it.Last.At, ActorKind: it.Last.ActorKind, Client: it.Last.Client, Command: it.Last.Command}})
+					Last: issues.TodayLastChange{At: it.Last.At, ActorKind: it.Last.ActorKind, Client: it.Last.Client, Command: it.Last.Command, Changes: it.Last.Changes}})
 			}
 			return out, partial, err
 		}}

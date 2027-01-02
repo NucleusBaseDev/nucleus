@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { classes } from './classes'
 import { useNow } from './clock'
-import { formatDay, formatDue, formatExact, formatFullDate, formatLongDate, formatLongMoment, formatMoment, formatSince, isDate, noonOf } from './dates'
+import { formatClock, formatDay, formatDue, formatExact, formatFullDate, formatLongDate, formatLongMoment, formatMoment, formatSince, isDate, noonOf } from './dates'
 import srOnly from './srOnly.module.css'
 import styles from './DateText.module.css'
 
@@ -25,6 +25,8 @@ type MomentProps = Look & {
   afterWord?: boolean
   /** For a state that lasts: since when ("since 9:40"). */
   since?: boolean
+  /** Under a heading that names its day: the time alone ("9:40"). */
+  clock?: boolean
 }
 
 type DayProps = Look & {
@@ -49,11 +51,12 @@ export function DateText(props: MomentProps | DayProps) {
   return 'at' in props ? <Moment {...props} /> : <Day {...props} />
 }
 
-function Moment({ at, afterWord = false, since = false, ...look }: MomentProps) {
+function Moment({ at, afterWord = false, since = false, clock = false, ...look }: MomentProps) {
   const time = new Date(at)
   const valid = !Number.isNaN(time.getTime())
   const text = useNow((now) => {
     if (!valid) return ''
+    if (clock) return formatClock(time)
     if (since) return `since ${formatSince(time, now)}`
     return look.exact ? formatExact(time, now) : formatMoment(time, now)
   })

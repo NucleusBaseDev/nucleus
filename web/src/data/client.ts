@@ -364,6 +364,7 @@ export const getUsers = (signal?: AbortSignal) => getJSON<UsersJSON>('/api/v1/us
 /** The feed's filters; an absent field does not filter. since and until are RFC 3339. */
 export type ActivityFilter = {
   actorId?: string
+  actorKind?: 'user' | 'agent'
   client?: string
   action?: ActivityAction
   itemKind?: ActivityItemKind

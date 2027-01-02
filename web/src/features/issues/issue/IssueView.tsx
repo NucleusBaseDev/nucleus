@@ -21,8 +21,10 @@ import { CheckBar } from '../check/CheckBar'
 import { CheckLine } from '../check/CheckLine'
 import { waitsForPerson } from '../check/statuses'
 import { IssueLinks } from '../IssueLinks'
+import { AddLine } from '../AddLine'
 import { SubIssues } from '../SubIssues'
 import { CommentComposer, Timeline } from '../Timeline'
+import { useAddLine } from '../useAddLine'
 import { useIssueTrash } from '../useIssueTrash'
 import { AttributeChips, AttributeSidebar, StatusAbove } from './Attributes'
 import { issueFamily } from './family'
@@ -31,6 +33,7 @@ import { IssueHead } from './IssueHead'
 import { IssueSteps } from './IssueSteps'
 import { IssueVersionPreview } from './IssueVersionPreview'
 import { useAttributeEdits } from './useAttributeEdits'
+import type { FoldMemory } from './useFoldedFields'
 import { useAttributePicker } from './useAttributePicker'
 import { useFocusOnOpen } from './useFocusOnOpen'
 import { useIssueCommands } from './useIssueCommands'
@@ -90,6 +93,8 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
   const [actions, setActions] = useState<HTMLDivElement | null>(null)
 
   const { subs, descendants, parent, parentOptions } = issueFamily({ issues, orgId, issue, server, rows: list.rows, complete: list.complete })
+  const addLine = useAddLine()
+  const [memory, remember] = useState<FoldMemory>({ open: false, kept: [] })
   // While the answer to Send back is written, its bar stays, whatever happens to the issue.
   const [asking, setAsking] = useState(false)
   // So does the comment box while it holds a comment that isn't saved.
@@ -134,30 +139,32 @@ export function IssueView({ issue, project, version, server, flash, flashArrow }
         sideTestId="issue-side"
         sideShown={side.shown}
         barBelow={bar}
-        side={phone ? undefined : historyShown ? history : <aside className={styles.attributes} aria-label="Attributes"><AttributeSidebar {...attributes} /></aside>}
+        side={phone ? undefined : historyShown ? history : <aside className={styles.attributes} aria-label="Attributes"><AttributeSidebar {...attributes} folds={{ memory, remember }} /></aside>}
       >
         <div className={styles.main}>
           {statusAbove && <StatusAbove {...attributes} />}
           {phone && key.length > 0 && <div className={styles.keyline}><ItemPath steps={key} testId="issue-keyline" />{copy}</div>}
-          <IssueHead orgId={orgId} issue={issue} editing={edit.editing} commitRef={commitTitle} headingRef={heading} onTyping={setTyped} line={waiting && <CheckLine issue={issue} status={waiting} server={server} />} />
+          <IssueHead orgId={orgId} issue={issue} editing={edit.editing} commitRef={commitTitle} headingRef={heading} onTyping={setTyped} subIssues={subs.length} line={waiting && <CheckLine issue={issue} status={waiting} server={server} />} />
           {phone && side.shown && (
             <div data-side-panel="">
-              <AttributeChips {...attributes} statusAbove={statusAbove} />
+              <AttributeChips {...attributes} folds={{ memory, remember }} statusAbove={statusAbove} />
             </div>
           )}
           {v.note && <RestoreNote note={v.note} onDismiss={v.dismissNote} />}
           <IssueDescription key={descriptionKey} orgId={orgId} issue={issue} v={controls} flushRef={flushDescription} confirmed={confirmed} edit={edit} actions={actions} more={more} canEdit={canEdit} checking={!!waiting}>
-            {v.previewId && detail && <IssueVersionPreview orgId={orgId} issue={issue} project={project} server={server} description={detail.description} v={v} />}
+            {v.previewId && detail && <IssueVersionPreview orgId={orgId} issue={issue} project={project} server={server} description={detail.description} v={controls} />}
           </IssueDescription>
-          {confirmed && <SubIssues orgId={orgId} issue={issue} project={project} subs={subs} trail={steps.trail} canEdit={canEdit} />}
+          {confirmed && <SubIssues orgId={orgId} issue={issue} project={project} subs={subs} trail={steps.trail} canEdit={canEdit} line={addLine.sub} />}
           {confirmed && issue.key && (
             <IssueLinks
               orgId={orgId}
               issue={{ id: issue.id, key: issue.key, title: issue.title, projectId: project.id, projectName: project.name, status: { id: status?.id ?? '', name: status?.name ?? '', category: status?.category ?? 'unstarted' } }}
               canEdit={canEdit}
+              line={addLine.issue}
             />
           )}
-          {confirmed && <LinkedPages orgId={orgId} issueId={issue.id} canEdit={canEdit} />}
+          {confirmed && <LinkedPages orgId={orgId} issueId={issue.id} canEdit={canEdit} line={addLine.page} />}
+          {confirmed && canEdit && <AddLine places={addLine} />}
           {confirmed && <Timeline orgId={orgId} issueId={issue.id} revision={issue.revision} />}
           {phone && side.shown && historyShown && <div data-side-panel="">{history}</div>}
         </div>

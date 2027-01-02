@@ -25,11 +25,11 @@ var featureSpecs = map[string][]string{
 	"edit":     {"choices", "copy-for-agent", "editing-layout", "item-looks", "item-scroll", "outline"},
 	"files":    {"files"},
 	"history":  {"choices", "history", "text-width"},
-	"issues": {"accessibility", "attributes", "board", "board-work", "catalog", "check-screen", "choices", "comments", "content-layout", "copy-for-agent", "custom-attributes", "dates",
-		"editing-layout", "empty-columns", "filters", "issues", "item-looks", "item-scroll", "large-projects", "list-board-width", "list-order", "nesting", "phone-rows", "project-looks", "subissues-links", "text-width", "top-strip", "undo"},
+	"issues": {"accessibility", "attributes", "board", "board-work", "catalog", "check-screen", "choices", "comments", "content-layout", "copy-for-agent", "custom-attributes", "dates", "editing-layout", "empty-columns", "filters", "issue-history", "issue-sections",
+		"issues", "item-looks", "item-scroll", "large-projects", "list-board-width", "list-order", "nesting", "phone-rows", "project-looks", "subissues-links", "text-width", "top-strip", "undo"},
 	"kb":       {"accessibility", "choices", "content-layout", "copy-for-agent", "editing-layout", "item-looks", "item-scroll", "kb", "outline", "phone-frame", "rail", "tags", "templates", "text-width", "undo", "workspaces"},
-	"links":    {"accessibility", "links", "subissues-links"},
-	"meta":     {"dates", "editing-layout"},
+	"links":    {"accessibility", "issue-sections", "links", "subissues-links"},
+	"meta":     {"dates", "editing-layout", "issue-sections"},
 	"palette":  {"copy-for-agent", "focus", "palette", "phone-frame", "shortcuts"},
 	"search":   {"accessibility", "phone-frame", "phone-rows", "rail", "search", "tab-titles", "top-strip"},
 	"settings": {"accessibility", "catalog", "controls", "custom-attributes", "deactivate", "focus", "grants", "managers", "phone-frame", "settings", "settings-looks", "shortcuts", "templates", "tokens", "trash"},
@@ -56,7 +56,7 @@ var narrowFeatures = map[string][]string{
 // narrowPackages are the Go packages under internal/ that only the server's
 // entry points and the store import, with their specs.
 var narrowPackages = map[string][]string{
-	"history": {"activity", "comments", "history", "trash"},
+	"history": {"activity", "comments", "history", "issue-history", "trash"},
 	"links":   {"links", "subissues-links"},
 	"search":  {"palette", "phone-frame", "search"},
 }

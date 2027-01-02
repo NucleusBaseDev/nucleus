@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { PRIORITY_NAME, type Priority } from '../../../data/client'
+import { PRIORITY_NAME, type ClaimJSON, type Priority } from '../../../data/client'
 import { orderTypes } from '../../../data/issues'
 import { useToday } from '../../../ui/clock'
 import { useDueWords } from '../../../ui/useDueWords'
@@ -12,36 +12,15 @@ import { assigneeDeactivated, assigneeName } from '../../../data/issuePeople'
 import { assigneeOptions, issueLabels, labelOptions, overdue, priorityOptions } from '../attributes'
 import { DuePicker } from '../DuePicker'
 import { Avatar } from '../../../ui/Avatar'
+import { Claim } from '../../../ui/Claim'
 import { LabelChip } from '../../../ui/LabelChip'
 import { DueText } from '../../../ui/DueText'
 import { openState, triggerProps, type AttributeFieldProps } from './attributeTrigger'
-import { StatusPicker, StatusStep } from './StatusStep'
+import { StatusPicker } from './StatusStep'
 import type { Picker } from './useAttributePicker'
 import { classes } from '../../../ui/classes'
 import statusStyles from '../../../ui/StatusIcon.module.css'
 import styles from './Attributes.module.css'
-
-/**
- * The issue's attributes in the order Status, Assignee, Type, Priority, Labels,
- * Due date, Parent (EXPERIENCE Attribute sidebar). Each opens a picker by click
- * or its key (S, A, T, P, L, D) for editors; read-only roles see the values only.
- * `statusAbove`: the status stands over the title, so the chips leave it out.
- */
-export function AttributeFields({ confirmed, statusAbove, ...props }: AttributeFieldProps & { confirmed: boolean; statusAbove?: boolean }) {
-  const { chips, canEdit } = props
-  return (
-    <>
-      {!chips && (canEdit ? <StatusStep {...props} confirmed={confirmed} /> : <StatusField {...props} />)}
-      <AssigneeField {...props} />
-      {chips && !statusAbove && <StatusField {...props} />}
-      <TypeField {...props} />
-      <PriorityField {...props} />
-      <LabelsField {...props} />
-      <DueField {...props} />
-      <ParentField {...props} />
-    </>
-  )
-}
 
 /** An attribute's label (sidebar only) and value. */
 function Body({ chips, label, faint = false, children }: { chips: boolean; label: string; faint?: boolean; children: ReactNode }) {
@@ -54,7 +33,7 @@ function Body({ chips, label, faint = false, children }: { chips: boolean; label
 }
 
 /** An attribute that can't be changed here. */
-function ReadOnly({ chips, which, extra, children }: { chips: boolean; which: Picker; extra?: Record<string, string | undefined>; children: ReactNode }) {
+function ReadOnly({ chips, which, extra, children }: { chips: boolean; which: Picker | 'claim'; extra?: Record<string, string | undefined>; children: ReactNode }) {
   return (
     <span className={chips ? styles.chip : styles.attr} data-testid={`issue-${which}-readonly`} {...extra}>
       {children}
@@ -62,7 +41,7 @@ function ReadOnly({ chips, which, extra, children }: { chips: boolean; which: Pi
   )
 }
 
-function AssigneeField(props: AttributeFieldProps) {
+export function AssigneeField(props: AttributeFieldProps) {
   const { issue, project, canEdit, chips, choose } = props
   const assignee = assigneeName(issue, project)
   const body = (
@@ -90,7 +69,7 @@ function AssigneeField(props: AttributeFieldProps) {
   )
 }
 
-function StatusField(props: AttributeFieldProps) {
+export function StatusField(props: AttributeFieldProps) {
   const { issue, project, canEdit, chips } = props
   const status = project.statuses?.find((s) => s.id === issue.statusId)
   if (!status) return null
@@ -106,7 +85,7 @@ function StatusField(props: AttributeFieldProps) {
   return <StatusPicker {...props} status={status}>{body}</StatusPicker>
 }
 
-function TypeField(props: AttributeFieldProps) {
+export function TypeField(props: AttributeFieldProps) {
   const { issue, project, canEdit, chips, choose } = props
   const name = project.types?.find((t) => t.id === issue.typeId)?.name ?? (chips ? 'No type' : '—')
   const body = <Body chips={chips} label="Type">{name}</Body>
@@ -126,7 +105,7 @@ function TypeField(props: AttributeFieldProps) {
   )
 }
 
-function PriorityField(props: AttributeFieldProps) {
+export function PriorityField(props: AttributeFieldProps) {
   const { issue: { priority }, canEdit, chips, choose } = props
   const none = priority === 'none'
   const body = (
@@ -151,7 +130,17 @@ function PriorityField(props: AttributeFieldProps) {
   )
 }
 
-function LabelsField(props: AttributeFieldProps) {
+export function ClaimField({ chips, claim }: { chips: boolean; claim: ClaimJSON }) {
+  return (
+    <ReadOnly chips={chips} which="claim">
+      <Body chips={chips} label="Claimed by">
+        <Claim holder={claim.holder} claimedAt={claim.claimedAt} lastWriteAt={claim.lastWriteAt} />
+      </Body>
+    </ReadOnly>
+  )
+}
+
+export function LabelsField(props: AttributeFieldProps) {
   const { issue, project, canEdit, chips, choose } = props
   const labels = issueLabels(issue, project)
   const body = (
@@ -179,7 +168,7 @@ function LabelsField(props: AttributeFieldProps) {
   )
 }
 
-function DueField(props: AttributeFieldProps) {
+export function DueField(props: AttributeFieldProps) {
   const { issue, project, canEdit, chips, choose } = props
   const due = issue.dueDate ?? ''
   const late = overdue(issue, project, useToday())
@@ -200,7 +189,7 @@ function DueField(props: AttributeFieldProps) {
   )
 }
 
-function ParentField(props: AttributeFieldProps) {
+export function ParentField(props: AttributeFieldProps) {
   const { issue, canEdit, chips, choose, parent, parentOptions } = props
   const body = (
     <Body chips={chips} label="Parent" faint={!parent}>

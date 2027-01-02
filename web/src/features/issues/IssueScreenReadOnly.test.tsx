@@ -51,6 +51,7 @@ vi.mock('../../data/issuesHooks', () => ({
   useProjectRow: () => fixture.project,
   useIssueDetail: () => ({ description: { schemaVersion: 1, content: fixture.content } }),
 }))
+vi.mock('../../data/linksHooks', () => ({ useIssueLinks: () => ({ data: undefined }) }))
 vi.mock('../../data/preferences', () => ({ useSingleKeysOn: () => fixture.singleKeys }))
 vi.mock('../../data/queries', () => ({ useSession: () => ({ data: { user: { id: fixture.userId } } }) }))
 vi.mock('../../data/kbContext', async (original) => ({ ...(await original<object>()), useKbContext: () => ({ orgId: 'org' }) }))
@@ -170,6 +171,29 @@ describe('issue screen roles (FR-10)', () => {
     // No Back on the computer: the path and Esc do the same (FEN-310).
     expect(screen.queryByTestId('issue-back')).toBeNull()
     expect(screen.getByRole('link', { name: 'Project' })).toBeTruthy()
+  })
+
+  it('folds the empty fields, and the key of one opens them', () => {
+    fixture.canEdit = true
+    render(<IssueScreen issueKey="PRJ-1" />)
+    const fold = screen.getByRole('button', { name: '3 empty fields' })
+    expect(fold.getAttribute('aria-expanded')).toBe('false')
+    // Nobody is assigned, and it shows all the same.
+    expect(screen.getByTestId('issue-assignee')).toBeTruthy()
+    for (const id of ['issue-labels', 'issue-due', 'issue-parent']) expect(screen.queryByTestId(id)).toBeNull()
+    act(() => fixture.shortcuts.l?.())
+    expect(screen.getByTestId('labels-picker')).toBeTruthy()
+    expect(screen.getByTestId('issue-labels')).toBeTruthy()
+    expect(fold.getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('shows no empty fields to who may only read', () => {
+    fixture.canEdit = false
+    render(<IssueScreen issueKey="PRJ-1" />)
+    expect(screen.queryByTestId('empty-fields')).toBeNull()
+    expect(screen.queryByTestId('add-line')).toBeNull()
+    expect(screen.getByTestId('issue-assignee-readonly').textContent).toContain('Unassigned')
+    for (const id of ['labels', 'due', 'parent']) expect(screen.queryByTestId(`issue-${id}-readonly`)).toBeNull()
   })
 
   it('an editor gets Edit, the status menu and linked-page changes', () => {

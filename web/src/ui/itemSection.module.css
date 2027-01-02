@@ -50,6 +50,14 @@
   z-index: 7;
 }
 
+/* The same where the section has nothing yet: under the line of add buttons (FEN-328). */
+.pickerUnderLine {
+  left: var(--space-8);
+  position: absolute;
+  top: 100%;
+  z-index: 7;
+}
+
 /* What a section says instead of a list: nothing there, loading, or why not. */
 .sectionNote {
   color: var(--muted);

@@ -1,5 +1,5 @@
 import { DropdownMenu } from 'radix-ui'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiError, type VersionItemKind, type VersionJSON, type VersionPreviewJSON } from '../../data/client'
 import { versionKindLabel } from '../../data/history'
 import { useVersion, useVersions } from '../../data/historyHooks'
@@ -32,14 +32,17 @@ const nameOf = (kind: VersionItemKind, attributes: Record<string, unknown>) => S
 /**
  * A selected version in the main column, with Restore and Back to current: it
  * opens as a diff against the current item (or another version), with a
- * Diff / Preview switch to read it instead.
+ * Diff / Preview switch to read it instead. Where the list of versions stands
+ * below the text, as on the phone, choosing one brings its preview into view and
+ * "All versions" goes back to the list (FEN-284).
  */
 export function VersionPreview(props: Props) {
   const { orgId, kind, itemId, v } = props
   const q = useVersion(orgId, kind, itemId, v.previewId ?? '')
   const data = q.data
+  const { box, toList, backToList } = useListBelow(v, !!data)
   return (
-    <section className={styles.versionPreview} data-full-width="" aria-label="Version preview" data-testid="version-preview">
+    <section ref={box} className={styles.versionPreview} data-full-width="" tabIndex={-1} aria-label="Version preview" data-testid="version-preview">
       <div className={styles.versionBar}>
         <span className={styles.barText}>
           {data ? (
@@ -56,6 +59,9 @@ export function VersionPreview(props: Props) {
               Restore
             </Button>
           )}
+          <Button ref={toList} size="small" className={styles.toList} onClick={backToList} data-testid="preview-versions">
+            All versions
+          </Button>
           <Button size="small" onClick={() => v.preview(null)} data-testid="preview-back">
             Back to current
           </Button>
@@ -78,6 +84,30 @@ export function VersionPreview(props: Props) {
       {data && <VersionBody key={data.id} {...props} data={data} />}
     </section>
   )
+}
+
+/** The way between a preview and the list of versions while that is below it: only then "All versions" (`toList`) shows. */
+function useListBelow(v: Versioning, loaded: boolean) {
+  const box = useRef<HTMLElement>(null)
+  const toList = useRef<HTMLButtonElement>(null)
+  const { previewId } = v
+  // Again once it has loaded: the item's own title, above it, steps aside then.
+  useEffect(() => {
+    if (!box.current || !toList.current?.getClientRects().length) return
+    box.current.focus({ preventScroll: true })
+    box.current.scrollIntoView({ block: 'start' })
+  }, [previewId, loaded])
+  const backToList = () => {
+    // The side panel may have been hidden since.
+    v.setOpen(true)
+    requestAnimationFrame(() => {
+      const list = document.querySelector('[data-testid="history-panel"]')
+      const row = list?.querySelector<HTMLElement>('[aria-pressed="true"]')
+      row?.focus({ preventScroll: true })
+      ;(row ?? list)?.scrollIntoView({ block: 'center' })
+    })
+  }
+  return { box, toList, backToList }
 }
 
 function VersionBody({ orgId, kind, itemId, current, names, data }: Props & { data: VersionPreviewJSON }) {
